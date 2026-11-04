@@ -13,9 +13,9 @@
 // alone only once admitted on the recorded set (factory_watch_evals), else it answers in shadow and the human confirms.
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
-import { AGENTS, DECIDE_VERDICTS, FACTORY_DEFAULTS as DEFAULTS, FACTORY_KINDS, FACTORY_PROTECTED, FACTORY_REVISE, FACTORY_ROUTE, FACTORY_WATCH, MAX_ASK, MAX_ASKS, MAX_FACTORY_RESULT, MAX_LESSON, MAX_LESSONS, type AgentKind, type FactoryLesson, type FactoryAcceptor, type FactoryKindSettings, type FactoryRoute, type FactoryAdmission, type FactoryDecision, type FactoryRole, type FactoryKind, type FactoryCriterion, type FactoryItem, type FactoryMetrics, type FactorySubject, type FactoryVerdict, type FactorySettings, type FactoryState, type Params, type Result, type Session, type SessionEvent, type FactoryWatchEval, type TicketDraft, type FactoryReview } from "../protocol.ts";
+import { AGENTS, DECIDE_VERDICTS, FACTORY_DEFAULTS as DEFAULTS, FACTORY_KINDS, FACTORY_PROTECTED, FACTORY_REVISE, FACTORY_ROUTE, FACTORY_WATCH, MAX_ASK, MAX_ASKS, MAX_FACTORY_RESULT, MAX_LESSON, MAX_LESSONS, type AgentKind, type FactoryLesson, type FactoryAcceptor, type FactoryKindSettings, type FactoryRoute, type FactoryAdmission, type FactoryDecision, type FactoryReady, type FactoryRole, type FactoryKind, type FactoryCriterion, type FactoryItem, type FactoryMetrics, type FactorySubject, type FactoryVerdict, type FactorySettings, type FactoryState, type Params, type Result, type Session, type SessionEvent, type FactoryWatchEval, type TicketDraft, type FactoryReview } from "../protocol.ts";
 import { wilson } from "../stats.ts";
-import { acceptanceOf, draftOf, kindOfBody, type Ticket, type TicketView } from "../tickets.ts";
+import { acceptanceOf, draftOf, kindOfBody, readyRowOf, type Ticket, type TicketView } from "../tickets.ts";
 import { type Db, titleOf } from "./db.ts";
 import { backendOf, decide as watchAsk, word } from "./decide.ts";
 import { gh, prReviews } from "./gh.ts";
@@ -1892,6 +1892,29 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
         }
       }
       return { items, skipped };
+    },
+    // The readiness card (protocol.ts factory.ready): each row's facts as readOf and put check them, from the ticket now.
+    // ponytail: protected are the paths the brief names, not the ones the work will touch; the claim's diff is the real check
+    async ready(p: Params<"factory.ready">): Promise<FactoryReady> {
+      const proj = db.project(p.project);
+      if (!proj) throw new Error(`no project ${p.project}`);
+      const c = config(proj.id);
+      if (!c) throw new Error(`project ${proj.name} has no factory settings ([factory] in its settings)`);
+      if (typeof p.key !== "string" || !KEY.test(p.key)) throw new Error("key must be a ticket key, like ENG-123");
+      const read = async (k: string) => (await ticketOf(proj.id, k)) ?? Promise.reject(new Error(`${k} is no ticket of this repo's mapped tracker here (is the repo mapped, and in relay a duckdock client connected?)`));
+      const key = p.key.toUpperCase(), v = await read(key), kinds = Object.keys(kindsOf(proj.id, c)), globs = c.protected ?? FACTORY_PROTECTED;
+      const rowOf = (t: TicketView) => {
+        const old = get(proj.id, t.ticket.key.toUpperCase()), r = readyRowOf(t, kinds, old && !DONE.has(old.state) ? old.state : old?.report ? "report" : "");
+        const named = [...new Set(r.brief.match(/[\w.@-]*[\w-]\/[\w./@*-]*[\w*]/g) ?? [])];
+        return { ...r, protected: named.filter((f) => globs.some((g) => new Bun.Glob(g).match(f))) };
+      };
+      const open = (v.children ?? []).filter((x) => x.category === "todo" || x.category === "started");
+      const rows = v.children?.length ? await Promise.all(open.map(async (x) => rowOf(await read(x.key)))) : [rowOf(v)];
+      const kind = rows.find((r) => r.kind && kinds.includes(r.kind))?.kind ?? "code", b = builderOf({ project: proj.id, kind }, c), k = kindsOf(proj.id, c)[kind];
+      const queued = (raw.query("SELECT count(*) AS n FROM factory_items WHERE project = ? AND state = 'queued'").get(proj.id) as Row).n;
+      return { key, title: v.ticket.title, epic: !!v.children?.length, rows,
+        line: { agent: b.agent, model: b.model ?? null, route: !!b.why || (!k?.agent && !k?.model && !!c.route?.auto), inspector: c.inspector === false ? false : c.inspector?.agent ?? (b.agent === "claude" ? "codex" : "claude"),
+          maxTurns: c.maxTurns, maxUsd: c.maxUsd, wip: c.wip, queued, gate: c.product && c.product.gate !== false ? c.product.role : null, halted: halted(proj.id) } };
     },
     list(p: Params<"factory.list">): Result<"factory.list"> {
       const w = p.project === undefined ? ["", []] as const : ["WHERE project = ?", [p.project]] as const;

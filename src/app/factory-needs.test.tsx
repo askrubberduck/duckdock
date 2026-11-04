@@ -108,15 +108,15 @@ test("Needs you: a delivered document, rendered as markdown; Accept and Reject (
   expect(sent).toEqual([["factory.accept", { project: "p1", key: "ENG-164", verdict: "accept" }], ["factory.accept", { project: "p1", key: "ENG-164", verdict: "reject", note: "cite the profile" }]]);
   await m.view("line");
   expect(html(m.card("ENG-164"))).toContain("fac-kind");
-  // the form has no kind of its own: the ticket's Kind line shows, its key alone goes
+  // the card: the ticket's Kind line is a fact, the form has no kind of its own; its key alone goes
   const form = () => m.v.extra;
   const change = async (f: (e: ReactElement<any>) => boolean, value: string) => { await act(async () => all(form()).find(f)!.props.onChange({ target: { value } })); await m.settle(); };
   expect(all(form()).some((e) => e.props["aria-label"] === "Kind")).toBe(false);
   await change((e) => e.props["aria-label"] === "Ticket key", "ENG-142");
-  await m.press("Load ticket", form());
-  expect(html(form())).toContain(`<div class="dim small">Kind: code</div>`);
   await act(async () => all(form()).find((e) => e.type === "form")!.props.onSubmit({ preventDefault() {} }));
   await m.settle();
+  expect(html(form())).toMatch(/data-fact="kind" data-ok="true"><b>✓<\/b><span>Kind known<\/span><span class="dim">code<\/span>/);
+  await m.press("Put on the line", form());
   expect(sent.at(-1)).toEqual(["factory.enqueue", { project: "p1", key: "ENG-142" }]);
   m.done();
 });

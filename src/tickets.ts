@@ -2,7 +2,7 @@
 // to it (agents "sync"; otherwise hosts never see a tracker token). Config is the client's trackers.json
 // (client/prefs.ts). No UI imports: hostd uses it too.
 import { redact } from "./hostd/redact.ts";
-import { originKey, type SyncedTrackers, type TicketDraft, type TrackerArgs, type TrackerOp } from "./protocol.ts";
+import { originKey, type FactoryFact, type FactoryReadyRow, type SyncedTrackers, type TicketDraft, type TrackerArgs, type TrackerOp } from "./protocol.ts";
 
 export type Tracker = "linear" | "jira";
 export type Category = "todo" | "started" | "done" | "canceled";
@@ -129,6 +129,20 @@ export function acceptanceOf(text: string): string[] {
 // A ticket's kind of work for the factory: its description's first "Kind: <name>" line outside fenced code (the line
 // checks the name).
 export const kindOfBody = (body: string) => /^Kind:[ \t]*(\S+)[ \t]*$/m.exec(unfenced(body))?.[1];
+
+// A ticket's readiness for the factory line (protocol.ts FactoryReadyRow), protected left to hostd: kinds, the
+// project's; onLine: its key's state on the line, "report", or "" (free).
+export function readyRowOf(v: Pick<TicketView, "ticket" | "body" | "comments" | "blockedBy" | "blocks" | "related">, kinds: string[], onLine: string): FactoryReadyRow {
+  const n = acceptanceOf(v.body).length, kind = kindOfBody(v.body) ?? null, open = v.ticket.category === "todo" || v.ticket.category === "started";
+  const links = (v.blockedBy ?? []).filter((x) => x.category !== "done" && x.category !== "canceled");
+  const facts: FactoryFact[] = [
+    { id: "criteria", ok: n > 0, detail: String(n) },
+    { id: "kind", ok: !!kind && kinds.includes(kind), detail: kind ?? "" },
+    { id: "blockers", ok: !links.length, detail: links.map((x) => `${x.key} ${x.state || x.category}`).join(", ") },
+    { id: "line", ok: open && !onLine, detail: onLine || (open ? "" : `ticket ${v.ticket.state || v.ticket.category}`) },
+  ];
+  return { key: v.ticket.key.toUpperCase(), title: v.ticket.title, url: v.ticket.url, kind, brief: draftOf(v), facts, ready: facts.every((f) => f.ok), protected: [] };
+}
 
 export function draftOf(v: Pick<TicketView, "ticket" | "body" | "comments" | "blockedBy" | "blocks" | "related">): string {
   const cs = v.comments.slice(-5).map((c) => `${c.author} (${c.createdAt.slice(0, 10)}):\n${c.body.trim()}`);

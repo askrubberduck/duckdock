@@ -1,5 +1,5 @@
 // In-memory Client for developing the TUI without hostd. Selected with DUCKDOCK_MOCK=1.
-import { FACTORY_DEFAULTS, originKey, PLAN_AGENTS, secretNames, VERSION } from "../protocol.ts";
+import { FACTORY_DEFAULTS, FACTORY_KINDS, originKey, PLAN_AGENTS, secretNames, VERSION } from "../protocol.ts";
 import type { Account, AgentEvent, FactoryAdmission, FactoryDecision, FactoryItem, FactoryLesson, FactoryLog, FactoryState, FactoryVerdict, AgentKind, AgentOption, ImageMime, ImageRef, AgentUsage, BlobInfo, HostSettings, HostStatus, Method, ModelInfo, MovedChat, Params, PrCheck, Project, ProjectSettings, PullRequest, Result, Review, Session, SessionEvent, SessionStatus, SettingsSource, Trust, UsageReport, UsageRow, Workspace } from "../protocol.ts";
 import { checkHost, checkProject, effective, merge, SECRET_NAME, trustColor, trustState } from "../hostd/settings.ts";
 import { handoffText, handoffTitle } from "../hostd/handoff.ts";
@@ -9,7 +9,7 @@ import { wilson } from "../stats.ts";
 import { createHash } from "node:crypto";
 import { defaultNamed, DUCKS } from "../hostd/db.ts";
 import type { Client, ClientUpdate, HostState } from "./types.ts";
-import { acceptanceOf, draftOf, kindOfBody, type Ticket, type Tickets, type TicketView } from "../tickets.ts";
+import { acceptanceOf, draftOf, kindOfBody, readyRowOf, type Ticket, type Tickets, type TicketView } from "../tickets.ts";
 import type { CheckStep } from "./deploy.ts";
 import { aliasOf, blockError, extra, kv, type Resolved } from "./sshconfig.ts";
 
@@ -163,7 +163,7 @@ const mockView = (key: string): TicketView => {
   if (!x && /^ENG-16\d$/.test(key)) return { ticket: ticket(key, "Export the audit log", "In Progress", "started", 20), body: "## Acceptance criteria\n- [ ] the export has every column", comments: [], fetchedAt: Date.now() };
   if (!x) throw new Error(`linear: no issue ${key}`);
   const body = `Kind: code\n\nUsers who sign in from a deep link land on \`/login\` again.\n\n- Repro: open \`/settings\` signed out\n- Expected: back to \`/settings\` after sign-in\n\n## Acceptance criteria\n- a deep link signed out lands back on its page after sign-in`;
-  return { ticket: x, body, priority: x.priority === 2 ? "High" : "Medium", labels: ["auth", "web"], reporter: "Dana", createdAt: ago(72), comments: [{ author: "Dana", body: "Seen on Safari too.", createdAt: ago(30) }, { author: "Me", body: "Looks like the `next` param is dropped.", createdAt: ago(3) }], ...(key === "ENG-151" && { blockedBy: [MOCK_TICKETS[0]!] }), fetchedAt: Date.now() };
+  return { ticket: x, body, priority: x.priority === 2 ? "High" : "Medium", labels: ["auth", "web"], reporter: "Dana", createdAt: ago(72), comments: [{ author: "Dana", body: "Seen on Safari too.", createdAt: ago(30) }, { author: "Me", body: "Looks like the `next` param is dropped.", createdAt: ago(3) }], ...(key === "ENG-151" && { blockedBy: [MOCK_TICKETS[0]!] }), ...(MOCK_TICKETS.slice(0, 2).includes(x) && { parent: "ENG-150" }), fetchedAt: Date.now() };
 };
 export const mockTickets = (): Tickets => ({
   list: async (_origin?: string, q = "") => ({ tickets: MOCK_TICKETS.filter((x) => `${x.key} ${x.title}`.toLowerCase().includes(q.trim().toLowerCase())), fetchedAt: Date.now() }),
@@ -1012,6 +1012,16 @@ export function createMockClient(): Client {
         configured: Object.fromEntries(ids.map((id) => [id, handlers["settings.get"](host, { project: id }).effective.factory]).filter(([, f]) => f).map(([id, f]) => [id, { ...FACTORY_DEFAULTS, ...f as object }])) };
     },
     "factory.halt": (host, p) => (p.on ? fHalted.add(p.project) : fHalted.delete(p.project), {}),
+    "factory.ready": (host, p) => {
+      const f = handlers["settings.get"](host, { project: p.project }).effective.factory;
+      if (!f) throw new Error("this project has no factory settings");
+      const v = mockView(p.key), kinds = [...FACTORY_KINDS, ...Object.keys(f.kinds ?? {})];
+      const rowOf = (key: string) => readyRowOf(mockView(key), kinds, fItems.find((i) => i.project === p.project && i.key === key && !["merged", "kept", "escaped", "closed", "dropped", "accepted"].includes(i.state))?.state ?? "");
+      const rows = v.children ? v.children.filter((x) => x.category === "todo" || x.category === "started").map((x) => rowOf(x.key)) : [rowOf(p.key)];
+      const agent = f.agent ?? "claude";
+      return { key: p.key, title: v.ticket.title, epic: !!v.children, rows, line: { agent, model: f.model ?? null, route: false, inspector: f.inspector === false ? false : f.inspector?.agent ?? (agent === "claude" ? "codex" : "claude"),
+        maxTurns: f.maxTurns ?? FACTORY_DEFAULTS.maxTurns, maxUsd: f.maxUsd ?? FACTORY_DEFAULTS.maxUsd, wip: f.wip ?? FACTORY_DEFAULTS.wip, queued: fItems.filter((i) => i.project === p.project && i.state === "queued").length, gate: f.product?.role ?? null, halted: fHalted.has(p.project) } };
+    },
     "factory.enqueue": (host, p) => {
       if (!handlers["settings.get"](host, { project: p.project }).effective.factory) throw new Error("this project has no factory settings");
       const v = mockView(p.key), open = v.children?.filter((x) => x.category === "todo" || x.category === "started");
