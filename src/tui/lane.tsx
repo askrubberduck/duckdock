@@ -29,12 +29,21 @@ export function PinLine({ lane, width }: { lane: LaneData; width: number }) {
   );
 }
 
+const BODY_LINES = 3;
+// The body less its acceptance-criteria section (shown as the criteria), blank lines out, up to BODY_LINES and "…".
+const bodyLines = (body: string) => {
+  const ls = body.split("\n"), at = ls.findIndex((l) => /^\s*(#+\s*)?acceptance criteria\s*:?\s*$/i.test(l));
+  const xs = (at < 0 ? ls : ls.slice(0, at)).map((l) => l.trim()).filter(Boolean);
+  return xs.length > BODY_LINES ? [...xs.slice(0, BODY_LINES), "…"] : xs;
+};
 const mark = (pass?: boolean) => (pass === undefined ? <span fg={C.dim}>○</span> : pass ? <span fg={C.ok}>✓</span> : <span fg={C.err}>✗</span>);
 export function TaskBox({ lane, width }: { lane: LaneData; width: number }) {
   const k = lane.task!;
   return (
     <box border borderColor={C.dim} title={cut(`${t("lane.task")} · ${t("lane.read", { key: k.key, at: fmtTime(k.read) })}`, width - 4)} flexDirection="column" flexShrink={0} paddingLeft={1} paddingRight={1}>
       <text fg={C.bright} wrapMode="none"><b>{cut(k.title, width - 4)}</b></text>
+      {/* the body's first lines (tickets' text: shown, never run); the criteria below are what is judged */}
+      {bodyLines(k.body).map((l, n) => <text key={`b${n}`} wrapMode="none" fg={C.dim}>{cut(l, width - 4)}</text>)}
       {k.criteria.map((c) => <text key={c.text} wrapMode="none" fg={C.text}>{mark(c.pass)} {cut(c.text, width - 6)}</text>)}
       {k.left.length > 0 && lane.item && <text fg={C.dim}>{t("lane.left", { run: lane.item.run - 1, what: k.left.join("; ") })}</text>}
     </box>
@@ -46,7 +55,7 @@ const cardText = (c: Card): [ReactNode, string] => {
     case "check": return [<span fg={C.err}>✗</span>, `${t("lane.card.check")} · ${c.why}`];
     case "inspect": {
       const v = c.v, failed = v?.criteria.filter((x) => !x.pass).map((x) => x.text) ?? [];
-      return [mark(c.pass), [t("lane.card.inspect"), v && t("lane.criteria", { pass: v.criteria.length - failed.length, n: v.criteria.length }), v?.sha?.slice(0, 7), failed.join("; ") || c.why].filter(Boolean).join(" · ")];
+      return [mark(c.pass), [t("lane.card.inspect"), v && t("lane.criteria", { pass: v.criteria.length - failed.length, n: v.criteria.length }), v?.sha?.slice(0, 7), !failed.length && c.why].filter(Boolean).join(" · ")];
     }
     case "parked": return [<span fg={C.accent}>▌</span>, c.paths ? `${t("lane.need.paths", { paths: c.paths })}` : `${t("lane.card.parked")} · ${c.why}`];
     case "pr": return [<span fg={C.accent}>⇡</span>, `${t("lane.card.pr")}${c.url ? ` ${c.url}` : ""}`];
@@ -55,9 +64,14 @@ const cardText = (c: Card): [ReactNode, string] => {
     default: return [<span fg={C.ok}>✓</span>, t(`lane.card.${c.k}`)];
   }
 };
+// One line; a failed criterion opens it: each failed one under it with its evidence (lane.ts opens).
 export function CardLine({ c, width }: { c: Card; width: number }) {
   const [glyph, text] = cardText(c), at = fmtTime(c.ts);
-  return <text height={1} flexShrink={0} wrapMode="none" fg={C.text}>{glyph} {cut(text, width - at.length - 4)}<span fg={C.dim}>{` ${at}`}</span></text>;
+  const failed = c.k === "inspect" && !c.pass ? c.v?.criteria.filter((x) => !x.pass) ?? [] : [];
+  return <box flexDirection="column" flexShrink={0}>
+    <text height={1} flexShrink={0} wrapMode="none" fg={C.text}>{glyph} {cut(text, width - at.length - 4)}<span fg={C.dim}>{` ${at}`}</span></text>
+    {failed.map((x) => <text key={x.id} flexShrink={0} fg={C.dim}>  └ <span fg={C.err}>✗</span> <span fg={C.text}>{x.text}</span>{x.evidence ? ` — ${x.evidence}` : ""}</text>)}
+  </box>;
 }
 
 // plan ▰▰▰▱▱ 3/5 the item in progress

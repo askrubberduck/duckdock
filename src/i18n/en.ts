@@ -1707,6 +1707,7 @@ export const en = {
   "lane.run": "Run {n}",
   "lane.thisChat": "this chat",
   "lane.plan": "plan",
+  "lane.subtasks": "Subtasks",
   "lane.page": "Open the ticket page",
   "lane.startDraft": "{key}: {title}\n\nRead the ticket {key} with the duckdock ticket_get tool, then do it.",
 } as const;

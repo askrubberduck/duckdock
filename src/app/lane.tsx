@@ -4,12 +4,12 @@
 // factory.list of the chat's project is read while the chat shows a ticket (lane.ts useFactoryList); an answer goes
 // to the same hostd call the Factory screen makes, so it clears there too.
 import { type ReactNode, useState } from "react";
-import { type Card, type LaneData, laneOf, type Need, opens, type Pin, type Pip, STATIONS, type Task, useFactoryList } from "../client/lane.ts";
+import { briefOf, type Card, type LaneData, laneOf, type Need, opens, type Pin, type Pip, STATIONS, type Task, useFactoryList } from "../client/lane.ts";
 import { fmtTime, fullTime } from "../client/look.ts";
 import { notify } from "../client/store.ts";
 import { t } from "../i18n/index.ts";
 import type { FactoryItem, Session, SessionEvent } from "../protocol.ts";
-import { keyOf } from "../tickets.ts";
+import { keyOf, type Ticket } from "../tickets.ts";
 import { Markdown } from "./markdown.tsx";
 import type { Client } from "./modals.tsx";
 import { msg, useLoad } from "./settings.tsx";
@@ -17,7 +17,7 @@ import { Icon } from "./ui/icons.tsx";
 
 type Act = (method: "factory.resolve" | "factory.answer" | "factory.dispute" | "factory.accept", p: Record<string, string>) => void;
 
-export type Lane = LaneData & { act: Act };
+export type Lane = LaneData & { act: Act; subtasks: Ticket[] }; // subtasks: the tracker's children of the ticket
 
 // The chat's lane, or null when it belongs to no ticket. title: the tracker listing's, when the chat has no item.
 export function useLane(client: Client, host: string, s: Session | undefined, opts: { origin?: string; tracker: boolean; title?: string }): Lane | null {
@@ -28,7 +28,7 @@ export function useLane(client: Client, host: string, s: Session | undefined, op
   if (!d) return null;
   const act: Act = (method, p) => void client.call(host, method, { project: d.item!.project, key: d.item!.key, ...p } as never)
     .then(bump, (e: Error) => notify(msg(e), "error"));
-  return { ...d, act };
+  return { ...d, act, subtasks: view?.children ?? [] };
 }
 
 export const Pips = ({ ps }: { ps: Pip[] }) => (
@@ -162,6 +162,10 @@ export function LaneSide({ lane, page }: { lane: Lane; page?: () => void }) {
           </li>;
         })}
       </ul>}
+      {lane.subtasks.length > 0 && <>
+        <span className="dim">{t("lane.subtasks")}</span>
+        <ul className="subs">{lane.subtasks.map((x) => <li key={x.key}><b className="mono">{x.key}</b> <span>{x.title}</span> <span className="dim">{x.state}</span></li>)}</ul>
+      </>}
       {page && <button className="link small" onClick={page}>{t("lane.page")}</button>}
     </div>
   );
@@ -179,11 +183,16 @@ export function Brief({ text }: { text: string }) {
 // The Chat's lane prop: the task card first, this run's cards by time, the needs-you card last, and a run's opening
 // brief (the first user message carrying the prompt's first line) folded.
 export function laneFeed(lane: Lane, events: SessionEvent[]) {
-  const first = lane.item && lane.mine ? lane.item.prompt.split("\n", 1)[0]! : undefined;
-  const u = first ? events.find((e) => e.type === "user") : undefined;
+  const seq = briefOf(lane, events), u = events.find((e) => e.seq === seq);
   return {
     head: lane.task ? <TaskCard task={lane.task} item={lane.item} /> : undefined,
     cards: [...lane.cards.map((c, n) => ({ ts: c.ts, key: `lane-${n}-${c.k}`, node: <EventCard c={c} /> })), { ts: Infinity, key: "lane-need", node: <NeedCard key={lane.pin.need?.k} lane={lane} /> }],
-    ...(u?.type === "user" && first && u.text.includes(first) && { brief: { seq: u.seq, node: <Brief text={u.text} /> } }),
+    ...(u?.type === "user" && { brief: { seq: u.seq, node: <Brief text={u.text} /> } }),
   };
+}
+
+// The ticket page's needs-you banner (work.tsx): the same card, by one of the ticket's chats (its item by the key).
+export function TicketNeed({ client, host, s }: { client: Client; host: string; s: Session }) {
+  const lane = useLane(client, host, s, { tracker: false });
+  return lane ? <NeedCard lane={lane} /> : null;
 }

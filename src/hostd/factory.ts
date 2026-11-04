@@ -96,7 +96,7 @@ type Row = Record<string, any>;
 const toItem = (r: Row, verdict?: FactoryVerdict, result: string | null = null): FactoryItem => ({
   project: r.project, key: r.key, state: r.state, kind: r.kind, result, prompt: r.prompt, attempts: r.attempts, turns: r.turns, costUsd: r.cost_usd,
   workspace: r.workspace, session: r.session, inspector: r.inspector ?? null, ...(verdict && { verdict }), reason: r.reason, run: r.run,
-  watch: r.watch ?? null, ask: r.ask ? JSON.parse(r.ask) : null, asking: r.asking ? JSON.parse(r.asking) : null, dispute: r.dispute ? JSON.parse(r.dispute) : null, waitUntil: r.wait_until ?? null, heldUntil: r.held_until ?? null,
+  watch: r.watch ?? null, ask: r.ask ? JSON.parse(r.ask) : null, asking: r.asking ? { ...JSON.parse(r.asking), ...(r.answer != null && { answered: true }) } : null, dispute: r.dispute ? JSON.parse(r.dispute) : null, waitUntil: r.wait_until ?? null, heldUntil: r.held_until ?? null,
   source: r.source, spawnedFrom: r.spawned_from ?? null, blockedBy: r.blocked_by ? JSON.parse(r.blocked_by) : [], blocked: !!r.blocked, acceptor: r.acceptor, acceptedBy: r.accepted_by ?? null, report: !!r.report, maxUsd: r.max_usd ?? null, maxTurns: r.max_turns ?? null, createdAt: r.created_at, updatedAt: r.updated_at,
 });
 

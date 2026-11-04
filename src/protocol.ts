@@ -676,8 +676,9 @@ export interface FactoryItem {
   // asking: the builder's open factory.ask (it stays working, its turns not judged meanwhile); to: a role's name or
   // "human" (answered by factory.answer); unanswered: the role that gave no answer, the question now the human's.
   // question: the builder's, untrusted.
-  // product: with the product first (factory.decide), not yet the human's.
-  asking: { to: string; question: string; ts: number; unanswered?: string; product?: boolean } | null;
+  // product: with the product first (factory.decide), not yet the human's. answered: its answer is in, sent to the
+  // builder once its turn is over: no longer the human's.
+  asking: { to: string; question: string; ts: number; unanswered?: string; product?: boolean; answered?: true } | null;
   // dispute: the builder's open factory_dispute of a criterion the latest verdict failed (it stays working, its turns
   // not judged meanwhile), for the human's factory.dispute; why and evidence: agents' text, untrusted.
   dispute: { criterion: string; text: string; why: string; evidence: string; ts: number; product?: boolean } | null;

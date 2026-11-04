@@ -9,7 +9,7 @@ import { createRoot } from "react-dom/client";
 import { ago, byActivity, canInterrupt, chatMark, connect, dismiss, find, flushSeen, getVersion, hitPath, key, lastActive, loadPrs, loadTickets, loadUpdates, MARKS, marksOf, notify, pendingApproval, pendingQuestion, recall, rows, select, selectedRow, state, subscribe, wsLabel, waitingAfter, type Key } from "../client/store.ts";
 import { diffBases, prOf, stackOf } from "../client/prs.ts";
 import type { ChangedFile } from "../client/changes.ts";
-import { decomposeDraft, draftOf, keyOf as ticketKey, type Ticket } from "../tickets.ts";
+import { decomposeDraft, keyOf as ticketKey, type Ticket } from "../tickets.ts";
 import type { HostState } from "../client/types.ts";
 import { createWsClient } from "../client/ws.ts";
 import { installable, installCmd, installDone, updateCmd, type Installable } from "../client/install.ts";
@@ -442,11 +442,11 @@ function App({ client }: { client: Client }) {
     flashWs(key(host, w.id));
     return w;
   }
-  // The ticket as a workspace's new-chat draft, unless one is typed there: never sent by itself (untrusted text). Agents
-  // that read tickets (ticket_get) get its key and title only: the chat's task card shows the ticket, not a pasted copy.
+  // The ticket as a workspace's new-chat draft, unless one is typed there: never sent by itself (untrusted text). Its
+  // key and title only: the agent reads it with ticket_get, the chat's task card shows it (no pasted copy).
   const fillTicket = (host: string, p: Project, w: Workspace, x: Ticket, breakdown: boolean) =>
-    Promise.all([client.tickets.view(x.key, p.origin ?? undefined).catch(() => ({ ticket: x, body: "", comments: [] })), client.tickets.config().then((c) => c.agents, () => "off")])
-      .then(([v, agents]) => setDraft(`new:${key(host, w.id)}`, (was) => was || (breakdown ? decomposeDraft(v) : agents === "off" ? draftOf(v) : t("lane.startDraft", { key: x.key, title: x.title }))));
+    (breakdown ? client.tickets.view(x.key, p.origin ?? undefined).catch(() => ({ ticket: x, body: "", comments: [] })).then(decomposeDraft) : Promise.resolve(t("lane.startDraft", { key: x.key, title: x.title })))
+      .then((d) => setDraft(`new:${key(host, w.id)}`, (was) => was || d));
   // hostd refuses a busy workspace (an agent turn, approval, task or shell) unless forced: go(false), then that asks again.
   const unlessBusy = (go: (force: boolean) => Promise<unknown>, text: string, label: string) =>
     go(false).catch((e: Error) => {

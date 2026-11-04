@@ -197,7 +197,7 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, setUp, 
             })}
           </div>
         </>}
-        {i.asking?.to === "human" && !i.asking.product && <>
+        {i.asking?.to === "human" && !i.asking.product && !i.asking.answered && <>
           <div className="fac-quote"><span className="fac-untrusted">{t("factory.question")}{i.asking.unanswered ? ` ${t("factory.unanswered", { role: i.asking.unanswered })}.` : ""}</span><pre>{i.asking.question}</pre></div>
           <div className="fac-acts">
             <input aria-label={t("factory.answerField")} placeholder={t("factory.answerField")} {...note(k)} />

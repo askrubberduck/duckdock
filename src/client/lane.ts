@@ -36,7 +36,7 @@ export function needOf(i: FactoryItem): Need | null {
     const why = i.reason ?? "", m = /^protected paths changed: (.+)$/.exec(why);
     return { k: "resolve", why, ...(m && { paths: m[1] }) };
   }
-  if (i.asking?.to === "human" && !i.asking.product) return { k: "answer", question: i.asking.question, ...(i.asking.unanswered && { unanswered: i.asking.unanswered }) };
+  if (i.asking?.to === "human" && !i.asking.product && !i.asking.answered) return { k: "answer", question: i.asking.question, ...(i.asking.unanswered && { unanswered: i.asking.unanswered }) };
   if (i.dispute && !i.dispute.product) return { k: "dispute", criterion: i.dispute.criterion, text: i.dispute.text, why: i.dispute.why };
   if (i.state === "delivered" && i.acceptor === "human") return { k: "accept" };
   if (i.report) return { k: "seen" };
@@ -151,4 +151,12 @@ export function useFactoryList(get: (() => Promise<{ items: FactoryItem[]; log: 
     return () => ((live = false), clearInterval(iv));
   }, [dep, n, !get]);
   return [got?.dep === dep ? got.v : null, () => setN((x) => x + 1)];
+}
+
+// The run's brief to the builder: its first user message, hostd's instructions around the prompt (its first line in
+// it), shown folded under the task card. undefined: the chat runs no item, or that message is not loaded.
+export function briefOf(l: LaneData, events: { type: string; seq: number; text?: string }[]): number | undefined {
+  const first = l.item && l.mine ? l.item.prompt.split("\n", 1)[0]! : undefined;
+  const u = first ? events.find((e) => e.type === "user") : undefined;
+  return u && first && u.text?.includes(first) ? u.seq : undefined;
 }

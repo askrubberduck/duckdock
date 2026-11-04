@@ -1707,6 +1707,7 @@ export const ru: Record<keyof typeof en, string> = {
   "lane.run": "Прогон {n}",
   "lane.thisChat": "этот чат",
   "lane.plan": "план",
+  "lane.subtasks": "Подзадачи",
   "lane.page": "Открыть страницу тикета",
   "lane.startDraft": "{key}: {title}\n\nПрочитай тикет {key} инструментом duckdock ticket_get и сделай его.",
 };

@@ -1017,7 +1017,7 @@ export function createMockClient(): Client {
       const i = fItems.find((x) => x.project === p.project && x.key === p.key);
       if (i?.state !== "working" || i.asking?.to !== "human") throw new Error(`${p.key} asks the human nothing now`);
       fLog.push({ project: i.project, key: i.key, run: i.run, ts: Date.now(), from: i.state, to: i.state, reason: `answered by human after ${Math.round((Date.now() - i.asking.ts) / 60_000)}m: ${p.text.trim().slice(0, 300)}` });
-      return Object.assign(i, { asking: null, updatedAt: Date.now() });
+      return Object.assign(i, { asking: { ...i.asking, answered: true }, updatedAt: Date.now() }); // hostd's: sent at the builder's turn end
     },
     "factory.dispute_open": () => {
       throw new Error("no line agents in the demo");

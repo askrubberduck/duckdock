@@ -24,10 +24,10 @@ import { detailId, detailsOf, runningOf, strip, type RunLine } from "../client/r
 import { LABS, lastFile, PREFS, readBell, readLabs, readLoadout, readOpenLinks, readTrackers, TRACKERS, watchLoadout, writeLinks, writeLoadout } from "../client/prefs.ts";
 import { openState } from "../client/state.ts";
 import { synced } from "./synced.ts";
-import { laneOf, useFactoryList } from "../client/lane.ts";
+import { briefOf, laneOf, useFactoryList } from "../client/lane.ts";
 import { CardLine, needText, PinLine, PlanLine, TaskBox } from "./lane.tsx";
 import { CHECK_ROLE, MARK_LOOK, scriptState } from "../client/look.ts";
-import { createTickets, decomposeDraft, draftOf, keyOf as ticketKey, slugOf, type Ticket, type Tickets, type TicketView } from "../tickets.ts";
+import { createTickets, decomposeDraft, keyOf as ticketKey, slugOf, type Ticket, type Tickets, type TicketView } from "../tickets.ts";
 import { reopen, useLastOpen } from "../client/last.ts";
 import { builtins, slashMatches } from "../app/slash.tsx";
 import { clipImage, clipText, copyText, openUrl, fileImage, freeN, imagePaths, kept, tag, tagBefore, type Pic, type TuiImage } from "./clip.ts";
@@ -298,6 +298,7 @@ function App({ client }: { client: Client }) {
   }, [laneDep]);
   const lv = laneView?.dep === laneDep ? laneView.v : null;
   const lane = cur ? laneOf(cur.session, laneList, lv && { title: lv.ticket.title, body: lv.body, read: lv.fetchedAt }) : null;
+  const briefSeq = lane && evs ? briefOf(lane, evs) : undefined; // folded: ▸ a line, a click or /expand opens it
   // Messages from other chats waiting for this chat's user (unsent to its agent) among the loaded events, marked.
   const unsent = useMemo(() => {
     // resolved: by any event, a rewound-away one too (as hostd's pendingMessages)
@@ -1442,7 +1443,7 @@ function App({ client }: { client: Client }) {
           const accept = (v: "accept" | "reject" | "seen") => () => run(call(host, "factory.accept", { project: id, key: i.key, verdict: v }));
           const dispute = (v: "keep" | "drop") => () => run(call(host, "factory.dispute", { project: id, key: i.key, verdict: v }));
           return { id: `${host}/${id}/${i.key}`, left: `${(i.run > 1 ? `${i.key}#${i.run}` : i.key).padEnd(9)} ${t(`factory.state.${i.state}`).padEnd(10)} ${String(i.turns).padStart(3)} $${i.costUsd.toFixed(2)}${i.verdict ? ` ${i.verdict.criteria.filter((x) => x.pass).length}/${i.verdict.criteria.length}` : ""}${i.kind !== "code" ? ` ${kindName(i.kind)}` : ""}`, right: why,
-            fg: waiting || gate || delivered || i.dispute || i.report || i.ask || i.asking?.to === "human" || i.watch ? C.warn : i.state === "dropped" || i.state === "closed" || i.state === "kept" || i.state === "accepted" ? C.dim : i.state === "escaped" ? C.warn : undefined,
+            fg: waiting || gate || delivered || i.dispute || i.report || i.ask || (i.asking?.to === "human" && !i.asking.answered) || i.watch ? C.warn : i.state === "dropped" || i.state === "closed" || i.state === "kept" || i.state === "accepted" ? C.dim : i.state === "escaped" ? C.warn : undefined,
             run: delivered ? () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${t("factory.delivered")}`, doc: i.result ?? "", hint: `↑↓ ${t("factory.scroll")} · a ${t("factory.accept")} · r ${t("factory.reject")}${open ? ` · o ${t("tui.k.open")}` : ""}`,
               opts: { a: accept("accept"), r: accept("reject"), ...(open && { o: open }) } })
             : i.report ? () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${t("factory.report", { role: role(i.acceptedBy ?? "") })}${i.reason ? ` (${i.reason})` : ""}`, doc: i.result ?? "", hint: `↑↓ ${t("factory.scroll")} · s ${t("factory.seen")}`, opts: { s: accept("seen") } })
@@ -1693,16 +1694,16 @@ function App({ client }: { client: Client }) {
       hint: `↑↓ ${t("factory.scroll")} · o ${t("tui.k.open")}${start ? ` · s ${t("tui.ticketStart")}` : ""}`, opts: { o: () => openLink(v.ticket.url), ...(start && { s: start }) } });
   }
   // Its own branch (Linear's) or <branchPrefix>eng-123-title; then the new-chat form with the ticket as the message
-  // (its key and title, or its text when agents cannot read tickets), to read and send (ticket text is untrusted).
+  // (its key and title), to read and send.
   // breakdown (tab): a draft to break it into tickets, in the ticket's workspace if one has it.
   async function fromTicket(host: string, p: Project, x: Ticket, breakdown = false) {
     const held = state.hosts.find((h) => h.name === host)?.workspaces.find((w) => w.projectId === p.id && !w.archivedAt && ticketKey(w.branch) === x.key);
     if (held && !breakdown) return (pickWs(wsId(host, held.id)), focusOn("ws"));
     const w = held ?? await call(host, "workspace.create", { project: p.id, mode: "worktree", ...(x.branch ? { branch: x.branch } : { name: slugOf(x) }), ...(x.title.trim() && { label: x.title.slice(0, 100) }) });
-    const v = await tickets.view(x.key, p.origin ?? undefined).catch(() => ({ ticket: x, body: "", comments: [] }));
+    const v = breakdown ? await tickets.view(x.key, p.origin ?? undefined).catch(() => ({ ticket: x, body: "", comments: [] })) : undefined;
     setWsPick(wsId(host, w.id));
-    // agents that read tickets (ticket_get) get its key and title: the chat's task box shows the ticket, not a pasted copy
-    openForm("new", { host, id: w.id }, breakdown ? decomposeDraft(v) : (readTrackers().agents ?? "relay") === "off" ? draftOf(v) : t("lane.startDraft", { key: x.key, title: x.title }));
+    // its key and title: the agent reads it with ticket_get, the chat's task box shows it (no pasted copy)
+    openForm("new", { host, id: w.id }, v ? decomposeDraft(v) : t("lane.startDraft", { key: x.key, title: x.title }));
   }
   const menuItems = (m: Extract<Pop, { k: "menu" }>): Item[] => m.kind === "add" ? dirItems(m) : m.kind === "palette" ? paletteItems(m.q)
     : (m.kind === "help" ? helpItems() : m.kind === "models" ? modelItems(m.back) : m.kind === "checks" ? checkItems() : m.kind === "host" ? hostItems(m.host!)
@@ -2132,7 +2133,7 @@ function App({ client }: { client: Client }) {
         {cur?.session.remote && <RemoteLine url={cur.session.remote} />}
         {cleared.hidden > 0 && <Click flexShrink={0} click={cleared.show}><text fg={C.dim} wrapMode="none">▸ {tn("chat.earlier", cleared.hidden)}</text></Click>}
         {lane?.task && <TaskBox lane={lane} width={mainW - 5} />}
-        {nodes.map((n, j) => <Fragment key={n.e.seq}>{lane?.cards.filter((c) => c.ts < n.e.ts && (!j || c.ts >= nodes[j - 1]!.e.ts)).map((c, m) => <CardLine key={`c${m}`} c={c} width={mainW - 5} />)}<box key={n.e.seq} id={`ev-${n.e.seq}`} flexShrink={0}><Entry n={n} pending={n.e === pending || n.e === quest || unsent.includes(n.e)} open={open || (opened.k === cur?.key && opened.seqs.has(n.e.seq))} syntax={syntax} width={mainW - 5} toggle={toggleStep} live={cur && (n.e.type === "tool_call" || n.e.type === "shell") ? outputOf(cur.key, n.e.id) : undefined} /><Omitted n={n} dump={dump} /></box></Fragment>)}
+        {nodes.map((n, j) => <Fragment key={n.e.seq}>{lane?.cards.filter((c) => c.ts < n.e.ts && (!j || c.ts >= nodes[j - 1]!.e.ts)).map((c, m) => <CardLine key={`c${m}`} c={c} width={mainW - 5} />)}<box key={n.e.seq} id={`ev-${n.e.seq}`} flexShrink={0}>{n.e.seq === briefSeq && !open && !(opened.k === cur?.key && opened.seqs.has(n.e.seq)) ? <Click click={() => toggleStep(n.e.seq)}><text height={1} wrapMode="none" fg={C.dim}>▸ {t("lane.brief")}</text></Click> : <Entry n={n} pending={n.e === pending || n.e === quest || unsent.includes(n.e)} open={open || (opened.k === cur?.key && opened.seqs.has(n.e.seq))} syntax={syntax} width={mainW - 5} toggle={toggleStep} live={cur && (n.e.type === "tool_call" || n.e.type === "shell") ? outputOf(cur.key, n.e.id) : undefined} />}<Omitted n={n} dump={dump} /></box></Fragment>)}
         {lane?.cards.filter((c) => !nodes.length || c.ts >= nodes.at(-1)!.e.ts).map((c, m) => <CardLine key={`c${m}`} c={c} width={mainW - 5} />)}
         {lane?.pin.need && lane.pin.need.k !== "ask" && <text height={1} flexShrink={0} wrapMode="none" fg={C.accentText}>{cut(`▌${needText(lane.pin.need)}`, mainW - 14)}<span fg={C.dim}>{lane.pin.need.k === "watch" ? "" : `  ^a ${t("lane.answer")}`}</span></text>}
         {cur?.session.status === "working" && started && <Working from={received.get(`${cur.key}#${started.seq}`) ?? Math.min(Date.now(), started.ts)} turn={started.turn} step={evs && nowStep(evs, state.pending.get(cur.key))} width={mainW - 5} />}

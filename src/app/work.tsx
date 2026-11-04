@@ -21,6 +21,7 @@ import { Empty, IconButton, Stat } from "./ui/ui.tsx";
 import type { Client } from "./modals.tsx";
 import type { Enqueue } from "./factory.tsx";
 import { lab } from "./models.tsx";
+import { TicketNeed } from "./lane.tsx";
 
 // As the usage report writes it: ≈ estimated from the price table, + some turns without a price.
 const usd = (c: Card) => (c.costUsd === undefined ? "—" : `${c.estimated ? "≈" : ""}$${c.costUsd.toFixed(2)}${c.unpriced ? "+" : ""}`);
@@ -95,6 +96,7 @@ export function Work({ client, item, setItem, close, openChat, start, factory }:
               })()}
             </div>
           </div>
+          {chats[0]?.h.connected && <TicketNeed client={client} host={chats[0].h.name} s={chats[0].s} />}
           <div className="wi-grid">
             <div className="sec">
               {/* by the card's key, listed or not (done, reassigned); no tracker set up: nothing to read */}

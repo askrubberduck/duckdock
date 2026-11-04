@@ -47,6 +47,8 @@ test("needs-you: one per item, the same the Factory lists; gone once answered", 
   const asking = item({ asking: { to: "human", question: "Keep v1?", ts: 1 } });
   expect(needOf(asking)).toEqual({ k: "answer", question: "Keep v1?" });
   expect(needOf({ ...asking, asking: null })).toBeNull();
+  // hostd keeps asking till the builder's turn ends, its answer in: answered, no longer the human's
+  expect(needOf({ ...asking, asking: { ...asking.asking!, answered: true } })).toBeNull();
   expect(needOf(item({ asking: { to: "architect", question: "?", ts: 1 } }))).toBeNull(); // a role's, not the human's
   expect(needOf(item({ state: "waiting-human", reason: "protected paths changed: a.ts, b.ts" }))).toEqual({ k: "resolve", why: "protected paths changed: a.ts, b.ts", paths: "a.ts, b.ts" });
   expect(needOf(item({ dispute: { criterion: "c2", text: "t", why: "w", evidence: "e", ts: 1, product: true } }))).toBeNull(); // the product's first
