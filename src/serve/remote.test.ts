@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { more, until } from "../test-hostd.ts";
 import { CODE_MS, openDevices } from "./devices.ts";
+import { whyNotServed } from "./remote.ts";
 import { REVOKED } from "./wire.ts";
 
 const MAIN = join(import.meta.dir, "../main.ts");
@@ -210,4 +211,14 @@ test("remote enable/disable write and remove the LaunchAgent, loading nothing", 
   if (process.platform === "darwin") expect(Bun.spawnSync(["plutil", "-lint", f]).exitCode).toBe(0);
   expect(run("disable").exitCode).toBe(0);
   expect(existsSync(f)).toBe(false);
+});
+
+test("whyNotServed: no tailnet HTTPS certificates, then no serve config, else none", () => {
+  const ok = (out: unknown) => ({ ok: true, out: typeof out === "string" ? out : JSON.stringify(out) });
+  const certs = ok({ CertDomains: ["mac.example.ts.net"] });
+  expect(whyNotServed(ok({ CertDomains: null }), ok(""), 7787)).toContain("HTTPS certificates are not enabled");
+  expect(whyNotServed({ ok: false, out: "tailscale not found" }, ok(""), 7787)).toContain("tailscale not found");
+  expect(whyNotServed(certs, ok("No serve config"), 7787)).toContain("tailscale serve --bg 7787");
+  expect(whyNotServed(certs, ok("https://mac.example.ts.net (tailnet only)\n|-- / proxy http://127.0.0.1:77870"), 7787)).toContain("does not proxy");
+  expect(whyNotServed(certs, ok("https://mac.example.ts.net (tailnet only)\n|-- / proxy http://127.0.0.1:7787"), 7787)).toBeUndefined();
 });

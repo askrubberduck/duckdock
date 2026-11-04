@@ -48,7 +48,19 @@ export function csp(origin: string | undefined, html = "") {
   return `default-src 'self'; script-src 'self'${hashes.map((h) => ` ${h}`).join("")}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; ` +
     `connect-src 'self'${ws}; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'`;
 }
-const MANIFEST = JSON.stringify({ name: "duckdock", short_name: "duckdock", start_url: "/", scope: "/", display: "standalone", background_color: "#000000", theme_color: "#000000" });
+// Why tailscale serve does not front this port, from `tailscale status --json` and `tailscale serve status`; none if it does.
+export function whyNotServed(status: { ok: boolean; out: string }, serve: { ok: boolean; out: string }, port: number): string | undefined {
+  let certs: unknown;
+  try {
+    certs = JSON.parse(status.out)?.CertDomains;
+  } catch {
+    return `tailscale status failed: ${status.out}`;
+  }
+  if (!Array.isArray(certs) || !certs.length) return "HTTPS certificates are not enabled in the tailnet: turn on HTTPS at https://login.tailscale.com/admin/dns";
+  if (!serve.ok) return `tailscale serve status failed: ${serve.out}`;
+  if (!new RegExp(`(127\\.0\\.0\\.1|localhost):${port}\\b`).test(serve.out)) return `tailscale serve does not proxy to port ${port}; run: tailscale serve --bg ${port}`;
+}
+const MANIFEST =JSON.stringify({ name: "duckdock", short_name: "duckdock", start_url: "/", scope: "/", display: "standalone", background_color: "#000000", theme_color: "#000000" });
 
 export async function main() {
   const client = process.env.DUCKDOCK_MOCK ? createMockClient() : createClient(["local", ...readHosts()], { read: () => readTrackers() });
@@ -246,9 +258,8 @@ export async function main() {
 
   // Whether tailscale serve fronts this port: the reason in the log if not (the app shows "offline" either way).
   if (!process.env.DUCKDOCK_MOCK) {
-    const st = tailscale("serve", "status");
-    if (!st.ok) console.error(`serve --remote: tailscale serve status failed: ${st.out}`);
-    else if (!new RegExp(`(127\\.0\\.0\\.1|localhost):${server.port}\\b`).test(st.out)) console.error(`serve --remote: tailscale serve does not proxy to port ${server.port}; run: tailscale serve --bg ${server.port}`);
+    const why = whyNotServed(tailscale("status", "--json"), tailscale("serve", "status"), server.port!);
+    if (why) console.error(`serve --remote: ${why}`);
   }
   const shutdown = async () => {
     socks.clear();
