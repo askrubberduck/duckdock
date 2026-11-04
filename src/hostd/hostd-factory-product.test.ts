@@ -226,11 +226,11 @@ test("5b: a dispute goes to the product first; its drop, past the watch, leaves 
   await c.call("factory.dispute_open", { token, criterion: "c1", why: "the redirect is done in the proxy" });
   expect((await item("ENG-1")).dispute).toMatchObject({ criterion: "c1", product: true });
   const m = await pm();
-  expect(m.sends[0]).toContain("criterion c1: the task in the prompt is done");
+  expect(m.sends[0]).toContain("criterion c1: ok");
   await decide(m, "ENG-1", "drop", "the goal needs no app change here");
   (await turn(1))({ type: "turn_complete" });
   expect(await sent(2)).toContain("pm, this project's product, dropped criterion c1");
-  expect(await reasons()).toContain("criterion dropped: the task in the prompt is done");
+  expect(await reasons()).toContain("criterion dropped: ok");
   m.emits.at(-1)!({ type: "turn_complete" });
   // a fixed criterion's dispute (past factory_dispute's own check): the product's drop is refused, the human's
   const fixed = "tests and checks are not weakened (no stubs, skips, return true)", db = openDb(home).raw, ts = Date.now();

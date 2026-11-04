@@ -328,11 +328,12 @@ export function agent(mode: Mode) {
 }
 
 // The line's tracker as a duckdock client relays it (tracker.offer on c), its tickets the test's. put: a ticket (its
-// body gets a "Kind: <kind>" line, code by default, unless it has one or kind is null; blockedBy, children: keys of open tickets, or
+// body gets a "Kind: <kind>" line, code by default, unless it has one or kind is null, and a criterion "ok"
+// unless it has an Acceptance criteria heading or criteria is null; blockedBy, children: keys of open tickets, or
 // tickets), its updatedAt moved on each put. get answers with it (a key never put: as put with no more, or with
 // strict null, no ticket here), or fails with fail while set; create answers by create, else null; any other op null.
 // asks: every ask, in order.
-type TicketOpts = { title?: string; kind?: string | null; category?: Ticket["category"]; state?: string; blockedBy?: (string | Partial<Ticket>)[]; children?: (string | Partial<Ticket>)[]; comments?: TicketComment[] };
+type TicketOpts = { title?: string; kind?: string | null; criteria?: null; category?: Ticket["category"]; state?: string; blockedBy?: (string | Partial<Ticket>)[]; children?: (string | Partial<Ticket>)[]; comments?: TicketComment[] };
 const ticketOf = (key: string, t: Partial<Ticket> = {}): Ticket => ({ key, title: "do it", url: `https://tracker.test/${key}`, tracker: "linear", state: "Todo", category: "todo", updatedAt: "2026-01-01T00:00:00.000Z", ...t });
 export async function tracker(c: Client) {
   let n = 0;
@@ -343,7 +344,7 @@ export async function tracker(c: Client) {
       const rel = (xs?: (string | Partial<Ticket>)[]) => xs?.map((x) => (typeof x === "string" ? ticketOf(x) : ticketOf(x.key!, x)));
       const at = new Date(Date.UTC(2026, 0, 1, 0, 0, ++n)).toISOString();
       views.set(key, { ticket: ticketOf(key, { ...(o.title && { title: o.title }), ...(o.category && { category: o.category, state: o.state ?? o.category }), updatedAt: at }),
-        body: /^Kind:/m.test(body) || o.kind === null ? body : `Kind: ${o.kind ?? "code"}\n\n${body}`, comments: o.comments ?? [],
+        body: `${/^Kind:/m.test(body) || o.kind === null ? "" : `Kind: ${o.kind ?? "code"}\n\n`}${body}${/acceptance criteria/i.test(body) || o.criteria === null ? "" : "\n\n## Acceptance criteria\n- ok"}`, comments: o.comments ?? [],
         ...(o.blockedBy && { blockedBy: rel(o.blockedBy) }), ...(o.children && { children: rel(o.children) }), fetchedAt: Date.now() });
     },
   };

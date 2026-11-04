@@ -25,7 +25,7 @@ beforeAll(() => {
     if (!url.includes("linear.app")) return real(url, init);
     const body = JSON.parse(String(init!.body)), q: string = body.query, id = body.variables?.id;
     const known = ["ENG-1", "ENG-5", "ENG-6", "ENG-7"].includes(id);
-    return Response.json({ data: q.includes("description") ? { issue: known ? { identifier: id === "ENG-6" ? "ENG-1" : id, title: "Fix login", description: id === "ENG-5" ? "Kind: code\n\nthe line's own task" : "Kind: code\n\nthe login form drops the password", url: "https://linear.app/x", updatedAt: "2026-01-01T00:00:00Z", state: { name: "Todo", type: "unstarted" }, comments: { nodes: [] },
+    return Response.json({ data: q.includes("description") ? { issue: known ? { identifier: id === "ENG-6" ? "ENG-1" : id, title: "Fix login", description: id === "ENG-5" ? "Kind: code\n\nthe line's own task\n\n## Acceptance criteria\n- done" : "Kind: code\n\nthe login form drops the password\n\n## Acceptance criteria\n- it keeps the password", url: "https://linear.app/x", updatedAt: "2026-01-01T00:00:00Z", state: { name: "Todo", type: "unstarted" }, comments: { nodes: [] },
       inverseRelations: { nodes: (blocks[id] ?? []).map((k) => ({ id: `r-${k}`, type: "blocks", issue: { identifier: k, title: "t", url: "https://linear.app/x", updatedAt: "2026-01-01T00:00:00Z", state: { name: "Todo", type: "unstarted" } } })) } } : null }
       : q.includes("issueUpdate") ? { issueUpdate: { success: true } }
       : { issue: { id: `uuid-${id}`, team: { states: { nodes: [{ id: "st-progress", name: "In Progress", type: "started", position: 1 }] } } } } });

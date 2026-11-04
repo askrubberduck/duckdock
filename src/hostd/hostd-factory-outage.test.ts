@@ -117,6 +117,6 @@ test("a chat whose prompt never went (hostd stopped between its making and the s
   const a = agent("hang");
   const c = await client((await start(one.home, a.factory)).path);
   await until(() => (a.sends.length ? true : null), 10_000, "the prompt");
-  expect(a.sends[0]).toEndWith("---\nENG-1: do it\n\nhttps://tracker.test/ENG-1\n\nKind: code\n\nx"); // the task after the instruction (P10)
+  expect(a.sends[0]).toEndWith("---\nENG-1: do it\n\nhttps://tracker.test/ENG-1\n\nKind: code\n\nx\n\n## Acceptance criteria\n- ok"); // the task after the instruction (P10)
   expect((await c.call<{ items: FactoryItem[] }>("factory.list", {})).items[0]).toMatchObject({ state: "working", session: id, attempts: 0 });
 }, 30_000);

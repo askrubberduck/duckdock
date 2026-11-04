@@ -35,12 +35,12 @@ beforeAll(() => {
     const q: string = body?.query ?? "";
     const id = body?.variables?.id, key = /\/issue\/([A-Z]+-\d+)\?fields=summary/.exec(url)?.[1];
     const j = url.includes("linear.app")
-      ? { data: q.includes("description") ? { issue: { identifier: id, title: "t", url: `https://linear.app/x/${id}`, description: "Kind: code\n\nx", updatedAt: "2026-01-01T00:00:00Z", state: { name: "Todo", type: "unstarted" }, comments: { nodes: [] } } }
+      ? { data: q.includes("description") ? { issue: { identifier: id, title: "t", url: `https://linear.app/x/${id}`, description: "Kind: code\n\nx\n\n## Acceptance criteria\n- it is done", updatedAt: "2026-01-01T00:00:00Z", state: { name: "Todo", type: "unstarted" }, comments: { nodes: [] } } }
         : q.includes("issueUpdate") ? { issueUpdate: { success: true } } : q.includes("commentCreate") ? { commentCreate: { success: true, comment: { id: "lc1" } } }
         : q.includes("commentUpdate") ? { commentUpdate: { success: true } } : q.includes("issueLabelCreate") ? { issueLabelCreate: { success: true, issueLabel: { id: "lb1" } } }
         : q.includes("issueAddLabel") ? { issueAddLabel: { success: true } } : q.includes("issueLabels") ? { issue: { id: "uuid-1", team: { id: "t1" }, labels: { nodes: [] } }, issueLabels: { nodes: [] } }
         : { issue: { id: "uuid-1", team: { states: { nodes: STATES } } } } }
-      : key ? { key, fields: { summary: "t", status: { name: "To Do", statusCategory: { key: "new" } }, updated: "2026-01-01T00:00:00Z", description: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Kind: code" }] }] } } }
+      : key ? { key, fields: { summary: "t", status: { name: "To Do", statusCategory: { key: "new" } }, updated: "2026-01-01T00:00:00Z", description: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Kind: code" }] }, { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Acceptance criteria" }] }, { type: "bulletList", content: [{ type: "listItem", content: [{ type: "paragraph", content: [{ type: "text", text: "it is done" }] }] }] }] } } }
       : url.includes("/search/jql") ? { issues: [] } : /\/comment$/.test(url) ? { id: "100" } : /\/comment\/100$/.test(url) ? { id: "100" } : url.endsWith("/transitions") ? method === "POST" ? {} : { transitions: TRANSITIONS }
       : url.includes("fields=project,fixVersions") ? { fields: { project: { id: "10000" }, fixVersions: [] } } : url.endsWith("/project/10000/versions") ? [] : {};
     return Response.json(j);

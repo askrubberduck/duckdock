@@ -94,7 +94,7 @@ test("5: a link added after enqueue holds the run's start; one removed lets it g
 }, 30_000);
 
 test("6: a cycle at any depth is refused, through the tickets' links or a proposal's; so is a gate's key neither on the line nor in the tracker", async () => {
-  const { c, p, a, enqueue, reach, item, tk } = await rig("hang");
+  const { c, p, a, enqueue, reach, item, tk, why } = await rig("hang");
   await enqueue("ENG-3", ["ENG-2"]);
   await expect(enqueue("ENG-2", ["ENG-3"])).rejects.toThrow("blockedBy makes a cycle: ENG-2 → ENG-3 → ENG-2");
   await expect(enqueue("ENG-4", ["ENG-4"])).rejects.toThrow("blockedBy makes a cycle: ENG-4 → ENG-4");
@@ -103,8 +103,18 @@ test("6: a cycle at any depth is refused, through the tickets' links or a propos
   const token = await until(() => a.tokens[0] ?? null, 10_000, "the builder's agent");
   const propose = async (title: string) => (await c.call<{ key: string }>("factory.propose", { token, title, prompt: `do ${title}` })).key;
   const [one, two] = [await propose("split"), await propose("merge")];
+  // each filed as a ticket on its go (ENG-42, ENG-43: a Kind line and a criteria section written)
+  await c.call("project.setTrust", { project: p.id, mode: "trusted" });
+  const made: TicketDraft[] = [];
+  tk.create = (items) => {
+    const key = `ENG-${42 + made.length}`;
+    made.push(...items);
+    tk.put(key, items[0]!.body, { title: items[0]!.title });
+    return { created: [{ ref: "p", key, url: `https://tracker.test/${key}` }] };
+  };
   await c.call("factory.gate", { project: p.id, key: two, verdict: "go", blockedBy: [one] });
-  await expect(c.call("factory.gate", { project: p.id, key: one, verdict: "go", blockedBy: [two] })).rejects.toThrow(`blockedBy makes a cycle: ${one} → ${two} → ${one}`);
+  await reach("ENG-42", "queued");
+  await expect(c.call("factory.gate", { project: p.id, key: one, verdict: "go", blockedBy: ["ENG-42"] })).rejects.toThrow(`blockedBy makes a cycle: ${one} → ENG-42 → ${one}`);
   expect((await item(one)).state).toBe("proposed");
   await expect(c.call("factory.gate", { project: p.id, key: "ENG-3", verdict: "go", blockedBy: ["ENG-1"] })).rejects.toThrow("ENG-3's kind and blockers are its ticket's");
   tk.strict = true;
@@ -112,14 +122,12 @@ test("6: a cycle at any depth is refused, through the tickets' links or a propos
   tk.fail = "linear: no issue ENG-99";
   await expect(c.call("factory.gate", { project: p.id, key: one, verdict: "go", blockedBy: ["ENG-99"] })).rejects.toThrow("blocker ENG-99: linear: no issue ENG-99");
   tk.fail = null;
-  // its key renamed by its ticket (ENG-42, its Kind line and a criteria section written): who waits for it still does
-  await c.call("project.setTrust", { project: p.id, mode: "trusted" });
-  let made: TicketDraft[] = [];
-  tk.create = (items) => ((made = items), { created: [{ ref: "p", key: "ENG-42", url: "https://tracker.test/ENG-42" }] });
+  // the blocker filed after its dependent: no tracker link names an FP-<n>, the gate's wait is kept under its new key
   await c.call("factory.gate", { project: p.id, key: one, verdict: "go" });
-  await reach("ENG-42", "queued");
-  expect((await item(two)).blockedBy).toEqual(["ENG-42"]);
-  expect(made).toEqual([{ ref: "p", title: "split", body: "Kind: code\n\ndo split\n\n## Acceptance criteria", relates: ["ENG-1"] }]);
+  await reach("ENG-43", "queued");
+  await why("ENG-42", "waits for ENG-43 (queued)");
+  expect((await item("ENG-42")).blockedBy).toEqual(["ENG-43"]);
+  expect(made.map((x) => [x.title, x.body])).toEqual([["merge", "Kind: code\n\ndo merge\n\n## Acceptance criteria"], ["split", "Kind: code\n\ndo split\n\n## Acceptance criteria"]]);
 }, 30_000);
 
 test("7: a waiting item holds no wip place: the project's next item starts", async () => {

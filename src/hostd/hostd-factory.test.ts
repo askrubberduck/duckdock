@@ -20,7 +20,7 @@ test("a chat that commits gets a draft PR; the log has the whole path", async ()
   const it = await reach("ENG-1", "pr");
   expect(it.reason).toBe("https://github.com/o/r/pull/7");
   expect(a.sends[0]).toStartWith("duckdock factory: do the task below in this worktree."); // the instruction first, the task after it (P10)
-  expect(a.sends[0]).toEndWith("---\nENG-1: fix it\n\nhttps://tracker.test/ENG-1\n\nKind: code\n\nthe body"); // the ticket as read at the start
+  expect(a.sends[0]).toEndWith("---\nENG-1: fix it\n\nhttps://tracker.test/ENG-1\n\nKind: code\n\nthe body\n\n## Acceptance criteria\n- ok"); // the ticket as read at the start
   expect(ghCalls()).toEqual(["pr create --draft --fill --head duckdock/eng-1"]);
   expect((await list()).log.map((l) => l.to)).toEqual(["queued", "working", "claimed", "pr"]);
   const ws = (await c.call<Session[]>("session.list"))[0]!.workspace;
