@@ -9,7 +9,7 @@ import { wilson } from "../stats.ts";
 import { createHash } from "node:crypto";
 import { defaultNamed, DUCKS } from "../hostd/db.ts";
 import type { Client, ClientUpdate, HostState } from "./types.ts";
-import { draftOf, kindOfBody, type Ticket, type Tickets, type TicketView } from "../tickets.ts";
+import { acceptanceOf, draftOf, kindOfBody, type Ticket, type Tickets, type TicketView } from "../tickets.ts";
 import type { CheckStep } from "./deploy.ts";
 import { aliasOf, blockError, extra, kv, type Resolved } from "./sshconfig.ts";
 
@@ -993,7 +993,9 @@ export function createMockClient(): Client {
       }
       const old = fItems.find((i) => i.key === p.key), kind = kindOfBody(v.body);
       if (old && !["merged", "kept", "escaped", "closed", "dropped", "accepted"].includes(old.state)) throw new Error(`${p.key} is on the line already`);
-      if (!kind) throw new Error(`${p.key} has no "Kind: <name>" line in its description`);
+      if (v.ticket.category !== "todo" && v.ticket.category !== "started") throw new Error(`${p.key} is ${v.ticket.state} in the tracker: only an open ticket goes on the line`);
+      if (!kind) throw new Error(`${p.key} has no "Kind: <name>" line in its description: add one`);
+      if (!acceptanceOf(v.body).length) throw new Error(`${p.key} has no list under an "Acceptance criteria" heading in its description: add its criteria`);
       const blockedBy = (v.blockedBy ?? []).map((x) => x.key);
       const i: FactoryItem = { project: p.project, key: p.key, state: "queued", kind, result: null, prompt: draftOf(v), url: v.ticket.url, attempts: 0, turns: 0, costUsd: 0, workspace: null, session: null, inspector: null, reason: null, run: (old?.run ?? 0) + 1, watch: null, ask: null, asking: null, dispute: null, waitUntil: null, heldUntil: null, source: "human", spawnedFrom: null, parent: v.parent ?? null, blockedBy, blocked: !!blockedBy.length, acceptor: "human", acceptedBy: null, report: false, maxUsd: null, maxTurns: null, createdAt: Date.now(), updatedAt: Date.now() };
       fItems.splice(0, fItems.length, ...fItems.filter((x) => x.key !== p.key), i);

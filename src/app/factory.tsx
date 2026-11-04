@@ -479,8 +479,10 @@ export function Decisions({ client, projects, tick }: { client: Client; projects
 // criteria and blockers are the ticket's, edited in the tracker. A project whose line is not set up (by its host's list,
 // once it came) offers its setup instead of Enqueue. An epic's open children come with it, each text under its row:
 // enqueueing the epic puts each on, the ones refused shown with why.
-type Read = { key: string; title: string; prompt: string; url: string; kind?: string; criteria: number; blockers: string[] };
+// open: todo or started, as the line takes it (hostd refuses the rest, each with why).
+type Read = { key: string; title: string; prompt: string; url: string; kind?: string; criteria: number; open: boolean; blockers: string[] };
 const readOf = (v: TicketView): Read => ({ key: v.ticket.key, title: v.ticket.title, prompt: draftOf(v), url: v.ticket.url, kind: kindOfBody(v.body), criteria: acceptanceOf(v.body).length,
+  open: v.ticket.category === "todo" || v.ticket.category === "started",
   blockers: (v.blockedBy ?? []).filter((x) => x.category !== "done" && x.category !== "canceled").map((b) => b.key) });
 export function EnqueueForm({ client, pre, lists, setUp, done }: { client: Client; pre?: Enqueue; lists: Lists; setUp: SetUp; done: () => void }) {
   const opts = state.hosts.filter((h) => h.connected).flatMap((h) => h.projects.filter((p) => p.git).map((p) => ({ v: `${h.name}/${p.id}`, h: h.name, p })));
@@ -518,8 +520,8 @@ export function EnqueueForm({ client, pre, lists, setUp, done }: { client: Clien
     setKey(""), setRead(null), setKids([]), setModel(""), done();
   });
   useEffect(() => void (pre?.key && load()), []);
-  const epic = kids.length > 0, ready = !!read && (epic || !!read.kind);
-  const facts = (x: Read) => [x.kind ? `${t("factory.kind")}: ${kindName(x.kind)}` : t("factory.noKind"), !x.criteria && t("factory.noCriteriaShort"), x.blockers.length > 0 && `${t("ticket.blockedBy")} ${x.blockers.join(", ")}`].filter(Boolean).join(" · ");
+  const epic = kids.length > 0, ready = !!read && (epic || (!!read.kind && read.criteria > 0 && read.open));
+  const facts = (x: Read) => [!x.open && t("factory.notOpen"), x.kind ? `${t("factory.kind")}: ${kindName(x.kind)}` : t("factory.noKind"), !x.criteria && t("factory.noCriteriaShort"), x.blockers.length > 0 && `${t("ticket.blockedBy")} ${x.blockers.join(", ")}`].filter(Boolean).join(" · ");
   return (
     <form className="sec fac-enqueue" onSubmit={(e) => (e.preventDefault(), o && !bare(o) && ready && enqueue())}>
       <h4>{t("factory.enqueue")}</h4>
@@ -535,7 +537,7 @@ export function EnqueueForm({ client, pre, lists, setUp, done }: { client: Clien
       {read && !epic && <>
         <div className="fac-quote" data-ticket={read.key}><span className="fac-untrusted">{t("factory.ticketText")} <a className="link" href={read.url} target="_blank" rel="noreferrer">{t("factory.openTicket")}</a></span><pre>{read.prompt}</pre></div>
         <div className="dim small">{facts(read)}</div>
-        {read.kind && !read.criteria && <div className="dim small">{t("factory.noCriteria")}</div>}
+        {!read.criteria && <div className="dim small">{t("factory.noCriteria")}</div>}
       </>}
       {epic && (
         <div className="fac-kids">
