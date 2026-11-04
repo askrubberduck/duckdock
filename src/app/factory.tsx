@@ -196,8 +196,9 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, setUp, 
             })}
           </div>
         </>}
-        {i.asking?.to === "human" && !i.asking.product && <LineQuestion key={`${k}/${i.asking.ts}`} to="human" question={i.asking.question} unanswered={i.asking.unanswered} live
-          answer={(text) => act(client.call(p.host, "factory.answer", { project: p.id, key: i.key, text }))} />}
+        {i.asking?.to === "human" && !i.asking.product && <LineQuestion key={`${k}/${i.asking.ts}`} to="human" question={i.asking.question} unanswered={i.asking.unanswered}
+          live={!i.asking.answered} sent={i.asking.answered} prim={prim}
+          answer={i.asking.answered ? undefined : (text) => act(client.call(p.host, "factory.answer", { project: p.id, key: i.key, text }))} />}
         {i.verdict && <Verdict v={i.verdict} by={chatOf(p.host, i, i.inspector)} open />}
         {i.ask && i.session && <QuestionCard key={`${i.session}/${i.ask.id}`} q={{ type: "question", id: i.ask.id, questions: i.ask.questions, session: i.session, seq: 0, ts: i.ask.ts }}
           answer={(answers) => act(client.call(p.host, "session.answer", { session: i.session!, id: i.ask!.id, answers }))} />}

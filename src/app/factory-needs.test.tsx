@@ -148,6 +148,21 @@ test("a builder's question to the human waits in Needs you with an answer field 
   m.done();
 });
 
+test("answered, not yet with the builder (its turn still runs): Needs you shows the answer sent, no field", async () => {
+  const mock = createMockClient();
+  state.hosts = mock.hosts();
+  const call = (h: string, m: string, a: any) => m === "factory.list"
+    ? Promise.resolve(mock.call(h, m as never, a as never)).then((r: any) => ({ ...r, items: r.items.map((i: any) => (i.key === "ENG-166" ? { ...i, asking: { ...i.asking, answered: true } } : i)) }))
+    : mock.call(h, m as never, a as never);
+  const m = await mount({ tickets: mockTickets(), call } as never, { fv: "needs" });
+  await m.pick("need:ENG-166");
+  const card = all(m.find((e) => e.props["data-need"] === "ENG-166")!).find((e) => e.type === LineQuestion)!;
+  expect(card.props).toMatchObject({ sent: true, live: false, answer: undefined });
+  expect(html(card)).toContain("answer sent");
+  expect(html(card)).not.toContain("<input");
+  m.done();
+});
+
 test("a builder's dispute waits in Needs you with the criterion, its why and the evidence; Keep with a note, or Drop (factory.dispute)", async () => {
   for (const v of ["keep", "drop"] as const) {
     const mock = createMockClient();

@@ -1,5 +1,5 @@
 // Claude Code's tool rows: an MCP tool's display name, and a file change's lines; what an approval would do.
-import type { ApprovalDecision, FileDiff, Hunk, Session } from "../protocol.ts";
+import type { ApprovalDecision, FileDiff, Hunk, Session, SessionEvent } from "../protocol.ts";
 import { applyPatch, content, hunk, lineOf as hunkLine, unified } from "../diff.ts";
 import { t, tn } from "../i18n/index.ts";
 import { summary } from "./store.ts";
@@ -28,11 +28,16 @@ export const lineAskOf = (name: string, input: unknown) => {
   const x = /^(mcp__duckdock__|duckdock\.)factory_ask$/.test(name) && input && typeof input === "object" ? input as { to?: unknown; question?: unknown } : undefined;
   return x && typeof x.question === "string" ? { to: typeof x.to === "string" ? x.to : "human", question: x.question } : undefined;
 };
+// A chat's open factory_ask, if it asks: its latest call not refused (an error result: one was open already).
+export const lineCall = (events: SessionEvent[]) => {
+  const refused = new Set(events.flatMap((e) => (e.type === "tool_result" && e.isError ? [e.id] : [])));
+  return events.findLast((e): e is Extract<SessionEvent, { type: "tool_call" }> => e.type === "tool_call" && !refused.has(e.id) && !!lineAskOf(e.name, e.input));
+};
 // Its answer, as hostd's factory (reply) frames it as the builder's next message: by "human", a role or the product
-// (an agent's text then: untrusted).
-export const lineReplyOf = (text: string) => {
-  const m = /^duckdock factory: (?:the human's answer|the answer of (.+?), (?:a role|this project's product)[^\n]*?) to your question[^\n]*\n\n---\n([\s\S]*)\n---\n\nCarry on with your task\.$/.exec(text);
-  return m ? { by: m[1] ?? "human", text: m[2]! } : undefined;
+// (an agent's text then: untrusted; product: the product's, on a question to the human).
+export const lineReplyOf = (text: string): { by: string; text: string; product?: true } | undefined => {
+  const m = /^duckdock factory: (?:the human's answer|the answer of (.+?), (a role|this project's product)[^\n]*?) to your question[^\n]*\n\n---\n([\s\S]*)\n---\n\nCarry on with your task\.$/.exec(text);
+  return m ? { by: m[1] ?? "human", text: m[3]!, ...(m[2] === "this project's product" && { product: true as const }) } : undefined;
 };
 
 // n: the file's line number (the new one for + and context, the old one for -), 0 when unknown.
