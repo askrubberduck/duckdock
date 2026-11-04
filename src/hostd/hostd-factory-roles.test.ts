@@ -79,8 +79,8 @@ test("2: no such role: the question goes to the human; factory.answer reaches th
   expect((await item("ENG-1")).watch).toBeNull();
   await end(0);
   openDb(home).raw.run("UPDATE factory_log SET ts = ts - 600000 WHERE reason LIKE 'asked human%'");
-  const it = await c.call<{ asking: unknown }>("factory.answer", { project: p.id, key: "eng-1", text: "Keep them." });
-  expect(it.asking).toBeTruthy(); // sent once the builder's turn is over: at once, here
+  const it = await c.call<{ asking: { answered?: true } }>("factory.answer", { project: p.id, key: "eng-1", text: "Keep them." });
+  expect(it.asking?.answered).toBe(true); // sent once the builder's turn is over (at once, here): no longer the human's
   const next = await sent(1);
   expect(next).toContain("the human's answer");
   expect(next).toContain("Keep them.");

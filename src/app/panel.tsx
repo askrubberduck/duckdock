@@ -374,7 +374,7 @@ function PrHead({ pr, stack, ready, branch }: { pr?: PullRequest; stack: PullReq
 
 // st, stErr: main.tsx's workspace.status; branch: the live one (st's once loaded); thePr, stack: the PR by it. changes:
 // the list's model (changes.tsx), shared with the main view; open: a file shown there.
-export function Panel({ client, host, ws, tick, tab, setTab, refresh, editor, pr, ticket, work, confirm, st, stErr, branch, thePr, stack, changes, open, menu }: {
+export function Panel({ client, host, ws, tick, tab, setTab, refresh, editor, pr, ticket, work, lane, confirm, st, stErr, branch, thePr, stack, changes, open, menu }: {
   client: Client;
   host: string;
   ws: Workspace;
@@ -386,6 +386,7 @@ export function Panel({ client, host, ws, tick, tab, setTab, refresh, editor, pr
   pr: { list?: Result<"pr.list"> } & Pick<Parameters<typeof PrView>[0], "others" | "switchTo" | "jump" | "archive" | "fix">;
   ticket?: Parameters<typeof TicketView>[0]["ticket"]; // the branch names a ticket and a tracker is set up
   work?: { key: string; open: () => void }; // the branch names a ticket: its Work item, linked atop the PR and Ticket tabs
+  lane?: ReactNode; // the chat's ticket lane (lane.tsx LaneSide), atop the Ticket tab
   confirm: Confirm;
   st: WorkspaceStatus | null;
   stErr: string;
@@ -424,7 +425,7 @@ export function Panel({ client, host, ws, tick, tab, setTab, refresh, editor, pr
       <PrHead pr={thePr} stack={stack} ready={ready} branch={branch} />
       <div className="bar">
         <Tabs>
-          {(["changes", "pr", ...(ticket ? ["ticket" as const] : []), "files", "status"] as const).map((x) => (
+          {(["changes", "pr", ...(ticket || lane ? ["ticket" as const] : []), "files", "status"] as const).map((x) => (
             <Tab key={x} on={tab === x} onClick={() => setTab(x)}>{label(x)}</Tab>
           ))}
         </Tabs>
@@ -435,13 +436,14 @@ export function Panel({ client, host, ws, tick, tab, setTab, refresh, editor, pr
       {tab === "changes" && <ChangesList c={changes} open={open} menu={{ on: menu.on, dots: menu.dots, items: (f) => menu.file(f.path, () => open(f.path), f) }} />}
       {tab === "files" && <Files client={client} host={host} ws={ws} tick={tick} editor={editor} menu={menu} />}
       {tab === "status" && <Status client={client} host={host} ws={ws} st={st} err={stErr} done={refresh} confirm={confirm} />}
-      {(tab === "pr" || tab === "ticket") && workLink}
+      {(tab === "pr" || (tab === "ticket" && !lane)) && workLink}
       {tab === "pr" && (!branch ? <Empty>{t("pr.noBranch")}</Empty>
         : !list ? <Empty>{t("common.loading")}</Empty>
         : list.error ? <div className="pad"><Err e={list.error} retry={refresh} /></div>
         : !thePr ? <Empty>{t("pr.none", { branch })}</Empty>
         : <PrView client={client} host={host} ws={ws} tick={tick} pr={thePr} stack={stack} ready={ready} merge={merge} {...prActs} />)}
-      {tab === "ticket" && (ticket ? <TicketView ticket={ticket} tick={tick} /> : <Empty>{t("ticket.none")}</Empty>)}
+      {tab === "ticket" && lane}
+      {tab === "ticket" && (ticket ? <TicketView ticket={ticket} tick={tick} /> : !lane && <Empty>{t("ticket.none")}</Empty>)}
     </div>
   );
 }

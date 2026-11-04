@@ -324,8 +324,9 @@ export function createMockClient(): Client {
       item("ENG-164", "delivered", { kind: "research", turns: 2, costUsd: 0.9, prompt: "ENG-164: why are logins slow?", result: "## Findings\n\n- The session lookup runs **twice** per request (`router.ts`).\n- p95 login: 840 ms, of it 610 ms in the lookup.\n\n## Recommendation\n\nCache the lookup per request." }),
       // a dependent: queued till its blocker's commit is in main
       item("ENG-165", "queued", { blockedBy: ["ENG-160"], blocked: true, reason: "waits for ENG-160 (pr)" }),
-      // a builder's question to the human (factory.ask), its role having given no answer
-      item("ENG-166", "working", { turns: 4, costUsd: 0.8, asking: { to: "human", question: "Should the export keep the v1 CSV columns, or may it drop `legacy_id`?", ts: at + 30 * 60_000, unanswered: "architect" } }),
+      // a builder's question to the human (factory.ask), its role having given no answer; its builder: chat f00e (the
+      // chat's ticket lane: pin, task card, the answer)
+      item("ENG-166", "working", { turns: 4, costUsd: 0.8, session: "f00e", asking: { to: "human", question: "Should the export keep the v1 CSV columns, or may it drop `legacy_id`?", ts: at + 30 * 60_000, unanswered: "architect" } }),
       // a builder's dispute of a criterion its inspection failed (factory_dispute), for the human's keep or drop
       item("ENG-167", "working", { turns: 5, costUsd: 1.1, attempts: 1, dispute: { criterion: "c2", text: "the export runs under 1 s for 10k rows", why: "The task fixes the CSV columns; speed is another ticket (ENG-150).", evidence: "timed 1.8 s on the fixture", ts: at + 35 * 60_000 } }),
       // a document a role accepted under role+report: the human sees it
@@ -999,6 +1000,12 @@ export function createMockClient(): Client {
       fMove(i, "waiting-human", "stopped by the user");
       return Object.assign(i, { ask: null });
     },
+    // ENG-160's PR: two review rounds, the first's findings fixed but one; none for the rest (no PR this run)
+    "factory.reviews": (host, p) => p.key !== "ENG-160" ? [] : [
+      { round: 1, reviewer: "codex-reviewer", sha: "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678", verdict: "changes", ts: Date.now() - 30 * 60_000, changed: null, url: "https://github.com/me/demo/pull/48#pullrequestreview-1",
+        findings: [{ path: "src/export.ts", line: 41, text: "legacy_id is dropped from the header", status: "fixed", url: null }, { path: "src/export.test.ts", line: 12, text: "no test covers 10k rows", status: "open", url: null }] },
+      { round: 2, reviewer: "codex-reviewer", sha: "9c41d02aa1b2c3d4e5f60718293a4b5c6d7e8f90", verdict: "approve", ts: Date.now() - 10 * 60_000, changed: ["src/export.ts", "src/export.test.ts"], url: "https://github.com/me/demo/pull/48#pullrequestreview-2", findings: [] },
+    ],
     "factory.escape": (host, p) => {
       const i = fItems.find((x) => x.project === p.project && x.key === p.key);
       if (i?.state !== "merged") throw new Error(`${p.key} is not merged`);

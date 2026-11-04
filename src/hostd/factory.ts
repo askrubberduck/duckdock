@@ -12,12 +12,12 @@
 // Its factory_revise of a decision in effect goes the same way, as heavy as the revise rule lets it; the watch decides
 // alone only once admitted on the recorded set (factory_watch_evals), else it answers in shadow and the human confirms.
 import { tmpdir } from "node:os";
-import { AGENTS, DECIDE_VERDICTS, FACTORY_DEFAULTS as DEFAULTS, FACTORY_KINDS, FACTORY_PROTECTED, FACTORY_REVISE, FACTORY_ROUTE, FACTORY_WATCH, MAX_ASK, MAX_ASKS, MAX_FACTORY_RESULT, MAX_LESSON, MAX_LESSONS, type AgentKind, type FactoryLesson, type FactoryAcceptor, type FactoryKindSettings, type FactoryRoute, type FactoryAdmission, type FactoryDecision, type FactoryRole, type FactoryKind, type FactoryCriterion, type FactoryItem, type FactoryMetrics, type FactorySubject, type FactoryVerdict, type FactorySettings, type FactoryState, type Params, type Result, type Session, type SessionEvent, type FactoryWatchEval, type TicketDraft } from "../protocol.ts";
+import { AGENTS, DECIDE_VERDICTS, FACTORY_DEFAULTS as DEFAULTS, FACTORY_KINDS, FACTORY_PROTECTED, FACTORY_REVISE, FACTORY_ROUTE, FACTORY_WATCH, MAX_ASK, MAX_ASKS, MAX_FACTORY_RESULT, MAX_LESSON, MAX_LESSONS, type AgentKind, type FactoryLesson, type FactoryAcceptor, type FactoryKindSettings, type FactoryRoute, type FactoryAdmission, type FactoryDecision, type FactoryRole, type FactoryKind, type FactoryCriterion, type FactoryItem, type FactoryMetrics, type FactorySubject, type FactoryVerdict, type FactorySettings, type FactoryState, type Params, type Result, type Session, type SessionEvent, type FactoryWatchEval, type TicketDraft, type FactoryReview } from "../protocol.ts";
 import { wilson } from "../stats.ts";
 import { acceptanceOf, draftOf, type TicketView } from "../tickets.ts";
 import { type Db, titleOf } from "./db.ts";
 import { backendOf, decide as watchAsk, word } from "./decide.ts";
-import { gh } from "./gh.ts";
+import { gh, prReviews } from "./gh.ts";
 import { limits } from "./limits.ts";
 import { runFile } from "./proc.ts";
 import { priceOf } from "./prices.ts";
@@ -46,6 +46,7 @@ const MOVES: Record<FactoryState, FactoryState[]> = {
 const DONE = new Set<FactoryState>(["merged", "kept", "escaped", "closed", "dropped", "accepted"]);
 const ENDS = ["kept", "escaped", "closed", "dropped", "accepted"] as const;
 const LIMIT = /^\d+ turns$|^over \$|turns without a file change$/; // overOf's reasons
+const REVIEWS_MS = 60_000; // factory.reviews asks GitHub at most once a minute per PR
 export const canMove = (from: FactoryState, to: FactoryState) => MOVES[from].includes(to);
 
 const KEY = /^[A-Za-z][A-Za-z0-9]+-\d+$/;
@@ -227,6 +228,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
   // stays a factory one. Never from factory_items.session: that id outlives its chat, and ids come back.
 
   const get = (project: string, key: string) => raw.query("SELECT * FROM factory_items WHERE project = ? AND key = ?").get(project, key) as Row | null;
+  const reviewCache = new Map<string, { at: number; v: FactoryReview[] }>(); // factory.reviews, by PR URL
   const must = (project: string, key: string) => {
     const r = get(project, key);
     if (!r) throw new Error(`no factory item ${key} in project ${project}`);
@@ -1821,6 +1823,26 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       move(r, p.to, "by the user", p.to === "queued" ? { attempts: 0, turns: 0, cost_usd: 0, stall: 0, wait_until: null, waits: 0, asks: 0, ...(!chat(r) && { session: null }) } : {});
       if (p.to === "queued") setTimeout(tick);
       return view(r);
+    },
+    // The review rounds on the PR of the item's current run (its log's move to pr names the URL): GitHub's reviews, each
+    // round's changed paths since the previous round's sha by git in its worktree. Cached REVIEWS_MS by URL.
+    async reviews(p: Params<"factory.reviews">): Promise<FactoryReview[]> {
+      const r = must(p.project, typeof p.key === "string" ? p.key.toUpperCase() : "");
+      const l = raw.query("SELECT reason FROM factory_log WHERE project = ? AND key = ? AND run = ? AND to_state = 'pr' AND reason LIKE 'https://%' ORDER BY rowid DESC LIMIT 1").get(r.project, r.key, r.run) as { reason: string } | null;
+      const n = Number(/\/pull\/(\d+)$/.exec(l?.reason ?? "")?.[1]), w = r.workspace ? db.workspace(r.workspace) : null;
+      if (!n || !w) return [];
+      const hit = reviewCache.get(l!.reason);
+      if (hit && Date.now() - hit.at < REVIEWS_MS) return hit.v;
+      const h = settings.hostEnv();
+      const rounds = await prReviews(w.dir, n, h.env).catch((e) => Promise.reject(new Error(settings.redact(String(e?.message ?? e), h.secrets))));
+      const v: FactoryReview[] = [];
+      for (const x of rounds) {
+        const prev = v.at(-1)?.sha;
+        const out = prev && x.sha ? await runFile(["git", "diff", "--name-only", `${prev}..${x.sha}`], { cwd: w.dir }) : null;
+        v.push({ ...x, changed: out?.code === 0 ? out.stdout.split("\n").filter(Boolean) : null });
+      }
+      reviewCache.set(l!.reason, { at: Date.now(), v });
+      return v;
     },
     // The key's newest held run: its item's, else one its key was enqueued again over (factory_runs). Returns the item.
     escape(p: Params<"factory.escape">): FactoryItem {

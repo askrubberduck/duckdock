@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // The chat feed: events grouped into turns (user bubble, one agent head, tool rows, footer), runs of
 // ≥3 tool calls folded, a live timer under the running turn, and a jump-to-latest button.
-import { createContext, Fragment, type KeyboardEvent, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createContext, Fragment, type KeyboardEvent, type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { fmtDuration, hasOlder as olderOf, isAgentTool, loadOlder as loadOlderOf, outputOf, pinned, received, report, see, state, summary, type Key } from "../client/store.ts";
 import { useCleared } from "../client/cleared.ts";
 import { agentNow, agentUses, agentWho, exitCode, lastTodos, liveLines, nowStep, omittedOf, runEnd, type StepKind, stepOf, thinkStep, TODO_GLYPH, todoCount, todoIds, withWho } from "../client/steps.ts";
@@ -776,7 +776,7 @@ const pick = (k: "work.verbs" | "work.tipsApp", turn = 0) => {
 
 const AgentMark = ({ agent }: { agent: AgentKind }) => <i className={`agent-mark a-${agent}`} />;
 
-export function Chat({ k, events, agent, status, ws, dir, approve, strip, hidden, changes, from, link, image, fork, retry, asking, answerAsk }: {
+export function Chat({ k, events, agent, status, ws, dir, approve, strip, hidden, changes, from, link, image, fork, retry, asking, answerAsk, lane }: {
   asking?: Session["asking"]; // a factory builder's open question (its card takes the answer: answerAsk)
   answerAsk?: (text: string) => unknown;
   k: Key;
@@ -794,6 +794,9 @@ export function Chat({ k, events, agent, status, ws, dir, approve, strip, hidden
   image: LoadImage; // a user message's image by id (session.image)
   fork?: ForkAt;
   retry?: () => void; // the last turn failed: send its message again
+  // the ticket lane (lane.tsx): head first, each card before the first turn that started after it (ts Infinity: last);
+  // brief: the seq of the user message a factory run opened with, shown folded instead
+  lane?: { head?: ReactNode; cards: { ts: number; key: string; node: ReactNode }[]; brief?: { seq: number; node: ReactNode } };
 }) {
   const el = useRef<HTMLDivElement>(null);
   const [stuck, setStuck] = useState(true);
@@ -866,27 +869,31 @@ export function Chat({ k, events, agent, status, ws, dir, approve, strip, hidden
               <p className="dim">{t("chat.start", { agent, dir })}</p>
             </div>
           )}
+          {lane?.head}
           {turns.map(({ turn, shown }, n) => {
             const live = busy && n === turns.length - 1;
+            const before = lane?.cards.filter((c) => c.ts < turn.start && (n === 0 || c.ts >= turns[n - 1]!.turn.start)).map((c) => <Fragment key={c.key}>{c.node}</Fragment>);
             const head = shown.findIndex((i) => i.k !== "user" && i.k !== "handoff" && i.k !== "switch" && i.k !== "shell" && i.k !== "msg");
             // A finished session.compact turn (only its "/compact" message): one line, no agent block.
             const only = turn.items.length === 1 && turn.items[0]!;
             if (turn.end && only && only.k === "user" && only.e.text === "/compact")
-              return <div key={turn.seq} className="foot" title={fullTime(turn.end.ts)}><Icon name="refresh" size={12} />{t("chat.compacted")} · {fmtTime(turn.end.ts)}</div>;
+              return <Fragment key={turn.seq}>{before}<div className="foot" title={fullTime(turn.end.ts)}><Icon name="refresh" size={12} />{t("chat.compacted")} · {fmtTime(turn.end.ts)}</div></Fragment>;
             return (
-              <section key={turn.seq} className="turn">
+              <Fragment key={turn.seq}>{before}
+              <section className="turn">
                 {shown.map((i, j) => (
                   <Fragment key={i.seq}>
                     {j === head && <div className="agent"><AgentMark agent={agent} />{agent}{!turn.end && turn.started && <span>· {fmtTime(turn.start)}</span>}</div>}
-                    {i.k === "group"
+                    {i.k === "user" && i.seq === lane?.brief?.seq ? lane.brief.node : i.k === "group"
                       ? <GroupRow g={i} open={open.has(i.seq)} toggle={() => toggle(i.seq)} running={live} />
                       : <ItemView i={i} running={live} pending={live && !turn.end} strip={strip} approve={approve} link={link} k={k} image={image} />}
                   </Fragment>
                 ))}
                 <TurnFooter turn={turn} live={live} changes={changes} fork={fork} busy={busy} last={events.at(-1)?.seq ?? 0} retry={n === turns.length - 1 ? retry : undefined} />
-              </section>
+              </section></Fragment>
             );
           })}
+          {lane?.cards.filter((c) => !turns.length || c.ts >= turns.at(-1)!.turn.start).map((c) => <Fragment key={c.key}>{c.node}</Fragment>)}
           {busy && (
             <div className="working">
               {status !== "working" ? <b className="mk-bang">!</b> : !toolRuns && <span className="spin" />}

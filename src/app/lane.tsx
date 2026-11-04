@@ -1,0 +1,216 @@
+/** @jsxImportSource react */
+// The ticket lane in a chat (DD-41, client/ticket-lane.ts): the pin under the chat bar, the task card heading the feed, this
+// run's event cards in it, the needs-you card with its answer, and the compact lane on the right panel's Ticket tab.
+// factory.list of the chat's project is read while the chat shows a ticket (lane.ts usePolled), and its run's review rounds once it has a PR; an answer goes
+// to the same hostd call the Factory screen makes, so it clears there too.
+import { type ReactNode, useState } from "react";
+import { briefOf, type Card, chatLane, hasPr, type LaneData, type Need, opens, type Pin, type Task, usePolled } from "../client/ticket-lane.ts";
+import { type Pip, STAGES } from "../client/lane.ts";
+import { fmtTime, fullTime } from "../client/look.ts";
+import { notify } from "../client/store.ts";
+import { t } from "../i18n/index.ts";
+import type { FactoryItem, FactoryReview, Session, SessionEvent } from "../protocol.ts";
+import { keyOf, type Ticket } from "../tickets.ts";
+import { Markdown } from "./markdown.tsx";
+import type { Client } from "./modals.tsx";
+import { msg, useLoad } from "./settings.tsx";
+import { Icon } from "./ui/icons.tsx";
+
+type Act = (method: "factory.resolve" | "factory.answer" | "factory.dispute" | "factory.accept", p: Record<string, string>) => void;
+
+export type Lane = LaneData & { act: Act; subtasks: Ticket[] }; // subtasks: the tracker's children of the ticket
+
+// The chat's lane, or null when it belongs to no ticket. title: the tracker listing's, when the chat has no item.
+export function useLane(client: Client, host: string, s: Session | undefined, opts: { origin?: string; tracker: boolean; title?: string }): Lane | null {
+  const key = s && keyOf(s.workspace.branch);
+  const dep = `${host}/${s?.id}/${key}`;
+  const [fl, bump] = usePolled(s && key ? () => client.call(host, "factory.list", { project: s.workspace.projectId }) : undefined, dep);
+  const [view] = useLoad(() => (key && opts.tracker ? client.tickets.view(key, opts.origin) : Promise.resolve(null)), [key, opts.tracker]);
+  const ticket = view ? { title: view.ticket.title, body: view.body, read: view.fetchedAt } : null;
+  const d0 = s && chatLane(s, fl, ticket, opts.title), i = d0?.item;
+  const [reviews] = usePolled(i && d0.mine && hasPr(i, d0.log) ? () => client.call(host, "factory.reviews", { project: i.project, key: i.key }) : undefined, `${dep}/${i?.run}`);
+  const d = s && (reviews?.length ? chatLane(s, fl, ticket, opts.title, reviews) : d0);
+  if (!d) return null;
+  const act: Act = (method, p) => void client.call(host, method, { project: d.item!.project, key: d.item!.key, ...p } as never)
+    .then(bump, (e: Error) => notify(msg(e), "error"));
+  return { ...d, act, subtasks: view?.children ?? [] };
+}
+
+export const Pips = ({ ps }: { ps: Pip[] }) => (
+  <span className="pips" title={STAGES.map((x) => t(`lane.st.${x}`)).join(" · ")}>{ps.map((p, n) => <i key={n} className={p} />)}</span>
+);
+
+const needText = (n: Need) =>
+  n.k === "resolve" ? (n.paths ? t("lane.need.paths", { paths: n.paths }) : n.why || t("factory.state.waiting-human"))
+  : n.k === "watch" ? n.note : n.k === "dispute" ? t("lane.need.dispute", { id: n.criterion }) : t(`lane.need.${n.k}`);
+// the needs-you answer in the feed, or the builder's own question card
+export const focusAnswer = () => {
+  const el = document.querySelector<HTMLElement>(".lane-need input, .lane-need button, .q-card textarea, .q-card input, .q-card button");
+  el?.scrollIntoView({ block: "nearest" });
+  el?.focus();
+};
+
+export function LanePin({ pin, open }: { pin: Pin; open: () => void }) {
+  return (
+    <div className="lane-pin" role="button" tabIndex={0} title={t("lane.pinTip")} onClick={open} onKeyDown={(e) => e.key === "Enter" && open()} data-ticket={pin.key}>
+      <b className="mono">{pin.key}</b><span className="tt">{pin.title}</span>
+      {pin.pips && <Pips ps={pin.pips} />}
+      {pin.criteria && <span className="dim">{t("lane.criteria", pin.criteria)}</span>}
+      {pin.blockers.map((b) => <span key={b} className="lane-tag err">⛔ {b}</span>)}
+      <span className="grow" />
+      {pin.need && <>
+        <span className="need">{t("lane.needs", { what: needText(pin.need) })}</span>
+        {pin.need.k !== "watch" && <button className="sm primary" onClick={(e) => (e.stopPropagation(), focusAnswer())}>{t("lane.answer")}</button>}
+      </>}
+    </div>
+  );
+}
+
+const Mark = ({ pass }: { pass?: boolean }) => <b className={pass === undefined ? "un" : pass ? "ok" : "no"}>{pass === undefined ? "○" : pass ? "✓" : "✗"}</b>;
+
+export function TaskCard({ task, item }: { task: Task; item?: FactoryItem }) {
+  const [more, setMore] = useState(false);
+  return (
+    <div className="ecard tick" data-task={task.key}>
+      <div className="eh"><span className="ic">#</span><b>{t("lane.task")}</b><span className="dim" title={fullTime(task.read)}>{t("lane.read", { key: task.key, at: fmtTime(task.read) })}</span></div>
+      <div className="eb">
+        <h3>{task.title}</h3>
+        {task.body && <div className={more ? "" : "fold"}><Markdown text={task.body} /></div>}
+        {task.body && <button className="link small" onClick={() => setMore(!more)}>{t(more ? "lane.less" : "lane.more")}</button>}
+        {task.criteria.length > 0 && <ul className="crit">{task.criteria.map((c) => <li key={c.text} data-pass={c.pass}><Mark pass={c.pass} /><span>{c.text}</span></li>)}</ul>}
+        {task.left.length > 0 && item && <div className="dim">{t("lane.left", { run: item.run - 1, what: task.left.join("; ") })}</div>}
+      </div>
+    </div>
+  );
+}
+
+const head = (c: Card): [string, string, ReactNode] => {
+  switch (c.k) {
+    case "check": return ["no", "✗", t("lane.card.check")];
+    case "inspect": return [c.pass ? "ok" : "no", c.pass ? "✓" : "✗", <>{t("lane.card.inspect")}{c.v && <span className="dim"> · {t("lane.criteria", { pass: c.v.criteria.filter((x) => x.pass).length, n: c.v.criteria.length })}{c.v.sha ? ` · ${c.v.sha.slice(0, 7)}` : ""}</span>}</>];
+    case "parked": return ["mid", "!", c.paths ? t("lane.need.paths", { paths: c.paths }) : t("lane.card.parked")];
+    case "pr": return ["mid", "⇡", t("lane.card.pr")];
+    case "merged": return ["ok", "✓", <>{t("lane.card.merged")}{c.sha && <span className="dim mono"> · {c.sha.slice(0, 7)}</span>}</>];
+    case "closed": return ["no", "✗", t("lane.card.closed")];
+    case "review": return [c.r.verdict === "approve" ? "ok" : c.r.verdict === "changes" ? "no" : "mid", `r${c.r.round}`, <>{t("lane.card.review", { round: c.r.round })}<span className="dim"> · {reviewLine(c.r)}</span></>];
+    default: return ["ok", "✓", t(`lane.card.${c.k as "delivered" | "accepted"}`)];
+  }
+};
+// A round's line: reviewer · sha · what changed since the last round · fixed/open/declined counts.
+const reviewLine = (r: FactoryReview) => [r.reviewer, r.sha?.slice(0, 7), r.changed && t("lane.review.changed", { prev: r.round - 1, n: r.changed.length }),
+  ...(["fixed", "open", "declined"] as const).flatMap((s) => { const n = r.findings.filter((f) => f.status === s).length; return n ? [`${n} ${t(`lane.find.${s}`)}`] : []; })].filter(Boolean).join(" · ");
+// One line; a failed criterion, a fail's why or an open finding opens it.
+export function EventCard({ c }: { c: Card }) {
+  const [open, setOpen] = useState(opens(c));
+  const [cls, ic, what] = head(c);
+  const body = c.k === "inspect" ? (c.v ? <>
+      <ul className="crit">{c.v.criteria.filter((x) => open && (!x.pass || !c.pass)).map((x) => <li key={x.id} data-pass={x.pass}><Mark pass={x.pass} /><span>{x.text}{x.evidence && <span className="why">{x.evidence}</span>}</span></li>)}</ul>
+      {c.v.notes.trim() && <pre className="small">{c.v.notes}</pre>}
+    </> : c.why)
+    : c.k === "check" || c.k === "parked" ? <pre className="small">{c.why}</pre>
+    : c.k === "review" ? <>
+      {c.r.findings.map((f, n) => <div key={n} className="find" data-status={f.status}><span className={`lane-tag ${f.status}`}>{t(`lane.find.${f.status}`)}</span><span className="what">{f.text}</span><span className="loc mono">{f.path}{f.line !== null ? `:${f.line}` : ""}</span></div>)}
+      {c.r.url && <a className="small" href={c.r.url} target="_blank" rel="noreferrer">{t("lane.review.chat")} ↗</a>}
+    </> : null;
+  return (
+    <div className="ecard" data-card={c.k}>
+      <button className="eh ghost" aria-expanded={body ? open : undefined} onClick={() => body && setOpen(!open)}>
+        <span className={`ic ${cls}`}>{ic}</span><b>{what}</b><span className="grow" />
+        {c.k === "review" && <span className={`lane-tag ${c.r.verdict === "approve" ? "fixed" : c.r.verdict === "changes" ? "err" : ""}`}>{t(`lane.verdict.${c.r.verdict}`)}</span>}
+        {c.k === "pr" && c.url && <a href={c.url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>{c.url.replace(/^https:\/\/github\.com\//, "")}</a>}
+        <span className="dim" title={fullTime(c.ts)}>{fmtTime(c.ts)}</span>
+      </button>
+      {open && body && <div className="eb">{body}</div>}
+    </div>
+  );
+}
+
+// The needs-you card: the item's answer, as on the Factory screen's Needs you.
+export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
+  const [text, setText] = useState("");
+  const i = lane.item, n = lane.pin.need;
+  if (!i || !n || n.k === "ask" || n.k === "watch") return null; // ask: the chat's own question card answers it
+  const note: Record<string, string> = text.trim() ? { note: text } : {};
+  const field = (label: string) => <input aria-label={label} placeholder={label} value={text} onChange={(e) => setText(e.target.value)} />;
+  return (
+    <div className={`ecard need lane-need${compact ? " compact" : ""}`} data-need={n.k}>
+      <div className="eh"><span className="ic mid">!</span><b>{needText(n)}</b></div>
+      {!compact && n.k === "answer" && <div className="eb"><span className="dim">{t("factory.question")}</span><pre className="small">{n.question}</pre></div>}
+      {!compact && n.k === "dispute" && <div className="eb"><span className="dim">{t("factory.dispute", { id: n.criterion, text: n.text })}</span><pre className="small">{n.why}</pre></div>}
+      {!compact && n.k === "resolve" && n.paths && <div className="eb">{n.why}</div>}
+      {!compact && (n.k === "accept" || n.k === "seen") && i.result && <div className="eb"><Markdown text={i.result} /></div>}
+      <div className="ef">
+        {n.k === "resolve" && <>
+          {i.kind === "code" && <button className="sm primary" onClick={() => lane.act("factory.resolve", { to: "pr" })}>{t("factory.toPr")}</button>}
+          <button className={i.kind === "code" ? "sm" : "sm primary"} onClick={() => lane.act("factory.resolve", { to: "queued" })}>{t("factory.requeue")}</button>
+          <button className="sm" onClick={() => lane.act("factory.resolve", { to: "dropped" })}>{t("factory.drop")}</button>
+        </>}
+        {n.k === "answer" && <>{field(t("factory.answerField"))}<button className="sm primary" disabled={!text.trim()} onClick={() => lane.act("factory.answer", { text })}>{t("factory.answer")}</button></>}
+        {n.k === "dispute" && <>{field(t("factory.disputeNote"))}
+          <button className="sm primary" onClick={() => lane.act("factory.dispute", { verdict: "keep", ...note })}>{t("factory.keep")}</button>
+          <button className="sm" onClick={() => lane.act("factory.dispute", { verdict: "drop", ...note })}>{t("factory.dropCriterion")}</button></>}
+        {n.k === "accept" && <>{field(t("factory.rejectNote"))}
+          <button className="sm primary" onClick={() => lane.act("factory.accept", { verdict: "accept", ...note })}>{t("factory.accept")}</button>
+          <button className="sm" onClick={() => lane.act("factory.accept", { verdict: "reject", ...note })}>{t("factory.reject")}</button></>}
+        {n.k === "seen" && <button className="sm primary" onClick={() => lane.act("factory.accept", { verdict: "seen" })}>{t("factory.seen")}</button>}
+      </div>
+    </div>
+  );
+}
+
+// The Ticket tab's compact lane: needs-you, blockers, the rail (each run of the key, this one marked), the page link.
+export function LaneSide({ lane, page }: { lane: Lane; page?: () => void }) {
+  const i = lane.item, runs = i ? [...new Set(lane.log.filter((l) => l.key === i.key && l.project === i.project).map((l) => l.run))].sort((a, b) => a - b) : [];
+  const last = (r: number) => lane.log.filter((l) => l.key === i!.key && l.project === i!.project && l.run === r).sort((a, b) => a.ts - b.ts).at(-1);
+  return (
+    <div className="lane-side">
+      <div className="hd"><b className="mono">{lane.pin.key}</b>{i && <span className="fac-kind">{i.kind}</span>}{lane.pin.pips && <Pips ps={lane.pin.pips} />}</div>
+      {lane.pin.title && <h3>{lane.pin.title}</h3>}
+      <NeedCard lane={lane} compact />
+      {lane.pin.blockers.length > 0 && <div className="blk">{lane.pin.blockers.map((b) => <span key={b} className="lane-tag err">⛔ {b}</span>)}</div>}
+      {runs.length > 0 && <ul className="rail">
+        {runs.map((r) => {
+          const l = last(r)!, cur = r === i!.run;
+          const li = <li key={r} className={cur ? (lane.pin.need ? "x" : "c") : "d"} data-run={r}>
+            <b>{t("lane.run", { n: r })}</b> <span className="dim">{t(`factory.state.${l.to}`)}{cur && lane.mine ? ` · ${t("lane.thisChat")}` : ""}</span>
+          </li>;
+          // this run's review rounds under it
+          return [li, ...(cur ? lane.cards.flatMap((c) => c.k === "review" ? [<li key={`r${r}-${c.r.round}`} className={c.r.verdict === "approve" ? "d" : c.r.verdict === "changes" ? "x" : "c"} data-review={c.r.round}>
+            <b>{t("lane.card.review", { round: c.r.round })}</b> <span className="dim">{t(`lane.verdict.${c.r.verdict}`)} · {reviewLine(c.r)}</span></li>] : []) : [])];
+        })}
+      </ul>}
+      {lane.subtasks.length > 0 && <>
+        <span className="dim">{t("lane.subtasks")}</span>
+        <ul className="subs">{lane.subtasks.map((x) => <li key={x.key}><b className="mono">{x.key}</b> <span>{x.title}</span> <span className="dim">{x.state}</span></li>)}</ul>
+      </>}
+      {page && <button className="link small" onClick={page}>{t("lane.page")}</button>}
+    </div>
+  );
+}
+
+// The run's brief to the builder (its first message: hostd's instructions and the prompt), folded under the task card.
+export function Brief({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  return <div className="lane-brief">
+    <button className="link small" aria-expanded={open} onClick={() => setOpen(!open)}><Icon name={open ? "chevronDown" : "chevronRight"} size={12} />{t("lane.brief")}</button>
+    {open && <pre className="small">{text}</pre>}
+  </div>;
+}
+
+// The Chat's lane prop: the task card first, this run's cards by time, the needs-you card last, and a run's opening
+// brief (the first user message carrying the prompt's first line) folded.
+export function laneFeed(lane: Lane, events: SessionEvent[]) {
+  const seq = briefOf(lane, events), u = events.find((e) => e.seq === seq);
+  return {
+    head: lane.task ? <TaskCard task={lane.task} item={lane.item} /> : undefined,
+    cards: [...lane.cards.map((c, n) => ({ ts: c.ts, key: `lane-${n}-${c.k}`, node: <EventCard c={c} /> })), // the builder's own chat answers its question in the question's card (chat.tsx LineQuestion): no second one
+      ...(lane.mine && lane.pin.need?.k === "answer" ? [] : [{ ts: Infinity, key: "lane-need", node: <NeedCard key={lane.pin.need?.k} lane={lane} /> }])],
+    ...(u?.type === "user" && { brief: { seq: u.seq, node: <Brief text={u.text} /> } }),
+  };
+}
+
+// The ticket page's needs-you banner (work.tsx): the same card, by one of the ticket's chats (its item by the key).
+export function TicketNeed({ client, host, s }: { client: Client; host: string; s: Session }) {
+  const lane = useLane(client, host, s, { tracker: false });
+  return lane ? <NeedCard lane={lane} /> : null;
+}

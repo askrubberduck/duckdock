@@ -2,7 +2,7 @@ import { createCliRenderer, decodePasteBytes, type PasteEvent, type KeyBinding a
 import { writeSync } from "node:fs";
 import { systemRows } from "../client/system.ts";
 import { createRoot, useKeyboard, usePaste, useRenderer, useTerminalDimensions } from "@opentui/react";
-import { Component, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Component, Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { Client } from "../client/types.ts";
 import { moveWorkspace } from "../client/move.ts";
 import { endLogins, findBrowser, hostBrowse, loginLog, type Ask as LoginAsk } from "../client/hostlogin.ts";
@@ -25,6 +25,8 @@ import { detailId, detailsOf, runningOf, strip, type RunLine } from "../client/r
 import { LABS, lastFile, PREFS, readBell, readLabs, readLoadout, readOpenLinks, readTrackers, TRACKERS, watchLoadout, writeLinks, writeLoadout } from "../client/prefs.ts";
 import { openState } from "../client/state.ts";
 import { synced } from "./synced.ts";
+import { briefOf, chatLane, hasPr, usePolled } from "../client/ticket-lane.ts";
+import { CardLine, needText, PinLine, PlanLine, TaskBox } from "./lane.tsx";
 import { CHECK_ROLE, MARK_LOOK, scriptState } from "../client/look.ts";
 import { headOf, laneOf, laneOrder, pipText, standing, titleOf, usd } from "../client/lane.ts";
 import { createTickets, decomposeDraft, draftOf, keyOf as ticketKey, slugOf, type Ticket, type Tickets, type TicketView } from "../tickets.ts";
@@ -285,6 +287,23 @@ function App({ client }: { client: Client }) {
   const [open, setOpen] = useState(false); // /expand: tool results in full, subagent steps nested
   const cleared = useCleared(evs ?? NONE, open); // /expand shows what came before a clear too
   const nodes = useMemo(() => tree(cleared.events), [cleared.events]);
+  // The chat's ticket lane (client/ticket-lane.ts): its factory item's run, polled while shown, and the tracker's reading.
+  const laneKey = cur ? ticketKey(cur.session.workspace.branch) : undefined, laneDep = `${cur?.key}/${laneKey}`;
+  const [laneList, laneBump] = usePolled(cur && laneKey && cur.host.connected ? () => call(cur.host.name, "factory.list", { project: cur.session.workspace.projectId }) : undefined, laneDep);
+  const [laneView, setLaneView] = useState<{ dep: string; v: TicketView | null }>();
+  useEffect(() => {
+    if (!cur || !laneKey) return;
+    let live = true;
+    tickets.view(laneKey, findProject(cur.host.name, cur.session.workspace.projectId)?.origin ?? undefined)
+      .then((v) => live && setLaneView({ dep: laneDep, v }), () => live && setLaneView({ dep: laneDep, v: null }));
+    return () => void (live = false);
+  }, [laneDep]);
+  const lv = laneView?.dep === laneDep ? laneView.v : null;
+  const laneTicket = lv && { title: lv.ticket.title, body: lv.body, read: lv.fetchedAt };
+  const lane0 = cur ? chatLane(cur.session, laneList, laneTicket) : null, laneItem = lane0?.item;
+  const [laneReviews] = usePolled(cur && laneItem && lane0.mine && hasPr(laneItem, lane0.log) ? () => call(cur.host.name, "factory.reviews", { project: laneItem.project, key: laneItem.key }) : undefined, `${laneDep}/${laneItem?.run}`);
+  const lane = cur && laneReviews?.length ? chatLane(cur.session, laneList, laneTicket, "", laneReviews) : lane0;
+  const briefSeq = lane && evs ? briefOf(lane, evs) : undefined; // folded: ▸ a line, a click or /expand opens it
   // Messages from other chats waiting for this chat's user (unsent to its agent) among the loaded events, marked.
   const unsent = useMemo(() => {
     // resolved: by any event, a rewound-away one too (as hostd's pendingMessages)
@@ -1453,6 +1472,26 @@ function App({ client }: { client: Client }) {
     return rows.length ? rows : [{ left: Object.keys(fac).length ? t("factory.empty") : t("common.loading"), right: "", fg: C.dim }];
   }
 
+  // ^a: the chat's needs-you answer (client/ticket-lane.ts needOf), as /factory gives it; the builder's own question is the
+  // composer's already. false: nothing to answer (^a stays the composer's line start).
+  const laneAnswer = () => {
+    const i = lane?.item, n = lane?.pin.need;
+    if (!cur || !i || !n || n.k === "watch") return false;
+    if (n.k === "ask") return focusOn("composer"), true;
+    const host = cur.host.name, base = { project: i.project, key: i.key };
+    const did = (x: Promise<unknown>) => run(x.then(laneBump));
+    if (n.k === "answer") setPop({ k: "rename", text: cut(`${i.key}: ${n.question.replace(/\s+/g, " ")}`, mainW - 8), q: "", save: (text) => text.trim() ? call(host, "factory.answer", { ...base, text }).then(laneBump) : Promise.reject(new Error(t("factory.answerField"))) });
+    else if (n.k === "resolve") {
+      const code = i.kind === "code";
+      setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${needText(n)}`, hint: `${code ? `p ${t("factory.toPr")} · ` : ""}q ${t("factory.requeue")} · d ${t("factory.drop")}`,
+        opts: { ...(code && { p: () => did(call(host, "factory.resolve", { ...base, to: "pr" })) }), q: () => did(call(host, "factory.resolve", { ...base, to: "queued" })), d: () => did(call(host, "factory.resolve", { ...base, to: "dropped" })) } });
+    } else if (n.k === "dispute") setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${needText(n)}`, doc: [t("factory.dispute", { id: n.criterion, text: n.text }), "", "```", n.why, "```"].join("\n"),
+      hint: `↑↓ ${t("factory.scroll")} · k ${t("factory.keep")} · d ${t("factory.dropCriterion")}`, opts: { k: () => did(call(host, "factory.dispute", { ...base, verdict: "keep" })), d: () => did(call(host, "factory.dispute", { ...base, verdict: "drop" })) } });
+    else setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${needText(n)}`, doc: i.result ?? "", hint: n.k === "seen" ? `s ${t("factory.seen")}` : `a ${t("factory.accept")} · r ${t("factory.reject")}`,
+      opts: n.k === "seen" ? { s: () => did(call(host, "factory.accept", { ...base, verdict: "seen" })) } : { a: () => did(call(host, "factory.accept", { ...base, verdict: "accept" })), r: () => did(call(host, "factory.accept", { ...base, verdict: "reject" })) } });
+    return true;
+  };
+
   // Actions by binding id, given the key; returning false passes the key on (to the next binding, or the input).
   const lostHere = cur ? shared.lost.filter((x) => x.key === cur.key) : [];
   const ACT: Record<string, (id?: string) => unknown> = {
@@ -1663,16 +1702,17 @@ function App({ client }: { client: Client }) {
     setPop({ k: "choose", at: Date.now(), up, title: k, text: t("tui.ticketTitle", { key: k, state: v.ticket.state }), note: t("tui.ticketNote"), doc: ticketDoc(v),
       hint: `↑↓ ${t("factory.scroll")} · o ${t("tui.k.open")}${start ? ` · s ${t("tui.ticketStart")}` : ""}`, opts: { o: () => openLink(v.ticket.url), ...(start && { s: start }) } });
   }
-  // Its own branch (Linear's) or <branchPrefix>eng-123-title; then the new-chat form with the ticket as the message,
-  // to read and send (ticket text is untrusted). breakdown (tab): a draft to break it into tickets, in the ticket's
-  // workspace if one has it.
+  // Its own branch (Linear's) or <branchPrefix>eng-123-title; then the new-chat form with the ticket as the message
+  // (its key and title), to read and send.
+  // breakdown (tab): a draft to break it into tickets, in the ticket's workspace if one has it.
   async function fromTicket(host: string, p: Project, x: Ticket, breakdown = false) {
     const held = state.hosts.find((h) => h.name === host)?.workspaces.find((w) => w.projectId === p.id && !w.archivedAt && ticketKey(w.branch) === x.key);
     if (held && !breakdown) return (pickWs(wsId(host, held.id)), focusOn("ws"));
     const w = held ?? await call(host, "workspace.create", { project: p.id, mode: "worktree", ...(x.branch ? { branch: x.branch } : { name: slugOf(x) }), ...(x.title.trim() && { label: x.title.slice(0, 100) }) });
-    const v = await tickets.view(x.key, p.origin ?? undefined).catch(() => ({ ticket: x, body: "", comments: [] }));
+    const v = breakdown ? await tickets.view(x.key, p.origin ?? undefined).catch(() => ({ ticket: x, body: "", comments: [] })) : undefined;
     setWsPick(wsId(host, w.id));
-    openForm("new", { host, id: w.id }, breakdown ? decomposeDraft(v) : draftOf(v));
+    // its key and title: the agent reads it with ticket_get, the chat's task box shows it (no pasted copy)
+    openForm("new", { host, id: w.id }, v ? decomposeDraft(v) : t("lane.startDraft", { key: x.key, title: x.title }));
   }
   const menuItems = (m: Extract<Pop, { k: "menu" }>): Item[] => m.kind === "add" ? dirItems(m) : m.kind === "palette" ? paletteItems(m.q)
     : (m.kind === "help" ? helpItems() : m.kind === "models" ? modelItems(m.back) : m.kind === "checks" ? checkItems() : m.kind === "host" ? hostItems(m.host!)
@@ -1806,6 +1846,7 @@ function App({ client }: { client: Client }) {
     }
     // esc and tab in the composer are its slash popup's first (close, complete).
     if ((id === "escape" || id === "tab") && focus === "composer" && !popRef.current && slashKey(id)) return true;
+    if (id === "ctrl+a" && !popRef.current && laneAnswer()) return true;
     const pics = !!cur && !!atts.get(cur.key)?.length;
     const r = id === "ctrl+c" || id === "ctrl+q" || (!popRef.current && !filter?.typing)
       ? route(mode.current, { focus: focus === "composer" ? "composer" : ctxOf(focus), id, ch: c, text: !popRef.current && !!inputRef.current && (!!inputRef.current.plainText || pics), working: !!cur && canInterrupt(cur.key, cur.session.status), now: Date.now(), also: alsoOf(focus) })
@@ -2116,10 +2157,14 @@ function App({ client }: { client: Client }) {
         {from && <text fg={C.dim}>↩ {t("handoff.from", { title: src?.title || from, agent: src?.agent ?? "?" })}</text>}
         {cur?.session.remote && <RemoteLine url={cur.session.remote} />}
         {cleared.hidden > 0 && <Click flexShrink={0} click={cleared.show}><text fg={C.dim} wrapMode="none">▸ {tn("chat.earlier", cleared.hidden)}</text></Click>}
-        {nodes.map((n) => <box key={n.e.seq} id={`ev-${n.e.seq}`} flexShrink={0}><Entry n={n} pending={n.e === pending || n.e === quest || unsent.includes(n.e)} open={open || (opened.k === cur?.key && opened.seqs.has(n.e.seq))} syntax={syntax} width={mainW - 5} toggle={toggleStep} live={cur && (n.e.type === "tool_call" || n.e.type === "shell") ? outputOf(cur.key, n.e.id) : undefined} ask={n.e === lineCall ? cur?.session.asking : undefined} /><Omitted n={n} dump={dump} /></box>)}
+        {lane?.task && <TaskBox lane={lane} width={mainW - 5} />}
+        {nodes.map((n, j) => <Fragment key={n.e.seq}>{lane?.cards.filter((c) => c.ts < n.e.ts && (!j || c.ts >= nodes[j - 1]!.e.ts)).map((c, m) => <CardLine key={`c${m}`} c={c} width={mainW - 5} open={openLink} />)}<box key={n.e.seq} id={`ev-${n.e.seq}`} flexShrink={0}>{n.e.seq === briefSeq && !open && !(opened.k === cur?.key && opened.seqs.has(n.e.seq)) ? <Click click={() => toggleStep(n.e.seq)}><text height={1} wrapMode="none" fg={C.dim}>▸ {t("lane.brief")}</text></Click> : <Entry n={n} pending={n.e === pending || n.e === quest || unsent.includes(n.e)} open={open || (opened.k === cur?.key && opened.seqs.has(n.e.seq))} syntax={syntax} width={mainW - 5} toggle={toggleStep} live={cur && (n.e.type === "tool_call" || n.e.type === "shell") ? outputOf(cur.key, n.e.id) : undefined} ask={n.e === lineCall ? cur?.session.asking : undefined} />}<Omitted n={n} dump={dump} /></box></Fragment>)}
+        {lane?.cards.filter((c) => !nodes.length || c.ts >= nodes.at(-1)!.e.ts).map((c, m) => <CardLine key={`c${m}`} c={c} width={mainW - 5} open={openLink} />)}
+        {lane?.pin.need && lane.pin.need.k !== "ask" && <text height={1} flexShrink={0} wrapMode="none" fg={C.accentText}>{cut(`▌${needText(lane.pin.need)}`, mainW - 14)}<span fg={C.dim}>{lane.pin.need.k === "watch" ? "" : `  ^a ${t("lane.answer")}`}</span></text>}
         {cur?.session.status === "working" && started && <Working from={received.get(`${cur.key}#${started.seq}`) ?? Math.min(Date.now(), started.ts)} turn={started.turn} step={evs && nowStep(evs, state.pending.get(cur.key))} width={mainW - 5} />}
       </scrollbox>
     );
+    if (lane) body = <box flexDirection="column" flexGrow={1}><PinLine lane={lane} width={mainW - 4} />{body}</box>;
     // Under the transcript, as in agent CLIs: the composer between the frame's line (keys.ts footBorder) and its
     // bottom border, which carries the chat's model · effort │ context │ limits │ cost │ age (both light up while
     // typing). Slash commands overlay the transcript's bottom, so it does not jump.
@@ -2133,7 +2178,8 @@ function App({ client }: { client: Client }) {
         {qq.secret && q.other && <span fg={C.dim}>{`  ${t("q.secret")}`}</span>}{steps.length > 0 && "  "}
         {steps.map((x, j) => <span key={j} fg={x === "✓" ? C.ok : x === "●" ? C.accent : C.dim}>{` ${x}`}</span>)}</text>;
       const run = strip(asking || questing ? [] : runLines), hint = `  ${t("run.openKey")}`, aw = mainW - 4;
-      const pics = atts.get(cur.key) ?? [], picRows = (pics.length ? 1 : 0) + (lostHere.length ? 1 : 0) + run.lines.length + (run.more ? 1 : 0); // and the running strip's and the lost line
+      const todos = openTodos(cur.session); // the plan line above the prompt
+      const pics = atts.get(cur.key) ?? [], picRows = (pics.length ? 1 : 0) + (lostHere.length ? 1 : 0) + (todos ? 1 : 0) + run.lines.length + (run.more ? 1 : 0); // and the running strip's, the lost and plan lines
       // rows left above the composer (its bottom border) less the notes under the list
       const slashMax = Math.max(0, Math.min(SLASH_MAX, lines - 5 - (inRows + 1 + picRows) - (slashErr ? 1 : 0)));
       segs = statusSegs({ model: model ?? cur.session.agent, effort: effort || undefined, windows: usage[uKey!]?.windows ?? [], createdAt: cur.session.createdAt, context: cur.session.context, cost, now: Date.now(), bg: runningTasks(cur.session), plan, todos: openTodos(cur.session) }, mainW - 6);
@@ -2174,6 +2220,7 @@ function App({ client }: { client: Client }) {
         {pics.length > 0 && <text height={1} flexShrink={0} wrapMode="none" fg={C.text}>
           {pics.map((x) => t("attach.chip", { tag: tag(x.n), ext: imgExt(x.mime), size: kb(x.bytes) })).join("  ")}<span fg={C.dim}>  {t("attach.tuiHint")}</span>
         </text>}
+        {todos && <PlanLine items={todos} width={aw} />}
         <box flexDirection="row" height={inRows} flexShrink={0}>
           <text fg={bang ? C.shell : plan ? C.plan : typing ? C.accent : C.dim} flexShrink={0}>{bang ? "! " : asksHuman(cur.session) ? "? " : plan ? "◇ " : "› "}</text>
           <textarea key={cur.key} ref={inputRef} focused={typing} initialValue={unbang(drafts.current.get(cur.key) ?? "")} onContentChange={onText} onCursorChange={reslash} onSubmit={submit} flexGrow={1} wrapMode="char"
