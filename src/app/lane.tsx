@@ -6,11 +6,12 @@
 import { type ReactNode, useState } from "react";
 import { briefOf, type Card, chatLane, hasPr, type LaneData, type Need, opens, type Pin, type Task, usePolled } from "../client/ticket-lane.ts";
 import { type Pip, STAGES } from "../client/lane.ts";
-import { fmtTime, fullTime } from "../client/look.ts";
+import { CRITERION_LOOK, fmtTime, fullTime } from "../client/look.ts";
 import { notify } from "../client/store.ts";
 import { t } from "../i18n/index.ts";
 import type { FactoryItem, FactoryReview, Session, SessionEvent } from "../protocol.ts";
 import { keyOf, type Ticket } from "../tickets.ts";
+import { AskCard, Dispute, LineQuestion, Verdict } from "./chat.tsx";
 import { Markdown } from "./markdown.tsx";
 import type { Client } from "./modals.tsx";
 import { msg, useLoad } from "./settings.tsx";
@@ -36,8 +37,9 @@ export function useLane(client: Client, host: string, s: Session | undefined, op
   return { ...d, act, subtasks: view?.children ?? [] };
 }
 
+// The stage pips (lane.ts), the chat's pin, the Ticket tab and the Factory's queue alike.
 export const Pips = ({ ps }: { ps: Pip[] }) => (
-  <span className="pips" title={STAGES.map((x) => t(`lane.st.${x}`)).join(" · ")}>{ps.map((p, n) => <i key={n} className={p} />)}</span>
+  <span className="pips" title={STAGES.map((x) => t(`lane.st.${x}`)).join(" · ")} data-pips={ps.map((p) => p || "-").join("")}>{ps.map((p, n) => <i key={n} className={p} />)}</span>
 );
 
 const needText = (n: Need) =>
@@ -66,7 +68,8 @@ export function LanePin({ pin, open }: { pin: Pin; open: () => void }) {
   );
 }
 
-const Mark = ({ pass }: { pass?: boolean }) => <b className={pass === undefined ? "un" : pass ? "ok" : "no"}>{pass === undefined ? "○" : pass ? "✓" : "✗"}</b>;
+// A criterion's mark (look.ts CRITERION_LOOK); none yet: ○.
+const Mark = ({ pass }: { pass?: boolean }) => { const m = pass === undefined ? undefined : CRITERION_LOOK[pass ? "pass" : "fail"]; return <b className={m?.role ?? "un"}>{m?.glyph ?? "○"}</b>; };
 
 export function TaskCard({ task, item }: { task: Task; item?: FactoryItem }) {
   const [more, setMore] = useState(false);
@@ -103,10 +106,7 @@ const reviewLine = (r: FactoryReview) => [r.reviewer, r.sha?.slice(0, 7), r.chan
 export function EventCard({ c }: { c: Card }) {
   const [open, setOpen] = useState(opens(c));
   const [cls, ic, what] = head(c);
-  const body = c.k === "inspect" ? (c.v ? <>
-      <ul className="crit">{c.v.criteria.filter((x) => open && (!x.pass || !c.pass)).map((x) => <li key={x.id} data-pass={x.pass}><Mark pass={x.pass} /><span>{x.text}{x.evidence && <span className="why">{x.evidence}</span>}</span></li>)}</ul>
-      {c.v.notes.trim() && <pre className="small">{c.v.notes}</pre>}
-    </> : c.why)
+  const body = c.k === "inspect" ? (c.v ? <Verdict criteria={c.v.criteria} notes={c.v.notes} open /> : c.why)
     : c.k === "check" || c.k === "parked" ? <pre className="small">{c.why}</pre>
     : c.k === "review" ? <>
       {c.r.findings.map((f, n) => <div key={n} className="find" data-status={f.status}><span className={`lane-tag ${f.status}`}>{t(`lane.find.${f.status}`)}</span><span className="what">{f.text}</span><span className="loc mono">{f.path}{f.line !== null ? `:${f.line}` : ""}</span></div>)}
@@ -125,27 +125,22 @@ export function EventCard({ c }: { c: Card }) {
   );
 }
 
-// The needs-you card: the item's answer, as on the Factory screen's Needs you.
+// The needs-you card: the item's answer, as on the Factory screen's Needs you and with its cards (chat.tsx): the
+// question's, the dispute's, else the asking card with the document or the park's why. compact (the Ticket tab): the
+// asking card alone, its head and answer.
 export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
   const [text, setText] = useState("");
   const i = lane.item, n = lane.pin.need;
   if (!i || !n || n.k === "ask" || n.k === "watch") return null; // ask: the chat's own question card answers it
   const note: Record<string, string> = text.trim() ? { note: text } : {};
   const field = (label: string) => <input aria-label={label} placeholder={label} value={text} onChange={(e) => setText(e.target.value)} />;
-  return (
-    <div className={`ecard need lane-need${compact ? " compact" : ""}`} data-need={n.k}>
-      <div className="eh"><span className="ic mid">!</span><b>{needText(n)}</b></div>
-      {!compact && n.k === "answer" && <div className="eb"><span className="dim">{t("factory.question")}</span><pre className="small">{n.question}</pre></div>}
-      {!compact && n.k === "dispute" && <div className="eb"><span className="dim">{t("factory.dispute", { id: n.criterion, text: n.text })}</span><pre className="small">{n.why}</pre></div>}
-      {!compact && n.k === "resolve" && n.paths && <div className="eb">{n.why}</div>}
-      {!compact && (n.k === "accept" || n.k === "seen") && i.result && <div className="eb"><Markdown text={i.result} /></div>}
-      <div className="ef">
+  const foot = <>
         {n.k === "resolve" && <>
           {i.kind === "code" && <button className="sm primary" onClick={() => lane.act("factory.resolve", { to: "pr" })}>{t("factory.toPr")}</button>}
           <button className={i.kind === "code" ? "sm" : "sm primary"} onClick={() => lane.act("factory.resolve", { to: "queued" })}>{t("factory.requeue")}</button>
           <button className="sm" onClick={() => lane.act("factory.resolve", { to: "dropped" })}>{t("factory.drop")}</button>
         </>}
-        {n.k === "answer" && <>{field(t("factory.answerField"))}<button className="sm primary" disabled={!text.trim()} onClick={() => lane.act("factory.answer", { text })}>{t("factory.answer")}</button></>}
+        {n.k === "answer" && compact && <>{field(t("factory.answerField"))}<button className="sm primary" disabled={!text.trim()} onClick={() => lane.act("factory.answer", { text })}>{t("factory.answer")}</button></>}
         {n.k === "dispute" && <>{field(t("factory.disputeNote"))}
           <button className="sm primary" onClick={() => lane.act("factory.dispute", { verdict: "keep", ...note })}>{t("factory.keep")}</button>
           <button className="sm" onClick={() => lane.act("factory.dispute", { verdict: "drop", ...note })}>{t("factory.dropCriterion")}</button></>}
@@ -153,7 +148,15 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
           <button className="sm primary" onClick={() => lane.act("factory.accept", { verdict: "accept", ...note })}>{t("factory.accept")}</button>
           <button className="sm" onClick={() => lane.act("factory.accept", { verdict: "reject", ...note })}>{t("factory.reject")}</button></>}
         {n.k === "seen" && <button className="sm primary" onClick={() => lane.act("factory.accept", { verdict: "seen" })}>{t("factory.seen")}</button>}
-      </div>
+  </>;
+  return (
+    <div className={`lane-need${compact ? " compact" : ""}`} data-need={n.k}>
+      {!compact && n.k === "answer" ? <LineQuestion to="human" question={n.question} unanswered={n.unanswered} live answer={(x) => lane.act("factory.answer", { text: x })} />
+        : !compact && n.k === "dispute" ? <Dispute criterion={n.criterion} text={n.text} why={n.why} evidence={i.dispute?.evidence} live foot={foot} />
+        : <AskCard head={needText(n)} foot={foot}>
+          {!compact && n.k === "resolve" && n.paths && <div>{n.why}</div>}
+          {!compact && (n.k === "accept" || n.k === "seen") && i.result && <div><span className="fac-untrusted">{t("factory.doc")}</span><div className="fac-doc"><Markdown text={i.result} /></div></div>}
+        </AskCard>}
     </div>
   );
 }

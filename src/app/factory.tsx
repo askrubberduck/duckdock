@@ -31,6 +31,7 @@ import { FACTORY_KINDS, MAX_LESSON, WATCH_MODEL, type FactoryDecision, type Fact
 import { kindName, t } from "../i18n/index.ts";
 import { headOf, laneOf, laneOrder, needsHuman, needWhy, pipsOf, RUNNING, standing, titleOf } from "../client/lane.ts";
 import { AskCard, Dispute, LineQuestion, QuestionCard, Spent, StatePip, Verdict } from "./chat.tsx";
+import { Pips } from "./lane.tsx";
 import { links, Markdown } from "./markdown.tsx";
 import { kbd, letter } from "./keys.ts";
 import { msg } from "./settings.tsx";
@@ -73,7 +74,7 @@ export type FactoryView = "line" | "needs" | "gate" | "decisions";
 // What the sidebar shows under Factory: the counts and the first set-up project (its settings).
 export interface FactoryCounts { needs: number; gate: number; first?: { host: string; id: string } }
 // The ticket page's stage pips (lane.ts), the same for the same item.
-export const Pips = ({ i }: { i: FactoryItem }) => <span className="pips" title={t("factory.lane.stages")} data-pips={pipsOf(i).map((p) => p || "-").join("")}>{pipsOf(i).map((p, n) => <i key={n} className={p} />)}</span>;
+export const ItemPips = ({ i }: { i: FactoryItem }) => <Pips ps={pipsOf(i)} />;
 const GATE_KEYS: Record<string, "kill" | "defer" | "clarify" | "research"> = { k: "kill", d: "defer", c: "clarify", r: "research" };
 
 export function Factory({ client, pre, fv = "line", go, close, openChat, openTicket, setUp, onCounts }: {
@@ -224,7 +225,7 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, openTic
       <tr className={s.tone} data-key={i.key} data-state={i.state} data-lane={laneOf(i)}>
         <td className="mono">{i.key}{i.run > 1 ? <span className="dim">#{i.run}</span> : null}</td>
         <td>{i.kind !== "code" && <><Kind i={i} /> </>}{opens ? <button className="fac-open" onClick={opens}>{titleOf(i)}</button> : titleOf(i)}{i.parent && <span className="dim"> · {t("factory.lane.sub", { key: i.parent })}</span>}</td>
-        <td><Pips i={i} /></td>
+        <td><ItemPips i={i} /></td>
         <td title={s.text}><StatePip state={i.state} /> <span className={`fac-why ${s.tone}`}>{s.text}</span>{link && <button className="link small" title={link} onClick={() => links.open(link)}> <Icon name="arrowUpRight" size={12} /></button>}</td>
         <td>{i.turns || i.costUsd ? <Spent turns={i.turns} cost={i.costUsd} /> : <span className="spent">—</span>}</td>
         <td>

@@ -8,6 +8,7 @@ import { act, useMemo, type ReactNode } from "react";
 import type { AgentEvent, SessionEvent } from "../protocol.ts";
 import { FACTORY_LOOK } from "../client/look.ts";
 import { C, Dispute, Entry, statePip, tree, Verdict } from "./views.tsx";
+import { CardLine } from "./lane.tsx";
 
 async function draw(el: ReactNode) {
   const s = await testRender(<box flexDirection="column">{el}</box>, { width: 70, height: 20 });
@@ -53,4 +54,11 @@ test("the state pip: look.ts's glyph in the palette's colour of its role", () =>
   expect(statePip("waiting-human")).toEqual(["!", C.warn]);
   expect(statePip("merged")).toEqual(["✓", C["gh-done"]]);
   for (const [s, l] of Object.entries(FACTORY_LOOK)) expect(statePip(s as keyof typeof FACTORY_LOOK)).toEqual([l.glyph, C[l.role]]);
+});
+
+test("the chat's inspect card (DD-41's lane): a failed one opens on the same verdict block", async () => {
+  const v = { run: 1, round: 1, sha: "9c41d02", pass: false, notes: "slow", ts: 1, criteria: [{ id: "c1", text: "c1", pass: true, evidence: "12 pass" }, { id: "c2", text: "c2", pass: false, evidence: "1.8 s" }] };
+  const card = await draw(<CardLine c={{ k: "inspect", ts: 1, pass: false, why: null, v }} width={70} />);
+  const block = await draw(<Verdict criteria={v.criteria} notes={v.notes} />);
+  expect(card).toContain(block.split("\n").map((l) => `  ${l}`).join("\n"));
 });

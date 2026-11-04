@@ -6,6 +6,7 @@ import { needOf } from "../client/ticket-lane.ts";
 import { state } from "../client/store.ts";
 import type { FactoryItem, FactoryReview, Session } from "../protocol.ts";
 import { all, html } from "./factory-harness.tsx";
+import { LineQuestion } from "./chat.tsx";
 import { EventCard, laneFeed, LanePin, NeedCard, TaskCard, useLane, type Lane } from "./lane.tsx";
 
 // useLane in OpenTUI's test renderer (as factory-harness), the lane read without a DOM.
@@ -48,10 +49,10 @@ test("answering needs-you from the chat's card clears it in the chat and in the 
   const s = state.hosts.find((h) => h.name === "local")!.sessions.find((x) => x.id === "f00e")!;
   const m = await mount(client, s);
   expect(m.v.lane!.pin.need?.k).toBe("answer");
-  const field = all(m.v.need).find((e) => e.type === "input")!;
-  await act(async () => field.props.onChange({ target: { value: "Drop legacy_id." } }));
-  await m.settle();
-  await act(async () => all(m.v.need).find((e) => e.type === "button" && e.props.children === "Answer")!.props.onClick());
+  // the question's own card (chat.tsx LineQuestion, as Needs you's): its answer goes as the Factory's does
+  const card = all(m.v.need).find((e) => e.type === LineQuestion)!;
+  expect(card.props.question).toBe(m.v.lane!.pin.need!.k === "answer" && m.v.lane!.pin.need!.question);
+  await act(async () => card.props.answer("Drop legacy_id."));
   await m.settle();
   expect(sent).toEqual([["factory.answer", { project: "p1", key: "ENG-166", text: "Drop legacy_id." }]]);
   expect(m.v.lane!.pin.need).toBeNull(); // re-read after the answer: the pin's banner is gone
@@ -76,4 +77,25 @@ test("a review round card lists its findings with file:line and status, and link
   expect(h2).toContain("changed since r1: 2 files");
   expect(h2).toContain("APPROVE");
   expect(h2).not.toContain('class="eb"');
+});
+
+// DD-55: the lane's cards are the Factory's: a failed inspection's card opens on the Verdict, a dispute's need is the
+// Dispute card (its evidence too), the criterion marks look.ts's.
+test("the lane's inspect card and dispute need are the Factory's Verdict and Dispute", async () => {
+  const v = { run: 1, round: 1, sha: "9c41d02", pass: false, notes: "slow", ts: 1, criteria: [{ id: "c1", text: "writes v1", pass: true, evidence: "12 pass" }, { id: "c2", text: "under 1 s", pass: false, evidence: "1.8 s" }] };
+  const h = html(<EventCard c={{ k: "inspect", ts: 1, pass: false, why: null, v }} />);
+  expect(h).toContain('class="fac-verdict" data-verdict="1/2" data-pass="false" open=""');
+  expect(h).toContain('<b class="err">✗</b> under 1 s<pre>1.8 s</pre>');
+  const mock = createMockClient();
+  state.hosts = mock.hosts();
+  const s = state.hosts.find((h) => h.name === "local")!.sessions.find((x) => x.id === "f00e")!;
+  const m = await mount({ tickets: mockTickets(), call: mock.call } as never, s);
+  const lane = { ...m.v.lane!, item: { ...m.v.lane!.item!, dispute: { criterion: "c2", text: "under 1 s", why: "another ticket", evidence: "1.8 s", ts: 1 } }, pin: { ...m.v.lane!.pin, need: { k: "dispute" as const, criterion: "c2", text: "under 1 s", why: "another ticket" } } };
+  const d = html(<NeedCard lane={lane} />);
+  expect(d).toContain('class="ask fac-dispute" role="region" aria-label="disputes c2"');
+  expect(d).toContain("⚖ The builder disputes c2: “under 1 s”");
+  expect(d).toContain("another ticket");
+  expect(d).toContain("1.8 s");
+  expect(d).toContain(">Keep</button>");
+  m.done();
 });
