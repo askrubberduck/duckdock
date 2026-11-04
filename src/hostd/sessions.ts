@@ -187,9 +187,10 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
   mcp?: { spec(session: string, write: boolean): AdapterStart["mcp"]; drop(session: string): void; who(token: unknown): string | undefined }) {
   const lives = new Map<string, Live>();
   const images = createImages(home);
+  let askingOf: (id: string) => Session["asking"] = () => undefined; // the factory's (onAsking): a builder chat's open factory_ask
   const withTasks = (s: Session): Session => {
-    const ts = lives.get(s.id)?.tasks;
-    return ts?.size ? { ...s, tasks: [...ts.values()].map((x) => x.task) } : s;
+    const ts = lives.get(s.id)?.tasks, asking = askingOf(s.id);
+    return { ...s, ...(ts?.size && { tasks: [...ts.values()].map((x) => x.task) }), ...(asking && { asking }) };
   };
   const broadcast: Broadcast = (m, p) => notify(m, m === "session" ? withTasks(p as Session) as typeof p : m === "workspace" ? scripts.withRuns(p as Workspace) as typeof p : p);
   const live = (id: string) => {
@@ -1757,6 +1758,8 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     secrets: (id: string) => lives.get(id)?.secrets ?? {}, // the chat's resolved ones, as its events are redacted with
     asks: (id: string) => { const l = lives.get(id); return [...(l?.asks ?? [])].map(([k, qs]): [string, Question[] | null] => [k, qs && redact(qs, l!.secrets)]); },
     list: () => db.list().map(withTasks),
+    onAsking: (f: typeof askingOf) => void (askingOf = f),
+    touch: (id: string) => void (db.has(id) && broadcast("session", must(id))), // its row again: its asking changed
     // Chats a hostd replace would cut short: a turn under way, or background work.
     busy: () => db.list().filter((s) => s.status === "working" || s.status === "needs-approval" || bgCount(lives.get(s.id))).length,
 

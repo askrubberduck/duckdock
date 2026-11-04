@@ -229,6 +229,9 @@ export interface Session {
   tasks?: BgTask[];
   // Remote Control is on (session.remote): the claude.ai session that mirrors this chat, as its link.
   remote?: string;
+  // A factory builder chat's open factory_ask (its item's FactoryItem.asking, while the item works), held in hostd's
+  // factory: project and key answer it (factory.answer); answered: the human's answer is in, on its way to the chat.
+  asking?: NonNullable<FactoryItem["asking"]> & { project: string; key: string; answered?: boolean };
 }
 
 // startedAt/endedAt: hostd's clock (ms). The ended ones kept are the latest 20. tool: the call that started it

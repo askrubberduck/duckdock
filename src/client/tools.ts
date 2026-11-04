@@ -22,6 +22,19 @@ export const toolArg = (name: string, input: unknown) =>
     ? Object.entries(input).map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join(", ").replace(/^(.{60}).+/s, "$1…")
     : summary(input);
 
+// A factory builder's factory_ask call (claude's mcp__duckdock__ name, codex's duckdock.): whom it asks, and what (the
+// agent's text: untrusted).
+export const lineAskOf = (name: string, input: unknown) => {
+  const x = /^(mcp__duckdock__|duckdock\.)factory_ask$/.test(name) && input && typeof input === "object" ? input as { to?: unknown; question?: unknown } : undefined;
+  return x && typeof x.question === "string" ? { to: typeof x.to === "string" ? x.to : "human", question: x.question } : undefined;
+};
+// Its answer, as hostd's factory (reply) frames it as the builder's next message: by "human", a role or the product
+// (an agent's text then: untrusted).
+export const lineReplyOf = (text: string) => {
+  const m = /^duckdock factory: (?:the human's answer|the answer of (.+?), (?:a role|this project's product)[^\n]*?) to your question[^\n]*\n\n---\n([\s\S]*)\n---\n\nCarry on with your task\.$/.exec(text);
+  return m ? { by: m[1] ?? "human", text: m[2]! } : undefined;
+};
+
 // n: the file's line number (the new one for + and context, the old one for -), 0 when unknown.
 export interface DiffLine { k: "+" | "-" | " "; n: number; s: string }
 // capped: lines is the start of a longer patch (add/del still count all of it). line: where its first change is.

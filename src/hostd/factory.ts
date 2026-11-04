@@ -236,6 +236,8 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     raw.query(`UPDATE factory_items SET ${ks.map((k) => `${k} = ?`).join(", ")}, updated_at = ? WHERE project = ? AND key = ?`)
       .run(...(Object.values(f) as any[]), Date.now(), r.project, r.key);
     Object.assign(r, f);
+    // its builder chat's row carries the open question (sessions.onAsking): sent again, after the caller's transaction
+    if (r.session && ("asking" in f || "answer" in f)) queueMicrotask(() => sessions.touch(r.session));
   };
   const move = (r: Row, to: FactoryState, reason: string | null, f: Record<string, unknown> = {}) => {
     const now = must(r.project, r.key);
@@ -1711,6 +1713,10 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     return view(must(r.project, r.key));
   }
 
+  sessions.onAsking((id) => {
+    const r = bySession(id), q = r?.asking ? JSON.parse(r.asking) : null;
+    return q ? { ...q, question: settings.redactStored(q.question), project: r!.project, key: r!.key, ...(r!.answer != null && { answered: true }) } : undefined;
+  });
   return {
     holds: (session: string) => db.sessionOpts(session).factory === true, // a chat the line started
     // A workspace an item still on the line works in: session.start never puts a user's chat there.
