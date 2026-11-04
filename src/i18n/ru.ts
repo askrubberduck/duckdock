@@ -1527,7 +1527,6 @@ export const ru: Record<keyof typeof en, string> = {
   "lane.nDone": "{k} из {n} готово",
   "lane.checklist": "чеклист",
   "lane.links": "Связи",
-  "lane.answerInApp": "ответь в приложении или через duckdock factory answer",
   "labs.title": "Labs",
   "labs.cmd": "Labs: фичи в тестировании",
   "labs.note": "Фичи в тестировании: могут меняться или исчезнуть. Включаются на этой машине, для app и TUI.",

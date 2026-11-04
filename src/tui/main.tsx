@@ -71,7 +71,7 @@ type Pop = ({ up?: Pop } & (
   // One letter picks (see letter); a yes/no question is the lone option y, with no hint. by: the letter that opened it.
   // doc: markdown shown above it (a delivered factory document, a ticket), ↑/↓ scroll it; note: the line over it
   // (default: the factory's). title: the popup's, in place of confirm.
-  | { k: "choose"; text: string; opts: Record<string, () => unknown>; at: number; hint?: string; by?: string; doc?: string; note?: string; title?: string; ask?: FactoryItem["asking"]; lane?: LaneData } // ask: a line item's open question, as its chat shows it
+  | { k: "choose"; text: string; opts: Record<string, () => unknown>; at: number; hint?: string; by?: string; doc?: string; note?: string; title?: string; ask?: FactoryItem["asking"]; lane?: LaneData; relist?: (ls: { h: string; r: Result<"factory.list"> }[]) => Pop } // ask: a line item's open question, as its chat shows it
   | FormPop
   | { k: "tasks"; idx: number } // /tasks: the chat's background tasks
   | { k: "rename"; text: string; q: string; save: (v: string) => Promise<unknown> } // l: a workspace label or chat title
@@ -1442,7 +1442,7 @@ function App({ client }: { client: Client }) {
           const dispute = (v: "keep" | "drop") => () => run(call(host, "factory.dispute", { project: id, key: i.key, verdict: v }));
           // The app's queue row: key, pips, title (sub of its parent), where it stands, $; the needs-you accent, the blocked red.
           const st = standing(i, items, c);
-          return { id: `${host}/${id}/${i.key}`, left: `${(i.run > 1 ? `${i.key}#${i.run}` : i.key).padEnd(9)} ${pipText(i)} ${titleOf(i)}${i.parent ? ` · ${t("factory.lane.sub", { key: i.parent })}` : ""}`, right: `${st.text}  ${usd(i.costUsd)}`,
+          return { id: `${host}/${id}/${i.key}`, view: () => run(showTicket(i.key, findProject(host, id)?.origin ?? undefined)), left: `${(i.run > 1 ? `${i.key}#${i.run}` : i.key).padEnd(9)} ${pipText(i)} ${titleOf(i)}${i.parent ? ` · ${t("factory.lane.sub", { key: i.parent })}` : ""}`, right: `${st.text}  ${usd(i.costUsd)}`,
             fg: st.tone === "need" ? C.accentText : st.tone === "blocked" ? C.err : laneOf(i) === "done" ? C.dim : undefined,
             run: delivered ? () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${t("factory.delivered")}`, doc: i.result ?? "", hint: `↑↓ ${t("factory.scroll")} · a ${t("factory.accept")} · r ${t("factory.reject")}${open ? ` · o ${t("tui.k.open")}` : ""}`,
               opts: { a: accept("accept"), r: accept("reject"), ...(open && { o: open }) } })
@@ -1688,11 +1688,16 @@ function App({ client }: { client: Client }) {
   // →/t: a ticket's page (lane.ts), a popup over the one it was opened from (esc back): its factory item read from
   // every connected host's line. o opens it in the browser, s (start: the T list's) as enter there, b the first open
   // blocker's page, c the item's chat; the needs-you bar's keys answer it in place, and the page is read again.
+  type Lists = { h: string; r: Result<"factory.list"> }[];
+  const factoryLists = () => Promise.all(connectedHosts().map((h) => call(h, "factory.list", {}).then((r) => ({ h, r }), () => null))).then((ls) => ls.filter((x) => x !== null));
   async function showTicket(k: string, origin?: string, start?: () => unknown) {
     const up = popRef.current ?? undefined;
-    const [v, ls] = await Promise.all([tickets.view(k, origin), Promise.all(connectedHosts().map((h) => call(h, "factory.list", {}).then((r) => ({ h, r }), () => null)))]);
+    const [v, lists] = await Promise.all([tickets.view(k, origin), factoryLists()]);
     if (popRef.current !== (up ?? null)) return; // another popup since
-    const lists = ls.filter((x) => x !== null);
+    setPop(lanePop(k, origin, start, up, v, lists, Date.now()));
+  }
+  // The page over these lists; relist: the same page over newer ones (read again every 3 s while it is open).
+  function lanePop(k: string, origin: string | undefined, start: (() => unknown) | undefined, up: Pop | undefined, v: TicketView, lists: Lists, at: number): Pop {
     const c = workCards(state.hosts, state.prs, state.tickets).find((x) => x.key === k) ?? { key: k, workspaces: [], prs: [] };
     const f = lists.flatMap(({ h, r }) => r.items.filter((i) => i.key === k).map((i) => ({ h, i, log: r.log }))).sort((a, b) => b.i.updatedAt - a.i.updatedAt)[0];
     const i = f?.i, host = f?.h ?? "", again = () => showTicket(k, origin, start);
@@ -1703,15 +1708,26 @@ function App({ client }: { client: Client }) {
     const go = (p: Promise<unknown>) => p.then(again);
     const need = i && needOf(i), q = i && { project: i.project, key: i.key };
     const answers: Record<string, () => unknown> = !q || !need ? {} : {
+      // the answer typed in a line; the page read again once it is in
+      ...(need === "asking" && { a: () => setPop({ k: "rename", text: `${t("factory.question")} ${i!.asking!.question.replace(/\s+/g, " ")}`, q: "",
+        save: (text) => (text.trim() ? call(host, "factory.answer", { ...q, text }).then(() => void setTimeout(again)) : Promise.resolve()) }) }),
       ...(need === "dispute" && { k: () => go(call(host, "factory.dispute", { ...q, verdict: "keep" })), x: () => go(call(host, "factory.dispute", { ...q, verdict: "drop" })) }),
       ...(need === "delivered" && { a: () => go(call(host, "factory.accept", { ...q, verdict: "accept" })), r: () => go(call(host, "factory.accept", { ...q, verdict: "reject" })) }),
       ...(need === "report" && { n: () => go(call(host, "factory.accept", { ...q, verdict: "seen" })) }),
       ...(need === "waiting" && { q: () => go(call(host, "factory.resolve", { ...q, to: "queued" })), d: () => go(call(host, "factory.resolve", { ...q, to: "dropped" })) }),
     };
-    setPop({ k: "choose", at: Date.now(), up, title: k, text: t("tui.ticketTitle", { key: k, state: v.ticket.state }), note: t("tui.ticketNote"), doc: "", lane,
+    return { k: "choose", at, up, title: k, text: t("tui.ticketTitle", { key: k, state: v.ticket.state }), note: t("tui.ticketNote"), doc: "", lane,
+      relist: (ls: Lists) => lanePop(k, origin, start, up, v, ls, at),
       hint: [`↑↓ ${t("factory.scroll")}`, `o ${t("tui.k.open")}`, start && `s ${t("tui.ticketStart")}`, blocker && `b ${blocker.key}`, chat && `c ${t("work.openChat")}`].filter(Boolean).join(" · "),
-      opts: { o: () => openLink(v.ticket.url), ...(start && { s: start }), ...(blocker && { b: () => showTicket(blocker.key, origin) }), ...(chat && { c: () => tabTo(key(host, chat.id)) }), ...answers } });
+      opts: { o: () => openLink(v.ticket.url), ...(start && { s: start }), ...(blocker && { b: () => showTicket(blocker.key, origin) }), ...(chat && { c: () => tabTo(key(host, chat.id)) }), ...answers } };
   }
+  // An open ticket page follows its line: answered anywhere (here, the app, the CLI), its needs-you goes.
+  useEffect(() => {
+    if (pop?.k !== "choose" || !pop.relist) return;
+    let live = true;
+    const timer = setInterval(() => void factoryLists().then((ls) => live && setPop((m) => (m === pop ? pop.relist!(ls) : m))), 3000);
+    return () => void ((live = false), clearInterval(timer));
+  }, [pop]);
   // Its own branch (Linear's) or <branchPrefix>eng-123-title; then the new-chat form with the ticket as the message
   // (its key and title), to read and send.
   // breakdown (tab): a draft to break it into tickets, in the ticket's workspace if one has it.
@@ -1766,7 +1782,7 @@ function App({ client }: { client: Client }) {
         setPop({ ...pop, idx, sel: items[idx]?.id });
       } else if (pop.kind === "add" && id === "return") it ? it.run?.() : listed(pop) && addProject(pop); // a typed path nothing matched
       else if ((pop.kind === "add" || pop.kind === "tickets") && id === "tab") it?.add?.();
-      else if (pop.kind === "tickets" && id === "right") it?.view?.();
+      else if ((pop.kind === "tickets" || pop.kind === "factory") && id === "right") it?.view?.();
       else if (pop.kind === "add" && id === "backspace" && !pathParts(pop.q).tail && up) setPop({ ...pop, q: up, idx: 0, sel: undefined });
       else if (pop.kind === "add" && (id === "left" || id === "right")) {
         const hosts = connectedHosts();

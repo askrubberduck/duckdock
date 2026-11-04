@@ -23,7 +23,9 @@ test("criteria carry the latest verdict: ✓, ✗ with its reason, ○", () => {
 });
 
 test("the needs-you bar only while the item needs the human", () => {
-  expect(laneLines(data(), 140).some((l) => text(l).startsWith("▌needs you  The builder asks you: Fork the harness"))).toBe(true);
+  const bar = laneLines(data(), 140).find((l) => text(l).startsWith("▌"))!;
+  expect(text(bar)).toStartWith("▌needs you  The builder asks you: Fork the harness");
+  expect(text(bar)).toContain("a Answer");
   expect(laneLines(data({ i: item({ asking: null }) }), 140).some((l) => text(l).startsWith("▌"))).toBe(false);
 });
 
@@ -31,9 +33,9 @@ test("under 100 columns the rail comes first, then the task; at 100 and over, si
   const narrow = laneLines(data(), 99).map(text);
   expect(narrow.findIndex((l) => l.startsWith("EXECUTION"))).toBeLessThan(narrow.indexOf("TASK"));
   expect(narrow.every((l) => l.length <= 97)).toBe(true);
-  const rail = narrow.filter((l) => /^[●◉○] /.test(l));
-  expect(rail.slice(0, -1).map((l) => l.slice(2, 12).trim())).toEqual(["In", "Run 1", "Run 2", "Check", "Inspector"]);
-  expect(rail.at(-1)).toBe("○ Check · Inspector · Review · PR · CI · Merge · Release · held"); // ahead, dashed
+  const rail = narrow.filter((l) => /^[●◉◌] /.test(l));
+  expect(rail.map((l) => l.slice(2, 12).trim())).toEqual(["In", "Run 1", "Run 2", "Check", "Inspector", "Check", "Inspector", "Review", "PR · CI", "Merge", "Release ·"]);
+  expect(rail.slice(5).every((l) => l.startsWith("◌ "))).toBe(true); // ahead: dashed
   expect(rail[1]).toContain("✓ Check · ✗ Inspector"); // run 1, folded
   const wide = laneLines(data(), 140).map(text), row = wide.find((l) => l.startsWith("TASK"))!;
   expect(row).toContain("EXECUTION");

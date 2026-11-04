@@ -1527,7 +1527,6 @@ export const en = {
   "lane.nDone": "{k} of {n} done",
   "lane.checklist": "checklist",
   "lane.links": "Links",
-  "lane.answerInApp": "answer in the app or with duckdock factory answer",
   "labs.title": "Labs",
   "labs.cmd": "Labs: features in testing",
   "labs.note": "Features in testing: they may change or go away. Turned on for this machine, in the app and the TUI.",

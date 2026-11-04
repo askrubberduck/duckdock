@@ -15,7 +15,7 @@ export interface LaneData { v: TicketView; c: Pick<Card, "key" | "workspaces" | 
 export const WIDE = 100;
 
 const PIP: Record<Pip, Seg> = { d: ["●", "ok"], c: ["◉", "accent"], x: ["●", "err"], h: ["◐", "accent"], "": ["○", "dim"] };
-const MARK: Record<Station["mark"], Seg> = { d: ["●", "ok"], c: ["◉", "accent"], x: ["●", "err"], h: ["◐", "accent"], f: ["○", "dim"] };
+const MARK: Record<Station["mark"], Seg> = { d: ["●", "ok"], c: ["◉", "accent"], x: ["●", "err"], h: ["◐", "accent"], f: ["◌", "dim"] }; // f: ahead, dashed
 // cut to w columns (… at the cut), padded to w with pad
 export function fit(l: Line, w: number, pad = false): Line {
   const out: Line = [];
@@ -31,9 +31,11 @@ export function fit(l: Line, w: number, pad = false): Line {
 const pips = (p: Pip[]): Line => p.map((x) => PIP[x]);
 const when = (ms?: number) => (ms ? new Date(ms).toLocaleString(locale(), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "");
 
-// The needs-you bar's keys, by need (main.tsx binds them).
-export const NEED_KEYS: Record<Need, string[]> = { asking: [], dispute: ["k", "x"], ask: ["c"], delivered: ["a", "r"], report: ["n"], waiting: ["q", "d"], watch: ["c"] };
-const KEY_WORD: Record<string, string> = { k: "factory.keep", x: "factory.dropCriterion", c: "work.openChat", a: "factory.accept", r: "factory.reject", n: "factory.seen", q: "factory.requeue", d: "factory.drop" };
+// The needs-you bar's keys, by need (main.tsx binds them): the key, its word.
+export const NEED_KEYS: Record<Need, [string, string][]> = {
+  asking: [["a", "factory.answer"]], dispute: [["k", "factory.keep"], ["x", "factory.dropCriterion"]], ask: [["c", "work.openChat"]],
+  delivered: [["a", "factory.accept"], ["r", "factory.reject"]], report: [["n", "factory.seen"]], waiting: [["q", "factory.requeue"], ["d", "factory.drop"]], watch: [["c", "work.openChat"]],
+};
 
 export function laneLines(d: LaneData, cols: number): Line[] {
   const { v, c, i, log } = d, x = v.ticket;
@@ -46,7 +48,7 @@ export function laneLines(d: LaneData, cols: number): Line[] {
   ];
   if (i && need) {
     const what = need === "asking" ? i.asking!.question : need === "dispute" ? i.dispute!.criterion : need === "ask" ? i.ask!.questions[0]?.text ?? "" : need === "watch" ? i.watch ?? "" : need === "waiting" ? i.reason ?? "" : "";
-    const keys = NEED_KEYS[need].map((k) => `${k} ${t(KEY_WORD[k] as "factory.keep")}`).join(" · ") || t("lane.answerInApp");
+    const keys = NEED_KEYS[need].map(([k, w]) => `${k} ${t(w as "factory.keep")}`).join(" · ");
     head.push([[`▌${t("lane.needsYou")}  `, "warn"], [`${t(`lane.need.${need}`)}${what ? `: ${what.replace(/\s+/g, " ")}` : ""}`, "warn"], [`   ${keys}`, "dim"]]);
   }
   if (bl.list.length) head.push([...bl.list.flatMap((b): Seg[] => b.open ? [[`⛔ ${b.key} ${b.ticket?.state ?? t("lane.open")}`, "err"], [` ${b.ticket?.title ?? ""}   `]] : [[`✓ ${b.key} ${b.ticket?.state ?? t("lane.done")}   `, "dim"]]),
@@ -87,7 +89,7 @@ export function laneLines(d: LaneData, cols: number): Line[] {
     }
     if (s.verdict && !s.verdict.pass) exec.push(...s.verdict.criteria.filter((y) => !y.pass).map((y): Line => [["   └ ", "dim"], [`✗ ${y.text}`, "err"]]));
   }
-  if (ahead.length) exec.push([MARK.f, [` ${ahead.map((s) => t(`lane.st.${s.kind}`)).join(" · ")}`, "dim"]]);
+  exec.push(...ahead.map((s): Line => [MARK.f, [` ${t(`lane.st.${s.kind}`)}`, "dim"]])); // one a line, as the stations behind
 
   const w = cols - 2, out = [...head.map((l) => fit(l, w)), []];
   if (cols < WIDE) return [...out, ...exec.map((l) => fit(l, w)), [], ...task.map((l) => fit(l, w))];
