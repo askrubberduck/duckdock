@@ -14,6 +14,7 @@ test("the line on the mock: rows by state; Drop a PR; halt all, resume each; a t
   const m = await mount(client, { extra: () => EnqueueForm({ client, pre: { host: "local", project: "p1", key: "ENG-142" }, lists: {}, setUp() {}, done() {} }) });
   expect(["ENG-160", "ENG-161", "ENG-162", "ENG-158"].map(m.stateOf)).toEqual(["pr", "waiting-human", "queued", "merged"]);
   expect(m.card("ENG-158")!.props["data-lane"]).toBe("held");
+  expect(html(m.v.el)).toContain(`data-state="merged">✓ merged</span>`); // look.ts FACTORY_LOOK
   expect(html(m.v.el)).toContain("https://github.com/me/demo/pull/48");
   expect(html(m.v.el)).toContain("7d: held 1/1 [21–100%] · $1.20/kept · 1 in window"); // a sample of one: as wide as it is
   expect(m.stateOf("ENG-157")).toBe("kept");
@@ -312,8 +313,8 @@ test("an inspecting item shows its latest verdict: the score, its inspector, eac
   const h = html(m.v.el);
   expect(h).toContain("verdict 4/5");
   expect(h).toMatch(/inspector codex \S/);
-  expect(h).toContain('<li data-pass="false"><b>✗</b> the export runs under 1 s for 10k rows<pre>timed 1.8 s on the fixture</pre></li>');
-  expect(h).toContain("<b>✓</b> the export writes the v1 CSV columns<pre>bun test src/export.test.ts: 12 pass</pre>");
+  expect(h).toContain('<li data-pass="false"><b class="err">✗</b> the export runs under 1 s for 10k rows<pre>timed 1.8 s on the fixture</pre></li>');
+  expect(h).toContain("<b class=\"ok\">✓</b> the export writes the v1 CSV columns<pre>bun test src/export.test.ts: 12 pass</pre>");
   expect(h).toContain("Fine apart from the export&#x27;s speed.");
 
   await m.view("needs");

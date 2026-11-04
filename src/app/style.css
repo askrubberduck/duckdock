@@ -280,12 +280,15 @@ details.tool > .group-body { font: var(--text-md)/var(--lh-md) var(--font-sans);
 .qa dl { margin: 0; display: flex; flex-direction: column; gap: var(--sp-1-5); }
 .qa dt { display: flex; align-items: baseline; gap: var(--sp-2); color: var(--fg-muted); }
 .qa dd { margin: 0; padding-left: var(--sp-3); font-weight: 500; }
-/* a factory line builder's question (LineQuestion): the agent's card in the chat and in Needs you; closed, muted */
+/* the one card of a fact (AskCard): an approval, a line question, a dispute, a document or decision to accept, in the
+   chat and on the Factory's screens alike; closed or only telling, muted */
+.ask.done { border-color: var(--border-strong); background: var(--surface-1); }
+.ask.done .ask-q { color: var(--fg-muted); font-weight: 500; }
+.ask pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .line-q .q-text, .line-a { white-space: pre-wrap; overflow-wrap: anywhere; }
-.line-q.done { border-color: var(--border-strong); background: var(--surface-1); }
-.line-q.done .ask-q { color: var(--fg-muted); font-weight: 500; }
 .line-a { padding-left: var(--sp-3); border-left: 2px solid var(--border-strong); font-weight: 500; }
 .ask-foot { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); align-items: center; }
+.ask-foot > input { flex: 1; min-width: 200px; }
 .ask .actions button { white-space: nowrap; }
 .ask-grant { color: var(--accent-text); font-weight: 600; }
 .turn > .banner.err { align-items: flex-start; }
@@ -841,7 +844,10 @@ details.plan:not([open]) > summary::after { content: " ▸"; }
 .fac-doc { max-height: 360px; overflow: auto; }
 .fac-kids { display: grid; gap: var(--sp-1); justify-items: start; }
 .fac-kids pre { margin: var(--sp-1) 0 0 var(--sp-5); max-height: 240px; overflow: auto; white-space: pre-wrap; font-family: var(--font-mono); }
-.badge.fac-waiting-human, .badge.fac-halted, .badge.fac-delivered { background: var(--warn-soft); }
+.badge.fac-halted { background: var(--warn-soft); }
+.badge.accent { --c: var(--accent-text); }
+.spent { font: var(--text-2xs)/1 var(--font-mono); color: var(--fg-muted); white-space: nowrap; }
+.fac-dhead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); }
 .badge.fac-out-blocked, .badge.fac-out-unsure, .badge.fac-out-confirm, .badge.fac-out-escalated { background: var(--warn-soft); }
 /* Factory views (factory.tsx): the bar's Needs you, the stopped strip, the scrolling body */
 .factory .bar button.fac-need { border-color: var(--accent); color: var(--accent-text); }
@@ -878,7 +884,6 @@ details.plan:not([open]) > summary::after { content: " ▸"; }
 .fac-verdict summary { cursor: pointer; font-family: var(--font-mono); color: var(--fg-muted); }
 .fac-verdict[data-pass="false"] summary { color: var(--err); }
 .fac-verdict ul { margin: var(--sp-1) 0 0; padding: 0; list-style: none; display: grid; gap: var(--sp-1); }
-.fac-verdict li[data-pass="false"] b { color: var(--err); }
 .fac-verdict pre { margin: 2px 0 0 var(--sp-3); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--fg-muted); font: var(--text-2xs)/1.3 var(--font-mono); }
 /* Needs you: the list and the picked entry; the Gate: its proposals, the page and why it is here */
 .fac-inbox { display: grid; grid-template-columns: 340px minmax(0, 1fr); flex: 1; min-height: 0; }
@@ -1028,7 +1033,6 @@ button.alias[aria-selected="true"] { background-color: var(--selected); }
 .lane-tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: var(--r-sm); background: var(--surface-3); font: 500 var(--text-2xs)/1.2 var(--font-mono); color: var(--fg-muted); white-space: nowrap; }
 .lane-tag.err { color: var(--err); border: 1px solid var(--err); background: transparent; }
 .ecard { border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface-1); overflow: hidden; margin: var(--sp-2) 0; font-size: var(--text-xs); }
-.ecard.need { border-color: var(--accent); }
 .ecard .eh { display: flex; align-items: center; gap: var(--sp-2); width: 100%; padding: var(--sp-1-5) var(--sp-3); text-align: left; font-size: var(--text-xs); border-radius: 0; }
 .ecard .eh a { color: var(--accent-text); font-family: var(--font-mono); }
 .ecard .ic { width: 18px; height: 18px; flex: none; border-radius: 50%; display: inline-grid; place-items: center; font: 600 11px/1 var(--font-mono); background: var(--surface-3); color: var(--fg); }
@@ -1036,13 +1040,10 @@ button.alias[aria-selected="true"] { background-color: var(--selected); }
 .ecard .eb { padding: var(--sp-1-5) var(--sp-3) var(--sp-2); border-top: 1px solid var(--border); color: var(--fg-muted); }
 .ecard .eb h3 { margin: 2px 0 6px; font: 600 var(--text-md)/1.3 var(--font-sans); color: var(--fg); }
 .ecard .eb .fold { max-height: 6em; overflow: hidden; }
-.ecard .ef { display: flex; align-items: center; gap: var(--sp-1-5); padding: var(--sp-1-5) var(--sp-3); border-top: 1px solid var(--border); }
-.ecard .ef input { flex: 1; min-width: 0; }
 .ecard .crit { list-style: none; margin: 6px 0 0; padding: 0; }
 .ecard .crit li { display: grid; grid-template-columns: 16px 1fr; gap: var(--sp-2); padding: 3px 0; color: var(--fg); }
 .ecard .crit b { font-family: var(--font-mono); text-align: center; }
-.ecard .crit .ok { color: var(--ok); } .ecard .crit .no { color: var(--err); } .ecard .crit .un { color: var(--fg-faint); }
-.ecard .crit .why { display: block; color: var(--err); white-space: pre-wrap; }
+.ecard .crit .ok { color: var(--ok); } .ecard .crit .err { color: var(--err); } .ecard .crit .un { color: var(--fg-faint); }
 .lane-brief { margin: var(--sp-1) 0; }
 .lane-brief pre { white-space: pre-wrap; max-height: 40vh; overflow: auto; }
 .lane-side { display: grid; gap: var(--sp-2); padding: var(--sp-3); border-bottom: 1px solid var(--border); font-size: var(--text-xs); }

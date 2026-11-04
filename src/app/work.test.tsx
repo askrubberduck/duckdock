@@ -5,6 +5,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { createMockClient, mockTickets } from "../client/mock.ts";
 import { key, select, state } from "../client/store.ts";
 import { Pips, Work } from "./work.tsx";
+import { LineQuestion } from "./chat.tsx";
+import { all } from "./factory-harness.tsx";
 import { setLinks } from "./models.tsx";
 import { item, log, view } from "../client/lane-fixture.ts";
 
@@ -20,11 +22,6 @@ function Probe({ f, p, keep }: { f: (p: object) => ReactNode; p: object; keep: (
 const page = (w: ReactNode, keep: (x: ReactNode) => void) =>
   isValidElement(w) && typeof w.type === "function" ? <Probe f={w.type as never} p={w.props as object} keep={keep} /> : (keep(w), <text>work</text>);
 
-function all(n: ReactNode, out: ReactElement<any>[] = []): ReactElement<any>[] {
-  if (Array.isArray(n)) n.forEach((x) => all(x, out));
-  else if (isValidElement(n)) (out.push(n as ReactElement<any>), all((n as ReactElement<any>).props.children, out));
-  return out;
-}
 
 test("the board on the mock: cards land in their columns; an item's chat row opens that chat", async () => {
   const mock = createMockClient();
@@ -117,7 +114,10 @@ test("the ticket page: blockers, criteria verdicts, the rail in time order; the 
   const answered: unknown[] = [], opened: string[] = [];
   const list = () => ({ items: [it], log, halted: [], paused: [], decisions: [], configured: {}, admission: {}, lessons: [] });
   const client = { tickets: { config: async () => ({ repos: {} }), view: async () => view },
-    call: async (h: string, m: string, p: any) => (m === "factory.list" ? list() : m === "factory.answer" ? (answered.push(p), (it = item({ asking: null }))) : (mock.call as any)(h, m, p)) } as never;
+    call: async (h: string, m: string, p: any) => {
+      if (m === "factory.answer" && !answered.length) throw (answered.push("refused"), new Error("the line's question is closed")); // the first: refused
+      return m === "factory.list" ? list() : m === "factory.answer" ? (answered.push(p), (it = item({ asking: null }))) : (mock.call as any)(h, m, p);
+    } } as never;
   let el: ReactNode;
   function Host() {
     const [k, setK] = useState<string | undefined>("DD-29");
@@ -139,18 +139,30 @@ test("the ticket page: blockers, criteria verdicts, the rail in time order; the 
   expect(by("data-criteria")[0]!.props.children).toEqual([3, "/", 5]);
   // subtasks with their pips, the checklist's progress
   expect(by("data-sub").map((e) => e.props["data-sub"])).toEqual(["DD-41", "DD-42"]);
-  expect(all(el).filter((e) => e.type === Pips).map((e) => e.props.p.map((x: string) => x || "-").join(""))).toEqual(["dc-x----", "dc------", "dddddddd"]);
+  expect(all(el).filter((e) => e.type === Pips).map((e) => e.props.ps.map((x: string) => x || "-").join(""))).toEqual(["dc-x----", "dc------", "dddddddd"]);
   expect(by("data-checklist")[0]!.props["data-checklist"]).toBe("2/3");
   // the rail: in time order, run 1 folded, what is ahead dashed; before the task in the markup (a narrow window)
   expect(by("data-station").map((e) => `${e.props["data-station"]}:${e.props["data-mark"]}`)).toEqual(["in:d", "run:x", "run:c", "check:d", "inspect:x", "check:f", "inspect:f", "review:f", "pr:f", "merge:f", "release:f"]);
   expect(html().indexOf("wi-rail")).toBeLessThan(html().indexOf("wi-task"));
   // needs you: the builder's question, answered in place; gone on the next read
   expect(by("data-need").map((e) => e.props["data-need"])).toEqual(["asking"]);
-  await act(async () => all(el).find((e) => e.type === "input")!.props.onChange({ target: { value: "fork it" } }));
+  // the question's own card (chat.tsx LineQuestion, as Needs you's), its field and button: refused, the text stays
+  let qel: ReactNode;
+  const q = await testRender(<Probe f={LineQuestion as never} p={all(el).find((e) => e.type === LineQuestion)!.props} keep={(x) => (qel = x)} />, { width: 20, height: 2 });
+  const qframe = () => act(async () => { await Bun.sleep(20); await q.renderOnce(); });
+  const field = () => all(qel).find((e) => e.type === "input")!, button = () => all(qel).find((e) => e.type === "button")!;
+  await act(async () => field().props.onChange({ target: { value: "fork it" } }));
+  await qframe();
+  await act(async () => button().props.onClick());
+  await qframe();
+  expect(answered).toEqual(["refused"]);
+  expect(field().props.value).toBe("fork it");
+  await act(async () => button().props.onClick());
+  await qframe();
   await frame();
-  await act(async () => all(el).find((e) => e.type === "button" && e.props.children === "Answer")!.props.onClick());
-  await frame();
-  expect(answered).toEqual([{ project: "p1", key: "DD-29", text: "fork it" }]);
+  expect(answered).toEqual(["refused", { project: "p1", key: "DD-29", text: "fork it" }]);
+  expect(field().props.value).toBe("");
+  q.renderer.destroy();
   expect(by("data-need")).toEqual([]);
   await act(async () => by("data-blocker")[0]!.props.onClick());
   await frame();

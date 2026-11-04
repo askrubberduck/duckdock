@@ -93,8 +93,6 @@ export const weekSpend = (items: FactoryItem[], c?: FactorySettings, now = Date.
   usd: items.filter((i) => now - i.updatedAt < WEEK).reduce((n, i) => n + i.costUsd, 0),
   cap: c?.weekUsd === undefined ? FACTORY_DEFAULTS.weekUsd : c.weekUsd,
 });
-export const usd = (n: number) => (n ? `$${n.toFixed(2)}` : "—");
-
 // The ticket page (app work.tsx Item, TUI lane.ts): the ticket, its factory item and the item's journal (factory.list's
 // log, the events DD-36's status comment is made of) as one lane.
 

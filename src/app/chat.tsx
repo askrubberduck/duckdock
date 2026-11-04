@@ -5,10 +5,10 @@ import { createContext, Fragment, type KeyboardEvent, type ReactNode, useContext
 import { fmtDuration, hasOlder as olderOf, isAgentTool, loadOlder as loadOlderOf, outputOf, pinned, received, report, see, state, summary, type Key } from "../client/store.ts";
 import { useCleared } from "../client/cleared.ts";
 import { agentNow, agentUses, agentWho, exitCode, lastTodos, liveLines, nowStep, omittedOf, runEnd, type StepKind, stepOf, thinkStep, TODO_GLYPH, todoCount, todoIds, withWho } from "../client/steps.ts";
-import { askChanges, askNetwork, askWhat, type Change, changeAt, DUCKDOCK_ASK, lineAskOf, lineCall, lineReplyOf, type PlanAct, planHead, planOf, readLines, toolLabel } from "../client/tools.ts";
-import { fmtTime, fullTime, turnFoot } from "../client/look.ts";
+import { askChanges, askNetwork, askWhat, type Change, changeAt, disputeCallOf, DUCKDOCK_ASK, lineAskOf, lineCall, lineReplyOf, type PlanAct, planHead, planOf, readLines, toolLabel, verdictCallOf } from "../client/tools.ts";
+import { CRITERION_LOOK, DISPUTE_GLYPH, FACTORY_LOOK, fmtTime, fullTime, type Role, spent, turnFoot } from "../client/look.ts";
 import { t, tn, usd } from "../i18n/index.ts";
-import { type AgentKind, type ApprovalDecision, type Session, type SessionEvent, type SessionStatus, type TodoItem } from "../protocol.ts";
+import { type AgentKind, type ApprovalDecision, type FactoryState, type Session, type SessionEvent, type SessionStatus, type TodoItem } from "../protocol.ts";
 import { type LoadImage, Thumbs } from "./attach.tsx";
 import { Markdown } from "./markdown.tsx";
 import { prefs } from "./settings.tsx";
@@ -180,11 +180,14 @@ export const runningTool = (turn?: Turn) => !!turn && !turn.end && turn.items.so
 
 const planItem = (i: Item) => (i.k === "tool" ? planOf(i.ask ?? (i.call && { tool: i.call.name, input: i.call.input })) : undefined);
 const lineAsk = (i: Item) => (i.k === "tool" && i.call && !i.result?.isError ? lineAskOf(i.call.name, i.call.input) : undefined);
+// An inspector's verdict or a builder's dispute, as the Factory shows them (a refused call: its tool row).
+const verdictCall = (i: Item) => (i.k === "tool" && i.call && !i.result?.isError ? verdictCallOf(i.call.name, i.call.input) : undefined);
+const disputeCall = (i: Item) => (i.k === "tool" && i.call && !i.result?.isError ? disputeCallOf(i.call.name, i.call.input) : undefined);
 
 export function collapse(turn: Turn): (Item | Group)[] {
   const lastText = turn.items.findLast((i) => i.k === "text");
   const lastTool = turn.end ? undefined : turn.items.findLast((i) => i.k === "tool");
-  const keep = (i: Item) => i.k === "user" || i.k === "shell" || i.k === "msg" || i.k === "q" || i.k === "done" || i.k === "error" || i.k === "handoff" || i.k === "switch" || i.k === "todos" || i === lastText || i === lastTool || !!planItem(i) || !!lineAsk(i) || (i.k === "tool" && !!i.ask && !i.decision && !turn.end);
+  const keep = (i: Item) => i.k === "user" || i.k === "shell" || i.k === "msg" || i.k === "q" || i.k === "done" || i.k === "error" || i.k === "handoff" || i.k === "switch" || i.k === "todos" || i === lastText || i === lastTool || !!planItem(i) || !!lineAsk(i) || !!verdictCall(i) || !!disputeCall(i) || (i.k === "tool" && !!i.ask && !i.decision && !turn.end);
   const out: (Item | Group)[] = [];
   let run: Item[] = [];
   const flush = () => {
@@ -309,15 +312,25 @@ function PlanButtons({ plan }: { plan: (a: PlanAct) => void }) {
   );
 }
 
-// One of several pending approvals in the transcript; the latest one is the strip above the composer.
-function Approval({ x, approve }: { x: Tool; approve: Approve }) {
+// The one card of a fact that asks the human or tells of an agent's act, in the chat and on the Factory's screens alike
+// (DD-55): an approval, a question, a dispute, a document or decision to accept. Accent while it waits for the human,
+// muted (done) once closed or when it only reports. head: its title line, aside beside it; foot: its actions (each
+// screen's own), hint after them; label: its region's name (default head).
+export function AskCard({ head, aside, done, className, label, foot, hint, children }: {
+  head: ReactNode; aside?: ReactNode; done?: boolean; className?: string; label?: string; foot?: ReactNode; hint?: ReactNode; children?: ReactNode;
+}) {
   return (
-    <div className="ask">
-      <div className="ask-q">{askQuestion(x.ask!)}</div>
-      <AskPreview ask={x.ask!} />
-      <AskButtons ask={x.ask!} approve={approve} />
+    <div className={["ask", className, done && "done"].filter(Boolean).join(" ")} role="region" aria-label={label ?? (typeof head === "string" ? head : undefined)}>
+      <div className="ask-q"><span className="grow">{head}</span>{aside}</div>
+      {children}
+      {(foot || hint) && <div className="ask-foot">{foot}{hint && <span className="dim small">{hint}</span>}</div>}
     </div>
   );
+}
+
+// One of several pending approvals in the transcript; the latest one is the strip above the composer.
+function Approval({ x, approve }: { x: Tool; approve: Approve }) {
+  return <AskCard head={askQuestion(x.ask!)} foot={<AskButtons ask={x.ask!} approve={approve} />}><AskPreview ask={x.ask!} /></AskCard>;
 }
 
 // The open chat's latest pending approval, above its composer wherever the transcript is scrolled. waiting: other
@@ -325,17 +338,43 @@ function Approval({ x, approve }: { x: Tool; approve: Approve }) {
 export function ApprovalStrip({ ask, approve, plan, waiting }: { ask: Ask; approve: Approve; plan?: (a: PlanAct) => void; waiting?: { n: number; jump: () => void } }) {
   const isPlan = plan && planOf(ask) !== undefined;
   return (
-    <div className="ask strip" role="region" aria-label={askQuestion(ask)}>
-      <div className="ask-q">
-        <span className="grow">{askQuestion(ask)}</span>
-        {waiting && <button className="link small" onClick={waiting.jump}>{tn("ap.waiting", waiting.n)}</button>}
-      </div>
+    <AskCard className="strip" head={askQuestion(ask)} aside={waiting && <button className="link small" onClick={waiting.jump}>{tn("ap.waiting", waiting.n)}</button>}
+      foot={isPlan ? <PlanButtons plan={plan} /> : <AskButtons ask={ask} approve={approve} keys />} hint={t(isPlan ? "ap.planHint" : "ap.keysHint")}>
       {!isPlan && <AskPreview ask={ask} />}
-      <div className="ask-foot">
-        {isPlan ? <PlanButtons plan={plan} /> : <AskButtons ask={ask} approve={approve} keys />}
-        <span className="dim small">{t(isPlan ? "ap.planHint" : "ap.keysHint")}</span>
-      </div>
-    </div>
+    </AskCard>
+  );
+}
+
+// An item's state as its badge: look.ts FACTORY_LOOK's glyph and role, factory.state's word.
+const roleClass = (r: Role) => (r.startsWith("gh-") ? `gh-label ${r}` : r === "dim" ? "" : r);
+export const StatePip = ({ state }: { state: FactoryState }) => (
+  <span className={`badge fac-state ${roleClass(FACTORY_LOOK[state].role)}`} data-state={state}>{FACTORY_LOOK[state].glyph} {t(`factory.state.${state}`)}</span>
+);
+// What an item spent (look.ts spent).
+export const Spent = ({ turns, cost }: { turns: number; cost: number }) => <span className="spent">{spent(turns, cost)}</span>;
+
+// An inspection's verdict: its score, who inspected, each criterion (its text when known) with its evidence, and the
+// notes (the inspector's text, untrusted: shown, never run). In the inspector's chat (its factory_verdict) and on the
+// Factory's card and Needs you alike; open: unfolded.
+export function Verdict({ criteria, notes, by, open }: { criteria: { id: string; text?: string; pass: boolean; evidence: string }[]; notes: string; by?: string; open?: boolean }) {
+  const k = criteria.filter((c) => c.pass).length, pass = k === criteria.length, mark = CRITERION_LOOK[pass ? "pass" : "fail"];
+  return <details className="fac-verdict" data-verdict={`${k}/${criteria.length}`} data-pass={pass} open={open}>
+    <summary><b className={mark.role}>{mark.glyph}</b> {t("factory.verdict", { k, n: criteria.length })}{by && <span className="dim"> · {t("factory.inspectedBy", { who: by })}</span>}</summary>
+    <ul>{criteria.map((c) => { const m = CRITERION_LOOK[c.pass ? "pass" : "fail"]; return <li key={c.id} data-pass={c.pass}><b className={m.role}>{m.glyph}</b> {c.text ?? c.id}{c.evidence && <pre>{c.evidence}</pre>}</li>; })}</ul>
+    {notes.trim() && <pre>{notes}</pre>}
+  </details>;
+}
+
+// A builder's dispute of a criterion: which (its text when known), its why and the inspector's evidence (agents'
+// text, untrusted). In the builder's chat (its factory_dispute) and in Needs you, where foot is the human's keep or drop;
+// live: it waits for the human.
+export function Dispute({ criterion, text, why, evidence, live, foot }: { criterion: string; text?: string; why: string; evidence?: string; live?: boolean; foot?: ReactNode }) {
+  return (
+    <AskCard className="fac-dispute" done={!live} label={t("factory.disputes", { id: criterion })} foot={foot}
+      head={`${DISPUTE_GLYPH} ${text === undefined ? t("factory.disputes", { id: criterion }) : t("factory.dispute", { id: criterion, text })}`}>
+      <div><span className="fac-untrusted">{t("factory.why")}</span><pre>{why}</pre></div>
+      {evidence !== undefined && <div><span className="fac-untrusted">{t("factory.evidence")}</span><pre>{evidence}</pre></div>}
+    </AskCard>
   );
 }
 
@@ -455,24 +494,19 @@ export function LineQuestion({ to, question, unanswered, product, live, answer, 
   if (answer) prim?.(fire);
   const who = product ? t("factory.theProduct") : to === "human" ? t("factory.human") : to;
   return (
-    <div className={`ask q-card line-q${live ? "" : " done"}`} role="region" aria-label={question}>
-      <div className="ask-q">
-        <span className="grow">{t(answer ? "factory.asksTo" : "factory.asked", { to: who })}</span>
-        {unanswered && <span className="dim small">{t("factory.unanswered", { role: unanswered })}</span>}
-      </div>
+    <AskCard className="q-card line-q" done={!live} label={question} head={t(answer ? "factory.asksTo" : "factory.asked", { to: who })}
+      aside={unanswered && <span className="dim small">{t("factory.unanswered", { role: unanswered })}</span>}
+      foot={answer && <div className="actions"><button className="primary sm" disabled={shut || !text.trim()} onClick={send}>{t("factory.answer")}<kbd>↵</kbd></button></div>}>
       <div><span className="fac-untrusted">{t("factory.question")}</span><div className="q-text">{question}</div></div>
-      {answer && <>
-        <div className="q-opts"><label className="q-opt q-other"><span className="q-mark" />
-          <input aria-label={t("factory.answerField")} placeholder={t("factory.answerField")} value={text} disabled={shut} autoComplete="off"
-            onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && !imeKey(e.nativeEvent) && (e.preventDefault(), send())} />
-        </label></div>
-        <div className="ask-foot"><div className="actions"><button className="primary sm" disabled={shut || !text.trim()} onClick={send}>{t("factory.answer")}<kbd>↵</kbd></button></div></div>
-      </>}
+      {answer && <div className="q-opts"><label className="q-opt q-other"><span className="q-mark" />
+        <input aria-label={t("factory.answerField")} placeholder={t("factory.answerField")} value={text} disabled={shut} autoComplete="off"
+          onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && !imeKey(e.nativeEvent) && (e.preventDefault(), send())} />
+      </label></div>}
       {sent && <span className="dim small">{t("factory.answerSent")}</span>}
       {reply && <div>{reply.by === "human" ? <span className="dim small">{t("factory.yourAnswer")}</span>
         : <span className="fac-untrusted">{t("factory.answerOf", { by: reply.product ? `${reply.by} (${t("factory.theProduct")})` : reply.by })}</span>}
         <div className="line-a">{reply.text}</div></div>}
-    </div>
+    </AskCard>
   );
 }
 // The chat's open factory_ask (Session.asking) and how the human answers it (factory.answer); last: the chat's latest
@@ -692,6 +726,10 @@ function ItemBody({ i, running, pending, strip, approve, link, k, image }: { i: 
     case "tool": {
       const q = lineAsk(i);
       if (q) return <LineAskRow x={i} q={q} />;
+      const asking = !!i.ask && !i.decision; // a call awaiting its approval shows as one
+      const v = asking ? undefined : verdictCall(i), d = asking ? undefined : disputeCall(i);
+      if (v) return <Verdict criteria={v.criteria} notes={v.notes} open />;
+      if (d) return <Dispute criterion={d.criterion} why={d.why} />;
       const plan = planItem(i);
       if (plan) return (
         <details className={`plan${i.decision === "deny" ? " denied" : ""}`} open={!i.decision}>

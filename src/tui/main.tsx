@@ -16,7 +16,7 @@ import { selAt, anchorOf, askDetail, asks, attention, bar, CONFIRM_DELAY, cut, d
 import { procStats } from "../hostd/proc.ts";
 import { useCleared } from "../client/cleared.ts";
 import { liveEvents } from "../hostd/handoff.ts";
-import { C, chatNear, Click, QChip, Duck, Entry, FileLine, LineQuestion, Omitted, onTick, RemoteLine, TODO_FG, useLinkClick, Working, Form, MenuList, Panel, Popup, Tabs, textRow, tree, Trust, WsInfo, wsRows, wsStack, type Field, type Row } from "./views.tsx";
+import { C, chatNear, Click, QChip, Dispute, Duck, Entry, FileLine, LineQuestion, Omitted, statePip, Verdict, onTick, RemoteLine, TODO_FG, useLinkClick, Working, Form, MenuList, Panel, Popup, Tabs, textRow, tree, Trust, WsInfo, wsRows, wsStack, type Field, type Row } from "./views.tsx";
 import { defaultPick, diffBases, duration, prOf } from "../client/prs.ts";
 import { changedFiles, changeTree, diffParams, fileOrder, watchEdits, type ChangedFile } from "../client/changes.ts";
 import { answerPlan, lineCall as lineCallOf, planOf, toolLabel, type PlanAct } from "../client/tools.ts";
@@ -27,8 +27,8 @@ import { openState } from "../client/state.ts";
 import { synced } from "./synced.ts";
 import { briefOf, chatLane, hasPr, usePolled } from "../client/ticket-lane.ts";
 import { CardLine, needText, PinLine, PlanLine, TaskBox } from "./lane.tsx";
-import { CHECK_ROLE, MARK_LOOK, scriptState } from "../client/look.ts";
-import { headOf, laneOf, laneOrder, pipText, standing, titleOf, usd } from "../client/lane.ts";
+import { CHECK_ROLE, MARK_LOOK, scriptState, spent } from "../client/look.ts";
+import { headOf, laneOf, laneOrder, pipText, standing, titleOf } from "../client/lane.ts";
 import { createTickets, decomposeDraft, draftOf, keyOf as ticketKey, slugOf, type Ticket, type Tickets, type TicketView } from "../tickets.ts";
 import { reopen, useLastOpen } from "../client/last.ts";
 import { builtins, slashMatches } from "../app/slash.tsx";
@@ -70,8 +70,9 @@ type Pop = ({ up?: Pop } & (
   | { k: "menu"; kind: "palette" | "help" | "log" | "models" | "add" | "checks" | "host" | "usage" | "todos" | "trust" | "turns" | "tickets" | "factory" | "labs"; q: string; idx: number; sel?: string; back?: FormPop; host?: string; project?: string; how?: "tab" | "workspace" | "reset" }
   // One letter picks (see letter); a yes/no question is the lone option y, with no hint. by: the letter that opened it.
   // doc: markdown shown above it (a delivered factory document, a ticket), ↑/↓ scroll it; note: the line over it
-  // (default: the factory's). title: the popup's, in place of confirm.
-  | { k: "choose"; text: string; opts: Record<string, () => unknown>; at: number; hint?: string; by?: string; doc?: string; note?: string; title?: string; ask?: FactoryItem["asking"]; lane?: LaneData; relist?: (ls: { h: string; r: Result<"factory.list"> }[]) => Pop } // ask: a line item's open question, as its chat shows it
+  // (default: the factory's). title: the popup's, in place of confirm. ask, dispute, verdict: a line item's open
+  // question, open dispute and latest verdict, as its chat shows them (views.tsx); a dispute or verdict scrolls as a doc.
+  | { k: "choose"; text: string; opts: Record<string, () => unknown>; at: number; hint?: string; by?: string; doc?: string; note?: string; title?: string; ask?: FactoryItem["asking"]; dispute?: FactoryItem["dispute"]; verdict?: FactoryItem["verdict"]; verdictBy?: string; lane?: LaneData; relist?: (ls: { h: string; r: Result<"factory.list"> }[]) => Pop }
   | FormPop
   | { k: "tasks"; idx: number } // /tasks: the chat's background tasks
   | { k: "rename"; text: string; q: string; save: (v: string) => Promise<unknown> } // l: a workspace label or chat title
@@ -80,6 +81,8 @@ type Pop = ({ up?: Pop } & (
 const parentOf = (p: Pop) => p.up ?? (p.k === "menu" ? p.back : undefined);
 // A menu row; keep: running it leaves the menu open (effort, fast). id: a live list's row, which the selection
 // follows (the menu's sel) as rows come and go; a selected row gone selects nothing.
+// A choice that scrolls (↑↓ and page keys): its doc, dispute or verdict in a scrollbox (docRef).
+const scrolls = (p: Pop) => p.k === "choose" && (p.doc !== undefined || !!p.dispute || !!p.verdict);
 type Item = { left: string; right: string; run?: () => unknown; keep?: boolean; fg?: string; glyph?: [string, string]; add?: () => unknown; view?: () => unknown; id?: string };
 
 // Activity log (/log): every RPC this TUI made, with its host and outcome, and script exits.
@@ -1440,22 +1443,27 @@ function App({ client }: { client: Client }) {
           const verdict = (v: "go" | "kill") => () => run(call(host, "factory.gate", { project: id, key: i.key, verdict: v }));
           const accept = (v: "accept" | "reject" | "seen") => () => run(call(host, "factory.accept", { project: id, key: i.key, verdict: v }));
           const dispute = (v: "keep" | "drop") => () => run(call(host, "factory.dispute", { project: id, key: i.key, verdict: v }));
-          // The app's queue row: key, pips, title (sub of its parent), where it stands, $; the needs-you accent, the blocked red.
-          const st = standing(i, items, c);
-          return { id: `${host}/${id}/${i.key}`, view: () => run(showTicket(i.key, findProject(host, id)?.origin ?? undefined)), left: `${(i.run > 1 ? `${i.key}#${i.run}` : i.key).padEnd(9)} ${pipText(i)} ${titleOf(i)}${i.parent ? ` · ${t("factory.lane.sub", { key: i.parent })}` : ""}`, right: `${st.text}  ${usd(i.costUsd)}`,
+          // its popup's: the latest verdict and its inspector chat's agent and model, as the app's card
+          const insp = i.inspector ? state.hosts.find((h) => h.name === host)?.sessions.find((x) => x.id === i.inspector) : undefined;
+          const facts = { verdict: i.verdict, verdictBy: insp && `${insp.agent} ${insp.model ?? t("common.default")}` };
+          const scroll = i.verdict || i.dispute ? `↑↓ ${t("factory.scroll")} · ` : "";
+          // The app's queue row: key, pips, title (sub of its parent), where it stands with its state pip, its spend (short);
+          // the needs-you accent, the blocked red. Where it stands takes what the row leaves past the key and pips (the
+          // popup's inner width less the mark and pip): those are never cut away behind it, the title may be.
+          const st = standing(i, items, c), sp = spent(i.turns, i.costUsd, true);
+          const left = `${(i.run > 1 ? `${i.key}#${i.run}` : i.key).padEnd(9)} ${pipText(i)} ${titleOf(i)}${i.parent ? ` · ${t("factory.lane.sub", { key: i.parent })}` : ""}`;
+          return { id: `${host}/${id}/${i.key}`, view: () => run(showTicket(i.key, findProject(host, id)?.origin ?? undefined)), glyph: statePip(i.state), left, right: `${cut(st.text, Math.max(8, Math.min(cols - 4, 100) - 4 - 5 - Math.min(width(left), 20) - width(sp) - 2))}  ${sp}`,
             fg: st.tone === "need" ? C.accentText : st.tone === "blocked" ? C.err : laneOf(i) === "done" ? C.dim : undefined,
             run: delivered ? () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${t("factory.delivered")}`, doc: i.result ?? "", hint: `↑↓ ${t("factory.scroll")} · a ${t("factory.accept")} · r ${t("factory.reject")}${open ? ` · o ${t("tui.k.open")}` : ""}`,
               opts: { a: accept("accept"), r: accept("reject"), ...(open && { o: open }) } })
             : i.report ? () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${t("factory.report", { role: role(i.acceptedBy ?? "") })}${i.reason ? ` (${i.reason})` : ""}`, doc: i.result ?? "", hint: `↑↓ ${t("factory.scroll")} · s ${t("factory.seen")}`, opts: { s: accept("seen") } })
             : gate ? () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${i.prompt.split("\n")[0]} (${why})`, hint: `${ruling ? `y ${t("factory.confirm")} · n ${t("factory.rejectDecision")} · ` : ""}g ${t("factory.go")} · k ${t("factory.kill")}`,
               opts: { g: verdict("go"), k: verdict("kill"), ...(ruling && { y: confirm(true), n: confirm(false) }) } })
-            : running ? () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${why || t(`factory.state.${i.state}`)}`, ...(i.asking && !i.dispute && { ask: i.asking }),
-              // the criterion, the builder's why and the inspector's evidence: agents' text, fenced (shown, never rendered)
-              ...(i.dispute && { doc: [t("factory.dispute", { id: i.dispute.criterion, text: i.dispute.text }), "", "```", i.dispute.why, "```", "", t("factory.evidence"), "", "```", i.dispute.evidence, "```"].join("\n") }),
-              hint: `${i.dispute ? `↑↓ ${t("factory.scroll")} · k ${t("factory.keep")} · d ${t("factory.dropCriterion")} · ` : ""}s ${t("factory.stop")}${open ? ` · o ${t("tui.k.open")}` : ""}`,
+            : running ? () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${why || t(`factory.state.${i.state}`)}`, ...(i.asking && !i.dispute && { ask: i.asking }), ...facts, ...(i.dispute && { dispute: i.dispute }),
+              hint: `${scroll}${i.dispute ? `k ${t("factory.keep")} · d ${t("factory.dropCriterion")} · ` : ""}s ${t("factory.stop")}${open ? ` · o ${t("tui.k.open")}` : ""}`,
               opts: { ...(i.dispute && { k: dispute("keep"), d: dispute("drop") }), s: () => run(call(host, "factory.stop", { project: id, key: i.key })), ...(open && { o: open }) } })
-            : !waiting && !pr ? open : () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${i.reason ?? t(`factory.state.${i.state}`)}`,
-              hint: `${waiting ? `q ${t("factory.requeue")} · ` : ""}${toPr ? `p ${t("factory.toPr")} · ` : ""}d ${t("factory.drop")}${open ? ` · o ${t("tui.k.open")}` : ""}`,
+            : !waiting && !pr ? open : () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${i.reason ?? t(`factory.state.${i.state}`)}`, ...facts,
+              hint: `${scroll}${waiting ? `q ${t("factory.requeue")} · ` : ""}${toPr ? `p ${t("factory.toPr")} · ` : ""}d ${t("factory.drop")}${open ? ` · o ${t("tui.k.open")}` : ""}`,
               opts: { ...(waiting && { q: () => run(call(host, "factory.resolve", { project: id, key: i.key, to: "queued" })) }), ...(toPr && { p: () => run(call(host, "factory.resolve", { project: id, key: i.key, to: "pr" })) }), d: () => run(call(host, "factory.resolve", { project: id, key: i.key, to: "dropped" })), ...(open && { o: open }) } }) };
         })];
       });
@@ -1702,7 +1710,7 @@ function App({ client }: { client: Client }) {
     const f = lists.flatMap(({ h, r }) => r.items.filter((i) => i.key === k).map((i) => ({ h, i, log: r.log }))).sort((a, b) => b.i.updatedAt - a.i.updatedAt)[0];
     const i = f?.i, host = f?.h ?? "", again = () => showTicket(k, origin, start);
     const lane: LaneData = { v, c, i, log: f?.log ?? [], kids: (key) => lists.flatMap((x) => x.r.items).find((y) => y.key === key),
-      usd: "costUsd" in c && c.costUsd !== undefined ? `$${c.costUsd.toFixed(2)}` : i ? `$${i.costUsd.toFixed(2)}` : "" };
+      cost: "costUsd" in c && c.costUsd !== undefined ? c.costUsd : i?.costUsd };
     const chat = i && state.hosts.find((h) => h.name === host)?.sessions.find((x) => x.id === i.session);
     const blocker = blockersOf(v, i).list.find((b) => b.open);
     const go = (p: Promise<unknown>) => p.then(again);
@@ -1816,7 +1824,7 @@ function App({ client }: { client: Client }) {
     // A choice: one letter; enter never confirms.
     if (pop.k === "choose") {
       if (id === "escape") popBack(pop);
-      else if (pop.doc !== undefined && ["up", "down", "pageup", "pagedown"].includes(id)) docRef.current?.scrollBy(id === "up" ? -1 : id === "down" ? 1 : (id === "pageup" ? -1 : 1) * Math.max(1, lines - 8));
+      else if (scrolls(pop) && ["up", "down", "pageup", "pagedown"].includes(id)) docRef.current?.scrollBy(id === "up" ? -1 : id === "down" ? 1 : (id === "pageup" ? -1 : 1) * Math.max(1, lines - 8));
       else if (c) letter(pop, c);
       return true;
     }
@@ -2348,7 +2356,7 @@ function App({ client }: { client: Client }) {
     const title = popTitle(pop);
     keysHint = pop.kind === "add" ? t("tui.addKeys") : pop.kind === "help" ? t("tui.helpKeys") : pop.kind === "tickets" ? t("tui.ticketKeys") : t("tui.menuKeys");
     popup = (
-      <Popup title={title} cols={cols} rows={lines} height={h} width={pop.kind === "log" ? 100 : 72} hint={keysHint}>
+      <Popup title={title} cols={cols} rows={lines} height={h} width={pop.kind === "log" || pop.kind === "factory" ? 100 : 72} hint={keysHint}>
         <MenuList q={pop.q} items={items} idx={selAt(pop, items)} height={h - 4} prompt={pop.kind === "add" ? `${pop.host}:` : "/"} pick={(idx) => (setPop({ ...pop, idx, sel: items[idx]?.id }), press("return"))} />
       </Popup>
     );
@@ -2391,14 +2399,21 @@ function App({ client }: { client: Client }) {
         <input focused value={pop.q} onInput={(v: string) => setPop((m) => (m?.k === "rename" ? { ...m, q: v } : m))} />
       </Popup>
     );
-  } else if (pop?.k === "choose" && pop.doc !== undefined) {
+  } else if (pop?.k === "choose" && scrolls(pop)) {
+    const a = pop.ask, d = pop.dispute, v = pop.verdict;
     popup = (
       <Popup title={popTitle(pop)} cols={cols} rows={lines} height={lines - 2} width={pop.lane ? cols : 100} hint={pop.hint ?? t("tui.confirmKeys")}>
         <text fg={C.warn} flexShrink={0}>{pop.text}</text>
-        <text fg={C.dim} flexShrink={0}>{pop.note ?? t("factory.doc")}</text>
+        {pop.doc !== undefined && <text fg={C.dim} flexShrink={0}>{pop.note ?? t("factory.doc")}</text>}
         <scrollbox ref={docRef} flexGrow={1}>{pop.lane
           ? laneLines(pop.lane, Math.min(cols - 4, pop.lane ? cols : 100) - 2).map((l, j) => <text key={j} wrapMode="none">{l.map(([x, tone], n) => <span key={n} fg={C[tone ?? "text"]}>{x}</span>)}</text>)
-          : <markdown content={pop.doc} syntaxStyle={syntax} fg={C.text} />}</scrollbox>
+          : <>
+            {a && <LineQuestion to={a.to} question={a.question} unanswered={a.unanswered} product={a.product} live />}
+            {d && <Dispute criterion={d.criterion} text={d.text} why={d.why} evidence={d.evidence} live />}
+            {v && <Verdict criteria={v.criteria} notes={v.notes} by={pop.verdictBy} />}
+            {pop.doc !== undefined && <markdown content={pop.doc} syntaxStyle={syntax} fg={C.text} />}
+          </>}
+        </scrollbox>
       </Popup>
     );
   } else if (pop?.k === "choose") {
