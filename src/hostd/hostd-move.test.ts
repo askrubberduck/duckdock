@@ -181,8 +181,10 @@ test("move while another chat on the source streams events", async () => {
   await chatter;
   expect("workspace" in r).toBe(true);
   expect(readFileSync(join((r as { workspace: Workspace }).workspace.dir, "big.bin")).length).toBe(6 << 20);
-  const all = await a.call<SessionEvent[]>("session.events", { session: busy.id, since: 0 });
-  expect(a.events(busy.id).map((e) => e.seq)).toEqual(all.map((e) => e.seq)); // the connection never dropped
+  // The connection never dropped: every event live, from the first to the stored last. Not against a session.events
+  // backlog: that is the newest 4 MB, and a slow move lets the 200 kB sends pass it.
+  const last = (await a.call<SessionEvent[]>("session.events", { session: busy.id, since: 0 })).at(-1)!.seq;
+  expect(a.events(busy.id).map((e) => e.seq)).toEqual(Array.from({ length: last }, (_, i) => i + 1));
   a.close();
   b.close();
 });
