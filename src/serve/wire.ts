@@ -19,6 +19,10 @@ export type SshHost = { raw: string; own: boolean; bin?: string };
 // retrying on it instead of taking turns with the other window.
 export const BUSY = { code: 4001, reason: "another duckdock window is connected to serve" };
 
+// `serve --remote` (remote.ts): a paired device's socket takes only these ops, and call only REMOTE_METHODS
+// (protocol.ts); anything else is answered {id, error: "refused: …"}, and frames without an id are dropped.
+export const REMOTE_OPS: readonly ToServe["op"][] = ["call", "tickets.list", "ticket.view", "trackers.get", "state.apply", "state.lost", "host.reconnect"];
+
 export type ToServe =
   | { id: number; op: "call"; host: string; method: string; params: unknown }
   // host.add deploys (log frames), then saves and connects; raw: its block, saved first (as ssh.host.set).

@@ -1222,6 +1222,21 @@ export type Method = keyof Methods;
 // methods. Anything else speaks for the user (send, approve, deliver, enqueue, trust...), so an agent in bypass can
 // neither approve its own work nor talk to another chat as the user.
 export const AGENT_METHODS: readonly Method[] = ["session.peers", "session.message", "tracker.call", "factory.verdict", "factory.propose", "factory.result", "factory.ask", "factory.role_answer", "factory.dispute_open", "factory.accept_verdict", "factory.decide", "factory.revise"];
+// All a paired device (`duckdock serve --remote`, a phone over the tailnet) may call; serve refuses the rest before
+// hostd sees it. Also refused there: workspace.git other than fetch/pull/push, and session.create with permission
+// "bypass" where the project's default is "ask" (a phone never raises an agent's rights; session.configure is out).
+export const REMOTE_METHODS: readonly Method[] = [
+  "host.info", "host.status", "project.list", "project.branches", "workspace.list", "workspace.status", "workspace.diff",
+  "workspace.files", "workspace.read", "workspace.history", "session.list", "session.events", "session.commands",
+  "agent.models", "agent.commands", "agent.usage", "usage.report", "pr.list", "pr.view", "factory.list", "factory.metrics",
+  "factory.route", "factory.decisions", "factory.lessons", "script.list", "script.log", "blob.read", "settings.get",
+  "session.create", "session.send", "session.image", "blob.write", "session.interrupt", "session.approve", "session.answer",
+  "session.deliver", "session.rename", "session.compact",
+  "workspace.create", "workspace.rename", "workspace.archive", "workspace.restore", "workspace.git", "pr.ready", "pr.merge",
+  "factory.enqueue", "factory.gate", "factory.accept", "factory.answer", "factory.dispute", "factory.confirm", "factory.resolve",
+  "factory.halt", "factory.stop", "factory.resume", "factory.escape", "factory.lesson",
+  "tracker.answer", "tracker.sync",
+];
 export type Params<M extends Method> = Methods[M][0];
 export type Result<M extends Method> = Methods[M][1];
 
