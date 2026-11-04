@@ -193,7 +193,21 @@ export type AgentEvent =
   // message_resolved of the same id once resolved.
   | { type: "message"; id: string; from: string; fromTitle: string; workspace: string; text: string }
   | { type: "message_sent"; id: string; to: string; toTitle: string }
-  | { type: "message_resolved"; id: string; delivered: boolean };
+  | { type: "message_resolved"; id: string; delivered: boolean }
+  // The chat's review card (workspace.review), whole as of now: each round and each finding's state change appends it
+  // again; clients show only the latest of a chat, where it stands.
+  | { type: "review"; review: Review };
+
+// A review of one chat's work by a read-only chat of another agent family (its reviewer), answered with the
+// inspector's factory_verdict on the workspace's HEAD at the round's start (sha). pass: APPROVE when every criterion
+// passes, null while the reviewer works (error: why it gave none). since: what changed from the round before
+// ("2 commits, 3 files"). posted: its table was commented on the branch's PR. error: the round has no verdict (the
+// worktree moved during it, the reviewer gave none, hostd restarted...). A finding is the reviewer's (text untrusted);
+// sha on an open one: a later commit touched its file; fixed: that commit, and the next round's reviewer did not give
+// it again; dismissed: the user's, with reason.
+export interface ChatReviewFinding { id: string; file: string; line: number; text: string; state: "open" | "fixed" | "dismissed"; sha?: string; reason?: string }
+export interface ReviewRound { round: number; sha: string; reviewer: string; agent: AgentKind; pass: boolean | null; criteria: FactoryCriterion[]; notes: string; findings: ChatReviewFinding[]; since: string | null; posted?: boolean; error?: string; ts: number }
+export interface Review { session: string; workspace: string; rounds: ReviewRound[] }
 
 // text: an active item's present-tense form where the agent gives one (claude's activeForm).
 export interface TodoItem { text: string; status: "pending" | "active" | "done" }
@@ -221,6 +235,7 @@ export interface Session {
   // Plan mode (PLAN_AGENTS only). It ends by session.configure, or by claude itself once its plan is approved.
   plan?: boolean;
   handoffFrom?: string; // created by session.handoff from this session
+  reviewOf?: string; // a reviewer chat (workspace.review) of this session
   movedFrom?: { host: string; session: string }; // copied here by workspace.import; host: the client's name for it
   context?: ContextUsage; // as the agent last reported it; absent until it did
   todos?: TodoItem[]; // the agent's latest task list; absent before one and after a clear
@@ -339,6 +354,7 @@ export interface Workspace {
   // its start, a create, restore or switch, a chat's turn end or a workspace.status (a few seconds after), and every 2 min. Absent outside git, archived, older hostds.
   // ahead: commits since its own base (WorkspaceStatus.ahead), 0 on the base branch itself.
   diff?: { added: number; removed: number; ahead: number };
+  review?: { session: string; round: number; pass: boolean | null }; // its latest review round (workspace.review): the reviewed chat's
 }
 // code: exit code; null when killed, failed to start, or interrupted by a hostd restart.
 export interface SetupState {
@@ -407,7 +423,7 @@ export interface MovedChat {
   permission: PermissionMode;
   title: string;
   createdAt: number;
-  opts: { model?: string; effort?: string; fast?: boolean; options?: Record<string, string>; plan?: boolean; env?: Record<string, string>; handoffFrom?: string; factory?: boolean; inspector?: boolean; role?: string; product?: boolean }; // factory: started by a factory line; inspector: as its inspector; role: as its role of that name; product: as the project's product (a role's chat of the project, not of an item)
+  opts: { model?: string; effort?: string; fast?: boolean; options?: Record<string, string>; plan?: boolean; env?: Record<string, string>; handoffFrom?: string; factory?: boolean; inspector?: boolean; role?: string; product?: boolean; reviewOf?: string }; // reviewOf: a reviewer chat (workspace.review) of that session; factory: started by a factory line; inspector: as its inspector; role: as its role of that name; product: as the project's product (a role's chat of the project, not of an item)
   movedFrom?: { host: string; session: string };
   events: SessionEvent[];
 }
@@ -922,6 +938,15 @@ export interface Methods {
   // (refs/duckdock-checkpoints/revert-<id>-<ms>).
   "workspace.revert": [{ id: string; path: string; from?: string; base?: string; at: DiffAt }, Record<string, never>];
   "workspace.files": [{ id: string }, { files: string[]; truncated: boolean }];
+  // A review round of chat session's work (default: the workspace's latest chat not a reviewer; turn: the turn it was
+  // asked from, its prompt the task): a read-only reviewer chat of the other agent family (claude for any but claude,
+  // codex for claude; the project's [factory] inspector model when its agent is that one) on HEAD as it is now (its
+  // verdict void if HEAD moves or the tree gets dirty before it), linked to that chat (Session.reviewOf). It
+  // answers with factory_verdict; its round goes on the chat's review card and the workspace, its table to the branch's
+  // PR. Refused while a round of that chat is running, the tree is dirty or there is no HEAD. The reviewer chat.
+  "workspace.review": [{ id: string; session?: string; turn?: number }, Session];
+  // The user dismisses an open finding of a chat's review, with a reason.
+  "workspace.review_dismiss": [{ session: string; finding: string; reason: string }, Review];
   "workspace.read": [{ id: string; path: string }, FileContent];
   "workspace.status": [{ id: string }, WorkspaceStatus];
   // A git client's sync, in dir with this host's credentials, never prompting (60 s each); then the status. fetch:
@@ -1172,8 +1197,9 @@ export interface Methods {
   // seen. The human's; never an agent's: a role's is factory.accept_verdict.
   "factory.accept": [{ project: string; key: string; verdict: "accept" | "reject" | "seen"; note?: string }, FactoryItem];
   // The MCP server's factory_verdict, token as tracker.call's: accepted only from the inspector chat of an item in
-  // inspecting, once per round, naming each of its criteria once, with evidence on a pass; else an error (retry).
-  "factory.verdict": [{ token: string; criteria: { id: string; pass: boolean; evidence: string }[]; notes?: string }, {}];
+  // inspecting, or a reviewer chat (workspace.review) with its round running, once per round, naming each of its
+  // criteria once, with evidence on a pass; else an error (retry). findings: a reviewer's, each file:line in the repo.
+  "factory.verdict": [{ token: string; criteria: { id: string; pass: boolean; evidence: string }[]; notes?: string; findings?: { file: string; line: number; text: string }[] }, {}];
   // The MCP server's factory_propose, token as tracker.call's: only a working item's builder chat, at most 3 a run; a
   // new item FP-<n> in proposed (or queued by an auto rule), its text untrusted. key: the new item's.
   // kind: a suggestion, the human's to change at the gate; default code.
@@ -1356,6 +1382,7 @@ export interface AdapterStart {
   options?: Record<string, string>;
   plan?: boolean;
   disallowedTools?: string[]; // tools the agent never gets (claude): a factory role chat's writes
+  readOnly?: boolean; // a reviewer chat's: codex in a read-only sandbox; both with duckdock's MCP server alone
   instructions?: string; // project prompt
   trusted?: boolean; // the project file is trusted: the agent may load the project's own settings and hooks
   costUsd?: number; // the chat's stored cost, for an agent whose cost total resumes from its transcript

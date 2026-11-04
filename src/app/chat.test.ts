@@ -427,3 +427,23 @@ test("a running command: its age and live lines, the working line naming it; end
     state.outputs.clear();
   }
 });
+
+test("review: only the chat's latest card shows, its latest round in full and the ones before as a line", () => {
+  const round = (n: number, pass: boolean | null, state: "open" | "fixed" = "open") => ({
+    round: n, sha: `${n}234567890`, reviewer: `r${n}`, agent: "codex" as const, pass, notes: "", since: n > 1 ? "1 commit(s), 1 file(s)" : null, ts: 1,
+    criteria: [{ id: "c1", text: "the task is done", pass: !!pass, evidence: "read it" }],
+    findings: [{ id: `r${n}f1`, file: "src/a.ts", line: 7, text: "off by one", state, ...(state === "fixed" && { sha: "9a0e3b1c" }) }],
+  });
+  const card = (...rounds: ReturnType<typeof round>[]): AgentEvent => ({ type: "review", review: { session: "s", workspace: "w", rounds } });
+  const events = evs({ type: "user", text: "go" }, { type: "turn_start", turn: 1 }, card(round(1, null)), { type: "turn_end", turn: 1 }, card(round(1, false, "fixed"), round(2, true)));
+  const ts = groupTurns(events);
+  expect(ts.flatMap((x) => x.items).filter((i) => i.k === "review").map((i) => i.seq)).toEqual([5]);
+  const html = renderToString(createElement(Chat, {
+    k: "h/s", agent: "claude", status: "idle", ws: "w", dir: "/w", approve: () => {}, changes: () => {}, link: () => ({ title: "" }), image: () => new Promise<never>(() => {}), events,
+  })).replaceAll("<!-- -->", "");
+  expect(html).toContain("APPROVE");
+  expect(html).toContain("src/a.ts:7");
+  expect(html).toContain("fixed by 9a0e3b1");
+  expect(html).toContain("1 commit(s), 1 file(s) since r1");
+  expect(html).toContain("r1 · 1234567 · REJECT · 1 finding");
+});

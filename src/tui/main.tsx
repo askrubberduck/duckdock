@@ -70,7 +70,7 @@ type FormPop = { k: "form"; kind: "new" | "import"; values: Record<string, strin
 // (p: the project's trust mode), tickets (T: a new workspace from one).
 // up: the popup this one was opened from (a menu's row, a tasks' x): esc goes back to it, its query and row kept.
 type Pop = ({ up?: Pop } & (
-  | { k: "menu"; kind: "palette" | "help" | "log" | "models" | "add" | "checks" | "host" | "usage" | "todos" | "trust" | "turns" | "tickets" | "factory" | "labs" | "devices"; q: string; idx: number; sel?: string; back?: FormPop; host?: string; project?: string; how?: "tab" | "workspace" | "reset" }
+  | { k: "menu"; kind: "palette" | "help" | "log" | "models" | "add" | "checks" | "host" | "usage" | "todos" | "trust" | "turns" | "tickets" | "factory" | "labs" | "devices" | "findings"; q: string; idx: number; sel?: string; back?: FormPop; host?: string; project?: string; how?: "tab" | "workspace" | "reset" | "review" }
   // One letter picks (see letter); a yes/no question is the lone option y, with no hint. by: the letter that opened it.
   // doc: markdown shown above it (a delivered factory document, a ticket), ↑/↓ scroll it; note: the line over it
   // (default: the factory's). title: the popup's, in place of confirm. ask, dispute, verdict: a line item's open
@@ -1360,6 +1360,15 @@ function App({ client }: { client: Client }) {
     ];
   }
 
+  // /findings: the chat's review findings (its latest card); enter opens the changes at the file, /dismiss takes the id.
+  const findingItems = (): Item[] => {
+    const v = evs?.findLast((e) => e.type === "review");
+    const fs = v?.type === "review" ? v.review.rounds.flatMap((r) => r.findings) : [];
+    return fs.length ? fs.map((f) => ({ left: `${f.file}:${f.line} ${f.text}`, right: f.state === "open" ? f.id : f.state === "fixed" ? t("review.fixed", { sha: (f.sha ?? "").slice(0, 7) }) : t("review.dismissed", { reason: f.reason ?? "" }),
+      fg: f.state === "open" ? C.text : C.dim, run: () => (setFilePath(f.file), focusOn("changes")) }))
+      : [{ left: t("review.none"), right: "", keep: true, fg: C.dim }];
+  };
+
   // /todos: the chat's latest task list, done ones too.
   const todoItems = (): Item[] => {
     const xs = cur?.session.todos ?? [];
@@ -1368,11 +1377,14 @@ function App({ client }: { client: Client }) {
   };
 
   // Fork or reset: a picker of the open chat's finished turns (what is not rewound away), newest first.
-  const turnsPick = (how: "tab" | "workspace" | "reset") =>
-    !cur ? false : midTurn(cur.session.status) ? notify(`✕ ${t("handoff.busy")}`) : setPop({ k: "menu", kind: "turns", q: "", idx: 0, how });
+  const turnsPick = (how: "tab" | "workspace" | "reset" | "review") =>
+    !cur ? false : midTurn(cur.session.status) && how !== "review" ? notify(`✕ ${t("handoff.busy")}`) : setPop({ k: "menu", kind: "turns", q: "", idx: 0, how });
   // A row per turn_end: its number and its user message's first line; acting at its seq as the app's ⋯ does. Reset
   // skips the latest: nothing after it to rewind.
-  function turnItems(how: "tab" | "workspace" | "reset"): Item[] {
+  // workspace.review of the open chat (a reviewer's: the chat it reviews), at a turn; the card comes as its event.
+  const review = (turn?: number) => !!cur && (run(call(cur.host.name, "workspace.review", { id: cur.session.workspace.id, session: cur.session.reviewOf ?? cur.session.id, ...(turn !== undefined && { turn }) })
+    .then(() => notify(t("review.running")))), true);
+  function turnItems(how: "tab" | "workspace" | "reset" | "review"): Item[] {
     if (!cur) return [];
     const host = cur.host.name, session = cur.session.id, rows: Item[] = [];
     let ask = "";
@@ -1380,7 +1392,8 @@ function App({ client }: { client: Client }) {
       if (e.type === "user") ask = e.text.trim().split("\n", 1)[0] ?? "";
       if (e.type !== "turn_end") continue;
       const seq = e.seq;
-      rows.unshift({ left: t("tui.turnRow", { n: e.turn, text: ask }), right: "", run: () => how === "reset"
+      const turn = e.turn;
+      rows.unshift({ left: t("tui.turnRow", { n: e.turn, text: ask }), right: "", run: () => how === "review" ? void review(turn) : how === "reset"
         ? setPop({ k: "choose", at: Date.now(), text: t("fork.resetConfirm"), opts: { y: () => call(host, "session.rewind", { session, seq }) } })
         : run(call(host, "session.fork", { session, seq, ...(how === "workspace" && { newWorkspace: true }) }).then((n) => pickChat(key(host, n.id)))) });
     }
@@ -1545,6 +1558,9 @@ function App({ client }: { client: Client }) {
     forkTab: () => turnsPick("tab"),
     forkWs: () => turnsPick("workspace"),
     rewind: () => turnsPick("reset"),
+    review: () => review(),
+    reviewTurn: () => turnsPick("review"),
+    findings: () => (cur ? setPop({ k: "menu", kind: "findings", q: "", idx: 0 }) : false),
     deliver: () => resolveMsg(true),
     factory: () => setPop({ k: "menu", kind: "factory", q: "", idx: 0 }),
     labs: () => setPop({ k: "menu", kind: "labs", q: "", idx: 1 }),
@@ -1772,7 +1788,7 @@ function App({ client }: { client: Client }) {
   }
   const menuItems = (m: Extract<Pop, { k: "menu" }>): Item[] => m.kind === "add" ? dirItems(m) : m.kind === "palette" ? paletteItems(m.q)
     : (m.kind === "help" ? helpItems() : m.kind === "models" ? modelItems(m.back) : m.kind === "checks" ? checkItems() : m.kind === "host" ? hostItems(m.host!)
-      : m.kind === "usage" ? usageItems() : m.kind === "todos" ? todoItems() : m.kind === "turns" ? turnItems(m.how!) : m.kind === "trust" ? trustItems(m.host!, m.project!) : m.kind === "tickets" ? ticketItems(m.host!, m.project!) : m.kind === "factory" ? factoryItems() : m.kind === "labs" ? labsItems() : m.kind === "devices" ? devicesItems() : activity.map((a) => ({ left: a, right: "" })))
+      : m.kind === "usage" ? usageItems() : m.kind === "todos" ? todoItems() : m.kind === "findings" ? findingItems() : m.kind === "turns" ? turnItems(m.how!) : m.kind === "trust" ? trustItems(m.host!, m.project!) : m.kind === "tickets" ? ticketItems(m.host!, m.project!) : m.kind === "factory" ? factoryItems() : m.kind === "labs" ? labsItems() : m.kind === "devices" ? devicesItems() : activity.map((a) => ({ left: a, right: "" })))
       .filter((x) => fuzzy(m.q.toLowerCase(), `${x.left} ${x.right}`.toLowerCase()));
   // /factory: the row shown selected is held by its id from the first render it appears in (opened, filtered, loaded).
   useEffect(() => {
@@ -2130,6 +2146,13 @@ function App({ client }: { client: Client }) {
       inputRef.current?.setText("");
       return slashRun(name);
     }
+    // /dismiss <finding> <reason>: a finding of the chat's review (the one a reviewer chat reviews); refused: the text stays.
+    const dm = /^\/dismiss\s+(\S+)\s+([\s\S]+)$/.exec(value.trim());
+    if (dm) return void run(call(cur.host.name, "workspace.review_dismiss", { session: cur.session.reviewOf ?? cur.session.id, finding: dm[1]!, reason: dm[2]!.trim() }).then(() => {
+      if (drafts.current.get(k) !== value) return;
+      drafts.current.delete(k);
+      if (selectedRow()?.key === k) inputRef.current?.setText("");
+    }));
     // As in the app; refused: the text stays.
     if (value.trim() === "/compact") return void run(call(cur.host.name, "session.compact", { session: cur.session.id }).then(() => {
       if (drafts.current.get(k) !== value) return; // typed on meanwhile
@@ -2206,7 +2229,8 @@ function App({ client }: { client: Client }) {
     const effort = [cur?.session.effort, cur?.session.fast && t("models.fast")].filter(Boolean).join(" · ");
     const lineCall = cur?.session.asking && evs && lineCallOf(evs); // its open factory_ask
     // no chat title: the open tab shows it; model, limits, cost and age are on the status line
-    title = cur ? `${cur.session.id} · ${cur.host.name} · ${ws?.branch ?? ws?.dir}${port}` : w ? `${w.name} · ${t("tui.noChats")}` : t("tui.noSession");
+    const rv = ws?.review, verdict = rv ? `${t("review.chip", { mark: rv.pass === null ? "…" : rv.pass ? "✓" : "✗", n: rv.round })} · ` : ""; // first: the title is cut at its end
+    title = cur ? `${verdict}${cur.session.id} · ${cur.host.name} · ${ws?.branch ?? ws?.dir}${port}` : w ? `${w.name} · ${t("tui.noChats")}` : t("tui.noSession");
     body = !cur || (!nodes.length && !cleared.hidden && cur.session.status !== "working" && !from && !cur.session.remote) ? <Duck line={t(cur ? "chat.listening" : "tui.noChatHere")} /> : (
       <scrollbox ref={transcriptRef} key={cur?.key ?? ""} stickyScroll stickyStart="bottom" flexGrow={1} verticalScrollbarOptions={{ visible: false }} onMouseScroll={scrolled}
         {...links}>
@@ -2365,9 +2389,10 @@ function App({ client }: { client: Client }) {
       : p.kind === "models" ? `${t("models.model")} · ${tg ? `${tg.slot.agent} · ${slotLabel(tg.host, tg.slot, tg.project)}` : ""}`
       : p.kind === "add" ? t("modal.addProject") : p.kind === "palette" ? t("tui.paletteTitle") : p.kind === "checks" ? `${t("pr.checks")} · #${prView?.n}`
       : p.kind === "host" ? t("tui.hostTitle", { host: p.host! }) : p.kind === "usage" && cur ? t("tui.usageTitle", { agent: cur.session.agent, host: cur.host.name })
+      : p.kind === "findings" ? t("review.findingsTitle")
       : p.kind === "todos" ? `${t("todos.title")}${cur?.session.todos?.length ? ` ${todoCount(cur.session.todos).done}/${cur.session.todos.length}` : ""}`
       : p.kind === "trust" ? t("tui.trust", { name: findProject(p.host!, p.project!)?.name ?? "" }) : p.kind === "tickets" ? t("tui.ticketsTitle") : p.kind === "factory" ? t("factory.title") : p.kind === "labs" ? t("labs.title") : p.kind === "devices" ? t("settings.page.devices")
-      : p.kind === "turns" ? t(p.how === "reset" ? "fork.reset" : p.how === "workspace" ? "fork.workspace" : "fork.tab") : t("tui.k.log");
+      : p.kind === "turns" ? t(p.how === "review" ? "review.turn" : p.how === "reset" ? "fork.reset" : p.how === "workspace" ? "fork.workspace" : "fork.tab") : t("tui.k.log");
   };
   // A nested popup's title: its path, "palette › host · local" (Popup cuts it from the left).
   const trail = (p: Pop | undefined): string => (p ? `${trail(parentOf(p))}${p.k === "menu" && p.kind === "palette" ? t("tui.palette") : popName(p)} › ` : "");

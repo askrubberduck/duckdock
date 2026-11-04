@@ -1,7 +1,7 @@
 import { getLinkId, MouseButton, TargetChannel, type MouseEvent, type OptimizedBuffer, type SyntaxStyle } from "@opentui/core";
 import { useRenderer, type BoxProps } from "@opentui/react";
 import { memo, useEffect, useRef, useState, type ReactNode } from "react";
-import { VERSION, type FactoryState, type Project, type PullRequest, type Question, type Session, type SessionEvent, type SessionStatus, type SettingsView, type Workspace, type WorkspaceStatus } from "../protocol.ts";
+import { VERSION, type FactoryState, type Project, type PullRequest, type Question, type Review, type ReviewRound, type Session, type SessionEvent, type SessionStatus, type SettingsView, type Workspace, type WorkspaceStatus } from "../protocol.ts";
 import { prOf, stackOf } from "../client/prs.ts";
 import { CRITERION_LOOK, DISPUTE_GLYPH, FACTORY_LOOK, hostLook, MARK_LOOK, prRole, turnFoot } from "../client/look.ts";
 import { ago, byActivity, chatMark, fmtDuration, fuzzy, imgExt, isAgentTool, kb, key, marksOf, report, setupText, state, summary, wsActive, wsLabel, type Key, type Mark } from "../client/store.ts";
@@ -267,9 +267,10 @@ export interface Node { fold?: boolean; ans?: Extract<SessionEvent, { type: "app
 export function tree(es: SessionEvent[]): Node[] {
   const top: Node[] = [], calls = new Map<string, Node>(), shells = new Map<string, Node>(), plans = new Map<string, Node>(), asked = new Map<string, Node>();
   const bump = (n?: Node) => { for (; n; n = n.up) n.size++; };
-  const todo = todoIds(es), live = lastTodos(es);
+  const todo = todoIds(es), live = lastTodos(es), card = es.findLast((e) => e.type === "review"); // a chat's review: its latest card alone
   let start: number | undefined, line: Node | undefined; // line: the latest factory_ask, till its answer came
   for (const e of es) {
+    if (e.type === "review" && e !== card) continue;
     if (e.type === "turn_start") start = e.ts;
     const reply = line && e.type === "user" ? lineReplyOf(e.text) : undefined;
     if (reply) {
@@ -674,12 +675,34 @@ export const Entry = memo(function Entry({ n, pending, open, syntax, width, togg
       return <text fg={C.warn} marginTop={1}>■ {tn("stop.line", e.tasks, { why: t(`stop.${e.reason}`) })}</text>;
     case "message": // pending: still waiting for the user (/deliver, /discard)
       return <box flexDirection="column" marginTop={1} flexShrink={0}><text fg={C.accentText}>✉ {t("msg.from", { title: e.fromTitle, workspace: e.workspace })}</text><Gutter g="  ⎿  " fg={C.dim}><text fg={C.dim}>{e.text}</text></Gutter>{pending && <text fg={C.warn}>  ⎿  {t("msg.tuiWaiting")}</text>}</box>;
+    case "review":
+      return <ReviewCard v={e.review} />;
     case "message_sent":
       return <text fg={C.dim} marginTop={1}>✉ {t("msg.sent", { title: e.toTitle })}</text>;
     case "message_resolved":
       return <text fg={C.dim}>  ⎿  {t(e.delivered ? "msg.delivered" : "msg.discarded")}</text>;
   }
 }, (a, b) => a.n.e === b.n.e && a.n.size === b.n.size && a.n.fold === b.n.fold && a.pending === b.pending && a.open === b.open && a.syntax === b.syntax && a.width === b.width && a.live === b.live);
+
+// The chat's review: its latest round in full, the rounds before a line each (workspace.review_dismiss: the app's).
+function ReviewCard({ v }: { v: Review }) {
+  const last = v.rounds.at(-1);
+  if (!last) return null;
+  const verdict = (r: ReviewRound) => (r.pass === null ? (r.error ?? t("review.running")) : t(r.pass ? "review.approve" : "review.reject"));
+  const meta = (r: ReviewRound) => [`r${r.round} ${r.sha.slice(0, 7)}`, r.since && r.round > 1 ? t("review.since", { what: r.since, n: r.round - 1 }) : null, r.posted ? t("review.posted") : null].filter(Boolean).join(" · ");
+  const fg = last.pass === null ? C.dim : last.pass ? C.ok : C.err;
+  return (
+    <box flexDirection="column" marginTop={1} flexShrink={0}>
+      <text fg={C.dim}><span fg={fg}>◆ {t("review.action")} · {last.agent} · <b>{verdict(last)}</b></span></text>
+      <text fg={C.dim}>  {meta(last)}</text>
+      {last.pass !== null && last.criteria.filter((c) => !c.pass).map((c) => <text key={c.id} fg={C.err}>  ✗ {c.id} {c.text}</text>)}
+      {v.rounds.flatMap((r) => r.findings).map((f) => (
+        <text key={f.id} fg={f.state === "open" ? C.text : C.dim}>  {f.state === "open" ? "●" : f.state === "fixed" ? "✓" : "–"} <span fg={C.accentText}>{f.file}:{f.line}</span> {f.text}{f.state === "open" ? ` · ${f.id}` : ""}{f.state === "fixed" ? ` · ${t("review.fixed", { sha: (f.sha ?? "").slice(0, 7) })}` : f.state === "dismissed" ? ` · ${t("review.dismissed", { reason: f.reason ?? "" })}` : ""}</text>
+      ))}
+      {v.rounds.slice(0, -1).reverse().map((r) => <text key={r.round} fg={C.dim}>  {meta(r)} · {verdict(r)} · {tn("review.findings", r.findings.length)}</text>)}
+    </box>
+  );
+}
 
 // Under an entry, a line for each of its events with a part not shown; a click opens it (dump).
 export const Omitted = ({ n, dump }: { n: Node; dump: (seq: number) => void }) =>

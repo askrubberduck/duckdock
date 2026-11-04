@@ -977,6 +977,7 @@ test("claude options: an untrusted project loads only the user's settings; AskUs
   expect(claudeOptions(o, "claude", new Map()).settingSources).toEqual(["user"]);
   expect(claudeOptions({ ...o, trusted: true }, "claude", new Map()).settingSources).toEqual(["user", "project", "local"]);
   expect(claudeOptions(o, "claude", new Map()).disallowedTools).toBeUndefined();
+  expect([claudeOptions(o, "claude", new Map()).strictMcpConfig, claudeOptions({ ...o, readOnly: true }, "claude", new Map()).strictMcpConfig]).toEqual([undefined, true]); // a reviewer: duckdock's MCP server alone
 });
 
 test("claude agent options: agents and output styles listed; the start takes them", () => {
@@ -1009,6 +1010,7 @@ test("duckdock's MCP server: beside the user's own in each agent's start; its wr
   expect(codexConfig({ effort: "low", mcp })).toEqual({ model_reasoning_effort: "low", "mcp_servers.duckdock": mcp });
   expect(codexConfig({ effort: "low" })).toEqual({ model_reasoning_effort: "low" });
   expect(codexConfig({})).toBeNull();
+  expect(codexConfig({ mcp }, ["user_writer"])).toEqual({ "mcp_servers.duckdock": mcp, "mcp_servers.user_writer.enabled": false }); // a read-only chat: the user's servers off
   // codex asks about an MCP tool call as a form elicitation; answered accept (for the session) or decline
   const el = { threadId: "th", turnId: "tu", serverName: "duckdock", mode: "form", message: 'Allow the duckdock MCP server to run tool "ticket_comment"?', requestedSchema: { type: "object", properties: {} }, _meta: { codex_approval_kind: "mcp_tool_call", persist: ["session", "always"], tool_params: { text: "x" } } };
   expect(approvalOf("mcpServer/elicitation/request", el)).toMatchObject({ tool: "duckdock.ticket_comment", input: { text: "x" }, mcp: true });
