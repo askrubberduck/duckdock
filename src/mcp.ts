@@ -35,10 +35,8 @@ const CHAT_TOOLS = [
     type: "object", required: ["ticket", "agent", "prompt"], properties: { ticket: { type: "string", description: "Ticket key like ENG-123" }, agent: { type: "string", enum: [...AGENTS] },
       prompt: { type: "string", description: "The new chat's first message: what to do. The chat reads the ticket itself" } },
   } },
-  { name: "factory_enqueue", description: "Put a ticket of this project on the factory line: it arrives proposed, at the gate, and runs only on the user's go or the owner's auto rule. Asks the user first.", inputSchema: {
-    type: "object", required: ["key"], properties: { key: { type: "string", description: "Ticket key like ENG-123" },
-      kind: { type: "string", description: `What its result is: code (the default), a document (${FACTORY_KINDS.filter((k) => k !== "code").join(", ")}), or a kind of this project's own` },
-      after: KEYS("Keys of the tickets it waits for") },
+  { name: "factory_enqueue", description: "Put a ticket of this project on the factory line: it arrives proposed, at the gate, and runs only on the user's go or the owner's auto rule. The ticket is its spec: its description's `Kind: <kind>` line, the list under its `Acceptance criteria` heading, its blocked-by links (edit the ticket to change them). Asks the user first.", inputSchema: {
+    type: "object", required: ["key"], properties: { key: { type: "string", description: "Ticket key like ENG-123" } },
   } },
 ] as const;
 // Only in a factory line's inspector chat (DUCKDOCK_MCP_INSPECTOR): its answer, as factory.verdict.
@@ -50,7 +48,7 @@ const VERDICT_TOOL = { name: "factory_verdict", description: "Give the inspectio
 } } as const;
 // Only in a factory line's builder chat (DUCKDOCK_MCP_BUILDER): a task it found, for the human's gate, as factory.propose.
 const PROPOSE_TOOL = { name: "factory_propose", description: "Propose a separate task you found and should not do now (a refactor this fix needs, say): it waits for a human's go in the factory gate and never runs on its own word. Up to 3 per run. Then carry on with your own task.", inputSchema: {
-  type: "object", required: ["title", "prompt"], properties: { title: { type: "string", description: "One line" }, prompt: { type: "string", description: "The task, as a builder would get it: what and why, acceptance criteria" },
+  type: "object", required: ["title", "prompt"], properties: { title: { type: "string", description: "One line" }, prompt: { type: "string", description: "The task, as a builder would get it: what and why, then an `## Acceptance criteria` heading with a list of checks" },
     kind: { type: "string", description: `What its result is: code (the default), a document (${FACTORY_KINDS.filter((k) => k !== "code").join(", ")}), or a kind of this project's own` } },
 } } as const;
 // Only in a builder chat of a document kind (DUCKDOCK_MCP_DOC): its result, as factory.result.
@@ -219,7 +217,7 @@ export async function main() {
             return ok({ content: [{ type: "text", text: `Started chat ${s.id} in workspace ${s.workspace.label ?? s.workspace.name}${s.workspace.branch ? ` (branch ${s.workspace.branch})` : ""}. ${s.queued ? "Your prompt waits there for its user to deliver" : "Your prompt could not be put there: session_message sends it"}; session_read follows it.` }] });
           }
           if (t.name === "factory_enqueue") {
-            const r = await rpc("factory.submit", { token, key: a.key, ...(a.kind !== undefined && { kind: a.kind }), ...(a.after !== undefined && { after: a.after }) });
+            const r = await rpc("factory.submit", { token, key: a.key });
             return ok({ content: [{ type: "text", text: r.state === "proposed" ? `${r.key} is proposed: it waits at the gate for the user's go.` : `${r.key} is ${r.state}: an owner's rule let it go.` }] });
           }
           if (t.name === "factory_verdict") {

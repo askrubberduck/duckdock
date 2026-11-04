@@ -133,7 +133,8 @@ test("dispatcher tools: session_read read-only, session_start and factory_enqueu
   expect((await s.req("tools/call", { name: "session_start", arguments: { ticket: "ENG-1", agent: "codex", prompt: "fix it" } })).result.content[0].text).toBe("Started chat cd34 in workspace eng-1-fix. Your prompt could not be put there: session_message sends it; session_read follows it.");
   answer = () => ({ result: { key: "ENG-1", state: "proposed" } });
   expect((await s.req("tools/call", { name: "factory_enqueue", arguments: { key: "ENG-1", after: ["ENG-2"] } })).result.content[0].text).toBe("ENG-1 is proposed: it waits at the gate for the user's go.");
-  expect(calls.at(-1)).toMatchObject({ method: "factory.submit", params: { token: "tok", key: "ENG-1", after: ["ENG-2"] } });
+  expect(calls.at(-1)).toMatchObject({ method: "factory.submit" });
+  expect(calls.at(-1)!.params).toEqual({ token: "tok", key: "ENG-1" }); // its blockers are its ticket's links, never the agent's word
   await s.close();
 });
 
