@@ -984,6 +984,12 @@ export function createMockClient(): Client {
       fMove(i, "waiting-human", "stopped by the user");
       return Object.assign(i, { ask: null });
     },
+    // ENG-160's PR: two review rounds, the first's findings fixed but one; none for the rest (no PR this run)
+    "factory.reviews": (host, p) => p.key !== "ENG-160" ? [] : [
+      { round: 1, reviewer: "codex-reviewer", sha: "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678", verdict: "changes", ts: Date.now() - 30 * 60_000, changed: null, url: "https://github.com/me/demo/pull/48#pullrequestreview-1",
+        findings: [{ path: "src/export.ts", line: 41, text: "legacy_id is dropped from the header", status: "fixed", url: null }, { path: "src/export.test.ts", line: 12, text: "no test covers 10k rows", status: "open", url: null }] },
+      { round: 2, reviewer: "codex-reviewer", sha: "9c41d02aa1b2c3d4e5f60718293a4b5c6d7e8f90", verdict: "approve", ts: Date.now() - 10 * 60_000, changed: ["src/export.ts", "src/export.test.ts"], url: "https://github.com/me/demo/pull/48#pullrequestreview-2", findings: [] },
+    ],
     "factory.escape": (host, p) => {
       const i = fItems.find((x) => x.project === p.project && x.key === p.key);
       if (i?.state !== "merged") throw new Error(`${p.key} is not merged`);

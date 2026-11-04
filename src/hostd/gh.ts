@@ -1,5 +1,5 @@
 // GitHub through the host's `gh`: its own login, or GH_TOKEN in the host env. No token is read or sent here.
-import type { PrCheck, PullRequest } from "../protocol.ts";
+import type { FactoryReview, PrCheck, PullRequest } from "../protocol.ts";
 import { checkBranch, git, hasRef } from "./git.ts";
 import { runFile } from "./proc.ts";
 
@@ -52,6 +52,28 @@ export async function checkLog(cwd: string, url: string, env: Record<string, str
   const tail = out.split("\n").filter((l) => l.trim()).slice(-8).join("\n");
   if (!tail) throw new Error("gh printed no failed log");
   return tail;
+}
+
+// A PR's reviews and their threads (the first comment's review owns a thread), as factory.reviews' rounds less their
+// changed paths. ponytail: the first 50 reviews and 100 threads; page when a PR has more.
+const REVIEWS = "query($owner:String!,$name:String!,$n:Int!){repository(owner:$owner,name:$name){pullRequest(number:$n){"
+  + "reviews(first:50){nodes{id url state submittedAt author{login} commit{oid}}}"
+  + "reviewThreads(first:100){nodes{isResolved isOutdated path line originalLine comments(first:1){nodes{body url pullRequestReview{id}}}}}}}}";
+const VERDICT: Record<string, FactoryReview["verdict"]> = { APPROVED: "approve", CHANGES_REQUESTED: "changes", COMMENTED: "comment" };
+export function reviewRounds(j: any): Omit<FactoryReview, "changed">[] {
+  const pr = j?.data?.repository?.pullRequest, threads: any[] = pr?.reviewThreads?.nodes ?? [];
+  const sha = (x: unknown) => (typeof x === "string" && /^[0-9a-f]{40,64}$/.test(x) ? x : null);
+  return ((pr?.reviews?.nodes ?? []) as any[]).filter((r) => VERDICT[r.state]).sort((a, b) => String(a.submittedAt).localeCompare(String(b.submittedAt)))
+    .map((r, n) => ({
+      round: n + 1, reviewer: String(r.author?.login ?? "?"), sha: sha(r.commit?.oid), verdict: VERDICT[r.state]!, ts: Date.parse(r.submittedAt) || 0, url: web(r.url) ?? null,
+      findings: threads.filter((x) => x.comments?.nodes?.[0]?.pullRequestReview?.id === r.id).map((x) => ({
+        path: String(x.path ?? ""), line: typeof (x.line ?? x.originalLine) === "number" ? x.line ?? x.originalLine : null, text: String(x.comments.nodes[0].body ?? "").trim(),
+        status: x.isOutdated ? "fixed" as const : x.isResolved ? "declined" as const : "open" as const, url: web(x.comments.nodes[0].url) ?? null,
+      })),
+    }));
+}
+export async function prReviews(cwd: string, n: number, env: Record<string, string>) {
+  return reviewRounds(JSON.parse(await gh(cwd, ["api", "graphql", "-F", "owner={owner}", "-F", "name={repo}", "-F", `n=${n}`, "-f", `query=${REVIEWS}`], env)));
 }
 
 const REVIEW: Record<string, PullRequest["review"]> = { APPROVED: "approved", CHANGES_REQUESTED: "changes", REVIEW_REQUIRED: "required" };

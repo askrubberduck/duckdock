@@ -24,7 +24,7 @@ import { detailId, detailsOf, runningOf, strip, type RunLine } from "../client/r
 import { LABS, lastFile, PREFS, readBell, readLabs, readLoadout, readOpenLinks, readTrackers, TRACKERS, watchLoadout, writeLinks, writeLoadout } from "../client/prefs.ts";
 import { openState } from "../client/state.ts";
 import { synced } from "./synced.ts";
-import { briefOf, laneOf, useFactoryList } from "../client/lane.ts";
+import { briefOf, hasPr, laneOf, usePolled } from "../client/lane.ts";
 import { CardLine, needText, PinLine, PlanLine, TaskBox } from "./lane.tsx";
 import { CHECK_ROLE, MARK_LOOK, scriptState } from "../client/look.ts";
 import { createTickets, decomposeDraft, keyOf as ticketKey, slugOf, type Ticket, type Tickets, type TicketView } from "../tickets.ts";
@@ -287,7 +287,7 @@ function App({ client }: { client: Client }) {
   const nodes = useMemo(() => tree(cleared.events), [cleared.events]);
   // The chat's ticket lane (client/lane.ts): its factory item's run, polled while shown, and the tracker's reading.
   const laneKey = cur ? ticketKey(cur.session.workspace.branch) : undefined, laneDep = `${cur?.key}/${laneKey}`;
-  const [laneList, laneBump] = useFactoryList(cur && laneKey && cur.host.connected ? () => call(cur.host.name, "factory.list", { project: cur.session.workspace.projectId }) : undefined, laneDep);
+  const [laneList, laneBump] = usePolled(cur && laneKey && cur.host.connected ? () => call(cur.host.name, "factory.list", { project: cur.session.workspace.projectId }) : undefined, laneDep);
   const [laneView, setLaneView] = useState<{ dep: string; v: TicketView | null }>();
   useEffect(() => {
     if (!cur || !laneKey) return;
@@ -297,7 +297,10 @@ function App({ client }: { client: Client }) {
     return () => void (live = false);
   }, [laneDep]);
   const lv = laneView?.dep === laneDep ? laneView.v : null;
-  const lane = cur ? laneOf(cur.session, laneList, lv && { title: lv.ticket.title, body: lv.body, read: lv.fetchedAt }) : null;
+  const laneTicket = lv && { title: lv.ticket.title, body: lv.body, read: lv.fetchedAt };
+  const lane0 = cur ? laneOf(cur.session, laneList, laneTicket) : null, laneItem = lane0?.item;
+  const [laneReviews] = usePolled(cur && laneItem && lane0.mine && hasPr(laneItem, lane0.log) ? () => call(cur.host.name, "factory.reviews", { project: laneItem.project, key: laneItem.key }) : undefined, `${laneDep}/${laneItem?.run}`);
+  const lane = cur && laneReviews?.length ? laneOf(cur.session, laneList, laneTicket, "", laneReviews) : lane0;
   const briefSeq = lane && evs ? briefOf(lane, evs) : undefined; // folded: ▸ a line, a click or /expand opens it
   // Messages from other chats waiting for this chat's user (unsent to its agent) among the loaded events, marked.
   const unsent = useMemo(() => {
@@ -2133,8 +2136,8 @@ function App({ client }: { client: Client }) {
         {cur?.session.remote && <RemoteLine url={cur.session.remote} />}
         {cleared.hidden > 0 && <Click flexShrink={0} click={cleared.show}><text fg={C.dim} wrapMode="none">▸ {tn("chat.earlier", cleared.hidden)}</text></Click>}
         {lane?.task && <TaskBox lane={lane} width={mainW - 5} />}
-        {nodes.map((n, j) => <Fragment key={n.e.seq}>{lane?.cards.filter((c) => c.ts < n.e.ts && (!j || c.ts >= nodes[j - 1]!.e.ts)).map((c, m) => <CardLine key={`c${m}`} c={c} width={mainW - 5} />)}<box key={n.e.seq} id={`ev-${n.e.seq}`} flexShrink={0}>{n.e.seq === briefSeq && !open && !(opened.k === cur?.key && opened.seqs.has(n.e.seq)) ? <Click click={() => toggleStep(n.e.seq)}><text height={1} wrapMode="none" fg={C.dim}>▸ {t("lane.brief")}</text></Click> : <Entry n={n} pending={n.e === pending || n.e === quest || unsent.includes(n.e)} open={open || (opened.k === cur?.key && opened.seqs.has(n.e.seq))} syntax={syntax} width={mainW - 5} toggle={toggleStep} live={cur && (n.e.type === "tool_call" || n.e.type === "shell") ? outputOf(cur.key, n.e.id) : undefined} />}<Omitted n={n} dump={dump} /></box></Fragment>)}
-        {lane?.cards.filter((c) => !nodes.length || c.ts >= nodes.at(-1)!.e.ts).map((c, m) => <CardLine key={`c${m}`} c={c} width={mainW - 5} />)}
+        {nodes.map((n, j) => <Fragment key={n.e.seq}>{lane?.cards.filter((c) => c.ts < n.e.ts && (!j || c.ts >= nodes[j - 1]!.e.ts)).map((c, m) => <CardLine key={`c${m}`} c={c} width={mainW - 5} open={openLink} />)}<box key={n.e.seq} id={`ev-${n.e.seq}`} flexShrink={0}>{n.e.seq === briefSeq && !open && !(opened.k === cur?.key && opened.seqs.has(n.e.seq)) ? <Click click={() => toggleStep(n.e.seq)}><text height={1} wrapMode="none" fg={C.dim}>▸ {t("lane.brief")}</text></Click> : <Entry n={n} pending={n.e === pending || n.e === quest || unsent.includes(n.e)} open={open || (opened.k === cur?.key && opened.seqs.has(n.e.seq))} syntax={syntax} width={mainW - 5} toggle={toggleStep} live={cur && (n.e.type === "tool_call" || n.e.type === "shell") ? outputOf(cur.key, n.e.id) : undefined} />}<Omitted n={n} dump={dump} /></box></Fragment>)}
+        {lane?.cards.filter((c) => !nodes.length || c.ts >= nodes.at(-1)!.e.ts).map((c, m) => <CardLine key={`c${m}`} c={c} width={mainW - 5} open={openLink} />)}
         {lane?.pin.need && lane.pin.need.k !== "ask" && <text height={1} flexShrink={0} wrapMode="none" fg={C.accentText}>{cut(`▌${needText(lane.pin.need)}`, mainW - 14)}<span fg={C.dim}>{lane.pin.need.k === "watch" ? "" : `  ^a ${t("lane.answer")}`}</span></text>}
         {cur?.session.status === "working" && started && <Working from={received.get(`${cur.key}#${started.seq}`) ?? Math.min(Date.now(), started.ts)} turn={started.turn} step={evs && nowStep(evs, state.pending.get(cur.key))} width={mainW - 5} />}
       </scrollbox>

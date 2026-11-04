@@ -4,9 +4,9 @@ import { act, type ReactNode } from "react";
 import { createMockClient, mockTickets } from "../client/mock.ts";
 import { needOf } from "../client/lane.ts";
 import { state } from "../client/store.ts";
-import type { FactoryItem, Session } from "../protocol.ts";
+import type { FactoryItem, FactoryReview, Session } from "../protocol.ts";
 import { all, html } from "./factory-harness.tsx";
-import { laneFeed, LanePin, NeedCard, TaskCard, useLane, type Lane } from "./lane.tsx";
+import { EventCard, laneFeed, LanePin, NeedCard, TaskCard, useLane, type Lane } from "./lane.tsx";
 
 // useLane in OpenTUI's test renderer (as factory-harness), the lane read without a DOM.
 async function mount(client: never, s: Session) {
@@ -60,4 +60,20 @@ test("answering needs-you from the chat's card clears it in the chat and in the 
   const list = await mock.call("local", "factory.list", {}) as { items: FactoryItem[] };
   expect(list.items.filter((i) => needOf(i)).map((i) => i.key)).not.toContain("ENG-166");
   m.done();
+});
+
+test("a review round card lists its findings with file:line and status, and links the reviewer's conversation", async () => {
+  const mock = createMockClient();
+  const [r1, r2] = await mock.call("local", "factory.reviews", { project: "p1", key: "ENG-160" }) as FactoryReview[];
+  const h = html(<EventCard c={{ k: "review", ts: r1!.ts, r: r1! }} />); // an open finding: opened
+  expect(h).toContain("Review r1");
+  expect(h).toContain("codex-reviewer");
+  expect(h).toContain("CHANGES");
+  expect(h).toMatch(/fixed<\/span><span class="what">legacy_id is dropped from the header<\/span><span class="loc mono">src\/export.ts:41/);
+  expect(h).toMatch(/open<\/span><span class="what">no test covers 10k rows<\/span><span class="loc mono">src\/export.test.ts:12/);
+  expect(h).toContain('href="https://github.com/me/demo/pull/48#pullrequestreview-1"');
+  const h2 = html(<EventCard c={{ k: "review", ts: r2!.ts, r: r2! }} />); // all clear: one line
+  expect(h2).toContain("changed since r1: 2 files");
+  expect(h2).toContain("APPROVE");
+  expect(h2).not.toContain('class="eb"');
 });

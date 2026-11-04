@@ -738,6 +738,13 @@ export interface FactoryRoute { project: string; days: number; minN: number; aut
 // retired one left the prompt: harmed > helped with harmed >= 2, the human's reject or retire. source: the run it came from.
 export interface FactoryLesson { id: number; project: string; text: string; state: "proposed" | "active" | "retired"; helped: number; harmed: number; source: { key: string; run: number }; ts: number; updatedAt: number }
 export const MAX_LESSON = 500, MAX_LESSONS = 15; // a lesson's characters; active ones in a builder's prompt, the newest
+// A review round on the run's PR (factory.reviews): a GitHub review, oldest first, numbered from 1. reviewer: its
+// author's login; sha: the commit it reviewed; changed: the paths changed since the previous round's sha (null: the
+// first round, or git could not say). findings: its threads, each at path:line with its first comment (a reviewer's
+// text, untrusted) and status: fixed (the code it points at changed since: outdated), declined (resolved as it
+// stands), open. url: the review on GitHub, where the reviewer's conversation is.
+export interface ReviewFinding { path: string; line: number | null; text: string; status: "open" | "fixed" | "declined"; url: string | null }
+export interface FactoryReview { round: number; reviewer: string; sha: string | null; verdict: "approve" | "changes" | "comment"; ts: number; changed: string[] | null; findings: ReviewFinding[]; url: string | null }
 export interface FactoryLog { project: string; key: string; run: number; ts: number; from: FactoryState | null; to: FactoryState; reason: string | null }
 export type EffectiveSettings = HostSettings & ProjectSettings & { branchPrefix: string };
 export type SettingsSource = "duckdock" | "conductor" | "conductor.json" | null;
@@ -1119,6 +1126,8 @@ export interface Methods {
   "factory.enqueue": [{ project: string; key: string; prompt: string; kind?: FactoryKind; blockedBy?: string[]; acceptor?: "human"; agent?: AgentKind; model?: string }, FactoryItem];
   "factory.list": [{ project?: string }, { items: FactoryItem[]; log: FactoryLog[]; halted: string[]; paused: string[]; decisions: FactoryDecision[]; configured: Record<string, FactorySettings>; admission: Record<string, FactoryAdmission>; lessons: FactoryLesson[] }]; // configured: by project, its settings with the defaults; lessons: those proposed (the human's to approve); paused: projects whose autopass is paused (factory.resume); decisions: those pending (the human's) or under way; admission: by project with a watch model
   "factory.halt": [{ project: string; on: boolean }, {}];
+  // The review rounds on the PR of the item's current run (FactoryReview), from GitHub (cached a minute); none: no PR.
+  "factory.reviews": [{ project: string; key: string }, FactoryReview[]];
   "factory.resolve": [{ project: string; key: string; to: "queued" | "dropped" | "pr" }, FactoryItem];
   "factory.stop": [{ project: string; key: string }, FactoryItem];
   "factory.escape": [{ project: string; key: string; reason: string }, FactoryItem];

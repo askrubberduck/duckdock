@@ -2,13 +2,13 @@
 // first in the transcript, this run's events one line each, the plan line above the prompt. ^a answers the needs-you
 // (main.tsx laneAnswer).
 import type { ReactNode } from "react";
-import { type Card, type LaneData, type Need, type Pip, pipText } from "../client/lane.ts";
+import { type Card, type LaneData, type Need, opens, type Pip, pipText } from "../client/lane.ts";
 import { fmtTime } from "../client/look.ts";
 import { TODO_GLYPH, todoCount } from "../client/steps.ts";
 import { t } from "../i18n/index.ts";
 import type { TodoItem } from "../protocol.ts";
 import { cut } from "./keys.ts";
-import { C } from "./views.tsx";
+import { C, Click } from "./views.tsx";
 
 const PIP_FG: Record<Pip, string> = { done: C.ok, cur: C.accent, fail: C.err, held: C.accent, "": C.dim };
 export const needText = (n: Need) =>
@@ -61,17 +61,28 @@ const cardText = (c: Card): [ReactNode, string] => {
     case "pr": return [<span fg={C.accent}>⇡</span>, `${t("lane.card.pr")}${c.url ? ` ${c.url}` : ""}`];
     case "merged": return [<span fg={C.ok}>✓</span>, `${t("lane.card.merged")}${c.sha ? ` ${c.sha.slice(0, 7)}` : ""}`];
     case "closed": return [<span fg={C.err}>✗</span>, t("lane.card.closed")];
+    case "review": {
+      const r = c.r, n = (s: string) => r.findings.filter((f) => f.status === s).length;
+      return [<span fg={r.verdict === "approve" ? C.ok : r.verdict === "changes" ? C.err : C.accent}>{`r${r.round}`}</span>,
+        [t("lane.card.review", { round: r.round }), r.reviewer, r.sha?.slice(0, 7), r.changed && t("lane.review.changed", { prev: r.round - 1, n: r.changed.length }),
+          t(`lane.verdict.${r.verdict}`), ...(["fixed", "open", "declined"] as const).flatMap((s) => (n(s) ? [`${n(s)} ${t(`lane.find.${s}`)}`] : [])), r.url && `↗ ${t("lane.review.chat")}`].filter(Boolean).join(" · ")];
+    }
     default: return [<span fg={C.ok}>✓</span>, t(`lane.card.${c.k}`)];
   }
 };
-// One line; a failed criterion opens it: each failed one under it with its evidence (lane.ts opens).
-export function CardLine({ c, width }: { c: Card; width: number }) {
+// One line; a failed criterion or a review round's open finding opens it: each under it (lane.ts opens). A click on a
+// review round opens the reviewer's conversation (open: the review's URL).
+const FIND_FG = { open: C.accentText, fixed: C.ok, declined: C.dim } as const;
+export function CardLine({ c, width, open }: { c: Card; width: number; open?: (url: string) => void }) {
   const [glyph, text] = cardText(c), at = fmtTime(c.ts);
   const failed = c.k === "inspect" && !c.pass ? c.v?.criteria.filter((x) => !x.pass) ?? [] : [];
-  return <box flexDirection="column" flexShrink={0}>
+  const finds = c.k === "review" && opens(c) ? c.r.findings : [];
+  const url = c.k === "review" ? c.r.url : null;
+  return <Click flexDirection="column" flexShrink={0} click={() => url && open?.(url)}>
     <text height={1} flexShrink={0} wrapMode="none" fg={C.text}>{glyph} {cut(text, width - at.length - 4)}<span fg={C.dim}>{` ${at}`}</span></text>
     {failed.map((x) => <text key={x.id} flexShrink={0} fg={C.dim}>  └ <span fg={C.err}>✗</span> <span fg={C.text}>{x.text}</span>{x.evidence ? ` — ${x.evidence}` : ""}</text>)}
-  </box>;
+    {finds.map((f, n) => <text key={`f${n}`} flexShrink={0} wrapMode="none" fg={C.dim}>  └ <span fg={FIND_FG[f.status]}>{t(`lane.find.${f.status}`)}</span> <span fg={C.accentText}>{`${f.path}${f.line !== null ? `:${f.line}` : ""}`}</span> <span fg={C.text}>{cut(f.text, Math.max(10, width - f.path.length - 20))}</span></text>)}
+  </Click>;
 }
 
 // plan ▰▰▰▱▱ 3/5 the item in progress

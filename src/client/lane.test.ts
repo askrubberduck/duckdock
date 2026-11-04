@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import type { FactoryItem, FactoryLog, FactoryVerdict, Session } from "../protocol.ts";
-import { cardsOf, laneOf, needOf, pipsOf, taskOf } from "./lane.ts";
+import type { FactoryItem, FactoryLog, FactoryReview, FactoryVerdict, Session } from "../protocol.ts";
+import { cardsOf, hasPr, laneOf, needOf, opens, pipsOf, taskOf } from "./lane.ts";
 
 const item = (o: Partial<FactoryItem> = {}): FactoryItem => ({
   project: "p1", key: "DD-29", state: "working", kind: "code", result: null, prompt: "DD-29: Flakes under load\n\nFix them.\n\n## Acceptance criteria\n- two runs green\n- no timeout above 5 s",
@@ -69,4 +69,14 @@ test("pips: parked where it stopped, merged held, kept done", () => {
   expect(pipsOf(item({ state: "waiting-human" }), l)).toEqual(["done", "done", "fail", "", "", "", "", ""]);
   expect(pipsOf(item({ state: "merged" }), [])).toEqual(["done", "done", "done", "done", "done", "done", "done", "held"]);
   expect(pipsOf(item({ state: "kept" }), []).every((p) => p === "done")).toBe(true);
+});
+
+test("cards: the run's review rounds by time, one with an open finding opened", () => {
+  const r = (round: number, ts: number, status: "open" | "fixed"): FactoryReview => ({ round, reviewer: "codex", sha: null, verdict: status === "open" ? "changes" : "approve", ts, changed: null, url: null,
+    findings: [{ path: "src/a.ts", line: 3, text: "x", status, url: null }] });
+  const cs = cardsOf(item({ state: "pr" }), [log(2, 10, "inspecting", "pr", "https://github.com/me/x/pull/9")], [r(2, 30, "fixed"), r(1, 20, "open")]);
+  expect(cs.map((c) => [c.k, c.ts])).toEqual([["inspect", 10], ["pr", 10], ["review", 20], ["review", 30]]);
+  expect(cs.filter((c) => c.k === "review").map(opens)).toEqual([true, false]);
+  expect(hasPr(item(), [log(2, 10, "inspecting", "pr", "https://github.com/me/x/pull/9")])).toBe(true);
+  expect(hasPr(item(), [log(1, 10, "inspecting", "pr", "https://github.com/me/x/pull/1")])).toBe(false); // another run's
 });

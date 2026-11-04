@@ -2,7 +2,7 @@
 // one its workspace branch names), the stage pips, what needs the human, the task card and this run's event cards.
 // Built from factory.list and the ticket; nothing here calls anything.
 import { useEffect, useState } from "react";
-import type { FactoryItem, FactoryLog, FactoryState, FactoryVerdict, Session } from "../protocol.ts";
+import type { FactoryItem, FactoryLog, FactoryReview, FactoryState, FactoryVerdict, Session } from "../protocol.ts";
 import { acceptanceOf, keyOf } from "../tickets.ts";
 
 // The stations: in · build · check · inspect · review · PR · merge · release (held). review: no data yet, never lit.
@@ -87,8 +87,10 @@ export type Card =
   | { k: "parked"; ts: number; why: string; paths?: string }
   | { k: "pr"; ts: number; url: string | null }
   | { k: "merged" | "closed"; ts: number; sha: string | null }
-  | { k: "delivered" | "accepted"; ts: number };
-export function cardsOf(i: FactoryItem, log: FactoryLog[]): Card[] {
+  | { k: "delivered" | "accepted"; ts: number }
+  | { k: "review"; ts: number; r: FactoryReview }; // a review round on the run's PR (factory.reviews)
+// reviews: the run's PR's rounds (factory.reviews), each a card at its time.
+export function cardsOf(i: FactoryItem, log: FactoryLog[], reviews: FactoryReview[] = []): Card[] {
   const out: Card[] = [];
   for (const l of runLog(i, log)) {
     if (l.from === "inspecting" && l.to === "working" && l.reason?.startsWith("check failed")) out.push({ k: "check", ts: l.ts, why: l.reason });
@@ -103,10 +105,10 @@ export function cardsOf(i: FactoryItem, log: FactoryLog[]): Card[] {
   }
   const v = i.verdict?.run === i.run ? i.verdict : undefined, last = out.findLast((c) => c.k === "inspect");
   if (v && last?.k === "inspect" && last.pass === v.pass) last.v = v;
-  return out;
+  return [...out, ...reviews.map((r): Card => ({ k: "review", ts: r.ts, r }))].sort((a, b) => a.ts - b.ts);
 }
-// A card opens by itself on a failed criterion (or a fail with no verdict to show).
-export const opens = (c: Card) => (c.k === "inspect" && !c.pass) || c.k === "check" || c.k === "parked";
+// A card opens by itself on a failed criterion (or a fail with no verdict to show), a review round on an open finding.
+export const opens = (c: Card) => (c.k === "inspect" && !c.pass) || c.k === "check" || c.k === "parked" || (c.k === "review" && c.r.findings.some((f) => f.status === "open"));
 
 // The pin: the ticket at a glance.
 export interface Pin { key: string; title: string; pips: Pip[] | null; criteria: { pass: number; n: number } | null; blockers: string[]; need: Need | null }
@@ -127,20 +129,21 @@ export const pipText = (ps: Pip[]) => ps.map((p) => ({ done: "●", cur: "◉", 
 // The chat's lane from its project's factory.list (null: not come yet) and the tracker's reading of the ticket (null:
 // none); null when the chat belongs to no ticket. title: the tracker listing's, for a chat with neither.
 export interface LaneData { pin: Pin; task: Task | null; cards: Card[]; item?: FactoryItem; log: FactoryLog[]; mine: boolean }
-export function laneOf(s: Pick<Session, "id" | "workspace">, fl: { items: FactoryItem[]; log: FactoryLog[] } | null, ticket: { title: string; body: string; read: number } | null, title = ""): LaneData | null {
+export function laneOf(s: Pick<Session, "id" | "workspace">, fl: { items: FactoryItem[]; log: FactoryLog[] } | null, ticket: { title: string; body: string; read: number } | null, title = "", reviews: FactoryReview[] = []): LaneData | null {
   const key = keyOf(s.workspace.branch);
   if (!key) return null;
   const items = fl?.items ?? [], log = fl?.log ?? [], item = itemOf(items, s), mine = !!item && runsIt(item, s);
   // an open blocker: not landed on this line (one off it is the tracker's to say; hostd keeps the item blocked)
   const live = (k: string) => { const b = items.find((x) => x.key === k); return !b || !["merged", "kept", "accepted"].includes(b.state); };
   const name = (item && taskOf(key, null, item, log)?.title) || ticket?.title || title;
-  return { pin: pinOf(item?.key ?? key, name, item, log, live), task: taskOf(key, ticket, item, log, mine || !ticket), cards: item && mine ? cardsOf(item, log) : [], item, log, mine };
+  return { pin: pinOf(item?.key ?? key, name, item, log, live), task: taskOf(key, ticket, item, log, mine || !ticket), cards: item && mine ? cardsOf(item, log, reviews) : [], item, log, mine };
 }
 
-// factory.list of the chat's project, every POLL_MS while the chat shows a ticket, and again on bump (after an answer).
+// What get gives, every LANE_POLL_MS while get is set (factory.list of the chat's project; its run's reviews, hostd
+// caching them a minute), and again on bump (after an answer). dep: whose; another's never shows.
 export const LANE_POLL_MS = 3000;
-export function useFactoryList(get: (() => Promise<{ items: FactoryItem[]; log: FactoryLog[] }>) | undefined, dep: string): [{ items: FactoryItem[]; log: FactoryLog[] } | null, () => void] {
-  const [got, setGot] = useState<{ dep: string; v: { items: FactoryItem[]; log: FactoryLog[] } } | null>(null); // another chat's never shows
+export function usePolled<T>(get: (() => Promise<T>) | undefined, dep: string): [T | null, () => void] {
+  const [got, setGot] = useState<{ dep: string; v: T } | null>(null);
   const [n, setN] = useState(0);
   useEffect(() => {
     if (!get) return;
@@ -152,6 +155,8 @@ export function useFactoryList(get: (() => Promise<{ items: FactoryItem[]; log: 
   }, [dep, n, !get]);
   return [got?.dep === dep ? got.v : null, () => setN((x) => x + 1)];
 }
+// A run with a PR: its log moved it to pr with the URL.
+export const hasPr = (i: FactoryItem | undefined, log: FactoryLog[]) => !!i && runLog(i, log).some((l) => l.to === "pr" && l.reason?.startsWith("https://"));
 
 // The run's brief to the builder: its first user message, hostd's instructions around the prompt (its first line in
 // it), shown folded under the task card. undefined: the chat runs no item, or that message is not loaded.

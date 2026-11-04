@@ -1,14 +1,14 @@
 /** @jsxImportSource react */
 // The ticket lane in a chat (DD-41, client/lane.ts): the pin under the chat bar, the task card heading the feed, this
 // run's event cards in it, the needs-you card with its answer, and the compact lane on the right panel's Ticket tab.
-// factory.list of the chat's project is read while the chat shows a ticket (lane.ts useFactoryList); an answer goes
+// factory.list of the chat's project is read while the chat shows a ticket (lane.ts usePolled), and its run's review rounds once it has a PR; an answer goes
 // to the same hostd call the Factory screen makes, so it clears there too.
 import { type ReactNode, useState } from "react";
-import { briefOf, type Card, type LaneData, laneOf, type Need, opens, type Pin, type Pip, STATIONS, type Task, useFactoryList } from "../client/lane.ts";
+import { briefOf, type Card, hasPr, type LaneData, laneOf, type Need, opens, type Pin, type Pip, STATIONS, type Task, usePolled } from "../client/lane.ts";
 import { fmtTime, fullTime } from "../client/look.ts";
 import { notify } from "../client/store.ts";
 import { t } from "../i18n/index.ts";
-import type { FactoryItem, Session, SessionEvent } from "../protocol.ts";
+import type { FactoryItem, FactoryReview, Session, SessionEvent } from "../protocol.ts";
 import { keyOf, type Ticket } from "../tickets.ts";
 import { Markdown } from "./markdown.tsx";
 import type { Client } from "./modals.tsx";
@@ -22,9 +22,13 @@ export type Lane = LaneData & { act: Act; subtasks: Ticket[] }; // subtasks: the
 // The chat's lane, or null when it belongs to no ticket. title: the tracker listing's, when the chat has no item.
 export function useLane(client: Client, host: string, s: Session | undefined, opts: { origin?: string; tracker: boolean; title?: string }): Lane | null {
   const key = s && keyOf(s.workspace.branch);
-  const [fl, bump] = useFactoryList(s && key ? () => client.call(host, "factory.list", { project: s.workspace.projectId }) : undefined, `${host}/${s?.id}/${key}`);
+  const dep = `${host}/${s?.id}/${key}`;
+  const [fl, bump] = usePolled(s && key ? () => client.call(host, "factory.list", { project: s.workspace.projectId }) : undefined, dep);
   const [view] = useLoad(() => (key && opts.tracker ? client.tickets.view(key, opts.origin) : Promise.resolve(null)), [key, opts.tracker]);
-  const d = s && laneOf(s, fl, view ? { title: view.ticket.title, body: view.body, read: view.fetchedAt } : null, opts.title);
+  const ticket = view ? { title: view.ticket.title, body: view.body, read: view.fetchedAt } : null;
+  const d0 = s && laneOf(s, fl, ticket, opts.title), i = d0?.item;
+  const [reviews] = usePolled(i && d0.mine && hasPr(i, d0.log) ? () => client.call(host, "factory.reviews", { project: i.project, key: i.key }) : undefined, `${dep}/${i?.run}`);
+  const d = s && (reviews?.length ? laneOf(s, fl, ticket, opts.title, reviews) : d0);
   if (!d) return null;
   const act: Act = (method, p) => void client.call(host, method, { project: d.item!.project, key: d.item!.key, ...p } as never)
     .then(bump, (e: Error) => notify(msg(e), "error"));
@@ -87,10 +91,14 @@ const head = (c: Card): [string, string, ReactNode] => {
     case "pr": return ["mid", "⇡", t("lane.card.pr")];
     case "merged": return ["ok", "✓", <>{t("lane.card.merged")}{c.sha && <span className="dim mono"> · {c.sha.slice(0, 7)}</span>}</>];
     case "closed": return ["no", "✗", t("lane.card.closed")];
-    default: return ["ok", "✓", t(`lane.card.${c.k}`)];
+    case "review": return [c.r.verdict === "approve" ? "ok" : c.r.verdict === "changes" ? "no" : "mid", `r${c.r.round}`, <>{t("lane.card.review", { round: c.r.round })}<span className="dim"> · {reviewLine(c.r)}</span></>];
+    default: return ["ok", "✓", t(`lane.card.${c.k as "delivered" | "accepted"}`)];
   }
 };
-// One line; a failed criterion or a fail's why opens it.
+// A round's line: reviewer · sha · what changed since the last round · fixed/open/declined counts.
+const reviewLine = (r: FactoryReview) => [r.reviewer, r.sha?.slice(0, 7), r.changed && t("lane.review.changed", { prev: r.round - 1, n: r.changed.length }),
+  ...(["fixed", "open", "declined"] as const).flatMap((s) => { const n = r.findings.filter((f) => f.status === s).length; return n ? [`${n} ${t(`lane.find.${s}`)}`] : []; })].filter(Boolean).join(" · ");
+// One line; a failed criterion, a fail's why or an open finding opens it.
 export function EventCard({ c }: { c: Card }) {
   const [open, setOpen] = useState(opens(c));
   const [cls, ic, what] = head(c);
@@ -98,11 +106,16 @@ export function EventCard({ c }: { c: Card }) {
       <ul className="crit">{c.v.criteria.filter((x) => open && (!x.pass || !c.pass)).map((x) => <li key={x.id} data-pass={x.pass}><Mark pass={x.pass} /><span>{x.text}{x.evidence && <span className="why">{x.evidence}</span>}</span></li>)}</ul>
       {c.v.notes.trim() && <pre className="small">{c.v.notes}</pre>}
     </> : c.why)
-    : c.k === "check" || c.k === "parked" ? <pre className="small">{c.why}</pre> : null;
+    : c.k === "check" || c.k === "parked" ? <pre className="small">{c.why}</pre>
+    : c.k === "review" ? <>
+      {c.r.findings.map((f, n) => <div key={n} className="find" data-status={f.status}><span className={`lane-tag ${f.status}`}>{t(`lane.find.${f.status}`)}</span><span className="what">{f.text}</span><span className="loc mono">{f.path}{f.line !== null ? `:${f.line}` : ""}</span></div>)}
+      {c.r.url && <a className="small" href={c.r.url} target="_blank" rel="noreferrer">{t("lane.review.chat")} ↗</a>}
+    </> : null;
   return (
     <div className="ecard" data-card={c.k}>
       <button className="eh ghost" aria-expanded={body ? open : undefined} onClick={() => body && setOpen(!open)}>
         <span className={`ic ${cls}`}>{ic}</span><b>{what}</b><span className="grow" />
+        {c.k === "review" && <span className={`lane-tag ${c.r.verdict === "approve" ? "fixed" : c.r.verdict === "changes" ? "err" : ""}`}>{t(`lane.verdict.${c.r.verdict}`)}</span>}
         {c.k === "pr" && c.url && <a href={c.url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>{c.url.replace(/^https:\/\/github\.com\//, "")}</a>}
         <span className="dim" title={fullTime(c.ts)}>{fmtTime(c.ts)}</span>
       </button>
@@ -157,9 +170,12 @@ export function LaneSide({ lane, page }: { lane: Lane; page?: () => void }) {
       {runs.length > 0 && <ul className="rail">
         {runs.map((r) => {
           const l = last(r)!, cur = r === i!.run;
-          return <li key={r} className={cur ? (lane.pin.need ? "x" : "c") : "d"} data-run={r}>
+          const li = <li key={r} className={cur ? (lane.pin.need ? "x" : "c") : "d"} data-run={r}>
             <b>{t("lane.run", { n: r })}</b> <span className="dim">{t(`factory.state.${l.to}`)}{cur && lane.mine ? ` · ${t("lane.thisChat")}` : ""}</span>
           </li>;
+          // this run's review rounds under it
+          return [li, ...(cur ? lane.cards.flatMap((c) => c.k === "review" ? [<li key={`r${r}-${c.r.round}`} className={c.r.verdict === "approve" ? "d" : c.r.verdict === "changes" ? "x" : "c"} data-review={c.r.round}>
+            <b>{t("lane.card.review", { round: c.r.round })}</b> <span className="dim">{t(`lane.verdict.${c.r.verdict}`)} · {reviewLine(c.r)}</span></li>] : []) : [])];
         })}
       </ul>}
       {lane.subtasks.length > 0 && <>
