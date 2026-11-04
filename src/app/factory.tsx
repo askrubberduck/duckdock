@@ -29,8 +29,8 @@ import { ago, state } from "../client/store.ts";
 import { acceptanceOf, draftOf, type Ticket, type TicketView } from "../tickets.ts";
 import { FACTORY_KINDS, MAX_LESSON, WATCH_MODEL, type FactoryDecision, type FactoryItem, type FactoryLesson, type FactoryKind, type FactoryMetrics, type FactoryRoute, type FactoryRouteModel, type FactorySettings, type Result, type Session } from "../protocol.ts";
 import { kindName, t } from "../i18n/index.ts";
-import { headOf, laneOf, laneOrder, needsHuman, needWhy, pipsOf, RUNNING, standing, titleOf, usd } from "../client/lane.ts";
-import { LineQuestion, QuestionCard } from "./chat.tsx";
+import { headOf, laneOf, laneOrder, needsHuman, needWhy, pipsOf, RUNNING, standing, titleOf } from "../client/lane.ts";
+import { AskCard, Dispute, LineQuestion, QuestionCard, Spent, StatePip, Verdict } from "./chat.tsx";
 import { links, Markdown } from "./markdown.tsx";
 import { kbd, letter } from "./keys.ts";
 import { msg } from "./settings.tsx";
@@ -62,16 +62,10 @@ const kindsFor = (c?: FactorySettings) => [...FACTORY_KINDS, ...Object.keys(c?.k
 const Kind = ({ i }: { i: FactoryItem }) => <span className="fac-kind">{kindName(i.kind)}</span>;
 // "ENG-1, eng-2 ENG-3": the keys, upper case.
 const keysOf = (s: string) => s.split(/[\s,]+/).filter(Boolean).map((k) => k.toUpperCase());
-// The run's latest inspection: its score, its inspector chat's agent and model, each criterion with its evidence and
-// the notes (the inspector's text, untrusted: shown, never run).
-const Verdict = ({ v, by, open }: { v: NonNullable<FactoryItem["verdict"]>; by?: Session; open?: boolean }) => {
-  const k = v.criteria.filter((c) => c.pass).length;
-  return <details className="fac-verdict" data-verdict={`${k}/${v.criteria.length}`} data-pass={v.pass} open={open}>
-    <summary>{t("factory.verdict", { k, n: v.criteria.length })}{by && <span className="dim"> · {t("factory.inspectedBy", { who: `${by.agent} ${by.model ?? t("common.default")}` })}</span>}</summary>
-    <ul>{v.criteria.map((c) => <li key={c.id} data-pass={c.pass}><b>{c.pass ? "✓" : "✗"}</b> {c.text}{c.evidence && <pre>{c.evidence}</pre>}</li>)}</ul>
-    {v.notes.trim() && <pre>{v.notes}</pre>}
-  </details>;
-};
+// The run's latest inspection, with its inspector chat's agent and model.
+const ItemVerdict = ({ v, by, open }: { v: NonNullable<FactoryItem["verdict"]>; by?: Session; open?: boolean }) =>
+  <Verdict criteria={v.criteria} notes={v.notes} by={by && `${by.agent} ${by.model ?? t("common.default")}`} open={open} />;
+const roleOf = (a: string) => a.replace(/^role(\+report)?:/, "");
 // The watch of the same family as the product (claude, its only agent): no independent check.
 const sameFamily = (c?: FactorySettings) => { const m = c?.product && c.watch?.model ? WATCH_MODEL.exec(c.watch.model) : null; return !!m && (m[1] === "claude" || /claude|anthropic/i.test(m[3] ?? "")); };
 const watchLine = (d: FactoryDecision) => d.watch && t("factory.watchSaid", { answer: d.watch.answer, p: pct(d.watch.p), point: t(`factory.point.${d.watch.point as "journal" | "goal" | "limits" | "loop"}`), reason: d.watch.reason });
@@ -135,7 +129,7 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, openTic
 
   // Needs you: one entry per lost admission, proposed lesson, pending decision and waiting item; why it is here, its body.
   const where = (p: P) => `${p.name} · ${p.host}`;
-  const inbox: { k: string; row: string; key: string; kind?: string; where: string; ts?: number; why: string; attr: Record<string, string | number>; body: () => ReactNode }[] = [
+  const inbox: { k: string; item?: FactoryItem; row: string; key: string; kind?: string; where: string; ts?: number; why: string; attr: Record<string, string | number>; body: () => ReactNode }[] = [
     ...lost.map((p) => ({ k: `${p.host}/${p.id}/admission`, row: `admission:${p.id}`, key: p.name, where: p.host, attr: { "data-admission": p.id },
       why: t("factory.admissionLost", { agree: p.admission!.eval?.agree ?? 0, n: p.admission!.eval?.n ?? 0, model: p.admission!.model }),
       body: () => <div className="fac-acts"><button className="sm primary" onClick={prim(() => act(client.call(p.host, "factory.watch_eval", { project: p.id })))}>{t("factory.evalAgain")}</button></div> })),
@@ -143,43 +137,36 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, openTic
       body: () => lessonActs(client, p.host, l, act, notes[`${p.host}/L${l.id}`] ?? l.text, (v) => setNotes((n) => ({ ...n, [`${p.host}/L${l.id}`]: v })), prim) })),
     ...ruling.map(({ p, d }) => ({ k: `${p.host}/${d.id}`, row: `decision:${d.id}`, key: d.key, where: where(p), ts: d.ts, attr: { "data-decision": d.id },
       why: `${t(`factory.ask.${d.outcome as "confirm" | "blocked" | "unsure" | "escalated"}`, { verdict: d.verdict ?? "", role: d.by.replace(/^product:/, "") })}${d.revises ? ` · ${t("factory.revises", { id: d.revises })}` : ""}`,
-      body: () => <>
+      body: () => <AskCard head={t(`factory.ask.${d.outcome as "confirm" | "blocked" | "unsure" | "escalated"}`, { verdict: d.verdict ?? "", role: d.by.replace(/^product:/, "") })} done={d.outcome === "escalated"}
+        foot={d.outcome !== "escalated" && <>
+          <button className="sm primary" onClick={prim(() => act(client.call(p.host, "factory.confirm", { project: p.id, decision: d.id, ok: true })))}>{t("factory.confirm")}</button>
+          <button className="sm" onClick={() => act(client.call(p.host, "factory.confirm", { project: p.id, decision: d.id, ok: false }))}>{t("factory.rejectDecision")}</button>
+        </>}>
         <div>{d.reason}</div>
         {d.text && <pre className="small">{d.text}</pre>}
         {d.watch && <div className="dim small">{watchLine(d)}</div>}
-        {d.outcome !== "escalated" && <div className="fac-acts">
-          <button className="sm primary" onClick={prim(() => act(client.call(p.host, "factory.confirm", { project: p.id, decision: d.id, ok: true })))}>{t("factory.confirm")}</button>
-          <button className="sm" onClick={() => act(client.call(p.host, "factory.confirm", { project: p.id, decision: d.id, ok: false }))}>{t("factory.rejectDecision")}</button>
-        </div>}
-      </> })),
-    ...needs.map(({ p, i, k }) => ({ k, row: `need:${i.key}`, key: i.key, kind: i.kind, where: where(p), ts: i.updatedAt, attr: { "data-need": i.key },
+      </AskCard> })),
+    ...needs.map(({ p, i, k }) => ({ k, item: i, row: `need:${i.key}`, key: i.key, kind: i.kind, where: where(p), ts: i.updatedAt, attr: { "data-need": i.key },
       why: needWhy(i),
       body: () => { const chat = chatOf(p.host, i); return <>
-        {i.state === "delivered" && <>
-          <div className="fac-quote"><span className="fac-untrusted">{t("factory.doc")}</span><div className="fac-doc"><Markdown text={i.result ?? ""} /></div></div>
-          <div className="fac-acts">
-            <input aria-label={t("factory.rejectNote")} placeholder={t("factory.rejectNote")} {...note(k)} />
-            {(["accept", "reject"] as const).map((v) => {
-              const f = () => act(client.call(p.host, "factory.accept", { project: p.id, key: i.key, verdict: v, ...(notes[k]?.trim() && { note: notes[k] }) }).then(clear(k)));
-              return <button key={v} className={v === "accept" ? "sm primary" : "sm"} onClick={v === "accept" ? prim(f) : f}>{t(`factory.${v}`)}</button>;
-            })}
-          </div>
-        </>}
-        {i.report && <>
-          <div className="fac-quote"><span className="fac-untrusted">{t("factory.doc")}</span><div className="fac-doc"><Markdown text={i.result ?? ""} /></div></div>
-          <div className="fac-acts"><button className="sm primary" onClick={prim(() => act(client.call(p.host, "factory.accept", { project: p.id, key: i.key, verdict: "seen" })))}>{t("factory.seen")}</button></div>
-        </>}
-        {i.dispute && !i.dispute.product && <>
-          <div className="fac-quote"><span className="fac-untrusted">{t("factory.dispute", { id: i.dispute.criterion, text: i.dispute.text })}</span><pre>{i.dispute.why}</pre></div>
-          <div className="fac-quote"><span className="fac-untrusted">{t("factory.evidence")}</span><pre>{i.dispute.evidence}</pre></div>
-          <div className="fac-acts">
-            <input aria-label={t("factory.disputeNote")} placeholder={t("factory.disputeNote")} {...note(k)} />
-            {(["keep", "drop"] as const).map((v) => {
-              const f = () => act(client.call(p.host, "factory.dispute", { project: p.id, key: i.key, verdict: v, ...(notes[k]?.trim() && { note: notes[k] }) }).then(clear(k)));
-              return <button key={v} className={v === "keep" ? "sm primary" : "sm"} onClick={v === "keep" ? prim(f) : f}>{t(v === "keep" ? "factory.keep" : "factory.dropCriterion")}</button>;
-            })}
-          </div>
-        </>}
+        {i.state === "delivered" && <AskCard head={t("factory.delivered")} foot={<>
+          <input aria-label={t("factory.rejectNote")} placeholder={t("factory.rejectNote")} {...note(k)} />
+          {(["accept", "reject"] as const).map((v) => {
+            const f = () => act(client.call(p.host, "factory.accept", { project: p.id, key: i.key, verdict: v, ...(notes[k]?.trim() && { note: notes[k] }) }).then(clear(k)));
+            return <button key={v} className={v === "accept" ? "sm primary" : "sm"} onClick={v === "accept" ? prim(f) : f}>{t(`factory.${v}`)}</button>;
+          })}
+        </>}><div><span className="fac-untrusted">{t("factory.doc")}</span><div className="fac-doc"><Markdown text={i.result ?? ""} /></div></div></AskCard>}
+        {i.report && <AskCard head={t("factory.report", { role: roleOf(i.acceptedBy ?? "") })}
+          foot={<button className="sm primary" onClick={prim(() => act(client.call(p.host, "factory.accept", { project: p.id, key: i.key, verdict: "seen" })))}>{t("factory.seen")}</button>}>
+          <div><span className="fac-untrusted">{t("factory.doc")}</span><div className="fac-doc"><Markdown text={i.result ?? ""} /></div></div>
+        </AskCard>}
+        {i.dispute && !i.dispute.product && <Dispute criterion={i.dispute.criterion} text={i.dispute.text} why={i.dispute.why} evidence={i.dispute.evidence} live foot={<>
+          <input aria-label={t("factory.disputeNote")} placeholder={t("factory.disputeNote")} {...note(k)} />
+          {(["keep", "drop"] as const).map((v) => {
+            const f = () => act(client.call(p.host, "factory.dispute", { project: p.id, key: i.key, verdict: v, ...(notes[k]?.trim() && { note: notes[k] }) }).then(clear(k)));
+            return <button key={v} className={v === "keep" ? "sm primary" : "sm"} onClick={v === "keep" ? prim(f) : f}>{t(v === "keep" ? "factory.keep" : "factory.dropCriterion")}</button>;
+          })}
+        </>} />}
         {i.asking?.to === "human" && !i.asking.product && <LineQuestion key={`${k}/${i.asking.ts}`} to="human" question={i.asking.question} unanswered={i.asking.unanswered}
           live={!i.asking.answered} sent={i.asking.answered} prim={prim}
           answer={i.asking.answered ? undefined : (text) => { // the card's the call itself (refused: its text stays), the error shown aside
@@ -187,7 +174,7 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, openTic
             void act(a);
             return a;
           }} />}
-        {i.verdict && <Verdict v={i.verdict} by={chatOf(p.host, i, i.inspector)} open />}
+        {i.verdict && <ItemVerdict v={i.verdict} by={chatOf(p.host, i, i.inspector)} open />}
         {i.ask && i.session && <QuestionCard key={`${i.session}/${i.ask.id}`} q={{ type: "question", id: i.ask.id, questions: i.ask.questions, session: i.session, seq: 0, ts: i.ask.ts }}
           answer={(answers) => act(client.call(p.host, "session.answer", { session: i.session!, id: i.ask!.id, answers }))} />}
         <div className="fac-acts">
@@ -239,8 +226,8 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, openTic
         <td className="mono">{i.key}{i.run > 1 ? <span className="dim">#{i.run}</span> : null}</td>
         <td>{i.kind !== "code" && <><Kind i={i} /> </>}{opens ? <button className="fac-open" onClick={opens}>{titleOf(i)}</button> : titleOf(i)}{i.parent && <span className="dim"> · {t("factory.lane.sub", { key: i.parent })}</span>}</td>
         <td><Pips i={i} /></td>
-        <td title={s.text}><span className={`fac-why ${s.tone}`}>{s.text}</span>{link && <button className="link small" title={link} onClick={() => links.open(link)}> <Icon name="arrowUpRight" size={12} /></button>}</td>
-        <td className="mono">{usd(i.costUsd)}</td>
+        <td title={s.text}><StatePip state={i.state} /> <span className={`fac-why ${s.tone}`}>{s.text}</span>{link && <button className="link small" title={link} onClick={() => links.open(link)}> <Icon name="arrowUpRight" size={12} /></button>}</td>
+        <td>{i.turns || i.costUsd ? <Spent turns={i.turns} cost={i.costUsd} /> : <span className="spent">—</span>}</td>
         <td>
           {needK.has(k) && <button className="sm primary" aria-expanded={!!open} onClick={() => setAnswering(open ? "" : k)}>{t("factory.lane.answer")}</button>}
           {RUNNING.has(i.state) && <button className="sm" onClick={() => act(client.call(p.host, "factory.stop", { project: p.id, key: i.key }))}>{t("factory.stop")}</button>}
@@ -289,7 +276,7 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, openTic
               <IconButton icon="settings" label={t("factory.settings")} onClick={() => setUp(p.host, p.id)} />
             </div>
             {rows.length > 0 && <table className="fac-q">
-              <colgroup><col style={{ width: 96 }} /><col /><col style={{ width: 110 }} /><col /><col style={{ width: 72 }} /><col style={{ width: 96 }} /></colgroup>
+              <colgroup><col style={{ width: 96 }} /><col /><col style={{ width: 110 }} /><col /><col style={{ width: 120 }} /><col style={{ width: 96 }} /></colgroup>
               <thead><tr><th>{t("factory.lane.ticket")}</th><th>{t("factory.lane.task")}</th><th title={t("factory.lane.stages")}>{t("factory.lane.stage")}</th><th>{t("factory.lane.where")}</th><th>$</th><th /></tr></thead>
               <tbody>{rows.map((i) => row(p, i))}</tbody>
             </table>}
@@ -336,7 +323,7 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, openTic
       </div>
       {cur ? (
         <div className="fac-det" {...cur.attr}>
-          <div className="dim small">{cur.where} · {cur.key}{cur.kind ? ` · ${kindName(cur.kind)}` : ""}</div>
+          <div className="dim small fac-dhead">{cur.where} · {cur.key}{cur.kind ? ` · ${kindName(cur.kind)}` : ""}{cur.item && <> <StatePip state={cur.item.state} /> <Spent turns={cur.item.turns} cost={cur.item.costUsd} /></>}</div>
           <h3>{cur.why}</h3>
           {err && <div className="err small" role="alert">{err}</div>}
           {cur.body()}
@@ -359,7 +346,7 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, openTic
         </div>
       )}
       <div className="fac-gl" data-gate={g.i.key}>
-        <div className="wsb-h"><Kind i={g.i} /><b className="mono">{g.i.key}</b><span className="t">{titleOf(g.i)}</span><span className={`badge fac-${g.i.state}`}>{t(`factory.state.${g.i.state}`)}</span></div>
+        <div className="wsb-h"><Kind i={g.i} /><b className="mono">{g.i.key}</b><span className="t">{titleOf(g.i)}</span><StatePip state={g.i.state} /></div>
         {err && <div className="err small" role="alert">{err}</div>}
         <div className="fac-quote"><span className="fac-untrusted">{t("factory.untrusted")}</span><pre>{g.i.prompt}</pre></div>
         <div><span className="fac-lab">{t("factory.kind")}</span>

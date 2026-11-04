@@ -6,9 +6,10 @@ import { act, isValidElement, useState, type ReactElement, type ReactNode } from
 import { renderToStaticMarkup } from "react-dom/server";
 import { Factory, type Enqueue, type FactoryCounts, type FactoryView } from "./factory.tsx";
 
+// Every element in the tree, its children's and those in its other props (a card's foot, head and aside).
 export function all(n: ReactNode, out: ReactElement<any>[] = []): ReactElement<any>[] {
   if (Array.isArray(n)) n.forEach((x) => all(x, out));
-  else if (isValidElement(n)) (out.push(n as ReactElement<any>), all((n as ReactElement<any>).props.children, out));
+  else if (isValidElement(n)) (out.push(n as ReactElement<any>), Object.values((n as ReactElement<any>).props).forEach((x) => all(x as ReactNode, out)));
   return out;
 }
 export const html = (e: ReactNode) => renderToStaticMarkup(e as ReactElement);
