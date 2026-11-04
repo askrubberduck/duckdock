@@ -59,9 +59,9 @@ const alive = (pid: number) => {
 };
 
 test("setup: env vars, cwd, no secrets, async; failure flagged; log capped; folder workspaces skip it", async () => {
-  // DUCKDOCK_BUILD here is test-setup.ts's, in this process; a real hostd drops it (hostd/main.ts).
+  // DUCKDOCK_BUILD and DUCKDOCK_TEST_PID here are test-setup.ts's, in this process; a real hostd drops both (hostd/main.ts).
   const src = await repo(`[scripts]
-setup = "sleep 0.2; pwd -P; env | grep '^DUCKDOCK_' | grep -v '^DUCKDOCK_BUILD=' | sort; echo token=$TOKEN; exit 3"
+setup = "sleep 0.2; pwd -P; env | grep '^DUCKDOCK_' | grep -Ev '^DUCKDOCK_(BUILD|TEST_PID)=' | sort; echo token=$TOKEN; exit 3"
 `);
   const h = await hostd();
   await h.call("secret.set", { name: "TOK", value: "supersecretvalue123" });
