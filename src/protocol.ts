@@ -230,8 +230,8 @@ export interface Session {
   // Remote Control is on (session.remote): the claude.ai session that mirrors this chat, as its link.
   remote?: string;
   // A factory builder chat's open factory_ask (its item's FactoryItem.asking, while the item works), held in hostd's
-  // factory: project and key answer it (factory.answer); answered: the human's answer is in, on its way to the chat.
-  asking?: NonNullable<FactoryItem["asking"]> & { project: string; key: string; answered?: boolean };
+  // factory: project and key answer it (factory.answer).
+  asking?: NonNullable<FactoryItem["asking"]> & { project: string; key: string };
 }
 
 // startedAt/endedAt: hostd's clock (ms). The ended ones kept are the latest 20. tool: the call that started it
@@ -683,8 +683,9 @@ export interface FactoryItem {
   // asking: the builder's open factory.ask (it stays working, its turns not judged meanwhile); to: a role's name or
   // "human" (answered by factory.answer); unanswered: the role that gave no answer, the question now the human's.
   // question: the builder's, untrusted.
-  // product: with the product first (factory.decide), not yet the human's.
-  asking: { to: string; question: string; ts: number; unanswered?: string; product?: boolean } | null;
+  // product: with the product first (factory.decide), not yet the human's. answered: its answer is in, on its way to
+  // the builder (sent once its turn is over).
+  asking: { to: string; question: string; ts: number; unanswered?: string; product?: boolean; answered?: boolean } | null;
   // dispute: the builder's open factory_dispute of a criterion the latest verdict failed (it stays working, its turns
   // not judged meanwhile), for the human's factory.dispute; why and evidence: agents' text, untrusted.
   dispute: { criterion: string; text: string; why: string; evidence: string; ts: number; product?: boolean } | null;

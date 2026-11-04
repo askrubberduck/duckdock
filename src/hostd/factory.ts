@@ -235,9 +235,11 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     const ks = Object.keys(f);
     raw.query(`UPDATE factory_items SET ${ks.map((k) => `${k} = ?`).join(", ")}, updated_at = ? WHERE project = ? AND key = ?`)
       .run(...(Object.values(f) as any[]), Date.now(), r.project, r.key);
+    const was = r.session;
     Object.assign(r, f);
-    // its builder chat's row carries the open question (sessions.onAsking): sent again, after the caller's transaction
-    if (r.session && ("asking" in f || "answer" in f)) queueMicrotask(() => sessions.touch(r.session));
+    // its builder chat's row carries the open question (sessions.onAsking): sent again, after the caller's transaction;
+    // a chat it leaves too, its question gone from it
+    if ("asking" in f || "answer" in f || "session" in f) queueMicrotask(() => new Set([was, r.session]).forEach((id) => id && sessions.touch(id)));
   };
   const move = (r: Row, to: FactoryState, reason: string | null, f: Record<string, unknown> = {}) => {
     const now = must(r.project, r.key);
@@ -673,7 +675,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
   // The item as shown: its acceptor as the settings say now till it is delivered; agents' text redacted again.
   const view = (r: Row): FactoryItem => {
     const i = toItem({ ...r, acceptor: r.state === "delivered" || r.state === "accepted" ? r.acceptor : acceptorOf(r) }, verdictOf(r), isDoc(r) ? resultOf(r) : null);
-    return { ...i, ...(i.asking && { asking: { ...i.asking, question: settings.redactStored(i.asking.question) } }),
+    return { ...i, ...(i.asking && { asking: { ...i.asking, question: settings.redactStored(i.asking.question), ...(r.answer != null && { answered: true }) } }),
       ...(i.dispute && { dispute: { ...i.dispute, why: settings.redactStored(i.dispute.why), evidence: settings.redactStored(i.dispute.evidence) } }) };
   };
 
