@@ -35,25 +35,15 @@ Answer in the owner's language (usually Russian).
 
 ## Release
 
-Cut from the main checkout (first entry of `git worktree list`), not from a workspace, on a clean tree
-at the latest `origin/main`: a dirty tree stamps `-dirty` into the build id.
+`scripts/release.sh X.Y.Z <notes>` (`--dry-run` prints the commands). It refuses outside the main
+checkout (first entry of `git worktree list`), on a dirty tree or behind `origin/main`: a dirty tree
+stamps `-dirty` into the build id. It needs the `bun install --os='*' --cpu='*'` above. The notes
+file's first line is the title phrase (`vX.Y.Z — <phrase>`, one line in the style of past titles);
+the rest, the release body, covers the changes since the previous tag.
 
-1. Commit `release: X.Y.Z` bumping only `package.json` `version` (tauri reads it from there), and
-   push it straight to `main` (`git push origin HEAD:main`, admin bypass; no PR).
-2. `export PATH=/opt/homebrew/opt/rustup/bin:$HOME/.cargo/bin:$PATH; bun run desktop:build`. It runs
-   `bun run dist`, so the `bun install --os='*' --cpu='*'` above is required.
-3. Assets, with bare file names in `SHA256SUMS` (`brew-release.sh` matches them exactly):
-   ```sh
-   R=/tmp/duckdock-rel-X.Y.Z; rm -rf $R; mkdir -p $R; cp dist/duckdock-darwin-arm64 dist/duckdock-linux-x64.gz dist/duckdock-linux-arm64.gz $R/
-   (cd desktop/src-tauri/target/release/bundle/macos && ditto -c -k --keepParent duckdock.app $R/duckdock-macos-arm64.app.zip)
-   (cd $R && shasum -a 256 duckdock-* > SHA256SUMS)
-   ```
-4. `git tag -a vX.Y.Z -m vX.Y.Z`, push the tag, then
-   `gh release create vX.Y.Z --verify-tag --title "vX.Y.Z — <phrase>" -F <notes> $R/*`. The notes
-   cover the changes since the previous tag; the phrase is one line in the style of past titles.
-5. Publishing (not a prerelease) triggers `.github/workflows/brew.yml` (`scripts/brew-release.sh`).
-   Watch the run, then check that the tap's `Casks/duckdock.rb` carries the new version. Rerun with
-   `gh workflow run brew -f tag=vX.Y.Z`.
+Publishing (not a prerelease) triggers `.github/workflows/brew.yml` (`scripts/brew-release.sh`).
+Watch the run, then check that the tap's `Casks/duckdock.rb` carries the new version. Rerun with
+`gh workflow run brew -f tag=vX.Y.Z`.
 
 ## UI work
 
