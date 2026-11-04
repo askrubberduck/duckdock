@@ -126,9 +126,11 @@ test("dispatcher tools: session_read read-only, session_start and factory_enqueu
   expect(calls.at(-1)).toMatchObject({ method: "session.read", params: { token: "tok", session: "ab12" } });
   answer = () => ({ result: { id: "ab12", title: "Usage", status: "idle", result: null, stat: null, turns: 0, costUsd: 0 } });
   expect((await s.req("tools/call", { name: "session_read", arguments: { session: "ab12" } })).result.content[0].text).toContain("Diffstat:\n  diff unavailable\nLast result:\n(none yet)");
-  answer = () => ({ result: { id: "cd34", workspace: { name: "eng-1-fix", branch: "duckdock/eng-1-fix" } } });
+  answer = () => ({ result: { id: "cd34", workspace: { name: "eng-1-fix", branch: "duckdock/eng-1-fix" }, queued: true } });
   expect((await s.req("tools/call", { name: "session_start", arguments: { ticket: "ENG-1", agent: "codex", prompt: "fix it" } })).result.content[0].text).toBe("Started chat cd34 in workspace eng-1-fix (branch duckdock/eng-1-fix). Your prompt waits there for its user to deliver; session_read follows it.");
   expect(calls.at(-1)).toMatchObject({ method: "session.start", params: { token: "tok", ticket: "ENG-1", agent: "codex", prompt: "fix it" } });
+  answer = () => ({ result: { id: "cd34", workspace: { name: "eng-1-fix", branch: null }, queued: false } });
+  expect((await s.req("tools/call", { name: "session_start", arguments: { ticket: "ENG-1", agent: "codex", prompt: "fix it" } })).result.content[0].text).toBe("Started chat cd34 in workspace eng-1-fix. Your prompt could not be put there: session_message sends it; session_read follows it.");
   answer = () => ({ result: { key: "ENG-1", state: "proposed" } });
   expect((await s.req("tools/call", { name: "factory_enqueue", arguments: { key: "ENG-1", after: ["ENG-2"] } })).result.content[0].text).toBe("ENG-1 is proposed: it waits at the gate for the user's go.");
   expect(calls.at(-1)).toMatchObject({ method: "factory.submit", params: { token: "tok", key: "ENG-1", after: ["ENG-2"] } });

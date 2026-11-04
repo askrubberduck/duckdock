@@ -1111,10 +1111,11 @@ export interface Methods {
   // workspace whose branch names the ticket (a worktree first; never one of a line chat or an item still on the line),
   // else a new worktree on the ticket's branch or slug, with the caller's permission; at most MAX_STARTS live per caller.
   // Nothing is sent: prompt (naming the key, never the ticket's text, untrusted) waits in the new chat as a
-  // session.message from the caller, for its user to deliver. prompt: as session.message's text.
+  // session.message from the caller, for its user to deliver (framed as the user's task, written by that chat).
+  // prompt: as session.message's text. queued false: the chat was made but its prompt could not be put there.
   // read: a chat of the caller's project: its status, its last assistant text, the workspace's diffstat vs its base
   // (null: none could be taken), turns and dollars.
-  "session.start": [{ token: string; ticket: string; agent: AgentKind; prompt: string }, Session];
+  "session.start": [{ token: string; ticket: string; agent: AgentKind; prompt: string }, Session & { queued: boolean }];
   "session.read": [{ token: string; session: string }, { id: string; title: string; status: SessionStatus; result: string | null; stat: DiffStat[] | null; turns: number; costUsd: number }];
   // The factory line (FactoryItem). Enqueuing is the human's act of trust in the prompt (a ticket's text the user
   // read): no agent tool reaches these (factory.verdict below is the inspector's, factory.propose the builder's and factory.submit a dispatcher's: to the gate). enqueue: refused without the project's factory settings, outside git, and

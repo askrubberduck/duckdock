@@ -216,7 +216,7 @@ export async function main() {
           }
           if (t.name === "session_start") {
             const s = await rpc("session.start", { token, ticket: a.ticket, agent: a.agent, prompt: a.prompt });
-            return ok({ content: [{ type: "text", text: `Started chat ${s.id} in workspace ${s.workspace.label ?? s.workspace.name}${s.workspace.branch ? ` (branch ${s.workspace.branch})` : ""}. Your prompt waits there for its user to deliver; session_read follows it.` }] });
+            return ok({ content: [{ type: "text", text: `Started chat ${s.id} in workspace ${s.workspace.label ?? s.workspace.name}${s.workspace.branch ? ` (branch ${s.workspace.branch})` : ""}. ${s.queued ? "Your prompt waits there for its user to deliver" : "Your prompt could not be put there: session_message sends it"}; session_read follows it.` }] });
           }
           if (t.name === "factory_enqueue") {
             const r = await rpc("factory.submit", { token, key: a.key, ...(a.kind !== undefined && { kind: a.kind }), ...(a.after !== undefined && { after: a.after }) });
