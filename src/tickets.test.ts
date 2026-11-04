@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readTrackers, writeTrackers } from "./client/prefs.ts";
 import { originKey } from "./protocol.ts";
-import { adfOf, adfToMd, createTickets, decomposeDraft, draftOf, keyOf, patchTrackers, runOp, slugOf, trackersView, type Trackers } from "./tickets.ts";
+import { acceptanceOf, adfOf, adfToMd, createTickets, decomposeDraft, draftOf, keyOf, kindOfBody, patchTrackers, runOp, slugOf, trackersView, type Trackers } from "./tickets.ts";
 
 const dir = await mkdtemp(join(tmpdir(), "dd-tickets-"));
 afterAll(() => rm(dir, { recursive: true, force: true }));
@@ -475,4 +475,30 @@ test("a mapped comment: nothing sent unmapped or to another team's key; the mapp
     await runOp(t, "comment", { key: "ENG-1", text: "the document", origin, mapped: true });
     expect(calls.length).toBe(sent);
   }
+});
+
+// The factory's criteria are the description's own list: a relation row or a comment after it never becomes one.
+test("criteria: the description's list only, not its blocker rows or a comment's list; task lists and boxes parse", () => {
+  const t = { key: "DD-35", title: "Spec", url: "https://x/DD-35", tracker: "jira" as const, state: "To Do", category: "todo" as const, updatedAt: "" };
+  const v = { ticket: t, body: "Kind: code\n\n## Acceptance criteria\n- a\n- [ ] b\n  more of b\n* [x] c", blockedBy: [{ ...t, key: "DD-44", title: "Frame" }],
+    comments: [{ author: "A", body: "## Acceptance criteria\n- d", createdAt: "2026-11-04" }] };
+  expect(acceptanceOf(v.body)).toEqual(["a", "b", "c"]);
+  expect(acceptanceOf(draftOf(v))).toEqual(["a", "b", "c"]); // the section ends at the "Blocked by:" row
+  expect(acceptanceOf("## Acceptance criteria\n- a\n\nSome prose.\n- not one")).toEqual(["a"]);
+  const jira = { type: "doc", content: [{ type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Acceptance criteria" }] },
+    { type: "taskList", content: [{ type: "taskItem", attrs: { state: "TODO" }, content: [{ type: "text", text: "one" }] }, { type: "taskItem", attrs: { state: "DONE" }, content: [{ type: "text", text: "two" }] }] }] };
+  expect(adfToMd(jira)).toBe("## Acceptance criteria\n\n- [ ] one\n- [x] two");
+  expect(acceptanceOf(adfToMd(jira))).toEqual(["one", "two"]);
+  expect([kindOfBody(v.body), kindOfBody("Goal\nKind: research\nKind: code"), kindOfBody("kind of code")]).toEqual(["code", "research", undefined]);
+});
+
+test("criteria: an intro line before the list, a bold label; fenced code is no criterion and no Kind", () => {
+  expect(acceptanceOf("## Acceptance criteria\nDone when:\n\n- a\n- b\nAfter the list.\n- not one")).toEqual(["a", "b"]);
+  expect(acceptanceOf("**Acceptance criteria:**\n- a\n- b")).toEqual(["a", "b"]);
+  expect(acceptanceOf("__Acceptance criteria__\n1. a")).toEqual(["a"]);
+  expect(acceptanceOf("**Acceptance criteria**\n- a\n\n**Out of scope**\n- b")).toEqual(["a"]);
+  expect([kindOfBody("Kind: code\n```\nKind: research"), acceptanceOf("## Acceptance criteria\n- a\n```\n- b")]).toEqual(["code", ["a"]]); // a fence never closed: to the end
+  const fenced = "Goal\n\n```md\nKind: research\n\n## Acceptance criteria\n- quoted\n```\n\nKind: code\n\n## Acceptance criteria\n- real";
+  expect([kindOfBody(fenced), acceptanceOf(fenced)]).toEqual(["code", ["real"]]);
+  expect([kindOfBody("```\nKind: code\n```"), acceptanceOf("~~~\n## Acceptance criteria\n- x\n~~~")]).toEqual([undefined, []]);
 });

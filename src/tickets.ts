@@ -107,18 +107,28 @@ export const slugOf = (t: Pick<Ticket, "key" | "title">) =>
   `${t.key}-${t.title}`.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60).replace(/-$/, "");
 
 // The new chat's draft: never sent by itself (ticket text is untrusted: the user reads it first).
-// The bullets under a prompt's "Acceptance criteria" heading: what the factory's inspector checks one by one.
-export function acceptanceOf(prompt: string): string[] {
-  const lines = prompt.split("\n");
-  const at = lines.findIndex((l) => /^\s*(#+\s*)?acceptance criteria\s*:?\s*$/i.test(l));
+// The items of the list under a text's "Acceptance criteria" heading: what the factory's inspector checks one by one.
+// The heading may be a bold label ("**Acceptance criteria:**"), as the next one may be; a line before the list (its intro) is passed over, and the
+// section ends at the next heading or, once the list began, the first line that is neither an item, blank nor indented
+// (an item's own continuation). A task list's box ([ ], [x]) is no part of the item. A ticket's are its description's
+// (body). Fenced code is no part of the text (an example of a ticket in a ticket).
+const unfenced = (text: string) => text.replace(/^[ \t]*(```|~~~)[^\n]*\n[\s\S]*?^[ \t]*\1[^\n]*$/gm, "").replace(/^[ \t]*(```|~~~)[\s\S]*$/m, ""); // one never closed: to the end
+export function acceptanceOf(text: string): string[] {
+  const lines = unfenced(text).split("\n");
+  const at = lines.findIndex((l) => /^\s*(#+\s*)?(\*\*|__)?acceptance criteria\s*:?\s*(\*\*|__)?\s*:?\s*$/i.test(l));
   const own: string[] = [];
   for (const l of at < 0 ? [] : lines.slice(at + 1)) {
-    if (/^\s*#/.test(l)) break; // the next heading
-    const m = /^\s*(?:[-*+]|\d+[.)])\s+(.+)$/.exec(l);
+    if (/^\s*#/.test(l) || /^\s*(\*\*|__).+(\*\*|__):?\s*$/.test(l)) break; // the next heading, or bold label ("**Out of scope**")
+    const m = /^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?(.+)$/.exec(l);
     if (m) own.push(m[1]!.trim());
+    else if (own.length && l.trim() && !/^\s/.test(l)) break; // a line outside the list
   }
   return own;
 }
+
+// A ticket's kind of work for the factory: its description's first "Kind: <name>" line outside fenced code (the line
+// checks the name).
+export const kindOfBody = (body: string) => /^Kind:[ \t]*(\S+)[ \t]*$/m.exec(unfenced(body))?.[1];
 
 export function draftOf(v: Pick<TicketView, "ticket" | "body" | "comments" | "blockedBy" | "blocks" | "related">): string {
   const cs = v.comments.slice(-5).map((c) => `${c.author} (${c.createdAt.slice(0, 10)}):\n${c.body.trim()}`);
@@ -138,7 +148,8 @@ export function decomposeDraft(v?: Pick<TicketView, "ticket" | "body" | "comment
       "1. Read the epic and its tickets (ticket_get), and the code as needed. Ask me what is unclear.",
       "2. Propose 2-3 approaches with their cost and risk, and recommend one.",
       "3. Break the chosen one into work items, each about one agent session; skip what exists already. Each body:",
-      "   Goal / Context / Acceptance criteria (checklist) / Out of scope.",
+      "   a first line `Kind: <kind>` (code, research, analytics, experiment, plan, or a kind of the project's own), then",
+      "   Goal / Context / an `## Acceptance criteria` heading with its list of checks / Out of scope.",
       "4. All of this is your plan. Once I approve it, create them with one ticket_create call" + (v ? ` (parent ${v.ticket.key})` : " (the epic first, epic: true)") +
         ", each item's blockers in its blockedBy (and relates where useful), not in its body.",
     ].join("\n"),
@@ -178,6 +189,9 @@ export function adfToMd(n: Adf | null | undefined): string {
         const mark = n.type === "bulletList" ? "- " : `${(n.attrs?.order ?? 1) + i}. `;
         return mark + (li.content ?? []).map(adfToMd).filter(Boolean).join("\n").replace(/\n/g, `\n${" ".repeat(mark.length)}`);
       }).join("\n");
+    // Jira's checklist: its items' text inline; a nested list sits beside them in the list.
+    case "taskList": return (n.content ?? []).map((c) => (c.type === "taskList" ? adfToMd(c).replace(/^/gm, "  ") : adfToMd(c))).filter(Boolean).join("\n");
+    case "taskItem": return `- [${n.attrs?.state === "DONE" ? "x" : " "}] ${kids()}`;
     default: return n.content ? blocks() : n.text ?? "";
   }
 }

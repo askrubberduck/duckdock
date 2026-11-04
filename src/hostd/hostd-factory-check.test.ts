@@ -9,7 +9,7 @@ fakeGh();
 
 test("a failing check goes back to the builder with its output's tail, no inspector; past the retries the human's", async () => {
   const { c, p, a, reach, list } = await line("commit", { inspector: {}, retries: 1, check: "echo early; echo boom-tail >&2; exit 3" });
-  await c.call("factory.enqueue", { project: p.id, key: "ENG-1", prompt: "fix it" });
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-1" });
   const msg = await until(() => a.sends[1] ?? null, 10_000, "the builder told");
   expect(msg).toContain("failed on your work (exit 3)");
   expect(msg).toContain("early\nboom-tail");
@@ -21,7 +21,7 @@ test("a failing check goes back to the builder with its output's tail, no inspec
 
 test("a passing check starts the inspector with its output's tail in the prompt", async () => {
   const { c, p, a } = await line("commit", { inspector: {}, check: "echo all-green-42" });
-  await c.call("factory.enqueue", { project: p.id, key: "ENG-2", prompt: "fix it" });
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-2" });
   const i = await until(() => (a.insp[0]?.sends.length ? a.insp[0]! : null), 10_000, "the inspector's prompt");
   expect(i.sends[0]).toContain("The project's check passed; its output's end:\n\n---\nall-green-42\n---");
   expect(a.sends.length).toBe(1);
@@ -32,7 +32,7 @@ test("a check past its cap counts as a failure", async () => {
   limits.factoryCheckMs = 300;
   try {
     const { c, p, a, reach } = await line("commit", { inspector: {}, retries: 0, check: "sleep 5" });
-    await c.call("factory.enqueue", { project: p.id, key: "ENG-3", prompt: "fix it" });
+    await c.call("factory.enqueue", { project: p.id, key: "ENG-3" });
     expect((await reach("ENG-3", "waiting-human")).reason).toBe("check failed: timed out after 0.3 s");
     expect(a.insp).toEqual([]);
   } finally {

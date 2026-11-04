@@ -15,7 +15,7 @@ const CARRY_ON = `duckdock factory: your last turn failed at the provider (${OVE
 
 const held = async (o: object = {}) => {
   const l = await line("held", o);
-  await l.c.call("factory.enqueue", { project: l.p.id, key: "ENG-1", prompt: "x" });
+  await l.c.call("factory.enqueue", { project: l.p.id, key: "ENG-1" });
   await until(() => (l.a.emits.length ? true : null), 10_000, "its prompt");
   return l;
 };
@@ -80,7 +80,7 @@ test("a carry-on whose agent fails to resume its session at the provider (resume
 
 test("an inspector chat that fails at the provider (error status, no turn end) waits, then its round's prompt goes again to it", async () => {
   const { c, p, a, item, home } = await line("commit", { inspector: {} });
-  await c.call("factory.enqueue", { project: p.id, key: "ENG-1", prompt: "x" });
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-1" });
   const i = await until(() => (a.insp[0]?.sends.length ? a.insp[0] : null), 10_000, "the inspector's prompt");
   const id = (await item("ENG-1")).inspector;
   i.emits[0]!({ type: "exit", message: "codex: 503 overloaded" });
@@ -108,7 +108,7 @@ test("a provider error the agent went on past is no outage: the turn is judged",
 
 test("a chat whose prompt never went (hostd stopped between its making and the send) is prompted at the next start, not judged", async () => {
   const one = await line("hang", { retries: 0 });
-  await one.c.call("factory.enqueue", { project: one.p.id, key: "ENG-1", prompt: "do it" });
+  await one.c.call("factory.enqueue", { project: one.p.id, key: "ENG-1" });
   const id = await until(async () => (await one.item("ENG-1"))?.session ?? null, 10_000, "its chat");
   await until(() => (one.a.sends.length ? true : null), 10_000, "its prompt");
   one.c.close();
@@ -117,6 +117,6 @@ test("a chat whose prompt never went (hostd stopped between its making and the s
   const a = agent("hang");
   const c = await client((await start(one.home, a.factory)).path);
   await until(() => (a.sends.length ? true : null), 10_000, "the prompt");
-  expect(a.sends[0]).toEndWith("---\ndo it"); // the task after the instruction (P10)
+  expect(a.sends[0]).toEndWith("---\nENG-1: do it\n\nhttps://tracker.test/ENG-1\n\nKind: code\n\nx\n\n## Acceptance criteria\n- ok"); // the task after the instruction (P10)
   expect((await c.call<{ items: FactoryItem[] }>("factory.list", {})).items[0]).toMatchObject({ state: "working", session: id, attempts: 0 });
 }, 30_000);

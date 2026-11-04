@@ -43,7 +43,7 @@ async function product(factory: object = {}, admitted = true) {
   await l.c.call("secret.set", { name: "FACTORY_WATCH_KEY", value: "wk-1" });
   const db = openDb(l.home).raw;
   if (admitted) db.run("INSERT INTO factory_watch_evals (project, model, n, agree, at, done) VALUES (?, ?, 10, 10, ?, 1)", [l.p.id, WATCH, Date.now()]);
-  await l.c.call("factory.enqueue", { project: l.p.id, key: "ENG-1", prompt: "ENG-1: fix the login redirect" });
+  await l.enqueue("ENG-1", "x", { title: "fix the login redirect" });
   await l.reach("ENG-1", "working");
   const token = await until(() => l.a.tokens[0] ?? null, 10_000, "the builder's agent");
   const propose = (title: string) => l.c.call<{ key: string }>("factory.propose", { token, title, prompt: `do ${title}` });

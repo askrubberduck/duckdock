@@ -24,7 +24,7 @@ afterAll(() => {
 
 test("a judgment whose chat went on during its look at the worktree (a turn, a question) judges nothing", async () => {
   const { a, c, p, item } = await line("held", { retries: 0 });
-  await c.call("factory.enqueue", { project: p.id, key: "ENG-1", prompt: "x" });
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-1" });
   await until(() => (a.emits.length ? true : null), 10_000, "its prompt");
   const it = await item("ENG-1");
   writeFileSync(join(bin, "block"), "");
@@ -44,7 +44,7 @@ test("a stop while a retry's send waits on a trust restart: the send is dropped,
   const slowStop = (f: AdapterFactory): AdapterFactory => async (o) => ({ ...(await f(o)), stop: () => ((stopping = true), gate) });
   const { a, c, p, item } = await line("held", { retries: 1 }, undefined, slowStop);
   try {
-    await c.call("factory.enqueue", { project: p.id, key: "ENG-1", prompt: "x" });
+    await c.call("factory.enqueue", { project: p.id, key: "ENG-1" });
     await until(() => (a.emits.length ? true : null), 10_000, "its prompt");
     await c.call("project.setTrust", { project: p.id, mode: "trusted" }); // the agent started untrusted: the next send restarts it
     a.emits[0]!({ type: "turn_complete" }); // no commits: a retry

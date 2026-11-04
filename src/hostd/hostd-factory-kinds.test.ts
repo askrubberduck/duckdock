@@ -3,9 +3,10 @@
 // fake gh, Linear's HTTP as recorded.
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { AGENT_METHODS, originKey, type AdapterFactory, type FactoryItem, type FactoryMetrics, type Session, type Workspace, type WorkspaceStatus } from "../protocol.ts";
+import { acceptanceOf } from "../tickets.ts";
 import { criteriaOf } from "./factory.ts";
 import { openDb } from "./db.ts";
-import { agent, cleanup, client, fakeGh, line, start, until } from "./hostd-harness.ts";
+import { agent, cleanup, client, fakeGh, line, start, tracker, until } from "./hostd-harness.ts";
 
 afterEach(cleanup);
 const { ghCalls, ghReset } = fakeGh();
@@ -33,7 +34,7 @@ const ids = (prompt: string) => [...prompt.matchAll(/^- (c\d+): /gm)].map((m) =>
 async function doc(factory: object = {}, kind = "research") {
   const envs: Record<string, string>[] = [];
   const l = await line("held", factory, undefined, (f): AdapterFactory => async (o) => (envs.push(o.mcp?.env ?? {}), f(o)));
-  await l.c.call("factory.enqueue", { project: l.p.id, key: "ENG-1", prompt: "ENG-1: why are logins slow?", kind });
+  await l.enqueue("ENG-1", "x", { title: "why are logins slow?", kind });
   await l.reach("ENG-1", "working");
   const token = await until(() => l.a.tokens[0] ?? null, 10_000, "the builder's agent");
   const turn = (n: number) => until(() => l.a.emits[n] ?? null, 10_000, `turn ${n + 1}`);
@@ -76,10 +77,11 @@ test("1: a research item's factory_result is inspected and delivered (no PR, no 
   c.close();
   await s.stop();
   const c2 = await client((await start(home, agent("held").factory)).path);
+  await tracker(c2);
   const after = (await c2.call<{ items: FactoryItem[] }>("factory.list", {})).items.find((x) => x.key === "ENG-1")!;
   expect([after.state, after.result]).toEqual(["delivered", DOC]);
   // the work is done: it holds no wip place (wip 1), ENG-2 starts beside it
-  await c2.call("factory.enqueue", { project: p.id, key: "ENG-2", prompt: "ENG-2: other" });
+  await c2.call("factory.enqueue", { project: p.id, key: "ENG-2" });
   await until(async () => (await c2.call<{ items: FactoryItem[] }>("factory.list", {})).items.find((x) => x.key === "ENG-2")?.state === "working" || null, 10_000, "ENG-2 working");
   expect(await c2.call<FactoryItem>("factory.accept", { project: p.id, key: "eng-1", verdict: "accept" })).toMatchObject({ state: "accepted", result: DOC, reason: "by the user" });
   const { log } = await c2.call<{ log: { key: string; to: string }[] }>("factory.list", {});
@@ -105,7 +107,7 @@ test("3: factory_result is refused to a chat off the line, the inspector, an ite
   await expect(hand("x".repeat(100_001))).rejects.toThrow("text must be 1 to 100000 characters");
   await expect(hand("  ")).rejects.toThrow("text must be 1 to 100000 characters");
   await until(() => a.emits[0] ?? null, 10_000, "ENG-1's turn");
-  await c.call("factory.enqueue", { project: p.id, key: "ENG-2", prompt: "ENG-2: code it" });
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-2" });
   const code = await until(() => a.tokens[1] ?? null, 10_000, "ENG-2's builder");
   await expect(hand(DOC, code)).rejects.toThrow("ENG-2 is a code task");
   const w = await c.call<Workspace>("workspace.create", { project: p.id, mode: "worktree", name: "side" });
@@ -154,7 +156,7 @@ test("4: reject sends it back to the same chat with the note, as an attempt; pas
 
 test("5: the gate's research verdict queues a research item from the proposal and defers it after that", async () => {
   const l = await line("hang");
-  await l.c.call("factory.enqueue", { project: l.p.id, key: "ENG-1", prompt: "ENG-1: fix it" });
+  await l.enqueue("ENG-1", "x", { title: "fix it" });
   await l.reach("ENG-1", "working");
   const token = await until(() => l.a.tokens[0] ?? null, 10_000, "the builder's agent");
   await expect(l.c.call("factory.propose", { token, title: "x", prompt: "y", kind: "essay" })).rejects.toThrow("factory_propose: kind must be one of code, research");
@@ -167,7 +169,7 @@ test("5: the gate's research verdict queues a research item from the proposal an
   expect(r.prompt).toStartWith("Research: Split the store\n\n");
   expect(r.prompt).toContain("> Split the store\n> \n> do it"); // the task, quoted: context
   // its own criteria, not the task's
-  expect(criteriaOf(r.prompt, "research").map((x) => x.text)).toEqual([
+  expect(criteriaOf(acceptanceOf(r.prompt), "research").map((x) => x.text)).toEqual([
     "the questions the task leaves open are named and each answered, or marked as unknown with what would answer it", "the options for doing it are compared, each with its cost and its risk",
     "one option is recommended, with why", "its conclusions rest on sources or data, not on assumptions", "it answers the task's question, and nothing outside the task"]);
   expect((await l.list()).log.filter((x) => x.key === "FP-2").map((x) => `${x.from} ${x.to} ${x.reason}`)).toEqual(["null queued research for FP-1"]);
@@ -176,9 +178,9 @@ test("5: the gate's research verdict queues a research item from the proposal an
 
 test("6: a code item is as before: kind code, no document, a PR; accept is the human's and only for a delivered item", async () => {
   ghReset();
-  const { c, p, a, reach } = await line("commit");
-  await expect(c.call("factory.enqueue", { project: p.id, key: "ENG-1", prompt: "x", kind: "essay" })).rejects.toThrow("kind must be one of");
-  await c.call("factory.enqueue", { project: p.id, key: "ENG-1", prompt: "ENG-1: fix it" });
+  const { c, p, a, reach, enqueue } = await line("commit");
+  await expect(enqueue("ENG-1", "x", { kind: "essay" })).rejects.toThrow("ENG-1's Kind must be one of"); // its ticket's Kind line
+  await enqueue("ENG-1", "x", { title: "fix it" });
   expect(await reach("ENG-1", "pr")).toMatchObject({ kind: "code", result: null });
   expect(a.sends[0]).toContain("Commit your work");
   await expect(c.call("factory.accept", { project: p.id, key: "ENG-1", verdict: "accept" })).rejects.toThrow("ENG-1 is pr; only a delivered item is accepted or rejected");

@@ -43,7 +43,7 @@ async function product(factory: object = {}, watch: object | null = {}) {
   await l.c.call("secret.set", { name: "FACTORY_WATCH_KEY", value: "wk-1" });
   await l.c.call("secret.set", { name: "API_TOKEN", value: SECRET });
   if (watch) openDb(l.home).raw.run("INSERT INTO factory_watch_evals (project, model, n, agree, at, done) VALUES (?, ?, 10, 10, ?, 1)", [l.p.id, WATCH, Date.now()]); // admitted (7b): it decides alone
-  await l.c.call("factory.enqueue", { project: l.p.id, key: "ENG-1", prompt: "ENG-1: fix the login redirect" });
+  await l.enqueue("ENG-1", "x", { title: "fix the login redirect" });
   await l.reach("ENG-1", "working");
   const token = await until(() => l.a.tokens[0] ?? null, 10_000, "the builder's agent");
   const propose = (title: string, t = token) => l.c.call<{ key: string }>("factory.propose", { token: t, title, prompt: `do ${title}` });
@@ -143,7 +143,7 @@ test("3: three blocks in a row pause the project's autopass (rules and the produ
   expect((await reasons()).some((x) => x === "autopass paused: 3 decisions blocked in a row")).toBe(true);
   // the human's own: a go and an enqueue
   expect(await c.call<FactoryItem>("factory.gate", { project: p.id, key: "FP-1", verdict: "go" })).toMatchObject({ state: "queued", reason: "by the user" });
-  await c.call("factory.enqueue", { project: p.id, key: "ENG-2", prompt: "ENG-2: other" });
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-2" });
   await reach("ENG-2", "working");
   await reach("FP-1", "working");
   // paused: a rule lets nothing go, and the product's verdict waits for the human
@@ -226,11 +226,11 @@ test("5b: a dispute goes to the product first; its drop, past the watch, leaves 
   await c.call("factory.dispute_open", { token, criterion: "c1", why: "the redirect is done in the proxy" });
   expect((await item("ENG-1")).dispute).toMatchObject({ criterion: "c1", product: true });
   const m = await pm();
-  expect(m.sends[0]).toContain("criterion c1: the task in the prompt is done");
+  expect(m.sends[0]).toContain("criterion c1: ok");
   await decide(m, "ENG-1", "drop", "the goal needs no app change here");
   (await turn(1))({ type: "turn_complete" });
   expect(await sent(2)).toContain("pm, this project's product, dropped criterion c1");
-  expect(await reasons()).toContain("criterion dropped: the task in the prompt is done");
+  expect(await reasons()).toContain("criterion dropped: ok");
   m.emits.at(-1)!({ type: "turn_complete" });
   // a fixed criterion's dispute (past factory_dispute's own check): the product's drop is refused, the human's
   const fixed = "tests and checks are not weakened (no stubs, skips, return true)", db = openDb(home).raw, ts = Date.now();

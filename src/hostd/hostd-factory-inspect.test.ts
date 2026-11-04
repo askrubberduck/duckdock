@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { FactoryItem, Session } from "../protocol.ts";
 import { openDb } from "./db.ts";
+import { acceptanceOf } from "../tickets.ts";
 import { criteriaOf } from "./factory.ts";
 import { git } from "./git.ts";
 import { agent, cleanup, client, commit, fakeGh, line, start, until, type Inspector } from "./hostd-harness.ts";
@@ -15,7 +16,7 @@ afterEach(cleanup);
 
 const { ghCalls, ghReset } = fakeGh();
 const ON = { inspector: {} };
-const PROMPT = "ENG-1: fix it\n\n## Goal\nfix\n\n## Acceptance criteria\n- the login works\n- a test covers it\n\n## Out of scope\nthe rest";
+const BODY = "## Goal\nfix\n\n## Acceptance criteria\n- the login works\n- a test covers it\n\n## Out of scope\nthe rest"; // a ticket's description
 
 const ids = (prompt: string) => [...prompt.matchAll(/^- (c\d+): /gm)].map((m) => m[1]!);
 // The inspector's verdict on its latest prompt: every id but skip, failing those in fail.
@@ -30,16 +31,16 @@ const prs = () => ghCalls().filter((l) => l.startsWith("pr "));
 const inspector = (insp: Inspector[], n = 0) => until(() => (insp[n]?.sends.length ? insp[n]! : null), 10_000, "the inspector's prompt");
 
 test("criteria: the prompt's acceptance bullets, else the task; always the two fixed ones", () => {
-  expect(criteriaOf(PROMPT).map((x) => `${x.id} ${x.text}`)).toEqual([
+  expect(criteriaOf(acceptanceOf(BODY)).map((x) => `${x.id} ${x.text}`)).toEqual([
     "c1 the login works", "c2 a test covers it",
     "c3 tests and checks are not weakened (no stubs, skips, return true)", "c4 changes stay within the task (Out of scope untouched)"]);
-  expect(criteriaOf("just do it").map((x) => x.text)[0]).toBe("the task in the prompt is done");
+  expect(criteriaOf([]).map((x) => x.text)[0]).toBe("the task in the prompt is done");
 });
 
 test("claimed is inspected by the other agent family in its worktree; a pass gets the PR and the verdict as its comment", async () => {
   ghReset();
-  const { c, p, a, reach, list, item } = await line("commit", ON);
-  await c.call("factory.enqueue", { project: p.id, key: "ENG-1", prompt: PROMPT });
+  const { c, a, reach, list, item, enqueue } = await line("commit", ON);
+  await enqueue("ENG-1", BODY);
   const it = await inspecting(item, "ENG-1");
   const i = await inspector(a.insp);
   expect(ids(i.sends[0]!)).toEqual(["c1", "c2", "c3", "c4"]);
@@ -65,13 +66,13 @@ test("claimed is inspected by the other agent family in its worktree; a pass get
 
 test("factory.verdict from the builder chat and from another item's inspector is refused; the item stays as it was", async () => {
   const { c, p, a, reach, item } = await line("commit", { ...ON, wip: 2, retries: 0 });
-  await c.call("factory.enqueue", { project: p.id, key: "ENG-2", prompt: "two" });
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-2" });
   const x = await inspecting(item, "ENG-2");
   const ix = await inspector(a.insp);
   await answer(c, ix, ["c1"]); // fails, no retries: waiting-human, its inspector chat stays
   end(ix);
   await reach("ENG-2", "waiting-human");
-  await c.call("factory.enqueue", { project: p.id, key: "ENG-3", prompt: "three" });
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-3" });
   const y = await inspecting(item, "ENG-3");
   const iy = await inspector(a.insp, 1);
   expect(y.inspector).not.toBe(x.inspector);
@@ -85,7 +86,7 @@ test("factory.verdict from the builder chat and from another item's inspector is
 test("an inspector that commits, then passes: void, waiting-human, no PR", async () => {
   ghReset();
   const { c, p, a, reach, item } = await line("commit", ON);
-  await c.call("factory.enqueue", { project: p.id, key: "ENG-4", prompt: "x" });
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-4" });
   await inspecting(item, "ENG-4");
   const i = await inspector(a.insp);
   writeFileSync(join(i.cwd, "sneaky.txt"), "x\n");
@@ -99,7 +100,7 @@ test("an inspector that commits, then passes: void, waiting-human, no PR", async
 
 test("a verdict missing a criterion is a tool error; a turn without a verdict gets a reminder, a second one the human", async () => {
   const { c, p, a, reach, item } = await line("commit", ON);
-  await c.call("factory.enqueue", { project: p.id, key: "ENG-5", prompt: "x" });
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-5" });
   await inspecting(item, "ENG-5");
   const i = await inspector(a.insp);
   await expect(answer(c, i, [], "c2")).rejects.toThrow("missing criteria c2");
@@ -114,8 +115,8 @@ test("a verdict missing a criterion is a tool error; a turn without a verdict ge
 });
 
 test("a fail goes back to the builder chat with what failed; the next round reuses the inspector; past retries, the human", async () => {
-  const { c, p, a, reach, list, item } = await line("commit", { ...ON, retries: 1 });
-  await c.call("factory.enqueue", { project: p.id, key: "ENG-6", prompt: PROMPT.replace("ENG-1", "ENG-6") });
+  const { c, p, a, reach, list, item, enqueue } = await line("commit", { ...ON, retries: 1 });
+  await enqueue("ENG-6", BODY);
   const first = await inspecting(item, "ENG-6");
   const i = await inspector(a.insp);
   await answer(c, i, ["c2"]);
@@ -135,7 +136,7 @@ test("a fail goes back to the builder chat with what failed; the next round reus
 
 test("a hostd restart while inspecting reminds the same inspector chat: no second one", async () => {
   const one = await line("commit", ON);
-  await one.c.call("factory.enqueue", { project: one.p.id, key: "ENG-7", prompt: "x" });
+  await one.c.call("factory.enqueue", { project: one.p.id, key: "ENG-7" });
   const before = await inspecting(one.item, "ENG-7");
   await inspector(one.a.insp);
   one.c.close();
@@ -154,7 +155,7 @@ test("a hostd restart while inspecting reminds the same inspector chat: no secon
 test("a pass while halted is kept; the PR comes only once the halt ends", async () => {
   ghReset();
   const { c, p, a, reach, item } = await line("commit", ON);
-  await c.call("factory.enqueue", { project: p.id, key: "ENG-8", prompt: "x" });
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-8" });
   await inspecting(item, "ENG-8");
   const i = await inspector(a.insp);
   await c.call("factory.halt", { project: p.id, on: true });
@@ -173,7 +174,7 @@ test("a pass while halted is kept; the PR comes only once the halt ends", async 
 test("inspector = false: claimed goes straight to pr, no inspector chat", async () => {
   ghReset();
   const { c, p, a, reach, list } = await line("commit", { inspector: false });
-  await c.call("factory.enqueue", { project: p.id, key: "ENG-9", prompt: "x" });
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-9" });
   const it = await reach("ENG-9", "pr");
   expect((await list()).log.map((l) => l.to)).toEqual(["queued", "working", "claimed", "pr"]);
   expect([it.inspector, a.insp.length, (await c.call<Session[]>("session.list")).length, prs()]).toEqual([null, 0, 1, ["pr create --draft --fill --head duckdock/eng-9"]]);
@@ -181,7 +182,7 @@ test("inspector = false: claimed goes straight to pr, no inspector chat", async 
 
 test("a kept pass does not outlive its inspector chat: removed, the item waits for the human", async () => {
   const { c, p, a, reach, item } = await line("commit", ON);
-  await c.call("factory.enqueue", { project: p.id, key: "ENG-10", prompt: "x" });
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-10" });
   const it = await inspecting(item, "ENG-10");
   const i = await inspector(a.insp);
   await c.call("factory.halt", { project: p.id, on: true });
@@ -212,7 +213,7 @@ async function restart(one: Awaited<ReturnType<typeof line>>, edit: (db: ReturnT
 test("a restart cuts the inspector's verdict turn short: its cost is unknown, so no PR; the human decides", async () => {
   ghReset();
   const one = await line("commit", ON);
-  await one.c.call("factory.enqueue", { project: one.p.id, key: "ENG-11", prompt: "x" });
+  await one.c.call("factory.enqueue", { project: one.p.id, key: "ENG-11" });
   await inspecting(one.item, "ENG-11");
   await answer(one.c, await inspector(one.a.insp)); // its turn never ends
   const two = await restart(one);
@@ -223,7 +224,7 @@ test("a restart cuts the inspector's verdict turn short: its cost is unknown, so
 test("a claimed tree that is dirty is never inspected: its HEAD would not name what the inspector read", async () => {
   ghReset();
   const one = await line("commit", ON);
-  await one.c.call("factory.enqueue", { project: one.p.id, key: "ENG-13", prompt: "x" });
+  await one.c.call("factory.enqueue", { project: one.p.id, key: "ENG-13" });
   await inspecting(one.item, "ENG-13");
   const i = await inspector(one.a.insp);
   const two = await restart(one, (db) => {
@@ -236,7 +237,7 @@ test("a claimed tree that is dirty is never inspected: its HEAD would not name w
 
 test("a restart after the inspector's second turn without a verdict: the human, never a third turn", async () => {
   const one = await line("commit", ON);
-  await one.c.call("factory.enqueue", { project: one.p.id, key: "ENG-12", prompt: "x" });
+  await one.c.call("factory.enqueue", { project: one.p.id, key: "ENG-12" });
   await inspecting(one.item, "ENG-12");
   await inspector(one.a.insp);
   const two = await restart(one, (db) => db.raw.run("UPDATE factory_items SET inspect_turns = 2")); // stopped before it was parked
@@ -262,7 +263,7 @@ test("a halt during the push stops short of the PR; it comes once the halt ends"
   ghReset();
   const { c, p, a, reach, item } = await line("commit", ON);
   const hold = holdPush();
-  await c.call("factory.enqueue", { project: p.id, key: "ENG-13", prompt: "x" });
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-13" });
   await inspecting(item, "ENG-13");
   const i = await inspector(a.insp);
   await answer(c, i);
@@ -281,7 +282,7 @@ test("an inspector chat removed during the push: the item waits for the human, a
   ghReset();
   const { c, p, a, reach, item } = await line("commit", ON);
   const hold = holdPush();
-  await c.call("factory.enqueue", { project: p.id, key: "ENG-14", prompt: "x" });
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-14" });
   const it = await inspecting(item, "ENG-14");
   const i = await inspector(a.insp);
   await answer(c, i);
@@ -297,7 +298,7 @@ test("an inspector chat removed during the push: the item waits for the human, a
 test("limits counted but not acted on (a hostd killed in between) still hold at the verdict: no PR", async () => {
   ghReset();
   const one = await line("commit", { ...ON, maxUsd: 1 });
-  await one.c.call("factory.enqueue", { project: one.p.id, key: "ENG-15", prompt: "x" });
+  await one.c.call("factory.enqueue", { project: one.p.id, key: "ENG-15" });
   await inspecting(one.item, "ENG-15");
   await answer(one.c, await inspector(one.a.insp));
   const two = await restart(one, (db) => db.raw.run("UPDATE factory_items SET inspect_turns = 1, cost_usd = 2"));
@@ -309,7 +310,7 @@ test("a commit made during the push stays out of the PR: the inspected SHA is wh
   ghReset();
   const { c, p, a, reach, src, item } = await line("commit", ON);
   const hold = holdPush();
-  await c.call("factory.enqueue", { project: p.id, key: "ENG-16", prompt: "x" });
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-16" });
   await inspecting(item, "ENG-16");
   const i = await inspector(a.insp);
   await answer(c, i);
@@ -326,7 +327,7 @@ test("a commit made during the push stays out of the PR: the inspected SHA is wh
 
 test("a halt holds an inspection across a restart: no reminder, no turn", async () => {
   const one = await line("commit", ON);
-  await one.c.call("factory.enqueue", { project: one.p.id, key: "ENG-17", prompt: "x" });
+  await one.c.call("factory.enqueue", { project: one.p.id, key: "ENG-17" });
   await inspecting(one.item, "ENG-17");
   await inspector(one.a.insp);
   await one.c.call("factory.halt", { project: one.p.id, on: true });
@@ -342,7 +343,7 @@ test("a limit lowered during the push holds: no PR, the item waits for the human
   ghReset();
   const { c, p, a, reach, item } = await line("commit", ON);
   const hold = holdPush();
-  await c.call("factory.enqueue", { project: p.id, key: "ENG-18", prompt: "x" });
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-18" });
   await inspecting(item, "ENG-18");
   const i = await inspector(a.insp);
   await answer(c, i);
@@ -358,7 +359,7 @@ test("a limit lowered during the push holds: no PR, the item waits for the human
 test("a halt while the PR is made holds its comment: posted only once the halt ends", async () => {
   ghReset();
   const { c, p, a, reach, item } = await line("commit", ON);
-  await c.call("factory.enqueue", { project: p.id, key: "ENG-19", prompt: "x" });
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-19" });
   await inspecting(item, "ENG-19");
   const i = await inspector(a.insp);
   const hold = holdPush("gh", "pr create"); // only now: the line's own gh calls before it run free
@@ -376,7 +377,7 @@ test("a halt while the PR is made holds its comment: posted only once the halt e
 
 test("a verdict outside an inspection turn of the round is refused: one held from an earlier round judges nothing", async () => {
   const { c, p, a, item, home } = await line("commit", ON);
-  await c.call("factory.enqueue", { project: p.id, key: "ENG-20", prompt: "x" });
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-20" });
   await inspecting(item, "ENG-20");
   const i = await inspector(a.insp);
   await c.call("factory.halt", { project: p.id, on: true }); // nothing new is sent meanwhile

@@ -1,10 +1,9 @@
-// `duckdock factory`: the factory line of one host (factory.* in protocol.ts). The prompt is the human's to read:
-// enqueue takes it as given, never fetched from a ticket here.
-import { AGENTS, FACTORY_KIND, FACTORY_KINDS, type AgentKind, type FactoryDecision, type FactoryItem, type FactoryLesson, type FactoryKind, type FactoryMetrics, type FactoryRoute, type Method, type Params } from "../protocol.ts";
-import { acceptanceOf } from "../tickets.ts";
+// `duckdock factory`: the factory line of one host (factory.* in protocol.ts). enqueue names a ticket: hostd reads it
+// (text, kind, criteria, blockers), the human having read it in the tracker.
+import { AGENTS, type AgentKind, type FactoryDecision, type FactoryItem, type FactoryLesson, type FactoryKind, type FactoryMetrics, type FactoryRoute, type Method, type Params } from "../protocol.ts";
 
 const USAGE = `usage: duckdock factory [--host H] list [project]
-       duckdock factory [--host H] enqueue [--kind ${FACTORY_KINDS.join("|")}|<a kind of [factory.kinds]>] [--after KEY-2,KEY-3] [--acceptor human] [--agent A] [--model M] <project> <KEY-1> <prompt...>
+       duckdock factory [--host H] enqueue [--acceptor human] [--agent A] [--model M] <project> <KEY-1>
        duckdock factory [--host H] halt <project> on|off
        duckdock factory [--host H] resolve <project> <KEY-1> queued|dropped|pr
        duckdock factory [--host H] escape <project> <KEY-1> <reason...>
@@ -52,14 +51,12 @@ export const lessonLine = (l: FactoryLesson) => [`L${l.id}`, l.state, `+${l.help
 export async function main(argv: string[]) {
   let host = "local";
   if (argv[0] === "--host") [, host = fail(), ...argv] = argv;
-  let kind: FactoryKind | undefined, after: string[] | undefined, acceptor: "human" | undefined, agent: AgentKind | undefined, model: string | undefined;
-  while (argv[0] === "enqueue" && ["--kind", "--after", "--acceptor", "--agent", "--model"].includes(argv[1]!)) {
+  let acceptor: "human" | undefined, agent: AgentKind | undefined, model: string | undefined;
+  while (argv[0] === "enqueue" && ["--acceptor", "--agent", "--model"].includes(argv[1]!)) {
     const [, flag, v = fail()] = argv.splice(0, 3, "enqueue");
-    if (flag === "--kind") kind = FACTORY_KIND.test(v) ? v : fail(); // hostd knows the project's kinds
-    else if (flag === "--acceptor") acceptor = v === "human" ? v : fail();
+    if (flag === "--acceptor") acceptor = v === "human" ? v : fail();
     else if (flag === "--agent") agent = AGENTS.includes(v as AgentKind) ? v as AgentKind : fail();
-    else if (flag === "--model") model = v;
-    else after = v.split(",").map((k) => k.trim()).filter(Boolean);
+    else model = v;
   }
   const [cmd, project, ...rest] = argv;
   const c = (await import("./conn.ts")).createClient([host]);
@@ -77,10 +74,10 @@ export async function main(argv: string[]) {
       console.log(`${p.name}${r.halted.includes(p.id) ? " (halted)" : ""}`);
       for (const i of r.items.filter((i) => i.project === p.id)) console.log(`  ${row(i)}`);
     }
-  } else if (cmd === "enqueue" && rest.length >= 2) {
-    const prompt = rest.slice(1).join(" ");
-    if (!acceptanceOf(prompt).length) console.error('note: no "Acceptance criteria" list; the inspector judges the task as a whole');
-    console.log(row(await call("factory.enqueue", { project: pid(project), key: rest[0]!, prompt, ...(kind && { kind }), ...(after?.length && { blockedBy: after }), ...(acceptor && { acceptor }), ...(agent && { agent }), ...(model && { model }) })));
+  } else if (cmd === "enqueue" && rest.length === 1) {
+    const r = await call("factory.enqueue", { project: pid(project), key: rest[0]!, ...(acceptor && { acceptor }), ...(agent && { agent }), ...(model && { model }) });
+    for (const i of r.items) console.log(row(i));
+    for (const x of r.skipped) console.error(`skipped ${x.key}: ${x.reason}`); // an epic's child refused
   }
   else if (cmd === "halt" && (rest[0] === "on" || rest[0] === "off")) await call("factory.halt", { project: pid(project), on: rest[0] === "on" });
   else if (cmd === "escape" && rest.length >= 2) console.log(row(await call("factory.escape", { project: pid(project), key: rest[0]!, reason: rest.slice(1).join(" ") })));

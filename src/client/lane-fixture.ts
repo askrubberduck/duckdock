@@ -35,6 +35,6 @@ export const item = (o: Partial<FactoryItem> = {}): FactoryItem => ({
     { id: "c5", text: "tests and checks are not weakened (no stubs, skips, return true)", pass: true, evidence: "none skipped" },
   ] },
   asking: { to: "human", question: "Fork the harness or patch bun?", ts: T0 + 91 * 60_000 },
-  source: "human", spawnedFrom: null, parent: null, blockedBy: ["DD-27", "DD-28"], blocked: false, acceptor: "human", acceptedBy: null, report: false, maxUsd: null, maxTurns: null,
+  source: "human", spawnedFrom: null, parent: null, url: null, blockedBy: ["DD-27", "DD-28"], blocked: false, acceptor: "human", acceptedBy: null, report: false, maxUsd: null, maxTurns: null,
   createdAt: T0, updatedAt: T0 + 91 * 60_000, ...o,
 });

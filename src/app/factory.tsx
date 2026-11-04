@@ -5,7 +5,7 @@
 // project: its items with their state, turns, $ and why they are where they are, the andon (factory.halt), the human's
 // answers to a waiting item (factory.resolve), and the log. Needs you, on top: each item waiting for the human, asking
 // (its builder's question, answered here through session.answer) or with a watchdog note, with why. Enqueueing is the human's act of trust in the prompt
-// (protocol.ts factory.*): the form shows the ticket's text (draftOf) to read and edit before it goes. A project's line
+// (protocol.ts factory.*): the form shows the ticket's text (draftOf) read only, to read before it goes. A project's line
 // is set up in its settings (setUp: Settings, on its Factory section). Each project's outcomes line (factory.metrics):
 // its held rate always with its interval, never a bare percentage. The Gate: each proposal (a line agent's, untrusted
 // text shown to read, never run) with its source and why it did not pass by itself, and the human's verdict on it. A
@@ -22,11 +22,11 @@
 // shadow: the human confirms each decision); one a weekly run took waits in Needs you, to evaluate again. Lessons: a
 // project's (factory.lessons), active with their counts, proposed (a model's wording: untrusted, edited and approved or
 // rejected here, factory.lesson; they wait in Needs you too), retired. Kinds: the built-in ones and the project's own
-// ([factory.kinds]), to pick at enqueue and the gate. The router line (factory.route): by kind, each builder model's
+// ([factory.kinds]): a ticket's from its Kind line, an FP-<n>'s picked at the gate. The router line (factory.route): by kind, each builder model's
 // share with its interval and $, and the best one.
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { ago, state } from "../client/store.ts";
-import { acceptanceOf, draftOf, type Ticket, type TicketView } from "../tickets.ts";
+import { acceptanceOf, draftOf, kindOfBody, type Ticket, type TicketView } from "../tickets.ts";
 import { FACTORY_KINDS, MAX_LESSON, WATCH_MODEL, type FactoryDecision, type FactoryItem, type FactoryLesson, type FactoryKind, type FactoryMetrics, type FactoryRoute, type FactoryRouteModel, type FactorySettings, type Result, type Session } from "../protocol.ts";
 import { kindName, t } from "../i18n/index.ts";
 import { headOf, laneOf, laneOrder, needsHuman, needWhy, pipsOf, RUNNING, standing, titleOf } from "../client/lane.ts";
@@ -61,8 +61,6 @@ const routeLine = (r: FactoryRoute) => t("factory.routeLine", { days: r.days, au
 const kindsFor = (c?: FactorySettings) => [...FACTORY_KINDS, ...Object.keys(c?.kinds ?? {}).filter((k) => !(FACTORY_KINDS as readonly string[]).includes(k)).sort()];
 // An item's kind, as a chip.
 const Kind = ({ i }: { i: FactoryItem }) => <span className="fac-kind">{kindName(i.kind)}</span>;
-// "ENG-1, eng-2 ENG-3": the keys, upper case.
-const keysOf = (s: string) => s.split(/[\s,]+/).filter(Boolean).map((k) => k.toUpperCase());
 // The run's latest inspection, with its inspector chat's agent and model.
 const ItemVerdict = ({ v, by, open }: { v: NonNullable<FactoryItem["verdict"]>; by?: Session; open?: boolean }) =>
   <Verdict criteria={v.criteria} notes={v.notes} by={by && `${by.agent} ${by.model ?? t("common.default")}`} open={open} />;
@@ -347,8 +345,10 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, openTic
         <div className="wsb-h"><Kind i={g.i} /><b className="mono">{g.i.key}</b><span className="t">{titleOf(g.i)}</span><StatePip state={g.i.state} /></div>
         {err && <div className="err small" role="alert">{err}</div>}
         <div className="fac-quote"><span className="fac-untrusted">{t("factory.untrusted")}</span><pre>{g.i.prompt}</pre></div>
+        {/* a ticket's kind is its Kind line; an FP-<n>'s the human's here */}
         <div><span className="fac-lab">{t("factory.kind")}</span>
-          <div className="fac-choices">{kindsFor(g.p.config).map((x) => <button key={x} className="fac-choice" aria-pressed={(kinds[g.k] ?? g.i.kind) === x} onClick={() => setKinds({ ...kinds, [g.k]: x })}>{kindName(x)}</button>)}</div></div>
+          {g.i.url ? <div>{kindName(g.i.kind)} <a className="link small" href={g.i.url} target="_blank" rel="noreferrer">{t("factory.openTicket")}</a></div>
+            : <div className="fac-choices">{kindsFor(g.p.config).map((x) => <button key={x} className="fac-choice" aria-pressed={(kinds[g.k] ?? g.i.kind) === x} onClick={() => setKinds({ ...kinds, [g.k]: x })}>{kindName(x)}</button>)}</div>}</div>
         <input aria-label={t("factory.note")} placeholder={t("factory.note")} {...note(g.k)} />
         <div className="fac-verd">
           <div className="fac-acts" data-verdicts>
@@ -474,20 +474,23 @@ export function Decisions({ client, projects, tick }: { client: Client; projects
   );
 }
 
-// project: "host/projectId" of a connected host's git project. Load ticket fills the prompt from the tracker (the
-// project's origin picks the tracker setup), for the human to read before Enqueue. A project whose line is not set up
-// (by its host's list, once it came) offers its setup instead of Enqueue. An epic's open child tickets (a breakdown's
-// work items) come with it, each text under its row, to enqueue the checked ones at once.
+// project: "host/projectId" of a connected host's git project. Load ticket shows the ticket's text (draftOf) read
+// only, with its link: the human reads it, hostd reads it again itself (protocol.ts factory.enqueue); its kind,
+// criteria and blockers are the ticket's, edited in the tracker. A project whose line is not set up (by its host's list,
+// once it came) offers its setup instead of Enqueue. An epic's open children come with it, each text under its row:
+// enqueueing the epic puts each on, the ones refused shown with why.
+// open: todo or started, as the line takes it (hostd refuses the rest, each with why).
+type Read = { key: string; title: string; prompt: string; url: string; kind?: string; criteria: number; open: boolean; blockers: string[] };
+const readOf = (v: TicketView): Read => ({ key: v.ticket.key, title: v.ticket.title, prompt: draftOf(v), url: v.ticket.url, kind: kindOfBody(v.body), criteria: acceptanceOf(v.body).length,
+  open: v.ticket.category === "todo" || v.ticket.category === "started",
+  blockers: (v.blockedBy ?? []).filter((x) => x.category !== "done" && x.category !== "canceled").map((b) => b.key) });
 export function EnqueueForm({ client, pre, lists, setUp, done }: { client: Client; pre?: Enqueue; lists: Lists; setUp: SetUp; done: () => void }) {
   const opts = state.hosts.filter((h) => h.connected).flatMap((h) => h.projects.filter((p) => p.git).map((p) => ({ v: `${h.name}/${p.id}`, h: h.name, p })));
   const [proj, setProj] = useState(opts.find((x) => x.v === `${pre?.host}/${pre?.project}`)?.v ?? opts[0]?.v ?? "");
   const [key, setKey] = useState(pre?.key ?? "");
-  const [prompt, setPrompt] = useState("");
-  const [after, setAfter] = useState(""); // a single item's blockers, keys
-  const [kind, setKind] = useState<FactoryKind>("code");
+  const [read, setRead] = useState<Read | null>(null);
   const [model, setModel] = useState(""); // the human's builder model for it; blank: the kind's, the router's or the project's
-  const [parent, setParent] = useState(""); // the loaded ticket's parent in the tracker
-  const [kids, setKids] = useState<{ key: string; title: string; prompt: string; on: boolean; blockers: string[] }[]>([]);
+  const [kids, setKids] = useState<Read[]>([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   // The project stays as picked: its host gone, nothing can be enqueued (never another project in its place). None
@@ -498,35 +501,29 @@ export function EnqueueForm({ client, pre, lists, setUp, done }: { client: Clien
   const asked = useRef(""); // the project and key on screen: a ticket's text arriving for others is dropped
   asked.current = `${o?.v} ${key.trim().toUpperCase()}`;
   // Cleared on a change at once: an answer landing before React renders it is dropped too.
-  const changed = () => ((asked.current = ""), setKids([]), setParent(""));
+  const changed = () => ((asked.current = ""), setRead(null), setKids([]));
   const run = (f: () => Promise<unknown>) => (setBusy(true), f().then(() => setErr(""), (e) => setErr(msg(e))).finally(() => setBusy(false)));
   const load = () => run(async () => {
     const at = asked.current, origin = o?.p.origin ?? undefined, v = await client.tickets.view(key.trim().toUpperCase(), origin);
-    const live = (x: Ticket) => x.category === "todo" || x.category === "started";
-    const open = (v.children ?? []).filter(live);
-    const ks = await Promise.all(open.map(async (x) => {
-      const kv: Pick<TicketView, "ticket" | "body" | "comments" | "blockedBy"> = await client.tickets.view(x.key, origin).catch(() => ({ ticket: x, body: "", comments: [] }));
-      return { key: x.key, title: x.title, on: true, prompt: draftOf(kv), blockers: (kv.blockedBy ?? []).filter(live).map((b) => b.key) };
-    }));
-    if (asked.current === at) (setPrompt(draftOf(v)), setKids(ks), setParent(v.parent ?? ""));
+    const open = (v.children ?? []).filter((x) => x.category === "todo" || x.category === "started");
+    const ks = await Promise.all(open.map(async (x) => readOf(await client.tickets.view(x.key, origin).catch(() => ({ ticket: x, body: "", comments: [], fetchedAt: 0 })))));
+    if (asked.current === at) (setRead(readOf(v)), setKids(ks));
   });
-  // One by one; one refused (already on the line) keeps its row, with why, the rest go.
-  const enqueueKids = () => run(async () => {
-    const at = asked.current, failed: string[] = [];
-    for (const k of kids.filter((x) => x.on)) {
-      await client.call(o!.h, "factory.enqueue", { project: o!.p.id, key: k.key, prompt: k.prompt, kind, parent: key.trim().toUpperCase(), ...(k.blockers.length && { blockedBy: k.blockers }) }).catch((e) => failed.push(`${k.key}: ${msg(e)}`));
-    }
-    if (asked.current === at) setKids(kids.filter((x) => !x.on || failed.some((f) => f.startsWith(`${x.key}:`))));
-    if (failed.length) throw new Error(failed.join("; "));
-    done();
-  });
+  // An epic's children: the ones refused (already on the line, no kind) stay with why, the rest are gone.
   const enqueue = () => run(async () => {
-    await client.call(o!.h, "factory.enqueue", { project: o!.p.id, key: key.trim().toUpperCase(), prompt, kind, ...(keysOf(after).length && { blockedBy: keysOf(after) }), ...(model.trim() && { model: model.trim() }), ...(parent && { parent }) });
-    setKey(""), setPrompt(""), setAfter(""), setModel(""), setParent(""), done();
+    const at = asked.current;
+    const r = await client.call(o!.h, "factory.enqueue", { project: o!.p.id, key: key.trim().toUpperCase(), ...(model.trim() && { model: model.trim() }) });
+    if (r.skipped.length) {
+      if (asked.current === at) setKids(kids.filter((x) => r.skipped.some((s) => s.key === x.key)));
+      throw new Error(r.skipped.map((s) => `${s.key}: ${s.reason}`).join("; "));
+    }
+    setKey(""), setRead(null), setKids([]), setModel(""), done();
   });
   useEffect(() => void (pre?.key && load()), []);
+  const epic = kids.length > 0, ready = !!read && (epic || (!!read.kind && read.criteria > 0 && read.open));
+  const facts = (x: Read) => [!x.open && t("factory.notOpen"), x.kind ? `${t("factory.kind")}: ${kindName(x.kind)}` : t("factory.noKind"), !x.criteria && t("factory.noCriteriaShort"), x.blockers.length > 0 && `${t("ticket.blockedBy")} ${x.blockers.join(", ")}`].filter(Boolean).join(" · ");
   return (
-    <form className="sec fac-enqueue" onSubmit={(e) => (e.preventDefault(), o && !bare(o) && key.trim() && prompt.trim() && enqueue())}>
+    <form className="sec fac-enqueue" onSubmit={(e) => (e.preventDefault(), o && !bare(o) && ready && enqueue())}>
       <h4>{t("factory.enqueue")}</h4>
       <div className="work-filters">
         <select aria-label={t("work.project")} value={proj} onChange={(e) => (setProj(e.target.value), changed())}>
@@ -535,30 +532,28 @@ export function EnqueueForm({ client, pre, lists, setUp, done }: { client: Clien
         </select>
         <input className="mono" aria-label={t("factory.key")} placeholder="ENG-123" value={key} onChange={(e) => (setKey(e.target.value), changed())} />
         <button type="button" className="sm" disabled={busy || !key.trim()} onClick={load}>{t("factory.load")}</button>
-        <input className="mono" aria-label={t("factory.afterField")} placeholder={t("factory.afterHint")} value={after} onChange={(e) => setAfter(e.target.value)} />
         <input className="mono" aria-label={t("factory.modelField")} placeholder={t("factory.modelHint")} value={model} onChange={(e) => setModel(e.target.value)} />
-        <select aria-label={t("factory.kind")} value={kind} onChange={(e) => setKind(e.target.value as FactoryKind)}>
-          {kindsFor(o && lists[o.h]?.configured[o.p.id]).map((x) => <option key={x} value={x}>{kindName(x)}</option>)}
-        </select>
       </div>
-      <textarea aria-label={t("factory.prompt")} placeholder={t("factory.promptHint")} rows={8} value={prompt} onChange={(e) => setPrompt(e.target.value)} />
-      {prompt.trim() && !acceptanceOf(prompt).length && <div className="dim small">{t("factory.noCriteria")}</div>}
-      {kids.length > 0 && (
+      {read && !epic && <>
+        <div className="fac-quote" data-ticket={read.key}><span className="fac-untrusted">{t("factory.ticketText")} <a className="link" href={read.url} target="_blank" rel="noreferrer">{t("factory.openTicket")}</a></span><pre>{read.prompt}</pre></div>
+        <div className="dim small">{facts(read)}</div>
+        {!read.criteria && <div className="dim small">{t("factory.noCriteria")}</div>}
+      </>}
+      {epic && (
         <div className="fac-kids">
           <div className="small">{t("factory.kids", { n: kids.length })}</div>
           {kids.map((k) => (
-            <details key={k.key}>
-              <summary><label className="check"><input type="checkbox" checked={k.on} onChange={(e) => setKids(kids.map((x) => (x.key === k.key ? { ...x, on: e.target.checked } : x)))} /> {k.key} {k.title}</label>{k.blockers.length > 0 && <span className="dim small"> · {t("ticket.blockedBy")} {k.blockers.join(", ")}</span>}{!acceptanceOf(k.prompt).length && <span className="dim small"> · {t("factory.noCriteriaShort")}</span>}</summary>
+            <details key={k.key} data-kid={k.key}>
+              <summary>{k.key} {k.title} <span className="dim small">· {facts(k)}</span> <a className="link small" href={k.url} target="_blank" rel="noreferrer">{t("factory.openTicket")}</a></summary>
               <pre className="small">{k.prompt}</pre>
             </details>
           ))}
-          <button type="button" className="sm" disabled={busy || !o || bare(o) || !kids.some((x) => x.on)} onClick={enqueueKids}>{t("factory.enqueueKids", { n: kids.filter((x) => x.on).length })}</button>
         </div>
       )}
       {err && <div className="err small" role="alert">{err}</div>}
       <div className="chips">{o && bare(o)
         ? <button type="button" className="link" onClick={() => setUp(o.h, o.p.id)}>{t("factory.setUpLine")}</button>
-        : <button type="submit" className="primary sm" disabled={busy || !o || !key.trim() || !prompt.trim()}>{t("factory.enqueueBtn")}</button>}</div>
+        : <button type="submit" className="primary sm" disabled={busy || !o || !ready}>{epic ? t("factory.enqueueKids", { n: kids.length }) : t("factory.enqueueBtn")}</button>}</div>
     </form>
   );
 }

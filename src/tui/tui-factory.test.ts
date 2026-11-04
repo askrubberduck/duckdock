@@ -186,3 +186,16 @@ test.skipIf(!Bun.which("tmux"))("/factory closes once its lab is turned off else
     writeFileSync(join(home, "duckdock-mock", "prefs.json"), JSON.stringify({ labs: ["factory"] }));
   }
 }, 30_000);
+
+// A queued item: its ticket's text as the line read it, read only, with its link (DD-35).
+test.skipIf(!Bun.which("tmux"))("/factory: a queued item shows its ticket's text and link", async () => {
+  launch();
+  await until("the workspaces", (s) => s.includes("Request logging"));
+  await keys("C-k");
+  tmux("send-keys", "-t", "tui", "-l", "factory");
+  await until("the palette row", (s) => s.includes("/factory"));
+  await keys("Enter");
+  await until("the line", (s) => /ENG-162 .*queued · position 1/.test(s));
+  await keys("Down", "Down", "Down", "Down", "Down", "Down", "Down", "Down", "Enter"); // past the project's row and the seven that need you or run
+  await until("its ticket", (s) => s.includes("ENG-162: https://linear.app/acme/issue/eng-162") && s.includes("ENG-162: fix it") && s.includes("scroll"));
+}, 30_000);

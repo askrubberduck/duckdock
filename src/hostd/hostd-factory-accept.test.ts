@@ -21,7 +21,7 @@ async function on(factory: object, o: { kind?: string; prompt?: string; roles?: 
   const envs: Record<string, string>[] = [], starts: AdapterStart[] = [];
   const l = await line("held", { inspector: {}, retries: 5, ...factory }, undefined, (f): AdapterFactory => async (x) => (envs.push(x.mcp?.env ?? {}), starts.push(x), f(x)));
   if (o.roles !== null) await l.c.call("settings.setLocal", { project: l.p.id, patch: { roles: o.roles ?? ARCHITECT } });
-  await l.c.call("factory.enqueue", { project: l.p.id, key: "ENG-1", prompt: o.prompt ?? PROMPT, ...(o.kind && { kind: o.kind }), ...(o.acceptor && { acceptor: o.acceptor }) });
+  await l.enqueueText("ENG-1", o.prompt ?? PROMPT, { ...(o.kind && { kind: o.kind }) }, { ...(o.acceptor && { acceptor: o.acceptor }) });
   await l.reach("ENG-1", "working");
   const token = await until(() => l.a.tokens[0] ?? null, 10_000, "the builder's agent");
   const turn = (n: number) => until(() => l.a.emits[n] ?? null, 10_000, `builder turn ${n + 1}`);
@@ -207,17 +207,17 @@ test("4b: a document the human accepted has no held window: it does not escape",
 }, 30_000);
 
 test("5: enqueued with acceptor human under a role's level, the human accepts; code is always the human's; a role not in [roles] is the human", async () => {
-  const { a, c, p, item, deliver } = await on({ accept: { default: "role:architect" } }, { kind: "research", prompt: "ENG-1: why are logins slow?", acceptor: "human" });
+  const { a, c, p, item, deliver, enqueueText } = await on({ accept: { default: "role:architect" } }, { kind: "research", prompt: "ENG-1: why are logins slow?", acceptor: "human" });
   expect((await deliver(0, 1)).acceptor).toBe("human");
   await Bun.sleep(300);
   expect(a.roles).toHaveLength(0); // no role chat
   await c.call("factory.accept", { project: p.id, key: "ENG-1", verdict: "accept" });
   expect((await item("ENG-1")).acceptedBy).toBe("human");
-  await expect(c.call("factory.enqueue", { project: p.id, key: "ENG-2", prompt: "ENG-2: x", kind: "research", acceptor: "role:architect" })).rejects.toThrow(`acceptor can only be "human"`);
+  await expect(enqueueText("ENG-2", "ENG-2: x", { kind: "research" }, { acceptor: "role:architect" })).rejects.toThrow(`acceptor can only be "human"`);
   // the level as it stands now, before delivery: code always the human; a role [roles] lacks, the human
   await c.call("factory.halt", { project: p.id, on: true });
-  await c.call("factory.enqueue", { project: p.id, key: "ENG-3", prompt: "ENG-3: code" });
-  await c.call("factory.enqueue", { project: p.id, key: "ENG-4", prompt: "ENG-4: a plan", kind: "plan" });
+  await enqueueText("ENG-3", "ENG-3: code");
+  await enqueueText("ENG-4", "ENG-4: a plan", { kind: "plan" });
   expect([(await item("ENG-3")).acceptor, (await item("ENG-4")).acceptor]).toEqual(["human", "role:architect"]);
   await c.call("settings.setLocal", { project: p.id, patch: { factory: { accept: { default: "role:reviewer" } } } });
   expect((await item("ENG-4")).acceptor).toBe("human");
@@ -279,26 +279,26 @@ test("6: factory_dispute and factory_accept_verdict only from their own chats an
 }, 60_000);
 
 test("3b: role+report: the key is not enqueued again till the human has seen it; an escape closes the report", async () => {
-  const { c, p, item, deliver, role, verdict, reasons } = await on({ accept: { default: "role+report:architect" } }, { kind: "plan", prompt: "ENG-1: plan the v2 export" });
+  const { c, p, item, deliver, role, verdict, reasons, enqueueText } = await on({ accept: { default: "role+report:architect" } }, { kind: "plan", prompt: "ENG-1: plan the v2 export" });
   await deliver(0, 1);
   const r = await role();
   await verdict(r.token, { accept: true });
   expect((await item("ENG-1")).report).toBe(true);
-  await expect(c.call("factory.enqueue", { project: p.id, key: "ENG-1", prompt: "ENG-1: plan it again", kind: "plan" })).rejects.toThrow("ENG-1 waits for you to see its acceptance by architect");
+  await expect(enqueueText("ENG-1", "ENG-1: plan it again", { kind: "plan" })).rejects.toThrow("ENG-1 waits for you to see its acceptance by architect");
   await c.call("factory.escape", { project: p.id, key: "ENG-1", reason: "the plan skips the migration" });
   expect(await item("ENG-1")).toMatchObject({ state: "escaped", report: false });
   expect(await reasons()).toContain("report closed (escaped)");
-  await c.call("factory.enqueue", { project: p.id, key: "ENG-1", prompt: "ENG-1: plan it again", kind: "plan" });
+  await enqueueText("ENG-1", "ENG-1: plan it again", { kind: "plan" });
 }, 30_000);
 
 test("4c: the accepting role reverts its run in the window after the key was enqueued again; the escape lands on that run", async () => {
-  const { c, p, home, item, deliver, role, verdict, reasons } = await on({ accept: { research: "role:architect" } }, { kind: "research", prompt: "ENG-1: why are logins slow?" });
+  const { c, p, home, item, deliver, role, verdict, reasons, enqueueText } = await on({ accept: { research: "role:architect" } }, { kind: "research", prompt: "ENG-1: why are logins slow?" });
   await deliver(0, 1);
   const r = await role();
   await verdict(r.token, { accept: true });
   r.emits.at(-1)!({ type: "turn_complete" });
   await c.call("factory.halt", { project: p.id, on: true });
-  await c.call("factory.enqueue", { project: p.id, key: "ENG-1", prompt: "ENG-1: why are logins slow, again?", kind: "research" });
+  await enqueueText("ENG-1", "ENG-1: why are logins slow, again?", { kind: "research" });
   const db = openDb(home), run1 = () => db.raw.query("SELECT state, accepted_by FROM factory_runs WHERE key = 'ENG-1' AND run = 1").get() as { state: string; accepted_by: string };
   expect(run1()).toEqual({ state: "accepted", accepted_by: "role:architect" });
   db.raw.query("UPDATE factory_runs SET held_until = ?").run(Date.now() - 1000);

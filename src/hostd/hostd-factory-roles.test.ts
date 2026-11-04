@@ -16,7 +16,7 @@ async function asking(factory: object = {}, roles: object | null = ARCHITECT) {
   const envs: Record<string, string>[] = [], starts: AdapterStart[] = [];
   const l = await line("held", factory, undefined, (f): AdapterFactory => async (o) => (envs.push(o.mcp?.env ?? {}), starts.push(o), f(o)));
   if (roles) await l.c.call("settings.setLocal", { project: l.p.id, patch: { roles } });
-  await l.c.call("factory.enqueue", { project: l.p.id, key: "ENG-1", prompt: "ENG-1: split the router" });
+  await l.enqueue("ENG-1", "x", { title: "split the router" });
   await l.reach("ENG-1", "working");
   const token = await until(() => l.a.tokens[0] ?? null, 10_000, "the builder's agent");
   const turn = (n: number) => until(() => l.a.emits[n] ?? null, 10_000, `builder turn ${n + 1}`);

@@ -9,7 +9,7 @@ import { wilson } from "../stats.ts";
 import { createHash } from "node:crypto";
 import { defaultNamed, DUCKS } from "../hostd/db.ts";
 import type { Client, ClientUpdate, HostState } from "./types.ts";
-import type { Ticket, Tickets } from "../tickets.ts";
+import { acceptanceOf, draftOf, kindOfBody, type Ticket, type Tickets, type TicketView } from "../tickets.ts";
 import type { CheckStep } from "./deploy.ts";
 import { aliasOf, blockError, extra, kv, type Resolved } from "./sshconfig.ts";
 
@@ -152,20 +152,22 @@ const MOCK_TICKETS: Ticket[] = [
   ticket("API-88", "Paginate the audit log export", "To Do", "todo", 26),
   ticket("API-91", "Retry failed payouts", "In Review", "started", 50),
 ];
+// A ticket's view, as the tracker would give it (the line's mock reads it too, for factory.enqueue).
+const mockView = (key: string): TicketView => {
+  // an epic a breakdown filled: not in the listing (not assigned), its children are
+  if (key === "ENG-150") return { ticket: ticket("ENG-150", "Webhooks you can trust", "In Progress", "started", 30), body: "Signed, rate-limited, retried webhooks.", comments: [], children: MOCK_TICKETS.slice(0, 2), fetchedAt: Date.now() };
+  // done: the listing has it no more (open tickets only), its merged PR's card still reads it
+  if (key === "ENG-137") return { ticket: ticket("ENG-137", "Harden the session cookie flags", "Done", "done", 52), body: "Set `Secure`, `HttpOnly` and `SameSite=Lax` on the session cookie.", comments: [{ author: "Dana", body: "Shipped in #39.", createdAt: ago(50) }], fetchedAt: Date.now() };
+  const x = MOCK_TICKETS.find((t) => t.key === key);
+  // a factory item's ticket the listing has not (another assignee's): its page reads it
+  if (!x && /^ENG-16\d$/.test(key)) return { ticket: ticket(key, "Export the audit log", "In Progress", "started", 20), body: "## Acceptance criteria\n- [ ] the export has every column", comments: [], fetchedAt: Date.now() };
+  if (!x) throw new Error(`linear: no issue ${key}`);
+  const body = `Kind: code\n\nUsers who sign in from a deep link land on \`/login\` again.\n\n- Repro: open \`/settings\` signed out\n- Expected: back to \`/settings\` after sign-in\n\n## Acceptance criteria\n- a deep link signed out lands back on its page after sign-in`;
+  return { ticket: x, body, priority: x.priority === 2 ? "High" : "Medium", labels: ["auth", "web"], reporter: "Dana", createdAt: ago(72), comments: [{ author: "Dana", body: "Seen on Safari too.", createdAt: ago(30) }, { author: "Me", body: "Looks like the `next` param is dropped.", createdAt: ago(3) }], ...(key === "ENG-151" && { blockedBy: [MOCK_TICKETS[0]!] }), fetchedAt: Date.now() };
+};
 export const mockTickets = (): Tickets => ({
   list: async (_origin?: string, q = "") => ({ tickets: MOCK_TICKETS.filter((x) => `${x.key} ${x.title}`.toLowerCase().includes(q.trim().toLowerCase())), fetchedAt: Date.now() }),
-  async view(key: string) {
-    // an epic a breakdown filled: not in the listing (not assigned), its children are
-    if (key === "ENG-150") return { ticket: ticket("ENG-150", "Webhooks you can trust", "In Progress", "started", 30), body: "Signed, rate-limited, retried webhooks.", comments: [], children: MOCK_TICKETS.slice(0, 2), fetchedAt: Date.now() };
-    // done: the listing has it no more (open tickets only), its merged PR's card still reads it
-    if (key === "ENG-137") return { ticket: ticket("ENG-137", "Harden the session cookie flags", "Done", "done", 52), body: "Set `Secure`, `HttpOnly` and `SameSite=Lax` on the session cookie.", comments: [{ author: "Dana", body: "Shipped in #39.", createdAt: ago(50) }], fetchedAt: Date.now() };
-    const x = MOCK_TICKETS.find((t) => t.key === key);
-    // a factory item's ticket the listing has not (another assignee's): its page reads it
-    if (!x && /^ENG-16\d$/.test(key)) return { ticket: ticket(key, "Export the audit log", "In Progress", "started", 20), body: "## Acceptance criteria\n- [ ] the export has every column", comments: [], fetchedAt: Date.now() };
-    if (!x) throw new Error(`linear: no issue ${key}`);
-    const body = `Users who sign in from a deep link land on \`/login\` again.\n\n- Repro: open \`/settings\` signed out\n- Expected: back to \`/settings\` after sign-in`;
-    return { ticket: x, body, priority: x.priority === 2 ? "High" : "Medium", labels: ["auth", "web"], reporter: "Dana", createdAt: ago(72), comments: [{ author: "Dana", body: "Seen on Safari too.", createdAt: ago(30) }, { author: "Me", body: "Looks like the `next` param is dropped.", createdAt: ago(3) }], ...(key === "ENG-151" && { blockedBy: [MOCK_TICKETS[0]!] }), fetchedAt: Date.now() };
-  },
+  view: async (key: string) => mockView(key),
   test: async () => ({ user: "Me (mock)" }),
   comment: async () => ({ id: "mock" }),
   link: async () => ({}),
@@ -309,7 +311,7 @@ export function createMockClient(): Client {
   };
   {
     const at = Date.now() - 40 * 60_000, item = (key: string, state: FactoryState, o: Partial<FactoryItem> = {}): FactoryItem =>
-      ({ project: "p1", key, state, kind: "code", result: null, prompt: `${key}: fix it`, attempts: 0, turns: 0, costUsd: 0, workspace: null, session: null, inspector: null, reason: null, run: 1, watch: null, ask: null, asking: null, dispute: null, waitUntil: null, heldUntil: null, source: "human", spawnedFrom: null, parent: null, blockedBy: [], blocked: false, acceptor: "human", acceptedBy: null, report: false, maxUsd: null, maxTurns: null, createdAt: at, updatedAt: at, ...o });
+      ({ project: "p1", key, state, kind: "code", result: null, prompt: `${key}: fix it`, url: key.startsWith("FP-") ? null : `https://linear.app/acme/issue/${key.toLowerCase()}`, attempts: 0, turns: 0, costUsd: 0, workspace: null, session: null, inspector: null, reason: null, run: 1, watch: null, ask: null, asking: null, dispute: null, waitUntil: null, heldUntil: null, source: "human", spawnedFrom: null, parent: null, blockedBy: [], blocked: false, acceptor: "human", acceptedBy: null, report: false, maxUsd: null, maxTurns: null, createdAt: at, updatedAt: at, ...o });
     // An inspection: the task's criteria and the two fixed ones, one failed.
     const verdict = (round: number, pass: boolean): FactoryVerdict => ({ run: 1, round, sha: "9e1c2b7a", pass, notes: pass ? "" : "Fine apart from the export's speed.", ts: at, criteria: [
       { id: "c1", text: "the export writes the v1 CSV columns", pass: true, evidence: "bun test src/export.test.ts: 12 pass" },
@@ -983,12 +985,22 @@ export function createMockClient(): Client {
     "factory.halt": (host, p) => (p.on ? fHalted.add(p.project) : fHalted.delete(p.project), {}),
     "factory.enqueue": (host, p) => {
       if (!handlers["settings.get"](host, { project: p.project }).effective.factory) throw new Error("this project has no factory settings");
-      const old = fItems.find((i) => i.key === p.key);
+      const v = mockView(p.key), open = v.children?.filter((x) => x.category === "todo" || x.category === "started");
+      if (open) { // an epic: its open children, each as its own enqueue
+        const items: FactoryItem[] = [], skipped: { key: string; reason: string }[] = [];
+        for (const x of open) try { items.push(...handlers["factory.enqueue"](host, { ...p, key: x.key }).items.map((i) => Object.assign(i, { parent: i.parent ?? p.key }))); } catch (e) { skipped.push({ key: x.key, reason: (e as Error).message }); }
+        return { items, skipped };
+      }
+      const old = fItems.find((i) => i.key === p.key), kind = kindOfBody(v.body);
       if (old && !["merged", "kept", "escaped", "closed", "dropped", "accepted"].includes(old.state)) throw new Error(`${p.key} is on the line already`);
-      const i: FactoryItem = { project: p.project, key: p.key, state: "queued", kind: p.kind ?? "code", result: null, prompt: p.prompt, attempts: 0, turns: 0, costUsd: 0, workspace: null, session: null, inspector: null, reason: null, run: (old?.run ?? 0) + 1, watch: null, ask: null, asking: null, dispute: null, waitUntil: null, heldUntil: null, source: "human", spawnedFrom: null, parent: p.parent ?? null, blockedBy: p.blockedBy ?? [], blocked: !!p.blockedBy?.length, acceptor: "human", acceptedBy: null, report: false, maxUsd: null, maxTurns: null, createdAt: Date.now(), updatedAt: Date.now() };
+      if (v.ticket.category !== "todo" && v.ticket.category !== "started") throw new Error(`${p.key} is ${v.ticket.state} in the tracker: only an open ticket goes on the line`);
+      if (!kind) throw new Error(`${p.key} has no "Kind: <name>" line in its description: add one`);
+      if (!acceptanceOf(v.body).length) throw new Error(`${p.key} has no list under an "Acceptance criteria" heading in its description: add its criteria`);
+      const blockedBy = (v.blockedBy ?? []).map((x) => x.key);
+      const i: FactoryItem = { project: p.project, key: p.key, state: "queued", kind, result: null, prompt: draftOf(v), url: v.ticket.url, attempts: 0, turns: 0, costUsd: 0, workspace: null, session: null, inspector: null, reason: null, run: (old?.run ?? 0) + 1, watch: null, ask: null, asking: null, dispute: null, waitUntil: null, heldUntil: null, source: "human", spawnedFrom: null, parent: v.parent ?? null, blockedBy, blocked: !!blockedBy.length, acceptor: "human", acceptedBy: null, report: false, maxUsd: null, maxTurns: null, createdAt: Date.now(), updatedAt: Date.now() };
       fItems.splice(0, fItems.length, ...fItems.filter((x) => x.key !== p.key), i);
       fLog.push({ project: p.project, key: p.key, run: i.run, ts: Date.now(), from: null, to: "queued", reason: null });
-      return i;
+      return { items: [i], skipped: [] };
     },
     "factory.resolve": (host, p) => {
       const i = fItems.find((x) => x.project === p.project && x.key === p.key);
@@ -1118,10 +1130,11 @@ export function createMockClient(): Client {
         fLog.push({ project: i.project, key: i.key, run: i.run, ts: Date.now(), from: i.state, to: i.state, reason: `clarify: ${note}` });
         return Object.assign(i, { reason: `clarify: ${note}` });
       }
+      if ((p.kind || p.blockedBy) && !i.key.startsWith("FP-")) throw new Error(`${i.key}'s kind and blockers are its ticket's: edit the ticket`);
       if (p.kind) i.kind = p.kind;
       if (p.verdict === "research") {
         const key = `FP-${fItems.filter((x) => x.key.startsWith("FP-")).length + 1}`;
-        fItems.push({ ...i, key, state: "queued", kind: "research", source: "human", spawnedFrom: i.key, reason: null, prompt: `Research: ${i.prompt.split("\n")[0]}\n\n${i.prompt}`, createdAt: Date.now(), updatedAt: Date.now() });
+        fItems.push({ ...i, key, state: "queued", kind: "research", source: "human", spawnedFrom: i.key, reason: null, prompt: `Research: ${i.prompt.split("\n")[0]}\n\n${i.prompt}`, url: null, createdAt: Date.now(), updatedAt: Date.now() });
         fLog.push({ project: i.project, key, run: 1, ts: Date.now(), from: null, to: "queued", reason: `research for ${i.key}` });
         if (i.state === "proposed") fMove(i, "deferred", `after ${key}`);
         return i;

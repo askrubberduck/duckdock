@@ -15,7 +15,7 @@ const OVERLOADED = "claude: API Error: 529 overloaded";
 // The item's chat started and its first turn under way (held: the test ends it).
 const held = async (o: object = {}, key = "ENG-1") => {
   const l = await line("held", o);
-  await l.c.call("factory.enqueue", { project: l.p.id, key, prompt: "x" });
+  await l.c.call("factory.enqueue", { project: l.p.id, key });
   await until(() => (l.a.emits.length ? true : null), 10_000, "its prompt");
   return { ...l, it: await l.item(key) };
 };
@@ -90,7 +90,7 @@ test("a secret answer repeated in a later question is redacted in the item's ask
 
 test("stopped while its worktree is made: no chat, no prompt; queued again, it gets both", async () => {
   const { a, c, p, item } = await line("held");
-  await c.call("factory.enqueue", { project: p.id, key: "ENG-1", prompt: "do it" });
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-1" });
   // as soon as start has moved it: it is then in workspaceCreate
   const it = await until(() => c.call<FactoryItem>("factory.stop", { project: p.id, key: "ENG-1" }).catch((e) => (String(e.message).includes("is queued") ? null : Promise.reject(e))), 10_000, "working");
   expect([it.state, it.workspace, it.session]).toEqual(["waiting-human", null, null]);
@@ -98,7 +98,7 @@ test("stopped while its worktree is made: no chat, no prompt; queued again, it g
   expect([a.sends.length, (await c.call<Session[]>("session.list")).length, (await item("ENG-1")).state]).toEqual([0, 0, "waiting-human"]);
   await c.call("factory.resolve", { project: p.id, key: "ENG-1", to: "queued" });
   await until(() => (a.sends.length ? true : null), 10_000, "its prompt");
-  expect(a.sends[0]).toEndWith("---\ndo it"); // the task after the instruction (P10)
+  expect(a.sends[0]).toEndWith("---\nENG-1: do it\n\nhttps://tracker.test/ENG-1\n\nKind: code\n\nx\n\n## Acceptance criteria\n- ok"); // the task after the instruction (P10)
 }, 20_000);
 
 test("an approval request still parks, a question pending or not", async () => {
@@ -148,7 +148,7 @@ test("factory.stop parks a working item and interrupts its chat; the interrupted
 
 test("an inspector turn failed at the provider: not counted, the round's prompt sent again once the wait is over", async () => {
   const { c, p, a, item, home } = await line("commit", { inspector: {} });
-  await c.call("factory.enqueue", { project: p.id, key: "ENG-1", prompt: "x" });
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-1" });
   const i = await until(() => (a.insp[0]?.sends.length ? a.insp[0] : null), 10_000, "the inspector's prompt");
   const turns = (await item("ENG-1")).turns;
   i.emits[0]!({ type: "error", message: "codex: rate limit reached" });
@@ -199,7 +199,7 @@ test("a turn's dollars go to the run whose chat it is, whatever it does now: sto
   a.emits[0]!({ type: "turn_complete", costUsd: 4 }); // the stopped turn ends late (its end checkpoint)
   await until(async () => ((await item("ENG-1")).costUsd === 4 ? true : null), 10_000, "its dollars");
   await c.call("factory.halt", { project: p.id, on: true });
-  await c.call("factory.enqueue", { project: p.id, key: "ENG-1", prompt: "again" }); // run 1 goes to factory_runs
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-1" }); // run 1 goes to factory_runs
   await c.call("session.send", { session: it.session, text: "one more thing" }); // the user, in run 1's chat
   await until(() => (a.emits.length > 1 ? true : null), 10_000, "its turn");
   a.emits[1]!({ type: "turn_complete", costUsd: 1 });
