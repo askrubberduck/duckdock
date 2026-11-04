@@ -1109,6 +1109,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
         if (w.createdAt && pr.mergedAt && Date.parse(pr.mergedAt) < w.createdAt) continue;
         if ((await tryGit(w.dir, ["symbolic-ref", "-q", "HEAD"])) !== `refs/heads/${pr.head}`) continue;
         const why = busyWhy(w.id) ?? ((await dirty(w.dir).catch(() => true)) ? "uncommitted changes" : null);
+        if (down) return; // again after the awaits above: an archive not yet begun must not start into a closing DB
         const skip = why ?? (await archiveWorkspace({ id: w.id }, pr.head).then(() => null, (e: Error) => e.message));
         if (skip && !noticed.has(`${w.id}#${pr.number}`)) {
           noticed.add(`${w.id}#${pr.number}`);
