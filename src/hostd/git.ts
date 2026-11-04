@@ -36,11 +36,18 @@ export async function checkBranch(repo: string, b: unknown) {
 }
 
 // Returns whether the branch was created (true) or an existing one adopted (false). A new branch starts at
-// startRef, tracking it, else at HEAD.
-export async function worktreeAdd(repo: string, dir: string, branch: string, startRef?: string) {
-  const exists = await hasRef(repo, `refs/heads/${branch}`);
-  await git(repo, exists ? ["worktree", "add", dir, branch] : startRef ? ["worktree", "add", "--track", "-b", branch, dir, startRef] : ["worktree", "add", "-b", branch, dir]);
-  return !exists;
+// startRef, tracking it, else at HEAD. One at a time per repo: an add reads every other worktree's admin dir, and
+// dies on one a concurrent add has made but not yet filled ("failed to read .git/worktrees/<x>/commondir").
+const adding = new Map<string, Promise<unknown>>();
+export function worktreeAdd(repo: string, dir: string, branch: string, startRef?: string) {
+  const run = (adding.get(repo) ?? Promise.resolve()).catch(() => {}).then(async () => {
+    const exists = await hasRef(repo, `refs/heads/${branch}`);
+    await git(repo, exists ? ["worktree", "add", dir, branch] : startRef ? ["worktree", "add", "--track", "-b", branch, dir, startRef] : ["worktree", "add", "-b", branch, dir]);
+    return !exists;
+  });
+  adding.set(repo, run);
+  void run.finally(() => adding.get(repo) === run && adding.delete(repo)).catch(() => {});
+  return run;
 }
 
 export const worktreeRemove = (repo: string, dir: string) => git(repo, ["worktree", "remove", "--force", dir]);
