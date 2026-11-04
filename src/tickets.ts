@@ -108,23 +108,27 @@ export const slugOf = (t: Pick<Ticket, "key" | "title">) =>
 
 // The new chat's draft: never sent by itself (ticket text is untrusted: the user reads it first).
 // The items of the list under a text's "Acceptance criteria" heading: what the factory's inspector checks one by one.
-// The section ends at the next heading or the first line that is neither an item, blank nor indented (an item's own
-// continuation). A task list's box ([ ], [x]) is no part of the item. A ticket's are its description's (body).
+// The heading may be bold ("**Acceptance criteria:**"); a line before the list (its intro) is passed over, and the
+// section ends at the next heading or, once the list began, the first line that is neither an item, blank nor indented
+// (an item's own continuation). A task list's box ([ ], [x]) is no part of the item. A ticket's are its description's
+// (body). Fenced code is no part of the text (an example of a ticket in a ticket).
+const unfenced = (text: string) => text.replace(/^[ \t]*(```|~~~)[^\n]*\n[\s\S]*?^[ \t]*\1[^\n]*$/gm, "");
 export function acceptanceOf(text: string): string[] {
-  const lines = text.split("\n");
-  const at = lines.findIndex((l) => /^\s*(#+\s*)?acceptance criteria\s*:?\s*$/i.test(l));
+  const lines = unfenced(text).split("\n");
+  const at = lines.findIndex((l) => /^\s*(#+\s*)?(\*\*|__)?acceptance criteria\s*:?\s*(\*\*|__)?\s*:?\s*$/i.test(l));
   const own: string[] = [];
   for (const l of at < 0 ? [] : lines.slice(at + 1)) {
     if (/^\s*#/.test(l)) break; // the next heading
     const m = /^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?(.+)$/.exec(l);
     if (m) own.push(m[1]!.trim());
-    else if (l.trim() && !/^\s/.test(l)) break; // a line outside the list
+    else if (own.length && l.trim() && !/^\s/.test(l)) break; // a line outside the list
   }
   return own;
 }
 
-// A ticket's kind of work for the factory: its description's first "Kind: <name>" line (the line checks the name).
-export const kindOfBody = (body: string) => /^Kind:[ \t]*(\S+)[ \t]*$/m.exec(body)?.[1];
+// A ticket's kind of work for the factory: its description's first "Kind: <name>" line outside fenced code (the line
+// checks the name).
+export const kindOfBody = (body: string) => /^Kind:[ \t]*(\S+)[ \t]*$/m.exec(unfenced(body))?.[1];
 
 export function draftOf(v: Pick<TicketView, "ticket" | "body" | "comments" | "blockedBy" | "blocks" | "related">): string {
   const cs = v.comments.slice(-5).map((c) => `${c.author} (${c.createdAt.slice(0, 10)}):\n${c.body.trim()}`);
