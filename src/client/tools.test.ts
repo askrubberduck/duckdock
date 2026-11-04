@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { answerPlan, changeOf, diffChange, planOf, planSteps, readLines, toolArg, toolLabel } from "./tools.ts";
+import { answerPlan, changeOf, DUCKDOCK_ASK, diffChange, planOf, planSteps, readLines, toolArg, toolLabel } from "./tools.ts";
 import type { Session } from "../protocol.ts";
 
 test("a plan hand-off starts the new chat as the source's, then denies and stops the source; a cut plan is no plan", async () => {
@@ -33,6 +33,12 @@ test("an MCP tool reads as server - tool (MCP) with its arguments", () => {
   expect(toolLabel("Bash")).toBe("Bash");
   expect(toolArg("mcp__gh__x", { repo: "d", n: 1 })).toBe('repo: "d", n: 1');
   expect(toolArg("Bash", { command: "ls" })).toBe("ls");
+});
+
+test("duckdock's dispatcher asks its own question, under each agent's name for the tool", () => {
+  for (const n of ["mcp__duckdock__session_start", "duckdock.session_start", "duckdock_session_start"]) expect(DUCKDOCK_ASK[n]).toBe("ap.sessionStart");
+  expect(DUCKDOCK_ASK["mcp__duckdock__factory_enqueue"]).toBe("ap.factoryEnqueue");
+  expect(DUCKDOCK_ASK["mcp__duckdock__session_read"]).toBeUndefined(); // a read: never asked
 });
 
 test("an Edit diffs old_string against new_string by line, numbered from a cat -n result", () => {

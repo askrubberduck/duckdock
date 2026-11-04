@@ -140,8 +140,8 @@ const checkProjectShape = shape({
     auto: (v, at) => {
       if (!Array.isArray(v)) bad(at, "a list of rules");
       (v as unknown[]).forEach((x, i) => {
-        shape({ from: (f, a) => void (f !== "agent" && bad(a, `"agent"`)), maxUsd: limitUsd, maxTurns: turns })(x, `${at}[${i}]`);
-        if ((x as Obj).from === undefined) bad(`${at}[${i}].from`, `"agent"`);
+        shape({ from: (f, a) => void (f !== "agent" && f !== "chat" && bad(a, `"agent" or "chat"`)), maxUsd: limitUsd, maxTurns: turns })(x, `${at}[${i}]`);
+        if ((x as Obj).from === undefined) bad(`${at}[${i}].from`, `"agent" or "chat"`);
       });
     },
     weekUsd: (v, at) => void (v !== false && usd(v, at)),

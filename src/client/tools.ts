@@ -11,6 +11,11 @@ export const toolLabel = (name: string) => {
   return m ? `${m[1]} - ${m[2]} (MCP)` : name;
 };
 
+// The approval question of duckdock's own dispatcher tools (mcp.ts), in app and TUI alike.
+// Each agent names them its own way: claude mcp__duckdock__x, codex duckdock.x, opencode duckdock_x.
+export const DUCKDOCK_ASK: Record<string, "ap.sessionStart" | "ap.factoryEnqueue"> = Object.fromEntries(([["session_start", "ap.sessionStart"], ["factory_enqueue", "ap.factoryEnqueue"]] as const)
+  .flatMap(([n, k]) => [`mcp__duckdock__${n}`, `duckdock.${n}`, `duckdock_${n}`].map((x) => [x, k])));
+
 // An MCP call's arguments as Claude Code shows them: key: value, ….
 export const toolArg = (name: string, input: unknown) =>
   name.startsWith("mcp__") && input && typeof input === "object"

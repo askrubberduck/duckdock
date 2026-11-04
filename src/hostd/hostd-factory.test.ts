@@ -96,8 +96,8 @@ test("only hostd moves an item: no agent tool, resolve only from waiting-human",
   const { MCP_READ_TOOLS } = await import("../protocol.ts");
   expect(MCP_READ_TOOLS.some((t) => t.startsWith("factory"))).toBe(false);
   expect(readFileSync(join(import.meta.dir, "../mcp.ts"), "utf8")).not.toMatch(/factory\.(enqueue|list|halt|resolve)/);
-  const { listed } = await import("../mcp.ts"); // the one factory tool: the inspector's verdict, in its chat alone
-  expect(listed(true, true).some((t) => t.name.startsWith("factory"))).toBe(false);
+  const { listed } = await import("../mcp.ts"); // a user's chat: factory_enqueue alone, to the gate (factory.submit); the inspector's verdict in its chat alone
+  expect(listed(true, true).filter((t) => t.name.startsWith("factory")).map((t) => t.name)).toEqual(["factory_enqueue"]);
   expect(listed(true, true, true).filter((t) => t.name.startsWith("factory")).map((t) => t.name)).toEqual(["factory_verdict"]);
 
   const { c, p, reach, a, home } = await line("hang");

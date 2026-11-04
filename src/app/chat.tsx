@@ -5,7 +5,7 @@ import { createContext, Fragment, type KeyboardEvent, useContext, useEffect, use
 import { fmtDuration, hasOlder as olderOf, isAgentTool, loadOlder as loadOlderOf, outputOf, pinned, received, report, see, state, summary, type Key } from "../client/store.ts";
 import { useCleared } from "../client/cleared.ts";
 import { agentNow, agentUses, agentWho, exitCode, lastTodos, liveLines, nowStep, omittedOf, runEnd, type StepKind, stepOf, thinkStep, TODO_GLYPH, todoCount, todoIds, withWho } from "../client/steps.ts";
-import { askChanges, askNetwork, askWhat, type Change, changeAt, type PlanAct, planHead, planOf, readLines, toolLabel } from "../client/tools.ts";
+import { askChanges, askNetwork, askWhat, type Change, changeAt, DUCKDOCK_ASK, type PlanAct, planHead, planOf, readLines, toolLabel } from "../client/tools.ts";
 import { fmtTime, fullTime, turnFoot } from "../client/look.ts";
 import { t, tn, usd } from "../i18n/index.ts";
 import { type AgentKind, type ApprovalDecision, type SessionEvent, type SessionStatus, type TodoItem } from "../protocol.ts";
@@ -232,7 +232,7 @@ const RunEnd = ({ ms, ok, code }: { ms?: number; ok: boolean; code?: number | nu
 
 const CopyBtn = ({ text }: { text: string }) => <IconButton icon="copy" className="copy reveal" label={t("chat.copy")} onClick={() => copy(text)} />;
 
-const QUESTION: Record<string, "ap.bash" | "ap.edit" | "ap.web" | "ap.plan"> = { ExitPlanMode: "ap.plan", Bash: "ap.bash", Write: "ap.edit", Edit: "ap.edit", MultiEdit: "ap.edit", NotebookEdit: "ap.edit", WebFetch: "ap.web", WebSearch: "ap.web" };
+const QUESTION: Record<string, "ap.bash" | "ap.edit" | "ap.web" | "ap.plan" | (typeof DUCKDOCK_ASK)[string]> = { ...DUCKDOCK_ASK, ExitPlanMode: "ap.plan", Bash: "ap.bash", Write: "ap.edit", Edit: "ap.edit", MultiEdit: "ap.edit", NotebookEdit: "ap.edit", WebFetch: "ap.web", WebSearch: "ap.web" };
 const ICON: Record<StepKind, IconName> = {
   think: "brain", shell: "terminal", read: "file", edit: "pencil", search: "search", web: "globe", skill: "zap", agent: "sparkles", mcp: "plug", todo: "listChecks", tool: "wrench",
 };
