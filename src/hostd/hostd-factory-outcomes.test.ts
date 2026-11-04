@@ -16,7 +16,7 @@ const DAY = 86_400_000;
 // default; absent: the workspace's). base: where reverts go.
 async function merged(o: object = {}, sha = "a".repeat(40), pr: { baseRefName?: string; mergedAt?: string } = { baseRefName: "main" }) {
   const l = await line("commit", o);
-  await l.c.call("factory.enqueue", { project: l.p.id, key: "ENG-1", prompt: "x" });
+  await l.c.call("factory.enqueue", { project: l.p.id, key: "ENG-1" });
   await l.reach("ENG-1", "pr");
   prIs({ state: "MERGED", mergeCommit: { oid: sha }, ...pr });
   const it = await l.reach("ENG-1", "merged");
@@ -92,7 +92,7 @@ test("a kept key enqueued again keeps its run's outcome and dollars in the metri
   end(Date.now() - 1000);
   await reach("ENG-1", "kept");
   await c.call("factory.halt", { project: p.id, on: true }); // the new run waits
-  await c.call("factory.enqueue", { project: p.id, key: "ENG-1", prompt: "y" });
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-1" });
   const [x] = await c.call<FactoryMetrics[]>("factory.metrics", { project: p.id });
   expect([x!.closed.kept, x!.usdPerKept]).toEqual([1, 0.5]);
 }, 30_000);
@@ -100,7 +100,7 @@ test("a kept key enqueued again keeps its run's outcome and dollars in the metri
 test("a merged key enqueued again: its held run is still watched, and a revert escapes that run, not the new one", async () => {
   const { c, p, revert, list } = await merged();
   await c.call("factory.halt", { project: p.id, on: true }); // the new run waits
-  expect((await c.call<FactoryItem>("factory.enqueue", { project: p.id, key: "ENG-1", prompt: "y" })).run).toBe(2);
+  expect((await c.call<{ items: FactoryItem[] }>("factory.enqueue", { project: p.id, key: "ENG-1" })).items[0]!.run).toBe(2);
   const sha = await revert();
   await until(async () => ((await list()).log.find((l) => l.to === "escaped") ?? null), 10_000, "run 1 escaped");
   expect((await list()).log.find((l) => l.to === "escaped")).toMatchObject({ run: 1, from: "merged", reason: `revert ${sha}` });
@@ -111,7 +111,7 @@ test("a merged key enqueued again: its held run is still watched, and a revert e
 test("factory.escape on a key enqueued again over its held run escapes that run; the new one goes on", async () => {
   const { c, p, list } = await merged({}, "");
   await c.call("factory.halt", { project: p.id, on: true });
-  await c.call("factory.enqueue", { project: p.id, key: "ENG-1", prompt: "y" });
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-1" });
   const it = await c.call<FactoryItem>("factory.escape", { project: p.id, key: "ENG-1", reason: "broke the login" });
   expect([it.run, it.state]).toEqual([2, "queued"]);
   expect((await list()).log.at(-1)).toMatchObject({ run: 1, from: "merged", to: "escaped", reason: "broke the login" });
@@ -173,7 +173,7 @@ test("factory.escape: the user's, merged to escaped with a reason; refused other
 
 test("an item's spend keeps what a resolve's fresh limits reset", async () => {
   const { c, p, reach, home, list } = await line("noop", { retries: 0 });
-  await c.call("factory.enqueue", { project: p.id, key: "ENG-1", prompt: "x" });
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-1" });
   expect((await reach("ENG-1", "waiting-human")).costUsd).toBe(0.5);
   await c.call("factory.resolve", { project: p.id, key: "ENG-1", to: "queued" }); // judged again at once: no new turn
   await until(async () => ((await list()).log.length === 6 ? true : null), 10_000, "parked again");

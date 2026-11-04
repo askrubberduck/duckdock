@@ -650,8 +650,8 @@ export const FACTORY_REVISE = { maxItems: 2, maxUsd: 5 };
 // role's own revert, within them.
 export type FactoryState = "proposed" | "deferred" | "queued" | "working" | "claimed" | "inspecting" | "pr" | "merged" | "kept" | "escaped" | "closed" | "waiting-human" | "dropped" | "delivered" | "accepted";
 // What the work makes: code (commits, a PR) or a markdown document (factory.result); a kind of [factory.kinds] says
-// which by its done. Set by the human (enqueue, the gate) before it starts, or suggested by a proposal; a kind neither
-// built in nor configured is refused.
+// which by its done. A ticket's is its description's "Kind: <name>" line (read with its text); an FP-<n>
+// proposal's is suggested by it and set by the human at the gate. A kind neither built in nor configured is refused.
 export type FactoryKind = string;
 export const FACTORY_KINDS = ["code", "research", "analytics", "experiment", "plan"] as const; // built in: code by commits, the rest documents
 export const MAX_FACTORY_RESULT = 100_000; // a document's characters
@@ -665,7 +665,8 @@ export interface FactoryItem {
   state: FactoryState;
   kind: FactoryKind;
   result: string | null; // a document kind's: the document handed in and not failed or rejected (null once it is) (markdown; the agent's, untrusted: render, never run)
-  prompt: string;
+  prompt: string; // the ticket's text (draftOf) as the run's first start read it and sent it; before that, as enqueue read it
+  url: string | null; // its ticket's, in the tracker; null: an FP-<n> proposal's own key
   attempts: number; // defects, failed inspections and rejects sent back to the chat
   turns: number;
   costUsd: number;
@@ -698,8 +699,9 @@ export interface FactoryItem {
   // maxUsd, maxTurns: its own limits under the project's (an auto rule's), null: the project's.
   source: "human" | "agent" | "chat";
   spawnedFrom: string | null;
-  parent: string | null; // its ticket's parent in the tracker (a subtask's, an epic child's), as put on the line
-  // blockedBy: keys it waits for, each cleared by fact: a code item's landed SHA in origin/<the base it starts from>, a
+  parent: string | null; // its ticket's parent in the tracker (a subtask's, an epic child's), as read with the ticket
+  // blockedBy: keys it waits for, its ticket's blocked-by links as last read (each check reads them again; an FP-<n>'s,
+  // the gate's), each cleared by fact: a code item's landed SHA in origin/<the base it starts from>, a
   // document's accepted, a key off the line its ticket done in the repo's mapped tracker; an escaped, closed or dropped
   // one never clears (the item goes to waiting-human). blocked: queued and not all cleared yet: it neither starts nor
   // holds a wip place (reason: what it waits for, checked with the PR poll).
@@ -1129,8 +1131,7 @@ export interface Methods {
   // (null: none could be taken), turns and dollars.
   "session.start": [{ token: string; ticket: string; agent: AgentKind; prompt: string }, Session & { queued: boolean }];
   "session.read": [{ token: string; session: string }, { id: string; title: string; status: SessionStatus; result: string | null; stat: DiffStat[] | null; turns: number; costUsd: number }];
-  // The factory line (FactoryItem). Enqueuing is the human's act of trust in the prompt (a ticket's text the user
-  // read): no agent tool reaches these (factory.verdict below is the inspector's, factory.propose the builder's and factory.submit a dispatcher's: to the gate). enqueue: refused without the project's factory settings, outside git, and
+  // The factory line (FactoryItem). Enqueuing is the human's act of trust in a ticket (its text the user read): no agent tool reaches these (factory.verdict below is the inspector's, factory.propose the builder's and factory.submit a dispatcher's: to the gate). enqueue: refused without the project's factory settings, outside git, and
   // while the key has an item still on the line (not merged, closed or dropped). list: the items, and the newest 500 log rows. halt: on, nothing
   // starts and no PR is made: no act is begun once it holds; one already under way (a turn, a message being
   // delivered, a push, a gh call) finishes. resolve: a waiting-human item to queued (it is judged
@@ -1139,10 +1140,15 @@ export interface Methods {
   // verdict; else an error naming why); a pr item to dropped. stop: a working, claimed or
   // inspecting item to waiting-human, its chats interrupted. escape: the key's newest run still in its held window to
   // escaped (the human saw it reverted or broken; it may be one the key was enqueued again over), reason required. metrics: by project, days default 7, from the line's own tables.
-  // kind: default code. blockedBy (FactoryItem's): each on the line or a ticket of the mapped tracker, no cycle
-  // through the line's items (proposals too), else refused. acceptor: only "human" (an item's trust is only lowered).
-  // agent, model: the human's builder for the run, over the kind's and the router's (model alone: the project's agent).
-  "factory.enqueue": [{ project: string; key: string; prompt: string; kind?: FactoryKind; blockedBy?: string[]; parent?: string; acceptor?: "human"; agent?: AgentKind; model?: string }, FactoryItem];
+  // The ticket says what and when it is done, the line how and by whom: hostd reads key's ticket through the repo's
+  // mapped tracker (none, or unreadable: refused): its text the prompt, its kind the description's "Kind: <name>" line (a
+  // kind of the project's, else refused), its criteria the list under the description's "Acceptance criteria" heading,
+  // its blockers its blocked-by links (read again at each check; no cycle through the line's items). Each run's first
+  // start reads it again (protocol.ts FactoryItem.prompt); unreadable then, the item stays queued with the reason. An
+  // epic's key (a ticket with children) puts each open child on instead, each as its own enqueue; skipped: the children
+  // refused, with why. Each item keeps its ticket's parent (FactoryItem.parent). acceptor: only "human" (an item's trust is only lowered). agent, model: the human's builder for
+  // the run, over the kind's and the router's (model alone: the project's agent). Never read from the ticket.
+  "factory.enqueue": [{ project: string; key: string; acceptor?: "human"; agent?: AgentKind; model?: string }, { items: FactoryItem[]; skipped: { key: string; reason: string }[] }];
   "factory.list": [{ project?: string }, { items: FactoryItem[]; log: FactoryLog[]; halted: string[]; paused: string[]; decisions: FactoryDecision[]; configured: Record<string, FactorySettings>; admission: Record<string, FactoryAdmission>; lessons: FactoryLesson[] }]; // configured: by project, its settings with the defaults; lessons: those proposed (the human's to approve); paused: projects whose autopass is paused (factory.resume); decisions: those pending (the human's) or under way; admission: by project with a watch model
   "factory.halt": [{ project: string; on: boolean }, {}];
   // The review rounds on the PR of the item's current run (FactoryReview), from GitHub (cached a minute); none: no PR.
@@ -1156,7 +1162,8 @@ export interface Methods {
   // mapped tracker first, and its key; none or a failure: it goes as FP-<n>), clarify leaves it proposed with the
   // note (required), defer to deferred, kill to dropped. research: a new research item FP-<n> (spawnedFrom: this one;
   // its prompt asks to look into this one's text first) queued at once, this one deferred (reason "after FP-<n>").
-  // kind: the item's kind from now on (not with research or kill). blockedBy: with go only, as enqueue's. The human's;
+  // kind: an FP-<n>'s kind from now on (not with research or kill). blockedBy: an FP-<n>'s, with go only: each on the
+  // line or a ticket of the mapped tracker, no cycle. A ticket's kind and blockers are its own: refused. The human's;
   // never an agent's.
   "factory.gate": [{ project: string; key: string; verdict: "go" | "clarify" | "defer" | "kill" | "research"; note?: string; kind?: FactoryKind; blockedBy?: string[] }, FactoryItem];
   // The acceptor's verdict on a delivered document: accept → accepted (its ticket, with the tracker on, gets the
@@ -1172,9 +1179,9 @@ export interface Methods {
   // kind: a suggestion, the human's to change at the gate; default code.
   "factory.propose": [{ token: string; title: string; prompt: string; kind?: FactoryKind }, { key: string }];
   // The MCP server's factory_enqueue, token as tracker.call's: any chat but a line's. The ticket key of the caller's
-  // project's mapped tracker, its text (draftOf) the prompt, in proposed (source agent: the human's go or an auto rule),
-  // never queued by this call. after: blockedBy, as enqueue's. Refused for a key the line has had.
-  "factory.submit": [{ token: string; key: string; kind?: FactoryKind; after?: string[] }, { key: string; state: FactoryState }];
+  // project's mapped tracker, read as enqueue reads it, in proposed (source chat: the human's go or an auto rule), never
+  // queued by this call. Refused for a key the line has had.
+  "factory.submit": [{ token: string; key: string }, { key: string; state: FactoryState }];
   // The MCP server's factory_result, token as tracker.call's: only the builder chat of a working item of a document
   // kind; text: markdown, 1 to MAX_FACTORY_RESULT characters, untrusted, stored redacted (as the chat's events). Each
   // replaces the stint's document: that one is judged, shown and, accepted, sent to the ticket.

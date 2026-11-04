@@ -16,13 +16,17 @@ import { cleanup, line, repo, temp, until, waitStatus } from "./hostd-harness.ts
 afterEach(cleanup);
 
 // Linear: ENG-1, -5, -6, -7 exist (ENG-6 is ENG-1 under another key: the same task), nothing else does; moves succeed.
+// blocks: by key, the keys a ticket is blocked by (its inverse blocks relations).
 const real = globalThis.fetch;
+let blocks: Record<string, string[]> = {};
+afterEach(() => void (blocks = {}));
 beforeAll(() => {
   globalThis.fetch = (async (url: string, init?: RequestInit) => {
     if (!url.includes("linear.app")) return real(url, init);
     const body = JSON.parse(String(init!.body)), q: string = body.query, id = body.variables?.id;
     const known = ["ENG-1", "ENG-5", "ENG-6", "ENG-7"].includes(id);
-    return Response.json({ data: q.includes("description") ? { issue: known ? { identifier: id === "ENG-6" ? "ENG-1" : id, title: "Fix login", description: "the login form drops the password", url: "https://linear.app/x", updatedAt: "2026-01-01T00:00:00Z", state: { name: "Todo", type: "unstarted" }, comments: { nodes: [] } } : null }
+    return Response.json({ data: q.includes("description") ? { issue: known ? { identifier: id === "ENG-6" ? "ENG-1" : id, title: "Fix login", description: id === "ENG-5" ? "Kind: code\n\nthe line's own task" : "Kind: code\n\nthe login form drops the password", url: "https://linear.app/x", updatedAt: "2026-01-01T00:00:00Z", state: { name: "Todo", type: "unstarted" }, comments: { nodes: [] },
+      inverseRelations: { nodes: (blocks[id] ?? []).map((k) => ({ id: `r-${k}`, type: "blocks", issue: { identifier: k, title: "t", url: "https://linear.app/x", updatedAt: "2026-01-01T00:00:00Z", state: { name: "Todo", type: "unstarted" } } })) } } : null }
       : q.includes("issueUpdate") ? { issueUpdate: { success: true } }
       : { issue: { id: `uuid-${id}`, team: { states: { nodes: [{ id: "st-progress", name: "In Progress", type: "started", position: 1 }] } } } } });
   }) as typeof fetch;
@@ -43,7 +47,7 @@ async function rig(factory: object = {}, permission = "ask") {
     return { s, ws, token: await until(() => l.a.tokens[n] ?? null, 10_000, "the chat's token") };
   };
   const { s: me, token } = await chat(l.p.id);
-  await l.c.call("factory.enqueue", { project: l.p.id, key: "ENG-5", prompt: "ENG-5: do it" });
+  await l.enqueue("ENG-5", "x", { title: "do it" });
   await l.reach("ENG-5", "working");
   const lineToken = await until(() => l.a.tokens[1] ?? null, 10_000, "the builder's token");
   const evs = (id: string) => l.c.call<SessionEvent[]>("session.events", { session: id, since: 0 });
@@ -126,17 +130,19 @@ test("session_read: status, the last result, the diffstat, turns and $; an unkno
   void p;
 }, 40_000);
 
-test("factory_enqueue: proposed with its text, from the chat; waits for the human's go; refusals", async () => {
+test("factory_enqueue: proposed with its ticket's text, kind and blockers, from the chat; waits for the human's go; refusals", async () => {
   const { c, p, token, lineToken, item, chat, home } = await rig();
-  expect(await c.call("factory.submit", { token, key: "eng-1", after: ["ENG-5"] })).toEqual({ key: "ENG-1", state: "proposed" });
+  blocks["ENG-1"] = ["ENG-5"];
+  expect(await c.call("factory.submit", { token, key: "eng-1" })).toEqual({ key: "ENG-1", state: "proposed" });
   expect(await item("ENG-1")).toMatchObject({ state: "proposed", source: "chat", spawnedFrom: "chat hi", kind: "code", blockedBy: ["ENG-5"], reason: "no auto rule matches" });
   expect((await item("ENG-1")).prompt).toContain("the login form drops the password");
   await Bun.sleep(2500); // a tick past it: still at the gate
   expect((await item("ENG-1")).state).toBe("proposed");
   expect(await c.call<FactoryItem>("factory.gate", { project: p.id, key: "ENG-1", verdict: "go" })).toMatchObject({ state: "queued", blocked: true });
   await expect(c.call("factory.submit", { token, key: "ENG-5" })).rejects.toThrow("ENG-5 has been on the line (working)");
-  await expect(c.call("factory.submit", { token, key: "ENG-6" })).rejects.toThrow("the same task is ENG-1 (queued)");
-  await c.call("factory.enqueue", { project: p.id, key: "ENG-7", prompt: "ENG-7: later", blockedBy: ["ENG-1"] });
+  expect(await c.call("factory.submit", { token, key: "ENG-6" })).toEqual({ key: "ENG-6", state: "proposed" }); // a duplicate is by key
+  blocks["ENG-7"] = ["ENG-1"];
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-7" });
   openDb(home).raw.run("UPDATE factory_items SET state = 'dropped' WHERE key = 'ENG-7'");
   await expect(c.call("factory.submit", { token, key: "ENG-7" })).rejects.toThrow("ENG-7 has been on the line (dropped)");
   await expect(c.call("factory.submit", { token, key: "ENG-9" })).rejects.toThrow("no issue ENG-9");
@@ -162,10 +168,12 @@ test("factory_enqueue: the product hears a chat put it at the gate, the chat's t
   expect(fenced).toStartWith("From chat plan ");
 }, 30_000);
 
-test("factory_enqueue: after that makes a cycle is refused", async () => {
+test("factory_enqueue: blockers that make a cycle are refused", async () => {
   const { c, p, token } = await rig();
-  await c.call("factory.enqueue", { project: p.id, key: "ENG-7", prompt: "ENG-7: later", blockedBy: ["ENG-1"] });
-  await expect(c.call("factory.submit", { token, key: "ENG-1", after: ["ENG-7"] })).rejects.toThrow("blockedBy makes a cycle: ENG-1 → ENG-7 → ENG-1");
+  blocks["ENG-7"] = ["ENG-1"];
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-7" });
+  blocks["ENG-1"] = ["ENG-7"];
+  await expect(c.call("factory.submit", { token, key: "ENG-1" })).rejects.toThrow("blockedBy makes a cycle: ENG-1 → ENG-7 → ENG-1");
 }, 30_000);
 
 test("factory_enqueue: only a from = chat rule lets it go, within the week cap, not while paused", async () => {

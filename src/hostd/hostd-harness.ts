@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { fake } from "../adapters/fake.ts";
-import type { AdapterEvent, AdapterFactory, AdapterStart, ApprovalDecision, Project, Result, Session, SessionEvent, Workspace } from "../protocol.ts";
+import type { AdapterEvent, AdapterFactory, AdapterStart, ApprovalDecision, FactoryItem, Notifications, Project, Result, Session, SessionEvent, TicketDraft, Workspace } from "../protocol.ts";
+import type { Ticket, TicketComment, TicketView } from "../tickets.ts";
 import { type Call } from "../client/move.ts";
 import { git } from "./git.ts";
 import { limits } from "./limits.ts";
@@ -53,7 +54,7 @@ export async function client(path: string) {
   let id = 0;
   let buf = "";
   const pending = new Map<number, (m: any) => void>();
-  const notes: { method: string; params: any }[] = [];
+  const notes: { method: string; params: any }[] = [], ons: ((m: { method: string; params: any }) => void)[] = [];
   let out = Buffer.alloc(0); // unsent: a big line (a blob chunk) takes several writes
   // A closed connection fails what it still owes, as conn.ts does: under Bun 1.4.4 an expect().rejects on a call
   // that never settles keeps the whole test process alive, past its test's timeout (a hostd stopped by cleanup).
@@ -75,13 +76,14 @@ export async function client(path: string) {
         for (const l of lines) {
           const m = JSON.parse(l);
           if ("id" in m) pending.get(m.id)?.(m);
-          else notes.push(m);
+          else (notes.push(m), ons.forEach((f) => f(m)));
         }
       },
     },
   });
   return {
     notes,
+    on: (f: (m: { method: string; params: any }) => void) => void ons.push(f), // each notification as it comes
     events: (session: string) => notes.filter((n) => n.method === "event" && n.params.session === session).map((n) => n.params as SessionEvent),
     call<T = any>(method: string, params: unknown = {}): Promise<T> {
       if (closed) return Promise.reject(new Error(gone.error.message));
@@ -325,7 +327,40 @@ export function agent(mode: Mode) {
   return { factory, sends, tokens, emits, insp, roles, products, answers, interrupts: () => interrupts };
 }
 
-// wrap: the test's hand on the agent (a slow stop, a failing start).
+// The line's tracker as a duckdock client relays it (tracker.offer on c), its tickets the test's. put: a ticket (its
+// body gets a "Kind: <kind>" line, code by default, unless it has one or kind is null; blockedBy, children: keys of open tickets, or
+// tickets), its updatedAt moved on each put. get answers with it (a key never put: as put with no more, or with
+// strict null, no ticket here), or fails with fail while set; create answers by create, else null; any other op null.
+// asks: every ask, in order.
+type TicketOpts = { title?: string; kind?: string | null; category?: Ticket["category"]; state?: string; blockedBy?: (string | Partial<Ticket>)[]; children?: (string | Partial<Ticket>)[]; comments?: TicketComment[] };
+const ticketOf = (key: string, t: Partial<Ticket> = {}): Ticket => ({ key, title: "do it", url: `https://tracker.test/${key}`, tracker: "linear", state: "Todo", category: "todo", updatedAt: "2026-01-01T00:00:00.000Z", ...t });
+export async function tracker(c: Client) {
+  let n = 0;
+  const views = new Map<string, TicketView>();
+  const tk = {
+    views, asks: [] as Notifications["tracker.ask"][], fail: null as string | null, strict: false, create: null as null | ((items: TicketDraft[]) => unknown),
+    put(key: string, body = "x", o: TicketOpts = {}) {
+      const rel = (xs?: (string | Partial<Ticket>)[]) => xs?.map((x) => (typeof x === "string" ? ticketOf(x) : ticketOf(x.key!, x)));
+      const at = new Date(Date.UTC(2026, 0, 1, 0, 0, ++n)).toISOString();
+      views.set(key, { ticket: ticketOf(key, { ...(o.title && { title: o.title }), ...(o.category && { category: o.category, state: o.state ?? o.category }), updatedAt: at }),
+        body: /^Kind:/m.test(body) || o.kind === null ? body : `Kind: ${o.kind ?? "code"}\n\n${body}`, comments: o.comments ?? [],
+        ...(o.blockedBy && { blockedBy: rel(o.blockedBy) }), ...(o.children && { children: rel(o.children) }), fetchedAt: Date.now() });
+    },
+  };
+  c.on((m) => {
+    if (m.method !== "tracker.ask") return;
+    const a = m.params as Notifications["tracker.ask"];
+    tk.asks.push(a);
+    const error = a.op === "get" ? tk.fail : null, result = a.op === "get" ? views.get(a.args.key!) ?? (tk.strict ? null : (tk.put(a.args.key!), views.get(a.args.key!))) : a.op === "create" && tk.create ? tk.create(a.args.items!) : null;
+    void c.call("tracker.answer", { id: a.id, ...(error ? { error } : { result }) }).catch(() => {}); // a hostd stopped meanwhile
+  });
+  await c.call("tracker.offer", { on: true });
+  return tk;
+}
+
+// wrap: the test's hand on the agent (a slow stop, a failing start). tk: its tracker (tracker); enqueue puts key's
+// ticket (as tk.put) and enqueues it, its item the result; enqueueText likewise, the ticket written as one text: its
+// first paragraph "KEY: title", the rest its description.
 export async function line(mode: Mode, factory: object = {}, home?: string, wrap = (f: AdapterFactory) => f) {
   home ??= await temp();
   const a = agent(mode);
@@ -337,5 +372,11 @@ export async function line(mode: Mode, factory: object = {}, home?: string, wrap
   const list = () => c.call<Result<"factory.list">>("factory.list", { project: p.id });
   const item = async (key: string) => (await list()).items.find((x) => x.key === key)!;
   const reach = (key: string, state: string) => until(async () => ((await item(key))?.state === state ? item(key) : null), 10_000, `${key} ${state}`);
-  return { home, c, p, s, a, list, item, reach, src };
+  const tk = await tracker(c);
+  const enqueue = async (key: string, body?: string, o?: TicketOpts, extra: object = {}) => (tk.put(key, body, o), (await c.call<Result<"factory.enqueue">>("factory.enqueue", { project: p.id, key, ...extra })).items[0] as FactoryItem);
+  const enqueueText = (key: string, text: string, o: TicketOpts = {}, extra?: object) => {
+    const [head = "", ...rest] = text.split("\n\n");
+    return enqueue(key, rest.join("\n\n") || "x", { title: head.replace(`${key}: `, ""), ...o }, extra);
+  };
+  return { home, c, p, s, a, list, item, reach, src, tk, enqueue, enqueueText };
 }

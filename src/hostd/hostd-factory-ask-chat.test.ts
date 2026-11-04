@@ -11,7 +11,7 @@ afterEach(cleanup);
 async function asking(roles?: object, factory: object = {}) {
   const l = await line("held", factory);
   if (roles) await l.c.call("settings.setLocal", { project: l.p.id, patch: { roles } });
-  await l.c.call("factory.enqueue", { project: l.p.id, key: "ENG-1", prompt: "ENG-1: split the router" });
+  await l.enqueue("ENG-1", "x", { title: "split the router" });
   await l.reach("ENG-1", "working");
   const token = await until(() => l.a.tokens[0] ?? null, 10_000, "the builder's agent");
   const id = (await l.item("ENG-1")).session!;

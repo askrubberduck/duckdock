@@ -43,7 +43,7 @@ async function product(factory: object = {}, watch: object | null = {}) {
   await l.c.call("secret.set", { name: "FACTORY_WATCH_KEY", value: "wk-1" });
   await l.c.call("secret.set", { name: "API_TOKEN", value: SECRET });
   if (watch) openDb(l.home).raw.run("INSERT INTO factory_watch_evals (project, model, n, agree, at, done) VALUES (?, ?, 10, 10, ?, 1)", [l.p.id, WATCH, Date.now()]); // admitted (7b): it decides alone
-  await l.c.call("factory.enqueue", { project: l.p.id, key: "ENG-1", prompt: "ENG-1: fix the login redirect" });
+  await l.enqueue("ENG-1", "x", { title: "fix the login redirect" });
   await l.reach("ENG-1", "working");
   const token = await until(() => l.a.tokens[0] ?? null, 10_000, "the builder's agent");
   const propose = (title: string, t = token) => l.c.call<{ key: string }>("factory.propose", { token: t, title, prompt: `do ${title}` });
@@ -143,7 +143,7 @@ test("3: three blocks in a row pause the project's autopass (rules and the produ
   expect((await reasons()).some((x) => x === "autopass paused: 3 decisions blocked in a row")).toBe(true);
   // the human's own: a go and an enqueue
   expect(await c.call<FactoryItem>("factory.gate", { project: p.id, key: "FP-1", verdict: "go" })).toMatchObject({ state: "queued", reason: "by the user" });
-  await c.call("factory.enqueue", { project: p.id, key: "ENG-2", prompt: "ENG-2: other" });
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-2" });
   await reach("ENG-2", "working");
   await reach("FP-1", "working");
   // paused: a rule lets nothing go, and the product's verdict waits for the human

@@ -15,7 +15,7 @@ test.each([["inspected", { inspector: {} }], ["not inspected", {}]])("a commit u
   ghReset();
   const cwds: string[] = [];
   const { c, p, a, reach } = await line("held", factory, undefined, (f): AdapterFactory => async (o) => (cwds.push(o.cwd), f(o)));
-  await c.call("factory.enqueue", { project: p.id, key: "ENG-1", prompt: "touch ci" });
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-1" });
   const emit = await until(() => a.emits[0] ?? null, 10_000, "the builder's turn");
   mkdirSync(join(cwds[0]!, ".github", "workflows"), { recursive: true });
   writeFileSync(join(cwds[0]!, ".github", "workflows", "ci.yml"), "on: push\n");
@@ -31,7 +31,7 @@ test.each([["inspected", { inspector: {} }], ["not inspected", {}]])("a commit u
 
 test("a commit outside protected paths: the inspector starts", async () => {
   const { c, p, a, item } = await line("commit", { inspector: {} });
-  await c.call("factory.enqueue", { project: p.id, key: "ENG-2", prompt: "x" });
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-2" });
   await until(() => (a.insp[0]?.sends.length ? true : null), 10_000, "the inspector's prompt");
   expect((await item("ENG-2")).state).toBe("inspecting");
 });
