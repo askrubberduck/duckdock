@@ -44,6 +44,7 @@ const VERDICT_TOOL = { name: "factory_verdict", description: "Give the inspectio
   type: "object", required: ["criteria"], properties: {
     criteria: { type: "array", items: { type: "object", required: ["id", "pass", "evidence"], properties: { id: { type: "string" }, pass: { type: "boolean" }, evidence: { type: "string" } } } },
     notes: { type: "string" },
+    findings: { type: "array", description: "A reviewer's: each defect at its place in the repo", items: { type: "object", required: ["file", "line", "text"], properties: { file: { type: "string", description: "A repo path" }, line: { type: "integer" }, text: { type: "string" } } } },
   },
 } } as const;
 // Only in a factory line's builder chat (DUCKDOCK_MCP_BUILDER): a task it found, for the human's gate, as factory.propose.
@@ -221,7 +222,7 @@ export async function main() {
             return ok({ content: [{ type: "text", text: r.state === "proposed" ? `${r.key} is proposed: it waits at the gate for the user's go.` : `${r.key} is ${r.state}: an owner's rule let it go.` }] });
           }
           if (t.name === "factory_verdict") {
-            await rpc("factory.verdict", { token, criteria: a.criteria, notes: a.notes });
+            await rpc("factory.verdict", { token, criteria: a.criteria, notes: a.notes, ...(a.findings !== undefined && { findings: a.findings }) });
             return ok({ content: [{ type: "text", text: "Verdict recorded. Stop here." }] });
           }
           if (t.name === "factory_propose") {

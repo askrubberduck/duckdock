@@ -8,7 +8,7 @@ import { agentNow, agentUses, agentWho, exitCode, lastTodos, liveLines, nowStep,
 import { askChanges, askNetwork, askWhat, type Change, changeAt, disputeCallOf, DUCKDOCK_ASK, lineAskOf, lineCall, lineReplyOf, type PlanAct, planHead, planOf, readLines, toolLabel, verdictCallOf } from "../client/tools.ts";
 import { CRITERION_LOOK, DISPUTE_GLYPH, FACTORY_LOOK, fmtTime, fullTime, type Role, spent, turnFoot } from "../client/look.ts";
 import { t, tn, usd } from "../i18n/index.ts";
-import { type AgentKind, type ApprovalDecision, type FactoryState, type Session, type SessionEvent, type SessionStatus, type TodoItem } from "../protocol.ts";
+import { type AgentKind, type ApprovalDecision, type FactoryState, type Review, type ReviewRound, type Session, type SessionEvent, type SessionStatus, type TodoItem } from "../protocol.ts";
 import { type LoadImage, Thumbs } from "./attach.tsx";
 import { Markdown } from "./markdown.tsx";
 import { prefs } from "./settings.tsx";
@@ -36,6 +36,7 @@ export type Item =
   | { k: "msg"; seq: number; e: Ev<"message"> | Ev<"message_sent">; end?: Ev<"message_resolved"> } // another chat's message, with its resolution once it came
   | { k: "q"; seq: number; e: Ev<"question">; end?: Ev<"answered"> } // the agent's questions, with their answers once they came
   | { k: "todos"; seq: number; e: Ev<"todos">; fold: boolean } // fold: not the last list (steps.ts lastTodos), one row
+  | { k: "review"; seq: number; e: Ev<"review"> } // the chat's review card: only its latest event, where it stands
   | Tool;
 export interface Group { k: "group"; seq: number; items: Item[]; tools: number; msgs: number; failed: number; names: string[]; add: number; del: number }
 export interface Turn { seq: number; n?: number; start: number; last: number; started: boolean; end?: Ev<"turn_end">; cut?: boolean; items: Item[] }
@@ -57,6 +58,7 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
   // these, kept across turns, and never open a turn. rows: Agent calls; subs: the calls made inside them.
   const rows = new Map<string, Tool>(), subs = new Map<string, Tool>();
   const todo = todoIds(events), last = lastTodos(events); // calls a todos event shows instead
+  const card = events.findLast((e) => e.type === "review");
   let cur: Turn | undefined, asked: Tool | undefined; // asked: the latest factory_ask, till its answer came
   const open = (e: SessionEvent) => {
     cur = { seq: e.seq, start: e.ts, last: e.ts, started: false, items: [] };
@@ -142,6 +144,7 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
         qs.set(e.id, x);
         c.items.push(x);
       } else if (e.type === "todos") c.items.push({ k: "todos", seq: e.seq, e, fold: e !== last });
+      else if (e.type === "review") { if (e === card) c.items.push({ k: "review", seq: e.seq, e }); }
       else if (e.type === "message" || e.type === "message_sent") {
         const x = { k: "msg" as const, seq: e.seq, e };
         msgs.set(e.id, x);
@@ -187,7 +190,7 @@ const disputeCall = (i: Item) => (i.k === "tool" && i.call && !i.result?.isError
 export function collapse(turn: Turn): (Item | Group)[] {
   const lastText = turn.items.findLast((i) => i.k === "text");
   const lastTool = turn.end ? undefined : turn.items.findLast((i) => i.k === "tool");
-  const keep = (i: Item) => i.k === "user" || i.k === "shell" || i.k === "msg" || i.k === "q" || i.k === "done" || i.k === "error" || i.k === "handoff" || i.k === "switch" || i.k === "todos" || i === lastText || i === lastTool || !!planItem(i) || !!lineAsk(i) || !!verdictCall(i) || !!disputeCall(i) || (i.k === "tool" && !!i.ask && !i.decision && !turn.end);
+  const keep = (i: Item) => i.k === "user" || i.k === "shell" || i.k === "msg" || i.k === "q" || i.k === "done" || i.k === "error" || i.k === "handoff" || i.k === "switch" || i.k === "todos" || i.k === "review" || i === lastText || i === lastTool || !!planItem(i) || !!lineAsk(i) || !!verdictCall(i) || !!disputeCall(i) || (i.k === "tool" && !!i.ask && !i.decision && !turn.end);
   const out: (Item | Group)[] = [];
   let run: Item[] = [];
   const flush = () => {
@@ -659,6 +662,47 @@ function MsgRow({ i, link }: { i: Extract<Item, { k: "msg" }>; link?: Link }) {
     </div>
   );
 }
+// What a review card does (main.tsx): a finding's file opens the diff there; dismiss asks workspace.review_dismiss.
+export const ReviewAct = createContext<{ open: (path: string) => void; dismiss: (finding: string, reason: string) => Promise<unknown> } | undefined>(undefined);
+const verdictOf = (r: ReviewRound) => (r.pass === null ? (r.error ?? t("review.running")) : t(r.pass ? "review.approve" : "review.reject"));
+// The chat's review: its latest round in full (criteria, findings and their states), the rounds before as a line each.
+function ReviewCard({ v, link }: { v: Review; link?: Link }) {
+  const act = useContext(ReviewAct), off = useContext(HostDown);
+  const [asking, setAsking] = useState<string | null>(null), [reason, setReason] = useState("");
+  const last = v.rounds.at(-1);
+  if (!last) return null;
+  const l = link?.(last.reviewer);
+  const findings = v.rounds.flatMap((r) => r.findings);
+  const meta = (r: ReviewRound) => [`r${r.round}`, r.sha.slice(0, 7), r.since && r.round > 1 ? t("review.since", { what: r.since, n: r.round - 1 }) : null, r.posted ? t("review.posted") : null].filter(Boolean).join(" · ");
+  return (
+    <div className={`review-card${last.pass === false ? " bad" : last.pass ? " ok" : ""}`}>
+      <div className="review-head"><b>{verdictOf(last)}</b> · {t("review.by", { agent: last.agent })}{l?.open && <> · <button className="link" onClick={l.open}>{t("review.open")}</button></>}</div>
+      <div className="review-meta dim small mono">{meta(last)}</div>
+      {last.pass !== null && last.criteria.map((c) => (
+        <div key={c.id} className={`review-c small${c.pass ? " dim" : " err"}`}><Icon name={c.pass ? "check" : "circleX"} size={12} /> {c.id} {c.text}{c.evidence && <span className="dim"> — {c.evidence}</span>}</div>
+      ))}
+      {last.notes && <div className="small dim">{last.notes}</div>}
+      {findings.map((f) => (
+        <div key={f.id} className={`review-f small mono${f.state !== "open" ? " dim" : ""}`}>
+          {f.state === "open" ? "●" : f.state === "fixed" ? "✓" : "–"} <button className="link" onClick={() => act?.open(f.file)}>{f.file}:{f.line}</button> {f.text}
+          {f.state === "fixed" && <span> · {t("review.fixed", { sha: (f.sha ?? "").slice(0, 7) })}</span>}
+          {f.state === "dismissed" && <span> · {t("review.dismissed", { reason: f.reason ?? "" })}</span>}
+          {f.state === "open" && act && asking !== f.id && <> <button className="sm" disabled={off} onClick={() => (setAsking(f.id), setReason(""))}>{t("review.dismiss")}</button></>}
+          {asking === f.id && act && (
+            <form className="review-why" onSubmit={(e) => (e.preventDefault(), reason.trim() && void act.dismiss(f.id, reason.trim()).then(() => setAsking(null)))}>
+              <input autoFocus value={reason} aria-label={t("review.reason")} placeholder={t("review.reason")} onChange={(e) => setReason(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setAsking(null)} />
+              <button className="sm primary" disabled={off || !reason.trim()}>{t("review.dismiss")}</button>
+            </form>
+          )}
+        </div>
+      ))}
+      {last.pass !== null && !findings.length && <div className="small dim">{t("review.none")}</div>}
+      {v.rounds.slice(0, -1).reverse().map((r) => (
+        <div key={r.round} className="review-meta dim small mono">{meta(r)} · {verdictOf(r)} · {tn("review.findings", r.findings.length)}</div>
+      ))}
+    </div>
+  );
+}
 // How an event's part not shown opens (main.tsx: session.dump, then the host's pager in a terminal tab).
 export const OpenEvent = createContext<((seq: number) => void) | undefined>(undefined);
 export const Omitted = ({ evs, open }: { evs: SessionEvent[]; open?: (seq: number) => void }) =>
@@ -715,6 +759,8 @@ function ItemBody({ i, running, pending, strip, approve, link, k, image }: { i: 
         </details>
       );
     }
+    case "review":
+      return <ReviewCard v={i.e.review} link={link} />;
     case "shell":
       return <ShellRow i={i} />;
     case "msg":
@@ -759,8 +805,8 @@ function GroupRow({ g, open, toggle, running }: { g: Group; open: boolean; toggl
   );
 }
 
-// How a turn's ⋯ acts (session.fork, session.rewind) at its end's seq.
-export type ForkAt = (how: "tab" | "workspace" | "reset", seq: number) => void;
+// How a turn's ⋯ acts (session.fork, session.rewind) at its end's seq; review (workspace.review) at its turn number.
+export type ForkAt = (how: "tab" | "workspace" | "reset" | "review", seq: number) => void;
 // The last turn failed (an error after its user message, no turn_end since): that message, for Retry to send again.
 // A delivered message (relay) is not the user's to resend.
 export function retryOf(events: SessionEvent[]): Ev<"user"> | undefined {
@@ -798,7 +844,8 @@ function TurnFooter({ turn, live, changes, fork, busy, last, retry }: { turn: Tu
         <MenuButton className="x copy reveal" label={t("menu.more")} items={() => {
           const off = { disabled: busy, hint: busy ? t("handoff.busy") : undefined };
           return [{ label: t("fork.tab"), ...off, act: () => fork("tab", end.seq) }, { label: t("fork.workspace"), ...off, act: () => fork("workspace", end.seq) },
-            { label: t("fork.reset"), ...off, ...(end.seq >= last && { disabled: true }), act: () => fork("reset", end.seq) }]; // the last turn: nothing to reset
+            { label: t("fork.reset"), ...off, ...(end.seq >= last && { disabled: true }), act: () => fork("reset", end.seq) }, // the last turn: nothing to reset
+            { label: t("review.turn"), title: t("review.tip"), ...off, act: () => fork("review", end.turn) }];
         }}><Icon name="more" /></MenuButton>
       )}
       <Omitted evs={omittedOf(end)} open={open} />

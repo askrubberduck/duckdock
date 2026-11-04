@@ -18,7 +18,7 @@ import { AGENTS, PLAN_AGENTS, type AgentKind, type ApprovalDecision, type Permis
 import { t, tn } from "../i18n/index.ts";
 import { ContextChip, RunningStrip } from "./agents.tsx";
 import { AddMenu, Pending, useAttachments } from "./attach.tsx";
-import { ApprovalStrip, Chat, QuestionCard, Deliver, type ForkAt, HostDown, OpenEvent, retryOf, TodoStrip } from "./chat.tsx";
+import { ApprovalStrip, Chat, QuestionCard, Deliver, type ForkAt, HostDown, OpenEvent, retryOf, ReviewAct, TodoStrip } from "./chat.tsx";
 import { openTodos, pagerCmd } from "../client/steps.ts";
 import { answerPlan, type PlanAct, planOf } from "../client/tools.ts";
 import { canSeed, fastOf, lab, loadout, loadStatus, midTurn, ModelMenu, needsSeed, nextEffort, openLinks, peek, peekStatus, seedLoadout, setLoadout, type Slot, switchBy, syncLoadout, useAvailability } from "./models.tsx";
@@ -624,7 +624,9 @@ function App({ client }: { client: Client }) {
     run(call(r.host.name, "session.remote", { session: r.session.id, on: !r.session.remote })).finally(() => setRemoteBusy((s) => (s.delete(r.key), new Set(s))));
   }
   // A turn's ⋯: a fork opens in its chat (in its new workspace), a reset asks first.
-  const forkAt = (r: Row): ForkAt => (how, seq) => how === "reset"
+  // workspace.review of a chat (or the workspace's latest), at a turn; its card comes as the chat's event.
+  const review = (h: string, ws: string, session?: string, turn?: number) => void run(call(h, "workspace.review", { id: ws, ...(session && { session }), ...(turn !== undefined && { turn }) }));
+  const forkAt = (r: Row): ForkAt => (how, seq) => how === "review" ? review(r.host.name, r.session.workspace.id, r.session.id, seq) : how === "reset"
     ? setOverlay({ k: "confirm", text: t("fork.resetConfirm"), label: t("fork.resetBtn"), act: () => call(r.host.name, "session.rewind", { session: r.session.id, seq }) })
     : void run(call(r.host.name, "session.fork", { session: r.session.id, seq, ...(how === "workspace" && { newWorkspace: true }) }).then((s) => pickChat(r.host.name, s)));
 
@@ -815,6 +817,7 @@ function App({ client }: { client: Client }) {
     { id: "shell", key: "t", label: t("cmd.shell"), run: () => dock.add(), off: !wsRow },
     { id: "run", key: "r", label: t("cmd.run", { name: defScript ? scriptTitle(defScript) : "" }), off: !defScript,
       run: () => defScript && (defScript.running ? dock.stop([defScript.name]) : dock.run(defScript.name)) },
+    { id: "review", label: t("review.action"), run: () => cur && review(cur.host.name, cur.session.workspace.id, cur.session.reviewOf ?? cur.session.id), off: !cur, keywords: "review verdict approve reject codex claude" },
     { id: "changes", label: t("menu.showChanges"), run: () => showChanges(), off: !wsRow, keywords: "diff review all changes" },
     { id: "panel", key: "d", label: t("bar.side"), run: toggleSide, off: !wsRow },
     { id: "dock", key: "j", label: t("cmd.dock"), run: () => (rightOpen ? setPrefs({ dockMin: !prefs().dockMin }) : (setUnfold(true), setPrefs({ sideOpen: true, dockMin: false }))), off: !wsRow, keywords: "terminal setup run scripts fold" },
@@ -1136,6 +1139,7 @@ function App({ client }: { client: Client }) {
       { label: t("menu.openWith"), sub: editorItems(h.name, w.dir).slice(0, 3) },
       ...(w.port !== undefined ? [{ label: t("menu.openPort", { port: w.port }), title: t("bar.portTip", { port: w.port }), act: () => links.open(`http://localhost:${w.port}`, h.name) }] : []),
       { label: t("menu.showChanges"), act: () => (pickWs(h.name, w.id), showChanges()) },
+      { label: t("review.action"), title: t("review.tip"), disabled: !h.connected || !ss.some((r) => !r.session.reviewOf), act: () => review(h.name, w.id) },
       null,
       { label: t("menu.rename"), kbd: "F2", disabled: !h.connected, act: () => setRenaming(`w${key(h.name, w.id)}`) },
       { label: t("menu.copyPath"), hint: tilde(h.name, w.dir), act: () => copy(w.dir) },
@@ -1159,6 +1163,7 @@ function App({ client }: { client: Client }) {
   const chatMenu = (r: Row): MenuItems => [
     { label: t("cmd.interrupt"), kbd: kbd("."), disabled: !canInterrupt(r.key, r.session.status), act: () => interrupt(r) },
     { label: t("cmd.handoff"), disabled: busy(r), hint: busy(r) ? t("handoff.busy") : undefined, act: () => continueWith(r) },
+    ...(r.session.reviewOf ? [] : [{ label: t("review.action"), title: t("review.tip"), disabled: !r.host.connected, act: () => review(r.host.name, r.session.workspace.id, r.session.id) }]),
     { label: t("cmd.native"), kbd: kbd("o"), act: () => (pickChat(r.host.name, r.session), run(native(r))) },
     { label: t(remoteBusy.has(r.key) ? "remote.switching" : "remote.title"), checked: !!r.session.remote, disabled: remoteBusy.has(r.key) || !r.host.connected,
       title: t(r.session.remote ? "remote.offTip" : "remote.onTip"), act: () => remote(r) },
@@ -1297,6 +1302,10 @@ function App({ client }: { client: Client }) {
               <span className="crumb" title={`${wsRow.host.name} · ${wsRow.ws.dir}`} {...menuOn(() => wsMenu(wsRow.host, wsRow.ws))}>
                 {project && <TrustDot p={project} open={() => projectSettings(wsRow.host.name, project)} />}
                 <span className="tt">{wsLabel(wsRow.ws) === project?.name ? project.name : `${project?.name ?? "?"} / ${wsLabel(wsRow.ws)}`}</span>
+                {wsRow.ws.review && (() => {
+                  const v = wsRow.ws.review, s = rows().find((r) => r.host.name === wsRow.host.name && r.session.id === v.session);
+                  return <button className={`review-chip ${v.pass === null ? "dim" : v.pass ? "ok" : "err"}`} title={t("review.tip")} onClick={() => s && pickChat(s.host.name, s.session)}>{t("review.chip", { mark: v.pass === null ? "…" : v.pass ? "✓" : "✗", n: v.round })}</button>;
+                })()}
               </span>
               <MenuButton className="x ws-menu" label={t("bar.wsActions")} items={() => wsMenu(wsRow.host, wsRow.ws)}><Icon name="more" /></MenuButton>
             </>
@@ -1368,13 +1377,13 @@ function App({ client }: { client: Client }) {
           </div>
         ) : cur ? (
           <Boundary key={cur.key}>
-            <HostDown.Provider value={hostDown}><LinkHost.Provider value={cur.host.name}><OpenEvent.Provider value={(seq) => void run(openEvent(seq))}><Deliver.Provider value={{ keyed: held?.id, act: (id, deliver) => void run(call(cur.host.name, "session.deliver", { session: cur.session.id, id, deliver })) }}><Chat key={cur.key} k={cur.key} lane={lane ? laneFeed(lane, events) : undefined} events={events} agent={cur.session.agent} status={cur.session.status} ws={wsLabel(wsRow!.ws)} dir={tilde(cur.host.name, cur.session.workspace.dir)} approve={answer} changes={() => showChanges()}
+            <HostDown.Provider value={hostDown}><LinkHost.Provider value={cur.host.name}><OpenEvent.Provider value={(seq) => void run(openEvent(seq))}><ReviewAct.Provider value={{ open: (path) => showChanges(path), dismiss: (finding, reason) => run(call(cur.host.name, "workspace.review_dismiss", { session: cur.session.id, finding, reason })) }}><Deliver.Provider value={{ keyed: held?.id, act: (id, deliver) => void run(call(cur.host.name, "session.deliver", { session: cur.session.id, id, deliver })) }}><Chat key={cur.key} k={cur.key} lane={lane ? laneFeed(lane, events) : undefined} events={events} agent={cur.session.agent} status={cur.session.status} ws={wsLabel(wsRow!.ws)} dir={tilde(cur.host.name, cur.session.workspace.dir)} approve={answer} changes={() => showChanges()}
               link={chatLink} from={cur.session.handoffFrom} fork={forkAt(cur)} retry={retry || undefined} image={(id) => call(cur.host.name, "session.image", { session: cur.session.id, id })} strip={pending?.id} hidden={!!overlay && overlay.k !== "usage"}
               asking={cur.session.asking} answerAsk={(text) => { // the card's the call itself (refused: its text stays), the error shown aside
                 const a = cur.session.asking ? call(cur.host.name, "factory.answer", { project: cur.session.asking.project, key: cur.session.asking.key, text }) : Promise.reject(new Error(t("factory.answerGone")));
                 void run(a);
                 return a;
-              }} /></Deliver.Provider></OpenEvent.Provider></LinkHost.Provider>
+              }} /></Deliver.Provider></ReviewAct.Provider></OpenEvent.Provider></LinkHost.Provider>
             {pending && <ApprovalStrip key={pending.id} ask={pending} approve={answer} plan={planAct} waiting={waiting.length ? { n: waiting.length, jump: nextWaiting } : undefined} />}
             {quest && <QuestionCard key={`${cur.key}/${quest.id}`} q={quest} answer={(answers) => cur.host.connected && run(call(cur.host.name, "session.answer", { session: cur.session.id, id: quest.id, answers }))} />}</HostDown.Provider>
             {openTodos(cur.session) && <TodoStrip key={cur.key} items={cur.session.todos!} />}

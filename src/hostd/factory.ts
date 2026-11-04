@@ -111,6 +111,26 @@ export const criteriaOf = (own: string[], kind: FactoryKind = "code", extra: str
     .map((text, i) => ({ id: `c${i + 1}`, text }));
 // A ticket's title and description, hashed: what an edit of it changes (its comments, its updatedAt aside).
 const descOf = (v: Pick<TicketView, "ticket" | "body">) => createHash("sha256").update(JSON.stringify([v.ticket.title, v.body])).digest("hex").slice(0, 16);
+// A factory_verdict's criteria checked against those asked (want), in their order: each once, evidence on a pass,
+// redacted (stored as the chat's events are: shown, indexed and sent out). Its notes too. Errors go back to the tool.
+export function checkCriteria(want: { id: string; text: string }[], p: { criteria: unknown; notes?: unknown }, redact: (s: string) => string): FactoryCriterion[] {
+  if (!Array.isArray(p.criteria)) throw new Error("factory_verdict: criteria must be a list");
+  const seen = new Map<string, FactoryCriterion>();
+  for (const x of p.criteria as unknown[]) {
+    const o = x as Record<string, unknown>;
+    if (!o || typeof o !== "object" || typeof o.id !== "string" || typeof o.pass !== "boolean") throw new Error("factory_verdict: each criterion is { id, pass, evidence }");
+    const w = want.find((y) => y.id === o.id);
+    if (!w) throw new Error(`factory_verdict: no criterion ${o.id}`);
+    if (seen.has(o.id)) throw new Error(`factory_verdict: criterion ${o.id} given twice`);
+    const evidence = typeof o.evidence === "string" ? redact(o.evidence.trim()) : "";
+    if (o.pass && !evidence) throw new Error(`factory_verdict: criterion ${o.id} passes without evidence`);
+    seen.set(o.id, { id: o.id, text: w.text, pass: o.pass, evidence });
+  }
+  const missing = want.filter((y) => !seen.has(y.id)).map((y) => y.id);
+  if (missing.length) throw new Error(`factory_verdict: missing criteria ${missing.join(", ")}`);
+  if (p.notes !== undefined && typeof p.notes !== "string") throw new Error("factory_verdict: notes must be a string");
+  return want.map((y) => seen.get(y.id)!);
+}
 const gist = (s: string) => (s = s.replace(/\s+/g, " ").trim()).length > 300 ? `${s.slice(0, 299)}…` : s; // a log row's share of a text
 const cell = (s: string) => s.replace(/\|/g, "\\|").replace(/\s*\n\s*/g, " ");
 const tableOf = (v: FactoryVerdict) => [
@@ -2274,23 +2294,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       if (verdictOf(r, r.round)) throw new Error("factory_verdict: this round already has its verdict");
       // Only within a turn this round sent it: a call held from an earlier round, or after its turn, judges nothing.
       if (r.inspect_turns >= r.inspect_sent) throw new Error("factory_verdict: no inspection turn of this round is under way");
-      const want: { id: string; text: string }[] = JSON.parse(r.criteria ?? "[]");
-      if (!Array.isArray(p.criteria)) throw new Error("factory_verdict: criteria must be a list");
-      const seen = new Map<string, FactoryCriterion>();
-      for (const x of p.criteria as unknown[]) {
-        const o = x as Record<string, unknown>;
-        if (!o || typeof o !== "object" || typeof o.id !== "string" || typeof o.pass !== "boolean") throw new Error("factory_verdict: each criterion is { id, pass, evidence }");
-        const w = want.find((y) => y.id === o.id);
-        if (!w) throw new Error(`factory_verdict: no criterion ${o.id}`);
-        if (seen.has(o.id)) throw new Error(`factory_verdict: criterion ${o.id} given twice`);
-        const evidence = typeof o.evidence === "string" ? settings.redact(o.evidence.trim(), sessions.secrets(id)) : ""; // stored redacted, as the chat's events: it is shown, indexed and sent out
-        if (o.pass && !evidence) throw new Error(`factory_verdict: criterion ${o.id} passes without evidence`);
-        seen.set(o.id, { id: o.id, text: w.text, pass: o.pass, evidence });
-      }
-      const missing = want.filter((y) => !seen.has(y.id)).map((y) => y.id);
-      if (missing.length) throw new Error(`factory_verdict: missing criteria ${missing.join(", ")}`);
-      if (p.notes !== undefined && typeof p.notes !== "string") throw new Error("factory_verdict: notes must be a string");
-      const criteria = want.map((y) => seen.get(y.id)!);
+      const criteria = checkCriteria(JSON.parse(r.criteria ?? "[]"), p, (x) => settings.redact(x, sessions.secrets(id)));
       raw.query("INSERT INTO factory_verdicts (project, key, run, round, sha, pass, criteria, notes, ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
         .run(r.project, r.key, r.run, r.round, r.sha, criteria.every((x) => x.pass) ? 1 : 0, JSON.stringify(criteria), settings.redact(p.notes ?? "", sessions.secrets(id)), Date.now());
       return {}; // acted on once its turn ends and is counted (step)

@@ -1,6 +1,6 @@
 // In-memory Client for developing the TUI without hostd. Selected with DUCKDOCK_MOCK=1.
 import { FACTORY_DEFAULTS, originKey, PLAN_AGENTS, secretNames, VERSION } from "../protocol.ts";
-import type { Account, AgentEvent, FactoryAdmission, FactoryDecision, FactoryItem, FactoryLesson, FactoryLog, FactoryState, FactoryVerdict, AgentKind, AgentOption, ImageMime, ImageRef, AgentUsage, BlobInfo, HostSettings, HostStatus, Method, ModelInfo, MovedChat, Params, PrCheck, Project, ProjectSettings, PullRequest, Result, Session, SessionEvent, SessionStatus, SettingsSource, Trust, UsageReport, UsageRow, Workspace } from "../protocol.ts";
+import type { Account, AgentEvent, FactoryAdmission, FactoryDecision, FactoryItem, FactoryLesson, FactoryLog, FactoryState, FactoryVerdict, AgentKind, AgentOption, ImageMime, ImageRef, AgentUsage, BlobInfo, HostSettings, HostStatus, Method, ModelInfo, MovedChat, Params, PrCheck, Project, ProjectSettings, PullRequest, Result, Review, Session, SessionEvent, SessionStatus, SettingsSource, Trust, UsageReport, UsageRow, Workspace } from "../protocol.ts";
 import { checkHost, checkProject, effective, merge, SECRET_NAME, trustColor, trustState } from "../hostd/settings.ts";
 import { handoffText, handoffTitle } from "../hostd/handoff.ts";
 import { checkImages } from "../hostd/images.ts";
@@ -400,6 +400,7 @@ export function createMockClient(): Client {
     if (!x || x.length > 100) throw new Error(`${k} must be 1 to 100 characters`);
     return x;
   };
+  const reviews = new Map<string, Review>(); // by the reviewed chat
   const push = (host: string, id: string, e: AgentEvent) => {
     const h = hosts.find((x) => x.name === host);
     const s = h?.sessions.find((x) => x.id === id);
@@ -839,6 +840,34 @@ export function createMockClient(): Client {
       };
     },
     "workspace.git": (host, p) => handlers["workspace.status"](host, p),
+    // A round answered at once: a REJECT with two findings, the first of the round before fixed.
+    "workspace.review": (host, p) => {
+      const w = ws(host, p.id);
+      const target = p.session ? find(host, p.session).s : H(host).sessions.filter((s) => s.workspace.id === w.id && !s.reviewOf).at(-1);
+      if (!target) throw new Error(`workspace ${w.name} has no chat to review`);
+      const r = handlers["session.create"](host, { workspace: w.id, agent: target.agent === "claude" ? "codex" : "claude", permission: "bypass", plan: false });
+      r.reviewOf = target.id;
+      r.title = `review: ${target.title}`;
+      const v: Review = reviews.get(target.id) ?? { session: target.id, workspace: w.id, rounds: [] };
+      for (const f of v.rounds.flatMap((x) => x.findings)) if (f.state === "open") Object.assign(f, { state: "fixed", sha: "9a0e3b1c" });
+      const n = v.rounds.length + 1;
+      v.rounds.push({ round: n, sha: `4f1c2a${n}0e9b8a7f6e5d4c3b2a1908f7e6d5c4b3a2`, reviewer: r.id, agent: r.agent, pass: false, notes: "", since: n > 1 ? "2 commit(s), 3 file(s)" : null, posted: true, ts: Date.now(),
+        criteria: [{ id: "c1", text: "the task in the prompt is done", pass: false, evidence: "the retry loop never ends" }, { id: "c2", text: "tests and checks are not weakened (no stubs, skips, return true)", pass: true, evidence: "bun test: 12 pass" }],
+        findings: [{ id: `r${n}f1`, file: "src/app.ts", line: 3, text: "retries without a cap", state: "open" }, { id: `r${n}f2`, file: "src/log.ts", line: 1, text: "console.log left in", state: "open" }] });
+      reviews.set(target.id, v);
+      w.review = { session: target.id, round: n, pass: false };
+      push(host, target.id, { type: "review", review: structuredClone(v) });
+      emit({ type: "hosts" });
+      return r;
+    },
+    "workspace.review_dismiss": (host, p) => {
+      const v = reviews.get(p.session), f = v?.rounds.flatMap((x) => x.findings).find((x) => x.id === p.finding);
+      if (!v || !f || f.state !== "open") throw new Error(`no open finding ${p.finding}`);
+      if (!p.reason.trim()) throw new Error("a dismissal needs a reason");
+      Object.assign(f, { state: "dismissed", reason: p.reason.trim() });
+      push(host, p.session, { type: "review", review: structuredClone(v) });
+      return v;
+    },
     "session.create": (host, p) => {
       const id = rid();
       const w = ws(host, p.workspace);

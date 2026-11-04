@@ -45,7 +45,7 @@ export function openDb(home: string) {
   migrate(db);
 
   const sessionSql = `SELECT s.*, w.repo_path, w.dir, w.mode, w.branch, w.base_branch AS ws_base_branch, w.project_id, w.name AS workspace_name, w.label, w.archived_at,
-    w.moved_from AS ws_moved_from, w.moved_to, w.created_at AS ws_created_at,
+    w.moved_from AS ws_moved_from, w.moved_to, w.created_at AS ws_created_at, w.review,
     (SELECT coalesce(max(seq), 0) FROM events e WHERE e.session_id = s.id) AS last_seq
     FROM sessions s JOIN workspaces w ON w.id = s.workspace_id`;
   const toSession = (r: Row): Session => {
@@ -66,6 +66,7 @@ export function openDb(home: string) {
       ...(o.options && { options: o.options }),
       ...(o.plan && { plan: true }),
       ...(o.handoffFrom && { handoffFrom: o.handoffFrom }),
+      ...(o.reviewOf && { reviewOf: o.reviewOf }),
       ...(r.context && { context: JSON.parse(r.context) }),
       ...(r.todos && { todos: JSON.parse(r.todos) }),
       ...(r.moved_from && { movedFrom: JSON.parse(r.moved_from) }),
@@ -153,6 +154,7 @@ export function openDb(home: string) {
     ports: () => (db.query("SELECT port FROM workspaces WHERE port IS NOT NULL").all() as Row[]).map((r) => r.port as number),
     setPort: (id: string, port: number | null) => db.query("UPDATE workspaces SET port = ? WHERE id = ?").run(port, id),
     setSetup: (id: string, s: SetupState) => db.query("UPDATE workspaces SET setup = ? WHERE id = ?").run(JSON.stringify(s), id),
+    setReview: (id: string, r: Workspace["review"] | undefined) => db.query("UPDATE workspaces SET review = ? WHERE id = ?").run(r ? JSON.stringify(r) : null, id),
     setDiff: (id: string, d: Workspace["diff"] | null) => db.query("UPDATE workspaces SET diff = ? WHERE id = ?").run(d ? JSON.stringify(d) : null, id),
     // The task-list comments trackers.ts mirrors into the workspace's tickets, by key: the comment's id, the text last sent.
     ticketTodos: (id: string) => JSON.parse((db.query("SELECT ticket_todos FROM workspaces WHERE id = ?").get(id) as Row | null)?.ticket_todos ?? "{}") as TodoNotes,
@@ -237,6 +239,7 @@ const toWorkspace = (r: Row): Workspace => ({
   ...(r.moved_from && { movedFrom: JSON.parse(r.moved_from) }),
   ...(r.moved_to && { movedTo: JSON.parse(r.moved_to) }),
   ...(r.diff && r.archived_at == null && { diff: JSON.parse(r.diff) }),
+  ...(r.review && { review: JSON.parse(r.review) }),
 });
 
 // Pre-project databases: workspaces had no project (one workspace per session). Give each distinct
@@ -258,6 +261,7 @@ function migrate(db: Database) {
   if (!cols.includes("moved_to")) db.run("ALTER TABLE workspaces ADD COLUMN moved_to TEXT");
   if (!cols.includes("label")) db.run("ALTER TABLE workspaces ADD COLUMN label TEXT");
   if (!cols.includes("diff")) db.run("ALTER TABLE workspaces ADD COLUMN diff TEXT");
+  if (!cols.includes("review")) db.run("ALTER TABLE workspaces ADD COLUMN review TEXT");
   if (!cols.includes("ticket_todos")) db.run("ALTER TABLE workspaces ADD COLUMN ticket_todos TEXT");
   if (!cols.includes("base_branch")) db.run("ALTER TABLE workspaces ADD COLUMN base_branch TEXT"); // null (older rows too): the default
   if (!cols.includes("created_at")) {

@@ -533,7 +533,8 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       const server = mcp?.spec(s.id, start.trusted);
       return factory(s.agent)({
         ...(server && { mcp: server }),
-        ...(db.sessionOpts(s.id).role && { disallowedTools: ROLE_DENIED_TOOLS }), // a factory role: read-only
+        ...((db.sessionOpts(s.id).role || db.sessionOpts(s.id).reviewOf) && { disallowedTools: ROLE_DENIED_TOOLS }), // a factory role, a reviewer: read-only
+        ...(db.sessionOpts(s.id).reviewOf && { readOnly: true }),
         cwd: s.workspace.dir,
         permission: s.permission,
         resume: resumed ?? undefined,
@@ -1769,7 +1770,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     // check: as configure's. link: session.handoff's and fork's; factory: the line's, kept in the chat's own row (its
     // tracker writes are refused, trackers.ts), so it goes with the chat and its id reused later is a new chat.
     async create(p: Params<"session.create">, check: (agent: AgentKind, project: string, model?: string, effort?: string, fast?: boolean, options?: Record<string, string>) => void | Promise<void> = () => {},
-      link?: { handoffFrom?: string; title?: string; factory?: boolean; inspector?: boolean; role?: string; product?: boolean; startedBy?: string }) {
+      link?: { handoffFrom?: string; title?: string; factory?: boolean; inspector?: boolean; role?: string; product?: boolean; startedBy?: string; reviewOf?: string }) {
       const w = liveWs(p.workspace);
       const { plan, ...opts } = checkSessionOpts(p);
       if (plan && !PLAN_AGENTS.includes(p.agent)) throw new Error(`${p.agent} has no plan mode`);
@@ -1780,7 +1781,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       if (checkImages(p.images).length && p.prompt?.startsWith("/")) throw new Error("a slash command takes no images"); // as send would, after the chat was made
       const id = newId();
       const permission = p.permission ?? settings.defaultPermission(p.agent, w.projectId) ?? "bypass";
-      insert(id, p.agent, permission, w.id, link?.title ?? w.name, null, { ...opts, ...(link?.handoffFrom && { handoffFrom: link.handoffFrom }), ...(link?.factory && { factory: true }), ...(link?.inspector && { inspector: true }), ...(link?.role && { role: link.role }), ...(link?.product && { product: true }), ...(link?.startedBy && { startedBy: link.startedBy }) }); // send titles it
+      insert(id, p.agent, permission, w.id, link?.title ?? w.name, null, { ...opts, ...(link?.handoffFrom && { handoffFrom: link.handoffFrom }), ...(link?.factory && { factory: true }), ...(link?.inspector && { inspector: true }), ...(link?.role && { role: link.role }), ...(link?.product && { product: true }), ...(link?.startedBy && { startedBy: link.startedBy }), ...(link?.reviewOf && { reviewOf: link.reviewOf }) }); // send titles it
       // A fork's or handoff's chat comes titled, so send's retitle skips it: it labels the workspace as retitle would,
       // unless its source was untitled (still named as its workspace).
       const from = link?.handoffFrom ? db.get(link.handoffFrom) : undefined;
@@ -2197,6 +2198,8 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       return settings.redactStored(asks, lives.get(id)?.secrets);
     },
     note: (id: string, message: string) => void (db.has(id) && append(id, { type: "error", message })),
+    post: (id: string, e: AgentEvent) => void (db.has(id) && append(id, e)), // hostd's own event in a chat (a review card)
+    wsChanged,
     changed(id: string) {
       const s = must(id);
       broadcast("session", s);

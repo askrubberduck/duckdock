@@ -82,6 +82,9 @@ export const KEYS: Binding[] = [
   { id: "forkTab", ctx: ["chats"], keys: [], label: "fork.tab", desc: "tui.d.forkTab" },
   { id: "forkWs", ctx: ["chats"], keys: [], label: "fork.workspace", desc: "tui.d.forkWs" },
   { id: "rewind", ctx: ["chats"], keys: [], label: "fork.resetBtn", desc: "tui.d.rewind" },
+  { id: "review", ctx: ["chats"], keys: [], label: "review.action", desc: "review.tip" },
+  { id: "reviewTurn", ctx: ["chats"], keys: [], label: "review.turn", desc: "review.tip" },
+  { id: "findings", ctx: ["chats"], keys: [], label: "review.findingsTitle", desc: "tui.d.findings" },
   // session.deliver on the open chat's oldest message still waiting for its user.
   { id: "deliver", ctx: ["chats"], keys: [], label: "msg.deliver", desc: "tui.d.deliver" },
   { id: "discard", ctx: ["chats"], keys: [], label: "msg.discard", desc: "tui.d.discard" },
@@ -124,7 +127,7 @@ export const KEYS: Binding[] = [
 export const SLASH: Record<string, string> = {
   model: "model", usage: "usage", todos: "todos", tasks: "tasks", new: "newChat", rename: "rename", remove: "removeChat", native: "native", shell: "shell",
   import: "import", remote: "remote", host: "hostInfo", trust: "trust", editor: "editor", expand: "expand", log: "log", keys: "help", quit: "quit",
-  checks: "checks", "stack-below": "stackDown", "stack-above": "stackUp", move: "moveWs", fork: "forkTab", "fork-ws": "forkWs", reset: "rewind",
+  checks: "checks", "stack-below": "stackDown", "stack-above": "stackUp", move: "moveWs", fork: "forkTab", "fork-ws": "forkWs", reset: "rewind", review: "review", "review-turn": "reviewTurn", findings: "findings",
   deliver: "deliver", discard: "discard", factory: "factory", labs: "labs", devices: "devices",
   top: "top", latest: "bottom", // the transcript's (or the main view's) oldest loaded and newest
 };

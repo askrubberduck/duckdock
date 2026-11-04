@@ -371,6 +371,7 @@ export function claudeOptions(opts: AdapterStart, exe: string, pending: Map<stri
     systemPrompt: { type: "preset", preset: "claude_code", append: opts.instructions },
     permissionMode: opts.plan ? "plan" : workMode(opts.permission),
     ...(opts.disallowedTools && { disallowedTools: opts.disallowedTools }),
+    ...(opts.readOnly && { strictMcpConfig: true }), // a read-only chat: duckdock's MCP server alone, as the user's could write
     ...(opts.permission === "bypass" && { allowDangerouslySkipPermissions: true }),
     // Asked in default and plan mode only: a bypass chat's asks are those of its plan mode. AskUserQuestion comes
     // here in bypass too (CLI 2.1, despite the SDK's warning that bypass shadows this callback).

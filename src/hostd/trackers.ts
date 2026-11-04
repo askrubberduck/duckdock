@@ -26,6 +26,7 @@ export function createTrackers<S>(o: {
   origin: (projectId: string) => string | null | undefined;
   factory?: (session: string) => boolean; // a factory line's chat: bypass, no human approves its tool calls
   inspector?: (session: string) => boolean; // a factory line's inspector chat: its MCP server lists factory_verdict
+  reviewer?: (session: string) => boolean; // a read-only reviewer chat (workspace.review): no ticket writes
   builder?: (session: string) => boolean; // a factory line's builder chat: its MCP server lists factory_propose
   doc?: (session: string) => boolean; // a builder of a document kind: also factory_result
   role?: (session: string) => boolean; // a factory line's role chat: factory_answer
@@ -70,7 +71,7 @@ export function createTrackers<S>(o: {
       const [command, ...args] = self();
       const build = process.env.DUCKDOCK_BUILD; // from source: main.ts skips its git stamp
       const tickets = !!synced() || offering.size > 0;
-      return { command: command!, args: [...args, "mcp"], env: { DUCKDOCK_HOME: o.home, DUCKDOCK_MCP_TOKEN: token, ...(tickets && { DUCKDOCK_MCP_TICKETS: "1" }), ...(write && { DUCKDOCK_MCP_WRITE: "1" }), ...(o.inspector?.(session) && { DUCKDOCK_MCP_INSPECTOR: "1" }), ...(o.builder?.(session) && { DUCKDOCK_MCP_BUILDER: "1" }), ...(o.doc?.(session) && { DUCKDOCK_MCP_DOC: "1" }), ...(o.role?.(session) && { DUCKDOCK_MCP_ROLE: "1" }), ...(o.product?.(session) && { DUCKDOCK_MCP_PRODUCT: "1" }), ...(build && { DUCKDOCK_BUILD: build }) } };
+      return { command: command!, args: [...args, "mcp"], env: { DUCKDOCK_HOME: o.home, DUCKDOCK_MCP_TOKEN: token, ...(tickets && { DUCKDOCK_MCP_TICKETS: "1" }), ...(write && !o.reviewer?.(session) && { DUCKDOCK_MCP_WRITE: "1" }), ...(o.inspector?.(session) && { DUCKDOCK_MCP_INSPECTOR: "1" }), ...(o.builder?.(session) && { DUCKDOCK_MCP_BUILDER: "1" }), ...(o.doc?.(session) && { DUCKDOCK_MCP_DOC: "1" }), ...(o.role?.(session) && { DUCKDOCK_MCP_ROLE: "1" }), ...(o.product?.(session) && { DUCKDOCK_MCP_PRODUCT: "1" }), ...(build && { DUCKDOCK_BUILD: build }) } };
     },
     drop, // the chat's agent stopped: its token is void
     who: (token: unknown) => (typeof token === "string" ? tokens.get(token) : undefined), // the chat whose agent holds it
@@ -98,6 +99,7 @@ export function createTrackers<S>(o: {
       if (!s) throw new Error("tracker.call: invalid token");
       if (!TRACKER_OPS.includes(p.op) || p.op === "release") throw new Error(`unknown tracker op ${p.op}`); // release: the line's own
       const trusted = o.settings.trusted(s.workspace.projectId);
+      if (TRACKER_WRITES.includes(p.op) && o.reviewer?.(id)) throw new Error(`ticket ${p.op} is off in a reviewer chat: it is read-only`);
       if (TRACKER_WRITES.includes(p.op) && o.factory?.(id)) throw new Error(`ticket ${p.op} is off in a factory chat: no one approves it`);
       if (TRACKER_WRITES.includes(p.op) && !trusted) throw new Error(`ticket ${p.op} is off: this project's settings file is not trusted`);
       const a = p.args && typeof p.args === "object" ? p.args : {};

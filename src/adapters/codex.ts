@@ -87,12 +87,23 @@ export function mapCodexNotification(method: string, params: any, started = new 
   return started.delete(it.id) ? [result!] : [call, result!];
 }
 
-// thread/start and thread/resume's config: config.toml keys, a dotted one setting that path alone (the user's other
-// MCP servers stay).
-export const codexConfig = (opts: Pick<AdapterStart, "effort" | "mcp">) =>
-  opts.effort || opts.mcp
-    ? { ...(opts.effort && { model_reasoning_effort: opts.effort }), ...(opts.mcp && { "mcp_servers.duckdock": { command: opts.mcp.command, args: opts.mcp.args, env: opts.mcp.env } }) }
+// thread/start and thread/resume's config: config.toml keys, a dotted one setting that path alone (codex merges them
+// into the user's config, its other MCP servers staying). off: the user's servers a read-only chat turns off, as their
+// tools could write (codex's config/read names them).
+export const codexConfig = (opts: Pick<AdapterStart, "effort" | "mcp">, off: string[] = []): Record<string, unknown> | null =>
+  opts.effort || opts.mcp || off.length
+    ? { ...(opts.effort && { model_reasoning_effort: opts.effort }), ...(opts.mcp && { "mcp_servers.duckdock": { command: opts.mcp.command, args: opts.mcp.args, env: opts.mcp.env } }),
+      ...Object.fromEntries(off.map((n) => [`mcp_servers.${n}.enabled`, false])) }
     : null;
+// The MCP servers codex would start in cwd, by name, but duckdock's own; fails when it cannot tell, or a name would not
+// make a dotted key.
+export async function userServers(call: <T>(method: string, params: unknown) => Promise<T>, cwd: string) {
+  const r = await call<{ config: Record<string, unknown> }>("config/read", { cwd });
+  const names = Object.keys((r.config.mcp_servers as Record<string, unknown> | null | undefined) ?? {}).filter((n) => n !== "duckdock");
+  const bad = names.find((n) => !/^[\w-]+$/.test(n));
+  if (bad) throw new Error(`codex MCP server name ${JSON.stringify(bad)} cannot be turned off for a read-only chat`);
+  return names;
+}
 
 // Server request -> approval_request shape, or null if not an approval we handle. items: the turn's started items by
 // id (a fileChange approval names only its item, whose changes carry the diffs). id: unique across app-server
@@ -457,9 +468,9 @@ export const codex: AdapterFactory = async (opts) => {
       model: opts.model ?? null,
       ...(tier && { serviceTier: tier }),
       developerInstructions: opts.instructions ?? null,
-      config: codexConfig(opts),
-      approvalPolicy: opts.permission === "bypass" ? "never" : "untrusted",
-      sandbox: opts.permission === "bypass" ? "danger-full-access" : "workspace-write",
+      config: codexConfig(opts, opts.readOnly ? await userServers(call, opts.cwd) : []),
+      approvalPolicy: opts.permission === "bypass" || opts.readOnly ? "never" : "untrusted",
+      sandbox: opts.readOnly ? "read-only" : opts.permission === "bypass" ? "danger-full-access" : "workspace-write",
     } as const;
     const r = opts.resume
       ? await call<ThreadStartResponse>("thread/resume", { threadId: opts.resume, ...settings }).catch((e: Error) => Promise.reject(Object.assign(e, { resume: true })))

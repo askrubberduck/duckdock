@@ -69,6 +69,10 @@ function line(e: AgentEvent): string | null {
       return `[forked from chat ${e.from}]`;
     case "agent_stopped":
       return `[agent stopped (${e.reason}): ${e.tasks} background task(s) ended]`;
+    case "review": {
+      const r = e.review.rounds.at(-1);
+      return r ? `[review r${r.round} at ${r.sha.slice(0, 7)} by ${r.agent}: ${r.pass === null ? (r.error ?? "running") : r.pass ? "APPROVE" : "REJECT"}${r.findings.length ? `, findings: ${r.findings.filter((f) => f.state === "open").map((f) => `${f.file}:${f.line} ${cut(firstLine(f.text), 120)}`).join("; ") || "none open"}` : ""}]` : null;
+    }
     case "shell":
       return `[user ran: ${cut(firstLine(e.command), 200)}]`;
     case "shell_end":

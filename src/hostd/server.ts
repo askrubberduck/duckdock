@@ -10,6 +10,7 @@ import { opencodeAuthOf } from "../adapters/opencode.ts";
 import { isV1, NEEDS_V2, AGENT_EXE, AGENT_HOME, AGENTS, type AdapterEvent, type AdapterFactory, type AgentAuth, type AgentKind, type AgentUsage, type HostInfo, type HostSettings, type HostStatus, type ListCommands, type ListModels, type ListUsage, type Method, type Notifications, type Params, type Result, type RpcRequest, type Session, type SessionEvent, type Tool, type UsageWindow, AGENT_METHODS, VERSION, type Workspace } from "../protocol.ts";
 import { createBlobs } from "./blob.ts";
 import { createFactory } from "./factory.ts";
+import { createReview } from "./review.ts";
 import { ensureHome, openDb } from "./db.ts";
 import { checkLog, gh, listPrs, viewPr } from "./gh.ts";
 import { reloadPath, runFile, which } from "./proc.ts";
@@ -244,12 +245,14 @@ export async function startServer(
   }
   let remote: Remote | undefined; // made once sessions are: it sends through them, they report to it
   let line: ReturnType<typeof createFactory> | undefined; // the factory, as remote
+  let review: ReturnType<typeof createReview> | undefined; // as remote
   const broadcast: Broadcast = (method, params) => {
     if (method === "output" || method === "pending") return conns.forEach((s) => s.data.subs.has((params as Notifications["output"]).session) && send(s, { method, params }));
     conns.forEach((s) => send(s, { method, params }));
     if (method === "removed") {
       remote?.drop((params as { session: string }).session);
       line?.onRemoved((params as { session: string }).session);
+      review?.onRemoved((params as { session: string }).session);
     }
     if (method === "workspace" && (params as Workspace).archivedAt) remote?.archived((params as Workspace).id);
     if (method === "session") line?.onSession(params as Session);
@@ -262,6 +265,7 @@ export async function startServer(
     conns.forEach((s) => s.data.subs.has(e.session) && send(s, { method: "event", params: fitted }));
     remote?.event(e);
     line?.onEvent(e);
+    review?.onEvent(e);
     if (e.type === "turn_end") void trackers.todos(e.session);
   };
   const blobs = createBlobs(tmp);
@@ -277,7 +281,9 @@ export async function startServer(
     note: (ws) => db.ticketTodos(ws),
     setNote: (ws, v) => db.setTicketTodos(ws, v),
     factory: (id) => !!line?.holds(id),
-    inspector: (id) => db.sessionOpts(id).inspector === true,
+    inspector: (id) => db.sessionOpts(id).inspector === true || !!db.sessionOpts(id).reviewOf, // a reviewer answers as the inspector
+    reviewer: (id) => !!db.sessionOpts(id).reviewOf,
+
     builder: (id) => db.sessionOpts(id).factory === true && !db.sessionOpts(id).inspector && !db.sessionOpts(id).role,
     doc: (id) => !!line?.documents(id),
     role: (id) => db.sessionOpts(id).factory === true && !!db.sessionOpts(id).role && !db.sessionOpts(id).product,
@@ -311,6 +317,7 @@ export async function startServer(
   remote = createRemote(db, { ...sessions, configure: (p) => sessions.configure(p, checkModel) });
   remote.resume();
   line = createFactory(db, sessions, settings, trackers.move, trackers.create, trackers.comment, trackers.get, trackers.release);
+  review = createReview(db, sessions, settings);
   void scanner.run();
 
   // Runs f, aborting it when it takes longer than modelsTimeout.
@@ -597,6 +604,8 @@ export async function startServer(
     "workspace.files": sessions.workspaceFiles,
     "workspace.read": sessions.workspaceRead,
     "workspace.status": sessions.workspaceStatus,
+    "workspace.review": (p) => review!.start(p),
+    "workspace.review_dismiss": (p) => review!.dismiss(p),
     "workspace.git": sessions.workspaceGit,
     "workspace.history": sessions.workspaceHistory,
     "session.create": (p) => sessions.create(p, checkModel),
@@ -687,7 +696,10 @@ export async function startServer(
     "factory.reviews": line.reviews,
     "factory.metrics": line.metrics,
     "factory.route": line.route,
-    "factory.verdict": line.verdict,
+    "factory.verdict": (p) => {
+      const id = sessions.caller(p.token);
+      return db.sessionOpts(id).reviewOf ? review!.verdict(id, p) : line!.verdict(p);
+    },
     "factory.propose": line.propose,
     "factory.gate": line.gate,
     "factory.result": line.result,
@@ -776,6 +788,7 @@ export async function startServer(
       (stopped ??= (async () => {
         clearInterval(prPoll);
         line!.stop();
+        review!.stop();
         listener.stop(true);
         // Now, not after stopAll: a successor hostd may bind the path while this one winds down.
         if (existsSync(path)) unlinkSync(path);

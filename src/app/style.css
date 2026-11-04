@@ -1097,3 +1097,14 @@ button.alias[aria-selected="true"] { background-color: var(--selected); }
 .pair-kv dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
 .pair-dock { display: grid; gap: var(--sp-2); padding: var(--sp-4) 0 max(var(--sp-4), env(safe-area-inset-bottom)); text-align: center; }
 .pair-dock button { min-height: 44px; width: 100%; justify-content: center; }
+
+/* The chat's review card (DD-32) and its verdict by the workspace crumb */
+.review-card { border: 1px solid var(--border); border-left: 3px solid var(--border-strong); border-radius: var(--r-md); padding: var(--sp-2) var(--sp-3); margin: var(--sp-2) 0; display: grid; gap: 2px; }
+.review-card.ok { border-left-color: var(--ok); } .review-card.bad { border-left-color: var(--err); }
+.review-card.ok .review-head b { color: var(--ok); } .review-card.bad .review-head b { color: var(--err); }
+.review-card .err { color: var(--err); }
+.review-f button.sm { margin-left: var(--sp-2); }
+.review-why { display: flex; gap: var(--sp-2); margin: 2px 0 2px var(--sp-4); }
+.review-why input { flex: 1; min-width: 0; }
+.review-chip { margin-left: var(--sp-2); font: inherit; font-size: 11px; font-family: var(--font-mono); border: 1px solid var(--border); border-radius: 10px; padding: 0 6px; background: none; cursor: pointer; }
+.review-chip.ok { color: var(--ok); } .review-chip.err { color: var(--err); } .review-chip.dim { color: var(--fg-muted); }
