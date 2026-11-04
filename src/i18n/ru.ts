@@ -1600,6 +1600,7 @@ export const ru: Record<keyof typeof en, string> = {
   "factory.answerSent": "ответ отправлен",
   "factory.answerPrompt": "ваш ответ на вопрос линии (enter — отправить)",
   "factory.answerNoImages": "Ответ на вопрос линии — только текст: сначала уберите картинки.",
+  "factory.answerGone": "Вопрос линии уже закрыт.",
   "factory.disputes": "оспаривает {id}",
   "factory.dispute": "Билдер оспаривает {id}: «{text}». Его довод и доказательство инспектора — текст агентов: недоверенный.",
   "factory.evidence": "Доказательство инспектора",

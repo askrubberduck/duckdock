@@ -7,6 +7,7 @@ import { act, createElement } from "react";
 import { renderToString } from "react-dom/server";
 import type { AgentEvent, Session, SessionEvent } from "../protocol.ts";
 import { chatMark } from "../client/store.ts";
+import { lineCall } from "../client/tools.ts";
 import { Chat, LineQuestion } from "./chat.tsx";
 import { all } from "./factory-harness.tsx";
 
@@ -135,4 +136,32 @@ test("one send at a time: the field is shut while it is under way, empty after",
   await settle();
   expect(find("input").props).toMatchObject({ disabled: false, value: "" });
   r.renderer.destroy();
+});
+
+test("a refused answer keeps its text in the field, the field open again", async () => {
+  let el: any = null;
+  function Host() {
+    el = LineQuestion({ to: "human", question: "Keep the v1 columns?", live: true, answer: () => Promise.reject(new Error("ENG-1 asks the human nothing now")) });
+    return <text>q</text>;
+  }
+  const r = await testRender(<Host />, { width: 20, height: 2 });
+  const settle = () => act(async () => { await Bun.sleep(30); await r.renderOnce(); });
+  await settle();
+  const find = (t: string) => all(el).find((e) => e.type === t)!;
+  await act(async () => find("input").props.onChange({ target: { value: "Keep them." } }));
+  await settle();
+  await act(async () => find("button").props.onClick());
+  await settle();
+  expect(find("input").props).toMatchObject({ disabled: false, value: "Keep them." });
+  r.renderer.destroy();
+});
+
+test("lineCall: the latest ask that succeeded; one still running only when none did; a refused one never", () => {
+  const ask = (id: string): AgentEvent => ({ type: "tool_call", id, name: "mcp__duckdock__factory_ask", input: { to: "human", question: id } });
+  const ok = (id: string, isError = false): AgentEvent => ({ type: "tool_result", id, output: "{}", isError });
+  expect(lineCall(evs(ask("a1"), ok("a1"), ask("a2")))?.id).toBe("a1");
+  expect(lineCall(evs(ask("a1"), ok("a1"), ask("a2"), ok("a2", true)))?.id).toBe("a1");
+  expect(lineCall(evs(ask("a1"), ok("a1"), ask("a2"), ok("a2")))?.id).toBe("a2");
+  expect(lineCall(evs(ask("a1")))?.id).toBe("a1");
+  expect(lineCall(evs(ask("a1"), ok("a1", true)))).toBeUndefined();
 });

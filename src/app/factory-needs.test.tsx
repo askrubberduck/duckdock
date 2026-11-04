@@ -148,6 +148,19 @@ test("a builder's question to the human waits in Needs you with an answer field 
   m.done();
 });
 
+test("a refused answer: the card's send fails (its text stays), the error shown", async () => {
+  const mock = createMockClient();
+  state.hosts = mock.hosts();
+  const call = (h: string, m: string, a: any) => (m === "factory.answer" ? Promise.reject(new Error("ENG-166 asks the human nothing now")) : mock.call(h, m as never, a as never));
+  const m = await mount({ tickets: mockTickets(), call } as never, { fv: "needs" });
+  await m.pick("need:ENG-166");
+  const card = all(m.find((e) => e.props["data-need"] === "ENG-166")!).find((e) => e.type === LineQuestion)!;
+  await act(async () => expect(card.props.answer("Drop legacy_id.")).rejects.toThrow("asks the human nothing now"));
+  await m.settle();
+  expect(html(m.v.el)).toContain("asks the human nothing now");
+  m.done();
+});
+
 test("answered, not yet with the builder (its turn still runs): Needs you shows the answer sent, no field", async () => {
   const mock = createMockClient();
   state.hosts = mock.hosts();

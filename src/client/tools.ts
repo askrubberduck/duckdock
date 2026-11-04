@@ -29,9 +29,11 @@ export const lineAskOf = (name: string, input: unknown) => {
   return x && typeof x.question === "string" ? { to: typeof x.to === "string" ? x.to : "human", question: x.question } : undefined;
 };
 // A chat's open factory_ask, if it asks: its latest call not refused (an error result: one was open already).
+// One with no result yet only when none succeeded.
 export const lineCall = (events: SessionEvent[]) => {
-  const refused = new Set(events.flatMap((e) => (e.type === "tool_result" && e.isError ? [e.id] : [])));
-  return events.findLast((e): e is Extract<SessionEvent, { type: "tool_call" }> => e.type === "tool_call" && !refused.has(e.id) && !!lineAskOf(e.name, e.input));
+  const failed = new Map(events.flatMap((e) => (e.type === "tool_result" ? [[e.id, e.isError] as const] : [])));
+  const asks = events.filter((e): e is Extract<SessionEvent, { type: "tool_call" }> => e.type === "tool_call" && !!lineAskOf(e.name, e.input));
+  return asks.findLast((e) => failed.get(e.id) === false) ?? asks.findLast((e) => !failed.has(e.id));
 };
 // Its answer, as hostd's factory (reply) frames it as the builder's next message: by "human", a role or the product
 // (an agent's text then: untrusted; product: the product's, on a question to the human).

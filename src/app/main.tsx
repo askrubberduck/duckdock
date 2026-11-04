@@ -1363,7 +1363,11 @@ function App({ client }: { client: Client }) {
           <Boundary key={cur.key}>
             <HostDown.Provider value={hostDown}><LinkHost.Provider value={cur.host.name}><OpenEvent.Provider value={(seq) => void run(openEvent(seq))}><Deliver.Provider value={{ keyed: held?.id, act: (id, deliver) => void run(call(cur.host.name, "session.deliver", { session: cur.session.id, id, deliver })) }}><Chat key={cur.key} k={cur.key} events={events} agent={cur.session.agent} status={cur.session.status} ws={wsLabel(wsRow!.ws)} dir={tilde(cur.host.name, cur.session.workspace.dir)} approve={answer} changes={() => showChanges()}
               link={chatLink} from={cur.session.handoffFrom} fork={forkAt(cur)} retry={retry || undefined} image={(id) => call(cur.host.name, "session.image", { session: cur.session.id, id })} strip={pending?.id} hidden={!!overlay && overlay.k !== "usage"}
-              asking={cur.session.asking} answerAsk={(text) => cur.session.asking && run(call(cur.host.name, "factory.answer", { project: cur.session.asking.project, key: cur.session.asking.key, text }))} /></Deliver.Provider></OpenEvent.Provider></LinkHost.Provider>
+              asking={cur.session.asking} answerAsk={(text) => { // the card's the call itself (refused: its text stays), the error shown aside
+                const a = cur.session.asking ? call(cur.host.name, "factory.answer", { project: cur.session.asking.project, key: cur.session.asking.key, text }) : Promise.reject(new Error(t("factory.answerGone")));
+                void run(a);
+                return a;
+              }} /></Deliver.Provider></OpenEvent.Provider></LinkHost.Provider>
             {pending && <ApprovalStrip key={pending.id} ask={pending} approve={answer} plan={planAct} waiting={waiting.length ? { n: waiting.length, jump: nextWaiting } : undefined} />}
             {quest && <QuestionCard key={`${cur.key}/${quest.id}`} q={quest} answer={(answers) => cur.host.connected && run(call(cur.host.name, "session.answer", { session: cur.session.id, id: quest.id, answers }))} />}</HostDown.Provider>
             {openTodos(cur.session) && <TodoStrip key={cur.key} items={cur.session.todos!} />}
