@@ -27,7 +27,6 @@ export function openDevices(dir = dirname(PREFS)) {
   db.transaction(() => {
     db.run("CREATE TABLE IF NOT EXISTS codes (hash TEXT PRIMARY KEY, name TEXT NOT NULL, expires INTEGER NOT NULL)");
     db.run("CREATE TABLE IF NOT EXISTS devices (id TEXT PRIMARY KEY, name TEXT NOT NULL, login TEXT NOT NULL, token TEXT NOT NULL UNIQUE, created INTEGER NOT NULL, seen INTEGER)");
-    db.run("CREATE TABLE IF NOT EXISTS clients (client TEXT PRIMARY KEY, device TEXT NOT NULL)"); // its pages' state.db journal ids
     db.run("CREATE TABLE IF NOT EXISTS actions (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, device TEXT NOT NULL, op TEXT NOT NULL, params TEXT NOT NULL, refused INTEGER NOT NULL)");
     db.run("CREATE INDEX IF NOT EXISTS actions_at ON actions (at)");
   }).immediate();
@@ -58,18 +57,13 @@ export function openDevices(dir = dirname(PREFS)) {
     valid: (id: string) => !!db.query("SELECT 1 FROM devices WHERE id = ?").get(id),
     seen: (id: string, now = Date.now()) => void db.run("UPDATE devices SET seen = ? WHERE id = ?", [now, id]),
     list: () => db.query<Device, []>("SELECT id, name, login, created, seen FROM devices ORDER BY created").all(),
-    revoke: (id: string) => db.transaction(() => {
-      db.run("DELETE FROM clients WHERE device = ?", [id]);
-      return db.run("DELETE FROM devices WHERE id = ?", [id]).changes > 0;
-    }).immediate(),
-    addClient: (device: string, client: string) => void db.run("INSERT OR IGNORE INTO clients VALUES (?, ?)", [client, device]),
-    clients: (device: string) => db.query<{ client: string }, [string]>("SELECT client FROM clients WHERE device = ?").all(device).map((r) => r.client),
+    revoke: (id: string) => db.run("DELETE FROM devices WHERE id = ?", [id]).changes > 0,
     log(device: string, op: string, params: unknown, refused: boolean, now = Date.now()) {
       const kept = params && typeof params === "object"
         ? Object.fromEntries(Object.entries(params).filter(([k, v]) => KEPT.includes(k) && (typeof v === "number" || typeof v === "boolean" || (typeof v === "string" && v.length <= 200))))
         : {};
       db.transaction(() => {
-        const id = db.run("INSERT INTO actions (at, device, op, params, refused) VALUES (?, ?, ?, ?, ?)", [now, device, op, JSON.stringify(kept), refused ? 1 : 0]).lastInsertRowid;
+        const id = db.run("INSERT INTO actions (at, device, op, params, refused) VALUES (?, ?, ?, ?, ?)", [now, device, op.slice(0, 64), JSON.stringify(kept), refused ? 1 : 0]).lastInsertRowid;
         db.run("DELETE FROM actions WHERE id <= ? OR at < ?", [Number(id) - JOURNAL.rows, now - JOURNAL.ms]);
       }).immediate();
     },
@@ -89,13 +83,17 @@ export function tailscale(...args: string[]): { ok: boolean; out: string } {
   const r = Bun.spawnSync([bin, ...args], { stdout: "pipe", stderr: "pipe" });
   return { ok: r.exitCode === 0, out: `${r.stdout.toString()}${r.stderr.toString()}`.trim() };
 }
-// The one page origin serve --remote lets in: the prefs', else https://<this node's MagicDNS name> (mock: none asked).
-export function remoteOrigin(): string | undefined {
-  const { origin } = readRemote();
-  if (origin) return origin.replace(/\/+$/, "");
-  if (process.env.DUCKDOCK_MOCK) return;
+// This node as serve --remote needs it, the prefs' first, else tailscale's (mock: never asked): origin, the one page
+// origin it lets in (https://<MagicDNS name>); login, the node owner's, the one that may pair. Either is absent while
+// tailscale is down or logged out.
+export function node(): { origin?: string; login?: string } {
+  const r = readRemote();
+  let origin = r.origin?.replace(/\/+$/, ""), login = r.login;
+  if ((origin && login) || process.env.DUCKDOCK_MOCK) return { origin, login };
   try {
-    const name = JSON.parse(tailscale("status", "--json").out)?.Self?.DNSName;
-    if (typeof name === "string" && name) return `https://${name.replace(/\.$/, "")}`;
+    const st = JSON.parse(tailscale("status", "--json").out), name = st?.Self?.DNSName, owner = st?.User?.[String(st?.Self?.UserID)]?.LoginName;
+    if (!origin && typeof name === "string" && name) origin = `https://${name.replace(/\.$/, "")}`;
+    if (!login && typeof owner === "string" && owner) login = owner;
   } catch {}
+  return { origin, login };
 }

@@ -6,7 +6,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { PREFS, readRemote } from "../client/prefs.ts";
 import { self } from "../hostd/bridge.ts";
-import { CODE_MS, openDevices, remoteOrigin } from "./devices.ts";
+import { CODE_MS, node, openDevices } from "./devices.ts";
 
 export const LABEL = "dev.askrubberduck.duckdock.remote";
 export const plistPath = () => join(homedir(), "Library/LaunchAgents", `${LABEL}.plist`);
@@ -40,9 +40,9 @@ export async function main([sub, ...rest]: string[]) {
   switch (sub) {
     case "pair": {
       const d = openDevices(), code = d.issue(rest.join(" ") || "device");
-      const origin = remoteOrigin();
+      const { origin, login } = node();
       console.log(`code ${code}: one try, for ${CODE_MS / 60_000} minutes`);
-      console.log(origin ? `open ${origin}/ on the device` : "no tailnet address: is tailscale up? (or set remoteOrigin in the prefs)");
+      console.log(origin ? `open ${origin}/ on the device, signed in to the tailnet as ${login ?? "this node's owner"}` : "no tailnet address: is tailscale up? (or set remoteOrigin in the prefs)");
       return;
     }
     case "devices": {
@@ -66,6 +66,7 @@ export async function main([sub, ...rest]: string[]) {
       writeFileSync(f, plist());
       const { port } = readRemote();
       console.log(`wrote ${f}\nload it:   launchctl bootstrap gui/${uid} ${f}\nfront it:  tailscale serve --bg ${port}`);
+      console.log("tailscale serve must give it / on port 443 alone (the page's origin is https://<node>.ts.net); serving it elsewhere, set remoteOrigin in the prefs");
       return;
     }
     case "disable": {

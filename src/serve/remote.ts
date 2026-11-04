@@ -16,12 +16,14 @@ import { busy, openState, type Snapshot } from "../client/state.ts";
 import { delta, validOps } from "../client/journal.ts";
 import { type AgentKind, type Method, REMOTE_METHODS, VERSION } from "../protocol.ts";
 import { createTickets, trackersView } from "../tickets.ts";
-import { openDevices, remoteOrigin, tailscale } from "./devices.ts";
+import { node, openDevices, tailscale } from "./devices.ts";
 import { type FromServe, REMOTE_OPS, type ToServe } from "./wire.ts";
 
 export const PROTOCOL = "duckdock"; // Sec-WebSocket-Protocol: "duckdock, <device token>" (a browser can set no header)
 export const REVOKED = { code: 4003, reason: "this device was revoked" };
 const REPLACED = { code: 4002, reason: "this device connected again" };
+// The app's own session.create keys; no env, no options.
+const CREATE_KEYS = ["workspace", "agent", "permission", "prompt", "images", "model", "effort", "fast", "plan"];
 const refused = (what: string) => new Error(`refused: ${what} is not allowed from a paired device`);
 
 // The built web app: the binary's embedded pack (scripts/app-pack.ts), else dist/app on disk (from source).
@@ -55,13 +57,23 @@ export async function main() {
   const devices = openDevices();
   const store = openState();
   const { port } = readRemote();
-  const origin = remoteOrigin();
-  if (!origin) console.error("serve --remote: no page origin (tailscale status names no node, no remoteOrigin pref): every socket is refused");
   const files = await appFiles();
   if (!files.size) console.error("serve --remote: the web app is not built (bun run app:build): only the manifest is served");
   const index = files.get("index.html") && new TextDecoder().decode(files.get("index.html")).replace("</head>", '<link rel="manifest" href="/manifest.webmanifest" />\n</head>');
-  const policy = csp(origin, index || "");
-  const headers = { "Content-Security-Policy": policy, "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "Cache-Control": "no-store" };
+  // The node's origin and owner, asked of tailscale until both are known (launchd may start this before tailscale is
+  // up), at most every 5 s, then kept. Until then every socket and pairing is refused.
+  let me: { origin?: string; login?: string } = {}, asked = 0;
+  let headers = { "Content-Security-Policy": csp(undefined, index || ""), "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "Cache-Control": "no-store" };
+  const here = () => {
+    if ((me.origin && me.login) || Date.now() - asked < 5000) return me;
+    const first = !asked;
+    asked = Date.now();
+    me = node();
+    if (me.origin) headers = { ...headers, "Content-Security-Policy": csp(me.origin, index || "") };
+    if (first && !(me.origin && me.login)) console.error("serve --remote: tailscale names no node or owner yet (or set remoteOrigin and remoteLogin): refusing until it does");
+    return me;
+  };
+  here();
   const deny = () => new Response("forbidden", { status: 403, headers });
 
   type Sock = ServerWebSocket<{ device: string }>;
@@ -76,14 +88,11 @@ export async function main() {
   watchLoadout(() => each(loadout));
   watchLoadout(() => (tickets.clear(), client.trackersChanged?.()), TRACKERS);
 
-  // A device gets the seen marks and the shelf, and only the drafts its own pages wrote: never all of state.db.
-  const draftsOf = store.db.query<{ key: string }, [string]>("SELECT key FROM drafts WHERE by IN (SELECT value FROM json_each(?))");
-  const mine = (s: Snapshot, device: string): Snapshot => {
-    const keys = new Set(draftsOf.all(JSON.stringify(devices.clients(device))).map((r) => r.key));
-    return { ...s, drafts: Object.fromEntries(Object.entries(s.drafts).filter(([k]) => keys.has(k))), lost: [] };
-  };
+  // A device gets the drafts (shared: one started on the Mac is finished on the phone), the seen marks and the shelf;
+  // not the lost list.
+  const mine = (s: Snapshot): Snapshot => ({ dbId: s.dbId, seen: s.seen, drafts: s.drafts, shelf: s.shelf, lost: [] });
   const stateTo = (ws: Sock, s: Snapshot) => {
-    const was = sent.get(ws), now = mine(s, ws.data.device);
+    const was = sent.get(ws), now = mine(s);
     sent.set(ws, now);
     const d = was ? delta(was, now) : undefined;
     if (!was) send(ws, { type: "state", state: 1, dbId: s.dbId, snapshot: now });
@@ -128,7 +137,13 @@ export async function main() {
         if (!REMOTE_METHODS.includes(m.method as Method)) throw refused(String(m.method));
         if (m.method === "workspace.git" && !["fetch", "pull", "push"].includes(p.op as string)) throw refused(`workspace.git ${p.op}`);
         known(m.host);
-        if (m.method === "session.create" && (await raises(m.host, p))) throw refused(`session.create with permission ${p.permission} here`);
+        if (m.method === "session.create") {
+          // env, options and the rest could raise an agent's rights another way (GIT_CONFIG_*, NODE_OPTIONS, a base URL,
+          // an option carrying its own permission mode).
+          const extra = Object.keys(p).find((k) => !CREATE_KEYS.includes(k));
+          if (extra) throw refused(`session.create with ${extra.slice(0, 64)}`);
+          if (await raises(m.host, p)) throw refused(`session.create with permission ${String(p.permission).slice(0, 64)} here`);
+        }
         return client.call(m.host, m.method as Method, p as never);
       }
       case "host.reconnect":
@@ -144,7 +159,6 @@ export async function main() {
         return tickets.view(m.key, m.origin, m.refresh);
       case "state.apply": {
         if (!validOps(m.by, m.ops) || !Number.isSafeInteger(m.from) || m.from < 1) throw new Error("invalid state ops");
-        devices.addClient(ws.data.device, m.by); // before the ops: this page's drafts are the device's
         const revs: Record<string, number> = {};
         let hi: number;
         try { hi = store.apply({ client: m.by, from: m.from, ops: m.ops }, revs); } catch (e) { if (busy(e)) return { busy: true }; throw e; }
@@ -153,7 +167,7 @@ export async function main() {
         }
       }
       case "state.lost":
-        if (!Number.isSafeInteger(m.lost)) throw new Error("invalid lost id");
+        if (!Number.isSafeInteger(m.lost) || m.lost < 1) throw new Error("invalid lost id"); // AUTOINCREMENT ids; none is an answer of null
         return { text: store.lostText(m.lost) ?? null };
     }
     throw refused(m.op);
@@ -162,11 +176,14 @@ export async function main() {
   const server = Bun.serve<{ device: string }>({
     hostname: "127.0.0.1",
     port,
+    development: false, // no error pages with stacks
+    error: () => new Response("error", { status: 500, headers }),
     async fetch(req, srv) {
       const url = new URL(req.url), login = req.headers.get("tailscale-user-login");
       // Set by tailscale serve for a tailnet user (and stripped from what the client sent); absent: Funnel, a tagged
       // node, or not through tailscale at all.
       if (!login) return deny();
+      const { origin, login: owner } = here();
       if (url.pathname === "/ws") {
         if (!origin || req.headers.get("origin") !== origin) return deny();
         const [proto, token] = (req.headers.get("sec-websocket-protocol") ?? "").split(",").map((s) => s.trim());
@@ -175,14 +192,16 @@ export async function main() {
         return srv.upgrade(req, { data: { device: d.id }, headers: { "Sec-WebSocket-Protocol": PROTOCOL } }) ? undefined : deny();
       }
       if (url.pathname === "/pair") {
-        if (req.method !== "POST" || !origin || req.headers.get("origin") !== origin) return deny();
+        // Only the node owner's login tries the code: a tailnet guest can't use it up.
+        if (req.method !== "POST" || !origin || req.headers.get("origin") !== origin || login !== owner) return deny();
         const body = await req.json().catch(() => null);
         const r = typeof body?.code === "string" ? devices.pair(body.code, login) : undefined;
         return r ? Response.json(r, { headers }) : deny();
       }
       if (req.method !== "GET") return deny();
       if (url.pathname === "/manifest.webmanifest") return new Response(MANIFEST, { headers: { ...headers, "Content-Type": "application/manifest+json" } });
-      const name = url.pathname === "/" ? "index.html" : decodeURIComponent(url.pathname.slice(1));
+      let name: string;
+      try { name = url.pathname === "/" ? "index.html" : decodeURIComponent(url.pathname.slice(1)); } catch { name = ""; } // bad %-escape: not found
       const body = name === "index.html" ? index : files.get(name);
       if (!body) return new Response("not found", { status: 404, headers });
       // All but index.html are named by their content: kept by the phone.
@@ -232,5 +251,5 @@ export async function main() {
   };
   process.on("SIGTERM", shutdown);
   process.on("SIGINT", shutdown);
-  console.log(JSON.stringify({ port: server.port, origin: origin ?? null }));
+  console.log(JSON.stringify({ port: server.port, origin: me.origin ?? null }));
 }

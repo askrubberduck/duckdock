@@ -65,10 +65,11 @@ export const writeLinks = (v: Links, file = PREFS) =>
   write(file, JSON.stringify({ ...prefs(file), ...Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined)) }, null, 2) + "\n");
 
 // serve --remote (serve/remote.ts): its port on 127.0.0.1, which `tailscale serve` fronts ("remotePort"), and the one
-// page origin it lets in ("remoteOrigin", https://<node>.ts.net; absent: the name tailscale reports for this machine).
-export function readRemote(file = PREFS): { port: number; origin?: string } {
-  const p = prefs(file);
-  return { port: Number.isInteger(p.remotePort) && p.remotePort >= 0 && p.remotePort < 65536 ? p.remotePort : 7787, origin: typeof p.remoteOrigin === "string" ? p.remoteOrigin : undefined };
+// page origin it lets in ("remoteOrigin", https://<node>.ts.net) and the one Tailscale login that may pair
+// ("remoteLogin"); absent: what tailscale reports for this machine and its owner.
+export function readRemote(file = PREFS): { port: number; origin?: string; login?: string } {
+  const p = prefs(file), s = (v: unknown) => (typeof v === "string" && v ? v : undefined);
+  return { port: Number.isInteger(p.remotePort) && p.remotePort >= 0 && p.remotePort < 65536 ? p.remotePort : 7787, origin: s(p.remoteOrigin), login: s(p.remoteLogin) };
 }
 
 // The TUI's last open chat (last.ts), beside the prefs.

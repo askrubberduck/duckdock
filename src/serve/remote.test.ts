@@ -14,7 +14,7 @@ const home = await mkdtemp(join(tmpdir(), "dd-remote-"));
 const conf = join(home, "duckdock-mock"); // the mock's PREFS dir under TMPDIR=home: prefs.json and remote.db
 const ORIGIN = "https://mac.example.ts.net", LOGIN = "me@example.com";
 mkdirSync(conf, { recursive: true });
-writeFileSync(join(conf, "prefs.json"), JSON.stringify({ remotePort: 0, remoteOrigin: ORIGIN }));
+writeFileSync(join(conf, "prefs.json"), JSON.stringify({ remotePort: 0, remoteOrigin: ORIGIN, remoteLogin: LOGIN }));
 const env = { ...process.env, DUCKDOCK_MOCK: "1", HOME: home, XDG_CONFIG_HOME: home, DUCKDOCK_HOME: home, TMPDIR: home };
 const devices = openDevices(conf);
 const sockets: WebSocket[] = [];
@@ -81,9 +81,13 @@ test("admission: tailscale login and device token both, from the one origin", as
   expect(csp).toContain("frame-ancestors 'none'");
   expect(csp).toContain("connect-src 'self' wss://mac.example.ts.net");
   expect(csp).not.toContain("'unsafe-eval'");
+  expect((await fetch(`${base}/%E0%A4%A`, { headers: { "Tailscale-User-Login": LOGIN } })).status).toBe(404); // a bad escape
 });
 
 test("pairing: one try per code, five minutes, the login recorded", async () => {
+  const guest = devices.issue("pad");
+  expect((await pair(guest, { "Tailscale-User-Login": "guest@example.com" })).status).toBe(403); // not the node owner
+  expect((await pair(guest)).status).toBe(200); // the guest's try did not use it up
   const code = devices.issue("pad");
   expect((await pair("WRONGONE")).status).toBe(403);
   expect((await pair(code)).status).toBe(403); // the wrong try used it up
@@ -118,6 +122,13 @@ test("allowlist: hostd methods and serve ops off it are refused, rights never ra
   await refused({ op: "url.open", url: "https://example.com" });
   await refused({ op: "call", host: "local", method: "session.configure", params: { session: "s1", model: "opus" } });
   await refused({ op: "call", host: "local", method: "workspace.git", params: { id: "a3f9", op: "abort" } });
+  await refused({ op: "call", host: "local", method: "tracker.sync", params: {} });
+  // Rights raised another way than permission: env, options, anything the app does not send.
+  await refused({ op: "call", host: "local", method: "session.create", params: { workspace: "a3f9", agent: "claude", env: { NODE_OPTIONS: "--require /tmp/x.js" } } });
+  await refused({ op: "call", host: "local", method: "session.create", params: { workspace: "a3f9", agent: "claude", options: { agent: "x" } } });
+  await refused({ op: "call", host: "local", method: "session.create", params: { workspace: "a3f9", agent: "claude", handoffFrom: "s1" } });
+  expect((await c.rpc({ op: "call", host: "local", method: `x${"y".repeat(5000)}`, params: {} })).error).toStartWith("refused:");
+  expect(devices.actions(1)[0]!.op.length).toBe(64); // a long name is cut in the journal
   // legacy (l001) is unsafe: its chats default to ask, so bypass is a raise; demo (a3f9) defaults to bypass.
   await refused({ op: "call", host: "local", method: "session.create", params: { workspace: "l001", agent: "claude", permission: "bypass" } });
   expect((await c.rpc({ op: "call", host: "local", method: "session.create", params: { workspace: "l001", agent: "claude", permission: "ask" } })).result.permission).toBe("ask");
@@ -132,23 +143,26 @@ test("allowlist: hostd methods and serve ops off it are refused, rights never ra
   expect(JSON.stringify(log)).not.toContain("very secret");
 });
 
-test("state: a device gets its own drafts, not another's", async () => {
+test("state: drafts and marks shared across devices, the lost list not sent", async () => {
   const ta = (await paired("a")).token, tb = (await paired("b")).token;
   const a = await connect(ta), b = await connect(tb);
   const snap = (c: typeof a) => until(() => c.frames.find((f) => f.type === "state" && f.snapshot));
   await snap(a), await snap(b);
-  const by = "ab".repeat(16);
-  expect((await a.rpc({ op: "state.apply", by, from: 1, ops: [{ t: "draft", key: "local/s1", text: "from a", base: 0 }, { t: "seen", key: "local/s1", seq: 3 }] })).result.hi).toBe(2);
-  await until(() => a.frames.some((f) => f.delta?.drafts?.["local/s1"]?.text === "from a"));
-  await until(() => b.frames.some((f) => f.delta?.seen?.["local/s1"] === 3)); // marks are shared
-  expect(JSON.stringify(b.frames)).not.toContain("from a");
-  // b again (its new socket replaces the old): a's marks, not a's draft; a again: its own draft (another page id's).
+  expect((await a.rpc({ op: "state.apply", by: "ab".repeat(16), from: 1, ops: [{ t: "draft", key: "local/s1", text: "from a", base: 0 }, { t: "seen", key: "local/s1", seq: 3 }] })).result.hi).toBe(2);
+  await until(() => b.frames.some((f) => f.delta?.drafts?.["local/s1"]?.text === "from a")); // started there, finished here
+  await until(() => b.frames.some((f) => f.delta?.seen?.["local/s1"] === 3));
+  // b types over a's text unseen: a's goes to the lost list, which is not sent; its text is there by id.
+  await b.rpc({ op: "state.apply", by: "cd".repeat(16), from: 1, ops: [{ t: "draft", key: "local/s1", text: "from b", base: 0 }] });
+  await until(() => a.frames.some((f) => f.delta?.drafts?.["local/s1"]?.text === "from b"));
+  expect(JSON.stringify(a.frames.filter((f) => f.type === "state"))).not.toContain('"lost":[{');
+  expect((await a.rpc({ op: "state.lost", lost: 1 })).result.text).toBe("from a");
+  expect((await a.rpc({ op: "state.lost", lost: 0 })).error).toBe("invalid lost id");
+  expect((await a.rpc({ op: "state.lost", lost: 999 })).result.text).toBeNull();
+  // b again: its new socket replaces the old, and its snapshot has all of it.
   const b2 = await connect(tb);
   expect(await until(() => b.closed())).toBe(4002);
   const s = (await snap(b2)).snapshot;
-  expect(s.seen["local/s1"]).toBe(3);
-  expect(s.drafts["local/s1"]).toBeUndefined();
-  expect((await snap(await connect(ta))).snapshot.drafts["local/s1"].text).toBe("from a");
+  expect(s).toMatchObject({ seen: { "local/s1": 3 }, drafts: { "local/s1": { text: "from b" } }, lost: [] });
 });
 
 test("revoke closes the device's socket mid-connection", async () => {
