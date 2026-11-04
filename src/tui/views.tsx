@@ -1,12 +1,12 @@
 import { getLinkId, MouseButton, TargetChannel, type MouseEvent, type OptimizedBuffer, type SyntaxStyle } from "@opentui/core";
 import { useRenderer, type BoxProps } from "@opentui/react";
 import { memo, useEffect, useRef, useState, type ReactNode } from "react";
-import { VERSION, type Project, type PullRequest, type Question, type SessionEvent, type SessionStatus, type SettingsView, type Workspace, type WorkspaceStatus } from "../protocol.ts";
+import { VERSION, type Project, type PullRequest, type Question, type Session, type SessionEvent, type SessionStatus, type SettingsView, type Workspace, type WorkspaceStatus } from "../protocol.ts";
 import { prOf, stackOf } from "../client/prs.ts";
 import { hostLook, MARK_LOOK, prRole, turnFoot } from "../client/look.ts";
 import { ago, byActivity, chatMark, fmtDuration, fuzzy, imgExt, isAgentTool, kb, key, marksOf, report, setupText, state, summary, wsActive, wsLabel, type Key, type Mark } from "../client/store.ts";
 import { agentNow, agentUses, agentWho, exitCode, lastTodos, liveLines, nowStep, omittedOf, runEnd, stepOf, thinkStep, TODO_GLYPH, todoCount, todoIds, withWho, type StepKind } from "../client/steps.ts";
-import { askChanges, askNetwork, askWhat, changeAt, DUCKDOCK_ASK, planHead, planOf, readLines, toolArg, toolLabel, type Change } from "../client/tools.ts";
+import { askChanges, askNetwork, askWhat, changeAt, DUCKDOCK_ASK, lineAskOf, lineReplyOf, planHead, planOf, readLines, toolArg, toolLabel, type Change } from "../client/tools.ts";
 import type { HostState } from "../client/types.ts";
 import type { ChangedFile } from "../client/changes.ts";
 import { t, tn, usd } from "../i18n/index.ts";
@@ -262,14 +262,20 @@ export const chatNear = (near: string, id: string) => state.hosts.find((h) => h.
 // end: a shell's shell_end. ms: on a turn_end, the turn's duration since its turn_start.
 // step: an Agent call's latest progress event. ans: a plan's answer (its block folds; no ⎿ line of its own); qa: a
 // question's answers, shown under each question. fold: a todos event before the last one (steps.ts lastTodos).
-export interface Node { fold?: boolean; ans?: Extract<SessionEvent, { type: "approval_resolved" }>; qa?: Extract<SessionEvent, { type: "answered" }>; e: SessionEvent; res?: Extract<SessionEvent, { type: "tool_result" }>; end?: Extract<SessionEvent, { type: "shell_end" }>; kids: Node[]; size: number; up?: Node; of?: Node; ms?: number; step?: Extract<SessionEvent, { type: "progress" }> }
+// reply: a factory_ask's answer, the line's next message to the builder (lineReplyOf), shown on its card.
+export interface Node { fold?: boolean; ans?: Extract<SessionEvent, { type: "approval_resolved" }>; qa?: Extract<SessionEvent, { type: "answered" }>; reply?: ReturnType<typeof lineReplyOf>; e: SessionEvent; res?: Extract<SessionEvent, { type: "tool_result" }>; end?: Extract<SessionEvent, { type: "shell_end" }>; kids: Node[]; size: number; up?: Node; of?: Node; ms?: number; step?: Extract<SessionEvent, { type: "progress" }> }
 export function tree(es: SessionEvent[]): Node[] {
   const top: Node[] = [], calls = new Map<string, Node>(), shells = new Map<string, Node>(), plans = new Map<string, Node>(), asked = new Map<string, Node>();
   const bump = (n?: Node) => { for (; n; n = n.up) n.size++; };
   const todo = todoIds(es), live = lastTodos(es);
-  let start: number | undefined;
+  let start: number | undefined, line: Node | undefined; // line: the latest factory_ask, till its answer came
   for (const e of es) {
     if (e.type === "turn_start") start = e.ts;
+    const reply = line && e.type === "user" ? lineReplyOf(e.text) : undefined;
+    if (reply) {
+      (line!.reply = reply), bump(line), (line = undefined);
+      continue;
+    }
     if ((e.type === "tool_call" || e.type === "tool_result") && todo.has(e.id)) continue;
     if (e.type === "shell_end") {
       const sh = shells.get(e.id);
@@ -293,7 +299,11 @@ export function tree(es: SessionEvent[]): Node[] {
     }
     const c = e.type === "tool_result" ? calls.get(e.id) : undefined;
     const end = c?.res && c.e.type === "tool_call" && isAgentTool(c.e.name);
-    if (c && !end) { c.res = e as Node["res"]; bump(c); continue; }
+    if (c && !end) {
+      c.res = e as Node["res"], bump(c);
+      if (!c.res!.isError && c.e.type === "tool_call" && lineAskOf(c.e.name, c.e.input)) line = c; // a refused ask (one open already) asks nothing
+      continue;
+    }
     const up = "parent" in e && e.parent ? calls.get(e.parent) : undefined;
     const n: Node = { e, kids: [], size: 1, up, ...(end && { of: c }), ...(e.type === "turn_end" && start !== undefined && { ms: e.ts - start }), ...(e.type === "todos" && e !== live && { fold: true }) };
     if (e.type === "tool_call") calls.set(e.id, n);
@@ -428,11 +438,37 @@ export const TODO_FG = { done: [C.ok, C.faint], active: [C.accent, C.bright], pe
 const KIND: Record<StepKind, string> = { think: "✻", shell: "$", read: "≡", edit: "✎", search: "⌕", web: "◍", skill: "✦", agent: "◆", mcp: "⊞", todo: "☐", tool: "•" };
 // Claude Code's look: ● text as markdown, ● Tool(arg) with ⎿ its result, a blank row between entries. open: results
 // in full and subagent steps nested, else first lines and a count.
+// A factory line builder's question (factory_ask), in its chat and in /factory alike, as the agent's questions' block:
+// whom it asks, its text (the agent's: untrusted), then the answer sent or come (an agent's: untrusted). live: still
+// open; prompt: the human's, answered from the prompt.
+export function LineQuestion({ to, question, unanswered, product, live, prompt, sent, reply }: {
+  to: string; question: string; unanswered?: string; product?: boolean; live?: boolean; prompt?: boolean; sent?: boolean; reply?: { by: string; text: string; product?: true };
+}) {
+  const who = product ? t("factory.theProduct") : to === "human" ? t("factory.human") : to;
+  return (
+    <box flexDirection="column" marginTop={1} flexShrink={0} border={["left"]} borderColor={live ? C.accent : C.dim} paddingLeft={1}>
+      <text fg={live ? C.accentText : C.dim} wrapMode="none"><b>? {t(prompt ? "factory.asksTo" : "factory.asked", { to: who })}</b>
+        {unanswered && <span fg={C.dim}>{`  ${t("factory.unanswered", { role: unanswered })}`}</span>}{prompt && <span fg={C.dim}>{`  ${t("q.below")}`}</span>}</text>
+      <text fg={C.warn}>{t("factory.question")}</text>
+      <text fg={live ? C.text : C.dim}>{question}</text>
+      {sent && <text fg={C.dim}>{"  ⎿  "}{t("factory.answerSent")}</text>}
+      {reply && reply.by !== "human" && <text fg={C.warn}>{t("factory.answerOf", { by: reply.product ? `${reply.by} (${t("factory.theProduct")})` : reply.by })}</text>}
+      {reply && <text fg={C.dim}>{"  ⎿  "}<span fg={C.bright}>{reply.text}</span></text>}
+    </box>
+  );
+}
 // width: the transcript's, for the one-line tool headers. A step is one row until open: its kind, title, preview and,
 // at the right, an edit's +/- or a failure's line; a click on it (toggle) opens that one alone.
-// live: a running shell's or call's output so far.
-export const Entry = memo(function Entry({ n, pending, open, syntax, width, toggle, live }: { n: Node; pending: boolean; open: boolean; syntax: SyntaxStyle; width: number; toggle?: (seq: number) => void; live?: string }): ReactNode {
+// live: a running shell's or call's output so far. ask: the chat's open factory_ask (Session.asking), on its call.
+export const Entry = memo(function Entry({ n, pending, open, syntax, width, toggle, live, ask }: { n: Node; pending: boolean; open: boolean; syntax: SyntaxStyle; width: number; toggle?: (seq: number) => void; live?: string; ask?: Session["asking"] }): ReactNode {
   const e = n.e;
+  const line = e.type === "tool_call" && !n.res?.isError ? lineAskOf(e.name, e.input) : undefined;
+  if (line) {
+    const o = n.reply ? undefined : ask, human = o?.to === "human" && !o.product;
+    // answered by the product: it was the human's question (the product answers no other), the product on the answer
+    return <LineQuestion to={o?.to ?? (n.reply ? (n.reply.product ? "human" : n.reply.by) : line.to)} question={line.question} unanswered={o?.unanswered} product={o?.product} live={!!o && !o.answered}
+      prompt={human && !o.answered} sent={human && !!o.answered} reply={n.reply} />;
+  }
   switch (e.type) {
     case "user":
       if (e.relay) return <text fg={C.dim} marginTop={1}>✉ {t("msg.relayed")}</text>; // a delivered message, not the user's words

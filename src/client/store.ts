@@ -192,7 +192,10 @@ const REPLY = new Set(["assistant_text", "approval_request", "question", "turn_e
 const replies = new Map<Key, number>(); // each chat's last reply seq, kept by append: survives evict()
 const lastReply = (k: Key) => replies.get(k) ?? state.events.get(k)?.findLast((e) => REPLY.has(e.type))?.seq ?? 0;
 export const isUnread = (k: Key) => lastReply(k) > (state.seen.get(k) ?? 0);
-export const chatMark = (host: string, s: Session) => markOf(s.status, isUnread(key(host, s.id)), runningTasks(s) > 0);
+// A factory builder's open question to the human (Session.asking, not the product's first, not answered yet) asks as
+// an approval does.
+export const asksHuman = (s: Session) => s.asking?.to === "human" && !s.asking.product && !s.asking.answered;
+export const chatMark = (host: string, s: Session) => markOf(asksHuman(s) ? "needs-approval" : s.status, isUnread(key(host, s.id)), runningTasks(s) > 0);
 
 export const wsLabel = (w: Workspace) => w.label || w.name; // label: absent from older hostds
 // A chat's last message sent or turn ended (hostd's clock; not every event, so rows hold still mid-turn), else its

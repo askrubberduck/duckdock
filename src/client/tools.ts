@@ -1,5 +1,5 @@
 // Claude Code's tool rows: an MCP tool's display name, and a file change's lines; what an approval would do.
-import type { ApprovalDecision, FileDiff, Hunk, Session } from "../protocol.ts";
+import type { ApprovalDecision, FileDiff, Hunk, Session, SessionEvent } from "../protocol.ts";
 import { applyPatch, content, hunk, lineOf as hunkLine, unified } from "../diff.ts";
 import { t, tn } from "../i18n/index.ts";
 import { summary } from "./store.ts";
@@ -21,6 +21,26 @@ export const toolArg = (name: string, input: unknown) =>
   name.startsWith("mcp__") && input && typeof input === "object"
     ? Object.entries(input).map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join(", ").replace(/^(.{60}).+/s, "$1…")
     : summary(input);
+
+// A factory builder's factory_ask call (claude's mcp__duckdock__ name, codex's duckdock.): whom it asks, and what (the
+// agent's text: untrusted).
+export const lineAskOf = (name: string, input: unknown) => {
+  const x = /^(mcp__duckdock__|duckdock\.)factory_ask$/.test(name) && input && typeof input === "object" ? input as { to?: unknown; question?: unknown } : undefined;
+  return x && typeof x.question === "string" ? { to: typeof x.to === "string" ? x.to : "human", question: x.question } : undefined;
+};
+// A chat's open factory_ask, if it asks: its latest call not refused (an error result: one was open already).
+// One with no result yet only when none succeeded.
+export const lineCall = (events: SessionEvent[]) => {
+  const failed = new Map(events.flatMap((e) => (e.type === "tool_result" ? [[e.id, e.isError] as const] : [])));
+  const asks = events.filter((e): e is Extract<SessionEvent, { type: "tool_call" }> => e.type === "tool_call" && !!lineAskOf(e.name, e.input));
+  return asks.findLast((e) => failed.get(e.id) === false) ?? asks.findLast((e) => !failed.has(e.id));
+};
+// Its answer, as hostd's factory (reply) frames it as the builder's next message: by "human", a role or the product
+// (an agent's text then: untrusted; product: the product's, on a question to the human).
+export const lineReplyOf = (text: string): { by: string; text: string; product?: true } | undefined => {
+  const m = /^duckdock factory: (?:the human's answer|the answer of (.+?), (a role|this project's product)[^\n]*?) to your question[^\n]*\n\n---\n([\s\S]*)\n---\n\nCarry on with your task\.$/.exec(text);
+  return m ? { by: m[1] ?? "human", text: m[3]!, ...(m[2] === "this project's product" && { product: true as const }) } : undefined;
+};
 
 // n: the file's line number (the new one for + and context, the old one for -), 0 when unknown.
 export interface DiffLine { k: "+" | "-" | " "; n: number; s: string }
