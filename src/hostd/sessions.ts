@@ -2512,6 +2512,8 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       clearInterval(diffSweep);
       for (const id of lives.keys()) stopShells(id);
       await Promise.all([...lives.keys()].map((id) => stopAdapter(id, "hostd")));
+      // An event's handling under way (a turn's end awaits its checkpoint) still writes the DB, and may queue a diff.
+      await Promise.all([...lives.values()].map((l) => l.ending));
       await diffs; // one under way still reads the DB
     },
   };
