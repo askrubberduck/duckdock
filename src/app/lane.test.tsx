@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { testRender } from "@opentui/react/test-utils";
 import { act, type ReactNode } from "react";
 import { createMockClient, mockTickets } from "../client/mock.ts";
-import { needOf } from "../client/lane.ts";
+import { needOf } from "../client/ticket-lane.ts";
 import { state } from "../client/store.ts";
 import type { FactoryItem, FactoryReview, Session } from "../protocol.ts";
 import { all, html } from "./factory-harness.tsx";

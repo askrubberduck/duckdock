@@ -1,10 +1,11 @@
 /** @jsxImportSource react */
-// The ticket lane in a chat (DD-41, client/lane.ts): the pin under the chat bar, the task card heading the feed, this
+// The ticket lane in a chat (DD-41, client/ticket-lane.ts): the pin under the chat bar, the task card heading the feed, this
 // run's event cards in it, the needs-you card with its answer, and the compact lane on the right panel's Ticket tab.
 // factory.list of the chat's project is read while the chat shows a ticket (lane.ts usePolled), and its run's review rounds once it has a PR; an answer goes
 // to the same hostd call the Factory screen makes, so it clears there too.
 import { type ReactNode, useState } from "react";
-import { briefOf, type Card, hasPr, type LaneData, laneOf, type Need, opens, type Pin, type Pip, STATIONS, type Task, usePolled } from "../client/lane.ts";
+import { briefOf, type Card, chatLane, hasPr, type LaneData, type Need, opens, type Pin, type Task, usePolled } from "../client/ticket-lane.ts";
+import { type Pip, STAGES } from "../client/lane.ts";
 import { fmtTime, fullTime } from "../client/look.ts";
 import { notify } from "../client/store.ts";
 import { t } from "../i18n/index.ts";
@@ -26,9 +27,9 @@ export function useLane(client: Client, host: string, s: Session | undefined, op
   const [fl, bump] = usePolled(s && key ? () => client.call(host, "factory.list", { project: s.workspace.projectId }) : undefined, dep);
   const [view] = useLoad(() => (key && opts.tracker ? client.tickets.view(key, opts.origin) : Promise.resolve(null)), [key, opts.tracker]);
   const ticket = view ? { title: view.ticket.title, body: view.body, read: view.fetchedAt } : null;
-  const d0 = s && laneOf(s, fl, ticket, opts.title), i = d0?.item;
+  const d0 = s && chatLane(s, fl, ticket, opts.title), i = d0?.item;
   const [reviews] = usePolled(i && d0.mine && hasPr(i, d0.log) ? () => client.call(host, "factory.reviews", { project: i.project, key: i.key }) : undefined, `${dep}/${i?.run}`);
-  const d = s && (reviews?.length ? laneOf(s, fl, ticket, opts.title, reviews) : d0);
+  const d = s && (reviews?.length ? chatLane(s, fl, ticket, opts.title, reviews) : d0);
   if (!d) return null;
   const act: Act = (method, p) => void client.call(host, method, { project: d.item!.project, key: d.item!.key, ...p } as never)
     .then(bump, (e: Error) => notify(msg(e), "error"));
@@ -36,7 +37,7 @@ export function useLane(client: Client, host: string, s: Session | undefined, op
 }
 
 export const Pips = ({ ps }: { ps: Pip[] }) => (
-  <span className="pips" title={STATIONS.map((x) => t(`lane.st.${x}`)).join(" · ")}>{ps.map((p, n) => <i key={n} className={p} />)}</span>
+  <span className="pips" title={STAGES.map((x) => t(`lane.st.${x}`)).join(" · ")}>{ps.map((p, n) => <i key={n} className={p} />)}</span>
 );
 
 const needText = (n: Need) =>

@@ -98,7 +98,7 @@ const toItem = (r: Row, verdict?: FactoryVerdict, result: string | null = null):
   project: r.project, key: r.key, state: r.state, kind: r.kind, result, prompt: r.prompt, attempts: r.attempts, turns: r.turns, costUsd: r.cost_usd,
   workspace: r.workspace, session: r.session, inspector: r.inspector ?? null, ...(verdict && { verdict }), reason: r.reason, run: r.run,
   watch: r.watch ?? null, ask: r.ask ? JSON.parse(r.ask) : null, asking: r.asking ? JSON.parse(r.asking) : null, dispute: r.dispute ? JSON.parse(r.dispute) : null, waitUntil: r.wait_until ?? null, heldUntil: r.held_until ?? null,
-  source: r.source, spawnedFrom: r.spawned_from ?? null, blockedBy: r.blocked_by ? JSON.parse(r.blocked_by) : [], blocked: !!r.blocked, acceptor: r.acceptor, acceptedBy: r.accepted_by ?? null, report: !!r.report, maxUsd: r.max_usd ?? null, maxTurns: r.max_turns ?? null, createdAt: r.created_at, updatedAt: r.updated_at,
+  source: r.source, spawnedFrom: r.spawned_from ?? null, parent: r.parent ?? null, blockedBy: r.blocked_by ? JSON.parse(r.blocked_by) : [], blocked: !!r.blocked, acceptor: r.acceptor, acceptedBy: r.accepted_by ?? null, report: !!r.report, maxUsd: r.max_usd ?? null, maxTurns: r.max_turns ?? null, createdAt: r.created_at, updatedAt: r.updated_at,
 });
 
 // What the inspector judges: the prompt's own criteria (else the task itself), its kind's own ([factory.kinds]), and two
@@ -172,6 +172,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
   // builder_agent, builder_model: its builder chat's, set once one is made (the router's data): the model as the agent
   // last reported it, else as asked (builder_asked: the chat's, else the agent settings' default) or the form a run
   // asked so reported. check_out: the round's check ([factory] check) passed, its output's tail; null: not run yet.
+  // parent: FactoryItem's.
   const cols = (raw.query("PRAGMA table_info(factory_items)").all() as Row[]).map((c) => c.name);
   for (const [c, d] of [["sha", "TEXT"], ["inspector", "TEXT"], ["round", "INTEGER NOT NULL DEFAULT 0"], ["dirty", "INTEGER"], ["base", "TEXT"],
     ["criteria", "TEXT"], ["inspect_sent", "INTEGER NOT NULL DEFAULT 0"], ["inspect_turns", "INTEGER NOT NULL DEFAULT 0"], ["comment", "TEXT"],
@@ -180,7 +181,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     ["asking", "TEXT"], ["answer", "TEXT"], ["roles", "TEXT"], ["role_sent", "INTEGER NOT NULL DEFAULT 0"], ["role_turns", "INTEGER NOT NULL DEFAULT 0"], ["asks", "INTEGER NOT NULL DEFAULT 0"], ["asks_attempt", "INTEGER NOT NULL DEFAULT 0"],
     ["dispute", "TEXT"], ["disputes", "INTEGER NOT NULL DEFAULT 0"], ["dropped_criteria", "TEXT"], ["lowered", "INTEGER NOT NULL DEFAULT 0"], ["accepted_by", "TEXT"], ["report", "INTEGER NOT NULL DEFAULT 0"], ["lessons", "TEXT"],
     ["done", "TEXT NOT NULL DEFAULT 'commits'"], ["builder_agent", "TEXT"], ["builder_model", "TEXT"],
-    ["builder_asked", "TEXT"], ["pick_agent", "TEXT"], ["pick_model", "TEXT"], ["check_out", "TEXT"], ["release", "TEXT"]] as const) if (!cols.includes(c)) raw.run(`ALTER TABLE factory_items ADD COLUMN ${c} ${d}`);
+    ["builder_asked", "TEXT"], ["pick_agent", "TEXT"], ["pick_model", "TEXT"], ["check_out", "TEXT"], ["release", "TEXT"], ["parent", "TEXT"]] as const) if (!cols.includes(c)) raw.run(`ALTER TABLE factory_items ADD COLUMN ${c} ${d}`);
   // A key enqueued again replaces its row: the run it held is kept here, for metrics, and one still merged is held
   // here (state, reason: its landed SHA, and the window's columns, as factory_items').
   raw.run(`CREATE TABLE IF NOT EXISTS factory_runs (project TEXT NOT NULL, key TEXT NOT NULL, run INTEGER NOT NULL, state TEXT NOT NULL, spent REAL NOT NULL,
@@ -1746,6 +1747,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       if (p.agent !== undefined && !AGENTS.includes(p.agent)) throw new Error(`agent must be one of ${AGENTS.join(", ")}`);
       if (p.model !== undefined && (typeof p.model !== "string" || !p.model.trim() || p.model.length > 200)) throw new Error("model must be 1 to 200 characters");
       const pick = p.agent ?? (p.model !== undefined ? config(proj.id)!.agent ?? "claude" : null); // the human's builder: over the kind's and the router's
+      if (p.parent !== undefined && (typeof p.parent !== "string" || !KEY.test(p.parent))) throw new Error("parent must be a ticket key, like ENG-123");
       const key = p.key.toUpperCase();
       const blockers = await blockersOf(proj.id, key, p.blockedBy);
       cycleOf(proj.id, key, blockers);
@@ -1758,8 +1760,8 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       const run = (old?.run ?? 0) + 1; // the earlier runs' log rows stay, under their run
       if (old) raw.query("INSERT INTO factory_runs (project, key, run, state, spent, ts, reason, workspace, pr_base, merged_at, held_until, session, inspector, kind, roles, accepted_by, lessons, prompt, done, builder_agent, builder_model, builder_asked) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
         .run(old.project, old.key, old.run, old.state, old.spent, now, old.reason, old.workspace, old.pr_base, old.merged_at, old.held_until, old.session, old.inspector, old.kind, old.roles, old.accepted_by, old.lessons, old.prompt, old.done, old.builder_agent, old.builder_model, old.builder_asked);
-      raw.query("INSERT OR REPLACE INTO factory_items (project, key, state, prompt, run, kind, done, pick_agent, pick_model, blocked_by, blocked, reason, lowered, created_at, updated_at) VALUES (?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-        .run(proj.id, key, p.prompt, run, kind.kind, kind.done, pick, p.model?.trim() ?? null, blockers.length ? JSON.stringify(blockers) : null, blockers.length ? 1 : 0, blockers.length ? `waits for ${blockers.join(", ")}` : null, p.acceptor ? 1 : 0, now, now);
+      raw.query("INSERT OR REPLACE INTO factory_items (project, key, state, prompt, run, kind, done, pick_agent, pick_model, blocked_by, blocked, reason, lowered, parent, created_at, updated_at) VALUES (?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        .run(proj.id, key, p.prompt, run, kind.kind, kind.done, pick, p.model?.trim() ?? null, blockers.length ? JSON.stringify(blockers) : null, blockers.length ? 1 : 0, blockers.length ? `waits for ${blockers.join(", ")}` : null, p.acceptor ? 1 : 0, p.parent?.toUpperCase() ?? null, now, now);
       log({ project: proj.id, key, run }, null, "queued", null);
       setTimeout(tick);
       return view(must(proj.id, key));
@@ -1964,8 +1966,8 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       if (same) throw new Error(`factory_enqueue: the same task is ${same.key} (${same.state})`);
       const now = Date.now();
       raw.transaction(() => {
-        raw.query("INSERT INTO factory_items (project, key, state, prompt, run, source, spawned_from, kind, done, blocked_by, blocked, created_at, updated_at) VALUES (?, ?, 'proposed', ?, 1, 'chat', ?, ?, ?, ?, ?, ?, ?)")
-          .run(project, key, prompt, `chat ${s.title}`, kind.kind, kind.done, blockers.length ? JSON.stringify(blockers) : null, blockers.length ? 1 : 0, now, now);
+        raw.query("INSERT INTO factory_items (project, key, state, prompt, run, source, spawned_from, kind, done, blocked_by, blocked, parent, created_at, updated_at) VALUES (?, ?, 'proposed', ?, 1, 'chat', ?, ?, ?, ?, ?, ?, ?, ?)")
+          .run(project, key, prompt, `chat ${s.title}`, kind.kind, kind.done, blockers.length ? JSON.stringify(blockers) : null, blockers.length ? 1 : 0, v.parent ?? null, now, now);
         log({ project, key, run: 1 }, null, "proposed", `from chat ${s.title}`);
       })();
       autopass(must(project, key));

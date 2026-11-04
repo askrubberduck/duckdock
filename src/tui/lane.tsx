@@ -1,8 +1,9 @@
-// The ticket lane in a TUI chat (DD-41, client/lane.ts): the pin as an inverted line under the title, the task box
+// The ticket lane in a TUI chat (DD-41, client/ticket-lane.ts): the pin as an inverted line under the title, the task box
 // first in the transcript, this run's events one line each, the plan line above the prompt. ^a answers the needs-you
 // (main.tsx laneAnswer).
 import type { ReactNode } from "react";
-import { type Card, type LaneData, type Need, opens, type Pip, pipText } from "../client/lane.ts";
+import { type Card, type LaneData, type Need, opens } from "../client/ticket-lane.ts";
+import { PIP_GLYPH, type Pip } from "../client/lane.ts";
 import { fmtTime } from "../client/look.ts";
 import { TODO_GLYPH, todoCount } from "../client/steps.ts";
 import { t } from "../i18n/index.ts";
@@ -10,7 +11,7 @@ import type { TodoItem } from "../protocol.ts";
 import { cut } from "./keys.ts";
 import { C, Click } from "./views.tsx";
 
-const PIP_FG: Record<Pip, string> = { done: C.ok, cur: C.accent, fail: C.err, held: C.accent, "": C.dim };
+const PIP_FG: Record<Pip, string> = { d: C.ok, c: C.accent, x: C.err, h: C.accent, "": C.dim };
 export const needText = (n: Need) =>
   n.k === "resolve" ? (n.paths ? t("lane.need.paths", { paths: n.paths }) : n.why || t("factory.state.waiting-human"))
   : n.k === "watch" ? n.note : n.k === "dispute" ? t("lane.need.dispute", { id: n.criterion }) : t(`lane.need.${n.k}`);
@@ -21,7 +22,7 @@ export function PinLine({ lane, width }: { lane: LaneData; width: number }) {
   return (
     <text height={1} flexShrink={0} wrapMode="none" bg={C.userBg} fg={C.bright}>
       <b>{left}</b>
-      {p.pips?.map((x, n) => <span key={n} fg={PIP_FG[x]}>{pipText([x])}</span>)}
+      {p.pips?.map((x, n) => <span key={n} fg={PIP_FG[x]}>{PIP_GLYPH[x]}</span>)}
       {p.criteria && <span fg={C.text}>{`  ${p.criteria.pass}/${p.criteria.n}`}</span>}
       {p.blockers.map((b) => <span key={b} fg={C.err}>{`  ⛔${b}`}</span>)}
       {need && <span fg={C.accentText}>{`   ${need}`}</span>}

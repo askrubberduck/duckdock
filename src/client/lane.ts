@@ -1,167 +1,94 @@
-// The ticket lane in a chat (DD-41), for the app and the TUI alike: the chat's ticket (its factory item's, else the
-// one its workspace branch names), the stage pips, what needs the human, the task card and this run's event cards.
-// Built from factory.list and the ticket; nothing here calls anything.
-import { useEffect, useState } from "react";
-import type { FactoryItem, FactoryLog, FactoryReview, FactoryState, FactoryVerdict, Session } from "../protocol.ts";
-import { acceptanceOf, keyOf } from "../tickets.ts";
+// The ticket lane, as both clients read a factory item: its stage pips (the ticket page's and the queue's), its place
+// in the queue (lanes in order: needs you, running, queued, blocked, held, done) and one sentence of where it stands.
+import { t } from "../i18n/index.ts";
+import { FACTORY_DEFAULTS, type FactoryItem, type FactorySettings } from "../protocol.ts";
+import { ago } from "./store.ts";
 
-// The stations: in · build · check · inspect · review · PR · merge · release (held). review: no data yet, never lit.
-export const STATIONS = ["in", "build", "check", "inspect", "review", "pr", "merge", "release"] as const;
-export type Pip = "done" | "cur" | "fail" | "held" | "";
-const AT: Partial<Record<FactoryState, number>> = { proposed: 0, deferred: 0, queued: 0, working: 1, claimed: 2, inspecting: 3, pr: 5, delivered: 5, merged: 6 };
-const FAIL = new Set<FactoryState>(["waiting-human", "escaped", "closed", "dropped"]);
+// The line's stations in order; a pip each: d done, c current, x failed, h held (its window open), "" ahead.
+export const STAGES = ["in", "build", "check", "inspect", "review", "pr", "merge", "release"] as const;
+export type Pip = "d" | "c" | "x" | "h" | "";
+// Where each state stands: the station it is at (c), the ones before it done; null: all done.
+const AT: Partial<Record<FactoryItem["state"], number>> = { proposed: 0, deferred: 0, queued: 1, working: 1, "waiting-human": 1, claimed: 2, inspecting: 3, delivered: 4, pr: 5, closed: 5, merged: 7, escaped: 7 };
+export function pipsOf(i: FactoryItem): Pip[] {
+  if (i.state === "dropped" || (i.state === "queued" && i.blocked)) return STAGES.map(() => "");
+  const at = i.state === "kept" || i.state === "accepted" ? STAGES.length : AT[i.state]!;
+  const ps = STAGES.map((_, n): Pip => (n < at ? "d" : n === at && i.state !== "queued" ? "c" : ""));
+  if (i.state === "merged") ps[at] = "h";
+  if (i.state === "closed" || i.state === "escaped") ps[at] = "x";
+  if (i.verdict && !i.verdict.pass && at < 3) ps[3] = "x"; // its latest inspection failed: built again, or waiting
+  return ps;
+}
+// The TUI's glyphs for them (its palette has one colour per row).
+export const PIP_GLYPH: Record<Pip, string> = { d: "●", c: "◉", x: "✕", h: "◐", "": "○" };
+export const pipText = (i: FactoryItem) => pipsOf(i).map((p) => PIP_GLYPH[p]).join("");
 
-const runLog = (i: FactoryItem, log: FactoryLog[]) => log.filter((l) => l.project === i.project && l.key === i.key && l.run === i.run).sort((a, b) => a.ts - b.ts);
+// Its title: the prompt's first line (draftOf's "KEY: title"), its key off.
+export const titleOf = (i: FactoryItem) => { const l = i.prompt.split("\n", 1)[0]!.trim(); return l.startsWith(`${i.key}: `) ? l.slice(i.key.length + 2) : l; };
 
-export function pipsOf(i: FactoryItem, log: FactoryLog[]): Pip[] {
-  if (i.state === "kept" || i.state === "accepted") return STATIONS.map(() => "done");
-  if (i.state === "merged") return STATIONS.map((_, n) => (n < 7 ? "done" : "held"));
-  // parked or ended off the line: where it came from
-  const from = runLog(i, log).findLast((l) => l.to === i.state)?.from;
-  const at = AT[i.state] ?? (from && AT[from]) ?? 1;
-  return STATIONS.map((_, n) => (n < at ? "done" : n > at ? "" : FAIL.has(i.state) ? "fail" : "cur"));
+export const RUNNING = new Set<FactoryItem["state"]>(["working", "claimed", "inspecting"]);
+// Waits for the human: parked, a document to accept, a report to see, a dispute, a question (in its chat or to the
+// human) or a watchdog note; the product's own matters are not yet the human's.
+export const needsHuman = (i: FactoryItem) => i.state === "waiting-human" || (i.state === "delivered" && i.acceptor === "human") || i.report
+  || (!!i.dispute && !i.dispute.product) || !!i.ask || (i.asking?.to === "human" && !i.asking.product) || !!i.watch;
+
+export const LANES = ["needs", "running", "queued", "blocked", "held", "done"] as const;
+export type Lane = (typeof LANES)[number];
+export function laneOf(i: FactoryItem): Lane {
+  if (needsHuman(i)) return "needs";
+  if (RUNNING.has(i.state)) return "running";
+  if (i.state === "queued") return i.blocked ? "blocked" : "queued";
+  if (i.state === "proposed" || i.state === "deferred") return "queued";
+  if (i.state === "pr" || i.state === "delivered" || i.state === "merged") return "held";
+  return "done";
+}
+// The queue's rows: one per ticket on the line (a dropped one is off it, in the log), by lane, then as put on.
+export const laneOrder = (items: FactoryItem[]) => items.filter((i) => i.state !== "dropped")
+  .map((i) => ({ i, n: LANES.indexOf(laneOf(i)) })).sort((a, b) => a.n - b.n || a.i.createdAt - b.i.createdAt).map((x) => x.i);
+
+const CLEARED = new Set<FactoryItem["state"]>(["merged", "kept", "accepted"]);
+// A blocked item's open blockers: those on the line not landed or accepted, and those off it (the tracker's to say).
+export const openBlockers = (i: FactoryItem, items: FactoryItem[]) => {
+  const open = i.blockedBy.filter((k) => !CLEARED.has(items.find((x) => x.key === k)?.state ?? "queued"));
+  return open.length ? open : i.blockedBy;
+};
+const askee = (i: FactoryItem) => (i.asking?.to === "human" ? t("factory.human") : i.asking?.to ?? "");
+// Why it waits for the human now, in a few words.
+export const whyNow = (i: FactoryItem, now = Date.now()) => [i.ask && t("factory.asks", { ago: ago(now - i.ask.ts) }), i.dispute && t("factory.disputes", { id: i.dispute.criterion }),
+  i.asking && `${t("factory.asksTo", { to: askee(i) })} · ${ago(now - i.asking.ts)}`, i.watch, i.state === "waiting-human" && i.reason].filter(Boolean).join(" · ");
+export const needWhy = (i: FactoryItem, now = Date.now()) =>
+  i.state === "delivered" && i.acceptor === "human" ? t("factory.delivered") : i.report ? t("factory.report", { role: (i.acceptedBy ?? "").replace(/^role(\+report)?:/, "") }) : whyNow(i, now);
+
+// Where it stands, in one sentence; tone: need (the human's: accent), blocked (red, naming its open blockers).
+export function standing(i: FactoryItem, items: FactoryItem[], c?: FactorySettings, now = Date.now()): { text: string; tone: "need" | "blocked" | "" } {
+  const lane = laneOf(i), since = ago(now - i.updatedAt);
+  if (lane === "needs") return { text: t("factory.lane.needs", { why: needWhy(i, now) || t("factory.state.waiting-human") }), tone: "need" };
+  if (lane === "blocked") return { text: t("factory.lane.waits", { keys: openBlockers(i, items).join(" · ") }), tone: "blocked" };
+  const text = i.state === "working" ? t("factory.lane.building", { turns: i.turns, ago: since })
+    : i.state === "claimed" ? t("factory.lane.checking", { ago: since })
+    : i.state === "inspecting" ? t("factory.lane.inspecting", { ago: since })
+    : i.state === "queued" ? t("factory.lane.queued", { n: items.filter((x) => x.project === i.project && x.state === "queued" && !x.blocked && x.createdAt <= i.createdAt).length })
+    : i.state === "proposed" || i.state === "deferred" ? [t(`factory.lane.${i.state}`), i.reason].filter(Boolean).join(" · ")
+    : i.state === "pr" ? t("factory.lane.pr")
+    : i.state === "delivered" ? t("factory.roleAccepts", { role: i.acceptor.replace(/^role(\+report)?:/, "") })
+    : i.state === "merged" ? (i.heldUntil ? t("factory.lane.held", { left: ago(Math.max(0, i.heldUntil - now)), days: c?.heldDays ?? FACTORY_DEFAULTS.heldDays }) : t("factory.state.merged"))
+    : i.state === "kept" ? t("factory.lane.kept")
+    : i.state === "accepted" && i.acceptedBy?.startsWith("role:") ? t("factory.acceptedBy", { who: i.acceptedBy.slice(5) })
+    : i.state === "escaped" ? t("factory.lane.escaped", { why: i.reason ?? "" })
+    : t(`factory.state.${i.state}`);
+  return { text, tone: "" };
 }
 
-// What the human owes the item, the first that applies; the Factory screen's Needs you lists the same items.
-export type Need =
-  | { k: "resolve"; why: string; paths?: string } // waiting-human; paths: a protected-path park
-  | { k: "answer"; question: string; unanswered?: string } // the builder's factory.ask to the human
-  | { k: "dispute"; criterion: string; text: string; why: string }
-  | { k: "accept" } // a delivered document, the human its acceptor
-  | { k: "seen" } // a role's role+report accept
-  | { k: "ask" } // the builder's own question in its chat (session.answer)
-  | { k: "watch"; note: string };
-export function needOf(i: FactoryItem): Need | null {
-  if (i.state === "waiting-human") {
-    const why = i.reason ?? "", m = /^protected paths changed: (.+)$/.exec(why);
-    return { k: "resolve", why, ...(m && { paths: m[1] }) };
-  }
-  if (i.asking?.to === "human" && !i.asking.product && !i.asking.answered) return { k: "answer", question: i.asking.question, ...(i.asking.unanswered && { unanswered: i.asking.unanswered }) };
-  if (i.dispute && !i.dispute.product) return { k: "dispute", criterion: i.dispute.criterion, text: i.dispute.text, why: i.dispute.why };
-  if (i.state === "delivered" && i.acceptor === "human") return { k: "accept" };
-  if (i.report) return { k: "seen" };
-  if (i.ask) return { k: "ask" };
-  if (i.watch) return { k: "watch", note: i.watch };
-  return null;
+// Its wip places taken (hostd's tick): one waiting for the human holds its place too, while it has a chat.
+export const wipUsed = (items: FactoryItem[]) => items.filter((i) => RUNNING.has(i.state) || (i.state === "waiting-human" && i.session)).length;
+// The queue's header: wip used of its limit, this week's $ against the cap.
+export function headOf(items: FactoryItem[], c: FactorySettings, now = Date.now()) {
+  const w = weekSpend(items, c, now), usd = `$${w.usd.toFixed(2)}`;
+  return { wip: t("factory.wipOf", { n: wipUsed(items), max: c.wip ?? 0 }), week: w.cap === false ? t("factory.lane.weekNoCap", { usd }) : t("factory.lane.week", { usd, cap: `$${w.cap}` }) };
 }
-
-// The chat's item: the one it builds or inspects, else the newest run of the key its workspace branch names.
-export function itemOf(items: FactoryItem[], s: Pick<Session, "id" | "workspace">): FactoryItem | undefined {
-  const own = items.find((i) => i.session === s.id || i.inspector === s.id);
-  if (own) return own;
-  const k = keyOf(s.workspace.branch);
-  return k ? items.filter((i) => i.key === k && i.project === s.workspace.projectId).sort((a, b) => b.run - a.run)[0] : undefined;
-}
-// The chat runs the item's current run (its builder or inspector); a chat merely on the ticket's branch runs none.
-export const runsIt = (i: FactoryItem, s: Pick<Session, "id">) => i.session === s.id || i.inspector === s.id;
-
-// The task card: the ticket as the run read it. criteria: each with the latest verdict on it (pass undefined: none
-// yet); left: what the previous run's last verdict failed.
-export interface Task { key: string; title: string; body: string; read: number; criteria: { text: string; pass?: boolean; evidence?: string }[]; left: string[] }
-// "KEY: title" (tickets.ts draftOf's first line) off a prompt; the rest is the body.
-export function splitPrompt(key: string, prompt: string): { title: string; body: string } {
-  const [first = "", ...rest] = prompt.split("\n");
-  return { title: first.startsWith(`${key}: `) ? first.slice(key.length + 2).trim() : first.trim(), body: rest.join("\n").trim() };
-}
-// run: the chat runs the item (its prompt is the ticket as that run read it, at its enqueue); else the tracker's
-// reading now, the item's verdicts still on its criteria.
-export function taskOf(key: string, ticket: { title: string; body: string; read: number } | null, i: FactoryItem | undefined, log: FactoryLog[], run = !ticket): Task | null {
-  const src = i && run ? { ...splitPrompt(i.key, i.prompt), read: runLog(i, log)[0]?.ts ?? i.createdAt } : ticket;
-  if (!src) return null;
-  const v: FactoryVerdict | undefined = i?.verdict;
-  const now = v && i && v.run === i.run ? v : undefined, prev = v && i && v.run < i.run ? v : undefined;
-  const judged = (text: string) => now?.criteria.find((c) => c.text === text);
-  const own = acceptanceOf(src.body);
-  const criteria = (now ? now.criteria.map((c) => c.text) : own).map((text) => {
-    const c = judged(text);
-    return { text, ...(c && { pass: c.pass, evidence: c.evidence }) };
-  });
-  return { key, title: src.title, body: src.body, read: src.read, criteria, left: prev ? prev.criteria.filter((c) => !c.pass).map((c) => c.text) : [] };
-}
-
-// This run's events as cards, oldest first (by the item's log; only entries of its run). verdict: the run's latest
-// inspection, on the last inspector card when it is that one's.
-export type Card =
-  | { k: "check"; ts: number; why: string } // the project's check failed
-  | { k: "inspect"; ts: number; pass: boolean; why: string | null; v?: FactoryVerdict }
-  | { k: "parked"; ts: number; why: string; paths?: string }
-  | { k: "pr"; ts: number; url: string | null }
-  | { k: "merged" | "closed"; ts: number; sha: string | null }
-  | { k: "delivered" | "accepted"; ts: number }
-  | { k: "review"; ts: number; r: FactoryReview }; // a review round on the run's PR (factory.reviews)
-// reviews: the run's PR's rounds (factory.reviews), each a card at its time.
-export function cardsOf(i: FactoryItem, log: FactoryLog[], reviews: FactoryReview[] = []): Card[] {
-  const out: Card[] = [];
-  for (const l of runLog(i, log)) {
-    if (l.from === "inspecting" && l.to === "working" && l.reason?.startsWith("check failed")) out.push({ k: "check", ts: l.ts, why: l.reason });
-    else if (l.from === "inspecting" && l.to !== "inspecting") out.push({ k: "inspect", ts: l.ts, pass: l.to === "pr" || l.to === "delivered", why: l.to === "pr" ? null : l.reason });
-    if (l.to === "waiting-human") {
-      const m = /^protected paths changed: (.+)$/.exec(l.reason ?? "");
-      out.push({ k: "parked", ts: l.ts, why: l.reason ?? "", ...(m && { paths: m[1] }) });
-    }
-    if (l.to === "pr" && l.from !== "pr") out.push({ k: "pr", ts: l.ts, url: l.reason && /^https:\/\/\S+$/.test(l.reason) ? l.reason : null });
-    if (l.to === "merged" || l.to === "closed") out.push({ k: l.to, ts: l.ts, sha: l.to === "merged" ? l.reason : null });
-    if (l.to === "delivered" || l.to === "accepted") out.push({ k: l.to, ts: l.ts });
-  }
-  const v = i.verdict?.run === i.run ? i.verdict : undefined, last = out.findLast((c) => c.k === "inspect");
-  if (v && last?.k === "inspect" && last.pass === v.pass) last.v = v;
-  return [...out, ...reviews.map((r): Card => ({ k: "review", ts: r.ts, r }))].sort((a, b) => a.ts - b.ts);
-}
-// A card opens by itself on a failed criterion (or a fail with no verdict to show), a review round on an open finding.
-export const opens = (c: Card) => (c.k === "inspect" && !c.pass) || c.k === "check" || c.k === "parked" || (c.k === "review" && c.r.findings.some((f) => f.status === "open"));
-
-// The pin: the ticket at a glance.
-export interface Pin { key: string; title: string; pips: Pip[] | null; criteria: { pass: number; n: number } | null; blockers: string[]; need: Need | null }
-export function pinOf(key: string, title: string, i: FactoryItem | undefined, log: FactoryLog[], live: (k: string) => boolean = () => true): Pin {
-  const v = i?.verdict && i.verdict.run === i.run ? i.verdict : undefined;
-  return {
-    key, title, pips: i ? pipsOf(i, log) : null,
-    criteria: v ? { pass: v.criteria.filter((c) => c.pass).length, n: v.criteria.length } : null,
-    // open blockers only: blocked says the item still waits; without it none is open
-    blockers: i?.blocked ? i.blockedBy.filter(live) : [],
-    need: i ? needOf(i) : null,
-  };
-}
-
-// A plain-text line of the pips (the TUI's): ● done, ◉ current, ✕ failed, ◐ held, ○ to come.
-export const pipText = (ps: Pip[]) => ps.map((p) => ({ done: "●", cur: "◉", fail: "✕", held: "◐", "": "○" })[p]).join("");
-
-// The chat's lane from its project's factory.list (null: not come yet) and the tracker's reading of the ticket (null:
-// none); null when the chat belongs to no ticket. title: the tracker listing's, for a chat with neither.
-export interface LaneData { pin: Pin; task: Task | null; cards: Card[]; item?: FactoryItem; log: FactoryLog[]; mine: boolean }
-export function laneOf(s: Pick<Session, "id" | "workspace">, fl: { items: FactoryItem[]; log: FactoryLog[] } | null, ticket: { title: string; body: string; read: number } | null, title = "", reviews: FactoryReview[] = []): LaneData | null {
-  const key = keyOf(s.workspace.branch);
-  if (!key) return null;
-  const items = fl?.items ?? [], log = fl?.log ?? [], item = itemOf(items, s), mine = !!item && runsIt(item, s);
-  // an open blocker: not landed on this line (one off it is the tracker's to say; hostd keeps the item blocked)
-  const live = (k: string) => { const b = items.find((x) => x.key === k); return !b || !["merged", "kept", "accepted"].includes(b.state); };
-  const name = (item && taskOf(key, null, item, log)?.title) || ticket?.title || title;
-  return { pin: pinOf(item?.key ?? key, name, item, log, live), task: taskOf(key, ticket, item, log, mine || !ticket), cards: item && mine ? cardsOf(item, log, reviews) : [], item, log, mine };
-}
-
-// What get gives, every LANE_POLL_MS while get is set (factory.list of the chat's project; its run's reviews, hostd
-// caching them a minute), and again on bump (after an answer). dep: whose; another's never shows.
-export const LANE_POLL_MS = 3000;
-export function usePolled<T>(get: (() => Promise<T>) | undefined, dep: string): [T | null, () => void] {
-  const [got, setGot] = useState<{ dep: string; v: T } | null>(null);
-  const [n, setN] = useState(0);
-  useEffect(() => {
-    if (!get) return;
-    let live = true;
-    const load = () => get().then((v) => live && setGot({ dep, v }), () => {});
-    void load();
-    const iv = setInterval(load, LANE_POLL_MS);
-    return () => ((live = false), clearInterval(iv));
-  }, [dep, n, !get]);
-  return [got?.dep === dep ? got.v : null, () => setN((x) => x + 1)];
-}
-// A run with a PR: its log moved it to pr with the URL.
-export const hasPr = (i: FactoryItem | undefined, log: FactoryLog[]) => !!i && runLog(i, log).some((l) => l.to === "pr" && l.reason?.startsWith("https://"));
-
-// The run's brief to the builder: its first user message, hostd's instructions around the prompt (its first line in
-// it), shown folded under the task card. undefined: the chat runs no item, or that message is not loaded.
-export function briefOf(l: LaneData, events: { type: string; seq: number; text?: string }[]): number | undefined {
-  const first = l.item && l.mine ? l.item.prompt.split("\n", 1)[0]! : undefined;
-  const u = first ? events.find((e) => e.type === "user") : undefined;
-  return u && first && u.text?.includes(first) ? u.seq : undefined;
-}
+// A project's spend this week (its items' runs touched in the last 7 days) and its weekly cap (none: false).
+const WEEK = 7 * 86_400_000;
+export const weekSpend = (items: FactoryItem[], c?: FactorySettings, now = Date.now()) => ({
+  usd: items.filter((i) => now - i.updatedAt < WEEK).reduce((n, i) => n + i.costUsd, 0),
+  cap: c?.weekUsd === undefined ? FACTORY_DEFAULTS.weekUsd : c.weekUsd,
+});
+export const usd = (n: number) => (n ? `$${n.toFixed(2)}` : "—");

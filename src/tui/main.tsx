@@ -25,10 +25,11 @@ import { detailId, detailsOf, runningOf, strip, type RunLine } from "../client/r
 import { LABS, lastFile, PREFS, readBell, readLabs, readLoadout, readOpenLinks, readTrackers, TRACKERS, watchLoadout, writeLinks, writeLoadout } from "../client/prefs.ts";
 import { openState } from "../client/state.ts";
 import { synced } from "./synced.ts";
-import { briefOf, hasPr, laneOf, usePolled } from "../client/lane.ts";
+import { briefOf, chatLane, hasPr, usePolled } from "../client/ticket-lane.ts";
 import { CardLine, needText, PinLine, PlanLine, TaskBox } from "./lane.tsx";
 import { CHECK_ROLE, MARK_LOOK, scriptState } from "../client/look.ts";
-import { createTickets, decomposeDraft, keyOf as ticketKey, slugOf, type Ticket, type Tickets, type TicketView } from "../tickets.ts";
+import { headOf, laneOf, laneOrder, pipText, standing, titleOf, usd } from "../client/lane.ts";
+import { createTickets, decomposeDraft, draftOf, keyOf as ticketKey, slugOf, type Ticket, type Tickets, type TicketView } from "../tickets.ts";
 import { reopen, useLastOpen } from "../client/last.ts";
 import { builtins, slashMatches } from "../app/slash.tsx";
 import { clipImage, clipText, copyText, openUrl, fileImage, freeN, imagePaths, kept, tag, tagBefore, type Pic, type TuiImage } from "./clip.ts";
@@ -286,7 +287,7 @@ function App({ client }: { client: Client }) {
   const [open, setOpen] = useState(false); // /expand: tool results in full, subagent steps nested
   const cleared = useCleared(evs ?? NONE, open); // /expand shows what came before a clear too
   const nodes = useMemo(() => tree(cleared.events), [cleared.events]);
-  // The chat's ticket lane (client/lane.ts): its factory item's run, polled while shown, and the tracker's reading.
+  // The chat's ticket lane (client/ticket-lane.ts): its factory item's run, polled while shown, and the tracker's reading.
   const laneKey = cur ? ticketKey(cur.session.workspace.branch) : undefined, laneDep = `${cur?.key}/${laneKey}`;
   const [laneList, laneBump] = usePolled(cur && laneKey && cur.host.connected ? () => call(cur.host.name, "factory.list", { project: cur.session.workspace.projectId }) : undefined, laneDep);
   const [laneView, setLaneView] = useState<{ dep: string; v: TicketView | null }>();
@@ -299,9 +300,9 @@ function App({ client }: { client: Client }) {
   }, [laneDep]);
   const lv = laneView?.dep === laneDep ? laneView.v : null;
   const laneTicket = lv && { title: lv.ticket.title, body: lv.body, read: lv.fetchedAt };
-  const lane0 = cur ? laneOf(cur.session, laneList, laneTicket) : null, laneItem = lane0?.item;
+  const lane0 = cur ? chatLane(cur.session, laneList, laneTicket) : null, laneItem = lane0?.item;
   const [laneReviews] = usePolled(cur && laneItem && lane0.mine && hasPr(laneItem, lane0.log) ? () => call(cur.host.name, "factory.reviews", { project: laneItem.project, key: laneItem.key }) : undefined, `${laneDep}/${laneItem?.run}`);
-  const lane = cur && laneReviews?.length ? laneOf(cur.session, laneList, laneTicket, "", laneReviews) : lane0;
+  const lane = cur && laneReviews?.length ? chatLane(cur.session, laneList, laneTicket, "", laneReviews) : lane0;
   const briefSeq = lane && evs ? briefOf(lane, evs) : undefined; // folded: ▸ a line, a click or /expand opens it
   // Messages from other chats waiting for this chat's user (unsent to its agent) among the loaded events, marked.
   const unsent = useMemo(() => {
@@ -1426,9 +1427,10 @@ function App({ client }: { client: Client }) {
         const halted = r.halted.includes(id), paused = (r.paused ?? []).includes(id), name = findProject(host, id)?.name ?? id, a = r.admission?.[id];
         // The watch's admission: admitted k/n, else shadow (each decision the human's), and lost to a weekly run.
         const adm = !a ? "" : ` · ${a.admitted ? t("factory.admitted", { agree: a.eval!.agree, n: a.eval!.n }) : `${t("factory.shadow")}${a.lost ? ` (${t("factory.lost")})` : ""}`}`;
-        const head: Item = { id: `${host}/${id}`, left: `── ${name} · ${host}${halted ? ` · ${t("factory.halted")}` : ""}${paused ? ` · ${t("factory.paused")}` : ""}${adm} ──`, right: t(halted ? "factory.resume" : "factory.halt"), fg: halted ? C.warn : C.text, keep: true,
+        const items = r.items.filter((i) => i.project === id), c = r.configured[id], hd = c && headOf(items, c);
+        const head: Item = { id: `${host}/${id}`, left: `── ${name} · ${host}${hd ? ` · ${hd.wip}` : ""}${halted ? ` · ${t("factory.halted")}` : ""}${paused ? ` · ${t("factory.paused")}` : ""}${adm} ──`, right: t(halted ? "factory.resume" : "factory.halt"), fg: halted ? C.warn : C.text, keep: true,
           run: () => run(call(host, "factory.halt", { project: id, on: !halted }).then(() => call(host, "factory.list", {})).then((x) => setFac((m) => ({ ...m, [host]: x })))) };
-        return [head, ...r.items.filter((i) => i.project === id).map((i): Item => {
+        return [head, ...laneOrder(items).map((i): Item => {
           const chat = state.hosts.find((h) => h.name === host)?.sessions.find((x) => x.id === i.session);
           const open = chat ? () => tabTo(key(host, chat.id)) : undefined;
           const waiting = i.state === "waiting-human", pr = i.state === "pr", running = ["working", "claimed", "inspecting"].includes(i.state), gate = i.state === "proposed" || i.state === "deferred", delivered = i.state === "delivered";
@@ -1447,8 +1449,10 @@ function App({ client }: { client: Client }) {
           const verdict = (v: "go" | "kill") => () => run(call(host, "factory.gate", { project: id, key: i.key, verdict: v }));
           const accept = (v: "accept" | "reject" | "seen") => () => run(call(host, "factory.accept", { project: id, key: i.key, verdict: v }));
           const dispute = (v: "keep" | "drop") => () => run(call(host, "factory.dispute", { project: id, key: i.key, verdict: v }));
-          return { id: `${host}/${id}/${i.key}`, left: `${(i.run > 1 ? `${i.key}#${i.run}` : i.key).padEnd(9)} ${t(`factory.state.${i.state}`).padEnd(10)} ${String(i.turns).padStart(3)} $${i.costUsd.toFixed(2)}${i.verdict ? ` ${i.verdict.criteria.filter((x) => x.pass).length}/${i.verdict.criteria.length}` : ""}${i.kind !== "code" ? ` ${kindName(i.kind)}` : ""}`, right: why,
-            fg: waiting || gate || delivered || i.dispute || i.report || i.ask || (i.asking?.to === "human" && !i.asking.answered) || i.watch ? C.warn : i.state === "dropped" || i.state === "closed" || i.state === "kept" || i.state === "accepted" ? C.dim : i.state === "escaped" ? C.warn : undefined,
+          // The app's queue row: key, pips, title (sub of its parent), where it stands, $; the needs-you accent, the blocked red.
+          const st = standing(i, items, c);
+          return { id: `${host}/${id}/${i.key}`, left: `${(i.run > 1 ? `${i.key}#${i.run}` : i.key).padEnd(9)} ${pipText(i)} ${titleOf(i)}${i.parent ? ` · ${t("factory.lane.sub", { key: i.parent })}` : ""}`, right: `${st.text}  ${usd(i.costUsd)}`,
+            fg: st.tone === "need" ? C.accentText : st.tone === "blocked" ? C.err : laneOf(i) === "done" ? C.dim : undefined,
             run: delivered ? () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${t("factory.delivered")}`, doc: i.result ?? "", hint: `↑↓ ${t("factory.scroll")} · a ${t("factory.accept")} · r ${t("factory.reject")}${open ? ` · o ${t("tui.k.open")}` : ""}`,
               opts: { a: accept("accept"), r: accept("reject"), ...(open && { o: open }) } })
             : i.report ? () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${t("factory.report", { role: role(i.acceptedBy ?? "") })}${i.reason ? ` (${i.reason})` : ""}`, doc: i.result ?? "", hint: `↑↓ ${t("factory.scroll")} · s ${t("factory.seen")}`, opts: { s: accept("seen") } })
@@ -1468,7 +1472,7 @@ function App({ client }: { client: Client }) {
     return rows.length ? rows : [{ left: Object.keys(fac).length ? t("factory.empty") : t("common.loading"), right: "", fg: C.dim }];
   }
 
-  // ^a: the chat's needs-you answer (client/lane.ts needOf), as /factory gives it; the builder's own question is the
+  // ^a: the chat's needs-you answer (client/ticket-lane.ts needOf), as /factory gives it; the builder's own question is the
   // composer's already. false: nothing to answer (^a stays the composer's line start).
   const laneAnswer = () => {
     const i = lane?.item, n = lane?.pin.need;

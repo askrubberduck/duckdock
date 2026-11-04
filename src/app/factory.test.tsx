@@ -4,28 +4,22 @@ import { act, useState, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createMockClient, mockTickets } from "../client/mock.ts";
 import { state } from "../client/store.ts";
-import { colOf, EnqueueForm, Factory, type FactoryCounts } from "./factory.tsx";
+import { EnqueueForm, Factory, type FactoryCounts } from "./factory.tsx";
 import { all, html, key, mount } from "./factory-harness.tsx";
 
-test("the conveyor's columns by state; escaped, closed and dropped stay off it", () => {
-  const states = ["proposed", "deferred", "queued", "working", "claimed", "waiting-human", "inspecting", "pr", "delivered", "merged", "kept", "accepted", "escaped", "closed", "dropped"] as const;
-  expect(states.map((x) => `${x}:${colOf(x)}`)).toEqual(["proposed:gate", "deferred:gate", "queued:queue", "working:station", "claimed:station", "waiting-human:station", "inspecting:check",
-    "pr:out", "delivered:out", "merged:held", "kept:held", "accepted:held", "escaped:undefined", "closed:undefined", "dropped:undefined"]);
-});
-
-test("the line on the mock: cards by state; Drop a PR; halt all, resume each; a ticket put on the line from its key", async () => {
+test("the line on the mock: rows by state; Drop a PR; halt all, resume each; a ticket put on the line from its key", async () => {
   const mock = createMockClient();
   state.hosts = mock.hosts();
   const client = { tickets: mockTickets(), call: mock.call } as never;
   const m = await mount(client, { extra: () => EnqueueForm({ client, pre: { host: "local", project: "p1", key: "ENG-142" }, lists: {}, setUp() {}, done() {} }) });
   expect(["ENG-160", "ENG-161", "ENG-162", "ENG-158"].map(m.stateOf)).toEqual(["pr", "waiting-human", "queued", "merged"]);
-  expect(html(m.v.el)).toContain(">merged</span>");
+  expect(m.card("ENG-158")!.props["data-lane"]).toBe("held");
   expect(html(m.v.el)).toContain("https://github.com/me/demo/pull/48");
   expect(html(m.v.el)).toContain("7d: held 1/1 [21–100%] · $1.20/kept · 1 in window"); // a sample of one: as wide as it is
   expect(m.stateOf("ENG-157")).toBe("kept");
 
   await m.press("Drop", m.card("ENG-160")); // a pr item: its PR taken over outside the line
-  expect(m.stateOf("ENG-160")).toBeUndefined(); // dropped: off the conveyor, in the log
+  expect(m.stateOf("ENG-160")).toBeUndefined(); // dropped: off the queue, in the log
   expect(m.log()).toContain("pr → dropped");
 
   await m.press("Halt all");
@@ -58,6 +52,34 @@ test("the line on the mock: cards by state; Drop a PR; halt all, resume each; a 
   m.done();
 });
 
+test("the queue: one row per ticket, needs you first, then running, queued, blocked, held, done; Answer opens its entry in place, answered it is gone everywhere", async () => {
+  const mock = createMockClient();
+  state.hosts = mock.hosts();
+  const client = { tickets: mockTickets(), call: mock.call } as never;
+  const counts: FactoryCounts[] = [];
+  const opened: string[] = [];
+  const m = await mount(client, { onCounts: (n) => counts.push(n), openTicket: (k) => opened.push(k) });
+  const rows = () => all(m.v.el).filter((e) => e.type === "tr" && e.props["data-lane"]).map((e) => `${e.props["data-key"]}:${e.props["data-lane"]}`);
+  expect(rows()).toEqual(["ENG-161:needs", "ENG-163:needs", "ENG-164:needs", "ENG-166:needs", "ENG-167:needs", "ENG-168:needs", "ENG-169:running", "ENG-162:queued", "FP-1:queued", "FP-2:queued", "FP-3:queued",
+    "ENG-165:blocked", "ENG-160:held", "ENG-158:held", "ENG-157:done"]);
+  expect(html(m.find((e) => e.props["data-week"] !== undefined)!)).toMatch(/\$\d+\.\d\d of \$20 this week/);
+  expect(html(m.card("ENG-169"))).toContain("sub of ENG-150");
+  // the title opens the ticket page; a proposal's, the gate
+  await act(async () => all(m.card("ENG-169")).find((e) => e.type === "button")!.props.onClick());
+  expect(opened).toEqual(["ENG-169"]);
+  // Answer: ENG-161's Needs you entry under its row; Queue again there clears it here and in Needs you
+  const before = counts.at(-1)!.needs;
+  await m.press("Answer", m.card("ENG-161"));
+  expect(m.find((e) => e.props["data-answer"] === "ENG-161")).toBeDefined();
+  await m.press("Queue again", m.find((e) => e.props["data-answer"] === "ENG-161"));
+  await act(async () => void (await Bun.sleep(3100))); // the screen's next poll
+  await m.settle();
+  expect(m.card("ENG-161")!.props["data-lane"]).toBe("queued");
+  expect(m.find((e) => e.props["data-answer"] === "ENG-161")).toBeUndefined();
+  expect(counts.at(-1)!.needs).toBe(before - 1);
+  m.done();
+}, 10_000);
+
 test("Put a ticket on the line: the form under the bar, open by itself with pre, toggled by the button and G; N goes to Needs you", async () => {
   const mock = createMockClient();
   state.hosts = mock.hosts();
@@ -66,7 +88,7 @@ test("Put a ticket on the line: the form under the bar, open by itself with pre,
   const m = await mount(client, { onCounts: (n) => counts.push(n) });
   const form = () => m.find((e) => e.type === EnqueueForm);
   expect(form()).toBeUndefined();
-  await m.press("Put a ticket on the line");
+  await m.press("To the line…");
   expect(form()).toBeDefined();
   await key("g"), await m.settle();
   expect(form()).toBeUndefined();
@@ -140,7 +162,7 @@ test("an epic loads with its open tickets: the checked ones go on the line at on
   s.renderer.destroy();
 });
 
-test("links: an epic's tickets go on with their blockers, a single one with its After keys; rows show what each waits for, came from and holds up", async () => {
+test("links: an epic's tickets go on with their blockers and the epic as parent, a single one with its After keys; a blocked row names its open blockers in red", async () => {
   const mock = createMockClient();
   state.hosts = mock.hosts();
   const client = { tickets: mockTickets(), call: mock.call } as never;
@@ -158,7 +180,7 @@ test("links: an epic's tickets go on with their blockers, a single one with its 
   await act(async () => kidsBtn.props.onClick());
   await settle();
   const items = async () => (await mock.call("local", "factory.list", { project: "p1" })).items;
-  expect((await items()).filter((i) => i.key === "ENG-142" || i.key === "ENG-151").map((i) => [i.key, i.blockedBy])).toEqual([["ENG-142", []], ["ENG-151", ["ENG-142"]]]);
+  expect((await items()).filter((i) => i.key === "ENG-142" || i.key === "ENG-151").map((i) => [i.key, i.blockedBy, i.parent])).toEqual([["ENG-142", [], "ENG-150"], ["ENG-151", ["ENG-142"], "ENG-150"]]);
   const field = (label: string) => all(form).find((e) => e.props["aria-label"] === label)!;
   await act(async () => field("Ticket key").props.onChange({ target: { value: "ENG-170" } }));
   await act(async () => field("Prompt").props.onChange({ target: { value: "fix it" } }));
@@ -169,11 +191,11 @@ test("links: an epic's tickets go on with their blockers, a single one with its 
   expect((await items()).find((i) => i.key === "ENG-170")?.blockedBy).toEqual(["ENG-160", "ENG-151"]);
   await act(async () => void (await Bun.sleep(3100))); // the screen's next poll
   await settle();
-  const chips = (k: string) => [...renderToStaticMarkup(all(el).find((e) => e.props["data-key"] === k)!).matchAll(/data-link="(\w+)">([^<]*)</g)].map((m) => `${m[1]} ${m[2]}`);
-  expect(chips("ENG-165")).toEqual(["blocker waits for ENG-160"]);
-  expect(chips("ENG-160")).toEqual(["waiter ENG-165 waits for it", "waiter ENG-170 waits for it"]);
-  expect(chips("FP-1")).toEqual(["from from ENG-163"]);
-  expect(chips("ENG-162")).toEqual(["blocker after ENG-157"]); // cleared
+  const why = (k: string) => renderToStaticMarkup(all(el).find((e) => e.props["data-key"] === k)!).match(/<span class="fac-why ([a-z]*)">([^<]*)</)!.slice(1).join(" ");
+  expect(why("ENG-165")).toBe("blocked ⛔ waits on ENG-160");
+  expect(why("ENG-142")).toBe(" queued · position 2"); // unblocked: behind ENG-162 alone (the gate's are not queued yet)
+  expect(why("ENG-170")).toBe("blocked ⛔ waits on ENG-160 · ENG-151"); // both still open
+  expect(renderToStaticMarkup(all(el).find((e) => e.props["data-key"] === "ENG-151")!)).toContain("sub of ENG-150");
   s.renderer.destroy();
 }, 15_000);
 
@@ -282,8 +304,12 @@ test("an inspecting item shows its latest verdict: the score, its inspector, eac
   const client = { tickets: mockTickets(), call: mock.call } as never;
   const m = await mount(client);
   expect(m.stateOf("ENG-169")).toBe("inspecting");
-  const h = html(m.card("ENG-169"));
-  expect(h).toContain('<details class="fac-verdict" data-verdict="4/5" data-pass="false"><summary>');
+  expect(m.card("ENG-169")!.props["data-lane"]).toBe("running");
+  expect(html(m.card("ENG-169"))).toContain('data-pips="dddc----"'); // its second inspection under way
+
+  await m.view("needs");
+  await m.pick("need:ENG-161");
+  const h = html(m.v.el);
   expect(h).toContain("verdict 4/5");
   expect(h).toMatch(/inspector codex \S/);
   expect(h).toContain('<li data-pass="false"><b>✗</b> the export runs under 1 s for 10k rows<pre>timed 1.8 s on the fixture</pre></li>');

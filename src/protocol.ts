@@ -698,6 +698,7 @@ export interface FactoryItem {
   // maxUsd, maxTurns: its own limits under the project's (an auto rule's), null: the project's.
   source: "human" | "agent" | "chat";
   spawnedFrom: string | null;
+  parent: string | null; // its ticket's parent in the tracker (a subtask's, an epic child's), as put on the line
   // blockedBy: keys it waits for, each cleared by fact: a code item's landed SHA in origin/<the base it starts from>, a
   // document's accepted, a key off the line its ticket done in the repo's mapped tracker; an escaped, closed or dropped
   // one never clears (the item goes to waiting-human). blocked: queued and not all cleared yet: it neither starts nor
@@ -1141,7 +1142,7 @@ export interface Methods {
   // kind: default code. blockedBy (FactoryItem's): each on the line or a ticket of the mapped tracker, no cycle
   // through the line's items (proposals too), else refused. acceptor: only "human" (an item's trust is only lowered).
   // agent, model: the human's builder for the run, over the kind's and the router's (model alone: the project's agent).
-  "factory.enqueue": [{ project: string; key: string; prompt: string; kind?: FactoryKind; blockedBy?: string[]; acceptor?: "human"; agent?: AgentKind; model?: string }, FactoryItem];
+  "factory.enqueue": [{ project: string; key: string; prompt: string; kind?: FactoryKind; blockedBy?: string[]; parent?: string; acceptor?: "human"; agent?: AgentKind; model?: string }, FactoryItem];
   "factory.list": [{ project?: string }, { items: FactoryItem[]; log: FactoryLog[]; halted: string[]; paused: string[]; decisions: FactoryDecision[]; configured: Record<string, FactorySettings>; admission: Record<string, FactoryAdmission>; lessons: FactoryLesson[] }]; // configured: by project, its settings with the defaults; lessons: those proposed (the human's to approve); paused: projects whose autopass is paused (factory.resume); decisions: those pending (the human's) or under way; admission: by project with a watch model
   "factory.halt": [{ project: string; on: boolean }, {}];
   // The review rounds on the PR of the item's current run (FactoryReview), from GitHub (cached a minute); none: no PR.
