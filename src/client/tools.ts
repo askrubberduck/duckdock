@@ -32,7 +32,7 @@ export const lineAskOf = (name: string, input: unknown) => {
 export const verdictCallOf = (name: string, input: unknown) => {
   const x = /^(mcp__duckdock__|duckdock\.)factory_verdict$/.test(name) && input && typeof input === "object" ? input as { criteria?: unknown; notes?: unknown } : undefined;
   const cs = Array.isArray(x?.criteria) ? (x.criteria as { id?: unknown; pass?: unknown; evidence?: unknown }[]) : undefined;
-  return cs?.every((c) => c && typeof c.id === "string" && typeof c.pass === "boolean")
+  return cs?.length && cs.every((c) => c && typeof c.id === "string" && typeof c.pass === "boolean")
     ? { criteria: cs.map((c) => ({ id: c.id as string, pass: c.pass as boolean, evidence: typeof c.evidence === "string" ? c.evidence : "" })), notes: typeof x!.notes === "string" ? x!.notes : "" }
     : undefined;
 };

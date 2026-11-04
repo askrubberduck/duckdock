@@ -1,4 +1,4 @@
-import { test } from "bun:test";
+import { expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tuiHarness } from "./tui-harness.ts";
@@ -18,17 +18,19 @@ test.skipIf(!Bun.which("tmux"))("/factory: the line by project; a waiting item q
   tmux("send-keys", "-t", "tui", "-l", "factory");
   await until("the palette row", (s) => s.includes("/factory"));
   await keys("Enter");
-  await until("the line", (s) => /── demo · local[^─]* ──\s+Halt/.test(s) && /› ── demo[^\n]*\n[^\n]*ENG-161\s+●◉○✕○○○○ fix.*needs you: no commits after 2 retries\s+\$3\.10/.test(s) && /ENG-169\s+●●●◉○○○○ .*inspector reading/.test(s)
+  await until("the line", (s) => /── demo · local[^─]* ──\s+Halt/.test(s) && /› ── demo[^\n]*\n[^\n]*! ENG-161\s+●◉○✕○○○○ fix.*needs you: no commits after 2 retries\s+12t · \$3\.10/.test(s) && /ENG-169\s+●●●◉○○○○ .*inspector reading/.test(s)
     && /ENG-160\s+●●●●●◉○○ .*PR open/.test(s) && /ENG-158#2\s+●●●●●●●◐ .*held · /.test(s) && /ENG-157\s+●{8} .*held ✓/.test(s));
   await keys("Down", "Enter"); // past the project's row: needs you first
-  await until("its question", (s) => s.includes("ENG-161: no commits after 2 retries") && s.includes("q Queue again · p To PR · d Drop"));
+  // its latest verdict in the choice, the block its inspector's chat shows
+  await until("its question", (s) => s.includes("ENG-161: no commits after 2 retries") && s.includes("q Queue again · p To PR · d Drop")
+    && s.includes("✗ verdict 4/5") && s.includes("✗ the export runs under 1 s for 10k rows"));
   await Bun.sleep(700); // a letter right after it opened is ignored
   await keys("q");
   await keys("C-k");
   tmux("send-keys", "-t", "tui", "-l", "factory");
   await until("the palette row", (s) => s.includes("/factory"));
   await keys("Enter");
-  await until("queued", (s) => /ENG-161 .*queued · position \d\s+\$3\.10/.test(s));
+  await until("queued", (s) => /ENG-161 .*queued · position \d\s+12t · \$3\.10/.test(s));
   // a running item shows its question; s stops it
   await until("its ask", (s) => /› ── demo[^\n]*\n[^\n]*ENG-163 .*needs you: asks you/.test(s));
   await keys("Down", "Enter"); // the first row now
@@ -40,6 +42,17 @@ test.skipIf(!Bun.which("tmux"))("/factory: the line by project; a waiting item q
   await until("the palette row", (s) => s.includes("/factory"));
   await keys("Enter");
   await until("stopped", (s) => /ENG-163 .*stopped by the user/.test(s));
+}, 30_000);
+
+// A narrow terminal: a row's key and pips stay, where it stands takes what is left, its spend whole.
+test.skipIf(!Bun.which("tmux"))("/factory on 90 columns: key, pips and spend whole, where it stands cut", async () => {
+  start(tuiCmd(`TMPDIR=${home}`), 90);
+  await until("the workspaces", (s) => s.includes("Request loggin"));
+  await keys("C-k");
+  tmux("send-keys", "-t", "tui", "-l", "factory");
+  await until("the palette row", (s) => s.includes("/factory"));
+  await keys("Enter");
+  await until("the rows", (s) => /▣ ENG-164\s+●●●●◉○○○ why +needs you: Document deli[^\n│]*…  2t · \$0\.90/.test(s));
 }, 30_000);
 
 // The gate: a proposal's row shows its source and why it waits; g on it lets it go.
@@ -79,7 +92,7 @@ test.skipIf(!Bun.which("tmux"))("/factory: a delivered research item's row; a ac
   await Bun.sleep(700); // a letter right after it opened is ignored
   await keys("a");
   await open();
-  await until("accepted", (s) => /ENG-164\s+●{8} .*accepted\s+\$0\.90/.test(s));
+  await until("accepted", (s) => /ENG-164\s+●{8} .*accepted\s+2t · \$0\.90/.test(s));
 }, 30_000);
 
 // Links: a blocked item's row names its open blockers; one whose blockers cleared is queued.
@@ -115,8 +128,13 @@ test.skipIf(!Bun.which("tmux"))("/factory: a disputing item's row and a role-acc
   await until("the dispute and report rows", (s) => /ENG-167 .*needs you: disputes c2/.test(s) && /ENG-168 .*needs you: Accepted by architect/.test(s));
   // the dispute's choice: its criterion, the builder's why and the inspector's evidence, before keep or drop
   await keys(...Array(5).fill("Down"), "Enter"); // past the project's row and four needing you
-  await until("the dispute's facts", (s) => s.includes("The builder disputes c2") && s.includes("the export runs under 1 s for 10k rows") && s.includes("untrusted")
+  await until("the dispute's facts", (s) => s.includes("⚖ The builder disputes c2") && s.includes("the export runs under 1 s for 10k rows") && s.includes("untrusted")
     && s.includes("speed is another ticket") && s.includes("timed 1.8 s on the fixture") && s.includes("k Keep · d Drop the criterion"));
+  // its evidence longer than the popup: ↓ scrolls it to its last line before keep or drop
+  expect(await until("the evidence cut", (s) => s.includes("timed 1.8 s on the fixture"))).not.toContain("median 1.8 s over 40 runs");
+  await Bun.sleep(700); // a key right after it opened is ignored
+  await keys(...Array(45).fill("Down"));
+  await until("its last line", (s) => s.includes("median 1.8 s over 40 runs") && s.includes("k Keep · d Drop the criterion"));
 }, 30_000);
 
 // The product's decision on a proposal: its row's reason says so (a blocked one names the watch); y confirms it (factory.confirm).

@@ -72,7 +72,7 @@ type Pop = ({ up?: Pop } & (
   // doc: markdown shown above it (a delivered factory document, a ticket), ↑/↓ scroll it; note: the line over it
   // (default: the factory's). title: the popup's, in place of confirm. ask, dispute, verdict: a line item's open
   // question, open dispute and latest verdict, as its chat shows them (views.tsx); a dispute or verdict scrolls as a doc.
-  | { k: "choose"; text: string; opts: Record<string, () => unknown>; at: number; hint?: string; by?: string; doc?: string; note?: string; title?: string; ask?: FactoryItem["asking"]; dispute?: FactoryItem["dispute"]; verdict?: FactoryItem["verdict"]; lane?: LaneData; relist?: (ls: { h: string; r: Result<"factory.list"> }[]) => Pop }
+  | { k: "choose"; text: string; opts: Record<string, () => unknown>; at: number; hint?: string; by?: string; doc?: string; note?: string; title?: string; ask?: FactoryItem["asking"]; dispute?: FactoryItem["dispute"]; verdict?: FactoryItem["verdict"]; verdictBy?: string; lane?: LaneData; relist?: (ls: { h: string; r: Result<"factory.list"> }[]) => Pop }
   | FormPop
   | { k: "tasks"; idx: number } // /tasks: the chat's background tasks
   | { k: "rename"; text: string; q: string; save: (v: string) => Promise<unknown> } // l: a workspace label or chat title
@@ -81,6 +81,8 @@ type Pop = ({ up?: Pop } & (
 const parentOf = (p: Pop) => p.up ?? (p.k === "menu" ? p.back : undefined);
 // A menu row; keep: running it leaves the menu open (effort, fast). id: a live list's row, which the selection
 // follows (the menu's sel) as rows come and go; a selected row gone selects nothing.
+// A choice that scrolls (↑↓ and page keys): its doc, dispute or verdict in a scrollbox (docRef).
+const scrolls = (p: Pop) => p.k === "choose" && (p.doc !== undefined || !!p.dispute || !!p.verdict);
 type Item = { left: string; right: string; run?: () => unknown; keep?: boolean; fg?: string; glyph?: [string, string]; add?: () => unknown; view?: () => unknown; id?: string };
 
 // Activity log (/log): every RPC this TUI made, with its host and outcome, and script exits.
@@ -1441,12 +1443,16 @@ function App({ client }: { client: Client }) {
           const verdict = (v: "go" | "kill") => () => run(call(host, "factory.gate", { project: id, key: i.key, verdict: v }));
           const accept = (v: "accept" | "reject" | "seen") => () => run(call(host, "factory.accept", { project: id, key: i.key, verdict: v }));
           const dispute = (v: "keep" | "drop") => () => run(call(host, "factory.dispute", { project: id, key: i.key, verdict: v }));
-          const facts = { ...(i.verdict && { verdict: i.verdict }) }; // its popup's: the latest verdict, as the app's card
+          // its popup's: the latest verdict and its inspector chat's agent and model, as the app's card
+          const insp = i.inspector ? state.hosts.find((h) => h.name === host)?.sessions.find((x) => x.id === i.inspector) : undefined;
+          const facts = { verdict: i.verdict, verdictBy: insp && `${insp.agent} ${insp.model ?? t("common.default")}` };
           const scroll = i.verdict || i.dispute ? `↑↓ ${t("factory.scroll")} · ` : "";
-          // The app's queue row: key, pips, title (sub of its parent), where it stands with its state pip, its spend; the
-          // needs-you accent, the blocked red.
-          const st = standing(i, items, c);
-          return { id: `${host}/${id}/${i.key}`, view: () => run(showTicket(i.key, findProject(host, id)?.origin ?? undefined)), glyph: statePip(i.state), left: `${(i.run > 1 ? `${i.key}#${i.run}` : i.key).padEnd(9)} ${pipText(i)} ${titleOf(i)}${i.parent ? ` · ${t("factory.lane.sub", { key: i.parent })}` : ""}`, right: `${st.text}  ${spent(i.turns, i.costUsd)}`,
+          // The app's queue row: key, pips, title (sub of its parent), where it stands with its state pip, its spend (short);
+          // the needs-you accent, the blocked red. Where it stands takes what the row leaves past the key and pips (the
+          // popup's inner width less the mark and pip): those are never cut away behind it, the title may be.
+          const st = standing(i, items, c), sp = spent(i.turns, i.costUsd, true);
+          const left = `${(i.run > 1 ? `${i.key}#${i.run}` : i.key).padEnd(9)} ${pipText(i)} ${titleOf(i)}${i.parent ? ` · ${t("factory.lane.sub", { key: i.parent })}` : ""}`;
+          return { id: `${host}/${id}/${i.key}`, view: () => run(showTicket(i.key, findProject(host, id)?.origin ?? undefined)), glyph: statePip(i.state), left, right: `${cut(st.text, Math.max(8, Math.min(cols - 4, 100) - 4 - 5 - Math.min(width(left), 20) - width(sp) - 2))}  ${sp}`,
             fg: st.tone === "need" ? C.accentText : st.tone === "blocked" ? C.err : laneOf(i) === "done" ? C.dim : undefined,
             run: delivered ? () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${t("factory.delivered")}`, doc: i.result ?? "", hint: `↑↓ ${t("factory.scroll")} · a ${t("factory.accept")} · r ${t("factory.reject")}${open ? ` · o ${t("tui.k.open")}` : ""}`,
               opts: { a: accept("accept"), r: accept("reject"), ...(open && { o: open }) } })
@@ -1818,7 +1824,7 @@ function App({ client }: { client: Client }) {
     // A choice: one letter; enter never confirms.
     if (pop.k === "choose") {
       if (id === "escape") popBack(pop);
-      else if (pop.doc !== undefined && ["up", "down", "pageup", "pagedown"].includes(id)) docRef.current?.scrollBy(id === "up" ? -1 : id === "down" ? 1 : (id === "pageup" ? -1 : 1) * Math.max(1, lines - 8));
+      else if (scrolls(pop) && ["up", "down", "pageup", "pagedown"].includes(id)) docRef.current?.scrollBy(id === "up" ? -1 : id === "down" ? 1 : (id === "pageup" ? -1 : 1) * Math.max(1, lines - 8));
       else if (c) letter(pop, c);
       return true;
     }
@@ -2393,7 +2399,7 @@ function App({ client }: { client: Client }) {
         <input focused value={pop.q} onInput={(v: string) => setPop((m) => (m?.k === "rename" ? { ...m, q: v } : m))} />
       </Popup>
     );
-  } else if (pop?.k === "choose" && (pop.doc !== undefined || pop.dispute || pop.verdict)) {
+  } else if (pop?.k === "choose" && scrolls(pop)) {
     const a = pop.ask, d = pop.dispute, v = pop.verdict;
     popup = (
       <Popup title={popTitle(pop)} cols={cols} rows={lines} height={lines - 2} width={pop.lane ? cols : 100} hint={pop.hint ?? t("tui.confirmKeys")}>
@@ -2404,7 +2410,7 @@ function App({ client }: { client: Client }) {
           : <>
             {a && <LineQuestion to={a.to} question={a.question} unanswered={a.unanswered} product={a.product} live />}
             {d && <Dispute criterion={d.criterion} text={d.text} why={d.why} evidence={d.evidence} live />}
-            {v && <Verdict criteria={v.criteria} notes={v.notes} />}
+            {v && <Verdict criteria={v.criteria} notes={v.notes} by={pop.verdictBy} />}
             {pop.doc !== undefined && <markdown content={pop.doc} syntaxStyle={syntax} fg={C.text} />}
           </>}
         </scrollbox>

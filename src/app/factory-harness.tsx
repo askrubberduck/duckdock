@@ -6,7 +6,7 @@ import { act, isValidElement, useState, type ReactElement, type ReactNode } from
 import { renderToStaticMarkup } from "react-dom/server";
 import { Factory, type Enqueue, type FactoryCounts, type FactoryView } from "./factory.tsx";
 
-// Every element in the tree, its children's and those in its other props (a card's foot, head and aside).
+// Every element in the tree: it walks every prop of each, not only children (a card's foot, head and aside too).
 export function all(n: ReactNode, out: ReactElement<any>[] = []): ReactElement<any>[] {
   if (Array.isArray(n)) n.forEach((x) => all(x, out));
   else if (isValidElement(n)) (out.push(n as ReactElement<any>), Object.values((n as ReactElement<any>).props).forEach((x) => all(x as ReactNode, out)));

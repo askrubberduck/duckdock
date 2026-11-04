@@ -31,8 +31,8 @@ export const FACTORY_LOOK: Record<FactoryState, { glyph: string; role: Role }> =
 export const CRITERION_LOOK = { pass: { glyph: "✓", role: "ok" }, fail: { glyph: "✗", role: "err" } } as const satisfies Record<string, { glyph: string; role: Role }>;
 // A dispute's mark, on its card and block.
 export const DISPUTE_GLYPH = "⚖";
-// What a factory item spent: "12 turns · $3.10".
-export const spent = (turns: number, cost: number) => `${tn("count.turns", turns)} · $${cost.toFixed(2)}`;
+// What a factory item spent: "12 turns · $3.10"; short (a TUI row): "12t · $3.10".
+export const spent = (turns: number, cost: number, short = false) => `${short ? t("count.turnsShort", { n: turns }) : tn("count.turns", turns)} · $${cost.toFixed(2)}`;
 
 // A PR as GitHub colours it: open green (red while its checks fail), draft grey, merged purple, closed red.
 export const prState = (p: PullRequest) => (p.state === "open" && p.draft ? "draft" : p.state);

@@ -65,7 +65,6 @@ const keysOf = (s: string) => s.split(/[\s,]+/).filter(Boolean).map((k) => k.toU
 // The run's latest inspection, with its inspector chat's agent and model.
 const ItemVerdict = ({ v, by, open }: { v: NonNullable<FactoryItem["verdict"]>; by?: Session; open?: boolean }) =>
   <Verdict criteria={v.criteria} notes={v.notes} by={by && `${by.agent} ${by.model ?? t("common.default")}`} open={open} />;
-const roleOf = (a: string) => a.replace(/^role(\+report)?:/, "");
 // The watch of the same family as the product (claude, its only agent): no independent check.
 const sameFamily = (c?: FactorySettings) => { const m = c?.product && c.watch?.model ? WATCH_MODEL.exec(c.watch.model) : null; return !!m && (m[1] === "claude" || /claude|anthropic/i.test(m[3] ?? "")); };
 const watchLine = (d: FactoryDecision) => d.watch && t("factory.watchSaid", { answer: d.watch.answer, p: pct(d.watch.p), point: t(`factory.point.${d.watch.point as "journal" | "goal" | "limits" | "loop"}`), reason: d.watch.reason });
@@ -137,7 +136,7 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, openTic
       body: () => lessonActs(client, p.host, l, act, notes[`${p.host}/L${l.id}`] ?? l.text, (v) => setNotes((n) => ({ ...n, [`${p.host}/L${l.id}`]: v })), prim) })),
     ...ruling.map(({ p, d }) => ({ k: `${p.host}/${d.id}`, row: `decision:${d.id}`, key: d.key, where: where(p), ts: d.ts, attr: { "data-decision": d.id },
       why: `${t(`factory.ask.${d.outcome as "confirm" | "blocked" | "unsure" | "escalated"}`, { verdict: d.verdict ?? "", role: d.by.replace(/^product:/, "") })}${d.revises ? ` · ${t("factory.revises", { id: d.revises })}` : ""}`,
-      body: () => <AskCard head={t(`factory.ask.${d.outcome as "confirm" | "blocked" | "unsure" | "escalated"}`, { verdict: d.verdict ?? "", role: d.by.replace(/^product:/, "") })} done={d.outcome === "escalated"}
+      body: () => <AskCard head={d.matter} done={d.outcome === "escalated"}
         foot={d.outcome !== "escalated" && <>
           <button className="sm primary" onClick={prim(() => act(client.call(p.host, "factory.confirm", { project: p.id, decision: d.id, ok: true })))}>{t("factory.confirm")}</button>
           <button className="sm" onClick={() => act(client.call(p.host, "factory.confirm", { project: p.id, decision: d.id, ok: false }))}>{t("factory.rejectDecision")}</button>
@@ -149,14 +148,14 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, openTic
     ...needs.map(({ p, i, k }) => ({ k, item: i, row: `need:${i.key}`, key: i.key, kind: i.kind, where: where(p), ts: i.updatedAt, attr: { "data-need": i.key },
       why: needWhy(i),
       body: () => { const chat = chatOf(p.host, i); return <>
-        {i.state === "delivered" && <AskCard head={t("factory.delivered")} foot={<>
+        {i.state === "delivered" && <AskCard head={titleOf(i)} foot={<>
           <input aria-label={t("factory.rejectNote")} placeholder={t("factory.rejectNote")} {...note(k)} />
           {(["accept", "reject"] as const).map((v) => {
             const f = () => act(client.call(p.host, "factory.accept", { project: p.id, key: i.key, verdict: v, ...(notes[k]?.trim() && { note: notes[k] }) }).then(clear(k)));
             return <button key={v} className={v === "accept" ? "sm primary" : "sm"} onClick={v === "accept" ? prim(f) : f}>{t(`factory.${v}`)}</button>;
           })}
         </>}><div><span className="fac-untrusted">{t("factory.doc")}</span><div className="fac-doc"><Markdown text={i.result ?? ""} /></div></div></AskCard>}
-        {i.report && <AskCard head={t("factory.report", { role: roleOf(i.acceptedBy ?? "") })}
+        {i.report && <AskCard head={titleOf(i)}
           foot={<button className="sm primary" onClick={prim(() => act(client.call(p.host, "factory.accept", { project: p.id, key: i.key, verdict: "seen" })))}>{t("factory.seen")}</button>}>
           <div><span className="fac-untrusted">{t("factory.doc")}</span><div className="fac-doc"><Markdown text={i.result ?? ""} /></div></div>
         </AskCard>}

@@ -346,7 +346,7 @@ export function ApprovalStrip({ ask, approve, plan, waiting }: { ask: Ask; appro
 }
 
 // An item's state as its badge: look.ts FACTORY_LOOK's glyph and role, factory.state's word.
-export const roleClass = (r: Role) => (r.startsWith("gh-") ? `gh-label ${r}` : r === "dim" ? "" : r);
+const roleClass = (r: Role) => (r.startsWith("gh-") ? `gh-label ${r}` : r === "dim" ? "" : r);
 export const StatePip = ({ state }: { state: FactoryState }) => (
   <span className={`badge fac-state ${roleClass(FACTORY_LOOK[state].role)}`} data-state={state}>{FACTORY_LOOK[state].glyph} {t(`factory.state.${state}`)}</span>
 );
@@ -726,7 +726,8 @@ function ItemBody({ i, running, pending, strip, approve, link, k, image }: { i: 
     case "tool": {
       const q = lineAsk(i);
       if (q) return <LineAskRow x={i} q={q} />;
-      const v = verdictCall(i), d = disputeCall(i);
+      const asking = !!i.ask && !i.decision; // a call awaiting its approval shows as one
+      const v = asking ? undefined : verdictCall(i), d = asking ? undefined : disputeCall(i);
       if (v) return <Verdict criteria={v.criteria} notes={v.notes} open />;
       if (d) return <Dispute criterion={d.criterion} why={d.why} />;
       const plan = planItem(i);

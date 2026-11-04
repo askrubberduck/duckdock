@@ -15,8 +15,8 @@ const call = (id: string, name: string, input: unknown, isError = false): AgentE
   { type: "user", text: "go" }, { type: "turn_start", turn: 1 },
   { type: "tool_call", id, name, input }, { type: "tool_result", id, output: isError ? "refused" : "{}", isError }, { type: "turn_end", turn: 1 },
 ];
-const chat = (events: SessionEvent[]) => renderToString(createElement(Chat, {
-  k: "h/s", agent: "claude", status: "idle", ws: "w", dir: "/w", approve: () => {}, changes: () => {}, link: () => ({ title: "" }), image: () => new Promise<never>(() => {}), events,
+const chat = (events: SessionEvent[], status: "idle" | "needs-approval" = "idle") => renderToString(createElement(Chat, {
+  k: "h/s", agent: "claude", status, ws: "w", dir: "/w", approve: () => {}, changes: () => {}, link: () => ({ title: "" }), image: () => new Promise<never>(() => {}), events,
 })).replaceAll("<!-- -->", ""); // React's text separators
 const factory = async () => {
   const mock = createMockClient();
@@ -32,6 +32,13 @@ test("the verdict: in the inspector's chat (its factory_verdict) and on the Line
   expect(c).not.toContain("factory_verdict (MCP)");
   // refused by hostd: its tool row, no verdict
   expect(chat(evs(...call("v1", "mcp__duckdock__factory_verdict", { criteria: [{ id: "c1", pass: true }] }, true)))).not.toContain("fac-verdict");
+  // no criteria: no verdict to show, its tool row
+  expect(chat(evs(...call("v1", "mcp__duckdock__factory_verdict", { criteria: [] })))).not.toContain("fac-verdict");
+  // awaiting its approval: the approval card, not the verdict
+  const asking = chat(evs({ type: "user", text: "go" }, { type: "turn_start", turn: 1 }, { type: "tool_call", id: "v1", name: "mcp__duckdock__factory_verdict", input: { criteria: [{ id: "c1", pass: true, evidence: "x" }] } },
+    { type: "approval_request", id: "v1", tool: "mcp__duckdock__factory_verdict", input: { criteria: [] } }), "needs-approval");
+  expect(asking).not.toContain("fac-verdict");
+  expect(asking).toContain('<div class="ask" role="region"');
   const m = await factory();
   const card = html(m.card("ENG-161"));
   expect(card).toContain('class="fac-verdict" data-verdict="4/5" data-pass="false"');
@@ -65,7 +72,7 @@ test("an approval request: the chat's tool approval and Needs you's document and
   await m.view("needs");
   await m.pick("need:ENG-164");
   const doc = html(m.find((e) => e.props["data-need"] === "ENG-164")!);
-  expect(doc).toContain('<div class="ask" role="region" aria-label="Document delivered: read it, then accept or reject"><div class="ask-q"><span class="grow">');
+  expect(doc).toContain('<div class="ask" role="region" aria-label="why are logins slow?"><div class="ask-q"><span class="grow">why are logins slow?</span>'); // its title: the h3 says why it waits
   expect(doc).toContain('<div class="ask-foot"><input');
   const row = m.find((e) => e.props["data-row"]?.startsWith("decision:"))!.props["data-row"] as string;
   await m.pick(row);
