@@ -1102,7 +1102,9 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     const open = new Set(prs.flatMap((x) => (x.state === "open" && !x.crossRepo ? [x.head] : [])));
     for (const pr of prs) {
       if (pr.state !== "merged" || pr.crossRepo || open.has(pr.head)) continue;
+      if (down) return; // a stopping hostd closes the DB without waiting for this (not awaited: a teardown may take a minute)
       for (const w of db.workspaces(project)) {
+        if (down) return;
         if (w.mode !== "worktree" || w.archivedAt || removingWorkspaces.has(w.id) || !existsSync(w.dir)) continue;
         if (w.createdAt && pr.mergedAt && Date.parse(pr.mergedAt) < w.createdAt) continue;
         if ((await tryGit(w.dir, ["symbolic-ref", "-q", "HEAD"])) !== `refs/heads/${pr.head}`) continue;
