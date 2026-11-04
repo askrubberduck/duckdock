@@ -59,9 +59,10 @@ test("1 MB of text, 50 secrets: well under 100 ms", () => {
   const many = Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`S${i}`, `secret-${i}-${"q".repeat(i % 20)}-value`]));
   const text = Array.from({ length: 20_000 }, (_, i) => (i % 1000 === 0 ? `line ${i} ${many[`S${i % 50}`]}\n` : `line ${i} of ordinary output here\n`)).join("").padEnd(1 << 20, "x");
   redact(text, many); // warm
-  const t = performance.now();
+  const t = process.threadCpuUsage(); // this thread's CPU, not the wall: under load the wall counts the waits for a core
   const r = redact(text, many);
-  const ms = performance.now() - t;
+  const { user, system } = process.threadCpuUsage(t);
+  const ms = (user + system) / 1000;
   expect(r).not.toContain("secret-0-");
   expect(ms).toBeLessThan(100);
 });
@@ -120,10 +121,11 @@ test("stored text redacted again: a placeholder hostd wrote is never rewritten, 
 
 test("a secret overlapping itself across a long text: linear (128K characters well under 100 ms)", () => {
   const n = 128 << 10, raw = "a".repeat(n), lines = secretLines({ K: "a".repeat(n / 2) });
-  const t = performance.now();
+  const t = process.threadCpuUsage();
   expect(safeAt(raw, lines, n / 2, "back")).toBe(0);
   expect(redact(raw, { K: "a".repeat(n / 2) })).toBe("${secret:K}");
-  expect(performance.now() - t).toBeLessThan(100);
+  const { user, system } = process.threadCpuUsage(t);
+  expect((user + system) / 1000).toBeLessThan(100);
 });
 
 test("a git error keeps stderr raw, so a secret's edge whitespace still matches once redacted", async () => {

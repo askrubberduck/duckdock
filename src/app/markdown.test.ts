@@ -65,10 +65,12 @@ test("partial input: unclosed fence is a code block, unclosed bold stays literal
   expect(html("")).toBe('<div class="prose"></div>');
 });
 
+// This thread's CPU time, not the wall clock: under a loaded machine the wall counts the waits for a core.
 const timed = (text: string) => {
-  const t = performance.now();
+  const t = process.threadCpuUsage();
   const h = html(text);
-  return { h, ms: performance.now() - t };
+  const { user, system } = process.threadCpuUsage(t);
+  return { h, ms: (user + system) / 1000 };
 };
 
 test("pathological input renders in bounded time", () => {

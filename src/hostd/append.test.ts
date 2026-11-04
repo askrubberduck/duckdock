@@ -96,9 +96,9 @@ test("a 16 MiB tool output is redacted only as far as it is kept, in bounded mem
   const c = await chat({ K: "01234567" });
   try {
     const raw = "01234567".repeat((16 << 20) / 8); // all secret
-    const rss = process.memoryUsage().rss, t = performance.now();
+    const rss = process.memoryUsage().rss, t = process.threadCpuUsage(); // CPU, not the wall: under load the wall counts the waits for a core
     c.opts.emit({ type: "tool_result", id: "huge", output: raw, isError: false });
-    const ms = performance.now() - t, grew = (process.memoryUsage().rss - rss) / (1 << 20);
+    const cpu = process.threadCpuUsage(t), ms = (cpu.user + cpu.system) / 1000, grew = (process.memoryUsage().rss - rss) / (1 << 20);
     const e = c.events().stored.at(-1) as any;
     expect([e.output.length, e.output.includes("0123"), e.output.endsWith("…")]).toEqual([4001, false, true]);
     expect(grew).toBeLessThan(64); // was 338 MiB redacting it all

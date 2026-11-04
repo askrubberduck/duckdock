@@ -1102,11 +1102,14 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     const open = new Set(prs.flatMap((x) => (x.state === "open" && !x.crossRepo ? [x.head] : [])));
     for (const pr of prs) {
       if (pr.state !== "merged" || pr.crossRepo || open.has(pr.head)) continue;
+      if (down) return; // a stopping hostd closes the DB without waiting for this (not awaited: a teardown may take a minute)
       for (const w of db.workspaces(project)) {
+        if (down) return;
         if (w.mode !== "worktree" || w.archivedAt || removingWorkspaces.has(w.id) || !existsSync(w.dir)) continue;
         if (w.createdAt && pr.mergedAt && Date.parse(pr.mergedAt) < w.createdAt) continue;
         if ((await tryGit(w.dir, ["symbolic-ref", "-q", "HEAD"])) !== `refs/heads/${pr.head}`) continue;
         const why = busyWhy(w.id) ?? ((await dirty(w.dir).catch(() => true)) ? "uncommitted changes" : null);
+        if (down) return; // again after the awaits above: an archive not yet begun must not start into a closing DB
         const skip = why ?? (await archiveWorkspace({ id: w.id }, pr.head).then(() => null, (e: Error) => e.message));
         if (skip && !noticed.has(`${w.id}#${pr.number}`)) {
           noticed.add(`${w.id}#${pr.number}`);
@@ -2512,6 +2515,8 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       clearInterval(diffSweep);
       for (const id of lives.keys()) stopShells(id);
       await Promise.all([...lives.keys()].map((id) => stopAdapter(id, "hostd")));
+      // An event's handling under way (a turn's end awaits its checkpoint) still writes the DB, and may queue a diff.
+      await Promise.all([...lives.values()].map((l) => l.ending));
       await diffs; // one under way still reads the DB
     },
   };

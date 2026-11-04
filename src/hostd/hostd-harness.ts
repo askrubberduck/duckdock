@@ -312,7 +312,10 @@ export function agent(mode: Mode) {
           await commit(cwd, `work ${sends.length}`);
         }
         emit({ type: "turn_complete", costUsd: 0.5 });
-      })();
+      })().catch((e) => {
+        // A turn still running when its test ended: the worktree is gone, and bun would charge the next test.
+        if (existsSync(cwd)) throw e;
+      });
     },
     interrupt: async () => void interrupts++,
     approve: () => {},

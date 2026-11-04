@@ -49,6 +49,10 @@ test.skipIf(!Bun.which("tmux"))("^c ^c quits while the key queue is stuck", asyn
 
 test.skipIf(!Bun.which("tmux"))("^c ^c quits while the JS loop is blocked: the watchdog kills it and gives the terminal back cooked", async () => {
   await stalled("loop");
+  // From when the block began (the TUI may take F12 late under load), not from when F12 was sent.
+  for (const end = Date.now() + 12_000; tmux("display-message", "-p", "-t", "tui", "#{pane_title}").stdout.toString().trim() !== "stalled"; await Bun.sleep(20)) {
+    if (Date.now() > end) throw new Error("the TUI never took F12");
+  }
   await Bun.sleep(2500); // the heartbeat missed for 2 s
   await keys("C-c", "C-c");
   // well before the 10 s stall ends; then stty -a, printed after EXIT
