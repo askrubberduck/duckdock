@@ -1,4 +1,5 @@
 import { createCliRenderer, decodePasteBytes, type PasteEvent, type KeyBinding as TextareaKeyBinding, type TextareaRenderable, pathToFiletype, RGBA, stripAnsiSequences, SyntaxStyle, TargetChannel, type BoxRenderable, type KeyEvent, type MouseEvent, type OptimizedBuffer, type ScrollBoxRenderable } from "@opentui/core";
+import { writeSync } from "node:fs";
 import { systemRows } from "../client/system.ts";
 import { createRoot, useKeyboard, usePaste, useRenderer, useTerminalDimensions } from "@opentui/react";
 import { Component, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -1874,7 +1875,8 @@ function App({ client }: { client: Client }) {
   });
   useKeyboard((k) => {
     const block = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-    if (STALL && k.name === "f12") return void (STALL === "loop" ? block(10_000) : STALL === "away" ? run(suspended(async () => (Bun.spawnSync(["sh", "-c", "stty raw < /dev/tty"]), block(5000)))) : (stuck.current = true));
+    // loop: the title says when the block began (a write that can't wait for the loop), for the test to time from.
+    if (STALL && k.name === "f12") return void (STALL === "loop" ? (writeSync(1, "\x1b]2;stalled\x07"), block(10_000)) : STALL === "away" ? run(suspended(async () => (Bun.spawnSync(["sh", "-c", "stty raw < /dev/tty"]), block(5000)))) : (stuck.current = true));
     const id = keyId(k);
     // ^c past the queue: a stuck one must not keep the TUI from quitting.
     if ((id !== "ctrl+c" && deferred({ k })) || handle(id, k)) k.preventDefault();
