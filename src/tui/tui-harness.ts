@@ -11,6 +11,8 @@ export function tuiHarness() {
   const tmux = (...a: string[]) => Bun.spawnSync(["tmux", "-L", sock, ...a], { stdout: "pipe", stderr: "pipe" });
   const screen = () => tmux("capture-pane", "-p", "-t", "tui").stdout.toString();
   afterAll(() => (tmux("kill-server"), rmSync(home, { recursive: true, force: true })));
+  // A killed run skips afterAll, and the tmux server (a daemon) and its TUI would outlive it.
+  for (const [sig, code] of [["SIGINT", 130], ["SIGTERM", 143]] as const) process.once(sig, () => (tmux("kill-server"), rmSync(home, { recursive: true, force: true }), process.exit(code)));
   // By the clock, not by tries: under a parallel run a capture alone can take a while. Under the runner's 15 s, so a
   // miss throws with the screen rather than as a timeout.
   async function until(what: string, ok: (s: string) => boolean, ms = 12_000) {

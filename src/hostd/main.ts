@@ -36,4 +36,16 @@ export async function main(args: string[]) {
   for (const sig of ["SIGINT", "SIGTERM"] as const) {
     process.on(sig, () => void server.stop().then(exit));
   }
+  // A test's hostd (src/test-setup.ts sets the test process's pid) stops with that process, however it ended: a killed
+  // run skips the tests' cleanup, and this one runs detached, in its own session.
+  const testPid = Number(process.env.DUCKDOCK_TEST_PID);
+  if (testPid) {
+    const watch = setInterval(() => {
+      try {
+        process.kill(testPid, 0);
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code === "ESRCH") clearInterval(watch), void server.stop().then(exit);
+      }
+    }, 500);
+  }
 }
