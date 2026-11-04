@@ -5,10 +5,10 @@ import { createContext, Fragment, type KeyboardEvent, useContext, useEffect, use
 import { fmtDuration, hasOlder as olderOf, isAgentTool, loadOlder as loadOlderOf, outputOf, pinned, received, report, see, state, summary, type Key } from "../client/store.ts";
 import { useCleared } from "../client/cleared.ts";
 import { agentNow, agentUses, agentWho, exitCode, lastTodos, liveLines, nowStep, omittedOf, runEnd, type StepKind, stepOf, thinkStep, TODO_GLYPH, todoCount, todoIds, withWho } from "../client/steps.ts";
-import { askChanges, askNetwork, askWhat, type Change, changeAt, DUCKDOCK_ASK, type PlanAct, planHead, planOf, readLines, toolLabel } from "../client/tools.ts";
+import { askChanges, askNetwork, askWhat, type Change, changeAt, DUCKDOCK_ASK, lineAskOf, lineReplyOf, type PlanAct, planHead, planOf, readLines, toolLabel } from "../client/tools.ts";
 import { fmtTime, fullTime, turnFoot } from "../client/look.ts";
 import { t, tn, usd } from "../i18n/index.ts";
-import { type AgentKind, type ApprovalDecision, type SessionEvent, type SessionStatus, type TodoItem } from "../protocol.ts";
+import { type AgentKind, type ApprovalDecision, type Session, type SessionEvent, type SessionStatus, type TodoItem } from "../protocol.ts";
 import { type LoadImage, Thumbs } from "./attach.tsx";
 import { Markdown } from "./markdown.tsx";
 import { prefs } from "./settings.tsx";
@@ -21,8 +21,9 @@ import { IconButton, Stat } from "./ui/ui.tsx";
 type Ev<T extends SessionEvent["type"]> = Extract<SessionEvent, { type: T }>;
 // A tool_call, its tool_result and its approval share an id (claude: approval id = toolUseID); codex
 // approvals have their own id and stay a row of their own.
-// sub: an Agent call's subagent steps (events whose parent is its id); step: its latest progress event.
-export interface Tool { k: "tool"; seq: number; id: string; call?: Ev<"tool_call">; result?: Ev<"tool_result">; ask?: Ev<"approval_request">; decision?: ApprovalDecision; sub?: Item[]; step?: Ev<"progress"> }
+// sub: an Agent call's subagent steps (events whose parent is its id); step: its latest progress event. reply: a
+// factory_ask's answer, the line's next message to the builder (lineReplyOf), shown on its card, not as a bubble.
+export interface Tool { k: "tool"; seq: number; id: string; call?: Ev<"tool_call">; result?: Ev<"tool_result">; ask?: Ev<"approval_request">; decision?: ApprovalDecision; sub?: Item[]; step?: Ev<"progress">; reply?: ReturnType<typeof lineReplyOf> }
 export type Item =
   | { k: "user"; seq: number; e: Ev<"user">; steer: boolean }
   | { k: "text"; seq: number; e: Ev<"assistant_text"> }
@@ -56,7 +57,7 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
   // these, kept across turns, and never open a turn. rows: Agent calls; subs: the calls made inside them.
   const rows = new Map<string, Tool>(), subs = new Map<string, Tool>();
   const todo = todoIds(events), last = lastTodos(events); // calls a todos event shows instead
-  let cur: Turn | undefined;
+  let cur: Turn | undefined, asked: Tool | undefined; // asked: the latest factory_ask, till its answer came
   const open = (e: SessionEvent) => {
     cur = { seq: e.seq, start: e.ts, last: e.ts, started: false, items: [] };
     turns.push(cur);
@@ -105,6 +106,11 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
       if (x) x.end = e;
       continue;
     }
+    const reply = asked && e.type === "user" ? lineReplyOf(e.text) : undefined;
+    if (reply) {
+      (asked!.reply = reply), (asked = undefined);
+      continue;
+    }
     const live = cur && !cur.end;
     if (e.type === "turn_start") {
       if (live && !cur!.started && cur!.items.every((i) => i.k === "user")) Object.assign(cur!, { started: true, n: e.turn, start: e.ts });
@@ -146,6 +152,7 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
         x.call = e;
         calls.set(e.id, e);
         if (isAgentTool(e.name)) rows.set(e.id, x);
+        if (lineAskOf(e.name, e.input)) asked = x;
       } else if (e.type === "tool_result") {
         const a = calls.get(e.id), x = tools.get(e.id);
         if (a && (!x || x.result)) c.items.push({ k: "done", seq: e.seq, e, call: a }); // after its placeholder result
@@ -169,11 +176,12 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
 export const runningTool = (turn?: Turn) => !!turn && !turn.end && turn.items.some((i) => (i.k === "tool" && !i.result && !(i.ask && !i.decision)) || (i.k === "shell" && !i.end));
 
 const planItem = (i: Item) => (i.k === "tool" ? planOf(i.ask ?? (i.call && { tool: i.call.name, input: i.call.input })) : undefined);
+const lineAsk = (i: Item) => (i.k === "tool" && i.call && !i.result?.isError ? lineAskOf(i.call.name, i.call.input) : undefined);
 
 export function collapse(turn: Turn): (Item | Group)[] {
   const lastText = turn.items.findLast((i) => i.k === "text");
   const lastTool = turn.end ? undefined : turn.items.findLast((i) => i.k === "tool");
-  const keep = (i: Item) => i.k === "user" || i.k === "shell" || i.k === "msg" || i.k === "q" || i.k === "done" || i.k === "error" || i.k === "handoff" || i.k === "switch" || i.k === "todos" || i === lastText || i === lastTool || !!planItem(i) || (i.k === "tool" && !!i.ask && !i.decision && !turn.end);
+  const keep = (i: Item) => i.k === "user" || i.k === "shell" || i.k === "msg" || i.k === "q" || i.k === "done" || i.k === "error" || i.k === "handoff" || i.k === "switch" || i.k === "todos" || i === lastText || i === lastTool || !!planItem(i) || !!lineAsk(i) || (i.k === "tool" && !!i.ask && !i.decision && !turn.end);
   const out: (Item | Group)[] = [];
   let run: Item[] = [];
   const flush = () => {
@@ -423,6 +431,48 @@ function QuestionBlock({ e, end }: { e: Ev<"question">; end?: Ev<"answered"> }) 
   );
 }
 
+// A factory line builder's question (factory_ask), in its chat and in the Factory's Needs you alike, as the agent's
+// questions' card: whom it asks, its text (the agent's: untrusted) and, while it asks the human (answer), the answer
+// field; then the answer sent or come (an agent's: untrusted). live: still open.
+export function LineQuestion({ to, question, unanswered, product, live, answer, sent, reply }: {
+  to: string; question: string; unanswered?: string; product?: boolean; live?: boolean;
+  answer?: (text: string) => unknown; sent?: boolean; reply?: { by: string; text: string };
+}) {
+  const off = useContext(HostDown);
+  const [text, setText] = useState("");
+  const send = () => void (!off && text.trim() && answer?.(text.trim()));
+  const who = product ? t("factory.theProduct") : to === "human" ? t("factory.human") : to;
+  return (
+    <div className={`ask q-card line-q${live ? "" : " done"}`} role="region" aria-label={question}>
+      <div className="ask-q">
+        <span className="grow">{t(answer ? "factory.asksTo" : "factory.asked", { to: who })}</span>
+        {unanswered && <span className="dim small">{t("factory.unanswered", { role: unanswered })}</span>}
+      </div>
+      <div><span className="fac-untrusted">{t("factory.question")}</span><div className="q-text">{question}</div></div>
+      {answer && <>
+        <div className="q-opts"><label className="q-opt q-other"><span className="q-mark" />
+          <input aria-label={t("factory.answerField")} placeholder={t("factory.answerField")} value={text} disabled={off} autoComplete="off"
+            onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && !imeKey(e.nativeEvent) && (e.preventDefault(), send())} />
+        </label></div>
+        <div className="ask-foot"><div className="actions"><button className="primary sm" disabled={off || !text.trim()} onClick={send}>{t("factory.answer")}<kbd>↵</kbd></button></div></div>
+      </>}
+      {sent && <span className="dim small">{t("factory.answerSent")}</span>}
+      {reply && <div>{reply.by === "human" ? <span className="dim small">{t("factory.yourAnswer")}</span> : <span className="fac-untrusted">{t("factory.answerOf", { by: reply.by })}</span>}
+        <div className="line-a">{reply.text}</div></div>}
+    </div>
+  );
+}
+// The chat's open factory_ask (Session.asking) and how the human answers it (factory.answer); last: the chat's latest
+// factory_ask call, the one it is.
+const LineAsk = createContext<{ asking?: Session["asking"]; answer?: (text: string) => unknown; last?: string }>({});
+function LineAskRow({ x, q }: { x: Tool; q: NonNullable<ReturnType<typeof lineAsk>> }) {
+  const { asking, answer, last } = useContext(LineAsk);
+  const open = !x.reply && x.id === last ? asking : undefined;
+  const human = open?.to === "human" && !open.product;
+  return <LineQuestion to={open?.to ?? (x.reply ? x.reply.by : q.to)} question={q.question} unanswered={open?.unanswered} product={open?.product} live={!!open && !open.answered}
+    answer={human && !open.answered ? answer : undefined} sent={human && open.answered} reply={x.reply} />;
+}
+
 // An Agent call: one line with its step count and state; open, its steps and the report (hand-back frame dropped).
 function AgentRow({ x, running }: { x: Tool; running: boolean }) {
   const r = x.result, sub = x.sub ?? [], last = sub.findLast((i): i is Tool => i.k === "tool" && !!i.call)?.call;
@@ -626,6 +676,8 @@ function ItemBody({ i, running, pending, strip, approve, link, k, image }: { i: 
     case "todos":
       return i.fold ? <div className="tool"><Icon name="listChecks" /><b>{t("todos.updated")}</b><span className="hint">{`${todoCount(i.e.items).done}/${i.e.items.length}`}</span></div> : <TodoList items={i.e.items} />;
     case "tool": {
+      const q = lineAsk(i);
+      if (q) return <LineAskRow x={i} q={q} />;
       const plan = planItem(i);
       if (plan) return (
         <details className={`plan${i.decision === "deny" ? " denied" : ""}`} open={!i.decision}>
@@ -710,7 +762,9 @@ const pick = (k: "work.verbs" | "work.tipsApp", turn = 0) => {
 
 const AgentMark = ({ agent }: { agent: AgentKind }) => <i className={`agent-mark a-${agent}`} />;
 
-export function Chat({ k, events, agent, status, ws, dir, approve, strip, hidden, changes, from, link, image, fork, retry }: {
+export function Chat({ k, events, agent, status, ws, dir, approve, strip, hidden, changes, from, link, image, fork, retry, asking, answerAsk }: {
+  asking?: Session["asking"]; // a factory builder's open question (its card takes the answer: answerAsk)
+  answerAsk?: (text: string) => unknown;
   k: Key;
   events: SessionEvent[];
   agent: AgentKind;
@@ -780,9 +834,10 @@ export function Chat({ k, events, agent, status, ws, dir, approve, strip, hidden
   const src = from ? link(from) : undefined;
   const lastStart = (start && received.get(`${k}#${start.seq}`)) ?? Math.min(Date.now(), start?.ts ?? turns.at(-1)?.turn.start ?? Date.now());
   const step = status === "working" ? nowStep(cleared.events, state.pending.get(k)) : undefined;
+  const last = events.findLast((e) => e.type === "tool_call" && !!lineAskOf(e.name, e.input)) as Ev<"tool_call"> | undefined;
 
   return (
-    <ChatKey.Provider value={k}>
+    <ChatKey.Provider value={k}><LineAsk.Provider value={{ asking, answer: answerAsk, last: last?.id }}>
     <div className="chat-wrap">
       <div className="chat" ref={el} onScroll={onScroll}>
         <div className="chat-col">
@@ -835,6 +890,6 @@ export function Chat({ k, events, agent, status, ws, dir, approve, strip, hidden
         </button>
       )}
     </div>
-    </ChatKey.Provider>
+    </LineAsk.Provider></ChatKey.Provider>
   );
 }

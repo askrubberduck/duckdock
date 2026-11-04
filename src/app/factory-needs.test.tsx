@@ -4,7 +4,7 @@ import { act, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createMockClient, mockTickets } from "../client/mock.ts";
 import { state } from "../client/store.ts";
-import { QuestionCard } from "./chat.tsx";
+import { LineQuestion, QuestionCard } from "./chat.tsx";
 import { Decisions, EnqueueForm, Lessons } from "./factory.tsx";
 import { all, html, key, label, mount } from "./factory-harness.tsx";
 
@@ -135,11 +135,9 @@ test("a builder's question to the human waits in Needs you with an answer field 
   expect(h).toContain("Should the export keep the v1 CSV columns");
   expect(h).toContain("untrusted text");
   expect(h).toContain("architect gave no answer");
-  const button = () => all(need()!).find((e) => e.type === "button" && e.props.children === "Answer")!;
-  expect(button().props.disabled).toBe(true);
-  await act(async () => all(need()!).find((e) => e.type === "input")!.props.onChange({ target: { value: "Drop legacy_id." } }));
-  await m.settle();
-  await act(async () => button().props.onClick());
+  expect(h).toContain("line-q"); // the chat's card (line-ask.test: its field sends the text)
+  const card = all(need()!).find((e) => e.type === LineQuestion)!;
+  await act(async () => card.props.answer("Drop legacy_id."));
   await m.settle();
   expect(sent).toEqual([["factory.answer", { project: "p1", key: "ENG-166", text: "Drop legacy_id." }]]);
   expect(need()).toBeUndefined(); // answered: it needs the human no more

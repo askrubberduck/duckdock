@@ -29,7 +29,7 @@ import { ago, state } from "../client/store.ts";
 import { acceptanceOf, draftOf, type Ticket, type TicketView } from "../tickets.ts";
 import { FACTORY_KINDS, MAX_LESSON, WATCH_MODEL, type FactoryDecision, type FactoryItem, type FactoryLesson, type FactoryKind, type FactoryMetrics, type FactoryRoute, type FactoryRouteModel, type FactorySettings, type FactoryState, type Result, type Session } from "../protocol.ts";
 import { kindName, t } from "../i18n/index.ts";
-import { QuestionCard } from "./chat.tsx";
+import { LineQuestion, QuestionCard } from "./chat.tsx";
 import { links, Markdown } from "./markdown.tsx";
 import { kbd, letter } from "./keys.ts";
 import { msg } from "./settings.tsx";
@@ -196,13 +196,8 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, setUp, 
             })}
           </div>
         </>}
-        {i.asking?.to === "human" && !i.asking.product && <>
-          <div className="fac-quote"><span className="fac-untrusted">{t("factory.question")}{i.asking.unanswered ? ` ${t("factory.unanswered", { role: i.asking.unanswered })}.` : ""}</span><pre>{i.asking.question}</pre></div>
-          <div className="fac-acts">
-            <input aria-label={t("factory.answerField")} placeholder={t("factory.answerField")} {...note(k)} />
-            <button className="sm primary" disabled={!notes[k]?.trim()} onClick={prim(() => notes[k]?.trim() && act(client.call(p.host, "factory.answer", { project: p.id, key: i.key, text: notes[k]! }).then(clear(k))))}>{t("factory.answer")}</button>
-          </div>
-        </>}
+        {i.asking?.to === "human" && !i.asking.product && <LineQuestion key={`${k}/${i.asking.ts}`} to="human" question={i.asking.question} unanswered={i.asking.unanswered} live
+          answer={(text) => act(client.call(p.host, "factory.answer", { project: p.id, key: i.key, text }))} />}
         {i.verdict && <Verdict v={i.verdict} by={chatOf(p.host, i, i.inspector)} open />}
         {i.ask && i.session && <QuestionCard key={`${i.session}/${i.ask.id}`} q={{ type: "question", id: i.ask.id, questions: i.ask.questions, session: i.session, seq: 0, ts: i.ask.ts }}
           answer={(answers) => act(client.call(p.host, "session.answer", { session: i.session!, id: i.ask!.id, answers }))} />}
