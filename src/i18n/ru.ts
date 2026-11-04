@@ -234,6 +234,8 @@ export const ru: Record<keyof typeof en, string> = {
   "ap.waiting": "ещё {n} чат ждёт →|ещё {n} чата ждут →|ещё {n} чатов ждут →",
   "ap.keysHint": "клавиши y / n / a — вне поля ввода, Esc выходит из него",
   "ap.tool": "Разрешить {tool}?",
+  "ap.sessionStart": "Запустить чат по этому тикету?",
+  "ap.factoryEnqueue": "Поставить тикет на линию фабрики? Он ждёт на гейте, пока вы не отправите его в работу.",
   "ap.planTitle": "План",
   "count.steps": "{n} шаг|{n} шага|{n} шагов",
   "ap.plan": "Одобрить план?",

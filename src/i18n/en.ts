@@ -234,6 +234,8 @@ export const en = {
   "ap.waiting": "{n} more chat waiting →|{n} more chats waiting →",
   "ap.keysHint": "keys y / n / a work outside the text field — Esc leaves it",
   "ap.tool": "Allow {tool}?",
+  "ap.sessionStart": "Start a chat on this ticket?",
+  "ap.factoryEnqueue": "Put this ticket on the factory line? It waits at the gate for your go.",
   "ap.planTitle": "Plan",
   "count.steps": "{n} step|{n} steps",
   "ap.plan": "Approve the plan?",
