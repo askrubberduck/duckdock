@@ -24,6 +24,8 @@ beforeAll(() => {
 afterAll(() => void (globalThis.fetch = real));
 afterEach(() => void ((calls = []), (commentFails = false)));
 
+// The document's comment on the ticket, not the status's (factory.ts status).
+const isDocComment = (x: any) => x.query.includes("commentCreate") && x.variables.input.body.includes("'s result, accepted");
 const DOC = "# Findings\n\nThe session lookup runs twice per request.";
 const ids = (prompt: string) => [...prompt.matchAll(/^- (c\d+): /gm)].map((m) => m[1]!);
 
@@ -203,7 +205,7 @@ test("accept with the repo's tracker: the document as a comment, then done; trac
       continue;
     }
     await until(() => (calls.some((x) => x.variables?.input?.stateId === "st-done") ? true : null), 10_000, "the done move");
-    const i = calls.findIndex((x) => x.query.includes("commentCreate")), done = calls.findIndex((x) => x.variables?.input?.stateId === "st-done");
+    const i = calls.findIndex(isDocComment), done = calls.findIndex((x) => x.variables?.input?.stateId === "st-done");
     expect(calls[i].variables.input.body).toBe(`duckdock factory: ENG-1's result, accepted (good)\n\n${DOC}`);
     expect(i).toBeLessThan(done);
     await cleanup();
@@ -224,8 +226,8 @@ test("the document is stored redacted, and shown and sent redacted with today's 
   expect(i.sends[0]).not.toContain("new-s3cr3t-9921");
   expect((await reach("ENG-1", "delivered")).result).not.toContain("new-s3cr3t-9921");
   await accept("accept");
-  await until(() => (calls.some((x) => x.query.includes("commentCreate")) ? true : null), 10_000, "the comment");
-  const body: string = calls.find((x) => x.query.includes("commentCreate")).variables.input.body;
+  await until(() => (calls.some(isDocComment) ? true : null), 10_000, "the comment");
+  const body: string = calls.find(isDocComment).variables.input.body;
   expect(body).toContain("The session lookup runs twice");
   expect([body.includes("old-s3cr3t-4417"), body.includes("new-s3cr3t-9921")]).toEqual([false, false]);
 }, 30_000);
@@ -277,7 +279,7 @@ test("the comment is capped whole (header, note, document); a failed comment lea
     await accept("accept", "n".repeat(100));
     if (!fails) {
       await until(() => (calls.some((x) => x.variables?.input?.stateId === "st-done") ? true : null), 10_000, "the done move");
-      const body: string = calls.find((x) => x.query.includes("commentCreate")).variables.input.body;
+      const body: string = calls.find(isDocComment).variables.input.body;
       expect(body.length).toBeLessThanOrEqual(30_000);
       expect(body).toEndWith("(cut here: the whole document is on the line)");
       await cleanup();
@@ -314,8 +316,8 @@ test("the acceptor's note is redacted in the comment too", async () => {
   await judge(1);
   await reach("ENG-1", "delivered");
   await accept("accept", "rotate note-s3cr3t-5150 after");
-  await until(() => (calls.some((x) => x.query.includes("commentCreate")) ? true : null), 10_000, "the comment");
-  const body: string = calls.find((x) => x.query.includes("commentCreate")).variables.input.body;
+  await until(() => (calls.some(isDocComment) ? true : null), 10_000, "the comment");
+  const body: string = calls.find(isDocComment).variables.input.body;
   expect(body).toContain("rotate ");
   expect(body).not.toContain("note-s3cr3t-5150");
 }, 30_000);

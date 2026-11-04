@@ -96,7 +96,7 @@ export function createTrackers<S>(o: {
       const id = typeof p.token === "string" ? tokens.get(p.token) : undefined;
       const s = id && o.session(id);
       if (!s) throw new Error("tracker.call: invalid token");
-      if (!TRACKER_OPS.includes(p.op)) throw new Error(`unknown tracker op ${p.op}`);
+      if (!TRACKER_OPS.includes(p.op) || p.op === "release") throw new Error(`unknown tracker op ${p.op}`); // release: the line's own
       const trusted = o.settings.trusted(s.workspace.projectId);
       if (TRACKER_WRITES.includes(p.op) && o.factory?.(id)) throw new Error(`ticket ${p.op} is off in a factory chat: no one approves it`);
       if (TRACKER_WRITES.includes(p.op) && !trusted) throw new Error(`ticket ${p.op} is off: this project's settings file is not trusted`);
@@ -116,11 +116,18 @@ export function createTrackers<S>(o: {
       if (!origin || !o.settings.trusted(projectId) || (!synced() && !offering.size)) return null;
       return run("move", { key, state, origin, mapped: true }, true);
     },
-    // The factory line's comment on its item's ticket (an accepted document), as move: in the mapped tracker only.
-    async comment(projectId: string, key: string, text: string): Promise<unknown> {
+    // The factory line's comment on its item's ticket (an accepted document, its status), as move: in the mapped tracker
+    // only. comment: the one to edit (a status's); the result's id is the one made or edited.
+    async comment(projectId: string, key: string, text: string, comment?: string): Promise<{ id: string } | null> {
       const origin = o.origin(projectId);
       if (!origin || !o.settings.trusted(projectId) || (!synced() && !offering.size)) return null;
-      return run("comment", { key, text, origin, mapped: true }, true);
+      return run("comment", { key, text, origin, mapped: true, ...(comment && { comment }) }, true) as Promise<{ id: string } | null>;
+    },
+    // The factory line's release version on its item's ticket, as move: in the mapped tracker only.
+    async release(projectId: string, key: string, version: string): Promise<unknown> {
+      const origin = o.origin(projectId);
+      if (!origin || !o.settings.trusted(projectId) || (!synced() && !offering.size)) return null;
+      return run("release", { key, version, origin, mapped: true }, true);
     },
     // The factory line's read of a blocker's ticket (factory.ts blocks), as move: in the mapped tracker only; a read, so
     // any project's. null: no tracker known here, or the key is not the mapped tracker's.

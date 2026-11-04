@@ -129,12 +129,14 @@ export const closeness = (a: Set<string>, b: Set<string>) => (a.size + b.size ? 
 const anyOf = (ws: Set<string>) => [...ws].slice(0, 40).map((w) => `"${w}"`).join(" OR "); // an FTS5 query; words: letters and digits only
 
 // track: moves the ticket, through the trackers (trackers.ts move); null when nothing was sent. fileTicket: creates one
-// (trackers.ts create), null when the repo has no tracker here. tell: comments on it (trackers.ts comment), as track.
-// ticketOf: a blocker's ticket off the line (trackers.ts get), null when no mapped tracker has it here.
+// (trackers.ts create), null when the repo has no tracker here. tell: comments on it (trackers.ts comment), as track;
+// comment: the one to edit, the result's id the one made or edited. ticketOf: a blocker's ticket off the line (trackers.ts
+// get), null when no mapped tracker has it here. released: sets its release version (trackers.ts release), as track.
 export function createFactory(db: Db, sessions: Sessions, settings: Settings, track: (project: string, key: string, state: "started" | "done") => Promise<unknown>,
   fileTicket: (project: string, items: TicketDraft[]) => Promise<{ created: { key: string }[]; error?: string } | null> = async () => null,
-  tell: (project: string, key: string, text: string) => Promise<unknown> = async () => null,
-  ticketOf: (project: string, key: string) => Promise<TicketView | null> = async () => null) {
+  tell: (project: string, key: string, text: string, comment?: string) => Promise<{ id: string } | null | unknown> = async () => null,
+  ticketOf: (project: string, key: string) => Promise<TicketView | null> = async () => null,
+  released: (project: string, key: string, version: string) => Promise<unknown> = async () => null) {
   const raw = db.raw;
   raw.run(`CREATE TABLE IF NOT EXISTS factory_items (
     project TEXT NOT NULL, key TEXT NOT NULL, state TEXT NOT NULL, prompt TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
@@ -177,7 +179,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     ["asking", "TEXT"], ["answer", "TEXT"], ["roles", "TEXT"], ["role_sent", "INTEGER NOT NULL DEFAULT 0"], ["role_turns", "INTEGER NOT NULL DEFAULT 0"], ["asks", "INTEGER NOT NULL DEFAULT 0"], ["asks_attempt", "INTEGER NOT NULL DEFAULT 0"],
     ["dispute", "TEXT"], ["disputes", "INTEGER NOT NULL DEFAULT 0"], ["dropped_criteria", "TEXT"], ["lowered", "INTEGER NOT NULL DEFAULT 0"], ["accepted_by", "TEXT"], ["report", "INTEGER NOT NULL DEFAULT 0"], ["lessons", "TEXT"],
     ["done", "TEXT NOT NULL DEFAULT 'commits'"], ["builder_agent", "TEXT"], ["builder_model", "TEXT"],
-    ["builder_asked", "TEXT"], ["pick_agent", "TEXT"], ["pick_model", "TEXT"], ["check_out", "TEXT"]] as const) if (!cols.includes(c)) raw.run(`ALTER TABLE factory_items ADD COLUMN ${c} ${d}`);
+    ["builder_asked", "TEXT"], ["pick_agent", "TEXT"], ["pick_model", "TEXT"], ["check_out", "TEXT"], ["release", "TEXT"]] as const) if (!cols.includes(c)) raw.run(`ALTER TABLE factory_items ADD COLUMN ${c} ${d}`);
   // A key enqueued again replaces its row: the run it held is kept here, for metrics, and one still merged is held
   // here (state, reason: its landed SHA, and the window's columns, as factory_items').
   raw.run(`CREATE TABLE IF NOT EXISTS factory_runs (project TEXT NOT NULL, key TEXT NOT NULL, run INTEGER NOT NULL, state TEXT NOT NULL, spent REAL NOT NULL,
@@ -210,8 +212,13 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
   raw.run("CREATE TABLE IF NOT EXISTS factory_lesson_log (project TEXT NOT NULL, lesson INTEGER NOT NULL, key TEXT, run INTEGER, ts INTEGER NOT NULL, what TEXT NOT NULL)");
   // The past tasks (one row a run that ended): its task, its outcome and why, for a builder's first message.
   raw.run("CREATE VIRTUAL TABLE IF NOT EXISTS factory_search USING fts5(project UNINDEXED, key UNINDEXED, run UNINDEXED, outcome UNINDEXED, text, why, more, tokenize = 'porter unicode61')");
-  const log = (r: Row, from: string | null, to: string, reason: string | null) =>
+  // The ticket's status comment (statusOf), one a key across its runs: its id, the text and release version last sent.
+  raw.run("CREATE TABLE IF NOT EXISTS factory_tickets (project TEXT NOT NULL, key TEXT NOT NULL, comment TEXT, text TEXT, version TEXT, PRIMARY KEY (project, key))");
+  // A move (from is not to) rewrites the ticket's status, once the move is stored (status).
+  const log = (r: Row, from: string | null, to: string, reason: string | null) => {
     raw.query("INSERT INTO factory_log (project, key, ts, from_state, to_state, reason, run) VALUES (?, ?, ?, ?, ?, ?, ?)").run(r.project, r.key, Date.now(), from, to, reason, r.run);
+    if (from !== to) setTimeout(() => status(r.project, r.key));
+  };
   // A pending question dies with its adapter, hostd starting: its wait ends now (metrics' human minutes).
   for (const r of raw.query("SELECT * FROM factory_items WHERE ask IS NOT NULL").all() as Row[]) log(r, r.state, r.state, "question dropped (restart)");
   raw.run("UPDATE factory_items SET ask = NULL");
@@ -309,6 +316,61 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     if (!c || c.tracker === false) return; // factory settings gone: the line no longer acts on the tracker
     const at = { ...r };
     void track(r.project, r.key, state).catch((e) => void (!down && log(at, at.state, at.state, `tracker: ${(e as Error)?.message ?? e}`)));
+  };
+  // The ticket's whole life in one comment, edited in place: the item as stored (its run, turns and dollars, the last
+  // inspection's verdict per criterion, its PR, merge, held window, release) and its earlier runs' ends. Only the
+  // journal's own facts: the criteria's text (the ticket's), no evidence or notes (agents' text); redacted whole.
+  const statusOf = (r: Row) => {
+    const at = (to: string) => (raw.query("SELECT reason FROM factory_log WHERE project = ? AND key = ? AND run = ? AND to_state = ? AND from_state IS NOT to_state ORDER BY rowid DESC LIMIT 1").get(r.project, r.key, r.run, to) as Row | null)?.reason as string | null | undefined;
+    const v = verdictOf(r), pr = at("pr"), sha = at("merged"), day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+    const why = r.reason && ["waiting-human", "escaped", "closed", "dropped"].includes(r.state) ? ` (${gist(r.reason)})` : "";
+    const runs = raw.query("SELECT run, state FROM factory_runs WHERE project = ? AND key = ? ORDER BY run").all(r.project, r.key) as Row[];
+    const text = [`duckdock factory: ${r.key}'s status (this comment is edited as it goes)`, "",
+      `State: ${r.state}${why}`,
+      `Run ${r.run}: ${r.turns} turns, $${(r.spent ?? 0).toFixed(2)}, ${r.round} inspection round${r.round === 1 ? "" : "s"}`,
+      ...(v ? ["", `Inspection, round ${v.round}${v.sha ? ` at ${v.sha.slice(0, 12)}` : ""}: ${v.pass ? "all criteria pass" : "failed"}`, ...v.criteria.map((c) => `${c.pass ? "pass" : "FAIL"} ${c.id}: ${gist(c.text)}`)] : []),
+      ...(/^https:\/\/\S+$/.test(pr ?? "") ? ["", `PR: ${pr}`] : []),
+      ...(sha && /^[0-9a-f]{40}$/.test(sha) ? [`Merged: ${sha}`] : []),
+      ...(r.state === "merged" && r.held_until ? [`Held till ${day(r.held_until)}: escapes if reverted before`] : r.state === "kept" ? ["Kept: not reverted in its held window"] : r.state === "escaped" ? ["Escaped: reverted in its held window"] : []),
+      ...(r.release ? [`Release: ${r.release}`] : []),
+      ...(runs.length ? ["", `Earlier runs: ${runs.map((x) => `run ${x.run} ${x.state}`).join(", ")}`] : []),
+    ].join("\n");
+    return settings.redactStored(text).slice(0, COMMENT_MAX);
+  };
+  // Chained per key, each link reading the item as stored then: events in a burst send what the last one left, once. A
+  // tracker failure is a log note (once till one goes through); the next move sends it all again.
+  const statuses = new Map<string, Promise<void>>(), failing = new Set<string>();
+  const status = (project: string, key: string) => {
+    const k = `${project}\n${key}`;
+    if (down || FP.test(key)) return; // a proposal's own key: no ticket yet
+    const p = (statuses.get(k) ?? Promise.resolve()).then(async () => {
+      const r = get(project, key), c = config(project);
+      if (down || !r || !c || c.tracker === false || r.state === "proposed" || r.state === "deferred") return;
+      const t = raw.query("SELECT * FROM factory_tickets WHERE project = ? AND key = ?").get(project, key) as Row | null, text = statusOf(r);
+      const keep = (f: Record<string, unknown>) => raw.query("INSERT INTO factory_tickets (project, key, comment, text, version) VALUES (?, ?, ?, ?, ?) ON CONFLICT (project, key) DO UPDATE SET comment = excluded.comment, text = excluded.text, version = excluded.version")
+        .run(project, key, ...(["comment", "text", "version"].map((x) => (x in f ? f[x] : t?.[x]) ?? null) as any[]));
+      try {
+        if (t?.text !== text) {
+          const out = (await tell(project, key, text, t?.comment ?? undefined)) as { id?: string } | null;
+          if (!down && out?.id) keep({ comment: out.id, text });
+        }
+        if (r.release && t?.version !== r.release && (await released(project, key, r.release)) && !down) keep({ version: r.release });
+        failing.delete(k);
+      } catch (e) {
+        if (!down && !failing.has(k)) (failing.add(k), log(r, r.state, r.state, `tracker: ${(e as Error)?.message ?? e}`));
+      }
+    });
+    statuses.set(k, p);
+    void p.then(() => statuses.get(k) === p && statuses.delete(k));
+  };
+  // A landed SHA's release: the first version tag (by version order) of the project that contains it, as fetched.
+  const releaseOf = async (r: Row, dir: string, env: Record<string, string>) => {
+    if (r.release || !/^[0-9a-f]{40}$/.test(r.reason ?? "")) return;
+    const out = await runFile(["git", "tag", "--contains", r.reason, "--sort=version:refname"], { cwd: dir, env, timeoutMs: 30_000 });
+    const tag = out.code === 0 ? out.stdout.split("\n").map((x) => x.trim()).find((x) => /^v?\d+(\.\d+)+([\w.+-]*)$/.test(x) && x.length <= 100) : undefined;
+    if (!tag || down) return;
+    const n = raw.query("UPDATE factory_items SET release = ? WHERE project = ? AND key = ? AND run = ? AND release IS NULL").run(tag, r.project, r.key, r.run).changes;
+    if (n) (log(r, r.state, r.state, `released in ${tag}`), status(r.project, r.key));
   };
   // After an await, before the act that follows it: the item as step would judge it now. Moved or halted: no act (a
   // later step sees it); over a limit: parked. An act already under way is not called back (protocol.ts factory.halt).
@@ -1398,6 +1460,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       };
       const f = await fetchOf(dir, fetched, env);
       if (f.code !== 0) return failed("git fetch", f);
+      if ("release" in r) await releaseOf(r, dir, env); // the item's row, not factory_runs'
       // The PR's own base; else (merged before it was kept) its workspace's, else origin's default branch.
       const base = r.pr_base ?? db.workspace(r.workspace)?.baseBranch ?? (await headOf(dir, heads, env));
       // Committed within the window: from the merge (a revert of it cannot come before) to its end.
@@ -1458,6 +1521,15 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       if (checking.has(runKey(r))) continue;
       checking.add(runKey(r));
       void held(r, heads, fetched).catch(() => {}).finally(() => checking.delete(runKey(r))); // a failure: the next poll
+    }
+    // Kept, its release still to come: looked for while it is recent.
+    // ponytail: a release more than 30 days after the merge is never set; a release rule (DD-38) sets it itself.
+    for (const r of raw.query("SELECT * FROM factory_items WHERE state = 'kept' AND release IS NULL AND merged_at > ?").all(Date.now() - 30 * 86_400_000) as Row[]) {
+      const dir = db.project(r.project)?.path, k = `release\n${runKey(r)}`;
+      if (!dir || checking.has(k)) continue;
+      checking.add(k);
+      const env = { ...settings.hostEnv().env, GIT_TERMINAL_PROMPT: "0" };
+      void fetchOf(dir, fetched, env).then((f) => (f.code === 0 ? releaseOf(r, dir, env) : undefined)).catch(() => {}).finally(() => checking.delete(k));
     }
     for (const r of raw.query("SELECT * FROM factory_items WHERE state = 'pr'").all() as Row[]) {
       const dir = db.project(r.project)?.path;

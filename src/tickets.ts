@@ -327,6 +327,33 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
     return { state: t.to?.name ?? t.name };
   }
 
+  // The release version on the ticket, once (already there: nothing sent). Jira: a fixVersion of the issue's project,
+  // made if the project has none of that name. Linear: a label of that name, the team's or the workspace's, made in the
+  // team if neither has one.
+  async function release(c: Trackers, tracker: Tracker, key: string, version: string): Promise<{ version: string }> {
+    if (tracker === "jira") {
+      const i = await jira(c, `/rest/api/3/issue/${encodeURIComponent(key)}?fields=project,fixVersions`);
+      if (((i.fields?.fixVersions ?? []) as any[]).some((x) => x.name === version)) return { version };
+      const pid = i.fields?.project?.id;
+      if (!((await jira(c, `/rest/api/3/project/${encodeURIComponent(pid)}/versions`)) as any[]).some((x) => x.name === version))
+        await jira(c, "/rest/api/3/version", { method: "POST", body: JSON.stringify({ name: version, projectId: Number(pid) }) });
+      await jira(c, `/rest/api/3/issue/${encodeURIComponent(key)}`, { method: "PUT", body: JSON.stringify({ update: { fixVersions: [{ add: { name: version } }] } }) });
+      return { version };
+    }
+    const d = await gql(c, `query($id: String!, $n: String!) { issue(id: $id) { id team { id } labels { nodes { name } } } issueLabels(filter: { name: { eq: $n } }) { nodes { id team { id } } } }`, { id: key, n: version });
+    if (!d.issue) throw new Error(`linear: no issue ${key}`);
+    if ((d.issue.labels.nodes as any[]).some((x) => x.name === version)) return { version };
+    let label = (d.issueLabels.nodes as any[]).find((x) => !x.team || x.team.id === d.issue.team.id)?.id;
+    if (!label) {
+      const r = await gql(c, `mutation($input: IssueLabelCreateInput!) { issueLabelCreate(input: $input) { success issueLabel { id } } }`, { input: { name: version, teamId: d.issue.team.id } });
+      if (!r.issueLabelCreate?.success) throw new Error(`linear: making label ${version} failed`);
+      label = r.issueLabelCreate.issueLabel.id;
+    }
+    const r = await gql(c, `mutation($id: String!, $label: String!) { issueAddLabel(id: $id, labelId: $label) { success } }`, { id: d.issue.id, label });
+    if (!r.issueAddLabel?.success) throw new Error(`linear: labelling ${key} ${version} failed`);
+    return { version };
+  }
+
   // from blocks to (blocks), or from and to relate. Linear: issue ids, the blocker is issueId. Jira: keys.
   async function relate(c: Trackers, tracker: Tracker, kind: Kind, from: string, to: string) {
     if (tracker === "linear") {
@@ -467,6 +494,9 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
     return true;
   };
 
+  // The factory line's ops (mapped) on a key the tracker has no issue for: null, nothing to do (a mapping without team
+  // or project can't tell a hand-made key).
+  const absentNull = (mapped?: boolean) => (e: Error & { absent?: boolean }) => (mapped && (e.absent || /^(linear: no issue|jira: 404\b)/.test(e.message)) ? null : Promise.reject(e));
   async function ownerOf(c: Trackers, key: string, origin: string | undefined): Promise<Tracker | undefined> {
     const listed: (TicketList | null)[] = await Promise.all([...cache].filter(([k]) => k.startsWith("l:")).map(([, v]) => v.p.catch(() => null)));
     return repo(c, origin)?.tracker ?? listed.flatMap((l) => l?.tickets ?? []).find((x) => x.key === key)?.tracker;
@@ -512,7 +542,7 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
     async comment(key: string, text: string, origin?: string, mapped?: boolean, id?: string): Promise<{ id: string } | null> {
       const c = read();
       if (mapped && !mappedFor(c, key, origin)) return null;
-      const r = await each(c, await ownerOf(c, key, origin), (x) => comment(c, x, key, text, id));
+      const r = await each(c, await ownerOf(c, key, origin), (x) => comment(c, x, key, text, id)).catch(absentNull(mapped));
       for (const k of cache.keys()) if (k.startsWith("v:") && k.endsWith(`:${key}`)) cache.delete(k);
       return r;
     },
@@ -524,13 +554,20 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
       return {};
     },
     // mapped (the factory line's move): only the repo's tracker, and a key of its team or project; else null, nothing
-    // sent. A mapping without either can't tell a hand-made key: the tracker's "not found" is null too.
+    // sent. A mapping without either can't tell a hand-made key: the tracker's "not found" is null too (absentNull).
     async move(key: string, to: "started" | "done", origin?: string, mapped?: boolean): Promise<{ state: string } | null> {
       const c = read();
       if (mapped && !mappedFor(c, key, origin)) return null;
-      const r = await each(c, await ownerOf(c, key, origin), (x) => move(c, x, key, to))
-        .catch((e: Error & { absent?: boolean }) => (mapped && (e.absent || /^(linear: no issue|jira: 404\b)/.test(e.message)) ? null : Promise.reject(e)));
+      const r = await each(c, await ownerOf(c, key, origin), (x) => move(c, x, key, to)).catch(absentNull(mapped));
       cache.clear(); // its listings changed too
+      return r;
+    },
+    // The factory line's only (mapped, as move's).
+    async release(key: string, version: string, origin?: string): Promise<{ version: string } | null> {
+      const c = read();
+      if (!mappedFor(c, key, origin)) return null;
+      const r = await each(c, await ownerOf(c, key, origin), (x) => release(c, x, key, version)).catch(absentNull(true));
+      for (const k of cache.keys()) if (k.startsWith("v:") && k.endsWith(`:${key}`)) cache.delete(k);
       return r;
     },
     // To the repo's tracker, else the only one set up, else the one that owns the existing parent: listed, else the
@@ -595,6 +632,10 @@ export async function runOp(t: Tickets, op: TrackerOp, a: TrackerArgs): Promise<
       if (a.state !== "started" && a.state !== "done") throw new Error("state must be started or done");
       return t.move(key(), a.state, origin, a.mapped === true);
     case "create": return t.create(drafts(a.items), origin, a.mapped === true);
+    case "release":
+      if (typeof a.version !== "string" || !/^[\w.+-]{1,100}$/.test(a.version)) throw new Error("version must be a release name like v1.2.3");
+      if (a.mapped !== true) throw new Error("release is the factory line's own");
+      return t.release(key(), a.version, origin);
     case "link": {
       const keys = (v: unknown, what: string) => {
         if (v !== undefined && (!Array.isArray(v) || v.length > 30 || v.some((x) => typeof x !== "string" || !KEY.test(x)))) throw new Error(`${what} must be up to 30 ticket keys`);

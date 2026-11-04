@@ -167,6 +167,7 @@ export const mockTickets = (): Tickets => ({
   test: async () => ({ user: "Me (mock)" }),
   comment: async () => ({ id: "mock" }),
   link: async () => ({}),
+  release: async (_key: string, version: string) => ({ version }),
   move: async (_key: string, to: "started" | "done") => ({ state: to === "done" ? "Done" : "In Progress" }),
   mapped: () => true,
   create: async (items) => ({ created: items.map((x, i) => ({ ref: x.ref, key: `ENG-${200 + i}`, url: `https://linear.app/acme/issue/eng-${200 + i}` })) }),
