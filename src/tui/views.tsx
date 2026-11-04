@@ -1,12 +1,12 @@
 import { getLinkId, MouseButton, TargetChannel, type MouseEvent, type OptimizedBuffer, type SyntaxStyle } from "@opentui/core";
 import { useRenderer, type BoxProps } from "@opentui/react";
 import { memo, useEffect, useRef, useState, type ReactNode } from "react";
-import { VERSION, type Project, type PullRequest, type Question, type Session, type SessionEvent, type SessionStatus, type SettingsView, type Workspace, type WorkspaceStatus } from "../protocol.ts";
+import { VERSION, type FactoryState, type Project, type PullRequest, type Question, type Session, type SessionEvent, type SessionStatus, type SettingsView, type Workspace, type WorkspaceStatus } from "../protocol.ts";
 import { prOf, stackOf } from "../client/prs.ts";
-import { hostLook, MARK_LOOK, prRole, turnFoot } from "../client/look.ts";
+import { CRITERION_LOOK, DISPUTE_GLYPH, FACTORY_LOOK, hostLook, MARK_LOOK, prRole, turnFoot } from "../client/look.ts";
 import { ago, byActivity, chatMark, fmtDuration, fuzzy, imgExt, isAgentTool, kb, key, marksOf, report, setupText, state, summary, wsActive, wsLabel, type Key, type Mark } from "../client/store.ts";
 import { agentNow, agentUses, agentWho, exitCode, lastTodos, liveLines, nowStep, omittedOf, runEnd, stepOf, thinkStep, TODO_GLYPH, todoCount, todoIds, withWho, type StepKind } from "../client/steps.ts";
-import { askChanges, askNetwork, askWhat, changeAt, DUCKDOCK_ASK, lineAskOf, lineReplyOf, planHead, planOf, readLines, toolArg, toolLabel, type Change } from "../client/tools.ts";
+import { askChanges, askNetwork, askWhat, changeAt, disputeCallOf, DUCKDOCK_ASK, lineAskOf, lineReplyOf, planHead, planOf, readLines, toolArg, toolLabel, verdictCallOf, type Change } from "../client/tools.ts";
 import type { HostState } from "../client/types.ts";
 import type { ChangedFile } from "../client/changes.ts";
 import { t, tn, usd } from "../i18n/index.ts";
@@ -457,6 +457,36 @@ export function LineQuestion({ to, question, unanswered, product, live, prompt, 
     </box>
   );
 }
+// A factory item's state as its pip (look.ts FACTORY_LOOK, as the app's badge): its glyph and colour.
+export const statePip = (s: FactoryState): [string, string] => [FACTORY_LOOK[s].glyph, C[FACTORY_LOOK[s].role]];
+// An inspection's verdict, in the inspector's chat (its factory_verdict) and in /factory alike, as the app's: its score
+// and inspector, each criterion (its text when known) with its evidence dim under it, then the notes (agents' text).
+export function Verdict({ criteria, notes, by }: { criteria: { id: string; text?: string; pass: boolean; evidence: string }[]; notes: string; by?: string }) {
+  const k = criteria.filter((c) => c.pass).length, m = CRITERION_LOOK[k === criteria.length ? "pass" : "fail"];
+  return (
+    <box flexDirection="column" marginTop={1} flexShrink={0}>
+      <text fg={C.text} wrapMode="none"><span fg={C[m.role]}>{m.glyph}</span> <b>{t("factory.verdict", { k, n: criteria.length })}</b>{by && <span fg={C.dim}>{`  ${t("factory.inspectedBy", { who: by })}`}</span>}</text>
+      {criteria.map((c) => { const x = CRITERION_LOOK[c.pass ? "pass" : "fail"]; return <box key={c.id} flexDirection="column" flexShrink={0} paddingLeft={2}>
+        <text fg={C.text}><span fg={C[x.role]}>{x.glyph}</span> {c.text ?? c.id}</text>
+        {c.evidence && <box paddingLeft={2} flexShrink={0}><text fg={C.dim}>{c.evidence}</text></box>}
+      </box>; })}
+      {notes.trim() && <box paddingLeft={2} flexShrink={0}><text fg={C.dim}>{notes}</text></box>}
+    </box>
+  );
+}
+// A builder's dispute of a criterion, in its chat (its factory_dispute) and in /factory alike, as the app's card: which
+// (its text when known), the builder's why and the inspector's evidence (agents' text, untrusted). live: it waits for the
+// human.
+export function Dispute({ criterion, text, why, evidence, live }: { criterion: string; text?: string; why: string; evidence?: string; live?: boolean }) {
+  return (
+    <box flexDirection="column" marginTop={1} flexShrink={0} border={["left"]} borderColor={live ? C.warn : C.dim} paddingLeft={1}>
+      <text fg={live ? C.warn : C.dim}><b>{DISPUTE_GLYPH} {text === undefined ? t("factory.disputes", { id: criterion }) : t("factory.dispute", { id: criterion, text })}</b></text>
+      <text fg={C.warn}>{t("factory.why")}</text>
+      <text fg={live ? C.text : C.dim}>{why}</text>
+      {evidence !== undefined && <><text fg={C.warn}>{t("factory.evidence")}</text><text fg={C.dim}>{evidence}</text></>}
+    </box>
+  );
+}
 // width: the transcript's, for the one-line tool headers. A step is one row until open: its kind, title, preview and,
 // at the right, an edit's +/- or a failure's line; a click on it (toggle) opens that one alone.
 // live: a running shell's or call's output so far. ask: the chat's open factory_ask (Session.asking), on its call.
@@ -469,6 +499,10 @@ export const Entry = memo(function Entry({ n, pending, open, syntax, width, togg
     return <LineQuestion to={o?.to ?? (n.reply ? (n.reply.product ? "human" : n.reply.by) : line.to)} question={line.question} unanswered={o?.unanswered} product={o?.product} live={!!o && !o.answered}
       prompt={human && !o.answered} sent={human && !!o.answered} reply={n.reply} />;
   }
+  const verdict = e.type === "tool_call" && !n.res?.isError ? verdictCallOf(e.name, e.input) : undefined;
+  if (verdict) return <Verdict criteria={verdict.criteria} notes={verdict.notes} />;
+  const dispute = e.type === "tool_call" && !n.res?.isError ? disputeCallOf(e.name, e.input) : undefined;
+  if (dispute) return <Dispute criterion={dispute.criterion} why={dispute.why} />;
   switch (e.type) {
     case "user":
       if (e.relay) return <text fg={C.dim} marginTop={1}>✉ {t("msg.relayed")}</text>; // a delivered message, not the user's words
