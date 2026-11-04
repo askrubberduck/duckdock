@@ -1,23 +1,28 @@
 // The dispatcher's tools (protocol.ts session.start, session.read, factory.submit): a user's chat starts a chat on a
-// ticket, reads what one did, and puts a ticket at the factory gate; a line's chat gets none of them. Scripted agents
-// and Linear's HTTP as recorded.
+// ticket, reads what one did, and puts a ticket at the factory gate; a line's chat gets none of them, and nothing an
+// agent asks goes past the user's deliver or go. Scripted agents and Linear's HTTP as recorded.
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { claudeOptions } from "../adapters/claude.ts";
-import { AGENT_METHODS, originKey, type AdapterEvent, type ApprovalDecision, type FactoryItem, type Result, type Session, type Workspace } from "../protocol.ts";
-import { cleanup, line, until, waitStatus } from "./hostd-harness.ts";
+import { approvalOf } from "../adapters/codex.ts";
+import { opencodeRules } from "../adapters/opencode.ts";
+import { DUCKDOCK_ASK } from "../client/tools.ts";
+import { keyOf } from "../tickets.ts";
+import { AGENT_METHODS, MAX_MESSAGE, MAX_STARTS, originKey, type AdapterEvent, type ApprovalDecision, type FactoryItem, type Project, type Result, type Session, type SessionEvent, type Workspace } from "../protocol.ts";
+import { openDb } from "./db.ts";
+import { cleanup, line, repo, temp, until, waitStatus } from "./hostd-harness.ts";
 
 afterEach(cleanup);
 
-// Linear: ENG-1 and ENG-5 exist, nothing else does; moves succeed.
+// Linear: ENG-1, -5, -6, -7 exist (ENG-6 is ENG-1 under another key: the same task), nothing else does; moves succeed.
 const real = globalThis.fetch;
 beforeAll(() => {
   globalThis.fetch = (async (url: string, init?: RequestInit) => {
     if (!url.includes("linear.app")) return real(url, init);
     const body = JSON.parse(String(init!.body)), q: string = body.query, id = body.variables?.id;
-    const known = id === "ENG-1" || id === "ENG-5";
-    return Response.json({ data: q.includes("description") ? { issue: known ? { identifier: id, title: "Fix login", description: "the login form drops the password", url: "https://linear.app/x", updatedAt: "2026-01-01T00:00:00Z", state: { name: "Todo", type: "unstarted" }, comments: { nodes: [] } } : null }
+    const known = ["ENG-1", "ENG-5", "ENG-6", "ENG-7"].includes(id);
+    return Response.json({ data: q.includes("description") ? { issue: known ? { identifier: id === "ENG-6" ? "ENG-1" : id, title: "Fix login", description: "the login form drops the password", url: "https://linear.app/x", updatedAt: "2026-01-01T00:00:00Z", state: { name: "Todo", type: "unstarted" }, comments: { nodes: [] } } : null }
       : q.includes("issueUpdate") ? { issueUpdate: { success: true } }
       : { issue: { id: `uuid-${id}`, team: { states: { nodes: [{ id: "st-progress", name: "In Progress", type: "started", position: 1 }] } } } } });
   }) as typeof fetch;
@@ -25,37 +30,76 @@ beforeAll(() => {
 afterAll(() => void (globalThis.fetch = real));
 
 // A user's chat (its agent ran a turn: it holds a token), a line's builder on ENG-5 (working, held), the tracker mapped.
-async function rig(factory: object = {}) {
+async function rig(factory: object = {}, permission = "ask") {
   const l = await line("held", factory);
   await l.c.call("secret.set", { name: "DUCKDOCK_LINEAR_KEY", value: "lin_api_x" });
   await l.c.call("tracker.sync", { trackers: { linear: {}, repos: { [originKey(l.p.origin!)!]: { tracker: "linear", team: "ENG" } } } });
-  const ws = await l.c.call<Workspace>("workspace.create", { project: l.p.id, mode: "worktree" });
-  const me = await l.c.call<Session>("session.create", { workspace: ws.id, agent: "claude", permission: "ask", plan: false });
-  await l.c.call("session.send", { session: me.id, text: "hi" });
-  const token = await until(() => l.a.tokens[0] ?? null, 10_000, "the user chat's token");
+  // A chat in project (worktree, or folder outside git) whose agent ran: its token.
+  const chat = async (project: string, mode = "worktree", perm = permission) => {
+    const ws = await l.c.call<Workspace>("workspace.create", { project, mode });
+    const s = await l.c.call<Session>("session.create", { workspace: ws.id, agent: "claude", permission: perm, plan: false });
+    const n = l.a.tokens.length;
+    await l.c.call("session.send", { session: s.id, text: "hi" });
+    return { s, ws, token: await until(() => l.a.tokens[n] ?? null, 10_000, "the chat's token") };
+  };
+  const { s: me, token } = await chat(l.p.id);
   await l.c.call("factory.enqueue", { project: l.p.id, key: "ENG-5", prompt: "ENG-5: do it" });
   await l.reach("ENG-5", "working");
   const lineToken = await until(() => l.a.tokens[1] ?? null, 10_000, "the builder's token");
-  return { ...l, me, token, lineToken };
+  const evs = (id: string) => l.c.call<SessionEvent[]>("session.events", { session: id, since: 0 });
+  return { ...l, me, token, lineToken, chat, evs };
 }
 
-test("session_start: a worktree on the ticket and a chat there, the caller's permission, the approved prompt alone; again: the same workspace", async () => {
-  const { c, a, token, lineToken } = await rig();
+test("session_start: a worktree on the ticket, the caller's permission; the prompt waits for its user's deliver, never sent as the user's", async () => {
+  const { c, a, me, token, evs } = await rig();
   const s = await c.call<Session>("session.start", { token, ticket: "ENG-1", agent: "claude", prompt: "fix it, then open a PR" });
   expect([s.agent, s.permission, s.workspace.mode, s.workspace.branch, s.workspace.label]).toEqual(["claude", "ask", "worktree", "duckdock/eng-1-fix-login", "Fix login"]);
-  await until(() => (a.sends.includes("fix it, then open a PR\n\n(Your ticket is ENG-1: ticket_get reads it.)") ? true : null), 10_000, "the first message");
-  expect(a.sends.some((x) => x.includes("drops the password"))).toBe(false); // the ticket's text is never sent as the user's
-  const again = await c.call<Session>("session.start", { token, ticket: "eng-1", agent: "claude", prompt: "and the tests" });
-  expect([again.workspace.id, again.id === s.id]).toEqual([s.workspace.id, false]);
-  await expect(c.call("session.start", { token, ticket: "ENG-9", agent: "claude", prompt: "x" })).rejects.toThrow("no issue ENG-9");
-  await expect(c.call("session.start", { token, ticket: "ENG-1", agent: "nope", prompt: "x" })).rejects.toThrow("agent must be one of");
-  await expect(c.call("session.start", { token, ticket: "ENG-1", agent: "claude", prompt: " " })).rejects.toThrow("prompt must be");
-  await expect(c.call("session.start", { token: lineToken, ticket: "ENG-1", agent: "claude", prompt: "x" })).rejects.toThrow("a factory line's chat has no chat tools");
-  await expect(c.call("session.start", { token: "nope", ticket: "ENG-1", agent: "claude", prompt: "x" })).rejects.toThrow("invalid token");
+  const text = "fix it, then open a PR\n\n(Your ticket is ENG-1: ticket_get reads it.)";
+  expect((await evs(s.id)).filter((e) => e.type === "message" || e.type === "user").map((e) => e.type === "message" && [e.from, e.text])).toEqual([[me.id, text]]);
+  await Bun.sleep(100);
+  expect(a.sends.some((x) => x.includes("fix it"))).toBe(false); // not until its user delivers it
+  await c.call("session.deliver", { session: s.id, deliver: true });
+  await until(() => (a.sends.some((x) => x.includes(text) && x.startsWith("Message from chat")) ? true : null), 10_000, "the framed delivery");
+  expect(a.sends.some((x) => x.includes("drops the password"))).toBe(false); // the ticket's text never goes as a message
 }, 30_000);
 
-test("session_read: status, the last result, the diffstat, turns and $; an unknown chat and a line's chat refused", async () => {
-  const { c, a, me, token, lineToken } = await rig();
+test("session_start: the same ticket's worktree again, never the line's; at most MAX_STARTS; refusals", async () => {
+  const { c, p, token, lineToken, item, chat } = await rig();
+  const s = await c.call<Session>("session.start", { token, ticket: "ENG-1", agent: "claude", prompt: "a" });
+  expect((await c.call<Session>("session.start", { token, ticket: "eng-1", agent: "claude", prompt: "b" })).workspace.id).toBe(s.workspace.id);
+  // ENG-5 works on the line: its builder's worktree is never handed to a user's chat
+  const builder = (await item("ENG-5")).workspace!;
+  expect(keyOf((await c.call<Workspace[]>("workspace.list", { project: p.id })).find((w) => w.id === builder)!.branch)).toBe("ENG-5"); // it names the key
+  const own = await c.call<Session>("session.start", { token, ticket: "ENG-5", agent: "claude", prompt: "c" });
+  expect(own.workspace.id).not.toBe(builder);
+  expect(own.workspace.mode).toBe("worktree");
+  for (let i = 3; i < MAX_STARTS; i++) await c.call("session.start", { token, ticket: "ENG-1", agent: "claude", prompt: `n${i}` });
+  await expect(c.call("session.start", { token, ticket: "ENG-1", agent: "claude", prompt: "x" })).rejects.toThrow(`this chat has started ${MAX_STARTS} chats already`);
+  const { token: fresh } = await chat(p.id);
+  await expect(c.call("session.start", { token: fresh, ticket: "ENG-9", agent: "claude", prompt: "x" })).rejects.toThrow("no issue ENG-9");
+  await expect(c.call("session.start", { token: fresh, ticket: "ENG-1", agent: "nope", prompt: "x" })).rejects.toThrow("agent must be one of");
+  await expect(c.call("session.start", { token: fresh, ticket: "ENG-1", agent: "claude", prompt: " " })).rejects.toThrow("prompt must be");
+  await expect(c.call("session.start", { token: fresh, ticket: "ENG-1", agent: "claude", prompt: "x".repeat(MAX_MESSAGE + 1) })).rejects.toThrow("prompt too long");
+  await expect(c.call("session.start", { token: lineToken, ticket: "ENG-1", agent: "claude", prompt: "x" })).rejects.toThrow("a factory line's chat has no chat tools");
+  await expect(c.call("session.start", { token: "nope", ticket: "ENG-1", agent: "claude", prompt: "x" })).rejects.toThrow("invalid token");
+  const folder = await c.call<Project>("project.add", { path: await temp() });
+  const { token: plain } = await chat(folder.id, "folder");
+  await expect(c.call("session.start", { token: plain, ticket: "ENG-1", agent: "claude", prompt: "x" })).rejects.toThrow("not a git repo");
+}, 60_000);
+
+test("session_start: a bypass caller's chat is bypass; its prompt is redacted with the caller's secrets", async () => {
+  const { c, p, chat, evs } = await rig({}, "bypass");
+  await c.call("settings.setLocal", { project: p.id, patch: { env: { DEPLOY_KEY: "${secret:DEPLOY}" } } });
+  await c.call("secret.set", { name: "DEPLOY", value: "hunter2-secret-value" });
+  const { token } = await chat(p.id); // started with the secret in its env
+  const s = await c.call<Session>("session.start", { token, ticket: "ENG-1", agent: "claude", prompt: "use hunter2-secret-value" });
+  expect(s.permission).toBe("bypass");
+  const m = (await evs(s.id)).find((e) => e.type === "message") as Extract<SessionEvent, { type: "message" }>;
+  expect(m.text).not.toContain("hunter2-secret-value");
+}, 30_000);
+
+test("session_read: status, the last result, the diffstat, turns and $; an unknown, an archived, another project's chat and a line's caller refused", async () => {
+  const { c, a, p, me, token, lineToken, chat } = await rig();
   const ws = await c.call<Workspace>("workspace.create", { project: me.workspace.projectId, mode: "worktree" });
   const other = await c.call<Session>("session.create", { workspace: ws.id, agent: "claude", permission: "ask", plan: false });
   await c.call("session.send", { session: other.id, text: "work" });
@@ -67,29 +111,61 @@ test("session_read: status, the last result, the diffstat, turns and $; an unkno
   expect(await c.call<Result<"session.read">>("session.read", { token, session: other.id })).toEqual({ id: other.id, title: "work", status: "idle", result: "Added a.txt.", stat: [{ path: "a.txt", added: 2, removed: 0 }], turns: 1, costUsd: 0.25 });
   await expect(c.call("session.read", { token, session: "nope" })).rejects.toThrow("no session nope");
   await expect(c.call("session.read", { token: lineToken, session: other.id })).rejects.toThrow("a factory line's chat has no chat tools");
-}, 30_000);
+  await c.call("workspace.archive", { id: ws.id, force: true });
+  await expect(c.call("session.read", { token, session: other.id })).rejects.toThrow(`no session ${other.id}`);
+  const elsewhere = await c.call<Project>("project.add", { path: await repo() });
+  const { s: there } = await chat(elsewhere.id);
+  await expect(c.call("session.read", { token, session: there.id })).rejects.toThrow("in this chat's project");
+  void p;
+}, 40_000);
 
-test("factory_enqueue: the ticket arrives proposed with its text, waits for the human's go; refused to a line's chat, for an unknown ticket, a key on the line", async () => {
-  const { c, p, token, lineToken, item } = await rig();
+test("factory_enqueue: proposed with its text, from the chat; waits for the human's go; refusals", async () => {
+  const { c, p, token, lineToken, item, chat, home } = await rig();
   expect(await c.call("factory.submit", { token, key: "eng-1", after: ["ENG-5"] })).toEqual({ key: "ENG-1", state: "proposed" });
-  expect(await item("ENG-1")).toMatchObject({ state: "proposed", source: "agent", kind: "code", blockedBy: ["ENG-5"], reason: "no auto rule matches" });
+  expect(await item("ENG-1")).toMatchObject({ state: "proposed", source: "chat", spawnedFrom: "chat hi", kind: "code", blockedBy: ["ENG-5"], reason: "no auto rule matches" });
   expect((await item("ENG-1")).prompt).toContain("the login form drops the password");
   await Bun.sleep(2500); // a tick past it: still at the gate
   expect((await item("ENG-1")).state).toBe("proposed");
   expect(await c.call<FactoryItem>("factory.gate", { project: p.id, key: "ENG-1", verdict: "go" })).toMatchObject({ state: "queued", blocked: true });
   await expect(c.call("factory.submit", { token, key: "ENG-5" })).rejects.toThrow("ENG-5 has been on the line (working)");
+  await expect(c.call("factory.submit", { token, key: "ENG-6" })).rejects.toThrow("the same task is ENG-1 (queued)");
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-7", prompt: "ENG-7: later", blockedBy: ["ENG-1"] });
+  openDb(home).raw.run("UPDATE factory_items SET state = 'dropped' WHERE key = 'ENG-7'");
+  await expect(c.call("factory.submit", { token, key: "ENG-7" })).rejects.toThrow("ENG-7 has been on the line (dropped)");
   await expect(c.call("factory.submit", { token, key: "ENG-9" })).rejects.toThrow("no issue ENG-9");
-  await expect(c.call("factory.submit", { token: lineToken, key: "ENG-9" })).rejects.toThrow("a factory line's chat has no dispatcher tools");
+  await expect(c.call("factory.submit", { token: lineToken, key: "ENG-9" })).rejects.toThrow("a factory line's chat has no chat tools");
+  const bare = await c.call<Project>("project.add", { path: await repo() });
+  await expect(c.call("factory.submit", { token: (await chat(bare.id)).token, key: "ENG-9" })).rejects.toThrow("has no factory settings");
+  const folder = await c.call<Project>("project.add", { path: await temp() });
+  await expect(c.call("factory.submit", { token: (await chat(folder.id, "folder")).token, key: "ENG-9" })).rejects.toThrow("is not a git repo");
   expect(AGENT_METHODS).not.toContain("factory.enqueue"); // the user's own, never an agent's
+}, 40_000);
+
+test("factory_enqueue: after that makes a cycle is refused", async () => {
+  const { c, p, token } = await rig();
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-7", prompt: "ENG-7: later", blockedBy: ["ENG-1"] });
+  await expect(c.call("factory.submit", { token, key: "ENG-1", after: ["ENG-7"] })).rejects.toThrow("blockedBy makes a cycle: ENG-1 → ENG-7 → ENG-1");
 }, 30_000);
 
-test("factory_enqueue: an owner's auto rule for agents lets it go", async () => {
-  const { c, token, item } = await rig({ auto: [{ from: "agent" }] });
-  expect(await c.call("factory.submit", { token, key: "ENG-1" })).toEqual({ key: "ENG-1", state: "queued" });
-  expect((await item("ENG-1")).reason).toBe("go by rule 1"); // it waits for ENG-5's place on the line
-}, 30_000);
+test("factory_enqueue: only a from = chat rule lets it go, within the week cap, not while paused", async () => {
+  const agent = await rig({ auto: [{ from: "agent" }] });
+  expect(await agent.c.call("factory.submit", { token: agent.token, key: "ENG-1" })).toEqual({ key: "ENG-1", state: "proposed" }); // a builder's rule is no chat's
+  await cleanup();
+  const ok = await rig({ auto: [{ from: "chat" }] });
+  expect(await ok.c.call("factory.submit", { token: ok.token, key: "ENG-1" })).toEqual({ key: "ENG-1", state: "queued" });
+  expect((await ok.item("ENG-1")).reason).toBe("go by rule 1"); // it waits for ENG-5's place on the line
+  await cleanup();
+  const capped = await rig({ auto: [{ from: "chat", maxUsd: 5 }], weekUsd: 1 });
+  expect(await capped.c.call("factory.submit", { token: capped.token, key: "ENG-1" })).toEqual({ key: "ENG-1", state: "proposed" });
+  expect((await capped.item("ENG-1")).reason).toBe("week cap ($0 of $1)");
+  await cleanup();
+  const paused = await rig({ auto: [{ from: "chat" }] });
+  openDb(paused.home).setSettings(`factory:${paused.p.id}`, { paused: true });
+  expect(await paused.c.call("factory.submit", { token: paused.token, key: "ENG-1" })).toEqual({ key: "ENG-1", state: "proposed" });
+  expect((await paused.item("ENG-1")).reason).toBe("autopass paused");
+}, 60_000);
 
-test("the user approves session_start and factory_enqueue in the chat, or declines them; session_read is not asked", async () => {
+test("the user approves session_start and factory_enqueue, in each agent, or declines them; session_read is not asked", async () => {
   const events: AdapterEvent[] = [], pending = new Map<string, (d: ApprovalDecision, message?: string) => void>();
   const o = claudeOptions({ cwd: "/x", permission: "ask", emit: (e) => void events.push(e), beforeTool: async () => {}, mcp: { command: "d", args: [], env: {} } }, "claude", pending);
   const signal = new AbortController().signal;
@@ -101,4 +177,14 @@ test("the user approves session_start and factory_enqueue in the chat, or declin
   pending.get("u2")!("deny");
   expect((await start)!.behavior).toBe("deny");
   expect((await enqueue)!.behavior).toBe("deny");
+  // codex asks each as an elicitation, named duckdock.<tool>; opencode asks all but its reads
+  for (const n of ["session_start", "factory_enqueue"]) {
+    const a = approvalOf("mcpServer/elicitation/request", { threadId: "th", turnId: "tu", serverName: "duckdock", mode: "form", message: `Allow the duckdock MCP server to run tool "${n}"?`, requestedSchema: { type: "object", properties: {} }, _meta: { codex_approval_kind: "mcp_tool_call", persist: ["session"], tool_params: {} } });
+    expect(a?.tool).toBe(`duckdock.${n}`);
+    expect(DUCKDOCK_ASK[a!.tool]).toBeDefined();
+  }
+  const rules = opencodeRules("ask").map((r) => `${r.action}:${r.effect}`);
+  expect(rules).toContain("duckdock_session_read:allow");
+  expect(rules.filter((r) => /session_start|factory_enqueue/.test(r))).toEqual([]); // the "*:ask" rule's
+  expect([DUCKDOCK_ASK.duckdock_session_start, DUCKDOCK_ASK.duckdock_factory_enqueue]).toEqual(["ap.sessionStart", "ap.factoryEnqueue"]);
 });

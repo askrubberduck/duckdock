@@ -1711,6 +1711,8 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
 
   return {
     holds: (session: string) => db.sessionOpts(session).factory === true, // a chat the line started
+    // A workspace an item still on the line works in: session.start never puts a user's chat there.
+    busy: (workspace: string) => (raw.query("SELECT state FROM factory_items WHERE workspace = ?").all(workspace) as Row[]).some((r) => !DONE.has(r.state)),
     documents: (session: string) => !!bySession(session) && isDoc(bySession(session)!), // a builder whose result is a document: its MCP server lists factory_result
     onEvent,
     onSession,
@@ -1914,8 +1916,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     // the ticket's own key, its text the prompt; then the owner's rules (autopass). Never queued here by the agent's word.
     // ponytail: a key the line has had is refused, not run again (enqueue's factory_runs move); the user enqueues it.
     async submit(p: Params<"factory.submit">): Promise<Result<"factory.submit">> {
-      const id = sessions.caller(p.token), s = db.get(id)!;
-      if (db.sessionOpts(id).factory) throw new Error("factory_enqueue: a factory line's chat has no dispatcher tools");
+      const s = db.get(sessions.chatCaller(p.token))!;
       const project = s.workspace.projectId, proj = db.project(project)!;
       if (!proj.git) throw new Error(`factory_enqueue: project ${proj.name} is not a git repo`);
       if (!config(project)) throw new Error(`factory_enqueue: project ${proj.name} has no factory settings ([factory] in its settings)`);
@@ -1931,8 +1932,8 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       if (same) throw new Error(`factory_enqueue: the same task is ${same.key} (${same.state})`);
       const now = Date.now();
       raw.transaction(() => {
-        raw.query("INSERT INTO factory_items (project, key, state, prompt, run, source, kind, done, blocked_by, blocked, created_at, updated_at) VALUES (?, ?, 'proposed', ?, 1, 'agent', ?, ?, ?, ?, ?, ?)")
-          .run(project, key, prompt, kind.kind, kind.done, blockers.length ? JSON.stringify(blockers) : null, blockers.length ? 1 : 0, now, now);
+        raw.query("INSERT INTO factory_items (project, key, state, prompt, run, source, spawned_from, kind, done, blocked_by, blocked, created_at, updated_at) VALUES (?, ?, 'proposed', ?, 1, 'chat', ?, ?, ?, ?, ?, ?, ?)")
+          .run(project, key, prompt, `chat ${s.title}`, kind.kind, kind.done, blockers.length ? JSON.stringify(blockers) : null, blockers.length ? 1 : 0, now, now);
         log({ project, key, run: 1 }, null, "proposed", `from chat ${s.title}`);
       })();
       autopass(must(project, key));

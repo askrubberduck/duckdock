@@ -675,7 +675,7 @@ export async function startServer(
     "tracker.call": trackers.call,
     "session.peers": sessions.peers,
     "session.message": sessions.message,
-    "session.start": (p) => sessions.start(p, (key) => trackers.call({ token: p.token, op: "get", args: { key } }) as Promise<TicketView | null>, checkModel),
+    "session.start": (p) => sessions.start(p, (key) => trackers.call({ token: p.token, op: "get", args: { key } }) as Promise<TicketView | null>, line!.busy, checkModel),
     "session.read": sessions.read,
     "factory.submit": line.submit,
     "factory.enqueue": line.enqueue,

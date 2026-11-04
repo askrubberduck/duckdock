@@ -31,7 +31,7 @@ const CHAT_TOOLS = [
   { name: "session_list", description: "List the other chats on this duckdock host: id, title, workspace, branch, status.", inputSchema: { type: "object", properties: {} } },
   { name: "session_message", description: "Send a message to another chat on this host (session: its id from session_list). Its user decides whether that chat's agent gets it; no reply comes back here.", inputSchema: { type: "object", properties: { session: { type: "string" }, text: { type: "string" } }, required: ["session", "text"] } },
   { name: "session_read", description: "Read what another chat on this host did (session: its id from session_list or session_start): status, its last turn's result text, the workspace's diffstat, turns and $. No transcript.", inputSchema: { type: "object", properties: { session: { type: "string" } }, required: ["session"] } },
-  { name: "session_start", description: "Start work on a ticket of this project, as the app's Start work: its workspace (a new worktree unless one has the ticket's branch) and a new chat of agent there, whose first message is prompt. Asks the user first.", inputSchema: {
+  { name: "session_start", description: "Start work on a ticket of this project, as the app's Start work: its workspace (a new worktree unless one has the ticket's branch) and a new chat of agent there; prompt waits in it as your message, for its user to deliver. Up to 5 chats. Asks the user first.", inputSchema: {
     type: "object", required: ["ticket", "agent", "prompt"], properties: { ticket: { type: "string", description: "Ticket key like ENG-123" }, agent: { type: "string", enum: [...AGENTS] },
       prompt: { type: "string", description: "The new chat's first message: what to do. The chat reads the ticket itself" } },
   } },
@@ -211,12 +211,12 @@ export async function main() {
           }
           if (t.name === "session_read") {
             const r = await rpc("session.read", { token, session: a.session });
-            const stat = r.stat.length ? r.stat.map((x: { path: string; added: number; removed: number }) => `  ${x.path} +${x.added} -${x.removed}`).join("\n") : "  no changes";
+            const stat = !r.stat ? "  diff unavailable" : r.stat.length ? r.stat.map((x: { path: string; added: number; removed: number }) => `  ${x.path} +${x.added} -${x.removed}`).join("\n") : "  no changes";
             return ok({ content: [{ type: "text", text: `${PEER_DATA}\n${r.id} [${r.status}] ${r.title}\nTurns: ${r.turns}, $${r.costUsd.toFixed(2)}\nDiffstat:\n${stat}\nLast result:\n${r.result ?? "(none yet)"}` }] });
           }
           if (t.name === "session_start") {
             const s = await rpc("session.start", { token, ticket: a.ticket, agent: a.agent, prompt: a.prompt });
-            return ok({ content: [{ type: "text", text: `Started chat ${s.id} in workspace ${s.workspace.label ?? s.workspace.name}${s.workspace.branch ? ` (branch ${s.workspace.branch})` : ""}; session_read follows it.` }] });
+            return ok({ content: [{ type: "text", text: `Started chat ${s.id} in workspace ${s.workspace.label ?? s.workspace.name}${s.workspace.branch ? ` (branch ${s.workspace.branch})` : ""}. Your prompt waits there for its user to deliver; session_read follows it.` }] });
           }
           if (t.name === "factory_enqueue") {
             const r = await rpc("factory.submit", { token, key: a.key, ...(a.kind !== undefined && { kind: a.kind }), ...(a.after !== undefined && { after: a.after }) });

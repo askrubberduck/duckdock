@@ -30,6 +30,7 @@ import {
   type MovedChat,
   secretNames,
   MAX_MESSAGE,
+  MAX_STARTS,
   MAX_PENDING,
   PLAN_AGENTS,
   ROLE_DENIED_TOOLS,
@@ -1722,6 +1723,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
 
   const api = {
     caller, // factory.verdict's
+    chatCaller, // factory.submit's
     // The chat's pending asks, oldest first: a question's id and questions, or an approval's id and null (the factory's).
     // Redacted as its event was: a question may repeat an earlier secret answer.
     secrets: (id: string) => lives.get(id)?.secrets ?? {}, // the chat's resolved ones, as its events are redacted with
@@ -1733,7 +1735,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     // check: as configure's. link: session.handoff's and fork's; factory: the line's, kept in the chat's own row (its
     // tracker writes are refused, trackers.ts), so it goes with the chat and its id reused later is a new chat.
     async create(p: Params<"session.create">, check: (agent: AgentKind, project: string, model?: string, effort?: string, fast?: boolean, options?: Record<string, string>) => void | Promise<void> = () => {},
-      link?: { handoffFrom?: string; title?: string; factory?: boolean; inspector?: boolean; role?: string; product?: boolean }) {
+      link?: { handoffFrom?: string; title?: string; factory?: boolean; inspector?: boolean; role?: string; product?: boolean; startedBy?: string }) {
       const w = liveWs(p.workspace);
       const { plan, ...opts } = checkSessionOpts(p);
       if (plan && !PLAN_AGENTS.includes(p.agent)) throw new Error(`${p.agent} has no plan mode`);
@@ -1744,7 +1746,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       if (checkImages(p.images).length && p.prompt?.startsWith("/")) throw new Error("a slash command takes no images"); // as send would, after the chat was made
       const id = newId();
       const permission = p.permission ?? settings.defaultPermission(p.agent, w.projectId) ?? "bypass";
-      insert(id, p.agent, permission, w.id, link?.title ?? w.name, null, { ...opts, ...(link?.handoffFrom && { handoffFrom: link.handoffFrom }), ...(link?.factory && { factory: true }), ...(link?.inspector && { inspector: true }), ...(link?.role && { role: link.role }), ...(link?.product && { product: true }) }); // send titles it
+      insert(id, p.agent, permission, w.id, link?.title ?? w.name, null, { ...opts, ...(link?.handoffFrom && { handoffFrom: link.handoffFrom }), ...(link?.factory && { factory: true }), ...(link?.inspector && { inspector: true }), ...(link?.role && { role: link.role }), ...(link?.product && { product: true }), ...(link?.startedBy && { startedBy: link.startedBy }) }); // send titles it
       // A fork's or handoff's chat comes titled, so send's retitle skips it: it labels the workspace as retitle would,
       // unless its source was untitled (still named as its workspace).
       const from = link?.handoffFrom ? db.get(link.handoffFrom) : undefined;
@@ -2062,25 +2064,38 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       const me = chatCaller(p.token);
       return db.list().filter((s) => s.id !== me && !s.workspace.archivedAt).map((s) => ({ id: s.id, title: s.title, workspace: s.workspace.label ?? s.workspace.name, branch: s.workspace.branch, status: s.status }));
     },
-    // session.start (protocol.ts): view reads the ticket as the caller's ticket_get would (trackers.ts call).
-    async start(p: Params<"session.start">, view: (key: string) => Promise<TicketView | null>, check?: (agent: AgentKind, project: string, model?: string, effort?: string, fast?: boolean, options?: Record<string, string>) => void | Promise<void>) {
+    // session.start (protocol.ts): view reads the ticket as the caller's ticket_get would (trackers.ts call); busy: a
+    // workspace an item still on the line works in (factory.ts).
+    async start(p: Params<"session.start">, view: (key: string) => Promise<TicketView | null>, busy: (workspace: string) => boolean = () => false,
+      check?: (agent: AgentKind, project: string, model?: string, effort?: string, fast?: boolean, options?: Record<string, string>) => void | Promise<void>) {
       const from = must(chatCaller(p.token));
       if (!AGENTS.includes(p.agent)) throw new Error(`agent must be one of ${AGENTS.join(", ")}`);
       if (typeof p.ticket !== "string" || !p.ticket.trim()) throw new Error("ticket must be a ticket key, like ENG-123");
       if (typeof p.prompt !== "string" || !p.prompt.trim()) throw new Error("prompt must be a non-empty string");
+      if (p.prompt.length > MAX_MESSAGE) throw new Error(`prompt too long (${p.prompt.length} characters, at most ${MAX_MESSAGE})`);
       const project = from.workspace.projectId;
       if (!db.project(project)?.git) throw new Error("this chat's project is not a git repo: no worktree for the ticket");
+      if (db.list().filter((s) => db.sessionOpts(s.id).startedBy === from.id).length >= MAX_STARTS) throw new Error(`this chat has started ${MAX_STARTS} chats already`);
       const x = (await view(p.ticket.trim()))?.ticket;
       if (!x) throw new Error(`no ticket ${p.ticket.trim()} in this project's tracker`);
-      const w = db.workspaces(project).find((w) => !w.archivedAt && keyOf(w.branch) === x.key)
-        ?? await createWorkspace({ project, mode: "worktree", ...(x.branch ? { branch: x.branch } : { name: ticketSlug(x) }), ...(x.title.trim() && { label: x.title.slice(0, 100) }) });
-      // The approved prompt alone is sent: the ticket's text is untrusted (draftOf), the new agent reads it as data.
-      return api.create({ workspace: w.id, agent: p.agent, permission: from.permission, prompt: `${p.prompt.trim()}\n\n(Your ticket is ${x.key}: ticket_get reads it.)` }, check);
+      // Never the line's: a workspace with a line chat, or one an item still on the line works in. A worktree first.
+      const all = db.list();
+      const line = (w: Workspace) => busy(w.id) || all.some((s) => s.workspace.id === w.id && db.sessionOpts(s.id).factory);
+      const named = db.workspaces(project).filter((w) => !w.archivedAt && keyOf(w.branch) === x.key);
+      const w = named.filter((w) => !line(w)).sort((a, b) => +(b.mode === "worktree") - +(a.mode === "worktree"))[0]
+        ?? await createWorkspace({ project, mode: "worktree", ...(x.branch && !named.some((w) => w.branch === x.branch) ? { branch: x.branch } : { name: ticketSlug(x) }), ...(x.title.trim() && { label: x.title.slice(0, 100) }) });
+      // Nothing is sent as the user's: the prompt waits in the new chat as the caller's message (deliver). Made first,
+      // the chat is returned even if that fails, as handoff's: a retry makes no second one for the same ask.
+      const s = await api.create({ workspace: w.id, agent: p.agent, permission: from.permission }, check, { startedBy: from.id });
+      try {
+        api.message({ token: p.token, session: s.id, text: `${p.prompt.trim()}\n\n(Your ticket is ${x.key}: ticket_get reads it.)` });
+      } catch {}
+      return must(s.id);
     },
     async read(p: Params<"session.read">): Promise<Result<"session.read">> {
-      chatCaller(p.token);
-      const s = peer(p.session);
-      const stat = await workspaceDiff({ id: s.workspace.id }).then((d) => d.stat.map(({ path, added, removed, from }) => ({ path, added, removed, ...(from && { from }) })), () => []);
+      const me = must(chatCaller(p.token)), s = peer(p.session);
+      if (s.workspace.projectId !== me.workspace.projectId) throw new Error(`no session ${p.session} in this chat's project`);
+      const stat = await workspaceDiff({ id: s.workspace.id }).then((d) => d.stat.map(({ path, added, removed, from }) => ({ path, added, removed, ...(from && { from }) })), () => null);
       return { id: s.id, title: s.title, status: s.status, result: db.lastEvent(s.id, "assistant_text")?.text ?? null, stat, turns: db.turns(s.id), costUsd: db.cost(s.id) };
     },
     // Nothing reaches the receiving agent here: the message waits for its user (deliver).
