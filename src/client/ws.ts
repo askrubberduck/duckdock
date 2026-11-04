@@ -2,7 +2,8 @@
 // A dropped socket rejects pending calls (never retried) and reconnects with backoff; what a chat missed
 // meanwhile its store reads again (store.ts).
 import type { Method, Params, Result } from "../protocol.ts";
-import { BUSY, type FromServe, type SshAlias, type SshHost, type ToServe } from "../serve/wire.ts";
+import { BUSY, type FromServe, type Issued, PROTOCOL, REVOKED, type SshAlias, type SshHost, type ToServe } from "../serve/wire.ts";
+import type { Device } from "../serve/devices.ts";
 import type { CheckStep } from "./deploy.ts";
 import { t } from "../i18n/index.ts";
 import type { Slot } from "./models.ts";
@@ -33,7 +34,9 @@ export const offline = () => Object.assign(new Error(t("bar.offline")), { offlin
 
 export const wsLimits = { retryMs: 250 }; // the reconnect backoff's start
 
-export function createWsClient(url: string) {
+// remote: serve --remote's socket, a paired device's (its token as the subprotocol); revoked: its device was revoked,
+// no more retries; paired: whether the token still pairs, asked when a connection attempt fails.
+export function createWsClient(url: string, remote?: { token: string; revoked: () => void; paired: () => Promise<boolean> }) {
   let sock: WebSocket | null = null;
   let hosts: HostState[] = [];
   let id = 0;
@@ -82,11 +85,16 @@ export function createWsClient(url: string) {
 
   const open = () =>
     new Promise<void>((res, rej) => {
-      const ws = new WebSocket(url);
+      const ws = new WebSocket(url, remote && [PROTOCOL, remote.token]);
       ws.onmessage = onMessage;
       ws.onopen = () => ((sock = ws), (upAt = Date.now()), res());
       ws.onclose = (e) => {
-        if (sock !== ws) return rej(new Error(`cannot connect to ${url}`));
+        if (sock !== ws) {
+          // A refused upgrade reaches the page as a bare 1006, the same as the Mac being away: a device revoked while its
+          // socket was down (a suspended PWA) asks whether it still pairs, else it would retry into a 403 forever.
+          if (remote) void remote.paired().then((ok) => !ok && !stopped && ((stopped = true), remote.revoked()), () => {});
+          return rej(new Error(`cannot connect to ${url}`));
+        }
         sock = null;
         for (const p of pending.values()) p.rej(offline());
         pending.clear();
@@ -94,6 +102,7 @@ export function createWsClient(url: string) {
         ptys.clear();
         hosts = hosts.map((h) => ({ ...h, connected: false }));
         emit({ type: "hosts" });
+        if (remote && e.code === REVOKED.code) return void ((stopped = true), remote.revoked());
         if (e.code === BUSY.code && ++refused >= 3) {
           stopped = true; // retrying would only be refused again; reconnect() tries again
           refused = 0;
@@ -187,6 +196,12 @@ export function createWsClient(url: string) {
       test: (tracker: Tracker): Promise<{ user: string }> => rpc({ op: "trackers.test", tracker }),
       list: (origin?: string, refresh?: boolean): Promise<TicketList> => rpc({ op: "tickets.list", origin, refresh }),
       view: (key: string, origin?: string, refresh?: boolean): Promise<TicketView> => rpc({ op: "ticket.view", key, origin, refresh }),
+    },
+    // serve --remote's paired devices (Settings › Devices).
+    devices: {
+      pair: (name: string): Promise<Issued> => rpc({ op: "devices.pair", name }),
+      list: (): Promise<Device[]> => rpc({ op: "devices.list" }),
+      revoke: (device: string): Promise<unknown> => rpc({ op: "devices.revoke", device }),
     },
     reconnect,
     connected: () => sock !== null,

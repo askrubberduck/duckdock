@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { more, until } from "../test-hostd.ts";
 import { CODE_MS, openDevices } from "./devices.ts";
-import { REVOKED } from "./remote.ts";
+import { REVOKED } from "./wire.ts";
 
 const MAIN = join(import.meta.dir, "../main.ts");
 const home = await mkdtemp(join(tmpdir(), "dd-remote-"));
@@ -107,6 +107,20 @@ test("pairing: one try per code, five minutes, the login recorded", async () => 
   expect(devices.issue("x")).toMatch(/^[A-HJKMNP-Z2-9]{8}$/);
 });
 
+test("GET /pair: the node, the login asking, whether it may pair, whether its token still pairs", async () => {
+  const ask = (h: Record<string, string> = {}) => fetch(`${base}/pair`, { headers: { "Tailscale-User-Login": LOGIN, ...h } });
+  expect((await ask({ "Tailscale-User-Login": "" })).status).toBe(403); // no tailnet login: the screen says so
+  expect(await (await ask()).json()).toEqual({ node: "mac", login: LOGIN, owner: true, paired: false });
+  expect((await (await ask({ "Tailscale-User-Login": "guest@example.com" })).json()).owner).toBe(false);
+  const { device, token, name } = (await paired("phone")) as { device: string; token: string; name: string };
+  expect(name).toBe("phone"); // the paired screen names it
+  expect((await (await ask({ Authorization: `Bearer ${token}` })).json()).paired).toBe(true);
+  expect((await (await ask({ Authorization: `Bearer ${token}`, "Tailscale-User-Login": "guest@example.com" })).json()).paired).toBe(false); // another login's
+  devices.revoke(device);
+  expect((await (await ask({ Authorization: `Bearer ${token}` })).json()).paired).toBe(false);
+  expect(devices.list().some((d) => d.id === device)).toBe(false);
+});
+
 test("allowlist: hostd methods and serve ops off it are refused, rights never raised", async () => {
   const { token } = await paired();
   const c = await connect(token);
@@ -120,6 +134,12 @@ test("allowlist: hostd methods and serve ops off it are refused, rights never ra
   await refused({ op: "host.add", alias: "x" });
   await refused({ op: "trackers.set", patch: {} });
   await refused({ op: "url.open", url: "https://example.com" });
+  // Pairing and revoking are the Mac's (Settings › Devices): a device can neither mint a code nor list or revoke devices.
+  const before = devices.list().length;
+  await refused({ op: "devices.pair", name: "evil" });
+  await refused({ op: "devices.list" });
+  await refused({ op: "devices.revoke", device: devices.list()[0]!.id });
+  expect(devices.list().length).toBe(before);
   await refused({ op: "call", host: "local", method: "session.configure", params: { session: "s1", model: "opus" } });
   await refused({ op: "call", host: "local", method: "workspace.git", params: { id: "a3f9", op: "abort" } });
   await refused({ op: "call", host: "local", method: "tracker.sync", params: {} });

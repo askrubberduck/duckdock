@@ -27,6 +27,8 @@ import { Seg, type MenuItems } from "./ui/menu.tsx";
 import { Confirm, ConfirmDialog, Empty, IconButton, Switch } from "./ui/ui.tsx";
 import { kbd, keyChar } from "./keys.ts";
 import { checkState, CheckList, cmdOf, formErrors, formOf, HostForm, useCheck } from "./hostform.tsx";
+import { DevicesPage } from "./devices.tsx";
+import { isRemote } from "./tauri.ts";
 
 export interface Prefs {
   fontSize: number;
@@ -908,12 +910,14 @@ export function ConnectionPage({ client, host }: { client: WsClient; host: strin
   );
 }
 
-const APP_PAGES = ["general", "appearance", "notifications", "models", "editor", "trackers"] as const;
+const APP_PAGES = ["general", "appearance", "notifications", "models", "editor", "trackers", "devices"] as const;
 const HOST_PAGES = ["connection", "agents", "env", "git", "advanced"] as const;
 type PageK = (typeof APP_PAGES)[number] | (typeof HOST_PAGES)[number];
+// A paired phone pairs and revokes no device (serve --remote refuses devices.*): no Devices there.
+const appPages = APP_PAGES.filter((k) => k !== "devices" || !isRemote);
 // The deep-link vocabulary main.tsx uses: a page, or a project's.
 export type SettingsTab = PageK | "project";
-const ICON = { general: "settings", appearance: "sparkles", notifications: "bell", models: "listChecks", editor: "pencil", trackers: "plug", connection: "plug", agents: "terminal", env: "key", git: "file", advanced: "wrench" } as const;
+const ICON = { general: "settings", appearance: "sparkles", notifications: "bell", models: "listChecks", editor: "pencil", trackers: "plug", devices: "phone", connection: "plug", agents: "terminal", env: "key", git: "file", advanced: "wrench" } as const;
 const pageTitle = (k: PageK) => t(`settings.page.${k}`);
 // Search terms per page beyond its title: its field labels, in the current language.
 const TERMS: Record<PageK, () => string[]> = {
@@ -923,6 +927,7 @@ const TERMS: Record<PageK, () => string[]> = {
   models: () => [t("loadout.title"), "model loadout slot effort fast", t("models.effort"), t("models.fast")],
   editor: () => [t("settings.app.openWith"), t("settings.app.customCommand"), "vs code zed"],
   trackers: () => ["linear jira atlassian ticket issue token api key agents mcp relay sync repo repository project team filter", t("trackers.test"), t("trackers.agents"), t("trackers.repos")],
+  devices: () => ["phone iphone ipad tailscale tailnet remote pair qr code token revoke", t("devices.add"), t("devices.paired"), t("devices.revoke")],
   connection: () => ["ssh ssh_config hostname host user port identity key agent ssh-agent jump proxyjump bastion check expert remote binary", t("host.sec.address"), t("host.sec.auth"), t("host.sec.route"), t("host.f.key"), t("host.f.jump"), t("host.check.title"), t("host.ex.bin")],
   agents: () => [AGENTS.join(" "), "github gh git", t("settings.plan"), "plan mode", t("agents.signin"), t("agents.cli"), t("agents.api"), "api key login usage limit plan balance credits", t("usage.title"), t("agents.executable"), t("agents.advTitle"), "proxy base url home CLAUDE_CONFIG_DIR CODEX_HOME", t("settings.agents.defaultPermission"), "settings.json config.toml"],
   env: () => ["environment variables PATH secret token key password", t("settings.tab.secrets"), t("settings.secrets.value")],
@@ -1009,7 +1014,7 @@ export function Settings({ client, tickets, init, close, login, install, addHost
   useEffect(() => void (gone && dirty && notify(t("settings.lost"), "error")), [gone]); // its page unmounted with the draft
   // Every page of every host, for search; a pick switches the host.
   const all: { page: Page; host: string; agent?: AgentKind; path: string; terms: string }[] = [
-    ...APP_PAGES.map((k) => ({ page: { k } as Page, host, path: pageTitle(k), terms: TERMS[k]().join(" ") })),
+    ...appPages.map((k) => ({ page: { k } as Page, host, path: pageTitle(k), terms: TERMS[k]().join(" ") })),
     ...state.hosts.flatMap((x) => [
       ...AGENTS.map((a) => ({ page: { k: "agents" } as Page, host: x.name, agent: a, path: `${x.name} › ${pageTitle("agents")} › ${a}`, terms: TERMS.agents().join(" ") })),
       ...HOST_PAGES.filter((k) => k !== "agents" && (k !== "connection" || x.name !== "local")).map((k) => ({ page: { k } as Page, host: x.name, path: `${x.name} › ${pageTitle(k)}`, terms: TERMS[k]().join(" ") })),
@@ -1043,7 +1048,7 @@ export function Settings({ client, tickets, init, close, login, install, addHost
         ) : (
           <>
             <div className="nav-group">{t("settings.group.personal")}</div>
-            {APP_PAGES.map(item)}
+            {appPages.map(item)}
             <div className="nav-group">{t("settings.group.hosts")}</div>
             {state.hosts.map((x) => [
               <button key={x.name} className="ghost nav-item nav-host" aria-expanded={open.has(x.name)} onClick={() => toggle(x.name)}>
@@ -1072,6 +1077,7 @@ export function Settings({ client, tickets, init, close, login, install, addHost
             {page.k === "appearance" && <AppearancePage />}
             {page.k === "editor" && <EditorPage />}
             {page.k === "trackers" && <TrackersPage api={tickets} />}
+            {page.k === "devices" && <DevicesPage api={client.devices} />}
             {page.k === "models" && <Loadout call={(...x) => client.call(...x)} host={host} setup={(a) => go({ k: "agents" }, host, a)} />}
             {hostPage && (gone ? <div className="dim">{t("settings.gone")}</div> : page.k === "connection" ? <ConnectionPage key={host} client={client} host={host} /> : (
               <fieldset className="host-page" disabled={!h!.connected} key={host}>

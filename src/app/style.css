@@ -1064,3 +1064,36 @@ button.alias[aria-selected="true"] { background-color: var(--selected); }
 .ecard .find .what { color: var(--fg); }
 .ecard .find .loc { color: var(--accent-text); font-size: var(--text-2xs); }
 .lane-tag.fixed { color: var(--ok); } .lane-tag.open { color: var(--accent-text); } .lane-tag.declined { color: var(--fg-muted); }
+/* Settings › Devices (devices.tsx): the pending code beside its QR; the QR stays black on white in both themes */
+.pair-card.on { border-color: var(--accent); background: var(--accent-soft); }
+.pair { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-4); align-items: center; }
+.pair p { margin: 0 0 var(--sp-2); }
+.qr { width: 150px; height: 150px; border-radius: var(--r-md); background: #fff; fill: #111; }
+.pair-text { display: grid; justify-items: start; gap: var(--sp-0-5); min-width: 0; }
+.pair-addr { overflow-wrap: anywhere; margin-bottom: var(--sp-2); }
+.pair-code { font-size: 30px; font-weight: 600; letter-spacing: .12em; margin-bottom: var(--sp-1); }
+.pair-card .row-actions input { width: 140px; margin-left: var(--sp-1); }
+.device-row .grow { min-width: 0; }
+
+/* The phone's pairing screen (pair.tsx): a column, the action at the bottom within the thumb's reach */
+.pair-screen { display: flex; flex-direction: column; min-height: 100dvh; max-width: 480px; margin: 0 auto; padding: var(--sp-8) var(--sp-4) 0; font-size: 15px; }
+.pair-screen main { flex: 1; display: grid; align-content: start; gap: var(--sp-4); }
+.pair-hero { display: grid; justify-items: center; gap: var(--sp-2); text-align: center; }
+.pair-hero h2 { margin: 0; font-size: 22px; font-weight: 600; }
+.pair-hero p { margin: 0; max-width: 34ch; }
+.pair-badge { display: grid; place-items: center; width: 56px; height: 56px; border-radius: var(--r-full); }
+.pair-badge.ok { color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); }
+.pair-badge.err { color: var(--err); background: var(--err-soft); }
+.pair-badge .icon { width: 28px; height: 28px; }
+.pair-entry { position: relative; display: block; }
+.pair-entry input { position: absolute; inset: 0; width: 100%; opacity: 0; font-size: 16px; } /* 16px: Safari does not zoom */
+.pair-cells { display: flex; justify-content: center; gap: var(--sp-1-5); }
+.pair-cells b { display: grid; place-items: center; width: 36px; height: 48px; border: 1px solid var(--border-strong); border-radius: var(--r-md); background: var(--surface-1); font: 600 22px/1 var(--font-mono); }
+.pair-cells b.cur { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.pair-cells i { width: var(--sp-2); }
+.pair-dim { opacity: .5; }
+.pair-kv { display: grid; grid-template-columns: auto 1fr; gap: var(--sp-1) var(--sp-4); margin: 0; padding: var(--sp-3) var(--sp-4); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface-2); }
+.pair-kv dt { color: var(--fg-muted); }
+.pair-kv dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+.pair-dock { display: grid; gap: var(--sp-2); padding: var(--sp-4) 0 max(var(--sp-4), env(safe-area-inset-bottom)); text-align: center; }
+.pair-dock button { min-height: 44px; width: 100%; justify-content: center; }

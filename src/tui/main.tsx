@@ -24,6 +24,7 @@ import { nowStep, openTodos, pagerCmd, TODO_GLYPH, todoCount } from "../client/s
 import { detailId, detailsOf, runningOf, strip, type RunLine } from "../client/running.ts";
 import { LABS, lastFile, PREFS, readBell, readLabs, readLoadout, readOpenLinks, readTrackers, TRACKERS, watchLoadout, writeLinks, writeLoadout } from "../client/prefs.ts";
 import { openState } from "../client/state.ts";
+import { type Devices, node, openDevices } from "../serve/devices.ts";
 import { synced } from "./synced.ts";
 import { briefOf, chatLane, hasPr, usePolled } from "../client/ticket-lane.ts";
 import { CardLine, needText, PinLine, PlanLine, TaskBox } from "./lane.tsx";
@@ -54,6 +55,8 @@ procStats.onLost = () => {}; // stderr would garble the screen; procStats.polled
 // tui.test only: F12 stalls the key queue (queue), blocks the JS loop for 10 s (loop) or for 5 s while suspended with the tty raw, as a pager has it (away).
 const STALL = process.env.DUCKDOCK_TEST_STALL;
 const NEW = () => t("tui.new");
+let devs: Devices | undefined; // remote.db (/devices), opened on first use
+const remoteDevices = () => (devs ??= openDevices());
 
 // The workspaces list; the main view's: the composer (a chat tab), the changes' file list, the scripts' list, or the
 // main view showing a list's row (enter: a workspace's info, a script's log).
@@ -67,7 +70,7 @@ type FormPop = { k: "form"; kind: "new" | "import"; values: Record<string, strin
 // (p: the project's trust mode), tickets (T: a new workspace from one).
 // up: the popup this one was opened from (a menu's row, a tasks' x): esc goes back to it, its query and row kept.
 type Pop = ({ up?: Pop } & (
-  | { k: "menu"; kind: "palette" | "help" | "log" | "models" | "add" | "checks" | "host" | "usage" | "todos" | "trust" | "turns" | "tickets" | "factory" | "labs"; q: string; idx: number; sel?: string; back?: FormPop; host?: string; project?: string; how?: "tab" | "workspace" | "reset" }
+  | { k: "menu"; kind: "palette" | "help" | "log" | "models" | "add" | "checks" | "host" | "usage" | "todos" | "trust" | "turns" | "tickets" | "factory" | "labs" | "devices"; q: string; idx: number; sel?: string; back?: FormPop; host?: string; project?: string; how?: "tab" | "workspace" | "reset" }
   // One letter picks (see letter); a yes/no question is the lone option y, with no hint. by: the letter that opened it.
   // doc: markdown shown above it (a delivered factory document, a ticket), ↑/↓ scroll it; note: the line over it
   // (default: the factory's). title: the popup's, in place of confirm. ask, dispute, verdict: a line item's open
@@ -1414,6 +1417,21 @@ function App({ client }: { client: Client }) {
     return [{ left: t("labs.note"), right: "", fg: C.dim, keep: true }, ...LABS.map((id): Item => ({ left: t(`labs.${id}`), right: t(on.includes(id) ? "tui.on" : "tui.off"), keep: true,
       run: () => (writeLinks({ labs: on.includes(id) ? on.filter((x) => x !== id) : [...on, id] }), setPop((m) => m && { ...m })) }))];
   }
+  // /devices: serve --remote's paired devices (devices.ts, on this machine, as `duckdock remote`): pair one (a name, then
+  // its code and the address as text), and each device with its last seen; enter on one asks to revoke it.
+  function devicesItems(): Item[] {
+    let list: ReturnType<Devices["list"]>;
+    try { list = remoteDevices().list(); } catch (e) { return [{ left: String((e as Error)?.message ?? e), right: "", fg: C.err }]; } // remote.db unreadable: say so, not crash the render
+    const pair = (name: string) => {
+      const code = remoteDevices().issue(name.trim().slice(0, 64) || "device"), { origin, login } = node();
+      setPop({ k: "choose", at: Date.now(), title: t("devices.add"), hint: t("tui.devicesClose"), opts: {},
+        text: [t("tui.pairCode", { code: `${code.slice(0, 4)}-${code.slice(4)}` }), origin ? t("tui.pairAt", { origin, login: login ?? "" }) : t("devices.noAddress")].join("\n") });
+    };
+    return [{ left: `+ ${t("devices.add")}`, right: "", keep: true, run: () => setPop((m) => ({ k: "rename", text: t("devices.name"), q: "iPhone", up: m ?? undefined, save: async (v) => pair(v) })) },
+      ...(list.length ? list.map((d): Item => ({ left: `${d.name}  ${d.login}`, right: d.seen ? t("devices.seen", { ago: ago(Date.now() - d.seen) }) : t("devices.never"), keep: true,
+        run: () => setPop((m) => ({ k: "choose", at: Date.now(), up: m ?? undefined, text: t("devices.revokeQ", { name: d.name }), opts: { y: () => (remoteDevices().revoke(d.id), setPop({ k: "menu", kind: "devices", q: "", idx: 0 })) } })) }))
+        : [{ left: t("devices.none"), right: "", fg: C.dim }])];
+  }
   function factoryItems(): Item[] {
     const rows = Object.entries(fac).filter(([h]) => connectedHosts().includes(h)).flatMap(([host, r]) => {
       const ids = [...new Set([...Object.keys(r.configured), ...r.items.map((i) => i.project), ...r.halted])];
@@ -1527,6 +1545,7 @@ function App({ client }: { client: Client }) {
     deliver: () => resolveMsg(true),
     factory: () => setPop({ k: "menu", kind: "factory", q: "", idx: 0 }),
     labs: () => setPop({ k: "menu", kind: "labs", q: "", idx: 1 }),
+    devices: () => setPop({ k: "menu", kind: "devices", q: "", idx: 0 }),
     discard: () => resolveMsg(false),
     usage: () => (cur ? setPop({ k: "menu", kind: "usage", q: "", idx: 0 }) : false),
     todos: () => (cur ? setPop({ k: "menu", kind: "todos", q: "", idx: 0 }) : false),
@@ -1750,7 +1769,7 @@ function App({ client }: { client: Client }) {
   }
   const menuItems = (m: Extract<Pop, { k: "menu" }>): Item[] => m.kind === "add" ? dirItems(m) : m.kind === "palette" ? paletteItems(m.q)
     : (m.kind === "help" ? helpItems() : m.kind === "models" ? modelItems(m.back) : m.kind === "checks" ? checkItems() : m.kind === "host" ? hostItems(m.host!)
-      : m.kind === "usage" ? usageItems() : m.kind === "todos" ? todoItems() : m.kind === "turns" ? turnItems(m.how!) : m.kind === "trust" ? trustItems(m.host!, m.project!) : m.kind === "tickets" ? ticketItems(m.host!, m.project!) : m.kind === "factory" ? factoryItems() : m.kind === "labs" ? labsItems() : activity.map((a) => ({ left: a, right: "" })))
+      : m.kind === "usage" ? usageItems() : m.kind === "todos" ? todoItems() : m.kind === "turns" ? turnItems(m.how!) : m.kind === "trust" ? trustItems(m.host!, m.project!) : m.kind === "tickets" ? ticketItems(m.host!, m.project!) : m.kind === "factory" ? factoryItems() : m.kind === "labs" ? labsItems() : m.kind === "devices" ? devicesItems() : activity.map((a) => ({ left: a, right: "" })))
       .filter((x) => fuzzy(m.q.toLowerCase(), `${x.left} ${x.right}`.toLowerCase()));
   // /factory: the row shown selected is held by its id from the first render it appears in (opened, filtered, loaded).
   useEffect(() => {
@@ -1807,7 +1826,7 @@ function App({ client }: { client: Client }) {
     }
     if (pop.k === "rename") {
       if (id === "escape") popBack(pop);
-      else if (id === "return") run(pop.save(pop.q).then(() => setPop(null)));
+      else if (id === "return") run(pop.save(pop.q).then(() => setPop((m) => (m === pop ? null : m)))); // a save that opened another popup keeps it
       else return false; // the input's
       return true;
     }
@@ -2333,7 +2352,7 @@ function App({ client }: { client: Client }) {
   title = `${head}${title}`;
 
   // Popup.
-  const popRows = (text: string) => 3 + Math.ceil(width(text) / Math.max(1, Math.min(cols - 4, 72) - 2)); // a 72-wide confirm's
+  const popRows = (text: string) => 3 + text.split("\n").reduce((n, l) => n + Math.ceil(width(l) / Math.max(1, Math.min(cols - 4, 72) - 2)), 0); // a 72-wide confirm's, by line
   let popup: ReactNode = null;
   let keysHint: string | null = null;
   const popName = (p: Pop): string => {
@@ -2344,7 +2363,7 @@ function App({ client }: { client: Client }) {
       : p.kind === "add" ? t("modal.addProject") : p.kind === "palette" ? t("tui.paletteTitle") : p.kind === "checks" ? `${t("pr.checks")} · #${prView?.n}`
       : p.kind === "host" ? t("tui.hostTitle", { host: p.host! }) : p.kind === "usage" && cur ? t("tui.usageTitle", { agent: cur.session.agent, host: cur.host.name })
       : p.kind === "todos" ? `${t("todos.title")}${cur?.session.todos?.length ? ` ${todoCount(cur.session.todos).done}/${cur.session.todos.length}` : ""}`
-      : p.kind === "trust" ? t("tui.trust", { name: findProject(p.host!, p.project!)?.name ?? "" }) : p.kind === "tickets" ? t("tui.ticketsTitle") : p.kind === "factory" ? t("factory.title") : p.kind === "labs" ? t("labs.title")
+      : p.kind === "trust" ? t("tui.trust", { name: findProject(p.host!, p.project!)?.name ?? "" }) : p.kind === "tickets" ? t("tui.ticketsTitle") : p.kind === "factory" ? t("factory.title") : p.kind === "labs" ? t("labs.title") : p.kind === "devices" ? t("settings.page.devices")
       : p.kind === "turns" ? t(p.how === "reset" ? "fork.reset" : p.how === "workspace" ? "fork.workspace" : "fork.tab") : t("tui.k.log");
   };
   // A nested popup's title: its path, "palette › host · local" (Popup cuts it from the left).

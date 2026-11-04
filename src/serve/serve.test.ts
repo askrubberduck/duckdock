@@ -10,6 +10,7 @@ import type { ClientUpdate } from "../client/types.ts";
 import { loginCmd } from "../client/native.ts";
 import { createWsClient, wsLimits } from "../client/ws.ts";
 import { BUSY } from "./wire.ts";
+import { CODE_MS, openDevices } from "./devices.ts";
 import { more, until } from "../test-hostd.ts";
 import { type SessionEvent, VERSION } from "../protocol.ts";
 
@@ -112,6 +113,23 @@ test("ws client: a socket accepted then closed at once counts as a failed attemp
   });
   flaky.stop(true);
   expect(opens).toBeLessThanOrEqual(3); // at 0, 25 and 75 ms (25, 50 apart) in 150 ms; without the backoff ~6
+});
+
+test("ws client (remote): an upgrade refused (a device revoked while its socket was down) stops once /pair says no", async () => {
+  const refusing = Bun.serve({ port: 0, fetch: () => new Response("forbidden", { status: 403 }) }); // what the page sees: 1006
+  const url = `ws://127.0.0.1:${refusing.port}/ws`;
+  let pairs = true, revoked = 0, asked = 0;
+  const c = createWsClient(url, { token: "tok", revoked: () => void revoked++, paired: async () => (asked++, pairs) });
+  clients.push(c);
+  await c.ready.catch(() => void c.reconnect()); // as main.tsx: keep retrying
+  await until(() => asked >= 2, 5000, "the question again"); // the Mac away, the token fine: it keeps trying
+  expect(revoked).toBe(0);
+  pairs = false;
+  await until(() => revoked, 5000, "the stop");
+  const n = asked;
+  await Bun.sleep(600);
+  expect([revoked, asked]).toEqual([1, n]); // stopped: no more tries, revoked once
+  refusing.stop(true);
 });
 
 test("serve ignores non-object frames and bad pty input", async () => {
@@ -436,6 +454,27 @@ test("trackers: set lands in trackers.json (0600), get and set answer without se
     const l = await c.tickets.list("git@github.com:me/demo.git");
     expect(l.tickets.map((x) => x.key)).toContain("ENG-142");
     expect((await c.tickets.view("ENG-142")).ticket.title).toBe("Fix the login redirect loop");
+  } finally {
+    c.disconnect();
+  }
+});
+
+test("devices (Settings › Devices): a code, the paired list, revoke, in remote.db beside the prefs", async () => {
+  const c = await connect(s.url);
+  try {
+    const db = openDevices(join(home, "duckdock-mock"));
+    expect(await c.devices.list()).toEqual([]);
+    const at = Date.now(), a = await c.devices.pair("  iPhone  ");
+    expect(a.code).toMatch(/^[A-HJKMNP-Z2-9]{8}$/);
+    expect(a.expires).toBeGreaterThanOrEqual(at + CODE_MS);
+    expect(db.pair(a.code, "me@x")!.name).toBe("iPhone"); // as the phone would, through serve --remote
+    expect(db.pair((await c.devices.pair("")).code, "me@x")!.name).toBe("device");
+    const list = await c.devices.list(), d = list.find((x) => x.name === "iPhone"), e = list.find((x) => x.name === "device");
+    expect(d).toMatchObject({ login: "me@x", seen: null });
+    await expect(c.devices.revoke("nope")).rejects.toThrow("no device nope");
+    await c.devices.revoke(d!.id);
+    expect([(await c.devices.list()).map((x) => x.id), db.valid(d!.id)]).toEqual([[e!.id], false]);
+    db.close();
   } finally {
     c.disconnect();
   }
