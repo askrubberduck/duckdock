@@ -25,6 +25,13 @@ export function groups(hosts: HostState[], only?: string | null): Group[] {
   return [...m.values()];
 }
 
+// The order projects were dragged into (Group keys, the app's prefs().projOrder); the rest after, in their own order.
+export function inProjOrder<T>(xs: T[], keyOf: (x: T) => string, order: string[] = []): T[] {
+  const at = (x: T) => order.indexOf(keyOf(x)) + 1 || order.length + 1;
+  return [...xs].sort((a, b) => at(a) - at(b));
+}
+export const hostProjects = (h: HostState, order?: string[]) => inProjOrder(h.projects, (p) => groupKey(h.name, p), order);
+
 // A group's workspaces from every host, in host order, each host's oldest first (hostd lists them by creation): an order
 // activity never changes, so ⌘1…9 keep their targets.
 export const groupWss = (g: Group) => g.on.flatMap(({ h, p }) => h.workspaces.filter((w) => w.projectId === p.id).map((w) => ({ h, p, w })));

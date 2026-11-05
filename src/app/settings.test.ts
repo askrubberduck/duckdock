@@ -2,7 +2,9 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { merge } from "../hostd/settings.ts";
-import { diffPatch, facOf, factoryNext, patch, prune } from "./settings.tsx";
+import { diffPatch, facOf, factoryNext, navProjects, patch, prune, setPrefs } from "./settings.tsx";
+import { groups, inProjOrder } from "../client/sidebar.ts";
+import type { HostState } from "../client/types.ts";
 
 test("diffPatch + prune: the patch merges the old settings into the edited ones", () => {
   const old = { env: { A: "1", B: "2" }, scripts: { setup: "x", run: { dev: { command: "d", default: true } } }, files: ["a"] };
@@ -32,4 +34,16 @@ test("every Settings section title is in sentence case, en and ru", async () => 
   const keys = [...src.matchAll(/<Sec id="\w+" title=\{t\("([\w.]+)"|<summary><b>\{t\("([\w.]+)"/g)].map((m) => (m[1] ?? m[2]) as keyof typeof en);
   expect(keys.length).toBeGreaterThan(15);
   for (const k of keys) for (const s of [en[k], ru[k]]) expect([k, s[0]]).toEqual([k, s[0]!.toUpperCase()]);
+});
+
+test("the settings nav lists a host's projects in the sidebar's dragged order, the undragged after in host order", () => {
+  const p = (id: string, origin?: string) => ({ id, name: id, path: `/r/${id}`, git: !!origin, origin });
+  const h = { name: "box", projects: [p("a"), p("b", "git@github.com:x/b.git"), p("c"), p("d")] } as unknown as HostState;
+  const [a, b, c, d] = groups([h]).map((g) => g.key);
+  setPrefs({ projOrder: [c!, "gone", b!] });
+  expect(navProjects(h).map((x) => x.id)).toEqual(["c", "b", "a", "d"]);
+  expect(inProjOrder(groups([h]), (g) => g.key, [c!, "gone", b!]).map((g) => g.name)).toEqual(["c", "b", "a", "d"]); // main.tsx's sidebar
+  setPrefs({ projOrder: [d!, a!] });
+  expect(navProjects(h).map((x) => x.id)).toEqual(["d", "a", "b", "c"]);
+  setPrefs({ projOrder: undefined });
 });

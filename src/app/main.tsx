@@ -37,7 +37,7 @@ import { ALT, approvalKey, imeKey, isMod, kbd, keyOf, MAC, MOD, SHIFT } from "./
 import { copy, endpoint, invoke, isRemote, tauri } from "./tauri.ts";
 import { notices, shown as shownNotices } from "./notices.ts";
 import { Term } from "./term.tsx";
-import { addToHost, currentHost, everywhere, groups, groupWss, landing, liveKey, needsYou, prune, placeOf, urgentChat, waitingOf, type Group, type Place, type UserGroup } from "../client/sidebar.ts";
+import { addToHost, currentHost, everywhere, groups, groupWss, inProjOrder, landing, liveKey, needsYou, prune, placeOf, urgentChat, waitingOf, type Group, type Place, type UserGroup } from "../client/sidebar.ts";
 import type { Op } from "../client/journal.ts";
 import { putDraft, useDrafts } from "./drafts.ts";
 import { dismissLost, lostOf, shelf, shelfOp, startShared } from "./shared.ts";
@@ -833,8 +833,7 @@ function App({ client }: { client: Client }) {
     { id: "effort", key: "?", label: t("cmd.cycleEffort"), run: cycleEffort, off: !wsRow || (!composing && !cur) },
   ]);
   const cmd = (id: string) => cmds.find((c) => c.id === id)!;
-  const projOrder = prefs().projOrder ?? [], projAt = (k: string) => projOrder.indexOf(k) + 1 || projOrder.length + 1;
-  const side = groups(state.hosts, curHost).sort((a, b) => projAt(a.key) - projAt(b.key)), needs = needsYou(state.hosts, curHost);
+  const side = inProjOrder(groups(state.hosts, curHost), (g) => g.key, prefs().projOrder), needs = needsYou(state.hosts, curHost);
   const working = overlay?.k === "work", workN = workCards(state.hosts, state.prs, state.tickets).filter((c) => c.column === "needs").length;
   // Other hosts' asking or failed chats: the switcher's pill, a line per host in Needs you and the status bar.
   const others = state.hosts.filter((h) => h.name !== curHost).map((h) => ({ h, w: waitingOf(h) })).filter((x) => x.w.length);
