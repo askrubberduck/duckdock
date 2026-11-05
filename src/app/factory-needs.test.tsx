@@ -4,7 +4,7 @@ import { act, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createMockClient, mockTickets } from "../client/mock.ts";
 import { state } from "../client/store.ts";
-import { LineQuestion, QuestionCard } from "./chat.tsx";
+import { DocCard, LineQuestion, QuestionCard } from "./chat.tsx";
 import { Decisions, EnqueueForm, Lessons } from "./factory.tsx";
 import { all, html, key, label, mount } from "./factory-harness.tsx";
 
@@ -216,7 +216,7 @@ test("a document a role accepted under role+report waits in Needs you with it ti
   await m.pick("need:ENG-168");
   const need = () => m.find((e) => e.props["data-need"] === "ENG-168");
   expect(html(need()!)).toContain("Accepted by architect: take a look");
-  expect(all(need()!).some((e) => e.props.text?.includes("Add the v2 writer"))).toBe(true); // the document, as markdown
+  expect(all(need()!).some((e) => e.type === DocCard && e.props.doc?.includes("Add the v2 writer"))).toBe(true); // the document, DocCard's (facts.test)
   await m.press("Seen", need());
   expect(sent).toEqual([["factory.accept", { project: "p1", key: "ENG-168", verdict: "seen" }]]);
   expect(need()).toBeUndefined();

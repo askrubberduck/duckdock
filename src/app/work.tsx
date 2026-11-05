@@ -26,7 +26,7 @@ import { copy } from "./tauri.ts";
 import type { Enqueue } from "./factory.tsx";
 import { lab } from "./models.tsx";
 import { Pips, TicketNeed } from "./lane.tsx";
-import { AskCard, Dispute, LineQuestion, StatePip, Verdict } from "./chat.tsx";
+import { AskCard, Dispute, DocCard, LineQuestion, StatePip, Verdict } from "./chat.tsx";
 import { usePhone } from "./phone.tsx";
 export { Pips };
 
@@ -371,9 +371,10 @@ function Item({ client, c, setItem, openChat, head, title, chip, acts }: {
               answer={(x) => { const a = client.call(host, "factory.answer", { project: i.project, key: i.key, text: x }); act(a); return a; }} />
             : need === "dispute" ? <Dispute criterion={i.dispute!.criterion} text={i.dispute!.text} why={i.dispute!.why} evidence={i.dispute!.evidence} live
               foot={(["drop", "keep"] as const).map((x) => <button key={x} className={x === "keep" ? "sm primary" : "sm"} onClick={() => act(client.call(host, "factory.dispute", { project: i.project, key: i.key, verdict: x }))}>{t(x === "keep" ? "factory.keep" : "factory.dropCriterion")}</button>)} />
+            : need === "delivered" || need === "report" ? <DocCard head={t(`page.need.${need}`)} doc={i.result} foot={need === "delivered"
+              ? (["reject", "accept"] as const).map((x) => <button key={x} className={x === "accept" ? "sm primary" : "sm"} onClick={() => act(client.call(host, "factory.accept", { project: i.project, key: i.key, verdict: x }))}>{t(`factory.${x}`)}</button>)
+              : <button className="sm primary" onClick={() => act(client.call(host, "factory.accept", { project: i.project, key: i.key, verdict: "seen" }))}>{t("factory.seen")}</button>} />
             : <AskCard head={t(`page.need.${need}`)} foot={<>
-              {need === "delivered" && (["reject", "accept"] as const).map((x) => <button key={x} className={x === "accept" ? "sm primary" : "sm"} onClick={() => act(client.call(host, "factory.accept", { project: i.project, key: i.key, verdict: x }))}>{t(`factory.${x}`)}</button>)}
-              {need === "report" && <button className="sm primary" onClick={() => act(client.call(host, "factory.accept", { project: i.project, key: i.key, verdict: "seen" }))}>{t("factory.seen")}</button>}
               {need === "waiting" && (["dropped", "queued"] as const).map((x) => <button key={x} className={x === "queued" ? "sm primary" : "sm"} onClick={() => act(client.call(host, "factory.resolve", { project: i.project, key: i.key, to: x }))}>{t(x === "queued" ? "factory.requeue" : "factory.drop")}</button>)}
               {(need === "ask" || need === "watch") && chatOf(i.session) && <button className="sm primary" onClick={() => openChat(host, chatOf(i.session)!)}>{t("work.openChat")}</button>}
             </>}>

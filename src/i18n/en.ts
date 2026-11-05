@@ -39,7 +39,6 @@ export const en = {
   "step.thinking": "Thinking",
   "ev.omitted": "⋯ {what} not shown — open",
   "ev.notShown": "⋯ {what} not shown",
-  "ev.allow": "allow",
   "ev.approval": "approval",
   "ev.turnDone": "turn {n} done",
   "ev.running": "running",

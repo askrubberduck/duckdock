@@ -116,3 +116,19 @@ test("the lane's inspect card and dispute need are the Factory's Verdict and Dis
   expect(d).toContain(">Keep</button>");
   m.done();
 });
+
+// DD-55: the lane's document to accept is Needs you's DocCard (facts.test), its document in full.
+test("the lane's accept need is the Factory's DocCard, with the document", async () => {
+  const mock = createMockClient();
+  state.hosts = mock.hosts();
+  const s = state.hosts.find((h) => h.name === "local")!.sessions.find((x) => x.id === "f00e")!;
+  const m = await mount({ tickets: mockTickets(), call: mock.call } as never, s);
+  const lane = { ...m.v.lane!, item: { ...m.v.lane!.item!, state: "delivered" as const, acceptor: "human" as const, result: "Cache the lookup per request." }, pin: { ...m.v.lane!.pin, need: { k: "accept" as const } } };
+  const d = html(<NeedCard lane={lane} />);
+  expect(d).toContain('class="ask fac-doc-card"');
+  expect(d).toContain(`<span class="fac-untrusted">Document by the line&#x27;s agent: untrusted text, shown, never run.</span><div class="fac-doc">`);
+  expect(d).toContain("Cache the lookup per request.");
+  expect(d).toContain(">Accept</button>");
+  expect(html(<NeedCard lane={lane} compact />)).not.toContain("fac-doc\""); // the Ticket tab's: its head alone
+  m.done();
+});

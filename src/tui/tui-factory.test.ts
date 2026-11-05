@@ -88,7 +88,8 @@ test.skipIf(!Bun.which("tmux"))("/factory: a delivered research item's row; a ac
   await open();
   await until("the document", (s) => s.includes("needs you: Document delivered"));
   await keys("Down", "Down", "Down", "Enter"); // past the project's row and two needing you
-  await until("its document and verdicts", (s) => s.includes("ENG-164: Document delivered") && s.includes("Cache the lookup per request.") && s.includes("p95 login: 840 ms") && s.includes("a Accept · r Reject"));
+  // the document in the approval block (views.tsx AskBlock), as the chat's: its title, the untrusted note, the text
+  await until("its document and verdicts", (s) => s.includes("ENG-164: Document delivered") && s.includes("│ why are logins slow?") && s.includes("│ Document by the line's agent") && s.includes("Cache the lookup per request.") && s.includes("p95 login: 840 ms") && s.includes("a Accept · r Reject"));
   await Bun.sleep(700); // a letter right after it opened is ignored
   await keys("a");
   await open();
@@ -150,7 +151,9 @@ test.skipIf(!Bun.which("tmux"))("/factory: a proposal's row with the product's d
   await open();
   await until("the decisions", (s) => /FP-2 .*at the gate · product suggests go/.test(s) && s.includes("product go blocked by the watch (journal)"));
   await keys(...Array(10).fill("Down"), "Enter"); // past the project's row, eight ahead in the queue and FP-1
-  await until("its verdicts", (s) => s.includes("FP-2: Extract the cookie parser") && s.includes("y Confirm · n No · g Go · k Kill"));
+  // the decision in the approval block: its matter, the product's reason
+  await until("its verdicts", (s) => s.includes("FP-2: Extract the cookie parser") && s.includes("│ Extract the cookie parser") && s.includes("│ the store needs it; small and in scope of the goal")
+    && s.includes("y Confirm · n No · g Go · k Kill"));
   await Bun.sleep(700); // a letter right after it opened is ignored
   await keys("y");
   await open();

@@ -16,7 +16,7 @@ import { selAt, anchorOf, askDetail, asks, attention, bar, CONFIRM_DELAY, cut, d
 import { procStats } from "../hostd/proc.ts";
 import { useCleared } from "../client/cleared.ts";
 import { liveEvents } from "../hostd/handoff.ts";
-import { C, chatNear, Click, QChip, Dispute, Duck, Entry, FileLine, LineQuestion, Omitted, statePip, Verdict, onTick, RemoteLine, TODO_FG, useLinkClick, Working, Form, MenuList, Panel, Popup, Tabs, textRow, tree, Trust, WsInfo, wsRows, wsStack, type Field, type Row } from "./views.tsx";
+import { AskBlock, C, chatNear, Click, QChip, Dispute, Duck, Entry, FileLine, LineQuestion, Omitted, statePip, Verdict, onTick, RemoteLine, TODO_FG, useLinkClick, Working, Form, MenuList, Panel, Popup, Tabs, textRow, tree, Trust, WsInfo, wsRows, wsStack, type Field, type Row } from "./views.tsx";
 import { defaultPick, diffBases, duration, prOf } from "../client/prs.ts";
 import { changedFiles, changeTree, diffParams, fileOrder, watchEdits, type ChangedFile } from "../client/changes.ts";
 import { answerPlan, lineCall as lineCallOf, planOf, toolLabel, type PlanAct } from "../client/tools.ts";
@@ -78,7 +78,9 @@ type Pop = ({ up?: Pop } & (
   // doc: markdown shown above it (a delivered factory document, a ticket), ↑/↓ scroll it; note: the line over it
   // (default: the factory's). title: the popup's, in place of confirm. ask, dispute, verdict: a line item's open
   // question, open dispute and latest verdict, as its chat shows them (views.tsx); a dispute or verdict scrolls as a doc.
-  | { k: "choose"; text: string; opts: Record<string, () => unknown>; at: number; hint?: string; by?: string; doc?: string; note?: string; title?: string; ask?: FactoryItem["asking"]; dispute?: FactoryItem["dispute"]; verdict?: FactoryItem["verdict"]; verdictBy?: string; lane?: LaneData; relist?: (ls: { h: string; r: Result<"factory.list"> }[]) => Pop }
+  // card: the head of the approval block (views.tsx AskBlock) the doc is shown in, as the app's: a document to accept,
+  // a report to see, the product's decision to confirm.
+  | { k: "choose"; text: string; opts: Record<string, () => unknown>; at: number; hint?: string; by?: string; doc?: string; note?: string; title?: string; card?: string; ask?: FactoryItem["asking"]; dispute?: FactoryItem["dispute"]; verdict?: FactoryItem["verdict"]; verdictBy?: string; lane?: LaneData; relist?: (ls: { h: string; r: Result<"factory.list"> }[]) => Pop }
   | FormPop
   | { k: "tasks"; idx: number } // /tasks: the chat's background tasks
   | { k: "rename"; text: string; q: string; save: (v: string) => Promise<unknown> } // l: a workspace label or chat title
@@ -1522,10 +1524,13 @@ function App({ client }: { client: Client }) {
           const left = `${(i.run > 1 ? `${i.key}#${i.run}` : i.key).padEnd(9)} ${pipText(i)} ${titleOf(i)}${i.parent ? ` · ${t("factory.lane.sub", { key: i.parent })}` : ""}`;
           return { id: `${host}/${id}/${i.key}`, view: () => run(showTicket(i.key, findProject(host, id)?.origin ?? undefined, undefined, { host, project: id })), glyph: statePip(i.state), left, right: `${cut(st.text, Math.max(8, Math.min(cols - 4, 100) - 4 - 5 - Math.min(width(left), 20) - width(sp) - 2))}  ${sp}`,
             fg: st.tone === "need" ? C.accentText : st.tone === "blocked" ? C.err : laneOf(i) === "done" ? C.dim : undefined,
-            run: delivered ? () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${t("factory.delivered")}`, doc: i.result ?? "", hint: `↑↓ ${t("factory.scroll")} · a ${t("factory.accept")} · r ${t("factory.reject")}${open ? ` · o ${t("tui.k.open")}` : ""}`,
+            run: delivered ? () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${t("factory.delivered")}`, card: titleOf(i), doc: i.result ?? "", hint: `↑↓ ${t("factory.scroll")} · a ${t("factory.accept")} · r ${t("factory.reject")}${open ? ` · o ${t("tui.k.open")}` : ""}`,
               opts: { a: accept("accept"), r: accept("reject"), ...(open && { o: open }) } })
-            : i.report ? () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${t("factory.report", { role: role(i.acceptedBy ?? "") })}${i.reason ? ` (${i.reason})` : ""}`, doc: i.result ?? "", hint: `↑↓ ${t("factory.scroll")} · s ${t("factory.seen")}`, opts: { s: accept("seen") } })
-            : gate ? () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${i.prompt.split("\n")[0]} (${why})`, hint: `${ruling ? `y ${t("factory.confirm")} · n ${t("factory.rejectDecision")} · ` : ""}g ${t("factory.go")} · k ${t("factory.kill")}`,
+            : i.report ? () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${t("factory.report", { role: role(i.acceptedBy ?? "") })}${i.reason ? ` (${i.reason})` : ""}`, card: titleOf(i), doc: i.result ?? "", hint: `↑↓ ${t("factory.scroll")} · s ${t("factory.seen")}`, opts: { s: accept("seen") } })
+            : gate ? () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${i.prompt.split("\n")[0]} (${why})`,
+              // the product's reason and its text (a model's), fenced: shown, never rendered
+              ...(ruling && { card: ruling.matter, note: "", doc: [ruling.reason, ...(ruling.text ? ["", "```", ruling.text, "```"] : [])].join("\n") }),
+              hint: `${ruling ? `↑↓ ${t("factory.scroll")} · y ${t("factory.confirm")} · n ${t("factory.rejectDecision")} · ` : ""}g ${t("factory.go")} · k ${t("factory.kill")}`,
               opts: { g: verdict("go"), k: verdict("kill"), ...(ruling && { y: confirm(true), n: confirm(false) }) } })
             : running ? () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${why || t(`factory.state.${i.state}`)}`, ...(i.asking && !i.dispute && { ask: i.asking }), ...facts, ...(i.dispute && { dispute: i.dispute }),
               hint: `${scroll}${i.dispute ? `k ${t("factory.keep")} · d ${t("factory.dropCriterion")} · ` : ""}s ${t("factory.stop")}${open ? ` · o ${t("tui.k.open")}` : ""}`,
@@ -1559,9 +1564,9 @@ function App({ client }: { client: Client }) {
       const code = i.kind === "code" && !!i.workspace; // never started: no branch to PR
       setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${needText(n)}`, hint: `${code ? `p ${t("factory.toPr")} · ` : ""}q ${t("factory.requeue")} · d ${t("factory.drop")}`,
         opts: { ...(code && { p: () => (notify(`${i.key}: ${t("lane.need.busy")}`), did(call(host, "factory.resolve", { ...base, to: "pr" }))) }), q: () => did(call(host, "factory.resolve", { ...base, to: "queued" })), d: () => did(call(host, "factory.resolve", { ...base, to: "dropped" })) } });
-    } else if (n.k === "dispute") setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${needText(n)}`, doc: [t("factory.dispute", { id: n.criterion, text: n.text }), "", "```", n.why, "```"].join("\n"),
+    } else if (n.k === "dispute") setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${needText(n)}`, ...(i.dispute && { dispute: i.dispute }), // /factory's block, its evidence too
       hint: `↑↓ ${t("factory.scroll")} · k ${t("factory.keep")} · d ${t("factory.dropCriterion")}`, opts: { k: () => did(call(host, "factory.dispute", { ...base, verdict: "keep" })), d: () => did(call(host, "factory.dispute", { ...base, verdict: "drop" })) } });
-    else setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${needText(n)}`, doc: i.result ?? "", hint: n.k === "seen" ? `s ${t("factory.seen")}` : `a ${t("factory.accept")} · r ${t("factory.reject")}`,
+    else setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${needText(n)}`, card: titleOf(i), doc: i.result ?? "", hint: `↑↓ ${t("factory.scroll")} · ${n.k === "seen" ? `s ${t("factory.seen")}` : `a ${t("factory.accept")} · r ${t("factory.reject")}`}`,
       opts: n.k === "seen" ? { s: () => did(call(host, "factory.accept", { ...base, verdict: "seen" })) } : { a: () => did(call(host, "factory.accept", { ...base, verdict: "accept" })), r: () => did(call(host, "factory.accept", { ...base, verdict: "reject" })) } });
     return true;
   };
@@ -2515,14 +2520,16 @@ function App({ client }: { client: Client }) {
     popup = (
       <Popup title={popTitle(pop)} cols={cols} rows={lines} height={lines - 2} width={pop.lane ? cols : 100} hint={pop.hint ?? t("tui.confirmKeys")}>
         <text fg={C.warn} flexShrink={0}>{pop.text}</text>
-        {pop.doc !== undefined && <text fg={C.dim} flexShrink={0}>{pop.note ?? t("factory.doc")}</text>}
+        {pop.doc !== undefined && !pop.card && <text fg={C.dim} flexShrink={0}>{pop.note ?? t("factory.doc")}</text>}
         <scrollbox ref={docRef} flexGrow={1}>{pop.lane
           ? laneLines(pop.lane, Math.min(cols - 4, pop.lane ? cols : 100) - 2).map((l, j) => <text key={j} wrapMode="none">{l.map(([x, tone], n) => <span key={n} fg={C[tone ?? "text"]}>{x}</span>)}</text>)
           : <>
             {a && <LineQuestion to={a.to} question={a.question} unanswered={a.unanswered} product={a.product} live />}
             {d && <Dispute criterion={d.criterion} text={d.text} why={d.why} evidence={d.evidence} live />}
             {v && <Verdict criteria={v.criteria} notes={v.notes} by={pop.verdictBy} />}
-            {pop.doc !== undefined && <markdown content={pop.doc} syntaxStyle={syntax} fg={C.text} />}
+            {pop.doc !== undefined && (pop.card
+              ? <AskBlock head={pop.card} live>{(pop.note ?? t("factory.doc")) ? <text fg={C.warn}>{pop.note ?? t("factory.doc")}</text> : null}<markdown content={pop.doc} syntaxStyle={syntax} fg={C.text} /></AskBlock>
+              : <markdown content={pop.doc} syntaxStyle={syntax} fg={C.text} />)}
           </>}
         </scrollbox>
       </Popup>

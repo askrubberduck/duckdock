@@ -15,6 +15,9 @@ export const toolLabel = (name: string) => {
 // Each agent names them its own way: claude mcp__duckdock__x, codex duckdock.x, opencode duckdock_x.
 export const DUCKDOCK_ASK: Record<string, "ap.sessionStart" | "ap.factoryEnqueue"> = Object.fromEntries(([["session_start", "ap.sessionStart"], ["factory_enqueue", "ap.factoryEnqueue"]] as const)
   .flatMap(([n, k]) => [`mcp__duckdock__${n}`, `duckdock.${n}`, `duckdock_${n}`].map((x) => [x, k])));
+// An approval's question, its head in every place it shows (DD-55): the app's card and strip, the TUI's transcript block.
+const QUESTION: Record<string, "ap.bash" | "ap.edit" | "ap.web" | "ap.plan" | (typeof DUCKDOCK_ASK)[string]> = { ...DUCKDOCK_ASK, ExitPlanMode: "ap.plan", Bash: "ap.bash", Write: "ap.edit", Edit: "ap.edit", MultiEdit: "ap.edit", NotebookEdit: "ap.edit", WebFetch: "ap.web", WebSearch: "ap.web" };
+export const approvalQuestion = (tool: string) => (QUESTION[tool] ? t(QUESTION[tool]) : t("ap.tool", { tool }));
 
 // An MCP call's arguments as Claude Code shows them: key: value, ….
 export const toolArg = (name: string, input: unknown) =>
