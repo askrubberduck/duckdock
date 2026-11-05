@@ -31,7 +31,7 @@ import { laneFeed, LanePin, LaneSide, useLane } from "./lane.tsx";
 import { commentBlock, type Confirm, fileItems, type LineRange, useChanges } from "./changes.tsx";
 import { labsTyped } from "../client/labs.ts";
 import { useSlash } from "./slash.tsx";
-import { lastPref, prefs, setPrefs, Settings, type Prefs, type SettingsTab, useLoad } from "./settings.tsx";
+import { lastPref, prefs, pushLang, setPrefs, Settings, type Prefs, type SettingsTab, useLoad } from "./settings.tsx";
 import { reopen, useLastOpen } from "../client/last.ts";
 import { ALT, approvalKey, imeKey, isMod, kbd, keyOf, MAC, MOD, SHIFT } from "./keys.ts";
 import { copy, endpoint, invoke, isRemote, tauri } from "./tauri.ts";
@@ -1578,8 +1578,12 @@ function PhonePage({ children }: { children: React.ReactNode }) {
   useLayoutEffect(() => phoneDoc(phone), [phone]);
   return children;
 }
-const remote = (revoked = false) => void remoteBoot((el) => root.render(<PhonePage>{el}</PhonePage>), (token) =>
-  boot(createWsClient(`wss://${location.host}/ws`, { token, revoked: () => remote(true), paired: () => stillPairs(token) })), revoked);
+const remote = (revoked = false) => void remoteBoot((el) => root.render(<PhonePage>{el}</PhonePage>), (token) => {
+  // the push phrase's language told again on every connect: one picked while the socket was down, or a browser's
+  // own under "auto", reaches serve once it is back
+  const c = createWsClient(`wss://${location.host}/ws`, { token, revoked: () => remote(true), paired: () => stillPairs(token), up: () => void pushLang(c.push).catch(() => {}) });
+  boot(c);
+}, revoked);
 if (isRemote) remote();
 else endpoint().then(
   ({ port, token }) => boot(createWsClient(`ws://127.0.0.1:${port}/?token=${token}`)),

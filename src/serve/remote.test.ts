@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { more, until } from "../test-hostd.ts";
 import { CODE_MS, openDevices, whyNotServed } from "./devices.ts";
 import { refusal, REVOKED } from "./wire.ts";
+import type { ServerWebSocket } from "bun";
 import { createWsClient } from "../client/ws.ts";
 import { setLang, t } from "../i18n/index.ts";
 
@@ -337,6 +338,22 @@ test("DD-63: each phone control's method works, narrowed; what opens on the Mac 
   await refused({ op: "editor.open", host: "local", dir: "/tmp" });
   await refused({ op: "url.open", url: "https://example.com", host: "server-1" });
 });
+
+// The push phrase's language is told again on each connect (main.tsx's up: pushLang), so one picked offline catches up.
+test("a paired device's client: up on the first connect and again on each reconnect", async () => {
+  const opened: ServerWebSocket<unknown>[] = [];
+  const fake = Bun.serve({ port: 0, fetch: (req, srv) => (srv.upgrade(req) ? undefined : new Response("", { status: 400 })), websocket: { open: (ws) => void opened.push(ws), message() {} } });
+  let ups = 0;
+  const app = createWsClient(`ws://127.0.0.1:${fake.port}/`, { token: "t", revoked() {}, paired: async () => true, up: () => void ups++ });
+  try {
+    await app.ready;
+    await until(() => ups === 1);
+    opened[0]!.close(1001, "serve restarts"); // the socket dropped: the client reconnects by itself
+    await until(() => opened.length === 2 && ups === 2, 10_000, "up on reconnect");
+  } finally {
+    app.disconnect(), fake.stop(true);
+  }
+}, 20_000);
 
 test("a refusal reaches the app in its language (ws.ts), any other error as sent", async () => {
   const fake = Bun.serve({ port: 0, fetch: (req, srv) => (srv.upgrade(req) ? undefined : new Response("", { status: 400 })), websocket: {
