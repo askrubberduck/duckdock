@@ -4,7 +4,7 @@
 // a workspace's chats | the panel over the dock.
 // Keys: ⌘ on a Mac (Ctrl keeps its emacs/terminal meaning), Ctrl elsewhere outside a terminal; the command
 // list below is the one keymap. Bare y/n/a answer an approval only while no text field has focus.
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { ago, byActivity, canInterrupt, chatMark, connect, dismiss, find, flushSeen, getVersion, hitPath, key, lastActive, loadPrs, loadTickets, loadUpdates, MARKS, marksOf, notify, pendingApproval, pendingQuestion, recall, rows, select, selectedRow, state, subscribe, wsLabel, waitingAfter, type Key } from "../client/store.ts";
 import { diffBases, prOf, stackOf } from "../client/prs.ts";
@@ -49,7 +49,7 @@ import { Work } from "./work.tsx";
 import { type Enqueue, Factory, type FactoryCounts, type FactoryView } from "./factory.tsx";
 import { workCards } from "../client/work.ts";
 import { hostSt, MarkGlyph, Rename, type SideActions, Sidebar, TrustDot, WsPeek } from "./side.tsx";
-import { type PhoneTab, PhoneTabs, usePhone } from "./phone.tsx";
+import { type PhoneTab, phoneDoc, PhoneTabs, usePhone } from "./phone.tsx";
 
 // The desktop app draws in its title bar (tauri.conf.json titleBarStyle Overlay): style.css makes room for the window buttons
 if (tauri) {
@@ -198,9 +198,11 @@ function App({ client }: { client: Client }) {
   const [unfold, setUnfold] = useState(false);
   useEffect(() => setUnfold(false), [narrow]);
   const folded = narrow && !unfold;
-  // A phone (phone.tsx): the sidebar's list or the open chat, one at a time; a pick opens the chat.
+  // A phone (phone.tsx): the sidebar's list, the open chat or its right column (side), one at a time; a pick opens the chat.
   const phone = usePhone();
-  const [pane, setPane] = useState<"list" | "main">("list");
+  useLayoutEffect(() => phoneDoc(phone), [phone]); // before the first paint: no desktop flash on a phone
+  const [pane, setPane] = useState<"list" | "main" | "side">("list");
+  const leftOpen = !phone && prefs().leftOpen; // the sidebar (⌘B); a phone's is its list pane
   const rightOpen = !folded && prefs().sideOpen; // the right column shows (dock.tsx Side)
   const toggleSide = () => narrow ? (setUnfold(!rightOpen), setPrefs({ sideOpen: true })) : setPrefs({ sideOpen: !rightOpen });
   const [tick, setTick] = useState(0);
@@ -842,6 +844,7 @@ function App({ client }: { client: Client }) {
       run: () => defScript && (defScript.running ? dock.stop([defScript.name]) : dock.run(defScript.name)) },
     { id: "review", label: t("review.action"), run: () => cur && review(cur.host.name, cur.session.workspace.id, cur.session.reviewOf ?? cur.session.id), off: !cur, keywords: "review verdict approve reject codex claude" },
     { id: "changes", label: t("menu.showChanges"), run: () => showChanges(), off: !wsRow, keywords: "diff review all changes" },
+    { id: "sidebar", key: "b", label: t("bar.left"), run: () => setPrefs({ leftOpen: !prefs().leftOpen }), off: phone },
     { id: "panel", key: "d", label: t("bar.side"), run: toggleSide, off: !wsRow },
     { id: "dock", key: "j", label: t("cmd.dock"), run: () => (rightOpen ? setPrefs({ dockMin: !prefs().dockMin }) : (setUnfold(true), setPrefs({ sideOpen: true, dockMin: false }))), off: !wsRow, keywords: "terminal setup run scripts fold" },
     { id: "interrupt", key: ".", label: t("cmd.interrupt"), run: () => interrupt(), off: !cur || !canInterrupt(cur.key, cur.session.status) },
@@ -1281,7 +1284,7 @@ function App({ client }: { client: Client }) {
   const composer = { warn: sendWarn, slash, att, input, text, setText, send, sendOff: noSend, sendTip, why: offline ? sendTip : undefined }; // a down host: the banner over the chat
   // The composer: a new chat's or the chat's, under the chat or All changes.
   const composerEl = composing ? (
-    <Composer {...composer} rows={4} placeholder={t("chat.whatToDo", { name: wsLabel(wsRow!.ws) })} mode={PLAN_AGENTS.includes(agent) && newPlan ? "plan" : undefined}
+    <Composer {...composer} rows={phone ? 1 : 4} placeholder={t(phone ? "chat.whatToDoPhone" : "chat.whatToDo", { name: wsLabel(wsRow!.ws) })} mode={PLAN_AGENTS.includes(agent) && newPlan ? "plan" : undefined}
       // the first chat ever: say once what the default means and where it changes
       plan={PLAN_AGENTS.includes(agent) ? { on: newPlan, set: (on) => setPlan(on ? "on" : "off") } : undefined}
       onKey={(e) => PLAN_AGENTS.includes(agent) && planKey(e, () => setPlan(newPlan ? "off" : "on"))}
@@ -1298,7 +1301,7 @@ function App({ client }: { client: Client }) {
           details={() => settings("agents", { host: wsRow!.host.name, agent: pickSel.agent })} />
       </>} />
   ) : cur ? (
-    <Composer {...composer} rows={3} placeholder={pending ? t("chat.approvalPlaceholder") : cur.session.plan ? t("chat.planPlaceholder", { agent: cur.session.agent }) : t("chat.placeholder")}
+    <Composer {...composer} rows={phone ? 1 : 3} placeholder={phone ? t("chat.placeholderPhone") : pending ? t("chat.approvalPlaceholder") : cur.session.plan ? t("chat.planPlaceholder", { agent: cur.session.agent }) : t("chat.placeholder")}
       mode={bang ? "shell" : cur.session.plan ? "plan" : undefined}
       plan={PLAN_AGENTS.includes(cur.session.agent) && !isRemote ? { on: !!cur.session.plan, set: chatPlan } : undefined}
       strip={<RunningStrip client={client} host={cur.host.name} session={cur.session} events={events} />}
@@ -1334,13 +1337,14 @@ function App({ client }: { client: Client }) {
   };
 
   return (
-    <div className={`app${working || overlay?.k === "report" || overlay?.k === "factory" ? " on-work" : ""}${phone ? ` phone pane-${pane}` : ""}`}>
+    <div className={`app${working || overlay?.k === "report" || overlay?.k === "factory" ? " on-work" : ""}${phone ? ` phone pane-${pane === "side" && !wsRow ? "list" : pane}` : leftOpen ? "" : " left-off"}`}>
       <Sidebar behind={behind} curH={curH} curHost={curHost} otherN={otherN} here={here} needs={needs} others={others} connecting={connecting} pinned={pinned} ugs={ugs}
         isLive={isLive} side={side} wsKey={wsKey} projSel={projSel} flash={flash} renaming={renaming} card={card} a={sideActions} />
 
       <main className="main" inert={behind}>
         <div className="bar" data-tauri-drag-region>
-          {phone && <IconButton icon="arrowLeft" className="phone-back" label={t("phone.back")} onClick={() => setPane("list")} />}
+          {phone ? <IconButton icon="arrowLeft" className="phone-back" label={t("phone.back")} onClick={() => setPane("list")} />
+            : <IconButton icon="panelLeft" className={`side-toggle${leftOpen ? " on" : ""}`} aria-pressed={leftOpen} label={t("bar.left")} onClick={cmd("sidebar").run} />}
           {wsRow && !(activeTab && !activeTab.k) && ( // a host's tab (login, install) is no workspace's
             // the crumb names the workspace; its ⋯ (and a right-click on it) is the workspace's menu, the sidebar row's
             <>
@@ -1395,8 +1399,8 @@ function App({ client }: { client: Client }) {
           {wsRow && !isRemote && <ChatHistory key={wsKey} call={call} host={wsRow.host.name} ws={wsRow.ws.id} done={(s) => pickChat(wsRow.host.name, s)} />}
           </div>
           <div className="acts">
-            {/* the right column (panel over dock) as one, ⌘D; ⌘J folds the dock */}
-            <IconButton icon="panelRight" className={rightOpen ? "on" : ""} aria-pressed={rightOpen} disabled={!wsRow} label={t("bar.side")} onClick={toggleSide} />
+            {/* the right column (panel over dock) as one, ⌘D; ⌘J folds the dock. A phone's: its own pane */}
+            <IconButton icon="panelRight" className={rightOpen && !phone ? "on" : ""} aria-pressed={phone ? undefined : rightOpen} disabled={!wsRow} label={t("bar.side")} onClick={phone ? () => setPane("side") : toggleSide} />
           </div>
         </div>
         {!client.connected() && <div className="banner warn flat" role="status"><span className="grow">{t("bar.disconnected")}</span>{isRemote && <button className="sm" onClick={() => void client.reconnect()}>{t("menu.reconnect")}</button>}</div>}
@@ -1461,7 +1465,7 @@ function App({ client }: { client: Client }) {
             <Boundary key={wsKey}><Suspense fallback={<Empty>{t("panel.loadingDiff")}</Empty>}>
               <ChangesView c={changes} menu={{ dots, items: (f) => fileMenu(f.path, () => changes.show(f.path), f) }} comment={comment} />
             </Suspense></Boundary>
-            {composerEl}
+            {!phone && composerEl /* a phone's screen is the diff's */}
           </>
         )}
         <div className="terms" style={{ display: activeTab ? "flex" : "none" }}>
@@ -1478,7 +1482,13 @@ function App({ client }: { client: Client }) {
         </div>
       </main>
 
-      <Side client={client} d={dock} host={wsRow?.host.name} ws={wsRow?.ws} tick={tick} inert={behind} folded={folded} acts={defScript && (
+      <Side client={client} d={dock} host={wsRow?.host.name} ws={wsRow?.ws} tick={tick} inert={behind} folded={folded}
+        head={phone && pane === "side" && wsRow ? (
+          <div className="bar phone-side-bar">
+            <IconButton icon="arrowLeft" className="phone-back" label={t("phone.backChat")} onClick={() => setPane("main")} />
+            <span className="tt">{project && wsLabel(wsRow.ws) !== project.name ? `${project.name} / ${wsLabel(wsRow.ws)}` : wsLabel(wsRow.ws)}</span>
+          </div>
+        ) : undefined} acts={defScript && (
         <button className="x" title={`${t("bar.runTip", { name: scriptTitle(defScript), command: defScript.command })} (${kbd("r")})`} aria-label={cmd("run").label} onClick={cmd("run").run}>
           {defScript.running ? <span className="ok"><Icon name="stop" size={12} /></span> : <Icon name="play" size={12} />}
         </button>

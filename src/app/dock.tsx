@@ -77,12 +77,14 @@ type DockProps = { client: WsClient; d: Docked; host?: string; ws?: Workspace; t
 
 // The right column: the panel (panel.tsx) over the dock, sharing one width, shown or hidden as one (prefs sideOpen);
 // hidden, it stays mounted for the terminals.
-// folded: hidden whatever is open (a narrow window, main.tsx).
-export function Side({ panel, inert, folded, ...dock }: DockProps & { panel: ReactNode; inert?: boolean; folded?: boolean }) {
-  const shown = !folded && prefs().sideOpen && !!dock.ws;
+// folded: hidden whatever is open (a narrow window, main.tsx). head: a phone's pane of its own (main.tsx), this bar
+// over it, shown whatever sideOpen and full width.
+export function Side({ panel, inert, folded, head, ...dock }: DockProps & { panel: ReactNode; inert?: boolean; folded?: boolean; head?: ReactNode }) {
+  const shown = !!dock.ws && (!!head || (!folded && prefs().sideOpen));
   return (
-    <aside className="right" inert={inert} style={{ width: prefs().panelWidth, display: shown ? "flex" : "none" }}>
+    <aside className="right" inert={inert} style={{ width: head ? undefined : prefs().panelWidth, display: shown ? "flex" : "none" }}>
       <Resizer edge="left" set={(w) => setPrefs({ panelWidth: w })} min={280} max={() => innerWidth * 0.6} label={t("panel.resize")} />
+      {head}
       {panel}
       {!isRemote && <Dock {...dock} />}
     </aside>

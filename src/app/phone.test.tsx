@@ -12,7 +12,9 @@ import { all, mount } from "./factory-harness.tsx";
 import { board, host, html, text, width } from "./phone-harness.tsx";
 import { Dock, Side } from "./dock.tsx";
 import { Pair } from "./pair.tsx";
-import { isPhone, PhoneTabs } from "./phone.tsx";
+import { isPhone, phoneDoc, PhoneTabs, QUERY } from "./phone.tsx";
+import { prefs } from "./settings.tsx";
+import { ctrled } from "./term.tsx";
 import { Settings } from "./settings.tsx";
 import { Sidebar } from "./side.tsx";
 import { asRemote } from "./tauri.ts";
@@ -215,4 +217,50 @@ test("a paired device: an event's part not shown says so, with no open (session.
   expect(remote).toContain(t("ev.notShown", { what: "text (2 MB)" }));
   const items = fileItems({ path: "a.ts", abs: "/w/a.ts", view() {}, editors: [{ label: "VS Code", act() {} }], discard: { on: true, run() {} } });
   expect(items.flatMap((x) => (x ? [x.label] : []))).toEqual([t("diff.view"), t("menu.copyPath"), t("diff.copyRelPath")]);
+});
+
+test("a phone either way up: the one media query (a short touch screen too), the width alone without matchMedia", () => {
+  expect(QUERY).toBe("(max-width: 599px), (pointer: coarse) and (max-height: 599px)");
+  const asked: string[] = [];
+  (globalThis as any).matchMedia = (q: string) => (asked.push(q), { matches: true, addEventListener() {}, removeEventListener() {} });
+  try {
+    width(844); // a phone on its side: wider than PHONE, the query still matches
+    expect([isPhone(), asked.at(-1)]).toEqual([true, QUERY]);
+  } finally { delete (globalThis as any).matchMedia; }
+  expect(isPhone()).toBe(false);
+});
+
+test("phoneDoc: html.phone for the stylesheet; the keyboard's height as --vvh, html.kb while it is up; all undone", () => {
+  const cls = new Set<string>(), vars = new Map<string, string>(), on = new Map<string, () => void>();
+  const doc = (globalThis as any).document, was = (globalThis as any).visualViewport;
+  const vv = { height: 844, addEventListener: (k: string, f: () => void) => on.set(k, f), removeEventListener: (k: string) => on.delete(k) };
+  (globalThis as any).document = { ...doc, documentElement: { classList: { toggle: (c: string, v: boolean) => (v ? cls.add(c) : cls.delete(c)), remove: (...c: string[]) => c.forEach((x) => cls.delete(x)) },
+    style: { setProperty: (k: string, v: string) => vars.set(k, v), removeProperty: (k: string) => vars.delete(k) } } };
+  (globalThis as any).visualViewport = vv, (globalThis as any).innerHeight = 844;
+  try {
+    const undo = phoneDoc(true);
+    expect([[...cls], vars.get("--vvh")]).toEqual([["phone"], "844px"]);
+    vv.height = 500, on.get("resize")!();
+    expect([[...cls], vars.get("--vvh")]).toEqual([["phone", "kb"], "500px"]);
+    undo();
+    expect([[...cls], vars.size, on.size]).toEqual([[], 0, 0]);
+    phoneDoc(false);
+    expect([[...cls], on.size]).toEqual([[], 0]); // the desktop: no class, no listener
+  } finally { (globalThis as any).document = doc, (globalThis as any).visualViewport = was; }
+});
+
+test("the right column a phone's pane: shown whatever sideOpen or folded, its head over the panel, no stored width", () => {
+  const d = { tab: "run", mine: [], terms: [], show() {} } as any, ws = { id: "w1", dir: "/w1", projectId: "p", name: "w1", mode: "worktree" } as any;
+  const client = { call: () => new Promise(() => {}), on: () => () => {} } as never;
+  const side = (head?: ReactElement) => html(createElement(Side, { client, d, host: "local", ws, tick: 0, folded: true, panel: createElement("div", { className: "panel" }), head }));
+  expect(side()).toContain("display:none");
+  const shown = side(createElement("div", { className: "bar phone-side-bar" }));
+  expect(shown).toContain("display:flex");
+  expect(shown).not.toContain("width:");
+  expect(shown.indexOf("phone-side-bar")).toBeLessThan(shown.indexOf('class="panel"'));
+});
+
+test("the sidebar is shown by default (⌘B hides it); a phone's terminal Ctrl makes the next letter its control code", () => {
+  expect(prefs().leftOpen).toBe(true);
+  expect([ctrled("c"), ctrled("C"), ctrled("["), ctrled("1"), ctrled("ab")]).toEqual(["\x03", "\x03", "\x1b", "1", "ab"]);
 });
