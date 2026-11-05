@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { chmodSync, closeSync, constants, existsSync, fstatSync, fsyncSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, sep } from "node:path";
-import { AGENT_EXE, AGENT_HOME, AGENTS, FACTORY_KIND, FACTORY_KINDS, MAX_KIND_CRITERIA, MAX_KIND_CRITERION, MAX_KIND_INSTRUCTION, MAX_ROLE_BRIEF, TRACKER_SECRETS, WATCH_MODEL, type AgentKind, type EffectiveSettings, type HostSettings, type Notifications, type Params, type Project, type ProjectSettings, type Result, type SettingsSource, type SettingsView, type SyncedTrackers, type Trust, type TrustMode } from "../protocol.ts";
+import { AGENT_EXE, AGENT_HOME, AGENTS, FACTORY_KIND, FACTORY_KINDS, MAX_KIND_CRITERIA, MAX_KIND_CRITERION, MAX_KIND_INSTRUCTION, MAX_ROLE_BRIEF, TRACKER_SECRETS, WATCH_MODEL, SYSTEMONE_MODEL, DECIDE_QUESTIONS, type AgentKind, type EffectiveSettings, type HostSettings, type Notifications, type Params, type Project, type ProjectSettings, type Result, type SettingsSource, type SettingsView, type SyncedTrackers, type Trust, type TrustMode } from "../protocol.ts";
 import type { Db, ProjectRow } from "./db.ts";
 import { cleanOrigin } from "./git.ts";
 import { runFile, which } from "./proc.ts";
@@ -154,6 +154,17 @@ const checkProjectShape = shape({
       votes: (v, at) => void ((typeof v !== "number" || !Number.isInteger(v) || v < 1 || v > 15) && bad(at, "a whole number from 1 to 15")),
       admit: (v, at) => void ((typeof v !== "number" || !(v > 0.5 && v <= 1)) && bad(at, "a number over 0.5, at most 1")),
       admitN: (v, at) => void ((typeof v !== "number" || !Number.isInteger(v) || v < 1 || v > 50) && bad(at, "a whole number from 1 to 50")) }),
+    decide: shape({ model: (v, at) => void ((typeof v !== "string" || !(WATCH_MODEL.test(v) || SYSTEMONE_MODEL.test(v))) && bad(at, `"claude:<model>", "http:<model>@<baseUrl>" or "systemone:<model>@<baseUrl>"`)),
+      pass: (v, at) => {
+        if (!isObj(v)) bad(at, `a table by question (${DECIDE_QUESTIONS.join(", ")})`);
+        for (const [k, x] of Object.entries(v as Obj)) keep(v as Obj, k, () => {
+          if (!(DECIDE_QUESTIONS as readonly string[]).includes(k)) throw new Error(`unknown setting ${at}.${k}`);
+          if (typeof x !== "number" || !(x > 0.5 && x <= 1)) bad(`${at}.${k}`, "a number over 0.5, at most 1");
+        });
+      },
+      admit: (v, at) => void ((typeof v !== "number" || !(v > 0.5 && v <= 1)) && bad(at, "a number over 0.5, at most 1")),
+      admitN: (v, at) => void ((typeof v !== "number" || !Number.isInteger(v) || v < 1 || v > 50) && bad(at, "a whole number from 1 to 50")),
+      votes: (v, at) => void ((typeof v !== "number" || !Number.isInteger(v) || v < 1 || v > 15) && bad(at, "a whole number from 1 to 15")) }),
     // By document kind (code is the human's: its merge; a kind done by commits never reads its own); a role's name as
     // [roles] names one.
     accept: (v, at) => {

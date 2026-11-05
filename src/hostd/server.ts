@@ -717,6 +717,7 @@ export async function startServer(
     "factory.resume": line.resume,
     "factory.revise": line.revise,
     "factory.watch_eval": line.watchEval,
+    "factory.decide_eval": line.decideEval,
     "factory.lessons": line.lessons,
     "factory.lesson": line.lesson,
     "script.run": sessions.runScript,

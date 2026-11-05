@@ -1,0 +1,21 @@
+{
+  "source": "POST /v1/systemone as docs.system-one.dev/en/docs/api gives it (TypeSafe Jev's format, also served at https://api.typesafe.ai/v1/systemone), read 2026-11-05: request {model, state, questions: {<id>: {type: choice | score | noul, instructions, criteria}}}; response {model, answers: {<id>: {type, choice, score, noul, probabilities, confidence, legend}}, usage: {input_tokens, output_tokens}}. Built from the docs' fields, not captured from a live call.",
+  "request": {
+    "model": "jev-latest",
+    "state": "STATE",
+    "questions": {
+      "one_task": { "type": "noul", "instructions": "Is this one task for one agent session?" },
+      "duplicate": { "type": "choice", "instructions": "Is it the same task as one of the open ones?", "criteria": { "none": "none", "DD-10": "DD-10", "unclear": "the state does not tell which" } },
+      "size": { "type": "score", "instructions": "How big is it?", "criteria": ["an hour", "a day", "a week"] }
+    }
+  },
+  "response": {
+    "model": "jev-1.13.0",
+    "answers": {
+      "one_task": { "type": "noul", "noul": 0.93 },
+      "duplicate": { "type": "choice", "choice": "DD-10", "probabilities": { "none": 0.04, "DD-10": 0.95, "unclear": 0.01 }, "confidence": 0.9 },
+      "size": { "type": "score", "score": 1.1, "probabilities": { "0": 0.1, "1": 0.7, "2": 0.2 }, "confidence": 0.5, "legend": { "0": "an hour", "1": "a day", "2": "a week" } }
+    },
+    "usage": { "input_tokens": 120, "output_tokens": 0 }
+  }
+}

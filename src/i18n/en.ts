@@ -1727,6 +1727,7 @@ export const en = {
   "factory.outcome.rejected": "rejected",
   "factory.outcome.escalated": "to you",
   "factory.outcome.void": "settled before",
+  "factory.outcome.shadow": "shadow",
   "factory.log": "Log",
   "factory.enqueue": "Put on the line",
   "factory.key": "Ticket key",
