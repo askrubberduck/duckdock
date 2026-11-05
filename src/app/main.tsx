@@ -6,7 +6,7 @@
 // list below is the one keymap. Bare y/n/a answer an approval only while no text field has focus.
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
-import { ago, byActivity, canInterrupt, chatMark, connect, dismiss, find, flushSeen, getVersion, hitPath, key, lastActive, loadPrs, loadTickets, loadUpdates, MARKS, marksOf, notify, pendingApproval, pendingQuestion, recall, rows, select, selectedRow, state, subscribe, wsLabel, waitingAfter, type Key } from "../client/store.ts";
+import { ago, byActivity, canInterrupt, chatMark, checkOf, checkTitle, withChecks, connect, dismiss, find, flushSeen, getVersion, hitPath, key, lastActive, loadPrs, loadTickets, loadUpdates, MARKS, marksOf, notify, pendingApproval, pendingQuestion, recall, rows, select, selectedRow, state, subscribe, wsLabel, waitingAfter, type Key } from "../client/store.ts";
 import { diffBases, prOf, stackOf } from "../client/prs.ts";
 import type { ChangedFile } from "../client/changes.ts";
 import { decomposeDraft, keyOf as ticketKey, type Ticket } from "../tickets.ts";
@@ -243,7 +243,9 @@ function App({ client }: { client: Client }) {
   const pinnedChat = (k: string) => !!prefs().chatPins?.includes(k);
   const pinChat = (k: string) => setPrefs({ chatPins: pinnedChat(k) ? prefs().chatPins!.filter((x) => x !== k) : [...(prefs().chatPins ?? []), k] });
   const orderAt = (k: string) => (order.indexOf(k) + 1 || order.length + 1) - (pinnedChat(k) ? 1e6 : 0); // stable sort: pinned first, unordered chats keep theirs, last
-  const chats = rows().filter((r) => wsRow && r.host.name === wsRow.host.name && r.session.workspace.id === wsRow.ws.id).sort((a, b) => orderAt(a.key) - orderAt(b.key));
+  // a reviewer's or inspector's tab right after the chat it checks (store.ts withChecks)
+  const chats = withChecks(rows().filter((r) => wsRow && r.host.name === wsRow.host.name && r.session.workspace.id === wsRow.ws.id).sort((a, b) => orderAt(a.key) - orderAt(b.key)), (r) => r.session);
+  const checked = (s: Session) => { const of = checkOf(s); return of ? chats.find((c) => c.session.id === of)?.session : undefined; };
   // A chat tab dragged onto another: dropped before it, or after it past its middle.
   const [dragChat, setDragChat] = useState<{ k: string; to?: string; after?: boolean } | null>(null);
   const dropChat = () => {
@@ -1371,14 +1373,15 @@ function App({ client }: { client: Client }) {
             {chats.map((c) => {
               const m = chatMark(c.host.name, c.session);
               const title = c.session.title.replace(/\s+/g, " ").trim() || c.session.id; // one line, also for titles made before hostd kept only the first
+              const of = checkOf(c.session), ofS = checked(c.session); // a checker: named less its chat's title, the tab before
               if (renaming === `c${c.key}`) return <Rename key={c.key} value={c.session.title} label={t("rename.chat")} done={() => setRenaming(null)} save={(v) => call(c.host.name, "session.rename", { session: c.session.id, title: v })} />;
               const on = view === "chat" && !composing && c === cur, pin = pinnedChat(c.key);
               return (
                 // a mark's glyph only when there is one (an idle tab keeps no slot); working is the underline's sweep instead.
                 // close: remove() asks first; Delete on the tab does the same. A pinned tab has neither, only its menu's.
                 <Tab key={c.key} on={on} close={c.host.connected && !pin && !isRemote ? () => remove(c) : undefined} closeLabel={t("cmd.removeChat")} extra={<MenuButton className="x more" label={`${t("menu.more")}: ${title}`} items={() => chatMenu(c)}><Icon name="more" /></MenuButton>} onDoubleClick={() => c.host.connected && setRenaming(`c${c.key}`)}
-                  className={`chat-tab st-${c.session.status}${m ? ` mk-${m}` : ""}${dragChat?.to === c.key && dragChat.k !== c.key ? (dragChat.after ? " drop-r" : " drop-l") : ""}`}
-                  title={`${title}\n${c.session.agent} · ${t(`status.${c.session.status}`)} ·${ago(Date.now() - lastActive(c.host.name, c.session))}\n${t("rename.tip")}`}
+                  className={`chat-tab st-${c.session.status}${of ? " check" : ""}${m ? ` mk-${m}` : ""}${dragChat?.to === c.key && dragChat.k !== c.key ? (dragChat.after ? " drop-r" : " drop-l") : ""}`}
+                  title={`${of ? t(c.session.reviewOf ? "check.reviews" : "check.inspects", { title: ofS?.title ?? of }) : title}\n${c.session.agent} · ${t(`status.${c.session.status}`)} ·${ago(Date.now() - lastActive(c.host.name, c.session))}\n${t("rename.tip")}`}
                   draggable onDragStart={(e) => ((e.dataTransfer.effectAllowed = "move"), e.dataTransfer.setData("text/x-dd-chat", c.key), setDragChat({ k: c.key }))}
                   onDragOver={(e) => {
                     if (!dragChat) return;
@@ -1389,7 +1392,7 @@ function App({ client }: { client: Client }) {
                   onDrop={(e) => (e.preventDefault(), dropChat())} onDragEnd={() => setDragChat(null)}
                   onClick={() => pickChat(c.host.name, c.session)} {...menuOn(() => chatMenu(c))}
                   onKeyDown={(e) => c.host.connected && !pin && !isRemote && (e.key === "Delete" || e.key === "Backspace") && (e.preventDefault(), remove(c))}>
-                  {pin && <Icon name="pin" size={12} />}{m && m !== "working" && <MarkGlyph m={m} />}<span className="tt">{title}</span>
+                  {pin && <Icon name="pin" size={12} />}{of && <Icon name="eye" size={12} />}{m && m !== "working" && <MarkGlyph m={m} />}<span className="tt">{of ? checkTitle(c.session, ofS) : title}</span>
                 </Tab>
               );
             })}
@@ -1427,7 +1430,8 @@ function App({ client }: { client: Client }) {
         ) : cur ? (
           <Boundary key={cur.key}>
             <HostDown.Provider value={hostDown}><LinkHost.Provider value={cur.host.name}><OpenEvent.Provider value={isRemote ? undefined : (seq) => void run(openEvent(seq))}><ReviewAct.Provider value={{ open: (path) => showChanges(path), dismiss: (finding, reason) => run(call(cur.host.name, "workspace.review_dismiss", { session: cur.session.id, finding, reason })) }}><Deliver.Provider value={{ keyed: held?.id, act: (id, deliver) => void run(call(cur.host.name, "session.deliver", { session: cur.session.id, id, deliver })) }}><Chat key={cur.key} k={cur.key} lane={lane ? laneFeed(lane, events) : undefined} events={events} agent={cur.session.agent} status={cur.session.status} ws={wsLabel(wsRow!.ws)} dir={tilde(cur.host.name, cur.session.workspace.dir)} approve={answer} changes={() => showChanges()}
-              link={chatLink} from={cur.session.handoffFrom} fork={isRemote ? undefined : forkAt(cur)} retry={retry || undefined} image={(id) => call(cur.host.name, "session.image", { session: cur.session.id, id })} strip={pending?.id} hidden={!!overlay && overlay.k !== "usage"}
+              link={chatLink} from={cur.session.handoffFrom} checks={{ of: checkOf(cur.session) ? { id: checkOf(cur.session)!, how: cur.session.reviewOf ? "reviews" : "inspects" } : undefined,
+                by: chats.filter((c) => checkOf(c.session) === cur.session.id).map((c) => ({ title: checkTitle(c.session, cur.session), open: () => pickChat(c.host.name, c.session) })) }} fork={isRemote ? undefined : forkAt(cur)} retry={retry || undefined} image={(id) => call(cur.host.name, "session.image", { session: cur.session.id, id })} strip={pending?.id} hidden={!!overlay && overlay.k !== "usage"}
               asking={cur.session.asking} answerAsk={(text) => { // the card's the call itself (refused: its text stays), the error shown aside
                 const a = cur.session.asking ? call(cur.host.name, "factory.answer", { project: cur.session.asking.project, key: cur.session.asking.key, text }) : Promise.reject(new Error(t("factory.answerGone")));
                 void run(a);

@@ -9,7 +9,7 @@ import { endLogins, findBrowser, hostBrowse, loginLog, type Ask as LoginAsk } fr
 import { installCmd, installDone, updateCmd, type Installable } from "../client/install.ts";
 import { loginArgv, loginAuth, loginName, LOGINS, nativeCmd, type LoginKind } from "../client/native.ts";
 import { isV1, VERSION, AGENTS, MAX_IMAGES, PLAN_AGENTS, type Project, type AgentKind, type SessionEvent, type AgentUsage, type ApprovalDecision, type Question, type HostSystem, type DiffCommit, type FactoryItem, type ModelInfo, type Result, type ScriptState, type SettingsView, type SlashCommand, type ToolStatus, type TrustMode, type WorkspaceStatus } from "../protocol.ts";
-import { ago, ANSI, asksHuman, canInterrupt, changed, hasOlder, hitPath, lastActive, loadOlder, pinned, see, imgExt, kb, connect, ctxLevel, find, flushSeen, ctxPct, fuzzy, getVersion, key, lastLines, loadPrs, loadTickets, loadUpdates, newChat, notify, outputOf, pendingApproval, pendingQuestion, recall, received, rows, runningTasks, chatMark, select, selectedRow, setupText, shownDir, span, state, subscribe, tail, taskAge, tokens, waitingAfter, windowLevel, wsLabel, type Key, type Mark } from "../client/store.ts";
+import { ago, ANSI, asksHuman, checkOf, checkTitle, withChecks, canInterrupt, changed, hasOlder, hitPath, lastActive, loadOlder, pinned, see, imgExt, kb, connect, ctxLevel, find, flushSeen, ctxPct, fuzzy, getVersion, key, lastLines, loadPrs, loadTickets, loadUpdates, newChat, notify, outputOf, pendingApproval, pendingQuestion, recall, received, rows, runningTasks, chatMark, select, selectedRow, setupText, shownDir, span, state, subscribe, tail, taskAge, tokens, waitingAfter, windowLevel, wsLabel, type Key, type Mark } from "../client/store.ts";
 import { canSeed, creditsText, midTurn, modelLabel, nextEffort, resetText, same, seedLoadout, switchBy, usageNote, windowLabel, type Slot } from "../client/models.ts";
 import { kindName, langOf, locale, optionName, setLang, t, tn } from "../i18n/index.ts";
 import { selAt, anchorOf, askDetail, asks, attention, bar, CONFIRM_DELAY, cut, dispatch, ESC_AGAIN, edgeTop, fit, footBorder, helpKeys, keyId, latin, keyText, KEYS, parentDir, pathParts, neighbour, newBelow, question, restoreTop, route, scrollPct, SLASH, SEP, shortModel, sideCols, shortVer, caret, slashAt, statusSegs, thumb, windowStart, type Binding, type Ctx, type Mode, type Placed, type Seg, type View, width } from "./keys.ts";
@@ -253,12 +253,12 @@ function App({ client }: { client: Client }) {
   const call: Client["call"] = (host, m, p) => client.call(host, m, p);
 
   // Selection: the workspaces row (picked, else the selected chat's workspace, else the first row) scopes the
-  // chat tabs, in creation order (stable: a tab never moves).
+  // chat tabs, in creation order (stable: a tab never moves), a reviewer's or inspector's right after the chat it checks.
   const q = filter?.q.toLowerCase() ?? "";
   const wsList = wsRows(q);
   const chatsOf = (k: string | undefined) => {
     const p = place(k);
-    return p ? p.h.sessions.filter((s) => (p.w ? s.workspace.id === p.w.id : s.workspace.projectId === p.p.id)).sort((a, b) => a.createdAt - b.createdAt).map((s) => ({ s, k: key(p.h.name, s.id), h: p.h })) : [];
+    return p ? withChecks(p.h.sessions.filter((s) => (p.w ? s.workspace.id === p.w.id : s.workspace.projectId === p.p.id)).sort((a, b) => a.createdAt - b.createdAt), (s) => s).map((s) => ({ s, k: key(p.h.name, s.id), h: p.h })) : [];
   };
   const chatKeys = (k: string | undefined): Key[] => chatsOf(k).map((x) => x.k);
   // From live state (the store, wsPickRef): a key handler compares it with this render's (see stale).
@@ -2286,15 +2286,19 @@ function App({ client }: { client: Client }) {
     const id = ran ?? cur?.session.model, model = id && shortModel(id);
     const from = cur?.session.handoffFrom; // this chat continues that one (session.handoff)
     const src = from ? chatNear(cur!.session.id, from) : undefined;
+    const of = cur && checkOf(cur.session), ofS = of ? chatNear(cur.session.id, of) : undefined; // the chat this one checks
+    const by = cur ? cur.host.sessions.filter((s) => checkOf(s) === cur.session.id) : []; // the chats that check this one
     const effort = [cur?.session.effort, cur?.session.fast && t("models.fast")].filter(Boolean).join(" · ");
     const lineCall = cur?.session.asking && evs && lineCallOf(evs); // its open factory_ask
     // no chat title: the open tab shows it; model, limits, cost and age are on the status line
     const rv = ws?.review, verdict = rv ? `${t("review.chip", { mark: rv.pass === null ? "…" : rv.pass ? "✓" : "✗", n: rv.round })} · ` : ""; // first: the title is cut at its end
     title = cur ? `${verdict}${cur.session.id} · ${cur.host.name} · ${ws?.branch ?? ws?.dir}${port}` : w ? `${w.name} · ${t("tui.noChats")}` : t("tui.noSession");
-    body = !cur || (!nodes.length && !cleared.hidden && cur.session.status !== "working" && !from && !cur.session.remote) ? <Duck line={t(cur ? "chat.listening" : "tui.noChatHere")} /> : (
+    body = !cur || (!nodes.length && !cleared.hidden && cur.session.status !== "working" && !from && !of && !by.length && !cur.session.remote) ? <Duck line={t(cur ? "chat.listening" : "tui.noChatHere")} /> : (
       <scrollbox ref={transcriptRef} key={cur?.key ?? ""} stickyScroll stickyStart="bottom" flexGrow={1} verticalScrollbarOptions={{ visible: false }} onMouseScroll={scrolled}
         {...links}>
         {from && <text fg={C.dim}>↩ {t("handoff.from", { title: src?.title || from, agent: src?.agent ?? "?" })}</text>}
+        {of && <text fg={C.dim}>↩ {t(cur!.session.reviewOf ? "check.reviews" : "check.inspects", { title: ofS?.title || of })}</text>}
+        {by.length > 0 && <text fg={C.dim}>◆ {t("check.by")} {by.map((s) => checkTitle(s, cur!.session)).join(" · ")}</text>}
         {cur?.session.remote && <RemoteLine url={cur.session.remote} />}
         {cleared.hidden > 0 && <Click flexShrink={0} click={cleared.show}><text fg={C.dim} wrapMode="none">▸ {tn("chat.earlier", cleared.hidden)}</text></Click>}
         {lane?.task && <TaskBox lane={lane} width={mainW - 5} />}

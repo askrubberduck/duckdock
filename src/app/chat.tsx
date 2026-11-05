@@ -894,7 +894,7 @@ const pick = (k: "work.verbs" | "work.tipsApp", turn = 0) => {
 
 const AgentMark = ({ agent }: { agent: AgentKind }) => <i className={`agent-mark a-${agent}`} />;
 
-export function Chat({ k, events, agent, status, ws, dir, approve, strip, hidden, changes, from, link, image, fork, retry, asking, answerAsk, lane }: {
+export function Chat({ k, events, agent, status, ws, dir, approve, strip, hidden, changes, from, checks, link, image, fork, retry, asking, answerAsk, lane }: {
   asking?: Session["asking"]; // a factory builder's open question (its card takes the answer: answerAsk)
   answerAsk?: (text: string) => unknown;
   k: Key;
@@ -908,6 +908,8 @@ export function Chat({ k, events, agent, status, ws, dir, approve, strip, hidden
   hidden?: boolean; // under a modal dialog: not on screen, so nothing is marked seen
   changes: () => void; // open the Changes panel
   from?: string; // the chat this one continues (Session.handoffFrom)
+  // of: the chat this one checks (Session.reviewOf, inspectOf); by: the chats that check this one, as their tabs name them
+  checks?: { of?: { id: string; how: "reviews" | "inspects" }; by: { title: string; open: () => void }[] };
   link: Link;
   image: LoadImage; // a user message's image by id (session.image)
   fork?: ForkAt;
@@ -991,6 +993,8 @@ export function Chat({ k, events, agent, status, ws, dir, approve, strip, hidden
           {cleared.hidden > 0 && <button className="link small older" onClick={cleared.show}>{tn("chat.earlier", cleared.hidden)}</button>}
           {cleared.rewound > 0 && <button className="link small older" onClick={() => setAll(true)}>{tn("fork.rewound", cleared.rewound)}</button>}
           {src && <LinkRow text={t("handoff.from", { title: src.title, agent: src.agent ?? "?" })} open={src.open} />}
+          {checks?.of && (() => { const l = link(checks.of.id); return <LinkRow text={t(`check.${checks.of.how}`, { title: l.title })} open={l.open} />; })()}
+          {!!checks?.by.length && <div className="handoff-row dim small"><Icon name="eye" size={12} />{t("check.by")} {checks.by.map((x, n) => <Fragment key={n}>{n > 0 && " · "}<button className="link" onClick={x.open}>{x.title}</button></Fragment>)}</div>}
           {!events.length && (
             <div className="empty-chat">
               <span className="logo" role="img" aria-label="duckdock" />

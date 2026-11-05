@@ -48,6 +48,8 @@ test("claimed is inspected by the other agent family in its worktree; a pass get
   const chats = await c.call<Session[]>("session.list");
   const ic = chats.find((s) => s.id === it.inspector)!;
   expect([ic.agent, ic.permission, ic.workspace.id, i.cwd]).toEqual(["codex", "bypass", it.workspace!, ic.workspace.dir]);
+  const bc = chats.find((s) => s.id === it.session)!;
+  expect([ic.inspectOf, ic.title]).toEqual([bc.id, `inspector: ${bc.title}`]); // linked to the builder it inspects, named so
   expect(prs()).toEqual([]);
   await answer(c, i);
   await Bun.sleep(300);

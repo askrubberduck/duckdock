@@ -94,3 +94,14 @@ test("lane cards: one after the turn ended goes after its footer; an approval ro
     { type: "approval_resolved", id: "x", decision: "allow" }, { type: "tool_call", id: "x", name: "Bash", input: { command: "ls" } }), [card(3500, "MERGED-CARD")]);
   expect(asked.indexOf("MERGED-CARD")).toBeGreaterThan(asked.indexOf("ls"));
 });
+
+test("checks: a checker names the chat it checks, a checked chat its checkers, each a link", () => {
+  const at = (checks: object) => renderToString(createElement(Chat, {
+    k: "h/s", agent: "claude", status: "idle", ws: "w", dir: "/w", approve: () => {}, changes: () => {}, link: () => ({ title: "fix it", open: () => {} }), image: () => new Promise<never>(() => {}),
+    events: evs({ type: "user", text: "go" }), checks,
+  } as never));
+  expect(at({ of: { id: "a", how: "inspects" }, by: [] })).toMatch(/<button class="link">Inspects «fix it»<\/button>/);
+  const h = at({ by: [{ title: "review r1", open: () => {} }, { title: "review r2", open: () => {} }] });
+  expect(h).toContain("Checked by:");
+  expect(h).toMatch(/review r1<\/button> · <button class="link">review r2/);
+});

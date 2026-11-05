@@ -4,7 +4,7 @@ import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import { VERSION, type FactoryState, type Project, type PullRequest, type Question, type Review, type ReviewRound, type Session, type SessionEvent, type SessionStatus, type SettingsView, type Workspace, type WorkspaceStatus } from "../protocol.ts";
 import { prOf, stackOf } from "../client/prs.ts";
 import { CRITERION_LOOK, DISPUTE_GLYPH, FACTORY_LOOK, hostLook, MARK_LOOK, prRole, turnFoot } from "../client/look.ts";
-import { ago, byActivity, chatMark, fmtDuration, fuzzy, imgExt, isAgentTool, kb, key, marksOf, report, setupText, state, summary, wsActive, wsLabel, type Key, type Mark } from "../client/store.ts";
+import { ago, byActivity, chatMark, checkOf, checkTitle, fmtDuration, fuzzy, imgExt, isAgentTool, kb, key, marksOf, report, setupText, state, summary, wsActive, wsLabel, type Key, type Mark } from "../client/store.ts";
 import { agentNow, agentUses, agentWho, exitCode, lastTodos, liveLines, nowStep, omittedOf, runEnd, stepOf, thinkStep, TODO_GLYPH, todoCount, todoIds, withWho, type StepKind } from "../client/steps.ts";
 import { askChanges, askNetwork, askWhat, changeAt, disputeCallOf, DUCKDOCK_ASK, factoryOf, isSendCall, lineAskOf, lineReplyOf, planHead, planOf, readLines, toolArg, toolLabel, verdictCallOf, type Change } from "../client/tools.ts";
 import type { HostState } from "../client/types.ts";
@@ -168,7 +168,9 @@ export function Tabs({ h, keys, open, width, head, info, focused, pick, add, ext
   const ms = ss.map((s) => chatMark(h.name, s));
   const at = keys.indexOf(open ?? "");
   const xw = extra.reduce((n, x) => n + cols(extraText(x)) + 1, 0); // each after a │
-  const { b, info: shown, fill } = tabBorder(ss.map((s, i) => ({ title: s.title || s.id, mark: ms[i] })), at, head, info, width - xw);
+  // a checker (store.ts checkOf) follows its chat: ↳ and its title less that chat's
+  const name = (s: Session) => { const of = checkOf(s); return of ? `↳ ${checkTitle(s, h.sessions.find((x) => x.id === of))}` : s.title || s.id; };
+  const { b, info: shown, fill } = tabBorder(ss.map((s, i) => ({ title: name(s), mark: ms[i] })), at, head, info, width - xw);
   const on = h.connected, line = focused ? C.accent : C.dim;
   return (
     <box flexDirection="row" height={1} flexShrink={0}>
