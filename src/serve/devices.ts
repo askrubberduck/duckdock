@@ -2,6 +2,9 @@
 // the prefs: pairing codes, devices and their action journal, and their Web Push subscriptions (push.ts; its VAPID key
 // is a duckdock secret). Codes and tokens are kept as sha256 only (both are
 // random, so no slow hash is needed); a token is shown once, to the device that paired.
+// Not a boundary against this user (docs/remote.md): a process running as the user, an agent included, can insert a
+// devices row with a token of its own and connect as a paired device, its Tailscale-User-Login forged on 127.0.0.1;
+// the same limit hostd/peer.ts admits. Accepted: only a separate OS user or a sandbox for agents closes it.
 import { Database } from "bun:sqlite";
 import { chmodSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";

@@ -139,6 +139,8 @@ stop; the chats resume afterwards.
 ## Read next
 
 - [docs/hosts.md](docs/hosts.md): hosts, tools, logins through the host, GitHub access, and why not `ssh -A`.
+- [docs/remote.md](docs/remote.md): the remote panel for a phone, what a paired device may do, and
+  what the panel does not protect against.
 - [desktop/README.md](desktop/README.md): building the desktop app and the Linux `.deb`.
 
 ## Known limits
