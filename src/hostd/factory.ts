@@ -655,12 +655,11 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       const direct = c!.inspector === false && !isDoc(r); // a document is always inspected
       const st = await sessions.workspaceStatus({ id: r.workspace });
       if (!still(r, "claimed")) return;
-      if (!isDoc(r)) { // what would be pushed: the claimed SHA, or HEAD, which the inspection snapshots
-        const hit = await touched(r, st.baseSha ?? st.baseBranch, direct ? r.sha : st.head?.sha, c!.protected ?? FACTORY_PROTECTED);
+      if (direct) { // uninspected: the protected check here, on the claimed SHA; an inspected item's comes after its pass (settle)
+        const hit = await touched(r, st.baseSha ?? st.baseBranch, r.sha, c!.protected ?? FACTORY_PROTECTED);
         if (!still(r, "claimed")) return;
-        if (hit) return park(r, hit);
+        return hit ? park(r, hit) : pr(r);
       }
-      if (direct) return pr(r);
       // Only a clean tree is inspected: HEAD then names its content, which a count of dirty paths never would. A
       // document is its own content: its tree may be anything.
       if (st.dirty && !isDoc(r)) return park(r, `${st.dirty} uncommitted change(s) after the claim`);
@@ -758,7 +757,12 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     const st = await sessions.workspaceStatus({ id: r.workspace });
     if (!still(r, "inspecting")) return;
     if (!isDoc(r) && ((st.head?.sha ?? null) !== v.sha || st.dirty)) return park(r, "worktree changed during inspection");
-    if (v.pass) return isDoc(r) ? deliver(r) : pr(r, v);
+    if (v.pass && isDoc(r)) return deliver(r);
+    if (v.pass) { // a protected path: inspected, then the human's (resolve to pr carries this verdict)
+      const hit = await touched(r, r.base, v.sha, config(r.project)?.protected ?? FACTORY_PROTECTED);
+      if (!still(r, "inspecting")) return;
+      return hit ? park(r, hit) : pr(r, v);
+    }
     const failed = v.criteria.filter((x) => !x.pass);
     const what = `inspection failed: ${failed.map((x) => x.id).join(", ")}`;
     void lessonFrom(r, what, `${failed.map((x) => `${x.id} ${x.text}: ${x.evidence || "(no evidence given)"}`).join("\n")}${v.notes.trim() ? `\nthe inspector's notes: ${v.notes.trim()}` : ""}`,
