@@ -7,16 +7,18 @@ import "./env.ts"; // first: fixes PATH before anything spawns
 import type { ServerWebSocket } from "bun";
 import { gunzipSync } from "node:zlib";
 import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { createClient } from "../client/conn.ts";
 import { readHosts } from "../client/hosts.ts";
 import { createMockClient, mockTickets } from "../client/mock.ts";
-import { readLabs, readLoadout, readOpenLinks, readRemote, readTrackers, TRACKERS, watchLoadout } from "../client/prefs.ts";
+import { PREFS, readLabs, readLoadout, readOpenLinks, readRemote, readTrackers, TRACKERS, watchLoadout } from "../client/prefs.ts";
 import { busy, openState, type Snapshot } from "../client/state.ts";
 import { delta, validOps } from "../client/journal.ts";
 import { type AgentKind, type Method, REMOTE_METHODS, VERSION } from "../protocol.ts";
 import { createTickets, trackersView } from "../tickets.ts";
-import { node, openDevices, tailscale, whyNotServed } from "./devices.ts";
+import { node, openDevices, proxies, tailscale, whyNotServed } from "./devices.ts";
+import { nodeWhy } from "./remote-cli.ts";
+import { nodeState, sock, startNode, tailscaledFor } from "./tsnode.ts";
 import { type FromServe, PROTOCOL, REMOTE_OPS, REVOKED, type ToServe } from "./wire.ts";
 
 const REPLACED = { code: 4002, reason: "this device connected again" };
@@ -85,9 +87,6 @@ export async function main() {
   client.on((u) => u.type !== "ptyExit" && all(u.type === "hosts" ? { type: "hosts", hosts: client.hosts() } : u));
   const loadout = (ws: Sock) => send(ws, { type: "loadout", loadout: readLoadout(), openLinks: readOpenLinks(), labs: readLabs(), version: VERSION });
   watchLoadout(() => each(loadout));
-  // Handed to another machine (remote-cli.ts give): every device is told where, then this one stops.
-  const moved = (ws: Sock) => { const origin = readRemote().movedTo; if (origin) send(ws, { type: "moved", origin }); };
-  watchLoadout(() => each(moved));
   watchLoadout(() => (tickets.clear(), client.trackersChanged?.()), TRACKERS);
 
   // A device gets the drafts (shared: one started on the Mac is finished on the phone), the seen marks and the shelf;
@@ -228,7 +227,6 @@ export async function main() {
         fullState(ws);
         send(ws, { type: "hosts", hosts: client.hosts() });
         loadout(ws);
-        moved(ws);
       },
       close(ws) {
         sent.delete(ws);
@@ -255,13 +253,31 @@ export async function main() {
     },
   });
 
-  // Whether tailscale serve fronts this port: the reason in the log if not (the app shows "offline" either way).
+  // Its own tailnet node (tsnode.ts), kept to it every 5 s: signing in asked for (its link then in remote status), its
+  // name set, tailscale serve put in front of this port once it runs; the reason in the log while it serves none.
+  let tsd: ReturnType<typeof startNode>, signing: ReturnType<typeof Bun.spawn> | undefined, said = "";
   if (!process.env.DUCKDOCK_MOCK) {
-    const why = whyNotServed(tailscale("status", "--json"), tailscale("serve", "status"), server.port!);
-    if (why) console.error(`serve --remote: ${why}`);
+    tsd = startNode(join(dirname(PREFS), "tsnode.log"));
+    const keep = () => {
+      const n = nodeState();
+      if (n.state === "NeedsLogin" && !n.url && (!signing || signing.exitCode !== null)) {
+        // Waits for the sign-in; asked again if it ends without one (an expired link).
+        signing = Bun.spawn([tailscaledFor()!, `--socket=${sock()}`, "up", `--hostname=${readRemote().name}`, "--accept-dns=false", "--qr=false"], { stdout: "ignore", stderr: "ignore", env: { ...process.env, TS_BE_CLI: "1" } });
+      }
+      if (n.state === "Running" && !proxies(tailscale("serve", "status").out, server.port!)) {
+        const r = tailscale("serve", "--bg", String(server.port));
+        if (!r.ok) console.error(`serve --remote: tailscale serve --bg ${server.port}: ${r.out}`);
+      }
+      const why = nodeWhy(n.state, n.out, readRemote().name) ?? whyNotServed(tailscale("status", "--json"), tailscale("serve", "status"), server.port!) ?? "";
+      if (why !== said) (said = why) && console.error(`serve --remote: ${why}`);
+    };
+    keep();
+    setInterval(keep, 5000).unref();
   }
   const shutdown = async () => {
     socks.clear();
+    signing?.kill();
+    tsd?.kill(); // its state stays: the same node next start
     await Promise.all([...client.hosts()].map((h) => client.removeHost(h.name)));
     server.stop(true);
     process.exit(0);

@@ -89,7 +89,6 @@ export type FromServe =
   | { id: number; result: unknown }
   | { id: number; error: string }
   | { type: "refused"; op: string; error: string } // serve --remote: a frame without an id (pty.input/resize/close)
-  | { type: "moved"; origin: string } // serve --remote: the panel now runs at origin (panel.ts); the device goes there
   | { type: "hosts"; hosts: HostState[] } // on connect and on every change
   | { type: "event"; host: string; event: SessionEvent }
   | Extract<ClientUpdate, { type: "script" | "scriptExit" | "output" | "pending" | "usage" | "notice" }>

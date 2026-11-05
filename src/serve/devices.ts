@@ -5,6 +5,7 @@ import { Database } from "bun:sqlite";
 import { chmodSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { PREFS, readRemote } from "../client/prefs.ts";
+import { cli } from "./tsnode.ts";
 
 export const CODE_MS = 5 * 60_000;
 export const JOURNAL = { ms: 90 * 24 * 3600_000, rows: 10_000 };
@@ -76,13 +77,14 @@ export function openDevices(dir = dirname(PREFS)) {
 }
 export type Devices = ReturnType<typeof openDevices>;
 
-// The tailscale CLI (PATH, else the Mac app's): status, and serve's setup for remote-cli.ts's setRemote.
-export function tailscale(...args: string[]): { ok: boolean; out: string } {
+// The panel's own node's CLI (tsnode.ts): its status, serve config and sign-in.
+export const tailscale = (...args: string[]) => cli(...args);
+// The machine's own Tailscale CLI (PATH, else the Mac app's), if any: only to ask the tailnet's HTTPS before a move.
+export function systemTailscale(...args: string[]): { ok: boolean; out: string } {
   const bin = ["tailscale", "/Applications/Tailscale.app/Contents/MacOS/Tailscale"].find((b) => Bun.which(b, { PATH: process.env.PATH ?? "" }));
   if (!bin) return { ok: false, out: "tailscale not found" };
-  // Synchronous on the callers' event loop (Settings › Devices, the TUI): a wedged tailscaled must not hold it.
   // The Mac app's binary is the CLI only with TERM or SHLVL set, else it tries to start the GUI and prints that it
-  // failed, exit 0: under launchd (the LaunchAgent) neither is.
+  // failed, exit 0. Synchronous on the callers' event loop: a wedged tailscaled must not hold it.
   const r = Bun.spawnSync([bin, ...args], { stdout: "pipe", stderr: "pipe", timeout: 3000, env: { ...process.env, TERM: process.env.TERM || "dumb" } });
   return { ok: r.exitCode === 0, out: `${r.stdout.toString()}${r.stderr.toString()}`.trim() };
 }

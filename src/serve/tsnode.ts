@@ -1,0 +1,76 @@
+// The remote panel's own tailnet node: a tailscaled of its own (userspace networking, no root, beside the system
+// Tailscale if any) with its state beside the prefs, named readRemote().name. Its address,
+// https://<name>.<tailnet>.ts.net, is the one phones keep: when the panel moves (panel.ts) the node's state (its keys)
+// moves with it, so the name, address and certificate stay. Signed in once by its user from the link it gives (no
+// admin, no auth key); a tailnet with device approval on needs an admin's approval once. Its CLI is the same binary
+// (built with ts_include_cli: TS_BE_CLI=1), so a machine needs nothing of Tailscale's installed.
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { builds } from "../client/deploy.ts";
+import { PREFS } from "../client/prefs.ts";
+
+export const TAILSCALED = "1.104.5"; // scripts/tailscaled.sh builds this
+export const NODE_BIN = "duckdock-tailscaled"; // its name beside a host's panel binary
+export const nodeDir = (dir = dirname(PREFS)) => join(dir, "tsnode");
+export const sock = () => join(nodeDir(), "ts.sock");
+const STATE = "tailscaled.state";
+
+// The binary for a platform: DUCKDOCK_TAILSCALED (tests), the one beside a host's panel, the build shipped for it (gz
+// allowed only to upload elsewhere), else PATH's (brew's tailscale).
+export function tailscaledFor(target = `${process.platform}-${process.arch}`, here = true) {
+  if (here && process.env.DUCKDOCK_TAILSCALED) return process.env.DUCKDOCK_TAILSCALED;
+  return [...(here ? builds(NODE_BIN, false) : []), ...builds(`tailscaled-${target}`, !here)].find(existsSync) ??
+    (here ? Bun.which("tailscaled", { PATH: process.env.PATH ?? "" }) ?? undefined : undefined);
+}
+// The node's CLI over its socket; not running: fails with why.
+export function cli(...args: string[]): { ok: boolean; out: string } {
+  const bin = tailscaledFor();
+  if (!bin) return { ok: false, out: "no tailscaled here for the panel's node" };
+  if (!existsSync(sock())) return { ok: false, out: "the panel's node is not running" };
+  const r = Bun.spawnSync([bin, `--socket=${sock()}`, ...args], { stdout: "pipe", stderr: "pipe", timeout: 10_000, env: { ...process.env, TS_BE_CLI: "1" } });
+  return { ok: r.exitCode === 0, out: `${r.stdout.toString()}${r.stderr.toString()}`.trim() };
+}
+
+// The daemon, started by serve --remote and stopped with it (its pid kept for setRemote's stop).
+export function startNode(log: string) {
+  const bin = tailscaledFor();
+  if (!bin) throw new Error("no tailscaled here for the panel's node (bun run dist, or brew install tailscale)");
+  if (cli("status", "--json").ok) return; // one already answers: left by a panel that died
+  mkdirSync(nodeDir(), { recursive: true, mode: 0o700 });
+  rmSync(sock(), { force: true });
+  const { TS_BE_CLI: _, ...env } = process.env;
+  const p = Bun.spawn([bin, "--tun=userspace-networking", `--statedir=${nodeDir()}`, `--socket=${sock()}`, "--port=0"], { stdout: Bun.file(log), stderr: Bun.file(log), env });
+  writeFileSync(join(nodeDir(), "pid"), String(p.pid));
+  return p;
+}
+export async function stopNode() {
+  let pid = 0;
+  try { pid = Number(readFileSync(join(nodeDir(), "pid"), "utf8")); } catch { return; }
+  try { process.kill(pid, "SIGTERM"); } catch { return; }
+  for (let i = 0; i < 40; i++) {
+    try { process.kill(pid, 0); } catch { break; }
+    await Bun.sleep(100);
+  }
+  rmSync(join(nodeDir(), "pid"), { force: true });
+}
+
+// What the node says: its state (Running, NeedsLogin, NeedsMachineAuth, …), the sign-in link while it waits for one.
+export function nodeState(): { state?: string; url?: string; out: string } {
+  const r = cli("status", "--json");
+  try {
+    const st = JSON.parse(r.out);
+    return { state: st?.BackendState, url: st?.AuthURL || undefined, out: r.out };
+  } catch {
+    return { out: r.out };
+  }
+}
+// Its state file (the keys: who it is), base64, "" none; a stopped node's only (the daemon rewrites it).
+export const exportNode = (dir?: string) => { try { return readFileSync(join(nodeDir(dir), STATE)).toString("base64"); } catch { return ""; } };
+export function importNode(b64: string, dir?: string) {
+  rmSync(nodeDir(dir), { recursive: true, force: true }); // no other node's certs or caches
+  if (!b64) return;
+  mkdirSync(nodeDir(dir), { recursive: true, mode: 0o700 });
+  writeFileSync(join(nodeDir(dir), STATE), Buffer.from(b64, "base64"), { mode: 0o600 });
+}
+// Gone from this machine once it runs elsewhere: never two daemons with one node's keys.
+export const forgetNode = (dir?: string) => rmSync(nodeDir(dir), { recursive: true, force: true });

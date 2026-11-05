@@ -1,18 +1,20 @@
 // Where the remote panel (serve --remote) runs, a setting of the client's (prefs "remoteAt"): this machine, or one
 // connected host that stays up when a MacBook sleeps. Settings › Devices and the TUI's /devices go through here: on a
 // host each is `duckdock remote … --json` over ssh, run by the full build deployed beside its hostd (PANEL).
-// move checks the target first and refuses with every missing thing; then the new one takes the devices (and, on a host,
-// the client's prefs, hosts, ssh_config and trackers) and starts if the old one ran, and must be running and served;
-// only then is the old one handed over (its phones told the new origin, a page left at the old address that sends the
-// rest on) and stopped. A failed start stops the new one again: never half-moved. One move at a time.
+// The panel's address is its own tailnet node's (tsnode.ts), so it is the same wherever the panel runs: phones keep it.
+// move checks the target first and refuses with every missing thing. Then the old panel stops (its node's keys free),
+// the new machine takes its devices and node (and, on a host, the client's prefs, hosts, ssh_config and trackers) and
+// starts if the old one ran, and must come up running and served; only then is the node forgotten on the old one. A
+// failed start stops the new one and starts the old one again: never half-moved. One move at a time.
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { buildFor, ssh, TARGETS, upload } from "../client/deploy.ts";
 import { readHosts, remoteBin, SSH_CONFIG } from "../client/hosts.ts";
 import { PREFS, readPrefs, readRemote, TRACKERS, writePrefs } from "../client/prefs.ts";
 import { runFile } from "../hostd/proc.ts";
-import { type Device, node, noHttps, openDevices, tailscale } from "./devices.ts";
-import { type Bundle, exportDevices, give, issue, type RemoteStatus, remoteStatus, setRemote, take } from "./remote-cli.ts";
+import { type Device, noHttps, openDevices, systemTailscale, tailscale } from "./devices.ts";
+import { type Bundle, exportPanel, issue, type RemoteStatus, remoteStatus, setRemote, take } from "./remote-cli.ts";
+import { forgetNode, NODE_BIN, tailscaledFor } from "./tsnode.ts";
 import type { Issued } from "./wire.ts";
 
 // ponytail: deployed on each move only; a newer client build reaches a host's panel at the next move.
@@ -24,8 +26,7 @@ const sshRun: Run = async (alias, cmd, stdin, timeoutMs = 60_000) => {
   return { ok: r.code === 0, out: (r.code === 0 ? r.stdout : r.stderr.trim().split("\n").at(-1) || (r.code === null ? "no answer" : `exit ${r.code}`)).trim() };
 };
 const q = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
-// tailscale on a host: PATH's, else the Mac app's (its binary is the CLI only with TERM set).
-const TS = `T=$(command -v tailscale || echo /Applications/Tailscale.app/Contents/MacOS/Tailscale); TERM=\${TERM:-dumb} "$T"`;
+export const PANEL_TSD = `~/.duckdock/bin/${NODE_BIN}`;
 export type Moved = { missing: string[]; status?: RemoteStatus };
 const readTrackersText = () => { try { return readFileSync(TRACKERS, "utf8"); } catch { return undefined; } };
 const ownSsh = () => (existsSync(SSH_CONFIG) ? readFileSync(SSH_CONFIG, "utf8") : undefined);
@@ -44,7 +45,16 @@ async function locked<T>(fn: () => Promise<T>): Promise<T> {
   try { return await fn(); } finally { rmSync(LOCK(), { force: true }); }
 }
 
-export function panel(run: Run = sshRun, deploy = deployPanel, build = (target: string) => buildFor(target, false), startMs = 20_000) {
+// build: the full build and the tailscaled for a target, to deploy (either absent: missing).
+// Tailnet HTTPS (one setting for the whole tailnet): why it is off, asked of the running panel's node, else this
+// machine's Tailscale; neither answering, the target's node says so once it runs (and the move is undone).
+function tailnetHttps() {
+  if (process.env.DUCKDOCK_MOCK) return;
+  const st = tailscale("status", "--json");
+  const any = st.ok ? st : systemTailscale("status", "--json");
+  return any.ok ? noHttps(any.out) : undefined;
+}
+export function panel(run: Run = sshRun, deploy = deployPanel, build = (target: string) => ({ panel: buildFor(target, false), tailscaled: tailscaledFor(target, false) }), startMs = 30_000, https = tailnetHttps) {
   const on = async (alias: string, args: string, stdin?: string) => {
     const r = await run(alias, `${PANEL} remote ${args}`, stdin);
     if (!r.ok) throw new Error(`${alias}: ${r.out}`);
@@ -57,57 +67,49 @@ export function panel(run: Run = sshRun, deploy = deployPanel, build = (target: 
     ? {
         status: async () => remoteStatus(),
         setOn: async (v: boolean) => setRemote(v),
-        export: async () => exportDevices(),
-        take: async (b: Bundle, v: boolean) => take(b, v),
-        give: (origin: string) => give(origin),
+        export: async () => exportPanel(),
+        take: (b: Bundle, v: boolean) => take(b, v),
+        forget: async () => forgetNode(),
       }
     : {
         status: () => json<RemoteStatus>(m, "status --json"),
         setOn: (v: boolean) => json<RemoteStatus>(m, `${v ? "enable" : "disable"} --json`),
-        export: () => on(m, "export"),
+        export: () => json<Pick<Bundle, "devices" | "node">>(m, "export"),
         take: (b: Bundle, v: boolean) => json<RemoteStatus>(m, `take${v ? " --on" : ""}`, JSON.stringify(b)),
-        give: (origin: string) => json<RemoteStatus>(m, `give ${q(origin)}`),
+        forget: () => on(m, "forget").then(() => {}),
       };
 
-  // What the target lacks to run the panel (none: it can), and its origin, its platform for a host. A host's shell
-  // checks first; with those passed the panel binary goes there (inert until take) to try the trackers with their
+  // What the target lacks to run the panel (none: it can), its platform for a host. A host's shell checks first; with
+  // those passed the panel binary and its tailscaled go there (inert until take) to try the trackers with their
   // credentials. Every other host is tried from there with duckdock's ssh_config as the panel would use it: ssh, then its
-  // hostd at its own path.
-  async function check(to: string, log: (s: string) => void = () => {}): Promise<{ missing: string[]; origin?: string; target?: string }> {
-    if (to === "local") {
-      if (process.env.DUCKDOCK_MOCK) return { missing: [], origin: node().origin };
-      const why = noHttps(tailscale("status", "--json").out), origin = node().origin;
-      return { missing: [why, !why && !origin && "no tailnet address: is Tailscale up?"].filter((x): x is string => !!x), origin };
-    }
+  // hostd at its own path; Tailscale's coordination server too, which its node signs in through.
+  async function check(to: string, log: (s: string) => void = () => {}): Promise<{ missing: string[]; target?: string }> {
+    const no = https();
+    if (to === "local") return { missing: [no, !process.env.DUCKDOCK_MOCK && !tailscaledFor() && "no tailscaled here for the panel's node (bun run dist, or brew install tailscale)"].filter((x): x is string => !!x) };
     if (!readHosts().includes(to)) return { missing: [`${to} is not one of the hosts`] };
     const others = readHosts().filter((h) => h !== to), config = ownSsh();
     const reachCmd = (h: string) => config === undefined
       ? `ssh -o BatchMode=yes -o ConnectTimeout=10 ${q(h)} ${q(`${remoteBin(h)} --version`)}`
       : `t=$(mktemp) && cat > "$t" && ssh -F "$t" -o BatchMode=yes -o ConnectTimeout=10 ${q(h)} ${q(`${remoteBin(h)} --version`)}; r=$?; rm -f "$t"; exit $r`;
-    const [uname, ts, svc, ...reach] = await Promise.all([
+    const [uname, coord, svc, ...reach] = await Promise.all([
       run(to, "uname -sm"),
-      run(to, `${TS} status --json`),
+      run(to, "curl -fsS -m 10 -o /dev/null https://controlplane.tailscale.com/key?v=1 || wget -q -T 10 -O /dev/null https://controlplane.tailscale.com/key?v=1"),
       run(to, `[ "$(uname -s)" != Linux ] || { systemctl --user show-environment >/dev/null && loginctl show-user "$(id -un)" -p Linger --value; }`),
       ...others.map((h) => run(to, reachCmd(h), config, 30_000)),
     ]);
     if (!uname.ok) return { missing: [`${to}: ${uname.out}`] };
-    const target = TARGETS[uname.out], missing: string[] = [];
+    const target = TARGETS[uname.out], missing: string[] = no ? [no] : [];
+    const b = target ? build(target) : undefined;
     if (!target) missing.push(`unsupported platform "${uname.out}"`);
-    else if (!build(target)) missing.push(`no duckdock-${target} build here to deploy (bun run dist)`);
-    let origin: string | undefined;
-    if (!ts.ok) missing.push(`Tailscale: ${ts.out || "not installed"}`);
-    else {
-      const no = noHttps(ts.out);
-      if (no) missing.push(no);
-      try { const n = JSON.parse(ts.out)?.Self?.DNSName; if (typeof n === "string" && n) origin = `https://${n.replace(/\.$/, "")}`; } catch {}
-      if (!no && !origin) missing.push("no tailnet address: is Tailscale up there?");
-    }
+    else if (!b?.panel) missing.push(`no duckdock-${target} build here to deploy (bun run dist)`);
+    else if (!b.tailscaled) missing.push(`no tailscaled-${target} build here to deploy (bun run dist)`);
+    if (!coord.ok) missing.push(`Tailscale's coordination server: ${coord.out || "unreachable"}`);
     if (target?.startsWith("linux")) {
       if (!svc.ok) missing.push(`systemd --user: ${svc.out || "not available"}`);
       else if (svc.out !== "yes") missing.push(`lingering is off, the panel would stop at logout: run loginctl enable-linger`);
     }
     reach.forEach((r, i) => !r.ok && missing.push(`ssh to ${others[i]} and its hostd: ${r.out}`));
-    if (missing.length) return { missing, origin, target };
+    if (missing.length) return { missing, target };
     await deploy(to, target!, log);
     const trackers = readTrackersText();
     if (trackers !== undefined) {
@@ -115,7 +117,7 @@ export function panel(run: Run = sshRun, deploy = deployPanel, build = (target: 
       if (!r.ok) missing.push(`trackers: ${r.out}`);
       else for (const x of JSON.parse(r.out) as string[]) missing.push(`tracker ${x}`);
     }
-    return { missing, origin, target };
+    return { missing, target };
   }
 
   // One move at a time: in this process a queue, across processes (the app's serve and a TUI) a lock file.
@@ -125,12 +127,15 @@ export function panel(run: Run = sshRun, deploy = deployPanel, build = (target: 
     log(`checking ${to}`);
     const c = await check(to, log);
     if (c.missing.length) return { missing: c.missing };
-    const was = await side(from).status(), devices = await side(from).export();
-    const b: Bundle = to === "local" ? { devices } : {
+    const was = await side(from).status();
+    log(`stopping it on ${from}`);
+    if (was.on) await side(from).setOn(false); // its node's keys free: one daemon with them at a time
+    const { devices, node } = await side(from).export();
+    const b: Bundle = to === "local" ? { devices, node } : {
       devices,
-      // The client's prefs, but where its own panel runs; the login that may pair stays this one's owner's (a host may
-      // be a tagged node's).
-      prefs: { ...Object.fromEntries(Object.entries(readPrefs()).filter(([k]) => !/^remote(At|Origin|MovedTo)$/.test(k))), remoteLogin: node().login ?? null },
+      node,
+      // The client's prefs (its node's name among them), but where its own panel runs.
+      prefs: { ...Object.fromEntries(Object.entries(readPrefs()).filter(([k]) => !/^remote(At|Origin)$/.test(k))), remoteNode: readRemote().name },
       hosts: readHosts().filter((h) => h !== to),
       ssh: ownSsh(),
       trackers: readTrackersText(),
@@ -138,15 +143,18 @@ export function panel(run: Run = sshRun, deploy = deployPanel, build = (target: 
     log(`starting it on ${to}`);
     try {
       let st = await side(to).take(b, was.on);
-      // Started means running and served: launchd or systemd may take a moment, tailscale serve too.
-      for (const end = Date.now() + startMs; was.on && (!st.running || st.why) && Date.now() < end; ) (await Bun.sleep(500), (st = await side(to).status()));
-      if (was.on && (!st.running || st.why)) throw new Error(`did not start on ${to === "local" ? "this Mac" : to}: ${st.why ?? "not running"}`);
-      log(`stopping it on ${from}`);
-      await side(from).give(c.origin ?? "");
+      // Started: running and served (launchd or systemd and the node take a moment). A node never signed in comes up
+      // waiting for its sign-in, as it was.
+      const up = (s: RemoteStatus) => s.running && (!s.why || (!node && !!s.login));
+      for (const end = Date.now() + startMs; was.on && !up(st) && Date.now() < end; ) (await Bun.sleep(500), (st = await side(to).status()));
+      if (was.on && !up(st)) throw new Error(`did not start on ${to === "local" ? "this Mac" : to}: ${st.why ?? "not running"}`);
+      await side(from).forget();
       writePrefs({ remoteAt: to === "local" ? null : to });
       return { missing: [], status: { ...st, at: to } };
     } catch (e) {
       await side(to).setOn(false).catch(() => {});
+      await side(to).forget().catch(() => {});
+      if (was.on) await side(from).setOn(true).catch(() => {});
       throw e;
     }
   }
@@ -177,9 +185,10 @@ export function panel(run: Run = sshRun, deploy = deployPanel, build = (target: 
 }
 export type Panel = ReturnType<typeof panel>;
 
-// The full build (serve --remote and its web app) to PANEL on the host.
+// The full build (serve --remote and its web app) to PANEL on the host, its tailscaled beside it.
 async function deployPanel(alias: string, target: string, log: (s: string) => void = () => {}) {
-  const bin = buildFor(target, false)!;
-  log(`${alias}: deploying ${bin}`);
-  await upload(alias, bin, PANEL);
+  for (const [bin, to] of [[buildFor(target, false)!, PANEL], [tailscaledFor(target, false)!, PANEL_TSD]] as const) {
+    log(`${alias}: deploying ${bin}`);
+    await upload(alias, bin, to);
+  }
 }

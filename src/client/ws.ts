@@ -37,9 +37,8 @@ export const offline = () => Object.assign(new Error(t("bar.offline")), { offlin
 export const wsLimits = { retryMs: 250 }; // the reconnect backoff's start
 
 // remote: serve --remote's socket, a paired device's (its token as the subprotocol); revoked: its device was revoked,
-// no more retries; paired: whether the token still pairs, asked when a connection attempt fails; moved: the panel now
-// runs at that origin (panel.ts).
-export function createWsClient(url: string, remote?: { token: string; revoked: () => void; paired: () => Promise<boolean>; moved?: (origin: string) => void }) {
+// no more retries; paired: whether the token still pairs, asked when a connection attempt fails.
+export function createWsClient(url: string, remote?: { token: string; revoked: () => void; paired: () => Promise<boolean> }) {
   let sock: WebSocket | null = null;
   let hosts: HostState[] = [];
   let id = 0;
@@ -77,7 +76,6 @@ export function createWsClient(url: string, remote?: { token: string; revoked: (
       emit({ type: "hosts" });
     } else if (m.type === "event" || m.type === "script" || m.type === "scriptExit" || m.type === "output" || m.type === "pending" || m.type === "usage" || m.type === "notice" || m.type === "loadout" || m.type === "openAsk" || m.type === "state") emit(m);
     else if (m.type === "log") log(m.text);
-    else if (m.type === "moved") remote?.moved?.(m.origin);
     else if (m.type === "check") checks.get(m.check)?.(m);
     else if (m.type === "pty.data") ptys.get(m.pty)?.onData(fromBase64(m.data));
     else if (m.type === "pty.exit") {

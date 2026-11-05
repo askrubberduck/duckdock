@@ -1,14 +1,15 @@
 // `duckdock remote`: pair, list and revoke the devices of `serve --remote` (devices.ts), read their journal, and turn
-// remote access on or off: its service (a LaunchAgent on macOS, a systemd user unit on Linux) running and
-// `tailscale serve --bg <port>` in front, or neither (setRemote, also Settings › Devices and the TUI's /devices). export,
-// take and give move the panel between machines (panel.ts, which runs them on a host over ssh with --json answers).
-// Under DUCKDOCK_MOCK only the service file: no launchctl, systemctl or tailscale.
+// remote access on or off: its service (a LaunchAgent on macOS, a systemd user unit on Linux) running, with its own
+// tailnet node (tsnode.ts) and `tailscale serve` there in front, or neither (setRemote, also Settings › Devices and the
+// TUI's /devices). export, take and forget move the panel between machines (panel.ts, which runs them on a host over
+// ssh with --json answers). Under DUCKDOCK_MOCK only the service file: no launchctl, systemctl or tailscaled.
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { PREFS, readRemote, writePrefs } from "../client/prefs.ts";
 import { self } from "../hostd/bridge.ts";
-import { CODE_MS, node, openDevices, proxies, tailscale, whyNotServed } from "./devices.ts";
+import { CODE_MS, node, openDevices, tailscale, whyNotServed } from "./devices.ts";
+import { exportNode, forgetNode, importNode, nodeState, stopNode } from "./tsnode.ts";
 import type { Issued } from "./wire.ts";
 import { createTickets, type Trackers } from "../tickets.ts";
 
@@ -60,9 +61,10 @@ WantedBy=default.target
 }
 
 // Remote access as Settings › Devices shows it: on, its service file written; running, launchd or systemd runs it; why,
-// the reason it serves no phone while on (not running, no HTTPS certificates, tailscale serve not in front); at, the
-// machine it runs on (panel.ts: "local" or a host alias).
-export type RemoteStatus = { on: boolean; running: boolean; port: number; origin?: string; why?: string; at?: string };
+// the reason it serves no phone while on (not running, its node not signed in or not approved, no HTTPS certificates,
+// tailscale serve not in front); login, the node's sign-in link while it waits for one; at, the machine it runs on
+// (panel.ts: "local" or a host alias).
+export type RemoteStatus = { on: boolean; running: boolean; port: number; origin?: string; why?: string; login?: string; at?: string };
 const gui = () => `gui/${process.getuid?.() ?? 0}`;
 const spawn = (argv: string[]) => {
   const r = Bun.spawnSync(argv, { stdout: "pipe", stderr: "pipe", timeout: 10_000 });
@@ -75,17 +77,26 @@ function running() {
   const agent = launchctl("print", `${gui()}/${LABEL}`);
   return agent.ok && /\bstate = running\b/.test(agent.out);
 }
+// Why the node serves no phone, by its state; none: Running (then HTTPS and serve are asked).
+export function nodeWhy(state: string | undefined, out: string, name: string): string | undefined {
+  if (state === "Running") return;
+  if (state === "NeedsLogin") return `its tailnet node ${name} is not signed in: open the link to sign it in`;
+  if (state === "NeedsMachineAuth") return `a tailnet admin has to approve the device ${name} (device approval is on)`;
+  return state ? `its tailnet node is ${state}` : out || "its tailnet node does not answer";
+}
 export function remoteStatus(): RemoteStatus {
-  const on = existsSync(servicePath()), { port } = readRemote(), { origin } = node();
+  const on = existsSync(servicePath()), { port, name } = readRemote(), { origin } = node();
   if (process.env.DUCKDOCK_MOCK) return { on, running: on, port, origin };
   const up = on && running();
-  const why = !on ? undefined : !up ? `not running: see ${LOG()}` : whyNotServed(tailscale("status", "--json"), tailscale("serve", "status"), port);
-  return { on, running: up, port, origin, why };
+  if (!on) return { on, running: false, port, origin };
+  if (!up) return { on, running: false, port, origin, why: `not running: see ${LOG()}` };
+  const n = nodeState(), why = nodeWhy(n.state, n.out, name);
+  return { on, running: up, port, origin, why: why ?? whyNotServed(tailscale("status", "--json"), tailscale("serve", "status"), port), login: n.state === "NeedsLogin" ? n.url : undefined };
 }
-// On: the service file (this binary's), started unless it is, and tailscale serve in front of the port. Off: stopped,
-// the file gone, and tailscale serve off if it fronts this port (someone else's config is left alone).
-export function setRemote(on: boolean): RemoteStatus {
-  const f = servicePath(), { port } = readRemote(), mock = !!process.env.DUCKDOCK_MOCK;
+// On: the service file (this binary's), started unless it is (serve --remote then starts the node and puts tailscale
+// serve in front). Off: stopped, the file gone, and the node with it.
+export async function setRemote(on: boolean): Promise<RemoteStatus> {
+  const f = servicePath(), mock = !!process.env.DUCKDOCK_MOCK;
   if (on) {
     mkdirSync(dirname(f), { recursive: true });
     writeFileSync(f, LINUX ? unit() : plist());
@@ -97,16 +108,12 @@ export function setRemote(on: boolean): RemoteStatus {
       const r = launchctl("bootstrap", gui(), f);
       if (!r.ok) throw new Error(`launchctl bootstrap: ${r.out}`);
     }
-    if (!mock && !proxies(tailscale("serve", "status").out, port)) {
-      const r = tailscale("serve", "--bg", String(port));
-      if (!r.ok) throw new Error(`tailscale serve --bg ${port}: ${r.out || "failed (are HTTPS certificates on in the tailnet?)"}`);
-    }
   } else {
     if (!mock) {
       if (LINUX) systemctl("disable", "--now", UNIT);
       else launchctl("bootout", `${gui()}/${LABEL}`); // not loaded: nothing to do
-      if (proxies(tailscale("serve", "status").out, port)) tailscale("serve", "--https=443", "off");
     }
+    await stopNode(); // the service's group took it already, unless it was left by a panel that died
     rmSync(f, { force: true });
     if (!mock && LINUX) systemctl("daemon-reload");
   }
@@ -120,53 +127,31 @@ export function issue(name: string): Issued {
   } finally { d.close(); }
 }
 
-// What a panel takes to another machine (panel.ts): remote.db (base64; "": none) always; to a host also the client's
-// prefs, its hosts (but that one), duckdock's ssh_config (each host's block, its hostd's path) and trackers.json, so the
-// panel there reaches what this one did.
-export type Bundle = { devices: string; prefs?: Record<string, unknown>; hosts?: string[]; ssh?: string; trackers?: string };
+// What a panel takes to another machine (panel.ts): remote.db and its node's state (base64; "": none) always; to a host
+// also the client's prefs, its hosts (but that one), duckdock's ssh_config (each host's block, its hostd's path) and
+// trackers.json, so the panel there reaches what this one did.
+export type Bundle = { devices: string; node: string; prefs?: Record<string, unknown>; hosts?: string[]; ssh?: string; trackers?: string };
 const put = (file: string, data: string | Uint8Array, mode = 0o600) => {
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
   writeFileSync(`${file}.${process.pid}.tmp`, data, { mode });
   renameSync(`${file}.${process.pid}.tmp`, file); // an open remote.db keeps the old inode
 };
-export function exportDevices(dir = dirname(PREFS)) {
-  try { return readFileSync(join(dir, "remote.db")).toString("base64"); } catch { return ""; }
+// A stopped panel's devices and node.
+export function exportPanel(dir = dirname(PREFS)): Pick<Bundle, "devices" | "node"> {
+  let devices = "";
+  try { devices = readFileSync(join(dir, "remote.db")).toString("base64"); } catch {}
+  return { devices, node: exportNode(dir) };
 }
 // The bundle's files in place of this machine's, then on (as the old one was) or not.
-export function take(b: Bundle, on: boolean, dir = dirname(PREFS)): RemoteStatus {
+export function take(b: Bundle, on: boolean, dir = dirname(PREFS)): Promise<RemoteStatus> {
   if (b.devices) put(join(dir, "remote.db"), Buffer.from(b.devices, "base64"));
   else rmSync(join(dir, "remote.db"), { force: true });
+  importNode(b.node, dir);
   if (b.trackers !== undefined) put(join(dir, "trackers.json"), b.trackers);
   if (b.hosts) put(join(dir, "hosts"), b.hosts.map((h) => `${h}\n`).join(""), 0o644);
   if (b.ssh !== undefined) put(join(dir, "ssh_config"), b.ssh);
-  writePrefs({ ...b.prefs, remoteMovedTo: null }, join(dir, "prefs.json"));
-  return on ? setRemote(true) : remoteStatus();
-}
-// The page left at the old address once the panel moved: a phone that comes back later (asleep during the move) goes on
-// to origin with the token it keeps here (pair.tsx movedUrl's fragment). Served by tailscaled itself, no process of ours.
-export const movedPage = (origin: string) => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>duckdock moved</title>
-<p>duckdock moved to <a href="${origin}/">${origin}</a>.</p>
-<script>try { var t = localStorage.getItem("duckdock.device") || ""; location.replace("${origin}/" + (/^[0-9a-f]{64}$/.test(t) ? "#token=" + t : "")); } catch (e) {}</script>
-`;
-// Handed to origin. First tailscale serve fronts the moved dir instead of the panel: movedPage at / for a page that
-// loads, /pair answering {moved} for an open app whose socket fails and asks there (pair.tsx stillPairs). A tailscale
-// that can't serve it (a sandboxed Mac App Store one serves no files) fails the hand-over before any phone is told:
-// the panel still up and fronted, no phone sent to a new one the move then stops again. Only then are the connected
-// phones told (remote.ts watches remoteMovedTo) and the panel stopped.
-export async function give(origin: string, dir = dirname(PREFS), wait = 2000): Promise<RemoteStatus> {
-  if (origin && !/^https:\/\/[\w.-]+(:\d+)?$/.test(origin)) throw new Error(`not an https origin: ${origin}`);
-  if (remoteStatus().on && origin) {
-    const moved = join(dir, "moved");
-    put(join(moved, "index.html"), movedPage(origin), 0o644);
-    put(join(moved, "pair"), JSON.stringify({ moved: origin }), 0o644);
-    if (!process.env.DUCKDOCK_MOCK) {
-      const r = tailscale("serve", "--bg", moved);
-      if (!r.ok) throw new Error(`tailscale serve --bg ${moved}: ${r.out || "failed"} (the page that sends phones on to ${origin}; a Mac App Store Tailscale serves no files: use the standalone one)`);
-    }
-    writePrefs({ remoteMovedTo: origin }, join(dir, "prefs.json"));
-    await Bun.sleep(wait);
-  }
-  return setRemote(false); // tailscale serve no longer proxies the port: the moved dir stays
+  if (b.prefs) writePrefs(b.prefs, join(dir, "prefs.json"));
+  return on ? setRemote(true) : Promise.resolve(remoteStatus());
 }
 // Which of the trackers set can't be reached with their credentials from here: "jira: 401 …" each.
 export async function trackersFail(t: Trackers): Promise<string[]> {
@@ -208,24 +193,23 @@ export async function main(argv: string[]) {
     }
     case "enable":
     case "disable": {
-      const s = setRemote(sub === "enable");
+      const s = await setRemote(sub === "enable");
       return out(s, () => say(s));
     }
     case "status": {
       const s = remoteStatus();
       return out(s, () => say(s));
     }
-    // panel.ts's, over ssh: remote.db as base64; the bundle on stdin; trackers.json on stdin, the unreachable ones;
-    // handed to an origin.
+    // panel.ts's, over ssh: a stopped panel's devices and node; the bundle on stdin; trackers.json on stdin, the
+    // unreachable ones; the node forgotten once it runs elsewhere.
     case "export":
-      return console.log(exportDevices());
+      return console.log(JSON.stringify(exportPanel()));
     case "take":
-      return console.log(JSON.stringify(take(JSON.parse(await Bun.stdin.text()), rest.includes("--on"))));
+      return console.log(JSON.stringify(await take(JSON.parse(await Bun.stdin.text()), rest.includes("--on"))));
+    case "forget":
+      return void forgetNode();
     case "trackers":
       return console.log(JSON.stringify(await trackersFail(JSON.parse(await Bun.stdin.text()))));
-    case "give":
-      if (!rest[0]) break;
-      return console.log(JSON.stringify(await give(rest[0])));
   }
   console.error(USAGE);
   process.exit(2);

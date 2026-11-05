@@ -22,7 +22,12 @@
     "resources": {
       "../../dist/duckdock-host-linux-x64.gz": "duckdock-host-linux-x64.gz",
       "../../dist/duckdock-host-linux-arm64.gz": "duckdock-host-linux-arm64.gz",
-      "../../dist/duckdock-host-darwin-arm64.gz": "duckdock-host-darwin-arm64.gz"
+      "../../dist/duckdock-host-darwin-arm64.gz": "duckdock-host-darwin-arm64.gz",
+      "../../dist/duckdock-linux-x64.gz": "duckdock-linux-x64.gz",
+      "../../dist/duckdock-linux-arm64.gz": "duckdock-linux-arm64.gz",
+      "../../dist/tailscaled-linux-x64.gz": "tailscaled-linux-x64.gz",
+      "../../dist/tailscaled-linux-arm64.gz": "tailscaled-linux-arm64.gz",
+      "../../dist/tailscaled-darwin-arm64": "tailscaled-darwin-arm64"
     }
   }
 }

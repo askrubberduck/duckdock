@@ -4,7 +4,7 @@ import { act, isValidElement, useState, type ReactElement, type ReactNode } from
 import type { Device } from "../serve/devices.ts";
 import { t } from "../i18n/index.ts";
 import { DevicesPage, pairUrl, Qr } from "./devices.tsx";
-import { movedUrl, Pair, remoteBoot, stillPairs, TOKEN, type Who } from "./pair.tsx";
+import { Pair, remoteBoot, stillPairs, TOKEN, type Who } from "./pair.tsx";
 import { qr } from "./qr.ts";
 
 // As settings-form.test: the pages' hooks in OpenTUI's test renderer, their trees read without a DOM.
@@ -254,30 +254,6 @@ test("remoteBoot: a token that pairs starts the app; one that no longer does, no
   (globalThis as any).location.hash = "#pair=KX7PM3QD";
   expect(await boot()).toEqual({ init: "code", code: "KX7PM3QD", started: undefined });
   expect(replaced).toEqual(["/"]); // the code leaves the address bar
-
-  // The panel moved here (movedUrl): the token in the fragment is kept if it pairs here, and leaves the address bar.
-  const tok = "a".repeat(64);
-  expect(movedUrl("https://box.example.ts.net", tok)).toBe(`https://box.example.ts.net/#token=${tok}`);
-  expect(movedUrl("javascript:alert(1)", tok)).toBeUndefined();
-  (globalThis as any).location.hash = `#token=${tok}`;
-  who = { ...WHO, paired: true };
-  expect(await boot()).toEqual({ init: undefined, code: undefined, started: tok });
-  expect(replaced).toEqual(["/", "/"]);
-  store.delete(TOKEN);
-  (globalThis as any).location.hash = `#token=${tok}`;
-  who = WHO; // not a device here: pair again
-  expect((await boot()).init).toBe("revoked");
-  expect(store.has(TOKEN)).toBe(false);
-
-  // The panel left this machine (tailscale serves a static /pair answering {moved}): the page, and an open app whose
-  // socket fails and asks, both go there with the token.
-  const went: string[] = [];
-  Object.assign((globalThis as any).location, { origin: "https://mac.example.ts.net", hash: "", replace: (u: string) => void went.push(u) });
-  who = { moved: "https://box.example.ts.net" } as unknown as Who;
-  store.set(TOKEN, tok);
-  expect(await boot()).toEqual({ init: undefined, code: undefined, started: undefined });
-  expect(await stillPairs(tok)).toBe(true); // keeps trying until the page is replaced
-  expect(went).toEqual([`https://box.example.ts.net/#token=${tok}`, `https://box.example.ts.net/#token=${tok}`]);
 });
 
 test("Settings › Devices › Runs on: a host that lacks something lists it and stays; a move answers the status there", async () => {

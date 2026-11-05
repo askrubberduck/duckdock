@@ -95,6 +95,13 @@ export function DevicesPage({ api, hosts = [] }: { api: DevicesApi; hosts?: stri
         head={<><span className="grow" /><Switch name="remote-access" aria-label={t("devices.access")} checked={!!st?.on} disabled={!st || acc.busy} onChange={(e) => void acc.go(() => api.setOn(e.target.checked).then(setSt))} /></>}>
         {st && <p className="small">{!st.on ? t("devices.access.off") : !st.origin ? t("devices.access.onNoAddress") : at === "local" ? t("devices.access.on", { origin: st.origin }) : t("devices.access.onAt", { host: at, origin: st.origin })}</p>}
         {st?.on && st.why && <Err e={t("devices.access.why", { why: st.why })} />}
+        {st?.on && st.login && <div className="pair">
+          <Qr text={st.login} />
+          <div className="pair-text">
+            <p className="small">{t("devices.access.login")}</p>
+            <div className="mono pair-addr">{st.login}</div>
+          </div>
+        </div>}
         <p className="dim small">{t("devices.access.note")}</p>
         <Err e={acc.err} />
       </Sec>

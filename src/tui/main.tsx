@@ -1466,6 +1466,7 @@ function App({ client }: { client: Client }) {
       ...(typeof access === "string" ? [{ left: access, right: "", fg: C.err }] : []),
       ...(st ? [{ left: !st.on ? t("devices.access.off") : !st.origin ? t("devices.access.onNoAddress") : at === "local" ? t("devices.access.on", { origin: st.origin }) : t("devices.access.onAt", { host: at, origin: st.origin }), right: "", fg: C.dim }] : []),
       ...(st?.on && st.why ? [{ left: t("devices.access.why", { why: st.why }), right: "", fg: C.err }] : []),
+      ...(st?.on && st.login ? [{ left: t("devices.access.login"), right: "", fg: C.warn }, { left: `  ${st.login}`, right: "", fg: C.text }] : []),
     ];
     const machines: Item[] = [
       { left: `── ${t("devices.where")} ──`, right: "", fg: C.dim },

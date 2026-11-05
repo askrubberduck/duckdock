@@ -16,9 +16,13 @@ export const TARGETS: Record<string, string> = { "Linux x86_64": "linux-x64", "L
 // The build for a target found beside this binary (or in dist/): host, the host build (src/hostd/entry.ts, no TUI, ~25 MB
 // smaller) first; else the full one (serve --remote and its web app). No build next to it (brew, `bun run build`): a
 // compiled duckdock stands in for its own platform.
-export function buildFor(target: string, host = true) {
+// Where a build named so may be: beside this binary, the .app's Resources, the .deb's lib, dist/ from source; each also
+// gzipped unless plain (one to run here).
+export const builds = (name: string, gz = true) => {
   const exeDir = dirname(process.execPath); // .app: sidecar in Contents/MacOS, host builds in Contents/Resources; .deb: /usr/bin, /usr/lib/duckdock
-  const builds = (name: string) => [join(exeDir, name), join(exeDir, "../Resources", name), join(exeDir, "../lib/duckdock", name), join(import.meta.dir, "../../dist", name)].flatMap((p) => [p, p + ".gz"]);
+  return [join(exeDir, name), join(exeDir, "../Resources", name), join(exeDir, "../lib/duckdock", name), join(import.meta.dir, "../../dist", name)].flatMap((p) => (gz ? [p, p + ".gz"] : [p]));
+};
+export function buildFor(target: string, host = true) {
   const self = Bun.main.includes("$bunfs") && target === `${process.platform}-${process.arch}` ? [process.execPath] : [];
   return [...(host ? [...builds(`duckdock-host-${target}`), ...self] : []), ...builds(`duckdock-${target}`), ...self].find(existsSync);
 }
