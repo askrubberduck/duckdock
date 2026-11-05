@@ -22,6 +22,7 @@ import { changedFiles, changeTree, diffParams, fileOrder, watchEdits, type Chang
 import { answerPlan, lineCall as lineCallOf, planOf, toolLabel, type PlanAct } from "../client/tools.ts";
 import { nowStep, openTodos, pagerCmd, TODO_GLYPH, todoCount } from "../client/steps.ts";
 import { detailId, detailsOf, runningOf, strip, type RunLine } from "../client/running.ts";
+import { labsTyped } from "../client/labs.ts";
 import { LABS, lastFile, PREFS, readBell, readLabs, readLoadout, readOpenLinks, readTrackers, TRACKERS, watchLoadout, writeLinks, writeLoadout } from "../client/prefs.ts";
 import { openState } from "../client/state.ts";
 import { type Devices, node, openDevices } from "../serve/devices.ts";
@@ -961,9 +962,9 @@ function App({ client }: { client: Client }) {
   // Into or out of the form's message: the query is that field's, or the composer's again.
   useEffect(() => (setSlashShut(null), reslash()), [!!formSlash]);
   const desc = (id: string) => ((b) => t(b.desc ?? b.label))(KEYS.find((b) => b.id === id)!);
-  // /labs only once typed; /factory and /devices only with their lab on.
+  // /labs only once typed whole; /factory and /devices only with their lab on.
   const offLab = (id: string) => (id === "factory" || id === "devices") && !readLabs().includes(id === "devices" ? "remote" : "factory");
-  const unlisted = (id: string, q: string) => (id === "labs" && !q) || offLab(id);
+  const unlisted = (id: string, q: string) => (id === "labs" && !labsTyped(q)) || offLab(id);
   const own = (q: string) => Object.entries(SLASH).filter(([, id]) => !unlisted(id, q)).map(([name, id]) => ({ name, description: desc(id) }));
   const slashOf = (q: string | null, mid: boolean) => (q !== null && (!!formSlash || !!cur) && (formSlash || (!pop && focus === "composer" && !asking && !questing)) && slashShut !== q
     && slashMatches([...(mid || formSlash ? [] : [...builtins(), ...own(q)]), ...cmds], `/${q}`)) || [];

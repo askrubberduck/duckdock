@@ -28,6 +28,7 @@ import { scriptDone, Side, useDock, useScripts } from "./dock.tsx";
 import { Panel, type PanelTab } from "./panel.tsx";
 import { laneFeed, LanePin, LaneSide, useLane } from "./lane.tsx";
 import { commentBlock, type Confirm, fileItems, type LineRange, useChanges } from "./changes.tsx";
+import { labsTyped } from "../client/labs.ts";
 import { useSlash } from "./slash.tsx";
 import { lastPref, prefs, setPrefs, Settings, type Prefs, type SettingsTab, useLoad } from "./settings.tsx";
 import { reopen, useLastOpen } from "../client/last.ts";
@@ -833,7 +834,7 @@ function App({ client }: { client: Client }) {
     { id: "usage", key: "u", label: t("cmd.usage"), run: () => setOverlay({ k: "usage" }), off: !wsRow || view !== "chat" || (!cur && !composing), keywords: "limits plan quota credits context compact" },
     { id: "work", label: t("work.cmd"), run: () => setOverlay({ k: "work" }), keywords: "board tickets issues kanban factory" },
     { id: "factory", label: t("factory.cmd"), run: () => openFactory(), keywords: "line queue andon agents", off: !lab("factory") },
-    { id: "labs", label: t("labs.title"), run: () => setOverlay({ k: "labs" }), keywords: "labs experiments эксперименты" }, // the palette lists it only once typed
+    { id: "labs", label: t("labs.title"), run: () => setOverlay({ k: "labs" }), keywords: "labs experiments эксперименты" }, // the palette lists it only once "labs" is typed whole
     { id: "report", label: t("cmd.report"), run: () => setOverlay({ k: "report" }), keywords: "usage cost tokens spend accounts" },
     { id: "handoff", label: t("cmd.handoff"), run: () => cur && continueWith(cur), off: !cur || composing || busy(cur), keywords: "handoff agent claude codex opencode" },
     { id: "fork", label: t("fork.tab"), run: () => cur && lastEnd && forkAt(cur)("tab", lastEnd.seq), off: !cur || composing || busy(cur) || !lastEnd, keywords: "fork branch copy" },
@@ -1208,7 +1209,7 @@ function App({ client }: { client: Client }) {
           run: () => (w ? pickWs(h.name, w.id) : sw ? run(switchPr(h, wsRow!.ws, x)) : run(createWs(h.name, p, { mode: "worktree", pr: x.number }))),
         };
       }))),
-      ...cmds.filter((c) => !c.off && c.id !== "palette" && (q || c.id !== "labs")).map((c) => ({ id: c.id, group: t("pal.actions"), label: c.label, kbd: kbd(c.key) ?? c.bare, keywords: c.keywords, run: c.run })),
+      ...cmds.filter((c) => !c.off && c.id !== "palette" && (c.id !== "labs" || labsTyped(q))).map((c) => ({ id: c.id, group: t("pal.actions"), label: c.label, kbd: kbd(c.key) ?? c.bare, keywords: c.keywords, run: c.run })),
       ...state.hosts.flatMap((h) => h.projects.flatMap((p) => [
         ...(canAddWs(h, p) && h.connected ? [{ id: `nw${h.name}/${p.id}`, label: t("pal.newWsIn", { name: p.name }), hint: h.name, run: () => quickWs(h.name, p) }] : []),
         { id: `ps${h.name}/${p.id}`, label: t("pal.projectSettings", { name: p.name }), hint: h.name, run: () => projectSettings(h.name, p) },

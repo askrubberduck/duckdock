@@ -2,3 +2,5 @@
 // prefs.json (prefs.ts). Apart from prefs.ts, which is node-only, so the app can list them.
 export const LABS = ["factory", "remote"] as const;
 export type Lab = (typeof LABS)[number];
+// The palettes list "Labs" only once its whole name is typed.
+export const labsTyped = (q: string) => q.trim().replace(/^\//, "").toLowerCase() === "labs";
