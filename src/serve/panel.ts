@@ -120,7 +120,7 @@ export function panel(run: Run = sshRun, deploy = deployPanel, build = (target: 
     if (target?.startsWith("darwin") && !svc.ok) missing.push(`no GUI login on ${to}: launchd has no gui/<uid> domain for the panel's LaunchAgent (log in at its screen, or turn on automatic login): ${svc.out || "launchctl print failed"}`);
     reach.forEach((r, i) => !r.ok && missing.push(`ssh to ${others[i]} and its hostd: ${r.out}`));
     if (missing.length) return { missing, target };
-    let placed = false;
+    let placed = false, failed: unknown;
     try {
       await deploy(to, target!, log, ".new");
       const trackers = readTrackersText();
@@ -134,9 +134,12 @@ export function panel(run: Run = sshRun, deploy = deployPanel, build = (target: 
         if (!r.ok) throw new Error(`${to}: ${r.out}`);
         placed = true;
       }
-    } finally {
-      if (!placed) await run(to, `rm -f ${STAGED} ${PANEL_TSD}.new`);
-    }
+    } catch (e) { failed = e; }
+    // Staged binaries not removed: the check left the target changed, so it says so (refused, or the error with it).
+    const rm = placed ? undefined : await run(to, `rm -f ${STAGED} ${PANEL_TSD}.new`);
+    const left = rm && !rm.ok ? `${to}: the staged ${STAGED} and ${PANEL_TSD}.new not removed: ${rm.out}` : undefined;
+    if (failed) throw left ? new Error(`${(failed as Error).message}; ${left}`) : failed;
+    if (left) missing.push(left);
     return { missing, target };
   }
 
@@ -173,6 +176,7 @@ export function panel(run: Run = sshRun, deploy = deployPanel, build = (target: 
       for (const end = Date.now() + startMs; !up(st) && Date.now() < end; ) (await Bun.sleep(500), (st = await side(to).status()));
       if (!up(st)) throw new Error(`did not start on ${to === "local" ? "this Mac" : to}: ${st.why ?? "not running"}`);
       if (!was.on) st = await side(to).setOn(false);
+      writePrefs({ remoteAt: to === "local" ? null : to });
     } catch (e) {
       if (taken) {
         await side(to).setOn(false).catch(() => {});
@@ -182,7 +186,6 @@ export function panel(run: Run = sshRun, deploy = deployPanel, build = (target: 
       throw e;
     }
     // Moved: the old copy of the node goes only now, and its failing undoes nothing (the new one runs with it).
-    writePrefs({ remoteAt: to === "local" ? null : to });
     await side(to).kept().catch((x: Error) => log(`${to}: ${x.message}`));
     await side(from).forget().catch((x: Error) => log(`the node's keys stay on ${from === "local" ? "this Mac" : from} (stopped): ${x.message}`));
     return { missing: [], status: { ...st, at: to } };

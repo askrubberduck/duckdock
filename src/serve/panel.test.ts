@@ -154,6 +154,8 @@ test("a tracker the host can't reach is listed; a panel that doesn't come up the
   box.trackers = ["jira: 401 Unauthorized"];
   expect((await p.move("box")).missing).toEqual(["tracker jira: 401 Unauthorized"]);
   expect(box.calls.at(-1)).toMatch(/^rm -f .*duckdock-panel\.new .*duckdock-tailscaled\.new$/); // a refused check takes back its upload
+  const stuck = panel(async (alias, cmd, stdin) => (cmd.startsWith("rm -f ") ? { ok: false, out: "Permission denied" } : run(alias, cmd, stdin)), async () => {}, builds, 1500, () => undefined);
+  expect((await stuck.move("box")).missing).toEqual(["tracker jira: 401 Unauthorized", `box: the staged ${STAGED} and ${STAGED.replace("panel.new", "tailscaled")}.new not removed: Permission denied`]);
   box.trackers = [];
   box.starts = false; // take --on answers, but launchd/systemd never gets it running
   await expect(p.move("box")).rejects.toThrow("did not start on box: not running: see remote.log");
@@ -283,6 +285,13 @@ test("a take that fails leaves none of the client's files on the target: each pu
   untake(t);
   expect(readdirSync(t).sort()).toEqual(["hosts", "prefs.json", "remote.db", "ssh_config", "trackers.json", "tsnode"]);
   expect(readFileSync(join(t, "hosts"), "utf8")).toBe("other\n");
+  // The prefs it can't replace: the client's never left beside them, not even as a temporary file.
+  rmSync(t, { recursive: true });
+  mkdirSync(join(t, "prefs.json", "x"), { recursive: true });
+  expect(() => take({ ...b, prefs: { remoteLogin: "CLIENT-PRIVATE" } }, false, t)).toThrow();
+  untake(t);
+  expect(readdirSync(t)).toEqual(["prefs.json"]);
+  expect(readdirSync(join(t, "prefs.json"))).toEqual(["x"]);
 });
 
 test("a macOS host without a GUI login is refused with the reason before anything is deployed", async () => {
@@ -308,6 +317,16 @@ test("an export that fails on the old machine starts its panel there again; a fo
   expect(readFileSync(nodeFile(), "utf8")).toBe("BOX-KEYS"); // the new copy runs
   expect([box.on, box.node, readRemote().at]).toEqual([false, BOX, undefined]); // the old one stopped, its keys left
   expect(log.at(-1)).toBe("the node's keys stay on box (stopped): box: rm: EBUSY");
+
+  // Up there but its place not saved here: undone, the old one started again.
+  const tmp = `${PREFS}.${process.pid}.tmp`;
+  const unsaved = panel(async (alias, cmd, stdin) => {
+    if (cmd.endsWith("remote take --on")) mkdirSync(join(tmp, "x"), { recursive: true }); // writePrefs fails: EISDIR
+    if (cmd.endsWith("remote untake")) rmSync(tmp, { recursive: true });
+    return run(alias, cmd, stdin);
+  }, async () => {}, builds, 1500, () => undefined);
+  await expect(unsaved.move("box")).rejects.toThrow(/EISDIR|EEXIST|directory/);
+  expect([box.on, box.bundle, readRemote().at, existsSync(service()), readFileSync(nodeFile(), "utf8")]).toEqual([false, undefined, undefined, true, "BOX-KEYS"]);
 });
 
 test("a move with the panel off still starts it on the target to see it run, then leaves it off", async () => {
