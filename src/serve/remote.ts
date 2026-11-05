@@ -3,6 +3,12 @@
 // the prefs' port, fronted by `tailscale serve` (TLS, tailnet members only, Tailscale-User-Login set by it).
 // A socket needs both that login, as recorded when the device paired, and the device's token (devices.ts), from the
 // one page origin; then it may do REMOTE_OPS / REMOTE_METHODS only. A socket per device; a revoked one is closed.
+// Intended: a phone may accept, merge and sign off a release (factory.accept, pr.merge, factory.release_signoff), never
+// change the factory's rules: settings.get only, no settings.set*, settings.trust or devices.*.
+// Trust limits, accepted (docs/remote.md): on this machine Tailscale-User-Login and Origin prove nothing, since any
+// local process can reach 127.0.0.1 and send both. A process of this user, an agent included, can write remote.db
+// (devices.ts) and act as a paired device: the same limit hostd/peer.ts admits. Another local user can likewise burn
+// the one pairing attempt, and GET /pair tells them whether a login is the owner's.
 import "./env.ts"; // first: fixes PATH before anything spawns
 import type { ServerWebSocket } from "bun";
 import { gunzipSync } from "node:zlib";
