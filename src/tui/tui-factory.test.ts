@@ -165,7 +165,7 @@ test.skipIf(!Bun.which("tmux"))("/factory: the project's row shows its watch's a
   tmux("send-keys", "-t", "tui", "-l", "factory");
   await until("the palette row", (s) => s.includes("/factory"));
   await keys("Enter");
-  await until("the admission", (s) => /── demo · local · wip 4 \/ 1 · watch admitted 9\/10 ──\s+Halt/.test(s));
+  await until("the admission", (s) => /── demo · local · wip 4 \/ 1 · \$\d+\.\d\d of \$\d+ this week · watch admitted 9\/10 ──\s+Halt/.test(s));
 }, 30_000);
 
 // Its lab turned off elsewhere (the app writes the same prefs file): the open line, and a popup it opened, close.
