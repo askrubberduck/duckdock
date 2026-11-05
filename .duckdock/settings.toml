@@ -37,3 +37,19 @@ maxUsd = 5
 check = "bun run typecheck"
 protected = ["src/protocol.ts", "AGENTS.md", "package.json", "scripts/**", ".github/**", ".duckdock/**"]
 inspector = { agent = "codex" }
+
+# Merged by hostd once M1–M9 hold; protected paths wait for the human's accept. The org ruleset admits only admins.
+[factory.merge]
+signoff = "protected"
+admin = true
+
+# Released by hostd on origin/main's head once R1–R5 hold, with the human's sign-off on each candidate.
+# A fresh worktree has no packages: the test installs them first.
+[factory.release]
+test = "bun install --os='*' --cpu='*' && bun run test"
+recipe = "sh scripts/release.sh"
+signoff = true
+
+# Typed gate judgments on System One; its key is the host secret FACTORY_DECIDE_KEY.
+[factory.decide]
+model = "systemone:jev-latest@https://api.typesafe.ai/v1/"

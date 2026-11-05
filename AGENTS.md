@@ -39,7 +39,10 @@ Answer in the owner's language (usually Russian).
 checkout (first entry of `git worktree list`), on a dirty tree or behind `origin/main`: a dirty tree
 stamps `-dirty` into the build id. It needs the `bun install --os='*' --cpu='*'` above. The notes
 file's first line is the title phrase (`vX.Y.Z — <phrase>`, one line in the style of past titles);
-the rest, the release body, covers the changes since the previous tag.
+the rest, the release body, covers the changes since the previous tag. With no arguments it is the
+`[factory.release]` recipe (`.duckdock/settings.toml`): run by hostd in its own detached worktree at
+`origin/main`, it bumps the newest tag's patch, takes the notes from the commit subjects since it
+and installs the packages itself.
 
 Publishing (not a prerelease) triggers `.github/workflows/brew.yml` (`scripts/brew-release.sh`).
 Watch the run, then check that the tap's `Casks/duckdock.rb` carries the new version. Rerun with

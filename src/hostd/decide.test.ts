@@ -78,13 +78,13 @@ test("systemone: one POST of the state and all questions, as the recorded fixtur
     { id: "duplicate", type: "choice", text: "Is it the same task as one of the open ones?", options: ["none", "DD-10"] },
     { id: "size", type: "score", text: "How big is it?", options: ["an hour", "a day", "a week"] }];
   const a = askerOf("systemone:jev-latest@https://api.typesafe.ai/v1/", { ...env, secret: (n) => (n === "FACTORY_DECIDE_KEY" ? "dk" : undefined) }, "FACTORY_DECIDE_KEY", 5);
-  const out = await ask("STATE", qs, a);
+  const out = await ask(fx.state, qs, a);
   expect(calls.length).toBe(1);
   expect(calls[0].url).toBe("https://api.typesafe.ai/v1/systemone");
   expect((calls[0].init.headers as Record<string, string>).authorization).toBe("Bearer dk");
-  expect(calls[0].body.state).toBe(`${SYSTEMONE_SYSTEM}\n\nSTATE`);
-  expect({ ...calls[0].body, state: "STATE" }).toEqual(fx.request);
-  expect(out.answers.map(({ id, answer, p }) => ({ id, answer, p }))).toEqual([{ id: "one_task", answer: "yes", p: 0.93 }, { id: "duplicate", answer: "DD-10", p: 0.95 }, { id: "size", answer: "1", p: 0.7 }]);
+  expect(calls[0].body.state).toBe(`${SYSTEMONE_SYSTEM}\n\n${fx.state}`);
+  expect(calls[0].body).toEqual(fx.request); // what it sends now is what was sent live
+  expect(out.answers.map(({ id, answer, p }) => ({ id, answer, p }))).toEqual([{ id: "one_task", answer: "yes", p: 0.65 }, { id: "duplicate", answer: "DD-10", p: 1 }, { id: "size", answer: "0", p: 0.79 }]);
   // A no: 1 − P(true); a broken or missing answer, a failed call, no key: unclear with p 0.
   expect(systemoneAnswers({ answers: { one_task: { noul: 0.02 } } }, qs.slice(0, 1))).toEqual([{ id: "one_task", answer: "no", p: 0.98, reason: "" }]);
   globalThis.fetch = (async () => Response.json({ answers: { one_task: { noul: 7 }, duplicate: { choice: "DD-99", probabilities: { "DD-99": 1 } } } })) as unknown as typeof fetch;

@@ -153,7 +153,7 @@ test("go with the repo's tracker: a ticket (relates to its source's), the item o
   expect(it).toMatchObject({ state: "queued", spawnedFrom: "ENG-1", source: "agent", prompt: "Extract the store\n\ndo Extract the store" });
   expect(await item("FP-1")).toBeUndefined();
   const made = calls.find((x) => x.query.includes("issueCreate"));
-  expect(made.variables.input).toMatchObject({ teamId: "team-1", title: "Extract the store", description: "Kind: code\n\ndo Extract the store\n\n## Acceptance criteria" }); // the ticket is its spec from now on
+  expect(made.variables.input).toMatchObject({ teamId: "team-1", title: "Extract the store", description: "Kind: code\n\ndo Extract the store" }); // the ticket is its spec from now on
   expect(calls.find((x) => x.query.includes("issueRelationCreate")).variables.input).toEqual({ issueId: "uuid-42", relatedIssueId: "uuid-ENG-1", type: "related" });
   expect((await list()).log.filter((l) => l.key === "ENG-42").map((l) => `${l.from} ${l.to} ${l.reason}`)).toEqual(["null proposed from ENG-1 run 1", "proposed queued by the user", "queued queued ticket for FP-1"]);
   fail = new Response("{}", { status: 503 });

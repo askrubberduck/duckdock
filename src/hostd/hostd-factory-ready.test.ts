@@ -1,8 +1,10 @@
 // The readiness card (factory.ready): the facts enqueue checks, read from the ticket now; an epic's open children, each
 // with theirs; the brief shown is the prompt the builder gets. Scripted agents, the tracker as a relaying client has it.
 import { afterEach, expect, test } from "bun:test";
-import type { FactoryReady } from "../protocol.ts";
-import { cleanup, fakeGh, line, until } from "./hostd-harness.ts";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import type { FactoryReady, Project } from "../protocol.ts";
+import { cleanup, fakeGh, line, temp, until } from "./hostd-harness.ts";
 
 afterEach(cleanup);
 fakeGh();
@@ -58,4 +60,16 @@ test("3: an epic lists its open children, each with its facts; the protected pat
   expect(e.rows.map((r) => [r.key, r.ready])).toEqual([["ENG-11", true], ["ENG-12", false]]);
   expect(facts(e.rows[1]!).criteria).toEqual([false, "0"]);
   expect(e.rows[0]!.protected).toEqual([".github/workflows/ci.yml"]);
+}, 30_000);
+
+test("4: E8: no trusted [factory], or a folder that is no git repo, refuses the card itself", async () => {
+  const { ready, tk, c, p, src } = await rig();
+  tk.put("ENG-1", "Do it.");
+  expect((await ready("ENG-1")).rows[0]!.ready).toBe(true);
+  await c.call("settings.setLocal", { project: p.id, patch: { factory: null } });
+  mkdirSync(join(src, ".duckdock"), { recursive: true });
+  writeFileSync(join(src, ".duckdock/settings.toml"), "[factory]\nwip = 1\n"); // the project file's, never trusted here
+  await expect(ready("ENG-1")).rejects.toThrow("has no factory settings ([factory] in its settings)");
+  const folder = await c.call<Project>("project.add", { path: await temp() });
+  await expect(c.call("factory.ready", { project: folder.id, key: "ENG-1" })).rejects.toThrow("is not a git repo");
 }, 30_000);
