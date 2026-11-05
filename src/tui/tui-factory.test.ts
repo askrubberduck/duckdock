@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tuiHarness } from "./tui-harness.ts";
 
-const { home, tmux, until, keys, launch: start, tuiCmd } = tuiHarness();
+const { home, tmux, until, keys, screen, launch: start, tuiCmd } = tuiHarness();
 // Factory's lab on, in this file's own mock prefs (under TMPDIR).
 mkdirSync(join(home, "duckdock-mock"), { recursive: true });
 writeFileSync(join(home, "duckdock-mock", "prefs.json"), JSON.stringify({ labs: ["factory"] }));
@@ -223,4 +223,31 @@ test.skipIf(!Bun.which("tmux"))("a ticket's f: the readiness card; p puts it on 
   await Bun.sleep(700);
   await keys("p");
   await until("queued", (s) => s.includes("✓ ENG-142 · queued"));
+}, 30_000);
+
+// A held run (merged, in its window): enter offers e, an escaped defect with its reason (factory.escape); the row escapes.
+test.skipIf(!Bun.which("tmux"))("/factory: a merged item's escaped defect, its reason typed", async () => {
+  launch();
+  await until("the workspaces", (s) => s.includes("Request logging"));
+  await keys("C-k");
+  tmux("send-keys", "-t", "tui", "-l", "factory");
+  await until("the palette row", (s) => s.includes("/factory"));
+  await keys("Enter");
+  await until("the held row", (s) => /ENG-158#2\s+●●●●●●●◐ .*held · /.test(s));
+  for (let i = 0; i < 20 && !/›[^\n]*ENG-158#2/.test(screen()); i++) await keys("Down");
+  await keys("Enter");
+  await until("its choice", (s) => s.includes("e Escaped defect"));
+  await Bun.sleep(700); // a letter right after it opened is ignored
+  await keys("e");
+  await until("its reason", (s) => s.includes("ENG-158: What escaped"));
+  tmux("send-keys", "-t", "tui", "-l", "logins loop again");
+  await until("typed", (s) => s.includes("logins loop again"));
+  await Bun.sleep(700); // as a choice's: a key right after it opened is ignored
+  await keys("Enter");
+  await until("saved", (s) => !s.includes("ENG-158: What escaped"));
+  await keys("C-k");
+  tmux("send-keys", "-t", "tui", "-l", "factory");
+  await until("the palette row", (s) => s.includes("/factory"));
+  await keys("Enter");
+  await until("escaped", (s) => /ENG-158#2\s+\S+ .*escaped/.test(s));
 }, 30_000);

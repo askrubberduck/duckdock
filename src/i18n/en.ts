@@ -1882,6 +1882,6 @@ export const en = {
   "phone.back": "Back to chats",
   "phone.cols": "Columns",
   "factory.escape": "Escaped defect",
-  "factory.escapeWhy": "What escaped: the defect found since it was kept",
+  "factory.escapeWhy": "What escaped: the defect found after it landed",
   "factory.escapeSend": "Mark escaped",
 } as const;

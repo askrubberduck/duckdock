@@ -35,6 +35,10 @@ export const needsHuman = (i: FactoryItem) => i.state === "waiting-human" || (i.
 
 export const LANES = ["needs", "running", "queued", "blocked", "held", "done"] as const;
 export type Lane = (typeof LANES)[number];
+// An escaped defect can be told (factory.escape) of a run still held: merged, or a document a role accepted, in its
+// window; a kept one is past it (hostd factory.ts escape).
+export const escapable = (i: FactoryItem, now = Date.now()) => (i.state === "merged" || i.state === "accepted") && !!i.heldUntil && i.heldUntil > now;
+
 export function laneOf(i: FactoryItem): Lane {
   if (needsHuman(i)) return "needs";
   if (RUNNING.has(i.state)) return "running";
