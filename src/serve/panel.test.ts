@@ -35,7 +35,8 @@ writeFileSync(join(conf, "trackers.json"), '{"jira":{"token":"t"}}');
 const { openDevices } = await import("./devices.ts");
 const { plistPath, unitPath, setRemote, take, untake, kept } = await import("./remote-cli.ts");
 const { keepVapid, vapidSecret } = await import("./push.ts");
-const { panel, PANEL, STAGED } = await import("./panel.ts");
+const { panel, PANEL } = await import("./panel.ts");
+const { runFile } = await import("../hostd/proc.ts");
 const { nodeDir } = await import("./tsnode.ts");
 const { VERSION } = await import("../protocol.ts");
 const nodeFile = () => join(nodeDir(), "tailscaled.state");
@@ -49,8 +50,6 @@ const ORIGIN = "https://duckdock-me.example.ts.net"; // the node's, wherever it 
 const ok = (out: string) => ({ ok: true, out });
 const run = async (alias: string, cmd: string, stdin?: string | Blob) => {
   box.calls.push(cmd);
-  if (cmd.startsWith("rm -f ") || cmd.startsWith("mv -f ")) return ok("");
-  cmd = cmd.replace(`${STAGED} remote `, `${PANEL} remote `);
   if (typeof stdin === "string") box.stdin.push(stdin);
   if (alias !== "box") return { ok: false, out: `ssh: ${alias}: unreachable` };
   if (cmd === "uname -sm") return ok("Linux x86_64");
@@ -68,11 +67,12 @@ const run = async (alias: string, cmd: string, stdin?: string | Blob) => {
   if (sub === "kept") return ((box.before = undefined), ok(""));
   if (sub === "disable --json") return ((box.on = false), st());
   if (sub === "enable --json") return ((box.on = true), st());
-  if (sub === "trackers") return ok(JSON.stringify(box.trackers));
+  if (cmd.includes('"$t/p" remote trackers <')) return ok(JSON.stringify(box.trackers)); // check's trial
   return { ok: false, out: `unexpected: ${cmd}` };
 };
 const deployed: string[] = [];
-const builds = () => ({ panel: "/dist/duckdock-linux-x64", tailscaled: "/dist/tailscaled-linux-x64" });
+writeFileSync(join(home, "duckdock-linux-x64"), "PANEL-BUILD");
+const builds = () => ({ panel: join(home, "duckdock-linux-x64"), tailscaled: "/dist/tailscaled-linux-x64" });
 const p = panel(run, async (alias, target) => void deployed.push(`${alias} ${target}`), builds, 1500, () => (httpsOff ? HTTPS_OFF : undefined));
 
 test("a move to a host and back: devices and the node go along (one address), one machine runs it", async () => {
@@ -90,8 +90,7 @@ test("a move to a host and back: devices and the node go along (one address), on
   // Its own ssh to the other host, with duckdock's ssh_config, and that host's hostd at its own path.
   expect(box.calls.some((c) => c.includes(`ssh -F "$t" -o BatchMode=yes -o ConnectTimeout=10 'other' '/opt/dd/duckdock --version'`))).toBe(true);
   expect(box.stdin).toContain(OWN);
-  expect(box.calls).toContain(`${STAGED} remote trackers`); // the trackers tried from there, by the binary staged beside its place
-  expect(box.calls).toContain(`mv -f ${STAGED} ${PANEL} && mv -f ${STAGED.replace("duckdock-panel", "duckdock-tailscaled")} ${PANEL.replace("duckdock-panel", "duckdock-tailscaled")}`);
+  expect(box.calls.some((c) => c.includes('"$t/p" remote trackers <'))).toBe(true); // the trackers tried from there
   expect(box.calls.some((c) => c.includes("controlplane.tailscale.com"))).toBe(true); // its node signs in through it
   expect(Buffer.from(box.node, "base64").toString()).toBe("NODE-KEYS"); // the same node: the same address
   expect(existsSync(nodeDir())).toBe(false); // and gone here: never two daemons with its keys
@@ -153,14 +152,7 @@ test("what a host lacks is listed; a start that fails there stops it and starts 
 test("a tracker the host can't reach is listed; a panel that doesn't come up there is undone, the old one back", async () => {
   box.trackers = ["jira: 401 Unauthorized"];
   expect((await p.move("box")).missing).toEqual(["tracker jira: 401 Unauthorized"]);
-  expect(box.calls.at(-1)).toMatch(/^rm -f .*duckdock-panel\.new .*duckdock-tailscaled\.new$/); // a refused check takes back its upload
-  let drops = 1; // one ssh dropped: tried again, removed
-  const flaky = panel(async (alias, cmd, stdin) => (cmd.startsWith("rm -f ") && drops-- > 0 ? { ok: false, out: "Connection reset" } : run(alias, cmd, stdin)), async () => {}, builds, 1500, () => undefined);
-  const before = box.calls.length;
-  expect((await flaky.move("box")).missing).toEqual(["tracker jira: 401 Unauthorized"]);
-  expect([drops, box.calls.slice(before).filter((c) => c.startsWith("rm -f ")).length]).toEqual([-1, 1]); // the second try removed them
-  const stuck = panel(async (alias, cmd, stdin) => (cmd.startsWith("rm -f ") ? { ok: false, out: "Permission denied" } : run(alias, cmd, stdin)), async () => {}, builds, 1500, () => undefined);
-  expect((await stuck.move("box")).missing).toEqual(["tracker jira: 401 Unauthorized", `box: the staged ${STAGED} and ${STAGED.replace("panel.new", "tailscaled")}.new not removed: Permission denied`]);
+  expect(deployed).toEqual([]); // nothing uploaded for a refused check
   box.trackers = [];
   box.starts = false; // take --on answers, but launchd/systemd never gets it running
   await expect(p.move("box")).rejects.toThrow("did not start on box: not running: see remote.log");
@@ -297,6 +289,32 @@ test("a take that fails leaves none of the client's files on the target: each pu
   untake(t);
   expect(readdirSync(t)).toEqual(["prefs.json"]);
   expect(readdirSync(join(t, "prefs.json"))).toEqual(["x"]);
+});
+
+test("check's trial leaves nothing on the target: refused, cut short, or passed (then only the panel binary in place)", async () => {
+  // The trial's command run by a real sh, as box's ssh would; its HOME and TMPDIR the target's.
+  const h = join(home, "trial"), tmp = join(h, "tmp"), fake = join(home, "fake-panel");
+  mkdirSync(tmp, { recursive: true });
+  writeFileSync(fake, '#!/bin/sh\ncat > /dev/null; echo "$ANSWER"\n');
+  let answer = '["jira: 401 Unauthorized"]', cut = false;
+  const sh = async (alias: string, cmd: string, stdin?: string | Blob, ms?: number) => {
+    if (!cmd.includes("mktemp -d")) return run(alias, cmd, stdin);
+    const input = cut ? new Blob([await (stdin as Blob).text().then((t) => t.slice(0, 30))]) : stdin;
+    const r = await runFile(["env", `HOME=${h}`, `TMPDIR=${tmp}`, `ANSWER=${answer}`, "sh", "-c", cmd], { stdin: input, timeoutMs: ms });
+    return { ok: r.code === 0, out: (r.code === 0 ? r.stdout : r.stderr || `exit ${r.code}`).trim() };
+  };
+  deployed.length = 0;
+  const t = panel(sh, async (alias, target, _log, there) => void deployed.push(`${alias} ${target}${there ? " panel there" : ""}`), () => ({ panel: fake, tailscaled: "/x" }), 1500, () => undefined);
+  expect((await t.check("box", () => {}, true)).missing).toEqual(["tracker jira: 401 Unauthorized"]);
+  cut = true; // the session ends inside the binary's upload
+  expect((await t.check("box", () => {}, true)).missing[0]).toMatch(/^trackers: /);
+  expect([readdirSync(tmp), existsSync(join(h, ".duckdock")), deployed]).toEqual([[], false, []]);
+  cut = false;
+  answer = "[]";
+  expect((await t.check("box")).missing).toEqual([]); // a check alone: still nothing there
+  expect([readdirSync(tmp), existsSync(join(h, ".duckdock"))]).toEqual([[], false]);
+  expect((await t.check("box", () => {}, true)).missing).toEqual([]); // a move's: the panel in place, the rest deployed
+  expect([readdirSync(tmp), readdirSync(join(h, ".duckdock", "bin")), deployed]).toEqual([[], ["duckdock-panel"], ["box linux-x64 panel there"]]);
 });
 
 test("a macOS host without a GUI login is refused with the reason before anything is deployed", async () => {

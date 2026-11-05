@@ -29,7 +29,6 @@ const sshRun: Run = async (alias, cmd, stdin, timeoutMs = 60_000) => {
 };
 const q = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
 export const PANEL_TSD = `~/.duckdock/bin/${NODE_BIN}`;
-export const STAGED = `${PANEL}.new`;
 export type Moved = { missing: string[]; status?: RemoteStatus };
 const readTrackersText = () => { try { return readFileSync(TRACKERS, "utf8"); } catch { return undefined; } };
 const ownSsh = () => (existsSync(SSH_CONFIG) ? readFileSync(SSH_CONFIG, "utf8") : undefined);
@@ -87,8 +86,8 @@ export function panel(run: Run = sshRun, deploy = deployPanel, build = (target: 
       };
 
   // What the target lacks to run the panel (none: it can), its platform for a host. A host's shell checks first; with
-  // those passed the panel binary and its tailscaled go there beside their places (STAGED) to try the trackers with their
-  // credentials, then are removed, or with keep (a move) put in place once all passed: a check changes nothing there.
+  // those passed the panel binary tries the trackers with their credentials from there, and with keep (a move) it and
+  // its tailscaled are deployed once all passed: a check leaves the target as it was.
   // Every other host is tried from there with duckdock's ssh_config as the panel would use it: ssh, then its hostd at
   // its own path; Tailscale's coordination server too, which its node signs in through. macOS needs a GUI login: the
   // LaunchAgent goes to launchd's gui/<uid> domain, absent without one.
@@ -120,28 +119,24 @@ export function panel(run: Run = sshRun, deploy = deployPanel, build = (target: 
     if (target?.startsWith("darwin") && !svc.ok) missing.push(`no GUI login on ${to}: launchd has no gui/<uid> domain for the panel's LaunchAgent (log in at its screen, or turn on automatic login): ${svc.out || "launchctl print failed"}`);
     reach.forEach((r, i) => !r.ok && missing.push(`ssh to ${others[i]} and its hostd: ${r.out}`));
     if (missing.length) return { missing, target };
-    let placed = false, failed: unknown;
-    try {
-      await deploy(to, target!, log, ".new");
-      const trackers = readTrackersText();
-      if (trackers !== undefined) {
-        const r = await run(to, `${STAGED} remote trackers`, trackers);
-        if (!r.ok) missing.push(`trackers: ${r.out}`);
-        else for (const x of JSON.parse(r.out) as string[]) missing.push(`tracker ${x}`);
-      }
-      if (keep && !missing.length) {
-        const r = await run(to, `mv -f ${STAGED} ${PANEL} && mv -f ${PANEL_TSD}.new ${PANEL_TSD}`);
-        if (!r.ok) throw new Error(`${to}: ${r.out}`);
-        placed = true;
-      }
-    } catch (e) { failed = e; }
-    // Staged binaries not removed: the check left the target changed, so it says so (refused, or the error with it).
-    // Tried again: one ssh dropping must not leave them there.
-    let rm = placed ? undefined : await run(to, `rm -f ${STAGED} ${PANEL_TSD}.new`);
-    for (let i = 0; rm && !rm.ok && i < 2; i++) (await Bun.sleep(250), (rm = await run(to, `rm -f ${STAGED} ${PANEL_TSD}.new`)));
-    const left = rm && !rm.ok ? `${to}: the staged ${STAGED} and ${PANEL_TSD}.new not removed: ${rm.out}` : undefined;
-    if (failed) throw left ? new Error(`${(failed as Error).message}; ${left}`) : failed;
-    if (left) missing.push(left);
+    // The trackers tried by the panel binary from a temporary directory in one ssh session, the credentials ahead of
+    // it on stdin; its trap removes the directory however the session ends (a dropped ssh hangs it up). With keep (a
+    // move) and the trackers answering, the binary goes to its place from there; else nothing is left on the target.
+    const trackers = readTrackersText();
+    let placed = false;
+    if (trackers !== undefined) {
+      const bin = b!.panel!, n = Buffer.byteLength(trackers);
+      const r = await run(to, `t=$(mktemp -d) && trap 'rm -rf "$t"' EXIT && trap 'exit 1' HUP INT TERM PIPE && dd bs=1 count=${n} of="$t/tr" 2>/dev/null && `
+        + `${bin.endsWith(".gz") ? "gunzip -c" : "cat"} > "$t/p" && chmod +x "$t/p" && "$t/p" remote trackers < "$t/tr" > "$t/out" && cat "$t/out"`
+        + (keep ? ` && { [ "$(cat "$t/out")" != "[]" ] || { mkdir -p "$(dirname ${PANEL})" && mv -f "$t/p" ${PANEL}; }; }` : ""),
+        new Blob([trackers, await Bun.file(bin).bytes()]), 60_000 + Bun.file(bin).size / 50); // a file part of a Blob is sent empty
+      let failing: string[] | undefined;
+      try { failing = r.ok ? JSON.parse(r.out) : undefined; } catch {}
+      if (!Array.isArray(failing)) missing.push(`trackers: ${r.ok ? r.out || "no answer" : r.out}`);
+      else for (const x of failing) missing.push(`tracker ${x}`);
+      placed = !missing.length && keep;
+    }
+    if (keep && !missing.length) await deploy(to, target!, log, placed);
     return { missing, target };
   }
 
@@ -250,9 +245,11 @@ export function panel(run: Run = sshRun, deploy = deployPanel, build = (target: 
 export type Panel = ReturnType<typeof panel>;
 
 // The full build (serve --remote and its web app) to PANEL on the host, its tailscaled beside it.
-async function deployPanel(alias: string, target: string, log: (s: string) => void = () => {}, suffix = "") {
+// panelThere: put in place by check's trial already.
+async function deployPanel(alias: string, target: string, log: (s: string) => void = () => {}, panelThere = false) {
   for (const [bin, to] of [[buildFor(target, false)!, PANEL], [tailscaledFor(target, false)!, PANEL_TSD]] as const) {
+    if (panelThere && to === PANEL) continue;
     log(`${alias}: deploying ${bin}`);
-    await upload(alias, bin, to + suffix);
+    await upload(alias, bin, to);
   }
 }
