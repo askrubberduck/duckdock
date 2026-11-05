@@ -11,7 +11,9 @@ export type Op =
   | { t: "group.create"; id: string; name: string; color: number; collapsed?: boolean; at?: number }
   | { t: "group.edit"; id: string; name?: string; color?: number; collapsed?: boolean }
   | { t: "group.delete"; id: string }
-  | { t: "lost.dismiss"; id: number };
+  | { t: "lost.dismiss"; id: number }
+  | { t: "chat.order"; ws: string; keys: string[] } // the workspace's whole tab order; [] drops it
+  | { t: "chat.pin"; key: string; on: boolean };
 // ops[i] has seq from + i.
 export interface Batch { client: string; from: number; ops: Op[] }
 // The pending ops have seqs next - ops.length … next - 1. One journal is one writer: never shared, never restarted.
@@ -79,6 +81,8 @@ export function validOp(o: any): o is Op {
     case "group.edit": return str(o.id, 64) && opt(o.name, name) && opt(o.color, int) && opt(o.collapsed, bool);
     case "group.delete": return str(o.id, 64);
     case "lost.dismiss": return int(o.id);
+    case "chat.order": return str(o.ws) && keys(o.keys) && o.keys.length <= MAX_OPS;
+    case "chat.pin": return str(o.key) && bool(o.on);
   }
   return false;
 }
@@ -106,6 +110,12 @@ export function applyShelf(s: Shelf, op: Op): Shelf {
       return { ...s, groups: s.groups.map((g) => (g.id === id ? { ...g, ...p } : g)) };
     }
     case "group.delete": return { ...s, groups: s.groups.filter((g) => g.id !== op.id) };
+    case "chat.order": {
+      const { [op.ws]: _, ...rest } = s.chatOrder;
+      return { ...s, chatOrder: op.keys.length ? { ...rest, [op.ws]: op.keys } : rest };
+    }
+    case "chat.pin":
+      return s.chatPins.includes(op.key) === op.on ? s : { ...s, chatPins: op.on ? [...s.chatPins, op.key] : s.chatPins.filter((k) => k !== op.key) };
   }
   return s;
 }

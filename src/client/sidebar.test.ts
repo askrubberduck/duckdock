@@ -108,8 +108,8 @@ test("a group's workspaces keep host and creation order, whatever chat was activ
 });
 
 test("groups and pins: one place per workspace; a drop moves it, a move to another host keeps it; counts per host", () => {
-  const g = (id: string, members: string[]) => ({ id, name: id, color: 1, members });
-  let s: Shelf = { groups: [g("a", ["local/w1"]), g("b", [])], pins: [] };
+  const g = (id: string, members: string[]) => ({ id, name: id, color: 1, members }), chats = { chatOrder: { "local/w1": ["local/c"] }, chatPins: ["local/c"] };
+  let s: Shelf = { groups: [g("a", ["local/w1"]), g("b", [])], pins: [], ...chats };
   expect(placeOf(s, "local/w1")).toBe("a");
   s = place(s, "local/w1", "pin");
   expect([placeOf(s, "local/w1"), s.groups[0]!.members]).toEqual(["pin", []]);
@@ -118,15 +118,16 @@ test("groups and pins: one place per workspace; a drop moves it, a move to anoth
   s = rekey(s, "local/w1", "box/w9");
   expect(placeOf(s, "box/w9")).toBe("b");
   expect(placeOf(place(s, "box/w9", null), "box/w9")).toBeNull();
+  expect([s.chatOrder, s.chatPins]).toEqual([chats.chatOrder, chats.chatPins]); // chat tabs ride along
   const p = proj("1", "/a/web");
   const hosts = [host("local", [p], [ws("w1", p), ws("w2", p, 1)]), host("box", [p], [ws("w9", p)]), { ...host("off", [p]), connected: false }];
   const live = liveKey(hosts);
   expect(["local/w1", "local/w2", "local/gone", "box/w9", "off/x", "nohost/w1"].filter(live)).toEqual(["local/w1", "box/w9", "off/x"]);
   expect(membersOn(g("c", ["local/w1", "local/w2", "box/w9", "off/x"]), "local", live)).toEqual({ here: ["local/w1"], elsewhere: 2 });
   // removed from a connected host: dropped; archived, offline or unknown host: kept
-  const shelf = { groups: [g("c", ["local/w1", "local/gone", "off/x"])], pins: ["local/w2", "box/gone", "nohost/w1"] };
-  expect(prune(shelf, hosts)).toEqual({ groups: [g("c", ["local/w1", "off/x"])], pins: ["local/w2", "nohost/w1"] });
-  expect(prune({ groups: [g("c", ["local/w1"])], pins: ["off/x"] }, hosts)).toBeNull();
+  const shelf = { groups: [g("c", ["local/w1", "local/gone", "off/x"])], pins: ["local/w2", "box/gone", "nohost/w1"], ...chats };
+  expect(prune(shelf, hosts)).toEqual({ groups: [g("c", ["local/w1", "off/x"])], pins: ["local/w2", "nohost/w1"], ...chats });
+  expect(prune({ groups: [g("c", ["local/w1"])], pins: ["off/x"], ...chats }, hosts)).toBeNull();
 });
 
 test("current host: the open workspace's (a restored remote chat after an upgrade without the pref), else the pref's, else local", () => {

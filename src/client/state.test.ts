@@ -3,7 +3,7 @@ import { afterAll, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { journal, type Batch, type Op } from "./journal.ts";
+import { applyShelf, journal, validOp, type Batch, type Op } from "./journal.ts";
 import { openState, type State } from "./state.ts";
 import { state } from "./store.ts";
 import { synced } from "../tui/synced.ts";
@@ -192,7 +192,7 @@ test("a batch resent after a lost reply changes nothing (F15); revs only for the
   expect(s.apply(b(app, 1, ...ops), again)).toBe(5); // the group stays deleted, the TUI's text stays
   expect(s.snapshot()).toEqual(once);
   expect(again).toEqual({}); // k is the TUI's now: its rev is no base of the app's
-  expect(once.shelf).toEqual({ pins: [], groups: [] });
+  expect(once.shelf).toEqual({ pins: [], groups: [], chatOrder: {}, chatPins: [] });
   const more = {};
   s.apply(b(app, 6, draft("k", "mine!", 1)), more);
   expect(more).toEqual({ k: 3 });
@@ -221,14 +221,27 @@ test("check 5 / r3: rekey and an app place; a deleted group unplaces; group edit
   s.apply(b("app", 1, { t: "group.create", id: "g", name: "G", color: 2 }, { t: "place", key: "h/w1", where: "pin" }, { t: "place", key: "h/w2", where: "g" }));
   s.apply(b("tui", 1, { t: "rekey", from: "h/w1", to: "x/w9" }));
   s.apply(b("app", 4, { t: "place", key: "h/w3", where: "pin" }));
-  expect(shelf()).toEqual({ pins: ["x/w9", "h/w3"], groups: [{ id: "g", name: "G", color: 2, members: ["h/w2"] }] });
+  expect(shelf()).toMatchObject({ pins: ["x/w9", "h/w3"], groups: [{ id: "g", name: "G", color: 2, members: ["h/w2"] }] });
   s.apply(b("tui", 2, { t: "rekey", from: "h/w2", to: "h/w3" })); // taken: the source goes
-  expect(shelf()).toEqual({ pins: ["x/w9", "h/w3"], groups: [{ id: "g", name: "G", color: 2, members: [] }] });
+  expect(shelf()).toMatchObject({ pins: ["x/w9", "h/w3"], groups: [{ id: "g", name: "G", color: 2, members: [] }] });
   s.apply(b("app", 5, { t: "group.edit", id: "g", collapsed: true }, { t: "place", key: "h/w4", where: "g" }));
   expect(shelf().groups).toEqual([{ id: "g", name: "G", color: 2, members: ["h/w4"], collapsed: true }]);
   s.apply(b("app", 7, { t: "group.delete", id: "g" }));
   s.apply(b("offline", 1, { t: "place", key: "h/w5", where: "g" }, { t: "place", key: "x/w9", where: "g" }));
-  expect(shelf()).toEqual({ pins: ["h/w3"], groups: [] });
+  expect(shelf()).toMatchObject({ pins: ["h/w3"], groups: [] });
+});
+
+test("chat tabs: one order per workspace, [] drops it; pins idempotent, in pin order; the app's view (applyShelf) agrees", () => {
+  const s = openState(fresh());
+  const ops: Op[] = [
+    { t: "chat.order", ws: "h/w", keys: ["h/c2", "h/c1"] }, { t: "chat.order", ws: "h/v", keys: ["h/c9"] }, { t: "chat.order", ws: "h/v", keys: [] },
+    { t: "chat.pin", key: "h/c2", on: true }, { t: "chat.pin", key: "h/c1", on: true }, { t: "chat.pin", key: "h/c2", on: true }, { t: "chat.pin", key: "h/c1", on: false },
+  ];
+  s.apply(b("app", 1, ...ops));
+  const { chatOrder, chatPins } = s.snapshot().shelf;
+  expect([chatOrder, chatPins]).toEqual([{ "h/w": ["h/c2", "h/c1"] }, ["h/c2"]]);
+  expect(ops.reduce(applyShelf, { groups: [], pins: [], chatOrder: {}, chatPins: [] })).toEqual(s.snapshot().shelf);
+  expect([validOp(ops[0]), validOp({ t: "chat.pin", key: "h/c" }), validOp({ t: "chat.order", ws: "h/w", keys: [""] })]).toEqual([true, false, false]);
 });
 
 test("check 9: 0600 file, 0700 dir under umask 022; a wider existing dir and file narrowed; the journal file too", () => {
