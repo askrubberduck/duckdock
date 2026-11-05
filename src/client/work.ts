@@ -100,6 +100,18 @@ export function workCards(hosts: HostState[], prs: Map<string, Result<"pr.list">
   return [...cards.values()].filter((c) => c.ticket || c.prs.length || c.workspaces.some((w) => !w.ws.archivedAt));
 }
 
+// A card dropped on a column: the action that makes the data put it there (the column still follows the data).
+export function dropAct(c: Card, to: Column): "start" | "merge" | "archive" | undefined {
+  if (c.column === "backlog" && to === "progress" && c.ticket) return "start";
+  const open = c.prs.filter((p) => p.state === "open");
+  if (c.column === "review" && to === "merged" && open.length === 1 && !open[0]!.draft) return "merge"; // a draft can't merge
+  if ((c.column === "progress" || c.column === "needs") && to === "backlog" && c.workspaces.some((w) => !w.ws.archivedAt)) return "archive";
+}
+
+// Off the board (its page still has it): a done or canceled ticket with no live workspace and no PR. An open one whose
+// workspaces are all archived stays, in Backlog.
+export const closed = (c: Card) => !c.prs.length && !c.workspaces.some((w) => !w.ws.archivedAt) && (c.ticket?.category === "done" || c.ticket?.category === "canceled");
+
 // The text filter: key, title, branches, #PR.
 export const matches = (c: Card, q: string) => {
   q = q.trim().toLowerCase();

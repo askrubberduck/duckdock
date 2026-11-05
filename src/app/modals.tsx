@@ -41,6 +41,9 @@ export type Overlay =
   | { k: "move"; host: string; ws: Workspace; to?: string }
   | { k: "settings"; tab: SettingsTab; host?: string; project?: string; agent?: AgentKind; sec?: string };
 
+// Esc in a dialog the Work board opened itself (its confirm): that dialog's to close, not the board.
+export const boardDialogEsc = (ov: Overlay | null, t: Element) => ov?.k === "work" && !!t.closest?.(".modal");
+
 export const run = (p: Promise<unknown>) => p.catch((e) => notify(msg(e), "error"));
 // Home dir per host (from fs.list), to show paths as ~/…
 export const homes = new Map<string, string>();

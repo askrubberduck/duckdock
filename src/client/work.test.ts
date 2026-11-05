@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import type { Project, PullRequest, Session, SessionStatus, Workspace } from "../protocol.ts";
 import type { Ticket, TicketList } from "../tickets.ts";
 import type { HostState } from "./types.ts";
-import { workCards } from "./work.ts";
+import { closed, dropAct, workCards, type Card, type Column } from "./work.ts";
 
 const proj = (id: string, name: string, origin: string | null = `git@github.com:me/${name}.git`): Project =>
   ({ id, path: `/code/${name}`, name, git: true, createdAt: 0, trustMode: "ask", trustColor: "grey", origin });
@@ -79,4 +79,31 @@ test("$ and turns: usage rows by the key in their branch, summed across branches
   ];
   const cards = workCards([host("local", [duck], [], [])], new Map(), new Map([[duck.origin!, list("ENG-1", "ENG-2")]]), {}, usage);
   expect(cards.map((c) => [c.key, c.costUsd, c.turns, c.estimated, c.unpriced])).toEqual([["ENG-1", 1.75, 5, true, true], ["ENG-2", undefined, undefined, undefined, undefined]]);
+});
+
+test("a drop: start a backlog ticket, merge the one open PR in review, archive live workspaces back to backlog; else none", () => {
+  const live = { ws: ws("a", duck, "eng-1-x") }, gone = { ws: ws("b", duck, "eng-1-y", { archivedAt: 1 }) };
+  const c = (column: Column, o: Partial<Card> = {}) => ({ key: "ENG-1", rule: "fixed", projects: [], workspaces: [], prs: [], column, ...o }) as Card;
+  const cases: [Card, Column, ReturnType<typeof dropAct>][] = [
+    [c("backlog", { ticket: tk("ENG-1") }), "progress", "start"],
+    [c("backlog"), "progress", undefined], // no ticket
+    [c("backlog", { ticket: tk("ENG-1") }), "review", undefined],
+    [c("review", { prs: [pr(4, "x"), pr(3, "y", "merged")] }), "merged", "merge"],
+    [c("review", { prs: [pr(4, "x"), pr(5, "y")] }), "merged", undefined], // which one?
+    [c("review", { prs: [{ ...pr(4, "x"), draft: true }] }), "merged", undefined], // a draft can't merge
+    [c("progress", { workspaces: [live, gone] as never }), "backlog", "archive"],
+    [c("needs", { workspaces: [live] as never }), "backlog", "archive"],
+    [c("progress", { workspaces: [gone] as never }), "backlog", undefined],
+    [c("progress", { workspaces: [live] as never }), "merged", undefined],
+    [c("merged", { workspaces: [live] as never }), "backlog", undefined],
+  ];
+  for (const [card, to, want] of cases) expect([card.column, to, dropAct(card, to)]).toEqual([card.column, to, want]);
+});
+
+test("an open ticket whose workspaces are all archived is back in Backlog; archived unlinked work and a closed ticket without any are hidden", () => {
+  const a = ws("a", duck, "eng-1-x", { archivedAt: 1 }), b = ws("b", duck, "eng-2-x", { archivedAt: 1 }), u = ws("u", duck, "spike", { archivedAt: 1 });
+  const done = { ...tk("ENG-2"), category: "done" as const }, gone = { ...tk("ENG-3"), category: "canceled" as const };
+  const tickets = new Map([[duck.origin!, { tickets: [tk("ENG-1"), done, gone], fetchedAt: 0 }]]);
+  const cards = workCards([host("local", [duck], [a, b, u], [])], new Map(), tickets); // every ticket's card: its page reads them
+  expect(cards.map((c) => [c.key, c.column, closed(c)])).toEqual([["ENG-1", "backlog", false], ["ENG-2", "backlog", true], ["ENG-3", "backlog", true]]);
 });

@@ -372,6 +372,19 @@ function PrHead({ pr, stack, ready, branch }: { pr?: PullRequest; stack: PullReq
   );
 }
 
+// Ready for review, Squash and merge (the panel's and the Work board's): asked first, then a toast and done().
+export const prAct = (op: "ready" | "merge", call: Client["call"], confirm: Confirm, host: string, project: string, pr: PullRequest, done: () => unknown) => op === "ready"
+  ? confirm(t("pr.readyConfirm", { n: pr.number, title: pr.title }), t("pr.ready"), async () => {
+    await call(host, "pr.ready", { project, number: pr.number });
+    notify(t("pr.readyDone", { n: pr.number }));
+    await done();
+  }, false)
+  : confirm(t("pr.squashConfirm", { n: pr.number, title: pr.title, base: pr.base }), t("pr.squash"), async () => {
+    await call(host, "pr.merge", { project, number: pr.number });
+    notify(t("pr.squashDone", { n: pr.number }), "ok");
+    await done();
+  });
+
 // st, stErr: main.tsx's workspace.status; branch: the live one (st's once loaded); thePr, stack: the PR by it. changes:
 // the list's model (changes.tsx), shared with the main view; open: a file shown there.
 export function Panel({ client, host, ws, tick, tab, setTab, refresh, editor, pr, ticket, work, lane, confirm, st, stErr, branch, thePr, stack, changes, open, menu }: {
@@ -399,18 +412,8 @@ export function Panel({ client, host, ws, tick, tab, setTab, refresh, editor, pr
 }) {
   const { list, ...prActs } = pr;
   const count = changes.count;
-  const ready = () => thePr && confirm(t("pr.readyConfirm", { n: thePr.number, title: thePr.title }), t("pr.ready"), async () => {
-    await client.call(host, "pr.ready", { project: ws.projectId, number: thePr.number });
-    notify(t("pr.readyDone", { n: thePr.number }));
-    refresh();
-  }, false);
-  const merge = () => thePr && confirm(t("pr.squashConfirm", { n: thePr.number, title: thePr.title, base: thePr.base }), t("pr.squash"), async () => {
-    await client.call(host, "pr.merge", { project: ws.projectId, number: thePr.number }).catch((e) => {
-      throw /unknown method/.test(msg(e)) ? new Error(t("pr.squashOld", { host })) : e;
-    });
-    notify(t("pr.squashDone", { n: thePr.number }), "ok");
-    refresh();
-  });
+  const ready = () => thePr && prAct("ready", client.call, confirm, host, ws.projectId, thePr, refresh);
+  const merge = () => thePr && prAct("merge", client.call, confirm, host, ws.projectId, thePr, refresh);
   const workLink = work && (
     <button className="ghost work-link" onClick={work.open}><Icon name="layers" size={12} /><span className="grow">{t("work.link", { key: work.key })}</span><Icon name="chevronRight" size={12} /></button>
   );
