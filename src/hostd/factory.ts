@@ -15,13 +15,15 @@
 // Before the product, typed questions go to a decide model (fast decisions, decide.ts ask): the gate's J1–J5, a
 // dispute's keep, a question's route; an answer counts only sure and admitted on that question, else it is shadow.
 import { createHash } from "node:crypto";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { AGENTS, DECIDE_KEY, DECIDE_QUESTIONS, DECIDE_VERDICTS, FACTORY_DECIDE, type DecideQuestion, FACTORY_DEFAULTS as DEFAULTS, FACTORY_JUDGMENTS, FACTORY_KINDS, FACTORY_PROTECTED, FACTORY_REVISE, FACTORY_ROUTE, FACTORY_WATCH, MAX_ASK, MAX_ASKS, MAX_FACTORY_RESULT, MAX_LESSON, MAX_LESSONS, type AgentKind, type FactoryLesson, type FactoryAcceptor, type FactoryKindSettings, type FactoryRoute, type FactoryAdmission, type FactoryDecision, type FactoryReady, type FactoryRole, type FactoryKind, type FactoryCriterion, type FactoryItem, type FactoryMetrics, type FactorySubject, type FactoryVerdict, type FactorySettings, type FactoryState, type Params, type Result, type Session, type SessionEvent, type FactoryWatchEval, type TicketDraft, type FactoryReview } from "../protocol.ts";
+import { join } from "node:path";
+import { AGENTS, DECIDE_KEY, DECIDE_QUESTIONS, DECIDE_VERDICTS, FACTORY_DECIDE, type DecideQuestion, FACTORY_DEFAULTS as DEFAULTS, FACTORY_JUDGMENTS, FACTORY_KINDS, FACTORY_PROTECTED, FACTORY_REVISE, FACTORY_ROUTE, FACTORY_WATCH, MAX_ASK, MAX_ASKS, MAX_FACTORY_RESULT, MAX_LESSON, MAX_LESSONS, type AgentKind, type FactoryLesson, type FactoryAcceptor, type FactoryKindSettings, type FactoryRoute, type FactoryAdmission, type FactoryDecision, type FactoryReady, type FactoryRole, type FactoryKind, type FactoryMerge, type FactoryRelease, type FactoryCriterion, type FactoryItem, type FactoryMetrics, type FactorySubject, type FactoryVerdict, type FactorySettings, type FactoryState, type Params, type Result, type Session, type SessionEvent, type FactoryWatchEval, type TicketDraft, type FactoryReview } from "../protocol.ts";
 import { wilson } from "../stats.ts";
 import { acceptanceOf, draftOf, kindOfBody, readyRowOf, type Ticket, type TicketList, type TicketView } from "../tickets.ts";
 import { type Db, titleOf } from "./db.ts";
 import { ask, askerOf, backendOf, decide as watchAsk, UNCLEAR, word, type Question } from "./decide.ts";
-import { gh, prReviews } from "./gh.ts";
+import { checkList, gh, prOpenReview, prReviews } from "./gh.ts";
 import { limits } from "./limits.ts";
 import { runFile } from "./proc.ts";
 import { priceOf } from "./prices.ts";
@@ -56,6 +58,7 @@ const REVIEWS_MS = 60_000; // factory.reviews asks GitHub at most once a minute 
 export const canMove = (from: FactoryState, to: FactoryState) => MOVES[from].includes(to);
 
 const KEY = /^[A-Za-z][A-Za-z0-9]+-\d+$/;
+const VERSION = /^v?\d+(\.\d+)+([\w.+-]*)$/; // a release's tag; at most 100 characters
 const FP = /^FP-\d+$/; // a proposal's own key, till its ticket names it
 const PROPOSALS = 3; // a run's at most
 const COMMENT_MAX = 30_000; // a tracker comment's characters (tickets.ts runOp)
@@ -115,6 +118,8 @@ export const criteriaOf = (own: string[], kind: FactoryKind = "code", extra: str
       : ["its conclusions rest on sources or data, not on assumptions", "it answers the task's question, and nothing outside the task"])]
     .map((text, i) => ({ id: `c${i + 1}`, text }));
 // A ticket's title and description, hashed: what an edit of it changes (its comments, its updatedAt aside).
+// A run's kind and criteria, hashed (its spec): what [factory.merge]'s M7 compares with the ticket's at merge.
+const specOf = (kind: string | null | undefined, own: string[]) => createHash("sha256").update(JSON.stringify([kind, own])).digest("hex").slice(0, 16);
 const descOf = (v: Pick<TicketView, "ticket" | "body">) => createHash("sha256").update(JSON.stringify([v.ticket.title, v.body])).digest("hex").slice(0, 16);
 // A factory_verdict's criteria checked against those asked (want), in their order: each once, evidence on a pass,
 // redacted (stored as the chat's events are: shown, indexed and sent out). Its notes too. Errors go back to the tool.
@@ -206,6 +211,8 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
   // last reported it, else as asked (builder_asked: the chat's, else the agent settings' default) or the form a run
   // asked so reported. check_out: the round's check ([factory] check) passed, its output's tail; null: not run yet.
   // parent: FactoryItem's. seen_at: a proposed ticket's updatedAt as the gate last read it (a change: its facts again).
+  // signed: the sha the human accepted for its merge (a resolve to pr, factory.accept on a pr item). merge_wait,
+  // release_wait: what its merge, its release waits for by [factory.merge], [factory.release] (mergeWait, cut), as shown.
   const cols = (raw.query("PRAGMA table_info(factory_items)").all() as Row[]).map((c) => c.name);
   for (const [c, d] of [["sha", "TEXT"], ["inspector", "TEXT"], ["round", "INTEGER NOT NULL DEFAULT 0"], ["dirty", "INTEGER"], ["base", "TEXT"],
     ["criteria", "TEXT"], ["inspect_sent", "INTEGER NOT NULL DEFAULT 0"], ["inspect_turns", "INTEGER NOT NULL DEFAULT 0"], ["comment", "TEXT"],
@@ -214,7 +221,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     ["asking", "TEXT"], ["answer", "TEXT"], ["roles", "TEXT"], ["role_sent", "INTEGER NOT NULL DEFAULT 0"], ["role_turns", "INTEGER NOT NULL DEFAULT 0"], ["asks", "INTEGER NOT NULL DEFAULT 0"], ["asks_attempt", "INTEGER NOT NULL DEFAULT 0"],
     ["dispute", "TEXT"], ["disputes", "INTEGER NOT NULL DEFAULT 0"], ["dropped_criteria", "TEXT"], ["lowered", "INTEGER NOT NULL DEFAULT 0"], ["accepted_by", "TEXT"], ["report", "INTEGER NOT NULL DEFAULT 0"], ["lessons", "TEXT"],
     ["done", "TEXT NOT NULL DEFAULT 'commits'"], ["builder_agent", "TEXT"], ["builder_model", "TEXT"],
-    ["builder_asked", "TEXT"], ["pick_agent", "TEXT"], ["pick_model", "TEXT"], ["check_out", "TEXT"], ["release", "TEXT"], ["url", "TEXT"], ["acceptance", "TEXT"], ["ticket_at", "TEXT"], ["spec", "TEXT"], ["desc", "TEXT"], ["gate_by", "TEXT"], ["parent", "TEXT"], ["seen_at", "TEXT"]] as const) if (!cols.includes(c)) raw.run(`ALTER TABLE factory_items ADD COLUMN ${c} ${d}`);
+    ["builder_asked", "TEXT"], ["pick_agent", "TEXT"], ["pick_model", "TEXT"], ["check_out", "TEXT"], ["release", "TEXT"], ["url", "TEXT"], ["acceptance", "TEXT"], ["ticket_at", "TEXT"], ["spec", "TEXT"], ["desc", "TEXT"], ["gate_by", "TEXT"], ["parent", "TEXT"], ["seen_at", "TEXT"], ["signed", "TEXT"], ["merge_wait", "TEXT"], ["release_wait", "TEXT"]] as const) if (!cols.includes(c)) raw.run(`ALTER TABLE factory_items ADD COLUMN ${c} ${d}`);
   // A key enqueued again replaces its row: the run it held is kept here, for metrics, and one still merged is held
   // here (state, reason: its landed SHA, and the window's columns, as factory_items').
   raw.run(`CREATE TABLE IF NOT EXISTS factory_runs (project TEXT NOT NULL, key TEXT NOT NULL, run INTEGER NOT NULL, state TEXT NOT NULL, spent REAL NOT NULL,
@@ -295,7 +302,9 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
   const heldDaysOf = (project: string) => config(project)?.heldDays ?? DEFAULTS.heldDays;
   // The project's switches: halted (factory.halt); paused: its autopass (rules and the product's verdicts taking
   // effect by themselves), after blocks blocked decisions in a row (factory.resume).
-  type Switches = { halted?: boolean; paused?: boolean; blocks?: number };
+  // signed, tested, cut: [factory.release]'s (cut): the human's sign-off (a sha's prefix), the test's outcome on a
+  // candidate (why: the fact it failed, null a pass), the recipe's (out: what its tickets show).
+  type Switches = { halted?: boolean; paused?: boolean; blocks?: number; signed?: string; tested?: { sha: string; why: string | null }; cut?: { sha: string; out: string } };
   const switches = (project: string) => db.settings(`factory:${project}`) as Switches;
   const flip = (project: string, f: Switches) => db.setSettings(`factory:${project}`, { ...switches(project), ...f });
   const halted = (project: string) => !!switches(project).halted;
@@ -376,9 +385,10 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       ...(unready(r) ? [unready(r)!] : []),
       ...(v ? ["", `Inspection, round ${v.round}${v.sha ? ` at ${v.sha.slice(0, 12)}` : ""}: ${v.pass ? "all criteria pass" : "failed"}`, ...v.criteria.map((c) => `${c.pass ? "pass" : "FAIL"} ${c.id}: ${gist(c.text)}`)] : []),
       ...(/^https:\/\/\S+$/.test(pr ?? "") ? ["", `PR: ${pr}`] : []),
+      ...(r.state === "pr" && r.merge_wait ? [`Merge: ${r.merge_wait}`] : []),
       ...(sha && /^[0-9a-f]{40}$/.test(sha) ? [`Merged: ${sha}`] : []),
       ...(r.state === "merged" && r.held_until ? [`Held till ${day(r.held_until)}: escapes if reverted before`] : r.state === "kept" ? ["Kept: not reverted in its held window"] : r.state === "escaped" ? ["Escaped: reverted in its held window"] : []),
-      ...(r.release ? [`Release: ${r.release}`] : []),
+      ...(r.release ? [`Release: ${r.release}`] : r.release_wait && ["merged", "kept", "escaped"].includes(r.state) ? [`Release: ${r.release_wait}`] : []),
       ...fastOf(r),
       ...(runs.length ? ["", `Earlier runs: ${runs.map((x) => `run ${x.run} ${x.state}`).join(", ")}`] : []),
     ].join("\n");
@@ -428,7 +438,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
   const releaseOf = async (r: Row, dir: string, env: Record<string, string>) => {
     if (r.release || !/^[0-9a-f]{40}$/.test(r.reason ?? "")) return;
     const out = await runFile(["git", "tag", "--contains", r.reason, "--sort=version:refname"], { cwd: dir, env, timeoutMs: 30_000 });
-    const tag = out.code === 0 ? out.stdout.split("\n").map((x) => x.trim()).find((x) => /^v?\d+(\.\d+)+([\w.+-]*)$/.test(x) && x.length <= 100) : undefined;
+    const tag = out.code === 0 ? out.stdout.split("\n").map((x) => x.trim()).find((x) => VERSION.test(x) && x.length <= 100) : undefined;
     if (!tag || down) return;
     const n = raw.query("UPDATE factory_items SET release = ? WHERE project = ? AND key = ? AND run = ? AND release IS NULL").run(tag, r.project, r.key, r.run).changes;
     if (n) (log(r, r.state, r.state, `released in ${tag}`), status(r.project, r.key));
@@ -1737,6 +1747,136 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     const reason = `waits for ${[...why].map(([k, w]) => `${k} (${w})`).join(", ")}`;
     if (reason !== now.reason || by !== now.blocked_by) raw.query("UPDATE factory_items SET reason = ?, blocked_by = ? WHERE project = ? AND key = ?").run(reason, by, now.project, now.key); // no updated_at: the item did not move
   }
+  // [factory.merge]'s facts on a pr item, in order (protocol.ts FactoryMerge): the first missing one, as its ticket
+  // shows it, else null. v: GitHub's view of its PR now. None is read from an agent's text.
+  async function mergeWait(r: Row, m: FactoryMerge, v: any, dir: string, env: Record<string, string>) {
+    const sha: string | null = r.sha, at = sha?.slice(0, 12) ?? "?", iv = verdictOf(r), c = config(r.project);
+    if (!sha || !iv?.pass || iv.sha !== sha) return `M1 (no inspector pass on every criterion at ${at})`;
+    if (v.headRefOid !== sha) return `M2 (the PR head is ${typeof v.headRefOid === "string" ? v.headRefOid.slice(0, 12) : "unknown"}, not ${at})`;
+    const checks = checkList(v.statusCheckRollup), fail = checks.filter((x) => x.state === "fail").length, pending = checks.filter((x) => x.state === "pending").length;
+    if (!checks.length) return `M3 (CI: no checks on ${at} yet)`; // just pushed: GitHub has not registered them
+    if (fail || pending) return `M3 (CI: ${[fail && `${fail} failing`, pending && `${pending} pending`].filter(Boolean).join(", ")} on ${at})`;
+    const o = await prOpenReview(dir, Number(/\/pull\/(\d+)$/.exec(r.reason)?.[1]), env).catch((e) => `review unreadable: ${(e as Error)?.message ?? e}`);
+    if (typeof o === "string") return `M4 (${o})`;
+    if (o.unresolved) return `M4 (${o.unresolved} unresolved review thread${o.unresolved === 1 ? "" : "s"})`;
+    if (o.changes.includes(sha)) return `M4 (changes requested on ${at})`;
+    if (r.signed !== sha) {
+      const hit = await touched(r, r.base ?? db.workspace(r.workspace)?.baseBranch, sha, c?.protected ?? FACTORY_PROTECTED);
+      if (hit) return `M5 (${hit}: the human's accept on ${at})`;
+      if (m.signoff === "always") return `M6 (the human's accept on ${at})`;
+    }
+    if (!FP.test(r.key)) { // an FP-<n> has no ticket: its run's text is all there is
+      const t = await ticketOf(r.project, r.key).catch((e) => `${(e as Error)?.message ?? e}`);
+      if (!t || typeof t === "string") return `M7 (ticket unreadable: ${t ?? "not in the repo's mapped tracker here"})`;
+      if (specOf(kindOfBody(t.body), acceptanceOf(t.body)) !== r.spec) return "M7 (the ticket's kind or criteria changed since the run read them)";
+      if (t.ticket.category === "canceled") return "M8 (the ticket is canceled)";
+    }
+    if (v.mergeable !== "MERGEABLE") return `M9 (GitHub: ${String(v.mergeable ?? "unknown").toLowerCase()})`;
+    return null;
+  }
+  // Its rule's facts all met: ready, then merged at its sha alone; GitHub's merge then comes in as any (prPoll). Not met:
+  // its ticket says which fact it waits for. A gh failure: said so, tried again at the next poll.
+  async function mergeStep(r: Row, m: FactoryMerge, v: any, dir: string) {
+    const h = settings.hostEnv(), err = (e: unknown) => settings.redact(String((e as Error)?.message ?? e), h.secrets).slice(0, 300);
+    let wait = await mergeWait(r, m, v, dir, h.env).then((w) => (w ? `waits for ${settings.redact(w, h.secrets)}` : null), (e) => `waits: ${err(e)}`);
+    if (!wait && must(r.project, r.key).state === "pr" && !halted(r.project)) {
+      try {
+        if (v.isDraft !== false) await gh(dir, ["pr", "ready", r.reason], h.env);
+        await gh(dir, ["pr", "merge", r.reason, "--squash", "--match-head-commit", r.sha, ...(m.admin ? ["--admin"] : [])], h.env);
+        log(r, "pr", "pr", `merged by rule at ${r.sha}`);
+      } catch (e) {
+        wait = `failed: ${err(e)}`;
+      }
+    }
+    const now = get(r.project, r.key);
+    if (!down && now?.state === "pr" && now.run === r.run && now.merge_wait !== wait) {
+      raw.query("UPDATE factory_items SET merge_wait = ? WHERE project = ? AND key = ?").run(wait, r.project, r.key); // no updated_at: the item did not move
+      status(r.project, r.key);
+    }
+  }
+
+  // [factory.release]'s facts on the project's candidate, origin's default branch head (protocol.ts FactoryRelease), in
+  // order: R1 a line run landed since the last version tag; R2 none of them escaped, nor any since the tag, unless
+  // settled (factory.settle, or a later run of its key merged); R3 the candidate still origin's head, its worktree clean;
+  // R4 the rule's test passed there (once a candidate, recorded); R5 the human's sign-off on it. All met: the recipe,
+  // once a candidate (recorded before it runs: a restart never runs it twice), and the version tag that contains the
+  // candidate on each included item (status writes it to its ticket); no recipe: "ready". Each included item's ticket
+  // shows the first missing fact. A git failure decides nothing: the next poll looks again.
+  async function cut(project: string, rel: FactoryRelease, heads: Map<string, Promise<string>>, fetched: Fetched) {
+    const dir = db.project(project)?.path;
+    if (!dir || halted(project)) return;
+    const h = settings.hostEnv(), env = { ...h.env, GIT_TERMINAL_PROMPT: "0" };
+    const git = async (args: string[], cwd = dir) => (await runFile(["git", ...args], { cwd, env, timeoutMs: 60_000 })).stdout.trim();
+    if ((await fetchOf(dir, fetched, env)).code !== 0) return;
+    const base = await headOf(dir, heads, env), cand = await git(["rev-parse", "-q", "--verify", `refs/remotes/origin/${base}^{commit}`]);
+    if (!/^[0-9a-f]{40}$/.test(cand)) return;
+    const tag = (await git(["tag", "--merged", cand, "--sort=-version:refname"])).split("\n").find((x) => VERSION.test(x) && x.length <= 100) ?? null;
+    const range = new Set((await git(["rev-list", tag ? `${tag}..${cand}` : cand])).split("\n"));
+    const since = tag ? Number(await git(["log", "-1", "--format=%ct", tag])) * 1000 : 0, at = cand.slice(0, 12);
+    const runOf = (key: string, run: number) => ((x) => (x?.run === run ? x : raw.query("SELECT * FROM factory_runs WHERE project = ? AND key = ? AND run = ?").get(project, key, run) as Row | null))(get(project, key));
+    const included = (raw.query("SELECT key, run, reason FROM factory_log WHERE project = ? AND from_state = 'pr' AND to_state = 'merged'").all(project) as Row[])
+      .filter((l) => range.has(l.reason)).map((l) => runOf(l.key, l.run)).filter((x): x is Row => !!x);
+    const settled = (x: Row) => !!raw.query("SELECT 1 FROM factory_log WHERE project = ? AND key = ? AND ((run > ? AND from_state = 'pr' AND to_state = 'merged') OR (run = ? AND reason = 'settled by the user'))").get(project, x.key, x.run, x.run);
+    const escaped = (raw.query("SELECT key, run FROM factory_log WHERE project = ? AND to_state = 'escaped' AND from_state IS NOT to_state AND ts > ?").all(project, since) as Row[]).map((l) => runOf(l.key, l.run));
+    const shown = included.filter((x) => "release" in x && !x.release); // items, not earlier runs: a ticket each
+    const say = (wait: string) => {
+      for (const x of shown) {
+        const now = get(project, x.key);
+        if (down || !now || now.run !== x.run || now.release_wait === wait) continue;
+        raw.query("UPDATE factory_items SET release_wait = ? WHERE project = ? AND key = ?").run(wait, project, x.key);
+        status(project, x.key);
+      }
+    };
+    if (!included.length) return; // R1: nothing to show it on
+    const bad = [...new Map([...included, ...escaped].filter((x): x is Row => !!x && x.state === "escaped" && !settled(x)).map((x) => [x.key, x])).keys()];
+    if (bad.length) return say(`waits for R2 (${bad.map((k) => `${k} escaped`).join(", ")}: settle it)`);
+    const sw = switches(project);
+    if (sw.cut?.sha === cand) return say(sw.cut.out);
+    // The candidate checked out on its own, detached: the project's own checkout is never touched.
+    const fresh = async <T>(f: (wt: string) => Promise<T>) => {
+      const wt = mkdtempSync(join(tmpdir(), "duckdock-release-"));
+      try {
+        if ((await runFile(["git", "worktree", "add", "-q", "--detach", wt, cand], { cwd: dir, env, timeoutMs: 120_000 })).code !== 0) return null;
+        return await f(wt);
+      } finally {
+        await runFile(["git", "worktree", "remove", "--force", wt], { cwd: dir, env, timeoutMs: 60_000 });
+      }
+    };
+    const shell = settings.effective(project).shell || process.env.SHELL || "/bin/sh", se = settings.scriptEnv(project, true);
+    const sh = (command: string, wt: string, ms: number) => runFile([shell, "-lc", command], { cwd: wt, env: se.env, timeoutMs: ms });
+    const clean = async (wt: string) => (await runFile(["git", "status", "--porcelain"], { cwd: wt, env, timeoutMs: 60_000 })).stdout.trim() === "";
+    const how = (o: { code: number | null }, ms: number) => (o.code === null ? `timed out after ${ms / 1000} s` : `exit ${o.code}`);
+    if (!rel.test) return say("waits for R4 (no test in [factory.release])");
+    let tested = sw.tested?.sha === cand ? sw.tested : null;
+    if (!tested) {
+      const ms = limits.factoryCheckMs;
+      tested = await fresh(async (wt) => {
+        if (!(await clean(wt))) return { sha: cand, why: `R3 (the candidate's tree at ${at} is not clean)` };
+        const o = await sh(rel.test!, wt, ms);
+        if (o.code !== 0) return { sha: cand, why: `R4 (test failed on ${at}: ${how(o, ms)})` };
+        return { sha: cand, why: (await clean(wt)) ? null : `R3 (the test left the candidate's tree at ${at} dirty)` };
+      });
+      if (!tested || down || halted(project)) return;
+      flip(project, { tested });
+    }
+    if (tested.why) return say(`waits for ${tested.why}`);
+    if (rel.signoff && !(sw.signed && cand.startsWith(sw.signed))) return say(`waits for R5 (the human's sign-off on ${at})`);
+    if (!rel.recipe) return say(`ready at ${at}`);
+    if ((await runFile(["git", "ls-remote", "--exit-code", "origin", `refs/heads/${base}`], { cwd: dir, env, timeoutMs: 60_000 })).stdout.split(/\s/)[0] !== cand) return; // moved on: the next poll's candidate
+    flip(project, { cut: { sha: cand, out: `recipe running on ${at}` } });
+    say(`recipe running on ${at}`);
+    const ms = limits.factoryReleaseMs;
+    const out = await fresh(async (wt) => ((await clean(wt)) ? sh(rel.recipe!, wt, ms) : null));
+    if (down) return;
+    await runFile(["git", "fetch", "--quiet", "--tags", "origin"], { cwd: dir, env, timeoutMs: 60_000 });
+    const made = out?.code === 0 ? (await git(["tag", "--contains", cand, "--sort=version:refname"])).split("\n").find((x) => VERSION.test(x) && x.length <= 100 && x !== tag) : undefined;
+    const result = !out ? `waits for R3 (the candidate's tree at ${at} is not clean)` : out.code !== 0 ? `recipe failed on ${at}: ${how(out, ms)}` : made ? `released in ${made}` : `recipe ran on ${at}, but no version tag contains it`;
+    flip(project, { cut: { sha: cand, out: result } });
+    if (!made) return say(result);
+    for (const x of shown) {
+      if (raw.query("UPDATE factory_items SET release = ?, release_wait = NULL WHERE project = ? AND key = ? AND run = ? AND release IS NULL").run(made, project, x.key, x.run).changes) (log(x, x.state, x.state, `released in ${made} by rule`), status(project, x.key));
+    }
+  }
   function prPoll() {
     if (down) return;
     for (const x of db.projects()) {
@@ -1777,13 +1917,20 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       const dir = db.project(r.project)?.path;
       if (!dir || !r.reason) continue;
       void serial(r, async () => {
-        const h = settings.hostEnv();
-        const v = JSON.parse(await gh(dir, ["pr", "view", r.reason, "--json", "state,mergeCommit,mergedAt,baseRefName"], h.env).catch(() => "{}"));
+        const h = settings.hostEnv(), m = config(r.project)?.merge; // a rule: what its facts read too
+        const v = JSON.parse(await gh(dir, ["pr", "view", r.reason, "--json", `state,mergeCommit,mergedAt,baseRefName${m ? ",headRefOid,isDraft,mergeable,statusCheckRollup" : ""}`], h.env).catch(() => "{}"));
         // From the merge itself, not from when hostd saw it (a hostd down for days).
         const at = Date.parse(v.mergedAt) || Date.now();
         if (v.state === "MERGED") (move(r, "merged", typeof v.mergeCommit?.oid === "string" ? v.mergeCommit.oid : null, { merged_at: at, held_until: at + heldDaysOf(r.project) * 86_400_000, pr_base: typeof v.baseRefName === "string" && v.baseRefName ? v.baseRefName : null }), ticket(r, "done"));
         else if (v.state === "CLOSED") move(r, "closed", r.reason);
+        else if (v.state === "OPEN" && m && !halted(r.project)) await mergeStep(r, m, v, dir);
       });
+    }
+    for (const x of db.projects()) {
+      const rel = x.git && config(x.id)?.release, k = `cut\n${x.id}`;
+      if (!rel || checking.has(k)) continue;
+      checking.add(k);
+      void cut(x.id, rel, heads, fetched).catch(() => {}).finally(() => checking.delete(k)); // a failure: the next poll
     }
   }
   const prTimer = setInterval(prPoll, limits.prPollMs);
@@ -1817,7 +1964,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     try { k = kindOf(project, name, `${key}'s Kind`); } catch (e) { throw no("kind", (e as Error).message); }
     if (!own.length) throw no("criteria", `${key} has no list under an "Acceptance criteria" heading in its description: add its criteria`);
     return { prompt: draftOf(v), kind: k.kind, done: k.done, acceptance: JSON.stringify(own), url: v.ticket.url, parent: v.parent?.toUpperCase() ?? null, at: v.ticket.updatedAt, desc: descOf(v),
-      spec: createHash("sha256").update(JSON.stringify([k.kind, own])).digest("hex").slice(0, 16), links: v.blockedBy ?? [], blockers: [...new Set((v.blockedBy ?? []).map((x) => x.key.toUpperCase()))] };
+      spec: specOf(k.kind, own), links: v.blockedBy ?? [], blockers: [...new Set((v.blockedBy ?? []).map((x) => x.key.toUpperCase()))] };
   };
   const ownOf = (r: Row): string[] => (r.acceptance ? JSON.parse(r.acceptance) : acceptanceOf(r.prompt)); // an FP-<n>'s: its own text's
   // A run's first start (start): its ticket read again, its text, kind and criteria the run's from now on, with the
@@ -2236,7 +2383,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
           if (!st.ahead) throw new Error(`${r.key} has no commits ahead of ${st.baseBranch ?? "the base branch"}`);
           if (st.dirty) throw new Error(`${r.key} has ${st.dirty} uncommitted change(s)`);
           if (must(r.project, r.key).state !== "waiting-human") throw new Error(`${r.key} moved meanwhile`);
-          set(r, { sha: st.head?.sha ?? null });
+          set(r, { sha: st.head?.sha ?? null, signed: st.head?.sha ?? null }); // the human's accept on this sha ([factory.merge] M5, M6)
           log(r, r.state, r.state, "to PR by the user");
           const verdict = verdictOf(r);
           await pr(r, verdict?.sha === r.sha ? verdict : undefined); // the inspector's table goes on the PR when it judged this HEAD
@@ -2279,6 +2426,22 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
         ?? raw.query(`SELECT * FROM factory_runs WHERE project = ? AND key = ? AND ${HELD} ORDER BY run DESC LIMIT 1`).get(it.project, it.key) as Row | null;
       if (!r || r.held_until <= Date.now()) throw new Error(`${it.key} is ${r ? "past its held window" : it.state}; only a merged run or a document a role accepted, in its held window, escapes`);
       decide(r, "escaped", p.reason.trim());
+      return view(must(it.project, it.key));
+    },
+    // [factory.release]'s human facts (cut): a sign-off on the candidate, an escaped run settled.
+    release_signoff(p: Params<"factory.release_signoff">) {
+      if (!db.project(p.project)) throw new Error(`no project ${p.project}`);
+      if (typeof p.sha !== "string" || !/^[0-9a-f]{7,40}$/i.test(p.sha.trim())) throw new Error("sha must be 7 to 40 hex digits");
+      flip(p.project, { signed: p.sha.trim().toLowerCase() });
+      setTimeout(prPoll);
+      return {};
+    },
+    settle(p: Params<"factory.settle">): FactoryItem {
+      const it = must(p.project, typeof p.key === "string" ? p.key.toUpperCase() : "");
+      const r = it.state === "escaped" ? it : raw.query("SELECT * FROM factory_runs WHERE project = ? AND key = ? AND state = 'escaped' ORDER BY run DESC LIMIT 1").get(it.project, it.key) as Row | null;
+      if (!r) throw new Error(`${it.key} has no escaped run to settle`);
+      log(r, "escaped", "escaped", "settled by the user");
+      setTimeout(prPoll);
       return view(must(it.project, it.key));
     },
     // From the log, by each run's moves; a run's dollars from its row, or its snapshot once its key ran again.
@@ -2488,7 +2651,14 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
         set(r, { report: 0 });
         return view(r);
       }
-      if (r.state !== "delivered") throw new Error(`${r.key} is ${r.state}; only a delivered item is accepted or rejected`);
+      // A pr item's, under [factory.merge]: the human's accept on its sha, a fact of its merge by rule (M5, M6).
+      if (r.state === "pr" && p.verdict === "accept" && config(r.project)?.merge) {
+        if (!r.sha) throw new Error(`${r.key} has no candidate sha to accept`);
+        set(r, { signed: r.sha });
+        log(r, r.state, r.state, `accepted by the user at ${r.sha.slice(0, 12)}${note ? `: ${note}` : ""}`);
+        return view(r);
+      }
+      if (r.state !== "delivered") throw new Error(`${r.key} is ${r.state}; only a delivered item is accepted or rejected${config(r.project)?.merge ? ", or a pr one accepted" : ""}`);
       if (p.verdict !== "accept" && p.verdict !== "reject") throw new Error(`verdict must be "accept", "reject" or "seen"`);
       if (halted(r.project)) throw new Error(`the line is halted: ${r.key} waits for it to run again`);
       await acceptance(r, "human", p.verdict === "accept", note);

@@ -1073,6 +1073,12 @@ export function createMockClient(): Client {
       fMove(i, "escaped", p.reason);
       return i;
     },
+    "factory.release_signoff": () => ({}),
+    "factory.settle": (host, p) => {
+      const i = fItems.find((x) => x.project === p.project && x.key === p.key);
+      if (i?.state !== "escaped") throw new Error(`${p.key} has no escaped run to settle`);
+      return i;
+    },
     // Only what the items show: the demo has no history to count from.
     "factory.metrics": (host, p) => [...new Set(handlers["factory.list"](host, p).items.map((i) => i.project))].map((project) => {
       const its = fItems.filter((i) => i.project === project), n = (s: FactoryState) => its.filter((i) => i.state === s).length;

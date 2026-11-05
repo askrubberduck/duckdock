@@ -76,6 +76,16 @@ export async function prReviews(cwd: string, n: number, env: Record<string, stri
   return reviewRounds(JSON.parse(await gh(cwd, ["api", "graphql", "-F", "owner={owner}", "-F", "name={repo}", "-F", `n=${n}`, "-f", `query=${REVIEWS}`], env)));
 }
 
+// What stands in a PR's merge by rule (factory.ts mergeWait M4): its unresolved review threads, and the commits its
+// changes-requested reviews were on. ponytail: the first 100 of each; page when a PR has more.
+const OPEN_REVIEW = "query($owner:String!,$name:String!,$n:Int!){repository(owner:$owner,name:$name){pullRequest(number:$n){"
+  + "reviews(last:100,states:CHANGES_REQUESTED){nodes{commit{oid}}} reviewThreads(first:100){nodes{isResolved}}}}}";
+export async function prOpenReview(cwd: string, n: number, env: Record<string, string>) {
+  const pr = JSON.parse(await gh(cwd, ["api", "graphql", "-F", "owner={owner}", "-F", "name={repo}", "-F", `n=${n}`, "-f", `query=${OPEN_REVIEW}`], env))?.data?.repository?.pullRequest;
+  if (!pr) throw new Error("gh api graphql: no pull request in the answer");
+  return { unresolved: ((pr.reviewThreads?.nodes ?? []) as any[]).filter((t) => !t.isResolved).length, changes: ((pr.reviews?.nodes ?? []) as any[]).map((r) => String(r.commit?.oid ?? "")) };
+}
+
 const REVIEW: Record<string, PullRequest["review"]> = { APPROVED: "approved", CHANGES_REQUESTED: "changes", REVIEW_REQUIRED: "required" };
 const MERGE: Record<string, PullRequest["mergeable"]> = { CLEAN: "clean", HAS_HOOKS: "clean", UNSTABLE: "blocked", BLOCKED: "blocked", BEHIND: "blocked", DRAFT: "blocked", DIRTY: "conflict" };
 
