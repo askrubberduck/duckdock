@@ -107,6 +107,7 @@ const toItem = (r: Row, verdict?: FactoryVerdict, result: string | null = null):
   project: r.project, key: r.key, state: r.state, kind: r.kind, result, prompt: r.prompt, url: r.url ?? null, attempts: r.attempts, turns: r.turns, costUsd: r.cost_usd,
   workspace: r.workspace, session: r.session, inspector: r.inspector ?? null, ...(verdict && { verdict }), reason: r.reason, run: r.run,
   watch: r.watch ?? null, ask: r.ask ? JSON.parse(r.ask) : null, asking: r.asking ? JSON.parse(r.asking) : null, dispute: r.dispute ? JSON.parse(r.dispute) : null, waitUntil: r.wait_until ?? null, heldUntil: r.held_until ?? null,
+  sha: r.sha ?? null, signed: r.signed ?? null, mergeWait: r.merge_wait ?? null, releaseWait: r.release_wait ?? null,
   source: r.source, spawnedFrom: r.spawned_from ?? null, parent: r.parent ?? null, blockedBy: r.blocked_by ? JSON.parse(r.blocked_by) : [], blocked: !!r.blocked, acceptor: r.acceptor, acceptedBy: r.accepted_by ?? null, report: !!r.report, maxUsd: r.max_usd ?? null, maxTurns: r.max_turns ?? null, createdAt: r.created_at, updatedAt: r.updated_at,
 });
 
@@ -303,8 +304,9 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
   // The project's switches: halted (factory.halt); paused: its autopass (rules and the product's verdicts taking
   // effect by themselves), after blocks blocked decisions in a row (factory.resume).
   // signed, tested, cut: [factory.release]'s (cut): the human's sign-off (a sha's prefix), the test's outcome on a
-  // candidate (why: the fact it failed, null a pass), the recipe's (out: what its tickets show).
-  type Switches = { halted?: boolean; paused?: boolean; blocks?: number; signed?: string; tested?: { sha: string; why: string | null }; cut?: { sha: string; out: string } };
+  // candidate (why: the fact it failed, null a pass), the recipe's (out: what its tickets show); blocking: the escaped
+  // keys R2 waits on (FactoryItem.unsettled); awaiting: the candidate R5 waits on (factory.list signoff).
+  type Switches = { halted?: boolean; paused?: boolean; blocks?: number; signed?: string; blocking?: string[]; awaiting?: string; tested?: { sha: string; why: string | null }; cut?: { sha: string; out: string } };
   const switches = (project: string) => db.settings(`factory:${project}`) as Switches;
   const flip = (project: string, f: Switches) => db.setSettings(`factory:${project}`, { ...switches(project), ...f });
   const halted = (project: string) => !!switches(project).halted;
@@ -745,7 +747,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
   const toPr = new Map<string, Promise<FactoryItem>>();
   const view = (r: Row): FactoryItem => {
     const i = toItem({ ...r, acceptor: r.state === "delivered" || r.state === "accepted" ? r.acceptor : acceptorOf(r) }, verdictOf(r), isDoc(r) ? resultOf(r) : null);
-    return { ...i, ...(toPr.has(`${r.project}/${r.key}`) && { busy: "pr" as const }), ...(i.asking && { asking: { ...i.asking, question: settings.redactStored(i.asking.question), ...(r.answer != null && { answered: true }) } }),
+    return { ...i, ...(switches(r.project).blocking?.includes(r.key) && { unsettled: true }), ...(toPr.has(`${r.project}/${r.key}`) && { busy: "pr" as const }), ...(i.asking && { asking: { ...i.asking, question: settings.redactStored(i.asking.question), ...(r.answer != null && { answered: true }) } }),
       ...(i.dispute && { dispute: { ...i.dispute, why: settings.redactStored(i.dispute.why), evidence: settings.redactStored(i.dispute.evidence) } }) };
   };
 
@@ -1820,6 +1822,8 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     const escaped = (raw.query("SELECT key, run FROM factory_log WHERE project = ? AND to_state = 'escaped' AND from_state IS NOT to_state AND ts > ?").all(project, since) as Row[]).map((l) => runOf(l.key, l.run));
     const shown = included.filter((x) => "release" in x && !x.release); // items, not earlier runs: a ticket each
     const say = (wait: string) => {
+      const r5 = wait.startsWith("waits for R5") ? cand : undefined;
+      if (switches(project).awaiting !== r5) flip(project, { awaiting: r5 });
       for (const x of shown) {
         const now = get(project, x.key);
         if (down || !now || now.run !== x.run || now.release_wait === wait) continue;
@@ -1827,8 +1831,9 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
         status(project, x.key);
       }
     };
-    if (!included.length) return; // R1: nothing to show it on
-    const bad = [...new Map([...included, ...escaped].filter((x): x is Row => !!x && x.state === "escaped" && !settled(x)).map((x) => [x.key, x])).keys()];
+    const bad = included.length ? [...new Map([...included, ...escaped].filter((x): x is Row => !!x && x.state === "escaped" && !settled(x)).map((x) => [x.key, x])).keys()] : [];
+    if (String(switches(project).blocking ?? []) !== String(bad)) flip(project, { blocking: bad });
+    if (!included.length) return switches(project).awaiting ? flip(project, { awaiting: undefined }) : undefined; // R1: nothing to show it on
     if (bad.length) return say(`waits for R2 (${bad.map((k) => `${k} escaped`).join(", ")}: settle it)`);
     const sw = switches(project);
     if (sw.cut?.sha === cand) return say(sw.cut.out);
@@ -2338,7 +2343,8 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       const decisions = (raw.query(`SELECT * FROM factory_decisions ${w[0] ? `${w[0]} AND` : "WHERE"} (pending = 1 OR outcome IN ('asked', 'watching')) ORDER BY id`).all(...w[1]) as Row[]).filter(openOf).map(decisionOf);
       const lessons = (raw.query(`SELECT * FROM factory_lessons ${w[0] ? `${w[0]} AND` : "WHERE"} state = 'proposed' ORDER BY id`).all(...w[1]) as Row[]).map(lessonOf);
       return { items, log, halted: ps.filter((x) => halted(x.id)).map((x) => x.id), paused: ps.filter((x) => paused(x.id)).map((x) => x.id), decisions, configured: Object.fromEntries(ps.map((x) => [x.id, config(x.id)]).filter(([, c]) => c)),
-        admission: Object.fromEntries(ps.map((x) => [x.id, admissionOf(x.id)]).filter(([, a]) => a)), lessons };
+        admission: Object.fromEntries(ps.map((x) => [x.id, admissionOf(x.id)]).filter(([, a]) => a)), lessons,
+        signoff: Object.fromEntries(ps.flatMap((x) => ((a) => (a && config(x.id)?.release?.signoff ? [[x.id, a]] : []))(switches(x.id).awaiting))) };
     },
     lessons: (p: Params<"factory.lessons">): FactoryLesson[] => (raw.query("SELECT * FROM factory_lessons WHERE project = ? ORDER BY id DESC").all(p.project) as Row[]).map(lessonOf),
     // The human's verdict on a lesson: approve a proposed one (text: the human's edit), reject it, retire an active one.
@@ -2432,7 +2438,8 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     release_signoff(p: Params<"factory.release_signoff">) {
       if (!db.project(p.project)) throw new Error(`no project ${p.project}`);
       if (typeof p.sha !== "string" || !/^[0-9a-f]{7,40}$/i.test(p.sha.trim())) throw new Error("sha must be 7 to 40 hex digits");
-      flip(p.project, { signed: p.sha.trim().toLowerCase() });
+      const signed = p.sha.trim().toLowerCase();
+      flip(p.project, { signed, ...(switches(p.project).awaiting?.startsWith(signed) && { awaiting: undefined }) });
       setTimeout(prPoll);
       return {};
     },
@@ -2441,6 +2448,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       const r = it.state === "escaped" ? it : raw.query("SELECT * FROM factory_runs WHERE project = ? AND key = ? AND state = 'escaped' ORDER BY run DESC LIMIT 1").get(it.project, it.key) as Row | null;
       if (!r) throw new Error(`${it.key} has no escaped run to settle`);
       log(r, "escaped", "escaped", "settled by the user");
+      flip(it.project, { blocking: (switches(it.project).blocking ?? []).filter((k) => k !== it.key) });
       setTimeout(prPoll);
       return view(must(it.project, it.key));
     },

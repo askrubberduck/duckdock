@@ -729,6 +729,15 @@ export interface FactoryItem {
   verdict?: FactoryVerdict; // this run's latest
   reason: string | null; // why it is where it is: a limit, a defect, the PR's URL, the landed SHA
   busy?: "pr"; // the user's To PR under way (push, gh pr create): its buttons are off till it lands or fails
+  // [factory.merge], [factory.release] (DD-38), absent when unset: sha, the commit its merge is on (its HEAD); signed, the
+  // one the human accepted (factory.accept on a pr item, a resolve to pr); mergeWait (a pr item's), releaseWait (a landed
+  // one's, till released): what its merge, its release waits for, as its ticket's status says ("waits for M3 (...)");
+  // unsettled: its key's newest escaped run blocks a release (R2) till settled (factory.settle).
+  sha?: string | null;
+  signed?: string | null;
+  mergeWait?: string | null;
+  releaseWait?: string | null;
+  unsettled?: boolean;
   // watch: the watchdog's note on its running chat ("silent 15m", "turn 60m", "repeats Bash ×5"). ask: the builder's
   // pending question (answered by session.answer; it does not park the item). waitUntil: a turn failed at the
   // provider (rate limit, overload): nothing is judged before it, then the chat is told to carry on.
@@ -1240,7 +1249,7 @@ export interface Methods {
   // The readiness card for a key (FactoryReady): its facts as enqueue checks them, read from the mapped tracker now
   // (none, or unreadable: refused). An epic (a ticket with children): a row for each open child, the epic itself none.
   "factory.ready": [{ project: string; key: string }, FactoryReady];
-  "factory.list": [{ project?: string }, { items: FactoryItem[]; log: FactoryLog[]; halted: string[]; paused: string[]; decisions: FactoryDecision[]; configured: Record<string, FactorySettings>; admission: Record<string, FactoryAdmission>; lessons: FactoryLesson[] }]; // configured: by project, its settings with the defaults; lessons: those proposed (the human's to approve); paused: projects whose autopass is paused (factory.resume); decisions: those pending (the human's) or under way; admission: by project with a watch model
+  "factory.list": [{ project?: string }, { items: FactoryItem[]; log: FactoryLog[]; halted: string[]; paused: string[]; decisions: FactoryDecision[]; configured: Record<string, FactorySettings>; admission: Record<string, FactoryAdmission>; lessons: FactoryLesson[]; signoff?: Record<string, string> }]; // signoff: by project, the release candidate's sha waiting for the human's factory.release_signoff (R5); configured: by project, its settings with the defaults; lessons: those proposed (the human's to approve); paused: projects whose autopass is paused (factory.resume); decisions: those pending (the human's) or under way; admission: by project with a watch model
   "factory.halt": [{ project: string; on: boolean }, {}];
   // The review rounds on the PR of the item's current run (FactoryReview), from GitHub (cached a minute); none: no PR.
   "factory.reviews": [{ project: string; key: string }, FactoryReview[]];

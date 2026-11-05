@@ -24,12 +24,15 @@
 // rejected here, factory.lesson; they wait in Needs you too), retired. Kinds: the built-in ones and the project's own
 // ([factory.kinds]): a ticket's from its Kind line, an FP-<n>'s picked at the gate. The router line (factory.route): by kind, each builder model's
 // share with its interval and $, and the best one.
+// Merge and release by rule: a pr row's Accept <sha> (factory.accept, M5, M6), an escaped row's Settle while it blocks a
+// release (factory.settle), the queue head's Sign off release <sha> while R5 waits (factory.release_signoff); the waits
+// themselves in where the row stands (lane.ts standing).
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { ago, state } from "../client/store.ts";
 import { factText, fixesOf, fixLine, judgmentText, lineTags, position } from "../client/ready.ts";
 import { FACTORY_KINDS, MAX_LESSON, WATCH_MODEL, type FactoryDecision, type FactoryItem, type FactoryReady, type FactoryReadyRow, type FactoryLesson, type FactoryKind, type FactoryMetrics, type FactoryRoute, type FactoryRouteModel, type FactorySettings, type Result, type Session } from "../protocol.ts";
 import { kindName, t } from "../i18n/index.ts";
-import { escapable, headOf, laneOf, laneOrder, needsHuman, needWhy, pipsOf, RUNNING, standing, titleOf } from "../client/lane.ts";
+import { acceptable, escapable, headOf, laneOf, laneOrder, needsHuman, needWhy, pipsOf, RUNNING, short, standing, titleOf } from "../client/lane.ts";
 import { AskCard, Dispute, DocCard, LineQuestion, QuestionCard, Spent, StatePip, Verdict } from "./chat.tsx";
 import { Pips } from "./lane.tsx";
 import { links } from "./markdown.tsx";
@@ -117,7 +120,7 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, openTic
   const projects = shown.flatMap(([host, r]) => {
     const h = state.hosts.find((x) => x.name === host);
     const ids = [...new Set([...Object.keys(r.configured), ...r.items.map((i) => i.project), ...r.halted])];
-    return ids.map((id) => ({ host, id, metrics: metrics[host]?.find((m) => m.project === id), route: routes[host]?.find((x) => x.project === id), name: h?.projects.find((p) => p.id === id)?.name ?? id, halted: r.halted.includes(id), paused: (r.paused ?? []).includes(id), config: r.configured[id], items: r.items.filter((i) => i.project === id), log: r.log.filter((l) => l.project === id), decisions: (r.decisions ?? []).filter((d) => d.project === id), admission: r.admission?.[id] }));
+    return ids.map((id) => ({ host, id, metrics: metrics[host]?.find((m) => m.project === id), route: routes[host]?.find((x) => x.project === id), name: h?.projects.find((p) => p.id === id)?.name ?? id, halted: r.halted.includes(id), paused: (r.paused ?? []).includes(id), config: r.configured[id], items: r.items.filter((i) => i.project === id), log: r.log.filter((l) => l.project === id), decisions: (r.decisions ?? []).filter((d) => d.project === id), admission: r.admission?.[id], signoff: r.signoff?.[id] }));
   });
   type P = (typeof projects)[number];
   const candidates = state.hosts.filter((h) => h.connected).flatMap((h) => h.projects.filter((p) => p.git).map((p) => ({ host: h.name, p })));
@@ -237,7 +240,9 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, openTic
         <td>
           {needK.has(k) && <button className="sm primary" aria-expanded={!!open} onClick={() => setAnswering(open ? "" : k)}>{t("factory.lane.answer")}</button>}
           {RUNNING.has(i.state) && <button className="sm" onClick={() => act(client.call(p.host, "factory.stop", { project: p.id, key: i.key }))}>{t("factory.stop")}</button>}
+          {acceptable(i, p.config) && <button className="sm primary" title={i.sha!} onClick={() => act(client.call(p.host, "factory.accept", { project: p.id, key: i.key, verdict: "accept" }))}>{t("factory.accept.sha", { sha: short(i.sha!) })}</button>}
           {i.state === "pr" && <button className="sm" onClick={() => act(client.call(p.host, "factory.resolve", { project: p.id, key: i.key, to: "dropped" }))}>{t("factory.drop")}</button>}
+          {i.unsettled && <button className="sm" title={t("factory.settleWhy")} onClick={() => act(client.call(p.host, "factory.settle", { project: p.id, key: i.key }))}>{t("factory.settle")}</button>}
           {escapable(i) && <button className="sm" aria-expanded={escaping.k === k} onClick={() => setEscaping(escaping.k === k ? { k: "", why: "" } : { k, why: "" })}>{t("factory.escape")}</button>}
         </td>
       </tr>
@@ -283,6 +288,7 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, openTic
               {p.admission && !p.admission.admitted && <span className="badge fac-halted" data-admitted={false}>{t("factory.shadow")}</span>}
               {sameFamily(p.config) && <span className="badge fac-halted">{t("factory.sameFamily")}</span>}
               <span className="grow" />
+              {p.signoff && <button className="sm primary" title={p.signoff} onClick={() => act(client.call(p.host, "factory.release_signoff", { project: p.id, sha: p.signoff! }))}>{t("factory.signoff", { sha: short(p.signoff) })}</button>}
               {!p.halted && <button className="sm" onClick={() => act(client.call(p.host, "factory.halt", { project: p.id, on: true }))}>{t("factory.halt")}</button>}
               {!isRemote && <IconButton icon="settings" label={t("factory.settings")} onClick={() => setUp(p.host, p.id)} />}
             </div>

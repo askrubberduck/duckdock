@@ -67,10 +67,11 @@ test("each missing fact holds the merge with its reason, in order; all met: read
 }, 30_000);
 
 test("signoff always: waits for the human's accept on its sha (M6); admin merges with --admin", async () => {
-  const { c, p, view, waits, merges, sha } = await atPr({ signoff: "always", admin: true });
+  const { c, p, view, waits, merges, sha, item } = await atPr({ signoff: "always", admin: true });
   view({ isDraft: false });
   await waits(`M6 (the human's accept on ${sha.slice(0, 12)})`);
-  await c.call("factory.accept", { project: p.id, key: "ENG-1", verdict: "accept" });
+  expect(await item("ENG-1")).toMatchObject({ sha, signed: null, mergeWait: `waits for M6 (the human's accept on ${sha.slice(0, 12)})` }); // the clients' Accept
+  expect((await c.call("factory.accept", { project: p.id, key: "ENG-1", verdict: "accept" })).signed).toBe(sha);
   await until(() => (merges().length ? true : null), 10_000, "the merge");
   expect(merges()).toEqual([`pr merge ${URL} --squash --match-head-commit ${sha} --admin`]); // not a draft: no ready
 }, 30_000);

@@ -32,7 +32,7 @@ import { synced } from "./synced.ts";
 import { briefOf, chatLane, hasPr, usePolled } from "../client/ticket-lane.ts";
 import { CardLine, needText, PinLine, PlanLine, TaskBox } from "./lane.tsx";
 import { CHECK_ROLE, MARK_LOOK, scriptState, spent } from "../client/look.ts";
-import { escapable, headOf, laneOf, laneOrder, pipText, standing, titleOf } from "../client/lane.ts";
+import { acceptable, escapable, headOf, laneOf, laneOrder, pipText, short, standing, titleOf } from "../client/lane.ts";
 import { createTickets, decomposeDraft, draftOf, keyOf as ticketKey, slugOf, type Ticket, type Tickets, type TicketView } from "../tickets.ts";
 import { reopen, useLastOpen } from "../client/last.ts";
 import { readyDoc } from "../client/ready.ts";
@@ -1494,6 +1494,10 @@ function App({ client }: { client: Client }) {
         const items = r.items.filter((i) => i.project === id), c = r.configured[id], hd = c && headOf(items, c);
         const head: Item = { id: `${host}/${id}`, left: `── ${name} · ${host}${hd ? ` · ${hd.wip} · ${hd.week}` : ""}${halted ? ` · ${t("factory.halted")}` : ""}${paused ? ` · ${t("factory.paused")}` : ""}${adm} ──`, right: t(halted ? "factory.resume" : "factory.halt"), fg: halted ? C.warn : C.text, keep: true,
           run: () => run(call(host, "factory.halt", { project: id, on: !halted }).then(() => call(host, "factory.list", {})).then((x) => setFac((m) => ({ ...m, [host]: x })))) };
+        const reload = () => call(host, "factory.list", {}).then((x) => setFac((m) => ({ ...m, [host]: x })));
+        // [factory.release] signoff: the candidate R5 waits on, the human's sign-off (factory.release_signoff), under its rows
+        const so = r.signoff?.[id], signoff: Item[] = so ? [{ id: `${host}/${id}/signoff`, left: `  ${t("factory.signoff", { sha: short(so) })}`, right: "", fg: C.accentText, keep: true,
+          run: () => run(call(host, "factory.release_signoff", { project: id, sha: so }).then(reload)) }] : [];
         return [head, ...laneOrder(items).map((i): Item => {
           const chat = state.hosts.find((h) => h.name === host)?.sessions.find((x) => x.id === i.session);
           const open = chat ? () => tabTo(key(host, chat.id)) : undefined;
@@ -1537,15 +1541,18 @@ function App({ client }: { client: Client }) {
               opts: { ...(i.dispute && { k: dispute("keep"), d: dispute("drop") }), s: () => run(call(host, "factory.stop", { project: id, key: i.key })), ...(open && { o: open }) } })
             // queued: its ticket's text as the line read it (read only: its kind, criteria and blockers are the ticket's), its link
             : i.state === "queued" ? () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${i.url ?? t(`factory.state.${i.state}`)}`, doc: i.prompt, hint: `↑↓ ${t("factory.scroll")}${open ? ` · o ${t("tui.k.open")}` : ""}`, opts: { ...(open && { o: open }) } })
+            // its escaped run blocks a release: settled (factory.settle), it no longer does
+            : i.unsettled ? () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${st.text}`, ...facts, hint: `${scroll}s ${t("factory.settle")}${open ? ` · o ${t("tui.k.open")}` : ""}`,
+              opts: { s: () => run(call(host, "factory.settle", { project: id, key: i.key }).then(reload)), ...(open && { o: open }) } })
             // held (merged, or accepted in its window): an escaped defect told (factory.escape), its reason required, as the app's row
             : escapable(i) ? () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${st.text}`, ...facts, hint: `${scroll}e ${t("factory.escape")}${open ? ` · o ${t("tui.k.open")}` : ""}`,
               opts: { e: () => setPop({ k: "rename", text: `${i.key}: ${t("factory.escapeWhy")}`, q: "", save: (why) => why.trim()
                 ? call(host, "factory.escape", { project: id, key: i.key, reason: why.trim() }).then(() => call(host, "factory.list", {})).then((x) => setFac((m) => ({ ...m, [host]: x })))
                 : Promise.reject(new Error(t("factory.escapeWhy"))) }), ...(open && { o: open }) } })
             : (!waiting && !pr) || i.busy ? open : () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${i.reason ?? t(`factory.state.${i.state}`)}`, ...facts,
-              hint: `${scroll}${waiting ? `q ${t("factory.requeue")} · ` : ""}${toPr ? `p ${t("factory.toPr")} · ` : ""}d ${t("factory.drop")}${open ? ` · o ${t("tui.k.open")}` : ""}`,
-              opts: { ...(waiting && { q: () => run(call(host, "factory.resolve", { project: id, key: i.key, to: "queued" })) }), ...(toPr && { p: () => (notify(`${i.key}: ${t("lane.need.busy")}`), run(call(host, "factory.resolve", { project: id, key: i.key, to: "pr" }))) }), d: () => run(call(host, "factory.resolve", { project: id, key: i.key, to: "dropped" })), ...(open && { o: open }) } }) };
-        })];
+              hint: `${scroll}${waiting ? `q ${t("factory.requeue")} · ` : ""}${toPr ? `p ${t("factory.toPr")} · ` : ""}${acceptable(i, c) ? `a ${t("factory.accept.sha", { sha: short(i.sha!) })} · ` : ""}d ${t("factory.drop")}${open ? ` · o ${t("tui.k.open")}` : ""}`,
+              opts: { ...(acceptable(i, c) && { a: accept("accept") }), ...(waiting && { q: () => run(call(host, "factory.resolve", { project: id, key: i.key, to: "queued" })) }), ...(toPr && { p: () => (notify(`${i.key}: ${t("lane.need.busy")}`), run(call(host, "factory.resolve", { project: id, key: i.key, to: "pr" }))) }), d: () => run(call(host, "factory.resolve", { project: id, key: i.key, to: "dropped" })), ...(open && { o: open }) } }) };
+        }), ...signoff];
       });
     });
     return rows.length ? rows : [{ left: Object.keys(fac).length ? t("factory.empty") : t("common.loading"), right: "", fg: C.dim }];

@@ -39,6 +39,14 @@ export type Lane = (typeof LANES)[number];
 // window; a kept one is past it (hostd factory.ts escape).
 export const escapable = (i: FactoryItem, now = Date.now()) => (i.state === "merged" || i.state === "accepted") && !!i.heldUntil && i.heldUntil > now;
 
+// [factory.merge]: a pr item takes the human's accept on its sha (factory.accept accept, M5, M6) till it has it.
+export const acceptable = (i: FactoryItem, c?: FactorySettings) => i.state === "pr" && !!c?.merge && !!i.sha && i.signed !== i.sha;
+export const short = (sha: string) => sha.slice(0, 12);
+// The merge's, the release's wait as its ticket's status says it (hostd's text), after where it stands.
+const waits = (i: FactoryItem) => [i.state === "pr" && i.mergeWait && t("factory.lane.mergeWait", { wait: i.mergeWait }),
+  i.state === "pr" && i.sha && i.signed === i.sha && t("factory.acceptedAt", { sha: short(i.sha) }),
+  ["merged", "kept", "escaped"].includes(i.state) && i.releaseWait && t("factory.lane.releaseWait", { wait: i.releaseWait })].filter(Boolean);
+
 export function laneOf(i: FactoryItem): Lane {
   if (needsHuman(i)) return "needs";
   if (RUNNING.has(i.state)) return "running";
@@ -81,7 +89,7 @@ export function standing(i: FactoryItem, items: FactoryItem[], c?: FactorySettin
     : i.state === "accepted" && i.acceptedBy?.startsWith("role:") ? t("factory.acceptedBy", { who: i.acceptedBy.slice(5) })
     : i.state === "escaped" ? t("factory.lane.escaped", { why: i.reason ?? "" })
     : t(`factory.state.${i.state}`);
-  return { text, tone: "" };
+  return { text: [text, ...waits(i)].join(" · "), tone: "" };
 }
 
 // Its wip places taken (hostd's tick): one waiting for the human holds its place too, while it has a chat.
