@@ -7,6 +7,7 @@ import { join } from "node:path";
 import type { FactoryDecision, FactoryReady, FactoryWatchEval, Workspace } from "../protocol.ts";
 import { openDb } from "./db.ts";
 import { git } from "./git.ts";
+import { limits } from "./limits.ts";
 import { cleanup, commit, line, until } from "./hostd-harness.ts";
 
 afterEach(cleanup);
@@ -203,4 +204,21 @@ test("the status comment shows each fast decision of the run: question, answer, 
   const status = await until(() => tk.asks.filter((x) => x.op === "comment").map((x) => String(x.args.text ?? "")).find((x) => x.includes("Fast decisions:")) ?? null, 10_000, "the status comment");
   expect(status).toMatch(/question route: architect p=0\.95 shadow \(decide:systemone:jev-latest@http:\/\/decide\.test\/v1, state [0-9a-f]{16}, \$0\.0000\)/);
   expect(status).not.toContain("Where?"); // the state is agents' text: never in the comment
+}, 30_000);
+
+test("a ticket proposed at the gate: its status comment shows the gate's fast decisions as they are made", async () => {
+  const poll = limits.prPollMs;
+  Object.assign(limits, { prPollMs: 200 }); // intake rides the PR poll
+  try {
+    const { c, p, tk } = await fastLine([], { product: false, factory: { intake: { status: "ready" } } });
+    await c.call("project.setTrust", { project: p.id, mode: "trusted" });
+    answers = () => OK;
+    tk.put("ENG-5", "Do it.", { category: "todo", state: "Ready" });
+    const status = await until(() => tk.asks.filter((x) => x.op === "comment" && x.args.key === "ENG-5").map((x) => String(x.args.text ?? "")).find((x) => x.includes("Fast decisions:")) ?? null, 10_000, "ENG-5's status comment");
+    expect(status).toContain("State: proposed");
+    expect(status).toMatch(/gate one_task: yes p=0\.97 shadow \(decide:systemone:jev-latest@http:\/\/decide\.test\/v1, state [0-9a-f]{16}/);
+    expect(status).toMatch(/gate duplicate: none p=0\.98 shadow/);
+  } finally {
+    Object.assign(limits, { prPollMs: poll });
+  }
 }, 30_000);

@@ -19,7 +19,7 @@ test("1: facts from the ticket: criteria, kind, blockers, the line; each red one
   const { ready, tk, enqueue, c, p } = await rig();
   tk.put("ENG-1", "Do it.", { kind: "research" });
   tk.put("ENG-2", "Just do it.", { criteria: null, kind: null });
-  tk.put("ENG-3", "Wait.", { blockedBy: [{ key: "ENG-9", state: "In Progress", category: "started" }, { key: "ENG-8", state: "Done", category: "done" }] });
+  tk.put("ENG-3", "Wait.", { blockedBy: [{ key: "ENG-9", state: "In Progress", category: "started" }, { key: "ENG-8", state: "Done", category: "done" }, { key: "ENG-7", state: "Canceled", category: "canceled" }] });
   tk.put("ENG-4", "Old.", { category: "done", state: "Done" });
   tk.put("ENG-5", "Odd.", { kind: "chore" });
   const one = await ready("ENG-1");
@@ -29,7 +29,7 @@ test("1: facts from the ticket: criteria, kind, blockers, the line; each red one
   expect(one.rows[0]!.ready).toBe(true);
   expect(facts((await ready("ENG-2")).rows[0]!)).toMatchObject({ criteria: [false, "0"], kind: [false, ""] });
   const three = (await ready("ENG-3")).rows[0]!;
-  expect([facts(three).blockers, three.ready]).toEqual([[false, "ENG-9 In Progress"], true]); // a done blocker is closed; an open one: it waits on the line
+  expect([facts(three).blockers, three.ready]).toEqual([[false, "ENG-9 In Progress"], true]); // a done or canceled blocker is cleared; an open one: it waits on the line
   expect(facts((await ready("ENG-4")).rows[0]!).open).toEqual([false, "Done"]);
   expect(facts((await ready("ENG-5")).rows[0]!).kind).toEqual([false, "chore"]); // no kind of this project
   await enqueue("ENG-1", "Do it.", { kind: "research" });

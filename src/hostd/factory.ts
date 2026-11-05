@@ -20,7 +20,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AGENTS, DECIDE_KEY, DECIDE_QUESTIONS, DECIDE_VERDICTS, FACTORY_DECIDE, type DecideQuestion, FACTORY_DEFAULTS as DEFAULTS, FACTORY_JUDGMENTS, FACTORY_KINDS, FACTORY_PROTECTED, FACTORY_REVISE, FACTORY_ROUTE, FACTORY_WATCH, MAX_ASK, MAX_ASKS, MAX_FACTORY_RESULT, MAX_LESSON, MAX_LESSONS, type AgentKind, type FactoryLesson, type FactoryAcceptor, type FactoryKindSettings, type FactoryRoute, type FactoryAdmission, type FactoryDecision, type FactoryReady, type FactoryRole, type FactoryKind, type FactoryMerge, type FactoryRelease, type FactoryCriterion, type FactoryItem, type FactoryMetrics, type FactorySubject, type FactoryVerdict, type FactorySettings, type FactoryState, type Params, type Result, type Session, type SessionEvent, type FactoryWatchEval, type TicketDraft, type FactoryReview } from "../protocol.ts";
 import { wilson } from "../stats.ts";
-import { acceptanceOf, draftOf, kindOfBody, readyRowOf, type Ticket, type TicketList, type TicketView } from "../tickets.ts";
+import { acceptanceOf, blockerCleared, draftOf, kindOfBody, readyRowOf, type Ticket, type TicketList, type TicketView } from "../tickets.ts";
 import { type Db, titleOf } from "./db.ts";
 import { ask, askerOf, backendOf, decide as watchAsk, UNCLEAR, word, type Question } from "./decide.ts";
 import { checkList, gh, prOpenReview, prReviews } from "./gh.ts";
@@ -409,7 +409,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     if (down || FP.test(key)) return; // a proposal's own key: no ticket yet
     const p = (statuses.get(k) ?? Promise.resolve()).then(async () => {
       const r = get(project, key), c = config(project);
-      if (down || !r || !c || c.tracker === false || (r.state === "proposed" && !unready(r)) || r.state === "deferred") return;
+      if (down || !r || !c || c.tracker === false || (r.state === "proposed" && !unready(r) && !fastOf(r).length) || r.state === "deferred") return;
       // Its own comments move the ticket's updatedAt too: only a changed title or description is an edit. A failed read
       // keeps what the last one found.
       const v = r.ticket_at ? await ticketOf(project, key).catch(() => null) : null, run = `${k}\n${r.run}`; // started: its run's own read
@@ -1445,7 +1445,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
         .run(r.project, r.key, r.run, subject, at, st, a.answer, settings.redact(a.reason), by, outcome, criterion, JSON.stringify(qs.find((q) => q.id === a.id)), a.id, a.p, hash, out.usd / qs.length, now, now);
     }
     log(r, r.state, r.state, `${by}: ${out.answers.map((a) => `${a.id} ${a.answer} ${a.p.toFixed(2)}${a.id in took ? "" : a.answer !== UNCLEAR && a.p >= dc.pass(a.id) ? " (shadow)" : ""}`).join(", ")}`);
-    setTimeout(() => status(r.project, r.key)); // its status comment shows them (none while at the gate)
+    setTimeout(() => status(r.project, r.key)); // its status comment shows them, at the gate too
     return took;
   }
   const NOTE: Record<string, string> = { one_task: "one_task: split it, it is more than one task", clear: "clear: a criterion cannot be checked, or the ticket alone does not say what to do", fits: "fits: it is over the line's limits" };
@@ -1708,8 +1708,8 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       keys = [...new Set([...links.keys(), ...JSON.parse(r.gate_by ?? "[]")])];
     }
     let dead: string | undefined;
-    // Its ticket as the tracker has it: null when done, else what it waits for.
-    const cat = (x: Ticket) => (x.category === "done" ? null : `${x.state || x.category} in the tracker`);
+    // Its ticket as the tracker has it: null when cleared, else what it waits for.
+    const cat = (x: Ticket) => (blockerCleared(x) ? null : `${x.state || x.category} in the tracker`);
     const tracked = async (k: string) => {
       const l = links?.get(k);
       return l ? cat(l) : await ticketOf(r.project, k).then((v) => (!v ? "not in the tracker" : cat(v.ticket)), (e) => `tracker: ${err(e)}`);
@@ -1720,7 +1720,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
         const t = await tracked(k);
         if (t) why.set(k, t);
       } else if (DEAD.has(b.state)) {
-        // Off the line by hand, its ticket done in the tracker: cleared, by that fact.
+        // Off the line by hand, its ticket cleared in the tracker (done or canceled): cleared, by that fact.
         const t = await tracked(k);
         if (t?.startsWith("tracker: ")) why.set(k, t);
         else if (t) dead ??= `blocker ${k} ${b.state}: mark ${k} done or drop the link in the tracker, then queue this again`;
@@ -1992,14 +1992,14 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     if (!t) return (park(now, `ticket not ready: ${unfit}`), false);
     if (t.kind !== now.kind || t.done !== now.done) return (park(now, `ticket not ready: the ticket changed its kind from ${now.kind} to ${t.kind} since it was put on the line: drop it and enqueue again, or put the Kind line back and resolve it to queued`), false);
     if (now.desc && t.desc !== now.desc) log(now, "queued", "queued", "ticket edited since it was put on the line: the run reads it as it is now");
-    // A link's ticket off the line, or dropped from it: done as read now (one reopened blocks). Any other: cleared only
+    // A link's ticket off the line, or dropped from it: cleared (done or canceled) as read now (one reopened blocks). Any other: cleared only
     // as blocks last cleared it (a line blocker's landed SHA, a gate blocker's own ticket) and, on the line, still
     // merged or accepted; else it is left to blocks.
     const by = [...new Set([...t.blockers, ...JSON.parse(now.gate_by ?? "[]")])] as string[], cleared: string[] = now.blocked ? [] : JSON.parse(now.blocked_by ?? "[]");
     try { cycleOf(r.project, r.key, by); } catch (e) { return (park(now, (e as Error).message), false); } // made later, through the tickets' links
     const open = by.filter((k) => {
       const b = get(r.project, k), l = t!.links.find((x) => x.key.toUpperCase() === k);
-      if (l && (!b || DEAD.has(b.state))) return l.category !== "done";
+      if (l && (!b || DEAD.has(b.state))) return !blockerCleared(l);
       return b ? !cleared.includes(k) || !(isDoc(b) ? b.state === "accepted" : b.state === "merged" || b.state === "kept") : !cleared.includes(k);
     });
     if (open.length) {
