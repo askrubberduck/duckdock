@@ -1080,7 +1080,7 @@ export function Settings({ client, tickets, init, close, login, install, addHost
             {page.k === "appearance" && <AppearancePage />}
             {page.k === "editor" && <EditorPage />}
             {page.k === "trackers" && <TrackersPage api={tickets} />}
-            {page.k === "devices" && appPages().includes("devices") && <DevicesPage api={client.devices} />}
+            {page.k === "devices" && appPages().includes("devices") && <DevicesPage api={client.devices} hosts={client.hosts().filter((h) => h.name !== "local" && h.connected).map((h) => h.name)} />}
             {page.k === "models" && <Loadout call={(...x) => client.call(...x)} host={host} setup={(a) => go({ k: "agents" }, host, a)} />}
             {hostPage && (gone ? <div className="dim">{t("settings.gone")}</div> : page.k === "connection" ? <ConnectionPage key={host} client={client} host={host} /> : (
               <fieldset className="host-page" disabled={!h!.connected} key={host}>

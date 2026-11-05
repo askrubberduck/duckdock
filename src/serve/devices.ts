@@ -5,6 +5,7 @@ import { Database } from "bun:sqlite";
 import { chmodSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { PREFS, readRemote } from "../client/prefs.ts";
+import { cli } from "./tsnode.ts";
 
 export const CODE_MS = 5 * 60_000;
 export const JOURNAL = { ms: 90 * 24 * 3600_000, rows: 10_000 };
@@ -76,27 +77,33 @@ export function openDevices(dir = dirname(PREFS)) {
 }
 export type Devices = ReturnType<typeof openDevices>;
 
-// The tailscale CLI (PATH, else the Mac app's): status, and serve's setup for remote-cli.ts's setRemote.
-export function tailscale(...args: string[]): { ok: boolean; out: string } {
+// The panel's own node's CLI (tsnode.ts): its status, serve config and sign-in.
+export const tailscale = (...args: string[]) => cli(...args);
+// The machine's own Tailscale CLI (PATH, else the Mac app's), if any: only to ask the tailnet's HTTPS before a move.
+export function systemTailscale(...args: string[]): { ok: boolean; out: string } {
   const bin = ["tailscale", "/Applications/Tailscale.app/Contents/MacOS/Tailscale"].find((b) => Bun.which(b, { PATH: process.env.PATH ?? "" }));
   if (!bin) return { ok: false, out: "tailscale not found" };
-  // Synchronous on the callers' event loop (Settings › Devices, the TUI): a wedged tailscaled must not hold it.
   // The Mac app's binary is the CLI only with TERM or SHLVL set, else it tries to start the GUI and prints that it
-  // failed, exit 0: under launchd (the LaunchAgent) neither is.
+  // failed, exit 0. Synchronous on the callers' event loop: a wedged tailscaled must not hold it.
   const r = Bun.spawnSync([bin, ...args], { stdout: "pipe", stderr: "pipe", timeout: 3000, env: { ...process.env, TERM: process.env.TERM || "dumb" } });
   return { ok: r.exitCode === 0, out: `${r.stdout.toString()}${r.stderr.toString()}`.trim() };
+}
+// Why `tailscale status --json`'s node can't serve HTTPS; none if it can.
+export function noHttps(status: string): string | undefined {
+  let certs: unknown;
+  try {
+    certs = JSON.parse(status)?.CertDomains;
+  } catch {
+    return `tailscale status failed: ${status}`;
+  }
+  if (!Array.isArray(certs) || !certs.length) return "HTTPS certificates are not enabled in the tailnet: turn on HTTPS at https://login.tailscale.com/admin/dns";
 }
 // Whether `tailscale serve status` shows a proxy to this port.
 export const proxies = (status: string, port: number) => new RegExp(`(127\\.0\\.0\\.1|localhost):${port}\\b`).test(status);
 // Why tailscale serve does not front this port, from `tailscale status --json` and `tailscale serve status`; none if it does.
 export function whyNotServed(status: { ok: boolean; out: string }, serve: { ok: boolean; out: string }, port: number): string | undefined {
-  let certs: unknown;
-  try {
-    certs = JSON.parse(status.out)?.CertDomains;
-  } catch {
-    return `tailscale status failed: ${status.out}`;
-  }
-  if (!Array.isArray(certs) || !certs.length) return "HTTPS certificates are not enabled in the tailnet: turn on HTTPS at https://login.tailscale.com/admin/dns";
+  const no = noHttps(status.out);
+  if (no) return no;
   if (!serve.ok) return `tailscale serve status failed: ${serve.out}`;
   if (!proxies(serve.out, port)) return `tailscale serve does not proxy to port ${port}; run: tailscale serve --bg ${port}`;
 }

@@ -255,3 +255,36 @@ test("remoteBoot: a token that pairs starts the app; one that no longer does, no
   expect(await boot()).toEqual({ init: "code", code: "KX7PM3QD", started: undefined });
   expect(replaced).toEqual(["/"]); // the code leaves the address bar
 });
+
+test("Settings › Devices › Runs on: a host that lacks something lists it and stays; a move answers the status there", async () => {
+  const ORIGIN = "https://mac.example.ts.net";
+  let st = { on: true, running: true, port: 7787, origin: ORIGIN, at: "local" } as { on: boolean; running: boolean; port: number; origin?: string; at?: string };
+  const moves: string[] = [];
+  const api = {
+    list: async () => [], pair: async () => ({ code: "KX7PM3QD", expires: Date.now() + 60_000 }), revoke: async () => {},
+    status: async () => st, setOn: async () => st,
+    move: async (to: string, log?: (s: string) => void) => {
+      moves.push(to);
+      log?.(`checking ${to}`);
+      if (to === "bare") return { missing: ["HTTPS certificates are not enabled in the tailnet"] };
+      return { missing: [], status: (st = { ...st, origin: "https://box.example.ts.net", at: to }) };
+    },
+  };
+  const p = await host(() => DevicesPage({ api, hosts: ["box", "bare"] }));
+  const pick = () => p.find((e) => e.type === "select" && e.props.name === "remote-where")[0]!;
+  expect(pick().props.value).toBe("local");
+  expect(p.find((e) => e.type === "option").map((e) => text(e.props.children))).toEqual([t("devices.where.mac"), "box", "bare"]);
+  await act(async () => pick().props.onChange({ target: { value: "bare" } }));
+  await p.settle();
+  expect(p.find((e) => e.type === "li").map((e) => text(e.props.children))).toEqual(["HTTPS certificates are not enabled in the tailnet"]);
+  expect(p.find((e) => text(e.props.children) === t("devices.where.missing", { host: "bare" })).length).toBe(1);
+  expect(pick().props.value).toBe("local"); // nothing moved
+
+  await act(async () => pick().props.onChange({ target: { value: "box" } }));
+  await p.settle();
+  expect(moves).toEqual(["bare", "box"]);
+  expect(pick().props.value).toBe("box");
+  expect(p.find((e) => e.type === "li")).toEqual([]);
+  expect(p.find((e) => text(e.props.children) === t("devices.access.onAt", { host: "box", origin: "https://box.example.ts.net" })).length).toBeGreaterThan(0);
+  p.done();
+}, 10_000);

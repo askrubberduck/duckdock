@@ -18,9 +18,8 @@ import { type Method, VERSION } from "../protocol.ts";
 import { createTickets, patchTrackers, trackersView } from "../tickets.ts";
 import { busy, openState, type Snapshot } from "../client/state.ts";
 import { delta, validOps } from "../client/journal.ts";
-import { CODE_MS, type Devices, node, openDevices } from "./devices.ts";
-import { BUSY, type FromServe, type Issued, type ToServe } from "./wire.ts";
-import { remoteStatus, setRemote } from "./remote-cli.ts";
+import { BUSY, type FromServe, type ToServe } from "./wire.ts";
+import { panel } from "./panel.ts";
 
 // Editor command template -> argv: whitespace-split words, placeholders replaced inside each word, so a
 // path with spaces stays one argument and nothing is ever parsed by a shell.
@@ -102,8 +101,7 @@ export async function main() {
     ptys.forEach(kill);
     ptys.clear();
   };
-  let devs: Devices | undefined; // remote.db, opened on first use: most never pair a device
-  const devices = () => (devs ??= openDevices());
+  const remotePanel = panel(); // serve --remote's, wherever it runs
   const known = (host: string) => {
     if (!client.hosts().some((h) => h.name === host)) throw new Error(`unknown host ${host}`);
   };
@@ -280,19 +278,20 @@ export async function main() {
       case "ticket.view":
         if (typeof m.key !== "string") throw new Error("key must be a string");
         return tickets.view(m.key, m.origin, m.refresh);
-      case "devices.pair": {
-        const now = Date.now(), name = typeof m.name === "string" && m.name.trim() ? m.name.trim().slice(0, 64) : "device";
-        return { code: devices().issue(name, now), expires: now + CODE_MS, ...node() } satisfies Issued;
-      }
+      case "devices.pair":
+        return remotePanel.pair(typeof m.name === "string" ? m.name : "");
       case "devices.list":
-        return devices().list();
+        return remotePanel.list();
       case "devices.revoke":
-        if (!devices().revoke(String(m.device))) throw new Error(`no device ${m.device}`);
+        await remotePanel.revoke(String(m.device));
         return {};
       case "remote.status":
-        return remoteStatus();
+        return remotePanel.status();
       case "remote.set":
-        return setRemote(m.on === true);
+        return remotePanel.setOn(m.on === true);
+      case "remote.move":
+        if (typeof m.to !== "string" || (m.to !== "local" && !validAlias(m.to))) throw new Error(`invalid host alias ${JSON.stringify(m.to)}`);
+        return remotePanel.move(m.to, (text) => send({ type: "log", text }));
       case "url.open": {
         const argv = urlArgv(m.url);
         if (m.pty !== undefined) {
