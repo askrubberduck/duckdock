@@ -54,17 +54,21 @@ test("2: a document blocker delivered holds its dependent; accepted, it starts",
   await cleared("ENG-2", "ENG-1");
 }, 30_000);
 
-test("3: a blocker closed or dropped sends its dependent to the human, with why", async () => {
-  const { c, p, enqueue, reach } = await rig();
+test("3: a blocker closed or dropped sends its dependent to the human, with why; its ticket done, the dependent goes", async () => {
+  const { c, p, enqueue, reach, left, cleared, tk } = await rig();
   await enqueue("ENG-1");
   await enqueue("ENG-2", ["ENG-1"]);
   await reach("ENG-1", "pr");
   prIs({ state: "CLOSED", mergeCommit: null });
   await reach("ENG-1", "closed");
-  expect((await reach("ENG-2", "waiting-human")).reason).toBe("blocker ENG-1 closed: drop the link in the tracker or queue ENG-1 again, then queue this again");
+  expect((await reach("ENG-2", "waiting-human")).reason).toBe("blocker ENG-1 closed: mark ENG-1 done or drop the link in the tracker, then queue this again");
   await c.call("factory.resolve", { project: p.id, key: "ENG-2", to: "dropped" });
   await enqueue("ENG-3", ["ENG-2"]);
-  expect((await reach("ENG-3", "waiting-human")).reason).toBe("blocker ENG-2 dropped: drop the link in the tracker or queue ENG-2 again, then queue this again");
+  expect((await reach("ENG-3", "waiting-human")).reason).toBe("blocker ENG-2 dropped: mark ENG-2 done or drop the link in the tracker, then queue this again");
+  tk.put("ENG-3", "x", { blockedBy: [{ key: "ENG-2", category: "done", state: "Done" }] }); // done by hand in the tracker
+  await c.call("factory.resolve", { project: p.id, key: "ENG-3", to: "queued" });
+  await left("ENG-3");
+  await cleared("ENG-3", "ENG-2");
 }, 30_000);
 
 test("4: a ticket off the line: open, it waits; its own ticket unreadable, it waits; the link gone or done, it starts", async () => {
