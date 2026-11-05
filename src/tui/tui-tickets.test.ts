@@ -17,3 +17,38 @@ test.skipIf(!Bun.which("tmux"))("→ in the tickets list reads the ticket; t wit
   await keys("Escape");
   await until("back to the list", (s) => s.includes("New workspace from a ticket") && !s.includes("Seen on Safari too."));
 }, 30_000);
+
+// The ticket page's own acts (DD-62): m a comment, v a move to one of the tracker's statuses (a digit each), t a new
+// ticket (title, description, epic: this one by default); each said on the notice line.
+test.skipIf(!Bun.which("tmux"))("the ticket page comments, moves and creates", async () => {
+  await onPr42("T");
+  await until("the tickets list", (s) => s.includes("ENG-142 Fix the login redirect loop"));
+  await keys("Right");
+  const page = await until("the ticket", (s) => s.includes("ENG-142 · In Progress"));
+  expect(page).toContain("m comment · v move · t new ticket");
+  await Bun.sleep(450); // CONFIRM_DELAY
+  await keys("m");
+  await until("the comment prompt", (s) => s.includes("Comment on ENG-142"));
+  await keys("on it");
+  await keys("Enter");
+  await until("the comment said", (s) => s.includes("Commented on ENG-142"));
+  await until("the page again", (s) => s.includes("ENG-142 · In Progress"));
+  await Bun.sleep(450);
+  await keys("v");
+  await until("the statuses", (s) => s.includes("1 Todo · 2 Done"));
+  await Bun.sleep(450);
+  await keys("2");
+  await until("the move said", (s) => s.includes("ENG-142 → Done"));
+  await until("the page again", (s) => s.includes("ENG-142 · In Progress")); // the mock's view stays
+  await Bun.sleep(450);
+  await keys("t");
+  await until("the title prompt", (s) => s.includes("New ticket: title"));
+  await keys("Follow-up");
+  await keys("Enter");
+  await until("the description prompt", (s) => s.includes("New ticket: description"));
+  await keys("Enter");
+  const parent = await until("the epic prompt", (s) => s.includes("New ticket: epic"));
+  expect(parent).toContain("ENG-142"); // this one unless changed
+  await keys("Enter");
+  await until("the new ticket said", (s) => /Created ENG-2\d\d/.test(s));
+}, 30_000);

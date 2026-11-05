@@ -5,7 +5,7 @@ import type { MoveOpts } from "../client/move.ts";
 import type { Slot } from "../client/models.ts";
 import type { BrowserProfile, Lab, Links, OpenLinks } from "../client/prefs.ts";
 import type { SessionEvent } from "../protocol.ts";
-import type { Tracker, TrackersPatch } from "../tickets.ts";
+import type { TicketAct, Tracker, TrackersPatch } from "../tickets.ts";
 import type { Op, StateMsg } from "../client/journal.ts";
 import type { CheckStep } from "../client/deploy.ts";
 import type { Resolved } from "../client/sshconfig.ts";
@@ -28,7 +28,7 @@ export const REVOKED = { code: 4003, reason: "this device was revoked" };
 // devices.pair's answer: the code (shown once), when it expires, and this node's tailnet origin and owner (devices.ts node).
 export type Issued = { code: string; expires: number; origin?: string; login?: string };
 
-export const REMOTE_OPS: readonly ToServe["op"][] = ["call", "tickets.list", "ticket.view", "trackers.get", "state.apply", "state.lost", "host.reconnect", "push.key", "push.subscribe", "push.unsubscribe"];
+export const REMOTE_OPS: readonly ToServe["op"][] = ["call", "tickets.list", "ticket.view", "ticket.statuses", "ticket.comment", "ticket.move", "ticket.create", "trackers.get", "state.apply", "state.lost", "host.reconnect", "push.key", "push.subscribe", "push.unsubscribe"];
 
 export type ToServe =
   | { id: number; op: "call"; host: string; method: string; params: unknown }
@@ -65,6 +65,7 @@ export type ToServe =
   | { id: number; op: "trackers.test"; tracker: Tracker }
   | { id: number; op: "tickets.list"; origin?: string; q?: string; refresh?: boolean } // TicketList
   | { id: number; op: "ticket.view"; key: string; origin?: string; refresh?: boolean } // TicketView
+  | ({ id: number } & TicketAct) // tickets.ts ticketAct: the only ticket writes here
   // state.db (client/state.ts; serve sends StateMsg): a page's journal batch (journal.ts; by: its id), answered after
   // COMMIT with {hi, revs} (the page's high-water, each draft's rev) or {busy: true} (try again shortly); a lost text by
   // id, {text} (null: dismissed).

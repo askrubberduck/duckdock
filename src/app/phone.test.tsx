@@ -18,7 +18,7 @@ import { ctrled } from "./term.tsx";
 import { Settings } from "./settings.tsx";
 import { Sidebar } from "./side.tsx";
 import { asRemote } from "./tauri.ts";
-import { Work } from "./work.tsx";
+import { TicketActs, Work } from "./work.tsx";
 import { ApprovalStrip, Omitted, QuestionCard } from "./chat.tsx";
 import { fileItems } from "./changes.tsx";
 
@@ -74,6 +74,48 @@ test("the ticket page at 390 px: the item's page with its acts, in one column (t
   expect(w.find((e) => e.props["data-item"]).map((e) => e.props["data-item"])).toEqual(["ENG-142"]);
   expect(html(w.el())).toContain(t("work.startAnother"));
   expect(w.find((e) => e.props.className === "work-chips")).toEqual([]); // the board's chips only
+  w.done();
+});
+
+test("the ticket page at 390 px on a paired phone: comment, move to a tracker status, create (title, body, parent), the page read again", async () => {
+  width(390), asRemote(true);
+  const page = await board("ENG-142");
+  const el = page.find((e) => e.type === TicketActs)[0]!;
+  expect(el.props.k).toBe("ENG-142");
+  expect(html(page.el())).toContain("data-ticket-acts"); // in the one column, under the task
+  page.done();
+  const calls: unknown[][] = [];
+  const spy = (op: string, r: unknown) => async (...a: unknown[]) => (calls.push([op, ...a]), r);
+  const client = { tickets: { ...mockTickets(), comment: spy("comment", { id: "c" }), move: spy("move", { state: "Done" }), create: spy("create", { ref: "new", key: "ENG-300", url: "u" }) } } as never;
+  let reads = 0, opened = "";
+  const w = await host(() => TicketActs({ client, k: "ENG-142", at: "In Progress", done: () => reads++, open: (k) => void (opened = k) }));
+  const select = () => w.find((e) => e.type === "select" && e.props["aria-label"] === t("ticket.moveTo"))[0]!;
+  const opts = w.find((e) => e.type === "option").map((e) => text(e.props.children));
+  expect(opts).toEqual(["In Progress", "Todo", "Done"]); // the current one first, not offered again
+  const done = w.find((e) => e.type === "option" && text(e.props.children) === "Done")[0]!;
+  await act(async () => select().props.onChange({ target: { value: done.props.value } }));
+  await w.settle();
+  const area = () => w.find((e) => e.type === "textarea" && e.props["aria-label"] === t("ticket.comment"))[0]!;
+  const button = (label: string) => w.find((e) => e.type === "button" && text(e.props.children) === label)[0]!;
+  expect(button(t("ticket.comment")).props.disabled).toBe(true); // nothing typed
+  await act(async () => area().props.onChange({ target: { value: "looks good" } }));
+  await w.settle();
+  await act(async () => button(t("ticket.comment")).props.onClick());
+  await w.settle();
+  expect(area().props.value).toBe("");
+  await act(async () => button(t("ticket.new")).props.onClick());
+  await w.settle();
+  const field = (label: string) => w.find((e) => (e.type === "input" || e.type === "textarea") && e.props["aria-label"] === label)[0]!;
+  expect(field(t("ticket.parent")).props.value).toBe("ENG-142"); // this ticket, unless changed
+  expect(button(t("ticket.create")).props.disabled).toBe(true); // no title yet
+  await act(async () => field(t("ticket.newTitle")).props.onChange({ target: { value: "Follow-up" } }));
+  await act(async () => field(t("ticket.newBody")).props.onChange({ target: { value: "the rest" } }));
+  await w.settle();
+  await act(async () => button(t("ticket.create")).props.onClick());
+  await w.settle();
+  expect(calls).toEqual([["move", "ENG-142", done.props.value, undefined], ["comment", "ENG-142", "looks good", undefined], ["create", { title: "Follow-up", body: "the rest", parent: "ENG-142" }, undefined]]);
+  expect([reads, opened]).toEqual([2, "ENG-300"]); // read again after the move and the comment; the new one opened
+  expect(w.find((e) => e.props["data-ticket-new"])).toEqual([]);
   w.done();
 });
 

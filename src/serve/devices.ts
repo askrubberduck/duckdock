@@ -17,7 +17,7 @@ export interface PushSub { device: string; endpoint: string; p256dh: string; aut
 const DEVICE = "SELECT id, name, login, created, seen, EXISTS (SELECT 1 FROM push WHERE push.device = devices.id) AS push FROM devices";
 const asDevice = (d: Omit<Device, "push"> & { push: number }): Device => ({ ...d, push: !!d.push });
 // The params a journal row keeps: ids and modes, never a message's text, an image or a secret.
-const KEPT = ["host", "workspace", "session", "project", "agent", "permission", "op", "id", "key", "origin", "number", "item", "method"];
+const KEPT = ["host", "workspace", "session", "project", "agent", "permission", "op", "id", "key", "origin", "number", "item", "method", "status"];
 
 const sha = (s: string) => new Bun.CryptoHasher("sha256").update(s).digest("hex");
 const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));

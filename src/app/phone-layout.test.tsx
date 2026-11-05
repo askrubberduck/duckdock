@@ -29,7 +29,7 @@ afterAll(() => (rmSync(dir, { recursive: true, force: true }), asRemote(false), 
 // What every frame reports: the page's scroll width, and per selector each match's box and computed grid columns.
 type Box = { x: number; y: number; w: number; h: number; cols: string; display: string };
 type Frame = { iw: number; sw: number; boxes: Record<string, Box[]> };
-const SELECTORS = [".side", ".main", ".tabbar", ".col", ".wcard", ".work-chips", ".wi-grid", ".wi-grid > *", ".fac-q td:nth-child(2)", ".fac-q td:nth-child(4)",
+const SELECTORS = [".side", ".main", ".tabbar", ".col", ".wcard", ".work-chips", ".wi-grid", ".wi-grid > *", ".wi-tacts", ".wi-tacts textarea", ".wi-tacts select", ".fac-q td:nth-child(2)", ".fac-q td:nth-child(4)",
   ".fac-inbox", ".fac-inbox > *", ".fac-gatev", ".fac-jr", ".settings-nav", ".settings-main", "aside.right", ".panel", ".dock", ".pair-dock button", "#ap .ask-foot .actions > *", "#ap .ask-foot .actions > .primary"];
 
 async function layout(screens: Record<string, string>): Promise<Record<string, Frame>> {
@@ -141,6 +141,9 @@ test("every screen group at 390×844: one column, nothing wider than the phone, 
   expect(b("work", ".work-chips")[0]!.w).toBe(390);
   // the ticket page: the rail over the task, one track
   expect(b("ticket", ".wi-grid")[0]!.cols.split(" ").length).toBe(1);
+  // its acts (DD-62): the move and the comment box across the column, inside the phone
+  const [ta, box, sel] = [b("ticket", ".wi-tacts")[0]!, b("ticket", ".wi-tacts textarea")[0]!, b("ticket", ".wi-tacts select")[0]!];
+  expect([box.w > 300, box.x + box.w <= 390, sel.x + sel.w <= 390, Math.abs(box.w - ta.w) < 1]).toEqual([true, true, true, true]);
   // the line: each row's task and standing readable, not squeezed to nothing
   for (const sel of [".fac-q td:nth-child(2)", ".fac-q td:nth-child(4)"]) for (const c of b("line", sel)) expect(c.w).toBeGreaterThan(200);
   // Needs you and the gate: list over detail; decisions: one track

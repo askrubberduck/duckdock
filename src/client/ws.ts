@@ -13,7 +13,7 @@ import type { MoveOpts, MoveResult } from "./move.ts";
 import type { Links } from "./prefs.ts";
 import type { Batch } from "./journal.ts";
 import type { Client, ClientUpdate, HostState } from "./types.ts";
-import type { TicketList, TicketView, Tracker, TrackersPatch, TrackersView } from "../tickets.ts";
+import type { Created, Status, TicketList, TicketView, Tracker, TrackersPatch, TrackersView } from "../tickets.ts";
 
 type Req = ToServe extends infer T ? (T extends { id: number } ? Omit<T, "id"> : never) : never;
 export interface Pty {
@@ -211,6 +211,10 @@ export function createWsClient(url: string, remote?: { token: string; revoked: (
       test: (tracker: Tracker): Promise<{ user: string }> => rpc({ op: "trackers.test", tracker }),
       list: (origin?: string, refresh?: boolean): Promise<TicketList> => rpc({ op: "tickets.list", origin, refresh }),
       view: (key: string, origin?: string, refresh?: boolean): Promise<TicketView> => rpc({ op: "ticket.view", key, origin, refresh }),
+      statuses: (key: string, origin?: string): Promise<Status[]> => rpc({ op: "ticket.statuses", key, origin }),
+      comment: (key: string, text: string, origin?: string): Promise<{ id: string }> => rpc({ op: "ticket.comment", key, text, origin }),
+      move: (key: string, status: string, origin?: string): Promise<{ state: string }> => rpc({ op: "ticket.move", key, status, origin }),
+      create: (d: { title: string; body: string; parent?: string }, origin?: string): Promise<Created> => rpc({ op: "ticket.create", ...d, origin }),
     },
     // serve --remote's paired devices (Settings › Devices).
     devices: {

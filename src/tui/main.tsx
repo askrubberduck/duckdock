@@ -1822,10 +1822,28 @@ function App({ client }: { client: Client }) {
       ...(need === "report" && { n: () => go(call(host, "factory.accept", { ...q, verdict: "seen" })) }),
       ...(need === "waiting" && { q: () => go(call(host, "factory.resolve", { ...q, to: "queued" })), d: () => go(call(host, "factory.resolve", { ...q, to: "dropped" })) }),
     };
+    // The ticket's own acts (the app's TicketActs): m a comment, v a move to one of its tracker's statuses, t a new
+    // ticket (title, description, epic: this one unless changed); the page read again after each.
+    const tk = v.ticket.key, ask = (text: string, q: string, save: (x: string) => Promise<unknown>) => setPop({ k: "rename", text, q, save });
+    const acts: Record<string, () => unknown> = {
+      m: () => ask(t("tui.commentOn", { key: tk }), "", (x) => (x.trim() ? tickets.comment(tk, x, origin).then(() => (notify(`✓ ${t("ticket.commented", { key: tk })}`), void setTimeout(again))) : Promise.resolve())),
+      v: async () => {
+        // ponytail: the first 9 statuses, a digit each; a menu if a tracker ever offers more
+        const sts = (await tickets.statuses(tk, origin)).filter((x) => x.name !== v.ticket.state).slice(0, 9);
+        setPop({ k: "choose", at: Date.now(), title: t("tui.moveTitle", { key: tk }), text: sts.map((x, j) => `${j + 1} ${x.name}`).join(" · ") || "—", hint: sts.length ? `1–${sts.length} · esc` : "esc",
+          opts: Object.fromEntries(sts.map((x, j) => [String(j + 1), () => tickets.moveTo(tk, x.id, origin).then((r) => (notify(`✓ ${t("ticket.moved", { key: tk, state: r.state })}`), again()))])) });
+      },
+      t: () => ask(t("tui.newTicketTitle"), "", (title) => !title.trim() ? Promise.resolve() : (ask(t("tui.newTicketBody"), "", (body) => (ask(t("tui.newTicketParent"), tk, (parent) =>
+        tickets.create([{ ref: "new", title: title.trim(), body, ...(parent.trim() && { parent: parent.trim().toUpperCase() }) }], origin).then((r) => {
+          if (!r.created[0]) throw new Error(r.error ?? "the ticket was not created");
+          notify(`✓ ${t("ticket.made", { key: r.created[0].key })}`);
+          void setTimeout(again);
+        })), Promise.resolve())), Promise.resolve())),
+    };
     return { k: "choose", at, up, title: k, text: t("tui.ticketTitle", { key: k, state: v.ticket.state }), note: t("tui.ticketNote"), doc: "", lane,
       relist: (ls: Lists) => lanePop(k, origin, start, up, v, ls, at, line),
-      hint: [`↑↓ ${t("factory.scroll")}`, `o ${t("tui.k.open")}`, start && `s ${t("tui.ticketStart")}`, blocker && `b ${blocker.key}`, chat && `c ${t("work.openChat")}`, toLineKey && `f ${t("factory.toLine")}`].filter(Boolean).join(" · "),
-      opts: { o: () => openLink(v.ticket.url), ...(start && { s: start }), ...(blocker && { b: () => showTicket(blocker.key, origin, undefined, line) }), ...(toLineKey && { f: toLineKey }), ...(chat && { c: () => tabTo(key(host, chat.id)) }), ...answers } };
+      hint: [`↑↓ ${t("factory.scroll")}`, `o ${t("tui.k.open")}`, `m ${t("tui.k.comment")}`, `v ${t("tui.k.move")}`, `t ${t("tui.k.newTicket")}`, start && `s ${t("tui.ticketStart")}`, blocker && `b ${blocker.key}`, chat && `c ${t("work.openChat")}`, toLineKey && `f ${t("factory.toLine")}`].filter(Boolean).join(" · "),
+      opts: { o: () => openLink(v.ticket.url), ...acts, ...(start && { s: start }), ...(blocker && { b: () => showTicket(blocker.key, origin, undefined, line) }), ...(toLineKey && { f: toLineKey }), ...(chat && { c: () => tabTo(key(host, chat.id)) }), ...answers } };
   }
   // An open ticket page follows its line: answered anywhere (here, the app, the CLI), its needs-you goes.
   useEffect(() => {

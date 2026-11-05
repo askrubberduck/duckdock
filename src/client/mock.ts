@@ -9,7 +9,7 @@ import { wilson } from "../stats.ts";
 import { createHash } from "node:crypto";
 import { defaultNamed, DUCKS } from "../hostd/db.ts";
 import type { Client, ClientUpdate, HostState } from "./types.ts";
-import { acceptanceOf, draftOf, kindOfBody, readyRowOf, type Ticket, type Tickets, type TicketView } from "../tickets.ts";
+import { acceptanceOf, draftOf, kindOfBody, readyRowOf, type Status, type Ticket, type Tickets, type TicketView } from "../tickets.ts";
 import type { CheckStep } from "./deploy.ts";
 import { aliasOf, blockError, extra, kv, type Resolved } from "./sshconfig.ts";
 
@@ -165,6 +165,7 @@ const mockView = (key: string): TicketView => {
   const body = `Kind: code\n\nUsers who sign in from a deep link land on \`/login\` again.\n\n- Repro: open \`/settings\` signed out\n- Expected: back to \`/settings\` after sign-in\n\n## Acceptance criteria\n- a deep link signed out lands back on its page after sign-in`;
   return { ticket: x, body, priority: x.priority === 2 ? "High" : "Medium", labels: ["auth", "web"], reporter: "Dana", createdAt: ago(72), comments: [{ author: "Dana", body: "Seen on Safari too.", createdAt: ago(30) }, { author: "Me", body: "Looks like the `next` param is dropped.", createdAt: ago(3) }], ...(key === "ENG-151" && { blockedBy: [MOCK_TICKETS[0]!] }), ...(MOCK_TICKETS.slice(0, 2).includes(x) && { parent: "ENG-150" }), fetchedAt: Date.now() };
 };
+const MOCK_STATUSES: Status[] = [{ id: "s1", name: "Todo", category: "todo" }, { id: "s2", name: "In Progress", category: "started" }, { id: "s3", name: "Done", category: "done" }];
 export const mockTickets = (): Tickets => ({
   list: async (_origin?: string, q = "") => ({ tickets: MOCK_TICKETS.filter((x) => `${x.key} ${x.title}`.toLowerCase().includes(q.trim().toLowerCase())), fetchedAt: Date.now() }),
   view: async (key: string) => mockView(key),
@@ -173,6 +174,8 @@ export const mockTickets = (): Tickets => ({
   link: async () => ({}),
   release: async (_key: string, version: string) => ({ version }),
   move: async (_key: string, to: "started" | "done") => ({ state: to === "done" ? "Done" : "In Progress" }),
+  statuses: async () => MOCK_STATUSES,
+  moveTo: async (_key: string, status: string) => ({ state: MOCK_STATUSES.find((x) => x.id === status)?.name ?? "Todo" }),
   mappedRepo: () => true,
   mapped: () => true,
   create: async (items) => ({ created: items.map((x, i) => ({ ref: x.ref, key: `ENG-${200 + i}`, url: `https://linear.app/acme/issue/eng-${200 + i}` })) }),

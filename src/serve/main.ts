@@ -15,7 +15,7 @@ import { normalize, validLoadout } from "../client/models.ts";
 import { BROWSER_IDS, BROWSER_PROFILES, LABS, OPEN_LINKS, PREFS, readHostBrowser, readLabs, readLoadout, readOpenLinks, readTrackers, TRACKERS, watchLoadout, writeLinks, writeLoadout, writeTrackers } from "../client/prefs.ts";
 import { exitOf } from "../hostd/proc.ts";
 import { type Method, VERSION } from "../protocol.ts";
-import { createTickets, patchTrackers, trackersView } from "../tickets.ts";
+import { createTickets, patchTrackers, ticketAct, trackersView } from "../tickets.ts";
 import { busy, openState, type Snapshot } from "../client/state.ts";
 import { delta, validOps } from "../client/journal.ts";
 import { BUSY, type FromServe, type ToServe } from "./wire.ts";
@@ -279,6 +279,11 @@ export async function main() {
       case "ticket.view":
         if (typeof m.key !== "string") throw new Error("key must be a string");
         return tickets.view(m.key, m.origin, m.refresh);
+      case "ticket.statuses":
+      case "ticket.comment":
+      case "ticket.move":
+      case "ticket.create":
+        return ticketAct(tickets, m);
       case "devices.pair":
         return remotePanel.pair(typeof m.name === "string" ? m.name : "");
       case "devices.list":

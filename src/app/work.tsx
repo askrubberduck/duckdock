@@ -269,6 +269,44 @@ export function Work({ client, item, setItem, close, openChat, start, factory, a
   );
 }
 
+// The ticket's own acts, the phone's too (serve --remote allows these): a move to one of its tracker's statuses, a
+// comment, a new ticket (title, body, a parent: this one unless changed). done: the page reads the ticket again.
+export function TicketActs({ client, k, origin, at, done, open }: { client: Client; k: string; origin?: string; at: string; done: () => unknown; open: (key: string) => void }) {
+  const [sts] = useLoad(() => client.tickets.statuses(k, origin), [k, origin, at]);
+  const [text, setText] = useState("");
+  const [draft, setDraft] = useState<{ title: string; body: string; parent: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const go = <T,>(p: Promise<T>, ok: (r: T) => void) => (setBusy(true), void p.then(ok, (e) => notify(msg(e), "error")).finally(() => setBusy(false)));
+  const set = (f: "title" | "body" | "parent") => (e: { target: { value: string } }) => setDraft((d) => d && { ...d, [f]: e.target.value });
+  return (
+    <div className="wi-tacts" data-ticket-acts>
+      <h4>{t("ticket.acts")}</h4>
+      <label className="r"><span className="lab">{t("ticket.moveTo")}</span>
+        <select aria-label={t("ticket.moveTo")} value="" disabled={busy || !sts?.length}
+          onChange={(e) => e.target.value && go(client.tickets.move(k, e.target.value, origin), (r) => (notify(t("ticket.moved", { key: k, state: r.state }), "ok"), done()))}>
+          <option value="">{at}</option>
+          {sts?.filter((s) => s.name !== at).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+        </select>
+      </label>
+      <textarea rows={3} value={text} aria-label={t("ticket.comment")} placeholder={t("ticket.commentPlaceholder")} onChange={(e) => setText(e.target.value)} />
+      <div className="r">
+        <button className="sm" aria-expanded={!!draft} onClick={() => setDraft(draft ? null : { title: "", body: "", parent: k })}>{t("ticket.new")}</button>
+        <span className="grow" />
+        <button className="sm primary" disabled={busy || !text.trim()} onClick={() => go(client.tickets.comment(k, text, origin), () => (setText(""), notify(t("ticket.commented", { key: k }), "ok"), done()))}>{t("ticket.comment")}</button>
+      </div>
+      {draft && <div className="wi-tnew" data-ticket-new>
+        <input value={draft.title} aria-label={t("ticket.newTitle")} placeholder={t("ticket.newTitle")} onChange={set("title")} />
+        <textarea rows={4} value={draft.body} aria-label={t("ticket.newBody")} placeholder={t("ticket.newBody")} onChange={set("body")} />
+        <label className="r"><span className="lab">{t("ticket.parent")}</span><input className="mono" value={draft.parent} aria-label={t("ticket.parent")} placeholder={t("ticket.noParent")} onChange={set("parent")} /></label>
+        <div className="r"><span className="grow" />
+          <button className="sm primary" disabled={busy || !draft.title.trim()} onClick={() => go(client.tickets.create({ title: draft.title, body: draft.body, ...(draft.parent.trim() && { parent: draft.parent.trim() }) }, origin),
+            (r) => (setDraft(null), notify(t("ticket.made", { key: r.key }), "ok"), open(r.key)))}>{t("ticket.create")}</button>
+        </div>
+      </div>}
+    </div>
+  );
+}
+
 const PHONE_COLS: readonly Column[] = ["needs", "progress", "review", "backlog", "merged"];
 
 // The item's page: what needs the human on top (one banner, its acts in place), the header (pips, criteria, $, turns,
@@ -453,6 +491,7 @@ function Item({ client, c, setItem, openChat, head, title, chip, acts }: {
               <summary>{t("ticket.comments")} ({v.comments.length})</summary>
               {v.comments.map((x, j) => <div key={j} className="small"><b>{x.author}</b> <span className="dim">{when(Date.parse(x.createdAt))}</span><Markdown text={x.body} /></div>)}
             </details> : null}
+            {v && <TicketActs client={client} k={v.ticket.key} origin={origin} at={v.ticket.state} done={reload} open={setItem} />}
           </div>
         </div>
       </div>

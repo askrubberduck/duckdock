@@ -183,6 +183,32 @@ test("allowlist: hostd methods and serve ops off it are refused, rights never ra
   expect(JSON.stringify(log)).not.toContain("very secret");
 });
 
+test("tickets from a paired device: comment, move, create, params checked and journaled by key and status; no tracker config or credential change", async () => {
+  const { token, device } = await paired("ticket-phone");
+  const c = await connect(token);
+  const ok = async (m: Frame) => { const r = await c.rpc(m); expect(r.error).toBeUndefined(); return r.result; };
+  expect((await ok({ op: "ticket.comment", key: "ENG-142", text: "a secret remark" })).id).toBeTruthy();
+  const sts = await ok({ op: "ticket.statuses", key: "ENG-142" }) as { id: string; name: string }[];
+  expect(sts.map((x) => x.name)).toContain("Done");
+  expect((await ok({ op: "ticket.move", key: "ENG-142", status: sts.find((x) => x.name === "Done")!.id })).state).toBe("Done");
+  expect((await ok({ op: "ticket.create", title: "From the phone", body: "a private body", parent: "ENG-142" })).key).toMatch(/^ENG-\d+$/);
+  // params checked
+  for (const m of [{ op: "ticket.comment", key: "ENG-142", text: " " }, { op: "ticket.comment", key: "not a key", text: "x" }, { op: "ticket.move", key: "ENG-142", status: 3 },
+    { op: "ticket.create", title: "", body: "" }, { op: "ticket.create", title: "x", body: "", parent: "nope" }]) expect((await c.rpc(m)).error).toBeTruthy();
+  // tracker config and credentials stay the Mac's
+  await c.rpc({ op: "trackers.set", patch: { linear: { apiKey: "lin_evil" } } }).then((r) => expect(r.error).toStartWith("refused:"));
+  await c.rpc({ op: "trackers.test", tracker: "linear" }).then((r) => expect(r.error).toStartWith("refused:"));
+  for (const method of ["tracker.sync", "tracker.offer", "tracker.call", "tracker.answer"])
+    expect((await c.rpc({ op: "call", host: "local", method, params: {} })).error).toStartWith("refused:");
+  const log = devices.actions(100, device).map((a) => ({ op: a.op, params: JSON.parse(a.params) })); // the latest first: findLast, the first of each
+  expect(log.findLast((a) => a.op === "ticket.comment")!.params.key).toBe("ENG-142");
+  expect(log.findLast((a) => a.op === "ticket.move")!.params).toMatchObject({ key: "ENG-142", status: "Done" });
+  expect(log.findLast((a) => a.op === "ticket.create")!.params.key).toMatch(/^ENG-\d+$/);
+  expect(JSON.stringify(log)).not.toContain("secret remark");
+  expect(JSON.stringify(log)).not.toContain("private body");
+  expect(JSON.stringify(log)).not.toContain("From the phone");
+});
+
 test("state: drafts and marks shared across devices, the lost list not sent", async () => {
   const ta = (await paired("a")).token, tb = (await paired("b")).token;
   const a = await connect(ta), b = await connect(tb);

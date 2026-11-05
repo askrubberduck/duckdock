@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readTrackers, writeTrackers } from "./client/prefs.ts";
 import { originKey } from "./protocol.ts";
-import { acceptanceOf, adfOf, adfToMd, createTickets, decomposeDraft, draftOf, keyOf, kindOfBody, patchTrackers, runOp, slugOf, trackersView, type Trackers } from "./tickets.ts";
+import { acceptanceOf, adfOf, adfToMd, createTickets, decomposeDraft, draftOf, keyOf, kindOfBody, patchTrackers, runOp, slugOf, ticketAct, trackersView, type Trackers } from "./tickets.ts";
+import { mockTickets } from "./client/mock.ts";
 
 const dir = await mkdtemp(join(tmpdir(), "dd-tickets-"));
 afterAll(() => rm(dir, { recursive: true, force: true }));
@@ -183,6 +184,38 @@ test("Linear comment and move: the issue's id, then commentCreate / issueUpdate 
   expect(calls[3]!.body).toMatchObject({ variables: { id: "uuid-1", input: { stateId: "s-prog" } } });
   expect(await t.move("ENG-1", "done")).toEqual({ state: "Done" });
   expect(calls.every((c) => c.auth === LIN && c.url === "https://api.linear.app/graphql")).toBe(true);
+});
+
+test("the app's statuses and moveTo: Linear's team states in order, Jira's transitions; an id not offered is refused, nothing sent", async () => {
+  const states = [{ id: "s-done", name: "Done", type: "completed", position: 5 }, { id: "s-todo", name: "Todo", type: "unstarted", position: 1 }];
+  const { f, calls } = fake((_u, b) => b.query.includes("issueUpdate") ? { data: { issueUpdate: { success: true } } } : { data: { issue: { id: "uuid-1", team: { states: { nodes: states } } } } });
+  const t = createTickets(() => ({ linear: cfg.linear }), f);
+  expect(await t.statuses("ENG-1")).toEqual([{ id: "s-todo", name: "Todo", category: "todo" }, { id: "s-done", name: "Done", category: "done" }]);
+  expect(await t.moveTo("ENG-1", "s-done")).toEqual({ state: "Done" });
+  expect(calls.at(-1)!.body).toMatchObject({ variables: { id: "uuid-1", input: { stateId: "s-done" } } });
+  const n = calls.length;
+  await expect(t.moveTo("ENG-1", "s-other-team")).rejects.toThrow("can't move to that status");
+  expect(calls.slice(n).some((c) => String(c.body?.query).includes("issueUpdate"))).toBe(false);
+  const j = fake((u) => (u.endsWith("/transitions") ? { transitions: [{ id: "31", name: "Finish", to: { name: "Done", statusCategory: { key: "done" } } }] } : {}));
+  const jt = createTickets(() => ({ jira: cfg.jira }), j.f);
+  expect(await jt.statuses("API-7")).toEqual([{ id: "31", name: "Done", category: "done" }]);
+  expect(await jt.moveTo("API-7", "31")).toEqual({ state: "Done" });
+  expect(j.calls.at(-1)).toMatchObject({ url: "https://acme.atlassian.net/rest/api/3/issue/API-7/transitions", body: { transition: { id: "31" } } });
+});
+
+test("ticketAct: each param checked before anything reaches a tracker; create makes one ticket under an existing parent", async () => {
+  const seen: unknown[] = [];
+  const t = { ...mockTickets(), comment: async (...a: unknown[]) => (seen.push(["comment", ...a]), { id: "c" }), create: async (items: unknown) => (seen.push(["create", items]), { created: [{ ref: "new", key: "ENG-9", url: "u" }] }) } as never;
+  await expect(ticketAct(t, { op: "ticket.comment", key: "ENG-1", text: "  " })).rejects.toThrow("text must be");
+  await expect(ticketAct(t, { op: "ticket.comment", key: "../x", text: "hi" })).rejects.toThrow("key must be");
+  await expect(ticketAct(t, { op: "ticket.move", key: "ENG-1", status: "" })).rejects.toThrow("status must be");
+  await expect(ticketAct(t, { op: "ticket.create", title: "x", body: "", parent: "nope" })).rejects.toThrow("parent must be");
+  await expect(ticketAct(t, { op: "ticket.create", title: "", body: "" })).rejects.toThrow("title must be");
+  await expect(ticketAct(t, { op: "trackers.set" } as never)).rejects.toThrow("unknown ticket act");
+  expect(seen).toEqual([]);
+  expect(await ticketAct(t, { op: "ticket.comment", key: "eng-1", text: "hi", origin: "o" })).toEqual({ id: "c" });
+  expect(await ticketAct(t, { op: "ticket.create", title: " T ", body: "b", parent: "eng-1" })).toEqual({ ref: "new", key: "ENG-9", url: "u" });
+  expect(seen).toEqual([["comment", "ENG-1", "hi", "o"], ["create", [{ ref: "new", title: "T", body: "b", parent: "ENG-1" }]]]);
 });
 
 test("Jira comment (ADF body) and move (a transition into the status category); failures name no token", async () => {
