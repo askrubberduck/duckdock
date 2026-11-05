@@ -4,6 +4,7 @@
 import type { Method, Params, Result } from "../protocol.ts";
 import { BUSY, type FromServe, type Issued, PROTOCOL, REVOKED, type SshAlias, type SshHost, type ToServe } from "../serve/wire.ts";
 import type { Device } from "../serve/devices.ts";
+import type { RemoteStatus } from "../serve/remote-cli.ts";
 import type { CheckStep } from "./deploy.ts";
 import { t } from "../i18n/index.ts";
 import type { Slot } from "./models.ts";
@@ -202,6 +203,8 @@ export function createWsClient(url: string, remote?: { token: string; revoked: (
       pair: (name: string): Promise<Issued> => rpc({ op: "devices.pair", name }),
       list: (): Promise<Device[]> => rpc({ op: "devices.list" }),
       revoke: (device: string): Promise<unknown> => rpc({ op: "devices.revoke", device }),
+      status: (): Promise<RemoteStatus> => rpc({ op: "remote.status" }),
+      setOn: (on: boolean): Promise<RemoteStatus> => rpc({ op: "remote.set", on }),
     },
     reconnect,
     connected: () => sock !== null,

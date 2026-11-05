@@ -76,7 +76,7 @@ export function openDevices(dir = dirname(PREFS)) {
 }
 export type Devices = ReturnType<typeof openDevices>;
 
-// The tailscale CLI (PATH, else the Mac app's), run read-only: status, never serve's setup.
+// The tailscale CLI (PATH, else the Mac app's): status, and serve's setup for remote-cli.ts's setRemote.
 export function tailscale(...args: string[]): { ok: boolean; out: string } {
   const bin = ["tailscale", "/Applications/Tailscale.app/Contents/MacOS/Tailscale"].find((b) => Bun.which(b, { PATH: process.env.PATH ?? "" }));
   if (!bin) return { ok: false, out: "tailscale not found" };
@@ -85,6 +85,20 @@ export function tailscale(...args: string[]): { ok: boolean; out: string } {
   // failed, exit 0: under launchd (the LaunchAgent) neither is.
   const r = Bun.spawnSync([bin, ...args], { stdout: "pipe", stderr: "pipe", timeout: 3000, env: { ...process.env, TERM: process.env.TERM || "dumb" } });
   return { ok: r.exitCode === 0, out: `${r.stdout.toString()}${r.stderr.toString()}`.trim() };
+}
+// Whether `tailscale serve status` shows a proxy to this port.
+export const proxies = (status: string, port: number) => new RegExp(`(127\\.0\\.0\\.1|localhost):${port}\\b`).test(status);
+// Why tailscale serve does not front this port, from `tailscale status --json` and `tailscale serve status`; none if it does.
+export function whyNotServed(status: { ok: boolean; out: string }, serve: { ok: boolean; out: string }, port: number): string | undefined {
+  let certs: unknown;
+  try {
+    certs = JSON.parse(status.out)?.CertDomains;
+  } catch {
+    return `tailscale status failed: ${status.out}`;
+  }
+  if (!Array.isArray(certs) || !certs.length) return "HTTPS certificates are not enabled in the tailnet: turn on HTTPS at https://login.tailscale.com/admin/dns";
+  if (!serve.ok) return `tailscale serve status failed: ${serve.out}`;
+  if (!proxies(serve.out, port)) return `tailscale serve does not proxy to port ${port}; run: tailscale serve --bg ${port}`;
 }
 // tailscale's answer: kept once it names both, else asked again at most every 5 s.
 let asked: { at: number; origin?: string; login?: string } | undefined;

@@ -1,17 +1,22 @@
 /** @jsxImportSource react */
-// Settings › Devices: the phones that open duckdock over the tailnet (serve --remote, devices.ts), on serve's machine.
+// Settings › Devices (the "remote" lab): the phones that open duckdock over the tailnet (serve --remote, devices.ts), on
+// serve's machine. First remote access itself, on or off (remote-cli.ts setRemote), and why it serves no phone while on.
 // Add a device: a one-time code (one try, five minutes) with the node's address and a QR of both; the phone types or
 // scans it. Then the paired devices, last seen, each revocable (its sockets close at once). The phone's side: pair.tsx.
 import { useEffect, useState } from "react";
 import type { Device } from "../serve/devices.ts";
+import type { RemoteStatus } from "../serve/remote-cli.ts";
 import type { Issued } from "../serve/wire.ts";
 import { ago } from "../client/store.ts";
 import { t } from "../i18n/index.ts";
 import { qr } from "./qr.ts";
 import { Err, Sec, useLoad, useSave } from "./settings.tsx";
-import { ConfirmDialog, Empty } from "./ui/ui.tsx";
+import { ConfirmDialog, Empty, Switch } from "./ui/ui.tsx";
 
-export type DevicesApi = { pair: (name: string) => Promise<Issued>; list: () => Promise<Device[]>; revoke: (device: string) => Promise<unknown> };
+export type DevicesApi = {
+  pair: (name: string) => Promise<Issued>; list: () => Promise<Device[]>; revoke: (device: string) => Promise<unknown>;
+  status: () => Promise<RemoteStatus>; setOn: (on: boolean) => Promise<RemoteStatus>;
+};
 
 // What the QR carries: the address, the code in the fragment (never sent to the server; pair.tsx reads it).
 export const pairUrl = (origin: string, code: string) => `${origin}/#pair=${code}`;
@@ -26,6 +31,15 @@ export function Qr({ text }: { text: string }) {
 
 export function DevicesPage({ api }: { api: DevicesApi }) {
   const [list, err, reload] = useLoad(() => api.list(), []);
+  const [st, setSt] = useState<RemoteStatus | null>(null);
+  const acc = useSave();
+  useEffect(() => void acc.go(() => api.status().then(setSt)), []); // a failure shows in the section
+  // On but not serving yet (launchd starting it, tailscale catching up): asked again until it serves or is turned off.
+  useEffect(() => {
+    if (!st?.on || !st.why) return;
+    const poll = setInterval(() => void api.status().then(setSt, () => {}), 3000);
+    return () => clearInterval(poll);
+  }, [st?.on, st?.why]);
   const [code, setCode] = useState<(Issued & { at: number }) | null>(null);
   const [name, setName] = useState("iPhone");
   const [now, setNow] = useState(Date.now());
@@ -46,7 +60,14 @@ export function DevicesPage({ api }: { api: DevicesApi }) {
   return (
     <>
       <p className="dim">{t("devices.intro")}</p>
-      <Sec id="pair" title={t("devices.add")} className={code ? "pair-card on" : "pair-card"}>
+      <Sec id="access" title={t("devices.access")}
+        head={<><span className="grow" /><Switch name="remote-access" aria-label={t("devices.access")} checked={!!st?.on} disabled={!st || acc.busy} onChange={(e) => void acc.go(() => api.setOn(e.target.checked).then(setSt))} /></>}>
+        {st && <p className="small">{!st.on ? t("devices.access.off") : st.origin ? t("devices.access.on", { origin: st.origin }) : t("devices.access.onNoAddress")}</p>}
+        {st?.on && st.why && <Err e={t("devices.access.why", { why: st.why })} />}
+        <p className="dim small">{t("devices.access.note")}</p>
+        <Err e={acc.err} />
+      </Sec>
+      {st && !st.on ? <p className="dim small">{t("devices.access.pairOff")}</p> : <Sec id="pair" title={t("devices.add")} className={code ? "pair-card on" : "pair-card"}>
         {code ? (
           <div className="pair">
             {code.origin && <Qr text={pairUrl(code.origin, code.code)} />}
@@ -66,7 +87,7 @@ export function DevicesPage({ api }: { api: DevicesApi }) {
           <button className={code ? "" : "primary"} disabled={s.busy} onClick={() => void issue()}>{t(code ? "devices.newCode" : "devices.pair")}</button>
         </div>
         <Err e={s.err} />
-      </Sec>
+      </Sec>}
       <Sec id="paired" title={t("devices.paired")}>
         <Err e={err} retry={reload} />
         {list && !list.length && <Empty>{t("devices.none")}</Empty>}

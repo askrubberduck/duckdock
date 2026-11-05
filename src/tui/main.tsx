@@ -25,6 +25,7 @@ import { detailId, detailsOf, runningOf, strip, type RunLine } from "../client/r
 import { LABS, lastFile, PREFS, readBell, readLabs, readLoadout, readOpenLinks, readTrackers, TRACKERS, watchLoadout, writeLinks, writeLoadout } from "../client/prefs.ts";
 import { openState } from "../client/state.ts";
 import { type Devices, node, openDevices } from "../serve/devices.ts";
+import { type RemoteStatus, remoteStatus, setRemote } from "../serve/remote-cli.ts";
 import { synced } from "./synced.ts";
 import { briefOf, chatLane, hasPr, usePolled } from "../client/ticket-lane.ts";
 import { CardLine, needText, PinLine, PlanLine, TaskBox } from "./lane.tsx";
@@ -163,6 +164,7 @@ function App({ client }: { client: Client }) {
   const links = useLinkClick(openLink);
   // Refs mirror focus and pop at once, so keys arriving in one burst (before a render) see the latest.
   const [focus, setFocusState] = useState<Focus>("composer");
+  const [access, setAccess] = useState<RemoteStatus | string | null>(null); // /devices' remote access, asked on open; a string: its error
   const focusRef = useRef(focus);
   const setFocus = (f: Focus) => setFocusState((focusRef.current = f));
   // What the main view follows: the focused panel or the chat view, or the last one before the main view or the composer.
@@ -959,8 +961,9 @@ function App({ client }: { client: Client }) {
   // Into or out of the form's message: the query is that field's, or the composer's again.
   useEffect(() => (setSlashShut(null), reslash()), [!!formSlash]);
   const desc = (id: string) => ((b) => t(b.desc ?? b.label))(KEYS.find((b) => b.id === id)!);
-  // /labs only once typed; /factory only with its lab on.
-  const unlisted = (id: string, q: string) => (id === "labs" && !q) || (id === "factory" && !readLabs().includes("factory"));
+  // /labs only once typed; /factory and /devices only with their lab on.
+  const offLab = (id: string) => (id === "factory" || id === "devices") && !readLabs().includes(id === "devices" ? "remote" : "factory");
+  const unlisted = (id: string, q: string) => (id === "labs" && !q) || offLab(id);
   const own = (q: string) => Object.entries(SLASH).filter(([, id]) => !unlisted(id, q)).map(([name, id]) => ({ name, description: desc(id) }));
   const slashOf = (q: string | null, mid: boolean) => (q !== null && (!!formSlash || !!cur) && (formSlash || (!pop && focus === "composer" && !asking && !questing)) && slashShut !== q
     && slashMatches([...(mid || formSlash ? [] : [...builtins(), ...own(q)]), ...cmds], `/${q}`)) || [];
@@ -1176,7 +1179,7 @@ function App({ client }: { client: Client }) {
   // The workspaces panel, or the main view showing its row; or a / command, which acts on the open chat's workspace.
   const viaSlash = useRef(false);
   function slashRun(name: string) {
-    if (SLASH[name] === "factory" && !readLabs().includes("factory")) return;
+    if (offLab(SLASH[name]!)) return;
     viaSlash.current = true;
     try { ACT[SLASH[name]!]!(); } finally { viaSlash.current = false; }
   }
@@ -1433,8 +1436,9 @@ function App({ client }: { client: Client }) {
     return [{ left: t("labs.note"), right: "", fg: C.dim, keep: true }, ...LABS.map((id): Item => ({ left: t(`labs.${id}`), right: t(on.includes(id) ? "tui.on" : "tui.off"), keep: true,
       run: () => (writeLinks({ labs: on.includes(id) ? on.filter((x) => x !== id) : [...on, id] }), setPop((m) => m && { ...m })) }))];
   }
-  // /devices: serve --remote's paired devices (devices.ts, on this machine, as `duckdock remote`): pair one (a name, then
-  // its code and the address as text), and each device with its last seen; enter on one asks to revoke it.
+  // /devices (the "remote" lab): remote access on or off (remote-cli.ts, as `duckdock remote enable|disable`), and why it
+  // serves no phone while on; serve --remote's paired devices (devices.ts, on this machine, as `duckdock remote`): pair
+  // one (a name, then its code and the address as text), and each device with its last seen; enter on one asks to revoke it.
   function devicesItems(): Item[] {
     let list: ReturnType<Devices["list"]>;
     try { list = remoteDevices().list(); } catch (e) { return [{ left: String((e as Error)?.message ?? e), right: "", fg: C.err }]; } // remote.db unreadable: say so, not crash the render
@@ -1443,7 +1447,16 @@ function App({ client }: { client: Client }) {
       setPop({ k: "choose", at: Date.now(), title: t("devices.add"), hint: t("tui.devicesClose"), opts: {},
         text: [t("tui.pairCode", { code: `${code.slice(0, 4)}-${code.slice(4)}` }), origin ? t("tui.pairAt", { origin, login: login ?? "" }) : t("devices.noAddress")].join("\n") });
     };
-    return [{ left: `+ ${t("devices.add")}`, right: "", keep: true, run: () => setPop((m) => ({ k: "rename", text: t("devices.name"), q: "iPhone", up: m ?? undefined, save: async (v) => pair(v) })) },
+    const st = typeof access === "object" ? access : null;
+    const toggle = () => { try { setAccess(setRemote(!st?.on)); } catch (e) { setAccess(String((e as Error)?.message ?? e)); } };
+    const head: Item[] = [
+      { left: t("devices.access"), right: t(st?.on ? "tui.on" : "tui.off"), keep: true, run: toggle },
+      ...(typeof access === "string" ? [{ left: access, right: "", fg: C.err }] : []),
+      ...(st ? [{ left: !st.on ? t("devices.access.off") : st.origin ? t("devices.access.on", { origin: st.origin }) : t("devices.access.onNoAddress"), right: "", fg: C.dim }] : []),
+      ...(st?.on && st.why ? [{ left: t("devices.access.why", { why: st.why }), right: "", fg: C.err }] : []),
+    ];
+    return [...head, st?.on ? { left: `+ ${t("devices.add")}`, right: "", keep: true, run: () => setPop((m) => ({ k: "rename", text: t("devices.name"), q: "iPhone", up: m ?? undefined, save: async (v) => pair(v) })) }
+      : { left: t("devices.access.pairOff"), right: "", fg: C.dim },
       ...(list.length ? list.map((d): Item => ({ left: `${d.name}  ${d.login}`, right: d.seen ? t("devices.seen", { ago: ago(Date.now() - d.seen) }) : t("devices.never"), keep: true,
         run: () => setPop((m) => ({ k: "choose", at: Date.now(), up: m ?? undefined, text: t("devices.revokeQ", { name: d.name }), opts: { y: () => (remoteDevices().revoke(d.id), setPop({ k: "menu", kind: "devices", q: "", idx: 0 })) } })) }))
         : [{ left: t("devices.none"), right: "", fg: C.dim }])];
@@ -1566,7 +1579,12 @@ function App({ client }: { client: Client }) {
     deliver: () => resolveMsg(true),
     factory: () => setPop({ k: "menu", kind: "factory", q: "", idx: 0 }),
     labs: () => setPop({ k: "menu", kind: "labs", q: "", idx: 1 }),
-    devices: () => setPop({ k: "menu", kind: "devices", q: "", idx: 0 }),
+    devices: () => {
+      if (!readLabs().includes("remote")) return;
+      // ponytail: launchctl and tailscale asked synchronously (a few seconds at worst), on open and on toggle only.
+      try { setAccess(remoteStatus()); } catch (e) { setAccess(String((e as Error)?.message ?? e)); }
+      setPop({ k: "menu", kind: "devices", q: "", idx: 0 });
+    },
     discard: () => resolveMsg(false),
     usage: () => (cur ? setPop({ k: "menu", kind: "usage", q: "", idx: 0 }) : false),
     todos: () => (cur ? setPop({ k: "menu", kind: "todos", q: "", idx: 0 }) : false),

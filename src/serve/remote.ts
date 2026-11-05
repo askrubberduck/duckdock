@@ -16,7 +16,7 @@ import { busy, openState, type Snapshot } from "../client/state.ts";
 import { delta, validOps } from "../client/journal.ts";
 import { type AgentKind, type Method, REMOTE_METHODS, VERSION } from "../protocol.ts";
 import { createTickets, trackersView } from "../tickets.ts";
-import { node, openDevices, tailscale } from "./devices.ts";
+import { node, openDevices, tailscale, whyNotServed } from "./devices.ts";
 import { type FromServe, PROTOCOL, REMOTE_OPS, REVOKED, type ToServe } from "./wire.ts";
 
 const REPLACED = { code: 4002, reason: "this device connected again" };
@@ -48,19 +48,7 @@ export function csp(origin: string | undefined, html = "") {
   return `default-src 'self'; script-src 'self'${hashes.map((h) => ` ${h}`).join("")}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; ` +
     `connect-src 'self'${ws}; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'`;
 }
-// Why tailscale serve does not front this port, from `tailscale status --json` and `tailscale serve status`; none if it does.
-export function whyNotServed(status: { ok: boolean; out: string }, serve: { ok: boolean; out: string }, port: number): string | undefined {
-  let certs: unknown;
-  try {
-    certs = JSON.parse(status.out)?.CertDomains;
-  } catch {
-    return `tailscale status failed: ${status.out}`;
-  }
-  if (!Array.isArray(certs) || !certs.length) return "HTTPS certificates are not enabled in the tailnet: turn on HTTPS at https://login.tailscale.com/admin/dns";
-  if (!serve.ok) return `tailscale serve status failed: ${serve.out}`;
-  if (!new RegExp(`(127\\.0\\.0\\.1|localhost):${port}\\b`).test(serve.out)) return `tailscale serve does not proxy to port ${port}; run: tailscale serve --bg ${port}`;
-}
-const MANIFEST =JSON.stringify({ name: "duckdock", short_name: "duckdock", start_url: "/", scope: "/", display: "standalone", background_color: "#000000", theme_color: "#000000" });
+const MANIFEST = JSON.stringify({ name: "duckdock", short_name: "duckdock", start_url: "/", scope: "/", display: "standalone", background_color: "#000000", theme_color: "#000000" });
 
 export async function main() {
   const client = process.env.DUCKDOCK_MOCK ? createMockClient() : createClient(["local", ...readHosts()], { read: () => readTrackers() });

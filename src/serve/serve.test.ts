@@ -475,6 +475,13 @@ test("devices (Settings › Devices): a code, the paired list, revoke, in remote
     await c.devices.revoke(d!.id);
     expect([(await c.devices.list()).map((x) => x.id), db.valid(d!.id)]).toEqual([[e!.id], false]);
     db.close();
+    // Remote access (mock: the plist beside the prefs, no launchctl or tailscale).
+    const plist = join(home, "duckdock-mock", "dev.askrubberduck.duckdock.remote.plist");
+    expect((await c.devices.status()).on).toBe(false);
+    expect((await c.devices.setOn(true)).on).toBe(true);
+    expect(existsSync(plist)).toBe(true);
+    expect((await c.devices.setOn(false)).on).toBe(false);
+    expect(existsSync(plist)).toBe(false);
   } finally {
     c.disconnect();
   }

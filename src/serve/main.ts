@@ -20,6 +20,7 @@ import { busy, openState, type Snapshot } from "../client/state.ts";
 import { delta, validOps } from "../client/journal.ts";
 import { CODE_MS, type Devices, node, openDevices } from "./devices.ts";
 import { BUSY, type FromServe, type Issued, type ToServe } from "./wire.ts";
+import { remoteStatus, setRemote } from "./remote-cli.ts";
 
 // Editor command template -> argv: whitespace-split words, placeholders replaced inside each word, so a
 // path with spaces stays one argument and nothing is ever parsed by a shell.
@@ -288,6 +289,10 @@ export async function main() {
       case "devices.revoke":
         if (!devices().revoke(String(m.device))) throw new Error(`no device ${m.device}`);
         return {};
+      case "remote.status":
+        return remoteStatus();
+      case "remote.set":
+        return setRemote(m.on === true);
       case "url.open": {
         const argv = urlArgv(m.url);
         if (m.pty !== undefined) {
