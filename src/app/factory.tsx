@@ -527,10 +527,12 @@ export function EnqueueForm({ client, pre, lists, setUp, done }: { client: Clien
     const at = asked.current, r = await client.call(o!.h, "factory.ready", { project: o!.p.id, key: key.trim().toUpperCase() });
     if (asked.current === at) setCard(r);
   });
-  // The ready rows, one by one, by key alone; one refused keeps the card, with why, the rest go.
+  // The ready rows, one by one, by key alone; one refused, or left at the gate not ready (a fact only enqueue checks,
+  // a blocker cycle), keeps the card, with why, the rest go.
   const put = () => run(async () => {
     const at = asked.current, failed: string[] = [];
-    for (const r of card!.rows.filter((x) => x.ready)) await client.call(o!.h, "factory.enqueue", { project: o!.p.id, key: r.key, ...(model.trim() && { model: model.trim() }) }).catch((e) => failed.push(`${r.key}: ${msg(e)}`));
+    for (const r of card!.rows.filter((x) => x.ready)) await client.call(o!.h, "factory.enqueue", { project: o!.p.id, key: r.key, ...(model.trim() && { model: model.trim() }) })
+      .then((x) => x.items.forEach((i) => i.reason?.startsWith("not ready: ") && failed.push(`${i.key}: ${i.reason}`)), (e) => failed.push(`${r.key}: ${msg(e)}`));
     if (asked.current === at) await check();
     if (failed.length) throw new Error(failed.join("; "));
     done();

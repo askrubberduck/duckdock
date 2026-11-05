@@ -1807,8 +1807,9 @@ function App({ client }: { client: Client }) {
     const up = popRef.current ?? undefined, r = await call(line.host, "factory.ready", { project: line.project, key: k });
     if (popRef.current !== (up ?? null)) return;
     const ready = r.rows.filter((x) => x.ready), put = async () => {
-      for (const x of ready) await call(line.host, "factory.enqueue", { project: line.project, key: x.key });
-      notify(`✓ ${ready.map((x) => x.key).join(", ")} · ${t("factory.state.queued")}`);
+      const unready: string[] = []; // left at the gate by a fact only enqueue checks (a blocker cycle)
+      for (const x of ready) (await call(line.host, "factory.enqueue", { project: line.project, key: x.key })).items.forEach((i) => i.reason?.startsWith("not ready: ") && unready.push(`${i.key}: ${i.reason}`));
+      notify(unready.length ? unready.join("; ") : `✓ ${ready.map((x) => x.key).join(", ")} · ${t("factory.state.queued")}`);
     };
     setPop({ k: "choose", at: Date.now(), up, title: t("factory.enqueue"), text: `${r.key} ${r.title}`, note: t("factory.ready.settings"), doc: readyDoc(r, `${findProject(line.host, line.project)?.name ?? line.project} · ${line.host}`),
       hint: `↑↓ ${t("factory.scroll")}${ready.length ? ` · p ${r.epic ? t("factory.ready.putAll", { n: ready.length }) : t("factory.ready.put")}` : ""}`, opts: ready.length ? { p: () => run(put()) } : {} });
