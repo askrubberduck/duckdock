@@ -8,6 +8,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { PREFS, readRemote, writePrefs } from "../client/prefs.ts";
 import { self } from "../hostd/bridge.ts";
+import { VERSION } from "../protocol.ts";
 import { CODE_MS, node, openDevices, tailscale, whyNotServed } from "./devices.ts";
 import { exportNode, forgetNode, importNode, nodeState, stopNode } from "./tsnode.ts";
 import type { Issued } from "./wire.ts";
@@ -18,6 +19,8 @@ export const LABEL = "dev.askrubberduck.duckdock.remote";
 export const UNIT = "duckdock-remote.service";
 const LINUX = process.platform === "linux";
 const LOG = () => join(dirname(PREFS), "remote.log");
+// The build the running panel started as (remote.ts writes it): another than this one's, setRemote(true) restarts it.
+export const BUILT = () => join(dirname(PREFS), "remote.build");
 // Under DUCKDOCK_MOCK beside the mock prefs: a mock toggle must never touch the real agent.
 export const plistPath = () => join(process.env.DUCKDOCK_MOCK ? dirname(PREFS) : join(homedir(), "Library/LaunchAgents"), `${LABEL}.plist`);
 export const unitPath = () => join(process.env.DUCKDOCK_MOCK ? dirname(PREFS) : join(process.env.XDG_CONFIG_HOME ?? join(homedir(), ".config"), "systemd/user"), UNIT);
@@ -94,20 +97,35 @@ export function remoteStatus(): RemoteStatus {
   const n = nodeState(), why = nodeWhy(n.state, n.out, name);
   return { on, running: up, port, origin, why: why ?? whyNotServed(tailscale("status", "--json"), tailscale("serve", "status"), port), login: n.state === "NeedsLogin" ? n.url : undefined };
 }
-// On: the service file (this binary's), started unless it is (serve --remote then starts the node and puts tailscale
-// serve in front). Off: stopped, the file gone, and the node with it.
+// On: the service file (this binary's), started, and restarted when it named another binary or the panel runs another
+// build than this one (an update, the app moved, a build deleted: never left serving old code). serve --remote then
+// starts the node and puts tailscale serve in front. Off: stopped, the file gone, and the node with it.
 export async function setRemote(on: boolean): Promise<RemoteStatus> {
   const f = servicePath(), mock = !!process.env.DUCKDOCK_MOCK;
   if (on) {
+    const text = LINUX ? unit() : plist();
+    let was: string | undefined, built: string | undefined;
+    try { was = readFileSync(f, "utf8"); } catch {}
+    try { built = readFileSync(BUILT(), "utf8").trim(); } catch {}
     mkdirSync(dirname(f), { recursive: true });
-    writeFileSync(f, LINUX ? unit() : plist());
+    if (was !== text) writeFileSync(f, text);
+    const stale = was !== text || built !== VERSION;
     if (!mock && LINUX) {
+      const active = systemctl("is-active", UNIT).out === "active"; // started just now: already this build
       systemctl("daemon-reload");
       const r = systemctl("enable", "--now", UNIT);
       if (!r.ok) throw new Error(`systemctl --user enable --now ${UNIT}: ${r.out}`);
-    } else if (!mock && !launchctl("print", `${gui()}/${LABEL}`).ok) {
-      const r = launchctl("bootstrap", gui(), f);
-      if (!r.ok) throw new Error(`launchctl bootstrap: ${r.out}`);
+      if (active && stale) systemctl("restart", UNIT);
+    } else if (!mock) {
+      const loaded = launchctl("print", `${gui()}/${LABEL}`).ok;
+      if (loaded && was !== text) launchctl("bootout", `${gui()}/${LABEL}`); // its arguments are read at bootstrap only
+      else if (loaded && stale) launchctl("kickstart", "-k", `${gui()}/${LABEL}`);
+      if (!loaded || was !== text) {
+        // bootout returns before the job is gone: bootstrap fails (EIO) until it is.
+        let r = launchctl("bootstrap", gui(), f);
+        for (const end = Date.now() + 10_000; !r.ok && Date.now() < end; r = launchctl("bootstrap", gui(), f)) await Bun.sleep(250);
+        if (!r.ok) throw new Error(`launchctl bootstrap: ${r.out}`);
+      }
     }
   } else {
     if (!mock) {

@@ -11,13 +11,14 @@ import { dirname, join } from "node:path";
 import { buildFor, ssh, TARGETS, upload } from "../client/deploy.ts";
 import { readHosts, remoteBin, SSH_CONFIG } from "../client/hosts.ts";
 import { PREFS, readPrefs, readRemote, TRACKERS, writePrefs } from "../client/prefs.ts";
+import type { HostState } from "../client/types.ts";
 import { runFile } from "../hostd/proc.ts";
+import { VERSION } from "../protocol.ts";
 import { type Device, noHttps, openDevices, systemTailscale, tailscale } from "./devices.ts";
 import { type Bundle, exportPanel, issue, type RemoteStatus, remoteStatus, setRemote, take } from "./remote-cli.ts";
 import { forgetNode, NODE_BIN, tailscaledFor } from "./tsnode.ts";
 import type { Issued } from "./wire.ts";
 
-// ponytail: deployed on each move only; a newer client build reaches a host's panel at the next move.
 export const PANEL = "~/.duckdock/bin/duckdock-panel";
 // One command on a host (sh -c there), stdin given; out: stdout, else why it failed.
 export type Run = (alias: string, cmd: string, stdin?: string | Blob, timeoutMs?: number) => Promise<{ ok: boolean; out: string }>;
@@ -54,7 +55,7 @@ function tailnetHttps() {
   const any = st.ok ? st : systemTailscale("status", "--json");
   return any.ok ? noHttps(any.out) : undefined;
 }
-export function panel(run: Run = sshRun, deploy = deployPanel, build = (target: string) => ({ panel: buildFor(target, false), tailscaled: tailscaledFor(target, false) }), startMs = 30_000, https = tailnetHttps) {
+export function panel(run: Run = sshRun, deploy = deployPanel, build = (target: string) => ({ panel: buildFor(target, false), tailscaled: tailscaledFor(target, false) }), startMs = 30_000, https = tailnetHttps, compiled = Bun.main.includes("$bunfs")) {
   const on = async (alias: string, args: string, stdin?: string) => {
     const r = await run(alias, `${PANEL} remote ${args}`, stdin);
     if (!r.ok) throw new Error(`${alias}: ${r.out}`);
@@ -160,9 +161,39 @@ export function panel(run: Run = sshRun, deploy = deployPanel, build = (target: 
     }
   }
 
+  // The panel follows its machine's hostd: once that hostd runs this build (the client replaces an older one on
+  // connect), the panel there is made this build too: on a host this build deployed when another runs there; then,
+  // if on, setRemote(true) there, which restarts it unless it runs this very binary and build. Once per machine per
+  // process. Only from a compiled client, as hostd's replace: one from source would point the service at a checkout.
+  const followed = new Set<string>();
+  async function follow1(m: string, log: (s: string) => void) {
+    if (m !== "local") {
+      const v = await run(m, `${PANEL} --version`);
+      if (!v.ok || v.out !== VERSION) {
+        const uname = await run(m, "uname -sm"), target = TARGETS[uname.out];
+        if (!target) throw new Error(`${m}: unsupported platform "${uname.out}"`);
+        if (!build(target).panel) throw new Error(`no duckdock-${target} build here to deploy (bun run dist)`);
+        await deploy(m, target, log);
+      }
+    }
+    if ((await side(m).status()).on) await side(m).setOn(true);
+  }
+
   return {
     at,
     check,
+    follow(hosts: Pick<HostState, "name" | "connected" | "version">[], log: (s: string) => void) {
+      if (!compiled) return;
+      const now = hosts.filter((h) => h.connected && h.version === VERSION && !followed.has(h.name)).map((h) => h.name);
+      now.forEach((n) => followed.add(n)); // every "hosts" update comes here: the prefs read only when one is new
+      if (!now.length) return;
+      const m = at();
+      if (!now.includes(m)) return;
+      const next = queue.then(() => locked(() => follow1(m, log)));
+      queue = next.catch(() => {});
+      // Failed (no answer, a move under way): tried again at an update a minute on.
+      return next.catch((e: Error) => (log(`remote panel on ${m}: ${e.message}`), setTimeout(() => followed.delete(m), 60_000).unref()));
+    },
     status: async (): Promise<RemoteStatus> => ({ ...(await side(at()).status()), at: at() }),
     setOn: async (v: boolean): Promise<RemoteStatus> => ({ ...(await side(at()).setOn(v)), at: at() }),
     pair: (name: string): Promise<Issued> => (at() === "local" ? Promise.resolve(issue(name)) : json<Issued>(at(), `pair ${q(name.slice(0, 64))} --json`)),
