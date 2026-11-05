@@ -939,6 +939,14 @@ export function Chat({ k, events, agent, status, ws, dir, approve, strip, hidden
     if (o && events[0]?.seq !== o.first) (c.scrollTop += c.scrollHeight - o.h), (older.current = null); // keep the view
     else if (!o && stuck) c.scrollTop = c.scrollHeight;
   }, [turns, stuck, busy]);
+  // the view shrinking (a phone's keyboard up, the composer growing) keeps the end in view; no scroll event says so
+  useEffect(() => {
+    const c = el.current;
+    if (!c || !stuck || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => void (c.scrollTop = c.scrollHeight));
+    ro.observe(c);
+    return () => ro.disconnect();
+  }, [stuck]);
   // Read while it is on screen: this chat is only mounted in view, not under a dialog, and the window visible.
   useEffect(() => {
     const look = () => see(document.visibilityState === "visible" && !hidden ? k : null);

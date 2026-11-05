@@ -2,11 +2,12 @@
 // One xterm per terminal tab, wired to a serve PTY. Stays mounted (hidden) while another tab shows.
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { notify } from "../client/store.ts";
 import type { createWsClient, Pty } from "../client/ws.ts";
 import { t } from "../i18n/index.ts";
 import { MAC } from "./keys.ts";
+import { usePhone } from "./phone.tsx";
 import { prefs } from "./settings.tsx";
 
 // serve has no pause op, so output is never dropped; pending bytes are only watched.
@@ -24,6 +25,12 @@ function theme() {
   };
 }
 const DARK = globalThis.matchMedia?.("(prefers-color-scheme: dark)");
+// A phone's key row (no Esc, Tab, Ctrl or arrows on its keyboard): what each sends; an arrow as the app asked (DECCKM).
+type Send = string | ((app: boolean) => string); // "": Ctrl, held for the next key
+const arrow = (c: string) => (app: boolean) => `\x1b${app ? "O" : "["}${c}`;
+const KEYS: [string, Send][] = [["Esc", "\x1b"], ["Tab", "\t"], ["Ctrl", ""], ["↑", arrow("A")], ["↓", arrow("B")], ["←", arrow("D")], ["→", arrow("C")], ["|", "|"], ["~", "~"]];
+// Ctrl held for the next key typed: a letter (or @[\\]^_) as its control code
+export const ctrled = (d: string) => (d.length === 1 && /[@-_a-z]/i.test(d) ? String.fromCharCode(d.toUpperCase().charCodeAt(0) & 31) : d);
 
 // onSettle: once the output goes quiet for a second after an Enter typed (a command likely done).
 export function Term({ client, host, argv, relay, active, onExit, onSettle }: {
@@ -43,6 +50,10 @@ export function Term({ client, host, argv, relay, active, onExit, onSettle }: {
   const settle = useRef(onSettle);
   settle.current = onSettle;
   const { fontSize, fontFamily, scrollback, theme: scheme } = prefs();
+  const phone = usePhone();
+  const [ctrl, setCtrl] = useState(false);
+  const ctrlOn = useRef(ctrl);
+  ctrlOn.current = ctrl;
 
   useEffect(() => {
     const term = new Terminal({ fontFamily, fontSize, scrollback, cursorBlink: true, theme: theme() });
@@ -90,7 +101,7 @@ export function Term({ client, host, argv, relay, active, onExit, onSettle }: {
       e.preventDefault();
       return false;
     });
-    const subs = [term.onSelectionChange(() => (changed = true)), term.onData((d) => (pty.current?.write(d), settle.current && d.includes("\r") && ((armed = true), wait()))), term.onResize(({ cols, rows }) => pty.current?.resize(cols, rows))];
+    const subs = [term.onSelectionChange(() => (changed = true)), term.onData((d) => (ctrlOn.current && !d.startsWith("\x1b") && ((d = ctrled(d)), setCtrl(false)), pty.current?.write(d), settle.current && d.includes("\r") && ((armed = true), wait()))), term.onResize(({ cols, rows }) => pty.current?.resize(cols, rows))];
     const ro = new ResizeObserver(() => el.current?.offsetWidth && fit.fit());
     ro.observe(el.current!);
     return () => {
@@ -124,5 +135,22 @@ export function Term({ client, host, argv, relay, active, onExit, onSettle }: {
     ref.current.term.focus();
   }, [active]);
 
-  return <div className="term" ref={el} style={{ display: active ? "block" : "none" }} />;
+  const press = (send: Send) => {
+    const term = ref.current?.term;
+    if (!term) return;
+    if (!send) setCtrl(!ctrl);
+    else term.input(typeof send === "string" ? send : send(term.modes.applicationCursorKeysMode));
+    term.focus();
+  };
+  return (
+    <>
+      <div className="term" ref={el} style={{ display: active ? "block" : "none" }} />
+      {/* mousedown kept: the terminal keeps the focus, the keyboard stays up */}
+      {phone && active && (
+        <div className="term-keys" onMouseDown={(e) => e.preventDefault()}>
+          {KEYS.map(([label, send]) => <button key={label} className="sm" aria-pressed={label === "Ctrl" ? ctrl : undefined} onClick={() => press(send)}>{label}</button>)}
+        </div>
+      )}
+    </>
+  );
 }

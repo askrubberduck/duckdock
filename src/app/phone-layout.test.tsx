@@ -11,6 +11,7 @@ import { state } from "../client/store.ts";
 import type { AgentEvent, SessionEvent } from "../protocol.ts";
 import { ApprovalStrip, Chat, QuestionCard } from "./chat.tsx";
 import { mount } from "./factory-harness.tsx";
+import { Side } from "./dock.tsx";
 import { Decisions } from "./factory.tsx";
 import { Pair } from "./pair.tsx";
 import { board, host, html, width } from "./phone-harness.tsx";
@@ -29,11 +30,11 @@ afterAll(() => (rmSync(dir, { recursive: true, force: true }), asRemote(false), 
 type Box = { x: number; y: number; w: number; h: number; cols: string; display: string };
 type Frame = { iw: number; sw: number; boxes: Record<string, Box[]> };
 const SELECTORS = [".side", ".main", ".tabbar", ".col", ".wcard", ".work-chips", ".wi-grid", ".wi-grid > *", ".fac-q td:nth-child(2)", ".fac-q td:nth-child(4)",
-  ".fac-inbox", ".fac-inbox > *", ".fac-gatev", ".fac-jr", ".settings-nav", ".settings-main", ".pair-dock button", "#ap .ask-foot .actions > *", "#ap .ask-foot .actions > .primary"];
+  ".fac-inbox", ".fac-inbox > *", ".fac-gatev", ".fac-jr", ".settings-nav", ".settings-main", "aside.right", ".panel", ".dock", ".pair-dock button", "#ap .ask-foot .actions > *", "#ap .ask-foot .actions > .primary"];
 
 async function layout(screens: Record<string, string>): Promise<Record<string, Frame>> {
   if (!CHROME) throw new Error("phone-layout.test needs Chrome or Chromium: set CHROME to its binary");
-  const frame = (body: string) => `<!doctype html><html data-theme="dark"><head><meta charset="utf-8"><link rel="stylesheet" href="${CSS}"></head><body><div id="root">${body}</div></body></html>`;
+  const frame = (body: string) => `<!doctype html><html class="phone" data-theme="dark"><head><meta charset="utf-8"><link rel="stylesheet" href="${CSS}"></head><body><div id="root">${body}</div></body></html>`;
   const esc = (s: string) => s.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
   const page = `<!doctype html><html><body>${Object.entries(screens).map(([k, b]) => `<iframe data-k="${k}" width="390" height="844" srcdoc="${esc(frame(b))}"></iframe>`).join("")}<pre id="out"></pre>
 <script>addEventListener("load", () => { const out = {}; const sel = ${JSON.stringify(SELECTORS)};
@@ -95,6 +96,11 @@ test("every screen group at 390×844: one column, nothing wider than the phone, 
     reconnect() {}, openFile() {}, fileItems: () => [] }));
   const settings = html(s.el());
   s.done();
+  asRemote(false); // the dock is the desktop's
+  const d = { tab: "run", mine: [], terms: [], show() {} } as any, ws = { id: "w1", dir: "/w1", projectId: "p1", name: "w1", mode: "worktree" } as any;
+  const right = html(createElement(Side, { client: { call: () => new Promise(() => {}), on: () => () => {} } as never, d, host: "local", ws, tick: 0, panel: createElement("div", { className: "panel" }),
+    head: createElement("div", { className: "bar phone-side-bar" }, createElement("button", { className: "phone-back" }, "←")) }));
+  asRemote(true);
   const pair = html(createElement(Pair, { who: { node: "mac", login: "me@x", owner: true, paired: false }, init: "code", post: async () => new Response(null, { status: 403 }), open() {} }));
 
   const L = await layout({
@@ -107,6 +113,7 @@ test("every screen group at 390×844: one column, nothing wider than the phone, 
     gate: shell("on-work", "", "", gate) + tabs("factory"),
     decisions: shell("on-work", "", "", decisions) + tabs("factory"),
     settings: settings + tabs("chats"),
+    side: shell("pane-side", side, "<div class=\"bar\"></div>", right) + tabs("chats"),
     pair,
   });
   const b = (k: string, sel: string) => L[k]!.boxes[sel]!.filter((x) => x.display !== "none"); // display: none, as hidden
@@ -139,6 +146,10 @@ test("every screen group at 390×844: one column, nothing wider than the phone, 
   // settings: the nav over the page
   const [nav, page] = [b("settings", ".settings-nav")[0]!, b("settings", ".settings-main")[0]!];
   expect([nav.w, page.w, nav.y + nav.h <= page.y]).toEqual([390, 390, true]);
+  // the right column's pane: alone, full width, the panel over the dock sharing the height
+  expect([b("side", ".side").length, b("side", ".main").length, b("side", "aside.right").map((x) => x.w)]).toEqual([0, 0, [390]]);
+  const [panel, dock] = [b("side", ".panel")[0]!, b("side", ".dock")[0]!];
+  expect([panel.w, dock.w, panel.y + panel.h <= dock.y, Math.abs(panel.h - dock.h) < 2]).toEqual([390, 390, true, true]);
   // pairing: Pair a full-width 44 px target
   const pb = b("pair", ".pair-dock button")[0]!;
   expect(pb.h).toBeGreaterThanOrEqual(44);

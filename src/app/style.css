@@ -42,6 +42,9 @@
 [data-tauri] .side-head { padding-left: 80px; min-height: var(--titlebar-h); }
 [data-tauri] .main > .bar { padding-top: var(--sp-2); }
 [data-tauri] .main > .bar > :not(.tabrow) { min-height: var(--h-md); }
+/* the sidebar hidden (⌘B, main.tsx): the main bar is the title bar then */
+.app.left-off > .side { display: none; }
+[data-tauri] .app.left-off > :is(.main, .work) > .bar { padding-left: 80px; }
 .side-list { flex: 1; overflow: auto; padding: 0 var(--sp-2); }
 /* the host switcher: status, alias, other hosts' waiting chats */
 .host-sw { min-width: 0; gap: var(--sp-1-5); padding: 0 var(--sp-2); font: 500 var(--text-sm)/1 var(--font-mono); }
@@ -1157,68 +1160,115 @@ button.alias[aria-selected="true"] { background-color: var(--selected); }
 .review-chip { margin-left: var(--sp-2); font: inherit; font-size: 11px; font-family: var(--font-mono); border: 1px solid var(--border); border-radius: 10px; padding: 0 6px; background: none; cursor: pointer; }
 .review-chip.ok { color: var(--ok); } .review-chip.err { color: var(--err); } .review-chip.dim { color: var(--fg-muted); }
 
-/* The phone (DD-50, phone.tsx; the design's mobile-*.html): under 600 px one column at a time, the bottom tab bar, the
-   phone's type (inputs 16 px: Safari does not zoom) and 44 px touch targets. The desktop never matches. */
+/* The phone (DD-50, phone.tsx; the design's mobile-*.html), html.phone (phone.tsx QUERY: narrow, or a touch screen on
+   its side): one column at a time, the bottom tab bar, the phone's type (inputs 16 px: Safari does not zoom) and 44 px
+   touch targets. The desktop never matches. */
 .tabbar, .phone-back { display: none; }
-@media (max-width: 599px) {
-  :root { --text-2xs: 11.5px; --text-xs: 13px; --text-sm: 15px; --text-md: 16px; --touch: 44px; --tabbar-h: calc(56px + env(safe-area-inset-bottom)); }
-  html, body { overscroll-behavior: none; }
-  textarea, input, select { font-size: 16px !important; }
-  .app { height: calc(100dvh - var(--tabbar-h)); padding-top: env(safe-area-inset-top); }
-  .statusbar, .resizer, .app > aside.right, .statusbar .hints { display: none !important; }
-  .app.phone > .side { width: 100% !important; max-width: none; border-right: 0; }
-  .app.phone.pane-main > .side, .app.phone.on-work > .side, .app.phone.pane-list:not(.on-work) > .main { display: none; }
-  .app.phone > .main { min-width: 0; }
-  .app.phone button, .app.phone .row, .app.phone .tab { min-height: var(--touch); }
-  .app.phone .main > .bar { flex-wrap: nowrap; }
-  .app.phone .main > .bar > .tabrow { order: 0; flex: 1; min-width: 0; }
-  .phone-back { display: inline-flex; flex: none; }
-  .tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--z-screen); display: grid; grid-auto-flow: column; grid-auto-columns: 1fr;
-    height: var(--tabbar-h); padding-bottom: env(safe-area-inset-bottom); border-top: 1px solid var(--border); background: var(--surface-1); }
-  .tabbar button { position: relative; display: grid; place-items: center; align-content: center; gap: 3px; height: 56px; border: 0; border-radius: 0;
-    background: none; color: var(--fg-muted); font-size: 11px; font-weight: 500; }
-  .tabbar button .icon { width: 24px; height: 24px; }
-  .tabbar button:hover { background: none; }
-  .tabbar button[aria-current="page"] { color: var(--accent-text); }
-  .app.phone .main > .bar > .acts { display: none; } /* the right column's toggle: no right column here */
-  .tabbar .badge { position: absolute; top: 4px; left: calc(50% + 6px); background: var(--accent); color: var(--accent-fg); }
-  .settings-screen { flex-direction: column; bottom: var(--tabbar-h); }
-  .settings-nav { width: auto; max-height: 40dvh; border-right: 0; border-bottom: 1px solid var(--border); }
-  /* Work: the chips pick the one column shown; a card is a full-width row */
-  .work .board { display: block; padding: 0 var(--sp-3) var(--sp-4); }
-  .work .col { min-width: 0; }
-  .wcard .reveal { visibility: visible; } /* no hover on touch: the card's ⋯ always shows */
-  .work-filters input { width: auto; flex: 1; }
-  .work-chips { display: flex; gap: 6px; overflow-x: auto; padding: var(--sp-1) var(--sp-3) var(--sp-2); scrollbar-width: none; }
-  .work-chips::-webkit-scrollbar { display: none; }
-  .work-chips .chip { flex: none; height: 36px; min-height: 36px; padding: 0 14px; border: 1px solid var(--border); background: var(--surface-2); color: var(--fg); }
-  .work-chips .chip .n { font-family: var(--font-mono); opacity: .75; }
-  .work-chips .chip[aria-pressed="true"], .work-chips .chip[aria-pressed="true"]:hover { background: var(--fg); color: var(--bg); border-color: var(--fg); }
-  .work-chips .chip.need { border-color: var(--accent); color: var(--accent-text); }
-  .work-chips .chip.need[aria-pressed="true"], .work-chips .chip.need[aria-pressed="true"]:hover { background: var(--accent); color: var(--accent-fg); }
-  /* Factory: Needs you's list over its detail, the gate's and the journal's columns stacked */
-  .fac-inbox, .fac-gatev, .fac-gatev.rail, .fac-jr { grid-template-columns: minmax(0, 1fr); overflow: auto; }
-  /* the line: each queue row a card (key and title, then stage and standing, then $ and its acts), not a table's columns */
-  table.fac-q, .fac-q tbody { display: block; }
-  .fac-q colgroup, .fac-q thead { display: none; }
-  .fac-q tr { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--border); }
-  .fac-q td { display: block; padding: 0; border: 0; white-space: normal; }
-  .fac-q td:nth-child(2) { flex: 1 1 calc(100% - 110px); min-width: 0; }
-  .fac-q td:nth-child(4) { flex: 1 0 100%; }
-  .fac-q td:nth-child(6) { margin-left: auto; display: flex; flex-wrap: wrap; gap: var(--sp-1); }
-  .fac-q tr.need { box-shadow: inset 3px 0 0 var(--accent); }
-  .fac-q tr.need td:first-child { box-shadow: none; }
-  .fac-q td.fac-ans { flex: 1 0 100%; }
-  .fac-ans input { flex: 1; min-width: 0; }
-  .factory .fac-acts, .work .needs { flex-wrap: wrap; }
-  .work-bar { flex-wrap: wrap; row-gap: var(--sp-1); }
-  .app.phone kbd, .app.phone .ask-foot > .dim.small { display: none; } /* key hints: no keyboard */
-  /* an approval, a plan, a question: the main answer full width at the very bottom, the rest above it */
-  .ask-foot .actions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); width: 100%; }
-  .ask-foot .actions > * { min-width: 0; justify-content: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .ask-foot .actions > .ghost { display: block; }
-  .ask-foot .actions > :not(.ghost) { grid-column: 1 / -1; order: 8; }
-  .ask-foot .actions > .primary { order: 9; }
-  .work .needs .w { min-width: 0; }
-  .toasts { left: var(--sp-2); right: var(--sp-2); }
-}
+html.phone { --text-2xs: 11.5px; --text-xs: 13px; --text-sm: 15px; --text-md: 16px; --touch: 44px; --tabbar-h: calc(56px + env(safe-area-inset-bottom)); }
+html.phone, html.phone body { overscroll-behavior: none; }
+html.phone textarea, html.phone input, html.phone select { font-size: 16px !important; }
+/* --vvh: the visual viewport (phone.tsx phoneDoc), what the keyboard leaves; html.kb: it is up, the tab bar under it */
+html.phone .app { height: calc(var(--vvh, 100dvh) - var(--tabbar-h)); padding-top: env(safe-area-inset-top); }
+html.phone.kb { --tabbar-h: 0px; }
+html.phone.kb .tabbar { display: none; }
+html.phone .statusbar, html.phone .resizer, html.phone .app:not(.pane-side) > aside.right, html.phone .statusbar .hints { display: none !important; }
+html.phone .app.phone > .side { width: 100% !important; max-width: none; border-right: 0; }
+html.phone .app.phone.pane-main > .side, html.phone .app.phone.on-work > .side, html.phone .app.phone.pane-list:not(.on-work) > .main { display: none; }
+html.phone .app.phone > .main { min-width: 0; }
+/* the right column a pane of its own: full width, the panel over the dock, half and half (a folded dock: its tab row) */
+html.phone .app.phone.pane-side > :is(.side, .main) { display: none; }
+html.phone .app.phone.pane-side > aside.right { flex: 1; width: auto; min-width: 0; max-width: none; border-left: 0; }
+html.phone .phone-side-bar { display: flex; align-items: center; gap: var(--sp-1); padding: 0 var(--sp-1); border-bottom: 1px solid var(--border); font-size: var(--text-sm); }
+html.phone .phone-side-bar > .tt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html.phone .app.pane-side .panel + .dock { flex: 1; height: auto !important; max-height: none; }
+html.phone .app.pane-side .panel + .dock.min { flex: none; }
+html.phone .term-keys { display: flex; flex: none; gap: 6px; padding: 6px var(--sp-2); overflow-x: auto; border-top: 1px solid var(--border); background: var(--surface-1); scrollbar-width: none; }
+html.phone .term-keys button { flex: none; min-width: 44px; min-height: 36px; height: 36px; font: 12px var(--font-mono); }
+html.phone .term-keys button[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
+html.phone .app.phone button, html.phone .app.phone .row, html.phone .app.phone .tab { min-height: var(--touch); }
+html.phone .app.phone .main > .bar { flex-wrap: nowrap; }
+html.phone .app.phone .main > .bar > .tabrow { order: 0; flex: 1; min-width: 0; margin: 0; padding: 0; }
+html.phone .main > .bar > .crumb { display: none; } /* its name is in the ⋯ beside it */
+html.phone .main > .bar > :is(.ws-menu, .acts) { order: 1; flex: none; }
+/* above the composer: the running strip's first line, the todos' one row */
+html.phone .run-strip { margin: 0 var(--sp-3) var(--sp-1); }
+html.phone .run-strip > .run-line:not(:first-child), html.phone button.run-line > .dim { display: none; }
+html.phone .app.phone button.run-line, html.phone .app.phone .todo-strip > button { min-height: 36px; }
+html.phone .todo-strip { width: calc(100% - 2 * var(--sp-3)); }
+html.phone .todo-strip .todos { max-height: 30vh; }
+/* the composer: one line, growing to 40% of the screen; Send and Stop full targets; no key hints */
+html.phone .composer { padding: var(--sp-1) var(--sp-2) var(--sp-2); }
+html.phone .composer textarea { max-height: calc(var(--vvh, 100dvh) * .4); }
+html.phone .composer .box-row > button.icon-only { min-width: var(--touch); min-height: var(--touch); }
+html.phone .composer .box-row .hint:not(.shell-hint) { display: none; }
+html.phone .phone-back { display: inline-flex; flex: none; }
+html.phone .tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--z-screen); display: grid; grid-auto-flow: column; grid-auto-columns: 1fr;
+  height: var(--tabbar-h); padding-bottom: env(safe-area-inset-bottom); border-top: 1px solid var(--border); background: var(--surface-1); }
+html.phone .tabbar button { position: relative; display: grid; place-items: center; align-content: center; gap: 3px; height: 56px; border: 0; border-radius: 0;
+  background: none; color: var(--fg-muted); font-size: 11px; font-weight: 500; }
+html.phone .tabbar button .icon { width: 24px; height: 24px; }
+html.phone .tabbar button:hover { background: none; }
+html.phone .tabbar button[aria-current="page"] { color: var(--accent-text); }
+html.phone .tabbar .badge { position: absolute; top: 4px; left: calc(50% + 6px); background: var(--accent); color: var(--accent-fg); }
+html.phone .settings-screen { flex-direction: column; bottom: var(--tabbar-h); }
+/* settings: the nav a row of chips over the page; a setting's label and description over its control */
+html.phone .settings-nav { width: auto; flex-direction: row; align-items: center; gap: 6px; overflow-x: auto; overflow-y: hidden; padding: max(var(--sp-2), env(safe-area-inset-top)) var(--sp-3) var(--sp-2);
+  border-right: 0; border-bottom: 1px solid var(--border); scrollbar-width: none; }
+html.phone .settings-main { min-height: 0; }
+html.phone .settings-nav .settings-search { flex: none; width: 140px; margin: 0; }
+html.phone .settings-nav .found { display: contents; }
+html.phone .settings-nav .nav-group { display: none; }
+html.phone .settings-nav button:not(.x) { flex: none; width: auto; min-height: 36px; padding: 0 14px; border: 1px solid var(--border); border-radius: var(--r-full); background: var(--surface-2); }
+html.phone .settings-nav .nav-item.on { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+html.phone .settings-nav .nav-item.sub { padding-left: 14px; }
+html.phone .settings .card.row, html.phone .settings .field, html.phone .modal label, html.phone .frow { grid-template-columns: minmax(0, 1fr); }
+html.phone .settings .card.row > :last-child { justify-self: start; }
+/* menus and popovers: touch rows, no shortcuts, inside the screen; a dialog a full-width sheet from the top */
+html.phone .pop { max-width: calc(100vw - 16px); }
+html.phone .mi { min-height: var(--touch); }
+html.phone .mi kbd { display: none; }
+html.phone .modal-bg { padding: 0; }
+html.phone .modal { width: 100% !important; max-width: none; max-height: calc(var(--vvh, 100dvh) - var(--sp-4)); border-radius: 0 0 var(--r-lg) var(--r-lg);
+  padding-top: max(var(--sp-4), env(safe-area-inset-top)); padding-left: max(var(--sp-4), env(safe-area-inset-left)); padding-right: max(var(--sp-4), env(safe-area-inset-right)); }
+html.phone .modal.palette { height: calc(var(--vvh, 100dvh) - var(--sp-4)); }
+/* the sidebar: no hover, so a row's ⋯ always there (pin and archive are in it), the hover-only buttons too */
+html.phone .ws-acts { position: static; visibility: visible; padding: 0; background: none; }
+html.phone .ws-acts::before, html.phone .ws-acts > :not(:last-child) { display: none; }
+html.phone .reveal { visibility: visible; }
+/* Work: the chips pick the one column shown; a card is a full-width row */
+html.phone .work .board { display: block; padding: 0 var(--sp-3) var(--sp-4); }
+html.phone .work .col { min-width: 0; }
+html.phone .wcard .reveal { visibility: visible; } /* no hover on touch: the card's ⋯ always shows */
+html.phone .work-filters input { width: auto; flex: 1; }
+html.phone .work-chips { display: flex; gap: 6px; overflow-x: auto; padding: var(--sp-1) var(--sp-3) var(--sp-2); scrollbar-width: none; }
+html.phone .work-chips::-webkit-scrollbar { display: none; }
+html.phone .work-chips .chip { flex: none; height: 36px; min-height: 36px; padding: 0 14px; border: 1px solid var(--border); background: var(--surface-2); color: var(--fg); }
+html.phone .work-chips .chip .n { font-family: var(--font-mono); opacity: .75; }
+html.phone .work-chips .chip[aria-pressed="true"], html.phone .work-chips .chip[aria-pressed="true"]:hover { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+html.phone .work-chips .chip.need { border-color: var(--accent); color: var(--accent-text); }
+html.phone .work-chips .chip.need[aria-pressed="true"], html.phone .work-chips .chip.need[aria-pressed="true"]:hover { background: var(--accent); color: var(--accent-fg); }
+/* Factory: Needs you's list over its detail, the gate's and the journal's columns stacked */
+html.phone .fac-inbox, html.phone .fac-gatev, html.phone .fac-gatev.rail, html.phone .fac-jr { grid-template-columns: minmax(0, 1fr); overflow: auto; }
+/* the line: each queue row a card (key and title, then stage and standing, then $ and its acts), not a table's columns */
+html.phone table.fac-q, html.phone .fac-q tbody { display: block; }
+html.phone .fac-q colgroup, html.phone .fac-q thead { display: none; }
+html.phone .fac-q tr { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--border); }
+html.phone .fac-q td { display: block; padding: 0; border: 0; white-space: normal; }
+html.phone .fac-q td:nth-child(2) { flex: 1 1 calc(100% - 110px); min-width: 0; }
+html.phone .fac-q td:nth-child(4) { flex: 1 0 100%; }
+html.phone .fac-q td:nth-child(6) { margin-left: auto; display: flex; flex-wrap: wrap; gap: var(--sp-1); }
+html.phone .fac-q tr.need { box-shadow: inset 3px 0 0 var(--accent); }
+html.phone .fac-q tr.need td:first-child { box-shadow: none; }
+html.phone .fac-q td.fac-ans { flex: 1 0 100%; }
+html.phone .fac-ans input { flex: 1; min-width: 0; }
+html.phone .factory .fac-acts, html.phone .work .needs { flex-wrap: wrap; }
+html.phone .work-bar { flex-wrap: wrap; row-gap: var(--sp-1); }
+html.phone .app.phone kbd, html.phone .app.phone .ask-foot > .dim.small { display: none; } /* key hints: no keyboard */
+/* an approval, a plan, a question: the main answer full width at the very bottom, the rest above it */
+html.phone .ask-foot .actions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); width: 100%; }
+html.phone .ask-foot .actions > * { min-width: 0; justify-content: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html.phone .ask-foot .actions > .ghost { display: block; }
+html.phone .ask-foot .actions > :not(.ghost) { grid-column: 1 / -1; order: 8; }
+html.phone .ask-foot .actions > .primary { order: 9; }
+html.phone .work .needs .w { min-width: 0; }
+html.phone .toasts { left: var(--sp-2); right: var(--sp-2); }

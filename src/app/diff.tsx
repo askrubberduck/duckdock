@@ -10,6 +10,7 @@ import type { ChangedFile } from "../client/changes.ts";
 import { t, tn } from "../i18n/index.ts";
 import { BaseChip, type Changes, FileName, type LineRange, rangeLabel } from "./changes.tsx";
 import { MOD } from "./keys.ts";
+import { usePhone } from "./phone.tsx";
 import { prefs, setPrefs } from "./settings.tsx";
 import { Icon } from "./ui/icons.tsx";
 import { type MenuItems, Seg } from "./ui/menu.tsx";
@@ -28,7 +29,7 @@ export default function ChangesView({ c, menu, comment }: {
   const [folded, setFolded] = useState<Map<string, boolean>>(new Map()); // by path; unset: BIG files only
   const [box, setBox] = useState<Box | null>(null);
   const heads = useRef(new Map<string, HTMLElement>());
-  const style = prefs().diffStyle ?? "unified";
+  const phone = usePhone(), style = phone ? "unified" : prefs().diffStyle ?? "unified"; // a phone has no room for two sides
   const acts = useRef<Acts>(null!);
   acts.current = { open: setBox, close: () => setBox(null), submit: (b, text) => (comment(b.path, b.range, text), setBox(null)) };
   const { files, order } = c;
@@ -41,8 +42,8 @@ export default function ChangesView({ c, menu, comment }: {
         <BaseChip c={c} />
         {c.res && files.length > 0 && <span className="dim small">{tn("diff.files", files.length)} <span className="add">+{c.sum("added")}</span> <span className="del">−{c.sum("removed")}</span></span>}
         <span className="grow" />
-        <Seg name="diffStyle" value={style} onChange={(diffStyle) => setPrefs({ diffStyle })}
-          options={[{ value: "unified", label: t("diff.unified") }, { value: "split", label: t("diff.split") }]} />
+        {!phone && <Seg name="diffStyle" value={style} onChange={(diffStyle) => setPrefs({ diffStyle })}
+          options={[{ value: "unified", label: t("diff.unified") }, { value: "split", label: t("diff.split") }]} />}
       </div>
       {c.res === null ? <Empty>{t("common.loading")}</Empty> : !files.length && <Empty>{t("diff.noChanges")}</Empty>}
       <div className="diff-body">
