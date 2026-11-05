@@ -1727,6 +1727,7 @@ export const ru: Record<keyof typeof en, string> = {
   "factory.outcome.rejected": "отклонено",
   "factory.outcome.escalated": "вам",
   "factory.outcome.void": "решено раньше",
+  "factory.outcome.shadow": "в тени",
   "factory.log": "Журнал",
   "factory.enqueue": "Поставить на линию",
   "factory.key": "Ключ тикета",

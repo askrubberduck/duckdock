@@ -15,6 +15,7 @@ const USAGE = `usage: duckdock factory [--host H] list [project]
        duckdock factory [--host H] confirm <project> <decision-id> yes|no
        duckdock factory [--host H] resume <project>
        duckdock factory [--host H] watch-eval <project>
+       duckdock factory [--host H] decide-eval <project>
        duckdock factory [--host H] lessons <project>
        duckdock factory [--host H] lesson <project> <id> approve|reject|retire [text...]
        duckdock factory [--host H] report [project] [--days N]
@@ -110,6 +111,7 @@ export async function main(argv: string[]) {
     const e = await call("factory.watch_eval", { project: pid(project) });
     console.log(`${e.model}\t${e.agree}/${e.n} agree`);
   }
+  else if (cmd === "decide-eval" && !rest.length) for (const e of await call("factory.decide_eval", { project: pid(project) })) console.log(`${e.question}\t${e.model}\t${e.agree}/${e.n} agree`);
   else if (cmd === "lessons" && !rest.length) for (const l of await call("factory.lessons", { project: pid(project) })) console.log(lessonLine(l));
   else if (cmd === "lesson" && rest.length >= 2 && /^\d+$/.test(rest[0]!) && (rest[1] === "approve" || rest[1] === "reject" || rest[1] === "retire")) {
     console.log(lessonLine(await call("factory.lesson", { project: pid(project), id: Number(rest[0]), verdict: rest[1], ...(rest.length > 2 && { text: rest.slice(2).join(" ") }) })));

@@ -3,7 +3,7 @@
 // unclear, always an option. The probability: the backend's logprobs of the answer's first token, else the share of
 // votes runs. No backend gives the model a tool: claude one SDK turn with tools [], http a bare chat completion. No
 // codex: codex exec is an agent, its shell and file tools there whatever the sandbox.
-import { WATCH_KEY, WATCH_MODEL } from "../protocol.ts";
+import { SYSTEMONE_MODEL, WATCH_KEY, WATCH_MODEL } from "../protocol.ts";
 import { priceOf } from "./prices.ts";
 
 export const UNCLEAR = "unclear";
@@ -86,7 +86,9 @@ export async function word(question: string, context: string, b: Backend, max: n
 export const httpBody =(model: string, system: string, user: string) => ({ model, messages: [{ role: "system", content: system }, { role: "user", content: user }], logprobs: true, top_logprobs: 5, max_tokens: 400 });
 
 // spec: protocol.ts WATCH_MODEL. env: the host layers' env and binary of an agent (never a repo's); secret: a host secret.
-export function backendOf(spec: string, o: { env: (a: "claude") => { env: Record<string, string>; binary?: string }; secret: (name: string) => string | undefined; cwd: string }): Backend {
+type BackendEnv = { env: (a: "claude") => { env: Record<string, string>; binary?: string }; secret: (name: string) => string | undefined; cwd: string };
+// key: the host secret of an http backend (the watch's; the decide model's FACTORY_DECIDE_KEY).
+export function backendOf(spec: string, o: BackendEnv, keyName = WATCH_KEY): Backend {
   const m = WATCH_MODEL.exec(spec);
   if (!m) throw new Error(`watch.model ${spec}: not claude:<model> or http:<model>@<baseUrl>`);
   if (m[1] === "claude") return { model: m[2]!, call: async (system, user) => {
@@ -95,12 +97,78 @@ export function backendOf(spec: string, o: { env: (a: "claude") => { env: Record
   } };
   const [model, base] = [m[3]!, m[4]!.replace(/\/+$/, "")];
   return { model, call: async (system, user) => {
-    const key = o.secret(WATCH_KEY);
-    if (!key) throw new Error(`no host secret ${WATCH_KEY}`);
+    const key = o.secret(keyName);
+    if (!key) throw new Error(`no host secret ${keyName}`);
     const r = await fetch(`${base}/chat/completions`, { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify(httpBody(model, system, user)), signal: AbortSignal.timeout(120_000) });
     if (!r.ok) throw new Error(`watch: HTTP ${r.status}`);
     const j = await r.json() as any, c = j?.choices?.[0];
     return { text: String(c?.message?.content ?? ""), top: Array.isArray(c?.logprobs?.content) ? answerTop(c.logprobs.content) : null,
       usd: priceOf(model, { in: j?.usage?.prompt_tokens ?? 0, out: j?.usage?.completion_tokens ?? 0, cacheRead: 0, cacheWrite: 0 }) ?? 0 };
+  } };
+}
+
+// ask(): typed questions on one state, each answered with a probability, unclear always among the answers. yesno:
+// "yes" / "no"; choice: one of options; score: a level's index ("0".."n-1"), options the levels' descriptions. A
+// failed call, a broken reply or a missing answer is unclear with p 0: never an answer that takes effect.
+export type Question = { id: string; type: "yesno" | "choice" | "score"; text: string; options?: string[] };
+export type Answer = { id: string; answer: string; p: number; reason: string };
+export type Asker = { model: string; ask: (state: string, qs: Question[]) => Promise<{ answers: Answer[]; usd: number }> };
+export const optionsOf = (q: Question) => q.type === "yesno" ? ["yes", "no"] : q.type === "score" ? (q.options ?? []).map((_, i) => String(i)) : q.options ?? [];
+const sure = (p: unknown): p is number => typeof p === "number" && Number.isFinite(p) && p >= 0 && p <= 1;
+export async function ask(state: string, qs: Question[], a: Asker): Promise<{ answers: Answer[]; usd: number }> {
+  const out = await a.ask(state, qs).catch((e) => ({ answers: [] as Answer[], usd: 0, error: String((e as Error)?.message ?? e).slice(0, 200) }));
+  const err = "error" in out ? out.error : "no answer";
+  return { usd: out.usd, answers: qs.map((q) => {
+    const x = out.answers.find((y) => y.id === q.id);
+    return x && sure(x.p) && [...optionsOf(q), UNCLEAR].includes(x.answer) ? x : { id: q.id, answer: UNCLEAR, p: 0, reason: x ? "malformed answer" : err };
+  }) };
+}
+
+// claude and http: each question by decide(), its probability decide's; a score's levels named in its text.
+const levels = (q: Question) => q.type !== "score" ? q.text : `${q.text}\n\nLevels:\n${(q.options ?? []).map((o, i) => `${i}: ${o}`).join("\n")}`;
+export const loopAsker = (b: Backend, votes: number, o: Parameters<typeof decide>[5] = {}): Asker => ({ model: b.model, ask: async (state, qs) => {
+  let usd = 0;
+  const answers: Answer[] = [];
+  for (const q of qs) {
+    const d = await decide(levels(q), optionsOf(q), state, b, votes, o);
+    usd += d.usd;
+    answers.push({ id: q.id, answer: d.answer, p: d.p, reason: d.reason });
+  }
+  return { answers, usd };
+} });
+
+// The System One decisions API (docs.system-one.dev/en/docs/api; fixtures/systemone.json): POST <base>/systemone
+// {model, state, questions: {<id>: {type: noul | choice | score, instructions, criteria}}} → {answers: {<id>: {noul:
+// P(true)} | {choice, probabilities} | {score, probabilities: level → p}}, usage}. No system prompt: the framing leads
+// the state. A choice gets unclear among its criteria; a yes/no is unclear only as a broken answer, its p P(true) or 1 − it.
+export const SYSTEMONE_SYSTEM = SYSTEM.replace("You check one point of one decision another agent made", "You answer typed questions on one state");
+export function systemoneBody(model: string, state: string, qs: Question[]) {
+  return { model, state: `${SYSTEMONE_SYSTEM}\n\n${state}`, questions: Object.fromEntries(qs.map((q) => [q.id, q.type === "yesno" ? { type: "noul", instructions: q.text }
+    : q.type === "score" ? { type: "score", instructions: q.text, criteria: q.options ?? [] }
+    : { type: "choice", instructions: q.text, criteria: Object.fromEntries([...(q.options ?? []).map((x) => [x, x]), [UNCLEAR, "the state does not tell which"]]) }])) };
+}
+export function systemoneAnswers(j: any, qs: Question[]): Answer[] {
+  return qs.flatMap((q) => {
+    const a = j?.answers?.[q.id];
+    if (!a || typeof a !== "object") return [];
+    if (q.type === "yesno") return sure(a.noul) ? [{ id: q.id, answer: a.noul >= 0.5 ? "yes" : "no", p: a.noul >= 0.5 ? a.noul : 1 - a.noul, reason: "" }] : [];
+    const pr = a.probabilities && typeof a.probabilities === "object" ? a.probabilities as Record<string, unknown> : {};
+    const pick = q.type === "choice" ? (typeof a.choice === "string" ? a.choice : null)
+      : Object.keys(pr).reduce<string | null>((m, k) => (sure(pr[k]) && (m === null || (pr[k] as number) > (pr[m] as number)) ? k : m), null);
+    return pick !== null && sure(pr[pick]) ? [{ id: q.id, answer: pick, p: pr[pick] as number, reason: "" }] : [];
+  });
+}
+export function askerOf(spec: string, o: BackendEnv, keyName: string, votes: number, opt: Parameters<typeof decide>[5] = {}): Asker {
+  const m = SYSTEMONE_MODEL.exec(spec);
+  if (!m) return loopAsker(backendOf(spec, o, keyName), votes, opt);
+  const [model, base] = [m[1]!, m[2]!.replace(/\/+$/, "")];
+  return { model, ask: async (state, qs) => {
+    const key = o.secret(keyName);
+    if (!key) throw new Error(`no host secret ${keyName}`);
+    const r = await fetch(`${base}/systemone`, { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify(systemoneBody(model, state, qs)), signal: AbortSignal.timeout(120_000) });
+    if (!r.ok) throw new Error(`decide: HTTP ${r.status}`);
+    const j = await r.json() as any, usd = priceOf(String(j?.model ?? model), { in: j?.usage?.input_tokens ?? 0, out: j?.usage?.output_tokens ?? 0, cacheRead: 0, cacheWrite: 0 }) ?? 0;
+    opt.pay?.(usd);
+    return { answers: systemoneAnswers(j, qs), usd };
   } };
 }

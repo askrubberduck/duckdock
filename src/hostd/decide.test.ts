@@ -1,8 +1,9 @@
-// decide() (decide.ts): the schema, the votes, the http backend's logprobs, and no backend handing the model a tool.
+// decide() (decide.ts): the schema, the votes, the http backend's logprobs, and no backend handing the model a tool;
+// ask(): typed questions, systemone's one call as its recorded fixture.
 // fetch faked; no model is called.
 import { afterEach, expect, test } from "bun:test";
 import { oneShotOptions } from "../adapters/claude.ts";
-import { answerTop, backendOf, decide, httpBody, parse, UNCLEAR, type Backend, fromTop } from "./decide.ts";
+import { answerTop, ask, askerOf, backendOf, decide, httpBody, loopAsker, parse, SYSTEMONE_SYSTEM, systemoneAnswers, UNCLEAR, type Backend, type Question, fromTop } from "./decide.ts";
 
 const real = globalThis.fetch;
 afterEach(() => void (globalThis.fetch = real));
@@ -67,4 +68,39 @@ test("malformed logprobs are no evidence: a missing or positive logprob gives no
   expect(fromTop([{ token: "ok" } as never], ["ok", "no"]).ok).toBe(0);
   expect(fromTop([{ token: "ok", logprob: 3 }], ["ok", "no"]).ok).toBe(0);
   expect(fromTop([{ token: "ok", logprob: Math.log(0.95) }], ["ok", "no"]).ok).toBeCloseTo(0.95);
+});
+
+test("systemone: one POST of the state and all questions, as the recorded fixture; its answers typed, each with p; the key FACTORY_DECIDE_KEY", async () => {
+  const fx = await Bun.file(new URL("./fixtures/systemone.json", import.meta.url)).json();
+  const calls: any[] = [];
+  globalThis.fetch = (async (url: string, init: RequestInit) => (calls.push({ url, init, body: JSON.parse(String(init.body)) }), Response.json(fx.response))) as typeof fetch;
+  const qs: Question[] = [{ id: "one_task", type: "yesno", text: "Is this one task for one agent session?" },
+    { id: "duplicate", type: "choice", text: "Is it the same task as one of the open ones?", options: ["none", "DD-10"] },
+    { id: "size", type: "score", text: "How big is it?", options: ["an hour", "a day", "a week"] }];
+  const a = askerOf("systemone:jev-latest@https://api.typesafe.ai/v1/", { ...env, secret: (n) => (n === "FACTORY_DECIDE_KEY" ? "dk" : undefined) }, "FACTORY_DECIDE_KEY", 5);
+  const out = await ask("STATE", qs, a);
+  expect(calls.length).toBe(1);
+  expect(calls[0].url).toBe("https://api.typesafe.ai/v1/systemone");
+  expect((calls[0].init.headers as Record<string, string>).authorization).toBe("Bearer dk");
+  expect(calls[0].body.state).toBe(`${SYSTEMONE_SYSTEM}\n\nSTATE`);
+  expect({ ...calls[0].body, state: "STATE" }).toEqual(fx.request);
+  expect(out.answers.map(({ id, answer, p }) => ({ id, answer, p }))).toEqual([{ id: "one_task", answer: "yes", p: 0.93 }, { id: "duplicate", answer: "DD-10", p: 0.95 }, { id: "size", answer: "1", p: 0.7 }]);
+  // A no: 1 − P(true); a broken or missing answer, a failed call, no key: unclear with p 0.
+  expect(systemoneAnswers({ answers: { one_task: { noul: 0.02 } } }, qs.slice(0, 1))).toEqual([{ id: "one_task", answer: "no", p: 0.98, reason: "" }]);
+  globalThis.fetch = (async () => Response.json({ answers: { one_task: { noul: 7 }, duplicate: { choice: "DD-99", probabilities: { "DD-99": 1 } } } })) as unknown as typeof fetch;
+  expect((await ask("s", qs, a)).answers.map((x) => [x.answer, x.p])).toEqual([[UNCLEAR, 0], [UNCLEAR, 0], [UNCLEAR, 0]]);
+  globalThis.fetch = (async () => new Response("down", { status: 503 })) as unknown as typeof fetch;
+  expect((await ask("s", qs, a)).answers[0]).toMatchObject({ answer: UNCLEAR, p: 0, reason: "decide: HTTP 503" });
+  expect((await ask("s", qs, askerOf("systemone:m@https://x", { ...env, secret: () => undefined }, "FACTORY_DECIDE_KEY", 5))).answers[0]!.reason).toBe("no host secret FACTORY_DECIDE_KEY");
+});
+
+test("claude and http: ask loops decide() a question at a time; a score's levels are its options by index", async () => {
+  const seen: { user: string; options: string[] }[] = [];
+  const b: Backend = { model: "m", call: async (_s, user, options) => (seen.push({ user, options }), { text: `{"answer": "${options[0]}", "reason": "r"}`, usd: 0.01 }) };
+  const out = await ask("STATE", [{ id: "a", type: "yesno", text: "A?" }, { id: "s", type: "score", text: "S?", options: ["low", "high"] }], loopAsker(b, 1));
+  expect(out.answers.map((x) => [x.id, x.answer, x.p])).toEqual([["a", "yes", 1], ["s", "0", 1]]);
+  expect(out.usd).toBeCloseTo(0.02, 6);
+  expect(seen.map((x) => x.options)).toEqual([["yes", "no", UNCLEAR], ["0", "1", UNCLEAR]]);
+  expect(seen[1]!.user).toContain("Levels:\n0: low\n1: high");
+  expect(seen[0]!.user.startsWith("STATE")).toBe(true);
 });

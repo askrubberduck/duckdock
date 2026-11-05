@@ -1138,6 +1138,7 @@ export function createMockClient(): Client {
       Object.assign(a, { admitted: true, lost: false });
       return a.eval;
     },
+    "factory.decide_eval": () => [],
     "factory.lessons": (host, p) => fLessons.filter((l) => l.project === p.project).reverse(),
     "factory.lesson": (host, p) => {
       const l = fLessons.find((x) => x.id === p.id && x.project === p.project);

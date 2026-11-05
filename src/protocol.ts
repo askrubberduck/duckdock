@@ -600,6 +600,13 @@ export const MAX_ROLE_BRIEF = 4000, MAX_ASK = 4000, MAX_ASKS = 3; // a brief's a
 // watch.admit, admitN: the watch decides alone only once admitted (FactoryAdmission): the project's latest eval
 // (factory.watch_eval) on this very model, of at least admitN decisions, agreeing with the human on at least admit of
 // them. Not admitted: it still answers (shadow, journaled), and every decision is the human's to confirm.
+// decide: fast decisions, typed questions (DECIDE_QUESTIONS) answered in one call by a decision model (model:
+// WATCH_MODEL's forms or SYSTEMONE_MODEL, its key the host secret FACTORY_DECIDE_KEY), before the product or the human:
+// a proposal at the gate no rule let go (one_task, clear, fits, injected, duplicate), a dispute (keep), a builder's
+// question to the human (route). pass: by question, the probability an answer needs to take effect (FACTORY_DECIDE.pass);
+// unclear, a failure or less goes on to the product, then the human. A sure injected, or a dispute's sure drop, is the
+// human's alone. admit, admitN: as watch's, by question (factory.decide_eval); not admitted, the answer is journaled
+// only (shadow). votes: as watch's, for a backend without logprobs.
 // from: whose proposals the rule lets go: a line builder's (agent), a dispatcher chat's (chat, factory.submit) or the
 // tracker's (tracker, intake).
 // intake: status, the mapped tracker's status name (any case) whose open tickets enter the gate by themselves (source
@@ -614,7 +621,7 @@ export interface FactoryProduct { role: string; goal?: string; gate?: boolean; d
 // route: the model router (factory.route); auto: a new task of a kind without agent or model of its own gets the
 // router's best model (a run on a project's model till one has minN finished runs).
 export interface FactoryKindSettings { done?: "commits" | "document"; instruction?: string; criteria?: string[]; agent?: AgentKind; model?: string }
-export interface FactorySettings { auto?: FactoryAuto[]; protected?: string[]; weekUsd?: number | false; heldDays?: number; wip?: number; maxTurns?: number; maxUsd?: number; retries?: number; stallTurns?: number; agent?: AgentKind; model?: string; tracker?: boolean; check?: string; inspector?: false | { agent?: AgentKind; model?: string }; watch?: { silentMin?: number; turnMin?: number; repeats?: number; model?: string; pass?: number; blocks?: number; votes?: number; admit?: number; admitN?: number }; accept?: Record<string, FactoryAcceptor>; product?: FactoryProduct; kinds?: Record<string, FactoryKindSettings>; route?: { auto?: boolean; minN?: number }; intake?: { status: string } }
+export interface FactorySettings { auto?: FactoryAuto[]; protected?: string[]; weekUsd?: number | false; heldDays?: number; wip?: number; maxTurns?: number; maxUsd?: number; retries?: number; stallTurns?: number; agent?: AgentKind; model?: string; tracker?: boolean; check?: string; inspector?: false | { agent?: AgentKind; model?: string }; watch?: { silentMin?: number; turnMin?: number; repeats?: number; model?: string; pass?: number; blocks?: number; votes?: number; admit?: number; admitN?: number }; accept?: Record<string, FactoryAcceptor>; product?: FactoryProduct; kinds?: Record<string, FactoryKindSettings>; decide?: { model?: string; pass?: Partial<Record<DecideQuestion, number>>; admit?: number; admitN?: number; votes?: number }; route?: { auto?: boolean; minN?: number }; intake?: { status: string } }
 export const FACTORY_KIND = /^[a-z][a-z0-9-]{1,30}$/;
 export const MAX_KIND_INSTRUCTION = 2000, MAX_KIND_CRITERIA = 10, MAX_KIND_CRITERION = 500;
 export const FACTORY_ROUTE = { minN: 5, days: 30 };
@@ -623,6 +630,14 @@ export const FACTORY_ROUTE = { minN: 5, days: 30 };
 // sandbox only limits what they write; the watch must have none.
 export const WATCH_MODEL = /^(?:(claude):([\w.:\[\]-]+)|http:([^@\s]+)@(https?:\/\/\S+))$/;
 export const WATCH_KEY = "FACTORY_WATCH_KEY";
+// systemone:<model>@<baseUrl>: a System One decisions API (POST <baseUrl>/systemone: TypeSafe's Jev at
+// https://api.typesafe.ai/v1, System One at https://system-one.dev/v1, gateways serving the route), one call for all
+// the questions; its key the host secret FACTORY_DECIDE_KEY, as the decide model's http one.
+export const SYSTEMONE_MODEL = /^systemone:([^@\s]+)@(https?:\/\/\S+)$/;
+export const DECIDE_KEY = "FACTORY_DECIDE_KEY";
+export const DECIDE_QUESTIONS = ["one_task", "clear", "fits", "injected", "duplicate", "keep", "route"] as const;
+export type DecideQuestion = typeof DECIDE_QUESTIONS[number];
+export const FACTORY_DECIDE = { pass: 0.9, admit: 0.9, admitN: 10, votes: 5 };
 // A product's verdicts, by what it decides on; escalate leaves the matter to the human.
 export const DECIDE_VERDICTS = { gate: ["go", "clarify", "defer", "kill", "research", "escalate"], dispute: ["keep", "drop", "escalate"], question: ["answer", "escalate"] } as const;
 export type FactorySubject = keyof typeof DECIDE_VERDICTS;
@@ -635,19 +650,24 @@ export type FactorySubject = keyof typeof DECIDE_VERDICTS;
 // to the human, or gave none), void (the matter was settled meanwhile). pending: in Needs you, the human's now.
 // watchUsd: the watch's dollars on it (the project's watch spend). revises: the decision of the product's it revises
 // (factory.revise; subject, key, run and matter are that one's), null for a decision on a matter put to it.
+// A fast decision (by decide:<model>): one question's answer (verdict) and p; matter the state it was asked on, watchUsd
+// its dollars; outcome applied (in effect), shadow (not admitted: journaled only) or unsure (gone on to the product or human).
 export interface FactoryDecision {
   id: number; project: string; key: string; run: number; subject: FactorySubject; matter: string;
   verdict: string | null; reason: string | null; text: string | null; by: string;
   watch: { point: string; answer: string; p: number; reason: string; model: string } | null;
-  outcome: "asked" | "watching" | "applied" | "blocked" | "unsure" | "confirm" | "confirmed" | "rejected" | "escalated" | "void";
-  pending: boolean; watchUsd: number; ts: number; updatedAt: number; revises: number | null;
+  outcome: "asked" | "watching" | "applied" | "blocked" | "unsure" | "confirm" | "confirmed" | "rejected" | "escalated" | "void" | "shadow";
+  pending: boolean; watchUsd: number; ts: number; updatedAt: number; revises: number | null; question?: DecideQuestion; p?: number;
 }
 // One run of the watch over the recorded set (factory.watch_eval): the product's decisions the human answered
 // (confirmed, rejected, or blocked or doubted and then decided by the human), the latest 50, each asked as it was live
 // with the journal as it stood then; agree: those where the watch was sure of the human's answer (four sure oks for an ok, a
 // sure no for a no; a failure or a doubt agrees with nothing). weekly: hostd's own
 // run, once a week for an admitted model (a fall below the bar takes its admission).
-export interface FactoryWatchEval { model: string; n: number; agree: number; at: number; weekly: boolean }
+// question: a decide model's run on that question (factory.decide_eval): its fast decisions the human then answered
+// in kind (the gate's go a yes to all, a clarify whose note starts with J1–J5 or a question's name that one's no; a
+// dispute's keep or drop), each asked again on its state; agree: a sure answer the human's.
+export interface FactoryWatchEval { model: string; n: number; agree: number; at: number; weekly: boolean; question?: DecideQuestion }
 // A project's watch admission (factory.list), while it has watch.model: eval its latest; lost: a weekly run took it.
 export interface FactoryAdmission { model: string; eval: FactoryWatchEval | null; admitted: boolean; lost: boolean }
 // human; role:<name>: that role's read-only chat accepts or rejects (factory_accept_verdict); role+report:<name>: as
@@ -1219,7 +1239,8 @@ export interface Methods {
   // mapped tracker first, and its key; none or a failure: it goes as FP-<n>), clarify leaves it proposed with the
   // note (required), defer to deferred, kill to dropped. research: a new research item FP-<n> (spawnedFrom: this one;
   // its prompt asks to look into this one's text first) queued at once, this one deferred (reason "after FP-<n>").
-  // kind: an FP-<n>'s kind from now on (not with research or kill). blockedBy: an FP-<n>'s, with go only: each on the
+  // A clarify whose note starts with J1–J5 or a question's name (one_task, clear, fits, injected, duplicate) is the
+  // human's no to that question (FactoryWatchEval.question). kind: an FP-<n>'s kind from now on (not with research or kill). blockedBy: an FP-<n>'s, with go only: each on the
   // line or a ticket of the mapped tracker, no cycle. A ticket's kind and blockers are its own: refused. The human's;
   // never an agent's.
   "factory.gate": [{ project: string; key: string; verdict: "go" | "clarify" | "defer" | "kill" | "research"; note?: string; kind?: FactoryKind; blockedBy?: string[] }, FactoryItem];
@@ -1285,6 +1306,8 @@ export interface Methods {
   // The human runs the project's watch over the recorded set (FactoryWatchEval), its dollars the project's watch spend.
   // Never an agent's.
   "factory.watch_eval": [{ project: string }, FactoryWatchEval];
+  // The human runs the project's decide model over each question's recorded set (FactoryWatchEval.question).
+  "factory.decide_eval": [{ project: string }, FactoryWatchEval[]];
   // The project's lessons (FactoryLesson), newest first. lesson: the human's verdict on one: approve a proposed one
   // (text: the human's edit of it), reject it, or retire an active one. Never an agent's.
   "factory.lessons": [{ project: string }, FactoryLesson[]];
