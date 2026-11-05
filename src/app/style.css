@@ -1149,6 +1149,11 @@ button.alias[aria-selected="true"] { background-color: var(--selected); }
 .pair-kv dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
 .pair-dock { display: grid; gap: var(--sp-2); padding: var(--sp-4) 0 max(var(--sp-4), env(safe-area-inset-bottom)); text-align: center; }
 .pair-dock button { min-height: 44px; width: 100%; justify-content: center; }
+/* the keyboard up: the screen is what it leaves (phone.tsx phoneDoc), the dock on top of it */
+html.phone .pair-screen { position: fixed; top: var(--vvt, 0px); left: 0; right: 0; min-height: 0; height: var(--vvh, 100dvh); }
+html.phone .pair-screen main { min-height: 0; overflow-y: auto; } /* the dock stays at the bottom, the rest scrolls above it */
+html.phone.kb .pair-screen { padding-top: max(var(--sp-4), env(safe-area-inset-top)); }
+html.phone.kb .pair-hero .logo { display: none; }
 
 /* The chat's review card (DD-32) and its verdict by the workspace crumb */
 .review-card { border: 1px solid var(--border); border-left: 3px solid var(--border-strong); border-radius: var(--r-md); padding: var(--sp-2) var(--sp-3); margin: var(--sp-2) 0; display: grid; gap: 2px; }
@@ -1166,10 +1171,10 @@ button.alias[aria-selected="true"] { background-color: var(--selected); }
    touch targets. The desktop never matches. */
 .tabbar, .phone-back { display: none; }
 html.phone { --text-2xs: 11.5px; --text-xs: 13px; --text-sm: 15px; --text-md: 16px; --touch: 44px; --tabbar-h: calc(56px + env(safe-area-inset-bottom)); }
-html.phone, html.phone body { overscroll-behavior: none; }
+html.phone, html.phone body { overscroll-behavior: none; position: fixed; inset: 0; overflow: hidden; } /* phone.tsx phoneDoc: the document never scrolls */
 html.phone textarea, html.phone input, html.phone select { font-size: 16px !important; }
 /* --vvh: the visual viewport (phone.tsx phoneDoc), what the keyboard leaves; html.kb: it is up, the tab bar under it */
-html.phone .app { height: calc(var(--vvh, 100dvh) - var(--tabbar-h)); padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+html.phone .app { position: fixed; top: var(--vvt, 0px); left: 0; right: 0; height: calc(var(--vvh, 100dvh) - var(--tabbar-h)); padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
 html.phone.kb { --tabbar-h: 0px; }
 html.phone.kb .tabbar { display: none; }
 html.phone .statusbar, html.phone .resizer, html.phone .app:not(.pane-side) > aside.right, html.phone .statusbar .hints { display: none !important; }
@@ -1203,7 +1208,7 @@ html.phone .composer textarea { max-height: calc(var(--vvh, 100dvh) * .4); }
 html.phone .composer .box-row > button.icon-only { min-width: var(--touch); min-height: var(--touch); }
 html.phone .composer .box-row .hint:not(.shell-hint) { display: none; }
 html.phone .phone-back { display: inline-flex; flex: none; }
-html.phone .tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--z-screen); display: grid; grid-auto-flow: column; grid-auto-columns: 1fr;
+html.phone .tabbar { position: fixed; left: 0; right: 0; top: calc(var(--vvt, 0px) + var(--vvh, 100dvh) - var(--tabbar-h)); z-index: var(--z-screen); display: grid; grid-auto-flow: column; grid-auto-columns: 1fr;
   height: var(--tabbar-h); padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); border-top: 1px solid var(--border); background: var(--surface-1); }
 html.phone .tabbar button { position: relative; display: grid; place-items: center; align-content: center; gap: 3px; height: 56px; border: 0; border-radius: 0;
   background: none; color: var(--fg-muted); font-size: 11px; font-weight: 500; }
@@ -1211,7 +1216,7 @@ html.phone .tabbar button .icon { width: 24px; height: 24px; }
 html.phone .tabbar button:hover { background: none; }
 html.phone .tabbar button[aria-current="page"] { color: var(--accent-text); }
 html.phone .tabbar .badge { position: absolute; top: 4px; left: calc(50% + 6px); background: var(--accent); color: var(--accent-fg); }
-html.phone .settings-screen { flex-direction: column; bottom: var(--tabbar-h); padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+html.phone .settings-screen { flex-direction: column; top: var(--vvt, 0px); bottom: auto; height: calc(var(--vvh, 100dvh) - var(--tabbar-h)); padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); }
 /* settings: the nav a row of chips over the page; a setting's label and description over its control */
 html.phone .settings-nav { width: auto; flex-direction: row; align-items: center; gap: 6px; overflow-x: auto; overflow-y: hidden; padding: max(var(--sp-2), env(safe-area-inset-top)) var(--sp-3) var(--sp-2);
   border-right: 0; border-bottom: 1px solid var(--border); scrollbar-width: none; }
@@ -1228,7 +1233,7 @@ html.phone .settings .card.row > :last-child { justify-self: start; }
 html.phone .pop { max-width: calc(100vw - 16px); }
 html.phone .mi { min-height: var(--touch); }
 html.phone .mi kbd { display: none; }
-html.phone .modal-bg { padding: 0; }
+html.phone .modal-bg { padding: 0; top: var(--vvt, 0px); bottom: auto; height: var(--vvh, 100dvh); }
 html.phone .modal { width: 100% !important; max-width: none; max-height: calc(var(--vvh, 100dvh) - var(--sp-4)); border-radius: 0 0 var(--r-lg) var(--r-lg);
   padding-top: max(var(--sp-4), env(safe-area-inset-top)); padding-left: max(var(--sp-4), env(safe-area-inset-left)); padding-right: max(var(--sp-4), env(safe-area-inset-right)); }
 html.phone .modal.palette { height: calc(var(--vvh, 100dvh) - var(--sp-4)); }

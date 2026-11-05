@@ -9,13 +9,6 @@ import { Icon } from "./ui/icons.tsx";
 import { MenuButton } from "./ui/menu.tsx";
 
 export type Att = ImageInput & { name: string; bytes: number; url: string };
-const dataUrl = (f: File) => new Promise<string>((res, rej) => {
-  const r = new FileReader();
-  r.onload = () => res(r.result as string);
-  r.onerror = () => rej(r.error);
-  r.readAsDataURL(f);
-});
-
 // Pending attachments by chat key: an image only ever goes with the chat it was added in.
 type AttsByChat = ReadonlyMap<string, Att[]>;
 export const attsPut = (m: AttsByChat, k: string, xs: Att[]): AttsByChat => new Map(m).set(k, [...(m.get(k) ?? []), ...xs].slice(0, MAX_IMAGES));
@@ -24,6 +17,24 @@ export const attsDrop = (m: AttsByChat, k: string, i?: number): AttsByChat => {
   const xs = (m.get(k) ?? []).filter((_, j) => i !== undefined && j !== i);
   return xs.length ? n.set(k, xs) : (n.delete(k), n);
 };
+
+// Reads the images hostd takes, room of them at most; why: what it skipped. files is copied before the first await:
+// the file input's reset (AddMenu) empties WebKit's FileList in place (FileInputType::setValue), which left one image
+// of several.
+export async function readImages(files: Iterable<File>, room: number) {
+  const list = [...files], out: Att[] = [];
+  let why = "";
+  for (const f of list) {
+    if (!IMAGE_MIMES.includes(f.type as ImageMime)) why = t("attach.type", { name: f.name });
+    else if (f.size > MAX_IMAGE_BYTES) why = t("attach.big", { name: f.name, mb: MAX_IMAGE_BYTES >> 20 });
+    else if (out.length >= room) why = t("attach.many", { n: MAX_IMAGES });
+    else {
+      const data = new Uint8Array(await f.arrayBuffer()).toBase64();
+      out.push({ mime: f.type as ImageMime, data, name: f.name, bytes: f.size, url: `data:${f.type};base64,${data}` });
+    }
+  }
+  return { out, why };
+}
 
 // The chat k's pending attachments; add checks hostd's limits first and says what it skipped. Images dropped
 // anywhere on the window go to k; none while k is undefined (no chat, or not the chat view).
@@ -35,17 +46,7 @@ export function useAttachments(k: string | undefined) {
   async function add(files: Iterable<File>) {
     if (!k) return;
     const to = k; // the chat it was added in, even if another is open once the files are read
-    const out: Att[] = [];
-    let why = "";
-    for (const f of files) {
-      if (!IMAGE_MIMES.includes(f.type as ImageMime)) why = t("attach.type", { name: f.name });
-      else if (f.size > MAX_IMAGE_BYTES) why = t("attach.big", { name: f.name, mb: MAX_IMAGE_BYTES >> 20 });
-      else if ((ref.current.get(to)?.length ?? 0) + out.length >= MAX_IMAGES) why = t("attach.many", { n: MAX_IMAGES });
-      else {
-        const url = await dataUrl(f);
-        out.push({ mime: f.type as ImageMime, data: url.slice(url.indexOf(",") + 1), name: f.name, bytes: f.size, url });
-      }
-    }
+    const { out, why } = await readImages(files, MAX_IMAGES - (ref.current.get(to)?.length ?? 0));
     if (why) notify(why);
     if (out.length) setAll((m) => attsPut(m, to, out));
   }
