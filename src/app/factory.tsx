@@ -176,7 +176,7 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, openTic
         <div className="fac-acts">
           {i.state === "waiting-human" && <>
             <button className="sm primary" onClick={prim(() => act(client.call(p.host, "factory.resolve", { project: p.id, key: i.key, to: "queued" })))}>{t("factory.requeue")}</button>
-            {(i.kind === "code" || p.config?.kinds?.[i.kind]?.done === "commits") && <button className="sm" onClick={() => act(client.call(p.host, "factory.resolve", { project: p.id, key: i.key, to: "pr" }))}>{t("factory.toPr")}</button>}
+            {i.workspace && (i.kind === "code" || p.config?.kinds?.[i.kind]?.done === "commits") && <button className="sm" onClick={() => act(client.call(p.host, "factory.resolve", { project: p.id, key: i.key, to: "pr" }))}>{t("factory.toPr")}</button>}
             <button className="sm" onClick={() => act(client.call(p.host, "factory.resolve", { project: p.id, key: i.key, to: "dropped" }))}>{t("factory.drop")}</button>
           </>}
           {chat && <button className="sm" onClick={() => openChat(p.host, chat)}>{t("work.openChat")}</button>}

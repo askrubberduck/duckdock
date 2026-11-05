@@ -61,10 +61,10 @@ test("3: a blocker closed or dropped sends its dependent to the human, with why"
   await reach("ENG-1", "pr");
   prIs({ state: "CLOSED", mergeCommit: null });
   await reach("ENG-1", "closed");
-  expect((await reach("ENG-2", "waiting-human")).reason).toBe("blocker ENG-1 closed");
+  expect((await reach("ENG-2", "waiting-human")).reason).toBe("blocker ENG-1 closed: drop the link in the tracker or queue ENG-1 again, then queue this again");
   await c.call("factory.resolve", { project: p.id, key: "ENG-2", to: "dropped" });
   await enqueue("ENG-3", ["ENG-2"]);
-  expect((await reach("ENG-3", "waiting-human")).reason).toBe("blocker ENG-2 dropped");
+  expect((await reach("ENG-3", "waiting-human")).reason).toBe("blocker ENG-2 dropped: drop the link in the tracker or queue ENG-2 again, then queue this again");
 }, 30_000);
 
 test("4: a ticket off the line: open, it waits; its own ticket unreadable, it waits; the link gone or done, it starts", async () => {

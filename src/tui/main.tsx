@@ -1475,7 +1475,7 @@ function App({ client }: { client: Client }) {
           const chat = state.hosts.find((h) => h.name === host)?.sessions.find((x) => x.id === i.session);
           const open = chat ? () => tabTo(key(host, chat.id)) : undefined;
           const waiting = i.state === "waiting-human", pr = i.state === "pr", running = ["working", "claimed", "inspecting"].includes(i.state), gate = i.state === "proposed" || i.state === "deferred", delivered = i.state === "delivered";
-          const toPr = waiting && (i.kind === "code" || r.configured[id]?.kinds?.[i.kind]?.done === "commits"); // the human's, over the inspector
+          const toPr = waiting && !!i.workspace && (i.kind === "code" || r.configured[id]?.kinds?.[i.kind]?.done === "commits"); // the human's, over the inspector
           // Its question (answered in its chat) or watchdog note first: what needs the human now.
           // Its links (blocked: its reason names what it waits for); who waits for it is the app's card alone (a PR's URL fills the row).
           const role = (a: string) => a.replace(/^role(\+report)?:/, "");
@@ -1530,7 +1530,7 @@ function App({ client }: { client: Client }) {
     const did = (x: Promise<unknown>) => run(x.then(laneBump));
     if (n.k === "answer") setPop({ k: "rename", text: cut(`${i.key}: ${n.question.replace(/\s+/g, " ")}`, mainW - 8), q: "", save: (text) => text.trim() ? call(host, "factory.answer", { ...base, text }).then(laneBump) : Promise.reject(new Error(t("factory.answerField"))) });
     else if (n.k === "resolve") {
-      const code = i.kind === "code";
+      const code = i.kind === "code" && !!i.workspace; // never started: no branch to PR
       setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${needText(n)}`, hint: `${code ? `p ${t("factory.toPr")} · ` : ""}q ${t("factory.requeue")} · d ${t("factory.drop")}`,
         opts: { ...(code && { p: () => did(call(host, "factory.resolve", { ...base, to: "pr" })) }), q: () => did(call(host, "factory.resolve", { ...base, to: "queued" })), d: () => did(call(host, "factory.resolve", { ...base, to: "dropped" })) } });
     } else if (n.k === "dispute") setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${needText(n)}`, doc: [t("factory.dispute", { id: n.criterion, text: n.text }), "", "```", n.why, "```"].join("\n"),
