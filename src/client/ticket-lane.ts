@@ -72,12 +72,13 @@ export type Card =
   | { k: "inspect"; ts: number; pass: boolean; why: string | null; v?: FactoryVerdict }
   | { k: "parked"; ts: number; why: string; paths?: string }
   | { k: "pr"; ts: number; url: string | null }
-  | { k: "merged" | "closed"; ts: number; sha: string | null }
+  | { k: "merged" | "closed"; ts: number; sha: string | null; url: string | null } // url: the run's PR
   | { k: "delivered" | "accepted"; ts: number }
   | { k: "review"; ts: number; r: FactoryReview }; // a review round on the run's PR (factory.reviews)
 // reviews: the run's PR's rounds (factory.reviews), each a card at its time.
 export function cardsOf(i: FactoryItem, log: FactoryLog[], reviews: FactoryReview[] = []): Card[] {
   const out: Card[] = [];
+  let pr: string | null = null;
   for (const l of runLog(i, log)) {
     if (l.from === "inspecting" && l.to === "working" && l.reason?.startsWith("check failed")) out.push({ k: "check", ts: l.ts, why: l.reason });
     else if (l.from === "inspecting" && l.to !== "inspecting") out.push({ k: "inspect", ts: l.ts, pass: l.to === "pr" || l.to === "delivered", why: l.to === "pr" ? null : l.reason });
@@ -85,8 +86,8 @@ export function cardsOf(i: FactoryItem, log: FactoryLog[], reviews: FactoryRevie
       const m = /^protected paths changed: (.+)$/.exec(l.reason ?? "");
       out.push({ k: "parked", ts: l.ts, why: l.reason ?? "", ...(m && { paths: m[1] }) });
     }
-    if (l.to === "pr" && l.from !== "pr") out.push({ k: "pr", ts: l.ts, url: l.reason && /^https:\/\/\S+$/.test(l.reason) ? l.reason : null });
-    if (l.to === "merged" || l.to === "closed") out.push({ k: l.to, ts: l.ts, sha: l.to === "merged" ? l.reason : null });
+    if (l.to === "pr" && l.from !== "pr") out.push({ k: "pr", ts: l.ts, url: (pr = l.reason && /^https:\/\/\S+$/.test(l.reason) ? l.reason : null) });
+    if (l.to === "merged" || l.to === "closed") out.push({ k: l.to, ts: l.ts, sha: l.to === "merged" ? l.reason : null, url: pr });
     if (l.to === "delivered" || l.to === "accepted") out.push({ k: l.to, ts: l.ts });
   }
   const v = i.verdict?.run === i.run ? i.verdict : undefined, last = out.findLast((c) => c.k === "inspect");

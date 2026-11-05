@@ -376,11 +376,18 @@ export function createMockClient(): Client {
       add({ type: "assistant_text", text: `Moved module ${n}.` }, ts + 3000);
       add({ type: "turn_end", turn: n, costUsd: 0.01 }, ts + 4000);
     }
-    // another chat's message, waiting for the user (session.deliver)
+    // the factory's message (not the user's words), the chat's own message to another chat, then one waiting for the user
+    const tf = t0 + 140 * 60_000 + 30_000;
+    add({ type: "user", text: "duckdock factory: the project's check `bun run test` failed. Fix it, then finish.\n\n---\n(fail) router splits /v1 [2.1ms]\n---" }, tf);
+    add({ type: "tool_call", id: "sm1", name: "mcp__duckdock__session_message", input: { session: "7c21", text: "Is build/ still needed? I'm moving the router." } }, tf + 1000);
+    add({ type: "message_sent", id: "msg0", to: "7c21", toTitle: "clean build dir", text: "Is build/ still needed? I'm moving the router." }, tf + 1500);
+    add({ type: "tool_result", id: "sm1", output: "Queued for the user's approval in chat clean build dir.", isError: false }, tf + 2000);
+    add({ type: "assistant_text", text: "Fixed the router test; asked the build chat about build/." }, tf + 3000);
+    add({ type: "turn_end", turn: 141, costUsd: 0.01 }, tf + 4000);
     add({ type: "message", id: "msg1", from: "7c21", fromTitle: "clean build dir", workspace: "app", text: "build/ is gone; rebase on main before the next push." }, t0 + 141 * 60_000);
     log.set("h1st", evs);
     h1st.lastSeq = evs.length;
-    turns.set("h1st", 140);
+    turns.set("h1st", 141);
   }
 
   const find = (host: string, id: string) => {

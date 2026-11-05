@@ -17,7 +17,7 @@ test.skipIf(!Bun.which("tmux"))("a waiting message from another chat: /deliver r
   tmux("send-keys", "-t", "tui", "-l", "/deliver");
   await until("the command", (s) => /\/deliver\s+deliver the oldest waiting message/.test(s));
   await keys("Enter");
-  await until("delivered", (s) => s.includes("⎿  delivered") && s.includes("✉ Relayed message from another chat") && !s.includes("waiting for you"));
+  await until("delivered", (s) => s.includes("⎿  delivered") && s.includes("✉ from chat clean build dir · app · delivered") && !s.includes("waiting for you"));
   tmux("send-keys", "-t", "tui", "-l", "/discard");
   await until("the command", (s) => /\/discard\s+discard the oldest waiting message/.test(s));
   await keys("Enter");

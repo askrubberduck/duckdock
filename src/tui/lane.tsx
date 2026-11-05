@@ -61,8 +61,8 @@ const cardText = (c: Card): [ReactNode, string] => {
     }
     case "parked": return [<span fg={C.accent}>▌</span>, c.paths ? `${t("lane.need.paths", { paths: c.paths })}` : `${t("lane.card.parked")} · ${c.why}`];
     case "pr": return [<span fg={C.accent}>⇡</span>, `${t("lane.card.pr")}${c.url ? ` ${c.url}` : ""}`];
-    case "merged": return [<span fg={C.ok}>✓</span>, `${t("lane.card.merged")}${c.sha ? ` ${c.sha.slice(0, 7)}` : ""}`];
-    case "closed": return [<span fg={C.err}>✗</span>, t("lane.card.closed")];
+    case "merged": return [<span fg={C.ok}>✓</span>, [t("lane.card.merged"), c.url, c.sha?.slice(0, 7)].filter(Boolean).join(" ")];
+    case "closed": return [<span fg={C.err}>✗</span>, [t("lane.card.closed"), c.url].filter(Boolean).join(" ")];
     case "review": {
       const r = c.r, n = (s: string) => r.findings.filter((f) => f.status === s).length;
       return [<span fg={r.verdict === "approve" ? C.ok : r.verdict === "changes" ? C.err : C.accent}>{`r${r.round}`}</span>,

@@ -6,7 +6,7 @@ import { prOf, stackOf } from "../client/prs.ts";
 import { CRITERION_LOOK, DISPUTE_GLYPH, FACTORY_LOOK, hostLook, MARK_LOOK, prRole, turnFoot } from "../client/look.ts";
 import { ago, byActivity, chatMark, fmtDuration, fuzzy, imgExt, isAgentTool, kb, key, marksOf, report, setupText, state, summary, wsActive, wsLabel, type Key, type Mark } from "../client/store.ts";
 import { agentNow, agentUses, agentWho, exitCode, lastTodos, liveLines, nowStep, omittedOf, runEnd, stepOf, thinkStep, TODO_GLYPH, todoCount, todoIds, withWho, type StepKind } from "../client/steps.ts";
-import { askChanges, askNetwork, askWhat, changeAt, disputeCallOf, DUCKDOCK_ASK, lineAskOf, lineReplyOf, planHead, planOf, readLines, toolArg, toolLabel, verdictCallOf, type Change } from "../client/tools.ts";
+import { askChanges, askNetwork, askWhat, changeAt, disputeCallOf, DUCKDOCK_ASK, factoryOf, isSendCall, lineAskOf, lineReplyOf, planHead, planOf, readLines, toolArg, toolLabel, verdictCallOf, type Change } from "../client/tools.ts";
 import type { HostState } from "../client/types.ts";
 import type { ChangedFile } from "../client/changes.ts";
 import { t, tn, usd } from "../i18n/index.ts";
@@ -263,9 +263,11 @@ export const chatNear = (near: string, id: string) => state.hosts.find((h) => h.
 // step: an Agent call's latest progress event. ans: a plan's answer (its block folds; no ⎿ line of its own); qa: a
 // question's answers, shown under each question. fold: a todos event before the last one (steps.ts lastTodos).
 // reply: a factory_ask's answer, the line's next message to the builder (lineReplyOf), shown on its card.
-export interface Node { fold?: boolean; ans?: Extract<SessionEvent, { type: "approval_resolved" }>; qa?: Extract<SessionEvent, { type: "answered" }>; reply?: ReturnType<typeof lineReplyOf>; e: SessionEvent; res?: Extract<SessionEvent, { type: "tool_result" }>; end?: Extract<SessionEvent, { type: "shell_end" }>; kids: Node[]; size: number; up?: Node; of?: Node; ms?: number; step?: Extract<SessionEvent, { type: "progress" }> }
+// from: a relay's message (its words, its sender).
+export interface Node { from?: Extract<SessionEvent, { type: "message" }>; fold?: boolean; ans?: Extract<SessionEvent, { type: "approval_resolved" }>; qa?: Extract<SessionEvent, { type: "answered" }>; reply?: ReturnType<typeof lineReplyOf>; e: SessionEvent; res?: Extract<SessionEvent, { type: "tool_result" }>; end?: Extract<SessionEvent, { type: "shell_end" }>; kids: Node[]; size: number; up?: Node; of?: Node; ms?: number; step?: Extract<SessionEvent, { type: "progress" }> }
 export function tree(es: SessionEvent[]): Node[] {
   const top: Node[] = [], calls = new Map<string, Node>(), shells = new Map<string, Node>(), plans = new Map<string, Node>(), asked = new Map<string, Node>();
+  const msgs = new Map<string, Extract<SessionEvent, { type: "message" }>>();
   const bump = (n?: Node) => { for (; n; n = n.up) n.size++; };
   const todo = todoIds(es), live = lastTodos(es), card = es.findLast((e) => e.type === "review"); // a chat's review: its latest card alone
   let start: number | undefined, line: Node | undefined; // line: the latest factory_ask, till its answer came
@@ -306,7 +308,9 @@ export function tree(es: SessionEvent[]): Node[] {
       continue;
     }
     const up = "parent" in e && e.parent ? calls.get(e.parent) : undefined;
-    const n: Node = { e, kids: [], size: 1, up, ...(end && { of: c }), ...(e.type === "turn_end" && start !== undefined && { ms: e.ts - start }), ...(e.type === "todos" && e !== live && { fold: true }) };
+    if (e.type === "message") msgs.set(e.id, e);
+    const from = e.type === "user" && e.relay ? msgs.get(e.relay) : undefined;
+    const n: Node = { e, kids: [], size: 1, up, ...(from && { from }), ...(end && { of: c }), ...(e.type === "turn_end" && start !== undefined && { ms: e.ts - start }), ...(e.type === "todos" && e !== live && { fold: true }) };
     if (e.type === "tool_call") calls.set(e.id, n);
     if (e.type === "shell") shells.set(e.id, n);
     if (e.type === "approval_request" && planOf(e) !== undefined) plans.set(e.id, n);
@@ -504,9 +508,23 @@ export const Entry = memo(function Entry({ n, pending, open, syntax, width, togg
   if (verdict) return <Verdict criteria={verdict.criteria} notes={verdict.notes} />;
   const dispute = e.type === "tool_call" && !n.res?.isError ? disputeCallOf(e.name, e.input) : undefined;
   if (dispute) return <Dispute criterion={dispute.criterion} why={dispute.why} />;
+  if (e.type === "tool_call" && isSendCall(e.name) && n.res && !n.res.isError) return null; // its message_sent shows it
   switch (e.type) {
     case "user":
-      if (e.relay) return <text fg={C.dim} marginTop={1}>✉ {t("msg.relayed")}</text>; // a delivered message, not the user's words
+      if (n.from) return (
+        <box flexDirection="column" marginTop={1} flexShrink={0}>
+          <text fg={C.accentText}>✉ {t(e.text.startsWith("Your user delivered this task") ? "msg.taskFrom" : "msg.fromChat")} {n.from.fromTitle} · {n.from.workspace} · {t("msg.delivered")}</text>
+          <Gutter g="  ⎿  " fg={C.dim}><text fg={C.text}>{n.from.text}</text></Gutter>
+        </box>
+      );
+      if (e.relay) return <text fg={C.dim} marginTop={1}>✉ {t("msg.relayed")}</text>; // a delivered message whose message event is not loaded
+      const f = factoryOf(e.text);
+      if (f) return (
+        <box flexDirection="column" marginTop={1} flexShrink={0}>
+          <text fg={f.bad ? C.err : C.accentText}>◆ {t("msg.factory")}</text>
+          <Gutter g="  ⎿  " fg={f.bad ? C.err : C.dim}><text fg={C.text}>{f.text}</text></Gutter>
+        </box>
+      );
       return (
         <box flexDirection="column" marginTop={1} flexShrink={0}>
           <box backgroundColor={C.userBg} flexShrink={0}><text fg={C.bright}>❯ {e.text}</text></box>
@@ -673,12 +691,13 @@ export const Entry = memo(function Entry({ n, pending, open, syntax, width, togg
       return <text fg={C.dim} marginTop={1}>↪ {t("fork.from", { title: chatNear(e.session, e.from)?.title || e.from })}</text>;
     case "agent_stopped":
       return <text fg={C.warn} marginTop={1}>■ {tn("stop.line", e.tasks, { why: t(`stop.${e.reason}`) })}</text>;
-    case "message": // pending: still waiting for the user (/deliver, /discard)
+    case "message": // pending: still waiting for the user (/deliver, /discard); resolved: a line, its relay shows the words
+      if (!pending) return <text fg={C.dim} marginTop={1}>✉ {t("msg.from", { title: e.fromTitle, workspace: e.workspace })}</text>;
       return <box flexDirection="column" marginTop={1} flexShrink={0}><text fg={C.accentText}>✉ {t("msg.from", { title: e.fromTitle, workspace: e.workspace })}</text><Gutter g="  ⎿  " fg={C.dim}><text fg={C.dim}>{e.text}</text></Gutter>{pending && <text fg={C.warn}>  ⎿  {t("msg.tuiWaiting")}</text>}</box>;
     case "review":
       return <ReviewCard v={e.review} />;
     case "message_sent":
-      return <text fg={C.dim} marginTop={1}>✉ {t("msg.sent", { title: e.toTitle })}</text>;
+      return <box flexDirection="column" marginTop={1} flexShrink={0}><text fg={C.dim}>↗ {t("msg.to")} {e.toTitle}</text><Gutter g="  ⎿  " fg={C.dim}><text fg={C.dim}>{e.text}</text></Gutter></box>;
     case "message_resolved":
       return <text fg={C.dim}>  ⎿  {t(e.delivered ? "msg.delivered" : "msg.discarded")}</text>;
   }
