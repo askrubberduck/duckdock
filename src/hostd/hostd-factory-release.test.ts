@@ -13,7 +13,7 @@ const { prIs } = fakeGh();
 
 // v0.1.0 on origin's main, then ENG-1 merged as a real commit on it (its landed SHA), held. release: the rule; byHand:
 // that commit tagged v0.1.1 before the merge is seen (released by hand).
-async function landed(release: object, byHand = false) {
+async function landed(release: object, byHand = false, before?: (src: string) => Promise<unknown>) {
   const l = await line("commit", { release });
   await l.c.call("project.setTrust", { project: l.p.id, mode: "trusted" }); // the line comments on tickets of a trusted project
   const push = async (msg: string) => {
@@ -27,6 +27,7 @@ async function landed(release: object, byHand = false) {
   await l.reach("ENG-1", "pr");
   const sha = await push("ENG-1's squash");
   if (byHand) (await git(l.src, ["tag", "v0.1.1"]), await git(l.src, ["push", "-q", "origin", "v0.1.1"]));
+  await before?.(l.src); // before the merge is seen: no poll has a candidate yet
   prIs({ state: "MERGED", mergeCommit: { oid: sha }, baseRefName: "main" });
   await l.reach("ENG-1", "merged");
   prIs(null);
@@ -72,11 +73,12 @@ test("R3: origin moves on past the candidate before its recipe: no recipe there;
 
 test("R3: the candidate's tree dirty before the test (a checkout hook writes into it): held, the test never runs", async () => {
   const marks = await temp(), hooks = await temp();
-  const { shows, src, head } = await landed({ test: `touch ${marks}/tested`, recipe: `touch ${marks}/ran` });
-  mkdirSync(hooks, { recursive: true });
-  writeFileSync(join(hooks, "post-checkout"), "#!/bin/sh\ntouch dirt\n");
-  chmodSync(join(hooks, "post-checkout"), 0o755);
-  await git(src, ["config", "core.hooksPath", hooks]); // every checkout of the repo's, the candidate's worktree too
+  const { shows, head } = await landed({ test: `touch ${marks}/tested`, recipe: `touch ${marks}/ran` }, false, async (src) => {
+    mkdirSync(hooks, { recursive: true });
+    writeFileSync(join(hooks, "post-checkout"), "#!/bin/sh\ntouch dirt\n");
+    chmodSync(join(hooks, "post-checkout"), 0o755);
+    await git(src, ["config", "core.hooksPath", hooks]); // every checkout of the repo's, the candidate's worktree too
+  });
   await shows(`waits for R3 (the candidate's tree at ${await head()} is not clean)`);
   expect([existsSync(join(marks, "tested")), existsSync(join(marks, "ran"))]).toEqual([false, false]);
 }, 30_000);
