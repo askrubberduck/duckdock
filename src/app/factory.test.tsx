@@ -51,7 +51,8 @@ test("the line on the mock: rows by state; Drop a PR; halt all, resume each; a t
   expect(all(form()).some((e) => e.props["data-ready"])).toBe(false);
   await check();
   expect(facts()).toEqual(["open false", "criteria false", "kind false", "blockers true", "line true", "epic true"]);
-  expect(html(form())).toContain("Fix in the ticket: the ticket is Done: only an open ticket goes on the line; add an “Acceptance criteria” list to the description; add a “Kind: &lt;name&gt;” line to the description");
+  expect(html(form())).toContain("the ticket is Done: only an open ticket goes on the line");
+  expect(html(form())).not.toContain("Fix in the ticket");
   expect(put().props.disabled).toBe(true);
   // ENG-151: blocked by an open ticket
   await type("ENG-151");
