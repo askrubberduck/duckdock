@@ -192,7 +192,7 @@ export type AgentEvent =
   // the user here (session.deliver) until a message_resolved of its id. The sender's chat logs message_sent, and
   // message_resolved of the same id once resolved.
   | { type: "message"; id: string; from: string; fromTitle: string; workspace: string; text: string }
-  | { type: "message_sent"; id: string; to: string; toTitle: string }
+  | { type: "message_sent"; id: string; to: string; toTitle: string; text: string } // text: as the receiver got it (redacted)
   | { type: "message_resolved"; id: string; delivered: boolean }
   // The chat's review card (workspace.review), whole as of now: each round and each finding's state change appends it
   // again; clients show only the latest of a chat, where it stands.

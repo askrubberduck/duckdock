@@ -103,6 +103,7 @@ const head = (c: Card): [string, string, ReactNode] => {
 // A round's line: reviewer · sha · what changed since the last round · fixed/open/declined counts.
 const reviewLine = (r: FactoryReview) => [r.reviewer, r.sha?.slice(0, 7), r.changed && t("lane.review.changed", { prev: r.round - 1, n: r.changed.length }),
   ...(["fixed", "open", "declined"] as const).flatMap((s) => { const n = r.findings.filter((f) => f.status === s).length; return n ? [`${n} ${t(`lane.find.${s}`)}`] : []; })].filter(Boolean).join(" · ");
+const prNum = (url: string) => { const m = /\/pull\/(\d+)/.exec(url); return m ? `#${m[1]}` : url; };
 // One line; a failed criterion, a fail's why or an open finding opens it.
 export function EventCard({ c }: { c: Card }) {
   const [open, setOpen] = useState(opens(c));
@@ -118,6 +119,7 @@ export function EventCard({ c }: { c: Card }) {
       <button className="eh ghost" aria-expanded={body ? open : undefined} onClick={() => body && setOpen(!open)}>
         <span className={`ic ${cls}`}>{ic}</span><b>{what}</b><span className="grow" />
         {c.k === "review" && <span className={`lane-tag ${c.r.verdict === "approve" ? "fixed" : c.r.verdict === "changes" ? "err" : ""}`}>{t(`lane.verdict.${c.r.verdict}`)}</span>}
+        {(c.k === "merged" || c.k === "closed") && c.url && <a href={c.url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>{prNum(c.url)}</a>}
         {c.k === "pr" && c.url && <a href={c.url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>{c.url.replace(/^https:\/\/github\.com\//, "")}</a>}
         <span className="dim" title={fullTime(c.ts)}>{fmtTime(c.ts)}</span>
       </button>

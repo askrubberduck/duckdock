@@ -186,6 +186,19 @@ input.rename { flex: 1; min-width: 6ch; max-width: 32ch; height: var(--h-xs); pa
 .bubble { background: var(--surface-3); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-lg) var(--r-lg) var(--r-sm) var(--r-lg); white-space: pre-wrap; overflow-wrap: anywhere; }
 .who { display: flex; gap: var(--sp-1); align-items: center; font-size: var(--text-xs); line-height: var(--lh-xs); color: var(--fg-muted); }
 .msg-user.steer > .who { visibility: visible; }
+/* Not the user's words: received (factory, another chat) on the agent's side with a rule; sent to another chat outlined. */
+.msg-sys { border-left: 2px solid var(--border-strong); padding: var(--sp-0-5) 0 var(--sp-0-5) var(--sp-3); display: flex; flex-direction: column; gap: var(--sp-1-5); min-width: 0; }
+.msg-sys.bad { border-left-color: var(--err); }
+.msg-sys.bad > .msg-head > svg:first-child { color: var(--err); }
+.msg-sys:hover .reveal { visibility: visible; }
+.msg-head { display: flex; align-items: center; gap: var(--sp-1-5); font-size: var(--text-xs); line-height: var(--lh-xs); color: var(--fg-muted); min-width: 0; }
+.msg-head b { font-weight: 500; color: var(--fg); }
+.msg-head > .t { margin-left: auto; color: var(--fg-faint); font-variant-numeric: tabular-nums; }
+.msg-out { align-self: flex-end; max-width: 80%; border: 1px solid var(--border-strong); border-radius: var(--r-lg) var(--r-lg) var(--r-sm) var(--r-lg); padding: var(--sp-2) var(--sp-3); display: flex; flex-direction: column; gap: var(--sp-1-5); }
+.msg-body { white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg-head > .pill { margin-left: auto; font: 500 var(--text-2xs)/1 var(--font-mono); padding: 3px 6px; border-radius: 999px; border: 1px solid var(--border); white-space: nowrap; }
+.msg-head > .pill.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
+.msg-head > .pill.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, transparent); }
 .agent { display: flex; gap: var(--sp-1-5); align-items: center; font-size: var(--text-xs); line-height: var(--lh-xs); font-weight: 500; color: var(--fg-muted); }
 .agent-mark { flex: none; width: 8px; height: 8px; border-radius: var(--r-xs); transform: rotate(45deg); background: var(--fg-muted); }
 .agent-mark.a-claude { background: var(--agent-claude); } .agent-mark.a-codex { background: var(--agent-codex); } .agent-mark.a-opencode { background: var(--agent-opencode); } .agent-mark.a-antigravity { background: var(--agent-antigravity); }

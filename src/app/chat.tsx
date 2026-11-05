@@ -5,7 +5,7 @@ import { createContext, Fragment, type KeyboardEvent, type ReactNode, useContext
 import { fmtDuration, hasOlder as olderOf, isAgentTool, loadOlder as loadOlderOf, outputOf, pinned, received, report, see, state, summary, type Key } from "../client/store.ts";
 import { useCleared } from "../client/cleared.ts";
 import { agentNow, agentUses, agentWho, exitCode, lastTodos, liveLines, nowStep, omittedOf, runEnd, type StepKind, stepOf, thinkStep, TODO_GLYPH, todoCount, todoIds, withWho } from "../client/steps.ts";
-import { askChanges, askNetwork, askWhat, type Change, changeAt, disputeCallOf, DUCKDOCK_ASK, lineAskOf, lineCall, lineReplyOf, type PlanAct, planHead, planOf, readLines, toolLabel, verdictCallOf } from "../client/tools.ts";
+import { askChanges, askNetwork, askWhat, type Change, changeAt, disputeCallOf, DUCKDOCK_ASK, factoryOf, isSendCall, lineAskOf, lineCall, lineReplyOf, type PlanAct, planHead, planOf, readLines, toolLabel, verdictCallOf } from "../client/tools.ts";
 import { CRITERION_LOOK, DISPUTE_GLYPH, FACTORY_LOOK, fmtTime, fullTime, type Role, spent, turnFoot } from "../client/look.ts";
 import { t, tn, usd } from "../i18n/index.ts";
 import { type AgentKind, type ApprovalDecision, type FactoryState, type Review, type ReviewRound, type Session, type SessionEvent, type SessionStatus, type TodoItem } from "../protocol.ts";
@@ -25,7 +25,7 @@ type Ev<T extends SessionEvent["type"]> = Extract<SessionEvent, { type: T }>;
 // factory_ask's answer, the line's next message to the builder (lineReplyOf), shown on its card, not as a bubble.
 export interface Tool { k: "tool"; seq: number; id: string; call?: Ev<"tool_call">; result?: Ev<"tool_result">; ask?: Ev<"approval_request">; decision?: ApprovalDecision; sub?: Item[]; step?: Ev<"progress">; reply?: ReturnType<typeof lineReplyOf> }
 export type Item =
-  | { k: "user"; seq: number; e: Ev<"user">; steer: boolean }
+  | { k: "user"; seq: number; e: Ev<"user">; steer: boolean; from?: Ev<"message"> } // from: a relay's message, its words
   | { k: "text"; seq: number; e: Ev<"assistant_text"> }
   | { k: "think"; seq: number; e: Ev<"thinking"> }
   | { k: "error"; seq: number; e: Ev<"error"> }
@@ -122,7 +122,10 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
         if (dead) dead.cut = true;
         Object.assign(open(e), { started: true, n: e.turn }).items.push(...tail.map((i) => ({ ...i, steer: false })));
       }
-    } else if (e.type === "user") (live && cur!.started ? cur! : open(e)).items.push({ k: "user", seq: e.seq, e, steer: !!(live && cur!.started) });
+    } else if (e.type === "user") {
+      const m = e.relay ? msgs.get(e.relay)?.e : undefined;
+      (live && cur!.started ? cur! : open(e)).items.push({ k: "user", seq: e.seq, e, steer: !!(live && cur!.started), ...(m?.type === "message" && { from: m }) });
+    }
     else {
       const c = live ? cur! : open(e);
       const up = "parent" in e && e.parent ? tools.get(e.parent) : undefined;
@@ -187,6 +190,8 @@ const lineAsk = (i: Item) => (i.k === "tool" && i.call && !i.result?.isError ? l
 const verdictCall = (i: Item) => (i.k === "tool" && i.call && !i.result?.isError ? verdictCallOf(i.call.name, i.call.input) : undefined);
 const disputeCall = (i: Item) => (i.k === "tool" && i.call && !i.result?.isError ? disputeCallOf(i.call.name, i.call.input) : undefined);
 
+// When an item happened: a group's first item, a tool's first event.
+const tsOf = (i: Item | Group): number => i.k === "group" ? tsOf(i.items[0]!) : i.k === "tool" ? (i.call ?? i.ask ?? i.result)?.ts ?? 0 : i.e.ts;
 export function collapse(turn: Turn): (Item | Group)[] {
   const lastText = turn.items.findLast((i) => i.k === "text");
   const lastTool = turn.end ? undefined : turn.items.findLast((i) => i.k === "tool");
@@ -641,6 +646,15 @@ export type Link = (id: string) => { title: string; agent?: AgentKind; open?: ()
 const LinkRow = ({ text, open }: { text: string; open?: () => void }) => (
   <div className="handoff-row dim small"><Icon name="arrowUpRight" size={12} />{open ? <button className="link" onClick={open}>{text}</button> : text}</div>
 );
+// A message the agent got that is not the user's words: the factory's, or another chat's once delivered.
+function SysMsg({ i, head, text, bad }: { i: Extract<Item, { k: "user" }>; head: ReactNode; text: string; bad?: boolean }) {
+  return (
+    <div className={`msg-sys${bad ? " bad" : ""}`}>
+      <div className="msg-head">{head}<span className="t" title={fullTime(i.e.ts)}>{fmtTime(i.e.ts)}</span><CopyBtn text={text} /></div>
+      <Markdown text={text} />
+    </div>
+  );
+}
 // How the open chat resolves a pending message (session.deliver); absent: its buttons are off. keyed: the one y / n answer.
 export const Deliver = createContext<{ keyed?: string; act: (id: string, deliver: boolean) => void } | undefined>(undefined);
 // A message from another chat, held for the user: its text and Deliver / Discard; once resolved, one line. Sent from
@@ -648,7 +662,16 @@ export const Deliver = createContext<{ keyed?: string; act: (id: string, deliver
 function MsgRow({ i, link }: { i: Extract<Item, { k: "msg" }>; link?: Link }) {
   const deliver = useContext(Deliver), off = useContext(HostDown), keys = deliver?.keyed === i.e.id;
   const e = i.e, said = i.end ? t(i.end.delivered ? "msg.delivered" : "msg.discarded") : t("msg.waiting");
-  if (e.type === "message_sent") return <LinkRow text={`${t("msg.sent", { title: e.toTitle })} · ${said}`} open={link?.(e.to).open} />;
+  if (e.type === "message_sent") {
+    const go = link?.(e.to).open, tone = !i.end ? " warn" : i.end.delivered ? " ok" : "";
+    return (
+      <div className="msg-out">
+        <div className="msg-head"><Icon name="arrowUpRight" size={12} /><span>{t("msg.to")} {go ? <button className="link" onClick={go}>{e.toTitle}</button> : e.toTitle}</span><span className={`pill${tone}`}>{said}</span></div>
+        <div className="msg-body">{e.text}</div>
+      </div>
+    );
+  }
+  if (i.end?.delivered) return null; // its relay, the user event the agent got, shows it (SysMsg)
   const head = t("msg.from", { title: e.fromTitle, workspace: e.workspace });
   if (i.end) return <LinkRow text={`${head} · ${said}`} open={link?.(e.from).open} />;
   return (
@@ -717,7 +740,10 @@ function ItemView(p: Parameters<typeof ItemBody>[0]) {
 function ItemBody({ i, running, pending, strip, approve, link, k, image }: { i: Item; running: boolean; pending?: boolean; strip?: string; approve?: Approve; link?: Link; k?: Key; image?: LoadImage }) {
   switch (i.k) {
     case "user":
-      if (i.e.relay) return ( // a delivered message: the framed text the agent got, not the user's words
+      if (i.from) return <SysMsg i={i} head={<><Icon name="mail" size={12} /><span>{t(i.e.text.startsWith("Your user delivered this task") ? "msg.taskFrom" : "msg.fromChat")} {(() => { const go = link?.(i.from.from).open; return go ? <button className="link" onClick={go}>{i.from.fromTitle}</button> : i.from.fromTitle; })()} · <span className="mono">{i.from.workspace}</span></span></>} text={i.from.text} />;
+      const f = factoryOf(i.e.text);
+      if (f) return <SysMsg i={i} head={<><Icon name="zap" size={12} /><b>{t("msg.factory")}</b></>} text={f.text} bad={f.bad} />;
+      if (i.e.relay) return ( // a delivered message whose message event is not loaded: the framed text the agent got
         <details className="tool">
           <summary title={fullTime(i.e.ts)}><Icon name="chevronRight" /><b>{t("msg.relayed")}</b><span className="sum">{i.e.text.split("\n", 1)[0]}</span></summary>
           <pre className="log">{i.e.text}</pre>
@@ -770,6 +796,7 @@ function ItemBody({ i, running, pending, strip, approve, link, k, image }: { i: 
     case "todos":
       return i.fold ? <div className="tool"><Icon name="listChecks" /><b>{t("todos.updated")}</b><span className="hint">{`${todoCount(i.e.items).done}/${i.e.items.length}`}</span></div> : <TodoList items={i.e.items} />;
     case "tool": {
+      if (i.call && isSendCall(i.call.name) && i.result && !i.result.isError) return null; // its message_sent card shows it
       const q = lineAsk(i);
       if (q) return <LineAskRow x={i} q={q} />;
       const asking = !!i.ask && !i.decision; // a call awaiting its approval shows as one
@@ -957,7 +984,12 @@ export function Chat({ k, events, agent, status, ws, dir, approve, strip, hidden
           {lane?.head}
           {turns.map(({ turn, shown }, n) => {
             const live = busy && n === turns.length - 1;
-            const before = lane?.cards.filter((c) => c.ts < turn.start && (n === 0 || c.ts >= turns[n - 1]!.turn.start)).map((c) => <Fragment key={c.key}>{c.node}</Fragment>);
+            // A lane card goes where it happened: before the first turn, or among this turn's items by time (a merge while
+            // the agent works stays put as the turn goes on).
+            const cardsAt = (from: number, to: number) => lane?.cards.filter((c) => c.ts >= from && c.ts < to).map((c) => <Fragment key={c.key}>{c.node}</Fragment>);
+            const before = n === 0 ? cardsAt(-Infinity, turn.start) : null;
+            const until = n === turns.length - 1 ? Infinity : turns[n + 1]!.turn.start;
+            const at = shown.map(tsOf);
             const head = shown.findIndex((i) => i.k !== "user" && i.k !== "handoff" && i.k !== "switch" && i.k !== "shell" && i.k !== "msg");
             // A finished session.compact turn (only its "/compact" message): one line, no agent block.
             const only = turn.items.length === 1 && turn.items[0]!;
@@ -968,17 +1000,19 @@ export function Chat({ k, events, agent, status, ws, dir, approve, strip, hidden
               <section className="turn">
                 {shown.map((i, j) => (
                   <Fragment key={i.seq}>
+                    {j > 0 && cardsAt(Math.max(turn.start, at[j - 1]!), at[j]!)}
                     {j === head && <div className="agent"><AgentMark agent={agent} />{agent}{!turn.end && turn.started && <span>· {fmtTime(turn.start)}</span>}</div>}
                     {i.k === "user" && i.seq === lane?.brief?.seq ? lane.brief.node : i.k === "group"
                       ? <GroupRow g={i} open={open.has(i.seq)} toggle={() => toggle(i.seq)} running={live} />
                       : <ItemView i={i} running={live} pending={live && !turn.end} strip={strip} approve={approve} link={link} k={k} image={image} />}
                   </Fragment>
                 ))}
+                {cardsAt(shown.length ? Math.max(turn.start, at.at(-1)!) : turn.start, until)}
                 <TurnFooter turn={turn} live={live} changes={changes} fork={fork} busy={busy} last={events.at(-1)?.seq ?? 0} retry={n === turns.length - 1 ? retry : undefined} />
               </section></Fragment>
             );
           })}
-          {lane?.cards.filter((c) => !turns.length || c.ts >= turns.at(-1)!.turn.start).map((c) => <Fragment key={c.key}>{c.node}</Fragment>)}
+          {!turns.length && lane?.cards.map((c) => <Fragment key={c.key}>{c.node}</Fragment>)}
           {busy && (
             <div className="working">
               {status !== "working" ? <b className="mk-bang">!</b> : !toolRuns && <span className="spin" />}
