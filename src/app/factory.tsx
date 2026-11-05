@@ -35,6 +35,7 @@ import { Pips } from "./lane.tsx";
 import { links, Markdown } from "./markdown.tsx";
 import { kbd, letter } from "./keys.ts";
 import { msg } from "./settings.tsx";
+import { isRemote } from "./tauri.ts";
 import { Icon } from "./ui/icons.tsx";
 import { Empty, IconButton } from "./ui/ui.tsx";
 import type { Client } from "./modals.tsx";
@@ -128,7 +129,7 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, openTic
   const inbox: { k: string; item?: FactoryItem; row: string; key: string; kind?: string; where: string; ts?: number; why: string; attr: Record<string, string | number>; body: () => ReactNode }[] = [
     ...lost.map((p) => ({ k: `${p.host}/${p.id}/admission`, row: `admission:${p.id}`, key: p.name, where: p.host, attr: { "data-admission": p.id },
       why: t("factory.admissionLost", { agree: p.admission!.eval?.agree ?? 0, n: p.admission!.eval?.n ?? 0, model: p.admission!.model }),
-      body: () => <div className="fac-acts"><button className="sm primary" onClick={prim(() => act(client.call(p.host, "factory.watch_eval", { project: p.id })))}>{t("factory.evalAgain")}</button></div> })),
+      body: () => <div className="fac-acts">{!isRemote && <button className="sm primary" onClick={prim(() => act(client.call(p.host, "factory.watch_eval", { project: p.id })))}>{t("factory.evalAgain")}</button>}</div> })),
     ...proposed.map(({ p, l }) => ({ k: `${p.host}/L${l.id}`, row: `lesson:${l.id}`, key: `L${l.id}`, where: where(p), ts: l.ts, attr: { "data-lesson": l.id }, why: t("factory.lessonFrom", { key: l.source.key }),
       body: () => lessonActs(client, p.host, l, act, notes[`${p.host}/L${l.id}`] ?? l.text, (v) => setNotes((n) => ({ ...n, [`${p.host}/L${l.id}`]: v })), prim) })),
     ...ruling.map(({ p, d }) => ({ k: `${p.host}/${d.id}`, row: `decision:${d.id}`, key: d.key, where: where(p), ts: d.ts, attr: { "data-decision": d.id },
@@ -248,7 +249,7 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, openTic
         <div className="sec fac-setup">
           <Empty>{t("factory.empty")}</Empty>
           {candidates.map(({ host, p }) => (
-            <div key={`${host}/${p.id}`} className="wsb-h"><b>{p.name}</b><span className="dim">{host}</span><span className="grow" /><button className="sm" onClick={() => setUp(host, p.id)}>{t("factory.setUp")}</button></div>
+            <div key={`${host}/${p.id}`} className="wsb-h"><b>{p.name}</b><span className="dim">{host}</span><span className="grow" />{!isRemote && <button className="sm" onClick={() => setUp(host, p.id)}>{t("factory.setUp")}</button>}</div>
           ))}
         </div>
       )}
@@ -269,7 +270,7 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, openTic
               {sameFamily(p.config) && <span className="badge fac-halted">{t("factory.sameFamily")}</span>}
               <span className="grow" />
               {!p.halted && <button className="sm" onClick={() => act(client.call(p.host, "factory.halt", { project: p.id, on: true }))}>{t("factory.halt")}</button>}
-              <IconButton icon="settings" label={t("factory.settings")} onClick={() => setUp(p.host, p.id)} />
+              {!isRemote && <IconButton icon="settings" label={t("factory.settings")} onClick={() => setUp(p.host, p.id)} />}
             </div>
             {rows.length > 0 && <table className="fac-q">
               <colgroup><col style={{ width: 96 }} /><col /><col style={{ width: 110 }} /><col /><col style={{ width: 120 }} /><col style={{ width: 96 }} /></colgroup>

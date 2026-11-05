@@ -913,8 +913,10 @@ export function ConnectionPage({ client, host }: { client: WsClient; host: strin
 const APP_PAGES = ["general", "appearance", "notifications", "models", "editor", "trackers", "devices"] as const;
 const HOST_PAGES = ["connection", "agents", "env", "git", "advanced"] as const;
 type PageK = (typeof APP_PAGES)[number] | (typeof HOST_PAGES)[number];
-// Devices only with the "remote" lab on, and never on a paired phone (serve --remote refuses devices.* and remote.*).
-const appPages = () => APP_PAGES.filter((k) => k !== "devices" || (!isRemote && lab("remote")));
+// Devices only with the "remote" lab on. A paired phone keeps the pages of its own: serve --remote refuses what the rest
+// write (the loadout, trackers, devices, every host's settings: secrets, trust, ssh).
+const REMOTE_PAGES: readonly PageK[] = ["general", "appearance", "notifications"];
+const appPages = () => APP_PAGES.filter((k) => (isRemote ? REMOTE_PAGES.includes(k) : k !== "devices" || lab("remote")));
 // The deep-link vocabulary main.tsx uses: a page, or a project's.
 export type SettingsTab = PageK | "project";
 const ICON = { general: "settings", appearance: "sparkles", notifications: "bell", models: "listChecks", editor: "pencil", trackers: "plug", devices: "phone", connection: "plug", agents: "terminal", env: "key", git: "file", advanced: "wrench" } as const;
@@ -957,7 +959,8 @@ export function Settings({ client, tickets, init, close, login, install, addHost
   // Expanded hosts in the nav: the opener's and the app's current one.
   const [open, setOpen] = useState(() => new Set([host, prefs().host ?? "local"]));
   const toggle = (x: string) => setOpen((o) => (o.has(x) ? (o.delete(x), new Set(o)) : new Set(o.add(x))));
-  const [page, setPage] = useState<Page>(() => (init.tab === "project" && pk ? { k: "project", id: pk.slice(pk.indexOf("/") + 1) } : { k: init.tab === "project" ? "general" : init.tab }));
+  const [page, setPage] = useState<Page>(() => (isRemote && !REMOTE_PAGES.includes(init.tab as PageK) ? { k: "general" }
+    : init.tab === "project" && pk ? { k: "project", id: pk.slice(pk.indexOf("/") + 1) } : { k: init.tab === "project" ? "general" : init.tab }));
   const [agent, setAgent] = useState<AgentKind | "gh" | null>(init.agent ?? "claude"); // the open row on Agents
   const [q, setQ] = useState("");
   const [dirty, setDirty] = useState(false);
@@ -1015,7 +1018,7 @@ export function Settings({ client, tickets, init, close, login, install, addHost
   // Every page of every host, for search; a pick switches the host.
   const all: { page: Page; host: string; agent?: AgentKind; path: string; terms: string }[] = [
     ...appPages().map((k) => ({ page: { k } as Page, host, path: pageTitle(k), terms: TERMS[k]().join(" ") })),
-    ...state.hosts.flatMap((x) => [
+    ...(isRemote ? [] : state.hosts).flatMap((x) => [
       ...AGENTS.map((a) => ({ page: { k: "agents" } as Page, host: x.name, agent: a, path: `${x.name} › ${pageTitle("agents")} › ${a}`, terms: TERMS.agents().join(" ") })),
       ...HOST_PAGES.filter((k) => k !== "agents" && (k !== "connection" || x.name !== "local")).map((k) => ({ page: { k } as Page, host: x.name, path: `${x.name} › ${pageTitle(k)}`, terms: TERMS[k]().join(" ") })),
       ...x.projects.map((p) => ({ page: { k: "project", id: p.id } as Page, host: x.name, path: `${x.name} › ${p.name}`, terms: [t("settings.sec.trust"), t("settings.project.file"), t("settings.sec.scripts"), t("settings.sec.variables"), ...(lab("factory") ? [t("settings.sec.factory"), "factory line wip limits"] : []), t("settings.page.advanced"), "settings.toml conductor setup teardown env"].join(" ") })),
@@ -1049,8 +1052,8 @@ export function Settings({ client, tickets, init, close, login, install, addHost
           <>
             <div className="nav-group">{t("settings.group.personal")}</div>
             {appPages().map(item)}
-            <div className="nav-group">{t("settings.group.hosts")}</div>
-            {state.hosts.map((x) => [
+            {!isRemote && <div className="nav-group">{t("settings.group.hosts")}</div>}
+            {(isRemote ? [] : state.hosts).map((x) => [
               <button key={x.name} className="ghost nav-item nav-host" aria-expanded={open.has(x.name)} onClick={() => toggle(x.name)}>
                 <span className={`dot ${x.connected ? "ok" : "hollow"}`} /><span className="mono">{x.name}</span><Chev />
                 <span className="grow" /><span className="dim">{x.name === cur ? t("settings.nav.current") : x.connected ? "" : t("settings.nav.offline")}</span>
@@ -1060,7 +1063,7 @@ export function Settings({ client, tickets, init, close, login, install, addHost
                 ...x.projects.map((p) => navBtn(`${x.name}/p/${p.id}`, page.k === "project" && page.id === p.id && host === x.name, { k: "project", id: p.id }, x.name, "folder", p.name, " sub mono")),
               ] : []),
             ])}
-            <button className="ghost nav-item" onClick={() => guard(addHost)}><Icon name="plus" size={14} />{t("cmd.addHost")}</button>
+            {!isRemote && <button className="ghost nav-item" onClick={() => guard(addHost)}><Icon name="plus" size={14} />{t("cmd.addHost")}</button>}
           </>
         )}
       </nav>

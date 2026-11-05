@@ -1126,3 +1126,48 @@ button.alias[aria-selected="true"] { background-color: var(--selected); }
 .review-why input { flex: 1; min-width: 0; }
 .review-chip { margin-left: var(--sp-2); font: inherit; font-size: 11px; font-family: var(--font-mono); border: 1px solid var(--border); border-radius: 10px; padding: 0 6px; background: none; cursor: pointer; }
 .review-chip.ok { color: var(--ok); } .review-chip.err { color: var(--err); } .review-chip.dim { color: var(--fg-muted); }
+
+/* The phone (DD-50, phone.tsx; the design's mobile-*.html): under 600 px one column at a time, the bottom tab bar, the
+   phone's type (inputs 16 px: Safari does not zoom) and 44 px touch targets. The desktop never matches. */
+.tabbar, .phone-back { display: none; }
+@media (max-width: 599px) {
+  :root { --text-2xs: 11.5px; --text-xs: 13px; --text-sm: 15px; --text-md: 16px; --touch: 44px; --tabbar-h: calc(56px + env(safe-area-inset-bottom)); }
+  html, body { overscroll-behavior: none; }
+  textarea, input, select { font-size: 16px !important; }
+  .app { height: calc(100dvh - var(--tabbar-h)); padding-top: env(safe-area-inset-top); }
+  .statusbar, .resizer, .app > aside.right, .statusbar .hints { display: none !important; }
+  .app.phone > .side { width: 100% !important; max-width: none; border-right: 0; }
+  .app.phone.pane-main > .side, .app.phone.on-work > .side, .app.phone.pane-list:not(.on-work) > .main { display: none; }
+  .app.phone > .main { min-width: 0; }
+  .app.phone button, .app.phone .row, .app.phone .tab { min-height: var(--touch); }
+  .app.phone .main > .bar { flex-wrap: nowrap; }
+  .app.phone .main > .bar > .tabrow { order: 0; flex: 1; min-width: 0; }
+  .phone-back { display: inline-flex; flex: none; }
+  .tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--z-screen); display: grid; grid-auto-flow: column; grid-auto-columns: 1fr;
+    height: var(--tabbar-h); padding-bottom: env(safe-area-inset-bottom); border-top: 1px solid var(--border); background: var(--surface-1); }
+  .tabbar button { position: relative; display: grid; place-items: center; align-content: center; gap: 3px; height: 56px; border: 0; border-radius: 0;
+    background: none; color: var(--fg-muted); font-size: 11px; font-weight: 500; }
+  .tabbar button .icon { width: 24px; height: 24px; }
+  .tabbar button:hover { background: none; }
+  .tabbar button[aria-current="page"] { color: var(--accent-text); }
+  .app.phone .main > .bar > .acts { display: none; } /* the right column's toggle: no right column here */
+  .tabbar .badge { position: absolute; top: 4px; left: calc(50% + 6px); background: var(--accent); color: var(--accent-fg); }
+  .settings-screen { flex-direction: column; bottom: var(--tabbar-h); }
+  .settings-nav { width: auto; max-height: 40dvh; border-right: 0; border-bottom: 1px solid var(--border); }
+  /* Work: the chips pick the one column shown; a card is a full-width row */
+  .work .board { display: block; padding: 0 var(--sp-3) var(--sp-4); }
+  .work .col { min-width: 0; }
+  .work-filters input { width: auto; flex: 1; }
+  .work-chips { display: flex; gap: 6px; overflow-x: auto; padding: var(--sp-1) var(--sp-3) var(--sp-2); scrollbar-width: none; }
+  .work-chips::-webkit-scrollbar { display: none; }
+  .work-chips .chip { flex: none; height: 36px; min-height: 36px; padding: 0 14px; border: 1px solid var(--border); background: var(--surface-2); color: var(--fg); }
+  .work-chips .chip .n { font-family: var(--font-mono); opacity: .75; }
+  .work-chips .chip[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+  .work-chips .chip.need { border-color: var(--accent); color: var(--accent-text); }
+  .work-chips .chip.need[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); }
+  /* Factory: Needs you's list over its detail, the gate's and the journal's columns stacked */
+  .fac-inbox, .fac-gatev, .fac-gatev.rail, .fac-jr { grid-template-columns: minmax(0, 1fr); overflow: auto; }
+  .factory .fac-acts, .work .needs { flex-wrap: wrap; }
+  .work .needs .w { min-width: 0; }
+  .toasts { left: var(--sp-2); right: var(--sp-2); }
+}

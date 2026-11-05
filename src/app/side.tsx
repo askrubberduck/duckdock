@@ -19,6 +19,7 @@ import { IconButton, Resizer, Stat } from "./ui/ui.tsx";
 import { type Client, run } from "./modals.tsx";
 import type { FactoryCounts, FactoryView } from "./factory.tsx";
 import { lab } from "./models.tsx";
+import { isRemote } from "./tauri.ts";
 
 // A host's dot class and status word: the host switcher and the status bar.
 export const hostSt = (h: HostState) => {
@@ -91,10 +92,10 @@ export function Rename({ value, label, save, done }: { value: string; label: str
   );
 }
 
-export function TrustDot({ p, open }: { p: Project; open: () => void }) {
+export function TrustDot({ p, open }: { p: Project; open?: () => void }) {
   if (p.trustColor === "grey") return <span className="dot none" />; // nothing to trust; the slot keeps names aligned
   return <span className={trustDot(p.trustColor)} title={t("trust.dot", { tip: trustTip(p.trustColor), mode: t(`trust.mode.${p.trustMode}`) })}
-    onClick={(e) => (e.stopPropagation(), open())} />;
+    onClick={open && ((e) => (e.stopPropagation(), open()))} />;
 }
 
 type Placed = { h: HostState; p: Project; w: Workspace };
@@ -253,7 +254,7 @@ export function Sidebar({ behind, curH, curHost, otherN, here, needs, others, co
         {here && here.h.name === curHost
           ? <IconButton icon="plus" label={t("side.newWsTip")} disabled={!here.h.connected || !canAddWs(here.h, here.p)}
               onClick={() => quickWs(here.h.name, here.p)} />
-          : <IconButton icon="plus" label={`${t("side.addProjectTip")} (${kbd("O")})`} onClick={() => addProject()} />}
+          : !isRemote && <IconButton icon="plus" label={`${t("side.addProjectTip")} (${kbd("O")})`} onClick={() => addProject()} />}
       </div>
       <div className={`side-list${over !== null ? " dragging" : ""}`} onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && over && setOver("")}>
         {/* every project's and host's work, above them all */}
@@ -334,7 +335,7 @@ export function Sidebar({ behind, curH, curHost, otherN, here, needs, others, co
             onDragOver={(e) => over !== null && (e.preventDefault(), over !== "new" && setOver("new"))}
             onDrop={(e) => (e.preventDefault(), newGroup(e.dataTransfer.getData(DND) || undefined), setOver(null))}><Icon name="plus" size={12} /> {t("side.groupName")}</button>
         )}
-        <div className="sec-h">{t("side.projects")}<IconButton icon="plus" className="reveal" label={`${t("side.addProjectTip")} (${kbd("O")})`} onClick={() => addProject()} /></div>
+        <div className="sec-h">{t("side.projects")}{!isRemote && <IconButton icon="plus" className="reveal" label={`${t("side.addProjectTip")} (${kbd("O")})`} onClick={() => addProject()} />}</div>
         {side.map((g) => {
           const all = groupWss(g), live = projWss(g), archived = all.filter((x) => x.w.archivedAt), pid = `p${g.key}`;
           const { h: h0, p: p0 } = g.on[0]!;
@@ -344,7 +345,7 @@ export function Sidebar({ behind, curH, curHost, otherN, here, needs, others, co
               <div className={`proj-name${g.on.some(({ h, p }) => key(h.name, p.id) === projSel) ? " sel" : ""}`} title={g.on.map(({ h, p }) => `${h.name}:${p.path}`).join("\n")}
                 draggable={renaming !== pid} onDragStart={(e) => ((e.dataTransfer.effectAllowed = "move"), e.dataTransfer.setData("text/x-dd-project", g.key), setDragP({ k: g.key }))} onDragEnd={() => setDragP(null)}
                 {...menuOn(() => groupMenu(g))} onClick={() => !all.length && pickProject(h0.name, p0.id)} {...(!all.length && pressKeys(() => pickProject(h0.name, p0.id)))}>
-                <TrustDot p={p0} open={() => projectSettings(h0.name, p0)} />
+                <TrustDot p={p0} open={isRemote ? undefined : () => projectSettings(h0.name, p0)} />
                 {renaming === pid ? <Rename value={g.name} label={t("rename.project")} done={() => setRenaming(null)}
                   save={(v) => Promise.all(g.on.filter((x) => x.h.connected).map(({ h, p }) => call(h.name, "project.rename", { id: p.id, name: v })))} />
                   : <span className="name" onDoubleClick={(e) => (e.stopPropagation(), g.on.some((x) => x.h.connected) && setRenaming(pid))}>{g.name}</span>}

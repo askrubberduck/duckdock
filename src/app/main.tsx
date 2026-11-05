@@ -48,6 +48,7 @@ import { Work } from "./work.tsx";
 import { type Enqueue, Factory, type FactoryCounts, type FactoryView } from "./factory.tsx";
 import { workCards } from "../client/work.ts";
 import { hostSt, MarkGlyph, Rename, type SideActions, Sidebar, TrustDot, WsPeek } from "./side.tsx";
+import { type PhoneTab, PhoneTabs, usePhone } from "./phone.tsx";
 
 // The desktop app draws in its title bar (tauri.conf.json titleBarStyle Overlay): style.css makes room for the window buttons
 if (tauri) {
@@ -91,6 +92,10 @@ interface Tab { id: number; k: Key | null; host: string; title: Msg; argv: strin
 // A keyboard command: key is e.key with ⌘ (an upper-case letter means ⌘⇧). bare: a key without ⌘, shown as is (its
 // own handler takes it). off: not applicable now. The palette's actions and the keymap both list this table.
 interface Cmd { id: string; key?: string; bare?: string; label: string; run: () => void; off?: boolean; keywords?: string }
+// On a paired device (serve --remote, REMOTE_METHODS) what it may not do is never offered: terminals and the agent's own
+// CLI, hosts and projects, installs, removal, the editor, forks, handoffs, review, model and plan switches.
+const REMOTE_OFF = new Set(["createFrom", "hosts", "addProject", "editor", "native", "shell", "run", "review", "dock", "remove", "remote", "import", "addHost", "handoff", "fork", "plan", "effort", "labs"]);
+const remoteCut = (cs: Cmd[]) => (isRemote ? cs.map((c) => (REMOTE_OFF.has(c.id) ? { ...c, off: true } : c)) : cs);
 
 const ok = (text: string) => notify(text, "ok"); // a success toast (green)
 // A done-at-once action's toast with Undo, in place of a confirm: notice id -> its undo.
@@ -192,6 +197,9 @@ function App({ client }: { client: Client }) {
   const [unfold, setUnfold] = useState(false);
   useEffect(() => setUnfold(false), [narrow]);
   const folded = narrow && !unfold;
+  // A phone (phone.tsx): the sidebar's list or the open chat, one at a time; a pick opens the chat.
+  const phone = usePhone();
+  const [pane, setPane] = useState<"list" | "main">("list");
   const rightOpen = !folded && prefs().sideOpen; // the right column shows (dock.tsx Side)
   const toggleSide = () => narrow ? (setUnfold(!rightOpen), setPrefs({ sideOpen: true })) : setPrefs({ sideOpen: !rightOpen });
   const [tick, setTick] = useState(0);
@@ -312,6 +320,7 @@ function App({ client }: { client: Client }) {
   function pickWs(host: string, wsId: string) {
     const k = key(host, wsId);
     leaveWork();
+    setPane("main");
     setWsSel(k);
     setProjSel(null);
     resetComposer();
@@ -326,6 +335,7 @@ function App({ client }: { client: Client }) {
   }
   function pickChat(host: string, s: Session) {
     leaveWork();
+    setPane("main");
     setWsSel(key(host, s.workspace.id));
     setProjSel(null);
     resetComposer();
@@ -785,6 +795,7 @@ function App({ client }: { client: Client }) {
   }
   function pickProject(host: string, id: string) {
     leaveWork();
+    setPane("main");
     setPrefs({ host });
     setProjSel(key(host, id));
     resetComposer();
@@ -799,7 +810,7 @@ function App({ client }: { client: Client }) {
   const addHost = () => setOverlay({ k: "host" });
 
   const here = wsRow && project ? { h: wsRow.host, p: project } : bare; // the project ⌘⇧N adds to
-  const cmds: Cmd[] = [
+  const cmds: Cmd[] = remoteCut([
     { id: "palette", key: "k", label: t("cmd.palette"), run: () => setOverlay({ k: "palette", q: "" }) },
     { id: "newChat", key: "n", label: t("cmd.newChat"), run: newChat, off: !wsRow },
     { id: "newWs", key: "N", label: t("cmd.newWs"), run: () => here && quickWs(here.h.name, here.p), off: !here || !canAddWs(here.h, here.p) },
@@ -841,7 +852,7 @@ function App({ client }: { client: Client }) {
     { id: "plan", bare: `${SHIFT}Tab`, label: t("cmd.plan"), run: () => (composing ? setPlan(newPlan ? "off" : "on") : chatPlan(!cur?.session.plan)),
       off: !(composing ? PLAN_AGENTS.includes(agent) : cur && PLAN_AGENTS.includes(cur.session.agent)), keywords: "plan mode" },
     { id: "effort", key: "?", label: t("cmd.cycleEffort"), run: cycleEffort, off: !wsRow || (!composing && !cur) },
-  ];
+  ]);
   const cmd = (id: string) => cmds.find((c) => c.id === id)!;
   const projOrder = prefs().projOrder ?? [], projAt = (k: string) => projOrder.indexOf(k) + 1 || projOrder.length + 1;
   const side = groups(state.hosts, curHost).sort((a, b) => projAt(a.key) - projAt(b.key)), needs = needsYou(state.hosts, curHost);
@@ -965,9 +976,9 @@ function App({ client }: { client: Client }) {
         end: !h.connected && <button className="sm" onClick={() => run(client.reconnectHost(h.name))}>{t("menu.reconnect")}</button>,
       };
     }),
-    null,
-    ...(curH ? [{ label: t("side.hostActions", { host: curHost }), sub: hostMenu(curH) }] : []),
-    { label: t("cmd.addHost"), glyph: <Icon name="plus" />, act: addHost },
+    ...(isRemote ? [] : [null,
+      ...(curH ? [{ label: t("side.hostActions", { host: curHost }), sub: hostMenu(curH) }] : []),
+      { label: t("cmd.addHost"), glyph: <Icon name="plus" />, act: addHost }]),
   ];
   // The status bar's summary: every host › project › workspace with its most urgent chat's mark. A host switches there
   // (a down one's Reconnect), a project opens, a workspace opens that chat (none: the workspace).
@@ -1012,9 +1023,9 @@ function App({ client }: { client: Client }) {
       { label: t("menu.newWs"), kbd: kbd("N"), disabled: !add, act: () => quickWs(h.name, p) },
       { label: t("menu.newWsDetails"), disabled: !add, act: () => createFrom(h.name, p) },
       null,
-      { label: t("menu.openEditor"), act: () => openEditor(h.name, p.path) },
+      ...(isRemote ? [] : [{ label: t("menu.openEditor"), act: () => openEditor(h.name, p.path) }]),
       { label: t("menu.copyPath"), hint: p.path, act: () => copy(`${h.name}:${p.path}`) },
-      null,
+      ...(isRemote ? [] : [null,
       { label: t("menu.trust"), disabled: !h.connected, sub: (["ask", "trusted", "unsafe"] as const).map((m) => ({
         label: t(`trust.mode.${m}`), checked: p.trustMode === m,
         // trusted applies later edits unseen: confirm it like the TUI does
@@ -1022,7 +1033,7 @@ function App({ client }: { client: Client }) {
       })) },
       { label: t("menu.projectSettings"), act: () => projectSettings(h.name, p) },
       null,
-      { label: t("side.removeProject"), danger: true, act: () => removeProject(h, p) },
+      { label: t("side.removeProject"), danger: true, act: () => removeProject(h, p) }]),
     ];
   };
   const removeProject = (h: HostState, p: Project) => {
@@ -1056,7 +1067,7 @@ function App({ client }: { client: Client }) {
   };
   const groupMenu = (g: Group): MenuItems => {
     const on = everywhere(state.hosts, g).on, missing = state.hosts.filter((h) => h.connected && !on.some((x) => x.h.name === h.name));
-    const add = { label: t("side.addToHost"), disabled: !missing.length, sub: missing.map((h) => ({ label: h.name, act: () => addTo(g, h.name) })) };
+    const add = { label: t("side.addToHost"), disabled: isRemote || !missing.length, sub: missing.map((h) => ({ label: h.name, act: () => addTo(g, h.name) })) };
     const rename = { label: t("menu.rename"), disabled: !g.on.some((x) => x.h.connected), act: () => setRenaming(`p${g.key}`) };
     if (g.on.length === 1) {
       const items = projectMenu(g.on[0]!.h, g.on[0]!.p), i = items.indexOf(null);
@@ -1069,11 +1080,10 @@ function App({ client }: { client: Client }) {
       add,
       rename,
       // settings and remove per host up here too, not only in the host's submenu
-      ...g.on.map(({ h, p }) => ({ label: t("menu.projectSettingsOn", { host: onName(g, h, p) }), act: () => projectSettings(h.name, p) })),
+      ...(isRemote ? [] : g.on.map(({ h, p }) => ({ label: t("menu.projectSettingsOn", { host: onName(g, h, p) }), act: () => projectSettings(h.name, p) }))),
       null,
       ...g.on.map(({ h, p }) => ({ label: onName(g, h, p), sub: projectMenu(h, p) })),
-      null,
-      ...g.on.map(({ h, p }) => ({ label: t("side.removeProjectFrom", { host: onName(g, h, p) }), danger: true, act: () => removeProject(h, p) })),
+      ...(isRemote ? [] : [null, ...g.on.map(({ h, p }) => ({ label: t("side.removeProjectFrom", { host: onName(g, h, p) }), danger: true, act: () => removeProject(h, p) }))]),
     ];
   };
   // A dirty tree is saved to a checkpoint either way.
@@ -1123,7 +1133,7 @@ function App({ client }: { client: Client }) {
     const to = state.hosts.filter((x) => x.connected && x.name !== h.name);
     return [
       ...(w.archivedAt ? [] : shelfItems(key(h.name, w.id))),
-      ...(w.mode === "worktree" && !w.archivedAt && to.length
+      ...(w.mode === "worktree" && !w.archivedAt && to.length && !isRemote
         ? [{ label: t("move.menu"), disabled: !h.connected, sub: to.map((x) => ({ label: x.name, act: () => setOverlay({ k: "move", host: h.name, ws: w, to: x.name }) })) }] : []),
       ...(w.mode !== "worktree" ? [] : w.archivedAt ? [{ label: t("side.restore"), disabled: !h.connected, act: () => restoreWs(h, w) }]
         : [{ label: t("cmd.archive"), kbd: kbd("A"), disabled: !h.connected, act: () => archiveWs(h, w) }]),
@@ -1132,6 +1142,15 @@ function App({ client }: { client: Client }) {
   const wsMenu = (h: HostState, w: HostState["workspaces"][number]): MenuItems => {
     const ss = rows().filter((r) => r.host.name === h.name && r.session.workspace.id === w.id);
     // the sidebar row's and the header's (by the crumb): one list, frequent first, Remove last
+    if (isRemote) return [
+      { label: t("cmd.newChat"), disabled: !h.connected, act: () => (pickWs(h.name, w.id), setCompose(true)) },
+      { label: t("menu.showChanges"), act: () => (pickWs(h.name, w.id), showChanges()) },
+      null,
+      { label: t("menu.rename"), disabled: !h.connected, act: () => setRenaming(`w${key(h.name, w.id)}`) },
+      ...(w.branch ? [{ label: t("menu.copyBranch"), hint: w.branch, act: () => copy(w.branch!) }] : []),
+      null,
+      ...placeItems(h, w),
+    ];
     return [
       { label: t("cmd.newChat"), kbd: kbd("n"), disabled: !h.connected, act: () => (pickWs(h.name, w.id), setCompose(true)) },
       { label: t("cmd.shell"), kbd: kbd("t"), disabled: !h.connected, act: () => (pickWs(h.name, w.id), dock.add({ host: h.name, id: w.id, dir: w.dir })) },
@@ -1160,7 +1179,14 @@ function App({ client }: { client: Client }) {
   const unpeek = () => (clearTimeout(peekTimer.current), setCard(null));
   const peekAt = card && state.hosts.flatMap((h) => h.workspaces.map((w) => ({ h, w }))).find((x) => key(x.h.name, x.w.id) === card.k);
   // A chat tab's: what acts on this chat only (the workspace's are by the crumb).
-  const chatMenu = (r: Row): MenuItems => [
+  const chatMenu = (r: Row): MenuItems => isRemote ? [
+    { label: t("cmd.interrupt"), disabled: !canInterrupt(r.key, r.session.status), act: () => interrupt(r) },
+    { label: t("ctx.compact"), disabled: !r.host.connected || busy(r), act: () => run(call(r.host.name, "session.compact", { session: r.session.id })) },
+    null,
+    { label: t(pinnedChat(r.key) ? "menu.unpin" : "menu.pin"), act: () => pinChat(r.key) },
+    { label: t("menu.rename"), disabled: !r.host.connected, act: () => setRenaming(`c${r.key}`) },
+    { label: t("menu.copyId"), act: () => copy(r.session.id) },
+  ] : [
     { label: t("cmd.interrupt"), kbd: kbd("."), disabled: !canInterrupt(r.key, r.session.status), act: () => interrupt(r) },
     { label: t("cmd.handoff"), disabled: busy(r), hint: busy(r) ? t("handoff.busy") : undefined, act: () => continueWith(r) },
     ...(r.session.reviewOf ? [] : [{ label: t("review.action"), title: t("review.tip"), disabled: !r.host.connected, act: () => review(r.host.name, r.session.workspace.id, r.session.id) }]),
@@ -1233,8 +1259,8 @@ function App({ client }: { client: Client }) {
   const sendWarn = missing && !bang && wsRow && sendAgent && (
     <div className="banner warn agent-missing" role="alert">
       <span className="grow">{t("chat.agentMissing", { agent: sendAgent, host: wsRow.host.name })}</span>
-      {installable(sendAgent) && <button onClick={() => install(wsRow.host.name, sendAgent)}>{t("install.button")}</button>}
-      <button className="link" onClick={() => settings("agents", { host: wsRow.host.name, agent: sendAgent })}>{t("chat.agentSettings")}</button>
+      {installable(sendAgent) && !isRemote && <button onClick={() => install(wsRow.host.name, sendAgent)}>{t("install.button")}</button>}
+      {!isRemote && <button className="link" onClick={() => settings("agents", { host: wsRow.host.name, agent: sendAgent })}>{t("chat.agentSettings")}</button>}
     </div>
   );
   // What both composers share; why: a refused Send's reason under it (a missing agent has the banner above).
@@ -1247,10 +1273,11 @@ function App({ client }: { client: Client }) {
       onKey={(e) => PLAN_AGENTS.includes(agent) && planKey(e, () => setPlan(newPlan ? "off" : "on"))}
       note={!prefs().bypassNoted && (perm || defPerm) === "bypass" && <div className="small bypass-note">{t("chat.bypassFirst")}</div>}
       chips={<>
-        <PermChip value={perm} set={setPerm} def={defPerm} prefix={t("common.permission")} />
+        {!isRemote && <PermChip value={perm} set={setPerm} def={defPerm} prefix={t("common.permission")} />}
         <span className="dim small hint">{t(cur ? "chat.composeHintBack" : "chat.composeHint")}</span>
       </>}
-      model={<>
+      // a paired device: the project's agent, model and permission, no agent options (serve --remote refuses them)
+      model={isRemote ? undefined : <>
         <ModelMenu call={call} host={wsRow!.host.name} project={project?.id} value={pickSel} set={setSel} editLoadout={() => settings("models")}
           options={pickOpts} setOption={(id, v) => { const { [id]: _, ...rest } = pickOpts; setNewOpts({ key: optsKey, v: v === null ? rest : { ...rest, [id]: v } }); }} openAgent={(a) => settings("agents", { host: wsRow!.host.name, agent: a })} />
         <ContextChip client={client} host={wsRow!.host.name} agent={pickSel.agent} open={overlay?.k === "usage"} setOpen={(o) => setOverlay(o ? { k: "usage" } : null)} keyHint={kbd("u")!}
@@ -1259,7 +1286,7 @@ function App({ client }: { client: Client }) {
   ) : cur ? (
     <Composer {...composer} rows={3} placeholder={pending ? t("chat.approvalPlaceholder") : cur.session.plan ? t("chat.planPlaceholder", { agent: cur.session.agent }) : t("chat.placeholder")}
       mode={bang ? "shell" : cur.session.plan ? "plan" : undefined}
-      plan={PLAN_AGENTS.includes(cur.session.agent) ? { on: !!cur.session.plan, set: chatPlan } : undefined}
+      plan={PLAN_AGENTS.includes(cur.session.agent) && !isRemote ? { on: !!cur.session.plan, set: chatPlan } : undefined}
       strip={<RunningStrip client={client} host={cur.host.name} session={cur.session} events={events} />}
       onKey={(e) => {
         if (e.key === "Escape" && (pending || held)) return (e.currentTarget.blur(), true); // y / n / a answer from outside the text
@@ -1269,7 +1296,7 @@ function App({ client }: { client: Client }) {
       chips={<>
         {bang && <span className="small hint shell-hint">{t("shell.mode")}</span>}
       </>}
-      model={<>
+      model={isRemote ? undefined : <>
         <ModelMenu call={call} host={cur.host.name} project={project?.id} fixed={cur.session.agent} value={chatSel(cur)} set={(m) => switchModel(cur, m)}
           busy={busy(cur) ? t("handoff.busy") : undefined} handoff={handoffReq?.k === cur.key ? handoffReq.n : undefined}
           editLoadout={() => settings("models")} openAgent={(a) => settings("agents", { host: cur.host.name, agent: a })} note={noted === cur.key ? t("models.nextTurn") : undefined}
@@ -1281,6 +1308,9 @@ function App({ client }: { client: Client }) {
       stop={canInterrupt(cur.key, cur.session.status) && !text.trim() && !att.atts.length
         && <button className="sm icon-only" title={`${t("cmd.interrupt")} (${kbd(".")})`} aria-label={t("cmd.interrupt")} onClick={() => interrupt()}><Icon name="stop" size={12} /></button>} />
   ) : null;
+  // The phone's tabs are the overlays: Factory's Needs you and line, Work; Chats is none, at the list.
+  const phoneTab: PhoneTab = overlay?.k === "factory" ? (overlay.fv === "needs" ? "needs" : "factory") : overlay?.k === "work" ? "work" : "chats";
+  const goTab = (x: PhoneTab) => x === "chats" ? (setOverlay(null), setPane("list")) : x === "work" ? setOverlay({ k: "work" }) : openFactory(x === "needs" ? "needs" : "line");
   const sideActions: SideActions = {
     call, hostItems, settings: () => settings(), palette: (q) => setOverlay({ k: "palette", q }), addProject: () => addProject(), quickWs, canAddWs, addable, newWs,
     pickChat, pickWs, pickProject, projectSettings, setRenaming, waitingLine, menuOn, dots, wsMenu, groupMenu, userGroupMenu, editGroup, newGroup, putWs, wsAt, projWss,
@@ -1290,17 +1320,18 @@ function App({ client }: { client: Client }) {
   };
 
   return (
-    <div className={`app${working || overlay?.k === "report" || overlay?.k === "factory" ? " on-work" : ""}`}>
+    <div className={`app${working || overlay?.k === "report" || overlay?.k === "factory" ? " on-work" : ""}${phone ? ` phone pane-${pane}` : ""}`}>
       <Sidebar behind={behind} curH={curH} curHost={curHost} otherN={otherN} here={here} needs={needs} others={others} connecting={connecting} pinned={pinned} ugs={ugs}
         isLive={isLive} side={side} wsKey={wsKey} projSel={projSel} flash={flash} renaming={renaming} card={card} a={sideActions} />
 
       <main className="main" inert={behind}>
         <div className="bar" data-tauri-drag-region>
+          {phone && <IconButton icon="arrowLeft" className="phone-back" label={t("phone.back")} onClick={() => setPane("list")} />}
           {wsRow && !(activeTab && !activeTab.k) && ( // a host's tab (login, install) is no workspace's
             // the crumb names the workspace; its ⋯ (and a right-click on it) is the workspace's menu, the sidebar row's
             <>
               <span className="crumb" title={`${wsRow.host.name} · ${wsRow.ws.dir}`} {...menuOn(() => wsMenu(wsRow.host, wsRow.ws))}>
-                {project && <TrustDot p={project} open={() => projectSettings(wsRow.host.name, project)} />}
+                {project && <TrustDot p={project} open={isRemote ? undefined : () => projectSettings(wsRow.host.name, project)} />}
                 <span className="tt">{wsLabel(wsRow.ws) === project?.name ? project.name : `${project?.name ?? "?"} / ${wsLabel(wsRow.ws)}`}</span>
                 {wsRow.ws.review && (() => {
                   const v = wsRow.ws.review, s = rows().find((r) => r.host.name === wsRow.host.name && r.session.id === v.session);
@@ -1327,7 +1358,7 @@ function App({ client }: { client: Client }) {
               return (
                 // a mark's glyph only when there is one (an idle tab keeps no slot); working is the underline's sweep instead.
                 // close: remove() asks first; Delete on the tab does the same. A pinned tab has neither, only its menu's.
-                <Tab key={c.key} on={on} close={c.host.connected && !pin ? () => remove(c) : undefined} closeLabel={t("cmd.removeChat")} extra={<MenuButton className="x more" label={`${t("menu.more")}: ${title}`} items={() => chatMenu(c)}><Icon name="more" /></MenuButton>} onDoubleClick={() => c.host.connected && setRenaming(`c${c.key}`)}
+                <Tab key={c.key} on={on} close={c.host.connected && !pin && !isRemote ? () => remove(c) : undefined} closeLabel={t("cmd.removeChat")} extra={<MenuButton className="x more" label={`${t("menu.more")}: ${title}`} items={() => chatMenu(c)}><Icon name="more" /></MenuButton>} onDoubleClick={() => c.host.connected && setRenaming(`c${c.key}`)}
                   className={`chat-tab st-${c.session.status}${m ? ` mk-${m}` : ""}${dragChat?.to === c.key && dragChat.k !== c.key ? (dragChat.after ? " drop-r" : " drop-l") : ""}`}
                   title={`${title}\n${c.session.agent} · ${t(`status.${c.session.status}`)} ·${ago(Date.now() - lastActive(c.host.name, c.session))}\n${t("rename.tip")}`}
                   draggable onDragStart={(e) => ((e.dataTransfer.effectAllowed = "move"), e.dataTransfer.setData("text/x-dd-chat", c.key), setDragChat({ k: c.key }))}
@@ -1339,7 +1370,7 @@ function App({ client }: { client: Client }) {
                   }}
                   onDrop={(e) => (e.preventDefault(), dropChat())} onDragEnd={() => setDragChat(null)}
                   onClick={() => pickChat(c.host.name, c.session)} {...menuOn(() => chatMenu(c))}
-                  onKeyDown={(e) => c.host.connected && !pin && (e.key === "Delete" || e.key === "Backspace") && (e.preventDefault(), remove(c))}>
+                  onKeyDown={(e) => c.host.connected && !pin && !isRemote && (e.key === "Delete" || e.key === "Backspace") && (e.preventDefault(), remove(c))}>
                   {pin && <Icon name="pin" size={12} />}{m && m !== "working" && <MarkGlyph m={m} />}<span className="tt">{title}</span>
                 </Tab>
               );
@@ -1347,14 +1378,14 @@ function App({ client }: { client: Client }) {
             {wsTabs.map((x) => <Tab key={x.id} on={view === `t${x.id}`} onClick={() => setView(`t${x.id}`)} close={() => closeTab(x.id)}>{t(...x.title)}</Tab>)}
           </Tabs>
           <button className={`new-chat${composing && view === "chat" ? " on" : ""}`} disabled={!wsRow} aria-label={t("cmd.newChat")} title={`${t("cmd.newChat")} (${kbd("n")})`} onClick={newChat}><Icon name="plus" /></button>
-          {wsRow && <ChatHistory key={wsKey} call={call} host={wsRow.host.name} ws={wsRow.ws.id} done={(s) => pickChat(wsRow.host.name, s)} />}
+          {wsRow && !isRemote && <ChatHistory key={wsKey} call={call} host={wsRow.host.name} ws={wsRow.ws.id} done={(s) => pickChat(wsRow.host.name, s)} />}
           </div>
           <div className="acts">
             {/* the right column (panel over dock) as one, ⌘D; ⌘J folds the dock */}
             <IconButton icon="panelRight" className={rightOpen ? "on" : ""} aria-pressed={rightOpen} disabled={!wsRow} label={t("bar.side")} onClick={toggleSide} />
           </div>
         </div>
-        {!client.connected() && <div className="banner warn flat">{t("bar.disconnected")}</div>}
+        {!client.connected() && <div className="banner warn flat" role="status"><span className="grow">{t("bar.disconnected")}</span>{isRemote && <button className="sm" onClick={() => void client.reconnect()}>{t("menu.reconnect")}</button>}</div>}
         {client.connected() && hostDown && (
           <div className="banner warn flat" role="status"><span className="grow">{t("chat.hostDown", { host: wsRow!.host.name })}</span><button className="sm" onClick={() => run(client.reconnectHost(wsRow!.host.name))}>{t("menu.reconnect")}</button></div>
         )}
@@ -1378,7 +1409,7 @@ function App({ client }: { client: Client }) {
         ) : cur ? (
           <Boundary key={cur.key}>
             <HostDown.Provider value={hostDown}><LinkHost.Provider value={cur.host.name}><OpenEvent.Provider value={(seq) => void run(openEvent(seq))}><ReviewAct.Provider value={{ open: (path) => showChanges(path), dismiss: (finding, reason) => run(call(cur.host.name, "workspace.review_dismiss", { session: cur.session.id, finding, reason })) }}><Deliver.Provider value={{ keyed: held?.id, act: (id, deliver) => void run(call(cur.host.name, "session.deliver", { session: cur.session.id, id, deliver })) }}><Chat key={cur.key} k={cur.key} lane={lane ? laneFeed(lane, events) : undefined} events={events} agent={cur.session.agent} status={cur.session.status} ws={wsLabel(wsRow!.ws)} dir={tilde(cur.host.name, cur.session.workspace.dir)} approve={answer} changes={() => showChanges()}
-              link={chatLink} from={cur.session.handoffFrom} fork={forkAt(cur)} retry={retry || undefined} image={(id) => call(cur.host.name, "session.image", { session: cur.session.id, id })} strip={pending?.id} hidden={!!overlay && overlay.k !== "usage"}
+              link={chatLink} from={cur.session.handoffFrom} fork={isRemote ? undefined : forkAt(cur)} retry={retry || undefined} image={(id) => call(cur.host.name, "session.image", { session: cur.session.id, id })} strip={pending?.id} hidden={!!overlay && overlay.k !== "usage"}
               asking={cur.session.asking} answerAsk={(text) => { // the card's the call itself (refused: its text stays), the error shown aside
                 const a = cur.session.asking ? call(cur.host.name, "factory.answer", { project: cur.session.asking.project, key: cur.session.asking.key, text }) : Promise.reject(new Error(t("factory.answerGone")));
                 void run(a);
@@ -1401,11 +1432,11 @@ function App({ client }: { client: Client }) {
                 </div>
               </>
             ) : connecting ? <p className="dim">{t("side.connectingTo", { host: curHost })}</p> : noProjects ? <p>{t("empty.noProjects")}</p> : <p className="dim">{t("chat.pick")}</p>}
-            {!bare && <div className="actions">
+            {!bare && !isRemote && <div className="actions">
               <button className="primary" autoFocus={noProjects} onClick={() => addProject("local")}>{t("empty.addLocal")} <kbd>{kbd("O")}</kbd></button>
               <button onClick={addHost}>{t("cmd.addHost")}</button>
             </div>}
-            {noProjects && localSt && !AGENTS.some((a) => localSt.tools[a]) && (
+            {noProjects && localSt && !isRemote && !AGENTS.some((a) => localSt.tools[a]) && (
               <p className="dim agents-none">{t("empty.noAgents")} <button className="link" onClick={() => settings("agents", { host: "local" })}>{t("chat.agentSettings")}</button></p>
             )}
             <p className="dim">{t("empty.paletteHint")}</p>
@@ -1476,6 +1507,7 @@ function App({ client }: { client: Client }) {
           <button className="ghost sbtn" onClick={cmd("palette").run}><kbd>{kbd("k")}</kbd>{t("sbar.commands")}</button>
         </span>
       </footer>
+      {phone && <PhoneTabs on={phoneTab} go={goTab} needs={facN.needs} factory={lab("factory")} />}
       {ctx && <Menu anchor={ctx.at} items={ctx.items} close={() => setCtx(null)} />}
       {card && peekAt && <WsPeek h={peekAt.h} w={peekAt.w} pr={prFor(peekAt.h.name, peekAt.w)} at={card.at} close={unpeek} />}
       {overlay?.k === "palette" && (

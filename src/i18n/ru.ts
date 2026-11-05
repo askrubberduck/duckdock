@@ -1873,4 +1873,11 @@ export const ru: Record<keyof typeof en, string> = {
   "pair.offTitle": "Mac не отвечает",
   "pair.offNote": "duckdock на Mac не отвечает: он спит или serve --remote выключен. Попробуйте снова, когда он поднимется.",
   "pair.retry": "Попробовать снова",
+  "phone.tabs": "Экраны",
+  "phone.tab.needs": "Нужны вы",
+  "phone.tab.factory": "Фабрика",
+  "phone.tab.work": "Работа",
+  "phone.tab.chats": "Чаты",
+  "phone.back": "К чатам",
+  "phone.cols": "Колонки",
 };
