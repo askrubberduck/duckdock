@@ -1,4 +1,5 @@
-// Client state shared by the TUI and serve (for the app) on this machine: seen marks, drafts, pins and groups, in
+// Client state shared by the TUI and serve (for the app) on this machine: seen marks, drafts, pins, groups and the
+// app's chat tab order and pins, in
 // CONFIG/state.db (mock: a temp dir of the run's own). TUIs and the app's pages send their journal's batches
 // (journal.ts; the app's through serve); readers poll data_version and read a full snapshot. Rollback journal + synchronous=FULL: a committed
 // write survives a process crash (power loss may cost the last one). A batch is one BEGIN IMMEDIATE transaction;
@@ -56,6 +57,8 @@ export function openState(dir = process.env.DUCKDOCK_MOCK ? mkdtempSync(join(tmp
     // One place per workspace by its key.
     db.run(`CREATE TABLE IF NOT EXISTS placement (key TEXT PRIMARY KEY, kind TEXT NOT NULL CHECK (kind IN ('pin', 'group')),
       group_id TEXT REFERENCES groups (id), ord INTEGER NOT NULL, CHECK ((kind = 'pin') = (group_id IS NULL)))`);
+    db.run("CREATE TABLE IF NOT EXISTS chat_order (ws TEXT PRIMARY KEY, keys TEXT NOT NULL)"); // keys: a JSON array
+    db.run("CREATE TABLE IF NOT EXISTS chat_pins (key TEXT PRIMARY KEY)");
     if (!v) (setMeta("schema", String(SCHEMA)), setMeta("db_id", newId()));
     return false;
   }).immediate());
@@ -113,6 +116,9 @@ export function openState(dir = process.env.DUCKDOCK_MOCK ? mkdtempSync(join(tmp
       }
       case "group.delete": return void (db.run("DELETE FROM placement WHERE group_id = ?", [op.id]), db.run("DELETE FROM groups WHERE id = ?", [op.id]));
       case "lost.dismiss": return db.run("DELETE FROM lost WHERE id = ?", [op.id]);
+      case "chat.order":
+        return op.keys.length ? db.run("INSERT OR REPLACE INTO chat_order VALUES (?, ?)", [op.ws, JSON.stringify(op.keys)]) : db.run("DELETE FROM chat_order WHERE ws = ?", [op.ws]);
+      case "chat.pin": return op.on ? db.run("INSERT OR IGNORE INTO chat_pins VALUES (?)", [op.key]) : db.run("DELETE FROM chat_pins WHERE key = ?", [op.key]);
     }
   }
 
@@ -149,7 +155,11 @@ export function openState(dir = process.env.DUCKDOCK_MOCK ? mkdtempSync(join(tmp
       drafts: Object.fromEntries(db.query<{ key: string; text: string; rev: number }, []>("SELECT key, text, rev FROM drafts").all()
         .map((r) => [r.key, { text: r.text, rev: r.rev }])),
       lost: db.query<{ id: number; key: string }, []>("SELECT id, key FROM lost ORDER BY id").all(),
-      shelf: { groups, pins },
+      shelf: {
+        groups, pins,
+        chatOrder: Object.fromEntries(db.query<{ ws: string; keys: string }, []>("SELECT ws, keys FROM chat_order ORDER BY ws").all().map((r) => [r.ws, JSON.parse(r.keys)])),
+        chatPins: db.query<{ key: string }, []>("SELECT key FROM chat_pins ORDER BY rowid").all().map((r) => r.key),
+      },
     };
   }).deferred();
   // fn(snapshot) on every change, whoever made it, polling every ms; a failed read (BUSY) is tried again next tick.

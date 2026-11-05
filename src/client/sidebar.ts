@@ -87,21 +87,24 @@ export function addToHost(call: Client["call"], g: Group, host: string): Promise
   return src ? call(host, "project.clone", { url: src.origin!, path: cloneDir(src.name) }) : null;
 }
 
-// The user's groups and pins (app prefs, global across hosts): members are "host/workspaceId" keys. A workspace sits
-// in one place: pinned, one group, or (in neither) its project.
+// The user's groups and pins (state.db, global across hosts): members are "host/workspaceId" keys. A workspace sits
+// in one place: pinned, one group, or (in neither) its project. chatOrder: "host/workspaceId" -> its chat keys as
+// dragged in the app's tab bar (new chats go last); chatPins: pinned chats' keys, first in their tab bar.
 export interface UserGroup { id: string; name: string; color: number; members: string[]; collapsed?: boolean } // color: --tag-1…6
-export interface Shelf { groups: UserGroup[]; pins: string[] }
+export interface Shelf { groups: UserGroup[]; pins: string[]; chatOrder: Record<string, string[]>; chatPins: string[] }
 export type Place = "pin" | string | null; // a group's id; null: its project
 export const placeOf = (s: Shelf, k: string): Place => (s.pins.includes(k) ? "pin" : s.groups.find((g) => g.members.includes(k))?.id ?? null);
 // k moved to one place, out of every other (a drop, Pin, Add to group, back to its project); at: its index there,
 // else the end.
 const put = (ms: string[], k: string, here: boolean, at?: number) => (ms = ms.filter((m) => m !== k), here ? ms.toSpliced(at ?? ms.length, 0, k) : ms);
 export const place = (s: Shelf, k: string, to: Place, at?: number): Shelf => ({
+  ...s,
   groups: s.groups.map((g) => ({ ...g, members: put(g.members, k, g.id === to, at) })),
   pins: put(s.pins, k, to === "pin", at),
 });
 // A move to another host keeps the workspace's place under its new key.
 export const rekey = (s: Shelf, from: string, to: string): Shelf => ({
+  ...s,
   groups: s.groups.map((g) => ({ ...g, members: g.members.map((m) => (m === from ? to : m)) })),
   pins: s.pins.map((m) => (m === from ? to : m)),
 });
@@ -117,7 +120,7 @@ export function prune(s: Shelf, hosts: HostState[]): Shelf | null {
     const i = k.lastIndexOf("/"), h = hosts.find((x) => x.name === k.slice(0, i));
     return !h?.connected || h.workspaces.some((w) => w.id === k.slice(i + 1));
   };
-  const n = { groups: s.groups.map((g) => ({ ...g, members: g.members.filter(keep) })), pins: s.pins.filter(keep) };
+  const n = { ...s, groups: s.groups.map((g) => ({ ...g, members: g.members.filter(keep) })), pins: s.pins.filter(keep) };
   return n.pins.length < s.pins.length || n.groups.some((g, i) => g.members.length < s.groups[i]!.members.length) ? n : null;
 }
 // A group's live members on host, and how many live ones are on other hosts.

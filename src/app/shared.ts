@@ -1,4 +1,4 @@
-// The app's seen marks, drafts and shelf (groups and pins) in serve's state.db (client/state.ts), shared with the
+// The app's seen marks, drafts and shelf (groups, pins, chat tab order and pins) in serve's state.db (client/state.ts), shared with the
 // TUIs. Shown: serve's snapshot with this page's ops not yet answered over it. They wait in a journal of the page's own
 // (journal.ts, as a TUI's: fresh id, seqs the store's high-water drops when resent after a lost reply), in memory, one
 // batch in flight while connected. A reload drops them but the open draft's: its copy (keepCopy) comes back over the
@@ -23,7 +23,7 @@ let snap: Snapshot | undefined;
 // Drafts shown from this page's edits until the store has them: the text and the rev it is typed over (the rev of the
 // text shown before, then of this page's last write of it), never a snapshot's rev whose text was not shown.
 const mine = new Map<string, { text: string; rev: number }>();
-let shown = { drafts: new Map<string, string>(), shelf: { groups: [], pins: [] } as Shelf, lost: [] as Snapshot["lost"] };
+let shown = { drafts: new Map<string, string>(), shelf: { groups: [], pins: [], chatOrder: {}, chatPins: [] } as Shelf, lost: [] as Snapshot["lost"] };
 // Each shown drafts map's snapshot revs: an edit's base is the rev of the text the composer rendered, not of a newer
 // snapshot it has not shown yet (renders lag show() by a frame).
 const revsOf = new WeakMap<Map<string, string>, Map<string, number>>();
@@ -44,7 +44,7 @@ function push(...ops: Op[]) {
   void flush();
 }
 function show() {
-  const at = snap ?? { drafts: {}, shelf: { groups: [], pins: [] }, lost: [] };
+  const at = snap ?? { drafts: {}, shelf: { groups: [], pins: [], chatOrder: {}, chatPins: [] }, lost: [] };
   const d = new Map(Object.entries(at.drafts).filter(([, x]) => x.text).map(([k, x]) => [k, x.text]));
   for (const [k, m] of mine) m.text ? d.set(k, m.text) : d.delete(k);
   const ops = jr.j.ops;

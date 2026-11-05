@@ -54,8 +54,6 @@ export interface Prefs {
   bypassNoted?: boolean; // the first chat's "runs in bypass" line was shown (main.tsx)
   dockHeight?: number; // px, dragged
   dockMin?: boolean; // the dock under the panel folded down to its tab row (dock.tsx)
-  chatOrder?: Record<string, string[]>; // "host/workspaceId" -> its chat keys as dragged in the tab bar; new chats go last
-  chatPins?: string[]; // pinned chats' keys: first in their tab bar, no close button
   projOrder?: string[]; // the sidebar's projects (sidebar.ts Group keys) as dragged; new projects go last
   diffStyle?: "unified" | "split"; // All changes (diff.tsx); absent: unified
   hostExpert?: boolean; // the host form's Expert switch (hostform.tsx), Add host's and Settings › Connection's

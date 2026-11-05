@@ -322,7 +322,7 @@ async function fakePage(apply: (b: Batch) => Promise<Reply>, connected = () => t
   const emit = async (u: object) => (fns.forEach((fn) => fn(u)), await Bun.sleep(10));
   return Object.assign(out, { sh, emit });
 }
-const snapshot = (dbId: string, drafts: Record<string, { text: string; rev: number }> = {}) => ({ dbId, seen: {}, drafts, lost: [], shelf: { groups: [], pins: [] } });
+const snapshot = (dbId: string, drafts: Record<string, { text: string; rev: number }> = {}) => ({ dbId, seen: {}, drafts, lost: [], shelf: { groups: [], pins: [], chatOrder: {}, chatPins: [] } });
 
 test("F10: a queued edit's base is the rev of the text shown when typed (one of its own writes' after), never a newer snapshot's not shown", async () => {
   const sent: Op[][] = [], replies: ((r: { revs: Record<string, number> }) => void)[] = [];
@@ -449,7 +449,7 @@ test("F8: the sidebar's pin button reads and toggles the shared shelf, not the p
   const sh = await import("./shared.ts");
   const fns: ((u: any) => void)[] = [];
   void sh.startShared({ on: (fn) => fns.push(fn), connected: () => false, stateApply: () => new Promise(() => {}) }, () => {});
-  const shelf = { groups: [{ id: "g", name: "G", color: 1, members: ["local/w8"] }], pins: ["local/w8"] };
+  const shelf = { groups: [{ id: "g", name: "G", color: 1, members: ["local/w8"] }], pins: ["local/w8"], chatOrder: {}, chatPins: [] };
   for (const u of [{ type: "state", state: 1, dbId: "f8" }, { type: "state", state: 1, dbId: "f8", snapshot: { ...snapshot("f8"), shelf } }]) fns.forEach((fn) => fn(u));
   await until(() => sh.on());
   // The sidebar's tree (as strip.test reads the strip's): the group's workspace row and its pin button.
