@@ -1880,4 +1880,7 @@ export const ru: Record<keyof typeof en, string> = {
   "phone.tab.chats": "Чаты",
   "phone.back": "К чатам",
   "phone.cols": "Колонки",
+  "factory.escape": "Дефект ушёл",
+  "factory.escapeWhy": "Что ушло: дефект, найденный после приёмки",
+  "factory.escapeSend": "Отметить как ушедший",
 };

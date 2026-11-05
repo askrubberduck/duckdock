@@ -12,7 +12,7 @@ import { type AgentKind, type ApprovalDecision, type FactoryState, type Review, 
 import { type LoadImage, Thumbs } from "./attach.tsx";
 import { Markdown } from "./markdown.tsx";
 import { prefs } from "./settings.tsx";
-import { copy } from "./tauri.ts";
+import { copy, isRemote } from "./tauri.ts";
 import { Icon, type IconName } from "./ui/icons.tsx";
 import { imeKey } from "./keys.ts";
 import { MenuButton } from "./ui/menu.tsx";
@@ -319,7 +319,7 @@ function PlanButtons({ plan }: { plan: (a: PlanAct) => void }) {
     <div className="actions">
       <button className="primary sm" disabled={off} onClick={() => plan("approve")}>{t("ap.approve")}<kbd>y</kbd></button>
       <button className="sm" disabled={off} onClick={() => plan("deny")}>{t("ap.deny")}<kbd>n</kbd></button>
-      <MenuButton className="ghost sm" disabled={off} items={() => (["toChat", "toWorkspace"] as const).map((a) => ({ label: t(`ap.${a}`), act: () => plan(a) }))}>{t("ap.handoff")}<Icon name="chevronDown" size={12} /></MenuButton>
+      {!isRemote && <MenuButton className="ghost sm" disabled={off} items={() => (["toChat", "toWorkspace"] as const).map((a) => ({ label: t(`ap.${a}`), act: () => plan(a) }))}>{t("ap.handoff")}<Icon name="chevronDown" size={12} /></MenuButton>}
     </div>
   );
 }

@@ -282,7 +282,7 @@ function App({ client }: { client: Client }) {
   const retry = cur && failedMsg && (() => void run(Promise.all((failedMsg.images ?? []).map((x) => call(cur.host.name, "session.image", { session: cur.session.id, id: x.id })))
     .then((images) => call(cur.host.name, "session.send", { session: cur.session.id, text: failedMsg.text, ...(images.length && { images }) }))));
   const att = useAttachments(view === "chat" || view === "changes" ? draftFor : undefined); // the composer is under All changes too
-  const bang = /^!\S/.test(text); // runs as session.shell
+  const bang = !isRemote && /^!\S/.test(text); // runs as session.shell (never from a paired device)
   const toChat = () => setView("chat");
   const wsRef = useRef(wsKey);
   wsRef.current = wsKey;

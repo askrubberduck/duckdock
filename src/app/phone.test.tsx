@@ -3,7 +3,7 @@
 // OpenTUI's test renderer, the tree read and pressed without a DOM.
 import { afterEach, expect, test } from "bun:test";
 import { testRender } from "@opentui/react/test-utils";
-import { act, isValidElement, useState, type ReactElement, type ReactNode } from "react";
+import { act, createElement, isValidElement, useState, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createMockClient, mockTickets } from "../client/mock.ts";
 import { state } from "../client/store.ts";
@@ -16,6 +16,8 @@ import { Settings } from "./settings.tsx";
 import { Sidebar } from "./side.tsx";
 import { asRemote } from "./tauri.ts";
 import { Work } from "./work.tsx";
+import { ApprovalStrip, QuestionCard } from "./chat.tsx";
+import { readFileSync } from "node:fs";
 
 (globalThis as any).document ??= { addEventListener() {}, removeEventListener() {} };
 const width = (w: number) => void ((globalThis as any).innerWidth = w);
@@ -161,6 +163,12 @@ test("settings on a paired phone: its own pages only; no host's (ssh, secrets, t
   expect(nav(r.el())).toEqual([t("settings.page.general"), t("settings.page.appearance"), t("settings.page.notifications")]);
   expect(text(all(r.el()).find((e) => e.type === "h2")!.props.children)).toBe(t("settings.page.general")); // a host page asked for: General
   r.done();
+  const ap = await host(() => Settings({ client: { call: mock.call } as never, tickets: mockTickets() as never, init: { tab: "appearance" }, close() {}, login() {}, install() {}, addHost() {},
+    reconnect() {}, openFile() {}, fileItems: () => [] }));
+  const page = () => html(ap.el());
+  expect(page()).toContain(t("settings.app.theme"));
+  expect(page()).not.toContain("term-preview"); // no terminal here: its font and scrollback neither
+  ap.done();
 });
 
 test("pairing at 390 px: the code cells, the Mac and the login, Pair at the bottom", async () => {
@@ -170,4 +178,72 @@ test("pairing at 390 px: the code cells, the Mac and the login, Pair at the bott
   const dock = p.find((e) => e.props.className === "pair-dock")[0]!;
   expect(all(dock).filter((e) => e.type === "button").map((b) => text(b.props.children))).toEqual([t("pair.pair")]);
   p.done();
+});
+
+test("the factory's views at 390 px: chips for Line, Gate and Decisions (the sidebar's rows are hidden); Needs you is its own tab", async () => {
+  const mock = createMockClient();
+  state.hosts = mock.hosts();
+  const client = { tickets: mockTickets(), call: mock.call } as never;
+  width(390), asRemote(true);
+  const m = await mount(client);
+  const chips = () => all(m.v.el).filter((e) => e.props.className === "chip").map((e) => [text(e.props.children), e.props["aria-pressed"]]);
+  expect(chips()).toEqual([[t("factory.view.line"), true], [t("factory.view.gate"), false], [t("factory.view.decisions"), false]]);
+  await m.press(t("factory.view.gate"));
+  expect(chips()[1]).toEqual([t("factory.view.gate"), true]);
+  expect(html(m.v.el)).toContain(t("factory.untrusted")); // the proposal, its verdicts
+  await m.press(t("factory.view.decisions"));
+  expect(chips()[2]).toEqual([t("factory.view.decisions"), true]);
+  await m.view("needs");
+  expect(chips()).toEqual([]);
+  expect(all(m.v.el).filter((e) => e.props.role === "option").length).toBeGreaterThan(0);
+  m.done();
+});
+
+test("an escaped defect: a kept row's own action, a reason required, factory.escape sent with it", async () => {
+  const mock = createMockClient(), sent: unknown[] = [];
+  state.hosts = mock.hosts();
+  const client = { tickets: mockTickets(), call: (h: string, k: string, p: any) => (k === "factory.escape" && sent.push(p), (mock.call as any)(h, k, p)) } as never;
+  width(390), asRemote(true);
+  const m = await mount(client);
+  expect(m.stateOf("ENG-157")).toBe("kept");
+  await m.press(t("factory.escape"), m.card("ENG-157"));
+  const send = () => m.find((e) => e.type === "button" && e.props.children === t("factory.escapeSend"))!;
+  expect(send().props.disabled).toBe(true);
+  await act(async () => m.find((e) => e.type === "input" && e.props["aria-label"] === t("factory.escapeWhy"))!.props.onChange({ target: { value: "the redirect loops again" } }));
+  await m.settle();
+  await act(async () => send().props.onClick());
+  await m.settle();
+  expect(sent).toEqual([{ project: "p1", key: "ENG-157", reason: "the redirect loops again" }]);
+  m.done();
+});
+
+test("a chat's approval, plan and question at 390 px on a paired phone: their answers, no hand-off (session.handoff is closed)", () => {
+  const plan = { type: "approval_request", id: "p", tool: "ExitPlanMode", input: { plan: "1. edit" }, session: "s", seq: 1, ts: 0 } as const;
+  const strip = () => html(createElement(ApprovalStrip, { ask: plan, approve: () => {}, plan: () => {} }));
+  expect(strip()).toContain(t("ap.handoff"));
+  width(390), asRemote(true);
+  expect(strip()).not.toContain(t("ap.handoff"));
+  for (const b of [t("ap.approve"), t("ap.deny")]) expect(strip()).toContain(b);
+  const bash = html(createElement(ApprovalStrip, { ask: { type: "approval_request", id: "a", tool: "Bash", input: { command: "ls" }, always: "Bash", session: "s", seq: 1, ts: 0 }, approve: () => {} }));
+  for (const b of [t("ev.allowBtn"), t("ev.denyBtn"), t("ev.neverBtn")]) expect(bash).toContain(b);
+  const q = html(createElement(QuestionCard, { q: { type: "question", id: "q", session: "s", seq: 2, ts: 0, questions: [{ header: "Target", text: "Which build?", options: [{ label: "debug" }, { label: "release" }] }] }, answer: () => {} }));
+  for (const x of ["Which build?", "debug", "release"]) expect(q).toContain(x);
+});
+
+// No layout engine here: the phone's stylesheet is held to what the screens above need under 600 px (each verified in a
+// browser at 390x844 when written): one column, tables as cards, two-pane views stacked, the tab bar's room.
+test("style.css under 600 px: the screens reflow to one column", () => {
+  const css = readFileSync(new URL("./style.css", import.meta.url), "utf8");
+  const phone = css.slice(css.indexOf("@media (max-width: 599px)"));
+  for (const rule of [
+    ".app.phone.pane-main > .side, .app.phone.on-work > .side, .app.phone.pane-list:not(.on-work) > .main { display: none; }",
+    ".work .board { display: block;",
+    "table.fac-q, .fac-q tbody { display: block; }",
+    ".fac-q colgroup, .fac-q thead { display: none; }",
+    ".fac-inbox, .fac-gatev, .fac-gatev.rail, .fac-jr { grid-template-columns: minmax(0, 1fr);",
+    ".settings-screen { flex-direction: column;",
+    ".app { height: calc(100dvh - var(--tabbar-h));",
+    "textarea, input, select { font-size: 16px !important; }",
+  ]) expect(phone).toContain(rule);
+  expect(css.indexOf("@media (max-width: 599px)")).toBeGreaterThan(0);
 });

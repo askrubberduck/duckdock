@@ -605,7 +605,7 @@ function AppearancePage() {
         <Seg name="chatWidth" value={p.chatWidth} onChange={(chatWidth) => setPrefs({ chatWidth })}
           options={(["narrow", "medium", "full"] as const).map((w) => ({ value: w, label: t(`bar.width.${w}`) }))} />
       </Sec>
-      <Sec id="terminal" title={t("settings.app.terminal")}>
+      {!isRemote && <Sec id="terminal" title={t("settings.app.terminal")}>
         <div className="field"><span>{t("settings.app.fontSize")}</span>
           <Seg name="fontSize" value={String(p.fontSize)} onChange={(v) => setPrefs({ fontSize: Number(v) })}
             options={["11", "12", "13", "14", "16"].map((v) => ({ value: v, label: v }))} /></div>
@@ -615,7 +615,7 @@ function AppearancePage() {
         <pre className="term-preview" style={{ fontFamily: p.fontFamily, fontSize: p.fontSize }}>{"$ git status\nOn branch main  0O 1lI {}[]"}</pre>
         <label className="field"><span>{t("settings.app.scrollback")}</span><input name="scrollback" type="number" min={100} step={1000} value={p.scrollback}
           onChange={(e) => e.target.valueAsNumber > 0 && setPrefs({ scrollback: e.target.valueAsNumber })} /></label>
-      </Sec>
+      </Sec>}
     </>
   );
 }

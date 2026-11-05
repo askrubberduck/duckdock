@@ -39,6 +39,7 @@ import { isRemote } from "./tauri.ts";
 import { Icon } from "./ui/icons.tsx";
 import { Empty, IconButton } from "./ui/ui.tsx";
 import type { Client } from "./modals.tsx";
+import { usePhone } from "./phone.tsx";
 
 export interface Enqueue { host: string; project: string; key: string } // host, project: "" when not settled
 type Lists = Record<string, Result<"factory.list">>; // by host
@@ -89,6 +90,9 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, openTic
   const [sel, setSel] = useState(""); // Needs you: the picked entry's k
   const [gsel, setGsel] = useState(""); // the Gate: the picked proposal's k
   const [answering, setAnswering] = useState(""); // Line: the row whose Needs you entry is open under it, its k
+  const phone = usePhone(); // the sidebar's view rows are not there: chips under the bar (Needs you is a tab of its own)
+  // Line: a kept row whose escaped defect is being told (factory.escape), its k, and the reason typed (required)
+  const [escaping, setEscaping] = useState({ k: "", why: "" });
   const up = state.hosts.filter((h) => h.connected).map((h) => h.name);
   // Each host's list as it comes (a slow host holds back no other); the next poll once all answered.
   useEffect(() => {
@@ -229,9 +233,14 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, openTic
           {needK.has(k) && <button className="sm primary" aria-expanded={!!open} onClick={() => setAnswering(open ? "" : k)}>{t("factory.lane.answer")}</button>}
           {RUNNING.has(i.state) && <button className="sm" onClick={() => act(client.call(p.host, "factory.stop", { project: p.id, key: i.key }))}>{t("factory.stop")}</button>}
           {i.state === "pr" && <button className="sm" onClick={() => act(client.call(p.host, "factory.resolve", { project: p.id, key: i.key, to: "dropped" }))}>{t("factory.drop")}</button>}
+          {i.state === "kept" && <button className="sm" aria-expanded={escaping.k === k} onClick={() => setEscaping(escaping.k === k ? { k: "", why: "" } : { k, why: "" })}>{t("factory.escape")}</button>}
         </td>
       </tr>
       {open && <tr data-answer={i.key}><td className="fac-ans" colSpan={6} {...open.attr}>{open.body()}</td></tr>}
+      {escaping.k === k && <tr data-escape={i.key}><td className="fac-ans" colSpan={6}><div className="fac-acts">
+        <input aria-label={t("factory.escapeWhy")} placeholder={t("factory.escapeWhy")} value={escaping.why} onChange={(e) => setEscaping({ k, why: e.target.value })} />
+        <button className="sm primary" disabled={!escaping.why.trim()} onClick={() => act(client.call(p.host, "factory.escape", { project: p.id, key: i.key, reason: escaping.why.trim() }).then(() => setEscaping({ k: "", why: "" })))}>{t("factory.escapeSend")}</button>
+      </div></td></tr>}
     </Fragment>;
   };
 
@@ -379,9 +388,14 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, openTic
           <button className="sm" disabled={!projects.some((p) => !p.halted)} onClick={() => act(Promise.all(projects.filter((p) => !p.halted).map((p) => client.call(p.host, "factory.halt", { project: p.id, on: true }))))}>{t("factory.haltAll")}</button>
           <button className="sm primary" aria-expanded={form} onClick={() => setForm((f) => !f)}>{t("factory.putOnGate")}<kbd>G</kbd></button>
         </>}
-        {fv === "needs" && <span className="dim small"><kbd>J</kbd><kbd>K</kbd> {t("factory.nextPrev")}</span>}
+        {fv === "needs" && !phone && <span className="dim small"><kbd>J</kbd><kbd>K</kbd> {t("factory.nextPrev")}</span>}
         <IconButton icon="x" label={`${t("settings.close")} (esc)`} onClick={close} />
       </div>
+      {phone && fv !== "needs" && (
+        <div className="work-chips" role="group" aria-label={t("factory.title")}>
+          {(["line", "gate", "decisions"] as const).map((v) => <button key={v} className="chip" aria-pressed={v === fv} onClick={() => go(v)}>{t(`factory.view.${v}`)}</button>)}
+        </div>
+      )}
       {fv === "line" ? line() : fv === "needs" ? needsView() : fv === "gate" ? gateView() : (
         <Decisions client={client} projects={projects} tick={tick} />
       )}

@@ -1162,12 +1162,32 @@ button.alias[aria-selected="true"] { background-color: var(--selected); }
   .work-chips::-webkit-scrollbar { display: none; }
   .work-chips .chip { flex: none; height: 36px; min-height: 36px; padding: 0 14px; border: 1px solid var(--border); background: var(--surface-2); color: var(--fg); }
   .work-chips .chip .n { font-family: var(--font-mono); opacity: .75; }
-  .work-chips .chip[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+  .work-chips .chip[aria-pressed="true"], .work-chips .chip[aria-pressed="true"]:hover { background: var(--fg); color: var(--bg); border-color: var(--fg); }
   .work-chips .chip.need { border-color: var(--accent); color: var(--accent-text); }
-  .work-chips .chip.need[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); }
+  .work-chips .chip.need[aria-pressed="true"], .work-chips .chip.need[aria-pressed="true"]:hover { background: var(--accent); color: var(--accent-fg); }
   /* Factory: Needs you's list over its detail, the gate's and the journal's columns stacked */
   .fac-inbox, .fac-gatev, .fac-gatev.rail, .fac-jr { grid-template-columns: minmax(0, 1fr); overflow: auto; }
+  /* the line: each queue row a card (key and title, then stage and standing, then $ and its acts), not a table's columns */
+  table.fac-q, .fac-q tbody { display: block; }
+  .fac-q colgroup, .fac-q thead { display: none; }
+  .fac-q tr { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--border); }
+  .fac-q td { display: block; padding: 0; border: 0; white-space: normal; }
+  .fac-q td:nth-child(2) { flex: 1 1 calc(100% - 110px); min-width: 0; }
+  .fac-q td:nth-child(4) { flex: 1 0 100%; }
+  .fac-q td:nth-child(6) { margin-left: auto; display: flex; flex-wrap: wrap; gap: var(--sp-1); }
+  .fac-q tr.need { box-shadow: inset 3px 0 0 var(--accent); }
+  .fac-q tr.need td:first-child { box-shadow: none; }
+  .fac-q td.fac-ans { flex: 1 0 100%; }
+  .fac-ans input { flex: 1; min-width: 0; }
   .factory .fac-acts, .work .needs { flex-wrap: wrap; }
+  .work-bar { flex-wrap: wrap; row-gap: var(--sp-1); }
+  .app.phone kbd, .app.phone .ask-foot > .dim.small { display: none; } /* key hints: no keyboard */
+  /* an approval, a plan, a question: the main answer full width at the very bottom, the rest above it */
+  .ask-foot .actions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); width: 100%; }
+  .ask-foot .actions > * { min-width: 0; justify-content: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ask-foot .actions > .ghost { display: block; }
+  .ask-foot .actions > :not(.ghost) { grid-column: 1 / -1; order: 8; }
+  .ask-foot .actions > .primary { order: 9; }
   .work .needs .w { min-width: 0; }
   .toasts { left: var(--sp-2); right: var(--sp-2); }
 }

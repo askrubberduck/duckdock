@@ -1880,4 +1880,7 @@ export const en = {
   "phone.tab.chats": "Chats",
   "phone.back": "Back to chats",
   "phone.cols": "Columns",
+  "factory.escape": "Escaped defect",
+  "factory.escapeWhy": "What escaped: the defect found since it was kept",
+  "factory.escapeSend": "Mark escaped",
 } as const;
