@@ -1470,7 +1470,7 @@ function App({ client }: { client: Client }) {
         // The watch's admission: admitted k/n, else shadow (each decision the human's), and lost to a weekly run.
         const adm = !a ? "" : ` · ${a.admitted ? t("factory.admitted", { agree: a.eval!.agree, n: a.eval!.n }) : `${t("factory.shadow")}${a.lost ? ` (${t("factory.lost")})` : ""}`}`;
         const items = r.items.filter((i) => i.project === id), c = r.configured[id], hd = c && headOf(items, c);
-        const head: Item = { id: `${host}/${id}`, left: `── ${name} · ${host}${hd ? ` · ${hd.wip}` : ""}${halted ? ` · ${t("factory.halted")}` : ""}${paused ? ` · ${t("factory.paused")}` : ""}${adm} ──`, right: t(halted ? "factory.resume" : "factory.halt"), fg: halted ? C.warn : C.text, keep: true,
+        const head: Item = { id: `${host}/${id}`, left: `── ${name} · ${host}${hd ? ` · ${hd.wip} · ${hd.week}` : ""}${halted ? ` · ${t("factory.halted")}` : ""}${paused ? ` · ${t("factory.paused")}` : ""}${adm} ──`, right: t(halted ? "factory.resume" : "factory.halt"), fg: halted ? C.warn : C.text, keep: true,
           run: () => run(call(host, "factory.halt", { project: id, on: !halted }).then(() => call(host, "factory.list", {})).then((x) => setFac((m) => ({ ...m, [host]: x })))) };
         return [head, ...laneOrder(items).map((i): Item => {
           const chat = state.hosts.find((h) => h.name === host)?.sessions.find((x) => x.id === i.session);
