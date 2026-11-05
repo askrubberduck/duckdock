@@ -18,7 +18,7 @@ test.skipIf(!Bun.which("tmux"))("→ in the tickets list reads the ticket; t wit
   await until("back to the list", (s) => s.includes("New workspace from a ticket") && !s.includes("Seen on Safari too."));
 }, 30_000);
 
-// The ticket page's own acts (DD-62): m a comment, v a move to one of the tracker's statuses (a digit each), t a new
+// The ticket page's own acts (DD-62): m a comment, v a move to one of the tracker's statuses (a menu, every one), t a new
 // ticket (title, description, epic: this one by default); each said on the notice line.
 test.skipIf(!Bun.which("tmux"))("the ticket page comments, moves and creates", async () => {
   await onPr42("T");
@@ -35,9 +35,10 @@ test.skipIf(!Bun.which("tmux"))("the ticket page comments, moves and creates", a
   await until("the page again", (s) => s.includes("ENG-142 · In Progress"));
   await Bun.sleep(450);
   await keys("v");
-  await until("the statuses", (s) => s.includes("1 Todo · 2 Done"));
-  await Bun.sleep(450);
-  await keys("2");
+  const menu = await until("the statuses", (s) => s.includes("Move ENG-142 to") && s.includes("Todo") && s.includes("Done"));
+  expect(menu).not.toMatch(/In Progress\s+started/); // the current one not offered
+  await keys("Done"); // a menu: every status reachable by typing, none cut off
+  await keys("Enter");
   await until("the move said", (s) => s.includes("ENG-142 → Done"));
   await until("the page again", (s) => s.includes("ENG-142 · In Progress")); // the mock's view stays
   await Bun.sleep(450);
