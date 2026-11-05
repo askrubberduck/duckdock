@@ -29,7 +29,7 @@ import { ago, state } from "../client/store.ts";
 import { factText, fixesOf, fixLine, judgmentText, lineTags, position } from "../client/ready.ts";
 import { FACTORY_KINDS, MAX_LESSON, WATCH_MODEL, type FactoryDecision, type FactoryItem, type FactoryReady, type FactoryReadyRow, type FactoryLesson, type FactoryKind, type FactoryMetrics, type FactoryRoute, type FactoryRouteModel, type FactorySettings, type Result, type Session } from "../protocol.ts";
 import { kindName, t } from "../i18n/index.ts";
-import { headOf, laneOf, laneOrder, needsHuman, needWhy, pipsOf, RUNNING, standing, titleOf } from "../client/lane.ts";
+import { escapable, headOf, laneOf, laneOrder, needsHuman, needWhy, pipsOf, RUNNING, standing, titleOf } from "../client/lane.ts";
 import { AskCard, Dispute, LineQuestion, QuestionCard, Spent, StatePip, Verdict } from "./chat.tsx";
 import { Pips } from "./lane.tsx";
 import { links, Markdown } from "./markdown.tsx";
@@ -91,7 +91,7 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, openTic
   const [gsel, setGsel] = useState(""); // the Gate: the picked proposal's k
   const [answering, setAnswering] = useState(""); // Line: the row whose Needs you entry is open under it, its k
   const phone = usePhone(); // the sidebar's view rows are not there: chips under the bar (Needs you is a tab of its own)
-  // Line: a kept row whose escaped defect is being told (factory.escape), its k, and the reason typed (required)
+  // Line: a held row whose escaped defect is being told (factory.escape), its k, and the reason typed (required)
   const [escaping, setEscaping] = useState({ k: "", why: "" });
   const up = state.hosts.filter((h) => h.connected).map((h) => h.name);
   // Each host's list as it comes (a slow host holds back no other); the next poll once all answered.
@@ -233,7 +233,7 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, openTic
           {needK.has(k) && <button className="sm primary" aria-expanded={!!open} onClick={() => setAnswering(open ? "" : k)}>{t("factory.lane.answer")}</button>}
           {RUNNING.has(i.state) && <button className="sm" onClick={() => act(client.call(p.host, "factory.stop", { project: p.id, key: i.key }))}>{t("factory.stop")}</button>}
           {i.state === "pr" && <button className="sm" onClick={() => act(client.call(p.host, "factory.resolve", { project: p.id, key: i.key, to: "dropped" }))}>{t("factory.drop")}</button>}
-          {i.state === "kept" && <button className="sm" aria-expanded={escaping.k === k} onClick={() => setEscaping(escaping.k === k ? { k: "", why: "" } : { k, why: "" })}>{t("factory.escape")}</button>}
+          {escapable(i) && <button className="sm" aria-expanded={escaping.k === k} onClick={() => setEscaping(escaping.k === k ? { k: "", why: "" } : { k, why: "" })}>{t("factory.escape")}</button>}
         </td>
       </tr>
       {open && <tr data-answer={i.key}><td className="fac-ans" colSpan={6} {...open.attr}>{open.body()}</td></tr>}

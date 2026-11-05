@@ -162,21 +162,23 @@ test("the factory's views at 390 px: chips for Line, Gate and Decisions (the sid
   m.done();
 });
 
-test("an escaped defect: a kept row's own action, a reason required, factory.escape sent with it", async () => {
+test("an escaped defect: a held row's own action (a kept one's window is over), a reason required; the row escapes", async () => {
   const mock = createMockClient(), sent: unknown[] = [];
   state.hosts = mock.hosts();
   const client = { tickets: mockTickets(), call: (h: string, k: string, p: any) => (k === "factory.escape" && sent.push(p), (mock.call as any)(h, k, p)) } as never;
   width(390), asRemote(true);
   const m = await mount(client);
-  expect(m.stateOf("ENG-157")).toBe("kept");
-  await m.press(t("factory.escape"), m.card("ENG-157"));
+  const action = (k: string) => all(m.card(k)).some((e) => e.type === "button" && e.props.children === t("factory.escape"));
+  expect([m.stateOf("ENG-158"), action("ENG-158"), m.stateOf("ENG-157"), action("ENG-157")]).toEqual(["merged", true, "kept", false]);
+  await m.press(t("factory.escape"), m.card("ENG-158"));
   const send = () => m.find((e) => e.type === "button" && e.props.children === t("factory.escapeSend"))!;
   expect(send().props.disabled).toBe(true);
   await act(async () => m.find((e) => e.type === "input" && e.props["aria-label"] === t("factory.escapeWhy"))!.props.onChange({ target: { value: "the redirect loops again" } }));
   await m.settle();
   await act(async () => send().props.onClick());
   await m.settle();
-  expect(sent).toEqual([{ project: "p1", key: "ENG-157", reason: "the redirect loops again" }]);
+  expect(sent).toEqual([{ project: "p1", key: "ENG-158", reason: "the redirect loops again" }]);
+  expect(m.stateOf("ENG-158")).toBe("escaped");
   m.done();
 });
 
