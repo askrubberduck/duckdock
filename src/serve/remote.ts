@@ -78,7 +78,17 @@ const MANIFEST = JSON.stringify({ id: "/", name: "duckdock", short_name: "duckdo
 const HEAD = '<link rel="manifest" href="/manifest.webmanifest" />\n<link rel="apple-touch-icon" href="/icon-180.png?v=2" />\n<meta name="apple-mobile-web-app-capable" content="yes" />\n<meta name="mobile-web-app-capable" content="yes" />\n<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />\n<meta name="apple-mobile-web-app-title" content="duckdock" />\n';
 
 export async function main() {
-  const client = process.env.DUCKDOCK_MOCK ? createMockClient() : createClient(["local", ...readHosts()], { read: () => readTrackers() });
+  const trace = (s: string) => console.error(`serve --remote: ${new Date().toISOString()} ${s}`);
+  const client = process.env.DUCKDOCK_MOCK ? createMockClient() : createClient(["local", ...readHosts()], { read: () => readTrackers() }, trace);
+  // Diagnostic: the chats kept here against hostd's own list every 5 min, logged when they differ (a chat made or removed
+  // between the two reads may show once). Remove once the stale-state cause is found.
+  setInterval(() => {
+    for (const h of client.hosts()) if (h.connected) void client.call(h.name, "session.list", {}).then((list) => {
+      const there = new Set(list.map((s) => s.id)), here = new Set(h.sessions.map((s) => s.id));
+      const gone = [...here].filter((x) => !there.has(x)), missing = [...there].filter((x) => !here.has(x));
+      if (gone.length || missing.length) trace(`${h.name}: chats drifted from hostd: kept but removed ${gone.join(",") || "-"}; not kept ${missing.join(",") || "-"}`);
+    }, (e: Error) => trace(`${h.name}: session.list for the drift check failed: ${e.message}`));
+  }, 5 * 60_000).unref();
   const tickets = process.env.DUCKDOCK_MOCK ? mockTickets() : createTickets(() => readTrackers());
   try { writeFileSync(BUILT(), VERSION); } catch {} // which build runs: setRemote(true) restarts any other (panel.ts follow)
   const devices = openDevices();

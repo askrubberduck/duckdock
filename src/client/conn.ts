@@ -80,8 +80,9 @@ export function verdict(version: string, self = VERSION): "ok" | "restart" | "ne
 export const connLimits = { initMs: 30_000, retryMs: 1000 };
 
 // trackers: the client's trackers.json (prefs.ts readTrackers), read at each use, for the hosts' agents (tickets.ts
-// AgentsMode); without it, hosts are left as they are. fetch: tests'.
-export function createClient(names: string[], trackers?: { read: () => Trackers; fetch?: typeof fetch }): Client {
+// AgentsMode); without it, hosts are left as they are. fetch: tests'. log: where serve --remote traces the link to each
+// hostd (its phone once showed removed chats and no new events until it restarted; cause not found yet).
+export function createClient(names: string[], trackers?: { read: () => Trackers; fetch?: typeof fetch }, log?: (s: string) => void): Client {
   const listeners = new Set<(u: ClientUpdate) => void>();
   const emit = (u: ClientUpdate) => listeners.forEach((fn) => fn(u));
   const tickets = trackers && createTickets(trackers.read, trackers.fetch);
@@ -107,7 +108,12 @@ export function createClient(names: string[], trackers?: { read: () => Trackers;
     const rpc = (method: string, params: unknown, apply?: (r: any) => void) =>
       new Promise<any>((res, rej) => {
         if (!t) return rej(new Error(`${name} is disconnected`));
-        pending.set(++id, { res: apply ? (r) => (apply(r), res(r)) : res, rej });
+        const at = Date.now(), slow = log && setTimeout(() => log(`${name}: ${method} unanswered for 30 s`), 30_000);
+        const done = () => {
+          clearTimeout(slow);
+          if (log && Date.now() - at > 10_000) log(`${name}: ${method} answered in ${Math.round((Date.now() - at) / 1000)} s`);
+        };
+        pending.set(++id, { res: (r) => (done(), apply?.(r), res(r)), rej: (e) => (done(), rej(e)) });
         t.write(JSON.stringify({ id, method, params }) + "\n");
       });
 
@@ -148,6 +154,7 @@ export function createClient(names: string[], trackers?: { read: () => Trackers;
           emit({ type: "hosts" });
         } else if (m.method === "removed") {
           const { session } = m.params as { session: string };
+          log?.(`${name}: removed ${session}`);
           state.sessions = state.sessions.filter((x) => x.id !== session);
           emit({ type: "hosts" });
         } else if (m.method === "project") {
@@ -228,6 +235,7 @@ export function createClient(names: string[], trackers?: { read: () => Trackers;
     };
 
     const onClose = () => {
+      log?.(`${name}: connection closed${upAt ? ` after ${Math.round((Date.now() - upAt) / 1000)} s` : ""}, ${pending.size} calls pending`);
       t = null;
       buf = "";
       skip = false;
@@ -340,6 +348,7 @@ export function createClient(names: string[], trackers?: { read: () => Trackers;
         state.error = undefined;
         said = "";
         upAt = Date.now();
+        log?.(`${name}: connected to hostd ${info!.version}, ${state.sessions.length} chats`);
         emit({ type: "hosts" });
         reconnected?.();
         if (trackers) void syncTrackers();
