@@ -10,7 +10,7 @@ import { mount } from "./factory-harness.tsx";
 import { Side } from "./dock.tsx";
 import { Decisions } from "./factory.tsx";
 import { Pair } from "./pair.tsx";
-import { board, host, html, layout, width } from "./phone-harness.tsx";
+import { board, host, html, layout, misfits, width } from "./phone-harness.tsx";
 import { PhoneTabs } from "./phone.tsx";
 import { Settings } from "./settings.tsx";
 import { Sidebar } from "./side.tsx";
@@ -49,6 +49,8 @@ test("every screen group at 390×844: one column, nothing wider than the phone, 
   w.done();
   const it = await board("ENG-142"), itemHtml = html(it.el());
   it.done();
+  const il = await board("ENG-142", {}, true), itemLong = html(il.el()); // DD-70's long title, branch and code block
+  il.done();
   const f = await mount(client), line = html(f.v.el);
   await f.view("needs");
   const needs = html(f.v.el);
@@ -76,6 +78,7 @@ test("every screen group at 390×844: one column, nothing wider than the phone, 
     chat: shell("pane-main", "", `<div class="bar"><button class="phone-back">←</button></div>${chat}${question}<div id="ap">${strip}</div>`) + tabs("chats"),
     work: shell("on-work", "", "", workHtml) + tabs("work"),
     ticket: shell("on-work", "", "", itemHtml) + tabs("work"),
+    ticketLong: shell("on-work", "", "", itemLong) + tabs("work"),
     line: shell("on-work", "", "", line) + tabs("factory"),
     needs: shell("on-work", "", "", needs) + tabs("needs"),
     gate: shell("on-work", "", "", gate) + tabs("factory"),
@@ -91,6 +94,7 @@ test("every screen group at 390×844: one column, nothing wider than the phone, 
   for (const [k, sel] of [["line", ".fac-q td:nth-child(2)"], ["needs", ".fac-inbox > *"], ["gate", ".fac-gatev"], ["decisions", ".fac-jr"], ["work", ".wcard"], ["ticket", ".wi-grid > *"]] as const)
     expect([k, sel, L[k]!.boxes[sel]!.length > 0]).toEqual([k, sel, true]);
   for (const [k, x] of Object.entries(L)) expect([k, x.iw, x.sw]).toEqual([k, 390, 390]); // the phone's width, nothing scrolls sideways
+  for (const k of ["ticket", "ticketLong"]) expect(misfits(k, L[k]!)).toEqual([]);
 
   // the tab bar: full width at the very bottom
   for (const k of ["chats", "chat", "work", "line", "settings"]) expect(b(k, ".tabbar").map((x) => [x.w, x.y + x.h])).toEqual([[390, 844]]);
@@ -106,8 +110,8 @@ test("every screen group at 390×844: one column, nothing wider than the phone, 
   expect(b("work", ".col").length).toBe(1);
   for (const c of b("work", ".wcard")) expect(c.w).toBeGreaterThan(330);
   expect(b("work", ".work-chips")[0]!.w).toBe(390);
-  // the ticket page: the rail over the task, one track
-  expect(b("ticket", ".wi-grid")[0]!.cols.split(" ").length).toBe(1);
+  // the ticket page: the rail over the task, one track, the long fixtures too
+  for (const k of ["ticket", "ticketLong"]) expect(b(k, ".wi-grid")[0]!.cols.split(" ").length).toBe(1);
   // its acts (DD-62): the move and the comment box across the column, inside the phone
   const [ta, box, sel] = [b("ticket", ".wi-tacts")[0]!, b("ticket", ".wi-tacts textarea")[0]!, b("ticket", ".wi-tacts select")[0]!];
   expect([box.w > 300, box.x + box.w <= 390, sel.x + sel.w <= 390, Math.abs(box.w - ta.w) < 1]).toEqual([true, true, true, true]);

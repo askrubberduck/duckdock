@@ -41,3 +41,17 @@ test("under 100 columns the rail comes first, then the task; at 100 and over, si
   expect(row).toContain("EXECUTION");
   expect(wide.every((l) => l.length <= 138)).toBe(true);
 });
+
+test("DD-70's long title, subtask and branch: every line within its panel, the workspace's time kept", () => {
+  const long = "Flakes_under_load".padEnd(200, "x"), branch = "dd-29-flakes".padEnd(120, "x"), at = Date.UTC(2026, 10, 3, 12, 0);
+  const ws = { host: { name: "local" }, ws: { id: "w1", name: "w1", branch, createdAt: at }, sessions: [] } as never;
+  const d = data({ v: { ...view, ticket: { ...view.ticket, title: long }, children: [{ ...view.children![0]!, title: long }] }, c: { key: "DD-29", workspaces: [ws], prs: [] } });
+  for (const cols of [80, 140]) {
+    const ls = laneLines(d, cols).map(text);
+    expect([cols, ls.filter((l) => l.length > cols - 2)]).toEqual([cols, []]);
+    expect(ls.find((l) => l.includes("dd-29-flakes"))).toMatch(/xxx… .*\d\d:\d\d( [AP]M)?$/); // the branch cut, its time at the end
+  }
+  // side by side: the task column cut to its width, the rail's column starting at the same place on every row
+  const wide = laneLines(d, 140).map(text), at3 = wide.find((l) => l.startsWith("TASK"))!.indexOf("EXECUTION");
+  for (const l of wide.slice(wide.findIndex((x) => x.startsWith("TASK")))) expect(l.length <= at3 || l.slice(at3 - 3, at3) === "   ").toBe(true);
+});

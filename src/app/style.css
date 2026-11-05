@@ -806,9 +806,9 @@ details.plan:not([open]) > summary::after { content: " ▸"; }
 .wcard .pend .spin { width: 10px; height: 10px; color: var(--fg-muted); }
 .wcard-foot { flex-wrap: wrap; margin-top: 2px; }
 /* the title covers the card; the controls above it stay pressable */
-.wcard-open { display: block; padding: 0; min-height: 0; border: 0; background: none; text-align: left; font-size: var(--text-sm); line-height: var(--lh-sm); font-weight: 500; color: var(--fg); text-wrap: pretty; }
+.wcard-open { display: block; padding: 0; min-height: 0; border: 0; background: none; text-align: left; font-size: var(--text-sm); line-height: var(--lh-sm); font-weight: 500; color: var(--fg); white-space: normal; text-wrap: pretty; overflow-wrap: anywhere; }
 .wcard-open::after { content: ""; position: absolute; inset: 0; border-radius: var(--r-md); }
-.wcard-why { margin: 0; font-size: var(--text-xs); line-height: var(--lh-xs); color: var(--fg-muted); }
+.wcard-why { margin: 0; overflow-wrap: anywhere; font-size: var(--text-xs); line-height: var(--lh-xs); color: var(--fg-muted); }
 .wcard-why.need { color: var(--fg); }
 .wcard-foot > :is(button, [aria-haspopup]), .wcard-top > .dots, .wcard .ws-line { position: relative; z-index: var(--z-raise); }
 .wcard:hover .reveal, .wcard:focus-within .reveal { visibility: visible; }
@@ -832,7 +832,7 @@ details.plan:not([open]) > summary::after { content: " ▸"; }
 .wi-scroll { flex: 1; min-height: 0; overflow: auto; padding: var(--sp-6) var(--sp-8) var(--sp-8); }
 .wi-head { display: grid; gap: var(--sp-2); margin-bottom: var(--sp-6); }
 .wi-key { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); font: var(--text-xs)/1 var(--font-mono); color: var(--fg-muted); }
-.wi-head h1 { margin: 0; font-size: var(--text-xl); line-height: var(--lh-xl); font-weight: 600; max-width: 60ch; }
+.wi-head h1 { margin: 0; font-size: var(--text-xl); line-height: var(--lh-xl); font-weight: 600; max-width: 60ch; overflow-wrap: anywhere; }
 .wi-acts { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 /* the rail first in the markup: a narrow window shows it above the task */
 .wi-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); grid-template-areas: "task rail"; gap: var(--sp-8); align-items: start; max-width: 1180px; margin-top: var(--sp-4); }
@@ -882,12 +882,17 @@ details.plan:not([open]) > summary::after { content: " ▸"; }
 .lane > li.f > .n { border-style: dashed; }
 .lane > li.f { color: var(--fg-faint); }
 .lane .ev { display: flex; align-items: baseline; gap: var(--sp-2); flex-wrap: wrap; font-size: var(--text-sm); }
-.lane .ev .tm { margin-left: auto; font: var(--text-2xs)/1 var(--font-mono); color: var(--fg-faint); }
+.lane .ev > b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* a long branch alone on its line, cut short */
+.lane .ev > .dim { min-width: 0; overflow-wrap: anywhere; } /* a failure's reason wraps */
+.lane .ev .tm { flex: none; margin-left: auto; font: var(--text-2xs)/1 var(--font-mono); color: var(--fg-faint); }
 .lane .evd { margin-top: 6px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface-1); padding: 6px 10px; font-size: var(--text-xs); color: var(--fg-muted); }
 .lane .evd .r { display: flex; gap: var(--sp-2); align-items: center; padding: 3px 0; }
-.wi-grid .sec { display: grid; gap: var(--sp-2); min-width: 0; }
 .wi-grid h4 { margin: 0; padding-bottom: var(--sp-1); border-bottom: 1px solid var(--border); font: 500 var(--text-2xs)/var(--lh-2xs) var(--font-mono); text-transform: lowercase; color: var(--fg-muted); }
-.factory .sec { display: grid; gap: var(--sp-2); max-width: 1080px; margin-bottom: var(--sp-6); }
+.sec { display: grid; gap: var(--sp-2); min-width: 0; }
+/* A content grid's one track is minmax(0, 1fr): an implicit auto track grows to its content's min-content, and nowrap
+   text counts there even when it ellipsizes (DD-70). */
+:is(.sec, .wi-head, .work .col, .wcard, .wi-pr, .wsb, .fac-ready, .fac-det, .fac-ii, .fac-verd, .fac-jr > div, .lane-side) { grid-template-columns: minmax(0, 1fr); }
+.factory .sec { max-width: 1080px; margin-bottom: var(--sp-6); }
 .factory h4 { margin: 0; padding-bottom: var(--sp-1); border-bottom: 1px solid var(--border); font: 500 var(--text-2xs)/var(--lh-2xs) var(--font-mono); text-transform: lowercase; color: var(--fg-muted); }
 .factory textarea { width: 100%; font: var(--text-xs)/var(--lh-xs) var(--font-mono); }
 .settings .fac-group { margin-top: var(--sp-2); font-size: var(--text-xs); font-weight: 600; color: var(--fg); }
