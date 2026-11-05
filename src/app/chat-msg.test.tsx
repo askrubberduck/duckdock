@@ -61,3 +61,28 @@ test("a lane card that came during a turn sits among its items by time, not unde
   expect(h.indexOf("MERGED-CARD")).toBeGreaterThan(h.indexOf("before merge"));
   expect(h.indexOf("MERGED-CARD")).toBeLessThan(h.indexOf("after merge"));
 });
+
+const withLane = (events: SessionEvent[], cards: { ts: number; key: string; node: ReturnType<typeof createElement> }[]) => renderToString(createElement(Chat, {
+  k: "h/s", agent: "claude", status: "idle", ws: "w", dir: "/w", approve: () => {}, changes: () => {}, link: () => ({ title: "" }), image: () => new Promise<never>(() => {}),
+  events, lane: { cards },
+}));
+const card = (ts: number, text: string) => ({ ts, key: text, node: createElement("div", null, text) });
+
+test("lane cards: the needs-you card (ts Infinity) shows in a chat with turns; one after a /compact turn shows; each once", () => {
+  const h = withLane(evs({ type: "user", text: "go" }, { type: "turn_start", turn: 1 }, { type: "assistant_text", text: "done" }, { type: "turn_end", turn: 1 }),
+    [card(500, "EARLY"), card(Infinity, "NEED-CARD")]);
+  expect(h.split("NEED-CARD").length - 1).toBe(1);
+  expect(h.split("EARLY").length - 1).toBe(1);
+  expect(h.indexOf("EARLY")).toBeLessThan(h.indexOf("done"));
+  const c = withLane(evs({ type: "user", text: "/compact" }, { type: "turn_start", turn: 1 }, { type: "turn_end", turn: 1 }), [card(7000, "MERGED-CARD")]);
+  expect(c).toContain("MERGED-CARD");
+});
+
+test("lane cards: a fold of tools never spans a card", () => {
+  const call = (id: string): AgentEvent[] => [{ type: "tool_call", id, name: "Read", input: { file_path: `/${id}` } }, { type: "tool_result", id, output: "ok", isError: false }];
+  const es = evs({ type: "user", text: "go" }, { type: "turn_start", turn: 1 }, ...call("a"), ...call("b"), ...call("c"), ...call("d"), ...call("e"), ...call("f"), ...call("g"), { type: "assistant_text", text: "end" }, { type: "turn_end", turn: 1 });
+  const h = withLane(es, [card(es.find((e) => e.type === "tool_call" && e.id === "d")!.ts - 1, "MERGED-CARD")]);
+  expect(h).toContain("MERGED-CARD");
+  expect(h.split("3 tools").length - 1).toBeGreaterThanOrEqual(1); // a b c fold before it, d e f g after it
+  expect(h.indexOf("MERGED-CARD")).toBeLessThan(h.lastIndexOf("4 tools"));
+});

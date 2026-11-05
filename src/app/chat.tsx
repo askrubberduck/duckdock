@@ -192,7 +192,8 @@ const disputeCall = (i: Item) => (i.k === "tool" && i.call && !i.result?.isError
 
 // When an item happened: a group's first item, a tool's first event.
 const tsOf = (i: Item | Group): number => i.k === "group" ? tsOf(i.items[0]!) : i.k === "tool" ? (i.call ?? i.ask ?? i.result)?.ts ?? 0 : i.e.ts;
-export function collapse(turn: Turn): (Item | Group)[] {
+// cuts: when lane cards came; a fold never spans one, so the card keeps its place among the tools.
+export function collapse(turn: Turn, cuts: number[] = []): (Item | Group)[] {
   const lastText = turn.items.findLast((i) => i.k === "text");
   const lastTool = turn.end ? undefined : turn.items.findLast((i) => i.k === "tool");
   const keep = (i: Item) => i.k === "user" || i.k === "shell" || i.k === "msg" || i.k === "q" || i.k === "done" || i.k === "error" || i.k === "handoff" || i.k === "switch" || i.k === "todos" || i.k === "review" || i === lastText || i === lastTool || !!planItem(i) || !!lineAsk(i) || !!verdictCall(i) || !!disputeCall(i) || (i.k === "tool" && !!i.ask && !i.decision && !turn.end);
@@ -211,7 +212,10 @@ export function collapse(turn: Turn): (Item | Group)[] {
     });
     run = [];
   };
-  for (const i of turn.items) keep(i) ? (flush(), out.push(i)) : run.push(i);
+  for (const i of turn.items) {
+    if (run.length && cuts.some((c) => c >= tsOf(run.at(-1)!) && c < tsOf(i))) flush();
+    keep(i) ? (flush(), out.push(i)) : run.push(i);
+  }
   flush();
   return out;
 }
@@ -917,7 +921,10 @@ export function Chat({ k, events, agent, status, ws, dir, approve, strip, hidden
   const [all, setAll] = useState(false); // rewound-away events shown too
   const cleared = useCleared(events, all);
   // length: the store may append in place
-  const turns = useMemo(() => groupTurns(cleared.events).map((turn) => ({ turn, shown: collapse(turn) })), [cleared.events, cleared.events.length]);
+  // A lane card goes where it happened (ts): before the first turn, or in the turn it came in, before the first item
+  // after it; the needs-you card (ts Infinity) after them all.
+  const cuts = (lane?.cards ?? []).map((c) => c.ts).filter(Number.isFinite), cutKey = cuts.join();
+  const turns = useMemo(() => groupTurns(cleared.events).map((turn) => ({ turn, shown: collapse(turn, cuts) })), [cleared.events, cleared.events.length, cutKey]);
   const busy = status === "working" || status === "needs-approval";
   // One spinner at a time: while a tool of the live turn runs, its row spins and the working line only counts.
   const toolRuns = busy && runningTool(turns.at(-1)?.turn);
@@ -984,35 +991,34 @@ export function Chat({ k, events, agent, status, ws, dir, approve, strip, hidden
           {lane?.head}
           {turns.map(({ turn, shown }, n) => {
             const live = busy && n === turns.length - 1;
-            // A lane card goes where it happened: before the first turn, or among this turn's items by time (a merge while
-            // the agent works stays put as the turn goes on).
-            const cardsAt = (from: number, to: number) => lane?.cards.filter((c) => c.ts >= from && c.ts < to).map((c) => <Fragment key={c.key}>{c.node}</Fragment>);
-            const before = n === 0 ? cardsAt(-Infinity, turn.start) : null;
             const until = n === turns.length - 1 ? Infinity : turns[n + 1]!.turn.start;
-            const at = shown.map(tsOf);
+            const node = (c: { key: string; node: ReactNode }) => <Fragment key={c.key}>{c.node}</Fragment>;
+            const mine = (lane?.cards ?? []).filter((c) => Number.isFinite(c.ts) && c.ts >= turn.start && c.ts < until);
+            const at = shown.map(tsOf), cardsAt = (j: number) => mine.filter((c) => at.findIndex((x) => x > c.ts) === j).map(node); // -1: after the items
+            const before = n === 0 ? lane?.cards.filter((c) => c.ts < turn.start).map(node) : null;
             const head = shown.findIndex((i) => i.k !== "user" && i.k !== "handoff" && i.k !== "switch" && i.k !== "shell" && i.k !== "msg");
             // A finished session.compact turn (only its "/compact" message): one line, no agent block.
             const only = turn.items.length === 1 && turn.items[0]!;
             if (turn.end && only && only.k === "user" && only.e.text === "/compact")
-              return <Fragment key={turn.seq}>{before}<div className="foot" title={fullTime(turn.end.ts)}><Icon name="refresh" size={12} />{t("chat.compacted")} · {fmtTime(turn.end.ts)}</div></Fragment>;
+              return <Fragment key={turn.seq}>{before}<div className="foot" title={fullTime(turn.end.ts)}><Icon name="refresh" size={12} />{t("chat.compacted")} · {fmtTime(turn.end.ts)}</div>{mine.map(node)}</Fragment>;
             return (
               <Fragment key={turn.seq}>{before}
               <section className="turn">
                 {shown.map((i, j) => (
                   <Fragment key={i.seq}>
-                    {j > 0 && cardsAt(Math.max(turn.start, at[j - 1]!), at[j]!)}
+                    {cardsAt(j)}
                     {j === head && <div className="agent"><AgentMark agent={agent} />{agent}{!turn.end && turn.started && <span>· {fmtTime(turn.start)}</span>}</div>}
                     {i.k === "user" && i.seq === lane?.brief?.seq ? lane.brief.node : i.k === "group"
                       ? <GroupRow g={i} open={open.has(i.seq)} toggle={() => toggle(i.seq)} running={live} />
                       : <ItemView i={i} running={live} pending={live && !turn.end} strip={strip} approve={approve} link={link} k={k} image={image} />}
                   </Fragment>
                 ))}
-                {cardsAt(shown.length ? Math.max(turn.start, at.at(-1)!) : turn.start, until)}
+                {cardsAt(-1)}
                 <TurnFooter turn={turn} live={live} changes={changes} fork={fork} busy={busy} last={events.at(-1)?.seq ?? 0} retry={n === turns.length - 1 ? retry : undefined} />
               </section></Fragment>
             );
           })}
-          {!turns.length && lane?.cards.map((c) => <Fragment key={c.key}>{c.node}</Fragment>)}
+          {lane?.cards.filter((c) => !turns.length || !Number.isFinite(c.ts)).map((c) => <Fragment key={c.key}>{c.node}</Fragment>)}
           {busy && (
             <div className="working">
               {status !== "working" ? <b className="mk-bang">!</b> : !toolRuns && <span className="spin" />}
