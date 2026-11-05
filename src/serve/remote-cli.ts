@@ -3,7 +3,7 @@
 // tailnet node (tsnode.ts) and `tailscale serve` there in front, or neither (setRemote, also Settings › Devices and the
 // TUI's /devices). export, take and forget move the panel between machines (panel.ts, which runs them on a host over
 // ssh with --json answers). Under DUCKDOCK_MOCK only the service file: no launchctl, systemctl or tailscaled.
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { PREFS, readRemote, writePrefs } from "../client/prefs.ts";
@@ -12,7 +12,7 @@ import { VERSION } from "../protocol.ts";
 import { CODE_MS, node, openDevices, tailscale, whyNotServed } from "./devices.ts";
 import { exportNode, forgetNode, importNode, nodeState, stopNode } from "./tsnode.ts";
 import type { Issued } from "./wire.ts";
-import { keepVapid, vapidSecret } from "./push.ts";
+import { dropVapid, keepVapid, vapidSecret } from "./push.ts";
 import { createTickets, type Trackers } from "../tickets.ts";
 
 export const LABEL = "dev.askrubberduck.duckdock.remote";
@@ -153,7 +153,8 @@ export type Bundle = { devices: string; node: string; vapid?: string; prefs?: Re
 const put = (file: string, data: string | Uint8Array, mode = 0o600) => {
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
   writeFileSync(`${file}.${process.pid}.tmp`, data, { mode });
-  renameSync(`${file}.${process.pid}.tmp`, file); // an open remote.db keeps the old inode
+  try { renameSync(`${file}.${process.pid}.tmp`, file); } // an open remote.db keeps the old inode
+  catch (e) { rmSync(`${file}.${process.pid}.tmp`, { force: true }); throw e; }
 };
 // A stopped panel's devices and node.
 export function exportPanel(dir = dirname(PREFS)): Pick<Bundle, "devices" | "node" | "vapid"> {
@@ -161,8 +162,29 @@ export function exportPanel(dir = dirname(PREFS)): Pick<Bundle, "devices" | "nod
   try { devices = readFileSync(join(dir, "remote.db")).toString("base64"); } catch {}
   return { devices, node: exportNode(dir), vapid: vapidSecret() };
 }
+// What take replaces, copied first to take-undo/ (its manifest written last: none, nothing taken yet); untake puts it
+// back after a failed move (each file as it was, absent ones removed), kept drops it once the move holds.
+const TAKES = ["remote.db", "tsnode", "trackers.json", "hosts", "ssh_config", "prefs.json"];
+const undoDir = (dir: string) => join(dir, "take-undo");
+export function untake(dir = dirname(PREFS)) {
+  const u = undoDir(dir);
+  let m: { vapid?: string | null };
+  try { m = JSON.parse(readFileSync(join(u, "manifest.json"), "utf8")); } catch { return void rmSync(u, { recursive: true, force: true }); }
+  for (const f of TAKES) {
+    rmSync(join(dir, f), { recursive: true, force: true });
+    if (existsSync(join(u, f))) renameSync(join(u, f), join(dir, f));
+  }
+  if (m.vapid !== undefined) m.vapid === null ? dropVapid() : keepVapid(m.vapid);
+  rmSync(u, { recursive: true, force: true });
+}
+export const kept = (dir = dirname(PREFS)) => rmSync(undoDir(dir), { recursive: true, force: true });
 // The bundle's files in place of this machine's, then on (as the old one was) or not.
 export function take(b: Bundle, on: boolean, dir = dirname(PREFS)): Promise<RemoteStatus> {
+  const u = undoDir(dir);
+  rmSync(u, { recursive: true, force: true });
+  mkdirSync(u, { recursive: true, mode: 0o700 });
+  for (const f of TAKES) if (existsSync(join(dir, f))) cpSync(join(dir, f), join(u, f), { recursive: true });
+  writeFileSync(join(u, "manifest.json"), JSON.stringify(b.vapid ? { vapid: vapidSecret() ?? null } : {}), { mode: 0o600 });
   if (b.devices) put(join(dir, "remote.db"), Buffer.from(b.devices, "base64"));
   else rmSync(join(dir, "remote.db"), { force: true });
   importNode(b.node, dir);
@@ -220,12 +242,16 @@ export async function main(argv: string[]) {
       const s = remoteStatus();
       return out(s, () => say(s));
     }
-    // panel.ts's, over ssh: a stopped panel's devices and node; the bundle on stdin; trackers.json on stdin, the
-    // unreachable ones; the node forgotten once it runs elsewhere.
+    // panel.ts's, over ssh: a stopped panel's devices and node; the bundle on stdin, then put back or kept; trackers.json
+    // on stdin, the unreachable ones; the node forgotten once it runs elsewhere.
     case "export":
       return console.log(JSON.stringify(exportPanel()));
     case "take":
       return console.log(JSON.stringify(await take(JSON.parse(await Bun.stdin.text()), rest.includes("--on"))));
+    case "untake":
+      return void untake();
+    case "kept":
+      return void kept();
     case "forget":
       return void forgetNode();
     case "trackers":

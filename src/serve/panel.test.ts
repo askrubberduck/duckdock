@@ -2,7 +2,7 @@
 // fake ssh that plays its panel binary. A move there and back carries the paired devices and the panel's own tailnet
 // node (so its address), and leaves one running; a tailnet without HTTPS is refused with the reason, nothing moved.
 import { afterAll, expect, test } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -16,12 +16,12 @@ if (Object.keys(require.cache).some((k) => k.endsWith("/client/prefs.ts"))) {
 } else await tests();
 async function tests() {
 const home = await mkdtemp(join(tmpdir(), "dd-panel-"));
-const was = { DUCKDOCK_MOCK: process.env.DUCKDOCK_MOCK, TMPDIR: process.env.TMPDIR, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME };
+const was = { DUCKDOCK_MOCK: process.env.DUCKDOCK_MOCK, TMPDIR: process.env.TMPDIR, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME, DUCKDOCK_HOME: process.env.DUCKDOCK_HOME };
 afterAll(async () => {
   for (const [k, v] of Object.entries(was)) v === undefined ? delete process.env[k] : (process.env[k] = v); // the files after this one
   await rm(home, { recursive: true, force: true });
 });
-Object.assign(process.env, { DUCKDOCK_MOCK: "1", TMPDIR: home, XDG_CONFIG_HOME: home });
+Object.assign(process.env, { DUCKDOCK_MOCK: "1", TMPDIR: home, XDG_CONFIG_HOME: home, DUCKDOCK_HOME: join(home, "dd-home") });
 const { PREFS, readRemote, writePrefs } = await import("../client/prefs.ts");
 if (!PREFS.startsWith(home)) throw new Error(`prefs outside the test's home: ${PREFS}`); // never the user's own
 const conf = join(home, "duckdock-mock");
@@ -33,8 +33,9 @@ writeFileSync(join(home, "duckdock", "ssh_config"), OWN);
 writePrefs({ remoteOrigin: "https://mac.example.ts.net", remoteLogin: "me@example.com", remotePort: 7787, labs: ["remote"] });
 writeFileSync(join(conf, "trackers.json"), '{"jira":{"token":"t"}}');
 const { openDevices } = await import("./devices.ts");
-const { plistPath, unitPath, setRemote } = await import("./remote-cli.ts");
-const { panel, PANEL } = await import("./panel.ts");
+const { plistPath, unitPath, setRemote, take, untake, kept } = await import("./remote-cli.ts");
+const { keepVapid, vapidSecret } = await import("./push.ts");
+const { panel, PANEL, STAGED } = await import("./panel.ts");
 const { nodeDir } = await import("./tsnode.ts");
 const { VERSION } = await import("../protocol.ts");
 const nodeFile = () => join(nodeDir(), "tailscaled.state");
@@ -43,11 +44,13 @@ let httpsOff = false;
 const service = () => (process.platform === "linux" ? unitPath() : plistPath());
 
 // box's side: what its panel binary would answer, its own devices, node, bundle and service.
-const box = { version: "0.0.1+old", on: false, starts: true, devices: "", node: "", bundle: undefined as any, trackers: [] as string[], calls: [] as string[], stdin: [] as string[] };
+const box = { version: "0.0.1+old", on: false, starts: true, devices: "", node: "", bundle: undefined as any, before: undefined as any, trackers: [] as string[], calls: [] as string[], stdin: [] as string[] };
 const ORIGIN = "https://duckdock-me.example.ts.net"; // the node's, wherever it runs
 const ok = (out: string) => ({ ok: true, out });
 const run = async (alias: string, cmd: string, stdin?: string | Blob) => {
   box.calls.push(cmd);
+  if (cmd.startsWith("rm -f ") || cmd.startsWith("mv -f ")) return ok("");
+  cmd = cmd.replace(`${STAGED} remote `, `${PANEL} remote `);
   if (typeof stdin === "string") box.stdin.push(stdin);
   if (alias !== "box") return { ok: false, out: `ssh: ${alias}: unreachable` };
   if (cmd === "uname -sm") return ok("Linux x86_64");
@@ -59,8 +62,10 @@ const run = async (alias: string, cmd: string, stdin?: string | Blob) => {
   const st = () => ok(JSON.stringify({ on: box.on, running: box.on && box.starts, port: 7787, origin: ORIGIN, ...(box.on && !box.starts && { why: "not running: see remote.log" }) }));
   if (sub === "status --json") return st();
   if (sub === "export") return ok(JSON.stringify({ devices: box.devices, node: box.node }));
-  if (sub.startsWith("take")) return (box.bundle = JSON.parse(String(stdin)), (box.devices = box.bundle.devices), (box.node = box.bundle.node), (box.on = sub === "take --on"), st());
+  if (sub.startsWith("take")) return (box.before = { devices: box.devices, node: box.node }, box.bundle = JSON.parse(String(stdin)), (box.devices = box.bundle.devices), (box.node = box.bundle.node), (box.on = sub === "take --on"), st());
   if (sub === "forget") return ((box.node = ""), ok(""));
+  if (sub === "untake") return (Object.assign(box, box.before ?? {}), (box.bundle = box.before = undefined), ok(""));
+  if (sub === "kept") return ((box.before = undefined), ok(""));
   if (sub === "disable --json") return ((box.on = false), st());
   if (sub === "enable --json") return ((box.on = true), st());
   if (sub === "trackers") return ok(JSON.stringify(box.trackers));
@@ -85,7 +90,8 @@ test("a move to a host and back: devices and the node go along (one address), on
   // Its own ssh to the other host, with duckdock's ssh_config, and that host's hostd at its own path.
   expect(box.calls.some((c) => c.includes(`ssh -F "$t" -o BatchMode=yes -o ConnectTimeout=10 'other' '/opt/dd/duckdock --version'`))).toBe(true);
   expect(box.stdin).toContain(OWN);
-  expect(box.calls).toContain(`${PANEL} remote trackers`); // the trackers tried from there
+  expect(box.calls).toContain(`${STAGED} remote trackers`); // the trackers tried from there, by the binary staged beside its place
+  expect(box.calls).toContain(`mv -f ${STAGED} ${PANEL} && mv -f ${STAGED.replace("duckdock-panel", "duckdock-tailscaled")} ${PANEL.replace("duckdock-panel", "duckdock-tailscaled")}`);
   expect(box.calls.some((c) => c.includes("controlplane.tailscale.com"))).toBe(true); // its node signs in through it
   expect(Buffer.from(box.node, "base64").toString()).toBe("NODE-KEYS"); // the same node: the same address
   expect(existsSync(nodeDir())).toBe(false); // and gone here: never two daemons with its keys
@@ -137,6 +143,8 @@ test("what a host lacks is listed; a start that fails there stops it and starts 
   const failing = panel(async (alias, cmd, stdin) => (cmd.includes("remote take") ? ((box.on = true), { ok: false, out: "systemctl --user enable --now duckdock-remote.service: failed" }) : run(alias, cmd, stdin)), async () => {}, builds, 1500, () => undefined);
   await expect(failing.move("box")).rejects.toThrow("box: systemctl --user enable --now duckdock-remote.service: failed");
   expect(box.on).toBe(false); // stopped again
+  expect(box.calls.at(-1)).toBe(`${PANEL} remote untake`); // and what it took put back
+  expect(box.bundle).toBeUndefined();
   expect(readRemote().at).toBeUndefined();
   expect(existsSync(service())).toBe(true); // the old one started again
   expect(readFileSync(nodeFile(), "utf8")).toBe("NODE-KEYS"); // its node kept
@@ -145,6 +153,7 @@ test("what a host lacks is listed; a start that fails there stops it and starts 
 test("a tracker the host can't reach is listed; a panel that doesn't come up there is undone, the old one back", async () => {
   box.trackers = ["jira: 401 Unauthorized"];
   expect((await p.move("box")).missing).toEqual(["tracker jira: 401 Unauthorized"]);
+  expect(box.calls.at(-1)).toMatch(/^rm -f .*duckdock-panel\.new .*duckdock-tailscaled\.new$/); // a refused check takes back its upload
   box.trackers = [];
   box.starts = false; // take --on answers, but launchd/systemd never gets it running
   await expect(p.move("box")).rejects.toThrow("did not start on box: not running: see remote.log");
@@ -250,6 +259,67 @@ test("the panel follows its machine's hostd: once that runs this build, the pane
   // From source: never (the service would point at a checkout).
   await panel(run, async () => void deployed.push("src"), builds, 1500, () => undefined, false).follow([{ name: "box", connected: true, version: VERSION }], () => {});
   expect(deployed.at(-1)).toBe("off");
+  writePrefs({ remoteAt: null });
+});
+
+test("a take that fails leaves none of the client's files on the target: each put back, the absent ones removed", async () => {
+  const t = join(home, "target");
+  mkdirSync(join(t, "hosts"), { recursive: true }); // a hosts it can't replace: take fails halfway
+  writeFileSync(join(t, "hosts", "x"), "");
+  writeFileSync(join(t, "prefs.json"), '{"theme":"dark"}\n');
+  writeFileSync(join(t, "remote.db"), "OWN-DB");
+  keepVapid("OWN-VAPID");
+  const b64 = (x: string) => Buffer.from(x).toString("base64");
+  const b = { devices: b64("DB"), node: b64("KEYS"), vapid: "THEIRS", prefs: { remotePort: 1 }, hosts: ["other"], ssh: "Host other\n", trackers: '{"jira":{}}' };
+  expect(() => take(b, false, t)).toThrow();
+  expect([existsSync(join(t, "tsnode")), existsSync(join(t, "trackers.json")), vapidSecret()]).toEqual([true, true, "THEIRS"]); // written before it failed
+  untake(t);
+  expect(readdirSync(t).sort()).toEqual(["hosts", "prefs.json", "remote.db"]);
+  expect([readFileSync(join(t, "prefs.json"), "utf8"), readFileSync(join(t, "remote.db"), "utf8"), readdirSync(join(t, "hosts")), vapidSecret()]).toEqual(['{"theme":"dark"}\n', "OWN-DB", ["x"], "OWN-VAPID"]);
+  // One that holds: kept drops the copies, and an untake after it changes nothing.
+  rmSync(join(t, "hosts"), { recursive: true });
+  await take(b, false, t);
+  kept(t);
+  untake(t);
+  expect(readdirSync(t).sort()).toEqual(["hosts", "prefs.json", "remote.db", "ssh_config", "trackers.json", "tsnode"]);
+  expect(readFileSync(join(t, "hosts"), "utf8")).toBe("other\n");
+});
+
+test("a macOS host without a GUI login is refused with the reason before anything is deployed", async () => {
+  deployed.length = 0;
+  const mac = panel(async (alias, cmd, stdin) => (cmd === "uname -sm" ? ok("Darwin arm64") : cmd.includes("launchctl print") ? { ok: false, out: "Could not find domain for user gui: 501" } : run(alias, cmd, stdin)),
+    async (alias, target) => void deployed.push(`${alias} ${target}`), builds, 1500, () => undefined);
+  expect((await mac.move("box")).missing).toEqual(["no GUI login on box: launchd has no gui/<uid> domain for the panel's LaunchAgent (log in at its screen, or turn on automatic login): Could not find domain for user gui: 501"]);
+  expect(deployed).toEqual([]);
+});
+
+test("an export that fails on the old machine starts its panel there again; a forget that fails there keeps the new copy", async () => {
+  writePrefs({ remoteAt: "box" });
+  const BOX = Buffer.from("BOX-KEYS").toString("base64");
+  Object.assign(box, { on: true, starts: true, node: BOX, before: undefined });
+  const here = existsSync(service());
+  const failing = (sub: string, out: string) => panel(async (alias, cmd, stdin) => (cmd.endsWith(`remote ${sub}`) ? { ok: false, out } : run(alias, cmd, stdin)), async () => {}, builds, 1500, () => undefined);
+  await expect(failing("export", "EACCES").move("local")).rejects.toThrow("box: EACCES");
+  expect([box.on, box.node, readRemote().at, existsSync(service())]).toEqual([true, BOX, "box", here]);
+
+  const log: string[] = [];
+  const r = await failing("forget", "rm: EBUSY").move("local", (s) => log.push(s));
+  expect(r.status).toMatchObject({ on: true, at: "local" });
+  expect(readFileSync(nodeFile(), "utf8")).toBe("BOX-KEYS"); // the new copy runs
+  expect([box.on, box.node, readRemote().at]).toEqual([false, BOX, undefined]); // the old one stopped, its keys left
+  expect(log.at(-1)).toBe("the node's keys stay on box (stopped): box: rm: EBUSY");
+});
+
+test("a move with the panel off still starts it on the target to see it run, then leaves it off", async () => {
+  await setRemote(false);
+  box.starts = false;
+  await expect(p.move("box")).rejects.toThrow("did not start on box: not running: see remote.log");
+  expect([box.on, readRemote().at, existsSync(service()), readFileSync(nodeFile(), "utf8")]).toEqual([false, undefined, false, "BOX-KEYS"]);
+  box.starts = true;
+  const r = await p.move("box");
+  expect(r.status).toMatchObject({ on: false, at: "box" });
+  expect(box.calls).toContain(`${PANEL} remote take --on`);
+  expect([box.on, Buffer.from(box.node, "base64").toString(), existsSync(nodeDir())]).toEqual([false, "BOX-KEYS", false]);
   writePrefs({ remoteAt: null });
 });
 }
