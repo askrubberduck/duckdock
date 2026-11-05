@@ -132,11 +132,14 @@ export function acceptanceOf(text: string): string[] {
 // checks the name).
 export const kindOfBody = (body: string) => /^Kind:[ \t]*(\S+)[ \t]*$/m.exec(unfenced(body))?.[1];
 
+// A blocker's ticket no longer holds its dependent back: done or canceled.
+export const blockerCleared = (t: Pick<Ticket, "category">) => t.category === "done" || t.category === "canceled";
+
 // A ticket's readiness for the factory line (protocol.ts FactoryReadyRow), protected left to hostd: kinds, the
 // project's; onLine: its key's state on the line, "report", or "" (free).
 export function readyRowOf(v: Pick<TicketView, "ticket" | "body" | "comments" | "blockedBy" | "blocks" | "related" | "children">, kinds: string[], onLine: string): FactoryReadyRow {
   const n = acceptanceOf(v.body).length, kind = kindOfBody(v.body) ?? null, open = v.ticket.category === "todo" || v.ticket.category === "started";
-  const links = (v.blockedBy ?? []).filter((x) => x.category !== "done" && x.category !== "canceled");
+  const links = (v.blockedBy ?? []).filter((x) => !blockerCleared(x));
   const facts: FactoryFact[] = [
     { id: "open", ok: open, detail: v.ticket.state || v.ticket.category },
     { id: "criteria", ok: n > 0, detail: String(n) },

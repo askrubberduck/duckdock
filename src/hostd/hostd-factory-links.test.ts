@@ -71,18 +71,18 @@ test("3: a blocker closed or dropped sends its dependent to the human, with why;
   await cleared("ENG-3", "ENG-2");
 }, 30_000);
 
-test("4: a ticket off the line: open, it waits; its own ticket unreadable, it waits; the link gone or done, it starts", async () => {
+test("4: a ticket off the line: open, it waits; its own ticket unreadable, it waits; the link gone, done or canceled, it starts", async () => {
   const { enqueue, why, left, cleared, item, tk } = await rig("hang");
-  await enqueue("ENG-2", [{ key: "ENG-9", category: "started", state: "In Progress" }]);
+  await enqueue("ENG-2", [{ key: "ENG-9", category: "started", state: "In Progress" }, { key: "ENG-8", category: "canceled", state: "Canceled" }]); // canceled: cleared, as the card has it
   await why("ENG-2", "waits for ENG-9 (In Progress in the tracker)");
   tk.fail = "linear: 503";
   await why("ENG-2", "ticket unreadable: linear: 503");
   await Bun.sleep(600);
   expect((await item("ENG-2")).state).toBe("queued");
   tk.fail = null;
-  tk.put("ENG-2", "x", { blockedBy: [{ key: "ENG-9", category: "done", state: "Done" }] }); // read at each check: no copy
+  tk.put("ENG-2", "x", { blockedBy: [{ key: "ENG-9", category: "done", state: "Done" }, { key: "ENG-8", category: "canceled", state: "Canceled" }] }); // read at each check: no copy
   await left("ENG-2");
-  await cleared("ENG-2", "ENG-9");
+  await cleared("ENG-2", "ENG-9, ENG-8");
 }, 30_000);
 
 test("5: a link added after enqueue holds the run's start; one removed lets it go", async () => {
