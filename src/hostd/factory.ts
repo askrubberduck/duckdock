@@ -49,6 +49,8 @@ const MOVES: Record<FactoryState, FactoryState[]> = {
 // Off the line: the key is free for a new run.
 const DONE = new Set<FactoryState>(["merged", "kept", "escaped", "closed", "dropped", "accepted"]);
 const ENDS = ["kept", "escaped", "closed", "dropped", "accepted"] as const;
+// Off the line without landing: a blocker in one clears only by its ticket done in the tracker.
+const DEAD = new Set<string>(["escaped", "closed", "dropped"]);
 const LIMIT = /^\d+ turns$|^over \$|turns without a file change$/; // overOf's reasons
 const REVIEWS_MS = 60_000; // factory.reviews asks GitHub at most once a minute per PR
 export const canMove = (from: FactoryState, to: FactoryState) => MOVES[from].includes(to);
@@ -1694,13 +1696,23 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       keys = [...new Set([...links.keys(), ...JSON.parse(r.gate_by ?? "[]")])];
     }
     let dead: string | undefined;
+    // Its ticket as the tracker has it: null when done, else what it waits for.
+    const cat = (x: Ticket) => (x.category === "done" ? null : `${x.state || x.category} in the tracker`);
+    const tracked = async (k: string) => {
+      const l = links?.get(k);
+      return l ? cat(l) : await ticketOf(r.project, k).then((v) => (!v ? "not in the tracker" : cat(v.ticket)), (e) => `tracker: ${err(e)}`);
+    };
     for (const k of keys) {
       const b = get(r.project, k);
       if (!b) {
-        const l = links?.get(k), cat = (x: Ticket) => (x.category === "done" ? null : `${x.state || x.category} in the tracker`);
-        const t = l ? cat(l) : await ticketOf(r.project, k).then((v) => (!v ? "not in the tracker" : cat(v.ticket)), (e) => `tracker: ${err(e)}`);
+        const t = await tracked(k);
         if (t) why.set(k, t);
-      } else if (b.state === "escaped" || b.state === "closed" || b.state === "dropped") dead ??= `blocker ${k} ${b.state}: drop the link in the tracker or queue ${k} again, then queue this again`;
+      } else if (DEAD.has(b.state)) {
+        // Off the line by hand, its ticket done in the tracker: cleared, by that fact.
+        const t = await tracked(k);
+        if (t?.startsWith("tracker: ")) why.set(k, t);
+        else if (t) dead ??= `blocker ${k} ${b.state}: mark ${k} done or drop the link in the tracker, then queue this again`;
+      }
       else if (isDoc(b) ? b.state !== "accepted" : b.state !== "merged" && b.state !== "kept") why.set(k, b.state);
       else if (!isDoc(b)) {
         // Its landed SHA (the merge's log row: kept has none on the item) in the branch the dependent starts from
@@ -1831,14 +1843,15 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     if (!t) return (park(now, `ticket not ready: ${unfit}`), false);
     if (t.kind !== now.kind || t.done !== now.done) return (park(now, `ticket not ready: the ticket changed its kind from ${now.kind} to ${t.kind} since it was put on the line: drop it and enqueue again, or put the Kind line back and resolve it to queued`), false);
     if (now.desc && t.desc !== now.desc) log(now, "queued", "queued", "ticket edited since it was put on the line: the run reads it as it is now");
-    // A link's ticket off the line: done as read now (one reopened blocks). Any other: cleared only as blocks last
-    // cleared it (a line blocker's landed SHA, a gate blocker's own ticket) and, on the line, still merged or accepted;
-    // else it is left to blocks.
+    // A link's ticket off the line, or dropped from it: done as read now (one reopened blocks). Any other: cleared only
+    // as blocks last cleared it (a line blocker's landed SHA, a gate blocker's own ticket) and, on the line, still
+    // merged or accepted; else it is left to blocks.
     const by = [...new Set([...t.blockers, ...JSON.parse(now.gate_by ?? "[]")])] as string[], cleared: string[] = now.blocked ? [] : JSON.parse(now.blocked_by ?? "[]");
     try { cycleOf(r.project, r.key, by); } catch (e) { return (park(now, (e as Error).message), false); } // made later, through the tickets' links
     const open = by.filter((k) => {
       const b = get(r.project, k), l = t!.links.find((x) => x.key.toUpperCase() === k);
-      return b ? !cleared.includes(k) || !(isDoc(b) ? b.state === "accepted" : b.state === "merged" || b.state === "kept") : l ? l.category !== "done" : !cleared.includes(k);
+      if (l && (!b || DEAD.has(b.state))) return l.category !== "done";
+      return b ? !cleared.includes(k) || !(isDoc(b) ? b.state === "accepted" : b.state === "merged" || b.state === "kept") : !cleared.includes(k);
     });
     if (open.length) {
       log(now, "queued", "queued", `blockers at start: ${open.join(", ")}`);
