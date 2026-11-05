@@ -66,11 +66,20 @@ export const writeLinks = (v: Links, file = PREFS) =>
 
 // serve --remote (serve/remote.ts): its port on 127.0.0.1, which `tailscale serve` fronts ("remotePort"), and the one
 // page origin it lets in ("remoteOrigin", https://<node>.ts.net) and the one Tailscale login that may pair
-// ("remoteLogin"); absent: what tailscale reports for this machine and its owner.
-export function readRemote(file = PREFS): { port: number; origin?: string; login?: string } {
+// ("remoteLogin"); absent: what tailscale reports for this machine and its owner. at ("remoteAt", the client's): the
+// host alias the panel runs on (serve/panel.ts), absent: this machine. movedTo ("remoteMovedTo", the panel machine's):
+// the origin it was handed to, sent to its phones before it stops.
+export function readRemote(file = PREFS): { port: number; origin?: string; login?: string; at?: string; movedTo?: string } {
   const p = prefs(file), s = (v: unknown) => (typeof v === "string" && v ? v : undefined);
-  return { port: Number.isInteger(p.remotePort) && p.remotePort >= 0 && p.remotePort < 65536 ? p.remotePort : 7787, origin: s(p.remoteOrigin), login: s(p.remoteLogin) };
+  return { port: Number.isInteger(p.remotePort) && p.remotePort >= 0 && p.remotePort < 65536 ? p.remotePort : 7787, origin: s(p.remoteOrigin), login: s(p.remoteLogin), at: s(p.remoteAt), movedTo: s(p.remoteMovedTo) };
 }
+// The keys given; null drops one.
+export const writePrefs = (v: Record<string, unknown>, file = PREFS) => {
+  const p = { ...prefs(file), ...v };
+  for (const k of Object.keys(v)) if (v[k] === null) delete p[k];
+  write(file, JSON.stringify(p, null, 2) + "\n");
+};
+export const readPrefs = (file = PREFS): Record<string, unknown> => prefs(file);
 
 // The TUI's last open chat (last.ts), beside the prefs.
 export const lastFile = (file = join(dirname(PREFS), "last.json")): LastStore => ({

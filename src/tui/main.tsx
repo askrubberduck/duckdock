@@ -24,8 +24,9 @@ import { nowStep, openTodos, pagerCmd, TODO_GLYPH, todoCount } from "../client/s
 import { detailId, detailsOf, runningOf, strip, type RunLine } from "../client/running.ts";
 import { LABS, lastFile, PREFS, readBell, readLabs, readLoadout, readOpenLinks, readTrackers, TRACKERS, watchLoadout, writeLinks, writeLoadout } from "../client/prefs.ts";
 import { openState } from "../client/state.ts";
-import { type Devices, node, openDevices } from "../serve/devices.ts";
-import { type RemoteStatus, remoteStatus, setRemote } from "../serve/remote-cli.ts";
+import type { Device } from "../serve/devices.ts";
+import type { RemoteStatus } from "../serve/remote-cli.ts";
+import { panel } from "../serve/panel.ts";
 import { synced } from "./synced.ts";
 import { briefOf, chatLane, hasPr, usePolled } from "../client/ticket-lane.ts";
 import { CardLine, needText, PinLine, PlanLine, TaskBox } from "./lane.tsx";
@@ -57,8 +58,7 @@ procStats.onLost = () => {}; // stderr would garble the screen; procStats.polled
 // tui.test only: F12 stalls the key queue (queue), blocks the JS loop for 10 s (loop) or for 5 s while suspended with the tty raw, as a pager has it (away).
 const STALL = process.env.DUCKDOCK_TEST_STALL;
 const NEW = () => t("tui.new");
-let devs: Devices | undefined; // remote.db (/devices), opened on first use
-const remoteDevices = () => (devs ??= openDevices());
+const remotePanel = panel(); // /devices: serve --remote's, wherever it runs
 
 // The workspaces list; the main view's: the composer (a chat tab), the changes' file list, the scripts' list, or the
 // main view showing a list's row (enter: a workspace's info, a script's log).
@@ -165,6 +165,8 @@ function App({ client }: { client: Client }) {
   // Refs mirror focus and pop at once, so keys arriving in one burst (before a render) see the latest.
   const [focus, setFocusState] = useState<Focus>("composer");
   const [access, setAccess] = useState<RemoteStatus | string | null>(null); // /devices' remote access, asked on open; a string: its error
+  const [devList, setDevList] = useState<Device[] | string | null>(null); // /devices' paired devices, asked with it
+  const [moving, setMoving] = useState<{ to: string; line?: string; missing?: string[] } | null>(null); // /devices' move
   const focusRef = useRef(focus);
   const setFocus = (f: Focus) => setFocusState((focusRef.current = f));
   // What the main view follows: the focused panel or the chat view, or the last one before the main view or the composer.
@@ -1437,29 +1439,46 @@ function App({ client }: { client: Client }) {
       run: () => (writeLinks({ labs: on.includes(id) ? on.filter((x) => x !== id) : [...on, id] }), setPop((m) => m && { ...m })) }))];
   }
   // /devices (the "remote" lab): remote access on or off (remote-cli.ts, as `duckdock remote enable|disable`), and why it
-  // serves no phone while on; serve --remote's paired devices (devices.ts, on this machine, as `duckdock remote`): pair
-  // one (a name, then its code and the address as text), and each device with its last seen; enter on one asks to revoke it.
+  // serves no phone while on; serve --remote's paired devices (devices.ts, as `duckdock remote`, wherever the panel runs:
+  // panel.ts): pair one (a name, then its code and the address as text), and each device with its last seen; enter on
+  // one asks to revoke it. Last, where the panel runs: this Mac or a connected host; enter on another asks, then moves it
+  // there (what that one lacks listed, nothing moved).
+  const msg = (e: unknown) => String((e as Error)?.message ?? e);
+  const refreshDevices = () => remotePanel.status().then((s) => (setAccess(s), remotePanel.list()), (e) => (setAccess(msg(e)), null))
+    .then((l) => l && setDevList(l), (e) => setDevList(msg(e)));
   function devicesItems(): Item[] {
-    let list: ReturnType<Devices["list"]>;
-    try { list = remoteDevices().list(); } catch (e) { return [{ left: String((e as Error)?.message ?? e), right: "", fg: C.err }]; } // remote.db unreadable: say so, not crash the render
-    const pair = (name: string) => {
-      const code = remoteDevices().issue(name.trim().slice(0, 64) || "device"), { origin, login } = node();
+    if (typeof devList === "string") return [{ left: devList, right: "", fg: C.err }]; // remote.db unreadable: say so, not crash the render
+    const list = devList ?? [];
+    const pair = (name: string) => remotePanel.pair(name).then(({ code, origin, login }) =>
       setPop({ k: "choose", at: Date.now(), title: t("devices.add"), hint: t("tui.devicesClose"), opts: {},
-        text: [t("tui.pairCode", { code: `${code.slice(0, 4)}-${code.slice(4)}` }), origin ? t("tui.pairAt", { origin, login: login ?? "" }) : t("devices.noAddress")].join("\n") });
+        text: [t("tui.pairCode", { code: `${code.slice(0, 4)}-${code.slice(4)}` }), origin ? t("tui.pairAt", { origin, login: login ?? "" }) : t("devices.noAddress")].join("\n") }), (e) => setAccess(msg(e)));
+    const st = typeof access === "object" ? access : null, at = st?.at ?? "local";
+    const toggle = () => void remotePanel.setOn(!st?.on).then(setAccess, (e) => setAccess(msg(e)));
+    const where = (h: string) => (h === "local" ? t("devices.where.mac") : h);
+    const move = (to: string) => {
+      setMoving({ to });
+      void remotePanel.move(to, (line) => setMoving({ to, line })).then(
+        (r) => (r.missing.length ? setMoving({ to, missing: r.missing }) : (setMoving(null), void refreshDevices())),
+        (e) => setMoving({ to, missing: [msg(e)] }));
     };
-    const st = typeof access === "object" ? access : null;
-    const toggle = () => { try { setAccess(setRemote(!st?.on)); } catch (e) { setAccess(String((e as Error)?.message ?? e)); } };
     const head: Item[] = [
       { left: t("devices.access"), right: t(st?.on ? "tui.on" : "tui.off"), keep: true, run: toggle },
       ...(typeof access === "string" ? [{ left: access, right: "", fg: C.err }] : []),
-      ...(st ? [{ left: !st.on ? t("devices.access.off") : st.origin ? t("devices.access.on", { origin: st.origin }) : t("devices.access.onNoAddress"), right: "", fg: C.dim }] : []),
+      ...(st ? [{ left: !st.on ? t("devices.access.off") : !st.origin ? t("devices.access.onNoAddress") : at === "local" ? t("devices.access.on", { origin: st.origin }) : t("devices.access.onAt", { host: at, origin: st.origin }), right: "", fg: C.dim }] : []),
       ...(st?.on && st.why ? [{ left: t("devices.access.why", { why: st.why }), right: "", fg: C.err }] : []),
     ];
-    return [...head, st?.on ? { left: `+ ${t("devices.add")}`, right: "", keep: true, run: () => setPop((m) => ({ k: "rename", text: t("devices.name"), q: "iPhone", up: m ?? undefined, save: async (v) => pair(v) })) }
+    const machines: Item[] = [
+      { left: `── ${t("devices.where")} ──`, right: "", fg: C.dim },
+      ...[...new Set(["local", ...connectedHosts().filter((h) => h !== "local"), at])].map((h): Item => ({ left: where(h), right: h === at ? "✓" : "", keep: true,
+        run: () => h !== at && !(moving && !moving.missing) && setPop((m) => ({ k: "choose", at: Date.now(), up: m ?? undefined, text: t("tui.whereQ", { host: where(h) }), opts: { y: () => (move(h), setPop({ k: "menu", kind: "devices", q: "", idx: 0 })) } })) })),
+      ...(moving && !moving.missing ? [{ left: moving.line ?? t("devices.where.moving", { host: where(moving.to) }), right: "", fg: C.dim }] : []),
+      ...(moving?.missing ? [{ left: t("devices.where.missing", { host: where(moving.to) }), right: "", fg: C.err }, ...moving.missing.map((x): Item => ({ left: `  ${x}`, right: "", fg: C.err }))] : []),
+    ];
+    return [...head, st?.on ? { left: `+ ${t("devices.add")}`, right: "", keep: true, run: () => setPop((m) => ({ k: "rename", text: t("devices.name"), q: "iPhone", up: m ?? undefined, save: async (v) => void (await pair(v)) })) }
       : { left: t("devices.access.pairOff"), right: "", fg: C.dim },
       ...(list.length ? list.map((d): Item => ({ left: `${d.name}  ${d.login}`, right: d.seen ? t("devices.seen", { ago: ago(Date.now() - d.seen) }) : t("devices.never"), keep: true,
-        run: () => setPop((m) => ({ k: "choose", at: Date.now(), up: m ?? undefined, text: t("devices.revokeQ", { name: d.name }), opts: { y: () => (remoteDevices().revoke(d.id), setPop({ k: "menu", kind: "devices", q: "", idx: 0 })) } })) }))
-        : [{ left: t("devices.none"), right: "", fg: C.dim }])];
+        run: () => setPop((m) => ({ k: "choose", at: Date.now(), up: m ?? undefined, text: t("devices.revokeQ", { name: d.name }), opts: { y: () => void remotePanel.revoke(d.id).then(refreshDevices, (e) => setAccess(msg(e))).then(() => setPop({ k: "menu", kind: "devices", q: "", idx: 0 })) } })) }))
+        : [{ left: t("devices.none"), right: "", fg: C.dim }]), ...machines];
   }
   function factoryItems(): Item[] {
     const rows = Object.entries(fac).filter(([h]) => connectedHosts().includes(h)).flatMap(([host, r]) => {
@@ -1581,8 +1600,7 @@ function App({ client }: { client: Client }) {
     labs: () => setPop({ k: "menu", kind: "labs", q: "", idx: 1 }),
     devices: () => {
       if (!readLabs().includes("remote")) return;
-      // ponytail: launchctl and tailscale asked synchronously (a few seconds at worst), on open and on toggle only.
-      try { setAccess(remoteStatus()); } catch (e) { setAccess(String((e as Error)?.message ?? e)); }
+      void refreshDevices();
       setPop({ k: "menu", kind: "devices", q: "", idx: 0 });
     },
     discard: () => resolveMsg(false),

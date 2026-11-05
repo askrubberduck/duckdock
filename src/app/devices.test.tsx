@@ -4,7 +4,7 @@ import { act, isValidElement, useState, type ReactElement, type ReactNode } from
 import type { Device } from "../serve/devices.ts";
 import { t } from "../i18n/index.ts";
 import { DevicesPage, pairUrl, Qr } from "./devices.tsx";
-import { Pair, remoteBoot, stillPairs, TOKEN, type Who } from "./pair.tsx";
+import { movedUrl, Pair, remoteBoot, stillPairs, TOKEN, type Who } from "./pair.tsx";
 import { qr } from "./qr.ts";
 
 // As settings-form.test: the pages' hooks in OpenTUI's test renderer, their trees read without a DOM.
@@ -254,4 +254,51 @@ test("remoteBoot: a token that pairs starts the app; one that no longer does, no
   (globalThis as any).location.hash = "#pair=KX7PM3QD";
   expect(await boot()).toEqual({ init: "code", code: "KX7PM3QD", started: undefined });
   expect(replaced).toEqual(["/"]); // the code leaves the address bar
+
+  // The panel moved here (movedUrl): the token in the fragment is kept if it pairs here, and leaves the address bar.
+  const tok = "a".repeat(64);
+  expect(movedUrl("https://box.example.ts.net", tok)).toBe(`https://box.example.ts.net/#token=${tok}`);
+  expect(movedUrl("javascript:alert(1)", tok)).toBeUndefined();
+  (globalThis as any).location.hash = `#token=${tok}`;
+  who = { ...WHO, paired: true };
+  expect(await boot()).toEqual({ init: undefined, code: undefined, started: tok });
+  expect(replaced).toEqual(["/", "/"]);
+  store.delete(TOKEN);
+  (globalThis as any).location.hash = `#token=${tok}`;
+  who = WHO; // not a device here: pair again
+  expect((await boot()).init).toBe("revoked");
+  expect(store.has(TOKEN)).toBe(false);
 });
+
+test("Settings › Devices › Runs on: a host that lacks something lists it and stays; a move answers the status there", async () => {
+  const ORIGIN = "https://mac.example.ts.net";
+  let st = { on: true, running: true, port: 7787, origin: ORIGIN, at: "local" } as { on: boolean; running: boolean; port: number; origin?: string; at?: string };
+  const moves: string[] = [];
+  const api = {
+    list: async () => [], pair: async () => ({ code: "KX7PM3QD", expires: Date.now() + 60_000 }), revoke: async () => {},
+    status: async () => st, setOn: async () => st,
+    move: async (to: string, log?: (s: string) => void) => {
+      moves.push(to);
+      log?.(`checking ${to}`);
+      if (to === "bare") return { missing: ["HTTPS certificates are not enabled in the tailnet"] };
+      return { missing: [], status: (st = { ...st, origin: "https://box.example.ts.net", at: to }) };
+    },
+  };
+  const p = await host(() => DevicesPage({ api, hosts: ["box", "bare"] }));
+  const pick = () => p.find((e) => e.type === "select" && e.props.name === "remote-where")[0]!;
+  expect(pick().props.value).toBe("local");
+  expect(p.find((e) => e.type === "option").map((e) => text(e.props.children))).toEqual([t("devices.where.mac"), "box", "bare"]);
+  await act(async () => pick().props.onChange({ target: { value: "bare" } }));
+  await p.settle();
+  expect(p.find((e) => e.type === "li").map((e) => text(e.props.children))).toEqual(["HTTPS certificates are not enabled in the tailnet"]);
+  expect(p.find((e) => text(e.props.children) === t("devices.where.missing", { host: "bare" })).length).toBe(1);
+  expect(pick().props.value).toBe("local"); // nothing moved
+
+  await act(async () => pick().props.onChange({ target: { value: "box" } }));
+  await p.settle();
+  expect(moves).toEqual(["bare", "box"]);
+  expect(pick().props.value).toBe("box");
+  expect(p.find((e) => e.type === "li")).toEqual([]);
+  expect(p.find((e) => text(e.props.children) === t("devices.access.onAt", { host: "box", origin: "https://box.example.ts.net" })).length).toBeGreaterThan(0);
+  p.done();
+}, 10_000);

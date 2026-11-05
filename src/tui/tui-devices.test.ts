@@ -20,6 +20,14 @@ test.skipIf(!Bun.which("tmux"))("/devices (remote lab): access off, then on; pai
   await until("the devices row", (s) => /│› Devices: pair a phone, revoke one\s+\/devices│/.test(s));
   await keys("Enter");
   await until("access off", (s) => /Remote access\s+off/.test(s) && s.includes("Turn remote access on to pair a phone.") && /Old phone {2}me@example\.com\s+never seen/.test(s));
+  await until("where it runs: this Mac, then the connected hosts", (s) => s.includes("── Runs on ──") && /This Mac\s+✓/.test(s) && s.includes("server-1"));
+  tmux("send-keys", "-t", "tui", "-l", "server-1"); // the filter: its row alone
+  await keys("Enter");
+  await until("the question", (s) => s.includes("Move the remote panel to server-1?"));
+  await Bun.sleep(400); // CONFIRM_DELAY
+  await keys("y");
+  // Not in this client's hosts file (the mock's hosts are made up): refused, listed, nothing moved.
+  await until("refused", (s) => s.includes("Not moved: server-1 lacks") && s.includes("server-1 is not one of the hosts") && /This Mac\s+✓/.test(s));
   await keys("Enter"); // the access row: on (mock: the plist beside the prefs only)
   await until("access on", (s) => /Remote access\s+on/.test(s) && s.includes("+ Add a device"));
   expect(existsSync(join(conf, "dev.askrubberduck.duckdock.remote.plist"))).toBe(true);

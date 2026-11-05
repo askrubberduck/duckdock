@@ -231,3 +231,13 @@ test("whyNotServed: no tailnet HTTPS certificates, then no serve config, else no
   expect(whyNotServed(certs, ok("https://mac.example.ts.net (tailnet only)\n|-- / proxy http://127.0.0.1:77870"), 7787)).toContain("does not proxy");
   expect(whyNotServed(certs, ok("https://mac.example.ts.net (tailnet only)\n|-- / proxy http://127.0.0.1:7787"), 7787)).toBeUndefined();
 });
+
+test("handed to another machine (remote give): every socket is told the new origin, a new one too", async () => {
+  const c = await connect((await paired("mover")).token);
+  const prefs = join(conf, "prefs.json"), was = readFileSync(prefs, "utf8");
+  writeFileSync(prefs, JSON.stringify({ ...JSON.parse(was), remoteMovedTo: "https://box.example.ts.net" }));
+  expect(await until(() => c.frames.find((f) => f.type === "moved"), 5000, "the move")).toEqual({ type: "moved", origin: "https://box.example.ts.net" });
+  const late = await connect((await paired("late")).token);
+  expect(await until(() => late.frames.find((f) => f.type === "moved"), 5000, "the move")).toMatchObject({ origin: "https://box.example.ts.net" });
+  writeFileSync(prefs, was);
+});

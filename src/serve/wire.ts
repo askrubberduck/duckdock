@@ -78,6 +78,9 @@ export type ToServe =
   // Remote access on serve's machine (remote-cli.ts): its RemoteStatus; set turns it on or off, then answers the same.
   | { id: number; op: "remote.status" }
   | { id: number; op: "remote.set"; on: boolean }
+  // Where it runs (panel.ts): "local" or a host alias; checked, then moved (progress as log frames). Result Moved:
+  // missing, what the target lacks (then nothing moved), else the status there.
+  | { id: number; op: "remote.move"; to: string }
   | { op: "pty.input"; pty: number; data: string }
   | { op: "pty.resize"; pty: number; cols: number; rows: number }
   | { op: "pty.close"; pty: number };
@@ -86,6 +89,7 @@ export type FromServe =
   | { id: number; result: unknown }
   | { id: number; error: string }
   | { type: "refused"; op: string; error: string } // serve --remote: a frame without an id (pty.input/resize/close)
+  | { type: "moved"; origin: string } // serve --remote: the panel now runs at origin (panel.ts); the device goes there
   | { type: "hosts"; hosts: HostState[] } // on connect and on every change
   | { type: "event"; host: string; event: SessionEvent }
   | Extract<ClientUpdate, { type: "script" | "scriptExit" | "output" | "pending" | "usage" | "notice" }>

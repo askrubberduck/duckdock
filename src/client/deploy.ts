@@ -11,7 +11,21 @@ import { aliasOf, DEFAULT_BIN, extra, resolved, type Resolved } from "./sshconfi
 // duckdock's ssh_config, which is otherwise passed once it exists. config: another -F file (a draft's).
 export const ssh = (config = process.env.DUCKDOCK_SSH || !existsSync(SSH_CONFIG) ? undefined : SSH_CONFIG) =>
   [...(process.env.DUCKDOCK_SSH ?? "ssh").split(/\s+/).filter(Boolean), ...(config ? ["-F", config] : []), "-o", "BatchMode=yes", "-o", "ConnectTimeout=10"];
-const TARGETS: Record<string, string> = { "Linux x86_64": "linux-x64", "Linux aarch64": "linux-arm64", "Darwin arm64": "darwin-arm64" };
+export const TARGETS: Record<string, string> = { "Linux x86_64": "linux-x64", "Linux aarch64": "linux-arm64", "Darwin arm64": "darwin-arm64" };
+
+// The build for a target found beside this binary (or in dist/): host, the host build (src/hostd/entry.ts, no TUI, ~25 MB
+// smaller) first; else the full one (serve --remote and its web app). No build next to it (brew, `bun run build`): a
+// compiled duckdock stands in for its own platform.
+export function buildFor(target: string, host = true) {
+  const exeDir = dirname(process.execPath); // .app: sidecar in Contents/MacOS, host builds in Contents/Resources; .deb: /usr/bin, /usr/lib/duckdock
+  const builds = (name: string) => [join(exeDir, name), join(exeDir, "../Resources", name), join(exeDir, "../lib/duckdock", name), join(import.meta.dir, "../../dist", name)].flatMap((p) => [p, p + ".gz"]);
+  const self = Bun.main.includes("$bunfs") && target === `${process.platform}-${process.arch}` ? [process.execPath] : [];
+  return [...(host ? [...builds(`duckdock-host-${target}`), ...self] : []), ...builds(`duckdock-${target}`), ...self].find(existsSync);
+}
+// Streamed over ssh (not scp) so DUCKDOCK_SSH covers every hop; `then` runs after it is in place.
+export const upload = (alias: string, bin: string, to: string, then = "") =>
+  run([...ssh(), alias, `mkdir -p $(dirname ${to}) && ${bin.endsWith(".gz") ? "gunzip -c" : "cat"} > ${to}.tmp.$$ && chmod +x ${to}.tmp.$$ && mv ${to}.tmp.$$ ${to}${then}`],
+    60_000 + Bun.file(bin).size / 50, Bun.file(bin)); // at least ~50 KB/s, plus a minute; $$: two clients at once don't share a tmp
 
 async function run(argv: string[], timeoutMs: number, stdin?: Blob) {
   const { code, stdout, stderr } = await runFile(argv, { stdin, timeoutMs });
@@ -52,22 +66,10 @@ export async function deploy(alias: string, log: (s: string) => void = console.l
   const uname = await run([...ssh(), alias, "uname", "-sm"], 30_000);
   const target = TARGETS[uname];
   if (!target) throw new Error(`${alias}: unsupported platform "${uname}"`);
-  const exeDir = dirname(process.execPath); // .app: sidecar in Contents/MacOS, host builds in Contents/Resources; .deb: /usr/bin, /usr/lib/duckdock
-  const builds = (name: string) => [join(exeDir, name), join(exeDir, "../Resources", name), join(exeDir, "../lib/duckdock", name), join(import.meta.dir, "../../dist", name)].flatMap((p) => [p, p + ".gz"]);
-  // No host build next to it (brew, `bun run build`): a compiled duckdock deploys itself to hosts of its own platform.
-  const self = Bun.main.includes("$bunfs") && target === `${process.platform}-${process.arch}` ? [process.execPath] : [];
-  // The host build (src/hostd/entry.ts, no TUI) first: ~25 MB smaller than the full one.
-  const bin = [...builds(`duckdock-host-${target}`), ...self, ...builds(`duckdock-${target}`)].find(existsSync);
+  const bin = buildFor(target);
   if (!bin) throw new Error(`no duckdock-host-${target} build found; run \`bun run dist\``);
   log(`${alias}: deploying ${bin}`);
-  const upload = 60_000 + Bun.file(bin).size / 50; // at least ~50 KB/s, plus a minute
-  const to = remoteBin(alias);
-  const tmp = `${to}.tmp.$$`; // the remote shell's pid: two clients deploying at once don't share it
-  await run(
-    [...ssh(), alias, `mkdir -p $(dirname ${to}) && ${bin.endsWith(".gz") ? "gunzip -c" : "cat"} > ${tmp} && chmod +x ${tmp} && mv ${tmp} ${to}${kill ? STOP : ""}`],
-    upload,
-    Bun.file(bin),
-  );
+  await upload(alias, bin, remoteBin(alias), kill ? STOP : "");
   const { version, tools } = await info(alias);
   const missing = Object.entries(tools).filter(([, v]) => !v).map(([k]) => k);
   log(`${alias}: duckdock ${version}${missing.length ? `; missing: ${missing.join(", ")}` : ""}`);

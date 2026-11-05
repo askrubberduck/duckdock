@@ -23,14 +23,19 @@ export async function who(token?: string | null): Promise<Who | null> {
   if (!r.ok) throw new Error(`GET /pair: ${r.status}`);
   return r.json();
 }
+// Where a device goes when the panel moved (ws.ts moved): the new origin, its token in the fragment (never sent to a
+// server); none for an origin that is not https.
+export const movedUrl = (origin: string, token: string) => (/^https:\/\/[\w.-]+(:\d+)?$/.test(origin) ? `${origin}/#token=${token}` : undefined);
 // ws.ts's question after a failed connect: false only when the server says this token no longer pairs here.
 export const stillPairs = (token: string) => who(token).then((w) => !!w?.paired, () => true);
 
 // The remote app's start: a token that still pairs goes on to the app (start); else the pairing screen. A code in the
-// fragment (the Mac's QR) is taken and dropped from the address. revoked: the app's socket was closed by a revoke (ws.ts).
+// fragment (the Mac's QR) is taken and dropped from the address; so is a token (the panel moved here from another
+// machine: movedUrl), kept only if it pairs here. revoked: the app's socket was closed by a revoke (ws.ts).
 export async function remoteBoot(render: (el: ReactNode) => void, start: (token: string) => void, revoked = false) {
-  const code = /^#pair=([\w-]+)$/.exec(location.hash)?.[1];
-  if (code) history.replaceState(null, "", location.pathname + location.search);
+  const code = /^#pair=([\w-]+)$/.exec(location.hash)?.[1], carried = /^#token=([0-9a-f]{64})$/.exec(location.hash)?.[1];
+  if (code || carried) history.replaceState(null, "", location.pathname + location.search);
+  if (carried) localStorage.setItem(TOKEN, carried);
   if (revoked) localStorage.removeItem(TOKEN);
   const token = localStorage.getItem(TOKEN);
   let w: Who | null;

@@ -1,11 +1,13 @@
 /** @jsxImportSource react */
 // Settings › Devices (the "remote" lab): the phones that open duckdock over the tailnet (serve --remote, devices.ts), on
-// serve's machine. First remote access itself, on or off (remote-cli.ts setRemote), and why it serves no phone while on.
+// serve's machine. First where it runs: this Mac or one connected host (panel.ts move; what the host lacks listed, then
+// nothing moved). Then remote access itself, on or off (remote-cli.ts setRemote), and why it serves no phone while on.
 // Add a device: a one-time code (one try, five minutes) with the node's address and a QR of both; the phone types or
 // scans it. Then the paired devices, last seen, each revocable (its sockets close at once). The phone's side: pair.tsx.
 import { useEffect, useState } from "react";
 import type { Device } from "../serve/devices.ts";
 import type { RemoteStatus } from "../serve/remote-cli.ts";
+import type { Moved } from "../serve/panel.ts";
 import type { Issued } from "../serve/wire.ts";
 import { ago } from "../client/store.ts";
 import { t } from "../i18n/index.ts";
@@ -16,6 +18,7 @@ import { ConfirmDialog, Empty, Switch } from "./ui/ui.tsx";
 export type DevicesApi = {
   pair: (name: string) => Promise<Issued>; list: () => Promise<Device[]>; revoke: (device: string) => Promise<unknown>;
   status: () => Promise<RemoteStatus>; setOn: (on: boolean) => Promise<RemoteStatus>;
+  move?: (to: string, onLog?: (s: string) => void) => Promise<Moved>;
 };
 
 // What the QR carries: the address, the code in the fragment (never sent to the server; pair.tsx reads it).
@@ -29,7 +32,8 @@ export function Qr({ text }: { text: string }) {
   return <svg className="qr" viewBox={`-4 -4 ${m.length + 8} ${m.length + 8}`} shapeRendering="crispEdges" role="img" aria-label={t("devices.qr")}><path d={d} /></svg>;
 }
 
-export function DevicesPage({ api }: { api: DevicesApi }) {
+// hosts: the connected ones, where the panel may move.
+export function DevicesPage({ api, hosts = [] }: { api: DevicesApi; hosts?: string[] }) {
   const [list, err, reload] = useLoad(() => api.list(), []);
   const [st, setSt] = useState<RemoteStatus | null>(null);
   const acc = useSave();
@@ -57,12 +61,39 @@ export function DevicesPage({ api }: { api: DevicesApi }) {
   }, [code]);
   useEffect(() => void (code && list?.some((d) => d.created >= code.at) && setCode(null)), [list]);
   const left = code ? code.expires - now : 0;
+  const at = st?.at ?? "local";
+  const mv = useSave();
+  const [moving, setMoving] = useState<{ to: string; line?: string; missing?: string[] } | null>(null);
+  const move = (to: string) => api.move && void mv.go(async () => {
+    setMoving({ to });
+    const r = await api.move!(to, (line) => setMoving((m) => m && { ...m, line }));
+    if (r.missing.length) return setMoving({ to, missing: r.missing });
+    setMoving(null);
+    setSt(r.status!);
+    setCode(null);
+    await reload();
+  }).then((ok) => !ok && setMoving(null));
+  const where = (h: string) => (h === "local" ? t("devices.where.mac") : h);
   return (
     <>
       <p className="dim">{t("devices.intro")}</p>
+      {api.move && <Sec id="where" title={t("devices.where")}>
+        <label className="dim small">{t("devices.where.label")}{" "}
+          <select name="remote-where" aria-label={t("devices.where")} value={at} disabled={!st || mv.busy} onChange={(e) => move(e.target.value)}>
+            {[...new Set(["local", ...hosts, at])].map((h) => <option key={h} value={h}>{where(h)}</option>)}
+          </select>
+        </label>
+        {mv.busy && moving && <p className="dim small"><span className="spin" />{moving.line ?? t("devices.where.moving", { host: where(moving.to) })}</p>}
+        {moving?.missing && <div className="err small" role="alert">
+          <p>{t("devices.where.missing", { host: where(moving.to) })}</p>
+          <ul>{moving.missing.map((x) => <li key={x}>{x}</li>)}</ul>
+        </div>}
+        <p className="dim small">{t("devices.where.note")}</p>
+        <Err e={mv.err} />
+      </Sec>}
       <Sec id="access" title={t("devices.access")}
         head={<><span className="grow" /><Switch name="remote-access" aria-label={t("devices.access")} checked={!!st?.on} disabled={!st || acc.busy} onChange={(e) => void acc.go(() => api.setOn(e.target.checked).then(setSt))} /></>}>
-        {st && <p className="small">{!st.on ? t("devices.access.off") : st.origin ? t("devices.access.on", { origin: st.origin }) : t("devices.access.onNoAddress")}</p>}
+        {st && <p className="small">{!st.on ? t("devices.access.off") : !st.origin ? t("devices.access.onNoAddress") : at === "local" ? t("devices.access.on", { origin: st.origin }) : t("devices.access.onAt", { host: at, origin: st.origin })}</p>}
         {st?.on && st.why && <Err e={t("devices.access.why", { why: st.why })} />}
         <p className="dim small">{t("devices.access.note")}</p>
         <Err e={acc.err} />

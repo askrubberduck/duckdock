@@ -85,6 +85,9 @@ export async function main() {
   client.on((u) => u.type !== "ptyExit" && all(u.type === "hosts" ? { type: "hosts", hosts: client.hosts() } : u));
   const loadout = (ws: Sock) => send(ws, { type: "loadout", loadout: readLoadout(), openLinks: readOpenLinks(), labs: readLabs(), version: VERSION });
   watchLoadout(() => each(loadout));
+  // Handed to another machine (remote-cli.ts give): every device is told where, then this one stops.
+  const moved = (ws: Sock) => { const origin = readRemote().movedTo; if (origin) send(ws, { type: "moved", origin }); };
+  watchLoadout(() => each(moved));
   watchLoadout(() => (tickets.clear(), client.trackersChanged?.()), TRACKERS);
 
   // A device gets the drafts (shared: one started on the Mac is finished on the phone), the seen marks and the shelf;
@@ -225,6 +228,7 @@ export async function main() {
         fullState(ws);
         send(ws, { type: "hosts", hosts: client.hosts() });
         loadout(ws);
+        moved(ws);
       },
       close(ws) {
         sent.delete(ws);
