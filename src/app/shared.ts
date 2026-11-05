@@ -1,7 +1,8 @@
 // The app's seen marks, drafts and shelf (groups and pins) in serve's state.db (client/state.ts), shared with the
 // TUIs. Shown: serve's snapshot with this page's ops not yet answered over it. They wait in a journal of the page's own
 // (journal.ts, as a TUI's: fresh id, seqs the store's high-water drops when resent after a lost reply), in memory, one
-// batch in flight while connected. A reload drops them (serve is local: the last keystrokes at most).
+// batch in flight while connected. A reload drops them but the open draft's: its copy (keepCopy) comes back over the
+// same db's snapshot if nothing wrote that draft since (a phone's page reloaded while the Mac slept).
 import { applyDelta, applyShelf, journal, MAX_TEXT, validOp, type Batch, type Op } from "../client/journal.ts";
 import type { Snapshot } from "../client/state.ts";
 import type { Shelf } from "../client/sidebar.ts";
@@ -92,9 +93,18 @@ export function setDrafts(fn: (m: Map<string, string>) => Map<string, string>, r
 }
 export const shelfOp = (...ops: Op[]) => push(...ops);
 export const dismissLost = (id: number) => push({ t: "lost.dismiss", id });
-// For main.rs's error page: the open draft's text.
+// For main.rs's error page and the next page load (restoreCopy): the open draft's text, the rev it is typed over, the db.
 export function keepCopy(m: Map<string, string>, open: string | undefined) {
-  try { localStorage.setItem(DRAFTS, JSON.stringify({ k: open, text: (open && m.get(open)) || "" })); } catch {}
+  try { localStorage.setItem(DRAFTS, JSON.stringify({ k: open, text: (open && m.get(open)) || "", rev: (open && revsOf.get(m)?.get(open)) || 0, db })); } catch {}
+}
+function restoreCopy() {
+  let c: { k?: string; text?: string; rev?: number; db?: string } | null = null;
+  try { c = JSON.parse(localStorage.getItem(DRAFTS) ?? "null"); } catch {}
+  const k = c?.k, text = c?.text;
+  if (!k || !text || c!.db !== db) return;
+  const at = snap!.drafts[k];
+  if (at?.text === text || (at?.rev ?? 0) !== (c!.rev ?? 0)) return; // it got through, or another writer's text since
+  setDrafts((m) => new Map(m).set(k, text));
 }
 
 function mergeSeen(seen: Record<string, number> = {}) {
@@ -122,6 +132,7 @@ export function startShared(c: Serve, reload = () => location.reload()): Promise
       mergeSeen(snap.seen);
       if (first) ready.resolve(seen);
       show();
+      if (first) restoreCopy();
       void flush();
     } else if (u.delta && snap) {
       snap = applyDelta(snap, u.delta);

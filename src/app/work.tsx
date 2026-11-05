@@ -6,7 +6,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { chatMark, loadTickets, marksOf, notify, state } from "../client/store.ts";
 import { groups, type Group } from "../client/sidebar.ts";
-import { COLUMNS, matches, workCards, type Card, type WorkWs } from "../client/work.ts";
+import { COLUMNS, matches, workCards, type Card, type Column, type WorkWs } from "../client/work.ts";
 import { blockersOf, checklistOf, critsOf, needOf, pagePips, railOf, runsOf, type Station } from "../client/lane.ts";
 import { CRITERION_LOOK, spent } from "../client/look.ts";
 import type { HostState } from "../client/types.ts";
@@ -25,6 +25,7 @@ import type { Enqueue } from "./factory.tsx";
 import { lab } from "./models.tsx";
 import { Pips, TicketNeed } from "./lane.tsx";
 import { AskCard, Dispute, LineQuestion, StatePip, Verdict } from "./chat.tsx";
+import { usePhone } from "./phone.tsx";
 export { Pips };
 
 // As the usage report writes it: ≈ estimated from the price table, + some turns without a price.
@@ -36,6 +37,9 @@ export function Work({ client, item, setItem, close, openChat, start, factory }:
 }) {
   const [q, setQ] = useState("");
   const [proj, setProj] = useState(""); // a group key; "-": no project; "": all
+  // A phone: one column at a time, picked by its chip; Needs you first.
+  const phone = usePhone();
+  const [col, setCol] = useState<Column>("needs");
   const up = state.hosts.filter((h) => h.connected).map((h) => h.name);
   const [repos, , reload] = useLoad(() => client.tickets.config().then((v) => v.repos), []);
   // usage.byBranch: unknown to older hostds, their items show no $
@@ -100,8 +104,14 @@ export function Work({ client, item, setItem, close, openChat, start, factory }:
         <input type="search" className="mono" aria-label={t("work.filter")} placeholder={t("work.filter")} value={q} onChange={(e) => setQ(e.target.value)} />
         <span className="dim small">{tn("work.items", shown.length)}</span>
       </div>
+      {phone && (
+        <div className="work-chips" role="group" aria-label={t("phone.cols")}>
+          {PHONE_COLS.map((c) => <button key={c} className={`chip${c === "needs" ? " need" : ""}`} aria-pressed={c === col} onClick={() => setCol(c)}>
+            {t(`work.col.${c}`)} <span className="n">{shown.filter((x) => x.column === c).length}</span></button>)}
+        </div>
+      )}
       <div className="board">
-        {COLUMNS.map((col) => {
+        {(phone ? [col] : COLUMNS).map((col) => {
           const cs = shown.filter((c) => c.column === col);
           return (
             <div key={col} className="col" role="region" aria-label={`${t(`work.col.${col}`)}, ${cs.length}`} data-col={col}>
@@ -135,6 +145,8 @@ export function Work({ client, item, setItem, close, openChat, start, factory }:
     </section>
   );
 }
+
+const PHONE_COLS: readonly Column[] = ["needs", "progress", "review", "backlog", "merged"];
 
 // The item's page: what needs the human on top (one banner, its acts in place), the header (pips, criteria, $, turns,
 // runs, the last review), its blockers; then the task (the ticket: description folded, criteria with the latest

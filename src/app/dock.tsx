@@ -10,7 +10,7 @@ import { t } from "../i18n/index.ts";
 import type { Result, ScriptState, Workspace } from "../protocol.ts";
 import { links } from "./markdown.tsx";
 import { msg, prefs, setPrefs } from "./settings.tsx";
-import { copy } from "./tauri.ts";
+import { copy, isRemote } from "./tauri.ts";
 import { Term } from "./term.tsx";
 import { Boundary, Empty, IconButton, Resizer, Tab, Tabs } from "./ui/ui.tsx";
 import { scriptState } from "../client/look.ts";
@@ -84,7 +84,7 @@ export function Side({ panel, inert, folded, ...dock }: DockProps & { panel: Rea
     <aside className="right" inert={inert} style={{ width: prefs().panelWidth, display: shown ? "flex" : "none" }}>
       <Resizer edge="left" set={(w) => setPrefs({ panelWidth: w })} min={280} max={() => innerWidth * 0.6} label={t("panel.resize")} />
       {panel}
-      <Dock {...dock} />
+      {!isRemote && <Dock {...dock} />}
     </aside>
   );
 }

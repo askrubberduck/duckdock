@@ -270,7 +270,7 @@ export const checkMsg = (name: string, n: number, tail: string) =>
 // Send to agent under a failed check).
 function PrView({ client, host, ws, tick, pr, stack, others, switchTo, jump, archive, ready, merge, fix }: {
   client: Client; host: string; ws: Workspace; tick: number; pr: PullRequest; stack: PullRequest[] | null; others: Workspace[];
-  switchTo: (pr: PullRequest) => void; jump: (w: Workspace) => void; archive: () => void; ready: () => void; merge: () => void; fix?: (text: string) => Promise<unknown>;
+  switchTo?: (pr: PullRequest) => void; jump: (w: Workspace) => void; archive: () => void; ready: () => void; merge: () => void; fix?: (text: string) => Promise<unknown>;
 }) {
   const [fresh, setFresh] = useState(0);
   const [sending, setSending] = useState<string | null>(null);
@@ -339,11 +339,11 @@ function PrView({ client, host, ws, tick, pr, stack, others, switchTo, jump, arc
           {stack.map((p) => {
             const here = p.number === pr.number;
             const other = here ? undefined : holder(p);
-            const off = !here && !other && p.state !== "open";
+            const off = !here && !other && (p.state !== "open" || !switchTo);
             return (
               <div key={p.number} role="button" tabIndex={off || here ? -1 : 0} aria-disabled={off} aria-current={here || undefined} className={`row stack-row${here ? " sel" : ""}${off ? " off" : ""}`}
-                title={off ? t("pr.mergedRow", { n: p.number }) : p.head}
-                onClick={() => (here || off ? undefined : other ? jump(other) : switchTo(p))}
+                title={off && p.state !== "open" ? t("pr.mergedRow", { n: p.number }) : p.head}
+                onClick={() => (here || off ? undefined : other ? jump(other) : switchTo?.(p))}
                 onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), e.currentTarget.click())}>
                 <PrBadge pr={p} />
                 <span className="name">{p.title}</span>

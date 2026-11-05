@@ -115,10 +115,23 @@ export function createWsClient(url: string, remote?: { token: string; revoked: (
       };
     });
 
+  let skip: (() => void) | null = null; // the backoff's wait, cut short
   const backoff = async () => {
-    await new Promise((r) => setTimeout(r, delay));
+    await new Promise<void>((r) => {
+      const tm = setTimeout(r, delay);
+      skip = () => (clearTimeout(tm), r());
+    });
+    skip = null;
     delay = Math.min(delay * 2, 5000);
   };
+  // A paired device's page back (the phone woke, its network returned): the next try now, not after the backoff's wait.
+  // stopped: revoked, or refused as busy; neither retries by itself.
+  const wake = () => {
+    if (sock || stopped || document.hidden) return;
+    delay = wsLimits.retryMs;
+    skip ? skip() : void reconnect();
+  };
+  if (remote && typeof document !== "undefined") (document.addEventListener("visibilitychange", wake), addEventListener("online", wake));
   const reconnect = () =>
     (reconnecting ??= (async () => {
       stopped = false;

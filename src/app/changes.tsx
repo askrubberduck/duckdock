@@ -8,7 +8,7 @@ import type { Client } from "../client/types.ts";
 import { t, tn } from "../i18n/index.ts";
 import type { DiffAt, DiffCommit, DiffStat, PullRequest } from "../protocol.ts";
 import { defaultPick, type DiffBase } from "../client/prs.ts";
-import { copy } from "./tauri.ts";
+import { copy, isRemote } from "./tauri.ts";
 import { Icon } from "./ui/icons.tsx";
 import { Chip, type MenuItems } from "./ui/menu.tsx";
 import { Empty, IconButton } from "./ui/ui.tsx";
@@ -61,7 +61,7 @@ export function useChanges({ client, at, on, branch, chat, tick, bases, confirm,
   ];
   const choose = (v: string) => (setSel(null), setPick(v));
   // Only a branch view's rows, while they are the diff now picked (not a previous workspace's or base's).
-  const revertable = (f: ChangedFile) => canRevert && branchView && res?.for === asked && !!res.at && !!f.revertable;
+  const revertable = (f: ChangedFile) => !isRemote && canRevert && branchView && res?.for === asked && !!res.at && !!f.revertable;
   const revert = (f: ChangedFile) => {
     const r = res!;
     confirm(t("diff.revertConfirm", { path: f.path }), t("diff.revert"), async () => {
@@ -148,10 +148,10 @@ export const fileItems = ({ path, abs, view, editors, deleted, discard }: {
   path: string; abs: string; view: () => void; editors: MenuItems; deleted?: boolean; discard?: { on: boolean; run: () => void };
 }): MenuItems => [
   { label: t("diff.view"), act: view },
-  { label: t("diff.openIn"), disabled: deleted, sub: editors },
+  ...(isRemote ? [] : [{ label: t("diff.openIn"), disabled: deleted, sub: editors }]), // the Mac's editor
   { label: t("menu.copyPath"), act: () => copy(abs) },
   { label: t("diff.copyRelPath"), act: () => copy(path) },
-  ...(discard ? [null, { label: t("diff.discard"), danger: true, disabled: !discard.on, act: discard.run }] : []),
+  ...(discard && !isRemote ? [null, { label: t("diff.discard"), danger: true, disabled: !discard.on, act: discard.run }] : []),
 ];
 
 // A line comment as it goes into the chat's draft: the file and lines (a deletion's are the old file's), then the text

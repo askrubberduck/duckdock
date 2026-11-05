@@ -255,6 +255,29 @@ test("check 9: real → mock → real: a mock page's ops stay in the mock db; un
   r2.c.disconnect();
 });
 
+test("a page reloaded while serve was away (a phone asleep): the open draft's copy comes back over the same db, never over a later write", async () => {
+  const p1 = await page(real.url, () => new Promise(() => {})); // typed while serve is away: never answered
+  p1.setDrafts((m) => new Map(m).set("local/c11", "typed asleep"));
+  p1.keepCopy(p1.drafts(), "local/c11"); // useDrafts' effect
+  p1.c.disconnect();
+  const p2 = await page(real.url);
+  expect(p2.drafts().get("local/c11")).toBe("typed asleep");
+  await p2.idle();
+  expect(db().drafts["local/c11"]?.text).toBe("typed asleep");
+  p2.c.disconnect();
+
+  const p3 = await page(real.url, () => new Promise(() => {}));
+  p3.setDrafts((m) => new Map(m).set("local/c11", "phone text"));
+  p3.keepCopy(p3.drafts(), "local/c11");
+  p3.c.disconnect();
+  tui({ t: "draft", key: "local/c11", text: "tui text", base: db().drafts["local/c11"]!.rev }); // written elsewhere since
+  const p4 = await page(real.url);
+  expect(p4.drafts().get("local/c11")).toBe("tui text");
+  expect(p4.sent).toEqual([]);
+  p4.c.disconnect();
+  ls.removeItem("duckdock.draft");
+});
+
 test("check 10: an older app against this serve: state messages carry no id (old ws.ts ignores them), the hosts follow", async () => {
   const ws = new WebSocket(real.url), got: any[] = [];
   ws.onmessage = (e) => got.push(JSON.parse(e.data));

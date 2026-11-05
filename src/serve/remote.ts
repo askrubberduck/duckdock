@@ -18,6 +18,9 @@ import { type AgentKind, type Method, REMOTE_METHODS, VERSION } from "../protoco
 import { createTickets, trackersView } from "../tickets.ts";
 import { node, openDevices, tailscale, whyNotServed } from "./devices.ts";
 import { type FromServe, PROTOCOL, REMOTE_OPS, REVOKED, type ToServe } from "./wire.ts";
+import icon180 from "../../assets/icon-180.png" with { type: "file" };
+import icon192 from "../../assets/icon-192.png" with { type: "file" };
+import icon512 from "../../assets/icon-512.png" with { type: "file" };
 
 const REPLACED = { code: 4002, reason: "this device connected again" };
 // The app's own session.create keys; no env. options: outputStyle only (claude's `agent` picks a definition that can
@@ -48,7 +51,11 @@ export function csp(origin: string | undefined, html = "") {
   return `default-src 'self'; script-src 'self'${hashes.map((h) => ` ${h}`).join("")}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; ` +
     `connect-src 'self'${ws}; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'`;
 }
-const MANIFEST = JSON.stringify({ name: "duckdock", short_name: "duckdock", start_url: "/", scope: "/", display: "standalone", background_color: "#000000", theme_color: "#000000" });
+// Installable (DD-50): standalone, its icons served below; iOS reads the apple-touch-icon and the meta index.html gets.
+const ICONS: Record<string, string> = { "/icon-180.png": icon180, "/icon-192.png": icon192, "/icon-512.png": icon512 };
+const MANIFEST = JSON.stringify({ id: "/", name: "duckdock", short_name: "duckdock", start_url: "/", scope: "/", display: "standalone", background_color: "#000000", theme_color: "#000000",
+  icons: [{ src: "/icon-192.png", sizes: "192x192", type: "image/png" }, { src: "/icon-512.png", sizes: "512x512", type: "image/png" }] });
+const HEAD = '<link rel="manifest" href="/manifest.webmanifest" />\n<link rel="apple-touch-icon" href="/icon-180.png" />\n<meta name="apple-mobile-web-app-capable" content="yes" />\n<meta name="mobile-web-app-capable" content="yes" />\n<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />\n<meta name="apple-mobile-web-app-title" content="duckdock" />\n';
 
 export async function main() {
   const client = process.env.DUCKDOCK_MOCK ? createMockClient() : createClient(["local", ...readHosts()], { read: () => readTrackers() });
@@ -58,7 +65,7 @@ export async function main() {
   const { port } = readRemote();
   const files = await appFiles();
   if (!files.size) console.error("serve --remote: the web app is not built (bun run app:build): only the manifest is served");
-  const index = files.get("index.html") && new TextDecoder().decode(files.get("index.html")).replace("</head>", '<link rel="manifest" href="/manifest.webmanifest" />\n</head>');
+  const index = files.get("index.html") && new TextDecoder().decode(files.get("index.html")).replace("</head>", `${HEAD}</head>`);
   // The node's origin and owner, asked of tailscale until both are known (launchd may start this before tailscale is
   // up), at most every 5 s, then kept. Until then every socket and pairing is refused.
   let me: { origin?: string; login?: string } = {}, asked = 0;
@@ -207,6 +214,7 @@ export async function main() {
       }
       if (req.method !== "GET") return deny();
       if (url.pathname === "/manifest.webmanifest") return new Response(MANIFEST, { headers: { ...headers, "Content-Type": "application/manifest+json" } });
+      if (ICONS[url.pathname]) return new Response(Bun.file(ICONS[url.pathname]!), { headers: { ...headers, "Content-Type": "image/png", "Cache-Control": "max-age=86400" } });
       let name: string;
       try { name = url.pathname === "/" ? "index.html" : decodeURIComponent(url.pathname.slice(1)); } catch { name = ""; } // bad %-escape: not found
       const body = name === "index.html" ? index : files.get(name);

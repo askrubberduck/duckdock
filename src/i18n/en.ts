@@ -38,6 +38,7 @@ export const en = {
 
   "step.thinking": "Thinking",
   "ev.omitted": "⋯ {what} not shown — open",
+  "ev.notShown": "⋯ {what} not shown",
   "ev.allow": "allow",
   "ev.approval": "approval",
   "ev.turnDone": "turn {n} done",
@@ -1873,4 +1874,14 @@ export const en = {
   "pair.offTitle": "The Mac is away",
   "pair.offNote": "duckdock on the Mac doesn't answer: it may be asleep, or serve --remote is off. Try again once it is up.",
   "pair.retry": "Try again",
+  "phone.tabs": "Screens",
+  "phone.tab.needs": "Needs you",
+  "phone.tab.factory": "Factory",
+  "phone.tab.work": "Work",
+  "phone.tab.chats": "Chats",
+  "phone.back": "Back to chats",
+  "phone.cols": "Columns",
+  "factory.escape": "Escaped defect",
+  "factory.escapeWhy": "What escaped: the defect found since it was kept",
+  "factory.escapeSend": "Mark escaped",
 } as const;

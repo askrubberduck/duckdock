@@ -75,7 +75,16 @@ test("admission: tailscale login and device token both, from the one origin", as
   expect((await fetch(`${base}/manifest.webmanifest`)).status).toBe(403);
   const m = await fetch(`${base}/manifest.webmanifest`, { headers: { "Tailscale-User-Login": LOGIN } });
   expect(m.status).toBe(200);
-  expect((await m.json()).display).toBe("standalone");
+  const man = await m.json();
+  expect(man.display).toBe("standalone");
+  // Installable (DD-50): every icon it names is served, a PNG of its size
+  for (const i of [...man.icons, { src: "/icon-180.png", sizes: "180x180" }]) {
+    const r = await fetch(`${base}${i.src}`, { headers: { "Tailscale-User-Login": LOGIN } });
+    expect(r.headers.get("content-type")).toBe("image/png");
+    const b = new Uint8Array(await r.arrayBuffer()), v = new DataView(b.buffer);
+    expect(`${v.getUint32(16)}x${v.getUint32(20)}`).toBe(i.sizes); // the IHDR's width and height
+  }
+  expect((await fetch(`${base}/icon-192.png`)).status).toBe(403);
   const csp = m.headers.get("content-security-policy")!;
   expect(csp).toContain("default-src 'self'");
   expect(csp).toContain("frame-ancestors 'none'");
