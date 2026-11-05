@@ -74,7 +74,7 @@ export function laneLines(d: LaneData, cols: number): Line[] {
     ...v.comments.slice(-3).map((y): Line => [[` ${y.author} `, "dim"], [y.body.replace(/\s+/g, " ")]]));
 
   const exec: Line[] = [[[t("page.execution").toUpperCase(), "dim"]]];
-  const ahead = rail.filter((s) => s.mark === "f");
+  const ahead = rail.filter((s) => s.mark === "f"), timed = new Set<Line>(); // a station's line: its time kept, the rest cut
   for (const s of rail.filter((y) => y.mark !== "f")) {
     const label = s.kind === "run" ? t("page.st.run", { n: s.run ?? 1 }) : s.kind === "ws" ? s.ws!.ws.branch ?? s.ws!.ws.name : t(`page.st.${s.kind}`);
     const detail = s.folded ? s.folded.map((y) => `${y.mark === "x" ? "✗" : "✓"} ${t(`page.st.${y.kind}`)}`).join(" · ")
@@ -83,7 +83,8 @@ export function laneLines(d: LaneData, cols: number): Line[] {
       : (s.kind === "pr" || s.kind === "review") && s.pr ? `#${s.pr.number}${s.pr.review ? ` ${t(`pr.review.${s.pr.review}`)}` : ""}${s.kind === "pr" && s.pr.checks ? ` · ${t(`pr.checks.${s.pr.checks}`)}` : ""}`
       : s.kind === "merge" && s.reason && /^[0-9a-f]{40}$/.test(s.reason) ? s.reason.slice(0, 12)
       : s.kind === "ws" ? s.ws!.host.name : s.reason && !/^https:\/\//.test(s.reason) ? s.reason : "";
-    exec.push([MARK[s.mark], [` ${label.padEnd(10)} `, "text"], [detail, s.mark === "x" ? "err" : "dim"], ...(s.kind === "run" && s.item && need ? [[`  ${t("page.needsYou")}`, "warn"] as Seg] : []), [`  ${when(s.ts)}`, "dim"]]);
+    const l: Line = [MARK[s.mark], [` ${label.padEnd(10)} `, "text"], [detail, s.mark === "x" ? "err" : "dim"], ...(s.kind === "run" && s.item && need ? [[`  ${t("page.needsYou")}`, "warn"] as Seg] : []), [`  ${when(s.ts)}`, "dim"]];
+    exec.push(l), timed.add(l);
     if (s.plan) {
       const k = s.plan.filter((y) => y.status === "done").length, n = s.plan.length, now = s.plan.find((y) => y.status === "active");
       exec.push([[`   ${t("page.plan")} ${"▰".repeat(Math.round((5 * k) / n))}${"▱".repeat(5 - Math.round((5 * k) / n))} ${k}/${n}${now ? ` ${now.text}` : ""}`, "dim"]]);
@@ -92,9 +93,10 @@ export function laneLines(d: LaneData, cols: number): Line[] {
   }
   exec.push(...ahead.map((s): Line => [MARK.f, [` ${t(`page.st.${s.kind}`)}`, "dim"]])); // one a line, as the stations behind
 
+  const fitx = (l: Line, w: number): Line => (timed.has(l) ? [...fit(l.slice(0, -1), w - l.at(-1)![0].length), l.at(-1)!] : fit(l, w));
   const w = cols - 2, out = [...head.map((l) => fit(l, w)), []];
-  if (cols < WIDE) return [...out, ...exec.map((l) => fit(l, w)), [], ...task.map((l) => fit(l, w))];
+  if (cols < WIDE) return [...out, ...exec.map((l) => fitx(l, w)), [], ...task.map((l) => fit(l, w))];
   const lw = Math.floor((w - 3) * 0.45), rw = w - 3 - lw;
-  for (let j = 0; j < Math.max(task.length, exec.length); j++) out.push([...fit(task[j] ?? [], lw, true), ["   "], ...fit(exec[j] ?? [], rw)]);
+  for (let j = 0; j < Math.max(task.length, exec.length); j++) out.push([...fit(task[j] ?? [], lw, true), ["   "], ...fitx(exec[j] ?? [], rw)]);
   return out;
 }

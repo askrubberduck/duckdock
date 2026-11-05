@@ -210,7 +210,7 @@ export function Work({ client, item, setItem, close, openChat, start, factory, a
       {(() => {
         const cols = (phone ? [col] : COLUMNS).map((col) => ({ col, cs: shown.filter((c) => c.column === col), ok: !!drag && !!dropAct(drag, col) }));
         const folded = (x: (typeof cols)[number]) => !phone && !x.cs.length && !colOpen[x.col] && !x.ok;
-        return <div className="board" style={{ gridTemplateColumns: cols.map((x) => (folded(x) ? "36px" : "minmax(200px, 1fr)")).join(" ") }}>
+        return <div className="board" style={{ gridTemplateColumns: cols.map((x) => (folded(x) ? "36px" : "minmax(180px, 1fr)")).join(" ") }}>
         {cols.map(({ col, cs, ok }) => folded({ col, cs, ok }) ? (
           <div key={col} className={`col folded${drag ? " drop-no" : ""}`} role="region" aria-label={`${t(`work.col.${col}`)}, 0`} data-col={col}>
             <button className="col-strip" aria-expanded={false} title={`${t(`work.col.${col}`)} · ${t(`work.why.${col}`)}`} onClick={() => setColOpen((o) => ({ ...o, [col]: true }))}>
