@@ -85,7 +85,7 @@ test("1: a research item's factory_result is inspected and delivered (no PR, no 
   await until(async () => (await c2.call<{ items: FactoryItem[] }>("factory.list", {})).items.find((x) => x.key === "ENG-2")?.state === "working" || null, 10_000, "ENG-2 working");
   expect(await c2.call<FactoryItem>("factory.accept", { project: p.id, key: "eng-1", verdict: "accept" })).toMatchObject({ state: "accepted", result: DOC, reason: "by the user" });
   const { log } = await c2.call<{ log: { key: string; to: string }[] }>("factory.list", {});
-  expect(log.filter((l) => l.key === "ENG-1").map((l) => l.to)).toEqual(["queued", "working", "claimed", "inspecting", "delivered", "accepted"]);
+  expect(log.filter((l) => l.key === "ENG-1").map((l) => l.to)).toEqual(["proposed", "queued", "working", "claimed", "inspecting", "delivered", "accepted"]);
   expect(ghCalls().filter((l) => l.startsWith("pr "))).toEqual([]);
   const [m] = await c2.call<FactoryMetrics[]>("factory.metrics", { project: p.id });
   expect(m!.kinds).toEqual([{ kind: "research", accepted: 1, rejected: 0, escaped: 0, usdPerAccepted: 0.5 }]);

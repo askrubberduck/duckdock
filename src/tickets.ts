@@ -132,16 +132,18 @@ export const kindOfBody = (body: string) => /^Kind:[ \t]*(\S+)[ \t]*$/m.exec(unf
 
 // A ticket's readiness for the factory line (protocol.ts FactoryReadyRow), protected left to hostd: kinds, the
 // project's; onLine: its key's state on the line, "report", or "" (free).
-export function readyRowOf(v: Pick<TicketView, "ticket" | "body" | "comments" | "blockedBy" | "blocks" | "related">, kinds: string[], onLine: string): FactoryReadyRow {
+export function readyRowOf(v: Pick<TicketView, "ticket" | "body" | "comments" | "blockedBy" | "blocks" | "related" | "children">, kinds: string[], onLine: string): FactoryReadyRow {
   const n = acceptanceOf(v.body).length, kind = kindOfBody(v.body) ?? null, open = v.ticket.category === "todo" || v.ticket.category === "started";
   const links = (v.blockedBy ?? []).filter((x) => x.category !== "done" && x.category !== "canceled");
   const facts: FactoryFact[] = [
+    { id: "open", ok: open, detail: v.ticket.state || v.ticket.category },
     { id: "criteria", ok: n > 0, detail: String(n) },
     { id: "kind", ok: !!kind && kinds.includes(kind), detail: kind ?? "" },
     { id: "blockers", ok: !links.length, detail: links.map((x) => `${x.key} ${x.state || x.category}`).join(", ") },
-    { id: "line", ok: open && !onLine, detail: onLine || (open ? "" : `ticket ${v.ticket.state || v.ticket.category}`) },
+    { id: "line", ok: !onLine, detail: onLine },
+    { id: "epic", ok: !v.children?.length, detail: String(v.children?.length ?? 0) },
   ];
-  return { key: v.ticket.key.toUpperCase(), title: v.ticket.title, url: v.ticket.url, kind, brief: draftOf(v), facts, ready: facts.every((f) => f.ok), protected: [] };
+  return { key: v.ticket.key.toUpperCase(), title: v.ticket.title, url: v.ticket.url, kind, brief: draftOf(v), facts, ready: facts.every((f) => f.ok || f.id === "blockers"), protected: [] };
 }
 
 export function draftOf(v: Pick<TicketView, "ticket" | "body" | "comments" | "blockedBy" | "blocks" | "related">): string {
@@ -628,6 +630,7 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
     },
     clear: () => cache.clear(), // the config changed
     mapped: (key: string, origin?: string) => mappedFor(read(), key, origin), // the factory line's ops: key is the repo's mapped tracker's
+    mappedRepo: (origin?: string) => !!repo(read(), origin), // the repo has a tracker mapped
   };
 }
 export type Tickets = ReturnType<typeof createTickets>;
@@ -652,7 +655,11 @@ export async function runOp(t: Tickets, op: TrackerOp, a: TrackerArgs): Promise<
   const origin = typeof a.origin === "string" ? a.origin : undefined;
   switch (op) {
     case "get": return a.mapped === true && !t.mapped(key(), origin) ? null : t.view(key(), origin, true); // mapped: as move's
-    case "search": return t.list(origin, typeof a.query === "string" ? a.query : "", true);
+    case "search": { // mapped (the factory line's intake): the repo's mapped tracker's tickets only, none unmapped
+      if (a.mapped === true && !t.mappedRepo(origin)) return null;
+      const l = await t.list(origin, typeof a.query === "string" ? a.query : "", true);
+      return a.mapped === true ? { ...l, tickets: l.tickets.filter((x) => t.mapped(x.key, origin)) } : l;
+    }
     case "comment":
       if (typeof a.text !== "string" || !a.text.trim() || a.text.length > 30_000) throw new Error("text must be 1 to 30000 characters");
       return t.comment(key(), a.text, origin, a.mapped === true, typeof a.comment === "string" ? a.comment : undefined);

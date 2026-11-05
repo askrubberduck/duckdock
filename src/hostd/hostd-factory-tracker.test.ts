@@ -100,7 +100,7 @@ test("a tracker failure is a log note on the Factory screen; the item goes on to
   await until(async () => (await list()).log.some((l) => l.from === "working" && l.reason?.startsWith("tracker:")), 10_000, "the move's note");
   const notes = (await list()).log.filter((l) => l.reason?.startsWith("tracker:"));
   expect(notes.every((l) => l.key === "ENG-2" && l.from === l.to && l.reason!.includes("tracker: linear: 503"))).toBe(true);
-  expect((await list()).log.filter((l) => l.from !== l.to).map((l) => l.to)).toEqual(["queued", "working", "claimed", "pr"]);
+  expect((await list()).log.filter((l) => l.from !== l.to).map((l) => l.to)).toEqual(["proposed", "queued", "working", "claimed", "pr"]);
 }, 30_000);
 
 test("nothing is written with the switch off or a project not trusted: the ticket is only read; no mapping or a hand-made key: nothing to enqueue", async () => {

@@ -55,7 +55,7 @@ test("claimed is inspected by the other agent family in its worktree; a pass get
   end(i, { usage: [{ model: "gpt-5.6-luna", tokens: { in: 1_250_000, out: 0, cacheRead: 0, cacheWrite: 0 } }] }); // codex: tokens, no dollars
   const done = await reach("ENG-1", "pr");
   expect(done.costUsd).toBe(0.75); // the builder's $0.5 and the inspector's tokens priced
-  expect((await list()).log.map((l) => l.to)).toEqual(["queued", "working", "claimed", "inspecting", "pr"]);
+  expect((await list()).log.map((l) => l.to)).toEqual(["proposed", "queued", "working", "claimed", "inspecting", "pr"]);
   await until(() => (prs().length === 2 ? true : null), 10_000, "the comment");
   expect(prs()[0]).toBe("pr create --draft --fill --head duckdock/eng-1");
   expect(prs()[1]).toStartWith("pr comment https://github.com/o/r/pull/7 --body duckdock factory inspection, round 1");
@@ -131,7 +131,7 @@ test("a fail goes back to the builder chat with what failed; the next round reus
   end(i);
   const it = await reach("ENG-6", "waiting-human");
   expect([it.reason, it.attempts, it.verdict?.round]).toEqual(["inspection failed: c1", 1, 2]);
-  expect((await list()).log.map((l) => l.to)).toEqual(["queued", "working", "claimed", "inspecting", "working", "claimed", "inspecting", "waiting-human"]);
+  expect((await list()).log.map((l) => l.to)).toEqual(["proposed", "queued", "working", "claimed", "inspecting", "working", "claimed", "inspecting", "waiting-human"]);
 }, 20_000);
 
 test("a hostd restart while inspecting reminds the same inspector chat: no second one", async () => {
@@ -176,7 +176,7 @@ test("inspector = false: claimed goes straight to pr, no inspector chat", async 
   const { c, p, a, reach, list } = await line("commit", { inspector: false });
   await c.call("factory.enqueue", { project: p.id, key: "ENG-9" });
   const it = await reach("ENG-9", "pr");
-  expect((await list()).log.map((l) => l.to)).toEqual(["queued", "working", "claimed", "pr"]);
+  expect((await list()).log.map((l) => l.to)).toEqual(["proposed", "queued", "working", "claimed", "pr"]);
   expect([it.inspector, a.insp.length, (await c.call<Session[]>("session.list")).length, prs()]).toEqual([null, 0, 1, ["pr create --draft --fill --head duckdock/eng-9"]]);
 });
 

@@ -16,7 +16,7 @@ test("a failing check goes back to the builder with its output's tail, no inspec
   const done = await reach("ENG-1", "waiting-human");
   expect(done.reason).toBe("check failed: exit 3");
   expect(a.insp).toEqual([]);
-  expect((await list()).log.map((l) => l.to)).toEqual(["queued", "working", "claimed", "inspecting", "working", "claimed", "inspecting", "waiting-human"]);
+  expect((await list()).log.map((l) => l.to)).toEqual(["proposed", "queued", "working", "claimed", "inspecting", "working", "claimed", "inspecting", "waiting-human"]);
 });
 
 test("a passing check starts the inspector with its output's tail in the prompt", async () => {

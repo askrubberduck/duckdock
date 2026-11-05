@@ -316,7 +316,7 @@ export async function startServer(
   const sessions = createSessions(db, home, factory, event, broadcast, settings, scripts, blobs, (agent, e) => liveUsage(agent, e), trackers);
   remote = createRemote(db, { ...sessions, configure: (p) => sessions.configure(p, checkModel) });
   remote.resume();
-  line = createFactory(db, sessions, settings, trackers.move, trackers.create, trackers.comment, trackers.get, trackers.release);
+  line = createFactory(db, sessions, settings, trackers.move, trackers.create, trackers.comment, trackers.get, trackers.release, trackers.list);
   review = createReview(db, sessions, settings);
   void scanner.run();
 
