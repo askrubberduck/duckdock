@@ -2139,8 +2139,9 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       if (pendingMessages(to.id).length >= MAX_PENDING) throw new Error(`chat ${to.title} already has ${MAX_PENDING} messages waiting for its user`);
       const workspace = from.workspace.label ?? from.workspace.name;
       const id = randomUUID();
-      append(to.id, { type: "message", id, from: from.id, fromTitle: from.title, workspace, text: redact(p.text, lives.get(from.id)?.secrets) });
-      append(from.id, { type: "message_sent", id, to: to.id, toTitle: to.title });
+      const text = redact(p.text, lives.get(from.id)?.secrets);
+      append(to.id, { type: "message", id, from: from.id, fromTitle: from.title, workspace, text });
+      append(from.id, { type: "message_sent", id, to: to.id, toTitle: to.title, text });
       return { id, toTitle: to.title };
     },
     async deliver(p: Params<"session.deliver">): Promise<{}> {

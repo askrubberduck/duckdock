@@ -54,6 +54,14 @@ export const lineReplyOf = (text: string): { by: string; text: string; product?:
   const m = /^duckdock factory: (?:the human's answer|the answer of (.+?), (a role|this project's product)[^\n]*?) to your question[^\n]*\n\n---\n([\s\S]*)\n---\n\nCarry on with your task\.$/.exec(text);
   return m ? { by: m[1] ?? "human", text: m[3]!, ...(m[2] === "this project's product" && { product: true as const }) } : undefined;
 };
+// Any other message hostd's factory sends a chat (factory.ts): its text without the prefix; bad: it reports a defect.
+export const factoryOf = (text: string): { text: string; bad: boolean } | undefined => {
+  if (!text.startsWith("duckdock factory: ")) return undefined;
+  const s = text.slice(18);
+  return { text: s, bad: /^(not done yet|the project's check|an inspection of your work|your last turn failed)/.test(s) };
+};
+// A chat's session_message call: the sent message's card (message_sent) stands for it.
+export const isSendCall = (name: string) => /^(mcp__duckdock__|duckdock[._])session_message$/.test(name);
 
 // n: the file's line number (the new one for + and context, the old one for -), 0 when unknown.
 export interface DiffLine { k: "+" | "-" | " "; n: number; s: string }

@@ -463,3 +463,25 @@ test("/clear: what came before the last cleared marker folds into one line; a cl
   expect(after).toContain("old ask");
   expect(after).toContain("○ Context cleared");
 });
+
+test("not the user's words: the factory's message, a delivered one by its sender, a sent one with its text; no ❯ row", async () => {
+  const msg: AgentEvent = { type: "message", id: "m1", from: "o", fromTitle: "Other", workspace: "app", text: "rebase on main" };
+  const { f, s } = await frame([
+    { type: "user", text: "duckdock factory: the project's check `bun test` failed." },
+    msg, { type: "user", text: "framed <duckdock-message>", relay: "m1" }, { type: "message_resolved", id: "m1", delivered: true },
+    { type: "tool_call", id: "c1", name: "mcp__duckdock__session_message", input: { session: "o", text: "is build/ needed?" } },
+    { type: "message_sent", id: "m2", to: "o", toTitle: "Other", text: "is build/ needed?" },
+    { type: "tool_result", id: "c1", output: "Queued", isError: false },
+  ]);
+  s.renderer.destroy();
+  expect(f).toContain("◆ factory");
+  expect(f).toContain("the project's check");
+  expect(f).not.toContain("❯");
+  expect(f).not.toContain("duckdock factory:");
+  expect(f).toContain("✉ from chat Other · app · delivered");
+  expect(f.split("rebase on main").length - 1).toBe(1);
+  expect(f).not.toContain("duckdock-message");
+  expect(f).toContain("↗ to chat Other");
+  expect(f).toContain("is build/ needed?");
+  expect(f).not.toContain("session_message");
+});

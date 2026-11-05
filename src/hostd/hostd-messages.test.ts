@@ -39,7 +39,7 @@ test("a message waits for the receiving chat's user: nothing reaches its agent; 
   const r = await c.call("session.message", { token, session: to.id, text: "add a branch column" });
   expect(r).toEqual({ id: expect.any(String), toTitle: to.title });
   expect(await msgs(to.id)).toEqual([{ type: "message", id: r.id, from: from.id, fromTitle: from.title, workspace: "hi", text: "add a branch column" }]);
-  expect(await msgs(from.id)).toEqual([{ type: "message_sent", id: r.id, to: to.id, toTitle: to.title }]);
+  expect(await msgs(from.id)).toEqual([{ type: "message_sent", id: r.id, to: to.id, toTitle: to.title, text: "add a branch column" }]);
   await Bun.sleep(50);
   expect(starts.length).toBe(1); // the receiver's agent never started
   expect(framedSends()).toEqual([]);

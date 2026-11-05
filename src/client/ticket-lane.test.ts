@@ -74,3 +74,8 @@ test("cards: the run's review rounds by time, one with an open finding opened", 
   expect(hasPr(item(), [log(2, 10, "inspecting", "pr", "https://github.com/me/x/pull/9")])).toBe(true);
   expect(hasPr(item(), [log(1, 10, "inspecting", "pr", "https://github.com/me/x/pull/1")])).toBe(false); // another run's
 });
+
+test("a merged or closed card keeps its run's PR", () => {
+  const l = [log(2, 10, "inspecting", "pr", "https://github.com/me/x/pull/9"), log(2, 20, "pr", "merged", "dfd0f10aa")];
+  expect(cardsOf(item({ state: "merged" }), l).find((c) => c.k === "merged")).toMatchObject({ sha: "dfd0f10aa", url: "https://github.com/me/x/pull/9" });
+});
