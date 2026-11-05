@@ -11,6 +11,7 @@ import { self } from "../hostd/bridge.ts";
 import { CODE_MS, node, openDevices, tailscale, whyNotServed } from "./devices.ts";
 import { exportNode, forgetNode, importNode, nodeState, stopNode } from "./tsnode.ts";
 import type { Issued } from "./wire.ts";
+import { keepVapid, vapidSecret } from "./push.ts";
 import { createTickets, type Trackers } from "../tickets.ts";
 
 export const LABEL = "dev.askrubberduck.duckdock.remote";
@@ -129,24 +130,25 @@ export function issue(name: string): Issued {
 
 // What a panel takes to another machine (panel.ts): remote.db and its node's state (base64; "": none) always; to a host
 // also the client's prefs, its hosts (but that one), duckdock's ssh_config (each host's block, its hostd's path) and
-// trackers.json, so the panel there reaches what this one did.
-export type Bundle = { devices: string; node: string; prefs?: Record<string, unknown>; hosts?: string[]; ssh?: string; trackers?: string };
+// trackers.json, so the panel there reaches what this one did. vapid: its push key (push.ts), so subscriptions hold.
+export type Bundle = { devices: string; node: string; vapid?: string; prefs?: Record<string, unknown>; hosts?: string[]; ssh?: string; trackers?: string };
 const put = (file: string, data: string | Uint8Array, mode = 0o600) => {
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
   writeFileSync(`${file}.${process.pid}.tmp`, data, { mode });
   renameSync(`${file}.${process.pid}.tmp`, file); // an open remote.db keeps the old inode
 };
 // A stopped panel's devices and node.
-export function exportPanel(dir = dirname(PREFS)): Pick<Bundle, "devices" | "node"> {
+export function exportPanel(dir = dirname(PREFS)): Pick<Bundle, "devices" | "node" | "vapid"> {
   let devices = "";
   try { devices = readFileSync(join(dir, "remote.db")).toString("base64"); } catch {}
-  return { devices, node: exportNode(dir) };
+  return { devices, node: exportNode(dir), vapid: vapidSecret() };
 }
 // The bundle's files in place of this machine's, then on (as the old one was) or not.
 export function take(b: Bundle, on: boolean, dir = dirname(PREFS)): Promise<RemoteStatus> {
   if (b.devices) put(join(dir, "remote.db"), Buffer.from(b.devices, "base64"));
   else rmSync(join(dir, "remote.db"), { force: true });
   importNode(b.node, dir);
+  if (b.vapid) keepVapid(b.vapid);
   if (b.trackers !== undefined) put(join(dir, "trackers.json"), b.trackers);
   if (b.hosts) put(join(dir, "hosts"), b.hosts.map((h) => `${h}\n`).join(""), 0o644);
   if (b.ssh !== undefined) put(join(dir, "ssh_config"), b.ssh);

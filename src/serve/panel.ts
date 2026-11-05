@@ -74,7 +74,7 @@ export function panel(run: Run = sshRun, deploy = deployPanel, build = (target: 
     : {
         status: () => json<RemoteStatus>(m, "status --json"),
         setOn: (v: boolean) => json<RemoteStatus>(m, `${v ? "enable" : "disable"} --json`),
-        export: () => json<Pick<Bundle, "devices" | "node">>(m, "export"),
+        export: () => json<Pick<Bundle, "devices" | "node" | "vapid">>(m, "export"),
         take: (b: Bundle, v: boolean) => json<RemoteStatus>(m, `take${v ? " --on" : ""}`, JSON.stringify(b)),
         forget: () => on(m, "forget").then(() => {}),
       };
@@ -130,10 +130,11 @@ export function panel(run: Run = sshRun, deploy = deployPanel, build = (target: 
     const was = await side(from).status();
     log(`stopping it on ${from}`);
     if (was.on) await side(from).setOn(false); // its node's keys free: one daemon with them at a time
-    const { devices, node } = await side(from).export();
-    const b: Bundle = to === "local" ? { devices, node } : {
+    const { devices, node, vapid } = await side(from).export();
+    const b: Bundle = to === "local" ? { devices, node, vapid } : {
       devices,
       node,
+      vapid,
       // The client's prefs (its node's name among them), but where its own panel runs.
       prefs: { ...Object.fromEntries(Object.entries(readPrefs()).filter(([k]) => !/^remote(At|Origin)$/.test(k))), remoteNode: readRemote().name },
       hosts: readHosts().filter((h) => h !== to),

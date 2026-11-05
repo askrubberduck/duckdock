@@ -240,3 +240,23 @@ test("whyNotServed: no tailnet HTTPS certificates, then no serve config, else no
   expect(whyNotServed(certs, ok("https://mac.example.ts.net (tailnet only)\n|-- / proxy http://127.0.0.1:77870"), 7787)).toContain("does not proxy");
   expect(whyNotServed(certs, ok("https://mac.example.ts.net (tailnet only)\n|-- / proxy http://127.0.0.1:7787"), 7787)).toBeUndefined();
 });
+
+test("push: the service worker served; a device subscribes to a push service only, unsubscribes, and revoke drops it", async () => {
+  const sw = await fetch(`${base}/sw.js`, { headers: { "Tailscale-User-Login": LOGIN } });
+  expect(sw.headers.get("content-type")).toStartWith("text/javascript");
+  expect(await sw.text()).toContain("showNotification");
+  const { device, token } = await paired("push");
+  const c = await connect(token);
+  expect((await c.rpc({ op: "push.key" })).result.key).toMatch(/^[\w-]{87}$/); // 65 bytes
+  const keys = { p256dh: "B".repeat(87), auth: "a".repeat(22), lang: "ru" };
+  expect((await c.rpc({ op: "push.subscribe", endpoint: "https://127.0.0.1/x", ...keys })).error).toBe("not a push service's endpoint");
+  expect((await c.rpc({ op: "push.subscribe", endpoint: "http://web.push.apple.com/x", ...keys })).error).toBe("not a push service's endpoint");
+  expect((await c.rpc({ op: "push.subscribe", endpoint: "https://web.push.apple.com/x", ...keys })).result).toEqual({});
+  expect(devices.subs().find((s) => s.device === device)).toMatchObject({ endpoint: "https://web.push.apple.com/x", lang: "ru" });
+  expect(devices.actions(1)[0]).toMatchObject({ op: "push.subscribe", params: JSON.stringify({ id: 4, op: "push.subscribe" }) }); // no endpoint or key journaled
+  await c.rpc({ op: "push.unsubscribe" });
+  expect(devices.subs().some((s) => s.device === device)).toBe(false);
+  await c.rpc({ op: "push.subscribe", endpoint: "https://fcm.googleapis.com/fcm/send/x", ...keys });
+  devices.revoke(device);
+  expect(devices.subs().some((s) => s.device === device)).toBe(false);
+});

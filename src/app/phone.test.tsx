@@ -132,6 +132,17 @@ test("settings on a paired phone: its own pages only; no host's (ssh, secrets, t
   expect(page()).toContain(t("settings.app.theme"));
   expect(page()).not.toContain("term-preview"); // no terminal here: its font and scrollback neither
   ap.done();
+  // Push to this device: on the phone's Notifications only; no push manager here (Safari, not added to the Home Screen).
+  const notif = () => Settings({ client: { call: mock.call, push: {} } as never, tickets: mockTickets() as never, init: { tab: "notifications" }, close() {}, login() {}, install() {}, addHost() {},
+    reconnect() {}, openFile() {}, fileItems: () => [] });
+  const n = await host(notif);
+  expect(html(n.el())).toMatch(/<input(?=[^>]*name="push")(?=[^>]*disabled)/);
+  expect(html(n.el())).toContain(t("settings.app.pushInstall"));
+  n.done();
+  asRemote(false);
+  const nd = await host(notif);
+  expect(html(nd.el())).not.toContain('name="push"');
+  nd.done();
 });
 
 test("pairing at 390 px: the code cells, the Mac and the login, Pair at the bottom", async () => {

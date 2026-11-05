@@ -727,6 +727,15 @@ function App({ client }: { client: Client }) {
   // Its lab turned off elsewhere (the TUI, another window): the open Factory closes, the page under it returns.
   const facLab = lab("factory");
   useEffect(() => void (!facLab && setOverlay((o) => (o?.k === "factory" ? null : o))), [facLab]);
+  // A push tapped (serve --remote's sw.js): Needs you, by /?needs on a page it opened, else its message to this one.
+  useEffect(() => {
+    if (!isRemote) return;
+    const needs = () => setOverlay({ k: "factory", fv: "needs" });
+    if (new URLSearchParams(location.search).has("needs")) (history.replaceState(null, "", "/"), needs());
+    const on = (e: MessageEvent) => e.data === "needs" && needs();
+    navigator.serviceWorker?.addEventListener("message", on);
+    return () => navigator.serviceWorker?.removeEventListener("message", on);
+  }, []);
   // Exit 0 is confirmed by host.status (retried: the CLI may write its credentials late); a failed
   // login keeps its tab, whose output is the only diagnostics. Closing the tab kills the login; serve still
   // reports that exit, which is not a result (tabsRef: the closure's tabs are stale).
