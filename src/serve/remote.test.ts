@@ -169,6 +169,13 @@ test("allowlist: hostd methods and serve ops off it are refused, rights never ra
   await refused({ op: "call", host: "local", method: "session.create", params: { workspace: "a3f9", agent: "claude", options: { outputStyle: "x", agent: "y" } } });
   expect((await c.rpc({ op: "call", host: "local", method: "session.create", params: { workspace: "a3f9", agent: "claude", options: { outputStyle: "Explanatory" } } })).error ?? "").not.toStartWith("refused:");
   await refused({ op: "call", host: "local", method: "session.create", params: { workspace: "a3f9", agent: "claude", handoffFrom: "s1" } });
+  // A project's plan-mode default kept: a device may turn plan on, never off (false) nor back to unset (null).
+  await refused({ op: "call", host: "local", method: "session.create", params: { workspace: "a3f9", agent: "claude", plan: false } });
+  await refused({ op: "call", host: "local", method: "session.create", params: { workspace: "a3f9", agent: "claude", plan: null } });
+  expect((await c.rpc({ op: "call", host: "local", method: "session.create", params: { workspace: "a3f9", agent: "claude", plan: true } })).error ?? "").not.toStartWith("refused:");
+  // Move blobs are the Mac's: a device fills no blob slot (the phone's images go by session.image).
+  await refused({ op: "call", host: "local", method: "blob.write", params: { offset: 0, data: "" } });
+  await refused({ op: "call", host: "local", method: "blob.read", params: { token: "x", offset: 0 } });
   expect((await c.rpc({ op: "call", host: "local", method: `x${"y".repeat(5000)}`, params: {} })).error).toStartWith("refused:");
   expect(devices.actions(1)[0]!.op.length).toBe(64); // a long name is cut in the journal
   // legacy (l001) is unsafe: its chats default to ask, so bypass is a raise; demo (a3f9) defaults to bypass.
@@ -211,7 +218,7 @@ test("tickets from a paired device: comment, move, create, params checked and jo
   expect(JSON.stringify(log)).not.toContain("From the phone");
 });
 
-test("state: drafts and marks shared across devices, the lost list not sent", async () => {
+test("state: drafts and marks shared across devices, the lost list neither sent nor read", async () => {
   const ta = (await paired("a")).token, tb = (await paired("b")).token;
   const a = await connect(ta), b = await connect(tb);
   const snap = (c: typeof a) => until(() => c.frames.find((f) => f.type === "state" && f.snapshot));
@@ -223,9 +230,8 @@ test("state: drafts and marks shared across devices, the lost list not sent", as
   await b.rpc({ op: "state.apply", by: "cd".repeat(16), from: 1, ops: [{ t: "draft", key: "local/s1", text: "from b", base: 0 }] });
   await until(() => a.frames.some((f) => f.delta?.drafts?.["local/s1"]?.text === "from b"));
   expect(JSON.stringify(a.frames.filter((f) => f.type === "state"))).not.toContain('"lost":[{');
-  expect((await a.rpc({ op: "state.lost", lost: 1 })).result.text).toBe("from a");
-  expect((await a.rpc({ op: "state.lost", lost: 0 })).error).toBe("invalid lost id");
-  expect((await a.rpc({ op: "state.lost", lost: 999 })).result.text).toBeNull();
+  // Nor read by id: lost ids count from 1, any device could walk them.
+  expect((await a.rpc({ op: "state.lost", lost: 1 })).error).toStartWith("refused:");
   // b again: its new socket replaces the old, and its snapshot has all of it.
   const b2 = await connect(tb);
   expect(await until(() => b.closed())).toBe(4002);

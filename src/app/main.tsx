@@ -17,7 +17,8 @@ import { loginArgv, loginAuth, loginName, LOGINS, nativeCmd, type LoginKind } fr
 import { AGENTS, PLAN_AGENTS, type AgentKind, type ApprovalDecision, type PermissionMode, type Project, type PullRequest, type Result, type ScriptState, type Session, type SessionEvent, type ToolStatus, type TrustMode, type Workspace, type WorkspaceStatus } from "../protocol.ts";
 import { t, tn } from "../i18n/index.ts";
 import { ContextChip, RunningStrip } from "./agents.tsx";
-import { AddMenu, Pending, useAttachments } from "./attach.tsx";
+import { useAttachments } from "./attach.tsx";
+import { Composer } from "./composer.tsx";
 import { ApprovalStrip, Chat, QuestionCard, Deliver, type ForkAt, HostDown, OpenEvent, retryOf, ReviewAct, TodoStrip } from "./chat.tsx";
 import { openTodos, pagerCmd } from "../client/steps.ts";
 import { answerPlan, type PlanAct, planOf } from "../client/tools.ts";
@@ -42,7 +43,7 @@ import { putDraft, useDrafts } from "./drafts.ts";
 import { dismissLost, lostOf, shelf, shelfOp, startShared } from "./shared.ts";
 import { Icon } from "./ui/icons.tsx";
 import { Boundary, ConfirmDialog, Dialog, Empty, IconButton, Tab, Tabs } from "./ui/ui.tsx";
-import { AddHost, AddProject, boardDialogEsc, type Client, defaultPerm, HandoffModal, homes, ImportModal, Keymap, Labs, linkVia, MoveModal, NewWorkspace, Notices, OpenAsk, type Overlay, parent, PermChip, PlanBadge, planKey, type PlanPick, type Row, run, sshReason, tilde, useHostSettings, usePlanDefault, type WsParams } from "./modals.tsx";
+import { AddHost, AddProject, boardDialogEsc, type Client, defaultPerm, HandoffModal, homes, ImportModal, Keymap, Labs, linkVia, MoveModal, NewWorkspace, Notices, OpenAsk, type Overlay, parent, PermChip, planKey, type PlanPick, type Row, run, sshReason, tilde, useHostSettings, usePlanDefault, type WsParams } from "./modals.tsx";
 import { Report } from "./report.tsx";
 import { remoteBoot, stillPairs } from "./pair.tsx";
 import { Work } from "./work.tsx";
@@ -104,45 +105,6 @@ const undos = new Map<number, () => void>();
 const undoable = (text: string, undo: () => void) => void undos.set(notify(text, "ok", true), undo);
 // Tauri ignores target=_blank: serve opens links in the system browser.
 const sysOpen = (client: Client, url: string) => (tauri ? void run(client.openUrl(url)) : void window.open(url, "_blank", "noopener"));
-
-
-// A composer, a new chat's or a chat's: its text with the command menu and images, then a row: attach, chips (what
-// differs per kind), model, Send (stop: a chat's Stop in its place). onKey runs after the command menu;
-// true takes the key.
-function Composer({ warn, strip, slash, att, input, text, setText, send, sendOff, sendTip, why, rows, placeholder, onKey, note, chips, model, stop, plan, mode }: {
-  warn?: React.ReactNode; strip?: React.ReactNode; slash: ReturnType<typeof useSlash>; att: ReturnType<typeof useAttachments>; input: React.RefObject<HTMLTextAreaElement | null>;
-  text: string; setText: (v: string) => void; send: () => void; sendOff: boolean; sendTip?: string; why?: string;
-  rows: number; placeholder: string; onKey?: (e: React.KeyboardEvent<HTMLTextAreaElement>) => boolean | void; note?: React.ReactNode; chips: React.ReactNode; model: React.ReactNode; stop?: React.ReactNode;
-  plan?: { on: boolean; set: (on: boolean) => void }; // the agent has a plan mode
-  mode?: "plan" | "shell"; // tints the frame
-}) {
-  return (
-    <div className="composer">
-      {warn}
-      {strip}
-      <div className={mode ? `box ${mode}` : "box"}>
-        {slash.popup}
-        <Pending atts={att.atts} remove={att.remove} />
-        <textarea ref={input} rows={Math.max(rows, Math.min(12, text.split("\n").length))} value={text} placeholder={placeholder}
-          onChange={(e) => setText(e.target.value)} onPaste={att.onPaste}
-          onKeyDown={(e) => {
-            if (slash.onKey(e) || onKey?.(e)) return;
-            if (e.key === "Enter" && !e.shiftKey && !imeKey(e.nativeEvent)) (e.preventDefault(), send());
-          }} />
-        {note}
-        <div className="box-row chips">
-          <AddMenu add={att.add} plan={plan} />
-          {plan && <PlanBadge {...plan} />}
-          {chips}
-          <span className="grow" />
-          {model}
-          {stop || <button className="primary sm icon-only" disabled={(!text.trim() && !att.atts.length) || sendOff} title={sendTip ?? t("chat.send")} aria-label={t("chat.send")} onClick={send}><Icon name="arrowUp" size={14} /></button>}
-        </div>
-      </div>
-      {why && <div className="dim small" role="status">{why}</div>}
-    </div>
-  );
-}
 
 
 // Loads each item now and every 60 s while the window has focus, and again when the items change.
@@ -1288,8 +1250,9 @@ function App({ client }: { client: Client }) {
   const composerEl = composing ? (
     <Composer {...composer} rows={phone ? 1 : 4} placeholder={t(phone ? "chat.whatToDoPhone" : "chat.whatToDo", { name: wsLabel(wsRow!.ws) })} mode={PLAN_AGENTS.includes(agent) && newPlan ? "plan" : undefined}
       // the first chat ever: say once what the default means and where it changes
-      plan={PLAN_AGENTS.includes(agent) ? { on: newPlan, set: (on) => setPlan(on ? "on" : "off") } : undefined}
-      onKey={(e) => PLAN_AGENTS.includes(agent) && planKey(e, () => setPlan(newPlan ? "off" : "on"))}
+      // a device keeps the project's plan default (serve --remote refuses plan: false): no badge to drop it
+      plan={PLAN_AGENTS.includes(agent) && !isRemote ? { on: newPlan, set: (on) => setPlan(on ? "on" : "off") } : undefined}
+      onKey={(e) => PLAN_AGENTS.includes(agent) && !isRemote && planKey(e, () => setPlan(newPlan ? "off" : "on"))}
       note={!prefs().bypassNoted && (perm || defPerm) === "bypass" && <div className="small bypass-note">{t("chat.bypassFirst")}</div>}
       chips={<>
         {!isRemote && <PermChip value={perm} set={setPerm} def={defPerm} prefix={t("common.permission")} />}

@@ -119,7 +119,7 @@ export async function main() {
   watchLoadout(() => (tickets.clear(), client.trackersChanged?.()), TRACKERS);
 
   // A device gets the drafts (shared: one started on the Mac is finished on the phone), the seen marks and the shelf;
-  // not the lost list.
+  // not the lost list (nor state.lost: off REMOTE_OPS).
   const mine = (s: Snapshot): Snapshot => ({ dbId: s.dbId, seen: s.seen, drafts: s.drafts, shelf: s.shelf, lost: [] });
   const stateTo = (ws: Sock, s: Snapshot) => {
     const was = sent.get(ws), now = mine(s);
@@ -188,6 +188,8 @@ export async function main() {
           if (extra) throw refused(`session.create with ${extra.slice(0, 64)}`);
           const o = p.options;
           if (o !== undefined && (typeof o !== "object" || o === null || Array.isArray(o) || Object.keys(o).some((k) => k !== "outputStyle"))) throw refused("session.create with options other than outputStyle");
+          // plan: true only; false or null would drop the project's plan-mode default (the app sends none from a device).
+          if (p.plan !== undefined && p.plan !== true) throw refused(`session.create with plan ${String(p.plan).slice(0, 64)}`);
           if (await raises(m.host, p)) throw refused(`session.create with permission ${String(p.permission).slice(0, 64)} here`);
         }
         return client.call(m.host, m.method as Method, p as never);
@@ -251,9 +253,6 @@ export async function main() {
       case "push.unsubscribe":
         devices.unsubscribe(ws.data.device);
         return {};
-      case "state.lost":
-        if (!Number.isSafeInteger(m.lost) || m.lost < 1) throw new Error("invalid lost id"); // AUTOINCREMENT ids; none is an answer of null
-        return { text: store.lostText(m.lost) ?? null };
     }
     throw refused(m.op);
   }

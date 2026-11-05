@@ -2,6 +2,9 @@
 // The phone's tests' harness (phone.test, phone-layout.test): a screen's hooks in OpenTUI's test renderer at a width,
 // its React tree kept to read, press and render to HTML.
 import { testRender } from "@opentui/react/test-utils";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { act, isValidElement, useState, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createMockClient, mockTickets } from "../client/mock.ts";
@@ -50,3 +53,36 @@ export async function board(item?: string, tickets: object = {}) {
     archive: async () => {}, menu: { on: () => ({}), dots: () => null, at() {} } }));
 }
 
+
+// Screens measured (phone-layout tests): each rendered into a 390×844 frame under the app's style.css, laid out by
+// headless Chrome (CHROME, else the usual install paths), and per selector each match's box and computed grid columns
+// read back with the page's scroll width. One Chrome for all the frames.
+const CHROME = [process.env.CHROME, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/Applications/Chromium.app/Contents/MacOS/Chromium",
+  ...["google-chrome", "chromium", "chromium-browser"].map((x) => Bun.which(x))].find((x): x is string => !!x && existsSync(x));
+const CSS = `file://${join(import.meta.dir, "style.css")}`;
+export type Box = { x: number; y: number; w: number; h: number; cols: string; display: string };
+export type Frame = { iw: number; sw: number; boxes: Record<string, Box[]> };
+export async function layout(selectors: string[], screens: Record<string, string>): Promise<Record<string, Frame>> {
+  if (!CHROME) throw new Error("phone layout tests need Chrome or Chromium: set CHROME to its binary");
+  // a key ending in Kb: the keyboard up, 380 px of the 844 left (phone.tsx phoneDoc's html.kb and --vvh)
+  const frame = (body: string, kb = false) => `<!doctype html><html class="phone${kb ? ' kb" style="--vvh: 380px' : ""}" data-theme="dark"><head><meta charset="utf-8"><link rel="stylesheet" href="${CSS}"></head><body><div id="root">${body}</div></body></html>`;
+  const esc = (s: string) => s.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
+  const page = `<!doctype html><html><body>${Object.entries(screens).map(([k, b]) => `<iframe data-k="${k}" width="390" height="844" srcdoc="${esc(frame(b, k.endsWith("Kb")))}"></iframe>`).join("")}<pre id="out"></pre>
+<script>addEventListener("load", () => { const out = {}; const sel = ${JSON.stringify(selectors)};
+  for (const f of document.querySelectorAll("iframe")) { const d = f.contentDocument, w = d.defaultView, boxes = {};
+    for (const s of sel) boxes[s] = [...d.querySelectorAll(s)].map((e) => { const r = e.getBoundingClientRect(), c = w.getComputedStyle(e);
+      return { x: r.x, y: r.y, w: r.width, h: r.height, cols: c.gridTemplateColumns, display: c.display }; });
+    out[f.dataset.k] = { iw: w.innerWidth, sw: d.documentElement.scrollWidth, boxes }; }
+  document.getElementById("out").textContent = JSON.stringify(out); });</script></body></html>`;
+  const dir = mkdtempSync(join(tmpdir(), "dd-phone-"));
+  try {
+    writeFileSync(join(dir, "page.html"), page);
+    const p = Bun.spawn([CHROME, "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check", `--user-data-dir=${join(dir, "profile")}`,
+      "--window-size=900,900", "--virtual-time-budget=5000", "--dump-dom", `file://${join(dir, "page.html")}`], { stdout: "pipe", stderr: "ignore" });
+    const m = /<pre id="out">(.*?)<\/pre>/s.exec(await new Response(p.stdout).text());
+    if (!m?.[1]) throw new Error("Chrome reported no layout");
+    return JSON.parse(m[1].replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&"));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
