@@ -79,6 +79,7 @@ test("a move to a host and back: the devices go along, one machine runs it, the 
   expect(existsSync(service())).toBe(false); // stopped here
   expect(readRemote()).toMatchObject({ at: "box", movedTo: "https://box.example.ts.net" }); // this panel told its phones
   // A phone away during the move finds a page here that sends it on with its token (served by tailscale itself).
+  expect(JSON.parse(readFileSync(join(conf, "moved", "pair"), "utf8"))).toEqual({ moved: "https://box.example.ts.net" }); // for an open app's GET /pair
   expect(readFileSync(join(conf, "moved", "index.html"), "utf8")).toContain('location.replace("https://box.example.ts.net/" + (/^[0-9a-f]{64}$/.test(t) ? "#token=" + t : ""))');
   expect((await p.status()).at).toBe("box");
 
@@ -162,4 +163,36 @@ test("one move at a time: two at once end on one machine, the other stopped", as
   expect(existsSync(service())).toBe(false);
   writeFileSync(hosts, "box\nother\n");
 });
+
+test("give: a tailscale that won't serve the moved page fails the hand-over, the old panel left running", async () => {
+  // Not the mock: real remote-cli with launchctl, systemctl and tailscale stand-ins on PATH, logging their calls.
+  const m = join(home, "machine"), bin = join(m, "bin"), log = join(m, "calls");
+  mkdirSync(bin, { recursive: true });
+  const fake = (name: string, body: string) => (writeFileSync(join(bin, name), `#!/bin/sh\necho "${name} $*" >> ${log}\n${body}\n`), Bun.spawnSync(["chmod", "+x", join(bin, name)]));
+  fake("launchctl", 'case "$1" in print) echo "state = running";; esac');
+  fake("systemctl", 'case "$2" in is-active) echo active;; esac');
+  fake("tailscale", `case "$1 $2" in
+  "status --json") echo '{"CertDomains":["mac.example.ts.net"],"Self":{"DNSName":"mac.example.ts.net."}}';;
+  "serve status") echo "|-- / proxy http://127.0.0.1:7787";;
+  "serve --bg") [ -n "$OK" ] && exit 0; echo "serving files is not supported here" >&2; exit 1;;
+esac`);
+  const svc = process.platform === "linux" ? join(m, "systemd/user/duckdock-remote.service") : join(m, "Library/LaunchAgents/dev.askrubberduck.duckdock.remote.plist");
+  mkdirSync(join(svc, ".."), { recursive: true });
+  writeFileSync(svc, "x");
+  const env = { PATH: `${bin}:/usr/bin:/bin`, HOME: m, XDG_CONFIG_HOME: m, TMPDIR: m, DUCKDOCK_BUILD: "1.test", TERM: "dumb" };
+  const r = Bun.spawnSync([process.execPath, join(import.meta.dir, "../main.ts"), "remote", "give", "https://box.example.ts.net"], { env, stdout: "pipe", stderr: "pipe" });
+  expect(r.exitCode).not.toBe(0);
+  expect(r.stderr.toString()).toContain("serving files is not supported here");
+  expect(existsSync(svc)).toBe(true); // still there, still running
+  const calls = readFileSync(log, "utf8");
+  expect(calls).not.toMatch(/bootout|disable|serve --https=443 off/);
+  expect(readFileSync(join(m, "duckdock", "prefs.json"), "utf8")).not.toContain("remoteMovedTo"); // not handed over
+
+  // Served: the moved dir in front, then the panel stopped (tailscale serve no longer proxies it: left as it is).
+  const ok = Bun.spawnSync([process.execPath, join(import.meta.dir, "../main.ts"), "remote", "give", "https://box.example.ts.net"], { env: { ...env, OK: "1" }, stdout: "pipe", stderr: "pipe" });
+  expect(ok.exitCode).toBe(0);
+  expect(readFileSync(log, "utf8")).toContain(`tailscale serve --bg ${join(m, "duckdock", "moved")}`);
+  expect(readFileSync(log, "utf8")).toMatch(process.platform === "linux" ? /systemctl --user disable --now/ : /launchctl bootout/);
+  expect(existsSync(svc)).toBe(false);
+}, 20_000);
 }

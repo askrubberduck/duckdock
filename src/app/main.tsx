@@ -43,7 +43,7 @@ import { Icon } from "./ui/icons.tsx";
 import { Boundary, ConfirmDialog, Dialog, Empty, IconButton, Tab, Tabs } from "./ui/ui.tsx";
 import { AddHost, AddProject, type Client, defaultPerm, HandoffModal, homes, ImportModal, Keymap, Labs, MoveModal, NewWorkspace, Notices, OpenAsk, type Overlay, parent, PermChip, PlanBadge, planKey, type PlanPick, type Row, run, sshReason, tilde, useHostSettings, usePlanDefault, type WsParams } from "./modals.tsx";
 import { Report } from "./report.tsx";
-import { movedUrl, remoteBoot, stillPairs } from "./pair.tsx";
+import { goMoved, remoteBoot, stillPairs } from "./pair.tsx";
 import { Work } from "./work.tsx";
 import { type Enqueue, Factory, type FactoryCounts, type FactoryView } from "./factory.tsx";
 import { workCards } from "../client/work.ts";
@@ -1550,7 +1550,7 @@ const boot = (client: ReturnType<typeof createWsClient>) => {
 // socket on this origin, else the pairing screen (pair.tsx).
 const remote = (revoked = false) => void remoteBoot((el) => root.render(el), (token) =>
   boot(createWsClient(`wss://${location.host}/ws`, { token, revoked: () => remote(true), paired: () => stillPairs(token),
-    moved: (origin) => { const u = movedUrl(origin, token); if (u && origin !== location.origin) location.replace(u); } })), revoked);
+    moved: (origin) => void goMoved(origin, token) })), revoked);
 if (isRemote) remote();
 else endpoint().then(
   ({ port, token }) => boot(createWsClient(`ws://127.0.0.1:${port}/?token=${token}`)),

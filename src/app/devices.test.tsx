@@ -268,6 +268,16 @@ test("remoteBoot: a token that pairs starts the app; one that no longer does, no
   who = WHO; // not a device here: pair again
   expect((await boot()).init).toBe("revoked");
   expect(store.has(TOKEN)).toBe(false);
+
+  // The panel left this machine (tailscale serves a static /pair answering {moved}): the page, and an open app whose
+  // socket fails and asks, both go there with the token.
+  const went: string[] = [];
+  Object.assign((globalThis as any).location, { origin: "https://mac.example.ts.net", hash: "", replace: (u: string) => void went.push(u) });
+  who = { moved: "https://box.example.ts.net" } as unknown as Who;
+  store.set(TOKEN, tok);
+  expect(await boot()).toEqual({ init: undefined, code: undefined, started: undefined });
+  expect(await stillPairs(tok)).toBe(true); // keeps trying until the page is replaced
+  expect(went).toEqual([`https://box.example.ts.net/#token=${tok}`, `https://box.example.ts.net/#token=${tok}`]);
 });
 
 test("Settings › Devices › Runs on: a host that lacks something lists it and stays; a move answers the status there", async () => {

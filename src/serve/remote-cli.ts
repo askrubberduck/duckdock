@@ -6,7 +6,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { PREFS, readPrefs, readRemote, writePrefs } from "../client/prefs.ts";
+import { PREFS, readRemote, writePrefs } from "../client/prefs.ts";
 import { self } from "../hostd/bridge.ts";
 import { CODE_MS, node, openDevices, proxies, tailscale, whyNotServed } from "./devices.ts";
 import type { Issued } from "./wire.ts";
@@ -148,19 +148,25 @@ export const movedPage = (origin: string) => `<!doctype html><meta charset="utf-
 <p>duckdock moved to <a href="${origin}/">${origin}</a>.</p>
 <script>try { var t = localStorage.getItem("duckdock.device") || ""; location.replace("${origin}/" + (/^[0-9a-f]{64}$/.test(t) ? "#token=" + t : "")); } catch (e) {}</script>
 `;
-// Handed to origin: the running panel tells its connected phones (remote.ts watches remoteMovedTo), stops, and leaves
-// movedPage behind tailscale serve for the rest (best effort: a sandboxed Mac App Store Tailscale serves no files).
+// Handed to origin: the running panel tells its connected phones (remote.ts watches remoteMovedTo); then tailscale serve
+// fronts the moved dir instead of it: movedPage at / for a page that loads, and /pair answering {moved} for an open app
+// whose socket fails and asks there (pair.tsx stillPairs). Only once that is in place is the panel stopped: a tailscale
+// that can't serve it (a sandboxed Mac App Store one serves no files) fails the hand-over, the old panel still up.
 export async function give(origin: string, dir = dirname(PREFS), wait = 2000): Promise<RemoteStatus> {
   if (origin && !/^https:\/\/[\w.-]+(:\d+)?$/.test(origin)) throw new Error(`not an https origin: ${origin}`);
   writePrefs({ remoteMovedTo: origin }, join(dir, "prefs.json"));
-  const was = remoteStatus().on;
-  if (was) await Bun.sleep(wait);
-  const st = setRemote(false);
-  if (was && origin) {
-    put(join(dir, "moved", "index.html"), movedPage(origin), 0o644);
-    if (!process.env.DUCKDOCK_MOCK) tailscale("serve", "--bg", join(dir, "moved"));
+  if (remoteStatus().on && origin) {
+    await Bun.sleep(wait);
+    const moved = join(dir, "moved");
+    put(join(moved, "index.html"), movedPage(origin), 0o644);
+    put(join(moved, "pair"), JSON.stringify({ moved: origin }), 0o644);
+    if (!process.env.DUCKDOCK_MOCK) {
+      const r = tailscale("serve", "--bg", moved);
+      if (!r.ok) writePrefs({ remoteMovedTo: null }, join(dir, "prefs.json"));
+      if (!r.ok) throw new Error(`tailscale serve --bg ${moved}: ${r.out || "failed"} (the page that sends phones on to ${origin}; a Mac App Store Tailscale serves no files: use the standalone one)`);
+    }
   }
-  return st;
+  return setRemote(false); // tailscale serve no longer proxies the port: the moved dir stays
 }
 // Which of the trackers set can't be reached with their credentials from here: "jira: 401 …" each.
 export async function trackersFail(t: Trackers): Promise<string[]> {
