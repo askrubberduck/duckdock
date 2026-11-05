@@ -18,6 +18,7 @@ import type { LastStore } from "../client/last.ts";
 import type { createWsClient } from "../client/ws.ts";
 import { AGENTS_MODES, type RepoMap, type Tracker, type TrackersPatch } from "../tickets.ts";
 import { systemRows } from "../client/system.ts";
+import { hostProjects } from "../client/sidebar.ts";
 import { AgentsPage, InstallButton, toInstall, UpdateButton } from "./agents.tsx";
 import { fmtTime } from "../client/look.ts";
 import { links } from "./markdown.tsx";
@@ -80,6 +81,8 @@ export function prefs(): Prefs {
   if ((saved as { dockOpen?: boolean }).dockOpen === false) saved.dockMin ??= true; // before 0.2.69 the dock hid apart: it stays out of the way, folded
   return apply(cached = { ...DEFAULTS, ...saved, notify: { ...DEFAULTS.notify, ...saved.notify } });
 }
+// A host's projects in the nav and search as the sidebar orders them.
+export const navProjects = (h: HostState) => hostProjects(h, prefs().projOrder);
 export function setPrefs(p: Partial<Prefs>) {
   cached = { ...prefs(), ...p };
   try {
@@ -1057,7 +1060,7 @@ export function Settings({ client, tickets, init, close, login, install, addHost
     ...(isRemote ? [] : state.hosts).flatMap((x) => [
       ...AGENTS.map((a) => ({ page: { k: "agents" } as Page, host: x.name, agent: a, path: `${x.name} › ${pageTitle("agents")} › ${a}`, terms: TERMS.agents().join(" ") })),
       ...HOST_PAGES.filter((k) => k !== "agents" && (k !== "connection" || x.name !== "local")).map((k) => ({ page: { k } as Page, host: x.name, path: `${x.name} › ${pageTitle(k)}`, terms: TERMS[k]().join(" ") })),
-      ...x.projects.map((p) => ({ page: { k: "project", id: p.id } as Page, host: x.name, path: `${x.name} › ${p.name}`, terms: [t("settings.sec.trust"), t("settings.project.file"), t("settings.sec.scripts"), t("settings.sec.variables"), ...(lab("factory") ? [t("settings.sec.factory"), "factory line wip limits"] : []), t("settings.page.advanced"), "settings.toml conductor setup teardown env"].join(" ") })),
+      ...navProjects(x).map((p) => ({ page: { k: "project", id: p.id } as Page, host: x.name, path: `${x.name} › ${p.name}`, terms: [t("settings.sec.trust"), t("settings.project.file"), t("settings.sec.scripts"), t("settings.sec.variables"), ...(lab("factory") ? [t("settings.sec.factory"), "factory line wip limits"] : []), t("settings.page.advanced"), "settings.toml conductor setup teardown env"].join(" ") })),
     ]),
   ];
   const ql = q.trim().toLowerCase();
@@ -1096,7 +1099,7 @@ export function Settings({ client, tickets, init, close, login, install, addHost
               </button>,
               ...(open.has(x.name) ? [
                 ...HOST_PAGES.filter((k) => k !== "connection" || x.name !== "local").map((k) => navBtn(`${x.name}/${k}`, page.k === k && host === x.name, { k }, x.name, ICON[k], pageTitle(k), " sub")),
-                ...x.projects.map((p) => navBtn(`${x.name}/p/${p.id}`, page.k === "project" && page.id === p.id && host === x.name, { k: "project", id: p.id }, x.name, "folder", p.name, " sub mono")),
+                ...navProjects(x).map((p) => navBtn(`${x.name}/p/${p.id}`, page.k === "project" && page.id === p.id && host === x.name, { k: "project", id: p.id }, x.name, "folder", p.name, " sub mono")),
               ] : []),
             ])}
             {!isRemote && <button className="ghost nav-item" onClick={() => guard(addHost)}><Icon name="plus" size={14} />{t("cmd.addHost")}</button>}
