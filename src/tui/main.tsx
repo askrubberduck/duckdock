@@ -1537,9 +1537,9 @@ function App({ client }: { client: Client }) {
               opts: { e: () => setPop({ k: "rename", text: `${i.key}: ${t("factory.escapeWhy")}`, q: "", save: (why) => why.trim()
                 ? call(host, "factory.escape", { project: id, key: i.key, reason: why.trim() }).then(() => call(host, "factory.list", {})).then((x) => setFac((m) => ({ ...m, [host]: x })))
                 : Promise.reject(new Error(t("factory.escapeWhy"))) }), ...(open && { o: open }) } })
-            : !waiting && !pr ? open : () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${i.reason ?? t(`factory.state.${i.state}`)}`, ...facts,
+            : (!waiting && !pr) || i.busy ? open : () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${i.reason ?? t(`factory.state.${i.state}`)}`, ...facts,
               hint: `${scroll}${waiting ? `q ${t("factory.requeue")} · ` : ""}${toPr ? `p ${t("factory.toPr")} · ` : ""}d ${t("factory.drop")}${open ? ` · o ${t("tui.k.open")}` : ""}`,
-              opts: { ...(waiting && { q: () => run(call(host, "factory.resolve", { project: id, key: i.key, to: "queued" })) }), ...(toPr && { p: () => run(call(host, "factory.resolve", { project: id, key: i.key, to: "pr" })) }), d: () => run(call(host, "factory.resolve", { project: id, key: i.key, to: "dropped" })), ...(open && { o: open }) } }) };
+              opts: { ...(waiting && { q: () => run(call(host, "factory.resolve", { project: id, key: i.key, to: "queued" })) }), ...(toPr && { p: () => (notify(`${i.key}: ${t("lane.need.busy")}`), run(call(host, "factory.resolve", { project: id, key: i.key, to: "pr" }))) }), d: () => run(call(host, "factory.resolve", { project: id, key: i.key, to: "dropped" })), ...(open && { o: open }) } }) };
         })];
       });
     });
@@ -1550,7 +1550,7 @@ function App({ client }: { client: Client }) {
   // composer's already. false: nothing to answer (^a stays the composer's line start).
   const laneAnswer = () => {
     const i = lane?.item, n = lane?.pin.need;
-    if (!cur || !i || !n || n.k === "watch") return false;
+    if (!cur || !i || !n || n.k === "watch" || n.k === "busy") return false;
     if (n.k === "ask") return focusOn("composer"), true;
     const host = cur.host.name, base = { project: i.project, key: i.key };
     const did = (x: Promise<unknown>) => run(x.then(laneBump));
@@ -1558,7 +1558,7 @@ function App({ client }: { client: Client }) {
     else if (n.k === "resolve") {
       const code = i.kind === "code" && !!i.workspace; // never started: no branch to PR
       setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${needText(n)}`, hint: `${code ? `p ${t("factory.toPr")} · ` : ""}q ${t("factory.requeue")} · d ${t("factory.drop")}`,
-        opts: { ...(code && { p: () => did(call(host, "factory.resolve", { ...base, to: "pr" })) }), q: () => did(call(host, "factory.resolve", { ...base, to: "queued" })), d: () => did(call(host, "factory.resolve", { ...base, to: "dropped" })) } });
+        opts: { ...(code && { p: () => (notify(`${i.key}: ${t("lane.need.busy")}`), did(call(host, "factory.resolve", { ...base, to: "pr" }))) }), q: () => did(call(host, "factory.resolve", { ...base, to: "queued" })), d: () => did(call(host, "factory.resolve", { ...base, to: "dropped" })) } });
     } else if (n.k === "dispute") setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${needText(n)}`, doc: [t("factory.dispute", { id: n.criterion, text: n.text }), "", "```", n.why, "```"].join("\n"),
       hint: `↑↓ ${t("factory.scroll")} · k ${t("factory.keep")} · d ${t("factory.dropCriterion")}`, opts: { k: () => did(call(host, "factory.dispute", { ...base, verdict: "keep" })), d: () => did(call(host, "factory.dispute", { ...base, verdict: "drop" })) } });
     else setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${needText(n)}`, doc: i.result ?? "", hint: n.k === "seen" ? `s ${t("factory.seen")}` : `a ${t("factory.accept")} · r ${t("factory.reject")}`,
@@ -2300,7 +2300,7 @@ function App({ client }: { client: Client }) {
         {lane?.task && <TaskBox lane={lane} width={mainW - 5} />}
         {nodes.map((n, j) => <Fragment key={n.e.seq}>{lane?.cards.filter((c) => c.ts < n.e.ts && (!j || c.ts >= nodes[j - 1]!.e.ts)).map((c, m) => <CardLine key={`c${m}`} c={c} width={mainW - 5} open={openLink} />)}<box key={n.e.seq} id={`ev-${n.e.seq}`} flexShrink={0}>{n.e.seq === briefSeq && !open && !(opened.k === cur?.key && opened.seqs.has(n.e.seq)) ? <Click click={() => toggleStep(n.e.seq)}><text height={1} wrapMode="none" fg={C.dim}>▸ {t("lane.brief")}</text></Click> : <Entry n={n} pending={n.e === pending || n.e === quest || unsent.includes(n.e)} open={open || (opened.k === cur?.key && opened.seqs.has(n.e.seq))} syntax={syntax} width={mainW - 5} toggle={toggleStep} live={cur && (n.e.type === "tool_call" || n.e.type === "shell") ? outputOf(cur.key, n.e.id) : undefined} ask={n.e === lineCall ? cur?.session.asking : undefined} />}<Omitted n={n} dump={dump} /></box></Fragment>)}
         {lane?.cards.filter((c) => !nodes.length || c.ts >= nodes.at(-1)!.e.ts).map((c, m) => <CardLine key={`c${m}`} c={c} width={mainW - 5} open={openLink} />)}
-        {lane?.pin.need && lane.pin.need.k !== "ask" && <text height={1} flexShrink={0} wrapMode="none" fg={C.accentText}>{cut(`▌${needText(lane.pin.need)}`, mainW - 14)}<span fg={C.dim}>{lane.pin.need.k === "watch" ? "" : `  ^a ${t("lane.answer")}`}</span></text>}
+        {lane?.pin.need && lane.pin.need.k !== "ask" && <text height={1} flexShrink={0} wrapMode="none" fg={C.accentText}>{cut(`▌${needText(lane.pin.need)}`, mainW - 14)}<span fg={C.dim}>{lane.pin.need.k === "watch" || lane.pin.need.k === "busy" ? "" : `  ^a ${t("lane.answer")}`}</span></text>}
         {cur?.session.status === "working" && started && <Working from={received.get(`${cur.key}#${started.seq}`) ?? Math.min(Date.now(), started.ts)} turn={started.turn} step={evs && nowStep(evs, state.pending.get(cur.key))} width={mainW - 5} />}
       </scrollbox>
     );

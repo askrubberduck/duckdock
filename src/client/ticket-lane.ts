@@ -16,8 +16,10 @@ export type Need =
   | { k: "accept" } // a delivered document, the human its acceptor
   | { k: "seen" } // a role's role+report accept
   | { k: "ask" } // the builder's own question in its chat (session.answer)
-  | { k: "watch"; note: string };
+  | { k: "watch"; note: string }
+  | { k: "busy" }; // the user's To PR under way: nothing to answer till it lands or fails
 export function needOf(i: FactoryItem): Need | null {
+  if (i.busy) return { k: "busy" };
   if (i.state === "waiting-human") {
     const why = i.reason ?? "", m = /^protected paths changed: (.+)$/.exec(why);
     return { k: "resolve", why, ...(m && { paths: m[1] }) };
@@ -82,7 +84,7 @@ export function cardsOf(i: FactoryItem, log: FactoryLog[], reviews: FactoryRevie
   for (const l of runLog(i, log)) {
     if (l.from === "inspecting" && l.to === "working" && l.reason?.startsWith("check failed")) out.push({ k: "check", ts: l.ts, why: l.reason });
     else if (l.from === "inspecting" && l.to !== "inspecting") out.push({ k: "inspect", ts: l.ts, pass: l.to === "pr" || l.to === "delivered", why: l.to === "pr" ? null : l.reason });
-    if (l.to === "waiting-human") {
+    if (l.to === "waiting-human" && l.from !== "waiting-human") { // a note on a parked item ("to PR by the user") is no new park
       const m = /^protected paths changed: (.+)$/.exec(l.reason ?? "");
       out.push({ k: "parked", ts: l.ts, why: l.reason ?? "", ...(m && { paths: m[1] }) });
     }

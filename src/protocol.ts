@@ -715,6 +715,7 @@ export interface FactoryItem {
   inspector: string | null; // its inspector chat
   verdict?: FactoryVerdict; // this run's latest
   reason: string | null; // why it is where it is: a limit, a defect, the PR's URL, the landed SHA
+  busy?: "pr"; // the user's To PR under way (push, gh pr create): its buttons are off till it lands or fails
   // watch: the watchdog's note on its running chat ("silent 15m", "turn 60m", "repeats Bash ×5"). ask: the builder's
   // pending question (answered by session.answer; it does not park the item). waitUntil: a turn failed at the
   // provider (rate limit, overload): nothing is judged before it, then the chat is told to carry on.

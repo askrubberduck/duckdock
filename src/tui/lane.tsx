@@ -17,7 +17,7 @@ export const needText = (n: Need) =>
   : n.k === "watch" ? n.note : n.k === "dispute" ? t("lane.need.dispute", { id: n.criterion }) : t(`lane.need.${n.k}`);
 
 export function PinLine({ lane, width }: { lane: LaneData; width: number }) {
-  const p = lane.pin, need = p.need && `${t("lane.needs", { what: needText(p.need) })}${p.need.k === "watch" ? "" : "  ^a"} `;
+  const p = lane.pin, need = p.need && `${t("lane.needs", { what: needText(p.need) })}${p.need.k === "watch" || p.need.k === "busy" ? "" : "  ^a"} `;
   const left = ` ${p.key} ${cut(p.title, Math.max(8, width - 40 - (need?.length ?? 0)))}  `;
   return (
     <text height={1} flexShrink={0} wrapMode="none" bg={C.userBg} fg={C.bright}>
