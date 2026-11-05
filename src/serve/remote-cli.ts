@@ -148,23 +148,23 @@ export const movedPage = (origin: string) => `<!doctype html><meta charset="utf-
 <p>duckdock moved to <a href="${origin}/">${origin}</a>.</p>
 <script>try { var t = localStorage.getItem("duckdock.device") || ""; location.replace("${origin}/" + (/^[0-9a-f]{64}$/.test(t) ? "#token=" + t : "")); } catch (e) {}</script>
 `;
-// Handed to origin: the running panel tells its connected phones (remote.ts watches remoteMovedTo); then tailscale serve
-// fronts the moved dir instead of it: movedPage at / for a page that loads, and /pair answering {moved} for an open app
-// whose socket fails and asks there (pair.tsx stillPairs). Only once that is in place is the panel stopped: a tailscale
-// that can't serve it (a sandboxed Mac App Store one serves no files) fails the hand-over, the old panel still up.
+// Handed to origin. First tailscale serve fronts the moved dir instead of the panel: movedPage at / for a page that
+// loads, /pair answering {moved} for an open app whose socket fails and asks there (pair.tsx stillPairs). A tailscale
+// that can't serve it (a sandboxed Mac App Store one serves no files) fails the hand-over before any phone is told:
+// the panel still up and fronted, no phone sent to a new one the move then stops again. Only then are the connected
+// phones told (remote.ts watches remoteMovedTo) and the panel stopped.
 export async function give(origin: string, dir = dirname(PREFS), wait = 2000): Promise<RemoteStatus> {
   if (origin && !/^https:\/\/[\w.-]+(:\d+)?$/.test(origin)) throw new Error(`not an https origin: ${origin}`);
-  writePrefs({ remoteMovedTo: origin }, join(dir, "prefs.json"));
   if (remoteStatus().on && origin) {
-    await Bun.sleep(wait);
     const moved = join(dir, "moved");
     put(join(moved, "index.html"), movedPage(origin), 0o644);
     put(join(moved, "pair"), JSON.stringify({ moved: origin }), 0o644);
     if (!process.env.DUCKDOCK_MOCK) {
       const r = tailscale("serve", "--bg", moved);
-      if (!r.ok) writePrefs({ remoteMovedTo: null }, join(dir, "prefs.json"));
       if (!r.ok) throw new Error(`tailscale serve --bg ${moved}: ${r.out || "failed"} (the page that sends phones on to ${origin}; a Mac App Store Tailscale serves no files: use the standalone one)`);
     }
+    writePrefs({ remoteMovedTo: origin }, join(dir, "prefs.json"));
+    await Bun.sleep(wait);
   }
   return setRemote(false); // tailscale serve no longer proxies the port: the moved dir stays
 }

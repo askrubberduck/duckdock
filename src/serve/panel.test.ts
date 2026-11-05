@@ -16,7 +16,11 @@ if (Object.keys(require.cache).some((k) => k.endsWith("/client/prefs.ts"))) {
 } else await tests();
 async function tests() {
 const home = await mkdtemp(join(tmpdir(), "dd-panel-"));
-afterAll(() => rm(home, { recursive: true, force: true }));
+const was = { DUCKDOCK_MOCK: process.env.DUCKDOCK_MOCK, TMPDIR: process.env.TMPDIR, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME };
+afterAll(async () => {
+  for (const [k, v] of Object.entries(was)) v === undefined ? delete process.env[k] : (process.env[k] = v); // the files after this one
+  await rm(home, { recursive: true, force: true });
+});
 Object.assign(process.env, { DUCKDOCK_MOCK: "1", TMPDIR: home, XDG_CONFIG_HOME: home });
 const { PREFS, readRemote, writePrefs } = await import("../client/prefs.ts");
 if (!PREFS.startsWith(home)) throw new Error(`prefs outside the test's home: ${PREFS}`); // never the user's own
@@ -186,7 +190,7 @@ esac`);
   expect(existsSync(svc)).toBe(true); // still there, still running
   const calls = readFileSync(log, "utf8");
   expect(calls).not.toMatch(/bootout|disable|serve --https=443 off/);
-  expect(readFileSync(join(m, "duckdock", "prefs.json"), "utf8")).not.toContain("remoteMovedTo"); // not handed over
+  expect(existsSync(join(m, "duckdock", "prefs.json")) ? readFileSync(join(m, "duckdock", "prefs.json"), "utf8") : "").not.toContain("remoteMovedTo"); // no phone told
 
   // Served: the moved dir in front, then the panel stopped (tailscale serve no longer proxies it: left as it is).
   const ok = Bun.spawnSync([process.execPath, join(import.meta.dir, "../main.ts"), "remote", "give", "https://box.example.ts.net"], { env: { ...env, OK: "1" }, stdout: "pipe", stderr: "pipe" });
@@ -194,5 +198,6 @@ esac`);
   expect(readFileSync(log, "utf8")).toContain(`tailscale serve --bg ${join(m, "duckdock", "moved")}`);
   expect(readFileSync(log, "utf8")).toMatch(process.platform === "linux" ? /systemctl --user disable --now/ : /launchctl bootout/);
   expect(existsSync(svc)).toBe(false);
+  expect(JSON.parse(readFileSync(join(m, "duckdock", "prefs.json"), "utf8")).remoteMovedTo).toBe("https://box.example.ts.net"); // told once served
 }, 20_000);
 }
