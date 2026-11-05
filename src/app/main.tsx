@@ -42,7 +42,7 @@ import { putDraft, useDrafts } from "./drafts.ts";
 import { dismissLost, lostOf, shelf, shelfOp, startShared } from "./shared.ts";
 import { Icon } from "./ui/icons.tsx";
 import { Boundary, ConfirmDialog, Dialog, Empty, IconButton, Tab, Tabs } from "./ui/ui.tsx";
-import { AddHost, AddProject, boardDialogEsc, type Client, defaultPerm, HandoffModal, homes, ImportModal, Keymap, Labs, MoveModal, NewWorkspace, Notices, OpenAsk, type Overlay, parent, PermChip, PlanBadge, planKey, type PlanPick, type Row, run, sshReason, tilde, useHostSettings, usePlanDefault, type WsParams } from "./modals.tsx";
+import { AddHost, AddProject, boardDialogEsc, type Client, defaultPerm, HandoffModal, homes, ImportModal, Keymap, Labs, linkVia, MoveModal, NewWorkspace, Notices, OpenAsk, type Overlay, parent, PermChip, PlanBadge, planKey, type PlanPick, type Row, run, sshReason, tilde, useHostSettings, usePlanDefault, type WsParams } from "./modals.tsx";
 import { Report } from "./report.tsx";
 import { remoteBoot, stillPairs } from "./pair.tsx";
 import { Work } from "./work.tsx";
@@ -703,7 +703,7 @@ function App({ client }: { client: Client }) {
   // A link, as Settings › Open links says, else asked. host: the one it can go through (a chat's link: the open
   // workspace's); pty: a login's, through its own tunnel.
   function openLink(url: string, host?: string, pty?: number) {
-    const via = host && host !== "local" ? host : undefined, m = openLinks();
+    const via = linkVia(host), m = openLinks();
     if (m === "host" && via) run(client.openUrl(url, { host: via, pty }));
     else if (m !== "ask") sysOpen(client, url);
     else setAsks((a) => [...a, { url, host: via, pty }]);

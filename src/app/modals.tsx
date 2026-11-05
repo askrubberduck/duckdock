@@ -16,6 +16,7 @@ import { checkState, CheckList, cmdOf, formErrors, formOf, HostForm, useCheck } 
 import { ALT, kbd, letter, MAC, MOD } from "./keys.ts";
 import { notices } from "./notices.ts";
 import { cloneDir } from "../client/sidebar.ts";
+import { isRemote } from "./tauri.ts";
 import { Chev, Icon } from "./ui/icons.tsx";
 import { Confirm, Dialog, Empty, IconButton, Switch } from "./ui/ui.tsx";
 import type { Enqueue, FactoryView } from "./factory.tsx";
@@ -457,6 +458,9 @@ export function MoveModal({ client, host, w, to: init, close, done }: { client: 
   );
 }
 
+// The host a link may open through (OpenAsk's first choice, Open links' "host"): a remote one; none from a paired
+// device, which opens links in its own browser.
+export const linkVia = (host?: string) => (host && host !== "local" && !isRemote ? host : undefined);
 // The ask before a link opens: through its host (remote only), the system browser, or onto the clipboard. Each choice
 // has its letter; Esc cancels.
 export function OpenAsk({ url, host, pty, go, close }: { url: string; host?: string; pty?: number; go: (how: "host" | "system" | "copy") => void; close: () => void }) {

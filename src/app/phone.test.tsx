@@ -21,6 +21,8 @@ import { asRemote } from "./tauri.ts";
 import { TicketActs, Work } from "./work.tsx";
 import { ApprovalStrip, Omitted, QuestionCard } from "./chat.tsx";
 import { fileItems } from "./changes.tsx";
+import { linkVia } from "./modals.tsx";
+import { syncLoadout } from "./models.tsx";
 
 afterEach(() => (width(1280), asRemote(false)));
 
@@ -314,4 +316,24 @@ test("the right column a phone's pane: shown whatever sideOpen or folded, its he
 test("the sidebar is shown by default (⌘B hides it); a phone's terminal Ctrl makes the next letter its control code", () => {
   expect(prefs().leftOpen).toBe(true);
   expect([ctrled("c"), ctrled("C"), ctrled("["), ctrled("1"), ctrled("ab")]).toEqual(["\x03", "\x03", "\x1b", "1", "ab"]);
+});
+
+test("a paired device opens nothing on the Mac or a host: no About › Open file, no link through a host; the link options stay", async () => {
+  let push = (_: any) => {};
+  syncLoadout({ on: (f: any) => ((push = f), () => {}), setLoadout: async () => ({}) });
+  push({ type: "loadout", loadout: [], openLinks: "ask", browsers: [{ id: "chrome", name: "Chrome" }], prefsFile: "/Users/me/.config/duckdock/prefs.json" });
+  const mock = createMockClient();
+  state.hosts = mock.hosts();
+  const general = () => Settings({ client: { call: mock.call } as never, tickets: mockTickets() as never, init: { tab: "general" }, close() {}, login() {}, install() {}, addHost() {},
+    reconnect() {}, openFile() {}, fileItems: () => [] });
+  const d = await host(general);
+  expect(html(d.el())).toContain(t("settings.openFile"));
+  expect(linkVia("server-1")).toBe("server-1");
+  d.done();
+  width(390), asRemote(true);
+  const r = await host(general);
+  expect(html(r.el())).not.toContain(t("settings.openFile"));
+  for (const name of ["openLinks", "hostBrowser", "browserProfile"]) expect(html(r.el())).toContain(`name="${name}"`);
+  expect([linkVia("server-1"), linkVia("local")]).toEqual([undefined, undefined]); // OpenAsk offers no "via host"
+  r.done();
 });

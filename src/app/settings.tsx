@@ -568,7 +568,7 @@ function GeneralPage({ openFile }: { openFile: (path: string) => void }) {
             <button className="link" onClick={() => links.open(REPO, "local")}>{REPO.replace("https://", "")}</button>
           </div>
         </div>
-        {l.prefsFile && (
+        {l.prefsFile && !isRemote && ( // the Mac's editor
           <div className="row-actions">
             <button className="sm" onClick={() => openFile(l.prefsFile!)}><Icon name="file" size={12} />{t("settings.openFile")}</button>
             <span className="dim small mono" title={t("settings.openFileTip")}>{l.prefsFile}</span>

@@ -2,7 +2,7 @@
 // A dropped socket rejects pending calls (never retried) and reconnects with backoff; what a chat missed
 // meanwhile its store reads again (store.ts).
 import type { Method, Params, Result } from "../protocol.ts";
-import { BUSY, type FromServe, type Issued, PROTOCOL, REVOKED, type SshAlias, type SshHost, type ToServe } from "../serve/wire.ts";
+import { BUSY, type FromServe, type Issued, PROTOCOL, refusedWhat, REVOKED, type SshAlias, type SshHost, type ToServe } from "../serve/wire.ts";
 import type { Device } from "../serve/devices.ts";
 import type { RemoteStatus } from "../serve/remote-cli.ts";
 import type { Moved } from "../serve/panel.ts";
@@ -68,7 +68,7 @@ export function createWsClient(url: string, remote?: { token: string; revoked: (
     if (!("type" in m)) { // a reply (an output update has an id too)
       const p = pending.get(m.id);
       pending.delete(m.id);
-      if ("error" in m) p?.rej(new Error(m.error));
+      if ("error" in m) p?.rej(new Error(((w) => (w === undefined ? m.error : t("devices.refused", { what: w })))(refusedWhat(m.error))));
       else p?.res(m.result);
     } else if (m.type === "hosts") {
       refused = 0; // serve took this socket

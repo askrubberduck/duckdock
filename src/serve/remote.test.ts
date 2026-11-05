@@ -7,7 +7,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { more, until } from "../test-hostd.ts";
 import { CODE_MS, openDevices, whyNotServed } from "./devices.ts";
-import { REVOKED } from "./wire.ts";
+import { refusal, REVOKED } from "./wire.ts";
+import { createWsClient } from "../client/ws.ts";
+import { setLang, t } from "../i18n/index.ts";
 
 const MAIN = join(import.meta.dir, "../main.ts");
 const home = await mkdtemp(join(tmpdir(), "dd-remote-"));
@@ -285,4 +287,62 @@ test("push: the service worker served; a device subscribes to a push service onl
   await c.rpc({ op: "push.subscribe", endpoint: "https://fcm.googleapis.com/fcm/send/x", ...keys });
   devices.revoke(device);
   expect(devices.subs().some((s) => s.device === device)).toBe(false);
+});
+
+test("DD-63: each phone control's method works, narrowed; what opens on the Mac or a host is refused", async () => {
+  const { token } = await paired("controls");
+  const c = await connect(token);
+  await until(() => c.frames.some((f) => f.type === "hosts"));
+  const call = (method: string, params: Frame) => c.rpc({ op: "call", host: "local", method, params });
+  const ok = async (m: Frame) => expect((await c.rpc(m)).error).toBeUndefined();
+  const refused = async (m: Frame) => expect((await c.rpc(m)).error).toStartWith("refused:");
+  // Reads and the task's Stop: background task output, a failed check's log, review rounds, cost per branch
+  expect((await call("session.taskOutput", { session: "a3f9", task: "bt1" })).result.text).toContain("GET /health");
+  expect((await call("session.stopTask", { session: "a3f9", task: "bt1" })).result).toEqual({});
+  expect((await call("pr.checkLog", { project: "p1", url: "https://github.com/me/demo/actions/runs/1" })).result.tail).toContain("FAIL");
+  expect((await call("factory.reviews", { project: "p1", key: "ENG-160" })).result.length).toBeGreaterThan(0);
+  expect(Array.isArray((await call("usage.byBranch", {})).result)).toBe(true);
+  // Account rename: names only, never the rest of the host's settings
+  expect((await call("settings.setHost", { patch: { accounts: { "claude:a1": { name: "Work" } } } })).result.accounts["claude:a1"].name).toBe("Work");
+  await ok({ op: "call", host: "local", method: "settings.setHost", params: { patch: { accounts: { "claude:a1": null } } } });
+  await refused({ op: "call", host: "local", method: "settings.setHost", params: { patch: { env: { X: "1" } } } });
+  await refused({ op: "call", host: "local", method: "settings.setHost", params: { patch: { accounts: { "claude:a1": { name: "x" } }, shell: "/tmp/x" } } });
+  await refused({ op: "call", host: "local", method: "settings.setHost", params: { patch: { accounts: { "claude:a1": { name: "x", env: {} } } } } });
+  // Work board's scope: a mapped repo's scope only; no credential, no new or other map
+  const map = { tracker: "jira", jql: "project = ENG" };
+  writeFileSync(join(conf, "trackers.json"), JSON.stringify({ jira: { site: "https://x.atlassian.net", email: "me@x", token: "SECRET" }, repos: { "github.com/me/demo": map } }));
+  const set = await c.rpc({ op: "trackers.set", patch: { repos: { "github.com/me/demo": { ...map, scope: "all" } } } });
+  expect(set.result.repos["github.com/me/demo"]).toEqual({ ...map, scope: "all" });
+  expect(JSON.stringify(set.result)).not.toContain("SECRET");
+  await ok({ op: "trackers.set", patch: { repos: { "github.com/me/demo": map } } }); // back to the default
+  await refused({ op: "trackers.set", patch: { jira: { token: "evil" } } });
+  await refused({ op: "trackers.set", patch: { agents: "sync" } });
+  await refused({ op: "trackers.set", patch: { repos: { "github.com/me/demo": { ...map, jql: "project = OTHER" } } } });
+  await refused({ op: "trackers.set", patch: { repos: { "github.com/me/demo": null } } });
+  await refused({ op: "trackers.set", patch: { repos: { "github.com/me/new": { tracker: "jira", scope: "all" } } } });
+  await refused({ op: "trackers.set", patch: { repos: JSON.parse('{"__proto__": {"scope": "all"}}') } }); // an own key, as the wire carries it
+  expect(JSON.parse(readFileSync(join(conf, "trackers.json"), "utf8")).jira.token).toBe("SECRET");
+  // Link options: where links open and the host browser's profile; no labs
+  await ok({ op: "links.set", openLinks: "system", browserProfile: "once" });
+  await until(() => c.frames.some((f) => f.type === "loadout" && f.openLinks === "system" && f.browserProfile === "once"));
+  expect((await c.rpc({ op: "links.set", openLinks: "nope" })).error).toBe("invalid openLinks");
+  await refused({ op: "links.set", labs: ["remote"] });
+  // What opens on the Mac or a host: hidden in the app, refused here
+  await refused({ op: "editor.open", host: "local", dir: "/tmp" });
+  await refused({ op: "url.open", url: "https://example.com", host: "server-1" });
+});
+
+test("a refusal reaches the app in its language (ws.ts), any other error as sent", async () => {
+  const fake = Bun.serve({ port: 0, fetch: (req, srv) => (srv.upgrade(req) ? undefined : new Response("", { status: 400 })), websocket: {
+    message: (ws, raw) => { const m = JSON.parse(String(raw)); ws.send(JSON.stringify({ id: m.id, error: m.method === "x" ? "boom" : refusal(m.method) })); } } });
+  const app = createWsClient(`ws://127.0.0.1:${fake.port}/`);
+  await app.ready;
+  try {
+    setLang("ru");
+    await expect(app.call("local", "host.shutdown", {})).rejects.toThrow(t("devices.refused", { what: "host.shutdown" }));
+    expect(t("devices.refused", { what: "y" })).not.toContain("not allowed");
+    await expect(app.call("local", "x" as never, {} as never)).rejects.toThrow("boom");
+  } finally {
+    setLang("en"), app.disconnect(), fake.stop(true);
+  }
 });
