@@ -277,6 +277,7 @@ export function createMockClient(): Client {
       { ...session("e441", "claude", "idle", "e441", we), createdAt: Date.now() - 2 * HOUR },
       { ...session("f00d", "codex", "idle", "Fix the login redirect loop", wf), createdAt: Date.now() - 5 * 24 * HOUR },
       { ...session("f00e", "claude", "idle", "Review the session cookie flags", wf), createdAt: Date.now() - 4 * 24 * HOUR },
+      { ...session("f00f", "claude", "idle", "CSV speed", wf), createdAt: Date.now() - 4 * 24 * HOUR - 1000 },
       session("n001", "claude", "idle", "summarise meeting notes", wn), // stays working
       session("l001", "codex", "idle", "port to node 22", wl), // its turn fails
     ] },
@@ -332,8 +333,9 @@ export function createMockClient(): Client {
       // a builder's question to the human (factory.ask), its role having given no answer; its builder: chat f00e (the
       // chat's ticket lane: pin, task card, the answer)
       item("ENG-166", "working", { turns: 4, costUsd: 0.8, session: "f00e", asking: { to: "human", question: "Should the export keep the v1 CSV columns, or may it drop `legacy_id`?", ts: at + 30 * 60_000, unanswered: "architect" } }),
-      // a builder's dispute of a criterion its inspection failed (factory_dispute), for the human's keep or drop
-      item("ENG-167", "working", { turns: 5, costUsd: 1.1, attempts: 1, dispute: { criterion: "c2", text: "the export runs under 1 s for 10k rows", why: "The task fixes the CSV columns; speed is another ticket (ENG-150).", evidence: ["timed 1.8 s on the fixture", ...Array.from({ length: 40 }, (_, i) => `run ${i + 1}: ${(1.7 + (i % 3) / 10).toFixed(1)} s`), "median 1.8 s over 40 runs"].join("\n"), ts: at + 35 * 60_000 } }),
+      // a builder's dispute of a criterion its inspection failed (factory_dispute), for the human's keep or drop; its
+      // builder: chat f00f (the chat's ^a gives /factory's dispute block)
+      item("ENG-167", "working", { turns: 5, costUsd: 1.1, attempts: 1, session: "f00f", dispute: { criterion: "c2", text: "the export runs under 1 s for 10k rows", why: "The task fixes the CSV columns; speed is another ticket (ENG-150).", evidence: ["timed 1.8 s on the fixture", ...Array.from({ length: 40 }, (_, i) => `run ${i + 1}: ${(1.7 + (i % 3) / 10).toFixed(1)} s`), "median 1.8 s over 40 runs"].join("\n"), ts: at + 35 * 60_000 } }),
       // a document a role accepted under role+report: the human sees it
       item("ENG-168", "accepted", { kind: "plan", turns: 3, costUsd: 0.7, acceptor: "role+report:architect", acceptedBy: "role:architect", report: true, heldUntil: at + 7 * 86_400_000, reason: "accepted by role:architect: covers the migration", prompt: "ENG-168: plan the v2 export", result: "## Plan\n\n1. Add the v2 writer beside v1.\n2. Switch the default after a release." }),
       // the product's go, no watch: the human confirms it; its go on a duplicate, blocked by the watch

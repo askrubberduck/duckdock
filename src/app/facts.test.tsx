@@ -74,7 +74,9 @@ test("an approval request: the chat's tool approval and Needs you's document and
   await m.view("needs");
   await m.pick("need:ENG-164");
   const doc = html(m.find((e) => e.props["data-need"] === "ENG-164")!);
-  expect(doc).toContain('<div class="ask" role="region" aria-label="why are logins slow?"><div class="ask-q"><span class="grow">why are logins slow?</span>'); // its title: the h3 says why it waits
+  expect(doc).toContain('<div class="ask fac-doc-card" role="region" aria-label="why are logins slow?"><div class="ask-q"><span class="grow">why are logins slow?</span>'); // its title: the h3 says why it waits
+  expect(doc).toContain(`<span class="fac-untrusted">Document by the line&#x27;s agent: untrusted text, shown, never run.</span><div class="fac-doc">`); // DocCard's: the chat lane's and the ticket page's (lane.test, work.test)
+  expect(doc).toContain("Cache the lookup per request.");
   expect(doc).toContain('<div class="ask-foot"><input');
   const row = m.find((e) => e.props["data-row"]?.startsWith("decision:"))!.props["data-row"] as string;
   await m.pick(row);

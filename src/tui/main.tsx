@@ -1564,9 +1564,9 @@ function App({ client }: { client: Client }) {
       const code = i.kind === "code" && !!i.workspace; // never started: no branch to PR
       setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${needText(n)}`, hint: `${code ? `p ${t("factory.toPr")} · ` : ""}q ${t("factory.requeue")} · d ${t("factory.drop")}`,
         opts: { ...(code && { p: () => (notify(`${i.key}: ${t("lane.need.busy")}`), did(call(host, "factory.resolve", { ...base, to: "pr" }))) }), q: () => did(call(host, "factory.resolve", { ...base, to: "queued" })), d: () => did(call(host, "factory.resolve", { ...base, to: "dropped" })) } });
-    } else if (n.k === "dispute") setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${needText(n)}`, doc: [t("factory.dispute", { id: n.criterion, text: n.text }), "", "```", n.why, "```"].join("\n"),
+    } else if (n.k === "dispute") setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${needText(n)}`, ...(i.dispute && { dispute: i.dispute }), // /factory's block, its evidence too
       hint: `↑↓ ${t("factory.scroll")} · k ${t("factory.keep")} · d ${t("factory.dropCriterion")}`, opts: { k: () => did(call(host, "factory.dispute", { ...base, verdict: "keep" })), d: () => did(call(host, "factory.dispute", { ...base, verdict: "drop" })) } });
-    else setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${needText(n)}`, doc: i.result ?? "", hint: n.k === "seen" ? `s ${t("factory.seen")}` : `a ${t("factory.accept")} · r ${t("factory.reject")}`,
+    else setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${needText(n)}`, card: titleOf(i), doc: i.result ?? "", hint: `↑↓ ${t("factory.scroll")} · ${n.k === "seen" ? `s ${t("factory.seen")}` : `a ${t("factory.accept")} · r ${t("factory.reject")}`}`,
       opts: n.k === "seen" ? { s: () => did(call(host, "factory.accept", { ...base, verdict: "seen" })) } : { a: () => did(call(host, "factory.accept", { ...base, verdict: "accept" })), r: () => did(call(host, "factory.accept", { ...base, verdict: "reject" })) } });
     return true;
   };

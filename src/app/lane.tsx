@@ -11,7 +11,7 @@ import { notify } from "../client/store.ts";
 import { t } from "../i18n/index.ts";
 import type { FactoryItem, FactoryReview, Session, SessionEvent } from "../protocol.ts";
 import { keyOf, type Ticket } from "../tickets.ts";
-import { AskCard, Dispute, LineQuestion, Verdict } from "./chat.tsx";
+import { AskCard, Dispute, DocCard, LineQuestion, Verdict } from "./chat.tsx";
 import { Markdown } from "./markdown.tsx";
 import type { Client } from "./modals.tsx";
 import { msg, useLoad } from "./settings.tsx";
@@ -158,10 +158,8 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
     <div className={`lane-need${compact ? " compact" : ""}`} data-need={n.k}>
       {!compact && n.k === "answer" ? <LineQuestion to="human" question={n.question} unanswered={n.unanswered} live answer={(x) => lane.act("factory.answer", { text: x })} />
         : !compact && n.k === "dispute" ? <Dispute criterion={n.criterion} text={n.text} why={n.why} evidence={i.dispute?.evidence} live foot={foot} />
-        : <AskCard head={needText(n)} foot={foot}>
-          {!compact && n.k === "resolve" && n.paths && <div>{n.why}</div>}
-          {!compact && (n.k === "accept" || n.k === "seen") && i.result && <div><span className="fac-untrusted">{t("factory.doc")}</span><div className="fac-doc"><Markdown text={i.result} /></div></div>}
-        </AskCard>}
+        : n.k === "accept" || n.k === "seen" ? <DocCard head={needText(n)} doc={compact ? undefined : i.result} foot={foot} />
+        : <AskCard head={needText(n)} foot={foot}>{!compact && n.k === "resolve" && n.paths && <div>{n.why}</div>}</AskCard>}
     </div>
   );
 }

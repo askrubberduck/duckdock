@@ -30,9 +30,9 @@ import { factText, fixesOf, fixLine, judgmentText, lineTags, position } from "..
 import { FACTORY_KINDS, MAX_LESSON, WATCH_MODEL, type FactoryDecision, type FactoryItem, type FactoryReady, type FactoryReadyRow, type FactoryLesson, type FactoryKind, type FactoryMetrics, type FactoryRoute, type FactoryRouteModel, type FactorySettings, type Result, type Session } from "../protocol.ts";
 import { kindName, t } from "../i18n/index.ts";
 import { escapable, headOf, laneOf, laneOrder, needsHuman, needWhy, pipsOf, RUNNING, standing, titleOf } from "../client/lane.ts";
-import { AskCard, Dispute, LineQuestion, QuestionCard, Spent, StatePip, Verdict } from "./chat.tsx";
+import { AskCard, Dispute, DocCard, LineQuestion, QuestionCard, Spent, StatePip, Verdict } from "./chat.tsx";
 import { Pips } from "./lane.tsx";
-import { links, Markdown } from "./markdown.tsx";
+import { links } from "./markdown.tsx";
 import { kbd, letter } from "./keys.ts";
 import { msg } from "./settings.tsx";
 import { isRemote } from "./tauri.ts";
@@ -157,17 +157,15 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, openTic
     ...needs.map(({ p, i, k }) => ({ k, item: i, row: `need:${i.key}`, key: i.key, kind: i.kind, where: where(p), ts: i.updatedAt, attr: { "data-need": i.key },
       why: needWhy(i),
       body: () => { const chat = chatOf(p.host, i); return <>
-        {i.state === "delivered" && <AskCard head={titleOf(i)} foot={<>
+        {i.state === "delivered" && <DocCard head={titleOf(i)} doc={i.result} foot={<>
           <input aria-label={t("factory.rejectNote")} placeholder={t("factory.rejectNote")} {...note(k)} />
           {(["accept", "reject"] as const).map((v) => {
             const f = () => act(client.call(p.host, "factory.accept", { project: p.id, key: i.key, verdict: v, ...(notes[k]?.trim() && { note: notes[k] }) }).then(clear(k)));
             return <button key={v} className={v === "accept" ? "sm primary" : "sm"} onClick={v === "accept" ? prim(f) : f}>{t(`factory.${v}`)}</button>;
           })}
-        </>}><div><span className="fac-untrusted">{t("factory.doc")}</span><div className="fac-doc"><Markdown text={i.result ?? ""} /></div></div></AskCard>}
-        {i.report && <AskCard head={titleOf(i)}
-          foot={<button className="sm primary" onClick={prim(() => act(client.call(p.host, "factory.accept", { project: p.id, key: i.key, verdict: "seen" })))}>{t("factory.seen")}</button>}>
-          <div><span className="fac-untrusted">{t("factory.doc")}</span><div className="fac-doc"><Markdown text={i.result ?? ""} /></div></div>
-        </AskCard>}
+        </>} />}
+        {i.report && <DocCard head={titleOf(i)} doc={i.result}
+          foot={<button className="sm primary" onClick={prim(() => act(client.call(p.host, "factory.accept", { project: p.id, key: i.key, verdict: "seen" })))}>{t("factory.seen")}</button>} />}
         {i.dispute && !i.dispute.product && <Dispute criterion={i.dispute.criterion} text={i.dispute.text} why={i.dispute.why} evidence={i.dispute.evidence} live foot={<>
           <input aria-label={t("factory.disputeNote")} placeholder={t("factory.disputeNote")} {...note(k)} />
           {(["keep", "drop"] as const).map((v) => {

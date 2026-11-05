@@ -59,7 +59,7 @@ test("the board on the mock: cards land in their columns; an item's chat row ope
   await act(async () => all(el).find((e) => e.props.className === "wcard-open" && e.props.children === "Fix the login redirect loop")!.props.onClick());
   await frame();
   const rows = all(el).filter((e) => e.props.className === "ghost chat-row");
-  expect(rows.length).toBe(2);
+  expect(rows.length).toBe(3);
   await act(async () => rows[1]!.props.onClick());
   expect(state.selected).toBe("local/f00e");
   expect(all(el).find((e) => e.props["data-item"])?.props["data-item"]).toBe("ENG-142");
@@ -308,4 +308,27 @@ test("the board's keys, folded columns, the ws line, a pending merge and a busy 
 test("Esc in the board's own dialog is the dialog's: the board stays", () => {
   const inModal = { closest: (q: string) => (q === ".modal" ? {} : null) } as never, outside = { closest: () => null } as never;
   expect([boardDialogEsc({ k: "work" }, inModal), boardDialogEsc({ k: "work" }, outside), boardDialogEsc({ k: "keys" }, inModal), boardDialogEsc(null, inModal)]).toEqual([true, false, false, false]);
+});
+
+// DD-55: the page's delivered document is Needs you's DocCard (facts.test), its document in full.
+test("the ticket page: a delivered document is the Factory's DocCard, with the document", async () => {
+  setLinks({ labs: ["factory"] });
+  const mock = createMockClient();
+  state.hosts = mock.hosts();
+  state.prs.clear(), state.tickets.clear();
+  state.tickets.set("x", { tickets: [], fetchedAt: 0 });
+  const it = item({ state: "delivered", acceptor: "human", asking: null, dispute: null, result: "Cache the lookup per request." });
+  const client = { tickets: { config: async () => ({ repos: {} }), view: async () => view },
+    call: async (h: string, m: string, p: any) => m === "factory.list" ? { items: [it], log, halted: [], paused: [], decisions: [], configured: {}, admission: {}, lessons: [] } : (mock.call as any)(h, m, p) } as never;
+  let el: ReactNode;
+  const Host = () => page(Work({ client, item: "DD-29", setItem() {}, close() {}, openChat() {}, start() {}, factory() {}, ...acts }), (x) => (el = x));
+  const s = await testRender(<Host />, { width: 20, height: 2 });
+  await act(async () => { await Bun.sleep(20); await s.renderOnce(); });
+  await act(async () => { await Bun.sleep(20); await s.renderOnce(); });
+  const h = renderToStaticMarkup(el as ReactElement);
+  expect(h).toContain('class="ask fac-doc-card"');
+  expect(h).toContain(`<span class="fac-untrusted">Document by the line&#x27;s agent: untrusted text, shown, never run.</span><div class="fac-doc">`);
+  expect(h).toContain("Cache the lookup per request.");
+  expect(h).toContain(">Accept</button>");
+  s.renderer.destroy();
 });

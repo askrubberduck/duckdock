@@ -338,6 +338,15 @@ export function AskCard({ head, aside, done, className, label, foot, hint, child
   );
 }
 
+// A line agent's document for the human to accept (delivered) or see (a role's report), in the chat's lane, on Needs
+// you and on the ticket page alike: its head (each screen's: the title, or why it waits), the document (untrusted:
+// shown as markdown, never run), the screen's actions. doc: none yet, the head alone.
+export const DocCard = ({ head, doc, foot }: { head: ReactNode; doc?: string | null; foot?: ReactNode }) => (
+  <AskCard head={head} foot={foot} className="fac-doc-card">
+    {doc && <div><span className="fac-untrusted">{t("factory.doc")}</span><div className="fac-doc"><Markdown text={doc} /></div></div>}
+  </AskCard>
+);
+
 // One of several pending approvals in the transcript; the latest one is the strip above the composer.
 function Approval({ x, approve }: { x: Tool; approve: Approve }) {
   return <AskCard head={approvalQuestion(x.ask!.tool)} foot={<AskButtons ask={x.ask!} approve={approve} />}><AskPreview ask={x.ask!} /></AskCard>;
