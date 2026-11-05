@@ -1700,7 +1700,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
         const l = links?.get(k), cat = (x: Ticket) => (x.category === "done" ? null : `${x.state || x.category} in the tracker`);
         const t = l ? cat(l) : await ticketOf(r.project, k).then((v) => (!v ? "not in the tracker" : cat(v.ticket)), (e) => `tracker: ${err(e)}`);
         if (t) why.set(k, t);
-      } else if (b.state === "escaped" || b.state === "closed" || b.state === "dropped") dead ??= `blocker ${k} ${b.state}`;
+      } else if (b.state === "escaped" || b.state === "closed" || b.state === "dropped") dead ??= `blocker ${k} ${b.state}: drop the link in the tracker or queue ${k} again, then queue this again`;
       else if (isDoc(b) ? b.state !== "accepted" : b.state !== "merged" && b.state !== "kept") why.set(k, b.state);
       else if (!isDoc(b)) {
         // Its landed SHA (the merge's log row: kept has none on the item) in the branch the dependent starts from

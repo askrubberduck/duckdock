@@ -140,7 +140,7 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
   const field = (label: string) => <input aria-label={label} placeholder={label} value={text} onChange={(e) => setText(e.target.value)} />;
   const foot = <>
         {n.k === "resolve" && <>
-          {i.kind === "code" && <button className="sm primary" onClick={() => fire("factory.resolve", { to: "pr" })}>{t("factory.toPr")}</button>}
+          {i.kind === "code" && i.workspace && <button className="sm primary" onClick={() => fire("factory.resolve", { to: "pr" })}>{t("factory.toPr")}</button>}
           <button className={i.kind === "code" ? "sm" : "sm primary"} onClick={() => fire("factory.resolve", { to: "queued" })}>{t("factory.requeue")}</button>
           <button className="sm" onClick={() => fire("factory.resolve", { to: "dropped" })}>{t("factory.drop")}</button>
         </>}
