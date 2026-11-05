@@ -1,6 +1,6 @@
 // Client prefs shared by the TUI and serve (for the web app): the loadout (and the TUI's bell), in CONFIG/prefs.json on the
 // machine running the client. Mock mode keeps it under the temp dir, never in the user's config.
-import { renameSync, mkdirSync, readFileSync, unwatchFile, watchFile, writeFileSync } from "node:fs";
+import { renameSync, mkdirSync, readFileSync, rmSync, unwatchFile, watchFile, writeFileSync } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
 import { dirname, join } from "node:path";
 import { CONFIG } from "./hosts.ts";
@@ -30,8 +30,10 @@ export function readLoadout(file = PREFS, log: (s: string) => void = console.err
 function write(file: string, text: string, mode?: number) {
   mkdirSync(dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
-  writeFileSync(tmp, text, { mode });
-  renameSync(tmp, file); // atomic: a reader sees the old file or the new one
+  try {
+    writeFileSync(tmp, text, { mode });
+    renameSync(tmp, file); // atomic: a reader sees the old file or the new one
+  } catch (e) { rmSync(tmp, { force: true }); throw e; } // never left beside it, whole or cut (a moved panel's prefs: the client's)
 }
 const prefs = (file: string) => {
   try {

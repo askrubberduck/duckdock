@@ -396,12 +396,14 @@ export function secretStore(home: string) {
     rmSync(tmp, { force: true });
     const fd = openSync(tmp, "wx", 0o600); // created 0600, never wider
     try {
-      writeFileSync(fd, JSON.stringify(d));
-      fsyncSync(fd);
-    } finally {
-      closeSync(fd);
-    }
-    renameSync(tmp, path);
+      try {
+        writeFileSync(fd, JSON.stringify(d));
+        fsyncSync(fd);
+      } finally {
+        closeSync(fd);
+      }
+      renameSync(tmp, path);
+    } catch (e) { rmSync(tmp, { force: true }); throw e; } // the secrets never left beside it
   };
   let cached = { key: "-", values: {} as Record<string, string> };
   const name = (n: unknown) => {

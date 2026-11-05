@@ -30,6 +30,7 @@ const secrets = (home: string) => (mkdirSync(home, { recursive: true, mode: 0o70
 // The panel's VAPID pair ({pub, priv} as JSON), made once.
 export const vapidSecret = (home = duckdockHome()) => secrets(home).values()[VAPID_SECRET];
 export const keepVapid = (value: string, home = duckdockHome()) => void secrets(home).set({ name: VAPID_SECRET, value });
+export const dropVapid = (home = duckdockHome()) => void secrets(home).delete({ name: VAPID_SECRET });
 export function vapidKeys(home = duckdockHome()): { pub: string; priv: string } {
   const had = vapidSecret(home);
   if (had) return JSON.parse(had);
