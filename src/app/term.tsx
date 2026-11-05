@@ -70,24 +70,35 @@ export function Term({ client, host, argv, relay, active, onExit, onSettle }: {
       (p) => (disposed ? p.close() : (pty.current = p)),
       (e) => onPtyExit((term.write(`\x1b[31m${e?.message ?? e}\x1b[0m\r\n`), -1)),
     );
-    // ⌘C (Ctrl+Shift+C off Mac) copies the selection: WebKit's own Copy never sees xterm's selection. It never reaches
+    const copy = () => {
+      if (!navigator.clipboard) document.execCommand("copy"); // xterm's copy listener fills it
+      else navigator.clipboard.writeText(term.getSelection()).catch((err) => notify(String(err?.message ?? err), "error"));
+    };
+    // A left-button selection made here copies itself on mouseup, even released outside (user activation for WebKit);
+    // a click that leaves a stale selection unchanged copies nothing. mousedown focuses: xterm preventDefaults it.
+    // ⌘C (Ctrl+Shift+C off Mac) copies too: WebKit's own Copy never sees xterm's selection. It never reaches
     // the PTY (Ctrl+C stays ^C). Paste stays native: ⌘V / Ctrl+Shift+V fire a paste event xterm takes.
+    const box = el.current!;
+    let down = false, changed = false;
+    const onDown = (e: MouseEvent) => (term.focus(), (down = e.button === 0), (changed = false));
+    const onUp = (e: MouseEvent) => (e.button === 0 && down && changed && term.hasSelection() && copy(), (down = false));
+    box.addEventListener("mousedown", onDown);
+    window.addEventListener("mouseup", onUp);
     term.attachCustomKeyEventHandler((e) => {
       if (!(e.code === "KeyC" || e.key.toLowerCase() === "c") || e.altKey || !(MAC ? e.metaKey && !e.ctrlKey && !e.shiftKey : e.ctrlKey && e.shiftKey && !e.metaKey)) return true;
-      if (e.type === "keydown" && term.hasSelection()) {
-        if (!navigator.clipboard) document.execCommand("copy"); // xterm's copy listener fills it
-        else navigator.clipboard.writeText(term.getSelection()).catch((err) => notify(String(err?.message ?? err), "error"));
-      }
+      if (e.type === "keydown" && term.hasSelection()) copy();
       e.preventDefault();
       return false;
     });
-    const subs = [term.onData((d) => (pty.current?.write(d), settle.current && d.includes("\r") && ((armed = true), wait()))), term.onResize(({ cols, rows }) => pty.current?.resize(cols, rows))];
+    const subs = [term.onSelectionChange(() => (changed = true)), term.onData((d) => (pty.current?.write(d), settle.current && d.includes("\r") && ((armed = true), wait()))), term.onResize(({ cols, rows }) => pty.current?.resize(cols, rows))];
     const ro = new ResizeObserver(() => el.current?.offsetWidth && fit.fit());
     ro.observe(el.current!);
     return () => {
       disposed = true;
       clearTimeout(quiet);
       ro.disconnect();
+      box.removeEventListener("mousedown", onDown);
+      window.removeEventListener("mouseup", onUp);
       subs.forEach((s) => s.dispose());
       pty.current?.close();
       term.dispose();
