@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { more, until } from "../test-hostd.ts";
 import { CODE_MS, openDevices, whyNotServed } from "./devices.ts";
 import { refusal, REVOKED } from "./wire.ts";
+import type { ServerWebSocket } from "bun";
 import { createWsClient } from "../client/ws.ts";
 import { setLang, t } from "../i18n/index.ts";
 
@@ -169,6 +170,13 @@ test("allowlist: hostd methods and serve ops off it are refused, rights never ra
   await refused({ op: "call", host: "local", method: "session.create", params: { workspace: "a3f9", agent: "claude", options: { outputStyle: "x", agent: "y" } } });
   expect((await c.rpc({ op: "call", host: "local", method: "session.create", params: { workspace: "a3f9", agent: "claude", options: { outputStyle: "Explanatory" } } })).error ?? "").not.toStartWith("refused:");
   await refused({ op: "call", host: "local", method: "session.create", params: { workspace: "a3f9", agent: "claude", handoffFrom: "s1" } });
+  // A project's plan-mode default kept: a device may turn plan on, never off (false) nor back to unset (null).
+  await refused({ op: "call", host: "local", method: "session.create", params: { workspace: "a3f9", agent: "claude", plan: false } });
+  await refused({ op: "call", host: "local", method: "session.create", params: { workspace: "a3f9", agent: "claude", plan: null } });
+  expect((await c.rpc({ op: "call", host: "local", method: "session.create", params: { workspace: "a3f9", agent: "claude", plan: true } })).error ?? "").not.toStartWith("refused:");
+  // Move blobs are the Mac's: a device fills no blob slot (the phone's images go by session.image).
+  await refused({ op: "call", host: "local", method: "blob.write", params: { offset: 0, data: "" } });
+  await refused({ op: "call", host: "local", method: "blob.read", params: { token: "x", offset: 0 } });
   expect((await c.rpc({ op: "call", host: "local", method: `x${"y".repeat(5000)}`, params: {} })).error).toStartWith("refused:");
   expect(devices.actions(1)[0]!.op.length).toBe(64); // a long name is cut in the journal
   // legacy (l001) is unsafe: its chats default to ask, so bypass is a raise; demo (a3f9) defaults to bypass.
@@ -211,7 +219,7 @@ test("tickets from a paired device: comment, move, create, params checked and jo
   expect(JSON.stringify(log)).not.toContain("From the phone");
 });
 
-test("state: drafts and marks shared across devices, the lost list not sent", async () => {
+test("state: drafts and marks shared across devices, the lost list neither sent nor read", async () => {
   const ta = (await paired("a")).token, tb = (await paired("b")).token;
   const a = await connect(ta), b = await connect(tb);
   const snap = (c: typeof a) => until(() => c.frames.find((f) => f.type === "state" && f.snapshot));
@@ -223,9 +231,8 @@ test("state: drafts and marks shared across devices, the lost list not sent", as
   await b.rpc({ op: "state.apply", by: "cd".repeat(16), from: 1, ops: [{ t: "draft", key: "local/s1", text: "from b", base: 0 }] });
   await until(() => a.frames.some((f) => f.delta?.drafts?.["local/s1"]?.text === "from b"));
   expect(JSON.stringify(a.frames.filter((f) => f.type === "state"))).not.toContain('"lost":[{');
-  expect((await a.rpc({ op: "state.lost", lost: 1 })).result.text).toBe("from a");
-  expect((await a.rpc({ op: "state.lost", lost: 0 })).error).toBe("invalid lost id");
-  expect((await a.rpc({ op: "state.lost", lost: 999 })).result.text).toBeNull();
+  // Nor read by id: lost ids count from 1, any device could walk them.
+  expect((await a.rpc({ op: "state.lost", lost: 1 })).error).toStartWith("refused:");
   // b again: its new socket replaces the old, and its snapshot has all of it.
   const b2 = await connect(tb);
   expect(await until(() => b.closed())).toBe(4002);
@@ -331,6 +338,22 @@ test("DD-63: each phone control's method works, narrowed; what opens on the Mac 
   await refused({ op: "editor.open", host: "local", dir: "/tmp" });
   await refused({ op: "url.open", url: "https://example.com", host: "server-1" });
 });
+
+// The push phrase's language is told again on each connect (main.tsx's up: pushLang), so one picked offline catches up.
+test("a paired device's client: up on the first connect and again on each reconnect", async () => {
+  const opened: ServerWebSocket<unknown>[] = [];
+  const fake = Bun.serve({ port: 0, fetch: (req, srv) => (srv.upgrade(req) ? undefined : new Response("", { status: 400 })), websocket: { open: (ws) => void opened.push(ws), message() {} } });
+  let ups = 0;
+  const app = createWsClient(`ws://127.0.0.1:${fake.port}/`, { token: "t", revoked() {}, paired: async () => true, up: () => void ups++ });
+  try {
+    await app.ready;
+    await until(() => ups === 1);
+    opened[0]!.close(1001, "serve restarts"); // the socket dropped: the client reconnects by itself
+    await until(() => opened.length === 2 && ups === 2, 10_000, "up on reconnect");
+  } finally {
+    app.disconnect(), fake.stop(true);
+  }
+}, 20_000);
 
 test("a refusal reaches the app in its language (ws.ts), any other error as sent", async () => {
   const fake = Bun.serve({ port: 0, fetch: (req, srv) => (srv.upgrade(req) ? undefined : new Response("", { status: 400 })), websocket: {

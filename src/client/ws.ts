@@ -38,7 +38,8 @@ export const wsLimits = { retryMs: 250 }; // the reconnect backoff's start
 
 // remote: serve --remote's socket, a paired device's (its token as the subprotocol); revoked: its device was revoked,
 // no more retries; paired: whether the token still pairs, asked when a connection attempt fails.
-export function createWsClient(url: string, remote?: { token: string; revoked: () => void; paired: () => Promise<boolean> }) {
+// remote.up: each time a paired device's socket opens (the first time and every reconnect).
+export function createWsClient(url: string, remote?: { token: string; revoked: () => void; paired: () => Promise<boolean>; up?: () => void }) {
   let sock: WebSocket | null = null;
   let hosts: HostState[] = [];
   let id = 0;
@@ -89,7 +90,7 @@ export function createWsClient(url: string, remote?: { token: string; revoked: (
     new Promise<void>((res, rej) => {
       const ws = new WebSocket(url, remote && [PROTOCOL, remote.token]);
       ws.onmessage = onMessage;
-      ws.onopen = () => ((sock = ws), (upAt = Date.now()), res());
+      ws.onopen = () => ((sock = ws), (upAt = Date.now()), res(), remote?.up?.());
       ws.onclose = (e) => {
         if (sock !== ws) {
           // A refused upgrade reaches the page as a bare 1006, the same as the Mac being away: a device revoked while its

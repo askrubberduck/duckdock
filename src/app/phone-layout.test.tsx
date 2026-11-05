@@ -1,10 +1,6 @@
-// The phone's layout (DD-50), measured: each screen group rendered (the components' own markup, the remote surface) into
-// a 390×844 frame under the app's style.css, laid out by headless Chrome (CHROME, else the usual install paths), its boxes
-// read back. Nothing may scroll sideways; each screen's own checks below. One Chrome for all the frames.
+// The phone's layout (DD-50), measured: each screen group rendered (the components' own markup, the remote surface) and
+// laid out at 390×844 (phone-harness layout). Nothing may scroll sideways; each screen's own checks below.
 import { afterAll, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { createElement } from "react";
 import { createMockClient, mockTickets } from "../client/mock.ts";
 import { state } from "../client/store.ts";
@@ -14,44 +10,15 @@ import { mount } from "./factory-harness.tsx";
 import { Side } from "./dock.tsx";
 import { Decisions } from "./factory.tsx";
 import { Pair } from "./pair.tsx";
-import { board, host, html, width } from "./phone-harness.tsx";
+import { board, host, html, layout, width } from "./phone-harness.tsx";
 import { PhoneTabs } from "./phone.tsx";
 import { Settings } from "./settings.tsx";
 import { Sidebar } from "./side.tsx";
 import { asRemote } from "./tauri.ts";
 
-const CHROME = [process.env.CHROME, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/Applications/Chromium.app/Contents/MacOS/Chromium",
-  ...["google-chrome", "chromium", "chromium-browser"].map((x) => Bun.which(x))].find((x): x is string => !!x && existsSync(x));
-const CSS = `file://${join(import.meta.dir, "style.css")}`;
-const dir = mkdtempSync(join(tmpdir(), "dd-phone-"));
-afterAll(() => (rmSync(dir, { recursive: true, force: true }), asRemote(false), width(1280)));
-
-// What every frame reports: the page's scroll width, and per selector each match's box and computed grid columns.
-type Box = { x: number; y: number; w: number; h: number; cols: string; display: string };
-type Frame = { iw: number; sw: number; boxes: Record<string, Box[]> };
 const SELECTORS = [".side", ".main", ".tabbar", ".col", ".wcard", ".work-chips", ".wi-grid", ".wi-grid > *", ".wi-tacts", ".wi-tacts textarea", ".wi-tacts select", ".fac-q td:nth-child(2)", ".fac-q td:nth-child(4)",
   ".fac-inbox", ".fac-inbox > *", ".fac-gatev", ".fac-jr", ".settings-nav", ".settings-main", "aside.right", ".panel", ".dock", ".pair-dock button", "#ap .ask-foot .actions > *", "#ap .ask-foot .actions > .primary"];
-
-async function layout(screens: Record<string, string>): Promise<Record<string, Frame>> {
-  if (!CHROME) throw new Error("phone-layout.test needs Chrome or Chromium: set CHROME to its binary");
-  // a key ending in Kb: the keyboard up, 380 px of the 844 left (phone.tsx phoneDoc's html.kb and --vvh)
-  const frame = (body: string, kb = false) => `<!doctype html><html class="phone${kb ? ' kb" style="--vvh: 380px' : ""}" data-theme="dark"><head><meta charset="utf-8"><link rel="stylesheet" href="${CSS}"></head><body><div id="root">${body}</div></body></html>`;
-  const esc = (s: string) => s.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
-  const page = `<!doctype html><html><body>${Object.entries(screens).map(([k, b]) => `<iframe data-k="${k}" width="390" height="844" srcdoc="${esc(frame(b, k.endsWith("Kb")))}"></iframe>`).join("")}<pre id="out"></pre>
-<script>addEventListener("load", () => { const out = {}; const sel = ${JSON.stringify(SELECTORS)};
-  for (const f of document.querySelectorAll("iframe")) { const d = f.contentDocument, w = d.defaultView, boxes = {};
-    for (const s of sel) boxes[s] = [...d.querySelectorAll(s)].map((e) => { const r = e.getBoundingClientRect(), c = w.getComputedStyle(e);
-      return { x: r.x, y: r.y, w: r.width, h: r.height, cols: c.gridTemplateColumns, display: c.display }; });
-    out[f.dataset.k] = { iw: w.innerWidth, sw: d.documentElement.scrollWidth, boxes }; }
-  document.getElementById("out").textContent = JSON.stringify(out); });</script></body></html>`;
-  writeFileSync(join(dir, "page.html"), page);
-  const p = Bun.spawn([CHROME, "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check", `--user-data-dir=${join(dir, "profile")}`,
-    "--window-size=900,900", "--virtual-time-budget=5000", "--dump-dom", `file://${join(dir, "page.html")}`], { stdout: "pipe", stderr: "ignore" });
-  const dom = await new Response(p.stdout).text();
-  const m = /<pre id="out">(.*?)<\/pre>/s.exec(dom);
-  if (!m?.[1]) throw new Error("Chrome reported no layout");
-  return JSON.parse(m[1].replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&"));
-}
+afterAll(() => (asRemote(false), width(1280)));
 
 const evs = (...es: AgentEvent[]) => es.map((e, i) => ({ ...e, session: "s", seq: i + 1, ts: 1000 * (i + 1) }) as SessionEvent);
 const tabs = (on: "needs" | "factory" | "work" | "chats") => html(PhoneTabs({ on, go() {}, needs: 3, factory: true }));
@@ -104,7 +71,7 @@ test("every screen group at 390×844: one column, nothing wider than the phone, 
   asRemote(true);
   const pair = html(createElement(Pair, { who: { node: "mac", login: "me@x", owner: true, paired: false }, init: "code", post: async () => new Response(null, { status: 403 }), open() {} }));
 
-  const L = await layout({
+  const L = await layout(SELECTORS, {
     chats: shell("pane-list", side, "") + tabs("chats"),
     chat: shell("pane-main", "", `<div class="bar"><button class="phone-back">←</button></div>${chat}${question}<div id="ap">${strip}</div>`) + tabs("chats"),
     work: shell("on-work", "", "", workHtml) + tabs("work"),

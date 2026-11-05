@@ -535,12 +535,13 @@ function ProjectPage({ client, host, p, workspaces, removed, toEnv }: { client: 
 // APP pages (this browser's prefs, every host).
 const REPO = "https://github.com/askrubberduck/duckdock";
 // openFile: a file on serve's machine, in the user's editor.
-function GeneralPage({ openFile }: { openFile: (path: string) => void }) {
+// push: serve --remote's, its phrase then follows a language picked here (pushLang).
+function GeneralPage({ openFile, push }: { openFile: (path: string) => void; push?: WsClient["push"] }) {
   const p = prefs(), l = hostBrowsing();
   return (
     <>
       <Sec id="language" title={t("settings.app.language")} className="row">
-        <Seg name="lang" value={p.lang} onChange={(lang) => setPrefs({ lang })}
+        <Seg name="lang" value={p.lang} onChange={(lang) => (setPrefs({ lang }), push && void pushLang(push).catch(() => {}))}
           options={[{ value: "auto", label: t("settings.app.langAuto") }, { value: "en", label: "English" }, { value: "ru", label: "Русский" }]} />
       </Sec>
       <Sec id="links" title={t("settings.app.openLinks")} note={t("settings.app.openLinksNote")} className="row">
@@ -589,6 +590,11 @@ async function pushOn(api: WsClient["push"]) {
   const sub = (await reg.pushManager.getSubscription()) ?? await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(atob(key.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0)) });
   const j = sub.toJSON();
   await api.subscribe({ endpoint: j.endpoint!, p256dh: j.keys!.p256dh!, auth: j.keys!.auth!, lang: locale() });
+}
+// The push phrase's language is the subscription's: told again, the same endpoint, when the app's changes.
+export async function pushLang(api: Pick<WsClient["push"], "subscribe">, reg = globalThis.navigator?.serviceWorker?.getRegistration("/")) {
+  const j = (await (await reg)?.pushManager.getSubscription())?.toJSON();
+  if (j?.endpoint) await api.subscribe({ endpoint: j.endpoint, p256dh: j.keys!.p256dh!, auth: j.keys!.auth!, lang: locale() });
 }
 async function pushOff(api: WsClient["push"]) {
   await (await (await navigator.serviceWorker.getRegistration("/"))?.pushManager.getSubscription())?.unsubscribe();
@@ -1105,7 +1111,7 @@ export function Settings({ client, tickets, init, close, login, install, addHost
         <Ctx.Provider value={{ foot, setDirty, save, leaving: !!leaving, stay: () => setLeaving(null), leave, sec }}>
           <div className="settings-body">
             {hostPage && h && !h.connected && <div className="banner warn"><span className="grow">{h.downSince ? t("settings.quiet", { host, at: fmtTime(h.downSince) }) : t("settings.offline", { host })}{h.error ? `\n${h.error}` : ""}</span><button onClick={() => reconnect(host)}>{t("menu.reconnect")}</button></div>}
-            {page.k === "general" && <GeneralPage openFile={(path) => openFile("local", path)} />}
+            {page.k === "general" && <GeneralPage openFile={(path) => openFile("local", path)} push={isRemote ? client.push : undefined} />}
             {page.k === "notifications" && <NotificationsPage push={isRemote ? client.push : undefined} />}
             {page.k === "appearance" && <AppearancePage />}
             {page.k === "editor" && <EditorPage />}

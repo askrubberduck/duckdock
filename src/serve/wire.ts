@@ -33,7 +33,7 @@ export type Issued = { code: string; expires: number; origin?: string; login?: s
 
 // trackers.set and links.set narrowed there: a mapped repo's scope only; where links open, no labs. Never editor.open or
 // url.open: those open something on the Mac or a host, and the app offers neither on a paired device.
-export const REMOTE_OPS: readonly ToServe["op"][] = ["call", "tickets.list", "ticket.view", "ticket.statuses", "ticket.comment", "ticket.move", "ticket.create", "trackers.get", "trackers.set", "links.set", "state.apply", "state.lost", "host.reconnect", "push.key", "push.subscribe", "push.unsubscribe"];
+export const REMOTE_OPS: readonly ToServe["op"][] = ["call", "tickets.list", "ticket.view", "ticket.statuses", "ticket.comment", "ticket.move", "ticket.create", "trackers.get", "trackers.set", "links.set", "state.apply", "host.reconnect", "push.key", "push.subscribe", "push.unsubscribe"];
 
 export type ToServe =
   | { id: number; op: "call"; host: string; method: string; params: unknown }
