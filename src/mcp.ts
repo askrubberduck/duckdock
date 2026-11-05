@@ -219,7 +219,8 @@ export async function main() {
           }
           if (t.name === "factory_enqueue") {
             const r = await rpc("factory.submit", { token, key: a.key });
-            return ok({ content: [{ type: "text", text: r.state === "proposed" ? `${r.key} is proposed: it waits at the gate for the user's go.` : `${r.key} is ${r.state}: an owner's rule let it go.` }] });
+            return ok({ content: [{ type: "text", text: r.reason?.startsWith("not ready: ") ? `${r.key} is proposed, ${r.reason}. Fix the ticket: it is checked again when it changes.`
+              : r.state === "proposed" ? `${r.key} is proposed: it waits at the gate for the user's go.` : `${r.key} is ${r.state}: an owner's rule let it go.` }] });
           }
           if (t.name === "factory_verdict") {
             await rpc("factory.verdict", { token, criteria: a.criteria, notes: a.notes, ...(a.findings !== undefined && { findings: a.findings }) });

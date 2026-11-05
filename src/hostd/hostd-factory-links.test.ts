@@ -97,11 +97,11 @@ test("5: a link added after enqueue holds the run's start; one removed lets it g
   await left("ENG-2");
 }, 30_000);
 
-test("6: a cycle at any depth is refused, through the tickets' links or a proposal's; so is a gate's key neither on the line nor in the tracker", async () => {
+test("6: a cycle at any depth is not ready (or refused), through the tickets' links or a proposal's; so is a gate's key neither on the line nor in the tracker", async () => {
   const { c, p, a, enqueue, reach, item, tk, why } = await rig("hang");
   await enqueue("ENG-3", ["ENG-2"]);
-  await expect(enqueue("ENG-2", ["ENG-3"])).rejects.toThrow("blockedBy makes a cycle: ENG-2 → ENG-3 → ENG-2");
-  await expect(enqueue("ENG-4", ["ENG-4"])).rejects.toThrow("blockedBy makes a cycle: ENG-4 → ENG-4");
+  expect(await enqueue("ENG-2", ["ENG-3"])).toMatchObject({ state: "proposed", reason: "not ready: blockers: blockedBy makes a cycle: ENG-2 → ENG-3 → ENG-2" });
+  expect(await enqueue("ENG-4", ["ENG-4"])).toMatchObject({ state: "proposed", reason: "not ready: blockers: blockedBy makes a cycle: ENG-4 → ENG-4" });
   await enqueue("ENG-1");
   await reach("ENG-1", "working");
   const token = await until(() => a.tokens[0] ?? null, 10_000, "the builder's agent");
