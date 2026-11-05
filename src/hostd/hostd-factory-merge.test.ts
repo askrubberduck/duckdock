@@ -1,0 +1,88 @@
+// Merge by rule ([factory.merge], factory.ts mergeWait, mergeStep): each fact missing holds the pr item with its reason
+// on the ticket's status; all met, hostd readies and squash-merges the PR at the run's sha. Scripted agents, a fake gh.
+import { afterEach, expect, test } from "bun:test";
+import { openDb } from "./db.ts";
+import { cleanup, fakeGh, line, until } from "./hostd-harness.ts";
+
+afterEach(cleanup);
+
+const { ghCalls, ghReset, prIs, apiIs } = fakeGh();
+const URL = "https://github.com/o/r/pull/7";
+const GREEN = [{ name: "ci", status: "COMPLETED", conclusion: "SUCCESS" }];
+
+// An item at pr under the rule (none: no [factory.merge]); pass: the inspector's pass on its sha recorded (M1); view: GitHub's PR.
+async function atPr(merge: object | null, more: object = {}, pass = true) {
+  ghReset();
+  const l = await line("commit", { ...(merge && { merge }), ...more });
+  await l.c.call("project.setTrust", { project: l.p.id, mode: "trusted" }); // the line comments on tickets of a trusted project
+  await l.c.call("factory.enqueue", { project: l.p.id, key: "ENG-1" });
+  await l.reach("ENG-1", more && "protected" in more ? "waiting-human" : "pr");
+  const db = openDb(l.home).raw, sha = (db.query("SELECT sha FROM factory_items").get() as { sha: string }).sha;
+  if (pass) db.query("INSERT INTO factory_verdicts (project, key, run, round, sha, pass, criteria, ts) VALUES (?, 'ENG-1', 1, 1, ?, 1, '[]', 0)").run(l.p.id, sha);
+  const view = (o: object = {}) => prIs({ state: "OPEN", headRefOid: sha, isDraft: true, mergeable: "MERGEABLE", statusCheckRollup: GREEN, ...o });
+  const status = () => l.tk.asks.filter((x) => x.op === "comment").at(-1)?.args.text ?? "";
+  const waits = (fact: string) => until(() => (status().includes(`Merge: waits for ${fact}`) ? status() : null), 10_000, `waits for ${fact}`);
+  const merges = () => ghCalls().filter((x) => x.startsWith("pr ready") || x.startsWith("pr merge"));
+  return { ...l, db, sha, view, status, waits, merges };
+}
+
+test("no [factory.merge]: a PR with every fact met stays a draft, never merged", async () => {
+  const { view, merges, item } = await atPr(null);
+  view();
+  await Bun.sleep(1500); // several polls
+  expect([merges(), (await item("ENG-1")).state]).toEqual([[], "pr"]);
+});
+
+test("each missing fact holds the merge with its reason, in order; all met: ready, then squash at the run's sha", async () => {
+  const { view, waits, merges, sha, db, tk, reach } = await atPr({}, {}, false);
+  const at = sha.slice(0, 12);
+  view();
+  await waits(`M1 (no inspector pass on every criterion at ${at})`);
+  db.query("INSERT INTO factory_verdicts (project, key, run, round, sha, pass, criteria, ts) SELECT project, key, 1, 1, sha, 1, '[]', 0 FROM factory_items").run();
+  view({ headRefOid: "b".repeat(40) });
+  await waits(`M2 (the PR head is bbbbbbbbbbbb, not ${at})`);
+  view({ statusCheckRollup: [] });
+  await waits(`M3 (CI: no checks on ${at} yet)`);
+  view({ statusCheckRollup: [...GREEN, { name: "lint", status: "COMPLETED", conclusion: "FAILURE" }, { name: "e2e", status: "IN_PROGRESS" }] });
+  await waits(`M3 (CI: 1 failing, 1 pending on ${at})`);
+  view();
+  apiIs({ data: { repository: { pullRequest: { reviews: { nodes: [] }, reviewThreads: { nodes: [{ isResolved: true }, { isResolved: false }] } } } } });
+  await waits("M4 (1 unresolved review thread)");
+  apiIs({ data: { repository: { pullRequest: { reviews: { nodes: [{ commit: { oid: sha } }] }, reviewThreads: { nodes: [] } } } } });
+  await waits(`M4 (changes requested on ${at})`);
+  apiIs(null);
+  tk.put("ENG-1", "x\n\n## Acceptance criteria\n- something else");
+  await waits("M7 (the ticket's kind or criteria changed since the run read them)");
+  tk.put("ENG-1", "x", { category: "canceled" });
+  await waits("M8 (the ticket is canceled)");
+  tk.put("ENG-1", "x");
+  view({ mergeable: "CONFLICTING" });
+  await waits("M9 (GitHub: conflicting)");
+  expect(merges()).toEqual([]);
+  view();
+  await until(() => (merges().length === 2 ? true : null), 10_000, "the merge");
+  expect(merges()).toEqual([`pr ready ${URL}`, `pr merge ${URL} --squash --match-head-commit ${sha}`]);
+  prIs({ state: "MERGED", mergeCommit: { oid: "c".repeat(40) }, baseRefName: "main" });
+  expect((await reach("ENG-1", "merged")).heldUntil).toBeGreaterThan(Date.now()); // the held window as any merge
+}, 30_000);
+
+test("signoff always: waits for the human's accept on its sha (M6); admin merges with --admin", async () => {
+  const { c, p, view, waits, merges, sha } = await atPr({ signoff: "always", admin: true });
+  view({ isDraft: false });
+  await waits(`M6 (the human's accept on ${sha.slice(0, 12)})`);
+  await c.call("factory.accept", { project: p.id, key: "ENG-1", verdict: "accept" });
+  await until(() => (merges().length ? true : null), 10_000, "the merge");
+  expect(merges()).toEqual([`pr merge ${URL} --squash --match-head-commit ${sha} --admin`]); // not a draft: no ready
+}, 30_000);
+
+test("a protected path: merged only with the human's accept on that sha (M5), which a resolve to pr records", async () => {
+  const { c, p, view, waits, merges, reach, db, sha } = await atPr({}, { protected: ["f*.txt"] });
+  await c.call("factory.resolve", { project: p.id, key: "ENG-1", to: "pr" });
+  await reach("ENG-1", "pr");
+  db.query("UPDATE factory_items SET signed = NULL").run(); // as if accepted on another sha
+  view();
+  await waits(`M5 (protected paths changed: f1.txt: the human's accept on ${sha.slice(0, 12)})`);
+  expect(merges()).toEqual([]);
+  await c.call("factory.accept", { project: p.id, key: "ENG-1", verdict: "accept" });
+  await until(() => (merges().length === 2 ? true : null), 10_000, "the merge");
+}, 30_000);

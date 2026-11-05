@@ -7,6 +7,8 @@ const USAGE = `usage: duckdock factory [--host H] list [project]
        duckdock factory [--host H] halt <project> on|off
        duckdock factory [--host H] resolve <project> <KEY-1> queued|dropped|pr
        duckdock factory [--host H] escape <project> <KEY-1> <reason...>
+       duckdock factory [--host H] settle <project> <KEY-1>
+       duckdock factory [--host H] release-signoff <project> <sha>
        duckdock factory [--host H] gate <project> <KEY-1> go|clarify|defer|kill|research [note...]
        duckdock factory [--host H] accept <project> <KEY-1> accept|reject|seen [note...]
        duckdock factory [--host H] dispute <project> <KEY-1> keep|drop [note...]
@@ -82,6 +84,8 @@ export async function main(argv: string[]) {
   }
   else if (cmd === "halt" && (rest[0] === "on" || rest[0] === "off")) await call("factory.halt", { project: pid(project), on: rest[0] === "on" });
   else if (cmd === "escape" && rest.length >= 2) console.log(row(await call("factory.escape", { project: pid(project), key: rest[0]!, reason: rest.slice(1).join(" ") })));
+  else if (cmd === "settle" && rest.length === 1) console.log(row(await call("factory.settle", { project: pid(project), key: rest[0]! })));
+  else if (cmd === "release-signoff" && rest.length === 1) await call("factory.release_signoff", { project: pid(project), sha: rest[0]! });
   else if (cmd === "gate" && rest.length >= 2 && ["go", "clarify", "defer", "kill", "research"].includes(rest[1]!)) {
     console.log(row(await call("factory.gate", { project: pid(project), key: rest[0]!, verdict: rest[1] as "go", ...(rest.length > 2 && { note: rest.slice(2).join(" ") }) })));
   }

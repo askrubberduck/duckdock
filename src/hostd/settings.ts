@@ -189,6 +189,8 @@ const checkProjectShape = shape({
       });
     },
     route: shape({ auto: bool, minN: turns }),
+    merge: shape({ signoff: (v, at) => void (v !== "protected" && v !== "always" && bad(at, `"protected" or "always"`)), admin: bool }),
+    release: shape({ test: str, recipe: str, signoff: bool }),
     intake: (v, at) => {
       shape({ status: (x, a) => void ((typeof x !== "string" || !x.trim() || x.length > 100) && bad(a, "a tracker status's name")) })(v, at);
       if ((v as Obj).status === undefined) bad(`${at}.status`, "set");

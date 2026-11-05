@@ -622,7 +622,19 @@ export interface FactoryProduct { role: string; goal?: string; gate?: boolean; d
 // route: the model router (factory.route); auto: a new task of a kind without agent or model of its own gets the
 // router's best model (a run on a project's model till one has minN finished runs).
 export interface FactoryKindSettings { done?: "commits" | "document"; instruction?: string; criteria?: string[]; agent?: AgentKind; model?: string }
-export interface FactorySettings { auto?: FactoryAuto[]; protected?: string[]; weekUsd?: number | false; heldDays?: number; wip?: number; maxTurns?: number; maxUsd?: number; retries?: number; stallTurns?: number; agent?: AgentKind; model?: string; tracker?: boolean; check?: string; inspector?: false | { agent?: AgentKind; model?: string }; watch?: { silentMin?: number; turnMin?: number; repeats?: number; model?: string; pass?: number; blocks?: number; votes?: number; admit?: number; admitN?: number }; accept?: Record<string, FactoryAcceptor>; product?: FactoryProduct; kinds?: Record<string, FactoryKindSettings>; decide?: { model?: string; pass?: Partial<Record<DecideQuestion, number>>; admit?: number; admitN?: number; votes?: number }; route?: { auto?: boolean; minN?: number }; intake?: { status: string } }
+// merge: hostd merges a pr item by itself once all its facts hold (M1–M9, factory.ts mergeWait), checked each PR poll, the first one
+// missing on its ticket's status ("Merge: waits for M3 (...)"); then gh pr ready and gh pr merge --squash
+// --match-head-commit <sha> (--admin with admin). signoff: "protected" (default; the human's accept only where a
+// protected path changed, M5), "always" (the human's accept on every one, M6: factory.accept accept on the pr item).
+// The human's accept is on a sha: a resolve to pr records it on that one. Unset: nothing merges by itself.
+// release: hostd cuts a release of the project by itself once its facts hold (R1–R5, factory.ts cut), checked each PR poll,
+// on the candidate (origin's default branch head) in a worktree of its own: test there (once a candidate), then recipe
+// (a shell command, once a candidate); the version tag that contains the candidate goes to each included ticket.
+// No recipe: the facts and "ready" alone. signoff: the human's factory.release_signoff on the candidate's sha too.
+// Each included ticket's status says "Release: waits for R<n> (...)". Unset: nothing releases by itself.
+export interface FactoryMerge { signoff?: "protected" | "always"; admin?: boolean }
+export interface FactoryRelease { test?: string; recipe?: string; signoff?: boolean }
+export interface FactorySettings { merge?: FactoryMerge; release?: FactoryRelease; auto?: FactoryAuto[]; protected?: string[]; weekUsd?: number | false; heldDays?: number; wip?: number; maxTurns?: number; maxUsd?: number; retries?: number; stallTurns?: number; agent?: AgentKind; model?: string; tracker?: boolean; check?: string; inspector?: false | { agent?: AgentKind; model?: string }; watch?: { silentMin?: number; turnMin?: number; repeats?: number; model?: string; pass?: number; blocks?: number; votes?: number; admit?: number; admitN?: number }; accept?: Record<string, FactoryAcceptor>; product?: FactoryProduct; kinds?: Record<string, FactoryKindSettings>; decide?: { model?: string; pass?: Partial<Record<DecideQuestion, number>>; admit?: number; admitN?: number; votes?: number }; route?: { auto?: boolean; minN?: number }; intake?: { status: string } }
 export const FACTORY_KIND = /^[a-z][a-z0-9-]{1,30}$/;
 export const MAX_KIND_INSTRUCTION = 2000, MAX_KIND_CRITERIA = 10, MAX_KIND_CRITERION = 500;
 export const FACTORY_ROUTE = { minN: 5, days: 30 };
@@ -1235,6 +1247,10 @@ export interface Methods {
   "factory.resolve": [{ project: string; key: string; to: "queued" | "dropped" | "pr" }, FactoryItem];
   "factory.stop": [{ project: string; key: string }, FactoryItem];
   "factory.escape": [{ project: string; key: string; reason: string }, FactoryItem];
+  // [factory.release]'s human facts: signoff, the human's sign-off on the release candidate (its sha, 7 to 40 hex: one
+  // that is not the candidate signs nothing); settle, the key's newest escaped run settled (it no longer blocks a release).
+  "factory.release_signoff": [{ project: string; sha: string }, {}];
+  "factory.settle": [{ project: string; key: string }, FactoryItem];
   "factory.metrics": [{ project?: string; days?: number }, FactoryMetrics[]];
   "factory.route": [{ project?: string }, FactoryRoute[]]; // by project, as metrics; the human's
   // The gate's verdict on a proposed (or deferred) item: go queues it (an agent's FP-<n> gets a ticket in the repo's
@@ -1249,7 +1265,8 @@ export interface Methods {
   // The acceptor's verdict on a delivered document: accept → accepted (its ticket, with the tracker on, gets the
   // document as a comment and goes to done); reject → back to working in the same chat with the note, an attempt (past
   // retries: waiting-human). Refused while the line is halted. seen: an accepted item's report (FactoryItem.report)
-  // seen. The human's; never an agent's: a role's is factory.accept_verdict.
+  // seen. Under [factory.merge], accept on a pr item: the human's accept on its sha (FactoryMerge M5, M6), nothing moves.
+  // The human's; never an agent's: a role's is factory.accept_verdict.
   "factory.accept": [{ project: string; key: string; verdict: "accept" | "reject" | "seen"; note?: string }, FactoryItem];
   // The MCP server's factory_verdict, token as tracker.call's: accepted only from the inspector chat of an item in
   // inspecting, or a reviewer chat (workspace.review) with its round running, once per round, naming each of its
@@ -1360,7 +1377,7 @@ export const REMOTE_METHODS: readonly Method[] = [
   "session.deliver", "session.rename", "session.compact",
   "workspace.create", "workspace.rename", "workspace.archive", "workspace.restore", "workspace.git", "pr.ready", "pr.merge",
   "factory.enqueue", "factory.gate", "factory.accept", "factory.answer", "factory.dispute", "factory.confirm", "factory.resolve",
-  "factory.halt", "factory.stop", "factory.resume", "factory.escape", "factory.lesson",
+  "factory.halt", "factory.stop", "factory.resume", "factory.escape", "factory.lesson", "factory.release_signoff", "factory.settle",
 ];
 export type Params<M extends Method> = Methods[M][0];
 export type Result<M extends Method> = Methods[M][1];
