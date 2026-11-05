@@ -578,10 +578,39 @@ function GeneralPage({ openFile }: { openFile: (path: string) => void }) {
   );
 }
 
-function NotificationsPage() {
+// Web Push to this device (DD-53; serve --remote, push.ts): the browser's subscription, told to the panel. Needs the
+// service worker and a push manager: on iOS only in the app added to the Home Screen.
+async function pushOn(api: WsClient["push"]) {
+  if ((await Notification.requestPermission()) !== "granted") throw new Error(t("settings.app.pushDenied"));
+  const reg = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+  await navigator.serviceWorker.ready;
+  const { key } = await api.key();
+  const sub = (await reg.pushManager.getSubscription()) ?? await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(atob(key.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0)) });
+  const j = sub.toJSON();
+  await api.subscribe({ endpoint: j.endpoint!, p256dh: j.keys!.p256dh!, auth: j.keys!.auth!, lang: locale() });
+}
+async function pushOff(api: WsClient["push"]) {
+  await (await (await navigator.serviceWorker.getRegistration("/"))?.pushManager.getSubscription())?.unsubscribe();
+  await api.unsubscribe();
+}
+function PushSec({ api }: { api: WsClient["push"] }) {
+  const can = "serviceWorker" in navigator && "PushManager" in globalThis && "Notification" in globalThis;
+  const [on, setOn] = useState(false), [err, setErr] = useState(""), [busy, setBusy] = useState(false);
+  useEffect(() => void (can && navigator.serviceWorker.getRegistration("/").then((r) => r?.pushManager.getSubscription()).then((x) => setOn(!!x), () => {})), []);
+  const set = (v: boolean) => (setBusy(true), setErr(""), (v ? pushOn(api) : pushOff(api)).then(() => setOn(v), (e) => setErr(msg(e))).finally(() => setBusy(false)));
+  return (
+    <Sec id="push" title={t("settings.app.push")} head={<><span className="grow" /><Switch name="push" aria-label={t("settings.app.push")} checked={on} disabled={!can || busy} onChange={(e) => void set(e.target.checked)} /></>}>
+      <p className="dim">{can ? t("settings.app.pushNote") : t("settings.app.pushInstall")}</p>
+      <Err e={err} />
+    </Sec>
+  );
+}
+
+function NotificationsPage({ push }: { push?: WsClient["push"] }) {
   const p = prefs();
   return (
     <>
+      {push && <PushSec api={push} />}
       <p className="dim">{t("settings.app.notificationsNote")}</p>
       {([["approval", t("settings.app.notifyApproval")], ["turn", t("settings.app.notifyTurn")], ["error", t("settings.app.notifyError")], ["script", t("settings.app.notifyScript")]] as const).map(([k, label]) => (
         <Sec key={k} id={`notify-${k}`} title={label} className="row">
@@ -1076,7 +1105,7 @@ export function Settings({ client, tickets, init, close, login, install, addHost
           <div className="settings-body">
             {hostPage && h && !h.connected && <div className="banner warn"><span className="grow">{h.downSince ? t("settings.quiet", { host, at: fmtTime(h.downSince) }) : t("settings.offline", { host })}{h.error ? `\n${h.error}` : ""}</span><button onClick={() => reconnect(host)}>{t("menu.reconnect")}</button></div>}
             {page.k === "general" && <GeneralPage openFile={(path) => openFile("local", path)} />}
-            {page.k === "notifications" && <NotificationsPage />}
+            {page.k === "notifications" && <NotificationsPage push={isRemote ? client.push : undefined} />}
             {page.k === "appearance" && <AppearancePage />}
             {page.k === "editor" && <EditorPage />}
             {page.k === "trackers" && <TrackersPage api={tickets} />}

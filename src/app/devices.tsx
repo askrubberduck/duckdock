@@ -133,7 +133,7 @@ export function DevicesPage({ api, hosts = [] }: { api: DevicesApi; hosts?: stri
           <div key={d.id} className="secret-row device-row">
             <div className="grow">
               <b>{d.name}</b>
-              <div className="dim small">{d.login} · {d.seen ? t("devices.seen", { ago: ago(Date.now() - d.seen) }) : t("devices.never")}</div>
+              <div className="dim small">{d.login} · {d.seen ? t("devices.seen", { ago: ago(Date.now() - d.seen) }) : t("devices.never")}{d.push && ` · ${t("devices.push")}`}</div>
             </div>
             <button className="danger" onClick={() => setDel(d)}>{t("devices.revoke")}</button>
           </div>

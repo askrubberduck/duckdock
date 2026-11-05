@@ -25,10 +25,10 @@ export const kindName = (k: string) => (DICTS[lang] as Record<string, string>)[`
 // An agent option's name: a known id's in the language, else as the agent names it.
 export const optionName = (o: { id: string; name: string }) => (DICTS[lang] as Record<string, string>)[`models.option.${o.id}`] ?? o.name;
 
-// Count-dependent text; {n} is the count.
-export function tn(k: MsgKey, n: number, vars?: Vars) {
-  const forms = DICTS[lang][k].split("|");
-  const i = FORMS[lang].indexOf(new Intl.PluralRules(lang).select(n));
+// Count-dependent text; {n} is the count. l: a language other than the UI's (serve --remote's push, per device).
+export function tn(k: MsgKey, n: number, vars?: Vars, l = lang) {
+  const forms = DICTS[l][k].split("|");
+  const i = FORMS[l].indexOf(new Intl.PluralRules(l).select(n));
   return fill(forms[i < 0 ? forms.length - 1 : i] ?? forms[0]!, { ...vars, n });
 }
 

@@ -37,7 +37,7 @@ const button = (label: string) => (e: ReactElement<any>) => e.type === "button" 
 
 test("Settings › Devices: a code with its address, countdown and QR; the paired list; revoke asks first", async () => {
   const ORIGIN = "https://mac.example.ts.net";
-  let devs: Device[] = [{ id: "d1", name: "iPhone 15", login: "me@x", created: 1, seen: Date.now() - 120_000 }, { id: "d2", name: "iPad", login: "me@x", created: 2, seen: null }];
+  let devs: Device[] = [{ id: "d1", name: "iPhone 15", login: "me@x", created: 1, seen: Date.now() - 120_000, push: true }, { id: "d2", name: "iPad", login: "me@x", created: 2, seen: null, push: false }];
   let expires = 5 * 60_000;
   const pairs: string[] = [], revoked: string[] = [];
   const api = {
@@ -49,7 +49,7 @@ test("Settings › Devices: a code with its address, countdown and QR; the paire
   };
   const p = await host(() => DevicesPage({ api }));
   const rows = () => p.find(by("secret-row device-row")).map((e) => text(e.props.children));
-  expect(rows()).toEqual([`iPhone 15me@x · ${t("devices.seen", { ago: "2m" })}${t("devices.revoke")}`, `iPadme@x · ${t("devices.never")}${t("devices.revoke")}`]);
+  expect(rows()).toEqual([`iPhone 15me@x · ${t("devices.seen", { ago: "2m" })} · ${t("devices.push")}${t("devices.revoke")}`, `iPadme@x · ${t("devices.never")}${t("devices.revoke")}`]);
   expect(p.find(by("mono pair-code"))).toEqual([]); // no code until asked
 
   await act(async () => p.find(button(t("devices.pair")))[0]!.props.onClick());
@@ -79,7 +79,7 @@ test("Settings › Devices: a code with its address, countdown and QR; the paire
   expires = 5 * 60_000;
   await act(async () => p.find(button(t("devices.newCode")))[0]!.props.onClick());
   await p.settle();
-  devs = [...devs, { id: "d3", name: "iPhone", login: "me@x", created: Date.now(), seen: null }];
+  devs = [...devs, { id: "d3", name: "iPhone", login: "me@x", created: Date.now(), seen: null, push: false }];
   await act(() => Bun.sleep(2200));
   expect(lists()).toBeGreaterThan(0);
   await p.settle();

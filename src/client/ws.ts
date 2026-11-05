@@ -221,6 +221,12 @@ export function createWsClient(url: string, remote?: { token: string; revoked: (
       setOn: (on: boolean): Promise<RemoteStatus> => rpc({ op: "remote.set", on }),
       move: (to: string, onLog: (s: string) => void = () => {}): Promise<Moved> => ((log = onLog), rpc({ op: "remote.move", to })),
     },
+    // serve --remote's Web Push for this device (push.ts).
+    push: {
+      key: (): Promise<{ key: string }> => rpc({ op: "push.key" }),
+      subscribe: (s: { endpoint: string; p256dh: string; auth: string; lang: string }): Promise<unknown> => rpc({ op: "push.subscribe", ...s }),
+      unsubscribe: (): Promise<unknown> => rpc({ op: "push.unsubscribe" }),
+    },
     reconnect,
     connected: () => sock !== null,
     disconnect() {

@@ -28,7 +28,7 @@ export const REVOKED = { code: 4003, reason: "this device was revoked" };
 // devices.pair's answer: the code (shown once), when it expires, and this node's tailnet origin and owner (devices.ts node).
 export type Issued = { code: string; expires: number; origin?: string; login?: string };
 
-export const REMOTE_OPS: readonly ToServe["op"][] = ["call", "tickets.list", "ticket.view", "trackers.get", "state.apply", "state.lost", "host.reconnect"];
+export const REMOTE_OPS: readonly ToServe["op"][] = ["call", "tickets.list", "ticket.view", "trackers.get", "state.apply", "state.lost", "host.reconnect", "push.key", "push.subscribe", "push.unsubscribe"];
 
 export type ToServe =
   | { id: number; op: "call"; host: string; method: string; params: unknown }
@@ -81,6 +81,11 @@ export type ToServe =
   // Where it runs (panel.ts): "local" or a host alias; checked, then moved (progress as log frames). Result Moved:
   // missing, what the target lacks (then nothing moved), else the status there.
   | { id: number; op: "remote.move"; to: string }
+  // serve --remote only (push.ts): the panel's VAPID public key {key}; this device's Web Push subscription (its
+  // PushSubscription's endpoint and keys, base64url; lang: its phrase's), replacing an earlier one, {}; none, {}.
+  | { id: number; op: "push.key" }
+  | { id: number; op: "push.subscribe"; endpoint: string; p256dh: string; auth: string; lang: string }
+  | { id: number; op: "push.unsubscribe" }
   | { op: "pty.input"; pty: number; data: string }
   | { op: "pty.resize"; pty: number; cols: number; rows: number }
   | { op: "pty.close"; pty: number };

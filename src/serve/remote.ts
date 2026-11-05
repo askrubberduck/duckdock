@@ -17,6 +17,7 @@ import { delta, validOps } from "../client/journal.ts";
 import { type AgentKind, type Method, REMOTE_METHODS, VERSION } from "../protocol.ts";
 import { createTickets, trackersView } from "../tickets.ts";
 import { node, openDevices, proxies, tailscale, whyNotServed } from "./devices.ts";
+import { needsOf, newVapid, PUSH_HOSTS, pusher, sendPush, SW } from "./push.ts";
 import { nodeWhy } from "./remote-cli.ts";
 import { nodeState, sock, startNode, tailscaledFor } from "./tsnode.ts";
 import { type FromServe, PROTOCOL, REMOTE_OPS, REVOKED, type ToServe } from "./wire.ts";
@@ -123,6 +124,19 @@ export async function main() {
     if (now - (seenAt.get(device) ?? 0) > 60_000) (seenAt.set(device, now), devices.seen(device, now));
   };
 
+  // Web Push (push.ts): every 10 s while a device is subscribed, each connected host's Needs you count.
+  let vapidKeys: { pub: string; priv: string } | undefined;
+  const vapid = () => (vapidKeys ??= devices.vapid(newVapid));
+  const tick = pusher(devices.subs, (sub, n) => sendPush(sub, n, vapid()), devices.unsubscribe);
+  let polling = false;
+  setInterval(async () => {
+    if (polling || !devices.subs().length) return;
+    polling = true;
+    const answered = new Map<string, number>();
+    await Promise.all(client.hosts().filter((h) => h.connected).map((h) => client.call(h.name, "factory.list", {}).then((r) => void answered.set(h.name, needsOf(r, h)), () => {})));
+    await tick(answered).finally(() => (polling = false));
+  }, 10_000).unref();
+
   const known = (host: string) => {
     if (!client.hosts().some((h) => h.name === host)) throw new Error(`unknown host ${host}`);
   };
@@ -176,6 +190,20 @@ export async function main() {
           try { stateTo(ws, store.snapshot()); return { hi, revs }; } catch (e) { if (!busy(e) || Date.now() > end) return { hi, revs }; }
         }
       }
+      case "push.key":
+        return { key: vapid().pub };
+      case "push.subscribe": {
+        let host = "";
+        try { host = new URL(String(m.endpoint)).protocol === "https:" ? new URL(String(m.endpoint)).hostname : ""; } catch {}
+        const key = (x: unknown) => typeof x === "string" && /^[\w-]{16,128}$/.test(x);
+        if (!PUSH_HOSTS.test(host) || String(m.endpoint).length > 2048) throw new Error("not a push service's endpoint");
+        if (!key(m.p256dh) || !key(m.auth)) throw new Error("invalid push keys");
+        if (!devices.subscribe({ device: ws.data.device, endpoint: m.endpoint, p256dh: m.p256dh, auth: m.auth, lang: m.lang === "ru" ? "ru" : "en" })) throw new Error("this device was revoked");
+        return {};
+      }
+      case "push.unsubscribe":
+        devices.unsubscribe(ws.data.device);
+        return {};
       case "state.lost":
         if (!Number.isSafeInteger(m.lost) || m.lost < 1) throw new Error("invalid lost id"); // AUTOINCREMENT ids; none is an answer of null
         return { text: store.lostText(m.lost) ?? null };
@@ -215,6 +243,7 @@ export async function main() {
         return r ? Response.json(r, { headers }) : deny();
       }
       if (req.method !== "GET") return deny();
+      if (url.pathname === "/sw.js") return new Response(SW, { headers: { ...headers, "Content-Type": "text/javascript" } });
       if (url.pathname === "/manifest.webmanifest") return new Response(MANIFEST, { headers: { ...headers, "Content-Type": "application/manifest+json" } });
       if (ICONS[url.pathname]) return new Response(Bun.file(ICONS[url.pathname]!), { headers: { ...headers, "Content-Type": "image/png", "Cache-Control": "max-age=86400" } });
       let name: string;

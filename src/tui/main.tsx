@@ -1478,7 +1478,7 @@ function App({ client }: { client: Client }) {
     ];
     return [...head, st?.on ? { left: `+ ${t("devices.add")}`, right: "", keep: true, run: () => setPop((m) => ({ k: "rename", text: t("devices.name"), q: "iPhone", up: m ?? undefined, save: async (v) => void (await pair(v)) })) }
       : { left: t("devices.access.pairOff"), right: "", fg: C.dim },
-      ...(list.length ? list.map((d): Item => ({ left: `${d.name}  ${d.login}`, right: d.seen ? t("devices.seen", { ago: ago(Date.now() - d.seen) }) : t("devices.never"), keep: true,
+      ...(list.length ? list.map((d): Item => ({ left: `${d.name}  ${d.login}${d.push ? `  ${t("devices.push")}` : ""}`, right: d.seen ? t("devices.seen", { ago: ago(Date.now() - d.seen) }) : t("devices.never"), keep: true,
         run: () => setPop((m) => ({ k: "choose", at: Date.now(), up: m ?? undefined, text: t("devices.revokeQ", { name: d.name }), opts: { y: () => void remotePanel.revoke(d.id).then(refreshDevices, (e) => setAccess(msg(e))).then(() => setPop({ k: "menu", kind: "devices", q: "", idx: 0 })) } })) }))
         : [{ left: t("devices.none"), right: "", fg: C.dim }]), ...machines];
   }
