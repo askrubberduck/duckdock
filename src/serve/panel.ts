@@ -191,7 +191,8 @@ export function panel(run: Run = sshRun, deploy = deployPanel, build = (target: 
       if (!now.includes(m)) return;
       const next = queue.then(() => locked(() => follow1(m, log)));
       queue = next.catch(() => {});
-      return next.catch((e: Error) => log(`remote panel on ${m}: ${e.message}`));
+      // Failed (no answer, a move under way): tried again at an update a minute on.
+      return next.catch((e: Error) => (log(`remote panel on ${m}: ${e.message}`), setTimeout(() => followed.delete(m), 60_000).unref()));
     },
     status: async (): Promise<RemoteStatus> => ({ ...(await side(at()).status()), at: at() }),
     setOn: async (v: boolean): Promise<RemoteStatus> => ({ ...(await side(at()).setOn(v)), at: at() }),

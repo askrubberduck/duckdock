@@ -111,10 +111,11 @@ export async function setRemote(on: boolean): Promise<RemoteStatus> {
     if (was !== text) writeFileSync(f, text);
     const stale = was !== text || built !== VERSION;
     if (!mock && LINUX) {
+      const active = systemctl("is-active", UNIT).out === "active"; // started just now: already this build
       systemctl("daemon-reload");
       const r = systemctl("enable", "--now", UNIT);
       if (!r.ok) throw new Error(`systemctl --user enable --now ${UNIT}: ${r.out}`);
-      if (stale) systemctl("restart", UNIT);
+      if (active && stale) systemctl("restart", UNIT);
     } else if (!mock) {
       const loaded = launchctl("print", `${gui()}/${LABEL}`).ok;
       if (loaded && was !== text) launchctl("bootout", `${gui()}/${LABEL}`); // its arguments are read at bootstrap only
