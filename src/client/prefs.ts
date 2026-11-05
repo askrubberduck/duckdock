@@ -30,9 +30,10 @@ export function readLoadout(file = PREFS, log: (s: string) => void = console.err
 function write(file: string, text: string, mode?: number) {
   mkdirSync(dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
-  writeFileSync(tmp, text, { mode });
-  try { renameSync(tmp, file); } // atomic: a reader sees the old file or the new one
-  catch (e) { rmSync(tmp, { force: true }); throw e; } // never left beside it (a moved panel's prefs: the client's)
+  try {
+    writeFileSync(tmp, text, { mode });
+    renameSync(tmp, file); // atomic: a reader sees the old file or the new one
+  } catch (e) { rmSync(tmp, { force: true }); throw e; } // never left beside it, whole or cut (a moved panel's prefs: the client's)
 }
 const prefs = (file: string) => {
   try {

@@ -136,7 +136,9 @@ export function panel(run: Run = sshRun, deploy = deployPanel, build = (target: 
       }
     } catch (e) { failed = e; }
     // Staged binaries not removed: the check left the target changed, so it says so (refused, or the error with it).
-    const rm = placed ? undefined : await run(to, `rm -f ${STAGED} ${PANEL_TSD}.new`);
+    // Tried again: one ssh dropping must not leave them there.
+    let rm = placed ? undefined : await run(to, `rm -f ${STAGED} ${PANEL_TSD}.new`);
+    for (let i = 0; rm && !rm.ok && i < 2; i++) (await Bun.sleep(250), (rm = await run(to, `rm -f ${STAGED} ${PANEL_TSD}.new`)));
     const left = rm && !rm.ok ? `${to}: the staged ${STAGED} and ${PANEL_TSD}.new not removed: ${rm.out}` : undefined;
     if (failed) throw left ? new Error(`${(failed as Error).message}; ${left}`) : failed;
     if (left) missing.push(left);

@@ -154,6 +154,11 @@ test("a tracker the host can't reach is listed; a panel that doesn't come up the
   box.trackers = ["jira: 401 Unauthorized"];
   expect((await p.move("box")).missing).toEqual(["tracker jira: 401 Unauthorized"]);
   expect(box.calls.at(-1)).toMatch(/^rm -f .*duckdock-panel\.new .*duckdock-tailscaled\.new$/); // a refused check takes back its upload
+  let drops = 1; // one ssh dropped: tried again, removed
+  const flaky = panel(async (alias, cmd, stdin) => (cmd.startsWith("rm -f ") && drops-- > 0 ? { ok: false, out: "Connection reset" } : run(alias, cmd, stdin)), async () => {}, builds, 1500, () => undefined);
+  const before = box.calls.length;
+  expect((await flaky.move("box")).missing).toEqual(["tracker jira: 401 Unauthorized"]);
+  expect([drops, box.calls.slice(before).filter((c) => c.startsWith("rm -f ")).length]).toEqual([-1, 1]); // the second try removed them
   const stuck = panel(async (alias, cmd, stdin) => (cmd.startsWith("rm -f ") ? { ok: false, out: "Permission denied" } : run(alias, cmd, stdin)), async () => {}, builds, 1500, () => undefined);
   expect((await stuck.move("box")).missing).toEqual(["tracker jira: 401 Unauthorized", `box: the staged ${STAGED} and ${STAGED.replace("panel.new", "tailscaled")}.new not removed: Permission denied`]);
   box.trackers = [];

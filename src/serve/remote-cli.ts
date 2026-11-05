@@ -152,9 +152,10 @@ export function issue(name: string): Issued {
 export type Bundle = { devices: string; node: string; vapid?: string; prefs?: Record<string, unknown>; hosts?: string[]; ssh?: string; trackers?: string };
 const put = (file: string, data: string | Uint8Array, mode = 0o600) => {
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-  writeFileSync(`${file}.${process.pid}.tmp`, data, { mode });
-  try { renameSync(`${file}.${process.pid}.tmp`, file); } // an open remote.db keeps the old inode
-  catch (e) { rmSync(`${file}.${process.pid}.tmp`, { force: true }); throw e; }
+  try {
+    writeFileSync(`${file}.${process.pid}.tmp`, data, { mode });
+    renameSync(`${file}.${process.pid}.tmp`, file); // an open remote.db keeps the old inode
+  } catch (e) { rmSync(`${file}.${process.pid}.tmp`, { force: true }); throw e; }
 };
 // A stopped panel's devices and node.
 export function exportPanel(dir = dirname(PREFS)): Pick<Bundle, "devices" | "node" | "vapid"> {
