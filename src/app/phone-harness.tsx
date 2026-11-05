@@ -45,6 +45,7 @@ export async function board(item?: string) {
   for (const h of state.hosts) for (const p of h.projects) if (p.origin) state.tickets.set(p.origin, listed);
   const client = { tickets: { config: async () => ({ repos: {} }), view: mockTickets().view }, call: mock.call } as never;
   let open = item;
-  return host(() => Work({ client, item: open, setItem: (k) => void (open = k), close() {}, openChat() {}, start() {}, factory() {} }));
+  return host(() => Work({ client, item: open, setItem: (k) => void (open = k), close() {}, openChat() {}, start() {}, factory() {},
+    archive: async () => {}, menu: { on: () => ({}), dots: () => null, at() {} } }));
 }
 

@@ -776,21 +776,51 @@ details.plan:not([open]) > summary::after { content: " ▸"; }
 .work-bar > .crumb { max-width: none; gap: var(--sp-1); }
 .work-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4) var(--sp-2); }
 .work-filters input { width: 240px; font-size: var(--text-xs); }
-.work .board { flex: 1; min-height: 0; overflow: auto; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(200px, 1fr); gap: var(--sp-2); align-items: start; padding: 0 var(--sp-4) var(--sp-4); }
-.work .col { display: grid; gap: var(--sp-1-5); align-content: start; min-width: 0; }
-.work .col-h { position: sticky; top: 0; z-index: var(--z-sticky); display: grid; gap: var(--sp-0-5); padding: var(--sp-2) var(--sp-1) var(--sp-1-5); background: var(--bg); font-size: var(--text-xs); }
-.work .col-h .small { font-family: var(--font-mono); font-size: var(--text-2xs); }
-.wcard { position: relative; display: grid; gap: var(--sp-1-5); min-width: 0; padding: var(--sp-2); border-radius: var(--r-md); background: var(--surface-1); box-shadow: inset 0 0 0 1px var(--border); }
+/* the board (WK-70..76): the grid's columns set in work.tsx (an empty one folds to a 36px strip) */
+.work .board { flex: 1; min-height: 0; overflow: auto; display: grid; gap: var(--sp-3); align-items: start; padding: 0 var(--sp-4) var(--sp-4); }
+.work .col { display: grid; gap: var(--sp-1-5); align-content: start; min-width: 0; border-radius: var(--r-md); transition: opacity var(--dur) var(--ease), background var(--dur) var(--ease); }
+.work .col-h { position: sticky; top: 0; z-index: var(--z-sticky); display: flex; align-items: center; gap: var(--sp-1-5); min-height: var(--h-bar); padding: 0 var(--sp-1); background: var(--bg); }
+.col-h .t { font-weight: 600; font-size: var(--text-sm); }
+.col-h .n, .col-strip .n { color: var(--fg-muted); font: 500 var(--text-xs)/1 var(--font-mono); font-variant-numeric: tabular-nums; }
+.col-fold { margin-left: auto; opacity: 0; }
+.col-h:hover .col-fold, .col-fold:focus-visible { opacity: 1; }
+/* the state's colour, as the sidebar's mark for it */
+.col-mark { --c: var(--fg-faint); flex: none; width: 8px; height: 8px; border-radius: var(--r-full); background: var(--c); }
+.col-mark.m-backlog { background: transparent; box-shadow: inset 0 0 0 1.5px var(--c); }
+.col-mark.m-progress { --c: var(--ok); } .col-mark.m-needs { --c: var(--accent); } .col-mark.m-review { --c: var(--gh-success); } .col-mark.m-merged { --c: var(--gh-done); }
+.col-strip { display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); width: 36px; min-height: 180px; padding: var(--sp-3) 0; border-radius: var(--r-md); border: 1px dashed var(--border); background: none; color: var(--fg-muted); }
+.col-strip:hover { background: var(--hover); border-color: var(--border-strong); }
+.col-strip .v { writing-mode: vertical-rl; color: var(--fg); font-weight: 600; font-size: var(--text-xs); }
+.wcard { position: relative; display: grid; gap: var(--sp-1); min-width: 0; padding: var(--sp-2) 10px var(--sp-1-5); border-radius: var(--r-md); background: var(--surface-1); box-shadow: inset 0 0 0 1px var(--border); }
+.wcard[draggable="true"] { cursor: grab; }
 .wcard:hover, .wcard:focus-within { box-shadow: inset 0 0 0 1px var(--border-strong); }
-.wcard.unlinked { background: transparent; box-shadow: none; border: 1px dashed var(--border-strong); padding: calc(var(--sp-2) - 1px); /* the dashed border's 1px */ }
-.wcard-top, .wcard-proj, .wcard-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-1-5); min-width: 0; font: var(--text-2xs)/var(--lh-2xs) var(--font-mono); }
+.wcard:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+.wcard.unlinked { background: transparent; box-shadow: none; border: 1px dashed var(--border-strong); padding: calc(var(--sp-2) - 1px) 9px calc(var(--sp-1-5) - 1px); /* the dashed border's 1px */ }
+.wcard-top, .wcard-foot { display: flex; align-items: center; gap: var(--sp-1-5); min-width: 0; min-height: var(--h-xs); font: var(--text-2xs)/var(--lh-2xs) var(--font-mono); }
+.wcard-top .tk, .wcard-top .usd, .wcard .pend { color: var(--fg-muted); white-space: nowrap; }
+.wcard .pend { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.wcard .pend .spin { width: 10px; height: 10px; color: var(--fg-muted); }
+.wcard-foot { flex-wrap: wrap; margin-top: 2px; }
 /* the title covers the card; the controls above it stay pressable */
 .wcard-open { display: block; padding: 0; min-height: 0; border: 0; background: none; text-align: left; font-size: var(--text-sm); line-height: var(--lh-sm); font-weight: 500; color: var(--fg); text-wrap: pretty; }
 .wcard-open::after { content: ""; position: absolute; inset: 0; border-radius: var(--r-md); }
-.wcard-foot > :is(button, [aria-haspopup]) { position: relative; z-index: var(--z-raise); }
-.ws-line { display: flex; align-items: center; gap: var(--sp-1-5); min-width: 0; font: var(--text-2xs)/var(--lh-2xs) var(--font-mono); color: var(--fg-muted); }
-.ws-line > .dim { flex: none; white-space: nowrap; }
+.wcard-why { margin: 0; font-size: var(--text-xs); line-height: var(--lh-xs); color: var(--fg-muted); }
+.wcard-why.need { color: var(--fg); }
+.wcard-foot > :is(button, [aria-haspopup]), .wcard-top > .dots, .wcard .ws-line { position: relative; z-index: var(--z-raise); }
+.wcard:hover .reveal, .wcard:focus-within .reveal { visibility: visible; }
+.ws-line { display: flex; align-items: center; gap: var(--sp-1-5); min-width: 0; min-height: 0; width: calc(100% + 8px); margin: 0 -4px; padding: 2px 4px; border-radius: var(--r-sm); text-align: left; font: var(--text-2xs)/var(--lh-2xs) var(--font-mono); color: var(--fg-muted); }
+.ws-line:hover:not(:disabled) { background: var(--hover); }
+.ws-line > .dim { flex: none; margin-left: auto; white-space: nowrap; }
 .ws-line .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg); }
+/* drag and drop: the columns a drop would act in (their hint), the rest dimmed; the source card; one whose action is under way */
+.work .col.drop-ok { outline: 1.5px dashed var(--accent); outline-offset: -1px; background: color-mix(in srgb, var(--accent) 4%, transparent); }
+.work .col.over { background: var(--accent-soft); }
+.work .col.drop-no { opacity: .4; }
+.wcard.dragging { opacity: .35; }
+.wcard.pending { cursor: progress; background: repeating-linear-gradient(135deg, transparent 0 6px, var(--hover) 6px 7px), var(--surface-1); box-shadow: inset 0 0 0 1px var(--border-strong); }
+.wcard.pending > :not(.wcard-top) { opacity: .6; }
+.work .drop-hint { display: flex; align-items: center; min-height: var(--h-md); padding: 0 var(--sp-2); border-radius: var(--r-md); border: 1px dashed var(--accent); color: var(--accent-text); font-size: var(--text-xs); }
+.work .col.over .drop-hint { background: var(--surface-2); font-weight: 500; }
 .pj { display: inline-flex; align-items: center; height: var(--h-2xs); padding: 0 var(--sp-1-5); border-radius: var(--r-sm); background: var(--surface-3); color: var(--fg); white-space: nowrap; }
 .pj.sugg { background: transparent; border: 1px dashed var(--border-strong); color: var(--fg-muted); }
 .pj.ask { background: var(--warn-soft); }
@@ -1157,6 +1187,7 @@ button.alias[aria-selected="true"] { background-color: var(--selected); }
   /* Work: the chips pick the one column shown; a card is a full-width row */
   .work .board { display: block; padding: 0 var(--sp-3) var(--sp-4); }
   .work .col { min-width: 0; }
+  .wcard .reveal { visibility: visible; } /* no hover on touch: the card's ⋯ always shows */
   .work-filters input { width: auto; flex: 1; }
   .work-chips { display: flex; gap: 6px; overflow-x: auto; padding: var(--sp-1) var(--sp-3) var(--sp-2); scrollbar-width: none; }
   .work-chips::-webkit-scrollbar { display: none; }

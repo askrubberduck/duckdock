@@ -8,6 +8,7 @@ import { Pips, Work } from "./work.tsx";
 import { LineQuestion } from "./chat.tsx";
 import { all } from "./factory-harness.tsx";
 import { setLinks } from "./models.tsx";
+import { boardDialogEsc } from "./modals.tsx";
 import { item, log, view } from "../client/lane-fixture.ts";
 
 // The board's hooks run in OpenTUI's test renderer (as strip.test's); its tree is read, and its rows pressed, without a
@@ -19,6 +20,7 @@ function Probe({ f, p, keep }: { f: (p: object) => ReactNode; p: object; keep: (
   keep(f(p));
   return <text>page</text>;
 }
+const acts = { archive: async () => {}, menu: { on: (items: () => unknown) => ({ onContextMenu: items }), dots: () => null, at() {} } };
 const page = (w: ReactNode, keep: (x: ReactNode) => void) =>
   isValidElement(w) && typeof w.type === "function" ? <Probe f={w.type as never} p={w.props as object} keep={keep} /> : (keep(w), <text>work</text>);
 
@@ -34,7 +36,7 @@ test("the board on the mock: cards land in their columns; an item's chat row ope
   let el: ReactNode;
   function Host() {
     const [item, setItem] = useState<string>();
-    return page(Work({ client, item, setItem, close() {}, openChat: (h, s) => select(key(h, s.id)), start() {}, factory() {} }), (x) => (el = x));
+    return page(Work({ client, item, setItem, close() {}, openChat: (h, s) => select(key(h, s.id)), start() {}, factory() {}, ...acts }), (x) => (el = x));
   }
   const s = await testRender(<Host />, { width: 20, height: 2 });
   const frame = () => act(async () => { await Bun.sleep(0); await s.renderOnce(); });
@@ -49,7 +51,7 @@ test("the board on the mock: cards land in their columns; an item's chat row ope
   expect(cols.merged).toEqual(["pr:o:github.com/me/demo#40", "ENG-137"]);
   const html = renderToStaticMarkup(el as ReactElement);
   expect(html).toContain("$4.00"); // ENG-142's two branches
-  expect(html).toContain("Start work");
+  expect(html).toContain("idle, no commits yet"); // ENG-142's status in words
   // The project filter lists the projects cards belong to (groups() makes new objects per call: compared by key).
   const opts = all(el).filter((e) => e.type === "option").map((e) => e.props.value);
   expect(opts).toContain("o:github.com/me/demo");
@@ -84,7 +86,7 @@ test("a mapped project is in the filter with no cards; picking it shows its scop
 
   let el: ReactNode;
   function Host() {
-    el = Work({ client, item: undefined, setItem() {}, close() {}, openChat() {}, start() {}, factory() {} });
+    el = Work({ client, item: undefined, setItem() {}, close() {}, openChat() {}, start() {}, factory() {}, ...acts });
     return <text>work</text>;
   }
   const s = await testRender(<Host />, { width: 20, height: 2 });
@@ -121,7 +123,7 @@ test("the ticket page: blockers, criteria verdicts, the rail in time order; the 
   let el: ReactNode;
   function Host() {
     const [k, setK] = useState<string | undefined>("DD-29");
-    return page(Work({ client, item: k, setItem: (x) => (x && opened.push(x), setK(x)), close() {}, openChat() {}, start() {}, factory() {} }), (x) => (el = x));
+    return page(Work({ client, item: k, setItem: (x) => (x && opened.push(x), setK(x)), close() {}, openChat() {}, start() {}, factory() {}, ...acts }), (x) => (el = x));
   }
   const s = await testRender(<Host />, { width: 20, height: 2 });
   const frame = () => act(async () => { await Bun.sleep(20); await s.renderOnce(); });
@@ -170,4 +172,140 @@ test("the ticket page: blockers, criteria verdicts, the rail in time order; the 
   expect(by("data-item")[0]!.props["data-item"]).toBe("DD-27"); // a key no card has: its page all the same
   s.renderer.destroy();
   setLinks({ labs: [] });
+});
+
+test("a card's right-click menu by what it has; a drop is its column's action: merge asks, then merges", async () => {
+  setLinks({ labs: ["factory"] });
+  const mock = createMockClient();
+  state.hosts = mock.hosts();
+  state.prs.clear(), state.tickets.clear();
+  state.prs.set("local/p1", await mock.call("local", "pr.list", { project: "p1" }));
+  const listed = await mockTickets().list();
+  for (const h of state.hosts) for (const p of h.projects) if (p.origin) state.tickets.set(p.origin, listed);
+  const calls: [string, unknown][] = [];
+  const client = { tickets: { config: async () => ({ repos: {} }) }, call: (h: string, m: string, p: any) => (calls.push([m, p]), m === "pr.merge" ? Promise.resolve({}) : (mock.call as any)(h, m, p)) } as never; // the mock's merge would stay merged for the next test
+  let el: ReactNode;
+  function Host() {
+    el = Work({ client, item: undefined, setItem() {}, close() {}, openChat() {}, start() {}, factory() {}, ...acts });
+    return <text>work</text>;
+  }
+  const s = await testRender(<Host />, { width: 20, height: 2 });
+  const frame = () => act(async () => { await Bun.sleep(10); await s.renderOnce(); });
+  await act(async () => { await Bun.sleep(60); await s.renderOnce(); });
+  const cardOf = (k: string) => all(el).find((e) => e.type === "article" && e.props["data-key"] === k)!;
+  const colOf = (k: string) => all(el).find((e) => e.props["data-col"] === k)!;
+  const labels = (k: string) => (cardOf(k).props.onContextMenu() as ({ label: string } | null)[]).map((x) => x?.label ?? "—");
+
+  expect(labels("API-88")).toEqual(["Open", "Start work", "To the line", "Open ticket", "—", "Copy key"]);
+  expect(labels("ENG-151")).toEqual(["Open", "Start work", "To the line", "Open ticket", "Open #46 on GitHub", "Squash and merge #46…", "—", "Copy key"]); // a PR, no workspace
+  expect(labels("ws:local/a3f9").at(-1)).toBe("Archive workspace"); // #42's: no ticket, a live workspace
+
+  // drag ENG-151: the merged column accepts (its hint once hovered), the others refuse
+  await act(async () => cardOf("ENG-151").props.onDragStart({ dataTransfer: { setData() {} } }));
+  await frame();
+  expect(cardOf("ENG-151").props.className).toContain("dragging");
+  expect([colOf("merged").props.className, colOf("backlog").props.className]).toEqual(["col drop-ok", "col drop-no"]);
+  let prevented = false;
+  await act(async () => colOf("merged").props.onDragOver({ preventDefault: () => (prevented = true) }));
+  await frame();
+  expect(prevented).toBe(true);
+  expect(colOf("merged").props.className).toBe("col drop-ok over");
+  expect(renderToStaticMarkup(el as ReactElement)).toContain("Release to merge #46");
+  await act(async () => colOf("merged").props.onDrop({ preventDefault() {}, clientX: 0, clientY: 0 }));
+  await frame();
+  const dialog = all(el).find((e) => e.props.label === "Squash and merge")!;
+  expect(calls.some(([m]) => m === "pr.merge")).toBe(false); // asked first
+  await act(async () => dialog.props.act());
+  await frame();
+  expect(calls.find(([m]) => m === "pr.merge")?.[1]).toEqual({ project: "p1", number: 46 });
+  s.renderer.destroy();
+  setLinks({ labs: [] });
+});
+
+test("the board's keys, folded columns, the ws line, a pending merge and a busy archive's confirm on the board", async () => {
+  const mock = createMockClient();
+  state.hosts = mock.hosts();
+  state.prs.clear(), state.tickets.clear();
+  state.prs.set("local/p1", await mock.call("local", "pr.list", { project: "p1" }));
+  const listed = await mockTickets().list();
+  for (const h of state.hosts) for (const p of h.projects) if (p.origin) state.tickets.set(p.origin, listed);
+  const loc = state.hosts.find((h) => h.name === "local")!, f = loc.workspaces.find((w) => w.id === "f00d")!;
+  loc.workspaces.push({ ...f, id: "f00d2", name: "f00d2", branch: "eng-142-again" }); // ENG-142: two live workspaces
+  let merged = () => {};
+  const client = { tickets: { config: async () => ({ repos: {} }) },
+    call: (h: string, m: string, p: any) => (m === "pr.merge" ? new Promise<void>((r) => (merged = r)) : (mock.call as any)(h, m, p)) } as never;
+  const chats: string[] = [], archived: string[] = [];
+  // a busy workspace: archiveWs asks through the board's confirm, then forces
+  const archive = async (_h: unknown, w: { id: string }, ask?: (text: string, label: string, act: () => Promise<unknown>) => void) =>
+    ask!("busy, archive anyway?", "Archive anyway", async () => void archived.push(w.id));
+  let el: ReactNode;
+  function Host() {
+    el = Work({ client, item: undefined, setItem() {}, close() {}, openChat: (_h, s) => void chats.push(s.id), start() {}, factory() {}, ...acts, archive: archive as never });
+    return <text>work</text>;
+  }
+  const s = await testRender(<Host />, { width: 20, height: 2 });
+  const frame = () => act(async () => { await Bun.sleep(10); await s.renderOnce(); });
+  await act(async () => { await Bun.sleep(60); await s.renderOnce(); });
+  const cardOf = (k: string) => all(el).find((e) => e.type === "article" && e.props["data-key"] === k)!;
+  const key = (k: string, e: object) => act(async () => cardOf(k).props.onKeyDown({ preventDefault() {}, currentTarget: { getBoundingClientRect: () => ({}) }, target: null, ...e }));
+  const html = () => renderToStaticMarkup(el as ReactElement);
+
+  // column headers: mark, name, count, the rule as the tooltip
+  const h = all(el).find((e) => e.props.className === "col-h" && e.props.title === "PR open")!;
+  expect(all(h.props.children).map((e) => e.props.className).filter(Boolean)).toEqual(["col-mark m-review", "t", "n"]);
+  // a workspace line opens its chat
+  await act(async () => all(cardOf("ENG-142").props.children).find((e) => e.props.className === "ghost ws-line")!.props.onClick());
+  expect(chats.length).toBe(1);
+
+  // ⌫ on a focused card archives; the busy one asks on the board, which stays
+  await key("ws:local/b004", { key: "Backspace" });
+  await frame();
+  const dialog = all(el).find((e) => e.props.label === "Archive anyway")!;
+  expect(dialog.props.text).toBe("busy, archive anyway?");
+  await act(async () => (dialog.props.close(), dialog.props.act())); // as its button: closed, then the act
+  await frame();
+  expect(archived).toEqual(["b004"]);
+  // several busy: asked once, all of them forced; a held key's repeats do nothing
+  await key("ENG-142", { key: "Backspace", repeat: true });
+  await frame();
+  expect(all(el).some((e) => e.props.label === "Archive anyway")).toBe(false);
+  await key("ENG-142", { key: "Backspace" });
+  await frame();
+  const both = all(el).filter((e) => e.props.label === "Archive anyway");
+  expect(both.length).toBe(1);
+  expect(both[0]!.props.text).toContain("agents are working");
+  await act(async () => (both[0]!.props.close(), both[0]!.props.act()));
+  await frame();
+  expect(archived).toEqual(["b004", "f00d", "f00d2"]);
+
+  // merge from the menu: confirmed, then pending (hatched, spinner, words) until it settles
+  await act(async () => (cardOf("ENG-151").props.onContextMenu() as { label: string; act: () => void }[]).find((x) => x?.label === "Squash and merge #46…")!.act());
+  await frame();
+  await act(async () => void all(el).find((e) => e.props.label === "Squash and merge")!.props.act()); // the merge hangs till merged()
+  await frame();
+  expect(cardOf("ENG-151").props.className).toContain("pending");
+  expect(html()).toContain("Merging #46…");
+  const busy = (cardOf("ENG-151").props.onContextMenu() as { label: string; disabled?: boolean }[]).find((x) => x?.label === "Squash and merge #46…")!;
+  expect(busy.disabled).toBe(true); // under way: no second merge
+  await act(async () => merged());
+  await act(async () => { await Bun.sleep(80); await s.renderOnce(); }); // then the PR list, asked again
+  expect(cardOf("ENG-151").props.className).not.toContain("pending");
+
+  // an empty column folds to a strip; a click opens it, its − folds it again
+  await act(async () => all(el).find((e) => e.type === "input" && e.props.type === "search")!.props.onChange({ target: { value: "API-88" } }));
+  await frame();
+  const strip = () => all(el).find((e) => e.props.className === "col-strip" && e.props.title?.startsWith("Merged"));
+  expect(strip()).toBeDefined();
+  await act(async () => strip()!.props.onClick());
+  await frame();
+  expect(strip()).toBeUndefined();
+  await act(async () => all(el).find((e) => e.props.className === "col-fold")!.props.onClick());
+  await frame();
+  expect(strip()).toBeDefined();
+  s.renderer.destroy();
+});
+
+test("Esc in the board's own dialog is the dialog's: the board stays", () => {
+  const inModal = { closest: (q: string) => (q === ".modal" ? {} : null) } as never, outside = { closest: () => null } as never;
+  expect([boardDialogEsc({ k: "work" }, inModal), boardDialogEsc({ k: "work" }, outside), boardDialogEsc({ k: "keys" }, inModal), boardDialogEsc(null, inModal)]).toEqual([true, false, false, false]);
 });

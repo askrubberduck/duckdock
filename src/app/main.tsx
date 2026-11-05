@@ -42,7 +42,7 @@ import { putDraft, useDrafts } from "./drafts.ts";
 import { dismissLost, lostOf, shelf, shelfOp, startShared } from "./shared.ts";
 import { Icon } from "./ui/icons.tsx";
 import { Boundary, ConfirmDialog, Dialog, Empty, IconButton, Tab, Tabs } from "./ui/ui.tsx";
-import { AddHost, AddProject, type Client, defaultPerm, HandoffModal, homes, ImportModal, Keymap, Labs, MoveModal, NewWorkspace, Notices, OpenAsk, type Overlay, parent, PermChip, PlanBadge, planKey, type PlanPick, type Row, run, sshReason, tilde, useHostSettings, usePlanDefault, type WsParams } from "./modals.tsx";
+import { AddHost, AddProject, boardDialogEsc, type Client, defaultPerm, HandoffModal, homes, ImportModal, Keymap, Labs, MoveModal, NewWorkspace, Notices, OpenAsk, type Overlay, parent, PermChip, PlanBadge, planKey, type PlanPick, type Row, run, sshReason, tilde, useHostSettings, usePlanDefault, type WsParams } from "./modals.tsx";
 import { Report } from "./report.tsx";
 import { remoteBoot, stillPairs } from "./pair.tsx";
 import { Work } from "./work.tsx";
@@ -459,15 +459,17 @@ function App({ client }: { client: Client }) {
   const fillTicket = (host: string, p: Project, w: Workspace, x: Ticket, breakdown: boolean) =>
     (breakdown ? client.tickets.view(x.key, p.origin ?? undefined).catch(() => ({ ticket: x, body: "", comments: [] })).then(decomposeDraft) : Promise.resolve(t("lane.startDraft", { key: x.key, title: x.title })))
       .then((d) => setDraft(`new:${key(host, w.id)}`, (was) => was || d));
-  // hostd refuses a busy workspace (an agent turn, approval, task or shell) unless forced: go(false), then that asks again.
-  const unlessBusy = (go: (force: boolean) => Promise<unknown>, text: string, label: string) =>
+  // hostd refuses a busy workspace (an agent turn, approval, task or shell) unless forced: go(false), then that asks
+  // again (ask: an overlay's own confirm, main's would replace it).
+  const unlessBusy = (go: (force: boolean) => Promise<unknown>, text: string, label: string,
+    ask: Confirm = (text, label, act) => setOverlay({ k: "confirm", text, label, act })) =>
     go(false).catch((e: Error) => {
       if (!/busy/.test(e?.message ?? "")) throw e;
-      setOverlay({ k: "confirm", text, label, act: () => go(true) });
+      ask(text, label, () => go(true));
     });
   // At once, Undo in its toast restores it (the branch and chats are kept); a busy one still asks.
-  const archiveWs = (h: HostState, w: Workspace) => run(unlessBusy((force) => call(h.name, "workspace.archive", { id: w.id, ...(force && { force }) })
-    .then(() => undoable(t("toast.archived", { name: wsLabel(w) }), () => restoreWs(h, w))), t("confirm.archiveBusy", { name: wsLabel(w) }), t("confirm.archiveForce")));
+  const archiveWs = (h: HostState, w: Workspace, ask?: Confirm) => run(unlessBusy((force) => call(h.name, "workspace.archive", { id: w.id, ...(force && { force }) })
+    .then(() => undoable(t("toast.archived", { name: wsLabel(w) }), () => restoreWs(h, w))), t("confirm.archiveBusy", { name: wsLabel(w) }), t("confirm.archiveForce"), ask));
   const restoreWs = (h: HostState, w: Workspace) =>
     run(call(h.name, "workspace.restore", { id: w.id }).then(() => (ok(t("toast.restored", { name: wsLabel(w) })), pickWs(h.name, w.id))));
   const curPr = wsRow?.ws.branch && project ? prFor(wsRow.host.name, wsRow.ws) : undefined;
@@ -916,6 +918,7 @@ function App({ client }: { client: Client }) {
         return e.preventDefault();
       }
       // settings guards its draft; a form waits for its submit; the report's rename field cancels only itself
+      if (e.key === "Escape" && boardDialogEsc(ov, t)) return;
       if (e.key === "Escape" && ov?.k === "work" && ov.item) return setOverlay({ k: "work" }); // an item: back to the board
       if (e.key === "Escape" && ov && ov.k !== "settings" && !document.querySelector(".modal[aria-busy=true]") && !t.closest?.(".report-table input, .q-card")) return setOverlay(null); // a question card's Esc declines it
       if (ov || inTerm) return;
@@ -1487,7 +1490,8 @@ function App({ client }: { client: Client }) {
 
       {overlay?.k === "work" && (
         <Boundary key="work" className="work" close={() => setOverlay(null)}><Work client={client} item={overlay.item} setItem={(item) => setOverlay({ k: "work", item })} close={() => setOverlay(null)} openChat={pickChat}
-          start={(host, project, ticket) => setOverlay({ k: "workspace", host, project, ticket })} factory={(pre) => openFactory(undefined, pre)} /></Boundary>
+          start={(host, project, ticket) => setOverlay({ k: "workspace", host, project, ticket })} factory={(pre) => openFactory(undefined, pre)}
+          archive={archiveWs} menu={{ on: menuOn, dots, at: (at, items) => setCtx({ at, items }) }} /></Boundary>
       )}
       {overlay?.k === "factory" && lab("factory") && <Boundary key="factory" className="work" close={() => setOverlay(null)}><Factory client={client} pre={overlay.pre} fv={overlay.fv} go={(fv) => openFactory(fv)} close={() => setOverlay(null)} openChat={pickChat} openTicket={(item) => setOverlay({ k: "work", item })} setUp={facSetUp} onCounts={setFacN} /></Boundary>}
       {overlay?.k === "report" && <Boundary key="report" className="work" close={() => setOverlay(null)}><Report client={client} close={() => setOverlay(null)} /></Boundary>}
