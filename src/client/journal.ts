@@ -81,7 +81,7 @@ export function validOp(o: any): o is Op {
     case "group.edit": return str(o.id, 64) && opt(o.name, name) && opt(o.color, int) && opt(o.collapsed, bool);
     case "group.delete": return str(o.id, 64);
     case "lost.dismiss": return int(o.id);
-    case "chat.order": return str(o.ws) && keys(o.keys) && o.keys.length <= MAX_OPS;
+    case "chat.order": return str(o.ws) && keys(o.keys) && o.keys.length <= 500; // one workspace's tabs; delta resends the whole shelf
     case "chat.pin": return str(o.key) && bool(o.on);
   }
   return false;
