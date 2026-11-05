@@ -17,7 +17,7 @@ import { delta, validOps } from "../client/journal.ts";
 import { type AgentKind, type Method, REMOTE_METHODS, VERSION } from "../protocol.ts";
 import { createTickets, trackersView } from "../tickets.ts";
 import { node, openDevices, proxies, tailscale, whyNotServed } from "./devices.ts";
-import { needsOf, newVapid, PUSH_HOSTS, pusher, sendPush, SW } from "./push.ts";
+import { needsOf, PUSH_HOSTS, pusher, sendPush, SW, vapidKeys } from "./push.ts";
 import { nodeWhy } from "./remote-cli.ts";
 import { nodeState, sock, startNode, tailscaledFor } from "./tsnode.ts";
 import { type FromServe, PROTOCOL, REMOTE_OPS, REVOKED, type ToServe } from "./wire.ts";
@@ -125,8 +125,8 @@ export async function main() {
   };
 
   // Web Push (push.ts): every 10 s while a device is subscribed, each connected host's Needs you count.
-  let vapidKeys: { pub: string; priv: string } | undefined;
-  const vapid = () => (vapidKeys ??= devices.vapid(newVapid));
+  let vapidKeys_: { pub: string; priv: string } | undefined;
+  const vapid = () => (vapidKeys_ ??= vapidKeys());
   const tick = pusher(devices.subs, (sub, n) => sendPush(sub, n, vapid()), devices.unsubscribe);
   let polling = false;
   setInterval(async () => {

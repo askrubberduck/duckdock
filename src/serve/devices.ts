@@ -1,6 +1,6 @@
 // Paired devices of `serve --remote` (remote.ts), shared with `duckdock remote` (remote-cli.ts) through remote.db beside
-// the prefs: pairing codes, devices and their action journal, and their Web Push subscriptions with the VAPID key
-// (push.ts; kept here, so a move takes them along and a subscription stays valid). Codes and tokens are kept as sha256 only (both are
+// the prefs: pairing codes, devices and their action journal, and their Web Push subscriptions (push.ts; its VAPID key
+// is a duckdock secret). Codes and tokens are kept as sha256 only (both are
 // random, so no slow hash is needed); a token is shown once, to the device that paired.
 import { Database } from "bun:sqlite";
 import { chmodSync, mkdirSync } from "node:fs";
@@ -36,7 +36,6 @@ export function openDevices(dir = dirname(PREFS)) {
     db.run("CREATE TABLE IF NOT EXISTS actions (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, device TEXT NOT NULL, op TEXT NOT NULL, params TEXT NOT NULL, refused INTEGER NOT NULL)");
     db.run("CREATE INDEX IF NOT EXISTS actions_at ON actions (at)");
     db.run("CREATE TABLE IF NOT EXISTS push (device TEXT PRIMARY KEY, endpoint TEXT NOT NULL, p256dh TEXT NOT NULL, auth TEXT NOT NULL, lang TEXT NOT NULL)");
-    db.run("CREATE TABLE IF NOT EXISTS vapid (one INTEGER PRIMARY KEY CHECK (one = 1), pub TEXT NOT NULL, priv TEXT NOT NULL)");
   }).immediate();
 
   return {
@@ -70,14 +69,6 @@ export function openDevices(dir = dirname(PREFS)) {
     subscribe: (s: PushSub) => db.run("INSERT OR REPLACE INTO push SELECT ?1, ?2, ?3, ?4, ?5 WHERE EXISTS (SELECT 1 FROM devices WHERE id = ?1)", [s.device, s.endpoint, s.p256dh, s.auth, s.lang]).changes > 0,
     unsubscribe: (device: string) => void db.run("DELETE FROM push WHERE device = ?", [device]),
     subs: () => db.query<PushSub, []>("SELECT push.* FROM push JOIN devices ON devices.id = push.device").all(),
-    // The VAPID key pair (push.ts newVapid), made once: the first one kept wins.
-    vapid(make: () => { pub: string; priv: string }) {
-      const had = db.query<{ pub: string; priv: string }, []>("SELECT pub, priv FROM vapid").get();
-      if (had) return had;
-      const v = make();
-      db.run("INSERT OR IGNORE INTO vapid VALUES (1, ?, ?)", [v.pub, v.priv]);
-      return db.query<{ pub: string; priv: string }, []>("SELECT pub, priv FROM vapid").get()!;
-    },
     log(device: string, op: string, params: unknown, refused: boolean, now = Date.now()) {
       const kept = params && typeof params === "object"
         ? Object.fromEntries(Object.entries(params).filter(([k, v]) => KEPT.includes(k) && (typeof v === "number" || typeof v === "boolean" || (typeof v === "string" && v.length <= 200))))

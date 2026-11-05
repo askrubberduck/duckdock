@@ -1,9 +1,12 @@
 // Web Push from serve --remote (DD-53) to the paired devices that subscribed: a contentless push when the Needs you
 // count rises. It goes through the browser's push service (Apple's for an iOS Home Screen app), outside the tailnet,
 // so it carries the count and a fixed phrase only. Payload encryption RFC 8291 (aes128gcm), sender identity RFC 8292
-// (VAPID, its key pair in remote.db: devices.ts).
+// (VAPID, its key pair the duckdock secret VAPID_SECRET: hostd's secrets.json on the panel's machine, moved with it).
+import { mkdirSync } from "node:fs";
 import { createCipheriv, createECDH, createPrivateKey, generateKeyPairSync, hkdfSync, randomBytes, sign } from "node:crypto";
 import { needsHuman } from "../client/lane.ts";
+import { duckdockHome } from "../hostd/db.ts";
+import { secretStore } from "../hostd/settings.ts";
 import { langOf, tn } from "../i18n/index.ts";
 import type { HostState } from "../client/types.ts";
 import type { Result } from "../protocol.ts";
@@ -20,6 +23,19 @@ const hkdf = (ikm: Uint8Array, salt: Uint8Array, info: Uint8Array | string, n: n
 export function newVapid() {
   const jwk = generateKeyPairSync("ec", { namedCurve: "prime256v1" }).privateKey.export({ format: "jwk" });
   return { pub: b64u(Buffer.concat([Buffer.from([4]), Buffer.from(jwk.x!, "base64url"), Buffer.from(jwk.y!, "base64url")])), priv: JSON.stringify(jwk) };
+}
+
+export const VAPID_SECRET = "DUCKDOCK_PUSH_VAPID";
+const secrets = (home: string) => (mkdirSync(home, { recursive: true, mode: 0o700 }), secretStore(home));
+// The panel's VAPID pair ({pub, priv} as JSON), made once.
+export const vapidSecret = (home = duckdockHome()) => secrets(home).values()[VAPID_SECRET];
+export const keepVapid = (value: string, home = duckdockHome()) => void secrets(home).set({ name: VAPID_SECRET, value });
+export function vapidKeys(home = duckdockHome()): { pub: string; priv: string } {
+  const had = vapidSecret(home);
+  if (had) return JSON.parse(had);
+  const v = newVapid();
+  keepVapid(JSON.stringify(v), home);
+  return v;
 }
 
 // All a push says: the count and the phrase for it.
@@ -54,10 +70,14 @@ export const sendPush = (s: PushSub, n: number, v: { pub: string; priv: string }
   });
 
 // A host's share of Needs you, as the app's Factory counts it (factory.tsx's inbox: waiting items, pending decisions,
-// proposed lessons, lost admissions), with the gate's proposals and its chats waiting for an approval.
-export const needsOf = (r: Result<"factory.list">, h?: HostState) =>
-  r.items.filter((i) => needsHuman(i) || i.state === "proposed").length + r.decisions.filter((d) => d.pending).length + r.lessons.length
-  + Object.values(r.admission).filter((a) => a.lost).length + (h?.sessions.filter((s) => s.status === "needs-approval").length ?? 0);
+// proposed lessons, lost admissions), with the gate's proposals and its chats waiting for an approval. A waiting
+// item's own chats are that one entry: its question or approval is counted once.
+export function needsOf(r: Result<"factory.list">, h?: HostState) {
+  const items = r.items.filter((i) => needsHuman(i) || i.state === "proposed");
+  const theirs = new Set(items.filter(needsHuman).flatMap((i) => [i.session, i.inspector]).filter(Boolean));
+  return items.length + r.decisions.filter((d) => d.pending).length + r.lessons.length + Object.values(r.admission).filter((a) => a.lost).length
+    + (h?.sessions.filter((s) => s.status === "needs-approval" && !theirs.has(s.id)).length ?? 0);
+}
 
 // tick: each host's count that answered this time (one that did not keeps its last). A rise of the total makes every
 // subscribed device due; a due device gets the count as it is then, once its minute since the last is up; none while
