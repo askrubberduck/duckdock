@@ -729,9 +729,11 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     return v ? { run: v.run, round: v.round, sha: v.sha, pass: !!v.pass, criteria: JSON.parse(v.criteria), notes: v.notes, ts: v.ts } : undefined;
   };
   // The item as shown: its acceptor as the settings say now till it is delivered; agents' text redacted again.
+  // The user's To PR under way, by project/key: a repeat click gets the same call (push and gh pr create once).
+  const toPr = new Map<string, Promise<FactoryItem>>();
   const view = (r: Row): FactoryItem => {
     const i = toItem({ ...r, acceptor: r.state === "delivered" || r.state === "accepted" ? r.acceptor : acceptorOf(r) }, verdictOf(r), isDoc(r) ? resultOf(r) : null);
-    return { ...i, ...(i.asking && { asking: { ...i.asking, question: settings.redactStored(i.asking.question), ...(r.answer != null && { answered: true }) } }),
+    return { ...i, ...(toPr.has(`${r.project}/${r.key}`) && { busy: "pr" as const }), ...(i.asking && { asking: { ...i.asking, question: settings.redactStored(i.asking.question), ...(r.answer != null && { answered: true }) } }),
       ...(i.dispute && { dispute: { ...i.dispute, why: settings.redactStored(i.dispute.why), evidence: settings.redactStored(i.dispute.evidence) } }) };
   };
 
@@ -2203,23 +2205,33 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     async resolve(p: Params<"factory.resolve">): Promise<FactoryItem> {
       const r = must(p.project, typeof p.key === "string" ? p.key.toUpperCase() : "");
       if (p.to !== "queued" && p.to !== "dropped" && p.to !== "pr") throw new Error(`to must be "queued", "dropped" or "pr"`);
+      const k = `${r.project}/${r.key}`, going = toPr.get(k);
+      if (going) {
+        if (p.to === "pr") return going;
+        throw new Error(`${r.key} is going to PR`);
+      }
       // pr: only dropped (its PR taken over outside the line); merged and closed come from GitHub alone.
       if (r.state !== "waiting-human" && !(r.state === "pr" && p.to === "dropped")) throw new Error(`${r.key} is ${r.state}; only a waiting-human item is resolved, or a pr one dropped`);
       if (p.to === "pr") {
         // The artifacts as the claim's are judged (commits ahead, a clean tree); the verdict is the human's to override.
-        if (isDoc(r)) throw new Error(`${r.key} is a ${r.kind} item: its document goes to its acceptor, not to a PR`);
-        if (halted(r.project)) throw new Error(`the line of ${r.project} is halted: no PR is made`);
-        const w = r.workspace ? db.workspace(r.workspace) : null;
-        if (!w?.branch) throw new Error(`${r.key} has no workspace branch`);
-        const st = await sessions.workspaceStatus({ id: r.workspace });
-        if (!st.ahead) throw new Error(`${r.key} has no commits ahead of ${st.baseBranch ?? "the base branch"}`);
-        if (st.dirty) throw new Error(`${r.key} has ${st.dirty} uncommitted change(s)`);
-        if (must(r.project, r.key).state !== "waiting-human") throw new Error(`${r.key} moved meanwhile`);
-        set(r, { sha: st.head?.sha ?? null });
-        log(r, r.state, r.state, "to PR by the user");
-        const v = verdictOf(r);
-        await pr(r, v?.sha === r.sha ? v : undefined); // the inspector's table goes on the PR when it judged this HEAD
-        return view(must(r.project, r.key));
+        const v = (async () => {
+          if (isDoc(r)) throw new Error(`${r.key} is a ${r.kind} item: its document goes to its acceptor, not to a PR`);
+          if (halted(r.project)) throw new Error(`the line of ${r.project} is halted: no PR is made`);
+          const w = r.workspace ? db.workspace(r.workspace) : null;
+          if (!w?.branch) throw new Error(`${r.key} has no workspace branch`);
+          const st = await sessions.workspaceStatus({ id: r.workspace });
+          if (!st.ahead) throw new Error(`${r.key} has no commits ahead of ${st.baseBranch ?? "the base branch"}`);
+          if (st.dirty) throw new Error(`${r.key} has ${st.dirty} uncommitted change(s)`);
+          if (must(r.project, r.key).state !== "waiting-human") throw new Error(`${r.key} moved meanwhile`);
+          set(r, { sha: st.head?.sha ?? null });
+          log(r, r.state, r.state, "to PR by the user");
+          const verdict = verdictOf(r);
+          await pr(r, verdict?.sha === r.sha ? verdict : undefined); // the inspector's table goes on the PR when it judged this HEAD
+          toPr.delete(k); // done: the answer is not busy
+          return view(must(r.project, r.key));
+        })().finally(() => toPr.delete(k));
+        toPr.set(k, v);
+        return v;
       }
       move(r, p.to, "by the user", p.to === "queued" ? { attempts: 0, turns: 0, cost_usd: 0, stall: 0, wait_until: null, waits: 0, asks: 0, ...(!chat(r) && { session: null }) } : {});
       if (p.to === "queued") setTimeout(tick);

@@ -35,7 +35,7 @@ const when = (ms?: number) => (ms ? new Date(ms).toLocaleString(locale(), { mont
 // The needs-you bar's keys, by need (main.tsx binds them): the key, its word.
 export const NEED_KEYS: Record<Need, [string, string][]> = {
   asking: [["a", "factory.answer"]], dispute: [["k", "factory.keep"], ["x", "factory.dropCriterion"]], ask: [["c", "work.openChat"]],
-  delivered: [["a", "factory.accept"], ["r", "factory.reject"]], report: [["n", "factory.seen"]], waiting: [["q", "factory.requeue"], ["d", "factory.drop"]], watch: [["c", "work.openChat"]],
+  delivered: [["a", "factory.accept"], ["r", "factory.reject"]], report: [["n", "factory.seen"]], waiting: [["q", "factory.requeue"], ["d", "factory.drop"]], watch: [["c", "work.openChat"]], busy: [],
 };
 
 export function laneLines(d: LaneData, cols: number): Line[] {

@@ -63,7 +63,7 @@ export function LanePin({ pin, open }: { pin: Pin; open: () => void }) {
       <span className="grow" />
       {pin.need && <>
         <span className="need">{t("lane.needs", { what: needText(pin.need) })}</span>
-        {pin.need.k !== "watch" && <button className="sm primary" onClick={(e) => (e.stopPropagation(), focusAnswer())}>{t("lane.answer")}</button>}
+        {pin.need.k !== "watch" && pin.need.k !== "busy" && <button className="sm primary" onClick={(e) => (e.stopPropagation(), focusAnswer())}>{t("lane.answer")}</button>}
       </>}
     </div>
   );
@@ -132,26 +132,27 @@ export function EventCard({ c }: { c: Card }) {
 // question's, the dispute's, else the asking card with the document or the park's why. compact (the Ticket tab): the
 // asking card alone, its head and answer.
 export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
-  const [text, setText] = useState("");
+  const [text, setText] = useState(""), [busy, setBusy] = useState(false);
   const i = lane.item, n = lane.pin.need;
   if (!i || !n || n.k === "ask" || n.k === "watch") return null; // ask: the chat's own question card answers it
   const note: Record<string, string> = text.trim() ? { note: text } : {};
-  const fire: Act = (m, p) => lane.act(m, p).catch(() => {}); // a button's: its refusal is said already
+  // a button's: one call at a time, the others off meanwhile; its refusal is said already
+  const fire: Act = (m, p) => (setBusy(true), lane.act(m, p).catch(() => {}).finally(() => setBusy(false)));
   const field = (label: string) => <input aria-label={label} placeholder={label} value={text} onChange={(e) => setText(e.target.value)} />;
   const foot = <>
         {n.k === "resolve" && <>
-          {i.kind === "code" && i.workspace && <button className="sm primary" onClick={() => fire("factory.resolve", { to: "pr" })}>{t("factory.toPr")}</button>}
-          <button className={i.kind === "code" ? "sm" : "sm primary"} onClick={() => fire("factory.resolve", { to: "queued" })}>{t("factory.requeue")}</button>
-          <button className="sm" onClick={() => fire("factory.resolve", { to: "dropped" })}>{t("factory.drop")}</button>
+          {i.kind === "code" && i.workspace && <button disabled={busy} className="sm primary" onClick={() => fire("factory.resolve", { to: "pr" })}>{t("factory.toPr")}</button>}
+          <button disabled={busy} className={i.kind === "code" ? "sm" : "sm primary"} onClick={() => fire("factory.resolve", { to: "queued" })}>{t("factory.requeue")}</button>
+          <button disabled={busy} className="sm" onClick={() => fire("factory.resolve", { to: "dropped" })}>{t("factory.drop")}</button>
         </>}
-        {n.k === "answer" && compact && <>{field(t("factory.answerField"))}<button className="sm primary" disabled={!text.trim()} onClick={() => fire("factory.answer", { text })}>{t("factory.answer")}</button></>}
+        {n.k === "answer" && compact && <>{field(t("factory.answerField"))}<button className="sm primary" disabled={busy || !text.trim()} onClick={() => fire("factory.answer", { text })}>{t("factory.answer")}</button></>}
         {n.k === "dispute" && <>{field(t("factory.disputeNote"))}
-          <button className="sm primary" onClick={() => fire("factory.dispute", { verdict: "keep", ...note })}>{t("factory.keep")}</button>
-          <button className="sm" onClick={() => fire("factory.dispute", { verdict: "drop", ...note })}>{t("factory.dropCriterion")}</button></>}
+          <button disabled={busy} className="sm primary" onClick={() => fire("factory.dispute", { verdict: "keep", ...note })}>{t("factory.keep")}</button>
+          <button disabled={busy} className="sm" onClick={() => fire("factory.dispute", { verdict: "drop", ...note })}>{t("factory.dropCriterion")}</button></>}
         {n.k === "accept" && <>{field(t("factory.rejectNote"))}
-          <button className="sm primary" onClick={() => fire("factory.accept", { verdict: "accept", ...note })}>{t("factory.accept")}</button>
-          <button className="sm" onClick={() => fire("factory.accept", { verdict: "reject", ...note })}>{t("factory.reject")}</button></>}
-        {n.k === "seen" && <button className="sm primary" onClick={() => fire("factory.accept", { verdict: "seen" })}>{t("factory.seen")}</button>}
+          <button disabled={busy} className="sm primary" onClick={() => fire("factory.accept", { verdict: "accept", ...note })}>{t("factory.accept")}</button>
+          <button disabled={busy} className="sm" onClick={() => fire("factory.accept", { verdict: "reject", ...note })}>{t("factory.reject")}</button></>}
+        {n.k === "seen" && <button disabled={busy} className="sm primary" onClick={() => fire("factory.accept", { verdict: "seen" })}>{t("factory.seen")}</button>}
   </>;
   return (
     <div className={`lane-need${compact ? " compact" : ""}`} data-need={n.k}>

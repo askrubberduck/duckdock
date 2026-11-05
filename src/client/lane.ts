@@ -114,9 +114,9 @@ const STAGE_OF: Record<FactoryState, Stage> = {
 const at = (s: Stage) => STAGES.indexOf(s);
 
 // The item's needs-you, one at a time: the one the human answers first.
-export type Need = "asking" | "dispute" | "ask" | "delivered" | "report" | "waiting" | "watch";
+export type Need = "asking" | "dispute" | "ask" | "delivered" | "report" | "waiting" | "watch" | "busy"; // busy: the user's To PR under way
 export const needOf = (i: FactoryItem): Need | undefined =>
-  i.asking?.to === "human" && !i.asking.product ? "asking" : i.dispute && !i.dispute.product ? "dispute" : i.ask ? "ask"
+  i.busy ? "busy" : i.asking?.to === "human" && !i.asking.product ? "asking" : i.dispute && !i.dispute.product ? "dispute" : i.ask ? "ask"
   : i.state === "delivered" && i.acceptor === "human" ? "delivered" : i.report ? "report" : i.state === "waiting-human" ? "waiting" : i.watch ? "watch" : undefined;
 
 // A criterion of the ticket (its Acceptance criteria) with the latest inspection's answer; then the line's own (its

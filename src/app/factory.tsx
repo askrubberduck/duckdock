@@ -104,6 +104,13 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, openTic
     return () => void ((live = false), clearTimeout(timer));
   }, [tick, up.join()]);
   const act = (p: Promise<unknown>) => p.then(() => (setErr(""), setTick((n) => n + 1)), (e) => setErr(msg(e)));
+  // A waiting item's To PR (a push and gh pr create): its buttons give way to a progress line till the call is back;
+  // hostd's busy says the same to every other client.
+  const [going, setGoing] = useState("");
+  const resolve = (host: string, k: string, project: string, key: string, to: "queued" | "pr" | "dropped") => {
+    if (to === "pr") setGoing(k); // requeue and drop are quick; their refusal while a PR is made is said
+    return act(client.call(host, "factory.resolve", { project, key, to })).finally(() => setGoing((g) => (g === k ? "" : g)));
+  };
 
   // A project shows while its line is set up, has items or is halted; its name from the host's list.
   const shown = Object.entries(lists).filter(([host]) => up.includes(host));
@@ -179,11 +186,11 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, openTic
         {i.ask && i.session && <QuestionCard key={`${i.session}/${i.ask.id}`} q={{ type: "question", id: i.ask.id, questions: i.ask.questions, session: i.session, seq: 0, ts: i.ask.ts }}
           answer={(answers) => act(client.call(p.host, "session.answer", { session: i.session!, id: i.ask!.id, answers }))} />}
         <div className="fac-acts">
-          {i.state === "waiting-human" && <>
-            <button className="sm primary" onClick={prim(() => act(client.call(p.host, "factory.resolve", { project: p.id, key: i.key, to: "queued" })))}>{t("factory.requeue")}</button>
-            {i.workspace && (i.kind === "code" || p.config?.kinds?.[i.kind]?.done === "commits") && <button className="sm" onClick={() => act(client.call(p.host, "factory.resolve", { project: p.id, key: i.key, to: "pr" }))}>{t("factory.toPr")}</button>}
-            <button className="sm" onClick={() => act(client.call(p.host, "factory.resolve", { project: p.id, key: i.key, to: "dropped" }))}>{t("factory.drop")}</button>
-          </>}
+          {i.state === "waiting-human" && (i.busy || going === k ? <span className="dim small">{t("page.need.busy")}</span> : <>
+            <button className="sm primary" onClick={prim(() => resolve(p.host, k, p.id, i.key, "queued"))}>{t("factory.requeue")}</button>
+            {i.workspace && (i.kind === "code" || p.config?.kinds?.[i.kind]?.done === "commits") && <button className="sm" onClick={() => resolve(p.host, k, p.id, i.key, "pr")}>{t("factory.toPr")}</button>}
+            <button className="sm" onClick={() => resolve(p.host, k, p.id, i.key, "dropped")}>{t("factory.drop")}</button>
+          </>)}
           {chat && <button className="sm" onClick={() => openChat(p.host, chat)}>{t("work.openChat")}</button>}
         </div>
       </>; } })),

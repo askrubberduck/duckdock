@@ -325,9 +325,12 @@ test("the user sends a waiting item to a PR over the line: only with commits ahe
   expect(ghCalls()).toEqual([]);
   await git(dir, ["add", "."]);
   await commit(dir, "more");
-  const done = await to();
-  expect([done.state, done.reason]).toEqual(["pr", "https://github.com/o/r/pull/7"]);
+  // a repeat click while the push runs is the same call: one log note, one gh pr create; others see it busy
+  const [done, again, mid] = await Promise.all([to(), to(), list()]);
+  expect(mid.items.find((x) => x.key === "ENG-23")!.busy).toBe("pr");
+  expect(again).toEqual(done);
+  expect([done.state, done.reason, done.busy]).toEqual(["pr", "https://github.com/o/r/pull/7", undefined]);
   expect(ghCalls()).toEqual(["pr create --draft --fill --head duckdock/eng-23"]);
-  expect((await list()).log.map((l) => l.reason)).toContain("to PR by the user");
+  expect((await list()).log.filter((l) => l.reason === "to PR by the user")).toHaveLength(1);
   await expect(to()).rejects.toThrow("ENG-23 is pr");
 });
