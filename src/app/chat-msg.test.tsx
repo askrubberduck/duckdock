@@ -86,3 +86,11 @@ test("lane cards: a fold of tools never spans a card", () => {
   expect(h.split("3 tools").length - 1).toBeGreaterThanOrEqual(1); // a b c fold before it, d e f g after it
   expect(h.indexOf("MERGED-CARD")).toBeLessThan(h.lastIndexOf("4 tools"));
 });
+
+test("lane cards: one after the turn ended goes after its footer; an approval row keeps its time once its call comes", () => {
+  const ended = withLane(evs({ type: "user", text: "go" }, { type: "turn_start", turn: 1 }, { type: "assistant_text", text: "done" }, { type: "turn_end", turn: 1, costUsd: 0.01 }), [card(5000, "MERGED-CARD")]);
+  expect(ended.indexOf("MERGED-CARD")).toBeGreaterThan(ended.indexOf('class="foot'));
+  const asked = withLane(evs({ type: "user", text: "go" }, { type: "turn_start", turn: 1 }, { type: "approval_request", id: "x", tool: "Bash", input: { command: "ls" } },
+    { type: "approval_resolved", id: "x", decision: "allow" }, { type: "tool_call", id: "x", name: "Bash", input: { command: "ls" } }), [card(3500, "MERGED-CARD")]);
+  expect(asked.indexOf("MERGED-CARD")).toBeGreaterThan(asked.indexOf("ls"));
+});

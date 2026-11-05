@@ -190,8 +190,8 @@ const lineAsk = (i: Item) => (i.k === "tool" && i.call && !i.result?.isError ? l
 const verdictCall = (i: Item) => (i.k === "tool" && i.call && !i.result?.isError ? verdictCallOf(i.call.name, i.call.input) : undefined);
 const disputeCall = (i: Item) => (i.k === "tool" && i.call && !i.result?.isError ? disputeCallOf(i.call.name, i.call.input) : undefined);
 
-// When an item happened: a group's first item, a tool's first event.
-const tsOf = (i: Item | Group): number => i.k === "group" ? tsOf(i.items[0]!) : i.k === "tool" ? (i.call ?? i.ask ?? i.result)?.ts ?? 0 : i.e.ts;
+// When an item happened: a group's first item, a tool row's earliest event (its approval may precede its call).
+const tsOf = (i: Item | Group): number => i.k === "group" ? tsOf(i.items[0]!) : i.k === "tool" ? Math.min(...[i.call, i.ask, i.result].flatMap((e) => (e ? [e.ts] : []))) : i.e.ts;
 // cuts: when lane cards came; a fold never spans one, so the card keeps its place among the tools.
 export function collapse(turn: Turn, cuts: number[] = []): (Item | Group)[] {
   const lastText = turn.items.findLast((i) => i.k === "text");
@@ -994,7 +994,8 @@ export function Chat({ k, events, agent, status, ws, dir, approve, strip, hidden
             const until = n === turns.length - 1 ? Infinity : turns[n + 1]!.turn.start;
             const node = (c: { key: string; node: ReactNode }) => <Fragment key={c.key}>{c.node}</Fragment>;
             const mine = (lane?.cards ?? []).filter((c) => Number.isFinite(c.ts) && c.ts >= turn.start && c.ts < until);
-            const at = shown.map(tsOf), cardsAt = (j: number) => mine.filter((c) => at.findIndex((x) => x > c.ts) === j).map(node); // -1: after the items
+            const ended = turn.end?.ts ?? Infinity, after = mine.filter((c) => c.ts >= ended).map(node); // after its footer
+            const at = shown.map(tsOf), cardsAt = (j: number) => mine.filter((c) => c.ts < ended && at.findIndex((x) => x > c.ts) === j).map(node); // -1: after the items
             const before = n === 0 ? lane?.cards.filter((c) => c.ts < turn.start).map(node) : null;
             const head = shown.findIndex((i) => i.k !== "user" && i.k !== "handoff" && i.k !== "switch" && i.k !== "shell" && i.k !== "msg");
             // A finished session.compact turn (only its "/compact" message): one line, no agent block.
@@ -1015,7 +1016,7 @@ export function Chat({ k, events, agent, status, ws, dir, approve, strip, hidden
                 ))}
                 {cardsAt(-1)}
                 <TurnFooter turn={turn} live={live} changes={changes} fork={fork} busy={busy} last={events.at(-1)?.seq ?? 0} retry={n === turns.length - 1 ? retry : undefined} />
-              </section></Fragment>
+              </section>{after}</Fragment>
             );
           })}
           {lane?.cards.filter((c) => !turns.length || !Number.isFinite(c.ts)).map((c) => <Fragment key={c.key}>{c.node}</Fragment>)}
