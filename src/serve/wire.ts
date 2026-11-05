@@ -20,7 +20,7 @@ export type SshHost = { raw: string; own: boolean; bin?: string };
 export const BUSY = { code: 4001, reason: "another duckdock window is connected to serve" };
 
 // `serve --remote` (remote.ts): a paired device's socket takes only these ops, and call only REMOTE_METHODS
-// (protocol.ts); anything else is answered {id, error: "refused: …"}, and frames without an id are dropped.
+// (protocol.ts); anything else is answered {id, error: "refused: …"}, and a frame without an id {type: "refused", op, error}.
 // serve --remote's socket: the device token rides in Sec-WebSocket-Protocol ("duckdock, <token>": a browser can set no
 // header); a revoked device's socket is closed with REVOKED, and ws.ts stops there.
 export const PROTOCOL = "duckdock";
@@ -82,6 +82,7 @@ export type ToServe =
 export type FromServe =
   | { id: number; result: unknown }
   | { id: number; error: string }
+  | { type: "refused"; op: string; error: string } // serve --remote: a frame without an id (pty.input/resize/close)
   | { type: "hosts"; hosts: HostState[] } // on connect and on every change
   | { type: "event"; host: string; event: SessionEvent }
   | Extract<ClientUpdate, { type: "script" | "scriptExit" | "output" | "pending" | "usage" | "notice" }>
