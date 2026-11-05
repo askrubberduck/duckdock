@@ -56,7 +56,7 @@ export function csp(origin: string | undefined, html = "") {
 }
 // Installable (DD-50): standalone, its icons served below; iOS reads the apple-touch-icon and the meta index.html gets.
 const ICONS: Record<string, string> = { "/icon-180.png": icon180, "/icon-192.png": icon192, "/icon-512.png": icon512 };
-const MANIFEST = JSON.stringify({ id: "/", name: "duckdock", short_name: "duckdock", start_url: "/", scope: "/", display: "standalone", background_color: "#000000", theme_color: "#000000",
+const MANIFEST = JSON.stringify({ id: "/", name: "duckdock", short_name: "duckdock", start_url: "/", scope: "/", display: "standalone", background_color: "#1C1C1E", theme_color: "#000000",
   icons: [{ src: "/icon-192.png", sizes: "192x192", type: "image/png" }, { src: "/icon-512.png", sizes: "512x512", type: "image/png" }] });
 const HEAD = '<link rel="manifest" href="/manifest.webmanifest" />\n<link rel="apple-touch-icon" href="/icon-180.png" />\n<meta name="apple-mobile-web-app-capable" content="yes" />\n<meta name="mobile-web-app-capable" content="yes" />\n<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />\n<meta name="apple-mobile-web-app-title" content="duckdock" />\n';
 
