@@ -131,7 +131,7 @@ test("6: a cycle at any depth is refused, through the tickets' links or a propos
   await reach("ENG-43", "queued");
   await why("ENG-42", "waits for ENG-43 (queued)");
   expect((await item("ENG-42")).blockedBy).toEqual(["ENG-43"]);
-  expect(made.map((x) => [x.title, x.body])).toEqual([["merge", "Kind: code\n\ndo merge\n\n## Acceptance criteria"], ["split", "Kind: code\n\ndo split\n\n## Acceptance criteria"]]);
+  expect(made.map((x) => [x.title, x.body])).toEqual([["merge", "Kind: code\n\ndo merge"], ["split", "Kind: code\n\ndo split"]]);
 }, 30_000);
 
 test("7: a waiting item holds no wip place: the project's next item starts", async () => {

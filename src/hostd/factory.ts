@@ -1563,9 +1563,9 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       return (set(r, { file: 0, reason: INTERRUPTED }), setTimeout(tick));
     }
     if (c.tracker !== false) set(r, { file: 2 });
-    // The ticket is its spec from now on (fresh): its kind's line and a criteria section, its blockers its links.
+    // The ticket is its spec from now on (fresh): its kind's line and its text as proposed, its blockers its links.
     const [title = "", ...rest] = r.prompt.split("\n\n"), from = r.spawned_from && !FP.test(r.spawned_from) ? [r.spawned_from] : [], text = rest.join("\n\n");
-    const body = [`Kind: ${r.kind}`, text, ...(acceptanceOf(text).length ? [] : ["## Acceptance criteria"])].filter(Boolean).join("\n\n");
+    const body = [`Kind: ${r.kind}`, text].filter(Boolean).join("\n\n"); // no criteria: no empty heading (E3 says what is missing)
     const after = (JSON.parse(r.blocked_by ?? "[]") as string[]).filter((k) => !FP.test(k)); // an FP-<n> has no ticket to link
     const out = c.tracker === false ? null : await fileTicket(r.project, [{ ref: "p", title, body, ...(from.length && { relates: from }), ...(after.length && { blockedBy: after }) }])
       .catch((e) => ({ created: [], error: String((e as Error)?.message ?? e) }));

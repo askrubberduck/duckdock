@@ -2,7 +2,7 @@
 // each missing fact holds the release with its reason on each included ticket; all met, the recipe runs once and the
 // tag it makes goes to the tickets. Scripted agents, a fake gh, a real origin.
 import { afterEach, expect, test } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { git } from "./git.ts";
 import { cleanup, fakeGh, line, temp, until } from "./hostd-harness.ts";
@@ -46,7 +46,7 @@ test("all facts met: the recipe runs once in the candidate's own worktree, and i
   expect(ran.length).toBe(1);
   expect(ran[0]).not.toBe(src); // its own worktree, gone after
   expect(existsSync(ran[0]!)).toBe(false);
-  expect((await list()).log.some((x) => x.reason === "released in v0.2.0 by rule")).toBe(true);
+  expect((await list()).log.some((x) => x.reason?.startsWith("released in v0.2.0"))).toBe(true); // by rule, or the tag scan (releaseOf) saw the tag first
 }, 30_000);
 
 test("no recipe: ready on the ticket once the facts hold; a failing test (R4) and a dirtying one (R3) hold it", async () => {
@@ -59,6 +59,27 @@ test("no recipe: ready on the ticket once the facts hold; a failing test (R4) an
   const three = await landed({ test: "true" });
   await three.shows(`ready at ${await three.head()}`);
 }, 60_000);
+
+test("R3: origin moves on past the candidate before its recipe: no recipe there; the new head is the candidate", async () => {
+  const marks = await temp();
+  const once = `[ -e ${marks}/pushed ] || { touch ${marks}/pushed && git -c user.name=t -c user.email=t@t commit -q --allow-empty -m later && git push -q origin HEAD:main; }`;
+  const { shows, sha, src } = await landed({ test: once, recipe: `git rev-parse HEAD >> ${marks}/ran && git tag v0.2.0` });
+  await shows("v0.2.0");
+  const later = (await git(src, ["rev-parse", "v0.2.0"])).trim();
+  expect(later).not.toBe(sha); // the head the test pushed, not the first candidate
+  expect(readFileSync(join(marks, "ran"), "utf8").trim().split("\n")).toEqual([later]);
+}, 30_000);
+
+test("R3: the candidate's tree dirty before the test (a checkout hook writes into it): held, the test never runs", async () => {
+  const marks = await temp(), hooks = await temp();
+  const { shows, src, head } = await landed({ test: `touch ${marks}/tested`, recipe: `touch ${marks}/ran` });
+  mkdirSync(hooks, { recursive: true });
+  writeFileSync(join(hooks, "post-checkout"), "#!/bin/sh\ntouch dirt\n");
+  chmodSync(join(hooks, "post-checkout"), 0o755);
+  await git(src, ["config", "core.hooksPath", hooks]); // every checkout of the repo's, the candidate's worktree too
+  await shows(`waits for R3 (the candidate's tree at ${await head()} is not clean)`);
+  expect([existsSync(join(marks, "tested")), existsSync(join(marks, "ran"))]).toEqual([false, false]);
+}, 30_000);
 
 test("signoff: waits for the human's sign-off on the candidate (R5), a wrong sha signs nothing", async () => {
   const { c, p, shows, head } = await landed({ test: "true", recipe: "git tag v0.2.0", signoff: true });
