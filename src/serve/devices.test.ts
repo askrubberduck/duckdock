@@ -1,9 +1,9 @@
 import { afterAll, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
-import { readFileSync } from "node:fs";
+import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CODE_MS, JOURNAL, openDevices } from "./devices.ts";
+import { CODE_MS, JOURNAL, openDevices, tailscale } from "./devices.ts";
 
 const dir = await mkdtemp(join(tmpdir(), "dd-devices-"));
 afterAll(() => rm(dir, { recursive: true, force: true }));
@@ -43,5 +43,20 @@ test("journal: 90 days or 10,000 rows, whichever is less; no message text", () =
     expect(j.actions(1)[0]!.params).toBe(JSON.stringify({ session: "s" }));
   } finally {
     JOURNAL.rows = rows;
+  }
+});
+
+test("tailscale: run as the CLI under launchd too (no TERM)", () => {
+  // The Mac app's binary starts the GUI without TERM or SHLVL; this one stands in for it.
+  writeFileSync(join(dir, "tailscale"), '#!/bin/sh\n[ -n "$TERM" ] && echo cli || echo gui\n');
+  chmodSync(join(dir, "tailscale"), 0o755);
+  const env = { PATH: process.env.PATH, TERM: process.env.TERM };
+  try {
+    process.env.PATH = `${dir}:${env.PATH}`;
+    delete process.env.TERM;
+    expect(tailscale("status").out).toBe("cli");
+  } finally {
+    process.env.PATH = env.PATH;
+    if (env.TERM !== undefined) process.env.TERM = env.TERM;
   }
 });

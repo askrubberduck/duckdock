@@ -81,7 +81,9 @@ export function tailscale(...args: string[]): { ok: boolean; out: string } {
   const bin = ["tailscale", "/Applications/Tailscale.app/Contents/MacOS/Tailscale"].find((b) => Bun.which(b, { PATH: process.env.PATH ?? "" }));
   if (!bin) return { ok: false, out: "tailscale not found" };
   // Synchronous on the callers' event loop (Settings › Devices, the TUI): a wedged tailscaled must not hold it.
-  const r = Bun.spawnSync([bin, ...args], { stdout: "pipe", stderr: "pipe", timeout: 3000 });
+  // The Mac app's binary is the CLI only with TERM or SHLVL set, else it tries to start the GUI and prints that it
+  // failed, exit 0: under launchd (the LaunchAgent) neither is.
+  const r = Bun.spawnSync([bin, ...args], { stdout: "pipe", stderr: "pipe", timeout: 3000, env: { ...process.env, TERM: process.env.TERM || "dumb" } });
   return { ok: r.exitCode === 0, out: `${r.stdout.toString()}${r.stderr.toString()}`.trim() };
 }
 // tailscale's answer: kept once it names both, else asked again at most every 5 s.
