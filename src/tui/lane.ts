@@ -6,6 +6,7 @@ import type { Card } from "../client/work.ts";
 import { spent } from "../client/look.ts";
 import type { FactoryItem, FactoryLog } from "../protocol.ts";
 import type { TicketView } from "../tickets.ts";
+import { cut } from "./keys.ts";
 
 export type Tone = "text" | "dim" | "ok" | "err" | "warn" | "accent";
 export type Seg = [string, Tone?];
@@ -73,10 +74,12 @@ export function laneLines(d: LaneData, cols: number): Line[] {
   if (v.comments.length) task.push([], [[`${t("ticket.comments").toUpperCase()} (${v.comments.length})`, "dim"]],
     ...v.comments.slice(-3).map((y): Line => [[` ${y.author} `, "dim"], [y.body.replace(/\s+/g, " ")]]));
 
+  const w = cols - 2, lw = Math.floor((w - 3) * 0.45), rw = cols < WIDE ? w : w - 3 - lw;
   const exec: Line[] = [[[t("page.execution").toUpperCase(), "dim"]]];
   const ahead = rail.filter((s) => s.mark === "f");
   for (const s of rail.filter((y) => y.mark !== "f")) {
-    const label = s.kind === "run" ? t("page.st.run", { n: s.run ?? 1 }) : s.kind === "ws" ? s.ws!.ws.branch ?? s.ws!.ws.name : t(`page.st.${s.kind}`);
+    // a long branch cut, not the line: its host and timestamp stay on it
+    const label = s.kind === "run" ? t("page.st.run", { n: s.run ?? 1 }) : s.kind === "ws" ? cut(s.ws!.ws.branch ?? s.ws!.ws.name, Math.max(10, rw - 30)) : t(`page.st.${s.kind}`);
     const detail = s.folded ? s.folded.map((y) => `${y.mark === "x" ? "✗" : "✓"} ${t(`page.st.${y.kind}`)}`).join(" · ")
       : s.kind === "run" && s.item ? spent(s.item.turns, s.item.costUsd, true)
       : s.kind === "inspect" && s.verdict ? t("page.verdict", { k: s.verdict.criteria.filter((y) => y.pass).length, n: s.verdict.criteria.length })
@@ -92,9 +95,8 @@ export function laneLines(d: LaneData, cols: number): Line[] {
   }
   exec.push(...ahead.map((s): Line => [MARK.f, [` ${t(`page.st.${s.kind}`)}`, "dim"]])); // one a line, as the stations behind
 
-  const w = cols - 2, out = [...head.map((l) => fit(l, w)), []];
+  const out = [...head.map((l) => fit(l, w)), []];
   if (cols < WIDE) return [...out, ...exec.map((l) => fit(l, w)), [], ...task.map((l) => fit(l, w))];
-  const lw = Math.floor((w - 3) * 0.45), rw = w - 3 - lw;
   for (let j = 0; j < Math.max(task.length, exec.length); j++) out.push([...fit(task[j] ?? [], lw, true), ["   "], ...fit(exec[j] ?? [], rw)]);
   return out;
 }

@@ -7,6 +7,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { createMockClient, mockTickets } from "../client/mock.ts";
 import { state } from "../client/store.ts";
 import { all } from "./factory-harness.tsx";
+import { LONG_BRANCH, stretch, stretchView } from "./layout-harness.ts";
 import { Work } from "./work.tsx";
 
 (globalThis as any).document ??= { addEventListener() {}, removeEventListener() {} };
@@ -37,13 +38,18 @@ export async function host(render: () => ReactNode) {
   return { el: tree, find: (f: (e: ReactElement<any>) => boolean) => all(tree()).filter(f), settle, done: () => r.renderer.destroy() };
 }
 
-export async function board(item?: string) {
-  const mock = createMockClient();
-  state.hosts = mock.hosts();
-  state.prs.set("local/p1", await mock.call("local", "pr.list", { project: "p1" }));
-  const listed = await mockTickets().list();
+// long: the layout fixtures in every piece of the mock's data the board reads (layout-harness.ts stretch)
+export async function board(item?: string, long = false) {
+  const mock = createMockClient(), f = long ? stretch : <T,>(x: T) => x;
+  const call = async (h: string, m: string, p: object) => f(await mock.call(h as never, m as never, p as never));
+  state.hosts = f(mock.hosts());
+  // the long branch's station with its timestamp, to see it stay beside the ellipsized name
+  if (long) for (const h of state.hosts) for (const w of h.workspaces) if (w.branch === LONG_BRANCH) w.createdAt = Date.now() - 3_600_000;
+  state.prs.set("local/p1", await call("local", "pr.list", { project: "p1" }));
+  const listed = f(await mockTickets().list());
   for (const h of state.hosts) for (const p of h.projects) if (p.origin) state.tickets.set(p.origin, listed);
-  const client = { tickets: { config: async () => ({ repos: {} }), view: mockTickets().view }, call: mock.call } as never;
+  const view = async (k: string) => (long ? stretchView : f)(await mockTickets().view(k));
+  const client = { tickets: { config: async () => ({ repos: {} }), view }, call } as never;
   let open = item;
   return host(() => Work({ client, item: open, setItem: (k) => void (open = k), close() {}, openChat() {}, start() {}, factory() {},
     archive: async () => {}, menu: { on: () => ({}), dots: () => null, at() {} } }));

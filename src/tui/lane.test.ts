@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
+import { locale } from "../i18n/index.ts";
 import { laneLines, type LaneData, type Line } from "./lane.ts";
-import { item, log, view } from "../client/lane-fixture.ts";
+import { item, log, tk, view } from "../client/lane-fixture.ts";
 
 const text = (l: Line) => l.map(([s]) => s).join("");
 const data = (o: Partial<LaneData> = {}): LaneData => ({ v: view, c: { key: "DD-29", workspaces: [], prs: [] }, i: item(), log, kids: () => undefined, cost: 3.4, ...o });
@@ -40,4 +41,15 @@ test("under 100 columns the rail comes first, then the task; at 100 and over, si
   const wide = laneLines(data(), 140).map(text), row = wide.find((l) => l.startsWith("TASK"))!;
   expect(row).toContain("EXECUTION");
   expect(wide.every((l) => l.length <= 138)).toBe(true);
+});
+
+// DD-70's fixtures: a 200-char unbreakable title (the ticket's and a subtask's) and a 120-char branch, at 80 columns
+test("a long title and branch at 80 columns: every line within the screen, the branch cut before its timestamp", () => {
+  const title = "Unbreakable".repeat(19).slice(0, 200), branch = `dd-29_${"b".repeat(114)}`, at = Date.UTC(2026, 10, 3, 12, 0);
+  const ws = { host: { name: "local" }, ws: { id: "w", name: "w", branch, createdAt: at }, sessions: [] } as never;
+  const ls = laneLines(data({ v: { ...view, ticket: { ...view.ticket, title }, children: [tk("DD-41", title, "In Progress", "started")] }, c: { key: "DD-29", workspaces: [ws], prs: [] } }), 80).map(text);
+  expect(ls.filter((l) => l.length > 78)).toEqual([]);
+  const row = ls.find((l) => l.includes("dd-29_bbb"))!;
+  expect(row).toContain("…");
+  expect(row).toContain(new Date(at).toLocaleString(locale(), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }));
 });
