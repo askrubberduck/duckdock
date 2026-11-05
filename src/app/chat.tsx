@@ -714,7 +714,7 @@ function ReviewCard({ v, link }: { v: Review; link?: Link }) {
           {f.state === "open" ? "●" : f.state === "fixed" ? "✓" : "–"} <button className="link" onClick={() => act?.open(f.file)}>{f.file}:{f.line}</button> {f.text}
           {f.state === "fixed" && <span> · {t("review.fixed", { sha: (f.sha ?? "").slice(0, 7) })}</span>}
           {f.state === "dismissed" && <span> · {t("review.dismissed", { reason: f.reason ?? "" })}</span>}
-          {f.state === "open" && act && asking !== f.id && <> <button className="sm" disabled={off} onClick={() => (setAsking(f.id), setReason(""))}>{t("review.dismiss")}</button></>}
+          {f.state === "open" && act && !isRemote && asking !== f.id && <> <button className="sm" disabled={off} onClick={() => (setAsking(f.id), setReason(""))}>{t("review.dismiss")}</button></>}
           {asking === f.id && act && (
             <form className="review-why" onSubmit={(e) => (e.preventDefault(), reason.trim() && void act.dismiss(f.id, reason.trim()).then(() => setAsking(null)))}>
               <input autoFocus value={reason} aria-label={t("review.reason")} placeholder={t("review.reason")} onChange={(e) => setReason(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setAsking(null)} />
@@ -732,8 +732,10 @@ function ReviewCard({ v, link }: { v: Review; link?: Link }) {
 }
 // How an event's part not shown opens (main.tsx: session.dump, then the host's pager in a terminal tab).
 export const OpenEvent = createContext<((seq: number) => void) | undefined>(undefined);
+// open: in the host's pager, a terminal tab (none on a paired device: only that the part is not shown).
 export const Omitted = ({ evs, open }: { evs: SessionEvent[]; open?: (seq: number) => void }) =>
-  evs.map((e) => <button key={e.seq} className="link small omitted" onClick={() => open?.(e.seq)}>{t("ev.omitted", { what: e.omitted! })}</button>);
+  evs.map((e) => open ? <button key={e.seq} className="link small omitted" onClick={() => open(e.seq)}>{t("ev.omitted", { what: e.omitted! })}</button>
+    : <span key={e.seq} className="dim small omitted">{t("ev.notShown", { what: e.omitted! })}</span>);
 // An item, then a line for each of its events with a part not shown. pending, approve, link: a turn's own items only
 // (a group's or an agent's steps are never asked about, nor a handoff).
 function ItemView(p: Parameters<typeof ItemBody>[0]) {

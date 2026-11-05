@@ -4,7 +4,7 @@ import type { AgentEvent, SessionEvent } from "../protocol.ts";
 import { fmtDuration, state } from "../client/store.ts";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
-import { ApprovalStrip, Chat, clock, Deliver, collapse, duration, groupTurns, Omitted, retryOf, runningTool, type Tool } from "./chat.tsx";
+import { ApprovalStrip, Chat, clock, OpenEvent, Deliver, collapse, duration, groupTurns, Omitted, retryOf, runningTool, type Tool } from "./chat.tsx";
 import { askChanges, askNetwork } from "../client/tools.ts";
 import { fmtTime } from "../client/look.ts";
 
@@ -357,11 +357,14 @@ test("a step or message with a part not shown has a line to open it, which opens
     { type: "assistant_text", text: "[text too large to show]" },
     { type: "turn_end", turn: 1 },
   ).map((e) => (e.seq === 3 ? { ...e, omitted: "patch (6.0 MB)" } : e.seq === 4 ? { ...e, omitted: "text (5.1 MB)" } : e));
-  const html = renderToString(createElement(Chat, {
+  const chat = createElement(Chat, {
     k: "h/s", agent: "claude", status: "idle", ws: "w", dir: "/w", approve: () => {}, changes: () => {}, link: () => ({ title: "" }), image: () => new Promise<never>(() => {}), events,
-  })).replace(/<!-- -->/g, "");
+  });
+  const html = renderToString(createElement(OpenEvent.Provider, { value: () => {} }, chat)).replace(/<!-- -->/g, ""); // main.tsx's: the host's pager
   expect(html).toMatch(/<\/details><button class="link small omitted">⋯ patch \(6\.0 MB\) not shown — open<\/button>/);
   expect(html).toContain("⋯ text (5.1 MB) not shown — open");
+  // none (a paired device: no terminal to page it in): only that it is not shown
+  expect(renderToString(chat).replace(/<!-- -->/g, "")).toContain('<span class="dim small omitted">⋯ patch (6.0 MB) not shown</span>');
   const opened: number[] = [];
   const [b] = Omitted({ evs: [events[2]!], open: (seq) => opened.push(seq) }) as { props: { onClick: () => void } }[];
   b!.props.onClick();

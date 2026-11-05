@@ -1068,7 +1068,7 @@ function App({ client }: { client: Client }) {
   const groupMenu = (g: Group): MenuItems => {
     const on = everywhere(state.hosts, g).on, missing = state.hosts.filter((h) => h.connected && !on.some((x) => x.h.name === h.name));
     const add = { label: t("side.addToHost"), disabled: isRemote || !missing.length, sub: missing.map((h) => ({ label: h.name, act: () => addTo(g, h.name) })) };
-    const rename = { label: t("menu.rename"), disabled: !g.on.some((x) => x.h.connected), act: () => setRenaming(`p${g.key}`) };
+    const rename = { label: t("menu.rename"), disabled: isRemote || !g.on.some((x) => x.h.connected), act: () => setRenaming(`p${g.key}`) };
     if (g.on.length === 1) {
       const items = projectMenu(g.on[0]!.h, g.on[0]!.p), i = items.indexOf(null);
       return [...items.slice(0, i), add, rename, ...items.slice(i)]; // with the new workspace items
@@ -1211,7 +1211,7 @@ function App({ client }: { client: Client }) {
     });
     const found = find(q), now = Date.now();
     return [
-      ...(q.startsWith("/") || q.startsWith("~") ? [{ id: "addAt", group: t("pal.actions"), label: t("pal.addAt", { path: q, host: curHost }), keywords: "", run: () => addProject(curHost, q) }] : []),
+      ...(!isRemote && (q.startsWith("/") || q.startsWith("~")) ? [{ id: "addAt", group: t("pal.actions"), label: t("pal.addAt", { path: q, host: curHost }), keywords: "", run: () => addProject(curHost, q) }] : []),
       ...prefs().recent.flatMap((k) => wss.filter((x) => key(x.h.name, x.w.id) === k)).map(wsItem(t("pal.recent"))),
       // find's order: best match, then most recent.
       ...found.flatMap((x) => (x.session ? [{
@@ -1226,7 +1226,7 @@ function App({ client }: { client: Client }) {
       // Open PRs: one in this workspace's stack switches here, one some workspace has opens it, else a new one.
       ...state.hosts.flatMap((h) => (h.connected ? h.projects : []).flatMap((p) => prsOf(h.name, p.id).filter((x) => x.state === "open").map((x) => {
         const w = h.workspaces.find((w) => w.projectId === p.id && !w.archivedAt && prOf([x], w.branch, w.createdAt));
-        const sw = !w && wsRow?.host.name === h.name && curStack?.includes(x);
+        const sw = !w && !isRemote && wsRow?.host.name === h.name && curStack?.includes(x); // workspace.switch: not from a paired device
         return {
           id: `pr${h.name}/${p.id}#${x.number}`, group: t("pal.prs"), label: `#${x.number} ${x.title}`,
           hint: `${p.name} · ${x.head} · ${w ? t("pal.prOpen", { name: wsLabel(w) }) : sw ? t("pal.prSwitch") : t("pal.prCreate")}`,
@@ -1237,9 +1237,10 @@ function App({ client }: { client: Client }) {
       ...cmds.filter((c) => !c.off && c.id !== "palette" && (q || c.id !== "labs")).map((c) => ({ id: c.id, group: t("pal.actions"), label: c.label, kbd: kbd(c.key) ?? c.bare, keywords: c.keywords, run: c.run })),
       ...state.hosts.flatMap((h) => h.projects.flatMap((p) => [
         ...(canAddWs(h, p) && h.connected ? [{ id: `nw${h.name}/${p.id}`, label: t("pal.newWsIn", { name: p.name }), hint: h.name, run: () => quickWs(h.name, p) }] : []),
-        { id: `ps${h.name}/${p.id}`, label: t("pal.projectSettings", { name: p.name }), hint: h.name, run: () => projectSettings(h.name, p) },
+        ...(isRemote ? [] : [{ id: `ps${h.name}/${p.id}`, label: t("pal.projectSettings", { name: p.name }), hint: h.name, run: () => projectSettings(h.name, p) }]),
       ]).map((x) => ({ ...x, group: t("pal.projects"), keywords: h.name }))),
-      ...state.hosts.flatMap((h) => [
+      // a paired device: no hosts' actions (projects, settings, logins: a terminal)
+      ...(isRemote ? [] : state.hosts).flatMap((h) => [
         ...(h.connected ? [{ id: `ap${h.name}`, label: t("pal.addProjectOn", { host: h.name }), run: () => addProject(h.name) }] : []),
         { id: `hs${h.name}`, label: t("pal.hostSettings", { host: h.name }), run: () => settings("agents", { host: h.name }) },
         ...(h.connected ? loginsOf(h).map(({ a, device }) => ({ id: `${device ? "ld" : "li"}${h.name}${a}`, label: device ? t("pal.loginDevice", { host: h.name }) : t("pal.login", { agent: loginName(a), host: h.name }), run: () => login(h.name, a, device) })) : []),
@@ -1408,7 +1409,7 @@ function App({ client }: { client: Client }) {
           </div>
         ) : cur ? (
           <Boundary key={cur.key}>
-            <HostDown.Provider value={hostDown}><LinkHost.Provider value={cur.host.name}><OpenEvent.Provider value={(seq) => void run(openEvent(seq))}><ReviewAct.Provider value={{ open: (path) => showChanges(path), dismiss: (finding, reason) => run(call(cur.host.name, "workspace.review_dismiss", { session: cur.session.id, finding, reason })) }}><Deliver.Provider value={{ keyed: held?.id, act: (id, deliver) => void run(call(cur.host.name, "session.deliver", { session: cur.session.id, id, deliver })) }}><Chat key={cur.key} k={cur.key} lane={lane ? laneFeed(lane, events) : undefined} events={events} agent={cur.session.agent} status={cur.session.status} ws={wsLabel(wsRow!.ws)} dir={tilde(cur.host.name, cur.session.workspace.dir)} approve={answer} changes={() => showChanges()}
+            <HostDown.Provider value={hostDown}><LinkHost.Provider value={cur.host.name}><OpenEvent.Provider value={isRemote ? undefined : (seq) => void run(openEvent(seq))}><ReviewAct.Provider value={{ open: (path) => showChanges(path), dismiss: (finding, reason) => run(call(cur.host.name, "workspace.review_dismiss", { session: cur.session.id, finding, reason })) }}><Deliver.Provider value={{ keyed: held?.id, act: (id, deliver) => void run(call(cur.host.name, "session.deliver", { session: cur.session.id, id, deliver })) }}><Chat key={cur.key} k={cur.key} lane={lane ? laneFeed(lane, events) : undefined} events={events} agent={cur.session.agent} status={cur.session.status} ws={wsLabel(wsRow!.ws)} dir={tilde(cur.host.name, cur.session.workspace.dir)} approve={answer} changes={() => showChanges()}
               link={chatLink} from={cur.session.handoffFrom} fork={isRemote ? undefined : forkAt(cur)} retry={retry || undefined} image={(id) => call(cur.host.name, "session.image", { session: cur.session.id, id })} strip={pending?.id} hidden={!!overlay && overlay.k !== "usage"}
               asking={cur.session.asking} answerAsk={(text) => { // the card's the call itself (refused: its text stays), the error shown aside
                 const a = cur.session.asking ? call(cur.host.name, "factory.answer", { project: cur.session.asking.project, key: cur.session.asking.key, text }) : Promise.reject(new Error(t("factory.answerGone")));
@@ -1475,7 +1476,7 @@ function App({ client }: { client: Client }) {
           refresh={() => (setTick((n) => n + 1), project?.git && loadPrs(client, wsRow.host.name, project.id, true))}
           pr={{
             list: prList, others: wsRow.host.workspaces.filter((w) => w.projectId === wsRow.ws.projectId),
-            switchTo: (x) => run(switchPr(wsRow.host, wsRow.ws, x)), jump: (w) => pickWs(wsRow.host.name, w.id), archive: () => archiveWs(wsRow.host, wsRow.ws),
+            switchTo: isRemote ? undefined : (x) => run(switchPr(wsRow.host, wsRow.ws, x)), jump: (w) => pickWs(wsRow.host.name, w.id), archive: () => archiveWs(wsRow.host, wsRow.ws),
             fix: cur && wsRow.host.connected ? (text) => call(cur.host.name, "session.send", { session: cur.session.id, text }) : undefined,
           }}
           ticket={curTicket && tl && !tl.unset ? { key: curTicket, view: () => client.tickets.view(curTicket, project?.origin ?? undefined) } : undefined}

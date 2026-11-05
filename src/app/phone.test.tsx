@@ -1,6 +1,6 @@
 // The phone (DD-50) at 390 px, a screen group per test: the tab bar, Work, the ticket page, the factory, chats,
 // settings and pairing; the remote surface (asRemote) never renders what serve --remote refuses. As work.test: hooks in
-// OpenTUI's test renderer, the tree read and pressed without a DOM.
+// OpenTUI's test renderer, the tree read and pressed without a DOM. The layout itself, in a browser: phone-layout.test.
 import { afterEach, expect, test } from "bun:test";
 import { testRender } from "@opentui/react/test-utils";
 import { act, createElement, isValidElement, useState, type ReactElement, type ReactNode } from "react";
@@ -9,6 +9,7 @@ import { createMockClient, mockTickets } from "../client/mock.ts";
 import { state } from "../client/store.ts";
 import { t } from "../i18n/index.ts";
 import { all, mount } from "./factory-harness.tsx";
+import { board, host, html, text, width } from "./phone-harness.tsx";
 import { Dock, Side } from "./dock.tsx";
 import { Pair } from "./pair.tsx";
 import { isPhone, PhoneTabs } from "./phone.tsx";
@@ -16,37 +17,10 @@ import { Settings } from "./settings.tsx";
 import { Sidebar } from "./side.tsx";
 import { asRemote } from "./tauri.ts";
 import { Work } from "./work.tsx";
-import { ApprovalStrip, QuestionCard } from "./chat.tsx";
-import { readFileSync } from "node:fs";
+import { ApprovalStrip, Omitted, QuestionCard } from "./chat.tsx";
+import { fileItems } from "./changes.tsx";
 
-(globalThis as any).document ??= { addEventListener() {}, removeEventListener() {} };
-const width = (w: number) => void ((globalThis as any).innerWidth = w);
 afterEach(() => (width(1280), asRemote(false)));
-const text = (n: ReactNode): string => (typeof n === "string" || typeof n === "number" ? String(n) : Array.isArray(n) ? n.map(text).join("") : isValidElement(n) ? text((n.props as any).children) : "");
-const html = (e: ReactNode) => renderToStaticMarkup(e as ReactElement);
-
-// A component's hooks under a Host; its tree kept to read. A component it returns (Work's item page) runs as one.
-function Probe({ f, p }: { f: (p: object) => ReactNode; p: object }) {
-  kept = f(p);
-  return <text>page</text>;
-}
-let kept: ReactNode;
-async function host(render: () => ReactNode) {
-  let el: ReactNode, redraw = () => {};
-  function Host() {
-    const [, bump] = useState(0);
-    redraw = () => bump((n) => n + 1);
-    const r = render();
-    if (isValidElement(r) && typeof r.type === "function") return (el = null), <Probe f={r.type as never} p={r.props as object} />;
-    el = r;
-    return <text>x</text>;
-  }
-  const tree = () => el ?? kept;
-  const r = await testRender(<Host />, { width: 20, height: 2 });
-  const settle = () => act(async () => { await Bun.sleep(60); redraw(); await r.renderOnce(); });
-  await settle();
-  return { el: tree, find: (f: (e: ReactElement<any>) => boolean) => all(tree()).filter(f), settle, done: () => r.renderer.destroy() };
-}
 
 test("the tab bar: under 600 px; Needs you first with its count, the factory's two only with its lab", () => {
   width(390);
@@ -63,17 +37,6 @@ test("the tab bar: under 600 px; Needs you first with its count, the factory's t
   expect(all(PhoneTabs({ on: "chats", go() {}, needs: 0, factory: false })).filter((e) => e.type === "button").map((b) => text(b.props.children)))
     .toEqual([t("phone.tab.work"), t("phone.tab.chats")]);
 });
-
-async function board(item?: string) {
-  const mock = createMockClient();
-  state.hosts = mock.hosts();
-  state.prs.set("local/p1", await mock.call("local", "pr.list", { project: "p1" }));
-  const listed = await mockTickets().list();
-  for (const h of state.hosts) for (const p of h.projects) if (p.origin) state.tickets.set(p.origin, listed);
-  const client = { tickets: { config: async () => ({ repos: {} }), view: mockTickets().view }, call: mock.call } as never;
-  let open = item;
-  return host(() => Work({ client, item: open, setItem: (k) => void (open = k), close() {}, openChat() {}, start() {}, factory() {} }));
-}
 
 test("Work at 390 px: the columns become chips, Needs you first; one column at a time; the desktop keeps its five", async () => {
   width(390);
@@ -230,20 +193,13 @@ test("a chat's approval, plan and question at 390 px on a paired phone: their an
   for (const x of ["Which build?", "debug", "release"]) expect(q).toContain(x);
 });
 
-// No layout engine here: the phone's stylesheet is held to what the screens above need under 600 px (each verified in a
-// browser at 390x844 when written): one column, tables as cards, two-pane views stacked, the tab bar's room.
-test("style.css under 600 px: the screens reflow to one column", () => {
-  const css = readFileSync(new URL("./style.css", import.meta.url), "utf8");
-  const phone = css.slice(css.indexOf("@media (max-width: 599px)"));
-  for (const rule of [
-    ".app.phone.pane-main > .side, .app.phone.on-work > .side, .app.phone.pane-list:not(.on-work) > .main { display: none; }",
-    ".work .board { display: block;",
-    "table.fac-q, .fac-q tbody { display: block; }",
-    ".fac-q colgroup, .fac-q thead { display: none; }",
-    ".fac-inbox, .fac-gatev, .fac-gatev.rail, .fac-jr { grid-template-columns: minmax(0, 1fr);",
-    ".settings-screen { flex-direction: column;",
-    ".app { height: calc(100dvh - var(--tabbar-h));",
-    "textarea, input, select { font-size: 16px !important; }",
-  ]) expect(phone).toContain(rule);
-  expect(css.indexOf("@media (max-width: 599px)")).toBeGreaterThan(0);
+test("a paired device: an event's part not shown says so, with no open (session.dump, a terminal); a file has no editor or discard", () => {
+  const e = { type: "assistant_text", text: "x", omitted: "text (2 MB)", session: "s", seq: 4, ts: 0 } as never;
+  expect(html(createElement(Omitted, { evs: [e], open: () => {} }))).toContain("<button");
+  asRemote(true);
+  const remote = html(createElement(Omitted, { evs: [e] }));
+  expect(remote).not.toContain("<button");
+  expect(remote).toContain(t("ev.notShown", { what: "text (2 MB)" }));
+  const items = fileItems({ path: "a.ts", abs: "/w/a.ts", view() {}, editors: [{ label: "VS Code", act() {} }], discard: { on: true, run() {} } });
+  expect(items.flatMap((x) => (x ? [x.label] : []))).toEqual([t("diff.view"), t("menu.copyPath"), t("diff.copyRelPath")]);
 });
