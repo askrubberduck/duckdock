@@ -693,7 +693,8 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
   function agentTitle(id: string, l: Live, t: string) {
     const s = must(id);
     const title = titleOf(redact(t, l.secrets));
-    if (db.renamed(id) || !title || title === titleOf(s.title)) return; // titleOf: the echo of a rename's longer name
+    const o = db.sessionOpts(id); // a checker keeps hostd's title, which names what it checks
+    if (db.renamed(id) || o.reviewOf || o.inspectOf || !title || title === titleOf(s.title)) return; // titleOf: the echo of a rename's longer name
     l.titling = undefined;
     db.setTitle(id, title);
     if (s.workspace.label !== s.title) return broadcast("session", must(id));
@@ -1770,7 +1771,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     // check: as configure's. link: session.handoff's and fork's; factory: the line's, kept in the chat's own row (its
     // tracker writes are refused, trackers.ts), so it goes with the chat and its id reused later is a new chat.
     async create(p: Params<"session.create">, check: (agent: AgentKind, project: string, model?: string, effort?: string, fast?: boolean, options?: Record<string, string>) => void | Promise<void> = () => {},
-      link?: { handoffFrom?: string; title?: string; factory?: boolean; inspector?: boolean; role?: string; product?: boolean; startedBy?: string; reviewOf?: string }) {
+      link?: { handoffFrom?: string; title?: string; factory?: boolean; inspector?: boolean; role?: string; product?: boolean; startedBy?: string; reviewOf?: string; inspectOf?: string }) {
       const w = liveWs(p.workspace);
       const { plan, ...opts } = checkSessionOpts(p);
       if (plan && !PLAN_AGENTS.includes(p.agent)) throw new Error(`${p.agent} has no plan mode`);
@@ -1781,7 +1782,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       if (checkImages(p.images).length && p.prompt?.startsWith("/")) throw new Error("a slash command takes no images"); // as send would, after the chat was made
       const id = newId();
       const permission = p.permission ?? settings.defaultPermission(p.agent, w.projectId) ?? "bypass";
-      insert(id, p.agent, permission, w.id, link?.title ?? w.name, null, { ...opts, ...(link?.handoffFrom && { handoffFrom: link.handoffFrom }), ...(link?.factory && { factory: true }), ...(link?.inspector && { inspector: true }), ...(link?.role && { role: link.role }), ...(link?.product && { product: true }), ...(link?.startedBy && { startedBy: link.startedBy }), ...(link?.reviewOf && { reviewOf: link.reviewOf }) }); // send titles it
+      insert(id, p.agent, permission, w.id, link?.title ?? w.name, null, { ...opts, ...(link?.handoffFrom && { handoffFrom: link.handoffFrom }), ...(link?.factory && { factory: true }), ...(link?.inspector && { inspector: true }), ...(link?.role && { role: link.role }), ...(link?.product && { product: true }), ...(link?.startedBy && { startedBy: link.startedBy }), ...(link?.reviewOf && { reviewOf: link.reviewOf }), ...(link?.inspectOf && { inspectOf: link.inspectOf }) }); // send titles it
       // A fork's or handoff's chat comes titled, so send's retitle skips it: it labels the workspace as retitle would,
       // unless its source was untitled (still named as its workspace).
       const from = link?.handoffFrom ? db.get(link.handoffFrom) : undefined;

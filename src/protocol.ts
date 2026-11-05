@@ -236,6 +236,7 @@ export interface Session {
   plan?: boolean;
   handoffFrom?: string; // created by session.handoff from this session
   reviewOf?: string; // a reviewer chat (workspace.review) of this session
+  inspectOf?: string; // a factory inspector chat of this session (its item's builder)
   movedFrom?: { host: string; session: string }; // copied here by workspace.import; host: the client's name for it
   context?: ContextUsage; // as the agent last reported it; absent until it did
   todos?: TodoItem[]; // the agent's latest task list; absent before one and after a clear
@@ -423,7 +424,7 @@ export interface MovedChat {
   permission: PermissionMode;
   title: string;
   createdAt: number;
-  opts: { model?: string; effort?: string; fast?: boolean; options?: Record<string, string>; plan?: boolean; env?: Record<string, string>; handoffFrom?: string; factory?: boolean; inspector?: boolean; role?: string; product?: boolean; reviewOf?: string }; // reviewOf: a reviewer chat (workspace.review) of that session; factory: started by a factory line; inspector: as its inspector; role: as its role of that name; product: as the project's product (a role's chat of the project, not of an item)
+  opts: { model?: string; effort?: string; fast?: boolean; options?: Record<string, string>; plan?: boolean; env?: Record<string, string>; handoffFrom?: string; factory?: boolean; inspector?: boolean; role?: string; product?: boolean; reviewOf?: string; inspectOf?: string }; // inspectOf: a factory inspector of that session; reviewOf: a reviewer chat (workspace.review) of that session; factory: started by a factory line; inspector: as its inspector; role: as its role of that name; product: as the project's product (a role's chat of the project, not of an item)
   movedFrom?: { host: string; session: string };
   events: SessionEvent[];
 }

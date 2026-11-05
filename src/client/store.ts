@@ -198,6 +198,15 @@ export const asksHuman = (s: Session) => s.asking?.to === "human" && !s.asking.p
 export const chatMark = (host: string, s: Session) => markOf(asksHuman(s) ? "needs-approval" : s.status, isUnread(key(host, s.id)), runningTasks(s) > 0);
 
 export const wsLabel = (w: Workspace) => w.label || w.name; // label: absent from older hostds
+// A checker: a review's reviewer chat or the factory's inspector; checkOf names the chat it checks.
+export const checkOf = (s: Session) => s.reviewOf ?? s.inspectOf;
+// Chats in their order, each one's checkers right after it (in theirs); a checker of a chat not among them keeps its place.
+export function withChecks<T>(xs: T[], s: (x: T) => Session): T[] {
+  const ids = new Set(xs.map((x) => s(x).id));
+  return xs.filter((x) => !ids.has(checkOf(s(x)) ?? "")).flatMap((x) => [x, ...xs.filter((y) => checkOf(s(y)) === s(x).id)]);
+}
+// A checker's name beside the chat it checks: its title less that chat's (hostd titles it "review r2: <title>").
+export const checkTitle = (s: Session, of?: Session) => (of && s.title.endsWith(`: ${of.title}`) ? s.title.slice(0, -of.title.length - 2) : s.title) || s.id;
 // A chat's last message sent or turn ended (hostd's clock; not every event, so rows hold still mid-turn), else its
 // creation; a workspace's: its chats' latest (0: none).
 export const lastActive = (host: string, s: Session) => active.get(key(host, s.id)) ?? s.createdAt;

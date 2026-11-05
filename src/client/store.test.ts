@@ -2,7 +2,7 @@ import { expect, jest, test } from "bun:test";
 import { setLang } from "../i18n/index.ts";
 import type { AgentEvent, Project, Session, SessionEvent, SessionStatus, Workspace } from "../protocol.ts";
 import type { TicketList } from "../tickets.ts";
-import { ago, changed, loadPrs, loadTickets, connect, dismiss, notify, lastActive, ctxLevel, find, hitPath, wsLabel, flushSeen, ctxPct, hasOlder, isUnread, lastLines, loadOlder, markOf, marksOf, pinned, runningTasks, see, select, shownDir, span, state, subscribe, taskList, ticketOf, tokens, type SeenStore } from "./store.ts";
+import { ago, changed, checkTitle, withChecks, loadPrs, loadTickets, connect, dismiss, notify, lastActive, ctxLevel, find, hitPath, wsLabel, flushSeen, ctxPct, hasOlder, isUnread, lastLines, loadOlder, markOf, marksOf, pinned, runningTasks, see, select, shownDir, span, state, subscribe, taskList, ticketOf, tokens, type SeenStore } from "./store.ts";
 import type { Client, ClientUpdate, HostState } from "./types.ts";
 
 test("context ring: warn from 80%, err from 95%; percent capped at 100", () => {
@@ -366,4 +366,12 @@ test("a host's drop time: set when it goes down after being up, kept while down,
   expect(hosts()).toEqual([1000, undefined]);
   expect(hosts(true)).toEqual([undefined, undefined]);
   jest.setSystemTime();
+});
+
+test("withChecks: a chat's checkers right after it, in their order; an orphan checker keeps its place; checkTitle cuts the checked title", () => {
+  const S = (id: string, x: Partial<Session> = {}) => ({ id, title: id, ...x }) as Session;
+  const a = S("a", { title: "fix it" }), r1 = S("r1", { reviewOf: "a", title: "review r1: fix it" }), b = S("b"), i = S("i", { inspectOf: "b" }), o = S("o", { reviewOf: "gone" }), r2 = S("r2", { reviewOf: "a" });
+  expect(withChecks([r1, b, o, a, i, r2], (x) => x).map((x) => x.id)).toEqual(["b", "i", "o", "a", "r1", "r2"]);
+  expect(checkTitle(r1, a)).toBe("review r1");
+  expect(checkTitle(r1)).toBe("review r1: fix it");
 });

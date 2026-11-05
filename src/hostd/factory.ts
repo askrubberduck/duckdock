@@ -659,10 +659,10 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     if (c!.check && !isDoc(r) && r.check_out === null) return check(r, c!.check);
     const s = inspectorOf(r);
     if (!s || (s.status === "error" && !r.wait_until)) { // its first round, or the one before failed: a new chat, the other agent family by default
-      const builder: AgentKind = chat(r)?.agent ?? r.builder_agent ?? c!.agent ?? "claude";
+      const b = chat(r), builder: AgentKind = b?.agent ?? r.builder_agent ?? c!.agent ?? "claude";
       const i = c!.inspector || {};
       const n = await sessions.create({ workspace: r.workspace, agent: i.agent ?? (builder === "claude" ? "codex" : "claude"), permission: "bypass", plan: false, ...(i.model && { model: i.model }) },
-        undefined, { factory: true, inspector: true });
+        undefined, { factory: true, inspector: true, ...(b && { inspectOf: b.id, title: `inspector: ${b.title}` }) });
       set(r, { inspector: n.id });
       return again(r);
     }

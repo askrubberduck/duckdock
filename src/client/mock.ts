@@ -855,8 +855,8 @@ export function createMockClient(): Client {
       if (!target) throw new Error(`workspace ${w.name} has no chat to review`);
       const r = handlers["session.create"](host, { workspace: w.id, agent: target.agent === "claude" ? "codex" : "claude", permission: "bypass", plan: false });
       r.reviewOf = target.id;
-      r.title = `review: ${target.title}`;
       const v: Review = reviews.get(target.id) ?? { session: target.id, workspace: w.id, rounds: [] };
+      r.title = `review r${v.rounds.length + 1}: ${target.title}`; // as hostd titles it
       for (const f of v.rounds.flatMap((x) => x.findings)) if (f.state === "open") Object.assign(f, { state: "fixed", sha: "9a0e3b1c" });
       const n = v.rounds.length + 1;
       v.rounds.push({ round: n, sha: `4f1c2a${n}0e9b8a7f6e5d4c3b2a1908f7e6d5c4b3a2`, reviewer: r.id, agent: r.agent, pass: false, notes: "", since: n > 1 ? "2 commit(s), 3 file(s)" : null, posted: true, ts: Date.now(),

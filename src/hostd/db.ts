@@ -67,6 +67,7 @@ export function openDb(home: string) {
       ...(o.plan && { plan: true }),
       ...(o.handoffFrom && { handoffFrom: o.handoffFrom }),
       ...(o.reviewOf && { reviewOf: o.reviewOf }),
+      ...(o.inspectOf && { inspectOf: o.inspectOf }),
       ...(r.context && { context: JSON.parse(r.context) }),
       ...(r.todos && { todos: JSON.parse(r.todos) }),
       ...(r.moved_from && { movedFrom: JSON.parse(r.moved_from) }),
