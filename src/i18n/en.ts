@@ -1936,4 +1936,11 @@ export const en = {
   "factory.escape": "Escaped defect",
   "factory.escapeWhy": "What escaped: the defect found after it landed",
   "factory.escapeSend": "Mark escaped",
+  "factory.accept.sha": "Accept {sha}",
+  "factory.acceptedAt": "accepted at {sha}",
+  "factory.lane.mergeWait": "merge {wait}",
+  "factory.lane.releaseWait": "release {wait}",
+  "factory.settle": "Settle",
+  "factory.settleWhy": "Its escaped run blocks a release: settled, it no longer does",
+  "factory.signoff": "Sign off release {sha}",
 } as const;

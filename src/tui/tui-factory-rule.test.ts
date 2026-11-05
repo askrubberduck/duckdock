@@ -1,0 +1,41 @@
+// /factory under [factory.merge] and [factory.release] (mock: local's demo project): a pr row's a accepts its sha, an
+// escaped one blocking the release settles, the project's Sign off release row signs the candidate; the waits in the rows.
+import { test } from "bun:test";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { tuiHarness } from "./tui-harness.ts";
+
+const { home, tmux, until, keys, screen, launch: start, tuiCmd } = tuiHarness();
+mkdirSync(join(home, "duckdock-mock"), { recursive: true });
+writeFileSync(join(home, "duckdock-mock", "prefs.json"), JSON.stringify({ labs: ["factory"] }));
+const launch = () => start(tuiCmd(`TMPDIR=${home}`));
+const open = async () => {
+  await keys("C-k");
+  tmux("send-keys", "-t", "tui", "-l", "factory");
+  await until("the palette row", (s) => s.includes("/factory"));
+  await keys("Enter");
+};
+const to = async (re: RegExp) => {
+  for (let i = 0; i < 30 && !re.test(screen()); i++) await keys("Down");
+  await keys("Enter");
+};
+
+test.skipIf(!Bun.which("tmux"))("/factory: Accept a pr row's sha, Settle an escaped one, Sign off the release", async () => {
+  launch();
+  await until("the workspaces", (s) => s.includes("Request logging"));
+  await open();
+  await until("the waits", (s) => /ENG-160\s+\S+ .*merge waits for M6/.test(s) && s.includes("Sign off release a81f3c9e5d2b"));
+  await to(/› \S+ ENG-160 /);
+  await until("its choice", (s) => s.includes("a Accept 7c41d0e2a9b8"));
+  await Bun.sleep(700); // a letter right after it opened is ignored
+  await keys("a");
+  await open();
+  await until("accepted", (s) => /ENG-160\s+\S+ .*accepted at 7c41d0e2a9b8/.test(s));
+  await to(/› \S+ ENG-159 /);
+  await until("its choice", (s) => s.includes("s Settle"));
+  await Bun.sleep(700);
+  await keys("s");
+  await open();
+  await to(/›\s+Sign off release/);
+  await until("signed", (s) => !s.includes("Sign off release") && /ENG-158#2\s+\S+ .*release ready at a81f3c9e5d2b/.test(s));
+}, 30_000);

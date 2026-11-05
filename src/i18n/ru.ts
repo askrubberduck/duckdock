@@ -1936,4 +1936,11 @@ export const ru: Record<keyof typeof en, string> = {
   "factory.escape": "Дефект ушёл",
   "factory.escapeWhy": "Что ушло: дефект, найденный после приёмки",
   "factory.escapeSend": "Отметить как ушедший",
+  "factory.accept.sha": "Принять {sha}",
+  "factory.acceptedAt": "принят на {sha}",
+  "factory.lane.mergeWait": "мёрж {wait}",
+  "factory.lane.releaseWait": "релиз {wait}",
+  "factory.settle": "Урегулировать",
+  "factory.settleWhy": "Его ушедший запуск держит релиз: урегулированный, больше не держит",
+  "factory.signoff": "Подписать релиз {sha}",
 };

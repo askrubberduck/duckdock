@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { FactoryItem, FactoryState } from "../protocol.ts";
-import { blockersOf, checklistOf, critsOf, laneOf, laneOrder, needOf, pagePips, pipsOf, pipText, railOf, runsOf, standing } from "./lane.ts";
+import { acceptable, blockersOf, checklistOf, critsOf, laneOf, laneOrder, needOf, pagePips, pipsOf, pipText, railOf, runsOf, standing } from "./lane.ts";
 import { item as pageItem, log, view } from "./lane-fixture.ts";
 
 const now = 1_000_000_000;
@@ -36,6 +36,15 @@ test("where it stands, one sentence per state; the human's in accent, a blocked 
   expect(s(item("AC", "accepted", { acceptedBy: "role:architect" })).text).toBe("accepted by architect");
   expect(s(item("E", "escaped", { reason: "reverted in abc123" })).text).toBe("escaped: reverted in abc123");
   expect(s(item("X", "closed")).text).toBe("PR closed");
+  // [factory.merge], [factory.release]: the waits as the ticket's status says them, the human's accept on its sha
+  expect(s(item("PM", "pr", { sha: "abcdef0123456789", mergeWait: "waits for M3 (CI: 1 pending on abcdef012345)" })).text).toBe("PR open, waits for its merge · merge waits for M3 (CI: 1 pending on abcdef012345)");
+  expect(s(item("PS", "pr", { sha: "abcdef0123456789", signed: "abcdef0123456789" })).text).toBe("PR open, waits for its merge · accepted at abcdef012345");
+  expect(s(item("MR", "merged", { releaseWait: "waits for R5 (the human's sign-off on abcdef012345)" })).text).toBe("merged · release waits for R5 (the human's sign-off on abcdef012345)");
+});
+
+test("the human's accept on a pr item's sha: only under [factory.merge], till it has it", () => {
+  const pr = item("P", "pr", { sha: "abc1234" });
+  expect([acceptable(pr, {}), acceptable(pr, { merge: {} }), acceptable({ ...pr, signed: "abc1234" }, { merge: {} }), acceptable({ ...pr, sha: null }, { merge: {} })]).toEqual([false, true, false, false]);
 });
 
 test("the stage pips: done up to its station, current there, failed in red, held while its window is open", () => {

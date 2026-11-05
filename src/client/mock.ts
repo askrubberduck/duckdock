@@ -307,6 +307,9 @@ export function createMockClient(): Client {
   const listeners = new Set<(u: ClientUpdate) => void>();
   // local's factory line on demo (p1): no agents run, so items move only by the human's calls.
   const fItems: FactoryItem[] = [], fLog: FactoryLog[] = [], fHalted = new Set<string>(), fPaused = new Set<string>(), fDecisions: FactoryDecision[] = [], fAdmission: Record<string, FactoryAdmission> = {}, fLessons: FactoryLesson[] = [];
+  // [factory.release]: the candidate (origin's main head) waiting for the human's sign-off (R5); signed: no longer offered.
+  const fCandidate = "a81f3c9e5d2b7046c1e8f9a3d5b7c2e40f6a8d19";
+  let fSigned = false;
   const fMove = (i: FactoryItem, to: FactoryState, reason: string | null) => {
     fLog.push({ project: i.project, key: i.key, run: i.run, ts: Date.now(), from: i.state, to, reason });
     Object.assign(i, { state: to, reason, updatedAt: Date.now() });
@@ -321,9 +324,11 @@ export function createMockClient(): Client {
       { id: "c3", text: "legacy_id stays in the header", pass: true, evidence: "read src/export.ts:41" },
       { id: "c4", text: "tests and checks are not weakened (no stubs, skips, return true)", pass: true, evidence: "git diff: no test removed or skipped" },
       { id: "c5", text: "changes stay within the task (Out of scope untouched)", pass: true, evidence: "git diff --stat: src/export.ts, src/export.test.ts" }] });
-    fItems.push(item("ENG-160", "pr", { turns: 6, costUsd: 1.84, reason: "https://github.com/me/demo/pull/48" }), item("ENG-161", "waiting-human", { workspace: "w-eng-161", turns: 12, costUsd: 3.1, attempts: 2, reason: "no commits after 2 retries", inspector: "b004", verdict: verdict(2, false) }), item("ENG-162", "queued", { blockedBy: ["ENG-157"] }), item("ENG-158", "merged", { turns: 9, costUsd: 2.4, run: 2, reason: "3f2a9c1e7b5d4f60a8c2e9d1b3f5a7c9e0d2b4f6", heldUntil: at + 7 * 86_400_000 }),
+    fItems.push(item("ENG-160", "pr", { turns: 6, costUsd: 1.84, reason: "https://github.com/me/demo/pull/48", sha: "7c41d0e2a9b85f3361c0e4d7a2b9f8e1c5d3a604", signed: null, mergeWait: "waits for M6 (the human's accept on 7c41d0e2a9b8)" }), item("ENG-161", "waiting-human", { workspace: "w-eng-161", turns: 12, costUsd: 3.1, attempts: 2, reason: "no commits after 2 retries", inspector: "b004", verdict: verdict(2, false) }), item("ENG-162", "queued", { blockedBy: ["ENG-157"] }), item("ENG-158", "merged", { turns: 9, costUsd: 2.4, run: 2, reason: "3f2a9c1e7b5d4f60a8c2e9d1b3f5a7c9e0d2b4f6", heldUntil: at + 7 * 86_400_000, releaseWait: `waits for R5 (the human's sign-off on ${fCandidate.slice(0, 12)})` }),
       item("ENG-163", "working", { turns: 3, costUsd: 0.6, session: "a3f9", ask: { id: "q1", ts: at, questions: [{ text: "Keep the old /login route as a redirect?", options: [{ label: "Yes" }, { label: "No" }], custom: true }] } }),
       item("ENG-157", "kept", { turns: 5, costUsd: 1.2, reason: null }),
+      // reverted in its window: it blocks the release (R2) till settled
+      item("ENG-159", "escaped", { turns: 4, costUsd: 0.9, reason: "reverted in 5d1e0a9c", unsettled: true }),
       // the gate: a builder's proposal, untrusted text for the human to read
       item("FP-1", "proposed", { source: "agent", spawnedFrom: "ENG-163", reason: "no auto rule matches", prompt: "Extract the session store\n\nThe /login fix needs the session store out of the router first.\n\nAcceptance criteria:\n- the router no longer reads cookies" }),
       // a research item's document, waiting for the human's acceptance
@@ -625,7 +630,7 @@ export function createMockClient(): Client {
   const hostSettings = new Map<string, HostSettings>([["local", { env: { GITHUB_TOKEN: "${secret:GITHUB_TOKEN}" },
     agents: { claude: { model: "opus" }, codex: { model: "gpt-6.1-sol", env: { OPENAI_API_KEY: "${secret:OPENAI_API_KEY}" } } } }]]);
   // The factory line: local's demo runs one, server-1's app is set up with nothing on it, legacy is not set up.
-  const localSettings = new Map<string, ProjectSettings>([["local/p1", { factory: { wip: 1 } }], ["server-1/p2", { factory: { wip: 2, agent: "codex" } }]]); // "host/project"
+  const localSettings = new Map<string, ProjectSettings>([["local/p1", { factory: { wip: 1, merge: { signoff: "always" }, release: { test: "bun test", signoff: true } } }], ["server-1/p2", { factory: { wip: 2, agent: "codex" } }]]); // "host/project"
   const secrets = new Map<string, Map<string, number>>(); // host -> name -> updatedAt; values are dropped
   const secretsOf = (host: string) => secrets.get(host) ?? secrets.set(host, new Map()).get(host)!;
 
@@ -1018,7 +1023,7 @@ export function createMockClient(): Client {
       const ids = hosts.find((h) => h.name === host)!.projects.map((x) => x.id).filter((id) => !p.project || id === p.project); // ids are unique across hosts
       return { items: fItems.filter((i) => ids.includes(i.project)), log: fLog.filter((l) => ids.includes(l.project)), halted: [...fHalted].filter((id) => ids.includes(id)),
         paused: [...fPaused].filter((id) => ids.includes(id)), decisions: fDecisions.filter((d) => ids.includes(d.project) && d.pending),
-        admission: Object.fromEntries(Object.entries(fAdmission).filter(([id]) => ids.includes(id))), lessons: fLessons.filter((l) => ids.includes(l.project) && l.state === "proposed"),
+        admission: Object.fromEntries(Object.entries(fAdmission).filter(([id]) => ids.includes(id))), lessons: fLessons.filter((l) => ids.includes(l.project) && l.state === "proposed"), ...(!fSigned && ids.includes("p1") && { signoff: { p1: fCandidate } }),
         configured: Object.fromEntries(ids.map((id) => [id, handlers["settings.get"](host, { project: id }).effective.factory]).filter(([, f]) => f).map(([id, f]) => [id, { ...FACTORY_DEFAULTS, ...f as object }])) };
     },
     "factory.halt": (host, p) => (p.on ? fHalted.add(p.project) : fHalted.delete(p.project), {}),
@@ -1075,11 +1080,18 @@ export function createMockClient(): Client {
       fMove(i, "escaped", p.reason);
       return i;
     },
-    "factory.release_signoff": () => ({}),
+    "factory.release_signoff": (host, p) => {
+      if (p.project === "p1" && fCandidate.startsWith(p.sha)) {
+        fSigned = true;
+        for (const i of fItems) if (i.releaseWait?.startsWith("waits for R5")) i.releaseWait = `ready at ${fCandidate.slice(0, 12)}`;
+      }
+      return {};
+    },
     "factory.settle": (host, p) => {
       const i = fItems.find((x) => x.project === p.project && x.key === p.key);
       if (i?.state !== "escaped") throw new Error(`${p.key} has no escaped run to settle`);
-      return i;
+      fLog.push({ project: i.project, key: i.key, run: i.run, ts: Date.now(), from: i.state, to: i.state, reason: "settled by the user" });
+      return Object.assign(i, { unsettled: undefined });
     },
     // Only what the items show: the demo has no history to count from.
     "factory.metrics": (host, p) => [...new Set(handlers["factory.list"](host, p).items.map((i) => i.project))].map((project) => {
@@ -1167,6 +1179,10 @@ export function createMockClient(): Client {
         if (i?.state !== "accepted" || !i.report) throw new Error(`${p.key} has no acceptance by a role to see`);
         fLog.push({ project: i.project, key: i.key, run: i.run, ts: Date.now(), from: i.state, to: i.state, reason: "seen by the user" });
         return Object.assign(i, { report: false });
+      }
+      if (i?.state === "pr" && p.verdict === "accept" && i.sha) { // [factory.merge]: the human's accept on its sha
+        fLog.push({ project: i.project, key: i.key, run: i.run, ts: Date.now(), from: i.state, to: i.state, reason: `accepted by the user at ${i.sha.slice(0, 12)}` });
+        return Object.assign(i, { signed: i.sha, mergeWait: null });
       }
       if (i?.state !== "delivered") throw new Error(`${p.key} is not delivered`);
       const note = p.note?.trim();

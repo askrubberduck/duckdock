@@ -16,7 +16,7 @@ test("the line on the mock: rows by state; Drop a PR; halt all, resume each; a t
   expect(m.card("ENG-158")!.props["data-lane"]).toBe("held");
   expect(html(m.v.el)).toContain(`data-state="merged">✓ merged</span>`); // look.ts FACTORY_LOOK
   expect(html(m.v.el)).toContain("https://github.com/me/demo/pull/48");
-  expect(html(m.v.el)).toContain("7d: held 1/1 [21–100%] · $1.20/kept · 1 in window"); // a sample of one: as wide as it is
+  expect(html(m.v.el)).toContain("7d: held 1/2 [9–91%] · $2.10/kept · 1 in window"); // a sample of two: as wide as it is
   expect(m.stateOf("ENG-157")).toBe("kept");
 
   await m.press("Drop", m.card("ENG-160")); // a pr item: its PR taken over outside the line
@@ -78,7 +78,7 @@ test("the queue: one row per ticket, needs you first, then running, queued, bloc
   const m = await mount(client, { onCounts: (n) => counts.push(n), openTicket: (k) => opened.push(k) });
   const rows = () => all(m.v.el).filter((e) => e.type === "tr" && e.props["data-lane"]).map((e) => `${e.props["data-key"]}:${e.props["data-lane"]}`);
   expect(rows()).toEqual(["ENG-161:needs", "ENG-163:needs", "ENG-164:needs", "ENG-166:needs", "ENG-167:needs", "ENG-168:needs", "ENG-169:running", "ENG-162:queued", "FP-1:queued", "FP-2:queued", "FP-3:queued",
-    "ENG-165:blocked", "ENG-160:held", "ENG-158:held", "ENG-157:done"]);
+    "ENG-165:blocked", "ENG-160:held", "ENG-158:held", "ENG-157:done", "ENG-159:done"]);
   expect(html(m.find((e) => e.props["data-week"] !== undefined)!)).toMatch(/\$\d+\.\d\d of \$20 this week/);
   expect(html(m.card("ENG-169"))).toContain("sub of ENG-150");
   // the title opens the ticket page; a proposal's, the gate
@@ -273,5 +273,27 @@ test("an inspecting item shows its latest verdict: the score, its inspector, eac
   expect(html(m.v.el)).toContain('<details class="fac-verdict" data-verdict="4/5" data-pass="false" open=""><summary>'); // open in its detail
   await m.press("To PR");
   expect((await mock.call("local", "factory.list", { project: "p1" })).items.find((i) => i.key === "ENG-161")?.state).toBe("pr");
+  m.done();
+});
+
+test("merge and release by rule: Accept on a pr row's sha, Settle an escaped one blocking the release, Sign off the candidate", async () => {
+  const mock = createMockClient(), sent: [string, unknown][] = [];
+  state.hosts = mock.hosts();
+  const client = { tickets: mockTickets(), call: (h: string, k: string, p: any) => (k.startsWith("factory.") && k !== "factory.list" && sent.push([k, p]), (mock.call as any)(h, k, p)) } as never;
+  const m = await mount(client);
+  expect(html(m.card("ENG-160"))).toContain("merge waits for M6 (the human&#x27;s accept on 7c41d0e2a9b8)");
+  expect(html(m.card("ENG-158"))).toContain("release waits for R5 (the human&#x27;s sign-off on a81f3c9e5d2b)");
+  await m.press("Accept 7c41d0e2a9b8", m.card("ENG-160"));
+  expect(html(m.card("ENG-160"))).toContain("accepted at 7c41d0e2a9b8");
+  expect(all(m.card("ENG-160")).some((e) => e.type === "button" && e.props.children === "Accept 7c41d0e2a9b8")).toBe(false);
+  await m.press("Settle", m.card("ENG-159"));
+  expect(all(m.card("ENG-159")).some((e) => e.type === "button" && e.props.children === "Settle")).toBe(false);
+  await m.press("Sign off release a81f3c9e5d2b");
+  expect(m.find((e) => e.type === "button" && e.props.children === "Sign off release a81f3c9e5d2b")).toBeUndefined();
+  expect(html(m.card("ENG-158"))).toContain("release ready at a81f3c9e5d2b");
+  expect(sent.filter(([k]) => k !== "factory.metrics" && k !== "factory.route")).toEqual([
+    ["factory.accept", { project: "p1", key: "ENG-160", verdict: "accept" }],
+    ["factory.settle", { project: "p1", key: "ENG-159" }],
+    ["factory.release_signoff", { project: "p1", sha: "a81f3c9e5d2b7046c1e8f9a3d5b7c2e40f6a8d19" }]]);
   m.done();
 });
