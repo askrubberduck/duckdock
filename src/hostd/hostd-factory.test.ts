@@ -22,7 +22,7 @@ test("a chat that commits gets a draft PR; the log has the whole path", async ()
   expect(a.sends[0]).toStartWith("duckdock factory: do the task below in this worktree."); // the instruction first, the task after it (P10)
   expect(a.sends[0]).toEndWith("---\nENG-1: fix it\n\nhttps://tracker.test/ENG-1\n\nKind: code\n\nthe body\n\n## Acceptance criteria\n- ok"); // the ticket as read at the start
   expect(ghCalls()).toEqual(["pr create --draft --fill --head duckdock/eng-1"]);
-  expect((await list()).log.map((l) => l.to)).toEqual(["queued", "working", "claimed", "pr"]);
+  expect((await list()).log.map((l) => l.to)).toEqual(["proposed", "queued", "working", "claimed", "pr"]);
   const ws = (await c.call<Session[]>("session.list"))[0]!.workspace;
   expect([ws.name, ws.label]).toEqual(["eng-1", "fix it"]); // the ticket's title, without its key
   expect((await list()).log.find((l) => l.to === "claimed")!.reason).toBe((await git(ws.dir, ["rev-parse", "HEAD"])).trim()); // the candidate SHA
@@ -283,7 +283,7 @@ test("a merged PR takes its item to merged, with the landed SHA; the key then st
   const it = await reach("ENG-20", "pr");
   const ws = (await c.call<Session[]>("session.list")).find((s) => s.id === it.session)!.workspace;
   expect(ws.branch).toBe("duckdock/eng-20-2"); // its own branch, not the merged run's
-  expect((await list()).log.filter((l) => !l.reason?.startsWith("held check:")).map((l) => `${l.run}:${l.to}`)).toEqual(["1:queued", "1:working", "1:claimed", "1:pr", "1:merged", "2:queued", "2:working", "2:claimed", "2:pr"]);
+  expect((await list()).log.filter((l) => !l.reason?.startsWith("held check:")).map((l) => `${l.run}:${l.to}`)).toEqual(["1:proposed", "1:queued", "1:working", "1:claimed", "1:pr", "1:merged", "2:proposed", "2:queued", "2:working", "2:claimed", "2:pr"]);
 }, 30_000);
 
 test("a PR closed unmerged takes its item to closed; the key is free", async () => {

@@ -3,7 +3,7 @@
 // offered (it holds the tokens). Tokens of trackers never pass through here in relay mode, and never leave in sync mode.
 import { randomBytes, randomUUID } from "node:crypto";
 import { TRACKER_OPS, TRACKER_WRITES, type AdapterStart, type Params, type Session, type TicketDraft, type TodoItem, type TrackerArgs } from "../protocol.ts";
-import { createTickets, keyOf, runOp, type TicketView } from "../tickets.ts";
+import { createTickets, keyOf, runOp, type TicketList, type TicketView } from "../tickets.ts";
 import { self } from "./bridge.ts";
 import type { TodoNotes } from "./db.ts";
 import type { Settings } from "./settings.ts";
@@ -137,6 +137,12 @@ export function createTrackers<S>(o: {
       const origin = o.origin(projectId);
       if (!origin || (!synced() && !offering.size)) return null;
       return run("get", { key, origin, mapped: true }, o.settings.trusted(projectId)) as Promise<TicketView | null>;
+    },
+    // The factory line's intake listing (factory.ts intake), as get: the repo's mapped tracker's open tickets only.
+    async list(projectId: string): Promise<TicketList | null> {
+      const origin = o.origin(projectId);
+      if (!origin || (!synced() && !offering.size)) return null;
+      return run("search", { query: "", origin, mapped: true }, o.settings.trusted(projectId)) as Promise<TicketList | null>;
     },
     // The factory gate's ticket for a proposal the human (or the owner's rule) let go, as move: in the mapped tracker only.
     async create(projectId: string, items: TicketDraft[]): Promise<{ created: { key: string }[]; error?: string } | null> {

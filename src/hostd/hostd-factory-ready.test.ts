@@ -24,12 +24,13 @@ test("1: facts from the ticket: criteria, kind, blockers, the line; each red one
   tk.put("ENG-5", "Odd.", { kind: "chore" });
   const one = await ready("ENG-1");
   expect(one).toMatchObject({ key: "ENG-1", epic: false, line: { agent: "claude", inspector: false, maxTurns: 30, maxUsd: 10, wip: 1, queued: 0, gate: null, halted: false } });
-  expect(facts(one.rows[0]!)).toEqual({ criteria: [true, "1"], kind: [true, "research"], blockers: [true, ""], line: [true, ""] });
+  expect(facts(one.rows[0]!)).toEqual({ open: [true, "Todo"], criteria: [true, "1"], kind: [true, "research"], blockers: [true, ""], line: [true, ""], epic: [true, "0"] });
+  expect(one.judgments.map((j) => [j.id, j.answer, j.shadow])).toEqual(["one_task", "clear", "fits", "injected", "duplicate"].map((id) => [id, null, true])); // no model admitted: shadow
   expect(one.rows[0]!.ready).toBe(true);
   expect(facts((await ready("ENG-2")).rows[0]!)).toMatchObject({ criteria: [false, "0"], kind: [false, ""] });
   const three = (await ready("ENG-3")).rows[0]!;
-  expect([facts(three).blockers, three.ready]).toEqual([[false, "ENG-9 In Progress"], false]); // a done blocker is closed
-  expect(facts((await ready("ENG-4")).rows[0]!).line).toEqual([false, "ticket Done"]);
+  expect([facts(three).blockers, three.ready]).toEqual([[false, "ENG-9 In Progress"], true]); // a done blocker is closed; an open one: it waits on the line
+  expect(facts((await ready("ENG-4")).rows[0]!).open).toEqual([false, "Done"]);
   expect(facts((await ready("ENG-5")).rows[0]!).kind).toEqual([false, "chore"]); // no kind of this project
   await enqueue("ENG-1", "Do it.", { kind: "research" });
   const on = facts((await ready("ENG-1")).rows[0]!).line!;

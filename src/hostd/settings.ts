@@ -140,8 +140,8 @@ const checkProjectShape = shape({
     auto: (v, at) => {
       if (!Array.isArray(v)) bad(at, "a list of rules");
       (v as unknown[]).forEach((x, i) => {
-        shape({ from: (f, a) => void (f !== "agent" && f !== "chat" && bad(a, `"agent" or "chat"`)), maxUsd: limitUsd, maxTurns: turns })(x, `${at}[${i}]`);
-        if ((x as Obj).from === undefined) bad(`${at}[${i}].from`, `"agent" or "chat"`);
+        shape({ from: (f, a) => void (f !== "agent" && f !== "chat" && f !== "tracker" && bad(a, `"agent", "chat" or "tracker"`)), maxUsd: limitUsd, maxTurns: turns })(x, `${at}[${i}]`);
+        if ((x as Obj).from === undefined) bad(`${at}[${i}].from`, `"agent", "chat" or "tracker"`);
       });
     },
     weekUsd: (v, at) => void (v !== false && usd(v, at)),
@@ -178,6 +178,10 @@ const checkProjectShape = shape({
       });
     },
     route: shape({ auto: bool, minN: turns }),
+    intake: (v, at) => {
+      shape({ status: (x, a) => void ((typeof x !== "string" || !x.trim() || x.length > 100) && bad(a, "a tracker status's name")) })(v, at);
+      if ((v as Obj).status === undefined) bad(`${at}.status`, "set");
+    },
     product: (v, at) => {
       shape({ role: (r, a) => void ((typeof r !== "string" || !/^[a-z][a-z0-9-]{0,39}$/.test(r)) && bad(a, "a role's name")), gate: bool, disputes: bool, questions: bool,
         revise: shape({ maxItems: turns, maxUsd: limitUsd }), goal: (g, a) => void ((typeof g !== "string" || g.length > MAX_ROLE_BRIEF) && bad(a, `a string of at most ${MAX_ROLE_BRIEF} characters`)) })(v, at);

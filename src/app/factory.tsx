@@ -26,7 +26,7 @@
 // share with its interval and $, and the best one.
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { ago, state } from "../client/store.ts";
-import { factText, fixesOf, judgment, lineTags, position } from "../client/ready.ts";
+import { factText, fixesOf, judgmentText, lineTags, position } from "../client/ready.ts";
 import { FACTORY_KINDS, MAX_LESSON, WATCH_MODEL, type FactoryDecision, type FactoryItem, type FactoryReady, type FactoryReadyRow, type FactoryLesson, type FactoryKind, type FactoryMetrics, type FactoryRoute, type FactoryRouteModel, type FactorySettings, type Result, type Session } from "../protocol.ts";
 import { kindName, t } from "../i18n/index.ts";
 import { headOf, laneOf, laneOrder, needsHuman, needWhy, pipsOf, RUNNING, standing, titleOf } from "../client/lane.ts";
@@ -542,7 +542,7 @@ export function EnqueueForm({ client, pre, lists, setUp, done }: { client: Clien
           <div className="fac-lab">{t("factory.ready.brief")}</div>
           <div className="fac-quote" data-brief><span className="fac-untrusted">{t("factory.ready.tracker")}</span><pre>{card.rows[0].brief}</pre></div>
         </>}
-        <ul className="fac-dor"><li data-fact="judgment"><b>?</b><span>{t("factory.ready.judgment")}</span><span className="dim">{judgment(card)}</span></li></ul>
+        <ul className="fac-dor">{card.judgments.map((j) => { const x = judgmentText(card, j); return <li key={j.id} data-judgment={j.id}><b>?</b><span>{x.label}</span><span className="dim">{x.text}</span></li>; })}</ul>
         <div className="fac-lab">{t("factory.ready.lineTitle")}</div>
         <div className="chips">{lineTags(card, `${o?.p.name ?? ""} · ${o?.h ?? ""}`).map((x) => <span key={x.text} className={`fac-tag${x.warn ? " need" : ""}`}>{x.text}</span>)}<span className="dim small">{t("factory.ready.settings")}</span></div>
         {!card.epic && card.rows[0] && !card.rows[0].ready && <div className="err small" role="status">{t("factory.ready.fix", { what: fixesOf(card.rows[0]) })}</div>}

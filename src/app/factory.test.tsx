@@ -33,7 +33,7 @@ test("the line on the mock: rows by state; Drop a PR; halt all, resume each; a t
   const put = () => all(form()).find((e) => e.type === "button" && e.props.children === "Put on the line")!;
   const facts = () => [...html(form()).matchAll(/data-fact="(\w+)" data-ok="(\w+)"/g)].map((x) => `${x[1]} ${x[2]}`);
   expect(all(form()).some((e) => e.type === "textarea")).toBe(false);
-  expect(facts()).toEqual(["criteria true", "kind true", "blockers true", "line true"]);
+  expect(facts()).toEqual(["open true", "criteria true", "kind true", "blockers true", "line true", "epic true"]);
   expect(html(form())).toContain("from the tracker · read again at every run start");
   expect(all(form()).find((e) => e.type === "pre")!.props.children).toContain("Users who sign in from a deep link");
   expect(all(form()).find((e) => e.type === "a")!.props.href).toBe("https://linear.app/acme/issue/eng-142");
@@ -43,22 +43,22 @@ test("the line on the mock: rows by state; Drop a PR; halt all, resume each; a t
   await act(async () => put().props.onClick());
   await m.settle();
   const on = (await mock.call("local", "factory.list", { project: "p1" })).items.find((i) => i.key === "ENG-142");
-  expect(facts().at(-1)).toBe("line false"); // read again: on the line now
+  expect(facts()).toContain("line false"); // read again: on the line now
   const type = async (value: string) => { await act(async () => all(form()).find((e) => e.props["aria-label"] === "Ticket key")!.props.onChange({ target: { value } })); await m.settle(); };
   const check = async () => { await act(async () => all(form()).find((e) => e.type === "form")!.props.onSubmit({ preventDefault() {} })); await m.settle(); };
   // a closed ticket with no Kind line: both red, what to fix named, the button off; another key: no card till it is read
   await type("ENG-137");
   expect(all(form()).some((e) => e.props["data-ready"])).toBe(false);
   await check();
-  expect(facts()).toEqual(["criteria false", "kind false", "blockers true", "line false"]);
-  expect(html(form())).toContain("Fix in the ticket: add an “Acceptance criteria” list to the description; add a “Kind: &lt;name&gt;” line to the description; the ticket is Done");
+  expect(facts()).toEqual(["open false", "criteria false", "kind false", "blockers true", "line true", "epic true"]);
+  expect(html(form())).toContain("Fix in the ticket: the ticket is Done: only an open ticket goes on the line; add an “Acceptance criteria” list to the description; add a “Kind: &lt;name&gt;” line to the description");
   expect(put().props.disabled).toBe(true);
   // ENG-151: blocked by an open ticket
   await type("ENG-151");
   await check();
-  expect(facts()).toEqual(["criteria true", "kind true", "blockers false", "line true"]);
+  expect(facts()).toEqual(["open true", "criteria true", "kind true", "blockers false", "line true", "epic true"]);
   expect(html(form())).toContain("open: ENG-142 In Progress; close them or drop the links");
-  expect(put().props.disabled).toBe(true);
+  expect(put().props.disabled).toBe(false); // taken in: it waits for them, queued
   // its host gone: the form keeps the project picked and enqueues nothing, never another project in its place
   state.hosts = state.hosts.map((h) => (h.name === "local" ? { ...h, connected: false } : h));
   await act(async () => m.v.redraw());
@@ -168,17 +168,17 @@ test("an epic lists its open tickets, each with its facts; one button puts the r
   const settle = () => act(async () => { await Bun.sleep(80); await s.renderOnce(); });
   await settle();
   const rows = () => all(form).filter((e) => e.props["data-row"]).map((e) => `${e.props["data-row"]} ${e.props["data-ready"]}`);
-  expect(rows()).toEqual(["ENG-142 true", "ENG-151 false"]);
+  expect(rows()).toEqual(["ENG-142 true", "ENG-151 true"]); // open blockers only: taken in, it waits for them
   const row = (k: string) => html(all(form).find((e) => e.props["data-row"] === k)!);
   expect(row("ENG-151")).toContain('data-fact="blockers" data-ok="false"');
   expect(row("ENG-151")).toContain("open: ENG-142 In Progress");
   expect(row("ENG-142")).not.toContain('data-ok="false"');
-  const btn = all(form).find((e) => e.type === "button" && String([e.props.children].flat().join("")) === "Put 1 ready on the line")!;
+  const btn = all(form).find((e) => e.type === "button" && String([e.props.children].flat().join("")) === "Put 2 ready on the line")!;
   await act(async () => btn.props.onClick());
   await settle();
-  expect(sent).toEqual([{ project: "p1", key: "ENG-142" }]); // the key alone: no prompt, no blockedBy
+  expect(sent).toEqual([{ project: "p1", key: "ENG-142" }, { project: "p1", key: "ENG-151" }]); // the key alone: no prompt, no blockedBy
   const items = (await mock.call("local", "factory.list", { project: "p1" })).items;
-  expect([items.find((i) => i.key === "ENG-142")?.parent, items.some((i) => i.key === "ENG-151"), finished]).toEqual(["ENG-150", false, 1]);
+  expect([items.find((i) => i.key === "ENG-142")?.parent, items.find((i) => i.key === "ENG-151")?.blocked, finished]).toEqual(["ENG-150", true, 1]);
   expect(rows()).toEqual(["ENG-142 false", "ENG-151 false"]); // read again: ENG-142 is on the line
   s.renderer.destroy();
 });

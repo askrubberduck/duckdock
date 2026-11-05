@@ -600,8 +600,12 @@ export const MAX_ROLE_BRIEF = 4000, MAX_ASK = 4000, MAX_ASKS = 3; // a brief's a
 // watch.admit, admitN: the watch decides alone only once admitted (FactoryAdmission): the project's latest eval
 // (factory.watch_eval) on this very model, of at least admitN decisions, agreeing with the human on at least admit of
 // them. Not admitted: it still answers (shadow, journaled), and every decision is the human's to confirm.
-// from: whose proposals the rule lets go: a line builder's (agent) or a dispatcher chat's (chat, factory.submit).
-export interface FactoryAuto { from: "agent" | "chat"; maxUsd?: number; maxTurns?: number }
+// from: whose proposals the rule lets go: a line builder's (agent), a dispatcher chat's (chat, factory.submit) or the
+// tracker's (tracker, intake).
+// intake: status, the mapped tracker's status name (any case) whose open tickets enter the gate by themselves (source
+// tracker:<status>), polled with the PR poll from the repo's mapped listing (its scope: assigned to me by default);
+// none read, or the listing failing: nothing enters. A key the line has had never enters so: the human enqueues it.
+export interface FactoryAuto { from: "agent" | "chat" | "tracker"; maxUsd?: number; maxTurns?: number }
 export interface FactoryProduct { role: string; goal?: string; gate?: boolean; disputes?: boolean; questions?: boolean; revise?: { maxItems?: number; maxUsd?: number } }
 // kinds: the owner's kinds of work, by name (FACTORY_KIND), and additions to the built-in ones (FACTORY_KINDS, their done
 // fixed): done says what ends it, commits (a PR) or a document; instruction follows the builder's standard one,
@@ -610,7 +614,7 @@ export interface FactoryProduct { role: string; goal?: string; gate?: boolean; d
 // route: the model router (factory.route); auto: a new task of a kind without agent or model of its own gets the
 // router's best model (a run on a project's model till one has minN finished runs).
 export interface FactoryKindSettings { done?: "commits" | "document"; instruction?: string; criteria?: string[]; agent?: AgentKind; model?: string }
-export interface FactorySettings { auto?: FactoryAuto[]; protected?: string[]; weekUsd?: number | false; heldDays?: number; wip?: number; maxTurns?: number; maxUsd?: number; retries?: number; stallTurns?: number; agent?: AgentKind; model?: string; tracker?: boolean; check?: string; inspector?: false | { agent?: AgentKind; model?: string }; watch?: { silentMin?: number; turnMin?: number; repeats?: number; model?: string; pass?: number; blocks?: number; votes?: number; admit?: number; admitN?: number }; accept?: Record<string, FactoryAcceptor>; product?: FactoryProduct; kinds?: Record<string, FactoryKindSettings>; route?: { auto?: boolean; minN?: number } }
+export interface FactorySettings { auto?: FactoryAuto[]; protected?: string[]; weekUsd?: number | false; heldDays?: number; wip?: number; maxTurns?: number; maxUsd?: number; retries?: number; stallTurns?: number; agent?: AgentKind; model?: string; tracker?: boolean; check?: string; inspector?: false | { agent?: AgentKind; model?: string }; watch?: { silentMin?: number; turnMin?: number; repeats?: number; model?: string; pass?: number; blocks?: number; votes?: number; admit?: number; admitN?: number }; accept?: Record<string, FactoryAcceptor>; product?: FactoryProduct; kinds?: Record<string, FactoryKindSettings>; route?: { auto?: boolean; minN?: number }; intake?: { status: string } }
 export const FACTORY_KIND = /^[a-z][a-z0-9-]{1,30}$/;
 export const MAX_KIND_INSTRUCTION = 2000, MAX_KIND_CRITERIA = 10, MAX_KIND_CRITERION = 500;
 export const FACTORY_ROUTE = { minN: 5, days: 30 };
@@ -708,12 +712,12 @@ export interface FactoryItem {
   dispute: { criterion: string; text: string; why: string; evidence: string; ts: number; product?: boolean } | null;
   heldUntil: number | null; // merged: its window's end
   run: number; // 1, then one more each time the key is enqueued again
-  // source: who put it in: the human (enqueue), a line agent (propose) or a user's chat (factory.submit); the last two
-  // untrusted text, read, never run, till go. spawnedFrom: the proposing item's key, or "chat <its title>". acceptor: who accepts its result (code: the human, the PR's merge), fixed
+  // source: who put it in: the human (enqueue), a line agent (propose), a user's chat (factory.submit) or the tracker
+  // (tracker:<status>, [factory.intake]); all but the human's untrusted text, read, never run, till go. spawnedFrom: the proposing item's key, or "chat <its title>". acceptor: who accepts its result (code: the human, the PR's merge), fixed
   // once delivered, else as the settings say now. acceptedBy: who did ("human", "role:<name>"). report: accepted by a
   // role+report acceptor, not yet seen by the human.
   // maxUsd, maxTurns: its own limits under the project's (an auto rule's), null: the project's.
-  source: "human" | "agent" | "chat";
+  source: "human" | "agent" | "chat" | `tracker:${string}`;
   spawnedFrom: string | null;
   parent: string | null; // its ticket's parent in the tracker (a subtask's, an epic child's), as read with the ticket
   // blockedBy: keys it waits for, its ticket's blocked-by links as last read (each check reads them again; an FP-<n>'s,
@@ -771,20 +775,27 @@ export const MAX_LESSON = 500, MAX_LESSONS = 15; // a lesson's characters; activ
 // stands), open. url: the review on GitHub, where the reviewer's conversation is.
 export interface ReviewFinding { path: string; line: number | null; text: string; status: "open" | "fixed" | "declined"; url: string | null }
 export interface FactoryReview { round: number; reviewer: string; sha: string | null; verdict: "approve" | "changes" | "comment"; ts: number; changed: string[] | null; findings: ReviewFinding[]; url: string | null }
-// A readiness fact (factory.ready): criteria (a list under the description's "Acceptance criteria" heading; detail: how
-// many), kind (its "Kind: <name>" line names a kind of the project; detail: the name, "" none), blockers (each blocked-by
-// link's ticket done or canceled; detail: the open ones, "KEY state" comma-separated; enqueue takes it, it waits),
-// line (the ticket open, no item of its key on the line; detail: its state on the line, "report", or "ticket <state>").
-// detail is data: the client words it.
-export interface FactoryFact { id: "criteria" | "kind" | "blockers" | "line"; ok: boolean; detail: string }
+// A readiness fact (factory.ready), the entry criterion hostd checks for every source (E1 the ticket read from the
+// mapped tracker and E8 a trusted [factory] in a git repo refuse the card itself): open (E2: todo or started; detail:
+// its state), criteria (E3: a list under the description's "Acceptance criteria" heading; detail: how many), kind (E4:
+// its "Kind: <name>" line names a kind of the project; detail: the name, "" none), blockers (E5: each blocked-by link's
+// ticket done or canceled; detail: the open ones, "KEY state" comma-separated; not ready only by these, it is taken in
+// and waits queued, checked again before it starts), line (E6: no item of its key on the line; detail: its state on the
+// line, or "report"), epic (E7: no tickets under it; detail: how many). detail is data: the client words it.
+export interface FactoryFact { id: "open" | "criteria" | "kind" | "blockers" | "line" | "epic"; ok: boolean; detail: string }
+// The gate's judgments on a ticket (factory.ready), each a decision model's (DD-39's decide()) where admitted, else the
+// product's, then the human's; the human's own "to the line" is the human's go. answer, reason: a model's advice, null
+// none asked; shadow: not admitted, advice only.
+export const FACTORY_JUDGMENTS = ["one_task", "clear", "fits", "injected", "duplicate"] as const;
+export interface FactoryJudgment { id: (typeof FACTORY_JUDGMENTS)[number]; answer: string | null; reason: string | null; shadow: boolean }
 // brief: the prompt the builder gets (tickets.ts draftOf; tracker text, untrusted; read again at the run's first start).
-// protected: the paths the brief names that a protected glob matches. ready: every fact ok.
+// protected: the paths the brief names that a protected glob matches. ready: every fact ok but blockers.
 export interface FactoryReadyRow { key: string; title: string; url: string; kind: FactoryKind | null; brief: string; facts: FactoryFact[]; ready: boolean; protected: string[] }
 // line: the factory's settings, not the ticket's: the builder a new chat of the first row's kind gets (route: the
 // router picks), the inspector (false: none), limits, wip and the items queued now, gate: the product role that decides
-// first at the gate (null: the human), halted.
+// first at the gate (null: the human), halted. judgments: the gate's on the first row.
 export interface FactoryReady {
-  key: string; title: string; epic: boolean; rows: FactoryReadyRow[];
+  key: string; title: string; epic: boolean; rows: FactoryReadyRow[]; judgments: FactoryJudgment[];
   line: { agent: AgentKind; model: string | null; route: boolean; inspector: AgentKind | false; maxTurns: number; maxUsd: number; wip: number; queued: number; gate: string | null; halted: boolean };
 }
 export interface FactoryLog { project: string; key: string; run: number; ts: number; from: FactoryState | null; to: FactoryState; reason: string | null }
@@ -1187,7 +1198,9 @@ export interface Methods {
   // its blockers its blocked-by links (read again at each check; no cycle through the line's items). Each run's first
   // start reads it again (protocol.ts FactoryItem.prompt); unreadable then, the item stays queued with the reason. An
   // epic's key (a ticket with children) puts each open child on instead, each as its own enqueue; skipped: the children
-  // refused, with why. Each item keeps its ticket's parent (FactoryItem.parent). acceptor: only "human" (an item's trust is only lowered). agent, model: the human's builder for
+  // refused, with why. Each item keeps its ticket's parent (FactoryItem.parent). Every source's item is proposed first:
+// the human's enqueue is the human's go on it at once (a key proposed or deferred already, from another source: the
+// human's go on that item, its ticket read and checked again; one not ready refused with why). acceptor: only "human" (an item's trust is only lowered). agent, model: the human's builder for
   // the run, over the kind's and the router's (model alone: the project's agent). Never read from the ticket.
   "factory.enqueue": [{ project: string; key: string; acceptor?: "human"; agent?: AgentKind; model?: string }, { items: FactoryItem[]; skipped: { key: string; reason: string }[] }];
   // The readiness card for a key (FactoryReady): its facts as enqueue checks them, read from the mapped tracker now

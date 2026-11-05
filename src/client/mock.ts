@@ -1,5 +1,5 @@
 // In-memory Client for developing the TUI without hostd. Selected with DUCKDOCK_MOCK=1.
-import { FACTORY_DEFAULTS, FACTORY_KINDS, originKey, PLAN_AGENTS, secretNames, VERSION } from "../protocol.ts";
+import { FACTORY_DEFAULTS, FACTORY_JUDGMENTS, FACTORY_KINDS, originKey, PLAN_AGENTS, secretNames, VERSION } from "../protocol.ts";
 import type { Account, AgentEvent, FactoryAdmission, FactoryDecision, FactoryItem, FactoryLesson, FactoryLog, FactoryState, FactoryVerdict, AgentKind, AgentOption, ImageMime, ImageRef, AgentUsage, BlobInfo, HostSettings, HostStatus, Method, ModelInfo, MovedChat, Params, PrCheck, Project, ProjectSettings, PullRequest, Result, Review, Session, SessionEvent, SessionStatus, SettingsSource, Trust, UsageReport, UsageRow, Workspace } from "../protocol.ts";
 import { checkHost, checkProject, effective, merge, SECRET_NAME, trustColor, trustState } from "../hostd/settings.ts";
 import { handoffText, handoffTitle } from "../hostd/handoff.ts";
@@ -173,6 +173,7 @@ export const mockTickets = (): Tickets => ({
   link: async () => ({}),
   release: async (_key: string, version: string) => ({ version }),
   move: async (_key: string, to: "started" | "done") => ({ state: to === "done" ? "Done" : "In Progress" }),
+  mappedRepo: () => true,
   mapped: () => true,
   create: async (items) => ({ created: items.map((x, i) => ({ ref: x.ref, key: `ENG-${200 + i}`, url: `https://linear.app/acme/issue/eng-${200 + i}` })) }),
   clear() {},
@@ -1026,7 +1027,7 @@ export function createMockClient(): Client {
       const rowOf = (key: string) => readyRowOf(mockView(key), kinds, fItems.find((i) => i.project === p.project && i.key === key && !["merged", "kept", "escaped", "closed", "dropped", "accepted"].includes(i.state))?.state ?? "");
       const rows = v.children ? v.children.filter((x) => x.category === "todo" || x.category === "started").map((x) => rowOf(x.key)) : [rowOf(p.key)];
       const agent = f.agent ?? "claude";
-      return { key: p.key, title: v.ticket.title, epic: !!v.children, rows, line: { agent, model: f.model ?? null, route: false, inspector: f.inspector === false ? false : f.inspector?.agent ?? (agent === "claude" ? "codex" : "claude"),
+      return { key: p.key, title: v.ticket.title, epic: !!v.children, rows, judgments: FACTORY_JUDGMENTS.map((id) => ({ id, answer: null, reason: null, shadow: true })), line: { agent, model: f.model ?? null, route: false, inspector: f.inspector === false ? false : f.inspector?.agent ?? (agent === "claude" ? "codex" : "claude"),
         maxTurns: f.maxTurns ?? FACTORY_DEFAULTS.maxTurns, maxUsd: f.maxUsd ?? FACTORY_DEFAULTS.maxUsd, wip: f.wip ?? FACTORY_DEFAULTS.wip, queued: fItems.filter((i) => i.project === p.project && i.state === "queued").length, gate: f.product?.role ?? null, halted: fHalted.has(p.project) } };
     },
     "factory.enqueue": (host, p) => {
