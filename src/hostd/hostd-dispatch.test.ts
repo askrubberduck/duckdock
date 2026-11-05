@@ -133,14 +133,14 @@ test("session_read: status, the last result, the diffstat, turns and $; an unkno
 test("factory_enqueue: proposed with its ticket's text, kind and blockers, from the chat; waits for the human's go; refusals", async () => {
   const { c, p, token, lineToken, item, chat, home } = await rig();
   blocks["ENG-1"] = ["ENG-5"];
-  expect(await c.call("factory.submit", { token, key: "eng-1" })).toEqual({ key: "ENG-1", state: "proposed" });
+  expect(await c.call("factory.submit", { token, key: "eng-1" })).toEqual({ key: "ENG-1", state: "proposed", reason: "no auto rule matches" });
   expect(await item("ENG-1")).toMatchObject({ state: "proposed", source: "chat", spawnedFrom: "chat hi", kind: "code", blockedBy: ["ENG-5"], reason: "no auto rule matches" });
   expect((await item("ENG-1")).prompt).toContain("the login form drops the password");
   await Bun.sleep(2500); // a tick past it: still at the gate
   expect((await item("ENG-1")).state).toBe("proposed");
   expect(await c.call<FactoryItem>("factory.gate", { project: p.id, key: "ENG-1", verdict: "go" })).toMatchObject({ state: "queued", blocked: true });
   await expect(c.call("factory.submit", { token, key: "ENG-5" })).rejects.toThrow("ENG-5 has been on the line (working)");
-  expect(await c.call("factory.submit", { token, key: "ENG-6" })).toEqual({ key: "ENG-6", state: "proposed" }); // a duplicate is by key
+  expect(await c.call("factory.submit", { token, key: "ENG-6" })).toMatchObject({ key: "ENG-6", state: "proposed" }); // a duplicate is by key
   blocks["ENG-7"] = ["ENG-1"];
   await c.call("factory.enqueue", { project: p.id, key: "ENG-7" });
   openDb(home).raw.run("UPDATE factory_items SET state = 'dropped' WHERE key = 'ENG-7'");
@@ -169,29 +169,30 @@ test("factory_enqueue: the product hears a chat put it at the gate, the chat's t
   expect(fenced).toStartWith("From chat plan ");
 }, 30_000);
 
-test("factory_enqueue: blockers that make a cycle are refused", async () => {
+test("factory_enqueue: blockers that make a cycle, a failed fact: proposed, not ready, the reason returned", async () => {
   const { c, p, token } = await rig();
   blocks["ENG-7"] = ["ENG-1"];
   await c.call("factory.enqueue", { project: p.id, key: "ENG-7" });
   blocks["ENG-1"] = ["ENG-7"];
-  await expect(c.call("factory.submit", { token, key: "ENG-1" })).rejects.toThrow("blockedBy makes a cycle: ENG-1 → ENG-7 → ENG-1");
+  expect(await c.call("factory.submit", { token, key: "ENG-1" })).toEqual({ key: "ENG-1", state: "proposed", reason: "not ready: blockers: blockedBy makes a cycle: ENG-1 → ENG-7 → ENG-1" });
+  expect(await c.call("factory.submit", { token, key: "ENG-1" }).catch((e) => String(e))).toContain("ENG-1 has been on the line (proposed)");
 }, 30_000);
 
 test("factory_enqueue: only a from = chat rule lets it go, within the week cap, not while paused", async () => {
   const agent = await rig({ auto: [{ from: "agent" }] });
-  expect(await agent.c.call("factory.submit", { token: agent.token, key: "ENG-1" })).toEqual({ key: "ENG-1", state: "proposed" }); // a builder's rule is no chat's
+  expect(await agent.c.call("factory.submit", { token: agent.token, key: "ENG-1" })).toEqual({ key: "ENG-1", state: "proposed", reason: "no auto rule matches" }); // a builder's rule is no chat's
   await cleanup();
   const ok = await rig({ auto: [{ from: "chat" }] });
-  expect(await ok.c.call("factory.submit", { token: ok.token, key: "ENG-1" })).toEqual({ key: "ENG-1", state: "queued" });
+  expect(await ok.c.call("factory.submit", { token: ok.token, key: "ENG-1" })).toEqual({ key: "ENG-1", state: "queued", reason: "go by rule 1" });
   expect((await ok.item("ENG-1")).reason).toBe("go by rule 1"); // it waits for ENG-5's place on the line
   await cleanup();
   const capped = await rig({ auto: [{ from: "chat", maxUsd: 5 }], weekUsd: 1 });
-  expect(await capped.c.call("factory.submit", { token: capped.token, key: "ENG-1" })).toEqual({ key: "ENG-1", state: "proposed" });
+  expect(await capped.c.call("factory.submit", { token: capped.token, key: "ENG-1" })).toEqual({ key: "ENG-1", state: "proposed", reason: "week cap ($0 of $1)" });
   expect((await capped.item("ENG-1")).reason).toBe("week cap ($0 of $1)");
   await cleanup();
   const paused = await rig({ auto: [{ from: "chat" }] });
   openDb(paused.home).setSettings(`factory:${paused.p.id}`, { paused: true });
-  expect(await paused.c.call("factory.submit", { token: paused.token, key: "ENG-1" })).toEqual({ key: "ENG-1", state: "proposed" });
+  expect(await paused.c.call("factory.submit", { token: paused.token, key: "ENG-1" })).toEqual({ key: "ENG-1", state: "proposed", reason: "autopass paused" });
   expect((await paused.item("ENG-1")).reason).toBe("autopass paused");
 }, 60_000);
 

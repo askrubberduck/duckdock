@@ -163,31 +163,30 @@ test("an edit after the run started leaves it as it is; the status says so, a sh
   await until(() => (status().includes("State: working") && status().includes("Ticket edited after run 1 started")) || null, 10_000, "the edit kept");
 }, 30_000);
 
-test("an epic's key puts each open child on; one refused (no kind, absent, an epic itself) is skipped with why; the epic is no item", async () => {
+test("an epic's key puts each open child on; one not ready waits proposed; one refused (absent, an epic itself) is skipped with why; the epic is no item", async () => {
   const { c, p, tk, item } = await rig();
   tk.put("ENG-11", "first part");
   tk.put("ENG-13", "Kind: nonsense\n\nthird part");
   tk.put("ENG-15", "a sub-epic", { children: ["ENG-16"] });
   tk.put("ENG-10", "the epic", { children: ["ENG-11", { key: "ENG-12", category: "done" }, "ENG-13", "ENG-14", "ENG-15"] });
   const r = await c.call<Result<"factory.enqueue">>("factory.enqueue", { project: p.id, key: "ENG-10" });
-  expect(r.items.map((x) => x.key)).toEqual(["ENG-11"]);
-  expect(r.skipped.map((x) => x.key)).toEqual(["ENG-13", "ENG-14", "ENG-15"]);
-  expect(r.skipped[0]!.reason).toStartWith("ENG-13's Kind must be one of code, research");
-  expect(r.skipped[1]!.reason).toStartWith("ENG-14 is no ticket of this repo's mapped tracker");
-  expect(r.skipped[2]!.reason).toBe("ENG-15 is an epic itself: enqueue it on its own");
+  expect(r.items.map((x) => [x.key, x.state])).toEqual([["ENG-11", "queued"], ["ENG-13", "proposed"]]);
+  expect(r.items[1]!.reason).toStartWith("not ready: kind: ENG-13's Kind must be one of code, research");
+  expect(r.skipped.map((x) => x.key)).toEqual(["ENG-14", "ENG-15"]);
+  expect(r.skipped[0]!.reason).toStartWith("ENG-14 is no ticket of this repo's mapped tracker");
+  expect(r.skipped[1]!.reason).toBe("ENG-15 is an epic itself: enqueue it on its own");
   expect([await item("ENG-10"), await item("ENG-12")]).toEqual([undefined as never, undefined as never]);
   tk.put("ENG-20", "all done", { children: [{ key: "ENG-21", category: "done" }] });
   await expect(c.call("factory.enqueue", { project: p.id, key: "ENG-20" })).rejects.toThrow("ENG-20 is an epic with no open tickets");
 }, 30_000);
 
-test("refused at enqueue, each with why: the same key on the line, no Kind line, no criteria, not open, not in the tracker; the same text under another key goes on", async () => {
-  const { c, p, enqueue, tk } = await rig();
+test("at enqueue: the same key on the line, not in the tracker refused; no Kind line, no criteria, not open: proposed, not ready, with why; the same text under another key goes on", async () => {
+  const { c, p, enqueue } = await rig();
   await enqueue("ENG-1", "same text");
   await expect(enqueue("ENG-1", "same text")).rejects.toThrow("ENG-1 is already on the line");
   expect((await enqueue("ENG-2", "same text")).state).toBe("queued");
-  await expect(enqueue("ENG-3", "x", { kind: null })).rejects.toThrow('ENG-3 has no "Kind: <name>" line in its description: add one');
-  await expect(enqueue("ENG-4", "x", { criteria: null })).rejects.toThrow('ENG-4 has no list under an "Acceptance criteria" heading in its description: add its criteria');
-  await expect(enqueue("ENG-5", "x", { category: "done", state: "Done" })).rejects.toThrow("ENG-5 is Done in the tracker: only an open ticket goes on the line");
+  expect(await enqueue("ENG-3", "x", { kind: null })).toMatchObject({ state: "proposed", source: "human", reason: 'not ready: kind: ENG-3 has no "Kind: <name>" line in its description: add one' });
+  expect(await enqueue("ENG-4", "x", { criteria: null })).toMatchObject({ state: "proposed", reason: 'not ready: criteria: ENG-4 has no list under an "Acceptance criteria" heading in its description: add its criteria' });
+  expect(await enqueue("ENG-5", "x", { category: "done", state: "Done" })).toMatchObject({ state: "proposed", reason: "not ready: open: ENG-5 is Done in the tracker: only an open ticket goes on the line" });
   await expect(c.call("factory.enqueue", { project: p.id, key: "ENG-9" })).rejects.toThrow("ENG-9 is no ticket of this repo's mapped tracker");
-  void tk;
 }, 30_000);

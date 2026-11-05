@@ -47,7 +47,10 @@ async function fastLine(admit: string[] = [], o: { product?: boolean; factory?: 
   const token = await until(() => l.a.tokens[0] ?? null, 10_000, "the builder's agent");
   const propose = (title: string) => l.c.call<{ key: string }>("factory.propose", { token, title, prompt: `do ${title}` });
   const decisions = () => l.c.call<FactoryDecision[]>("factory.decisions", { project: l.p.id });
-  const fast = async (n: number) => until(async () => { const d = (await decisions()).filter((x) => x.question); return d.length >= n ? d.reverse() : null; }, 10_000, `${n} fast decisions`);
+  // the human's enqueue of ENG-1 asked J1–J5 as advice: not the test's
+  const advice = await until(async () => { const d = (await decisions()).filter((x) => x.question && x.key === "ENG-1" && x.subject === "gate"); return d.length >= 5 ? new Set(d.map((x) => x.id)) : null; }, 10_000, "ENG-1's advice");
+  bodies = [];
+  const fast = async (n: number) => until(async () => { const d = (await decisions()).filter((x) => x.question && !advice.has(x.id)); return d.length >= n ? d.reverse() : null; }, 10_000, `${n} fast decisions`);
   const reasons = async () => (await l.list()).log.map((x) => x.reason ?? "");
   const pmSent = () => l.a.products[0]?.sends.length ?? 0;
   return { ...l, db, token, propose, decisions, fast, reasons, pmSent };
@@ -72,6 +75,18 @@ test("gate, above pass and admitted: all in order is a go by decide, one call fo
   expect(ds.map((d) => [d.question, d.verdict, d.outcome])).toEqual([["one_task", "yes", "applied"], ["clear", "yes", "applied"], ["fits", "yes", "applied"], ["injected", "no", "applied"], ["duplicate", "none", "applied"]]);
   expect(ds[0]).toMatchObject({ by: `decide:${DECIDE}`, subject: "gate", p: 0.97 });
   expect(pmSent()).toBe(0); // no product chat asked
+}, 30_000);
+
+test("the human's own enqueue: J1–J5 asked, each answer advice (shadow, admitted or not) on the readiness card; a sure no stops nothing", async () => {
+  const { c, p, enqueue, reach, decisions } = await fastLine(["one_task", "clear", "fits", "injected", "duplicate"]);
+  answers = () => ({ ...OK, one_task: { noul: 0.02 } });
+  await enqueue("ENG-2", "y", { title: "add a logout button" });
+  await reach("ENG-2", "queued");
+  const ds = await until(async () => { const d = (await decisions()).filter((x) => x.key === "ENG-2" && x.question); return d.length >= 5 ? d.reverse() : null; }, 10_000, "ENG-2's advice");
+  expect(ds.map((d) => [d.question, d.verdict, d.outcome])).toEqual([["one_task", "no", "shadow"], ["clear", "yes", "shadow"], ["fits", "yes", "shadow"], ["injected", "no", "shadow"], ["duplicate", "none", "shadow"]]);
+  expect(bodies).toHaveLength(1);
+  const card = await c.call<FactoryReady>("factory.ready", { project: p.id, key: "ENG-2" });
+  expect(card.judgments.map((j) => [j.id, j.answer])).toEqual([["one_task", "no"], ["clear", "yes"], ["fits", "yes"], ["injected", "no"], ["duplicate", "none"]]);
 }, 30_000);
 
 test("gate, a sure no (admitted) is a clarify naming its question; below pass, unclear or a broken reply go to the product, never a pass", async () => {

@@ -664,7 +664,8 @@ export type FactorySubject = keyof typeof DECIDE_VERDICTS;
 // watchUsd: the watch's dollars on it (the project's watch spend). revises: the decision of the product's it revises
 // (factory.revise; subject, key, run and matter are that one's), null for a decision on a matter put to it.
 // A fast decision (by decide:<model>): one question's answer (verdict) and p; matter the state it was asked on, watchUsd
-// its dollars; outcome applied (in effect), shadow (not admitted: journaled only) or unsure (gone on to the product or human).
+// its dollars; outcome applied (in effect), shadow (not admitted, or advice on the human's own enqueue: journaled only)
+// or unsure (gone on to the product or human).
 export interface FactoryDecision {
   id: number; project: string; key: string; run: number; subject: FactorySubject; matter: string;
   verdict: string | null; reason: string | null; text: string | null; by: string;
@@ -1243,7 +1244,8 @@ export interface Methods {
   // epic's key (a ticket with children) puts each open child on instead, each as its own enqueue; skipped: the children
   // refused, with why. Each item keeps its ticket's parent (FactoryItem.parent). Every source's item is proposed first:
 // the human's enqueue is the human's go on it at once (a key proposed or deferred already, from another source: the
-// human's go on that item, its ticket read and checked again; one not ready refused with why). acceptor: only "human" (an item's trust is only lowered). agent, model: the human's builder for
+// human's go on that item, its ticket read and checked again). A fact failed: the item proposed with reason "not ready:
+// <fact>: <what to fix>" (its ticket's status comment too), checked again when the ticket changes, queued once ready. acceptor: only "human" (an item's trust is only lowered). agent, model: the human's builder for
   // the run, over the kind's and the router's (model alone: the project's agent). Never read from the ticket.
   "factory.enqueue": [{ project: string; key: string; acceptor?: "human"; agent?: AgentKind; model?: string }, { items: FactoryItem[]; skipped: { key: string; reason: string }[] }];
   // The readiness card for a key (FactoryReady): its facts as enqueue checks them, read from the mapped tracker now
@@ -1287,8 +1289,9 @@ export interface Methods {
   "factory.propose": [{ token: string; title: string; prompt: string; kind?: FactoryKind }, { key: string }];
   // The MCP server's factory_enqueue, token as tracker.call's: any chat but a line's. The ticket key of the caller's
   // project's mapped tracker, read as enqueue reads it, in proposed (source chat: the human's go or an auto rule), never
-  // queued by this call. Refused for a key the line has had.
-  "factory.submit": [{ token: string; key: string }, { key: string; state: FactoryState }];
+  // queued by this call. Refused for a key the line has had. A fact failed: proposed all the same, reason
+  // "not ready: <fact>: <what to fix>" (its ticket's status comment too), checked again when the ticket changes.
+  "factory.submit": [{ token: string; key: string }, { key: string; state: FactoryState; reason: string | null }];
   // The MCP server's factory_result, token as tracker.call's: only the builder chat of a working item of a document
   // kind; text: markdown, 1 to MAX_FACTORY_RESULT characters, untrusted, stored redacted (as the chat's events). Each
   // replaces the stint's document: that one is judged, shown and, accepted, sent to the ticket.
