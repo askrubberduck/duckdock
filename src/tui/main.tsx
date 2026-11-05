@@ -2632,6 +2632,7 @@ client.call = ((host, m, p) => {
   x.then(() => logActivity(`${host} ${m}`), (e) => logActivity(`${host} ${m} ✕ ${e?.message ?? e}`));
   return x;
 }) as Client["call"];
+client.on((u) => u.type === "hosts" && remotePanel.follow(client.hosts(), logActivity));
 client.on((u) => u.type === "scriptExit" && logActivity(`${u.host} ${u.workspace} ${u.name} ${t("script.exit", { code: String(u.code) })}`));
 // Seen marks and composer drafts: shared with other TUIs and the app through state.db (mock: a fresh one per run),
 // committed shortly after a change and on any exit (the destroy listener below).

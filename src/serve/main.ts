@@ -102,6 +102,7 @@ export async function main() {
     ptys.clear();
   };
   const remotePanel = panel(); // serve --remote's, wherever it runs
+  client.on((u) => u.type === "hosts" && remotePanel.follow(client.hosts(), (text) => console.error(text)));
   const known = (host: string) => {
     if (!client.hosts().some((h) => h.name === host)) throw new Error(`unknown host ${host}`);
   };

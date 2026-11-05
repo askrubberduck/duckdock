@@ -6,7 +6,7 @@
 import "./env.ts"; // first: fixes PATH before anything spawns
 import type { ServerWebSocket } from "bun";
 import { gunzipSync } from "node:zlib";
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { createClient } from "../client/conn.ts";
 import { readHosts } from "../client/hosts.ts";
@@ -18,7 +18,7 @@ import { type AgentKind, type Method, REMOTE_METHODS, VERSION } from "../protoco
 import { createTickets, trackersView } from "../tickets.ts";
 import { node, openDevices, proxies, tailscale, whyNotServed } from "./devices.ts";
 import { needsOf, PUSH_HOSTS, pusher, sendPush, SW, vapidKeys } from "./push.ts";
-import { nodeWhy } from "./remote-cli.ts";
+import { BUILT, nodeWhy } from "./remote-cli.ts";
 import { nodeState, sock, startNode, tailscaledFor } from "./tsnode.ts";
 import { type FromServe, PROTOCOL, REMOTE_OPS, REVOKED, type ToServe } from "./wire.ts";
 import icon180 from "../../assets/icon-180.png" with { type: "file" };
@@ -63,6 +63,7 @@ const HEAD = '<link rel="manifest" href="/manifest.webmanifest" />\n<link rel="a
 export async function main() {
   const client = process.env.DUCKDOCK_MOCK ? createMockClient() : createClient(["local", ...readHosts()], { read: () => readTrackers() });
   const tickets = process.env.DUCKDOCK_MOCK ? mockTickets() : createTickets(() => readTrackers());
+  try { writeFileSync(BUILT(), VERSION); } catch {} // which build runs: setRemote(true) restarts any other (panel.ts follow)
   const devices = openDevices();
   const store = openState();
   const { port } = readRemote();

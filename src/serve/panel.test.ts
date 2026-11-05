@@ -36,13 +36,14 @@ const { openDevices } = await import("./devices.ts");
 const { plistPath, unitPath, setRemote } = await import("./remote-cli.ts");
 const { panel, PANEL } = await import("./panel.ts");
 const { nodeDir } = await import("./tsnode.ts");
+const { VERSION } = await import("../protocol.ts");
 const nodeFile = () => join(nodeDir(), "tailscaled.state");
 const HTTPS_OFF = "HTTPS certificates are not enabled in the tailnet: turn on HTTPS at https://login.tailscale.com/admin/dns";
 let httpsOff = false;
 const service = () => (process.platform === "linux" ? unitPath() : plistPath());
 
 // box's side: what its panel binary would answer, its own devices, node, bundle and service.
-const box = { on: false, starts: true, devices: "", node: "", bundle: undefined as any, trackers: [] as string[], calls: [] as string[], stdin: [] as string[] };
+const box = { version: "0.0.1+old", on: false, starts: true, devices: "", node: "", bundle: undefined as any, trackers: [] as string[], calls: [] as string[], stdin: [] as string[] };
 const ORIGIN = "https://duckdock-me.example.ts.net"; // the node's, wherever it runs
 const ok = (out: string) => ({ ok: true, out });
 const run = async (alias: string, cmd: string, stdin?: string | Blob) => {
@@ -50,6 +51,7 @@ const run = async (alias: string, cmd: string, stdin?: string | Blob) => {
   if (typeof stdin === "string") box.stdin.push(stdin);
   if (alias !== "box") return { ok: false, out: `ssh: ${alias}: unreachable` };
   if (cmd === "uname -sm") return ok("Linux x86_64");
+  if (cmd === `${PANEL} --version`) return ok(box.version);
   if (cmd.includes("controlplane.tailscale.com")) return ok("");
   if (cmd.includes("show-environment")) return ok("yes");
   if (cmd.includes("ssh -F")) return ok("1.test");
@@ -204,5 +206,50 @@ test("the node as remote status shows it: not signed in, its link; off stops its
   expect(await sleeper.exited).not.toBe(0); // the daemon stopped with it
   expect(existsSync(svc)).toBe(false);
   expect(existsSync(node)).toBe(true); // its state stays: the same node next start
+
+  // On again: restarted when the service names another binary or the panel runs another build; else left running.
+  const built = join(m, "duckdock", "remote.build"), v = `${(await import("../../package.json")).version}+1.test`;
+  const restarts = () => {
+    const c = readFileSync(log, "utf8");
+    writeFileSync(log, "");
+    return process.platform === "linux" ? [...c.matchAll(/^systemctl --user restart /gm)].length : [...c.matchAll(/^launchctl (bootstrap|kickstart -k) /gm)].length;
+  };
+  writeFileSync(svc, "another binary's");
+  writeFileSync(log, "");
+  expect(cli("enable", "--json").exitCode).toBe(0);
+  expect(restarts()).toBe(1);
+  writeFileSync(built, v); // the panel came up as this build
+  expect(cli("enable", "--json").exitCode).toBe(0);
+  expect(restarts()).toBe(0);
+  writeFileSync(built, "0.0.1+old");
+  expect(cli("enable", "--json").exitCode).toBe(0);
+  expect(restarts()).toBe(1);
 }, 20_000);
+test("the panel follows its machine's hostd: once that runs this build, the panel there is deployed and restarted", async () => {
+  writePrefs({ remoteAt: "box" });
+  Object.assign(box, { on: true, starts: true });
+  deployed.length = 0;
+  const calls = box.calls.length, enables = () => box.calls.slice(calls).filter((c) => c === `${PANEL} remote enable --json`).length;
+  const f = panel(run, async (alias, target) => void (deployed.push(`${alias} ${target}`), (box.version = VERSION)), builds, 1500, () => undefined, true);
+  const log: string[] = [];
+  await f.follow([{ name: "box", connected: true, version: "0.0.1+old" }], (s) => log.push(s)); // its hostd not replaced yet
+  await f.follow([{ name: "local", connected: true, version: VERSION }, { name: "box", connected: false, version: VERSION }], (s) => log.push(s));
+  expect([deployed, enables()]).toEqual([[], 0]);
+  await f.follow([{ name: "box", connected: true, version: VERSION }], (s) => log.push(s));
+  expect([deployed, enables(), log]).toEqual([["box linux-x64"], 1, []]);
+  await f.follow([{ name: "box", connected: true, version: VERSION }], (s) => log.push(s)); // once per process
+  expect(enables()).toBe(1);
+  // Already this build there (another client deployed it): no upload; enable still restarts one left on an older build.
+  await panel(run, async () => void deployed.push("again"), builds, 1500, () => undefined, true).follow([{ name: "box", connected: true, version: VERSION }], () => {});
+  expect([deployed.length, enables()]).toEqual([1, 2]);
+  // Off there: deployed, not started.
+  box.on = false;
+  box.version = "0.0.1+old";
+  await panel(run, async () => void deployed.push("off"), builds, 1500, () => undefined, true).follow([{ name: "box", connected: true, version: VERSION }], () => {});
+  expect([deployed.at(-1), enables()]).toEqual(["off", 2]);
+  // From source: never (the service would point at a checkout).
+  await panel(run, async () => void deployed.push("src"), builds, 1500, () => undefined, false).follow([{ name: "box", connected: true, version: VERSION }], () => {});
+  expect(deployed.at(-1)).toBe("off");
+  writePrefs({ remoteAt: null });
+});
 }
