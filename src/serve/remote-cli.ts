@@ -10,6 +10,7 @@ import { PREFS, readPrefs, readRemote, writePrefs } from "../client/prefs.ts";
 import { self } from "../hostd/bridge.ts";
 import { CODE_MS, node, openDevices, proxies, tailscale, whyNotServed } from "./devices.ts";
 import type { Issued } from "./wire.ts";
+import { createTickets, type Trackers } from "../tickets.ts";
 
 export const LABEL = "dev.askrubberduck.duckdock.remote";
 export const UNIT = "duckdock-remote.service";
@@ -120,8 +121,9 @@ export function issue(name: string): Issued {
 }
 
 // What a panel takes to another machine (panel.ts): remote.db (base64; "": none) always; to a host also the client's
-// prefs, its hosts (but that one) and trackers.json, so the panel there reaches what this one did.
-export type Bundle = { devices: string; prefs?: Record<string, unknown>; hosts?: string[]; trackers?: string };
+// prefs, its hosts (but that one), duckdock's ssh_config (each host's block, its hostd's path) and trackers.json, so the
+// panel there reaches what this one did.
+export type Bundle = { devices: string; prefs?: Record<string, unknown>; hosts?: string[]; ssh?: string; trackers?: string };
 const put = (file: string, data: string | Uint8Array, mode = 0o600) => {
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
   writeFileSync(`${file}.${process.pid}.tmp`, data, { mode });
@@ -136,14 +138,35 @@ export function take(b: Bundle, on: boolean, dir = dirname(PREFS)): RemoteStatus
   else rmSync(join(dir, "remote.db"), { force: true });
   if (b.trackers !== undefined) put(join(dir, "trackers.json"), b.trackers);
   if (b.hosts) put(join(dir, "hosts"), b.hosts.map((h) => `${h}\n`).join(""), 0o644);
+  if (b.ssh !== undefined) put(join(dir, "ssh_config"), b.ssh);
   writePrefs({ ...b.prefs, remoteMovedTo: null }, join(dir, "prefs.json"));
   return on ? setRemote(true) : remoteStatus();
 }
-// Handed to origin: the running panel tells its phones there (remote.ts watches remoteMovedTo), then stops.
+// The page left at the old address once the panel moved: a phone that comes back later (asleep during the move) goes on
+// to origin with the token it keeps here (pair.tsx movedUrl's fragment). Served by tailscaled itself, no process of ours.
+export const movedPage = (origin: string) => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>duckdock moved</title>
+<p>duckdock moved to <a href="${origin}/">${origin}</a>.</p>
+<script>try { var t = localStorage.getItem("duckdock.device") || ""; location.replace("${origin}/" + (/^[0-9a-f]{64}$/.test(t) ? "#token=" + t : "")); } catch (e) {}</script>
+`;
+// Handed to origin: the running panel tells its connected phones (remote.ts watches remoteMovedTo), stops, and leaves
+// movedPage behind tailscale serve for the rest (best effort: a sandboxed Mac App Store Tailscale serves no files).
 export async function give(origin: string, dir = dirname(PREFS), wait = 2000): Promise<RemoteStatus> {
+  if (origin && !/^https:\/\/[\w.-]+(:\d+)?$/.test(origin)) throw new Error(`not an https origin: ${origin}`);
   writePrefs({ remoteMovedTo: origin }, join(dir, "prefs.json"));
-  if (remoteStatus().on) await Bun.sleep(wait);
-  return setRemote(false);
+  const was = remoteStatus().on;
+  if (was) await Bun.sleep(wait);
+  const st = setRemote(false);
+  if (was && origin) {
+    put(join(dir, "moved", "index.html"), movedPage(origin), 0o644);
+    if (!process.env.DUCKDOCK_MOCK) tailscale("serve", "--bg", join(dir, "moved"));
+  }
+  return st;
+}
+// Which of the trackers set can't be reached with their credentials from here: "jira: 401 …" each.
+export async function trackersFail(t: Trackers): Promise<string[]> {
+  const tk = createTickets(() => t);
+  const kinds = (["linear", "jira"] as const).filter((k) => t[k]);
+  return (await Promise.all(kinds.map((k) => tk.test(k).then(() => "", (e) => `${k}: ${String((e as Error)?.message ?? e)}`)))).filter(Boolean);
 }
 const say = (s: RemoteStatus) => console.log(!s.on ? "remote access off" : `remote access on, port ${s.port}${s.origin ? `, ${s.origin}` : ""}${s.why ? `\nnot serving: ${s.why}` : ""}`);
 
@@ -186,11 +209,14 @@ export async function main(argv: string[]) {
       const s = remoteStatus();
       return out(s, () => say(s));
     }
-    // panel.ts's, over ssh: remote.db as base64; the bundle on stdin; handed to an origin.
+    // panel.ts's, over ssh: remote.db as base64; the bundle on stdin; trackers.json on stdin, the unreachable ones;
+    // handed to an origin.
     case "export":
       return console.log(exportDevices());
     case "take":
       return console.log(JSON.stringify(take(JSON.parse(await Bun.stdin.text()), rest.includes("--on"))));
+    case "trackers":
+      return console.log(JSON.stringify(await trackersFail(JSON.parse(await Bun.stdin.text()))));
     case "give":
       if (!rest[0]) break;
       return console.log(JSON.stringify(await give(rest[0])));
