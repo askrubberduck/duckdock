@@ -184,6 +184,8 @@ test.skipIf(!Bun.which("tmux"))("/labs turns Factory on: /factory absent before,
   await until("the palette without /devices", (s) => s.includes("│/ devices") && !s.includes("/devices"));
   await keys("Escape", "C-k");
   tmux("send-keys", "-t", "tui", "-l", "lab");
+  await until("the palette without /labs", (s) => s.includes("│/ lab") && !s.includes("/labs"));
+  tmux("send-keys", "-t", "tui", "-l", "s");
   await until("the labs row", (s) => /│› Labs: features in testing\s+\/labs│/.test(s));
   await keys("Enter");
   await until("the lab, off", (s) => /Factory\s+off/.test(s));
