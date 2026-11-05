@@ -11,16 +11,17 @@ import { dirname, join } from "node:path";
 import { createClient } from "../client/conn.ts";
 import { readHosts } from "../client/hosts.ts";
 import { createMockClient, mockTickets } from "../client/mock.ts";
-import { PREFS, readLabs, readLoadout, readOpenLinks, readRemote, readTrackers, TRACKERS, watchLoadout } from "../client/prefs.ts";
+import { BROWSER_IDS, BROWSER_PROFILES, OPEN_LINKS, PREFS, readHostBrowser, readLabs, readLoadout, readOpenLinks, readRemote, readTrackers, TRACKERS, watchLoadout, writeLinks, writeTrackers } from "../client/prefs.ts";
+import { findBrowsers } from "../client/hostlogin.ts";
 import { busy, openState, type Snapshot } from "../client/state.ts";
 import { delta, validOps } from "../client/journal.ts";
 import { type AgentKind, type Method, REMOTE_METHODS, VERSION } from "../protocol.ts";
-import { createTickets, ticketAct, trackersView } from "../tickets.ts";
+import { createTickets, patchTrackers, ticketAct, trackersView, type TrackersPatch } from "../tickets.ts";
 import { node, openDevices, proxies, tailscale, whyNotServed } from "./devices.ts";
 import { needsOf, PUSH_HOSTS, pusher, sendPush, SW, vapidKeys } from "./push.ts";
 import { BUILT, nodeWhy } from "./remote-cli.ts";
 import { nodeState, sock, startNode, tailscaledFor } from "./tsnode.ts";
-import { type FromServe, PROTOCOL, REMOTE_OPS, REVOKED, type ToServe } from "./wire.ts";
+import { type FromServe, PROTOCOL, refusal, REMOTE_OPS, REVOKED, type ToServe } from "./wire.ts";
 import icon180 from "../../assets/icon-180.png" with { type: "file" };
 import icon192 from "../../assets/icon-192.png" with { type: "file" };
 import icon512 from "../../assets/icon-512.png" with { type: "file" };
@@ -29,7 +30,17 @@ const REPLACED = { code: 4002, reason: "this device connected again" };
 // The app's own session.create keys; no env. options: outputStyle only (claude's `agent` picks a definition that can
 // carry its own permissionMode).
 const CREATE_KEYS = ["workspace", "agent", "permission", "prompt", "images", "model", "effort", "fast", "plan", "options"];
-const refused = (what: string) => new Error(`refused: ${what} is not allowed from a paired device`);
+const refused = (what: string) => new Error(refusal(what));
+type Obj = Record<string, unknown>;
+const obj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
+const only = (v: Obj, keys: string[]) => Object.keys(v).every((k) => keys.includes(k));
+// settings.setHost from a device: the usage report's account names only ({accounts: {key: {name} | null}}); hostd
+// checks the names.
+const namesOnly = (p: unknown) => obj(p) && only(p, ["accounts"]) && obj(p.accounts) && Object.values(p.accounts).every((v) => v === null || (obj(v) && only(v, ["name"])));
+// trackers.set from a device: the Work board's scope switch, a mapped repo's map as it is but for its scope.
+const bare = (m: Obj) => JSON.stringify(Object.entries(m).filter(([k, v]) => k !== "scope" && v !== undefined).sort(([a], [b]) => (a < b ? -1 : 1)));
+const scopeOnly = (repos: Obj, p: unknown): p is TrackersPatch =>
+  obj(p) && only(p, ["repos"]) && obj(p.repos) && Object.entries(p.repos).every(([k, v]) => obj(v) && Object.hasOwn(repos, k) && obj(repos[k]) && bare(v) === bare(repos[k] as Obj));
 
 // The built web app: the binary's embedded pack (scripts/app-pack.ts), else dist/app on disk (from source).
 async function appFiles(): Promise<Map<string, Uint8Array>> {
@@ -94,7 +105,10 @@ export async function main() {
   const all = (m: FromServe) => each((ws) => send(ws, m));
 
   client.on((u) => u.type !== "ptyExit" && all(u.type === "hosts" ? { type: "hosts", hosts: client.hosts() } : u));
-  const loadout = (ws: Sock) => send(ws, { type: "loadout", loadout: readLoadout(), openLinks: readOpenLinks(), labs: readLabs(), version: VERSION });
+  const loadout = (ws: Sock) => {
+    const { browser: hostBrowser, profile: browserProfile } = readHostBrowser();
+    send(ws, { type: "loadout", loadout: readLoadout(), openLinks: readOpenLinks(), hostBrowser, browserProfile, labs: readLabs(), browsers: findBrowsers().map(({ id, name }) => ({ id, name })), version: VERSION });
+  };
   watchLoadout(() => each(loadout));
   watchLoadout(() => (tickets.clear(), client.trackersChanged?.()), TRACKERS);
 
@@ -159,6 +173,7 @@ export async function main() {
         const p = (m.params ?? {}) as Record<string, unknown>;
         if (!REMOTE_METHODS.includes(m.method as Method)) throw refused(String(m.method));
         if (m.method === "workspace.git" && !["fetch", "pull", "push"].includes(p.op as string)) throw refused(`workspace.git ${p.op}`);
+        if (m.method === "settings.setHost" && !namesOnly(p.patch)) throw refused("settings.setHost other than accounts' names");
         known(m.host);
         if (m.method === "session.create") {
           // env, options and the rest could raise an agent's rights another way (GIT_CONFIG_*, NODE_OPTIONS, a base URL,
@@ -177,6 +192,26 @@ export async function main() {
         return {};
       case "trackers.get":
         return trackersView(readTrackers());
+      case "trackers.set": {
+        const c = readTrackers();
+        if (!scopeOnly(c.repos ?? {}, m.patch)) throw refused("trackers.set other than a mapped repo's scope");
+        const n = patchTrackers(c, { repos: m.patch.repos });
+        writeTrackers(n);
+        tickets.clear();
+        client.trackersChanged?.();
+        return trackersView(n);
+      }
+      case "links.set": {
+        // Where links open and through which browser; labs are the Mac's (Settings › Labs).
+        const extra = Object.keys(m).find((k) => !["id", "op", "openLinks", "hostBrowser", "browserProfile"].includes(k));
+        if (extra) throw refused(`links.set with ${extra.slice(0, 64)}`);
+        if (m.openLinks !== undefined && !OPEN_LINKS.includes(m.openLinks)) throw new Error("invalid openLinks");
+        if (m.browserProfile !== undefined && !BROWSER_PROFILES.includes(m.browserProfile)) throw new Error("invalid browserProfile");
+        if (m.hostBrowser !== undefined && !BROWSER_IDS.includes(m.hostBrowser)) throw new Error("invalid hostBrowser");
+        writeLinks({ openLinks: m.openLinks, hostBrowser: m.hostBrowser, browserProfile: m.browserProfile });
+        each(loadout);
+        return {};
+      }
       case "tickets.list":
         return tickets.list(m.origin, m.q, m.refresh);
       case "ticket.view":

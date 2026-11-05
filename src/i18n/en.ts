@@ -1967,4 +1967,5 @@ export const en = {
   "factory.settle": "Settle",
   "factory.settleWhy": "Its escaped run blocks a release: settled, it no longer does",
   "factory.signoff": "Sign off release {sha}",
+  "devices.refused": "Not allowed from a paired device: {what}",
 } as const;

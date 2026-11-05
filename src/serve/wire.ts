@@ -24,11 +24,16 @@ export const BUSY = { code: 4001, reason: "another duckdock window is connected 
 // serve --remote's socket: the device token rides in Sec-WebSocket-Protocol ("duckdock, <token>": a browser can set no
 // header); a revoked device's socket is closed with REVOKED, and ws.ts stops there.
 export const PROTOCOL = "duckdock";
+// serve --remote's refusal, as an error's text; the app shows it in its language (ws.ts refusedWhat).
+export const refusal = (what: string) => `refused: ${what} is not allowed from a paired device`;
+export const refusedWhat = (error: string) => /^refused: ([\s\S]*) is not allowed from a paired device$/.exec(error)?.[1];
 export const REVOKED = { code: 4003, reason: "this device was revoked" };
 // devices.pair's answer: the code (shown once), when it expires, and this node's tailnet origin and owner (devices.ts node).
 export type Issued = { code: string; expires: number; origin?: string; login?: string };
 
-export const REMOTE_OPS: readonly ToServe["op"][] = ["call", "tickets.list", "ticket.view", "ticket.statuses", "ticket.comment", "ticket.move", "ticket.create", "trackers.get", "state.apply", "state.lost", "host.reconnect", "push.key", "push.subscribe", "push.unsubscribe"];
+// trackers.set and links.set narrowed there: a mapped repo's scope only; where links open, no labs. Never editor.open or
+// url.open: those open something on the Mac or a host, and the app offers neither on a paired device.
+export const REMOTE_OPS: readonly ToServe["op"][] = ["call", "tickets.list", "ticket.view", "ticket.statuses", "ticket.comment", "ticket.move", "ticket.create", "trackers.get", "trackers.set", "links.set", "state.apply", "state.lost", "host.reconnect", "push.key", "push.subscribe", "push.unsubscribe"];
 
 export type ToServe =
   | { id: number; op: "call"; host: string; method: string; params: unknown }

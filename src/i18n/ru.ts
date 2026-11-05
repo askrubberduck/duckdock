@@ -1967,4 +1967,5 @@ export const ru: Record<keyof typeof en, string> = {
   "factory.settle": "Урегулировать",
   "factory.settleWhy": "Его ушедший запуск держит релиз: урегулированный, больше не держит",
   "factory.signoff": "Подписать релиз {sha}",
+  "devices.refused": "С привязанного устройства нельзя: {what}",
 };
