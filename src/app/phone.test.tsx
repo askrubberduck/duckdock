@@ -236,17 +236,26 @@ test("phoneDoc: html.phone for the stylesheet; the keyboard's height as --vvh, h
   const vv = { height: 844, addEventListener: (k: string, f: () => void) => on.set(k, f), removeEventListener: (k: string) => on.delete(k) };
   (globalThis as any).document = { ...doc, documentElement: { classList: { toggle: (c: string, v: boolean) => (v ? cls.add(c) : cls.delete(c)), remove: (...c: string[]) => c.forEach((x) => cls.delete(x)) },
     style: { setProperty: (k: string, v: string) => vars.set(k, v), removeProperty: (k: string) => vars.delete(k) } } };
-  (globalThis as any).visualViewport = vv, (globalThis as any).innerHeight = 844;
+  const size = [(globalThis as any).innerWidth, (globalThis as any).innerHeight];
+  (globalThis as any).visualViewport = vv, (globalThis as any).innerWidth = 390, (globalThis as any).innerHeight = 844;
   try {
     const undo = phoneDoc(true);
     expect([[...cls], vars.get("--vvh")]).toEqual([["phone"], "844px"]);
     vv.height = 500, on.get("resize")!();
     expect([[...cls], vars.get("--vvh")]).toEqual([["phone", "kb"], "500px"]);
+    (globalThis as any).innerHeight = 500, on.get("resize")!(); // iOS 26 standalone: innerHeight shrinks with it
+    expect([...cls]).toEqual(["phone", "kb"]);
+    vv.height = 844, (globalThis as any).innerHeight = 844, on.get("resize")!(); // the keyboard goes, focus or not
+    expect([...cls]).toEqual(["phone"]);
+    (globalThis as any).innerWidth = 844, vv.height = 390, (globalThis as any).innerHeight = 390, on.get("resize")!(); // turned on its side
+    expect([...cls]).toEqual(["phone"]);
+    vv.height = 200, (globalThis as any).innerHeight = 200, on.get("resize")!();
+    expect([...cls]).toEqual(["phone", "kb"]);
     undo();
     expect([[...cls], vars.size, on.size]).toEqual([[], 0, 0]);
     phoneDoc(false);
     expect([[...cls], on.size]).toEqual([[], 0]); // the desktop: no class, no listener
-  } finally { (globalThis as any).document = doc, (globalThis as any).visualViewport = was; }
+  } finally { (globalThis as any).document = doc, (globalThis as any).visualViewport = was, [(globalThis as any).innerWidth, (globalThis as any).innerHeight] = size; }
 });
 
 test("the right column a phone's pane: shown whatever sideOpen or folded, its head over the panel, no stored width", () => {

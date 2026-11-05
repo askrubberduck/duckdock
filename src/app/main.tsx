@@ -1609,7 +1609,13 @@ const boot = (client: ReturnType<typeof createWsClient>) => {
 };
 // Served by serve --remote over the tailnet (https; the desktop's webview and dev pages are not): a paired device's
 // socket on this origin, else the pairing screen (pair.tsx).
-const remote = (revoked = false) => void remoteBoot((el) => root.render(el), (token) =>
+// The pairing screen keeps the phone's page state as App does (phoneDoc: the keyboard leaves its button in sight).
+function PhonePage({ children }: { children: React.ReactNode }) {
+  const phone = usePhone();
+  useLayoutEffect(() => phoneDoc(phone), [phone]);
+  return children;
+}
+const remote = (revoked = false) => void remoteBoot((el) => root.render(<PhonePage>{el}</PhonePage>), (token) =>
   boot(createWsClient(`wss://${location.host}/ws`, { token, revoked: () => remote(true), paired: () => stillPairs(token) })), revoked);
 if (isRemote) remote();
 else endpoint().then(

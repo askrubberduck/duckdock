@@ -34,9 +34,10 @@ const SELECTORS = [".side", ".main", ".tabbar", ".col", ".wcard", ".work-chips",
 
 async function layout(screens: Record<string, string>): Promise<Record<string, Frame>> {
   if (!CHROME) throw new Error("phone-layout.test needs Chrome or Chromium: set CHROME to its binary");
-  const frame = (body: string) => `<!doctype html><html class="phone" data-theme="dark"><head><meta charset="utf-8"><link rel="stylesheet" href="${CSS}"></head><body><div id="root">${body}</div></body></html>`;
+  // a key ending in Kb: the keyboard up, 380 px of the 844 left (phone.tsx phoneDoc's html.kb and --vvh)
+  const frame = (body: string, kb = false) => `<!doctype html><html class="phone${kb ? ' kb" style="--vvh: 380px' : ""}" data-theme="dark"><head><meta charset="utf-8"><link rel="stylesheet" href="${CSS}"></head><body><div id="root">${body}</div></body></html>`;
   const esc = (s: string) => s.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
-  const page = `<!doctype html><html><body>${Object.entries(screens).map(([k, b]) => `<iframe data-k="${k}" width="390" height="844" srcdoc="${esc(frame(b))}"></iframe>`).join("")}<pre id="out"></pre>
+  const page = `<!doctype html><html><body>${Object.entries(screens).map(([k, b]) => `<iframe data-k="${k}" width="390" height="844" srcdoc="${esc(frame(b, k.endsWith("Kb")))}"></iframe>`).join("")}<pre id="out"></pre>
 <script>addEventListener("load", () => { const out = {}; const sel = ${JSON.stringify(SELECTORS)};
   for (const f of document.querySelectorAll("iframe")) { const d = f.contentDocument, w = d.defaultView, boxes = {};
     for (const s of sel) boxes[s] = [...d.querySelectorAll(s)].map((e) => { const r = e.getBoundingClientRect(), c = w.getComputedStyle(e);
@@ -115,6 +116,8 @@ test("every screen group at 390×844: one column, nothing wider than the phone, 
     settings: settings + tabs("chats"),
     side: shell("pane-side", side, "<div class=\"bar\"></div>", right) + tabs("chats"),
     pair,
+    pairKb: pair,
+    settingsKb: settings + tabs("chats"),
   });
   const b = (k: string, sel: string) => L[k]!.boxes[sel]!.filter((x) => x.display !== "none"); // display: none, as hidden
   // what the checks below measure is there to measure
@@ -154,4 +157,8 @@ test("every screen group at 390×844: one column, nothing wider than the phone, 
   const pb = b("pair", ".pair-dock button")[0]!;
   expect(pb.h).toBeGreaterThanOrEqual(44);
   expect(pb.w).toBeGreaterThan(340);
+  // the keyboard up: Pair and the settings page end above it, no tab bar
+  expect(b("pairKb", ".pair-dock button")[0]!).toSatisfy((x) => x.y + x.h <= 380);
+  expect(b("settingsKb", ".settings-main")[0]!).toSatisfy((x) => x.y + x.h <= 380);
+  expect(b("settingsKb", ".tabbar").length).toBe(0);
 }, 30_000);
