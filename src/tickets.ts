@@ -28,6 +28,8 @@ export interface TicketView {
   createdAt?: string; fetchedAt: number;
 }
 export interface Created { ref: string; key: string; url: string }
+// A status a ticket can move to (statuses): id is the tracker's own (Linear's state, Jira's transition).
+export interface Status { id: string; name: string; category: Category }
 // unset: no tracker configured.
 export interface TicketList { tickets: Ticket[]; error?: string; unset?: true; fetchedAt: number }
 
@@ -338,23 +340,28 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
     }
     return own((await jira(c, path, { method: "POST", body: JSON.stringify({ body: adfOf(text) }) })).id);
   }
-  async function move(c: Trackers, tracker: Tracker, key: string, to: "started" | "done"): Promise<{ state: string }> {
+  // Where key can go: Linear, its team's states in order (id: the state's); Jira, its transitions (id: the transition's).
+  async function statuses(c: Trackers, tracker: Tracker, key: string): Promise<{ issue: string; list: (Status & { type?: string })[] }> {
     if (tracker === "linear") {
       const d = await gql(c, `query($id: String!) { issue(id: $id) { id team { states { nodes { id name type position } } } } }`, { id: key });
       if (!d.issue) throw new Error(`linear: no issue ${key}`);
-      const type = to === "done" ? "completed" : "started";
-      const st = (d.issue.team.states.nodes as any[]).filter((x) => x.type === type).sort((a, b) => a.position - b.position)[0];
-      if (!st) throw new Error(`linear: ${key}'s team has no ${type} state`);
-      const r = await gql(c, `mutation($id: String!, $input: IssueUpdateInput!) { issueUpdate(id: $id, input: $input) { success } }`, { id: d.issue.id, input: { stateId: st.id } });
-      if (!r.issueUpdate?.success) throw new Error(`linear: moving ${key} failed`);
-      return { state: st.name };
+      const list = (d.issue.team.states.nodes as any[]).sort((a, b) => a.position - b.position).map((x) => ({ id: x.id, name: x.name, category: linearCat(x.type), type: x.type }));
+      return { issue: d.issue.id, list };
     }
-    const path = `/rest/api/3/issue/${encodeURIComponent(key)}/transitions`;
-    const cat = to === "done" ? "done" : "indeterminate";
-    const t = ((await jira(c, path)).transitions as any[] ?? []).find((x) => x.to?.statusCategory?.key === cat);
-    if (!t) throw new Error(`jira: ${key} has no transition to a ${to} status`);
-    await jira(c, path, { method: "POST", body: JSON.stringify({ transition: { id: t.id } }) });
-    return { state: t.to?.name ?? t.name };
+    const ts = ((await jira(c, `/rest/api/3/issue/${encodeURIComponent(key)}/transitions`)).transitions as any[] ?? []);
+    return { issue: key, list: ts.map((x) => ({ id: String(x.id), name: x.to?.name ?? x.name, category: JIRA_CAT[x.to?.statusCategory?.key] ?? "todo", type: x.to?.statusCategory?.key })) };
+  }
+  // to: the first started or done status (the factory line's), or one of statuses' by its id.
+  async function move(c: Trackers, tracker: Tracker, key: string, to: "started" | "done" | { id: string }): Promise<{ state: string }> {
+    const { issue, list } = await statuses(c, tracker, key);
+    const want = typeof to === "object" ? undefined : tracker === "linear" ? (to === "done" ? "completed" : "started") : to === "done" ? "done" : "indeterminate";
+    const st = typeof to === "object" ? list.find((x) => x.id === to.id) : list.find((x) => x.type === want);
+    if (!st) throw new Error(typeof to === "object" ? `${tracker}: ${key} can't move to that status` : tracker === "linear" ? `linear: ${key}'s team has no ${want} state` : `jira: ${key} has no transition to a ${to} status`);
+    if (tracker === "linear") {
+      const r = await gql(c, `mutation($id: String!, $input: IssueUpdateInput!) { issueUpdate(id: $id, input: $input) { success } }`, { id: issue, input: { stateId: st.id } });
+      if (!r.issueUpdate?.success) throw new Error(`linear: moving ${key} failed`);
+    } else await jira(c, `/rest/api/3/issue/${encodeURIComponent(key)}/transitions`, { method: "POST", body: JSON.stringify({ transition: { id: st.id } }) });
+    return { state: st.name };
   }
 
   // The release version on the ticket, once (already there: nothing sent). Jira: a fixVersion of the issue's project,
@@ -592,6 +599,17 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
       cache.clear(); // its listings changed too
       return r;
     },
+    // The app's and the TUI's: where key can move, and moving it there.
+    async statuses(key: string, origin?: string): Promise<Status[]> {
+      const c = read();
+      return (await each(c, await ownerOf(c, key, origin), (x) => statuses(c, x, key))).list.map(({ id, name, category }) => ({ id, name, category }));
+    },
+    async moveTo(key: string, status: string, origin?: string): Promise<{ state: string }> {
+      const c = read();
+      const r = await each(c, await ownerOf(c, key, origin), (x) => move(c, x, key, { id: status }));
+      cache.clear();
+      return r;
+    },
     // The factory line's only (mapped, as move's).
     async release(key: string, version: string, origin?: string): Promise<{ version: string } | null> {
       const c = read();
@@ -683,6 +701,37 @@ export async function runOp(t: Tickets, op: TrackerOp, a: TrackerArgs): Promise<
     }
   }
   throw new Error(`unknown tracker op ${op}`);
+}
+
+// The app's ticket acts (serve; serve --remote, a paired device's too), each param checked here: where a ticket can
+// move, a comment on it, a move to one of those, a new ticket (title, body, an existing parent). No other tracker write.
+export type TicketAct =
+  | { op: "ticket.statuses"; key: string; origin?: string } // Status[]
+  | { op: "ticket.comment"; key: string; origin?: string; text: string } // {id}
+  | { op: "ticket.move"; key: string; origin?: string; status: string } // {state}
+  | { op: "ticket.create"; origin?: string; title: string; body: string; parent?: string }; // Created
+export async function ticketAct(t: Tickets, a: TicketAct): Promise<unknown> {
+  const origin = typeof a.origin === "string" ? a.origin : undefined;
+  const key = () => {
+    if (!("key" in a) || typeof a.key !== "string" || !KEY.test(a.key)) throw new Error("key must be a ticket key like ENG-123");
+    return a.key.toUpperCase();
+  };
+  switch (a.op) {
+    case "ticket.statuses": return t.statuses(key(), origin);
+    case "ticket.comment":
+      if (typeof a.text !== "string" || !a.text.trim() || a.text.length > 30_000) throw new Error("text must be 1 to 30000 characters");
+      return t.comment(key(), a.text, origin);
+    case "ticket.move":
+      if (typeof a.status !== "string" || !a.status || a.status.length > 200) throw new Error("status must be a status id");
+      return t.moveTo(key(), a.status, origin);
+    case "ticket.create": {
+      const [item] = drafts([{ ref: "new", title: a.title, body: a.body ?? "", ...(a.parent !== undefined && { parent: a.parent }) }]);
+      const r = await t.create([item!], origin);
+      if (!r.created[0]) throw new Error(r.error ?? "the ticket was not created");
+      return r.created[0];
+    }
+  }
+  throw new Error(`unknown ticket act ${String((a as { op: unknown }).op)}`);
 }
 
 // create's items, checked, refs and keys in any case: refs unique, a parent an earlier ref or a ticket key no item

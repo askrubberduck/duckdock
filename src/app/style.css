@@ -837,6 +837,11 @@ details.plan:not([open]) > summary::after { content: " ▸"; }
 /* the rail first in the markup: a narrow window shows it above the task */
 .wi-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); grid-template-areas: "task rail"; gap: var(--sp-8); align-items: start; max-width: 1180px; margin-top: var(--sp-4); }
 .wi-rail { grid-area: rail; } .wi-task { grid-area: task; }
+/* the ticket's acts: a move, a comment, a new ticket; full width, so one column on the phone too */
+.wi-tacts, .wi-tnew { display: grid; gap: var(--sp-2); margin-top: var(--sp-3); }
+.wi-tacts .r { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.wi-tacts .r > input { flex: 1; min-width: 0; }
+.wi-tacts textarea, .wi-tnew > input { width: 100%; box-sizing: border-box; }
 .wi-sum { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); font-size: var(--text-xs); color: var(--fg-muted); }
 .wi-sum b { color: var(--fg); font: 500 var(--text-xs)/1 var(--font-mono); }
 .work .tag { display: inline-flex; align-items: center; font: 500 var(--text-2xs)/1.2 var(--font-mono); padding: 2px 6px; border-radius: var(--r-sm); background: var(--surface-3); color: var(--fg-muted); white-space: nowrap; }

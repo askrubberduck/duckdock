@@ -15,7 +15,7 @@ import { PREFS, readLabs, readLoadout, readOpenLinks, readRemote, readTrackers, 
 import { busy, openState, type Snapshot } from "../client/state.ts";
 import { delta, validOps } from "../client/journal.ts";
 import { type AgentKind, type Method, REMOTE_METHODS, VERSION } from "../protocol.ts";
-import { createTickets, trackersView } from "../tickets.ts";
+import { createTickets, ticketAct, trackersView } from "../tickets.ts";
 import { node, openDevices, proxies, tailscale, whyNotServed } from "./devices.ts";
 import { needsOf, PUSH_HOSTS, pusher, sendPush, SW, vapidKeys } from "./push.ts";
 import { BUILT, nodeWhy } from "./remote-cli.ts";
@@ -182,6 +182,11 @@ export async function main() {
       case "ticket.view":
         if (typeof m.key !== "string") throw new Error("key must be a string");
         return tickets.view(m.key, m.origin, m.refresh);
+      case "ticket.statuses":
+      case "ticket.comment":
+      case "ticket.move":
+      case "ticket.create":
+        return ticketAct(tickets, m);
       case "state.apply": {
         if (!validOps(m.by, m.ops) || !Number.isSafeInteger(m.from) || m.from < 1) throw new Error("invalid state ops");
         const revs: Record<string, number> = {};
@@ -285,7 +290,11 @@ export async function main() {
           return;
         }
         const r: FromServe = await handle(m, ws).then((result) => ({ id: m.id, result }), (e) => ({ id: m.id, error: String(e?.message ?? e) }));
-        devices.log(device, m.op === "call" ? String(m.method) : m.op, m.op === "call" ? { host: m.host, ...(m.params as object) } : m, "error" in r && r.error.startsWith("refused:"));
+        // A ticket act: its key and the status it moved to (a new ticket's key), never a comment's or a ticket's text.
+        const got = "result" in r ? (r.result as { key?: unknown; state?: unknown }) : undefined;
+        const logged = m.op === "call" ? { host: m.host, ...(m.params as object) } : m.op === "ticket.move" ? { key: m.key, status: got?.state }
+          : m.op === "ticket.create" ? { key: got?.key } : m.op === "ticket.comment" ? { key: m.key } : m;
+        devices.log(device, m.op === "call" ? String(m.method) : m.op, logged, "error" in r && r.error.startsWith("refused:"));
         if (ws.readyState === 1) ws.send(JSON.stringify(r));
       },
     },

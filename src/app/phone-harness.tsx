@@ -37,13 +37,14 @@ export async function host(render: () => ReactNode) {
   return { el: tree, find: (f: (e: ReactElement<any>) => boolean) => all(tree()).filter(f), settle, done: () => r.renderer.destroy() };
 }
 
-export async function board(item?: string) {
+// tickets: the client's ticket calls in place of the mock's (a test's spies).
+export async function board(item?: string, tickets: object = {}) {
   const mock = createMockClient();
   state.hosts = mock.hosts();
   state.prs.set("local/p1", await mock.call("local", "pr.list", { project: "p1" }));
   const listed = await mockTickets().list();
   for (const h of state.hosts) for (const p of h.projects) if (p.origin) state.tickets.set(p.origin, listed);
-  const client = { tickets: { config: async () => ({ repos: {} }), view: mockTickets().view }, call: mock.call } as never;
+  const client = { tickets: { ...mockTickets(), config: async () => ({ repos: {} }), ...tickets }, call: mock.call } as never;
   let open = item;
   return host(() => Work({ client, item: open, setItem: (k) => void (open = k), close() {}, openChat() {}, start() {}, factory() {},
     archive: async () => {}, menu: { on: () => ({}), dots: () => null, at() {} } }));
