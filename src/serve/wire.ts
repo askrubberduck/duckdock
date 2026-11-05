@@ -75,6 +75,9 @@ export type ToServe =
   | { id: number; op: "devices.pair"; name: string }
   | { id: number; op: "devices.list" }
   | { id: number; op: "devices.revoke"; device: string }
+  // Remote access on serve's machine (remote-cli.ts): its RemoteStatus; set turns it on or off, then answers the same.
+  | { id: number; op: "remote.status" }
+  | { id: number; op: "remote.set"; on: boolean }
   | { op: "pty.input"; pty: number; data: string }
   | { op: "pty.resize"; pty: number; cols: number; rows: number }
   | { op: "pty.close"; pty: number };

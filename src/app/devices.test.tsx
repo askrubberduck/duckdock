@@ -44,6 +44,8 @@ test("Settings › Devices: a code with its address, countdown and QR; the paire
     list: async () => devs,
     pair: async (name: string) => (pairs.push(name), { code: "KX7PM3QD", expires: Date.now() + expires, origin: ORIGIN, login: "me@x" }),
     revoke: async (id: string) => void (revoked.push(id), (devs = devs.filter((d) => d.id !== id))),
+    status: async () => ({ on: true, running: true, port: 7787, origin: ORIGIN }),
+    setOn: async (on: boolean) => ({ on, running: on, port: 7787, origin: ORIGIN }),
   };
   const p = await host(() => DevicesPage({ api }));
   const rows = () => p.find(by("secret-row device-row")).map((e) => text(e.props.children));
@@ -94,6 +96,42 @@ test("Settings › Devices: a code with its address, countdown and QR; the paire
   await p.settle();
   expect(revoked).toEqual(["d1"]);
   expect(rows().map((r) => r.split("me@x")[0])).toEqual(["iPad", "iPhone"]);
+  p.done();
+}, 10_000);
+
+test("Settings › Devices: remote access off hides pairing; on shows it; on but not serving says why", async () => {
+  const ORIGIN = "https://mac.example.ts.net";
+  let st = { on: false, running: false, port: 7787, origin: ORIGIN } as { on: boolean; running: boolean; port: number; origin?: string; why?: string };
+  const sets: boolean[] = [];
+  const api = {
+    list: async () => [], pair: async () => ({ code: "KX7PM3QD", expires: Date.now() + 60_000 }), revoke: async () => {},
+    status: async () => st,
+    setOn: async (on: boolean) => (sets.push(on), (st = { ...st, on, running: on, why: on ? "not running: see remote.log" : undefined })),
+  };
+  const p = await host(() => DevicesPage({ api }));
+  const sw = () => all(p.find((e) => e.props.id === "access")[0]!.props.head).find((e) => e.props.name === "remote-access")!; // in its Sec's head
+  const banner = () => p.find((e) => typeof e.props.e === "string" && !!e.props.e).map((e) => e.props.e); // <Err e>
+  expect(sw().props.checked).toBe(false);
+  expect(p.find(button(t("devices.pair")))).toEqual([]);
+  expect(p.find((e) => text(e.props.children) === t("devices.access.off")).length).toBeGreaterThan(0);
+
+  await act(async () => sw().props.onChange({ target: { checked: true } }));
+  await p.settle();
+  expect(sets).toEqual([true]);
+  expect(sw().props.checked).toBe(true);
+  expect(p.find(button(t("devices.pair"))).length).toBe(1);
+  expect(banner()).toEqual([t("devices.access.why", { why: "not running: see remote.log" })]);
+  // Asked again while it is not serving: once it does, the reason goes.
+  st = { ...st, why: undefined };
+  await act(() => Bun.sleep(3200));
+  await p.settle();
+  expect(banner()).toEqual([]);
+  expect(p.find((e) => text(e.props.children) === t("devices.access.on", { origin: ORIGIN })).length).toBeGreaterThan(0);
+
+  await act(async () => sw().props.onChange({ target: { checked: false } }));
+  await p.settle();
+  expect(sets).toEqual([true, false]);
+  expect(p.find(button(t("devices.pair")))).toEqual([]);
   p.done();
 }, 10_000);
 

@@ -6,8 +6,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { more, until } from "../test-hostd.ts";
-import { CODE_MS, openDevices } from "./devices.ts";
-import { whyNotServed } from "./remote.ts";
+import { CODE_MS, openDevices, whyNotServed } from "./devices.ts";
 import { REVOKED } from "./wire.ts";
 
 const MAIN = join(import.meta.dir, "../main.ts");
@@ -147,6 +146,8 @@ test("allowlist: hostd methods and serve ops off it are refused, rights never ra
   await refused({ op: "devices.pair", name: "evil" });
   await refused({ op: "devices.list" });
   await refused({ op: "devices.revoke", device: devices.list()[0]!.id });
+  await refused({ op: "remote.status" }); // nor turn remote access off
+  await refused({ op: "remote.set", on: false });
   expect(devices.list().length).toBe(before);
   await refused({ op: "call", host: "local", method: "session.configure", params: { session: "s1", model: "opus" } });
   await refused({ op: "call", host: "local", method: "workspace.git", params: { id: "a3f9", op: "abort" } });
@@ -206,17 +207,18 @@ test("revoke closes the device's socket mid-connection", async () => {
   expect(await upgrade(ok)).toBe(403);
 });
 
-test("remote enable/disable write and remove the LaunchAgent, loading nothing", () => {
+test("remote enable/disable write and remove the LaunchAgent (mock: beside the prefs, loading nothing)", () => {
   const run = (sub: string) => Bun.spawnSync(["bun", MAIN, "remote", sub], { env, stdout: "pipe", stderr: "pipe" });
-  const f = join(home, "Library/LaunchAgents/dev.askrubberduck.duckdock.remote.plist");
+  const f = join(conf, "dev.askrubberduck.duckdock.remote.plist");
   const on = run("enable");
   expect(on.exitCode).toBe(0);
-  expect(on.stdout.toString()).toContain("launchctl bootstrap");
+  expect(on.stdout.toString()).toContain("remote access on, port 0, https://mac.example.ts.net");
+  expect(run("status").stdout.toString()).toContain("remote access on");
   const text = readFileSync(f, "utf8");
   expect(text).toContain("<string>serve</string>\n    <string>--remote</string>");
   expect(text).toContain("<key>KeepAlive</key><true/>");
   if (process.platform === "darwin") expect(Bun.spawnSync(["plutil", "-lint", f]).exitCode).toBe(0);
-  expect(run("disable").exitCode).toBe(0);
+  expect(run("disable").stdout.toString()).toContain("remote access off");
   expect(existsSync(f)).toBe(false);
 });
 

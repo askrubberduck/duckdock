@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { openDevices } from "../serve/devices.ts";
 import { tuiHarness } from "./tui-harness.ts";
@@ -7,10 +7,10 @@ import { tuiHarness } from "./tui-harness.ts";
 const { home, tmux, until, keys, launch, tuiCmd } = tuiHarness();
 
 // /devices: serve --remote's devices, from remote.db beside this TUI's prefs (TMPDIR's duckdock-mock).
-test.skipIf(!Bun.which("tmux"))("/devices: pair shows the code and the address as text; a device's row revokes it after y", async () => {
+test.skipIf(!Bun.which("tmux"))("/devices (remote lab): access off, then on; pair shows the code and the address as text; a device's row revokes it after y", async () => {
   const conf = join(home, "dev", "duckdock-mock");
   mkdirSync(conf, { recursive: true });
-  writeFileSync(join(conf, "prefs.json"), JSON.stringify({ remoteOrigin: "https://mac.example.ts.net", remoteLogin: "me@example.com" }));
+  writeFileSync(join(conf, "prefs.json"), JSON.stringify({ remoteOrigin: "https://mac.example.ts.net", remoteLogin: "me@example.com", labs: ["remote"] }));
   const db = openDevices(conf);
   db.pair(db.issue("Old phone"), "me@example.com");
   launch(tuiCmd(`TMPDIR=${join(home, "dev")}`));
@@ -19,9 +19,12 @@ test.skipIf(!Bun.which("tmux"))("/devices: pair shows the code and the address a
   tmux("send-keys", "-t", "tui", "-l", "devices");
   await until("the devices row", (s) => /│› Devices: pair a phone, revoke one\s+\/devices│/.test(s));
   await keys("Enter");
-  await until("the list", (s) => s.includes("+ Add a device") && /Old phone {2}me@example\.com\s+never seen/.test(s));
+  await until("access off", (s) => /Remote access\s+off/.test(s) && s.includes("Turn remote access on to pair a phone.") && /Old phone {2}me@example\.com\s+never seen/.test(s));
+  await keys("Enter"); // the access row: on (mock: the plist beside the prefs only)
+  await until("access on", (s) => /Remote access\s+on/.test(s) && s.includes("+ Add a device"));
+  expect(existsSync(join(conf, "dev.askrubberduck.duckdock.remote.plist"))).toBe(true);
 
-  await keys("Enter"); // + Add a device: its name first
+  await keys("Down", "Down", "Enter"); // past the status line, + Add a device: its name first
   await until("the name", (s) => s.includes("Device name") && s.includes("iPhone"));
   await keys("Enter");
   const s = await until("the code", (s) => /Code [A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}: one try, for 5 minutes\./.test(s));
@@ -35,7 +38,7 @@ test.skipIf(!Bun.which("tmux"))("/devices: pair shows the code and the address a
   tmux("send-keys", "-t", "tui", "-l", "devices");
   await keys("Enter");
   await until("both", (s) => s.includes("Old phone") && /iPhone {2}me@example\.com/.test(s));
-  await keys("Down", "Enter"); // Old phone
+  await keys("Down", "Down", "Down", "Enter"); // Old phone
   await until("the question", (s) => s.includes("Revoke Old phone?"));
   await Bun.sleep(400); // CONFIRM_DELAY
   await keys("y");
