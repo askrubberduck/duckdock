@@ -6,7 +6,7 @@ import { prOf, stackOf } from "../client/prs.ts";
 import { CRITERION_LOOK, DISPUTE_GLYPH, FACTORY_LOOK, hostLook, MARK_LOOK, prRole, turnFoot } from "../client/look.ts";
 import { ago, byActivity, chatMark, fmtDuration, fuzzy, imgExt, isAgentTool, kb, key, marksOf, report, setupText, state, summary, wsActive, wsLabel, type Key, type Mark } from "../client/store.ts";
 import { agentNow, agentUses, agentWho, exitCode, lastTodos, liveLines, nowStep, omittedOf, runEnd, stepOf, thinkStep, TODO_GLYPH, todoCount, todoIds, withWho, type StepKind } from "../client/steps.ts";
-import { askChanges, askNetwork, askWhat, changeAt, disputeCallOf, DUCKDOCK_ASK, factoryOf, isSendCall, lineAskOf, lineReplyOf, planHead, planOf, readLines, toolArg, toolLabel, verdictCallOf, type Change } from "../client/tools.ts";
+import { approvalQuestion, askChanges, askNetwork, askWhat, changeAt, disputeCallOf, factoryOf, isSendCall, lineAskOf, lineReplyOf, planHead, planOf, readLines, toolArg, toolLabel, verdictCallOf, type Change } from "../client/tools.ts";
 import type { HostState } from "../client/types.ts";
 import type { ChangedFile } from "../client/changes.ts";
 import { t, tn, usd } from "../i18n/index.ts";
@@ -443,6 +443,22 @@ export const TODO_FG = { done: [C.ok, C.faint], active: [C.accent, C.bright], pe
 const KIND: Record<StepKind, string> = { think: "✻", shell: "$", read: "≡", edit: "✎", search: "⌕", web: "◍", skill: "✦", agent: "◆", mcp: "⊞", todo: "☐", tool: "•" };
 // Claude Code's look: ● text as markdown, ● Tool(arg) with ⎿ its result, a blank row between entries. open: results
 // in full and subagent steps nested, else first lines and a count.
+// The one block of a fact that asks the human or tells of an agent's act, in the chat and in /factory alike, as the app's
+// AskCard (DD-55): an approval, a question, a dispute, a document or decision to accept. A rule at its left, its head
+// bold, in tone (default the accent) while it waits for the human (live), dim once closed or when it only reports.
+export function AskBlock({ head, aside, live, tone, children }: { head: ReactNode; aside?: ReactNode; live?: boolean; tone?: "accent" | "warn"; children?: ReactNode }) {
+  return (
+    <box flexDirection="column" marginTop={1} flexShrink={0} border={["left"]} borderColor={live ? C[tone ?? "accent"] : C.dim} paddingLeft={1}>
+      <text fg={live ? (tone === "warn" ? C.warn : C.accentText) : C.dim}><b>{head}</b>{aside}</text>
+      {children}
+    </box>
+  );
+}
+// A pending approval, in the chat's transcript and wherever else it is answered: its question (tools.ts), then what
+// it would do in full.
+export const Approval = ({ e }: { e: Extract<SessionEvent, { type: "approval_request" }> }) => (
+  <AskBlock head={`${MARK_LOOK.input.glyph} ${approvalQuestion(e.tool)}`} live><Asked tool={e.tool} input={e.input} hidden={e.hidden} /></AskBlock>
+);
 // A factory line builder's question (factory_ask), in its chat and in /factory alike, as the agent's questions' block:
 // whom it asks, its text (the agent's: untrusted), then the answer sent or come (an agent's: untrusted). live: still
 // open; prompt: the human's, answered from the prompt.
@@ -451,15 +467,14 @@ export function LineQuestion({ to, question, unanswered, product, live, prompt, 
 }) {
   const who = product ? t("factory.theProduct") : to === "human" ? t("factory.human") : to;
   return (
-    <box flexDirection="column" marginTop={1} flexShrink={0} border={["left"]} borderColor={live ? C.accent : C.dim} paddingLeft={1}>
-      <text fg={live ? C.accentText : C.dim} wrapMode="none"><b>? {t(prompt ? "factory.asksTo" : "factory.asked", { to: who })}</b>
-        {unanswered && <span fg={C.dim}>{`  ${t("factory.unanswered", { role: unanswered })}`}</span>}{prompt && <span fg={C.dim}>{`  ${t("q.below")}`}</span>}</text>
+    <AskBlock live={live} head={`? ${t(prompt ? "factory.asksTo" : "factory.asked", { to: who })}`}
+      aside={<>{unanswered && <span fg={C.dim}>{`  ${t("factory.unanswered", { role: unanswered })}`}</span>}{prompt && <span fg={C.dim}>{`  ${t("q.below")}`}</span>}</>}>
       <text fg={C.warn}>{t("factory.question")}</text>
       <text fg={live ? C.text : C.dim}>{question}</text>
       {sent && <text fg={C.dim}>{"  ⎿  "}{t("factory.answerSent")}</text>}
       {reply && reply.by !== "human" && <text fg={C.warn}>{t("factory.answerOf", { by: reply.product ? `${reply.by} (${t("factory.theProduct")})` : reply.by })}</text>}
       {reply && <text fg={C.dim}>{"  ⎿  "}<span fg={C.bright}>{reply.text}</span></text>}
-    </box>
+    </AskBlock>
   );
 }
 // A factory item's state as its pip (look.ts FACTORY_LOOK, as the app's badge): its glyph and colour.
@@ -484,12 +499,11 @@ export function Verdict({ criteria, notes, by }: { criteria: { id: string; text?
 // human.
 export function Dispute({ criterion, text, why, evidence, live }: { criterion: string; text?: string; why: string; evidence?: string; live?: boolean }) {
   return (
-    <box flexDirection="column" marginTop={1} flexShrink={0} border={["left"]} borderColor={live ? C.warn : C.dim} paddingLeft={1}>
-      <text fg={live ? C.warn : C.dim}><b>{DISPUTE_GLYPH} {text === undefined ? t("factory.disputes", { id: criterion }) : t("factory.dispute", { id: criterion, text })}</b></text>
+    <AskBlock live={live} tone="warn" head={`${DISPUTE_GLYPH} ${text === undefined ? t("factory.disputes", { id: criterion }) : t("factory.dispute", { id: criterion, text })}`}>
       <text fg={C.warn}>{t("factory.why")}</text>
       <text fg={live ? C.text : C.dim}>{why}</text>
       {evidence !== undefined && <><text fg={C.warn}>{t("factory.evidence")}</text><text fg={C.dim}>{evidence}</text></>}
-    </box>
+    </AskBlock>
   );
 }
 // width: the transcript's, for the one-line tool headers. A step is one row until open: its kind, title, preview and,
@@ -630,10 +644,7 @@ export const Entry = memo(function Entry({ n, pending, open, syntax, width, togg
         );
       }
       return pending
-        ? <box flexDirection="column" marginTop={1} flexShrink={0}>
-          <text fg={C.accentText} bg={C.selBg}>{MARK_LOOK.input.glyph} {DUCKDOCK_ASK[e.tool] ? t(DUCKDOCK_ASK[e.tool]!) : `${t("ev.allow")} ${toolLabel(e.tool)}?`}</text>
-          <Gutter g="  ⎿  " fg={C.accent}><Asked tool={e.tool} input={e.input} hidden={e.hidden} /></Gutter>
-        </box>
+        ? <Approval e={e} />
         : <text fg={C.dim} marginTop={1}>{MARK_LOOK.input.glyph} {t("ev.approval")}: {toolLabel(e.tool)} {summary(e.input)}</text>;
     }
     case "approval_resolved":

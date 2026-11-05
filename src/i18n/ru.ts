@@ -39,7 +39,6 @@ export const ru: Record<keyof typeof en, string> = {
   "step.thinking": "Размышление",
   "ev.omitted": "⋯ {what} не показан — открыть",
   "ev.notShown": "⋯ {what} не показан",
-  "ev.allow": "разрешить",
   "ev.approval": "подтверждение",
   "ev.turnDone": "ход {n} завершён",
   "ev.running": "выполняется",

@@ -5,7 +5,7 @@ import { createContext, Fragment, type KeyboardEvent, type ReactNode, useContext
 import { fmtDuration, hasOlder as olderOf, isAgentTool, loadOlder as loadOlderOf, outputOf, pinned, received, report, see, state, summary, type Key } from "../client/store.ts";
 import { useCleared } from "../client/cleared.ts";
 import { agentNow, agentUses, agentWho, exitCode, lastTodos, liveLines, nowStep, omittedOf, runEnd, type StepKind, stepOf, thinkStep, TODO_GLYPH, todoCount, todoIds, withWho } from "../client/steps.ts";
-import { askChanges, askNetwork, askWhat, type Change, changeAt, disputeCallOf, DUCKDOCK_ASK, factoryOf, isSendCall, lineAskOf, lineCall, lineReplyOf, type PlanAct, planHead, planOf, readLines, toolLabel, verdictCallOf } from "../client/tools.ts";
+import { approvalQuestion, askChanges, askNetwork, askWhat, type Change, changeAt, disputeCallOf, factoryOf, isSendCall, lineAskOf, lineCall, lineReplyOf, type PlanAct, planHead, planOf, readLines, toolLabel, verdictCallOf } from "../client/tools.ts";
 import { CRITERION_LOOK, DISPUTE_GLYPH, FACTORY_LOOK, fmtTime, fullTime, type Role, spent, turnFoot } from "../client/look.ts";
 import { t, tn, usd } from "../i18n/index.ts";
 import { type AgentKind, type ApprovalDecision, type FactoryState, type Review, type ReviewRound, type Session, type SessionEvent, type SessionStatus, type TodoItem } from "../protocol.ts";
@@ -258,7 +258,6 @@ const RunEnd = ({ ms, ok, code }: { ms?: number; ok: boolean; code?: number | nu
 
 const CopyBtn = ({ text }: { text: string }) => <IconButton icon="copy" className="copy reveal" label={t("chat.copy")} onClick={() => copy(text)} />;
 
-const QUESTION: Record<string, "ap.bash" | "ap.edit" | "ap.web" | "ap.plan" | (typeof DUCKDOCK_ASK)[string]> = { ...DUCKDOCK_ASK, ExitPlanMode: "ap.plan", Bash: "ap.bash", Write: "ap.edit", Edit: "ap.edit", MultiEdit: "ap.edit", NotebookEdit: "ap.edit", WebFetch: "ap.web", WebSearch: "ap.web" };
 const ICON: Record<StepKind, IconName> = {
   think: "brain", shell: "terminal", read: "file", edit: "pencil", search: "search", web: "globe", skill: "zap", agent: "sparkles", mcp: "plug", todo: "listChecks", tool: "wrench",
 };
@@ -267,7 +266,6 @@ const ICON: Record<StepKind, IconName> = {
 const SWITCH_ICON: Record<Extract<Item, { k: "switch" }>["e"]["type"], IconName> = { cleared: "refresh", rewound: "undo", agent_stopped: "stop", moved: "server", branch_switch: "refresh" };
 
 type Ask = Ev<"approval_request">;
-const askQuestion = ({ tool }: Ask) => (QUESTION[tool] ? t(QUESTION[tool]) : t("ap.tool", { tool }));
 
 const DiffLines = ({ ch }: { ch: Change }) => {
   const w = String(Math.max(0, ...ch.lines.map((l) => l.n))).length;
@@ -342,7 +340,7 @@ export function AskCard({ head, aside, done, className, label, foot, hint, child
 
 // One of several pending approvals in the transcript; the latest one is the strip above the composer.
 function Approval({ x, approve }: { x: Tool; approve: Approve }) {
-  return <AskCard head={askQuestion(x.ask!)} foot={<AskButtons ask={x.ask!} approve={approve} />}><AskPreview ask={x.ask!} /></AskCard>;
+  return <AskCard head={approvalQuestion(x.ask!.tool)} foot={<AskButtons ask={x.ask!} approve={approve} />}><AskPreview ask={x.ask!} /></AskCard>;
 }
 
 // The open chat's latest pending approval, above its composer wherever the transcript is scrolled. waiting: other
@@ -350,7 +348,7 @@ function Approval({ x, approve }: { x: Tool; approve: Approve }) {
 export function ApprovalStrip({ ask, approve, plan, waiting }: { ask: Ask; approve: Approve; plan?: (a: PlanAct) => void; waiting?: { n: number; jump: () => void } }) {
   const isPlan = plan && planOf(ask) !== undefined;
   return (
-    <AskCard className="strip" head={askQuestion(ask)} aside={waiting && <button className="link small" onClick={waiting.jump}>{tn("ap.waiting", waiting.n)}</button>}
+    <AskCard className="strip" head={approvalQuestion(ask.tool)} aside={waiting && <button className="link small" onClick={waiting.jump}>{tn("ap.waiting", waiting.n)}</button>}
       foot={isPlan ? <PlanButtons plan={plan} /> : <AskButtons ask={ask} approve={approve} keys />} hint={t(isPlan ? "ap.planHint" : "ap.keysHint")}>
       {!isPlan && <AskPreview ask={ask} />}
     </AskCard>

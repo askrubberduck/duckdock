@@ -1,5 +1,5 @@
-// One renderer per fact in the TUI's chat and /factory (DD-55): the verdict and the dispute blocks in the transcript
-// (their calls); /factory's popups draw the same blocks (tui-factory.test) and its rows the state pip of look.ts.
+// One renderer per fact in the TUI's chat and /factory (DD-55): the approval, verdict and dispute blocks in the
+// transcript (their calls); /factory's popups draw the same blocks (tui-factory.test) and its rows the state pip of look.ts.
 import { expect, test } from "bun:test";
 import { SyntaxStyle } from "@opentui/core";
 import { testRender } from "@opentui/react/test-utils";
@@ -7,7 +7,7 @@ import { useRenderer } from "@opentui/react";
 import { act, useMemo, type ReactNode } from "react";
 import type { AgentEvent, SessionEvent } from "../protocol.ts";
 import { FACTORY_LOOK } from "../client/look.ts";
-import { C, Dispute, Entry, statePip, tree, Verdict } from "./views.tsx";
+import { Approval, AskBlock, C, Dispute, Entry, statePip, tree, Verdict } from "./views.tsx";
 import { CardLine } from "./lane.tsx";
 
 async function draw(el: ReactNode) {
@@ -17,12 +17,12 @@ async function draw(el: ReactNode) {
   s.renderer.destroy();
   return f;
 }
-const entries = (es: AgentEvent[]) => {
+const entries = (es: AgentEvent[], pending = false) => {
   const nodes = tree(es.map((e, i): SessionEvent => ({ ...e, session: "x", seq: i + 1, ts: (i + 1) * 1000 })));
   return function E() {
     const r = useRenderer();
     const st = useMemo(() => SyntaxStyle.fromStyles({ default: { fg: C.text } }, r.nativeScene), [r]);
-    return <>{nodes.map((n) => <Entry key={n.e.seq} n={n} pending={false} open={false} syntax={st} width={70} />)}</>;
+    return <>{nodes.map((n) => <Entry key={n.e.seq} n={n} pending={pending} open={false} syntax={st} width={70} />)}</>;
   };
 };
 const call = (id: string, name: string, input: unknown): AgentEvent[] => [{ type: "tool_call", id, name, input }, { type: "tool_result", id, output: "{}", isError: false }];
@@ -62,3 +62,17 @@ test("the chat's inspect card (DD-41's lane): a failed one opens on the same ver
   const block = await draw(<Verdict criteria={v.criteria} notes={v.notes} />);
   expect(card).toContain(block.split("\n").map((l) => `  ${l}`).join("\n"));
 });
+
+test("the approval: the chat's pending one is the block /factory's choices draw (AskBlock), its question the app's", async () => {
+  const ask = { type: "approval_request", id: "a", tool: "Bash", input: { command: "bun run typecheck" } } as const;
+  const E = entries([ask], true);
+  const chat = await draw(<E />);
+  expect(chat).toMatch(/│ ! Run this command\?\n│ bun run typecheck/);
+  expect(chat).toBe(await draw(<Approval e={{ ...ask, session: "x", seq: 1, ts: 1000 }} />));
+  // /factory's document to accept: the same block, its title as head
+  const doc = await draw(<AskBlock head="why are logins slow?" live><text>p95 login: 840 ms</text></AskBlock>);
+  expect(doc).toMatch(/│ why are logins slow\?\n│ p95 login: 840 ms/);
+  // answered: one dim line, no block
+  expect(await draw(<E2 />)).not.toContain("│");
+});
+const E2 = entries([{ type: "approval_request", id: "a", tool: "Bash", input: { command: "ls" } }]);
