@@ -439,7 +439,7 @@ function Item({ client, c, setItem, openChat, head, title, chip, acts }: {
               {rail.map((s, j) => (
                 <li key={j} className={s.mark} data-station={s.kind} data-mark={s.mark} data-run={s.run}>
                   <span className="n" />
-                  <div className="ev"><b>{label(s)}</b><span className="dim">{detail(s)}</span>{s.kind === "run" && s.item && need && <span className="tag need">{t("page.needsYou")}</span>}<span className="tm">{when(s.ts)}</span></div>
+                  <div className="ev"><b title={label(s)}>{label(s)}</b><span className="dim">{detail(s)}</span>{s.kind === "run" && s.item && need && <span className="tag need">{t("page.needsYou")}</span>}<span className="tm">{when(s.ts)}</span></div>
                   {!s.folded && (s.ws || s.plan || (s.pr && s.kind === "pr") || (s.verdict && !s.verdict.pass)) && <div className="evd">
                     {s.plan && plan(s.plan)}
                     {s.verdict && !s.verdict.pass && <Verdict criteria={s.verdict.criteria} notes={s.verdict.notes} open />}

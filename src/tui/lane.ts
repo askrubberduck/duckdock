@@ -93,7 +93,7 @@ export function laneLines(d: LaneData, cols: number): Line[] {
   }
   exec.push(...ahead.map((s): Line => [MARK.f, [` ${t(`page.st.${s.kind}`)}`, "dim"]])); // one a line, as the stations behind
 
-  const fitx = (l: Line, w: number): Line => (timed.has(l) ? [...fit(l.slice(0, -1), w - l.at(-1)![0].length), l.at(-1)!] : fit(l, w));
+  const fitx = (l: Line, w: number): Line => (timed.has(l) && l.at(-1)![0].length < w ? [...fit(l.slice(0, -1), w - l.at(-1)![0].length), l.at(-1)!] : fit(l, w));
   const w = cols - 2, out = [...head.map((l) => fit(l, w)), []];
   if (cols < WIDE) return [...out, ...exec.map((l) => fitx(l, w)), [], ...task.map((l) => fit(l, w))];
   const lw = Math.floor((w - 3) * 0.45), rw = w - 3 - lw;
