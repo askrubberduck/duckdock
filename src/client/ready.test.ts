@@ -24,9 +24,12 @@ test("fact rows: green with the detail, red with what to fix; the judgment the g
   const red = row("ENG-2", { criteria: [false, "0"], blockers: [false, "ENG-7 In Progress"], line: [false, "working"] });
   expect(red.ready).toBe(false);
   expect(row("ENG-3", { blockers: [false, "ENG-7 In Progress"] }).ready).toBe(true); // it waits for them on the line
-  expect(fixesOf(row("ENG-4", { open: [false, "Done"], epic: [false, "2"] }))).toBe("the ticket is Done: only an open ticket goes on the line; an epic with 2 tickets under it: enqueue it to put its open ones on");
+  expect(fixesOf(row("ENG-4", { open: [false, "Done"], epic: [false, "2"] }))).toBe("the ticket is Done: only an open ticket goes on the line"); // closed: that alone
   expect(fixesOf(red)).toBe("add an “Acceptance criteria” list to the description; open: ENG-7 In Progress; close them or drop the links; on the line: working");
   expect(readyDoc(card(false, [red]), "x")).toContain("**Fix in the ticket: add an “Acceptance criteria” list");
+  const done = row("ENG-5", { open: [false, "Done"], kind: [false, ""] });
+  expect(readyDoc(card(false, [done]), "x")).toContain("**the ticket is Done: only an open ticket goes on the line**");
+  expect(readyDoc(card(false, [done]), "x")).not.toContain("Fix in the ticket");
 });
 
 test("an epic: a section per open ticket with its facts and brief; none open says so", () => {

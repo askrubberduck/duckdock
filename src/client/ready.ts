@@ -12,8 +12,11 @@ export function factText(f: FactoryFact): { label: string; text: string } {
   if (f.id === "blockers") return { label, text: f.ok ? t("factory.ready.none") : t("factory.ready.blockersFix", { keys: f.detail }) };
   return { label, text: f.ok ? "" : f.detail === "report" ? t("factory.ready.lineReport") : t("factory.ready.lineOn", { state: t(`factory.state.${f.detail as FactoryState}`) }) };
 }
+// A closed ticket never goes, whatever is fixed in it: then that alone (hostd refuses it first too).
+const closed = (r: FactoryReadyRow) => r.facts.find((f) => f.id === "open" && !f.ok);
 // What to fix in the ticket before it can go: its red facts' texts.
-export const fixesOf = (r: FactoryReadyRow) => r.facts.filter((f) => !f.ok).map((f) => factText(f).text).join("; ");
+export const fixesOf = (r: FactoryReadyRow) => { const c = closed(r); return (c ? [c] : r.facts.filter((f) => !f.ok)).map((f) => factText(f).text).join("; "); };
+export const fixLine = (r: FactoryReadyRow) => (closed(r) ? fixesOf(r) : t("factory.ready.fix", { what: fixesOf(r) }));
 export const judgment = (r: FactoryReady) => t("factory.ready.gateDecides", { who: r.line.gate ?? t("factory.ready.you") });
 // A judgment's label, and its model's advice (shadow: not admitted) or who decides it.
 export const judgmentText = (r: FactoryReady, j: FactoryJudgment) => ({ label: t(`factory.ready.j.${j.id}`),
@@ -37,7 +40,7 @@ export function readyDoc(r: FactoryReady, where: string): string {
     ...(one ? facts(one) : [r.rows.length ? t("factory.ready.epic", { n: r.rows.length }) : t("factory.ready.noKids"), "",
       ...r.rows.flatMap((x) => [`### ${x.ready ? "✓" : "✗"} ${x.key} ${x.title}${x.kind ? ` · ${kindName(x.kind)}` : ""}`, "", ...facts(x), "", ...brief(x), ""])]),
     ...r.judgments.map((j) => { const w = judgmentText(r, j); return `- ? ${w.label} — ${w.text}`; }), "",
-    ...(one && !one.ready ? [`**${t("factory.ready.fix", { what: fixesOf(one) })}**`, ""] : []),
+    ...(one && !one.ready ? [`**${fixLine(one)}**`, ""] : []),
     ...(one ? [`## ${t("factory.ready.brief")}`, "", ...brief(one), ""] : []),
     `## ${t("factory.ready.lineTitle")}`, "", lineTags(r, where).map((x) => (x.warn ? `**${x.text}**` : x.text)).join(" · "), "", `_${t("factory.ready.settings")}_ · ${position(r)}`].join("\n");
 }

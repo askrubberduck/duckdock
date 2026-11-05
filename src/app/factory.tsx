@@ -26,7 +26,7 @@
 // share with its interval and $, and the best one.
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { ago, state } from "../client/store.ts";
-import { factText, fixesOf, judgmentText, lineTags, position } from "../client/ready.ts";
+import { factText, fixesOf, fixLine, judgmentText, lineTags, position } from "../client/ready.ts";
 import { FACTORY_KINDS, MAX_LESSON, WATCH_MODEL, type FactoryDecision, type FactoryItem, type FactoryReady, type FactoryReadyRow, type FactoryLesson, type FactoryKind, type FactoryMetrics, type FactoryRoute, type FactoryRouteModel, type FactorySettings, type Result, type Session } from "../protocol.ts";
 import { kindName, t } from "../i18n/index.ts";
 import { headOf, laneOf, laneOrder, needsHuman, needWhy, pipsOf, RUNNING, standing, titleOf } from "../client/lane.ts";
@@ -560,7 +560,7 @@ export function EnqueueForm({ client, pre, lists, setUp, done }: { client: Clien
         <ul className="fac-dor">{card.judgments.map((j) => { const x = judgmentText(card, j); return <li key={j.id} data-judgment={j.id}><b>?</b><span>{x.label}</span><span className="dim">{x.text}</span></li>; })}</ul>
         <div className="fac-lab">{t("factory.ready.lineTitle")}</div>
         <div className="chips">{lineTags(card, `${o?.p.name ?? ""} · ${o?.h ?? ""}`).map((x) => <span key={x.text} className={`fac-tag${x.warn ? " need" : ""}`}>{x.text}</span>)}<span className="dim small">{t("factory.ready.settings")}</span></div>
-        {!card.epic && card.rows[0] && !card.rows[0].ready && <div className="err small" role="status">{t("factory.ready.fix", { what: fixesOf(card.rows[0]) })}</div>}
+        {!card.epic && card.rows[0] && !card.rows[0].ready && <div className="err small" role="status">{fixLine(card.rows[0])}</div>}
         <div className="fac-acts"><span className="dim small">{position(card)}</span>
           <button type="button" className="primary sm" disabled={busy || !o || bare(o) || !ready.length} onClick={put}>{card.epic ? t("factory.ready.putAll", { n: ready.length }) : t("factory.enqueue")}</button>
         </div>
