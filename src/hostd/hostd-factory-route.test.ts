@@ -17,7 +17,7 @@ const DAY = 86_400_000;
 test("1: a configured document kind takes the document path, its criteria in the inspection; an unknown kind is refused; a built-in kind's done is fixed", async () => {
   const kinds = { "security-review": { done: "document", criteria: ["no secret is logged"] } };
   const { c, p, a, reach, enqueue, enqueueText } = await line("held", { inspector: {}, kinds, accept: { "security-review": "human" } });
-  await expect(enqueue("ENG-9", "x", { kind: "fuzz" })).rejects.toThrow("ENG-9's Kind must be one of code, research, analytics, experiment, plan, security-review");
+  expect((await enqueue("ENG-9", "x", { kind: "fuzz" })).reason).toBe("not ready: kind: ENG-9's Kind must be one of code, research, analytics, experiment, plan, security-review");
   await expect(c.call("settings.setLocal", { project: p.id, patch: { factory: { kinds: { research: { done: "commits" } } } } })).rejects.toThrow(`local.factory.kinds.research.done must be "document" (a built-in kind's)`);
   await expect(c.call("settings.setLocal", { project: p.id, patch: { factory: { kinds: { migration: { instruction: "x" } } } } })).rejects.toThrow("local.factory.kinds.migration.done must be set");
   await enqueueText("ENG-1", "ENG-1: audit the login\n\n## Acceptance criteria\n- every endpoint is listed", { kind: "security-review" });

@@ -179,7 +179,7 @@ test("5: the gate's research verdict queues a research item from the proposal an
 test("6: a code item is as before: kind code, no document, a PR; accept is the human's and only for a delivered item", async () => {
   ghReset();
   const { c, p, a, reach, enqueue } = await line("commit");
-  await expect(enqueue("ENG-1", "x", { kind: "essay" })).rejects.toThrow("ENG-1's Kind must be one of"); // its ticket's Kind line
+  expect((await enqueue("ENG-1", "x", { kind: "essay" })).reason).toStartWith("not ready: kind: ENG-1's Kind must be one of"); // its ticket's Kind line
   await enqueue("ENG-1", "x", { title: "fix it" });
   expect(await reach("ENG-1", "pr")).toMatchObject({ kind: "code", result: null });
   expect(a.sends[0]).toContain("Commit your work");
