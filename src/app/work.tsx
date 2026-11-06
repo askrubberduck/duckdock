@@ -12,7 +12,7 @@ import { CRITERION_LOOK, spent } from "../client/look.ts";
 import type { HostState } from "../client/types.ts";
 import type { FactoryItem, Project, PullRequest, Result, Session, TodoItem, Workspace } from "../protocol.ts";
 import { readyRowOf, type RepoMap, type Ticket, type TicketView } from "../tickets.ts";
-import { bodyOf, kindsFor, OFF_LINE, saveTicket, splitBody, type Changed } from "../client/ticket-edit.ts";
+import { bodyOf, kindsFor, linksOfView, OFF_LINE, saveTicket, splitBody, type Changed, type Rel } from "../client/ticket-edit.ts";
 import { factText } from "../client/ready.ts";
 import { kindName, locale, t, tn } from "../i18n/index.ts";
 import { links, Markdown } from "./markdown.tsx";
@@ -323,21 +323,23 @@ export function TicketEdit({ client, v, origin, kinds, onLine, close, done }: {
   const [crits, setCrits] = useState(s0.crits);
   const [rest, setRest] = useState(s0.rest);
   const [status, setStatus] = useState(""); // a status id; "": as it is
-  const [links, setLinks] = useState(() => [...(v.blockedBy ?? []).map((x) => ({ key: x.key, rel: "blockedBy" as const })), ...(v.related ?? []).map((x) => ({ key: x.key, rel: "related" as const }))]);
-  const [unlink, setUnlink] = useState<string[]>([]); // its blocks links removed
+  // the relations wanted, a key once per how; a removed one alone goes (saveTicket makes the others to its key again)
+  const [rels, setRels] = useState<{ key: string; rel: Rel }[]>(() => Object.entries(linksOfView(v)).flatMap(([rel, ks]) => ks.map((key) => ({ key, rel: rel as Rel }))));
+  const [read, setRead] = useState<Record<string, Ticket>>({}); // a blocker added here, as the tracker gave it
   const [add, setAdd] = useState<{ rel: "blockedBy" | "related"; key: string }>({ rel: "blockedBy", key: "" });
   const [changed, setChanged] = useState<Changed[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [sts] = useLoad(() => client.tickets.statuses(v.ticket.key, origin), [v.ticket.key, origin]);
   const body = bodyOf(v.body, kind, crits, rest), st = sts?.find((x) => x.id === status);
-  const known = new Map([...(v.blockedBy ?? []), ...(v.related ?? [])].map((x) => [x.key, x]));
-  const blocked = links.filter((l) => l.rel === "blockedBy").map((l) => known.get(l.key) ?? ({ key: l.key, state: "", category: "todo" } as Ticket)); // a new one: open till read
+  const known = new Map([...(v.blockedBy ?? []), ...(v.related ?? []), ...Object.values(read)].map((x) => [x.key, x]));
+  const blocked = rels.filter((l) => l.rel === "blockedBy").map((l) => known.get(l.key) ?? ({ key: l.key, state: "", category: "todo" } as Ticket)); // a new one: open till read
   const row = readyRowOf({ ...v, body, ticket: { ...v.ticket, title, ...(st && { state: st.name, category: st.category }) }, blockedBy: blocked }, kinds, onLine);
   const ks = kind && !kinds.includes(kind) ? [...kinds, kind] : kinds;
   const save = () => {
     if (busy || !title.trim()) return;
     setBusy(true);
-    const e = { title, body, ...(status && { status }), blockedBy: links.filter((l) => l.rel === "blockedBy").map((l) => l.key), related: links.filter((l) => l.rel === "related").map((l) => l.key), unlink };
+    const of = (r: Rel) => rels.filter((l) => l.rel === r).map((l) => l.key);
+    const e = { title, body, ...(status && { status }), links: { blockedBy: of("blockedBy"), related: of("related"), blocks: of("blocks") } };
     void saveTicket(client.tickets, v, e, origin).then((r) => {
       if ("changed" in r) return setChanged(r.changed);
       if (r.wrote.length) notify(t("ticket.saved", { key: v.ticket.key }), "ok");
@@ -347,7 +349,9 @@ export function TicketEdit({ client, v, origin, kinds, onLine, close, done }: {
   const addLink = () => {
     const k = add.key.trim().toUpperCase();
     if (!/^[A-Z][A-Z0-9]+-\d+$/.test(k) || k === v.ticket.key.toUpperCase()) return notify(t("ticket.badKey"), "error");
-    setLinks((ls) => [...ls.filter((l) => l.key !== k), { key: k, rel: add.rel }]), setAdd({ ...add, key: "" });
+    setRels((ls) => [...ls.filter((l) => l.key !== k || l.rel !== add.rel), { key: k, rel: add.rel }]), setAdd({ ...add, key: "" });
+    // its state for the readiness facts: open till read, a done or canceled one no blocker
+    if (add.rel === "blockedBy" && !known.has(k)) void client.tickets.view(k, origin).then((x) => setRead((m) => ({ ...m, [k]: { ...x.ticket, key: k } })), () => {});
   };
   const keys = (e: KeyboardEvent) => {
     if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) (e.preventDefault(), save());
@@ -383,10 +387,8 @@ export function TicketEdit({ client, v, origin, kinds, onLine, close, done }: {
         </select></label>
       <div className="f"><span className="lab">{t("page.links")}</span>
         <div className="links">
-          {links.map((l) => <button key={l.key} className="bchip" data-elink={l.key} title={t("ticket.remove")} onClick={() => setLinks((ls) => ls.filter((x) => x.key !== l.key))}>
-            <span>{t(l.rel === "blockedBy" ? "ticket.blockedBy" : "ticket.related")}</span><b className="mono">{l.key}</b> ×</button>)}
-          {(v.blocks ?? []).filter((x) => !unlink.includes(x.key)).map((x) => <button key={x.key} className="bchip" data-elink={x.key} title={t("ticket.remove")} onClick={() => setUnlink((u) => [...u, x.key])}>
-            <span>{t("ticket.blocks")}</span><b className="mono">{x.key}</b> ×</button>)}
+          {rels.map((l) => <button key={`${l.rel} ${l.key}`} className="bchip" data-elink={`${l.rel} ${l.key}`} title={t("ticket.remove")} onClick={() => setRels((ls) => ls.filter((x) => x !== l))}>
+            <span>{t(l.rel === "blockedBy" ? "ticket.blockedBy" : l.rel === "related" ? "ticket.related" : "ticket.blocks")}</span><b className="mono">{l.key}</b> ×</button>)}
         </div>
         <div className="r">
           <select aria-label={t("ticket.linkKind")} value={add.rel} onChange={(e) => setAdd({ ...add, rel: e.target.value as "blockedBy" | "related" })}>

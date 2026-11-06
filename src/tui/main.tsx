@@ -31,7 +31,7 @@ import type { RemoteStatus } from "../serve/remote-cli.ts";
 import { panel } from "../serve/panel.ts";
 import { synced } from "./synced.ts";
 import { briefOf, chatLane, hasPr, usePolled } from "../client/ticket-lane.ts";
-import { changedSince, fileOf, OFF_LINE, parseFile, saveTicket, type Changed } from "../client/ticket-edit.ts";
+import { fileOf, linksOfView, OFF_LINE, parseFile, saveTicket, type Changed, type Rel } from "../client/ticket-edit.ts";
 import { CardLine, needText, PinLine, PlanLine, TaskBox } from "./lane.tsx";
 import { CHECK_ROLE, MARK_LOOK, scriptState, spent } from "../client/look.ts";
 import { acceptable, escapable, headOf, laneOf, laneOrder, pipText, short, standing, titleOf } from "../client/lane.ts";
@@ -1906,11 +1906,10 @@ function App({ client }: { client: Client }) {
     notify(r.wrote.length ? `✓ ${t("ticket.saved", { key: v.ticket.key })}` : t("ticket.unchanged"));
   }
   // l's one link change, held to v as e's edit is
-  async function saveLinks(v: TicketView, a: Partial<{ blockedBy: string[]; relates: string[]; unlink: string[] }>, origin?: string) {
-    const now = await tickets.view(v.ticket.key, origin, true), c = changedSince(v, now);
-    if (c.length) return saidChanged(v.ticket.key, c);
-    await tickets.link(v.ticket.key, { blockedBy: [], relates: [], unlink: [], ...a }, origin);
-    notify(`✓ ${t("ticket.saved", { key: v.ticket.key })}`);
+  async function saveLinks(v: TicketView, links: Record<Rel, string[]>, origin?: string) {
+    const r = await saveTicket(editOps, v, { title: v.ticket.title, body: v.body, links }, origin);
+    if ("changed" in r) return saidChanged(v.ticket.key, r.changed);
+    notify(r.wrote.length ? `✓ ${t("ticket.saved", { key: v.ticket.key })}` : t("ticket.unchanged"));
   }
   // The page over these lists; relist: the same page over newer ones (read again every 3 s while it is open).
   function lanePop(k: string, origin: string | undefined, start: (() => unknown) | undefined, up: Pop | undefined, v: TicketView, lists: Lists, at: number, line?: Line): Pop {
@@ -1948,14 +1947,14 @@ function App({ client }: { client: Client }) {
       e: () => editTicket(host || line?.host || connectedHosts()[0], v, origin).then(again),
       // its links as a menu: enter on one removes it; the last two rows add one, asking for its key
       l: () => {
-        const one = (a: Partial<{ blockedBy: string[]; relates: string[]; unlink: string[] }>) =>
-          run(saveLinks(v, a, origin).then(again));
-        const addRow = (rel: "blockedBy" | "relates", label: string) => ({ left: label, right: "", run: () => ask(t("tui.linkKeyAsk", { key: tk, rel: t(rel === "blockedBy" ? "ticket.blockedBy" : "ticket.related") }), "",
-          (x) => (x.trim() ? (one({ [rel]: [x.trim().toUpperCase()] }), Promise.resolve()) : Promise.resolve())) });
-        const row = (rel: string, x: Ticket) => ({ left: `${rel} ${x.key} ${x.title}`, right: t("tui.linkRemove"), run: () => one({ unlink: [x.key] }) });
+        const has = linksOfView(v), as = (r: Rel, ks: (l: string[]) => string[]) => run(saveLinks(v, { ...has, [r]: ks(has[r]) }, origin).then(again));
+        const addRow = (rel: "blockedBy" | "related", label: string) => ({ left: label, right: "", run: () => ask(t("tui.linkKeyAsk", { key: tk, rel: t(rel === "blockedBy" ? "ticket.blockedBy" : "ticket.related") }), "",
+          (x) => (x.trim() ? (as(rel, (l) => [...l, x.trim().toUpperCase()]), Promise.resolve()) : Promise.resolve())) });
+        // that relation alone: another one to the same ticket stays (saveTicket)
+        const row = (rel: Rel, label: string, x: Ticket) => ({ left: `${label} ${x.key} ${x.title}`, right: t("tui.linkRemove"), run: () => as(rel, (l) => l.filter((k) => k !== x.key)) });
         setPop({ k: "menu", kind: "statuses", q: "", idx: 0, title: t("tui.linksTitle", { key: tk }), rows: [
-          ...(v.blockedBy ?? []).map((x) => row(t("ticket.blockedBy"), x)), ...(v.blocks ?? []).map((x) => row(t("ticket.blocks"), x)), ...(v.related ?? []).map((x) => row(t("ticket.related"), x)),
-          addRow("blockedBy", t("tui.linkAddBlocked")), addRow("relates", t("tui.linkAddRelated"))] });
+          ...(v.blockedBy ?? []).map((x) => row("blockedBy", t("ticket.blockedBy"), x)), ...(v.blocks ?? []).map((x) => row("blocks", t("ticket.blocks"), x)), ...(v.related ?? []).map((x) => row("related", t("ticket.related"), x)),
+          addRow("blockedBy", t("tui.linkAddBlocked")), addRow("related", t("tui.linkAddRelated"))] });
       },
       t: () => ask(t("tui.newTicketTitle"), "", (title) => !title.trim() ? Promise.resolve() : (ask(t("tui.newTicketBody"), "", (body) => (ask(t("tui.newTicketParent"), tk, (parent) =>
         tickets.create([{ ref: "new", title: title.trim(), body, ...(parent.trim() && { parent: parent.trim().toUpperCase() }) }], origin).then((r) => {

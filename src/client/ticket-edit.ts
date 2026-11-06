@@ -14,11 +14,11 @@ export const kindsFor = (c?: FactorySettings) => [...FACTORY_KINDS, ...Object.ke
 const KIND = /^Kind:[ \t]*(\S+)[ \t]*$/, FENCE = /^[ \t]*(```|~~~)/;
 const HEAD = /^\s*(#+\s*)?(\*\*|__)?acceptance criteria\s*:?\s*(\*\*|__)?\s*:?\s*$/i;
 
-// kind: "" none; crits: acceptanceOf's; rest: the text without the first Kind line and the criteria section (its
-// heading to its list's end, as acceptanceOf reads it), outside fenced code both.
-export function splitBody(body: string): { kind: string; crits: string[]; rest: string } {
-  const lines = body.split("\n"), drop = new Set<number>();
-  let fence = "", kindAt = -1, at = -1;
+// The description's lines, its first Kind line (kindAt) and its criteria section ([at, end): the heading to its list's
+// end as acceptanceOf reads it, blank lines after it not its own), outside fenced code both; -1: none.
+function parse(body: string) {
+  const lines = body.split("\n");
+  let fence = "", kindAt = -1, at = -1, end = -1;
   for (const [i, l] of lines.entries()) {
     const f = FENCE.exec(l)?.[1];
     if (f && (!fence || fence === f)) { fence = fence ? "" : f; continue; }
@@ -26,33 +26,58 @@ export function splitBody(body: string): { kind: string; crits: string[]; rest: 
     if (kindAt < 0 && KIND.test(l)) kindAt = i;
     if (at < 0 && HEAD.test(l)) at = i;
   }
-  if (kindAt >= 0) drop.add(kindAt);
   if (at >= 0) {
-    let end = at + 1, items = 0;
-    for (; end < lines.length; end++) {
+    let items = 0;
+    for (end = at + 1; end < lines.length; end++) {
       const l = lines[end]!;
       if (/^\s*#/.test(l) || /^\s*(\*\*|__).+(\*\*|__):?\s*$/.test(l)) break;
       if (/^\s*(?:[-*+]|\d+[.)])\s+/.test(l)) items++;
       else if (items && l.trim() && !/^\s/.test(l)) break;
     }
-    for (let i = at; i < end; i++) drop.add(i);
+    while (end > at + 1 && !lines[end - 1]!.trim()) end--;
   }
-  // the kept runs, each trimmed of blank lines at the seams, a blank line between
-  const runs: string[][] = [[]];
-  lines.forEach((l, i) => (drop.has(i) ? runs.push([]) : runs.at(-1)!.push(l)));
-  const text = runs.map((r) => r.join("\n").replace(/^\s*\n|\s+$/g, "")).filter((r) => r.trim()).join("\n\n");
-  return { kind: kindOfBody(body) ?? "", crits: acceptanceOf(body).map((c) => c.replace(/^\[[ xX]\]\s*/, "")), rest: text };
+  return { lines, kindAt, at, end };
+}
+const blankEdges = (s: string) => s.replace(/^([ \t]*\n)+/, "").replace(/(\n[ \t]*)+$/, ""); // blank lines only: a line's own spaces stay
+
+// kind: "" none; crits: acceptanceOf's; rest: the text without the Kind line and the criteria section (and a blank
+// line after each), every other line as it is (blank lines at its two ends aside).
+export function splitBody(body: string): { kind: string; crits: string[]; rest: string } {
+  const { lines, kindAt, at, end } = parse(body);
+  // each one gone with the blank line after it, as written
+  const gone = (i: number) => i === kindAt || (i >= at && i < end), drop = (i: number) => gone(i) || (i > 0 && gone(i - 1) && !lines[i]!.trim());
+  const rest = lines.filter((_, i) => !drop(i)).join("\n");
+  return { kind: kindOfBody(body) ?? "", crits: acceptanceOf(body).map((c) => c.replace(/^\[[ xX]\]\s*/, "")), rest: blankEdges(rest) };
 }
 
-// The description again: the Kind line first, the rest, the criteria as a closing list.
+// A new description: the Kind line first, the rest, the criteria as a closing list.
 export const joinBody = (kind: string, crits: string[], rest: string) =>
-  [kind && `Kind: ${kind}`, rest.replace(/^\s*\n|\s+$/g, ""), crits.length && `## Acceptance criteria\n${crits.map((c) => `- ${c}`).join("\n")}`].filter(Boolean).join("\n\n");
+  [kind && `Kind: ${kind}`, blankEdges(rest), crits.length && `## Acceptance criteria\n${crits.map((c) => `- ${c}`).join("\n")}`].filter(Boolean).join("\n\n");
 
-// The new description for the form's parts: body itself while they are its own (nothing rewritten).
+// The new description for the form's parts. The rest untouched: body itself with only its Kind line and its criteria
+// section rewritten in place (a missing one added: Kind first, criteria last; an emptied one removed); a part left as
+// it was stays byte for byte. The rest edited: written anew (joinBody).
 export function bodyOf(body: string, kind: string, crits: string[], rest: string): string {
-  const s = splitBody(body), cs = crits.map((c) => c.trim()).filter(Boolean);
-  const next = joinBody(kind.trim(), cs, rest);
-  return next === joinBody(s.kind, s.crits, s.rest) ? body : next;
+  const s = splitBody(body), cs = crits.map((c) => c.trim()).filter(Boolean), k = kind.trim();
+  if (rest !== s.rest) return joinBody(k, cs, rest);
+  const sameKind = k === s.kind, sameCrits = cs.length === s.crits.length && cs.every((c, i) => c === s.crits[i]);
+  if (sameKind && sameCrits) return body;
+  const { lines, kindAt, at, end } = parse(body), out: string[] = [];
+  const list = cs.map((c) => `- ${c}`);
+  for (let i = 0; i < lines.length; i++) {
+    if (i === kindAt && !sameKind) {
+      if (k) out.push(`Kind: ${k}`);
+      else if (!lines[i + 1]?.trim() && (!out.length || !out.at(-1)!.trim())) i++; // its blank line goes with it
+    } else if (i === at && !sameCrits) {
+      if (cs.length) out.push(lines[at]!, ...list);
+      else if (out.length && !out.at(-1)!.trim() && !lines[end]?.trim()) out.pop();
+      i = end - 1;
+    } else out.push(lines[i]!);
+  }
+  let next = out.join("\n");
+  if (!sameCrits && at < 0 && cs.length) next = `${next.replace(/\n+$/, "")}\n\n## Acceptance criteria\n${list.join("\n")}${/\n$/.test(body) ? "\n" : ""}`;
+  if (!sameKind && kindAt < 0 && k) next = `Kind: ${k}\n\n${next}`;
+  return next;
 }
 
 // What the tracker's copy changed since was: title, description, status, links, each with its two values.
@@ -63,9 +88,11 @@ export function changedSince(was: TicketView, now: TicketView): Changed[] {
   return pairs.filter(([, a, b]) => a !== b).map(([field, a, b]) => ({ field, was: a, now: b }));
 }
 
-// The form's result: status a status id to move to; blockedBy and related the keys wanted (others unlinked, blocks
-// links kept unless in unlink).
-export interface TicketEdit { title: string; body: string; status?: string; blockedBy?: string[]; related?: string[]; unlink?: string[] }
+// The form's result: status a status id to move to; links the relations wanted, each key by how (blocks: this one
+// blocks it); none: links untouched.
+export type Rel = "blockedBy" | "related" | "blocks";
+export interface TicketEdit { title: string; body: string; status?: string; links?: Record<Rel, string[]> }
+export const linksOfView = (v: TicketView): Record<Rel, string[]> => ({ blockedBy: (v.blockedBy ?? []).map((x) => x.key), related: (v.related ?? []).map((x) => x.key), blocks: (v.blocks ?? []).map((x) => x.key) });
 export interface EditOps {
   view(key: string, origin?: string, refresh?: boolean): Promise<TicketView>;
   edit(key: string, e: { title?: string; body?: string }, origin?: string, was?: { title: string; body: string }): Promise<unknown>;
@@ -73,6 +100,8 @@ export interface EditOps {
   link(key: string, a: { blockedBy: string[]; relates: string[]; unlink: string[] }, origin?: string): Promise<unknown>;
 }
 // changed: the tracker's copy is not v any more, nothing written; else the writes made, in order (none: nothing to save).
+// A relation removed: the tracker's unlink takes every relation between the two tickets, so the ones kept to that key
+// are made again after it.
 export async function saveTicket(ops: EditOps, v: TicketView, e: TicketEdit, origin?: string): Promise<{ changed: Changed[] } | { wrote: string[] }> {
   const key = v.ticket.key, now = await ops.view(key, origin, true), changed = changedSince(v, now);
   if (changed.length) return { changed };
@@ -80,15 +109,20 @@ export async function saveTicket(ops: EditOps, v: TicketView, e: TicketEdit, ori
   const fields = { ...(title !== v.ticket.title && { title }), ...(e.body !== v.body && { body: e.body }) };
   if (Object.keys(fields).length) await ops.edit(key, fields, origin, { title: v.ticket.title, body: v.body }), wrote.push("edit");
   if (e.status) await ops.move(key, e.status, origin), wrote.push("move");
-  const up = (ks?: string[]) => (ks ?? []).map((k) => k.trim().toUpperCase()).filter(Boolean);
-  const had = { blockedBy: (v.blockedBy ?? []).map((x) => x.key.toUpperCase()), related: (v.related ?? []).map((x) => x.key.toUpperCase()) };
-  const want = { blockedBy: e.blockedBy && up(e.blockedBy), related: e.related && up(e.related) };
-  const one = (a: Partial<{ blockedBy: string[]; relates: string[]; unlink: string[] }>) => ops.link(key, { blockedBy: [], relates: [], unlink: [], ...a }, origin);
-  const unlink = new Set(up(e.unlink));
-  for (const f of ["blockedBy", "related"] as const) if (want[f]) had[f].filter((k) => !want[f]!.includes(k)).forEach((k) => unlink.add(k));
-  for (const k of unlink) await one({ unlink: [k] }), wrote.push(`unlink ${k}`);
-  for (const k of [...new Set(want.blockedBy ?? [])].filter((k) => !had.blockedBy.includes(k))) await one({ blockedBy: [k] }), wrote.push(`blockedBy ${k}`);
-  for (const k of [...new Set(want.related ?? [])].filter((k) => !had.related.includes(k))) await one({ relates: [k] }), wrote.push(`relates ${k}`);
+  if (!e.links) return { wrote };
+  const byKey = (l: Record<Rel, string[]>) => {
+    const m = new Map<string, Set<Rel>>();
+    for (const r of ["blockedBy", "related", "blocks"] as const) for (const k of l[r]) { const u = k.trim().toUpperCase(); if (u) m.set(u, (m.get(u) ?? new Set()).add(r)); }
+    return m;
+  };
+  const had = byKey(linksOfView(v)), want = byKey(e.links), none = new Set<Rel>();
+  const link = (k: string, a: Partial<{ blockedBy: string[]; relates: string[]; unlink: string[] }>) => ops.link(k, { blockedBy: [], relates: [], unlink: [], ...a }, origin);
+  const add = (r: Rel, k: string) => (r === "blockedBy" ? link(key, { blockedBy: [k] }) : r === "related" ? link(key, { relates: [k] }) : link(k, { blockedBy: [key] })).then(() => void wrote.push(`${r} ${k}`));
+  for (const k of new Set([...had.keys(), ...want.keys()])) {
+    const h = had.get(k) ?? none, w = want.get(k) ?? none, lost = [...h].some((r) => !w.has(r));
+    if (lost) await link(key, { unlink: [k] }), wrote.push(`unlink ${k}`);
+    for (const r of w) if (lost || !h.has(r)) await add(r, k);
+  }
   return { wrote };
 }
 

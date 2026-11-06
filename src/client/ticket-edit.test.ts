@@ -13,13 +13,20 @@ test("the description splits into its Kind, its criteria and the rest; fenced co
   expect(s.rest).toBe("Intro line.\n\nThe rest, *as written*.\n\n```\nKind: fenced\n## Acceptance criteria\n- not one\n```\n\n## Notes\nkept too");
 });
 
-test("saving rewrites only the Kind line and the criteria: the rest as it was, unchanged parts leave the body alone", () => {
+test("saving rewrites only the Kind line and the criteria: every other line as it was, unchanged parts leave the body alone", () => {
   const s = splitBody(BODY);
   expect(bodyOf(BODY, s.kind, s.crits, s.rest)).toBe(BODY); // nothing changed: the tracker's text, byte for byte
-  const next = bodyOf(BODY, "research", [...s.crits, " third ", ""], s.rest);
-  expect(next).toBe(`Kind: research\n\n${s.rest}\n\n## Acceptance criteria\n- first\n- second\n- third`);
-  expect(splitBody(next)).toEqual({ kind: "research", crits: ["first", "second", "third"], rest: s.rest });
-  expect(bodyOf(BODY, "", [], s.rest)).toBe(s.rest); // no kind, no criteria: neither written
+  expect(bodyOf(BODY, "research", s.crits, s.rest)).toBe(BODY.replace("Kind: code", "Kind: research"));
+  expect(bodyOf(BODY, "code", [...s.crits, " third ", ""], s.rest)).toBe(BODY.replace("- second\n", "- second\n- third\n").replace("- [ ] first", "- first"));
+  // hard breaks, blank-line runs, trailing spaces and an item's continuation stay where Kind alone changes
+  const odd = "Paragraph with hard break.  \nnext\n\n\n\nKind: code\n\n## Acceptance criteria\n- one\n  continued here\n- two\n\n## Notes\nkept  \n";
+  expect(bodyOf(odd, "research", splitBody(odd).crits, splitBody(odd).rest)).toBe(odd.replace("Kind: code", "Kind: research"));
+  expect(splitBody(odd).rest).toBe("Paragraph with hard break.  \nnext\n\n\n\n## Notes\nkept  ");
+  // none there: Kind first, criteria last; emptied: removed with their blank line
+  expect(bodyOf("Just text.", "code", ["a"], "Just text.")).toBe("Kind: code\n\nJust text.\n\n## Acceptance criteria\n- a");
+  expect(bodyOf("Kind: code\n\nText.\n\n## Acceptance criteria\n- a", "", [], "Text.")).toBe("Text.");
+  // the rest edited: written anew, the rest as typed
+  expect(bodyOf(BODY, "research", ["x"], "New text.  ")).toBe("Kind: research\n\nNew text.  \n\n## Acceptance criteria\n- x");
 });
 
 function ops(now: TicketView) {
@@ -35,19 +42,28 @@ function ops(now: TicketView) {
 
 test("save: one edit for title and description, a move, a link per change; nothing for unchanged parts", async () => {
   const v = view(), { o, calls } = ops(view({ fetchedAt: 2 }));
-  const r = await saveTicket(o, v, { title: " New ", body: "b", status: "s3", blockedBy: ["ENG-2", "eng-9"], related: [], unlink: ["ENG-5"] }, "git@x");
-  expect(r).toEqual({ wrote: ["edit", "move", "unlink ENG-5", "unlink ENG-3", "blockedBy ENG-9"] });
+  const r = await saveTicket(o, v, { title: " New ", body: "b", status: "s3", links: { blockedBy: ["ENG-2", "eng-9"], related: [], blocks: ["ENG-7"] } }, "git@x");
+  expect(r).toEqual({ wrote: ["edit", "move", "unlink ENG-3", "blockedBy ENG-9", "blocks ENG-7"] });
   expect(calls).toEqual([
     ["view", "ENG-1", "git@x", true],
     ["edit", "ENG-1", { title: "New", body: "b" }, "git@x", { title: "Old", body: BODY }],
     ["move", "ENG-1", "s3", "git@x"],
-    ["link", "ENG-1", { blockedBy: [], relates: [], unlink: ["ENG-5"] }, "git@x"],
     ["link", "ENG-1", { blockedBy: [], relates: [], unlink: ["ENG-3"] }, "git@x"],
     ["link", "ENG-1", { blockedBy: ["ENG-9"], relates: [], unlink: [] }, "git@x"],
+    ["link", "ENG-7", { blockedBy: ["ENG-1"], relates: [], unlink: [] }, "git@x"], // it blocks ENG-7: ENG-7 is blocked by it
   ]);
   const same = ops(view());
   expect(await saveTicket(same.o, v, { title: "Old", body: BODY })).toEqual({ wrote: [] });
   expect(same.calls.map((c) => c[0])).toEqual(["view"]);
+});
+
+test("removing one of two relations to a ticket keeps the other: unlink takes both, the kept one is made again", async () => {
+  const v = view({ blockedBy: [tk("ENG-2")], related: [tk("ENG-2")] }), { o, calls } = ops(v);
+  expect(await saveTicket(o, v, { title: "Old", body: BODY, links: { blockedBy: [], related: ["ENG-2"], blocks: [] } })).toEqual({ wrote: ["unlink ENG-2", "related ENG-2"] });
+  expect(calls.slice(1)).toEqual([
+    ["link", "ENG-1", { blockedBy: [], relates: [], unlink: ["ENG-2"] }, undefined],
+    ["link", "ENG-1", { blockedBy: [], relates: ["ENG-2"], unlink: [] }, undefined],
+  ]);
 });
 
 test("save on a ticket changed in the tracker since it was read writes nothing and says what changed", async () => {
