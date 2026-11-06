@@ -16,7 +16,7 @@ import { selAt, anchorOf, askDetail, asks, attention, bar, CONFIRM_DELAY, cut, d
 import { procStats } from "../hostd/proc.ts";
 import { useCleared } from "../client/cleared.ts";
 import { liveEvents } from "../hostd/handoff.ts";
-import { AskBlock, askAnswer, C, chatNear, Click, QChip, Dispute, Duck, Entry, FileLine, LineQuestion, optionLine, Omitted, statePip, Verdict, onTick, RemoteLine, TODO_FG, useLinkClick, Working, Form, MenuList, Panel, Popup, Tabs, textRow, tree, Trust, WsInfo, wsRows, wsStack, type Field, type Row } from "./views.tsx";
+import { AskBlock, askAnswer, C, chatNear, Click, QChip, Dispute, Duck, Entry, FileLine, LineQuestion, Omitted, statePip, Verdict, onTick, RemoteLine, TODO_FG, useLinkClick, Working, Form, MenuList, Panel, Popup, Tabs, textRow, tree, Trust, WsInfo, wsRows, wsStack, type Field, type Row } from "./views.tsx";
 import { defaultPick, diffBases, duration, prOf } from "../client/prs.ts";
 import { changedFiles, changeTree, diffParams, fileOrder, watchEdits, type ChangedFile } from "../client/changes.ts";
 import { answerPlan, lineCall as lineCallOf, planOf, toolLabel, type PlanAct } from "../client/tools.ts";
@@ -42,7 +42,7 @@ import { clipImage, clipText, copyText, openUrl, fileImage, freeN, imagePaths, k
 import { listing, listingOptions, listings } from "./listing.ts";
 import { dismissShown, label, shown as noticeShown, take } from "./notices.ts";
 import { watchdog, watchdogAway } from "./watchdog.ts";
-import { laneLines, type LaneData } from "./lane.ts";
+import { laneLines, optionLine, type LaneData } from "./lane.ts";
 import { blockersOf, needOf } from "../client/lane.ts";
 import { workCards } from "../client/work.ts";
 import pierreDark from "@pierre/theme/themes/pierre-dark.json";

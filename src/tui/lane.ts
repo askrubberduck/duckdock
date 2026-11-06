@@ -4,8 +4,10 @@ import { kindName, locale, t } from "../i18n/index.ts";
 import { blockersOf, checklistOf, critsOf, needOf, pagePips, railOf, runsOf, type Need, type Pip, type Station } from "../client/lane.ts";
 import type { Card } from "../client/work.ts";
 import { spent } from "../client/look.ts";
-import type { FactoryItem, FactoryLog } from "../protocol.ts";
+import type { AskOption, FactoryItem, FactoryLog } from "../protocol.ts";
 import type { TicketView } from "../tickets.ts";
+
+export const optionLine = (o: AskOption, k: number) => `${k + 1}. ${o.label}${o.description ? ` — ${o.description}` : ""}`;
 
 export type Tone = "text" | "dim" | "ok" | "err" | "warn" | "accent";
 export type Seg = [string, Tone?];
@@ -51,6 +53,7 @@ export function laneLines(d: LaneData, cols: number): Line[] {
     const what = need === "asking" ? i.asking!.question : need === "dispute" ? i.dispute!.criterion : need === "ask" ? i.ask!.questions[0]?.text ?? "" : need === "watch" ? i.watch ?? "" : need === "waiting" ? i.reason ?? "" : "";
     const keys = NEED_KEYS[need].map(([k, w]) => `${k} ${t(w as "factory.keep")}`).join(" · ");
     head.push([[`▌${t("page.needsYou")}  `, "warn"], [`${t(`page.need.${need}`)}${what ? `: ${what.replace(/\s+/g, " ")}` : ""}`, "warn"], [`   ${keys}`, "dim"]]);
+    if (need === "asking") head.push(...(i.asking!.options ?? []).map((o, k): Line => [[`  ${optionLine(o, k)}`, "warn"]]));
   }
   if (bl.list.length) head.push([...bl.list.flatMap((b): Seg[] => b.open ? [[`⛔ ${b.key} ${b.ticket?.state ?? t("page.open")}`, "err"], [` ${b.ticket?.title ?? ""}   `]] : [[`✓ ${b.key} ${b.ticket?.state ?? t("page.done")}   `, "dim"]]),
     ...(bl.holds ? [[t(`page.holds.${bl.holds}`, { keys: bl.list.filter((b) => b.open).map((b) => b.key).join(", ") }), "dim"] as Seg] : [])]);

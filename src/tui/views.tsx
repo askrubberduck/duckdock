@@ -8,6 +8,7 @@ import { ago, byActivity, chatMark, checkOf, checkTitle, fmtDuration, fuzzy, img
 import { agentNow, agentUses, agentWho, exitCode, lastTodos, liveLines, nowStep, omittedOf, runEnd, stepOf, thinkStep, TODO_GLYPH, todoCount, todoIds, withWho, type StepKind } from "../client/steps.ts";
 import { approvalQuestion, askChanges, askNetwork, askWhat, changeAt, disputeCallOf, factoryOf, isSendCall, lineAskOf, lineReplyOf, planHead, planOf, readLines, toolArg, toolLabel, verdictCallOf, type Change } from "../client/tools.ts";
 import type { HostState } from "../client/types.ts";
+import { optionLine } from "./lane.ts";
 import type { ChangedFile } from "../client/changes.ts";
 import { t, tn, usd } from "../i18n/index.ts";
 import { choiceLine, cut, cutStart, shortVer, SPIN, tabBorder, width as cols, windowStart } from "./keys.ts";
@@ -480,7 +481,6 @@ export function LineQuestion({ to, question, options, unanswered, product, live,
     </AskBlock>
   );
 }
-export const optionLine = (o: AskOption, k: number) => `${k + 1}. ${o.label}${o.description ? ` — ${o.description}` : ""}`;
 // The human's typed answer to a factory_ask: a bare 1–N is that option's label, else the text as typed.
 export const askAnswer = (text: string, options?: AskOption[]) => (/^\d+$/.test(text.trim()) && options?.[+text.trim() - 1]?.label) || text.trim();
 // A factory item's state as its pip (look.ts FACTORY_LOOK, as the app's badge): its glyph and colour.

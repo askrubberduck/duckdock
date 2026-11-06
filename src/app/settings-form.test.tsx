@@ -130,3 +130,21 @@ test("the project's writing style: the host's by default; a pick saves it, the h
   await settle();
   expect(dirty().on).toBe(false);
 });
+
+test("the project's writing style: a saved one, set back to the host's, saves its removal", async () => {
+  let el: ReactNode, saved: unknown;
+  function Host() {
+    const s = { busy: false, ok: false, err: null, go() {} } as never;
+    el = LocalForm({ cur: { style: "none" }, save(p: unknown) { saved = p; }, discard() {}, s, host: "local", toEnv() {}, fileFactory: false, effective: { style: "none" } } as never);
+    return <text>form</text>;
+  }
+  const r = await testRender(<Host />, { width: 20, height: 2 });
+  const settle = () => act(async () => { await Bun.sleep(20); await r.renderOnce(); });
+  const find = (f: (e: ReactElement<any>) => boolean) => all(el).find(f)!;
+  await settle();
+  expect(find((e) => e.props.name === "style").props.value).toBe("none");
+  await act(async () => find((e) => e.props.name === "style").props.onChange(""));
+  await settle();
+  find((e) => e.props.discard !== undefined && e.props.save !== undefined).props.save();
+  expect(saved).toMatchObject({ style: null });
+});
