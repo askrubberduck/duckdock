@@ -172,3 +172,26 @@ test("two edits of one ticket in a go: the second held to the ticket as the firs
   expect((await reach("FP-2", "dropped")).reason).toBe("row 3 (ENG-2) changed in the tracker since the proposal; ran: commented ENG-2, commented ENG-3");
   expect(wrote.map(([op, x]) => `${op} ${x.key}`)).toEqual(["comment ENG-2", "comment ENG-3"]);
 }, 30_000);
+
+test("the line's own writes to a ticket (its status comment, a link of this batch) are no change since; another's, any field, is", async () => {
+  const { c, p, tk, reach, write, gate, wrote } = await builder();
+  await reach("ENG-1", "working");
+  const rec = tk.write!;
+  tk.write = (op, x) => { // a tracker: every write moves the tickets it touches on
+    for (const k of [x.key, ...(x.relates ?? [])]) if (k && tk.views.has(k)) { const v = tk.views.get(k)!; tk.views.set(k, { ...v, ticket: { ...v.ticket, updatedAt: new Date().toISOString() } }); }
+    return rec(op, x);
+  };
+  await write("link", { key: "ENG-1", relates: ["ENG-2"] }); // moves ENG-2 on too
+  await write("comment", { key: "ENG-2", text: "after the link" });
+  await write("comment", { key: "ENG-1", text: "after its status" });
+  await c.call("factory.stop", { project: p.id, key: "ENG-1" }); // its status comment rewritten
+  await reach("ENG-1", "waiting-human");
+  await Bun.sleep(300);
+  await gate("FP-1", "go");
+  expect((await reach("FP-1", "applied")).reason).toBe("linked ENG-1, commented ENG-2, commented ENG-1");
+  await write("move", { key: "ENG-2", state: "done" });
+  const v = tk.views.get("ENG-2")!;
+  tk.views.set("ENG-2", { ...v, ticket: { ...v.ticket, assignee: "someone", updatedAt: new Date(Date.now() + 1000).toISOString() } }); // another's, outside the text
+  await expect(gate("FP-2", "go")).rejects.toThrow("row 1 (ENG-2): changed in the tracker since the proposal");
+  expect(wrote.filter(([op]) => op === "move").length).toBe(0);
+}, 30_000);

@@ -739,9 +739,9 @@ export type FactoryState = "proposed" | "deferred" | "queued" | "working" | "cla
 // A line chat's tracker write (tracker.call from the chat of an item in working, claimed, inspecting, pr or
 // waiting-human): applied at once when a [[factory.writes]] rule (FactoryWriteRule) covers it, else a row of its item's
 // open write batch, one FP-<n> in proposed (a new one when none waits). args: as tracker.call passed them (key resolved,
-// no origin). was: its ticket as read at the proposal (a keyed op's): at a mark of its content (title, description,
-// status, links, comments but the line's own status one), title and body (an edit's diff); a row whose ticket's mark
-// differs at the go, or as the go reaches it, is changed and can't be applied. parts: an edit's changed parts.
+// no origin). was: its ticket as read at the proposal (a keyed op's): at its updatedAt, title and body (an edit's
+// diff), moved on past each of the line's own writes to it (its status comment, this batch's rows); a row whose ticket's
+// updatedAt differs at the go, or as the go reaches it, is changed and can't be applied. parts: an edit's changed parts.
 // why: what put it at the gate. done: applied, what it did ("edited DD-74").
 export const FACTORY_WRITE_OPS = ["edit", "comment", "link", "move", "create"] as const;
 export type FactoryWriteOp = (typeof FACTORY_WRITE_OPS)[number];

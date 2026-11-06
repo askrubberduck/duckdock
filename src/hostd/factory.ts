@@ -193,10 +193,8 @@ export const criteriaOf = (own: string[], kind: FactoryKind = "code", extra: str
     .map((text, i) => ({ id: `c${i + 1}`, text }));
 // A ticket's title and description, hashed: what an edit of it changes (its comments, its updatedAt aside).
 // A run's kind and criteria, hashed (its spec): what [factory.merge]'s M7 compares with the ticket's at merge.
-// A ticket as a write batch row holds it (FactoryWrite.was): at, a mark of what a write could clash with (title,
-// description, status, links, comments but the line's own status one, which it edits as items move), and its text.
-const wasOf = (v: TicketView) => ({ title: v.ticket.title, body: v.body, at: createHash("sha256").update(JSON.stringify([v.ticket.title, v.body, v.ticket.state,
-  v.comments.filter((c) => !c.body.startsWith("duckdock factory:")).map((c) => [c.author, c.createdAt, c.body]), [v.blockedBy, v.blocks, v.related].map((xs) => xs?.map((x) => x.key) ?? [])])).digest("hex").slice(0, 16) });
+// A ticket as a write batch row holds it (FactoryWrite.was): its version (updatedAt) and its text.
+const wasOf = (v: TicketView) => ({ at: v.ticket.updatedAt, title: v.ticket.title, body: v.body });
 const specOf = (kind: string | null | undefined, own: string[]) => createHash("sha256").update(JSON.stringify([kind, own])).digest("hex").slice(0, 16);
 const descOf = (v: Pick<TicketView, "ticket" | "body">) => createHash("sha256").update(JSON.stringify([v.ticket.title, v.body])).digest("hex").slice(0, 16);
 // A factory_verdict's criteria checked against those asked (want), in their order: each once, evidence on a pass,
@@ -1802,6 +1800,34 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       deciding.delete(project);
     }
   }
+  // The line's own write to tickets keys: a write batch's rows on one of them waiting still (proposed, deferred, queued),
+  // their version as read just before it, move on to the version just after it, so its own write is no change since.
+  // ponytail: another's write landing in that window is taken for the line's; it is two reads long.
+  const pendingOn = (project: string, keys: string[]) => (raw.query("SELECT * FROM factory_items WHERE project = ? AND writes IS NOT NULL AND state IN ('proposed', 'deferred', 'queued')").all(project) as Row[])
+    .some((x) => (JSON.parse(x.writes) as FactoryWrite[]).some((w) => !w.done && w.was && keys.includes(w.args.key!)));
+  async function mine<T>(project: string, keys: string[], f: () => Promise<T>): Promise<T> {
+    keys = [...new Set(keys.map((k) => k.toUpperCase()))];
+    if (!keys.length || !pendingOn(project, keys)) return f();
+    const read = () => Promise.all(keys.map((k) => ticketOf(project, k).catch(() => null)));
+    const before = await read(), out = await f(), after = await read();
+    keys.forEach((k, n) => {
+      const v0 = before[n], v1 = after[n];
+      if (!v0 || !v1) return;
+      for (const x of raw.query("SELECT * FROM factory_items WHERE project = ? AND writes IS NOT NULL AND state IN ('proposed', 'deferred', 'queued')").all(project) as Row[]) {
+        const ws = JSON.parse(x.writes) as FactoryWrite[], hit = ws.filter((w) => !w.done && w.args.key === k && w.was?.at === v0.ticket.updatedAt);
+        for (const w of hit) w.was = wasOf(v1);
+        if (hit.length) set(x, { writes: JSON.stringify(ws) });
+      }
+    });
+    return out;
+  }
+  {
+    const [t0, f0, c0, r0] = [track, fileTicket, tell, released];
+    track = (project, key, state) => mine(project, [key], () => t0(project, key, state));
+    tell = (project, key, text, comment) => mine(project, [key], () => c0(project, key, text, comment));
+    released = (project, key, version) => mine(project, [key], () => r0(project, key, version));
+    fileTicket = (project, items) => mine(project, items.flatMap((x) => [...(x.relates ?? []), ...(x.blockedBy ?? []), ...(x.parent ? [x.parent] : [])].filter((k) => KEY.test(k))), () => f0(project, items));
+  }
   // A write in the repo's mapped tracker (an edit held to its ticket as proposed): the tracker's answer, and what it did
   // ("edited DD-74"); a create's error with the keys it made first. None here: an error.
   const applyWrite = async (project: string, w: FactoryWrite): Promise<{ out: unknown; done?: string; error?: string }> => {
@@ -1826,29 +1852,28 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     }
     if (r.writes) { // a write batch: its checked rows in order, the item then applied (or dropped at a tracker error)
       set(r, { file: 2 });
-      const ws = JSON.parse(r.writes) as FactoryWrite[], ran: string[] = [];
+      const ran: string[] = [], rowsOf = () => JSON.parse(get(r.project, r.key)?.writes ?? r.writes) as FactoryWrite[];
+      const patch = (n: number, f: Partial<FactoryWrite>) => { const ws = rowsOf(); Object.assign(ws[n]!, f); set(r, { writes: JSON.stringify(ws) }); };
       let error: string | null = null, stale = false;
-      // Each keyed row's ticket as it should be now: as proposed, then as this go's own last write of it left it (read
-      // again after it). Read before every row: changed otherwise (meanwhile, while the go waited), the batch stops there.
-      // ponytail: another's write landing between this go's write and its read again is taken for this go's.
-      const seen = new Map<string, FactoryWrite["was"]>();
+      // Each keyed row against its ticket's version as stored now (the proposal's, moved on by the line's own writes,
+      // this go's among them: advance), read before it runs: any other change since, the batch stops there.
       for (const n of JSON.parse(r.rows ?? "[]") as number[]) {
-        const w = ws[n]!, k = w.args.key, base = k ? seen.get(k) ?? w.was : undefined;
+        const w = rowsOf()[n]!, k = w.args.key, base = w.was;
         const v = base ? await ticketOf(r.project, k!).catch(() => null) : null;
-        if (base && (!v || wasOf(v).at !== base.at)) {
-          w.changed = true;
+        if (base && v?.ticket.updatedAt !== base.at) {
+          patch(n, { changed: true });
           error = `row ${n + 1} (${k}) changed in the tracker since the proposal`, stale = true;
           break;
         }
-        const out: { done?: string; error?: string } = await applyWrite(r.project, base ? { ...w, was: base } : w).catch((e) => ({ error: String((e as Error)?.message ?? e) }));
-        if (base) seen.set(k!, await ticketOf(r.project, k!).then((x) => (x ? wasOf(x) : undefined), () => undefined) ?? { ...base, at: "unread" });
-        if (out.done) ran.push((w.done = out.done));
+        const a = w.args, touched = [...(k ? [k] : []), ...(a.blockedBy ?? []), ...(a.relates ?? []), ...(a.unlink ?? []), ...(a.items ?? []).flatMap((x) => [...(x.relates ?? []), ...(x.blockedBy ?? []), ...(x.parent ? [x.parent] : [])])].filter((x) => KEY.test(x));
+        const out: { done?: string; error?: string } = await mine(r.project, touched, () => applyWrite(r.project, w)).catch((e) => ({ error: String((e as Error)?.message ?? e) }));
+        if (out.done) (ran.push(out.done), patch(n, { done: out.done }));
         if (out.error) { error = out.error; break; }
       }
       const now = get(r.project, r.key);
       if (down || !now || now.run !== r.run || now.state !== "queued") return;
       const did = ran.join(", ") || "nothing";
-      move(now, error ? "dropped" : "applied", error ? `${stale ? "" : "tracker: "}${error}; ran: ${did}` : did, { file: 0, writes: JSON.stringify(ws) });
+      move(now, error ? "dropped" : "applied", error ? `${stale ? "" : "tracker: "}${error}; ran: ${did}` : did, { file: 0 });
       const from = now.spawned_from && get(now.project, now.spawned_from), s = from && LIVE.includes(from.state) ? chat(from) : null;
       if (s) void send(from, s.id, error ? `duckdock factory: ${now.key}, your tracker writes, stopped at a tracker error (${error}); ran: ${did}.` : `duckdock factory: ${now.key}, your tracker writes, applied: ${did}.`);
       return void setTimeout(tick);
