@@ -53,7 +53,8 @@ export const focusAnswer = () => {
   el?.focus();
 };
 
-export function LanePin({ pin, open }: { pin: Pin; open: () => void }) {
+// mine: the chat runs the item, its feed holds the answer; another chat on the ticket's branch answers on the Ticket tab.
+export function LanePin({ pin, open, mine }: { pin: Pin; open: () => void; mine: boolean }) {
   return (
     <div className="lane-pin" role="button" tabIndex={0} title={t("lane.pinTip")} onClick={open} onKeyDown={(e) => e.key === "Enter" && open()} data-ticket={pin.key}>
       <b className="mono">{pin.key}</b><span className="tt">{pin.title}</span>
@@ -63,7 +64,7 @@ export function LanePin({ pin, open }: { pin: Pin; open: () => void }) {
       <span className="grow" />
       {pin.need && <>
         <span className="need">{t("lane.needs", { what: needText(pin.need) })}</span>
-        {pin.need.k !== "watch" && pin.need.k !== "busy" && <button className="sm primary" onClick={(e) => (e.stopPropagation(), focusAnswer())}>{t("lane.answer")}</button>}
+        {pin.need.k !== "watch" && pin.need.k !== "busy" && <button className="sm primary" onClick={(e) => (e.stopPropagation(), mine ? focusAnswer() : (open(), setTimeout(focusAnswer)))}>{t("lane.answer")}</button>}
       </>}
     </div>
   );
@@ -159,7 +160,10 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
       {!compact && n.k === "answer" ? <LineQuestion to="human" question={n.question} unanswered={n.unanswered} live answer={(x) => lane.act("factory.answer", { text: x })} />
         : !compact && n.k === "dispute" ? <Dispute criterion={n.criterion} text={n.text} why={n.why} evidence={i.dispute?.evidence} live foot={foot} />
         : n.k === "accept" || n.k === "seen" ? <DocCard head={needText(n)} doc={compact ? undefined : i.result} foot={foot} />
-        : <AskCard head={needText(n)} foot={foot}>{!compact && n.k === "resolve" && n.paths && <div>{n.why}</div>}</AskCard>}
+        : <AskCard head={needText(n)} foot={foot}>
+          {!compact && n.k === "resolve" && n.paths && <div>{n.why}</div>}
+          {compact && n.k === "answer" && <div><span className="fac-untrusted">{t("factory.question")}</span><div className="q-text">{n.question}</div>{n.unanswered && <div className="dim">{t("factory.unanswered", { role: n.unanswered })}</div>}</div>}
+        </AskCard>}
     </div>
   );
 }
@@ -203,14 +207,15 @@ export function Brief({ text }: { text: string }) {
   </div>;
 }
 
-// The Chat's lane prop: the task card first, this run's cards by time, the needs-you card last, and a run's opening
-// brief (the first user message carrying the prompt's first line) folded.
+// The Chat's lane prop: the task card first, this run's cards by time, the needs-you card last (the chat running the
+// item's only: the others on its branch have the pin), and a run's opening brief (the first user message carrying the
+// prompt's first line) folded.
 export function laneFeed(lane: Lane, events: SessionEvent[]) {
   const seq = briefOf(lane, events), u = events.find((e) => e.seq === seq);
   return {
     head: lane.task ? <TaskCard task={lane.task} item={lane.item} /> : undefined,
     cards: [...lane.cards.map((c, n) => ({ ts: c.ts, key: `lane-${n}-${c.k}`, node: <EventCard c={c} /> })), // the builder's own chat answers its question in the question's card (chat.tsx LineQuestion): no second one
-      ...(lane.mine && lane.pin.need?.k === "answer" ? [] : [{ ts: Infinity, key: "lane-need", node: <NeedCard key={lane.pin.need?.k} lane={lane} /> }])],
+      ...(!lane.mine || lane.pin.need?.k === "answer" ? [] : [{ ts: Infinity, key: "lane-need", node: <NeedCard key={lane.pin.need?.k} lane={lane} /> }])],
     ...(u?.type === "user" && { brief: { seq: u.seq, node: <Brief text={u.text} /> } }),
   };
 }

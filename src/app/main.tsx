@@ -1380,7 +1380,7 @@ function App({ client }: { client: Client }) {
             <button className="sm" onClick={() => run(client.lostText(x.id).then((r) => r.text !== null && copy(r.text)))}>{t("lost.copy")}</button>
             <button className="sm" onClick={() => dismissLost(x.id)}>{t("lost.dismiss")}</button></div>
         ))}
-        {view === "chat" && !composing && cur && lane && <LanePin pin={lane.pin} open={() => showPanel("ticket")} />}
+        {view === "chat" && !composing && cur && lane && <LanePin pin={lane.pin} mine={lane.mine} open={() => (showPanel("ticket"), phone && setPane("side"))} />}
         {view === "chat" && (composing ? (
           <div className="compose">
             <div className="empty-chat">
