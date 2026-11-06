@@ -201,7 +201,7 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, openTic
   const needK = new Set(needs.map((x) => x.k)), gateK = new Set(gate.map((x) => x.k));
   const verdict = (x: (typeof gate)[number], v: "go" | "clarify" | "defer" | "research" | "kill") => act(client.call(x.p.host, "factory.gate", { project: x.p.id, key: x.i.key, verdict: v, ...(notes[x.k]?.trim() && { note: notes[x.k] }),
     ...(v !== "research" && v !== "kill" && kinds[x.k] && kinds[x.k] !== x.i.kind && { kind: kinds[x.k] }) }).then(clear(x.k)));
-  const verdicts = (x: (typeof gate)[number]) => (["kill", "defer", "clarify", "research"] as const).filter((v) => x.i.state === "proposed" || v === "kill" || v === "research");
+  const verdicts = (x: (typeof gate)[number]) => (["kill", "defer", "clarify", "research"] as const).filter((v) => (x.i.state === "proposed" || v === "kill" || v === "research") && !(x.i.tickets && v === "research")); // a batch of tickets never runs: no research
 
   const firstK = first ? `${first.host}/${first.id}` : "";
   useEffect(() => void onCounts?.({ needs: inbox.length, gate: gate.length, ...(first && { first: { host: first.host, id: first.id } }) }), [inbox.length, gate.length, firstK]);
@@ -366,10 +366,10 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, openTic
         <div className="wsb-h"><Kind i={g.i} /><b className="mono">{g.i.key}</b><span className="t">{titleOf(g.i)}</span><StatePip state={g.i.state} /></div>
         {err && <div className="err small" role="alert">{err}</div>}
         <div className="fac-quote"><span className="fac-untrusted">{t("factory.untrusted")}</span><pre>{g.i.prompt}</pre></div>
-        {/* a ticket's kind is its Kind line; an FP-<n>'s the human's here */}
-        <div><span className="fac-lab">{t("factory.kind")}</span>
+        {/* a ticket's kind is its Kind line; an FP-<n>'s the human's here; a batch of tickets has none */}
+        {!g.i.tickets && <div><span className="fac-lab">{t("factory.kind")}</span>
           {g.i.url ? <div>{kindName(g.i.kind)} <a className="link small" href={g.i.url} target="_blank" rel="noreferrer">{t("factory.openTicket")}</a></div>
-            : <div className="fac-choices">{kindsFor(g.p.config).map((x) => <button key={x} className="fac-choice" aria-pressed={(kinds[g.k] ?? g.i.kind) === x} onClick={() => setKinds({ ...kinds, [g.k]: x })}>{kindName(x)}</button>)}</div>}</div>
+            : <div className="fac-choices">{kindsFor(g.p.config).map((x) => <button key={x} className="fac-choice" aria-pressed={(kinds[g.k] ?? g.i.kind) === x} onClick={() => setKinds({ ...kinds, [g.k]: x })}>{kindName(x)}</button>)}</div>}</div>}
         <input aria-label={t("factory.note")} placeholder={t("factory.note")} {...note(g.k)} />
         <div className="fac-verd">
           <div className="fac-acts" data-verdicts>
@@ -377,7 +377,7 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, openTic
             <span className="grow" />
             <button className="sm primary" onClick={prim(() => verdict(g, "go"))}>{t("factory.enqueue")}<kbd>{kbd("↵")}</kbd></button>
           </div>
-          <div className="dim small">{t("factory.researchHint", { key: g.i.key })}</div>
+          {!g.i.tickets && <div className="dim small">{t("factory.researchHint", { key: g.i.key })}</div>}
         </div>
       </div>
       <div className="fac-gr">

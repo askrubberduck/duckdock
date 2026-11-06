@@ -2,7 +2,7 @@
 // files the whole list in the tracker (fileTicket) and the item ends filed, never run. Scripted agents, a fake gh, the
 // tracker as a relaying client has it (hostd-harness tracker).
 import { afterEach, expect, test } from "bun:test";
-import type { Session, TicketDraft } from "../protocol.ts";
+import type { FactoryMetrics, Session, TicketDraft } from "../protocol.ts";
 import { cleanup, fakeGh, line, until } from "./hostd-harness.ts";
 
 afterEach(cleanup);
@@ -27,7 +27,7 @@ async function builder(factory: object = {}) {
 }
 
 test("a batch waits in the gate as one proposal; its go files every item in order, with parent and links, and it ends filed, never run", async () => {
-  const { c, tk, made, propose, gate, item, reach, list } = await builder();
+  const { c, tk, token, made, propose, gate, item, reach, list } = await builder();
   tk.create = (items) => (made.push(items), { created: items.map((x, i) => ({ ref: x.ref, key: `ENG-${42 + i}`, url: `https://tracker.test/ENG-${42 + i}` })) });
   const { key } = await propose(ITEMS);
   expect(key).toBe("FP-1");
@@ -43,18 +43,28 @@ test("a batch waits in the gate as one proposal; its go files every item in orde
   expect(made).toEqual([ITEMS]);
   expect((await list()).log.filter((l) => l.key === key).map((l) => `${l.from} ${l.to}`)).toEqual(["null proposed", "proposed queued", "queued filed"]);
   expect((await c.call<Session[]>("session.list")).length).toBe(1); // ENG-1's alone
+  // nothing can wait for a batch: it never lands
+  const { key: next } = await c.call<{ key: string }>("factory.propose", { token, title: "after", prompt: "do after" });
+  await expect(gate(next, "go", { blockedBy: [key] })).rejects.toThrow("blocker FP-1 is a batch of tickets: it never lands, so nothing can wait for it");
 }, 30_000);
 
-test("a tracker error drops it with what was filed; a kill files nothing", async () => {
-  const { tk, made, propose, gate, reach } = await builder();
+test("a tracker error, or fewer filed than asked, drops it with what was filed; a kill files nothing; none is a run in the metrics", async () => {
+  const { c, p, tk, made, propose, gate, reach, item } = await builder();
   tk.create = (items) => (made.push(items), { created: [{ ref: "e", key: "ENG-42", url: "https://tracker.test/ENG-42" }], error: "linear: 400 nope" });
   const one = (await propose(ITEMS)).key;
   await gate(one, "go");
   expect((await reach(one, "dropped")).reason).toBe("tracker: linear: 400 nope; filed: ENG-42");
+  tk.create = (items) => (made.push(items), { created: [] });
   const two = (await propose([{ ref: "x", title: "Other", body: "" }])).key;
-  await gate(two, "kill");
+  await gate(two, "go");
+  expect((await reach(two, "dropped")).reason).toBe("tracker: filed 0 of 1; filed: none");
+  const three = (await propose([{ ref: "y", title: "Third\n  one", body: "" }])).key;
+  expect((await item(three)).prompt).toStartWith("Tickets: Third one\n\n"); // one line
+  await gate(three, "kill");
   await Bun.sleep(2500); // a tick or two
-  expect([(await reach(two, "dropped")).reason, made.length]).toEqual(["killed by the user", 1]);
+  expect([(await reach(three, "dropped")).reason, made.length]).toEqual(["killed by the user", 2]);
+  const [m] = await c.call<FactoryMetrics[]>("factory.metrics", { project: p.id });
+  expect([m!.closed.dropped, m!.limited.n]).toEqual([0, 1]); // ENG-1's run alone
 }, 30_000);
 
 test("refused at propose: an invalid batch, and a project whose line files no tickets", async () => {

@@ -59,7 +59,7 @@ export function laneOf(i: FactoryItem): Lane {
 export const laneOrder = (items: FactoryItem[]) => items.filter((i) => i.state !== "dropped")
   .map((i) => ({ i, n: LANES.indexOf(laneOf(i)) })).sort((a, b) => a.n - b.n || a.i.createdAt - b.i.createdAt).map((x) => x.i);
 
-const CLEARED = new Set<FactoryItem["state"]>(["merged", "kept", "accepted", "filed"]);
+const CLEARED = new Set<FactoryItem["state"]>(["merged", "kept", "accepted"]);
 // A blocked item's open blockers: those on the line not landed or accepted, and those off it (the tracker's to say).
 export const openBlockers = (i: FactoryItem, items: FactoryItem[]) => {
   const open = i.blockedBy.filter((k) => !CLEARED.has(items.find((x) => x.key === k)?.state ?? "queued"));

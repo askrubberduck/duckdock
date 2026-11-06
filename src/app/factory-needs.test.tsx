@@ -88,6 +88,18 @@ test("the Gate: a proposal with its source, its text and why it waits; Put on th
   m.done();
 });
 
+test("the Gate: a batch of tickets offers no kind and no research", async () => {
+  const mock = createMockClient();
+  state.hosts = mock.hosts();
+  const call = (h: string, m: string, p: any) => (mock.call as (h: string, m: string, p: unknown) => Promise<any>)(h, m, p)
+    .then((r) => (m === "factory.list" ? { ...r, items: r.items.map((i: any) => (i.key === "FP-1" ? { ...i, tickets: true } : i)) } : r));
+  const m = await mount({ tickets: mockTickets(), call } as never, { fv: "gate" });
+  const row = () => m.find((e) => e.props["data-gate"] === "FP-1");
+  expect(all(m.find((e) => e.props["data-verdicts"], row())).filter((e) => e.type === "button").map(label)).toEqual(["Kill", "Defer", "Clarify", "Put on the line"]);
+  expect(html(row())).not.toContain("fac-choices");
+  m.done();
+});
+
 test("Needs you: a delivered document, rendered as markdown; Accept and Reject (with the note) call factory.accept; a kind chip; the form's kind is the ticket's", async () => {
   const mock = createMockClient();
   state.hosts = mock.hosts();

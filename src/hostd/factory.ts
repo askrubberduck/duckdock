@@ -105,7 +105,7 @@ const costOf = (e: Extract<SessionEvent, { type: "turn_end" }>) =>
 
 type Row = Record<string, any>;
 const toItem = (r: Row, verdict?: FactoryVerdict, result: string | null = null): FactoryItem => ({
-  project: r.project, key: r.key, state: r.state, kind: r.kind, result, prompt: r.prompt, url: r.url ?? null, attempts: r.attempts, turns: r.turns, costUsd: r.cost_usd,
+  project: r.project, key: r.key, state: r.state, kind: r.kind, result, prompt: r.prompt, url: r.url ?? null, tickets: !!r.tickets, attempts: r.attempts, turns: r.turns, costUsd: r.cost_usd,
   workspace: r.workspace, session: r.session, inspector: r.inspector ?? null, ...(verdict && { verdict }), reason: r.reason, run: r.run,
   watch: r.watch ?? null, ask: r.ask ? JSON.parse(r.ask) : null, asking: r.asking ? JSON.parse(r.asking) : null, dispute: r.dispute ? JSON.parse(r.dispute) : null, waitUntil: r.wait_until ?? null, heldUntil: r.held_until ?? null,
   sha: r.sha ?? null, signed: r.signed ?? null, mergeWait: r.merge_wait ?? null, releaseWait: r.release_wait ?? null,
@@ -1592,12 +1592,13 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     }
     if (r.tickets) { // a batch: filed as proposed, the item then filed (or dropped), never on the line
       set(r, { file: 2 });
-      const out = c.tracker === false ? null : await fileTicket(r.project, JSON.parse(r.tickets) as TicketDraft[]).catch((e) => ({ created: [], error: String((e as Error)?.message ?? e) }));
+      const ds = JSON.parse(r.tickets) as TicketDraft[];
+      const out = c.tracker === false ? null : await fileTicket(r.project, ds).catch((e) => ({ created: [], error: String((e as Error)?.message ?? e) }));
       const now = get(r.project, r.key);
       if (down || !now || now.run !== r.run || now.state !== "queued") return;
-      const keys = out?.created.map((x) => x.key).join(", ") || "none";
-      if (out && !out.error) move(now, "filed", `filed ${keys}`, { file: 0 });
-      else move(now, "dropped", `tracker: ${out?.error ?? "none here"}; filed: ${keys}`, { file: 0 });
+      const n = out?.created.length ?? 0, keys = out?.created.map((x) => x.key).join(", ") || "none";
+      if (out && !out.error && n === ds.length) move(now, "filed", `filed ${keys}`, { file: 0 });
+      else move(now, "dropped", `tracker: ${out?.error ?? (out ? `filed ${n} of ${ds.length}` : "none here")}; filed: ${keys}`, { file: 0 });
       return void setTimeout(tick);
     }
     if (c.tracker !== false) set(r, { file: 2 });
@@ -2154,7 +2155,9 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     const ks = [...new Set((v as string[]).map((x) => x.toUpperCase()))];
     if (ks.includes(key)) throw new Error(`${key} cannot wait for itself`);
     for (const k of ks) {
-      if (get(project, k)) continue;
+      const b = get(project, k);
+      if (b?.tickets) throw new Error(`blocker ${k} is a batch of tickets: it never lands, so nothing can wait for it`);
+      if (b) continue;
       const t = await ticketOf(project, k).catch((e) => Promise.reject(new Error(`blocker ${k}: ${(e as Error)?.message ?? e}`)));
       if (!t) throw new Error(`blocker ${k} is neither on the line nor in the tracker`);
     }
@@ -2510,11 +2513,11 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
           .map((r) => [`${r.key}\n${r.run}`, r]));
         // Moves only, for what a state count says: a note (from = to: a watch, a provider wait, a held check) is none.
         // A proposal is a run from its go on (queued): before it, it never was on the line.
-        // A run's outcomes by its kind: code's below, a document kind's in kinds.
+        // A run's outcomes by its kind: code's below, a document kind's in kinds. A batch of tickets is no run.
         const runsOf = [...runs].flatMap(([k, ls]) => {
           const moves = ls.filter((l) => l.from_state !== l.to_state), go = moves[0]?.to_state === "proposed" ? moves.findIndex((l) => l.to_state === "queued") : 0;
           const real = moves.slice(go);
-          return go < 0 ? [] : [{ k, ls, real, kind: (rows.get(k)?.kind ?? "code") as FactoryKind, doc: rows.get(k)?.done === "document", end: real.findLast((l) => (ENDS as readonly string[]).includes(l.to_state)) }];
+          return go < 0 || rows.get(k)?.tickets ? [] : [{ k, ls, real, kind: (rows.get(k)?.kind ?? "code") as FactoryKind, doc: rows.get(k)?.done === "document", end: real.findLast((l) => (ENDS as readonly string[]).includes(l.to_state)) }];
         });
         const all = runsOf.filter((x) => !x.doc);
         const ended = all.filter((x) => x.end && x.end.ts >= since), n = (s: string) => ended.filter((x) => x.end!.to_state === s);
@@ -2572,7 +2575,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       if (items && config(from.project)?.tracker === false) throw new Error("ticket_create: this project's line files no tickets (tracker = false)");
       if (items) {
         const meta = (x: TicketDraft) => [x.epic && "epic", x.parent && `parent ${x.parent}`, x.blockedBy?.length && `blocked by ${x.blockedBy.join(", ")}`, x.relates?.length && `relates to ${x.relates.join(", ")}`].filter(Boolean).join("; ");
-        p = { ...p, title: `Tickets: ${items[0]!.title}${items.length > 1 ? ` (+${items.length - 1})` : ""}`.slice(0, 200), kind: undefined,
+        p = { ...p, title: `Tickets: ${items[0]!.title.replace(/\s+/g, " ")}${items.length > 1 ? ` (+${items.length - 1})` : ""}`.slice(0, 200), kind: undefined,
           prompt: items.map((x) => `- ${x.ref}: ${x.title}${meta(x) ? ` (${meta(x)})` : ""}${x.body.trim() ? `\n${x.body.trim().split("\n").map((l) => `  ${l}`).join("\n")}` : ""}`).join("\n") };
       }
       if (typeof p.title !== "string" || !p.title.trim() || p.title.includes("\n") || p.title.length > 200) throw new Error("factory_propose: title must be one line of 1 to 200 characters");

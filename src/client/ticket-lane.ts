@@ -121,7 +121,7 @@ export function chatLane(s: Pick<Session, "id" | "workspace">, fl: { items: Fact
   if (!key) return null;
   const items = fl?.items ?? [], log = fl?.log ?? [], item = itemOf(items, s), mine = !!item && runsIt(item, s);
   // an open blocker: not landed on this line (one off it is the tracker's to say; hostd keeps the item blocked)
-  const live = (k: string) => { const b = items.find((x) => x.key === k); return !b || !["merged", "kept", "accepted", "filed"].includes(b.state); };
+  const live = (k: string) => { const b = items.find((x) => x.key === k); return !b || !["merged", "kept", "accepted"].includes(b.state); };
   const name = (item && taskOf(key, null, item, log)?.title) || ticket?.title || title;
   return { pin: pinOf(item?.key ?? key, name, item, log, live), task: taskOf(key, ticket, item, log, mine || !ticket), cards: item && mine ? cardsOf(item, log, reviews) : [], item, log, mine };
 }

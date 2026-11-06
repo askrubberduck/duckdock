@@ -722,6 +722,7 @@ export interface FactoryItem {
   result: string | null; // a document kind's: the document handed in and not failed or rejected (null once it is) (markdown; the agent's, untrusted: render, never run)
   prompt: string; // the ticket's text (draftOf) as the run's first start read it and sent it; before that, as enqueue read it
   url: string | null; // its ticket's, in the tracker; null: an FP-<n> proposal's own key
+  tickets: boolean; // a builder's batch of tickets (factory.propose's items): filed on go, never run; no kind, blockers or research at the gate
   attempts: number; // defects, failed inspections and rejects sent back to the chat
   turns: number;
   costUsd: number;
