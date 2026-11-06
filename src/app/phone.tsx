@@ -20,7 +20,7 @@ export const usePhone = () => useSyncExternalStore(onChange, isPhone, isPhone); 
 
 // The page's state for the stylesheet (main.tsx's effect, the pairing screen's; returns its undo): html.phone, and on
 // a phone the visual viewport as --vvh/--vvt (the keyboard shrinks it, not 100dvh) and html.kb while the keyboard is
-// up. The keyboard is told by height alone (focus is not it: a hardware keyboard, Android's Back keep the focus):
+// up; the stylesheet sizes to --vvh only then (iOS 26 standalone's stops short of the screen's bottom edge). The keyboard is told by height alone (focus is not it: a hardware keyboard, Android's Back keep the focus):
 // below the tallest viewport seen at this width, or below innerHeight. The tallest, since iOS 26 standalone shrinks
 // innerHeight with the keyboard too. The document is held at the top: what it scrolled to a focused field stayed
 // scrolled once the keyboard went.
