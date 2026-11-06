@@ -21,7 +21,7 @@ import { AGENTS_MODES, type RepoMap, type Tracker, type TrackersPatch } from "..
 import { systemRows } from "../client/system.ts";
 import { hostProjects } from "../client/sidebar.ts";
 import { AgentsPage, InstallButton, toInstall, UpdateButton } from "./agents.tsx";
-import { fmtTime } from "../client/look.ts";
+import { fmtTime, TRUST_LOOK } from "../client/look.ts";
 import { links } from "./markdown.tsx";
 import { hostBrowsing, lab, Loadout, setLinks, type Slot } from "./models.tsx";
 import { Chev, Icon, type IconName } from "./ui/icons.tsx";
@@ -104,8 +104,16 @@ function apply(p: Prefs) {
 }
 prefs(); // the language and theme are set before the first render
 
-export const trustTip = (c: Project["trustColor"]) => t(`trust.${c}`);
-export const trustDot = (c: Project["trustColor"]) => `dot ${{ green: "ok", yellow: "warn", red: "err", grey: "" }[c]}`;
+const TRUST_ICON: Record<Exclude<Project["trustColor"], "grey">, IconName> = { green: "shieldCheck", yellow: "shieldAlert", red: "shieldOff" };
+// The project file's trust as a shield in its look.ts role; open: a button to the project's settings. grey (no file):
+// an empty slot that keeps names aligned.
+export function TrustIcon({ p, open }: { p: Project; open?: () => void }) {
+  if (p.trustColor === "grey") return <span className="trust" />;
+  const label = t("trust.label", { tip: t(`trust.${p.trustColor}`), mode: t(`trust.mode.${p.trustMode}`) });
+  const cls = `trust ${TRUST_LOOK[p.trustColor].role}`, icon = TRUST_ICON[p.trustColor];
+  return open ? <IconButton icon={icon} label={t("trust.open", { label })} className={cls} onClick={(e) => (e.stopPropagation(), open())} />
+    : <span className={cls} role="img" aria-label={label} title={label}><Icon name={icon} /></span>;
+}
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 // Merge patch turning a into b: keys gone from b become null; arrays and scalars replace.
@@ -560,7 +568,7 @@ function ProjectPage({ client, host, p, workspaces, removed, toEnv }: { client: 
   const removeText = workspaces ? tn("confirm.removeProjectWs", workspaces, { name: p.name }) : t("confirm.removeProject", { name: p.name });
   return (
     <>
-      <Sec id="trust" title={t("settings.sec.trust")} head={<><span className={trustDot(p.trustColor)} title={trustTip(p.trustColor)} /><span className="dim mono">{host}:{p.path}</span><span className="grow" /><Mark s={mode} /></>}>
+      <Sec id="trust" title={t("settings.sec.trust")} head={<><TrustIcon p={p} /><span className="dim mono">{host}:{p.path}</span><span className="grow" /><Mark s={mode} /></>}>
         <div className="modes">
           {MODES.map((m) => (
             <label key={m} className={`mode${p.trustMode === m ? " on" : ""}`}>
