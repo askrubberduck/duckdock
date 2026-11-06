@@ -382,6 +382,25 @@ test("workspace rows show only the label: no branch (a folder workspace's, a wor
   for (const x of ["trunk", "feat/x", "folder"]) expect(f.join("\n")).not.toContain(x);
 });
 
+test("a workspace row is bold only while one of its chats has an unread reply, a working one too", async () => {
+  const p: Project = { id: "p", path: "/x/p", name: "proj", git: true, createdAt: 0, trustMode: "ask", trustColor: "grey", origin: null };
+  const ws = (id: string): Workspace => ({ id, projectId: "p", name: id, repoPath: "/x/p", dir: `/x/p/${id}`, mode: "worktree", branch: id, baseBranch: null });
+  const chat = (id: string, w: string, status: Session["status"]) => ({ id, status, workspace: { id: w, projectId: "p" } }) as Session;
+  const was = state.hosts;
+  state.hosts = [{ name: "local", connected: true, projects: [p], workspaces: [ws("readw"), ws("newsw")],
+    sessions: [chat("bold-r", "readw", "idle"), chat("bold-n", "newsw", "working")] }];
+  state.events.set("local/bold-n", [{ type: "assistant_text", text: "hi", seq: 1 } as SessionEvent]);
+  const rows = wsRows("");
+  const s = await testRender(<box flexDirection="column">{rows.map((r, i) => <box key={i}>{r.node(false, false)}</box>)}</box>, { width: 60, height: 5 });
+  await act(async () => { await s.renderOnce(); });
+  const lines = s.captureSpans().lines.map((l) => l.spans);
+  s.renderer.destroy();
+  state.hosts = was;
+  state.events.delete("local/bold-n");
+  const bold = (name: string) => lines.flat().find((x) => x.text.includes(name))!.attributes & 1; // TextAttributes.BOLD
+  expect([bold("readw"), bold("newsw")]).toEqual([0, 1]);
+});
+
 test("host rows: hostd's version dim, a warn badge when it differs (* if only the build does); ! an accent badge; no trust dot", async () => {
   const p: Project = { id: "p", path: "/x/p", name: "proj", git: true, createdAt: 0, trustMode: "ask", trustColor: "green", origin: null };
   const w: Workspace = { id: "w", projectId: "p", name: "wsx", repoPath: "/x/p", dir: "/x/p", mode: "folder", branch: null, baseBranch: null };

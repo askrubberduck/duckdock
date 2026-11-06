@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { createMockClient } from "./mock.ts";
 import type { HostState } from "./types.ts";
 import type { Project, Session, Workspace } from "../protocol.ts";
-import { addToHost, capUnread, currentHost, everywhere, groups, groupWss, landing, liveKey, membersOn, needsYou, place, placeOf, prune, rekey, type Shelf, urgentChat, waitingOf } from "./sidebar.ts";
+import { addToHost, currentHost, everywhere, groups, groupWss, landing, liveKey, membersOn, needsYou, place, placeOf, prune, rekey, type Shelf, urgentChat, waitingOf } from "./sidebar.ts";
 
 const proj = (id: string, path: string, o: Partial<Project> = {}): Project =>
   ({ id, path, name: path.split("/").pop()!, git: true, createdAt: 0, trustMode: "ask", trustColor: "grey", origin: null, ...o });
@@ -48,25 +48,17 @@ test("one host: only its projects", () => {
   expect(view([a, b], "local")).toEqual([["web", ["local"]]]);
 });
 
-test("needs you: asking, then failed, then unread chats, across hosts; the filter keeps one host's", () => {
+test("needs you: asking, then failed chats, never unread ones, across hosts; the filter keeps one host's", () => {
   const p = proj("1", "/a/web"), q = proj("1", "/b/api");
   const [w1, w2] = [ws("w1", p), ws("w2", p, 1)], v = ws("v1", q);
   const a = host("local", [p], [w1, w2], [chat(w1, "idle"), chat(w1, "error"), chat(w1, "working"), chat(w2, "needs-approval")]);
-  const b = host("box", [q], [v], [chat(v, "idle"), chat(v, "needs-approval")]);
+  const b = host("box", [q], [v], [chat(v, "idle"), chat(v, "needs-approval"), chat(v, "error")]);
   const unread = (_: string, s: Session) => (s.status === "idle" ? "unread" : s.status === "needs-approval" ? "input" : s.status === "error" ? "error" : undefined);
   const view = (only?: string) => needsYou([a, b], only, unread).map((x) => `${x.m} ${x.h.name}/${x.p.name}/${x.w.id}`);
-  expect(view()).toEqual(["input box/api/v1", "error local/web/w1", "unread local/web/w1", "unread box/api/v1"]); // w2: archived
-  expect(view("local")).toEqual(["error local/web/w1", "unread local/web/w1"]);
+  expect(view()).toEqual(["input box/api/v1", "error local/web/w1", "error box/api/v1"]); // w2: archived
+  expect(view("local")).toEqual(["error local/web/w1"]);
   const boxLater = (h: string) => (h === "box" ? 2 : 1);
-  expect(needsYou([a, b], null, unread, boxLater).filter((x) => x.m === "unread").map((x) => x.h.name)).toEqual(["box", "local"]);
-});
-
-test("needs you as listed: asking and failed always, the newest 5 unread, the rest counted", () => {
-  const needs: { m: string; i?: number }[] = [..."iiee"].map((m) => ({ m: m === "i" ? "input" : "error" })).concat(Array.from({ length: 7 }, (_, i) => ({ m: "unread", i })));
-  const { shown, more } = capUnread(needs);
-  expect([shown.length, shown.filter((x) => x.m === "unread").length, more]).toEqual([9, 5, 2]);
-  expect(shown.at(-1)).toEqual({ m: "unread", i: 4 });
-  expect(capUnread(needs.slice(0, 6))).toEqual({ shown: needs.slice(0, 6), more: 0 });
+  expect(needsYou([a, b], null, unread, boxLater).filter((x) => x.m === "error").map((x) => x.h.name)).toEqual(["box", "local"]);
 });
 
 test("hover card's chat: the most urgent, else the latest", () => {
