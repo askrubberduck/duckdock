@@ -686,6 +686,13 @@ export async function startServer(
     "session.message": sessions.message,
     "session.start": (p) => sessions.start(p, (key) => trackers.call({ token: p.token, op: "get", args: { key } }) as Promise<TicketView | null>, line!.busy, checkModel),
     "session.read": sessions.read,
+    "session.review": async (p) => {
+      const id = sessions.chatCaller(p.token), s = db.get(id)!;
+      const t = (db.events(id, 0) as SessionEvent[]).findLast((e) => e.type === "turn_start");
+      const r = await review!.start({ id: s.workspace.id, session: id, ...(t?.type === "turn_start" && { turn: t.turn }) });
+      return { reviewer: r.id, round: review!.get(id)!.rounds.at(-1)!.round };
+    },
+    "session.review_read": (p) => review!.get(sessions.chatCaller(p.token)),
     "factory.submit": line.submit,
     "factory.enqueue": line.enqueue,
     "factory.list": line.list,

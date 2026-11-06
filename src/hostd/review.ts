@@ -138,6 +138,7 @@ export function createReview(db: Db, sessions: Sessions, settings: Settings) {
   }
 
   return {
+    get,
     async start(p: Params<"workspace.review">) {
       const w = db.workspace(p.id);
       if (!w || w.archivedAt) throw new Error(`no workspace ${p.id}`);
