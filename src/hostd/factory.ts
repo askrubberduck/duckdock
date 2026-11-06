@@ -799,7 +799,11 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     const push = await runFile(["git", "push", "origin", `${r.sha}:refs/heads/${w.branch}`], { cwd: w.dir, env: { ...h.env, GIT_TERMINAL_PROMPT: "0" }, timeoutMs: 60_000 });
     if (push.code !== 0) throw new Error(`git push: ${settings.redact(push.stderr.trim() || `exit ${push.code}`, h.secrets)}`);
     if (from === "waiting-human" ? must(r.project, r.key).state !== from : !still(r, from)) return; // the human's: no limit holds it
-    const out = await gh(w.dir, ["pr", "create", "--draft", "--fill", "--head", w.branch], h.env).catch((e) => Promise.reject(new Error(settings.redact(String(e?.message ?? e), h.secrets))));
+    // An open PR of the branch already (made outside the line, or by an earlier run): the push above is on it, adopted.
+    const out = await gh(w.dir, ["pr", "create", "--draft", "--fill", "--head", w.branch], h.env).catch(async (e) => {
+      if (!/already exists/.test(String(e?.message))) throw e;
+      return String(JSON.parse(await gh(w.dir, ["pr", "view", w.branch!, "--json", "url"], h.env)).url ?? "");
+    }).catch((e) => Promise.reject(new Error(settings.redact(String(e?.message ?? e), h.secrets))));
     move(r, "pr", out.trim().split("\n").findLast(Boolean) ?? null, { comment: v ? tableOf(v) : null });
     if (v) again(r); // a new act: the halt is looked at again first
   }

@@ -10,7 +10,7 @@ import { agent, cleanup, client, commit, fakeGh, line, moveRig, start, temp, tra
 
 afterEach(cleanup);
 
-const { ghCalls, ghReset, prIs } = fakeGh();
+const { createFails, ghCalls, ghReset, prIs } = fakeGh();
 
 test("a chat that commits gets a draft PR; the log has the whole path", async () => {
   ghReset();
@@ -308,6 +308,14 @@ test("the user drops a pr item by hand; only GitHub's state merges or closes it"
   await Bun.sleep(600); // polls past it
   expect((await item("ENG-22")).state).toBe("dropped");
   expect((await c.call<{ items: FactoryItem[] }>("factory.enqueue", { project: p.id, key: "ENG-22" })).items[0]!.run).toBe(2);
+});
+
+test("an open PR of the branch already is adopted, not a dead end", async () => {
+  const { c, p, reach } = await line("commit");
+  createFails(true);
+  prIs({ state: "OPEN", url: "https://github.com/o/r/pull/9" });
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-24" });
+  expect((await reach("ENG-24", "pr")).reason).toBe("https://github.com/o/r/pull/9");
 });
 
 test("the user sends a waiting item to a PR over the line: only with commits ahead and a clean tree", async () => {
