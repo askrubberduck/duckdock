@@ -121,7 +121,7 @@ const wsId = (host: string, id: string) => `w:${host}/${id}`;
 const LOAD_DELAY = 150;
 const SEE_DELAY = 1500;
 const NONE: SessionEvent[] = [];
-const DONE_STATES: string[] = ["merged", "kept", "escaped", "closed", "dropped", "accepted"]; // off the line: a key free for a new run
+const DONE_STATES: string[] = ["merged", "kept", "escaped", "closed", "dropped", "accepted", "filed"]; // off the line: a key free for a new run
 const COMPOSER_MAX = 6;
 // The rows a multi-line input's text takes, wrapped. (virtualLineCount stops at the rows already shown.)
 const textRows = (ta: TextareaRenderable) => Math.min(COMPOSER_MAX, Math.max(1, ta.editorView.getTotalVirtualLineCount()));

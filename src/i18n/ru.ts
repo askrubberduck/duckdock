@@ -1662,6 +1662,7 @@ export const ru: Record<keyof typeof en, string> = {
   "factory.state.deferred": "отложена",
   "factory.state.delivered": "сдана",
   "factory.state.accepted": "принята",
+  "factory.state.filed": "заведены",
   "factory.kind": "Вид",
   "factory.kind.code": "код",
   "factory.kind.research": "разбор",

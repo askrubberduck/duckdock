@@ -13,7 +13,7 @@ export type Pip = "d" | "c" | "x" | "h" | "";
 const AT: Partial<Record<FactoryItem["state"], number>> = { proposed: 0, deferred: 0, queued: 1, working: 1, "waiting-human": 1, claimed: 2, inspecting: 3, delivered: 4, pr: 5, closed: 5, merged: 7, escaped: 7 };
 export function pipsOf(i: FactoryItem): Pip[] {
   if (i.state === "dropped" || (i.state === "queued" && i.blocked)) return STAGES.map(() => "");
-  const at = i.state === "kept" || i.state === "accepted" ? STAGES.length : AT[i.state]!;
+  const at = i.state === "kept" || i.state === "accepted" || i.state === "filed" ? STAGES.length : AT[i.state]!;
   const ps = STAGES.map((_, n): Pip => (n < at ? "d" : n === at && i.state !== "queued" ? "c" : ""));
   if (i.state === "merged") ps[at] = "h";
   if (i.state === "closed" || i.state === "escaped") ps[at] = "x";
@@ -59,7 +59,7 @@ export function laneOf(i: FactoryItem): Lane {
 export const laneOrder = (items: FactoryItem[]) => items.filter((i) => i.state !== "dropped")
   .map((i) => ({ i, n: LANES.indexOf(laneOf(i)) })).sort((a, b) => a.n - b.n || a.i.createdAt - b.i.createdAt).map((x) => x.i);
 
-const CLEARED = new Set<FactoryItem["state"]>(["merged", "kept", "accepted"]);
+const CLEARED = new Set<FactoryItem["state"]>(["merged", "kept", "accepted", "filed"]);
 // A blocked item's open blockers: those on the line not landed or accepted, and those off it (the tracker's to say).
 export const openBlockers = (i: FactoryItem, items: FactoryItem[]) => {
   const open = i.blockedBy.filter((k) => !CLEARED.has(items.find((x) => x.key === k)?.state ?? "queued"));
@@ -117,7 +117,7 @@ export const pagePips = (i?: FactoryItem, x?: Pick<Ticket, "category">) => (i ? 
 type Stage = (typeof STAGES)[number];
 const STAGE_OF: Record<FactoryState, Stage> = {
   proposed: "in", deferred: "in", queued: "in", dropped: "in", working: "build", "waiting-human": "build", claimed: "check", inspecting: "inspect",
-  delivered: "review", pr: "pr", closed: "pr", merged: "merge", kept: "release", escaped: "release", accepted: "release",
+  delivered: "review", pr: "pr", closed: "pr", merged: "merge", kept: "release", escaped: "release", accepted: "release", filed: "release",
 };
 const at = (s: Stage) => STAGES.indexOf(s);
 
@@ -174,9 +174,9 @@ export interface Station {
   folded?: Station[]; // an earlier run's own stations
 }
 const KIND: Partial<Record<FactoryState, StationKind>> = {
-  claimed: "check", inspecting: "inspect", delivered: "review", pr: "pr", merged: "merge", kept: "release", escaped: "release", accepted: "release", "waiting-human": "human",
+  claimed: "check", inspecting: "inspect", delivered: "review", pr: "pr", merged: "merge", kept: "release", escaped: "release", accepted: "release", filed: "release", "waiting-human": "human",
 };
-const OFF = new Set<FactoryState>(["kept", "accepted", "escaped", "closed", "dropped"]);
+const OFF = new Set<FactoryState>(["kept", "accepted", "filed", "escaped", "closed", "dropped"]);
 
 export function railOf(c: Pick<Card, "key" | "workspaces" | "prs">, i?: FactoryItem, log: FactoryLog[] = []): Station[] {
   const rows = log.filter((l) => l.key === c.key && (!i || l.project === i.project)).sort((a, b) => a.ts - b.ts);

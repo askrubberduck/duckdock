@@ -1035,7 +1035,7 @@ export function createMockClient(): Client {
       const f = handlers["settings.get"](host, { project: p.project }).effective.factory;
       if (!f) throw new Error("this project has no factory settings");
       const v = mockView(p.key), kinds = [...FACTORY_KINDS, ...Object.keys(f.kinds ?? {})];
-      const rowOf = (key: string) => readyRowOf(mockView(key), kinds, fItems.find((i) => i.project === p.project && i.key === key && !["merged", "kept", "escaped", "closed", "dropped", "accepted"].includes(i.state))?.state ?? "");
+      const rowOf = (key: string) => readyRowOf(mockView(key), kinds, fItems.find((i) => i.project === p.project && i.key === key && !["merged", "kept", "escaped", "closed", "dropped", "accepted", "filed"].includes(i.state))?.state ?? "");
       const rows = v.children ? v.children.filter((x) => x.category === "todo" || x.category === "started").map((x) => rowOf(x.key)) : [rowOf(p.key)];
       const agent = f.agent ?? "claude";
       return { key: p.key, title: v.ticket.title, epic: !!v.children, rows, judgments: FACTORY_JUDGMENTS.map((id) => ({ id, answer: null, reason: null, shadow: true })), line: { agent, model: f.model ?? null, route: false, inspector: f.inspector === false ? false : f.inspector?.agent ?? (agent === "claude" ? "codex" : "claude"),
@@ -1050,7 +1050,7 @@ export function createMockClient(): Client {
         return { items, skipped };
       }
       const old = fItems.find((i) => i.key === p.key), kind = kindOfBody(v.body);
-      if (old && !["merged", "kept", "escaped", "closed", "dropped", "accepted"].includes(old.state)) throw new Error(`${p.key} is on the line already`);
+      if (old && !["merged", "kept", "escaped", "closed", "dropped", "accepted", "filed"].includes(old.state)) throw new Error(`${p.key} is on the line already`);
       if (v.ticket.category !== "todo" && v.ticket.category !== "started") throw new Error(`${p.key} is ${v.ticket.state} in the tracker: only an open ticket goes on the line`);
       if (!kind) throw new Error(`${p.key} has no "Kind: <name>" line in its description: add one`);
       if (!acceptanceOf(v.body).length) throw new Error(`${p.key} has no list under an "Acceptance criteria" heading in its description: add its criteria`);

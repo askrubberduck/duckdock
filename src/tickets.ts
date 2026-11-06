@@ -739,7 +739,7 @@ export async function ticketAct(t: Tickets, a: TicketAct): Promise<unknown> {
 
 // create's items, checked, refs and keys in any case: refs unique, a parent an earlier ref or a ticket key no item
 // names as its ref; blockedBy and relates any other item's ref or such a key.
-function drafts(v: unknown): TicketDraft[] {
+export function drafts(v: unknown): TicketDraft[] {
   if (!Array.isArray(v) || !v.length || v.length > 30) throw new Error("items must be 1 to 30 tickets");
   const refs = new Map<string, string>(), all = new Map<string, string>(v.flatMap((x: any) => (typeof x?.ref === "string" ? [[x.ref.toUpperCase(), x.ref]] : []))); // upper case -> the ref
   return v.map((x: any, i) => {
