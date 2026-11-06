@@ -42,7 +42,7 @@ const MOVES: Record<FactoryState, FactoryState[]> = {
   delivered: ["accepted", "working", "waiting-human"],
   accepted: ["escaped"], // a role's acceptance, in its held window
   "waiting-human": ["queued", "dropped", "pr"], // pr: the human's, over the inspector (factory.resolve)
-  pr: ["merged", "closed", "dropped"],
+  pr: ["merged", "closed", "dropped", "inspecting"], // inspecting: its PR's head moved past the inspected commit (reinspect)
   merged: ["kept", "escaped"],
   kept: [],
   escaped: [],
@@ -387,6 +387,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       `Run ${r.run}: ${r.turns} turns, $${(r.spent ?? 0).toFixed(2)}, ${r.round} inspection round${r.round === 1 ? "" : "s"}`,
       ...(edited ? [`Ticket edited after run ${r.run} started: this run goes on with the text it read then`] : []),
       ...(unready(r) ? [unready(r)!] : []),
+      ...(r.state === "inspecting" && r.sha && v?.round !== r.round ? ["", `Inspecting: round ${r.round} at ${r.sha.slice(0, 12)}`] : []),
       ...(v ? ["", `Inspection, round ${v.round}${v.sha ? ` at ${v.sha.slice(0, 12)}` : ""}: ${v.pass ? "all criteria pass" : "failed"}`, ...v.criteria.map((c) => `${c.pass ? "pass" : "FAIL"} ${c.id}: ${gist(c.text)}`)] : []),
       ...(/^https:\/\/\S+$/.test(pr ?? "") ? ["", `PR: ${pr}`] : []),
       ...(r.state === "pr" && r.merge_wait ? [`Merge: ${r.merge_wait}`] : []),
@@ -665,8 +666,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       // Only a clean tree is inspected: HEAD then names its content, which a count of dirty paths never would. A
       // document is its own content: its tree may be anything.
       if (st.dirty && !isDoc(r)) return park(r, `${st.dirty} uncommitted change(s) after the claim`);
-      move(r, "inspecting", null, { round: r.round + 1, sha: st.head?.sha ?? null, dirty: st.dirty ?? 0, base: st.baseSha ?? st.baseBranch,
-        criteria: JSON.stringify(criteriaOf(ownOf(r), r.kind, kindsOf(r.project, c)[r.kind]?.criteria, isDoc(r)).filter((x) => !JSON.parse(r.dropped_criteria ?? "[]").includes(x.text))), inspect_sent: 0, inspect_turns: 0, check_out: null }); // the human's drops out
+      move(r, "inspecting", null, roundOf(r, c, st));
       return again(r);
     }
     if (c!.check && !isDoc(r) && r.check_out === null) return check(r, c!.check);
@@ -702,6 +702,43 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     return hit.length ? `protected paths changed: ${hit.join(", ")}` : null;
   };
   const again = (r: Row) => void setTimeout(() => void serial(r, () => step(r))); // once this call has let go of the item
+  // A new inspection round's fields, on the worktree as st has it.
+  const roundOf = (r: Row, c: ReturnType<typeof config>, st: Result<"workspace.status">) => ({ round: r.round + 1, sha: st.head?.sha ?? null, dirty: st.dirty ?? 0, base: st.baseSha ?? st.baseBranch,
+    criteria: JSON.stringify(criteriaOf(ownOf(r), r.kind, kindsOf(r.project, c)[r.kind]?.criteria, isDoc(r)).filter((x) => !JSON.parse(r.dropped_criteria ?? "[]").includes(x.text))), inspect_sent: 0, inspect_turns: 0, check_out: null }); // the human's drops out
+
+  // An open PR whose head is no longer the inspected commit (a push after review, a force-push): the worktree is moved
+  // to that head, and a new round inspects it (settle: a pass back to pr on the same PR, a fail to the builder). Moved
+  // only from a clean tree whose HEAD is the inspected commit or behind the head: no local work is lost. Else, and
+  // uninspected lines (no round to run again), it waits on M2 with why logged once a head.
+  async function reinspect(r: Row, head: string, fetched: Fetched) {
+    const w = db.workspace(r.workspace), c = config(r.project), dir = db.project(r.project)?.path;
+    if (!w?.dir || !dir || !c || c.inspector === false || isDoc(r)) return false;
+    const h = settings.hostEnv(), env = { ...h.env, GIT_TERMINAL_PROMPT: "0" };
+    const git = (args: string[]) => runFile(["git", ...args], { cwd: w.dir, env, timeoutMs: 60_000 });
+    const k = `reinspect\n${runKey(r)}\n${head}`, no = (why: string) => {
+      if (!noted.has(k)) log(r, "pr", "pr", `PR head ${head.slice(0, 12)} not inspected: ${settings.redact(why, h.secrets).slice(0, 300)}`);
+      noted.add(k);
+      return false;
+    };
+    let st = await sessions.workspaceStatus({ id: r.workspace });
+    if (st.dirty) return no(`${st.dirty} uncommitted change(s) in the worktree`);
+    const here = st.head?.sha ?? null;
+    if (here !== head) {
+      const f = await fetchOf(dir, fetched, env);
+      if (f.code !== 0) return no(`git fetch: ${f.stderr.trim() || `exit ${f.code}`}`);
+      if ((await git(["cat-file", "-e", `${head}^{commit}`])).code !== 0) return no("not in origin");
+      if (here !== r.sha && (!here || (await git(["merge-base", "--is-ancestor", here, head])).code !== 0)) return no(`the worktree's HEAD ${here?.slice(0, 12) ?? "?"} has commits the PR head lacks`);
+      if (must(r.project, r.key).state !== "pr" || halted(r.project)) return false;
+      const o = await git(["reset", "--quiet", "--keep", head]);
+      if (o.code !== 0) return no(`git reset: ${o.stderr.trim() || `exit ${o.code}`}`);
+      st = await sessions.workspaceStatus({ id: r.workspace });
+    }
+    const now = must(r.project, r.key);
+    if (down || now.state !== "pr" || now.run !== r.run || halted(r.project) || st.head?.sha !== head || st.dirty) return false;
+    move(now, "inspecting", `PR head moved to ${head}`, { ...roundOf(now, c, st), merge_wait: null, comment: null });
+    again(now);
+    return true;
+  }
 
   // The project's check, in the worktree as its scripts run (scripts.ts): a pass goes to the inspector (its tail in the
   // brief), a failure or the cap back to the builder, an attempt as a claim with no commits is. A restart mid-run runs it again.
@@ -801,10 +838,12 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     const push = await runFile(["git", "push", "origin", `${r.sha}:refs/heads/${w.branch}`], { cwd: w.dir, env: { ...h.env, GIT_TERMINAL_PROMPT: "0" }, timeoutMs: 60_000 });
     if (push.code !== 0) throw new Error(`git push: ${settings.redact(push.stderr.trim() || `exit ${push.code}`, h.secrets)}`);
     if (from === "waiting-human" ? must(r.project, r.key).state !== from : !still(r, from)) return; // the human's: no limit holds it
+    // The run's own PR already (reinspect: its head moved, inspected again): the same PR, no gh pr create.
+    const had = (raw.query("SELECT reason FROM factory_log WHERE project = ? AND key = ? AND run = ? AND to_state = 'pr' AND from_state IS NOT 'pr' AND reason LIKE 'https://%' ORDER BY rowid DESC LIMIT 1").get(r.project, r.key, r.run) as Row | null)?.reason as string | undefined;
     // An open PR of the branch already (made outside the line, or by an earlier run): the push above is on it, adopted.
     // Its URL is the one gh names after "already exists:", never looked up: a lookup by branch name can find a fork's or
     // another base's.
-    const out = await gh(w.dir, ["pr", "create", "--draft", "--fill", "--head", w.branch], h.env).catch((e) => {
+    const out: string = had ?? await gh(w.dir, ["pr", "create", "--draft", "--fill", "--head", w.branch], h.env).catch((e) => {
       const url = /already exists:\s*\n\s*(https:\/\/\S+)/.exec(e?.stderr ?? "")?.[1];
       if (!url) throw e;
       return url;
@@ -1971,11 +2010,13 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       if (!dir || !r.reason) continue;
       void serial(r, async () => {
         const h = settings.hostEnv(), m = config(r.project)?.merge; // a rule: what its facts read too
-        const v = JSON.parse(await gh(dir, ["pr", "view", r.reason, "--json", `state,mergeCommit,mergedAt,baseRefName${m ? ",headRefOid,isDraft,mergeable,statusCheckRollup" : ""}`], h.env).catch(() => "{}"));
+        const v = JSON.parse(await gh(dir, ["pr", "view", r.reason, "--json", `state,mergeCommit,mergedAt,baseRefName,headRefOid${m ? ",isDraft,mergeable,statusCheckRollup" : ""}`], h.env).catch(() => "{}"));
+        const moved = v.state === "OPEN" && typeof v.headRefOid === "string" && /^[0-9a-f]{40}$/.test(v.headRefOid) && v.headRefOid !== r.sha && !halted(r.project);
         // From the merge itself, not from when hostd saw it (a hostd down for days).
         const at = Date.parse(v.mergedAt) || Date.now();
         if (v.state === "MERGED") (move(r, "merged", typeof v.mergeCommit?.oid === "string" ? v.mergeCommit.oid : null, { merged_at: at, held_until: at + heldDaysOf(r.project) * 86_400_000, held_days: heldDaysOf(r.project), pr_base: typeof v.baseRefName === "string" && v.baseRefName ? v.baseRefName : null }), ticket(r, "done"));
         else if (v.state === "CLOSED") move(r, "closed", r.reason);
+        else if (moved && (await reinspect(r, v.headRefOid, fetched))) return;
         else if (v.state === "OPEN" && m && !halted(r.project)) await mergeStep(r, m, v, dir);
       });
     }
