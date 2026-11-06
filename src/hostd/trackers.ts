@@ -38,7 +38,7 @@ export function createTrackers<S>(o: {
   fetch?: Fetch;
 }) {
   const tokens = new Map<string, string>(); // token -> session
-  const offering = new Set<S>(); // in offer order: the last one is asked
+  const offering = new Set<S>(); // in offer order: the last one is asked (a silent one moves first, see relay)
   const asks = new Map<string, { s: S; res: (v: unknown) => void; rej: (e: Error) => void; timer: Timer }>();
   const synced = () => {
     const c = o.settings.trackers();
@@ -47,12 +47,29 @@ export function createTrackers<S>(o: {
   const run = (op: (typeof TRACKER_OPS)[number], args: TrackerArgs, trusted: boolean): Promise<unknown> => {
     const c = synced();
     if (c) return runOp(createTickets(() => c, o.fetch), op, args); // its errors are redacted by tickets.ts and hostd's fail
-    const to = [...offering].at(-1);
+    return relay(op, args, trusted, new Set());
+  };
+  // A client that lets an ask time out (a blocked event loop: DD-98's remote panel) goes first in the order, so the
+  // next ask goes to another offerer; a read is asked of the next one at once. A write is not: the silent client may
+  // still run it.
+  const relay = (op: (typeof TRACKER_OPS)[number], args: TrackerArgs, trusted: boolean, tried: Set<S>): Promise<unknown> => {
+    const to = [...offering].filter((x) => !tried.has(x)).at(-1);
     if (to === undefined) return Promise.reject(new Error(NO_CLIENT));
+    tried.add(to);
     const ask = randomUUID();
     return new Promise((res, rej) => {
       const ms = trackerLimits.askMs * (op === "create" ? 20 : 1); // create: up to 30 tickets, a request each
-      const timer = setTimeout(() => (asks.delete(ask), rej(new Error(`no answer from the duckdock client in ${ms / 1000} s`))), ms);
+      const timer = setTimeout(() => {
+        asks.delete(ask);
+        if (offering.delete(to)) {
+          const rest = [...offering];
+          offering.clear();
+          for (const x of [to, ...rest]) offering.add(x);
+        }
+        const err = new Error(`no answer from the duckdock client in ${ms / 1000} s`);
+        if (TRACKER_WRITES.includes(op) || [...offering].every((x) => tried.has(x))) rej(err);
+        else res(relay(op, args, trusted, tried));
+      }, ms);
       asks.set(ask, { s: to, res, rej, timer });
       o.ask(to, { id: ask, op, args, trusted });
     });

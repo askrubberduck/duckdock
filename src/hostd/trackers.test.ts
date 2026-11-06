@@ -70,6 +70,38 @@ test("relay: the ask goes only to the last connection that offered; answer, time
   await expect(t.call({ token, op: "search" })).rejects.toThrow(NO_CLIENT);
 });
 
+test("relay: the newest offerer silent: a read goes on to the other, the next ask to it first; a write is not asked again (DD-98)", async () => {
+  const { t, asked } = unit();
+  t.offer({ on: true }, "app");
+  t.offer({ on: true }, "panel"); // the newest: asked first, never answers
+  const token = t.spec("s1", true)!.env.DUCKDOCK_MCP_TOKEN!;
+  const was = trackerLimits.askMs;
+  trackerLimits.askMs = 50;
+  try {
+    const r = t.call({ token, op: "get" });
+    await until(() => asked.length === 2);
+    expect(asked.map((a) => a.to)).toEqual(["panel", "app"]);
+    t.answer({ id: asked[1]!.p.id, result: { key: "ENG-7" } }, "app");
+    expect(await r).toEqual({ key: "ENG-7" });
+
+    const next = t.call({ token, op: "search" }); // the silent one is no longer first
+    expect(asked[2]!.to).toBe("app");
+    t.answer({ id: asked[2]!.p.id, result: [] }, "app");
+    expect(await next).toEqual([]);
+
+    t.offer({ on: true }, "panel2");
+    await expect(t.call({ token, op: "comment", args: { text: "hi" } })).rejects.toThrow("no answer from the duckdock client in 0.05 s");
+    expect(asked.slice(3).map((a) => a.to)).toEqual(["panel2"]); // a write: the silent client may still run it
+
+    t.offer({ on: false }, "app");
+    t.offer({ on: false }, "panel2");
+    await expect(t.call({ token, op: "get" })).rejects.toThrow("no answer from the duckdock client in 0.05 s"); // the last left: asked, it times out
+    expect(asked.at(-1)!.to).toBe("panel");
+  } finally {
+    trackerLimits.askMs = was;
+  }
+});
+
 test("checks: unknown op, untrusted writes, no key", async () => {
   const u = unit({ trusted: false, branch: "main" });
   u.t.offer({ on: true }, "a");
