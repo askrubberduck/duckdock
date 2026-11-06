@@ -138,10 +138,10 @@ test("factory.stop parks a working item and interrupts its chat; the interrupted
   const { a, c, p, item, list } = await held();
   await expect(c.call("factory.stop", { project: p.id, key: "ENG-2" })).rejects.toThrow("no factory item ENG-2");
   const it = await c.call<FactoryItem>("factory.stop", { project: p.id, key: "eng-1" });
-  expect([it.state, it.reason, a.interrupts()]).toEqual(["waiting-human", "stopped by the user", 1]);
+  expect([it.state, it.reason, a.interrupts()]).toEqual(["waiting-human", "stopped by the human", 1]);
   a.emits[0]!({ type: "turn_complete" });
   await Bun.sleep(2500);
-  expect(await item("ENG-1")).toMatchObject({ state: "waiting-human", reason: "stopped by the user", turns: 0, attempts: 0 });
+  expect(await item("ENG-1")).toMatchObject({ state: "waiting-human", reason: "stopped by the human", turns: 0, attempts: 0 });
   expect((await list()).log.map((l) => l.to)).toEqual(["proposed", "queued", "working", "waiting-human"]);
   await expect(c.call("factory.stop", { project: p.id, key: "ENG-1" })).rejects.toThrow("only a working, claimed or inspecting item is stopped");
 }, 20_000);

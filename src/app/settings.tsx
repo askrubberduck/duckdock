@@ -12,7 +12,7 @@ import { changed, getVersion, loadTickets, loadUpdates, notify, notifyAct, state
 import { lastLine } from "../client/views.ts";
 import type { Client, HostState } from "../client/types.ts";
 import { langOf, locale, setLang, t, tn } from "../i18n/index.ts";
-import { AGENTS, FACTORY_DEFAULTS, originKey, type AgentKind, type EffectiveSettings, type FactorySettings, type HostSystem, type Project, type ProjectSettings, type ToolStatus, type TrustMode, type ViewSettings } from "../protocol.ts";
+import { AGENTS, FACTORY_DEFAULTS, originKey, type AgentKind, type EffectiveSettings, type FactorySettings, type HostSystem, type Project, type ProjectSettings, type ToolStatus, type TrustMode, type ViewSettings, STYLES, type Style } from "../protocol.ts";
 import type { Installable } from "../client/install.ts";
 import type { LoginKind } from "../client/native.ts";
 import type { LastStore } from "../client/last.ts";
@@ -444,6 +444,7 @@ export function LocalForm({ cur, save, discard, s: sv, host, toEnv, effective, f
   });
   const [auto, setAuto] = useState(!!cur.autoArchiveOnMerge);
   const [plan, setPlan] = useState(cur.plan === undefined ? "" : cur.plan ? "on" : "off");
+  const [style, setStyle] = useState<"" | Style>(cur.style ?? "");
   const [run, setRun] = useState(Object.entries(cur.scripts?.run ?? {}).map(([name, r]) => ({ name, command: r.command, cwd: r.cwd ?? "", default: !!r.default })));
   const eff = (effective as EffectiveSettings).factory;
   const [views, setViews] = useState(() => Object.entries(cur.views ?? {}).map(([n, v]) => viewDraft(n, v)));
@@ -469,7 +470,7 @@ export function LocalForm({ cur, save, discard, s: sv, host, toEnv, effective, f
       setup: f.setup, teardown: f.teardown, runMode: f.runMode,
       run: Object.fromEntries(run.filter((r) => r.name.trim()).map((r) => [r.name.trim(), { command: r.command, cwd: r.cwd, ...(r.default && { default: true }) }])),
     },
-    branchPrefix: f.branchPrefix, prompt: f.prompt, ...(files.length && { files }), ...(auto && { autoArchiveOnMerge: true }), ...(plan && { plan: plan === "on" }),
+    branchPrefix: f.branchPrefix, prompt: f.prompt, ...(files.length && { files }), ...(auto && { autoArchiveOnMerge: true }), ...(plan && { plan: plan === "on" }), ...(style && { style }),
     factory: factoryNext(cur, eff, facOn, fac),
     views: viewsNext(views),
   };
@@ -522,6 +523,13 @@ export function LocalForm({ cur, save, discard, s: sv, host, toEnv, effective, f
         <span>{t("settings.plan")}</span>
         <Seg name="plan" value={plan} onChange={setPlan} options={[
           { value: "", label: t("settings.project.planHost") }, { value: "on", label: t("tui.on") }, { value: "off", label: t("tui.off") },
+        ]} />
+      </div>
+      <div className="field">
+        <span>{t("settings.style")}</span>
+        <Seg name="style" value={style} onChange={setStyle} options={[
+          { value: "", label: t("settings.project.planHost") },
+          ...STYLES.map((v) => ({ value: v, label: t(`settings.style.${v}`), title: t(`settings.style.${v}Hint`) })),
         ]} />
       </div>
       <details>

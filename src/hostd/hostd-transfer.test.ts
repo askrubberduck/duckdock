@@ -167,7 +167,7 @@ test("workspace.import: tree with a tracked deletion, chats with their events, t
   await waitStatus(b, sb!.id, "idle");
   const once = readFileSync(join(wb.dir, "fake.txt"), "utf8");
   expect(once.match(/=== transcript /g)).toHaveLength(1);
-  expect(once).toContain("USER: hello");
+  expect(once).toContain("HUMAN: hello");
   expect(once).toContain("[workspace moved here from host a]");
   await b.call("session.send", { session: sb!.id, text: "third" });
   await waitStatus(b, sb!.id, "idle");

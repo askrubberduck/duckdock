@@ -196,7 +196,7 @@ test("metrics from the line's tables: held rate with its interval, $/kept, first
   item("A-1", "kept", 2), log("A-1", [...path("kept", m), ["working", "working", "question asked", 12 * m], ["working", "working", "question answered after 5m", 7 * m]]);
   item("B-1", "kept", 3), log("B-1", path("kept", m, [["working", "claimed", "s", 7.5 * m], ["claimed", "inspecting", null, 7 * m], ["inspecting", "working", "inspection failed: c1", 6 * m]]));
   item("C-1", "escaped", 1), log("C-1", path("escaped", m));
-  item("D-1", "dropped", 4), log("D-1", [[null, "queued", null, 60 * m], ["queued", "working", null, 50 * m], ["working", "waiting-human", "30 turns", 40 * m], ["waiting-human", "dropped", "by the user", 30 * m]]);
+  item("D-1", "dropped", 4), log("D-1", [[null, "queued", null, 60 * m], ["queued", "working", null, 50 * m], ["working", "waiting-human", "30 turns", 40 * m], ["waiting-human", "dropped", "by the human", 30 * m]]);
   item("E-1", "merged", 1), log("E-1", path("merged", m).slice(0, -1));
   item("F-1", "kept", 9), log("F-1", path("kept", 30 * DAY)); // before the period
   item("G-1", "waiting-human", 2), log("G-1", [[null, "queued", null, 30 * m], ["queued", "working", null, 25 * m], ["working", "waiting-human", "over $10", 20 * m]]); // parked now

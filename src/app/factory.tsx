@@ -188,7 +188,7 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, openTic
             return <button key={v} className={v === "keep" ? "sm primary" : "sm"} onClick={v === "keep" ? prim(f) : f}>{t(v === "keep" ? "factory.keep" : "factory.dropCriterion")}</button>;
           })}
         </>} />}
-        {i.asking?.to === "human" && !i.asking.product && <LineQuestion key={`${k}/${i.asking.ts}`} to="human" question={i.asking.question} unanswered={i.asking.unanswered}
+        {i.asking?.to === "human" && !i.asking.product && <LineQuestion key={`${k}/${i.asking.ts}`} to="human" question={i.asking.question} options={i.asking.options} unanswered={i.asking.unanswered}
           live={!i.asking.answered} sent={i.asking.answered} prim={prim}
           answer={i.asking.answered ? undefined : (text) => { // the card's the call itself (refused: its text stays), the error shown aside
             const a = client.call(p.host, "factory.answer", { project: p.id, key: i.key, text });

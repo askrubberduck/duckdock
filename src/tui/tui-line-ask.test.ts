@@ -30,3 +30,13 @@ test.skipIf(!Bun.which("tmux"))("a refused second ask: a failed row; the open qu
   await keys("Enter");
   await until("the answer on the open card", (s) => s.includes("? asked you") && s.includes("⎿  Keep them."));
 }, 30_000);
+
+test.skipIf(!Bun.which("tmux"))("a line question's options: listed numbered; a bare number answers with that option's label", async () => {
+  await fresh();
+  tmux("send-keys", "-t", "tui", "-l", "line pick");
+  await keys("Enter");
+  await until("the options", (s) => s.includes("1. Keep them — v1 readers go on") && s.includes("2. Drop legacy_id") && s.includes("echo: line pick"));
+  tmux("send-keys", "-t", "tui", "-l", "2");
+  await keys("Enter");
+  await until("option 2's label as the answer", (s) => s.includes("? asked you") && s.includes("⎿  Drop legacy_id"));
+}, 30_000);

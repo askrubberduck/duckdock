@@ -385,7 +385,7 @@ test("opencode v2: another session's events, a re-sent tool end and step costs",
 
 test("opencode rules and replies", () => {
   expect(opencodeRules("bypass")).toEqual([{ action: "*", resource: "*", effect: "allow" }]);
-  expect(opencodeRules("ask").map((r) => `${r.action}:${r.effect}`)).toEqual(["*:ask", "read:allow", "glob:allow", "grep:allow", "skill:allow", "question:allow", "duckdock_ticket_get:allow", "duckdock_ticket_search:allow", "duckdock_session_list:allow", "duckdock_session_message:allow", "duckdock_session_read:allow", "subagent:deny"]);
+  expect(opencodeRules("ask").map((r) => `${r.action}:${r.effect}`)).toEqual(["*:ask", "read:allow", "glob:allow", "grep:allow", "skill:allow", "question:allow", "duckdock_ticket_get:allow", "duckdock_ticket_search:allow", "duckdock_session_list:allow", "duckdock_session_message:allow", "duckdock_session_read:allow", "duckdock_review_read:allow", "subagent:deny"]);
   // "always" is never sent: opencode would keep it for the project; duckdock grants it to the session itself
   expect((["allow", "always", "deny"] as const).map(replyOf)).toEqual(["once", "once", "reject"]);
 });
@@ -1089,10 +1089,10 @@ test("claude plan approval: a deny carries the user's words, else the default; a
     pending.get(id)!(d, m);
     return r;
   };
-  expect(await ask("p1", "deny", "use sqlite")).toEqual({ behavior: "deny", message: "The user did not approve the plan: use sqlite" });
-  expect(await ask("p2", "deny")).toEqual({ behavior: "deny", message: "The user did not approve the plan; stay in plan mode and revise it with them" });
+  expect(await ask("p1", "deny", "use sqlite")).toEqual({ behavior: "deny", message: "The human did not approve the plan: use sqlite" });
+  expect(await ask("p2", "deny")).toEqual({ behavior: "deny", message: "The human did not approve the plan; stay in plan mode and revise it with them" });
   expect(await ask("p3", "allow")).toEqual({ behavior: "allow", updatedInput: input, updatedPermissions: [{ type: "setMode", mode: "default", destination: "session" }] });
-  expect(await ask("b1", "deny", "not now", "Bash")).toEqual({ behavior: "deny", message: "Denied by user: not now" });
+  expect(await ask("b1", "deny", "not now", "Bash")).toEqual({ behavior: "deny", message: "Denied by the human: not now" });
 });
 
 test("claude results: an API error is an error event; a resumed total starts at the stored cost; turns nobody prompted are reported", () => {
@@ -1145,7 +1145,7 @@ test("codex never: declined, and the same command asked again later is declined 
   expect(neverKey({ tool: "Edit", input: { itemId: "c" } })).toBeUndefined(); // no files to match: asked again
   expect(neverKey({ tool: "Edit", input: { changes: [{ path: "b" }, { path: "a" }] } })).toBe(neverKey({ tool: "Edit", input: { changes: [{ path: "a" }, { path: "b" }] } }));
   expect([decisionReply("never", false), decisionReply("never", true), decisionReply("never", false, true)]).toEqual([
-    { decision: "decline" }, { decision: { denied: { rejection: "Denied by user" } } }, { action: "decline", content: null, _meta: null },
+    { decision: "decline" }, { decision: { denied: { rejection: "Denied by the human" } } }, { action: "decline", content: null, _meta: null },
   ]);
 });
 

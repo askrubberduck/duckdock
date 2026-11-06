@@ -214,7 +214,7 @@ test("a builder's dispute waits in Needs you with the criterion, its why and the
     expect(sent).toEqual([["factory.dispute", { project: "p1", key: "ENG-167", verdict: v, ...(v === "keep" && { note: "It is in the ticket." }) }]]);
     expect(need()).toBeUndefined();
     await m.view("line");
-    expect(m.log()).toContain(v === "keep" ? "dispute kept by the user: It is in the ticket." : "criterion dropped: the export runs under 1 s");
+    expect(m.log()).toContain(v === "keep" ? "dispute kept by the human: It is in the ticket." : "criterion dropped: the export runs under 1 s");
     m.done();
   }
 });

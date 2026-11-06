@@ -165,3 +165,46 @@ test("lineCall: the latest ask that succeeded; one still running only when none 
   expect(lineCall(evs(ask("a1")))?.id).toBe("a1");
   expect(lineCall(evs(ask("a1"), ok("a1", true)))).toBeUndefined();
 });
+
+const OPTS = [{ label: "Keep them", description: "v1 readers go on" }, { label: "Drop legacy_id" }];
+test("options: the question card's q-opt rows, in the chat from the call and read-only once answered", () => {
+  const ev = (o: object = {}): AgentEvent[] => [
+    { type: "user", text: "ENG-1: split the router" }, { type: "turn_start", turn: 1 },
+    { type: "tool_call", id: "a1", name: "mcp__duckdock__factory_ask", input: { to: "human", question: "Keep the v1 columns?", options: OPTS, ...o } },
+    { type: "tool_result", id: "a1", output: "{}", isError: false }, { type: "turn_end", turn: 1 },
+  ];
+  const h = chat(evs(...ev()), open("human", { options: OPTS }));
+  expect(h.match(/class="q-opt"/g)?.length).toBe(2);
+  expect(h).toContain("<b>Keep them</b><span>v1 readers go on</span>");
+  expect(h).toContain("<kbd>2</kbd>");
+  expect(h).toContain("<input");
+  const done = chat(evs(...ev(), ...reply("Drop legacy_id")));
+  expect(done.match(/class="q-opt"/g)?.length).toBe(2);
+  expect(done).not.toContain("<kbd>1</kbd>");
+  expect(done).not.toContain("<input");
+});
+
+test("options: a click sends the label; typing clears the pick; 1–9 pick off the field", async () => {
+  const sent: string[] = [];
+  let el: any = null;
+  function Host() {
+    el = LineQuestion({ to: "human", question: "Keep the v1 columns?", options: OPTS, live: true, answer: (x) => void sent.push(x) });
+    return <text>q</text>;
+  }
+  const r = await testRender(<Host />, { width: 20, height: 2 });
+  const settle = () => act(async () => { await Bun.sleep(30); await r.renderOnce(); });
+  await settle();
+  const opts = () => all(el).filter((e) => e.props?.className === "q-opt"), send = () => all(el).find((e) => e.props?.className === "primary sm")!;
+  await act(async () => opts()[1]!.props.onClick());
+  await settle();
+  expect(opts().map((o) => o.props["aria-checked"])).toEqual([false, true]);
+  await act(async () => all(el).find((e) => e.type === "input")!.props.onChange({ target: { value: "Neither" } }));
+  await settle();
+  expect(opts().map((o) => o.props["aria-checked"])).toEqual([false, false]);
+  await act(async () => all(el).find((e) => e.props?.className === "q-opts")!.props.onKeyDown({ key: "1", target: { tagName: "BUTTON" }, preventDefault: () => {} }));
+  await settle();
+  expect(all(el).find((e) => e.type === "input")!.props.value).toBe("");
+  await act(async () => send().props.onClick());
+  expect(sent).toEqual(["Keep them"]);
+  r.renderer.destroy();
+});

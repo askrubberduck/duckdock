@@ -20,7 +20,7 @@ export const view: TicketView = {
 const row = (run: number, m: number, from: FactoryState | null, to: FactoryState, reason: string | null = null): FactoryLog => ({ project: "p1", key: "DD-29", run, ts: T0 + m * 60_000, from, to, reason });
 export const log: FactoryLog[] = [
   row(1, 0, null, "queued"), row(1, 2, "queued", "working"), row(1, 30, "working", "claimed"), row(1, 31, "claimed", "inspecting"),
-  row(1, 40, "inspecting", "working", "inspection failed c3"), row(1, 45, "working", "dropped", "by the user"),
+  row(1, 40, "inspecting", "working", "inspection failed c3"), row(1, 45, "working", "dropped", "by the human"),
   row(2, 60, null, "queued"), row(2, 62, "queued", "working"), row(2, 80, "working", "claimed"), row(2, 81, "claimed", "inspecting"),
   row(2, 90, "inspecting", "working", "inspection failed c3"), row(2, 91, "working", "working", "asks human"),
 ];

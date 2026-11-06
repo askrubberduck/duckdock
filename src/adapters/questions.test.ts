@@ -52,7 +52,7 @@ test("claude: AskUserQuestion is a question, also in bypass; the answer goes bac
   expect(await r).toEqual({ behavior: "allow", updatedInput: { ...rec.input, answers: { "Which color do you prefer?": "Red, my own" } } });
   r = ask("toolu_2");
   asked.get("toolu_2")!(null);
-  expect(await r).toEqual({ behavior: "deny", message: "The user declined to answer" });
+  expect(await r).toEqual({ behavior: "deny", message: "The human declined to answer" });
   const ac = new AbortController();
   r = ask("toolu_3", ac.signal);
   ac.abort();

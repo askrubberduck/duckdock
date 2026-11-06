@@ -89,7 +89,7 @@ test("factory.gate: go queues, clarify keeps it with the note, defer parks it, k
   await expect(c.call("factory.enqueue", { project: p.id, key: "fp-1" })).rejects.toThrow("FP-1 is already on the line (proposed)");
   for (const x of ["b", "c"]) await propose(x);
   const gate = (key: string, verdict: string, note?: string) => c.call<FactoryItem>("factory.gate", { project: p.id, key, verdict, ...(note && { note }) });
-  expect(await gate("fp-1", "go")).toMatchObject({ key: "FP-1", state: "queued", reason: "by the user" });
+  expect(await gate("fp-1", "go")).toMatchObject({ key: "FP-1", state: "queued", reason: "by the human" });
   await expect(gate("FP-1", "go")).rejects.toThrow("FP-1 is queued; only a proposed or deferred item is at the gate");
   await expect(gate("FP-2", "clarify")).rejects.toThrow("clarify needs a note");
   expect(await gate("FP-2", "clarify", "which store?")).toMatchObject({ state: "proposed", reason: "clarify: which store?" });
@@ -155,7 +155,7 @@ test("go with the repo's tracker: a ticket (relates to its source's), the item o
   const made = calls.find((x) => x.query.includes("issueCreate"));
   expect(made.variables.input).toMatchObject({ teamId: "team-1", title: "Extract the store", description: "Kind: code\n\ndo Extract the store" }); // the ticket is its spec from now on
   expect(calls.find((x) => x.query.includes("issueRelationCreate")).variables.input).toEqual({ issueId: "uuid-42", relatedIssueId: "uuid-ENG-1", type: "related" });
-  expect((await list()).log.filter((l) => l.key === "ENG-42").map((l) => `${l.from} ${l.to} ${l.reason}`)).toEqual(["null proposed from ENG-1 run 1", "proposed queued by the user", "queued queued ticket for FP-1"]);
+  expect((await list()).log.filter((l) => l.key === "ENG-42").map((l) => `${l.from} ${l.to} ${l.reason}`)).toEqual(["null proposed from ENG-1 run 1", "proposed queued by the human", "queued queued ticket for FP-1"]);
   fail = new Response("{}", { status: 503 });
   await c.call("factory.gate", { project: p.id, key: "FP-2", verdict: "go" });
   await until(async () => (await list()).log.find((l) => l.key === "FP-2" && l.reason?.startsWith("tracker:")) ?? null, 10_000, "the tracker note");

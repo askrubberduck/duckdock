@@ -120,6 +120,18 @@ test("the lane's inspect card and dispute need are the Factory's Verdict and Dis
   m.done();
 });
 
+test("the Ticket tab's question shows the builder's options; a pick fills the answer", async () => {
+  const mock = createMockClient();
+  state.hosts = mock.hosts();
+  const s = state.hosts.find((h) => h.name === "local")!.sessions.find((x) => x.id === "f00e")!;
+  const m = await mount({ tickets: mockTickets(), call: mock.call } as never, s);
+  const need = { k: "answer" as const, question: "Keep the v1 columns?", options: [{ label: "Keep them", description: "v1 readers go on" }, { label: "Drop legacy_id" }] };
+  const d = html(<NeedCard lane={{ ...m.v.lane!, pin: { ...m.v.lane!.pin, need } }} compact />);
+  expect(d).toContain(">1. Keep them</button>");
+  expect(d).toContain(">2. Drop legacy_id</button>");
+  m.done();
+});
+
 // DD-55: the lane's document to accept is Needs you's DocCard (facts.test), its document in full.
 test("the lane's accept need is the Factory's DocCard, with the document", async () => {
   const mock = createMockClient();

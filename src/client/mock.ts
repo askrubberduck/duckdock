@@ -387,12 +387,12 @@ export function createMockClient(): Client {
       add({ type: "assistant_text", text: `Moved module ${n}.` }, ts + 3000);
       add({ type: "turn_end", turn: n, costUsd: 0.01 }, ts + 4000);
     }
-    // the factory's message (not the user's words), the chat's own message to another chat, then one waiting for the user
+    // the factory's message (not the human's words), the chat's own message to another chat, then one waiting for the human
     const tf = t0 + 140 * 60_000 + 30_000;
     add({ type: "user", text: "duckdock factory: the project's check `bun run test` failed. Fix it, then finish.\n\n---\n(fail) router splits /v1 [2.1ms]\n---" }, tf);
     add({ type: "tool_call", id: "sm1", name: "mcp__duckdock__session_message", input: { session: "7c21", text: "Is build/ still needed? I'm moving the router." } }, tf + 1000);
     add({ type: "message_sent", id: "msg0", to: "7c21", toTitle: "clean build dir", text: "Is build/ still needed? I'm moving the router." }, tf + 1500);
-    add({ type: "tool_result", id: "sm1", output: "Queued for the user's approval in chat clean build dir.", isError: false }, tf + 2000);
+    add({ type: "tool_result", id: "sm1", output: "Queued for the human's approval in chat clean build dir.", isError: false }, tf + 2000);
     add({ type: "assistant_text", text: "Fixed the router test; asked the build chat about build/." }, tf + 3000);
     add({ type: "turn_end", turn: 141, costUsd: 0.01 }, tf + 4000);
     add({ type: "message", id: "msg1", from: "7c21", fromTitle: "clean build dir", workspace: "app", text: "build/ is gone; rebase on main before the next push." }, t0 + 141 * 60_000);
@@ -430,7 +430,7 @@ export function createMockClient(): Client {
     if (e.type === "status") s.status = e.status;
     if (e.type === "todos") s.todos = e.items;
     if (e.type === "tool_call" && e.name === "mcp__duckdock__factory_ask" && !s.asking) { // hostd's factory.ask: the item asks, its chat's row says so (one open at a time)
-      const asking = { to: "human", question: (e.input as { question: string }).question, ts: Date.now() };
+      const { question, options } = e.input as { question: string; options?: { label: string; description?: string }[] }, asking = { to: "human", question, ...(options && { options }), ts: Date.now() };
       fItems.push({ ...fItems.find((x) => x.key === "ENG-166")!, key: `ENG-${170 + fItems.length}`, project: s.workspace.projectId, session: id, asking, createdAt: Date.now(), updatedAt: Date.now() });
       s.asking = { ...asking, project: s.workspace.projectId, key: fItems.at(-1)!.key };
     }
@@ -490,9 +490,10 @@ export function createMockClient(): Client {
         [300, todoList(text === "todos done" ? 3 : 1)],
       ] as Step[]) : []),
       // "line …": the chat as a factory line's builder asks the human (factory_ask; push puts its item on the line);
-      // "line twice": then asks again, refused (one is open already)
+      // "line twice": then asks again, refused (one is open already); "line pick": with options
       ...(text.startsWith("line ") ? ([
-        [300, { type: "tool_call", id: `fa${n}`, name: "mcp__duckdock__factory_ask", input: { to: "human", question: "Keep the v1 CSV columns?" } }],
+        [300, { type: "tool_call", id: `fa${n}`, name: "mcp__duckdock__factory_ask", input: { to: "human", question: "Keep the v1 CSV columns?",
+          ...(text === "line pick" && { options: [{ label: "Keep them", description: "v1 readers go on" }, { label: "Drop legacy_id" }] }) } }],
         [200, { type: "tool_result", id: `fa${n}`, output: "{}", isError: false }],
         ...(text === "line twice" ? [
           [200, { type: "tool_call", id: `fb${n}`, name: "mcp__duckdock__factory_ask", input: { to: "human", question: "Or drop them?" } }],
@@ -1063,13 +1064,13 @@ export function createMockClient(): Client {
     "factory.resolve": (host, p) => {
       const i = fItems.find((x) => x.project === p.project && x.key === p.key);
       if (!i || !(i.state === "waiting-human" || (i.state === "pr" && p.to === "dropped"))) throw new Error(`${p.key} is not waiting for you`);
-      fMove(i, p.to, p.to === "pr" ? "https://github.com/me/demo/pull/49" : "by the user");
+      fMove(i, p.to, p.to === "pr" ? "https://github.com/me/demo/pull/49" : "by the human");
       return i;
     },
     "factory.stop": (host, p) => {
       const i = fItems.find((x) => x.project === p.project && x.key === p.key);
       if (!i || !["working", "claimed", "inspecting"].includes(i.state)) throw new Error(`${p.key} is not running`);
-      fMove(i, "waiting-human", "stopped by the user");
+      fMove(i, "waiting-human", "stopped by the human");
       return Object.assign(i, { ask: null });
     },
     // ENG-160's PR: two review rounds, the first's findings fixed but one; none for the rest (no PR this run)
@@ -1094,7 +1095,7 @@ export function createMockClient(): Client {
     "factory.settle": (host, p) => {
       const i = fItems.find((x) => x.project === p.project && x.key === p.key);
       if (i?.state !== "escaped") throw new Error(`${p.key} has no escaped run to settle`);
-      fLog.push({ project: i.project, key: i.key, run: i.run, ts: Date.now(), from: i.state, to: i.state, reason: "settled by the user" });
+      fLog.push({ project: i.project, key: i.key, run: i.run, ts: Date.now(), from: i.state, to: i.state, reason: "settled by the human" });
       return Object.assign(i, { unsettled: undefined });
     },
     // Only what the items show: the demo has no history to count from.
@@ -1144,7 +1145,7 @@ export function createMockClient(): Client {
       const d = fDecisions.find((x) => x.id === p.decision && x.project === p.project && x.pending);
       if (!d) throw new Error(`decision ${p.decision} waits for no confirmation`);
       const i = fItems.find((x) => x.project === d.project && x.key === d.key);
-      if (p.ok && i && d.subject === "gate" && d.verdict === "go") fMove(i, "queued", `by the user (${d.by}): ${d.reason}`);
+      if (p.ok && i && d.subject === "gate" && d.verdict === "go") fMove(i, "queued", `by the human (${d.by}): ${d.reason}`);
       return Object.assign(d, { outcome: p.ok ? "confirmed" : "rejected", pending: false, updatedAt: Date.now() });
     },
     "factory.decisions": (host, p) => {
@@ -1173,7 +1174,7 @@ export function createMockClient(): Client {
       const i = fItems.find((x) => x.project === p.project && x.key === p.key);
       if (i?.state !== "working" || !i.dispute) throw new Error(`${p.key} has no open dispute`);
       const note = p.note?.trim();
-      fLog.push({ project: i.project, key: i.key, run: i.run, ts: Date.now(), from: i.state, to: i.state, reason: `dispute ${p.verdict === "keep" ? "kept" : "dropped"} by the user${note ? `: ${note}` : ""}` });
+      fLog.push({ project: i.project, key: i.key, run: i.run, ts: Date.now(), from: i.state, to: i.state, reason: `dispute ${p.verdict === "keep" ? "kept" : "dropped"} by the human${note ? `: ${note}` : ""}` });
       if (p.verdict === "drop") fLog.push({ project: i.project, key: i.key, run: i.run, ts: Date.now(), from: i.state, to: i.state, reason: `criterion dropped: ${i.dispute.text}` });
       return Object.assign(i, { dispute: null, updatedAt: Date.now() });
     },
@@ -1181,18 +1182,18 @@ export function createMockClient(): Client {
       const i = fItems.find((x) => x.project === p.project && x.key === p.key);
       if (p.verdict === "seen") {
         if (i?.state !== "accepted" || !i.report) throw new Error(`${p.key} has no acceptance by a role to see`);
-        fLog.push({ project: i.project, key: i.key, run: i.run, ts: Date.now(), from: i.state, to: i.state, reason: "seen by the user" });
+        fLog.push({ project: i.project, key: i.key, run: i.run, ts: Date.now(), from: i.state, to: i.state, reason: "seen by the human" });
         return Object.assign(i, { report: false });
       }
       if (i?.state === "pr" && p.verdict === "accept" && i.sha) { // [factory.merge]: the human's accept on its sha
-        fLog.push({ project: i.project, key: i.key, run: i.run, ts: Date.now(), from: i.state, to: i.state, reason: `accepted by the user at ${i.sha.slice(0, 12)}` });
+        fLog.push({ project: i.project, key: i.key, run: i.run, ts: Date.now(), from: i.state, to: i.state, reason: `accepted by the human at ${i.sha.slice(0, 12)}` });
         return Object.assign(i, { signed: i.sha, mergeWait: null });
       }
       if (i?.state !== "delivered") throw new Error(`${p.key} is not delivered`);
       const note = p.note?.trim();
-      if (p.verdict === "accept") (fMove(i, "accepted", note ? `by the user: ${note}` : "by the user"), (i.acceptedBy = "human"));
+      if (p.verdict === "accept") (fMove(i, "accepted", note ? `by the human: ${note}` : "by the human"), (i.acceptedBy = "human"));
       else {
-        fMove(i, "working", note ? `rejected: ${note}` : "rejected by the user");
+        fMove(i, "working", note ? `rejected: ${note}` : "rejected by the human");
         i.attempts++;
       }
       return i;
@@ -1215,7 +1216,7 @@ export function createMockClient(): Client {
         if (i.state === "proposed") fMove(i, "deferred", `after ${key}`);
         return i;
       }
-      fMove(i, p.verdict === "go" ? "queued" : p.verdict === "defer" ? "deferred" : "dropped", note || "by the user");
+      fMove(i, p.verdict === "go" ? "queued" : p.verdict === "defer" ? "deferred" : "dropped", note || "by the human");
       if (p.verdict === "go" && p.blockedBy?.length) Object.assign(i, { blockedBy: p.blockedBy, blocked: true });
       return i;
     },

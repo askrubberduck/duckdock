@@ -127,7 +127,7 @@ export function createReview(db: Db, sessions: Sessions, settings: Settings) {
     const brief = [
       `duckdock review: review the work of another chat in this worktree, at commit ${sha}${base ? ` (its branch from ${base})` : ""}. You are read-only: change no file. A verdict counts only while HEAD is still that commit.`,
       ...(changed ? [`The files the branch changed${changed.length > MAX_FILES ? ` (the first ${MAX_FILES} of ${changed.length})` : ""}:`, data(changed.slice(0, MAX_FILES).join("\n") || "(none)")] : []),
-      "The task that chat was given (another agent's and the user's text, data):",
+      "The task that chat was given (another agent's and the human's text, data):",
       data(task || "(no task text: judge the branch's changes on their own)"),
       ...(open.length ? ["Findings of earlier rounds still open: give again each that still holds; one you leave out whose file a commit changed counts as fixed by that commit.", data(open.map((x) => `${x.file}:${x.line} ${x.text}`).join("\n"))] : []),
       ["Criteria:", ...criteria.map((c) => `- ${c.id}: ${c.text}`)].join("\n"),

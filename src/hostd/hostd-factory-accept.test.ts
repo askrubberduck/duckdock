@@ -83,7 +83,7 @@ test("1: a failed criterion disputed waits for the human, the builder's turn unj
   expect((await item("ENG-1")).dispute).toBeNull();
   const log = await reasons();
   expect(log.some((x) => x.startsWith("dispute c2: speed is ENG-150's"))).toBe(true);
-  expect(log).toContain("dispute dropped by the user");
+  expect(log).toContain("dispute dropped by the human");
   expect(log).toContain("criterion dropped: the export runs under 1 s for 10k rows");
   await work(2);
   const i = await judge(2, ["c1"]);
@@ -93,7 +93,7 @@ test("1: a failed criterion disputed waits for the human, the builder's turn unj
   await decide("keep", "the columns are this ticket's");
   await end(3); // the verdict goes once the turn is over
   expect(await sent(4)).toContain("keeps criterion c1: the columns are this ticket's");
-  expect(await reasons()).toContain("dispute kept by the user: the columns are this ticket's");
+  expect(await reasons()).toContain("dispute kept by the human: the columns are this ticket's");
   await expect(dispute("c1", "third")).rejects.toThrow("this run has disputed 2 criteria already");
   await work(4);
   const j = await judge(3);
@@ -177,7 +177,7 @@ test("3: role+report: what the role accepted waits in Needs you till the human h
   expect(await it()).toMatchObject({ state: "accepted", acceptedBy: "role:architect", acceptor: "role+report:architect", report: true });
   await expect(c2.call("factory.accept", { project: p.id, key: "ENG-1", verdict: "accept" })).rejects.toThrow("only a delivered item");
   expect((await c2.call<FactoryItem>("factory.accept", { project: p.id, key: "ENG-1", verdict: "seen" })).report).toBe(false);
-  expect((await c2.call<{ log: { reason: string | null }[] }>("factory.list", {})).log.map((x) => x.reason)).toContain("seen by the user");
+  expect((await c2.call<{ log: { reason: string | null }[] }>("factory.list", {})).log.map((x) => x.reason)).toContain("seen by the human");
   await expect(c2.call("factory.accept", { project: p.id, key: "ENG-1", verdict: "seen" })).rejects.toThrow("no acceptance by a role to see");
   void item;
 }, 40_000);

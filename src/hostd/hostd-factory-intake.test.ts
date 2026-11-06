@@ -59,7 +59,7 @@ test("re-entry: a not-ready ticket edited goes back to the gate; the human's enq
   expect(r.items[0]).toMatchObject({ state: "proposed", reason: expect.stringMatching(/^not ready: kind: ENG-2 has no "Kind: <name>" line/) });
   tk.put("ENG-2", "Kind: code\n\nFixed.", READY);
   expect(await why("ENG-2", null as never)).toMatchObject({ state: "queued", source: "tracker:Ready" }); // its source kept; the go the human's
-  expect((await list()).log.some((l) => l.key === "ENG-2" && l.to === "queued" && l.reason === "ready: by the user")).toBe(true);
+  expect((await list()).log.some((l) => l.key === "ENG-2" && l.to === "queued" && l.reason === "ready: by the human")).toBe(true);
 }, 30_000);
 
 test("the human's enqueue of a ticket failing a fact: proposed, the reason returned and on its status; an edit re-checks it, then queued", async () => {

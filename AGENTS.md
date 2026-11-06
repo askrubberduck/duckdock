@@ -11,13 +11,13 @@ Conductor-like TUI for running Claude Code / Codex sessions on own SSH hosts. Bu
   hostds, tmux and git by the hundred, so concurrent runs saturate the CPU. Wait while
   `pgrep -f 'bun test --parallel'` finds one, or run only the files you touched.
 - hostd must not import `src/tui/` (headless hosts); `src/main.ts` loads modes lazily.
-- No backward compatibility: one user, always on the latest build. No migrations or shims for old
+- No backward compatibility: one human, always on the latest build. No migrations or shims for old
   rows, old hostd/client versions, rollback or mixed-version moves; dismiss review findings that rest
   only on them.
 
-## Owner's shorthand
+## The human's shorthand
 
-Answer in the owner's language (usually Russian).
+Answer in the human's language (usually Russian).
 
 - "PR, мёрж": push, open a PR, `gh pr merge <n> --squash --admin --match-head-commit <sha>`. The org
   ruleset lets only admins into `main`, so `--admin` is the normal path.
@@ -26,7 +26,7 @@ Answer in the owner's language (usually Russian).
   and CI pass.
 - "релиз": the release recipe below. "локальная сборка", "скомпилируй локально": only
   `bun run desktop:build` (step 2 below); no tag, no GitHub release, no brew.
-- "в бэклог": `backlog.md` in the owner's docs dir (named in the owner's global agent instructions;
+- "в бэклог": `backlog.md` in the human's docs dir (named in the human's global agent instructions;
   ask if you don't have them). "заведи билет": Jira project `DD` through the duckdock MCP
   `ticket_create`.
 - "кодекс закончился": Claude takes the Codex reviewer seats until "кодекс вернулся".
@@ -53,7 +53,7 @@ Watch the run, then check that the tap's `Casks/duckdock.rb` carries the new ver
 - Design first, in the one OpenDesign project `duckdock`; never create a per-task project. After the
   change lands, update the design to match what shipped.
 - A feature lands in the app (`src/app`), the TUI (`src/tui`) and both `src/i18n/{en,ru}.ts`, unless
-  the owner scopes it to one.
+  the human scopes it to one.
 - Conductor is a reference, not a template.
 
 ## Git

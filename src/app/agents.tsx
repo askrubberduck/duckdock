@@ -6,7 +6,7 @@ import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react
 import { ctxLevel, ctxPct, getVersion, lastLines, loadUpdates, notify, span, state, subscribe, taskAge, tokens, windowLevel as level } from "../client/store.ts";
 import type { Client, HostState } from "../client/types.ts";
 import { locale, t, usd, type MsgKey } from "../i18n/index.ts";
-import { isV1, AGENT_HOME, AGENTS, type AgentAuth, type AgentKind, type AgentSettings, type AgentUsage, type HostSettings, type HostStatus, type Session, type SessionEvent, type ToolStatus, type UsageWindow } from "../protocol.ts";
+import { isV1, AGENT_HOME, AGENTS, STYLES, type AgentAuth, type AgentKind, type AgentSettings, type AgentUsage, type HostSettings, type HostStatus, type Session, type SessionEvent, type ToolStatus, type UsageWindow } from "../protocol.ts";
 import { detailId, detailsOf, runningOf, strip, type RunLine } from "../client/running.ts";
 import { load, peek, slotsFor } from "./models.tsx";
 import { creditsText, resetText, usageNote, windowLabel, type Slot } from "../client/models.ts";
@@ -519,7 +519,7 @@ export function AgentsPage({ client, h, agent, setAgent, login, install, openFil
   const { hs: got, err, setHost, reload, loading } = useHostSettings(client, h);
   const [st, stErr, recheck] = useStatus(client, host, h.connected);
   const hs = got ?? {};
-  const planS = useSave();
+  const planS = useSave(), styleS = useSave();
   useEffect(() => void (h.connected && AGENTS.forEach((a) => st?.tools[a] && load((...x) => client.call(...x), host, a))), [host, h.connected, st]);
   useEffect(() => void (h.connected && loadUpdates(client, host)), [host, h.connected]);
   const rows: Row[] = [...AGENTS, "gh"];
@@ -554,6 +554,12 @@ export function AgentsPage({ client, h, agent, setAgent, login, install, openFil
           onChange={(e) => planS.go(() => setHost({ plan: e.target.checked ? null : false }))} />
       </Sec>
       <Err e={planS.err} />
+      <Sec id="style" title={t("settings.style")} note={t("settings.styleHint")} className="row" head={<Mark s={styleS} />}>
+        <Seg name="style" label={t("settings.style")} value={hs.style ?? "askrubberduck"}
+          onChange={(v) => styleS.go(() => setHost({ style: v === "askrubberduck" ? null : v }))}
+          options={STYLES.map((v) => ({ value: v, label: t(`settings.style.${v}`), title: t(`settings.style.${v}Hint`), disabled: !got }))} />
+      </Sec>
+      <Err e={styleS.err} />
       <div className="agent-list">{installed.map(row)}</div>
       {avail.length > 0 && (
         <details className="agents-avail" open={!AGENTS.some((a) => st?.tools[a])}>

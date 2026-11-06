@@ -31,7 +31,7 @@ test("cards: only this chat's run; another run's events are not shown", () => {
     log(1, 1, "inspecting", "working", "check failed: exit 1"), log(1, 2, "inspecting", "pr", "https://github.com/me/x/pull/1"), log(1, 3, "pr", "closed"),
     log(2, 10, "queued", "working"), log(2, 11, "inspecting", "working", "check failed: exit 2"), log(2, 12, "inspecting", "working", "inspection failed: c2"),
     log(2, 13, "claimed", "waiting-human", "protected paths changed: src/protocol.ts"),
-    log(2, 14, "waiting-human", "waiting-human", "to PR by the user"), log(2, 15, "waiting-human", "waiting-human", "to PR by the user"), // notes, no new park
+    log(2, 14, "waiting-human", "waiting-human", "to PR by the human"), log(2, 15, "waiting-human", "waiting-human", "to PR by the human"), // notes, no new park
     { ...log(2, 16, "inspecting", "pr", "https://github.com/me/x/pull/9"), key: "DD-30" }, // another key
   ];
   const cs = cardsOf(i, l);

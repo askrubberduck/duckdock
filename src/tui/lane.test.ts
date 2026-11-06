@@ -29,6 +29,12 @@ test("the needs-you bar only while the item needs the human", () => {
   expect(laneLines(data({ i: item({ asking: null }) }), 140).some((l) => text(l).startsWith("▌"))).toBe(false);
 });
 
+test("the builder's options under the needs-you bar, numbered with their descriptions", () => {
+  const asking = { to: "human", question: "Keep the v1 columns?", options: [{ label: "Keep them", description: "v1 readers go on" }, { label: "Drop legacy_id" }], ts: 1 };
+  const ls = laneLines(data({ i: item({ asking }) }), 140).map(text);
+  expect(ls.slice(ls.findIndex((l) => l.startsWith("▌")) + 1, ls.findIndex((l) => l.startsWith("▌")) + 3)).toEqual(["  1. Keep them — v1 readers go on", "  2. Drop legacy_id"]);
+});
+
 test("under 100 columns the rail comes first, then the task; at 100 and over, side by side in time order", () => {
   const narrow = laneLines(data(), 99).map(text);
   expect(narrow.findIndex((l) => l.startsWith("EXECUTION"))).toBeLessThan(narrow.indexOf("TASK"));

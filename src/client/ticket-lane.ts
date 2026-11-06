@@ -2,7 +2,7 @@
 // one its workspace branch names), the stage pips, what needs the human, the task card and this run's event cards.
 // Built from factory.list and the ticket; nothing here calls anything.
 import { useEffect, useState } from "react";
-import type { FactoryItem, FactoryLog, FactoryReview, FactoryVerdict, Session } from "../protocol.ts";
+import type { AskOption, FactoryItem, FactoryLog, FactoryReview, FactoryVerdict, Session } from "../protocol.ts";
 import { type Pip, pipsOf } from "./lane.ts";
 import { acceptanceOf, keyOf } from "../tickets.ts";
 
@@ -11,7 +11,7 @@ const runLog = (i: FactoryItem, log: FactoryLog[]) => log.filter((l) => l.projec
 // What the human owes the item, the first that applies; the Factory screen's Needs you lists the same items.
 export type Need =
   | { k: "resolve"; why: string; paths?: string } // waiting-human; paths: a protected-path park
-  | { k: "answer"; question: string; unanswered?: string } // the builder's factory.ask to the human
+  | { k: "answer"; question: string; options?: AskOption[]; unanswered?: string } // the builder's factory.ask to the human
   | { k: "dispute"; criterion: string; text: string; why: string }
   | { k: "accept" } // a delivered document, the human its acceptor
   | { k: "seen" } // a role's role+report accept
@@ -24,7 +24,7 @@ export function needOf(i: FactoryItem): Need | null {
     const why = i.reason ?? "", m = /^protected paths changed: (.+)$/.exec(why);
     return { k: "resolve", why, ...(m && { paths: m[1] }) };
   }
-  if (i.asking?.to === "human" && !i.asking.product && !i.asking.answered) return { k: "answer", question: i.asking.question, ...(i.asking.unanswered && { unanswered: i.asking.unanswered }) };
+  if (i.asking?.to === "human" && !i.asking.product && !i.asking.answered) return { k: "answer", question: i.asking.question, ...(i.asking.options && { options: i.asking.options }), ...(i.asking.unanswered && { unanswered: i.asking.unanswered }) };
   if (i.dispute && !i.dispute.product) return { k: "dispute", criterion: i.dispute.criterion, text: i.dispute.text, why: i.dispute.why };
   if (i.state === "delivered" && i.acceptor === "human") return { k: "accept" };
   if (i.report) return { k: "seen" };
@@ -84,7 +84,7 @@ export function cardsOf(i: FactoryItem, log: FactoryLog[], reviews: FactoryRevie
   for (const l of runLog(i, log)) {
     if (l.from === "inspecting" && l.to === "working" && l.reason?.startsWith("check failed")) out.push({ k: "check", ts: l.ts, why: l.reason });
     else if (l.from === "inspecting" && l.to !== "inspecting") out.push({ k: "inspect", ts: l.ts, pass: l.to === "pr" || l.to === "delivered", why: l.to === "pr" ? null : l.reason });
-    if (l.to === "waiting-human" && l.from !== "waiting-human") { // a note on a parked item ("to PR by the user") is no new park
+    if (l.to === "waiting-human" && l.from !== "waiting-human") { // a note on a parked item ("to PR by the human") is no new park
       const m = /^protected paths changed: (.+)$/.exec(l.reason ?? "");
       out.push({ k: "parked", ts: l.ts, why: l.reason ?? "", ...(m && { paths: m[1] }) });
     }

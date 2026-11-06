@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { chmodSync, closeSync, constants, existsSync, fstatSync, fsyncSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, sep } from "node:path";
-import { AGENT_EXE, AGENT_HOME, AGENTS, FACTORY_KIND, FACTORY_KINDS, MAX_KIND_CRITERIA, MAX_KIND_CRITERION, MAX_KIND_INSTRUCTION, MAX_ROLE_BRIEF, TRACKER_SECRETS, VIEW_NAME, WATCH_MODEL, SYSTEMONE_MODEL, DECIDE_QUESTIONS, type AgentKind, type EffectiveSettings, type HostSettings, type Notifications, type Params, type Project, type ProjectSettings, type Result, type SettingsSource, type SettingsView, type SyncedTrackers, type Trust, type TrustMode } from "../protocol.ts";
+import { AGENT_EXE, AGENT_HOME, AGENTS, FACTORY_KIND, FACTORY_KINDS, MAX_KIND_CRITERIA, MAX_KIND_CRITERION, MAX_KIND_INSTRUCTION, MAX_ROLE_BRIEF, TRACKER_SECRETS, VIEW_NAME, WATCH_MODEL, SYSTEMONE_MODEL, DECIDE_QUESTIONS, type AgentKind, type EffectiveSettings, type HostSettings, type Notifications, type Params, type Project, type ProjectSettings, type Result, type SettingsSource, type SettingsView, type SyncedTrackers, type Trust, type TrustMode, STYLES, type Style } from "../protocol.ts";
 import type { Db, ProjectRow } from "./db.ts";
 import { cleanOrigin } from "./git.ts";
 import { runFile, which } from "./proc.ts";
@@ -108,7 +108,8 @@ const accounts: Check = (v, at) => {
     accountName(x, `${at}.${k}`);
   }
 };
-const checkHostShape = shape({ agents: shape(Object.fromEntries(AGENTS.map((a) => [a, agent]))), env, branchPrefix, shell: str, accounts, plan: bool });
+const style: Check = (v, at) => void (!STYLES.includes(v as Style) && bad(at, STYLES.join(", ")));
+const checkHostShape = shape({ agents: shape(Object.fromEntries(AGENTS.map((a) => [a, agent]))), env, branchPrefix, shell: str, accounts, plan: bool, style });
 const globs: Check = (v, at) => {
   if (!Array.isArray(v)) bad(at, "a list of globs");
   (v as unknown[]).forEach((x, i) => str(x, `${at}[${i}]`));
@@ -136,6 +137,7 @@ const checkProjectShape = shape({
   prompt: str,
   autoArchiveOnMerge: bool,
   plan: bool,
+  style,
   factory: shape({
     auto: (v, at) => {
       if (!Array.isArray(v)) bad(at, "a list of rules");
@@ -379,6 +381,17 @@ export const trustState = (mode: TrustMode, source: SettingsSource, hash: string
 export const trustColor = (mode: TrustMode, source: SettingsSource, state: Trust["state"]): Project["trustColor"] =>
   mode === "unsafe" ? "red" : state === "trusted" ? "green" : !source ? "grey" : "yellow";
 
+// Each style's rule, before the project's prompt so that one (and the repo's or the human's own) wins.
+export const STYLE_TEXT: Record<Style, string> = {
+  askrubberduck: "duckdock writing rule. Write to the human in the language they write to you, else in the task's language. "
+    + "Follow Simplified Technical English, in that language too: one idea per sentence, sentences of at most 20 words, active voice, "
+    + "the imperative for steps, one term for one thing. No filler, no preamble, no recap, no hedging. "
+    + "Address the human as \"you\"; in the third person call them \"the human\" (in Russian «человек»), never the user or the owner. "
+    + "A question states the fact you lack, why it blocks you and the options; nothing more. "
+    + "The project's instructions below, the repo's agent files (CLAUDE.md, AGENTS.md) and the human's own instructions take precedence over this rule.",
+  none: "",
+};
+
 export const effective = (host: HostSettings, project?: ProjectSettings | null, local?: ProjectSettings): EffectiveSettings =>
   merge(merge({ branchPrefix: "duckdock/", ...host }, project ?? {}), local ?? {});
 
@@ -536,7 +549,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   // values by name, never sent anywhere; hostd redacts them from agent output.
   function spawn(a: AgentKind, projectId: string, s: { env?: Record<string, string>; model?: string; effort?: string; fast?: boolean; options?: Record<string, string>; plan?: boolean }) {
     const l = strict(projectId);
-    const ag = l.host.agents?.[a] ?? {};
+    const ag = l.host.agents?.[a] ?? {}, eff = effective(l.host, l.gated, l.local);
     const used: Record<string, string> = {};
     return {
       env: secrets.resolve({ ...l.host.env, ...ag.env, ...l.gated?.env, ...l.local.env, ...s.env }, used),
@@ -546,7 +559,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       ...(s.fast && { fast: true }),
       ...(s.options && { options: s.options }),
       ...(s.plan && { plan: true }),
-      instructions: effective(l.host, l.gated, l.local).prompt,
+      instructions: [STYLE_TEXT[eff.style ?? "askrubberduck"], eff.prompt].filter(Boolean).join("\n\n") || undefined,
       trusted: l.mode !== "unsafe" && l.trust.state === "trusted",
       secrets: used,
     };

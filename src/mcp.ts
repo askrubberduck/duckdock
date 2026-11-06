@@ -6,7 +6,7 @@
 // back to it. Never starts hostd.
 import { connect, type Socket } from "node:net";
 import { join } from "node:path";
-import { AGENTS, DECIDE_VERDICTS, FACTORY_KINDS, MAX_ASK, MAX_ASKS, MAX_FACTORY_RESULT, MCP_READ_TOOLS, VERSION, type Peer, type Review, type TrackerArgs, type TrackerOp } from "./protocol.ts";
+import { AGENTS, DECIDE_VERDICTS, FACTORY_KINDS, MAX_ASK, MAX_ASK_OPTIONS, MAX_ASKS, MAX_FACTORY_RESULT, MCP_READ_TOOLS, VERSION, type Peer, type Review, type TrackerArgs, type TrackerOp } from "./protocol.ts";
 import { draftOf, type TicketList, type TicketView } from "./tickets.ts";
 
 const VERSIONS = ["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"];
@@ -15,30 +15,30 @@ const KEYS = (what: string) => ({ type: "array", maxItems: 30, items: { type: "s
 const TOOLS = [
   { name: "ticket_get", op: "get", description: "Read a Linear or Jira ticket: title, status, description, latest comments.", inputSchema: { type: "object", properties: { key: KEY } } },
   { name: "ticket_search", op: "search", description: "List open tickets: mine, or as this repo's tracker mapping scopes them; optionally only those whose key or title contains query.", inputSchema: { type: "object", properties: { query: { type: "string" } } } },
-  { name: "ticket_comment", op: "comment", description: "Post a comment on a ticket (plain text). Asks the user first.", inputSchema: { type: "object", properties: { key: KEY, text: { type: "string" } }, required: ["text"] } },
-  { name: "ticket_create", op: "create", description: "Create tickets in one call, the user approves the whole list: an epic and its work items, or items under an existing ticket. Parents come first; parent is an earlier item's ref or an existing ticket key. epic: true makes it an epic (Jira's epic type; in Linear any parent is one). blockedBy and relates set native tracker links to other items (refs, any position) or existing ticket keys.", inputSchema: {
+  { name: "ticket_comment", op: "comment", description: "Post a comment on a ticket (plain text). Asks the human first.", inputSchema: { type: "object", properties: { key: KEY, text: { type: "string" } }, required: ["text"] } },
+  { name: "ticket_create", op: "create", description: "Create tickets in one call, the human approves the whole list: an epic and its work items, or items under an existing ticket. Parents come first; parent is an earlier item's ref or an existing ticket key. epic: true makes it an epic (Jira's epic type; in Linear any parent is one). blockedBy and relates set native tracker links to other items (refs, any position) or existing ticket keys.", inputSchema: {
     type: "object", required: ["items"], properties: { items: { type: "array", minItems: 1, maxItems: 30, items: { type: "object", required: ["ref", "title", "body"], properties: {
       ref: { type: "string", description: "This call's own name for the item, for parent links" }, title: { type: "string" }, body: { type: "string", description: "Markdown" },
       epic: { type: "boolean" }, parent: { type: "string" },
       blockedBy: KEYS("Refs or keys of the tickets that must be done first"), relates: KEYS("Refs or keys of related tickets") } } } },
   } },
-  { name: "ticket_move", op: "move", description: "Move a ticket to the tracker's first status of a kind: started (in progress) or done. Asks the user first.", inputSchema: { type: "object", properties: { key: KEY, state: { type: "string", enum: ["started", "done"] } }, required: ["state"] } },
-  { name: "ticket_link", op: "link", description: "Add or remove a ticket's native tracker links: blocked by, relates to. One already there is skipped. unlink removes every blocks or relates link between the ticket and those keys. Asks the user first.", inputSchema: {
+  { name: "ticket_move", op: "move", description: "Move a ticket to the tracker's first status of a kind: started (in progress) or done. Asks the human first.", inputSchema: { type: "object", properties: { key: KEY, state: { type: "string", enum: ["started", "done"] } }, required: ["state"] } },
+  { name: "ticket_link", op: "link", description: "Add or remove a ticket's native tracker links: blocked by, relates to. One already there is skipped. unlink removes every blocks or relates link between the ticket and those keys. Asks the human first.", inputSchema: {
     type: "object", properties: { key: KEY, blockedBy: KEYS("Keys of the tickets that block it"), relates: KEYS("Keys of related tickets"), unlink: KEYS("Keys to unlink from it") },
   } },
 ] as const;
 const CHAT_TOOLS = [
   { name: "session_list", description: "List the other chats on this duckdock host: id, title, workspace, branch, status.", inputSchema: { type: "object", properties: {} } },
-  { name: "session_message", description: "Send a message to another chat on this host (session: its id from session_list). Its user decides whether that chat's agent gets it; no reply comes back here.", inputSchema: { type: "object", properties: { session: { type: "string" }, text: { type: "string" } }, required: ["session", "text"] } },
+  { name: "session_message", description: "Send a message to another chat on this host (session: its id from session_list). The human decides whether that chat's agent gets it; no reply comes back here.", inputSchema: { type: "object", properties: { session: { type: "string" }, text: { type: "string" } }, required: ["session", "text"] } },
   { name: "session_read", description: "Read what another chat on this host did (session: its id from session_list or session_start): status, its last turn's result text, the workspace's diffstat, turns and $. No transcript.", inputSchema: { type: "object", properties: { session: { type: "string" } }, required: ["session"] } },
-  { name: "session_start", description: "Start work on a ticket of this project, as the app's Start work: its workspace (a new worktree unless one has the ticket's branch) and a new chat of agent there; prompt waits in it as your message, for its user to deliver. Up to 5 chats. Asks the user first.", inputSchema: {
+  { name: "session_start", description: "Start work on a ticket of this project, as the app's Start work: its workspace (a new worktree unless one has the ticket's branch) and a new chat of agent there; prompt waits in it as your message, for the human to deliver. Up to 5 chats. Asks the human first.", inputSchema: {
     type: "object", required: ["ticket", "agent", "prompt"], properties: { ticket: { type: "string", description: "Ticket key like ENG-123" }, agent: { type: "string", enum: [...AGENTS] },
       prompt: { type: "string", description: "The new chat's first message: what to do. The chat reads the ticket itself" } },
   } },
-  { name: "factory_enqueue", description: "Put a ticket of this project on the factory line: it arrives proposed, at the gate, and runs only on the user's go or the owner's auto rule. The ticket is its spec: its description's `Kind: <kind>` line, the list under its `Acceptance criteria` heading, its blocked-by links (edit the ticket to change them). Asks the user first.", inputSchema: {
+  { name: "factory_enqueue", description: "Put a ticket of this project on the factory line: it arrives proposed, at the gate, and runs only on the human's go or an auto rule the human set. The ticket is its spec: its description's `Kind: <kind>` line, the list under its `Acceptance criteria` heading, its blocked-by links (edit the ticket to change them). Asks the human first.", inputSchema: {
     type: "object", required: ["key"], properties: { key: { type: "string", description: "Ticket key like ENG-123" } },
   } },
-  { name: "review_request", description: "Ask duckdock for an independent review of this chat's work at HEAD: a read-only chat of the other model family judges it against this turn's task, and its verdict goes on this chat's review card and the branch's PR. Use this for a cross-model review instead of running another model yourself. Commit first; review_read gives the verdict. Asks the user first.", inputSchema: { type: "object", properties: {} } },
+  { name: "review_request", description: "Ask duckdock for an independent review of this chat's work at HEAD: a read-only chat of the other model family judges it against this turn's task, and its verdict goes on this chat's review card and the branch's PR. Use this for a cross-model review instead of running another model yourself. Commit first; review_read gives the verdict. Asks the human first.", inputSchema: { type: "object", properties: {} } },
   { name: "review_read", description: "Read this chat's duckdock review: its latest round (running, failed, APPROVE or REJECT with the failed criteria) and the findings still open.", inputSchema: { type: "object", properties: {} } },
 ] as const;
 // Only in a factory line's inspector chat (DUCKDOCK_MCP_INSPECTOR): its answer, as factory.verdict.
@@ -59,9 +59,11 @@ const RESULT_TOOL = { name: "factory_result", description: `Hand in your task's 
   type: "object", required: ["text"], properties: { text: { type: "string", description: "The document, markdown" } },
 } } as const;
 // Only in a builder chat (DUCKDOCK_MCP_BUILDER): a question to a role or the human, as factory.ask.
-const ASK_TOOL = { name: "factory_ask", description: `Ask one of the project's roles (an architect, say) or the human a question you cannot settle from the code and the task. Up to ${MAX_ASKS} per attempt, one at a time. The answer comes as your next message: end your turn after asking.`, inputSchema: {
+const ASK_TOOL = { name: "factory_ask", description: `Ask one of the project's roles (an architect, say) or the human a question you cannot settle from the code and the task. Up to ${MAX_ASKS} per attempt, one at a time. The answer comes as your next message: end your turn after asking. Word the question in short, plain sentences: the fact you lack and why it blocks you, no preamble. Offer choices as options, not as lettered prose in the question; the human can always type their own answer.`, inputSchema: {
   type: "object", required: ["to", "question"], properties: { to: { type: "string", description: 'A role\'s name, or "human"; a role the project does not have asks the human' },
-    question: { type: "string", description: `Up to ${MAX_ASK} characters, with what the answer needs` } },
+    question: { type: "string", description: `Up to ${MAX_ASK} characters, with what the answer needs` },
+    options: { type: "array", maxItems: MAX_ASK_OPTIONS, description: "The choices, if the answer is one of a few; a pick answers with its label", items: { type: "object", required: ["label"],
+      properties: { label: { type: "string", description: "Up to 80 characters" }, description: { type: "string", description: "Up to 300 characters" } } } } },
 } } as const;
 // Only in a role's chat (DUCKDOCK_MCP_ROLE): its answer to the builder's question, as factory.role_answer.
 const ANSWER_TOOL = { name: "factory_answer", description: "Answer the builder's question you were asked: the answer goes to it as its next message. Then stop.", inputSchema: {
@@ -219,7 +221,7 @@ export async function main() {
           }
           if (t.name === "session_message") {
             const r = await rpc("session.message", { token, session: a.session, text: a.text });
-            return ok({ content: [{ type: "text", text: `Queued for the user's approval in chat ${r.toTitle}.` }] });
+            return ok({ content: [{ type: "text", text: `Queued for the human's approval in chat ${r.toTitle}.` }] });
           }
           if (t.name === "session_read") {
             const r = await rpc("session.read", { token, session: a.session });
@@ -228,12 +230,12 @@ export async function main() {
           }
           if (t.name === "session_start") {
             const s = await rpc("session.start", { token, ticket: a.ticket, agent: a.agent, prompt: a.prompt });
-            return ok({ content: [{ type: "text", text: `Started chat ${s.id} in workspace ${s.workspace.label ?? s.workspace.name}${s.workspace.branch ? ` (branch ${s.workspace.branch})` : ""}. ${s.queued ? "Your prompt waits there for its user to deliver" : "Your prompt could not be put there: session_message sends it"}; session_read follows it.` }] });
+            return ok({ content: [{ type: "text", text: `Started chat ${s.id} in workspace ${s.workspace.label ?? s.workspace.name}${s.workspace.branch ? ` (branch ${s.workspace.branch})` : ""}. ${s.queued ? "Your prompt waits there for the human to deliver" : "Your prompt could not be put there: session_message sends it"}; session_read follows it.` }] });
           }
           if (t.name === "factory_enqueue") {
             const r = await rpc("factory.submit", { token, key: a.key });
             return ok({ content: [{ type: "text", text: r.reason?.startsWith("not ready: ") ? `${r.key} is proposed, ${r.reason}. Fix the ticket: it is checked again when it changes.`
-              : r.state === "proposed" ? `${r.key} is proposed: it waits at the gate for the user's go.` : `${r.key} is ${r.state}: an owner's rule let it go.` }] });
+              : r.state === "proposed" ? `${r.key} is proposed: it waits at the gate for the human's go.` : `${r.key} is ${r.state}: a rule the human set let it go.` }] });
           }
           if (t.name === "review_request") {
             const r = await rpc("session.review", { token });
@@ -256,7 +258,7 @@ export async function main() {
             return ok({ content: [{ type: "text", text: "Result recorded. Stop here: it is judged once your turn ends." }] });
           }
           if (t.name === "factory_ask") {
-            await rpc("factory.ask", { token, to: a.to, question: a.question });
+            await rpc("factory.ask", { token, to: a.to, question: a.question, ...(a.options !== undefined && { options: a.options }) });
             return ok({ content: [{ type: "text", text: "Asked: the answer comes as your next message. End your turn now." }] });
           }
           if (t.name === "factory_answer") {

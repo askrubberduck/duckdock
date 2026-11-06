@@ -136,10 +136,11 @@ export interface ImageRef { id: string; mime: ImageMime; bytes: number }
 // Events in a session log. hostd adds session/seq/ts when it appends.
 // multi: several options may be chosen; custom: a typed answer is accepted ("Other…"); secret: the typed answer is
 // masked as it is typed and in the transcript.
+export type AskOption = { label: string; description?: string };
 export interface Question {
   header?: string;
   text: string;
-  options: { label: string; description?: string }[];
+  options: AskOption[];
   multi?: boolean;
   custom?: boolean;
   secret?: boolean;
@@ -495,6 +496,9 @@ export interface AgentSettings {
 export const AGENT_HOME: Record<AgentKind, string> = { claude: "CLAUDE_CONFIG_DIR", codex: "CODEX_HOME", opencode: "OPENCODE_CONFIG_DIR", antigravity: "ANTIGRAVITY_APP_DATA_DIR" };
 // The executable a PATH lookup finds an agent by.
 export const AGENT_EXE: Record<AgentKind, string> = { claude: "claude", codex: "codex", opencode: "opencode", antigravity: "agy" };
+// Writing styles: a rule hostd puts before every agent's prompt (settings.ts STYLE_TEXT); none: the agent's own.
+export const STYLES = ["askrubberduck", "none"] as const;
+export type Style = (typeof STYLES)[number];
 export interface HostSettings {
   agents?: Partial<Record<AgentKind, AgentSettings>>;
   env?: Record<string, string>;
@@ -502,6 +506,7 @@ export interface HostSettings {
   shell?: string; // runs project scripts (`<shell> -lc <command>`); default $SHELL, else /bin/sh
   accounts?: Record<string, { name: string }>; // names for usage-report accounts; key: `${agent}:${id}`
   plan?: boolean; // new chats start in plan mode (PLAN_AGENTS); default true
+  style?: Style; // the writing style before the prompt (STYLES); default "askrubberduck"
 }
 // Trackers a client synced here (its agents setting "sync", tracker.sync): which are set, never a token; the tokens
 // are the secrets TRACKER_SECRETS names. With both, hostd serves tracker.call itself. repos: the client's tracker per
@@ -554,6 +559,7 @@ export interface ProjectSettings {
   // no open PR left on that branch; a busy or dirty one gets a notice instead. Off by default; branches stay.
   autoArchiveOnMerge?: boolean;
   plan?: boolean; // over the host's plan
+  style?: Style; // over the host's style
   // The factory line (factory.*): absent, nothing can be enqueued. From the project file while trusted (an agent
   // editing its limits stops the line), or local settings (outside the repo). wip: items working, claimed, inspecting or waiting for the human at once in this project (a draft PR or a delivered document frees its place); maxTurns, maxUsd and
   // stallTurns (turns in a row that change no file) send an item to waiting-human; retries: defects (no commits,
@@ -583,7 +589,7 @@ export const VIEW_NAME = /^[a-z][a-z0-9-]{0,30}$/;
 export interface ViewState { name: string; state: "building" | "ready" | "failed"; stage: "gate" | "accept" | "manual"; log?: string }
 export interface FactoryRole { agent: "claude"; model?: string; brief: string }
 export const ROLE_DENIED_TOOLS = ["Bash", "Edit", "Write", "NotebookEdit"]; // claude's write tools, never a role's: plan mode only asks before them
-export const MAX_ROLE_BRIEF = 4000, MAX_ASK = 4000, MAX_ASKS = 3; // a brief's and a question's characters; questions an attempt
+export const MAX_ROLE_BRIEF = 4000, MAX_ASK = 4000, MAX_ASKS = 3, MAX_ASK_OPTIONS = 6; // a brief's and a question's characters; questions an attempt
 // tracker: hostd moves the item's ticket (its key) to started when its chat starts and to done when its PR is merged,
 // through the repo's mapped tracker (Trackers.repos); a failure is a log note, never a stop. Default on.
 // inspector: a claimed item is inspected before its PR by a second chat in its worktree; absent: on, its agent the
@@ -766,10 +772,10 @@ export interface FactoryItem {
   waitUntil: number | null;
   // asking: the builder's open factory.ask (it stays working, its turns not judged meanwhile); to: a role's name or
   // "human" (answered by factory.answer); unanswered: the role that gave no answer, the question now the human's.
-  // question: the builder's, untrusted.
+  // question, options (its choices; the answer stays text, a pick its label): the builder's, untrusted.
   // product: with the product first (factory.decide), not yet the human's. answered: its answer is in, on its way to
   // the builder (sent once its turn is over).
-  asking: { to: string; question: string; ts: number; unanswered?: string; product?: boolean; answered?: boolean } | null;
+  asking: { to: string; question: string; options?: AskOption[]; ts: number; unanswered?: string; product?: boolean; answered?: boolean } | null;
   // dispute: the builder's open factory_dispute of a criterion the latest verdict failed (it stays working, its turns
   // not judged meanwhile), for the human's factory.dispute; why and evidence: agents' text, untrusted.
   dispute: { criterion: string; text: string; why: string; evidence: string; ts: number; product?: boolean } | null;
@@ -1324,8 +1330,9 @@ export interface Methods {
   "factory.result": [{ token: string; text: string }, {}];
   // The MCP server's factory_ask, token as tracker.call's: only a working item's builder chat, one open at a time, at
   // most MAX_ASKS an attempt, question 1 to MAX_ASK characters. to: a role of [roles], else (or "human") the human.
+  // options: up to MAX_ASK_OPTIONS, label 1 to 80 characters, description up to 300.
   // The answer comes as the builder's next message, once its turn is over.
-  "factory.ask": [{ token: string; to: string; question: string }, {}];
+  "factory.ask": [{ token: string; to: string; question: string; options?: AskOption[] }, {}];
   // The MCP server's factory_answer, token as tracker.call's: only the asked role's chat of that item, while its
   // question is open; text untrusted, stored redacted, sent to the builder framed as the role's.
   "factory.role_answer": [{ token: string; text: string }, {}];

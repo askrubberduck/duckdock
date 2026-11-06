@@ -168,7 +168,7 @@ export function neverKey(a: { tool: string; input: any; mcp?: true }): string | 
 
 export function decisionReply(d: ApprovalDecision, legacy: boolean, mcp?: boolean): unknown {
   if (mcp) return { action: d === "deny" || d === "never" ? "decline" : "accept", content: null, _meta: d === "always" ? { persist: "session" } : null };
-  if (legacy) return { decision: d === "allow" ? "approved" : d === "always" ? "approved_for_session" : { denied: { rejection: "Denied by user" } } };
+  if (legacy) return { decision: d === "allow" ? "approved" : d === "always" ? "approved_for_session" : { denied: { rejection: "Denied by the human" } } };
   return { decision: d === "allow" ? "accept" : d === "always" ? "acceptForSession" : "decline" };
 }
 

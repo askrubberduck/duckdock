@@ -118,7 +118,7 @@ test("import: a claude session through the SDK: its chain (no rewound branch), i
   const h = await c.call<Session>("session.handoff", { session: s.id, agent: "codex", permission: "bypass" });
   await waitStatus(c, h.id, "idle");
   const text = ((await c.call<SessionEvent[]>("session.events", { session: h.id, since: 0 }))[0] as any).text as string;
-  const order = ["USER: list files", "--- turn 1 ---", "[tool Bash] ls", "  -> ok: README.md", "ASSISTANT: One file.", "--- turn 1 end ---", "USER: /rename Стенд 1", "USER: more"];
+  const order = ["HUMAN: list files", "--- turn 1 ---", "[tool Bash] ls", "  -> ok: README.md", "ASSISTANT: One file.", "--- turn 1 end ---", "HUMAN: /rename Стенд 1", "HUMAN: more"];
   const at = order.map((x) => text.indexOf(x));
   expect(at.every((i) => i >= 0)).toBe(true);
   expect(at).toEqual([...at].sort((a, b) => a - b));

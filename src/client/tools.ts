@@ -26,10 +26,12 @@ export const toolArg = (name: string, input: unknown) =>
     : summary(input);
 
 // A factory builder's factory_ask call (claude's mcp__duckdock__ name, codex's duckdock.): whom it asks, and what (the
-// agent's text: untrusted).
+// agent's text: untrusted), its options too.
 export const lineAskOf = (name: string, input: unknown) => {
-  const x = /^(mcp__duckdock__|duckdock\.)factory_ask$/.test(name) && input && typeof input === "object" ? input as { to?: unknown; question?: unknown } : undefined;
-  return x && typeof x.question === "string" ? { to: typeof x.to === "string" ? x.to : "human", question: x.question } : undefined;
+  const x = /^(mcp__duckdock__|duckdock\.)factory_ask$/.test(name) && input && typeof input === "object" ? input as { to?: unknown; question?: unknown; options?: unknown } : undefined;
+  const options = Array.isArray(x?.options) ? (x.options as { label?: unknown; description?: unknown }[]).filter((o) => typeof o?.label === "string")
+    .map((o) => ({ label: o.label as string, ...(typeof o.description === "string" && { description: o.description }) })) : [];
+  return x && typeof x.question === "string" ? { to: typeof x.to === "string" ? x.to : "human", question: x.question, ...(options.length && { options }) } : undefined;
 };
 // An inspector's factory_verdict call: each criterion's id, pass and evidence, and its notes (the agent's: untrusted).
 export const verdictCallOf = (name: string, input: unknown) => {

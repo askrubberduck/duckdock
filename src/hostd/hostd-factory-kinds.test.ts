@@ -83,7 +83,7 @@ test("1: a research item's factory_result is inspected and delivered (no PR, no 
   // the work is done: it holds no wip place (wip 1), ENG-2 starts beside it
   await c2.call("factory.enqueue", { project: p.id, key: "ENG-2" });
   await until(async () => (await c2.call<{ items: FactoryItem[] }>("factory.list", {})).items.find((x) => x.key === "ENG-2")?.state === "working" || null, 10_000, "ENG-2 working");
-  expect(await c2.call<FactoryItem>("factory.accept", { project: p.id, key: "eng-1", verdict: "accept" })).toMatchObject({ state: "accepted", result: DOC, reason: "by the user" });
+  expect(await c2.call<FactoryItem>("factory.accept", { project: p.id, key: "eng-1", verdict: "accept" })).toMatchObject({ state: "accepted", result: DOC, reason: "by the human" });
   const { log } = await c2.call<{ log: { key: string; to: string }[] }>("factory.list", {});
   expect(log.filter((l) => l.key === "ENG-1").map((l) => l.to)).toEqual(["proposed", "queued", "working", "claimed", "inspecting", "delivered", "accepted"]);
   expect(ghCalls().filter((l) => l.startsWith("pr "))).toEqual([]);
@@ -148,7 +148,7 @@ test("4: reject sends it back to the same chat with the note, as an attempt; pas
   await end(2);
   await judge(2);
   await reach("ENG-1", "delivered");
-  expect(await accept("reject")).toMatchObject({ state: "waiting-human", reason: "rejected by the user", attempts: 2 });
+  expect(await accept("reject")).toMatchObject({ state: "waiting-human", reason: "rejected by the human", attempts: 2 });
   expect(a.sends).toHaveLength(3);
   const [m] = await c.call<FactoryMetrics[]>("factory.metrics", { project: p.id });
   expect(m!.kinds).toEqual([{ kind: "research", accepted: 0, rejected: 2, escaped: 0, usdPerAccepted: null }]);
