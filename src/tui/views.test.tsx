@@ -5,7 +5,7 @@ import { useRenderer } from "@opentui/react";
 import { act, useMemo, useState } from "react";
 import { VERSION, type AdapterEvent, type AgentEvent, type Project, type Session, type SessionEvent, type Workspace } from "../protocol.ts";
 import { report, state } from "../client/store.ts";
-import { C, Click, Entry, Omitted, RemoteLine, tree, useLinkClick, wsRows } from "./views.tsx";
+import { C, cardsBefore, Click, Entry, Omitted, RemoteLine, tree, useLinkClick, wsRows } from "./views.tsx";
 import { useCleared } from "../client/cleared.ts";
 import { fmtTime } from "../client/look.ts";
 import { tn } from "../i18n/index.ts";
@@ -503,4 +503,13 @@ test("not the user's words: the factory's message, a delivered one by its sender
   expect(f).toContain("↗ to chat Other");
   expect(f).toContain("is build/ needed?");
   expect(f).not.toContain("session_message");
+});
+
+test("a lane card between a turn's opening message and its turn_start goes after the message (DD-78)", () => {
+  const es = ([{ type: "user", text: "go" }, { type: "turn_start", turn: 1 }, { type: "assistant_text", text: "done" }] as AgentEvent[])
+    .map((e, i) => ({ ...e, session: "s", seq: i + 1, ts: 1000 * (i + 1) }) as SessionEvent);
+  const nodes = tree(es), cards = [{ ts: 1500 }];
+  expect(nodes.map((n) => n.e.type)).toEqual(["user", "turn_start", "assistant_text"]);
+  expect(nodes.map((_, j) => cardsBefore(cards, nodes, j).length)).toEqual([0, 1, 0]);
+  expect(cardsBefore(cards, nodes, nodes.length)).toEqual([]);
 });

@@ -323,6 +323,10 @@ export function tree(es: SessionEvent[]): Node[] {
   }
   return top;
 }
+// The lane cards shown before top node j (j = nodes.length: after the last), by time: a card between a turn's
+// opening message and its turn_start goes after the message, as the message is a node of its own.
+export const cardsBefore = <T extends { ts: number }>(cards: T[], nodes: Node[], j: number) =>
+  cards.filter((c) => (j === nodes.length || c.ts < nodes[j]!.e.ts) && (!j || c.ts >= nodes[j - 1]!.e.ts));
 // A plain left click on a link (OpenTUI's markdown marks bare URLs and [label](url)) hands go its whole URL, even
 // wrapped or cut: the press notes the cell and its link, any drag (it selects) forgets them, and the release on
 // that cell opens the link only if it is still the one pressed. The link under the pointer is drawn bright.
