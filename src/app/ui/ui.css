@@ -112,6 +112,12 @@ code { font-family: var(--font-mono); }
 .dot.released { background: none; border: 1.5px dashed var(--c); }
 .dot.none { visibility: hidden; }
 .dot.pulse { animation: pulse 1.2s ease-in-out infinite; }
+/* A project file's trust (settings.tsx TrustIcon): a shield in its role; with no file an empty slot of the same width. */
+.trust { --c: var(--fg-faint); display: inline-grid; place-items: center; flex: none; width: 16px; height: 16px; color: var(--c); }
+.trust.ok { --c: var(--ok); } .trust.warn { --c: var(--warn); } .trust.err { --c: var(--err); }
+.trust .icon { width: 13px; height: 13px; }
+button.x.trust { min-width: 16px; min-height: 16px; padding: 0; color: var(--c); }
+button.x.trust:hover:not(:disabled) { color: var(--c); background-color: var(--hover); }
 
 .table { border-collapse: separate; border-spacing: 0; border: 1px solid var(--border); border-radius: var(--r-md); font-variant-numeric: tabular-nums; }
 .table th { text-align: left; font: 500 var(--text-2xs)/var(--lh-2xs) var(--font-mono); text-transform: lowercase; color: var(--fg-muted); background: var(--surface-1); }
