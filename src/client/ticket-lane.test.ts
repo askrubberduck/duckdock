@@ -3,7 +3,7 @@ import type { FactoryItem, FactoryLog, FactoryReview, FactoryVerdict, Session } 
 import { cardsOf, chatLane, hasPr, needOf, opens, taskOf } from "./ticket-lane.ts";
 
 const item = (o: Partial<FactoryItem> = {}): FactoryItem => ({
-  project: "p1", key: "DD-29", state: "working", kind: "code", result: null, prompt: "DD-29: Flakes under load\n\nFix them.\n\n## Acceptance criteria\n- two runs green\n- no timeout above 5 s",
+  project: "p1", key: "DD-29", state: "working", kind: "code", result: null, tickets: false, prompt: "DD-29: Flakes under load\n\nFix them.\n\n## Acceptance criteria\n- two runs green\n- no timeout above 5 s",
   attempts: 0, turns: 0, costUsd: 0, workspace: "w1", session: "s2", inspector: null, reason: null, watch: null, ask: null, waitUntil: null, asking: null, dispute: null,
   heldUntil: null, run: 2, source: "human", spawnedFrom: null, parent: null, url: null, blockedBy: [], blocked: false, acceptor: "human", acceptedBy: null, report: false, maxUsd: null, maxTurns: null,
   createdAt: 100, updatedAt: 100, ...o,

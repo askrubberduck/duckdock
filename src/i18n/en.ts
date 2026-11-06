@@ -1662,6 +1662,7 @@ export const en = {
   "factory.state.deferred": "deferred",
   "factory.state.delivered": "delivered",
   "factory.state.accepted": "accepted",
+  "factory.state.filed": "filed",
   "factory.kind": "Kind",
   "factory.kind.code": "code",
   "factory.kind.research": "research",

@@ -26,7 +26,7 @@ export const log: FactoryLog[] = [
 ];
 
 export const item = (o: Partial<FactoryItem> = {}): FactoryItem => ({
-  project: "p1", key: "DD-29", state: "working", kind: "code", result: null, prompt: `DD-29: Flakes under load\n\n${view.body}`, attempts: 1, turns: 12, costUsd: 1.3,
+  project: "p1", key: "DD-29", state: "working", kind: "code", result: null, tickets: false, prompt: `DD-29: Flakes under load\n\n${view.body}`, attempts: 1, turns: 12, costUsd: 1.3,
   workspace: null, session: null, inspector: null, reason: null, watch: null, ask: null, waitUntil: null, dispute: null, heldUntil: null, run: 2,
   verdict: { run: 2, round: 1, sha: "a1b2c3d", pass: false, ts: T0 + 90 * 60_000, notes: "", criteria: [
     { id: "c1", text: "[ ] Two consecutive full runs green", pass: true, evidence: "two logs" },

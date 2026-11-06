@@ -20,7 +20,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AGENTS, DECIDE_KEY, DECIDE_QUESTIONS, DECIDE_VERDICTS, FACTORY_DECIDE, type DecideQuestion, FACTORY_DEFAULTS as DEFAULTS, FACTORY_JUDGMENTS, FACTORY_KINDS, FACTORY_PROTECTED, FACTORY_REVISE, FACTORY_ROUTE, FACTORY_WATCH, MAX_ASK, MAX_ASKS, MAX_FACTORY_RESULT, MAX_LESSON, MAX_LESSONS, type AgentKind, type FactoryLesson, type FactoryAcceptor, type FactoryKindSettings, type FactoryRoute, type FactoryAdmission, type FactoryDecision, type FactoryReady, type FactoryRole, type FactoryKind, type FactoryMerge, type FactoryRelease, type FactoryCriterion, type FactoryItem, type FactoryMetrics, type FactorySubject, type FactoryVerdict, type FactorySettings, type FactoryState, type Params, type Result, type Session, type SessionEvent, type FactoryWatchEval, type TicketDraft, type FactoryReview } from "../protocol.ts";
 import { wilson } from "../stats.ts";
-import { acceptanceOf, blockerCleared, draftOf, kindOfBody, readyRowOf, type Ticket, type TicketList, type TicketView } from "../tickets.ts";
+import { acceptanceOf, blockerCleared, draftOf, drafts, kindOfBody, readyRowOf, type Ticket, type TicketList, type TicketView } from "../tickets.ts";
 import { type Db, titleOf } from "./db.ts";
 import { ask, askerOf, backendOf, decide as watchAsk, UNCLEAR, word, type Question } from "./decide.ts";
 import { checkList, gh, prOpenReview, prReviews } from "./gh.ts";
@@ -34,7 +34,8 @@ import type { Settings } from "./settings.ts";
 const MOVES: Record<FactoryState, FactoryState[]> = {
   proposed: ["queued", "deferred", "dropped"],
   deferred: ["queued", "dropped", "proposed"], // proposed: the human's go on it, its ticket not ready
-  queued: ["working", "waiting-human", "dropped"], // dropped: a product's go revised to kill before it starts
+  queued: ["working", "waiting-human", "dropped", "filed"], // dropped: a product's go revised to kill before it starts; filed: a batch of tickets
+  filed: [],
   working: ["claimed", "waiting-human"],
   claimed: ["inspecting", "pr", "delivered", "waiting-human"],
   inspecting: ["pr", "delivered", "working", "waiting-human"],
@@ -49,8 +50,8 @@ const MOVES: Record<FactoryState, FactoryState[]> = {
   dropped: ["queued"], // a product's kill revised to go (factory.revise)
 };
 // Off the line: the key is free for a new run.
-const DONE = new Set<FactoryState>(["merged", "kept", "escaped", "closed", "dropped", "accepted"]);
-const ENDS = ["kept", "escaped", "closed", "dropped", "accepted"] as const;
+const DONE = new Set<FactoryState>(["merged", "kept", "escaped", "closed", "dropped", "accepted", "filed"]);
+const ENDS = ["kept", "escaped", "closed", "dropped", "accepted", "filed"] as const;
 // Off the line without landing: a blocker in one clears only by its ticket done in the tracker.
 const DEAD = new Set<string>(["escaped", "closed", "dropped"]);
 const LIMIT = /^\d+ turns$|^over \$|turns without a file change$/; // overOf's reasons
@@ -104,7 +105,7 @@ const costOf = (e: Extract<SessionEvent, { type: "turn_end" }>) =>
 
 type Row = Record<string, any>;
 const toItem = (r: Row, verdict?: FactoryVerdict, result: string | null = null): FactoryItem => ({
-  project: r.project, key: r.key, state: r.state, kind: r.kind, result, prompt: r.prompt, url: r.url ?? null, attempts: r.attempts, turns: r.turns, costUsd: r.cost_usd,
+  project: r.project, key: r.key, state: r.state, kind: r.kind, result, prompt: r.prompt, url: r.url ?? null, tickets: !!r.tickets, attempts: r.attempts, turns: r.turns, costUsd: r.cost_usd,
   workspace: r.workspace, session: r.session, inspector: r.inspector ?? null, ...(verdict && { verdict }), reason: r.reason, run: r.run,
   watch: r.watch ?? null, ask: r.ask ? JSON.parse(r.ask) : null, asking: r.asking ? JSON.parse(r.asking) : null, dispute: r.dispute ? JSON.parse(r.dispute) : null, waitUntil: r.wait_until ?? null, heldUntil: r.held_until ?? null,
   sha: r.sha ?? null, signed: r.signed ?? null, mergeWait: r.merge_wait ?? null, releaseWait: r.release_wait ?? null,
@@ -214,6 +215,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
   // parent: FactoryItem's. seen_at: a proposed ticket's updatedAt as the gate last read it (a change: its facts again).
   // signed: the sha the human accepted for its merge (a resolve to pr, factory.accept on a pr item). merge_wait,
   // release_wait: what its merge, its release waits for by [factory.merge], [factory.release] (mergeWait, cut), as shown.
+  // tickets: a builder's batch of TicketDrafts (JSON, factory.propose's items), filed on its go (file), never run.
   const cols = (raw.query("PRAGMA table_info(factory_items)").all() as Row[]).map((c) => c.name);
   for (const [c, d] of [["sha", "TEXT"], ["inspector", "TEXT"], ["round", "INTEGER NOT NULL DEFAULT 0"], ["dirty", "INTEGER"], ["base", "TEXT"],
     ["criteria", "TEXT"], ["inspect_sent", "INTEGER NOT NULL DEFAULT 0"], ["inspect_turns", "INTEGER NOT NULL DEFAULT 0"], ["comment", "TEXT"],
@@ -222,7 +224,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     ["asking", "TEXT"], ["answer", "TEXT"], ["roles", "TEXT"], ["role_sent", "INTEGER NOT NULL DEFAULT 0"], ["role_turns", "INTEGER NOT NULL DEFAULT 0"], ["asks", "INTEGER NOT NULL DEFAULT 0"], ["asks_attempt", "INTEGER NOT NULL DEFAULT 0"],
     ["dispute", "TEXT"], ["disputes", "INTEGER NOT NULL DEFAULT 0"], ["dropped_criteria", "TEXT"], ["lowered", "INTEGER NOT NULL DEFAULT 0"], ["accepted_by", "TEXT"], ["report", "INTEGER NOT NULL DEFAULT 0"], ["lessons", "TEXT"],
     ["done", "TEXT NOT NULL DEFAULT 'commits'"], ["builder_agent", "TEXT"], ["builder_model", "TEXT"],
-    ["builder_asked", "TEXT"], ["pick_agent", "TEXT"], ["pick_model", "TEXT"], ["check_out", "TEXT"], ["release", "TEXT"], ["url", "TEXT"], ["acceptance", "TEXT"], ["ticket_at", "TEXT"], ["spec", "TEXT"], ["desc", "TEXT"], ["gate_by", "TEXT"], ["parent", "TEXT"], ["seen_at", "TEXT"], ["signed", "TEXT"], ["merge_wait", "TEXT"], ["release_wait", "TEXT"]] as const) if (!cols.includes(c)) raw.run(`ALTER TABLE factory_items ADD COLUMN ${c} ${d}`);
+    ["builder_asked", "TEXT"], ["pick_agent", "TEXT"], ["pick_model", "TEXT"], ["check_out", "TEXT"], ["release", "TEXT"], ["url", "TEXT"], ["acceptance", "TEXT"], ["ticket_at", "TEXT"], ["spec", "TEXT"], ["desc", "TEXT"], ["gate_by", "TEXT"], ["parent", "TEXT"], ["seen_at", "TEXT"], ["signed", "TEXT"], ["merge_wait", "TEXT"], ["release_wait", "TEXT"], ["tickets", "TEXT"]] as const) if (!cols.includes(c)) raw.run(`ALTER TABLE factory_items ADD COLUMN ${c} ${d}`);
   // A key enqueued again replaces its row: the run it held is kept here, for metrics, and one still merged is held
   // here (state, reason: its landed SHA, and the window's columns, as factory_items').
   raw.run(`CREATE TABLE IF NOT EXISTS factory_runs (project TEXT NOT NULL, key TEXT NOT NULL, run INTEGER NOT NULL, state TEXT NOT NULL, spent REAL NOT NULL,
@@ -1584,8 +1586,20 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     const c = config(r.project);
     if (!c || halted(r.project)) return;
     if (must(r.project, r.key).file === 2) {
+      if (r.tickets) return (move(r, "dropped", INTERRUPTED, { file: 0 }), setTimeout(tick));
       log(r, r.state, r.state, INTERRUPTED);
       return (set(r, { file: 0, reason: INTERRUPTED }), setTimeout(tick));
+    }
+    if (r.tickets) { // a batch: filed as proposed, the item then filed (or dropped), never on the line
+      set(r, { file: 2 });
+      const ds = JSON.parse(r.tickets) as TicketDraft[];
+      const out = c.tracker === false ? null : await fileTicket(r.project, ds).catch((e) => ({ created: [], error: String((e as Error)?.message ?? e) }));
+      const now = get(r.project, r.key);
+      if (down || !now || now.run !== r.run || now.state !== "queued") return;
+      const n = out?.created.length ?? 0, keys = out?.created.map((x) => x.key).join(", ") || "none";
+      if (out && !out.error && n === ds.length) move(now, "filed", `filed ${keys}`, { file: 0 });
+      else move(now, "dropped", `tracker: ${out?.error ?? (out ? `filed ${n} of ${ds.length}` : "none here")}; filed: ${keys}`, { file: 0 });
+      return void setTimeout(tick);
     }
     if (c.tracker !== false) set(r, { file: 2 });
     // The ticket is its spec from now on (fresh): its kind's line and its text as proposed, its blockers its links.
@@ -2141,7 +2155,9 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     const ks = [...new Set((v as string[]).map((x) => x.toUpperCase()))];
     if (ks.includes(key)) throw new Error(`${key} cannot wait for itself`);
     for (const k of ks) {
-      if (get(project, k)) continue;
+      const b = get(project, k);
+      if (b?.tickets) throw new Error(`blocker ${k} is a batch of tickets: it never lands, so nothing can wait for it`);
+      if (b) continue;
       const t = await ticketOf(project, k).catch((e) => Promise.reject(new Error(`blocker ${k}: ${(e as Error)?.message ?? e}`)));
       if (!t) throw new Error(`blocker ${k} is neither on the line nor in the tracker`);
     }
@@ -2238,6 +2254,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     if (p.blockedBy !== undefined && p.verdict !== "go") throw new Error(`blockedBy goes with go, not ${p.verdict}`);
     const blockers = await blockersOf(p.project, typeof p.key === "string" ? p.key.toUpperCase() : "", p.blockedBy);
     const r = must(p.project, typeof p.key === "string" ? p.key.toUpperCase() : "");
+    if (r.tickets && (p.kind !== undefined || p.blockedBy !== undefined || p.verdict === "research")) throw new Error(`${r.key} is a batch of tickets, filed on go and never run: no kind, blockers or research`);
     if (p.note !== undefined && typeof p.note !== "string") throw new Error("note must be a string");
     const note = p.note?.trim() || null, agent = by !== "the user", said = note && (agent ? gist(note) : note);
     if (r.state !== "proposed" && r.state !== "deferred" && !(revising && r.state === (p.verdict === "go" ? "dropped" : "queued"))) throw new Error(`${r.key} is ${r.state}; only a proposed or deferred item is at the gate`);
@@ -2496,11 +2513,11 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
           .map((r) => [`${r.key}\n${r.run}`, r]));
         // Moves only, for what a state count says: a note (from = to: a watch, a provider wait, a held check) is none.
         // A proposal is a run from its go on (queued): before it, it never was on the line.
-        // A run's outcomes by its kind: code's below, a document kind's in kinds.
+        // A run's outcomes by its kind: code's below, a document kind's in kinds. A batch of tickets is no run.
         const runsOf = [...runs].flatMap(([k, ls]) => {
           const moves = ls.filter((l) => l.from_state !== l.to_state), go = moves[0]?.to_state === "proposed" ? moves.findIndex((l) => l.to_state === "queued") : 0;
           const real = moves.slice(go);
-          return go < 0 ? [] : [{ k, ls, real, kind: (rows.get(k)?.kind ?? "code") as FactoryKind, doc: rows.get(k)?.done === "document", end: real.findLast((l) => (ENDS as readonly string[]).includes(l.to_state)) }];
+          return go < 0 || rows.get(k)?.tickets ? [] : [{ k, ls, real, kind: (rows.get(k)?.kind ?? "code") as FactoryKind, doc: rows.get(k)?.done === "document", end: real.findLast((l) => (ENDS as readonly string[]).includes(l.to_state)) }];
         });
         const all = runsOf.filter((x) => !x.doc);
         const ended = all.filter((x) => x.end && x.end.ts >= since), n = (s: string) => ended.filter((x) => x.end!.to_state === s);
@@ -2549,10 +2566,18 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     },
     route: (p: Params<"factory.route">): FactoryRoute[] => (p.project === undefined ? db.projects().map((x) => x.id) : [p.project]).map(routeOf),
     // A builder's task for the gate: only a working item's own chat, at most PROPOSALS a run (counted from the log). The
-    // text is untrusted: stored to be read, never acted on before a go. Then the owner's rules (autopass).
+    // text is untrusted: stored to be read, never acted on before a go. Then the owner's rules (autopass). items: the
+    // builder's ticket_create, checked as tracker.call's create is; its prompt their list, as the gate shows it.
     propose(p: Params<"factory.propose">): Result<"factory.propose"> {
       const from = bySession(sessions.caller(p.token));
       if (!from) throw new Error("factory_propose: this chat builds no item now");
+      const items = p.items === undefined ? null : drafts(p.items);
+      if (items && config(from.project)?.tracker === false) throw new Error("ticket_create: this project's line files no tickets (tracker = false)");
+      if (items) {
+        const meta = (x: TicketDraft) => [x.epic && "epic", x.parent && `parent ${x.parent}`, x.blockedBy?.length && `blocked by ${x.blockedBy.join(", ")}`, x.relates?.length && `relates to ${x.relates.join(", ")}`].filter(Boolean).join("; ");
+        p = { ...p, title: `Tickets: ${items[0]!.title.replace(/\s+/g, " ")}${items.length > 1 ? ` (+${items.length - 1})` : ""}`.slice(0, 200), kind: undefined,
+          prompt: items.map((x) => `- ${x.ref}: ${x.title}${meta(x) ? ` (${meta(x)})` : ""}${x.body.trim() ? `\n${x.body.trim().split("\n").map((l) => `  ${l}`).join("\n")}` : ""}`).join("\n") };
+      }
       if (typeof p.title !== "string" || !p.title.trim() || p.title.includes("\n") || p.title.length > 200) throw new Error("factory_propose: title must be one line of 1 to 200 characters");
       if (typeof p.prompt !== "string" || !p.prompt.trim() || p.prompt.length > 30_000) throw new Error("factory_propose: prompt must be 1 to 30000 characters");
       const by = `from ${from.key} run ${from.run}`;
@@ -2564,8 +2589,8 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       if (same) throw new Error(`factory_propose: the same task is ${same.key} (${same.state})`);
       const key = raw.transaction(() => { // one write: the run's count of proposals (the log row) never misses an item
         const key = fpKey(from.project), now = Date.now();
-        raw.query("INSERT INTO factory_items (project, key, state, prompt, run, source, spawned_from, kind, done, created_at, updated_at) VALUES (?, ?, 'proposed', ?, 1, 'agent', ?, ?, ?, ?, ?)")
-          .run(from.project, key, prompt, from.key, kind.kind, kind.done, now, now);
+        raw.query("INSERT INTO factory_items (project, key, state, prompt, run, source, spawned_from, kind, done, tickets, created_at, updated_at) VALUES (?, ?, 'proposed', ?, 1, 'agent', ?, ?, ?, ?, ?, ?)")
+          .run(from.project, key, prompt, from.key, kind.kind, kind.done, items && JSON.stringify(items), now, now);
         log({ project: from.project, key, run: 1 }, null, "proposed", by);
         return key;
       })();

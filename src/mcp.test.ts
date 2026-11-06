@@ -30,8 +30,8 @@ afterAll(async () => {
 });
 
 // The shim as an agent runs it, with the env hostd gives it.
-function shim(write: boolean, tickets = true) {
-  const p = Bun.spawn(["bun", MAIN, "mcp"], { env: { ...process.env, DUCKDOCK_HOME: home, DUCKDOCK_MCP_TOKEN: "tok", ...(tickets && { DUCKDOCK_MCP_TICKETS: "1" }), ...(write && { DUCKDOCK_MCP_WRITE: "1" }) }, stdin: "pipe", stdout: "pipe" });
+function shim(write: boolean, tickets = true, env: Record<string, string> = {}) {
+  const p = Bun.spawn(["bun", MAIN, "mcp"], { env: { ...process.env, DUCKDOCK_HOME: home, DUCKDOCK_MCP_TOKEN: "tok", ...(tickets && { DUCKDOCK_MCP_TICKETS: "1" }), ...(write && { DUCKDOCK_MCP_WRITE: "1" }), ...env }, stdin: "pipe", stdout: "pipe" });
   const reader = p.stdout.getReader();
   let buf = "", id = 0;
   const next = async (): Promise<any> => {
@@ -100,6 +100,18 @@ test("tools/call goes to hostd as tracker.call with the chat's token; errors com
   expect(calls.at(-1).params).toEqual({ token: "tok", op: "create", args: { items } });
   expect((await s.req("tools/call", { name: "ticket_comment", arguments: { key: "ENG-1", text: "hi" } })).result).toEqual({ content: [{ type: "text", text: "no duckdock client with trackers connected" }], isError: true });
   expect(calls.at(-1).params).toEqual({ token: "tok", op: "comment", args: { key: "ENG-1", text: "hi" } });
+  await s.close();
+});
+
+test("a builder's ticket_create goes to the gate as factory.propose with its items; its other ticket writes stay tracker.call", async () => {
+  const s = shim(true, true, { DUCKDOCK_MCP_BUILDER: "1" });
+  expect((await s.req("tools/list")).result.tools.find((t: any) => t.name === "ticket_create").description).toContain("goes to the factory gate as one proposal");
+  answer = (p) => (p.items ? { result: { key: "FP-4" } } : { result: { state: "Done" } });
+  const items = [{ ref: "e", title: "Epic", body: "", epic: true }, { ref: "a", title: "A", body: "", parent: "e" }];
+  expect((await s.req("tools/call", { name: "ticket_create", arguments: { items } })).result.content[0].text).toBe("Proposed as FP-4; its tickets are filed on the gate's go.");
+  expect(calls.at(-1)).toMatchObject({ method: "factory.propose", params: { token: "tok", items } });
+  await s.req("tools/call", { name: "ticket_move", arguments: { state: "done" } });
+  expect(calls.at(-1)).toMatchObject({ method: "tracker.call", params: { op: "move" } });
   await s.close();
 });
 
