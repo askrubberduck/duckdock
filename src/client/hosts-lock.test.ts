@@ -55,13 +55,14 @@ test("sshKeys: ~/.ssh's private keys; those whose .pub ssh-agent holds marked", 
 // The real ssh-agent, its own socket: a key loaded with no .pub beside it, and a passphrase one (its public half read
 // from the file, nothing asked).
 const agent = Bun.which("ssh-agent") && Bun.which("ssh-keygen") ? test : test.skip;
-agent("sshKeys: a key in the real ssh-agent is marked without its .pub, a passphrase one too", () => {
+agent("sshKeys: a key in the real ssh-agent is marked without its .pub: plain, passphrase, encrypted PEM", () => {
   const home = mkdtempSync(join(dir, "agent-")), ssh = join(home, ".ssh"), sock = join(home, "a.sock");
   Bun.spawnSync(["mkdir", "-p", ssh]);
   const gen = (n: string, pass: string) => {
     expect(Bun.spawnSync(["ssh-keygen", "-q", "-t", "ed25519", "-N", pass, "-C", n, "-f", join(ssh, n)]).exitCode).toBe(0);
   };
   gen("plain", ""), gen("locked", "secret"), gen("other", "");
+  expect(Bun.spawnSync(["ssh-keygen", "-q", "-t", "rsa", "-b", "2048", "-m", "PEM", "-N", "secret", "-f", join(ssh, "pem_rsa")]).exitCode).toBe(0); // its public half encrypted too
   const a = Bun.spawn(["ssh-agent", "-D", "-a", sock], { stdout: "ignore", stderr: "ignore" });
   try {
     for (let i = 0; i < 100 && !existsSync(sock); i++) Bun.sleepSync(20);
@@ -70,10 +71,10 @@ agent("sshKeys: a key in the real ssh-agent is marked without its .pub, a passph
     // the locked key into the agent by its public half alone is impossible; load it with the passphrase via SSH_ASKPASS
     const ask = join(home, "ask");
     writeFileSync(ask, "#!/bin/sh\necho secret\n", { mode: 0o755 });
-    expect(Bun.spawnSync(["ssh-add", join(ssh, "locked")], { env: { ...process.env, ...env, SSH_ASKPASS: ask, SSH_ASKPASS_REQUIRE: "force", DISPLAY: "x" }, stdin: "ignore" }).exitCode).toBe(0);
-    for (const n of ["plain", "locked", "other"]) rmSync(join(ssh, `${n}.pub`));
+    for (const n of ["locked", "pem_rsa"]) expect(Bun.spawnSync(["ssh-add", join(ssh, n)], { env: { ...process.env, ...env, SSH_ASKPASS: ask, SSH_ASKPASS_REQUIRE: "force", DISPLAY: "x" }, stdin: "ignore" }).exitCode).toBe(0);
+    for (const n of ["plain", "locked", "other", "pem_rsa"]) rmSync(join(ssh, `${n}.pub`));
     expect(inBun(`console.log(JSON.stringify(await d.sshKeys()))`, env)).toEqual([
-      { path: "~/.ssh/locked", agent: true }, { path: "~/.ssh/other", agent: false }, { path: "~/.ssh/plain", agent: true },
+      { path: "~/.ssh/locked", agent: true }, { path: "~/.ssh/other", agent: false }, { path: "~/.ssh/pem_rsa", agent: true }, { path: "~/.ssh/plain", agent: true },
     ]);
   } finally {
     a.kill();

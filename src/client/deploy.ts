@@ -190,10 +190,16 @@ export function opensshPublic(text: string) {
 }
 // The key menu's private keys: ~/.ssh's files a PEM/OpenSSH private key header opens, as ~/.ssh/<name>. agent: its
 // public key is one `ssh-add -L` lists; read from its .pub, else the OpenSSH file itself, else (an unencrypted PEM)
-// `ssh-keygen -y` with an empty passphrase, which fails rather than asks.
+// `ssh-keygen -y` with an empty passphrase, which fails rather than asks. An encrypted PEM key hides its public half
+// too, but ssh-add names it by the path it was loaded from (PEM has no comment): that path in a listed key's comment.
+// ponytail: a key loaded by a relative path (`ssh-add k`) has that alone and goes unmarked.
 export async function sshKeys(): Promise<SshKey[]> {
   const dir = join(homedir(), ".ssh");
-  const loaded = runFile(["ssh-add", "-L"], { timeoutMs: 5_000 }).then((r) => new Set(r.code === 0 ? r.stdout.split("\n").map((l) => l.split(/\s+/)[1]).filter(Boolean) : []), () => new Set<string>());
+  // each listed key's base64 and its comment
+  const loaded = runFile(["ssh-add", "-L"], { timeoutMs: 5_000 }).then((r) => new Set(r.code === 0 ? r.stdout.split("\n").flatMap((l) => {
+    const [, key, ...comment] = l.trim().split(/\s+/);
+    return [key, comment.join(" ")];
+  }).filter(Boolean) : []), () => new Set<string>());
   const names = await readdir(dir).catch(() => [] as string[]);
   const keys = await Promise.all(names.sort().map(async (n) => {
     const p = join(dir, n);
@@ -202,7 +208,8 @@ export async function sshKeys(): Promise<SshKey[]> {
     if (!/^-----BEGIN [A-Z ]*PRIVATE KEY-----/.test(text)) return [];
     const pub = (await readFile(`${p}.pub`, "utf8").catch(() => "")).split(/\s+/)[1] || opensshPublic(text)
       || (await runFile(["ssh-keygen", "-y", "-P", "", "-f", p], { timeoutMs: 5_000 }).then((r) => (r.code === 0 ? r.stdout.split(/\s+/)[1] : ""), () => ""));
-    return [{ path: `~/.ssh/${n}`, agent: !!pub && (await loaded).has(pub) }];
+    const l = await loaded;
+    return [{ path: `~/.ssh/${n}`, agent: (!!pub && l.has(pub)) || l.has(p) || l.has(`~/.ssh/${n}`) }];
   }));
   return keys.flat();
 }
