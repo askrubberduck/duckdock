@@ -8,15 +8,17 @@ import { Component, createContext, memo, useContext, useEffect, useMemo, useRef,
 import { t } from "../i18n/index.ts";
 import { copy } from "./tauri.ts";
 import { IconButton } from "./ui/ui.tsx";
+import type { Overlay } from "./modals.tsx";
 import type { ShownView } from "./view.tsx";
 
 
 // How a clicked http(s) link opens; main.tsx swaps in its ask (Settings › Open links). host: the chat's (LinkHost),
 // which the link can go through.
-// view: a view's port shown inside the app (view.tsx; main.tsx swaps in its overlay), else opened as a link.
+// view: a view's port shown inside the app (view.tsx; main.tsx swaps in its overlay), else opened as a link; back: what
+// its close returns to (default: whatever it opened over).
 export const links = {
   open: (url: string, _host?: string) => void window.open(url, "_blank", "noopener"),
-  view: (v: ShownView): void => links.open(`http://localhost:${v.port}`, v.host),
+  view: (v: ShownView & { back?: Overlay }): void => links.open(`http://localhost:${v.port}`, v.host),
 };
 export const LinkHost = createContext<string | undefined>(undefined);
 const WEB = /^https?:/i;

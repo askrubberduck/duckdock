@@ -11,19 +11,24 @@ import { Empty, IconButton } from "./ui/ui.tsx";
 // Which view: at is view.open's and view.run's params besides its name; target, the item's key or the workspace's name.
 export type ViewAt = { workspace: string } | { project: string; key: string };
 export type ShownView = { host: string; port: number; name: string; target: string; at: ViewAt };
+// The overlay's key: another view opened over one starts its pane anew (its port, its forward).
+export const viewKey = (v: ShownView) => `view ${v.host} ${v.port} ${v.name} ${v.target}`;
 
-export function ViewPane({ client, v, close }: { client: Pick<Client, "call" | "forwardPort">; v: ShownView; close: () => void }) {
+export function ViewPane({ client, v, close }: { client: Pick<Client, "call" | "forwardPort" | "unforwardPort">; v: ShownView; close: () => void }) {
   const [port, setPort] = useState(v.port); // the host's; a rebuild may move it
   const [local, setLocal] = useState<number | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "building" | "failed">("loading");
   const [err, setErr] = useState("");
   const [n, setN] = useState(0); // a reload: the iframe anew
   const fail = (e: unknown) => (setErr(msg(e)), setState("failed"));
+  // Each forward a ref of serve's, given back on unmount or reload: after the next one is taken (a timer), so a reload
+  // keeps the forward up. A forward that failed holds none.
   useEffect(() => {
-    let live = true;
+    let live = true, id: number | undefined;
+    const release = (x?: number) => x !== undefined && void client.unforwardPort(v.host, port, x).catch(() => {});
     setLocal(null);
-    client.forwardPort(v.host, port).then((r) => live && setLocal(r.port), (e) => live && fail(e));
-    return () => void (live = false);
+    client.forwardPort(v.host, port).then((r) => (live ? ((id = r.id), setLocal(r.port)) : release(r.id)), (e) => live && fail(e));
+    return () => void ((live = false), setTimeout(() => release(id)));
   }, [v.host, port, n]); // a reload forwards again: serve reuses a forward that is up
   // Its own Esc (main.tsx's leaves it): back to what it opened over. An iframe with the focus keeps its keys.
   useEffect(() => {
@@ -44,7 +49,7 @@ export function ViewPane({ client, v, close }: { client: Pick<Client, "call" | "
         <span className={`fac-vtag ${tag === "ready" ? "ok" : tag === "failed" ? "err" : ""}`}>{t(`view.${tag}`)}</span>
         <span className="grow" />
         <button className="ghost sm" title={t("view.rebuildTip")} disabled={state === "building"} onClick={rebuild}>↻ {t("view.rebuildBtn")}</button>
-        <IconButton icon="refresh" label={t("view.reload")} disabled={!local || state === "building"} onClick={reload} />
+        <IconButton icon="refresh" label={t("view.reload")} disabled={state === "building" || (!local && state !== "failed")} onClick={reload} />
         <button className="sm" title={t("view.browserTip")} onClick={browser}>{t("view.browser")}</button>
         <IconButton icon="x" label={`${t("settings.close")} (esc)`} onClick={close} />
       </div>

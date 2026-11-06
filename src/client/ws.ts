@@ -197,8 +197,11 @@ export function createWsClient(url: string, remote?: { token: string; revoked: (
     openUrl(url: string, via: { pty?: number; host?: string } = {}): Promise<{ argv: string[] }> {
       return rpc({ op: "url.open", url, ...via });
     },
-    forwardPort(host: string, port: number): Promise<{ port: number }> {
+    forwardPort(host: string, port: number): Promise<{ port: number; id?: number }> {
       return rpc({ op: "url.forward", host, port });
+    },
+    unforwardPort(host: string, port: number, forward: number): Promise<unknown> {
+      return rpc({ op: "url.unforward", host, port, forward });
     },
     setLinks(links: Links): Promise<unknown> {
       return rpc({ op: "links.set", ...links });

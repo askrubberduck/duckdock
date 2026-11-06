@@ -393,6 +393,7 @@ async function startBrowse(key: string, host: string, url: string, browser: Host
   const port = freePort(), procs: Subprocess[] = [];
   log(`${host}: browse ${logUrl(url)} port=${port} profile=${browser.profile}`);
   const tunnel = Bun.spawn([...ssh(), "-N", "-D", `127.0.0.1:${port}`, "-o", "ExitOnForwardFailure=yes", host], { stdio: ["ignore", "ignore", "pipe"] });
+  const why = lastLine(tunnel.stderr);
   let closing: Promise<void> | undefined;
   const close = () => (closing ??= (async () => {
     if (browsing.get(key) === me) browsing.delete(key);
@@ -410,7 +411,7 @@ async function startBrowse(key: string, host: string, url: string, browser: Host
   for (const end = Date.now() + 15_000; ; await Bun.sleep(100)) {
     if (closing || Date.now() > end) {
       await close();
-      throw new Error(t("open.tunnelFailed", { host, error: (await new Response(tunnel.stderr).text()).trim().split("\n").at(-1) ?? "" }));
+      throw new Error(t("open.tunnelFailed", { host, error: await why }));
     }
     const up = await Bun.connect({ hostname: "127.0.0.1", port, socket: { data() {} } }).then((s) => (s.end(), true), () => false);
     if (up) break;
@@ -429,36 +430,76 @@ async function startBrowse(key: string, host: string, url: string, browser: Host
   void exitOf(procs[0]!).then(close);
 }
 
-// A host's port here (the app shows a view in an iframe of it): one ssh -L per host and port, kept while it is up and
-// registered as a login is, so a client exiting closes it. Resolves with the local port once it takes a connection. The
+// A host's port here (the app shows a view in an iframe of it): one ssh -L per host and port, shared by refs (each
+// hostForward one, given back by hostUnforward with its id) and closed when the last is; registered as a login is, so
+// a client exiting closes it too. Resolves with the local port once it takes a connection, and the forward's id. The
 // same number as the host's where free: a page may check its Host header (floorplan's serve answers 403 to another).
-const forwards = new Map<string, Promise<number>>();
-export function hostForward(host: string, port: number, log: (line: string) => void = () => {}) {
-  if (ending) return Promise.reject(new Error(t("login.ending")));
+// Keepalive as conn.ts's bridge: a forward dead after sleep exits, and the next open starts another.
+type Forward = { id: number; refs: number; up: Promise<number>; close(): Promise<void> };
+const forwards = new Map<string, Forward>();
+const claimed = new Set<number>(); // local ports picked by a forward still starting: another host's would see them free
+let forwardId = 0;
+const connects = (port: number) => Bun.connect({ hostname: "127.0.0.1", port, socket: { data() {} } }).then((s) => (s.end(), true), () => false);
+export async function hostForward(host: string, port: number, log: (line: string) => void = () => {}) {
+  if (ending) throw new Error(t("login.ending"));
   const key = `${host} ${port}`;
-  const up = forwards.get(key) ?? (async () => {
-    // ponytail: a taken port falls back to a free one, whose Host header such a page refuses; a Host-rewriting proxy if it bites
-    const at = await Bun.connect({ hostname: "127.0.0.1", port, socket: { data() {} } }).then((s) => (s.end(), freePort()), () => port);
-    if (ending) throw new Error(t("login.ending"));
-    log(`${host}: forward ${port} to ${at}`);
-    const tunnel = Bun.spawn([...ssh(), "-N", "-L", `127.0.0.1:${at}:127.0.0.1:${port}`, "-o", "ExitOnForwardFailure=yes", host], { stdio: ["ignore", "ignore", "pipe"] });
-    let closed = false;
-    const me = { close: async () => void (tunnel.kill(), await exitOf(tunnel)) };
-    logins.add(me);
-    void exitOf(tunnel).then(() => {
-      closed = true;
+  let f = forwards.get(key);
+  if (!f) {
+    let tunnel: Subprocess | undefined, closing: Promise<void> | undefined;
+    const me: Forward = { id: ++forwardId, refs: 0, up: null!, close: () => (closing ??= (async () => {
+      if (forwards.get(key) === me) forwards.delete(key);
+      tunnel?.kill();
+      if (tunnel) await exitOf(tunnel);
       logins.delete(me);
-      if (forwards.get(key) === up) forwards.delete(key);
-      log(`${host}: forward ${port} closed`);
-    });
-    for (const end = Date.now() + 15_000; ; await Bun.sleep(100)) {
-      if (closed || Date.now() > end) {
+    })()) };
+    me.up = (async () => {
+      // ponytail: a taken port falls back to a free one, whose Host header such a page refuses; a Host-rewriting proxy if it bites
+      let at = !claimed.has(port) && !(await connects(port)) ? port : freePort();
+      while (claimed.has(at)) at = freePort();
+      claimed.add(at);
+      try {
+        if (closing || ending) throw new Error(t("login.ending"));
+        log(`${host}: forward ${port} to ${at}`);
+        const p = (tunnel = Bun.spawn([...ssh(), "-N", "-L", `127.0.0.1:${at}:127.0.0.1:${port}`, "-o", "ExitOnForwardFailure=yes",
+          "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=2", host], { stdio: ["ignore", "ignore", "pipe"] }));
+        const why = lastLine(p.stderr);
+        let exited = false;
+        void exitOf(p).then(() => ((exited = true), log(`${host}: forward ${port} closed`), me.close()));
+        for (const end = Date.now() + 15_000; ; await Bun.sleep(100)) {
+          if (exited || closing || Date.now() > end) {
+            await me.close();
+            throw new Error(t("open.tunnelFailed", { host, error: await why }));
+          }
+          if (await connects(at)) return at;
+        }
+      } catch (e) {
         await me.close();
-        throw new Error(t("open.tunnelFailed", { host, error: (await new Response(tunnel.stderr).text()).trim().split("\n").at(-1) ?? "" }));
+        throw e;
+      } finally {
+        claimed.delete(at);
       }
-      if (await Bun.connect({ hostname: "127.0.0.1", port: at, socket: { data() {} } }).then((s) => (s.end(), true), () => false)) return at;
-    }
-  })();
-  forwards.set(key, up);
-  return up;
+    })();
+    logins.add(me);
+    forwards.set(key, me);
+    f = me;
+  }
+  f.refs++;
+  return { port: await f.up, id: f.id };
+}
+// A ref given back: by its forward's id, so one held on a forward since gone never closes its successor.
+export function hostUnforward(host: string, port: number, id: number) {
+  const f = forwards.get(`${host} ${port}`);
+  if (f?.id === id && --f.refs <= 0) void f.close();
+}
+
+// A process's stderr read to its end, its last line kept for an error: Bun would hold all a long-lived ssh writes.
+async function lastLine(s: ReadableStream<Uint8Array>) {
+  let last = "", rest = "";
+  const d = new TextDecoder();
+  for await (const c of s) {
+    const lines = (rest + d.decode(c, { stream: true })).split("\n");
+    rest = lines.pop()!;
+    last = lines.findLast((l) => l.trim()) ?? last;
+  }
+  return (rest.trim() || last).trim();
 }

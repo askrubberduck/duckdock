@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { posix } from "node:path";
 import { createClient, terminalArgv } from "../client/conn.ts";
 import { check, deploy, setSshHost, sshHost, sshHosts } from "../client/deploy.ts";
-import { endLogins, findBrowsers, hostBrowse, hostForward, hostLogin, loginLog, type Relay } from "../client/hostlogin.ts";
+import { endLogins, findBrowsers, hostBrowse, hostForward, hostLogin, hostUnforward, loginLog, type Relay } from "../client/hostlogin.ts";
 import { INSTALLABLE, installCmd, updateCmd } from "../client/install.ts";
 import { addAlias, readHosts, removeAlias, restoreBlock, validAlias } from "../client/hosts.ts";
 import { createMockClient, mockSsh, mockTickets } from "../client/mock.ts";
@@ -320,7 +320,10 @@ export async function main() {
         if (!Number.isInteger(m.port) || m.port < 1 || m.port > 65535) throw new Error("invalid port");
         if (m.host === "local" || process.env.DUCKDOCK_MOCK) return { port: m.port };
         known(m.host);
-        return { port: await hostForward(m.host, m.port, loginLog) };
+        return hostForward(m.host, m.port, loginLog);
+      case "url.unforward":
+        hostUnforward(m.host, m.port, m.forward);
+        return {};
     }
   }
 

@@ -1,18 +1,35 @@
 /** @jsxImportSource react */
 import { expect, test } from "bun:test";
-import { act } from "react";
+import { testRender } from "@opentui/react/test-utils";
+import { act, useState, type ReactNode } from "react";
 import { t } from "../i18n/index.ts";
-import { key } from "./factory-harness.tsx";
+import { all, key } from "./factory-harness.tsx";
 import { links } from "./markdown.tsx";
-import { host } from "./phone-harness.tsx";
-import { ViewPane, type ShownView } from "./view.tsx";
+import { ViewPane, viewKey, type ShownView } from "./view.tsx";
 
-// The view overlay in OpenTUI's test renderer, its tree read without a DOM (as phone.test).
+// The view overlay in OpenTUI's test renderer, its tree read without a DOM (as phone.test), keyed as main.tsx keys it;
+// show swaps the view (null: closed).
+(globalThis as any).document ??= { addEventListener() {}, removeEventListener() {} };
 const v: ShownView = { host: "box", port: 4100, name: "floorplan", target: "DD-81", at: { project: "p1", key: "DD-81" } };
 const mount = async (client: object, close = () => {}) => {
-  const h = await host(() => <ViewPane client={client as never} v={v} close={close} />);
-  const button = (label: string) => h.find((e) => (e.type === "button" || e.props.icon) && (e.props.title === label || e.props.label?.startsWith(label) || [e.props.children].flat().includes(label)))[0]!; // IconButton: its label
-  return { ...h, frame: () => h.find((e) => e.type === "iframe")[0], button, press: async (label: string) => (await act(async () => button(label).props.onClick()), await h.settle()) };
+  let el: ReactNode = null, show = (_: ShownView | null) => {};
+  function Pane(p: { v: ShownView }) {
+    el = ViewPane({ client: { unforwardPort: async () => {}, ...client } as never, v: p.v, close });
+    return <text>view</text>;
+  }
+  function Host() {
+    const [shown, setShown] = useState<ShownView | null>(v);
+    show = setShown;
+    return shown ? <Pane key={viewKey(shown)} v={shown} /> : ((el = null), <text>none</text>);
+  }
+  const r = await testRender(<Host />, { width: 20, height: 2 });
+  const settle = () => act(async () => { await Bun.sleep(60); await r.renderOnce(); });
+  await settle();
+  const find = (f: (e: any) => boolean) => all(el).filter(f);
+  const button = (label: string) => find((e) => (e.type === "button" || e.props.icon) && (e.props.title === label || e.props.label?.startsWith(label) || [e.props.children].flat().includes(label)))[0]!; // IconButton: its label
+  return { find, settle, done: () => r.renderer.destroy(), frame: () => find((e) => e.type === "iframe")[0], button,
+    show: async (x: ShownView | null) => (await act(async () => show(x)), await settle()),
+    press: async (label: string) => (await act(async () => button(label).props.onClick()), await settle()) };
 };
 
 test("a view opens in an iframe of its forwarded port; Esc and ✕ close it; Open in browser is the old link", async () => {
@@ -54,11 +71,31 @@ test("a failed forward shows why and Open in browser; Rebuild runs the view, the
   expect(m.frame()).toBeUndefined();
   expect(m.find((e) => e.props.children === "Could not open a tunnel to box: refused").length).toBe(1);
   expect(m.find((e) => e.type === "button" && e.props.children === t("view.browser")).length).toBe(2); // the bar's and the error's
+  expect(m.button(t("view.reload")).props.disabled).toBe(false); // failed: Reload tries again
   ok = true;
+  await m.press(t("view.reload"));
+  expect(m.frame()?.props.src).toBe("http://127.0.0.1:4200/");
   await m.press(t("view.rebuildTip"));
   await m.settle();
   const p = JSON.stringify({ project: "p1", key: "DD-81", name: "floorplan" });
   expect(calls).toEqual([`view.run ${p}`, `view.open ${p}`]);
   expect(m.frame()?.props.src).toBe("http://127.0.0.1:4200/");
+  m.done();
+});
+
+test("another view opened over one: its own pane, port and forward; each forward given back on reload and close", async () => {
+  const log: string[] = [];
+  const m = await mount({
+    forwardPort: async (h: string, p: number) => (log.push(`fwd ${h} ${p}`), { port: p + 1, id: p }),
+    unforwardPort: async (h: string, p: number, id: number) => void log.push(`unfwd ${h} ${p} ${id}`),
+  });
+  expect(m.frame()?.props.src).toBe("http://127.0.0.1:4101/");
+  await m.press(t("view.reload")); // the next forward taken before the last is given back: the tunnel stays up
+  await m.show({ host: "box", port: 4300, name: "coverage", target: "DD-90", at: { workspace: "w1" } });
+  expect(m.frame()?.props.src).toBe("http://127.0.0.1:4301/");
+  expect(m.find((e) => e.type === "b")[0]!.props.children).toBe("coverage");
+  await m.show(null);
+  await Bun.sleep(10);
+  expect(log).toEqual(["fwd box 4100", "fwd box 4100", "unfwd box 4100 4100", "fwd box 4300", "unfwd box 4100 4100", "unfwd box 4300 4300"]);
   m.done();
 });

@@ -32,7 +32,7 @@ export const REVOKED = { code: 4003, reason: "this device was revoked" };
 export type Issued = { code: string; expires: number; origin?: string; login?: string };
 
 // trackers.set and links.set narrowed there: a mapped repo's scope only; where links open, no labs. Never editor.open or
-// url.open or url.forward: those open something on the Mac or a host, and the app offers neither on a paired device.
+// url.open or url.(un)forward: those open something on the Mac or a host, and the app offers neither on a paired device.
 export const REMOTE_OPS: readonly ToServe["op"][] = ["call", "tickets.list", "ticket.view", "ticket.statuses", "ticket.comment", "ticket.move", "ticket.create", "ticket.edit", "ticket.link", "trackers.get", "trackers.set", "links.set", "state.apply", "host.reconnect", "push.key", "push.subscribe", "push.unsubscribe"];
 
 export type ToServe =
@@ -59,8 +59,10 @@ export type ToServe =
   // http(s) only, in this machine's browser. Result {argv}. pty: through that login's host (openAsk); host (no pty):
   // through that remote host, a tunnel of its own (hostBrowse). Result {argv: []} for both.
   | { id: number; op: "url.open"; url: string; pty?: number; host?: string }
-  // A host's port here, for the app's iframe of a view: local, the same; else forwarded (hostForward). Result {port}.
+  // A host's port here, for the app's iframe of a view: local, the same; else forwarded (hostForward). Result {port, id?}:
+  // id, a forward's, given back by url.unforward (its last ref closes it). Result {}.
   | { id: number; op: "url.forward"; host: string; port: number }
+  | { id: number; op: "url.unforward"; host: string; port: number; forward: number }
   | ({ id: number; op: "links.set" } & Links) // the keys given, into the prefs file; sent back as a loadout message
   // Writes client/prefs.ts's file, which the TUI shares. ifAbsent (seeding): only if it has no loadout yet;
   // otherwise the file's loadout is sent back. Result {written}.

@@ -45,7 +45,7 @@ import { Icon } from "./ui/icons.tsx";
 import { Boundary, ConfirmDialog, Dialog, Empty, IconButton, Tab, Tabs } from "./ui/ui.tsx";
 import { AddHost, AddProject, boardDialogEsc, type Client, defaultPerm, HandoffModal, homes, ImportModal, Keymap, Labs, linkVia, MoveModal, NewWorkspace, Notices, OpenAsk, type Overlay, ViewLog, parent, PermChip, planKey, type PlanPick, type Row, run, sshReason, tilde, useHostSettings, usePlanDefault, type WsParams } from "./modals.tsx";
 import { Report } from "./report.tsx";
-import { ViewPane } from "./view.tsx";
+import { ViewPane, viewKey } from "./view.tsx";
 import { remoteBoot, stillPairs } from "./pair.tsx";
 import { Work } from "./work.tsx";
 import { type Enqueue, Factory, type FactoryCounts, type FactoryView } from "./factory.tsx";
@@ -697,7 +697,7 @@ function App({ client }: { client: Client }) {
   // paired device: no view.*.
   const viewsOn = lab("views") && !isRemote;
   // Shown over whatever is open (the Factory, Settings), which its close returns to.
-  links.view = (v) => setOverlay((o) => ({ k: "view", ...v, back: o?.k === "view" ? o.back : o ?? undefined }));
+  links.view = ({ back, ...v }) => setOverlay((o) => ({ k: "view", ...v, back: back ?? (o?.k === "view" ? o.back : o ?? undefined) }));
   const viewFailed = (host: string, name: string, key: string, log: string) =>
     notifyAct(t("view.toastFailed", { name, key, line: lastLine(log) }), "error", t("view.log"), () => setOverlay({ k: "viewLog", title: t("view.logTitle", { name, key }), log }));
   const errText = (e: unknown, name: string) => String((e as Error)?.message ?? e).replace(`${name} failed: `, "");
@@ -1509,7 +1509,7 @@ function App({ client }: { client: Client }) {
           archive={archiveWs} menu={{ on: menuOn, dots, at: (at, items) => setCtx({ at, items }) }} /></Boundary>
       )}
       {overlay?.k === "factory" && lab("factory") && <Boundary key="factory" className="work" close={() => setOverlay(null)}><Factory client={client} pre={overlay.pre} fv={overlay.fv} go={(fv) => openFactory(fv)} close={() => setOverlay(null)} openChat={pickChat} openTicket={(item) => setOverlay({ k: "work", item })} setUp={facSetUp} onCounts={setFacN} /></Boundary>}
-      {overlay?.k === "view" && <Boundary key="view" className="work" close={() => setOverlay(null)}><ViewPane client={client} v={overlay} close={() => setOverlay(overlay.back ?? null)} /></Boundary>}
+      {overlay?.k === "view" && <Boundary key={viewKey(overlay)} className="work" close={() => setOverlay(null)}><ViewPane client={client} v={overlay} close={() => setOverlay(overlay.back ?? null)} /></Boundary>}
       {overlay?.k === "report" && <Boundary key="report" className="work" close={() => setOverlay(null)}><Report client={client} close={() => setOverlay(null)} /></Boundary>}
 
       <footer className="statusbar" inert={behind}>
