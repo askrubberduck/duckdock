@@ -310,18 +310,18 @@ test("the user drops a pr item by hand; only GitHub's state merges or closes it"
   expect((await c.call<{ items: FactoryItem[] }>("factory.enqueue", { project: p.id, key: "ENG-22" })).items[0]!.run).toBe(2);
 });
 
-test("an open PR of the branch into the same base already is adopted, not a dead end", async () => {
+test("an open PR of the branch already is adopted: the one gh names, not a dead end", async () => {
   ghReset();
   const { c, p, reach } = await line("commit");
-  createFails([{ url: "https://github.com/o/r/pull/9" }]);
+  createFails('a pull request for branch "duckdock/eng-24" into branch "main" already exists:\nhttps://github.com/o/r/pull/9\n');
   await c.call("factory.enqueue", { project: p.id, key: "ENG-24" });
   expect((await reach("ENG-24", "pr")).reason).toBe("https://github.com/o/r/pull/9");
-  expect(ghCalls()).toContain("pr list --head duckdock/eng-24 --base main --state open --json url"); // the base gh named
+  expect(ghCalls()).toEqual(["pr create --draft --fill --head duckdock/eng-24"]); // no lookup
 });
 
-test("no open PR into that base found: the item waits for the human with gh's own error", async () => {
+test("gh names no PR: the item waits for the human with gh's own error", async () => {
   const { c, p, reach } = await line("commit");
-  createFails([]);
+  createFails('a pull request for branch "duckdock/eng-25" into branch "main" already exists:\n');
   await c.call("factory.enqueue", { project: p.id, key: "ENG-25" });
   expect((await reach("ENG-25", "waiting-human")).reason).toContain('into branch "main" already exists');
 });
