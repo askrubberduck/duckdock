@@ -1021,7 +1021,8 @@ export function createMockClient(): Client {
       return {};
     },
     "session.peers": () => [], "session.message": () => { throw new Error("no agents in mock mode"); }, // chat messages: no agents here
-    "session.start": () => { throw new Error("no agents in mock mode"); }, "session.read": () => { throw new Error("no agents in mock mode"); }, "factory.submit": () => { throw new Error("no agents in mock mode"); },
+    "session.start": () => { throw new Error("no agents in mock mode"); }, "session.read": () => { throw new Error("no agents in mock mode"); },
+    "session.review": () => { throw new Error("no agents in mock mode"); }, "session.review_read": () => { throw new Error("no agents in mock mode"); }, "factory.submit": () => { throw new Error("no agents in mock mode"); },
     "factory.list": (host, p) => {
       const ids = hosts.find((h) => h.name === host)!.projects.map((x) => x.id).filter((id) => !p.project || id === p.project); // ids are unique across hosts
       return { items: fItems.filter((i) => ids.includes(i.project)), log: fLog.filter((l) => ids.includes(l.project)), halted: [...fHalted].filter((id) => ids.includes(id)),

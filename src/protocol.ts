@@ -529,8 +529,8 @@ export interface TicketDraft { ref: string; title: string; body: string; epic?: 
 export interface TrackerArgs { key?: string; query?: string; text?: string; state?: "started" | "done"; origin?: string; items?: TicketDraft[]; mapped?: true; blockedBy?: string[]; relates?: string[]; unlink?: string[]; comment?: string; version?: string }
 // The MCP server's tools that only read; the others write (comment, move, create, link) and need the chat's approval.
 // session_message counts as one: the user approves it in the receiving chat (session.deliver), not the agent's prompt.
-// session_start and factory_enqueue are not: the chat's user approves each.
-export const MCP_READ_TOOLS = ["ticket_get", "ticket_search", "session_list", "session_message", "session_read"] as const;
+// session_start, factory_enqueue and review_request are not: the chat's user approves each.
+export const MCP_READ_TOOLS = ["ticket_get", "ticket_search", "session_list", "session_message", "session_read", "review_read"] as const;
 // session.peers: another chat of this host, as an agent sees it.
 export interface Peer { id: string; title: string; workspace: string; branch: string | null; status: SessionStatus }
 // session.message's caps: characters of one text, and messages waiting for the user in one chat.
@@ -1227,6 +1227,11 @@ export interface Methods {
   // (null: none could be taken), turns and dollars.
   "session.start": [{ token: string; ticket: string; agent: AgentKind; prompt: string }, Session & { queued: boolean }];
   "session.read": [{ token: string; session: string }, { id: string; title: string; status: SessionStatus; result: string | null; stat: DiffStat[] | null; turns: number; costUsd: number }];
+  // The MCP server's review_request and review_read, token as session.peers': review is workspace.review of the
+  // caller's own chat, its task the caller's current turn (the review button's, refused as it is); review_read
+  // that chat's review (null: none yet).
+  "session.review": [{ token: string }, { reviewer: string; round: number }];
+  "session.review_read": [{ token: string }, Review | null];
   // The factory line (FactoryItem). Enqueuing is the human's act of trust in a ticket (its text the user read): no agent tool reaches these (factory.verdict below is the inspector's, factory.propose the builder's and factory.submit a dispatcher's: to the gate). enqueue: refused without the project's factory settings, outside git, and
   // while the key has an item still on the line (not merged, closed or dropped). list: the items, and the newest 500 log rows. halt: on, nothing
   // starts and no PR is made: no act is begun once it holds; one already under way (a turn, a message being
