@@ -29,21 +29,15 @@ export function groups(hosts: HostState[], only?: string | null): Group[] {
 // activity never changes, so ⌘1…9 keep their targets.
 export const groupWss = (g: Group) => g.on.flatMap(({ h, p }) => h.workspaces.filter((w) => w.projectId === p.id).map((w) => ({ h, p, w })));
 
-// "Needs you": every chat asking, failed or unread, in that order (MARKS'), latest activity first within; only: just that host's.
-const NEEDS = MARKS.filter((m) => m === "input" || m === "error" || m === "unread");
+// "Needs you": every chat asking or failed, in that order (MARKS'), latest activity first within; only: just that host's.
+// An unread reply is not a need: its workspace's row goes bold instead.
+const NEEDS = MARKS.filter((m) => m === "input" || m === "error");
 export function needsYou(hosts: HostState[], only?: string | null, mark = chatMark, at = lastActive) {
   const all = hosts.filter((h) => !only || h.name === only).flatMap((h) => h.sessions.map((s) => ({ h, s, m: mark(h.name, s), t: at(h.name, s) })));
   return NEEDS.flatMap((m) => all.filter((x) => x.m === m).sort((a, b) => b.t - a.t)).flatMap(({ h, s, m }) => {
     const w = h.workspaces.find((x) => x.id === s.workspace.id) ?? s.workspace, p = h.projects.find((x) => x.id === w.projectId);
     return p && !w.archivedAt ? [{ h, p, w, s, m: m! }] : [];
   });
-}
-
-// Needs-you as listed: asking and failed always, unread capped at the newest n (needsYou puts them last, newest first);
-// more: the unread left out.
-export function capUnread<T extends { m: string }>(needs: T[], n = 5) {
-  const more = Math.max(0, needs.filter((x) => x.m === "unread").length - n);
-  return { shown: needs.slice(0, needs.length - more), more };
 }
 
 // A workspace's hover card's chat: its most urgent (MARKS' order), else its latest.
@@ -53,7 +47,7 @@ export function urgentChat(host: string, ss: Session[], mark = chatMark, at = la
 }
 
 // The host's asking or failed chats, asking first (needsYou's order): the switcher's counts; the first is the one to open.
-export const waitingOf = (h: HostState, mark = chatMark, at = lastActive) => needsYou([h], null, mark, at).filter((x) => x.m !== "unread");
+export const waitingOf = (h: HostState, mark = chatMark, at = lastActive) => needsYou([h], null, mark, at);
 
 // The current host: the open workspace's (however it was opened, a restore too), else the pref's while configured, else local.
 export const currentHost = (hosts: HostState[], open: string | undefined, pref: string | undefined) =>

@@ -156,7 +156,6 @@ export const en = {
   "side.failedOn": "failed on {host}|failed on {host}",
   "side.failedOnTip": "Switch to {host} and open the failed chat",
   "side.quietAt": "went quiet at {at}",
-  "side.moreUnread": "+{n} more unread|+{n} more unread",
   "side.otherWaiting": "{n} chat waits for you on other hosts|{n} chats wait for you on other hosts",
   "confirm.restartNewerHostd": "hostd on {name} is a newer build than this client. Replace it with this client's older build? Running turns and scripts stop; a newer client will replace it again when it connects.",
   "confirm.restartBtn": "Restart hostd",

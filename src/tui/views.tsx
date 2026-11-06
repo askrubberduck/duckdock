@@ -129,7 +129,7 @@ export function wsRows(q: string): Row[] {
           return (
             <box key={w.id} backgroundColor={bg(sel, f)} flexDirection="row" height={1} flexShrink={0}>
               <MarkText m={m} on={on} none={ss.length ? " " : "·"} pre={`${mark(sel)} `} post=" " />
-              <text fg={on && !w.archivedAt ? C.text : C.dim} flexGrow={1} wrapMode="none"><b>{label}</b></text>
+              <text fg={on && !w.archivedAt ? C.text : C.dim} flexGrow={1} wrapMode="none">{unread ? <b>{label}</b> : label}</text>
               {w.archivedAt ? <text fg={C.dim} flexShrink={0}> {w.movedTo ? t("move.movedTo", { host: w.movedTo.host }) : t("tui.archived")}</text> : pr ? <text fg={C.dim} flexShrink={0}>{on ? prChip(pr) : ` #${pr.number}`}{pr.state === "open" && pr.checks === "pending" && <span fg={C.dim}>…</span>}</text> : null}
               {w.setup?.state === "failed" ? <text fg={C.err} flexShrink={0}> {t("side.setupFailed")} ✕</text> : null}
               {w.running ? <text fg={on ? C.ok : C.dim} flexShrink={0}> ▶{w.running}</text> : null}

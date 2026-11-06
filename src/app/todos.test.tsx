@@ -64,3 +64,25 @@ test("sidebar: a workspace row carries its chat's count while something is left"
   expect(await badge(list(3))).toBeUndefined(); // all done
   expect(await badge()).toBeUndefined();
 });
+
+test("sidebar: a workspace row is bold-classed (unread) while a chat has an unread reply, beside a working one too", async () => {
+  const { testRender } = await import("@opentui/react/test-utils");
+  const { Sidebar } = await import("./side.tsx");
+  const { state } = await import("../client/store.ts");
+  const cls = async (unread: boolean) => {
+    const w = { id: "w8", label: "w8", branch: "b", mode: "worktree" };
+    const h = { name: "local", connected: true, sessions: [{ id: "u8", status: "idle", workspace: w }, { id: "u9", status: "working", workspace: w }], workspaces: [w] } as any;
+    state.events.set("local/u8", unread ? [{ type: "assistant_text", text: "hi", session: "u8", seq: 1, ts: 1 } as SessionEvent] : []);
+    const a = new Proxy({ wsAt: () => [{ h, p: { id: "p", name: "p" }, w }], factory: { on: false, open: () => {} } } as any, { get: (o, k) => o[k] ?? (() => undefined) });
+    let el: any;
+    const Host = () => ((el = Sidebar({ behind: false, curHost: "local", otherN: 0, needs: [], others: [], connecting: false, pinned: [], ugs: [{ id: "g", name: "G", color: 1, members: ["local/w8"] }], isLive: () => true,
+      side: [], wsKey: null, projSel: null, flash: null, renaming: null, card: null, a } as any)), createElement("text", null, "side"));
+    const s = await testRender(createElement(Host), { width: 10, height: 1 });
+    s.renderer.destroy();
+    state.events.delete("local/u8");
+    const all = (n: any, out: any[] = []): any[] => (Array.isArray(n) ? n.forEach((x) => all(x, out)) : isValidElement(n) && (out.push(n), all((n.props as any).children, out)), out);
+    return all(el).find((x) => String(x.props.className).startsWith("row ws"))?.props.className as string;
+  };
+  expect(await cls(true)).toContain(" mk-working unread");
+  expect(await cls(false)).not.toContain("unread");
+});

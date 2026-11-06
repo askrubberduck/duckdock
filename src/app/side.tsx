@@ -13,7 +13,7 @@ import { PrBadge, TicketBadge } from "./panel.tsx";
 import { prefs, setPrefs, trustDot, trustTip } from "./settings.tsx";
 import { shelf } from "./shared.ts";
 import { kbd } from "./keys.ts";
-import { capUnread, groupWss, membersOn, type Group, type liveKey, type needsYou, type Place, placeOf, urgentChat, type UserGroup, type waitingOf } from "../client/sidebar.ts";
+import { groupWss, membersOn, type Group, type liveKey, type needsYou, type Place, placeOf, urgentChat, type UserGroup, type waitingOf } from "../client/sidebar.ts";
 import { Chev, Icon } from "./ui/icons.tsx";
 import { IconButton, Resizer, Stat } from "./ui/ui.tsx";
 import { type Client, run } from "./modals.tsx";
@@ -147,8 +147,6 @@ export function Sidebar({ behind, curH, curHost, otherN, here, needs, others, co
   const { call, hostItems, settings, palette, addProject, quickWs, canAddWs, addable, newWs, pickChat, pickWs, pickProject, projectSettings, setRenaming,
     waitingLine, menuOn, dots, wsMenu, groupMenu, userGroupMenu, editGroup, newGroup, putWs, wsAt, projWss, archiveWs, restoreWs, prFor, showRun, peekSoon, unpeek, work, report, factory } = a;
   const [over, setOver] = useState<string | null>(null); // a workspace is dragged; the drop target under it ("" none)
-  const [allUnread, setAllUnread] = useState(false); // Needs you: "+N more unread" clicked
-  const listed = allUnread ? { shown: needs, more: 0 } : capUnread(needs);
   // HTML5 drag and drop: a workspace row or pin onto pinned, a group, + new group or a project (back to its own).
   const DND = "application/x-duckdock-ws";
   const dragWs = (k: string) => ({
@@ -198,14 +196,14 @@ export function Sidebar({ behind, curH, curHost, otherN, here, needs, others, co
     const label = wsLabel(w), at = wsActive(h, w), rk = `w${k}`, pin = placeOf(shelf(), k) === "pin";
     const showWsRun = () => (pickWs(h.name, w.id), showRun());
     return (
-      <div key={k} className={`row ws${h.connected ? "" : " off"}${m ? ` mk-${m}` : allReleased ? " st-released" : ""}${k === wsKey ? " sel" : ""}${k === flash ? " flash" : ""}`} onClick={() => pickWs(h.name, w.id)}
+      <div key={k} className={`row ws${h.connected ? "" : " off"}${m ? ` mk-${m}` : allReleased ? " st-released" : ""}${unread ? " unread" : ""}${k === wsKey ? " sel" : ""}${k === flash ? " flash" : ""}`} onClick={() => pickWs(h.name, w.id)}
         {...menuOn(() => wsMenu(h, w))} {...(renaming !== rk && dragWs(k))} tabIndex={0} aria-describedby={card?.k === k ? "ws-peek" : undefined}
         onPointerEnter={(e) => e.pointerType === "mouse" && peekSoon(k, e.currentTarget)} onPointerLeave={unpeek} onPointerDown={unpeek}
         onFocus={(e) => e.target === e.currentTarget && e.currentTarget.matches(":focus-visible") && peekSoon(k, e.currentTarget)} onBlur={unpeek}
         onKeyDown={(e) => e.target === e.currentTarget && (e.key === "Escape" ? unpeek() : e.key === "Enter" && pickWs(h.name, w.id))}>
         <MarkGlyph m={m} n={unread} released={allReleased} />
         {renaming === rk ? <Rename value={label} label={t("rename.ws")} done={() => setRenaming(null)} save={(v) => call(h.name, "workspace.rename", { id: w.id, label: v })} />
-          : <span className="name" onDoubleClick={() => h.connected && setRenaming(rk)}>{byBranch(p, w) ? <span className="branch">{w.branch}</span> : <b>{label}</b>}</span>}
+          : <span className="name" onDoubleClick={() => h.connected && setRenaming(rk)}>{byBranch(p, w) ? <span className="branch">{w.branch}</span> : label}</span>}
         {todo && <span className="todo-prog" title={t("todos.title")}>{`${todoCount(todo).done}/${todo.length}`}</span>}
         {h.name !== curHost && <span className="remote" title={t("side.onHost", { host: h.name })} aria-label={t("side.onHost", { host: h.name })}><Icon name="server" size={12} /></span>}
         {w.setup?.state === "failed" && (
@@ -283,7 +281,7 @@ export function Sidebar({ behind, curH, curHost, otherN, here, needs, others, co
         {needs.length + others.length > 0 && (
           <div className="needs">
             <div className="needs-head">{t("side.needsYou")}{needs.length > 0 && <span className="dim">{needs.length}</span>}</div>
-            {listed.shown.map(({ h, p, w, s, m }) => {
+            {needs.map(({ h, p, w, s, m }) => {
               const ask = m === "input" && pendingApproval(key(h.name, s.id)), q = m === "input" && !ask && pendingQuestion(key(h.name, s.id));
               return (
                 <div key={key(h.name, s.id)} className={`row need mk-${m}`} onClick={() => pickChat(h.name, s)} {...pressKeys(() => pickChat(h.name, s))} title={`${h.name} · ${s.title || s.id}`}>
@@ -293,7 +291,6 @@ export function Sidebar({ behind, curH, curHost, otherN, here, needs, others, co
                 </div>
               );
             })}
-            {listed.more > 0 && <button className="ghost need-other" onClick={() => setAllUnread(true)}><span className="lnk">{tn("side.moreUnread", listed.more)}</span></button>}
             {others.map((x) => waitingLine(x, "need-other"))}
           </div>
         )}
