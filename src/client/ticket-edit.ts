@@ -50,34 +50,21 @@ export function splitBody(body: string): { kind: string; crits: string[]; rest: 
   return { kind: kindOfBody(body) ?? "", crits: acceptanceOf(body).map((c) => c.replace(/^\[[ xX]\]\s*/, "")), rest: blankEdges(rest) };
 }
 
-// A new description: the Kind line first, the rest, the criteria as a closing list.
-export const joinBody = (kind: string, crits: string[], rest: string) =>
-  [kind && `Kind: ${kind}`, blankEdges(rest), crits.length && `## Acceptance criteria\n${crits.map((c) => `- ${c}`).join("\n")}`].filter(Boolean).join("\n\n");
+// A new description: the Kind line first, the rest, the criteria as a closing list (items: its lines, else one per
+// criterion).
+export const joinBody = (kind: string, crits: string[], rest: string, items = crits.map((c) => `- ${c}`).join("\n")) =>
+  [kind && `Kind: ${kind}`, blankEdges(rest), crits.length && `## Acceptance criteria\n${items}`].filter(Boolean).join("\n\n");
 
-// The new description for the form's parts. The rest untouched: body itself with only its Kind line and its criteria
-// section rewritten in place (a missing one added: Kind first, criteria last; an emptied one removed); a part left as
-// it was stays byte for byte. The rest edited: written anew (joinBody).
+// The new description for the form's parts: body itself while they are its own (nothing written). Otherwise the
+// Kind line first and a closing "## Acceptance criteria" list, the rest between them with every line as it was
+// (splitBody's rest); criteria left as they were keep their own item lines (an item's continuation too).
 export function bodyOf(body: string, kind: string, crits: string[], rest: string): string {
   const s = splitBody(body), cs = crits.map((c) => c.trim()).filter(Boolean), k = kind.trim();
-  if (rest !== s.rest) return joinBody(k, cs, rest);
-  const sameKind = k === s.kind, sameCrits = cs.length === s.crits.length && cs.every((c, i) => c === s.crits[i]);
-  if (sameKind && sameCrits) return body;
-  const { lines, kindAt, at, end } = parse(body), out: string[] = [];
-  const list = cs.map((c) => `- ${c}`);
-  for (let i = 0; i < lines.length; i++) {
-    if (i === kindAt && !sameKind) {
-      if (k) out.push(`Kind: ${k}`);
-      else if (!lines[i + 1]?.trim() && (!out.length || !out.at(-1)!.trim())) i++; // its blank line goes with it
-    } else if (i === at && !sameCrits) {
-      if (cs.length) out.push(lines[at]!, ...list);
-      else if (out.length && !out.at(-1)!.trim() && !lines[end]?.trim()) out.pop();
-      i = end - 1;
-    } else out.push(lines[i]!);
-  }
-  let next = out.join("\n");
-  if (!sameCrits && at < 0 && cs.length) next = `${next.replace(/\n+$/, "")}\n\n## Acceptance criteria\n${list.join("\n")}${/\n$/.test(body) ? "\n" : ""}`;
-  if (!sameKind && kindAt < 0 && k) next = `Kind: ${k}\n\n${next}`;
-  return next;
+  const sameCrits = cs.length === s.crits.length && cs.every((c, i) => c === s.crits[i]);
+  if (rest === s.rest && k === s.kind && sameCrits) return body;
+  const { lines, at, end } = parse(body);
+  const items = sameCrits && at >= 0 ? blankEdges(lines.slice(at + 1, end).join("\n")) : undefined;
+  return joinBody(k, cs, rest, items) + (rest === s.rest && body.endsWith("\n") ? "\n" : "");
 }
 
 // What the tracker's copy changed since was: title, description, status, links, each with its two values.
