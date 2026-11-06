@@ -105,3 +105,13 @@ test("checks: a checker names the chat it checks, a checked chat its checkers, e
   expect(h).toContain("Checked by:");
   expect(h).toMatch(/review r1<\/button> · <button class="link">review r2/);
 });
+
+test("lane cards: one between a turn's opening message and its turn_start goes after that message (DD-78)", () => {
+  const one = withLane(evs({ type: "user", text: "OPENER" }, { type: "turn_start", turn: 1 }, { type: "assistant_text", text: "done" }), [card(1500, "MERGED-CARD")]);
+  expect(one.indexOf("MERGED-CARD")).toBeGreaterThan(one.indexOf("OPENER"));
+  expect(one.indexOf("MERGED-CARD")).toBeLessThan(one.indexOf("done"));
+  const two = withLane(evs({ type: "user", text: "first" }, { type: "turn_start", turn: 1 }, { type: "turn_end", turn: 1 },
+    { type: "user", text: "second" }, { type: "turn_start", turn: 2 }, { type: "assistant_text", text: "reply" }), [card(4500, "MERGED-CARD")]);
+  expect(two.indexOf("MERGED-CARD")).toBeGreaterThan(two.indexOf("second"));
+  expect(two.indexOf("MERGED-CARD")).toBeLessThan(two.indexOf("reply"));
+});
