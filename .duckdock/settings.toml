@@ -3,15 +3,32 @@
 [scripts.setup]
 command = "bun install --os='*' --cpu='*'"
 
+# A dev hostd starts detached, in its own session, so Stop's group kill misses it: the EXIT trap kills it by its pidfile.
 [scripts.run.app]
 title = "App (dev)"
-command = 'DUCKDOCK_HOME="$PWD/tmp/home" bun run app:dev'
+command = '''
+export DUCKDOCK_HOME="$PWD/tmp/home"
+trap 'kill $(cat "$DUCKDOCK_HOME/hostd.pid" 2>/dev/null) 2>/dev/null' EXIT
+trap 'exit 0' INT TERM
+bun run app:dev
+'''
 default = true
 
-# Scripts have no terminal, so the TUI opens in a Terminal.app window.
+# Scripts have no terminal, so the TUI opens in a Terminal.app window. The script waits on the TUI's pid and, on Stop,
+# kills the TUI first (it would reconnect and start a new hostd), then its hostd.
 [scripts.run.tui]
 title = "TUI in Terminal"
-command = '''osascript -e 'on run a' -e 'tell application "Terminal" to do script "cd " & quoted form of item 1 of a & " && DUCKDOCK_HOME=\"$PWD/tmp/home\" bun src/main.ts"' -e 'activate application "Terminal"' -e 'end run' "$PWD"'''
+command = '''
+export DUCKDOCK_HOME="$PWD/tmp/home"
+mkdir -p "$DUCKDOCK_HOME" && rm -f "$DUCKDOCK_HOME/tui.pid"
+pid() { cat "$DUCKDOCK_HOME/$1.pid" 2>/dev/null; }
+trap 'for i in 1 2 3 4 5 6 7 8 9 10; do [ -s "$DUCKDOCK_HOME/tui.pid" ] && break; sleep 0.2; done
+kill $(pid tui) 2>/dev/null; while kill -0 $(pid tui) 2>/dev/null; do sleep 0.1; done; kill $(pid hostd) 2>/dev/null' EXIT
+trap 'exit 0' INT TERM
+osascript -e 'on run a' -e 'tell application "Terminal" to do script "cd " & quoted form of item 1 of a & " && echo $$ > tmp/home/tui.pid && exec env DUCKDOCK_HOME=\"$PWD/tmp/home\" bun src/main.ts"' -e 'activate application "Terminal"' -e 'end run' "$PWD"
+until [ -s "$DUCKDOCK_HOME/tui.pid" ]; do sleep 0.2; done
+while kill -0 $(pid tui) 2>/dev/null; do sleep 1; done
+'''
 
 [scripts.run.test]
 title = "Tests"
