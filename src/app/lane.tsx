@@ -162,7 +162,7 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
         : n.k === "accept" || n.k === "seen" ? <DocCard head={needText(n)} doc={compact ? undefined : i.result} foot={foot} />
         : <AskCard head={needText(n)} foot={foot}>
           {!compact && n.k === "resolve" && n.paths && <div>{n.why}</div>}
-          {compact && n.k === "answer" && <div><span className="fac-untrusted">{t("factory.question")}</span><div className="q-text">{n.question}</div>{n.unanswered && <div className="dim">{t("factory.unanswered", { role: n.unanswered })}</div>}</div>}
+          {compact && n.k === "answer" && <div><span className="fac-untrusted">{t("factory.question")}</span><div className="q-text">{n.question}</div>{n.options?.map((o, k) => <button key={k} className="sm" disabled={busy} title={o.description} onClick={() => setText(o.label)}>{`${k + 1}. ${o.label}`}</button>)}{n.unanswered && <div className="dim">{t("factory.unanswered", { role: n.unanswered })}</div>}</div>}
         </AskCard>}
     </div>
   );

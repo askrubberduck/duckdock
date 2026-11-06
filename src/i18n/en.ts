@@ -1156,7 +1156,7 @@ export const en = {
   "msg.fromChat": "from chat",
   "msg.taskFrom": "task from chat",
   "msg.to": "to chat",
-  "msg.waiting": "waiting for the human",
+  "msg.waiting": "waiting for you",
   "msg.deliver": "Deliver",
   "msg.discard": "Discard",
   "msg.delivered": "delivered",
