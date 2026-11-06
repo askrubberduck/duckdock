@@ -2,7 +2,7 @@
 // glyphs in its palette (tui/views.tsx C), the app icons with its classes (.ok .warn .err .dim .accent). PR states and
 // checks are GitHub's own colours (the gh- roles, tokens.css --gh-*): words on their emphasis fill, glyphs in the plain one.
 import { locale, t, tn } from "../i18n/index.ts";
-import type { FactoryState, PrCheck, PullRequest, ScriptState, SessionEvent } from "../protocol.ts";
+import type { FactoryState, PrCheck, PullRequest, ScriptState, SessionEvent, WorkspaceStatus } from "../protocol.ts";
 import { fmtDuration, type Mark } from "./store.ts";
 import type { HostState } from "./types.ts";
 
@@ -53,6 +53,13 @@ export function hostLook(h: HostState) {
 }
 
 // A run script's state in words.
+// The branch against its upstream (WorkspaceStatus.upstream, sync), in words.
+export function syncState(st: WorkspaceStatus) {
+  const s = st.sync;
+  return !st.upstream ? t("git.unpublished") : !s ? t("git.gone") : s.ahead && s.behind ? t("git.diverged", { a: s.ahead, b: s.behind })
+    : s.ahead ? t("git.toPush", { n: s.ahead }) : s.behind ? t("git.toPull", { n: s.behind }) : t("git.upToDate");
+}
+
 export const scriptState = (s: ScriptState) =>
   s.running ? t("script.running") : s.code === undefined ? t("script.idle") : s.code === null ? t("script.stopped") : t("script.exit", { code: s.code });
 
