@@ -310,12 +310,20 @@ test("the user drops a pr item by hand; only GitHub's state merges or closes it"
   expect((await c.call<{ items: FactoryItem[] }>("factory.enqueue", { project: p.id, key: "ENG-22" })).items[0]!.run).toBe(2);
 });
 
-test("an open PR of the branch already is adopted, not a dead end", async () => {
+test("an open PR of the branch into the same base already is adopted, not a dead end", async () => {
+  ghReset();
   const { c, p, reach } = await line("commit");
-  createFails(true);
-  prIs({ state: "OPEN", url: "https://github.com/o/r/pull/9" });
+  createFails([{ url: "https://github.com/o/r/pull/9" }]);
   await c.call("factory.enqueue", { project: p.id, key: "ENG-24" });
   expect((await reach("ENG-24", "pr")).reason).toBe("https://github.com/o/r/pull/9");
+  expect(ghCalls()).toContain("pr list --head duckdock/eng-24 --base main --state open --json url"); // the base gh named
+});
+
+test("no open PR into that base found: the item waits for the human with gh's own error", async () => {
+  const { c, p, reach } = await line("commit");
+  createFails([]);
+  await c.call("factory.enqueue", { project: p.id, key: "ENG-25" });
+  expect((await reach("ENG-25", "waiting-human")).reason).toContain('into branch "main" already exists');
 });
 
 test("the user sends a waiting item to a PR over the line: only with commits ahead and a clean tree", async () => {

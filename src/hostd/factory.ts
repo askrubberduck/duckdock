@@ -799,10 +799,14 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     const push = await runFile(["git", "push", "origin", `${r.sha}:refs/heads/${w.branch}`], { cwd: w.dir, env: { ...h.env, GIT_TERMINAL_PROMPT: "0" }, timeoutMs: 60_000 });
     if (push.code !== 0) throw new Error(`git push: ${settings.redact(push.stderr.trim() || `exit ${push.code}`, h.secrets)}`);
     if (from === "waiting-human" ? must(r.project, r.key).state !== from : !still(r, from)) return; // the human's: no limit holds it
-    // An open PR of the branch already (made outside the line, or by an earlier run): the push above is on it, adopted.
+    // An open PR of the branch into the same base already (made outside the line, or by an earlier run): the push above
+    // is on it, adopted. The base is the one gh named: the branch may have open PRs into others too.
     const out = await gh(w.dir, ["pr", "create", "--draft", "--fill", "--head", w.branch], h.env).catch(async (e) => {
-      if (!/already exists/.test(String(e?.message))) throw e;
-      return String(JSON.parse(await gh(w.dir, ["pr", "view", w.branch!, "--json", "url"], h.env)).url ?? "");
+      const base = /into branch "([^"]+)" already exists/.exec(String(e?.message))?.[1];
+      if (!base) throw e;
+      const url = JSON.parse(await gh(w.dir, ["pr", "list", "--head", w.branch!, "--base", base, "--state", "open", "--json", "url"], h.env))[0]?.url;
+      if (typeof url !== "string") throw e;
+      return url;
     }).catch((e) => Promise.reject(new Error(settings.redact(String(e?.message ?? e), h.secrets))));
     move(r, "pr", out.trim().split("\n").findLast(Boolean) ?? null, { comment: v ? tableOf(v) : null });
     if (v) again(r); // a new act: the halt is looked at again first

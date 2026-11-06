@@ -270,13 +270,13 @@ export function fakeGh() {
   const ghCalls = () => (existsSync(join(bin, "calls")) ? readFileSync(join(bin, "calls"), "utf8").trim().split("\n").filter((l) => !l.startsWith("pr view")) : []);
   const prIs = (v: object | null) => (v ? writeFileSync(join(bin, "view"), JSON.stringify(v)) : rmSync(join(bin, "view"), { force: true }));
   const apiIs = (v: object | null) => (v ? writeFileSync(join(bin, "api"), JSON.stringify(v)) : rmSync(join(bin, "api"), { force: true }));
-  // on: pr create fails as gh does when the branch has an open PR already.
-  const createFails = (on: boolean) => (on ? writeFileSync(join(bin, "exists"), "") : rmSync(join(bin, "exists"), { force: true }));
-  afterEach(() => (prIs(null), apiIs(null), createFails(false)));
+  // open: pr create fails as gh does when the branch has an open PR into main already; pr list answers these.
+  const createFails = (open: object[] | null) => (open ? writeFileSync(join(bin, "exists"), JSON.stringify(open)) : rmSync(join(bin, "exists"), { force: true }));
+  afterEach(() => (prIs(null), apiIs(null), createFails(null)));
   beforeAll(() => {
     Object.assign(limits, { prPollMs: 200 });
     bin = mkdtempSync(join(tmpdir(), "duckdock-gh-"));
-    writeFileSync(join(bin, "gh"), `#!/bin/sh\necho "$*" >> "${bin}/calls"\nif [ "$2" = view ]; then cat "${bin}/view" 2>/dev/null || echo '{"state":"OPEN"}'; exit 0; fi\nif [ "$1" = api ]; then cat "${bin}/api" 2>/dev/null || echo '{"data":{"repository":{"pullRequest":{"reviews":{"nodes":[]},"reviewThreads":{"nodes":[]}}}}}'; exit 0; fi\nif [ "$2" = create ] && [ -e "${bin}/exists" ]; then echo 'a pull request for branch "x" into branch "main" already exists:' >&2; echo https://github.com/o/r/pull/9 >&2; exit 1; fi\necho https://github.com/o/r/pull/7\n`);
+    writeFileSync(join(bin, "gh"), `#!/bin/sh\necho "$*" >> "${bin}/calls"\nif [ "$2" = view ]; then cat "${bin}/view" 2>/dev/null || echo '{"state":"OPEN"}'; exit 0; fi\nif [ "$1" = api ]; then cat "${bin}/api" 2>/dev/null || echo '{"data":{"repository":{"pullRequest":{"reviews":{"nodes":[]},"reviewThreads":{"nodes":[]}}}}}'; exit 0; fi\nif [ "$2" = create ] && [ -e "${bin}/exists" ]; then echo 'a pull request for branch "x" into branch "main" already exists:' >&2; echo https://github.com/o/r/pull/9 >&2; exit 1; fi\nif [ "$2" = list ] && [ -e "${bin}/exists" ]; then cat "${bin}/exists"; exit 0; fi\necho https://github.com/o/r/pull/7\n`);
     chmodSync(join(bin, "gh"), 0o755);
     oldPath = process.env.PATH!;
     process.env.PATH = `${bin}:${oldPath}`;
