@@ -2,7 +2,7 @@
 // A dropped socket rejects pending calls (never retried) and reconnects with backoff; what a chat missed
 // meanwhile its store reads again (store.ts).
 import type { Method, Params, Result } from "../protocol.ts";
-import { BUSY, type FromServe, type Issued, PROTOCOL, refusedWhat, REVOKED, type SshAlias, type SshHost, type ToServe } from "../serve/wire.ts";
+import { BUSY, type FromServe, type Issued, PROTOCOL, refusedWhat, REVOKED, type SshAlias, type SshHost, type SshKey, type ToServe } from "../serve/wire.ts";
 import type { Device } from "../serve/devices.ts";
 import type { RemoteStatus } from "../serve/remote-cli.ts";
 import type { Moved } from "../serve/panel.ts";
@@ -170,11 +170,14 @@ export function createWsClient(url: string, remote?: { token: string; revoked: (
     sshAliases: (): Promise<SshAlias[]> => rpc({ op: "ssh.aliases" }),
     sshHost: (alias: string): Promise<SshHost> => rpc({ op: "ssh.host.get", alias }),
     setSshHost: (alias: string, raw: string): Promise<unknown> => rpc({ op: "ssh.host.set", alias, raw }),
-    // Check connection's steps go to onStep; resolves to whether every step passed.
-    checkSsh(target: { alias?: string; raw?: string }, onStep: (s: CheckStep) => void): Promise<boolean> {
+    sshKeys: (): Promise<SshKey[]> => rpc({ op: "ssh.keys" }),
+    // Check connection's steps go to onStep; resolves to whether every step passed. signal: its UI gone, serve kills its ssh.
+    checkSsh(target: { alias?: string; raw?: string }, onStep: (s: CheckStep) => void, signal?: AbortSignal): Promise<boolean> {
       const check = ++checkId;
       checks.set(check, onStep);
-      return rpc({ op: "ssh.host.check", check, ...target }).then((r: { ok: boolean }) => r.ok).finally(() => checks.delete(check));
+      const cancel = () => (checks.delete(check), send({ op: "ssh.host.check.cancel", check }));
+      signal?.addEventListener("abort", cancel, { once: true });
+      return rpc({ op: "ssh.host.check", check, ...target }).then((r: { ok: boolean }) => r.ok).finally(() => (checks.delete(check), signal?.removeEventListener("abort", cancel)));
     },
     async reconnectHost(alias: string) {
       await rpc({ op: "host.reconnect", alias });

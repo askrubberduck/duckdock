@@ -330,6 +330,7 @@ export const ru: Record<keyof typeof en, string> = {
   "host.f.key": "Файл ключа",
   "host.f.keyPick": "Выбрать ключ",
   "host.f.agent": "Использовать ssh-agent",
+  "host.f.inAgent": "в агенте",
   "host.f.agentPh": "ssh-agent (SSH_AUTH_SOCK)",
   "host.f.keyHelp": "Закрытый ключ; его .pub должен быть в authorized_keys хоста. Пусто: ключи ssh по умолчанию.",
   "host.f.agentHelp": "Предлагает ключи, загруженные в ssh-agent.",

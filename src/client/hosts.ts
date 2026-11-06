@@ -1,6 +1,6 @@
 // `duckdock host add|rm|ls`: ssh aliases in ~/.config/duckdock/hosts, one per line. "local" is implicit. Hosts set up in
 // the app have their Host block in duckdock's own ssh_config (deploy.ts ssh() passes it with -F).
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { aliasOf, blockError, DEFAULT_BIN, ERRORS, extra, kv, validAlias } from "./sshconfig.ts";
@@ -36,9 +36,16 @@ export const removeAlias = (alias: string) => {
 
 // duckdock's ssh_config: its blocks first, then the user's config. ssh keeps the first value it finds, so a block here
 // wins and every other alias still resolves. The Includes sit under Match all: after a Host line they would apply to
-// that host alone. With -F ssh skips the system file, hence its Include.
+// that host alone. With -F ssh skips the system file, hence its Include: the one the ssh on PATH reads (Homebrew's is
+// under its prefix, not /etc), as `ssh -v -G` reports it.
 const HEAD = "# duckdock's own Host blocks (Settings › host › Connection), then your ssh config. Edited by duckdock.";
-const TAIL = "Match all\nInclude ~/.ssh/config\nInclude /etc/ssh/ssh_config\n";
+// The last ssh_config ssh reads: the system file comes after the user's, its ssh_config.d/*.conf don't match.
+export const systemConfig = (verbose: string) => [...verbose.matchAll(/Reading configuration data (\S*\/ssh_config)$/gm)].at(-1)?.[1] ?? "/etc/ssh/ssh_config";
+const verbose = () => {
+  try { return Bun.spawnSync(["ssh", "-v", "-G", "duckdock-probe"], { stdin: "ignore", stdout: "ignore", stderr: "pipe" }).stderr.toString(); } catch { return ""; } // no ssh
+};
+let tail: string | undefined;
+const TAIL = () => (tail ??= `Match all\nInclude ~/.ssh/config\nInclude ${systemConfig(verbose())}\n`);
 // Alias -> its block's text, in file order. Before the first Host: the head; from a Match line on: the tail (both rewritten).
 export function blocks(text: string) {
   const out = new Map<string, string[]>();
@@ -51,7 +58,7 @@ export function blocks(text: string) {
   }
   return new Map([...out].map(([a, ls]) => [a, ls.join("\n").trimEnd()]));
 }
-export const ownFile = (b: Map<string, string>) => [HEAD, ...b.values(), TAIL].join("\n\n");
+export const ownFile = (b: Map<string, string>) => [HEAD, ...b.values(), TAIL()].join("\n\n");
 export const readOwn = () => (existsSync(SSH_CONFIG) ? blocks(readFileSync(SSH_CONFIG, "utf8")) : new Map<string, string>());
 // The file with alias's block replaced by raw (null: removed); a new one goes last.
 export function withBlock(alias: string, raw: string | null) {
@@ -73,11 +80,44 @@ export function writeOwn(text: string) {
   renameSync(tmp, SSH_CONFIG);
 }
 // Edits of duckdock's ssh_config one at a time, each reading the file afresh: a save checks with ssh for seconds, and
-// two at once would each write back the file it read before the other's block
-// (ponytail: this process only; a `duckdock host rm` meanwhile still races, a lock file if that ever matters).
+// two at once would each write back the file it read before the other's block. In this process a queue; across
+// processes (the app's serve, `duckdock host rm`) a lock file holding its owner's pid, taken over once that pid is gone.
+// ponytail: two takers of one stale lock can both get it (the second removes the first's); rare, a dead owner first.
+const LOCK = `${SSH_CONFIG}.lock`;
+export const lockLimits = { waitMs: 60_000 };
+const lockOwner = () => {
+  try {
+    const pid = Number(readFileSync(LOCK, "utf8"));
+    if (!pid) return -1; // just created, its pid not written yet
+    process.kill(pid, 0);
+    return pid;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === "EPERM" ? -1 : 0; // ENOENT: gone; ESRCH: its owner is
+  }
+};
+async function locked<T>(fn: () => T | Promise<T>): Promise<T> {
+  mkdirSync(CONFIG, { recursive: true });
+  for (const t0 = Date.now(); ; ) {
+    try {
+      writeFileSync(LOCK, String(process.pid), { flag: "wx" });
+      break;
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+      const owner = lockOwner();
+      if (!owner) rmSync(LOCK, { force: true });
+      else if (Date.now() - t0 > lockLimits.waitMs) throw new Error(`${SSH_CONFIG} is being edited by pid ${owner}; ${LOCK} held for over ${lockLimits.waitMs / 1000} s`);
+      else await Bun.sleep(50);
+    }
+  }
+  try {
+    return await fn();
+  } finally {
+    rmSync(LOCK, { force: true });
+  }
+}
 let editing: Promise<unknown> = Promise.resolve();
 export function editOwn<T>(fn: () => T | Promise<T>): Promise<T> {
-  const p = editing.then(fn);
+  const p = editing.then(() => locked(fn));
   editing = p.catch(() => {});
   return p;
 }

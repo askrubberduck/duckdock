@@ -996,6 +996,7 @@ export function useExpert() {
 export function ConnectionPage({ client, host }: { client: WsClient; host: string }) {
   const [got, err, reload] = useLoad(() => client.sshHost(host), [host]);
   const [aliases] = useLoad(() => client.sshAliases(), []);
+  const [keys] = useLoad(() => client.sshKeys(), []);
   const [draft, setDraft] = useState<string | null>(null);
   const [expert, setExpert] = useExpert();
   const [check, startCheck, resetCheck] = useCheck();
@@ -1005,7 +1006,7 @@ export function ConnectionPage({ client, host }: { client: WsClient; host: strin
   const running = !!check && checkState(check) === "run";
   const save = (r: string, done: string) => s.go(() => client.setSshHost(host, r).then(reload)).then((ok) => ok && (setDraft((d) => (d === r ? null : d)), notify(done, "ok"))); // edits made while it saved stay a draft
   const runCheck = () => {
-    startCheck((step) => client.checkSsh(dirty ? { raw } : { alias: host }, step), (e) => notify(msg(e), "error"));
+    startCheck((step, signal) => client.checkSsh(dirty ? { raw } : { alias: host }, step, signal), (e) => notify(msg(e), "error"));
   };
   return (
     <>
@@ -1014,7 +1015,7 @@ export function ConnectionPage({ client, host }: { client: WsClient; host: strin
         <div className="banner" role="note"><Icon name="info" /><span className="grow">{t("host.ro")}</span>
           <button className="sm" disabled={s.busy} onClick={() => void save(raw, t("host.adopted", { host }))}><Icon name="copy" size={12} />{t("host.adopt")}</button></div>
       ) : <div className="s-file"><Icon name="file" size={12} />{t("host.file", { host })}</div>)}
-      {got && <HostForm raw={raw} set={(r) => (setDraft(r), resetCheck())} aliases={aliases ?? []} alias={host} readOnly={ro} expert={expert} setExpert={setExpert}
+      {got && <HostForm raw={raw} set={(r) => (setDraft(r), resetCheck())} aliases={aliases ?? []} keys={keys ?? []} alias={host} readOnly={ro} expert={expert} setExpert={setExpert}
         wrap={(id, title, body, head) => <Sec key={id} id={id} title={title} head={head}>{body}</Sec>} />}
       {got && (
         <Sec id="check" title={t("host.check.title")} head={<><span className="grow" />

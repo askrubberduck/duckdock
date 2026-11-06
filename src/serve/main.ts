@@ -5,7 +5,7 @@ import type { ServerWebSocket, Subprocess } from "bun";
 import { tmpdir } from "node:os";
 import { posix } from "node:path";
 import { createClient, terminalArgv } from "../client/conn.ts";
-import { check, deploy, setSshHost, sshHost, sshHosts } from "../client/deploy.ts";
+import { check, deploy, setSshHost, sshHost, sshHosts, sshKeys } from "../client/deploy.ts";
 import { endLogins, findBrowsers, hostBrowse, hostLogin, loginLog, type Relay } from "../client/hostlogin.ts";
 import { INSTALLABLE, installCmd, updateCmd } from "../client/install.ts";
 import { addAlias, readHosts, removeAlias, restoreBlock, validAlias } from "../client/hosts.ts";
@@ -47,13 +47,23 @@ export async function main() {
   const client = process.env.DUCKDOCK_MOCK ? createMockClient() : createClient(["local", ...readHosts()], { read: () => readTrackers() });
   const tickets = process.env.DUCKDOCK_MOCK ? mockTickets() : createTickets(() => readTrackers());
   const sshOps = process.env.DUCKDOCK_MOCK ? mockSsh() : {
-    hosts: sshHosts, get: sshHost, set: setSshHost, unset: restoreBlock, check,
+    hosts: sshHosts, get: sshHost, set: setSshHost, unset: restoreBlock, check, keys: sshKeys,
     deploy: (a: string, log: (s: string) => void) => deploy(a, log).then(() => addAlias(a)),
   };
   const token = Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("hex");
   const ptys = new Map<number, Subprocess>();
   const relays = new Map<number, Relay>(); // the logins' among them
   const adding = new Set<string>(); // host.add's aliases in flight
+  // host.add, ssh.host.set and host.rm of one alias one at a time: each would undo or overwrite another's block.
+  const aliasQueue = new Map<string, Promise<unknown>>();
+  const byAlias = <T,>(a: string, fn: () => Promise<T>): Promise<T> => {
+    const p = (aliasQueue.get(a) ?? Promise.resolve()).then(fn);
+    const tail = p.catch(() => {});
+    aliasQueue.set(a, tail);
+    void tail.then(() => aliasQueue.get(a) === tail && aliasQueue.delete(a));
+    return p;
+  };
+  const checks = new Map<number, AbortController>(); // ssh.host.check's in flight, by the UI's id
   let ptyId = 0;
   let ui: ServerWebSocket | null = null;
   const send = (m: FromServe) => void ui?.send(JSON.stringify(m));
@@ -145,10 +155,10 @@ export async function main() {
         return client.call(m.host, m.method as Method, m.params as never);
       case "host.add": {
         alias(m.alias);
-        // One at a time per alias: a second one's block would be the first one's to roll back.
+        // A second add of one alias is refused: its block would be the first one's to roll back.
         if (adding.has(m.alias)) throw new Error(`${m.alias} is being added already`);
         adding.add(m.alias);
-        try {
+        return byAlias(m.alias, async () => {
           const was = m.raw === undefined ? undefined : await sshOps.set(m.alias, m.raw);
           try {
             await sshOps.deploy(m.alias, (text) => send({ type: "log", text }));
@@ -157,10 +167,8 @@ export async function main() {
             throw e;
           }
           await client.addHost(m.alias);
-        } finally {
-          adding.delete(m.alias);
-        }
-        return {};
+          return {};
+        }).finally(() => adding.delete(m.alias));
       }
       case "workspace.move":
         known(m.from);
@@ -174,23 +182,37 @@ export async function main() {
         return sshOps.get(m.alias);
       case "ssh.host.set":
         alias(m.alias);
-        await sshOps.set(m.alias, m.raw);
-        // The bridge's ssh runs on the old config until it starts again (mock: no ssh, no restartHost).
-        if (client.hosts().some((h) => h.name === m.alias)) await client.restartHost?.(m.alias);
-        return {};
-      case "ssh.host.check":
+        return byAlias(m.alias, async () => {
+          await sshOps.set(m.alias, m.raw);
+          // The bridge's ssh runs on the old config until it starts again (mock: no ssh, no restartHost).
+          if (client.hosts().some((h) => h.name === m.alias)) await client.restartHost?.(m.alias);
+          return {};
+        });
+      case "ssh.host.check": {
         if (m.raw === undefined) alias(m.alias ?? "");
-        return { ok: await sshOps.check({ alias: m.alias, raw: m.raw }, (s) => ui === by && send({ type: "check", check: m.check, ...s }) /* a reloaded UI counts its checks from 1 again */) };
+        const ac = new AbortController();
+        checks.get(m.check)?.abort();
+        checks.set(m.check, ac);
+        try {
+          return { ok: await sshOps.check({ alias: m.alias, raw: m.raw }, (s) => ui === by && send({ type: "check", check: m.check, ...s }) /* a reloaded UI counts its checks from 1 again */, ac.signal) };
+        } finally {
+          if (checks.get(m.check) === ac) checks.delete(m.check);
+        }
+      }
+      case "ssh.keys":
+        return sshOps.keys();
       case "host.reconnect":
         known(m.alias);
         await client.addHost(m.alias);
         return {};
       case "host.rm":
         alias(m.alias);
-        if (!process.env.DUCKDOCK_MOCK) removeAlias(m.alias);
-        await sshOps.unset(m.alias);
-        await client.removeHost(m.alias);
-        return {};
+        return byAlias(m.alias, async () => {
+          if (!process.env.DUCKDOCK_MOCK) removeAlias(m.alias);
+          await sshOps.unset(m.alias);
+          await client.removeHost(m.alias);
+          return {};
+        });
       case "pty.open": {
         known(m.host);
         const id = ++ptyId;
@@ -349,6 +371,8 @@ export async function main() {
         if (ws !== ui) return;
         ui = null;
         closePtys();
+        checks.forEach((c) => c.abort());
+        checks.clear();
       },
       async message(ws, raw) {
         if (ws !== ui) return;
@@ -360,6 +384,7 @@ export async function main() {
         }
         if (!m || typeof m !== "object") return;
         if (!("id" in m)) {
+          if (m.op === "ssh.host.check.cancel") return void checks.get(m.check)?.abort();
           const t = ptys.get(m.pty);
           if (m.op === "pty.input") typeof m.data === "string" && t?.terminal?.write(m.data);
           else if (m.op === "pty.resize") Number.isInteger(m.cols) && Number.isInteger(m.rows) && m.cols > 0 && m.rows > 0 && t?.terminal?.resize(m.cols, m.rows);

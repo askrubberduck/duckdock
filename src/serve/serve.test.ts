@@ -327,6 +327,45 @@ test("ssh hosts (mock): two checks at once each get their own steps only", async
   }
 });
 
+test("ssh.host.check (mock): a check whose UI is gone is cancelled; its later steps never run", async () => {
+  const c = await connect(s.url);
+  try {
+    const steps: string[] = [], ac = new AbortController(), t0 = performance.now();
+    const ok = c.checkSsh({ alias: "pi" }, (x) => steps.push(`${x.step} ${x.state}`), ac.signal);
+    await until(() => steps.includes("connect run"));
+    ac.abort();
+    expect(await ok).toBe(false);
+    expect(performance.now() - t0).toBeLessThan(800); // the mock's connect alone takes 812 ms
+    await Bun.sleep(900);
+    expect(steps).toEqual(["resolve run", "resolve ok", "connect run"]);
+  } finally {
+    c.disconnect();
+  }
+});
+
+test("host.add, ssh.host.set and host.rm of one alias run one at a time, in order", async () => {
+  const c = await connect(s.url);
+  try {
+    const add = c.addHost("queued", () => {}, "Host queued\n  HostName 10.0.0.8"); // the mock's deploy: 200 ms
+    await Bun.sleep(20);
+    await c.removeHost("queued"); // after the add, not during it: the host and its block both go
+    await add;
+    expect(c.hosts().some((h) => h.name === "queued")).toBe(false);
+    expect((await c.sshHost("queued")).own).toBe(false);
+  } finally {
+    c.disconnect();
+  }
+});
+
+test("ssh.keys (mock): ~/.ssh's private keys, marked when in ssh-agent", async () => {
+  const c = await connect(s.url);
+  try {
+    expect(await c.sshKeys()).toContainEqual({ path: "~/.ssh/id_ed25519", agent: true });
+  } finally {
+    c.disconnect();
+  }
+});
+
 test("host.add (mock): a failed deploy takes its new block back, or puts the one it replaced back; host.rm drops the block", async () => {
   const c = await connect(s.url);
   try {

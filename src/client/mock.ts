@@ -1657,21 +1657,25 @@ export function mockSsh() {
       if (of(alias)?.identity === "~/.ssh/id_rsa") throw new Error(`ssh ${alias} uname -sm: Permission denied (publickey).`);
       log(`[mock] deployed to ${alias}`);
     },
-    check: async (target: { alias?: string; raw?: string }, emit: (s: CheckStep) => void) => {
+    // signal: cancelled, the steps stop with nothing more emitted.
+    check: async (target: { alias?: string; raw?: string }, emit: (s: CheckStep) => void, signal?: AbortSignal) => {
       const alias = target.raw ? aliasOf(target.raw) : target.alias!;
       const r = (target.raw ? fields(target.raw) : of(alias)) ?? { hostname: alias, user: "me", port: 22 };
-      const step = async (s: CheckStep["step"], ms: number, detail: string) => (emit({ step: s, state: "run" }), await Bun.sleep(ms), emit({ step: s, state: "ok", ms, detail }));
-      await step("resolve", 38, `${r.user}@${r.hostname}:${r.port}${r.jump ? ` via ${r.jump}` : ""}`);
+      const out = (s: CheckStep) => !signal?.aborted && (emit(s), true);
+      const nap = (ms: number) => new Promise<void>((ok) => {
+        const t = setTimeout(ok, ms);
+        signal?.addEventListener("abort", () => (clearTimeout(t), ok()), { once: true });
+      });
+      const step = async (s: CheckStep["step"], ms: number, detail: string) => out({ step: s, state: "run" }) && (await nap(ms), out({ step: s, state: "ok", ms, detail }));
+      if (!(await step("resolve", 38, `${r.user}@${r.hostname}:${r.port}${r.jump ? ` via ${r.jump}` : ""}`))) return false;
       if (r.identity === "~/.ssh/id_rsa") {
-        emit({ step: "connect", state: "run" });
-        await Bun.sleep(1200);
-        emit({ step: "connect", state: "fail", ms: 1200, why: "Permission denied (publickey).", detail: `$ ssh ${alias} true\n${r.user}@${r.hostname}: Permission denied (publickey).` });
+        out({ step: "connect", state: "run" });
+        await nap(1200);
+        out({ step: "connect", state: "fail", ms: 1200, why: "Permission denied (publickey).", detail: `$ ssh ${alias} true\n${r.user}@${r.hostname}: Permission denied (publickey).` });
         return false;
       }
-      await step("connect", 812, "");
-      await step("platform", 64, "Linux x86_64");
-      await step("hostd", 210, alias === "staging-db" ? VERSION : "");
-      return true;
+      return !!(await step("connect", 812, "")) && !!(await step("platform", 64, "Linux x86_64")) && !!(await step("hostd", 210, alias === "staging-db" ? VERSION : ""));
     },
+    keys: async () => [{ path: "~/.ssh/deploy_ed25519", agent: false }, { path: "~/.ssh/id_ed25519", agent: true }, { path: "~/.ssh/id_rsa", agent: false }],
   };
 }
