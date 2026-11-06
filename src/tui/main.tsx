@@ -206,11 +206,14 @@ function App({ client }: { client: Client }) {
   const alsoOf = (f: Focus) => (f === "main" && side !== "chats" ? side : undefined);
   const [pop, setPopState] = useState<Pop | null>(null);
   const popRef = useRef(pop);
-  // A popup opened while a menu's row runs (none open then) remembers that menu as its up.
+  // What a popup opened now nests under: a menu whose row ran (closed then), or the popup a choice's pick went back to.
+  // Opened at once or once its load is in, the popup takes it as its up; the next popup opened, or the next key, forgets it.
   const opener = useRef<Pop | null>(null);
   const setPop = (p: Pop | null | ((m: Pop | null) => Pop | null)) => {
-    const x = typeof p === "function" ? p(popRef.current) : p;
-    setPopState((popRef.current = x && !popRef.current && opener.current && !x.up ? { ...x, up: opener.current } : x));
+    const o = opener.current, prev = popRef.current, x = typeof p === "function" ? p(prev) : p;
+    const nest = !!x && !!o && !x.up && x !== o && (!prev || (prev === o && typeof p !== "function")); // not an edit of the one open
+    if (x && (nest || typeof p !== "function")) opener.current = null;
+    setPopState((popRef.current = nest ? { ...x!, up: o! } : x));
   };
   const [filter, setFilter] = useState<{ side: "ws"; q: string; typing: boolean } | null>(null);
   // Composer drafts, per chat, live outside React state: typing must not re-render the transcript.
@@ -617,18 +620,19 @@ function App({ client }: { client: Client }) {
   useEffect(() => setBase(undefined), [statusKey]);
   const diffBase = bases.some((b) => b.value === base) ? base : undefined;
   const vs = diffPick === "" && diffBase !== undefined ? ` · ${t("diff.vs")}${bases.find((b) => b.value === diffBase)!.label}` : "";
-  // Loaded for every workspace picked: its tab shows the file count.
+  // Loaded while the changes tab shows (then its tab shows the file count), not on every workspace picked.
   const diffKey = w ? `${at.h.name}/${w.id}/${diffPick.startsWith("t:") ? (cur ? `${cur.session.id}#${diffPick}` : "") : diffPick}/${diffBase ?? ""}` : "";
   useEffect(() => setFilePath(undefined), [diffKey]);
+  const diffShown = view === "changes";
   useEffect(() => {
-    if (!diffKey || !at || !w) return;
+    if (!diffKey || !diffShown || !at || !w) return;
     let live = true;
     // Debounced: arrowing through rows loads only the one it stops on.
     const timer = setTimeout(() => run(call(at.h.name, "workspace.diff", { id: w.id, ...(diffPick ? diffParams(diffPick, cur?.session.id) : diffBase !== undefined && { base: diffBase }) }).then(({ patch, stat, commits }) => {
       if (live) setDiff({ for: diffKey, files: changedFiles(patch, stat) }), setCommits(commits);
     })), LOAD_DELAY);
     return () => { live = false; clearTimeout(timer); };
-  }, [diffKey, diffTick]);
+  }, [diffKey, diffTick, diffShown]);
   useEffect(() => (diffKey && at && w ? watchEdits(client, at.h.name, w.id, () => setDiffTick((n) => n + 1)) : undefined), [diffKey]);
   useEffect(() => void (setDiffPick((p) => (p.startsWith("t:") ? defPick : p)), (mode.current.escAt = 0)), [cur?.key]);
   useEffect(() => void setDiffPick(defPick), [statusKey, defPick]);
@@ -680,7 +684,6 @@ function App({ client }: { client: Client }) {
     setScriptIdx(0);
     if (!scriptsKey || !at || !w) return;
     const host = at.h.name, ws = w.id;
-    const timer = setTimeout(() => void loadScripts(host, ws), LOAD_DELAY);
     const off = client.on((u) => {
       if ((u.type !== "script" && u.type !== "scriptExit") || u.host !== host || u.workspace !== ws) return;
       if (u.type === "scriptExit") return void loadScripts(host, ws);
@@ -689,8 +692,15 @@ function App({ client }: { client: Client }) {
       const l = listRef.current;
       if (l && u.name !== "setup" && u.name !== "teardown" && !l.some((x) => x.name === u.name && x.running)) void loadScripts(host, ws);
     });
-    return () => { clearTimeout(timer); off(); };
+    return off;
   }, [scriptsKey]);
+  // The list: loaded while the scripts tab shows, not on every workspace picked.
+  const scriptsShown = view === "scripts";
+  useEffect(() => {
+    if (!scriptsKey || !scriptsShown || !at || !w) return;
+    const host = at.h.name, ws = w.id, timer = setTimeout(() => void loadScripts(host, ws), LOAD_DELAY);
+    return () => clearTimeout(timer);
+  }, [scriptsKey, scriptsShown]);
   // A script picked in /tasks: its log, once the list has it (after the reset above).
   const [wantScript, setWantScript] = useState<string>();
   useEffect(() => {
@@ -2033,7 +2043,8 @@ function App({ client }: { client: Client }) {
   function letter(pop: Extract<Pop, { k: "choose" }>, c: string) {
     const pick = pop.opts[latin(c)];
     if (pick && Date.now() - pop.at < CONFIRM_DELAY) return;
-    setPop(pick ? null : pop.up ?? null); // a pick closes them all; anything else is no: back
+    setPop(pop.up ?? null); // a pick or a no: back to the popup it came from; one the pick opens takes this one's place
+    if (pick && pop.up) opener.current = pop.up;
     if (!pick && pop.by && latin(c) !== "n" && /^[\p{L}\p{N}]/u.test(c)) compose(pop.by + c);
     const r = pick?.();
     if (r instanceof Promise) run(r);
@@ -2068,7 +2079,7 @@ function App({ client }: { client: Client }) {
       } else if (id === "return") {
         if (!it?.keep) setPop(pop.back ?? null);
         opener.current = pop;
-        try { it?.run?.(); } finally { opener.current = null; }
+        it?.run?.();
       } else if (id === "backspace") setPop((m) => m?.k === "menu" ? { ...m, q: m.q.slice(0, -1), idx: 0, sel: undefined } : m);
       // Functional: keys typed in one burst arrive before the next render.
       else if (k.sequence.length === 1 && k.sequence >= " " && !k.ctrl && !k.meta) setPop((m) => m?.k === "menu" ? { ...m, q: m.q + k.sequence, idx: 0, sel: undefined } : m);
@@ -2076,7 +2087,7 @@ function App({ client }: { client: Client }) {
     }
     if (pop.k === "rename") {
       if (id === "escape") popBack(pop);
-      else if (id === "return") run(pop.save(pop.q).then(() => setPop((m) => (m === pop ? null : m)))); // a save that opened another popup keeps it
+      else if (id === "return") run(pop.save(pop.q).then(() => setPop((m) => (m === pop ? pop.up ?? null : m)))); // back; a save that opened another popup keeps it
       else return false; // the input's
       return true;
     }
@@ -2133,6 +2144,7 @@ function App({ client }: { client: Client }) {
 
   function handle(id: string, k: KeyEvent): boolean {
     const c = printable(k), focus = focusRef.current;
+    opener.current = null; // a row's or a pick's load still out: what it opens then has no up
     if (id !== "escape") mode.current.escAt = 0; // esc esc: two in a row, nothing between
     // "Other…" is modal: its field takes every key (no verb, no draft) but esc (back to the options), ^v and quitting.
     if (questing && qRef.current.other && !popRef.current) {

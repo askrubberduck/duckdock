@@ -105,6 +105,8 @@ test("finder: exact, then prefix (also of a word), substring, fuzzy; ties by las
   state.events.set("local/a0bf", [{ type: "assistant_text", text: "hi", session: "a0bf", seq: 1, ts: 0 }]); // unread
   expect(find("", [waiting]).map((x) => x.session?.id ?? `w:${x.ws.id}`)).toEqual(["w:25436d0c", "d3", "w:e441d159", "a0bf", "b1", "w:feature", "c2"]);
   expect(find("login", [waiting])[0]!.session?.id).toBe("d3");
+  expect(find("25436d0c", [{ ...waiting, sessions: waiting.sessions.map((x) => (x.id === "d3" ? { ...x, title: "25436d0c" } : x)) }]).map((x) => x.session?.id ?? `w:${x.ws.id}`)
+    .slice(0, 2)).toEqual(["d3", "w:25436d0c"]); // a waiting chat before its same-named workspace
   state.events.delete("local/a0bf");
   expect(find("25436", [h]).map((x) => x.key)).toEqual(["local/25436d0c", "local/b1", "local/d3"]); // a workspace by its id
   expect(hitPath(find("a0bf", [h])[0]!)).toBe("duckdock › Login redirect › Fix the login loop");
