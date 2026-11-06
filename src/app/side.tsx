@@ -10,7 +10,7 @@ import { t, tn } from "../i18n/index.ts";
 import { hostLook } from "../client/look.ts";
 import { type Anchor, MenuButton, type MenuItems, Popover } from "./ui/menu.tsx";
 import { PrBadge, TicketBadge } from "./panel.tsx";
-import { prefs, setPrefs, trustDot, trustTip } from "./settings.tsx";
+import { prefs, setPrefs, TrustIcon } from "./settings.tsx";
 import { shelf } from "./shared.ts";
 import { kbd } from "./keys.ts";
 import { groupWss, membersOn, type Group, type liveKey, type needsYou, type Place, placeOf, urgentChat, type UserGroup, type waitingOf } from "../client/sidebar.ts";
@@ -90,12 +90,6 @@ export function Rename({ value, label, save, done }: { value: string; label: str
         if (v && v !== value) run(save(v));
       }} />
   );
-}
-
-export function TrustDot({ p, open }: { p: Project; open?: () => void }) {
-  if (p.trustColor === "grey") return <span className="dot none" />; // nothing to trust; the slot keeps names aligned
-  return <span className={trustDot(p.trustColor)} title={t("trust.dot", { tip: trustTip(p.trustColor), mode: t(`trust.mode.${p.trustMode}`) })}
-    onClick={open && ((e) => (e.stopPropagation(), open()))} />;
 }
 
 type Placed = { h: HostState; p: Project; w: Workspace };
@@ -342,7 +336,7 @@ export function Sidebar({ behind, curH, curHost, otherN, here, needs, others, co
               <div className={`proj-name${g.on.some(({ h, p }) => key(h.name, p.id) === projSel) ? " sel" : ""}`} title={g.on.map(({ h, p }) => `${h.name}:${p.path}`).join("\n")}
                 draggable={renaming !== pid} onDragStart={(e) => ((e.dataTransfer.effectAllowed = "move"), e.dataTransfer.setData("text/x-dd-project", g.key), setDragP({ k: g.key }))} onDragEnd={() => setDragP(null)}
                 {...menuOn(() => groupMenu(g))} onClick={() => !all.length && pickProject(h0.name, p0.id)} {...(!all.length && pressKeys(() => pickProject(h0.name, p0.id)))}>
-                <TrustDot p={p0} open={isRemote ? undefined : () => projectSettings(h0.name, p0)} />
+                <TrustIcon p={p0} open={isRemote ? undefined : () => projectSettings(h0.name, p0)} />
                 {renaming === pid ? <Rename value={g.name} label={t("rename.project")} done={() => setRenaming(null)}
                   save={(v) => Promise.all(g.on.filter((x) => x.h.connected).map(({ h, p }) => call(h.name, "project.rename", { id: p.id, name: v })))} />
                   : <span className="name" onDoubleClick={(e) => (e.stopPropagation(), g.on.some((x) => x.h.connected) && setRenaming(pid))}>{g.name}</span>}

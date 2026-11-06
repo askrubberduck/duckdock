@@ -21,7 +21,7 @@ import { AGENTS_MODES, type RepoMap, type Tracker, type TrackersPatch } from "..
 import { systemRows } from "../client/system.ts";
 import { hostProjects } from "../client/sidebar.ts";
 import { AgentsPage, InstallButton, toInstall, UpdateButton } from "./agents.tsx";
-import { fmtTime } from "../client/look.ts";
+import { fmtTime, TRUST_LOOK } from "../client/look.ts";
 import { links } from "./markdown.tsx";
 import { hostBrowsing, lab, Loadout, setLinks, type Slot } from "./models.tsx";
 import { Chev, Icon, type IconName } from "./ui/icons.tsx";
@@ -104,8 +104,16 @@ function apply(p: Prefs) {
 }
 prefs(); // the language and theme are set before the first render
 
-export const trustTip = (c: Project["trustColor"]) => t(`trust.${c}`);
-export const trustDot = (c: Project["trustColor"]) => `dot ${{ green: "ok", yellow: "warn", red: "err", grey: "" }[c]}`;
+const TRUST_ICON: Record<Exclude<Project["trustColor"], "grey">, IconName> = { green: "shieldCheck", yellow: "shieldAlert", red: "shieldOff" };
+// The project file's trust as a shield in its look.ts role; open: a button to the project's settings. grey (no file):
+// an empty slot that keeps names aligned.
+export function TrustIcon({ p, open }: { p: Project; open?: () => void }) {
+  if (p.trustColor === "grey") return <span className="trust" />;
+  const label = t("trust.label", { tip: t(`trust.${p.trustColor}`), mode: t(`trust.mode.${p.trustMode}`) });
+  const cls = `trust ${TRUST_LOOK[p.trustColor].role}`, icon = TRUST_ICON[p.trustColor];
+  return open ? <IconButton icon={icon} label={t("trust.open", { label })} className={cls} onClick={(e) => (e.stopPropagation(), open())} />
+    : <span className={cls} role="img" aria-label={label} title={label}><Icon name={icon} /></span>;
+}
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 // Merge patch turning a into b: keys gone from b become null; arrays and scalars replace.
@@ -241,8 +249,9 @@ export const remember = <T,>(k: string, p: Promise<T>): Promise<T> =>
   p.then((v) => (known.set(k, v), v), (e) => (known.has(k) ? (known.get(k) as T) : Promise.reject(e)));
 
 // The dirty-draft hookup between a page and the screen. foot: the screen's footer slot, below the scrolling body; save:
-// the open draft's save, for the screen's ⌘S; sec: the section the screen opened on, scrolled to once it shows.
-const Ctx = createContext<{ foot: HTMLElement | null; setDirty: (on: boolean) => void; save: { current: (() => void) | null }; leaving: boolean; stay: () => void; leave: () => void; sec: { current?: string } }>(null!);
+// the open draft's save, for the screen's ⌘S; sec: the section the screen opened on, scrolled to once it shows; guard: go
+// once a dirty draft is discarded (asked), else at once.
+const Ctx = createContext<{ foot: HTMLElement | null; setDirty: (on: boolean) => void; save: { current: (() => void) | null }; leaving: boolean; stay: () => void; leave: () => void; guard: (go: () => void) => void; sec: { current?: string } }>(null!);
 
 export function Sec({ id, title, note, head, children, className = "" }: { id: string; title: string; note?: string; head?: ReactNode; children: ReactNode; className?: string }) {
   const c = useContext(Ctx), ref = useRef<HTMLElement>(null);
@@ -553,14 +562,18 @@ function ProjectPage({ client, host, p, workspaces, removed, toEnv }: { client: 
   const tr = v?.trust;
   // A view built now in the project's own folder workspace (its main checkout), else its first worktree; a toast says how it went.
   const buildIn = state.hosts.find((h) => h.name === host)?.workspaces.filter((w) => w.projectId === p.id && !w.archivedAt).sort((a, b) => Number(b.mode === "folder") - Number(a.mode === "folder"))[0];
-  const openView = (name: string) => buildIn && client.call(host, "view.open", { workspace: buildIn.id, name }).then(({ port }) => links.open(`http://localhost:${port}`, host), (e) => notify(msg(e), "error"));
+  // Shown in place of Settings, the draft guarded as on leaving the page; its close comes back to this project's Views.
+  const c = useContext(Ctx), ctx = useRef(c);
+  ctx.current = c;
+  const openView = (name: string) => buildIn && ctx.current.guard(() => void client.call(host, "view.open", { workspace: buildIn.id, name }).then(({ port }) =>
+    links.view({ host, port, name, target: buildIn.name, at: { workspace: buildIn.id }, back: { k: "settings", tab: "project", host, project: `${host}/${p.id}`, sec: "views" } }), (e) => notify(msg(e), "error")));
   const buildView = (name: string) => buildIn && void client.call(host, "view.run", { workspace: buildIn.id, name }).then((s) => s.state === "ready"
     ? notifyAct(t("view.toastReady", { name, key: buildIn.name }), "ok", t("view.open"), () => void openView(name))
     : notify(t("view.toastFailed", { name, key: buildIn.name, line: lastLine(s.log) }), "error"), (e) => notify(msg(e), "error"));
   const removeText = workspaces ? tn("confirm.removeProjectWs", workspaces, { name: p.name }) : t("confirm.removeProject", { name: p.name });
   return (
     <>
-      <Sec id="trust" title={t("settings.sec.trust")} head={<><span className={trustDot(p.trustColor)} title={trustTip(p.trustColor)} /><span className="dim mono">{host}:{p.path}</span><span className="grow" /><Mark s={mode} /></>}>
+      <Sec id="trust" title={t("settings.sec.trust")} head={<><TrustIcon p={p} /><span className="dim mono">{host}:{p.path}</span><span className="grow" /><Mark s={mode} /></>}>
         <div className="modes">
           {MODES.map((m) => (
             <label key={m} className={`mode${p.trustMode === m ? " on" : ""}`}>
@@ -1189,7 +1202,7 @@ export function Settings({ client, tickets, init, close, login, install, addHost
           <h2>{title}</h2>
           <IconButton icon="x" label={`${t("settings.close")} (esc)`} onClick={() => guard(close)} />
         </div>
-        <Ctx.Provider value={{ foot, setDirty, save, leaving: !!leaving, stay: () => setLeaving(null), leave, sec }}>
+        <Ctx.Provider value={{ foot, setDirty, save, leaving: !!leaving, stay: () => setLeaving(null), leave, sec, guard }}>
           <div className="settings-body">
             {hostPage && h && !h.connected && <div className="banner warn"><span className="grow">{h.downSince ? t("settings.quiet", { host, at: fmtTime(h.downSince) }) : t("settings.offline", { host })}{h.error ? `\n${h.error}` : ""}</span><button onClick={() => reconnect(host)}>{t("menu.reconnect")}</button></div>}
             {page.k === "general" && <GeneralPage openFile={(path) => openFile("local", path)} push={isRemote ? client.push : undefined} />}

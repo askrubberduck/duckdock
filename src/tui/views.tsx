@@ -3,7 +3,7 @@ import { useRenderer, type BoxProps } from "@opentui/react";
 import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import { VERSION, type AskOption, type FactoryState, type Project, type PullRequest, type Question, type Review, type ReviewRound, type Session, type SessionEvent, type SessionStatus, type SettingsView, type TicketBefore, type Workspace, type WorkspaceStatus } from "../protocol.ts";
 import { prOf, stackOf } from "../client/prs.ts";
-import { CRITERION_LOOK, DISPUTE_GLYPH, FACTORY_LOOK, hostLook, MARK_LOOK, prRole, turnFoot } from "../client/look.ts";
+import { CRITERION_LOOK, DISPUTE_GLYPH, FACTORY_LOOK, hostLook, MARK_LOOK, prRole, syncState, TRUST_LOOK, turnFoot } from "../client/look.ts";
 import { ago, byActivity, chatMark, checkOf, checkTitle, fmtDuration, fuzzy, imgExt, isAgentTool, isUnread, kb, key, marksOf, report, setupText, state, summary, wsActive, wsLabel, type Key, type Mark } from "../client/store.ts";
 import { agentNow, agentUses, agentWho, exitCode, lastTodos, liveLines, nowStep, omittedOf, runEnd, stepOf, thinkStep, TODO_GLYPH, todoCount, todoIds, withWho, type StepKind } from "../client/steps.ts";
 import { approvalQuestion, askChanges, askNetwork, askWhat, changeAt, disputeCallOf, factoryOf, isSendCall, lineAskOf, lineReplyOf, planHead, planOf, readLines, ticketEditOf, toolArg, toolLabel, verdictCallOf, type Change } from "../client/tools.ts";
@@ -39,7 +39,6 @@ export const C = {
   userBg: tok("--surface-3"), selBg: mix(tok("--fg"), 0.08, tok("--bg")), diffAdd: mix(tok("--ok"), 0.12, tok("--bg")), diffDel: mix(tok("--err"), 0.12, tok("--bg")),
 };
 
-export const TRUST: Record<Project["trustColor"], string> = { green: C.ok, yellow: C.warn, red: C.err, grey: C.dim };
 
 const GLYPH: Record<SessionStatus, string> = { working: "●", "needs-approval": MARK_LOOK.input.glyph, idle: "○", error: "✕", released: "◌" };
 
@@ -784,8 +783,9 @@ export function wsStack(h: HostState, w: Workspace, st: WorkspaceStatus | null) 
   return { list, pr, stack: pr ? stackOf(list!.prs, pr) : null };
 }
 
-// Main view on a workspace row: what the tree knows about it, then workspace.status once loaded.
-export function WsInfo({ h, w, st }: { h: HostState; w: Workspace; st: WorkspaceStatus | null }) {
+// Main view on a workspace row: what the tree knows about it, then workspace.status once loaded. busy: the
+// workspace.git op running (f P U).
+export function WsInfo({ h, w, st, busy }: { h: HostState; w: Workspace; st: WorkspaceStatus | null; busy?: "fetch" | "pull" | "push" }) {
   const ss = h.sessions.filter((s) => s.workspace.id === w.id);
   const line = (k: string, v: string) => <text key={k} fg={C.text} flexShrink={0}><span fg={C.dim}>{k}: </span>{v}</text>;
   const { list, pr, stack } = wsStack(h, w, st);
@@ -794,7 +794,12 @@ export function WsInfo({ h, w, st }: { h: HostState; w: Workspace; st: Workspace
   return (
     <box flexDirection="column">
       {line(t("common.host"), h.name)}
-      {w.branch ? line(t("common.branch"), w.branch) : null}
+      {w.branch ? line(t("common.branch"), w.branch + (st?.upstream ? ` → ${st.upstream}` : "")) : null}
+      {st && st.branch !== null && st.upstream !== undefined ? <text fg={st.sync && !(st.sync.ahead && st.sync.behind) ? C.text : C.warn} flexShrink={0}>
+        <span fg={C.dim}>{t("git.sync")}: </span>{st.sync ? `↑${st.sync.ahead} ↓${st.sync.behind} ` : ""}{syncState(st)}
+        {st.origin ? <span fg={C.dim}> · {t("git.fetched")} {st.fetchedAt ? ago(Date.now() - st.fetchedAt) : t("git.never")}</span> : null}</text> : null}
+      {busy ? <text fg={C.accentText} flexShrink={0}>{t(`git.${busy === "fetch" ? "fetching" : busy === "pull" ? "pulling" : "pushing"}`)}</text> : null}
+      {st?.op ? <text fg={C.warn} flexShrink={0}>{t(st.conflicts?.length ? "git.opConflicts" : "git.op", { op: st.op, n: st.conflicts?.length ?? 0 })}</text> : null}
       {line(t("common.path"), w.dir)}
       {w.port === undefined ? null : line(t("tui.portLabel"), String(w.port))}
       {line(t("dock.setup"), setupText(w.setup))}
@@ -877,7 +882,7 @@ export function Trust({ p, v }: { p: Project; v: SettingsView | null }) {
   const tr = v?.trust;
   return (
     <box flexDirection="column" flexGrow={1}>
-      <text flexShrink={0} fg={TRUST[p.trustColor]}>● {t(`trust.${p.trustColor}`)}</text>
+      <text flexShrink={0} fg={C[TRUST_LOOK[p.trustColor].role]}>{TRUST_LOOK[p.trustColor].glyph} {t(`trust.${p.trustColor}`)}</text>
       {(["trusted", "ask", "unsafe"] as const).map((m) => (
         <text key={m} flexShrink={0} fg={m === p.trustMode ? C.accentText : C.dim}>{m === p.trustMode ? "›" : " "} {t(`trust.mode.${m}`)} <span fg={C.dim}>{t(`settings.project.${m}`)}</span></text>
       ))}

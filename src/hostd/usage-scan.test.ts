@@ -248,6 +248,15 @@ test("a duckdock chat's turns from before usage are backfilled under its project
   });
 });
 
+test("a chat whose session settings set its own CLAUDE_CONFIG_DIR has its transcript read there, under the chat", async () => {
+  const home = await temp(), own = await temp();
+  const { s, c } = await oldChat(home, manual(), "claude", (db, id) => db.setSessionOpts(id, { ...db.sessionOpts(id), env: { CLAUDE_CONFIG_DIR: join(own, ".claude") } }));
+  transcript(own, s.workspace.dir);
+  const r = await report(c);
+  expect(r.rows.map((x) => [x.state, x.project.id, x.messages, x.tokens.in])).toEqual([["live", s.workspace.projectId, 2, 30]]);
+  c.close();
+});
+
 test("an old chat with a new live turn keeps its earlier turns from the transcript", async () => {
   const home = await temp();
   await withClaudeDir(home, async () => {
