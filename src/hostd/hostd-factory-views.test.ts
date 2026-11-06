@@ -96,3 +96,16 @@ test("gate: a view taken out of the settings while its build waits ends failed, 
   expect(b).toMatchObject({ state: "failed", log: "no view b in this project's settings" });
   expect(seen.map((o) => o.text)).toEqual(["hold"]);
 });
+
+test("gate: a build still queued when its item is killed leaves no entry, never left building", async () => {
+  const seen: (AdapterStart & { text?: string })[] = [];
+  const { c, p, enqueue, item } = await line("commit", {}, undefined, viewing(seen));
+  await c.call("settings.setLocal", { project: p.id, patch: { views: { a: { at: ["gate"], serve: SERVE, prompt: "hold" }, b: { at: ["gate"], serve: SERVE, prompt: "b" } } } });
+  await enqueue("ENG-6", "x", { kind: null });
+  await until(() => (held.length ? true : null), 10_000, "a's build holding the gate");
+  expect((await item("ENG-6")).views?.find((v) => v.name === "b")?.state).toBe("building");
+  await c.call<FactoryItem>("factory.gate", { project: p.id, key: "ENG-6", verdict: "kill" });
+  held.splice(0).forEach((f) => f());
+  await until(async () => ((await item("ENG-6")).views?.some((v) => v.name === "b") ? null : true), 10_000, "b's entry dropped");
+  expect(seen.map((o) => o.text)).toEqual(["hold"]);
+});

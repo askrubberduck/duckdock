@@ -617,14 +617,14 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
   // gate, after the project's builds before it (a build under way in the same tree joined instead).
   function viewRun(r: Row, name: string): Promise<ViewState> {
     const stage = GATE.has(r.state) ? "gate" : "accept", run = r.run;
-    const put = (s: ViewState) => {
+    const put = (s: ViewState | null) => { // null: the view's entry dropped
       const now = get(r.project, r.key);
       if (!now || now.run !== run) return;
       const vs = (JSON.parse(now.views ?? "[]") as ViewState[]).filter((x) => x.name !== name);
-      raw.query("UPDATE factory_items SET views = ? WHERE project = ? AND key = ?").run(JSON.stringify([...vs, s]), r.project, r.key);
+      raw.query("UPDATE factory_items SET views = ? WHERE project = ? AND key = ?").run(JSON.stringify(s ? [...vs, s] : vs), r.project, r.key);
     };
     const failed = (log: string): ViewState => ((s: ViewState) => (put(s), s))({ name, state: "failed", stage, log });
-    // Not stored: its item left the gate while it waited, nothing of it is shown.
+    // Its item left the gate while it waited: its building entry dropped, nothing of it is shown.
     const left: ViewState = { name, state: "failed", stage, log: "it left the gate before its build" };
     return (async () => {
       const dir = await viewDir(r), main = db.project(r.project)?.path;
@@ -634,7 +634,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       put({ name, state: "building", stage });
       const p = (gateRuns.get(r.project) ?? Promise.resolve()).then(async () => {
         const now = get(r.project, r.key);
-        if (!(now && now.run === run && GATE.has(now.state) && existsSync(dir))) return left;
+        if (!(now && now.run === run && GATE.has(now.state) && existsSync(dir))) return (put(null), left);
         const s = await go();
         return (put(s), s);
       });
