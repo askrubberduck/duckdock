@@ -1,11 +1,14 @@
 // History from the agents' own transcripts: duckdock's chats' turns it did not record live (from before usage was, or
-// run in the agent's own TUI: backfill), and every claude/codex session run outside duckdock (transcript). Live rows
+// run in the agent's own TUI: backfill), and every session run outside duckdock (transcript): claude's and codex's
+// JSONL, opencode's SQLite DB, agy's SQLite DB per conversation. Live rows
 // key on duckdock's turn numbers and these on the transcript's, so the PK cannot dedupe across sources: a transcript
 // turn inside a live row's span (its start to its end, 5 s either side) is that row's, and a chat gives none from
 // before its last move here.
-import type { Database } from "bun:sqlite";
+import { Database } from "bun:sqlite";
 import { closeSync, existsSync, fstatSync, openSync, readdirSync, readFileSync, readSync, statSync } from "node:fs";
+import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { claudeAcc } from "../adapters/turn-usage.ts";
 import type { Account, AgentKind, TokenCounts, TurnUsage } from "../protocol.ts";
 import type { openDb } from "./db.ts";
@@ -80,6 +83,103 @@ export function parseCodex(lines: string[]): Parsed | null {
   };
 }
 
+// opencode: one session's session_message rows (session_v2's; the older message table is a subset), its subagents'
+// sessions' beside. A turn is a user message; an assistant message bills its model, with opencode's own cost.
+export interface OpencodeMsg { type: string; data: string }
+export function parseOpencode(s: { id: string; directory: string }, msgs: OpencodeMsg[], subagents: OpencodeMsg[][] = []): Parsed {
+  const turns: (ParsedTurn & { by: Map<string, TurnUsage> })[] = [];
+  const bill = (t: (typeof turns)[number] | undefined, d: any) => {
+    const k = d.tokens, m = d.model;
+    if (!t || !k || !m?.id) return;
+    const model = `${m.providerID}/${m.id}`, u = t.by.get(model) ?? { model, tokens: NONE, costUsd: 0 };
+    t.by.set(model, { model, costUsd: u.costUsd! + (d.cost ?? 0), tokens: { in: u.tokens.in + (k.input ?? 0), out: u.tokens.out + (k.output ?? 0) + (k.reasoning ?? 0),
+      cacheRead: u.tokens.cacheRead + (k.cache?.read ?? 0), cacheWrite: u.tokens.cacheWrite + (k.cache?.write ?? 0) } });
+  };
+  for (const r of msgs) {
+    const d = json(r.data);
+    if (!d) continue;
+    if (r.type === "user") turns.push({ turn: turns.length + 1, ts: d.time?.created ?? 0, usage: [], by: new Map() });
+    else if (r.type === "assistant") bill(turns.at(-1), d);
+  }
+  for (const r of subagents.flat()) {
+    const d = r.type === "assistant" && json(r.data);
+    if (d) bill(turns.findLast((t) => t.ts <= (d.time?.created ?? 0)), d);
+  }
+  return { agentSession: s.id, cwd: s.directory, turns: turns.map(({ by, ...t }) => ({ ...t, usage: [...by.values()] })) };
+}
+
+// agy's blobs are protobuf without a published schema. Field numbers as agy 1.5.2 writes them: a step's metadata
+// {1: created {1: s, 2: ns}, …}; a generation {1: {4: usage {2: in, 3: out, 4: cache write, 5: cache read}, 19: model,
+// 20: [{1: key, 2: value}] (last_step_index: the step it followed)}}; the trajectory {1: {1: workspace file URI}}.
+type Pb = Map<number, (number | Uint8Array)[]>;
+export function pb(b: Uint8Array): Pb {
+  const m: Pb = new Map();
+  let i = 0;
+  const varint = () => {
+    let v = 0, s = 1, x: number;
+    do (x = b[i++] ?? 0), (v += (x & 127) * s), (s *= 128);
+    while (x & 128 && i < b.length);
+    return v;
+  };
+  while (i < b.length) {
+    const key = varint(), w = key % 8;
+    let v: number | Uint8Array;
+    if (w === 0) v = varint();
+    else if (w === 2) {
+      const n = varint();
+      v = b.subarray(i, (i += n));
+    }
+    else if (w === 1 || w === 5) {
+      i += w === 1 ? 8 : 4;
+      continue;
+    } else break; // groups: none in agy's
+    const f = Math.floor(key / 8);
+    (m.get(f) ?? m.set(f, []).get(f)!).push(v);
+  }
+  return m;
+}
+const pbAll = (m: Pb, f: number) => (m.get(f) ?? []).flatMap((v) => (v instanceof Uint8Array ? [pb(v)] : []));
+const pbMsg = (m: Pb, f: number): Pb => pbAll(m, f)[0] ?? new Map();
+const pbNum = (m: Pb, f: number) => (typeof m.get(f)?.[0] === "number" ? (m.get(f)![0] as number) : 0);
+const pbStr = (m: Pb, f: number) => {
+  const v = m.get(f)?.[0];
+  return v instanceof Uint8Array ? new TextDecoder().decode(v) : "";
+};
+
+export interface AgyRows { trajectory?: Uint8Array; steps: { idx: number; step_type: number; metadata: Uint8Array | null }[]; gens: Uint8Array[] }
+const USER_INPUT = 14; // step_type
+export function parseAgy(id: string, r: AgyRows): Parsed {
+  const uri = pbStr(pbMsg(pb(r.trajectory ?? new Uint8Array()), 1), 1);
+  const turns = r.steps.filter((s) => s.step_type === USER_INPUT).sort((a, b) => a.idx - b.idx).map((s, i) => {
+    const at = pbMsg(pb(s.metadata ?? new Uint8Array()), 1);
+    return { idx: s.idx, turn: i + 1, ts: pbNum(at, 1) * 1000 + Math.floor(pbNum(at, 2) / 1e6), by: new Map<string, TokenCounts>() };
+  });
+  for (const g of r.gens) {
+    const m = pbMsg(pb(g), 1), u = pbMsg(m, 4), model = pbStr(m, 19) || "unknown";
+    const kv = pbAll(m, 20).find((x) => pbStr(x, 1) === "last_step_index"), last = kv ? parseInt(pbStr(kv, 2)) : NaN;
+    const t = Number.isNaN(last) ? turns.at(-1) : turns.findLast((t) => t.idx <= last);
+    const d = { in: pbNum(u, 2), out: pbNum(u, 3), cacheRead: pbNum(u, 5), cacheWrite: pbNum(u, 4) };
+    if (!t || KEYS.every((k) => !d[k])) continue;
+    const s = t.by.get(model) ?? NONE;
+    t.by.set(model, { in: s.in + d.in, out: s.out + d.out, cacheRead: s.cacheRead + d.cacheRead, cacheWrite: s.cacheWrite + d.cacheWrite });
+  }
+  return { agentSession: id, cwd: uri.startsWith("file:") ? fileURLToPath(uri) : uri, turns: turns.map(({ idx, by, ...t }) => ({ ...t, usage: [...by].map(([model, tokens]) => ({ model, tokens })) })) };
+}
+
+// Where opencode and agy keep their history: hostd's env decides, as for the scan's other roots. Tests point them away.
+export const vendorData = {
+  // xdg-basedir's data dir, ~/.local/share on macOS too. OPENCODE_CONFIG_DIR (AGENT_HOME) is its config, not this.
+  opencode: () => join(process.env.XDG_DATA_HOME || join(process.env.HOME || homedir(), ".local/share"), "opencode/opencode.db"),
+  // agy 1.5.2 writes here whatever ANTIGRAVITY_APP_DATA_DIR or ANTIGRAVITY_GEMINI_DIR say (tried), and no doc names one.
+  antigravity: () => join(process.env.HOME || homedir(), ".gemini/antigravity-cli/conversations"),
+};
+
+// A vendor's DB, read only. Without its -shm (no writer open) SQLite cannot open a WAL DB read-only: immutable then.
+function openVendor(path: string) {
+  return existsSync(`${path}-shm`) ? new Database(path, { readonly: true })
+    : new Database(`file:${path.split("/").map(encodeURIComponent).join("/")}?immutable=1`, { readonly: true });
+}
+
 // Complete lines from offset on (a half-written last one waits), or null when the file's mtime is the cursor's.
 export function readNew(path: string, cursor: { mtime: number; offset: number } | null): { lines: string[]; offset: number; mtime: number } | null {
   const fd = openSync(path, "r");
@@ -111,9 +211,6 @@ export function createScanner(o: {
   running?: (sessionId: string) => number | undefined; // a chat's running turn's start (sessions.turnStarted)
 }) {
   const { db, dbApi } = o;
-  // The opencode/antigravity event backfill, until it once ran to its end (a crash midway runs it again; it is
-  // idempotent). The older "usage-backfill" cutoff setting is no longer read.
-  let eventsDone = !!dbApi.settings("usage-backfill-events").done;
   let current: Promise<void> | null = null;
   let stopped = false;
 
@@ -185,28 +282,84 @@ export function createScanner(o: {
     return all;
   }
 
-  // opencode and antigravity keep no transcript we read: their chats' turn_end events no live row has (from before
-  // usage was recorded), once. A turn without usage is a row without tokens, as endTurn's.
-  async function backfillEvents() {
-    const rows = db.query(`SELECT s.id, s.agent, s.agent_session_id, s.title, w.name AS ws, w.dir, w.repo_path, p.id AS pid, p.name AS pname, p.path AS ppath, e.ts, e.payload
-      FROM events e JOIN sessions s ON s.id = e.session_id JOIN workspaces w ON w.id = s.workspace_id LEFT JOIN projects p ON p.id = w.project_id
-      WHERE s.agent IN ('opencode', 'antigravity') AND e.type = 'turn_end'
-        AND e.ts >= coalesce((SELECT max(ts) FROM events m WHERE m.session_id = s.id AND m.type = 'moved'), 0)`).all() as Row[];
-    for (const r of rows) {
-      const e = JSON.parse(r.payload), agentSession = r.agent_session_id ?? r.id;
-      if (stopped) return;
-      if (covered.get(r.agent, agentSession, r.ts)) continue;
-      const usage: TurnUsage[] = e.usage?.length ? e.usage
-        : [{ model: typeof e.model === "string" ? e.model : "unknown", tokens: NONE, ...(typeof e.costUsd === "number" && { costUsd: e.costUsd }) }];
-      // -turn: apart from live turns, as in store.
-      recordUsage(db, { ...ctx(r), agent: r.agent, agentSession, turn: -e.turn, ts: r.ts, account: await o.account(r.agent), assumed: true, source: "backfill", usage });
+  // One parsed session: stored, then its cursor set (key: a path, or a DB's path#session), unless left to a running turn.
+  async function take(agent: AgentKind, p: Parsed, key: string, mtime: number) {
+    if (!(await store(agent, p, () => o.account(agent)))) return;
+    if (!stopped) setCursor.run(key, mtime, 0);
+  }
+  const changed = (key: string, mtime: number) => (getCursor.get(key) as { mtime: number } | null)?.mtime !== mtime;
+
+  // opencode: one DB; a session with its subagents' (parent_id) is changed when any of theirs was updated.
+  async function scanOpencode() {
+    const path = vendorData.opencode();
+    if (!existsSync(path)) return;
+    const odb = openVendor(path);
+    try {
+      const all = odb.query("SELECT id, parent_id, directory, time_updated FROM session_v2").all() as { id: string; parent_id: string | null; directory: string; time_updated: number }[];
+      const byId = new Map(all.map((s) => [s.id, s]));
+      const rootOf = (s: (typeof all)[number]) => {
+        for (let i = 0; s.parent_id && byId.has(s.parent_id) && i < 10; i++) s = byId.get(s.parent_id)!;
+        return s;
+      };
+      const groups = new Map<string, typeof all>();
+      for (const s of all) (groups.get(rootOf(s).id) ?? groups.set(rootOf(s).id, []).get(rootOf(s).id)!).push(s);
+      const msgs = odb.query("SELECT type, data FROM session_message WHERE session_id = ? ORDER BY time_created, seq");
+      for (const [id, g] of groups) {
+        if (stopped) return;
+        const key = `${path}#${id}`, mtime = Math.max(...g.map((s) => s.time_updated));
+        if (!changed(key, mtime)) continue;
+        const root = byId.get(id)!;
+        await take("opencode", parseOpencode(root, msgs.all(id) as OpencodeMsg[], g.filter((s) => s !== root).map((s) => msgs.all(s.id) as OpencodeMsg[])), key, mtime);
+        await Bun.sleep(0);
+      }
+    } finally {
+      odb.close();
     }
-    if (!stopped) dbApi.setSettings("usage-backfill-events", { done: true });
+  }
+
+  // agy: <conversation id>.db each, written through its -wal.
+  async function scanAntigravity() {
+    const dir = vendorData.antigravity();
+    let names: string[];
+    try {
+      names = readdirSync(dir).filter((f) => f.endsWith(".db"));
+    } catch {
+      return;
+    }
+    for (const f of names) {
+      if (stopped) return;
+      const path = join(dir, f), mtime = Math.max(...[path, `${path}-wal`].map((x) => (existsSync(x) ? statSync(x).mtimeMs : 0)));
+      if (!changed(path, mtime)) continue;
+      try {
+        const adb = openVendor(path);
+        let rows: AgyRows;
+        try {
+          rows = {
+            trajectory: (adb.query("SELECT data FROM trajectory_metadata_blob LIMIT 1").get() as { data: Uint8Array } | null)?.data,
+            steps: adb.query("SELECT idx, step_type, metadata FROM steps").all() as AgyRows["steps"],
+            gens: (adb.query("SELECT data FROM gen_metadata ORDER BY idx").all() as { data: Uint8Array }[]).map((r) => r.data),
+          };
+        } finally {
+          adb.close();
+        }
+        await take("antigravity", parseAgy(f.slice(0, -".db".length), rows), path, mtime);
+      } catch (e) {
+        console.warn(`duckdock hostd: usage scan of ${path}: ${(e as Error)?.message ?? e}`);
+      }
+      await Bun.sleep(0);
+    }
   }
 
   async function scan() {
-    if (!eventsDone) await backfillEvents(), (eventsDone = !stopped);
     adopt();
+    try {
+      await scanOpencode();
+    } catch (e) {
+      console.warn(`duckdock hostd: usage scan of opencode: ${(e as Error)?.message ?? e}`);
+    }
+    if (stopped) return;
+    await scanAntigravity();
+    if (stopped) return;
     const roots = o.roots();
     let n = 0;
     for (const agent of ["claude", "codex"] as const) {

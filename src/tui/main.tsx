@@ -607,6 +607,8 @@ function App({ client }: { client: Client }) {
     return () => { live = false; clearTimeout(timer); };
   }, [statusKey, diff]);
   const st = wsStatus?.for === statusKey ? wsStatus.st : null;
+  // f P U: workspace.git fetch, pull, push on the selected workspace; gitBusy: the one running, for the workspace view.
+  const [gitBusy, setGitBusy] = useState<{ for: string; op: "fetch" | "pull" | "push" } | null>(null);
   // Changes: the workspace's branch diff against a base (b steps through the app's diffBases; one no longer offered
   // falls back to the workspace's own), or what is not committed, one commit, or the selected chat's turn N ([ ]).
   const bases = w ? (({ pr, stack }) => diffBases(pr, stack))(wsStack(at.h, w, st)) : [];
@@ -1277,6 +1279,14 @@ function App({ client }: { client: Client }) {
     setPop({ k: "choose", at: Date.now(), text: t("tui.moveTo", { name: wsLabel(ws), hosts: others.map((h, i) => `${i + 1} ${h.name}`).join("  ") }),
       hint: t("tui.moveKeys"), opts: Object.fromEntries(others.map((h, i) => [String(i + 1), () => go(h.name)])) });
   }
+  function gitOp(op: "fetch" | "pull" | "push") {
+    if (!at || !w || !onWs() || w.archivedAt) return false;
+    if (gitBusy) return void notify(t(`git.${gitBusy.op === "fetch" ? "fetching" : gitBusy.op === "pull" ? "pulling" : "pushing"}`));
+    if (op === "push" && st?.sync?.ahead && st.sync.behind) return void notify(`✕ ${t("git.pullFirst")}`);
+    const host = at.h.name, ws = w, k = `${host}/${ws.id}`;
+    setGitBusy({ for: k, op });
+    run(call(host, "workspace.git", { id: ws.id, op }).then((st) => (setWsStatus({ for: k, st }), setDiffTick((n) => n + 1))).finally(() => setGitBusy(null)));
+  }
   // [ ]: the PR below or above in the stack, checked out here after a y (force, with a checkpoint, when dirty).
   // One that another workspace has opens that workspace instead.
   function stackStep(d: number) {
@@ -1716,6 +1726,9 @@ function App({ client }: { client: Client }) {
     restoreWs,
     restartHostd,
     moveWs,
+    gitFetch: () => gitOp("fetch"),
+    gitPull: () => gitOp("pull"),
+    gitPush: () => gitOp("push"),
     stackDown: () => stackStep(-1),
     stackUp: () => stackStep(1),
     newChat: () => openForm("new"),
@@ -1836,7 +1849,7 @@ function App({ client }: { client: Client }) {
   const live = (b: Binding) => (cur || (ctx !== "chats" && ctx !== "main") || !b.ctx.includes("chats") || b.id === "newChat" || b.id === "approvals")
     && (b.id === "approvals" ? pendList().length > 0 : b.id === "changesTab" || b.id === "scriptsTab" ? !!w : b.id === "interrupt" ? !!cur && canInterrupt(cur.key, cur.session.status) : b.id === "forkTab" || b.id === "forkWs" || b.id === "rewind" ? !!cur && !midTurn(cur.session.status) : b.id === "restoreWs" ? !!w?.archivedAt : b.id === "restartHostd" ? !!at?.h.connected : b.id === "tasks" ? details.length > 0
       : b.id === "lostCopy" || b.id === "lostDismiss" ? lostHere.length > 0
-      : b.id === "moveWs" ? w?.mode === "worktree" && !w.archivedAt : b.id === "checks" ? !!stack?.pr : b.id === "stackDown" || b.id === "stackUp" ? !!stack?.stack : true);
+      : b.id === "moveWs" ? w?.mode === "worktree" && !w.archivedAt : b.id === "gitFetch" || b.id === "gitPull" || b.id === "gitPush" ? !!st?.branch && !!st.origin && !w?.archivedAt : b.id === "checks" ? !!stack?.pr : b.id === "stackDown" || b.id === "stackUp" ? !!stack?.stack : true);
   // A cheat sheet: the focused context's keys (those that act now, enter runs one), the other contexts', then
   // anywhere's (global and the main view's, runnable too); each binding once, under the first section that shows it.
   const helpItems = (): Item[] => {
@@ -2523,7 +2536,7 @@ function App({ client }: { client: Client }) {
     if (at) tabbed = true;
   } else if (view === "ws") {
     title = w ? `${w.name} · ${at.h.name} · ${w.branch ?? w.dir}${port}` : t("tui.trust", { name: at.p.name });
-    body = w ? <scrollbox ref={mainRef} key={wsCur} flexGrow={1}><WsInfo h={at.h} w={w} st={st} /></scrollbox>
+    body = w ? <scrollbox ref={mainRef} key={wsCur} flexGrow={1}><WsInfo h={at.h} w={w} st={st} busy={gitBusy?.for === statusKey ? gitBusy.op : undefined} /></scrollbox>
       : <Trust p={at.p} v={trustV} />;
   } else if (view === "changes") {
     // The file list on the left, every file's diff under its header on the right (as Claude's changes view).

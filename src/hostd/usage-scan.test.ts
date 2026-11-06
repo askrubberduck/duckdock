@@ -6,6 +6,7 @@ import type { UsageReport } from "../protocol.ts";
 import { openDb } from "./db.ts";
 import { chat, claudeTranscript, cleanup, client, M1, manual, repo, said, start, temp, waitStatus, withClaudeDir } from "./hostd-harness.ts";
 import { keyId } from "./accounts.ts";
+import { agyDb, gen, ocBill, ocUser, opencodeDb, withVendorData } from "./usage-fixtures.ts";
 import { parseClaude, parseCodex, readNew } from "./usage-scan.ts";
 
 afterEach(cleanup);
@@ -216,7 +217,7 @@ test("upgrade: a chat's turn that ended seconds ago with no live row is taken fr
 });
 
 // A chat that ran one turn (so it has agent session M1 and a turn_end), then hostd restarted with the DB changed by
-// edit, its usage rows and event backfill marker gone: what a hostd upgraded over older chats sees.
+// edit, its usage rows gone: what a hostd upgraded over older chats sees.
 async function oldChat(home: string, m: ReturnType<typeof manual>, agent: string, edit: (db: ReturnType<typeof openDb>, session: string) => void = () => {}) {
   const server = await start(home, m.factory);
   const c = await client(server.path);
@@ -229,7 +230,6 @@ async function oldChat(home: string, m: ReturnType<typeof manual>, agent: string
   const db = openDb(home);
   db.raw.run("UPDATE events SET ts = ? WHERE session_id = ?", [1e12, s.id]);
   db.raw.run("DELETE FROM usage");
-  db.deleteSettings("usage-backfill-events");
   edit(db, s.id);
   db.close();
   return { s, c: await client((await start(home, m.factory)).path) };
@@ -246,6 +246,15 @@ test("a duckdock chat's turns from before usage are backfilled under its project
     expect(r.missing).toBe(0);
     c.close();
   });
+});
+
+test("a chat whose session settings set its own CLAUDE_CONFIG_DIR has its transcript read there, under the chat", async () => {
+  const home = await temp(), own = await temp();
+  const { s, c } = await oldChat(home, manual(), "claude", (db, id) => db.setSessionOpts(id, { ...db.sessionOpts(id), env: { CLAUDE_CONFIG_DIR: join(own, ".claude") } }));
+  transcript(own, s.workspace.dir);
+  const r = await report(c);
+  expect(r.rows.map((x) => [x.state, x.project.id, x.messages, x.tokens.in])).toEqual([["live", s.workspace.projectId, 2, 30]]);
+  c.close();
 });
 
 test("an old chat with a new live turn keeps its earlier turns from the transcript", async () => {
@@ -302,24 +311,31 @@ test("a moved chat's turns from before its move are left to the source host", as
   });
 });
 
-test("an opencode chat's old turns are backfilled once from its turn_end events", async () => {
+test("an opencode chat's old turns are backfilled from opencode's DB under the chat, with opencode's cost", async () => {
   const home = await temp();
-  const { c } = await oldChat(home, manual(), "opencode", (db) => {
-    db.raw.run("UPDATE events SET payload = json_set(payload, '$.costUsd', 0.5, '$.model', 'openrouter/x') WHERE type = 'turn_end'");
+  await withVendorData(home, async () => {
+    const m = manual();
+    const { s, c } = await oldChat(home, m, "opencode");
+    opencodeDb(home, [{ id: M1, directory: s.workspace.dir, msgs: [ocUser(1e12), ocBill(1e12 + 1, 10, 0.5)] }]);
+    const r = await report(c);
+    expect(r.rows.map((x) => [x.state, x.project.id, x.model, x.costUsd, x.messages, x.tokens.in])).toEqual([["live", s.workspace.projectId, "openrouter/x", 0.5, 1, 10]]);
+    expect((await report(c)).rows).toEqual(r.rows);
+    c.close();
   });
-  const r = await report(c);
-  expect(r.rows.map((x) => [x.model, x.costUsd, x.messages, x.state])).toEqual([["openrouter/x", 0.5, 1, "live"]]);
-  expect((await report(c)).rows).toEqual(r.rows);
-  c.close();
 });
 
-test("an event backfill cut short (the old cutoff stored, no marker) runs at the next start; a turn without cost counts", async () => {
+test("opencode and agy sessions outside duckdock are external, under their folders", async () => {
   const home = await temp();
-  const m = manual();
-  const { c } = await oldChat(home, m, "antigravity", (db) => db.setSettings("usage-backfill", { at: 1e12 + 1 }));
-  const r = await report(c);
-  expect(r.rows.map((x) => [x.model, x.sessions, x.messages, x.tokens.in, x.unpriced])).toEqual([["unknown", 1, 1, 0, true]]);
-  c.close();
+  await withVendorData(home, async () => {
+    opencodeDb(home, [{ id: "ses_a", directory: join(home, "oc-dir"), msgs: [ocUser(1e12), ocBill(1e12 + 1, 10, 0.25)] }]);
+    agyDb(home, "c0ffee00-0000-4000-8000-000000000001", join(home, "agy-dir"), [{ idx: 0, type: 14, at: 1e12 }], [gen(0, "gemini-4-argon", 7, 3, 2)]);
+    const c = await client((await start(home)).path);
+    const r = await report(c);
+    expect(r.rows.map((x) => [x.agent, x.state, x.project.name, x.model, x.messages, x.tokens.in, x.tokens.cacheRead]).sort()).toEqual([
+      ["antigravity", "external", "agy-dir", "gemini-4-argon", 1, 7, 2], ["opencode", "external", "oc-dir", "openrouter/x", 1, 10, 0]]);
+    expect((await report(c)).rows).toEqual(r.rows);
+    c.close();
+  });
 });
 
 test("a subagent's file growing alone is read again", async () => {

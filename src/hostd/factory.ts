@@ -2324,7 +2324,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     const key = v.ticket.key, name = kindOfBody(v.body), own = acceptanceOf(v.body);
     const no = (fact: string, why: string) => Object.assign(new Error(why), { fact });
     if (v.ticket.category !== "todo" && v.ticket.category !== "started") throw no("open", `${key} is ${v.ticket.state || v.ticket.category} in the tracker: only an open ticket goes on the line`);
-    if (v.children?.length) throw no("epic", `${key} is an epic: enqueue it to put its open tickets on, each on its own`);
+    if (v.children?.length) throw no("epic", `${key} is an epic: go puts its open tickets on, each on its own`);
     if (!name) throw no("kind", `${key} has no "Kind: <name>" line in its description: add one`);
     let k: ReturnType<typeof kindOf>;
     try { k = kindOf(project, name, `${key}'s Kind`); } catch (e) { throw no("kind", (e as Error).message); }
@@ -2399,6 +2399,23 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       return view(must(project, key));
     }
     return toLine(r, "by the human");
+  }
+  const readTicket = async (project: string, k: string) => (await ticketOf(project, k)) ?? Promise.reject(new Error(`${k} is no ticket of this repo's mapped tracker here (is the repo mapped, and in relay a duckdock client connected?)`));
+  // An epic, the human's enqueue or go: each open child, one by one, as if enqueued alone.
+  async function split(project: string, v: TicketView, p: Params<"factory.enqueue">, pick: string | null): Promise<Result<"factory.enqueue">> {
+    const key = v.ticket.key.toUpperCase(), open = (v.children ?? []).filter((x) => x.category === "todo" || x.category === "started"), items: FactoryItem[] = [], skipped: { key: string; reason: string }[] = [];
+    if (!open.length) throw new Error(`${key} is an epic with no open tickets`);
+    for (const x of open) {
+      const k = x.key.toUpperCase();
+      try {
+        const c = await readTicket(project, k);
+        if (c.children?.length) throw new Error(`${k} is an epic itself: enqueue it on its own`);
+        items.push(put(project, k, c, p, pick));
+      } catch (e) {
+        skipped.push({ key: k, reason: (e as Error)?.message ?? String(e) });
+      }
+    }
+    return { items, skipped };
   }
   // The human's go on a proposed ticket: queued (one with open blockers waits for them, checked again before it starts).
   // J1–J5 asked as advice.
@@ -2589,6 +2606,13 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     if (p.verdict === "go" && !revising && r.reason?.startsWith("not ready: ")) { // a fact failed: the ticket read again first
       const v = await ticketOf(r.project, r.key);
       if (!v) throw new Error(`${r.key} is no ticket of this repo's mapped tracker here`);
+      if (v.children?.length && by === "the human" && must(r.project, r.key).state === r.state) { // an epic at the gate: its open tickets go on, it leaves
+        const { items, skipped } = await split(r.project, v, { project: r.project, key: r.key }, null);
+        if (!items.length) throw new Error(skipped.map((x) => `${x.key}: ${x.reason}`).join("; "));
+        const now = must(r.project, r.key);
+        if (now.state === "proposed" || now.state === "deferred") move(now, "dropped", `split into its tickets: ${items.map((i) => i.key).join(", ")}${skipped.length ? `; not put on: ${skipped.map((x) => `${x.key} (${x.reason})`).join(", ")}` : ""}`);
+        return view(must(r.project, r.key));
+      }
       const why = must(r.project, r.key).state === r.state ? regate(r, v) : `${r.key} moved meanwhile`;
       if (why) throw new Error(why);
     }
@@ -2673,23 +2697,8 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       if (p.model !== undefined && (typeof p.model !== "string" || !p.model.trim() || p.model.length > 200)) throw new Error("model must be 1 to 200 characters");
       const pick = p.agent ?? (p.model !== undefined ? config(proj.id)!.agent ?? "claude" : null); // the human's builder: over the kind's and the router's
       const key = p.key.toUpperCase();
-      const read = async (k: string) => (await ticketOf(proj.id, k)) ?? Promise.reject(new Error(`${k} is no ticket of this repo's mapped tracker here (is the repo mapped, and in relay a duckdock client connected?)`));
-      const v = await read(key);
-      if (!v.children?.length) return { items: [put(proj.id, key, v, p, pick)], skipped: [] };
-      // An epic: each open child, one by one, as if enqueued alone.
-      const open = v.children.filter((x) => x.category === "todo" || x.category === "started"), items: FactoryItem[] = [], skipped: { key: string; reason: string }[] = [];
-      if (!open.length) throw new Error(`${key} is an epic with no open tickets`);
-      for (const x of open) {
-        const k = x.key.toUpperCase();
-        try {
-          const c = await read(k);
-          if (c.children?.length) throw new Error(`${k} is an epic itself: enqueue it on its own`);
-          items.push(put(proj.id, k, c, p, pick));
-        } catch (e) {
-          skipped.push({ key: k, reason: (e as Error)?.message ?? String(e) });
-        }
-      }
-      return { items, skipped };
+      const v = await readTicket(proj.id, key);
+      return v.children?.length ? split(proj.id, v, p, pick) : { items: [put(proj.id, key, v, p, pick)], skipped: [] };
     },
     // The readiness card (protocol.ts factory.ready): each row's facts as readOf and put check them, from the ticket now.
     // E1 and E8 are facts too: an unread ticket is a row with them alone; no [factory]: the line shows the defaults.

@@ -48,6 +48,10 @@ export const KEYS: Binding[] = [
   { id: "trust", ctx: ["ws"], keys: ["p"], label: "tui.k.trust", footer: true, desc: "tui.d.trust" },
   { id: "hostInfo", ctx: ["ws"], keys: ["H"], label: "tui.k.hostInfo", footer: true, desc: "tui.d.hostInfo" },
   { id: "moveWs", ctx: ["ws"], keys: ["m"], label: "tui.k.moveWs", desc: "tui.d.moveWs" },
+  // workspace.git on the branch's upstream (live with a branch and an origin).
+  { id: "gitFetch", ctx: ["ws"], keys: ["f"], label: "git.fetch", desc: "tui.d.gitFetch" },
+  { id: "gitPull", ctx: ["ws"], keys: ["P"], label: "git.pull", desc: "tui.d.gitPull" },
+  { id: "gitPush", ctx: ["ws"], keys: ["U"], label: "git.push", desc: "tui.d.gitPush" },
   { id: "ticketWs", ctx: ["ws"], keys: ["T"], label: "tui.k.ticket", desc: "tui.d.ticket" },
   { id: "ticketView", ctx: ["ws"], keys: ["t"], label: "tui.k.ticketView", desc: "tui.d.ticketView" },
   // The selected workspace's chats, shown in the main view while the panel has focus.
@@ -128,7 +132,7 @@ export const KEYS: Binding[] = [
 export const SLASH: Record<string, string> = {
   model: "model", usage: "usage", todos: "todos", tasks: "tasks", new: "newChat", rename: "rename", remove: "removeChat", native: "native", shell: "shell",
   import: "import", remote: "remote", host: "hostInfo", trust: "trust", editor: "editor", expand: "expand", log: "log", keys: "help", quit: "quit",
-  checks: "checks", "stack-below": "stackDown", "stack-above": "stackUp", move: "moveWs", fork: "forkTab", "fork-ws": "forkWs", reset: "rewind", review: "review", "review-turn": "reviewTurn", findings: "findings",
+  checks: "checks", "stack-below": "stackDown", "stack-above": "stackUp", move: "moveWs", fetch: "gitFetch", pull: "gitPull", push: "gitPush", fork: "forkTab", "fork-ws": "forkWs", reset: "rewind", review: "review", "review-turn": "reviewTurn", findings: "findings",
   deliver: "deliver", discard: "discard", factory: "factory", labs: "labs", devices: "devices", views: "views",
   top: "top", latest: "bottom", // the transcript's (or the main view's) oldest loaded and newest
 };

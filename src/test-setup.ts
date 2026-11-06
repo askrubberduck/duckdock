@@ -17,6 +17,11 @@ process.env.SHELL = "/bin/sh";
 process.env.CLAUDE_CONFIG_DIR = `${(await import("node:os")).tmpdir()}/dd-test-no-claude-config`;
 // Nor does hostd's usage scan read the user's own transcripts (it reads both agents' homes).
 process.env.CODEX_HOME = `${(await import("node:os")).tmpdir()}/dd-test-no-codex-home`;
+// Nor opencode's DB or agy's conversations; a test points them at its own (usage-fixtures.ts).
+const { vendorData } = await import("./hostd/usage-scan.ts");
+const tmp = (await import("node:os")).tmpdir();
+vendorData.opencode = () => `${tmp}/dd-test-no-opencode/opencode.db`;
+vendorData.antigravity = () => `${tmp}/dd-test-no-agy/conversations`;
 
 // No real auto-title calls (claude's Haiku) from in-process hostds; a test stubs its own.
 const { titling } = await import("./hostd/sessions.ts");

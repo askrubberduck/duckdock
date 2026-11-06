@@ -681,6 +681,7 @@ export function createMockClient(): Client {
     emit({ type: "scriptExit", host, workspace, name, code: null, ...times.get(k) });
   };
 
+  const syncs = new Map<string, { ahead: number; behind: number }>(); // workspace.git's moves, by host/workspace
   const handlers: { [M in Method]: (host: string, p: Params<M>) => Result<M> } = {
     "host.info": () => ({ version: "mock", platform: process.platform, tools: { git: "2", tmux: "3", gh: "2.102.0", claude: "2", codex: "0.1", opencode: "opencode v2.0.32", antigravity: "1.4.8" } }),
     "host.shutdown": () => ({}),
@@ -867,11 +868,18 @@ export function createMockClient(): Client {
         sessions: H(host).sessions.filter((s) => s.workspace.id === w.id).map((s) => ({ id: s.id, agent: s.agent, title: s.title, status: s.status,
           costUsd: (log.get(s.id) ?? []).reduce((n, e) => n + (e.type === "turn_end" ? (e.costUsd ?? 0) : 0), 0) })),
         origin: proj(host, w.projectId).origin ?? null,
-        upstream: w.branch && `origin/${w.branch}`, sync: w.branch ? { ahead: 1, behind: 2 } : null, fetchedAt: Date.now() - 5 * 60_000,
+        upstream: w.branch && `origin/${w.branch}`, sync: w.branch ? { ...(syncs.get(`${host}/${w.id}`) ?? { ahead: 0, behind: 2 }) } : null, fetchedAt: Date.now() - 5 * 60_000,
         head: { sha: "4f2c1d0e9b8a7f6e5d4c3b2a1908f7e6d5c4b3a2", subject: "mock: the last commit", at: Date.now() - 3600_000 }, op: null, conflicts: [],
       };
     },
-    "workspace.git": (host, p) => handlers["workspace.status"](host, p),
+    // pull takes what is behind, push sends what is ahead.
+    "workspace.git": (host, p) => {
+      const k = `${host}/${ws(host, p.id).id}`, sync = syncs.get(k) ?? { ahead: 0, behind: 2 };
+      if (p.op === "pull") sync.behind = 0;
+      if (p.op === "push") sync.ahead = 0;
+      syncs.set(k, sync);
+      return handlers["workspace.status"](host, p);
+    },
     // A round answered at once: a REJECT with two findings, the first of the round before fixed.
     "workspace.review": (host, p) => {
       const w = ws(host, p.id);
