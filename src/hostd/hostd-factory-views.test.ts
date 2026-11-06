@@ -1,0 +1,52 @@
+// A factory item's views (factory.ts viewsAt): accept's in its worktree as it enters inspecting, gate's in a detached
+// worktree of origin's head; a failed view never moves the item. Scripted agents, the view's own beside them.
+import { afterEach, expect, test } from "bun:test";
+import { existsSync } from "node:fs";
+import type { AdapterFactory, AdapterStart, FactoryItem, Workspace } from "../protocol.ts";
+import { cleanup, fakeGh, line, until } from "./hostd-harness.ts";
+
+afterEach(cleanup);
+fakeGh();
+
+const SERVE = "python3 -m http.server $PORT --bind 127.0.0.1";
+// Builder and inspector chats have duckdock's MCP server; a view's has none: its turn ends, or "!exit" fails it.
+const viewing = (seen: (AdapterStart & { text?: string })[]) => (f: AdapterFactory): AdapterFactory => async (o) => o.mcp ? f(o) : ((me) => (seen.push(me), {
+  agentSessionId: null, interrupt: async () => {}, approve: () => {}, stop: async () => {},
+  send: (text: string) => void ((me.text = text), setTimeout(() => o.emit(text === "!exit" ? { type: "exit", message: "view died" } : { type: "turn_complete" }))),
+}))({ ...o } as AdapterStart & { text?: string });
+const ids = (prompt: string) => [...prompt.matchAll(/^- (c\d+): /gm)].map((m) => m[1]!);
+
+test("accept: views run as the item enters inspecting; a failed one leaves its path as it was", async () => {
+  const seen: (AdapterStart & { text?: string })[] = [];
+  const { c, p, a, enqueue, item, list, reach } = await line("commit", { inspector: {} }, undefined, viewing(seen));
+  await c.call("settings.setLocal", { project: p.id, patch: { views: { map: { at: ["accept"], serve: SERVE, prompt: "{stage} {range} {ticket}" }, bad: { at: ["accept"], serve: SERVE, prompt: "!exit" }, off: { serve: SERVE, prompt: "x" } } } });
+  await enqueue("ENG-1");
+  const views = await until(async () => ((x) => (x?.length === 2 && x.every((v) => v.state !== "building") ? x : null))((await item("ENG-1"))?.views), 10_000, "both views built");
+  expect(views.find((v) => v.name === "map")).toEqual({ name: "map", state: "ready", stage: "accept" });
+  expect(views.find((v) => v.name === "bad")).toEqual({ name: "bad", state: "failed", stage: "accept", log: "view died" });
+  const it = await item("ENG-1"), dir = (await c.call<Workspace[]>("workspace.list", { project: p.id })).find((w) => w.id === it.workspace)!.dir;
+  expect(seen.map((o) => [o.cwd, o.permission])).toEqual([[dir, "bypass"], [dir, "bypass"]]);
+  expect(seen.find((o) => o.text !== "!exit")!.text).toMatch(/^accept [0-9a-f]{40}\.\.[0-9a-f]{40} ENG-1: do it$/);
+
+  const i = await until(() => (a.insp[0]?.sends.length ? a.insp[0]! : null), 10_000, "the inspector's prompt");
+  await c.call("factory.verdict", { token: i.token, criteria: ids(i.sends[0]!).map((id) => ({ id, pass: true, evidence: "ok" })), notes: "" });
+  i.emits.at(-1)!({ type: "turn_complete" });
+  await reach("ENG-1", "pr");
+  expect((await list()).log.filter((l) => l.from !== l.to).map((l) => l.to)).toEqual(["proposed", "queued", "working", "claimed", "inspecting", "pr"]);
+  await expect(c.call("view.open", { project: p.id, key: "ENG-1", name: "bad" })).rejects.toThrow("bad failed: view died");
+});
+
+test("gate: a proposed item's view runs in a detached worktree, gone once the item leaves the gate", async () => {
+  const seen: (AdapterStart & { text?: string })[] = [];
+  const { c, p, enqueue, item } = await line("commit", {}, undefined, viewing(seen));
+  await c.call("settings.setLocal", { project: p.id, patch: { views: { map: { at: ["gate"], serve: SERVE, prompt: "{stage}[{range}]" } } } });
+  expect((await enqueue("ENG-2", "x", { kind: null })).state).toBe("proposed"); // not ready: it waits at the gate
+  await until(async () => ((await item("ENG-2")).views?.[0]?.state === "ready" ? true : null), 10_000, "the gate view built");
+  const dir = seen[0]!.cwd;
+  expect(existsSync(dir)).toBe(true);
+  expect(seen[0]!.text).toBe("gate[]");
+  const { port } = await c.call<{ port: number }>("view.open", { project: p.id, key: "ENG-2", name: "map" });
+  expect((await fetch(`http://127.0.0.1:${port}/README.md`)).status).toBe(200); // origin's head, checked out
+  await c.call<FactoryItem>("factory.gate", { project: p.id, key: "ENG-2", verdict: "kill" });
+  await until(() => (existsSync(dir) ? null : true), 10_000, "the gate worktree removed");
+});

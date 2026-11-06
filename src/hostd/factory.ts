@@ -15,10 +15,10 @@
 // Before the product, typed questions go to a decide model (fast decisions, decide.ts ask): the gate's J1–J5, a
 // dispute's keep, a question's route; an answer counts only sure and admitted on that question, else it is shadow.
 import { createHash } from "node:crypto";
-import { mkdtempSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { AGENTS, DECIDE_KEY, DECIDE_QUESTIONS, DECIDE_VERDICTS, FACTORY_DECIDE, type DecideQuestion, FACTORY_DEFAULTS as DEFAULTS, FACTORY_JUDGMENTS, FACTORY_KINDS, FACTORY_PROTECTED, FACTORY_REVISE, FACTORY_ROUTE, FACTORY_WATCH, MAX_ASK, MAX_ASKS, MAX_FACTORY_RESULT, MAX_LESSON, MAX_LESSONS, type AgentKind, type FactoryLesson, type FactoryAcceptor, type FactoryKindSettings, type FactoryRoute, type FactoryAdmission, type FactoryDecision, type FactoryReady, type FactoryRole, type FactoryKind, type FactoryMerge, type FactoryRelease, type FactoryCriterion, type FactoryItem, type FactoryMetrics, type FactorySubject, type FactoryVerdict, type FactorySettings, type FactoryState, type Params, type Result, type Session, type SessionEvent, type FactoryWatchEval, type TicketDraft, type FactoryReview } from "../protocol.ts";
+import { AGENTS, DECIDE_KEY, DECIDE_QUESTIONS, DECIDE_VERDICTS, FACTORY_DECIDE, type DecideQuestion, FACTORY_DEFAULTS as DEFAULTS, FACTORY_JUDGMENTS, FACTORY_KINDS, FACTORY_PROTECTED, FACTORY_REVISE, FACTORY_ROUTE, FACTORY_WATCH, MAX_ASK, MAX_ASKS, MAX_FACTORY_RESULT, MAX_LESSON, MAX_LESSONS, type AgentKind, type FactoryLesson, type FactoryAcceptor, type FactoryKindSettings, type FactoryRoute, type FactoryAdmission, type FactoryDecision, type FactoryReady, type FactoryRole, type FactoryKind, type FactoryMerge, type FactoryRelease, type FactoryCriterion, type FactoryItem, type FactoryMetrics, type FactorySubject, type FactoryVerdict, type FactorySettings, type FactoryState, type Params, type Result, type Session, type SessionEvent, type FactoryWatchEval, type TicketDraft, type FactoryReview, type ViewState } from "../protocol.ts";
 import { wilson } from "../stats.ts";
 import { acceptanceOf, blockerCleared, draftOf, drafts, kindOfBody, readyRowOf, type Ticket, type TicketList, type TicketView } from "../tickets.ts";
 import { type Db, titleOf } from "./db.ts";
@@ -29,6 +29,7 @@ import { runFile } from "./proc.ts";
 import { priceOf } from "./prices.ts";
 import type { Sessions } from "./sessions.ts";
 import type { Settings } from "./settings.ts";
+import type { Views } from "./views.ts";
 
 // Every move an item can make; anything else is refused (a bug, not an input).
 const MOVES: Record<FactoryState, FactoryState[]> = {
@@ -109,7 +110,7 @@ const toItem = (r: Row, verdict?: FactoryVerdict, result: string | null = null):
   workspace: r.workspace, session: r.session, inspector: r.inspector ?? null, ...(verdict && { verdict }), reason: r.reason, run: r.run,
   watch: r.watch ?? null, ask: r.ask ? JSON.parse(r.ask) : null, asking: r.asking ? JSON.parse(r.asking) : null, dispute: r.dispute ? JSON.parse(r.dispute) : null, waitUntil: r.wait_until ?? null, heldUntil: r.held_until ?? null,
   sha: r.sha ?? null, signed: r.signed ?? null, mergeWait: r.merge_wait ?? null, releaseWait: r.release_wait ?? null,
-  source: r.source, spawnedFrom: r.spawned_from ?? null, parent: r.parent ?? null, blockedBy: r.blocked_by ? JSON.parse(r.blocked_by) : [], blocked: !!r.blocked, acceptor: r.acceptor, acceptedBy: r.accepted_by ?? null, report: !!r.report, maxUsd: r.max_usd ?? null, maxTurns: r.max_turns ?? null, createdAt: r.created_at, updatedAt: r.updated_at,
+  source: r.source, spawnedFrom: r.spawned_from ?? null, parent: r.parent ?? null, blockedBy: r.blocked_by ? JSON.parse(r.blocked_by) : [], blocked: !!r.blocked, acceptor: r.acceptor, acceptedBy: r.accepted_by ?? null, report: !!r.report, maxUsd: r.max_usd ?? null, maxTurns: r.max_turns ?? null, ...(r.views && { views: JSON.parse(r.views) }), createdAt: r.created_at, updatedAt: r.updated_at,
 });
 
 // What the inspector judges: the task's own criteria (else the task itself), its kind's own ([factory.kinds]), and two
@@ -173,7 +174,8 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
   tell: (project: string, key: string, text: string, comment?: string) => Promise<{ id: string } | null | unknown> = async () => null,
   ticketOf: (project: string, key: string) => Promise<TicketView | null> = async () => null,
   released: (project: string, key: string, version: string) => Promise<unknown> = async () => null,
-  listOf: (project: string) => Promise<TicketList | null> = async () => null) {
+  listOf: (project: string) => Promise<TicketList | null> = async () => null,
+  views: Views | null = null) {
   const raw = db.raw;
   raw.run(`CREATE TABLE IF NOT EXISTS factory_items (
     project TEXT NOT NULL, key TEXT NOT NULL, state TEXT NOT NULL, prompt TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
@@ -216,6 +218,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
   // signed: the sha the human accepted for its merge (a resolve to pr, factory.accept on a pr item). merge_wait,
   // release_wait: what its merge, its release waits for by [factory.merge], [factory.release] (mergeWait, cut), as shown.
   // tickets: a builder's batch of TicketDrafts (JSON, factory.propose's items), filed on its go (file), never run.
+  // views: FactoryItem.views, JSON; view_dir: its gate views' detached worktree, removed as it leaves the gate.
   const cols = (raw.query("PRAGMA table_info(factory_items)").all() as Row[]).map((c) => c.name);
   for (const [c, d] of [["sha", "TEXT"], ["inspector", "TEXT"], ["round", "INTEGER NOT NULL DEFAULT 0"], ["dirty", "INTEGER"], ["base", "TEXT"],
     ["criteria", "TEXT"], ["inspect_sent", "INTEGER NOT NULL DEFAULT 0"], ["inspect_turns", "INTEGER NOT NULL DEFAULT 0"], ["comment", "TEXT"],
@@ -224,7 +227,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     ["asking", "TEXT"], ["answer", "TEXT"], ["roles", "TEXT"], ["role_sent", "INTEGER NOT NULL DEFAULT 0"], ["role_turns", "INTEGER NOT NULL DEFAULT 0"], ["asks", "INTEGER NOT NULL DEFAULT 0"], ["asks_attempt", "INTEGER NOT NULL DEFAULT 0"],
     ["dispute", "TEXT"], ["disputes", "INTEGER NOT NULL DEFAULT 0"], ["dropped_criteria", "TEXT"], ["lowered", "INTEGER NOT NULL DEFAULT 0"], ["accepted_by", "TEXT"], ["report", "INTEGER NOT NULL DEFAULT 0"], ["lessons", "TEXT"],
     ["done", "TEXT NOT NULL DEFAULT 'commits'"], ["builder_agent", "TEXT"], ["builder_model", "TEXT"],
-    ["builder_asked", "TEXT"], ["pick_agent", "TEXT"], ["pick_model", "TEXT"], ["check_out", "TEXT"], ["release", "TEXT"], ["url", "TEXT"], ["acceptance", "TEXT"], ["ticket_at", "TEXT"], ["spec", "TEXT"], ["desc", "TEXT"], ["gate_by", "TEXT"], ["parent", "TEXT"], ["seen_at", "TEXT"], ["signed", "TEXT"], ["merge_wait", "TEXT"], ["release_wait", "TEXT"], ["tickets", "TEXT"]] as const) if (!cols.includes(c)) raw.run(`ALTER TABLE factory_items ADD COLUMN ${c} ${d}`);
+    ["builder_asked", "TEXT"], ["pick_agent", "TEXT"], ["pick_model", "TEXT"], ["check_out", "TEXT"], ["release", "TEXT"], ["url", "TEXT"], ["acceptance", "TEXT"], ["ticket_at", "TEXT"], ["spec", "TEXT"], ["desc", "TEXT"], ["gate_by", "TEXT"], ["parent", "TEXT"], ["seen_at", "TEXT"], ["signed", "TEXT"], ["merge_wait", "TEXT"], ["release_wait", "TEXT"], ["tickets", "TEXT"], ["views", "TEXT"], ["view_dir", "TEXT"]] as const) if (!cols.includes(c)) raw.run(`ALTER TABLE factory_items ADD COLUMN ${c} ${d}`);
   // A key enqueued again replaces its row: the run it held is kept here, for metrics, and one still merged is held
   // here (state, reason: its landed SHA, and the window's columns, as factory_items').
   raw.run(`CREATE TABLE IF NOT EXISTS factory_runs (project TEXT NOT NULL, key TEXT NOT NULL, run INTEGER NOT NULL, state TEXT NOT NULL, spent REAL NOT NULL,
@@ -265,11 +268,16 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
   // A move (from is not to) rewrites the ticket's status, once the move is stored (status).
   const log = (r: Row, from: string | null, to: string, reason: string | null) => {
     raw.query("INSERT INTO factory_log (project, key, ts, from_state, to_state, reason, run) VALUES (?, ?, ?, ?, ?, ?, ?)").run(r.project, r.key, Date.now(), from, to, reason, r.run);
-    if (from !== to) setTimeout(() => status(r.project, r.key));
+    if (from !== to) setTimeout(() => (status(r.project, r.key), gateViews(r.project, r.key, from, to)));
   };
   // A pending question dies with its adapter, hostd starting: its wait ends now (metrics' human minutes).
   for (const r of raw.query("SELECT * FROM factory_items WHERE ask IS NOT NULL").all() as Row[]) log(r, r.state, r.state, "question dropped (restart)");
   raw.run("UPDATE factory_items SET ask = NULL");
+  // A build hostd's stop cut short: failed, its button builds again.
+  for (const r of raw.query(`SELECT project, key, views FROM factory_items WHERE views LIKE '%"building"%'`).all() as Row[]) {
+    const vs = (JSON.parse(r.views) as ViewState[]).map((v) => (v.state === "building" ? { ...v, state: "failed" as const, log: "hostd restarted during its build" } : v));
+    raw.query("UPDATE factory_items SET views = ? WHERE project = ? AND key = ?").run(JSON.stringify(vs), r.project, r.key);
+  }
   // A chat the line starts is marked in its own row (sessions.create's factory), for good: replaced or orphaned, it
   // stays a factory one. Never from factory_items.session: that id outlives its chat, and ids come back.
 
@@ -561,6 +569,72 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     }
   };
 
+  // Views (views.ts): a view's build or serve never moves its item; only its views column says how it went.
+  const GATE = new Set(["proposed", "deferred"]);
+  const viewsOf = (project: string) => {
+    try {
+      return settings.effective(project).views ?? {};
+    } catch {
+      return {}; // a broken trusted file
+    }
+  };
+  const gitEnv = () => ({ ...settings.hostEnv().env, GIT_TERMINAL_PROMPT: "0" });
+  // At the gate its own worktree of origin's head (detached; the project's checkout is never touched), else its workspace's.
+  async function viewDir(r: Row): Promise<string | null> {
+    if (!GATE.has(r.state)) return r.workspace ? db.workspace(r.workspace)?.dir ?? null : null;
+    if (r.view_dir && existsSync(r.view_dir)) return r.view_dir;
+    const main = db.project(r.project)?.path, env = gitEnv();
+    if (!main) return null;
+    await runFile(["git", "fetch", "-q", "origin"], { cwd: main, env, timeoutMs: 60_000 });
+    const wt = mkdtempSync(join(tmpdir(), "duckdock-view-"));
+    for (const ref of [`origin/${await headOf(main, new Map(), env)}`, "HEAD"]) {
+      if ((await runFile(["git", "worktree", "add", "-q", "--detach", wt, ref], { cwd: main, env, timeoutMs: 120_000 })).code !== 0) continue;
+      const now = get(r.project, r.key);
+      if (!now || now.run !== r.run || !GATE.has(now.state)) return (await dropDir(r.project, wt), null); // it left the gate meanwhile
+      raw.query("UPDATE factory_items SET view_dir = ? WHERE project = ? AND key = ?").run(wt, r.project, r.key);
+      return (r.view_dir = wt);
+    }
+    rmSync(wt, { recursive: true, force: true });
+    return null;
+  }
+  const dropDir = async (project: string, dir: string) => {
+    views?.stop(dir);
+    const main = db.project(project)?.path;
+    if (main) await runFile(["git", "worktree", "remove", "--force", dir], { cwd: main, env: gitEnv(), timeoutMs: 60_000 });
+  };
+  // One view's build for the item's run, its state stored as it goes (no updated_at: the item did not move).
+  function viewRun(r: Row, name: string): Promise<ViewState> {
+    const stage = GATE.has(r.state) ? "gate" : "accept", run = r.run;
+    const put = (s: ViewState) => {
+      const now = get(r.project, r.key);
+      if (!now || now.run !== run) return;
+      const vs = (JSON.parse(now.views ?? "[]") as ViewState[]).filter((x) => x.name !== name);
+      raw.query("UPDATE factory_items SET views = ? WHERE project = ? AND key = ?").run(JSON.stringify([...vs, s]), r.project, r.key);
+    };
+    return (async () => {
+      const dir = await viewDir(r), main = db.project(r.project)?.path;
+      if (!dir || !main || !views) return ((s: ViewState) => (put(s), s))({ name, state: "failed", stage, log: "no directory for the view" });
+      const s = await views.run(r.project, main, dir, name, { ticket: titleOf(r.prompt), range: stage === "accept" && r.base && r.sha ? `${r.base}..${r.sha}` : "", stage }, () => put({ name, state: "building", stage }));
+      put(s);
+      return s;
+    })();
+  }
+  // The views whose at names the stage, each run by itself.
+  const viewsAt = (r: Row, at: "gate" | "accept") => {
+    if (!views || down) return;
+    for (const [name, v] of Object.entries(viewsOf(r.project))) if (v.at?.includes(at)) void viewRun(r, name).catch(() => {});
+  };
+  // A move into the gate runs its gate views; one out of it drops their worktree.
+  const gateViews = (project: string, key: string, from: string | null, to: string) => {
+    const r = get(project, key);
+    if (!r || down) return;
+    if (GATE.has(to) && !GATE.has(from ?? "") && GATE.has(r.state)) viewsAt(r, "gate");
+    else if (GATE.has(from ?? "") && !GATE.has(to) && r.view_dir && !GATE.has(r.state)) {
+      raw.query("UPDATE factory_items SET view_dir = NULL WHERE project = ? AND key = ?").run(project, key);
+      void dropDir(project, r.view_dir);
+    }
+  };
+
   // Every send of the line: dropped if the item moved (a stop, a park) while sessions.send prepared it (a trust
   // restart, say); the chat may be idle all along, so a stop interrupts nothing.
   const moved = (r: Row) => (raw.query("SELECT max(rowid) AS n FROM factory_log WHERE project = ? AND key = ? AND from_state IS NOT to_state").get(r.project, r.key) as Row).n;
@@ -667,6 +741,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       // document is its own content: its tree may be anything.
       if (st.dirty && !isDoc(r)) return park(r, `${st.dirty} uncommitted change(s) after the claim`);
       move(r, "inspecting", null, roundOf(r, c, st));
+      viewsAt(r, "accept");
       return again(r);
     }
     if (c!.check && !isDoc(r) && r.check_out === null) return check(r, c!.check);
@@ -736,6 +811,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     const now = must(r.project, r.key);
     if (down || now.state !== "pr" || now.run !== r.run || halted(r.project) || st.head?.sha !== head || st.dirty) return false;
     move(now, "inspecting", `PR head moved to ${head}`, { ...roundOf(now, c, st), merge_wait: null, comment: null });
+    viewsAt(now, "accept");
     again(now);
     return true;
   }
@@ -2431,6 +2507,19 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       return { key, title: v.ticket.title, epic: !!v.children?.length, rows, judgments,
         line: { agent: b.agent, model: b.model ?? null, route: !!b.why || (!k?.agent && !k?.model && !!c.route?.auto), inspector: c.inspector === false ? false : c.inspector?.agent ?? (b.agent === "claude" ? "codex" : "claude"),
           maxTurns: c.maxTurns, maxUsd: c.maxUsd, wip: c.wip, queued, gate: c.product && c.product.gate !== false ? c.product.role : null, halted: halted(proj.id) } };
+    },
+    // protocol.ts view.run and view.open, on an item.
+    viewRun: (p: { project: string; key: string; name: string }) => viewRun(must(p.project, p.key), p.name),
+    async viewOpen(p: { project: string; key: string; name: string }): Promise<{ port: number }> {
+      const r = must(p.project, p.key);
+      if (!views) throw new Error("views are off");
+      if ((JSON.parse(r.views ?? "[]") as ViewState[]).find((x) => x.name === p.name)?.state !== "ready") {
+        const s = await viewRun(r, p.name);
+        if (s.state === "failed") throw new Error(`${p.name} failed: ${s.log ?? ""}`);
+      }
+      const now = must(p.project, p.key), w = now.workspace ? db.workspace(now.workspace) : null, dir = GATE.has(now.state) ? now.view_dir : w?.dir;
+      if (!dir) throw new Error(`no directory for ${p.name}`);
+      return { port: await views.serve(p.project, dir, p.name, !GATE.has(now.state) && w?.port !== undefined ? w.port + 9 : undefined) };
     },
     list(p: Params<"factory.list">): Result<"factory.list"> {
       const w = p.project === undefined ? ["", []] as const : ["WHERE project = ?", [p.project]] as const;

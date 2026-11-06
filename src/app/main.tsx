@@ -1136,6 +1136,9 @@ function App({ client }: { client: Client }) {
       { label: t("bar.openIn", { editor: EDITORS[prefs().editor]() }), kbd: kbd("e"), act: () => openEditor(h.name, w.dir) },
       { label: t("menu.openWith"), sub: editorItems(h.name, w.dir).slice(0, 3) },
       ...(w.port !== undefined ? [{ label: t("menu.openPort", { port: w.port }), title: t("bar.portTip", { port: w.port }), act: () => links.open(`http://localhost:${w.port}`, h.name) }] : []),
+      // a view (ViewSettings): built first unless ready, then opened from the host
+      ...(h.projects.find((p) => p.id === w.projectId)?.views ?? []).map((name) => ({ label: t("menu.view", { name }), title: t("view.openTip", { name }), disabled: !h.connected,
+        act: () => void run(call(h.name, "view.open", { workspace: w.id, name }).then(({ port }) => links.open(`http://localhost:${port}`, h.name))) })),
       { label: t("menu.showChanges"), act: () => (pickWs(h.name, w.id), showChanges()) },
       { label: t("review.action"), title: t("review.tip"), disabled: !h.connected || !ss.some((r) => !r.session.reviewOf), act: () => review(h.name, w.id) },
       null,

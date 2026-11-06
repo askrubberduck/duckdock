@@ -321,6 +321,7 @@ export interface Project {
   // (settings.get, chat start, workspace.create); a change is sent as a project notification.
   trustColor: "green" | "yellow" | "red" | "grey";
   origin: string | null; // git origin URL, credentials stripped; null: none or not git
+  views?: string[]; // its views' names (ProjectSettings.views), as the gated layers give them; absent: none
 }
 // How the project file is gated. ask (default): applies once the user approved this exact content
 // (settings.trust). trusted: applies as is, edits included; a file that fails validation blocks
@@ -563,7 +564,20 @@ export interface ProjectSettings {
   // is only instructions to the model, and its sandbox and approvals would let a role write, commit and push in the
   // builder's worktree. brief: who the role is and what it answers for. Gated as factory is.
   roles?: Record<string, FactoryRole>;
+  // Views (view.run, view.open), by name (VIEW_NAME). Gated as factory is.
+  views?: Record<string, ViewSettings>;
 }
+// A view: an agent chat (agent, model; claude by default) builds files in a directory from prompt, with {ticket}, {range}
+// (base..sha; empty at the gate) and {stage} put in, after keep (a directory relative to the repo) is copied there from
+// the project's own checkout; then serve (a shell command, in that directory, with $PORT and env PORT) shows them on a
+// host port, opened through the host's tunnel. at: the factory stages it runs by itself, gate (a proposed item, in a
+// detached worktree of origin's head, removed once it leaves the gate) and accept (an item entering inspecting, in its
+// worktree). A view's failure never moves its item: only its state (FactoryItem.views) says so. What it writes must be
+// gitignored: an item's worktree it leaves dirty parks the item ("worktree changed during inspection").
+export interface ViewSettings { at?: ("gate" | "accept")[]; agent?: AgentKind; model?: string; keep?: string; serve: string; prompt: string }
+export const VIEW_NAME = /^[a-z][a-z0-9-]{0,30}$/;
+// A view's last build in a directory; log: its chat's output tail on a failure.
+export interface ViewState { name: string; state: "building" | "ready" | "failed"; stage: "gate" | "accept" | "manual"; log?: string }
 export interface FactoryRole { agent: "claude"; model?: string; brief: string }
 export const ROLE_DENIED_TOOLS = ["Bash", "Edit", "Write", "NotebookEdit"]; // claude's write tools, never a role's: plan mode only asks before them
 export const MAX_ROLE_BRIEF = 4000, MAX_ASK = 4000, MAX_ASKS = 3; // a brief's and a question's characters; questions an attempt
@@ -778,6 +792,7 @@ export interface FactoryItem {
   report: boolean;
   maxUsd: number | null;
   maxTurns: number | null;
+  views?: ViewState[]; // its views' last builds, this run's; absent: none ran
   createdAt: number;
   updatedAt: number;
 }
@@ -1351,6 +1366,12 @@ export interface Methods {
   // (text: the human's edit of it), reject it, or retire an active one. Never an agent's.
   "factory.lessons": [{ project: string }, FactoryLesson[]];
   "factory.lesson": [{ project: string; id: number; verdict: "approve" | "reject" | "retire"; text?: string }, FactoryLesson];
+  // A view (ViewSettings) of a workspace (its dir, stage manual) or of a factory item (project and key: at the gate its
+  // gate worktree, else its workspace). run builds it again, answered once built (a failure: state failed, log its
+  // tail); a build under way is joined. open answers once its serve listens: built first unless its last build is
+  // ready; a serve still running is reused. port: a workspace's last (Workspace.port + 9), else one the OS gives.
+  "view.run": [{ workspace?: string; project?: string; key?: string; name: string }, ViewState];
+  "view.open": [{ workspace?: string; project?: string; key?: string; name: string }, { port: number }];
   // Project scripts (settings scripts, read from the gated layers when they start; an untrusted or
   // unsafe project file runs nothing). Each runs as `<shell setting or $SHELL> -lc <command>` in its own
   // process group with env: hostd's + host/project/local env (secrets resolved, redacted from output) +

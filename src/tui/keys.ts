@@ -77,6 +77,7 @@ export const KEYS: Binding[] = [
   { id: "removeChat", ctx: ["chats"], keys: [], label: "tui.k.removeChat", desc: "tui.d.removeChat" },
   { id: "native", ctx: ["chats"], keys: [], label: "tui.k.native", desc: "tui.d.native" },
   { id: "shell", ctx: ["chats"], keys: [], label: "tui.k.shell", desc: "tui.d.shell" },
+  { id: "view", ctx: ["chats"], keys: [], label: "tui.k.view", desc: "tui.d.view" }, // the workspace's first view (ViewSettings)
   { id: "remote", ctx: ["chats"], keys: [], label: "tui.k.remote", desc: "tui.d.remote" },
   // A picker of the chat's finished turns, then session.fork / session.rewind at the one picked.
   { id: "forkTab", ctx: ["chats"], keys: [], label: "fork.tab", desc: "tui.d.forkTab" },

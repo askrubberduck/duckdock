@@ -916,6 +916,11 @@ details.plan:not([open]) > summary::after { content: " ▸"; }
 .factory .bar button.fac-need { border-color: var(--accent); color: var(--accent-text); }
 .fac-lab { display: block; margin-bottom: var(--sp-1-5); font: 500 var(--text-2xs)/1 var(--font-mono); color: var(--fg-muted); }
 .fac-kind { display: inline-block; padding: 2px 5px; border-radius: var(--r-sm); border: 1px solid var(--border-strong); font: 500 var(--text-2xs)/1 var(--font-mono); color: var(--fg-muted); white-space: nowrap; }
+.fac-view { display: inline-flex; align-items: center; gap: 6px; }
+.fac-view.failed { border-color: var(--err); color: var(--err); }
+.fac-vtag { padding: 1px 5px; border-radius: var(--r-sm); font: 500 var(--text-2xs)/1.2 var(--font-mono); }
+.fac-vtag.ok { background: var(--ok-soft); color: var(--ok); }
+.fac-vtag.err { background: var(--err-soft); color: var(--err); }
 .fac-strip { display: flex; align-items: center; gap: var(--sp-2); flex: none; min-height: 32px; padding: 0 var(--sp-3); border-bottom: 1px solid var(--border); background: var(--surface-1); font-size: var(--text-xs); }
 .fac-strip .mark { width: 8px; height: 8px; border-radius: 2px; background: var(--accent); }
 .fac-body { flex: 1; min-height: 0; overflow: auto; }

@@ -245,7 +245,7 @@ function usageReportOf(host: string, p: Params<"usage.report">, names: Record<st
 }
 
 export function createMockClient(): Client {
-  const demo = project("p1", "/Users/me/code/demo");
+  const demo = { ...project("p1", "/Users/me/code/demo"), views: ["floorplan"] };
   const app = project("p2", "/srv/app");
   const wa = workspace("a3f9", demo, "dd/a3f9");
   const wb = workspace("b004", demo, null);
@@ -327,13 +327,13 @@ export function createMockClient(): Client {
       { id: "c3", text: "legacy_id stays in the header", pass: true, evidence: "read src/export.ts:41" },
       { id: "c4", text: "tests and checks are not weakened (no stubs, skips, return true)", pass: true, evidence: "git diff: no test removed or skipped" },
       { id: "c5", text: "changes stay within the task (Out of scope untouched)", pass: true, evidence: "git diff --stat: src/export.ts, src/export.test.ts" }] });
-    fItems.push(item("ENG-160", "pr", { turns: 6, costUsd: 1.84, reason: "https://github.com/me/demo/pull/48", sha: "7c41d0e2a9b85f3361c0e4d7a2b9f8e1c5d3a604", signed: null, mergeWait: "waits for M6 (the human's accept on 7c41d0e2a9b8)" }), item("ENG-161", "waiting-human", { workspace: "w-eng-161", turns: 12, costUsd: 3.1, attempts: 2, reason: "no commits after 2 retries", inspector: "b004", verdict: verdict(2, false) }), item("ENG-162", "queued", { blockedBy: ["ENG-157"] }), item("ENG-158", "merged", { turns: 9, costUsd: 2.4, run: 2, reason: "3f2a9c1e7b5d4f60a8c2e9d1b3f5a7c9e0d2b4f6", heldUntil: at + 7 * 86_400_000, releaseWait: `waits for R5 (the human's sign-off on ${fCandidate.slice(0, 12)})` }),
+    fItems.push(item("ENG-160", "pr", { views: [{ name: "floorplan", state: "ready", stage: "accept" }], turns: 6, costUsd: 1.84, reason: "https://github.com/me/demo/pull/48", sha: "7c41d0e2a9b85f3361c0e4d7a2b9f8e1c5d3a604", signed: null, mergeWait: "waits for M6 (the human's accept on 7c41d0e2a9b8)" }), item("ENG-161", "waiting-human", { workspace: "w-eng-161", turns: 12, costUsd: 3.1, attempts: 2, reason: "no commits after 2 retries", inspector: "b004", verdict: verdict(2, false) }), item("ENG-162", "queued", { blockedBy: ["ENG-157"] }), item("ENG-158", "merged", { turns: 9, costUsd: 2.4, run: 2, reason: "3f2a9c1e7b5d4f60a8c2e9d1b3f5a7c9e0d2b4f6", heldUntil: at + 7 * 86_400_000, releaseWait: `waits for R5 (the human's sign-off on ${fCandidate.slice(0, 12)})` }),
       item("ENG-163", "working", { turns: 3, costUsd: 0.6, session: "a3f9", ask: { id: "q1", ts: at, questions: [{ text: "Keep the old /login route as a redirect?", options: [{ label: "Yes" }, { label: "No" }], custom: true }] } }),
       item("ENG-157", "kept", { turns: 5, costUsd: 1.2, reason: null }),
       // reverted in its window: it blocks the release (R2) till settled
       item("ENG-159", "escaped", { turns: 4, costUsd: 0.9, reason: "reverted in 5d1e0a9c", unsettled: true }),
       // the gate: a builder's proposal, untrusted text for the human to read
-      item("FP-1", "proposed", { source: "agent", spawnedFrom: "ENG-163", reason: "no auto rule matches", prompt: "Extract the session store\n\nThe /login fix needs the session store out of the router first.\n\nAcceptance criteria:\n- the router no longer reads cookies" }),
+      item("FP-1", "proposed", { views: [{ name: "floorplan", state: "building", stage: "gate" }], source: "agent", spawnedFrom: "ENG-163", reason: "no auto rule matches", prompt: "Extract the session store\n\nThe /login fix needs the session store out of the router first.\n\nAcceptance criteria:\n- the router no longer reads cookies" }),
       // a research item's document, waiting for the human's acceptance
       item("ENG-164", "delivered", { kind: "research", turns: 2, costUsd: 0.9, prompt: "ENG-164: why are logins slow?", result: "## Findings\n\n- The session lookup runs **twice** per request (`router.ts`).\n- p95 login: 840 ms, of it 610 ms in the lookup.\n\n## Recommendation\n\nCache the lookup per request." }),
       // a dependent: queued till its blocker's commit is in main
@@ -350,7 +350,7 @@ export function createMockClient(): Client {
       item("FP-2", "proposed", { source: "agent", spawnedFrom: "ENG-163", reason: "product suggests go", prompt: "Extract the cookie parser\n\nThe store needs it as a module." }),
       item("FP-3", "proposed", { source: "agent", spawnedFrom: "ENG-166", reason: "product go blocked by the watch (journal): a dupe", prompt: "Cache the session lookup\n\nLogins look up the session twice." }),
       // its second inspection under way; the first one's verdict stands meanwhile
-      item("ENG-169", "inspecting", { parent: "ENG-150", turns: 7, costUsd: 1.6, attempts: 1, inspector: "b004", verdict: verdict(1, false) }));
+      item("ENG-169", "inspecting", { views: [{ name: "floorplan", state: "failed", stage: "accept", log: "floorplan: node: command not found\nserve.mjs exited 127" }], parent: "ENG-150", turns: 7, costUsd: 1.6, attempts: 1, inspector: "b004", verdict: verdict(1, false) }));
     for (const i of fItems) fLog.push({ project: "p1", key: i.key, run: 1, ts: at, from: null, to: i.state, reason: i.reason });
     const dec = (o: Partial<FactoryDecision> & Pick<FactoryDecision, "key" | "subject" | "outcome">): FactoryDecision =>
       ({ id: 0, project: "p1", run: 1, matter: "", verdict: null, reason: null, text: null, by: "product:pm", watch: null, pending: false, watchUsd: 0, ts: at, updatedAt: at, revises: null, ...o });
@@ -1470,6 +1470,13 @@ export function createMockClient(): Client {
     "tracker.call": () => {
       throw new Error("no trackers in mock mode");
     },
+    // A view builds at once here; its serve is the workspace's last port (else 20009).
+    "view.run": (host, p) => {
+      const i = fItems.find((x) => x.project === p.project && x.key === p.key), s = { name: p.name, state: "ready" as const, stage: i ? (i.state === "proposed" ? "gate" as const : "accept" as const) : "manual" as const };
+      if (i) i.views = [...(i.views ?? []).filter((x) => x.name !== p.name), s];
+      return s;
+    },
+    "view.open": (host, p) => (handlers["view.run"](host, p), { port: (H(host).workspaces.find((w) => w.id === p.workspace)?.port ?? 20000) + 9 }),
     "script.run": (host, p) => {
       const w = ws(host, p.workspace);
       if (w.archivedAt) throw new Error(`workspace ${w.name} is archived; restore it first`);

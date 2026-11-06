@@ -8,7 +8,7 @@ import { moveWorkspace } from "../client/move.ts";
 import { endLogins, findBrowser, hostBrowse, loginLog, type Ask as LoginAsk } from "../client/hostlogin.ts";
 import { installCmd, installDone, updateCmd, type Installable } from "../client/install.ts";
 import { loginArgv, loginAuth, loginName, LOGINS, nativeCmd, type LoginKind } from "../client/native.ts";
-import { isV1, VERSION, AGENTS, MAX_IMAGES, PLAN_AGENTS, type Project, type AgentKind, type SessionEvent, type AgentUsage, type ApprovalDecision, type Question, type HostSystem, type DiffCommit, type FactoryItem, type ModelInfo, type Result, type ScriptState, type SettingsView, type SlashCommand, type ToolStatus, type TrustMode, type WorkspaceStatus } from "../protocol.ts";
+import { isV1, VERSION, AGENTS, MAX_IMAGES, PLAN_AGENTS, type Project, type AgentKind, type SessionEvent, type AgentUsage, type ApprovalDecision, type Question, type HostSystem, type DiffCommit, type FactoryItem, type ModelInfo, type Params, type Result, type ScriptState, type SettingsView, type SlashCommand, type ToolStatus, type TrustMode, type WorkspaceStatus } from "../protocol.ts";
 import { ago, ANSI, asksHuman, checkOf, checkTitle, withChecks, canInterrupt, changed, hasOlder, hitPath, lastActive, loadOlder, pinned, see, imgExt, kb, connect, ctxLevel, find, flushSeen, ctxPct, fuzzy, getVersion, key, lastLines, loadPrs, loadTickets, loadUpdates, newChat, notify, outputOf, pendingApproval, pendingQuestion, recall, received, rows, runningTasks, chatMark, select, selectedRow, setupText, shownDir, span, state, subscribe, tail, taskAge, tokens, waitingAfter, windowLevel, wsLabel, type Key, type Mark } from "../client/store.ts";
 import { canSeed, creditsText, midTurn, modelLabel, nextEffort, resetText, same, seedLoadout, switchBy, usageNote, windowLabel, type Slot } from "../client/models.ts";
 import { kindName, langOf, locale, optionName, setLang, t, tn } from "../i18n/index.ts";
@@ -165,6 +165,11 @@ function App({ client }: { client: Client }) {
     c: () => run(copyText(u).then(() => notify(t("toast.copied", { text: u })))),
   });
   const links = useLinkClick(openLink);
+  // A view (ViewSettings): view.open builds it unless ready, then its port opens from the host (locally, as is).
+  const openView = (host: string, p: Params<"view.open">) => run(call(host, "view.open", p).then(({ port }) => {
+    const u = `http://localhost:${port}`;
+    return host === "local" ? openUrl(u).then((ok) => void (ok || notify(t("tui.openFailed", { url: u })))) : hostBrowse(host, u, undefined, loginLog);
+  }));
   // Refs mirror focus and pop at once, so keys arriving in one burst (before a render) see the latest.
   const [focus, setFocusState] = useState<Focus>("composer");
   const [access, setAccess] = useState<RemoteStatus | string | null>(null); // /devices' remote access, asked on open; a string: its error
@@ -1525,31 +1530,35 @@ function App({ client }: { client: Client }) {
           // the needs-you accent, the blocked red. Where it stands takes what the row leaves past the key and pips (the
           // popup's inner width less the mark and pip): those are never cut away behind it, the title may be.
           const st = standing(i, items, c), sp = spent(i.turns, i.costUsd, true);
+          // Its first view: v in its popup opens it; its last build's state a glyph on the row (◆ ready, ◌ building, ✕ failed).
+          const vn = findProject(host, id)?.views?.[0], vs = vn && i.views?.find((x) => x.name === vn);
+          const vtag = vs ? `${{ ready: "◆", building: "◌", failed: "✕" }[vs.state]} ${vn}  ` : "";
+          const pop = (x: Extract<Pop, { k: "choose" }>) => setPop(vn ? { ...x, hint: `${x.hint ? `${x.hint} · ` : ""}v ${t("view.key")}`, opts: { ...x.opts, v: () => openView(host, { project: id, key: i.key, name: vn }) } } : x);
           const left = `${(i.run > 1 ? `${i.key}#${i.run}` : i.key).padEnd(9)} ${pipText(i)} ${titleOf(i)}${i.parent ? ` · ${t("factory.lane.sub", { key: i.parent })}` : ""}`;
-          return { id: `${host}/${id}/${i.key}`, view: () => run(showTicket(i.key, findProject(host, id)?.origin ?? undefined, undefined, { host, project: id })), glyph: statePip(i.state), left, right: `${cut(st.text, Math.max(8, Math.min(cols - 4, 100) - 4 - 5 - Math.min(width(left), 20) - width(sp) - 2))}  ${sp}`,
+          return { id: `${host}/${id}/${i.key}`, view: () => run(showTicket(i.key, findProject(host, id)?.origin ?? undefined, undefined, { host, project: id })), glyph: statePip(i.state), left, right: `${vtag}${cut(st.text, Math.max(8, Math.min(cols - 4, 100) - 4 - 5 - Math.min(width(left), 20) - width(sp) - width(vtag) - 2))}  ${sp}`,
             fg: st.tone === "need" ? C.accentText : st.tone === "blocked" ? C.err : laneOf(i) === "done" ? C.dim : undefined,
-            run: delivered ? () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${t("factory.delivered")}`, card: titleOf(i), doc: i.result ?? "", hint: `↑↓ ${t("factory.scroll")} · a ${t("factory.accept")} · r ${t("factory.reject")}${open ? ` · o ${t("tui.k.open")}` : ""}`,
+            run: delivered ? () => pop({ k: "choose", at: Date.now(), text: `${i.key}: ${t("factory.delivered")}`, card: titleOf(i), doc: i.result ?? "", hint: `↑↓ ${t("factory.scroll")} · a ${t("factory.accept")} · r ${t("factory.reject")}${open ? ` · o ${t("tui.k.open")}` : ""}`,
               opts: { a: accept("accept"), r: accept("reject"), ...(open && { o: open }) } })
-            : i.report ? () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${t("factory.report", { role: role(i.acceptedBy ?? "") })}${i.reason ? ` (${i.reason})` : ""}`, card: titleOf(i), doc: i.result ?? "", hint: `↑↓ ${t("factory.scroll")} · s ${t("factory.seen")}`, opts: { s: accept("seen") } })
-            : gate ? () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${i.prompt.split("\n")[0]} (${why})`,
+            : i.report ? () => pop({ k: "choose", at: Date.now(), text: `${i.key}: ${t("factory.report", { role: role(i.acceptedBy ?? "") })}${i.reason ? ` (${i.reason})` : ""}`, card: titleOf(i), doc: i.result ?? "", hint: `↑↓ ${t("factory.scroll")} · s ${t("factory.seen")}`, opts: { s: accept("seen") } })
+            : gate ? () => pop({ k: "choose", at: Date.now(), text: `${i.key}: ${i.prompt.split("\n")[0]} (${why})`,
               // the product's reason and its text (a model's), fenced: shown, never rendered
               ...(ruling && { card: ruling.matter, note: "", doc: [ruling.reason, ...(ruling.text ? ["", "```", ruling.text, "```"] : [])].join("\n") }),
               hint: `${ruling ? `↑↓ ${t("factory.scroll")} · y ${t("factory.confirm")} · n ${t("factory.rejectDecision")} · ` : ""}g ${t("factory.go")} · k ${t("factory.kill")}`,
               opts: { g: verdict("go"), k: verdict("kill"), ...(ruling && { y: confirm(true), n: confirm(false) }) } })
-            : running ? () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${why || t(`factory.state.${i.state}`)}`, ...(i.asking && !i.dispute && { ask: i.asking }), ...facts, ...(i.dispute && { dispute: i.dispute }),
+            : running ? () => pop({ k: "choose", at: Date.now(), text: `${i.key}: ${why || t(`factory.state.${i.state}`)}`, ...(i.asking && !i.dispute && { ask: i.asking }), ...facts, ...(i.dispute && { dispute: i.dispute }),
               hint: `${scroll}${i.dispute ? `k ${t("factory.keep")} · d ${t("factory.dropCriterion")} · ` : ""}s ${t("factory.stop")}${open ? ` · o ${t("tui.k.open")}` : ""}`,
               opts: { ...(i.dispute && { k: dispute("keep"), d: dispute("drop") }), s: () => run(call(host, "factory.stop", { project: id, key: i.key })), ...(open && { o: open }) } })
             // queued: its ticket's text as the line read it (read only: its kind, criteria and blockers are the ticket's), its link
-            : i.state === "queued" ? () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${i.url ?? t(`factory.state.${i.state}`)}`, doc: i.prompt, hint: `↑↓ ${t("factory.scroll")}${open ? ` · o ${t("tui.k.open")}` : ""}`, opts: { ...(open && { o: open }) } })
+            : i.state === "queued" ? () => pop({ k: "choose", at: Date.now(), text: `${i.key}: ${i.url ?? t(`factory.state.${i.state}`)}`, doc: i.prompt, hint: `↑↓ ${t("factory.scroll")}${open ? ` · o ${t("tui.k.open")}` : ""}`, opts: { ...(open && { o: open }) } })
             // its escaped run blocks a release: settled (factory.settle), it no longer does
-            : i.unsettled ? () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${st.text}`, ...facts, hint: `${scroll}s ${t("factory.settle")}${open ? ` · o ${t("tui.k.open")}` : ""}`,
+            : i.unsettled ? () => pop({ k: "choose", at: Date.now(), text: `${i.key}: ${st.text}`, ...facts, hint: `${scroll}s ${t("factory.settle")}${open ? ` · o ${t("tui.k.open")}` : ""}`,
               opts: { s: () => run(call(host, "factory.settle", { project: id, key: i.key }).then(reload)), ...(open && { o: open }) } })
             // held (merged, or accepted in its window): an escaped defect told (factory.escape), its reason required, as the app's row
-            : escapable(i) ? () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${st.text}`, ...facts, hint: `${scroll}e ${t("factory.escape")}${open ? ` · o ${t("tui.k.open")}` : ""}`,
+            : escapable(i) ? () => pop({ k: "choose", at: Date.now(), text: `${i.key}: ${st.text}`, ...facts, hint: `${scroll}e ${t("factory.escape")}${open ? ` · o ${t("tui.k.open")}` : ""}`,
               opts: { e: () => setPop({ k: "rename", text: `${i.key}: ${t("factory.escapeWhy")}`, q: "", save: (why) => why.trim()
                 ? call(host, "factory.escape", { project: id, key: i.key, reason: why.trim() }).then(() => call(host, "factory.list", {})).then((x) => setFac((m) => ({ ...m, [host]: x })))
                 : Promise.reject(new Error(t("factory.escapeWhy"))) }), ...(open && { o: open }) } })
-            : (!waiting && !pr) || i.busy ? open : () => setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${i.reason ?? t(`factory.state.${i.state}`)}`, ...facts,
+            : (!waiting && !pr) || i.busy ? open : () => pop({ k: "choose", at: Date.now(), text: `${i.key}: ${i.reason ?? t(`factory.state.${i.state}`)}`, ...facts,
               hint: `${scroll}${waiting ? `q ${t("factory.requeue")} · ` : ""}${toPr ? `p ${t("factory.toPr")} · ` : ""}${acceptable(i, c) ? `a ${t("factory.accept.sha", { sha: short(i.sha!) })} · ` : ""}d ${t("factory.drop")}${open ? ` · o ${t("tui.k.open")}` : ""}`,
               opts: { ...(acceptable(i, c) && { a: accept("accept") }), ...(waiting && { q: () => run(call(host, "factory.resolve", { project: id, key: i.key, to: "queued" })) }), ...(toPr && { p: () => (notify(`${i.key}: ${t("lane.need.busy")}`), run(call(host, "factory.resolve", { project: id, key: i.key, to: "pr" }))) }), d: () => run(call(host, "factory.resolve", { project: id, key: i.key, to: "dropped" })), ...(open && { o: open }) } }) };
         }), ...signoff];
@@ -1680,6 +1689,10 @@ function App({ client }: { client: Client }) {
     },
     interrupt: () => (cur && canInterrupt(cur.key, cur.session.status) ? void run(call(cur.host.name, "session.interrupt", { session: cur.session.id })) : false),
     native: () => void run(native()),
+    view: () => {
+      const name = cur && findProject(cur.host.name, cur.session.workspace.projectId)?.views?.[0];
+      return name ? void openView(cur.host.name, { workspace: cur.session.workspace.id, name }) : false;
+    },
     shell: () => cur && void run(suspended(() => client.interactive(cur.host.name, ["tmux", "new", "-A", "-s", `dd-${cur.session.id}`, "-c", cur.session.workspace.dir]))),
     showMain: () => setFocus("main"),
     changesTab: () => (w ? focusOn("changes") : false),

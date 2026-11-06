@@ -10,6 +10,7 @@ import { opencodeAuthOf } from "../adapters/opencode.ts";
 import { isV1, NEEDS_V2, AGENT_EXE, AGENT_HOME, AGENTS, type AdapterEvent, type AdapterFactory, type AgentAuth, type AgentKind, type AgentUsage, type HostInfo, type HostSettings, type HostStatus, type ListCommands, type ListModels, type ListUsage, type Method, type Notifications, type Params, type Result, type RpcRequest, type Session, type SessionEvent, type Tool, type UsageWindow, AGENT_METHODS, VERSION, type Workspace } from "../protocol.ts";
 import { createBlobs } from "./blob.ts";
 import { createFactory } from "./factory.ts";
+import { createViews } from "./views.ts";
 import { createReview } from "./review.ts";
 import { ensureHome, openDb } from "./db.ts";
 import { checkLog, gh, listPrs, viewPr } from "./gh.ts";
@@ -316,7 +317,14 @@ export async function startServer(
   const sessions = createSessions(db, home, factory, event, broadcast, settings, scripts, blobs, (agent, e) => liveUsage(agent, e), trackers);
   remote = createRemote(db, { ...sessions, configure: (p) => sessions.configure(p, checkModel) });
   remote.resume();
-  line = createFactory(db, sessions, settings, trackers.move, trackers.create, trackers.comment, trackers.get, trackers.release, trackers.list);
+  const views = createViews(settings, factory);
+  line = createFactory(db, sessions, settings, trackers.move, trackers.create, trackers.comment, trackers.get, trackers.release, trackers.list, views);
+  // A workspace's view: in its dir, stage manual; port its last.
+  const wsView = (id: string) => {
+    const w = db.workspace(id), main = w && db.project(w.projectId)?.path;
+    if (!w || !main || w.archivedAt) throw new Error(`no workspace ${id}`);
+    return { w, main, build: (name: string) => views.run(w.projectId, main, w.dir, name, { ticket: "", range: "", stage: "manual" }) };
+  };
   review = createReview(db, sessions, settings);
   void scanner.run();
 
@@ -729,6 +737,16 @@ export async function startServer(
     "factory.decide_eval": line.decideEval,
     "factory.lessons": line.lessons,
     "factory.lesson": line.lesson,
+    "view.run": (p) => (p.workspace ? wsView(p.workspace).build(p.name) : line!.viewRun({ project: p.project!, key: p.key!, name: p.name })),
+    "view.open": async (p) => {
+      if (!p.workspace) return line!.viewOpen({ project: p.project!, key: p.key!, name: p.name });
+      const { w, build } = wsView(p.workspace);
+      if (views.state(w.dir, p.name)?.state !== "ready") {
+        const s = await build(p.name);
+        if (s.state === "failed") throw new Error(`${p.name} failed: ${s.log ?? ""}`);
+      }
+      return { port: await views.serve(w.projectId, w.dir, p.name, w.port !== undefined ? w.port + 9 : undefined) };
+    },
     "script.run": sessions.runScript,
     "script.stop": scripts.stop,
     "script.list": scripts.list,
@@ -800,6 +818,7 @@ export async function startServer(
         clearInterval(prPoll);
         line!.stop();
         review!.stop();
+        views.stop();
         listener.stop(true);
         // Now, not after stopAll: a successor hostd may bind the path while this one winds down.
         if (existsSync(path)) unlinkSync(path);
