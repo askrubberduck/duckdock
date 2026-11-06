@@ -25,7 +25,7 @@ test.skipIf(!Bun.which("tmux"))("the ticket page comments, moves and creates", a
   await until("the tickets list", (s) => s.includes("ENG-142 Fix the login redirect loop"));
   await keys("Right");
   const page = await until("the ticket", (s) => s.includes("ENG-142 · In Progress"));
-  expect(page).toContain("m comment · v move · t new ticket");
+  expect(page).toContain("e edit · m comment · v move · l link · t new ticket");
   await Bun.sleep(450); // CONFIRM_DELAY
   await keys("m");
   await until("the comment prompt", (s) => s.includes("Comment on ENG-142"));

@@ -77,7 +77,7 @@ export function createBlobs(tmp: string) {
       const size = statSync(f).size;
       if (offset !== size) throw new Error(`offset ${offset} is not the blob's end (${size})`);
       appendFileSync(f, data);
-      return { token };
+      return { token, path: f };
     },
   };
 }

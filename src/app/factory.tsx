@@ -29,6 +29,7 @@
 // themselves in where the row stands (lane.ts standing).
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { ago, state } from "../client/store.ts";
+import { kindsFor } from "../client/ticket-edit.ts";
 import { factText, fixesOf, fixLine, judgmentText, lineTags, position } from "../client/ready.ts";
 import { FACTORY_KINDS, MAX_LESSON, WATCH_MODEL, type FactoryDecision, type FactoryItem, type FactoryReady, type FactoryReadyRow, type FactoryLesson, type FactoryKind, type FactoryMetrics, type FactoryRoute, type FactoryRouteModel, type FactorySettings, type Result, type Session } from "../protocol.ts";
 import { kindName, t, tn } from "../i18n/index.ts";
@@ -65,8 +66,6 @@ const kindsLine = (m: FactoryMetrics) => (m.kinds ?? []).map((k) => t("factory.k
 const modelName = (m: FactoryRouteModel) => `${m.agent} ${m.model ?? t("common.default")}`;
 const routeLine = (r: FactoryRoute) => t("factory.routeLine", { days: r.days, auto: r.auto ? t("factory.routeAuto") : "", kinds: r.kinds.map((k) => `${kindName(k.kind)}: ${k.models.map((m) =>
   t("factory.routeModel", { model: modelName(m), k: m.k, n: m.n, lo: pct(m.lo), hi: pct(m.hi), usd: m.usdPerOk === null ? "—" : `$${m.usdPerOk.toFixed(2)}` })).join(", ")} → ${k.best ? modelName(k.best) : t("factory.routeNoBest", { minN: r.minN })}`).join(" · ") });
-// The kinds to pick: the built-in ones, then the project's own.
-const kindsFor = (c?: FactorySettings) => [...FACTORY_KINDS, ...Object.keys(c?.kinds ?? {}).filter((k) => !(FACTORY_KINDS as readonly string[]).includes(k)).sort()];
 // An item's kind, as a chip.
 const Kind = ({ i }: { i: FactoryItem }) => <span className="fac-kind">{kindName(i.kind)}</span>;
 // The run's latest inspection, with its inspector chat's agent and model.

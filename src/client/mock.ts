@@ -7,6 +7,9 @@ import { checkImages } from "../hostd/images.ts";
 import { periodOf } from "../hostd/usage.ts";
 import { wilson } from "../stats.ts";
 import { createHash } from "node:crypto";
+import { appendFileSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { defaultNamed, DUCKS } from "../hostd/db.ts";
 import type { Client, ClientUpdate, HostState } from "./types.ts";
 import { acceptanceOf, draftOf, kindOfBody, readyRowOf, type Status, type Ticket, type Tickets, type TicketView } from "../tickets.ts";
@@ -152,8 +155,17 @@ const MOCK_TICKETS: Ticket[] = [
   ticket("API-88", "Paginate the audit log export", "To Do", "todo", 26),
   ticket("API-91", "Retry failed payouts", "In Review", "started", 50),
 ];
-// A ticket's view, as the tracker would give it (the line's mock reads it too, for factory.enqueue).
+// A ticket's view, as the tracker would give it (the line's mock reads it too, for factory.enqueue): with the edits
+// made (mockTickets' edit), then those made elsewhere, as <DUCKDOCK_HOME>/duckdock-mock/tracker.json has them
+// ({key: {title?, body?}}: a test's stand-in for someone else's write).
+const mockEdits = new Map<string, { title?: string; body?: string }>();
 const mockView = (key: string): TicketView => {
+  let ext: { title?: string; body?: string } | undefined;
+  try { ext = JSON.parse(readFileSync(join(process.env.DUCKDOCK_HOME ?? "", "duckdock-mock", "tracker.json"), "utf8"))[key]; } catch {}
+  const e = { ...mockEdits.get(key), ...ext }, v = baseView(key);
+  return { ...v, ticket: { ...v.ticket, ...(e.title !== undefined && { title: e.title }) }, ...(e.body !== undefined && { body: e.body }) };
+};
+const baseView = (key: string): TicketView => {
   // an epic a breakdown filled: not in the listing (not assigned), its children are
   if (key === "ENG-150") return { ticket: ticket("ENG-150", "Webhooks you can trust", "In Progress", "started", 30), body: "Signed, rate-limited, retried webhooks.", comments: [], children: MOCK_TICKETS.slice(0, 2), fetchedAt: Date.now() };
   // done: the listing has it no more (open tickets only), its merged PR's card still reads it
@@ -172,7 +184,7 @@ export const mockTickets = (): Tickets => ({
   test: async () => ({ user: "Me (mock)" }),
   comment: async () => ({ id: "mock" }),
   link: async () => ({}),
-  edit: async () => ({}),
+  edit: async (key: string, e: { title?: string; body?: string }) => (mockEdits.set(key, { ...mockEdits.get(key), ...e }), {}),
   release: async (_key: string, version: string) => ({ version }),
   move: async (_key: string, to: "started" | "done") => ({ state: to === "done" ? "Done" : "In Progress" }),
   statuses: async () => MOCK_STATUSES,
@@ -305,7 +317,7 @@ export function createMockClient(): Client {
   };
   const log = new Map<string, SessionEvent[]>();
   const gone: Session[] = []; // removed chats: workspace.history offers them back
-  const blobs = new Map<string, string>(); // token -> base64
+  const blob = (token: string) => join(tmpdir(), `dd-mock-blob-${token.replace(/[^\w-]/g, "")}`); // a file: the TUI's ticket edit opens it in $VISUAL
   const usage = new Map<string, AgentUsage>(); // "host/agent", once a live update came
   const turns = new Map<string, number>();
   const listeners = new Set<(u: ClientUpdate) => void>();
@@ -1527,16 +1539,16 @@ export function createMockClient(): Client {
       const chats = H(host).sessions.filter((s) => s.workspace.id === w.id);
       const busy = chats.filter((s) => s.status === "working" || s.status === "needs-approval").length;
       if (busy) throw new Error(`workspace busy: ${busy} chat(s) working`);
-      const blob = (text: string): BlobInfo => {
+      const made = (text: string): BlobInfo => {
         const token = rid();
-        blobs.set(token, Buffer.from(text).toString("base64"));
+        writeFileSync(blob(token), text);
         return { token, size: text.length, sha256: "mock" };
       };
       const moved: MovedChat[] = p.chats === false ? [] : chats.map((s) => ({
         id: s.id, agent: s.agent, permission: s.permission, title: s.title, createdAt: s.createdAt, opts: {}, events: log.get(s.id) ?? [],
       }));
       return {
-        bundle: blob("bundle"), chats: blob(JSON.stringify(moved)),
+        bundle: made("bundle"), chats: made(JSON.stringify(moved)),
         meta: { workspace: w.id, name: w.name, ...(w.label && { label: w.label }), branch: w.branch!, baseBranch: w.baseBranch, headSha: "abc1234", checkpoint: "def5678", tree: "0123abc", ownsBranch: true,
           origin: proj(host, w.projectId).origin ?? null, secretNames: secretNames(hostSettings.get(host) ?? {}), envDropped: [],
           lastSeqs: Object.fromEntries(chats.map((s) => [s.id, s.lastSeq])) },
@@ -1546,9 +1558,11 @@ export function createMockClient(): Client {
     "workspace.import": (host, p) => {
       const h = H(host);
       const x = proj(host, p.project);
-      const chats = JSON.parse(Buffer.from(blobs.get(p.chats.token) ?? "", "base64").toString() || "[]") as MovedChat[];
-      blobs.delete(p.bundle.token);
-      blobs.delete(p.chats.token);
+      let text = "";
+      try { text = readFileSync(blob(p.chats.token), "utf8"); } catch {}
+      const chats = JSON.parse(text || "[]") as MovedChat[];
+      rmSync(blob(p.bundle.token), { force: true });
+      rmSync(blob(p.chats.token), { force: true });
       let branch = p.meta.branch;
       const there = h.workspaces.find((w) => w.projectId === x.id && w.branch === branch);
       if (there && !p.onDiverged) throw new Error(`diverged: branch ${branch} here has commits the moved one lacks`);
@@ -1567,15 +1581,15 @@ export function createMockClient(): Client {
       return w;
     },
     "blob.read": (_, p) => {
-      const data = blobs.get(p.token);
-      if (data === undefined) throw new Error("no such blob");
-      blobs.delete(p.token);
+      let data: string;
+      try { data = readFileSync(blob(p.token)).toString("base64"); } catch { throw new Error("no such blob"); }
+      rmSync(blob(p.token), { force: true });
       return { data, eof: true };
     },
     "blob.write": (_, p) => {
       const token = p.token ?? rid();
-      blobs.set(token, (blobs.get(token) ?? "") + p.data);
-      return { token };
+      appendFileSync(blob(token), Buffer.from(p.data, "base64"));
+      return { token, path: blob(token) };
     },
   };
 
@@ -1592,6 +1606,7 @@ export function createMockClient(): Client {
     },
     async interactive(host, argv) {
       if (argv[1] === "has-session") return 1; // tmux gone: native reclaims
+      if (argv[0] === "sh" && argv[2]?.includes("VISUAL")) return Bun.spawn(argv, { stdin: "inherit", stdout: "inherit", stderr: "inherit" }).exited; // $VISUAL here, as on a host
       return Bun.spawn(["sh", "-c", 'echo "[mock $0] \\$ $*"; sleep 1', host, ...argv], { stdin: "inherit", stdout: "inherit", stderr: "inherit" }).exited;
     },
     async addHost(name) {

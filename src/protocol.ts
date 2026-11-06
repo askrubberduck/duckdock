@@ -1428,9 +1428,10 @@ export interface Methods {
   "script.log": [{ workspace: string; name?: string }, { text: string; truncated: boolean }];
   // Byte transfer through hostd-owned temp files (<home>/tmp/blob-<token>, wiped when hostd starts), for moves.
   // read: at most 1 MiB (base64) from offset; the blob is deleted once a read reaches eof. write: appends at
-  // offset, which must equal the blob's size; no token starts a new blob. At most MAX_MOVE_BYTES per blob.
+  // offset, which must equal the blob's size; no token starts a new blob. At most MAX_MOVE_BYTES per blob. path: its
+  // file on the host (the TUI's ticket edit opens $VISUAL on it there, then reads it back).
   "blob.read": [{ token: string; offset: number }, { data: string; eof: boolean }];
-  "blob.write": [{ token?: string; offset: number; data: string }, { token: string }];
+  "blob.write": [{ token?: string; offset: number; data: string }, { token: string; path: string }];
 }
 // A move's bundle (and its chats) cap: the client checks it before relaying, hostd in blob.write.
 export const MAX_MOVE_BYTES = 200 << 20;
