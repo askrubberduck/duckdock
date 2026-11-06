@@ -493,7 +493,10 @@ export interface AgentSettings {
 }
 // The env var naming an agent's own home dir (its login and config). hostd's sign-in check and the app's login
 // use the agent env's value too, so they see the login its chats use.
-// ponytail: antigravity's is read off the agy binary's strings, not documented.
+// antigravity's is read off the agy binary's strings: no Antigravity doc names a home variable, and agy 1.5.2 keeps
+// its login and conversations in ~/.gemini/antigravity-cli whatever ANTIGRAVITY_APP_DATA_DIR says (tried), so for
+// agy the setting moves nothing. Kept until a documented one exists.
+// opencode's is its config dir; its history is under $XDG_DATA_HOME/opencode (usage-scan.ts vendorData).
 export const AGENT_HOME: Record<AgentKind, string> = { claude: "CLAUDE_CONFIG_DIR", codex: "CODEX_HOME", opencode: "OPENCODE_CONFIG_DIR", antigravity: "ANTIGRAVITY_APP_DATA_DIR" };
 // The executable a PATH lookup finds an agent by.
 export const AGENT_EXE: Record<AgentKind, string> = { claude: "claude", codex: "codex", opencode: "opencode", antigravity: "agy" };
