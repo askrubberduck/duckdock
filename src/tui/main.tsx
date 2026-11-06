@@ -23,7 +23,7 @@ import { answerPlan, lineCall as lineCallOf, planOf, toolLabel, type PlanAct } f
 import { nowStep, openTodos, pagerCmd, TODO_GLYPH, todoCount } from "../client/steps.ts";
 import { detailId, detailsOf, runningOf, strip, type RunLine } from "../client/running.ts";
 import { labsTyped } from "../client/labs.ts";
-import { lastLine, mineOf, track, viewsEnded } from "../client/views.ts";
+import { buildingIn, feed, lastLine, mineOf, onViewEnd, track } from "../client/views.ts";
 import { LABS, lastFile, PREFS, readBell, readLabs, readLoadout, readOpenLinks, readTrackers, TRACKERS, watchLoadout, writeLinks, writeLoadout } from "../client/prefs.ts";
 import { openState } from "../client/state.ts";
 import type { Device } from "../serve/devices.ts";
@@ -1454,18 +1454,20 @@ function App({ client }: { client: Client }) {
   const [fac, setFac] = useState<Record<string, Result<"factory.list">>>({});
   const facOpen = pop?.k === "menu" && pop.kind === "factory";
   useEffect(() => {
-    // closed, still read every 10 s while the views lab is on: an item's view build that ended is said (as the app's toast)
-    const views = viewsOn();
-    if (!facOpen && !views) return;
+    if (!facOpen) return;
     let live = true;
-    const load = () => connectedHosts().forEach((h) => void call(h, "factory.list", {}).then((r) => {
-      if (!live) return;
-      setFac((m) => ({ ...m, [h]: r }));
-      if (views) for (const { item, v } of viewsEnded(h, r.items)) viewSaid(v.name, item.key, v);
-    }, () => {}));
+    const load = () => connectedHosts().forEach((h) => void call(h, "factory.list", {}).then((r) => live && (feed(h, r.items), setFac((m) => ({ ...m, [h]: r }))), () => {}));
     load();
-    const timer = setInterval(load, facOpen ? 3000 : 10_000);
+    const timer = setInterval(load, 3000);
     return () => void ((live = false), clearInterval(timer));
+  }, [facOpen]);
+  // The views lab: a build's end said (as the app's toast), from every list read; while one is under way as last seen
+  // and /factory is closed, its project's line read again every 10 s till it ends.
+  useEffect(() => {
+    if (!viewsOn()) return;
+    onViewEnd((_, item, v) => viewSaid(v.name, item.key, v));
+    const timer = setInterval(() => facOpen || buildingIn().forEach(({ host, project }) => void call(host, "factory.list", { project }).then((r) => feed(host, r.items), () => {})), 10_000);
+    return () => (onViewEnd(null), clearInterval(timer));
   }, [facOpen, viewsOn()]);
   // /labs: a row per lab; enter turns it on or off in the prefs file the app shares.
   function labsItems(): Item[] {

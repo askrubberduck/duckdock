@@ -1,6 +1,7 @@
 // Views (views.ts) of a workspace: the fake agent builds (its turn appends the prompt to fake.txt), python serves.
 import { afterEach, expect, test } from "bun:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { symlinkSync } from "node:fs";
 import { join } from "node:path";
 import type { Project, Workspace } from "../protocol.ts";
 import { checkProject } from "./settings.ts";
@@ -47,4 +48,36 @@ test("a workspace's view: keep copied, built once, served on its last port, reus
   expect(bad.log).toContain("fake died");
   await expect(c.call("view.open", { workspace: w.id, name: "bad" })).rejects.toThrow("bad failed: fake died");
   await expect(c.call("view.open", { workspace: w.id, name: "nope" })).rejects.toThrow("no view nope");
+});
+
+test("each view its own port: a second view, or another listener on the workspace's last port, gets one the OS gives", async () => {
+  const home = await temp(), src = await repo({ ".gitignore": "a/\nb/\nkept/\n" });
+  const s = await start(home);
+  const c = await client(s.path);
+  const p = await c.call<Project>("project.add", { path: src });
+  await c.call("settings.setLocal", { project: p.id, patch: { views: { a: { serve: `${SERVE} -d a`, prompt: "a" }, b: { serve: `${SERVE} -d b`, prompt: "b" } } } });
+  const w = await c.call<Workspace>("workspace.create", { project: p.id, mode: "worktree" });
+  for (const d of ["a", "b"]) (mkdirSync(join(w.dir, d)), writeFileSync(join(w.dir, d, "id.txt"), d));
+  const other = Bun.listen({ hostname: "127.0.0.1", port: w.port! + 9, socket: { data() {} } }); // a user's dev server
+  try {
+    const [pa, pb] = await Promise.all(["a", "b"].map((name) => c.call<{ port: number }>("view.open", { workspace: w.id, name }).then((r) => r.port)));
+    expect(new Set([pa, pb, w.port! + 9]).size).toBe(3);
+    expect(await (await fetch(`http://127.0.0.1:${pa}/id.txt`)).text()).toBe("a");
+    expect(await (await fetch(`http://127.0.0.1:${pb}/id.txt`)).text()).toBe("b");
+  } finally {
+    other.stop(true);
+  }
+});
+
+test("keep is never copied through a link in the view's directory", async () => {
+  const home = await temp(), src = await repo({ ".gitignore": "kept/\n" });
+  mkdirSync(join(src, "kept"));
+  writeFileSync(join(src, "kept", "base.txt"), "x");
+  const s = await start(home);
+  const c = await client(s.path);
+  const p = await c.call<Project>("project.add", { path: src });
+  await c.call("settings.setLocal", { project: p.id, patch: { views: { map: { serve: SERVE, prompt: "m", keep: "kept" } } } });
+  const w = await c.call<Workspace>("workspace.create", { project: p.id, mode: "worktree" });
+  symlinkSync(await temp(), join(w.dir, "kept"));
+  expect(await c.call("view.run", { workspace: w.id, name: "map" })).toMatchObject({ state: "failed", log: "keep: kept is a link in the view's directory" });
 });

@@ -39,6 +39,7 @@ import { links } from "./markdown.tsx";
 import { kbd, letter } from "./keys.ts";
 import { msg } from "./settings.tsx";
 import { lab } from "./models.tsx";
+import { feed } from "../client/views.ts";
 import { isRemote } from "./tauri.ts";
 import { Icon } from "./ui/icons.tsx";
 import { Empty, IconButton } from "./ui/ui.tsx";
@@ -111,7 +112,7 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, openTic
   // Each host's list as it comes (a slow host holds back no other); the next poll once all answered.
   useEffect(() => {
     let live = true, timer: Timer | undefined;
-    Promise.all(up.flatMap((h) => [client.call(h, "factory.list", {}).then((r) => live && setLists((m) => ({ ...m, [h]: r })), () => {}),
+    Promise.all(up.flatMap((h) => [client.call(h, "factory.list", {}).then((r) => live && (feed(h, r.items), setLists((m) => ({ ...m, [h]: r }))), () => {}),
       client.call(h, "factory.metrics", {}).then((r) => live && setMetrics((m) => ({ ...m, [h]: r })), () => {}), // an older hostd has none
       client.call(h, "factory.route", {}).then((r) => live && setRoutes((m) => ({ ...m, [h]: r })), () => {})]))
       .then(() => void (live && (timer = setTimeout(() => setTick((n) => n + 1), POLL_MS))));

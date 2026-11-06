@@ -1,7 +1,8 @@
 // A factory item's views (factory.ts viewsAt): accept's in its worktree as it enters inspecting, gate's in a detached
 // worktree of origin's head; a failed view never moves the item. Scripted agents, the view's own beside them.
 import { afterEach, expect, test } from "bun:test";
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import type { AdapterFactory, AdapterStart, FactoryItem, Workspace } from "../protocol.ts";
 import { cleanup, fakeGh, line, until } from "./hostd-harness.ts";
 
@@ -49,4 +50,32 @@ test("gate: a proposed item's view runs in a detached worktree, gone once the it
   expect((await fetch(`http://127.0.0.1:${port}/README.md`)).status).toBe(200); // origin's head, checked out
   await c.call<FactoryItem>("factory.gate", { project: p.id, key: "ENG-2", verdict: "kill" });
   await until(() => (existsSync(dir) ? null : true), 10_000, "the gate worktree removed");
+});
+
+test("gate: two views and a click at once share one worktree, the only one made", async () => {
+  const seen: (AdapterStart & { text?: string })[] = [];
+  const { c, p, home, enqueue, item } = await line("commit", {}, undefined, viewing(seen));
+  await c.call("settings.setLocal", { project: p.id, patch: { views: { a: { at: ["gate"], serve: SERVE, prompt: "a" }, b: { at: ["gate"], serve: SERVE, prompt: "b" } } } });
+  await enqueue("ENG-3", "x", { kind: null });
+  const click = c.call("view.run", { project: p.id, key: "ENG-3", name: "a" });
+  await until(async () => ((await item("ENG-3")).views?.filter((v) => v.state === "ready").length === 2 ? true : null), 10_000, "both built");
+  await click;
+  expect(new Set(seen.map((o) => o.cwd)).size).toBe(1);
+  expect(readdirSync(join(home, "views"))).toHaveLength(1);
+  expect((await item("ENG-3")).state).toBe("proposed");
+});
+
+test("gate: a builder's proposal gets no view by itself; the human's click builds it", async () => {
+  const seen: (AdapterStart & { text?: string })[] = [];
+  const { c, p, a, enqueue, reach, item } = await line("hang", {}, undefined, viewing(seen));
+  await c.call("settings.setLocal", { project: p.id, patch: { views: { map: { at: ["gate"], serve: SERVE, prompt: "m" } } } });
+  await enqueue("ENG-4");
+  await reach("ENG-4", "working");
+  const token = await until(() => a.tokens[0] ?? null, 10_000, "the builder's agent");
+  const { key } = await c.call<{ key: string }>("factory.propose", { token, title: "more", prompt: "do more" });
+  expect((await reach(key, "proposed")).source).toBe("agent");
+  await Bun.sleep(300);
+  expect([seen.length, (await item(key)).views]).toEqual([0, undefined]);
+  expect(await c.call("view.run", { project: p.id, key, name: "map" })).toEqual({ name: "map", state: "ready", stage: "gate" });
+  expect(seen).toHaveLength(1);
 });

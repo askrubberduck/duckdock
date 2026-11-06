@@ -579,14 +579,25 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     }
   };
   const gitEnv = () => ({ ...settings.hostEnv().env, GIT_TERMINAL_PROMPT: "0" });
+  // In flight: a gate worktree being made, by project/key (one an item, however many views ask); origin's fetch, by
+  // checkout (one for builds starting together); the gate's builds, a chain a project (one at a time).
+  const dirs = new Map<string, Promise<string | null>>(), fetches = new Map<string, Promise<unknown>>(), gateRuns = new Map<string, Promise<unknown>>();
   // At the gate its own worktree of origin's head (detached; the project's checkout is never touched), else its workspace's.
-  async function viewDir(r: Row): Promise<string | null> {
-    if (!GATE.has(r.state)) return r.workspace ? db.workspace(r.workspace)?.dir ?? null : null;
-    if (r.view_dir && existsSync(r.view_dir)) return r.view_dir;
+  function viewDir(r: Row): Promise<string | null> {
+    if (!GATE.has(r.state)) return Promise.resolve(r.workspace ? db.workspace(r.workspace)?.dir ?? null : null);
+    const k = `${r.project}/${r.key}`, going = dirs.get(k);
+    if (going) return going;
+    const p = gateDir(r).finally(() => dirs.delete(k));
+    dirs.set(k, p);
+    return p;
+  }
+  async function gateDir(r: Row): Promise<string | null> {
+    const was = get(r.project, r.key)?.view_dir;
+    if (was && existsSync(was)) return was;
     const main = db.project(r.project)?.path, env = gitEnv();
-    if (!main) return null;
-    await runFile(["git", "fetch", "-q", "origin"], { cwd: main, env, timeoutMs: 60_000 });
-    const wt = mkdtempSync(join(tmpdir(), "duckdock-view-"));
+    if (!main || !views) return null;
+    await (fetches.get(main) ?? fetches.set(main, runFile(["git", "fetch", "-q", "origin"], { cwd: main, env, timeoutMs: 60_000 }).finally(() => fetches.delete(main))).get(main)!);
+    const wt = views.gateDir();
     for (const ref of [`origin/${await headOf(main, new Map(), env)}`, "HEAD"]) {
       if ((await runFile(["git", "worktree", "add", "-q", "--detach", wt, ref], { cwd: main, env, timeoutMs: 120_000 })).code !== 0) continue;
       const now = get(r.project, r.key);
@@ -598,11 +609,12 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     return null;
   }
   const dropDir = async (project: string, dir: string) => {
-    views?.stop(dir);
+    views?.stop(dir); // its builds' chats and its serves first
     const main = db.project(project)?.path;
     if (main) await runFile(["git", "worktree", "remove", "--force", dir], { cwd: main, env: gitEnv(), timeoutMs: 60_000 });
   };
-  // One view's build for the item's run, its state stored as it goes (no updated_at: the item did not move).
+  // One view's build for the item's run, its state stored as it goes (no updated_at: the item did not move). At the
+  // gate, after the project's builds before it (a build under way in the same tree joined instead).
   function viewRun(r: Row, name: string): Promise<ViewState> {
     const stage = GATE.has(r.state) ? "gate" : "accept", run = r.run;
     const put = (s: ViewState) => {
@@ -611,17 +623,26 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       const vs = (JSON.parse(now.views ?? "[]") as ViewState[]).filter((x) => x.name !== name);
       raw.query("UPDATE factory_items SET views = ? WHERE project = ? AND key = ?").run(JSON.stringify([...vs, s]), r.project, r.key);
     };
+    const failed = (log: string): ViewState => ((s: ViewState) => (put(s), s))({ name, state: "failed", stage, log });
     return (async () => {
       const dir = await viewDir(r), main = db.project(r.project)?.path;
-      if (!dir || !main || !views) return ((s: ViewState) => (put(s), s))({ name, state: "failed", stage, log: "no directory for the view" });
-      const s = await views.run(r.project, main, dir, name, { ticket: titleOf(r.prompt), range: stage === "accept" && r.base && r.sha ? `${r.base}..${r.sha}` : "", stage }, () => put({ name, state: "building", stage }));
-      put(s);
-      return s;
+      if (!dir || !main || !views) return failed("no directory for the view");
+      const go = () => views.run(r.project, main, dir, name, { ticket: titleOf(r.prompt), range: stage === "accept" && r.base && r.sha ? `${r.base}..${r.sha}` : "", stage }, () => put({ name, state: "building", stage }));
+      if (stage !== "gate" || views.state(dir, name)?.state === "building") return ((s) => (put(s), s))(await go());
+      put({ name, state: "building", stage });
+      const p = (gateRuns.get(r.project) ?? Promise.resolve()).then(async () => {
+        const now = get(r.project, r.key);
+        return now && now.run === run && GATE.has(now.state) && existsSync(dir) ? go() : failed("it left the gate before its build");
+      });
+      gateRuns.set(r.project, p.catch(() => {}));
+      return ((s) => (put(s), s))(await p);
     })();
   }
-  // The views whose at names the stage, each run by itself.
+  // The views whose at names the stage, each run by itself. At the gate only for what the owner put on the line (the
+  // human's enqueue, a user's chat): the agent builds with bypass on the ticket's text, untrusted till the human's go;
+  // a tracker's or a builder's proposal gets one by the human's click alone (view.run, view.open).
   const viewsAt = (r: Row, at: "gate" | "accept") => {
-    if (!views || down) return;
+    if (!views || down || (at === "gate" && r.source !== "human" && r.source !== "chat")) return;
     for (const [name, v] of Object.entries(viewsOf(r.project))) if (v.at?.includes(at)) void viewRun(r, name).catch(() => {});
   };
   // A move into the gate runs its gate views; one out of it drops their worktree.
@@ -2231,7 +2252,8 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
   }
   // A ticket's new item at the gate, as its draft: regate reads the rest.
   const atGate = (project: string, key: string, v: TicketView, run: number, source: string, spawned: string | null, why: string | null, f: Record<string, unknown> = {}) => {
-    const now = Date.now(), ks = Object.keys(f);
+    const now = Date.now(), ks = Object.keys(f), old = get(project, key)?.view_dir;
+    if (old) void dropDir(project, old); // the row replaced: its gate worktree with it
     raw.transaction(() => {
       raw.query(`INSERT OR REPLACE INTO factory_items (project, key, state, prompt, url, run, source, spawned_from, created_at, updated_at${ks.map((k) => `, ${k}`).join("")}) VALUES (?, ?, 'proposed', ?, ?, ?, ?, ?, ?, ?${ks.map(() => ", ?").join("")})`)
         .run(project, key, draftOf(v), v.ticket.url, run, source, spawned, now, now, ...(Object.values(f) as any[]));
@@ -2513,7 +2535,8 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     async viewOpen(p: { project: string; key: string; name: string }): Promise<{ port: number }> {
       const r = must(p.project, p.key);
       if (!views) throw new Error("views are off");
-      if ((JSON.parse(r.views ?? "[]") as ViewState[]).find((x) => x.name === p.name)?.state !== "ready") {
+      const gone = GATE.has(r.state) && !(r.view_dir && existsSync(r.view_dir)); // its gate worktree gone: built again
+      if (gone || (JSON.parse(r.views ?? "[]") as ViewState[]).find((x) => x.name === p.name)?.state !== "ready") {
         const s = await viewRun(r, p.name);
         if (s.state === "failed") throw new Error(`${p.name} failed: ${s.log ?? ""}`);
       }

@@ -572,7 +572,10 @@ export interface ProjectSettings {
 // the project's own checkout; then serve (a shell command, in that directory, with $PORT and env PORT) shows them on a
 // host port, opened through the host's tunnel. at: the factory stages it runs by itself, gate (a proposed item, in a
 // detached worktree of origin's head, removed once it leaves the gate) and accept (an item entering inspecting, in its
-// worktree). A view's failure never moves its item: only its state (FactoryItem.views) says so. What it writes must be
+// worktree). The gate's runs by itself only for an item the owner put on the line (source human or chat): its chat runs
+// with bypass on the ticket's text, untrusted till the human's go, so a tracker's or a builder's proposal gets one only
+// by the human's view.run or view.open, the click its consent. A view's failure never moves its item: only its state
+// (FactoryItem.views) says so. What it writes must be
 // gitignored: an item's worktree it leaves dirty parks the item ("worktree changed during inspection").
 export interface ViewSettings { at?: ("gate" | "accept")[]; agent?: AgentKind; model?: string; keep?: string; serve: string; prompt: string }
 export const VIEW_NAME = /^[a-z][a-z0-9-]{0,30}$/;

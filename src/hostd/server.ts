@@ -246,6 +246,7 @@ export async function startServer(
   }
   let remote: Remote | undefined; // made once sessions are: it sends through them, they report to it
   let line: ReturnType<typeof createFactory> | undefined; // the factory, as remote
+  let viewsAt: ReturnType<typeof createViews> | undefined; // views, as remote
   let review: ReturnType<typeof createReview> | undefined; // as remote
   const broadcast: Broadcast = (method, params) => {
     if (method === "output" || method === "pending") return conns.forEach((s) => s.data.subs.has((params as Notifications["output"]).session) && send(s, { method, params }));
@@ -256,6 +257,8 @@ export async function startServer(
       review?.onRemoved((params as { session: string }).session);
     }
     if (method === "workspace" && (params as Workspace).archivedAt) remote?.archived((params as Workspace).id);
+    // a view's build and serve in a worktree archived or removed: stopped with it
+    if ((method === "workspace" && (params as Workspace).archivedAt) || method === "workspaceRemoved") viewsAt?.stopGone();
     if (method === "session") line?.onSession(params as Session);
   };
   const settings = createSettings(db, home, broadcast);
@@ -317,7 +320,7 @@ export async function startServer(
   const sessions = createSessions(db, home, factory, event, broadcast, settings, scripts, blobs, (agent, e) => liveUsage(agent, e), trackers);
   remote = createRemote(db, { ...sessions, configure: (p) => sessions.configure(p, checkModel) });
   remote.resume();
-  const views = createViews(settings, factory);
+  const views = (viewsAt = createViews(settings, factory, home));
   line = createFactory(db, sessions, settings, trackers.move, trackers.create, trackers.comment, trackers.get, trackers.release, trackers.list, views);
   // A workspace's view: in its dir, stage manual; port its last.
   const wsView = (id: string) => {

@@ -25,6 +25,7 @@ import type { Confirm } from "./changes.tsx";
 import { copy } from "./tauri.ts";
 import type { Enqueue } from "./factory.tsx";
 import { lab } from "./models.tsx";
+import { feed } from "../client/views.ts";
 import { Pips, TicketNeed } from "./lane.tsx";
 import { AskCard, Dispute, DocCard, LineQuestion, StatePip, Verdict } from "./chat.tsx";
 import { usePhone } from "./phone.tsx";
@@ -326,7 +327,7 @@ function Item({ client, c, setItem, openChat, head, title, chip, acts }: {
   useEffect(() => {
     if (!lab("factory")) return;
     let live = true, timer: Timer | undefined;
-    Promise.all(up.map((h) => client.call(h, "factory.list", {}).then((r) => live && setLists((m) => ({ ...m, [h]: r })), () => {})))
+    Promise.all(up.map((h) => client.call(h, "factory.list", {}).then((r) => live && (feed(h, r.items), setLists((m) => ({ ...m, [h]: r }))), () => {})))
       .then(() => void (live && (timer = setTimeout(() => setTick((n) => n + 1), 3000))));
     return () => void ((live = false), clearTimeout(timer));
   }, [tick, up.join()]);

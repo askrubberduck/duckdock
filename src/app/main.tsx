@@ -48,7 +48,7 @@ import { Report } from "./report.tsx";
 import { remoteBoot, stillPairs } from "./pair.tsx";
 import { Work } from "./work.tsx";
 import { type Enqueue, Factory, type FactoryCounts, type FactoryView } from "./factory.tsx";
-import { lastLine, track, viewsEnded } from "../client/views.ts";
+import { buildingIn, feed, lastLine, onViewEnd, track } from "../client/views.ts";
 import { workCards } from "../client/work.ts";
 import { hostSt, MarkGlyph, Rename, type SideActions, Sidebar, TrustDot, WsPeek } from "./side.tsx";
 import { type PhoneTab, phoneDoc, PhoneTabs, usePhone } from "./phone.tsx";
@@ -692,8 +692,8 @@ function App({ client }: { client: Client }) {
   const openFactory = (fv?: FactoryView | "settings", pre?: Enqueue) => fv === "settings" ? facN.first && facSetUp(facN.first.host, facN.first.id) : setOverlay({ k: "factory", fv, pre });
   // Its lab turned off elsewhere (the TUI, another window): the open Factory closes, the page under it returns.
   const facLab = lab("factory");
-  // Views (the "views" lab): a workspace's from its menu and the palette; their builds' ends as toasts, an item's
-  // read from its host's line every 10 s (a build may end long after the click). Not on a paired device: no view.*.
+  // Views (the "views" lab): a workspace's from its menu and the palette; their builds' ends as toasts. Not on a
+  // paired device: no view.*.
   const viewsOn = lab("views") && !isRemote;
   const viewUrl = (host: string, port: number) => links.open(`http://localhost:${port}`, host);
   const viewFailed = (host: string, name: string, key: string, log: string) =>
@@ -704,18 +704,15 @@ function App({ client }: { client: Client }) {
   const wsViewRun = (host: string, w: Workspace, name: string) => void track(host, w.id, name, call(host, "view.run", { workspace: w.id, name }).then((s) => (s.state === "failed" ? Promise.reject(new Error(s.log ?? "")) : s)))
     .then(() => notifyAct(t("view.toastReady", { name, key: wsLabel(w) }), "ok", t("view.open"), () => wsViewOpen(host, w, name)), (e) => viewFailed(host, name, wsLabel(w), errText(e, name)));
   const viewsOf = (h: HostState, projectId: string) => (viewsOn ? h.projects.find((p) => p.id === projectId)?.views ?? [] : []);
+  // Every list read (the Factory, the Work board) says where builds stand; while one is under way as last seen, its
+  // project's line is read again every 10 s till it ends, nothing more.
   useEffect(() => {
     if (!viewsOn) return;
-    const tick = () => state.hosts.filter((h) => h.connected && h.projects.some((p) => p.views?.length)).forEach((h) => void call(h.name, "factory.list", {}).then((r) => {
-      for (const { item, v } of viewsEnded(h.name, r.items)) {
-        if (v.state === "failed") viewFailed(h.name, v.name, item.key, v.log ?? "");
-        else notifyAct(t("view.toastReady", { name: v.name, key: item.key }), "ok", t("view.open"),
-          () => void call(h.name, "view.open", { project: item.project, key: item.key, name: v.name }).then(({ port }) => viewUrl(h.name, port), (e) => viewFailed(h.name, v.name, item.key, errText(e, v.name))));
-      }
-    }, () => {}));
-    tick();
-    const timer = setInterval(tick, 10_000);
-    return () => clearInterval(timer);
+    onViewEnd((host, item, v) => v.state === "failed" ? viewFailed(host, v.name, item.key, v.log ?? "")
+      : notifyAct(t("view.toastReady", { name: v.name, key: item.key }), "ok", t("view.open"),
+        () => void call(host, "view.open", { project: item.project, key: item.key, name: v.name }).then(({ port }) => viewUrl(host, port), (e) => viewFailed(host, v.name, item.key, errText(e, v.name)))));
+    const timer = setInterval(() => buildingIn().forEach(({ host, project }) => void call(host, "factory.list", { project }).then((r) => feed(host, r.items), () => {})), 10_000);
+    return () => (onViewEnd(null), clearInterval(timer));
   }, [viewsOn]);
   useEffect(() => void (!facLab && setOverlay((o) => (o?.k === "factory" ? null : o))), [facLab]);
   // A push tapped (serve --remote's sw.js): Needs you, by /?needs on a page it opened, else its message to this one.
