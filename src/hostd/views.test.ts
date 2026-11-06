@@ -5,6 +5,7 @@ import { symlinkSync } from "node:fs";
 import { join } from "node:path";
 import type { Project, Workspace } from "../protocol.ts";
 import { checkProject } from "./settings.ts";
+import { buildingIn, feed } from "../client/views.ts";
 import { cleanup, client, repo, start, temp } from "./hostd-harness.ts";
 
 afterEach(cleanup);
@@ -80,4 +81,29 @@ test("keep is never copied through a link in the view's directory", async () => 
   const w = await c.call<Workspace>("workspace.create", { project: p.id, mode: "worktree" });
   symlinkSync(await temp(), join(w.dir, "kept"));
   expect(await c.call("view.run", { workspace: w.id, name: "map" })).toMatchObject({ state: "failed", log: "keep: kept is a link in the view's directory" });
+});
+
+test("serves started together: two views never share a port, one view twice spawns one child", async () => {
+  const home = await temp(), src = await repo({ ".gitignore": "spawns-*\n" });
+  const s = await start(home);
+  const c = await client(s.path);
+  const p = await c.call<Project>("project.add", { path: src });
+  const counted = (n: string) => `echo x >> spawns-${n}; exec ${SERVE}`;
+  await c.call("settings.setLocal", { project: p.id, patch: { views: { a: { serve: counted("a"), prompt: "a" }, b: { serve: counted("b"), prompt: "b" } } } });
+  const w = await c.call<Workspace>("workspace.create", { project: p.id, mode: "worktree" });
+  await Promise.all(["a", "b"].map((name) => c.call("view.run", { workspace: w.id, name })));
+  const open = (name: string) => c.call<{ port: number }>("view.open", { workspace: w.id, name }).then((r) => r.port);
+  const [a1, b1, a2] = await Promise.all([open("a"), open("b"), open("a")]);
+  expect(a1).toBe(a2);
+  expect(a1).not.toBe(b1);
+  expect([a1, b1]).toContain(w.port! + 9);
+  expect(readFileSync(join(w.dir, "spawns-a"), "utf8")).toBe("x\n");
+});
+
+test("a client forgets a view a project's list no longer has: nothing left to read again", () => {
+  const item = (views: object[]) => ({ project: "p", key: "K-1", views } as never);
+  feed("h", [item([{ name: "m", state: "building", stage: "gate" }])], "p");
+  expect(buildingIn()).toEqual([{ host: "h", project: "p" }]);
+  feed("h", [item([])], "p");
+  expect(buildingIn()).toEqual([]);
 });

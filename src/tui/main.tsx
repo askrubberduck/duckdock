@@ -1466,7 +1466,7 @@ function App({ client }: { client: Client }) {
   useEffect(() => {
     if (!viewsOn()) return;
     onViewEnd((_, item, v) => viewSaid(v.name, item.key, v));
-    const timer = setInterval(() => facOpen || buildingIn().forEach(({ host, project }) => void call(host, "factory.list", { project }).then((r) => feed(host, r.items), () => {})), 10_000);
+    const timer = setInterval(() => facOpen || buildingIn().forEach(({ host, project }) => void call(host, "factory.list", { project }).then((r) => feed(host, r.items, project), () => {})), 10_000);
     return () => (onViewEnd(null), clearInterval(timer));
   }, [facOpen, viewsOn()]);
   // /labs: a row per lab; enter turns it on or off in the prefs file the app shares.

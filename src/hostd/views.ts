@@ -10,7 +10,8 @@ import type { Settings } from "./settings.ts";
 
 export const viewLimits = { buildMs: 30 * 60_000, listenMs: 20_000, logChars: 2000 };
 type Vars = { ticket: string; range: string; stage: ViewState["stage"] };
-type Serve = { child: ChildProcess; port: number; ready: Promise<number> };
+// child: null while it starts (its port reserved already); stopped: stopped before its child was spawned.
+type Serve = { child: ChildProcess | null; port: number; ready: Promise<number>; stopped?: boolean };
 
 export function createViews(settings: Settings, adapters: (a: AgentKind) => AdapterFactory, home: string) {
   const k = (dir: string, name: string) => `${dir}\n${name}`;
@@ -104,29 +105,41 @@ export function createViews(settings: Settings, adapters: (a: AgentKind) => Adap
       onStart?.();
       return p;
     },
-    // Its serve in dir, started unless its own runs (a call while it starts waits for it); answers once it listens.
-    // want: a port asked for (a workspace's last), taken only while no other serve of ours and nothing else listens there.
-    async serve(project: string, dir: string, name: string, want?: number): Promise<number> {
+    // Its serve in dir, started unless its own runs or starts (that one is joined); answers once it listens. Its port
+    // is reserved before any await, so serves started together never share one. want: a port asked for (a workspace's
+    // last), taken only while no other serve of ours holds it and nothing else listens there.
+    serve(project: string, dir: string, name: string, want?: number): Promise<number> {
       const at = k(dir, name), was = serves.get(at);
-      if (was && alive(was.child)) return was.ready;
+      if (was && (!was.child || alive(was.child))) return was.ready;
       const v = of(project, name), se = settings.scriptEnv(project, true);
-      const port = want !== undefined && ![...serves.values()].some((s) => s.port === want && alive(s.child)) && !(await listening(want)) ? want : freePort();
-      const shell = settings.effective(project).shell || process.env.SHELL || "/bin/sh";
-      const child = spawn(shell, ["-lc", v.serve.replaceAll("$PORT", String(port))], { cwd: dir, env: { ...process.env, ...se.env, PORT: String(port) }, detached: true, stdio: ["ignore", "pipe", "pipe"] });
-      let out = "";
-      for (const s of [child.stdout!, child.stderr!]) s.on("data", (d: Buffer) => (out = (out + d).slice(-viewLimits.logChars)));
-      child.on("error", (e) => (out += e.message));
-      const ready = listen(name, child, port, () => out, se.secrets);
-      serves.set(at, { child, port, ready });
-      return ready.catch((e) => {
-        if (serves.get(at)?.child === child) serves.delete(at);
+      const taken = (p: number) => [...serves.values()].some((x) => x.port === p && (!x.child || alive(x.child)));
+      const free = () => {
+        let p = freePort();
+        while (taken(p)) p = freePort();
+        return p;
+      };
+      const me: Serve = { child: null, port: want !== undefined && !taken(want) ? want : free(), ready: Promise.resolve(0) };
+      serves.set(at, me);
+      me.ready = (async () => {
+        if (me.port === want && (await listening(want))) me.port = free(); // a user's server there
+        if (me.stopped) throw new Error(`${name}: stopped`);
+        const shell = settings.effective(project).shell || process.env.SHELL || "/bin/sh";
+        const child = spawn(shell, ["-lc", v.serve.replaceAll("$PORT", String(me.port))], { cwd: dir, env: { ...process.env, ...se.env, PORT: String(me.port) }, detached: true, stdio: ["ignore", "pipe", "pipe"] });
+        let out = "";
+        for (const x of [child.stdout!, child.stderr!]) x.on("data", (d: Buffer) => (out = (out + d).slice(-viewLimits.logChars)));
+        child.on("error", (e) => (out += e.message));
+        me.child = child;
+        return listen(name, child, me.port, () => out, se.secrets);
+      })().catch((e) => {
+        if (serves.get(at) === me) serves.delete(at);
         throw e;
       });
+      return me.ready;
     },
     // Builds and serves in dir (all without one) stopped: a build's chat, a serve's process group.
     stop(dir?: string) {
       for (const [at, b] of builds) if (under(at, dir)) b.stop();
-      for (const [at, s] of serves) if (under(at, dir)) (kill(s.child), serves.delete(at));
+      for (const [at, s] of serves) if (under(at, dir)) (s.child ? kill(s.child) : (s.stopped = true), serves.delete(at));
     },
     // Those whose directory is gone (a workspace archived or removed).
     stopGone() {

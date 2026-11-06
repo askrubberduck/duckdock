@@ -579,13 +579,13 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     }
   };
   const gitEnv = () => ({ ...settings.hostEnv().env, GIT_TERMINAL_PROMPT: "0" });
-  // In flight: a gate worktree being made, by project/key (one an item, however many views ask); origin's fetch, by
+  // In flight: a gate worktree being made, by project/key/run (one an item's run, however many views ask); origin's fetch, by
   // checkout (one for builds starting together); the gate's builds, a chain a project (one at a time).
   const dirs = new Map<string, Promise<string | null>>(), fetches = new Map<string, Promise<unknown>>(), gateRuns = new Map<string, Promise<unknown>>();
   // At the gate its own worktree of origin's head (detached; the project's checkout is never touched), else its workspace's.
   function viewDir(r: Row): Promise<string | null> {
     if (!GATE.has(r.state)) return Promise.resolve(r.workspace ? db.workspace(r.workspace)?.dir ?? null : null);
-    const k = `${r.project}/${r.key}`, going = dirs.get(k);
+    const k = `${r.project}/${r.key}/${r.run}`, going = dirs.get(k);
     if (going) return going;
     const p = gateDir(r).finally(() => dirs.delete(k));
     dirs.set(k, p);
@@ -624,6 +624,8 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       raw.query("UPDATE factory_items SET views = ? WHERE project = ? AND key = ?").run(JSON.stringify([...vs, s]), r.project, r.key);
     };
     const failed = (log: string): ViewState => ((s: ViewState) => (put(s), s))({ name, state: "failed", stage, log });
+    // Not stored: its item left the gate while it waited, nothing of it is shown.
+    const left: ViewState = { name, state: "failed", stage, log: "it left the gate before its build" };
     return (async () => {
       const dir = await viewDir(r), main = db.project(r.project)?.path;
       if (!dir || !main || !views) return failed("no directory for the view");
@@ -632,11 +634,13 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       put({ name, state: "building", stage });
       const p = (gateRuns.get(r.project) ?? Promise.resolve()).then(async () => {
         const now = get(r.project, r.key);
-        return now && now.run === run && GATE.has(now.state) && existsSync(dir) ? go() : failed("it left the gate before its build");
+        if (!(now && now.run === run && GATE.has(now.state) && existsSync(dir))) return left;
+        const s = await go();
+        return (put(s), s);
       });
       gateRuns.set(r.project, p.catch(() => {}));
-      return ((s) => (put(s), s))(await p);
-    })();
+      return await p;
+    })().catch((e) => failed(String((e as Error)?.message ?? e))); // the view gone from the settings, a trusted file broken: never left building
   }
   // The views whose at names the stage, each run by itself. At the gate only for what the owner put on the line (the
   // human's enqueue, a user's chat): the agent builds with bypass on the ticket's text, untrusted till the human's go;

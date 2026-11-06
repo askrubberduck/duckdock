@@ -11,9 +11,12 @@ fakeGh();
 
 const SERVE = "python3 -m http.server $PORT --bind 127.0.0.1";
 // Builder and inspector chats have duckdock's MCP server; a view's has none: its turn ends, or "!exit" fails it.
+// "hold": its turn ends once the test calls held's.
+const held: (() => void)[] = [];
 const viewing = (seen: (AdapterStart & { text?: string })[]) => (f: AdapterFactory): AdapterFactory => async (o) => o.mcp ? f(o) : ((me) => (seen.push(me), {
   agentSessionId: null, interrupt: async () => {}, approve: () => {}, stop: async () => {},
-  send: (text: string) => void ((me.text = text), setTimeout(() => o.emit(text === "!exit" ? { type: "exit", message: "view died" } : { type: "turn_complete" }))),
+  send: (text: string) => void ((me.text = text), text === "hold" ? held.push(() => o.emit({ type: "turn_complete" }))
+    : setTimeout(() => o.emit(text === "!exit" ? { type: "exit", message: "view died" } : { type: "turn_complete" }))),
 }))({ ...o } as AdapterStart & { text?: string });
 const ids = (prompt: string) => [...prompt.matchAll(/^- (c\d+): /gm)].map((m) => m[1]!);
 
@@ -78,4 +81,18 @@ test("gate: a builder's proposal gets no view by itself; the human's click build
   expect([seen.length, (await item(key)).views]).toEqual([0, undefined]);
   expect(await c.call("view.run", { project: p.id, key, name: "map" })).toEqual({ name: "map", state: "ready", stage: "gate" });
   expect(seen).toHaveLength(1);
+});
+
+test("gate: a view taken out of the settings while its build waits ends failed, never left building", async () => {
+  const seen: (AdapterStart & { text?: string })[] = [];
+  const { c, p, enqueue, item } = await line("commit", {}, undefined, viewing(seen));
+  await c.call("settings.setLocal", { project: p.id, patch: { views: { a: { at: ["gate"], serve: SERVE, prompt: "hold" }, b: { at: ["gate"], serve: SERVE, prompt: "b" } } } });
+  await enqueue("ENG-5", "x", { kind: null });
+  await until(() => (held.length ? true : null), 10_000, "a's build holding the gate");
+  expect((await item("ENG-5")).views?.find((v) => v.name === "b")?.state).toBe("building"); // queued behind it
+  await c.call("settings.setLocal", { project: p.id, patch: { views: { b: null } } });
+  held.splice(0).forEach((f) => f());
+  const b = await until(async () => ((x) => (x && x.state !== "building" ? x : null))((await item("ENG-5")).views?.find((v) => v.name === "b")), 10_000, "b ended");
+  expect(b).toMatchObject({ state: "failed", log: "no view b in this project's settings" });
+  expect(seen.map((o) => o.text)).toEqual(["hold"]);
 });

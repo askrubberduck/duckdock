@@ -7,12 +7,18 @@ import type { FactoryItem, ViewState } from "../protocol.ts";
 const seen = new Map<string, ViewState["state"]>(); // by host/project/key/name
 let onEnd: ((host: string, item: FactoryItem, v: ViewState) => void) | null = null;
 export const onViewEnd = (f: typeof onEnd) => void (onEnd = f);
-export function feed(host: string, items: FactoryItem[]) {
+// project: the list's (factory.list's own), else all of the host's: what it no longer has (an item gone, a view gone
+// from it) is forgotten, so nothing waits on it.
+export function feed(host: string, items: FactoryItem[], project?: string) {
+  const here = new Set<string>();
   for (const i of items) for (const v of i.views ?? []) {
     const k = `${host}/${i.project}/${i.key}/${v.name}`, was = seen.get(k);
+    here.add(k);
     seen.set(k, v.state);
     if (was === "building" && v.state !== "building") onEnd?.(host, i, v);
   }
+  const scope = `${host}/${project === undefined ? "" : `${project}/`}`;
+  for (const k of [...seen.keys()]) if (k.startsWith(scope) && !here.has(k)) seen.delete(k);
 }
 // What to read again while nothing else lists them: each host's projects with a build under way as last seen.
 export const buildingIn = () => [...new Set([...seen].filter(([, s]) => s === "building").map(([k]) => k.split("/").slice(0, 2).join("/")))]

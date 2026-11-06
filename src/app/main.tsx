@@ -711,7 +711,7 @@ function App({ client }: { client: Client }) {
     onViewEnd((host, item, v) => v.state === "failed" ? viewFailed(host, v.name, item.key, v.log ?? "")
       : notifyAct(t("view.toastReady", { name: v.name, key: item.key }), "ok", t("view.open"),
         () => void call(host, "view.open", { project: item.project, key: item.key, name: v.name }).then(({ port }) => viewUrl(host, port), (e) => viewFailed(host, v.name, item.key, errText(e, v.name)))));
-    const timer = setInterval(() => buildingIn().forEach(({ host, project }) => void call(host, "factory.list", { project }).then((r) => feed(host, r.items), () => {})), 10_000);
+    const timer = setInterval(() => buildingIn().forEach(({ host, project }) => void call(host, "factory.list", { project }).then((r) => feed(host, r.items, project), () => {})), 10_000);
     return () => (onViewEnd(null), clearInterval(timer));
   }, [viewsOn]);
   useEffect(() => void (!facLab && setOverlay((o) => (o?.k === "factory" ? null : o))), [facLab]);

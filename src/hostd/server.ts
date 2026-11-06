@@ -257,8 +257,9 @@ export async function startServer(
       review?.onRemoved((params as { session: string }).session);
     }
     if (method === "workspace" && (params as Workspace).archivedAt) remote?.archived((params as Workspace).id);
-    // a view's build and serve in a worktree archived or removed: stopped with it
-    if ((method === "workspace" && (params as Workspace).archivedAt) || method === "workspaceRemoved") viewsAt?.stopGone();
+    // a view's build and serve in a workspace archived (a folder one's dir stays) or removed: stopped with it
+    if (method === "workspace" && (params as Workspace).archivedAt) viewsAt?.stop((params as Workspace).dir);
+    if (method === "workspaceRemoved") viewsAt?.stopGone();
     if (method === "session") line?.onSession(params as Session);
   };
   const settings = createSettings(db, home, broadcast);
