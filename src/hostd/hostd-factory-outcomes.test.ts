@@ -34,11 +34,14 @@ async function merged(o: object = {}, sha = "a".repeat(40), pr: { baseRefName?: 
 
 test("merged is held for heldDays from GitHub's merge time; once the window passes without a revert it is kept", async () => {
   const at = new Date(Date.now() - 2 * DAY).toISOString(); // merged while hostd was down
-  const { it, reach, end, list } = await merged({ heldDays: 3 }, undefined, { baseRefName: "main", mergedAt: at });
+  const { it, reach, list, c, p } = await merged({ heldDays: 3 }, undefined, { baseRefName: "main", mergedAt: at });
   expect(it.heldUntil).toBe(Date.parse(at) + 3 * DAY);
   await Bun.sleep(600); // polls past it: in its window
   expect((await list()).items[0]!.state).toBe("merged");
-  end(1);
+  // heldDays changed: the window's end moves with it, longer, then shorter than its age
+  await c.call("settings.setLocal", { project: p.id, patch: { factory: { heldDays: 5 } } });
+  await until(async () => ((await list()).items[0]!.heldUntil === Date.parse(at) + 5 * DAY ? true : null), 5_000, "held 5d");
+  await c.call("settings.setLocal", { project: p.id, patch: { factory: { heldDays: 1 } } });
   await reach("ENG-1", "kept");
   expect((await list()).log.map((l) => l.to).slice(-2)).toEqual(["merged", "kept"]);
 }, 30_000);

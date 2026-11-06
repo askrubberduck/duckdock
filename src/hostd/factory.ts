@@ -219,7 +219,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
   const cols = (raw.query("PRAGMA table_info(factory_items)").all() as Row[]).map((c) => c.name);
   for (const [c, d] of [["sha", "TEXT"], ["inspector", "TEXT"], ["round", "INTEGER NOT NULL DEFAULT 0"], ["dirty", "INTEGER"], ["base", "TEXT"],
     ["criteria", "TEXT"], ["inspect_sent", "INTEGER NOT NULL DEFAULT 0"], ["inspect_turns", "INTEGER NOT NULL DEFAULT 0"], ["comment", "TEXT"],
-    ["watch", "TEXT"], ["ask", "TEXT"], ["wait_until", "INTEGER"], ["waits", "INTEGER NOT NULL DEFAULT 0"], ["held_until", "INTEGER"], ["spent", "REAL NOT NULL DEFAULT 0"], ["pr_base", "TEXT"], ["merged_at", "INTEGER"],
+    ["watch", "TEXT"], ["ask", "TEXT"], ["wait_until", "INTEGER"], ["waits", "INTEGER NOT NULL DEFAULT 0"], ["held_until", "INTEGER"], ["held_days", "INTEGER"], ["spent", "REAL NOT NULL DEFAULT 0"], ["pr_base", "TEXT"], ["merged_at", "INTEGER"],
     ["source", "TEXT NOT NULL DEFAULT 'human'"], ["spawned_from", "TEXT"], ["acceptor", "TEXT NOT NULL DEFAULT 'human'"], ["max_usd", "REAL"], ["max_turns", "INTEGER"], ["file", "INTEGER NOT NULL DEFAULT 0"], ["kind", "TEXT NOT NULL DEFAULT 'code'"], ["doc", "INTEGER"], ["blocked_by", "TEXT"], ["blocked", "INTEGER NOT NULL DEFAULT 0"],
     ["asking", "TEXT"], ["answer", "TEXT"], ["roles", "TEXT"], ["role_sent", "INTEGER NOT NULL DEFAULT 0"], ["role_turns", "INTEGER NOT NULL DEFAULT 0"], ["asks", "INTEGER NOT NULL DEFAULT 0"], ["asks_attempt", "INTEGER NOT NULL DEFAULT 0"],
     ["dispute", "TEXT"], ["disputes", "INTEGER NOT NULL DEFAULT 0"], ["dropped_criteria", "TEXT"], ["lowered", "INTEGER NOT NULL DEFAULT 0"], ["accepted_by", "TEXT"], ["report", "INTEGER NOT NULL DEFAULT 0"], ["lessons", "TEXT"],
@@ -229,7 +229,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
   // here (state, reason: its landed SHA, and the window's columns, as factory_items').
   raw.run(`CREATE TABLE IF NOT EXISTS factory_runs (project TEXT NOT NULL, key TEXT NOT NULL, run INTEGER NOT NULL, state TEXT NOT NULL, spent REAL NOT NULL,
     ts INTEGER NOT NULL, reason TEXT, workspace TEXT, pr_base TEXT, merged_at INTEGER, held_until INTEGER, session TEXT, inspector TEXT, kind TEXT NOT NULL DEFAULT 'code')`);
-  for (const [c, d] of [["kind", "TEXT NOT NULL DEFAULT 'code'"], ["roles", "TEXT"], ["accepted_by", "TEXT"], ["lessons", "TEXT"], ["prompt", "TEXT"], ["done", "TEXT NOT NULL DEFAULT 'commits'"], ["builder_agent", "TEXT"], ["builder_model", "TEXT"], ["builder_asked", "TEXT"], ["ticket_at", "TEXT"], ["spec", "TEXT"]]) if (!(raw.query("PRAGMA table_info(factory_runs)").all() as Row[]).some((x) => x.name === c)) raw.run(`ALTER TABLE factory_runs ADD COLUMN ${c} ${d}`);
+  for (const [c, d] of [["kind", "TEXT NOT NULL DEFAULT 'code'"], ["roles", "TEXT"], ["accepted_by", "TEXT"], ["lessons", "TEXT"], ["prompt", "TEXT"], ["done", "TEXT NOT NULL DEFAULT 'commits'"], ["builder_agent", "TEXT"], ["builder_model", "TEXT"], ["builder_asked", "TEXT"], ["ticket_at", "TEXT"], ["spec", "TEXT"], ["held_days", "INTEGER"]]) if (!(raw.query("PRAGMA table_info(factory_runs)").all() as Row[]).some((x) => x.name === c)) raw.run(`ALTER TABLE factory_runs ADD COLUMN ${c} ${d}`);
   // Append-only: each document a builder handed in (factory_result); round: the inspection rounds before it.
   raw.run("CREATE TABLE IF NOT EXISTS factory_results (project TEXT NOT NULL, key TEXT NOT NULL, run INTEGER NOT NULL, round INTEGER NOT NULL, text TEXT NOT NULL, ts INTEGER NOT NULL)");
   // doc's, never a later row; redacted again with today's secrets (a value stored before it was one).
@@ -1669,8 +1669,10 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
   // drop once no host has such rows.
   raw.run("UPDATE factory_items SET spent = cost_usd WHERE spent < cost_usd");
   for (const r of raw.query("SELECT * FROM factory_items WHERE state = 'merged' AND held_until IS NULL").all() as Row[]) {
-    raw.query("UPDATE factory_items SET held_until = ? WHERE project = ? AND key = ?").run(r.updated_at + heldDaysOf(r.project) * 86_400_000, r.project, r.key);
+    raw.query("UPDATE factory_items SET held_until = ?, held_days = ? WHERE project = ? AND key = ?").run(r.updated_at + heldDaysOf(r.project) * 86_400_000, heldDaysOf(r.project), r.project, r.key);
   }
+  // Rows from before held_days: a merged one's from its window. ponytail: drop once no host has such rows.
+  for (const t of ["factory_items", "factory_runs"]) raw.run(`UPDATE ${t} SET held_days = ROUND((held_until - merged_at) / 86400000.0) WHERE held_days IS NULL AND held_until IS NOT NULL AND merged_at IS NOT NULL`);
   const noted = new Set<string>(); // a run whose held check failed: logged once
   const checking = new Set<string>(); // a run whose held check runs
   const runKey = (r: Row) => `${r.project}\n${r.key}\n${r.run}`;
@@ -1704,6 +1706,8 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
   const headOf = (dir: string, heads: Map<string, Promise<string>>, env: Record<string, string>) => heads.get(dir) ?? heads.set(dir,
     runFile(["git", "ls-remote", "--symref", "origin", "HEAD"], { cwd: dir, env, timeoutMs: 60_000 }).then((o) => /^ref: refs\/heads\/(\S+)\s+HEAD/m.exec(o.stdout)?.[1] ?? "HEAD")).get(dir)!;
   async function held(r: Row, heads: Map<string, Promise<string>>, fetched: Fetched) {
+    // Its end as heldDays is now: a change during the git calls below moves the row's held_until only.
+    const until = () => r.held_days == null ? r.held_until : r.held_until + (heldDaysOf(r.project) - r.held_days) * 86_400_000;
     const dir = db.project(r.project)?.path;
     if (!dir) return;
     if (/^[0-9a-f]{40}$/.test(r.reason ?? "")) {
@@ -1722,11 +1726,11 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       // Dates filtered here: git's --since stops the walk at the first older commit, and dates need not be in order.
       const out = await runFile(["git", "log", `origin/${base}`, "--format=%H %ct%n%b%x00", "--fixed-strings", `--grep=This reverts commit ${r.reason}`], { cwd: dir, env, timeoutMs: 60_000 });
       if (out.code !== 0) return failed("git log", out);
-      const inside = (t: number) => t >= Math.floor((r.merged_at ?? 0) / 1000) && t <= r.held_until / 1000; // %ct: whole seconds
+      const inside = (t: number) => t >= Math.floor((r.merged_at ?? 0) / 1000) && t <= until() / 1000; // %ct: whole seconds
       const hit = out.stdout.split("\0").map((c) => c.trim().split("\n")).find(([head = "", ...body]) => inside(Number(head.split(" ")[1])) && reverts(body, r.reason))?.[0]?.split(" ")[0];
       if (hit) return decide(r, "escaped", `revert ${hit}`);
     }
-    if (r.held_until <= Date.now()) decide(r, "kept", null); // held_until: never null once migrated
+    if (until() <= Date.now()) decide(r, "kept", null); // held_until: never null once migrated
   }
   // A queued item's blockers as they are now (protocol.ts FactoryItem.blockedBy): all cleared, it may start; one that
   // never will, it needs the human; else reason says what it waits for. A git or tracker failure: not cleared, the next
@@ -1940,6 +1944,13 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       checking.add(k);
       void blocks(r, heads, fetched).catch(() => {}).finally(() => checking.delete(k)); // a failure: the next poll
     }
+    // A held window follows heldDays as it is now: its end moves by the change (held_days: the length it has).
+    for (const t of ["factory_items", "factory_runs"]) {
+      for (const { project } of raw.query(`SELECT DISTINCT project FROM ${t} WHERE state IN ('merged', 'accepted') AND held_days IS NOT NULL`).all() as Row[]) {
+        const d = heldDaysOf(project);
+        raw.query(`UPDATE ${t} SET held_until = held_until + (? - held_days) * 86400000, held_days = ? WHERE project = ? AND state IN ('merged', 'accepted') AND held_days IS NOT NULL AND held_days != ?`).run(d, d, project, d);
+      }
+    }
     for (const r of [...raw.query("SELECT * FROM factory_items WHERE state = 'merged' AND held_until IS NOT NULL").all() as Row[],
       ...raw.query("SELECT * FROM factory_runs WHERE state = 'merged' AND held_until IS NOT NULL").all() as Row[]]) {
       if (checking.has(runKey(r))) continue;
@@ -1963,7 +1974,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
         const v = JSON.parse(await gh(dir, ["pr", "view", r.reason, "--json", `state,mergeCommit,mergedAt,baseRefName${m ? ",headRefOid,isDraft,mergeable,statusCheckRollup" : ""}`], h.env).catch(() => "{}"));
         // From the merge itself, not from when hostd saw it (a hostd down for days).
         const at = Date.parse(v.mergedAt) || Date.now();
-        if (v.state === "MERGED") (move(r, "merged", typeof v.mergeCommit?.oid === "string" ? v.mergeCommit.oid : null, { merged_at: at, held_until: at + heldDaysOf(r.project) * 86_400_000, pr_base: typeof v.baseRefName === "string" && v.baseRefName ? v.baseRefName : null }), ticket(r, "done"));
+        if (v.state === "MERGED") (move(r, "merged", typeof v.mergeCommit?.oid === "string" ? v.mergeCommit.oid : null, { merged_at: at, held_until: at + heldDaysOf(r.project) * 86_400_000, held_days: heldDaysOf(r.project), pr_base: typeof v.baseRefName === "string" && v.baseRefName ? v.baseRefName : null }), ticket(r, "done"));
         else if (v.state === "CLOSED") move(r, "closed", r.reason);
         else if (v.state === "OPEN" && m && !halted(r.project)) await mergeStep(r, m, v, dir);
       });
@@ -2062,8 +2073,8 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       if (old && !DONE.has(old.state)) throw new Error(`${key} is already on the line (${old.state})`);
       if (old?.report) throw new Error(`${key} waits for you to see its acceptance by ${String(old.accepted_by).replace(/^role:/, "")}`); // its report is on the item alone
       const run = (old?.run ?? 0) + 1; // the earlier runs' log rows stay, under their run
-      if (old) raw.query("INSERT INTO factory_runs (project, key, run, state, spent, ts, reason, workspace, pr_base, merged_at, held_until, session, inspector, kind, roles, accepted_by, lessons, prompt, done, builder_agent, builder_model, builder_asked, ticket_at, spec) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-        .run(old.project, old.key, old.run, old.state, old.spent, Date.now(), old.reason, old.workspace, old.pr_base, old.merged_at, old.held_until, old.session, old.inspector, old.kind, old.roles, old.accepted_by, old.lessons, old.prompt, old.done, old.builder_agent, old.builder_model, old.builder_asked, old.ticket_at, old.spec);
+      if (old) raw.query("INSERT INTO factory_runs (project, key, run, state, spent, ts, reason, workspace, pr_base, merged_at, held_until, session, inspector, kind, roles, accepted_by, lessons, prompt, done, builder_agent, builder_model, builder_asked, ticket_at, spec, held_days) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        .run(old.project, old.key, old.run, old.state, old.spent, Date.now(), old.reason, old.workspace, old.pr_base, old.merged_at, old.held_until, old.session, old.inspector, old.kind, old.roles, old.accepted_by, old.lessons, old.prompt, old.done, old.builder_agent, old.builder_model, old.builder_asked, old.ticket_at, old.spec, old.held_days);
       atGate(project, key, v, run, "human", null, null, mine);
     }
     const r = must(project, key);
@@ -2187,7 +2198,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     const c = config(r.project), text = resultOf(r) ?? "", human = by === "human";
     if (accept) {
       const reason = human ? (note ? `by the user: ${note}` : "by the user") : `accepted by ${by}${note ? `: ${gist(note)}` : ""}`;
-      raw.transaction(() => (move(r, "accepted", reason, { accepted_by: by, ...(!human && { held_until: Date.now() + heldDaysOf(r.project) * 86_400_000, report: roleAcceptor(r.acceptor)?.report ? 1 : 0 }) }), credit(r, "helped")))(); // its log row, its state and its lessons' credit, as one
+      raw.transaction(() => (move(r, "accepted", reason, { accepted_by: by, ...(!human && { held_until: Date.now() + heldDaysOf(r.project) * 86_400_000, held_days: heldDaysOf(r.project), report: roleAcceptor(r.acceptor)?.report ? 1 : 0 }) }), credit(r, "helped")))(); // its log row, its state and its lessons' credit, as one
       // The ticket goes to done only once it has the document: a failed comment is a log note, the ticket stays.
       if (c && c.tracker !== false) {
         const at = { ...r }, cut = "\n\n(cut here: the whole document is on the line)";
