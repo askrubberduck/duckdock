@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { laneLines, writesDoc, type LaneData, type Line } from "./lane.ts";
+import { laneLines, roundsFor, writesDoc, type LaneData, type Line } from "./lane.ts";
 import type { FactoryWrite } from "../protocol.ts";
 import { item, log, view } from "../client/lane-fixture.ts";
 
@@ -74,4 +74,34 @@ test("a write batch's popup text: each row's box, op, ticket and why; an edit's 
     "[ ] 2 comment  DD-70\nno [[factory.writes]] rule\n```\nMoved on.\n```",
     "[-] 3 move     DD-70\nIts ticket changed in the tracker since the proposal: it can't be applied.\n```\n→ done\n```",
   ]);
+});
+
+test("DD-68: the run's review rounds on the rail, each with its sha, its findings at file:line and the reviewer chat; the release's version", () => {
+  const at = log.at(-1)!.ts, pr = { ...log[0]!, run: 2, ts: at + 60_000, from: "inspecting" as const, to: "pr" as const, reason: "https://github.com/me/x/pull/7" };
+  const reviews = [{ round: 1, reviewer: "codex-reviewer", sha: "9c41d02aa1b2c3d4e5f60718293a4b5c6d7e8f90", verdict: "changes" as const, ts: at + 120_000, changed: null, url: "https://github.com/me/x/pull/7#pullrequestreview-1",
+    findings: [{ path: "src/export.test.ts", line: 12, text: "no test covers 10k rows", status: "open" as const, url: null }, { path: "src/export.ts", line: 41, text: "done", status: "fixed" as const, url: null }] }];
+  const ls = laneLines(data({ i: item({ state: "pr", asking: null }), log: [...log, pr], reviews }), 99).map(text);
+  expect(ls.find((l) => l.includes("Review r1"))).toContain("CHANGES · codex-reviewer · 9c41d02 · 1 fixed · 1 open");
+  expect(ls).toContain("   └ open src/export.test.ts:12 no test covers 10k rows");
+  expect(ls).toContain("   └ fixed src/export.ts:41 done");
+  expect(ls).toContain("   reviewer chat https://github.com/me/x/pull/7#pullrequestreview-1");
+  const rel = laneLines(data({ i: item({ state: "merged", asking: null, release: "v0.2.95" }), log: [...log, pr, { ...pr, ts: at + 180_000, from: "pr", to: "merged", reason: "a".repeat(40) }] }), 99).map(text);
+  expect(rel.find((l) => l.startsWith("● Release"))).toContain("v0.2.95");
+  expect(rel.some((l) => l.startsWith("◌ Release"))).toBe(false);
+});
+
+test("DD-68: the page's rounds read again with each list: new ones show, a new run without a PR has none of the last run's", async () => {
+  const pr = { ...log[0]!, run: 2, ts: log.at(-1)!.ts + 60_000, from: "inspecting" as const, to: "pr" as const, reason: "https://github.com/me/x/pull/7" };
+  let served = 1;
+  const asked: string[] = [];
+  const get = async (h: string, p: { project: string; key: string }) => (asked.push(`${h}/${p.project}/${p.key}`), Array.from({ length: served }, (_, n) => ({ round: n + 1 }) as never));
+  const lists = (i = item({ state: "pr", asking: null }), l = [...log, pr]) => [{ h: "local", r: { items: [i], log: l } }];
+  expect((await roundsFor(lists(), "DD-29", get)).length).toBe(1);
+  served = 2; // a new round on GitHub: the next poll's read has it
+  expect((await roundsFor(lists(), "DD-29", get)).length).toBe(2);
+  expect(asked).toEqual(["local/p1/DD-29", "local/p1/DD-29"]);
+  // run 3 started, no PR yet: none, and no read
+  expect(await roundsFor(lists(item({ run: 3, asking: null }), [...log, pr, { ...pr, run: 3, from: null, to: "queued", reason: null }]), "DD-29", get)).toEqual([]);
+  expect(asked.length).toBe(2);
+  expect(await roundsFor(lists(), "DD-29", async () => Promise.reject(new Error("gh down")))).toEqual([]);
 });

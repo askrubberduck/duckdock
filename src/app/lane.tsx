@@ -5,7 +5,7 @@
 // to the same hostd call the Factory screen makes, so it clears there too.
 import { type ReactNode, useState } from "react";
 import { briefOf, type Card, chatLane, hasPr, type LaneData, type Need, opens, type Pin, type Task, usePolled } from "../client/ticket-lane.ts";
-import { type Pip, STAGES } from "../client/lane.ts";
+import { type Pip, reviewLine, STAGES } from "../client/lane.ts";
 import { CRITERION_LOOK, fmtTime, fullTime } from "../client/look.ts";
 import { notify } from "../client/store.ts";
 import { t } from "../i18n/index.ts";
@@ -101,20 +101,19 @@ const head = (c: Card): [string, string, ReactNode] => {
     default: return ["ok", "✓", t(`lane.card.${c.k as "delivered" | "accepted"}`)];
   }
 };
-// A round's line: reviewer · sha · what changed since the last round · fixed/open/declined counts.
-const reviewLine = (r: FactoryReview) => [r.reviewer, r.sha?.slice(0, 7), r.changed && t("lane.review.changed", { prev: r.round - 1, n: r.changed.length }),
-  ...(["fixed", "open", "declined"] as const).flatMap((s) => { const n = r.findings.filter((f) => f.status === s).length; return n ? [`${n} ${t(`lane.find.${s}`)}`] : []; })].filter(Boolean).join(" · ");
 const prNum = (url: string) => { const m = /\/pull\/(\d+)/.exec(url); return m ? `#${m[1]}` : url; };
+// A round's findings, each at path:line with fixed/open/declined, and the reviewer's conversation on GitHub.
+export const Findings = ({ r }: { r: FactoryReview }) => <>
+  {r.findings.map((f, n) => <div key={n} className="find" data-status={f.status}><span className={`lane-tag ${f.status}`}>{t(`lane.find.${f.status}`)}</span><span className="what">{f.text}</span><span className="loc mono">{f.path}{f.line !== null ? `:${f.line}` : ""}</span></div>)}
+  {r.url && <a className="small" href={r.url} target="_blank" rel="noreferrer">{t("lane.review.chat")} ↗</a>}
+</>;
 // One line; a failed criterion, a fail's why or an open finding opens it.
 export function EventCard({ c }: { c: Card }) {
   const [open, setOpen] = useState(opens(c));
   const [cls, ic, what] = head(c);
   const body = c.k === "inspect" ? (c.v ? <Verdict criteria={c.v.criteria} notes={c.v.notes} open /> : c.why)
     : c.k === "check" || c.k === "parked" ? <pre className="small">{c.why}</pre>
-    : c.k === "review" ? <>
-      {c.r.findings.map((f, n) => <div key={n} className="find" data-status={f.status}><span className={`lane-tag ${f.status}`}>{t(`lane.find.${f.status}`)}</span><span className="what">{f.text}</span><span className="loc mono">{f.path}{f.line !== null ? `:${f.line}` : ""}</span></div>)}
-      {c.r.url && <a className="small" href={c.r.url} target="_blank" rel="noreferrer">{t("lane.review.chat")} ↗</a>}
-    </> : null;
+    : c.k === "review" ? <Findings r={c.r} /> : null;
   return (
     <div className="ecard" data-card={c.k}>
       <button className="eh ghost" aria-expanded={body ? open : undefined} onClick={() => body && setOpen(!open)}>

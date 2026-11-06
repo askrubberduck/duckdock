@@ -30,7 +30,7 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { ago, state } from "../client/store.ts";
 import { kindsFor } from "../client/ticket-edit.ts";
-import { factText, fixesOf, fixLine, judgmentText, lineTags, position } from "../client/ready.ts";
+import { briefParts, factMark, factText, fixesOf, fixLine, judgmentText, lineTags, position } from "../client/ready.ts";
 import { FACTORY_KINDS, MAX_LESSON, WATCH_MODEL, type FactoryDecision, type FactoryItem, type FactoryReady, type FactoryReadyRow, type FactoryLesson, type FactoryKind, type FactoryMetrics, type FactoryRoute, type FactoryRouteModel, type FactorySettings, type Result, type Session } from "../protocol.ts";
 import { kindName, t, tn } from "../i18n/index.ts";
 import { acceptable, escapable, headOf, laneOf, laneOrder, needsHuman, needWhy, pipsOf, RUNNING, short, standing, titleOf } from "../client/lane.ts";
@@ -522,9 +522,10 @@ export function Decisions({ client, projects, tick }: { client: Client; projects
 }
 
 // project: "host/projectId" of a connected host's git project. The readiness card (factory.ready): a key read from the
-// tracker by its host, its facts green or red with what to fix in the ticket, the gate's judgment, the brief the
-// builder gets (tracker text, untrusted, read again as the run starts) and the line's settings. Put on the line sends
-// the key alone (factory.enqueue by key), disabled while a fact is red. An epic: a row per open ticket with its facts,
+// tracker by its host, its facts green or red with what to fix in the ticket (open blockers: what it waits for, the
+// button on), the gate's judgment, the prompt the builder gets (the factory's blocks, labeled so, around the ticket's
+// text, untrusted, read again as the run starts) and the line's settings. Put on the line sends the key alone
+// (factory.enqueue by key), disabled while a fact is red. An epic: a row per open ticket with its facts,
 // one button for the ready ones. A project whose line is not set up (by its host's list) offers its setup instead.
 export function EnqueueForm({ client, pre, lists, setUp, done }: { client: Client; pre?: Enqueue; lists: Lists; setUp: SetUp; done: () => void }) {
   const opts = state.hosts.filter((h) => h.connected).flatMap((h) => h.projects.filter((p) => p.git).map((p) => ({ v: `${h.name}/${p.id}`, h: h.name, p })));
@@ -561,8 +562,10 @@ export function EnqueueForm({ client, pre, lists, setUp, done }: { client: Clien
   useEffect(() => void (pre?.key && o && check()), []);
   const ready = card?.rows.filter((x) => x.ready) ?? [];
   const facts = (r: FactoryReadyRow) => <ul className="fac-dor">
-    {r.facts.map((f) => { const x = factText(f); return <li key={f.id} data-fact={f.id} data-ok={f.ok}><b>{f.ok ? "✓" : "✗"}</b><span>{x.label}</span><span className="dim">{x.text}</span></li>; })}
+    {r.facts.map((f) => { const x = factText(f); return <li key={f.id} data-fact={f.id} data-ok={f.ok} data-wait={factMark(f) === "⧗" || undefined}><b>{factMark(f)}</b><span>{x.label}</span><span className="dim">{x.text}</span></li>; })}
   </ul>;
+  const brief = (r: FactoryReadyRow) => briefParts(r).map((b) => <div key={b.id} className={`fac-quote${b.factory ? " own" : ""}`} data-block={b.id}>
+    <span className={b.factory ? "fac-own" : "fac-untrusted"}>{b.label}</span><pre>{b.text}</pre></div>);
   return (
     <form className="sec fac-enqueue" onSubmit={(e) => (e.preventDefault(), o && key.trim() && check())}>
       <h4>{t("factory.enqueue")}</h4>
@@ -584,12 +587,12 @@ export function EnqueueForm({ client, pre, lists, setUp, done }: { client: Clien
           {card.rows.map((r) => <details key={r.key} data-row={r.key} data-ready={r.ready}>
             <summary><b className="mono">{r.key}</b> {r.title} {r.kind && <span className="fac-kind">{kindName(r.kind)}</span>}{!r.ready && <span className="err small"> · {fixesOf(r)}</span>}</summary>
             {facts(r)}
-            <div className="fac-quote"><span className="fac-untrusted">{t("factory.ready.tracker")}</span><pre>{r.brief}</pre></div>
+            {brief(r)}
           </details>)}
         </div> : card.rows[0] && <>
           {facts(card.rows[0])}
           <div className="fac-lab">{t("factory.ready.brief")}</div>
-          <div className="fac-quote" data-brief><span className="fac-untrusted">{t("factory.ready.tracker")}</span><pre>{card.rows[0].brief}</pre></div>
+          <div data-brief>{brief(card.rows[0])}</div>
         </>}
         <ul className="fac-dor">{card.judgments.map((j) => { const x = judgmentText(card, j); return <li key={j.id} data-judgment={j.id}><b>?</b><span>{x.label}</span><span className="dim">{x.text}</span></li>; })}</ul>
         <div className="fac-lab">{t("factory.ready.lineTitle")}</div>

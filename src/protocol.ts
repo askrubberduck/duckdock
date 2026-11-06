@@ -788,6 +788,7 @@ export interface FactoryItem {
   signed?: string | null;
   mergeWait?: string | null;
   releaseWait?: string | null;
+  release?: string | null; // the version tag its landed commit first shipped in
   unsettled?: boolean;
   // watch: the watchdog's note on its running chat ("silent 15m", "turn 60m", "repeats Bash ×5"). ask: the builder's
   // pending question (answered by session.answer; it does not park the item). waitUntil: a turn failed at the
@@ -870,28 +871,33 @@ export const MAX_LESSON = 500, MAX_LESSONS = 15; // a lesson's characters; activ
 // stands), open. url: the review on GitHub, where the reviewer's conversation is.
 export interface ReviewFinding { path: string; line: number | null; text: string; status: "open" | "fixed" | "declined"; url: string | null }
 export interface FactoryReview { round: number; reviewer: string; sha: string | null; verdict: "approve" | "changes" | "comment"; ts: number; changed: string[] | null; findings: ReviewFinding[]; url: string | null }
-// A readiness fact (factory.ready), the entry criterion hostd checks for every source (E1 the ticket read from the
-// mapped tracker and E8 a trusted [factory] in a git repo refuse the card itself): open (E2: todo or started; detail:
-// its state), criteria (E3: a list under the description's "Acceptance criteria" heading; detail: how many), kind (E4:
-// its "Kind: <name>" line names a kind of the project; detail: the name, "" none), blockers (E5: each blocked-by link's
-// ticket done or canceled; detail: the open ones, "KEY state" comma-separated; not ready only by these, it is taken in
-// and waits queued, checked again before it starts), line (E6: no item of its key on the line; detail: its state on the
-// line, or "report"), epic (E7: no tickets under it; detail: how many). detail is data: the client words it.
-export interface FactoryFact { id: "open" | "criteria" | "kind" | "blockers" | "line" | "epic"; ok: boolean; detail: string }
+// A readiness fact (factory.ready), the entry criterion hostd checks for every source: tracker (E1: the ticket read
+// from the mapped tracker; detail: the tracker's name, else why not), factory (E8: a trusted [factory] in a git repo;
+// detail: "", else why not), open (E2: todo or started; detail: its state), criteria (E3: a list under the description's
+// "Acceptance criteria" heading; detail: how many), kind (E4: its "Kind: <name>" line names a kind of the project;
+// detail: the name, "" none), blockers (E5: each blocked-by link's ticket done or canceled; detail: the open ones, "KEY
+// state" comma-separated; not ready only by these, it is taken in and waits queued, checked again before it starts),
+// line (E6: no item of its key on the line; detail: its state on the line, or "report"), epic (E7: no tickets under it;
+// detail: how many). An unread ticket's row has the first two alone. detail is data: the client words it.
+export interface FactoryFact { id: "tracker" | "factory" | "open" | "criteria" | "kind" | "blockers" | "line" | "epic"; ok: boolean; detail: string }
 // The gate's judgments on a ticket (factory.ready), each a decision model's (DD-39's decide()) where admitted, else the
 // product's, then the human's; the human's own "to the line" is the human's go. answer, reason: a model's advice, null
 // none asked; shadow: not admitted, advice only.
 export const FACTORY_JUDGMENTS = ["one_task", "clear", "fits", "injected", "duplicate"] as const;
 export interface FactoryJudgment { id: (typeof FACTORY_JUDGMENTS)[number]; answer: string | null; reason: string | null; shadow: boolean }
-// brief: the prompt the builder gets (tickets.ts draftOf; tracker text, untrusted; read again at the run's first start).
-// protected: the paths the brief names that a protected glob matches. ready: every fact ok but blockers.
-export interface FactoryReadyRow { key: string; title: string; url: string; kind: FactoryKind | null; brief: string; facts: FactoryFact[]; ready: boolean; protected: string[] }
+// brief: the ticket's part of the prompt the builder gets (tickets.ts draftOf; tracker text, untrusted; read again at
+// the run's first start). blocks: the factory's own parts of it, in the prompt's order, the brief between instruction
+// (with kind) and similar: lessons (the project's active ones), instruction (the line's), kind (the kind's own
+// instruction, the owner's), similar (past tasks like it); an empty one left out. ready: every fact ok but blockers.
+export const READY_BLOCKS = ["lessons", "instruction", "kind", "similar"] as const;
+export interface FactoryReadyRow { key: string; title: string; url: string; kind: FactoryKind | null; brief: string; blocks: { id: (typeof READY_BLOCKS)[number]; text: string }[]; facts: FactoryFact[]; ready: boolean }
 // line: the factory's settings, not the ticket's: the builder a new chat of the first row's kind gets (route: the
 // router picks), the inspector (false: none), limits, wip and the items queued now, gate: the product role that decides
-// first at the gate (null: the human), halted. judgments: the gate's on the first row.
+// first at the gate (null: the human), halted, protected (the globs whose paths a change touches need the human's
+// accept). judgments: the gate's on the first row.
 export interface FactoryReady {
   key: string; title: string; epic: boolean; rows: FactoryReadyRow[]; judgments: FactoryJudgment[];
-  line: { agent: AgentKind; model: string | null; route: boolean; inspector: AgentKind | false; maxTurns: number; maxUsd: number; wip: number; queued: number; gate: string | null; halted: boolean };
+  line: { agent: AgentKind; model: string | null; route: boolean; inspector: AgentKind | false; maxTurns: number; maxUsd: number; wip: number; queued: number; gate: string | null; halted: boolean; protected: string[] };
 }
 export interface FactoryLog { project: string; key: string; run: number; ts: number; from: FactoryState | null; to: FactoryState; reason: string | null }
 export type EffectiveSettings = HostSettings & ProjectSettings & { branchPrefix: string };
@@ -1306,7 +1312,7 @@ export interface Methods {
   // the run, over the kind's and the router's (model alone: the project's agent). Never read from the ticket.
   "factory.enqueue": [{ project: string; key: string; acceptor?: "human"; agent?: AgentKind; model?: string }, { items: FactoryItem[]; skipped: { key: string; reason: string }[] }];
   // The readiness card for a key (FactoryReady): its facts as enqueue checks them, read from the mapped tracker now
-  // (none, or unreadable: refused). An epic (a ticket with children): a row for each open child, the epic itself none.
+  // (none, or unreadable: E1 red; no trusted [factory] or no git repo: E8 red; neither refuses the card). An epic (a ticket with children): a row for each open child, the epic itself none.
   "factory.ready": [{ project: string; key: string }, FactoryReady];
   "factory.list": [{ project?: string }, { items: FactoryItem[]; log: FactoryLog[]; halted: string[]; paused: string[]; decisions: FactoryDecision[]; configured: Record<string, FactorySettings>; admission: Record<string, FactoryAdmission>; lessons: FactoryLesson[]; signoff?: Record<string, string> }]; // signoff: by project, the release candidate's sha waiting for the human's factory.release_signoff (R5); configured: by project, its settings with the defaults; lessons: those proposed (the human's to approve); paused: projects whose autopass is paused (factory.resume); decisions: those pending (the human's) or under way; admission: by project with a watch model
   "factory.halt": [{ project: string; on: boolean }, {}];

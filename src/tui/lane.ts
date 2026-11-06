@@ -1,10 +1,11 @@
 // The TUI's ticket page (main.tsx showTicket): the app's blocks in its order (work.tsx Item) as coloured lines. Header,
 // needs-you bar, blockers; then task | execution side by side, or under 100 columns one column, execution first.
 import { kindName, locale, t } from "../i18n/index.ts";
-import { blockersOf, checklistOf, critsOf, needOf, pagePips, railOf, runsOf, type Need, type Pip, type Station } from "../client/lane.ts";
+import { blockersOf, checklistOf, critsOf, needOf, pagePips, railOf, reviewLine, runsOf, type Need, type Pip, type Station } from "../client/lane.ts";
 import type { Card } from "../client/work.ts";
+import { hasPr } from "../client/ticket-lane.ts";
 import { spent } from "../client/look.ts";
-import type { AskOption, FactoryItem, FactoryLog, FactoryWrite } from "../protocol.ts";
+import type { AskOption, FactoryItem, FactoryLog, FactoryReview, FactoryWrite } from "../protocol.ts";
 import { writeEditOf, writeText } from "../client/tools.ts";
 import type { TicketView } from "../tickets.ts";
 
@@ -23,8 +24,18 @@ export type Seg = [string, Tone?];
 export type Line = Seg[];
 // c: the key's card (work.ts), a bare one off the board; i, log: its factory item and its host's journal; kids: a
 // child's item on the line; cost: the card's spend, else its item's.
-export interface LaneData { v: TicketView; c: Pick<Card, "key" | "workspaces" | "prs" | "turns">; i?: FactoryItem; log: FactoryLog[]; kids: (key: string) => FactoryItem | undefined; cost?: number }
+export interface LaneData { v: TicketView; c: Pick<Card, "key" | "workspaces" | "prs" | "turns">; i?: FactoryItem; log: FactoryLog[]; kids: (key: string) => FactoryItem | undefined; cost?: number; reviews?: FactoryReview[] }
 export const WIDE = 100;
+
+// The key's item: the latest of every connected host's line (factory.list by host).
+type Lists = { h: string; r: { items: FactoryItem[]; log: FactoryLog[] } }[];
+export const itemOf = (lists: Lists, k: string) => lists.flatMap(({ h, r }) => r.items.filter((i) => i.key === k).map((i) => ({ h, i, log: r.log }))).sort((a, b) => b.i.updatedAt - a.i.updatedAt)[0];
+// The review rounds of the PR of its current run as these lists have it, read again each time (hostd caches them): a
+// new run without a PR has none, never the last run's. A failed read: none.
+export const roundsFor = (lists: Lists, k: string, get: (host: string, p: { project: string; key: string }) => Promise<FactoryReview[]>): Promise<FactoryReview[]> => {
+  const f = itemOf(lists, k);
+  return f && hasPr(f.i, f.log) ? get(f.h, { project: f.i.project, key: k }).catch(() => []) : Promise.resolve([]);
+};
 
 const PIP: Record<Pip, Seg> = { d: ["●", "ok"], c: ["◉", "accent"], x: ["●", "err"], h: ["◐", "accent"], "": ["○", "dim"] };
 const MARK: Record<Station["mark"], Seg> = { d: ["●", "ok"], c: ["◉", "accent"], x: ["●", "err"], h: ["◐", "accent"], f: ["◌", "dim"] }; // f: ahead, dashed
@@ -52,7 +63,7 @@ export const NEED_KEYS: Record<Need, [string, string][]> = {
 export function laneLines(d: LaneData, cols: number): Line[] {
   const { v, c, i, log } = d, x = v.ticket;
   const crits = critsOf(v.body || i?.prompt || "", i?.verdict), passed = crits.filter((y) => y.mark === "pass").length;
-  const bl = blockersOf(v, i), rail = railOf(c, i, log), need = i && needOf(i), review = c.prs.find((p) => p.review)?.review;
+  const bl = blockersOf(v, i), rail = railOf(c, i, log, d.reviews), need = i && needOf(i), review = c.prs.find((p) => p.review)?.review;
   const head: Line[] = [
     [[`‹ ${t("work.title")} › ${x.key} `, "text"], [x.title, "text"], [`   ${[i && kindName(i.kind), x.tracker, x.assignee ?? t("ticket.unassigned"), v.priority && `${t("ticket.priority")} ${v.priority}`, v.parent && `${t("ticket.parent")} ${v.parent}`].filter(Boolean).join(" · ")}`, "dim"]],
     [...pips(pagePips(i, x)), [`  ${[i ? t(`factory.state.${i.state}`) : x.state, crits.length && `${t("page.criteria")} ${passed}/${crits.length}`, spent(c.turns ?? i?.turns ?? 0, d.cost ?? 0, true),
@@ -88,9 +99,10 @@ export function laneLines(d: LaneData, cols: number): Line[] {
   const exec: Line[] = [[[t("page.execution").toUpperCase(), "dim"]]];
   const ahead = rail.filter((s) => s.mark === "f"), timed = new Set<Line>(); // a station's line: its time kept, the rest cut
   for (const s of rail.filter((y) => y.mark !== "f")) {
-    const label = s.kind === "run" ? t("page.st.run", { n: s.run ?? 1 }) : s.kind === "ws" ? s.ws!.ws.branch ?? s.ws!.ws.name : t(`page.st.${s.kind}`);
+    const label = s.kind === "run" ? t("page.st.run", { n: s.run ?? 1 }) : s.review ? t("lane.card.review", { round: s.review.round }) : s.kind === "ws" ? s.ws!.ws.branch ?? s.ws!.ws.name : t(`page.st.${s.kind}`);
     const detail = s.folded ? s.folded.map((y) => `${y.mark === "x" ? "✗" : "✓"} ${t(`page.st.${y.kind}`)}`).join(" · ")
       : s.kind === "run" && s.item ? spent(s.item.turns, s.item.costUsd, true)
+      : s.review ? `${t(`lane.verdict.${s.review.verdict}`)} · ${reviewLine(s.review)}`
       : s.kind === "inspect" && s.verdict ? t("page.verdict", { k: s.verdict.criteria.filter((y) => y.pass).length, n: s.verdict.criteria.length })
       : (s.kind === "pr" || s.kind === "review") && s.pr ? `#${s.pr.number}${s.pr.review ? ` ${t(`pr.review.${s.pr.review}`)}` : ""}${s.kind === "pr" && s.pr.checks ? ` · ${t(`pr.checks.${s.pr.checks}`)}` : ""}`
       : s.kind === "merge" && s.reason && /^[0-9a-f]{40}$/.test(s.reason) ? s.reason.slice(0, 12)
@@ -101,6 +113,9 @@ export function laneLines(d: LaneData, cols: number): Line[] {
       const k = s.plan.filter((y) => y.status === "done").length, n = s.plan.length, now = s.plan.find((y) => y.status === "active");
       exec.push([[`   ${t("page.plan")} ${"▰".repeat(Math.round((5 * k) / n))}${"▱".repeat(5 - Math.round((5 * k) / n))} ${k}/${n}${now ? ` ${now.text}` : ""}`, "dim"]]);
     }
+    // a round's findings at path:line with their status, then the reviewer's conversation
+    if (s.review) exec.push(...s.review.findings.map((y): Line => [["   └ ", "dim"], [`${t(`lane.find.${y.status}`)} `, y.status === "open" ? "warn" : y.status === "fixed" ? "ok" : "dim"],
+      [`${y.path}${y.line !== null ? `:${y.line}` : ""} `, "text"], [y.text.replace(/\s+/g, " "), "dim"]]), ...(s.review.url ? [[["   ", "dim"], [`${t("lane.review.chat")} ${s.review.url}`, "dim"]] as Line] : []));
     if (s.verdict && !s.verdict.pass) exec.push(...s.verdict.criteria.filter((y) => !y.pass).map((y): Line => [["   └ ", "dim"], [`✗ ${y.text}`, "err"]]));
   }
   exec.push(...ahead.map((s): Line => [MARK.f, [` ${t(`page.st.${s.kind}`)}`, "dim"]])); // one a line, as the stations behind

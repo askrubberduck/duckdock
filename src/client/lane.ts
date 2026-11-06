@@ -1,7 +1,7 @@
 // The ticket lane, as both clients read a factory item: its stage pips (the ticket page's and the queue's), its place
 // in the queue (lanes in order: needs you, running, queued, blocked, held, done) and one sentence of where it stands.
 import { t } from "../i18n/index.ts";
-import { FACTORY_DEFAULTS, type FactoryItem, type FactoryLog, type FactorySettings, type FactoryState, type FactoryVerdict, type PullRequest, type TodoItem } from "../protocol.ts";
+import { FACTORY_DEFAULTS, type FactoryItem, type FactoryLog, type FactoryReview, type FactorySettings, type FactoryState, type FactoryVerdict, type PullRequest, type TodoItem } from "../protocol.ts";
 import { acceptanceOf, type Ticket, type TicketView } from "../tickets.ts";
 import type { Card, WorkWs } from "./work.ts";
 import { ago } from "./store.ts";
@@ -165,12 +165,13 @@ export function blockersOf(v?: Pick<TicketView, "blockedBy">, i?: Pick<FactoryIt
 }
 
 // The rail, oldest first: the item's journal as stations (a run before the current one folded into its run's), then
-// the workspaces and PRs no run holds, then (dashed, mark f) the stations still ahead.
+// the workspaces and PRs no run holds, then (dashed, mark f) the stations still ahead. reviews: the current run's PR's
+// rounds (factory.reviews), a review station each in place of the PR's one review state; its release: the version.
 export type StationKind = "in" | "run" | "check" | "inspect" | "review" | "pr" | "merge" | "release" | "human" | "ws";
 export interface Station {
   kind: StationKind; mark: "d" | "c" | "x" | "h" | "f"; ts?: number; end?: number; run?: number;
   reason?: string | null; // the log's: the PR's URL, the landed SHA, why it failed or waits
-  ws?: WorkWs; pr?: PullRequest; verdict?: FactoryVerdict; plan?: TodoItem[]; item?: FactoryItem;
+  ws?: WorkWs; pr?: PullRequest; verdict?: FactoryVerdict; plan?: TodoItem[]; item?: FactoryItem; review?: FactoryReview;
   folded?: Station[]; // an earlier run's own stations
 }
 const KIND: Partial<Record<FactoryState, StationKind>> = {
@@ -178,7 +179,7 @@ const KIND: Partial<Record<FactoryState, StationKind>> = {
 };
 const OFF = new Set<FactoryState>(["kept", "accepted", "applied", "escaped", "closed", "dropped"]);
 
-export function railOf(c: Pick<Card, "key" | "workspaces" | "prs">, i?: FactoryItem, log: FactoryLog[] = []): Station[] {
+export function railOf(c: Pick<Card, "key" | "workspaces" | "prs">, i?: FactoryItem, log: FactoryLog[] = [], reviews: FactoryReview[] = []): Station[] {
   const rows = log.filter((l) => l.key === c.key && (!i || l.project === i.project)).sort((a, b) => a.ts - b.ts);
   const wsOf = (id: string | null) => c.workspaces.find((w) => w.ws.id === id);
   const prOf = (url?: string | null) => c.prs.find((p) => p.url === url);
@@ -215,9 +216,16 @@ export function railOf(c: Pick<Card, "key" | "workspaces" | "prs">, i?: FactoryI
       if (w) (head.ws = w), usedWs.add(w);
       const plan = w?.sessions.find((s) => s.id === i.session)?.todos;
       Object.assign(head, { item: i, ...(plan?.length && { plan }) });
+      if (i.release) {
+        const rel = st.find((s) => s.kind === "release"), at = rs.find((r) => r.reason === `released in ${i.release}`)?.ts;
+        if (rel) rel.reason = i.release;
+        else st.push({ kind: "release", run, mark: "d", ts: at ?? rs.at(-1)!.ts, reason: i.release });
+      }
     } else if (st.some((s) => s.mark === "x")) head.mark = "x";
     // a PR's review: the GitHub one, after its PR
-    const withReview = st.flatMap((s) => (s.kind === "pr" && s.pr?.review ? [s, { kind: "review" as const, run, ts: s.ts, pr: s.pr, mark: s.pr.review === "approved" ? "d" as const : s.pr.review === "changes" ? "x" as const : "c" as const }] : [s]));
+    const rounds = cur ? reviews.map((r): Station => ({ kind: "review", run, ts: r.ts, review: r, mark: r.verdict === "approve" ? "d" : r.verdict === "changes" ? "x" : "c" })) : [];
+    const withReview = rounds.length ? [...st, ...rounds].sort((a, b) => (a.ts || 0) - (b.ts || 0))
+      : st.flatMap((s) => (s.kind === "pr" && s.pr?.review ? [s, { kind: "review" as const, run, ts: s.ts, pr: s.pr, mark: s.pr.review === "approved" ? "d" as const : s.pr.review === "changes" ? "x" as const : "c" as const }] : [s]));
     out.push(...(cur || !i ? [head, ...withReview] : [{ ...head, folded: withReview }]));
   }
   for (const w of c.workspaces) if (!usedWs.has(w)) out.push({ kind: "ws", mark: w.ws.archivedAt ? "d" : "c", ts: w.ws.createdAt, ws: w, ...(w.pr && { pr: w.pr }) });
@@ -237,8 +245,12 @@ function aheadOf(c: Pick<Card, "prs">, i?: FactoryItem): StationKind[] {
   if (OFF.has(i.state) || i.state === "proposed" || i.state === "deferred") return [];
   const doc = i.kind !== "code"; // ponytail: a configured kind done by commits shows no PR ahead; pass its settings if that matters
   const n = at(STAGE_OF[i.state]);
-  return (["check", "inspect", "review", "pr", "merge", "release"] as const).filter((k) => at(k) > n && !(doc && (k === "pr" || k === "merge")) && !(i.state === "pr" && k === "review"));
+  return (["check", "inspect", "review", "pr", "merge", "release"] as const).filter((k) => at(k) > n && !(doc && (k === "pr" || k === "merge")) && !(i.state === "pr" && k === "review") && !(i.release && k === "release"));
 }
+
+// A review round's line: reviewer · sha · what changed since the last round · fixed/open/declined counts.
+export const reviewLine = (r: FactoryReview) => [r.reviewer, r.sha?.slice(0, 7), r.changed && t("lane.review.changed", { prev: r.round - 1, n: r.changed.length }),
+  ...(["fixed", "open", "declined"] as const).flatMap((s) => { const n = r.findings.filter((f) => f.status === s).length; return n ? [`${n} ${t(`lane.find.${s}`)}`] : []; })].filter(Boolean).join(" · ");
 
 // The runs the item had: its journal's, else its own number.
 export const runsOf = (i?: FactoryItem, log: FactoryLog[] = []) => new Set(log.filter((l) => l.key === i?.key && l.project === i?.project).map((l) => l.run)).size || (i?.run ?? 0);

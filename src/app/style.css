@@ -912,7 +912,7 @@ details.plan:not([open]) > summary::after { content: " ▸"; }
 .fac-ready .fac-lab { margin: var(--sp-1) 0 0; text-transform: uppercase; }
 .fac-dor { display: grid; gap: var(--sp-1); margin: 0; padding: 0; list-style: none; font-size: var(--text-xs); }
 .fac-dor li { display: grid; grid-template-columns: 16px minmax(180px, auto) 1fr; gap: var(--sp-2); }
-.fac-dor li b { color: var(--ok); } .fac-dor li[data-ok="false"] b, .fac-dor li[data-ok="false"] .dim { color: var(--err); } .fac-dor li[data-fact="judgment"] b { color: var(--warn); }
+.fac-dor li b { color: var(--ok); } .fac-dor li[data-ok="false"] b, .fac-dor li[data-ok="false"] .dim { color: var(--err); } .fac-dor li[data-wait] b, .fac-dor li[data-wait] .dim { color: var(--warn); } .fac-dor li[data-fact="judgment"] b { color: var(--warn); }
 .fac-kids { display: grid; gap: var(--sp-1); justify-items: start; }
 .fac-kids pre { margin: var(--sp-1) 0 0 var(--sp-5); max-height: 240px; overflow: auto; white-space: pre-wrap; font-family: var(--font-mono); }
 .badge.fac-halted { background: var(--warn-soft); }
@@ -978,6 +978,9 @@ details.plan:not([open]) > summary::after { content: " ▸"; }
 .fac-quote { margin: 0; padding: var(--sp-2) var(--sp-3); border-left: 3px solid var(--border-strong); border-radius: 0 var(--r-md) var(--r-md) 0; background: var(--surface-1); }
 .fac-quote pre { margin: 0; max-height: 320px; overflow: auto; white-space: pre-wrap; font: var(--text-sm)/var(--lh-sm) var(--font-sans); }
 .fac-untrusted { display: block; margin-bottom: var(--sp-1-5); font: 500 var(--text-2xs)/1.3 var(--font-mono); color: var(--warn); }
+.fac-own { display: block; margin-bottom: var(--sp-1-5); font: 500 var(--text-2xs)/1.3 var(--font-mono); color: var(--accent-text); }
+.fac-quote.own { border-left-color: var(--accent); }
+[data-brief] { display: grid; gap: var(--sp-2); }
 .fac-ops { display: flex; flex-direction: column; }
 .fac-op { display: grid; grid-template-columns: 22px 72px minmax(0, 1fr) auto; gap: var(--sp-2); align-items: start; padding: var(--sp-2) 0; border-top: 1px solid var(--border); }
 .fac-op:first-child { border-top: 0; }

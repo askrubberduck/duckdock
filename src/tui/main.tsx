@@ -8,7 +8,7 @@ import { moveWorkspace } from "../client/move.ts";
 import { endLogins, findBrowser, hostBrowse, loginLog, type Ask as LoginAsk } from "../client/hostlogin.ts";
 import { installCmd, installDone, updateCmd, type Installable } from "../client/install.ts";
 import { loginArgv, loginAuth, loginName, LOGINS, nativeCmd, type LoginKind } from "../client/native.ts";
-import { isV1, VERSION, AGENTS, MAX_IMAGES, PLAN_AGENTS, type Project, type AgentKind, type SessionEvent, type AgentUsage, type ApprovalDecision, type Question, type HostSystem, type DiffCommit, type FactoryItem, type ModelInfo, type Params, type Result, type ViewState, type ScriptState, type SettingsView, type SlashCommand, type ToolStatus, type TrustMode, type WorkspaceStatus, STYLES, type Style } from "../protocol.ts";
+import { isV1, VERSION, AGENTS, MAX_IMAGES, PLAN_AGENTS, type Project, type AgentKind, type SessionEvent, type AgentUsage, type ApprovalDecision, type Question, type HostSystem, type DiffCommit, type FactoryItem, type FactoryReview, type ModelInfo, type Params, type Result, type ViewState, type ScriptState, type SettingsView, type SlashCommand, type ToolStatus, type TrustMode, type WorkspaceStatus, STYLES, type Style } from "../protocol.ts";
 import { ago, ANSI, asksHuman, checkOf, checkTitle, withChecks, canInterrupt, changed, hasOlder, hitPath, lastActive, loadOlder, pinned, see, imgExt, kb, connect, ctxLevel, find, flushSeen, ctxPct, fuzzy, getVersion, key, lastLines, loadPrs, loadTickets, loadUpdates, newChat, notify, outputOf, pendingApproval, pendingQuestion, recall, received, rows, runningTasks, chatMark, select, selectedRow, setupText, shownDir, span, state, subscribe, tail, taskAge, tokens, waitingAfter, windowLevel, wsLabel, type Key, type Mark } from "../client/store.ts";
 import { canSeed, creditsText, midTurn, modelLabel, nextEffort, resetText, same, seedLoadout, switchBy, usageNote, windowLabel, type Slot } from "../client/models.ts";
 import { kindName, langOf, locale, optionName, setLang, t, tn } from "../i18n/index.ts";
@@ -43,7 +43,7 @@ import { clipImage, clipText, copyText, openUrl, fileImage, freeN, imagePaths, k
 import { listing, listingOptions, listings } from "./listing.ts";
 import { dismissShown, label, shown as noticeShown, take } from "./notices.ts";
 import { watchdog, watchdogAway } from "./watchdog.ts";
-import { laneLines, optionLine, writesDoc, type LaneData } from "./lane.ts";
+import { itemOf, laneLines, optionLine, roundsFor, writesDoc, type LaneData } from "./lane.ts";
 import { blockersOf, needOf } from "../client/lane.ts";
 import { workCards } from "../client/work.ts";
 import pierreDark from "@pierre/theme/themes/pierre-dark.json";
@@ -82,7 +82,7 @@ type Pop = ({ up?: Pop } & (
   // question, open dispute and latest verdict, as its chat shows them (views.tsx); a dispute or verdict scrolls as a doc.
   // card: the head of the approval block (views.tsx AskBlock) the doc is shown in, as the app's: a document to accept,
   // a report to see, the product's decision to confirm.
-  | { k: "choose"; text: string; opts: Record<string, () => unknown>; at: number; hint?: string; by?: string; doc?: string; note?: string; title?: string; card?: string; ask?: FactoryItem["asking"]; dispute?: FactoryItem["dispute"]; verdict?: FactoryItem["verdict"]; verdictBy?: string; lane?: LaneData; relist?: (ls: { h: string; r: Result<"factory.list"> }[]) => Pop }
+  | { k: "choose"; text: string; opts: Record<string, () => unknown>; at: number; hint?: string; by?: string; doc?: string; note?: string; title?: string; card?: string; ask?: FactoryItem["asking"]; dispute?: FactoryItem["dispute"]; verdict?: FactoryItem["verdict"]; verdictBy?: string; lane?: LaneData; relist?: (ls: { h: string; r: Result<"factory.list"> }[]) => Promise<Pop> }
   | FormPop
   | { k: "tasks"; idx: number } // /tasks: the chat's background tasks
   | { k: "rename"; text: string; q: string; save: (v: string) => Promise<unknown> } // l: a workspace label or chat title
@@ -1866,11 +1866,13 @@ function App({ client }: { client: Client }) {
   type Lists = { h: string; r: Result<"factory.list"> }[];
   const factoryLists = () => Promise.all(connectedHosts().map((h) => call(h, "factory.list", {}).then((r) => ({ h, r }), () => null))).then((ls) => ls.filter((x) => x !== null));
   type Line = { host: string; project: string };
+  const roundsOf = (lists: Lists, k: string) => roundsFor(lists, k, (h, p) => call(h, "factory.reviews", p));
   async function showTicket(k: string, origin?: string, start?: () => unknown, line?: Line) {
     const up = popRef.current ?? undefined;
     const [v, lists] = await Promise.all([tickets.view(k, origin), factoryLists()]);
+    const reviews = await roundsOf(lists, k);
     if (popRef.current !== (up ?? null)) return; // another popup since
-    setPop(lanePop(k, origin, start, up, v, lists, Date.now(), line));
+    setPop(lanePop(k, origin, start, up, v, lists, Date.now(), line, reviews));
   }
   // f on a ticket: the readiness card (factory.ready), the app's as markdown; p puts the ready ones on the line by key
   // alone, none ready: no p.
@@ -1912,12 +1914,12 @@ function App({ client }: { client: Client }) {
     notify(r.wrote.length ? `✓ ${t("ticket.saved", { key: v.ticket.key })}` : t("ticket.unchanged"));
   }
   // The page over these lists; relist: the same page over newer ones (read again every 3 s while it is open).
-  function lanePop(k: string, origin: string | undefined, start: (() => unknown) | undefined, up: Pop | undefined, v: TicketView, lists: Lists, at: number, line?: Line): Pop {
+  function lanePop(k: string, origin: string | undefined, start: (() => unknown) | undefined, up: Pop | undefined, v: TicketView, lists: Lists, at: number, line?: Line, reviews: FactoryReview[] = []): Pop {
     const c = workCards(state.hosts, state.prs, state.tickets).find((x) => x.key === k) ?? { key: k, workspaces: [], prs: [] };
-    const f = lists.flatMap(({ h, r }) => r.items.filter((i) => i.key === k).map((i) => ({ h, i, log: r.log }))).sort((a, b) => b.i.updatedAt - a.i.updatedAt)[0];
+    const f = itemOf(lists, k);
     const i = f?.i, host = f?.h ?? "", again = () => showTicket(k, origin, start, line);
     const toLineKey = line && readLabs().includes("factory") && (!i || OFF_LINE.includes(i.state)) ? () => run(toLine(line, k)) : undefined; // off the line: free to go on
-    const lane: LaneData = { v, c, i, log: f?.log ?? [], kids: (key) => lists.flatMap((x) => x.r.items).find((y) => y.key === key),
+    const lane: LaneData = { v, c, i, log: f?.log ?? [], reviews, kids: (key) => lists.flatMap((x) => x.r.items).find((y) => y.key === key),
       cost: "costUsd" in c && c.costUsd !== undefined ? c.costUsd : i?.costUsd };
     const chat = i && state.hosts.find((h) => h.name === host)?.sessions.find((x) => x.id === i.session);
     const blocker = blockersOf(v, i).list.find((b) => b.open);
@@ -1964,15 +1966,16 @@ function App({ client }: { client: Client }) {
         })), Promise.resolve())), Promise.resolve())),
     };
     return { k: "choose", at, up, title: k, text: t("tui.ticketTitle", { key: k, state: v.ticket.state }), note: t("tui.ticketNote"), doc: "", lane,
-      relist: (ls: Lists) => lanePop(k, origin, start, up, v, ls, at, line),
+      relist: async (ls: Lists) => lanePop(k, origin, start, up, v, ls, at, line, await roundsOf(ls, k)), // its rounds read again, the run's as it is now
       hint: [`↑↓ ${t("factory.scroll")}`, `o ${t("tui.k.open")}`, `e ${t("tui.k.edit")}`, `m ${t("tui.k.comment")}`, `v ${t("tui.k.move")}`, `l ${t("tui.k.link")}`, `t ${t("tui.k.newTicket")}`, start && `s ${t("tui.ticketStart")}`, blocker && `b ${blocker.key}`, chat && `c ${t("work.openChat")}`, toLineKey && `f ${t("factory.toLine")}`].filter(Boolean).join(" · "),
       opts: { o: () => openLink(v.ticket.url), ...acts, ...(start && { s: start }), ...(blocker && { b: () => showTicket(blocker.key, origin, undefined, line) }), ...(toLineKey && { f: toLineKey }), ...(chat && { c: () => tabTo(key(host, chat.id)) }), ...answers } };
   }
-  // An open ticket page follows its line: answered anywhere (here, the app, the CLI), its needs-you goes.
+  // An open ticket page follows its line: answered anywhere (here, the app, the CLI), its needs-you goes; its review
+  // rounds follow the PR.
   useEffect(() => {
     if (pop?.k !== "choose" || !pop.relist) return;
     let live = true;
-    const timer = setInterval(() => void factoryLists().then((ls) => live && setPop((m) => (m === pop ? pop.relist!(ls) : m))), 3000);
+    const timer = setInterval(() => void factoryLists().then((ls) => pop.relist!(ls)).then((p) => live && setPop((m) => (m === pop ? p : m))), 3000);
     return () => void ((live = false), clearInterval(timer));
   }, [pop]);
   // Its own branch (Linear's) or <branchPrefix>eng-123-title; then the new-chat form with the ticket as the message
