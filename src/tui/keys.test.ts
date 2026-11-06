@@ -2,10 +2,10 @@ import { expect, test } from "bun:test";
 import { en } from "../i18n/en.ts";
 import { ru } from "../i18n/ru.ts";
 import { usd } from "../i18n/index.ts";
-import { recall } from "../client/store.ts";
+import { recall, state } from "../client/store.ts";
 import { reopen } from "../client/last.ts";
 import { anchorOf, askDetail, asks, attention, barW, choiceLine, edgeTop, footBorder, scrollPct, tabBorder, thumb, ESC_AGAIN, parentDir, QUIT_AGAIN, route, SLASH, type Mode, pathParts, cut, dispatch, fit, forCtx, helpKeys, keyId, KEYS, LISTS, matches, neighbour, newBelow, restoreTop, SEP, shortModel, shortVer, shownKeys, sideCols, caret, slashAt, statusSegs, TAB_MAX, TAB_MIN, tabBar, tabW, width, windowStart, selAt, VER, type Ctx } from "./keys.ts";
-import { VERSION } from "../protocol.ts";
+import { VERSION, type SessionEvent } from "../protocol.ts";
 
 const k = (name: string, o: Partial<{ ctrl: boolean; meta: boolean; shift: boolean; sequence: string }> = {}) =>
   ({ name, ctrl: false, meta: false, shift: false, sequence: name.length === 1 ? name : "", ...o });
@@ -428,15 +428,18 @@ test("footBorder: position and marker right-aligned, the marker kept when narrow
   expect(row("top", "", 6)).toMatchObject({ pos: "", fill: 3 });
 });
 
-test("reopen: a waiting chat, else an unread one, else the one open last in the workspace, else the first", () => {
-  const ks = ["h/a", "h/b", "h/c"], marks: Record<string, "input" | "unread" | undefined> = { "h/b": "unread", "h/c": "input" };
-  expect(reopen(ks, "h/a", (k) => marks[k])).toBe("h/c");
-  expect(reopen(ks, "h/a", (k) => (k === "h/b" ? "unread" : undefined))).toBe("h/b");
-  expect(reopen(ks, "h/c", () => undefined)).toBe("h/c");
-  expect(reopen(ks, undefined, (k) => marks[k])).toBe("h/c");
-  expect(reopen(ks, "h/gone", () => undefined)).toBe("h/a");
-  expect(reopen(ks, undefined, (k) => (k === "h/b" ? "unread" : undefined))).toBe("h/b");
-  expect(reopen([], "h/a", () => undefined)).toBeUndefined();
+test("reopen: a waiting chat, else one with an unread reply (a working one too), else the one open last, else the first", () => {
+  const ks = ["h/a", "h/b", "h/c"], no = () => false;
+  const input = (k: string) => (k === "h/c" ? "input" : undefined), b = (k: string) => k === "h/b";
+  expect(reopen(ks, "h/a", input, b)).toBe("h/c");
+  expect(reopen(ks, "h/a", () => "working", b)).toBe("h/b");
+  expect(reopen(ks, "h/c", () => undefined, no)).toBe("h/c");
+  expect(reopen(ks, "h/gone", () => undefined, no)).toBe("h/a");
+  expect(reopen([], "h/a", () => undefined, no)).toBeUndefined();
+  // by default, unread is the store's: a working chat's new reply counts
+  state.events.set("h/reo", [{ type: "assistant_text", text: "hi", session: "reo", seq: 1, ts: 1 } as SessionEvent]);
+  expect(reopen(["h/a", "h/reo"], "h/a", () => "working")).toBe("h/reo");
+  state.events.delete("h/reo");
 });
 
 test("removing the open chat opens the next tab, else the previous; none when it was the last", () => {
@@ -449,8 +452,8 @@ test("removing the open chat opens the next tab, else the previous; none when it
 
 test("no chat open while the workspace has tabs (removed elsewhere): reopen picks a remaining one, waiting first", () => {
   const left = ["h/a", "h/c"];
-  expect(reopen(left, "h/b", (k) => (k === "h/c" ? "input" : undefined))).toBe("h/c");
-  expect(reopen(left, "h/b", () => undefined)).toBe("h/a");
+  expect(reopen(left, "h/b", (k) => (k === "h/c" ? "input" : undefined), () => false)).toBe("h/c");
+  expect(reopen(left, "h/b", () => undefined, () => false)).toBe("h/a");
 });
 
 test("the composer's ? list: its own keys and the global ones that are not typed there; no / command's", () => {

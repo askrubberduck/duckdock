@@ -4,7 +4,7 @@ import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import { VERSION, type FactoryState, type Project, type PullRequest, type Question, type Review, type ReviewRound, type Session, type SessionEvent, type SessionStatus, type SettingsView, type Workspace, type WorkspaceStatus } from "../protocol.ts";
 import { prOf, stackOf } from "../client/prs.ts";
 import { CRITERION_LOOK, DISPUTE_GLYPH, FACTORY_LOOK, hostLook, MARK_LOOK, prRole, turnFoot } from "../client/look.ts";
-import { ago, byActivity, chatMark, checkOf, checkTitle, fmtDuration, fuzzy, imgExt, isAgentTool, kb, key, marksOf, report, setupText, state, summary, wsActive, wsLabel, type Key, type Mark } from "../client/store.ts";
+import { ago, byActivity, chatMark, checkOf, checkTitle, fmtDuration, fuzzy, imgExt, isAgentTool, isUnread, kb, key, marksOf, report, setupText, state, summary, wsActive, wsLabel, type Key, type Mark } from "../client/store.ts";
 import { agentNow, agentUses, agentWho, exitCode, lastTodos, liveLines, nowStep, omittedOf, runEnd, stepOf, thinkStep, TODO_GLYPH, todoCount, todoIds, withWho, type StepKind } from "../client/steps.ts";
 import { askChanges, askNetwork, askWhat, changeAt, disputeCallOf, DUCKDOCK_ASK, factoryOf, isSendCall, lineAskOf, lineReplyOf, planHead, planOf, readLines, toolArg, toolLabel, verdictCallOf, type Change } from "../client/tools.ts";
 import type { HostState } from "../client/types.ts";
@@ -183,7 +183,7 @@ export function Tabs({ h, keys, open, width, head, info, focused, pick, add, ext
             <Click click={() => pick(keys[i]!)} backgroundColor={sel ? (on ? C.accent : C.dim) : undefined}>
               <text fg={fg ?? C.dim} flexShrink={0} wrapMode="none"> {i < 9 ? i + 1 : " "}</text>
               <MarkText m={ms[i]} on={on} fg={fg} none={ss[i]!.status === "released" ? "◌" : " "} pre=" " post=" " />
-              <text fg={fg ?? (!on ? C.dim : ms[i] === "input" ? C.warn : C.text)} flexShrink={0} wrapMode="none">{sel || ms[i] === "unread" ? <b>{title}</b> : title} </text>
+              <text fg={fg ?? (!on ? C.dim : ms[i] === "input" ? C.warn : C.text)} flexShrink={0} wrapMode="none">{sel || isUnread(keys[i]!) ? <b>{title}</b> : title} </text>
             </Click>
             <text fg={C.dim} flexShrink={0} wrapMode="none">│</text>
           </box>

@@ -68,8 +68,8 @@ input.rename { flex: 1; min-width: 6ch; max-width: 32ch; height: var(--h-xs); pa
 .st-needs-approval .name, .mk-input .name, .mk-input .tt { color: var(--accent-text); }
 /* needs you: an orange disc with "!", in the glyph slot */
 .mk-bang { display: inline-grid; place-items: center; flex: none; width: 11px; height: 11px; border-radius: var(--r-full); background: var(--accent); color: var(--accent-fg); font: 800 8px/1 var(--font-sans); }
-/* a workspace with an unread reply: bold (whatever its most urgent mark); a tab: its own */
-.row.ws.unread :is(.name, .branch), .mk-unread .tt { font-weight: 600; color: var(--fg); }
+/* a workspace or chat tab with an unread reply: bold, whatever its most urgent mark */
+.row.ws.unread :is(.name, .branch), .chat-tab.unread .tt { font-weight: 600; color: var(--fg); }
 .glyph .spin { width: 10px; height: 10px; color: var(--ok); }
 .proj-name .badge { margin-left: var(--sp-1); }
 .st-released .name { color: var(--fg-muted); }

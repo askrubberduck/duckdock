@@ -6,7 +6,7 @@
 // list below is the one keymap. Bare y/n/a answer an approval only while no text field has focus.
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
-import { ago, byActivity, canInterrupt, chatMark, checkOf, checkTitle, withChecks, connect, dismiss, find, flushSeen, getVersion, hitPath, key, lastActive, loadPrs, loadTickets, loadUpdates, MARKS, marksOf, notify, pendingApproval, pendingQuestion, recall, rows, select, selectedRow, state, subscribe, wsLabel, waitingAfter, type Key } from "../client/store.ts";
+import { ago, byActivity, canInterrupt, chatMark, checkOf, checkTitle, withChecks, connect, dismiss, find, flushSeen, getVersion, hitPath, isUnread, key, lastActive, loadPrs, loadTickets, loadUpdates, MARKS, marksOf, notify, pendingApproval, pendingQuestion, recall, rows, select, selectedRow, state, subscribe, wsLabel, waitingAfter, type Key } from "../client/store.ts";
 import { diffBases, prOf, stackOf } from "../client/prs.ts";
 import type { ChangedFile } from "../client/changes.ts";
 import { decomposeDraft, keyOf as ticketKey, type Ticket } from "../tickets.ts";
@@ -1380,7 +1380,7 @@ function App({ client }: { client: Client }) {
                 // a mark's glyph only when there is one (an idle tab keeps no slot); working is the underline's sweep instead.
                 // close: remove() asks first; Delete on the tab does the same. A pinned tab has neither, only its menu's.
                 <Tab key={c.key} on={on} close={c.host.connected && !pin && !isRemote ? () => remove(c) : undefined} closeLabel={t("cmd.removeChat")} extra={<MenuButton className="x more" label={`${t("menu.more")}: ${title}`} items={() => chatMenu(c)}><Icon name="more" /></MenuButton>} onDoubleClick={() => c.host.connected && setRenaming(`c${c.key}`)}
-                  className={`chat-tab st-${c.session.status}${of ? " check" : ""}${m ? ` mk-${m}` : ""}${dragChat?.to === c.key && dragChat.k !== c.key ? (dragChat.after ? " drop-r" : " drop-l") : ""}`}
+                  className={`chat-tab st-${c.session.status}${of ? " check" : ""}${m ? ` mk-${m}` : ""}${isUnread(c.key) ? " unread" : ""}${dragChat?.to === c.key && dragChat.k !== c.key ? (dragChat.after ? " drop-r" : " drop-l") : ""}`}
                   title={`${of ? t(c.session.reviewOf ? "check.reviews" : "check.inspects", { title: ofS?.title ?? of }) : title}\n${c.session.agent} · ${t(`status.${c.session.status}`)} ·${ago(Date.now() - lastActive(c.host.name, c.session))}\n${t("rename.tip")}`}
                   draggable onDragStart={(e) => ((e.dataTransfer.effectAllowed = "move"), e.dataTransfer.setData("text/x-dd-chat", c.key), setDragChat({ k: c.key }))}
                   onDragOver={(e) => {

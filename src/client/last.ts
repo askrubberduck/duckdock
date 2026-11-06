@@ -1,6 +1,6 @@
 // The chat open when the client quit, opened again on the next start (TUI and web app, each its own store).
 import { useEffect, useRef, useState } from "react";
-import { key, state, type Key, type Mark } from "./store.ts";
+import { isUnread, key, state, type Key, type Mark } from "./store.ts";
 
 // The workspace, and its chat if one was open.
 export type LastOpen = { host: string; ws: string; chat?: string };
@@ -38,8 +38,8 @@ export function useLastOpen(store: LastStore, now: LastOpen | null, open: (host:
   return settled;
 }
 
-// The chat to open on coming back to a workspace: one waiting for input, else an unread one (so opening a bold row
-// reads it), else the one open there last, else the first.
-export function reopen(keys: string[], last: string | undefined, mark: (k: string) => Mark | undefined): string | undefined {
-  return keys.find((k) => mark(k) === "input") ?? keys.find((k) => mark(k) === "unread") ?? (last && keys.includes(last) ? last : keys[0]);
+// The chat to open on coming back to a workspace: one waiting for input, else one with an unread reply (a working
+// one too: so opening a bold row reads it), else the one open there last, else the first.
+export function reopen(keys: string[], last: string | undefined, mark: (k: string) => Mark | undefined, unread = isUnread): string | undefined {
+  return keys.find((k) => mark(k) === "input") ?? keys.find(unread) ?? (last && keys.includes(last) ? last : keys[0]);
 }
