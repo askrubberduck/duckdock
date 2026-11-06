@@ -172,8 +172,25 @@ async function sh(argv: string[], timeoutMs: number, missing = false, signal?: A
 }
 
 export type SshKey = { path: string; agent: boolean };
-// The key menu's private keys: ~/.ssh's files a PEM/OpenSSH private key header opens, as ~/.ssh/<name>. agent: its .pub's
-// key is one `ssh-add -L` lists (ponytail: a key without its .pub is never marked; `ssh-keygen -y` may ask a passphrase).
+// An OpenSSH private key's public half, as base64 (a .pub line's second field): the file keeps it unencrypted, after
+// the magic, cipher, kdf and kdf options, and the key count. null: no such file (PEM, damaged).
+export function opensshPublic(text: string) {
+  const b = Buffer.from(text.replace(/-----[^-]+-----/g, "").replace(/\s+/g, ""), "base64"), magic = "openssh-key-v1\0";
+  if (b.subarray(0, magic.length).toString("latin1") !== magic) return null;
+  let at = magic.length;
+  const str = () => {
+    if (at + 4 > b.length) return null;
+    const n = b.readUInt32BE(at), v = b.subarray(at + 4, at + 4 + n);
+    at += 4 + n;
+    return v.length === n ? v : null;
+  };
+  if (!str() || !str() || !str() || at + 4 > b.length) return null;
+  at += 4; // the key count
+  return str()?.toString("base64") || null;
+}
+// The key menu's private keys: ~/.ssh's files a PEM/OpenSSH private key header opens, as ~/.ssh/<name>. agent: its
+// public key is one `ssh-add -L` lists; read from its .pub, else the OpenSSH file itself, else (an unencrypted PEM)
+// `ssh-keygen -y` with an empty passphrase, which fails rather than asks.
 export async function sshKeys(): Promise<SshKey[]> {
   const dir = join(homedir(), ".ssh");
   const loaded = runFile(["ssh-add", "-L"], { timeoutMs: 5_000 }).then((r) => new Set(r.code === 0 ? r.stdout.split("\n").map((l) => l.split(/\s+/)[1]).filter(Boolean) : []), () => new Set<string>());
@@ -181,8 +198,10 @@ export async function sshKeys(): Promise<SshKey[]> {
   const keys = await Promise.all(names.sort().map(async (n) => {
     const p = join(dir, n);
     const s = await stat(p).catch(() => null);
-    if (!s?.isFile() || s.size > 64 << 10 || !/^-----BEGIN [A-Z ]*PRIVATE KEY-----/.test(await readFile(p, "utf8").catch(() => ""))) return [];
-    const pub = (await readFile(`${p}.pub`, "utf8").catch(() => "")).split(/\s+/)[1];
+    const text = s?.isFile() && s.size <= 64 << 10 ? await readFile(p, "utf8").catch(() => "") : "";
+    if (!/^-----BEGIN [A-Z ]*PRIVATE KEY-----/.test(text)) return [];
+    const pub = (await readFile(`${p}.pub`, "utf8").catch(() => "")).split(/\s+/)[1] || opensshPublic(text)
+      || (await runFile(["ssh-keygen", "-y", "-P", "", "-f", p], { timeoutMs: 5_000 }).then((r) => (r.code === 0 ? r.stdout.split(/\s+/)[1] : ""), () => ""));
     return [{ path: `~/.ssh/${n}`, agent: !!pub && (await loaded).has(pub) }];
   }));
   return keys.flat();

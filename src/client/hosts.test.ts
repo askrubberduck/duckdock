@@ -3,7 +3,9 @@ import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "
 import { join } from "node:path";
 import { blocks, ownFile, sshAliases, systemConfig } from "./hosts.ts";
 import { blockError, extra, kv, resolved } from "./sshconfig.ts";
-import { dir, inBun, stub } from "./hosts-harness.ts";
+import { hostsHarness } from "./hosts-harness.ts";
+
+const { dir, inBun, stub } = hostsHarness();
 
 test("sshAliases: Host names without patterns, once each", () => {
   const config = `Include ~/.ssh/extra
