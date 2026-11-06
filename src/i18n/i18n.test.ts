@@ -21,6 +21,7 @@ test("t interpolates; an unknown var stays visible", () => {
   expect(t("settings.app.commandHint", {})).toContain("{dir}, {file}, {host}");
   setLang("ru");
   expect(t("confirm.removeHost", { name: "box" })).toBe("Удалить хост box?");
+  expect(t("factory.state.filed" as never)).toBe("factory.state.filed"); // a state gone from en/ru: its key, no crash
 });
 
 test("tn picks the plural form", () => {
