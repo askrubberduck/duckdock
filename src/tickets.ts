@@ -394,6 +394,18 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
     return { version };
   }
 
+  // A new title, a whole new description, or both. Linear: issueUpdate; Jira: the fields (the description as ADF, as
+  // create's; an empty one clears it).
+  async function edit(c: Trackers, tracker: Tracker, key: string, e: { title?: string; body?: string }) {
+    if (tracker === "linear") {
+      const r = await gql(c, `mutation($id: String!, $input: IssueUpdateInput!) { issueUpdate(id: $id, input: $input) { success } }`,
+        { id: await lid(c, key), input: { ...(e.title !== undefined && { title: e.title }), ...(e.body !== undefined && { description: e.body }) } });
+      if (!r.issueUpdate?.success) throw new Error(`linear: editing ${key} failed`);
+      return;
+    }
+    await jira(c, `/rest/api/3/issue/${encodeURIComponent(key)}`, { method: "PUT", body: JSON.stringify({ fields: { ...(e.title !== undefined && { summary: e.title }), ...(e.body !== undefined && { description: e.body.trim() ? adfOf(e.body) : null }) } }) });
+  }
+
   // from blocks to (blocks), or from and to relate. Linear: issue ids, the blocker is issueId. Jira: keys.
   async function relate(c: Trackers, tracker: Tracker, kind: Kind, from: string, to: string) {
     if (tracker === "linear") {
@@ -586,6 +598,20 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
       for (const k of cache.keys()) if (k.startsWith("v:") && k.endsWith(`:${key}`)) cache.delete(k);
       return r;
     },
+    // was: the ticket as the edit's question showed it, read again first: its title or description changed since, the
+    // edit refuses and writes nothing. ponytail: a write landing between that read and the edit's is not caught
+    // (neither tracker takes a condition on an update); the window is one request long.
+    async edit(key: string, e: { title?: string; body?: string }, origin?: string, was?: { title: string; body: string }): Promise<{}> {
+      const c = read(), owner = await ownerOf(c, key, origin);
+      const now = was && (await each(c, owner, async (x) => ({ x, v: await view(c, x, key) })));
+      if (now && (now.v.ticket.title !== was!.title || now.v.body !== was!.body)) throw new Error(`${key} changed in the tracker since the question was asked: nothing was written; read it again`);
+      try {
+        await each(c, now ? now.x : owner, (x) => edit(c, x, key, e));
+      } finally {
+        cache.clear(); // listings show titles too
+      }
+      return {};
+    },
     // Every view goes: the other side of a relation changed too.
     async link(key: string, a: { blockedBy: string[]; relates: string[]; unlink: string[] }, origin?: string): Promise<{}> {
       const c = read();
@@ -692,6 +718,13 @@ export async function runOp(t: Tickets, op: TrackerOp, a: TrackerArgs): Promise<
       if (typeof a.version !== "string" || !/^[\w.+-]{1,100}$/.test(a.version)) throw new Error("version must be a release name like v1.2.3");
       if (a.mapped !== true) throw new Error("release is the factory line's own");
       return t.release(key(), a.version, origin);
+    case "edit": {
+      if (a.title !== undefined && (typeof a.title !== "string" || !a.title.trim() || a.title.length > 255)) throw new Error("title must be 1 to 255 characters");
+      if (a.body !== undefined && (typeof a.body !== "string" || a.body.length > 30_000)) throw new Error("body must be up to 30000 characters");
+      if (a.title === undefined && a.body === undefined) throw new Error("give title, body or both");
+      const w = a.was, was = w && typeof w.title === "string" && typeof w.body === "string" ? { title: w.title, body: w.body } : undefined;
+      return t.edit(key(), { ...(a.title !== undefined && { title: a.title.trim() }), ...(a.body !== undefined && { body: a.body }) }, origin, was);
+    }
     case "link": {
       const keys = (v: unknown, what: string) => {
         if (v !== undefined && (!Array.isArray(v) || v.length > 30 || v.some((x) => typeof x !== "string" || !KEY.test(x)))) throw new Error(`${what} must be up to 30 ticket keys`);

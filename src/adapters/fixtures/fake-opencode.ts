@@ -3,7 +3,7 @@
 // turn, which waits at permission.asked for a reply (a "reject" plays the recorded rejection). The prompt "loop" sends
 // one malformed event, then automatic compactions until interrupted. "question": the recorded question turn (2.2.5),
 // which waits at form.created for a reply (a cancel plays the recorded dismissal). "seq"/"par": one shell call that asks twice
-// (external_directory, then shell), one ask at a time or both at once; "twice": two shell calls asking for echo. Each request is appended to $FAKE_OPENCODE_LOG.
+// (external_directory, then shell), one ask at a time or both at once; "twice": two shell calls asking for echo; "edit": a ticket_edit call and its ask. Each request is appended to $FAKE_OPENCODE_LOG.
 // A session update with a title echoes session.renamed.
 // FAKE_OPENCODE_SESSIONS: a json file of { info, messages } by session id, which GET /api/session/:id and its message
 // pages (oldest first; the cursor is an index) answer.
@@ -106,6 +106,13 @@ const server = Bun.serve({
     if (pathname === `/api/session/${SID}/prompt`) {
       if (body.text.startsWith("/hello")) return new Response("sent as a prompt", { status: 400 });
       if (body.text === "seq" || body.text === "par" || body.text === "twice") setTimeout(() => asks(body.text), 10);
+      else if (body.text === "edit") setTimeout(async () => { // duckdock's ticket_edit: its call, then its ask, whose metadata has no arguments
+        event("session.execution.started", {});
+        event("session.tool.input.started", { id: "call_ed", name: "duckdock_ticket_edit" });
+        event("session.tool.called", { id: "call_ed", input: { key: "DD-74", title: "New", body: "Kind: code" } });
+        await ask(["per_ed", "call_ed", "duckdock_ticket_edit", "*", "*"]);
+        event("session.execution.succeeded", {});
+      }, 10);
       else if (body.text === "loop") {
         send("{bad json");
         event("session.execution.started", {});

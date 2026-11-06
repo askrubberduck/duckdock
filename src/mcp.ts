@@ -26,6 +26,9 @@ const TOOLS = [
   { name: "ticket_link", op: "link", description: "Add or remove a ticket's native tracker links: blocked by, relates to. One already there is skipped. unlink removes every blocks or relates link between the ticket and those keys. Asks the human first.", inputSchema: {
     type: "object", properties: { key: KEY, blockedBy: KEYS("Keys of the tickets that block it"), relates: KEYS("Keys of related tickets"), unlink: KEYS("Keys to unlink from it") },
   } },
+  { name: "ticket_edit", op: "edit", description: "Change a ticket's title, its description, or both; each one given is the whole new value, so read the ticket with ticket_get first. The description holds its `Kind:` line and its `## Acceptance criteria` list. Asks the user first, showing the change; if the ticket changes in the tracker before they allow it, nothing is written.", inputSchema: {
+    type: "object", properties: { key: KEY, title: { type: "string" }, body: { type: "string", description: "The whole new description, markdown" } },
+  } },
 ] as const;
 const CHAT_TOOLS = [
   { name: "session_list", description: "List the other chats on this duckdock host: id, title, workspace, branch, status.", inputSchema: { type: "object", properties: {} } },
@@ -138,6 +141,7 @@ export function textOf(op: TrackerOp, r: any): string {
   }
   if (op === "move") return `Moved to ${r?.state ?? "the new status"}.`;
   if (op === "link") return "Links updated.";
+  if (op === "edit") return "Ticket edited.";
   return "Comment posted.";
 }
 

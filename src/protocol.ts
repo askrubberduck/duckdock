@@ -159,8 +159,9 @@ export type AgentEvent =
   | { type: "progress"; text: string; tools?: number; parent: string }
   // always: what an "always" decision would grant, in words ("Bash commands starting with npm test", "writes under
   // src/"); absent when the agent offers no wider grant, and clients then offer allow/deny only. hidden: characters
-  // of input cut to ASK_CAP, which the approval grants too; clients say so.
-  | { type: "approval_request"; id: string; tool: string; input: unknown; always?: string; hidden?: number }
+  // of input cut to ASK_CAP, which the approval grants too; clients say so. before: a ticket_edit's ticket as hostd read it
+  // when asking (the edit refuses if the tracker's copy changed since), for the question's diff.
+  | { type: "approval_request"; id: string; tool: string; input: unknown; always?: string; hidden?: number; before?: TicketBefore }
   | { type: "approval_resolved"; id: string; decision: ApprovalDecision }
   // The agent asks the user (claude's AskUserQuestion and MCP elicitations, codex's requestUserInput, opencode's
   // question); the chat is needs-approval until answered. answers: per question, the chosen labels or the typed text
@@ -520,11 +521,15 @@ export interface SyncedTrackers {
 // Linear's API key and Jira's API token on a host, as secrets (sync mode).
 export const TRACKER_SECRETS = { linear: "DUCKDOCK_LINEAR_KEY", jira: "DUCKDOCK_JIRA_TOKEN" } as const;
 // What an agent's duckdock MCP server (`duckdock mcp`) asks of a tracker: read a ticket, search mine, comment, move to
-// started or done, create tickets, link them; release: the factory line's own (no tool), a ticket's release version.
+// started or done, create tickets, link them, edit one's title and description; release: the factory line's own (no tool), a ticket's release version.
 // key: absent, the ticket the workspace branch names. origin: the project's (set by hostd).
-export const TRACKER_OPS = ["get", "search", "comment", "move", "create", "link", "release"] as const;
+export const TRACKER_OPS = ["get", "search", "comment", "move", "create", "link", "edit", "release"] as const;
 export type TrackerOp = (typeof TRACKER_OPS)[number];
-export const TRACKER_WRITES: readonly TrackerOp[] = ["comment", "move", "create", "link", "release"];
+export const TRACKER_WRITES: readonly TrackerOp[] = ["comment", "move", "create", "link", "edit", "release"];
+// A ticket's title and description (markdown) as read for a ticket_edit's question (approval_request.before).
+export interface TicketBefore { key: string; title: string; body: string }
+// The MCP server's ticket_edit as each agent names it: claude mcp__duckdock__x, codex duckdock.x, opencode duckdock_x.
+export const TICKET_EDIT = /^(mcp__duckdock__|duckdock[._])ticket_edit$/;
 // create's items, parents first: parent is an earlier item's ref or an existing ticket's key. epic: Jira's epic issue
 // type; in Linear any parent is the epic (sub-issues). blockedBy, relates: refs of this call (any position) or keys.
 export interface TicketDraft { ref: string; title: string; body: string; epic?: boolean; parent?: string; blockedBy?: string[]; relates?: string[] }
@@ -532,8 +537,10 @@ export interface TicketDraft { ref: string; title: string; body: string; epic?: 
 // relates add native relations to key; unlink drops every blocks/relates link between key and those, either direction.
 // comment: the id of a comment to edit (hostd's task-list mirror and the factory's status only; tracker.call never
 // passes an agent's on). version: release's (Jira's fixVersion, made if missing; Linear: a label of that name).
-export interface TrackerArgs { key?: string; query?: string; text?: string; state?: "started" | "done"; origin?: string; items?: TicketDraft[]; mapped?: true; blockedBy?: string[]; relates?: string[]; unlink?: string[]; comment?: string; version?: string }
-// The MCP server's tools that only read; the others write (comment, move, create, link) and need the chat's approval.
+// title, body: edit's new title and whole new description, either or both. was: the ticket as its question showed it
+// (hostd's, never an agent's): the edit refuses, writing nothing, if the tracker's title or description differ now.
+export interface TrackerArgs { key?: string; query?: string; text?: string; state?: "started" | "done"; origin?: string; items?: TicketDraft[]; mapped?: true; blockedBy?: string[]; relates?: string[]; unlink?: string[]; comment?: string; version?: string; title?: string; body?: string; was?: { title: string; body: string } }
+// The MCP server's tools that only read; the others write (comment, move, create, link, edit) and need the chat's approval.
 // session_message counts as one: the user approves it in the receiving chat (session.deliver), not the agent's prompt.
 // session_start, factory_enqueue and review_request are not: the chat's user approves each.
 export const MCP_READ_TOOLS = ["ticket_get", "ticket_search", "session_list", "session_message", "session_read", "review_read"] as const;

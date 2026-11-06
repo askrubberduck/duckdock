@@ -38,6 +38,8 @@ import {
   type WorkspaceStatus,
   type DiffAt,
   type TurnUsage,
+  type TicketBefore,
+  TICKET_EDIT,
 } from "../protocol.ts";
 import { resolveAccount } from "./accounts.ts";
 import { PENDING, recordUsage, settleAccount } from "./usage.ts";
@@ -59,6 +61,7 @@ const MAX_READ = 1 << 20;
 const MAX_DIRS = 500;
 const TCC_DIRS = new Set(["Desktop", "Documents", "Downloads", "Library", "Movies", "Music", "Pictures"]);
 const MAX_SEND = 1 << 20; // characters of one session.send text
+const BUSY_EDIT = "another ticket_edit of this ticket waits for the user or for its call; edit it again once that one is done";
 // What a delivered session.message's receiving agent gets: the text fenced, with no fence marker left inside it or in
 // the title and workspace (those also lose quotes, line breaks and >), so it can neither close the fence nor fake a frame.
 const unfence = (s: string) => s.replace(/<(\/?duckdock-message)/gi, "‹$1");
@@ -125,6 +128,7 @@ interface Live {
   turn: number;
   startTaken: boolean;
   asks: Map<string, Question[] | null>; // pending approval_request (null) and question ids of the current adapter
+  edits?: Set<string>; // those of them that are ticket_edit's: never granted "always"
   // Events still being handled, in order: a turn's end (its checkpoint and diff) and whatever came after it.
   // Cleared once done; a send waits for it, so its turn starts after the last one ended.
   ending?: Promise<void>;
@@ -184,7 +188,7 @@ const slugOf = (t: string) => t.normalize("NFKD").replace(/[\u0300-\u036f]/g, ""
 // usage: a running agent's rate-limit update; not logged, the server merges it into agent.usage.
 export function createSessions(db: Db, home: string, factory: (a: AgentKind) => AdapterFactory, event: (e: SessionEvent) => void, notify: Broadcast, settings: Settings, scripts: Scripts, blobs: Blobs,
   usage: (agent: AgentKind, e: Extract<AdapterEvent, { type: "usage" }>) => void = () => {},
-  mcp?: { spec(session: string, write: boolean): AdapterStart["mcp"]; drop(session: string): void; who(token: unknown): string | undefined }) {
+  mcp?: { spec(session: string, write: boolean): AdapterStart["mcp"]; drop(session: string): void; who(token: unknown): string | undefined; before?(session: string, input: unknown, ask: string): Promise<TicketBefore | "busy" | null>; decided?(session: string, ask: string, allow: boolean): void }) {
   const lives = new Map<string, Live>();
   const images = createImages(home);
   let askingOf: (id: string) => Session["asking"] = () => undefined; // the factory's (onAsking): a builder chat's open factory_ask
@@ -350,6 +354,19 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     if (!l) return;
     l.last = Date.now();
     const run = () => (db.has(id) ? handle(id, l, e) : undefined);
+    // A ticket_edit's question waits for its ticket's read (trackers.ts before), the events after it queued behind. It
+    // offers no "always": every edit is asked, so each call is its open question's (trackers.ts).
+    if (e.type === "approval_request" && mcp?.before && TICKET_EDIT.test(e.tool)) {
+      const read = mcp.before.bind(mcp), { always: _, ...ask } = e;
+      (l.edits ??= new Set()).add(e.id);
+      return track(l, id, (l.ending ?? Promise.resolve()).then(() => read(id, e.input, e.id).catch(() => null)).then((before) => {
+        if (!db.has(id)) return;
+        if (before !== "busy") return handle(id, l, before ? { ...ask, before } : ask);
+        // another edit of that ticket is open here: its call must be the one that comes, so this one is refused unasked
+        void l.adapter?.then((a) => a.approve(e.id, "deny", BUSY_EDIT));
+        append(id, { type: "error", message: `ticket_edit refused: ${BUSY_EDIT}` });
+      }));
+    }
     if (l.ending) track(l, id, l.ending.then(run));
     else {
       const r = run();
@@ -2060,10 +2077,12 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       // Pending requests die with their adapter (stop, exit, hostd restart).
       if (!l?.adapter || l.asks.get(p.id) !== null) throw new Error(`no pending approval ${p.id} in session ${p.session}`);
       l.asks.delete(p.id);
-      append(p.session, { type: "approval_resolved", id: p.id, decision: p.decision });
+      const edit = !!l.edits?.delete(p.id), decision = edit && p.decision === "always" ? "allow" : p.decision; // an edit: this one only
+      append(p.session, { type: "approval_resolved", id: p.id, decision });
+      mcp?.decided?.(p.session, p.id, decision === "allow");
       if (p.message) append(p.session, { type: "user", text: p.message });
       setStatus(p.session, l.asks.size ? "needs-approval" : "working"); // others still wait
-      (await l.adapter).approve(p.id, p.decision, p.message);
+      (await l.adapter).approve(p.id, decision, p.message);
       return {};
     },
 

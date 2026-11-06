@@ -284,3 +284,71 @@ test("a factory chat reads tickets but never writes: no one approves its calls",
   expect(asked.map((a) => a.p.op)).toEqual(["get"]);
   t.closed("a");
 });
+
+test("edit: the ticket read for its question goes with the edit once, as was; an agent's own was never does", async () => {
+  const { t, asked } = unit();
+  t.offer({ on: true }, "a");
+  const token = t.spec("s1", true)!.env.DUCKDOCK_MCP_TOKEN!;
+  const before = t.before("s1", { body: "new" }, "q1"); // no key: the branch's
+  expect(asked[0]!.p).toMatchObject({ op: "get", args: { key: "ENG-7" } });
+  t.answer({ id: asked[0]!.p.id, result: { ticket: { title: "Fix" }, body: "old" } }, "a");
+  expect(await before).toEqual({ key: "ENG-7", title: "Fix", body: "old" });
+  t.decided("s1", "q1", true);
+  const edit = (args: object) => {
+    const r = t.call({ token, op: "edit", args: args as never });
+    t.answer({ id: asked.at(-1)!.p.id, result: {} }, "a");
+    return r.then(() => asked.at(-1)!.p.args);
+  };
+  expect(await edit({ key: "eng-7", body: "new", was: { title: "x", body: "x" } })).toEqual({ key: "eng-7", origin: "git@github.com:acme/web.git", body: "new", was: { title: "Fix", body: "old" } });
+  expect(await edit({ title: "T", was: { title: "x", body: "x" } })).toEqual({ key: "ENG-7", origin: "git@github.com:acme/web.git", title: "T" }); // used up
+  const failed = t.before("s1", { key: "ENG-9" }, "q2");
+  t.answer({ id: asked.at(-1)!.p.id, error: "linear: no issue ENG-9" }, "a");
+  expect(await failed).toBeNull();
+});
+
+// A Linear stand-in whose description changes when the test says, counting writes.
+function linearRig() {
+  const r = { body: "old", writes: 0 };
+  const fetch = async (_u: string, init?: RequestInit) => {
+    const b = JSON.parse(String(init?.body));
+    if (b.query.includes("issueUpdate")) return (r.writes++, (r.body = b.variables.input.description), Response.json({ data: { issueUpdate: { success: true } } }));
+    if (b.query.includes("description")) return Response.json({ data: { issue: { identifier: "ENG-7", title: "Fix", url: "u", updatedAt: "", state: { name: "Todo", type: "unstarted" }, description: r.body, comments: { nodes: [] }, labels: { nodes: [] } } } });
+    return Response.json({ data: { issue: { id: "uuid-7" } } });
+  };
+  const { t } = unit({ synced: { linear: { apiKey: "k" } }, fetch });
+  return { r, t, token: t.spec("s1", true)!.env.DUCKDOCK_MCP_TOKEN! };
+}
+
+test("edit: allowed after the tracker changed, it refuses and writes nothing; a second question while one is open is refused unasked", async () => {
+  const { r, t, token } = linearRig();
+  expect(await t.before("s1", { body: "same" }, "A")).toMatchObject({ body: "old" });
+  r.body = "external change";
+  expect(await t.before("s1", { body: "same" }, "B")).toBe("busy"); // A's call must be the one that comes
+  t.decided("s1", "B", true); // never asked: nothing
+  t.decided("s1", "A", true);
+  await expect(t.call({ token, op: "edit", args: { body: "same" } })).rejects.toThrow("ENG-7 changed in the tracker since");
+  expect([r.writes, r.body]).toEqual([0, "external change"]);
+  expect(await t.before("s1", { body: "same" }, "C")).toMatchObject({ body: "external change" }); // A's call done: asked anew
+  t.decided("s1", "C", true);
+  await t.call({ token, op: "edit", args: { body: "same" } });
+  expect([r.writes, r.body]).toEqual([1, "same"]);
+});
+
+test("edit: a denied question, or a turn's end, closes it; another ticket is its own question", async () => {
+  const { r, t, token } = linearRig();
+  await t.before("s1", { body: "x" }, "A");
+  expect(await t.before("s1", { key: "ENG-8", body: "x" }, "B")).not.toBe("busy");
+  t.decided("s1", "A", false);
+  expect(await t.before("s1", { body: "x" }, "C")).not.toBe("busy");
+  t.decided("s1", "C", true);
+  t.settled("s1"); // its call never came
+  r.body = "later";
+  expect(await t.before("s1", { body: "y" }, "D")).toMatchObject({ body: "later" });
+  await expect(t.call({ token, op: "edit", args: { body: "y" } })).rejects.toThrow("another ticket_edit of ENG-7 is open"); // D not answered yet
+  t.decided("s1", "D", true);
+  await expect(t.call({ token, op: "edit", args: { body: "x" } })).rejects.toThrow("another ticket_edit of ENG-7 is open"); // not D's edit
+  await t.call({ token, op: "edit", args: { body: "y" } });
+  expect([r.writes, r.body]).toEqual([1, "y"]);
+  await t.call({ token, op: "edit", args: { body: "z" } }); // none open: unasked, unchecked
+  expect(r.writes).toBe(2);
+});

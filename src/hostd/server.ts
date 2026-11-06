@@ -271,7 +271,7 @@ export async function startServer(
     remote?.event(e);
     line?.onEvent(e);
     review?.onEvent(e);
-    if (e.type === "turn_end") void trackers.todos(e.session);
+    if (e.type === "turn_end") (trackers.settled(e.session), void trackers.todos(e.session));
   };
   const blobs = createBlobs(tmp);
   const trackers = createTrackers<Sock>({

@@ -172,6 +172,7 @@ export const mockTickets = (): Tickets => ({
   test: async () => ({ user: "Me (mock)" }),
   comment: async () => ({ id: "mock" }),
   link: async () => ({}),
+  edit: async () => ({}),
   release: async (_key: string, version: string) => ({ version }),
   move: async (_key: string, to: "started" | "done") => ({ state: to === "done" ? "Done" : "In Progress" }),
   statuses: async () => MOCK_STATUSES,

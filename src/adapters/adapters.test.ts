@@ -536,6 +536,11 @@ test("opencode always: kept by the adapter, which answers matching asks once; ne
   expect(first.reqs.filter((r) => r.method === "PATCH")).toEqual([]);
 });
 
+test("opencode ticket_edit: its ask carries the call's arguments, for hostd's read and the diff", async () => {
+  const { log } = await fakeOpencode("ask", "edit");
+  expect(log.find((e) => e.type === "approval_request")).toMatchObject({ id: "per_ed", tool: "duckdock_ticket_edit", input: { key: "DD-74", title: "New", body: "Kind: code" } });
+});
+
 test("opencode never: rejected, and so is a later ask the same patterns cover, unasked", async () => {
   const { log, reqs } = await fakeOpencode("ask", "twice", { decide: "never" });
   expect(log.filter((e) => e.type === "approval_request").map((e) => e.id)).toEqual(["per_a"]); // echo b matches echo *

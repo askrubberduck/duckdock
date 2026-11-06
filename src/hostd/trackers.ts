@@ -2,7 +2,7 @@
 // hostd serves it with the trackers a client synced here, else relays it as tracker.ask to the last client that
 // offered (it holds the tokens). Tokens of trackers never pass through here in relay mode, and never leave in sync mode.
 import { randomBytes, randomUUID } from "node:crypto";
-import { TRACKER_OPS, TRACKER_WRITES, type AdapterStart, type Params, type Session, type TicketDraft, type TodoItem, type TrackerArgs } from "../protocol.ts";
+import { TRACKER_OPS, TRACKER_WRITES, type AdapterStart, type Params, type Session, type TicketBefore, type TicketDraft, type TodoItem, type TrackerArgs } from "../protocol.ts";
 import { createTickets, keyOf, runOp, type TicketList, type TicketView } from "../tickets.ts";
 import { self } from "./bridge.ts";
 import type { TodoNotes } from "./db.ts";
@@ -56,8 +56,17 @@ export function createTrackers<S>(o: {
       o.ask(to, { id: ask, op, args, trusted });
     });
   };
+  // A chat's open ticket_edit question on a ticket, by "<session>\0<key>": its approval (ask), the edit it asked about
+  // (title, body as the agent gave them), the ticket as it showed it (was, once read), allowed once the user said so.
+  // One at a time: another asked meanwhile is refused (before), so the call that comes is that question's; a turn's end
+  // closes them (settled), its calls all made.
+  type Open = { ask: string; title?: unknown; body?: unknown; was?: { title: string; body: string }; allowed?: true };
+  const open = new Map<string, Open>();
+  const seenKey = (session: string, key: unknown) => `${session}\0${String(key).toUpperCase()}`;
+  const settled = (session: string) => { for (const k of open.keys()) if (k.startsWith(`${session}\0`)) open.delete(k); };
   const drop = (session: string) => {
     for (const [t, s] of tokens) if (s === session) tokens.delete(t);
+    settled(session);
   };
   const mirrors = new Map<string, Promise<void>>(); // workspace -> its last todos send
 
@@ -107,9 +116,43 @@ export function createTrackers<S>(o: {
       if (p.op !== "search" && p.op !== "create" && !key) throw new Error("no ticket key given, and the workspace branch names none");
       const origin = o.origin(s.workspace.projectId);
       const args: TrackerArgs = { ...(key && { key }), ...(origin && { origin }), ...(a.query !== undefined && { query: a.query }), ...(a.text !== undefined && { text: a.text }), ...(a.state !== undefined && { state: a.state }), ...(a.items !== undefined && { items: a.items }),
-        ...(a.blockedBy !== undefined && { blockedBy: a.blockedBy }), ...(a.relates !== undefined && { relates: a.relates }), ...(a.unlink !== undefined && { unlink: a.unlink }) };
-      return run(p.op, args, trusted);
+        ...(a.blockedBy !== undefined && { blockedBy: a.blockedBy }), ...(a.relates !== undefined && { relates: a.relates }), ...(a.unlink !== undefined && { unlink: a.unlink }),
+        ...(p.op === "edit" && { ...(a.title !== undefined && { title: a.title }), ...(a.body !== undefined && { body: a.body }) }) };
+      // An edit the user was asked about checks the ticket as its question showed it (before), once; never the agent's was.
+      // Unasked (a bypass chat's), nothing to hold it to.
+      const k = seenKey(id, key), q = p.op === "edit" ? open.get(k) : undefined;
+      if (!q) return run(p.op, args, trusted); // unasked (a bypass chat's): nothing to hold it to
+      // a call that is not the open question's (one some grant let through unasked): not while that question is open
+      if (!q.allowed || q.title !== a.title || q.body !== a.body) throw new Error(`another ticket_edit of ${key} is open in this chat: edit it once that one is done`);
+      open.delete(k); // its call: the question is done, whatever the tracker says
+      return run(p.op, q.was ? { ...args, was: q.was } : args, trusted);
     },
+    // A chat's ticket_edit asking the user (sessions.ts): its ticket read now, kept for the edit's check and shown in the
+    // question. null: no tracker, no key, or the read failed (the question shows the edit alone). busy: another question
+    // on that ticket is open in this chat, so this one is refused unasked.
+    async before(session: string, input: unknown, ask: string): Promise<TicketBefore | "busy" | null> {
+      const s = o.session(session), a = (input && typeof input === "object" ? input : {}) as TrackerArgs;
+      const key = s && (typeof a.key === "string" ? a.key.toUpperCase() : keyOf(s.workspace.branch));
+      const origin = s && o.origin(s.workspace.projectId);
+      if (!s || !key || (!synced() && !offering.size)) return null;
+      const k = seenKey(session, key);
+      if (open.has(k)) return "busy";
+      const q: Open = { ask, title: a.title, body: a.body };
+      open.set(k, q); // held while it reads
+      const v = (await run("get", { key, ...(origin && { origin }) }, o.settings.trusted(s.workspace.projectId)).catch(() => null)) as TicketView | null;
+      if (!v) return open.get(k) === q && open.delete(k), null;
+      q.was = { title: v.ticket.title, body: v.body };
+      return { key, title: v.ticket.title, body: v.body };
+    },
+    // The user answered a chat's approval (sessions.ts): an allowed ticket_edit question waits for its call, a denied one
+    // is closed.
+    decided(session: string, ask: string, allow: boolean) {
+      for (const [k, q] of open) if (k.startsWith(`${session}\0`) && q.ask === ask) {
+        if (allow) q.allowed = true;
+        else open.delete(k);
+      }
+    },
+    settled, // the chat's turn ended
     // The factory line's own move (factory.ts), no chat's: a write, so a trusted project's only, like an agent's.
     // Only the repo's mapped tracker (mapped); not trusted, or no tracker known here (none synced, no client offering): null.
     // ponytail: in relay mode a move made while no client is connected is skipped, not retried; sync mode has none.

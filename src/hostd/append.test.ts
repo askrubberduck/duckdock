@@ -10,20 +10,20 @@ import { createSettings } from "./settings.ts";
 // What an agent's events become in hostd: a chat whose adapter is the test, its emit at hand.
 const dirs: string[] = [];
 afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
-async function chat(secrets: Record<string, string>) {
+async function chat(secrets: Record<string, string>, mcp?: Parameters<typeof createSessions>[9]) {
   const home = mkdtempSync(join(tmpdir(), "dd-append-")), dir = mkdtempSync(join(tmpdir(), "dd-append-ws-"));
   dirs.push(home, dir);
-  const db = openDb(home), live: SessionEvent[] = [];
+  const db = openDb(home), live: SessionEvent[] = [], approved: unknown[] = [];
   const settings = createSettings(db, home, () => {});
   for (const [name, value] of Object.entries(secrets)) settings.secretSet({ name, value });
   db.insertProject({ id: "p", path: dir, name: "p", git: false, createdAt: Date.now() });
   db.insertWorkspace({ id: "w", projectId: "p", repoPath: dir, dir, mode: "folder", name: "w", branch: null, baseBranch: null }, false);
   let opts!: AdapterStart;
-  const sessions = createSessions(db, home, () => async (o) => ((opts = o), { send() {}, stop: async () => {} }) as any, (e) => live.push(e), () => {}, settings, { withRuns: (w: unknown) => w } as any, {} as any);
+  const sessions = createSessions(db, home, () => async (o) => ((opts = o), { send() {}, approve: (...a: unknown[]) => void approved.push(a), stop: async () => {} }) as any, (e) => live.push(e), () => {}, settings, { withRuns: (w: unknown) => w } as any, {} as any, undefined, mcp);
   const s = await sessions.create({ workspace: "w", agent: "opencode", permission: "ask" });
   await sessions.send({ session: s.id, text: "go" });
   const events = () => ({ stored: db.events(s.id, 0), read: sessions.events({ session: s.id, since: 0 }) as SessionEvent[], live });
-  return { opts, settings, events, close: async () => (await sessions.stopAll(), db.close()) };
+  return { opts, settings, events, approved, approve: (id: string, decision: "allow" | "deny" | "always") => sessions.approve({ session: s.id, id, decision }), close: async () => (await sessions.stopAll(), db.close()) };
 }
 
 test("a multi-line secret's line as a tool or approval input key is redacted; the protocol's own keys never are", async () => {
@@ -103,6 +103,48 @@ test("a 16 MiB tool output is redacted only as far as it is kept, in bounded mem
     expect([e.output.length, e.output.includes("0123"), e.output.endsWith("…")]).toEqual([4001, false, true]);
     expect(grew).toBeLessThan(64); // was 338 MiB redacting it all
     expect(ms).toBeLessThan(150); // was 174 ms
+  } finally {
+    await c.close();
+  }
+});
+
+test("a ticket_edit's approval waits for its ticket's read and carries it (before); the events after it stay after; a failed read asks without", async () => {
+  const reads: unknown[] = [], decided: unknown[] = [];
+  let fail = false;
+  const c = await chat({}, { spec: () => undefined, drop() {}, who: () => undefined, decided: (...a) => void decided.push(a), before: async (_s, input, ask) => {
+    reads.push([input, ask]);
+    await Bun.sleep(20);
+    if (fail) throw new Error("jira: 503");
+    if ((input as { body?: string }).body === "busy") return "busy";
+    return { key: "DD-74", title: "Old", body: "old" };
+  } });
+  try {
+    c.opts.emit({ type: "approval_request", id: "a", tool: "mcp__duckdock__ticket_edit", input: { key: "DD-74", body: "new" }, always: "duckdock's ticket_edit for the rest of this chat" });
+    c.opts.emit({ type: "assistant_text", text: "after" });
+    const until = async (n: number) => { for (let i = 0; i < 200 && c.events().stored.filter((e) => e.type === "approval_request").length < n; i++) await Bun.sleep(5); };
+    await until(1);
+    await Bun.sleep(20);
+    const es = c.events().stored.filter((e) => e.type === "approval_request" || e.type === "assistant_text");
+    expect(es.map((e) => e.type)).toEqual(["approval_request", "assistant_text"]);
+    expect(es[0]).toMatchObject({ tool: "mcp__duckdock__ticket_edit", before: { key: "DD-74", title: "Old", body: "old" } });
+    expect(es[0]).not.toHaveProperty("always"); // every edit is asked: no wider grant offered
+    expect(reads).toEqual([[{ key: "DD-74", body: "new" }, "a"]]);
+    await c.approve("a", "always"); // a client sending it anyway: this one only
+    expect(decided).toEqual([[expect.any(String), "a", true]]); // its call may now run on that read
+    expect(c.approved.at(-1)).toEqual(["a", "allow", undefined]);
+    expect(c.events().stored.findLast((e) => e.type === "approval_resolved")).toMatchObject({ id: "a", decision: "allow" });
+    fail = true;
+    c.opts.emit({ type: "approval_request", id: "b", tool: "duckdock.ticket_edit", input: { body: "x" } });
+    await until(2);
+    expect(c.events().stored.findLast((e) => e.type === "approval_request")).not.toHaveProperty("before");
+    c.opts.emit({ type: "approval_request", id: "c", tool: "write", input: {} }); // any other ask: no read
+    await until(3);
+    expect(reads).toHaveLength(2);
+    fail = false;
+    c.opts.emit({ type: "approval_request", id: "d", tool: "mcp__duckdock__ticket_edit", input: { body: "busy" } }); // another open on that ticket
+    for (let i = 0; i < 200 && !c.events().stored.some((e) => e.type === "error" && /ticket_edit refused/.test(e.message)); i++) await Bun.sleep(5);
+    expect(c.events().stored.some((e) => e.type === "approval_request" && e.id === "d")).toBe(false); // never asked
+    expect(c.events().stored.findLast((e) => e.type === "error")).toMatchObject({ message: expect.stringContaining("another ticket_edit of this ticket waits") });
   } finally {
     await c.close();
   }

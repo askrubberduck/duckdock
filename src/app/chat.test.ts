@@ -5,7 +5,7 @@ import { fmtDuration, state } from "../client/store.ts";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { ApprovalStrip, Chat, clock, OpenEvent, Deliver, collapse, duration, groupTurns, Omitted, retryOf, runningTool, type Tool } from "./chat.tsx";
-import { askChanges, askNetwork } from "../client/tools.ts";
+import { askChanges, askNetwork, ticketEditOf } from "../client/tools.ts";
 import { fmtTime } from "../client/look.ts";
 
 afterEach(() => setLang("en"));
@@ -222,6 +222,22 @@ test("approval diffs: each codex change, input.diff as a fallback, claude's Edit
   expect(askChanges("Edit", { changes: [{ path: "x.ts" }], diff }).map((c) => [c.path, c.add, c.del])).toEqual([["x.ts", 1, 1]]);
   expect(askChanges("Edit", { file_path: "y.ts", old_string: "a", new_string: "b" }).map((c) => [c.path, c.add, c.del])).toEqual([["y.ts", 1, 1]]);
   expect(askChanges("Bash", { command: "ls" })).toEqual([]);
+});
+
+test("a ticket_edit's approval: the question, the title before and after, the description's diff with unchanged ends folded", () => {
+  const body = Array.from({ length: 20 }, (_, i) => `line ${i + 1}`).join("\n");
+  const ask = { type: "approval_request", id: "a", tool: "mcp__duckdock__ticket_edit", input: { title: "New", body: `Kind: code\n${body}` }, before: { key: "DD-74", title: "Old", body }, session: "s", seq: 1, ts: 0 } as const;
+  const html = renderToString(createElement(ApprovalStrip, { ask, approve: () => {} }));
+  for (const s of ["Edit this ticket?", "Title: Old → New", "DD-74 description · +1 −0", "Kind: code", "line 3", "… 17 unchanged lines"]) expect(html).toContain(s);
+  expect(html).not.toContain("line 4<"); // past the context: folded
+  const same = renderToString(createElement(ApprovalStrip, { ask: { ...ask, input: { body } }, approve: () => {} }));
+  expect(same).toContain("DD-74: no change to its title or description");
+  expect(renderToString(createElement(ApprovalStrip, { ask: { ...ask, before: undefined }, approve: () => {} }))).toContain("&quot;title&quot;: &quot;New&quot;"); // no read: its input
+  // changed at both ends of 100 lines: the 98 between fold to their first and last 3 and a count
+  const long = Array.from({ length: 100 }, (_, i) => `row ${i + 1}`), ends = [`ROW 1`, ...long.slice(1, 99), `ROW 100`].join("\n");
+  const ed = ticketEditOf({ tool: "mcp__duckdock__ticket_edit", input: { body: ends }, before: { key: "DD-74", title: "T", body: long.join("\n") } })!;
+  expect(ed.body!.lines.map((l) => `${l.k}${l.s}`)).toEqual(["-row 1", "+ROW 1", " row 2", " row 3", " row 4", " … 92 unchanged lines", " row 97", " row 98", " row 99", "-row 100", "+ROW 100"]);
+  expect([ed.body!.add, ed.body!.del, ed.folded]).toEqual([2, 2, 0]);
 });
 
 test("codex approval extras: a rename shows both paths, a network ask its URL", () => {

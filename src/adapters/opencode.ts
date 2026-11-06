@@ -71,7 +71,7 @@ export interface OpencodeState {
   seen: Set<string>; // tool call ids / text parts already emitted
   tools: Map<string, string>; // tool call id -> tool name (session.tool.input.started)
   todos?: Map<string, unknown>; // todowrite call id -> its todos, applied once it succeeds
-  inputs?: Map<string, any>; // edit/write/apply_patch call id -> its input, for its diff when the result has none
+  inputs?: Map<string, any>; // edit/write/apply_patch call id -> its input, for its diff when the result has none; ticket_edit's for its ask
   cost: number; // this turn
   by: Map<string, { tokens: TokenCounts; cost: number }>; // this turn's, per model of each billed step and compaction
   busy: boolean;
@@ -132,7 +132,7 @@ export function mapOpencodeEvent(ev: any, st: OpencodeState): AdapterEvent[] {
       const name = st.tools.get(d.id) ?? "tool";
       if (name === "todowrite") (st.todos ??= new Map()).set(d.id, d.input?.todos);
       const kind = kindOf(name), path = d.input?.filePath ?? d.input?.path; // filePath before 2.2
-      if (kind === "edit") (st.inputs ??= new Map()).set(d.id, d.input);
+      if (kind === "edit" || name === "duckdock_ticket_edit") (st.inputs ??= new Map()).set(d.id, d.input);
       return [{ type: "tool_call", id: d.id, name, input: d.input, kind, ...(typeof path === "string" && path && { locations: [{ path }] }) }];
     }
     // once per call: a re-sent end must not read as a second result
@@ -436,7 +436,9 @@ async function start(opts: AdapterStart): Promise<Adapter> {
       pending.set(q.id, q);
       const save: string[] = q.save?.length ? q.save : q.resources ?? [];
       const always = save.length ? `${q.action} matching ${save.join(", ")} until this chat's agent stops` : undefined;
-      return opts.emit({ type: "approval_request", id: q.id, tool: q.action, input: { patterns: q.resources, metadata: q.metadata }, ...(always && { always }) }); // whole: hostd fits it (fitAsk)
+      // duckdock's ticket_edit: its call's own arguments (the permission carries none), for hostd's read and the diff
+      const args = q.action === "duckdock_ticket_edit" ? st.inputs?.get(q.source?.id) : undefined;
+      return opts.emit({ type: "approval_request", id: q.id, tool: q.action, input: args ?? { patterns: q.resources, metadata: q.metadata }, ...(always && { always }) }); // whole: hostd fits it (fitAsk)
     }
     for (const e of mapOpencodeEvent(ev, st)) {
       opts.emit(e);

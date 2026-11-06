@@ -535,3 +535,58 @@ test("criteria: an intro line before the list, a bold label; fenced code is no c
   expect([kindOfBody(fenced), acceptanceOf(fenced)]).toEqual(["code", ["real"]]);
   expect([kindOfBody("```\nKind: code\n```"), acceptanceOf("~~~\n## Acceptance criteria\n- x\n~~~")]).toEqual([undefined, []]);
 });
+
+const EDITED = "Kind: code\n\nWhen a PR opens, the item moves to pr.\n\n## Acceptance criteria\n- a moved head starts a new inspection\n- a hostd test covers it";
+
+test("edit, Linear: issueUpdate on the issue's id with title and description; one of them alone sends only it", async () => {
+  let desc = "old", title = "Old";
+  const { f, calls } = fake((_u, b) => {
+    if (b.query.includes("issueUpdate")) {
+      ({ title = title, description: desc = desc } = b.variables.input);
+      return { data: { issueUpdate: { success: true } } };
+    }
+    if (b.query.includes("description")) return { data: { issue: { ...LIN_NODE, title, description: desc, comments: { nodes: [] } } } };
+    return { data: { issue: { id: "uuid-1" } } };
+  });
+  const t = createTickets(() => ({ linear: cfg.linear }), f);
+  expect(await runOp(t, "edit", { key: "eng-1", title: " New ", body: EDITED })).toEqual({});
+  expect(calls.at(-1)!.body).toMatchObject({ variables: { id: "uuid-1", input: { title: "New", description: EDITED } } });
+  const v = await t.view("ENG-1");
+  expect([v.ticket.title, kindOfBody(v.body), acceptanceOf(v.body)]).toEqual(["New", "code", ["a moved head starts a new inspection", "a hostd test covers it"]]);
+  await runOp(t, "edit", { key: "ENG-1", body: "x" });
+  expect(calls.at(-1)!.body.variables.input).toEqual({ description: "x" });
+});
+
+test("edit, Jira: PUT the issue's summary and its description as ADF; read back, Kind and criteria parse", async () => {
+  let fields: any = { ...JIRA_ISSUE.fields, description: adfOf("old") };
+  const { f, calls } = fake((u, b) => {
+    if (b) return (fields = { ...fields, ...b.fields }), null; // the PUT (Jira answers 204)
+    return u.includes("/search/jql") ? { issues: [] } : { key: "API-7", fields };
+  });
+  const t = createTickets(() => ({ jira: cfg.jira }), f);
+  await runOp(t, "edit", { key: "API-7", title: "Paginate by cursor", body: EDITED });
+  const put = calls.find((c) => c.body)!;
+  expect(put.url).toBe("https://acme.atlassian.net/rest/api/3/issue/API-7");
+  expect(put.body).toEqual({ fields: { summary: "Paginate by cursor", description: adfOf(EDITED) } });
+  const v = await t.view("API-7");
+  expect([v.ticket.title, v.body, kindOfBody(v.body), acceptanceOf(v.body).length]).toEqual(["Paginate by cursor", EDITED, "code", 2]);
+  await runOp(t, "edit", { key: "API-7", title: "T" });
+  expect(calls.at(-1)!.body).toEqual({ fields: { summary: "T" } });
+});
+
+test("edit: the ticket changed in the tracker since its question refuses and writes nothing; unchanged, it writes", async () => {
+  const { f, calls } = fake((u, b) => (b ? null : u.includes("/search/jql") ? { issues: [] } : { key: "API-7", fields: { ...JIRA_ISSUE.fields, description: adfOf("now") } }));
+  const t = createTickets(() => ({ jira: cfg.jira }), f);
+  await expect(runOp(t, "edit", { key: "API-7", body: "mine", was: { title: "Paginate", body: "then" } })).rejects.toThrow("API-7 changed in the tracker since the question was asked");
+  await expect(runOp(t, "edit", { key: "API-7", body: "mine", was: { title: "Paginate?", body: "now" } })).rejects.toThrow("changed in the tracker since");
+  expect(calls.some((c) => c.body)).toBe(false);
+  await runOp(t, "edit", { key: "API-7", body: "mine", was: { title: "Paginate", body: "now" } });
+  expect(calls.at(-1)!.body).toEqual({ fields: { description: adfOf("mine") } });
+});
+
+test("runOp edit checks title and body", async () => {
+  const t = createTickets(() => ({}), fake(() => ({})).f);
+  await expect(runOp(t, "edit", { key: "ENG-1" })).rejects.toThrow("give title, body or both");
+  await expect(runOp(t, "edit", { key: "ENG-1", title: " " })).rejects.toThrow("title must be 1 to 255 characters");
+  await expect(runOp(t, "edit", { key: "ENG-1", body: "x".repeat(30_001) })).rejects.toThrow("body must be up to 30000 characters");
+});

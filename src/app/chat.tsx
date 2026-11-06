@@ -5,7 +5,7 @@ import { createContext, Fragment, type KeyboardEvent, type ReactNode, useContext
 import { fmtDuration, hasOlder as olderOf, isAgentTool, loadOlder as loadOlderOf, outputOf, pinned, received, report, see, state, summary, type Key } from "../client/store.ts";
 import { useCleared } from "../client/cleared.ts";
 import { agentNow, agentUses, agentWho, exitCode, lastTodos, liveLines, nowStep, omittedOf, runEnd, type StepKind, stepOf, thinkStep, TODO_GLYPH, todoCount, todoIds, withWho } from "../client/steps.ts";
-import { approvalQuestion, askChanges, askNetwork, askWhat, type Change, changeAt, disputeCallOf, factoryOf, isSendCall, lineAskOf, lineCall, lineReplyOf, type PlanAct, planHead, planOf, readLines, toolLabel, verdictCallOf } from "../client/tools.ts";
+import { approvalQuestion, askChanges, askNetwork, askWhat, type Change, changeAt, disputeCallOf, factoryOf, isSendCall, lineAskOf, lineCall, lineReplyOf, type PlanAct, planHead, planOf, readLines, ticketEditOf, toolLabel, verdictCallOf } from "../client/tools.ts";
 import { CRITERION_LOOK, DISPUTE_GLYPH, FACTORY_LOOK, fmtTime, fullTime, type Role, spent, turnFoot } from "../client/look.ts";
 import { t, tn, usd } from "../i18n/index.ts";
 import { type AgentKind, type ApprovalDecision, type AskOption, type FactoryState, type Review, type ReviewRound, type Session, type SessionEvent, type SessionStatus, type TodoItem } from "../protocol.ts";
@@ -283,7 +283,14 @@ const str = (v: unknown) => (typeof v === "string" && v ? v : undefined);
 // the agent's reason and a wider grant.
 function AskPreview({ ask }: { ask: Ask }) {
   const o = (ask.input && typeof ask.input === "object" ? ask.input : {}) as Record<string, unknown>;
-  const chs = askChanges(ask.tool, ask.input), what = askWhat(ask.input);
+  const chs = askChanges(ask.tool, ask.input), what = askWhat(ask.input), ed = ticketEditOf(ask);
+  if (ed) return ( // a ticket_edit: its title before and after, its description's diff
+    <>
+      {ed.title !== undefined && <div className="small">{t("ap.ticketTitle", { was: ed.was, now: ed.title })}</div>}
+      {ed.body && <><div className="ask-path mono small">{`${ed.body.path} · +${ed.body.add} −${ed.body.del}`}</div><DiffLines ch={ed.body} />{ed.folded > 0 && <div className="dim small">{tn("ap.ticketFolded", ed.folded)}</div>}</>}
+      {ed.title === undefined && !ed.body && <div className="ask-grant small">{t("ap.ticketSame", { key: ed.key })}</div>}
+    </>
+  );
   return (
     <>
       {chs.length ? chs.map((ch, i) => <Fragment key={i}>{ch.path && <div className="ask-path mono small">{ch.path}</div>}{ch.lines.length ? <DiffLines ch={ch} /> : <div className="ask-grant small">{t("ap.noDiff")}</div>}</Fragment>) : <pre className="log ask-what">{what}</pre>}

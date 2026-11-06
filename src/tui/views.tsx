@@ -1,12 +1,12 @@
 import { getLinkId, MouseButton, TargetChannel, type MouseEvent, type OptimizedBuffer, type SyntaxStyle } from "@opentui/core";
 import { useRenderer, type BoxProps } from "@opentui/react";
 import { memo, useEffect, useRef, useState, type ReactNode } from "react";
-import { VERSION, type AskOption, type FactoryState, type Project, type PullRequest, type Question, type Review, type ReviewRound, type Session, type SessionEvent, type SessionStatus, type SettingsView, type Workspace, type WorkspaceStatus } from "../protocol.ts";
+import { VERSION, type AskOption, type FactoryState, type Project, type PullRequest, type Question, type Review, type ReviewRound, type Session, type SessionEvent, type SessionStatus, type SettingsView, type TicketBefore, type Workspace, type WorkspaceStatus } from "../protocol.ts";
 import { prOf, stackOf } from "../client/prs.ts";
 import { CRITERION_LOOK, DISPUTE_GLYPH, FACTORY_LOOK, hostLook, MARK_LOOK, prRole, turnFoot } from "../client/look.ts";
 import { ago, byActivity, chatMark, checkOf, checkTitle, fmtDuration, fuzzy, imgExt, isAgentTool, isUnread, kb, key, marksOf, report, setupText, state, summary, wsActive, wsLabel, type Key, type Mark } from "../client/store.ts";
 import { agentNow, agentUses, agentWho, exitCode, lastTodos, liveLines, nowStep, omittedOf, runEnd, stepOf, thinkStep, TODO_GLYPH, todoCount, todoIds, withWho, type StepKind } from "../client/steps.ts";
-import { approvalQuestion, askChanges, askNetwork, askWhat, changeAt, disputeCallOf, factoryOf, isSendCall, lineAskOf, lineReplyOf, planHead, planOf, readLines, toolArg, toolLabel, verdictCallOf, type Change } from "../client/tools.ts";
+import { approvalQuestion, askChanges, askNetwork, askWhat, changeAt, disputeCallOf, factoryOf, isSendCall, lineAskOf, lineReplyOf, planHead, planOf, readLines, ticketEditOf, toolArg, toolLabel, verdictCallOf, type Change } from "../client/tools.ts";
 import type { HostState } from "../client/types.ts";
 import { optionLine } from "./lane.ts";
 import type { ChangedFile } from "../client/changes.ts";
@@ -399,8 +399,16 @@ function Diff({ ch, open }: { ch: Change; open: boolean }): React.ReactNode {
 // What a pending approval would do, in full (tools.ts askChanges, askWhat): its file changes as diffs, a command with
 // all its lines, else the input; then cwd, the agent's reason and a wider grant. hidden: characters the adapter cut for
 // transport, which allowing grants too.
-function Asked({ tool, input, hidden }: { tool: string; input: unknown; hidden?: number }) {
-  const o = (input ?? {}) as Record<string, unknown>;
+function Asked({ tool, input, hidden, before }: { tool: string; input: unknown; hidden?: number; before?: TicketBefore }) {
+  const o = (input ?? {}) as Record<string, unknown>, ed = ticketEditOf({ tool, input, before });
+  if (ed) return ( // a ticket_edit: its title before and after, its description's diff
+    <box flexDirection="column" flexShrink={0}>
+      {ed.title !== undefined && <text fg={C.text}>{t("ap.ticketTitle", { was: ed.was, now: ed.title })}</text>}
+      {ed.body && <Diff ch={ed.body} open />}
+      {ed.folded > 0 && <text fg={C.dim}>{tn("ap.ticketFolded", ed.folded)}</text>}
+      {ed.title === undefined && !ed.body && <text fg={C.warn}>{t("ap.ticketSame", { key: ed.key })}</text>}
+    </box>
+  );
   const str = (v: unknown) => (typeof v === "string" && v ? v : undefined);
   const ch = askChanges(tool, input), net = askNetwork(input);
   const note = (s: string | false | undefined) => s ? <text fg={C.dim}>{s}</text> : null;
@@ -460,7 +468,7 @@ export function AskBlock({ head, aside, live, tone, children }: { head: ReactNod
 // A pending approval, in the chat's transcript and wherever else it is answered: its question (tools.ts), then what
 // it would do in full.
 export const Approval = ({ e }: { e: Extract<SessionEvent, { type: "approval_request" }> }) => (
-  <AskBlock head={`${MARK_LOOK.input.glyph} ${approvalQuestion(e.tool)}`} live><Asked tool={e.tool} input={e.input} hidden={e.hidden} /></AskBlock>
+  <AskBlock head={`${MARK_LOOK.input.glyph} ${approvalQuestion(e.tool)}`} live><Asked tool={e.tool} input={e.input} hidden={e.hidden} before={e.before} /></AskBlock>
 );
 // A factory line builder's question (factory_ask), in its chat and in /factory alike, as the agent's questions' block:
 // whom it asks, its text (the agent's: untrusted), then the answer sent or come (an agent's: untrusted). live: still

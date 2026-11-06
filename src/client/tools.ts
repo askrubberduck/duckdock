@@ -1,5 +1,5 @@
 // Claude Code's tool rows: an MCP tool's display name, and a file change's lines; what an approval would do.
-import type { ApprovalDecision, FileDiff, Hunk, Session, SessionEvent } from "../protocol.ts";
+import { TICKET_EDIT, type ApprovalDecision, type FileDiff, type Hunk, type Session, type SessionEvent, type TicketBefore } from "../protocol.ts";
 import { applyPatch, content, hunk, lineOf as hunkLine, unified } from "../diff.ts";
 import { t, tn } from "../i18n/index.ts";
 import { summary } from "./store.ts";
@@ -13,7 +13,7 @@ export const toolLabel = (name: string) => {
 
 // The approval question of duckdock's own dispatcher tools (mcp.ts), in app and TUI alike.
 // Each agent names them its own way: claude mcp__duckdock__x, codex duckdock.x, opencode duckdock_x.
-export const DUCKDOCK_ASK: Record<string, "ap.sessionStart" | "ap.factoryEnqueue"> = Object.fromEntries(([["session_start", "ap.sessionStart"], ["factory_enqueue", "ap.factoryEnqueue"]] as const)
+export const DUCKDOCK_ASK: Record<string, "ap.sessionStart" | "ap.factoryEnqueue" | "ap.ticketEdit"> = Object.fromEntries(([["session_start", "ap.sessionStart"], ["factory_enqueue", "ap.factoryEnqueue"], ["ticket_edit", "ap.ticketEdit"]] as const)
   .flatMap(([n, k]) => [`mcp__duckdock__${n}`, `duckdock.${n}`, `duckdock_${n}`].map((x) => [x, k])));
 // An approval's question, its head in every place it shows (DD-55): the app's card and strip, the TUI's transcript block.
 const QUESTION: Record<string, "ap.bash" | "ap.edit" | "ap.web" | "ap.plan" | (typeof DUCKDOCK_ASK)[string]> = { ...DUCKDOCK_ASK, ExitPlanMode: "ap.plan", Bash: "ap.bash", Write: "ap.edit", Edit: "ap.edit", MultiEdit: "ap.edit", NotebookEdit: "ap.edit", WebFetch: "ap.web", WebSearch: "ap.web" };
@@ -178,6 +178,29 @@ export function askChanges(tool: string, input: unknown): Change[] {
   const ch = str(o.diff) ? changeOf("Edit", { ...o, changes: Array.isArray(o.changes) ? o.changes : [] }, str(o.diff)) : changeOf(tool, input);
   if (ch && !ch.path) ch.path = /^\+\+\+ b\/(.+)$/m.exec(str(o.diff) ?? "")?.[1] ?? ""; // a bare diff names its file in its header
   return ch?.lines.length ? [ch] : [];
+}
+// A ticket_edit's ask with the ticket hostd read for it (approval_request.before): its title before and after when it
+// changes, and its description's change, the unchanged lines at either end folded as an Edit's. None without before
+// (the read failed): the ask shows its input.
+const FOLD = 3; // unchanged lines kept either side of a change, as diff.ts's context
+export function ticketEditOf(a: { tool: string; input: unknown; before?: TicketBefore }) {
+  const b = a.before, o = (a.input ?? {}) as { title?: unknown; body?: unknown };
+  if (!b || !TICKET_EDIT.test(a.tool)) return undefined;
+  const title = typeof o.title === "string" && o.title.trim() !== b.title ? o.title.trim() : undefined;
+  const next = typeof o.body === "string" && o.body !== b.body ? o.body : undefined;
+  const whole = next === undefined ? undefined : diffChange([{ path: t("ap.ticketBody", { key: b.key }), hunks: [hunk(b.body, next, 1)] }]);
+  const folded = whole ? next!.split("\n").length - whole.lines.filter((l) => l.k !== "-").length : 0; // the new lines left out at the ends
+  // An unchanged run inside, past FOLD lines either side, as one line saying how many it folds (no number, no mark).
+  const lines: DiffLine[] = [];
+  for (let i = 0; whole && i < whole.lines.length;) {
+    let j = i;
+    while (j < whole.lines.length && whole.lines[j]!.k === " ") j++;
+    if (j - i > 2 * FOLD + 1) lines.push(...whole.lines.slice(i, i + FOLD), { k: " ", n: 0, s: tn("ap.ticketFolded", j - i - 2 * FOLD) }, ...whole.lines.slice(j - FOLD, j));
+    else lines.push(...whole.lines.slice(i, Math.max(j, i + 1)));
+    i = Math.max(j, i + 1);
+  }
+  const body: Change | undefined = whole && { ...whole, lines, line: undefined, write: false };
+  return { key: b.key, was: b.title, title, body, folded };
 }
 // The request as text when it changes no file: its command, a bare string, its files, else its input as JSON.
 export function askWhat(input: unknown) {
