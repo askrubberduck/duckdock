@@ -29,11 +29,14 @@ test("a ticket's chat shows the pin and the task card first; a chat without a ti
   const client = { tickets: mockTickets(), call: mock.call } as never;
   const local = state.hosts.find((h) => h.name === "local")!, chat = (id: string) => local.sessions.find((s) => s.id === id)!;
   const m = await mount(client, chat("f00e")); // ENG-166's builder (mock)
-  const pin = html(<LanePin pin={m.v.lane!.pin} open={() => {}} />);
+  const pin = html(<LanePin pin={m.v.lane!.pin} mine open={() => {}} />);
   expect(pin).toContain('data-ticket="ENG-166"');
   expect(pin).toContain("needs you: a question to you");
   const feed = laneFeed(m.v.lane!, []);
   expect(all(feed.head).some((e) => e.type === TaskCard)).toBe(true);
+  // a park's needs-you card: in the feed of the chat running the item only; another on its branch has the pin
+  const parked = (mine: boolean) => laneFeed({ ...m.v.lane!, mine, pin: { ...m.v.lane!.pin, need: { k: "resolve", why: "x" } } }, []).cards.some((c) => c.key === "lane-need");
+  expect([parked(true), parked(false)]).toEqual([true, false]);
   m.done();
   const none = await mount(client, chat("b004")); // no branch
   expect(none.v.lane).toBeNull();
