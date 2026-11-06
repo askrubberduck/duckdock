@@ -3,6 +3,7 @@
 import { kindName, locale, t } from "../i18n/index.ts";
 import { blockersOf, checklistOf, critsOf, needOf, pagePips, railOf, reviewLine, runsOf, type Need, type Pip, type Station } from "../client/lane.ts";
 import type { Card } from "../client/work.ts";
+import { hasPr } from "../client/ticket-lane.ts";
 import { spent } from "../client/look.ts";
 import type { AskOption, FactoryItem, FactoryLog, FactoryReview, FactoryWrite } from "../protocol.ts";
 import { writeEditOf, writeText } from "../client/tools.ts";
@@ -25,6 +26,16 @@ export type Line = Seg[];
 // child's item on the line; cost: the card's spend, else its item's.
 export interface LaneData { v: TicketView; c: Pick<Card, "key" | "workspaces" | "prs" | "turns">; i?: FactoryItem; log: FactoryLog[]; kids: (key: string) => FactoryItem | undefined; cost?: number; reviews?: FactoryReview[] }
 export const WIDE = 100;
+
+// The key's item: the latest of every connected host's line (factory.list by host).
+type Lists = { h: string; r: { items: FactoryItem[]; log: FactoryLog[] } }[];
+export const itemOf = (lists: Lists, k: string) => lists.flatMap(({ h, r }) => r.items.filter((i) => i.key === k).map((i) => ({ h, i, log: r.log }))).sort((a, b) => b.i.updatedAt - a.i.updatedAt)[0];
+// The review rounds of the PR of its current run as these lists have it, read again each time (hostd caches them): a
+// new run without a PR has none, never the last run's. A failed read: none.
+export const roundsFor = (lists: Lists, k: string, get: (host: string, p: { project: string; key: string }) => Promise<FactoryReview[]>): Promise<FactoryReview[]> => {
+  const f = itemOf(lists, k);
+  return f && hasPr(f.i, f.log) ? get(f.h, { project: f.i.project, key: k }).catch(() => []) : Promise.resolve([]);
+};
 
 const PIP: Record<Pip, Seg> = { d: ["●", "ok"], c: ["◉", "accent"], x: ["●", "err"], h: ["◐", "accent"], "": ["○", "dim"] };
 const MARK: Record<Station["mark"], Seg> = { d: ["●", "ok"], c: ["◉", "accent"], x: ["●", "err"], h: ["◐", "accent"], f: ["◌", "dim"] }; // f: ahead, dashed
