@@ -135,12 +135,14 @@ export const kindOfBody = (body: string) => /^Kind:[ \t]*(\S+)[ \t]*$/m.exec(unf
 // A blocker's ticket no longer holds its dependent back: done or canceled.
 export const blockerCleared = (t: Pick<Ticket, "category">) => t.category === "done" || t.category === "canceled";
 
-// A ticket's readiness for the factory line (protocol.ts FactoryReadyRow), protected left to hostd: kinds, the
-// project's; onLine: its key's state on the line, "report", or "" (free).
-export function readyRowOf(v: Pick<TicketView, "ticket" | "body" | "comments" | "blockedBy" | "blocks" | "related" | "children">, kinds: string[], onLine: string): FactoryReadyRow {
+// A ticket's readiness for the factory line (protocol.ts FactoryReadyRow), the factory's blocks left to hostd: kinds,
+// the project's; onLine: its key's state on the line, "report", or "" (free); factory: why E8 fails, "" it holds.
+export function readyRowOf(v: Pick<TicketView, "ticket" | "body" | "comments" | "blockedBy" | "blocks" | "related" | "children">, kinds: string[], onLine: string, factory = ""): FactoryReadyRow {
   const n = acceptanceOf(v.body).length, kind = kindOfBody(v.body) ?? null, open = v.ticket.category === "todo" || v.ticket.category === "started";
   const links = (v.blockedBy ?? []).filter((x) => !blockerCleared(x));
   const facts: FactoryFact[] = [
+    { id: "tracker", ok: true, detail: v.ticket.tracker },
+    { id: "factory", ok: !factory, detail: factory },
     { id: "open", ok: open, detail: v.ticket.state || v.ticket.category },
     { id: "criteria", ok: n > 0, detail: String(n) },
     { id: "kind", ok: !!kind && kinds.includes(kind), detail: kind ?? "" },
@@ -148,7 +150,7 @@ export function readyRowOf(v: Pick<TicketView, "ticket" | "body" | "comments" | 
     { id: "line", ok: !onLine, detail: onLine },
     { id: "epic", ok: !v.children?.length, detail: String(v.children?.length ?? 0) },
   ];
-  return { key: v.ticket.key.toUpperCase(), title: v.ticket.title, url: v.ticket.url, kind, brief: draftOf(v), facts, ready: facts.every((f) => f.ok || f.id === "blockers"), protected: [] };
+  return { key: v.ticket.key.toUpperCase(), title: v.ticket.title, url: v.ticket.url, kind, brief: draftOf(v), blocks: [], facts, ready: facts.every((f) => f.ok || f.id === "blockers") };
 }
 
 export function draftOf(v: Pick<TicketView, "ticket" | "body" | "comments" | "blockedBy" | "blocks" | "related">): string {

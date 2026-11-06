@@ -75,3 +75,17 @@ test("a write batch's popup text: each row's box, op, ticket and why; an edit's 
     "[-] 3 move     DD-70\nIts ticket changed in the tracker since the proposal: it can't be applied.\n```\n→ done\n```",
   ]);
 });
+
+test("DD-68: the run's review rounds on the rail, each with its sha, its findings at file:line and the reviewer chat; the release's version", () => {
+  const at = log.at(-1)!.ts, pr = { ...log[0]!, run: 2, ts: at + 60_000, from: "inspecting" as const, to: "pr" as const, reason: "https://github.com/me/x/pull/7" };
+  const reviews = [{ round: 1, reviewer: "codex-reviewer", sha: "9c41d02aa1b2c3d4e5f60718293a4b5c6d7e8f90", verdict: "changes" as const, ts: at + 120_000, changed: null, url: "https://github.com/me/x/pull/7#pullrequestreview-1",
+    findings: [{ path: "src/export.test.ts", line: 12, text: "no test covers 10k rows", status: "open" as const, url: null }, { path: "src/export.ts", line: 41, text: "done", status: "fixed" as const, url: null }] }];
+  const ls = laneLines(data({ i: item({ state: "pr", asking: null }), log: [...log, pr], reviews }), 99).map(text);
+  expect(ls.find((l) => l.includes("Review r1"))).toContain("CHANGES · codex-reviewer · 9c41d02 · 1 fixed · 1 open");
+  expect(ls).toContain("   └ open src/export.test.ts:12 no test covers 10k rows");
+  expect(ls).toContain("   └ fixed src/export.ts:41 done");
+  expect(ls).toContain("   reviewer chat https://github.com/me/x/pull/7#pullrequestreview-1");
+  const rel = laneLines(data({ i: item({ state: "merged", asking: null, release: "v0.2.95" }), log: [...log, pr, { ...pr, ts: at + 180_000, from: "pr", to: "merged", reason: "a".repeat(40) }] }), 99).map(text);
+  expect(rel.find((l) => l.startsWith("● Release"))).toContain("v0.2.95");
+  expect(rel.some((l) => l.startsWith("◌ Release"))).toBe(false);
+});

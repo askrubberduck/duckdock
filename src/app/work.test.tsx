@@ -174,6 +174,45 @@ test("the ticket page: blockers, criteria verdicts, the rail in time order; the 
   setLinks({ labs: [] });
 });
 
+// DD-68: the run's PR's review rounds (factory.reviews) a station each, its findings at file:line with their status and
+// the reviewer's conversation; once released, the release station names the version.
+test("the ticket page: review rounds with sha and findings, the reviewer chat; the release station's version", async () => {
+  setLinks({ labs: ["factory"] });
+  const mock = createMockClient();
+  state.hosts = mock.hosts();
+  state.prs.clear(), state.tickets.clear();
+  state.tickets.set("x", { tickets: [], fetchedAt: 0 });
+  const at = log.at(-1)!.ts, pr = { ...log[0]!, run: 2, ts: at + 60_000, from: "inspecting" as const, to: "pr" as const, reason: "https://github.com/me/x/pull/7" };
+  let it = item({ state: "pr", asking: null }), rows = [...log, pr];
+  const round = { round: 1, reviewer: "codex-reviewer", sha: "9c41d02aa1b2c3d4e5f60718293a4b5c6d7e8f90", verdict: "changes" as const, ts: at + 120_000, changed: null, url: "https://github.com/me/x/pull/7#pullrequestreview-1",
+    findings: [{ path: "src/export.ts", line: 41, text: "legacy_id is dropped", status: "fixed" as const, url: null }, { path: "src/export.test.ts", line: 12, text: "no test covers 10k rows", status: "open" as const, url: null }] };
+  const client = { tickets: { config: async () => ({ repos: {} }), view: async () => view },
+    call: async (h: string, m: string, p: any) => m === "factory.list" ? { items: [it], log: rows, halted: [], paused: [], decisions: [], configured: {}, admission: {}, lessons: [] }
+      : m === "factory.reviews" ? [round] : (mock.call as any)(h, m, p) } as never;
+  let el: ReactNode;
+  function Host() { return page(Work({ client, item: "DD-29", setItem() {}, close() {}, openChat() {}, start() {}, factory() {}, ...acts }), (x) => (el = x)); }
+  const s = await testRender(<Host />, { width: 20, height: 2 });
+  const frame = () => act(async () => { await Bun.sleep(30); await s.renderOnce(); });
+  await frame(), await frame();
+  const html = () => renderToStaticMarkup(el as ReactElement);
+  const stations = () => all(el).filter((e) => e.props["data-station"] !== undefined).map((e) => `${e.props["data-station"]}:${e.props["data-mark"]}`);
+  expect(stations().slice(-4)).toEqual(["pr:c", "review:x", "merge:f", "release:f"]);
+  expect(html()).toContain("Review r1");
+  expect(html()).toContain("CHANGES · codex-reviewer · 9c41d02 · 1 fixed · 1 open");
+  expect(html()).toMatch(/data-status="open"><span class="lane-tag open">open<\/span><span class="what">no test covers 10k rows<\/span><span class="loc mono">src\/export\.test\.ts:12</);
+  expect(html()).toMatch(/data-status="fixed">.*src\/export\.ts:41/);
+  expect(html()).toContain(`href="https://github.com/me/x/pull/7#pullrequestreview-1"`);
+  expect(html()).toContain("reviewer chat");
+  // merged and released: the release station done, with its version
+  it = item({ state: "merged", asking: null, release: "v0.2.95" }), rows = [...rows, { ...pr, ts: at + 180_000, from: "pr", to: "merged", reason: "a".repeat(40) }];
+  await act(async () => { await Bun.sleep(3100); await s.renderOnce(); }); // the page's next factory.list
+  await frame();
+  expect(stations().filter((x) => x.startsWith("release"))).toEqual(["release:d"]);
+  expect(html()).toMatch(/data-station="release"[^>]*>.*?v0\.2\.95/);
+  s.renderer.destroy();
+  setLinks({ labs: [] });
+}, 15_000);
+
 test("a card's right-click menu by what it has; a drop is its column's action: merge asks, then merges", async () => {
   setLinks({ labs: ["factory"] });
   const mock = createMockClient();

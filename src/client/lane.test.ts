@@ -107,6 +107,15 @@ test("the rail in time order: in, the earlier run folded, the current run open, 
   const pr = { number: 7, title: "x", url: "https://github.com/me/x/pull/7", author: "me", head: "dd-29", base: "main", state: "open" as const, draft: false, crossRepo: false, review: "changes" as const, checks: "pass" as const, mergeable: "clean" as const, updatedAt: "" } as never;
   const r2 = railOf({ ...card, prs: [pr] }, pageItem({ state: "pr", asking: null }), [...log, { ...log[0]!, run: 2, ts: log.at(-1)!.ts + 1, from: "inspecting", to: "pr", reason: "https://github.com/me/x/pull/7" }]);
   expect(r2.slice(-4).map((s) => `${s.kind}:${s.mark}`)).toEqual(["pr:c", "review:x", "merge:f", "release:f"]);
+  // its rounds read (factory.reviews): a review station each, in time order, in place of the PR's review state
+  const prLog = [...log, { ...log[0]!, run: 2, ts: log.at(-1)!.ts + 1, from: "inspecting" as const, to: "pr" as const, reason: "https://github.com/me/x/pull/7" }];
+  const round = (n: number, verdict: "changes" | "approve") => ({ round: n, reviewer: "bob", sha: `${n}`.repeat(40), verdict, ts: log.at(-1)!.ts + 10 * n, changed: null, url: `https://github.com/me/x/pull/7#pullrequestreview-${n}`,
+    findings: [{ path: "src/a.ts", line: n, text: "why?", status: n === 1 ? "fixed" as const : "open" as const, url: null }] });
+  const r3 = railOf({ ...card, prs: [pr] }, pageItem({ state: "pr", asking: null }), prLog, [round(1, "changes"), round(2, "approve")]);
+  expect(r3.slice(-5).map((s) => `${s.kind}:${s.mark}:${s.review?.round ?? ""}`)).toEqual(["pr:c:", "review:x:1", "review:d:2", "merge:f:", "release:f:"]);
+  // released: the release station with its version, none ahead
+  const r4 = railOf(card, pageItem({ state: "merged", asking: null, release: "v1.2.3" }), [...prLog, { ...log[0]!, run: 2, ts: log.at(-1)!.ts + 50, from: "pr", to: "merged", reason: "a".repeat(40) }]);
+  expect(r4.filter((s) => s.kind === "release").map((s) => `${s.mark}:${s.reason}`)).toEqual(["d:v1.2.3"]);
 });
 
 test("needs you: one per item, gone once answered", () => {

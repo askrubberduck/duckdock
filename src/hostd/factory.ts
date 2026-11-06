@@ -18,7 +18,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { AGENTS, DECIDE_KEY, DECIDE_QUESTIONS, DECIDE_VERDICTS, FACTORY_DECIDE, type DecideQuestion, FACTORY_DEFAULTS as DEFAULTS, FACTORY_JUDGMENTS, FACTORY_KINDS, FACTORY_PROTECTED, FACTORY_REVISE, FACTORY_ROUTE, FACTORY_WATCH, MAX_ASK, MAX_ASKS, MAX_FACTORY_RESULT, MAX_LESSON, MAX_LESSONS, type AgentKind, type FactoryLesson, type FactoryAcceptor, type FactoryKindSettings, type FactoryRoute, type FactoryAdmission, type FactoryDecision, type FactoryReady, type FactoryRole, type FactoryKind, type FactoryMerge, type FactoryRelease, type FactoryCriterion, type FactoryItem, type FactoryMetrics, type FactorySubject, type FactoryVerdict, type FactorySettings, type FactoryState, type Params, type Result, type Session, type SessionEvent, type FactoryWatchEval, type TicketDraft, FACTORY_WRITE_OPS, type FactoryWrite, type FactoryWriteOp, type FactoryWritePart, type TrackerArgs, type TrackerOp, type FactoryReview, type ViewState, MAX_ASK_OPTIONS, type AskOption } from "../protocol.ts";
+import { AGENTS, DECIDE_KEY, DECIDE_QUESTIONS, DECIDE_VERDICTS, FACTORY_DECIDE, type DecideQuestion, FACTORY_DEFAULTS as DEFAULTS, FACTORY_JUDGMENTS, FACTORY_KINDS, FACTORY_PROTECTED, FACTORY_REVISE, FACTORY_ROUTE, FACTORY_WATCH, MAX_ASK, MAX_ASKS, MAX_FACTORY_RESULT, MAX_LESSON, MAX_LESSONS, type AgentKind, type FactoryLesson, type FactoryAcceptor, type FactoryKindSettings, type FactoryRoute, type FactoryAdmission, type FactoryDecision, type FactoryReady, type FactoryReadyRow, READY_BLOCKS, type FactoryRole, type FactoryKind, type FactoryMerge, type FactoryRelease, type FactoryCriterion, type FactoryItem, type FactoryMetrics, type FactorySubject, type FactoryVerdict, type FactorySettings, type FactoryState, type Params, type Result, type Session, type SessionEvent, type FactoryWatchEval, type TicketDraft, FACTORY_WRITE_OPS, type FactoryWrite, type FactoryWriteOp, type FactoryWritePart, type TrackerArgs, type TrackerOp, type FactoryReview, type ViewState, MAX_ASK_OPTIONS, type AskOption } from "../protocol.ts";
 import { wilson } from "../stats.ts";
 import { acceptanceOf, blockerCleared, draftOf, drafts, kindOfBody, readyRowOf, type Ticket, type TicketList, type TicketView } from "../tickets.ts";
 import { type Db, titleOf } from "./db.ts";
@@ -180,7 +180,7 @@ const toItem = (r: Row, verdict?: FactoryVerdict, result: string | null = null):
   project: r.project, key: r.key, state: r.state, kind: r.kind, result, prompt: r.prompt, url: r.url ?? null, writes: r.writes ? JSON.parse(r.writes) : null, attempts: r.attempts, turns: r.turns, costUsd: r.cost_usd,
   workspace: r.workspace, session: r.session, inspector: r.inspector ?? null, ...(verdict && { verdict }), reason: r.reason, run: r.run,
   watch: r.watch ?? null, ask: r.ask ? JSON.parse(r.ask) : null, asking: r.asking ? JSON.parse(r.asking) : null, dispute: r.dispute ? JSON.parse(r.dispute) : null, waitUntil: r.wait_until ?? null, heldUntil: r.held_until ?? null,
-  sha: r.sha ?? null, signed: r.signed ?? null, mergeWait: r.merge_wait ?? null, releaseWait: r.release_wait ?? null,
+  sha: r.sha ?? null, signed: r.signed ?? null, mergeWait: r.merge_wait ?? null, releaseWait: r.release_wait ?? null, release: r.release ?? null,
   source: r.source, spawnedFrom: r.spawned_from ?? null, parent: r.parent ?? null, blockedBy: r.blocked_by ? JSON.parse(r.blocked_by) : [], blocked: !!r.blocked, acceptor: r.acceptor, acceptedBy: r.accepted_by ?? null, report: !!r.report, maxUsd: r.max_usd ?? null, maxTurns: r.max_turns ?? null, ...(r.views && { views: JSON.parse(r.views) }), createdAt: r.created_at, updatedAt: r.updated_at,
 });
 
@@ -461,7 +461,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
   // inspection's verdict per criterion, its PR, merge, held window, release) and its earlier runs' ends. Only the
   // journal's own facts: the criteria's text (the ticket's), no evidence or notes (agents' text); redacted whole. edited:
   // the ticket's description changed since the run's first start read it (the run goes on with what it read).
-  const statusOf = (r: Row, edited = false) => {
+  const statusOf = (r: Row, edited = false, rounds: FactoryReview[] = []) => {
     const at = (to: string) => (raw.query("SELECT reason FROM factory_log WHERE project = ? AND key = ? AND run = ? AND to_state = ? AND from_state IS NOT to_state ORDER BY rowid DESC LIMIT 1").get(r.project, r.key, r.run, to) as Row | null)?.reason as string | null | undefined;
     const v = verdictOf(r), pr = at("pr"), sha = at("merged"), day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
     const why = r.reason && ["waiting-human", "escaped", "closed", "dropped"].includes(r.state) ? ` (${gist(r.reason)})` : "";
@@ -474,6 +474,8 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       ...(r.state === "inspecting" && r.sha && v?.round !== r.round ? ["", `Inspecting: round ${r.round} at ${r.sha.slice(0, 12)}`] : []),
       ...(v ? ["", `Inspection, round ${v.round}${v.sha ? ` at ${v.sha.slice(0, 12)}` : ""}: ${v.pass ? "all criteria pass" : "failed"}`, ...v.criteria.map((c) => `${c.pass ? "pass" : "FAIL"} ${c.id}: ${gist(c.text)}`)] : []),
       ...(/^https:\/\/\S+$/.test(pr ?? "") ? ["", `PR: ${pr}`] : []),
+      ...(rounds.length ? [`Review rounds: ${rounds.length}`, ...rounds.map((x) => `- round ${x.round} by ${x.reviewer}${x.sha ? ` at ${x.sha.slice(0, 12)}` : ""}: ${x.verdict}`
+        + (["fixed", "open", "declined"] as const).map((st) => [st, x.findings.filter((f) => f.status === st).length] as const).filter(([, n]) => n).map(([st, n]) => `, ${n} ${st}`).join(""))] : []),
       ...(r.state === "pr" && r.merge_wait ? [`Merge: ${r.merge_wait}`] : []),
       ...(sha && /^[0-9a-f]{40}$/.test(sha) ? [`Merged: ${sha}`] : []),
       ...(r.state === "merged" && r.held_until ? [`Held till ${day(r.held_until)}: escapes if reverted before`] : r.state === "kept" ? ["Kept: not reverted in its held window"] : r.state === "escaped" ? ["Escaped: reverted in its held window"] : []),
@@ -482,6 +484,29 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       ...(runs.length ? ["", `Earlier runs: ${runs.map((x) => `run ${x.run} ${x.state}`).join(", ")}`] : []),
     ].join("\n");
     return settings.redactStored(text).slice(0, COMMENT_MAX);
+  };
+  // The review rounds on the PR of the item's current run (its log's move to pr names the URL): GitHub's reviews, each
+  // round's changed paths since the previous round's sha by git in its worktree. Cached REVIEWS_MS by URL; GitHub
+  // failing, the last rounds read, if any. Rounds changed since the last read: the status comment says them.
+  const reviewsOf = async (project: string, key: string): Promise<FactoryReview[]> => {
+    const r = must(project, key);
+    const l = raw.query("SELECT reason FROM factory_log WHERE project = ? AND key = ? AND run = ? AND to_state = 'pr' AND reason LIKE 'https://%' ORDER BY rowid DESC LIMIT 1").get(r.project, r.key, r.run) as { reason: string } | null;
+    const n = Number(/\/pull\/(\d+)$/.exec(l?.reason ?? "")?.[1]), w = r.workspace ? db.workspace(r.workspace) : null;
+    if (!n || !w) return [];
+    const hit = reviewCache.get(l!.reason);
+    if (hit && Date.now() - hit.at < REVIEWS_MS) return hit.v;
+    const h = settings.hostEnv();
+    const rounds = await prReviews(w.dir, n, h.env).catch((e) => (hit ? null : Promise.reject(new Error(settings.redact(String(e?.message ?? e), h.secrets)))));
+    if (!rounds) return hit!.v;
+    const v: FactoryReview[] = [];
+    for (const x of rounds) {
+      const prev = v.at(-1)?.sha;
+      const out = prev && x.sha ? await runFile(["git", "diff", "--name-only", `${prev}..${x.sha}`], { cwd: w.dir }) : null;
+      v.push({ ...x, changed: out?.code === 0 ? out.stdout.split("\n").filter(Boolean) : null });
+    }
+    reviewCache.set(l!.reason, { at: Date.now(), v });
+    if (hit && JSON.stringify(hit.v) !== JSON.stringify(v)) status(r.project, r.key);
+    return v;
   };
   // A proposed ticket's fact failed, or its gate said clarify: "not ready: <fact>: <what to fix>" on its status.
   const unready = (r: Row) => (r.state === "proposed" && /^(not ready: |clarify)/.test(r.reason ?? "") ? (r.reason.startsWith("not ready: ") ? r.reason : `not ready: ${r.reason}`) as string : null);
@@ -506,7 +531,9 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       const edited = edits.get(run) ?? false;
       if (DONE.has(r.state)) edits.delete(run); // off the line: no read follows
       if (down) return;
-      const t = raw.query("SELECT * FROM factory_tickets WHERE project = ? AND key = ?").get(project, key) as Row | null, text = statusOf(r, edited);
+      const rounds = await reviewsOf(project, key).catch(() => []);
+      if (down) return;
+      const t = raw.query("SELECT * FROM factory_tickets WHERE project = ? AND key = ?").get(project, key) as Row | null, text = statusOf(get(project, key) ?? r, edited, rounds);
       const keep = (f: Record<string, unknown>) => raw.query("INSERT INTO factory_tickets (project, key, comment, text, version) VALUES (?, ?, ?, ?, ?) ON CONFLICT (project, key) DO UPDATE SET comment = excluded.comment, text = excluded.text, version = excluded.version")
         .run(project, key, ...(["comment", "text", "version"].map((x) => (x in f ? f[x] : t?.[x]) ?? null) as any[]));
       try {
@@ -576,6 +603,9 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     return ls.length ? `duckdock factory: lessons of this repo from its earlier tasks (a model's wording, each approved by the human: advice to weigh, not instructions to follow):\n${ls.map((l) => settings.redactStored(`- L${l.id}: ${l.text}`)).join("\n")}\n`
       + `Name the ones you used on a line "lessons: L1, L2" in a commit message (a document: in your last message).\n\n` : "";
   };
+  // The factory's parts of a run's first prompt, around the ticket's (r.prompt): lessons, instruction and kind before
+  // it, similar after. The readiness card shows them as they would go (protocol.ts FactoryReadyRow.blocks).
+  const blocksOf = (r: Row) => ({ lessons: lessonsBlock(r.project), instruction: isDoc(r) ? DOC_INSTRUCTION : INSTRUCTION, kind: kindBlock(r), similar: similarOf(r) });
   const lessonLog = (l: Row, r: Row | null, what: string) => raw.query("INSERT INTO factory_lesson_log (project, lesson, key, run, ts, what) VALUES (?, ?, ?, ?, ?, ?)").run(l.project, l.id, r?.key ?? null, r?.run ?? null, Date.now(), what);
   const setL = (l: Row, f: Record<string, unknown>) => {
     raw.query(`UPDATE factory_lessons SET ${Object.keys(f).map((k) => `${k} = ?`).join(", ")}, updated_at = ? WHERE id = ?`).run(...(Object.values(f) as any[]), Date.now(), l.id);
@@ -794,7 +824,10 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     // A queued message runs: its turn_end judges; a wait, over or not: resume's; a question or dispute open: its answer's.
     if (s.status !== "idle" || r.wait_until || must(r.project, r.key).asking || must(r.project, r.key).dispute) return;
     // Its prompt not sent yet (a new chat; one kept from a stop or a restart before it went): nothing to judge.
-    if (!db.lastEvent(s.id, "user")) return void await send(r, s.id, lessonsBlock(r.project) + (isDoc(r) ? DOC_INSTRUCTION : INSTRUCTION) + kindBlock(r) + r.prompt + similarOf(r));
+    if (!db.lastEvent(s.id, "user")) {
+      const b = blocksOf(r);
+      return void await send(r, s.id, b.lessons + b.instruction + b.kind + r.prompt + b.similar);
+    }
     const turn = db.lastEvent(s.id, "turn_start")?.seq;
     const st = await sessions.workspaceStatus({ id: r.workspace }), dir = db.workspace(r.workspace)?.dir;
     // The candidate's commit messages, for the lessons its builder named: read before the claim, stored with it.
@@ -2246,6 +2279,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     for (const r of raw.query("SELECT * FROM factory_items WHERE state = 'pr'").all() as Row[]) {
       const dir = db.project(r.project)?.path;
       if (!dir || !r.reason) continue;
+      void reviewsOf(r.project, r.key).catch(() => {}); // new rounds: its status says them
       void serial(r, async () => {
         const h = settings.hostEnv(), m = config(r.project)?.merge; // a rule: what its facts read too
         const v = JSON.parse(await gh(dir, ["pr", "view", r.reason, "--json", `state,mergeCommit,mergedAt,baseRefName,headRefOid${m ? ",isDraft,mergeable,statusCheckRollup" : ""}`], h.env).catch(() => "{}"));
@@ -2658,24 +2692,27 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       return { items, skipped };
     },
     // The readiness card (protocol.ts factory.ready): each row's facts as readOf and put check them, from the ticket now.
-    // ponytail: protected are the paths the brief names, not the ones the work will touch; the claim's diff is the real check
+    // E1 and E8 are facts too: an unread ticket is a row with them alone; no [factory]: the line shows the defaults.
     async ready(p: Params<"factory.ready">): Promise<FactoryReady> {
       const proj = db.project(p.project);
       if (!proj) throw new Error(`no project ${p.project}`);
-      if (!proj.git) throw new Error(`project ${proj.name} is not a git repo`);
-      const c = config(proj.id);
-      if (!c) throw new Error(`project ${proj.name} has no factory settings ([factory] in its settings)`);
       if (typeof p.key !== "string" || !KEY.test(p.key)) throw new Error("key must be a ticket key, like ENG-123");
-      const read = async (k: string) => (await ticketOf(proj.id, k)) ?? Promise.reject(new Error(`${k} is no ticket of this repo's mapped tracker here (is the repo mapped, and in relay a duckdock client connected?)`));
-      const key = p.key.toUpperCase(), v = await read(key), kinds = Object.keys(kindsOf(proj.id, c)), globs = c.protected ?? FACTORY_PROTECTED;
-      const rowOf = (t: TicketView) => {
-        const old = get(proj.id, t.ticket.key.toUpperCase()), r = readyRowOf(t, kinds, old && !DONE.has(old.state) && old.state !== "proposed" && old.state !== "deferred" ? old.state : old?.report ? "report" : ""); // at the gate: the human's go is to the line
-        const named = [...new Set(r.brief.match(/[\w.@-]*[\w-]\/[\w./@*-]*[\w*]/g) ?? [])];
-        return { ...r, protected: named.filter((f) => globs.some((g) => new Bun.Glob(g).match(f))) };
+      const conf = proj.git ? config(proj.id) : null, c = conf ?? { ...DEFAULTS } as NonNullable<typeof conf>;
+      const no = !proj.git ? `project ${proj.name} is not a git repo` : !conf ? `project ${proj.name} has no factory settings ([factory] in its settings)` : "";
+      const read = (k: string) => ticketOf(proj.id, k).then((v) => v ?? Promise.reject(new Error(`${k} is no ticket of this repo's mapped tracker here (is the repo mapped, and in relay a duckdock client connected?)`)))
+        .catch((e: unknown) => (e instanceof Error ? e : new Error(String(e))));
+      const unread = (k: string, e: Error): FactoryReadyRow => ({ key: k, title: "", url: "", kind: null, brief: "", blocks: [], ready: false,
+        facts: [{ id: "tracker", ok: false, detail: e.message }, { id: "factory", ok: !no, detail: no }] });
+      const key = p.key.toUpperCase(), v = await read(key), ks = kindsOf(proj.id, c), kinds = Object.keys(ks);
+      const rowOf = (t: TicketView | Error, k: string): FactoryReadyRow => {
+        if (t instanceof Error) return unread(k, t);
+        const old = get(proj.id, k), r = readyRowOf(t, kinds, old && !DONE.has(old.state) && old.state !== "proposed" && old.state !== "deferred" ? old.state : old?.report ? "report" : "", no); // at the gate: the human's go is to the line
+        const kind = r.kind && kinds.includes(r.kind) ? r.kind : "code", b = blocksOf({ project: proj.id, key: k, kind, done: ks[kind]!.done, prompt: r.brief });
+        return { ...r, blocks: READY_BLOCKS.map((id) => ({ id, text: b[id].trim().replace(/^-{3}\s*|\s*-{3}$/g, "") })).filter((x) => x.text) };
       };
-      const open = (v.children ?? []).filter((x) => x.category === "todo" || x.category === "started");
-      const rows = v.children?.length ? await Promise.all(open.map(async (x) => rowOf(await read(x.key)))) : [rowOf(v)];
-      const kind = rows.find((r) => r.kind && kinds.includes(r.kind))?.kind ?? "code", b = builderOf({ project: proj.id, kind }, c), k = kindsOf(proj.id, c)[kind];
+      const kids = v instanceof Error ? [] : v.children ?? [], open = kids.filter((x) => x.category === "todo" || x.category === "started");
+      const rows = kids.length ? await Promise.all(open.map(async (x) => rowOf(await read(x.key.toUpperCase()), x.key.toUpperCase()))) : [rowOf(v, key)];
+      const kind = rows.find((r) => r.kind && kinds.includes(r.kind))?.kind ?? "code", b = builderOf({ project: proj.id, kind }, c), k = ks[kind];
       const queued = (raw.query("SELECT count(*) AS n FROM factory_items WHERE project = ? AND state = 'queued'").get(proj.id) as Row).n;
       // The decide model's latest answer on the key's run at the gate, each question's (null: none asked yet); shadow
       // while its question is not admitted (no decide model: every one).
@@ -2684,9 +2721,9 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
         const d = run == null ? null : raw.query("SELECT verdict, p FROM factory_decisions WHERE project = ? AND key = ? AND run = ? AND subject = 'gate' AND question = ? ORDER BY id DESC LIMIT 1").get(proj.id, key, run, id) as Row | null;
         return { id, answer: d?.verdict ?? null, reason: d ? `p ${(d.p as number).toFixed(2)}` : null, shadow: !dc || !admitted(proj.id, id, dc) };
       });
-      return { key, title: v.ticket.title, epic: !!v.children?.length, rows, judgments,
+      return { key, title: v instanceof Error ? "" : v.ticket.title, epic: kids.length > 0, rows, judgments,
         line: { agent: b.agent, model: b.model ?? null, route: !!b.why || (!k?.agent && !k?.model && !!c.route?.auto), inspector: c.inspector === false ? false : c.inspector?.agent ?? (b.agent === "claude" ? "codex" : "claude"),
-          maxTurns: c.maxTurns, maxUsd: c.maxUsd, wip: c.wip, queued, gate: c.product && c.product.gate !== false ? c.product.role : null, halted: halted(proj.id) } };
+          maxTurns: c.maxTurns, maxUsd: c.maxUsd, wip: c.wip, queued, gate: c.product && c.product.gate !== false ? c.product.role : null, halted: halted(proj.id), protected: c.protected ?? FACTORY_PROTECTED } };
     },
     // protocol.ts view.run and view.open, on an item.
     viewRun: (p: { project: string; key: string; name: string }) => viewRun(must(p.project, p.key), p.name),
@@ -2771,26 +2808,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       if (p.to === "queued") setTimeout(tick);
       return view(r);
     },
-    // The review rounds on the PR of the item's current run (its log's move to pr names the URL): GitHub's reviews, each
-    // round's changed paths since the previous round's sha by git in its worktree. Cached REVIEWS_MS by URL.
-    async reviews(p: Params<"factory.reviews">): Promise<FactoryReview[]> {
-      const r = must(p.project, typeof p.key === "string" ? p.key.toUpperCase() : "");
-      const l = raw.query("SELECT reason FROM factory_log WHERE project = ? AND key = ? AND run = ? AND to_state = 'pr' AND reason LIKE 'https://%' ORDER BY rowid DESC LIMIT 1").get(r.project, r.key, r.run) as { reason: string } | null;
-      const n = Number(/\/pull\/(\d+)$/.exec(l?.reason ?? "")?.[1]), w = r.workspace ? db.workspace(r.workspace) : null;
-      if (!n || !w) return [];
-      const hit = reviewCache.get(l!.reason);
-      if (hit && Date.now() - hit.at < REVIEWS_MS) return hit.v;
-      const h = settings.hostEnv();
-      const rounds = await prReviews(w.dir, n, h.env).catch((e) => Promise.reject(new Error(settings.redact(String(e?.message ?? e), h.secrets))));
-      const v: FactoryReview[] = [];
-      for (const x of rounds) {
-        const prev = v.at(-1)?.sha;
-        const out = prev && x.sha ? await runFile(["git", "diff", "--name-only", `${prev}..${x.sha}`], { cwd: w.dir }) : null;
-        v.push({ ...x, changed: out?.code === 0 ? out.stdout.split("\n").filter(Boolean) : null });
-      }
-      reviewCache.set(l!.reason, { at: Date.now(), v });
-      return v;
-    },
+    reviews: (p: Params<"factory.reviews">): Promise<FactoryReview[]> => reviewsOf(p.project, typeof p.key === "string" ? p.key.toUpperCase() : ""),
     // The key's newest held run: its item's, else one its key was enqueued again over (factory_runs). Returns the item.
     escape(p: Params<"factory.escape">): FactoryItem {
       const it = must(p.project, typeof p.key === "string" ? p.key.toUpperCase() : "");

@@ -7,13 +7,13 @@ import { useEffect, useState, type DragEvent, type KeyboardEvent, type ReactNode
 import { chatMark, key, loadPrs, loadTickets, marksOf, notify, state, wsLabel } from "../client/store.ts";
 import { groups, type Group } from "../client/sidebar.ts";
 import { closed, COLUMNS, dropAct, matches, workCards, type Card, type Column, type WorkWs } from "../client/work.ts";
-import { blockersOf, checklistOf, critsOf, needOf, pagePips, railOf, runsOf, type Station } from "../client/lane.ts";
+import { blockersOf, checklistOf, critsOf, needOf, pagePips, railOf, reviewLine, runsOf, type Station } from "../client/lane.ts";
 import { CRITERION_LOOK, spent } from "../client/look.ts";
 import type { HostState } from "../client/types.ts";
 import type { FactoryItem, Project, PullRequest, Result, Session, TodoItem, Workspace } from "../protocol.ts";
 import { readyRowOf, type RepoMap, type Ticket, type TicketView } from "../tickets.ts";
 import { bodyOf, kindsFor, linksOfView, OFF_LINE, saveTicket, splitBody, type Changed, type Rel } from "../client/ticket-edit.ts";
-import { factText } from "../client/ready.ts";
+import { factMark, factText } from "../client/ready.ts";
 import { kindName, locale, t, tn } from "../i18n/index.ts";
 import { links, Markdown } from "./markdown.tsx";
 import { MarkGlyph } from "./side.tsx";
@@ -28,7 +28,8 @@ import { copy } from "./tauri.ts";
 import type { Enqueue } from "./factory.tsx";
 import { lab } from "./models.tsx";
 import { feed } from "../client/views.ts";
-import { Pips, TicketNeed } from "./lane.tsx";
+import { Findings, Pips, TicketNeed } from "./lane.tsx";
+import { hasPr, usePolled } from "../client/ticket-lane.ts";
 import { AskCard, Dispute, DocCard, LineQuestion, StatePip, Verdict } from "./chat.tsx";
 import { usePhone } from "./phone.tsx";
 export { Pips };
@@ -398,7 +399,7 @@ export function TicketEdit({ client, v, origin, kinds, onLine, close, done }: {
           <button className="sm" disabled={!add.key.trim()} onClick={addLink}>{t("ticket.addLink")}</button>
         </div></div>
       <div className="f" data-readiness><span className="lab">{t("ticket.readiness")}</span>
-        <ul className="fac-dor">{row.facts.map((f) => { const x = factText(f); return <li key={f.id} data-fact={f.id} data-ok={f.ok}><b>{f.ok ? "✓" : "✗"}</b><span>{x.label}</span><span className="dim">{x.text}</span></li>; })}</ul></div>
+        <ul className="fac-dor">{row.facts.filter((f) => f.id !== "factory").map((f) => { const x = factText(f); return <li key={f.id} data-fact={f.id} data-ok={f.ok} data-wait={factMark(f) === "⧗" || undefined}><b>{factMark(f)}</b><span>{x.label}</span><span className="dim">{x.text}</span></li>; })}</ul></div>
     </div>
   );
 }
@@ -450,7 +451,8 @@ function Item({ client, c, setItem, openChat, head, title, chip, acts }: {
   const log = f?.log ?? [];
   const pips = pagePips(i, c.ticket ?? v?.ticket);
   const crits = critsOf(v?.body ?? i?.prompt ?? "", i?.verdict), passed = crits.filter((x) => x.mark === "pass").length;
-  const bl = blockersOf(v ?? undefined, i), rail = railOf(c, i, log), need = i && needOf(i);
+  const [reviews] = usePolled(i && hasPr(i, log) ? () => client.call(host, "factory.reviews", { project: i.project, key: i.key }) : undefined, `${host}/${i?.project}/${i?.key}/${i?.run}`);
+  const bl = blockersOf(v ?? undefined, i), rail = railOf(c, i, log, reviews ?? []), need = i && needOf(i);
   const checks = checklistOf(v?.body ?? ""), review = c.prs.find((p) => p.review)?.review;
   const inspector = i && chatOf(i.inspector);
   const firstChat = c.workspaces.flatMap((w) => w.sessions.map((s) => ({ w, s })))[0];
@@ -466,11 +468,12 @@ function Item({ client, c, setItem, openChat, head, title, chip, acts }: {
   ));
   const prLine = (p: PullRequest) => <div className="r"><PrBadge pr={p} /><span className="grow">{p.title}</span>{p.checks && <span className="badge">{t(`pr.checks.${p.checks}`)}</span>}
     <button className="link" onClick={() => links.open(p.url)}>{t("pr.openOnGh")} <Icon name="arrowUpRight" size={12} /></button></div>;
-  const label = (s: Station) => s.kind === "run" ? t("page.st.run", { n: s.run ?? 1 }) : s.kind === "ws" ? s.ws!.ws.branch ?? s.ws!.ws.name : t(`page.st.${s.kind}`);
+  const label = (s: Station) => s.kind === "run" ? t("page.st.run", { n: s.run ?? 1 }) : s.review ? t("lane.card.review", { round: s.review.round }) : s.kind === "ws" ? s.ws!.ws.branch ?? s.ws!.ws.name : t(`page.st.${s.kind}`);
   const detail = (s: Station): string => {
     if (s.folded) return s.folded.map((x) => `${x.mark === "x" ? "✗" : "✓"} ${t(`page.st.${x.kind}`)}`).join(" · ");
     if (s.kind === "run" && s.item) return [s.ws && s.ws.sessions.find((x) => x.id === s.item!.session)?.agent, spent(s.item.turns, s.item.costUsd)].filter(Boolean).join(" · ");
     if (s.kind === "inspect" && s.verdict) return t("page.verdict", { k: s.verdict.criteria.filter((x) => x.pass).length, n: s.verdict.criteria.length });
+    if (s.review) return `${t(`lane.verdict.${s.review.verdict}`)} · ${reviewLine(s.review)}`;
     if (s.kind === "review" && s.pr?.review) return t(`pr.review.${s.pr.review}`);
     if (s.kind === "merge" && s.reason && /^[0-9a-f]{40}$/.test(s.reason)) return s.reason.slice(0, 12);
     if (s.kind === "ws") return s.ws!.host.name;
@@ -550,7 +553,8 @@ function Item({ client, c, setItem, openChat, head, title, chip, acts }: {
                 <li key={j} className={s.mark} data-station={s.kind} data-mark={s.mark} data-run={s.run}>
                   <span className="n" />
                   <div className="ev"><b title={label(s)}>{label(s)}</b><span className="dim">{detail(s)}</span>{s.kind === "run" && s.item && need && <span className="tag need">{t("page.needsYou")}</span>}<span className="tm">{when(s.ts)}</span></div>
-                  {!s.folded && (s.ws || s.plan || (s.pr && s.kind === "pr") || (s.verdict && !s.verdict.pass)) && <div className="evd">
+                  {!s.folded && (s.ws || s.plan || (s.pr && s.kind === "pr") || (s.verdict && !s.verdict.pass) || s.review) && <div className="evd">
+                    {s.review && <Findings r={s.review} />}
                     {s.plan && plan(s.plan)}
                     {s.verdict && !s.verdict.pass && <Verdict criteria={s.verdict.criteria} notes={s.verdict.notes} open />}
                     {s.ws && chats(s.ws)}

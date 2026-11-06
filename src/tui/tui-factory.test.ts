@@ -204,7 +204,8 @@ test.skipIf(!Bun.which("tmux"))("/factory: a queued item shows its ticket's text
 }, 30_000);
 
 // f on a ticket: its readiness card, as the app's; p puts a ready one on the line by key, open blockers alone still
-// offer p (it waits for them, queued).
+// offer p (it waits for them, queued: ⧗, not a red fact); E1 and E8 rows, the factory's blocks of the brief labeled
+// so, the line's protected globs.
 test.skipIf(!Bun.which("tmux"))("a ticket's f: the readiness card; p puts it on the line, open blockers alone still offer p", async () => {
   launch();
   await until("the workspaces", (s) => s.includes("Request logging"));
@@ -214,7 +215,8 @@ test.skipIf(!Bun.which("tmux"))("a ticket's f: the readiness card; p puts it on 
   await until("the ticket", (s) => s.includes("ENG-151 · Todo") && s.includes("f To the line"));
   await Bun.sleep(700);
   await keys("f");
-  await until("its card, blockers red", (s) => s.includes("✗ Blockers closed — open: ENG-142 In Progress") && !s.includes("Fix in the ticket") && s.includes("p put on the line"));
+  await until("its card, blockers waited for", (s) => s.includes("⧗ Blockers closed — waits for ENG-142") && !s.includes("Fix in the ticket") && s.includes("p put on the line")
+    && s.includes("✓ Ticket read from the tracker — linear") && s.includes("✓ Line set up"));
   await keys("Escape"); // f picked: the ticket's popups closed, the card alone
   await until("the card closed", (s) => !s.includes("Blockers closed"));
   await keys("T");
@@ -224,6 +226,11 @@ test.skipIf(!Bun.which("tmux"))("a ticket's f: the readiness card; p puts it on 
   await Bun.sleep(700);
   await keys("f");
   await until("its card", (s) => s.includes("✓ Acceptance criteria listed — 1 in the description") && s.includes("read again at every run start") && s.includes("p put on the line"));
+  // scrolled: the factory's block of the brief, then the line's settings
+  for (let i = 0; i < 40 && !screen().includes("the factory's · the line's instruction"); i++) await keys("Down");
+  await until("the factory's block", (s) => s.includes("the factory's · the line's instruction"));
+  for (let i = 0; i < 60 && !screen().includes("protected .github/**"); i++) await keys("Down");
+  await until("the line's globs", (s) => s.includes("protected .github/**, .")); // the line wraps there
   await Bun.sleep(700);
   await keys("p");
   await until("queued", (s) => s.includes("✓ ENG-142 · queued"));

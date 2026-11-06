@@ -7,7 +7,7 @@ import { git } from "./git.ts";
 import { cleanup, fakeGh, line, until, type Mode } from "./hostd-harness.ts";
 
 afterEach(cleanup);
-const { prIs } = fakeGh();
+const { prIs, apiIs } = fakeGh();
 
 // The trackers' HTTP, as recorded: Linear's issue (its view, its team's states), issueUpdate, comments and labels; Jira's
 // issue and its children (the view), transitions, comments, the issue's project and fixVersions, the project's versions.
@@ -149,11 +149,16 @@ const made = () => calls.filter((x) => x.method === "POST" && x.url.endsWith("/c
 const edits = () => calls.filter((x) => x.method === "PUT" && x.url.endsWith("/comment/100"));
 const textOf = (c: Call) => (c.body.body.content as any[]).map((p) => (p.content as any[]).map((n) => n.text ?? "\n").join("")).join("\n\n");
 
-test("Jira: one status comment, made once then edited, through merge, held window and release (fixVersion set)", async () => {
+test("Jira: one status comment, made once then edited, through review rounds, merge, held window and release (fixVersion set)", async () => {
   const { c, p, reach, src, list } = await rig({ tracker: "jira", project: "API" });
+  // GitHub's review of the PR: a round asking changes, one thread open, one resolved as it stands
+  const thread = (n: number, resolved: boolean) => ({ isResolved: resolved, isOutdated: false, path: "src/a.ts", line: n, comments: { nodes: [{ body: "why?", url: `https://github.com/o/r/pull/7#discussion_r${n}`, pullRequestReview: { id: "R1" } }] } });
+  apiIs({ data: { repository: { pullRequest: { reviews: { nodes: [{ id: "R1", url: "https://github.com/o/r/pull/7#pullrequestreview-1", state: "CHANGES_REQUESTED", submittedAt: "2026-01-02T00:00:00Z", author: { login: "bob" }, commit: { oid: "a".repeat(40) } }] },
+    reviewThreads: { nodes: [thread(3, false), thread(9, true)] } } } } });
   await c.call("factory.enqueue", { project: p.id, key: "API-9" });
   await reach("API-9", "pr");
   await until(() => edits().some((x) => textOf(x).includes("State: pr")), 10_000, "the status at pr");
+  await until(() => edits().some((x) => textOf(x).includes(`Review rounds: 1\n- round 1 by bob at ${"a".repeat(12)}: changes, 1 open, 1 declined`)), 10_000, "the review rounds");
   expect(made().length).toBe(1);
   expect(made()[0]!.url).toBe("https://acme.atlassian.net/rest/api/3/issue/API-9/comment");
   expect(textOf(edits().at(-1)!)).toContain("PR: https://github.com/o/r/pull/7");

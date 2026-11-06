@@ -1,5 +1,5 @@
 // In-memory Client for developing the TUI without hostd. Selected with DUCKDOCK_MOCK=1.
-import { FACTORY_DEFAULTS, FACTORY_JUDGMENTS, FACTORY_KINDS, originKey, PLAN_AGENTS, secretNames, VERSION } from "../protocol.ts";
+import { FACTORY_DEFAULTS, FACTORY_JUDGMENTS, FACTORY_PROTECTED, FACTORY_KINDS, originKey, PLAN_AGENTS, secretNames, VERSION } from "../protocol.ts";
 import type { Account, AgentEvent, FactoryAdmission, FactoryDecision, FactoryItem, FactoryLesson, FactoryLog, FactoryState, FactoryVerdict, AgentKind, AgentOption, ImageMime, ImageRef, AgentUsage, BlobInfo, HostSettings, HostStatus, Method, ModelInfo, MovedChat, Params, PrCheck, Project, ProjectSettings, PullRequest, Result, Review, Session, SessionEvent, SessionStatus, SettingsSource, Trust, UsageReport, UsageRow, Workspace } from "../protocol.ts";
 import { checkHost, checkProject, effective, merge, SECRET_NAME, trustColor, trustState } from "../hostd/settings.ts";
 import { handoffText, handoffTitle } from "../hostd/handoff.ts";
@@ -1046,14 +1046,14 @@ export function createMockClient(): Client {
     },
     "factory.halt": (host, p) => (p.on ? fHalted.add(p.project) : fHalted.delete(p.project), {}),
     "factory.ready": (host, p) => {
-      const f = handlers["settings.get"](host, { project: p.project }).effective.factory;
-      if (!f) throw new Error("this project has no factory settings");
+      const f = handlers["settings.get"](host, { project: p.project }).effective.factory ?? {}, no = handlers["settings.get"](host, { project: p.project }).effective.factory ? "" : "this project has no factory settings ([factory] in its settings)";
       const v = mockView(p.key), kinds = [...FACTORY_KINDS, ...Object.keys(f.kinds ?? {})];
-      const rowOf = (key: string) => readyRowOf(mockView(key), kinds, fItems.find((i) => i.project === p.project && i.key === key && !["merged", "kept", "escaped", "closed", "dropped", "accepted", "applied"].includes(i.state))?.state ?? "");
+      const rowOf = (key: string) => ({ ...readyRowOf(mockView(key), kinds, fItems.find((i) => i.project === p.project && i.key === key && !["merged", "kept", "escaped", "closed", "dropped", "accepted", "applied"].includes(i.state))?.state ?? "", no),
+        blocks: [{ id: "instruction" as const, text: "duckdock factory: do the task below in this worktree. Commit your work on this branch with a clear message, leave no uncommitted changes, then stop." }] });
       const rows = v.children ? v.children.filter((x) => x.category === "todo" || x.category === "started").map((x) => rowOf(x.key)) : [rowOf(p.key)];
       const agent = f.agent ?? "claude";
       return { key: p.key, title: v.ticket.title, epic: !!v.children, rows, judgments: FACTORY_JUDGMENTS.map((id) => ({ id, answer: null, reason: null, shadow: true })), line: { agent, model: f.model ?? null, route: false, inspector: f.inspector === false ? false : f.inspector?.agent ?? (agent === "claude" ? "codex" : "claude"),
-        maxTurns: f.maxTurns ?? FACTORY_DEFAULTS.maxTurns, maxUsd: f.maxUsd ?? FACTORY_DEFAULTS.maxUsd, wip: f.wip ?? FACTORY_DEFAULTS.wip, queued: fItems.filter((i) => i.project === p.project && i.state === "queued").length, gate: f.product?.role ?? null, halted: fHalted.has(p.project) } };
+        maxTurns: f.maxTurns ?? FACTORY_DEFAULTS.maxTurns, maxUsd: f.maxUsd ?? FACTORY_DEFAULTS.maxUsd, wip: f.wip ?? FACTORY_DEFAULTS.wip, queued: fItems.filter((i) => i.project === p.project && i.state === "queued").length, gate: f.product?.role ?? null, halted: fHalted.has(p.project), protected: f.protected ?? FACTORY_PROTECTED } };
     },
     "factory.enqueue": (host, p) => {
       if (!handlers["settings.get"](host, { project: p.project }).effective.factory) throw new Error("this project has no factory settings");
