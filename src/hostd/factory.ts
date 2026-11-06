@@ -1805,7 +1805,8 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     if (out == null) return { out, error: "no tracker of this repo here" };
     const k = w.args.key, made = out.created?.map((x) => x.key).join(", ");
     const done = w.op === "create" ? (made ? `created ${made}` : undefined) : { edit: `edited ${k}`, comment: `commented ${k}`, link: `linked ${k}`, move: `moved ${k} to ${w.args.state}` }[w.op];
-    return { out, ...(done && { done }), ...(out.error && { error: out.error }) };
+    const short = w.op === "create" && (out.created?.length ?? 0) < w.args.items!.length ? `created ${out.created?.length ?? 0} of ${w.args.items!.length}` : null; // no mapping: none made, no error
+    return { out, ...(done && { done }), ...((out.error || short) && { error: out.error ?? short! }) };
   };
   // A proposal let go: its ticket in the repo's mapped tracker (relates to its source's, a ticket's key), and the item
   // goes on under its key, its log rows along (one transaction: the week cap's rows follow it); none, a failure (a log
@@ -1822,16 +1823,26 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     if (r.writes) { // a write batch: its checked rows in order, the item then applied (or dropped at a tracker error)
       set(r, { file: 2 });
       const ws = JSON.parse(r.writes) as FactoryWrite[], ran: string[] = [];
-      let error: string | null = null;
+      let error: string | null = null, stale = false;
+      const wrote = new Set<string>(); // keys this go wrote: their updatedAt moved by its own hand
       for (const n of JSON.parse(r.rows ?? "[]") as number[]) {
-        const w = ws[n]!, out: { done?: string; error?: string } = await applyWrite(r.project, w).catch((e) => ({ error: String((e as Error)?.message ?? e) }));
+        const w = ws[n]!, k = w.args.key;
+        // the ticket as proposed still, read again as it runs (the go's check came before the queue: a halt, a tick between)
+        const v = w.was && k && !wrote.has(k) ? await ticketOf(r.project, k).catch(() => null) : null;
+        if (w.was && k && !wrote.has(k) && v?.ticket.updatedAt !== w.was.at) {
+          w.changed = true;
+          error = `row ${n + 1} (${k}) changed in the tracker since the proposal`, stale = true;
+          break;
+        }
+        const out: { done?: string; error?: string } = await applyWrite(r.project, w).catch((e) => ({ error: String((e as Error)?.message ?? e) }));
+        if (k) wrote.add(k);
         if (out.done) ran.push((w.done = out.done));
         if (out.error) { error = out.error; break; }
       }
       const now = get(r.project, r.key);
       if (down || !now || now.run !== r.run || now.state !== "queued") return;
       const did = ran.join(", ") || "nothing";
-      move(now, error ? "dropped" : "applied", error ? `tracker: ${error}; ran: ${did}` : did, { file: 0, writes: JSON.stringify(ws) });
+      move(now, error ? "dropped" : "applied", error ? `${stale ? "" : "tracker: "}${error}; ran: ${did}` : did, { file: 0, writes: JSON.stringify(ws) });
       const from = now.spawned_from && get(now.project, now.spawned_from), s = from && LIVE.includes(from.state) ? chat(from) : null;
       if (s) void send(from, s.id, error ? `duckdock factory: ${now.key}, your tracker writes, stopped at a tracker error (${error}); ran: ${did}.` : `duckdock factory: ${now.key}, your tracker writes, applied: ${did}.`);
       return void setTimeout(tick);

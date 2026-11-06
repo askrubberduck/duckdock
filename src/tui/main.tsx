@@ -1560,10 +1560,14 @@ function App({ client }: { client: Client }) {
           const writesPop = (off: number[], at = Date.now()): void => {
             const ws = i.writes!, rows = ws.flatMap((w, n) => (w.changed || off.includes(n) ? [] : [n]));
             const doc = writesDoc(ws, off);
-            const toggle = (n: number) => () => writesPop(off.includes(n) ? off.filter((x) => x !== n) : [...off, n], 0);
+            const flip = (o: number[], n: number) => (ws[n]?.changed ? o : o.includes(n) ? o.filter((x) => x !== n) : [...o, n]);
+            const toggle = (n: number) => () => writesPop(flip(off, n), 0);
+            // t: any rows by number (a batch holds up to 30; digits reach the first 9)
+            const pick = () => setPop({ k: "rename", text: t("factory.writes.pickRows", { of: ws.length }), q: "",
+              save: async (v) => writesPop(v.split(/[\s,]+/).map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= ws.length).reduce((o, n) => flip(o, n - 1), off), 0) });
             pop({ k: "choose", at, text: `${i.key}: ${titleOf(i)} · ${t("factory.writes.checked", { n: rows.length, of: ws.length })}`, doc,
-              hint: `↑↓ ${t("factory.scroll")} · 1–${Math.min(9, ws.length)} ${t("factory.writes.toggle")} · g ${t("factory.writes.apply")} · k ${t("factory.kill")}`,
-              opts: { ...Object.fromEntries(ws.slice(0, 9).map((w, n) => [String(n + 1), w.changed ? () => writesPop(off, 0) : toggle(n)])),
+              hint: `↑↓ ${t("factory.scroll")} · 1–${Math.min(9, ws.length)} ${t("factory.writes.toggle")} · t ${t("factory.writes.pick")} · g ${t("factory.writes.apply")} · k ${t("factory.kill")}`,
+              opts: { ...Object.fromEntries(ws.slice(0, 9).map((_, n) => [String(n + 1), toggle(n)])), t: pick,
                 ...(rows.length && { g: () => run(call(host, "factory.gate", { project: id, key: i.key, verdict: "go", rows })) }), k: verdict("kill") } });
           };
           const accept = (v: "accept" | "reject" | "seen") => () => run(call(host, "factory.accept", { project: id, key: i.key, verdict: v }));

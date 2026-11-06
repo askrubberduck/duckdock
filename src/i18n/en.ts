@@ -1849,6 +1849,8 @@ export const en = {
   "factory.writes.changed": "Its ticket changed in the tracker since the proposal: it can't be applied.",
   "factory.writes.after": "Each checked row runs in order; the batch ends applied with what ran, and the chat gets one note. A tracker error stops the rest: the batch is dropped, naming what ran.",
   "factory.writes.toggle": "check or uncheck a row",
+  "factory.writes.pick": "rows by number",
+  "factory.writes.pickRows": "Rows to check or uncheck, by number (1 to {of}), e.g. 10 12",
   "factory.enqueue": "Put on the line",
   "factory.key": "Ticket key",
   "factory.openTicket": "Open in the tracker",

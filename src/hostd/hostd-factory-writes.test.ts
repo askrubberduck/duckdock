@@ -123,3 +123,25 @@ test("a [[factory.writes]] rule applies a covered write at once and journals it;
     ["ENG-1", "commented ENG-1", "rule 1", "applied"], ["ENG-1", "commented ENG-5", "rule 1", "applied"], ["ENG-1", "edited ENG-1", "rule 2", "applied"]]);
   await expect(c.call("settings.setLocal", { project: p.id, patch: { factory: { writes: [{ ops: ["move"], on: "own" }] } } })).rejects.toThrow('a list of "edit", "comment", "link", "create"');
 }, 30_000);
+
+test("a create applied files every ticket; fewer than asked drops it; a row changed while the go waited in the queue stops there", async () => {
+  const { c, p, tk, reach, item, write, gate, wrote } = await builder();
+  await reach("ENG-1", "working");
+  const items = [{ ref: "a", title: "A", body: "" }, { ref: "b", title: "B", body: "", parent: "a" }];
+  tk.create = (xs) => ({ created: xs.map((x, n) => ({ ref: x.ref, key: `ENG-${42 + n}`, url: `https://tracker.test/ENG-${42 + n}` })) });
+  await write("create", { items });
+  await gate("FP-1", "go");
+  expect((await reach("FP-1", "applied")).reason).toBe("created ENG-42, ENG-43");
+  tk.create = () => ({ created: [] }); // no mapping: none made, no error
+  await write("create", { items: [items[0]] });
+  await gate("FP-2", "go");
+  expect((await reach("FP-2", "dropped")).reason).toBe("tracker: created 0 of 1; ran: nothing");
+  await write("comment", { key: "ENG-2", text: "stale" });
+  await c.call("factory.halt", { project: p.id, on: true });
+  await gate("FP-3", "go");
+  tk.put("ENG-2", "changed meanwhile");
+  await c.call("factory.halt", { project: p.id, on: false });
+  expect((await reach("FP-3", "dropped")).reason).toBe("row 1 (ENG-2) changed in the tracker since the proposal; ran: nothing");
+  expect((await item("FP-3")).writes![0]!.changed).toBe(true);
+  expect(wrote).toEqual([]);
+}, 30_000);
