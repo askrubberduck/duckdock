@@ -31,6 +31,7 @@ import type { RemoteStatus } from "../serve/remote-cli.ts";
 import { panel } from "../serve/panel.ts";
 import { synced } from "./synced.ts";
 import { briefOf, chatLane, hasPr, usePolled } from "../client/ticket-lane.ts";
+import { changedSince, fileOf, OFF_LINE, parseFile, saveTicket, type Changed } from "../client/ticket-edit.ts";
 import { CardLine, needText, PinLine, PlanLine, TaskBox } from "./lane.tsx";
 import { CHECK_ROLE, MARK_LOOK, scriptState, spent } from "../client/look.ts";
 import { acceptable, escapable, headOf, laneOf, laneOrder, pipText, short, standing, titleOf } from "../client/lane.ts";
@@ -122,7 +123,6 @@ const wsId = (host: string, id: string) => `w:${host}/${id}`;
 const LOAD_DELAY = 150;
 const SEE_DELAY = 1500;
 const NONE: SessionEvent[] = [];
-const DONE_STATES: string[] = ["merged", "kept", "escaped", "closed", "dropped", "accepted", "applied"]; // off the line: a key free for a new run
 const COMPOSER_MAX = 6;
 // The rows a multi-line input's text takes, wrapped. (virtualLineCount stops at the rows already shown.)
 const textRows = (ta: TextareaRenderable) => Math.min(COMPOSER_MAX, Math.max(1, ta.editorView.getTotalVirtualLineCount()));
@@ -1885,12 +1885,39 @@ function App({ client }: { client: Client }) {
     setPop({ k: "choose", at: Date.now(), up, title: t("factory.enqueue"), text: `${r.key} ${r.title}`, note: t("factory.ready.settings"), doc: readyDoc(r, `${findProject(line.host, line.project)?.name ?? line.project} · ${line.host}`),
       hint: `↑↓ ${t("factory.scroll")}${ready.length ? ` · p ${r.epic ? t("factory.ready.putAll", { n: ready.length }) : t("factory.ready.put")}` : ""}`, opts: ready.length ? { p: () => run(put()) } : {} });
   }
+  // e on a ticket (client/ticket-edit.ts): the ticket as one file in a blob on host, $VISUAL on it there (the changes
+  // view's editor path), read back: the first line the title, the rest the description. Empty: canceled; changed in
+  // the tracker since v was read: nothing written, what changed said.
+  const editOps = { view: tickets.view, edit: tickets.edit, move: tickets.moveTo, link: tickets.link };
+  const saidChanged = (key: string, c: Changed[]) => notify(t("ticket.changed", { key, fields: c.map((x) => t(`ticket.f.${x.field}`)).join(", ") }));
+  async function editTicket(host: string | undefined, v: TicketView, origin?: string) {
+    if (!host) return void notify(t("tui.noHost"));
+    const { token, path } = await call(host, "blob.write", { offset: 0, data: Buffer.from(fileOf(v)).toString("base64") });
+    await suspended(() => client.interactive(host, ["sh", "-lc", 'exec ${VISUAL:-${EDITOR:-vi}} "$1"', "sh", path]));
+    const parts: string[] = [];
+    for (let eof = false, off = 0; !eof; ) {
+      const r = await call(host, "blob.read", { token, offset: off });
+      parts.push(r.data), (eof = r.eof), (off += Buffer.from(r.data, "base64").length);
+    }
+    const e = parseFile(Buffer.concat(parts.map((x) => Buffer.from(x, "base64"))).toString(), v.body);
+    if (!e?.title) return void notify(t("ticket.editCanceled")); // empty, or no title line
+    const r = await saveTicket(editOps, v, e, origin);
+    if ("changed" in r) return saidChanged(v.ticket.key, r.changed);
+    notify(r.wrote.length ? `✓ ${t("ticket.saved", { key: v.ticket.key })}` : t("ticket.unchanged"));
+  }
+  // l's one link change, held to v as e's edit is
+  async function saveLinks(v: TicketView, a: Partial<{ blockedBy: string[]; relates: string[]; unlink: string[] }>, origin?: string) {
+    const now = await tickets.view(v.ticket.key, origin, true), c = changedSince(v, now);
+    if (c.length) return saidChanged(v.ticket.key, c);
+    await tickets.link(v.ticket.key, { blockedBy: [], relates: [], unlink: [], ...a }, origin);
+    notify(`✓ ${t("ticket.saved", { key: v.ticket.key })}`);
+  }
   // The page over these lists; relist: the same page over newer ones (read again every 3 s while it is open).
   function lanePop(k: string, origin: string | undefined, start: (() => unknown) | undefined, up: Pop | undefined, v: TicketView, lists: Lists, at: number, line?: Line): Pop {
     const c = workCards(state.hosts, state.prs, state.tickets).find((x) => x.key === k) ?? { key: k, workspaces: [], prs: [] };
     const f = lists.flatMap(({ h, r }) => r.items.filter((i) => i.key === k).map((i) => ({ h, i, log: r.log }))).sort((a, b) => b.i.updatedAt - a.i.updatedAt)[0];
     const i = f?.i, host = f?.h ?? "", again = () => showTicket(k, origin, start, line);
-    const toLineKey = line && readLabs().includes("factory") && (!i || DONE_STATES.includes(i.state)) ? () => run(toLine(line, k)) : undefined; // off the line: free to go on
+    const toLineKey = line && readLabs().includes("factory") && (!i || OFF_LINE.includes(i.state)) ? () => run(toLine(line, k)) : undefined; // off the line: free to go on
     const lane: LaneData = { v, c, i, log: f?.log ?? [], kids: (key) => lists.flatMap((x) => x.r.items).find((y) => y.key === key),
       cost: "costUsd" in c && c.costUsd !== undefined ? c.costUsd : i?.costUsd };
     const chat = i && state.hosts.find((h) => h.name === host)?.sessions.find((x) => x.id === i.session);
@@ -1917,6 +1944,19 @@ function App({ client }: { client: Client }) {
         setPop({ k: "menu", kind: "statuses", q: "", idx: 0, title: t("tui.moveTitle", { key: tk }),
           rows: sts.map((x) => ({ left: x.name, right: t(`ticket.cat.${x.category}`), run: () => run(tickets.moveTo(tk, x.id, origin).then((r) => (notify(`✓ ${t("ticket.moved", { key: tk, state: r.state })}`), again()))) })) });
       },
+      // $VISUAL on a host (the item's, else the line's, else the first connected) on the ticket as one file
+      e: () => editTicket(host || line?.host || connectedHosts()[0], v, origin).then(again),
+      // its links as a menu: enter on one removes it; the last two rows add one, asking for its key
+      l: () => {
+        const one = (a: Partial<{ blockedBy: string[]; relates: string[]; unlink: string[] }>) =>
+          run(saveLinks(v, a, origin).then(again));
+        const addRow = (rel: "blockedBy" | "relates", label: string) => ({ left: label, right: "", run: () => ask(t("tui.linkKeyAsk", { key: tk, rel: t(rel === "blockedBy" ? "ticket.blockedBy" : "ticket.related") }), "",
+          (x) => (x.trim() ? (one({ [rel]: [x.trim().toUpperCase()] }), Promise.resolve()) : Promise.resolve())) });
+        const row = (rel: string, x: Ticket) => ({ left: `${rel} ${x.key} ${x.title}`, right: t("tui.linkRemove"), run: () => one({ unlink: [x.key] }) });
+        setPop({ k: "menu", kind: "statuses", q: "", idx: 0, title: t("tui.linksTitle", { key: tk }), rows: [
+          ...(v.blockedBy ?? []).map((x) => row(t("ticket.blockedBy"), x)), ...(v.blocks ?? []).map((x) => row(t("ticket.blocks"), x)), ...(v.related ?? []).map((x) => row(t("ticket.related"), x)),
+          addRow("blockedBy", t("tui.linkAddBlocked")), addRow("relates", t("tui.linkAddRelated"))] });
+      },
       t: () => ask(t("tui.newTicketTitle"), "", (title) => !title.trim() ? Promise.resolve() : (ask(t("tui.newTicketBody"), "", (body) => (ask(t("tui.newTicketParent"), tk, (parent) =>
         tickets.create([{ ref: "new", title: title.trim(), body, ...(parent.trim() && { parent: parent.trim().toUpperCase() }) }], origin).then((r) => {
           if (!r.created[0]) throw new Error(r.error ?? "the ticket was not created");
@@ -1926,7 +1966,7 @@ function App({ client }: { client: Client }) {
     };
     return { k: "choose", at, up, title: k, text: t("tui.ticketTitle", { key: k, state: v.ticket.state }), note: t("tui.ticketNote"), doc: "", lane,
       relist: (ls: Lists) => lanePop(k, origin, start, up, v, ls, at, line),
-      hint: [`↑↓ ${t("factory.scroll")}`, `o ${t("tui.k.open")}`, `m ${t("tui.k.comment")}`, `v ${t("tui.k.move")}`, `t ${t("tui.k.newTicket")}`, start && `s ${t("tui.ticketStart")}`, blocker && `b ${blocker.key}`, chat && `c ${t("work.openChat")}`, toLineKey && `f ${t("factory.toLine")}`].filter(Boolean).join(" · "),
+      hint: [`↑↓ ${t("factory.scroll")}`, `o ${t("tui.k.open")}`, `e ${t("tui.k.edit")}`, `m ${t("tui.k.comment")}`, `v ${t("tui.k.move")}`, `l ${t("tui.k.link")}`, `t ${t("tui.k.newTicket")}`, start && `s ${t("tui.ticketStart")}`, blocker && `b ${blocker.key}`, chat && `c ${t("work.openChat")}`, toLineKey && `f ${t("factory.toLine")}`].filter(Boolean).join(" · "),
       opts: { o: () => openLink(v.ticket.url), ...acts, ...(start && { s: start }), ...(blocker && { b: () => showTicket(blocker.key, origin, undefined, line) }), ...(toLineKey && { f: toLineKey }), ...(chat && { c: () => tabTo(key(host, chat.id)) }), ...answers } };
   }
   // An open ticket page follows its line: answered anywhere (here, the app, the CLI), its needs-you goes.

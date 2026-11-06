@@ -843,6 +843,14 @@ details.plan:not([open]) > summary::after { content: " ▸"; }
 .wi-tacts .r { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
 .wi-tacts .r > input { flex: 1; min-width: 0; }
 .wi-tacts textarea, .wi-tnew > input { width: 100%; box-sizing: border-box; }
+.wi-edit { display: grid; gap: var(--sp-3); }
+.wi-edit .r { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.wi-edit .f { display: grid; gap: var(--sp-1); }
+.wi-edit .f > input, .wi-edit .f > textarea { width: 100%; box-sizing: border-box; }
+.wi-edit .f > select { max-width: 240px; }
+.wi-edit .crow { display: grid; grid-template-columns: 20px 1fr auto; align-items: center; gap: var(--sp-2); }
+.wi-edit .crow input { min-width: 0; }
+.wi-edit .lab { font-size: var(--text-xs); color: var(--fg-muted); }
 .wi-sum { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); font-size: var(--text-xs); color: var(--fg-muted); }
 .wi-sum b { color: var(--fg); font: 500 var(--text-xs)/1 var(--font-mono); }
 .work .tag { display: inline-flex; align-items: center; font: 500 var(--text-2xs)/1.2 var(--font-mono); padding: 2px 6px; border-radius: var(--r-sm); background: var(--surface-3); color: var(--fg-muted); white-space: nowrap; }

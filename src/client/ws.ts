@@ -216,6 +216,8 @@ export function createWsClient(url: string, remote?: { token: string; revoked: (
       comment: (key: string, text: string, origin?: string): Promise<{ id: string }> => rpc({ op: "ticket.comment", key, text, origin }),
       move: (key: string, status: string, origin?: string): Promise<{ state: string }> => rpc({ op: "ticket.move", key, status, origin }),
       create: (d: { title: string; body: string; parent?: string }, origin?: string): Promise<Created> => rpc({ op: "ticket.create", ...d, origin }),
+      edit: (key: string, e: { title?: string; body?: string }, origin?: string, was?: { title: string; body: string }): Promise<{}> => rpc({ op: "ticket.edit", key, ...e, origin, was }),
+      link: (key: string, a: { blockedBy: string[]; relates: string[]; unlink: string[] }, origin?: string): Promise<{}> => rpc({ op: "ticket.link", key, ...a, origin }),
     },
     // serve --remote's paired devices (Settings › Devices).
     devices: {

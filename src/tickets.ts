@@ -740,12 +740,16 @@ export async function runOp(t: Tickets, op: TrackerOp, a: TrackerArgs): Promise<
 }
 
 // The app's ticket acts (serve; serve --remote, a paired device's too), each param checked here: where a ticket can
-// move, a comment on it, a move to one of those, a new ticket (title, body, an existing parent). No other tracker write.
+// move, a comment on it, a move to one of those, a new ticket (title, body, an existing parent), the owner's edit of its
+// title and description and of its links. No other tracker write.
 export type TicketAct =
   | { op: "ticket.statuses"; key: string; origin?: string } // Status[]
   | { op: "ticket.comment"; key: string; origin?: string; text: string } // {id}
   | { op: "ticket.move"; key: string; origin?: string; status: string } // {state}
-  | { op: "ticket.create"; origin?: string; title: string; body: string; parent?: string }; // Created
+  | { op: "ticket.create"; origin?: string; title: string; body: string; parent?: string } // Created
+  // the owner's edit (client/ticket-edit.ts), as an agent's ticket_edit and ticket_link without the question; was: as edit's
+  | { op: "ticket.edit"; key: string; origin?: string; title?: string; body?: string; was?: { title: string; body: string } } // {}
+  | { op: "ticket.link"; key: string; origin?: string; blockedBy?: string[]; relates?: string[]; unlink?: string[] }; // {}
 export async function ticketAct(t: Tickets, a: TicketAct): Promise<unknown> {
   const origin = typeof a.origin === "string" ? a.origin : undefined;
   const key = () => {
@@ -766,6 +770,8 @@ export async function ticketAct(t: Tickets, a: TicketAct): Promise<unknown> {
       if (!r.created[0]) throw new Error(r.error ?? "the ticket was not created");
       return r.created[0];
     }
+    case "ticket.edit": return runOp(t, "edit", { key: a.key, origin, title: a.title, body: a.body, was: a.was });
+    case "ticket.link": return runOp(t, "link", { key: a.key, origin, blockedBy: a.blockedBy, relates: a.relates, unlink: a.unlink });
   }
   throw new Error(`unknown ticket act ${String((a as { op: unknown }).op)}`);
 }

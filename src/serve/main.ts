@@ -283,6 +283,8 @@ export async function main() {
       case "ticket.comment":
       case "ticket.move":
       case "ticket.create":
+      case "ticket.edit":
+      case "ticket.link":
         return ticketAct(tickets, m);
       case "devices.pair":
         return remotePanel.pair(typeof m.name === "string" ? m.name : "");

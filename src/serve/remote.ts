@@ -239,6 +239,8 @@ export async function main() {
       case "ticket.comment":
       case "ticket.move":
       case "ticket.create":
+      case "ticket.edit":
+      case "ticket.link":
         return ticketAct(tickets, m);
       case "state.apply": {
         if (!validOps(m.by, m.ops) || !Number.isSafeInteger(m.from) || m.from < 1) throw new Error("invalid state ops");
