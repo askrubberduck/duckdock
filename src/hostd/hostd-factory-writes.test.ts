@@ -145,3 +145,30 @@ test("a create applied files every ticket; fewer than asked drops it; a row chan
   expect((await item("FP-3")).writes![0]!.changed).toBe(true);
   expect(wrote).toEqual([]);
 }, 30_000);
+
+test("two edits of one ticket in a go: the second held to the ticket as the first left it; a change by another mid-batch stops the rest", async () => {
+  const { tk, reach, write, gate, wrote } = await builder();
+  await reach("ENG-1", "working");
+  const rec = tk.write!;
+  tk.write = (op, x) => { // a tracker: an edit lands, refused when the ticket is not as its was says
+    const v = tk.views.get(x.key!)!;
+    if (op === "edit") {
+      if (x.was && (x.was.title !== v.ticket.title || x.was.body !== v.body)) throw new Error(`${x.key} changed in the tracker since the question was asked`);
+      tk.views.set(x.key!, { ...v, ticket: { ...v.ticket, title: x.title ?? v.ticket.title, updatedAt: new Date().toISOString() }, body: x.body ?? v.body });
+    }
+    if (op === "comment" && x.key === "ENG-3") tk.put("ENG-2", "edited by someone"); // another's write meanwhile
+    return rec(op, x);
+  };
+  await write("edit", { key: "ENG-2", title: "Better" });
+  await write("edit", { key: "ENG-2", body: "New body" });
+  await gate("FP-1", "go");
+  expect((await reach("FP-1", "applied")).reason).toBe("edited ENG-2, edited ENG-2");
+  expect(wrote.map(([, x]) => x.was?.title)).toEqual(["do it", "Better"]);
+  wrote.length = 0;
+  await write("comment", { key: "ENG-2", text: "one" });
+  await write("comment", { key: "ENG-3", text: "two" });
+  await write("move", { key: "ENG-2", state: "done" });
+  await gate("FP-2", "go");
+  expect((await reach("FP-2", "dropped")).reason).toBe("row 3 (ENG-2) changed in the tracker since the proposal; ran: commented ENG-2, commented ENG-3");
+  expect(wrote.map(([op, x]) => `${op} ${x.key}`)).toEqual(["comment ENG-2", "comment ENG-3"]);
+}, 30_000);

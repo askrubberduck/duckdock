@@ -193,6 +193,10 @@ export const criteriaOf = (own: string[], kind: FactoryKind = "code", extra: str
     .map((text, i) => ({ id: `c${i + 1}`, text }));
 // A ticket's title and description, hashed: what an edit of it changes (its comments, its updatedAt aside).
 // A run's kind and criteria, hashed (its spec): what [factory.merge]'s M7 compares with the ticket's at merge.
+// A ticket as a write batch row holds it (FactoryWrite.was): at, a mark of what a write could clash with (title,
+// description, status, links, comments but the line's own status one, which it edits as items move), and its text.
+const wasOf = (v: TicketView) => ({ title: v.ticket.title, body: v.body, at: createHash("sha256").update(JSON.stringify([v.ticket.title, v.body, v.ticket.state,
+  v.comments.filter((c) => !c.body.startsWith("duckdock factory:")).map((c) => [c.author, c.createdAt, c.body]), [v.blockedBy, v.blocks, v.related].map((xs) => xs?.map((x) => x.key) ?? [])])).digest("hex").slice(0, 16) });
 const specOf = (kind: string | null | undefined, own: string[]) => createHash("sha256").update(JSON.stringify([kind, own])).digest("hex").slice(0, 16);
 const descOf = (v: Pick<TicketView, "ticket" | "body">) => createHash("sha256").update(JSON.stringify([v.ticket.title, v.body])).digest("hex").slice(0, 16);
 // A factory_verdict's criteria checked against those asked (want), in their order: each once, evidence on a pass,
@@ -1824,18 +1828,20 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       set(r, { file: 2 });
       const ws = JSON.parse(r.writes) as FactoryWrite[], ran: string[] = [];
       let error: string | null = null, stale = false;
-      const wrote = new Set<string>(); // keys this go wrote: their updatedAt moved by its own hand
+      // Each keyed row's ticket as it should be now: as proposed, then as this go's own last write of it left it (read
+      // again after it). Read before every row: changed otherwise (meanwhile, while the go waited), the batch stops there.
+      // ponytail: another's write landing between this go's write and its read again is taken for this go's.
+      const seen = new Map<string, FactoryWrite["was"]>();
       for (const n of JSON.parse(r.rows ?? "[]") as number[]) {
-        const w = ws[n]!, k = w.args.key;
-        // the ticket as proposed still, read again as it runs (the go's check came before the queue: a halt, a tick between)
-        const v = w.was && k && !wrote.has(k) ? await ticketOf(r.project, k).catch(() => null) : null;
-        if (w.was && k && !wrote.has(k) && v?.ticket.updatedAt !== w.was.at) {
+        const w = ws[n]!, k = w.args.key, base = k ? seen.get(k) ?? w.was : undefined;
+        const v = base ? await ticketOf(r.project, k!).catch(() => null) : null;
+        if (base && (!v || wasOf(v).at !== base.at)) {
           w.changed = true;
           error = `row ${n + 1} (${k}) changed in the tracker since the proposal`, stale = true;
           break;
         }
-        const out: { done?: string; error?: string } = await applyWrite(r.project, w).catch((e) => ({ error: String((e as Error)?.message ?? e) }));
-        if (k) wrote.add(k);
+        const out: { done?: string; error?: string } = await applyWrite(r.project, base ? { ...w, was: base } : w).catch((e) => ({ error: String((e as Error)?.message ?? e) }));
+        if (base) seen.set(k!, await ticketOf(r.project, k!).then((x) => (x ? wasOf(x) : undefined), () => undefined) ?? { ...base, at: "unread" });
         if (out.done) ran.push((w.done = out.done));
         if (out.error) { error = out.error; break; }
       }
@@ -2533,7 +2539,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       const changed: number[] = [];
       for (const n of rows) {
         const w = ws[n]!, v = w.was ? await ticketOf(r.project, w.args.key!).catch(() => null) : null;
-        if (w.was && v?.ticket.updatedAt !== w.was.at) (w.changed = true, changed.push(n));
+        if (w.was && (!v || wasOf(v).at !== w.was.at)) (w.changed = true, changed.push(n));
       }
       const now = must(r.project, r.key);
       if (now.state !== r.state || now.writes !== r.writes) throw new Error(`${r.key} changed meanwhile: look at it again`);
@@ -2869,7 +2875,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       const w = checkWrite(op as FactoryWriteOp, args), key = w.args.key;
       const v = key ? await ticketOf(from.project, key) : null;
       if (key && !v) throw new Error(`ticket_${op}: ${key} is no ticket of this repo's mapped tracker here`);
-      if (v) w.was = { at: v.ticket.updatedAt, title: v.ticket.title, body: v.body };
+      if (v) w.was = wasOf(v);
       if (op === "edit" && !(w.parts = partsOf(w.was!, w.args)).length) throw new Error(`ticket_edit: it changes nothing in ${key}`);
       const mine = new Set([from.key]); // a create's own: each under the item's ticket or an earlier own one
       const own = v ? key === from.key || v.parent?.toUpperCase() === from.key : w.args.items!.every((x) => !!x.parent && mine.has(x.parent.toUpperCase()) && !!mine.add(x.ref.toUpperCase()));
