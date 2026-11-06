@@ -9,7 +9,7 @@ import type { Client } from "../client/types.ts";
 import { locale, t, usd } from "../i18n/index.ts";
 import type { FileContent, PrCheck, PullRequest, Result, Workspace, WorkspaceStatus } from "../protocol.ts";
 import { canSquash, duration, prOf } from "../client/prs.ts";
-import { CHECK_ROLE, prRole, prState } from "../client/look.ts";
+import { CHECK_ROLE, prRole, prState, syncState } from "../client/look.ts";
 import type { Category, Ticket, TicketView as TicketData } from "../tickets.ts";
 import { type Changes, ChangesList, type Confirm } from "./changes.tsx";
 import { links, Markdown } from "./markdown.tsx";
@@ -120,8 +120,7 @@ function Sync({ client, host, ws, st, done, confirm }: { client: Client; host: s
     return client.call(host, "workspace.git", { id: ws.id, op }).then(done, (e) => void notify(msg(e), "error")).finally(() => setBusy(null));
   };
   const s = st.sync, up = st.upstream;
-  const state = !up ? t("git.unpublished") : !s ? t("git.gone") : s.ahead && s.behind ? t("git.diverged", { a: s.ahead, b: s.behind })
-    : s.ahead ? t("git.toPush", { n: s.ahead }) : s.behind ? t("git.toPull", { n: s.behind }) : t("git.upToDate");
+  const state = syncState(st);
   const conflicts = st.conflicts ?? [];
   return (
     <>
