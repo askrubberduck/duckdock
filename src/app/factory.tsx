@@ -38,6 +38,7 @@ import { Pips } from "./lane.tsx";
 import { links } from "./markdown.tsx";
 import { kbd, letter } from "./keys.ts";
 import { msg } from "./settings.tsx";
+import { lab } from "./models.tsx";
 import { isRemote } from "./tauri.ts";
 import { Icon } from "./ui/icons.tsx";
 import { Empty, IconButton } from "./ui/ui.tsx";
@@ -130,7 +131,7 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, openTic
   const projects = shown.flatMap(([host, r]) => {
     const h = state.hosts.find((x) => x.name === host);
     const ids = [...new Set([...Object.keys(r.configured), ...r.items.map((i) => i.project), ...r.halted])];
-    return ids.map((id) => ({ host, id, metrics: metrics[host]?.find((m) => m.project === id), route: routes[host]?.find((x) => x.project === id), name: h?.projects.find((p) => p.id === id)?.name ?? id, views: h?.projects.find((p) => p.id === id)?.views ?? [], halted: r.halted.includes(id), paused: (r.paused ?? []).includes(id), config: r.configured[id], items: r.items.filter((i) => i.project === id), log: r.log.filter((l) => l.project === id), decisions: (r.decisions ?? []).filter((d) => d.project === id), admission: r.admission?.[id], signoff: r.signoff?.[id] }));
+    return ids.map((id) => ({ host, id, metrics: metrics[host]?.find((m) => m.project === id), route: routes[host]?.find((x) => x.project === id), name: h?.projects.find((p) => p.id === id)?.name ?? id, views: (lab("views") && !isRemote && h?.projects.find((p) => p.id === id)?.views) || [], halted: r.halted.includes(id), paused: (r.paused ?? []).includes(id), config: r.configured[id], items: r.items.filter((i) => i.project === id), log: r.log.filter((l) => l.project === id), decisions: (r.decisions ?? []).filter((d) => d.project === id), admission: r.admission?.[id], signoff: r.signoff?.[id] }));
   });
   type P = (typeof projects)[number];
   const candidates = state.hosts.filter((h) => h.connected).flatMap((h) => h.projects.filter((p) => p.git).map((p) => ({ host: h.name, p })));

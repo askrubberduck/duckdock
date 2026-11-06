@@ -8,7 +8,7 @@ import { moveWorkspace } from "../client/move.ts";
 import { endLogins, findBrowser, hostBrowse, loginLog, type Ask as LoginAsk } from "../client/hostlogin.ts";
 import { installCmd, installDone, updateCmd, type Installable } from "../client/install.ts";
 import { loginArgv, loginAuth, loginName, LOGINS, nativeCmd, type LoginKind } from "../client/native.ts";
-import { isV1, VERSION, AGENTS, MAX_IMAGES, PLAN_AGENTS, type Project, type AgentKind, type SessionEvent, type AgentUsage, type ApprovalDecision, type Question, type HostSystem, type DiffCommit, type FactoryItem, type ModelInfo, type Params, type Result, type ScriptState, type SettingsView, type SlashCommand, type ToolStatus, type TrustMode, type WorkspaceStatus } from "../protocol.ts";
+import { isV1, VERSION, AGENTS, MAX_IMAGES, PLAN_AGENTS, type Project, type AgentKind, type SessionEvent, type AgentUsage, type ApprovalDecision, type Question, type HostSystem, type DiffCommit, type FactoryItem, type ModelInfo, type Params, type Result, type ViewState, type ScriptState, type SettingsView, type SlashCommand, type ToolStatus, type TrustMode, type WorkspaceStatus } from "../protocol.ts";
 import { ago, ANSI, asksHuman, checkOf, checkTitle, withChecks, canInterrupt, changed, hasOlder, hitPath, lastActive, loadOlder, pinned, see, imgExt, kb, connect, ctxLevel, find, flushSeen, ctxPct, fuzzy, getVersion, key, lastLines, loadPrs, loadTickets, loadUpdates, newChat, notify, outputOf, pendingApproval, pendingQuestion, recall, received, rows, runningTasks, chatMark, select, selectedRow, setupText, shownDir, span, state, subscribe, tail, taskAge, tokens, waitingAfter, windowLevel, wsLabel, type Key, type Mark } from "../client/store.ts";
 import { canSeed, creditsText, midTurn, modelLabel, nextEffort, resetText, same, seedLoadout, switchBy, usageNote, windowLabel, type Slot } from "../client/models.ts";
 import { kindName, langOf, locale, optionName, setLang, t, tn } from "../i18n/index.ts";
@@ -23,6 +23,7 @@ import { answerPlan, lineCall as lineCallOf, planOf, toolLabel, type PlanAct } f
 import { nowStep, openTodos, pagerCmd, TODO_GLYPH, todoCount } from "../client/steps.ts";
 import { detailId, detailsOf, runningOf, strip, type RunLine } from "../client/running.ts";
 import { labsTyped } from "../client/labs.ts";
+import { lastLine, mineOf, track, viewsEnded } from "../client/views.ts";
 import { LABS, lastFile, PREFS, readBell, readLabs, readLoadout, readOpenLinks, readTrackers, TRACKERS, watchLoadout, writeLinks, writeLoadout } from "../client/prefs.ts";
 import { openState } from "../client/state.ts";
 import type { Device } from "../serve/devices.ts";
@@ -73,7 +74,7 @@ type FormPop = { k: "form"; kind: "new" | "import"; values: Record<string, strin
 // (p: the project's trust mode), tickets (T: a new workspace from one).
 // up: the popup this one was opened from (a menu's row, a tasks' x): esc goes back to it, its query and row kept.
 type Pop = ({ up?: Pop } & (
-  | { k: "menu"; kind: "palette" | "help" | "log" | "models" | "add" | "checks" | "host" | "usage" | "todos" | "trust" | "turns" | "tickets" | "factory" | "labs" | "devices" | "findings" | "statuses"; q: string; idx: number; sel?: string; back?: FormPop; host?: string; project?: string; how?: "tab" | "workspace" | "reset" | "review"; rows?: Item[]; title?: string }
+  | { k: "menu"; kind: "palette" | "help" | "log" | "models" | "add" | "checks" | "host" | "usage" | "todos" | "trust" | "turns" | "tickets" | "factory" | "labs" | "devices" | "findings" | "statuses" | "views"; q: string; idx: number; sel?: string; back?: FormPop; host?: string; project?: string; how?: "tab" | "workspace" | "reset" | "review"; rows?: Item[]; title?: string }
   // One letter picks (see letter); a yes/no question is the lone option y, with no hint. by: the letter that opened it.
   // doc: markdown shown above it (a delivered factory document, a ticket), ↑/↓ scroll it; note: the line over it
   // (default: the factory's). title: the popup's, in place of confirm. ask, dispute, verdict: a line item's open
@@ -166,10 +167,30 @@ function App({ client }: { client: Client }) {
   });
   const links = useLinkClick(openLink);
   // A view (ViewSettings): view.open builds it unless ready, then its port opens from the host (locally, as is).
-  const openView = (host: string, p: Params<"view.open">) => run(call(host, "view.open", p).then(({ port }) => {
+  // The "views" lab: off, no view shows anywhere (glyphs, v, /views, the palette's).
+  const viewsOn = () => readLabs().includes("views");
+  const viewsOf = (host: string, project: string) => (viewsOn() ? findProject(host, project)?.views ?? [] : []);
+  const openP = (host: string, p: Params<"view.open">) => call(host, "view.open", p).then(({ port }) => {
     const u = `http://localhost:${port}`;
     return host === "local" ? openUrl(u).then((ok) => void (ok || notify(t("tui.openFailed", { url: u })))) : hostBrowse(host, u, undefined, loginLog);
-  }));
+  });
+  const openView = (host: string, p: Params<"view.open">) => run(openP(host, p));
+  // view.run: its end said as the app's toast is (ready, or failed with its log's last line).
+  const viewSaid = (name: string, key: string, s: { state: string; log?: string }) =>
+    notify(s.state === "failed" ? `✕ ${t("view.toastFailed", { name, key, line: lastLine(s.log) })}` : `✓ ${t("view.toastReady", { name, key })}`);
+  const rebuildP = (host: string, p: Params<"view.run">, key: string) => call(host, "view.run", p).then((s) => (viewSaid(p.name, key, s), s));
+  const rebuildView = (host: string, p: Params<"view.run">, key: string) => run(rebuildP(host, p, key));
+  // A view each: its name and state, enter opens it, R rebuilds it.
+  const viewsPop = (title: string, rows: { name: string; state?: ViewState["state"]; open: () => unknown; rebuild: () => unknown }[]) => setPop({ k: "menu", kind: "views", q: "", idx: 0, title,
+    rows: rows.map((x) => ({ left: x.name, right: x.state ? `${t(`view.${x.state}`).padEnd(10)} ${x.state === "building" ? t("view.wait") : t("view.open")}` : t("view.none"), run: x.open, add: x.rebuild })) });
+  // The open chat's workspace's views; this client's own builds give their state (hostd keeps none a client reads).
+  const wsViews = () => {
+    if (!cur) return false;
+    const h = cur.host.name, ws = cur.session.workspace, names = viewsOf(h, ws.projectId);
+    if (!names.length) return false;
+    viewsPop(t("view.chooser", { key: ws.name }), names.map((name) => ({ name, state: mineOf(h, ws.id, name),
+      open: () => void run(track(h, ws.id, name, openP(h, { workspace: ws.id, name }))), rebuild: () => void run(track(h, ws.id, name, rebuildP(h, { workspace: ws.id, name }, ws.name))) })));
+  };
   // Refs mirror focus and pop at once, so keys arriving in one burst (before a render) see the latest.
   const [focus, setFocusState] = useState<Focus>("composer");
   const [access, setAccess] = useState<RemoteStatus | string | null>(null); // /devices' remote access, asked on open; a string: its error
@@ -972,7 +993,7 @@ function App({ client }: { client: Client }) {
   useEffect(() => (setSlashShut(null), reslash()), [!!formSlash]);
   const desc = (id: string) => ((b) => t(b.desc ?? b.label))(KEYS.find((b) => b.id === id)!);
   // /labs only once typed whole; /factory and /devices only with their lab on.
-  const offLab = (id: string) => (id === "factory" || id === "devices") && !readLabs().includes(id === "devices" ? "remote" : "factory");
+  const offLab = (id: string) => ((id === "factory" || id === "devices") && !readLabs().includes(id === "devices" ? "remote" : "factory")) || (id === "views" && !viewsOn());
   const unlisted = (id: string, q: string) => (id === "labs" && !labsTyped(q)) || offLab(id);
   const own = (q: string) => Object.entries(SLASH).filter(([, id]) => !unlisted(id, q)).map(([name, id]) => ({ name, description: desc(id) }));
   const slashOf = (q: string | null, mid: boolean) => (q !== null && (!!formSlash || !!cur) && (formSlash || (!pop && focus === "composer" && !asking && !questing)) && slashShut !== q
@@ -1433,13 +1454,19 @@ function App({ client }: { client: Client }) {
   const [fac, setFac] = useState<Record<string, Result<"factory.list">>>({});
   const facOpen = pop?.k === "menu" && pop.kind === "factory";
   useEffect(() => {
-    if (!facOpen) return;
+    // closed, still read every 10 s while the views lab is on: an item's view build that ended is said (as the app's toast)
+    const views = viewsOn();
+    if (!facOpen && !views) return;
     let live = true;
-    const load = () => connectedHosts().forEach((h) => void call(h, "factory.list", {}).then((r) => live && setFac((m) => ({ ...m, [h]: r })), () => {}));
+    const load = () => connectedHosts().forEach((h) => void call(h, "factory.list", {}).then((r) => {
+      if (!live) return;
+      setFac((m) => ({ ...m, [h]: r }));
+      if (views) for (const { item, v } of viewsEnded(h, r.items)) viewSaid(v.name, item.key, v);
+    }, () => {}));
     load();
-    const timer = setInterval(load, 3000);
+    const timer = setInterval(load, facOpen ? 3000 : 10_000);
     return () => void ((live = false), clearInterval(timer));
-  }, [facOpen]);
+  }, [facOpen, viewsOn()]);
   // /labs: a row per lab; enter turns it on or off in the prefs file the app shares.
   function labsItems(): Item[] {
     const on = readLabs();
@@ -1531,9 +1558,13 @@ function App({ client }: { client: Client }) {
           // popup's inner width less the mark and pip): those are never cut away behind it, the title may be.
           const st = standing(i, items, c), sp = spent(i.turns, i.costUsd, true);
           // Its first view: v in its popup opens it; its last build's state a glyph on the row (◆ ready, ◌ building, ✕ failed).
-          const vn = findProject(host, id)?.views?.[0], vs = vn && i.views?.find((x) => x.name === vn);
-          const vtag = vs ? `${{ ready: "◆", building: "◌", failed: "✕" }[vs.state]} ${vn}  ` : "";
-          const pop = (x: Extract<Pop, { k: "choose" }>) => setPop(vn ? { ...x, hint: `${x.hint ? `${x.hint} · ` : ""}v ${t("view.key")}`, opts: { ...x.opts, v: () => openView(host, { project: id, key: i.key, name: vn }) } } : x);
+          // Its views: v in its popup opens the one, or chooses among several; each last build a glyph (◆ ready, ◌ building, ✕ failed).
+          const vns = viewsOf(host, id), vstate = (name: string) => i.views?.find((x) => x.name === name)?.state;
+          const vtag = vns.filter(vstate).map((n) => `${{ ready: "◆", building: "◌", failed: "✕" }[vstate(n)!]} ${n}  `).join("");
+          const vopen = (name: string) => openView(host, { project: id, key: i.key, name });
+          const v = () => vns.length === 1 ? vopen(vns[0]!) : viewsPop(t("view.chooser", { key: i.key }), vns.map((name) => ({ name, state: vstate(name), open: () => vopen(name),
+            rebuild: () => rebuildView(host, { project: id, key: i.key, name }, i.key) })));
+          const pop = (x: Extract<Pop, { k: "choose" }>) => setPop(vns.length ? { ...x, hint: `${x.hint ? `${x.hint} · ` : ""}v ${t("view.key")}`, opts: { ...x.opts, v } } : x);
           const left = `${(i.run > 1 ? `${i.key}#${i.run}` : i.key).padEnd(9)} ${pipText(i)} ${titleOf(i)}${i.parent ? ` · ${t("factory.lane.sub", { key: i.parent })}` : ""}`;
           return { id: `${host}/${id}/${i.key}`, view: () => run(showTicket(i.key, findProject(host, id)?.origin ?? undefined, undefined, { host, project: id })), glyph: statePip(i.state), left, right: `${vtag}${cut(st.text, Math.max(8, Math.min(cols - 4, 100) - 4 - 5 - Math.min(width(left), 20) - width(sp) - width(vtag) - 2))}  ${sp}`,
             fg: st.tone === "need" ? C.accentText : st.tone === "blocked" ? C.err : laneOf(i) === "done" ? C.dim : undefined,
@@ -1689,10 +1720,7 @@ function App({ client }: { client: Client }) {
     },
     interrupt: () => (cur && canInterrupt(cur.key, cur.session.status) ? void run(call(cur.host.name, "session.interrupt", { session: cur.session.id })) : false),
     native: () => void run(native()),
-    view: () => {
-      const name = cur && findProject(cur.host.name, cur.session.workspace.projectId)?.views?.[0];
-      return name ? void openView(cur.host.name, { workspace: cur.session.workspace.id, name }) : false;
-    },
+    views: () => wsViews(),
     shell: () => cur && void run(suspended(() => client.interactive(cur.host.name, ["tmux", "new", "-A", "-s", `dd-${cur.session.id}`, "-c", cur.session.workspace.dir]))),
     showMain: () => setFocus("main"),
     changesTab: () => (w ? focusOn("changes") : false),
@@ -1758,6 +1786,12 @@ function App({ client }: { client: Client }) {
     const acts: Item[] = [
       ...(omitted ? [{ left: t("tui.openOmitted"), right: omitted.omitted!, run: () => dump(omitted.seq) }] : []),
       ...keyed.map((b) => ({ left: t(b.desc ?? b.label), right: keyText(b), run: () => ACT[b.id]?.(b.keys[0]) })),
+      // the open chat's workspace's views, by name (the app's palette's)
+      ...(cur ? viewsOf(cur.host.name, cur.session.workspace.projectId).flatMap((name): Item[] => {
+        const h = cur.host.name, ws = cur.session.workspace;
+        return [{ left: t("view.cmd", { name }), right: "/views", run: () => void run(track(h, ws.id, name, openP(h, { workspace: ws.id, name }))) },
+          { left: t("view.cmdRebuild", { name }), right: "/views", run: () => void run(track(h, ws.id, name, rebuildP(h, { workspace: ws.id, name }, ws.name))) }];
+      }) : []),
       ...Object.entries(SLASH).filter(([, id]) => !keyed.some((b) => b.id === id) && !unlisted(id, q)).map(([name, id]) => ({ left: desc(id), right: `/${name}`, run: () => slashRun(name) })),
     ];
     const ql = q.toLowerCase(), has = (x: Item) => `${x.left} ${x.right}`.toLowerCase().includes(ql);
@@ -1892,7 +1926,7 @@ function App({ client }: { client: Client }) {
   }
   const menuItems = (m: Extract<Pop, { k: "menu" }>): Item[] => m.kind === "add" ? dirItems(m) : m.kind === "palette" ? paletteItems(m.q)
     : (m.kind === "help" ? helpItems() : m.kind === "models" ? modelItems(m.back) : m.kind === "checks" ? checkItems() : m.kind === "host" ? hostItems(m.host!)
-      : m.kind === "usage" ? usageItems() : m.kind === "todos" ? todoItems() : m.kind === "findings" ? findingItems() : m.kind === "turns" ? turnItems(m.how!) : m.kind === "trust" ? trustItems(m.host!, m.project!) : m.kind === "tickets" ? ticketItems(m.host!, m.project!) : m.kind === "factory" ? factoryItems() : m.kind === "labs" ? labsItems() : m.kind === "devices" ? devicesItems() : m.kind === "statuses" ? m.rows ?? [] : activity.map((a) => ({ left: a, right: "" })))
+      : m.kind === "usage" ? usageItems() : m.kind === "todos" ? todoItems() : m.kind === "findings" ? findingItems() : m.kind === "turns" ? turnItems(m.how!) : m.kind === "trust" ? trustItems(m.host!, m.project!) : m.kind === "tickets" ? ticketItems(m.host!, m.project!) : m.kind === "factory" ? factoryItems() : m.kind === "labs" ? labsItems() : m.kind === "devices" ? devicesItems() : m.kind === "statuses" || m.kind === "views" ? m.rows ?? [] : activity.map((a) => ({ left: a, right: "" })))
       .filter((x) => fuzzy(m.q.toLowerCase(), `${x.left} ${x.right}`.toLowerCase()));
   // /factory: the row shown selected is held by its id from the first render it appears in (opened, filtered, loaded).
   useEffect(() => {
@@ -1933,6 +1967,7 @@ function App({ client }: { client: Client }) {
       } else if (pop.kind === "add" && id === "return") it ? it.run?.() : listed(pop) && addProject(pop); // a typed path nothing matched
       else if ((pop.kind === "add" || pop.kind === "tickets") && id === "tab") it?.add?.();
       else if ((pop.kind === "tickets" || pop.kind === "factory") && id === "right") it?.view?.();
+      else if (pop.kind === "views" && k.sequence === "R") (setPop(pop.back ?? null), it?.add?.());
       else if (pop.kind === "add" && id === "backspace" && !pathParts(pop.q).tail && up) setPop({ ...pop, q: up, idx: 0, sel: undefined });
       else if (pop.kind === "add" && (id === "left" || id === "right")) {
         const hosts = connectedHosts();
@@ -2510,7 +2545,7 @@ function App({ client }: { client: Client }) {
     const items = menuItems(pop);
     const h = Math.min(lines - 2, Math.max(items.length, 1) + 4);
     const title = popTitle(pop);
-    keysHint = pop.kind === "add" ? t("tui.addKeys") : pop.kind === "help" ? t("tui.helpKeys") : pop.kind === "tickets" ? t("tui.ticketKeys") : t("tui.menuKeys");
+    keysHint = pop.kind === "views" ? t("view.keysHint") : pop.kind === "add" ? t("tui.addKeys") : pop.kind === "help" ? t("tui.helpKeys") : pop.kind === "tickets" ? t("tui.ticketKeys") : t("tui.menuKeys");
     popup = (
       <Popup title={title} cols={cols} rows={lines} height={h} width={pop.kind === "log" || pop.kind === "factory" ? 100 : 72} hint={keysHint}>
         <MenuList q={pop.q} items={items} idx={selAt(pop, items)} height={h - 4} prompt={pop.kind === "add" ? `${pop.host}:` : "/"} pick={(idx) => (setPop({ ...pop, idx, sel: items[idx]?.id }), press("return"))} />

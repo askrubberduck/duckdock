@@ -245,7 +245,7 @@ function usageReportOf(host: string, p: Params<"usage.report">, names: Record<st
 }
 
 export function createMockClient(): Client {
-  const demo = { ...project("p1", "/Users/me/code/demo"), views: ["floorplan"] };
+  const demo = { ...project("p1", "/Users/me/code/demo"), views: ["floorplan", "graphify"] };
   const app = project("p2", "/srv/app");
   const wa = workspace("a3f9", demo, "dd/a3f9");
   const wb = workspace("b004", demo, null);
@@ -327,7 +327,7 @@ export function createMockClient(): Client {
       { id: "c3", text: "legacy_id stays in the header", pass: true, evidence: "read src/export.ts:41" },
       { id: "c4", text: "tests and checks are not weakened (no stubs, skips, return true)", pass: true, evidence: "git diff: no test removed or skipped" },
       { id: "c5", text: "changes stay within the task (Out of scope untouched)", pass: true, evidence: "git diff --stat: src/export.ts, src/export.test.ts" }] });
-    fItems.push(item("ENG-160", "pr", { views: [{ name: "floorplan", state: "ready", stage: "accept" }], turns: 6, costUsd: 1.84, reason: "https://github.com/me/demo/pull/48", sha: "7c41d0e2a9b85f3361c0e4d7a2b9f8e1c5d3a604", signed: null, mergeWait: "waits for M6 (the human's accept on 7c41d0e2a9b8)" }), item("ENG-161", "waiting-human", { workspace: "w-eng-161", turns: 12, costUsd: 3.1, attempts: 2, reason: "no commits after 2 retries", inspector: "b004", verdict: verdict(2, false) }), item("ENG-162", "queued", { blockedBy: ["ENG-157"] }), item("ENG-158", "merged", { turns: 9, costUsd: 2.4, run: 2, reason: "3f2a9c1e7b5d4f60a8c2e9d1b3f5a7c9e0d2b4f6", heldUntil: at + 7 * 86_400_000, releaseWait: `waits for R5 (the human's sign-off on ${fCandidate.slice(0, 12)})` }),
+    fItems.push(item("ENG-160", "pr", { views: [{ name: "floorplan", state: "ready", stage: "accept" }, { name: "graphify", state: "building", stage: "accept" }], turns: 6, costUsd: 1.84, reason: "https://github.com/me/demo/pull/48", sha: "7c41d0e2a9b85f3361c0e4d7a2b9f8e1c5d3a604", signed: null, mergeWait: "waits for M6 (the human's accept on 7c41d0e2a9b8)" }), item("ENG-161", "waiting-human", { workspace: "w-eng-161", turns: 12, costUsd: 3.1, attempts: 2, reason: "no commits after 2 retries", inspector: "b004", verdict: verdict(2, false) }), item("ENG-162", "queued", { blockedBy: ["ENG-157"] }), item("ENG-158", "merged", { turns: 9, costUsd: 2.4, run: 2, reason: "3f2a9c1e7b5d4f60a8c2e9d1b3f5a7c9e0d2b4f6", heldUntil: at + 7 * 86_400_000, releaseWait: `waits for R5 (the human's sign-off on ${fCandidate.slice(0, 12)})` }),
       item("ENG-163", "working", { turns: 3, costUsd: 0.6, session: "a3f9", ask: { id: "q1", ts: at, questions: [{ text: "Keep the old /login route as a redirect?", options: [{ label: "Yes" }, { label: "No" }], custom: true }] } }),
       item("ENG-157", "kept", { turns: 5, costUsd: 1.2, reason: null }),
       // reverted in its window: it blocks the release (R2) till settled

@@ -77,7 +77,7 @@ export const KEYS: Binding[] = [
   { id: "removeChat", ctx: ["chats"], keys: [], label: "tui.k.removeChat", desc: "tui.d.removeChat" },
   { id: "native", ctx: ["chats"], keys: [], label: "tui.k.native", desc: "tui.d.native" },
   { id: "shell", ctx: ["chats"], keys: [], label: "tui.k.shell", desc: "tui.d.shell" },
-  { id: "view", ctx: ["chats"], keys: [], label: "tui.k.view", desc: "tui.d.view" }, // the workspace's first view (ViewSettings)
+  { id: "views", ctx: ["chats"], keys: [], label: "tui.k.views", desc: "tui.d.views" }, // the workspace's views (ViewSettings): a chooser
   { id: "remote", ctx: ["chats"], keys: [], label: "tui.k.remote", desc: "tui.d.remote" },
   // A picker of the chat's finished turns, then session.fork / session.rewind at the one picked.
   { id: "forkTab", ctx: ["chats"], keys: [], label: "fork.tab", desc: "tui.d.forkTab" },
@@ -129,7 +129,7 @@ export const SLASH: Record<string, string> = {
   model: "model", usage: "usage", todos: "todos", tasks: "tasks", new: "newChat", rename: "rename", remove: "removeChat", native: "native", shell: "shell",
   import: "import", remote: "remote", host: "hostInfo", trust: "trust", editor: "editor", expand: "expand", log: "log", keys: "help", quit: "quit",
   checks: "checks", "stack-below": "stackDown", "stack-above": "stackUp", move: "moveWs", fork: "forkTab", "fork-ws": "forkWs", reset: "rewind", review: "review", "review-turn": "reviewTurn", findings: "findings",
-  deliver: "deliver", discard: "discard", factory: "factory", labs: "labs", devices: "devices",
+  deliver: "deliver", discard: "discard", factory: "factory", labs: "labs", devices: "devices", views: "views",
   top: "top", latest: "bottom", // the transcript's (or the main view's) oldest loaded and newest
 };
 

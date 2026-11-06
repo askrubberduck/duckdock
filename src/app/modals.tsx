@@ -36,6 +36,7 @@ export type Overlay =
   | { k: "factory"; pre?: Enqueue; fv?: FactoryView } // the factory line (factory.tsx) in its view (default line); pre: its enqueue form filled in
   | { k: "import" }
   | { k: "labs" } // features in testing (prefs.ts LABS), reached only from the palette
+  | { k: "viewLog"; title: string; log: string } // a view's failed build: its log's tail
   | { k: "usage" } // the chat's usage popover
   | { k: "report" } // the usage report of every host (report.tsx)
   | { k: "handoff"; r: Row; slot: Slot } // continue the chat with another agent
@@ -604,6 +605,17 @@ export function Notices({ close }: { close: () => void }) {
           ))}
         </ul>
       )}
+    </Dialog>
+  );
+}
+
+// A view's failed build (ViewState.log, hostd's redacted tail).
+export function ViewLog({ title, log, close }: { title: string; log: string; close: () => void }) {
+  return (
+    <Dialog className="notices" onClose={close}>
+      <h3>{title}</h3>
+      <pre className="log">{log}</pre>
+      <div className="actions"><button type="button" className="primary" autoFocus onClick={close}>{t("labs.done")} <kbd>esc</kbd></button></div>
     </Dialog>
   );
 }

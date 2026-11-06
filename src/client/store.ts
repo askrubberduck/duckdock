@@ -161,6 +161,9 @@ export function notify(msg: string, level?: NoticeLevel, alone = false): number 
   changed();
   return n.id;
 }
+// A notice with an action of its own (the app's toast shows its button): Undo, a view's Open or Log.
+export const noticeActs = new Map<number, { label: string; run: () => void }>();
+export const notifyAct = (msg: string, level: NoticeLevel, label: string, run: () => void) => void noticeActs.set(notify(msg, level, true), { label, run });
 export function dismiss(id: number) {
   clearTimeout(expiry.get(id));
   expiry.delete(id);
