@@ -191,6 +191,52 @@ test("hostd: a chat's agent gets the duckdock server; its calls reach the offeri
   other.close();
 });
 
+// DD-98 on the whole path: the desktop serve and serve --remote both offer; the newest (the panel) never answers. The
+// agent's ticket_get is answered by the other, and the next call goes to it first.
+test("hostd: two offering clients, the newest silent: an agent's ticket_get is answered by the other", async () => {
+  const home = await temp(), src = await temp();
+  await git(src, ["init", "-q", "-b", "main"]);
+  await git(src, ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "init"]);
+  const starts: AdapterStart[] = [];
+  const server = await start(home, async (o) => (starts.push(o), fake(o)));
+  const app = await client(server.path), panel = await client(server.path);
+  await app.call("tracker.offer", { on: true });
+  await panel.call("tracker.offer", { on: true }); // the newest offerer: asked first
+  const p = await app.call("project.add", { path: src });
+  const ws: Workspace = await app.call("workspace.create", { project: p.id, mode: "worktree", branch: "eng-42-login" });
+  const s: Session = await app.call("session.create", { workspace: ws.id, agent: "claude", permission: "bypass" });
+  await app.call("session.send", { session: s.id, text: "hi" });
+  await until(() => starts.length > 0);
+  const mcp = starts[0]!.mcp!;
+  expect(mcp.env.DUCKDOCK_MCP_TICKETS).toBe("1");
+  const was = trackerLimits.askMs;
+  trackerLimits.askMs = 300;
+  const asks = (c: typeof app) => c.notes.filter((n) => n.method === "tracker.ask").map((n) => n.params);
+  try {
+    const sh = Bun.spawn([mcp.command, ...mcp.args], { env: { ...process.env, ...mcp.env }, stdin: "pipe", stdout: "pipe" });
+    sh.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "ticket_get", arguments: {} } }) + "\n");
+    sh.stdin.flush();
+    await until(() => asks(panel).length === 1);
+    await until(() => asks(app).length === 1, 5000); // the panel let it time out: asked of the app
+    expect(asks(app)[0]).toMatchObject({ op: "get", args: { key: "ENG-42" } });
+    await app.call("tracker.answer", { id: asks(app)[0].id, result: { ticket: { key: "ENG-42", title: "Login", url: "https://l/ENG-42", state: "Todo" }, body: "the body", comments: [] } });
+    sh.stdin.end();
+    const out = JSON.parse((await new Response(sh.stdout).text()).split("\n")[0]!);
+    expect(out.result.isError).toBeFalsy();
+    expect(out.result.content[0].text).toContain("ENG-42");
+
+    const next = app.call("tracker.call", { token: mcp.env.DUCKDOCK_MCP_TOKEN, op: "get" });
+    await until(() => asks(app).length === 2);
+    expect(asks(panel).length).toBe(1); // the silent one is no longer first
+    await app.call("tracker.answer", { id: asks(app)[1].id, result: { ok: 1 } });
+    expect(await next).toEqual({ ok: 1 });
+  } finally {
+    trackerLimits.askMs = was;
+    app.close();
+    panel.close();
+  }
+});
+
 test("hostd: synced trackers (tracker.sync + their secret) give agents the server with no client; host settings hold neither", async () => {
   const home = await temp(), src = await temp();
   const starts: AdapterStart[] = [];
