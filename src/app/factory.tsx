@@ -255,6 +255,10 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, openTic
         <td>{i.turns || i.costUsd ? <Spent turns={i.turns} cost={i.costUsd} /> : <span className="spent">—</span>}</td>
         <td>
           {needK.has(k) && <button className="sm primary" aria-expanded={!!open} onClick={() => setAnswering(open ? "" : k)}>{t("factory.lane.answer")}</button>}
+          {gateK.has(k) && !i.writes && <>{/* a write batch: its rows are the Gate's */}
+            <button className="sm primary" data-go={i.key} onClick={() => act(client.call(p.host, "factory.gate", { project: p.id, key: i.key, verdict: "go" }))}>{t("factory.enqueue")}</button>
+            <button className="sm" data-kill={i.key} onClick={() => act(client.call(p.host, "factory.gate", { project: p.id, key: i.key, verdict: "kill" }))}>{t("factory.kill")}</button>
+          </>}
           {RUNNING.has(i.state) && <button className="sm" onClick={() => act(client.call(p.host, "factory.stop", { project: p.id, key: i.key }))}>{t("factory.stop")}</button>}
           {acceptable(i, p.config) && <button className="sm primary" title={i.sha!} onClick={() => act(client.call(p.host, "factory.accept", { project: p.id, key: i.key, verdict: "accept" }))}>{t("factory.accept.sha", { sha: short(i.sha!) })}</button>}
           {i.state === "pr" && <button className="sm" onClick={() => act(client.call(p.host, "factory.resolve", { project: p.id, key: i.key, to: "dropped" }))}>{t("factory.drop")}</button>}

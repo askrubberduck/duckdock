@@ -35,7 +35,7 @@ test("intake: each failed fact waits proposed with its reason on its ticket; all
   expect((await why("ENG-2", 'not ready: criteria: ENG-2 has no list under an "Acceptance criteria" heading in its description: add its criteria')).state).toBe("proposed");
   await why("ENG-3", 'not ready: kind: ENG-3 has no "Kind: <name>" line in its description: add one');
   expect((await item("ENG-4")).reason).toStartWith("not ready: kind: ENG-4's Kind must be one of code, research");
-  await why("ENG-5", "not ready: epic: ENG-5 is an epic: enqueue it to put its open tickets on, each on its own");
+  await why("ENG-5", "not ready: epic: ENG-5 is an epic: go puts its open tickets on, each on its own");
   await why("ENG-6", "not ready: open: ENG-6 is Ready in the tracker: only an open ticket goes on the line");
   expect(await why("ENG-7", "no auto rule matches")).toMatchObject({ state: "proposed", blocked: true, blockedBy: ["ENG-70"] }); // open blockers only: taken in
   await until(() => status("ENG-2").includes("not ready: criteria: ENG-2 has no list") || null, 10_000, "ENG-2's status");
@@ -102,4 +102,14 @@ test("a tracker outage enqueues nothing; once it answers, the ticket enters", as
   expect((await list()).items).toEqual([]);
   tk.listFail = null;
   await why("ENG-1", "no auto rule matches");
+}, 30_000);
+
+test("the human's go on an epic at the gate: its open tickets go on, each on its own, and the epic leaves the gate", async () => {
+  const { c, p, tk, why, item } = await rig({ intake: { status: "ready" } });
+  await c.call("factory.halt", { project: p.id, on: true }); // queued stays queued
+  tk.put("ENG-50", "A child.", { category: "started", state: "In Progress" }); // outside the intake status: the epic's go alone puts it on
+  tk.put("ENG-5", "An epic.", { ...READY, children: ["ENG-50"] });
+  await why("ENG-5", "not ready: epic: ENG-5 is an epic: go puts its open tickets on, each on its own");
+  expect(await c.call("factory.gate", { project: p.id, key: "ENG-5", verdict: "go" })).toMatchObject({ state: "dropped", reason: "split into its tickets: ENG-50" });
+  expect((await item("ENG-50")).state).toBe("queued");
 }, 30_000);
