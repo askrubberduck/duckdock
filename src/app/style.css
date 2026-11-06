@@ -890,9 +890,9 @@ details.plan:not([open]) > summary::after { content: " ▸"; }
 .lane .evd .r { display: flex; gap: var(--sp-2); align-items: center; padding: 3px 0; }
 .wi-grid h4 { margin: 0; padding-bottom: var(--sp-1); border-bottom: 1px solid var(--border); font: 500 var(--text-2xs)/var(--lh-2xs) var(--font-mono); text-transform: lowercase; color: var(--fg-muted); }
 .sec { display: grid; gap: var(--sp-2); min-width: 0; }
-/* A content grid's one track is minmax(0, 1fr): an implicit auto track grows to its content's min-content, and nowrap
-   text counts there even when it ellipsizes (DD-70). */
-:is(.sec, .wi-head, .work .col, .wcard, .wi-pr, .wsb, .fac-ready, .fac-det, .fac-ii, .fac-verd, .fac-jr > div, .lane-side) { grid-template-columns: minmax(0, 1fr); }
+/* Every grid's implicit column is minmax(0, 1fr): an auto one grows to its content's min-content, and nowrap text counts
+   there even when it ellipsizes (DD-70). Zero specificity, so a grid's own grid-auto-columns wins. */
+:where(*) { grid-auto-columns: minmax(0, 1fr); }
 .factory .sec { max-width: 1080px; margin-bottom: var(--sp-6); }
 .factory h4 { margin: 0; padding-bottom: var(--sp-1); border-bottom: 1px solid var(--border); font: 500 var(--text-2xs)/var(--lh-2xs) var(--font-mono); text-transform: lowercase; color: var(--fg-muted); }
 .factory textarea { width: 100%; font: var(--text-xs)/var(--lh-xs) var(--font-mono); }
