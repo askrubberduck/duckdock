@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { chmodSync, closeSync, constants, existsSync, fstatSync, fsyncSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, sep } from "node:path";
-import { AGENT_EXE, AGENT_HOME, AGENTS, FACTORY_KIND, FACTORY_KINDS, MAX_KIND_CRITERIA, MAX_KIND_CRITERION, MAX_KIND_INSTRUCTION, MAX_ROLE_BRIEF, TRACKER_SECRETS, WATCH_MODEL, SYSTEMONE_MODEL, DECIDE_QUESTIONS, type AgentKind, type EffectiveSettings, type HostSettings, type Notifications, type Params, type Project, type ProjectSettings, type Result, type SettingsSource, type SettingsView, type SyncedTrackers, type Trust, type TrustMode } from "../protocol.ts";
+import { AGENT_EXE, AGENT_HOME, AGENTS, FACTORY_KIND, FACTORY_KINDS, MAX_KIND_CRITERIA, MAX_KIND_CRITERION, MAX_KIND_INSTRUCTION, MAX_ROLE_BRIEF, TRACKER_SECRETS, VIEW_NAME, WATCH_MODEL, SYSTEMONE_MODEL, DECIDE_QUESTIONS, type AgentKind, type EffectiveSettings, type HostSettings, type Notifications, type Params, type Project, type ProjectSettings, type Result, type SettingsSource, type SettingsView, type SyncedTrackers, type Trust, type TrustMode } from "../protocol.ts";
 import type { Db, ProjectRow } from "./db.ts";
 import { cleanOrigin } from "./git.ts";
 import { runFile, which } from "./proc.ts";
@@ -212,6 +212,18 @@ const checkProjectShape = shape({
         for (const f of ["agent", "brief"]) if ((x as Obj)[f] === undefined) bad(`${at}.${k}.${f}`, "set");
       });
     }
+  },
+  views: (v, at) => {
+    if (!isObj(v)) bad(at, "a table of views");
+    for (const [k, x] of Object.entries(v as Obj)) keep(v as Obj, k, () => {
+      if (!VIEW_NAME.test(k)) throw new Error(`${at}.${k}: a view is named in lower case letters, digits and -, 1 to 31 of them`);
+      shape({ agent: agentKind, model: str,
+        at: (a, w) => void ((!Array.isArray(a) || a.some((y) => y !== "gate" && y !== "accept")) && bad(w, `a list of "gate", "accept"`)),
+        keep: (d, w) => void ((typeof d !== "string" || !d || isAbsolute(d) || d.split("/").includes("..")) && bad(w, "a directory relative to the repo, without ..")),
+        serve: (s, w) => void ((typeof s !== "string" || !s.includes("$PORT")) && bad(w, "a shell command with $PORT")),
+        prompt: (s, w) => void ((typeof s !== "string" || !s.trim()) && bad(w, "a string")) })(x, `${at}.${k}`);
+      for (const f of ["serve", "prompt"]) if ((x as Obj)[f] === undefined) bad(`${at}.${k}.${f}`, "set");
+    });
   },
 });
 // An agent's home dir is passed as is to its chats, its sign-in check and its login, none of which expands
@@ -469,8 +481,8 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     hash: file.hash ?? null,
     source: file.source,
   });
-  // Last trustColor each project was shown with; any re-read that changes it notifies every client.
-  const colors = new Map<string, Project["trustColor"]>();
+  // Last trustColor and views each project was shown with; any re-read that changes them notifies every client.
+  const colors = new Map<string, string>();
   // Read once per project per hostd run (the app groups projects across hosts by it): a later set-url shows after a restart.
   const origins = new Map<string, string | null>();
   const originOf = (p: ProjectRow) => {
@@ -485,10 +497,12 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   };
   const view = (p: ProjectRow, file = readProjectFile(p.path)): Project => {
     const trustMode = modeOf(p.id);
-    const color = trustColor(trustMode, file.source, trustOf(p.id, file).state);
-    const v = { ...p, trustMode, trustColor: color, origin: originOf(p) };
-    if (colors.has(p.id) && colors.get(p.id) !== color) broadcast("project", v);
-    colors.set(p.id, color);
+    const state = trustOf(p.id, file).state, color = trustColor(trustMode, file.source, state);
+    const views = Object.keys({ ...(trustMode !== "unsafe" && state === "trusted" && file.settings?.views), ...(db.settings(`local:${p.id}`) as ProjectSettings).views });
+    const v = { ...p, trustMode, trustColor: color, origin: originOf(p), ...(views.length && { views }) };
+    const seen = `${color} ${views}`;
+    if (colors.has(p.id) && colors.get(p.id) !== seen) broadcast("project", v);
+    colors.set(p.id, seen);
     return v;
   };
   // The project file is repo content: until the user trusts this exact content (settings.trust) only

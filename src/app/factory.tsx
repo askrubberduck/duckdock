@@ -38,6 +38,8 @@ import { Pips } from "./lane.tsx";
 import { links } from "./markdown.tsx";
 import { kbd, letter } from "./keys.ts";
 import { msg } from "./settings.tsx";
+import { lab } from "./models.tsx";
+import { feed } from "../client/views.ts";
 import { isRemote } from "./tauri.ts";
 import { Icon } from "./ui/icons.tsx";
 import { Empty, IconButton } from "./ui/ui.tsx";
@@ -69,6 +71,16 @@ const Kind = ({ i }: { i: FactoryItem }) => <span className="fac-kind">{kindName
 // The run's latest inspection, with its inspector chat's agent and model.
 const ItemVerdict = ({ v, by, open }: { v: NonNullable<FactoryItem["verdict"]>; by?: Session; open?: boolean }) =>
   <Verdict criteria={v.criteria} notes={v.notes} by={by && `${by.agent} ${by.model ?? t("common.default")}`} open={open} />;
+// An item's views (ViewSettings), a button each by name: open (built first unless ready), spinning while it builds,
+// red with its log's tail when it failed (a click builds it again).
+const ViewButtons = ({ host, i, names, act, client }: { host: string; i: FactoryItem; names: string[]; act: (p: Promise<unknown>) => unknown; client: Client }) => <>{names.map((name) => {
+  const v = i.views?.find((x) => x.name === name);
+  return <button key={name} className={`sm fac-view${v?.state === "failed" ? " failed" : ""}`} data-view={name} disabled={v?.state === "building"}
+    title={v?.state === "failed" ? t("view.failedTip", { log: v.log ?? "" }) : t(v?.state === "ready" ? "view.openTip" : "view.buildTip", { name })}
+    onClick={() => act(client.call(host, "view.open", { project: i.project, key: i.key, name }).then(({ port }) => links.open(`http://localhost:${port}`, host)))}>
+    {v?.state === "building" && <span className="spin" />}{name}{v && v.state !== "building" && <span className={`fac-vtag ${v.state === "ready" ? "ok" : "err"}`}>{t(`view.${v.state}`)}</span>}
+  </button>;
+})}</>;
 // The watch of the same family as the product (claude, its only agent): no independent check.
 const sameFamily = (c?: FactorySettings) => { const m = c?.product && c.watch?.model ? WATCH_MODEL.exec(c.watch.model) : null; return !!m && (m[1] === "claude" || /claude|anthropic/i.test(m[3] ?? "")); };
 const watchLine = (d: FactoryDecision) => d.watch && t("factory.watchSaid", { answer: d.watch.answer, p: pct(d.watch.p), point: t(`factory.point.${d.watch.point as "journal" | "goal" | "limits" | "loop"}`), reason: d.watch.reason });
@@ -100,7 +112,7 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, openTic
   // Each host's list as it comes (a slow host holds back no other); the next poll once all answered.
   useEffect(() => {
     let live = true, timer: Timer | undefined;
-    Promise.all(up.flatMap((h) => [client.call(h, "factory.list", {}).then((r) => live && setLists((m) => ({ ...m, [h]: r })), () => {}),
+    Promise.all(up.flatMap((h) => [client.call(h, "factory.list", {}).then((r) => live && (feed(h, r.items), setLists((m) => ({ ...m, [h]: r }))), () => {}),
       client.call(h, "factory.metrics", {}).then((r) => live && setMetrics((m) => ({ ...m, [h]: r })), () => {}), // an older hostd has none
       client.call(h, "factory.route", {}).then((r) => live && setRoutes((m) => ({ ...m, [h]: r })), () => {})]))
       .then(() => void (live && (timer = setTimeout(() => setTick((n) => n + 1), POLL_MS))));
@@ -120,7 +132,7 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, openTic
   const projects = shown.flatMap(([host, r]) => {
     const h = state.hosts.find((x) => x.name === host);
     const ids = [...new Set([...Object.keys(r.configured), ...r.items.map((i) => i.project), ...r.halted])];
-    return ids.map((id) => ({ host, id, metrics: metrics[host]?.find((m) => m.project === id), route: routes[host]?.find((x) => x.project === id), name: h?.projects.find((p) => p.id === id)?.name ?? id, halted: r.halted.includes(id), paused: (r.paused ?? []).includes(id), config: r.configured[id], items: r.items.filter((i) => i.project === id), log: r.log.filter((l) => l.project === id), decisions: (r.decisions ?? []).filter((d) => d.project === id), admission: r.admission?.[id], signoff: r.signoff?.[id] }));
+    return ids.map((id) => ({ host, id, metrics: metrics[host]?.find((m) => m.project === id), route: routes[host]?.find((x) => x.project === id), name: h?.projects.find((p) => p.id === id)?.name ?? id, views: (lab("views") && !isRemote && h?.projects.find((p) => p.id === id)?.views) || [], halted: r.halted.includes(id), paused: (r.paused ?? []).includes(id), config: r.configured[id], items: r.items.filter((i) => i.project === id), log: r.log.filter((l) => l.project === id), decisions: (r.decisions ?? []).filter((d) => d.project === id), admission: r.admission?.[id], signoff: r.signoff?.[id] }));
   });
   type P = (typeof projects)[number];
   const candidates = state.hosts.filter((h) => h.connected).flatMap((h) => h.projects.filter((p) => p.git).map((p) => ({ host: h.name, p })));
@@ -193,6 +205,7 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, openTic
             <button className="sm" onClick={() => resolve(p.host, k, p.id, i.key, "dropped")}>{t("factory.drop")}</button>
           </>)}
           {chat && <button className="sm" onClick={() => openChat(p.host, chat)}>{t("work.openChat")}</button>}
+          <ViewButtons host={p.host} i={i} names={p.views} act={act} client={client} />
         </div>
       </>; } })),
   ];
@@ -243,6 +256,7 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, openTic
           {acceptable(i, p.config) && <button className="sm primary" title={i.sha!} onClick={() => act(client.call(p.host, "factory.accept", { project: p.id, key: i.key, verdict: "accept" }))}>{t("factory.accept.sha", { sha: short(i.sha!) })}</button>}
           {i.state === "pr" && <button className="sm" onClick={() => act(client.call(p.host, "factory.resolve", { project: p.id, key: i.key, to: "dropped" }))}>{t("factory.drop")}</button>}
           {i.unsettled && <button className="sm" title={t("factory.settleWhy")} onClick={() => act(client.call(p.host, "factory.settle", { project: p.id, key: i.key }))}>{t("factory.settle")}</button>}
+          <ViewButtons host={p.host} i={i} names={p.views} act={act} client={client} />
           {escapable(i) && <button className="sm" aria-expanded={escaping.k === k} onClick={() => setEscaping(escaping.k === k ? { k: "", why: "" } : { k, why: "" })}>{t("factory.escape")}</button>}
         </td>
       </tr>
@@ -374,6 +388,7 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, openTic
         <div className="fac-verd">
           <div className="fac-acts" data-verdicts>
             {verdicts(g).map((v) => <button key={v} className="sm" onClick={() => verdict(g, v)}>{t(`factory.${v}`)}<kbd>{v[0]!.toUpperCase()}</kbd></button>)}
+            <ViewButtons host={g.p.host} i={g.i} names={g.p.views} act={act} client={client} />
             <span className="grow" />
             <button className="sm primary" onClick={prim(() => verdict(g, "go"))}>{t("factory.enqueue")}<kbd>{kbd("↵")}</kbd></button>
           </div>

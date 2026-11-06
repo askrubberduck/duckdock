@@ -53,3 +53,16 @@ signoff = true
 # Typed gate judgments on System One; its key is the host secret FACTORY_DECIDE_KEY.
 [factory.decide]
 model = "systemone:jev-latest@https://api.typesafe.ai/v1/"
+
+# A map of the code, built by the floorplan plugin (Claude Code on the host), shown through the host's tunnel. The base
+# map lives in the main checkout; a worktree copies it and refreshes.
+[views.floorplan]
+at = ["gate", "accept"]
+agent = "claude"
+keep = "floorplan"
+serve = "node floorplan/serve.mjs --port $PORT --no-open --idle-exit 120"
+prompt = """
+Run /floorplan:floorplan --refresh in this directory (a full map if none exists).
+{stage}-specific: gate: write floorplan/recent-work.json with the cards this ticket will touch, planned.
+accept: mark recent work from {range}. Ticket: {ticket}
+"""

@@ -3,7 +3,7 @@ import { testRender } from "@opentui/react/test-utils";
 import { act, isValidElement, useState, type ReactElement, type ReactNode } from "react";
 import { t } from "../i18n/index.ts";
 import { setLinks } from "./models.tsx";
-import { ConnectionPage, LocalForm } from "./settings.tsx";
+import { ConnectionPage, LocalForm, VIEW_PRESETS } from "./settings.tsx";
 
 function all(n: ReactNode, out: ReactElement<any>[] = []): ReactElement<any>[] {
   if (Array.isArray(n)) n.forEach((x) => all(x, out));
@@ -72,4 +72,36 @@ test("Connection: an edit made while a save is out stays a draft once that save 
   await settle();
   expect(form().raw).toBe(B);
   expect(dirty().on).toBe(true);
+});
+
+test("Views: the section only with its lab on; the file's read only, a preset added and saved as a local view, no $PORT blocks the save", async () => {
+  let el: ReactNode, saved: unknown, redraw = () => {};
+  const file = { serve: "node s.mjs --port $PORT", prompt: "p", at: ["gate"] }, mine = { serve: "python3 -m http.server $PORT", prompt: "q" };
+  function Host() {
+    const [, bump] = useState(0);
+    redraw = () => bump((n) => n + 1);
+    const s = { busy: false, ok: false, err: null, go() {} } as never;
+    el = LocalForm({ cur: { views: { mine } }, save: (p) => void (saved = p), discard() {}, s, host: "local", toEnv() {}, fileFactory: false, effective: { views: { floorplan: file, mine } } });
+    return <text>form</text>;
+  }
+  const r = await testRender(<Host />, { width: 20, height: 2 });
+  const settle = () => act(async () => { await Bun.sleep(20); await r.renderOnce(); });
+  const sec = () => all(el).find((e) => e.props.file !== undefined && e.props.views)?.props;
+  const dirty = () => all(el).find((e) => e.props.discard && "blocked" in e.props)!.props;
+  setLinks({ labs: [] });
+  await settle();
+  expect(sec()).toBeUndefined();
+  await act(async () => (setLinks({ labs: ["views"] }), redraw()));
+  await settle();
+  expect(sec()!.file.map(([n]: [string]) => n)).toEqual(["floorplan"]);
+  expect(sec()!.views.map((v: { name: string }) => v.name)).toEqual(["mine"]);
+  await act(async () => sec()!.set([...sec()!.views, { name: "graphify", ...VIEW_PRESETS.graphify }]));
+  await settle();
+  expect(dirty().blocked).toBeUndefined();
+  dirty().save();
+  expect(saved).toEqual({ views: { graphify: { at: ["accept"], agent: "claude", keep: "graphify-out", serve: VIEW_PRESETS.graphify.serve, prompt: VIEW_PRESETS.graphify.prompt } } });
+  await act(async () => sec()!.set([{ ...sec()!.views[0], serve: "python3 -m http.server 8000" }]));
+  await settle();
+  expect(dirty().blocked).toBe(t("settings.views.serveBad"));
+  setLinks({ labs: [] });
 });

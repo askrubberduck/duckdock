@@ -6,7 +6,7 @@
 // list below is the one keymap. Bare y/n/a answer an approval only while no text field has focus.
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
-import { ago, byActivity, canInterrupt, chatMark, checkOf, checkTitle, withChecks, connect, dismiss, find, flushSeen, getVersion, hitPath, isUnread, key, lastActive, loadPrs, loadTickets, loadUpdates, MARKS, marksOf, notify, pendingApproval, pendingQuestion, recall, rows, select, selectedRow, state, subscribe, wsLabel, waitingAfter, type Key } from "../client/store.ts";
+import { ago, byActivity, canInterrupt, chatMark, checkOf, checkTitle, withChecks, connect, dismiss, find, flushSeen, getVersion, hitPath, isUnread, key, lastActive, loadPrs, loadTickets, loadUpdates, MARKS, marksOf, notify, noticeActs, notifyAct, pendingApproval, pendingQuestion, recall, rows, select, selectedRow, state, subscribe, wsLabel, waitingAfter, type Key } from "../client/store.ts";
 import { diffBases, prOf, stackOf } from "../client/prs.ts";
 import type { ChangedFile } from "../client/changes.ts";
 import { decomposeDraft, keyOf as ticketKey, type Ticket } from "../tickets.ts";
@@ -43,11 +43,12 @@ import { putDraft, useDrafts } from "./drafts.ts";
 import { dismissLost, lostOf, shelf, shelfOp, startShared } from "./shared.ts";
 import { Icon } from "./ui/icons.tsx";
 import { Boundary, ConfirmDialog, Dialog, Empty, IconButton, Tab, Tabs } from "./ui/ui.tsx";
-import { AddHost, AddProject, boardDialogEsc, type Client, defaultPerm, HandoffModal, homes, ImportModal, Keymap, Labs, linkVia, MoveModal, NewWorkspace, Notices, OpenAsk, type Overlay, parent, PermChip, planKey, type PlanPick, type Row, run, sshReason, tilde, useHostSettings, usePlanDefault, type WsParams } from "./modals.tsx";
+import { AddHost, AddProject, boardDialogEsc, type Client, defaultPerm, HandoffModal, homes, ImportModal, Keymap, Labs, linkVia, MoveModal, NewWorkspace, Notices, OpenAsk, type Overlay, ViewLog, parent, PermChip, planKey, type PlanPick, type Row, run, sshReason, tilde, useHostSettings, usePlanDefault, type WsParams } from "./modals.tsx";
 import { Report } from "./report.tsx";
 import { remoteBoot, stillPairs } from "./pair.tsx";
 import { Work } from "./work.tsx";
 import { type Enqueue, Factory, type FactoryCounts, type FactoryView } from "./factory.tsx";
+import { buildingIn, feed, lastLine, onViewEnd, track } from "../client/views.ts";
 import { workCards } from "../client/work.ts";
 import { hostSt, MarkGlyph, Rename, type SideActions, Sidebar, TrustDot, WsPeek } from "./side.tsx";
 import { type PhoneTab, phoneDoc, PhoneTabs, usePhone } from "./phone.tsx";
@@ -101,8 +102,7 @@ const remoteCut = (cs: Cmd[]) => (isRemote ? cs.map((c) => (REMOTE_OFF.has(c.id)
 
 const ok = (text: string) => notify(text, "ok"); // a success toast (green)
 // A done-at-once action's toast with Undo, in place of a confirm: notice id -> its undo.
-const undos = new Map<number, () => void>();
-const undoable = (text: string, undo: () => void) => void undos.set(notify(text, "ok", true), undo);
+const undoable = (text: string, undo: () => void) => notifyAct(text, "ok", t("toast.undo"), undo);
 // Tauri ignores target=_blank: serve opens links in the system browser.
 const sysOpen = (client: Client, url: string) => (tauri ? void run(client.openUrl(url)) : void window.open(url, "_blank", "noopener"));
 
@@ -692,6 +692,28 @@ function App({ client }: { client: Client }) {
   const openFactory = (fv?: FactoryView | "settings", pre?: Enqueue) => fv === "settings" ? facN.first && facSetUp(facN.first.host, facN.first.id) : setOverlay({ k: "factory", fv, pre });
   // Its lab turned off elsewhere (the TUI, another window): the open Factory closes, the page under it returns.
   const facLab = lab("factory");
+  // Views (the "views" lab): a workspace's from its menu and the palette; their builds' ends as toasts. Not on a
+  // paired device: no view.*.
+  const viewsOn = lab("views") && !isRemote;
+  const viewUrl = (host: string, port: number) => links.open(`http://localhost:${port}`, host);
+  const viewFailed = (host: string, name: string, key: string, log: string) =>
+    notifyAct(t("view.toastFailed", { name, key, line: lastLine(log) }), "error", t("view.log"), () => setOverlay({ k: "viewLog", title: t("view.logTitle", { name, key }), log }));
+  const errText = (e: unknown, name: string) => String((e as Error)?.message ?? e).replace(`${name} failed: `, "");
+  const wsViewOpen = (host: string, w: Workspace, name: string) => void track(host, w.id, name, call(host, "view.open", { workspace: w.id, name }))
+    .then(({ port }) => viewUrl(host, port), (e) => viewFailed(host, name, wsLabel(w), errText(e, name)));
+  const wsViewRun = (host: string, w: Workspace, name: string) => void track(host, w.id, name, call(host, "view.run", { workspace: w.id, name }).then((s) => (s.state === "failed" ? Promise.reject(new Error(s.log ?? "")) : s)))
+    .then(() => notifyAct(t("view.toastReady", { name, key: wsLabel(w) }), "ok", t("view.open"), () => wsViewOpen(host, w, name)), (e) => viewFailed(host, name, wsLabel(w), errText(e, name)));
+  const viewsOf = (h: HostState, projectId: string) => (viewsOn ? h.projects.find((p) => p.id === projectId)?.views ?? [] : []);
+  // Every list read (the Factory, the Work board) says where builds stand; while one is under way as last seen, its
+  // project's line is read again every 10 s till it ends, nothing more.
+  useEffect(() => {
+    if (!viewsOn) return;
+    onViewEnd((host, item, v) => v.state === "failed" ? viewFailed(host, v.name, item.key, v.log ?? "")
+      : notifyAct(t("view.toastReady", { name: v.name, key: item.key }), "ok", t("view.open"),
+        () => void call(host, "view.open", { project: item.project, key: item.key, name: v.name }).then(({ port }) => viewUrl(host, port), (e) => viewFailed(host, v.name, item.key, errText(e, v.name)))));
+    const timer = setInterval(() => buildingIn().forEach(({ host, project }) => void call(host, "factory.list", { project }).then((r) => feed(host, r.items, project), () => {})), 10_000);
+    return () => (onViewEnd(null), clearInterval(timer));
+  }, [viewsOn]);
   useEffect(() => void (!facLab && setOverlay((o) => (o?.k === "factory" ? null : o))), [facLab]);
   // A push tapped (serve --remote's sw.js): Needs you, by /?needs on a page it opened, else its message to this one.
   useEffect(() => {
@@ -823,6 +845,10 @@ function App({ client }: { client: Client }) {
     { id: "usage", key: "u", label: t("cmd.usage"), run: () => setOverlay({ k: "usage" }), off: !wsRow || view !== "chat" || (!cur && !composing), keywords: "limits plan quota credits context compact" },
     { id: "work", label: t("work.cmd"), run: () => setOverlay({ k: "work" }), keywords: "board tickets issues kanban factory" },
     { id: "factory", label: t("factory.cmd"), run: () => openFactory(), keywords: "line queue andon agents", off: !lab("factory") },
+    ...(wsRow ? viewsOf(wsRow.host, wsRow.ws.projectId).flatMap((name) => [
+      { id: `view:${name}`, label: t("view.cmd", { name }), run: () => wsViewOpen(wsRow.host.name, wsRow.ws, name), keywords: `views map ${wsLabel(wsRow.ws)}` },
+      { id: `viewRun:${name}`, label: t("view.cmdRebuild", { name }), run: () => wsViewRun(wsRow.host.name, wsRow.ws, name), keywords: "views map build" },
+    ]) : []),
     { id: "labs", label: t("labs.title"), run: () => setOverlay({ k: "labs" }), keywords: "labs experiments эксперименты" }, // the palette lists it only once "labs" is typed whole
     { id: "report", label: t("cmd.report"), run: () => setOverlay({ k: "report" }), keywords: "usage cost tokens spend accounts" },
     { id: "handoff", label: t("cmd.handoff"), run: () => cur && continueWith(cur), off: !cur || composing || busy(cur), keywords: "handoff agent claude codex opencode" },
@@ -1136,6 +1162,8 @@ function App({ client }: { client: Client }) {
       { label: t("bar.openIn", { editor: EDITORS[prefs().editor]() }), kbd: kbd("e"), act: () => openEditor(h.name, w.dir) },
       { label: t("menu.openWith"), sub: editorItems(h.name, w.dir).slice(0, 3) },
       ...(w.port !== undefined ? [{ label: t("menu.openPort", { port: w.port }), title: t("bar.portTip", { port: w.port }), act: () => links.open(`http://localhost:${w.port}`, h.name) }] : []),
+      // a view (ViewSettings): built first unless ready, then opened from the host
+      ...viewsOf(h, w.projectId).map((name) => ({ label: t("menu.view", { name }), title: t("view.openTip", { name }), disabled: !h.connected, act: () => wsViewOpen(h.name, w, name) })),
       { label: t("menu.showChanges"), act: () => (pickWs(h.name, w.id), showChanges()) },
       { label: t("review.action"), title: t("review.tip"), disabled: !h.connected || !ss.some((r) => !r.session.reviewOf), act: () => review(h.name, w.id) },
       null,
@@ -1510,6 +1538,7 @@ function App({ client }: { client: Client }) {
       {overlay?.k === "keys" && <Keymap cmds={cmds} close={() => setOverlay(null)} />}
       {overlay?.k === "notices" && <Notices close={() => setOverlay(null)} />}
       {overlay?.k === "labs" && <Labs close={() => setOverlay(null)} />}
+      {overlay?.k === "viewLog" && <ViewLog title={overlay.title} log={overlay.log} close={() => setOverlay(null)} />}
       {overlay?.k === "settings" && (
         <Boundary key="settings" className="settings-screen" close={() => setOverlay(null)}><Settings client={client} tickets={client.tickets} init={overlay} close={() => setOverlay(null)} login={login} install={install} addHost={addHost} reconnect={(h) => run(client.reconnectHost(h))}
           openFile={(host, path) => openEditor(host, ...split(path))} fileItems={(host, path) => editorItems(host, ...split(path))} /></Boundary>
@@ -1544,7 +1573,7 @@ function App({ client }: { client: Client }) {
           <div key={x.id} className={`toast ${x.level}`} role={x.level === "error" ? "alert" : undefined}>
             <Icon name={x.level === "error" ? "alert" : x.level === "ok" ? "check" : "info"} />
             <span className="grow">{x.text}{x.count > 1 && <span className="badge">×{x.count}</span>}</span>
-            {undos.has(x.id) && <button className="sm" onClick={() => (dismiss(x.id), undos.get(x.id)!())}>{t("toast.undo")}</button>}
+            {noticeActs.has(x.id) && <button className="sm" onClick={() => (dismiss(x.id), noticeActs.get(x.id)!.run())}>{noticeActs.get(x.id)!.label}</button>}
             <IconButton icon="x" className="rm" label={t("toast.dismiss")} onClick={() => dismiss(x.id)} />
           </div>
         ))}
