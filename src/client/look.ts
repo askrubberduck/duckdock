@@ -23,7 +23,7 @@ export const MARK_LOOK: Record<Mark, { glyph: string; role: Role }> = {
 export const FACTORY_LOOK: Record<FactoryState, { glyph: string; role: Role }> = {
   proposed: { glyph: "◇", role: "warn" }, deferred: { glyph: "◇", role: "dim" }, queued: { glyph: "○", role: "dim" },
   claimed: { glyph: "◔", role: "accent" }, working: { glyph: "●", role: "accent" }, inspecting: { glyph: "◐", role: "accent" },
-  "waiting-human": { glyph: "!", role: "warn" }, delivered: { glyph: "▣", role: "warn" }, accepted: { glyph: "✓", role: "ok" }, filed: { glyph: "✓", role: "ok" },
+  "waiting-human": { glyph: "!", role: "warn" }, delivered: { glyph: "▣", role: "warn" }, accepted: { glyph: "✓", role: "ok" }, applied: { glyph: "✓", role: "ok" },
   pr: { glyph: "⎇", role: "gh-neutral" }, merged: { glyph: "✓", role: "gh-done" }, kept: { glyph: "✓", role: "gh-done" },
   escaped: { glyph: "↩", role: "gh-danger" }, closed: { glyph: "✕", role: "gh-danger" }, dropped: { glyph: "–", role: "dim" },
 };

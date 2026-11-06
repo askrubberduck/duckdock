@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { createMockClient, mockTickets } from "../client/mock.ts";
 import { state } from "../client/store.ts";
 import { DocCard, LineQuestion, QuestionCard } from "./chat.tsx";
-import { Decisions, EnqueueForm, Lessons } from "./factory.tsx";
+import { Decisions, EnqueueForm, Lessons, WriteRows } from "./factory.tsx";
 import { all, html, key, label, mount } from "./factory-harness.tsx";
 
 test("Needs you: a waiting and an asking item, each with why; the question is answered through session.answer; Queue again; Stop on a running one", async () => {
@@ -88,15 +88,33 @@ test("the Gate: a proposal with its source, its text and why it waits; Put on th
   m.done();
 });
 
-test("the Gate: a batch of tickets offers no kind and no research", async () => {
+test("the Gate: a write batch, an edit as its diff and the rest quoted, each row checked but a changed one; Apply checked sends the checked rows", async () => {
   const mock = createMockClient();
   state.hosts = mock.hosts();
-  const call = (h: string, m: string, p: any) => (mock.call as (h: string, m: string, p: unknown) => Promise<any>)(h, m, p)
-    .then((r) => (m === "factory.list" ? { ...r, items: r.items.map((i: any) => (i.key === "FP-1" ? { ...i, tickets: true } : i)) } : r));
+  const writes = [
+    { op: "edit", args: { key: "DD-74", body: "Kind: code\n\nWhen a PR opens" }, was: { at: "t", title: "T", body: "When a PR opens" }, parts: ["kind"], why: "no rule covers edit of kind on DD-74 (not DD-70's own)" },
+    { op: "comment", args: { key: "DD-70", text: "The PR head moved." }, why: "no [[factory.writes]] rule" },
+    { op: "link", args: { key: "DD-70", relates: ["DD-74"] }, why: "no [[factory.writes]] rule", changed: true },
+  ];
+  const sent: unknown[] = [];
+  const call = (h: string, m: string, p: any) => (m === "factory.gate" ? (sent.push(p), Promise.resolve({})) : (mock.call as (h: string, m: string, p: unknown) => Promise<any>)(h, m, p)
+    .then((r) => (m === "factory.list" ? { ...r, items: r.items.map((i: any) => (i.key === "FP-1" ? { ...i, writes } : i)) } : r)));
   const m = await mount({ tickets: mockTickets(), call } as never, { fv: "gate" });
   const row = () => m.find((e) => e.props["data-gate"] === "FP-1");
-  expect(all(m.find((e) => e.props["data-verdicts"], row())).filter((e) => e.type === "button").map(label)).toEqual(["Kill", "Defer", "Clarify", "Put on the line"]);
+  expect(all(m.find((e) => e.props["data-verdicts"], row())).filter((e) => e.type === "button").map(label)).toEqual(["Kill", "Defer", "Clarify", "Apply checked"]);
   expect(html(row())).not.toContain("fac-choices");
+  const boxes = () => all(WriteRows(all(row()).find((e) => e.type === WriteRows)!.props)).filter((e) => e.type === "input" && e.props.type === "checkbox"); // its rows, rendered
+  expect(boxes().map((b) => [b.props.checked, !!b.props.disabled])).toEqual([[true, false], [true, false], [false, true]]);
+  expect(html(row())).toContain("Kind: code"); // the edit's diff
+  expect(html(row())).toContain("agent text · untrusted");
+  expect(html(row())).toContain("The PR head moved.");
+  expect(html(row())).toContain("can&#x27;t be applied");
+  expect(html(row())).toContain("2 of 3 checked");
+  await act(async () => boxes()[0]!.props.onChange());
+  await m.settle();
+  expect(html(row())).toContain("1 of 3 checked");
+  await m.press("Apply checked", row());
+  expect(sent).toEqual([{ project: "p1", key: "FP-1", verdict: "go", rows: [1] }]);
   m.done();
 });
 

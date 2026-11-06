@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { laneLines, type LaneData, type Line } from "./lane.ts";
+import { laneLines, writesDoc, type LaneData, type Line } from "./lane.ts";
+import type { FactoryWrite } from "../protocol.ts";
 import { item, log, view } from "../client/lane-fixture.ts";
 
 const text = (l: Line) => l.map(([s]) => s).join("");
@@ -60,4 +61,17 @@ test("DD-70's long title, subtask and branch: every line within its panel, the w
   // side by side: the task column cut to its width, the rail's column starting at the same place on every row
   const wide = laneLines(d, 140).map(text), at3 = wide.find((l) => l.startsWith("TASK"))!.indexOf("EXECUTION");
   for (const l of wide.slice(wide.findIndex((x) => x.startsWith("TASK")))) expect(l.length <= at3 || l.slice(at3 - 3, at3) === "   ").toBe(true);
+});
+
+test("a write batch's popup text: each row's box, op, ticket and why; an edit's diff, other text fenced", () => {
+  const ws: FactoryWrite[] = [
+    { op: "edit", args: { key: "DD-74", body: "Kind: code\n\nWhen" }, was: { at: "t", title: "T", body: "When" }, parts: ["kind"], why: "no rule covers edit of kind on DD-74" },
+    { op: "comment", args: { key: "DD-70", text: "Moved on." }, why: "no [[factory.writes]] rule" },
+    { op: "move", args: { key: "DD-70", state: "done" }, why: "a move is never auto", changed: true },
+  ];
+  expect(writesDoc(ws, [1]).split("\n\n")).toEqual([
+    "[x] 1 edit     DD-74 · kind\nno rule covers edit of kind on DD-74\n```\n+ Kind: code\n+ \n  When\n```",
+    "[ ] 2 comment  DD-70\nno [[factory.writes]] rule\n```\nMoved on.\n```",
+    "[-] 3 move     DD-70\nIts ticket changed in the tracker since the proposal: it can't be applied.\n```\n→ done\n```",
+  ]);
 });

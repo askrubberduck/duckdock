@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { chmodSync, closeSync, constants, existsSync, fstatSync, fsyncSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, sep } from "node:path";
-import { AGENT_EXE, AGENT_HOME, AGENTS, FACTORY_KIND, FACTORY_KINDS, MAX_KIND_CRITERIA, MAX_KIND_CRITERION, MAX_KIND_INSTRUCTION, MAX_ROLE_BRIEF, TRACKER_SECRETS, VIEW_NAME, WATCH_MODEL, SYSTEMONE_MODEL, DECIDE_QUESTIONS, type AgentKind, type EffectiveSettings, type HostSettings, type Notifications, type Params, type Project, type ProjectSettings, type Result, type SettingsSource, type SettingsView, type SyncedTrackers, type Trust, type TrustMode, STYLES, type Style } from "../protocol.ts";
+import { AGENT_EXE, AGENT_HOME, AGENTS, FACTORY_KIND, FACTORY_KINDS, FACTORY_WRITE_PARTS, MAX_KIND_CRITERIA, MAX_KIND_CRITERION, MAX_KIND_INSTRUCTION, MAX_ROLE_BRIEF, TRACKER_SECRETS, VIEW_NAME, WATCH_MODEL, SYSTEMONE_MODEL, DECIDE_QUESTIONS, type AgentKind, type EffectiveSettings, type HostSettings, type Notifications, type Params, type Project, type ProjectSettings, type Result, type SettingsSource, type SettingsView, type SyncedTrackers, type Trust, type TrustMode, STYLES, type Style } from "../protocol.ts";
 import type { Db, ProjectRow } from "./db.ts";
 import { cleanOrigin } from "./git.ts";
 import { runFile, which } from "./proc.ts";
@@ -144,6 +144,15 @@ const checkProjectShape = shape({
       (v as unknown[]).forEach((x, i) => {
         shape({ from: (f, a) => void (f !== "agent" && f !== "chat" && f !== "tracker" && bad(a, `"agent", "chat" or "tracker"`)), maxUsd: limitUsd, maxTurns: turns })(x, `${at}[${i}]`);
         if ((x as Obj).from === undefined) bad(`${at}[${i}].from`, `"agent", "chat" or "tracker"`);
+      });
+    },
+    // move is never a rule's: a move, a close, is always the human's.
+    writes: (v, at) => {
+      if (!Array.isArray(v)) bad(at, "a list of rules");
+      const among = (xs: readonly string[]): Check => (l, a) => void ((!Array.isArray(l) || !l.length || l.some((x) => !xs.includes(x))) && bad(a, `a list of ${xs.map((x) => `"${x}"`).join(", ")}`));
+      (v as unknown[]).forEach((x, i) => {
+        shape({ ops: among(["edit", "comment", "link", "create"]), parts: among(FACTORY_WRITE_PARTS), on: (o, a) => void (o !== "own" && o !== "any" && bad(a, `"own" or "any"`)) })(x, `${at}[${i}]`);
+        for (const f of ["ops", "on"]) if ((x as Obj)[f] === undefined) bad(`${at}[${i}].${f}`, "set");
       });
     },
     weekUsd: (v, at) => void (v !== false && usd(v, at)),

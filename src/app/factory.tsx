@@ -31,9 +31,10 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { ago, state } from "../client/store.ts";
 import { factText, fixesOf, fixLine, judgmentText, lineTags, position } from "../client/ready.ts";
 import { FACTORY_KINDS, MAX_LESSON, WATCH_MODEL, type FactoryDecision, type FactoryItem, type FactoryReady, type FactoryReadyRow, type FactoryLesson, type FactoryKind, type FactoryMetrics, type FactoryRoute, type FactoryRouteModel, type FactorySettings, type Result, type Session } from "../protocol.ts";
-import { kindName, t } from "../i18n/index.ts";
+import { kindName, t, tn } from "../i18n/index.ts";
 import { acceptable, escapable, headOf, laneOf, laneOrder, needsHuman, needWhy, pipsOf, RUNNING, short, standing, titleOf } from "../client/lane.ts";
-import { AskCard, Dispute, DocCard, LineQuestion, QuestionCard, Spent, StatePip, Verdict } from "./chat.tsx";
+import { AskCard, DiffLines, Dispute, DocCard, LineQuestion, QuestionCard, Spent, StatePip, Verdict } from "./chat.tsx";
+import { writeEditOf, writeText } from "../client/tools.ts";
 import { Pips } from "./lane.tsx";
 import { links } from "./markdown.tsx";
 import { kbd, letter } from "./keys.ts";
@@ -101,6 +102,7 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, openTic
   const [tick, setTick] = useState(0);
   const [notes, setNotes] = useState<Record<string, string>>({}); // a gate or delivered item's note, by host/project/key
   const [kinds, setKinds] = useState<Record<string, FactoryKind>>({}); // a gate item's kind as the human set it, by host/project/key
+  const [off, setOff] = useState<Record<string, number[]>>({}); // a write batch's rows the human unchecked, by host/project/key
   const [form, setForm] = useState(!!pre); // Put a ticket on the gate: the enqueue form under the bar
   const [sel, setSel] = useState(""); // Needs you: the picked entry's k
   const [gsel, setGsel] = useState(""); // the Gate: the picked proposal's k
@@ -212,9 +214,11 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, openTic
   const cur = inbox.find((x) => x.k === sel) ?? inbox[0];
   const g = gate.find((x) => x.k === gsel) ?? gate[0];
   const needK = new Set(needs.map((x) => x.k)), gateK = new Set(gate.map((x) => x.k));
+  // A write batch's checked rows: all but the human's unchecked and those changed in the tracker since.
+  const checked = (x: (typeof gate)[number]) => (x.i.writes ?? []).flatMap((w, n) => (w.changed || off[x.k]?.includes(n) ? [] : [n]));
   const verdict = (x: (typeof gate)[number], v: "go" | "clarify" | "defer" | "research" | "kill") => act(client.call(x.p.host, "factory.gate", { project: x.p.id, key: x.i.key, verdict: v, ...(notes[x.k]?.trim() && { note: notes[x.k] }),
-    ...(v !== "research" && v !== "kill" && kinds[x.k] && kinds[x.k] !== x.i.kind && { kind: kinds[x.k] }) }).then(clear(x.k)));
-  const verdicts = (x: (typeof gate)[number]) => (["kill", "defer", "clarify", "research"] as const).filter((v) => (x.i.state === "proposed" || v === "kill" || v === "research") && !(x.i.tickets && v === "research")); // a batch of tickets never runs: no research
+    ...(v !== "research" && v !== "kill" && kinds[x.k] && kinds[x.k] !== x.i.kind && { kind: kinds[x.k] }), ...(v === "go" && x.i.writes && { rows: checked(x) }) }).then(clear(x.k)));
+  const verdicts = (x: (typeof gate)[number]) => (["kill", "defer", "clarify", "research"] as const).filter((v) => (x.i.state === "proposed" || v === "kill" || v === "research") && !(x.i.writes && v === "research")); // a write batch never runs: no research
 
   const firstK = first ? `${first.host}/${first.id}` : "";
   useEffect(() => void onCounts?.({ needs: inbox.length, gate: gate.length, ...(first && { first: { host: first.host, id: first.id } }) }), [inbox.length, gate.length, firstK]);
@@ -379,9 +383,10 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, openTic
       <div className="fac-gl" data-gate={g.i.key}>
         <div className="wsb-h"><Kind i={g.i} /><b className="mono">{g.i.key}</b><span className="t">{titleOf(g.i)}</span><StatePip state={g.i.state} /></div>
         {err && <div className="err small" role="alert">{err}</div>}
-        <div className="fac-quote"><span className="fac-untrusted">{t("factory.untrusted")}</span><pre>{g.i.prompt}</pre></div>
-        {/* a ticket's kind is its Kind line; an FP-<n>'s the human's here; a batch of tickets has none */}
-        {!g.i.tickets && <div><span className="fac-lab">{t("factory.kind")}</span>
+        {g.i.writes ? <WriteRows ws={g.i.writes} off={off[g.k] ?? []} toggle={(n) => setOff({ ...off, [g.k]: off[g.k]?.includes(n) ? off[g.k]!.filter((x) => x !== n) : [...(off[g.k] ?? []), n] })} />
+          : <div className="fac-quote"><span className="fac-untrusted">{t("factory.untrusted")}</span><pre>{g.i.prompt}</pre></div>}
+        {/* a ticket's kind is its Kind line; an FP-<n>'s the human's here; a write batch has none */}
+        {!g.i.writes && <div><span className="fac-lab">{t("factory.kind")}</span>
           {g.i.url ? <div>{kindName(g.i.kind)} <a className="link small" href={g.i.url} target="_blank" rel="noreferrer">{t("factory.openTicket")}</a></div>
             : <div className="fac-choices">{kindsFor(g.p.config).map((x) => <button key={x} className="fac-choice" aria-pressed={(kinds[g.k] ?? g.i.kind) === x} onClick={() => setKinds({ ...kinds, [g.k]: x })}>{kindName(x)}</button>)}</div>}</div>}
         <input aria-label={t("factory.note")} placeholder={t("factory.note")} {...note(g.k)} />
@@ -390,13 +395,15 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, openTic
             {verdicts(g).map((v) => <button key={v} className="sm" onClick={() => verdict(g, v)}>{t(`factory.${v}`)}<kbd>{v[0]!.toUpperCase()}</kbd></button>)}
             <ViewButtons host={g.p.host} i={g.i} names={g.p.views} act={act} client={client} />
             <span className="grow" />
-            <button className="sm primary" onClick={prim(() => verdict(g, "go"))}>{t("factory.enqueue")}<kbd>{kbd("↵")}</kbd></button>
+            {g.i.writes && <span className="dim small">{t("factory.writes.checked", { n: checked(g).length, of: g.i.writes.length })}</span>}
+            <button className="sm primary" disabled={!!g.i.writes && !checked(g).length} onClick={prim(() => verdict(g, "go"))}>{t(g.i.writes ? "factory.writes.apply" : "factory.enqueue")}<kbd>{kbd("↵")}</kbd></button>
           </div>
-          {!g.i.tickets && <div className="dim small">{t("factory.researchHint", { key: g.i.key })}</div>}
+          {!g.i.writes && <div className="dim small">{t("factory.researchHint", { key: g.i.key })}</div>}
         </div>
       </div>
       <div className="fac-gr">
-        <div><span className="fac-lab">{t("factory.whyHere")}</span><div>{g.i.reason ?? "—"}</div></div>
+        <div><span className="fac-lab">{t("factory.whyHere")}</span><div>{g.i.writes ? [...new Set(g.i.writes.map((w) => w.why))].join("; ") : g.i.reason ?? "—"}</div>{g.i.writes && g.i.reason && <div className="dim small">{g.i.reason}</div>}</div>
+        {g.i.writes && <div className="dim small">{t("factory.writes.after")}</div>}
         {g.i.spawnedFrom && <div><span className="badge fac-link" data-link="from">{t("factory.from", { key: g.i.spawnedFrom })}</span></div>}
         <div className="dim small">{where(g.p)}</div>
       </div>
@@ -596,4 +603,24 @@ export function EnqueueForm({ client, pre, lists, setUp, done }: { client: Clien
       {err && <div className="err small" role="alert">{err}</div>}
     </form>
   );
+}
+
+// A write batch at the gate (FactoryWrite rows), as the design's tab 3: each row its op, its ticket and parts, an edit's
+// diff against the ticket as proposed, any other agent text quoted as untrusted; checked unless the human unchecked it,
+// a row changed in the tracker since its proposal never.
+export function WriteRows({ ws, off, toggle }: { ws: NonNullable<FactoryItem["writes"]>; off: number[]; toggle: (n: number) => void }) {
+  return <div className="fac-ops" data-writes>{ws.map((w, n) => {
+    const ed = writeEditOf(w), x = writeText(w);
+    return <div key={n} className="fac-op" data-row={n} data-changed={w.changed ? "" : undefined}>
+      <span className="fac-lab">{n + 1}</span><b className="mono small">{w.op}</b>
+      <div>
+        <span className="mono">{x.target}</span>
+        {ed ? <>{ed.title !== undefined && <div className="small">{t("ap.ticketTitle", { was: ed.was, now: ed.title })}</div>}
+          {ed.body && <DiffLines ch={ed.body} />}{ed.folded > 0 && <div className="dim small">{tn("ap.ticketFolded", ed.folded)}</div>}</>
+          : x.text && <div className="fac-quote"><span className="fac-untrusted">{t("factory.writes.untrusted")}</span><pre>{x.text}</pre></div>}
+        <div className="dim small">{w.changed ? t("factory.writes.changed") : w.why}</div>
+      </div>
+      <input type="checkbox" aria-label={t("factory.writes.row", { n: n + 1 })} checked={!w.changed && !off.includes(n)} disabled={!!w.changed} onChange={() => toggle(n)} />
+    </div>;
+  })}</div>;
 }

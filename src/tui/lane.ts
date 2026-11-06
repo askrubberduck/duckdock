@@ -4,8 +4,17 @@ import { kindName, locale, t } from "../i18n/index.ts";
 import { blockersOf, checklistOf, critsOf, needOf, pagePips, railOf, runsOf, type Need, type Pip, type Station } from "../client/lane.ts";
 import type { Card } from "../client/work.ts";
 import { spent } from "../client/look.ts";
-import type { AskOption, FactoryItem, FactoryLog } from "../protocol.ts";
+import type { AskOption, FactoryItem, FactoryLog, FactoryWrite } from "../protocol.ts";
+import { writeEditOf, writeText } from "../client/tools.ts";
 import type { TicketView } from "../tickets.ts";
+
+// A write batch at the gate, as its popup's text: each row [x] checked, [ ] unchecked (off) or [-] changed in the tracker
+// since; its op, ticket and why, then an edit's diff or the agent's text, fenced (shown, never rendered).
+export const writesDoc = (ws: FactoryWrite[], off: number[]) => ws.map((w, n) => {
+  const x = writeText(w), ed = writeEditOf(w);
+  const body = ed ? [ed.title !== undefined ? `- ${ed.was}\n+ ${ed.title}` : "", ...(ed.body?.lines.map((l) => `${l.k} ${l.s}`) ?? [])].filter(Boolean).join("\n") : x.text;
+  return [`${w.changed ? "[-]" : off.includes(n) ? "[ ]" : "[x]"} ${n + 1} ${w.op.padEnd(8)} ${x.target}`, w.changed ? t("factory.writes.changed") : w.why, ...(body ? ["```", body, "```"] : [])].join("\n");
+}).join("\n\n");
 
 export const optionLine = (o: AskOption, k: number) => `${k + 1}. ${o.label}${o.description ? ` — ${o.description}` : ""}`;
 

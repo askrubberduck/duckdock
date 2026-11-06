@@ -286,6 +286,7 @@ export async function startServer(
     note: (ws) => db.ticketTodos(ws),
     setNote: (ws, v) => db.setTicketTodos(ws, v),
     factory: (id) => !!line?.holds(id),
+    write: (id, op, args) => line!.write(id, op, args),
     inspector: (id) => db.sessionOpts(id).inspector === true || !!db.sessionOpts(id).reviewOf, // a reviewer answers as the inspector
     reviewer: (id) => !!db.sessionOpts(id).reviewOf,
 
@@ -322,7 +323,7 @@ export async function startServer(
   remote = createRemote(db, { ...sessions, configure: (p) => sessions.configure(p, checkModel) });
   remote.resume();
   const views = (viewsAt = createViews(settings, factory, home));
-  line = createFactory(db, sessions, settings, trackers.move, trackers.create, trackers.comment, trackers.get, trackers.release, trackers.list, views);
+  line = createFactory(db, sessions, settings, trackers.move, trackers.create, trackers.comment, trackers.get, trackers.release, trackers.list, views, trackers.write);
   // A workspace's view: in its dir, stage manual; port its last.
   const wsView = (id: string) => {
     const w = db.workspace(id), main = w && db.project(w.projectId)?.path;

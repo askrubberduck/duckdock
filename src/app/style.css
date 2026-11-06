@@ -970,6 +970,11 @@ details.plan:not([open]) > summary::after { content: " ▸"; }
 .fac-quote { margin: 0; padding: var(--sp-2) var(--sp-3); border-left: 3px solid var(--border-strong); border-radius: 0 var(--r-md) var(--r-md) 0; background: var(--surface-1); }
 .fac-quote pre { margin: 0; max-height: 320px; overflow: auto; white-space: pre-wrap; font: var(--text-sm)/var(--lh-sm) var(--font-sans); }
 .fac-untrusted { display: block; margin-bottom: var(--sp-1-5); font: 500 var(--text-2xs)/1.3 var(--font-mono); color: var(--warn); }
+.fac-ops { display: flex; flex-direction: column; }
+.fac-op { display: grid; grid-template-columns: 22px 72px minmax(0, 1fr) auto; gap: var(--sp-2); align-items: start; padding: var(--sp-2) 0; border-top: 1px solid var(--border); }
+.fac-op:first-child { border-top: 0; }
+.fac-op > div { display: flex; flex-direction: column; gap: var(--sp-1-5); min-width: 0; }
+.fac-op[data-changed] > div { opacity: 0.6; }
 .fac-det pre, .fac-jr pre { margin: 0; white-space: pre-wrap; }
 .fac-gatev { display: grid; grid-template-columns: minmax(0, 1fr) 320px; flex: 1; min-height: 0; }
 .fac-gatev.rail { grid-template-columns: 260px minmax(0, 1fr) 320px; }

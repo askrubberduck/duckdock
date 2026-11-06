@@ -4,7 +4,7 @@ import { acceptable, blockersOf, checklistOf, critsOf, laneOf, laneOrder, needOf
 import { item as pageItem, log, view } from "./lane-fixture.ts";
 
 const now = 1_000_000_000;
-const item = (key: string, state: FactoryState, o: Partial<FactoryItem> = {}): FactoryItem => ({ project: "p", key, state, kind: "code", result: null, tickets: false, prompt: `${key}: do ${key}`, attempts: 0, turns: 0, costUsd: 0,
+const item = (key: string, state: FactoryState, o: Partial<FactoryItem> = {}): FactoryItem => ({ project: "p", key, state, kind: "code", result: null, writes: null, prompt: `${key}: do ${key}`, attempts: 0, turns: 0, costUsd: 0,
   workspace: null, session: null, inspector: null, reason: null, run: 1, watch: null, ask: null, asking: null, dispute: null, waitUntil: null, heldUntil: null, source: "human", spawnedFrom: null, parent: null, url: null,
   blockedBy: [], blocked: false, acceptor: "human", acceptedBy: null, report: false, maxUsd: null, maxTurns: null, createdAt: now, updatedAt: now - 5 * 60_000, ...o });
 

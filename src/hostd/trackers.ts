@@ -25,6 +25,7 @@ export function createTrackers<S>(o: {
   session: (id: string) => Session | null | undefined;
   origin: (projectId: string) => string | null | undefined;
   factory?: (session: string) => boolean; // a factory line's chat: bypass, no human approves its tool calls
+  write?: (session: string, op: (typeof TRACKER_OPS)[number], args: TrackerArgs) => Promise<unknown>; // a line chat's write: the line's (factory.ts write)
   inspector?: (session: string) => boolean; // a factory line's inspector chat: its MCP server lists factory_verdict
   reviewer?: (session: string) => boolean; // a read-only reviewer chat (workspace.review): no ticket writes
   builder?: (session: string) => boolean; // a factory line's builder chat: its MCP server lists factory_propose
@@ -109,8 +110,8 @@ export function createTrackers<S>(o: {
       if (!TRACKER_OPS.includes(p.op) || p.op === "release") throw new Error(`unknown tracker op ${p.op}`); // release: the line's own
       const trusted = o.settings.trusted(s.workspace.projectId);
       if (TRACKER_WRITES.includes(p.op) && o.reviewer?.(id)) throw new Error(`ticket ${p.op} is off in a reviewer chat: it is read-only`);
-      if (TRACKER_WRITES.includes(p.op) && o.factory?.(id)) throw new Error(`ticket ${p.op} is off in a factory chat: no one approves it`);
       if (TRACKER_WRITES.includes(p.op) && !trusted) throw new Error(`ticket ${p.op} is off: this project's settings file is not trusted`);
+      const line = TRACKER_WRITES.includes(p.op) && o.factory?.(id); // no one approves a line chat's write: the line's rules or gate
       const a = p.args && typeof p.args === "object" ? p.args : {};
       const key = p.op === "create" ? undefined : a.key ?? keyOf(s.workspace.branch);
       if (p.op !== "search" && p.op !== "create" && !key) throw new Error("no ticket key given, and the workspace branch names none");
@@ -118,6 +119,11 @@ export function createTrackers<S>(o: {
       const args: TrackerArgs = { ...(key && { key }), ...(origin && { origin }), ...(a.query !== undefined && { query: a.query }), ...(a.text !== undefined && { text: a.text }), ...(a.state !== undefined && { state: a.state }), ...(a.items !== undefined && { items: a.items }),
         ...(a.blockedBy !== undefined && { blockedBy: a.blockedBy }), ...(a.relates !== undefined && { relates: a.relates }), ...(a.unlink !== undefined && { unlink: a.unlink }),
         ...(p.op === "edit" && { ...(a.title !== undefined && { title: a.title }), ...(a.body !== undefined && { body: a.body }) }) };
+      if (line) {
+        if (!o.write) throw new Error(`ticket ${p.op} is off in a factory chat: no one approves it`);
+        const { origin: _, ...own } = args;
+        return await o.write(id, p.op, own); // awaited: a write refused before its first await is a rejection handled here
+      }
       // An edit the user was asked about checks the ticket as its question showed it (before), once; never the agent's was.
       // Unasked (a bypass chat's), nothing to hold it to.
       const k = seenKey(id, key), q = p.op === "edit" ? open.get(k) : undefined;
@@ -192,6 +198,12 @@ export function createTrackers<S>(o: {
       const origin = o.origin(projectId);
       if (!origin || !o.settings.trusted(projectId) || (!synced() && !offering.size)) return null;
       return run("create", { items, origin, mapped: true }, true) as Promise<{ created: { key: string }[]; error?: string }>;
+    },
+    // A line chat's write the line let go (factory.ts write), as move: in the mapped tracker only.
+    async write(projectId: string, op: (typeof TRACKER_OPS)[number], args: TrackerArgs): Promise<unknown> {
+      const origin = o.origin(projectId);
+      if (!origin || !o.settings.trusted(projectId) || (!synced() && !offering.size)) return null;
+      return run(op, { ...args, origin, mapped: true }, true);
     },
     // At a chat's turn_end: its task list as one comment in the ticket the workspace branch names, edited in place, sent
     // only when the text changed. A write, so a trusted project's only; skipped with no tracker known here (agents

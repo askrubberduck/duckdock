@@ -267,7 +267,7 @@ const SWITCH_ICON: Record<Extract<Item, { k: "switch" }>["e"]["type"], IconName>
 
 type Ask = Ev<"approval_request">;
 
-const DiffLines = ({ ch }: { ch: Change }) => {
+export const DiffLines = ({ ch }: { ch: Change }) => {
   const w = String(Math.max(0, ...ch.lines.map((l) => l.n))).length;
   return <pre className="log diff">{ch.lines.map((l, i) => <div key={i} className={l.k === "+" ? "add" : l.k === "-" ? "del" : undefined}>{l.n ? String(l.n).padStart(w) : " ".repeat(w)} {l.k} {l.s}</div>)}{ch.capped && <div className="faint">… {t("tool.capped")}</div>}</pre>;
 };
