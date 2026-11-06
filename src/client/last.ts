@@ -38,9 +38,8 @@ export function useLastOpen(store: LastStore, now: LastOpen | null, open: (host:
   return settled;
 }
 
-// The chat to open on coming back to a workspace: the one open there last, else one waiting for input, else an
-// unread one, else the first.
+// The chat to open on coming back to a workspace: one waiting for input, else an unread one (so opening a bold row
+// reads it), else the one open there last, else the first.
 export function reopen(keys: string[], last: string | undefined, mark: (k: string) => Mark | undefined): string | undefined {
-  if (last && keys.includes(last)) return last;
-  return keys.find((k) => mark(k) === "input") ?? keys.find((k) => mark(k) === "unread") ?? keys[0];
+  return keys.find((k) => mark(k) === "input") ?? keys.find((k) => mark(k) === "unread") ?? (last && keys.includes(last) ? last : keys[0]);
 }

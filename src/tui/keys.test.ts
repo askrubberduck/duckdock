@@ -428,9 +428,11 @@ test("footBorder: position and marker right-aligned, the marker kept when narrow
   expect(row("top", "", 6)).toMatchObject({ pos: "", fill: 3 });
 });
 
-test("reopen: the chat open last in the workspace, else a waiting one, else unread, else the first", () => {
+test("reopen: a waiting chat, else an unread one, else the one open last in the workspace, else the first", () => {
   const ks = ["h/a", "h/b", "h/c"], marks: Record<string, "input" | "unread" | undefined> = { "h/b": "unread", "h/c": "input" };
-  expect(reopen(ks, "h/a", (k) => marks[k])).toBe("h/a");
+  expect(reopen(ks, "h/a", (k) => marks[k])).toBe("h/c");
+  expect(reopen(ks, "h/a", (k) => (k === "h/b" ? "unread" : undefined))).toBe("h/b");
+  expect(reopen(ks, "h/c", () => undefined)).toBe("h/c");
   expect(reopen(ks, undefined, (k) => marks[k])).toBe("h/c");
   expect(reopen(ks, "h/gone", () => undefined)).toBe("h/a");
   expect(reopen(ks, undefined, (k) => (k === "h/b" ? "unread" : undefined))).toBe("h/b");

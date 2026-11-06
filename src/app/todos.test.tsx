@@ -65,13 +65,13 @@ test("sidebar: a workspace row carries its chat's count while something is left"
   expect(await badge()).toBeUndefined();
 });
 
-test("sidebar: a workspace row is bold-classed (unread) while a chat has an unread reply, beside a working one too", async () => {
+test("sidebar: a workspace row is bold-classed (unread) while a chat has an unread reply, a working one too", async () => {
   const { testRender } = await import("@opentui/react/test-utils");
   const { Sidebar } = await import("./side.tsx");
   const { state } = await import("../client/store.ts");
   const cls = async (unread: boolean) => {
     const w = { id: "w8", label: "w8", branch: "b", mode: "worktree" };
-    const h = { name: "local", connected: true, sessions: [{ id: "u8", status: "idle", workspace: w }, { id: "u9", status: "working", workspace: w }], workspaces: [w] } as any;
+    const h = { name: "local", connected: true, sessions: [{ id: "u8", status: "working", workspace: w }], workspaces: [w] } as any;
     state.events.set("local/u8", unread ? [{ type: "assistant_text", text: "hi", session: "u8", seq: 1, ts: 1 } as SessionEvent] : []);
     const a = new Proxy({ wsAt: () => [{ h, p: { id: "p", name: "p" }, w }], factory: { on: false, open: () => {} } } as any, { get: (o, k) => o[k] ?? (() => undefined) });
     let el: any;
