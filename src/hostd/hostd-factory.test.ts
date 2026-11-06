@@ -107,11 +107,12 @@ test("only hostd moves an item: no agent tool, resolve only from waiting-human",
   await expect(c.call("factory.resolve", { project: p.id, key: "ENG-10", to: "queued" })).rejects.toThrow("only a waiting-human item is resolved");
   await expect(c.call("factory.enqueue", { project: p.id, key: "ENG-10" })).rejects.toThrow("already on the line");
   await until(async () => a.tokens.at(-1) ?? null, 10_000, "the agent started");
-  // its bypass chat writes to no tracker: no one approves those calls
-  await expect(c.call("tracker.call", { token: a.tokens.at(-1), op: "comment", args: { text: "done" } })).rejects.toThrow("ticket comment is off in a factory chat");
-  // nor once its item lets go of it (a replaced chat, a dropped item put on again)
+  // its bypass chat's tracker write asks no one: it goes to the gate, its ticket the branch's
+  await c.call("project.setTrust", { project: p.id, mode: "trusted" });
+  expect(await c.call("tracker.call", { token: a.tokens.at(-1), op: "comment", args: { text: "done" } })).toEqual({ proposed: "FP-1", why: "no [[factory.writes]] rule" });
+  // none once its item lets go of it (a replaced chat, a dropped item put on again)
   openDb(home).raw.run("UPDATE factory_items SET session = NULL");
-  await expect(c.call("tracker.call", { token: a.tokens.at(-1), op: "comment", args: { text: "done" } })).rejects.toThrow("ticket comment is off in a factory chat");
+  await expect(c.call("tracker.call", { token: a.tokens.at(-1), op: "comment", args: { text: "done" } })).rejects.toThrow("ticket_comment: this chat builds no item now");
 });
 
 test("an item's stale session id never takes the chat that reuses it: not marked, not sent to; the item waits for the human", async () => {

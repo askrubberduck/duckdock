@@ -1,7 +1,7 @@
 // `duckdock mcp`: the stdio MCP server hostd gives each agent it starts (AdapterStart.mcp). Ticket tools (when
 // DUCKDOCK_MCP_TICKETS), forwarded as tracker.call over $DUCKDOCK_HOME/hostd.sock with the chat's DUCKDOCK_MCP_TOKEN;
 // hostd knows the chat, its workspace branch (the default key) and where the call goes. Chat tools, outside the
-// factory line's chats: session.peers, session.message, session.read, session.start and factory.submit (a dispatcher's, to the gate), session.review and session.review_read (its own chat's review) with the same token; factory_verdict in an inspector chat (DUCKDOCK_MCP_INSPECTOR), factory_propose, factory_ask and factory_dispute in a line's builder chat (DUCKDOCK_MCP_BUILDER, its ticket_create as factory.propose's items), factory_result in one of a document kind (DUCKDOCK_MCP_DOC), factory_answer and factory_accept_verdict in a role's chat (DUCKDOCK_MCP_ROLE), factory_decide and factory_revise alone in a project's product chat (DUCKDOCK_MCP_PRODUCT). MCP's legacy stdio framing (initialize handshake,
+// factory line's chats: session.peers, session.message, session.read, session.start and factory.submit (a dispatcher's, to the gate), session.review and session.review_read (its own chat's review) with the same token; factory_verdict in an inspector chat (DUCKDOCK_MCP_INSPECTOR), factory_propose, factory_ask and factory_dispute in a line's builder chat (DUCKDOCK_MCP_BUILDER; its ticket writes, tracker.call still, go to the line's rules or gate), factory_result in one of a document kind (DUCKDOCK_MCP_DOC), factory_answer and factory_accept_verdict in a role's chat (DUCKDOCK_MCP_ROLE), factory_decide and factory_revise alone in a project's product chat (DUCKDOCK_MCP_PRODUCT). MCP's legacy stdio framing (initialize handshake,
 // newline-delimited JSON-RPC 2.0): a dual-era client probing with server/discover gets "method not found" and falls
 // back to it. Never starts hostd.
 import { connect, type Socket } from "node:net";
@@ -93,13 +93,13 @@ const REVISE_TOOL = { name: "factory_revise", description: "Revise a decision of
   type: "object", required: ["decision", "verdict", "why"], properties: { decision: { type: "number", description: "The decision's # in the journal" },
     verdict: { type: "string", enum: ["go", "kill", "keep", "drop"] }, why: { type: "string", description: `Up to ${MAX_ASK} characters` } },
 } } as const;
-// A builder's ticket_create: the batch goes to the gate as one proposal (factory.propose's items), not to the user.
-const BUILDER_CREATE = "Create tickets in one call: the whole list goes to the factory gate as one proposal, and on its go they are filed in the tracker; they are not put on the line. Parents come first; parent is an earlier item's ref or an existing ticket key. epic: true makes it an epic (Jira's epic type; in Linear any parent is one). blockedBy and relates set native tracker links to other items (refs, any position) or existing ticket keys.";
+// A line chat's ticket writes ask no user: an owner's rule applies one at once, else it waits at the factory gate.
+const BUILDER_WRITE = " In this factory chat no user is asked: a rule the owner set applies it at once; otherwise it joins this chat's one proposal of tracker writes at the factory gate (FP-<n>), written only on the human's go. Tickets it creates are not put on the line.";
 // A line's chat gets no chat tools: it talks to the line alone (its builder through factory_ask).
 export const listed = (write: boolean, tickets: boolean, inspector = false, builder = false, doc = false, role = false, product = false) => [
   ...(tickets ? TOOLS : []).filter((t) => write || (MCP_READ_TOOLS as readonly string[]).includes(t.name)).map(({ op: _, ...t }) => ({
     ...t,
-    ...(builder && t.name === "ticket_create" && { description: BUILDER_CREATE }),
+    ...(builder && !(MCP_READ_TOOLS as readonly string[]).includes(t.name) && { description: t.description.replace(/ Asks the (human|user) first[^.]*\./, "") + BUILDER_WRITE }),
     annotations: (MCP_READ_TOOLS as readonly string[]).includes(t.name) ? { readOnlyHint: true, openWorldHint: true } : { readOnlyHint: false, openWorldHint: true },
   })),
   // session_message: the receiving chat's user approves it; session_start and factory_enqueue: this chat's user
@@ -124,6 +124,7 @@ export function reviewText(v: Review): string {
 const peerLine =(p: Peer) => `${p.id} [${p.status}] ${p.title} (workspace ${p.workspace}${p.branch ? `, branch ${p.branch}` : ""})`;
 
 export function textOf(op: TrackerOp, r: any): string {
+  if (typeof r?.proposed === "string") return `Proposed in ${r.proposed} at the factory gate (${r.why}): it is written on the human's go; carry on with your task.`;
   if (op === "get") {
     const v = r as TicketView, t = v.ticket;
     const kids = v.children?.map((x) => `- ${x.key} [${x.state}] ${x.title}`) ?? [];
@@ -284,10 +285,6 @@ export async function main() {
           if (t.name === "factory_revise") {
             await rpc("factory.revise", { token, decision: a.decision, verdict: a.verdict, why: a.why });
             return ok({ content: [{ type: "text", text: "Revision recorded; the watch or the human decides it." }] });
-          }
-          if (builder && t.name === "ticket_create") {
-            const r = await rpc("factory.propose", { token, items: a.items });
-            return ok({ content: [{ type: "text", text: `Proposed as ${r.key}; its tickets are filed on the gate's go.` }] });
           }
           const op = TOOLS.find((x) => x.name === t.name)!.op;
           const r = await rpc("tracker.call", { token, op, args: a as TrackerArgs });

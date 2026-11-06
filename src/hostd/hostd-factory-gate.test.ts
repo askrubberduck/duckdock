@@ -70,14 +70,14 @@ test("a builder's proposals wait in the gate: no wip place, no chat; a fourth fr
   expect(listed(true, true, true).some((t) => t.name === "factory_propose")).toBe(false);
 }, 30_000);
 
-test("the inspector cannot propose, nor the builder once its item left working", async () => {
+test("the inspector cannot propose; the builder still can while its item is inspected", async () => {
   const { c, p, reach, a, list } = await line("commit", { inspector: {} });
   await c.call("factory.enqueue", { project: p.id, key: "ENG-1" });
   await reach("ENG-1", "inspecting");
   const i = await until(() => a.insp[0]?.token ?? null, 10_000, "the inspector");
   await expect(c.call("factory.propose", { token: i, title: "x", prompt: "y" })).rejects.toThrow("this chat builds no item now");
-  await expect(c.call("factory.propose", { token: a.tokens[0], title: "x", prompt: "y" })).rejects.toThrow("this chat builds no item now");
-  expect((await list()).items).toHaveLength(1);
+  expect(await c.call("factory.propose", { token: a.tokens[0], title: "x", prompt: "y" })).toEqual({ key: "FP-1" });
+  expect((await list()).items).toHaveLength(2);
 }, 20_000);
 
 test("factory.gate: go queues, clarify keeps it with the note, defer parks it, kill drops it; the human's alone", async () => {

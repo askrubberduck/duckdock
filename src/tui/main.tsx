@@ -42,7 +42,7 @@ import { clipImage, clipText, copyText, openUrl, fileImage, freeN, imagePaths, k
 import { listing, listingOptions, listings } from "./listing.ts";
 import { dismissShown, label, shown as noticeShown, take } from "./notices.ts";
 import { watchdog, watchdogAway } from "./watchdog.ts";
-import { laneLines, optionLine, type LaneData } from "./lane.ts";
+import { laneLines, optionLine, writesDoc, type LaneData } from "./lane.ts";
 import { blockersOf, needOf } from "../client/lane.ts";
 import { workCards } from "../client/work.ts";
 import pierreDark from "@pierre/theme/themes/pierre-dark.json";
@@ -122,7 +122,7 @@ const wsId = (host: string, id: string) => `w:${host}/${id}`;
 const LOAD_DELAY = 150;
 const SEE_DELAY = 1500;
 const NONE: SessionEvent[] = [];
-const DONE_STATES: string[] = ["merged", "kept", "escaped", "closed", "dropped", "accepted", "filed"]; // off the line: a key free for a new run
+const DONE_STATES: string[] = ["merged", "kept", "escaped", "closed", "dropped", "accepted", "applied"]; // off the line: a key free for a new run
 const COMPOSER_MAX = 6;
 // The rows a multi-line input's text takes, wrapped. (virtualLineCount stops at the rows already shown.)
 const textRows = (ta: TextareaRenderable) => Math.min(COMPOSER_MAX, Math.max(1, ta.editorView.getTotalVirtualLineCount()));
@@ -1555,6 +1555,17 @@ function App({ client }: { client: Client }) {
             i.acceptedBy?.startsWith("role:") && t("factory.acceptedBy", { who: role(i.acceptedBy) }), i.watch, ...(i.blocked ? [] : i.blockedBy.map((k) => t("factory.after", { key: k }))),
             i.spawnedFrom && t("factory.from", { key: i.spawnedFrom }), i.state === "accepted" && i.acceptedBy !== "human" ? null : i.reason].filter(Boolean).join(" · "); // a role's: who accepted it is the row, its note the choice's
           const verdict = (v: "go" | "kill") => () => run(call(host, "factory.gate", { project: id, key: i.key, verdict: v }));
+          // A write batch: its rows, checked unless unchecked here (a digit toggles one) or changed in the tracker since;
+          // an edit's diff, the rest the agent's text fenced (shown, never rendered). g applies the checked ones in order.
+          const writesPop = (off: number[], at = Date.now()): void => {
+            const ws = i.writes!, rows = ws.flatMap((w, n) => (w.changed || off.includes(n) ? [] : [n]));
+            const doc = writesDoc(ws, off);
+            const toggle = (n: number) => () => writesPop(off.includes(n) ? off.filter((x) => x !== n) : [...off, n], 0);
+            pop({ k: "choose", at, text: `${i.key}: ${titleOf(i)} · ${t("factory.writes.checked", { n: rows.length, of: ws.length })}`, doc,
+              hint: `↑↓ ${t("factory.scroll")} · 1–${Math.min(9, ws.length)} ${t("factory.writes.toggle")} · g ${t("factory.writes.apply")} · k ${t("factory.kill")}`,
+              opts: { ...Object.fromEntries(ws.slice(0, 9).map((w, n) => [String(n + 1), w.changed ? () => writesPop(off, 0) : toggle(n)])),
+                ...(rows.length && { g: () => run(call(host, "factory.gate", { project: id, key: i.key, verdict: "go", rows })) }), k: verdict("kill") } });
+          };
           const accept = (v: "accept" | "reject" | "seen") => () => run(call(host, "factory.accept", { project: id, key: i.key, verdict: v }));
           const dispute = (v: "keep" | "drop") => () => run(call(host, "factory.dispute", { project: id, key: i.key, verdict: v }));
           // its popup's: the latest verdict and its inspector chat's agent and model, as the app's card
@@ -1579,6 +1590,7 @@ function App({ client }: { client: Client }) {
             run: delivered ? () => pop({ k: "choose", at: Date.now(), text: `${i.key}: ${t("factory.delivered")}`, card: titleOf(i), doc: i.result ?? "", hint: `↑↓ ${t("factory.scroll")} · a ${t("factory.accept")} · r ${t("factory.reject")}${open ? ` · o ${t("tui.k.open")}` : ""}`,
               opts: { a: accept("accept"), r: accept("reject"), ...(open && { o: open }) } })
             : i.report ? () => pop({ k: "choose", at: Date.now(), text: `${i.key}: ${t("factory.report", { role: role(i.acceptedBy ?? "") })}${i.reason ? ` (${i.reason})` : ""}`, card: titleOf(i), doc: i.result ?? "", hint: `↑↓ ${t("factory.scroll")} · s ${t("factory.seen")}`, opts: { s: accept("seen") } })
+            : gate && i.writes ? () => writesPop([])
             : gate ? () => pop({ k: "choose", at: Date.now(), text: `${i.key}: ${i.prompt.split("\n")[0]} (${why})`,
               // the product's reason and its text (a model's), fenced: shown, never rendered
               ...(ruling && { card: ruling.matter, note: "", doc: [ruling.reason, ...(ruling.text ? ["", "```", ruling.text, "```"] : [])].join("\n") }),

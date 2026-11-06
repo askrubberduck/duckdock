@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { fake } from "../adapters/fake.ts";
-import type { AdapterEvent, AdapterFactory, AdapterStart, ApprovalDecision, FactoryItem, Notifications, Project, Result, Session, SessionEvent, TicketDraft, Workspace } from "../protocol.ts";
+import type { AdapterEvent, AdapterFactory, AdapterStart, ApprovalDecision, FactoryItem, Notifications, Project, Result, Session, SessionEvent, TicketDraft, TrackerArgs, Workspace } from "../protocol.ts";
 import type { Ticket, TicketComment, TicketView } from "../tickets.ts";
 import { type Call } from "../client/move.ts";
 import { git } from "./git.ts";
@@ -336,7 +336,8 @@ export function agent(mode: Mode) {
 // unless it has an Acceptance criteria heading or criteria is null; blockedBy, children: keys of open tickets, or
 // tickets), its updatedAt moved on each put. get answers with it (a key never put: as put with no more, or with
 // strict null, no ticket here), or fails with fail while set; create answers by create, else null; search lists every
-// ticket put and those of listed (a listing's alone, no ticket get reads), or fails with listFail; any other op null.
+// ticket put and those of listed (a listing's alone, no ticket get reads), or fails with listFail; edit, link, comment
+// and move by write while set (the line's own moves and status comments too; a throw: its error); any other op null.
 // asks: every ask, in order.
 type TicketOpts = { title?: string; parent?: string; kind?: string | null; criteria?: null; category?: Ticket["category"]; state?: string; blockedBy?: (string | Partial<Ticket>)[]; children?: (string | Partial<Ticket>)[]; comments?: TicketComment[] };
 const ticketOf = (key: string, t: Partial<Ticket> = {}): Ticket => ({ key, title: "do it", url: `https://tracker.test/${key}`, tracker: "linear", state: "Todo", category: "todo", updatedAt: "2026-01-01T00:00:00.000Z", ...t });
@@ -345,7 +346,7 @@ export async function tracker(c: Client) {
   let n = 0;
   const views = new Map<string, TicketView>();
   const tk = {
-    views, asks: [] as Notifications["tracker.ask"][], fail: null as string | null, listFail: null as string | null, listed: [] as Ticket[], strict: false, create: null as null | ((items: TicketDraft[]) => unknown),
+    views, asks: [] as Notifications["tracker.ask"][], fail: null as string | null, listFail: null as string | null, listed: [] as Ticket[], strict: false, create: null as null | ((items: TicketDraft[]) => unknown), write: null as null | ((op: string, args: TrackerArgs) => unknown),
     put(key: string, body = "x", o: TicketOpts = {}) {
       const rel = (xs?: (string | Partial<Ticket>)[]) => xs?.map((x) => (typeof x === "string" ? ticketOf(x) : ticketOf(x.key!, x)));
       const at = new Date(Date.UTC(2026, 0, 1, 0, 0, ++n)).toISOString();
@@ -358,8 +359,12 @@ export async function tracker(c: Client) {
     if (m.method !== "tracker.ask") return;
     const a = m.params as Notifications["tracker.ask"];
     tk.asks.push(a);
-    const error = a.op === "get" ? tk.fail : a.op === "search" ? tk.listFail : null, result = a.op === "get" ? views.get(a.args.key!) ?? (tk.strict ? null : (tk.put(a.args.key!), views.get(a.args.key!)))
-      : a.op === "search" ? { tickets: [...[...views.values()].map((v) => v.ticket), ...tk.listed], fetchedAt: Date.now() } : a.op === "create" && tk.create ? tk.create(a.args.items!) : null;
+    let wrote: unknown = null, failed: string | null = null;
+    if (tk.write && ["edit", "link", "comment", "move"].includes(a.op)) {
+      try { wrote = tk.write(a.op, a.args); } catch (e) { failed = (e as Error).message; }
+    }
+    const error = failed ?? (a.op === "get" ? tk.fail : a.op === "search" ? tk.listFail : null), result = wrote ?? (a.op === "get" ? views.get(a.args.key!) ?? (tk.strict ? null : (tk.put(a.args.key!), views.get(a.args.key!)))
+      : a.op === "search" ? { tickets: [...[...views.values()].map((v) => v.ticket), ...tk.listed], fetchedAt: Date.now() } : a.op === "create" && tk.create ? tk.create(a.args.items!) : null);
     void c.call("tracker.answer", { id: a.id, ...(error ? { error } : { result }) }).catch(() => {}); // a hostd stopped meanwhile
   });
   await c.call("tracker.offer", { on: true });

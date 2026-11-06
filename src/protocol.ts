@@ -664,7 +664,7 @@ export interface FactoryKindSettings { done?: "commits" | "document"; instructio
 // Each included ticket's status says "Release: waits for R<n> (...)". Unset: nothing releases by itself.
 export interface FactoryMerge { signoff?: "protected" | "always"; admin?: boolean }
 export interface FactoryRelease { test?: string; recipe?: string; signoff?: boolean }
-export interface FactorySettings { merge?: FactoryMerge; release?: FactoryRelease; auto?: FactoryAuto[]; protected?: string[]; weekUsd?: number | false; heldDays?: number; wip?: number; maxTurns?: number; maxUsd?: number; retries?: number; stallTurns?: number; agent?: AgentKind; model?: string; tracker?: boolean; check?: string; inspector?: false | { agent?: AgentKind; model?: string }; watch?: { silentMin?: number; turnMin?: number; repeats?: number; model?: string; pass?: number; blocks?: number; votes?: number; admit?: number; admitN?: number }; accept?: Record<string, FactoryAcceptor>; product?: FactoryProduct; kinds?: Record<string, FactoryKindSettings>; decide?: { model?: string; pass?: Partial<Record<DecideQuestion, number>>; admit?: number; admitN?: number; votes?: number }; route?: { auto?: boolean; minN?: number }; intake?: { status: string } }
+export interface FactorySettings { merge?: FactoryMerge; release?: FactoryRelease; auto?: FactoryAuto[]; writes?: FactoryWriteRule[]; protected?: string[]; weekUsd?: number | false; heldDays?: number; wip?: number; maxTurns?: number; maxUsd?: number; retries?: number; stallTurns?: number; agent?: AgentKind; model?: string; tracker?: boolean; check?: string; inspector?: false | { agent?: AgentKind; model?: string }; watch?: { silentMin?: number; turnMin?: number; repeats?: number; model?: string; pass?: number; blocks?: number; votes?: number; admit?: number; admitN?: number }; accept?: Record<string, FactoryAcceptor>; product?: FactoryProduct; kinds?: Record<string, FactoryKindSettings>; decide?: { model?: string; pass?: Partial<Record<DecideQuestion, number>>; admit?: number; admitN?: number; votes?: number }; route?: { auto?: boolean; minN?: number }; intake?: { status: string } }
 export const FACTORY_KIND = /^[a-z][a-z0-9-]{1,30}$/;
 export const MAX_KIND_INSTRUCTION = 2000, MAX_KIND_CRITERIA = 10, MAX_KIND_CRITERION = 500;
 export const FACTORY_ROUTE = { minN: 5, days: 30 };
@@ -693,11 +693,13 @@ export type FactorySubject = keyof typeof DECIDE_VERDICTS;
 // to the human, or gave none), void (the matter was settled meanwhile). pending: in Needs you, the human's now.
 // watchUsd: the watch's dollars on it (the project's watch spend). revises: the decision of the product's it revises
 // (factory.revise; subject, key, run and matter are that one's), null for a decision on a matter put to it.
+// subject write: a line chat's tracker write a [[factory.writes]] rule applied (by rule <n>, outcome applied), on the item
+// whose chat wrote; matter what it did.
 // A fast decision (by decide:<model>): one question's answer (verdict) and p; matter the state it was asked on, watchUsd
 // its dollars; outcome applied (in effect), shadow (not admitted, or advice on the human's own enqueue: journaled only)
 // or unsure (gone on to the product or human).
 export interface FactoryDecision {
-  id: number; project: string; key: string; run: number; subject: FactorySubject; matter: string;
+  id: number; project: string; key: string; run: number; subject: FactorySubject | "write"; matter: string;
   verdict: string | null; reason: string | null; text: string | null; by: string;
   watch: { point: string; answer: string; p: number; reason: string; model: string } | null;
   outcome: "asked" | "watching" | "applied" | "blocked" | "unsure" | "confirm" | "confirmed" | "rejected" | "escalated" | "void" | "shadow";
@@ -731,9 +733,24 @@ export const FACTORY_REVISE = { maxItems: 2, maxUsd: 5 };
 // code (FactoryKind) ends in a document, not a PR: working → claimed (its factory.result) → inspecting → delivered
 // (waits for its acceptor: factory.accept, or a role's factory_accept_verdict) → accepted (off the line). delivered
 // holds no wip place (the work is done). Accepted by a role, it is held heldDays: escaped by factory.escape, or by the
-// role's own revert, within them. filed: a proposal of tickets (factory.propose's items) let go, filed in the
-// tracker on its go and never run on the line (off the line).
-export type FactoryState = "proposed" | "deferred" | "queued" | "working" | "claimed" | "inspecting" | "pr" | "merged" | "kept" | "escaped" | "closed" | "waiting-human" | "dropped" | "delivered" | "accepted" | "filed";
+// role's own revert, within them. applied: a batch of tracker writes (FactoryItem.writes) let go, its checked rows
+// written in the tracker on its go, never run on the line (off the line).
+export type FactoryState = "proposed" | "deferred" | "queued" | "working" | "claimed" | "inspecting" | "pr" | "merged" | "kept" | "escaped" | "closed" | "waiting-human" | "dropped" | "delivered" | "accepted" | "applied";
+// A line chat's tracker write (tracker.call from the chat of an item in working, claimed, inspecting, pr or
+// waiting-human): applied at once when a [[factory.writes]] rule (FactoryWriteRule) covers it, else a row of its item's
+// open write batch, one FP-<n> in proposed (a new one when none waits). args: as tracker.call passed them (key resolved,
+// no origin). was: its ticket as read at the proposal (a keyed op's): at its updatedAt, title and body (an edit's diff);
+// a row whose ticket's updatedAt differs at the go is changed and can't be applied. parts: an edit's changed parts.
+// why: what put it at the gate. done: applied, what it did ("edited DD-74").
+export const FACTORY_WRITE_OPS = ["edit", "comment", "link", "move", "create"] as const;
+export type FactoryWriteOp = (typeof FACTORY_WRITE_OPS)[number];
+export const FACTORY_WRITE_PARTS = ["kind", "criteria", "title", "body"] as const;
+export type FactoryWritePart = (typeof FACTORY_WRITE_PARTS)[number];
+export interface FactoryWrite { op: FactoryWriteOp; args: TrackerArgs; was?: { at: string; title: string; body: string }; parts?: FactoryWritePart[]; why: string; changed?: true; done?: string }
+// [[factory.writes]]: the owner's rule for a line chat's write to pass without the gate. ops: which (move never: a
+// move, a close, is always the human's); parts: an edit's, all of its changed parts among them (unset: any); on: own
+// (the item's ticket and its subtasks; a create's tickets under it), any. The first that matches decides; none: the gate.
+export interface FactoryWriteRule { ops: Exclude<FactoryWriteOp, "move">[]; parts?: FactoryWritePart[]; on: "own" | "any" }
 // What the work makes: code (commits, a PR) or a markdown document (factory.result); a kind of [factory.kinds] says
 // which by its done. A ticket's is its description's "Kind: <name>" line (read with its text); an FP-<n>
 // proposal's is suggested by it and set by the human at the gate. A kind neither built in nor configured is refused.
@@ -752,7 +769,7 @@ export interface FactoryItem {
   result: string | null; // a document kind's: the document handed in and not failed or rejected (null once it is) (markdown; the agent's, untrusted: render, never run)
   prompt: string; // the ticket's text (draftOf) as the run's first start read it and sent it; before that, as enqueue read it
   url: string | null; // its ticket's, in the tracker; null: an FP-<n> proposal's own key
-  tickets: boolean; // a builder's batch of tickets (factory.propose's items): filed on go, never run; no kind, blockers or research at the gate
+  writes: FactoryWrite[] | null; // a line chat's batch of tracker writes: its checked rows written on go, never run; no kind, blockers or research at the gate
   attempts: number; // defects, failed inspections and rejects sent back to the chat
   turns: number;
   costUsd: number;
@@ -1242,7 +1259,8 @@ export interface Methods {
   "tracker.answer": [{ id: string; result?: unknown; error?: string }, {}];
   // The MCP server's call. token: its chat's (DUCKDOCK_MCP_TOKEN, valid while that chat's agent runs). Served with
   // the host's synced trackers when set, else asked of the last connection that offered (an error when none did,
-  // or no answer in 30 s). comment and move are refused in a project whose file is not trusted.
+  // or no answer in 30 s). comment and move are refused in a project whose file is not trusted. A line chat's write
+  // (FactoryWrite): its result when a [[factory.writes]] rule applied it, else { proposed: the batch's key, why }.
   "tracker.call": [{ token: string; op: TrackerOp; args?: TrackerArgs }, unknown];
   // The MCP server's chat tools, token as tracker.call's. peers: this host's other chats outside archived workspaces.
   // message: a message event in chat `session` (such a one, not the caller's), pending until its user resolves it
@@ -1309,8 +1327,9 @@ export interface Methods {
   // A clarify whose note starts with J1–J5 or a question's name (one_task, clear, fits, injected, duplicate) is the
   // human's no to that question (FactoryWatchEval.question). kind: an FP-<n>'s kind from now on (not with research or kill). blockedBy: an FP-<n>'s, with go only: each on the
   // line or a ticket of the mapped tracker, no cycle. A ticket's kind and blockers are its own: refused. The human's;
-  // never an agent's.
-  "factory.gate": [{ project: string; key: string; verdict: "go" | "clarify" | "defer" | "kill" | "research"; note?: string; kind?: FactoryKind; blockedBy?: string[] }, FactoryItem];
+  // never an agent's. rows: a write batch's checked rows (indexes of writes; default every one), with go only, written
+  // in order; a checked row whose ticket changed in the tracker since its proposal refuses the go (marked changed).
+  "factory.gate": [{ project: string; key: string; verdict: "go" | "clarify" | "defer" | "kill" | "research"; note?: string; kind?: FactoryKind; blockedBy?: string[]; rows?: number[] }, FactoryItem];
   // The acceptor's verdict on a delivered document: accept → accepted (its ticket, with the tracker on, gets the
   // document as a comment and goes to done); reject → back to working in the same chat with the note, an attempt (past
   // retries: waiting-human). Refused while the line is halted. seen: an accepted item's report (FactoryItem.report)
@@ -1321,11 +1340,10 @@ export interface Methods {
   // inspecting, or a reviewer chat (workspace.review) with its round running, once per round, naming each of its
   // criteria once, with evidence on a pass; else an error (retry). findings: a reviewer's, each file:line in the repo.
   "factory.verdict": [{ token: string; criteria: { id: string; pass: boolean; evidence: string }[]; notes?: string; findings?: { file: string; line: number; text: string }[] }, {}];
-  // The MCP server's factory_propose, token as tracker.call's: only a working item's builder chat, at most 3 a run; a
-  // new item FP-<n> in proposed (or queued by an auto rule), its text untrusted. key: the new item's.
-  // kind: a suggestion, the human's to change at the gate; default code. items: a builder's ticket_create instead of
-  // title and prompt: the batch (as tracker.call's create checks it), filed on the gate's go, the item then filed.
-  "factory.propose": [{ token: string; title?: string; prompt?: string; kind?: FactoryKind; items?: TicketDraft[] }, { key: string }];
+  // The MCP server's factory_propose, token as tracker.call's: only the builder chat of an item in a live state
+  // (working, claimed, inspecting, pr, waiting-human), at most 3 a run; a new item FP-<n> in proposed (or queued by an
+  // auto rule), its text untrusted. key: the new item's. kind: a suggestion, the human's to change at the gate; default code.
+  "factory.propose": [{ token: string; title: string; prompt: string; kind?: FactoryKind }, { key: string }];
   // The MCP server's factory_enqueue, token as tracker.call's: any chat but a line's. The ticket key of the caller's
   // project's mapped tracker, read as enqueue reads it, in proposed (source chat: the human's go or an auto rule), never
   // queued by this call. Refused for a key the line has had. A fact failed: proposed all the same, reason

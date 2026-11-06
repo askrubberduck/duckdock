@@ -320,7 +320,7 @@ export function createMockClient(): Client {
   };
   {
     const at = Date.now() - 40 * 60_000, item = (key: string, state: FactoryState, o: Partial<FactoryItem> = {}): FactoryItem =>
-      ({ project: "p1", key, state, kind: "code", result: null, tickets: false, prompt: `${key}: fix it`, url: key.startsWith("FP-") ? null : `https://linear.app/acme/issue/${key.toLowerCase()}`, attempts: 0, turns: 0, costUsd: 0, workspace: null, session: null, inspector: null, reason: null, run: 1, watch: null, ask: null, asking: null, dispute: null, waitUntil: null, heldUntil: null, source: "human", spawnedFrom: null, parent: null, blockedBy: [], blocked: false, acceptor: "human", acceptedBy: null, report: false, maxUsd: null, maxTurns: null, createdAt: at, updatedAt: at, ...o });
+      ({ project: "p1", key, state, kind: "code", result: null, writes: null, prompt: `${key}: fix it`, url: key.startsWith("FP-") ? null : `https://linear.app/acme/issue/${key.toLowerCase()}`, attempts: 0, turns: 0, costUsd: 0, workspace: null, session: null, inspector: null, reason: null, run: 1, watch: null, ask: null, asking: null, dispute: null, waitUntil: null, heldUntil: null, source: "human", spawnedFrom: null, parent: null, blockedBy: [], blocked: false, acceptor: "human", acceptedBy: null, report: false, maxUsd: null, maxTurns: null, createdAt: at, updatedAt: at, ...o });
     // An inspection: the task's criteria and the two fixed ones, one failed.
     const verdict = (round: number, pass: boolean): FactoryVerdict => ({ run: 1, round, sha: "9e1c2b7a", pass, notes: pass ? "" : "Fine apart from the export's speed.", ts: at, criteria: [
       { id: "c1", text: "the export writes the v1 CSV columns", pass: true, evidence: "bun test src/export.test.ts: 12 pass" },
@@ -1037,7 +1037,7 @@ export function createMockClient(): Client {
       const f = handlers["settings.get"](host, { project: p.project }).effective.factory;
       if (!f) throw new Error("this project has no factory settings");
       const v = mockView(p.key), kinds = [...FACTORY_KINDS, ...Object.keys(f.kinds ?? {})];
-      const rowOf = (key: string) => readyRowOf(mockView(key), kinds, fItems.find((i) => i.project === p.project && i.key === key && !["merged", "kept", "escaped", "closed", "dropped", "accepted", "filed"].includes(i.state))?.state ?? "");
+      const rowOf = (key: string) => readyRowOf(mockView(key), kinds, fItems.find((i) => i.project === p.project && i.key === key && !["merged", "kept", "escaped", "closed", "dropped", "accepted", "applied"].includes(i.state))?.state ?? "");
       const rows = v.children ? v.children.filter((x) => x.category === "todo" || x.category === "started").map((x) => rowOf(x.key)) : [rowOf(p.key)];
       const agent = f.agent ?? "claude";
       return { key: p.key, title: v.ticket.title, epic: !!v.children, rows, judgments: FACTORY_JUDGMENTS.map((id) => ({ id, answer: null, reason: null, shadow: true })), line: { agent, model: f.model ?? null, route: false, inspector: f.inspector === false ? false : f.inspector?.agent ?? (agent === "claude" ? "codex" : "claude"),
@@ -1052,12 +1052,12 @@ export function createMockClient(): Client {
         return { items, skipped };
       }
       const old = fItems.find((i) => i.key === p.key), kind = kindOfBody(v.body);
-      if (old && !["merged", "kept", "escaped", "closed", "dropped", "accepted", "filed"].includes(old.state)) throw new Error(`${p.key} is on the line already`);
+      if (old && !["merged", "kept", "escaped", "closed", "dropped", "accepted", "applied"].includes(old.state)) throw new Error(`${p.key} is on the line already`);
       if (v.ticket.category !== "todo" && v.ticket.category !== "started") throw new Error(`${p.key} is ${v.ticket.state} in the tracker: only an open ticket goes on the line`);
       if (!kind) throw new Error(`${p.key} has no "Kind: <name>" line in its description: add one`);
       if (!acceptanceOf(v.body).length) throw new Error(`${p.key} has no list under an "Acceptance criteria" heading in its description: add its criteria`);
       const blockedBy = (v.blockedBy ?? []).map((x) => x.key);
-      const i: FactoryItem = { project: p.project, key: p.key, state: "queued", kind, result: null, tickets: false, prompt: draftOf(v), url: v.ticket.url, attempts: 0, turns: 0, costUsd: 0, workspace: null, session: null, inspector: null, reason: null, run: (old?.run ?? 0) + 1, watch: null, ask: null, asking: null, dispute: null, waitUntil: null, heldUntil: null, source: "human", spawnedFrom: null, parent: v.parent ?? null, blockedBy, blocked: !!blockedBy.length, acceptor: "human", acceptedBy: null, report: false, maxUsd: null, maxTurns: null, createdAt: Date.now(), updatedAt: Date.now() };
+      const i: FactoryItem = { project: p.project, key: p.key, state: "queued", kind, result: null, writes: null, prompt: draftOf(v), url: v.ticket.url, attempts: 0, turns: 0, costUsd: 0, workspace: null, session: null, inspector: null, reason: null, run: (old?.run ?? 0) + 1, watch: null, ask: null, asking: null, dispute: null, waitUntil: null, heldUntil: null, source: "human", spawnedFrom: null, parent: v.parent ?? null, blockedBy, blocked: !!blockedBy.length, acceptor: "human", acceptedBy: null, report: false, maxUsd: null, maxTurns: null, createdAt: Date.now(), updatedAt: Date.now() };
       fItems.splice(0, fItems.length, ...fItems.filter((x) => x.key !== p.key), i);
       fLog.push({ project: p.project, key: p.key, run: i.run, ts: Date.now(), from: null, to: "queued", reason: null });
       return { items: [i], skipped: [] };

@@ -1,5 +1,5 @@
 // Claude Code's tool rows: an MCP tool's display name, and a file change's lines; what an approval would do.
-import { TICKET_EDIT, type ApprovalDecision, type FileDiff, type Hunk, type Session, type SessionEvent, type TicketBefore } from "../protocol.ts";
+import { TICKET_EDIT, type ApprovalDecision, type FactoryWrite, type FileDiff, type Hunk, type Session, type SessionEvent, type TicketBefore } from "../protocol.ts";
 import { applyPatch, content, hunk, lineOf as hunkLine, unified } from "../diff.ts";
 import { t, tn } from "../i18n/index.ts";
 import { summary } from "./store.ts";
@@ -201,6 +201,16 @@ export function ticketEditOf(a: { tool: string; input: unknown; before?: TicketB
   }
   const body: Change | undefined = whole && { ...whole, lines, line: undefined, write: false };
   return { key: b.key, was: b.title, title, body, folded };
+}
+// A write batch's row (FactoryWrite), in app and TUI alike: an edit as a ticket_edit's question shows it (its ticket as
+// read at the proposal), anything else its target and the agent's text (untrusted: shown, never rendered).
+export const writeEditOf = (w: FactoryWrite) => (w.op === "edit" && w.was ? ticketEditOf({ tool: "duckdock_ticket_edit", input: w.args, before: { key: w.args.key!, title: w.was.title, body: w.was.body } }) : undefined);
+export function writeText(w: FactoryWrite): { target: string; text: string } {
+  const a = w.args;
+  if (w.op === "create") return { target: a.items!.map((x) => x.title).join(" · "), text: a.items!.map((x) => [`${x.ref}: ${x.title}${x.parent ? ` (${x.parent})` : ""}`, x.body.trim()].filter(Boolean).join("\n")).join("\n\n") };
+  const text = w.op === "comment" ? a.text! : w.op === "move" ? `→ ${a.state}` : w.op === "link" ? [a.blockedBy?.length && `blocked by ${a.blockedBy.join(", ")}`, a.relates?.length && `relates ${a.relates.join(", ")}`, a.unlink?.length && `unlink ${a.unlink.join(", ")}`].filter(Boolean).join("; ")
+    : [a.title !== undefined && a.title, a.body].filter((x) => x !== undefined && x !== false).join("\n\n");
+  return { target: `${a.key}${w.parts?.length ? ` · ${w.parts.join(", ")}` : ""}`, text };
 }
 // The request as text when it changes no file: its command, a bare string, its files, else its input as JSON.
 export function askWhat(input: unknown) {

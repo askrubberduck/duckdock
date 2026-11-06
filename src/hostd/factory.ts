@@ -18,7 +18,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { AGENTS, DECIDE_KEY, DECIDE_QUESTIONS, DECIDE_VERDICTS, FACTORY_DECIDE, type DecideQuestion, FACTORY_DEFAULTS as DEFAULTS, FACTORY_JUDGMENTS, FACTORY_KINDS, FACTORY_PROTECTED, FACTORY_REVISE, FACTORY_ROUTE, FACTORY_WATCH, MAX_ASK, MAX_ASKS, MAX_FACTORY_RESULT, MAX_LESSON, MAX_LESSONS, type AgentKind, type FactoryLesson, type FactoryAcceptor, type FactoryKindSettings, type FactoryRoute, type FactoryAdmission, type FactoryDecision, type FactoryReady, type FactoryRole, type FactoryKind, type FactoryMerge, type FactoryRelease, type FactoryCriterion, type FactoryItem, type FactoryMetrics, type FactorySubject, type FactoryVerdict, type FactorySettings, type FactoryState, type Params, type Result, type Session, type SessionEvent, type FactoryWatchEval, type TicketDraft, type FactoryReview, type ViewState, MAX_ASK_OPTIONS, type AskOption } from "../protocol.ts";
+import { AGENTS, DECIDE_KEY, DECIDE_QUESTIONS, DECIDE_VERDICTS, FACTORY_DECIDE, type DecideQuestion, FACTORY_DEFAULTS as DEFAULTS, FACTORY_JUDGMENTS, FACTORY_KINDS, FACTORY_PROTECTED, FACTORY_REVISE, FACTORY_ROUTE, FACTORY_WATCH, MAX_ASK, MAX_ASKS, MAX_FACTORY_RESULT, MAX_LESSON, MAX_LESSONS, type AgentKind, type FactoryLesson, type FactoryAcceptor, type FactoryKindSettings, type FactoryRoute, type FactoryAdmission, type FactoryDecision, type FactoryReady, type FactoryRole, type FactoryKind, type FactoryMerge, type FactoryRelease, type FactoryCriterion, type FactoryItem, type FactoryMetrics, type FactorySubject, type FactoryVerdict, type FactorySettings, type FactoryState, type Params, type Result, type Session, type SessionEvent, type FactoryWatchEval, type TicketDraft, FACTORY_WRITE_OPS, type FactoryWrite, type FactoryWriteOp, type FactoryWritePart, type TrackerArgs, type TrackerOp, type FactoryReview, type ViewState, MAX_ASK_OPTIONS, type AskOption } from "../protocol.ts";
 import { wilson } from "../stats.ts";
 import { acceptanceOf, blockerCleared, draftOf, drafts, kindOfBody, readyRowOf, type Ticket, type TicketList, type TicketView } from "../tickets.ts";
 import { type Db, titleOf } from "./db.ts";
@@ -35,8 +35,8 @@ import type { Views } from "./views.ts";
 const MOVES: Record<FactoryState, FactoryState[]> = {
   proposed: ["queued", "deferred", "dropped"],
   deferred: ["queued", "dropped", "proposed"], // proposed: the human's go on it, its ticket not ready
-  queued: ["working", "waiting-human", "dropped", "filed"], // dropped: a product's go revised to kill before it starts; filed: a batch of tickets
-  filed: [],
+  queued: ["working", "waiting-human", "dropped", "applied"], // dropped: a product's go revised to kill before it starts; applied: a write batch
+  applied: [],
   working: ["claimed", "waiting-human"],
   claimed: ["inspecting", "pr", "delivered", "waiting-human"],
   inspecting: ["pr", "delivered", "working", "waiting-human"],
@@ -51,8 +51,10 @@ const MOVES: Record<FactoryState, FactoryState[]> = {
   dropped: ["queued"], // a product's kill revised to go (factory.revise)
 };
 // Off the line: the key is free for a new run.
-const DONE = new Set<FactoryState>(["merged", "kept", "escaped", "closed", "dropped", "accepted", "filed"]);
-const ENDS = ["kept", "escaped", "closed", "dropped", "accepted", "filed"] as const;
+const DONE = new Set<FactoryState>(["merged", "kept", "escaped", "closed", "dropped", "accepted", "applied"]);
+const ENDS = ["kept", "escaped", "closed", "dropped", "accepted", "applied"] as const;
+// A chat bound to an item in one of these may write to the tracker (FactoryWrite) and propose; a finished one's may not.
+const LIVE = ["working", "claimed", "inspecting", "pr", "waiting-human"];
 // Off the line without landing: a blocker in one clears only by its ticket done in the tracker.
 const DEAD = new Set<string>(["escaped", "closed", "dropped"]);
 const LIMIT = /^\d+ turns$|^over \$|turns without a file change$/; // overOf's reasons
@@ -65,6 +67,73 @@ const FP = /^FP-\d+$/; // a proposal's own key, till its ticket names it
 const PROPOSALS = 3; // a run's at most
 const COMMENT_MAX = 30_000; // a tracker comment's characters (tickets.ts runOp)
 const INTERRUPTED = "ticket create interrupted: check the tracker for a duplicate";
+const WRITES_CUT = "tracker writes interrupted: check the tracker for what ran";
+const MAX_WRITES = 30; // a write batch's rows
+// A line chat's write as tracker.call passed it, checked as tracker.ts runOp checks it, its args the op's own.
+function checkWrite(op: FactoryWriteOp, a: TrackerArgs): FactoryWrite {
+  const no = (what: string) => new Error(`ticket_${op}: ${what}`);
+  if (op === "create") return { op, args: { items: drafts(a.items) }, why: "" };
+  if (typeof a.key !== "string" || !KEY.test(a.key)) throw no("key must be a ticket key, like ENG-123");
+  const key = a.key.toUpperCase();
+  if (op === "comment") {
+    if (typeof a.text !== "string" || !a.text.trim() || a.text.length > 30_000) throw no("text must be 1 to 30000 characters");
+    return { op, args: { key, text: a.text }, why: "" };
+  }
+  if (op === "move") {
+    if (a.state !== "started" && a.state !== "done") throw no("state must be started or done");
+    return { op, args: { key, state: a.state }, why: "" };
+  }
+  if (op === "link") {
+    const keys = (v: unknown, what: string) => {
+      if (v !== undefined && (!Array.isArray(v) || v.length > 30 || v.some((x) => typeof x !== "string" || !KEY.test(x)))) throw no(`${what} must be up to 30 ticket keys`);
+      return ((v ?? []) as string[]).map((x) => x.toUpperCase());
+    };
+    const l = { blockedBy: keys(a.blockedBy, "blockedBy"), relates: keys(a.relates, "relates"), unlink: keys(a.unlink, "unlink") };
+    if (!l.blockedBy.length && !l.relates.length && !l.unlink.length) throw no("give blockedBy, relates or unlink");
+    if ([...l.blockedBy, ...l.relates].includes(key)) throw no(`${key} can't relate to itself`);
+    return { op, args: { key, ...l }, why: "" };
+  }
+  if (a.title !== undefined && (typeof a.title !== "string" || !a.title.trim() || a.title.length > 255)) throw no("title must be 1 to 255 characters");
+  if (a.body !== undefined && (typeof a.body !== "string" || a.body.length > 30_000)) throw no("body must be up to 30000 characters");
+  if (a.title === undefined && a.body === undefined) throw no("give title, body or both");
+  return { op, args: { key, ...(a.title !== undefined && { title: a.title.trim() }), ...(a.body !== undefined && { body: a.body }) }, why: "" };
+}
+// A description without its Kind line and its acceptance criteria (the heading, its list), whitespace folded: what an
+// edit's body part is. ponytail: a list's end as acceptanceOf finds it, less its bold-label case.
+function restOf(body: string) {
+  const ls = body.split("\n").filter((l) => !/^Kind:[ \t]*\S+[ \t]*$/.test(l));
+  const at = ls.findIndex((l) => /^\s*(#+\s*)?(\*\*|__)?acceptance criteria\s*:?\s*(\*\*|__)?\s*:?\s*$/i.test(l));
+  let end = at + 1, list = false;
+  for (; at >= 0 && end < ls.length; end++) {
+    const l = ls[end]!;
+    if (/^\s*#/.test(l)) break;
+    if (/^\s*(?:[-*+]|\d+[.)])\s+/.test(l)) list = true;
+    else if (list && l.trim() && !/^\s/.test(l)) break;
+  }
+  return (at < 0 ? ls : [...ls.slice(0, at), ...ls.slice(end)]).join("\n").replace(/\s+/g, " ").trim();
+}
+// What an edit changes of its ticket as read (was): its title, its description's Kind line, criteria, the rest.
+export function partsOf(was: { title: string; body: string }, a: TrackerArgs): FactoryWritePart[] {
+  const ps: FactoryWritePart[] = [], b = a.body;
+  if (a.title !== undefined && a.title !== was.title) ps.push("title");
+  if (b === undefined || b === was.body) return ps;
+  if (kindOfBody(b) !== kindOfBody(was.body)) ps.push("kind");
+  if (JSON.stringify(acceptanceOf(b)) !== JSON.stringify(acceptanceOf(was.body))) ps.push("criteria");
+  if (restOf(b) !== restOf(was.body)) ps.push("body");
+  return ps;
+}
+// A write in a few words ("edit DD-74", "create Writer (+2)"), and a batch as the gate's text (its prompt): untrusted.
+const writeHead = (w: FactoryWrite) => w.op === "create" ? `create ${w.args.items![0]!.title.replace(/\s+/g, " ")}${w.args.items!.length > 1 ? ` (+${w.args.items!.length - 1})` : ""}`
+  : w.op === "move" ? `move ${w.args.key} to ${w.args.state}` : `${w.op} ${w.args.key}`;
+const draftsText = (items: TicketDraft[]) => items.map((x) => {
+  const meta = [x.epic && "epic", x.parent && `parent ${x.parent}`, x.blockedBy?.length && `blocked by ${x.blockedBy.join(", ")}`, x.relates?.length && `relates to ${x.relates.join(", ")}`].filter(Boolean).join("; ");
+  return `- ${x.ref}: ${x.title}${meta ? ` (${meta})` : ""}${x.body.trim() ? `\n${x.body.trim().split("\n").map((l) => `  ${l}`).join("\n")}` : ""}`;
+}).join("\n");
+const writesText = (ws: FactoryWrite[]) => `Tracker: ${writeHead(ws[0]!)}${ws.length > 1 ? ` (+${ws.length - 1})` : ""}`.slice(0, 200) + "\n\n" + ws.map((w, i) => {
+  const a = w.args, more = w.op === "create" ? draftsText(a.items!) : w.op === "comment" ? a.text! : w.op === "link" ? [a.blockedBy?.length && `blocked by ${a.blockedBy.join(", ")}`, a.relates?.length && `relates to ${a.relates.join(", ")}`, a.unlink?.length && `unlink ${a.unlink.join(", ")}`].filter(Boolean).join("; ")
+    : w.op === "edit" ? [a.title !== undefined && `title: ${a.title}`, a.body !== undefined && a.body].filter(Boolean).join("\n") : "";
+  return `${i + 1}. ${writeHead(w)}${more ? `\n${more.split("\n").map((l) => `   ${l}`).join("\n")}` : ""}`;
+}).join("\n");
 // Before the task, the lessons before them: the first message's start is the same for every task of a project (P10).
 const INSTRUCTION = "duckdock factory: do the task below in this worktree. Commit your work on this branch with a clear message, leave no uncommitted changes, then stop. Do not push and do not open a PR: duckdock does that once it sees your commits.\n\n---\n";
 const DOC_INSTRUCTION = "duckdock factory: do the task below in this worktree. Its result is a markdown document: hand it in with the factory_result tool, then stop. Commits are not needed. Do not push and do not open a PR.\n\n---\n";
@@ -108,7 +177,7 @@ const costOf = (e: Extract<SessionEvent, { type: "turn_end" }>) =>
 
 type Row = Record<string, any>;
 const toItem = (r: Row, verdict?: FactoryVerdict, result: string | null = null): FactoryItem => ({
-  project: r.project, key: r.key, state: r.state, kind: r.kind, result, prompt: r.prompt, url: r.url ?? null, tickets: !!r.tickets, attempts: r.attempts, turns: r.turns, costUsd: r.cost_usd,
+  project: r.project, key: r.key, state: r.state, kind: r.kind, result, prompt: r.prompt, url: r.url ?? null, writes: r.writes ? JSON.parse(r.writes) : null, attempts: r.attempts, turns: r.turns, costUsd: r.cost_usd,
   workspace: r.workspace, session: r.session, inspector: r.inspector ?? null, ...(verdict && { verdict }), reason: r.reason, run: r.run,
   watch: r.watch ?? null, ask: r.ask ? JSON.parse(r.ask) : null, asking: r.asking ? JSON.parse(r.asking) : null, dispute: r.dispute ? JSON.parse(r.dispute) : null, waitUntil: r.wait_until ?? null, heldUntil: r.held_until ?? null,
   sha: r.sha ?? null, signed: r.signed ?? null, mergeWait: r.merge_wait ?? null, releaseWait: r.release_wait ?? null,
@@ -171,13 +240,15 @@ const anyOf = (ws: Set<string>) => [...ws].slice(0, 40).map((w) => `"${w}"`).joi
 // (trackers.ts create), null when the repo has no tracker here. tell: comments on it (trackers.ts comment), as track;
 // comment: the one to edit, the result's id the one made or edited. ticketOf: a blocker's ticket off the line (trackers.ts
 // get), null when no mapped tracker has it here. released: sets its release version (trackers.ts release), as track.
+// writeOf: a line chat's tracker write (trackers.ts write), as track.
 export function createFactory(db: Db, sessions: Sessions, settings: Settings, track: (project: string, key: string, state: "started" | "done") => Promise<unknown>,
   fileTicket: (project: string, items: TicketDraft[]) => Promise<{ created: { key: string }[]; error?: string } | null> = async () => null,
   tell: (project: string, key: string, text: string, comment?: string) => Promise<{ id: string } | null | unknown> = async () => null,
   ticketOf: (project: string, key: string) => Promise<TicketView | null> = async () => null,
   released: (project: string, key: string, version: string) => Promise<unknown> = async () => null,
   listOf: (project: string) => Promise<TicketList | null> = async () => null,
-  views: Views | null = null) {
+  views: Views | null = null,
+  writeOf: (project: string, op: FactoryWriteOp, args: TrackerArgs) => Promise<unknown> = async () => null) {
   const raw = db.raw;
   raw.run(`CREATE TABLE IF NOT EXISTS factory_items (
     project TEXT NOT NULL, key TEXT NOT NULL, state TEXT NOT NULL, prompt TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
@@ -219,7 +290,8 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
   // parent: FactoryItem's. seen_at: a proposed ticket's updatedAt as the gate last read it (a change: its facts again).
   // signed: the sha the human accepted for its merge (a resolve to pr, factory.accept on a pr item). merge_wait,
   // release_wait: what its merge, its release waits for by [factory.merge], [factory.release] (mergeWait, cut), as shown.
-  // tickets: a builder's batch of TicketDrafts (JSON, factory.propose's items), filed on its go (file), never run.
+  // writes: a line chat's batch of tracker writes (FactoryWrite[], JSON), its checked rows (rows, JSON) written on its go
+  // (file), never run.
   // views: FactoryItem.views, JSON; view_dir: its gate views' detached worktree, removed as it leaves the gate.
   const cols = (raw.query("PRAGMA table_info(factory_items)").all() as Row[]).map((c) => c.name);
   for (const [c, d] of [["sha", "TEXT"], ["inspector", "TEXT"], ["round", "INTEGER NOT NULL DEFAULT 0"], ["dirty", "INTEGER"], ["base", "TEXT"],
@@ -229,7 +301,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     ["asking", "TEXT"], ["answer", "TEXT"], ["roles", "TEXT"], ["role_sent", "INTEGER NOT NULL DEFAULT 0"], ["role_turns", "INTEGER NOT NULL DEFAULT 0"], ["asks", "INTEGER NOT NULL DEFAULT 0"], ["asks_attempt", "INTEGER NOT NULL DEFAULT 0"],
     ["dispute", "TEXT"], ["disputes", "INTEGER NOT NULL DEFAULT 0"], ["dropped_criteria", "TEXT"], ["lowered", "INTEGER NOT NULL DEFAULT 0"], ["accepted_by", "TEXT"], ["report", "INTEGER NOT NULL DEFAULT 0"], ["lessons", "TEXT"],
     ["done", "TEXT NOT NULL DEFAULT 'commits'"], ["builder_agent", "TEXT"], ["builder_model", "TEXT"],
-    ["builder_asked", "TEXT"], ["pick_agent", "TEXT"], ["pick_model", "TEXT"], ["check_out", "TEXT"], ["release", "TEXT"], ["url", "TEXT"], ["acceptance", "TEXT"], ["ticket_at", "TEXT"], ["spec", "TEXT"], ["desc", "TEXT"], ["gate_by", "TEXT"], ["parent", "TEXT"], ["seen_at", "TEXT"], ["signed", "TEXT"], ["merge_wait", "TEXT"], ["release_wait", "TEXT"], ["tickets", "TEXT"], ["views", "TEXT"], ["view_dir", "TEXT"]] as const) if (!cols.includes(c)) raw.run(`ALTER TABLE factory_items ADD COLUMN ${c} ${d}`);
+    ["builder_asked", "TEXT"], ["pick_agent", "TEXT"], ["pick_model", "TEXT"], ["check_out", "TEXT"], ["release", "TEXT"], ["url", "TEXT"], ["acceptance", "TEXT"], ["ticket_at", "TEXT"], ["spec", "TEXT"], ["desc", "TEXT"], ["gate_by", "TEXT"], ["parent", "TEXT"], ["seen_at", "TEXT"], ["signed", "TEXT"], ["merge_wait", "TEXT"], ["release_wait", "TEXT"], ["writes", "TEXT"], ["rows", "TEXT"], ["views", "TEXT"], ["view_dir", "TEXT"]] as const) if (!cols.includes(c)) raw.run(`ALTER TABLE factory_items ADD COLUMN ${c} ${d}`);
   // A key enqueued again replaces its row: the run it held is kept here, for metrics, and one still merged is held
   // here (state, reason: its landed SHA, and the window's columns, as factory_items').
   raw.run(`CREATE TABLE IF NOT EXISTS factory_runs (project TEXT NOT NULL, key TEXT NOT NULL, run INTEGER NOT NULL, state TEXT NOT NULL, spent REAL NOT NULL,
@@ -989,6 +1061,10 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
   const bySession = (id: string) =>
     (raw.query("SELECT * FROM factory_items WHERE session = ? AND state = 'working'").all(id) as Row[]).find((r) => chat(r)) ?? null;
 
+  // The item whose chat it is, in any live state (LIVE): a line chat's tracker writes and proposals.
+  const byChat = (id: string) =>
+    (raw.query(`SELECT * FROM factory_items WHERE session = ? AND state IN (${LIVE.map(() => "?").join(", ")})`).all(id, ...LIVE) as Row[]).find((r) => chat(r)) ?? null;
+
   // all: whatever its state (its turns count on the item even after it moved on).
   const byInspector = (id: string, all = false) =>
     (raw.query(`SELECT * FROM factory_items WHERE inspector = ? ${all ? "" : "AND state = 'inspecting'"}`).all(id) as Row[]).find((r) => inspectorOf(r)) ?? null;
@@ -1295,6 +1371,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
   // The owner's rule: the first whose from matches lets a proposal go, its limits the item's, within the week's cap,
   // unless the autopass is paused; else reason says why it waits, for the product first if the project has one.
   const autopass = (r: Row) => {
+    if (r.writes) return; // a write batch is the human's: [[factory.writes]] rules took what they cover already
     const c = config(r.project), i = c?.auto?.findIndex((a) => a.from === r.source.split(":")[0]) ?? -1, a = c && i >= 0 ? c.auto![i]! : null;
     const maxUsd = Math.min(c?.maxUsd ?? Infinity, a?.maxUsd ?? Infinity), spent = !a || c!.weekUsd === false ? 0 : weekSpent(r.project);
     const why = !a ? "no auto rule matches" : paused(r.project) ? "autopass paused" : c!.weekUsd !== false && spent + maxUsd > c!.weekUsd ? `week cap ($${+spent.toFixed(2)} of $${c!.weekUsd})` : null;
@@ -1721,6 +1798,15 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       deciding.delete(project);
     }
   }
+  // A write in the repo's mapped tracker (an edit held to its ticket as proposed): the tracker's answer, and what it did
+  // ("edited DD-74"); a create's error with the keys it made first. None here: an error.
+  const applyWrite = async (project: string, w: FactoryWrite): Promise<{ out: unknown; done?: string; error?: string }> => {
+    const out = (await writeOf(project, w.op, w.op === "edit" && w.was ? { ...w.args, was: { title: w.was.title, body: w.was.body } } : w.args)) as { created?: { key: string }[]; error?: string } | null;
+    if (out == null) return { out, error: "no tracker of this repo here" };
+    const k = w.args.key, made = out.created?.map((x) => x.key).join(", ");
+    const done = w.op === "create" ? (made ? `created ${made}` : undefined) : { edit: `edited ${k}`, comment: `commented ${k}`, link: `linked ${k}`, move: `moved ${k} to ${w.args.state}` }[w.op];
+    return { out, ...(done && { done }), ...(out.error && { error: out.error }) };
+  };
   // A proposal let go: its ticket in the repo's mapped tracker (relates to its source's, a ticket's key), and the item
   // goes on under its key, its log rows along (one transaction: the week cap's rows follow it); none, a failure (a log
   // note): as FP-<n>. file = 2 while the create is out: found so here (serial: never this hostd's own call), a restart
@@ -1729,19 +1815,25 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     const c = config(r.project);
     if (!c || halted(r.project)) return;
     if (must(r.project, r.key).file === 2) {
-      if (r.tickets) return (move(r, "dropped", INTERRUPTED, { file: 0 }), setTimeout(tick));
+      if (r.writes) return (move(r, "dropped", WRITES_CUT, { file: 0 }), setTimeout(tick));
       log(r, r.state, r.state, INTERRUPTED);
       return (set(r, { file: 0, reason: INTERRUPTED }), setTimeout(tick));
     }
-    if (r.tickets) { // a batch: filed as proposed, the item then filed (or dropped), never on the line
+    if (r.writes) { // a write batch: its checked rows in order, the item then applied (or dropped at a tracker error)
       set(r, { file: 2 });
-      const ds = JSON.parse(r.tickets) as TicketDraft[];
-      const out = c.tracker === false ? null : await fileTicket(r.project, ds).catch((e) => ({ created: [], error: String((e as Error)?.message ?? e) }));
+      const ws = JSON.parse(r.writes) as FactoryWrite[], ran: string[] = [];
+      let error: string | null = null;
+      for (const n of JSON.parse(r.rows ?? "[]") as number[]) {
+        const w = ws[n]!, out: { done?: string; error?: string } = await applyWrite(r.project, w).catch((e) => ({ error: String((e as Error)?.message ?? e) }));
+        if (out.done) ran.push((w.done = out.done));
+        if (out.error) { error = out.error; break; }
+      }
       const now = get(r.project, r.key);
       if (down || !now || now.run !== r.run || now.state !== "queued") return;
-      const n = out?.created.length ?? 0, keys = out?.created.map((x) => x.key).join(", ") || "none";
-      if (out && !out.error && n === ds.length) move(now, "filed", `filed ${keys}`, { file: 0 });
-      else move(now, "dropped", `tracker: ${out?.error ?? (out ? `filed ${n} of ${ds.length}` : "none here")}; filed: ${keys}`, { file: 0 });
+      const did = ran.join(", ") || "nothing";
+      move(now, error ? "dropped" : "applied", error ? `tracker: ${error}; ran: ${did}` : did, { file: 0, writes: JSON.stringify(ws) });
+      const from = now.spawned_from && get(now.project, now.spawned_from), s = from && LIVE.includes(from.state) ? chat(from) : null;
+      if (s) void send(from, s.id, error ? `duckdock factory: ${now.key}, your tracker writes, stopped at a tracker error (${error}); ran: ${did}.` : `duckdock factory: ${now.key}, your tracker writes, applied: ${did}.`);
       return void setTimeout(tick);
     }
     if (c.tracker !== false) set(r, { file: 2 });
@@ -2313,7 +2405,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     if (ks.includes(key)) throw new Error(`${key} cannot wait for itself`);
     for (const k of ks) {
       const b = get(project, k);
-      if (b?.tickets) throw new Error(`blocker ${k} is a batch of tickets: it never lands, so nothing can wait for it`);
+      if (b?.writes) throw new Error(`blocker ${k} is a batch of tracker writes: it never lands, so nothing can wait for it`);
       if (b) continue;
       const t = await ticketOf(project, k).catch((e) => Promise.reject(new Error(`blocker ${k}: ${(e as Error)?.message ?? e}`)));
       if (!t) throw new Error(`blocker ${k} is neither on the line nor in the tracker`);
@@ -2411,7 +2503,8 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     if (p.blockedBy !== undefined && p.verdict !== "go") throw new Error(`blockedBy goes with go, not ${p.verdict}`);
     const blockers = await blockersOf(p.project, typeof p.key === "string" ? p.key.toUpperCase() : "", p.blockedBy);
     const r = must(p.project, typeof p.key === "string" ? p.key.toUpperCase() : "");
-    if (r.tickets && (p.kind !== undefined || p.blockedBy !== undefined || p.verdict === "research")) throw new Error(`${r.key} is a batch of tickets, filed on go and never run: no kind, blockers or research`);
+    if (r.writes && (p.kind !== undefined || p.blockedBy !== undefined || p.verdict === "research")) throw new Error(`${r.key} is a batch of tracker writes, applied on go and never run: no kind, blockers or research`);
+    if (p.rows !== undefined && (!r.writes || p.verdict !== "go")) throw new Error("rows go with go on a batch of tracker writes");
     if (p.note !== undefined && typeof p.note !== "string") throw new Error("note must be a string");
     const note = p.note?.trim() || null, agent = by !== "the human", said = note && (agent ? gist(note) : note);
     if (r.state !== "proposed" && r.state !== "deferred" && !(revising && r.state === (p.verdict === "go" ? "dropped" : "queued"))) throw new Error(`${r.key} is ${r.state}; only a proposed or deferred item is at the gate`);
@@ -2422,6 +2515,22 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       if (!v) throw new Error(`${r.key} is no ticket of this repo's mapped tracker here`);
       const why = must(r.project, r.key).state === r.state ? regate(r, v) : `${r.key} moved meanwhile`;
       if (why) throw new Error(why);
+    }
+    if (p.verdict === "go" && r.writes) { // its checked rows, each ticket as proposed: a changed one refuses the go
+      const ws = JSON.parse(r.writes) as FactoryWrite[], rows = p.rows ?? ws.flatMap((w, n) => (w.changed ? [] : [n]));
+      if (!Array.isArray(rows) || !rows.length || rows.some((n) => !Number.isInteger(n) || n < 0 || n >= ws.length) || new Set(rows).size !== rows.length) throw new Error(`rows must be distinct rows of ${r.key}, 0 to ${ws.length - 1}`);
+      const changed: number[] = [];
+      for (const n of rows) {
+        const w = ws[n]!, v = w.was ? await ticketOf(r.project, w.args.key!).catch(() => null) : null;
+        if (w.was && v?.ticket.updatedAt !== w.was.at) (w.changed = true, changed.push(n));
+      }
+      const now = must(r.project, r.key);
+      if (now.state !== r.state || now.writes !== r.writes) throw new Error(`${r.key} changed meanwhile: look at it again`);
+      if (changed.length) {
+        set(now, { writes: JSON.stringify(ws) });
+        throw new Error(`${changed.map((n) => `row ${n + 1} (${ws[n]!.args.key})`).join(", ")}: changed in the tracker since the proposal, so it can't be applied; uncheck it`);
+      }
+      set(now, { rows: JSON.stringify([...rows].sort((a, b) => a - b)) });
     }
     if (p.verdict === "go") {
       cycleOf(r.project, r.key, blockers);
@@ -2684,11 +2793,11 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
           .map((r) => [`${r.key}\n${r.run}`, r]));
         // Moves only, for what a state count says: a note (from = to: a watch, a provider wait, a held check) is none.
         // A proposal is a run from its go on (queued): before it, it never was on the line.
-        // A run's outcomes by its kind: code's below, a document kind's in kinds. A batch of tickets is no run.
+        // A run's outcomes by its kind: code's below, a document kind's in kinds. A batch of tracker writes is no run.
         const runsOf = [...runs].flatMap(([k, ls]) => {
           const moves = ls.filter((l) => l.from_state !== l.to_state), go = moves[0]?.to_state === "proposed" ? moves.findIndex((l) => l.to_state === "queued") : 0;
           const real = moves.slice(go);
-          return go < 0 || rows.get(k)?.tickets ? [] : [{ k, ls, real, kind: (rows.get(k)?.kind ?? "code") as FactoryKind, doc: rows.get(k)?.done === "document", end: real.findLast((l) => (ENDS as readonly string[]).includes(l.to_state)) }];
+          return go < 0 || rows.get(k)?.writes ? [] : [{ k, ls, real, kind: (rows.get(k)?.kind ?? "code") as FactoryKind, doc: rows.get(k)?.done === "document", end: real.findLast((l) => (ENDS as readonly string[]).includes(l.to_state)) }];
         });
         const all = runsOf.filter((x) => !x.doc);
         const ended = all.filter((x) => x.end && x.end.ts >= since), n = (s: string) => ended.filter((x) => x.end!.to_state === s);
@@ -2736,19 +2845,56 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       });
     },
     route: (p: Params<"factory.route">): FactoryRoute[] => (p.project === undefined ? db.projects().map((x) => x.id) : [p.project]).map(routeOf),
-    // A builder's task for the gate: only a working item's own chat, at most PROPOSALS a run (counted from the log). The
-    // text is untrusted: stored to be read, never acted on before a go. Then the owner's rules (autopass). items: the
-    // builder's ticket_create, checked as tracker.call's create is; its prompt their list, as the gate shows it.
-    propose(p: Params<"factory.propose">): Result<"factory.propose"> {
-      const from = bySession(sessions.caller(p.token));
-      if (!from) throw new Error("factory_propose: this chat builds no item now");
-      const items = p.items === undefined ? null : drafts(p.items);
-      if (items && config(from.project)?.tracker === false) throw new Error("ticket_create: this project's line files no tickets (tracker = false)");
-      if (items) {
-        const meta = (x: TicketDraft) => [x.epic && "epic", x.parent && `parent ${x.parent}`, x.blockedBy?.length && `blocked by ${x.blockedBy.join(", ")}`, x.relates?.length && `relates to ${x.relates.join(", ")}`].filter(Boolean).join("; ");
-        p = { ...p, title: `Tickets: ${items[0]!.title.replace(/\s+/g, " ")}${items.length > 1 ? ` (+${items.length - 1})` : ""}`.slice(0, 200), kind: undefined,
-          prompt: items.map((x) => `- ${x.ref}: ${x.title}${meta(x) ? ` (${meta(x)})` : ""}${x.body.trim() ? `\n${x.body.trim().split("\n").map((l) => `  ${l}`).join("\n")}` : ""}`).join("\n") };
+    // A line chat's tracker write (trackers.ts call): only its item's chat in a live state (LIVE). The first
+    // [[factory.writes]] rule that covers it (never a move) applies it now, journaled (subject write); none: a row of the
+    // chat's write batch waiting at the gate, a new FP-<n> when none does. Its ticket is read first (was: its edit's diff,
+    // the go's changed-since check). Its text is untrusted: shown at the gate, never acted on before a go.
+    async write(session: string, op: TrackerOp, args: TrackerArgs): Promise<unknown> {
+      const from = byChat(session);
+      if (!from) throw new Error(`ticket_${op}: this chat builds no item now`);
+      if (!(FACTORY_WRITE_OPS as readonly string[]).includes(op)) throw new Error(`ticket_${op} is off in a factory chat`);
+      const c = config(from.project);
+      if (!c || c.tracker === false) throw new Error(`ticket_${op}: this project's line writes no tickets (tracker = false)`);
+      const w = checkWrite(op as FactoryWriteOp, args), key = w.args.key;
+      const v = key ? await ticketOf(from.project, key) : null;
+      if (key && !v) throw new Error(`ticket_${op}: ${key} is no ticket of this repo's mapped tracker here`);
+      if (v) w.was = { at: v.ticket.updatedAt, title: v.ticket.title, body: v.body };
+      if (op === "edit" && !(w.parts = partsOf(w.was!, w.args)).length) throw new Error(`ticket_edit: it changes nothing in ${key}`);
+      const mine = new Set([from.key]); // a create's own: each under the item's ticket or an earlier own one
+      const own = v ? key === from.key || v.parent?.toUpperCase() === from.key : w.args.items!.every((x) => !!x.parent && mine.has(x.parent.toUpperCase()) && !!mine.add(x.ref.toUpperCase()));
+      const rules = c.writes ?? [];
+      const i = op === "move" ? -1 : rules.findIndex((x) => (x.ops as string[]).includes(op) && (op !== "edit" || !x.parts || w.parts!.every((y) => x.parts!.includes(y))) && (x.on === "any" || own));
+      const now = get(from.project, from.key);
+      if (!now || now.run !== from.run || !LIVE.includes(now.state)) throw new Error(`ticket_${op}: this chat builds no item now`);
+      if (i >= 0) {
+        const r = await applyWrite(from.project, w), t = Date.now();
+        if (r.done) {
+          raw.query("INSERT INTO factory_decisions (project, key, run, subject, at, matter, verdict, reason, by, outcome, criterion, ts, updated_at) VALUES (?, ?, ?, 'write', 0, ?, 'go', ?, ?, 'applied', '', ?, ?)")
+            .run(now.project, now.key, now.run, r.done, `[[factory.writes]] rule ${i + 1}`, `rule ${i + 1}`, t, t);
+          log(now, now.state, now.state, `${r.done} by write rule ${i + 1}`);
+        }
+        if (r.error && w.op !== "create") throw new Error(r.error); // a create's answer names its error and what it made
+        return r.out;
       }
+      w.why = op === "move" ? "a move is never auto" : !rules.length ? "no [[factory.writes]] rule" : `no rule covers ${op}${w.parts ? ` of ${w.parts.join(", ")}` : ""} on ${key ?? "new tickets"}${own ? "" : ` (not ${now.key}'s own)`}`;
+      const fp = raw.transaction(() => {
+        const open = raw.query("SELECT * FROM factory_items WHERE project = ? AND spawned_from = ? AND state = 'proposed' AND writes IS NOT NULL ORDER BY created_at DESC LIMIT 1").get(now.project, now.key) as Row | null;
+        const ws = [...(open ? JSON.parse(open.writes) as FactoryWrite[] : []), w];
+        if (ws.length > MAX_WRITES) throw new Error(`ticket_${op}: ${open!.key} holds ${MAX_WRITES} writes already; wait for the gate`);
+        if (open) return (set(open, { writes: JSON.stringify(ws), prompt: writesText(ws) }), open.key as string);
+        const k = fpKey(now.project), t = Date.now();
+        raw.query("INSERT INTO factory_items (project, key, state, prompt, run, source, spawned_from, kind, done, writes, created_at, updated_at) VALUES (?, ?, 'proposed', ?, 1, 'agent', ?, 'code', 'commits', ?, ?, ?)")
+          .run(now.project, k, writesText(ws), now.key, JSON.stringify(ws), t, t);
+        log({ project: now.project, key: k, run: 1 }, null, "proposed", `from ${now.key} run ${now.run}: tracker writes`); // not one of the run's PROPOSALS
+        return k;
+      })();
+      return { proposed: fp, why: w.why };
+    },
+    // A builder's task for the gate: only its item's own chat in a live state (LIVE), at most PROPOSALS a run (counted
+    // from the log). The text is untrusted: stored to be read, never acted on before a go. Then the owner's rules (autopass).
+    propose(p: Params<"factory.propose">): Result<"factory.propose"> {
+      const from = byChat(sessions.caller(p.token));
+      if (!from) throw new Error("factory_propose: this chat builds no item now");
       if (typeof p.title !== "string" || !p.title.trim() || p.title.includes("\n") || p.title.length > 200) throw new Error("factory_propose: title must be one line of 1 to 200 characters");
       if (typeof p.prompt !== "string" || !p.prompt.trim() || p.prompt.length > 30_000) throw new Error("factory_propose: prompt must be 1 to 30000 characters");
       const by = `from ${from.key} run ${from.run}`;
@@ -2760,8 +2906,8 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       if (same) throw new Error(`factory_propose: the same task is ${same.key} (${same.state})`);
       const key = raw.transaction(() => { // one write: the run's count of proposals (the log row) never misses an item
         const key = fpKey(from.project), now = Date.now();
-        raw.query("INSERT INTO factory_items (project, key, state, prompt, run, source, spawned_from, kind, done, tickets, created_at, updated_at) VALUES (?, ?, 'proposed', ?, 1, 'agent', ?, ?, ?, ?, ?, ?)")
-          .run(from.project, key, prompt, from.key, kind.kind, kind.done, items && JSON.stringify(items), now, now);
+        raw.query("INSERT INTO factory_items (project, key, state, prompt, run, source, spawned_from, kind, done, created_at, updated_at) VALUES (?, ?, 'proposed', ?, 1, 'agent', ?, ?, ?, ?, ?)")
+          .run(from.project, key, prompt, from.key, kind.kind, kind.done, now, now);
         log({ project: from.project, key, run: 1 }, null, "proposed", by);
         return key;
       })();
