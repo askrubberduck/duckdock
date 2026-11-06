@@ -270,11 +270,13 @@ export function fakeGh() {
   const ghCalls = () => (existsSync(join(bin, "calls")) ? readFileSync(join(bin, "calls"), "utf8").trim().split("\n").filter((l) => !l.startsWith("pr view")) : []);
   const prIs = (v: object | null) => (v ? writeFileSync(join(bin, "view"), JSON.stringify(v)) : rmSync(join(bin, "view"), { force: true }));
   const apiIs = (v: object | null) => (v ? writeFileSync(join(bin, "api"), JSON.stringify(v)) : rmSync(join(bin, "api"), { force: true }));
-  afterEach(() => (prIs(null), apiIs(null)));
+  // stderr: pr create fails with it, as gh does when the branch has an open PR already.
+  const createFails = (stderr: string | null) => (stderr != null ? writeFileSync(join(bin, "exists"), stderr) : rmSync(join(bin, "exists"), { force: true }));
+  afterEach(() => (prIs(null), apiIs(null), createFails(null)));
   beforeAll(() => {
     Object.assign(limits, { prPollMs: 200 });
     bin = mkdtempSync(join(tmpdir(), "duckdock-gh-"));
-    writeFileSync(join(bin, "gh"), `#!/bin/sh\necho "$*" >> "${bin}/calls"\nif [ "$2" = view ]; then cat "${bin}/view" 2>/dev/null || echo '{"state":"OPEN"}'; exit 0; fi\nif [ "$1" = api ]; then cat "${bin}/api" 2>/dev/null || echo '{"data":{"repository":{"pullRequest":{"reviews":{"nodes":[]},"reviewThreads":{"nodes":[]}}}}}'; exit 0; fi\necho https://github.com/o/r/pull/7\n`);
+    writeFileSync(join(bin, "gh"), `#!/bin/sh\necho "$*" >> "${bin}/calls"\nif [ "$2" = view ]; then cat "${bin}/view" 2>/dev/null || echo '{"state":"OPEN"}'; exit 0; fi\nif [ "$1" = api ]; then cat "${bin}/api" 2>/dev/null || echo '{"data":{"repository":{"pullRequest":{"reviews":{"nodes":[]},"reviewThreads":{"nodes":[]}}}}}'; exit 0; fi\nif [ "$2" = create ] && [ -e "${bin}/exists" ]; then cat "${bin}/exists" >&2; exit 1; fi\necho https://github.com/o/r/pull/7\n`);
     chmodSync(join(bin, "gh"), 0o755);
     oldPath = process.env.PATH!;
     process.env.PATH = `${bin}:${oldPath}`;
@@ -283,7 +285,7 @@ export function fakeGh() {
     process.env.PATH = oldPath;
     rmSync(bin, { recursive: true, force: true });
   });
-  return { ghCalls, prIs, apiIs, ghReset: () => rmSync(join(bin, "calls"), { force: true }) };
+  return { ghCalls, prIs, apiIs, createFails, ghReset: () => rmSync(join(bin, "calls"), { force: true }) };
 }
 
 // Each send is one turn: commit writes and commits a file, dirty only writes it, noop changes nothing, hang never ends,

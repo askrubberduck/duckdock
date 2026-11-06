@@ -11,8 +11,9 @@ export async function gh(cwd: string, args: string[], env: Record<string, string
   if (code === 0) return stdout;
   if (code === 127) throw new Error("gh not found on this host; install GitHub CLI");
   if (code === 4 || /gh auth login|not logged in/i.test(stderr)) throw new Error("gh is not logged in; run `gh auth login` on this host");
-  // The first line untrimmed: callers redact it, and a trim first could cut a secret's edge off its match.
-  throw new Error(stderr.split("\n").find((l) => l.trim()) || (code === null ? `gh: no answer within ${ghLimits.timeoutMs / 1000} s` : `gh ${args[0]}: exit ${code}`));
+  // The first line untrimmed: callers redact it, and a trim first could cut a secret's edge off its match. The whole
+  // stderr rides along unredacted, for a caller that reads gh's answer out of it.
+  throw Object.assign(new Error(stderr.split("\n").find((l) => l.trim()) || (code === null ? `gh: no answer within ${ghLimits.timeoutMs / 1000} s` : `gh ${args[0]}: exit ${code}`)), { stderr });
 }
 
 // statusCheckRollup holds CheckRuns (status, conclusion) and StatusContexts (state).
