@@ -651,8 +651,9 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
   };
   // A move into the gate runs its gate views; one out of it drops their worktree.
   const gateViews = (project: string, key: string, from: string | null, to: string) => {
+    if (down) return; // deferred past the move: the db may be closed by now
     const r = get(project, key);
-    if (!r || down) return;
+    if (!r) return;
     if (GATE.has(to) && !GATE.has(from ?? "") && GATE.has(r.state)) viewsAt(r, "gate");
     else if (GATE.has(from ?? "") && !GATE.has(to) && r.view_dir && !GATE.has(r.state)) {
       raw.query("UPDATE factory_items SET view_dir = NULL WHERE project = ? AND key = ?").run(project, key);
