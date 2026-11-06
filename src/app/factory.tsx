@@ -77,7 +77,7 @@ const ViewButtons = ({ host, i, names, act, client }: { host: string; i: Factory
   const v = i.views?.find((x) => x.name === name);
   return <button key={name} className={`sm fac-view${v?.state === "failed" ? " failed" : ""}`} data-view={name} disabled={v?.state === "building"}
     title={v?.state === "failed" ? t("view.failedTip", { log: v.log ?? "" }) : t(v?.state === "ready" ? "view.openTip" : "view.buildTip", { name })}
-    onClick={() => act(client.call(host, "view.open", { project: i.project, key: i.key, name }).then(({ port }) => links.open(`http://localhost:${port}`, host)))}>
+    onClick={() => act(client.call(host, "view.open", { project: i.project, key: i.key, name }).then(({ port }) => links.view({ host, port, name, target: i.key, at: { project: i.project, key: i.key } })))}>
     {v?.state === "building" && <span className="spin" />}{name}{v && v.state !== "building" && <span className={`fac-vtag ${v.state === "ready" ? "ok" : "err"}`}>{t(`view.${v.state}`)}</span>}
   </button>;
 })}</>;

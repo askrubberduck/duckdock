@@ -249,8 +249,9 @@ export const remember = <T,>(k: string, p: Promise<T>): Promise<T> =>
   p.then((v) => (known.set(k, v), v), (e) => (known.has(k) ? (known.get(k) as T) : Promise.reject(e)));
 
 // The dirty-draft hookup between a page and the screen. foot: the screen's footer slot, below the scrolling body; save:
-// the open draft's save, for the screen's ⌘S; sec: the section the screen opened on, scrolled to once it shows.
-const Ctx = createContext<{ foot: HTMLElement | null; setDirty: (on: boolean) => void; save: { current: (() => void) | null }; leaving: boolean; stay: () => void; leave: () => void; sec: { current?: string } }>(null!);
+// the open draft's save, for the screen's ⌘S; sec: the section the screen opened on, scrolled to once it shows; guard: go
+// once a dirty draft is discarded (asked), else at once.
+const Ctx = createContext<{ foot: HTMLElement | null; setDirty: (on: boolean) => void; save: { current: (() => void) | null }; leaving: boolean; stay: () => void; leave: () => void; guard: (go: () => void) => void; sec: { current?: string } }>(null!);
 
 export function Sec({ id, title, note, head, children, className = "" }: { id: string; title: string; note?: string; head?: ReactNode; children: ReactNode; className?: string }) {
   const c = useContext(Ctx), ref = useRef<HTMLElement>(null);
@@ -561,7 +562,11 @@ function ProjectPage({ client, host, p, workspaces, removed, toEnv }: { client: 
   const tr = v?.trust;
   // A view built now in the project's own folder workspace (its main checkout), else its first worktree; a toast says how it went.
   const buildIn = state.hosts.find((h) => h.name === host)?.workspaces.filter((w) => w.projectId === p.id && !w.archivedAt).sort((a, b) => Number(b.mode === "folder") - Number(a.mode === "folder"))[0];
-  const openView = (name: string) => buildIn && client.call(host, "view.open", { workspace: buildIn.id, name }).then(({ port }) => links.open(`http://localhost:${port}`, host), (e) => notify(msg(e), "error"));
+  // Shown in place of Settings, the draft guarded as on leaving the page; its close comes back to this project's Views.
+  const c = useContext(Ctx), ctx = useRef(c);
+  ctx.current = c;
+  const openView = (name: string) => buildIn && ctx.current.guard(() => void client.call(host, "view.open", { workspace: buildIn.id, name }).then(({ port }) =>
+    links.view({ host, port, name, target: buildIn.name, at: { workspace: buildIn.id }, back: { k: "settings", tab: "project", host, project: `${host}/${p.id}`, sec: "views" } }), (e) => notify(msg(e), "error")));
   const buildView = (name: string) => buildIn && void client.call(host, "view.run", { workspace: buildIn.id, name }).then((s) => s.state === "ready"
     ? notifyAct(t("view.toastReady", { name, key: buildIn.name }), "ok", t("view.open"), () => void openView(name))
     : notify(t("view.toastFailed", { name, key: buildIn.name, line: lastLine(s.log) }), "error"), (e) => notify(msg(e), "error"));
@@ -1197,7 +1202,7 @@ export function Settings({ client, tickets, init, close, login, install, addHost
           <h2>{title}</h2>
           <IconButton icon="x" label={`${t("settings.close")} (esc)`} onClick={() => guard(close)} />
         </div>
-        <Ctx.Provider value={{ foot, setDirty, save, leaving: !!leaving, stay: () => setLeaving(null), leave, sec }}>
+        <Ctx.Provider value={{ foot, setDirty, save, leaving: !!leaving, stay: () => setLeaving(null), leave, sec, guard }}>
           <div className="settings-body">
             {hostPage && h && !h.connected && <div className="banner warn"><span className="grow">{h.downSince ? t("settings.quiet", { host, at: fmtTime(h.downSince) }) : t("settings.offline", { host })}{h.error ? `\n${h.error}` : ""}</span><button onClick={() => reconnect(host)}>{t("menu.reconnect")}</button></div>}
             {page.k === "general" && <GeneralPage openFile={(path) => openFile("local", path)} push={isRemote ? client.push : undefined} />}

@@ -45,6 +45,7 @@ import { Icon } from "./ui/icons.tsx";
 import { Boundary, ConfirmDialog, Dialog, Empty, IconButton, Tab, Tabs } from "./ui/ui.tsx";
 import { AddHost, AddProject, boardDialogEsc, type Client, defaultPerm, HandoffModal, homes, ImportModal, Keymap, Labs, linkVia, MoveModal, NewWorkspace, Notices, OpenAsk, type Overlay, ViewLog, parent, PermChip, planKey, type PlanPick, type Row, run, sshReason, tilde, useHostSettings, usePlanDefault, type WsParams } from "./modals.tsx";
 import { Report } from "./report.tsx";
+import { ViewPane, viewKey } from "./view.tsx";
 import { remoteBoot, stillPairs } from "./pair.tsx";
 import { Work } from "./work.tsx";
 import { type Enqueue, Factory, type FactoryCounts, type FactoryView } from "./factory.tsx";
@@ -695,12 +696,13 @@ function App({ client }: { client: Client }) {
   // Views (the "views" lab): a workspace's from its menu and the palette; their builds' ends as toasts. Not on a
   // paired device: no view.*.
   const viewsOn = lab("views") && !isRemote;
-  const viewUrl = (host: string, port: number) => links.open(`http://localhost:${port}`, host);
+  // Shown over whatever is open (the Factory, Settings), which its close returns to.
+  links.view = ({ back, ...v }) => setOverlay((o) => ({ k: "view", ...v, back: back ?? (o?.k === "view" ? o.back : o ?? undefined) }));
   const viewFailed = (host: string, name: string, key: string, log: string) =>
     notifyAct(t("view.toastFailed", { name, key, line: lastLine(log) }), "error", t("view.log"), () => setOverlay({ k: "viewLog", title: t("view.logTitle", { name, key }), log }));
   const errText = (e: unknown, name: string) => String((e as Error)?.message ?? e).replace(`${name} failed: `, "");
   const wsViewOpen = (host: string, w: Workspace, name: string) => void track(host, w.id, name, call(host, "view.open", { workspace: w.id, name }))
-    .then(({ port }) => viewUrl(host, port), (e) => viewFailed(host, name, wsLabel(w), errText(e, name)));
+    .then(({ port }) => links.view({ host, port, name, target: wsLabel(w), at: { workspace: w.id } }), (e) => viewFailed(host, name, wsLabel(w), errText(e, name)));
   const wsViewRun = (host: string, w: Workspace, name: string) => void track(host, w.id, name, call(host, "view.run", { workspace: w.id, name }).then((s) => (s.state === "failed" ? Promise.reject(new Error(s.log ?? "")) : s)))
     .then(() => notifyAct(t("view.toastReady", { name, key: wsLabel(w) }), "ok", t("view.open"), () => wsViewOpen(host, w, name)), (e) => viewFailed(host, name, wsLabel(w), errText(e, name)));
   const viewsOf = (h: HostState, projectId: string) => (viewsOn ? h.projects.find((p) => p.id === projectId)?.views ?? [] : []);
@@ -710,7 +712,7 @@ function App({ client }: { client: Client }) {
     if (!viewsOn) return;
     onViewEnd((host, item, v) => v.state === "failed" ? viewFailed(host, v.name, item.key, v.log ?? "")
       : notifyAct(t("view.toastReady", { name: v.name, key: item.key }), "ok", t("view.open"),
-        () => void call(host, "view.open", { project: item.project, key: item.key, name: v.name }).then(({ port }) => viewUrl(host, port), (e) => viewFailed(host, v.name, item.key, errText(e, v.name)))));
+        () => void call(host, "view.open", { project: item.project, key: item.key, name: v.name }).then(({ port }) => links.view({ host, port, name: v.name, target: item.key, at: { project: item.project, key: item.key } }), (e) => viewFailed(host, v.name, item.key, errText(e, v.name)))));
     const timer = setInterval(() => buildingIn().forEach(({ host, project }) => void call(host, "factory.list", { project }).then((r) => feed(host, r.items, project), () => {})), 10_000);
     return () => (onViewEnd(null), clearInterval(timer));
   }, [viewsOn]);
@@ -921,7 +923,7 @@ function App({ client }: { client: Client }) {
       // settings guards its draft; a form waits for its submit; the report's rename field cancels only itself
       if (e.key === "Escape" && boardDialogEsc(ov, t)) return;
       if (e.key === "Escape" && ov?.k === "work" && ov.item) return setOverlay({ k: "work" }); // an item: back to the board
-      if (e.key === "Escape" && ov && ov.k !== "settings" && !document.querySelector(".modal[aria-busy=true]") && !t.closest?.(".report-table input, .q-card")) return setOverlay(null); // a question card's Esc declines it
+      if (e.key === "Escape" && ov && ov.k !== "settings" && ov.k !== "view" && !document.querySelector(".modal[aria-busy=true]") && !t.closest?.(".report-table input, .q-card")) return setOverlay(null); // a question card's Esc declines it
       if (ov || inTerm) return;
       if (e.key === "F2" && !editable && !cmd("rename").off) return (e.preventDefault(), cmd("rename").run());
       if (e.key === "Escape" && view !== "chat" && !(view === "changes" && editable)) return toChat(); // a comment box's Esc is its own
@@ -1329,7 +1331,7 @@ function App({ client }: { client: Client }) {
   };
 
   return (
-    <div className={`app${working || overlay?.k === "report" || overlay?.k === "factory" ? " on-work" : ""}${phone ? ` phone pane-${pane === "side" && !wsRow ? "list" : pane}` : leftOpen ? "" : " left-off"}`}>
+    <div className={`app${working || overlay?.k === "report" || overlay?.k === "factory" || overlay?.k === "view" ? " on-work" : ""}${phone ? ` phone pane-${pane === "side" && !wsRow ? "list" : pane}` : leftOpen ? "" : " left-off"}`}>
       <Sidebar behind={behind} curH={curH} curHost={curHost} otherN={otherN} here={here} needs={needs} others={others} connecting={connecting} pinned={pinned} ugs={ugs}
         isLive={isLive} side={side} wsKey={wsKey} projSel={projSel} flash={flash} renaming={renaming} card={card} a={sideActions} />
 
@@ -1507,6 +1509,7 @@ function App({ client }: { client: Client }) {
           archive={archiveWs} menu={{ on: menuOn, dots, at: (at, items) => setCtx({ at, items }) }} /></Boundary>
       )}
       {overlay?.k === "factory" && lab("factory") && <Boundary key="factory" className="work" close={() => setOverlay(null)}><Factory client={client} pre={overlay.pre} fv={overlay.fv} go={(fv) => openFactory(fv)} close={() => setOverlay(null)} openChat={pickChat} openTicket={(item) => setOverlay({ k: "work", item })} setUp={facSetUp} onCounts={setFacN} /></Boundary>}
+      {overlay?.k === "view" && <Boundary key={viewKey(overlay)} className="work" close={() => setOverlay(null)}><ViewPane client={client} v={overlay} close={() => setOverlay(overlay.back ?? null)} /></Boundary>}
       {overlay?.k === "report" && <Boundary key="report" className="work" close={() => setOverlay(null)}><Report client={client} close={() => setOverlay(null)} /></Boundary>}
 
       <footer className="statusbar" inert={behind}>
