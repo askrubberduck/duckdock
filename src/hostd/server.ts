@@ -771,7 +771,7 @@ export async function startServer(
     const h = (typeof req.method === "string" && Object.hasOwn(handlers, req.method) ? handlers[req.method as Method] : undefined) as ((p: unknown, s: Sock) => unknown) | undefined;
     if (!h) return send(s, { id: req.id, error: { code: -32601, message: redact(`unknown method ${req.method}`) } });
     if (!AGENT_METHODS.includes(req.method as Method) && (s.data.ours ??= ours((s as unknown as { fd: number }).fd))) {
-      return send(s, { id: req.id, error: { code: -32000, message: `${req.method} is the user's: refused to a process this hostd started (an agent, its shell or a script) or one it could not tell` } });
+      return send(s, { id: req.id, error: { code: -32000, message: `${req.method} is the human's: refused to a process this hostd started (an agent, its shell or a script) or one it could not tell` } });
     }
     try {
       const r = h(req.params ?? {}, s);

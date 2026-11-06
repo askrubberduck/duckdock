@@ -1,7 +1,7 @@
 import { getLinkId, MouseButton, TargetChannel, type MouseEvent, type OptimizedBuffer, type SyntaxStyle } from "@opentui/core";
 import { useRenderer, type BoxProps } from "@opentui/react";
 import { memo, useEffect, useRef, useState, type ReactNode } from "react";
-import { VERSION, type FactoryState, type Project, type PullRequest, type Question, type Review, type ReviewRound, type Session, type SessionEvent, type SessionStatus, type SettingsView, type Workspace, type WorkspaceStatus } from "../protocol.ts";
+import { VERSION, type AskOption, type FactoryState, type Project, type PullRequest, type Question, type Review, type ReviewRound, type Session, type SessionEvent, type SessionStatus, type SettingsView, type Workspace, type WorkspaceStatus } from "../protocol.ts";
 import { prOf, stackOf } from "../client/prs.ts";
 import { CRITERION_LOOK, DISPUTE_GLYPH, FACTORY_LOOK, hostLook, MARK_LOOK, prRole, turnFoot } from "../client/look.ts";
 import { ago, byActivity, chatMark, checkOf, checkTitle, fmtDuration, fuzzy, imgExt, isAgentTool, isUnread, kb, key, marksOf, report, setupText, state, summary, wsActive, wsLabel, type Key, type Mark } from "../client/store.ts";
@@ -463,9 +463,9 @@ export const Approval = ({ e }: { e: Extract<SessionEvent, { type: "approval_req
 );
 // A factory line builder's question (factory_ask), in its chat and in /factory alike, as the agent's questions' block:
 // whom it asks, its text (the agent's: untrusted), then the answer sent or come (an agent's: untrusted). live: still
-// open; prompt: the human's, answered from the prompt.
-export function LineQuestion({ to, question, unanswered, product, live, prompt, sent, reply }: {
-  to: string; question: string; unanswered?: string; product?: boolean; live?: boolean; prompt?: boolean; sent?: boolean; reply?: { by: string; text: string; product?: true };
+// open; prompt: the human's, answered from the prompt. options: the builder's choices, numbered (askAnswer).
+export function LineQuestion({ to, question, options, unanswered, product, live, prompt, sent, reply }: {
+  to: string; question: string; options?: AskOption[]; unanswered?: string; product?: boolean; live?: boolean; prompt?: boolean; sent?: boolean; reply?: { by: string; text: string; product?: true };
 }) {
   const who = product ? t("factory.theProduct") : to === "human" ? t("factory.human") : to;
   return (
@@ -473,12 +473,16 @@ export function LineQuestion({ to, question, unanswered, product, live, prompt, 
       aside={<>{unanswered && <span fg={C.dim}>{`  ${t("factory.unanswered", { role: unanswered })}`}</span>}{prompt && <span fg={C.dim}>{`  ${t("q.below")}`}</span>}</>}>
       <text fg={C.warn}>{t("factory.question")}</text>
       <text fg={live ? C.text : C.dim}>{question}</text>
+      {options?.map((o, k) => <text key={k} fg={live ? C.text : C.dim}>{optionLine(o, k)}</text>)}
       {sent && <text fg={C.dim}>{"  ⎿  "}{t("factory.answerSent")}</text>}
       {reply && reply.by !== "human" && <text fg={C.warn}>{t("factory.answerOf", { by: reply.product ? `${reply.by} (${t("factory.theProduct")})` : reply.by })}</text>}
       {reply && <text fg={C.dim}>{"  ⎿  "}<span fg={C.bright}>{reply.text}</span></text>}
     </AskBlock>
   );
 }
+export const optionLine = (o: AskOption, k: number) => `${k + 1}. ${o.label}${o.description ? ` — ${o.description}` : ""}`;
+// The human's typed answer to a factory_ask: a bare 1–N is that option's label, else the text as typed.
+export const askAnswer = (text: string, options?: AskOption[]) => (/^\d+$/.test(text.trim()) && options?.[+text.trim() - 1]?.label) || text.trim();
 // A factory item's state as its pip (look.ts FACTORY_LOOK, as the app's badge): its glyph and colour.
 export const statePip = (s: FactoryState): [string, string] => [FACTORY_LOOK[s].glyph, C[FACTORY_LOOK[s].role]];
 // An inspection's verdict, in the inspector's chat (its factory_verdict) and in /factory alike, as the app's: its score
@@ -517,7 +521,7 @@ export const Entry = memo(function Entry({ n, pending, open, syntax, width, togg
   if (line) {
     const o = n.reply ? undefined : ask, human = o?.to === "human" && !o.product;
     // answered by the product: it was the human's question (the product answers no other), the product on the answer
-    return <LineQuestion to={o?.to ?? (n.reply ? (n.reply.product ? "human" : n.reply.by) : line.to)} question={line.question} unanswered={o?.unanswered} product={o?.product} live={!!o && !o.answered}
+    return <LineQuestion to={o?.to ?? (n.reply ? (n.reply.product ? "human" : n.reply.by) : line.to)} question={line.question} options={line.options} unanswered={o?.unanswered} product={o?.product} live={!!o && !o.answered}
       prompt={human && !o.answered} sent={human && !!o.answered} reply={n.reply} />;
   }
   const verdict = e.type === "tool_call" && !n.res?.isError ? verdictCallOf(e.name, e.input) : undefined;
@@ -529,7 +533,7 @@ export const Entry = memo(function Entry({ n, pending, open, syntax, width, togg
     case "user":
       if (n.from) return (
         <box flexDirection="column" marginTop={1} flexShrink={0}>
-          <text fg={C.accentText}>✉ {t(e.text.startsWith("Your user delivered this task") ? "msg.taskFrom" : "msg.fromChat")} {n.from.fromTitle} · {n.from.workspace} · {t("msg.delivered")}</text>
+          <text fg={C.accentText}>✉ {t(e.text.startsWith("The human delivered this task") ? "msg.taskFrom" : "msg.fromChat")} {n.from.fromTitle} · {n.from.workspace} · {t("msg.delivered")}</text>
           <Gutter g="  ⎿  " fg={C.dim}><text fg={C.text}>{n.from.text}</text></Gutter>
         </box>
       );

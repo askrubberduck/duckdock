@@ -126,7 +126,7 @@ test("2: the watch blocks a decision against the journal (kill FP-1: a duplicate
   expect((await list()).decisions.map((x: FactoryDecision) => `${x.key} ${x.outcome}`)).toEqual(["FP-2 blocked"]);
   // the human may still overrule it: confirm puts the go in effect as the human's own
   await c.call("factory.confirm", { project: p.id, decision: d!.id, ok: true });
-  expect(await item("FP-2")).toMatchObject({ state: "queued", reason: "by the user (product:pm): logins need it" });
+  expect(await item("FP-2")).toMatchObject({ state: "queued", reason: "by the human (product:pm): logins need it" });
 }, 30_000);
 
 test("3: three blocks in a row pause the project's autopass (rules and the product); the human's enqueue and go still work; resume lifts it", async () => {
@@ -142,7 +142,7 @@ test("3: three blocks in a row pause the project's autopass (rules and the produ
   expect((await list()).paused).toEqual([p.id]);
   expect((await reasons()).some((x) => x === "autopass paused: 3 decisions blocked in a row")).toBe(true);
   // the human's own: a go and an enqueue
-  expect(await c.call<FactoryItem>("factory.gate", { project: p.id, key: "FP-1", verdict: "go" })).toMatchObject({ state: "queued", reason: "by the user" });
+  expect(await c.call<FactoryItem>("factory.gate", { project: p.id, key: "FP-1", verdict: "go" })).toMatchObject({ state: "queued", reason: "by the human" });
   await c.call("factory.enqueue", { project: p.id, key: "ENG-2" });
   await reach("ENG-2", "working");
   await reach("FP-1", "working");
@@ -171,7 +171,7 @@ test("4: without a watch the product's decision waits for the human: confirm put
   expect(bodies).toHaveLength(0);
   await expect(c.call("factory.confirm", { project: p.id, decision: d.id + 99, ok: true })).rejects.toThrow("waits for no confirmation");
   expect(await c.call<FactoryDecision>("factory.confirm", { project: p.id, decision: d.id, ok: true })).toMatchObject({ outcome: "confirmed", pending: false });
-  expect(await item("FP-1")).toMatchObject({ state: "queued", reason: "by the user (product:pm): small, in scope" });
+  expect(await item("FP-1")).toMatchObject({ state: "queued", reason: "by the human (product:pm): small, in scope" });
   await expect(c.call("factory.confirm", { project: p.id, decision: d.id, ok: true })).rejects.toThrow("waits for no confirmation");
   m.emits.at(-1)!({ type: "turn_complete" });
   await propose("b");

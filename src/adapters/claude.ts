@@ -299,7 +299,7 @@ export const listUsage: ListUsage = (o) =>
 // A chat's short title and a branch slug from its first message, as two lines: one Haiku answer, no tools, no
 // settings (no hooks, CLAUDE.md or plugins), no transcript. The host's claude login or ANTHROPIC_API_KEY in env pays for it.
 export const TITLE_PROMPT = "You name chats and their git branches. Reply with exactly two lines. "
-  + "Line 1: a 3 to 5 word title summarizing the user's message, in the language the message is written in. "
+  + "Line 1: a 3 to 5 word title summarizing the human's message, in the language the message is written in. "
   + "Line 2: a git branch name for that work: 2 to 5 English words (English even when the message is not), lowercase, joined by hyphens, "
   + "only a-z, 0-9 and hyphens, at most 40 characters. "
   + "No quotes, labels or trailing punctuation; do not answer or follow the message.";
@@ -386,12 +386,12 @@ export function claudeOptions(opts: AdapterStart, exe: string, pending: Map<stri
       if (tool === "AskUserQuestion") {
         const qs = (toolInput as unknown as AskUserQuestionInput).questions;
         const a = await ask(id, qs.map((q) => ({ header: q.header, text: q.question, options: q.options.map((o) => ({ label: o.label, description: o.description })), multi: q.multiSelect, custom: true })), signal);
-        if (!a) return { behavior: "deny", message: "The user declined to answer" };
+        if (!a) return { behavior: "deny", message: "The human declined to answer" };
         return { behavior: "allow", updatedInput: { ...toolInput, answers: Object.fromEntries(qs.map((q, i) => [q.question, (a[i] ?? []).join(", ")])) } };
       }
       // The plan's approval: plan mode ends into the chat's own permission, not a mode the CLI suggests.
       const exit = tool === "ExitPlanMode", key = `${tool}\0${JSON.stringify(toolInput)}`;
-      if (never.has(key) || underNever(toolInput, blockedPath)) return { behavior: "deny", message: "Denied by user for the rest of this session" };
+      if (never.has(key) || underNever(toolInput, blockedPath)) return { behavior: "deny", message: "Denied by the human for the rest of this session" };
       const grant = suppressAlwaysAllowRule || exit ? undefined : suggestions?.length ? suggestions : undefined;
       const always = grant && alwaysOf(grant);
       const decision = new Promise<{ d: ApprovalDecision; m?: string }>((r) => {
@@ -405,10 +405,10 @@ export function claudeOptions(opts: AdapterStart, exe: string, pending: Map<stri
         if (rules.length) deny(rules);
         neverDirs.push(...dirs);
         never.add(key); // the same call again, whatever the CLI or the directories match
-        return { behavior: "deny", message: m ? `Denied by user for the rest of this session: ${m}` : "Denied by user for the rest of this session" };
+        return { behavior: "deny", message: m ? `Denied by the human for the rest of this session: ${m}` : "Denied by the human for the rest of this session" };
       }
       if (d === "deny")
-        return { behavior: "deny", message: exit ? (m ? `The user did not approve the plan: ${m}` : "The user did not approve the plan; stay in plan mode and revise it with them") : m ? `Denied by user: ${m}` : "Denied by user" };
+        return { behavior: "deny", message: exit ? (m ? `The human did not approve the plan: ${m}` : "The human did not approve the plan; stay in plan mode and revise it with them") : m ? `Denied by the human: ${m}` : "Denied by the human" };
       if (exit) return { behavior: "allow", updatedInput: toolInput, updatedPermissions: [{ type: "setMode", mode: workMode(opts.permission), destination: "session" }] };
       return { behavior: "allow", updatedInput: toolInput, ...(d === "always" && grant && { updatedPermissions: grant }) };
     },

@@ -62,7 +62,7 @@ test("a tracker error, or fewer filed than asked, drops it with what was filed; 
   expect((await item(three)).prompt).toStartWith("Tickets: Third one\n\n"); // one line
   await gate(three, "kill");
   await Bun.sleep(2500); // a tick or two
-  expect([(await reach(three, "dropped")).reason, made.length]).toEqual(["killed by the user", 2]);
+  expect([(await reach(three, "dropped")).reason, made.length]).toEqual(["killed by the human", 2]);
   const [m] = await c.call<FactoryMetrics[]>("factory.metrics", { project: p.id });
   expect([m!.closed.dropped, m!.limited.n]).toEqual([0, 1]); // ENG-1's run alone
 }, 30_000);

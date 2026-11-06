@@ -146,8 +146,8 @@ test("session.handoff: new chat in the workspace starts with the condensed trans
   const text: string = first.text;
   expect(text).toStartWith("You are continuing a conversation started with claude (fake-default) in this workspace.");
   const order = [
-    "USER: first ask", "--- turn 1 ---", "ASSISTANT: echo: first ask", "[tool write] fake.txt", "[approval asked: write fake.txt]", "[approval: allow]", "  -> ok: ok",
-    "--- turn 1 end: 1 file(s) +1 -0 (fake.txt) ---", "USER: second ask", "--- turn 2 ---", "[approval: deny]", "  -> error: denied", "--- turn 2 end ---",
+    "HUMAN: first ask", "--- turn 1 ---", "ASSISTANT: echo: first ask", "[tool write] fake.txt", "[approval asked: write fake.txt]", "[approval: allow]", "  -> ok: ok",
+    "--- turn 1 end: 1 file(s) +1 -0 (fake.txt) ---", "HUMAN: second ask", "--- turn 2 ---", "[approval: deny]", "  -> error: denied", "--- turn 2 end ---",
     "git status --short:\n?? fake.txt", "Changes since the chat's base: 1 file(s) +1 -0\nfake.txt +1 -0", "now add tests",
   ];
   const at = order.map((x) => text.indexOf(x));
@@ -193,7 +193,7 @@ test("/clear: a cleared marker, the agent's new session id kept, the handoff tra
   const h = await c.call<Session>("session.handoff", { session: s.id, agent: "codex" });
   await waitStatus(c, h.id, "idle");
   const text = ((await c.call<SessionEvent[]>("session.events", { session: h.id, since: 0 }))[0] as any).text as string;
-  expect(text).toContain("USER: after the clear");
+  expect(text).toContain("HUMAN: after the clear");
   expect(text).not.toContain("before the clear");
   expect(text).not.toContain("/clear");
   c.close();
@@ -228,7 +228,7 @@ test("session.rewind: later events rewound away, the agent session dropped; the 
   await c.call("session.send", { session: s.id, text: "again" });
   await allow();
   const sent = fakeSends[n]!.text;
-  expect(sent).toContain("USER: keep me");
+  expect(sent).toContain("HUMAN: keep me");
   expect(sent).not.toContain("drop me");
   expect(sent).toContain("files were NOT reverted");
   expect(sent).toEndWith("again");
@@ -260,8 +260,8 @@ test("session.fork: a new chat with the events up to seq, linked both ways; to a
   const n = fakeSends.length;
   await c.call("session.send", { session: f.id, text: "three" });
   await waitStatus(c, f.id, "idle");
-  expect(fakeSends[n]!.text).toContain("USER: one");
-  expect(fakeSends[n]!.text).not.toContain("USER: two");
+  expect(fakeSends[n]!.text).toContain("HUMAN: one");
+  expect(fakeSends[n]!.text).not.toContain("HUMAN: two");
   expect(fakeSends[n]!.text).toContain("files were NOT reverted");
 
   const dir = s.workspace.dir;
@@ -292,8 +292,8 @@ test("liveEvents: rewinds compose; one to before a clear brings what preceded it
   const clear = [at(1, { type: "user", text: "old" }), at(2, { type: "cleared" }), at(3, { type: "user", text: "new" }), at(4, { type: "rewound", to: 1 })];
   expect(liveEvents(clear).map((e) => e.seq)).toEqual([1, 4]);
   const t = handoffText({ agent: "claude", events: clear, status: "", diff: null, earlier: true });
-  expect(t).toContain("USER: old");
-  expect(t).not.toContain("USER: new");
+  expect(t).toContain("HUMAN: old");
+  expect(t).not.toContain("HUMAN: new");
   expect(t).toContain("files were NOT reverted");
   expect(handoffText({ agent: "claude", events: clear, status: "", diff: null })).toContain("the working tree already contains its changes");
 });
@@ -366,7 +366,7 @@ test("handoff transcript cuts keep surrogate pairs whole; one huge turn keeps he
   expect(transcript([{ type: "user", text: `x${e}`.repeat(1000) }], 100).isWellFormed()).toBe(true); // MAX_ENTRY cut lands mid-pair
   const one = transcript([{ type: "user", text: "HEAD" }, { type: "turn_start", turn: 1 },
     ...Array.from({ length: 20 }, (): AgentEvent => ({ type: "assistant_text", text: "y".repeat(3000) })), { type: "assistant_text", text: "TAIL" }], 10_000);
-  expect(one).toStartWith("USER: HEAD");
+  expect(one).toStartWith("HUMAN: HEAD");
   expect(one).toContain("[… middle of the turn omitted …]");
   expect(one).toContain("TAIL");
   expect(one.length).toBeLessThanOrEqual(10_100);
@@ -384,7 +384,7 @@ test("handoff transcript budget keeps the first turn and the latest ones, markin
   expect(full).toContain("[tool Bash] make t7\n  -> ok: line one\n");
   const cut = transcript(events, 10_000);
   expect(cut.length).toBeLessThanOrEqual(10_100);
-  expect(cut).toStartWith("USER: ask 1 ");
+  expect(cut).toStartWith("HUMAN: ask 1 ");
   expect(cut).toContain("reply 50");
   const m = cut.match(/\[… (\d+) earlier turns omitted …\]/)!;
   const kept = +m[1]!;

@@ -47,7 +47,7 @@ test("sent to another chat: its words and state on one card; the session_message
   const h = chat(...sent);
   expect(h).toContain("msg-out");
   expect(h).toContain("is build/ needed?");
-  expect(h).toContain("waiting for the user");
+  expect(h).toContain("waiting for the human");
   expect(h).not.toContain("session_message");
   expect(chat(...sent, { type: "message_resolved", id: "m1", delivered: true })).toContain("pill ok");
 });

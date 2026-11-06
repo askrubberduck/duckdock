@@ -36,7 +36,7 @@ function line(e: AgentEvent): string | null {
   if ("parent" in e && e.parent) return null; // a subagent's inner steps; its Agent call and result stand for it
   switch (e.type) {
     case "user":
-      return `${e.relay ? "RELAYED FROM ANOTHER CHAT (not the user)" : "USER"}: ${cut(e.text, MAX_ENTRY)}`;
+      return `${e.relay ? "RELAYED FROM ANOTHER CHAT (not the human)" : "HUMAN"}: ${cut(e.text, MAX_ENTRY)}`;
     case "assistant_text":
       return `ASSISTANT: ${cut(e.text, MAX_ENTRY)}`;
     case "tool_call":
@@ -74,7 +74,7 @@ function line(e: AgentEvent): string | null {
       return r ? `[review r${r.round} at ${r.sha.slice(0, 7)} by ${r.agent}: ${r.pass === null ? (r.error ?? "running") : r.pass ? "APPROVE" : "REJECT"}${r.findings.length ? `, findings: ${r.findings.filter((f) => f.state === "open").map((f) => `${f.file}:${f.line} ${cut(firstLine(f.text), 120)}`).join("; ") || "none open"}` : ""}]` : null;
     }
     case "shell":
-      return `[user ran: ${cut(firstLine(e.command), 200)}]`;
+      return `[the human ran: ${cut(firstLine(e.command), 200)}]`;
     case "shell_end":
       return `  -> exit ${e.exitCode ?? "killed"}${firstLine(e.output) ? `: ${cut(firstLine(e.output), 200)}` : ""}`;
     case "cleared": // handoffText starts after the last one

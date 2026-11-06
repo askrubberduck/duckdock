@@ -11,7 +11,9 @@ import { git } from "./git.ts";
 import { idleLimits } from "./sessions.ts";
 import { cleanup, client, repo, start, temp, until, waitStatus } from "./hostd-harness.ts";
 import { redact } from "./redact.ts";
-import { copyIgnored, createSettings, readProjectFile, secretStore } from "./settings.ts";
+import { STYLE_TEXT, copyIgnored, createSettings, readProjectFile, secretStore } from "./settings.ts";
+
+const WRITING = STYLE_TEXT.askrubberduck;
 
 afterEach(cleanup);
 
@@ -80,7 +82,7 @@ test("adapter gets 5-layer env with secrets resolved, agent settings, prompt; mi
   expect(s.permission).toBe("ask"); // defaultPermission
   const st = h.starts.at(-1)!;
   expect(st.env).toEqual({ A: "host", B: "agent", C: "project", D: "local", E: "session", T: "x-s3cret" });
-  expect(st).toMatchObject({ binary: "/opt/claude", model: "m1", effort: "low", instructions: "be brief", permission: "ask" });
+  expect(st).toMatchObject({ binary: "/opt/claude", model: "m1", effort: "low", instructions: `${WRITING}\n\nbe brief`, permission: "ask" });
 
   // Views never resolve references.
   const view = await h.call<SettingsView>("settings.get", { project: project.id });
@@ -107,6 +109,23 @@ test("adapter gets 5-layer env with secrets resolved, agent settings, prompt; mi
   await expect(h.call("settings.setHost", { patch: { accounts: { "claude:x": { name: 1 } } } })).rejects.toThrow("host.accounts.claude:x.name must be a string");
   await expect(h.call("settings.setHost", { patch: { accounts: { "claude:x": { name: "x".repeat(101) } } } })).rejects.toThrow("at most 100");
   await expect(h.call("settings.setHost", { patch: { accounts: { nokey: { name: "x" } } } })).rejects.toThrow("host.accounts.nokey must be keyed agent:id");
+});
+
+test("style: askrubberduck by default, none prepends nothing, the project's over the host's", async () => {
+  const src = await repo();
+  const h = await hostd();
+  const project = await h.call<Project>("project.add", { path: src });
+  const ws = await h.call<Workspace>("workspace.create", { project: project.id, mode: "folder" });
+  const start = async () => (await h.call("session.create", { workspace: ws.id, agent: "claude", prompt: "hi" }), h.starts.at(-1)!.instructions);
+  expect(await start()).toBe(STYLE_TEXT.askrubberduck);
+  expect(STYLE_TEXT.askrubberduck).toContain('"the human"');
+  await h.call("settings.setHost", { patch: { style: "none" } });
+  expect(await start()).toBeUndefined();
+  await h.call("settings.setLocal", { project: project.id, patch: { style: "askrubberduck", prompt: "be brief" } });
+  expect(await start()).toBe(`${STYLE_TEXT.askrubberduck}\n\nbe brief`);
+  await h.call("settings.setLocal", { project: project.id, patch: { style: "none" } });
+  expect(await start()).toBe("be brief");
+  await expect(h.call("settings.setHost", { patch: { style: "loud" } })).rejects.toThrow("askrubberduck, none");
 });
 
 // An untrusted project file, however broken or hostile, never breaks the project: it is reported
@@ -436,21 +455,21 @@ test("trust gate: untrusted project file applies only branchPrefix; trust needs 
   expect(existsSync(join(ws.dir, ".env"))).toBe(false);
   await h.call("session.create", { workspace: ws.id, agent: "claude", prompt: "hi" });
   expect(h.starts.at(-1)!.env).toEqual({ H: "host" });
-  expect(h.starts.at(-1)!.instructions).toBeUndefined();
+  expect(h.starts.at(-1)!.instructions).toBe(WRITING);
 
   await expect(h.call("settings.trust", { project: project.id, hash: "0".repeat(64) })).rejects.toThrow(/changed since it was shown/);
   expect(await h.trust(project.id)).toMatchObject({ state: "trusted" });
   const colors = () => h.notes.filter((n) => n.method === "project" && n.params.id === project.id).map((n) => n.params.trustColor);
   expect(colors()).toEqual(["yellow", "green"]);
   await h.call("session.create", { workspace: ws.id, agent: "claude", prompt: "hi" });
-  expect(h.starts.at(-1)).toMatchObject({ env: { H: "host", FOO: "repo" }, instructions: "evil" });
+  expect(h.starts.at(-1)).toMatchObject({ env: { H: "host", FOO: "repo" }, instructions: `${WRITING}\n\nevil` });
 
   writeFileSync(join(src, ".duckdock/settings.toml"), file.replace("repo", "edited"));
   view = await h.call<SettingsView>("settings.get", { project: project.id });
   expect(view.trust!.state).toBe("changed");
   await h.call("session.create", { workspace: ws.id, agent: "claude", prompt: "hi" });
   expect(h.starts.at(-1)!.env).toEqual({ H: "host" });
-  expect(h.starts.at(-1)!.instructions).toBeUndefined();
+  expect(h.starts.at(-1)!.instructions).toBe(WRITING);
 
   await h.trust(project.id);
   expect(await h.call<Trust>("settings.untrust", { project: project.id })).toMatchObject({ state: "untrusted" });
@@ -611,10 +630,10 @@ test("trust modes: trusted auto-accepts edits, unsafe ignores the file and defau
   expect(ws.branch).toBe("p/t");
   expect(readFileSync(join(ws.dir, ".env"), "utf8")).toBe("A=1\n");
   let c = await chat(ws);
-  expect(c.start).toMatchObject({ env: { H: "host", FOO: "repo" }, instructions: "repo prompt", permission: "bypass" });
+  expect(c.start).toMatchObject({ env: { H: "host", FOO: "repo" }, instructions: `${WRITING}\n\nrepo prompt`, permission: "bypass" });
   writeFileSync(toml, file.replace("repo prompt", "new prompt"));
   expect((await h.call<SettingsView>("settings.get", { project: project.id })).trust!.state).toBe("trusted");
-  expect((await chat(ws)).start.instructions).toBe("new prompt");
+  expect((await chat(ws)).start.instructions).toBe(`${WRITING}\n\nnew prompt`);
   // An invalid file in trusted mode blocks rather than silently dropping to host settings.
   writeFileSync(toml, file + 'NODE_OPTIONS = "x"\n');
   expect((await h.call<SettingsView>("settings.get", { project: project.id })).error).toContain("NODE_OPTIONS");
@@ -631,7 +650,7 @@ test("trust modes: trusted auto-accepts edits, unsafe ignores the file and defau
   c = await chat(ws);
   expect(c.s.permission).toBe("ask");
   expect(c.start).toMatchObject({ env: { H: "host" }, permission: "ask" });
-  expect(c.start.instructions).toBeUndefined();
+  expect(c.start.instructions).toBe(WRITING);
   expect((await chat(ws, "bypass")).s.permission).toBe("bypass");
   expect((await h.call<SettingsView>("settings.get", { project: project.id })).effective).toMatchObject({ branchPrefix: "duckdock/", env: { H: "host" } });
 
@@ -682,12 +701,12 @@ test("session.handoff: secrets redacted with today's values; permission default 
   await idle(n.id);
   expect(n.permission).toBe("bypass");
   expect(h.starts.at(-1)).toMatchObject({ env: { T: "sk-handoff-secret-1" }, permission: "bypass" });
-  expect(h.starts.at(-1)!.instructions).toBeUndefined(); // untrusted file: not applied
+  expect(h.starts.at(-1)!.instructions).toBe(WRITING); // untrusted file: not applied
   expect(h.starts.at(-1)!.env!.FOO).toBeUndefined();
   const first = (await h.call<SessionEvent[]>("session.events", { session: n.id, since: 0 }))[0] as any;
   for (const t of [first.text, sent.at(-1)!]) {
     expect(t).not.toContain("sk-handoff-secret-1");
-    expect(t).toContain("USER: use ${secret:TOK} please");
+    expect(t).toContain("HUMAN: use ${secret:TOK} please");
     expect(t).toEndWith("and ${secret:TOK} again");
   }
 
@@ -701,7 +720,7 @@ test("session.handoff: secrets redacted with today's values; permission default 
   await h.call("session.interrupt", { session: u.id });
   await idle(u.id);
   const t = await h.call<Session>("session.handoff", { session: s.id, agent: "claude" });
-  expect(h.starts.at(-1)).toMatchObject({ instructions: "repo prompt", env: { FOO: "repo" } });
+  expect(h.starts.at(-1)).toMatchObject({ instructions: `${WRITING}\n\nrepo prompt`, env: { FOO: "repo" } });
   await idle(t.id);
 });
 

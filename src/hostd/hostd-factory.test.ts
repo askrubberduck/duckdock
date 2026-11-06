@@ -347,6 +347,6 @@ test("the user sends a waiting item to a PR over the line: only with commits ahe
   expect(again).toEqual(done);
   expect([done.state, done.reason, done.busy]).toEqual(["pr", "https://github.com/o/r/pull/7", undefined]);
   expect(ghCalls()).toEqual(["pr create --draft --fill --head duckdock/eng-23"]);
-  expect((await list()).log.filter((l) => l.reason === "to PR by the user")).toHaveLength(1);
+  expect((await list()).log.filter((l) => l.reason === "to PR by the human")).toHaveLength(1);
   await expect(to()).rejects.toThrow("ENG-23 is pr");
 });

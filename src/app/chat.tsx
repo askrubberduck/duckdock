@@ -8,7 +8,7 @@ import { agentNow, agentUses, agentWho, exitCode, lastTodos, liveLines, nowStep,
 import { approvalQuestion, askChanges, askNetwork, askWhat, type Change, changeAt, disputeCallOf, factoryOf, isSendCall, lineAskOf, lineCall, lineReplyOf, type PlanAct, planHead, planOf, readLines, toolLabel, verdictCallOf } from "../client/tools.ts";
 import { CRITERION_LOOK, DISPUTE_GLYPH, FACTORY_LOOK, fmtTime, fullTime, type Role, spent, turnFoot } from "../client/look.ts";
 import { t, tn, usd } from "../i18n/index.ts";
-import { type AgentKind, type ApprovalDecision, type FactoryState, type Review, type ReviewRound, type Session, type SessionEvent, type SessionStatus, type TodoItem } from "../protocol.ts";
+import { type AgentKind, type ApprovalDecision, type AskOption, type FactoryState, type Review, type ReviewRound, type Session, type SessionEvent, type SessionStatus, type TodoItem } from "../protocol.ts";
 import { type LoadImage, Thumbs } from "./attach.tsx";
 import { Markdown } from "./markdown.tsx";
 import { prefs } from "./settings.tsx";
@@ -495,19 +495,21 @@ function QuestionBlock({ e, end }: { e: Ev<"question">; end?: Ev<"answered"> }) 
 // A factory line builder's question (factory_ask), in its chat and in the Factory's Needs you alike, as the agent's
 // questions' card: whom it asks, its text (the agent's: untrusted) and, while it asks the human (answer), the answer
 // field; then the answer sent or come (an agent's: untrusted). live: still open. One send at a time: the field is shut
-// while it is under way, empty after it. prim: the send handed to the Factory's ⌘↵.
-export function LineQuestion({ to, question, unanswered, product, live, answer, sent, reply, prim }: {
-  to: string; question: string; unanswered?: string; product?: boolean; live?: boolean;
+// while it is under way, empty after it. prim: the send handed to the Factory's ⌘↵. options: the builder's choices, as
+// a question card's rows (1–9 pick): a pick sends its label, the typed answer stands in for it.
+export function LineQuestion({ to, question, options = [], unanswered, product, live, answer, sent, reply, prim }: {
+  to: string; question: string; options?: AskOption[]; unanswered?: string; product?: boolean; live?: boolean;
   answer?: (text: string) => unknown; sent?: boolean; reply?: { by: string; text: string; product?: true }; prim?: (send: () => unknown) => unknown;
 }) {
   const off = useContext(HostDown);
-  const [text, setText] = useState(""), [busy, setBusy] = useState(false);
-  const shut = off || busy;
+  const [text, setText] = useState(""), [picked, setPicked] = useState<number | null>(null), [busy, setBusy] = useState(false);
+  const shut = off || busy, value = picked != null ? options[picked]!.label : text.trim();
   const send = () => {
-    if (shut || !text.trim() || !answer) return;
+    if (shut || !value || !answer) return;
     setBusy(true);
-    void Promise.resolve(answer(text.trim())).then(() => setText(""), () => {}).finally(() => setBusy(false));
+    void Promise.resolve(answer(value)).then(() => (setText(""), setPicked(null)), () => {}).finally(() => setBusy(false));
   };
+  const pick = (k: number) => !shut && answer && k < options.length && (setPicked(k), setText(""));
   const latest = useRef(send), fire = useRef(() => latest.current()).current; // ⌘↵'s: this render's send
   latest.current = send;
   if (answer) prim?.(fire);
@@ -515,12 +517,22 @@ export function LineQuestion({ to, question, unanswered, product, live, answer, 
   return (
     <AskCard className="q-card line-q" done={!live} label={question} head={t(answer ? "factory.asksTo" : "factory.asked", { to: who })}
       aside={unanswered && <span className="dim small">{t("factory.unanswered", { role: unanswered })}</span>}
-      foot={answer && <div className="actions"><button className="primary sm" disabled={shut || !text.trim()} onClick={send}>{t("factory.answer")}<kbd>↵</kbd></button></div>}>
+      foot={answer && <div className="actions"><button className="primary sm" disabled={shut || !value} onClick={send}>{t("factory.answer")}<kbd>↵</kbd></button></div>}>
       <div><span className="fac-untrusted">{t("factory.question")}</span><div className="q-text">{question}</div></div>
-      {answer && <div className="q-opts"><label className="q-opt q-other"><span className="q-mark" />
-        <input aria-label={t("factory.answerField")} placeholder={t("factory.answerField")} value={text} disabled={shut} autoComplete="off"
-          onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && !imeKey(e.nativeEvent) && (e.preventDefault(), send())} />
-      </label></div>}
+      {(answer || options.length > 0) && <div className="q-opts" role="radiogroup" aria-label={question}
+        onKeyDown={(e) => (e.target as HTMLElement).tagName !== "INPUT" && /^[1-9]$/.test(e.key) && (e.preventDefault(), pick(+e.key - 1))}>
+        {options.map((o, k) => (
+          <button key={k} className="q-opt" role="radio" aria-checked={picked === k} disabled={shut || !answer} onClick={() => pick(k)}>
+            <span className="q-mark" />
+            <span className="q-body"><b>{o.label}</b>{o.description && <span>{o.description}</span>}</span>
+            {answer && k < 9 && <kbd>{k + 1}</kbd>}
+          </button>
+        ))}
+        {answer && <label className="q-opt q-other" aria-checked={options.length > 0 ? !!text.trim() : undefined}><span className="q-mark" />
+          <input aria-label={t("factory.answerField")} placeholder={t("factory.answerField")} value={text} disabled={shut} autoComplete="off"
+            onChange={(e) => (setText(e.target.value), setPicked(null))} onKeyDown={(e) => e.key === "Enter" && !imeKey(e.nativeEvent) && (e.preventDefault(), send())} />
+        </label>}
+      </div>}
       {sent && <span className="dim small">{t("factory.answerSent")}</span>}
       {reply && <div>{reply.by === "human" ? <span className="dim small">{t("factory.yourAnswer")}</span>
         : <span className="fac-untrusted">{t("factory.answerOf", { by: reply.product ? `${reply.by} (${t("factory.theProduct")})` : reply.by })}</span>}
@@ -536,7 +548,7 @@ function LineAskRow({ x, q }: { x: Tool; q: NonNullable<ReturnType<typeof lineAs
   const open = !x.reply && x.id === last ? asking : undefined;
   const human = open?.to === "human" && !open.product;
   // answered by the product: it was the human's question (the product answers no other), the product on the answer
-  return <LineQuestion to={open?.to ?? (x.reply ? (x.reply.product ? "human" : x.reply.by) : q.to)} question={q.question} unanswered={open?.unanswered} product={open?.product} live={!!open && !open.answered}
+  return <LineQuestion to={open?.to ?? (x.reply ? (x.reply.product ? "human" : x.reply.by) : q.to)} question={q.question} options={q.options} unanswered={open?.unanswered} product={open?.product} live={!!open && !open.answered}
     answer={human && !open.answered ? answer : undefined} sent={human && open.answered} reply={x.reply} />;
 }
 
@@ -753,7 +765,7 @@ function ItemView(p: Parameters<typeof ItemBody>[0]) {
 function ItemBody({ i, running, pending, strip, approve, link, k, image }: { i: Item; running: boolean; pending?: boolean; strip?: string; approve?: Approve; link?: Link; k?: Key; image?: LoadImage }) {
   switch (i.k) {
     case "user":
-      if (i.from) return <SysMsg i={i} head={<><Icon name="mail" size={12} /><span>{t(i.e.text.startsWith("Your user delivered this task") ? "msg.taskFrom" : "msg.fromChat")} {(() => { const go = link?.(i.from.from).open; return go ? <button className="link" onClick={go}>{i.from.fromTitle}</button> : i.from.fromTitle; })()} · <span className="mono">{i.from.workspace}</span></span></>} text={i.from.text} />;
+      if (i.from) return <SysMsg i={i} head={<><Icon name="mail" size={12} /><span>{t(i.e.text.startsWith("The human delivered this task") ? "msg.taskFrom" : "msg.fromChat")} {(() => { const go = link?.(i.from.from).open; return go ? <button className="link" onClick={go}>{i.from.fromTitle}</button> : i.from.fromTitle; })()} · <span className="mono">{i.from.workspace}</span></span></>} text={i.from.text} />;
       const f = factoryOf(i.e.text);
       if (f) return <SysMsg i={i} head={<><Icon name="zap" size={12} /><b>{t("msg.factory")}</b></>} text={f.text} bad={f.bad} />;
       if (i.e.relay) return ( // a delivered message whose message event is not loaded: the framed text the agent got

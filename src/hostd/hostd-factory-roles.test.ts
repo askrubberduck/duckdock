@@ -57,6 +57,20 @@ test("1: a role answers with factory_answer; the builder gets it next, its waiti
   expect(log.some((x) => x.startsWith("retry:"))).toBe(false);
 }, 30_000);
 
+test("1a: options: capped, stored redacted, put to the role with the question", async () => {
+  const { c, token, item, role } = await asking();
+  await c.call("secret.set", { name: "API_TOKEN", value: "tok-s3cr3t-5521" });
+  const ask = (options: unknown) => c.call("factory.ask", { token, to: "architect", question: "Where does the store live?", options } as never);
+  await expect(ask(Array.from({ length: 7 }, (_, k) => ({ label: `o${k}` })))).rejects.toThrow("options must be up to 6");
+  await expect(ask([{ label: "x".repeat(81) }])).rejects.toThrow("options must be");
+  await expect(ask([{ label: " " }])).rejects.toThrow("options must be");
+  await ask([{ label: "src/store", description: "behind tok-s3cr3t-5521" }, { label: "src/app" }]);
+  expect((await item("ENG-1")).asking?.options).toEqual([{ label: "src/store", description: "behind ${secret:API_TOKEN}" }, { label: "src/app" }]);
+  const r = await role();
+  expect(r.sends[0]).toContain("Where does the store live?\n\nOptions:\n- src/store — behind ${secret:API_TOKEN}\n- src/app");
+  expect(r.sends[0]).not.toContain("tok-s3cr3t-5521");
+}, 20_000);
+
 test("1b: a role's $ is under the item's maxUsd: over it, parked, the ask closed; a late answer moves nothing", async () => {
   const { c, a, reach, ask, role, reasons } = await asking({ maxUsd: 1 });
   await ask("architect", "Which layer owns retries?");

@@ -157,7 +157,7 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
   </>;
   return (
     <div className={`lane-need${compact ? " compact" : ""}`} data-need={n.k}>
-      {!compact && n.k === "answer" ? <LineQuestion to="human" question={n.question} unanswered={n.unanswered} live answer={(x) => lane.act("factory.answer", { text: x })} />
+      {!compact && n.k === "answer" ? <LineQuestion to="human" question={n.question} options={n.options} unanswered={n.unanswered} live answer={(x) => lane.act("factory.answer", { text: x })} />
         : !compact && n.k === "dispute" ? <Dispute criterion={n.criterion} text={n.text} why={n.why} evidence={i.dispute?.evidence} live foot={foot} />
         : n.k === "accept" || n.k === "seen" ? <DocCard head={needText(n)} doc={compact ? undefined : i.result} foot={foot} />
         : <AskCard head={needText(n)} foot={foot}>

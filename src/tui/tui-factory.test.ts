@@ -41,7 +41,7 @@ test.skipIf(!Bun.which("tmux"))("/factory: the line by project; a waiting item q
   tmux("send-keys", "-t", "tui", "-l", "factory");
   await until("the palette row", (s) => s.includes("/factory"));
   await keys("Enter");
-  await until("stopped", (s) => /ENG-163 .*stopped by the user/.test(s));
+  await until("stopped", (s) => /ENG-163 .*stopped by the human/.test(s));
 }, 30_000);
 
 // A narrow terminal: a row's key and pips stay, where it stands takes what is left, its spend whole.

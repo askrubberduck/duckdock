@@ -406,7 +406,7 @@ function Item({ client, c, setItem, openChat, head, title, chip, acts }: {
         {i && need && <div className="needs" data-need={need}>
           <span className="tag need">{t("page.needsYou")}</span>
           <div className="w">
-            {need === "asking" ? <LineQuestion key={i.asking!.ts} to="human" question={i.asking!.question} unanswered={i.asking!.unanswered} live
+            {need === "asking" ? <LineQuestion key={i.asking!.ts} to="human" question={i.asking!.question} options={i.asking!.options} unanswered={i.asking!.unanswered} live
               answer={(x) => { const a = client.call(host, "factory.answer", { project: i.project, key: i.key, text: x }); act(a); return a; }} />
             : need === "dispute" ? <Dispute criterion={i.dispute!.criterion} text={i.dispute!.text} why={i.dispute!.why} evidence={i.dispute!.evidence} live
               foot={(["drop", "keep"] as const).map((x) => <button key={x} className={x === "keep" ? "sm primary" : "sm"} onClick={() => act(client.call(host, "factory.dispute", { project: i.project, key: i.key, verdict: x }))}>{t(x === "keep" ? "factory.keep" : "factory.dropCriterion")}</button>)} />

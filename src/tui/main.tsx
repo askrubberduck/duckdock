@@ -8,7 +8,7 @@ import { moveWorkspace } from "../client/move.ts";
 import { endLogins, findBrowser, hostBrowse, loginLog, type Ask as LoginAsk } from "../client/hostlogin.ts";
 import { installCmd, installDone, updateCmd, type Installable } from "../client/install.ts";
 import { loginArgv, loginAuth, loginName, LOGINS, nativeCmd, type LoginKind } from "../client/native.ts";
-import { isV1, VERSION, AGENTS, MAX_IMAGES, PLAN_AGENTS, type Project, type AgentKind, type SessionEvent, type AgentUsage, type ApprovalDecision, type Question, type HostSystem, type DiffCommit, type FactoryItem, type ModelInfo, type Params, type Result, type ViewState, type ScriptState, type SettingsView, type SlashCommand, type ToolStatus, type TrustMode, type WorkspaceStatus } from "../protocol.ts";
+import { isV1, VERSION, AGENTS, MAX_IMAGES, PLAN_AGENTS, type Project, type AgentKind, type SessionEvent, type AgentUsage, type ApprovalDecision, type Question, type HostSystem, type DiffCommit, type FactoryItem, type ModelInfo, type Params, type Result, type ViewState, type ScriptState, type SettingsView, type SlashCommand, type ToolStatus, type TrustMode, type WorkspaceStatus, STYLES, type Style } from "../protocol.ts";
 import { ago, ANSI, asksHuman, checkOf, checkTitle, withChecks, canInterrupt, changed, hasOlder, hitPath, lastActive, loadOlder, pinned, see, imgExt, kb, connect, ctxLevel, find, flushSeen, ctxPct, fuzzy, getVersion, key, lastLines, loadPrs, loadTickets, loadUpdates, newChat, notify, outputOf, pendingApproval, pendingQuestion, recall, received, rows, runningTasks, chatMark, select, selectedRow, setupText, shownDir, span, state, subscribe, tail, taskAge, tokens, waitingAfter, windowLevel, wsLabel, type Key, type Mark } from "../client/store.ts";
 import { canSeed, creditsText, midTurn, modelLabel, nextEffort, resetText, same, seedLoadout, switchBy, usageNote, windowLabel, type Slot } from "../client/models.ts";
 import { kindName, langOf, locale, optionName, setLang, t, tn } from "../i18n/index.ts";
@@ -16,7 +16,7 @@ import { selAt, anchorOf, askDetail, asks, attention, bar, CONFIRM_DELAY, cut, d
 import { procStats } from "../hostd/proc.ts";
 import { useCleared } from "../client/cleared.ts";
 import { liveEvents } from "../hostd/handoff.ts";
-import { AskBlock, C, chatNear, Click, QChip, Dispute, Duck, Entry, FileLine, LineQuestion, Omitted, statePip, Verdict, onTick, RemoteLine, TODO_FG, useLinkClick, Working, Form, MenuList, Panel, Popup, Tabs, textRow, tree, Trust, WsInfo, wsRows, wsStack, type Field, type Row } from "./views.tsx";
+import { AskBlock, askAnswer, C, chatNear, Click, QChip, Dispute, Duck, Entry, FileLine, LineQuestion, optionLine, Omitted, statePip, Verdict, onTick, RemoteLine, TODO_FG, useLinkClick, Working, Form, MenuList, Panel, Popup, Tabs, textRow, tree, Trust, WsInfo, wsRows, wsStack, type Field, type Row } from "./views.tsx";
 import { defaultPick, diffBases, duration, prOf } from "../client/prs.ts";
 import { changedFiles, changeTree, diffParams, fileOrder, watchEdits, type ChangedFile } from "../client/changes.ts";
 import { answerPlan, lineCall as lineCallOf, planOf, toolLabel, type PlanAct } from "../client/tools.ts";
@@ -526,6 +526,7 @@ function App({ client }: { client: Client }) {
   // H's popup: host.system, again every 5 s while open.
   const [sys, setSys] = useState<{ host: string; s?: HostSystem; err?: string } | null>(null);
   const [missing, setMissing] = useState<{ host: string; tools: string[]; st: Result<"host.status"> } | null>(null); // the host popup's install and update rows
+  const [style, setStyle] = useState<{ host: string; v: Style } | null>(null); // the host popup's writing style row
   const sysHost = pop?.k === "menu" && pop.kind === "host" ? pop.host : undefined;
   useEffect(() => {
     if (!sysHost) return void setSys(null);
@@ -535,6 +536,7 @@ function App({ client }: { client: Client }) {
     const id = setInterval(load, 5000);
     void call(sysHost, "host.status", {}).then((st) => on && setMissing({ host: sysHost, st, tools: Object.keys(st.tools).filter((x) => !st.tools[x as keyof typeof st.tools] || (x === "opencode" && isV1(st.tools.opencode?.version))) }), () => {});
     void loadUpdates(client, sysHost);
+    void call(sysHost, "settings.get", {}).then((v) => on && setStyle({ host: sysHost, v: v.host.style ?? "askrubberduck" }), () => {});
     return () => ((on = false), clearInterval(id));
   }, [sysHost]);
   useEffect(() => client.on((u) => void (u.type === "usage" && setUsage((m) => ({ ...m, [`${u.host}/${u.agent}`]: u.usage })))), []);
@@ -1367,6 +1369,10 @@ function App({ client }: { client: Client }) {
       ...verItems(host),
       ...LOGINS.map((kind) => ({ left: t("tui.loginRow", { agent: loginName(kind) }), right: "", run: () => run(login(host, kind)) })),
       ...(host !== "local" ? [{ left: t("tui.deviceRow"), right: "", run: () => run(login(host, "codex", true)) }] : []),
+      ...(style?.host === host ? [{ left: `${t("settings.style")}: ${t(`settings.style.${style.v}`)} · ${t(`settings.style.${style.v}Hint`)}`, right: "↻", keep: true, run: () => {
+        const v = STYLES[(STYLES.indexOf(style.v) + 1) % STYLES.length]!;
+        run(call(host, "settings.setHost", { patch: { style: v === "askrubberduck" ? null : v } }).then(() => setStyle({ host, v })));
+      } }] : []),
       ...(missing?.host === host ? missing.tools as Installable[] : []).map((tool) => ({ left: t("tui.installRow", { tool }), right: "", run: () => run(install(host, tool)) })),
       ...(missing?.host === host ? Object.entries(state.updates.get(host)?.latest ?? {}) as [Installable, string][] : []).filter(([tool]) => missing!.st.tools[tool])
         .map(([tool, version]) => ({ left: t("tui.updateRow", { tool, version }), right: "", run: () => run(install(host, tool, { via: missing!.st.tools[tool]!.via })) })),
@@ -1608,7 +1614,7 @@ function App({ client }: { client: Client }) {
     if (n.k === "ask") return focusOn("composer"), true;
     const host = cur.host.name, base = { project: i.project, key: i.key };
     const did = (x: Promise<unknown>) => run(x.then(laneBump));
-    if (n.k === "answer") setPop({ k: "rename", text: cut(`${i.key}: ${n.question.replace(/\s+/g, " ")}`, mainW - 8), q: "", save: (text) => text.trim() ? call(host, "factory.answer", { ...base, text }).then(laneBump) : Promise.reject(new Error(t("factory.answerField"))) });
+    if (n.k === "answer") setPop({ k: "rename", text: cut(`${i.key}: ${n.question.replace(/\s+/g, " ")}${n.options ? ` ${n.options.map((o, k) => `${k + 1}. ${o.label}`).join(" · ")}` : ""}`, mainW - 8), q: "", save: (text) => text.trim() ? call(host, "factory.answer", { ...base, text: askAnswer(text, n.options) }).then(laneBump) : Promise.reject(new Error(t("factory.answerField"))) });
     else if (n.k === "resolve") {
       const code = i.kind === "code" && !!i.workspace; // never started: no branch to PR
       setPop({ k: "choose", at: Date.now(), text: `${i.key}: ${needText(n)}`, hint: `${code ? `p ${t("factory.toPr")} · ` : ""}q ${t("factory.requeue")} · d ${t("factory.drop")}`,
@@ -1877,8 +1883,8 @@ function App({ client }: { client: Client }) {
     const need = i && needOf(i), q = i && { project: i.project, key: i.key };
     const answers: Record<string, () => unknown> = !q || !need ? {} : {
       // the answer typed in a line; the page read again once it is in
-      ...(need === "asking" && { a: () => setPop({ k: "rename", text: `${t("factory.question")} ${i!.asking!.question.replace(/\s+/g, " ")}`, q: "",
-        save: (text) => (text.trim() ? call(host, "factory.answer", { ...q, text }).then(() => void setTimeout(again)) : Promise.resolve()) }) }),
+      ...(need === "asking" && { a: () => setPop({ k: "rename", text: `${t("factory.question")} ${i!.asking!.question.replace(/\s+/g, " ")}${i!.asking!.options ? ` ${i!.asking!.options.map((o, k) => `${k + 1}. ${o.label}`).join(" · ")}` : ""}`, q: "",
+        save: (text) => (text.trim() ? call(host, "factory.answer", { ...q, text: askAnswer(text, i!.asking!.options) }).then(() => void setTimeout(again)) : Promise.resolve()) }) }),
       ...(need === "dispute" && { k: () => go(call(host, "factory.dispute", { ...q, verdict: "keep" })), x: () => go(call(host, "factory.dispute", { ...q, verdict: "drop" })) }),
       ...(need === "delivered" && { a: () => go(call(host, "factory.accept", { ...q, verdict: "accept" })), r: () => go(call(host, "factory.accept", { ...q, verdict: "reject" })) }),
       ...(need === "report" && { n: () => go(call(host, "factory.accept", { ...q, verdict: "seen" })) }),
@@ -2307,7 +2313,7 @@ function App({ client }: { client: Client }) {
     if (a) {
       if (answering.current.has(k)) return;
       answering.current.add(k);
-      return void run(call(cur.host.name, "factory.answer", { project: a.project, key: a.key, text: value.trim() }).then(() => {
+      return void run(call(cur.host.name, "factory.answer", { project: a.project, key: a.key, text: askAnswer(value, a.options) }).then(() => {
         if (drafts.current.get(k) !== value) return; // typed on meanwhile
         drafts.current.delete(k);
         if (selectedRow()?.key === k) inputRef.current?.setText("");
@@ -2601,7 +2607,7 @@ function App({ client }: { client: Client }) {
         <scrollbox ref={docRef} flexGrow={1}>{pop.lane
           ? laneLines(pop.lane, Math.min(cols - 4, pop.lane ? cols : 100) - 2).map((l, j) => <text key={j} wrapMode="none">{l.map(([x, tone], n) => <span key={n} fg={C[tone ?? "text"]}>{x}</span>)}</text>)
           : <>
-            {a && <LineQuestion to={a.to} question={a.question} unanswered={a.unanswered} product={a.product} live />}
+            {a && <LineQuestion to={a.to} question={a.question} options={a.options} unanswered={a.unanswered} product={a.product} live />}
             {d && <Dispute criterion={d.criterion} text={d.text} why={d.why} evidence={d.evidence} live />}
             {v && <Verdict criteria={v.criteria} notes={v.notes} by={pop.verdictBy} />}
             {pop.doc !== undefined && (pop.card
@@ -2615,8 +2621,8 @@ function App({ client }: { client: Client }) {
     // the question's block: its margin and header, then its label and text wrapped inside its rule (width − 2), by line
     const a = pop.ask, qw = Math.max(1, Math.min(cols - 4, 72) - 4);
     const rowsOf = (s: string) => s.split("\n").reduce((n, l) => n + Math.max(1, Math.ceil(width(l) / qw)), 0);
-    popup = <Popup title={popTitle(pop)} cols={cols} rows={lines} height={popRows(pop.text) + (a ? 2 + rowsOf(t("factory.question")) + rowsOf(a.question) : 0)} width={72} hint={pop.hint ?? t("tui.confirmKeys")}><text fg={pop.hint ? C.warn : C.err}>{pop.text}</text>
-      {a && <LineQuestion to={a.to} question={a.question} unanswered={a.unanswered} product={a.product} live />}</Popup>;
+    popup = <Popup title={popTitle(pop)} cols={cols} rows={lines} height={popRows(pop.text) + (a ? 2 + rowsOf(t("factory.question")) + rowsOf(a.question) + (a.options ?? []).reduce((n, o, k) => n + rowsOf(optionLine(o, k)), 0) : 0)} width={72} hint={pop.hint ?? t("tui.confirmKeys")}><text fg={pop.hint ? C.warn : C.err}>{pop.text}</text>
+      {a && <LineQuestion to={a.to} question={a.question} options={a.options} unanswered={a.unanswered} product={a.product} live />}</Popup>;
   } else if (pop?.k === "approve" && apReq) {
     const more = pendList().length - 1;
     keysHint = fit([`y ${t("tui.ap.allow")}`, `a ${t("tui.ap.always", { scope: cut(scopeOf(apReq), Math.max(6, cols - 66)) /* the other keys take ~66 */ })}`, `n ${t("tui.ap.deny")}`,
