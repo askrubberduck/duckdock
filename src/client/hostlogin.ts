@@ -428,3 +428,37 @@ async function startBrowse(key: string, host: string, url: string, browser: Host
   }
   void exitOf(procs[0]!).then(close);
 }
+
+// A host's port here (the app shows a view in an iframe of it): one ssh -L per host and port, kept while it is up and
+// registered as a login is, so a client exiting closes it. Resolves with the local port once it takes a connection. The
+// same number as the host's where free: a page may check its Host header (floorplan's serve answers 403 to another).
+const forwards = new Map<string, Promise<number>>();
+export function hostForward(host: string, port: number, log: (line: string) => void = () => {}) {
+  if (ending) return Promise.reject(new Error(t("login.ending")));
+  const key = `${host} ${port}`;
+  const up = forwards.get(key) ?? (async () => {
+    // ponytail: a taken port falls back to a free one, whose Host header such a page refuses; a Host-rewriting proxy if it bites
+    const at = await Bun.connect({ hostname: "127.0.0.1", port, socket: { data() {} } }).then((s) => (s.end(), freePort()), () => port);
+    if (ending) throw new Error(t("login.ending"));
+    log(`${host}: forward ${port} to ${at}`);
+    const tunnel = Bun.spawn([...ssh(), "-N", "-L", `127.0.0.1:${at}:127.0.0.1:${port}`, "-o", "ExitOnForwardFailure=yes", host], { stdio: ["ignore", "ignore", "pipe"] });
+    let closed = false;
+    const me = { close: async () => void (tunnel.kill(), await exitOf(tunnel)) };
+    logins.add(me);
+    void exitOf(tunnel).then(() => {
+      closed = true;
+      logins.delete(me);
+      if (forwards.get(key) === up) forwards.delete(key);
+      log(`${host}: forward ${port} closed`);
+    });
+    for (const end = Date.now() + 15_000; ; await Bun.sleep(100)) {
+      if (closed || Date.now() > end) {
+        await me.close();
+        throw new Error(t("open.tunnelFailed", { host, error: (await new Response(tunnel.stderr).text()).trim().split("\n").at(-1) ?? "" }));
+      }
+      if (await Bun.connect({ hostname: "127.0.0.1", port: at, socket: { data() {} } }).then((s) => (s.end(), true), () => false)) return at;
+    }
+  })();
+  forwards.set(key, up);
+  return up;
+}

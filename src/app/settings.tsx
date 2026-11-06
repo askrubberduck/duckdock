@@ -561,7 +561,7 @@ function ProjectPage({ client, host, p, workspaces, removed, toEnv }: { client: 
   const tr = v?.trust;
   // A view built now in the project's own folder workspace (its main checkout), else its first worktree; a toast says how it went.
   const buildIn = state.hosts.find((h) => h.name === host)?.workspaces.filter((w) => w.projectId === p.id && !w.archivedAt).sort((a, b) => Number(b.mode === "folder") - Number(a.mode === "folder"))[0];
-  const openView = (name: string) => buildIn && client.call(host, "view.open", { workspace: buildIn.id, name }).then(({ port }) => links.open(`http://localhost:${port}`, host), (e) => notify(msg(e), "error"));
+  const openView = (name: string) => buildIn && client.call(host, "view.open", { workspace: buildIn.id, name }).then(({ port }) => links.view({ host, port, name, target: buildIn.name, at: { workspace: buildIn.id } }), (e) => notify(msg(e), "error"));
   const buildView = (name: string) => buildIn && void client.call(host, "view.run", { workspace: buildIn.id, name }).then((s) => s.state === "ready"
     ? notifyAct(t("view.toastReady", { name, key: buildIn.name }), "ok", t("view.open"), () => void openView(name))
     : notify(t("view.toastFailed", { name, key: buildIn.name, line: lastLine(s.log) }), "error"), (e) => notify(msg(e), "error"));
