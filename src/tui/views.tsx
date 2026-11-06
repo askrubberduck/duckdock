@@ -3,7 +3,7 @@ import { useRenderer, type BoxProps } from "@opentui/react";
 import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import { VERSION, type AskOption, type FactoryState, type Project, type PullRequest, type Question, type Review, type ReviewRound, type Session, type SessionEvent, type SessionStatus, type SettingsView, type TicketBefore, type Workspace, type WorkspaceStatus } from "../protocol.ts";
 import { prOf, stackOf } from "../client/prs.ts";
-import { CRITERION_LOOK, DISPUTE_GLYPH, FACTORY_LOOK, hostLook, MARK_LOOK, prRole, syncState, turnFoot } from "../client/look.ts";
+import { CRITERION_LOOK, DISPUTE_GLYPH, FACTORY_LOOK, hostLook, MARK_LOOK, prRole, syncState, TRUST_LOOK, turnFoot } from "../client/look.ts";
 import { ago, byActivity, chatMark, checkOf, checkTitle, fmtDuration, fuzzy, imgExt, isAgentTool, isUnread, kb, key, marksOf, report, setupText, state, summary, wsActive, wsLabel, type Key, type Mark } from "../client/store.ts";
 import { agentNow, agentUses, agentWho, exitCode, lastTodos, liveLines, nowStep, omittedOf, runEnd, stepOf, thinkStep, TODO_GLYPH, todoCount, todoIds, withWho, type StepKind } from "../client/steps.ts";
 import { approvalQuestion, askChanges, askNetwork, askWhat, changeAt, disputeCallOf, factoryOf, isSendCall, lineAskOf, lineReplyOf, planHead, planOf, readLines, ticketEditOf, toolArg, toolLabel, verdictCallOf, type Change } from "../client/tools.ts";
@@ -39,7 +39,6 @@ export const C = {
   userBg: tok("--surface-3"), selBg: mix(tok("--fg"), 0.08, tok("--bg")), diffAdd: mix(tok("--ok"), 0.12, tok("--bg")), diffDel: mix(tok("--err"), 0.12, tok("--bg")),
 };
 
-export const TRUST: Record<Project["trustColor"], string> = { green: C.ok, yellow: C.warn, red: C.err, grey: C.dim };
 
 const GLYPH: Record<SessionStatus, string> = { working: "●", "needs-approval": MARK_LOOK.input.glyph, idle: "○", error: "✕", released: "◌" };
 
@@ -323,6 +322,10 @@ export function tree(es: SessionEvent[]): Node[] {
   }
   return top;
 }
+// The lane cards shown before top node j (j = nodes.length: after the last), by time: a card between a turn's
+// opening message and its turn_start goes after the message, as the message is a node of its own.
+export const cardsBefore = <T extends { ts: number }>(cards: T[], nodes: Node[], j: number) =>
+  cards.filter((c) => (j === nodes.length || c.ts < nodes[j]!.e.ts) && (!j || c.ts >= nodes[j - 1]!.e.ts));
 // A plain left click on a link (OpenTUI's markdown marks bare URLs and [label](url)) hands go its whole URL, even
 // wrapped or cut: the press notes the cell and its link, any drag (it selects) forgets them, and the release on
 // that cell opens the link only if it is still the one pressed. The link under the pointer is drawn bright.
@@ -879,7 +882,7 @@ export function Trust({ p, v }: { p: Project; v: SettingsView | null }) {
   const tr = v?.trust;
   return (
     <box flexDirection="column" flexGrow={1}>
-      <text flexShrink={0} fg={TRUST[p.trustColor]}>● {t(`trust.${p.trustColor}`)}</text>
+      <text flexShrink={0} fg={C[TRUST_LOOK[p.trustColor].role]}>{TRUST_LOOK[p.trustColor].glyph} {t(`trust.${p.trustColor}`)}</text>
       {(["trusted", "ask", "unsafe"] as const).map((m) => (
         <text key={m} flexShrink={0} fg={m === p.trustMode ? C.accentText : C.dim}>{m === p.trustMode ? "›" : " "} {t(`trust.mode.${m}`)} <span fg={C.dim}>{t(`settings.project.${m}`)}</span></text>
       ))}

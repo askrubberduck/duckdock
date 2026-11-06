@@ -31,7 +31,7 @@ import { laneFeed, LanePin, LaneSide, useLane } from "./lane.tsx";
 import { commentBlock, type Confirm, fileItems, type LineRange, useChanges } from "./changes.tsx";
 import { labsTyped } from "../client/labs.ts";
 import { useSlash } from "./slash.tsx";
-import { lastPref, prefs, pushLang, setPrefs, Settings, type Prefs, type SettingsTab, useLoad } from "./settings.tsx";
+import { lastPref, prefs, pushLang, setPrefs, Settings, type Prefs, type SettingsTab, TrustIcon, useLoad } from "./settings.tsx";
 import { reopen, useLastOpen } from "../client/last.ts";
 import { ALT, approvalKey, imeKey, isMod, kbd, keyOf, MAC, MOD, SHIFT } from "./keys.ts";
 import { copy, endpoint, invoke, isRemote, tauri } from "./tauri.ts";
@@ -50,7 +50,7 @@ import { Work } from "./work.tsx";
 import { type Enqueue, Factory, type FactoryCounts, type FactoryView } from "./factory.tsx";
 import { buildingIn, feed, lastLine, onViewEnd, track } from "../client/views.ts";
 import { workCards } from "../client/work.ts";
-import { hostSt, MarkGlyph, Rename, type SideActions, Sidebar, TrustDot, WsPeek } from "./side.tsx";
+import { hostSt, MarkGlyph, Rename, type SideActions, Sidebar, WsPeek } from "./side.tsx";
 import { type PhoneTab, phoneDoc, PhoneTabs, usePhone } from "./phone.tsx";
 
 // The desktop app draws in its title bar (tauri.conf.json titleBarStyle Overlay): style.css makes room for the window buttons
@@ -1341,7 +1341,7 @@ function App({ client }: { client: Client }) {
             // the crumb names the workspace; its ⋯ (and a right-click on it) is the workspace's menu, the sidebar row's
             <>
               <span className="crumb" title={`${wsRow.host.name} · ${wsRow.ws.dir}`} {...menuOn(() => wsMenu(wsRow.host, wsRow.ws))}>
-                {project && <TrustDot p={project} open={isRemote ? undefined : () => projectSettings(wsRow.host.name, project)} />}
+                {project && <TrustIcon p={project} open={isRemote ? undefined : () => projectSettings(wsRow.host.name, project)} />}
                 <span className="tt">{wsLabel(wsRow.ws) === project?.name ? project.name : `${project?.name ?? "?"} / ${wsLabel(wsRow.ws)}`}</span>
                 {wsRow.ws.review && (() => {
                   const v = wsRow.ws.review, s = rows().find((r) => r.host.name === wsRow.host.name && r.session.id === v.session);

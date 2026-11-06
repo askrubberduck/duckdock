@@ -34,6 +34,8 @@ command = "bun run desktop:build"
 wip = 1
 maxTurns = 40
 maxUsd = 5
+# Autopass (Jev, rules) has no week cap.
+weekUsd = false
 check = "bun run typecheck"
 protected = ["src/protocol.ts", "AGENTS.md", "package.json", "scripts/**", ".github/**", ".duckdock/**"]
 inspector = { agent = "codex" }
@@ -53,6 +55,10 @@ signoff = true
 # Typed gate judgments on System One; its key is the host secret FACTORY_DECIDE_KEY.
 [factory.decide]
 model = "systemone:jev-latest@https://api.typesafe.ai/v1/"
+
+# Open DD tickets in To Do enter the gate by themselves.
+[factory.intake]
+status = "To Do"
 
 # A map of the code, built by the floorplan plugin (Claude Code on the host), shown through the host's tunnel. The base
 # map lives in the main checkout; a worktree copies it and refreshes.

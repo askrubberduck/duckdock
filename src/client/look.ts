@@ -2,7 +2,7 @@
 // glyphs in its palette (tui/views.tsx C), the app icons with its classes (.ok .warn .err .dim .accent). PR states and
 // checks are GitHub's own colours (the gh- roles, tokens.css --gh-*): words on their emphasis fill, glyphs in the plain one.
 import { locale, t, tn } from "../i18n/index.ts";
-import type { FactoryState, PrCheck, PullRequest, ScriptState, SessionEvent, WorkspaceStatus } from "../protocol.ts";
+import type { FactoryState, PrCheck, Project, PullRequest, ScriptState, SessionEvent, WorkspaceStatus } from "../protocol.ts";
 import { fmtDuration, type Mark } from "./store.ts";
 import type { HostState } from "./types.ts";
 
@@ -16,6 +16,11 @@ export const MARK_LOOK: Record<Mark, { glyph: string; role: Role }> = {
   error: { glyph: "✕", role: "err" },
   unread: { glyph: "●", role: "accent" },
   bg: { glyph: "⧗", role: "ok" },
+};
+
+// A project file's trust (its words: trust.<colour>): the TUI's glyph, the app's shield (side.tsx TrustIcon) in the same role.
+export const TRUST_LOOK: Record<Project["trustColor"], { glyph: string; role: Role }> = {
+  green: { glyph: "⛊", role: "ok" }, yellow: { glyph: "⛉", role: "warn" }, red: { glyph: "⊘", role: "err" }, grey: { glyph: "○", role: "dim" },
 };
 
 // A factory item's state (its words: factory.state.*): its glyph and role, the app's badge and the TUI's pip alike.
