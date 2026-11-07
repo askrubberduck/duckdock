@@ -1,5 +1,6 @@
 import type { Database, SQLQueryBindings } from 'bun:sqlite' // type only: the app bundle imports periodOf from here
 
+import { zeroTokens } from '../adapters/turn-usage.ts'
 import type {
   Account,
   AgentKind,
@@ -233,7 +234,7 @@ export function usageReport(
           sessions: 0,
           sessionIds: [],
           messages: 0,
-          tokens: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 },
+          tokens: zeroTokens(),
           costUsd: 0,
           unpriced: false,
           estimated: false,

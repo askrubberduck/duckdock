@@ -6,7 +6,7 @@ import { resolve } from 'node:path'
 
 import type { Notifications, Params, Result, ScriptState, SetupState, Workspace } from '../protocol.ts'
 import type { Db } from './db.ts'
-import { exitOf, psRows } from './proc.ts'
+import { exitOf, killGroup, psRows } from './proc.ts'
 import { redactStream } from './redact.ts'
 import { type Broadcast, inside, type Settings } from './settings.ts'
 
@@ -37,9 +37,7 @@ async function reap(db: Db) {
   for (const r of recs) {
     const leader = rows.find((x) => x.pid === r.pgid)
     if (rows.some((x) => x.pgid === r.pgid) && (!leader || !r.started || leader.rest === r.started)) {
-      try {
-        process.kill(-r.pgid, 'SIGKILL')
-      } catch {}
+      killGroup(r.pgid, 'SIGKILL')
     }
     db.removeScriptProc(r.pgid)
   }
@@ -236,11 +234,7 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
     }
   }
 
-  const kill = (p: Proc, sig: NodeJS.Signals) => {
-    try {
-      process.kill(-p.child.pid!, sig)
-    } catch {} // already gone
-  }
+  const kill = (p: Proc, sig: NodeJS.Signals) => killGroup(p.child.pid!, sig) // a gone one: a no-op
   async function stop(p: Proc) {
     if (p.child.pid === undefined) return void (await p.exited)
     kill(p, 'SIGTERM')

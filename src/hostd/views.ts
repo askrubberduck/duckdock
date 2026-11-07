@@ -7,6 +7,7 @@ import { cp, lstat } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import type { AdapterFactory, AgentKind, ViewSettings, ViewState } from '../protocol.ts'
+import { killGroup } from './proc.ts'
 import type { Settings } from './settings.ts'
 
 const viewLimits = { buildMs: 30 * 60_000, listenMs: 20_000, logChars: 2000 }
@@ -108,11 +109,7 @@ export function createViews(settings: Settings, adapters: (a: AgentKind) => Adap
       () => false,
     )
   const alive = (c: ChildProcess) => c.exitCode === null && c.signalCode === null
-  const kill = (c: ChildProcess) => {
-    try {
-      process.kill(-c.pid!, 'SIGTERM')
-    } catch {} // gone
-  }
+  const kill = (c: ChildProcess) => killGroup(c.pid!, 'SIGTERM')
   // Listening: its own child alive and its port answering.
   async function listen(
     name: string,

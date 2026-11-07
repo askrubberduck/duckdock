@@ -16,7 +16,7 @@ import {
   type CodexRequest,
   type CodexUsage,
 } from '../external-schema.ts'
-import { exitOf } from '../hostd/proc.ts'
+import { exitOf, killGroup, lines } from '../hostd/proc.ts'
 import {
   type AdapterEvent,
   type AdapterFactory,
@@ -397,11 +397,7 @@ export function codexUsage(a: CodexAccount, r: { rateLimits: CodexRateLimits } |
 
 // The app-server's whole group when it has one (see appServer's detached), else the process.
 function kill(p: { pid: number; kill(): void }) {
-  try {
-    process.kill(-p.pid, 'SIGTERM')
-  } catch {
-    p.kill()
-  }
+  killGroup(p.pid, 'SIGTERM', () => p.kill())
 }
 
 // `codex app-server` over stdio, handshake done. onExit runs once stdout ends (or the process is gone); pending calls fail then.
@@ -444,31 +440,23 @@ export async function appServer(
       write({ id, method, params })
     })
   void (async () => {
-    let buf = ''
-    const dec = new TextDecoder()
-    for await (const chunk of p.stdout) {
-      buf += dec.decode(chunk, { stream: true })
-      let i
-      while ((i = buf.indexOf('\n')) >= 0) {
-        const line = buf.slice(0, i)
-        buf = buf.slice(i + 1)
-        if (!line.trim()) continue
-        try {
-          const m = parse(codexRpc, JSON.parse(line), 'codex message')
-          if (m.method && m.id != null)
-            on.request
-              ? on.request(m.id, m.method, m.params)
-              : write({ id: m.id, error: { code: -32601, message: `duckdock: unsupported request ${m.method}` } })
-          else if (m.method) on.notification?.(m.method, m.params)
-          else {
-            const c = typeof m.id === 'number' ? calls.get(m.id) : undefined // ours are numbers
-            if (typeof m.id === 'number') calls.delete(m.id)
-            if (m.error) c?.fail(new Error(m.error.message ?? ''))
-            else c?.ok(m.result)
-          }
-        } catch (e) {
-          on.bad?.(e as Error) // one bad line must not end the reader
+    for await (const line of lines(p.stdout)) {
+      if (!line.trim()) continue
+      try {
+        const m = parse(codexRpc, JSON.parse(line), 'codex message')
+        if (m.method && m.id != null)
+          on.request
+            ? on.request(m.id, m.method, m.params)
+            : write({ id: m.id, error: { code: -32601, message: `duckdock: unsupported request ${m.method}` } })
+        else if (m.method) on.notification?.(m.method, m.params)
+        else {
+          const c = typeof m.id === 'number' ? calls.get(m.id) : undefined // ours are numbers
+          if (typeof m.id === 'number') calls.delete(m.id)
+          if (m.error) c?.fail(new Error(m.error.message ?? ''))
+          else c?.ok(m.result)
         }
+      } catch (e) {
+        on.bad?.(e as Error) // one bad line must not end the reader
       }
     }
   })().finally(end)
@@ -507,19 +495,25 @@ async function allModels(call: (method: string, params: unknown) => Promise<unkn
   return out
 }
 
-export const listModels: ListModels = async (o) => {
+// f with a short-lived app-server, killed once f settles.
+export async function withAppServer<T>(
+  o: Parameters<typeof appServer>[0],
+  f: (call: (method: string, params: unknown) => Promise<unknown>) => Promise<T>,
+) {
   const { p, call } = await appServer(o)
   try {
-    return { models: codexModels(await allModels(call)) }
+    return await f(call)
   } finally {
     p.kill()
   }
 }
 
+export const listModels: ListModels = (o) =>
+  withAppServer(o, async (call) => ({ models: codexModels(await allModels(call)) }))
+
 // account/read only reads the stored login; it never logs in (account/login/start would replace it).
-export const listUsage: ListUsage = async (o) => {
-  const { p, call } = await appServer(o)
-  try {
+export const listUsage: ListUsage = (o) =>
+  withAppServer(o, async (call) => {
     const a = parse(CX.account, await call('account/read', {}), 'codex account/read')
     return codexUsage(
       a,
@@ -527,10 +521,7 @@ export const listUsage: ListUsage = async (o) => {
         ? parse(CX.rateLimits, await call('account/rateLimits/read', undefined), 'codex account/rateLimits/read')
         : null,
     )
-  } finally {
-    p.kill()
-  }
-}
+  })
 
 export const codex: AdapterFactory = async (opts) => {
   let stopped = false

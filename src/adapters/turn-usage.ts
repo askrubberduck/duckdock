@@ -1,7 +1,20 @@
-import type { ClaudeUsage } from '../external-schema.ts'
+import type { ClaudeUsage, OpencodeRow } from '../external-schema.ts'
 import type { TokenCounts, TurnUsage } from '../protocol.ts'
 
-const ZERO = (): TokenCounts => ({ in: 0, out: 0, cacheRead: 0, cacheWrite: 0 })
+export const zeroTokens = (): TokenCounts => ({ in: 0, out: 0, cacheRead: 0, cacheWrite: 0 })
+export const addTokens = (a: TokenCounts, b: TokenCounts): TokenCounts => ({
+  in: a.in + b.in,
+  out: a.out + b.out,
+  cacheRead: a.cacheRead + b.cacheRead,
+  cacheWrite: a.cacheWrite + b.cacheWrite,
+})
+// opencode's tokens: reasoning bills as output.
+export const ocTokens = (k: NonNullable<OpencodeRow['tokens']>): TokenCounts => ({
+  in: k.input ?? 0,
+  out: (k.output ?? 0) + (k.reasoning ?? 0),
+  cacheRead: k.cache?.read ?? 0,
+  cacheWrite: k.cache?.write ?? 0,
+})
 
 // Claude writes an assistant message once per content block, each with the message's usage so far: the last one
 // seen per message id is its usage. Used for the live stream and for transcripts alike.
@@ -26,13 +39,7 @@ export function claudeAcc() {
     take(): TurnUsage[] {
       const by = new Map<string, TokenCounts>()
       for (const { model, t } of seen.values()) {
-        const s = by.get(model) ?? ZERO()
-        by.set(model, {
-          in: s.in + t.in,
-          out: s.out + t.out,
-          cacheRead: s.cacheRead + t.cacheRead,
-          cacheWrite: s.cacheWrite + t.cacheWrite,
-        })
+        by.set(model, addTokens(by.get(model) ?? zeroTokens(), t))
       }
       seen = new Map()
       return [...by].map(([model, tokens]) => ({ model, tokens }))

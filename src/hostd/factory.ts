@@ -323,7 +323,7 @@ const askText = (q: { question: string; options?: AskOption[] }) =>
   + (q.options?.length
     ? `\n\nOptions:\n${q.options.map((o) => `- ${o.label}${o.description ? ` — ${o.description}` : ''}`).join('\n')}`
     : '')
-const data = (s: string) => `<data>\n${s.replace(/<\/?data>/gi, '')}\n</data>` // agents' text, framed for the watch
+export const data = (s: string) => `<data>\n${s.replace(/<\/?data>/gi, '')}\n</data>` // agents' text, framed for the watch
 const REMIND =
   'duckdock factory: no verdict yet. Answer with the factory_verdict tool now: every criterion id once, with evidence for each pass.'
 
@@ -630,7 +630,7 @@ export function checkCriteria(
   return want.map((y) => seen.get(y.id)!)
 }
 const gist = (s: string) => ((s = s.replace(/\s+/g, ' ').trim()).length > 300 ? `${s.slice(0, 299)}…` : s) // a log row's share of a text
-const cell = (s: string) => s.replace(/\|/g, '\\|').replace(/\s*\n\s*/g, ' ')
+export const cell = (s: string) => s.replace(/\|/g, '\\|').replace(/\s*\n\s*/g, ' ')
 const tableOf = (v: FactoryVerdict) =>
   [
     `duckdock factory inspection, round ${v.round} at ${v.sha ?? '?'}: ${v.pass ? 'all criteria pass' : 'failed'}`,

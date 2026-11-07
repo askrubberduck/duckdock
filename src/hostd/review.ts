@@ -15,7 +15,7 @@ import type {
 } from '../protocol.ts'
 import { acceptanceOf } from '../tickets.ts'
 import { type Db } from './db.ts'
-import { checkCriteria, criteriaOf } from './factory.ts'
+import { cell, checkCriteria, criteriaOf, data } from './factory.ts'
 import { gh } from './gh.ts'
 import { runFile } from './proc.ts'
 import type { Sessions } from './sessions.ts'
@@ -28,8 +28,6 @@ const MAX_FINDINGS = 50,
   MAX_FILES = 200
 const REMIND =
   'duckdock review: no verdict yet. Answer with the factory_verdict tool now: every criterion id once, with evidence for each pass, and your findings as file, line and text. Then stop.'
-const data = (s: string) => `<data>\n${s.replace(/<\/?data>/gi, '')}\n</data>`
-const cell = (s: string) => s.replace(/\|/g, '\\|').replace(/\s*\n\s*/g, ' ')
 // A repo path as the reviewer names it: relative, no .. segment.
 const pathOk = (f: string) => !!f && f.length <= 500 && !f.startsWith('/') && !f.split(/[\\/]/).includes('..')
 // The reviewer: the other family of the two that run read-only (claude without write tools, codex in its read-only

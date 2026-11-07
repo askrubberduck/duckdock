@@ -388,11 +388,15 @@ export function claudeCommands(cs: SdkCommand[]): SlashCommand[] {
 // layers wins over hostd's, as for codex and opencode, which are spawned by name).
 export const claudeExe = (o: { binary?: string; env?: Record<string, string> }) =>
   o.binary ?? which('claude', o.env?.PATH)
+const mustExe = (o: { binary?: string; env?: Record<string, string> }) => {
+  const exe = claudeExe(o)
+  if (!exe) throw new Error('claude executable not found on PATH')
+  return exe
+}
 
 // A query() that never gets a prompt: the CLI answers control requests from its init, no model call.
 async function idle<T>(o: Parameters<ListModels>[0], f: (q: ReturnType<typeof query>) => Promise<T>) {
-  const exe = claudeExe(o)
-  if (!exe) throw new Error('claude executable not found on PATH')
+  const exe = mustExe(o)
   const abortController = new AbortController()
   o.signal?.addEventListener('abort', () => abortController.abort())
   const q = query({
@@ -554,8 +558,7 @@ export async function oneShot(o: {
   cwd: string
   signal: AbortSignal
 }) {
-  const exe = claudeExe(o)
-  if (!exe) throw new Error('claude executable not found on PATH')
+  const exe = mustExe(o)
   const abortController = new AbortController()
   o.signal.addEventListener('abort', () => abortController.abort())
   const q = query({ prompt: o.text, options: oneShotOptions({ ...o, exe, abortController }) })
@@ -756,8 +759,7 @@ export function claudeOptions(
 }
 
 export const claude: AdapterFactory = async (opts) => {
-  const exe = claudeExe(opts)
-  if (!exe) throw new Error('claude executable not found on PATH')
+  const exe = mustExe(opts)
 
   const queue: SDKUserMessage['message']['content'][] = []
   let wake: (() => void) | null = null

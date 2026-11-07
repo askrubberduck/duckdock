@@ -20,8 +20,8 @@ import {
 import type { AdapterEvent, AgentEvent, AgentKind } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import { mapClaudeMessage } from './claude.ts'
-import { appServer, mapCodexNotification } from './codex.ts'
-import { listening, serve, toolText } from './opencode.ts'
+import { appServer, mapCodexNotification, withAppServer } from './codex.ts'
+import { listening, ocModelId, serve, toolFailed, toolText, withServe } from './opencode.ts'
 import { todosOf } from './todos.ts'
 
 // What an imported chat keeps: the newest this many events, from a turn's start. ponytail: a count, not bytes (each
@@ -173,7 +173,7 @@ async function opencodeSession(
 function opencodeSteps(d: OcMessage): Step[] {
   if (d.type === 'user') return d.text ? [{ type: 'user', text: d.text }] : []
   if (d.type !== 'assistant') return []
-  const steps: Step[] = d.model?.providerID ? [{ type: 'model', model: `${d.model.providerID}/${d.model.id}` }] : []
+  const steps: Step[] = d.model?.providerID ? [{ type: 'model', model: ocModelId(d.model) }] : []
   for (const part of d.content ?? []) {
     if (!OC_PARTS.has(part.type)) continue
     const c = parse(OC.part, part, 'opencode part')
@@ -188,7 +188,7 @@ function opencodeSteps(d: OcMessage): Step[] {
           type: 'tool_result',
           id: c.id,
           output: toolText(st.content) || st.error?.message || '',
-          isError: st.status === 'error' || (st.metadata?.exit ?? 0) !== 0 || st.metadata?.error === true,
+          isError: st.status === 'error' || toolFailed(st.metadata),
         })
       if (c.name === 'todowrite' && st.status === 'completed' && !st.metadata?.error)
         steps.push(...(todosOf(st.input?.todos) as Step[])) // as the live mapping: once it applied
@@ -242,17 +242,15 @@ export async function agentSessions(
       at: x.lastModified,
     }))
   if (agent !== 'codex') return []
-  const { p, call } = await appServer({ ...o, cwd: os.homedir() }) // not dir: its project config stays unread
-  try {
+  // not dir: its project config stays unread
+  return withAppServer({ ...o, cwd: os.homedir() }, async (call) => {
     const r = parse(
       CX.list,
       await call('thread/list', { cwd: dir, limit, sourceKinds: ['cli', 'vscode', 'exec', 'appServer'] }),
       'codex thread/list',
     )
     return r.data.map((t) => ({ id: t.id, title: t.name || t.preview, at: t.updatedAt * 1000 }))
-  } finally {
-    p.kill()
-  }
+  })
 }
 
 // Names the agent's stored session as agentSession reads it: claude's transcript (a custom-title entry, as /rename
@@ -266,22 +264,12 @@ export async function renameAgentSession(
   if (agent === 'claude') return renameSession(id, title)
   if (agent === 'antigravity') return // no way to name an agy conversation
   if (agent === 'codex') {
-    const { p, call } = await appServer({ ...o, cwd: os.homedir() })
-    try {
-      await call('thread/name/set', { threadId: id, name: title })
-    } finally {
-      p.kill()
-    }
+    await withAppServer({ ...o, cwd: os.homedir() }, (call) => call('thread/name/set', { threadId: id, name: title }))
     return
   }
-  const s = await serve({ ...o, cwd: os.homedir(), untrusted: true })
-  try {
-    s.url = await listening(s.p.stdout)
-    await s.api('PATCH', `/api/session/${encodeURIComponent(id)}`, { title })
-  } catch (e) {
-    return s.failed(e)
-  }
-  s.p.kill()
+  await withServe({ ...o, cwd: os.homedir(), untrusted: true }, (s) =>
+    s.api('PATCH', `/api/session/${encodeURIComponent(id)}`, { title }),
+  )
 }
 
 export function layout(steps: Step[]): AgentEvent[] {

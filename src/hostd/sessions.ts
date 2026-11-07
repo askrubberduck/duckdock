@@ -19,6 +19,7 @@ import {
 import { homedir } from 'node:os'
 import { basename, isAbsolute, join, resolve } from 'node:path'
 
+import { zeroTokens } from '../adapters/turn-usage.ts'
 import { MAX_SEND } from '../params-schema.ts'
 import {
   AGENTS,
@@ -89,7 +90,7 @@ import {
 import { handoffText, handoffTitle, liveEvents, MAX_HANDOFF_PROMPT } from './handoff.ts'
 import { checkImages, createImages } from './images.ts'
 import { eventBytes } from './limits.ts'
-import { exitOf, runFile } from './proc.ts'
+import { exitOf, killGroup, runFile } from './proc.ts'
 import { capHead, capRedacted, maskAnswers, redactStream, safeAt } from './redact.ts'
 import type { Scripts } from './scripts.ts'
 import { type Broadcast, checkSessionOpts, copyIgnored, inside, type Settings, usesSecret } from './settings.ts'
@@ -117,18 +118,26 @@ const framed = (fromTitle: string, workspace: string, text: string, task = false
 
 const userHome = () => process.env.HOME || homedir()
 const expandHome = (p: string) => (p === '~' ? userHome() : p.startsWith('~/') ? join(userHome(), p.slice(2)) : p)
+// p with ~ expanded; refused unless absolute.
+function absPath(p: string) {
+  const abs = expandHome(p)
+  if (!isAbsolute(abs)) throw new Error(`path must be absolute or start with ~: ${p}`)
+  return abs
+}
+// abs's target, symlinks resolved; refused when there is none.
+function realPath(p: string, abs = absPath(p)) {
+  try {
+    return realpathSync(abs)
+  } catch {
+    throw new Error(`no such directory: ${p}`)
+  }
+}
 
 // The folder picker's view of the host: what the hostd user could `ls` over ssh anyway.
 export function listDirs(p: Params<'fs.list'>): Result<'fs.list'> {
   const raw = p.path ?? '~'
-  const abs = expandHome(raw)
-  if (!isAbsolute(abs)) throw new Error(`path must be absolute or start with ~: ${raw}`)
-  let real: string
-  try {
-    real = realpathSync(abs)
-  } catch {
-    throw new Error(`no such directory: ${raw}`)
-  }
+  const abs = absPath(raw)
+  const real = realPath(raw, abs)
   if (!statSync(real).isDirectory()) throw new Error(`not a directory: ${raw}`)
   // No stat per entry: dirent types sort out plain dirs and files; only symlinks met before the bound
   // are stat'ed. readdir itself still reads every name.
@@ -627,9 +636,7 @@ export function createSessions(
     // Written first, before any await: a chat removed during the end checkpoint must keep its usage.
     // Every turn gets a row, so its session and message count; one without usage (antigravity) has no tokens.
     const s = db.get(id)!
-    const rows = use?.length
-      ? use
-      : [{ model: model ?? 'unknown', tokens: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, costUsd }]
+    const rows = use?.length ? use : [{ model: model ?? 'unknown', tokens: zeroTokens(), costUsd }]
     const ws = s.workspace,
       p = db.project(ws.projectId),
       turn = l.turn,
@@ -862,7 +869,7 @@ export function createSessions(
         const old = w.branch,
           prefix = settings.effective(w.projectId).branchPrefix ?? ''
         if (!defaultNamed(w) || w.name === w.id || old !== prefix + w.name) return
-        if ((await tryGit(w.dir, ['symbolic-ref', '-q', 'HEAD'])) !== `refs/heads/${old}`) return // the user or agent moved on
+        if ((await checkedOut(w.dir)) !== old) return // the user or agent moved on
         if (await tryGit(w.dir, ['rev-parse', '-q', '--verify', `${old}@{upstream}`])) return
         if (await tryGit(w.repoPath, ['for-each-ref', '--count=1', '--format=%(refname)', `refs/remotes/*/${old}`]))
           return
@@ -986,14 +993,7 @@ export function createSessions(
 
   async function addProject(path: string) {
     if (!path) throw new Error('path is required')
-    const abs = expandHome(path)
-    if (!isAbsolute(abs)) throw new Error(`path must be absolute or start with ~: ${path}`)
-    let real: string
-    try {
-      real = realpathSync(abs)
-    } catch {
-      throw new Error(`no such directory: ${path}`)
-    }
+    const real = realPath(path)
     if (!statSync(real).isDirectory()) throw new Error(`not a directory: ${real}`)
     const gitRoot = (await toplevel(real)) === real
     const known = db.projectByPath(real) // after the await: a concurrent add may have won
@@ -1035,6 +1035,10 @@ export function createSessions(
   }
   const checkedOut = async (dir: string) =>
     (await tryGit(dir, ['symbolic-ref', '-q', 'HEAD']))?.replace(/^refs\/heads\//, '') || null
+  // Refused while a merge or rebase is under way in dir (shown: the dir the error names).
+  const notBusy = async (dir: string, shown: string) => {
+    if (await gitBusy(dir)) throw new Error(`a merge or rebase is under way in ${shown}; finish or abort it first`)
+  }
   // A workspace's branch: the one checked out in its dir as last seen by workspace.list, workspace.status or a diff
   // look (a checkout outside duckdock shows from the next one). A folder's: null outside git or detached. A worktree's
   // stays while detached or mid merge/rebase; its own branch renamed stays its own, another checked out is not (a
@@ -1333,13 +1337,12 @@ export function createSessions(
     return serial(p.id, async () => {
       const w = opWs(p.id)
       if (w.archivedAt) throw new Error(`workspace ${w.name} is archived already`)
-      if (branch !== undefined && (await tryGit(w.dir, ['symbolic-ref', '-q', 'HEAD'])) !== `refs/heads/${branch}`)
+      if (branch !== undefined && (await checkedOut(w.dir)) !== branch)
         throw new Error(`${branch} is no longer checked out`)
       const why = busyWhy(w.id)
       if (why && !p.force) throw new Error(`${why}; pass force to archive anyway`)
       const there = existsSync(w.dir)
-      if (there && (await gitBusy(w.dir)))
-        throw new Error(`a merge or rebase is under way in ${w.dir}; finish or abort it first`)
+      if (there) await notBusy(w.dir, w.dir)
       if (p.expectTree !== undefined || p.expectHead !== undefined) {
         const now = there ? await snapshot(w.dir, join(home, 'tmp')) : null
         if (now?.tree !== p.expectTree || now?.head !== p.expectHead)
@@ -1424,7 +1427,7 @@ export function createSessions(
         if (down) return
         if (w.mode !== 'worktree' || w.archivedAt || removingWorkspaces.has(w.id) || !existsSync(w.dir)) continue
         if (w.createdAt && pr.mergedAt && Date.parse(pr.mergedAt) < w.createdAt) continue
-        if ((await tryGit(w.dir, ['symbolic-ref', '-q', 'HEAD'])) !== `refs/heads/${pr.head}`) continue
+        if ((await checkedOut(w.dir)) !== pr.head) continue
         const why = busyWhy(w.id) ?? ((await dirty(w.dir).catch(() => true)) ? 'uncommitted changes' : null)
         if (down) return // again after the awaits above: an archive not yet begun must not start into a closing DB
         const skip =
@@ -1448,8 +1451,7 @@ export function createSessions(
       if (w.archivedAt) throw new Error(`workspace ${w.name} is archived; restore it first`)
       const why = busyWhy(w.id)
       if (why) throw new Error(why)
-      if (await gitBusy(dirOf(w)))
-        throw new Error(`a merge or rebase is under way in ${w.dir}; finish or abort it first`)
+      await notBusy(dirOf(w), w.dir)
       const t = await target(w.repoPath, p.pr !== undefined ? { pr: p.pr } : { branch: p.branch })
       if (t.occupied) {
         if (real(t.occupied) === real(w.dir)) return w
@@ -1457,7 +1459,7 @@ export function createSessions(
         if (other) return { ...other, existing: true as const }
         throw new Error(`branch ${t.branch} is checked out in ${t.occupied}`)
       }
-      const from = (await tryGit(w.dir, ['symbolic-ref', '-q', 'HEAD']))?.replace(/^refs\/heads\//, '') ?? null
+      const from = await checkedOut(w.dir)
       const force = await dirty(w.dir)
       if (force && !p.force) throw new Error('uncommitted changes; commit or archive first')
       if (force) await checkpoint(w.dir, `switch-${w.id}-${Date.now()}`, join(home, 'tmp'))
@@ -1483,9 +1485,8 @@ export function createSessions(
       if (w.archivedAt) throw new Error(`workspace ${w.name} is archived; restore it first`)
       const why = busyWhy(w.id)
       if (why) throw new Error(why)
-      if (await gitBusy(dirOf(w)))
-        throw new Error(`a merge or rebase is under way in ${w.dir}; finish or abort it first`)
-      const branch = (await tryGit(w.dir, ['symbolic-ref', '-q', 'HEAD']))?.replace(/^refs\/heads\//, '')
+      await notBusy(dirOf(w), w.dir)
+      const branch = await checkedOut(w.dir)
       if (!branch) throw new Error(`workspace ${w.name} has a detached HEAD; check out a branch first`)
       await stopChats(w.id, 'workspace moving', 'moving')
       const checkpointSha = await checkpoint(w.dir, `move-${w.id}`, join(home, 'tmp'))
@@ -1823,7 +1824,7 @@ export function createSessions(
       tryGit(w.dir, ['symbolic-ref', '-q', 'refs/remotes/origin/HEAD']).then((r) =>
         r?.replace(/^refs\/remotes\/origin\//, ''),
       ),
-      tryGit(w.repoPath, ['symbolic-ref', '-q', 'HEAD']).then((r) => r?.replace(/^refs\/heads\//, '')),
+      checkedOut(w.repoPath),
     ])
     const names = [w.baseBranch, def, 'main', 'master', here].filter((n): n is string => !!n)
     // One git for every candidate (a spawn each is what a busy host feels); a pattern also matches refs under it, so
@@ -1974,8 +1975,8 @@ export function createSessions(
     return out
   }
   const diffAt = async (dir: string, base: string): Promise<DiffAt> => {
-    const [h, ref] = await Promise.all([head(dir), tryGit(dir, ['symbolic-ref', '-q', 'HEAD'])])
-    return { base, head: h, branch: ref?.replace(/^refs\/heads\//, '') ?? null }
+    const [h, branch] = await Promise.all([head(dir), checkedOut(dir)])
+    return { base, head: h, branch }
   }
 
   // A branch view: the diff, what it was taken against, and per file whether workspace.revert takes it.
@@ -2083,11 +2084,7 @@ export function createSessions(
         .on('data', take)
         .on('data', (d: string) => liveOut(s.id, id, d, secrets))
     child.on('error', (e) => (failed = e.message))
-    const kill = (sig: NodeJS.Signals) => {
-      try {
-        process.kill(-child.pid!, sig)
-      } catch {} // gone
-    }
+    const kill = (sig: NodeJS.Signals) => killGroup(child.pid!, sig)
     const stop = () => {
       kill('SIGTERM')
       setTimeout(() => kill('SIGKILL'), shellLimits.killMs).unref()
@@ -3029,8 +3026,7 @@ export function createSessions(
     // With the host env (its credentials); errors redacted like target()'s.
     async projectClone(p: Params<'project.clone'>) {
       if (!p.path) throw new Error('path is required')
-      const abs = expandHome(p.path)
-      if (!isAbsolute(abs)) throw new Error(`path must be absolute or start with ~: ${p.path}`)
+      const abs = absPath(p.path)
       if (existsSync(abs)) throw new Error(`${p.path} exists already`)
       const h = settings.hostEnv()
       const r = await runFile(['git', 'clone', '-q', '--', p.url, abs], {
@@ -3137,10 +3133,10 @@ export function createSessions(
         const why = busyWhy(w.id)
         if (why) throw new Error(why)
         // Reads that don't depend on each other run together (each is a git spawn); their errors keep this order.
-        const busy = gitBusy(dir),
+        const busy = notBusy(dir, w.dir),
           baseP = diffBase(w, p.base)
         baseP.catch(() => {})
-        if (await busy) throw new Error(`a merge or rebase is under way in ${w.dir}; finish or abort it first`)
+        await busy
         const base = await baseP
         if (!base) throw new Error(`workspace ${w.name} has no base to revert to`)
         const [now, blocks] = await Promise.all([diffAt(dir, base), revertBlock(dir, base, paths)])
