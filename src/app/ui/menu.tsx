@@ -12,7 +12,21 @@ import { Empty } from "./ui.tsx";
 // checked set: a radio item. null in a list: separator. sub: a submenu (→ / hover opens it). glyph: before the label;
 // note: a second line under it; end: a control at the row's end (its clicks stay its own). bare: the glyph alone shows,
 // the label is its name (a colour swatch).
-interface MenuItem { label: string; bare?: boolean; hint?: string; title?: string; kbd?: string; danger?: boolean; disabled?: boolean; checked?: boolean; sub?: MenuItems; act?: () => void; glyph?: ReactNode; note?: ReactNode; end?: ReactNode }
+interface MenuItem {
+  label: string;
+  bare?: boolean;
+  hint?: string;
+  title?: string;
+  kbd?: string;
+  danger?: boolean;
+  disabled?: boolean;
+  checked?: boolean;
+  sub?: MenuItems;
+  act?: () => void;
+  glyph?: ReactNode;
+  note?: ReactNode;
+  end?: ReactNode;
+}
 export type MenuItems = (MenuItem | null)[];
 export type Anchor = { x: number; y: number } | DOMRect;
 
@@ -22,8 +36,25 @@ export type Anchor = { x: number; y: number } | DOMRect;
 // opener's press toggles it instead) or the window losing focus. focus: it takes the focus (unless a child took it) and
 // gives it back on close; without, the focused field keeps it, and a press in that field leaves it open.
 // stretch: as wide as the anchor.
-export function Popover({ anchor, close, side = "down", nested, focus = true, stretch, className = "", onKeyDown, children, ...rest }: {
-  anchor: Anchor | ((el: HTMLElement) => Anchor); close: () => void; side?: "down" | "right" | "up"; nested?: boolean; focus?: boolean; stretch?: boolean; children: ReactNode;
+export function Popover({
+  anchor,
+  close,
+  side = "down",
+  nested,
+  focus = true,
+  stretch,
+  className = "",
+  onKeyDown,
+  children,
+  ...rest
+}: {
+  anchor: Anchor | ((el: HTMLElement) => Anchor);
+  close: () => void;
+  side?: "down" | "right" | "up";
+  nested?: boolean;
+  focus?: boolean;
+  stretch?: boolean;
+  children: ReactNode;
 } & HTMLAttributes<HTMLDivElement>) {
   const ref = useRef<HTMLDivElement>(null);
   const [prev] = useState(() => globalThis.document?.activeElement as HTMLElement | null); // no document: a server render (tests)
@@ -31,15 +62,19 @@ export function Popover({ anchor, close, side = "down", nested, focus = true, st
   shut.current = close;
   // placed on every render (its content may change its size), measured offscreen: hidden would not take focus
   useLayoutEffect(() => {
-    const el = ref.current!, at = typeof anchor === "function" ? anchor(el) : anchor;
+    const el = ref.current!,
+      at = typeof anchor === "function" ? anchor(el) : anchor;
     const a = at instanceof DOMRect ? at : { left: at.x, right: at.x, top: at.y, bottom: at.y, width: 0 };
     el.style.left = "-9999px";
     if (stretch) el.style.width = `${a.width}px`;
-    const r = el.getBoundingClientRect(), beside = side === "right", up = side === "up";
+    const r = el.getBoundingClientRect(),
+      beside = side === "right",
+      up = side === "up";
     let left = beside ? a.right : a.left;
     let top = beside ? a.top : up ? a.top - r.height : a.bottom;
     if (left + r.width > innerWidth - 4) left = Math.max(4, beside ? a.left - r.width : innerWidth - 4 - r.width);
-    if (up ? top < 4 : top + r.height > innerHeight - 4) top = up ? a.bottom : Math.max(4, (beside ? innerHeight - 4 : a.top) - r.height);
+    if (up ? top < 4 : top + r.height > innerHeight - 4)
+      top = up ? a.bottom : Math.max(4, (beside ? innerHeight - 4 : a.top) - r.height);
     Object.assign(el.style, { left: `${left}px`, top: `${top}px` });
   });
   useLayoutEffect(() => {
@@ -55,7 +90,12 @@ export function Popover({ anchor, close, side = "down", nested, focus = true, st
     if (nested) return;
     const down = (e: MouseEvent) => {
       const el = e.target as Element;
-      if (!ref.current?.contains(el) && !el.closest?.('[aria-haspopup][aria-expanded="true"]') && !(!focus && prev?.contains(el))) shut.current();
+      if (
+        !ref.current?.contains(el) &&
+        !el.closest?.('[aria-haspopup][aria-expanded="true"]') &&
+        !(!focus && prev?.contains(el))
+      )
+        shut.current();
     };
     const blur = () => shut.current();
     document.addEventListener("mousedown", down, true);
@@ -63,14 +103,32 @@ export function Popover({ anchor, close, side = "down", nested, focus = true, st
     return () => (document.removeEventListener("mousedown", down, true), window.removeEventListener("blur", blur));
   }, []);
   return (
-    <div ref={ref} tabIndex={-1} className={`pop ${className}`} {...rest} onKeyDown={(e) => {
-      onKeyDown?.(e);
-      if (e.key === "Escape" && !e.defaultPrevented) (e.preventDefault(), e.stopPropagation(), shut.current());
-    }}>{children}</div>
+    <div
+      ref={ref}
+      tabIndex={-1}
+      className={`pop ${className}`}
+      {...rest}
+      onKeyDown={(e) => {
+        onKeyDown?.(e);
+        if (e.key === "Escape" && !e.defaultPrevented) (e.preventDefault(), e.stopPropagation(), shut.current());
+      }}
+    >
+      {children}
+    </div>
   );
 }
 
-export function Menu({ anchor, items, close, back }: { anchor: Anchor; items: MenuItems; close: () => void; back?: () => void }) {
+export function Menu({
+  anchor,
+  items,
+  close,
+  back,
+}: {
+  anchor: Anchor;
+  items: MenuItems;
+  close: () => void;
+  back?: () => void;
+}) {
   const rows = useRef<(HTMLDivElement | null)[]>([]);
   const [idx, setIdx] = useState(-1);
   const [open, setOpen] = useState<{ i: number; at: DOMRect } | null>(null);
@@ -90,7 +148,14 @@ export function Menu({ anchor, items, close, back }: { anchor: Anchor; items: Me
   // on mousedown, before the submenu's click.
   const portal = (x: ReactNode) => (globalThis.document && !back ? createPortal(x, document.body) : x);
   return portal(
-    <Popover anchor={anchor} close={back ?? close} side={back ? "right" : "down"} nested={!!back} role="menu" className="menu" onContextMenu={(e) => e.preventDefault()}
+    <Popover
+      anchor={anchor}
+      close={back ?? close}
+      side={back ? "right" : "down"}
+      nested={!!back}
+      role="menu"
+      className="menu"
+      onContextMenu={(e) => e.preventDefault()}
       onKeyDown={(e) => {
         e.stopPropagation();
         const k = e.key;
@@ -103,74 +168,197 @@ export function Menu({ anchor, items, close, back }: { anchor: Anchor; items: Me
         else if (k === "Escape") return; // the Popover's
         else if (k !== "Tab") return;
         e.preventDefault();
-      }}>
+      }}
+    >
       {items.map((it, i) =>
         it ? (
-          <div key={i} ref={(el) => void (rows.current[i] = el)} role={it.checked === undefined ? "menuitem" : "menuitemradio"} aria-checked={it.checked}
-            aria-disabled={it.disabled} aria-label={it.bare ? it.label : undefined} title={it.title ?? (it.bare ? it.label : undefined)} className={`mi${i === idx ? " on" : ""}${it.danger ? " danger" : ""}${it.disabled ? " off" : ""}`}
-            onMouseEnter={() => (setIdx(i), it.sub && !it.disabled ? openSub(i) : setOpen(null))} onClick={() => pick(i)}>
+          <div
+            key={i}
+            ref={(el) => void (rows.current[i] = el)}
+            role={it.checked === undefined ? "menuitem" : "menuitemradio"}
+            aria-checked={it.checked}
+            aria-disabled={it.disabled}
+            aria-label={it.bare ? it.label : undefined}
+            title={it.title ?? (it.bare ? it.label : undefined)}
+            className={`mi${i === idx ? " on" : ""}${it.danger ? " danger" : ""}${it.disabled ? " off" : ""}`}
+            onMouseEnter={() => (setIdx(i), it.sub && !it.disabled ? openSub(i) : setOpen(null))}
+            onClick={() => pick(i)}
+          >
             {radio && <span className="mi-check">{it.checked && <Icon name="check" />}</span>}
             {it.glyph}
-            {!it.bare && <span className="mi-label">{it.label}{it.hint && <span className="dim"> {it.hint}</span>}{it.note && <span className="mi-note">{it.note}</span>}</span>}
+            {!it.bare && (
+              <span className="mi-label">
+                {it.label}
+                {it.hint && <span className="dim"> {it.hint}</span>}
+                {it.note && <span className="mi-note">{it.note}</span>}
+              </span>
+            )}
             {it.kbd && <kbd>{it.kbd}</kbd>}
             {it.end && <span onClick={(e) => e.stopPropagation()}>{it.end}</span>}
-            {it.sub && <span className="dim"><Icon name="chevronRight" /></span>}
+            {it.sub && (
+              <span className="dim">
+                <Icon name="chevronRight" />
+              </span>
+            )}
           </div>
-        ) : <div key={i} className="mi-sep" role="separator" />,
+        ) : (
+          <div key={i} className="mi-sep" role="separator" />
+        ),
       )}
-      {open && <Menu anchor={open.at} items={items[open.i]!.sub!} close={close} back={() => (rows.current[open.i]?.parentElement?.focus(), setOpen(null))} />}
+      {open && (
+        <Menu
+          anchor={open.at}
+          items={items[open.i]!.sub!}
+          close={close}
+          back={() => (rows.current[open.i]?.parentElement?.focus(), setOpen(null))}
+        />
+      )}
     </Popover>,
   );
 }
 
 // A button that opens a dropdown menu; items are built when it opens. label: the name of an icon-only button (its tooltip too).
-export function MenuButton({ items, children, className, title, label, disabled }: { items: () => MenuItems; children: ReactNode; className?: string; title?: string; label?: string; disabled?: boolean }) {
+export function MenuButton({
+  items,
+  children,
+  className,
+  title,
+  label,
+  disabled,
+}: {
+  items: () => MenuItems;
+  children: ReactNode;
+  className?: string;
+  title?: string;
+  label?: string;
+  disabled?: boolean;
+}) {
   const [at, setAt] = useState<DOMRect | null>(null);
   return (
     <>
-      <button type="button" className={className} title={title ?? label} aria-label={label} disabled={disabled} aria-haspopup="menu" aria-expanded={!!at}
+      <button
+        type="button"
+        className={className}
+        title={title ?? label}
+        aria-label={label}
+        disabled={disabled}
+        aria-haspopup="menu"
+        aria-expanded={!!at}
         onMouseDown={(e) => e.preventDefault()} // focus stays put; the menu returns it there
-        onClick={(e) => setAt(at ? null : e.currentTarget.getBoundingClientRect())}>{children}</button>
+        onClick={(e) => setAt(at ? null : e.currentTarget.getBoundingClientRect())}
+      >
+        {children}
+      </button>
       {at && <Menu anchor={at} items={items()} close={() => setAt(null)} />}
     </>
   );
 }
 
-interface Choice<V extends string> { value: V; label: string; hint?: string; disabled?: boolean; title?: string }
+interface Choice<V extends string> {
+  value: V;
+  label: string;
+  hint?: string;
+  disabled?: boolean;
+  title?: string;
+}
 
 // Current value + ▾, picks from a radio menu. name: also a hidden form field.
-export function Chip<V extends string>({ value, options, onChange, prefix, name, title, warn }: { value: V; options: Choice<V>[]; onChange: (v: V) => void; prefix?: string; name?: string; title?: string; warn?: boolean }) {
+export function Chip<V extends string>({
+  value,
+  options,
+  onChange,
+  prefix,
+  name,
+  title,
+  warn,
+}: {
+  value: V;
+  options: Choice<V>[];
+  onChange: (v: V) => void;
+  prefix?: string;
+  name?: string;
+  title?: string;
+  warn?: boolean;
+}) {
   const label = options.find((o) => o.value === value)?.label ?? value;
   return (
     <>
       {name && <input type="hidden" name={name} value={value} />}
-      <MenuButton className={warn ? "chip warn" : "chip"} title={title} items={() => options.map((o) => ({ label: o.label, hint: o.hint, disabled: o.disabled, checked: o.value === value, act: () => onChange(o.value) }))}>
-        {prefix && <span className="dim">{prefix}</span>}{label}<Icon name="chevronDown" size={12} />
+      <MenuButton
+        className={warn ? "chip warn" : "chip"}
+        title={title}
+        items={() =>
+          options.map((o) => ({
+            label: o.label,
+            hint: o.hint,
+            disabled: o.disabled,
+            checked: o.value === value,
+            act: () => onChange(o.value),
+          }))
+        }
+      >
+        {prefix && <span className="dim">{prefix}</span>}
+        {label}
+        <Icon name="chevronDown" size={12} />
       </MenuButton>
     </>
   );
 }
 
 // Two or three exclusive options as joined buttons.
-export function Seg<V extends string>({ value, options, onChange, name, label }: { value: V; options: Choice<V>[]; onChange: (v: V) => void; name?: string; label?: string }) {
+export function Seg<V extends string>({
+  value,
+  options,
+  onChange,
+  name,
+  label,
+}: {
+  value: V;
+  options: Choice<V>[];
+  onChange: (v: V) => void;
+  name?: string;
+  label?: string;
+}) {
   return (
     <span className="seg" role="radiogroup" data-name={name} aria-label={label}>
       {options.map((o) => (
-        <button key={o.value} type="button" role="radio" aria-checked={o.value === value} className={o.value === value ? "on" : ""} disabled={o.disabled} title={o.title}
-          onClick={() => onChange(o.value)}>{o.label}</button>
+        <button
+          key={o.value}
+          type="button"
+          role="radio"
+          aria-checked={o.value === value}
+          className={o.value === value ? "on" : ""}
+          disabled={o.disabled}
+          title={o.title}
+          onClick={() => onChange(o.value)}
+        >
+          {o.label}
+        </button>
       ))}
     </span>
   );
 }
 
 // disabled: shown greyed, never picked. extra: a control at the row's end (its clicks stay its own).
-export interface PickItem { id: string; label: string; group?: string; hint?: string; kbd?: string; badge?: string; glyph?: ReactNode; cls?: string; keywords?: string; disabled?: boolean; extra?: ReactNode }
+export interface PickItem {
+  id: string;
+  label: string;
+  group?: string;
+  hint?: string;
+  kbd?: string;
+  badge?: string;
+  glyph?: ReactNode;
+  cls?: string;
+  keywords?: string;
+  disabled?: boolean;
+  extra?: ReactNode;
+}
 
 // Matched characters of s (the fuzzy() subsequence, first fit) in bold.
 function hl(s: string, q: string): ReactNode {
   if (!q) return s;
   let j = 0;
-  return [...s].map((ch, i) => (j < q.length && ch.toLowerCase() === q[j] ? (j++, <b key={i}>{ch}</b>) : ch));
+  return [...s].map((ch, i) => (j < q.length && ch.toLowerCase() === q[j] ? (j++, (<b key={i}>{ch}</b>)) : ch));
 }
 
 // A label starting with q first, then one with a word starting with it, then containing it, then the fuzzy rest. Groups
@@ -181,15 +369,31 @@ const rank = (label: string, q: string) => {
 };
 export function ranked<T extends PickItem>(xs: T[], q: string): T[] {
   if (!q) return xs;
-  const r = new Map(xs.map((x) => [x, rank(x.label, q)])), best = new Map<string | undefined, number>(), first = new Map<string | undefined, number>();
-  xs.forEach((x, i) => (best.set(x.group, Math.min(best.get(x.group) ?? 3, r.get(x)!)), first.has(x.group) || first.set(x.group, i)));
+  const r = new Map(xs.map((x) => [x, rank(x.label, q)])),
+    best = new Map<string | undefined, number>(),
+    first = new Map<string | undefined, number>();
+  xs.forEach(
+    (x, i) => (
+      best.set(x.group, Math.min(best.get(x.group) ?? 3, r.get(x)!)),
+      first.has(x.group) || first.set(x.group, i)
+    ),
+  );
   const key = (x: T) => [best.get(x.group)!, first.get(x.group)!, r.get(x)!];
   return xs.toSorted((a, b) => key(a).reduce((d, v, i) => d || v - key(b)[i]!, 0));
 }
 
 // Input + list filtered with fuzzy() on filter (default: the input), in item order with group headings.
 // onKey runs first and may preventDefault to take the key.
-export function PickList<T extends PickItem>({ items, q, setQ, filter = q, onPick, onKey, placeholder, empty }: {
+export function PickList<T extends PickItem>({
+  items,
+  q,
+  setQ,
+  filter = q,
+  onPick,
+  onKey,
+  placeholder,
+  empty,
+}: {
   items: T[];
   q: string;
   setQ: (q: string) => void;
@@ -202,14 +406,25 @@ export function PickList<T extends PickItem>({ items, q, setQ, filter = q, onPic
   const [idx, setIdx] = useState(0);
   const list = useRef<HTMLDivElement>(null);
   const f = filter.toLowerCase();
-  const shown = ranked(items.filter((x) => fuzzy(f, `${x.label} ${x.keywords ?? ""}`)), f);
+  const shown = ranked(
+    items.filter((x) => fuzzy(f, `${x.label} ${x.keywords ?? ""}`)),
+    f,
+  );
   const i = Math.max(0, Math.min(idx, shown.length - 1));
   const sel = shown[i];
   useEffect(() => setIdx(0), [f, items.length]);
   useLayoutEffect(() => void list.current?.querySelector(".sel")?.scrollIntoView({ block: "nearest" }), [i, f]);
   return (
     <div className="pick">
-      <input autoFocus value={q} placeholder={placeholder} spellCheck={false} autoComplete="off" role="combobox" aria-expanded aria-controls="pick-list"
+      <input
+        autoFocus
+        value={q}
+        placeholder={placeholder}
+        spellCheck={false}
+        autoComplete="off"
+        role="combobox"
+        aria-expanded
+        aria-controls="pick-list"
         onChange={(e) => setQ(e.target.value)}
         onKeyDown={(e) => {
           onKey?.(e, sel);
@@ -221,14 +436,25 @@ export function PickList<T extends PickItem>({ items, q, setQ, filter = q, onPic
             e.preventDefault();
             onPick(sel);
           }
-        }} />
+        }}
+      />
       <div className="pick-list" id="pick-list" role="listbox" ref={list}>
         {shown.map((x, n) => (
           <Fragment key={x.id}>
             {x.group && x.group !== shown[n - 1]?.group && <div className="pick-group">{x.group}</div>}
-            <div role="option" aria-selected={n === i} aria-disabled={x.disabled} className={`row ${x.cls ?? ""}${x.disabled ? " off" : ""}${n === i ? " sel" : ""}`} onMouseMove={() => n !== i && setIdx(n)} onClick={() => !x.disabled && onPick(x)}>
+            <div
+              role="option"
+              aria-selected={n === i}
+              aria-disabled={x.disabled}
+              className={`row ${x.cls ?? ""}${x.disabled ? " off" : ""}${n === i ? " sel" : ""}`}
+              onMouseMove={() => n !== i && setIdx(n)}
+              onClick={() => !x.disabled && onPick(x)}
+            >
               {x.glyph !== undefined && <span className="glyph">{x.glyph}</span>}
-              <span className="name">{hl(x.label, f)}{x.hint && <span className="dim small"> {x.hint}</span>}</span>
+              <span className="name">
+                {hl(x.label, f)}
+                {x.hint && <span className="dim small"> {x.hint}</span>}
+              </span>
               {x.badge && <span className="badge">{x.badge}</span>}
               {x.kbd && <kbd>{x.kbd}</kbd>}
               {x.extra}

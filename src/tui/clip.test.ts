@@ -13,9 +13,17 @@ test("a pasted path to an image file: plain, quoted, escaped or file://; anythin
   const d = await mkdtemp(join(tmpdir(), "dd-clip-"));
   dirs.push(d);
   const p = join(d, "my shot.png");
-  await writeFile(p, Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64"));
-  for (const s of [p, ` '${p}' `, `"${p}"`, p.replace(" ", "\\ "), `file://${encodeURI(p)}`]) expect(imagePaths(s)).toEqual([p]);
-  for (const s of ["hello", join(d, "none.png"), `${p} ${p}`, `${p}\nmore`, "my shot.png", d, `'${p}`]) expect(imagePaths(s)).toBeNull();
+  await writeFile(
+    p,
+    Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+      "base64",
+    ),
+  );
+  for (const s of [p, ` '${p}' `, `"${p}"`, p.replace(" ", "\\ "), `file://${encodeURI(p)}`])
+    expect(imagePaths(s)).toEqual([p]);
+  for (const s of ["hello", join(d, "none.png"), `${p} ${p}`, `${p}\nmore`, "my shot.png", d, `'${p}`])
+    expect(imagePaths(s)).toBeNull();
   // several dragged files: every word an image, or it is text
   const q = join(d, "b.png");
   await writeFile(q, "x");

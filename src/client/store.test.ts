@@ -2,7 +2,42 @@ import { expect, jest, test } from "bun:test";
 import { setLang } from "../i18n/index.ts";
 import type { AgentEvent, Project, Session, SessionEvent, SessionStatus, Workspace } from "../protocol.ts";
 import type { TicketList } from "../tickets.ts";
-import { ago, changed, checkTitle, withChecks, loadPrs, loadTickets, connect, dismiss, notify, lastActive, ctxLevel, find, hitPath, wsLabel, flushSeen, ctxPct, hasOlder, isUnread, lastLines, loadOlder, markOf, marksOf, pinned, runningTasks, see, select, shownDir, span, state, subscribe, taskList, ticketOf, tokens, type SeenStore } from "./store.ts";
+import {
+  ago,
+  changed,
+  checkTitle,
+  withChecks,
+  loadPrs,
+  loadTickets,
+  connect,
+  dismiss,
+  notify,
+  lastActive,
+  ctxLevel,
+  find,
+  hitPath,
+  wsLabel,
+  flushSeen,
+  ctxPct,
+  hasOlder,
+  isUnread,
+  lastLines,
+  loadOlder,
+  markOf,
+  marksOf,
+  pinned,
+  runningTasks,
+  see,
+  select,
+  shownDir,
+  span,
+  state,
+  subscribe,
+  taskList,
+  ticketOf,
+  tokens,
+  type SeenStore,
+} from "./store.ts";
 import type { Client, ClientUpdate, HostState } from "./types.ts";
 
 test("context ring: warn from 80%, err from 95%; percent capped at 100", () => {
@@ -13,14 +48,27 @@ test("context ring: warn from 80%, err from 95%; percent capped at 100", () => {
 
 test("token counts and durations read short", () => {
   expect([999, 693_000, 1_000_000, 1_050_000].map(tokens)).toEqual(["999", "693k", "1M", "1.1M"]);
-  expect([0, 37 * 60e3, 226 * 60e3, 180 * 60e3, (2 * 24 + 4) * 3600e3, -5].map(span)).toEqual(["0m", "37m", "3h46m", "3h", "2d4h", "0m"]);
+  expect([0, 37 * 60e3, 226 * 60e3, 180 * 60e3, (2 * 24 + 4) * 3600e3, -5].map(span)).toEqual([
+    "0m",
+    "37m",
+    "3h46m",
+    "3h",
+    "2d4h",
+    "0m",
+  ]);
   setLang("ru");
   expect(span(226 * 60e3)).toBe("3ч46м");
   setLang("en");
 });
 
 test("background tasks: running count (none from older hostds), running listed first, output's last lines", () => {
-  const task = (id: string, status: "running" | "completed", startedAt: number) => ({ id, kind: "bash" as const, description: id, status, startedAt });
+  const task = (id: string, status: "running" | "completed", startedAt: number) => ({
+    id,
+    kind: "bash" as const,
+    description: id,
+    status,
+    startedAt,
+  });
   const s = { tasks: [task("a", "completed", 3), task("b", "running", 1), task("c", "running", 2)] } as Session;
   expect(runningTasks(s)).toBe(2);
   expect(runningTasks({} as Session)).toBe(0);
@@ -29,12 +77,16 @@ test("background tasks: running count (none from older hostds), running listed f
 });
 
 test("chat marks: input over working over error over bg over unread; aggregates take the most urgent, count unread and waiting", () => {
-  expect((["needs-approval", "working", "error", "idle", "released"] as SessionStatus[]).map((s) => markOf(s, true))).toEqual(["input", "working", "error", "unread", "unread"]);
+  expect(
+    (["needs-approval", "working", "error", "idle", "released"] as SessionStatus[]).map((s) => markOf(s, true)),
+  ).toEqual(["input", "working", "error", "unread", "unread"]);
   expect(markOf("idle", true, true)).toBe("bg"); // background tasks still run: in process, not just unread
   expect(markOf("working", true, true)).toBe("working");
   expect(markOf("idle", false)).toBeUndefined();
   expect(marksOf("nohost", [])).toEqual({ mark: undefined, unread: 0, waiting: 0 });
-  const ss = (["idle", "working", "needs-approval", "needs-approval"] as SessionStatus[]).map((status, i) => ({ id: `m${i}`, status }) as Session);
+  const ss = (["idle", "working", "needs-approval", "needs-approval"] as SessionStatus[]).map(
+    (status, i) => ({ id: `m${i}`, status }) as Session,
+  );
   expect(marksOf("nohost", ss)).toEqual({ mark: "input", unread: 0, waiting: 2 });
 });
 
@@ -46,18 +98,28 @@ function fake(host: string, logs: Record<string, AgentEvent[]>) {
   const client = {
     hosts: () => [{ name: host, connected: true, projects: [], workspaces: [], sessions }],
     on: (fn: (u: ClientUpdate) => void) => (fns.add(fn), () => void fns.delete(fn)),
-    call: async (_h: string, _m: string, p: { session: string }) => logs[p.session]!.map((e, i) => ev(p.session, e, i + 1)),
+    call: async (_h: string, _m: string, p: { session: string }) =>
+      logs[p.session]!.map((e, i) => ev(p.session, e, i + 1)),
   } as unknown as Client;
-  const emit = (session: string, e: AgentEvent, seq: number) => fns.forEach((fn) => fn({ type: "event", host, event: ev(session, e, seq) }));
+  const emit = (session: string, e: AgentEvent, seq: number) =>
+    fns.forEach((fn) => fn({ type: "event", host, event: ev(session, e, seq) }));
   // A chat made after the host first connected (another client's, say), and the hosts update announcing it.
-  const add = (id: string, log: AgentEvent[]) => ((logs[id] = log), sessions.push({ id, status: "idle", workspace: { id: "w" } } as Session), fns.forEach((fn) => fn({ type: "hosts" })));
+  const add = (id: string, log: AgentEvent[]) => (
+    (logs[id] = log),
+    sessions.push({ id, status: "idle", workspace: { id: "w" } } as Session),
+    fns.forEach((fn) => fn({ type: "hosts" }))
+  );
   return { client, emit, add };
 }
 const store = (saved?: Record<string, number>) => {
   const saves: Record<string, number>[] = [];
   return { saves, s: { load: () => saved, save: (o) => saves.push(o) } satisfies SeenStore as SeenStore };
 };
-const reply: AgentEvent[] = [{ type: "user", text: "hi" }, { type: "assistant_text", text: "hello" }, { type: "turn_end", turn: 1 }];
+const reply: AgentEvent[] = [
+  { type: "user", text: "hi" },
+  { type: "assistant_text", text: "hello" },
+  { type: "turn_end", turn: 1 },
+];
 
 test("seen seqs: a first run counts old replies as seen; new replies are unread until viewed, the user's own messages never", async () => {
   const { client, emit, add } = fake("h", { a: reply, b: reply, c: [] });
@@ -91,11 +153,25 @@ test("seen seqs: saved ones load; a chat missing from a saved store is unread", 
 
 test("finder: exact, then prefix (also of a word), substring, fuzzy; ties by last activity; label falls back to name", () => {
   const p = { id: "p1", name: "duckdock" } as Project;
-  const ws = (id: string, o: Partial<Workspace> = {}) => ({ id, projectId: "p1", name: id, branch: `duckdock/${id}`, ...o }) as Workspace;
-  const wa = ws("e441d159", { label: "Login redirect" }), wb = ws("25436d0c"), wc = ws("feature", { branch: "fix/login" });
-  const chat = (id: string, title: string, workspace: Workspace, createdAt: number) => ({ id, title, workspace, createdAt, status: "idle" }) as Session;
-  const h = { name: "local", connected: true, projects: [p], workspaces: [wa, wb, wc], sessions: [
-    chat("a0bf", "Fix the login loop", wa, 1), chat("b1", "logs", wb, 3), chat("d3", "login", wb, 0), chat("c2", "blog post", wc, 2)] } as HostState;
+  const ws = (id: string, o: Partial<Workspace> = {}) =>
+    ({ id, projectId: "p1", name: id, branch: `duckdock/${id}`, ...o }) as Workspace;
+  const wa = ws("e441d159", { label: "Login redirect" }),
+    wb = ws("25436d0c"),
+    wc = ws("feature", { branch: "fix/login" });
+  const chat = (id: string, title: string, workspace: Workspace, createdAt: number) =>
+    ({ id, title, workspace, createdAt, status: "idle" }) as Session;
+  const h = {
+    name: "local",
+    connected: true,
+    projects: [p],
+    workspaces: [wa, wb, wc],
+    sessions: [
+      chat("a0bf", "Fix the login loop", wa, 1),
+      chat("b1", "logs", wb, 3),
+      chat("d3", "login", wb, 0),
+      chat("c2", "blog post", wc, 2),
+    ],
+  } as HostState;
   const ids = (q: string) => find(q, [h]).map((x) => x.session?.id ?? `w:${x.ws.id}`);
   expect([wsLabel(wa), wsLabel(wb)]).toEqual(["Login redirect", "25436d0c"]);
   expect(ids("")).toEqual(["w:25436d0c", "b1", "w:feature", "c2", "w:e441d159", "a0bf", "d3"]); // by activity
@@ -103,12 +179,28 @@ test("finder: exact, then prefix (also of a word), substring, fuzzy; ties by las
   expect(ids("edirect")).toEqual(["w:e441d159", "a0bf"]); // substring
   expect(ids("logs")).toEqual(["b1", "c2"]); // exact, then fuzzy (b-log p-o-s-t)
   expect(ids("zzz")).toEqual([]);
-  const waiting = { ...h, sessions: h.sessions.map((x) => (x.id === "d3" ? { ...x, status: "needs-approval" as const } : x)) };
+  const waiting = {
+    ...h,
+    sessions: h.sessions.map((x) => (x.id === "d3" ? { ...x, status: "needs-approval" as const } : x)),
+  };
   state.events.set("local/a0bf", [{ type: "assistant_text", text: "hi", session: "a0bf", seq: 1, ts: 0 }]); // unread
-  expect(find("", [waiting]).map((x) => x.session?.id ?? `w:${x.ws.id}`)).toEqual(["w:25436d0c", "d3", "w:e441d159", "a0bf", "b1", "w:feature", "c2"]);
+  expect(find("", [waiting]).map((x) => x.session?.id ?? `w:${x.ws.id}`)).toEqual([
+    "w:25436d0c",
+    "d3",
+    "w:e441d159",
+    "a0bf",
+    "b1",
+    "w:feature",
+    "c2",
+  ]);
   expect(find("login", [waiting])[0]!.session?.id).toBe("d3");
-  expect(find("25436d0c", [{ ...waiting, sessions: waiting.sessions.map((x) => (x.id === "d3" ? { ...x, title: "25436d0c" } : x)) }]).map((x) => x.session?.id ?? `w:${x.ws.id}`)
-    .slice(0, 2)).toEqual(["d3", "w:25436d0c"]); // a waiting chat before its same-named workspace
+  expect(
+    find("25436d0c", [
+      { ...waiting, sessions: waiting.sessions.map((x) => (x.id === "d3" ? { ...x, title: "25436d0c" } : x)) },
+    ])
+      .map((x) => x.session?.id ?? `w:${x.ws.id}`)
+      .slice(0, 2),
+  ).toEqual(["d3", "w:25436d0c"]); // a waiting chat before its same-named workspace
   state.events.delete("local/a0bf");
   expect(find("25436", [h]).map((x) => x.key)).toEqual(["local/25436d0c", "local/b1", "local/d3"]); // a workspace by its id
   expect(hitPath(find("a0bf", [h])[0]!)).toBe("duckdock › Login redirect › Fix the login loop");
@@ -117,7 +209,12 @@ test("finder: exact, then prefix (also of a word), substring, fuzzy; ties by las
 });
 
 test("activity: a chat's last send or turn end, not events mid-turn; else its creation", async () => {
-  const { client, emit } = fake("act", { a: [{ type: "user", text: "go" }, { type: "assistant_text", text: "…" }] });
+  const { client, emit } = fake("act", {
+    a: [
+      { type: "user", text: "go" },
+      { type: "assistant_text", text: "…" },
+    ],
+  });
   expect(lastActive("act", { id: "a", createdAt: 5 } as Session)).toBe(5);
   connect(client);
   await Bun.sleep(10);
@@ -129,16 +226,31 @@ test("activity: a chat's last send or turn end, not events mid-turn; else its cr
 });
 
 test("a live turn_end in a git project lists its PRs fresh (an agent may have merged one); none elsewhere", async () => {
-  const fns = new Set<(u: ClientUpdate) => void>(), asked: unknown[] = [];
-  const s = (id: string, projectId: string) => ({ id, status: "idle", workspace: { id: `w${id}`, projectId } }) as Session;
+  const fns = new Set<(u: ClientUpdate) => void>(),
+    asked: unknown[] = [];
+  const s = (id: string, projectId: string) =>
+    ({ id, status: "idle", workspace: { id: `w${id}`, projectId } }) as Session;
   const client = {
-    hosts: () => [{ name: "pr", connected: true, projects: [{ id: "g", git: true }, { id: "n", git: false }], workspaces: [], sessions: [s("a", "g"), s("b", "n")] }],
+    hosts: () => [
+      {
+        name: "pr",
+        connected: true,
+        projects: [
+          { id: "g", git: true },
+          { id: "n", git: false },
+        ],
+        workspaces: [],
+        sessions: [s("a", "g"), s("b", "n")],
+      },
+    ],
     on: (fn: (u: ClientUpdate) => void) => (fns.add(fn), () => void fns.delete(fn)),
-    call: async (_h: string, m: string, p: unknown) => (m === "pr.list" ? (asked.push(p), { prs: [], fetchedAt: 0 }) : []),
+    call: async (_h: string, m: string, p: unknown) =>
+      m === "pr.list" ? (asked.push(p), { prs: [], fetchedAt: 0 }) : [],
   } as unknown as Client;
   connect(client);
   await Bun.sleep(10);
-  const emit = (session: string, e: AgentEvent) => fns.forEach((fn) => fn({ type: "event", host: "pr", event: { ...e, session, seq: 1, ts: 1 } as SessionEvent }));
+  const emit = (session: string, e: AgentEvent) =>
+    fns.forEach((fn) => fn({ type: "event", host: "pr", event: { ...e, session, seq: 1, ts: 1 } as SessionEvent }));
   emit("a", { type: "assistant_text", text: "merged" });
   emit("b", { type: "turn_end", turn: 1 });
   expect(asked).toEqual([]);
@@ -153,10 +265,21 @@ test("ages read in one unit", () => {
 // A host with one long chat; session.events honours since/limit/before like hostd.
 function long(host: string, n: number) {
   const fns = new Set<(u: ClientUpdate) => void>();
-  const all = Array.from({ length: n }, (_, i) => ({ type: "assistant_text", text: `#${i + 1}`, session: "l", seq: i + 1, ts: i }) as SessionEvent);
+  const all = Array.from(
+    { length: n },
+    (_, i) => ({ type: "assistant_text", text: `#${i + 1}`, session: "l", seq: i + 1, ts: i }) as SessionEvent,
+  );
   const calls: unknown[] = [];
   const client = {
-    hosts: () => [{ name: host, connected: true, projects: [], workspaces: [], sessions: [{ id: "l", status: "idle", workspace: { id: "w" } } as Session] }],
+    hosts: () => [
+      {
+        name: host,
+        connected: true,
+        projects: [],
+        workspaces: [],
+        sessions: [{ id: "l", status: "idle", workspace: { id: "w" } } as Session],
+      },
+    ],
     on: (fn: (u: ClientUpdate) => void) => (fns.add(fn), () => void fns.delete(fn)),
     call: async (_h: string, _m: string, p: { since: number; limit?: number; before?: number }) => {
       calls.push(p);
@@ -164,7 +287,14 @@ function long(host: string, n: number) {
       return p.limit ? evs.slice(-p.limit) : evs;
     },
   } as unknown as Client;
-  const emit = (seq: number, e: Partial<SessionEvent> = {}) => fns.forEach((fn) => fn({ type: "event", host, event: { type: "assistant_text", text: "live", session: "l", seq, ts: seq, ...e } as SessionEvent }));
+  const emit = (seq: number, e: Partial<SessionEvent> = {}) =>
+    fns.forEach((fn) =>
+      fn({
+        type: "event",
+        host,
+        event: { type: "assistant_text", text: "live", session: "l", seq, ts: seq, ...e } as SessionEvent,
+      }),
+    );
   return { client, emit, calls };
 }
 
@@ -193,7 +323,8 @@ test("a chat pinned at its bottom keeps a bounded tail as events come; scrolled 
   const { client, emit } = long("pin", 1000);
   connect(client);
   await Bun.sleep(10);
-  const k = "pin/l", seqs = () => state.events.get(k)!.map((e) => e.seq);
+  const k = "pin/l",
+    seqs = () => state.events.get(k)!.map((e) => e.seq);
   for (let i = 0; i < 3; i++) await loadOlder(k);
   expect(seqs().length).toBe(1000);
   pinned(k, true);
@@ -214,9 +345,11 @@ test("an older page that comes back after a trim is dropped, not merged with a g
   const { client, emit } = long("gap", 1000);
   connect(client);
   await Bun.sleep(10);
-  const k = "gap/l", seqs = () => state.events.get(k)!.map((e) => e.seq);
+  const k = "gap/l",
+    seqs = () => state.events.get(k)!.map((e) => e.seq);
   await loadOlder(k); // 401..1000
-  const { promise: gate, resolve } = Promise.withResolvers<void>(), call = client.call;
+  const { promise: gate, resolve } = Promise.withResolvers<void>(),
+    call = client.call;
   client.call = (async (...a: Parameters<typeof call>) => (await gate, call(...a))) as typeof call;
   const p = loadOlder(k);
   pinned(k, true);
@@ -231,12 +364,18 @@ test("live events: appended in seq order without duplicates, a new array per cha
   const { client, emit } = long("ord", 3);
   connect(client);
   await Bun.sleep(10);
-  const k = "ord/l", before = state.events.get(k);
+  const k = "ord/l",
+    before = state.events.get(k);
   for (const seq of [6, 4, 5, 4, 2, 7]) emit(seq);
   expect(state.events.get(k)!.map((e) => e.seq)).toEqual([1, 2, 3, 4, 5, 6, 7]);
   expect(state.events.get(k)).not.toBe(before);
   expect(before!.length).toBe(3); // what a render memoized on is never mutated
-  emit(8, { type: "tool_result", id: "t", isError: false, output: "a".repeat(100_000) + "END" } as Partial<SessionEvent>);
+  emit(8, {
+    type: "tool_result",
+    id: "t",
+    isError: false,
+    output: "a".repeat(100_000) + "END",
+  } as Partial<SessionEvent>);
   const out = (state.events.get(k)!.at(-1) as Extract<SessionEvent, { type: "tool_result" }>).output;
   expect(out.length).toBeLessThan(64_100);
   expect(out).toStartWith("aaa");
@@ -262,7 +401,11 @@ test("notices: levels, errors stay until dismissed, info and ok expire after 6 s
     notify("copied", "ok");
     notify("archived");
     notify("");
-    expect(state.notices.map(({ text, level, count }) => [text, level, count])).toEqual([["push failed", "error", 2], ["copied", "ok", 1], ["archived", "info", 1]]);
+    expect(state.notices.map(({ text, level, count }) => [text, level, count])).toEqual([
+      ["push failed", "error", 2],
+      ["copied", "ok", 1],
+      ["archived", "info", 1],
+    ]);
     jest.advanceTimersByTime(6100);
     expect(state.notices.map((n) => n.text)).toEqual(["push failed"]);
     dismiss(e);
@@ -279,7 +422,12 @@ test("notices: levels, errors stay until dismissed, info and ok expire after 6 s
 test("notices: serve down is one standing notice, gone when it is back", async () => {
   let online = true;
   const fns = new Set<(u: ClientUpdate) => void>();
-  const client = { hosts: () => [], on: (fn: (u: ClientUpdate) => void) => (fns.add(fn), () => void fns.delete(fn)), call: async () => [], connected: () => online } as unknown as Client;
+  const client = {
+    hosts: () => [],
+    on: (fn: (u: ClientUpdate) => void) => (fns.add(fn), () => void fns.delete(fn)),
+    call: async () => [],
+    connected: () => online,
+  } as unknown as Client;
   const hosts = () => fns.forEach((fn) => fn({ type: "hosts" }));
   state.notices = [];
   connect(client);
@@ -297,7 +445,9 @@ test("notices: serve down is one standing notice, gone when it is back", async (
   state.notices = [];
   online = false;
   hosts();
-  fns.forEach((fn) => fn({ type: "notice", host: "", workspace: "", text: "✕ another duckdock window is connected to serve" }));
+  fns.forEach((fn) =>
+    fn({ type: "notice", host: "", workspace: "", text: "✕ another duckdock window is connected to serve" }),
+  );
   expect(state.notices.map((n) => n.text)).toEqual(["another duckdock window is connected to serve"]); // replaces "reconnecting"
   online = true;
   hosts();
@@ -319,8 +469,12 @@ test("seen: selecting a chat does not mark it seen; see() does, and follows that
   expect(["sh/a", "sh/b"].map(isUnread)).toEqual([true, true]);
 });
 
-test("shownDir: dot-dirs only for a \".\" tail, dot-named git repos always", () => {
-  const dirs = [{ name: "app", git: true }, { name: ".cache", git: false }, { name: ".github", git: true }];
+test('shownDir: dot-dirs only for a "." tail, dot-named git repos always', () => {
+  const dirs = [
+    { name: "app", git: true },
+    { name: ".cache", git: false },
+    { name: ".github", git: true },
+  ];
   expect(dirs.filter((d) => shownDir("", d)).map((d) => d.name)).toEqual(["app", ".github"]);
   expect(dirs.filter((d) => shownDir(".c", d)).map((d) => d.name)).toEqual(["app", ".cache", ".github"]);
 });
@@ -361,9 +515,20 @@ test("ticketOf: the listed ticket, else the key alone when a listed ticket has i
 
 test("a host's drop time: set when it goes down after being up, kept while down, cleared on reconnect; none if never up", async () => {
   const fns = new Set<(u: ClientUpdate) => void>();
-  const hs = [{ name: "up", connected: true }, { name: "never", connected: false }].map((h) => ({ ...h, projects: [], workspaces: [], sessions: [] })) as HostState[];
-  connect({ hosts: () => hs, on: (fn: (u: ClientUpdate) => void) => (fns.add(fn), () => void fns.delete(fn)), call: async () => [] } as unknown as Client);
-  const hosts = (set?: boolean) => (set !== undefined && (hs[0]!.connected = set), fns.forEach((fn) => fn({ type: "hosts" })), state.hosts.map((h) => h.downSince));
+  const hs = [
+    { name: "up", connected: true },
+    { name: "never", connected: false },
+  ].map((h) => ({ ...h, projects: [], workspaces: [], sessions: [] })) as HostState[];
+  connect({
+    hosts: () => hs,
+    on: (fn: (u: ClientUpdate) => void) => (fns.add(fn), () => void fns.delete(fn)),
+    call: async () => [],
+  } as unknown as Client);
+  const hosts = (set?: boolean) => (
+    set !== undefined && (hs[0]!.connected = set),
+    fns.forEach((fn) => fn({ type: "hosts" })),
+    state.hosts.map((h) => h.downSince)
+  );
   jest.setSystemTime(new Date(1000));
   expect(hosts(false)).toEqual([1000, undefined]);
   jest.setSystemTime(new Date(5000));
@@ -374,7 +539,12 @@ test("a host's drop time: set when it goes down after being up, kept while down,
 
 test("withChecks: a chat's checkers right after it, in their order; an orphan checker keeps its place; checkTitle cuts the checked title", () => {
   const S = (id: string, x: Partial<Session> = {}) => ({ id, title: id, ...x }) as Session;
-  const a = S("a", { title: "fix it" }), r1 = S("r1", { reviewOf: "a", title: "review r1: fix it" }), b = S("b"), i = S("i", { inspectOf: "b" }), o = S("o", { reviewOf: "gone" }), r2 = S("r2", { reviewOf: "a" });
+  const a = S("a", { title: "fix it" }),
+    r1 = S("r1", { reviewOf: "a", title: "review r1: fix it" }),
+    b = S("b"),
+    i = S("i", { inspectOf: "b" }),
+    o = S("o", { reviewOf: "gone" }),
+    r2 = S("r2", { reviewOf: "a" });
   expect(withChecks([r1, b, o, a, i, r2], (x) => x).map((x) => x.id)).toEqual(["b", "i", "o", "a", "r1", "r2"]);
   expect(checkTitle(r1, a)).toBe("review r1");
   expect(checkTitle(r1)).toBe("review r1: fix it");

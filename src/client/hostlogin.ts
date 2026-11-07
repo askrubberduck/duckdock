@@ -5,7 +5,16 @@
 // callback both see the host. Used by serve (the app's login tab, local logins too: no tunnel) and the TUI
 // (interactive with stdout piped).
 import type { Subprocess } from "bun";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readlinkSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { z } from "zod";
@@ -20,7 +29,8 @@ const OSC = "\x1b]1337;Duckdock";
 const OPENERS = ["open", "xdg-open", "sensible-browser", "x-www-browser", "www-browser"];
 // The host's ~/.duckdock/login.log, private (0600, its dir 0700 when made here) and cut to its last 200 lines. A
 // ~/.duckdock that can't be used costs the log, never the login: every write is silenced.
-const TRIM = '{ L=$HOME/.duckdock/login.log; (umask 077; tail -n 200 "$L" > "$L.$$"); mv -f "$L.$$" "$L"; chmod 600 "$L"; } 2>/dev/null';
+const TRIM =
+  '{ L=$HOME/.duckdock/login.log; (umask 077; tail -n 200 "$L" > "$L.$$"); mv -f "$L.$$" "$L"; chmod 600 "$L"; } 2>/dev/null';
 const LOG = (line: string) => `echo "$(date +%FT%T) ${line}" 2>/dev/null >> "$L"`;
 // Each opener (and $BROWSER): its last argument is the URL (macOS `open` may get flags first). It writes the OSC to
 // the login's terminal by path (not /dev/tty: an opener spawned detached, claude's, has no controlling one). Where
@@ -36,7 +46,11 @@ L=$HOME/.duckdock/login.log; ${LOG("shim ${0##*/} via=$how tty=$t${e:+ error=$e}
 `;
 // As a printf format, so the remote command line has no newline or "!": a csh login shell rejects the one and
 // expands the other. %s: the terminal's path.
-const SHIM = SHIM_SH.replaceAll("\\", "\\\\").replaceAll("%", "%%").replaceAll("\n", "\\n").replaceAll("!", "\\041").replace("@TTY@", "%s");
+const SHIM = SHIM_SH.replaceAll("\\", "\\\\")
+  .replaceAll("%", "%%")
+  .replaceAll("\n", "\\n")
+  .replaceAll("!", "\\041")
+  .replace("@TTY@", "%s");
 // $1 the shim, then the login argv (maybe behind `env VAR=value`). Nothing is installed on the host: the shims live in a temp dir for the login's
 // lifetime. An agent given by path gets its dir in PATH (withDir's job), after the shims: /usr/bin has xdg-open.
 // Done on exit lets the client close the browser, whose open connections would keep ssh -D from exiting.
@@ -97,16 +111,25 @@ export type Browser = { id: string; name: string; exe: string };
 export function findBrowsers(platform = process.platform, home = homedir(), env = process.env): Browser[] {
   if (platform !== "darwin" && !env.DISPLAY && !env.WAYLAND_DISPLAY) return [];
   return BROWSERS.flatMap(([id, name, cmds]) => {
-    const exe = platform === "darwin"
-      ? ["/Applications", join(home, "Applications")].map((d) => join(d, `${name}.app/Contents/MacOS/${name}`)).find((p) => existsSync(p))
-      : cmds.map((n) => Bun.which(n, { PATH: env.PATH ?? "" })).find(Boolean); // Bun resolves against its startup PATH otherwise (serve/env.ts)
+    const exe =
+      platform === "darwin"
+        ? ["/Applications", join(home, "Applications")]
+            .map((d) => join(d, `${name}.app/Contents/MacOS/${name}`))
+            .find((p) => existsSync(p))
+        : cmds.map((n) => Bun.which(n, { PATH: env.PATH ?? "" })).find(Boolean); // Bun resolves against its startup PATH otherwise (serve/env.ts)
     return exe ? [{ id, name, exe }] : [];
   });
 }
 export type HostBrowser = Browser & { profile: BrowserProfile };
 // The one Settings › General picked (prefs.json, shared with the TUI), else the first found; with its profile kind.
-export function findBrowser(platform = process.platform, home = homedir(), env = process.env, want = readHostBrowser()): HostBrowser | null {
-  const all = findBrowsers(platform, home, env), b = all.find((x) => x.id === want.browser) ?? all[0];
+export function findBrowser(
+  platform = process.platform,
+  home = homedir(),
+  env = process.env,
+  want = readHostBrowser(),
+): HostBrowser | null {
+  const all = findBrowsers(platform, home, env),
+    b = all.find((x) => x.id === want.browser) ?? all[0];
   return b ? { ...b, profile: want.profile } : null;
 }
 
@@ -120,8 +143,16 @@ export function findBrowser(platform = process.platform, home = homedir(), env =
 // ~/.duckdock/browser/<id>/h-<host, URI-encoded: no "..", no two hosts alike> or <id>/shared, per browser (its
 // cookies are encrypted with that browser's own keychain key).
 export function browserProfile(b?: HostBrowser, host = "") {
-  const dir = !b || b.profile === "once" ? mkdtempSync(join(tmpdir(), "duckdock-login-"))
-    : join(process.env.HOME || homedir(), ".duckdock", "browser", b.id, b.profile === "shared" ? "shared" : `h-${encodeURIComponent(host)}`);
+  const dir =
+    !b || b.profile === "once"
+      ? mkdtempSync(join(tmpdir(), "duckdock-login-"))
+      : join(
+          process.env.HOME || homedir(),
+          ".duckdock",
+          "browser",
+          b.id,
+          b.profile === "shared" ? "shared" : `h-${encodeURIComponent(host)}`,
+        );
   mkdirSync(join(dir, "Default"), { recursive: true, mode: 0o700 });
   const f = join(dir, "Default", "Preferences");
   let p: z.output<typeof browserPrefs> = { net: {} };
@@ -131,10 +162,18 @@ export function browserProfile(b?: HostBrowser, host = "") {
   writeFileSync(f, JSON.stringify({ ...p, net: { ...p.net, network_prediction_options: 2 } }));
   return dir;
 }
-export const browserArgv = (exe: string, profile: string, port: number, url: string) => [exe, `--user-data-dir=${profile}`,
-  `--proxy-server=socks5://127.0.0.1:${port}`, "--proxy-bypass-list=<-loopback>",
-  "--webrtc-ip-handling-policy=disable_non_proxied_udp", "--disable-background-networking",
-  "--no-first-run", "--no-default-browser-check", "--new-window", url];
+export const browserArgv = (exe: string, profile: string, port: number, url: string) => [
+  exe,
+  `--user-data-dir=${profile}`,
+  `--proxy-server=socks5://127.0.0.1:${port}`,
+  "--proxy-bypass-list=<-loopback>",
+  "--webrtc-ip-handling-policy=disable_non_proxied_udp",
+  "--disable-background-networking",
+  "--no-first-run",
+  "--no-default-browser-check",
+  "--new-window",
+  url,
+];
 const spawnBrowser = (argv: string[]) => Bun.spawn(argv, { stdio: ["ignore", "ignore", "ignore"], env: process.env });
 
 const alive = (pid: number) => {
@@ -157,9 +196,15 @@ async function freeProfile(dir: string, exe: string) {
   }
   const pid = Number(lock.slice(lock.lastIndexOf("-") + 1));
   if (!(pid > 0) || !alive(pid)) return; // stale: Chromium takes it over
-  const cmd = Bun.spawnSync(["ps", "-o", "command=", "-p", String(pid)]).stdout.toString().trimEnd();
-  if (!cmd.startsWith(`${exe} `) || !`${cmd} `.includes(` --user-data-dir=${dir} `)) throw new Error(t("open.profileBusy", { dir, pid }));
-  for (const [sig, ms] of [["SIGTERM", 3000], ["SIGKILL", 1000]] as const) {
+  const cmd = Bun.spawnSync(["ps", "-o", "command=", "-p", String(pid)])
+    .stdout.toString()
+    .trimEnd();
+  if (!cmd.startsWith(`${exe} `) || !`${cmd} `.includes(` --user-data-dir=${dir} `))
+    throw new Error(t("open.profileBusy", { dir, pid }));
+  for (const [sig, ms] of [
+    ["SIGTERM", 3000],
+    ["SIGKILL", 1000],
+  ] as const) {
     try {
       process.kill(pid, sig);
     } catch {}
@@ -238,13 +283,26 @@ export type Ask = (url: string, viaHost: () => Promise<void>) => void;
 
 // write: where the terminal's output goes, only the login's own. ask: by default through the host, a failure logged.
 // Synchronous up to its registration: endLogins can't miss it.
-export function hostLogin(host: string, argv: string[], write: (b: Uint8Array) => void, browser: HostBrowser | null = findBrowser(),
-  log: (line: string) => void = () => {}, ask?: Ask): Relay {
+export function hostLogin(
+  host: string,
+  argv: string[],
+  write: (b: Uint8Array) => void,
+  browser: HostBrowser | null = findBrowser(),
+  log: (line: string) => void = () => {},
+  ask?: Ask,
+): Relay {
   if (ending) throw new Error(t("login.ending"));
   const port = freePort();
-  log(`${host}: start ${argv[0]} port=${port} browser=${browser ? `${browser.exe} profile=${browser.profile}` : "none"}`);
+  log(
+    `${host}: start ${argv[0]} port=${port} browser=${browser ? `${browser.exe} profile=${browser.profile}` : "none"}`,
+  );
   const procs: Subprocess[] = [];
-  let profile = "", held = "", seen = "", got = false, timer: ReturnType<typeof setTimeout> | undefined, closing: Promise<void> | undefined;
+  let profile = "",
+    held = "",
+    seen = "",
+    got = false,
+    timer: ReturnType<typeof setTimeout> | undefined,
+    closing: Promise<void> | undefined;
   const printed = new Set<string>();
   const asked = new Set<string>();
   const want = (url: string) => {
@@ -258,20 +316,26 @@ export function hostLogin(host: string, argv: string[], write: (b: Uint8Array) =
     if (got || closing) return;
     // A URL in the line still open is in a prompt (gh: "Press Enter to open <url> in your browser... "): the CLI opens
     // it once answered and goes on only then (gh polls for the device after that Enter). Asked again later.
-    if (/https:\/\//.test(seen.slice(seen.lastIndexOf("\n") + 1))) return void (timer = setTimeout(fallback, loginLimits.fallbackMs));
+    if (/https:\/\//.test(seen.slice(seen.lastIndexOf("\n") + 1)))
+      return void (timer = setTimeout(fallback, loginLimits.fallbackMs));
     const url = authUrl([...printed]);
-    log(`${host}: no OSC ${loginLimits.fallbackMs} ms after a printed URL; fallback ${url ? logUrl(url) : `none of ${[...printed].map(logUrl).join(", ")}`}`);
+    log(
+      `${host}: no OSC ${loginLimits.fallbackMs} ms after a printed URL; fallback ${url ? logUrl(url) : `none of ${[...printed].map(logUrl).join(", ")}`}`,
+    );
     if (url) want(url);
   };
   // One cleanup however often it is asked for; the relay stays registered until it is done, so endLogins waits too.
-  const close = () => (closing ??= (async () => {
-    log(`${host}: close${got ? "" : " (no OSC came)"}`);
-    clearTimeout(timer);
-    const ps = procs.splice(0);
-    ps.forEach((p) => p.kill());
-    await Promise.all(ps.map((p) => Promise.race([exitOf(p), Bun.sleep(3000).then(() => (p.kill("SIGKILL"), exitOf(p)))])));
-    if (profile) rmSync(profile, { recursive: true, force: true });
-  })().finally(() => logins.delete(r)));
+  const close = () =>
+    (closing ??= (async () => {
+      log(`${host}: close${got ? "" : " (no OSC came)"}`);
+      clearTimeout(timer);
+      const ps = procs.splice(0);
+      ps.forEach((p) => p.kill());
+      await Promise.all(
+        ps.map((p) => Promise.race([exitOf(p), Bun.sleep(3000).then(() => (p.kill("SIGKILL"), exitOf(p)))])),
+      );
+      if (profile) rmSync(profile, { recursive: true, force: true });
+    })().finally(() => logins.delete(r)));
   const r: Relay = {
     argv: host === "local" ? relayArgv(argv) : loginArgv(host, argv, port),
     close,
@@ -288,7 +352,15 @@ export function hostLogin(host: string, argv: string[], write: (b: Uint8Array) =
         procs.push(spawnBrowser(browserArgv(browser.exe, profile, port, url)));
       } catch (e) {
         log(`${host}: browser failed: ${(e as Error)?.message ?? e}`);
-        throw new Error(t("login.browserFailed", { browser: browser.exe, error: String((e as Error)?.message ?? e), host, url, port }));
+        throw new Error(
+          t("login.browserFailed", {
+            browser: browser.exe,
+            error: String((e as Error)?.message ?? e),
+            host,
+            url,
+            port,
+          }),
+        );
       }
     },
     attach(kill) {
@@ -296,12 +368,20 @@ export function hostLogin(host: string, argv: string[], write: (b: Uint8Array) =
       if (closing) kill();
     },
     data(b) {
-      let s = held + Buffer.from(b).toString("latin1"), out = ""; // latin1: bytes as they are
+      let s = held + Buffer.from(b).toString("latin1"),
+        out = ""; // latin1: bytes as they are
       held = "";
       for (let i; (i = s.indexOf(OSC)) >= 0;) {
         const j = s.indexOf("\x07", i);
-        if (j < 0 && s.length - i < 4096) { held = s.slice(i); s = s.slice(0, i); break; } // its end in the next chunk
-        if (j < 0) { s = s.slice(0, i); break; } // never ended: dropped, not shown
+        if (j < 0 && s.length - i < 4096) {
+          held = s.slice(i);
+          s = s.slice(0, i);
+          break;
+        } // its end in the next chunk
+        if (j < 0) {
+          s = s.slice(0, i);
+          break;
+        } // never ended: dropped, not shown
         const body = Buffer.from(s.slice(i + OSC.length, j), "latin1").toString();
         out += s.slice(0, i);
         s = s.slice(j + 1);
@@ -314,7 +394,8 @@ export function hostLogin(host: string, argv: string[], write: (b: Uint8Array) =
         clearTimeout(timer);
         want(body.slice(5));
       }
-      for (let k = Math.min(OSC.length - 1, s.length); !held && k > 0; k--) if (OSC.startsWith(s.slice(-k))) (held = s.slice(-k)), (s = s.slice(0, -k));
+      for (let k = Math.min(OSC.length - 1, s.length); !held && k > 0; k--)
+        if (OSC.startsWith(s.slice(-k))) ((held = s.slice(-k)), (s = s.slice(0, -k)));
       out += s;
       // Not for a local login: a CLI that opens no shim there opened the page itself (codex on macOS asks the system
       // directly), and an ask would open it twice.
@@ -339,11 +420,22 @@ export function hostLogin(host: string, argv: string[], write: (b: Uint8Array) =
 
 // The TUI's login: stdout piped through the relay, stdin and stderr stay the terminal's (ssh -t needs its tty). A local
 // one's shims can't use that terminal (the user's, not a pty of the relay's): DD_SHIM_TTY.
-export async function interactiveLogin(host: string, argv: string[], write = (b: Uint8Array) => void process.stdout.write(b), browser?: HostBrowser | null,
-  log?: (line: string) => void, ask?: Ask) {
+export async function interactiveLogin(
+  host: string,
+  argv: string[],
+  write = (b: Uint8Array) => void process.stdout.write(b),
+  browser?: HostBrowser | null,
+  log?: (line: string) => void,
+  ask?: Ask,
+) {
   const r = hostLogin(host, argv, write, browser, log, ask);
   try {
-    const p = Bun.spawn(r.argv, { stdin: "inherit", stdout: "pipe", stderr: "inherit", env: host === "local" ? { ...process.env, DD_SHIM_TTY: "/dev/null/tty" } : undefined });
+    const p = Bun.spawn(r.argv, {
+      stdin: "inherit",
+      stdout: "pipe",
+      stderr: "inherit",
+      env: host === "local" ? { ...process.env, DD_SHIM_TTY: "/dev/null/tty" } : undefined,
+    });
     r.attach(() => p.kill());
     const rd = p.stdout.getReader();
     const copied = (async () => {
@@ -370,41 +462,64 @@ export async function interactiveLogin(host: string, argv: string[], write = (b:
 type Browse = { host: string; port: number; profile: string; procs: Subprocess[]; close(): Promise<void> };
 const browsing = new Map<string, Browse>();
 const queue = new Map<string, Promise<unknown>>(); // ponytail: one settled promise kept per profile ever used
-export async function hostBrowse(host: string, url: string, browser: HostBrowser | null = findBrowser(), log: (line: string) => void = () => {}) {
+export async function hostBrowse(
+  host: string,
+  url: string,
+  browser: HostBrowser | null = findBrowser(),
+  log: (line: string) => void = () => {},
+) {
   if (ending) throw new Error(t("login.ending"));
   if (!/^https?:\/\//.test(url)) throw new Error(`refusing to open ${url}`);
   if (!browser) throw new Error(t("open.noBrowser", { host }));
   const key = browser.profile === "once" ? `once ${browser.id} ${host}` : browserProfile(browser, host);
-  const run = (queue.get(key) ?? Promise.resolve()).catch(() => {}).then(async () => {
-    if (ending) throw new Error(t("login.ending"));
-    const b = browsing.get(key);
-    if (b?.host === host) {
-      log(`${host}: browse ${logUrl(url)} (open browser)`);
-      b.procs.push(spawnBrowser(browserArgv(browser.exe, b.profile, b.port, url).filter((a) => a !== "--new-window")));
-      return;
-    }
-    if (b) await b.close();
-    await startBrowse(key, host, url, browser, !!b, log);
-  });
+  const run = (queue.get(key) ?? Promise.resolve())
+    .catch(() => {})
+    .then(async () => {
+      if (ending) throw new Error(t("login.ending"));
+      const b = browsing.get(key);
+      if (b?.host === host) {
+        log(`${host}: browse ${logUrl(url)} (open browser)`);
+        b.procs.push(
+          spawnBrowser(browserArgv(browser.exe, b.profile, b.port, url).filter((a) => a !== "--new-window")),
+        );
+        return;
+      }
+      if (b) await b.close();
+      await startBrowse(key, host, url, browser, !!b, log);
+    });
   queue.set(key, run);
   await run;
 }
 
-async function startBrowse(key: string, host: string, url: string, browser: HostBrowser, restore: boolean, log: (line: string) => void) {
+async function startBrowse(
+  key: string,
+  host: string,
+  url: string,
+  browser: HostBrowser,
+  restore: boolean,
+  log: (line: string) => void,
+) {
   if (ending) throw new Error(t("login.ending")); // the client exited while the last browser closed
-  const port = freePort(), procs: Subprocess[] = [];
+  const port = freePort(),
+    procs: Subprocess[] = [];
   log(`${host}: browse ${logUrl(url)} port=${port} profile=${browser.profile}`);
-  const tunnel = Bun.spawn([...ssh(), "-N", "-D", `127.0.0.1:${port}`, "-o", "ExitOnForwardFailure=yes", host], { stdio: ["ignore", "ignore", "pipe"] });
+  const tunnel = Bun.spawn([...ssh(), "-N", "-D", `127.0.0.1:${port}`, "-o", "ExitOnForwardFailure=yes", host], {
+    stdio: ["ignore", "ignore", "pipe"],
+  });
   const why = lastLine(tunnel.stderr);
   let closing: Promise<void> | undefined;
-  const close = () => (closing ??= (async () => {
-    if (browsing.get(key) === me) browsing.delete(key);
-    tunnel.kill();
-    procs.forEach((p) => p.kill());
-    await Promise.all([exitOf(tunnel), ...procs.map((p) => Promise.race([exitOf(p), Bun.sleep(3000).then(() => (p.kill("SIGKILL"), exitOf(p)))]))]);
-    if (browser.profile === "once" && me.profile) rmSync(me.profile, { recursive: true, force: true });
-    log(`${host}: browse closed`);
-  })().finally(() => logins.delete(me)));
+  const close = () =>
+    (closing ??= (async () => {
+      if (browsing.get(key) === me) browsing.delete(key);
+      tunnel.kill();
+      procs.forEach((p) => p.kill());
+      await Promise.all([
+        exitOf(tunnel),
+        ...procs.map((p) => Promise.race([exitOf(p), Bun.sleep(3000).then(() => (p.kill("SIGKILL"), exitOf(p)))])),
+      ]);
+      if (browser.profile === "once" && me.profile) rmSync(me.profile, { recursive: true, force: true });
+      log(`${host}: browse closed`);
+    })().finally(() => logins.delete(me)));
   const me: Browse = { host, port, profile: "", procs, close };
   logins.add(me);
   browsing.set(key, me);
@@ -415,7 +530,10 @@ async function startBrowse(key: string, host: string, url: string, browser: Host
       await close();
       throw new Error(t("open.tunnelFailed", { host, error: await why }));
     }
-    const up = await Bun.connect({ hostname: "127.0.0.1", port, socket: { data() {} } }).then((s) => (s.end(), true), () => false);
+    const up = await Bun.connect({ hostname: "127.0.0.1", port, socket: { data() {} } }).then(
+      (s) => (s.end(), true),
+      () => false,
+    );
     if (up) break;
   }
   try {
@@ -441,19 +559,29 @@ type Forward = { id: number; refs: number; up: Promise<number>; close(): Promise
 const forwards = new Map<string, Forward>();
 const claimed = new Set<number>(); // local ports picked by a forward still starting: another host's would see them free
 let forwardId = 0;
-const connects = (port: number) => Bun.connect({ hostname: "127.0.0.1", port, socket: { data() {} } }).then((s) => (s.end(), true), () => false);
+const connects = (port: number) =>
+  Bun.connect({ hostname: "127.0.0.1", port, socket: { data() {} } }).then(
+    (s) => (s.end(), true),
+    () => false,
+  );
 export async function hostForward(host: string, port: number, log: (line: string) => void = () => {}) {
   if (ending) throw new Error(t("login.ending"));
   const key = `${host} ${port}`;
   let f = forwards.get(key);
   if (!f) {
     let tunnel: Subprocess | undefined, closing: Promise<void> | undefined;
-    const me: Forward = { id: ++forwardId, refs: 0, up: null!, close: () => (closing ??= (async () => {
-      if (forwards.get(key) === me) forwards.delete(key);
-      tunnel?.kill();
-      if (tunnel) await exitOf(tunnel);
-      logins.delete(me);
-    })()) };
+    const me: Forward = {
+      id: ++forwardId,
+      refs: 0,
+      up: null!,
+      close: () =>
+        (closing ??= (async () => {
+          if (forwards.get(key) === me) forwards.delete(key);
+          tunnel?.kill();
+          if (tunnel) await exitOf(tunnel);
+          logins.delete(me);
+        })()),
+    };
     me.up = (async () => {
       // ponytail: a taken port falls back to a free one, whose Host header such a page refuses; a Host-rewriting proxy if it bites
       let at = !claimed.has(port) && !(await connects(port)) ? port : freePort();
@@ -462,8 +590,22 @@ export async function hostForward(host: string, port: number, log: (line: string
       try {
         if (closing || ending) throw new Error(t("login.ending"));
         log(`${host}: forward ${port} to ${at}`);
-        const p = (tunnel = Bun.spawn([...ssh(), "-N", "-L", `127.0.0.1:${at}:127.0.0.1:${port}`, "-o", "ExitOnForwardFailure=yes",
-          "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=2", host], { stdio: ["ignore", "ignore", "pipe"] }));
+        const p = (tunnel = Bun.spawn(
+          [
+            ...ssh(),
+            "-N",
+            "-L",
+            `127.0.0.1:${at}:127.0.0.1:${port}`,
+            "-o",
+            "ExitOnForwardFailure=yes",
+            "-o",
+            "ServerAliveInterval=15",
+            "-o",
+            "ServerAliveCountMax=2",
+            host,
+          ],
+          { stdio: ["ignore", "ignore", "pipe"] },
+        ));
         const why = lastLine(p.stderr);
         let exited = false;
         void exitOf(p).then(() => ((exited = true), log(`${host}: forward ${port} closed`), me.close()));
@@ -496,7 +638,8 @@ export function hostUnforward(host: string, port: number, id: number) {
 
 // A process's stderr read to its end, its last line kept for an error: Bun would hold all a long-lived ssh writes.
 async function lastLine(s: ReadableStream<Uint8Array>) {
-  let last = "", rest = "";
+  let last = "",
+    rest = "";
   const d = new TextDecoder();
   for await (const c of s) {
     const lines = (rest + d.decode(c, { stream: true })).split("\n");

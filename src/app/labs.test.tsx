@@ -18,19 +18,53 @@ function all(n: ReactNode, out: ReactElement<any>[] = []): ReactElement<any>[] {
 test("Labs: the sidebar's Factory row hidden until its lab is on (serve's loadout); the dialog's switch saves through links.set", async () => {
   let emit = (_: any) => {};
   const sent: Links[] = [];
-  syncLoadout({ on: (fn) => ((emit = fn), () => true), setLoadout: async () => {}, setLinks: async (v) => void sent.push(v) });
-  const a = new Proxy({ wsAt: () => [], factory: { on: false, fv: "line", n: { needs: 0, gate: 0 }, open() {} } } as any, { get: (o, k) => o[k] ?? (() => undefined) });
-  let el: ReactNode, redraw = () => {};
+  syncLoadout({
+    on: (fn) => ((emit = fn), () => true),
+    setLoadout: async () => {},
+    setLinks: async (v) => void sent.push(v),
+  });
+  const a = new Proxy(
+    { wsAt: () => [], factory: { on: false, fv: "line", n: { needs: 0, gate: 0 }, open() {} } } as any,
+    { get: (o, k) => o[k] ?? (() => undefined) },
+  );
+  let el: ReactNode,
+    redraw = () => {};
   function Host() {
     const [, bump] = useState(0);
     redraw = () => bump((n) => n + 1);
-    el = Sidebar({ behind: false, curHost: "local", otherN: 0, needs: [], others: [], connecting: false, pinned: [], ugs: [], isLive: () => true,
-      side: [], wsKey: null, projSel: null, flash: null, renaming: null, card: null, a } as any);
+    el = Sidebar({
+      behind: false,
+      curHost: "local",
+      otherN: 0,
+      needs: [],
+      others: [],
+      connecting: false,
+      pinned: [],
+      ugs: [],
+      isLive: () => true,
+      side: [],
+      wsKey: null,
+      projSel: null,
+      flash: null,
+      renaming: null,
+      card: null,
+      a,
+    } as any);
     return <text>side</text>;
   }
   const s = await testRender(<Host />, { width: 20, height: 2 });
-  const settle = () => act(async () => { await Bun.sleep(20); redraw(); await s.renderOnce(); });
-  const factoryBtn = () => all(el).some((e) => e.props.className === "row work-row" && all(e.props.children).some((c) => c.props.children === t("factory.title")));
+  const settle = () =>
+    act(async () => {
+      await Bun.sleep(20);
+      redraw();
+      await s.renderOnce();
+    });
+  const factoryBtn = () =>
+    all(el).some(
+      (e) =>
+        e.props.className === "row work-row" &&
+        all(e.props.children).some((c) => c.props.children === t("factory.title")),
+    );
   await settle();
   expect([lab("factory"), factoryBtn()]).toEqual([false, false]);
   await act(async () => emit({ type: "loadout", labs: ["factory"] }));

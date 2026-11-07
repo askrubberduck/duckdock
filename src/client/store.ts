@@ -1,6 +1,21 @@
 // UI state (TUI and web app): host/session rows from the client, events per session, what each chat has seen.
 import { t } from "../i18n/index.ts";
-import type { AgentKind, BgTask, ContextUsage, Params, PermissionMode, Project, Result, Session, SessionEvent, SessionStatus, SetupState, UsageWindow, Workspace, WorkspaceMode } from "../protocol.ts";
+import type {
+  AgentKind,
+  BgTask,
+  ContextUsage,
+  Params,
+  PermissionMode,
+  Project,
+  Result,
+  Session,
+  SessionEvent,
+  SessionStatus,
+  SetupState,
+  UsageWindow,
+  Workspace,
+  WorkspaceMode,
+} from "../protocol.ts";
 import type { Client, HostState } from "./types.ts";
 import { keyOf, type Ticket, type TicketList } from "../tickets-shared.ts";
 
@@ -21,7 +36,9 @@ export const state = {
 };
 // A running ! shell's or tool call's output so far, until its end came.
 export const outputOf = (k: Key, id: string) => state.outputs.get(`${k}#${id}`);
-const dropOutputs = (k: Key) => { for (const o of state.outputs.keys()) if (o.startsWith(`${k}#`)) state.outputs.delete(o); };
+const dropOutputs = (k: Key) => {
+  for (const o of state.outputs.keys()) if (o.startsWith(`${k}#`)) state.outputs.delete(o);
+};
 
 let version = 0;
 const subs = new Set<() => void>();
@@ -38,7 +55,9 @@ export const changed = () => {
 };
 
 export function rows(): { host: HostState; session: Session; key: Key }[] {
-  return state.hosts.flatMap((host) => host.sessions.map((session) => ({ host, session, key: key(host.name, session.id) })));
+  return state.hosts.flatMap((host) =>
+    host.sessions.map((session) => ({ host, session, key: key(host.name, session.id) })),
+  );
 }
 export const selectedRow = () => rows().find((r) => r.key === state.selected);
 
@@ -48,7 +67,8 @@ export const selectedRow = () => rows().find((r) => r.key === state.selected);
 let shown: Key | null = null;
 export function select(k: Key | undefined) {
   if (!k) return;
-  if (state.selected && state.selected !== k && state.events.has(state.selected)) viewed.set(state.selected, Date.now()); // not a removed chat
+  if (state.selected && state.selected !== k && state.events.has(state.selected))
+    viewed.set(state.selected, Date.now()); // not a removed chat
   state.selected = k;
   if (shown !== k) shown = null;
   changed();
@@ -65,24 +85,36 @@ export const fuzzy = (q: string, s: string) => {
 };
 
 // Folder pickers hide dot-dirs until the typed tail starts with "." — except git repos (~/code/x/.github).
-export const shownDir = (tail: string, d: { name: string; git: boolean }) => d.git || tail.startsWith(".") || !d.name.startsWith(".");
+export const shownDir = (tail: string, d: { name: string; git: boolean }) =>
+  d.git || tail.startsWith(".") || !d.name.startsWith(".");
 
 export function summary(input: unknown): string {
   if (typeof input === "string") return input.slice(0, 60);
   if (input && typeof input === "object") {
     const o = input as Record<string, unknown>;
-    const v = o.command ?? o.file_path ?? o.path ?? o.pattern ?? o.url ?? o.description ?? Object.values(o).find((x) => typeof x === "string");
+    const v =
+      o.command ??
+      o.file_path ??
+      o.path ??
+      o.pattern ??
+      o.url ??
+      o.description ??
+      Object.values(o).find((x) => typeof x === "string");
     if (typeof v === "string") return v.split("\n")[0]!.slice(0, 60);
   }
   return "";
 }
 
 // Script output is shown as plain text: escape sequences and CRs dropped, the last 200 KB kept.
-export const ANSI = /\x1b\[[0-?]*[ -\/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-_]|\r/g;
+export const ANSI = /\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-_]|\r/g;
 const CAP = 200_000;
 export const tail = (s: string) => (s.length > CAP ? s.slice(-CAP) : s);
 export const setupText = (s?: SetupState | null) =>
-  !s ? t("script.notRun") : s.state === "failed" ? t("script.failed", { why: s.code == null ? t("script.killed") : t("script.exit", { code: s.code }) }) : t(`script.${s.state}`);
+  !s
+    ? t("script.notRun")
+    : s.state === "failed"
+      ? t("script.failed", { why: s.code == null ? t("script.killed") : t("script.exit", { code: s.code }) })
+      : t(`script.${s.state}`);
 
 // An image chip's parts: "png", "340 KB".
 export const imgExt = (mime: string) => mime.slice(6).replace("jpeg", "jpg");
@@ -91,14 +123,21 @@ export const kb = (n: number) => `${Math.max(1, Math.round(n / 1024))} KB`;
 // Context and plan-limit display, shared by the app's ring and popover and the TUI status line.
 export const ctxPct = (c: ContextUsage) => Math.min(100, Math.round((c.used / c.window) * 100));
 export const ctxLevel = (pct: number) => (pct >= 95 ? "err" : pct >= 80 ? "warn" : "");
-export const windowLevel = (w: UsageWindow) => (w.status === "rejected" || (w.usedPercent ?? 0) >= 90 ? "err" : (w.usedPercent ?? 0) >= 75 ? "warn" : "");
+export const windowLevel = (w: UsageWindow) =>
+  w.status === "rejected" || (w.usedPercent ?? 0) >= 90 ? "err" : (w.usedPercent ?? 0) >= 75 ? "warn" : "";
 // 693000 -> "693k", 1000000 -> "1M", 1050000 -> "1.1M"
-export const tokens = (n: number) => (n >= 1e6 ? `${+(n / 1e6).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
+export const tokens = (n: number) =>
+  n >= 1e6 ? `${+(n / 1e6).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n);
 // A duration, two units at most: "37m", "3h46m", "2d4h".
 export function span(ms: number) {
-  const m = Math.max(0, Math.round(ms / 60_000)), h = Math.floor(m / 60);
+  const m = Math.max(0, Math.round(ms / 60_000)),
+    h = Math.floor(m / 60);
   const u = (k: "dur.m" | "dur.h" | "dur.d", n: number) => (n ? t(k, { n }) : "");
-  return m < 60 ? t("dur.m", { n: m }) : m < 1440 ? u("dur.h", h) + u("dur.m", m % 60) : u("dur.d", Math.floor(h / 24)) + u("dur.h", h % 24);
+  return m < 60
+    ? t("dur.m", { n: m })
+    : m < 1440
+      ? u("dur.h", h) + u("dur.m", m % 60)
+      : u("dur.d", Math.floor(h / 24)) + u("dur.h", h % 24);
 }
 
 export function fmtDuration(ms: number) {
@@ -109,12 +148,22 @@ export function fmtDuration(ms: number) {
 }
 // Since when, in one unit: "now", "3m", "2h", "5d".
 export function ago(ms: number) {
-  const m = Math.floor(ms / 60_000), h = Math.floor(m / 60);
-  return m < 1 ? t("dur.now") : m < 60 ? t("dur.m", { n: m }) : h < 24 ? t("dur.h", { n: h }) : t("dur.d", { n: Math.floor(h / 24) });
+  const m = Math.floor(ms / 60_000),
+    h = Math.floor(m / 60);
+  return m < 1
+    ? t("dur.now")
+    : m < 60
+      ? t("dur.m", { n: m })
+      : h < 24
+        ? t("dur.h", { n: h })
+        : t("dur.d", { n: Math.floor(h / 24) });
 }
 // Background tasks (Session.tasks; absent from older hostds): the running count, and the list running first, newest first.
 export const runningTasks = (s: Session) => s.tasks?.filter((x) => x.status === "running").length ?? 0;
-export const taskList = (s: Session) => [...(s.tasks ?? [])].sort((a, b) => Number(b.status === "running") - Number(a.status === "running") || b.startedAt - a.startedAt);
+export const taskList = (s: Session) =>
+  [...(s.tasks ?? [])].sort(
+    (a, b) => Number(b.status === "running") - Number(a.status === "running") || b.startedAt - a.startedAt,
+  );
 export const taskAge = (x: BgTask, now: number) => fmtDuration((x.endedAt ?? now) - x.startedAt);
 // The last n lines of a task's output tail, as plain text.
 export const lastLines = (s: string, n = 20) => s.replace(ANSI, "").trimEnd().split("\n").slice(-n).join("\n");
@@ -123,8 +172,14 @@ export const isAgentTool = (name: string) => /^(agent|task)$/i.test(name);
 // claude frames an Agent result as "[Subagent hand-back] …The report follows:" and the report indented two spaces.
 const FOLLOWS = "The report follows:";
 export function report(s: string) {
-  const i = s.indexOf("[Subagent hand-back]"), j = s.indexOf(FOLLOWS, i);
-  return i < 0 || j < 0 ? s : s.slice(j + FOLLOWS.length).replace(/^\n/, "").replace(/^  /gm, "");
+  const i = s.indexOf("[Subagent hand-back]"),
+    j = s.indexOf(FOLLOWS, i);
+  return i < 0 || j < 0
+    ? s
+    : s
+        .slice(j + FOLLOWS.length)
+        .replace(/^\n/, "")
+        .replace(/^  /gm, "");
 }
 // Composer history: ↑ on the first line, ↓ on the last, step through the chat's sent messages (index 0 the newest;
 // -1 the draft). null: the key stays the textarea's (a line to move to, or nothing further back or forward).
@@ -139,18 +194,28 @@ export function recall(n: number, i: number, up: boolean, row: number, rows: num
 // error, anything else info (the TUI's callers and conn.ts's notices still mark errors so). The "✕ " is not part of a
 // notice's text. notify("") does nothing.
 export type NoticeLevel = "error" | "info" | "ok";
-export interface Notice { id: number; text: string; level: NoticeLevel; ts: number; count: number }
-let noticeId = 0, offline = 0; // offline: the serve-down notice's id (the disconnected one, or serve's refusal)
+export interface Notice {
+  id: number;
+  text: string;
+  level: NoticeLevel;
+  ts: number;
+  count: number;
+}
+let noticeId = 0,
+  offline = 0; // offline: the serve-down notice's id (the disconnected one, or serve's refusal)
 const expiry = new Map<number, ReturnType<typeof setTimeout>>();
 export function notify(msg: string, level?: NoticeLevel, alone = false): number {
   if (!msg) return 0;
   const text = msg.replace(/^✕ /, "");
   level ??= msg.startsWith("✕") ? "error" : "info";
-  const ns = state.notices, last = ns.at(-1);
+  const ns = state.notices,
+    last = ns.at(-1);
   // Calls failing while serve is down repeat what the offline notice says.
   const standing = offline > 0 && text === t("bar.offline") ? ns.find((n) => n.id === offline) : undefined;
   const same = standing ?? (!alone && last?.text === text && last.level === level ? last : undefined);
-  const n: Notice = same ? { ...same, ts: Date.now(), count: same.count + 1 } : { id: ++noticeId, text, level, ts: Date.now(), count: 1 };
+  const n: Notice = same
+    ? { ...same, ts: Date.now(), count: same.count + 1 }
+    : { id: ++noticeId, text, level, ts: Date.now(), count: 1 };
   state.notices = (same ? ns.map((x) => (x === same ? n : x)) : [...ns, n]).slice(-50);
   if (n.level !== "error") {
     clearTimeout(expiry.get(n.id));
@@ -163,7 +228,8 @@ export function notify(msg: string, level?: NoticeLevel, alone = false): number 
 }
 // A notice with an action of its own (the app's toast shows its button): Undo, a view's Open or Log.
 export const noticeActs = new Map<number, { label: string; run: () => void }>();
-export const notifyAct = (msg: string, level: NoticeLevel, label: string, run: () => void) => void noticeActs.set(notify(msg, level, true), { label, run });
+export const notifyAct = (msg: string, level: NoticeLevel, label: string, run: () => void) =>
+  void noticeActs.set(notify(msg, level, true), { label, run });
 export function dismiss(id: number) {
   clearTimeout(expiry.get(id));
   expiry.delete(id);
@@ -175,7 +241,9 @@ export function dismiss(id: number) {
 
 // When a live turn_start reached this UI ("host/session#seq"), for the running-turn timer. The latest turn per chat.
 export const received = new Map<string, number>();
-const forget = (k: Key) => { for (const r of received.keys()) if (r.startsWith(`${k}#`)) received.delete(r); };
+const forget = (k: Key) => {
+  for (const r of received.keys()) if (r.startsWith(`${k}#`)) received.delete(r);
+};
 
 // A chat's mark, most urgent first (TUI and app). unread: a reply after the seen seq, so the user's own messages,
 // status and tool events never count; derived from the events, so older hostds need nothing new. bg: background
@@ -184,7 +252,17 @@ const forget = (k: Key) => { for (const r of received.keys()) if (r.startsWith(`
 export const MARKS = ["input", "working", "error", "bg", "unread"] as const;
 export type Mark = (typeof MARKS)[number];
 export const markOf = (status: SessionStatus, unread: boolean, bg = false): Mark | undefined =>
-  status === "needs-approval" ? "input" : status === "working" ? "working" : status === "error" ? "error" : bg ? "bg" : unread ? "unread" : undefined;
+  status === "needs-approval"
+    ? "input"
+    : status === "working"
+      ? "working"
+      : status === "error"
+        ? "error"
+        : bg
+          ? "bg"
+          : unread
+            ? "unread"
+            : undefined;
 // A workspace, project or host: its chats' most urgent mark, how many chats have an unread reply (a working or asking
 // one too: its row goes bold), and how many ask the user (the app's Dock badge; an unread reply does not).
 export function marksOf(host: string, ss: Session[]) {
@@ -199,7 +277,8 @@ export const isUnread = (k: Key) => lastReply(k) > (state.seen.get(k) ?? 0);
 // A factory builder's open question to the human (Session.asking, not the product's first, not answered yet) asks as
 // an approval does.
 export const asksHuman = (s: Session) => s.asking?.to === "human" && !s.asking.product && !s.asking.answered;
-export const chatMark = (host: string, s: Session) => markOf(asksHuman(s) ? "needs-approval" : s.status, isUnread(key(host, s.id)), runningTasks(s) > 0);
+export const chatMark = (host: string, s: Session) =>
+  markOf(asksHuman(s) ? "needs-approval" : s.status, isUnread(key(host, s.id)), runningTasks(s) > 0);
 
 export const wsLabel = (w: Workspace) => w.label || w.name; // label: absent from older hostds
 // A checker: a review's reviewer chat or the factory's inspector; checkOf names the chat it checks.
@@ -207,22 +286,39 @@ export const checkOf = (s: Session) => s.reviewOf ?? s.inspectOf;
 // Chats in their order, each one's checkers right after it (in theirs); a checker of a chat not among them keeps its place.
 export function withChecks<T>(xs: T[], s: (x: T) => Session): T[] {
   const ids = new Set(xs.map((x) => s(x).id));
-  return xs.filter((x) => !ids.has(checkOf(s(x)) ?? "")).flatMap((x) => [x, ...xs.filter((y) => checkOf(s(y)) === s(x).id)]);
+  return xs
+    .filter((x) => !ids.has(checkOf(s(x)) ?? ""))
+    .flatMap((x) => [x, ...xs.filter((y) => checkOf(s(y)) === s(x).id)]);
 }
 // A checker's name beside the chat it checks: its title less that chat's (hostd titles it "review r2: <title>").
-export const checkTitle = (s: Session, of?: Session) => (of && s.title.endsWith(`: ${of.title}`) ? s.title.slice(0, -of.title.length - 2) : s.title) || s.id;
+export const checkTitle = (s: Session, of?: Session) =>
+  (of && s.title.endsWith(`: ${of.title}`) ? s.title.slice(0, -of.title.length - 2) : s.title) || s.id;
 // A chat's last message sent or turn ended (hostd's clock; not every event, so rows hold still mid-turn), else its
 // creation; a workspace's: its chats' latest (0: none).
 export const lastActive = (host: string, s: Session) => active.get(key(host, s.id)) ?? s.createdAt;
 const active = new Map<Key, number>(); // kept by append
-export const wsActive = (h: HostState, w: Workspace) => Math.max(0, ...h.sessions.filter((s) => s.workspace.id === w.id).map((s) => lastActive(h.name, s)));
+export const wsActive = (h: HostState, w: Workspace) =>
+  Math.max(0, ...h.sessions.filter((s) => s.workspace.id === w.id).map((s) => lastActive(h.name, s)));
 // Within each project, the most recently active workspace first (sort is stable: ties keep hostd's order).
-export const byActivity = (h: HostState, wss: Workspace[]) => wss.map((w) => [w, wsActive(h, w)] as const).sort((a, b) => b[1] - a[1]).map(([w]) => w);
+export const byActivity = (h: HostState, wss: Workspace[]) =>
+  wss
+    .map((w) => [w, wsActive(h, w)] as const)
+    .sort((a, b) => b[1] - a[1])
+    .map(([w]) => w);
 
 // The finder (TUI ctrl+k, app palette): every chat, and every workspace, matched against its title, workspace label,
 // name and branch, project and host. Best field first: exact, then prefix (of the field or a word in it), substring,
 // fuzzy over all; ties (with nothing typed: input, then unread first) by last activity.
-export interface Hit { host: HostState; project: Project; ws: Workspace; session?: Session; key: Key; mark?: Mark; unread: number; at: number }
+export interface Hit {
+  host: HostState;
+  project: Project;
+  ws: Workspace;
+  session?: Session;
+  key: Key;
+  mark?: Mark;
+  unread: number;
+  at: number;
+}
 export function find(q: string, hosts = state.hosts): Hit[] {
   q = q.trim().toLowerCase();
   const rank = (fields: (string | null | undefined)[]) => {
@@ -232,29 +328,55 @@ export function find(q: string, hosts = state.hosts): Hit[] {
     if (fs.some((f) => f.startsWith(q) || f.split(/[\s/._-]+/).some((w) => w.startsWith(q)))) return 3;
     return fs.some((f) => f.includes(q)) ? 2 : fuzzy(q, fs.join(" ")) ? 1 : 0;
   };
-  const hits = hosts.flatMap((h) => h.workspaces.flatMap((w) => {
-    const project = h.projects.find((p) => p.id === w.projectId);
-    if (!project) return [];
-    const where = [wsLabel(w), w.name, w.branch, project.name, h.name];
-    const ss = h.sessions.filter((s) => s.workspace.id === w.id);
-    return [
-      { host: h, project, ws: w, key: key(h.name, w.id), ...marksOf(h.name, ss), at: wsActive(h, w), r: rank(where) },
-      ...ss.map((s) => ({ host: h, project, ws: w, session: s, key: key(h.name, s.id), mark: chatMark(h.name, s), unread: 0, at: lastActive(h.name, s), r: rank([s.title, s.id, ...where]) })),
-    ];
-  }));
+  const hits = hosts.flatMap((h) =>
+    h.workspaces.flatMap((w) => {
+      const project = h.projects.find((p) => p.id === w.projectId);
+      if (!project) return [];
+      const where = [wsLabel(w), w.name, w.branch, project.name, h.name];
+      const ss = h.sessions.filter((s) => s.workspace.id === w.id);
+      return [
+        { host: h, project, ws: w, key: key(h.name, w.id), ...marksOf(h.name, ss), at: wsActive(h, w), r: rank(where) },
+        ...ss.map((s) => ({
+          host: h,
+          project,
+          ws: w,
+          session: s,
+          key: key(h.name, s.id),
+          mark: chatMark(h.name, s),
+          unread: 0,
+          at: lastActive(h.name, s),
+          r: rank([s.title, s.id, ...where]),
+        })),
+      ];
+    }),
+  );
   // Waiting for input, then unread, ahead of the rest (of a rank, a query's); with a query, a chat's own mark only, so
   // a waiting chat comes before its workspace of the same name.
-  const prio = (x: (typeof hits)[number]) => (q && !("session" in x) ? 0 : x.mark === "input" ? 2 : x.mark === "unread" || x.unread || ("session" in x && isUnread(x.key)) ? 1 : 0);
-  return hits.filter((x) => x.r).sort((a, b) => b.r - a.r || prio(b) - prio(a) || b.at - a.at).map(({ r: _, ...x }) => x);
+  const prio = (x: (typeof hits)[number]) =>
+    q && !("session" in x)
+      ? 0
+      : x.mark === "input"
+        ? 2
+        : x.mark === "unread" || x.unread || ("session" in x && isUnread(x.key))
+          ? 1
+          : 0;
+  return hits
+    .filter((x) => x.r)
+    .sort((a, b) => b.r - a.r || prio(b) - prio(a) || b.at - a.at)
+    .map(({ r: _, ...x }) => x);
 }
 // "project › workspace › chat"
 // A chat titled as its workspace (its first one, often) shows the name once.
-export const hitPath = (x: Hit) => [x.project.name, wsLabel(x.ws), x.session?.title !== wsLabel(x.ws) && x.session?.title].filter(Boolean).join(" › ");
+export const hitPath = (x: Hit) =>
+  [x.project.name, wsLabel(x.ws), x.session?.title !== wsLabel(x.ws) && x.session?.title].filter(Boolean).join(" › ");
 
 // Where seen seqs outlive the client (TUI: state.db, client/state.ts; app: localStorage). load: undefined when
 // never saved, and then the chats a host has when it first connects count as seen, so a first run does not flag
 // every old chat. ponytail: never pruned, one entry per chat ever seen; prune against the hosts' lists if it grows.
-export interface SeenStore { load(): Record<Key, number> | undefined; save(seen: Record<Key, number>): void }
+export interface SeenStore {
+  load(): Record<Key, number> | undefined;
+  save(seen: Record<Key, number>): void;
+}
 let seenStore: SeenStore | undefined, saving: ReturnType<typeof setTimeout> | undefined;
 const toSeed = new Set<Key>();
 function markSeen(k: Key) {
@@ -274,11 +396,17 @@ export function flushSeen() {
 // What a chat keeps in memory: the newest TAIL events (session.events limit), older pages of PAGE on demand
 // (loadOlder), cut back to TAIL once the chat has not been selected for EVICT_MS. Tool output over OUT_CAP keeps
 // its head and tail.
-const TAIL = 300, PAGE = 300, EVICT_MS = 5 * 60_000, OUT_CAP = 64_000;
+const TAIL = 300,
+  PAGE = 300,
+  EVICT_MS = 5 * 60_000,
+  OUT_CAP = 64_000;
 function capped(e: SessionEvent): SessionEvent {
   if (e.type !== "tool_result" || e.output.length <= OUT_CAP) return e;
   const h = OUT_CAP / 2;
-  return { ...e, output: `${e.output.slice(0, h)}\n… ${t("common.charsCut", { n: e.output.length - OUT_CAP })} …\n${e.output.slice(-h)}` };
+  return {
+    ...e,
+    output: `${e.output.slice(0, h)}\n… ${t("common.charsCut", { n: e.output.length - OUT_CAP })} …\n${e.output.slice(-h)}`,
+  };
 }
 // Puts e in its seq place: a push when it is the newest (live), a binary search otherwise. false: already there.
 function insert(arr: SessionEvent[], e: SessionEvent) {
@@ -329,20 +457,29 @@ let current: Client | undefined; // connect()'s
 const lanes = new Map<string, Promise<unknown>>();
 function readEvents(client: Client, host: string, p: Params<"session.events">, go = () => true) {
   const r = (lanes.get(host) ?? Promise.resolve()).then(() => (go() ? client.call(host, "session.events", p) : []));
-  lanes.set(host, r.catch(() => {}));
+  lanes.set(
+    host,
+    r.catch(() => {}),
+  );
   return r;
 }
 export function loadOlder(k: Key): Promise<void> {
-  const first = state.events.get(k)?.[0], r = rows().find((x) => x.key === k);
+  const first = state.events.get(k)?.[0],
+    r = rows().find((x) => x.key === k);
   if (!current || !r || !first || first.seq <= 1) return Promise.resolve();
   const client = current;
-  const p = loading.get(k) ?? readEvents(client, r.host.name, { session: r.session.id, since: 0, before: first.seq, limit: PAGE })
-    .then((evs) => {
-      if (state.events.get(k)?.[0]?.seq !== first.seq) return; // trimmed meanwhile: the page would leave a gap
-      append(k, evs, false);
-      changed();
-    }, (err: Error) => void notify(err.message ?? String(err), "error"))
-    .finally(() => loading.delete(k));
+  const p =
+    loading.get(k) ??
+    readEvents(client, r.host.name, { session: r.session.id, since: 0, before: first.seq, limit: PAGE })
+      .then(
+        (evs) => {
+          if (state.events.get(k)?.[0]?.seq !== first.seq) return; // trimmed meanwhile: the page would leave a gap
+          append(k, evs, false);
+          changed();
+        },
+        (err: Error) => void notify(err.message ?? String(err), "error"),
+      )
+      .finally(() => loading.delete(k));
   loading.set(k, p);
   return p;
 }
@@ -350,7 +487,7 @@ export function loadOlder(k: Key): Promise<void> {
 // as live events come too, so a long chat renders a bounded tail. Scrolled up, loadOlder pages back in.
 let bottom: Key | null = null;
 export function pinned(k: Key, atBottom: boolean) {
-  if (atBottom) (bottom = k), trim(k) && changed();
+  if (atBottom) ((bottom = k), trim(k) && changed());
   else if (bottom === k) bottom = null;
 }
 function trim(k: Key) {
@@ -376,12 +513,14 @@ function evict() {
 // What interrupt stops (app Stop and ., TUI esc): a turn under way, one asking too, or a shell the chat runs (session.shell).
 export function canInterrupt(k: Key, status: SessionStatus) {
   if (status === "working" || status === "needs-approval") return true;
-  const evs = state.events.get(k) ?? [], ended = new Set(evs.flatMap((e) => (e.type === "shell_end" ? [e.id] : [])));
+  const evs = state.events.get(k) ?? [],
+    ended = new Set(evs.flatMap((e) => (e.type === "shell_end" ? [e.id] : [])));
   return evs.some((e) => e.type === "shell" && !ended.has(e.id));
 }
 // The chats waiting for an approval, in row order round from the one after from, from itself last (app ⌥⌘↓, TUI !).
 export function waitingAfter(from: Key | null | undefined) {
-  const all = rows(), i = all.findIndex((x) => x.key === from);
+  const all = rows(),
+    i = all.findIndex((x) => x.key === from);
   return [...all.slice(i + 1), ...all.slice(0, i + 1)].filter((x) => x.session.status === "needs-approval");
 }
 
@@ -390,7 +529,10 @@ export function pendingApproval(k: Key) {
   const evs = state.events.get(k) ?? [];
   const turn = evs.slice(evs.findLastIndex((e) => e.type === "turn_end") + 1);
   const resolved = new Set(turn.flatMap((e) => (e.type === "approval_resolved" ? [e.id] : [])));
-  return turn.findLast((e): e is Extract<SessionEvent, { type: "approval_request" }> => e.type === "approval_request" && !resolved.has(e.id));
+  return turn.findLast(
+    (e): e is Extract<SessionEvent, { type: "approval_request" }> =>
+      e.type === "approval_request" && !resolved.has(e.id),
+  );
 }
 // The same for the agent's questions (answered resolves one); none once the chat stopped waiting (the agent exited).
 export function pendingQuestion(k: Key) {
@@ -398,7 +540,9 @@ export function pendingQuestion(k: Key) {
   const evs = state.events.get(k) ?? [];
   const turn = evs.slice(evs.findLastIndex((e) => e.type === "turn_end") + 1);
   const answered = new Set(turn.flatMap((e) => (e.type === "answered" ? [e.id] : [])));
-  return turn.findLast((e): e is Extract<SessionEvent, { type: "question" }> => e.type === "question" && !answered.has(e.id));
+  return turn.findLast(
+    (e): e is Extract<SessionEvent, { type: "question" }> => e.type === "question" && !answered.has(e.id),
+  );
 }
 
 // The UI asks when a project opens or a workspace is picked, each 60 s while it has focus, and on refresh (which
@@ -407,9 +551,11 @@ export function pendingQuestion(k: Key) {
 // refresh after pr.ready) must not put the old state back.
 const prAsk = new Map<Key, number>();
 export async function loadPrs(client: Client, host: string, project: string, refresh = false) {
-  const k = key(host, project), n = (prAsk.get(k) ?? 0) + 1;
+  const k = key(host, project),
+    n = (prAsk.get(k) ?? 0) + 1;
   prAsk.set(k, n);
-  const r = await client.call(host, "pr.list", { project, ...(refresh && { refresh }) })
+  const r = await client
+    .call(host, "pr.list", { project, ...(refresh && { refresh }) })
     .catch((e: Error) => ({ prs: [], error: e.message, fetchedAt: Date.now() }));
   if (prAsk.get(k) !== n) return state.prs.get(k) ?? r;
   state.prs.set(k, r);
@@ -419,7 +565,9 @@ export async function loadPrs(client: Client, host: string, project: string, ref
 
 // The host's tool updates (hostd caches them 6 h), asked when a page that offers them opens; refresh after an update.
 export async function loadUpdates(client: Pick<Client, "call">, host: string, refresh = false) {
-  const r = await client.call(host, "tool.updates", refresh ? { refresh } : {}).catch((e: Error) => ({ latest: {}, error: e.message, fetchedAt: Date.now() }));
+  const r = await client
+    .call(host, "tool.updates", refresh ? { refresh } : {})
+    .catch((e: Error) => ({ latest: {}, error: e.message, fetchedAt: Date.now() }));
   state.updates.set(host, r);
   changed();
 }
@@ -427,7 +575,11 @@ export async function loadUpdates(client: Pick<Client, "call">, host: string, re
 // A project's tickets (tickets.ts), asked as its PRs are; list: serve's (the app) or tickets.ts's own (the TUI).
 // Only the latest request per origin lands, as loadPrs: a poll begun before a filter change must not undo it.
 const ticketAsk = new Map<string, number>();
-export async function loadTickets(list: (origin: string, refresh?: boolean) => Promise<TicketList>, origin: string, refresh = false) {
+export async function loadTickets(
+  list: (origin: string, refresh?: boolean) => Promise<TicketList>,
+  origin: string,
+  refresh = false,
+) {
   const n = (ticketAsk.get(origin) ?? 0) + 1;
   ticketAsk.set(origin, n);
   const r = await list(origin, refresh).catch((e: Error) => ({ tickets: [], error: e.message, fetchedAt: Date.now() }));
@@ -439,10 +591,16 @@ export async function loadTickets(list: (origin: string, refresh?: boolean) => P
 // The listed ticket a branch names (keyOf); one not listed (done, someone else's, the factory's) as its key only, when
 // a listed ticket has its prefix (work.ts's keyIn: not patch-1 or release-2). ponytail: no prefix known while nothing
 // of that team or project is listed; the tracker map's team/project (keyIn's) would cover that.
-export function ticketOf(origin: string | null | undefined, branch: string | null | undefined): Ticket | { key: string } | undefined {
-  const k = keyOf(branch), ts = origin ? state.tickets.get(origin)?.tickets : undefined;
+export function ticketOf(
+  origin: string | null | undefined,
+  branch: string | null | undefined,
+): Ticket | { key: string } | undefined {
+  const k = keyOf(branch),
+    ts = origin ? state.tickets.get(origin)?.tickets : undefined;
   if (!k || !ts) return undefined;
-  return ts.find((x) => x.key === k) ?? (ts.some((x) => x.key.split("-")[0] === k.split("-")[0]) ? { key: k } : undefined);
+  return (
+    ts.find((x) => x.key === k) ?? (ts.some((x) => x.key.split("-")[0] === k.split("-")[0]) ? { key: k } : undefined)
+  );
 }
 
 // Old-style "new session at path": add (or reuse) the project, reuse its folder workspace or make a
@@ -450,13 +608,45 @@ export function ticketOf(origin: string | null | undefined, branch: string | nul
 export async function newChat(
   client: Client,
   host: string,
-  p: { path: string; mode: WorkspaceMode; branch?: string; pr?: number; agent: AgentKind; permission?: PermissionMode; prompt?: string; model?: string; effort?: string; fast?: boolean; options?: Record<string, string>; plan?: boolean },
+  p: {
+    path: string;
+    mode: WorkspaceMode;
+    branch?: string;
+    pr?: number;
+    agent: AgentKind;
+    permission?: PermissionMode;
+    prompt?: string;
+    model?: string;
+    effort?: string;
+    fast?: boolean;
+    options?: Record<string, string>;
+    plan?: boolean;
+  },
 ): Promise<Session> {
   const project = await client.call(host, "project.add", { path: p.path });
-  const folder = p.mode === "folder" ? (await client.call(host, "workspace.list", { project: project.id })).find((w) => w.mode === "folder") : undefined;
-  const ws = folder ?? (await client.call(host, "workspace.create", { project: project.id, mode: p.mode, ...(p.branch && { branch: p.branch }), ...(p.pr && { pr: p.pr }) }));
-  return client.call(host, "session.create", { workspace: ws.id, agent: p.agent, ...(p.permission && { permission: p.permission }), ...(p.prompt && { prompt: p.prompt }),
-    ...(p.model && { model: p.model }), ...(p.effort && { effort: p.effort }), ...(p.fast && { fast: true }), ...(p.options && { options: p.options }), ...(p.plan !== undefined && { plan: p.plan }) });
+  const folder =
+    p.mode === "folder"
+      ? (await client.call(host, "workspace.list", { project: project.id })).find((w) => w.mode === "folder")
+      : undefined;
+  const ws =
+    folder ??
+    (await client.call(host, "workspace.create", {
+      project: project.id,
+      mode: p.mode,
+      ...(p.branch && { branch: p.branch }),
+      ...(p.pr && { pr: p.pr }),
+    }));
+  return client.call(host, "session.create", {
+    workspace: ws.id,
+    agent: p.agent,
+    ...(p.permission && { permission: p.permission }),
+    ...(p.prompt && { prompt: p.prompt }),
+    ...(p.model && { model: p.model }),
+    ...(p.effort && { effort: p.effort }),
+    ...(p.fast && { fast: true }),
+    ...(p.options && { options: p.options }),
+    ...(p.plan !== undefined && { plan: p.plan }),
+  });
 }
 
 export function connect(client: Client, seen?: SeenStore) {
@@ -473,38 +663,48 @@ export function connect(client: Client, seen?: SeenStore) {
   // One read per chat at a time.
   const subscribed = new Set<Key>();
   const reading = new Map<Key, object>(); // the read under way; a reply to one forgotten meanwhile is ignored
-  let wait = 1000, retry: ReturnType<typeof setTimeout> | undefined;
+  let wait = 1000,
+    retry: ReturnType<typeof setTimeout> | undefined;
   const behind = (k: Key, lastSeq = rows().find((x) => x.key === k)?.session.lastSeq ?? 0) => {
-    const arr = state.events.get(k) ?? [], last = arr.at(-1)?.seq ?? 0;
+    const arr = state.events.get(k) ?? [],
+      last = arr.at(-1)?.seq ?? 0;
     return (arr.length > 0 && last - arr[0]!.seq >= arr.length) || lastSeq > last;
   };
   const read = (k: Key) => {
     const r = rows().find((x) => x.key === k);
     if (reading.has(k) || !r?.host.connected) return;
-    const mine = {}, kept = state.events.get(k) ?? [];
+    const mine = {},
+      kept = state.events.get(k) ?? [];
     let i = 0;
     while (i + 1 < kept.length && kept[i + 1]!.seq === kept[i]!.seq + 1) i++;
     const since = kept[i]?.seq ?? 0;
     reading.set(k, mine);
     subscribed.add(k);
-    readEvents(client, r.host.name, { session: r.session.id, since, limit: TAIL }, () => reading.get(k) === mine).then((evs) => {
-      if (reading.get(k) !== mine) return;
-      reading.delete(k);
-      wait = 1000;
-      const last = evs.at(-1)?.seq ?? 0;
-      if (since && evs[0] && evs[0].seq > since + 1) state.events.set(k, (state.events.get(k) ?? []).filter((e) => e.seq > last));
-      append(k, evs, false);
-      if (evs.length && behind(k)) read(k); // one lost while this was read; nothing new: the next update reads again
-      changed();
-    }, (err: Error) => {
-      if (reading.get(k) !== mine) return; // its host went down: read again once it is back
-      reading.delete(k);
-      subscribed.delete(k);
-      notify(String(err.message ?? err));
-      if (retry) return;
-      retry = setTimeout(() => ((retry = undefined), sync()), wait);
-      wait = Math.min(wait * 2, 30_000);
-    });
+    readEvents(client, r.host.name, { session: r.session.id, since, limit: TAIL }, () => reading.get(k) === mine).then(
+      (evs) => {
+        if (reading.get(k) !== mine) return;
+        reading.delete(k);
+        wait = 1000;
+        const last = evs.at(-1)?.seq ?? 0;
+        if (since && evs[0] && evs[0].seq > since + 1)
+          state.events.set(
+            k,
+            (state.events.get(k) ?? []).filter((e) => e.seq > last),
+          );
+        append(k, evs, false);
+        if (evs.length && behind(k)) read(k); // one lost while this was read; nothing new: the next update reads again
+        changed();
+      },
+      (err: Error) => {
+        if (reading.get(k) !== mine) return; // its host went down: read again once it is back
+        reading.delete(k);
+        subscribed.delete(k);
+        notify(String(err.message ?? err));
+        if (retry) return;
+        retry = setTimeout(() => ((retry = undefined), sync()), wait);
+        wait = Math.min(wait * 2, 30_000);
+      },
+    );
   };
   // ws.ts (over serve): one standing notice while serve is down, once it has been up.
   const up = (client as { connected?: () => boolean }).connected;
@@ -522,17 +722,30 @@ export function connect(client: Client, seen?: SeenStore) {
       wasUp = true;
       if (offline) (dismiss(offline), (offline = 0));
     } else if (up && wasUp && !offline) offline = notify(t("bar.disconnected"), "error");
-    if (seen && !saved) for (const h of state.hosts) if (h.connected && !seeded.has(h.name)) {
-      seeded.add(h.name);
-      for (const s of h.sessions) toSeed.add(key(h.name, s.id));
-    }
+    if (seen && !saved)
+      for (const h of state.hosts)
+        if (h.connected && !seeded.has(h.name)) {
+          seeded.add(h.name);
+          for (const s of h.sessions) toSeed.add(key(h.name, s.id));
+        }
     // the open chat read first
-    for (const { host, session, key: k } of rows().sort((a, b) => Number(b.key === state.selected) - Number(a.key === state.selected))) {
+    for (const { host, session, key: k } of rows().sort(
+      (a, b) => Number(b.key === state.selected) - Number(a.key === state.selected),
+    )) {
       if (!host.connected) (subscribed.delete(k), reading.delete(k));
       else if (!subscribed.has(k) || behind(k, session.lastSeq)) read(k);
     }
     const live = new Set(rows().map((r) => r.key));
-    for (const k of subscribed) if (!live.has(k)) (subscribed.delete(k), reading.delete(k), state.events.delete(k), active.delete(k), replies.delete(k), viewed.delete(k), forget(k), dropOutputs(k));
+    for (const k of subscribed)
+      if (!live.has(k))
+        (subscribed.delete(k),
+          reading.delete(k),
+          state.events.delete(k),
+          active.delete(k),
+          replies.delete(k),
+          viewed.delete(k),
+          forget(k),
+          dropOutputs(k));
     if (!state.selected || !selectedRow()) {
       const first = rows()[0]?.key;
       if (first) select(first);
@@ -551,20 +764,31 @@ export function connect(client: Client, seen?: SeenStore) {
     if (u.type === "output") {
       const k = key(u.host, u.session);
       // its end came first: no tail to show (newest first, as a codex id may come again in a later process)
-      const last = state.events.get(k)?.findLast((e) => "id" in e && e.id === u.id && (e.type === "tool_call" || e.type === "shell" || e.type === "tool_result" || e.type === "shell_end"));
+      const last = state.events
+        .get(k)
+        ?.findLast(
+          (e) =>
+            "id" in e &&
+            e.id === u.id &&
+            (e.type === "tool_call" || e.type === "shell" || e.type === "tool_result" || e.type === "shell_end"),
+        );
       if (last?.type === "tool_result" || last?.type === "shell_end") return;
       return void (state.outputs.set(`${k}#${u.id}`, u.tail.replace(ANSI, "")), changed());
     }
-    if (u.type === "pending") return void (state.pending.set(key(u.host, u.session), { id: u.id, name: u.name, at: Date.now() }), changed());
+    if (u.type === "pending")
+      return void (state.pending.set(key(u.host, u.session), { id: u.id, name: u.name, at: Date.now() }), changed());
     if (u.type !== "event") return; // script output: not shown in the TUI yet
-    const k = key(u.host, u.event.session), last = state.events.get(k)?.at(-1)?.seq;
+    const k = key(u.host, u.event.session),
+      last = state.events.get(k)?.at(-1)?.seq;
     append(k, [u.event], true);
     if (last !== undefined && u.event.seq > last + 1) read(k);
     // A turn may have merged or opened its PR (gh in the chat): its project's PRs fresh, past hostd's cache.
     // ponytail: a merge mid-turn shows at the turn's end; watch tool calls if that matters.
     if (u.event.type === "turn_end") {
-      const r = rows().find((x) => x.key === k), ws = r?.session.workspace;
-      if (ws && r.host.projects.some((p) => p.id === ws.projectId && p.git)) void loadPrs(client, u.host, ws.projectId, true);
+      const r = rows().find((x) => x.key === k),
+        ws = r?.session.workspace;
+      if (ws && r.host.projects.some((p) => p.id === ws.projectId && p.git))
+        void loadPrs(client, u.host, ws.projectId, true);
     }
     changed();
   });

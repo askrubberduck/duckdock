@@ -6,7 +6,7 @@ import { exitOf, killRunning, loginPath, procLimits, procStats, runFile, running
 
 const saved = { ...procLimits };
 const temps: string[] = [];
-const temp = () => (temps[temps.push(mkdtempSync(join(tmpdir(), "dd-proc-"))) - 1])!;
+const temp = () => temps[temps.push(mkdtempSync(join(tmpdir(), "dd-proc-"))) - 1]!;
 afterEach(() => {
   for (const d of temps.splice(0)) rmSync(d, { recursive: true, force: true });
   Object.assign(procLimits, saved);
@@ -32,7 +32,7 @@ test("settle: a lost exit event is caught by the poll and counted; no code after
 
 test("runFile: output, stdin and exit code; the cap kills the whole process group", async () => {
   const cwd = temp();
-  expect(await runFile(["sh", "-c", 'cat; echo err >&2; pwd -P; exit 4'], { cwd, stdin: "in\0put\n" })).toEqual({
+  expect(await runFile(["sh", "-c", "cat; echo err >&2; pwd -P; exit 4"], { cwd, stdin: "in\0put\n" })).toEqual({
     code: 4,
     stdout: `in\0put\n${realpathSync(cwd)}\n`,
     stderr: "err\n",
@@ -108,7 +108,11 @@ test("exitOf: one watch per child, and watching spawns nothing", async () => {
   Bun.spawn = ((...a: Parameters<typeof spawn>) => (spawned++, spawn(...a))) as typeof spawn;
   try {
     const p = { pid: kids[0]!.pid, exited: lost };
-    const ws = [exitOf(p), ...kids.slice(1).map((k) => exitOf({ pid: k.pid, exited: lost })), exitOf({ pid: group.pid, exited: lost }, true)];
+    const ws = [
+      exitOf(p),
+      ...kids.slice(1).map((k) => exitOf({ pid: k.pid, exited: lost })),
+      exitOf({ pid: group.pid, exited: lost }, true),
+    ];
     expect(exitOf(p)).toBe(ws[0]!);
     await Bun.sleep(100);
     expect(await Promise.race([Promise.any(ws), Bun.sleep(1).then(() => "pending")])).toBe("pending"); // all running
@@ -119,7 +123,9 @@ test("exitOf: one watch per child, and watching spawns nothing", async () => {
   } finally {
     Bun.spawn = spawn;
     kids.forEach((k) => k.kill());
-    try { process.kill(-group.pid); } catch {}
+    try {
+      process.kill(-group.pid);
+    } catch {}
   }
 });
 

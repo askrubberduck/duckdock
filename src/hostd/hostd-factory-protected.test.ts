@@ -12,18 +12,29 @@ afterEach(cleanup);
 
 const { ghCalls, ghReset, prIs } = fakeGh();
 const prs = () => ghCalls().filter((l) => l.startsWith("pr "));
-const inspector = (insp: Inspector[]) => until(() => (insp[0]?.sends.length ? insp[0]! : null), 10_000, "the inspector's prompt");
+const inspector = (insp: Inspector[]) =>
+  until(() => (insp[0]?.sends.length ? insp[0]! : null), 10_000, "the inspector's prompt");
 // The inspector's verdict on its latest prompt, failing those in fail, and the end of its turn.
 const answer = async (c: Client, i: Inspector, fail: string[] = []) => {
   const ids = [...i.sends.at(-1)!.matchAll(/^- (c\d+): /gm)].map((m) => m[1]!);
-  await c.call("factory.verdict", { token: i.token, criteria: ids.map((id) => ({ id, pass: !fail.includes(id), evidence: `checked ${id}` })), notes: "" });
+  await c.call("factory.verdict", {
+    token: i.token,
+    criteria: ids.map((id) => ({ id, pass: !fail.includes(id), evidence: `checked ${id}` })),
+    notes: "",
+  });
   i.emits.at(-1)!({ type: "turn_complete" });
 };
 
 test("not inspected: a commit under .github/ waits for the human at its claim, no PR", async () => {
   ghReset();
   const cwds: string[] = [];
-  const { c, p, a, reach } = await line("held", {}, undefined, (f): AdapterFactory => async (o) => (cwds.push(o.cwd), f(o)));
+  const { c, p, a, reach } = await line(
+    "held",
+    {},
+    undefined,
+    (f): AdapterFactory =>
+      async (o) => (cwds.push(o.cwd), f(o)),
+  );
   await c.call("factory.enqueue", { project: p.id, key: "ENG-1" });
   const emit = await until(() => a.emits[0] ?? null, 10_000, "the builder's turn");
   mkdirSync(join(cwds[0]!, ".github", "workflows"), { recursive: true });
@@ -54,7 +65,13 @@ test("inspected: a protected change gets its inspector; the pass waits for the h
   expect([done.verdict?.pass, done.verdict?.sha]).toEqual([true, it.verdict!.sha]);
   await until(() => (prs().some((l) => l.startsWith("pr comment")) ? true : null), 10_000, "the comment");
   expect(ghCalls()).toContain("| pass | ok | checked c1 |");
-  prIs({ state: "OPEN", headRefOid: done.verdict!.sha, isDraft: true, mergeable: "MERGEABLE", statusCheckRollup: [{ name: "ci", status: "COMPLETED", conclusion: "SUCCESS" }] });
+  prIs({
+    state: "OPEN",
+    headRefOid: done.verdict!.sha,
+    isDraft: true,
+    mergeable: "MERGEABLE",
+    statusCheckRollup: [{ name: "ci", status: "COMPLETED", conclusion: "SUCCESS" }],
+  });
   await until(() => (prs().some((l) => l.startsWith("pr merge")) ? true : null), 10_000, "the merge"); // M1 met: the verdict is on its sha, M5 by the resolve
 }, 30_000);
 
@@ -62,7 +79,11 @@ test("inspected: a failing inspection of a protected change goes back to the bui
   const { c, p, a, list } = await line("commit", { inspector: {}, protected: ["f*.txt"] });
   await c.call("factory.enqueue", { project: p.id, key: "ENG-3" });
   await answer(c, await inspector(a.insp), ["c1"]);
-  await until(async () => ((await list()).log.some((l) => l.from === "inspecting" && l.to === "working") ? true : null), 10_000, "back to working");
+  await until(
+    async () => ((await list()).log.some((l) => l.from === "inspecting" && l.to === "working") ? true : null),
+    10_000,
+    "back to working",
+  );
   expect((await list()).log.map((l) => l.to)).not.toContain("waiting-human");
 });
 

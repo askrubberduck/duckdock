@@ -2,7 +2,15 @@
 // glyphs in its palette (tui/views.tsx C), the app icons with its classes (.ok .warn .err .dim .accent). PR states and
 // checks are GitHub's own colours (the gh- roles, tokens.css --gh-*): words on their emphasis fill, glyphs in the plain one.
 import { locale, t, tn } from "../i18n/index.ts";
-import type { FactoryState, PrCheck, Project, PullRequest, ScriptState, SessionEvent, WorkspaceStatus } from "../protocol.ts";
+import type {
+  FactoryState,
+  PrCheck,
+  Project,
+  PullRequest,
+  ScriptState,
+  SessionEvent,
+  WorkspaceStatus,
+} from "../protocol.ts";
 import { fmtDuration, type Mark } from "./store.ts";
 import type { HostState } from "./types.ts";
 
@@ -20,35 +28,68 @@ export const MARK_LOOK: Record<Mark, { glyph: string; role: Role }> = {
 
 // A project file's trust (its words: trust.<colour>): the TUI's glyph, the app's shield (side.tsx TrustIcon) in the same role.
 export const TRUST_LOOK: Record<Project["trustColor"], { glyph: string; role: Role }> = {
-  green: { glyph: "⛊", role: "ok" }, yellow: { glyph: "⛉", role: "warn" }, red: { glyph: "⊘", role: "err" }, grey: { glyph: "○", role: "dim" },
+  green: { glyph: "⛊", role: "ok" },
+  yellow: { glyph: "⛉", role: "warn" },
+  red: { glyph: "⊘", role: "err" },
+  grey: { glyph: "○", role: "dim" },
 };
 
 // A factory item's state (its words: factory.state.*): its glyph and role, the app's badge and the TUI's pip alike.
 // A PR's states are GitHub's.
 export const FACTORY_LOOK: Record<FactoryState, { glyph: string; role: Role }> = {
-  proposed: { glyph: "◇", role: "warn" }, deferred: { glyph: "◇", role: "dim" }, queued: { glyph: "○", role: "dim" },
-  claimed: { glyph: "◔", role: "accent" }, working: { glyph: "●", role: "accent" }, inspecting: { glyph: "◐", role: "accent" },
-  "waiting-human": { glyph: "!", role: "warn" }, delivered: { glyph: "▣", role: "warn" }, accepted: { glyph: "✓", role: "ok" }, applied: { glyph: "✓", role: "ok" },
-  pr: { glyph: "⎇", role: "gh-neutral" }, merged: { glyph: "✓", role: "gh-done" }, kept: { glyph: "✓", role: "gh-done" },
-  escaped: { glyph: "↩", role: "gh-danger" }, closed: { glyph: "✕", role: "gh-danger" }, dropped: { glyph: "–", role: "dim" },
+  proposed: { glyph: "◇", role: "warn" },
+  deferred: { glyph: "◇", role: "dim" },
+  queued: { glyph: "○", role: "dim" },
+  claimed: { glyph: "◔", role: "accent" },
+  working: { glyph: "●", role: "accent" },
+  inspecting: { glyph: "◐", role: "accent" },
+  "waiting-human": { glyph: "!", role: "warn" },
+  delivered: { glyph: "▣", role: "warn" },
+  accepted: { glyph: "✓", role: "ok" },
+  applied: { glyph: "✓", role: "ok" },
+  pr: { glyph: "⎇", role: "gh-neutral" },
+  merged: { glyph: "✓", role: "gh-done" },
+  kept: { glyph: "✓", role: "gh-done" },
+  escaped: { glyph: "↩", role: "gh-danger" },
+  closed: { glyph: "✕", role: "gh-danger" },
+  dropped: { glyph: "–", role: "dim" },
 };
 // An inspector's criterion, passed or not.
-export const CRITERION_LOOK = { pass: { glyph: "✓", role: "ok" }, fail: { glyph: "✗", role: "err" } } as const satisfies Record<string, { glyph: string; role: Role }>;
+export const CRITERION_LOOK = {
+  pass: { glyph: "✓", role: "ok" },
+  fail: { glyph: "✗", role: "err" },
+} as const satisfies Record<string, { glyph: string; role: Role }>;
 // A dispute's mark, on its card and block.
 export const DISPUTE_GLYPH = "⚖";
 // What a factory item spent: "12 turns · $3.10"; short (a TUI row): "12t · $3.10".
-export const spent = (turns: number, cost: number, short = false) => `${short ? t("count.turnsShort", { n: turns }) : tn("count.turns", turns)} · $${cost.toFixed(2)}`;
+export const spent = (turns: number, cost: number, short = false) =>
+  `${short ? t("count.turnsShort", { n: turns }) : tn("count.turns", turns)} · $${cost.toFixed(2)}`;
 
 // A PR as GitHub colours it: open green (red while its checks fail), draft grey, merged purple, closed red.
 export const prState = (p: PullRequest) => (p.state === "open" && p.draft ? "draft" : p.state);
 export const prRole = (p: PullRequest): GhRole =>
-  p.state === "merged" ? "gh-done" : p.state === "closed" ? "gh-danger" : p.draft ? "gh-neutral" : p.checks === "fail" ? "gh-danger" : "gh-success";
+  p.state === "merged"
+    ? "gh-done"
+    : p.state === "closed"
+      ? "gh-danger"
+      : p.draft
+        ? "gh-neutral"
+        : p.checks === "fail"
+          ? "gh-danger"
+          : "gh-success";
 // A CI check's state as GitHub colours it.
-export const CHECK_ROLE: Record<PrCheck["state"], GhRole> = { pass: "gh-success", fail: "gh-danger", pending: "gh-attention", skipped: "gh-neutral" };
+export const CHECK_ROLE: Record<PrCheck["state"], GhRole> = {
+  pass: "gh-success",
+  fail: "gh-danger",
+  pending: "gh-attention",
+  skipped: "gh-neutral",
+};
 
 // A host: its dot's role (connecting pulses), its state in a word, and down: since when it is quiet (else the word).
 export function hostLook(h: HostState) {
-  const word = h.connected ? t(h.outdated ? (h.outdated === "hostd" ? "side.outdated" : "side.clientOlder") : "side.connected") : t(h.error ? "common.disconnected" : "side.connecting");
+  const word = h.connected
+    ? t(h.outdated ? (h.outdated === "hostd" ? "side.outdated" : "side.clientOlder") : "side.connected")
+    : t(h.error ? "common.disconnected" : "side.connecting");
   return {
     role: (h.connected ? (h.outdated === "hostd" ? "warn" : "ok") : h.error ? "err" : "warn") as Role,
     pulse: !h.connected && !h.error,
@@ -61,12 +102,27 @@ export function hostLook(h: HostState) {
 // The branch against its upstream (WorkspaceStatus.upstream, sync), in words.
 export function syncState(st: WorkspaceStatus) {
   const s = st.sync;
-  return !st.upstream ? t("git.unpublished") : !s ? t("git.gone") : s.ahead && s.behind ? t("git.diverged", { a: s.ahead, b: s.behind })
-    : s.ahead ? t("git.toPush", { n: s.ahead }) : s.behind ? t("git.toPull", { n: s.behind }) : t("git.upToDate");
+  return !st.upstream
+    ? t("git.unpublished")
+    : !s
+      ? t("git.gone")
+      : s.ahead && s.behind
+        ? t("git.diverged", { a: s.ahead, b: s.behind })
+        : s.ahead
+          ? t("git.toPush", { n: s.ahead })
+          : s.behind
+            ? t("git.toPull", { n: s.behind })
+            : t("git.upToDate");
 }
 
 export const scriptState = (s: ScriptState) =>
-  s.running ? t("script.running") : s.code === undefined ? t("script.idle") : s.code === null ? t("script.stopped") : t("script.exit", { code: s.code });
+  s.running
+    ? t("script.running")
+    : s.code === undefined
+      ? t("script.idle")
+      : s.code === null
+        ? t("script.stopped")
+        : t("script.exit", { code: s.code });
 
 const fmt = (o: Intl.DateTimeFormatOptions, ts: number) => new Intl.DateTimeFormat(locale(), o).format(ts);
 const DAY = 86_400_000;
@@ -86,7 +142,13 @@ export const fullTime = (ts: number) => fmt({ dateStyle: "full", timeStyle: "med
 export function turnFoot(end: Extract<SessionEvent, { type: "turn_end" }>, ms?: number) {
   const stat = end.diffstat ?? [];
   return {
-    took: ms === undefined ? undefined : fmtDuration(ms), at: fmtTime(end.ts), model: end.model, cost: end.costUsd,
-    files: stat.length, add: stat.reduce((n, d) => n + d.added, 0), del: stat.reduce((n, d) => n + d.removed, 0), paths: stat.map((d) => d.path),
+    took: ms === undefined ? undefined : fmtDuration(ms),
+    at: fmtTime(end.ts),
+    model: end.model,
+    cost: end.costUsd,
+    files: stat.length,
+    add: stat.reduce((n, d) => n + d.added, 0),
+    del: stat.reduce((n, d) => n + d.removed, 0),
+    paths: stat.map((d) => d.path),
   };
 }

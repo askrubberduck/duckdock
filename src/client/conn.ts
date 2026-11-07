@@ -2,7 +2,19 @@
 // Owns reconnects; what a chat missed meanwhile its store reads again (store.ts).
 import { connectHostd } from "../hostd/bridge.ts";
 import { exitOf, runFile } from "../hostd/proc.ts";
-import { type HostInfo, type Method, type Notifications, type Params, type Result, type RpcResponse, TRACKER_OPS, TRACKER_SECRETS, TRACKER_WRITES, VERSION, PLAN_AGENTS } from "../protocol.ts";
+import {
+  type HostInfo,
+  type Method,
+  type Notifications,
+  type Params,
+  type Result,
+  type RpcResponse,
+  TRACKER_OPS,
+  TRACKER_SECRETS,
+  TRACKER_WRITES,
+  VERSION,
+  PLAN_AGENTS,
+} from "../protocol.ts";
 import { redact } from "../hostd/redact.ts";
 import { createTickets, runOp, type Trackers } from "../tickets.ts";
 import { deploy, ssh } from "./deploy.ts";
@@ -28,10 +40,21 @@ async function open(host: string, onData: (s: string) => void, onClose: (why?: s
     return { write: (l) => void s.write(l), close: () => s.destroy() };
   }
   const p = Bun.spawn(
-    [...ssh(), "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=2", host, remoteBin(host), "hostd", "--bridge"],
+    [
+      ...ssh(),
+      "-o",
+      "ServerAliveInterval=15",
+      "-o",
+      "ServerAliveCountMax=2",
+      host,
+      remoteBin(host),
+      "hostd",
+      "--bridge",
+    ],
     { stdin: "pipe", stdout: "pipe", stderr: "pipe" }, // stderr: kept as a tail, never printed (it would garble the TUI)
   );
-  let closed = false, err = "";
+  let closed = false,
+    err = "";
   const errRead = (async () => {
     const dec = new TextDecoder();
     for await (const c of p.stderr) err = (err + dec.decode(c, { stream: true })).slice(-4000);
@@ -40,19 +63,26 @@ async function open(host: string, onData: (s: string) => void, onClose: (why?: s
     if (closed) return;
     closed = true;
     await Promise.race([errRead, Bun.sleep(1000)]);
-    onClose(err.split("\n").map((l) => l.trim()).findLast(Boolean));
+    onClose(
+      err
+        .split("\n")
+        .map((l) => l.trim())
+        .findLast(Boolean),
+    );
   };
-  (async () => {
+  void (async () => {
     const dec = new TextDecoder();
     for await (const c of p.stdout) onData(dec.decode(c, { stream: true }));
     void close();
   })();
-  void exitOf(p).then(() => Bun.sleep(1000)).then(close); // ssh gone with its stdout EOF lost
+  void exitOf(p)
+    .then(() => Bun.sleep(1000))
+    .then(close); // ssh gone with its stdout EOF lost
   return {
     // ssh gone: EPIPE, ignored. Its close reports why, with its stderr; a failed rpc would report the EPIPE.
     write: (l) => {
       try {
-        p.stdin.write(l);
+        void p.stdin.write(l);
         void Promise.resolve(p.stdin.flush()).catch(() => {});
       } catch {}
     },
@@ -62,7 +92,8 @@ async function open(host: string, onData: (s: string) => void, onClose: (why?: s
 
 const quote = (a: string) => `'${a.replaceAll("'", `'\\''`)}'`;
 // argv that runs `argv` on host with a terminal attached (TUI interactive(), serve PTYs).
-export const terminalArgv = (host: string, argv: string[]) => (host === "local" ? argv : [...ssh(), "-t", host, argv.map(quote).join(" ")]);
+export const terminalArgv = (host: string, argv: string[]) =>
+  host === "local" ? argv : [...ssh(), "-t", host, argv.map(quote).join(" ")];
 
 const built = (v: string) => Number(/\+(\d+)\./.exec(v)?.[1] ?? 0); // 0: unstamped ("+dev"), or predates build times
 // What a client at `self` does about a hostd at `version` (unless it's busy): nothing, replace it,
@@ -70,10 +101,14 @@ const built = (v: string) => Number(/\+(\d+)\./.exec(v)?.[1] ?? 0); // 0: unstam
 // CLI, or from source, which main.ts stamps too) never take turns replacing one hostd.
 // A hostd before 0.2.68 drops `plan` and starts the chat in bypass with its prompt sent: a plan chat there must fail, not
 // run unrestricted under a plan badge. Unplanned is a plan create (asked for, or by default) or a plan switch-on.
-export const hasPlan = (version: string) => version.split("+")[0]!.localeCompare("0.2.68", undefined, { numeric: true }) >= 0;
+export const hasPlan = (version: string) =>
+  version.split("+")[0]!.localeCompare("0.2.68", undefined, { numeric: true }) >= 0;
 export const unplanned = <M extends Method>(version: string, method: M, p: Params<M>) => {
   if (hasPlan(version)) return false;
-  if (method === "session.create") return PLAN_AGENTS.includes((p as Params<"session.create">).agent) && (p as Params<"session.create">).plan !== false;
+  if (method === "session.create")
+    return (
+      PLAN_AGENTS.includes((p as Params<"session.create">).agent) && (p as Params<"session.create">).plan !== false
+    );
   return method === "session.configure" && (p as Params<"session.configure">).plan === true;
 };
 
@@ -88,13 +123,18 @@ export const connLimits = { initMs: 30_000, retryMs: 1000 };
 // trackers: the client's trackers.json (prefs.ts readTrackers), read at each use, for the hosts' agents (tickets.ts
 // AgentsMode); without it, hosts are left as they are. fetch: tests'. log: where serve --remote traces the link to each
 // hostd (its phone once showed removed chats and no new events until it restarted; cause not found yet).
-export function createClient(names: string[], trackers?: { read: () => Trackers; fetch?: typeof fetch }, log?: (s: string) => void): Client {
+export function createClient(
+  names: string[],
+  trackers?: { read: () => Trackers; fetch?: typeof fetch },
+  log?: (s: string) => void,
+): Client {
   const listeners = new Set<(u: ClientUpdate) => void>();
   const emit = (u: ClientUpdate) => listeners.forEach((fn) => fn(u));
   const tickets = trackers && createTickets(trackers.read, trackers.fetch);
 
   const host = (name: string) => {
-    let removed = false, stale = false; // stale: restart() asked while a connect was opening
+    let removed = false,
+      stale = false; // stale: restart() asked while a connect was opening
     const state: HostState = { name, connected: false, projects: [], workspaces: [], sessions: [] };
     let t: Transport | null = null;
     let id = 0;
@@ -114,12 +154,17 @@ export function createClient(names: string[], trackers?: { read: () => Trackers;
     const rpc = <M extends Method>(method: M, params: Params<M>, apply?: (r: Result<M>) => void) =>
       new Promise<Result<M>>((res, rej) => {
         if (!t) return rej(new Error(`${name} is disconnected`));
-        const at = Date.now(), slow = log && setTimeout(() => log(`${name}: ${method} unanswered for 30 s`), 30_000);
+        const at = Date.now(),
+          slow = log && setTimeout(() => log(`${name}: ${method} unanswered for 30 s`), 30_000);
         const done = () => {
           clearTimeout(slow);
-          if (log && Date.now() - at > 10_000) log(`${name}: ${method} answered in ${Math.round((Date.now() - at) / 1000)} s`);
+          if (log && Date.now() - at > 10_000)
+            log(`${name}: ${method} answered in ${Math.round((Date.now() - at) / 1000)} s`);
         };
-        pending.set(++id, { res: (r) => (done(), apply?.(r as Result<M>), res(r as Result<M>)), rej: (e) => (done(), rej(e)) });
+        pending.set(++id, {
+          res: (r) => (done(), apply?.(r as Result<M>), res(r as Result<M>)),
+          rej: (e) => (done(), rej(e)),
+        });
         t.write(JSON.stringify({ id, method, params }) + "\n");
       });
 
@@ -176,9 +221,19 @@ export function createClient(names: string[], trackers?: { read: () => Trackers;
         } else if (m.method === "workspace") {
           const w = m.params;
           // in its place: the list's order is creation order (the sidebar's)
-          state.workspaces = state.workspaces.some((x) => x.id === w.id) ? state.workspaces.map((x) => (x.id === w.id ? w : x)) : [...state.workspaces, w];
+          state.workspaces = state.workspaces.some((x) => x.id === w.id)
+            ? state.workspaces.map((x) => (x.id === w.id ? w : x))
+            : [...state.workspaces, w];
           emit({ type: "hosts" });
-        } else if (m.method === "script" || m.method === "scriptExit" || m.method === "output" || m.method === "pending" || m.method === "usage" || m.method === "notice" || m.method === "factory") {
+        } else if (
+          m.method === "script" ||
+          m.method === "scriptExit" ||
+          m.method === "output" ||
+          m.method === "pending" ||
+          m.method === "usage" ||
+          m.method === "notice" ||
+          m.method === "factory"
+        ) {
           emit({ type: m.method, host: name, ...m.params } as ClientUpdate); // TS does not correlate method and params here
         } else if (m.method === "tracker.ask") {
           void answer(m.params);
@@ -195,7 +250,8 @@ export function createClient(names: string[], trackers?: { read: () => Trackers;
     // tracker.sync (hostd then calls the trackers itself); off: neither. What another mode left there is removed. An
     // older hostd refuses these: its agents get no ticket tools. One run at a time per host, each with the config as
     // it is when it starts; asked for meanwhile, one more runs after it: the host ends as the latest config says.
-    let syncing = false, again = false;
+    let syncing = false,
+      again = false;
     const syncTrackers = async () => {
       if (syncing) return void (again = true);
       syncing = true;
@@ -209,18 +265,36 @@ export function createClient(names: string[], trackers?: { read: () => Trackers;
       }
     };
     const syncOnce = async () => {
-      const c = trackers!.read(), mode = c.agents ?? "relay", sync = mode === "sync";
-      const warn = (e: unknown) => console.warn(redact(`duckdock: ${name}: trackers not synced: ${(e as Error)?.message ?? e}`, { LINEAR: c.linear?.apiKey ?? "", JIRA: c.jira?.token ?? "" }));
+      const c = trackers!.read(),
+        mode = c.agents ?? "relay",
+        sync = mode === "sync";
+      const warn = (e: unknown) =>
+        console.warn(
+          redact(`duckdock: ${name}: trackers not synced: ${(e as Error)?.message ?? e}`, {
+            LINEAR: c.linear?.apiKey ?? "",
+            JIRA: c.jira?.token ?? "",
+          }),
+        );
       try {
         const had = await rpc("secret.list", {});
         const want = { linear: sync ? c.linear?.apiKey : undefined, jira: sync ? c.jira?.token : undefined };
         for (const x of ["linear", "jira"] as const) {
-          const name = TRACKER_SECRETS[x], value = want[x];
+          const name = TRACKER_SECRETS[x],
+            value = want[x];
           if (value) await rpc("secret.set", { name, value });
           else if (had.some((h) => h.name === name)) await rpc("secret.delete", { name });
         }
         const repos = c.repos && Object.keys(c.repos).length ? c.repos : undefined;
-        await rpc("tracker.sync", { trackers: sync && (c.linear || c.jira) ? { ...(c.linear && { linear: {} }), ...(c.jira && { jira: { site: c.jira.site, email: c.jira.email } }), ...(repos && { repos }) } : null });
+        await rpc("tracker.sync", {
+          trackers:
+            sync && (c.linear || c.jira)
+              ? {
+                  ...(c.linear && { linear: {} }),
+                  ...(c.jira && { jira: { site: c.jira.site, email: c.jira.email } }),
+                  ...(repos && { repos }),
+                }
+              : null,
+        });
       } catch (e) {
         warn(e);
       }
@@ -230,9 +304,11 @@ export function createClient(names: string[], trackers?: { read: () => Trackers;
     const answer = async (a: Notifications["tracker.ask"]) => {
       let r: { result?: unknown; error?: string };
       try {
-        if (!tickets || (trackers!.read().agents ?? "relay") !== "relay") throw new Error("this duckdock client does not relay tickets");
+        if (!tickets || (trackers!.read().agents ?? "relay") !== "relay")
+          throw new Error("this duckdock client does not relay tickets");
         if (!TRACKER_OPS.includes(a.op)) throw new Error(`tracker op ${a.op} refused`);
-        if (TRACKER_WRITES.includes(a.op) && a.trusted !== true) throw new Error(`ticket ${a.op} refused: the project is not trusted`);
+        if (TRACKER_WRITES.includes(a.op) && a.trusted !== true)
+          throw new Error(`ticket ${a.op} refused: the project is not trusted`);
         r = { result: (await runOp(tickets, a.op, a.args ?? {})) ?? null };
       } catch (e) {
         r = { error: String((e as Error)?.message ?? e) };
@@ -241,7 +317,9 @@ export function createClient(names: string[], trackers?: { read: () => Trackers;
     };
 
     const onClose = () => {
-      log?.(`${name}: connection closed${upAt ? ` after ${Math.round((Date.now() - upAt) / 1000)} s` : ""}, ${pending.size} calls pending`);
+      log?.(
+        `${name}: connection closed${upAt ? ` after ${Math.round((Date.now() - upAt) / 1000)} s` : ""}, ${pending.size} calls pending`,
+      );
       t = null;
       buf = "";
       skip = false;
@@ -288,7 +366,10 @@ export function createClient(names: string[], trackers?: { read: () => Trackers;
         reconnected = res;
         timer = setTimeout(() => rej(new Error(`${name}: hostd did not come back`)), 30000);
       }).finally(() => ((reconnected = null), clearTimeout(timer)));
-      if (info!.version === old && old !== VERSION) throw new Error(name === "local" ? `hostd is still ${old}` : `deploy didn't change the version (${old}); is dist outdated?`);
+      if (info!.version === old && old !== VERSION)
+        throw new Error(
+          name === "local" ? `hostd is still ${old}` : `deploy didn't change the version (${old}); is dist outdated?`,
+        );
       return {};
     };
 
@@ -306,7 +387,12 @@ export function createClient(names: string[], trackers?: { read: () => Trackers;
         const remote = r.code === 0 ? r.stdout.trim() : "";
         if (remote && verdict(remote) === "restart" && !forwarded.has(remote)) {
           forwarded.add(remote);
-          emit({ type: "notice", host: name, workspace: "", text: `✕ ${name}: ${why}; deploying ${VERSION} over ${remote}` });
+          emit({
+            type: "notice",
+            host: name,
+            workspace: "",
+            text: `✕ ${name}: ${why}; deploying ${VERSION} over ${remote}`,
+          });
           try {
             await deploy(name, (text) => emit({ type: "notice", host: name, workspace: "", text }), false);
             deployed = true; // a replace on the next connect doesn't upload it again
@@ -317,14 +403,17 @@ export function createClient(names: string[], trackers?: { read: () => Trackers;
           }
           return;
         }
-        if (remote) hint = remote === VERSION ? `; the remote is already ${remote}` : `; a newer duckdock replaces it on connect`;
+        if (remote)
+          hint = remote === VERSION ? `; the remote is already ${remote}` : `; a newer duckdock replaces it on connect`;
       }
       emit({ type: "notice", host: name, workspace: "", text: `✕ ${name}: ${why}${hint}` });
     };
 
     async function connect() {
       if (removed) return;
-      let closed = false, up = false, why: string | undefined; // why: this side's reason to close it
+      let closed = false,
+        up = false,
+        why: string | undefined; // why: this side's reason to close it
       try {
         t = await open(name, onData, (err) => {
           closed = true;
@@ -335,7 +424,10 @@ export function createClient(names: string[], trackers?: { read: () => Trackers;
         });
         if (removed) return t.close();
         if (stale) return ((stale = false), (delay = 0), (skip = true), t.close());
-        deadline = setTimeout(() => ((why = `no reply from hostd in ${connLimits.initMs / 1000} s`), t?.close()), connLimits.initMs); // idle, not total
+        deadline = setTimeout(
+          () => ((why = `no reply from hostd in ${connLimits.initMs / 1000} s`), t?.close()),
+          connLimits.initMs,
+        ); // idle, not total
         info = await rpc("host.info", {});
         // Each list lands as its reply is read: a notification read after it is newer and must not be overwritten.
         await Promise.all([
@@ -362,7 +454,15 @@ export function createClient(names: string[], trackers?: { read: () => Trackers;
         // deploy error) leaves it flagged; tried again on the next connect. Remotes only from a compiled client: one
         // from source would push whatever dist holds, every launch.
         if (v === "restart" && !replaced && (name === "local" || Bun.main.includes("$bunfs"))) {
-          if (!busy()) void replace(false).catch((e: Error) => emit({ type: "notice", host: name, workspace: "", text: `${name}: hostd not replaced yet: ${e.message}` }));
+          if (!busy())
+            void replace(false).catch((e: Error) =>
+              emit({
+                type: "notice",
+                host: name,
+                workspace: "",
+                text: `${name}: hostd not replaced yet: ${e.message}`,
+              }),
+            );
         }
       } catch (e) {
         stale = false; // this connect is over: the next one starts on the new config anyway
@@ -380,8 +480,14 @@ export function createClient(names: string[], trackers?: { read: () => Trackers;
         if (!state.connected) throw new Error(`${name} is disconnected`);
         // A remote gets this build first. Resolves once reconnected to the new hostd. Asked again meanwhile (a second
         // click during a slow upload): the same restart, not a second one.
-        if (method === "host.shutdown") return (shutdown ??= restartHostd(!!(params as Params<"host.shutdown">).force).finally(() => (shutdown = null))) as Promise<Result<M>>;
-        if (unplanned(info!.version, method, params)) throw new Error(`${name}: hostd ${info!.version.split("+")[0]} has no plan mode; restart it, or turn plan mode off`);
+        if (method === "host.shutdown")
+          return (shutdown ??= restartHostd(!!(params as Params<"host.shutdown">).force).finally(
+            () => (shutdown = null),
+          )) as Promise<Result<M>>;
+        if (unplanned(info!.version, method, params))
+          throw new Error(
+            `${name}: hostd ${info!.version.split("+")[0]} has no plan mode; restart it, or turn plan mode off`,
+          );
         return rpc(method, params);
       },
       trackersChanged() {
@@ -432,7 +538,11 @@ export function createClient(names: string[], trackers?: { read: () => Trackers;
     call: (host, method, params) => byName(host).call(method, params),
     async interactive(host, argv, relay) {
       if (relay) return interactiveLogin(host, argv, undefined, undefined, loginLog, relay);
-      return (await exitOf(Bun.spawn(terminalArgv(host, argv), { stdin: "inherit", stdout: "inherit", stderr: "inherit" }))) ?? -1; // -1: exit event lost
+      return (
+        (await exitOf(
+          Bun.spawn(terminalArgv(host, argv), { stdin: "inherit", stdout: "inherit", stderr: "inherit" }),
+        )) ?? -1
+      ); // -1: exit event lost
     },
     // trackers.json changed (serve's trackers.set): connected hosts follow at once, the others on connect.
     trackersChanged() {

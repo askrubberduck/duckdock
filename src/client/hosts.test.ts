@@ -21,20 +21,42 @@ Host !bad devbox -opt local`;
 });
 
 test("duckdock's ssh_config: blocks round-trip with comments, unknown keys and order; the Includes last, under Match all", () => {
-  const a = "Host a\n  # the gpu box\n  HostName 10.0.0.2\n  FutureOption on\n  User=me\n  #duckdock bin=/opt/dd/duckdock";
+  const a =
+    "Host a\n  # the gpu box\n  HostName 10.0.0.2\n  FutureOption on\n  User=me\n  #duckdock bin=/opt/dd/duckdock";
   const b = "Host b\n  Port 2222";
-  const text = ownFile(new Map([["a", a], ["b", b]]));
-  expect([...blocks(text)]).toEqual([["a", a], ["b", b]]);
+  const text = ownFile(
+    new Map([
+      ["a", a],
+      ["b", b],
+    ]),
+  );
+  expect([...blocks(text)]).toEqual([
+    ["a", a],
+    ["b", b],
+  ]);
   expect(ownFile(blocks(text))).toBe(text);
   expect(text.indexOf("\nHost b")).toBeGreaterThan(text.indexOf("\nHost a"));
-  expect(text.trimEnd().split("\n").slice(-3)).toEqual(["Match all", "Include ~/.ssh/config", expect.stringMatching(/^Include \/\S*\/ssh_config$/)]);
+  expect(text.trimEnd().split("\n").slice(-3)).toEqual([
+    "Match all",
+    "Include ~/.ssh/config",
+    expect.stringMatching(/^Include \/\S*\/ssh_config$/),
+  ]);
   expect(extra(a, "bin")).toBe("/opt/dd/duckdock");
   expect(extra(b, "bin")).toBeUndefined();
 });
 
 test("systemConfig: the ssh_config the ssh on PATH reads after the user's (Homebrew's under its prefix)", () => {
   const v = (...files: string[]) => files.map((f) => `debug1: Reading configuration data ${f}`).join("\n");
-  expect(systemConfig(v("/Users/me/.ssh/config", "/Users/me/.ssh/extra_config", "/opt/homebrew/etc/ssh/ssh_config", "/opt/homebrew/etc/ssh/ssh_config.d/a.conf"))).toBe("/opt/homebrew/etc/ssh/ssh_config");
+  expect(
+    systemConfig(
+      v(
+        "/Users/me/.ssh/config",
+        "/Users/me/.ssh/extra_config",
+        "/opt/homebrew/etc/ssh/ssh_config",
+        "/opt/homebrew/etc/ssh/ssh_config.d/a.conf",
+      ),
+    ),
+  ).toBe("/opt/homebrew/etc/ssh/ssh_config");
   expect(systemConfig(v("/home/me/.ssh/config", "/etc/ssh/ssh_config"))).toBe("/etc/ssh/ssh_config");
   expect(systemConfig("")).toBe("/etc/ssh/ssh_config"); // no ssh
 });
@@ -56,7 +78,19 @@ test("blockError: one Host alias first, no patterns, Match or control characters
   // before the Host line: in the file it would belong to the block before (blocks() reads it so)
   expect(blockError("#duckdock bin=/opt/dd\nHost a")).toMatchObject({ line: 1, code: "first" });
   expect(blockError("# note\nHost a")).toMatchObject({ line: 1, code: "first" });
-  expect([...blocks(ownFile(new Map([["a", "Host a\n  #duckdock bin=/opt/a"], ["b", "Host b"]])))]).toEqual([["a", "Host a\n  #duckdock bin=/opt/a"], ["b", "Host b"]]);
+  expect([
+    ...blocks(
+      ownFile(
+        new Map([
+          ["a", "Host a\n  #duckdock bin=/opt/a"],
+          ["b", "Host b"],
+        ]),
+      ),
+    ),
+  ]).toEqual([
+    ["a", "Host a\n  #duckdock bin=/opt/a"],
+    ["b", "Host b"],
+  ]);
 });
 
 test("kv: a value as OpenSSH 10.5 reads it, without its trailing comment or quotes", () => {
@@ -64,58 +98,112 @@ test("kv: a value as OpenSSH 10.5 reads it, without its trailing comment or quot
   expect(kv('  HostName "a.b"')).toEqual({ key: "hostname", value: "a.b", comment: "" });
   expect(kv("Host box # the box")).toEqual({ key: "host", value: "box", comment: "# the box" });
   // inside quotes # is no comment (ssh -G: identityfile ~/.ssh/key #1)
-  expect(kv('  IdentityFile "~/.ssh/key #1" # mine')).toEqual({ key: "identityfile", value: "~/.ssh/key #1", comment: "# mine" });
+  expect(kv('  IdentityFile "~/.ssh/key #1" # mine')).toEqual({
+    key: "identityfile",
+    value: "~/.ssh/key #1",
+    comment: "# mine",
+  });
   expect(blockError('Host box # c\n  HostName "a.b"\n  Port 22 # x')).toBeNull();
   expect(blockError("Host a\n  Port # x")).toMatchObject({ code: "value" });
 });
 
 test("resolved: ssh -G's answer; ssh's default keys are no configured identity", () => {
-  const g = (ids: string[], extra = "") => resolved(`host x\nuser me\nhostname 10.0.0.2\nport 2222\n${ids.map((i) => `identityfile ${i}\n`).join("")}${extra}`);
-  expect(g(["~/.ssh/id_rsa", "~/.ssh/id_ed25519"])).toEqual({ user: "me", hostname: "10.0.0.2", port: 2222, identity: undefined, jump: undefined });
+  const g = (ids: string[], extra = "") =>
+    resolved(
+      `host x\nuser me\nhostname 10.0.0.2\nport 2222\n${ids.map((i) => `identityfile ${i}\n`).join("")}${extra}`,
+    );
+  expect(g(["~/.ssh/id_rsa", "~/.ssh/id_ed25519"])).toEqual({
+    user: "me",
+    hostname: "10.0.0.2",
+    port: 2222,
+    identity: undefined,
+    jump: undefined,
+  });
   expect(g(["~/.ssh/deploy"], "proxyjump bastion\n")).toMatchObject({ identity: "~/.ssh/deploy", jump: "bastion" });
 });
-
 
 test("ssh(): duckdock's ssh_config with -F once it exists, never under DUCKDOCK_SSH; remoteBin from the block", () => {
   const cfg = join(dir, "duckdock", "ssh_config");
   expect(inBun("console.log(JSON.stringify(d.ssh()))")).not.toContain("-F");
-  expect(inBun(`h.writeOwn(h.withBlock("box", "Host box\\n  HostName 10.0.0.2\\n  #duckdock bin=/opt/dd/duckdock")); console.log(JSON.stringify([d.ssh(), h.remoteBin("box"), h.remoteBin("other")]))`))
-    .toEqual([["ssh", "-F", cfg, "-o", "BatchMode=yes", "-o", "ConnectTimeout=10"], "/opt/dd/duckdock", "~/.duckdock/bin/duckdock"]);
+  expect(
+    inBun(
+      `h.writeOwn(h.withBlock("box", "Host box\\n  HostName 10.0.0.2\\n  #duckdock bin=/opt/dd/duckdock")); console.log(JSON.stringify([d.ssh(), h.remoteBin("box"), h.remoteBin("other")]))`,
+    ),
+  ).toEqual([
+    ["ssh", "-F", cfg, "-o", "BatchMode=yes", "-o", "ConnectTimeout=10"],
+    "/opt/dd/duckdock",
+    "~/.duckdock/bin/duckdock",
+  ]);
   expect(readFileSync(cfg, "utf8")).toContain("Host box\n  HostName 10.0.0.2");
-  expect(inBun("console.log(JSON.stringify(d.ssh()))", { DUCKDOCK_SSH: "/bin/myssh" })).toEqual(["/bin/myssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10"]);
+  expect(inBun("console.log(JSON.stringify(d.ssh()))", { DUCKDOCK_SSH: "/bin/myssh" })).toEqual([
+    "/bin/myssh",
+    "-o",
+    "BatchMode=yes",
+    "-o",
+    "ConnectTimeout=10",
+  ]);
   expect(() => inBun(`h.withBlock("box", "Host other")`)).toThrow("the block is for other, not box");
-  expect(() => inBun(`h.withBlock("box", "Host box\\n  User a\\u0007")`)).toThrow("line 2: control characters are not allowed");
+  expect(() => inBun(`h.withBlock("box", "Host box\\n  User a\\u0007")`)).toThrow(
+    "line 2: control characters are not allowed",
+  );
 });
 
 test("check: a draft block from a temporary -F config, step by step; a failed connect stops it with ssh's reason", () => {
-  const calls = join(dir, "calls"), ssh = join(dir, "ssh");
-  writeFileSync(ssh, `#!/bin/sh
+  const calls = join(dir, "calls"),
+    ssh = join(dir, "ssh");
+  writeFileSync(
+    ssh,
+    `#!/bin/sh
 echo "$@" >>${calls}
 case "$*" in
   *" -G "*) printf 'host draft\\nuser me\\nhostname 10.0.0.9\\nport 2222\\nproxyjump bastion\\n' ;;
   *) echo "debug1: Offering public key" >&2; echo "me@10.0.0.9: Permission denied (publickey)." >&2; exit 255 ;;
 esac
-`, { mode: 0o755 });
-  const [ok, steps] = inBun(`const s = []; const ok = await d.check({ raw: "Host draft\\n  HostName 10.0.0.9" }, (x) => s.push(x)); console.log(JSON.stringify([ok, s]))`, { DUCKDOCK_SSH: ssh });
+`,
+    { mode: 0o755 },
+  );
+  const [ok, steps] = inBun(
+    `const s = []; const ok = await d.check({ raw: "Host draft\\n  HostName 10.0.0.9" }, (x) => s.push(x)); console.log(JSON.stringify([ok, s]))`,
+    { DUCKDOCK_SSH: ssh },
+  );
   expect(ok).toBe(false);
-  expect(steps.map((s: { step: string; state: string }) => `${s.step} ${s.state}`)).toEqual(["resolve run", "resolve ok", "connect run", "connect fail"]);
+  expect(steps.map((s: { step: string; state: string }) => `${s.step} ${s.state}`)).toEqual([
+    "resolve run",
+    "resolve ok",
+    "connect run",
+    "connect fail",
+  ]);
   expect(steps[1].detail).toBe("me@10.0.0.9:2222 via bastion");
   expect(steps[3].why).toBe("me@10.0.0.9: Permission denied (publickey).");
   expect(steps[3].detail).toContain("debug1: Offering public key");
   const cfg = /-F (\S+) /.exec(readFileSync(calls, "utf8"))![1]!;
   expect(existsSync(cfg)).toBe(false); // the draft's config is gone with the check
-  expect(readFileSync(calls, "utf8").trim().split("\n").every((l) => l.startsWith(`-F ${cfg} `))).toBe(true);
+  expect(
+    readFileSync(calls, "utf8")
+      .trim()
+      .split("\n")
+      .every((l) => l.startsWith(`-F ${cfg} `)),
+  ).toBe(true);
 });
 
-const steps = (out: { step: string; state: string; detail?: string }[]) => out.filter((s) => s.state !== "run").map((s) => `${s.step} ${s.state} ${s.detail ?? ""}`.trim());
+const steps = (out: { step: string; state: string; detail?: string }[]) =>
+  out.filter((s) => s.state !== "run").map((s) => `${s.step} ${s.state} ${s.detail ?? ""}`.trim());
 
 test("check: the draft's own lines are what ssh -G reads; every step through to a missing duckdock (will deploy)", () => {
   const s = stub(`*" true") ;;
   *" uname -sm") echo "Linux x86_64" ;;
   *"--version") exit 127 ;;`);
-  const [ok, out] = inBun(`const s = []; const ok = await d.check({ raw: "Host draft\\n  HostName 10.0.0.9\\n  Port 2201\\n  ProxyJump hop\\n  #duckdock bin=/opt/dd/duckdock" }, (x) => s.push(x)); console.log(JSON.stringify([ok, s]))`, s.env);
+  const [ok, out] = inBun(
+    `const s = []; const ok = await d.check({ raw: "Host draft\\n  HostName 10.0.0.9\\n  Port 2201\\n  ProxyJump hop\\n  #duckdock bin=/opt/dd/duckdock" }, (x) => s.push(x)); console.log(JSON.stringify([ok, s]))`,
+    s.env,
+  );
   expect(ok).toBe(true);
-  expect(steps(out)).toEqual(["resolve ok me@10.0.0.9:2201 via hop", "connect ok", "platform ok Linux x86_64", "hostd ok"]);
+  expect(steps(out)).toEqual([
+    "resolve ok me@10.0.0.9:2201 via hop",
+    "connect ok",
+    "platform ok Linux x86_64",
+    "hostd ok",
+  ]);
   expect(readFileSync(join(s.d, "calls"), "utf8")).toContain(" draft /opt/dd/duckdock --version"); // the draft's remote binary
   expect(out.every((x: { ms?: number; state: string }) => x.state === "run" || x.ms! >= 0)).toBe(true);
 });
@@ -124,38 +212,63 @@ test("check: a duckdock there is its version; an unsupported platform fails at i
   const s = stub(`*" true") ;;
   *" uname -sm") echo "\${UNAME:-Linux aarch64}" ;;
   *"--version") echo "0.2.81+1.abc" ;;`);
-  const run = (env = {}) => inBun(`const s = []; await d.check({ raw: "Host draft\\n  HostName h" }, (x) => s.push(x)); console.log(JSON.stringify(s))`, { ...s.env, ...env });
+  const run = (env = {}) =>
+    inBun(
+      `const s = []; await d.check({ raw: "Host draft\\n  HostName h" }, (x) => s.push(x)); console.log(JSON.stringify(s))`,
+      { ...s.env, ...env },
+    );
   expect(steps(run()).at(-1)).toBe("hostd ok 0.2.81+1.abc");
-  expect(steps(run({ UNAME: "SunOS sun4u" })).slice(2)).toEqual(['platform fail SunOS sun4u']);
+  expect(steps(run({ UNAME: "SunOS sun4u" })).slice(2)).toEqual(["platform fail SunOS sun4u"]);
 });
 
 test("saves one at a time: two at once both land, each written whole and private (0600)", () => {
   const s = stub("", 0.3);
-  inBun(`await Promise.all([d.setSshHost("a", "Host a\\n  HostName 1.1.1.1"), d.setSshHost("b", "Host b\\n  HostName 2.2.2.2")]); console.log("[]")`, s.env);
+  inBun(
+    `await Promise.all([d.setSshHost("a", "Host a\\n  HostName 1.1.1.1"), d.setSshHost("b", "Host b\\n  HostName 2.2.2.2")]); console.log("[]")`,
+    s.env,
+  );
   const cfg = join(s.d, "duckdock", "ssh_config");
   expect([...blocks(readFileSync(cfg, "utf8")).keys()]).toEqual(["a", "b"]);
   expect(statSync(cfg).mode & 0o777).toBe(0o600);
-  expect(inBun(`console.log(JSON.stringify(await d.setSshHost("a", "Host a\\n  HostName 3.3.3.3")))`, s.env)).toBe("Host a\n  HostName 1.1.1.1"); // the block it replaced
+  expect(inBun(`console.log(JSON.stringify(await d.setSshHost("a", "Host a\\n  HostName 3.3.3.3")))`, s.env)).toBe(
+    "Host a\n  HostName 1.1.1.1",
+  ); // the block it replaced
 });
 
 test("duckdock host rm forgets the host's block too", () => {
   const s = stub("");
-  inBun(`h.addAlias("box"); h.writeOwn(h.withBlock("box", "Host box\\n  HostName 1.1.1.1")); h.writeOwn(h.withBlock("keep", "Host keep")); await h.main(["rm", "box"]); console.log(JSON.stringify([h.readHosts(), [...h.readOwn().keys()]]))`, s.env);
+  inBun(
+    `h.addAlias("box"); h.writeOwn(h.withBlock("box", "Host box\\n  HostName 1.1.1.1")); h.writeOwn(h.withBlock("keep", "Host keep")); await h.main(["rm", "box"]); console.log(JSON.stringify([h.readHosts(), [...h.readOwn().keys()]]))`,
+    s.env,
+  );
   expect(inBun(`console.log(JSON.stringify([h.readHosts(), [...h.readOwn().keys()]]))`, s.env)).toEqual([[], ["keep"]]);
 });
 
 // The real OpenSSH: its reading of duckdock's file and of a draft. Nothing connects anywhere it could reach.
 const real = Bun.which("ssh") ? test : test.skip;
 real("OpenSSH reads the draft's -F file; a bad option is refused on save and the file keeps its other blocks", () => {
-  const d = mkdtempSync(join(dir, "real-")), env = { XDG_CONFIG_HOME: d };
+  const d = mkdtempSync(join(dir, "real-")),
+    env = { XDG_CONFIG_HOME: d };
   inBun(`await d.setSshHost("dd-keep", "Host dd-keep\\n  HostName 127.0.0.1\\n  Port 2"); console.log("[]")`, env);
-  expect(() => inBun(`await d.setSshHost("dd-bad", "Host dd-bad\\n  HostName 127.0.0.1\\n  Bogus 1"); console.log("[]")`, env)).toThrow("Bad configuration option: bogus");
+  expect(() =>
+    inBun(`await d.setSshHost("dd-bad", "Host dd-bad\\n  HostName 127.0.0.1\\n  Bogus 1"); console.log("[]")`, env),
+  ).toThrow("Bad configuration option: bogus");
   expect([...blocks(readFileSync(join(d, "duckdock", "ssh_config"), "utf8")).keys()]).toEqual(["dd-keep"]);
-  const out = inBun(`const s = []; await d.check({ raw: "Host dd-draft\\n  HostName 127.0.0.1\\n  Port 1\\n  ProxyJump nobody@127.0.0.1:1" }, (x) => s.push(x)); console.log(JSON.stringify(s))`, env);
-  expect(out[1]).toMatchObject({ step: "resolve", state: "ok", detail: expect.stringMatching(/@127\.0\.0\.1:1 via nobody@\[?127\.0\.0\.1\]?:1$/) });
+  const out = inBun(
+    `const s = []; await d.check({ raw: "Host dd-draft\\n  HostName 127.0.0.1\\n  Port 1\\n  ProxyJump nobody@127.0.0.1:1" }, (x) => s.push(x)); console.log(JSON.stringify(s))`,
+    env,
+  );
+  expect(out[1]).toMatchObject({
+    step: "resolve",
+    state: "ok",
+    detail: expect.stringMatching(/@127\.0\.0\.1:1 via nobody@\[?127\.0\.0\.1\]?:1$/),
+  });
   expect(out.at(-1)).toMatchObject({ step: "connect", state: "fail" });
   // a quoted # is part of the value for ssh as for kv()
-  inBun(`await d.setSshHost("dd-hash", 'Host dd-hash\\n  IdentityFile "~/.ssh/key #1" # mine'); console.log("[]")`, env);
+  inBun(
+    `await d.setSshHost("dd-hash", 'Host dd-hash\\n  IdentityFile "~/.ssh/key #1" # mine'); console.log("[]")`,
+    env,
+  );
   const g = Bun.spawnSync(["ssh", "-F", join(d, "duckdock", "ssh_config"), "-G", "dd-hash"]).stdout.toString();
   expect(resolved(g).identity).toBe(kv('  IdentityFile "~/.ssh/key #1" # mine')!.value);
 });

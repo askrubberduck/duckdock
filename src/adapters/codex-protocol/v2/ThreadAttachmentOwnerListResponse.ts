@@ -6,4 +6,4 @@ import type { ThreadAttachmentOwner } from "./ThreadAttachmentOwner";
 /**
  * One page of matching owners, including threads without their own user messages.
  */
-export type ThreadAttachmentOwnerListResponse = { data: Array<ThreadAttachmentOwner>, nextCursor: string | null, };
+export type ThreadAttachmentOwnerListResponse = { data: Array<ThreadAttachmentOwner>; nextCursor: string | null };

@@ -19,7 +19,15 @@ const home = await mkdtemp(join(tmpdir(), "dd-serve-"));
 // Any ssh the mock runs leaves this mark (deploy, info and logins all go through DUCKDOCK_SSH).
 const sshMark = join(home, "ssh-ran");
 writeFileSync(join(home, "ssh"), `#!/bin/sh\necho "$@" >>${sshMark}\nexit 1\n`, { mode: 0o755 });
-const env = { ...process.env, DUCKDOCK_MOCK: "1", HOME: home, XDG_CONFIG_HOME: home, DUCKDOCK_HOME: home, TMPDIR: home, DUCKDOCK_SSH: join(home, "ssh") };
+const env = {
+  ...process.env,
+  DUCKDOCK_MOCK: "1",
+  HOME: home,
+  XDG_CONFIG_HOME: home,
+  DUCKDOCK_HOME: home,
+  TMPDIR: home,
+  DUCKDOCK_SSH: join(home, "ssh"),
+};
 const procs: Bun.Subprocess[] = [];
 const clients: ReturnType<typeof createWsClient>[] = [];
 afterAll(async () => {
@@ -56,13 +64,22 @@ const s = await serve();
 
 test("admission: token and origin", async () => {
   await expect(createWsClient(`ws://127.0.0.1:${s.port}/?token=nope`).ready).rejects.toThrow();
-  const hostile = await fetch(`http://127.0.0.1:${s.port}/?token=${s.token}`, { headers: { Origin: "https://evil.example", Upgrade: "websocket", Connection: "Upgrade", "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==", "Sec-WebSocket-Version": "13" } });
+  const hostile = await fetch(`http://127.0.0.1:${s.port}/?token=${s.token}`, {
+    headers: {
+      Origin: "https://evil.example",
+      Upgrade: "websocket",
+      Connection: "Upgrade",
+      "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+      "Sec-WebSocket-Version": "13",
+    },
+  });
   expect(hostile.status).toBe(403);
 });
 
 // Counts the sockets ws.ts opens while fn runs, its backoff at a tenth.
 async function counting(fn: () => Promise<void>) {
-  const WS = globalThis.WebSocket, retryMs = wsLimits.retryMs;
+  const WS = globalThis.WebSocket,
+    retryMs = wsLimits.retryMs;
   wsLimits.retryMs = 25;
   let opens = 0;
   globalThis.WebSocket = class extends WS {
@@ -104,21 +121,27 @@ test("a second UI is refused with a reason and stops after a few tries; the firs
 });
 
 test("ws client: a socket accepted then closed at once counts as a failed attempt (backoff)", async () => {
-  const flaky = Bun.serve({ port: 0, fetch: (req, srv) => (srv.upgrade(req, { data: undefined }) ? undefined : new Response("no")), websocket: { open: (ws) => ws.close(), message() {} } });
+  const flaky = Bun.serve({
+    port: 0,
+    fetch: (req, srv) => (srv.upgrade(req, { data: undefined }) ? undefined : new Response("no")),
+    websocket: { open: (ws) => ws.close(), message() {} },
+  });
   const opens = await counting(async () => {
     const c = createWsClient(`ws://127.0.0.1:${flaky.port}/`);
     await c.ready.catch(() => {});
     await Bun.sleep(150);
     c.disconnect();
   });
-  flaky.stop(true);
+  void flaky.stop(true);
   expect(opens).toBeLessThanOrEqual(3); // at 0, 25 and 75 ms (25, 50 apart) in 150 ms; without the backoff ~6
 });
 
 test("ws client (remote): an upgrade refused (a device revoked while its socket was down) stops once /pair says no", async () => {
   const refusing = Bun.serve({ port: 0, fetch: () => new Response("forbidden", { status: 403 }) }); // what the page sees: 1006
   const url = `ws://127.0.0.1:${refusing.port}/ws`;
-  let pairs = true, revoked = 0, asked = 0;
+  let pairs = true,
+    revoked = 0,
+    asked = 0;
   const c = createWsClient(url, { token: "tok", revoked: () => void revoked++, paired: async () => (asked++, pairs) });
   clients.push(c);
   await c.ready.catch(() => void c.reconnect()); // as main.tsx: keep retrying
@@ -129,7 +152,7 @@ test("ws client (remote): an upgrade refused (a device revoked while its socket 
   const n = asked;
   await Bun.sleep(600);
   expect([revoked, asked]).toEqual([1, n]); // stopped: no more tries, revoked once
-  refusing.stop(true);
+  void refusing.stop(true);
 });
 
 test("serve ignores non-object frames and bad pty input", async () => {
@@ -138,9 +161,26 @@ test("serve ignores non-object frames and bad pty input", async () => {
   const got: any[] = [];
   ws.onmessage = (e) => got.push(JSON.parse(e.data));
   const reply = async (id: number) => (await until(() => got.some((m) => m.id === id)), got.find((m) => m.id === id));
-  ws.send(JSON.stringify({ id: 1, op: "pty.open", host: "local", argv: ["sh", "-c", "read x; echo got-$x"], cols: 80, rows: 24 }));
+  ws.send(
+    JSON.stringify({
+      id: 1,
+      op: "pty.open",
+      host: "local",
+      argv: ["sh", "-c", "read x; echo got-$x"],
+      cols: 80,
+      rows: 24,
+    }),
+  );
   const { pty } = (await reply(1)).result;
-  for (const f of ["null", "5", '"x"', "[]", JSON.stringify({ op: "pty.input", pty, data: 5 }), JSON.stringify({ op: "pty.resize", pty, cols: "a", rows: null })]) ws.send(f);
+  for (const f of [
+    "null",
+    "5",
+    '"x"',
+    "[]",
+    JSON.stringify({ op: "pty.input", pty, data: 5 }),
+    JSON.stringify({ op: "pty.resize", pty, cols: "a", rows: null }),
+  ])
+    ws.send(f);
   ws.send(JSON.stringify({ op: "pty.input", pty, data: "hi\n" }));
   await until(() => got.some((m) => m.type === "pty.data" && atob(m.data).includes("got-hi")));
   ws.send(JSON.stringify({ id: 2, op: "call", host: "local", method: "session.list", params: {} }));
@@ -157,7 +197,16 @@ test("hosts, calls, live events, alias validation", async () => {
   expect(list.map((x) => x.id)).toContain("b004");
   await expect(c.call("nope", "session.list", {})).rejects.toThrow("unknown host nope");
   await expect(c.addHost("-oProxyCommand=x")).rejects.toThrow("invalid host alias");
-  await expect(c.openPty("-oProxyCommand=x", ["true"], 80, 24, () => {}, () => {})).rejects.toThrow("unknown host");
+  await expect(
+    c.openPty(
+      "-oProxyCommand=x",
+      ["true"],
+      80,
+      24,
+      () => {},
+      () => {},
+    ),
+  ).rejects.toThrow("unknown host");
 
   const got: SessionEvent[] = [];
   c.on((u) => u.type === "event" && got.push(u.event));
@@ -189,7 +238,10 @@ test("url.open: http(s) only, argv without a shell (mock never spawns)", async (
   await expect(c.openUrl("file:///etc/passwd")).rejects.toThrow("refusing");
   await expect(c.openUrl("not a url")).rejects.toThrow("invalid URL");
   const r = await c.openUrl("https://example.com/a b?q=1;rm -rf");
-  expect(r.argv).toEqual([process.platform === "darwin" ? "open" : "xdg-open", "https://example.com/a%20b?q=1;rm%20-rf"]);
+  expect(r.argv).toEqual([
+    process.platform === "darwin" ? "open" : "xdg-open",
+    "https://example.com/a%20b?q=1;rm%20-rf",
+  ]);
   // url.forward (a view's port for the app's iframe): a local one as is; a remote one forwards (forward.test), not in mock
   expect(await c.forwardPort("local", 4321)).toEqual({ port: 4321 });
   await expect(c.forwardPort("local", 0)).rejects.toThrow("invalid port");
@@ -203,7 +255,14 @@ test("pty: size, input, resize, exit code", async () => {
     let out = "";
     let code: number | undefined;
     const dec = new TextDecoder();
-    const pty = await c.openPty("local", argv, cols, rows, (b) => (out += dec.decode(b, { stream: true })), (n) => (code = n));
+    const pty = await c.openPty(
+      "local",
+      argv,
+      cols,
+      rows,
+      (b) => (out += dec.decode(b, { stream: true })),
+      (n) => (code = n),
+    );
     return { pty, out: () => out, code: () => code };
   };
   const a = await run(["sh", "-c", "stty size; read x; echo got-$x"], 90, 20);
@@ -236,7 +295,10 @@ test("host.add (mock): a second add of an alias in flight is refused, the first'
   const c = await connect(s.url);
   try {
     const raw = "Host twice\n  HostName 10.0.0.8";
-    const [a, b] = await Promise.allSettled([c.addHost("twice", () => {}, raw), c.addHost("twice", () => {}, "Host twice\n  HostName 10.0.0.9")]);
+    const [a, b] = await Promise.allSettled([
+      c.addHost("twice", () => {}, raw),
+      c.addHost("twice", () => {}, "Host twice\n  HostName 10.0.0.9"),
+    ]);
     expect(a.status).toBe("fulfilled");
     expect(b).toMatchObject({ status: "rejected", reason: { message: "twice is being added already" } });
     expect((await c.sshHost("twice")).raw).toBe(raw);
@@ -256,7 +318,16 @@ test("ssh.host.check (mock): a check from a socket gone (a reload) never reaches
   try {
     const steps: string[] = [];
     expect(await c.checkSsh({ alias: "pi" }, (x) => steps.push(`${x.step} ${x.state}`))).toBe(true); // id 1 as well
-    expect(steps).toEqual(["resolve run", "resolve ok", "connect run", "connect ok", "platform run", "platform ok", "hostd run", "hostd ok"]);
+    expect(steps).toEqual([
+      "resolve run",
+      "resolve ok",
+      "connect run",
+      "connect ok",
+      "platform run",
+      "platform ok",
+      "hostd run",
+      "hostd ok",
+    ]);
   } finally {
     c.disconnect();
   }
@@ -268,7 +339,14 @@ test("pty (mock): tmux and ssh never spawn; tmux new is a local shell", async ()
   let out = "";
   let code: number | undefined;
   const dec = new TextDecoder();
-  const pty = await c.openPty("server-1", ["tmux", "new", "-A", "-s", "dd-mocktest", "-c", "/Users/me/code/demo"], 80, 24, (b) => (out += dec.decode(b, { stream: true })), (n) => (code = n));
+  const pty = await c.openPty(
+    "server-1",
+    ["tmux", "new", "-A", "-s", "dd-mocktest", "-c", "/Users/me/code/demo"],
+    80,
+    24,
+    (b) => (out += dec.decode(b, { stream: true })),
+    (n) => (code = n),
+  );
   await until(() => out.includes("[mock] tmux new"));
   const kids = (await Bun.$`pgrep -P ${s.p.pid}`.nothrow().text()).split("\n").filter(Boolean);
   const argvs = await Promise.all(kids.map((k) => Bun.$`ps -o command= -p ${k}`.nothrow().text()));
@@ -277,7 +355,9 @@ test("pty (mock): tmux and ssh never spawn; tmux new is a local shell", async ()
   pty.write("exit 4\n");
   await until(() => code !== undefined);
   expect(code).toBe(4);
-  const has = await new Promise<number>((res) => void c.openPty("local", ["tmux", "has-session", "-t", "dd-mocktest"], 80, 24, () => {}, res));
+  const has = await new Promise<number>(
+    (res) => void c.openPty("local", ["tmux", "has-session", "-t", "dd-mocktest"], 80, 24, () => {}, res),
+  );
   expect(has).toBe(1);
   c.disconnect();
 });
@@ -302,14 +382,25 @@ test("ssh hosts (mock): aliases marked added, a block saved, a check streamed st
   const c = await connect(s.url);
   try {
     const aliases = await c.sshAliases();
-    expect(aliases.find((a) => a.alias === "server-1")).toMatchObject({ own: true, added: true, port: 2222, jump: "bastion" });
+    expect(aliases.find((a) => a.alias === "server-1")).toMatchObject({
+      own: true,
+      added: true,
+      port: 2222,
+      jump: "bastion",
+    });
     expect(aliases.find((a) => a.alias === "pi")).toMatchObject({ own: false, added: false, port: 2201 });
     await expect(c.setSshHost("box", "Host other")).rejects.toThrow();
     await c.setSshHost("box", "Host box\n  HostName 10.0.0.2\n  IdentityFile ~/.ssh/id_rsa");
-    expect(await c.sshHost("box")).toEqual({ raw: "Host box\n  HostName 10.0.0.2\n  IdentityFile ~/.ssh/id_rsa", own: true, bin: undefined });
+    expect(await c.sshHost("box")).toEqual({
+      raw: "Host box\n  HostName 10.0.0.2\n  IdentityFile ~/.ssh/id_rsa",
+      own: true,
+      bin: undefined,
+    });
     expect((await c.sshHost("pi")).own).toBe(false);
     const steps: string[] = [];
-    expect(await c.checkSsh({ alias: "box" }, (x) => steps.push(`${x.step} ${x.state}${x.why ? `: ${x.why}` : ""}`))).toBe(false);
+    expect(
+      await c.checkSsh({ alias: "box" }, (x) => steps.push(`${x.step} ${x.state}${x.why ? `: ${x.why}` : ""}`)),
+    ).toBe(false);
     expect(steps).toEqual(["resolve run", "resolve ok", "connect run", "connect fail: Permission denied (publickey)."]);
     expect(existsSync(sshMark)).toBe(false);
   } finally {
@@ -321,8 +412,12 @@ test("ssh hosts (mock): two checks at once each get their own steps only", async
   const c = await connect(s.url);
   try {
     await c.setSshHost("bad-key", "Host bad-key\n  HostName 10.0.0.3\n  IdentityFile ~/.ssh/id_rsa");
-    const a: string[] = [], b: string[] = [];
-    const [okA, okB] = await Promise.all([c.checkSsh({ alias: "pi" }, (x) => a.push(`${x.step} ${x.state}`)), c.checkSsh({ alias: "bad-key" }, (x) => b.push(`${x.step} ${x.state}`))]);
+    const a: string[] = [],
+      b: string[] = [];
+    const [okA, okB] = await Promise.all([
+      c.checkSsh({ alias: "pi" }, (x) => a.push(`${x.step} ${x.state}`)),
+      c.checkSsh({ alias: "bad-key" }, (x) => b.push(`${x.step} ${x.state}`)),
+    ]);
     expect([okA, okB]).toEqual([true, false]);
     expect(a.filter((x) => !x.endsWith("run"))).toEqual(["resolve ok", "connect ok", "platform ok", "hostd ok"]);
     expect(b.filter((x) => !x.endsWith("run"))).toEqual(["resolve ok", "connect fail"]);
@@ -334,7 +429,9 @@ test("ssh hosts (mock): two checks at once each get their own steps only", async
 test("ssh.host.check (mock): a check whose UI is gone is cancelled; its later steps never run", async () => {
   const c = await connect(s.url);
   try {
-    const steps: string[] = [], ac = new AbortController(), t0 = performance.now();
+    const steps: string[] = [],
+      ac = new AbortController(),
+      t0 = performance.now();
     const ok = c.checkSsh({ alias: "pi" }, (x) => steps.push(`${x.step} ${x.state}`), ac.signal);
     await until(() => steps.includes("connect run"));
     ac.abort();
@@ -377,7 +474,9 @@ test("host.add (mock): a failed deploy takes its new block back, or puts the one
     await expect(c.addHost("gone", () => {}, failing)).rejects.toThrow("Permission denied");
     expect((await c.sshHost("gone").catch(() => ({ own: false }))).own).toBe(false); // New host takes the name again
     await c.setSshHost("kept", "Host kept\n  HostName 10.0.0.5");
-    await expect(c.addHost("kept", () => {}, "Host kept\n  HostName 10.0.0.6\n  IdentityFile ~/.ssh/id_rsa")).rejects.toThrow();
+    await expect(
+      c.addHost("kept", () => {}, "Host kept\n  HostName 10.0.0.6\n  IdentityFile ~/.ssh/id_rsa"),
+    ).rejects.toThrow();
     expect((await c.sshHost("kept")).raw).toBe("Host kept\n  HostName 10.0.0.5");
     await c.addHost("kept", () => {}, "Host kept\n  HostName 10.0.0.7");
     await until(() => c.hosts().some((h) => h.name === "kept"));
@@ -395,7 +494,17 @@ test("pty (mock): logins never run, the GitHub one included", async () => {
     for (const kind of ["claude", "gh"] as const) {
       let out = "";
       const dec = new TextDecoder();
-      await new Promise((res) => void c.openPty("local", loginCmd(kind, "/nonexistent/bin/" + kind), 200, 24, (b) => (out += dec.decode(b, { stream: true })), res));
+      await new Promise(
+        (res) =>
+          void c.openPty(
+            "local",
+            loginCmd(kind, "/nonexistent/bin/" + kind),
+            200,
+            24,
+            (b) => (out += dec.decode(b, { stream: true })),
+            res,
+          ),
+      );
       expect([kind, out.includes("[mock]")]).toEqual([kind, true]); // the mock's echo, not the command
     }
   } finally {
@@ -407,11 +516,23 @@ test("pty (mock): a login's page comes to the UI as an ask, not into its termina
   const c = await connect(s.url);
   await until(() => c.hosts().length > 0);
   try {
-    const asks: Extract<ClientUpdate, { type: "openAsk" }>[] = [], ended: number[] = [];
+    const asks: Extract<ClientUpdate, { type: "openAsk" }>[] = [],
+      ended: number[] = [];
     c.on((u) => void (u.type === "openAsk" ? asks.push(u) : u.type === "ptyExit" && ended.push(u.pty)));
     let out = "";
     const dec = new TextDecoder();
-    const done = new Promise((res) => void c.openPty("server-1", loginCmd("claude"), 200, 24, (b) => (out += dec.decode(b, { stream: true })), res, true));
+    const done = new Promise(
+      (res) =>
+        void c.openPty(
+          "server-1",
+          loginCmd("claude"),
+          200,
+          24,
+          (b) => (out += dec.decode(b, { stream: true })),
+          res,
+          true,
+        ),
+    );
     await until(() => asks.length > 0);
     const { url, pty } = asks[0]!;
     expect(asks).toEqual([{ type: "openAsk", host: "server-1", pty, url: "https://example.com/login/mock" }]);
@@ -434,7 +555,15 @@ test("a dropped socket ends the UI's PTYs: each one's ptyExit, so a login's open
   const ended: number[] = [];
   c.on((u) => void (u.type === "ptyExit" && ended.push(u.pty)));
   let exit = 0;
-  await c.openPty("server-1", loginCmd("claude"), 200, 24, () => {}, (code) => void (exit = code), true);
+  await c.openPty(
+    "server-1",
+    loginCmd("claude"),
+    200,
+    24,
+    () => {},
+    (code) => void (exit = code),
+    true,
+  );
   c.disconnect();
   await until(() => ended.length > 0);
   expect(ended.length).toBe(1);
@@ -478,10 +607,19 @@ test("trackers: set lands in trackers.json (0600), get and set answer without se
   const c = await connect(s.url);
   try {
     const file = join(home, "duckdock-mock", "trackers.json");
-    const key = "lin_api_serveSECRET789", token = "ATATTserveJIRA000";
+    const key = "lin_api_serveSECRET789",
+      token = "ATATTserveJIRA000";
     expect(await c.tickets.config()).toEqual({ repos: {}, agents: "relay" });
-    const set = await c.tickets.configure({ linear: { apiKey: key }, jira: { site: "https://acme.atlassian.net", email: "me@acme.com", token } });
-    expect(set).toEqual({ linear: { set: true }, jira: { site: "https://acme.atlassian.net", email: "me@acme.com", set: true }, repos: {}, agents: "relay" });
+    const set = await c.tickets.configure({
+      linear: { apiKey: key },
+      jira: { site: "https://acme.atlassian.net", email: "me@acme.com", token },
+    });
+    expect(set).toEqual({
+      linear: { set: true },
+      jira: { site: "https://acme.atlassian.net", email: "me@acme.com", set: true },
+      repos: {},
+      agents: "relay",
+    });
     expect(JSON.stringify(await c.tickets.config())).not.toMatch(/SECRET|JIRA000/);
     expect(statSync(file).mode & 0o777).toBe(0o600);
     expect(JSON.parse(readFileSync(file, "utf8")).linear.apiKey).toBe(key);
@@ -489,8 +627,16 @@ test("trackers: set lands in trackers.json (0600), get and set answer without se
     expect(await c.tickets.configure({ linear: null })).not.toHaveProperty("linear");
     // Settings › Trackers › Repositories: its originKey as is, a whole entry per save (its jql kept), null deletes
     const before = await c.tickets.config();
-    expect((await c.tickets.configure({ repos: { "github.com/a/b": { tracker: "jira", project: "DD", jql: "project = DD" } } })).repos).toEqual({ "github.com/a/b": { tracker: "jira", project: "DD", jql: "project = DD" } });
-    expect((await c.tickets.configure({ repos: { "github.com/a/b": { tracker: "linear", team: "ENG" } } })).repos).toEqual({ "github.com/a/b": { tracker: "linear", team: "ENG" } });
+    expect(
+      (
+        await c.tickets.configure({
+          repos: { "github.com/a/b": { tracker: "jira", project: "DD", jql: "project = DD" } },
+        })
+      ).repos,
+    ).toEqual({ "github.com/a/b": { tracker: "jira", project: "DD", jql: "project = DD" } });
+    expect(
+      (await c.tickets.configure({ repos: { "github.com/a/b": { tracker: "linear", team: "ENG" } } })).repos,
+    ).toEqual({ "github.com/a/b": { tracker: "linear", team: "ENG" } });
     const after = await c.tickets.configure({ repos: { "github.com/a/b": null } });
     expect(after).toEqual(before);
     expect((await c.tickets.test("jira")).user).toBe("Me (mock)");
@@ -507,12 +653,15 @@ test("devices (Settings › Devices): a code, the paired list, revoke, in remote
   try {
     const db = openDevices(join(home, "duckdock-mock"));
     expect(await c.devices.list()).toEqual([]);
-    const at = Date.now(), a = await c.devices.pair("  iPhone  ");
+    const at = Date.now(),
+      a = await c.devices.pair("  iPhone  ");
     expect(a.code).toMatch(/^[A-HJKMNP-Z2-9]{8}$/);
     expect(a.expires).toBeGreaterThanOrEqual(at + CODE_MS);
     expect(db.pair(a.code, "me@x")!.name).toBe("iPhone"); // as the phone would, through serve --remote
     expect(db.pair((await c.devices.pair("")).code, "me@x")!.name).toBe("device");
-    const list = await c.devices.list(), d = list.find((x) => x.name === "iPhone"), e = list.find((x) => x.name === "device");
+    const list = await c.devices.list(),
+      d = list.find((x) => x.name === "iPhone"),
+      e = list.find((x) => x.name === "device");
     expect(d).toMatchObject({ login: "me@x", seen: null });
     await expect(c.devices.revoke("nope")).rejects.toThrow("no device nope");
     await c.devices.revoke(d!.id);
@@ -535,13 +684,20 @@ test("stdin EOF: serve exits and takes its children along", async () => {
   const c = await connect(t.url);
   let pid = 0;
   let out = "";
-  await c.openPty("local", ["sh", "-c", "sleep 100 & echo bg=$!; sleep 100"], 80, 24, (b) => (out += new TextDecoder().decode(b)), () => {});
+  await c.openPty(
+    "local",
+    ["sh", "-c", "sleep 100 & echo bg=$!; sleep 100"],
+    80,
+    24,
+    (b) => (out += new TextDecoder().decode(b)),
+    () => {},
+  );
   await until(() => /bg=\d+/.test(out));
   pid = Number(/bg=(\d+)/.exec(out)![1]);
   const kids = (await Bun.$`pgrep -P ${t.p.pid}`.nothrow().text()).split("\n").filter(Boolean).map(Number);
   expect(kids.length).toBeGreaterThan(0);
   const t0 = Date.now();
-  t.p.stdin.end();
+  void t.p.stdin.end();
   await t.p.exited;
   expect(Date.now() - t0).toBeLessThan(2000);
   await Bun.sleep(100);
@@ -551,18 +707,40 @@ test("stdin EOF: serve exits and takes its children along", async () => {
 test("workspace.move: runs in serve, progress as log frames, diverged as a result", async () => {
   const c = await connect(s.url);
   await until(() => c.hosts().length > 1);
-  const w = await c.call("local", "workspace.create", { project: "p1", mode: "worktree", name: "mv", branch: "feat/mv" });
+  const w = await c.call("local", "workspace.create", {
+    project: "p1",
+    mode: "worktree",
+    name: "mv",
+    branch: "feat/mv",
+  });
   const log: string[] = [];
   const r = await c.moveWorkspace("local", "server-1", { workspace: w.id, project: "p2" }, (l) => log.push(l));
-  expect(r).toMatchObject({ workspace: { branch: "feat/mv", movedFrom: { host: "local", workspace: w.id } }, missingSecrets: ["GITHUB_TOKEN", "OPENAI_API_KEY"] });
+  expect(r).toMatchObject({
+    workspace: { branch: "feat/mv", movedFrom: { host: "local", workspace: w.id } },
+    missingSecrets: ["GITHUB_TOKEN", "OPENAI_API_KEY"],
+  });
   expect(log).toContain("archiving on local…");
-  await until(() => !!c.hosts().find((h) => h.name === "local")?.workspaces.find((x) => x.id === w.id)?.movedTo);
+  await until(
+    () =>
+      !!c
+        .hosts()
+        .find((h) => h.name === "local")
+        ?.workspaces.find((x) => x.id === w.id)?.movedTo,
+  );
   await c.call("local", "workspace.remove", { id: w.id });
   const again = await c.call("local", "workspace.create", { project: "p1", mode: "worktree", branch: "feat/mv" });
-  expect(await c.moveWorkspace("local", "server-1", { workspace: again.id, project: "p2" })).toEqual({ diverged: "feat/mv" });
-  const renamed = await c.moveWorkspace("local", "server-1", { workspace: again.id, project: "p2", onDiverged: "rename" });
+  expect(await c.moveWorkspace("local", "server-1", { workspace: again.id, project: "p2" })).toEqual({
+    diverged: "feat/mv",
+  });
+  const renamed = await c.moveWorkspace("local", "server-1", {
+    workspace: again.id,
+    project: "p2",
+    onDiverged: "rename",
+  });
   expect(renamed).toMatchObject({ workspace: { branch: "feat/mv-moved-1" } });
-  await expect(c.moveWorkspace("local", "nope", { workspace: again.id, project: "p2" })).rejects.toThrow("unknown host nope");
+  await expect(c.moveWorkspace("local", "nope", { workspace: again.id, project: "p2" })).rejects.toThrow(
+    "unknown host nope",
+  );
   c.disconnect();
 });
 
@@ -575,7 +753,10 @@ test("loadout: the app's edit lands in the TUI's file; a TUI edit reaches the ap
   await c.ready;
   await until(() => got.length > 0);
   expect(got[0]).toBeUndefined(); // never set: the app seeds
-  const app: Slot[] = [{ agent: "claude", model: "opus", effort: "high" }, { agent: "codex", model: "gpt", fast: true }];
+  const app: Slot[] = [
+    { agent: "claude", model: "opus", effort: "high" },
+    { agent: "codex", model: "gpt", fast: true },
+  ];
   await c.setLoadout(app);
   expect(readLoadout(file)).toEqual(app); // what a TUI on this machine reads
   await expect(c.setLoadout([{ agent: "vim", model: "x" }] as never)).rejects.toThrow("invalid loadout");
@@ -591,6 +772,10 @@ test("loadout: the app's edit lands in the TUI's file; a TUI edit reaches the ap
   expect(got[2]).toEqual(tui);
   await rm(file);
   await until(() => got.length === 4);
-  expect(await c.setLoadout([{ agent: "codex", model: "gpt", effort: "", fast: false, extra: 1 } as Slot], true)).toEqual({ written: true });
-  expect(readFileSync(file, "utf8")).toBe('{\n  "loadout": [\n    {\n      "agent": "codex",\n      "model": "gpt"\n    }\n  ]\n}\n'); // normalized
+  expect(
+    await c.setLoadout([{ agent: "codex", model: "gpt", effort: "", fast: false, extra: 1 } as Slot], true),
+  ).toEqual({ written: true });
+  expect(readFileSync(file, "utf8")).toBe(
+    '{\n  "loadout": [\n    {\n      "agent": "codex",\n      "model": "gpt"\n    }\n  ]\n}\n',
+  ); // normalized
 });

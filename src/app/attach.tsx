@@ -3,7 +3,14 @@
 import { useEffect, useRef, useState } from "react";
 import { imgExt as ext, kb, notify } from "../client/store.ts";
 import { t } from "../i18n/index.ts";
-import { IMAGE_MIMES, type ImageInput, type ImageMime, type ImageRef, MAX_IMAGE_BYTES, MAX_IMAGES } from "../protocol.ts";
+import {
+  IMAGE_MIMES,
+  type ImageInput,
+  type ImageMime,
+  type ImageRef,
+  MAX_IMAGE_BYTES,
+  MAX_IMAGES,
+} from "../protocol.ts";
 import { IconButton } from "./ui/ui.tsx";
 import { Icon } from "./ui/icons.tsx";
 import { MenuButton } from "./ui/menu.tsx";
@@ -11,7 +18,8 @@ import { MenuButton } from "./ui/menu.tsx";
 export type Att = ImageInput & { name: string; bytes: number; url: string };
 // Pending attachments by chat key: an image only ever goes with the chat it was added in.
 type AttsByChat = ReadonlyMap<string, Att[]>;
-export const attsPut = (m: AttsByChat, k: string, xs: Att[]): AttsByChat => new Map(m).set(k, [...(m.get(k) ?? []), ...xs].slice(0, MAX_IMAGES));
+export const attsPut = (m: AttsByChat, k: string, xs: Att[]): AttsByChat =>
+  new Map(m).set(k, [...(m.get(k) ?? []), ...xs].slice(0, MAX_IMAGES));
 export const attsDrop = (m: AttsByChat, k: string, i?: number): AttsByChat => {
   const n = new Map(m);
   const xs = (m.get(k) ?? []).filter((_, j) => i !== undefined && j !== i);
@@ -22,7 +30,8 @@ export const attsDrop = (m: AttsByChat, k: string, i?: number): AttsByChat => {
 // the file input's reset (AddMenu) empties WebKit's FileList in place (FileInputType::setValue), which left one image
 // of several.
 export async function readImages(files: Iterable<File>, room: number) {
-  const list = [...files], out: Att[] = [];
+  const list = [...files],
+    out: Att[] = [];
   let why = "";
   for (const f of list) {
     if (!IMAGE_MIMES.includes(f.type as ImageMime)) why = t("attach.type", { name: f.name });
@@ -69,33 +78,75 @@ export function useAttachments(k: string | undefined) {
     e.preventDefault();
     void add(fs);
   };
-  return { atts, add, onPaste, clear: () => k && setAll((m) => attsDrop(m, k)), remove: (i: number) => k && setAll((m) => attsDrop(m, k, i)) };
+  return {
+    atts,
+    add,
+    onPaste,
+    clear: () => k && setAll((m) => attsDrop(m, k)),
+    remove: (i: number) => k && setAll((m) => attsDrop(m, k, i)),
+  };
 }
 
 // The composer's + menu: attach images, plan mode (where the agent has one; ⇧Tab in the composer flips it too).
-export function AddMenu({ add, plan }: { add: (fs: Iterable<File>) => unknown; plan?: { on: boolean; set: (on: boolean) => void } }) {
+export function AddMenu({
+  add,
+  plan,
+}: {
+  add: (fs: Iterable<File>) => unknown;
+  plan?: { on: boolean; set: (on: boolean) => void };
+}) {
   const el = useRef<HTMLInputElement>(null);
   return (
     <>
-      <MenuButton className="x" label={t("composer.add")} items={() => [
-        ...(plan ? [{ label: t("chat.planMode"), title: t("chat.planTip"), glyph: <Icon name="listChecks" size={14} />, kbd: "⇧Tab", checked: plan.on, act: () => plan.set(!plan.on) }] : []),
-        { label: t("composer.attach"), title: t("attach.add"), glyph: <Icon name="paperclip" size={14} />, act: () => el.current?.click() },
-      ]}><Icon name="plus" size={14} /></MenuButton>
-      <input ref={el} type="file" accept="image/*" multiple hidden onChange={(e) => (void add(e.target.files ?? []), (e.target.value = ""))} />
+      <MenuButton
+        className="x"
+        label={t("composer.add")}
+        items={() => [
+          ...(plan
+            ? [
+                {
+                  label: t("chat.planMode"),
+                  title: t("chat.planTip"),
+                  glyph: <Icon name="listChecks" size={14} />,
+                  kbd: "⇧Tab",
+                  checked: plan.on,
+                  act: () => plan.set(!plan.on),
+                },
+              ]
+            : []),
+          {
+            label: t("composer.attach"),
+            title: t("attach.add"),
+            glyph: <Icon name="paperclip" size={14} />,
+            act: () => el.current?.click(),
+          },
+        ]}
+      >
+        <Icon name="plus" size={14} />
+      </MenuButton>
+      <input
+        ref={el}
+        type="file"
+        accept="image/*"
+        multiple
+        hidden
+        onChange={(e) => (void add(e.target.files ?? []), (e.target.value = ""))}
+      />
     </>
   );
 }
 
-export const Pending = ({ atts, remove }: { atts: Att[]; remove: (i: number) => void }) => !atts.length ? null : (
-  <div className="thumbs">
-    {atts.map((a, i) => (
-      <span key={i} className="thumb" title={`${a.name} · ${ext(a.mime)} · ${kb(a.bytes)}`}>
-        <img src={a.url} alt={a.name} />
-        <IconButton icon="x" className="rm" label={t("attach.remove")} onClick={() => remove(i)} />
-      </span>
-    ))}
-  </div>
-);
+export const Pending = ({ atts, remove }: { atts: Att[]; remove: (i: number) => void }) =>
+  !atts.length ? null : (
+    <div className="thumbs">
+      {atts.map((a, i) => (
+        <span key={i} className="thumb" title={`${a.name} · ${ext(a.mime)} · ${kb(a.bytes)}`}>
+          <img src={a.url} alt={a.name} />
+          <IconButton icon="x" className="rm" label={t("attach.remove")} onClick={() => remove(i)} />
+        </span>
+      ))}
+    </div>
+  );
 
 // The newest max entries by key; a get makes one the newest, and the oldest go through evict.
 export function lru<V>(max: number, evict: (v: V) => void) {
@@ -103,7 +154,7 @@ export function lru<V>(max: number, evict: (v: V) => void) {
   return {
     get(k: string) {
       const v = m.get(k);
-      if (v !== undefined) m.delete(k), m.set(k, v);
+      if (v !== undefined) (m.delete(k), m.set(k, v));
       return v;
     },
     set(k: string, v: V) {
@@ -143,12 +194,17 @@ export function shared<V>(max: number, free: (v: V) => void) {
 export type LoadImage = (id: string) => Promise<{ mime: string; data: string }>;
 const images = shared<Promise<string>>(20, (p) => void p.then(URL.revokeObjectURL, () => {}));
 let line: Promise<unknown> = Promise.resolve();
-const load = (k: string, f: LoadImage, id: string) => images.use(k, () => {
-  const p = line.then(() => f(id)).then((r) => URL.createObjectURL(new Blob([Uint8Array.from(atob(r.data), (c) => c.charCodeAt(0))], { type: r.mime })));
-  line = p.catch(() => {});
-  p.catch(() => images.forget(k)); // a later mount asks again
-  return p;
-});
+const load = (k: string, f: LoadImage, id: string) =>
+  images.use(k, () => {
+    const p = line
+      .then(() => f(id))
+      .then((r) =>
+        URL.createObjectURL(new Blob([Uint8Array.from(atob(r.data), (c) => c.charCodeAt(0))], { type: r.mime })),
+      );
+    line = p.catch(() => {});
+    p.catch(() => images.forget(k)); // a later mount asks again
+    return p;
+  });
 
 function Thumb({ k, x, f }: { k: string; x: ImageRef; f: LoadImage }) {
   const [url, setUrl] = useState<string | null>(null);
@@ -156,18 +212,33 @@ function Thumb({ k, x, f }: { k: string; x: ImageRef; f: LoadImage }) {
   useEffect(() => {
     let live = true;
     const img = load(`${k}/${x.id}`, f, x.id);
-    img.v.then((u) => live && setUrl(u), () => {});
+    img.v.then(
+      (u) => live && setUrl(u),
+      () => {},
+    );
     return () => ((live = false), img.release());
   }, [k, x.id]);
   const label = `${ext(x.mime)} · ${kb(x.bytes)}`;
   return (
     <>
-      <button className="thumb" title={label} onClick={() => url && setBig(true)}>{url ? <img src={url} alt={label} /> : <span className="dim small">{label}</span>}</button>
-      {big && url && <div className="lightbox" onClick={() => setBig(false)}><img src={url} alt={label} /></div>}
+      <button className="thumb" title={label} onClick={() => url && setBig(true)}>
+        {url ? <img src={url} alt={label} /> : <span className="dim small">{label}</span>}
+      </button>
+      {big && url && (
+        <div className="lightbox" onClick={() => setBig(false)}>
+          <img src={url} alt={label} />
+        </div>
+      )}
     </>
   );
 }
 
 // A user message's images; k: the chat's key.
 export const Thumbs = ({ k, images, f }: { k: string; images?: ImageRef[]; f: LoadImage }) =>
-  !images?.length ? null : <div className="thumbs">{images.map((x) => <Thumb key={x.id} k={k} x={x} f={f} />)}</div>;
+  !images?.length ? null : (
+    <div className="thumbs">
+      {images.map((x) => (
+        <Thumb key={x.id} k={k} x={x} f={f} />
+      ))}
+    </div>
+  );

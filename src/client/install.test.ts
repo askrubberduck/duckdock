@@ -9,10 +9,29 @@ import { INSTALLABLE, installCmd, installDone, updateCmd, type Installable } fro
 // curl, wget, sudo, package manager or brew is reachable (/opt/homebrew/bin and /usr/local/bin are checked below).
 const dir = mkdtempSync(join(tmpdir(), "dd-install-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
-const REAL = ["sh", "bash", "mktemp", "rm", "cat", "env", "grep", "tar", "cp", "mkdir", "sha256sum", "shasum", "unzip", "gzip", "basename", "perl"];
+const REAL = [
+  "sh",
+  "bash",
+  "mktemp",
+  "rm",
+  "cat",
+  "env",
+  "grep",
+  "tar",
+  "cp",
+  "mkdir",
+  "sha256sum",
+  "shasum",
+  "unzip",
+  "gzip",
+  "basename",
+  "perl",
+];
 
 function host(name: string, fakes: Record<string, string>, uid = 1000, missing: string[] = []) {
-  const root = join(dir, name), bin = join(root, "bin"), home = join(root, "home");
+  const root = join(dir, name),
+    bin = join(root, "bin"),
+    home = join(root, "home");
   mkdirSync(bin, { recursive: true });
   mkdirSync(home, { recursive: true });
   for (const r of REAL.filter((x) => !missing.includes(x))) {
@@ -20,10 +39,20 @@ function host(name: string, fakes: Record<string, string>, uid = 1000, missing: 
     if (p && !existsSync(join(bin, r))) symlinkSync(p, join(bin, r));
   }
   const all = { uname: 'case "$1" in -s) echo Linux ;; -m) echo x86_64 ;; esac', id: `echo ${uid}`, ...fakes };
-  for (const [n, body] of Object.entries(all)) writeFileSync(join(bin, n), `#!/bin/sh\nprintf '%s\\n' "${n} $*" >> "${root}/calls"\n${body}\n`, { mode: 0o755 });
+  for (const [n, body] of Object.entries(all))
+    writeFileSync(join(bin, n), `#!/bin/sh\nprintf '%s\\n' "${n} $*" >> "${root}/calls"\n${body}\n`, { mode: 0o755 });
   const run = (tool: Installable, answer?: string, argv = installCmd(tool)) => {
-    const r = Bun.spawnSync(argv, { env: { PATH: bin, HOME: home }, cwd: root, stdin: answer === undefined ? "ignore" : Buffer.from(answer) });
-    const calls = existsSync(join(root, "calls")) ? readFileSync(join(root, "calls"), "utf8").trim().split("\n").filter((l) => !/^(uname|id) /.test(l)) : [];
+    const r = Bun.spawnSync(argv, {
+      env: { PATH: bin, HOME: home },
+      cwd: root,
+      stdin: answer === undefined ? "ignore" : Buffer.from(answer),
+    });
+    const calls = existsSync(join(root, "calls"))
+      ? readFileSync(join(root, "calls"), "utf8")
+          .trim()
+          .split("\n")
+          .filter((l) => !/^(uname|id) /.test(l))
+      : [];
     return { code: r.exitCode, out: r.stdout.toString() + r.stderr.toString(), calls, home };
   };
   return { run, root, bin };
@@ -31,10 +60,13 @@ function host(name: string, fakes: Record<string, string>, uid = 1000, missing: 
 
 // Every argv a tab may run: installs, and updates by each way of installing.
 const VIAS = [undefined, { by: "brew", pkg: "codex", cask: true }, { by: "npm", pkg: "@openai/codex" }] as const;
-const ALL = INSTALLABLE.flatMap((t) => [installCmd(t), ...VIAS.map((v) => updateCmd(t, v))].filter((a) => a !== null).map((a) => [t, a] as const));
+const ALL = INSTALLABLE.flatMap((t) =>
+  [installCmd(t), ...VIAS.map((v) => updateCmd(t, v))].filter((a) => a !== null).map((a) => [t, a] as const),
+);
 
 test("every install and update command is one line with no '!', for csh login shells", () => {
-  for (const [t, argv] of ALL) for (const a of argv) expect([t, a.includes("\n") || a.includes("!")]).toEqual([t, false]);
+  for (const [t, argv] of ALL)
+    for (const a of argv) expect([t, a.includes("\n") || a.includes("!")]).toEqual([t, false]);
 });
 
 test("git/tmux: the package manager through sudo; as root without it; no sudo: what to ask the admin", () => {
@@ -53,8 +85,17 @@ test("git/tmux: the package manager through sudo; as root without it; no sudo: w
   expect(n.out).toContain("Ask your admin to run: apt-get update && apt-get install -y tmux");
   expect(n.calls).toEqual([]);
 
-  for (const [pm, cmd] of [["dnf", "dnf install -y git"], ["apk", "apk add git"], ["pacman", "pacman -S --noconfirm git"], ["zypper", "zypper install -y git"]]) {
-    expect(host(`pm-${pm}`, { [pm!]: "", sudo: "" }).run("git").calls.at(-1)).toBe(`sudo sh -c ${cmd}`);
+  for (const [pm, cmd] of [
+    ["dnf", "dnf install -y git"],
+    ["apk", "apk add git"],
+    ["pacman", "pacman -S --noconfirm git"],
+    ["zypper", "zypper install -y git"],
+  ]) {
+    expect(
+      host(`pm-${pm}`, { [pm!]: "", sudo: "" })
+        .run("git")
+        .calls.at(-1),
+    ).toBe(`sudo sh -c ${cmd}`);
   }
   const bare = host("no-pm", { sudo: "" }).run("git");
   expect([bare.code, bare.out.includes("Ask your admin to install the package git")]).toEqual([1, true]);
@@ -72,14 +113,19 @@ test("git/tmux on macOS: brew without sudo; no Homebrew: a note, nothing run", (
 test("claude and codex: the vendors' installers, downloaded then run (codex non-interactive); a failed download stops", () => {
   // curl stand-in: writes a script that records how it was run.
   const root = join(dir, "agents");
-  const ok = host("agents", { curl: `while [ $# -gt 0 ]; do [ "$1" = -o ] && o=$2; shift; done; echo 'echo "ran $0 CODEX_NON_INTERACTIVE=$CODEX_NON_INTERACTIVE" >> ${root}/ran' > "$o"` });
+  const ok = host("agents", {
+    curl: `while [ $# -gt 0 ]; do [ "$1" = -o ] && o=$2; shift; done; echo 'echo "ran $0 CODEX_NON_INTERACTIVE=$CODEX_NON_INTERACTIVE" >> ${root}/ran' > "$o"`,
+  });
   ok.run("claude");
   ok.run("codex");
   const calls = readFileSync(join(root, "calls"), "utf8");
   expect(calls).toContain("curl -fsSL https://claude.ai/install.sh -o ");
   expect(calls).toContain("curl -fsSL https://chatgpt.com/codex/install.sh -o ");
   const ran = readFileSync(join(root, "ran"), "utf8").trim().split("\n");
-  expect(ran.map((l) => l.replace(/ \/\S+/, " F"))).toEqual(["ran F CODEX_NON_INTERACTIVE=", "ran F CODEX_NON_INTERACTIVE=1"]);
+  expect(ran.map((l) => l.replace(/ \/\S+/, " F"))).toEqual([
+    "ran F CODEX_NON_INTERACTIVE=",
+    "ran F CODEX_NON_INTERACTIVE=1",
+  ]);
 
   const fail = host("offline", { curl: "exit 22" }).run("claude");
   expect([fail.code, fail.out.trim()]).toEqual([1, "duckdock: could not download https://claude.ai/install.sh"]); // no "wget: not found"
@@ -94,9 +140,12 @@ test("gh: the release archive, checked against the release's checksums, into ~/.
   mkdirSync(join(files, "gh_9.9.9_linux_amd64/bin"), { recursive: true });
   writeFileSync(join(files, "gh_9.9.9_linux_amd64/bin/gh"), '#!/bin/sh\necho "gh version 9.9.9"\n', { mode: 0o755 });
   Bun.spawnSync(["tar", "czf", "gh_9.9.9_linux_amd64.tar.gz", "gh_9.9.9_linux_amd64"], { cwd: files });
-  const sum = new Bun.CryptoHasher("sha256").update(readFileSync(join(files, "gh_9.9.9_linux_amd64.tar.gz"))).digest("hex");
+  const sum = new Bun.CryptoHasher("sha256")
+    .update(readFileSync(join(files, "gh_9.9.9_linux_amd64.tar.gz")))
+    .digest("hex");
   // curl stand-in: the latest-release redirect, and -O downloads from the fixture dir.
-  const curl = (sums: string) => `case "$*" in *-w*) printf %s https://github.com/cli/cli/releases/tag/v9.9.9 ;; *-fsSLO*) for u; do :; done; f=\${u##*/}; ` +
+  const curl = (sums: string) =>
+    `case "$*" in *-w*) printf %s https://github.com/cli/cli/releases/tag/v9.9.9 ;; *-fsSLO*) for u; do :; done; f=\${u##*/}; ` +
     `if [ "$f" = gh_9.9.9_checksums.txt ]; then printf '%s\\n' '${sums}' > "$f"; else cp "${files}/$f" .; fi ;; esac`;
   const good = host("gh-good", { curl: curl(`${sum}  gh_9.9.9_linux_amd64.tar.gz`) }).run("gh");
   expect(good.code).toBe(0);
@@ -108,13 +157,24 @@ test("gh: the release archive, checked against the release's checksums, into ~/.
   expect(existsSync(join(bad.home, ".local/bin/gh"))).toBe(false);
 
   // The latest-release redirect didn't land on a tag (a changed page, a captive portal): no version, no guessing.
-  const tagless = host("gh-notag", { curl: 'case "$*" in *-w*) printf %s https://github.com/cli/cli/releases ;; *) exit 22 ;; esac' }).run("gh");
-  expect([tagless.code, tagless.out.trim()]).toEqual([1, "duckdock: could not find gh's latest release (got https://github.com/cli/cli/releases)"]);
+  const tagless = host("gh-notag", {
+    curl: 'case "$*" in *-w*) printf %s https://github.com/cli/cli/releases ;; *) exit 22 ;; esac',
+  }).run("gh");
+  expect([tagless.code, tagless.out.trim()]).toEqual([
+    1,
+    "duckdock: could not find gh's latest release (got https://github.com/cli/cli/releases)",
+  ]);
 });
 
 test("after the install tab: hostd re-reads its PATH (refresh), then whether the tool is there", async () => {
   const asked: unknown[] = [];
-  const client = (found: boolean) => ({ call: async (_h: string, _m: string, p: unknown) => (asked.push(p), { tools: { git: found ? { path: "/usr/bin/git", version: "2" } : null } } as unknown as HostStatus) }) as never;
+  const client = (found: boolean) =>
+    ({
+      call: async (_h: string, _m: string, p: unknown) => (
+        asked.push(p),
+        { tools: { git: found ? { path: "/usr/bin/git", version: "2" } : null } } as unknown as HostStatus
+      ),
+    }) as never;
   expect(await installDone(client(true), "box", "git", 0)).toBe("ok");
   expect(asked).toEqual([{ refresh: true }]);
   expect(await installDone(client(false), "box", "git", 0)).toBe("missing");
@@ -126,14 +186,20 @@ test("after the install tab: hostd re-reads its PATH (refresh), then whether the
 
 test("through a csh login shell, as ssh hands the quoted line to it, the command runs the same", () => {
   const h = host("csh", { "apt-get": "", sudo: "" });
-  const line = installCmd("git").map((a) => `'${a.replaceAll("'", `'\\''`)}'`).join(" "); // conn.ts terminalArgv's quoting
+  const line = installCmd("git")
+    .map((a) => `'${a.replaceAll("'", `'\\''`)}'`)
+    .join(" "); // conn.ts terminalArgv's quoting
   for (const shell of ["csh", "tcsh"]) {
     const p = Bun.which(shell);
     if (!p) continue;
     if (!existsSync(join(h.bin, shell))) symlinkSync(p, join(h.bin, shell));
     rmSync(join(h.root, "calls"), { force: true });
     const r = Bun.spawnSync([shell, "-c", line], { env: { PATH: h.bin, HOME: join(h.root, "home") } });
-    expect([shell, r.exitCode, readFileSync(join(h.root, "calls"), "utf8").trim().split("\n").at(-1)]).toEqual([shell, 0, "sudo sh -c apt-get update && apt-get install -y git"]);
+    expect([shell, r.exitCode, readFileSync(join(h.root, "calls"), "utf8").trim().split("\n").at(-1)]).toEqual([
+      shell,
+      0,
+      "sudo sh -c apt-get update && apt-get install -y git",
+    ]);
   }
 });
 
@@ -153,13 +219,18 @@ test("every command reaches the host's sh byte for byte through csh and tcsh", (
 });
 
 test("opencode: its v2 installer (bash), with a warning only when it replaces a v1", () => {
-  const curl = (root: string) => `while [ $# -gt 0 ]; do [ "$1" = -o ] && o=$2; shift; done; echo 'echo "ran $0"' > "$o"; printf '%s\\n' "$*" >> ${root}/curl`;
+  const curl = (root: string) =>
+    `while [ $# -gt 0 ]; do [ "$1" = -o ] && o=$2; shift; done; echo 'echo "ran $0"' > "$o"; printf '%s\\n' "$*" >> ${root}/curl`;
   const over = host("oc-v1", { opencode: 'echo "1.19.3"', curl: curl(join(dir, "oc-v1")) }).run("opencode");
   expect(over.code).toBe(0);
-  expect(over.out).toContain("duckdock: this replaces opencode 1.19.3 with v2. Once v2 has run, v1 can't open its sessions any more");
+  expect(over.out).toContain(
+    "duckdock: this replaces opencode 1.19.3 with v2. Once v2 has run, v1 can't open its sessions any more",
+  );
   expect(over.out).toMatch(/ran \S+/);
   expect(readFileSync(join(dir, "oc-v1", "calls"), "utf8")).toContain("curl -fsSL https://opencode.ai/v2/install -o ");
-  const fresh = host("oc-new", { opencode: 'echo "opencode v2.0.32"', curl: curl(join(dir, "oc-new")) }).run("opencode");
+  const fresh = host("oc-new", { opencode: 'echo "opencode v2.0.32"', curl: curl(join(dir, "oc-new")) }).run(
+    "opencode",
+  );
   expect([fresh.code, fresh.out.includes("replaces")]).toEqual([0, false]);
   const nobash = host("oc-nobash", { curl: "exit 0" }, 1000, ["bash"]).run("opencode");
   expect([nobash.code, nobash.out.trim()]).toEqual([1, "duckdock: opencode's installer needs bash"]);
@@ -168,16 +239,29 @@ test("opencode: its v2 installer (bash), with a warning only when it replaces a 
 test("claude, codex, gh: Homebrew offered first; yes or Enter: brew; n or no answer: the vendor's way", () => {
   const mac = { uname: 'case "$1" in -s) echo Darwin ;; -m) echo arm64 ;; esac', brew: "", curl: "exit 22" };
   const h = host("brew-offer", mac);
-  for (const [tool, pkg] of [["claude", "--cask claude-code"], ["codex", "--cask codex"], ["gh", "gh"]] as const) {
+  for (const [tool, pkg] of [
+    ["claude", "--cask claude-code"],
+    ["codex", "--cask codex"],
+    ["gh", "gh"],
+  ] as const) {
     for (const a of ["y\n", "\n"]) {
       rmSync(join(h.root, "calls"), { force: true });
       const r = h.run(tool, a);
-      expect([tool, r.code, r.out.includes(`brew install ${pkg}? [Y/n]`), r.calls]).toEqual([tool, 0, true, [`brew install ${pkg}`]]);
+      expect([tool, r.code, r.out.includes(`brew install ${pkg}? [Y/n]`), r.calls]).toEqual([
+        tool,
+        0,
+        true,
+        [`brew install ${pkg}`],
+      ]);
     }
     for (const a of ["n\n", undefined]) {
       rmSync(join(h.root, "calls"), { force: true });
       const r = h.run(tool, a);
-      expect([tool, r.calls.some((c) => c.startsWith("brew")), r.calls.some((c) => c.startsWith("curl"))]).toEqual([tool, false, true]);
+      expect([tool, r.calls.some((c) => c.startsWith("brew")), r.calls.some((c) => c.startsWith("curl"))]).toEqual([
+        tool,
+        false,
+        true,
+      ]);
     }
   }
   // Linux: casks don't exist there, so only gh is offered.
@@ -188,15 +272,31 @@ test("claude, codex, gh: Homebrew offered first; yes or Enter: brew; n or no ans
 });
 
 test("updates go the way the tool was installed: brew upgrade, npm, claude update, the vendor's installer without a brew offer", () => {
-  const h = host("update", { uname: 'case "$1" in -s) echo Darwin ;; -m) echo arm64 ;; esac', brew: "", npm: "", curl: "exit 22" });
+  const h = host("update", {
+    uname: 'case "$1" in -s) echo Darwin ;; -m) echo arm64 ;; esac',
+    brew: "",
+    npm: "",
+    curl: "exit 22",
+  });
   mkdirSync(join(h.root, "home/.local/bin"), { recursive: true });
-  writeFileSync(join(h.root, "home/.local/bin/claude"), `#!/bin/sh\nprintf '%s\\n' "claude $*" >> "${h.root}/calls"\n`, { mode: 0o755 });
-  const up = (tool: Installable, via?: Parameters<typeof updateCmd>[1]) => (rmSync(join(h.root, "calls"), { force: true }), h.run(tool, "y\n", updateCmd(tool, via)!).calls);
-  expect(up("claude", { by: "brew", pkg: "claude-code@latest", cask: true })).toEqual(["brew upgrade --cask claude-code@latest"]);
+  writeFileSync(
+    join(h.root, "home/.local/bin/claude"),
+    `#!/bin/sh\nprintf '%s\\n' "claude $*" >> "${h.root}/calls"\n`,
+    { mode: 0o755 },
+  );
+  const up = (tool: Installable, via?: Parameters<typeof updateCmd>[1]) => (
+    rmSync(join(h.root, "calls"), { force: true }),
+    h.run(tool, "y\n", updateCmd(tool, via)!).calls
+  );
+  expect(up("claude", { by: "brew", pkg: "claude-code@latest", cask: true })).toEqual([
+    "brew upgrade --cask claude-code@latest",
+  ]);
   expect(up("gh", { by: "brew", pkg: "gh", cask: false })).toEqual(["brew upgrade gh"]);
   expect(up("codex", { by: "npm", pkg: "@openai/codex" })).toEqual(["npm i -g @openai/codex@latest"]);
   expect(up("claude")).toEqual(["claude update"]);
-  expect(up("codex").map((c) => c.replace(/ -o \S+$/, ""))).toEqual(["curl -fsSL https://chatgpt.com/codex/install.sh"]); // asked y: no brew
+  expect(up("codex").map((c) => c.replace(/ -o \S+$/, ""))).toEqual([
+    "curl -fsSL https://chatgpt.com/codex/install.sh",
+  ]); // asked y: no brew
   expect(up("gh").map((c) => c.split(" ")[0])).toEqual(["curl"]); // GitHub's release, not brew
   expect([updateCmd("opencode"), updateCmd("git"), updateCmd("tmux")]).toEqual([null, null, null]);
 });

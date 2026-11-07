@@ -12,8 +12,15 @@ import { CardLine } from "./lane.tsx";
 
 async function draw(el: ReactNode) {
   const s = await testRender(<box flexDirection="column">{el}</box>, { width: 70, height: 20 });
-  await act(async () => { await s.renderOnce(); });
-  const f = s.captureCharFrame().split("\n").map((l) => l.trimEnd()).filter(Boolean).join("\n");
+  await act(async () => {
+    await s.renderOnce();
+  });
+  const f = s
+    .captureCharFrame()
+    .split("\n")
+    .map((l) => l.trimEnd())
+    .filter(Boolean)
+    .join("\n");
   s.renderer.destroy();
   return f;
 }
@@ -22,11 +29,23 @@ const entries = (es: AgentEvent[], pending = false) => {
   return function E() {
     const r = useRenderer();
     const st = useMemo(() => SyntaxStyle.fromStyles({ default: { fg: C.text } }, r.nativeScene), [r]);
-    return <>{nodes.map((n) => <Entry key={n.e.seq} n={n} pending={pending} open={false} syntax={st} width={70} />)}</>;
+    return (
+      <>
+        {nodes.map((n) => (
+          <Entry key={n.e.seq} n={n} pending={pending} open={false} syntax={st} width={70} />
+        ))}
+      </>
+    );
   };
 };
-const call = (id: string, name: string, input: unknown): AgentEvent[] => [{ type: "tool_call", id, name, input }, { type: "tool_result", id, output: "{}", isError: false }];
-const criteria = [{ id: "c1", pass: true, evidence: "12 pass" }, { id: "c2", pass: false, evidence: "1.8 s" }];
+const call = (id: string, name: string, input: unknown): AgentEvent[] => [
+  { type: "tool_call", id, name, input },
+  { type: "tool_result", id, output: "{}", isError: false },
+];
+const criteria = [
+  { id: "c1", pass: true, evidence: "12 pass" },
+  { id: "c2", pass: false, evidence: "1.8 s" },
+];
 
 test("the verdict: its block in the inspector's chat is /factory's, criteria marked ✓ and ✗ with their evidence", async () => {
   const E = entries(call("v", "mcp__duckdock__factory_verdict", { criteria, notes: "slow" }));
@@ -45,7 +64,9 @@ test("the dispute: its block in the builder's chat is /factory's, which adds the
   expect(chat).toContain("The builder's reason: untrusted text.");
   expect(chat).toContain("speed is another ticket");
   expect(chat).toBe(await draw(<Dispute criterion="c2" why="speed is another ticket" />));
-  const fac = await draw(<Dispute criterion="c2" text="runs under 1 s" why="speed is another ticket" evidence="1.8 s" live />);
+  const fac = await draw(
+    <Dispute criterion="c2" text="runs under 1 s" why="speed is another ticket" evidence="1.8 s" live />,
+  );
   expect(fac).toContain("⚖ The builder disputes c2: “runs under 1 s”");
   expect(fac).toContain("The inspector's evidence");
 });
@@ -53,14 +74,31 @@ test("the dispute: its block in the builder's chat is /factory's, which adds the
 test("the state pip: look.ts's glyph in the palette's colour of its role", () => {
   expect(statePip("waiting-human")).toEqual(["!", C.warn]);
   expect(statePip("merged")).toEqual(["✓", C["gh-done"]]);
-  for (const [s, l] of Object.entries(FACTORY_LOOK)) expect(statePip(s as keyof typeof FACTORY_LOOK)).toEqual([l.glyph, C[l.role]]);
+  for (const [s, l] of Object.entries(FACTORY_LOOK))
+    expect(statePip(s as keyof typeof FACTORY_LOOK)).toEqual([l.glyph, C[l.role]]);
 });
 
 test("the chat's inspect card (DD-41's lane): a failed one opens on the same verdict block", async () => {
-  const v = { run: 1, round: 1, sha: "9c41d02", pass: false, notes: "slow", ts: 1, criteria: [{ id: "c1", text: "c1", pass: true, evidence: "12 pass" }, { id: "c2", text: "c2", pass: false, evidence: "1.8 s" }] };
+  const v = {
+    run: 1,
+    round: 1,
+    sha: "9c41d02",
+    pass: false,
+    notes: "slow",
+    ts: 1,
+    criteria: [
+      { id: "c1", text: "c1", pass: true, evidence: "12 pass" },
+      { id: "c2", text: "c2", pass: false, evidence: "1.8 s" },
+    ],
+  };
   const card = await draw(<CardLine c={{ k: "inspect", ts: 1, pass: false, why: null, v }} width={70} />);
   const block = await draw(<Verdict criteria={v.criteria} notes={v.notes} />);
-  expect(card).toContain(block.split("\n").map((l) => `  ${l}`).join("\n"));
+  expect(card).toContain(
+    block
+      .split("\n")
+      .map((l) => `  ${l}`)
+      .join("\n"),
+  );
 });
 
 test("the approval: the chat's pending one is the block /factory's choices draw (AskBlock), its question the app's", async () => {
@@ -70,7 +108,11 @@ test("the approval: the chat's pending one is the block /factory's choices draw 
   expect(chat).toMatch(/│ ! Run this command\?\n│ bun run typecheck/);
   expect(chat).toBe(await draw(<Approval e={{ ...ask, session: "x", seq: 1, ts: 1000 }} />));
   // /factory's document to accept: the same block, its title as head
-  const doc = await draw(<AskBlock head="why are logins slow?" live><text>p95 login: 840 ms</text></AskBlock>);
+  const doc = await draw(
+    <AskBlock head="why are logins slow?" live>
+      <text>p95 login: 840 ms</text>
+    </AskBlock>,
+  );
   expect(doc).toMatch(/│ why are logins slow\?\n│ p95 login: 840 ms/);
   // answered: one dim line, no block
   expect(await draw(<E2 />)).not.toContain("│");
@@ -79,7 +121,28 @@ const E2 = entries([{ type: "approval_request", id: "a", tool: "Bash", input: { 
 
 test("a ticket_edit's approval: the title before and after, the description's diff, the rest folded", async () => {
   const body = Array.from({ length: 10 }, (_, i) => `line ${i + 1}`).join("\n");
-  const f = await draw(<Approval e={{ type: "approval_request", id: "a", tool: "duckdock.ticket_edit", input: { title: "New", body: `Kind: code\n${body}` }, before: { key: "DD-74", title: "Old", body }, session: "x", seq: 1, ts: 1000 }} />);
-  for (const s of ["Edit this ticket?", "Title: Old → New", "DD-74 description", "+ Kind: code", "line 3", "… 7 unchanged lines"]) expect(f).toContain(s);
+  const f = await draw(
+    <Approval
+      e={{
+        type: "approval_request",
+        id: "a",
+        tool: "duckdock.ticket_edit",
+        input: { title: "New", body: `Kind: code\n${body}` },
+        before: { key: "DD-74", title: "Old", body },
+        session: "x",
+        seq: 1,
+        ts: 1000,
+      }}
+    />,
+  );
+  for (const s of [
+    "Edit this ticket?",
+    "Title: Old → New",
+    "DD-74 description",
+    "+ Kind: code",
+    "line 3",
+    "… 7 unchanged lines",
+  ])
+    expect(f).toContain(s);
   expect(f).not.toContain("line 4");
 });

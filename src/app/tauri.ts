@@ -2,7 +2,10 @@
 import { notify } from "../client/store.ts";
 import { t } from "../i18n/index.ts";
 
-const g = globalThis as { __TAURI_INTERNALS__?: { invoke: (cmd: string, args?: unknown) => Promise<unknown> }; location?: { protocol: string } };
+const g = globalThis as {
+  __TAURI_INTERNALS__?: { invoke: (cmd: string, args?: unknown) => Promise<unknown> };
+  location?: { protocol: string };
+};
 export const tauri = g.__TAURI_INTERNALS__;
 // Served by serve --remote to a paired device (https over the tailnet); the webview and dev pages are not. Read at
 // render time (a live binding): phone.test renders the remote surface by asRemote.

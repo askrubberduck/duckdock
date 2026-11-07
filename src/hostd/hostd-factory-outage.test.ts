@@ -19,7 +19,8 @@ const held = async (o: object = {}) => {
   await until(() => (l.a.emits.length ? true : null), 10_000, "its prompt");
   return l;
 };
-const waiting = (item: (k: string) => Promise<FactoryItem>) => until(async () => ((x) => (x.waitUntil ? x : null))(await item("ENG-1")), 10_000, "the wait");
+const waiting = (item: (k: string) => Promise<FactoryItem>) =>
+  until(async () => ((x) => (x.waitUntil ? x : null))(await item("ENG-1")), 10_000, "the wait");
 
 test("a wait that ran out while hostd was down is carried on at its start, never judged", async () => {
   const one = await held({ retries: 0 });
@@ -33,7 +34,11 @@ test("a wait that ran out while hostd was down is carried on at its start, never
   const c = await client((await start(one.home, a.factory)).path);
   await until(() => (a.sends.length ? true : null), 10_000, "the carry-on");
   expect(a.sends).toEqual([CARRY_ON]);
-  expect((await c.call<{ items: FactoryItem[] }>("factory.list", {})).items[0]).toMatchObject({ state: "working", waitUntil: null, attempts: 0 });
+  expect((await c.call<{ items: FactoryItem[] }>("factory.list", {})).items[0]).toMatchObject({
+    state: "working",
+    waitUntil: null,
+    attempts: 0,
+  });
 }, 30_000);
 
 test("a chat that fails at the provider (error status, no turn end) waits, then is told to carry on in the same chat", async () => {
@@ -55,11 +60,25 @@ test("a carry-on whose agent fails to start at the provider waits again, not par
   one.c.close();
   await one.s.stop();
   openDb(one.home).raw.run("UPDATE factory_items SET wait_until = 1");
-  const c = await client((await start(one.home, async () => { throw new Error(OVERLOADED); })).path);
+  const c = await client(
+    (
+      await start(one.home, async () => {
+        throw new Error(OVERLOADED);
+      })
+    ).path,
+  );
   const item = async () => (await c.call<{ items: FactoryItem[] }>("factory.list", {})).items[0]!;
-  const w = await until(async () => ((x) => (x.waitUntil! > Date.now() ? x : null))(await item()), 10_000, "the second wait");
+  const w = await until(
+    async () => ((x) => (x.waitUntil! > Date.now() ? x : null))(await item()),
+    10_000,
+    "the second wait",
+  );
   await Bun.sleep(500); // the rejected send's catch has run
-  expect(await item()).toMatchObject({ state: "working", waitUntil: w.waitUntil, reason: `provider: agent start failed: ${OVERLOADED}; waiting` });
+  expect(await item()).toMatchObject({
+    state: "working",
+    waitUntil: w.waitUntil,
+    reason: `provider: agent start failed: ${OVERLOADED}; waiting`,
+  });
   expect(openDb(one.home).raw.query("SELECT waits FROM factory_items").get()).toEqual({ waits: 2 });
 }, 30_000);
 
@@ -70,7 +89,13 @@ test("a carry-on whose agent fails to resume its session at the provider (resume
   one.c.close();
   await one.s.stop();
   openDb(one.home).raw.run("UPDATE factory_items SET wait_until = 1");
-  const c = await client((await start(one.home, async (o) => { throw Object.assign(new Error(`${o.resume}: 503 overloaded`), { resume: true }); })).path);
+  const c = await client(
+    (
+      await start(one.home, async (o) => {
+        throw Object.assign(new Error(`${o.resume}: 503 overloaded`), { resume: true });
+      })
+    ).path,
+  );
   const item = async () => (await c.call<{ items: FactoryItem[] }>("factory.list", {})).items[0]!;
   await until(async () => ((x) => (x.waitUntil! > Date.now() ? x : null))(await item()), 10_000, "the second wait");
   await Bun.sleep(500); // the rejected send's catch has run
@@ -117,6 +142,12 @@ test("a chat whose prompt never went (hostd stopped between its making and the s
   const a = agent("hang");
   const c = await client((await start(one.home, a.factory)).path);
   await until(() => (a.sends.length ? true : null), 10_000, "the prompt");
-  expect(a.sends[0]).toEndWith("---\nENG-1: do it\n\nhttps://tracker.test/ENG-1\n\nKind: code\n\nx\n\n## Acceptance criteria\n- ok"); // the task after the instruction (P10)
-  expect((await c.call<{ items: FactoryItem[] }>("factory.list", {})).items[0]).toMatchObject({ state: "working", session: id, attempts: 0 });
+  expect(a.sends[0]).toEndWith(
+    "---\nENG-1: do it\n\nhttps://tracker.test/ENG-1\n\nKind: code\n\nx\n\n## Acceptance criteria\n- ok",
+  ); // the task after the instruction (P10)
+  expect((await c.call<{ items: FactoryItem[] }>("factory.list", {})).items[0]).toMatchObject({
+    state: "working",
+    session: id,
+    attempts: 0,
+  });
 }, 30_000);

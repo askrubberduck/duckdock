@@ -30,7 +30,15 @@ for (const name of process.argv[2] ? [process.argv[2]] : ["claude", "codex"]) {
   });
   a.send("Run the shell command `touch hello.txt`, then reply with exactly: done");
   await done;
-  console.log(name, "agentSessionId", a.agentSessionId, "beforeTool calls", beforeTool, "file", await Bun.file(join(cwd, "hello.txt")).exists());
+  console.log(
+    name,
+    "agentSessionId",
+    a.agentSessionId,
+    "beforeTool calls",
+    beforeTool,
+    "file",
+    await Bun.file(join(cwd, "hello.txt")).exists(),
+  );
   await a.stop();
 }
 process.exit(0);

@@ -13,14 +13,24 @@ afterAll(() => rm(dir, { recursive: true, force: true }));
 
 // A browser's side: its keys, and RFC 8291 decryption of what it receives.
 function browser() {
-  const ecdh = createECDH("prime256v1"), pub = ecdh.generateKeys(), auth = randomBytes(16);
-  const h = (ikm: Uint8Array, salt: Uint8Array, info: Uint8Array | string, n: number) => Buffer.from(hkdfSync("sha256", ikm, salt, info, n));
+  const ecdh = createECDH("prime256v1"),
+    pub = ecdh.generateKeys(),
+    auth = randomBytes(16);
+  const h = (ikm: Uint8Array, salt: Uint8Array, info: Uint8Array | string, n: number) =>
+    Buffer.from(hkdfSync("sha256", ikm, salt, info, n));
   return {
-    p256dh: pub.toString("base64url"), auth: auth.toString("base64url"),
+    p256dh: pub.toString("base64url"),
+    auth: auth.toString("base64url"),
     decrypt(b: Buffer) {
-      const salt = b.subarray(0, 16), as = b.subarray(21, 21 + b[20]!), ct = b.subarray(21 + b[20]!);
+      const salt = b.subarray(0, 16),
+        as = b.subarray(21, 21 + b[20]!),
+        ct = b.subarray(21 + b[20]!);
       const ikm = h(ecdh.computeSecret(as), auth, Buffer.concat([Buffer.from("WebPush: info\0"), pub, as]), 32);
-      const d = createDecipheriv("aes-128-gcm", h(ikm, salt, "Content-Encoding: aes128gcm\0", 16), h(ikm, salt, "Content-Encoding: nonce\0", 12));
+      const d = createDecipheriv(
+        "aes-128-gcm",
+        h(ikm, salt, "Content-Encoding: aes128gcm\0", 16),
+        h(ikm, salt, "Content-Encoding: nonce\0", 12),
+      );
       d.setAuthTag(ct.subarray(-16));
       const plain = Buffer.concat([d.update(ct.subarray(0, -16)), d.final()]);
       expect(plain.at(-1)).toBe(2);
@@ -31,16 +41,32 @@ function browser() {
 const ok = () => Promise.resolve(new Response(null, { status: 201 }));
 
 test("the push holds the count and the phrase, nothing of the task, question or host", async () => {
-  const b = browser(), v = newVapid();
+  const b = browser(),
+    v = newVapid();
   const list = {
     items: [
-      { key: "DD-77", title: "Secret plan for acme", state: "waiting-human", project: "p1", asking: { to: "human", question: "Drop the prod DB?" } },
+      {
+        key: "DD-77",
+        title: "Secret plan for acme",
+        state: "waiting-human",
+        project: "p1",
+        asking: { to: "human", question: "Drop the prod DB?" },
+      },
       { key: "DD-78", title: "Another title", state: "proposed", project: "p1" },
       { key: "DD-79", title: "Running one", state: "working", project: "p1" },
     ],
-    decisions: [{ id: "d1", pending: true, matter: "Which vendor?" }], lessons: [], admission: {}, log: [], halted: [], paused: [], configured: {},
+    decisions: [{ id: "d1", pending: true, matter: "Which vendor?" }],
+    lessons: [],
+    admission: {},
+    log: [],
+    halted: [],
+    paused: [],
+    configured: {},
   } as unknown as Result<"factory.list">;
-  const n = needsOf(list, { name: "mac-studio", sessions: [{ status: "needs-approval" }, { status: "working" }] } as never);
+  const n = needsOf(list, {
+    name: "mac-studio",
+    sessions: [{ status: "needs-approval" }, { status: "working" }],
+  } as never);
   expect(n).toBe(4);
   let req: { url: string; init: RequestInit } | undefined;
   const sub: PushSub = { device: "d", endpoint: "https://web.push.apple.com/QGx", ...b, lang: "en" };
@@ -51,20 +77,54 @@ test("the push holds the count and the phrase, nothing of the task, question or 
   // The VAPID token: the push service's origin and the project's contact, signed by the panel's key.
   const [, jwt, k] = /^vapid t=(\S+), k=(\S+)$/.exec((req!.init.headers as Record<string, string>).Authorization!)!;
   const [head, claims, sig] = jwt!.split(".");
-  expect(JSON.parse(Buffer.from(claims!, "base64url").toString())).toMatchObject({ aud: "https://web.push.apple.com", sub: "https://github.com/askrubberduck/duckdock" });
+  expect(JSON.parse(Buffer.from(claims!, "base64url").toString())).toMatchObject({
+    aud: "https://web.push.apple.com",
+    sub: "https://github.com/askrubberduck/duckdock",
+  });
   const raw = Buffer.from(k!, "base64url");
-  const key = createPublicKey({ key: { kty: "EC", crv: "P-256", x: raw.subarray(1, 33).toString("base64url"), y: raw.subarray(33).toString("base64url") }, format: "jwk" });
-  expect(verify("sha256", Buffer.from(`${head}.${claims}`), { key, dsaEncoding: "ieee-p1363" }, Buffer.from(sig!, "base64url"))).toBe(true);
+  const key = createPublicKey({
+    key: {
+      kty: "EC",
+      crv: "P-256",
+      x: raw.subarray(1, 33).toString("base64url"),
+      y: raw.subarray(33).toString("base64url"),
+    },
+    format: "jwk",
+  });
+  expect(
+    verify(
+      "sha256",
+      Buffer.from(`${head}.${claims}`),
+      { key, dsaEncoding: "ieee-p1363" },
+      Buffer.from(sig!, "base64url"),
+    ),
+  ).toBe(true);
   // ru, and one
   expect(JSON.parse(b.decrypt(encrypt(JSON.stringify({ n: 1 }), b.p256dh, b.auth)))).toEqual({ n: 1 });
-  await sendPush({ ...sub, lang: "ru" }, 2, v, ((_: string, init: RequestInit) => ((req = { url: _, init }), ok())) as never);
-  expect(JSON.parse(b.decrypt(Buffer.from(req!.init.body as Uint8Array)))).toEqual({ n: 2, text: "duckdock: 2 ждут вас" });
+  await sendPush(
+    { ...sub, lang: "ru" },
+    2,
+    v,
+    ((_: string, init: RequestInit) => ((req = { url: _, init }), ok())) as never,
+  );
+  expect(JSON.parse(b.decrypt(Buffer.from(req!.init.body as Uint8Array)))).toEqual({
+    n: 2,
+    text: "duckdock: 2 ждут вас",
+  });
 });
 
 test("on a rise only, at most one a minute per device; a host's first count is no rise", async () => {
-  const subs: PushSub[] = [{ device: "a", endpoint: "", p256dh: "", auth: "", lang: "en" }, { device: "b", endpoint: "", p256dh: "", auth: "", lang: "en" }];
+  const subs: PushSub[] = [
+    { device: "a", endpoint: "", p256dh: "", auth: "", lang: "en" },
+    { device: "b", endpoint: "", p256dh: "", auth: "", lang: "en" },
+  ];
   const sent: string[] = [];
-  const tick = pusher(() => subs, (s, n) => (sent.push(`${s.device}:${n}`), ok()), () => {}, () => {});
+  const tick = pusher(
+    () => subs,
+    (s, n) => (sent.push(`${s.device}:${n}`), ok()),
+    () => {},
+    () => {},
+  );
   const at = (h: Record<string, number>) => new Map(Object.entries(h));
   await tick(at({ mac: 2 }), 0);
   await tick(at({ mac: 2, box: 3 }), 1000); // starts where they are
@@ -86,17 +146,27 @@ test("on a rise only, at most one a minute per device; a host's first count is n
 });
 
 test("a revoked or unsubscribed device gets none; a gone subscription is dropped, a failure a log note", async () => {
-  const d = openDevices(dir), b = browser();
+  const d = openDevices(dir),
+    b = browser();
   const pair = () => d.pair(d.issue("phone"), "me@x")!.device;
-  const one = pair(), two = pair(), three = pair();
-  for (const device of [one, two, three]) expect(d.subscribe({ device, endpoint: `https://web.push.apple.com/${device}`, ...b, lang: "en" })).toBe(true);
+  const one = pair(),
+    two = pair(),
+    three = pair();
+  for (const device of [one, two, three])
+    expect(d.subscribe({ device, endpoint: `https://web.push.apple.com/${device}`, ...b, lang: "en" })).toBe(true);
   expect(d.list().map((x) => x.push)).toEqual([true, true, true]);
   d.revoke(one);
   d.unsubscribe(two);
   expect(d.subscribe({ device: one, endpoint: "https://web.push.apple.com/x", ...b, lang: "en" })).toBe(false); // revoked: no row
-  const sent: string[] = [], logs: string[] = [];
+  const sent: string[] = [],
+    logs: string[] = [];
   let status = 410;
-  const tick = pusher(d.subs, (s) => (sent.push(s.device), Promise.resolve(new Response("nope", { status }))), d.unsubscribe, (s) => logs.push(s));
+  const tick = pusher(
+    d.subs,
+    (s) => (sent.push(s.device), Promise.resolve(new Response("nope", { status }))),
+    d.unsubscribe,
+    (s) => logs.push(s),
+  );
   await tick(new Map([["mac", 0]]), 0);
   await tick(new Map([["mac", 1]]), 1);
   expect(sent).toEqual([three]);
@@ -111,7 +181,8 @@ test("a revoked or unsubscribed device gets none; a gone subscription is dropped
 });
 
 test("the VAPID pair is a duckdock secret, made once", () => {
-  const home = join(dir, "home"), v = vapidKeys(home);
+  const home = join(dir, "home"),
+    v = vapidKeys(home);
   expect(vapidKeys(home)).toEqual(v);
   const s = secretStore(home);
   expect(s.list().map((x) => x.name)).toEqual([VAPID_SECRET]);
@@ -120,7 +191,17 @@ test("the VAPID pair is a duckdock secret, made once", () => {
 });
 
 test("a waiting item's question and its chat's approval are one entry", () => {
-  const list = { items: [{ key: "DD-1", state: "working", project: "p", session: "s1", ask: { id: "q", questions: [], ts: 1 } }], decisions: [], lessons: [], admission: {} } as unknown as Result<"factory.list">;
-  const h = { sessions: [{ id: "s1", status: "needs-approval" }, { id: "s2", status: "needs-approval" }] } as never;
+  const list = {
+    items: [{ key: "DD-1", state: "working", project: "p", session: "s1", ask: { id: "q", questions: [], ts: 1 } }],
+    decisions: [],
+    lessons: [],
+    admission: {},
+  } as unknown as Result<"factory.list">;
+  const h = {
+    sessions: [
+      { id: "s1", status: "needs-approval" },
+      { id: "s2", status: "needs-approval" },
+    ],
+  } as never;
   expect(needsOf(list, h)).toBe(2); // DD-1, and s2 (a chat of no waiting item)
 });

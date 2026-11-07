@@ -7,12 +7,17 @@ afterEach(cleanup);
 
 test("outputTail: the last lines, a \\r-redrawn line as it shows last, capped", () => {
   expect(outputTail("a\nb\n")).toBe("a\nb");
-  expect(outputTail(Array.from({ length: 30 }, (_, i) => i).join("\n"))).toBe(Array.from({ length: 10 }, (_, i) => i + 20).join("\n"));
+  expect(outputTail(Array.from({ length: 30 }, (_, i) => i).join("\n"))).toBe(
+    Array.from({ length: 10 }, (_, i) => i + 20).join("\n"),
+  );
   expect(outputTail("x\n 10%\r 50%\r100%\r\ndone\r\n")).toBe("x\n100%\ndone");
   expect(outputTail("y".repeat(5000)).length).toBe(4096);
 });
 
-const outs = (c: Awaited<ReturnType<typeof client>>, session: string) => c.notes.filter((n) => n.method === "output" && n.params.session === session).map((n) => n.params as { id: string; tail: string });
+const outs = (c: Awaited<ReturnType<typeof client>>, session: string) =>
+  c.notes
+    .filter((n) => n.method === "output" && n.params.session === session)
+    .map((n) => n.params as { id: string; tail: string });
 
 test("output, pending: a running shell's and tool call's tail (a call's pending first) goes to the chat's subscribers, redacted, before its end", async () => {
   const { path } = await start(await temp());
@@ -25,17 +30,28 @@ test("output, pending: a running shell's and tool call's tail (a call's pending 
   await c.call("session.send", { session: s.id, text: "!out tok-value-123" });
   await waitStatus(c, s.id, "idle");
   const call = c.events(s.id).find((e): e is Extract<SessionEvent, { type: "tool_call" }> => e.type === "tool_call")!;
-  expect(outs(c, s.id).filter((o) => o.id === call.id).map((o) => o.tail)).toEqual(["one\n${secret:TOK}"]); // the chunks batched, whole lines, redacted
-  expect(c.notes.filter((n) => n.method === "pending").map((n) => n.params)).toEqual([{ session: s.id, id: call.id, name: "Bash" }]); // its call still being written
+  expect(
+    outs(c, s.id)
+      .filter((o) => o.id === call.id)
+      .map((o) => o.tail),
+  ).toEqual(["one\n${secret:TOK}"]); // the chunks batched, whole lines, redacted
+  expect(c.notes.filter((n) => n.method === "pending").map((n) => n.params)).toEqual([
+    { session: s.id, id: call.id, name: "Bash" },
+  ]); // its call still being written
   expect(types(await c.call("session.events", { session: s.id, since: 0 }))).not.toContain("output"); // not logged
   expect(types(await c.call("session.events", { session: s.id, since: 0 }))).not.toContain("pending");
   expect(other.notes.some((n) => n.method === "output" || n.method === "pending")).toBe(false); // not subscribed
-  const { id } = await c.call("session.shell", { session: s.id, command: "echo one; echo tok-value-123; sleep 0.6; echo two; sleep 0.6" });
+  const { id } = await c.call("session.shell", {
+    session: s.id,
+    command: "echo one; echo tok-value-123; sleep 0.6; echo two; sleep 0.6",
+  });
   await until(() => outs(c, s.id).some((o) => o.id === id));
   expect(outs(c, s.id).find((o) => o.id === id)!.tail).toBe("one\n${secret:TOK}");
   await until(() => c.events(s.id).some((e) => e.type === "shell_end"));
   await Bun.sleep(300);
-  const notes = c.notes.filter((n) => (n.method === "output" && n.params.id === id) || (n.method === "event" && n.params.type === "shell_end"));
+  const notes = c.notes.filter(
+    (n) => (n.method === "output" && n.params.id === id) || (n.method === "event" && n.params.type === "shell_end"),
+  );
   expect(notes.at(-1)!.method).toBe("event"); // nothing after its end
   expect(notes.some((n) => n.method === "output" && n.params.tail === "one\n${secret:TOK}\ntwo")).toBe(true);
 

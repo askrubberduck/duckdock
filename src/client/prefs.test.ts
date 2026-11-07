@@ -14,7 +14,10 @@ test("loadout file: absent, round trip, atomic write, corrupt or invalid falls b
   const logs: string[] = [];
   expect(readLoadout(f, (s) => logs.push(s))).toBeUndefined();
   expect(logs).toEqual([]); // a missing file is not an error
-  const l = [{ agent: "claude" as const, model: "opus", effort: "high", fast: true }, { agent: "codex" as const, model: "gpt" }];
+  const l = [
+    { agent: "claude" as const, model: "opus", effort: "high", fast: true },
+    { agent: "codex" as const, model: "gpt" },
+  ];
   writeLoadout(l, f);
   expect(readLoadout(f)).toEqual(l);
   expect(readdirSync(join(dir, "sub"))).toEqual(["prefs.json"]); // no temp file left
@@ -47,7 +50,11 @@ test("bell: on unless false; a loadout write keeps it", () => {
 test("labs: off unless listed; unknown ids and a non-array dropped; written beside the rest", () => {
   const f = join(dir, "labs.json");
   expect(readLabs(f)).toEqual([]);
-  for (const [labs, want] of [[["nope", "factory"], ["factory"]], ["factory", []], [{ factory: true }, []]] as const) {
+  for (const [labs, want] of [
+    [["nope", "factory"], ["factory"]],
+    ["factory", []],
+    [{ factory: true }, []],
+  ] as const) {
     writeFileSync(f, JSON.stringify({ labs, bell: false }));
     expect(readLabs(f)).toEqual(want as never);
   }

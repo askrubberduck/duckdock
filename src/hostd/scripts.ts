@@ -62,11 +62,13 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
   const recording = new Set<Promise<boolean>>(); // stopAll waits for these: a stop right after a start keeps the record
   function track(pid: number) {
     db.addScriptProc(pid, ""); // at once: a crash before ps answers still leaves the record
-    const rec = psRows("lstart").then((rows) => {
-      const started = rows?.find((x) => x.pid === pid)?.rest;
-      if (started) db.addScriptProc(pid, started);
-      return true;
-    }).catch(() => true); // the db closed meanwhile
+    const rec = psRows("lstart")
+      .then((rows) => {
+        const started = rows?.find((x) => x.pid === pid)?.rest;
+        if (started) db.addScriptProc(pid, started);
+        return true;
+      })
+      .catch(() => true); // the db closed meanwhile
     recording.add(rec);
     void rec.then(() => recording.delete(rec));
     return () =>
@@ -85,7 +87,8 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
   let shutting = false; // stopAll began: nothing new starts
   const key = (ws: string, name: string) => `${ws}/${name}`;
   // Workspace.running: run scripts only (setup and teardown show as Workspace.setup and the archive).
-  const runs = (ws: string) => [...procs.values()].filter((p) => p.ws === ws && p.name !== "setup" && p.name !== "teardown").length;
+  const runs = (ws: string) =>
+    [...procs.values()].filter((p) => p.ws === ws && p.name !== "setup" && p.name !== "teardown").length;
   const withRuns = (w: Workspace): Workspace => (runs(w.id) ? { ...w, running: runs(w.id) } : w);
   const runsChanged = (ws: string) => {
     const w = db.workspace(ws);
@@ -183,7 +186,10 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
     const rests: (() => void)[] = []; // each stream's unterminated last line, once it ends
     for (const stream of [child.stdout!, child.stderr!]) {
       // Whole lines, a line over 4 KB in pieces (redact.ts).
-      const push = redactStream(() => settings.secretLines(secrets), (s) => append(w.id, name, s));
+      const push = redactStream(
+        () => settings.secretLines(secrets),
+        (s) => append(w.id, name, s),
+      );
       const rest = () => push("", true);
       rests.push(rest);
       stream.setEncoding("utf8");
@@ -293,7 +299,10 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
       }
       if (!cmd) return;
       const p = tryLaunch(w, "teardown", cmd);
-      if (!p) return console.warn(`duckdock hostd: teardown of ${w.name} failed to start: ${text(key(w.id, "teardown")).trim()}`);
+      if (!p)
+        return console.warn(
+          `duckdock hostd: teardown of ${w.name} failed to start: ${text(key(w.id, "teardown")).trim()}`,
+        );
       const done = await Promise.race([p.exited.then(() => true), Bun.sleep(limits.teardownMs).then(() => false)]);
       if (!done) {
         console.warn(`duckdock hostd: teardown of ${w.name} timed out after ${limits.teardownMs / 1000}s; stopping it`);
@@ -319,21 +328,39 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
         const x = procs.get(key(w.id, "setup"));
         if (x) await stop(x);
         startSetup(mustWs(w.id), sc.setup);
-        return { name: "setup", command: sc.setup, default: false, running: procs.has(key(w.id, "setup")), ...times.get(key(w.id, "setup")) };
+        return {
+          name: "setup",
+          command: sc.setup,
+          default: false,
+          running: procs.has(key(w.id, "setup")),
+          ...times.get(key(w.id, "setup")),
+        };
       }
       const runs = sc?.run ?? {};
       const names = Object.keys(runs);
       const name = p.name ?? names.find((n) => runs[n]!.default) ?? (names.length === 1 ? names[0] : undefined);
-      if (name === undefined) throw new Error(names.length ? "no default run script; pass name" : "project has no run scripts");
+      if (name === undefined)
+        throw new Error(names.length ? "no default run script; pass name" : "project has no run scripts");
       const s = Object.hasOwn(runs, name) ? runs[name]! : undefined;
       if (!s) throw new Error(`no run script ${name}`);
       // Restart in this workspace; nonconcurrent: the only instance across the project's workspaces.
       const conflict = () =>
-        [...procs.values()].find((x) => x.name === name && (x.ws === w.id || (sc?.runMode === "nonconcurrent" && db.workspace(x.ws)?.projectId === w.projectId)));
-      for (let x; (x = conflict()); ) await stop(x);
+        [...procs.values()].find(
+          (x) =>
+            x.name === name &&
+            (x.ws === w.id || (sc?.runMode === "nonconcurrent" && db.workspace(x.ws)?.projectId === w.projectId)),
+        );
+      for (let x; (x = conflict());) await stop(x);
       mustWs(w.id);
       launch(w, name, s.command, true, s.cwd);
-      return { name, ...(s.title?.trim() && { title: s.title.trim() }), command: s.command, default: !!s.default, running: true, ...times.get(key(w.id, name)) };
+      return {
+        name,
+        ...(s.title?.trim() && { title: s.title.trim() }),
+        command: s.command,
+        default: !!s.default,
+        running: true,
+        ...times.get(key(w.id, name)),
+      };
     },
 
     async stop(p: Params<"script.stop">) {
@@ -346,7 +373,12 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
       const w = mustWs(p.workspace);
       const sc = settings.effective(w.projectId).scripts;
       const runs = sc?.run ?? {};
-      const names = new Set([...Object.keys(runs), ...[...procs.values()].filter((x) => x.ws === w.id && x.name !== "setup" && x.name !== "teardown").map((x) => x.name)]);
+      const names = new Set([
+        ...Object.keys(runs),
+        ...[...procs.values()]
+          .filter((x) => x.ws === w.id && x.name !== "setup" && x.name !== "teardown")
+          .map((x) => x.name),
+      ]);
       return {
         run: [...names].map((name) => {
           const k = key(w.id, name);

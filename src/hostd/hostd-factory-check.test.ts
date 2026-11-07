@@ -8,7 +8,11 @@ afterEach(cleanup);
 fakeGh();
 
 test("a failing check goes back to the builder with its output's tail, no inspector; past the retries the human's", async () => {
-  const { c, p, a, reach, list } = await line("commit", { inspector: {}, retries: 1, check: "echo early; echo boom-tail >&2; exit 3" });
+  const { c, p, a, reach, list } = await line("commit", {
+    inspector: {},
+    retries: 1,
+    check: "echo early; echo boom-tail >&2; exit 3",
+  });
   await c.call("factory.enqueue", { project: p.id, key: "ENG-1" });
   const msg = await until(() => a.sends[1] ?? null, 10_000, "the builder told");
   expect(msg).toContain("failed on your work (exit 3)");
@@ -16,7 +20,17 @@ test("a failing check goes back to the builder with its output's tail, no inspec
   const done = await reach("ENG-1", "waiting-human");
   expect(done.reason).toBe("check failed: exit 3");
   expect(a.insp).toEqual([]);
-  expect((await list()).log.map((l) => l.to)).toEqual(["proposed", "queued", "working", "claimed", "inspecting", "working", "claimed", "inspecting", "waiting-human"]);
+  expect((await list()).log.map((l) => l.to)).toEqual([
+    "proposed",
+    "queued",
+    "working",
+    "claimed",
+    "inspecting",
+    "working",
+    "claimed",
+    "inspecting",
+    "waiting-human",
+  ]);
 });
 
 test("a passing check starts the inspector with its output's tail in the prompt", async () => {

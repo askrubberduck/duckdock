@@ -7,7 +7,9 @@ import { readFileSync } from "node:fs";
 const linux = process.platform === "linux";
 const libc = (() => {
   try {
-    return dlopen(linux ? "libc.so.6" : "libc.dylib", { getsockopt: { args: [FFIType.i32, FFIType.i32, FFIType.i32, FFIType.ptr, FFIType.ptr], returns: FFIType.i32 } }).symbols;
+    return dlopen(linux ? "libc.so.6" : "libc.dylib", {
+      getsockopt: { args: [FFIType.i32, FFIType.i32, FFIType.i32, FFIType.ptr, FFIType.ptr], returns: FFIType.i32 },
+    }).symbols;
   } catch {
     console.warn("duckdock hostd: no libc to ask a client's pid; every client gets only an agent's methods");
     return null;
@@ -16,7 +18,8 @@ const libc = (() => {
 
 // SO_PEERCRED (struct ucred, pid first) on Linux, LOCAL_PEERPID on macOS.
 function peerPid(fd: number) {
-  const buf = new Int32Array(3), len = new Uint32Array([linux ? 12 : 4]);
+  const buf = new Int32Array(3),
+    len = new Uint32Array([linux ? 12 : 4]);
   return libc!.getsockopt(fd, linux ? 1 : 0, linux ? 17 : 2, ptr(buf), ptr(len)) === 0 && buf[0]! > 0 ? buf[0]! : null;
 }
 

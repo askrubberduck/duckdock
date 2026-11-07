@@ -52,7 +52,11 @@ test("the builder's question keeps the item working, shows as ask; the answer cl
   await c.call("session.answer", { session: it.session, id: "q1", answers: [["sqlite"]] });
   expect(a.answers).toEqual([["q1", [["sqlite"]]]]);
   await until(async () => ((await item("ENG-1")).ask === null ? true : null), 10_000, "the ask cleared");
-  expect((await list()).log.at(-1)).toMatchObject({ from: "working", to: "working", reason: "question answered after 0m" });
+  expect((await list()).log.at(-1)).toMatchObject({
+    from: "working",
+    to: "working",
+    reason: "question answered after 0m",
+  });
   const ws = (await c.call<Session[]>("session.list"))[0]!.workspace;
   writeFileSync(join(ws.dir, "db.txt"), "sqlite\n");
   await git(ws.dir, ["add", "."]);
@@ -73,7 +77,12 @@ test("two pending questions: ask shows the oldest; answering the newer keeps it 
   expect(await item("ENG-1")).toMatchObject({ state: "working", ask: { id: "q1" } });
   await c.call("session.answer", { session: it.session, id: "q1", answers: null });
   await until(async () => ((await item("ENG-1")).ask === null ? true : null), 10_000, "no ask");
-  expect((await list()).log.filter((l) => l.reason?.startsWith("question ")).map((l) => l.reason)).toEqual(["question asked", "question asked", "question answered after 0m", "question declined after 0m"]);
+  expect((await list()).log.filter((l) => l.reason?.startsWith("question ")).map((l) => l.reason)).toEqual([
+    "question asked",
+    "question asked",
+    "question answered after 0m",
+    "question declined after 0m",
+  ]);
   expect((await item("ENG-1")).state).toBe("working");
 }, 20_000);
 
@@ -82,8 +91,16 @@ test("a secret answer repeated in a later question is redacted in the item's ask
   a.emits[0]!({ type: "question", id: "q1", questions: [{ text: "token?", options: [], custom: true, secret: true }] });
   await until(async () => ((await item("ENG-1")).ask?.id === "q1" ? true : null), 10_000, "the ask");
   await c.call("session.answer", { session: it.session, id: "q1", answers: [["correct-horse-battery"]] });
-  a.emits[0]!({ type: "question", id: "q2", questions: [{ text: "is correct-horse-battery right?", options: [{ label: "y" }] }] });
-  const asked = await until(async () => ((x) => (x.ask?.id === "q2" ? x : null))(await item("ENG-1")), 10_000, "the second ask");
+  a.emits[0]!({
+    type: "question",
+    id: "q2",
+    questions: [{ text: "is correct-horse-battery right?", options: [{ label: "y" }] }],
+  });
+  const asked = await until(
+    async () => ((x) => (x.ask?.id === "q2" ? x : null))(await item("ENG-1")),
+    10_000,
+    "the second ask",
+  );
   expect(asked.ask!.questions[0]!.text).toContain("${secret:");
   expect(JSON.stringify(await c.call("factory.list", {}))).not.toContain("correct-horse-battery");
 }, 20_000);
@@ -92,13 +109,26 @@ test("stopped while its worktree is made: no chat, no prompt; queued again, it g
   const { a, c, p, item } = await line("held");
   await c.call("factory.enqueue", { project: p.id, key: "ENG-1" });
   // as soon as start has moved it: it is then in workspaceCreate
-  const it = await until(() => c.call<FactoryItem>("factory.stop", { project: p.id, key: "ENG-1" }).catch((e) => (String(e.message).includes("is queued") ? null : Promise.reject(e))), 10_000, "working");
+  const it = await until(
+    () =>
+      c
+        .call<FactoryItem>("factory.stop", { project: p.id, key: "ENG-1" })
+        .catch((e) => (String(e.message).includes("is queued") ? null : Promise.reject(e))),
+    10_000,
+    "working",
+  );
   expect([it.state, it.workspace, it.session]).toEqual(["waiting-human", null, null]);
   await Bun.sleep(2500);
-  expect([a.sends.length, (await c.call<Session[]>("session.list")).length, (await item("ENG-1")).state]).toEqual([0, 0, "waiting-human"]);
+  expect([a.sends.length, (await c.call<Session[]>("session.list")).length, (await item("ENG-1")).state]).toEqual([
+    0,
+    0,
+    "waiting-human",
+  ]);
   await c.call("factory.resolve", { project: p.id, key: "ENG-1", to: "queued" });
   await until(() => (a.sends.length ? true : null), 10_000, "its prompt");
-  expect(a.sends[0]).toEndWith("---\nENG-1: do it\n\nhttps://tracker.test/ENG-1\n\nKind: code\n\nx\n\n## Acceptance criteria\n- ok"); // the task after the instruction (P10)
+  expect(a.sends[0]).toEndWith(
+    "---\nENG-1: do it\n\nhttps://tracker.test/ENG-1\n\nKind: code\n\nx\n\n## Acceptance criteria\n- ok",
+  ); // the task after the instruction (P10)
 }, 20_000);
 
 test("an approval request still parks, a question pending or not", async () => {
@@ -114,7 +144,13 @@ test("a turn failed at the provider: only its cost counts, the item waits (a res
   one.a.emits[0]!({ type: "error", message: OVERLOADED });
   one.a.emits[0]!({ type: "turn_complete", costUsd: 0.5 });
   const w = await until(async () => ((x) => (x.waitUntil ? x : null))(await one.item("ENG-1")), 10_000, "the wait");
-  expect([w.state, w.turns, w.attempts, w.costUsd, w.reason]).toEqual(["working", 0, 0, 0.5, `provider: ${OVERLOADED}; waiting`]);
+  expect([w.state, w.turns, w.attempts, w.costUsd, w.reason]).toEqual([
+    "working",
+    0,
+    0,
+    0.5,
+    `provider: ${OVERLOADED}; waiting`,
+  ]);
   expect(w.waitUntil! - Date.now()).toBeGreaterThan(4 * 60_000);
   expect(openDb(one.home).raw.query("SELECT stall, waits FROM factory_items").get()).toEqual({ stall: 0, waits: 1 });
   await Bun.sleep(2500); // a tick past it: not judged (retries 0 would park it), nothing sent
@@ -129,7 +165,9 @@ test("a turn failed at the provider: only its cost counts, the item waits (a res
   expect([(await item()).state, (await item()).waitUntil, a.sends.length]).toEqual(["working", w.waitUntil, 0]);
   openDb(one.home).raw.run("UPDATE factory_items SET wait_until = 1"); // the wait over
   await until(() => (a.sends.length ? true : null), 10_000, "the carry-on");
-  expect(a.sends[0]).toBe(`duckdock factory: your last turn failed at the provider (${OVERLOADED}). Carry on with the task.`);
+  expect(a.sends[0]).toBe(
+    `duckdock factory: your last turn failed at the provider (${OVERLOADED}). Carry on with the task.`,
+  );
   expect([(await item()).state, (await item()).waitUntil]).toEqual(["working", null]);
 }, 30_000);
 
@@ -141,9 +179,16 @@ test("factory.stop parks a working item and interrupts its chat; the interrupted
   expect([it.state, it.reason, a.interrupts()]).toEqual(["waiting-human", "stopped by the human", 1]);
   a.emits[0]!({ type: "turn_complete" });
   await Bun.sleep(2500);
-  expect(await item("ENG-1")).toMatchObject({ state: "waiting-human", reason: "stopped by the human", turns: 0, attempts: 0 });
+  expect(await item("ENG-1")).toMatchObject({
+    state: "waiting-human",
+    reason: "stopped by the human",
+    turns: 0,
+    attempts: 0,
+  });
   expect((await list()).log.map((l) => l.to)).toEqual(["proposed", "queued", "working", "waiting-human"]);
-  await expect(c.call("factory.stop", { project: p.id, key: "ENG-1" })).rejects.toThrow("only a working, claimed or inspecting item is stopped");
+  await expect(c.call("factory.stop", { project: p.id, key: "ENG-1" })).rejects.toThrow(
+    "only a working, claimed or inspecting item is stopped",
+  );
 }, 20_000);
 
 test("an inspector turn failed at the provider: not counted, the round's prompt sent again once the wait is over", async () => {
@@ -172,7 +217,10 @@ test("a question pending when hostd stops: its wait ends at the restart, and cou
   openDb(one.home).raw.run(`UPDATE factory_log SET ts = ts - ${30 * 60_000} WHERE reason = 'question asked'`); // asked 30 minutes ago
   const c = await client((await start(one.home, agent("held").factory)).path);
   const { log } = await c.call<{ log: { reason: string | null }[] }>("factory.list", {});
-  expect(log.filter((l) => l.reason?.startsWith("question ")).map((l) => l.reason)).toEqual(["question asked", "question dropped (restart)"]);
+  expect(log.filter((l) => l.reason?.startsWith("question ")).map((l) => l.reason)).toEqual([
+    "question asked",
+    "question dropped (restart)",
+  ]);
   expect((await c.call<FactoryMetrics[]>("factory.metrics", {}))[0]!.humanMin).toBe(30);
 }, 30_000);
 
@@ -181,7 +229,11 @@ test("a stopped item's builder turn that ends after the stop still counts its do
   await c.call("factory.stop", { project: p.id, key: "ENG-1" });
   a.emits[0]!({ type: "turn_complete", costUsd: 4 });
   await until(async () => ((await item("ENG-1")).costUsd === 4 ? true : null), 10_000, "its dollars");
-  expect([(await item("ENG-1")).state, (await item("ENG-1")).turns, openDb(home).raw.query("SELECT spent FROM factory_items").get()]).toEqual(["waiting-human", 0, { spent: 4 }]);
+  expect([
+    (await item("ENG-1")).state,
+    (await item("ENG-1")).turns,
+    openDb(home).raw.query("SELECT spent FROM factory_items").get(),
+  ]).toEqual(["waiting-human", 0, { spent: 4 }]);
 }, 20_000);
 
 test("a question its turn ended under (no answer): its wait ends then", async () => {
@@ -189,7 +241,11 @@ test("a question its turn ended under (no answer): its wait ends then", async ()
   a.emits[0]!({ type: "question", id: "q1", questions: [{ text: "?", options: [{ label: "y" }] }] });
   await until(async () => ((await item("ENG-1")).ask ? true : null), 10_000, "the ask");
   a.emits[0]!({ type: "turn_complete" });
-  await until(async () => ((await list()).log.some((l) => l.reason === "question dropped (turn ended)") ? true : null), 10_000, "the wait ended");
+  await until(
+    async () => ((await list()).log.some((l) => l.reason === "question dropped (turn ended)") ? true : null),
+    10_000,
+    "the wait ended",
+  );
 }, 20_000);
 
 test("a turn's dollars go to the run whose chat it is, whatever it does now: stopped and dropped, then enqueued again over", async () => {
@@ -216,7 +272,10 @@ test("a question's wait ends with every way out: its chat removed, its item stop
     if (out === "remove") await c.call("session.remove", { session: it.session });
     else await c.call("factory.stop", { project: p.id, key: "ENG-1" });
     await reach("ENG-1", "waiting-human");
-    expect([(await item("ENG-1")).ask, (await list()).log.filter((l) => l.reason?.startsWith("question ")).map((l) => l.reason)]).toEqual([null, ["question asked", "question dropped (waiting-human)"]]);
+    expect([
+      (await item("ENG-1")).ask,
+      (await list()).log.filter((l) => l.reason?.startsWith("question ")).map((l) => l.reason),
+    ]).toEqual([null, ["question asked", "question dropped (waiting-human)"]]);
     await cleanup();
   }
 }, 40_000);

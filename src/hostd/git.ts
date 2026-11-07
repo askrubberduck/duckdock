@@ -7,25 +7,44 @@ export { originKey } from "../protocol.ts";
 import { limits } from "./limits.ts";
 import { runFile } from "./proc.ts";
 
-export async function git(dir: string, args: string[], env: Record<string, string> = {}, timeoutMs?: number): Promise<string> {
+export async function git(
+  dir: string,
+  args: string[],
+  env: Record<string, string> = {},
+  timeoutMs?: number,
+): Promise<string> {
   const { code, stdout, stderr } = await runFile(["git", ...args], { cwd: dir, env, timeoutMs });
   // stderr raw: a trim before redaction could cut a secret's edge off its match; callers trim once redacted.
-  if (code !== 0) throw new Error(`git ${args[0]}: ${stderr.trim() ? stderr : code === null ? "killed" : `exit ${code}`}`);
+  if (code !== 0)
+    throw new Error(`git ${args[0]}: ${stderr.trim() ? stderr : code === null ? "killed" : `exit ${code}`}`);
   return stdout;
 }
 
-export const tryGit = (dir: string, args: string[]) => git(dir, args).then((s) => s.trim(), () => null);
+export const tryGit = (dir: string, args: string[]) =>
+  git(dir, args).then(
+    (s) => s.trim(),
+    () => null,
+  );
 
 // git.signing: read from the home dir (system and global config). env: tests point GIT_CONFIG_GLOBAL elsewhere.
 export async function gitSigning(env: Record<string, string> = {}): Promise<GitSigning> {
-  const get = (...k: string[]) => git(homedir(), ["config", ...k], env).then((s) => s.trim() || null, () => null);
-  return { on: (await get("--type=bool", "--get", "commit.gpgsign")) === "true", format: (await get("--get", "gpg.format")) ?? "openpgp", key: await get("--get", "user.signingkey") };
+  const get = (...k: string[]) =>
+    git(homedir(), ["config", ...k], env).then(
+      (s) => s.trim() || null,
+      () => null,
+    );
+  return {
+    on: (await get("--type=bool", "--get", "commit.gpgsign")) === "true",
+    format: (await get("--get", "gpg.format")) ?? "openpgp",
+    key: await get("--get", "user.signingkey"),
+  };
 }
 
 export const head = (dir: string) => tryGit(dir, ["rev-parse", "-q", "--verify", "HEAD"]);
 export const toplevel = (dir: string) => tryGit(dir, ["rev-parse", "--show-toplevel"]);
 
-export const hasRef = async (dir: string, ref: string) => (await tryGit(dir, ["show-ref", "--verify", "-q", ref])) !== null;
+export const hasRef = async (dir: string, ref: string) =>
+  (await tryGit(dir, ["show-ref", "--verify", "-q", ref])) !== null;
 
 // Names from params or from GitHub are a trust boundary: no option-looking or non-branch names reach git.
 export async function checkBranch(repo: string, b: unknown) {
@@ -41,12 +60,23 @@ export async function checkBranch(repo: string, b: unknown) {
 const adding = new Map<string, Promise<unknown>>();
 const ADD_MS = 10 * 60_000;
 export function worktreeAdd(repo: string, dir: string, branch: string, startRef?: string) {
-  const run = (adding.get(repo) ?? Promise.resolve()).catch(() => {}).then(async () => {
-    const exists = await hasRef(repo, `refs/heads/${branch}`);
-    // Capped: a hook or a filter (LFS) that hangs would hold every later add in this repo.
-    await git(repo, exists ? ["worktree", "add", dir, branch] : startRef ? ["worktree", "add", "--track", "-b", branch, dir, startRef] : ["worktree", "add", "-b", branch, dir], {}, ADD_MS);
-    return !exists;
-  });
+  const run = (adding.get(repo) ?? Promise.resolve())
+    .catch(() => {})
+    .then(async () => {
+      const exists = await hasRef(repo, `refs/heads/${branch}`);
+      // Capped: a hook or a filter (LFS) that hangs would hold every later add in this repo.
+      await git(
+        repo,
+        exists
+          ? ["worktree", "add", dir, branch]
+          : startRef
+            ? ["worktree", "add", "--track", "-b", branch, dir, startRef]
+            : ["worktree", "add", "-b", branch, dir],
+        {},
+        ADD_MS,
+      );
+      return !exists;
+    });
   adding.set(repo, run);
   void run.finally(() => adding.get(repo) === run && adding.delete(repo)).catch(() => {});
   return run;
@@ -60,7 +90,13 @@ export async function removeCheckpoints(dir: string, session: string) {
 }
 
 // The merge, rebase, cherry-pick or revert under way, by the file git keeps while it is.
-const OPS = [["rebase-merge", "rebase"], ["rebase-apply", "rebase"], ["MERGE_HEAD", "merge"], ["CHERRY_PICK_HEAD", "cherry-pick"], ["REVERT_HEAD", "revert"]] as const;
+const OPS = [
+  ["rebase-merge", "rebase"],
+  ["rebase-apply", "rebase"],
+  ["MERGE_HEAD", "merge"],
+  ["CHERRY_PICK_HEAD", "cherry-pick"],
+  ["REVERT_HEAD", "revert"],
+] as const;
 const opIn = (gitDir: string) => OPS.find(([f]) => existsSync(join(gitDir, f)))?.[1] ?? null;
 const midOp = (gitDir: string) => !!opIn(gitDir);
 export const gitOp = async (dir: string) => {
@@ -74,14 +110,18 @@ export const gitBusy = async (dir: string) => !!(await gitOp(dir));
 // tmpRoot is hostd's <home>/tmp, wiped at start: a killed hostd can't run the finally.
 export async function snapshot(dir: string, tmpRoot: string): Promise<{ tree: string; head: string | null } | null> {
   // Every git here is a process spawn (~10 ms on macOS): one rev-parse for both paths, HEAD read alongside the add.
-  const [gitDir, index] = (await tryGit(dir, ["rev-parse", "--absolute-git-dir", "--git-path", "index"]))?.split("\n") ?? [];
+  const [gitDir, index] =
+    (await tryGit(dir, ["rev-parse", "--absolute-git-dir", "--git-path", "index"]))?.split("\n") ?? [];
   if (!gitDir || !index || midOp(gitDir)) return null;
   const tmp = await mkdtemp(join(tmpRoot, "index-"));
   try {
     const env = { GIT_INDEX_FILE: join(tmp, "index") };
     const indexPath = index.startsWith("/") ? index : join(dir, index);
     if (existsSync(indexPath)) await copyFile(indexPath, env.GIT_INDEX_FILE); // seed: fast stat cache
-    const [tree, h] = await Promise.all([git(dir, ["add", "-A", "--", "."], env).then(() => git(dir, ["write-tree"], env)), head(dir)]);
+    const [tree, h] = await Promise.all([
+      git(dir, ["add", "-A", "--", "."], env).then(() => git(dir, ["write-tree"], env)),
+      head(dir),
+    ]);
     return { tree: tree.trim(), head: h };
   } finally {
     await rm(tmp, { recursive: true, force: true });
@@ -114,20 +154,24 @@ export async function diffRange(dir: string, from: string, to: string) {
   const f = numstat.split("\0");
   const stat: DiffStat[] = [];
   for (let i = 0; i < f.length - 1; i++) {
-    const [added, removed, ...rest] = f[i]!.split("\t"), path = rest.join("\t");
+    const [added, removed, ...rest] = f[i]!.split("\t"),
+      path = rest.join("\t");
     if (path) stat.push({ path, added: Number(added) || 0, removed: Number(removed) || 0 });
     else stat.push({ path: f[(i += 2)]!, from: f[i - 1]!, added: Number(added) || 0, removed: Number(removed) || 0 });
   }
   // A file too large, or past the total: its header only. Part i is stat[i] (client/changes.ts changedFiles).
   // ponytail: files keep git's order, so the ones past the total are whichever come last.
   let total = 0;
-  const parts = patch.split(/^(?=diff --git )/m).filter((p) => p.startsWith("diff --git ")).map((p, i) => {
-    if (p.length <= limits.diffFileBytes && (total += p.length) <= limits.diffBytes) return p;
-    const at = p.search(/^@@/m);
-    if (at < 0) return p; // no hunks (binary, a pure rename): its header is all it has
-    if (stat[i]) stat[i]!.cut = true;
-    return p.slice(0, at);
-  });
+  const parts = patch
+    .split(/^(?=diff --git )/m)
+    .filter((p) => p.startsWith("diff --git "))
+    .map((p, i) => {
+      if (p.length <= limits.diffFileBytes && (total += p.length) <= limits.diffBytes) return p;
+      const at = p.search(/^@@/m);
+      if (at < 0) return p; // no hunks (binary, a pure rename): its header is all it has
+      if (stat[i]) stat[i]!.cut = true;
+      return p.slice(0, at);
+    });
   return { patch: parts.join(""), stat };
 }
 
@@ -142,7 +186,8 @@ export async function diffWorking(dir: string, base: string | null, tmpRoot: str
 export async function diffSize(dir: string, base: string, tmpRoot: string) {
   const snap = await snapshot(dir, tmpRoot);
   if (!snap) return null;
-  let added = 0, removed = 0;
+  let added = 0,
+    removed = 0;
   for (const l of (await git(dir, ["diff", "-M", "--no-ext-diff", "--numstat", base, snap.tree])).split("\n")) {
     const [a, r] = l.split("\t");
     added += Number(a) || 0; // binary: "-"
@@ -154,12 +199,23 @@ export async function diffSize(dir: string, base: string, tmpRoot: string) {
 // One commit against its parent (a root commit: against the empty tree).
 // ponytail: the empty tree's sha1; a sha256 repo's root commit fails, git hash-object -t tree if one shows up.
 export async function diffCommit(dir: string, sha: string) {
-  return diffRange(dir, (await tryGit(dir, ["rev-parse", "-q", "--verify", `${sha}^`])) ?? "4b825dc642cb6eb9a060e54bf8d69288fbee4904", sha);
+  return diffRange(
+    dir,
+    (await tryGit(dir, ["rev-parse", "-q", "--verify", `${sha}^`])) ?? "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+    sha,
+  );
 }
 
 // Commits of HEAD, newest first: since base (exclusive), else the last n.
 export async function commitsOf(dir: string, base: string | null, n: number): Promise<DiffCommit[]> {
-  const out = await tryGit(dir, ["log", "-z", "--format=%H%x1f%ct%x1f%s", "-n", String(n), base ? `${base}..HEAD` : "HEAD"]);
+  const out = await tryGit(dir, [
+    "log",
+    "-z",
+    "--format=%H%x1f%ct%x1f%s",
+    "-n",
+    String(n),
+    base ? `${base}..HEAD` : "HEAD",
+  ]);
   return (out?.split("\0").filter(Boolean) ?? []).map((l) => {
     const [sha, at, ...subject] = l.split("\x1f");
     return { sha: sha!, at: Number(at) * 1000, subject: subject.join(" ") };
@@ -167,7 +223,8 @@ export async function commitsOf(dir: string, base: string | null, n: number): Pr
 }
 
 export async function diffRefs(dir: string, from: string, to: string) {
-  const ok = async (name: string) => (await tryGit(dir, ["rev-parse", "-q", "--verify", `refs/duckdock-checkpoints/${name}`])) !== null;
+  const ok = async (name: string) =>
+    (await tryGit(dir, ["rev-parse", "-q", "--verify", `refs/duckdock-checkpoints/${name}`])) !== null;
   if (!(await ok(from)) || !(await ok(to))) return empty;
   return diffRange(dir, `refs/duckdock-checkpoints/${from}`, `refs/duckdock-checkpoints/${to}`);
 }

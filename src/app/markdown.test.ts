@@ -17,7 +17,9 @@ test("lists: bullets, nested, ordered start, tasks", () => {
   const h = html("- a\n  - nested\n- b\n\n3. three\n4. four\n\n- [x] done\n- [ ] todo");
   expect(h).toContain("<ul><li><span>a</span><ul><li><span>nested</span></li></ul></li><li><span>b</span></li></ul>");
   expect(h).toContain('<ol start="3"><li><span>three</span></li>');
-  expect(h).toMatch(/<li class="task"><input type="checkbox" disabled="" readonly="" checked=""\/><span>done<\/span><\/li>/i);
+  expect(h).toMatch(
+    /<li class="task"><input type="checkbox" disabled="" readonly="" checked=""\/><span>done<\/span><\/li>/i,
+  );
 });
 
 test("code fence → CodeBlock with lang and copy, plain before highlighting", () => {
@@ -29,12 +31,16 @@ test("code fence → CodeBlock with lang and copy, plain before highlighting", (
 
 test("GFM table with alignment", () => {
   const h = html("| file | n |\n|---|---:|\n| a.ts | 4 |");
-  expect(h).toContain('<div class="md-table"><table><thead><tr><th>file</th><th style="text-align:right">n</th></tr></thead>');
+  expect(h).toContain(
+    '<div class="md-table"><table><thead><tr><th>file</th><th style="text-align:right">n</th></tr></thead>',
+  );
   expect(h).toContain('<tbody><tr><td>a.ts</td><td style="text-align:right">4</td></tr></tbody>');
 });
 
 test("links: only http(s) gets an href (mailto stays text); images never load", () => {
-  const h = html("[ok](https://e.com/x) [mail](mailto:a@b.c) [js](javascript:alert(1)) [js2]( JAVASCRIPT:x) [d](data:text/html,x) [f](file:///etc/passwd) ![pic](https://e.com/p.png)");
+  const h = html(
+    "[ok](https://e.com/x) [mail](mailto:a@b.c) [js](javascript:alert(1)) [js2]( JAVASCRIPT:x) [d](data:text/html,x) [f](file:///etc/passwd) ![pic](https://e.com/p.png)",
+  );
   expect(h).toContain('<a href="https://e.com/x" title="https://e.com/x" rel="noreferrer">ok</a>');
   expect(h).toContain('<span title="mailto:a@b.c">mail</span>');
   expect(h).not.toMatch(/href="(javascript|data|file|JAVASCRIPT)/i);
@@ -44,7 +50,9 @@ test("links: only http(s) gets an href (mailto stays text); images never load", 
 });
 
 test("a link carries its chat's host (LinkHost), which a click opens it through", () => {
-  const h = renderToStaticMarkup(createElement(LinkHost.Provider, { value: "server-1" }, createElement(Markdown, { text: "[ok](https://e.com/x)" })));
+  const h = renderToStaticMarkup(
+    createElement(LinkHost.Provider, { value: "server-1" }, createElement(Markdown, { text: "[ok](https://e.com/x)" })),
+  );
   expect(h).toContain('<a href="https://e.com/x" title="https://e.com/x" rel="noreferrer" data-host="server-1">ok</a>');
 });
 
@@ -59,7 +67,7 @@ test("raw HTML stays text", () => {
 });
 
 test("partial input: unclosed fence is a code block, unclosed bold stays literal", () => {
-  expect(html("before\n\n```py\nprint(1)\n")).toContain('<span>py</span>');
+  expect(html("before\n\n```py\nprint(1)\n")).toContain("<span>py</span>");
   expect(html("```py\nprint(1)\n")).toContain("<pre><code>print(1)</code></pre>");
   expect(html("**unclosed bold")).toBe('<div class="prose"><p>**unclosed bold</p></div>');
   expect(html("")).toBe('<div class="prose"></div>');
@@ -75,8 +83,16 @@ const timed = (text: string) => {
 
 test("pathological input renders in bounded time", () => {
   let seed = 1;
-  const rand = (n: number) => Array.from({ length: n }, () => "ab []()!*_`<>\\#-|~\n:&"[(seed = (seed * 16807) % 2147483647) % 22]).join("");
-  for (const text of ["![a](".repeat(1000), "[a](".repeat(2000), "_a\n".repeat(3000), ("![a](".repeat(60) + "\n\n").repeat(150), rand(200_000), rand(60_000)]) {
+  const rand = (n: number) =>
+    Array.from({ length: n }, () => "ab []()!*_`<>\\#-|~\n:&"[(seed = (seed * 16807) % 2147483647) % 22]).join("");
+  for (const text of [
+    "![a](".repeat(1000),
+    "[a](".repeat(2000),
+    "_a\n".repeat(3000),
+    ("![a](".repeat(60) + "\n\n").repeat(150),
+    rand(200_000),
+    rand(60_000),
+  ]) {
     const { h, ms } = timed(text);
     expect(ms).toBeLessThan(200);
     expect(h.length).toBeGreaterThan(0);
@@ -86,7 +102,14 @@ test("pathological input renders in bounded time", () => {
 
 test("deep nesting is capped instead of overflowing the stack", () => {
   const indented = Array.from({ length: 200 }, (_, i) => `${" ".repeat(2 * i)}- x`).join("\n");
-  for (const text of ["- ".repeat(2000) + "x", "> ".repeat(3000) + "x", "- ".repeat(20000) + "x", "1. > ".repeat(5000) + "x", ">".repeat(20000) + "x", indented]) {
+  for (const text of [
+    "- ".repeat(2000) + "x",
+    "> ".repeat(3000) + "x",
+    "- ".repeat(20000) + "x",
+    "1. > ".repeat(5000) + "x",
+    ">".repeat(20000) + "x",
+    indented,
+  ]) {
     const { h, ms } = timed(text);
     expect(ms).toBeLessThan(1000);
     expect(h).toContain("x");
@@ -95,7 +118,9 @@ test("deep nesting is capped instead of overflowing the stack", () => {
 });
 
 test("entities in text decode as text, not in code", () => {
-  const h = html("a &amp; b &lt;i&gt; &quot;q&quot; &#39;s&#39; &#x41;&#66;&nbsp;! &bogus; &#0; `&amp;`\n\n```\n&lt;\n```");
+  const h = html(
+    "a &amp; b &lt;i&gt; &quot;q&quot; &#39;s&#39; &#x41;&#66;&nbsp;! &bogus; &#0; `&amp;`\n\n```\n&lt;\n```",
+  );
   expect(h).toContain("a &amp; b &lt;i&gt; &quot;q&quot; &#x27;s&#x27; AB ! &amp;bogus; � <code>&amp;amp;</code>");
   expect(h).toContain("<pre><code>&amp;lt;</code></pre>");
   expect(h).not.toContain("<i>");
@@ -104,7 +129,11 @@ test("entities in text decode as text, not in code", () => {
 // A chat opening with many code blocks: their highlights run one per task, not all in one long one.
 test("highlights queue one per task, in order, a failed one not stopping the rest", async () => {
   const ran: number[] = [];
-  for (let i = 0; i < 4; i++) queueHighlight(async () => { ran.push(i); if (i === 1) throw new Error("no such lang"); });
+  for (let i = 0; i < 4; i++)
+    queueHighlight(async () => {
+      ran.push(i);
+      if (i === 1) throw new Error("no such lang");
+    });
   expect(ran).toEqual([]);
   await new Promise((r) => setTimeout(r, 0));
   expect(ran).toEqual([0]);

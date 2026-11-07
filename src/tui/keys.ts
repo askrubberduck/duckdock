@@ -18,7 +18,15 @@ export const LISTS: Ctx[] = ["ws", "changes", "scripts"];
 // ("chats") are the router's and the textarea's (see route), listed here for the hint and ?. A meta (alt) key works
 // from anywhere, the composer too, for the terminals that send one. No keys: a / command and palette row. desc: what
 // the / list, the palette and ? say, where the footer's short label would only repeat the name.
-export interface Binding { id: string; ctx: Ctx[]; keys: string[]; label: MsgKey; footer?: boolean; show?: string; desc?: MsgKey }
+export interface Binding {
+  id: string;
+  ctx: Ctx[];
+  keys: string[];
+  label: MsgKey;
+  footer?: boolean;
+  show?: string;
+  desc?: MsgKey;
+}
 const DIGITS = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
 
 const G: Ctx[] = ["global"];
@@ -27,8 +35,22 @@ export const KEYS: Binding[] = [
   { id: "interrupt", ctx: ["chats", ...LISTS, "main"], keys: ["escape"], label: "tui.k.interrupt", footer: true },
   // The oldest approval waiting anywhere, answered on the notice line (live only while one waits). The composer's !
   // is shell mode: there it is M-!.
-  { id: "approvals", ctx: [...LISTS, "main"], keys: ["!", "meta+!"], label: "tui.k.approvals", footer: true, desc: "tui.d.approvals" },
-  { id: "approvals", ctx: ["chats"], keys: ["meta+!"], label: "tui.k.approvals", footer: true, desc: "tui.d.approvals" },
+  {
+    id: "approvals",
+    ctx: [...LISTS, "main"],
+    keys: ["!", "meta+!"],
+    label: "tui.k.approvals",
+    footer: true,
+    desc: "tui.d.approvals",
+  },
+  {
+    id: "approvals",
+    ctx: ["chats"],
+    keys: ["meta+!"],
+    label: "tui.k.approvals",
+    footer: true,
+    desc: "tui.d.approvals",
+  },
   // First in its group: on an archived row it is the one footer key that matters.
   { id: "restoreWs", ctx: ["ws"], keys: ["r"], label: "tui.k.restoreWs", footer: true },
   { id: "restartHostd", ctx: ["ws"], keys: ["R"], label: "tui.k.restartHostd", footer: true },
@@ -130,19 +152,61 @@ export const KEYS: Binding[] = [
 
 // duckdock's own / commands in the composer (besides /compact), by the binding each runs; its desc (else label) describes it.
 export const SLASH: Record<string, string> = {
-  model: "model", usage: "usage", todos: "todos", tasks: "tasks", new: "newChat", rename: "rename", remove: "removeChat", native: "native", shell: "shell",
-  import: "import", remote: "remote", host: "hostInfo", trust: "trust", editor: "editor", expand: "expand", log: "log", keys: "help", quit: "quit",
-  checks: "checks", "stack-below": "stackDown", "stack-above": "stackUp", move: "moveWs", fetch: "gitFetch", pull: "gitPull", push: "gitPush", fork: "forkTab", "fork-ws": "forkWs", reset: "rewind", review: "review", "review-turn": "reviewTurn", findings: "findings",
-  deliver: "deliver", discard: "discard", factory: "factory", labs: "labs", devices: "devices", views: "views",
-  top: "top", latest: "bottom", // the transcript's (or the main view's) oldest loaded and newest
+  model: "model",
+  usage: "usage",
+  todos: "todos",
+  tasks: "tasks",
+  new: "newChat",
+  rename: "rename",
+  remove: "removeChat",
+  native: "native",
+  shell: "shell",
+  import: "import",
+  remote: "remote",
+  host: "hostInfo",
+  trust: "trust",
+  editor: "editor",
+  expand: "expand",
+  log: "log",
+  keys: "help",
+  quit: "quit",
+  checks: "checks",
+  "stack-below": "stackDown",
+  "stack-above": "stackUp",
+  move: "moveWs",
+  fetch: "gitFetch",
+  pull: "gitPull",
+  push: "gitPush",
+  fork: "forkTab",
+  "fork-ws": "forkWs",
+  reset: "rewind",
+  review: "review",
+  "review-turn": "reviewTurn",
+  findings: "findings",
+  deliver: "deliver",
+  discard: "discard",
+  factory: "factory",
+  labs: "labs",
+  devices: "devices",
+  views: "views",
+  top: "top",
+  latest: "bottom", // the transcript's (or the main view's) oldest loaded and newest
 };
 
-interface KeyLike { name: string; ctrl: boolean; meta: boolean; shift: boolean; sequence: string }
+interface KeyLike {
+  name: string;
+  ctrl: boolean;
+  meta: boolean;
+  shift: boolean;
+  sequence: string;
+}
 // A Russian layout's letter as the Latin one on the same key (a terminal sends only the character), so bindings
 // and y/n answers work on either layout; text typed into the composer stays as typed. Its punctuation keys too, so
 // on a Latin layout . , also act as / ?.
-const RU = "йцукенгшщзфывапролдячсмить", EN = "qwertyuiopasdfghjklzxcvbnm";
-const RU_P = "хъжэбюёХЪЖЭБЮЁ.,", EN_P = "[];',.`{}:\"<>~/?";
+const RU = "йцукенгшщзфывапролдячсмить",
+  EN = "qwertyuiopasdfghjklzxcvbnm";
+const RU_P = "хъжэбюёХЪЖЭБЮЁ.,",
+  EN_P = "[];',.`{}:\"<>~/?";
 export function latin(c: string) {
   const p = RU_P.indexOf(c);
   if (p >= 0) return EN_P[p]!;
@@ -155,21 +219,41 @@ export function keyId(k: KeyLike): string {
   // kitty's alternate keys: alt+shift+1 is named "1" with "!" as its text; the text is the key (M-! not M-1)
   if (k.meta) return `meta+${k.shift && k.sequence.length === 1 && k.sequence > " " ? latin(k.sequence) : k.name}`;
   // esc then a punctuation key (alt+! M-[ in most terminals) comes unnamed
-  if (!k.name && k.sequence.length === 2 && k.sequence[0] === "\x1b" && k.sequence[1]! > " ") return `meta+${latin(k.sequence[1]!)}`;
+  if (!k.name && k.sequence.length === 2 && k.sequence[0] === "\x1b" && k.sequence[1]! > " ")
+    return `meta+${latin(k.sequence[1]!)}`;
   if (k.name === "tab" && k.shift) return "shift+tab";
   return k.sequence.length === 1 && k.sequence > " " && k.sequence !== "\x7f" ? latin(k.sequence) : k.name;
 }
 
-const SHOW: Record<string, string> = { down: "↓", up: "↑", left: "←", right: "→", return: "enter", escape: "esc", pagedown: "pgdn", pageup: "pgup", "shift+tab": "S-tab" };
-export const showKey = (k: string) => SHOW[k] ?? (k.startsWith("ctrl+") ? `^${k.slice(5)}` : k.startsWith("meta+") ? `M-${k.slice(5)}` : k);
+const SHOW: Record<string, string> = {
+  down: "↓",
+  up: "↑",
+  left: "←",
+  right: "→",
+  return: "enter",
+  escape: "esc",
+  pagedown: "pgdn",
+  pageup: "pgup",
+  "shift+tab": "S-tab",
+};
+export const showKey = (k: string) =>
+  SHOW[k] ?? (k.startsWith("ctrl+") ? `^${k.slice(5)}` : k.startsWith("meta+") ? `M-${k.slice(5)}` : k);
 // What the footer shows for a binding.
 export const keyText = (b: Binding) => b.show ?? showKey(b.keys[0]!);
 // What ? lists: the keys, less `skip`.
-export const shownKeys = (b: Binding, skip: string[] = []) => b.show ?? b.keys.filter((k) => !skip.includes(k)).map(showKey).join(" ");
+export const shownKeys = (b: Binding, skip: string[] = []) =>
+  b.show ??
+  b.keys
+    .filter((k) => !skip.includes(k))
+    .map(showKey)
+    .join(" ");
 // The ? list of a context: a global binding without the keys the context takes for itself (the composer: every
 // printable one, which types there); one left with none (or none to begin with: a / command) is not listed.
 export const helpKeys = (table: Binding[], ctx: Ctx) => {
-  const own = [...table.filter((b) => b.ctx.includes(ctx)).flatMap((b) => b.keys), ...(ctx === "chats" ? table.flatMap((b) => b.keys).filter((k) => k.length === 1) : [])];
+  const own = [
+    ...table.filter((b) => b.ctx.includes(ctx)).flatMap((b) => b.keys),
+    ...(ctx === "chats" ? table.flatMap((b) => b.keys).filter((k) => k.length === 1) : []),
+  ];
   return forCtx(table, ctx).flatMap((b) => {
     const keys = shownKeys(b, b.ctx.includes(ctx) ? [] : own);
     return keys ? [{ b, keys }] : [];
@@ -182,17 +266,27 @@ export function matches(table: Binding[], ctx: Ctx, id: string, also?: Ctx): Bin
   const has = (b: Binding) => b.keys.includes(id);
   const local = table.filter((b) => has(b) && b.ctx.includes(ctx));
   const side = also ? table.filter((b) => has(b) && !b.ctx.includes(ctx) && b.ctx.includes(also)) : [];
-  const rest = table.filter((b) => has(b) && !local.includes(b) && !side.includes(b) && (b.ctx.includes("global") || id.startsWith("meta+")));
+  const rest = table.filter(
+    (b) => has(b) && !local.includes(b) && !side.includes(b) && (b.ctx.includes("global") || id.startsWith("meta+")),
+  );
   return [...local, ...side, ...rest];
 }
 
 // Runs the first binding whose action takes the key; an action returns false to pass (e.g. y with no approval).
-export function dispatch(table: Binding[], ctx: Ctx, id: string, run: (b: Binding) => boolean | void, also?: Ctx): boolean {
+export function dispatch(
+  table: Binding[],
+  ctx: Ctx,
+  id: string,
+  run: (b: Binding) => boolean | void,
+  also?: Ctx,
+): boolean {
   return matches(table, ctx, id, also).some((b) => run(b) !== false);
 }
 
 // Keys a context shows: its own, then global ones.
-export const forCtx = (table: Binding[], ctx: Ctx) => [...new Set([...table.filter((b) => b.ctx.includes(ctx)), ...table.filter((b) => b.ctx.includes("global"))])];
+export const forCtx = (table: Binding[], ctx: Ctx) => [
+  ...new Set([...table.filter((b) => b.ctx.includes(ctx)), ...table.filter((b) => b.ctx.includes("global"))]),
+];
 
 // The key router. Two zones, tab between them. The composer always types: a printable key is its, and of the rest
 // only tab, ^k, ^s, page up/down, a bound meta key (alt+1: a chat tab) and, with nothing typed, ← → ^d are verbs; its
@@ -200,28 +294,36 @@ export const forCtx = (table: Binding[], ctx: Ctx) => [...new Set([...table.filt
 // to a key; a printable key no verb takes opens the composer with it. Esc: interrupt a running turn, else from a list
 // back to the composer, else (a draft) esc again within ESC_AGAIN clears it (a popup's esc is the popup's). ^c clears
 // a draft on screen from any focus, else asks for a second ^c within QUIT_AGAIN to quit.
-export const ESC_AGAIN = 1000, QUIT_AGAIN = 2000;
-export interface Mode { escAt: number; quitAt: number }
+export const ESC_AGAIN = 1000,
+  QUIT_AGAIN = 2000;
+export interface Mode {
+  escAt: number;
+  quitAt: number;
+}
 export type Route = "quit" | "quitArm" | "clear" | "clearArm" | "paste" | "input" | "interrupt" | "compose" | "verb";
 const COMPOSER_VERBS = ["tab", "shift+tab", "ctrl+k", "ctrl+s", "pageup", "pagedown"];
 export const keyOf = (c: string) => (c === " " ? "space" : latin(c));
 // ch: what the key types ("" for none); text: the composer on screen holds some; working: the chat is mid-turn.
 // also: the list the main view shows (matches).
-export function route(m: Mode, o: { focus: Ctx | "composer"; id: string; ch: string; text: boolean; working: boolean; now: number; also?: Ctx }): Route {
+export function route(
+  m: Mode,
+  o: { focus: Ctx | "composer"; id: string; ch: string; text: boolean; working: boolean; now: number; also?: Ctx },
+): Route {
   if (o.id === "ctrl+c") {
-    if (o.text) return (m.quitAt = 0), "clear";
+    if (o.text) return ((m.quitAt = 0), "clear");
     if (m.quitAt > 0 && o.now - m.quitAt < QUIT_AGAIN) return "quit";
-    return (m.quitAt = o.now), "quitArm";
+    return ((m.quitAt = o.now), "quitArm");
   }
   if (o.id === "escape") {
-    if (o.working) return (m.escAt = 0), "interrupt";
-    if (o.focus !== "composer" || !o.text) return (m.escAt = 0), "verb";
-    if (m.escAt > 0 && o.now - m.escAt < ESC_AGAIN) return (m.escAt = 0), "clear";
-    return (m.escAt = o.now), "clearArm";
+    if (o.working) return ((m.escAt = 0), "interrupt");
+    if (o.focus !== "composer" || !o.text) return ((m.escAt = 0), "verb");
+    if (m.escAt > 0 && o.now - m.escAt < ESC_AGAIN) return ((m.escAt = 0), "clear");
+    return ((m.escAt = o.now), "clearArm");
   }
   if (o.focus === "composer") {
     if (o.id === "ctrl+v") return "paste";
-    if (COMPOSER_VERBS.includes(o.id) || (o.id.startsWith("meta+") && matches(KEYS, "chats", o.id).length)) return "verb";
+    if (COMPOSER_VERBS.includes(o.id) || (o.id.startsWith("meta+") && matches(KEYS, "chats", o.id).length))
+      return "verb";
     return !o.text && (o.id === "left" || o.id === "right" || o.id === "ctrl+d") ? "verb" : "input";
   }
   if (!o.ch) return "verb";
@@ -235,12 +337,25 @@ export const CONFIRM_DELAY = 400;
 // ! from a list, M-! from the composer; here: the one on screen under the workspaces panel, with enter); more: how
 // many others wait besides it.
 export function question(o: { agent: string; tool: string; input: unknown }): string {
-  const agent = o.agent.charAt(0).toUpperCase() + o.agent.slice(1), what = summary(o.input);
-  return o.tool === "Bash" ? t("tui.ask.run", { agent, what }) : t("tui.ask.use", { agent, tool: toolLabel(o.tool), what });
+  const agent = o.agent.charAt(0).toUpperCase() + o.agent.slice(1),
+    what = summary(o.input);
+  return o.tool === "Bash"
+    ? t("tui.ask.run", { agent, what })
+    : t("tui.ask.use", { agent, tool: toolLabel(o.tool), what });
 }
-export function asks(o: { agent: string; tool: string; input: unknown; text?: string; chat?: string; more?: number; here?: boolean; key?: string }): string {
+export function asks(o: {
+  agent: string;
+  tool: string;
+  input: unknown;
+  text?: string;
+  chat?: string;
+  more?: number;
+  here?: boolean;
+  key?: string;
+}): string {
   const q = o.text ?? question(o); // text: an agent's question's
-  if (o.chat) return `${MARK_LOOK.input.glyph} ${o.chat}: ${q} — ${o.here ? t("tui.ask.enter") : t("tui.ask.jump", { key: o.key ?? "!" })}${o.more ? ` (+${o.more})` : ""}`;
+  if (o.chat)
+    return `${MARK_LOOK.input.glyph} ${o.chat}: ${q} — ${o.here ? t("tui.ask.enter") : t("tui.ask.jump", { key: o.key ?? "!" })}${o.more ? ` (+${o.more})` : ""}`;
   return `${MARK_LOOK.input.glyph} ${q}`;
 }
 // What the question leaves out, for deciding without the chat: a command in full (its lines joined), an edit's or
@@ -253,7 +368,9 @@ export function askDetail(tool: string, input: unknown): string {
   }
   const ch = changeOf(tool, input);
   if (!ch?.lines.length) return "";
-  return ch.write ? tn("tool.wrote", ch.lines.length, { path: ch.path }) : t("tool.updated", { path: ch.path, adds: tn("tool.adds", ch.add), dels: tn("tool.dels", ch.del) });
+  return ch.write
+    ? tn("tool.wrote", ch.lines.length, { path: ch.path })
+    : t("tool.updated", { path: ch.path, adds: tn("tool.adds", ch.add), dels: tn("tool.dels", ch.del) });
 }
 
 // The composer's command popup (app/slash.tsx's rules): the word at the cursor, at the start or after a space, is "/"
@@ -266,7 +383,8 @@ export function slashAt(text: string, at: number): { q: string; from: number; to
 }
 
 // The textarea's cursor as an index into its plainText: cursorOffset counts its columns (中 is 2, a newline 1).
-export const caret = (ta: { cursorOffset: number; getTextRange(from: number, to: number): string }) => ta.getTextRange(0, ta.cursorOffset).length;
+export const caret = (ta: { cursorOffset: number; getTextRange(from: number, to: number): string }) =>
+  ta.getTextRange(0, ta.cursorOffset).length;
 
 // Add project: the typed path's directory (listed with fs.list) and the part after it (filters that list).
 // Anything not starting with / or ~ filters the home directory.
@@ -297,7 +415,8 @@ const graphemes = new Intl.Segmenter();
 export function cut(s: string, n: number): string {
   if (n <= 0) return "";
   if (width(s) <= n) return s;
-  let out = "", w = 0;
+  let out = "",
+    w = 0;
   for (const { segment } of graphemes.segment(s)) {
     const g = width(segment);
     if (w + g > n - 1) break;
@@ -311,8 +430,9 @@ export function cutStart(s: string, n: number): string {
   if (n <= 0) return "";
   if (width(s) <= n) return s;
   const gs = [...graphemes.segment(s)].map((x) => x.segment);
-  let out = "", w = 0;
-  for (let i = gs.length - 1; i >= 0 && w + width(gs[i]!) <= n - 1; i--) (out = gs[i]! + out), (w += width(gs[i]!));
+  let out = "",
+    w = 0;
+  for (let i = gs.length - 1; i >= 0 && w + width(gs[i]!) <= n - 1; i--) ((out = gs[i]! + out), (w += width(gs[i]!)));
   return `…${out}`;
 }
 
@@ -322,31 +442,73 @@ export const sideCols = (cols: number) => Math.min(44, Math.max(28, Math.round(c
 
 // First visible row of a list `height` rows tall that keeps `sel` in view, centred where possible.
 // A menu's selected row: by id once picked from a live list (a gone row is -1, nothing), else by index.
-export const selAt = (m: { idx: number; sel?: string }, items: { id?: string }[]) => (m.sel === undefined ? m.idx : items.findIndex((x) => x.id === m.sel));
+export const selAt = (m: { idx: number; sel?: string }, items: { id?: string }[]) =>
+  m.sel === undefined ? m.idx : items.findIndex((x) => x.id === m.sel);
 export const windowStart = (sel: number, count: number, height: number) =>
   Math.max(0, Math.min(sel - Math.floor(height / 2), count - height));
 
 // The chat's status line under the composer: model and effort, running background tasks (when any), the task list's
 // progress while something on it is left, context, 5h and week limits with their resets, cost, chat age. Segments
 // drop from the right until the line fits width (joined by SEP): age, cost, then limits.
-export interface Seg { text: string; level: string } // level: "", "warn", "err", "plan", "accent" (or main.tsx's "shell")
+export interface Seg {
+  text: string;
+  level: string;
+} // level: "", "warn", "err", "plan", "accent" (or main.tsx's "shell")
 export const SEP = " · ";
 // A model id as the status line shows it: claude-opus-5-5 (maybe dated, maybe [1m]) -> opus 5.5, gpt-6.1-sol ->
 // sol 6.1, gpt-reserve -> reserve; other ids (codex-auto-review, opencode's provider/model, aliases) as they are.
 export const shortModel = (id: string) =>
-  id.replace(/^claude-([a-z]+)-(\d+(?:-\d{1,2})*?)(?:-\d{8})?(?:\[1m\])?$/, (_, fam: string, v: string) => `${fam} ${v.replaceAll("-", ".")}`)
-    .replace(/^gpt-(?:(\d+(?:\.\d+)*)-)?([a-z]+)$/, (_, v: string | undefined, name: string) => (v ? `${name} ${v}` : name));
-export const bar = (pct: number, n = 5) => `▕${"█".repeat(Math.round((Math.max(0, Math.min(100, pct)) / 100) * n)).padEnd(n, "░")}▏`;
-export function statusSegs(o: { model?: string; effort?: string; windows: UsageWindow[]; createdAt: number; context?: ContextUsage; cost?: number; now: number; bg?: number; plan?: boolean; todos?: TodoItem[] }, w: number): Seg[] {
+  id
+    .replace(
+      /^claude-([a-z]+)-(\d+(?:-\d{1,2})*?)(?:-\d{8})?(?:\[1m\])?$/,
+      (_, fam: string, v: string) => `${fam} ${v.replaceAll("-", ".")}`,
+    )
+    .replace(/^gpt-(?:(\d+(?:\.\d+)*)-)?([a-z]+)$/, (_, v: string | undefined, name: string) =>
+      v ? `${name} ${v}` : name,
+    );
+export const bar = (pct: number, n = 5) =>
+  `▕${"█".repeat(Math.round((Math.max(0, Math.min(100, pct)) / 100) * n)).padEnd(n, "░")}▏`;
+export function statusSegs(
+  o: {
+    model?: string;
+    effort?: string;
+    windows: UsageWindow[];
+    createdAt: number;
+    context?: ContextUsage;
+    cost?: number;
+    now: number;
+    bg?: number;
+    plan?: boolean;
+    todos?: TodoItem[];
+  },
+  w: number,
+): Seg[] {
   const todo = o.todos && todoCount(o.todos);
   const segs: Seg[] = [
     ...(o.model ? [{ text: o.effort ? `${o.model} ${o.effort}` : o.model, level: "" }] : []),
     ...(o.plan ? [{ text: t("chat.plan"), level: "plan" }] : []),
     ...(o.bg ? [{ text: `⧗ ${tn("tasks.count", o.bg)}`, level: "" }] : []),
-    ...(todo ? [{ text: `${TODO_GLYPH.pending} ${todo.done}/${todo.total}`, level: o.todos!.some((x) => x.status === "active") ? "accent" : "" }] : []), // accent while one is in progress
-    ...(o.context ? [{ text: `${t("tui.ctx")} ${bar(ctxPct(o.context))}${ctxPct(o.context)}%`, level: ctxLevel(ctxPct(o.context)) }] : []),
-    ...o.windows.flatMap((w): Seg[] => ((w.label === "5h" || w.label === "week") && w.usedPercent !== null
-      ? [{ text: `${windowLabel(w.label, true)} ${bar(w.usedPercent)}${w.usedPercent}%${w.resetsAt ? ` ${span(w.resetsAt - o.now)}` : ""}`, level: windowLevel(w) }] : [])),
+    ...(todo
+      ? [
+          {
+            text: `${TODO_GLYPH.pending} ${todo.done}/${todo.total}`,
+            level: o.todos!.some((x) => x.status === "active") ? "accent" : "",
+          },
+        ]
+      : []), // accent while one is in progress
+    ...(o.context
+      ? [{ text: `${t("tui.ctx")} ${bar(ctxPct(o.context))}${ctxPct(o.context)}%`, level: ctxLevel(ctxPct(o.context)) }]
+      : []),
+    ...o.windows.flatMap((w): Seg[] =>
+      (w.label === "5h" || w.label === "week") && w.usedPercent !== null
+        ? [
+            {
+              text: `${windowLabel(w.label, true)} ${bar(w.usedPercent)}${w.usedPercent}%${w.resetsAt ? ` ${span(w.resetsAt - o.now)}` : ""}`,
+              level: windowLevel(w),
+            },
+          ]
+        : [],
+    ),
     ...(o.cost ? [{ text: usd(o.cost), level: "" }] : []),
     { text: span(o.now - o.createdAt), level: "" },
   ];
@@ -360,11 +522,29 @@ export function statusSegs(o: { model?: string; effort?: string; windows: UsageW
 export const SPIN = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏";
 export const shortVer = (v: string) => v.split("+")[0]!; // VERSION less its build id
 export const VER = `duckdock ${shortVer(VERSION)}`;
-export function attention(before: Map<string, Mark | undefined> | undefined, after: Map<string, Mark | undefined>, shown?: string, frame = 0) {
+export function attention(
+  before: Map<string, Mark | undefined> | undefined,
+  after: Map<string, Mark | undefined>,
+  shown?: string,
+  frame = 0,
+) {
   const n = (m: Mark) => [...after.values()].filter((x) => x === m).length;
   const working = n("working");
-  const title = [working && `${SPIN[frame % SPIN.length]} ${working}`, VER, n("input") && `! ${n("input")}`, n("unread") && `● ${n("unread")}`].filter(Boolean).join(" · ");
-  const ring = !!before && [...after].some(([k, m]) => k !== shown && ((m === "input" && before.get(k) !== "input") || (before.get(k) === "working" && m !== "working")));
+  const title = [
+    working && `${SPIN[frame % SPIN.length]} ${working}`,
+    VER,
+    n("input") && `! ${n("input")}`,
+    n("unread") && `● ${n("unread")}`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const ring =
+    !!before &&
+    [...after].some(
+      ([k, m]) =>
+        k !== shown &&
+        ((m === "input" && before.get(k) !== "input") || (before.get(k) === "working" && m !== "working")),
+    );
   return { title, ring, working };
 }
 
@@ -373,16 +553,26 @@ export function attention(before: Map<string, Mark | undefined> | undefined, aft
 // down to TAB_MIN columns; past that only a window of tabs around the open one shows, with how
 // many are hidden on each side (` ‹ N m `, ` m N › `) and their most urgent mark, so a chat waiting off the bar
 // still shows. Too narrow even for the open tab alone: its title is cut further.
-export const TAB_MIN = 8, TAB_MAX = 28;
+export const TAB_MIN = 8,
+  TAB_MAX = 28;
 export const tabW = (title: string) => width(title) + 7;
 export const moreW = (n: number, m?: Mark) => (n ? String(n).length + 4 + (m ? 2 : 0) : 0);
-export interface TabBar { shown: { i: number; title: string }[]; left: number; right: number; leftMark?: Mark; rightMark?: Mark }
+export interface TabBar {
+  shown: { i: number; title: string }[];
+  left: number;
+  right: number;
+  leftMark?: Mark;
+  rightMark?: Mark;
+}
 export function tabBar(tabs: { title: string; mark?: Mark }[], open: number, w: number): TabBar {
   const n = tabs.length;
   const top = (xs: typeof tabs) => MARKS.find((m) => xs.some((x) => x.mark === m));
   const bar = (cap: number, from: number, to: number): TabBar => ({
     shown: tabs.slice(from, to).map((x, j) => ({ i: from + j, title: cut(x.title, cap) })),
-    left: from, right: n - to, leftMark: top(tabs.slice(0, from)), rightMark: top(tabs.slice(to)),
+    left: from,
+    right: n - to,
+    leftMark: top(tabs.slice(0, from)),
+    rightMark: top(tabs.slice(to)),
   });
   const size = barW;
   if (!n) return bar(0, 0, 0);
@@ -391,11 +581,12 @@ export function tabBar(tabs: { title: string; mark?: Mark }[], open: number, w: 
     if (size(b) <= w) return b;
   }
   const at = Math.max(0, Math.min(n - 1, open));
-  let from = at, to = at + 1;
+  let from = at,
+    to = at + 1;
   for (let grew = true; grew;) {
     grew = false;
-    if (to < n && size(bar(TAB_MIN, from, to + 1)) <= w) (to++, grew = true);
-    if (from > 0 && size(bar(TAB_MIN, from - 1, to)) <= w) (from--, grew = true);
+    if (to < n && size(bar(TAB_MIN, from, to + 1)) <= w) (to++, (grew = true));
+    if (from > 0 && size(bar(TAB_MIN, from - 1, to)) <= w) (from--, (grew = true));
   }
   const b = bar(TAB_MIN, from, to);
   const over = size(b) - w;
@@ -406,25 +597,29 @@ export function tabBar(tabs: { title: string; mark?: Mark }[], open: number, w: 
 // some are hidden, so the pick always shows.
 export function choiceLine(choices: string[], sel: string | undefined, w: number): string {
   const tok = choices.map((c) => (c === sel ? `[${c}]` : ` ${c} `));
-  const line = (from: number, to: number) => `${from ? "‹ " : ""}${tok.slice(from, to).join(" ")}${to < tok.length ? " ›" : ""}`;
+  const line = (from: number, to: number) =>
+    `${from ? "‹ " : ""}${tok.slice(from, to).join(" ")}${to < tok.length ? " ›" : ""}`;
   if (width(line(0, tok.length)) <= w) return line(0, tok.length);
-  let from = Math.max(0, choices.indexOf(sel ?? "")), to = from + 1;
+  let from = Math.max(0, choices.indexOf(sel ?? "")),
+    to = from + 1;
   for (let grew = true; grew;) {
     grew = false;
-    if (to < tok.length && width(line(from, to + 1)) <= w) (to++, grew = true);
-    if (from > 0 && width(line(from - 1, to)) <= w) (from--, grew = true);
+    if (to < tok.length && width(line(from, to + 1)) <= w) (to++, (grew = true));
+    if (from > 0 && width(line(from - 1, to)) <= w) (from--, (grew = true));
   }
   return cut(line(from, to), w);
 }
 
-export const barW = (b: TabBar) => b.shown.reduce((s, x) => s + tabW(x.title), 3) + moreW(b.left, b.leftMark) + moreW(b.right, b.rightMark); // 3: ` + `
+export const barW = (b: TabBar) =>
+  b.shown.reduce((s, x) => s + tabW(x.title), 3) + moreW(b.left, b.leftMark) + moreW(b.right, b.rightMark); // 3: ` + `
 
 // The chat view's top border: `┌─`, head, the tab bar, `─` to fill, ` info ` (dim), `─┐`, w columns in all. The
 // tabs win the width: the info is cut first, gone under 4 columns, and at least one `─` stays before it.
 export function tabBorder(tabs: { title: string; mark?: Mark }[], open: number, head: string, info: string, w: number) {
   const room = Math.max(0, w - 4 - width(head));
   const b = tabBar(tabs, open, room - 1);
-  const left = room - barW(b), i = left >= 7 ? cut(info, left - 3) : "";
+  const left = room - barW(b),
+    i = left >= 7 ? cut(info, left - 3) : "";
   return { b, info: i, fill: Math.max(0, left - (i ? width(i) + 2 : 0)) };
 }
 
@@ -455,13 +650,20 @@ export function footBorder(pos: string, marker: string, w: number) {
 // The tab to open when the open one `k` goes: the next, else the previous.
 export const neighbour = (keys: string[], k: string): string | undefined => {
   const i = keys.indexOf(k);
-  return i < 0 ? undefined : keys[i + 1] ?? keys[i - 1];
+  return i < 0 ? undefined : (keys[i + 1] ?? keys[i - 1]);
 };
 
 // Where a chat's transcript is read, kept while another chat or a panel shows: the entry at its top and the rows
 // into it (scrolled past its start; negative: above it). None: at the bottom, following. Rows are the content's.
-export interface Anchor { id: string; off: number }
-export interface Placed { id: string; y: number; height: number }
+export interface Anchor {
+  id: string;
+  off: number;
+}
+export interface Placed {
+  id: string;
+  y: number;
+  height: number;
+}
 export const anchorOf = (entries: Placed[], top: number): Anchor | undefined => {
   const x = entries.find((e) => e.y + e.height > top);
   return x && { id: x.id, off: top - x.y };
@@ -474,5 +676,5 @@ export function restoreTop(a: Anchor | undefined, entries: Placed[], max: number
   return top < max - 1 ? top : undefined;
 }
 // The ↓ N new marker's N: entries after the last one seen at the bottom.
-export const newBelow = (seqs: number[], seen: number | undefined) => (seen === undefined ? 0 : seqs.filter((s) => s > seen).length);
-
+export const newBelow = (seqs: number[], seen: number | undefined) =>
+  seen === undefined ? 0 : seqs.filter((s) => s > seen).length;

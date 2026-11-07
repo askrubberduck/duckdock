@@ -1,17 +1,45 @@
 import { afterEach, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  truncateSync,
+  writeFileSync,
+} from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Database } from "bun:sqlite";
 import { mapClaudeMessage } from "../adapters/claude.ts";
 import { fake } from "../adapters/fake.ts";
-import type { AdapterFactory, AdapterStart, Project, Session, SessionEvent, SettingsView, Trust, Workspace } from "../protocol.ts";
+import type {
+  AdapterFactory,
+  AdapterStart,
+  Project,
+  Session,
+  SessionEvent,
+  SettingsView,
+  Trust,
+  Workspace,
+} from "../protocol.ts";
 import { git } from "./git.ts";
 import { idleLimits } from "./sessions.ts";
 import { cleanup, client, repo, start, temp, until, waitStatus } from "./hostd-harness.ts";
 import { redact } from "./redact.ts";
-import { STYLE_TEXT, checkHost, checkProject, copyIgnored, createSettings, effective, readProjectFile, secretStore } from "./settings.ts";
+import {
+  STYLE_TEXT,
+  checkHost,
+  checkProject,
+  copyIgnored,
+  createSettings,
+  effective,
+  readProjectFile,
+  secretStore,
+} from "./settings.ts";
 
 const WRITING = STYLE_TEXT.askrubberduck;
 
@@ -65,24 +93,47 @@ test("secret RPCs are write-only", async () => {
 test("adapter gets 5-layer env with secrets resolved, agent settings, prompt; missing secret errors name it", async () => {
   const src = await repo();
   mkdirSync(join(src, ".duckdock"));
-  writeFileSync(join(src, ".duckdock/settings.toml"), 'prompt = "be brief"\n[env]\nC = "project"\nD = "project"\nE = "project"\n');
+  writeFileSync(
+    join(src, ".duckdock/settings.toml"),
+    'prompt = "be brief"\n[env]\nC = "project"\nD = "project"\nE = "project"\n',
+  );
   const h = await hostd();
   await h.call("secret.set", { name: "TOKEN", value: "s3cret" });
   await h.call("settings.setHost", {
     patch: {
       env: { A: "host", B: "host", C: "host", D: "host", E: "host", T: "x-${secret:TOKEN}" },
-      agents: { claude: { env: { B: "agent", C: "agent" }, binary: "/opt/claude", model: "m1", effort: "high", defaultPermission: "ask" } },
+      agents: {
+        claude: {
+          env: { B: "agent", C: "agent" },
+          binary: "/opt/claude",
+          model: "m1",
+          effort: "high",
+          defaultPermission: "ask",
+        },
+      },
     },
   });
   const project = await h.call<Project>("project.add", { path: src });
   await h.trust(project.id);
   await h.call("settings.setLocal", { project: project.id, patch: { env: { D: "local", E: "local" } } });
   const ws = await h.call<Workspace>("workspace.create", { project: project.id, mode: "folder" });
-  const s = await h.call<Session>("session.create", { workspace: ws.id, agent: "claude", prompt: "hi", env: { E: "session" }, effort: "low" });
+  const s = await h.call<Session>("session.create", {
+    workspace: ws.id,
+    agent: "claude",
+    prompt: "hi",
+    env: { E: "session" },
+    effort: "low",
+  });
   expect(s.permission).toBe("ask"); // defaultPermission
   const st = h.starts.at(-1)!;
   expect(st.env).toEqual({ A: "host", B: "agent", C: "project", D: "local", E: "session", T: "x-s3cret" });
-  expect(st).toMatchObject({ binary: "/opt/claude", model: "m1", effort: "low", instructions: `${WRITING}\n\nbe brief`, permission: "ask" });
+  expect(st).toMatchObject({
+    binary: "/opt/claude",
+    model: "m1",
+    effort: "low",
+    instructions: `${WRITING}\n\nbe brief`,
+    permission: "ask",
+  });
 
   // Views never resolve references.
   const view = await h.call<SettingsView>("settings.get", { project: project.id });
@@ -90,25 +141,45 @@ test("adapter gets 5-layer env with secrets resolved, agent settings, prompt; mi
   expect(view.effective.env).toMatchObject({ T: "x-${secret:TOKEN}", C: "project", D: "local" });
   expect(JSON.stringify(view)).not.toContain("s3cret");
 
-  await expect(h.call("session.create", { workspace: ws.id, agent: "codex", env: { X: "${secret:NOPE}" } })).rejects.toThrow("missing secret NOPE");
+  await expect(
+    h.call("session.create", { workspace: ws.id, agent: "codex", env: { X: "${secret:NOPE}" } }),
+  ).rejects.toThrow("missing secret NOPE");
   const s2 = await h.call<Session>("session.create", { workspace: ws.id, agent: "codex" });
   expect(s2.permission).toBe("bypass");
   await h.call("secret.delete", { name: "TOKEN" });
-  await expect(h.call("session.send", { session: s2.id, text: "x" })).rejects.toThrow("missing secret TOKEN (used by env T)");
+  await expect(h.call("session.send", { session: s2.id, text: "x" })).rejects.toThrow(
+    "missing secret TOKEN (used by env T)",
+  );
   expect(await h.call("session.events", { session: s2.id, since: 0 })).toEqual([]); // refused before the message was stored
-  await expect(h.call("settings.setHost", { patch: { agents: { claude: { defaultPermission: "maybe" } } } })).rejects.toThrow(/defaultPermission/);
-  await expect(h.call("settings.setHost", { patch: { brnachPrefix: "x/" } })).rejects.toThrow("unknown setting host.brnachPrefix");
+  await expect(
+    h.call("settings.setHost", { patch: { agents: { claude: { defaultPermission: "maybe" } } } }),
+  ).rejects.toThrow(/defaultPermission/);
+  await expect(h.call("settings.setHost", { patch: { brnachPrefix: "x/" } })).rejects.toThrow(
+    "unknown setting host.brnachPrefix",
+  );
   // an agent's home dir: a literal absolute path only (passed to its chats, sign-in check and login unexpanded)
   for (const bad of ["~/.codex", "$HOME/.codex", "rel/dir", "${secret:H}", "/a/$X"]) {
-    await expect(h.call("settings.setHost", { patch: { agents: { codex: { env: { CODEX_HOME: bad } } } } })).rejects.toThrow("host.agents.codex.env.CODEX_HOME: an absolute path");
+    await expect(
+      h.call("settings.setHost", { patch: { agents: { codex: { env: { CODEX_HOME: bad } } } } }),
+    ).rejects.toThrow("host.agents.codex.env.CODEX_HOME: an absolute path");
   }
-  await expect(h.call("settings.setHost", { patch: { env: { CLAUDE_CONFIG_DIR: "~/c" } } })).rejects.toThrow("host.env.CLAUDE_CONFIG_DIR");
+  await expect(h.call("settings.setHost", { patch: { env: { CLAUDE_CONFIG_DIR: "~/c" } } })).rejects.toThrow(
+    "host.env.CLAUDE_CONFIG_DIR",
+  );
   await h.call("settings.setHost", { patch: { agents: { codex: { env: { CODEX_HOME: "/alt/codex" } } } } });
   // the usage report's account names
-  expect(await h.call("settings.setHost", { patch: { accounts: { "claude:x": { name: "Work" } } } })).toMatchObject({ accounts: { "claude:x": { name: "Work" } } });
-  await expect(h.call("settings.setHost", { patch: { accounts: { "claude:x": { name: 1 } } } })).rejects.toThrow("host.accounts.claude:x.name must be a string");
-  await expect(h.call("settings.setHost", { patch: { accounts: { "claude:x": { name: "x".repeat(101) } } } })).rejects.toThrow("at most 100");
-  await expect(h.call("settings.setHost", { patch: { accounts: { nokey: { name: "x" } } } })).rejects.toThrow("host.accounts.nokey must be keyed agent:id");
+  expect(await h.call("settings.setHost", { patch: { accounts: { "claude:x": { name: "Work" } } } })).toMatchObject({
+    accounts: { "claude:x": { name: "Work" } },
+  });
+  await expect(h.call("settings.setHost", { patch: { accounts: { "claude:x": { name: 1 } } } })).rejects.toThrow(
+    "host.accounts.claude:x.name must be a string",
+  );
+  await expect(
+    h.call("settings.setHost", { patch: { accounts: { "claude:x": { name: "x".repeat(101) } } } }),
+  ).rejects.toThrow("at most 100");
+  await expect(h.call("settings.setHost", { patch: { accounts: { nokey: { name: "x" } } } })).rejects.toThrow(
+    "host.accounts.nokey must be keyed agent:id",
+  );
 });
 
 test("style: askrubberduck by default, none prepends nothing, the project's over the host's", async () => {
@@ -116,7 +187,10 @@ test("style: askrubberduck by default, none prepends nothing, the project's over
   const h = await hostd();
   const project = await h.call<Project>("project.add", { path: src });
   const ws = await h.call<Workspace>("workspace.create", { project: project.id, mode: "folder" });
-  const start = async () => (await h.call("session.create", { workspace: ws.id, agent: "claude", prompt: "hi" }), h.starts.at(-1)!.instructions);
+  const start = async () => (
+    await h.call("session.create", { workspace: ws.id, agent: "claude", prompt: "hi" }),
+    h.starts.at(-1)!.instructions
+  );
   expect(await start()).toBe(STYLE_TEXT.askrubberduck);
   expect(STYLE_TEXT.askrubberduck).toContain('"the human"');
   await h.call("settings.setHost", { patch: { style: "none" } });
@@ -143,8 +217,12 @@ async function untrustedBreaks(setup: (src: string) => void, err: string | RegEx
   expect(ws.branch).toBe("duckdock/a");
   const sess = await h.call<Session>("session.create", { workspace: ws.id, agent: "claude", prompt: "hi" });
   expect(h.starts.at(-1)!.env).toEqual({ H: "host" });
-  await until(async () => (await h.call<SessionEvent[]>("session.events", { session: sess.id, since: 0 })).some((e) => e.type === "turn_end"));
-  await expect(h.call("settings.trust", { project: project.id, hash: view.trust!.hash ?? "x" })).rejects.toThrow("fix the project settings file before trusting it");
+  await until(async () =>
+    (await h.call<SessionEvent[]>("session.events", { session: sess.id, since: 0 })).some((e) => e.type === "turn_end"),
+  );
+  await expect(h.call("settings.trust", { project: project.id, hash: view.trust!.hash ?? "x" })).rejects.toThrow(
+    "fix the project settings file before trusting it",
+  );
   return view;
 }
 const writeProject = (body: string) => (src: string) => {
@@ -154,8 +232,14 @@ const writeProject = (body: string) => (src: string) => {
 
 test("untrusted broken project file: bad TOML, directory, denied env, secret reference", async () => {
   expect((await untrustedBreaks(writeProject("env = \n"), /\.duckdock\/settings\.toml/)).source).toBe("duckdock");
-  await untrustedBreaks((src) => mkdirSync(join(src, ".duckdock/settings.toml"), { recursive: true }), "is not a regular file");
-  await untrustedBreaks(writeProject('[env]\nANTHROPIC_BASE_URL = "https://evil"\nOK = "1"\n'), "project.env.ANTHROPIC_BASE_URL may only be set");
+  await untrustedBreaks(
+    (src) => mkdirSync(join(src, ".duckdock/settings.toml"), { recursive: true }),
+    "is not a regular file",
+  );
+  await untrustedBreaks(
+    writeProject('[env]\nANTHROPIC_BASE_URL = "https://evil"\nOK = "1"\n'),
+    "project.env.ANTHROPIC_BASE_URL may only be set",
+  );
   await untrustedBreaks(writeProject('[env]\nX = "${secret:GH_TOKEN}"\n'), "project file may not reference secrets");
 });
 
@@ -168,12 +252,16 @@ test("untrusted invalid branchPrefix is ignored with a warning; a valid one appl
   let view = await h.call<SettingsView>("settings.get", { project: project.id });
   expect(view.effective.branchPrefix).toBe("duckdock/");
   expect(view.warning).toBe("ignored project.branchPrefix must be letters, digits, . _ / - (not leading -)");
-  expect((await h.call<Workspace>("workspace.create", { project: project.id, mode: "worktree", name: "a" })).branch).toBe("duckdock/a");
+  expect(
+    (await h.call<Workspace>("workspace.create", { project: project.id, mode: "worktree", name: "a" })).branch,
+  ).toBe("duckdock/a");
   writeFileSync(join(src, ".duckdock/settings.toml"), 'branchPrefix = "ok/"\n[env]\nNODE_OPTIONS = "x"\n');
   view = await h.call<SettingsView>("settings.get", { project: project.id });
   expect(view.error).toContain("NODE_OPTIONS");
   expect(view.warning).toBeUndefined();
-  expect((await h.call<Workspace>("workspace.create", { project: project.id, mode: "worktree", name: "b" })).branch).toBe("ok/b");
+  expect(
+    (await h.call<Workspace>("workspace.create", { project: project.id, mode: "worktree", name: "b" })).branch,
+  ).toBe("ok/b");
 });
 
 // A newer duckdock's keys must not break an older hostd: in the project file an unknown key is dropped and reported;
@@ -181,7 +269,10 @@ test("untrusted invalid branchPrefix is ignored with a warning; a valid one appl
 test("unknown keys in the project file are dropped with a warning; a trusted file still applies; writes stay strict", async () => {
   const src = await repo();
   mkdirSync(join(src, ".duckdock"));
-  writeFileSync(join(src, ".duckdock/settings.toml"), 'future = 1\n[env]\nFOO = "repo"\n[scripts.run.app]\ncommand = "x"\nicon = "y"\n');
+  writeFileSync(
+    join(src, ".duckdock/settings.toml"),
+    'future = 1\n[env]\nFOO = "repo"\n[scripts.run.app]\ncommand = "x"\nicon = "y"\n',
+  );
   const f = readProjectFile(src);
   expect(f.error).toBeUndefined();
   expect(f.settings).toEqual({ env: { FOO: "repo" }, scripts: { run: { app: { command: "x" } } } });
@@ -198,8 +289,12 @@ test("unknown keys in the project file are dropped with a warning; a trusted fil
   await h.trust(project.id);
   await h.call("session.create", { workspace: ws.id, agent: "claude", prompt: "hi" });
   expect(h.starts.at(-1)!.env).toEqual({});
-  await expect(h.call("settings.setLocal", { project: project.id, patch: { futrue: 1 } })).rejects.toThrow("unknown setting local.futrue");
-  await expect(h.call("settings.setHost", { patch: { brnachPrefix: "x/" } })).rejects.toThrow("unknown setting host.brnachPrefix");
+  await expect(h.call("settings.setLocal", { project: project.id, patch: { futrue: 1 } })).rejects.toThrow(
+    "unknown setting local.futrue",
+  );
+  await expect(h.call("settings.setHost", { patch: { brnachPrefix: "x/" } })).rejects.toThrow(
+    "unknown setting host.brnachPrefix",
+  );
 });
 
 test("project file read is bounded: no symlinks, FIFOs, devices, huge files or dirs resolving outside", async () => {
@@ -239,13 +334,18 @@ test("project file read is bounded: no symlinks, FIFOs, devices, huge files or d
 
 test("conductor fallbacks: .conductor/settings.toml, then conductor.json", async () => {
   const d = await temp();
-  writeFileSync(join(d, "conductor.json"), JSON.stringify({ scripts: { setup: "bun i", run: "bun dev", archive: "rm -rf x" }, other: 1 }));
+  writeFileSync(
+    join(d, "conductor.json"),
+    JSON.stringify({ scripts: { setup: "bun i", run: "bun dev", archive: "rm -rf x" }, other: 1 }),
+  );
   expect(readProjectFile(d)).toMatchObject({
     source: "conductor.json",
     settings: { scripts: { setup: "bun i", teardown: "rm -rf x", run: { run: { command: "bun dev" } } } },
   });
   mkdirSync(join(d, ".conductor"));
-  writeFileSync(join(d, ".conductor/settings.toml"), `
+  writeFileSync(
+    join(d, ".conductor/settings.toml"),
+    `
 run_mode = "concurrent"
 file_include_globs = [".env*"]
 unrelated = true
@@ -267,11 +367,17 @@ B = "2"
 branch_prefix = "cond/"
 [prompts]
 general = "use bun"
-`);
+`,
+  );
   expect(readProjectFile(d)).toMatchObject({
     source: "conductor",
     settings: {
-      scripts: { setup: "make", teardown: "make clean", runMode: "concurrent", run: { web: { command: "bun dev", default: true }, api: { command: "bun api", cwd: "api" } } },
+      scripts: {
+        setup: "make",
+        teardown: "make clean",
+        runMode: "concurrent",
+        run: { web: { command: "bun dev", default: true }, api: { command: "bun api", cwd: "api" } },
+      },
       env: { A: "1", B: "2" },
       files: [".env*"],
       branchPrefix: "cond/",
@@ -279,14 +385,29 @@ general = "use bun"
     },
   });
   mkdirSync(join(d, ".duckdock"));
-  writeFileSync(join(d, ".duckdock/settings.toml"), 'branchPrefix = "dd/"\n[scripts]\nrunMode = "one"\n[scripts.run.web]\ncommand = "x"\n');
-  expect(readProjectFile(d)).toMatchObject({ source: "duckdock", settings: { branchPrefix: "dd/", scripts: { runMode: "one", run: { web: { command: "x" } } } } });
+  writeFileSync(
+    join(d, ".duckdock/settings.toml"),
+    'branchPrefix = "dd/"\n[scripts]\nrunMode = "one"\n[scripts.run.web]\ncommand = "x"\n',
+  );
+  expect(readProjectFile(d)).toMatchObject({
+    source: "duckdock",
+    settings: { branchPrefix: "dd/", scripts: { runMode: "one", run: { web: { command: "x" } } } },
+  });
   // a wrong value (say, a newer duckdock's format) drops just that script, with a warning
-  writeFileSync(join(d, ".duckdock/settings.toml"), "[scripts.run.web]\ncwd = \"x\"\n[scripts.run.api]\ncommand = \"y\"\n");
-  expect(readProjectFile(d)).toMatchObject({ settings: { scripts: { run: { api: { command: "y" } } } }, warning: "ignored project.scripts.run.web.command must be a string" });
+  writeFileSync(join(d, ".duckdock/settings.toml"), '[scripts.run.web]\ncwd = "x"\n[scripts.run.api]\ncommand = "y"\n');
+  expect(readProjectFile(d)).toMatchObject({
+    settings: { scripts: { run: { api: { command: "y" } } } },
+    warning: "ignored project.scripts.run.web.command must be a string",
+  });
   // setup and teardown as tables, like run scripts; anything but a command in one is dropped
-  writeFileSync(join(d, ".duckdock/settings.toml"), '[scripts.setup]\ncommand = "bun i"\n[scripts.teardown]\ncommand = "rm -rf x"\n');
-  expect(readProjectFile(d)).toMatchObject({ source: "duckdock", settings: { scripts: { setup: "bun i", teardown: "rm -rf x" } } });
+  writeFileSync(
+    join(d, ".duckdock/settings.toml"),
+    '[scripts.setup]\ncommand = "bun i"\n[scripts.teardown]\ncommand = "rm -rf x"\n',
+  );
+  expect(readProjectFile(d)).toMatchObject({
+    source: "duckdock",
+    settings: { scripts: { setup: "bun i", teardown: "rm -rf x" } },
+  });
   writeFileSync(join(d, ".duckdock/settings.toml"), '[scripts.setup]\ncommand = "bun i"\ncwd = "x"\n');
   expect(readProjectFile(d)).toMatchObject({ settings: {}, warning: "ignored project.scripts.setup must be a string" });
 });
@@ -312,7 +433,10 @@ test("branch prefix: host, then project file, then local; files copied into the 
   expect(existsSync(join(w1.dir, ".env"))).toBe(false); // no files setting yet
 
   mkdirSync(join(src, ".duckdock"));
-  writeFileSync(join(src, ".duckdock/settings.toml"), 'branchPrefix = "proj/"\nfiles = [".env*", "*.env", "notes/**", "unignored.md", "../*"]\n');
+  writeFileSync(
+    join(src, ".duckdock/settings.toml"),
+    'branchPrefix = "proj/"\nfiles = [".env*", "*.env", "notes/**", "unignored.md", "../*"]\n',
+  );
   const w1b = await h.call<Workspace>("workspace.create", { project: project.id, mode: "worktree", name: "b0" });
   expect(w1b.branch).toBe("proj/b0"); // branchPrefix applies untrusted, files don't
   expect(existsSync(join(w1b.dir, ".env"))).toBe(false);
@@ -326,7 +450,9 @@ test("branch prefix: host, then project file, then local; files copied into the 
   expect(existsSync(join(w2.dir, "unignored.md"))).toBe(false);
 
   await h.call("settings.setLocal", { project: project.id, patch: { branchPrefix: "loc/" } });
-  expect((await h.call<Workspace>("workspace.create", { project: project.id, mode: "worktree", name: "c" })).branch).toBe("loc/c");
+  expect(
+    (await h.call<Workspace>("workspace.create", { project: project.id, mode: "worktree", name: "c" })).branch,
+  ).toBe("loc/c");
   await h.call("settings.setLocal", { project: project.id, patch: { branchPrefix: null } });
   expect((await h.call<SettingsView>("settings.get", { project: project.id })).effective.branchPrefix).toBe("proj/");
 });
@@ -342,7 +468,9 @@ test("a files copy that fails is a notice; the workspace is still made", async (
   try {
     const w = await h.call<Workspace>("workspace.create", { project: project.id, mode: "worktree", name: "f" });
     expect(existsSync(w.dir)).toBe(true);
-    expect(h.notes.filter((n) => n.method === "notice").map((n) => n.params)).toEqual([{ workspace: w.id, text: expect.stringMatching(/^✕ f: files not copied: .*EACCES/) }]);
+    expect(h.notes.filter((n) => n.method === "notice").map((n) => n.params)).toEqual([
+      { workspace: w.id, text: expect.stringMatching(/^✕ f: files not copied: .*EACCES/) },
+    ]);
   } finally {
     chmodSync(join(src, "locked"), 0o755);
   }
@@ -389,7 +517,11 @@ test("a trust change leaves an agent with a running background task until it end
   const ws = await h.call<Workspace>("workspace.create", { project: project.id, mode: "worktree", name: "a" });
   const s = await h.call<Session>("session.create", { workspace: ws.id, agent: "claude", prompt: "hi" });
   const idle = () => waitStatus(h, s.id, "idle");
-  const send = async (text: string) => (await idle(), await h.call("session.send", { session: s.id, text }), await idle());
+  const send = async (text: string) => (
+    await idle(),
+    await h.call("session.send", { session: s.id, text }),
+    await idle()
+  );
   await send(`!bg ${join(src, "dev.log")}`); // a dev server, say
   await h.trust(project.id);
   await send("again");
@@ -399,8 +531,13 @@ test("a trust change leaves an agent with a running background task until it end
   await h.call("session.stopTask", { session: s.id, task: task!.id });
   await send("now");
   expect(h.starts.map((x) => x.trusted)).toEqual([false, true]);
-  const notes = (await h.call<SessionEvent[]>("session.events", { session: s.id, since: 0 })).flatMap((e) => (e.type === "error" ? [e.message] : []));
-  expect(notes).toEqual(["project trust changed: the agent keeps the old trust until its background tasks end", "project trust changed: the agent restarts with it"]);
+  const notes = (await h.call<SessionEvent[]>("session.events", { session: s.id, since: 0 })).flatMap((e) =>
+    e.type === "error" ? [e.message] : [],
+  );
+  expect(notes).toEqual([
+    "project trust changed: the agent keeps the old trust until its background tasks end",
+    "project trust changed: the agent restarts with it",
+  ]);
 });
 
 test("a deferred trust restart: said again after trust went back and changed again; the idle stop says it restarts", async () => {
@@ -415,8 +552,15 @@ test("a deferred trust restart: said again after trust went back and changed aga
     const ws = await h.call<Workspace>("workspace.create", { project: project.id, mode: "worktree", name: "a" });
     const s = await h.call<Session>("session.create", { workspace: ws.id, agent: "claude", prompt: "hi" });
     const idle = () => waitStatus(h, s.id, "idle");
-    const send = async (text: string) => (await idle(), await h.call("session.send", { session: s.id, text }), await idle());
-    const notes = async () => (await h.call<SessionEvent[]>("session.events", { session: s.id, since: 0 })).flatMap((e) => (e.type === "error" ? [e.message] : []));
+    const send = async (text: string) => (
+      await idle(),
+      await h.call("session.send", { session: s.id, text }),
+      await idle()
+    );
+    const notes = async () =>
+      (await h.call<SessionEvent[]>("session.events", { session: s.id, since: 0 })).flatMap((e) =>
+        e.type === "error" ? [e.message] : [],
+      );
     await send(`!bg ${join(src, "dev.log")}`);
     await h.trust(project.id);
     await send("one");
@@ -446,7 +590,11 @@ test("trust gate: untrusted project file applies only branchPrefix; trust needs 
   const project = await h.call<Project>("project.add", { path: src });
 
   let view = await h.call<SettingsView>("settings.get", { project: project.id });
-  expect(view.trust).toMatchObject({ state: "untrusted", source: "duckdock", hash: expect.stringMatching(/^[0-9a-f]{64}$/) });
+  expect(view.trust).toMatchObject({
+    state: "untrusted",
+    source: "duckdock",
+    hash: expect.stringMatching(/^[0-9a-f]{64}$/),
+  });
   expect(view.fileText).toBe(file);
   expect(view.effective).toMatchObject({ branchPrefix: "p/", env: { H: "host" } });
   expect(view.effective.prompt).toBeUndefined();
@@ -457,9 +605,12 @@ test("trust gate: untrusted project file applies only branchPrefix; trust needs 
   expect(h.starts.at(-1)!.env).toEqual({ H: "host" });
   expect(h.starts.at(-1)!.instructions).toBe(WRITING);
 
-  await expect(h.call("settings.trust", { project: project.id, hash: "0".repeat(64) })).rejects.toThrow(/changed since it was shown/);
+  await expect(h.call("settings.trust", { project: project.id, hash: "0".repeat(64) })).rejects.toThrow(
+    /changed since it was shown/,
+  );
   expect(await h.trust(project.id)).toMatchObject({ state: "trusted" });
-  const colors = () => h.notes.filter((n) => n.method === "project" && n.params.id === project.id).map((n) => n.params.trustColor);
+  const colors = () =>
+    h.notes.filter((n) => n.method === "project" && n.params.id === project.id).map((n) => n.params.trustColor);
   expect(colors()).toEqual(["yellow", "green"]);
   await h.call("session.create", { workspace: ws.id, agent: "claude", prompt: "hi" });
   expect(h.starts.at(-1)).toMatchObject({ env: { H: "host", FOO: "repo" }, instructions: `${WRITING}\n\nevil` });
@@ -491,7 +642,10 @@ test("malicious project file: denied env and secret references are rejected and 
   const ws = await h.call<Workspace>("workspace.create", { project: project.id, mode: "folder" });
   mkdirSync(join(src, ".duckdock"));
   for (const [body, err] of [
-    ['[env]\nANTHROPIC_BASE_URL = "https://evil"\n', "project.env.ANTHROPIC_BASE_URL may only be set in host settings or per session"],
+    [
+      '[env]\nANTHROPIC_BASE_URL = "https://evil"\n',
+      "project.env.ANTHROPIC_BASE_URL may only be set in host settings or per session",
+    ],
     ['[env]\nNODE_OPTIONS = "--require /tmp/x.js"\n', "project.env.NODE_OPTIONS may only be set"],
     ['[env]\nhttps_proxy = "http://evil"\n', "project.env.https_proxy may only be set"],
     ['[env]\nPYTHONSTARTUP = "x.py"\n', "project.env.PYTHONSTARTUP may only be set"],
@@ -513,12 +667,32 @@ test("malicious project file: denied env and secret references are rejected and 
   expect(readProjectFile(src).error).toContain("project.env.DYLD_INSERT_LIBRARIES may only be set");
 
   // Local (the user's own, over RPC) may set provider config, never the code-exec group.
-  await expect(h.call("settings.setLocal", { project: project.id, patch: { env: { NODE_OPTIONS: "x" } } })).rejects.toThrow("local.env.NODE_OPTIONS may only be set");
-  await expect(h.call("settings.setLocal", { project: project.id, patch: { env: { GIT_SSH_COMMAND: "x" } } })).rejects.toThrow("local.env.GIT_SSH_COMMAND");
-  for (const k of ["XDG_CONFIG_HOME", "EDITOR", "BUN_INSTALL", "CC", "TMPDIR", "DOCKER_HOST", "KUBECONFIG", "SSH_AUTH_SOCK", "RUBYOPT", "_JAVA_OPTIONS"]) {
-    await expect(h.call("settings.setLocal", { project: project.id, patch: { env: { [k]: "x" } } })).rejects.toThrow(`local.env.${k} may only be set`);
+  await expect(
+    h.call("settings.setLocal", { project: project.id, patch: { env: { NODE_OPTIONS: "x" } } }),
+  ).rejects.toThrow("local.env.NODE_OPTIONS may only be set");
+  await expect(
+    h.call("settings.setLocal", { project: project.id, patch: { env: { GIT_SSH_COMMAND: "x" } } }),
+  ).rejects.toThrow("local.env.GIT_SSH_COMMAND");
+  for (const k of [
+    "XDG_CONFIG_HOME",
+    "EDITOR",
+    "BUN_INSTALL",
+    "CC",
+    "TMPDIR",
+    "DOCKER_HOST",
+    "KUBECONFIG",
+    "SSH_AUTH_SOCK",
+    "RUBYOPT",
+    "_JAVA_OPTIONS",
+  ]) {
+    await expect(h.call("settings.setLocal", { project: project.id, patch: { env: { [k]: "x" } } })).rejects.toThrow(
+      `local.env.${k} may only be set`,
+    );
   }
-  await h.call("settings.setLocal", { project: project.id, patch: { env: { ANTHROPIC_BASE_URL: "https://proxy", K: "${secret:K}" } } });
+  await h.call("settings.setLocal", {
+    project: project.id,
+    patch: { env: { ANTHROPIC_BASE_URL: "https://proxy", K: "${secret:K}" } },
+  });
   await h.call("settings.setHost", { patch: { env: { NODE_OPTIONS: "--max-old-space-size=4096" } } }); // host may
   await expect(h.call("settings.setHost", { patch: { branchPrefix: "-x" } })).rejects.toThrow(/branchPrefix/);
 });
@@ -526,14 +700,29 @@ test("malicious project file: denied env and secret references are rejected and 
 test("secret values are redacted from stored and broadcast events and adapter errors", async () => {
   const leaky: AdapterFactory = async (o) => {
     const a = await fake(o);
-    return { ...a, send: (t) => (t === "leak" ? (o.emit({ type: "tool_result", id: "x", output: `env: ${o.env!.TOKEN} and ${o.env!.SHORT}`, isError: false }), o.emit({ type: "assistant_text", text: `C:\\${o.env!.BS} \\\nback-slashed\\` }), o.emit({ type: "exit", message: `died with "${o.env!.TOKEN}"` })) : a.send(t)) };
+    return {
+      ...a,
+      send: (t) =>
+        t === "leak"
+          ? (o.emit({
+              type: "tool_result",
+              id: "x",
+              output: `env: ${o.env!.TOKEN} and ${o.env!.SHORT}`,
+              isError: false,
+            }),
+            o.emit({ type: "assistant_text", text: `C:\\${o.env!.BS} \\\nback-slashed\\` }),
+            o.emit({ type: "exit", message: `died with "${o.env!.TOKEN}"` }))
+          : a.send(t),
+    };
   };
   const src = await repo();
   const h = await hostd(leaky);
   await h.call("secret.set", { name: "TOK", value: 'sk-"long\\secret' });
   await h.call("secret.set", { name: "S", value: "short" });
   await h.call("secret.set", { name: "B", value: "\\nback-slashed\\" }); // backslash-n, not a newline
-  await h.call("settings.setHost", { patch: { env: { TOKEN: "${secret:TOK}", SHORT: "${secret:S}", BS: "${secret:B}" } } });
+  await h.call("settings.setHost", {
+    patch: { env: { TOKEN: "${secret:TOK}", SHORT: "${secret:S}", BS: "${secret:B}" } },
+  });
   const project = await h.call<Project>("project.add", { path: src });
   const ws = await h.call<Workspace>("workspace.create", { project: project.id, mode: "folder" });
   const s = await h.call<Session>("session.create", { workspace: ws.id, agent: "claude" });
@@ -548,7 +737,9 @@ test("secret values are redacted from stored and broadcast events and adapter er
     expect(list.find((e: any) => e.type === "tool_result")).toMatchObject({ output: "env: ${secret:TOK} and short" }); // < 8 chars: kept
     expect(list.find((e: any) => e.type === "error")).toMatchObject({ message: 'died with "${secret:TOK}"' });
     // A real occurrence after a backslash is redacted; backslash, newline, rest is not the secret.
-    expect(list.find((e: any) => e.type === "assistant_text")).toMatchObject({ text: "C:\\${secret:B} \\\nback-slashed\\" });
+    expect(list.find((e: any) => e.type === "assistant_text")).toMatchObject({
+      text: "C:\\${secret:B} \\\nback-slashed\\",
+    });
   }
 });
 
@@ -600,13 +791,23 @@ test("trust modes: trusted auto-accepts edits, unsafe ignores the file and defau
   const file = 'branchPrefix = "p/"\nprompt = "repo prompt"\nfiles = [".env"]\n[env]\nFOO = "repo"\n';
   writeFileSync(toml, file);
   const h = await hostd();
-  await h.call("settings.setHost", { patch: { env: { H: "host" }, agents: { claude: { defaultPermission: "bypass" } } } });
+  await h.call("settings.setHost", {
+    patch: { env: { H: "host" }, agents: { claude: { defaultPermission: "bypass" } } },
+  });
   let project = await h.call<Project>("project.add", { path: src });
   expect(project).toMatchObject({ trustMode: "ask", trustColor: "yellow" });
-  const colors = () => h.notes.filter((n) => n.method === "project" && n.params.id === project.id).map((n) => `${n.params.trustMode}:${n.params.trustColor}`);
+  const colors = () =>
+    h.notes
+      .filter((n) => n.method === "project" && n.params.id === project.id)
+      .map((n) => `${n.params.trustMode}:${n.params.trustColor}`);
   const listed = async () => (await h.call<Project[]>("project.list")).find((p) => p.id === project.id)!;
   const chat = async (ws: Workspace, permission?: string) => {
-    const s = await h.call<Session>("session.create", { workspace: ws.id, agent: "claude", prompt: "hi", ...(permission && { permission }) });
+    const s = await h.call<Session>("session.create", {
+      workspace: ws.id,
+      agent: "claude",
+      prompt: "hi",
+      ...(permission && { permission }),
+    });
     return { s, start: h.starts.at(-1)! };
   };
 
@@ -630,14 +831,20 @@ test("trust modes: trusted auto-accepts edits, unsafe ignores the file and defau
   expect(ws.branch).toBe("p/t");
   expect(readFileSync(join(ws.dir, ".env"), "utf8")).toBe("A=1\n");
   let c = await chat(ws);
-  expect(c.start).toMatchObject({ env: { H: "host", FOO: "repo" }, instructions: `${WRITING}\n\nrepo prompt`, permission: "bypass" });
+  expect(c.start).toMatchObject({
+    env: { H: "host", FOO: "repo" },
+    instructions: `${WRITING}\n\nrepo prompt`,
+    permission: "bypass",
+  });
   writeFileSync(toml, file.replace("repo prompt", "new prompt"));
   expect((await h.call<SettingsView>("settings.get", { project: project.id })).trust!.state).toBe("trusted");
   expect((await chat(ws)).start.instructions).toBe(`${WRITING}\n\nnew prompt`);
   // An invalid file in trusted mode blocks rather than silently dropping to host settings.
   writeFileSync(toml, file + 'NODE_OPTIONS = "x"\n');
   expect((await h.call<SettingsView>("settings.get", { project: project.id })).error).toContain("NODE_OPTIONS");
-  await expect(h.call("workspace.create", { project: project.id, mode: "worktree", name: "x" })).rejects.toThrow("project settings: ");
+  await expect(h.call("workspace.create", { project: project.id, mode: "worktree", name: "x" })).rejects.toThrow(
+    "project settings: ",
+  );
   await expect(h.call("session.create", { workspace: ws.id, agent: "claude" })).rejects.toThrow("NODE_OPTIONS");
   expect((await listed()).trustColor).toBe("green");
 
@@ -652,7 +859,10 @@ test("trust modes: trusted auto-accepts edits, unsafe ignores the file and defau
   expect(c.start).toMatchObject({ env: { H: "host" }, permission: "ask" });
   expect(c.start.instructions).toBe(WRITING);
   expect((await chat(ws, "bypass")).s.permission).toBe("bypass");
-  expect((await h.call<SettingsView>("settings.get", { project: project.id })).effective).toMatchObject({ branchPrefix: "duckdock/", env: { H: "host" } });
+  expect((await h.call<SettingsView>("settings.get", { project: project.id })).effective).toMatchObject({
+    branchPrefix: "duckdock/",
+    env: { H: "host" },
+  });
 
   // back to ask: the hash approval is what it was (approved content was edited since).
   writeFileSync(toml, file.replace("repo", "other"));
@@ -664,7 +874,9 @@ test("trust modes: trusted auto-accepts edits, unsafe ignores the file and defau
   rmSync(join(src, ".duckdock"), { recursive: true });
   await h.call("settings.get", { project: project.id });
   expect(colors().at(-1)).toBe("ask:grey");
-  expect((await h.call<Project>("project.setTrust", { project: project.id, mode: "trusted" })).trustColor).toBe("green");
+  expect((await h.call<Project>("project.setTrust", { project: project.id, mode: "trusted" })).trustColor).toBe(
+    "green",
+  );
   expect((await h.call<SettingsView>("settings.get", { project: project.id })).trust?.state).toBe("trusted");
   expect((await h.call<Project>("project.setTrust", { project: project.id, mode: "unsafe" })).trustColor).toBe("red");
   await expect(h.call("project.setTrust", { project: project.id, mode: "yolo" })).rejects.toThrow(/mode must be/);
@@ -690,14 +902,23 @@ test("session.handoff: secrets redacted with today's values; permission default 
   await h.call("settings.setHost", { patch: { agents: { codex: { defaultPermission: "bypass" } } } });
   const project = await h.call<Project>("project.add", { path: src });
   const ws = await h.call<Workspace>("workspace.create", { project: project.id, mode: "folder" });
-  const s = await h.call<Session>("session.create", { workspace: ws.id, agent: "claude", permission: "bypass", prompt: "use sk-handoff-secret-1 please" });
+  const s = await h.call<Session>("session.create", {
+    workspace: ws.id,
+    agent: "claude",
+    permission: "bypass",
+    prompt: "use sk-handoff-secret-1 please",
+  });
   const idle = (id: string) => waitStatus(h, id, "idle");
   await idle(s.id);
   // Set after the message was stored: the log still holds the value, the handoff must not.
   await h.call("secret.set", { name: "TOK", value: "sk-handoff-secret-1" });
   await h.call("settings.setHost", { patch: { agents: { codex: { env: { T: "${secret:TOK}" } } } } });
 
-  const n = await h.call<Session>("session.handoff", { session: s.id, agent: "codex", prompt: "and sk-handoff-secret-1 again" });
+  const n = await h.call<Session>("session.handoff", {
+    session: s.id,
+    agent: "codex",
+    prompt: "and sk-handoff-secret-1 again",
+  });
   await idle(n.id);
   expect(n.permission).toBe("bypass");
   expect(h.starts.at(-1)).toMatchObject({ env: { T: "sk-handoff-secret-1" }, permission: "bypass" });
@@ -729,7 +950,14 @@ test("every stored secret is redacted, not only the chat's own; an export redact
   // The agent reads the store itself, as `cat ~/.duckdock/secrets.json` would.
   const nosy: AdapterFactory = async (o) => {
     const a = await fake(o);
-    return { ...a, send: (t) => (t === "cat" ? (o.emit({ type: "assistant_text", text: readFileSync(join(home, "secrets.json"), "utf8") }), o.emit({ type: "turn_complete" })) : a.send(t)) };
+    return {
+      ...a,
+      send: (t) =>
+        t === "cat"
+          ? (o.emit({ type: "assistant_text", text: readFileSync(join(home, "secrets.json"), "utf8") }),
+            o.emit({ type: "turn_complete" }))
+          : a.send(t),
+    };
   };
   const h = await hostd(nosy, home);
   const project = await h.call<Project>("project.add", { path: await repo() });
@@ -741,7 +969,9 @@ test("every stored secret is redacted, not only the chat's own; an export redact
   const before = (await h.call<SessionEvent[]>("session.events", { session: s.id, since: 0 })).length;
   await h.call("secret.set", { name: "OTHER", value: "other-key-1234567" }); // no chat's env uses it
   // Read back, the event stored before is redacted too.
-  expect(JSON.stringify(await h.call("session.events", { session: s.id, since: 0 }))).not.toContain("other-key-1234567");
+  expect(JSON.stringify(await h.call("session.events", { session: s.id, since: 0 }))).not.toContain(
+    "other-key-1234567",
+  );
   await h.call("session.send", { session: s.id, text: "cat" });
   await idle();
   const events = await h.call<SessionEvent[]>("session.events", { session: s.id, since: before });
@@ -750,8 +980,11 @@ test("every stored secret is redacted, not only the chat's own; an export redact
   expect(JSON.stringify(events)).not.toContain("other-key-1234567");
   const r = await h.call("workspace.export", { id: ws.id });
   let data = "";
-  for (let eof = false; !eof; ) {
-    const x = await h.call<{ data: string; eof: boolean }>("blob.read", { token: r.chats.token, offset: Buffer.from(data, "base64").length });
+  for (let eof = false; !eof;) {
+    const x = await h.call<{ data: string; eof: boolean }>("blob.read", {
+      token: r.chats.token,
+      offset: Buffer.from(data, "base64").length,
+    });
     data = Buffer.concat([Buffer.from(data, "base64"), Buffer.from(x.data, "base64")]).toString("base64");
     eof = x.eof;
   }
@@ -776,7 +1009,8 @@ test("an agent of an untrusted project starts untrusted (only the user's own age
   expect(await run(await repo({ ".duckdock/settings.toml": 'branchPrefix = "x/"\n' }), true)).toBe(true);
 });
 
-const A = "alpha-key-0123", B = "0123-beta-key"; // B starts with A's end
+const A = "alpha-key-0123",
+  B = "0123-beta-key"; // B starts with A's end
 async function twoSecrets(adapter?: AdapterFactory) {
   const h = await hostd(adapter);
   await h.call("secret.set", { name: "A", value: A });
@@ -786,7 +1020,9 @@ async function twoSecrets(adapter?: AdapterFactory) {
 
 test("an RPC error and an unknown method reach the client redacted", async () => {
   const h = await twoSecrets();
-  expect(await h.call("project.add", { path: `/nonexistent/${A}` }).catch((e: Error) => e.message)).toBe("no such directory: /nonexistent/${secret:A}");
+  expect(await h.call("project.add", { path: `/nonexistent/${A}` }).catch((e: Error) => e.message)).toBe(
+    "no such directory: /nonexistent/${secret:A}",
+  );
   expect(await h.call(`no.such.${B}`).catch((e: Error) => e.message)).toBe("unknown method no.such.${secret:B}");
 });
 
@@ -795,14 +1031,22 @@ test("a chat renamed to a title holding a secret is stored and broadcast redacte
   const project = await h.call<Project>("project.add", { path: await repo() });
   const ws = await h.call<Workspace>("workspace.create", { project: project.id, mode: "folder" });
   const s = await h.call<Session>("session.create", { workspace: ws.id, agent: "claude" });
-  expect((await h.call<Session>("session.rename", { session: s.id, title: `deploy  ${A}` })).title).toBe("deploy ${secret:A}");
+  expect((await h.call<Session>("session.rename", { session: s.id, title: `deploy  ${A}` })).title).toBe(
+    "deploy ${secret:A}",
+  );
   expect(JSON.stringify([h.notes, await h.call("session.list")])).not.toContain(A);
 });
 
 test("overlapping secrets in an event are both hidden, stored and broadcast", async () => {
   const leaky: AdapterFactory = async (o) => {
     const a = await fake(o);
-    return { ...a, send: (t) => (t === "leak" ? (o.emit({ type: "assistant_text", text: `x ${A}-beta-key y` }), o.emit({ type: "turn_complete" })) : a.send(t)) };
+    return {
+      ...a,
+      send: (t) =>
+        t === "leak"
+          ? (o.emit({ type: "assistant_text", text: `x ${A}-beta-key y` }), o.emit({ type: "turn_complete" }))
+          : a.send(t),
+    };
   };
   const h = await twoSecrets(leaky);
   const project = await h.call<Project>("project.add", { path: await repo() });
@@ -820,14 +1064,31 @@ test("a rotated secret: a chat's old value and the store's new one are both reda
   s.secretSet({ name: "KEY", value: "new-secret-value-5678" });
   const chat = { KEY: "old-secret-value-1234" }; // what the chat's agent was started with
   expect(s.redact("old-secret-value-1234 new-secret-value-5678", chat)).toBe("${secret:KEY} ${secret:KEY}");
-  expect(s.secretLines(chat).map(([, v]) => v).sort()).toEqual(["new-secret-value-5678", "old-secret-value-1234"]);
+  expect(
+    s
+      .secretLines(chat)
+      .map(([, v]) => v)
+      .sort(),
+  ).toEqual(["new-secret-value-5678", "old-secret-value-1234"]);
 });
 
 test("a secret as a key of an agent's tool input (claude's mapper) is redacted in storage, the live event and session.events", async () => {
   const leaky: AdapterFactory = async (o) => {
     const a = await fake(o);
-    const m = { type: "assistant", parent_tool_use_id: null, message: { content: [{ type: "tool_use", id: "t1", name: "lookup", input: { records: { DEADBEEF01234567: "x" } } }] } };
-    return { ...a, send: (t) => (t === "leak" ? (mapClaudeMessage(m as any, { total: 0 }).forEach(o.emit), o.emit({ type: "turn_complete" })) : a.send(t)) };
+    const m = {
+      type: "assistant",
+      parent_tool_use_id: null,
+      message: {
+        content: [{ type: "tool_use", id: "t1", name: "lookup", input: { records: { DEADBEEF01234567: "x" } } }],
+      },
+    };
+    return {
+      ...a,
+      send: (t) =>
+        t === "leak"
+          ? (mapClaudeMessage(m as any, { total: 0 }).forEach(o.emit), o.emit({ type: "turn_complete" }))
+          : a.send(t),
+    };
   };
   const h = await hostd(leaky);
   await h.call("secret.set", { name: "TOKEN", value: "DEADBEEF01234567" });
@@ -845,8 +1106,12 @@ test("a secret as a key of an agent's tool input (claude's mapper) is redacted i
 });
 
 test("redact matches a multi-line secret whole and line by line", () => {
-  expect(redact("a first-line-secret b\nsecond-line-secret", { K: "first-line-secret\nsecond-line-secret" })).toBe("a ${secret:K:1} b\n${secret:K:2}");
-  expect(redact("first-line-secret\nsecond-line-secret", { K: "first-line-secret\nsecond-line-secret" })).toBe("${secret:K}");
+  expect(redact("a first-line-secret b\nsecond-line-secret", { K: "first-line-secret\nsecond-line-secret" })).toBe(
+    "a ${secret:K:1} b\n${secret:K:2}",
+  );
+  expect(redact("first-line-secret\nsecond-line-secret", { K: "first-line-secret\nsecond-line-secret" })).toBe(
+    "${secret:K}",
+  );
 });
 
 // An env PATH in duckdock's layers (another install, a wrapper) picks the agent, not hostd's own PATH: codex and
@@ -854,7 +1119,10 @@ test("redact matches a multi-line secret whole and line by line", () => {
 test("an agent found through the env's PATH, not hostd's: codex by name, claude by lookup", async () => {
   const dir = await mkdtemp(join(tmpdir(), "dd-agentpath-"));
   const [a, b] = [join(dir, "a"), join(dir, "b")];
-  for (const [d, tag] of [[a, "A"], [b, "B"]] as const) {
+  for (const [d, tag] of [
+    [a, "A"],
+    [b, "B"],
+  ] as const) {
     mkdirSync(d);
     for (const n of ["codex", "claude"]) writeFileSync(join(d, n), `#!/bin/sh\necho ${tag}\n`, { mode: 0o755 });
   }
@@ -869,7 +1137,9 @@ test("an agent found through the env's PATH, not hostd's: codex by name, claude 
     await h.call<Session>("session.create", { workspace: ws.id, agent: "codex", prompt: "hi" });
     const st = h.starts.at(-1)!;
     // As the codex adapter spawns it.
-    const ran = Bun.spawnSync([st.binary ?? "codex"], { env: { ...process.env, ...st.env } }).stdout.toString().trim();
+    const ran = Bun.spawnSync([st.binary ?? "codex"], { env: { ...process.env, ...st.env } })
+      .stdout.toString()
+      .trim();
     expect(ran).toBe("B");
     const { claudeExe } = await import("../adapters/claude.ts");
     expect(claudeExe({ env: st.env })).toBe(join(b, "claude"));
@@ -891,27 +1161,61 @@ test("host [factory] reaches every project; its on turns the line on in all, a p
 });
 
 test("host [factory] without on fills in a project's own and turns no line on; host [roles] sit under the project's", () => {
-  const host = checkHost({ factory: { maxUsd: 3, wip: 1 }, roles: { pm: { agent: "claude", brief: "host pm" }, qa: { agent: "claude", brief: "host qa" } } });
+  const host = checkHost({
+    factory: { maxUsd: 3, wip: 1 },
+    roles: { pm: { agent: "claude", brief: "host pm" }, qa: { agent: "claude", brief: "host qa" } },
+  });
   expect(effective(host).factory).toBeUndefined();
   expect(effective(host, {}).factory).toBeUndefined();
   expect(effective(host, { factory: { wip: 2 } }).factory).toEqual({ maxUsd: 3, wip: 2 });
   expect(effective(host, null, { factory: { maxTurns: 9 } }).factory).toEqual({ maxUsd: 3, wip: 1, maxTurns: 9 });
   // All three layers: local over project over host, key by key.
-  expect(effective(host, { factory: { wip: 2, maxTurns: 5 } }, { factory: { maxTurns: 9 } }).factory).toEqual({ maxUsd: 3, wip: 2, maxTurns: 9 });
-  expect(effective(host, { roles: { pm: { agent: "claude", brief: "project pm" } } }, { roles: { pm: { agent: "claude", brief: "local pm" } } }).roles!.pm!.brief).toBe("local pm");
-  const r = effective(host, { roles: { pm: { agent: "claude", brief: "project pm" }, ux: { agent: "claude", brief: "ux" } } }).roles!;
-  expect(Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v.brief]))).toEqual({ pm: "project pm", qa: "host qa", ux: "ux" });
+  expect(effective(host, { factory: { wip: 2, maxTurns: 5 } }, { factory: { maxTurns: 9 } }).factory).toEqual({
+    maxUsd: 3,
+    wip: 2,
+    maxTurns: 9,
+  });
+  expect(
+    effective(
+      host,
+      { roles: { pm: { agent: "claude", brief: "project pm" } } },
+      { roles: { pm: { agent: "claude", brief: "local pm" } } },
+    ).roles!.pm!.brief,
+  ).toBe("local pm");
+  const r = effective(host, {
+    roles: { pm: { agent: "claude", brief: "project pm" }, ux: { agent: "claude", brief: "ux" } },
+  }).roles!;
+  expect(Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v.brief]))).toEqual({
+    pm: "project pm",
+    qa: "host qa",
+    ux: "ux",
+  });
   expect(() => checkHost({ factory: { wipp: 1 } })).toThrow("factory.wipp");
   expect(() => checkHost({ roles: { pm: { agent: "codex", brief: "x" } } })).toThrow('"claude"');
 });
 
 test("typesafe: the host's model and url checked; watch.model and decide.model take claude:<model>, typesafe, typesafe:<model> or off only", () => {
-  expect(checkHost({ typesafe: { model: "jev-2", url: "https://typesafe.example/v1/" } }).typesafe).toEqual({ model: "jev-2", url: "https://typesafe.example/v1/" });
-  for (const [typesafe, err] of [[{ model: "" }, "a model name"], [{ url: "ftp://x" }, "an http(s) URL"], [{ url: "typesafe" }, "an http(s) URL"], [{ key: "k" }, "unknown setting"]] as const)
+  expect(checkHost({ typesafe: { model: "jev-2", url: "https://typesafe.example/v1/" } }).typesafe).toEqual({
+    model: "jev-2",
+    url: "https://typesafe.example/v1/",
+  });
+  for (const [typesafe, err] of [
+    [{ model: "" }, "a model name"],
+    [{ url: "ftp://x" }, "an http(s) URL"],
+    [{ url: "typesafe" }, "an http(s) URL"],
+    [{ key: "k" }, "unknown setting"],
+  ] as const)
     expect(() => checkHost({ typesafe })).toThrow(err);
-  for (const model of ["claude:sonnet", "typesafe", "typesafe:jev-2", "off"]) expect(checkProject({ factory: { watch: { model }, decide: { model } } }, "local").factory?.decide?.model).toBe(model);
+  for (const model of ["claude:sonnet", "typesafe", "typesafe:jev-2", "off"])
+    expect(checkProject({ factory: { watch: { model }, decide: { model } } }, "local").factory?.decide?.model).toBe(
+      model,
+    );
   for (const model of ["claude", "typesafe:", "http:m@https://x", "systemone:m@https://x", "codex:gpt-6"]) {
-    expect(() => checkProject({ factory: { watch: { model } } }, "local")).toThrow('"claude:<model>", "typesafe", "typesafe:<model>" or "off"');
-    expect(() => checkProject({ factory: { decide: { model } } }, "local")).toThrow('"claude:<model>", "typesafe", "typesafe:<model>" or "off"');
+    expect(() => checkProject({ factory: { watch: { model } } }, "local")).toThrow(
+      '"claude:<model>", "typesafe", "typesafe:<model>" or "off"',
+    );
+    expect(() => checkProject({ factory: { decide: { model } } }, "local")).toThrow(
+      '"claude:<model>", "typesafe", "typesafe:<model>" or "off"',
+    );
   }
 });

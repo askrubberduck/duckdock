@@ -3,7 +3,11 @@ import type { Client, HostState } from "./types.ts";
 import { chatMark, lastActive, MARKS } from "./store.ts";
 import { originKey, type Project, type Session } from "../protocol.ts";
 
-export interface Group { key: string; name: string; on: { h: HostState; p: Project }[] }
+export interface Group {
+  key: string;
+  name: string;
+  on: { h: HostState; p: Project }[];
+}
 
 // A git project is its origin; a repo without one and a plain folder are never merged across hosts.
 function groupKey(host: string, p: Project) {
@@ -30,26 +34,34 @@ export function inProjOrder<T>(xs: T[], keyOf: (x: T) => string, order: string[]
   const at = (x: T) => order.indexOf(keyOf(x)) + 1 || order.length + 1;
   return [...xs].sort((a, b) => at(a) - at(b));
 }
-export const hostProjects = (h: HostState, order?: string[]) => inProjOrder(h.projects, (p) => groupKey(h.name, p), order);
+export const hostProjects = (h: HostState, order?: string[]) =>
+  inProjOrder(h.projects, (p) => groupKey(h.name, p), order);
 
 // A group's workspaces from every host, in host order, each host's oldest first (hostd lists them by creation): an order
 // activity never changes, so ⌘1…9 keep their targets.
-export const groupWss = (g: Group) => g.on.flatMap(({ h, p }) => h.workspaces.filter((w) => w.projectId === p.id).map((w) => ({ h, p, w })));
+export const groupWss = (g: Group) =>
+  g.on.flatMap(({ h, p }) => h.workspaces.filter((w) => w.projectId === p.id).map((w) => ({ h, p, w })));
 
 // "Needs you": every chat asking or failed, in that order (MARKS'), latest activity first within; only: just that host's.
 // An unread reply is not a need: its workspace's row goes bold instead.
 const NEEDS = MARKS.filter((m) => m === "input" || m === "error");
 export function needsYou(hosts: HostState[], only?: string | null, mark = chatMark, at = lastActive) {
-  const all = hosts.filter((h) => !only || h.name === only).flatMap((h) => h.sessions.map((s) => ({ h, s, m: mark(h.name, s), t: at(h.name, s) })));
+  const all = hosts
+    .filter((h) => !only || h.name === only)
+    .flatMap((h) => h.sessions.map((s) => ({ h, s, m: mark(h.name, s), t: at(h.name, s) })));
   return NEEDS.flatMap((m) => all.filter((x) => x.m === m).sort((a, b) => b.t - a.t)).flatMap(({ h, s, m }) => {
-    const w = h.workspaces.find((x) => x.id === s.workspace.id) ?? s.workspace, p = h.projects.find((x) => x.id === w.projectId);
+    const w = h.workspaces.find((x) => x.id === s.workspace.id) ?? s.workspace,
+      p = h.projects.find((x) => x.id === w.projectId);
     return p && !w.archivedAt ? [{ h, p, w, s, m: m! }] : [];
   });
 }
 
 // A workspace's hover card's chat: its most urgent (MARKS' order), else its latest.
 export function urgentChat(host: string, ss: Session[], mark = chatMark, at = lastActive) {
-  const rank = (s: Session) => { const m = mark(host, s); return m ? MARKS.indexOf(m) : MARKS.length; };
+  const rank = (s: Session) => {
+    const m = mark(host, s);
+    return m ? MARKS.indexOf(m) : MARKS.length;
+  };
   return [...ss].sort((a, b) => rank(a) - rank(b) || at(host, b) - at(host, a))[0];
 }
 
@@ -84,13 +96,28 @@ export function addToHost(call: Client["call"], g: Group, host: string): Promise
 // The user's groups and pins (state.db, global across hosts): members are "host/workspaceId" keys. A workspace sits
 // in one place: pinned, one group, or (in neither) its project. chatOrder: "host/workspaceId" -> its chat keys as
 // dragged in the app's tab bar (new chats go last); chatPins: pinned chats' keys, first in their tab bar.
-export interface UserGroup { id: string; name: string; color: number; members: string[]; collapsed?: boolean } // color: --tag-1…6
-export interface Shelf { groups: UserGroup[]; pins: string[]; chatOrder: Record<string, string[]>; chatPins: string[] }
+export interface UserGroup {
+  id: string;
+  name: string;
+  color: number;
+  members: string[];
+  collapsed?: boolean;
+} // color: --tag-1…6
+export interface Shelf {
+  groups: UserGroup[];
+  pins: string[];
+  chatOrder: Record<string, string[]>;
+  chatPins: string[];
+}
 export type Place = "pin" | string | null; // a group's id; null: its project
-export const placeOf = (s: Shelf, k: string): Place => (s.pins.includes(k) ? "pin" : s.groups.find((g) => g.members.includes(k))?.id ?? null);
+export const placeOf = (s: Shelf, k: string): Place =>
+  s.pins.includes(k) ? "pin" : (s.groups.find((g) => g.members.includes(k))?.id ?? null);
 // k moved to one place, out of every other (a drop, Pin, Add to group, back to its project); at: its index there,
 // else the end.
-const put = (ms: string[], k: string, here: boolean, at?: number) => (ms = ms.filter((m) => m !== k), here ? ms.toSpliced(at ?? ms.length, 0, k) : ms);
+const put = (ms: string[], k: string, here: boolean, at?: number) => (
+  (ms = ms.filter((m) => m !== k)),
+  here ? ms.toSpliced(at ?? ms.length, 0, k) : ms
+);
 export const place = (s: Shelf, k: string, to: Place, at?: number): Shelf => ({
   ...s,
   groups: s.groups.map((g) => ({ ...g, members: put(g.members, k, g.id === to, at) })),
@@ -104,21 +131,30 @@ export const rekey = (s: Shelf, from: string, to: string): Shelf => ({
 });
 // A key that still names a live workspace; one on a host that is offline (its list unknown) counts as live.
 export const liveKey = (hosts: HostState[]) => (k: string) => {
-  const i = k.lastIndexOf("/"), h = hosts.find((x) => x.name === k.slice(0, i));
+  const i = k.lastIndexOf("/"),
+    h = hosts.find((x) => x.name === k.slice(0, i));
   return !!h && (!h.connected || h.workspaces.some((w) => w.id === k.slice(i + 1) && !w.archivedAt));
 };
 // The shelf without workspaces a connected host no longer has (archived ones it still has); an offline or unknown
 // host's keys stay, its list is not known. null: nothing to drop.
 export function prune(s: Shelf, hosts: HostState[]): Shelf | null {
   const keep = (k: string) => {
-    const i = k.lastIndexOf("/"), h = hosts.find((x) => x.name === k.slice(0, i));
+    const i = k.lastIndexOf("/"),
+      h = hosts.find((x) => x.name === k.slice(0, i));
     return !h?.connected || h.workspaces.some((w) => w.id === k.slice(i + 1));
   };
-  const n = { ...s, groups: s.groups.map((g) => ({ ...g, members: g.members.filter(keep) })), pins: s.pins.filter(keep) };
-  return n.pins.length < s.pins.length || n.groups.some((g, i) => g.members.length < s.groups[i]!.members.length) ? n : null;
+  const n = {
+    ...s,
+    groups: s.groups.map((g) => ({ ...g, members: g.members.filter(keep) })),
+    pins: s.pins.filter(keep),
+  };
+  return n.pins.length < s.pins.length || n.groups.some((g, i) => g.members.length < s.groups[i]!.members.length)
+    ? n
+    : null;
 }
 // A group's live members on host, and how many live ones are on other hosts.
 export function membersOn(g: UserGroup, host: string, live: (k: string) => boolean) {
-  const all = g.members.filter(live), here = all.filter((m) => m.startsWith(`${host}/`));
+  const all = g.members.filter(live),
+    here = all.filter((m) => m.startsWith(`${host}/`));
   return { here, elsewhere: all.length - here.length };
 }

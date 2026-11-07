@@ -10,15 +10,42 @@ import { board, host, text } from "./phone-harness.tsx";
 import { TicketEdit } from "./work.tsx";
 
 const BODY = "Kind: code\n\nUsers land on `/login` again.\n\n## Acceptance criteria\n- a deep link lands back";
-const read = (over: Partial<TicketView> = {}): TicketView => ({ ticket: { key: "ENG-142", title: "Fix the loop", state: "In Progress", category: "started", url: "", tracker: "linear", updatedAt: "" } as never, body: BODY, comments: [], fetchedAt: 1, ...over });
+const read = (over: Partial<TicketView> = {}): TicketView => ({
+  ticket: {
+    key: "ENG-142",
+    title: "Fix the loop",
+    state: "In Progress",
+    category: "started",
+    url: "",
+    tracker: "linear",
+    updatedAt: "",
+  } as never,
+  body: BODY,
+  comments: [],
+  fetchedAt: 1,
+  ...over,
+});
 
 async function form(now: TicketView, v = read(), others: Record<string, TicketView> = {}) {
   const calls: unknown[][] = [];
-  const spy = (op: string, r: unknown = {}) => async (...a: unknown[]) => (calls.push([op, ...a]), r);
-  const client = { tickets: { ...mockTickets(), view: async (k: string, ...a: unknown[]) => (calls.push(["view", k, ...a]), others[k] ?? now), edit: spy("edit"), move: spy("move", { state: "Done" }), link: spy("link") } } as never;
+  const spy =
+    (op: string, r: unknown = {}) =>
+    async (...a: unknown[]) => (calls.push([op, ...a]), r);
+  const client = {
+    tickets: {
+      ...mockTickets(),
+      view: async (k: string, ...a: unknown[]) => (calls.push(["view", k, ...a]), others[k] ?? now),
+      edit: spy("edit"),
+      move: spy("move", { state: "Done" }),
+      link: spy("link"),
+    },
+  } as never;
   let done = 0;
-  const w = await host(() => TicketEdit({ client, v, kinds: ["code", "research"], onLine: "", close() {}, done: () => void done++ }));
-  const field = (label: string) => w.find((e) => ["input", "textarea", "select"].includes(e.type as string) && e.props["aria-label"] === label)[0]!;
+  const w = await host(() =>
+    TicketEdit({ client, v, kinds: ["code", "research"], onLine: "", close() {}, done: () => void done++ }),
+  );
+  const field = (label: string) =>
+    w.find((e) => ["input", "textarea", "select"].includes(e.type as string) && e.props["aria-label"] === label)[0]!;
   const set = (label: string, value: string) => act(async () => field(label).props.onChange({ target: { value } }));
   const button = (label: string) => w.find((e) => e.type === "button" && text(e.props.children).startsWith(label))[0]!;
   const fact = (id: string) => w.find((e) => e.props["data-fact"] === id)[0]!.props["data-ok"];
@@ -50,7 +77,16 @@ test("Edit: title, Kind, criteria, description, status, links; the readiness fac
   expect(f.calls).toEqual([
     ["view", "ENG-151", undefined], // the new blocker, for its state
     ["view", "ENG-142", undefined, true],
-    ["edit", "ENG-142", { title: "Fix the redirect loop", body: "Kind: research\n\nUsers land on `/login` again.\n\n## Acceptance criteria\n- it lands back" }, undefined, { title: "Fix the loop", body: BODY }],
+    [
+      "edit",
+      "ENG-142",
+      {
+        title: "Fix the redirect loop",
+        body: "Kind: research\n\nUsers land on `/login` again.\n\n## Acceptance criteria\n- it lands back",
+      },
+      undefined,
+      { title: "Fix the loop", body: BODY },
+    ],
     ["link", "ENG-142", { blockedBy: ["ENG-151"], relates: [], unlink: [] }, undefined],
   ]);
   expect(f.done()).toBe(1);
@@ -80,7 +116,8 @@ test("a blocker added is read for the readiness facts: a done one holds nothing"
 });
 
 test("removing one of two relations to a ticket keeps the other", async () => {
-  const other = { ...read().ticket, key: "ENG-9" }, two = read({ blockedBy: [other], related: [other] });
+  const other = { ...read().ticket, key: "ENG-9" },
+    two = read({ blockedBy: [other], related: [other] });
   const f = await form(two, two);
   await act(async () => f.w.find((e) => e.props["data-elink"] === "blockedBy ENG-9")[0]!.props.onClick());
   await f.w.settle();

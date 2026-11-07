@@ -7,11 +7,15 @@ import { join } from "node:path";
 declare const DUCKDOCK_BUILD: string;
 if (typeof DUCKDOCK_BUILD !== "string" && !process.env.DUCKDOCK_BUILD) {
   try {
-    const git = (...a: string[]) => Bun.spawnSync(["git", "-C", import.meta.dir, ...a], { stderr: "ignore" }).stdout.toString();
+    const git = (...a: string[]) =>
+      Bun.spawnSync(["git", "-C", import.meta.dir, ...a], { stderr: "ignore" }).stdout.toString();
     const [t, sha] = git("log", "-1", "--format=%ct %h").trim().split(" ");
     if (sha) {
       const root = git("rev-parse", "--show-toplevel").trim();
-      const edited = git("status", "--porcelain", "-z", "--untracked-files=no").split("\0").filter(Boolean).map((l) => l.slice(3)); // a rename's old path stats to 0
+      const edited = git("status", "--porcelain", "-z", "--untracked-files=no")
+        .split("\0")
+        .filter(Boolean)
+        .map((l) => l.slice(3)); // a rename's old path stats to 0
       const mtimes = edited.map((p) => {
         try {
           return Math.floor(statSync(join(root, p)).mtimeMs / 1000);
@@ -59,6 +63,8 @@ switch (cmd) {
     await import("./tui/main.tsx");
     break;
   default:
-    console.error("usage: duckdock [hostd [--bridge] | host add|rm <ssh-alias> | usage | factory | serve [--remote] | remote | mcp | --version]");
+    console.error(
+      "usage: duckdock [hostd [--bridge] | host add|rm <ssh-alias> | usage | factory | serve [--remote] | remote | mcp | --version]",
+    );
     process.exit(2);
 }

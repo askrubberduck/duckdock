@@ -24,7 +24,13 @@ const cache = new Map<string, SlashCommand[]>(); // by host/session or host/agen
 // src: a chat's own commands (session.commands), or a new chat's (agent.commands: the new-chat composer, before
 // there is a session). duckdock's own act on a chat, so only a chat lists them.
 type SlashSrc = { session: string } | { agent: AgentKind; project?: string };
-export function useSlash(call: Client["call"], host: string | undefined, src: SlashSrc | undefined, text: string, setText: (s: string) => void) {
+export function useSlash(
+  call: Client["call"],
+  host: string | undefined,
+  src: SlashSrc | undefined,
+  text: string,
+  setText: (s: string) => void,
+) {
   const key = host && src ? `${host}/${"session" in src ? src.session : `${src.agent}/${src.project ?? ""}`}` : "";
   const typing = !!key && /^\/\S*$/.test(text);
   const [cmds, setCmds] = useState<SlashCommand[]>([]);
@@ -37,22 +43,30 @@ export function useSlash(call: Client["call"], host: string | undefined, src: Sl
     let live = true;
     setCmds(cache.get(key) ?? []);
     setErr("");
-    const asked = "session" in src!
-      ? call(host!, "session.commands", { session: src.session }).then((r) => r.commands)
-      : call(host!, "agent.commands", { agent: src!.agent, ...(src!.project && { project: src!.project }) }).then((r) => (r.error ? Promise.reject(new Error(r.error)) : r.commands));
-    asked.then((cs) => (cache.set(key, cs), live && setCmds(cs)), (e) => live && setErr(String(e?.message ?? e).slice(0, 80)));
+    const asked =
+      "session" in src!
+        ? call(host!, "session.commands", { session: src.session }).then((r) => r.commands)
+        : call(host!, "agent.commands", { agent: src!.agent, ...(src!.project && { project: src!.project }) }).then(
+            (r) => (r.error ? Promise.reject(new Error(r.error)) : r.commands),
+          );
+    asked.then(
+      (cs) => (cache.set(key, cs), live && setCmds(cs)),
+      (e) => live && setErr(String(e?.message ?? e).slice(0, 80)),
+    );
     return () => void (live = false);
   }, [key, typing]);
   useEffect(() => setIdx(0), [text]);
 
-  const list = (typing && shut !== text && slashMatches([...(src && "session" in src ? builtins() : []), ...cmds], text)) || [];
+  const list =
+    (typing && shut !== text && slashMatches([...(src && "session" in src ? builtins() : []), ...cmds], text)) || [];
   const pick = (c: SlashCommand) => setText(`/${c.name} `);
   // true: the key was the popup's.
   const onKey = (e: KeyboardEvent) => {
     if (!list.length || imeKey(e.nativeEvent)) return false;
     const k = e.key;
     if (k === "Enter" && list.some((c) => `/${c.name}` === text)) return false; // complete already: main.tsx sends it
-    if (k === "ArrowDown" || k === "ArrowUp") setIdx((i) => (i + (k === "ArrowDown" ? 1 : list.length - 1)) % list.length);
+    if (k === "ArrowDown" || k === "ArrowUp")
+      setIdx((i) => (i + (k === "ArrowDown" ? 1 : list.length - 1)) % list.length);
     else if (k === "Tab" || (k === "Enter" && !e.shiftKey)) pick(list[Math.min(idx, list.length - 1)]!);
     else if (k === "Escape") setShut(text);
     else return false;
@@ -61,12 +75,30 @@ export function useSlash(call: Client["call"], host: string | undefined, src: Sl
     return true;
   };
   const popup = list.length > 0 && (
-    <Popover side="up" stretch focus={false} anchor={(el) => el.parentElement!.getBoundingClientRect()} close={() => setShut(text)} className="menu slash" role="listbox">
+    <Popover
+      side="up"
+      stretch
+      focus={false}
+      anchor={(el) => el.parentElement!.getBoundingClientRect()}
+      close={() => setShut(text)}
+      className="menu slash"
+      role="listbox"
+    >
       {list.map((c, i) => (
-        <div key={c.name} role="option" aria-selected={i === idx} className={`mi${i === idx ? " on" : ""}`}
+        <div
+          key={c.name}
+          role="option"
+          aria-selected={i === idx}
+          className={`mi${i === idx ? " on" : ""}`}
           ref={(el) => void (i === idx && el?.scrollIntoView({ block: "nearest" }))}
-          onMouseDown={(e) => e.preventDefault()} onMouseEnter={() => setIdx(i)} onClick={() => pick(c)}>
-          <span className="mono">/{c.name}{c.argumentHint && <span className="dim"> {c.argumentHint}</span>}</span>
+          onMouseDown={(e) => e.preventDefault()}
+          onMouseEnter={() => setIdx(i)}
+          onClick={() => pick(c)}
+        >
+          <span className="mono">
+            /{c.name}
+            {c.argumentHint && <span className="dim"> {c.argumentHint}</span>}
+          </span>
           <span className="mi-label dim">{c.description}</span>
         </div>
       ))}

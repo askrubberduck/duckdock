@@ -2,7 +2,16 @@
 // inspected, then accepted or rejected by the human; never a PR. Scripted agents (held: the test ends each turn), a
 // fake gh, Linear's HTTP as recorded.
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
-import { AGENT_METHODS, originKey, type AdapterFactory, type FactoryItem, type FactoryMetrics, type Session, type Workspace, type WorkspaceStatus } from "../protocol.ts";
+import {
+  AGENT_METHODS,
+  originKey,
+  type AdapterFactory,
+  type FactoryItem,
+  type FactoryMetrics,
+  type Session,
+  type Workspace,
+  type WorkspaceStatus,
+} from "../protocol.ts";
 import { acceptanceOf } from "../tickets.ts";
 import { criteriaOf } from "./factory.ts";
 import { openDb } from "./db.ts";
@@ -11,40 +20,74 @@ import { agent, cleanup, client, fakeGh, line, start, tracker, until } from "./h
 afterEach(cleanup);
 const { ghCalls, ghReset } = fakeGh();
 
-let calls: any[] = [], commentFails = false;
+let calls: any[] = [],
+  commentFails = false;
 const real = globalThis.fetch;
 beforeAll(() => {
   globalThis.fetch = (async (url: string, init?: RequestInit) => {
     if (!url.includes("linear.app")) return real(url, init);
-    const body = JSON.parse(String(init!.body)), q: string = body.query;
+    const body = JSON.parse(String(init!.body)),
+      q: string = body.query;
     calls.push(body);
-    return Response.json({ data: q.includes("commentCreate") ? { commentCreate: { success: !commentFails } } : q.includes("issueUpdate") ? { issueUpdate: { success: true } }
-      : { issue: { id: "uuid-1", team: { states: { nodes: [{ id: "st-progress", name: "In Progress", type: "started", position: 1 }, { id: "st-done", name: "Done", type: "completed", position: 2 }] } } } } });
+    return Response.json({
+      data: q.includes("commentCreate")
+        ? { commentCreate: { success: !commentFails } }
+        : q.includes("issueUpdate")
+          ? { issueUpdate: { success: true } }
+          : {
+              issue: {
+                id: "uuid-1",
+                team: {
+                  states: {
+                    nodes: [
+                      { id: "st-progress", name: "In Progress", type: "started", position: 1 },
+                      { id: "st-done", name: "Done", type: "completed", position: 2 },
+                    ],
+                  },
+                },
+              },
+            },
+    });
   }) as typeof fetch;
 });
 afterAll(() => void (globalThis.fetch = real));
 afterEach(() => void ((calls = []), (commentFails = false)));
 
 // The document's comment on the ticket, not the status's (factory.ts status).
-const isDocComment = (x: any) => x.query.includes("commentCreate") && x.variables.input.body.includes("'s result, accepted");
+const isDocComment = (x: any) =>
+  x.query.includes("commentCreate") && x.variables.input.body.includes("'s result, accepted");
 const DOC = "# Findings\n\nThe session lookup runs twice per request.";
 const ids = (prompt: string) => [...prompt.matchAll(/^- (c\d+): /gm)].map((m) => m[1]!);
 
 // ENG-1 of kind on the line, working, its builder's token in hand; envs: each agent start's MCP env.
 async function doc(factory: object = {}, kind = "research") {
   const envs: Record<string, string>[] = [];
-  const l = await line("held", factory, undefined, (f): AdapterFactory => async (o) => (envs.push(o.mcp?.env ?? {}), f(o)));
+  const l = await line(
+    "held",
+    factory,
+    undefined,
+    (f): AdapterFactory =>
+      async (o) => (envs.push(o.mcp?.env ?? {}), f(o)),
+  );
   await l.enqueue("ENG-1", "x", { title: "why are logins slow?", kind });
   await l.reach("ENG-1", "working");
   const token = await until(() => l.a.tokens[0] ?? null, 10_000, "the builder's agent");
   const turn = (n: number) => until(() => l.a.emits[n] ?? null, 10_000, `turn ${n + 1}`);
   const end = async (n: number, costUsd = 0.5) => (await turn(n))({ type: "turn_complete", costUsd });
   const hand = (text: string, t = token) => l.c.call("factory.result", { token: t, text });
-  const accept = (verdict: string, note?: string) => l.c.call<FactoryItem>("factory.accept", { project: l.p.id, key: "ENG-1", verdict, ...(note && { note }) });
+  const accept = (verdict: string, note?: string) =>
+    l.c.call<FactoryItem>("factory.accept", { project: l.p.id, key: "ENG-1", verdict, ...(note && { note }) });
   // The inspector's verdict on its round-th brief (one inspector chat, kept across rounds), its turn then ended.
   const judge = async (round: number, pass = true) => {
-    const i = await until(() => ((l.a.insp[0]?.sends.length ?? 0) >= round ? l.a.insp[0]! : null), 10_000, `inspection ${round}`);
-    await l.c.call("factory.verdict", { token: i.token, criteria: ids(i.sends[round - 1]!).map((id) => ({ id, pass: pass || id !== "c1", evidence: "read it" })) });
+    const i = await until(
+      () => ((l.a.insp[0]?.sends.length ?? 0) >= round ? l.a.insp[0]! : null),
+      10_000,
+      `inspection ${round}`,
+    );
+    await l.c.call("factory.verdict", {
+      token: i.token,
+      criteria: ids(i.sends[round - 1]!).map((id) => ({ id, pass: pass || id !== "c1", evidence: "read it" })),
+    });
     i.emits.at(-1)!({ type: "turn_complete" });
     return i;
   };
@@ -52,7 +95,9 @@ async function doc(factory: object = {}, kind = "research") {
   const mapped = async (map: object | null = { tracker: "linear", team: "ENG" }) => {
     await l.c.call("project.setTrust", { project: l.p.id, mode: "trusted" });
     await l.c.call("secret.set", { name: "DUCKDOCK_LINEAR_KEY", value: "lin_api_x" });
-    await l.c.call("tracker.sync", { trackers: { linear: {}, ...(map && { repos: { [originKey(l.p.origin!)!]: map } }) } });
+    await l.c.call("tracker.sync", {
+      trackers: { linear: {}, ...(map && { repos: { [originKey(l.p.origin!)!]: map } }) },
+    });
   };
   return { ...l, envs, token, turn, end, hand, accept, judge, mapped };
 }
@@ -68,7 +113,10 @@ test("1: a research item's factory_result is inspected and delivered (no PR, no 
   expect(i.sends[0]).toContain(DOC);
   expect(i.sends[0]).toContain("its conclusions rest on sources or data, not on assumptions");
   expect(i.sends[0]).not.toContain("git diff");
-  await c.call("factory.verdict", { token: i.token, criteria: ids(i.sends[0]!).map((id) => ({ id, pass: true, evidence: "read it" })) });
+  await c.call("factory.verdict", {
+    token: i.token,
+    criteria: ids(i.sends[0]!).map((id) => ({ id, pass: true, evidence: "read it" })),
+  });
   i.emits.at(-1)!({ type: "turn_complete" });
   const d = await reach("ENG-1", "delivered");
   expect([d.kind, d.result]).toEqual(["research", DOC]);
@@ -82,10 +130,26 @@ test("1: a research item's factory_result is inspected and delivered (no PR, no 
   expect([after.state, after.result]).toEqual(["delivered", DOC]);
   // the work is done: it holds no wip place (wip 1), ENG-2 starts beside it
   await c2.call("factory.enqueue", { project: p.id, key: "ENG-2" });
-  await until(async () => (await c2.call<{ items: FactoryItem[] }>("factory.list", {})).items.find((x) => x.key === "ENG-2")?.state === "working" || null, 10_000, "ENG-2 working");
-  expect(await c2.call<FactoryItem>("factory.accept", { project: p.id, key: "eng-1", verdict: "accept" })).toMatchObject({ state: "accepted", result: DOC, reason: "by the human" });
+  await until(
+    async () =>
+      (await c2.call<{ items: FactoryItem[] }>("factory.list", {})).items.find((x) => x.key === "ENG-2")?.state ===
+        "working" || null,
+    10_000,
+    "ENG-2 working",
+  );
+  expect(
+    await c2.call<FactoryItem>("factory.accept", { project: p.id, key: "eng-1", verdict: "accept" }),
+  ).toMatchObject({ state: "accepted", result: DOC, reason: "by the human" });
   const { log } = await c2.call<{ log: { key: string; to: string }[] }>("factory.list", {});
-  expect(log.filter((l) => l.key === "ENG-1").map((l) => l.to)).toEqual(["proposed", "queued", "working", "claimed", "inspecting", "delivered", "accepted"]);
+  expect(log.filter((l) => l.key === "ENG-1").map((l) => l.to)).toEqual([
+    "proposed",
+    "queued",
+    "working",
+    "claimed",
+    "inspecting",
+    "delivered",
+    "accepted",
+  ]);
   expect(ghCalls().filter((l) => l.startsWith("pr "))).toEqual([]);
   const [m] = await c2.call<FactoryMetrics[]>("factory.metrics", { project: p.id });
   expect(m!.kinds).toEqual([{ kind: "research", accepted: 1, rejected: 0, escaped: 0, usdPerAccepted: 0.5 }]);
@@ -113,7 +177,9 @@ test("3: factory_result is refused to a chat off the line, the inspector, an ite
   const w = await c.call<Workspace>("workspace.create", { project: p.id, mode: "worktree", name: "side" });
   const side = await c.call<Session>("session.create", { workspace: w.id, agent: "claude", permission: "bypass" });
   await c.call("session.send", { session: side.id, text: "hi" });
-  await expect(hand(DOC, await until(() => a.tokens[2] ?? null, 10_000, "the side chat"))).rejects.toThrow("this chat builds no item now");
+  await expect(hand(DOC, await until(() => a.tokens[2] ?? null, 10_000, "the side chat"))).rejects.toThrow(
+    "this chat builds no item now",
+  );
   await hand(DOC);
   await end(0);
   await reach("ENG-1", "inspecting");
@@ -123,10 +189,21 @@ test("3: factory_result is refused to a chat off the line, the inspector, an ite
   expect((await item("ENG-1")).result).toBe(DOC);
   // the tool: listed in a document kind's builder chat alone
   const env = (t: string) => envs.find((e) => e.DUCKDOCK_MCP_TOKEN === t)!;
-  expect([env(token).DUCKDOCK_MCP_DOC, env(code).DUCKDOCK_MCP_DOC, env(i).DUCKDOCK_MCP_DOC]).toEqual(["1", undefined, undefined]);
+  expect([env(token).DUCKDOCK_MCP_DOC, env(code).DUCKDOCK_MCP_DOC, env(i).DUCKDOCK_MCP_DOC]).toEqual([
+    "1",
+    undefined,
+    undefined,
+  ]);
   const { listed } = await import("../mcp.ts");
-  const names = (...f: boolean[]) => listed(true, true, ...f).filter((t) => t.name.startsWith("factory")).map((t) => t.name);
-  expect([names(false, true, true), names(false, true), names(true, false, true)]).toEqual([["factory_propose", "factory_ask", "factory_dispute", "factory_result"], ["factory_propose", "factory_ask", "factory_dispute"], ["factory_verdict"]]);
+  const names = (...f: boolean[]) =>
+    listed(true, true, ...f)
+      .filter((t) => t.name.startsWith("factory"))
+      .map((t) => t.name);
+  expect([names(false, true, true), names(false, true), names(true, false, true)]).toEqual([
+    ["factory_propose", "factory_ask", "factory_dispute", "factory_result"],
+    ["factory_propose", "factory_ask", "factory_dispute"],
+    ["factory_verdict"],
+  ]);
   expect(AGENT_METHODS).toContain("factory.result");
 }, 30_000);
 
@@ -136,19 +213,37 @@ test("4: reject sends it back to the same chat with the note, as an attempt; pas
   await end(0);
   await judge(1);
   const d = await reach("ENG-1", "delivered");
-  await expect(c.call("factory.accept", { project: p.id, key: "ENG-1", verdict: "maybe" })).rejects.toThrow('verdict must be "accept", "reject" or "seen"');
+  await expect(c.call("factory.accept", { project: p.id, key: "ENG-1", verdict: "maybe" })).rejects.toThrow(
+    'verdict must be "accept", "reject" or "seen"',
+  );
   const r = await accept("reject", "cite the profile");
-  expect(r).toMatchObject({ state: "working", attempts: 1, turns: d.turns, costUsd: d.costUsd, session: d.session, reason: "rejected: cite the profile", result: null });
+  expect(r).toMatchObject({
+    state: "working",
+    attempts: 1,
+    turns: d.turns,
+    costUsd: d.costUsd,
+    session: d.session,
+    reason: "rejected: cite the profile",
+    result: null,
+  });
   await until(() => (a.sends.length > 1 ? true : null), 10_000, "the note");
   expect(a.sends[1]).toContain("your document was not accepted: cite the profile");
   expect(await c.call<Session[]>("session.list")).toHaveLength(2); // the same builder chat, and its inspector
   await end(1); // no new document: the stint's old one is not judged again
-  await until(async () => ((await item("ENG-1")).reason === "retry: no result document" ? true : null), 10_000, "the defect");
+  await until(
+    async () => ((await item("ENG-1")).reason === "retry: no result document" ? true : null),
+    10_000,
+    "the defect",
+  );
   await hand(`${DOC}\n\nProfile: p95 840 ms.`);
   await end(2);
   await judge(2);
   await reach("ENG-1", "delivered");
-  expect(await accept("reject")).toMatchObject({ state: "waiting-human", reason: "rejected by the human", attempts: 2 });
+  expect(await accept("reject")).toMatchObject({
+    state: "waiting-human",
+    reason: "rejected by the human",
+    attempts: 2,
+  });
   expect(a.sends).toHaveLength(3);
   const [m] = await c.call<FactoryMetrics[]>("factory.metrics", { project: p.id });
   expect(m!.kinds).toEqual([{ kind: "research", accepted: 0, rejected: 2, escaped: 0, usdPerAccepted: null }]);
@@ -159,10 +254,20 @@ test("5: the gate's research verdict queues a research item from the proposal an
   await l.enqueue("ENG-1", "x", { title: "fix it" });
   await l.reach("ENG-1", "working");
   const token = await until(() => l.a.tokens[0] ?? null, 10_000, "the builder's agent");
-  await expect(l.c.call("factory.propose", { token, title: "x", prompt: "y", kind: "essay" })).rejects.toThrow("factory_propose: kind must be one of code, research");
-  await l.c.call("factory.propose", { token, title: "Split the store", prompt: "do it\n\n## Acceptance criteria\n- the router no longer reads cookies", kind: "plan" });
-  const gate = (key: string, verdict: string, o: object = {}) => l.c.call<FactoryItem>("factory.gate", { project: l.p.id, key, verdict, ...o });
-  await expect(gate("FP-1", "research", { kind: "code" })).rejects.toThrow("kind goes with go, clarify or defer, not research");
+  await expect(l.c.call("factory.propose", { token, title: "x", prompt: "y", kind: "essay" })).rejects.toThrow(
+    "factory_propose: kind must be one of code, research",
+  );
+  await l.c.call("factory.propose", {
+    token,
+    title: "Split the store",
+    prompt: "do it\n\n## Acceptance criteria\n- the router no longer reads cookies",
+    kind: "plan",
+  });
+  const gate = (key: string, verdict: string, o: object = {}) =>
+    l.c.call<FactoryItem>("factory.gate", { project: l.p.id, key, verdict, ...o });
+  await expect(gate("FP-1", "research", { kind: "code" })).rejects.toThrow(
+    "kind goes with go, clarify or defer, not research",
+  );
   expect(await gate("FP-1", "research")).toMatchObject({ state: "deferred", reason: "after FP-2", kind: "plan" });
   const r = await l.item("FP-2");
   expect(r).toMatchObject({ state: "queued", kind: "research", spawnedFrom: "FP-1", source: "human" });
@@ -170,20 +275,30 @@ test("5: the gate's research verdict queues a research item from the proposal an
   expect(r.prompt).toContain("> Split the store\n> \n> do it"); // the task, quoted: context
   // its own criteria, not the task's
   expect(criteriaOf(acceptanceOf(r.prompt), "research").map((x) => x.text)).toEqual([
-    "the questions the task leaves open are named and each answered, or marked as unknown with what would answer it", "the options for doing it are compared, each with its cost and its risk",
-    "one option is recommended, with why", "its conclusions rest on sources or data, not on assumptions", "it answers the task's question, and nothing outside the task"]);
-  expect((await l.list()).log.filter((x) => x.key === "FP-2").map((x) => `${x.from} ${x.to} ${x.reason}`)).toEqual(["null queued research for FP-1"]);
+    "the questions the task leaves open are named and each answered, or marked as unknown with what would answer it",
+    "the options for doing it are compared, each with its cost and its risk",
+    "one option is recommended, with why",
+    "its conclusions rest on sources or data, not on assumptions",
+    "it answers the task's question, and nothing outside the task",
+  ]);
+  expect((await l.list()).log.filter((x) => x.key === "FP-2").map((x) => `${x.from} ${x.to} ${x.reason}`)).toEqual([
+    "null queued research for FP-1",
+  ]);
   expect(await gate("FP-1", "go", { kind: "code" })).toMatchObject({ state: "queued", kind: "code" }); // the human sets the kind
 }, 30_000);
 
 test("6: a code item is as before: kind code, no document, a PR; accept is the human's and only for a delivered item", async () => {
   ghReset();
   const { c, p, a, reach, enqueue } = await line("commit");
-  expect((await enqueue("ENG-1", "x", { kind: "essay" })).reason).toStartWith("not ready: kind: ENG-1's Kind must be one of"); // its ticket's Kind line
+  expect((await enqueue("ENG-1", "x", { kind: "essay" })).reason).toStartWith(
+    "not ready: kind: ENG-1's Kind must be one of",
+  ); // its ticket's Kind line
   await enqueue("ENG-1", "x", { title: "fix it" });
   expect(await reach("ENG-1", "pr")).toMatchObject({ kind: "code", result: null });
   expect(a.sends[0]).toContain("Commit your work");
-  await expect(c.call("factory.accept", { project: p.id, key: "ENG-1", verdict: "accept" })).rejects.toThrow("ENG-1 is pr; only a delivered item is accepted or rejected");
+  await expect(c.call("factory.accept", { project: p.id, key: "ENG-1", verdict: "accept" })).rejects.toThrow(
+    "ENG-1 is pr; only a delivered item is accepted or rejected",
+  );
   expect(AGENT_METHODS).not.toContain("factory.accept");
 }, 20_000);
 
@@ -206,8 +321,13 @@ test("accept with the repo's tracker: the document as a comment, then done; trac
       expect(calls).toEqual([]);
       continue;
     }
-    await until(() => (calls.some((x) => x.variables?.input?.stateId === "st-done") ? true : null), 10_000, "the done move");
-    const i = calls.findIndex(isDocComment), done = calls.findIndex((x) => x.variables?.input?.stateId === "st-done");
+    await until(
+      () => (calls.some((x) => x.variables?.input?.stateId === "st-done") ? true : null),
+      10_000,
+      "the done move",
+    );
+    const i = calls.findIndex(isDocComment),
+      done = calls.findIndex((x) => x.variables?.input?.stateId === "st-done");
     expect(calls[i].variables.input.body).toBe(`duckdock factory: ENG-1's result, accepted (good)\n\n${DOC}`);
     expect(i).toBeLessThan(done);
     await cleanup();
@@ -260,7 +380,9 @@ test("the document is the one doc names: a row written after it (a crash between
   await hand("first");
   await hand(DOC); // replaces it
   const db = openDb(home);
-  db.raw.run("INSERT INTO factory_results (project, key, run, round, text, ts) SELECT project, key, run, round, 'orphan', ts FROM factory_results LIMIT 1");
+  db.raw.run(
+    "INSERT INTO factory_results (project, key, run, round, text, ts) SELECT project, key, run, round, 'orphan', ts FROM factory_results LIMIT 1",
+  );
   await end(0);
   const i = await judge(1);
   expect(i.sends[0]).toContain(DOC);
@@ -280,14 +402,22 @@ test("the comment is capped whole (header, note, document); a failed comment lea
     calls = [];
     await accept("accept", "n".repeat(100));
     if (!fails) {
-      await until(() => (calls.some((x) => x.variables?.input?.stateId === "st-done") ? true : null), 10_000, "the done move");
+      await until(
+        () => (calls.some((x) => x.variables?.input?.stateId === "st-done") ? true : null),
+        10_000,
+        "the done move",
+      );
       const body: string = calls.find(isDocComment).variables.input.body;
       expect(body.length).toBeLessThanOrEqual(30_000);
       expect(body).toEndWith("(cut here: the whole document is on the line)");
       await cleanup();
       continue;
     }
-    await until(async () => ((await list()).log.some((l) => l.reason?.startsWith("tracker:")) ? true : null), 10_000, "the failure's note");
+    await until(
+      async () => ((await list()).log.some((l) => l.reason?.startsWith("tracker:")) ? true : null),
+      10_000,
+      "the failure's note",
+    );
     await Bun.sleep(300);
     expect(calls.some((x) => x.variables?.input?.stateId === "st-done")).toBe(false);
   }
@@ -331,7 +461,9 @@ test("reject drops the document and moves the item as one write: a failed move l
   await judge(1);
   await reach("ENG-1", "delivered");
   const db = openDb(home);
-  db.raw.run("CREATE TRIGGER no_move BEFORE UPDATE OF state ON factory_items WHEN NEW.state IS NOT OLD.state BEGIN SELECT RAISE(ABORT, 'disk full'); END");
+  db.raw.run(
+    "CREATE TRIGGER no_move BEFORE UPDATE OF state ON factory_items WHEN NEW.state IS NOT OLD.state BEGIN SELECT RAISE(ABORT, 'disk full'); END",
+  );
   await expect(accept("reject", "x")).rejects.toThrow("disk full");
   expect(await item("ENG-1")).toMatchObject({ state: "delivered", result: DOC });
   db.raw.run("DROP TRIGGER no_move");

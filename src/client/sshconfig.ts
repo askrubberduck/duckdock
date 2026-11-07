@@ -17,17 +17,34 @@ export const kv = (line: string) => {
   const m = s && !s.startsWith("#") ? KV.exec(s) : null;
   if (!m) return null;
   const v = m[2]!;
-  let q = false, at = v.length;
+  let q = false,
+    at = v.length;
   for (let i = 0; i < v.length && at === v.length; i++) {
     if (v[i] === '"') q = !q;
     else if (v[i] === "#" && !q && (i === 0 || /\s/.test(v[i - 1]!))) at = i;
   }
-  return { key: m[1]!.toLowerCase(), value: v.slice(0, at).trim().replace(/^"(.*)"$/, "$1"), comment: v.slice(at) };
+  return {
+    key: m[1]!.toLowerCase(),
+    value: v
+      .slice(0, at)
+      .trim()
+      .replace(/^"(.*)"$/, "$1"),
+    comment: v.slice(at),
+  };
 };
-export const extra = (raw: string, key: string) => raw.split("\n").map((l) => EXTRA.exec(l.trim())).find((m) => m?.[1] === key)?.[2]!.trim() || undefined;
+export const extra = (raw: string, key: string) =>
+  raw
+    .split("\n")
+    .map((l) => EXTRA.exec(l.trim()))
+    .find((m) => m?.[1] === key)?.[2]!
+    .trim() || undefined;
 export const aliasOf = (raw: string) => raw.split("\n").map(kv).find(Boolean)?.value ?? "";
 
-export type BlockError = { line: number; code: "control" | "syntax" | "first" | "second" | "pattern" | "alias" | "match" | "value" | "bin"; key?: string };
+export type BlockError = {
+  line: number;
+  code: "control" | "syntax" | "first" | "second" | "pattern" | "alias" | "match" | "value" | "bin";
+  key?: string;
+};
 export const ERRORS: Record<BlockError["code"], string> = {
   control: "control characters are not allowed",
   syntax: "not a keyword and value",
@@ -43,7 +60,8 @@ export const ERRORS: Record<BlockError["code"], string> = {
 export function blockError(raw: string): BlockError | null {
   let host = false;
   for (const [i, l] of raw.split("\n").entries()) {
-    const line = i + 1, s = l.trim();
+    const line = i + 1,
+      s = l.trim();
     if (/\p{Cc}/u.test(l.replaceAll("\t", "").replace(/\r$/, ""))) return { line, code: "control" };
     if (!s) continue;
     if (!host && s.startsWith("#")) return { line, code: "first" }; // a file's comment there belongs to the block before
@@ -76,10 +94,14 @@ export function resolved(out: string) {
     if (i > 0) g.set(l.slice(0, i), [...(g.get(l.slice(0, i)) ?? []), l.slice(i + 1).trim()]);
   }
   const one = (k: string) => g.get(k)?.[0];
-  const jump = one("proxyjump"), ids = g.get("identityfile") ?? [];
+  const jump = one("proxyjump"),
+    ids = g.get("identityfile") ?? [];
   return {
-    user: one("user"), hostname: one("hostname"), port: Number(one("port") ?? 22),
-    identity: ids.length === 1 ? ids[0] : ids.find((f) => !/^~\/\.ssh\/id_\w+$/.test(f)), jump: jump && jump !== "none" ? jump : undefined,
+    user: one("user"),
+    hostname: one("hostname"),
+    port: Number(one("port") ?? 22),
+    identity: ids.length === 1 ? ids[0] : ids.find((f) => !/^~\/\.ssh\/id_\w+$/.test(f)),
+    jump: jump && jump !== "none" ? jump : undefined,
   };
 }
 export type Resolved = ReturnType<typeof resolved>;

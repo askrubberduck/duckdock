@@ -25,13 +25,24 @@ async function atPr() {
   // The inspector's verdict on its n-th prompt, then its turn's end.
   const verdict = async (n: number, fail: string[] = []) => {
     await until(() => (i.sends.length > n ? true : null), 10_000, `the inspector's prompt ${n + 1}`);
-    await l.c.call("factory.verdict", { token: i.token, criteria: ids(i.sends[0]!).map((id) => ({ id, pass: !fail.includes(id), evidence: `checked ${id}` })), notes: "" });
+    await l.c.call("factory.verdict", {
+      token: i.token,
+      criteria: ids(i.sends[0]!).map((id) => ({ id, pass: !fail.includes(id), evidence: `checked ${id}` })),
+      notes: "",
+    });
     i.emits.at(-1)!({ type: "turn_complete" });
   };
   await verdict(0);
   const first = (await l.reach("ENG-1", "pr")).sha!;
   // GitHub's PR: CI pending (M3) till green, so nothing merges before the test says.
-  const view = (head: string, green = false) => prIs({ state: "OPEN", headRefOid: head, isDraft: false, mergeable: "MERGEABLE", statusCheckRollup: green ? GREEN : [{ name: "ci", status: "IN_PROGRESS" }] });
+  const view = (head: string, green = false) =>
+    prIs({
+      state: "OPEN",
+      headRefOid: head,
+      isDraft: false,
+      mergeable: "MERGEABLE",
+      statusCheckRollup: green ? GREEN : [{ name: "ci", status: "IN_PROGRESS" }],
+    });
   view(first);
   // Another clone of origin on the PR's branch: someone else's push.
   const other = await temp();
@@ -46,7 +57,12 @@ async function atPr() {
     return (await git(other, ["rev-parse", "HEAD"])).trim();
   };
   const status = () => l.tk.asks.filter((x) => x.op === "comment").at(-1)?.args.text ?? "";
-  const inspectingAt = (sha: string) => until(async () => ((x) => (x.state === "inspecting" && x.sha === sha ? x : null))(await l.item("ENG-1")), 10_000, `inspecting at ${sha}`);
+  const inspectingAt = (sha: string) =>
+    until(
+      async () => ((x) => (x.state === "inspecting" && x.sha === sha ? x : null))(await l.item("ENG-1")),
+      10_000,
+      `inspecting at ${sha}`,
+    );
   const creates = () => ghCalls().filter((x) => x.startsWith("pr create"));
   const merges = () => [...new Set(ghCalls().filter((x) => x.startsWith("pr merge")))]; // the fake PR never merges: asked each poll
   const head = async () => (await git(i.cwd, ["rev-parse", "HEAD"])).trim();
@@ -59,7 +75,11 @@ test("a push on top of the inspected commit: inspected again on the new head, a 
   view(next);
   await inspectingAt(next);
   expect(await head()).toBe(next); // the worktree moved to the PR head, fast-forward
-  await until(() => (status().includes(`Inspecting: round 2 at ${next.slice(0, 12)}`) ? true : null), 10_000, "the status at the new head");
+  await until(
+    () => (status().includes(`Inspecting: round 2 at ${next.slice(0, 12)}`) ? true : null),
+    10_000,
+    "the status at the new head",
+  );
   expect(status()).not.toContain("M2");
   expect(merges()).toEqual([]); // nothing merged at the head inspected before
   await verdict(1);
@@ -80,9 +100,20 @@ test("a force-push: inspected on the rewritten head; a fail goes to the builder,
   expect(await head()).toBe(forced); // the old commit replaced
   await verdict(1, ["c1"]);
   await reach("ENG-1", "working");
-  const fix = (await until(async () => ((x) => (x.state === "inspecting" && x.sha !== forced ? x : null))(await item("ENG-1")), 10_000, "the fix inspected")).sha!;
+  const fix = (
+    await until(
+      async () => ((x) => (x.state === "inspecting" && x.sha !== forced ? x : null))(await item("ENG-1")),
+      10_000,
+      "the fix inspected",
+    )
+  ).sha!;
   expect(a.sends.length).toBe(2); // the builder told what failed, its fix committed on the forced head
-  expect((await git(a.insp[0]!.cwd, ["merge-base", "--is-ancestor", forced, fix]).then(() => true, () => false))).toBe(true);
+  expect(
+    await git(a.insp[0]!.cwd, ["merge-base", "--is-ancestor", forced, fix]).then(
+      () => true,
+      () => false,
+    ),
+  ).toBe(true);
   view(fix, true); // the line's push of the fix: the PR head
   await verdict(2);
   await reach("ENG-1", "pr");
@@ -102,6 +133,8 @@ test("a worktree with local work the new head lacks is not moved: the item waits
   view(forced);
   await until(() => (status().includes(`M2 (the PR head is ${forced.slice(0, 12)}`) ? true : null), 10_000, "M2");
   await Bun.sleep(600); // several polls
-  expect((await list()).log.filter((l) => l.reason?.includes("not inspected")).map((l) => l.reason)).toEqual([expect.stringContaining("has commits the PR head lacks")]);
+  expect((await list()).log.filter((l) => l.reason?.includes("not inspected")).map((l) => l.reason)).toEqual([
+    expect.stringContaining("has commits the PR head lacks"),
+  ]);
   expect((await item("ENG-1")).state).toBe("pr");
 }, 40_000);

@@ -1,6 +1,16 @@
 // blob.read / blob.write: temp files a move relays through the client in chunks (see protocol.ts).
 import { randomBytes } from "node:crypto";
-import { appendFileSync, closeSync, existsSync, openSync, readdirSync, readSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  closeSync,
+  existsSync,
+  openSync,
+  readdirSync,
+  readSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { type BlobInfo, MAX_MOVE_BYTES, type Params, type Result } from "../protocol.ts";
 
@@ -31,7 +41,8 @@ export function createBlobs(tmp: string) {
         if (statSync(join(tmp, f)).mtimeMs < old) rmSync(join(tmp, f), { force: true });
       } catch {} // gone meanwhile
     }
-    if (readdirSync(tmp).filter((f) => f.startsWith("blob-")).length >= MAX_LIVE) throw new Error(`${MAX_LIVE} blobs pending already; finish or retry the moves under way`);
+    if (readdirSync(tmp).filter((f) => f.startsWith("blob-")).length >= MAX_LIVE)
+      throw new Error(`${MAX_LIVE} blobs pending already; finish or retry the moves under way`);
     const token = randomBytes(16).toString("hex");
     writeFileSync(path(token), "", { mode: 0o600 });
     return token;

@@ -31,13 +31,20 @@ test("worktree session: send, events, diff, second client, restart", async () =>
   const all = await c1.call<SessionEvent[]>("session.events", { session: s.id, since: 0 });
   expect(types(all)).toEqual(["user", "turn_start", "assistant_text", "tool_call", "tool_result", "turn_end"]);
   expect(all.map((e) => e.seq)).toEqual([1, 2, 3, 4, 5, 6]);
-  expect(all.at(-1)).toMatchObject({ type: "turn_end", turn: 1, costUsd: 0.01, diffstat: [{ path: "fake.txt", added: 1, removed: 0 }] });
+  expect(all.at(-1)).toMatchObject({
+    type: "turn_end",
+    turn: 1,
+    costUsd: 0.01,
+    diffstat: [{ path: "fake.txt", added: 1, removed: 0 }],
+  });
   expect(c1.events(s.id)).toEqual(all); // live notifications match the log
 
   const diff = await c1.call("workspace.diff", { id: s.workspace.id, sessionId: s.id });
   expect(diff.patch).toContain("+hello");
   expect(diff.stat).toEqual([{ path: "fake.txt", added: 1, removed: 0, revertable: false }]); // a branch view says what reverts (untracked: not)
-  expect((await c1.call("workspace.diff", { id: s.workspace.id, sessionId: s.id, turn: 1 })).stat).toEqual([{ path: "fake.txt", added: 1, removed: 0 }]);
+  expect((await c1.call("workspace.diff", { id: s.workspace.id, sessionId: s.id, turn: 1 })).stat).toEqual([
+    { path: "fake.txt", added: 1, removed: 0 },
+  ]);
 
   const c2 = await client(server.path);
   expect(await c2.call("session.events", { session: s.id, since: 6 })).toEqual([]);
@@ -57,7 +64,12 @@ test("worktree session: send, events, diff, second client, restart", async () =>
   server = await start(home);
   const c3 = await client(server.path);
   const after = (await c3.call<Session[]>("session.list"))[0]!;
-  expect(after).toMatchObject({ id: s.id, status: "idle", lastSeq: 12, agentSessionId: expect.stringMatching(/^fake-/) });
+  expect(after).toMatchObject({
+    id: s.id,
+    status: "idle",
+    lastSeq: 12,
+    agentSessionId: expect.stringMatching(/^fake-/),
+  });
   expect(await c3.call("session.events", { session: s.id, since: 0 })).toEqual([...all, ...fresh]);
   c3.close();
 });
@@ -110,13 +122,17 @@ test("folder workspace: branch is the one checked out in the project dir, refres
   const f = await c.call<Workspace>("workspace.create", { project: g.id, mode: "folder" });
   expect(f).toMatchObject({ mode: "folder", branch: "trunk" });
   const p = await c.call<Project>("project.add", { path: plain });
-  expect(await c.call<Workspace>("workspace.create", { project: p.id, mode: "folder" })).toMatchObject({ mode: "folder", branch: null });
+  expect(await c.call<Workspace>("workspace.create", { project: p.id, mode: "folder" })).toMatchObject({
+    mode: "folder",
+    branch: null,
+  });
 
   await git(src, ["switch", "-qc", "other"]);
   expect((await c.call<Workspace[]>("workspace.list", { project: g.id }))[0]!.branch).toBe("other");
   await git(src, ["switch", "-q", "trunk"]);
   expect((await c.call<WorkspaceStatus>("workspace.status", { id: f.id })).branch).toBe("trunk");
-  const branches = () => c.notes.filter((n) => n.method === "workspace" && n.params.id === f.id).map((n) => n.params.branch);
+  const branches = () =>
+    c.notes.filter((n) => n.method === "workspace" && n.params.id === f.id).map((n) => n.params.branch);
   await until(() => branches().length >= 3);
   expect(branches()).toEqual(["trunk", "other", "trunk"]); // create, list, status
   c.close();
@@ -129,10 +145,16 @@ test("a folder's status measures its branch from where it left the default one, 
   const server = await start(await temp());
   const c = await client(server.path);
   const folder = async (dir: string) =>
-    (await c.call<Workspace>("workspace.create", { project: (await c.call<Project>("project.add", { path: dir })).id, mode: "folder" })).id;
+    (
+      await c.call<Workspace>("workspace.create", {
+        project: (await c.call<Project>("project.add", { path: dir })).id,
+        mode: "folder",
+      })
+    ).id;
   const status = (id: string) => c.call<WorkspaceStatus>("workspace.status", { id });
   const f = await folder(src);
-  const commit = (m: string) => git(src, ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", m]);
+  const commit = (m: string) =>
+    git(src, ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", m]);
   await commit("on main");
   expect(await status(f)).toMatchObject({ branch: "main", baseBranch: null, baseSha: null, ahead: null, behind: null });
   const fork = (await git(src, ["rev-parse", "refs/heads/main"])).trim();
@@ -147,8 +169,19 @@ test("a folder's status measures its branch from where it left the default one, 
   const clone = await temp();
   await git(clone, ["clone", "-q", src, "."]);
   await git(clone, ["switch", "-qc", "main", "origin/main"]);
-  expect(await status(await folder(clone))).toMatchObject({ branch: "main", baseBranch: "feature", baseSha: fork, ahead: 0, behind: 1 });
-  expect(await status(await folder(await temp()))).toMatchObject({ branch: null, baseSha: null, ahead: null, dirty: null });
+  expect(await status(await folder(clone))).toMatchObject({
+    branch: "main",
+    baseBranch: "feature",
+    baseSha: fork,
+    ahead: 0,
+    behind: 1,
+  });
+  expect(await status(await folder(await temp()))).toMatchObject({
+    branch: null,
+    baseSha: null,
+    ahead: null,
+    dirty: null,
+  });
   c.close();
 });
 
@@ -156,13 +189,22 @@ test("a worktree's own base is live: its branch reset onto a newer main has no c
   const src = await repo();
   await git(src, ["branch", "-m", "main"]);
   const c = await client((await start(await temp())).path);
-  const w = await c.call<Workspace>("workspace.create", { project: (await c.call<Project>("project.add", { path: src })).id, mode: "worktree" });
-  for (const m of ["a", "b"]) await git(src, ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", m]);
+  const w = await c.call<Workspace>("workspace.create", {
+    project: (await c.call<Project>("project.add", { path: src })).id,
+    mode: "worktree",
+  });
+  for (const m of ["a", "b"])
+    await git(src, ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", m]);
   const main = (await git(src, ["rev-parse", "main"])).trim();
   await git(w.dir, ["reset", "-q", "--hard", "main"]);
   const d = await c.call("workspace.diff", { id: w.id });
   expect([d.stat, d.commits, d.at?.base]).toEqual([[], [], main]);
-  expect(await c.call<WorkspaceStatus>("workspace.status", { id: w.id })).toMatchObject({ baseBranch: "main", baseSha: main, ahead: 0, behind: 0 });
+  expect(await c.call<WorkspaceStatus>("workspace.status", { id: w.id })).toMatchObject({
+    baseBranch: "main",
+    baseSha: main,
+    ahead: 0,
+    behind: 0,
+  });
   c.close();
 });
 
@@ -171,13 +213,21 @@ test("a worktree cut from a local main with unpushed commits does not count them
   await git(src, ["branch", "-m", "main"]);
   const clone = await temp();
   await git(clone, ["clone", "-q", src, "."]);
-  for (const m of ["a", "b"]) await git(clone, ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", m]);
+  for (const m of ["a", "b"])
+    await git(clone, ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", m]);
   const c = await client((await start(await temp())).path);
-  const w = await c.call<Workspace>("workspace.create", { project: (await c.call<Project>("project.add", { path: clone })).id, mode: "worktree" });
+  const w = await c.call<Workspace>("workspace.create", {
+    project: (await c.call<Project>("project.add", { path: clone })).id,
+    mode: "worktree",
+  });
   expect(w.baseBranch).toBe("main");
   const d = await c.call("workspace.diff", { id: w.id });
   expect([d.stat, d.commits]).toEqual([[], []]);
-  expect(await c.call<WorkspaceStatus>("workspace.status", { id: w.id })).toMatchObject({ baseBranch: "main", ahead: 0, behind: 0 });
+  expect(await c.call<WorkspaceStatus>("workspace.status", { id: w.id })).toMatchObject({
+    baseBranch: "main",
+    ahead: 0,
+    behind: 0,
+  });
   c.close();
 });
 
@@ -192,7 +242,11 @@ test("folder outside git: works, checkpoints skipped", async () => {
   expect(types(es)).toEqual(["user", "turn_start", "assistant_text", "tool_call", "tool_result", "turn_end"]);
   expect(es.at(-1)).not.toHaveProperty("diffstat");
   expect(readFileSync(join(dir, "fake.txt"), "utf8")).toBe("plain\n");
-  expect(await c.call("workspace.diff", { id: s.workspace.id, sessionId: s.id })).toEqual({ patch: "", stat: [], commits: [] });
+  expect(await c.call("workspace.diff", { id: s.workspace.id, sessionId: s.id })).toEqual({
+    patch: "",
+    stat: [],
+    commits: [],
+  });
   c.close();
 });
 
@@ -211,15 +265,26 @@ test("approval flow; restart while waiting marks idle", async () => {
   await c.call("session.approve", { session: s.id, id: (req as any).id, decision: "allow" });
   await waitStatus(c, s.id, "idle");
   expect(types(c.events(s.id))).toEqual([
-    "user", "turn_start", "assistant_text", "tool_call", "approval_request", "approval_resolved", "tool_result", "turn_end",
+    "user",
+    "turn_start",
+    "assistant_text",
+    "tool_call",
+    "approval_request",
+    "approval_resolved",
+    "tool_result",
+    "turn_end",
   ]);
-  expect((await c.call("workspace.diff", { id: s.workspace.id, sessionId: s.id })).stat).toEqual([{ path: "fake.txt", added: 1, removed: 0, revertable: false }]); // untracked
+  expect((await c.call("workspace.diff", { id: s.workspace.id, sessionId: s.id })).stat).toEqual([
+    { path: "fake.txt", added: 1, removed: 0, revertable: false },
+  ]); // untracked
   // a folder shows what is not committed: once committed, nothing (not every commit since the chat began)
-  await git(dir, ["add", "fake.txt"]), await git(dir, ["commit", "-qm", "fake"]);
+  (await git(dir, ["add", "fake.txt"]), await git(dir, ["commit", "-qm", "fake"]));
   expect((await c.call("workspace.diff", { id: s.workspace.id, sessionId: s.id })).stat).toEqual([]);
   expect((await c.call("workspace.diff", { id: s.workspace.id })).stat).toEqual([]);
 
-  await expect(c.call("session.approve", { session: s.id, id: (req as any).id, decision: "allow" })).rejects.toThrow(/no pending approval/);
+  await expect(c.call("session.approve", { session: s.id, id: (req as any).id, decision: "allow" })).rejects.toThrow(
+    /no pending approval/,
+  );
   await c.call("session.send", { session: s.id, text: "two" });
   await waitStatus(c, s.id, "needs-approval");
   const req2 = c.events(s.id).findLast((e) => e.type === "approval_request")!;
@@ -230,7 +295,9 @@ test("approval flow; restart while waiting marks idle", async () => {
   expect((await c2.call<Session[]>("session.list"))[0]!.status).toBe("idle");
   const last = (await c2.call<SessionEvent[]>("session.events", { session: s.id, since: 0 })).at(-1);
   expect(last).toMatchObject({ type: "error", message: "hostd restarted" });
-  await expect(c2.call("session.approve", { session: s.id, id: (req2 as any).id, decision: "allow" })).rejects.toThrow(/no pending approval/);
+  await expect(c2.call("session.approve", { session: s.id, id: (req2 as any).id, decision: "allow" })).rejects.toThrow(
+    /no pending approval/,
+  );
   expect((await c2.call<SessionEvent[]>("session.events", { session: s.id, since: 0 })).at(-1)).toEqual(last);
   expect((await c2.call<Session[]>("session.list"))[0]!.status).toBe("idle");
   c2.close();
@@ -246,7 +313,9 @@ test("context: kept on the session across restarts; compact refused before conte
   await c.call("session.send", { session: s.id, text: "one" });
   await waitStatus(c, s.id, "needs-approval");
   await expect(c.call("session.compact", { session: s.id })).rejects.toThrow(/needs-approval; compact it when idle/);
-  const req = (await c.call<SessionEvent[]>("session.events", { session: s.id, since: 0 })).find((e) => e.type === "approval_request")!;
+  const req = (await c.call<SessionEvent[]>("session.events", { session: s.id, since: 0 })).find(
+    (e) => e.type === "approval_request",
+  )!;
   await c.call("session.approve", { session: s.id, id: (req as any).id, decision: "allow" });
   const idle = await waitStatus(c, s.id, "idle");
   expect(idle.context).toEqual({ used: 1000, window: 200_000, compactAt: 180_000 });
@@ -254,7 +323,11 @@ test("context: kept on the session across restarts; compact refused before conte
   await c.call("session.compact", { session: s.id });
   await waitStatus(c, s.id, "idle");
   const evs = await c.call<SessionEvent[]>("session.events", { session: s.id, since: 0 });
-  expect(evs.slice(-3).map((e) => [e.type, (e as any).text])).toEqual([["user", "/compact"], ["turn_start", undefined], ["turn_end", undefined]]);
+  expect(evs.slice(-3).map((e) => [e.type, (e as any).text])).toEqual([
+    ["user", "/compact"],
+    ["turn_start", undefined],
+    ["turn_end", undefined],
+  ]);
   expect((await c.call<Session[]>("session.list"))[0]!.context?.used).toBe(100);
 
   c.close();
@@ -262,7 +335,9 @@ test("context: kept on the session across restarts; compact refused before conte
   server = await start(home);
   const c2 = await client(server.path);
   expect((await c2.call<Session[]>("session.list"))[0]!.context?.used).toBe(100);
-  expect(await c2.call("session.commands", { session: s.id })).toEqual({ commands: [{ name: "fake", description: "a fake command" }] });
+  expect(await c2.call("session.commands", { session: s.id })).toEqual({
+    commands: [{ name: "fake", description: "a fake command" }],
+  });
   await c2.call("session.release", { session: s.id });
   await expect(c2.call("session.compact", { session: s.id })).rejects.toThrow(/released/);
   expect(await c2.call("session.commands", { session: s.id })).toEqual({ commands: [] });
@@ -275,7 +350,8 @@ test("every cut hostd makes leaves no part of a secret: tool output, thinking, e
   const c = await client(server.path);
   // and a second secret that is a piece of the first: replacing it changes the length inside the first
   const K = "Zq7w-0123456789-mnbvcxlkjh";
-  const leak = (x: string) => Array.from({ length: K.length - 5 }, (_, i) => K.slice(i, i + 6)).find((f) => x.includes(f)) ?? null;
+  const leak = (x: string) =>
+    Array.from({ length: K.length - 5 }, (_, i) => K.slice(i, i + 6)).find((f) => x.includes(f)) ?? null;
   const s = await chat(c, dir, "folder");
   // sent before K is a secret: stored as is, and the handoff below cuts its transcript entry (4000) inside K
   await c.call("session.send", { session: s.id, text: `${"x".repeat(3990)}${K} after` });
@@ -303,8 +379,12 @@ test("every cut hostd makes leaves no part of a secret: tool output, thinking, e
 
   const keep = shellLimits.keep;
   shellLimits.keep = 100;
-  try { // the kept 100 start 1 character into K
-    const { id } = await c.call<{ id: string }>("session.shell", { session: s.id, command: `printf '${K}%0${101 - K.length}d' 0` });
+  try {
+    // the kept 100 start 1 character into K
+    const { id } = await c.call<{ id: string }>("session.shell", {
+      session: s.id,
+      command: `printf '${K}%0${101 - K.length}d' 0`,
+    });
     for (let i = 0; i < 100 && !cut.shell; i++) {
       const end = (await events(s.id)).find((e) => e.type === "shell_end" && e.id === id) as any;
       if (end) cut.shell = end.output;
@@ -319,14 +399,17 @@ test("every cut hostd makes leaves no part of a secret: tool output, thinking, e
   cut.handoff = ((await events(h.id))[0] as any).text;
 
   expect(Object.keys(cut)).toEqual(["thinking", "toolOutput", "error", "taskTail", "shell", "handoff"]);
-  expect(Object.fromEntries(Object.entries(cut).map(([k, v]) => [k, leak(v)]))).toEqual(Object.fromEntries(Object.keys(cut).map((k) => [k, null])));
+  expect(Object.fromEntries(Object.entries(cut).map(([k, v]) => [k, leak(v)]))).toEqual(
+    Object.fromEntries(Object.keys(cut).map((k) => [k, null])),
+  );
   expect([cut.thinking!, cut.toolOutput!, cut.error!].every((x) => x.endsWith("${secret:K…"))).toBe(true); // cut after redaction, through the placeholder
   expect(cut.taskTail!.endsWith("yyy") && cut.shell!.endsWith("000")).toBe(true);
   c.close();
 });
 
 test("background tasks: an output path in duckdock's own home is refused, also through a link", async () => {
-  const dir = await temp(), home = await temp();
+  const dir = await temp(),
+    home = await temp();
   const server = await start(home);
   const c = await client(server.path);
   writeFileSync(join(home, "secrets.json"), '{"K":{"value":"short-secret"}}');
@@ -350,9 +433,16 @@ test("background tasks: listed on the session, output tail capped, stop by id on
   await expect(c.call("session.taskOutput", { session: s.id, task: "bg1" })).rejects.toThrow(/no task bg1/);
   await c.call("session.send", { session: s.id, text: `!bg ${out}` });
   await waitStatus(c, s.id, "idle");
-  expect((await c.call<Session[]>("session.list"))[0]!.tasks).toEqual([{ id: "bg1", kind: "bash", description: "fake bg", status: "running", startedAt: 1 }]);
+  expect((await c.call<Session[]>("session.list"))[0]!.tasks).toEqual([
+    { id: "bg1", kind: "bash", description: "fake bg", status: "running", startedAt: 1 },
+  ]);
   const r = await c.call<{ text: string; truncated: boolean }>("session.taskOutput", { session: s.id, task: "bg1" });
-  expect([Buffer.byteLength(r.text), r.truncated, r.text.endsWith("tail\n"), r.text.startsWith("yyy")]).toEqual([(16 << 10) - 1, true, true, true]);
+  expect([Buffer.byteLength(r.text), r.truncated, r.text.endsWith("tail\n"), r.text.startsWith("yyy")]).toEqual([
+    (16 << 10) - 1,
+    true,
+    true,
+    true,
+  ]);
   await expect(c.call("session.taskOutput", { session: s.id, task: out })).rejects.toThrow(/no task/); // never a path
   await expect(c.call("session.stopTask", { session: s.id, task: "nope" })).rejects.toThrow(/no running task/);
   await c.call("session.stopTask", { session: s.id, task: "bg1" });
@@ -364,7 +454,10 @@ test("background tasks: listed on the session, output tail capped, stop by id on
   expect((await c.call<Session[]>("session.list"))[0]!.tasks?.find((x) => x.id === "bg2")?.status).toBe("running");
   await c.call("session.send", { session: s.id, text: "!exit" });
   await waitStatus(c, s.id, "error");
-  expect((await c.call<Session[]>("session.list"))[0]!.tasks?.find((x) => x.id === "bg2")).toMatchObject({ status: "stopped", endedAt: expect.any(Number) });
+  expect((await c.call<Session[]>("session.list"))[0]!.tasks?.find((x) => x.id === "bg2")).toMatchObject({
+    status: "stopped",
+    endedAt: expect.any(Number),
+  });
   c.close();
 });
 
@@ -382,9 +475,14 @@ test("background tasks: an agent's output reads as its chat", async () => {
   await c.call("session.send", { session: s.id, text: `!bgagent ${out}` });
   await waitStatus(c, s.id, "idle");
   const r = await c.call<{ text: string }>("session.taskOutput", { session: s.id, task: "bg1" });
-  expect(r.text.split("\n").slice(0, 4)).toEqual(["> Find why the app freezes on open", "Looking at the render loop.", "[Bash] grep -rn useEffect src/app", "[Read] src/app/main.tsx"]);
+  expect(r.text.split("\n").slice(0, 4)).toEqual([
+    "> Find why the app freezes on open",
+    "Looking at the render loop.",
+    "[Bash] grep -rn useEffect src/app",
+    "[Read] src/app/main.tsx",
+  ]);
   expect(r.text).toContain("runs every render. ${secret:K}");
-  expect([r.text.includes(K), r.text.includes("{\""), r.text.includes("hook")]).toEqual([false, false, false]);
+  expect([r.text.includes(K), r.text.includes('{"'), r.text.includes("hook")]).toEqual([false, false, false]);
   c.close();
 });
 
@@ -395,11 +493,16 @@ test("release, reclaim, remove", async () => {
   const s = await chat(c, src, "worktree", { prompt: "x" });
   await waitStatus(c, s.id, "idle");
   const r = await c.call("session.release", { session: s.id });
-  expect(r).toEqual({ agentSessionId: expect.stringMatching(/^fake-/), dir: s.workspace.dir, exe: Bun.which("claude") ?? undefined });
+  expect(r).toEqual({
+    agentSessionId: expect.stringMatching(/^fake-/),
+    dir: s.workspace.dir,
+    exe: Bun.which("claude") ?? undefined,
+  });
   await expect(c.call("session.send", { session: s.id, text: "no" })).rejects.toThrow(/released/);
   await c.call("session.reclaim", { session: s.id });
   expect((await c.call<Session[]>("session.list"))[0]!.agentSessionId).toBe(r.agentSessionId);
-  const refs = () => git(src, ["for-each-ref", "--format=%(refname)", "refs/duckdock-checkpoints/", `refs/heads/duckdock/`]);
+  const refs = () =>
+    git(src, ["for-each-ref", "--format=%(refname)", "refs/duckdock-checkpoints/", `refs/heads/duckdock/`]);
   expect(await refs()).toContain(`refs/heads/duckdock/${s.workspace.name}`);
   expect(await refs()).toContain(`refs/duckdock-checkpoints/${s.id}-1-end`);
   await c.call("session.remove", { session: s.id });
@@ -418,9 +521,13 @@ test("remove folder session drops its checkpoints only", async () => {
   await waitStatus(c, s.id, "idle");
   await checkpoint(dir, "other-1-end", tmpdir());
   const branch = (await git(dir, ["branch", "--show-current"])).trim();
-  expect(await git(dir, ["for-each-ref", "--format=%(refname)", "refs/duckdock-checkpoints/"])).toContain(`${s.id}-1-end`);
+  expect(await git(dir, ["for-each-ref", "--format=%(refname)", "refs/duckdock-checkpoints/"])).toContain(
+    `${s.id}-1-end`,
+  );
   await c.call("session.remove", { session: s.id });
-  expect(await git(dir, ["for-each-ref", "--format=%(refname)", "refs/duckdock-checkpoints/"])).toBe("refs/duckdock-checkpoints/other-1-end\n");
+  expect(await git(dir, ["for-each-ref", "--format=%(refname)", "refs/duckdock-checkpoints/"])).toBe(
+    "refs/duckdock-checkpoints/other-1-end\n",
+  );
   expect((await git(dir, ["branch", "--show-current"])).trim()).toBe(branch);
   expect(readFileSync(join(dir, "fake.txt"), "utf8")).toBe("x\n");
   c.close();
@@ -434,7 +541,8 @@ test("checkpoint leaves HEAD, index and files alone; captures untracked; skips b
   writeFileSync(join(d, "new.txt"), "untracked\n");
   writeFileSync(join(d, ".gitignore"), "ignored.txt\n");
   writeFileSync(join(d, "ignored.txt"), "no\n");
-  const state = () => Promise.all([git(d, ["status", "--porcelain"]), git(d, ["rev-parse", "HEAD"]), git(d, ["diff", "--cached"])]);
+  const state = () =>
+    Promise.all([git(d, ["status", "--porcelain"]), git(d, ["rev-parse", "HEAD"]), git(d, ["diff", "--cached"])]);
   const before = await state();
 
   const commit = await checkpoint(d, "abcd-1-start", tmpdir());
@@ -489,9 +597,15 @@ test("projects: git and non-git add, idempotent add, folder workspace limit, rem
   await expect(c.call("workspace.create", { project: p.id, mode: "worktree" })).rejects.toThrow(/not a git repo/);
   const f = await c.call<Workspace>("workspace.create", { project: p.id, mode: "folder" });
   expect(f).toMatchObject({ projectId: p.id, dir: realpathSync(plain), mode: "folder", baseBranch: null });
-  await expect(c.call("workspace.create", { project: p.id, mode: "folder" })).rejects.toThrow(/already has a folder workspace/);
-  await expect(c.call("workspace.create", { project: g.id, mode: "worktree", branch: "--force" })).rejects.toThrow(/invalid branch/);
-  await expect(c.call("workspace.create", { project: g.id, mode: "worktree", branch: "a..b" })).rejects.toThrow(/invalid branch/);
+  await expect(c.call("workspace.create", { project: p.id, mode: "folder" })).rejects.toThrow(
+    /already has a folder workspace/,
+  );
+  await expect(c.call("workspace.create", { project: g.id, mode: "worktree", branch: "--force" })).rejects.toThrow(
+    /invalid branch/,
+  );
+  await expect(c.call("workspace.create", { project: g.id, mode: "worktree", branch: "a..b" })).rejects.toThrow(
+    /invalid branch/,
+  );
   const w1 = await c.call<Workspace>("workspace.create", { project: g.id, mode: "worktree", name: "feat" });
   expect(w1).toMatchObject({ name: "feat", branch: "duckdock/feat", mode: "worktree" });
   await c.call<Workspace>("workspace.create", { project: g.id, mode: "folder" });
@@ -505,7 +619,9 @@ test("projects: git and non-git add, idempotent add, folder workspace limit, rem
   expect(await git(src, ["branch", "--list", "duckdock/*"])).toBe("");
   expect((await c.call<Project[]>("project.list")).map((x) => x.id)).toEqual([p.id]);
   expect((await c.call<Workspace[]>("workspace.list")).map((x) => x.id)).toEqual([f.id]);
-  await until(() => ["project", "workspace", "workspaceRemoved", "projectRemoved"].every((m) => c.notes.some((n) => n.method === m)));
+  await until(() =>
+    ["project", "workspace", "workspaceRemoved", "projectRemoved"].every((m) => c.notes.some((n) => n.method === m)),
+  );
   c.close();
 });
 
@@ -525,12 +641,23 @@ test("fs.list: dirs only (symlinked ones too), git flag, ~, bounded; project.add
   try {
     const r = await c.call("fs.list", { path: d });
     expect(r).toEqual({
-      path: realpathSync(d), home: d, git: false, truncated: false,
-      dirs: [{ name: "r", git: true }, { name: "b", git: false }, { name: "l", git: false }, { name: "many", git: false }, { name: ".hid", git: false }],
+      path: realpathSync(d),
+      home: d,
+      git: false,
+      truncated: false,
+      dirs: [
+        { name: "r", git: true },
+        { name: "b", git: false },
+        { name: "l", git: false },
+        { name: "many", git: false },
+        { name: ".hid", git: false },
+      ],
     });
     mkdirSync(join(d, "Music", ".git"), { recursive: true }); // macOS would ask for consent to look inside
     symlinkSync(join(d, "r"), join(d, "lr")); // a link may lead into such a folder
-    const probed = (await c.call<{ dirs: { name: string; git: boolean }[] }>("fs.list", {})).dirs.filter((x) => x.git).map((x) => x.name);
+    const probed = (await c.call<{ dirs: { name: string; git: boolean }[] }>("fs.list", {})).dirs
+      .filter((x) => x.git)
+      .map((x) => x.name);
     expect(probed).toEqual(process.platform === "darwin" ? ["r"] : ["lr", "Music", "r"]);
     rmSync(join(d, "Music"), { recursive: true });
     rmSync(join(d, "lr"));
@@ -539,7 +666,12 @@ test("fs.list: dirs only (symlinked ones too), git flag, ~, bounded; project.add
     const t0 = performance.now();
     const many = await c.call("fs.list", { path: join(d, "many") });
     expect(performance.now() - t0).toBeLessThan(5000);
-    expect([many.dirs.length, many.truncated, many.dirs[0].name, many.dirs.at(-1).name]).toEqual([500, true, "d0000", "d0499"]);
+    expect([many.dirs.length, many.truncated, many.dirs[0].name, many.dirs.at(-1).name]).toEqual([
+      500,
+      true,
+      "d0000",
+      "d0499",
+    ]);
     await expect(c.call("fs.list", { path: "rel/x" })).rejects.toThrow(/absolute/);
     await expect(c.call("fs.list", { path: join(d, "f.txt") })).rejects.toThrow(/not a directory/);
     await expect(c.call("fs.list", { path: join(d, "nope") })).rejects.toThrow(/no such directory/);
@@ -570,7 +702,11 @@ test("a dot-named repo (.github) adds and gets a visible worktree dir", async ()
 test("a chat's title is its prompt's first line, spaces collapsed", async () => {
   const server = await start(await temp());
   const c = await client(server.path);
-  const s = await chat(c, await temp(), "folder", { agent: "codex", permission: "ask", prompt: "\n  fix   the\tbuild \nthen the rest" });
+  const s = await chat(c, await temp(), "folder", {
+    agent: "codex",
+    permission: "ask",
+    prompt: "\n  fix   the\tbuild \nthen the rest",
+  });
   expect(s.title).toBe("fix the build");
   c.close();
 });
@@ -583,26 +719,44 @@ test("an untitled chat takes its first message's line, a default-named workspace
   expect(s.title).toBe(s.workspace.name);
   expect(s.workspace.label).toBeUndefined();
   const get = async (id: string) => (await c.call<Session[]>("session.list")).find((x) => x.id === id)!;
-  const send = async (id: string, text: string) => (await c.call("session.send", { session: id, text }), waitStatus(c, id, "idle"));
+  const send = async (id: string, text: string) => (
+    await c.call("session.send", { session: id, text }),
+    waitStatus(c, id, "idle")
+  );
   await send(s.id, "\n  fix the\tlogin redirect \nthen the rest");
   expect((await get(s.id)).title).toBe("fix the login redirect");
   expect((await get(s.id)).workspace.label).toBe("fix the login redirect");
-  expect(c.notes.some((n) => n.method === "session" && n.params.id === s.id && n.params.title === "fix the login redirect")).toBe(true);
-  expect(c.notes.some((n) => n.method === "workspace" && n.params.id === s.workspace.id && n.params.label === "fix the login redirect")).toBe(true);
+  expect(
+    c.notes.some((n) => n.method === "session" && n.params.id === s.id && n.params.title === "fix the login redirect"),
+  ).toBe(true);
+  expect(
+    c.notes.some(
+      (n) => n.method === "workspace" && n.params.id === s.workspace.id && n.params.label === "fix the login redirect",
+    ),
+  ).toBe(true);
   await send(s.id, "something else");
   expect((await get(s.id)).title).toBe("fix the login redirect");
 
   // A secret in the first message is redacted in the stored event and the title.
   await c.call("settings.setHost", { patch: { env: { GH: "${secret:GH_TOKEN}" } } });
   await c.call("secret.set", { name: "GH_TOKEN", value: "ghp_sekrit123" });
-  const sx = await c.call<Session>("session.create", { workspace: (await c.call<Workspace>("workspace.create", { project: s.workspace.projectId, mode: "worktree" })).id, agent: "claude", permission: "bypass" });
+  const sx = await c.call<Session>("session.create", {
+    workspace: (await c.call<Workspace>("workspace.create", { project: s.workspace.projectId, mode: "worktree" })).id,
+    agent: "claude",
+    permission: "bypass",
+  });
   await send(sx.id, "push with ghp_sekrit123 now");
   expect((await get(sx.id)).title).toBe("push with ${secret:GH_TOKEN} now");
-  expect((await c.call<SessionEvent[]>("session.events", { session: sx.id, since: 0 })).find((e) => e.type === "user")).toMatchObject({ text: "push with ${secret:GH_TOKEN} now" });
+  expect(
+    (await c.call<SessionEvent[]>("session.events", { session: sx.id, since: 0 })).find((e) => e.type === "user"),
+  ).toMatchObject({ text: "push with ${secret:GH_TOKEN} now" });
   // Rotated while its agent runs: the agent still has the old value, which stays redacted; deleted: sends still go.
   await c.call("secret.set", { name: "GH_TOKEN", value: "ghp_rotated456" });
   await send(sx.id, "old ghp_sekrit123");
-  const texts = async () => (await c.call<SessionEvent[]>("session.events", { session: sx.id, since: 0 })).flatMap((e) => ("text" in e ? [e.text] : []));
+  const texts = async () =>
+    (await c.call<SessionEvent[]>("session.events", { session: sx.id, since: 0 })).flatMap((e) =>
+      "text" in e ? [e.text] : [],
+    );
   expect((await texts()).slice(-2)).toEqual(["old ${secret:GH_TOKEN}", "echo: old ${secret:GH_TOKEN}"]);
   await c.call("secret.delete", { name: "GH_TOKEN" });
   await send(sx.id, "still here");
@@ -610,31 +764,66 @@ test("an untitled chat takes its first message's line, a default-named workspace
   await c.call("secret.set", { name: "GH_TOKEN", value: "ghp_rotated456" }); // the chats below start agents
 
   // Renamed before its first message: kept. A second chat titles itself; the label stays the first's.
-  const s2 = await c.call<Session>("session.create", { workspace: s.workspace.id, agent: "claude", permission: "bypass" });
-  for (const title of ["", "   ", "x".repeat(101), 5]) await expect(c.call("session.rename", { session: s2.id, title })).rejects.toThrow("title must be 1 to 100 characters");
-  expect((await c.call<Session>("session.rename", { session: s2.id, title: "  Cookie \n flags " })).title).toBe("Cookie flags");
+  const s2 = await c.call<Session>("session.create", {
+    workspace: s.workspace.id,
+    agent: "claude",
+    permission: "bypass",
+  });
+  for (const title of ["", "   ", "x".repeat(101), 5])
+    await expect(c.call("session.rename", { session: s2.id, title })).rejects.toThrow(
+      "title must be 1 to 100 characters",
+    );
+  expect((await c.call<Session>("session.rename", { session: s2.id, title: "  Cookie \n flags " })).title).toBe(
+    "Cookie flags",
+  );
   await send(s2.id, "review the cookies");
   expect((await get(s2.id)).title).toBe("Cookie flags");
   expect((await get(s2.id)).workspace.label).toBe("fix the login redirect");
 
-  for (const label of ["", " ", "y".repeat(101), null]) await expect(c.call("workspace.rename", { id: s.workspace.id, label })).rejects.toThrow("label must be 1 to 100 characters");
+  for (const label of ["", " ", "y".repeat(101), null])
+    await expect(c.call("workspace.rename", { id: s.workspace.id, label })).rejects.toThrow(
+      "label must be 1 to 100 characters",
+    );
   const w = await c.call<Workspace>("workspace.rename", { id: s.workspace.id, label: " Login  work " });
   expect([w.label, w.name, w.branch]).toEqual(["Login work", s.workspace.name, s.workspace.branch]);
   expect((await get(s.id)).workspace.label).toBe("Login work");
-  await expect(c.call("project.rename", { id: s.workspace.projectId, name: " " })).rejects.toThrow("name must be 1 to 100 characters");
-  expect((await c.call<Project>("project.rename", { id: s.workspace.projectId, name: " My  repo " })).name).toBe("My repo");
+  await expect(c.call("project.rename", { id: s.workspace.projectId, name: " " })).rejects.toThrow(
+    "name must be 1 to 100 characters",
+  );
+  expect((await c.call<Project>("project.rename", { id: s.workspace.projectId, name: " My  repo " })).name).toBe(
+    "My repo",
+  );
   expect((await c.call<Project[]>("project.list")).find((x) => x.id === s.workspace.projectId)?.name).toBe("My repo");
 
   // A named workspace keeps no automatic label.
-  const named = await c.call<Workspace>("workspace.create", { project: s.workspace.projectId, mode: "worktree", name: "feature" });
-  const s3 = await c.call<Session>("session.create", { workspace: named.id, agent: "claude", permission: "bypass", prompt: "add the feature" });
+  const named = await c.call<Workspace>("workspace.create", {
+    project: s.workspace.projectId,
+    mode: "worktree",
+    name: "feature",
+  });
+  const s3 = await c.call<Session>("session.create", {
+    workspace: named.id,
+    agent: "claude",
+    permission: "bypass",
+    prompt: "add the feature",
+  });
   expect(s3.title).toBe("add the feature");
   expect((await get(s3.id)).workspace.label).toBeUndefined();
 
   // A label given with the workspace (a ticket's title): checked as workspace.rename's, before anything is made.
-  await expect(c.call("workspace.create", { project: s.workspace.projectId, mode: "worktree", label: " " })).rejects.toThrow("label must be 1 to 100 characters");
-  const ticket = await c.call<Workspace>("workspace.create", { project: s.workspace.projectId, mode: "worktree", name: "eng-7-login", label: " Fix  the login " });
-  expect([ticket.label, (await c.call<Workspace[]>("workspace.list", {})).find((x) => x.id === ticket.id)?.label]).toEqual(["Fix the login", "Fix the login"]);
+  await expect(
+    c.call("workspace.create", { project: s.workspace.projectId, mode: "worktree", label: " " }),
+  ).rejects.toThrow("label must be 1 to 100 characters");
+  const ticket = await c.call<Workspace>("workspace.create", {
+    project: s.workspace.projectId,
+    mode: "worktree",
+    name: "eng-7-login",
+    label: " Fix  the login ",
+  });
+  expect([
+    ticket.label,
+    (await c.call<Workspace[]>("workspace.list", {})).find((x) => x.id === ticket.id)?.label,
+  ]).toEqual(["Fix the login", "Fix the login"]);
   c.close();
 });
 
@@ -646,9 +835,10 @@ test("a codex chat's long first message gets a short title later, the workspace 
     const src = await repo();
     const c = await client((await start(await temp())).path);
     const get = async (id: string) => (await c.call<Session[]>("session.list")).find((x) => x.id === id)!;
-    const fresh = async (ws?: string) => ws
-      ? c.call<Session>("session.create", { workspace: ws, agent: "codex", permission: "bypass" })
-      : chat(c, src, "worktree", { agent: "codex" });
+    const fresh = async (ws?: string) =>
+      ws
+        ? c.call<Session>("session.create", { workspace: ws, agent: "codex", permission: "bypass" })
+        : chat(c, src, "worktree", { agent: "codex" });
     const send = (id: string, text: string) => c.call("session.send", { session: id, text });
 
     // Answered after the turn: title and the label taken from it change; quotes and the trailing period go.
@@ -663,7 +853,12 @@ test("a codex chat's long first message gets a short title later, the workspace 
     asked[0]!.answer('"Fix Safari\'s login loop".\nextra');
     await until(async () => (await get(s.id)).title === "Fix Safari's login loop");
     expect((await get(s.id)).workspace.label).toBe("Fix Safari's login loop");
-    expect(c.notes.some((n) => n.method === "workspace" && n.params.id === s.workspace.id && n.params.label === "Fix Safari's login loop")).toBe(true);
+    expect(
+      c.notes.some(
+        (n) =>
+          n.method === "workspace" && n.params.id === s.workspace.id && n.params.label === "Fix Safari's login loop",
+      ),
+    ).toBe(true);
     await send(s.id, "and now something else entirely with many words in it");
     await waitStatus(c, s.id, "idle");
     expect(asked.length).toBe(1); // only the first message
@@ -677,7 +872,10 @@ test("a codex chat's long first message gets a short title later, the workspace 
     const r = await fresh(s.workspace.id);
     await send(r.id, "review the cookie handling in the auth middleware please");
     expect(asked.length).toBe(2);
-    await c.call("session.rename", { session: r.id, title: "review the cookie handling in the auth middleware please" });
+    await c.call("session.rename", {
+      session: r.id,
+      title: "review the cookie handling in the auth middleware please",
+    });
     asked[1]!.answer("Cookie review");
     await Bun.sleep(50);
     expect((await get(r.id)).title).toBe("review the cookie handling in the auth middleware please");
@@ -689,7 +887,10 @@ test("a codex chat's long first message gets a short title later, the workspace 
     asked.at(-1)!.answer("Push ghp_sekrit123 branch");
     await until(async () => (await get(x.id)).title === "Push ${secret:GH_TOKEN} branch");
 
-    for (const end of [(a: (typeof asked)[0]) => a.fail(new Error("not logged in")), (a: (typeof asked)[0]) => a.answer(" .. ")]) {
+    for (const end of [
+      (a: (typeof asked)[0]) => a.fail(new Error("not logged in")),
+      (a: (typeof asked)[0]) => a.answer(" .. "),
+    ]) {
       const f = await fresh(s.workspace.id);
       await send(f.id, "rewrite the readme intro to sound less formal");
       end(asked.at(-1)!);
@@ -717,7 +918,8 @@ async function renameRig() {
   const src = await repo();
   const c = await client((await start(await temp())).path);
   const project = await c.call<Project>("project.add", { path: src });
-  const ws = async (id: string) => (await c.call<Workspace[]>("workspace.list", { project: project.id })).find((x) => x.id === id)!;
+  const ws = async (id: string) =>
+    (await c.call<Workspace[]>("workspace.list", { project: project.id })).find((x) => x.id === id)!;
   const fresh = async (mode = "worktree", workspace?: string) => {
     const wid = workspace ?? (await c.call<Workspace>("workspace.create", { project: project.id, mode })).id;
     return c.call<Session>("session.create", { workspace: wid, agent: "codex", permission: "bypass" });
@@ -746,16 +948,38 @@ test("a codex chat's first auto title renames a fresh duck worktree's placeholde
     let s = await fresh();
     let w = s.workspace;
     expect(w.branch).toBe(`duckdock/${w.name}`);
-    expect((await titled(s, "Fix Safari login loop\n`fix-safari-login-loop`", "Fix Safari login loop", "duckdock/fix-safari-login-loop")).branch).toBe("duckdock/fix-safari-login-loop");
-    expect([await current(w.dir), (await ws(w.id)).name, (await ws(w.id)).dir]).toEqual(["duckdock/fix-safari-login-loop", w.name, w.dir]);
-    expect(c.notes.some((n) => n.method === "workspace" && n.params.id === w.id && n.params.branch === "duckdock/fix-safari-login-loop")).toBe(true);
+    expect(
+      (
+        await titled(
+          s,
+          "Fix Safari login loop\n`fix-safari-login-loop`",
+          "Fix Safari login loop",
+          "duckdock/fix-safari-login-loop",
+        )
+      ).branch,
+    ).toBe("duckdock/fix-safari-login-loop");
+    expect([await current(w.dir), (await ws(w.id)).name, (await ws(w.id)).dir]).toEqual([
+      "duckdock/fix-safari-login-loop",
+      w.name,
+      w.dir,
+    ]);
+    expect(
+      c.notes.some(
+        (n) => n.method === "workspace" && n.params.id === w.id && n.params.branch === "duckdock/fix-safari-login-loop",
+      ),
+    ).toBe(true);
     // A second chat there does not rename again.
-    expect((await titled(await fresh("worktree", w.id), "Other work\nother-work-here", "Other work")).branch).toBe("duckdock/fix-safari-login-loop");
+    expect((await titled(await fresh("worktree", w.id), "Other work\nother-work-here", "Other work")).branch).toBe(
+      "duckdock/fix-safari-login-loop",
+    );
 
     // Taken: -2.
     s = await fresh();
     w = s.workspace;
-    expect((await titled(s, "Fix it again\nfix-safari-login-loop", "Fix it again", "duckdock/fix-safari-login-loop-2")).branch).toBe("duckdock/fix-safari-login-loop-2");
+    expect(
+      (await titled(s, "Fix it again\nfix-safari-login-loop", "Fix it again", "duckdock/fix-safari-login-loop-2"))
+        .branch,
+    ).toBe("duckdock/fix-safari-login-loop-2");
     c.close();
   } finally {
     r.restore();
@@ -765,7 +989,12 @@ test("a codex chat's first auto title renames a fresh duck worktree's placeholde
 test("a codex chat's auto title with a bad slug (or none) keeps the branch; the title still applies", async () => {
   const r = await renameRig();
   try {
-    for (const answer of ["Login loop fix\nFix Login Loop!", "Login loop fix\nfix", "Login loop fix\nfix--loop", "Login loop fix"]) {
+    for (const answer of [
+      "Login loop fix\nFix Login Loop!",
+      "Login loop fix\nfix",
+      "Login loop fix\nfix--loop",
+      "Login loop fix",
+    ]) {
       const s = await r.fresh();
       expect((await r.titled(s, answer, "Login loop fix")).branch).toBe(`duckdock/${s.workspace.name}`);
     }
@@ -783,7 +1012,8 @@ test("a codex chat's auto title keeps a branch checked out elsewhere, renamed, w
     for (const before of [
       (d: string) => git(d, ["checkout", "-qb", "mine"]),
       (d: string) => git(d, ["branch", "-m", "theirs"]),
-      (d: string) => git(d, ["branch", "--set-upstream-to=master"]).catch(() => git(d, ["branch", "--set-upstream-to=main"])),
+      (d: string) =>
+        git(d, ["branch", "--set-upstream-to=master"]).catch(() => git(d, ["branch", "--set-upstream-to=main"])),
       async (d: string) => void (await git(d, ["update-ref", `refs/remotes/origin/duckdock/${name}`, "HEAD"])),
     ]) {
       const s = await fresh();
@@ -809,8 +1039,13 @@ test("a slow branch rename leaves sends and new chats free; workspace.remove del
   try {
     const { src, c, ws, fresh, titled } = r;
     // git branch -m held up by a wrapper on PATH.
-    const bin = await temp(), mark = join(bin, "renaming");
-    writeFileSync(join(bin, "git"), `#!/bin/sh\n[ "$1" = branch ] && [ "$2" = -m ] && touch ${mark} && sleep 1\nexec ${Bun.which("git")} "$@"\n`, { mode: 0o755 });
+    const bin = await temp(),
+      mark = join(bin, "renaming");
+    writeFileSync(
+      join(bin, "git"),
+      `#!/bin/sh\n[ "$1" = branch ] && [ "$2" = -m ] && touch ${mark} && sleep 1\nexec ${Bun.which("git")} "$@"\n`,
+      { mode: 0o755 },
+    );
     const path = process.env.PATH;
     process.env.PATH = `${bin}:${path}`;
     let s: Session;
@@ -818,7 +1053,10 @@ test("a slow branch rename leaves sends and new chats free; workspace.remove del
       s = await fresh();
       const w = s.workspace;
       r.reply("Slow rename\nslow-rename-here");
-      await c.call("session.send", { session: s.id, text: "please fix the login redirect that loops forever on safari" });
+      await c.call("session.send", {
+        session: s.id,
+        text: "please fix the login redirect that loops forever on safari",
+      });
       for (let i = 0; !existsSync(mark); i++) {
         if (i > 300) throw new Error("rename never started");
         await Bun.sleep(10);
@@ -838,7 +1076,9 @@ test("a slow branch rename leaves sends and new chats free; workspace.remove del
 
     s = await fresh();
     const w = s.workspace;
-    expect((await titled(s, "Remove me\nremove-me-later", "Remove me", "duckdock/remove-me-later")).branch).toBe("duckdock/remove-me-later");
+    expect((await titled(s, "Remove me\nremove-me-later", "Remove me", "duckdock/remove-me-later")).branch).toBe(
+      "duckdock/remove-me-later",
+    );
     await waitStatus(c, s.id, "idle");
     await c.call("workspace.remove", { id: w.id });
     expect((await git(src, ["branch", "--list", "duckdock/remove-me-later"])).trim()).toBe("");
@@ -895,7 +1135,11 @@ test("new worktrees take a free epithet-duck for name, branch and dir from a ran
   try {
     await git(src, ["branch", "duckdock/brave-mallard"]); // a branch has it
     const w1 = await ws();
-    expect([w1.name, w1.branch, w1.dir]).toEqual(["brave-teal", "duckdock/brave-teal", join(home, "wt", `${project.name}-brave-teal`)]);
+    expect([w1.name, w1.branch, w1.dir]).toEqual([
+      "brave-teal",
+      "duckdock/brave-teal",
+      join(home, "wt", `${project.name}-brave-teal`),
+    ]);
     expect(w1.id).toMatch(/^[0-9a-f]{8}$/);
     expect((await ws({ name: "brave-eider" })).branch).toBe("duckdock/brave-eider"); // a workspace has it
     mkdirSync(join(home, "wt", `${project.name}-brave-pintail`), { recursive: true }); // a dir has it
@@ -908,14 +1152,22 @@ test("new worktrees take a free epithet-duck for name, branch and dir from a ran
     expect((await ws()).name).toBe(DUCK_NAMES[DUCK_NAMES.length / 2]!);
     rnd.mockReturnValue(0);
     const head = (await git(src, ["rev-parse", "HEAD"])).trim(); // every name a branch: -2
-    const refs = Bun.spawnSync(["git", "update-ref", "--stdin"], { cwd: src, stdin: Buffer.from(DUCK_NAMES.map((d) => `update refs/heads/duckdock/${d} ${head}\n`).join("")) });
+    const refs = Bun.spawnSync(["git", "update-ref", "--stdin"], {
+      cwd: src,
+      stdin: Buffer.from(DUCK_NAMES.map((d) => `update refs/heads/duckdock/${d} ${head}\n`).join("")),
+    });
     expect(refs.exitCode).toBe(0);
     expect((await ws()).branch).toBe("duckdock/brave-mallard-2");
   } finally {
     rnd.mockRestore();
   }
 
-  const s = await c.call<Session>("session.create", { workspace: w2.id, agent: "claude", permission: "bypass", prompt: "tidy the readme" });
+  const s = await c.call<Session>("session.create", {
+    workspace: w2.id,
+    agent: "claude",
+    permission: "bypass",
+    prompt: "tidy the readme",
+  });
   await waitStatus(c, s.id, "idle");
   expect((await c.call<Workspace[]>("workspace.list")).find((w) => w.id === w2.id)?.label).toBe("tidy the readme");
   c.close();
@@ -957,7 +1209,8 @@ test("Workspace.diff: committed + uncommitted lines vs the base, fresh after a t
     const c = await client((await start(await temp())).path);
     const proj = await c.call<Project>("project.add", { path: src });
     const w = await c.call<Workspace>("workspace.create", { project: proj.id, mode: "worktree" });
-    const diffOf = async () => (await c.call<Workspace[]>("workspace.list", { project: proj.id })).find((x) => x.id === w.id)!.diff;
+    const diffOf = async () =>
+      (await c.call<Workspace[]>("workspace.list", { project: proj.id })).find((x) => x.id === w.id)!.diff;
     await until(() => c.notes.some((n) => n.method === "workspace" && n.params.id === w.id && n.params.diff));
     expect(await diffOf()).toEqual({ added: 0, removed: 0, ahead: 0 });
     writeFileSync(join(w.dir, "a.txt"), "1\n2\n3\n");
@@ -969,7 +1222,11 @@ test("Workspace.diff: committed + uncommitted lines vs the base, fresh after a t
     await waitStatus(c, s.id, "idle");
     await until(async () => (await diffOf())?.added === 5, 5000);
     expect(await diffOf()).toEqual({ added: 5, removed: 1, ahead: 1 });
-    expect(c.notes.findLast((n) => n.method === "workspace" && n.params.id === w.id)!.params.diff).toEqual({ added: 5, removed: 1, ahead: 1 });
+    expect(c.notes.findLast((n) => n.method === "workspace" && n.params.id === w.id)!.params.diff).toEqual({
+      added: 5,
+      removed: 1,
+      ahead: 1,
+    });
     expect((await c.call<Workspace>("workspace.archive", { id: w.id, force: true })).diff).toBeUndefined();
     expect(await diffOf()).toBeUndefined();
   } finally {
@@ -983,14 +1240,21 @@ test("two chats share a workspace; workspace.remove cleans worktree, branch and 
   const c = await client(server.path);
   const proj = await c.call<Project>("project.add", { path: src });
   const w = await c.call<Workspace>("workspace.create", { project: proj.id, mode: "worktree" });
-  const a = await c.call<Session>("session.create", { workspace: w.id, agent: "claude", permission: "bypass", prompt: "one" });
+  const a = await c.call<Session>("session.create", {
+    workspace: w.id,
+    agent: "claude",
+    permission: "bypass",
+    prompt: "one",
+  });
   await waitStatus(c, a.id, "idle");
   const b = await c.call<Session>("session.create", { workspace: w.id, agent: "codex", permission: "ask" });
   expect(b.workspace).toEqual(a.workspace);
   expect(b).toMatchObject({ agent: "codex", permission: "ask" });
   await c.call("session.send", { session: b.id, text: "two" });
   await waitStatus(c, b.id, "needs-approval");
-  const req = (await c.call<SessionEvent[]>("session.events", { session: b.id, since: 0 })).find((e) => e.type === "approval_request")!;
+  const req = (await c.call<SessionEvent[]>("session.events", { session: b.id, since: 0 })).find(
+    (e) => e.type === "approval_request",
+  )!;
   await c.call("session.approve", { session: b.id, id: (req as any).id, decision: "allow" });
   await waitStatus(c, b.id, "idle");
   expect(readFileSync(join(w.dir, "fake.txt"), "utf8")).toBe("one\ntwo\n");
@@ -1002,11 +1266,21 @@ test("two chats share a workspace; workspace.remove cleans worktree, branch and 
 
   await git(src, ["tag", `duckdock/${w.name}`]); // same-named tag: --short would print heads/duckdock/...
   const st = await c.call<WorkspaceStatus>("workspace.status", { id: w.id });
-  expect(st).toMatchObject({ branch: `duckdock/${w.name}`, baseSha: (await git(src, ["rev-parse", "HEAD"])).trim(), ahead: 0, behind: 0, dirty: 1 });
+  expect(st).toMatchObject({
+    branch: `duckdock/${w.name}`,
+    baseSha: (await git(src, ["rev-parse", "HEAD"])).trim(),
+    ahead: 0,
+    behind: 0,
+    dirty: 1,
+  });
   expect(st.baseBranch).toBeString();
-  expect(st.sessions.map((s) => [s.id, s.costUsd])).toEqual([[a.id, 0.01], [b.id, 0.01]]);
+  expect(st.sessions.map((s) => [s.id, s.costUsd])).toEqual([
+    [a.id, 0.01],
+    [b.id, 0.01],
+  ]);
 
-  const refs = () => git(src, ["for-each-ref", "--format=%(refname)", "refs/duckdock-checkpoints/", "refs/heads/duckdock/"]);
+  const refs = () =>
+    git(src, ["for-each-ref", "--format=%(refname)", "refs/duckdock-checkpoints/", "refs/heads/duckdock/"]);
   expect(await refs()).toContain(`${b.id}-1-end`);
   await git(src, ["tag", "-d", `duckdock/${w.name}`]);
   await c.call("workspace.remove", { id: w.id });
@@ -1039,7 +1313,10 @@ test("workspace.files honors .gitignore; non-git walk skips .git/node_modules", 
     return c.call<Workspace>("workspace.create", { project: p.id, mode: "folder" });
   };
   const g = await c.call("workspace.files", { id: (await folder(src)).id });
-  expect(g).toEqual({ files: expect.arrayContaining([" lead.txt", ".gitignore", "README.md", "new.txt"]), truncated: false });
+  expect(g).toEqual({
+    files: expect.arrayContaining([" lead.txt", ".gitignore", "README.md", "new.txt"]),
+    truncated: false,
+  });
   expect(g.files).not.toContain("ignored.txt");
   const n = await c.call("workspace.files", { id: (await folder(plain)).id });
   expect(n.files.sort()).toEqual(["b.txt", "sub/a.txt"]);
@@ -1068,7 +1345,13 @@ test("workspace.read: text, binary, size cap; rejects escaping paths incl. symli
   const big = await read("big");
   expect(big).toMatchObject({ truncated: true, size: (1 << 20) + 5 });
   expect(big.text!.length).toBe(1 << 20);
-  for (const bad of ["../" + outside.split("/").pop() + "/secret", join(outside, "secret"), "link", "dirlink/secret", "sub/../../x"]) {
+  for (const bad of [
+    "../" + outside.split("/").pop() + "/secret",
+    join(outside, "secret"),
+    "link",
+    "dirlink/secret",
+    "sub/../../x",
+  ]) {
     await expect(read(bad)).rejects.toThrow(/escapes|relative|no such file/);
   }
   await expect(read("link")).rejects.toThrow(/escapes/);

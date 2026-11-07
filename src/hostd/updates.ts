@@ -23,29 +23,48 @@ export function viaOf(path: string): ToolStatus["via"] {
 }
 
 // Versions compare by their first dotted number ("gh version 2.103.2 (2026-…)" is 2.103.2); either without one: no.
-const nums = (v?: string | null) => /\d+(?:\.\d+)+/.exec(v ?? "")?.[0].split(".").map(Number);
+const nums = (v?: string | null) =>
+  /\d+(?:\.\d+)+/
+    .exec(v ?? "")?.[0]
+    .split(".")
+    .map(Number);
 export function newer(latest: string, installed?: string | null) {
-  const a = nums(latest), b = nums(installed);
+  const a = nums(latest),
+    b = nums(installed);
   if (!a || !b) return false;
-  for (let i = 0; i < Math.max(a.length, b.length); i++) if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) > (b[i] ?? 0);
+  for (let i = 0; i < Math.max(a.length, b.length); i++)
+    if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) > (b[i] ?? 0);
   return false;
 }
 
-const why = (e: unknown) => ((e as Error)?.name === "TimeoutError" ? "timed out" : String((e as Error)?.message ?? e).slice(0, 100));
+const why = (e: unknown) =>
+  (e as Error)?.name === "TimeoutError" ? "timed out" : String((e as Error)?.message ?? e).slice(0, 100);
 
 // get: tests' fetch. Brew runs once per Homebrew prefix (`brew update`, then `brew outdated`), fetches go in parallel.
-export async function toolUpdates(tools: Partial<Record<Tool, ToolStatus | null>>, get: typeof fetch = fetch): Promise<Omit<Result<"tool.updates">, "fetchedAt">> {
-  const latest: Partial<Record<Tool, string>> = {}, errs: string[] = [];
-  const ask = (t: Tool, p: Promise<string>) => p.then((v) => void (newer(v, tools[t]?.version) && (latest[t] = v)), (e) => void errs.push(`${t}: ${why(e)}`));
+export async function toolUpdates(
+  tools: Partial<Record<Tool, ToolStatus | null>>,
+  get: typeof fetch = fetch,
+): Promise<Omit<Result<"tool.updates">, "fetchedAt">> {
+  const latest: Partial<Record<Tool, string>> = {},
+    errs: string[] = [];
+  const ask = (t: Tool, p: Promise<string>) =>
+    p.then(
+      (v) => void (newer(v, tools[t]?.version) && (latest[t] = v)),
+      (e) => void errs.push(`${t}: ${why(e)}`),
+    );
   const dist = (pkg: string) =>
     get(`https://registry.npmjs.org/-/package/${pkg}/dist-tags`, { signal: AbortSignal.timeout(10_000) })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`npm registry: HTTP ${r.status}`))))
-      .then((j: { latest?: unknown }) => (typeof j?.latest === "string" ? j.latest : Promise.reject(new Error(`npm registry: no latest for ${pkg}`))));
+      .then((j: { latest?: unknown }) =>
+        typeof j?.latest === "string" ? j.latest : Promise.reject(new Error(`npm registry: no latest for ${pkg}`)),
+      );
   const ghRelease = () =>
-    get("https://github.com/cli/cli/releases/latest", { redirect: "manual", signal: AbortSignal.timeout(10_000) }).then((r) => {
-      const v = /\/tag\/v?([^/]+)$/.exec(r.headers.get("location") ?? "")?.[1];
-      return v ?? Promise.reject(new Error(`github: no latest release (HTTP ${r.status})`));
-    });
+    get("https://github.com/cli/cli/releases/latest", { redirect: "manual", signal: AbortSignal.timeout(10_000) }).then(
+      (r) => {
+        const v = /\/tag\/v?([^/]+)$/.exec(r.headers.get("location") ?? "")?.[1];
+        return v ?? Promise.reject(new Error(`github: no latest release (HTTP ${r.status})`));
+      },
+    );
   const brews = new Map<string, [Tool, { pkg: string; cask: boolean }][]>(); // brew binary → its tools
   const asks: Promise<void>[] = [];
   for (const [t, s] of Object.entries(tools) as [Tool, ToolStatus | null][]) {
@@ -69,21 +88,28 @@ export async function toolUpdates(tools: Partial<Record<Tool, ToolStatus | null>
     else if (t === "gh") asks.push(ask(t, ghRelease()));
   }
   for (const [brew, ts] of brews) {
-    asks.push((async () => {
-      const up = await runFile([brew, "update", "--quiet"], { timeoutMs: 120_000 }).catch(() => null);
-      if (up?.code !== 0) errs.push(`brew update ${up?.code === null ? "timed out" : "failed"}`); // outdated still answers, from what it has
-      const r = await runFile([brew, "outdated", "--json=v2", "--greedy-auto-updates"], { timeoutMs: 60_000 }).catch(() => null);
-      let j: { formulae?: { name: string; current_version: string }[]; casks?: { name: string; current_version: string }[] };
-      try {
-        j = JSON.parse(r!.stdout);
-      } catch {
-        return void errs.push(`brew outdated ${r?.code === null ? "timed out" : "failed"}`);
-      }
-      for (const [t, v] of ts) {
-        const e = (v.cask ? j.casks : j.formulae)?.find((x) => x.name === v.pkg || x.name.endsWith(`/${v.pkg}`)); // a tap's is user/tap/name
-        if (e) await ask(t, Promise.resolve(e.current_version.split(",")[0]!)); // a cask's "1.4.7,<build>"
-      }
-    })());
+    asks.push(
+      (async () => {
+        const up = await runFile([brew, "update", "--quiet"], { timeoutMs: 120_000 }).catch(() => null);
+        if (up?.code !== 0) errs.push(`brew update ${up?.code === null ? "timed out" : "failed"}`); // outdated still answers, from what it has
+        const r = await runFile([brew, "outdated", "--json=v2", "--greedy-auto-updates"], { timeoutMs: 60_000 }).catch(
+          () => null,
+        );
+        let j: {
+          formulae?: { name: string; current_version: string }[];
+          casks?: { name: string; current_version: string }[];
+        };
+        try {
+          j = JSON.parse(r!.stdout);
+        } catch {
+          return void errs.push(`brew outdated ${r?.code === null ? "timed out" : "failed"}`);
+        }
+        for (const [t, v] of ts) {
+          const e = (v.cask ? j.casks : j.formulae)?.find((x) => x.name === v.pkg || x.name.endsWith(`/${v.pkg}`)); // a tap's is user/tap/name
+          if (e) await ask(t, Promise.resolve(e.current_version.split(",")[0]!)); // a cask's "1.4.7,<build>"
+        }
+      })(),
+    );
   }
   await Promise.all(asks);
   return { latest, ...(errs.length > 0 && { error: errs.join("; ") }) };

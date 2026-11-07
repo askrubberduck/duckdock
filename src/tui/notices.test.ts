@@ -5,7 +5,10 @@ import { dismissShown, label, shown, take } from "./notices.ts";
 const n = (id: number, text: string, level: Notice["level"], count = 1): Notice => ({ id, text, level, ts: 0, count });
 
 test("the newest error shows, older ones count as replaced; else the newest info; +N counts the other live ones", () => {
-  const e1 = n(1, "first", "error"), e2 = n(2, "second", "error"), i = n(3, "archived", "info"), ok = n(4, "done", "ok");
+  const e1 = n(1, "first", "error"),
+    e2 = n(2, "second", "error"),
+    i = n(3, "archived", "info"),
+    ok = n(4, "done", "ok");
   expect(shown([e1, i, e2, ok])).toEqual({ n: e2, more: 2 });
   expect(shown([i, ok])).toEqual({ n: ok, more: 1 });
   expect(shown([])).toEqual({ n: undefined, more: 0 });

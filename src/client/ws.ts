@@ -2,7 +2,18 @@
 // A dropped socket rejects pending calls (never retried) and reconnects with backoff; what a chat missed
 // meanwhile its store reads again (store.ts).
 import type { Method, Params, Result } from "../protocol.ts";
-import { BUSY, type FromServe, type Issued, PROTOCOL, refusedWhat, REVOKED, type SshAlias, type SshHost, type SshKey, type ToServe } from "../serve/wire.ts";
+import {
+  BUSY,
+  type FromServe,
+  type Issued,
+  PROTOCOL,
+  refusedWhat,
+  REVOKED,
+  type SshAlias,
+  type SshHost,
+  type SshKey,
+  type ToServe,
+} from "../serve/wire.ts";
 import type { Device } from "../serve/devices.ts";
 import type { RemoteStatus } from "../serve/remote-cli.ts";
 import type { Moved } from "../serve/panel.ts";
@@ -26,7 +37,8 @@ export interface Pty {
 const fromBase64 = (s: string): Uint8Array => {
   const native = (Uint8Array as { fromBase64?: (s: string) => Uint8Array }).fromBase64;
   if (native) return native.call(Uint8Array, s);
-  const bin = atob(s), out = new Uint8Array(bin.length);
+  const bin = atob(s),
+    out = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
   return out;
 };
@@ -39,7 +51,10 @@ export const wsLimits = { retryMs: 250 }; // the reconnect backoff's start
 // remote: serve --remote's socket, a paired device's (its token as the subprotocol); revoked: its device was revoked,
 // no more retries; paired: whether the token still pairs, asked when a connection attempt fails.
 // remote.up: each time a paired device's socket opens (the first time and every reconnect).
-export function createWsClient(url: string, remote?: { token: string; revoked: () => void; paired: () => Promise<boolean>; up?: () => void }) {
+export function createWsClient(
+  url: string,
+  remote?: { token: string; revoked: () => void; paired: () => Promise<boolean>; up?: () => void },
+) {
   let sock: WebSocket | null = null;
   let hosts: HostState[] = [];
   let id = 0;
@@ -67,16 +82,33 @@ export function createWsClient(url: string, remote?: { token: string; revoked: (
 
   const onMessage = (e: MessageEvent) => {
     const m = JSON.parse(e.data) as FromServe;
-    if (!("type" in m)) { // a reply (an output update has an id too)
+    if (!("type" in m)) {
+      // a reply (an output update has an id too)
       const p = pending.get(m.id);
       pending.delete(m.id);
-      if ("error" in m) p?.rej(new Error(((w) => (w === undefined ? m.error : t("devices.refused", { what: w })))(refusedWhat(m.error))));
+      if ("error" in m)
+        p?.rej(
+          new Error(((w) => (w === undefined ? m.error : t("devices.refused", { what: w })))(refusedWhat(m.error))),
+        );
       else p?.res(m.result);
     } else if (m.type === "hosts") {
       refused = 0; // serve took this socket
       hosts = m.hosts;
       emit({ type: "hosts" });
-    } else if (m.type === "event" || m.type === "script" || m.type === "scriptExit" || m.type === "output" || m.type === "pending" || m.type === "usage" || m.type === "notice" || m.type === "factory" || m.type === "loadout" || m.type === "openAsk" || m.type === "state") emit(m);
+    } else if (
+      m.type === "event" ||
+      m.type === "script" ||
+      m.type === "scriptExit" ||
+      m.type === "output" ||
+      m.type === "pending" ||
+      m.type === "usage" ||
+      m.type === "notice" ||
+      m.type === "factory" ||
+      m.type === "loadout" ||
+      m.type === "openAsk" ||
+      m.type === "state"
+    )
+      emit(m);
     else if (m.type === "log") log(m.text);
     else if (m.type === "check") checks.get(m.check)?.(m);
     else if (m.type === "pty.data") ptys.get(m.pty)?.onData(fromBase64(m.data));
@@ -96,13 +128,17 @@ export function createWsClient(url: string, remote?: { token: string; revoked: (
         if (sock !== ws) {
           // A refused upgrade reaches the page as a bare 1006, the same as the Mac being away: a device revoked while its
           // socket was down (a suspended PWA) asks whether it still pairs, else it would retry into a 403 forever.
-          if (remote) void remote.paired().then((ok) => !ok && !stopped && ((stopped = true), remote.revoked()), () => {});
+          if (remote)
+            void remote.paired().then(
+              (ok) => !ok && !stopped && ((stopped = true), remote.revoked()),
+              () => {},
+            );
           return rej(new Error(`cannot connect to ${url}`));
         }
         sock = null;
         for (const p of pending.values()) p.rej(offline());
         pending.clear();
-        for (const [pty, p] of ptys) p.onExit(-1), emit({ type: "ptyExit", pty }); // serve kills a UI's PTYs with its socket
+        for (const [pty, p] of ptys) (p.onExit(-1), emit({ type: "ptyExit", pty })); // serve kills a UI's PTYs with its socket
         ptys.clear();
         hosts = hosts.map((h) => ({ ...h, connected: false }));
         emit({ type: "hosts" });
@@ -134,7 +170,8 @@ export function createWsClient(url: string, remote?: { token: string; revoked: (
     delay = wsLimits.retryMs;
     skip ? skip() : void reconnect();
   };
-  if (remote && typeof document !== "undefined") (document.addEventListener("visibilitychange", wake), addEventListener("online", wake));
+  if (remote && typeof document !== "undefined")
+    (document.addEventListener("visibilitychange", wake), addEventListener("online", wake));
   const reconnect = () =>
     (reconnecting ??= (async () => {
       stopped = false;
@@ -173,12 +210,18 @@ export function createWsClient(url: string, remote?: { token: string; revoked: (
     setSshHost: (alias: string, raw: string): Promise<unknown> => rpc({ op: "ssh.host.set", alias, raw }),
     sshKeys: (): Promise<SshKey[]> => rpc({ op: "ssh.keys" }),
     // Check connection's steps go to onStep; resolves to whether every step passed. signal: its UI gone, serve kills its ssh.
-    checkSsh(target: { alias?: string; raw?: string }, onStep: (s: CheckStep) => void, signal?: AbortSignal): Promise<boolean> {
+    checkSsh(
+      target: { alias?: string; raw?: string },
+      onStep: (s: CheckStep) => void,
+      signal?: AbortSignal,
+    ): Promise<boolean> {
       const check = ++checkId;
       checks.set(check, onStep);
       const cancel = () => (checks.delete(check), send({ op: "ssh.host.check.cancel", check }));
       signal?.addEventListener("abort", cancel, { once: true });
-      return rpc<{ ok: boolean }>({ op: "ssh.host.check", check, ...target }).then((r) => r.ok).finally(() => (checks.delete(check), signal?.removeEventListener("abort", cancel)));
+      return rpc<{ ok: boolean }>({ op: "ssh.host.check", check, ...target })
+        .then((r) => r.ok)
+        .finally(() => (checks.delete(check), signal?.removeEventListener("abort", cancel)));
     },
     async reconnectHost(alias: string) {
       await rpc({ op: "host.reconnect", alias });
@@ -186,7 +229,15 @@ export function createWsClient(url: string, remote?: { token: string; revoked: (
     async removeHost(alias: string) {
       await rpc({ op: "host.rm", alias });
     },
-    async openPty(host: string, argv: string[], cols: number, rows: number, onData: (b: Uint8Array) => void, onExit: (code: number) => void, relay?: boolean): Promise<Pty> {
+    async openPty(
+      host: string,
+      argv: string[],
+      cols: number,
+      rows: number,
+      onData: (b: Uint8Array) => void,
+      onExit: (code: number) => void,
+      relay?: boolean,
+    ): Promise<Pty> {
       const { pty } = await rpc<{ pty: number }>({ op: "pty.open", host, argv, cols, rows, relay });
       ptys.set(pty, { onData, onExit });
       return {
@@ -195,7 +246,13 @@ export function createWsClient(url: string, remote?: { token: string; revoked: (
         close: () => send({ op: "pty.close", pty }),
       };
     },
-    openEditor(host: string, dir: string, file?: string, editor?: "code" | "zed" | "custom", template?: string): Promise<{ argv: string[]; fallback: boolean }> {
+    openEditor(
+      host: string,
+      dir: string,
+      file?: string,
+      editor?: "code" | "zed" | "custom",
+      template?: string,
+    ): Promise<{ argv: string[]; fallback: boolean }> {
       return rpc({ op: "editor.open", host, dir, file, editor, template });
     },
     openUrl(url: string, via: { pty?: number; host?: string } = {}): Promise<{ argv: string[] }> {
@@ -213,7 +270,8 @@ export function createWsClient(url: string, remote?: { token: string; revoked: (
     setLoadout(loadout: Slot[], ifAbsent?: boolean): Promise<{ written: boolean }> {
       return rpc({ op: "loadout.set", loadout, ifAbsent });
     },
-    stateApply: (b: Batch): Promise<{ hi: number; revs: Record<string, number> } | { busy: true }> => rpc({ op: "state.apply", by: b.client, from: b.from, ops: b.ops }),
+    stateApply: (b: Batch): Promise<{ hi: number; revs: Record<string, number> } | { busy: true }> =>
+      rpc({ op: "state.apply", by: b.client, from: b.from, ops: b.ops }),
     lostText: (lost: number): Promise<{ text: string | null }> => rpc({ op: "state.lost", lost }),
     // serve's trackers.json and the tickets it reaches (tickets.ts).
     tickets: {
@@ -221,13 +279,26 @@ export function createWsClient(url: string, remote?: { token: string; revoked: (
       configure: (patch: TrackersPatch): Promise<TrackersView> => rpc({ op: "trackers.set", patch }),
       test: (tracker: Tracker): Promise<{ user: string }> => rpc({ op: "trackers.test", tracker }),
       list: (origin?: string, refresh?: boolean): Promise<TicketList> => rpc({ op: "tickets.list", origin, refresh }),
-      view: (key: string, origin?: string, refresh?: boolean): Promise<TicketView> => rpc({ op: "ticket.view", key, origin, refresh }),
+      view: (key: string, origin?: string, refresh?: boolean): Promise<TicketView> =>
+        rpc({ op: "ticket.view", key, origin, refresh }),
       statuses: (key: string, origin?: string): Promise<Status[]> => rpc({ op: "ticket.statuses", key, origin }),
-      comment: (key: string, text: string, origin?: string): Promise<{ id: string }> => rpc({ op: "ticket.comment", key, text, origin }),
-      move: (key: string, status: string, origin?: string): Promise<{ state: string }> => rpc({ op: "ticket.move", key, status, origin }),
-      create: (d: { title: string; body: string; parent?: string }, origin?: string): Promise<Created> => rpc({ op: "ticket.create", ...d, origin }),
-      edit: (key: string, e: { title?: string; body?: string }, origin?: string, was?: { title: string; body: string }): Promise<{}> => rpc({ op: "ticket.edit", key, ...e, origin, was }),
-      link: (key: string, a: { blockedBy: string[]; relates: string[]; unlink: string[] }, origin?: string): Promise<{}> => rpc({ op: "ticket.link", key, ...a, origin }),
+      comment: (key: string, text: string, origin?: string): Promise<{ id: string }> =>
+        rpc({ op: "ticket.comment", key, text, origin }),
+      move: (key: string, status: string, origin?: string): Promise<{ state: string }> =>
+        rpc({ op: "ticket.move", key, status, origin }),
+      create: (d: { title: string; body: string; parent?: string }, origin?: string): Promise<Created> =>
+        rpc({ op: "ticket.create", ...d, origin }),
+      edit: (
+        key: string,
+        e: { title?: string; body?: string },
+        origin?: string,
+        was?: { title: string; body: string },
+      ): Promise<{}> => rpc({ op: "ticket.edit", key, ...e, origin, was }),
+      link: (
+        key: string,
+        a: { blockedBy: string[]; relates: string[]; unlink: string[] },
+        origin?: string,
+      ): Promise<{}> => rpc({ op: "ticket.link", key, ...a, origin }),
     },
     // serve --remote's paired devices (Settings › Devices).
     devices: {
@@ -236,12 +307,16 @@ export function createWsClient(url: string, remote?: { token: string; revoked: (
       revoke: (device: string): Promise<unknown> => rpc({ op: "devices.revoke", device }),
       status: (): Promise<RemoteStatus> => rpc({ op: "remote.status" }),
       setOn: (on: boolean): Promise<RemoteStatus> => rpc({ op: "remote.set", on }),
-      move: (to: string, onLog: (s: string) => void = () => {}): Promise<Moved> => ((log = onLog), rpc({ op: "remote.move", to })),
+      move: (to: string, onLog: (s: string) => void = () => {}): Promise<Moved> => (
+        (log = onLog),
+        rpc({ op: "remote.move", to })
+      ),
     },
     // serve --remote's Web Push for this device (push.ts).
     push: {
       key: (): Promise<{ key: string }> => rpc({ op: "push.key" }),
-      subscribe: (s: { endpoint: string; p256dh: string; auth: string; lang: string }): Promise<unknown> => rpc({ op: "push.subscribe", ...s }),
+      subscribe: (s: { endpoint: string; p256dh: string; auth: string; lang: string }): Promise<unknown> =>
+        rpc({ op: "push.subscribe", ...s }),
       unsubscribe: (): Promise<unknown> => rpc({ op: "push.unsubscribe" }),
     },
     reconnect,

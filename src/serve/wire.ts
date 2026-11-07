@@ -27,14 +27,33 @@ export const BUSY = { code: 4001, reason: "another duckdock window is connected 
 export const PROTOCOL = "duckdock";
 // serve --remote's refusal, as an error's text; the app shows it in its language (ws.ts refusedWhat).
 export const refusal = (what: string) => `refused: ${what} is not allowed from a paired device`;
-export const refusedWhat = (error: string) => /^refused: ([\s\S]*) is not allowed from a paired device$/.exec(error)?.[1];
+export const refusedWhat = (error: string) =>
+  /^refused: ([\s\S]*) is not allowed from a paired device$/.exec(error)?.[1];
 export const REVOKED = { code: 4003, reason: "this device was revoked" };
 // devices.pair's answer: the code (shown once), when it expires, and this node's tailnet origin and owner (devices.ts node).
 export type Issued = { code: string; expires: number; origin?: string; login?: string };
 
 // trackers.set and links.set narrowed there: a mapped repo's scope only; where links open, no labs. Never editor.open or
 // url.open or url.(un)forward: those open something on the Mac or a host, and the app offers neither on a paired device.
-export const REMOTE_OPS: readonly ToServe["op"][] = ["call", "tickets.list", "ticket.view", "ticket.statuses", "ticket.comment", "ticket.move", "ticket.create", "ticket.edit", "ticket.link", "trackers.get", "trackers.set", "links.set", "state.apply", "host.reconnect", "push.key", "push.subscribe", "push.unsubscribe"];
+export const REMOTE_OPS: readonly ToServe["op"][] = [
+  "call",
+  "tickets.list",
+  "ticket.view",
+  "ticket.statuses",
+  "ticket.comment",
+  "ticket.move",
+  "ticket.create",
+  "ticket.edit",
+  "ticket.link",
+  "trackers.get",
+  "trackers.set",
+  "links.set",
+  "state.apply",
+  "host.reconnect",
+  "push.key",
+  "push.subscribe",
+  "push.unsubscribe",
+];
 
 export type ToServe =
   | { id: number; op: "call"; host: string; method: string; params: unknown }
@@ -57,7 +76,15 @@ export type ToServe =
   // Opens dir (or dir/file) in an editor on this machine; remote hosts over ssh. Result {argv, fallback}.
   // custom: template split on whitespace into argv (no shell); {dir}, {file} (dir/file, else dir) and
   // {host} are substituted inside each word.
-  | { id: number; op: "editor.open"; host: string; dir: string; file?: string; editor?: "code" | "zed" | "custom"; template?: string }
+  | {
+      id: number;
+      op: "editor.open";
+      host: string;
+      dir: string;
+      file?: string;
+      editor?: "code" | "zed" | "custom";
+      template?: string;
+    }
   // http(s) only, in this machine's browser. Result {argv}. pty: through that login's host (openAsk); host (no pty):
   // through that remote host, a tunnel of its own (hostBrowse). Result {argv: []} for both.
   | { id: number; op: "url.open"; url: string; pty?: number; host?: string }
@@ -112,7 +139,17 @@ export type FromServe =
   | Extract<ClientUpdate, { type: "script" | "scriptExit" | "output" | "pending" | "usage" | "notice" | "factory" }>
   // On connect and on every change of the file; absent: never set. browsers: those installed on serve's machine. version:
   // serve's VERSION; prefsFile: that file (Settings › About).
-  | { type: "loadout"; loadout?: Slot[]; openLinks?: OpenLinks; hostBrowser?: string; browserProfile?: BrowserProfile; labs?: Lab[]; browsers?: { id: string; name: string }[]; version?: string; prefsFile?: string }
+  | {
+      type: "loadout";
+      loadout?: Slot[];
+      openLinks?: OpenLinks;
+      hostBrowser?: string;
+      browserProfile?: BrowserProfile;
+      labs?: Lab[];
+      browsers?: { id: string; name: string }[];
+      version?: string;
+      prefsFile?: string;
+    }
   | { type: "openAsk"; host: string; pty: number; url: string }
   | StateMsg
   | { type: "log"; text: string }

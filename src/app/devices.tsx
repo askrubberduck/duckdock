@@ -16,8 +16,11 @@ import { Err, Sec, useLoad, useSave } from "./settings.tsx";
 import { ConfirmDialog, Empty, Switch } from "./ui/ui.tsx";
 
 export type DevicesApi = {
-  pair: (name: string) => Promise<Issued>; list: () => Promise<Device[]>; revoke: (device: string) => Promise<unknown>;
-  status: () => Promise<RemoteStatus>; setOn: (on: boolean) => Promise<RemoteStatus>;
+  pair: (name: string) => Promise<Issued>;
+  list: () => Promise<Device[]>;
+  revoke: (device: string) => Promise<unknown>;
+  status: () => Promise<RemoteStatus>;
+  setOn: (on: boolean) => Promise<RemoteStatus>;
   move?: (to: string, onLog?: (s: string) => void) => Promise<Moved>;
 };
 
@@ -29,7 +32,17 @@ export function Qr({ text }: { text: string }) {
   const m = qr(text);
   if (!m) return null;
   const d = m.flatMap((r, y) => r.flatMap((on, x) => (on ? [`M${x} ${y}h1v1h-1z`] : []))).join("");
-  return <svg className="qr" viewBox={`-4 -4 ${m.length + 8} ${m.length + 8}`} shapeRendering="crispEdges" role="img" aria-label={t("devices.qr")}><path d={d} /></svg>;
+  return (
+    <svg
+      className="qr"
+      viewBox={`-4 -4 ${m.length + 8} ${m.length + 8}`}
+      shapeRendering="crispEdges"
+      role="img"
+      aria-label={t("devices.qr")}
+    >
+      <path d={d} />
+    </svg>
+  );
 }
 
 // hosts: the connected ones, where the panel may move.
@@ -64,68 +77,137 @@ export function DevicesPage({ api, hosts = [] }: { api: DevicesApi; hosts?: stri
   const at = st?.at ?? "local";
   const mv = useSave();
   const [moving, setMoving] = useState<{ to: string; line?: string; missing?: string[] } | null>(null);
-  const move = (to: string) => api.move && void mv.go(async () => {
-    setMoving({ to });
-    const r = await api.move!(to, (line) => setMoving((m) => m && { ...m, line }));
-    if (r.missing.length) return setMoving({ to, missing: r.missing });
-    setMoving(null);
-    setSt(r.status!);
-    setCode(null);
-    await reload();
-  }).then((ok) => !ok && setMoving(null));
+  const move = (to: string) =>
+    api.move &&
+    void mv
+      .go(async () => {
+        setMoving({ to });
+        const r = await api.move!(to, (line) => setMoving((m) => m && { ...m, line }));
+        if (r.missing.length) return setMoving({ to, missing: r.missing });
+        setMoving(null);
+        setSt(r.status!);
+        setCode(null);
+        await reload();
+      })
+      .then((ok) => !ok && setMoving(null));
   const where = (h: string) => (h === "local" ? t("devices.where.mac") : h);
   return (
     <>
       <p className="dim">{t("devices.intro")}</p>
-      {api.move && <Sec id="where" title={t("devices.where")}>
-        <label className="dim small">{t("devices.where.label")}{" "}
-          <select name="remote-where" aria-label={t("devices.where")} value={at} disabled={!st || mv.busy} onChange={(e) => move(e.target.value)}>
-            {[...new Set(["local", ...hosts, at])].map((h) => <option key={h} value={h}>{where(h)}</option>)}
-          </select>
-        </label>
-        {mv.busy && moving && <p className="dim small"><span className="spin" />{moving.line ?? t("devices.where.moving", { host: where(moving.to) })}</p>}
-        {moving?.missing && <div className="err small" role="alert">
-          <p>{t("devices.where.missing", { host: where(moving.to) })}</p>
-          <ul>{moving.missing.map((x) => <li key={x}>{x}</li>)}</ul>
-        </div>}
-        <p className="dim small">{t("devices.where.note")}</p>
-        <Err e={mv.err} />
-      </Sec>}
-      <Sec id="access" title={t("devices.access")}
-        head={<><span className="grow" /><Switch name="remote-access" aria-label={t("devices.access")} checked={!!st?.on} disabled={!st || acc.busy} onChange={(e) => void acc.go(() => api.setOn(e.target.checked).then(setSt))} /></>}>
-        {st && <p className="small">{!st.on ? t("devices.access.off") : !st.origin ? t("devices.access.onNoAddress") : at === "local" ? t("devices.access.on", { origin: st.origin }) : t("devices.access.onAt", { host: at, origin: st.origin })}</p>}
+      {api.move && (
+        <Sec id="where" title={t("devices.where")}>
+          <label className="dim small">
+            {t("devices.where.label")}{" "}
+            <select
+              name="remote-where"
+              aria-label={t("devices.where")}
+              value={at}
+              disabled={!st || mv.busy}
+              onChange={(e) => move(e.target.value)}
+            >
+              {[...new Set(["local", ...hosts, at])].map((h) => (
+                <option key={h} value={h}>
+                  {where(h)}
+                </option>
+              ))}
+            </select>
+          </label>
+          {mv.busy && moving && (
+            <p className="dim small">
+              <span className="spin" />
+              {moving.line ?? t("devices.where.moving", { host: where(moving.to) })}
+            </p>
+          )}
+          {moving?.missing && (
+            <div className="err small" role="alert">
+              <p>{t("devices.where.missing", { host: where(moving.to) })}</p>
+              <ul>
+                {moving.missing.map((x) => (
+                  <li key={x}>{x}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <p className="dim small">{t("devices.where.note")}</p>
+          <Err e={mv.err} />
+        </Sec>
+      )}
+      <Sec
+        id="access"
+        title={t("devices.access")}
+        head={
+          <>
+            <span className="grow" />
+            <Switch
+              name="remote-access"
+              aria-label={t("devices.access")}
+              checked={!!st?.on}
+              disabled={!st || acc.busy}
+              onChange={(e) => void acc.go(() => api.setOn(e.target.checked).then(setSt))}
+            />
+          </>
+        }
+      >
+        {st && (
+          <p className="small">
+            {!st.on
+              ? t("devices.access.off")
+              : !st.origin
+                ? t("devices.access.onNoAddress")
+                : at === "local"
+                  ? t("devices.access.on", { origin: st.origin })
+                  : t("devices.access.onAt", { host: at, origin: st.origin })}
+          </p>
+        )}
         {st?.on && st.why && <Err e={t("devices.access.why", { why: st.why })} />}
-        {st?.on && st.login && <div className="pair">
-          <Qr text={st.login} />
-          <div className="pair-text">
-            <p className="small">{t("devices.access.login")}</p>
-            <div className="mono pair-addr">{st.login}</div>
+        {st?.on && st.login && (
+          <div className="pair">
+            <Qr text={st.login} />
+            <div className="pair-text">
+              <p className="small">{t("devices.access.login")}</p>
+              <div className="mono pair-addr">{st.login}</div>
+            </div>
           </div>
-        </div>}
+        )}
         <p className="dim small">{t("devices.access.note")}</p>
         <Err e={acc.err} />
       </Sec>
-      {st && !st.on ? <p className="dim small">{t("devices.access.pairOff")}</p> : <Sec id="pair" title={t("devices.add")} className={code ? "pair-card on" : "pair-card"}>
-        {code ? (
-          <div className="pair">
-            {code.origin && <Qr text={pairUrl(code.origin, code.code)} />}
-            <div className="pair-text">
-              <p className="dim small">{t("devices.step")}</p>
-              <div className="dim small mono">{t("devices.address")}</div>
-              <div className="mono pair-addr">{code.origin ?? t("devices.noAddress")}</div>
-              <div className="dim small mono">{t("devices.code")}</div>
-              <div className="mono pair-code" aria-label={t("devices.code")}>{code.code.slice(0, 4)}-{code.code.slice(4)}</div>
-              <span className={`badge ${left > 0 ? "warn" : "err"}`}>{left > 0 ? t("devices.left", { left: mmss(left) }) : t("devices.expired")}</span>
-              {code.login && <div className="dim small">{t("devices.login", { login: code.login })}</div>}
+      {st && !st.on ? (
+        <p className="dim small">{t("devices.access.pairOff")}</p>
+      ) : (
+        <Sec id="pair" title={t("devices.add")} className={code ? "pair-card on" : "pair-card"}>
+          {code ? (
+            <div className="pair">
+              {code.origin && <Qr text={pairUrl(code.origin, code.code)} />}
+              <div className="pair-text">
+                <p className="dim small">{t("devices.step")}</p>
+                <div className="dim small mono">{t("devices.address")}</div>
+                <div className="mono pair-addr">{code.origin ?? t("devices.noAddress")}</div>
+                <div className="dim small mono">{t("devices.code")}</div>
+                <div className="mono pair-code" aria-label={t("devices.code")}>
+                  {code.code.slice(0, 4)}-{code.code.slice(4)}
+                </div>
+                <span className={`badge ${left > 0 ? "warn" : "err"}`}>
+                  {left > 0 ? t("devices.left", { left: mmss(left) }) : t("devices.expired")}
+                </span>
+                {code.login && <div className="dim small">{t("devices.login", { login: code.login })}</div>}
+              </div>
             </div>
+          ) : (
+            <p className="dim small">{t("devices.step")}</p>
+          )}
+          <div className="row-actions">
+            <label className="dim small">
+              {t("devices.name")}{" "}
+              <input name="device-name" value={name} maxLength={64} onChange={(e) => setName(e.target.value)} />
+            </label>
+            <button className={code ? "" : "primary"} disabled={s.busy} onClick={() => void issue()}>
+              {t(code ? "devices.newCode" : "devices.pair")}
+            </button>
           </div>
-        ) : <p className="dim small">{t("devices.step")}</p>}
-        <div className="row-actions">
-          <label className="dim small">{t("devices.name")} <input name="device-name" value={name} maxLength={64} onChange={(e) => setName(e.target.value)} /></label>
-          <button className={code ? "" : "primary"} disabled={s.busy} onClick={() => void issue()}>{t(code ? "devices.newCode" : "devices.pair")}</button>
-        </div>
-        <Err e={s.err} />
-      </Sec>}
+          <Err e={s.err} />
+        </Sec>
+      )}
       <Sec id="paired" title={t("devices.paired")}>
         <Err e={err} retry={reload} />
         {list && !list.length && <Empty>{t("devices.none")}</Empty>}
@@ -133,13 +215,24 @@ export function DevicesPage({ api, hosts = [] }: { api: DevicesApi; hosts?: stri
           <div key={d.id} className="secret-row device-row">
             <div className="grow">
               <b>{d.name}</b>
-              <div className="dim small">{d.login} · {d.seen ? t("devices.seen", { ago: ago(Date.now() - d.seen) }) : t("devices.never")}{d.push && ` · ${t("devices.push")}`}</div>
+              <div className="dim small">
+                {d.login} · {d.seen ? t("devices.seen", { ago: ago(Date.now() - d.seen) }) : t("devices.never")}
+                {d.push && ` · ${t("devices.push")}`}
+              </div>
             </div>
-            <button className="danger" onClick={() => setDel(d)}>{t("devices.revoke")}</button>
+            <button className="danger" onClick={() => setDel(d)}>
+              {t("devices.revoke")}
+            </button>
           </div>
         ))}
-        {del && <ConfirmDialog text={t("devices.revokeQ", { name: del.name })} label={t("devices.revoke")} close={() => setDel(null)}
-          act={() => s.go(() => api.revoke(del.id).then(reload))} />}
+        {del && (
+          <ConfirmDialog
+            text={t("devices.revokeQ", { name: del.name })}
+            label={t("devices.revoke")}
+            close={() => setDel(null)}
+            act={() => s.go(() => api.revoke(del.id).then(reload))}
+          />
+        )}
       </Sec>
     </>
   );

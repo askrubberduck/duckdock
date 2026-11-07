@@ -13,7 +13,8 @@ afterEach(() => {
 test("diff stat: renames name the new path; spaces and untracked files survive", async () => {
   const dir = mkdtempSync(join(tmpdir(), "dd-git-"));
   temps.push(dir);
-  const git = (...a: string[]) => Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: dir });
+  const git = (...a: string[]) =>
+    Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: dir });
   git("init", "-q");
   writeFileSync(join(dir, "old.txt"), "a\nb\nc\n");
   writeFileSync(join(dir, "sp ace.txt"), "x\n");
@@ -35,7 +36,8 @@ test("diff stat: renames name the new path; spaces and untracked files survive",
 test("diff stat: a tab in a name is kept whole", async () => {
   const dir = mkdtempSync(join(tmpdir(), "dd-git-"));
   temps.push(dir);
-  const git = (...a: string[]) => Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: dir });
+  const git = (...a: string[]) =>
+    Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: dir });
   git("init", "-q");
   writeFileSync(join(dir, "tab\tname"), "x\n");
   git("add", ".");
@@ -43,7 +45,10 @@ test("diff stat: a tab in a name is kept whole", async () => {
   writeFileSync(join(dir, "tab\tname"), "x\ny\n");
   writeFileSync(join(dir, "new\tone"), "n\n");
   const d = await diffWorking(dir, await head(dir), tmpdir());
-  expect(d.stat).toEqual([{ path: "new\tone", added: 1, removed: 0 }, { path: "tab\tname", added: 1, removed: 0 }]);
+  expect(d.stat).toEqual([
+    { path: "new\tone", added: 1, removed: 0 },
+    { path: "tab\tname", added: 1, removed: 0 },
+  ]);
 });
 
 // A lockfile or generated file: its header alone (no hunks) and stat cut, so the reply stays small; once the total
@@ -51,7 +56,8 @@ test("diff stat: a tab in a name is kept whole", async () => {
 test("diff: a file past diffFileBytes, and files past diffBytes, are sent as their header alone", async () => {
   const dir = mkdtempSync(join(tmpdir(), "dd-git-"));
   temps.push(dir);
-  const git = (...a: string[]) => Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: dir });
+  const git = (...a: string[]) =>
+    Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: dir });
   git("init", "-q");
   for (const f of ["a.txt", "big.lock", "c.txt", "d.txt"]) writeFileSync(join(dir, f), "x\n");
   git("add", ".");
@@ -64,7 +70,12 @@ test("diff: a file past diffFileBytes, and files past diffBytes, are sent as the
   Object.assign(limits, { diffFileBytes: 2000, diffBytes: 1000 });
   try {
     const d = await diffWorking(dir, await head(dir), tmpdir());
-    expect(d.stat.map((s) => [s.path, s.added, !!s.cut])).toEqual([["a.txt", 10, false], ["big.lock", 5000, true], ["c.txt", 10, false], ["d.txt", 400, true]]);
+    expect(d.stat.map((s) => [s.path, s.added, !!s.cut])).toEqual([
+      ["a.txt", 10, false],
+      ["big.lock", 5000, true],
+      ["c.txt", 10, false],
+      ["d.txt", 400, true],
+    ]);
     const parts = d.patch.split(/^(?=diff --git )/m);
     expect(parts.map((p) => /^@@/m.test(p))).toEqual([true, false, true, false]);
     expect(parts[1]).toContain("+++ b/big.lock");
@@ -77,9 +88,13 @@ test("diff: a file past diffFileBytes, and files past diffBytes, are sent as the
 test("git.signing: commit.gpgsign, gpg.format and user.signingkey from the host's config", async () => {
   const dir = mkdtempSync(join(tmpdir(), "dd-sign-"));
   temps.push(dir);
-  const cfg = join(dir, "gitconfig"), env = { GIT_CONFIG_GLOBAL: cfg, GIT_CONFIG_NOSYSTEM: "1" };
+  const cfg = join(dir, "gitconfig"),
+    env = { GIT_CONFIG_GLOBAL: cfg, GIT_CONFIG_NOSYSTEM: "1" };
   writeFileSync(cfg, "");
   expect(await gitSigning(env)).toEqual({ on: false, format: "openpgp", key: null });
-  writeFileSync(cfg, "[commit]\n\tgpgsign = yes\n[gpg]\n\tformat = ssh\n[user]\n\tsigningkey = ~/.ssh/id_ed25519.pub\n");
+  writeFileSync(
+    cfg,
+    "[commit]\n\tgpgsign = yes\n[gpg]\n\tformat = ssh\n[user]\n\tsigningkey = ~/.ssh/id_ed25519.pub\n",
+  );
   expect(await gitSigning(env)).toEqual({ on: true, format: "ssh", key: "~/.ssh/id_ed25519.pub" });
 });

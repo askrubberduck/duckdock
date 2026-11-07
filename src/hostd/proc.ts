@@ -12,10 +12,18 @@ import { join } from "node:path";
 export const procLimits = { pollMs: 1000, capMs: 10 * 60_000, watchMs: 3000 };
 // Completions noticed by the poll rather than the exit event: each is a lost (or late) event.
 // onLost: hostd and serve log it; the TUI, whose screen stderr would garble, sets it quiet.
-export const procStats = { polled: 0, onLost: (n: number) => console.error(`duckdock: exit event lost, caught by poll (#${n})`) };
+export const procStats = {
+  polled: 0,
+  onLost: (n: number) => console.error(`duckdock: exit event lost, caught by poll (#${n})`),
+};
 
 // The exit code sh wrote to rc, or null when sh died without writing one (killed, or over the cap).
-export async function settle(rc: string, exited: Promise<unknown>, kill: () => void, capMs = procLimits.capMs): Promise<number | null> {
+export async function settle(
+  rc: string,
+  exited: Promise<unknown>,
+  kill: () => void,
+  capMs = procLimits.capMs,
+): Promise<number | null> {
   let gone = false;
   void exited.then(() => (gone = true));
   const deadline = Date.now() + capMs;
@@ -23,7 +31,8 @@ export async function settle(rc: string, exited: Promise<unknown>, kill: () => v
     const nap = Math.max(1, Math.min(wait, deadline - Date.now()));
     const woke = await Promise.race([exited.then(() => "exit"), Bun.sleep(nap).then(() => "poll")]);
     const code = await readFile(rc, "utf8").catch(() => "");
-    if (code.endsWith("\n")) { // sh writes it after the command, before exiting
+    if (code.endsWith("\n")) {
+      // sh writes it after the command, before exiting
       if (woke === "poll" && !gone) procStats.onLost(++procStats.polled);
       return Number(code);
     }
@@ -50,7 +59,16 @@ export function killRunning() {
 // died (the cap, or an outside kill). Detached, so a stopping hostd doesn't take these with it; they're
 // short local calls. env: layered over hostd's, undefined unsets. timeoutMs: the cap for this call. signal: kills it
 // as the cap would.
-export async function runFile(argv: string[], o: { cwd?: string; env?: Record<string, string | undefined>; stdin?: string | Blob; timeoutMs?: number; signal?: AbortSignal }) {
+export async function runFile(
+  argv: string[],
+  o: {
+    cwd?: string;
+    env?: Record<string, string | undefined>;
+    stdin?: string | Blob;
+    timeoutMs?: number;
+    signal?: AbortSignal;
+  },
+) {
   const tmp = await mkdtemp(join(tmpdir(), "duckdock-run-"));
   const [out, err, rc, input] = ["out", "err", "rc", "in"].map((f) => join(tmp, f)) as [string, string, string, string];
   try {
@@ -100,12 +118,13 @@ export async function psRows(last: string): Promise<{ pid: number; pgid: number;
 // Whether pid runs, asked without a process: a zombie counts as gone (an unreaped child is what a lost exit event
 // leaves, and kill(pid, 0) still finds one). Linux reads /proc; macOS asks proc_pidinfo, which fails for a zombie
 // as for a gone pid.
-const mac = process.platform === "darwin"
-  ? dlopen("libc.dylib", {
-      proc_pidinfo: { args: [FFIType.i32, FFIType.i32, FFIType.u64, FFIType.ptr, FFIType.i32], returns: FFIType.i32 },
-      proc_listpids: { args: [FFIType.u32, FFIType.u32, FFIType.ptr, FFIType.i32], returns: FFIType.i32 },
-    }).symbols
-  : null;
+const mac =
+  process.platform === "darwin"
+    ? dlopen("libc.dylib", {
+        proc_pidinfo: { args: [FFIType.i32, FFIType.i32, FFIType.u64, FFIType.ptr, FFIType.i32], returns: FFIType.i32 },
+        proc_listpids: { args: [FFIType.u32, FFIType.u32, FFIType.ptr, FFIType.i32], returns: FFIType.i32 },
+      }).symbols
+    : null;
 const BSDINFO = 136; // sizeof(struct proc_bsdinfo), PROC_PIDTBSDINFO = 3
 // Linux: the fields after the command, from the state on (state ppid pgrp ...); null when gone.
 const stat = (pid: number | string) => {
@@ -115,12 +134,16 @@ const stat = (pid: number | string) => {
     return null;
   }
 };
-const alive = (pid: number) => (mac ? mac.proc_pidinfo(pid, 3, 0n, ptr(new Uint32Array(BSDINFO / 4)), BSDINFO) === BSDINFO : (stat(pid)?.[0] ?? "Z") !== "Z");
+const alive = (pid: number) =>
+  mac
+    ? mac.proc_pidinfo(pid, 3, 0n, ptr(new Uint32Array(BSDINFO / 4)), BSDINFO) === BSDINFO
+    : (stat(pid)?.[0] ?? "Z") !== "Z";
 // Whether a group has a running member, for this tick: Linux scans /proc once, macOS lists each group asked about.
 function groupsNow(): (pgid: number) => boolean {
   if (mac) {
     const buf = new Int32Array(4096);
-    return (pgid) => [...buf.subarray(0, mac.proc_listpids(2, pgid, ptr(buf), buf.byteLength) / 4)].some((p) => p > 0 && alive(p)); // PROC_PGRP_ONLY
+    return (pgid) =>
+      [...buf.subarray(0, mac.proc_listpids(2, pgid, ptr(buf), buf.byteLength) / 4)].some((p) => p > 0 && alive(p)); // PROC_PGRP_ONLY
   }
   const live = new Set<number>();
   for (const d of readdirSync("/proc")) {
@@ -190,10 +213,15 @@ export function exitOf(p: { pid: number; exited: Promise<number | null> }, group
 // its .bashrc returns early, zsh reads only .zshenv) or from the desktop app, so agents in ~/.local/bin, nvm, bun
 // and the like are missing from its own. Give it to a child's env: Bun ignores a later process.env.PATH. Read once, interactive and login as a terminal would (as VS Code Remote
 // does), entries of the current PATH kept after it. The current PATH when the shell fails or takes over 5 s.
-export async function loginPath(shell = process.env.SHELL || userInfo().shell, current = process.env.PATH ?? ""): Promise<string> {
+export async function loginPath(
+  shell = process.env.SHELL || userInfo().shell,
+  current = process.env.PATH ?? "",
+): Promise<string> {
   if (!shell) return current;
   const mark = "__duckdock_path__";
-  const r = await runFile([shell, "-lic", `printf '\\n${mark}%s${mark}\\n' "$PATH"`], { timeoutMs: 5000 }).catch(() => null);
+  const r = await runFile([shell, "-lic", `printf '\\n${mark}%s${mark}\\n' "$PATH"`], { timeoutMs: 5000 }).catch(
+    () => null,
+  );
   const got = r?.stdout.match(new RegExp(`${mark}(.*)${mark}`))?.[1];
   if (!got) return current;
   const seen = new Set<string>();

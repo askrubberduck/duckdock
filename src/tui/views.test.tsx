@@ -3,7 +3,15 @@ import { MouseButton, SyntaxStyle, type RGBA } from "@opentui/core";
 import { testRender } from "@opentui/react/test-utils";
 import { useRenderer } from "@opentui/react";
 import { act, useMemo, useState } from "react";
-import { VERSION, type AdapterEvent, type AgentEvent, type Project, type Session, type SessionEvent, type Workspace } from "../protocol.ts";
+import {
+  VERSION,
+  type AdapterEvent,
+  type AgentEvent,
+  type Project,
+  type Session,
+  type SessionEvent,
+  type Workspace,
+} from "../protocol.ts";
 import { report, state } from "../client/store.ts";
 import { C, cardsBefore, Click, Entry, Omitted, RemoteLine, tree, useLinkClick, wsRows } from "./views.tsx";
 import { useCleared } from "../client/cleared.ts";
@@ -20,44 +28,69 @@ test("the palette is the app's dark tokens: every color a #rrggbb hex, text the 
 });
 
 test("transcript tree: results under their own call, subagent steps under their Agent call, a background end apart", () => {
-  const es = ([
-    { type: "tool_call", id: "a", name: "Grep", input: {} },
-    { type: "tool_call", id: "b", name: "Read", input: {} },
-    { type: "tool_result", id: "b", output: "B", isError: false },
-    { type: "tool_call", id: "ag", name: "Agent", input: {} },
-    { type: "tool_call", id: "s", name: "Glob", input: {}, parent: "ag" },
-    { type: "tool_result", id: "a", output: "A", isError: true },
-    { type: "tool_result", id: "s", output: "S", isError: false, parent: "ag" },
-    { type: "tool_result", id: "ag", output: "launched", isError: false },
-    { type: "tool_result", id: "ag", output: "finished", isError: false }, // a background agent's end: an entry of its own
-    { type: "tool_result", id: "gone", output: "?", isError: false },
-  ] as AgentEvent[]).map((e, i): SessionEvent => ({ ...e, session: "x", seq: i + 1, ts: 0 }));
+  const es = (
+    [
+      { type: "tool_call", id: "a", name: "Grep", input: {} },
+      { type: "tool_call", id: "b", name: "Read", input: {} },
+      { type: "tool_result", id: "b", output: "B", isError: false },
+      { type: "tool_call", id: "ag", name: "Agent", input: {} },
+      { type: "tool_call", id: "s", name: "Glob", input: {}, parent: "ag" },
+      { type: "tool_result", id: "a", output: "A", isError: true },
+      { type: "tool_result", id: "s", output: "S", isError: false, parent: "ag" },
+      { type: "tool_result", id: "ag", output: "launched", isError: false },
+      { type: "tool_result", id: "ag", output: "finished", isError: false }, // a background agent's end: an entry of its own
+      { type: "tool_result", id: "gone", output: "?", isError: false },
+    ] as AgentEvent[]
+  ).map((e, i): SessionEvent => ({ ...e, session: "x", seq: i + 1, ts: 0 }));
   const top = tree(es);
-  expect(top.map((n) => [n.e.seq, n.res?.output, n.size, n.of?.e.seq])).toEqual([[1, "A", 2, undefined], [2, "B", 2, undefined], [4, "launched", 4, undefined], [9, undefined, 1, 4], [10, undefined, 1, undefined]]);
+  expect(top.map((n) => [n.e.seq, n.res?.output, n.size, n.of?.e.seq])).toEqual([
+    [1, "A", 2, undefined],
+    [2, "B", 2, undefined],
+    [4, "launched", 4, undefined],
+    [9, undefined, 1, 4],
+    [10, undefined, 1, undefined],
+  ]);
   expect(top[2]!.kids.map((n) => [n.e.seq, n.res?.output])).toEqual([[5, "S"]]);
 });
 
 test("Agent hand-back frame is dropped, the report dedented", () => {
-  expect(report("[Subagent hand-back] The text below … The report follows:\n  ## Done\n  \n  all good")).toBe("## Done\n\nall good");
+  expect(report("[Subagent hand-back] The text below … The report follows:\n  ## Done\n  \n  all good")).toBe(
+    "## Done\n\nall good",
+  );
   expect(report("plain output")).toBe("plain output");
 });
 
 async function pendingFrame(tool: string, input: unknown, hidden?: number) {
-  const { f, s } = await frame([{ type: "approval_request", id: "1", tool, input, hidden }], false, 60, undefined, true);
+  const { f, s } = await frame(
+    [{ type: "approval_request", id: "1", tool, input, hidden }],
+    false,
+    60,
+    undefined,
+    true,
+  );
   s.renderer.destroy();
   return f;
 }
 
 test("a pending approval's change with no diff still shows its path", async () => {
-  const f = await pendingFrame("Edit", { changes: [{ path: "big.ts", kind: "update", diff: "@@ -1 +1 @@\n-a\n+b" }, { path: "keys", kind: "add", diff: "" }] });
+  const f = await pendingFrame("Edit", {
+    changes: [
+      { path: "big.ts", kind: "update", diff: "@@ -1 +1 @@\n-a\n+b" },
+      { path: "keys", kind: "add", diff: "" },
+    ],
+  });
   expect(f).toContain("big.ts");
   expect(f).toContain("keys");
   expect(f).toContain("its diff is not shown");
-  expect(await pendingFrame("Edit", { changes: [{ path: "k2", kind: "add", diff: "…" }] })).not.toContain("its diff is not shown"); // a file that is just "…"
+  expect(await pendingFrame("Edit", { changes: [{ path: "k2", kind: "add", diff: "…" }] })).not.toContain(
+    "its diff is not shown",
+  ); // a file that is just "…"
 });
 
 test("a pending approval cut for transport says how much is hidden", async () => {
-  expect(await pendingFrame("Bash", { command: "ls" }, 1234)).toContain("1234 more characters of this request are not shown");
+  expect(await pendingFrame("Bash", { command: "ls" }, 1234)).toContain(
+    "1234 more characters of this request are not shown",
+  );
   expect(await pendingFrame("Bash", { command: "ls" })).not.toContain("not shown");
 });
 
@@ -69,19 +102,29 @@ test("a pending approval shows what it would do in full: every command line, an 
   const edit = await pendingFrame("Edit", { file_path: "a.ts", old_string: "let a = 1", new_string: "let a = 2" });
   expect(edit).toMatch(/- let a = 1/);
   expect(edit).toMatch(/\+ let a = 2/);
-  const codex = await pendingFrame("Edit", { itemId: "i", diff: "--- a/b.ts\n+++ b/b.ts\n@@ -1 +1 @@\n-old\n+new", grantRoot: "/srv" });
+  const codex = await pendingFrame("Edit", {
+    itemId: "i",
+    diff: "--- a/b.ts\n+++ b/b.ts\n@@ -1 +1 @@\n-old\n+new",
+    grantRoot: "/srv",
+  });
   expect(codex).toContain("b.ts");
   expect(codex).toMatch(/\+ new/);
   expect(codex).toContain("/srv");
-  const changes = await pendingFrame("Edit", { changes: [
-    { path: "x.ts", kind: "update", diff: "@@ -1 +1 @@\n-a\n+b" },
-    { path: "y.ts", kind: "update", diff: "@@ -3 +3 @@\n-c\n+d" },
-  ], grantRoot: "/repo", reason: "tidy" });
+  const changes = await pendingFrame("Edit", {
+    changes: [
+      { path: "x.ts", kind: "update", diff: "@@ -1 +1 @@\n-a\n+b" },
+      { path: "y.ts", kind: "update", diff: "@@ -3 +3 @@\n-c\n+d" },
+    ],
+    grantRoot: "/repo",
+    reason: "tidy",
+  });
   for (const x of ["x.ts", "+ b", "y.ts", "+ d", "/repo", "tidy"]) expect(changes).toContain(x);
-  const addDel = await pendingFrame("Edit", { changes: [
-    { path: "new.ts", kind: "add", diff: "one\ntwo\n" },
-    { path: "old.ts", kind: { type: "delete" }, diff: "gone\n" },
-  ] });
+  const addDel = await pendingFrame("Edit", {
+    changes: [
+      { path: "new.ts", kind: "add", diff: "one\ntwo\n" },
+      { path: "old.ts", kind: { type: "delete" }, diff: "gone\n" },
+    ],
+  });
   expect(addDel).toContain("new.ts with 2 additions");
   expect(addDel).toMatch(/1 \+ one/);
   expect(addDel).toMatch(/2 \+ two/);
@@ -90,7 +133,9 @@ test("a pending approval shows what it would do in full: every command line, an 
 });
 
 test("codex approval extras: a rename shows both paths, a network ask its URL", async () => {
-  const mv = await pendingFrame("Edit", { changes: [{ path: "a.ts", kind: { type: "update", move_path: "b.ts" }, diff: "@@ -1 +1 @@\n-x\n+y" }] });
+  const mv = await pendingFrame("Edit", {
+    changes: [{ path: "a.ts", kind: { type: "update", move_path: "b.ts" }, diff: "@@ -1 +1 @@\n-x\n+y" }],
+  });
   expect(mv).toContain("a.ts → b.ts");
   const net = await pendingFrame("Bash", { command: "curl x", network: { host: "example.com", protocol: "https" } });
   expect(net).toContain("Network access to https://example.com");
@@ -101,22 +146,48 @@ async function frame(es: AgentEvent[], open = false, width = 70, toggle?: (seq: 
   const E = () => {
     const r = useRenderer();
     const st = useMemo(() => SyntaxStyle.fromStyles({ default: { fg: C.text } }, r.nativeScene), [r]);
-    return <box flexDirection="column">{nodes.map((n) => <Entry key={n.e.seq} n={n} pending={pending} open={open} syntax={st} width={width} toggle={toggle} />)}</box>;
+    return (
+      <box flexDirection="column">
+        {nodes.map((n) => (
+          <Entry key={n.e.seq} n={n} pending={pending} open={open} syntax={st} width={width} toggle={toggle} />
+        ))}
+      </box>
+    );
   };
   const s = await testRender(<E />, { width, height: 30 });
-  await act(async () => { await s.renderOnce(); });
-  const f = s.captureCharFrame().split("\n").map((l) => l.trimEnd()).filter(Boolean).join("\n");
+  await act(async () => {
+    await s.renderOnce();
+  });
+  const f = s
+    .captureCharFrame()
+    .split("\n")
+    .map((l) => l.trimEnd())
+    .filter(Boolean)
+    .join("\n");
   return { f, s };
 }
 
 test("a change of several files: each file's diff under its own path:line, open and closed; the row names each", async () => {
   const es: AgentEvent[] = [
     { type: "turn_start", turn: 1 },
-    { type: "tool_call", id: "c", name: "Edit", input: {}, kind: "edit", locations: [{ path: "/p/a.ts" }, { path: "/p/b.ts" }] },
-    { type: "tool_result", id: "c", output: "", isError: false, diff: [
-      { path: "/p/a.ts", hunks: [{ oldStart: 2, newStart: 2, lines: [" k", "-x", "+y"] }] },
-      { path: "/p/b.ts", hunks: [{ oldStart: 50, newStart: 50, lines: ["-q", "+r"] }] },
-    ] },
+    {
+      type: "tool_call",
+      id: "c",
+      name: "Edit",
+      input: {},
+      kind: "edit",
+      locations: [{ path: "/p/a.ts" }, { path: "/p/b.ts" }],
+    },
+    {
+      type: "tool_result",
+      id: "c",
+      output: "",
+      isError: false,
+      diff: [
+        { path: "/p/a.ts", hunks: [{ oldStart: 2, newStart: 2, lines: [" k", "-x", "+y"] }] },
+        { path: "/p/b.ts", hunks: [{ oldStart: 50, newStart: 50, lines: ["-q", "+r"] }] },
+      ],
+    },
     { type: "turn_end", turn: 1 },
   ];
   const closed = await frame(es, false, 70);
@@ -124,13 +195,18 @@ test("a change of several files: each file's diff under its own path:line, open 
   expect(closed.f).toContain("✎ Update  /p/a.ts:3, /p/b.ts:50");
   const open = await frame(es, true, 90);
   open.s.renderer.destroy();
-  expect(open.f).toMatch(/Updated \/p\/a\.ts:3 with 1 addition and 1 removal\n.*2 {3}k\n.*3 - x\n.*3 \+ y\n.*Updated \/p\/b\.ts:50 with 1 addition and 1 removal\n.*50 - q\n.*50 \+ r/);
+  expect(open.f).toMatch(
+    /Updated \/p\/a\.ts:3 with 1 addition and 1 removal\n.*2 {3}k\n.*3 - x\n.*3 \+ y\n.*Updated \/p\/b\.ts:50 with 1 addition and 1 removal\n.*50 - q\n.*50 \+ r/,
+  );
 });
 
 test("every agent's recorded edit: its row names the file at its line with the counts; open, each file's diff under its header", async () => {
   const all = await recordedEdits();
   const one = (es: AdapterEvent[], path: string): AgentEvent[] => {
-    const c = es.find((e) => e.type === "tool_call" && e.kind === "edit" && e.locations?.[0]?.path === path) as Extract<AgentEvent, { type: "tool_call" }>;
+    const c = es.find((e) => e.type === "tool_call" && e.kind === "edit" && e.locations?.[0]?.path === path) as Extract<
+      AgentEvent,
+      { type: "tool_call" }
+    >;
     return [c, es.find((e) => e.type === "tool_result" && e.id === c.id) as AgentEvent];
   };
   for (const agent of ["claude", "opencode"] as const) {
@@ -140,11 +216,17 @@ test("every agent's recorded edit: its row names the file at its line with the c
     expect(closed.f, agent).toMatch(/^✎ Update {2}\/tmp\/proj\/a\.txt:3 +\+1 −1$/);
     const open = await frame(es, true, 90);
     open.s.renderer.destroy();
-    expect(open.f, agent).toMatch(/Updated \/tmp\/proj\/a\.txt:3 with 1 addition and 1 removal\n.*1 {3}one\n.*2 {3}two\n.*3 - three\n.*3 \+ THREE/);
+    expect(open.f, agent).toMatch(
+      /Updated \/tmp\/proj\/a\.txt:3 with 1 addition and 1 removal\n.*1 {3}one\n.*2 {3}two\n.*3 - three\n.*3 \+ THREE/,
+    );
   }
   const open = await frame(one(all.codex, "/tmp/proj/a.txt"), true, 90);
   open.s.renderer.destroy();
-  expect(open.f.match(/(Updated|Wrote \d+ lines? to) \S+/g)).toEqual(["Updated /tmp/proj/a.txt:3", "Wrote 2 lines to /tmp/proj/b.txt:1", "Updated /tmp/proj/c.txt:1"]);
+  expect(open.f.match(/(Updated|Wrote \d+ lines? to) \S+/g)).toEqual([
+    "Updated /tmp/proj/a.txt:3",
+    "Wrote 2 lines to /tmp/proj/b.txt:1",
+    "Updated /tmp/proj/c.txt:1",
+  ]);
   // antigravity reports no diff: the file alone
   const agy = await frame(one(all.antigravity, "/tmp/proj/a.txt"), false, 70);
   agy.s.renderer.destroy();
@@ -154,10 +236,16 @@ test("every agent's recorded edit: its row names the file at its line with the c
 test("a diff cut short across files: the whole change's totals first, a cut file says so and claims no counts", async () => {
   const es: AgentEvent[] = [
     { type: "tool_call", id: "c", name: "Edit", input: {}, kind: "edit", locations: [{ path: "a" }, { path: "b" }] },
-    { type: "tool_result", id: "c", output: "", isError: false, ...capDiff([
-      { path: "a", hunks: [{ oldStart: 1, newStart: 1, lines: ["-x", "+y"] }] },
-      { path: "b", hunks: [{ oldStart: 1, newStart: 1, lines: Array(500).fill("+z") }] },
-    ]) },
+    {
+      type: "tool_result",
+      id: "c",
+      output: "",
+      isError: false,
+      ...capDiff([
+        { path: "a", hunks: [{ oldStart: 1, newStart: 1, lines: ["-x", "+y"] }] },
+        { path: "b", hunks: [{ oldStart: 1, newStart: 1, lines: Array(500).fill("+z") }] },
+      ]),
+    },
   ];
   const closed = await frame(es, false, 70);
   closed.s.renderer.destroy();
@@ -181,10 +269,27 @@ test("steps: one row each (kind, title, preview, +/- or the error), thinking one
   ];
   const clicked: number[] = [];
   const { f, s } = await frame(es, false, 70, (seq) => clicked.push(seq));
-  const y = s.captureCharFrame().split("\n").findIndex((l) => l.startsWith("$ Check"));
-  await act(async () => { await s.mockMouse.click(30, y); await s.renderOnce(); });
-  const y2 = s.captureCharFrame().split("\n").findIndex((l) => l.startsWith("✎ Update")), y0 = s.captureCharFrame().split("\n").findIndex((l) => l.startsWith("✻"));
-  await act(async () => { await s.mockMouse.click(30, y2, MouseButton.RIGHT); await s.mockMouse.click(5, y0, MouseButton.MIDDLE); await s.renderOnce(); });
+  const y = s
+    .captureCharFrame()
+    .split("\n")
+    .findIndex((l) => l.startsWith("$ Check"));
+  await act(async () => {
+    await s.mockMouse.click(30, y);
+    await s.renderOnce();
+  });
+  const y2 = s
+      .captureCharFrame()
+      .split("\n")
+      .findIndex((l) => l.startsWith("✎ Update")),
+    y0 = s
+      .captureCharFrame()
+      .split("\n")
+      .findIndex((l) => l.startsWith("✻"));
+  await act(async () => {
+    await s.mockMouse.click(30, y2, MouseButton.RIGHT);
+    await s.mockMouse.click(5, y0, MouseButton.MIDDLE);
+    await s.renderOnce();
+  });
   s.renderer.destroy();
   expect(clicked).toEqual([3]); // the Bash call's row opens it alone; other buttons open nothing
   expect(f.split("\n")).toEqual([
@@ -202,35 +307,62 @@ test("steps: one row each (kind, title, preview, +/- or the error), thinking one
 });
 
 test("a step opened in place lays out at its full height (no row left at one line)", async () => {
-  const [n] = tree(([
-    { type: "tool_call", id: "b", name: "Bash", input: { command: "ls" } },
-    { type: "tool_result", id: "b", output: "a\nb\nc", isError: false },
-  ] as AgentEvent[]).map((e, i): SessionEvent => ({ ...e, session: "x", seq: i + 1, ts: 0 })));
+  const [n] = tree(
+    (
+      [
+        { type: "tool_call", id: "b", name: "Bash", input: { command: "ls" } },
+        { type: "tool_result", id: "b", output: "a\nb\nc", isError: false },
+      ] as AgentEvent[]
+    ).map((e, i): SessionEvent => ({ ...e, session: "x", seq: i + 1, ts: 0 })),
+  );
   let flip = () => {};
   const E = () => {
     const r = useRenderer();
     const st = useMemo(() => SyntaxStyle.fromStyles({ default: { fg: C.text } }, r.nativeScene), [r]);
     const [open, setOpen] = useState(false);
     flip = () => setOpen(true);
-    return <box flexDirection="column"><Entry n={n!} pending={false} open={open} syntax={st} width={40} /><text>after</text></box>;
+    return (
+      <box flexDirection="column">
+        <Entry n={n!} pending={false} open={open} syntax={st} width={40} />
+        <text>after</text>
+      </box>
+    );
   };
   const s = await testRender(<E />, { width: 40, height: 12 });
-  await act(async () => { await s.renderOnce(); });
-  await act(async () => { flip(); });
-  await act(async () => { await s.renderOnce(); });
-  const f = s.captureCharFrame().split("\n").map((l) => l.trimEnd()).filter(Boolean);
+  await act(async () => {
+    await s.renderOnce();
+  });
+  await act(async () => {
+    flip();
+  });
+  await act(async () => {
+    await s.renderOnce();
+  });
+  const f = s
+    .captureCharFrame()
+    .split("\n")
+    .map((l) => l.trimEnd())
+    .filter(Boolean);
   s.renderer.destroy();
   expect(f).toEqual(["● Bash(ls)                        ✓ 0.0s", "  ⎿  a", "     b", "     c", "after"]);
 });
 
 test("a title or preview with \\r or control characters stays one row", async () => {
   const { f, s } = await frame([
-    { type: "tool_call", id: "b", name: "Bash", input: { command: "ls\r-la\x1b[2J", description: "List\rfiles\x07 here\r\nmore" } },
+    {
+      type: "tool_call",
+      id: "b",
+      name: "Bash",
+      input: { command: "ls\r-la\x1b[2J", description: "List\rfiles\x07 here\r\nmore" },
+    },
     { type: "tool_result", id: "b", output: "ok", isError: false },
     { type: "thinking", text: "first\rsecond" },
   ]);
   s.renderer.destroy();
-  expect(f.split("\n")).toEqual(["$ List  ls                                                      ✓ 1.0s", "✻ Thinking  first"]);
+  expect(f.split("\n")).toEqual([
+    "$ List  ls                                                      ✓ 1.0s",
+    "✻ Thinking  first",
+  ]);
 });
 
 test("a collapsed tool output of one long line takes one row: clipped by the width, then its line count", async () => {
@@ -261,8 +393,18 @@ test("a collapsed tool output of one long line takes one row: clipped by the wid
 // claude's Agent call names its agent (a teammate's name, else its subagent type): its rows say who runs.
 test("an Agent call's rows name its agent", async () => {
   const { f, s } = await frame([
-    { type: "tool_call", id: "ag", name: "Agent", input: { name: "freeze", subagent_type: "oh-my-claudecode:executor", description: "Fix app freeze", prompt: "…" } },
-    { type: "tool_call", id: "ex", name: "Agent", input: { subagent_type: "Explore", description: "Look around", prompt: "…" } },
+    {
+      type: "tool_call",
+      id: "ag",
+      name: "Agent",
+      input: { name: "freeze", subagent_type: "oh-my-claudecode:executor", description: "Fix app freeze", prompt: "…" },
+    },
+    {
+      type: "tool_call",
+      id: "ex",
+      name: "Agent",
+      input: { subagent_type: "Explore", description: "Look around", prompt: "…" },
+    },
     { type: "tool_result", id: "ex", output: "launched", isError: false },
     { type: "tool_result", id: "ex", output: "found it", isError: false },
   ]);
@@ -275,18 +417,38 @@ test("an Agent call's rows name its agent", async () => {
 
 test("a click on a link opens its whole URL: a bare one wrapped over two rows, a markdown link's label; a drag does not", async () => {
   const url = "https://claude.ai/code/artifact/78a016d7-236e-4f3f-9627-1974201f5dae";
-  const [n] = tree([{ type: "assistant_text", text: `Outline is up: ${url}. See [the docs](https://example.com/a_b) now.`, session: "x", seq: 1, ts: 0 }]);
+  const [n] = tree([
+    {
+      type: "assistant_text",
+      text: `Outline is up: ${url}. See [the docs](https://example.com/a_b) now.`,
+      session: "x",
+      seq: 1,
+      ts: 0,
+    },
+  ]);
   const opened: string[] = [];
   const E = () => {
     const r = useRenderer();
     const st = useMemo(() => SyntaxStyle.fromStyles({ default: { fg: C.text } }, r.nativeScene), [r]);
-    return <box flexDirection="column" {...useLinkClick((u) => opened.push(u))}><Entry n={n!} pending={false} open={false} syntax={st} width={40} /></box>;
+    return (
+      <box flexDirection="column" {...useLinkClick((u) => opened.push(u))}>
+        <Entry n={n!} pending={false} open={false} syntax={st} width={40} />
+      </box>
+    );
   };
   const s = await testRender(<E />, { width: 40, height: 10 });
-  await act(async () => { await s.renderOnce(); await Bun.sleep(1200); await s.renderOnce(); });
+  await act(async () => {
+    await s.renderOnce();
+    await Bun.sleep(1200);
+    await s.renderOnce();
+  });
   const rows = s.captureCharFrame().split("\n");
-  const at = (t: string) => { const y = rows.findIndex((l) => l.includes(t)); return [rows[y]!.indexOf(t) + 1, y] as const; };
-  const [x2, y2] = at("4f3f"), [xd, yd] = at("docs");
+  const at = (t: string) => {
+    const y = rows.findIndex((l) => l.includes(t));
+    return [rows[y]!.indexOf(t) + 1, y] as const;
+  };
+  const [x2, y2] = at("4f3f"),
+    [xd, yd] = at("docs");
   expect(y2).toBeGreaterThan(at("https")[1]); // the URL wraps
   await act(async () => {
     await s.mockMouse.click(x2, y2);
@@ -309,21 +471,36 @@ async function linkFixture() {
     const [url, setUrl] = useState("https://example.com/old");
     change = setUrl;
     const [n] = tree([{ type: "assistant_text", text: `[the docs](${url})`, session: "x", seq: 1, ts: 0 }]);
-    return <scrollbox height={8} {...useLinkClick((u) => opened.push(u))}><Entry n={n!} pending={false} open={false} syntax={st} width={50} /></scrollbox>;
+    return (
+      <scrollbox height={8} {...useLinkClick((u) => opened.push(u))}>
+        <Entry n={n!} pending={false} open={false} syntax={st} width={50} />
+      </scrollbox>
+    );
   };
   const s = await testRender(<App />, { width: 50, height: 12 });
-  const settle = () => act(async () => { await s.renderOnce(); await Bun.sleep(1200); await s.renderOnce(); });
+  const settle = () =>
+    act(async () => {
+      await s.renderOnce();
+      await Bun.sleep(1200);
+      await s.renderOnce();
+    });
   await settle();
-  const rows = s.captureCharFrame().split("\n"), y = rows.findIndex((l) => l.includes("the docs")), x = rows[y]!.indexOf("the docs") + 1;
+  const rows = s.captureCharFrame().split("\n"),
+    y = rows.findIndex((l) => l.includes("the docs")),
+    x = rows[y]!.indexOf("the docs") + 1;
   return { s, x, y, opened, change, settle };
 }
 
 test("a press that drags (away and back, or a later ctrl-selection) opens nothing", async () => {
   const { s, x, y, opened } = await linkFixture();
   await act(async () => {
-    await s.mockMouse.pressDown(x, y); await s.mockMouse.moveTo(x + 5, y); await s.mockMouse.moveTo(x, y); await s.mockMouse.release(x, y);
+    await s.mockMouse.pressDown(x, y);
+    await s.mockMouse.moveTo(x + 5, y);
+    await s.mockMouse.moveTo(x, y);
+    await s.mockMouse.release(x, y);
     await s.mockMouse.click(x, y); // opens
-    await s.mockMouse.pressDown(x + 4, y, MouseButton.LEFT, { modifiers: { ctrl: true } }); await s.mockMouse.release(x, y);
+    await s.mockMouse.pressDown(x + 4, y, MouseButton.LEFT, { modifiers: { ctrl: true } });
+    await s.mockMouse.release(x, y);
   });
   s.renderer.destroy();
   expect(opened).toEqual(["https://example.com/old"]);
@@ -331,21 +508,31 @@ test("a press that drags (away and back, or a later ctrl-selection) opens nothin
 
 test("a link that changes under a held press opens nothing", async () => {
   const { s, x, y, opened, change, settle } = await linkFixture();
-  await act(async () => { await s.mockMouse.pressDown(x, y); });
-  await act(async () => { change("https://example.com/new"); });
+  await act(async () => {
+    await s.mockMouse.pressDown(x, y);
+  });
+  await act(async () => {
+    change("https://example.com/new");
+  });
   await settle();
   expect(s.renderer.getLinkAt(x, y)).toBe("https://example.com/new");
-  await act(async () => { await s.mockMouse.release(x, y); });
+  await act(async () => {
+    await s.mockMouse.release(x, y);
+  });
   s.renderer.destroy();
   expect(opened).toEqual([]);
 });
 
 test("a collapsed output's line count survives wide, emoji and tab first lines", async () => {
   for (const first of ["界".repeat(80), "👩‍👩‍👧‍👦".repeat(30), `${"\t".repeat(16)}hello`]) {
-    const { f, s } = await frame([
-      { type: "tool_call", id: "a", name: "Agent", input: { description: "test" } },
-      { type: "tool_result", id: "a", output: `${first}\nSECOND`, isError: false },
-    ], false, 40);
+    const { f, s } = await frame(
+      [
+        { type: "tool_call", id: "a", name: "Agent", input: { description: "test" } },
+        { type: "tool_result", id: "a", output: `${first}\nSECOND`, isError: false },
+      ],
+      false,
+      40,
+    );
     s.renderer.destroy();
     const rows = f.split("\n");
     expect(rows).toHaveLength(3);
@@ -356,43 +543,132 @@ test("a collapsed output's line count survives wide, emoji and tab first lines",
 test("the chat's Remote Control line shows the claude.ai link, and a click opens it", async () => {
   const url = "https://claude.ai/code/cse_01abc";
   const opened: string[] = [];
-  const E = () => <box flexDirection="column" {...useLinkClick((u) => opened.push(u))}><RemoteLine url={url} /></box>;
+  const E = () => (
+    <box flexDirection="column" {...useLinkClick((u) => opened.push(u))}>
+      <RemoteLine url={url} />
+    </box>
+  );
   const s = await testRender(<E />, { width: 60, height: 3 });
-  await act(async () => { await s.renderOnce(); });
+  await act(async () => {
+    await s.renderOnce();
+  });
   const rows = s.captureCharFrame().split("\n");
   expect(rows[0]).toContain(`Remote Control: ${url}`);
-  await act(async () => { await s.mockMouse.click(rows[0]!.indexOf("cse_") + 1, 0); await s.renderOnce(); });
+  await act(async () => {
+    await s.mockMouse.click(rows[0]!.indexOf("cse_") + 1, 0);
+    await s.renderOnce();
+  });
   s.renderer.destroy();
   expect(opened).toEqual([url]);
 });
 
 test("workspace rows show only the label: no branch (a folder workspace's, a worktree's) and no folder word", async () => {
-  const proj = (id: string, git: boolean): Project => ({ id, path: `/x/${id}`, name: id, git, createdAt: 0, trustMode: "ask", trustColor: "grey", origin: null });
-  const folder = (id: string, p: Project, branch: string | null): Workspace => ({ id, projectId: p.id, name: `${p.name}-ws`, repoPath: p.path, dir: p.path, mode: "folder", branch, baseBranch: null });
+  const proj = (id: string, git: boolean): Project => ({
+    id,
+    path: `/x/${id}`,
+    name: id,
+    git,
+    createdAt: 0,
+    trustMode: "ask",
+    trustColor: "grey",
+    origin: null,
+  });
+  const folder = (id: string, p: Project, branch: string | null): Workspace => ({
+    id,
+    projectId: p.id,
+    name: `${p.name}-ws`,
+    repoPath: p.path,
+    dir: p.path,
+    mode: "folder",
+    branch,
+    baseBranch: null,
+  });
   const [g, n] = [proj("repo", true), proj("notes", false)];
   const was = state.hosts;
-  state.hosts = [{ name: "local", connected: true, projects: [g, n], workspaces: [folder("a", g, "trunk"), folder("b", n, null), { ...folder("c", g, "feat/x"), name: "c", dir: "/x/repo/c", mode: "worktree" }], sessions: [] }];
+  state.hosts = [
+    {
+      name: "local",
+      connected: true,
+      projects: [g, n],
+      workspaces: [
+        folder("a", g, "trunk"),
+        folder("b", n, null),
+        { ...folder("c", g, "feat/x"), name: "c", dir: "/x/repo/c", mode: "worktree" },
+      ],
+      sessions: [],
+    },
+  ];
   const rows = wsRows("");
-  const s = await testRender(<box flexDirection="column">{rows.map((r, i) => <box key={i}>{r.node(false, false)}</box>)}</box>, { width: 60, height: 10 });
-  await act(async () => { await s.renderOnce(); });
-  const f = s.captureCharFrame().split("\n").map((l) => l.trimEnd()).filter(Boolean);
+  const s = await testRender(
+    <box flexDirection="column">
+      {rows.map((r, i) => (
+        <box key={i}>{r.node(false, false)}</box>
+      ))}
+    </box>,
+    { width: 60, height: 10 },
+  );
+  await act(async () => {
+    await s.renderOnce();
+  });
+  const f = s
+    .captureCharFrame()
+    .split("\n")
+    .map((l) => l.trimEnd())
+    .filter(Boolean);
   s.renderer.destroy();
   state.hosts = was;
-  expect(f.some((l) => /repo-ws$/.test(l)) && f.some((l) => /notes-ws$/.test(l)) && f.some((l) => / c$/.test(l))).toBe(true);
+  expect(
+    f.some((l) => l.endsWith("repo-ws")) && f.some((l) => l.endsWith("notes-ws")) && f.some((l) => l.endsWith(" c")),
+  ).toBe(true);
   for (const x of ["trunk", "feat/x", "folder"]) expect(f.join("\n")).not.toContain(x);
 });
 
 test("a workspace row is bold only while one of its chats has an unread reply, a working one too", async () => {
-  const p: Project = { id: "p", path: "/x/p", name: "proj", git: true, createdAt: 0, trustMode: "ask", trustColor: "grey", origin: null };
-  const ws = (id: string): Workspace => ({ id, projectId: "p", name: id, repoPath: "/x/p", dir: `/x/p/${id}`, mode: "worktree", branch: id, baseBranch: null });
-  const chat = (id: string, w: string, status: Session["status"]) => ({ id, status, workspace: { id: w, projectId: "p" } }) as Session;
+  const p: Project = {
+    id: "p",
+    path: "/x/p",
+    name: "proj",
+    git: true,
+    createdAt: 0,
+    trustMode: "ask",
+    trustColor: "grey",
+    origin: null,
+  };
+  const ws = (id: string): Workspace => ({
+    id,
+    projectId: "p",
+    name: id,
+    repoPath: "/x/p",
+    dir: `/x/p/${id}`,
+    mode: "worktree",
+    branch: id,
+    baseBranch: null,
+  });
+  const chat = (id: string, w: string, status: Session["status"]) =>
+    ({ id, status, workspace: { id: w, projectId: "p" } }) as Session;
   const was = state.hosts;
-  state.hosts = [{ name: "local", connected: true, projects: [p], workspaces: [ws("readw"), ws("newsw")],
-    sessions: [chat("bold-r", "readw", "idle"), chat("bold-n", "newsw", "working")] }];
+  state.hosts = [
+    {
+      name: "local",
+      connected: true,
+      projects: [p],
+      workspaces: [ws("readw"), ws("newsw")],
+      sessions: [chat("bold-r", "readw", "idle"), chat("bold-n", "newsw", "working")],
+    },
+  ];
   state.events.set("local/bold-n", [{ type: "assistant_text", text: "hi", seq: 1 } as SessionEvent]);
   const rows = wsRows("");
-  const s = await testRender(<box flexDirection="column">{rows.map((r, i) => <box key={i}>{r.node(false, false)}</box>)}</box>, { width: 60, height: 5 });
-  await act(async () => { await s.renderOnce(); });
+  const s = await testRender(
+    <box flexDirection="column">
+      {rows.map((r, i) => (
+        <box key={i}>{r.node(false, false)}</box>
+      ))}
+    </box>,
+    { width: 60, height: 5 },
+  );
+  await act(async () => {
+    await s.renderOnce();
+  });
   const lines = s.captureSpans().lines.map((l) => l.spans);
   s.renderer.destroy();
   state.hosts = was;
@@ -402,24 +678,77 @@ test("a workspace row is bold only while one of its chats has an unread reply, a
 });
 
 test("host rows: hostd's version dim, a warn badge when it differs (* if only the build does); ! an accent badge; no trust dot", async () => {
-  const p: Project = { id: "p", path: "/x/p", name: "proj", git: true, createdAt: 0, trustMode: "ask", trustColor: "green", origin: null };
-  const w: Workspace = { id: "w", projectId: "p", name: "wsx", repoPath: "/x/p", dir: "/x/p", mode: "folder", branch: null, baseBranch: null };
+  const p: Project = {
+    id: "p",
+    path: "/x/p",
+    name: "proj",
+    git: true,
+    createdAt: 0,
+    trustMode: "ask",
+    trustColor: "green",
+    origin: null,
+  };
+  const w: Workspace = {
+    id: "w",
+    projectId: "p",
+    name: "wsx",
+    repoPath: "/x/p",
+    dir: "/x/p",
+    mode: "folder",
+    branch: null,
+    baseBranch: null,
+  };
   const short = VERSION.split("+")[0]!;
   const was = state.hosts;
   state.hosts = [
-    { name: "same", connected: true, version: VERSION, projects: [p], workspaces: [w], sessions: [{ id: "s", status: "needs-approval", workspace: { id: "w", projectId: "p" } } as Session] },
+    {
+      name: "same",
+      connected: true,
+      version: VERSION,
+      projects: [p],
+      workspaces: [w],
+      sessions: [{ id: "s", status: "needs-approval", workspace: { id: "w", projectId: "p" } } as Session],
+    },
     { name: "old", connected: true, version: "0.0.1+x", outdated: "hostd", projects: [], workspaces: [], sessions: [] },
-    { name: "built", connected: false, version: `${short}+other`, outdated: "client", projects: [], workspaces: [], sessions: [] },
+    {
+      name: "built",
+      connected: false,
+      version: `${short}+other`,
+      outdated: "client",
+      projects: [],
+      workspaces: [],
+      sessions: [],
+    },
   ];
   const rows = wsRows("");
-  const s = await testRender(<box flexDirection="column">{rows.map((r, i) => <box key={i}>{r.node(false, false)}</box>)}</box>, { width: 60, height: 6 });
-  await act(async () => { await s.renderOnce(); });
-  const f = s.captureCharFrame().split("\n").map((l) => l.trimEnd());
+  const s = await testRender(
+    <box flexDirection="column">
+      {rows.map((r, i) => (
+        <box key={i}>{r.node(false, false)}</box>
+      ))}
+    </box>,
+    { width: 60, height: 6 },
+  );
+  await act(async () => {
+    await s.renderOnce();
+  });
+  const f = s
+    .captureCharFrame()
+    .split("\n")
+    .map((l) => l.trimEnd());
   const spans = s.captureSpans().lines.map((l) => l.spans);
   s.renderer.destroy();
   state.hosts = was;
-  const hex = (c: RGBA) => `#${c.toInts().slice(0, 3).map((x) => x.toString(16).padStart(2, "0")).join("")}`;
-  const bgOf = (c: string) => (y: number) => spans[y]!.filter((x) => hex(x.bg) === c).map((x) => x.text).join("");
+  const hex = (c: RGBA) =>
+    `#${c
+      .toInts()
+      .slice(0, 3)
+      .map((x) => x.toString(16).padStart(2, "0"))
+      .join("")}`;
+  const bgOf = (c: string) => (y: number) =>
+    spans[y]!.filter((x) => hex(x.bg) === c)
+      .map((x) => x.text)
+      .join("");
   const warnBg = bgOf(C.warn);
   expect(f[0]).toBe(`same ${short} !`); // the badge takes the space before it
   expect(bgOf(C.accent)(0)).toBe(" ! "); // needs-approval: accent (look.ts MARK_LOOK)
@@ -429,32 +758,59 @@ test("host rows: hostd's version dim, a warn badge when it differs (* if only th
 });
 
 test("a step with a part not shown has a line under it; a click on the line opens that event", async () => {
-  const nodes = tree(([
-    { type: "tool_call", id: "e", name: "Edit", input: { file_path: "a.ts" } },
-    { type: "tool_result", id: "e", output: "ok", isError: false, omitted: "patch (6.0 MB)" },
-    { type: "assistant_text", text: "done" },
-  ] as SessionEvent[]).map((e, i) => ({ ...e, session: "x", seq: i + 1, ts: 0 })));
+  const nodes = tree(
+    (
+      [
+        { type: "tool_call", id: "e", name: "Edit", input: { file_path: "a.ts" } },
+        { type: "tool_result", id: "e", output: "ok", isError: false, omitted: "patch (6.0 MB)" },
+        { type: "assistant_text", text: "done" },
+      ] as SessionEvent[]
+    ).map((e, i) => ({ ...e, session: "x", seq: i + 1, ts: 0 })),
+  );
   const opened: number[] = [];
   const E = () => {
     const r = useRenderer();
     const st = useMemo(() => SyntaxStyle.fromStyles({ default: { fg: C.text } }, r.nativeScene), [r]);
-    return <box flexDirection="column">{nodes.map((n) => <box key={n.e.seq} flexShrink={0}><Entry n={n} pending={false} open={false} syntax={st} width={70} /><Omitted n={n} dump={(seq) => opened.push(seq)} /></box>)}</box>;
+    return (
+      <box flexDirection="column">
+        {nodes.map((n) => (
+          <box key={n.e.seq} flexShrink={0}>
+            <Entry n={n} pending={false} open={false} syntax={st} width={70} />
+            <Omitted n={n} dump={(seq) => opened.push(seq)} />
+          </box>
+        ))}
+      </box>
+    );
   };
   const s = await testRender(<E />, { width: 70, height: 20 });
-  await act(async () => { await s.renderOnce(); });
-  const lines = s.captureCharFrame().split("\n"), y = lines.findIndex((l) => l.includes("⋯ patch (6.0 MB) not shown — open"));
+  await act(async () => {
+    await s.renderOnce();
+  });
+  const lines = s.captureCharFrame().split("\n"),
+    y = lines.findIndex((l) => l.includes("⋯ patch (6.0 MB) not shown — open"));
   expect(y).toBe(lines.findIndex((l) => l.startsWith("✎")) + 1); // right under its step
-  await act(async () => { await s.mockMouse.click(20, y); await s.renderOnce(); });
+  await act(async () => {
+    await s.mockMouse.click(20, y);
+    await s.renderOnce();
+  });
   s.renderer.destroy();
   expect(opened).toEqual([2]);
 });
 
 test("/clear: what came before the last cleared marker folds into one line; a click on it shows it again", async () => {
-  const es = ([
-    { type: "user", text: "old ask" }, { type: "turn_start", turn: 1 }, { type: "assistant_text", text: "old answer" }, { type: "turn_end", turn: 1 },
-    { type: "user", text: "/clear" }, { type: "turn_start", turn: 2 }, { type: "cleared" }, { type: "turn_end", turn: 2 },
-    { type: "user", text: "new ask" },
-  ] as AgentEvent[]).map((e, i): SessionEvent => ({ ...e, session: "x", seq: i + 1, ts: (i + 1) * 1000 }));
+  const es = (
+    [
+      { type: "user", text: "old ask" },
+      { type: "turn_start", turn: 1 },
+      { type: "assistant_text", text: "old answer" },
+      { type: "turn_end", turn: 1 },
+      { type: "user", text: "/clear" },
+      { type: "turn_start", turn: 2 },
+      { type: "cleared" },
+      { type: "turn_end", turn: 2 },
+      { type: "user", text: "new ask" },
+    ] as AgentEvent[]
+  ).map((e, i): SessionEvent => ({ ...e, session: "x", seq: i + 1, ts: (i + 1) * 1000 }));
   // As main.tsx's transcript.
   const E = () => {
     const r = useRenderer();
@@ -462,20 +818,35 @@ test("/clear: what came before the last cleared marker folds into one line; a cl
     const cleared = useCleared(es);
     return (
       <box flexDirection="column">
-        {cleared.hidden > 0 && <Click flexShrink={0} click={cleared.show}><text wrapMode="none">▸ {tn("chat.earlier", cleared.hidden)}</text></Click>}
-        {tree(cleared.events).map((n) => <Entry key={n.e.seq} n={n} pending={false} open={false} syntax={st} width={60} />)}
+        {cleared.hidden > 0 && (
+          <Click flexShrink={0} click={cleared.show}>
+            <text wrapMode="none">▸ {tn("chat.earlier", cleared.hidden)}</text>
+          </Click>
+        )}
+        {tree(cleared.events).map((n) => (
+          <Entry key={n.e.seq} n={n} pending={false} open={false} syntax={st} width={60} />
+        ))}
       </box>
     );
   };
   const s = await testRender(<E />, { width: 60, height: 30 });
-  await act(async () => { await s.renderOnce(); });
+  await act(async () => {
+    await s.renderOnce();
+  });
   const before = s.captureCharFrame();
   expect(before).toContain("▸ 6 earlier events — show");
   expect(before).toContain("○ Context cleared");
   expect(before).toContain("new ask");
   expect(before).not.toContain("old ask");
-  await act(async () => { await s.mockMouse.click(3, before.split("\n").findIndex((l) => l.startsWith("▸"))); });
-  await act(async () => { await s.renderOnce(); });
+  await act(async () => {
+    await s.mockMouse.click(
+      3,
+      before.split("\n").findIndex((l) => l.startsWith("▸")),
+    );
+  });
+  await act(async () => {
+    await s.renderOnce();
+  });
   const after = s.captureCharFrame();
   s.renderer.destroy();
   expect(after).not.toContain("earlier events");
@@ -484,11 +855,25 @@ test("/clear: what came before the last cleared marker folds into one line; a cl
 });
 
 test("not the user's words: the factory's message, a delivered one by its sender, a sent one with its text; no ❯ row", async () => {
-  const msg: AgentEvent = { type: "message", id: "m1", from: "o", fromTitle: "Other", workspace: "app", text: "rebase on main" };
+  const msg: AgentEvent = {
+    type: "message",
+    id: "m1",
+    from: "o",
+    fromTitle: "Other",
+    workspace: "app",
+    text: "rebase on main",
+  };
   const { f, s } = await frame([
     { type: "user", text: "duckdock factory: the project's check `bun test` failed." },
-    msg, { type: "user", text: "framed <duckdock-message>", relay: "m1" }, { type: "message_resolved", id: "m1", delivered: true },
-    { type: "tool_call", id: "c1", name: "mcp__duckdock__session_message", input: { session: "o", text: "is build/ needed?" } },
+    msg,
+    { type: "user", text: "framed <duckdock-message>", relay: "m1" },
+    { type: "message_resolved", id: "m1", delivered: true },
+    {
+      type: "tool_call",
+      id: "c1",
+      name: "mcp__duckdock__session_message",
+      input: { session: "o", text: "is build/ needed?" },
+    },
     { type: "message_sent", id: "m2", to: "o", toTitle: "Other", text: "is build/ needed?" },
     { type: "tool_result", id: "c1", output: "Queued", isError: false },
   ]);
@@ -506,9 +891,15 @@ test("not the user's words: the factory's message, a delivered one by its sender
 });
 
 test("a lane card between a turn's opening message and its turn_start goes after the message (DD-78)", () => {
-  const es = ([{ type: "user", text: "go" }, { type: "turn_start", turn: 1 }, { type: "assistant_text", text: "done" }] as AgentEvent[])
-    .map((e, i) => ({ ...e, session: "s", seq: i + 1, ts: 1000 * (i + 1) }) as SessionEvent);
-  const nodes = tree(es), cards = [{ ts: 1500 }];
+  const es = (
+    [
+      { type: "user", text: "go" },
+      { type: "turn_start", turn: 1 },
+      { type: "assistant_text", text: "done" },
+    ] as AgentEvent[]
+  ).map((e, i) => ({ ...e, session: "s", seq: i + 1, ts: 1000 * (i + 1) }) as SessionEvent);
+  const nodes = tree(es),
+    cards = [{ ts: 1500 }];
   expect(nodes.map((n) => n.e.type)).toEqual(["user", "turn_start", "assistant_text"]);
   expect(nodes.map((_, j) => cardsBefore(cards, nodes, j).length)).toEqual([0, 1, 0]);
   expect(cardsBefore(cards, nodes, nodes.length)).toEqual([]);

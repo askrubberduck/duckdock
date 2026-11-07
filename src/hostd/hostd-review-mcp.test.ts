@@ -12,9 +12,17 @@ test("session.review: the caller's chat reviewed on its current turn's task, onc
   const c = await client((await start(await temp(), a.factory)).path);
   const p = await c.call("project.add", { path: (await moveRig()).src });
   const w = await c.call<Workspace>("workspace.create", { project: p.id, mode: "worktree" });
-  const chat = await c.call<Session>("session.create", { workspace: w.id, agent: "claude", permission: "bypass", prompt: "fix the login" });
+  const chat = await c.call<Session>("session.create", {
+    workspace: w.id,
+    agent: "claude",
+    permission: "bypass",
+    prompt: "fix the login",
+  });
   await waitStatus(c, chat.id, "idle");
-  await c.call("session.send", { session: chat.id, text: "now the signup\n\n## Acceptance criteria\n- the signup works" });
+  await c.call("session.send", {
+    session: chat.id,
+    text: "now the signup\n\n## Acceptance criteria\n- the signup works",
+  });
   await waitStatus(c, chat.id, "idle");
   const token = a.tokens.at(-1)!;
   expect(await c.call("session.review_read", { token })).toBeNull();
@@ -28,7 +36,10 @@ test("session.review: the caller's chat reviewed on its current turn's task, onc
   await expect(c.call("session.review", { token: "nope" })).rejects.toThrow("invalid token");
 
   const ids = [...i.sends[0]!.matchAll(/^- (c\d+): /gm)].map((m) => m[1]!);
-  await c.call("factory.verdict", { token: i.token, criteria: ids.map((id) => ({ id, pass: true, evidence: `read ${id}` })) });
+  await c.call("factory.verdict", {
+    token: i.token,
+    criteria: ids.map((id) => ({ id, pass: true, evidence: `read ${id}` })),
+  });
   const v = await c.call<Review>("session.review_read", { token });
   expect([v.session, v.rounds[0]!.reviewer, v.rounds[0]!.pass]).toEqual([chat.id, r.reviewer, true]);
 });

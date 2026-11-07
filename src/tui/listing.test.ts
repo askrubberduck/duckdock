@@ -3,7 +3,8 @@ import type { Client } from "../client/types.ts";
 import { LIST_RETRY, LIST_TTL, listing } from "./listing.ts";
 
 test("a refused listing is not asked again on every render, only after LIST_RETRY; a loaded one after LIST_TTL", async () => {
-  let calls = 0, fail = true;
+  let calls = 0,
+    fail = true;
   const call = (async () => {
     calls++;
     if (fail) throw new Error("refused");

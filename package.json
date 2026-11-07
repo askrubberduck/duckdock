@@ -9,6 +9,8 @@
     "test:hostd": "sh scripts/test.sh src/hostd",
     "test:core": "sh scripts/test.sh src/client src/serve src/adapters src/mcp src/tickets src/stats src/settings-schema src/test-hostd src/app/shared",
     "typecheck": "tsc --noEmit",
+    "check": "oxfmt --check src scripts && oxlint --type-aware src scripts && tsc --noEmit",
+    "fix": "oxfmt src scripts && oxlint --type-aware --fix src scripts",
     "build": "bun run app:pack && bun build --compile --minify --define DUCKDOCK_BUILD=\\\"$(sh scripts/build-id.sh)\\\" src/main.ts dist/app.pack --outfile dist/duckdock",
     "app:dev": "bun src/app/dev.ts",
     "app:build": "bun build ./src/app/index.html --outdir dist/app --minify --splitting",
@@ -22,6 +24,9 @@
     "@types/bun": "^1.4.4",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "oxfmt": "0.75.0",
+    "oxlint": "1.90.0",
+    "oxlint-tsgolint": "7.0.2005",
     "typescript": "^7.0.2"
   },
   "dependencies": {

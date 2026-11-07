@@ -22,8 +22,15 @@ const LOG = () => join(dirname(PREFS), "remote.log");
 // The build the running panel started as (remote.ts writes it): another than this one's, setRemote(true) restarts it.
 export const BUILT = () => join(dirname(PREFS), "remote.build");
 // Under DUCKDOCK_MOCK beside the mock prefs: a mock toggle must never touch the real agent.
-export const plistPath = () => join(process.env.DUCKDOCK_MOCK ? dirname(PREFS) : join(homedir(), "Library/LaunchAgents"), `${LABEL}.plist`);
-export const unitPath = () => join(process.env.DUCKDOCK_MOCK ? dirname(PREFS) : join(process.env.XDG_CONFIG_HOME ?? join(homedir(), ".config"), "systemd/user"), UNIT);
+export const plistPath = () =>
+  join(process.env.DUCKDOCK_MOCK ? dirname(PREFS) : join(homedir(), "Library/LaunchAgents"), `${LABEL}.plist`);
+export const unitPath = () =>
+  join(
+    process.env.DUCKDOCK_MOCK
+      ? dirname(PREFS)
+      : join(process.env.XDG_CONFIG_HOME ?? join(homedir(), ".config"), "systemd/user"),
+    UNIT,
+  );
 const servicePath = () => (LINUX ? unitPath() : plistPath());
 const xml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 // Started by launchd as the user, kept alive; its log beside the prefs.
@@ -68,7 +75,15 @@ WantedBy=default.target
 // the reason it serves no phone while on (not running, its node not signed in or not approved, no HTTPS certificates,
 // tailscale serve not in front); login, the node's sign-in link while it waits for one; at, the machine it runs on
 // (panel.ts: "local" or a host alias).
-export type RemoteStatus = { on: boolean; running: boolean; port: number; origin?: string; why?: string; login?: string; at?: string };
+export type RemoteStatus = {
+  on: boolean;
+  running: boolean;
+  port: number;
+  origin?: string;
+  why?: string;
+  login?: string;
+  at?: string;
+};
 const gui = () => `gui/${process.getuid?.() ?? 0}`;
 const spawn = (argv: string[]) => {
   const r = Bun.spawnSync(argv, { stdout: "pipe", stderr: "pipe", timeout: 10_000 });
@@ -89,24 +104,39 @@ export function nodeWhy(state: string | undefined, out: string, name: string): s
   return state ? `its tailnet node is ${state}` : out || "its tailnet node does not answer";
 }
 export function remoteStatus(): RemoteStatus {
-  const on = existsSync(servicePath()), { port, name } = readRemote(), { origin } = node();
+  const on = existsSync(servicePath()),
+    { port, name } = readRemote(),
+    { origin } = node();
   if (process.env.DUCKDOCK_MOCK) return { on, running: on, port, origin };
   const up = on && running();
   if (!on) return { on, running: false, port, origin };
   if (!up) return { on, running: false, port, origin, why: `not running: see ${LOG()}` };
-  const n = nodeState(), why = nodeWhy(n.state, n.out, name);
-  return { on, running: up, port, origin, why: why ?? whyNotServed(tailscale("status", "--json"), tailscale("serve", "status"), port), login: n.state === "NeedsLogin" ? n.url : undefined };
+  const n = nodeState(),
+    why = nodeWhy(n.state, n.out, name);
+  return {
+    on,
+    running: up,
+    port,
+    origin,
+    why: why ?? whyNotServed(tailscale("status", "--json"), tailscale("serve", "status"), port),
+    login: n.state === "NeedsLogin" ? n.url : undefined,
+  };
 }
 // On: the service file (this binary's), started, and restarted when it named another binary or the panel runs another
 // build than this one (an update, the app moved, a build deleted: never left serving old code). serve --remote then
 // starts the node and puts tailscale serve in front. Off: stopped, the file gone, and the node with it.
 export async function setRemote(on: boolean): Promise<RemoteStatus> {
-  const f = servicePath(), mock = !!process.env.DUCKDOCK_MOCK;
+  const f = servicePath(),
+    mock = !!process.env.DUCKDOCK_MOCK;
   if (on) {
     const text = LINUX ? unit() : plist();
     let was: string | undefined, built: string | undefined;
-    try { was = readFileSync(f, "utf8"); } catch {}
-    try { built = readFileSync(BUILT(), "utf8").trim(); } catch {}
+    try {
+      was = readFileSync(f, "utf8");
+    } catch {}
+    try {
+      built = readFileSync(BUILT(), "utf8").trim();
+    } catch {}
     mkdirSync(dirname(f), { recursive: true });
     if (was !== text) writeFileSync(f, text);
     const stale = was !== text || built !== VERSION;
@@ -123,7 +153,8 @@ export async function setRemote(on: boolean): Promise<RemoteStatus> {
       if (!loaded || was !== text) {
         // bootout returns before the job is gone: bootstrap fails (EIO) until it is.
         let r = launchctl("bootstrap", gui(), f);
-        for (const end = Date.now() + 10_000; !r.ok && Date.now() < end; r = launchctl("bootstrap", gui(), f)) await Bun.sleep(250);
+        for (const end = Date.now() + 10_000; !r.ok && Date.now() < end; r = launchctl("bootstrap", gui(), f))
+          await Bun.sleep(250);
         if (!r.ok) throw new Error(`launchctl bootstrap: ${r.out}`);
       }
     }
@@ -140,27 +171,43 @@ export async function setRemote(on: boolean): Promise<RemoteStatus> {
 }
 // A new pairing code (devices.ts) with this node's address and owner.
 export function issue(name: string): Issued {
-  const now = Date.now(), d = openDevices();
+  const now = Date.now(),
+    d = openDevices();
   try {
     return { code: d.issue(name.trim().slice(0, 64) || "device", now), expires: now + CODE_MS, ...node() };
-  } finally { d.close(); }
+  } finally {
+    d.close();
+  }
 }
 
 // What a panel takes to another machine (panel.ts): remote.db and its node's state (base64; "": none) always; to a host
 // also the client's prefs, its hosts (but that one), duckdock's ssh_config (each host's block, its hostd's path) and
 // trackers.json, so the panel there reaches what this one did. vapid: its push key (push.ts), so subscriptions hold.
-export type Bundle = { devices: string; node: string; vapid?: string; prefs?: Record<string, unknown>; hosts?: string[]; ssh?: string; trackers?: string };
+export type Bundle = {
+  devices: string;
+  node: string;
+  vapid?: string;
+  prefs?: Record<string, unknown>;
+  hosts?: string[];
+  ssh?: string;
+  trackers?: string;
+};
 const put = (file: string, data: string | Uint8Array, mode = 0o600) => {
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
   try {
     writeFileSync(`${file}.${process.pid}.tmp`, data, { mode });
     renameSync(`${file}.${process.pid}.tmp`, file); // an open remote.db keeps the old inode
-  } catch (e) { rmSync(`${file}.${process.pid}.tmp`, { force: true }); throw e; }
+  } catch (e) {
+    rmSync(`${file}.${process.pid}.tmp`, { force: true });
+    throw e;
+  }
 };
 // A stopped panel's devices and node.
 export function exportPanel(dir = dirname(PREFS)): Pick<Bundle, "devices" | "node" | "vapid"> {
   let devices = "";
-  try { devices = readFileSync(join(dir, "remote.db")).toString("base64"); } catch {}
+  try {
+    devices = readFileSync(join(dir, "remote.db")).toString("base64");
+  } catch {}
   return { devices, node: exportNode(dir), vapid: vapidSecret() };
 }
 // What take replaces, copied first to take-undo/ (its manifest written last: none, nothing taken yet); untake puts it
@@ -170,7 +217,11 @@ const undoDir = (dir: string) => join(dir, "take-undo");
 export function untake(dir = dirname(PREFS)) {
   const u = undoDir(dir);
   let m: { vapid?: string | null };
-  try { m = JSON.parse(readFileSync(join(u, "manifest.json"), "utf8")); } catch { return void rmSync(u, { recursive: true, force: true }); }
+  try {
+    m = JSON.parse(readFileSync(join(u, "manifest.json"), "utf8"));
+  } catch {
+    return void rmSync(u, { recursive: true, force: true });
+  }
   for (const f of TAKES) {
     rmSync(join(dir, f), { recursive: true, force: true });
     if (existsSync(join(u, f))) renameSync(join(u, f), join(dir, f));
@@ -185,7 +236,9 @@ export function take(b: Bundle, on: boolean, dir = dirname(PREFS)): Promise<Remo
   rmSync(u, { recursive: true, force: true });
   mkdirSync(u, { recursive: true, mode: 0o700 });
   for (const f of TAKES) if (existsSync(join(dir, f))) cpSync(join(dir, f), join(u, f), { recursive: true });
-  writeFileSync(join(u, "manifest.json"), JSON.stringify(b.vapid ? { vapid: vapidSecret() ?? null } : {}), { mode: 0o600 });
+  writeFileSync(join(u, "manifest.json"), JSON.stringify(b.vapid ? { vapid: vapidSecret() ?? null } : {}), {
+    mode: 0o600,
+  });
   if (b.devices) put(join(dir, "remote.db"), Buffer.from(b.devices, "base64"));
   else rmSync(join(dir, "remote.db"), { force: true });
   importNode(b.node, dir);
@@ -200,29 +253,50 @@ export function take(b: Bundle, on: boolean, dir = dirname(PREFS)): Promise<Remo
 export async function trackersFail(t: Trackers): Promise<string[]> {
   const tk = createTickets(() => t);
   const kinds = (["linear", "jira"] as const).filter((k) => t[k]);
-  return (await Promise.all(kinds.map((k) => tk.test(k).then(() => "", (e) => `${k}: ${String((e as Error)?.message ?? e)}`)))).filter(Boolean);
+  return (
+    await Promise.all(
+      kinds.map((k) =>
+        tk.test(k).then(
+          () => "",
+          (e) => `${k}: ${String((e as Error)?.message ?? e)}`,
+        ),
+      ),
+    )
+  ).filter(Boolean);
 }
-const say = (s: RemoteStatus) => console.log(!s.on ? "remote access off" : `remote access on, port ${s.port}${s.origin ? `, ${s.origin}` : ""}${s.why ? `\nnot serving: ${s.why}` : ""}`);
+const say = (s: RemoteStatus) =>
+  console.log(
+    !s.on
+      ? "remote access off"
+      : `remote access on, port ${s.port}${s.origin ? `, ${s.origin}` : ""}${s.why ? `\nnot serving: ${s.why}` : ""}`,
+  );
 
-const USAGE = "usage: duckdock remote pair [name] | devices | revoke <id> | log [id] | enable | disable | status  [--json]";
+const USAGE =
+  "usage: duckdock remote pair [name] | devices | revoke <id> | log [id] | enable | disable | status  [--json]";
 const when = (ms: number | null) => (ms ? new Date(ms).toLocaleString() : "never");
 
 export async function main(argv: string[]) {
-  const json = argv.includes("--json"), [sub, ...rest] = argv.filter((a) => a !== "--json");
+  const json = argv.includes("--json"),
+    [sub, ...rest] = argv.filter((a) => a !== "--json");
   const out = (v: unknown, text: () => void) => (json ? console.log(JSON.stringify(v)) : text());
   switch (sub) {
     case "pair": {
       const r = issue(rest.join(" "));
       return out(r, () => {
         console.log(`code ${r.code}: one try, for ${CODE_MS / 60_000} minutes`);
-        console.log(r.origin ? `open ${r.origin}/ on the device, signed in to the tailnet as ${r.login ?? "this node's owner"}` : "no tailnet address: is tailscale up? (or set remoteOrigin in the prefs)");
+        console.log(
+          r.origin
+            ? `open ${r.origin}/ on the device, signed in to the tailnet as ${r.login ?? "this node's owner"}`
+            : "no tailnet address: is tailscale up? (or set remoteOrigin in the prefs)",
+        );
       });
     }
     case "devices": {
       const list = openDevices().list();
       return out(list, () => {
         if (!list.length) return console.log("no paired devices");
-        for (const x of list) console.log(`${x.id}  ${x.name}  ${x.login}  paired ${when(x.created)}  last seen ${when(x.seen)}`);
+        for (const x of list)
+          console.log(`${x.id}  ${x.name}  ${x.login}  paired ${when(x.created)}  last seen ${when(x.seen)}`);
       });
     }
     case "revoke": {
@@ -231,7 +305,10 @@ export async function main(argv: string[]) {
       return out({}, () => console.log(`revoked ${rest[0]}: its sockets close now`));
     }
     case "log": {
-      for (const a of openDevices().actions(50, rest[0]).reverse()) console.log(`${new Date(a.at).toLocaleString()}  ${a.device}  ${a.refused ? "REFUSED " : ""}${a.op}  ${a.params}`);
+      for (const a of openDevices().actions(50, rest[0]).reverse())
+        console.log(
+          `${new Date(a.at).toLocaleString()}  ${a.device}  ${a.refused ? "REFUSED " : ""}${a.op}  ${a.params}`,
+        );
       return;
     }
     case "enable":

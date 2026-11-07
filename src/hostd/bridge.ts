@@ -7,7 +7,8 @@ import { loginPath, withUserBin } from "./proc.ts";
 
 // Compiled binary: execPath is duckdock itself. From source: bun + src/main.ts (not Bun.main:
 // a script importing this would respawn itself and fork-bomb).
-export const self = () => (Bun.main.includes("$bunfs") ? [process.execPath] : [process.execPath, join(import.meta.dir, "../main.ts")]);
+export const self = () =>
+  Bun.main.includes("$bunfs") ? [process.execPath] : [process.execPath, join(import.meta.dir, "../main.ts")];
 
 const tryConnect = (path: string) =>
   new Promise<Socket | null>((res) => {
@@ -36,7 +37,12 @@ export async function connectHostd(): Promise<Socket> {
     if ((s = await tryConnect(path))) return s;
   }
   // What this start wrote: its error line (a throw's stack ends in "at …" lines), else its last line.
-  const lines = readFileSync(logPath).subarray(from).toString().split("\n").map((l) => l.trim()).filter(Boolean);
+  const lines = readFileSync(logPath)
+    .subarray(from)
+    .toString()
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
   const why = lines.findLast((l) => /error/i.test(l)) ?? lines.at(-1);
   throw new Error(`hostd did not start; see ${logPath}${why ? `: ${why.slice(0, 200)}` : ""}`);
 }

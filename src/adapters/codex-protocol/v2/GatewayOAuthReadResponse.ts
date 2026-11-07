@@ -6,12 +6,16 @@ import type { GatewayOAuthStatus } from "./GatewayOAuthStatus";
 /**
  * Current effective gateway policy and credential readiness; never contains credentials.
  */
-export type GatewayOAuthReadResponse = { providerId: string, providerName: string,
-/**
- * Whether the selected provider uses gateway OAuth, even when already signed in.
- */
-required: boolean,
-/**
- * Null when the effective provider does not use gateway OAuth.
- */
-status: GatewayOAuthStatus | null, error: string | null, };
+export type GatewayOAuthReadResponse = {
+  providerId: string;
+  providerName: string;
+  /**
+   * Whether the selected provider uses gateway OAuth, even when already signed in.
+   */
+  required: boolean;
+  /**
+   * Null when the effective provider does not use gateway OAuth.
+   */
+  status: GatewayOAuthStatus | null;
+  error: string | null;
+};

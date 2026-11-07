@@ -1,8 +1,14 @@
 import { expect, test } from "bun:test";
 import { approvalKey, imeKey, isMod, keyChar, keyOf, letter } from "./keys.ts";
 
-const k = (key: string, m: Partial<{ metaKey: boolean; ctrlKey: boolean; altKey: boolean; code: string }> = {}) =>
-  ({ key, code: /^[a-z]$/.test(key) ? `Key${key.toUpperCase()}` : key, metaKey: false, ctrlKey: false, altKey: false, ...m });
+const k = (key: string, m: Partial<{ metaKey: boolean; ctrlKey: boolean; altKey: boolean; code: string }> = {}) => ({
+  key,
+  code: /^[a-z]$/.test(key) ? `Key${key.toUpperCase()}` : key,
+  metaKey: false,
+  ctrlKey: false,
+  altKey: false,
+  ...m,
+});
 
 test("y/n/a answer an approval only outside text fields and unmodified; a only with a named scope", () => {
   expect(approvalKey(k("y"), false, false)).toBe("allow");

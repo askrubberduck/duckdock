@@ -28,12 +28,18 @@ export const isMod = (e: Mods, mac: boolean, inTerm: boolean) => e.metaKey || (!
 export const MAC = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? "");
 export const [MOD, SHIFT, ALT] = MAC ? ["⌘", "⇧", "⌥"] : ["Ctrl+", "Shift+", "Alt+"];
 // A Cmd.key as shown: an upper-case letter means ⇧.
-export const kbd = (k?: string) => k && `${MOD}${k === "Backspace" ? "⌫" : k === "?" ? `${SHIFT}/` : /^[A-Z]$/.test(k) ? `${SHIFT}${k}` : k.toUpperCase()}`;
+export const kbd = (k?: string) =>
+  k &&
+  `${MOD}${k === "Backspace" ? "⌫" : k === "?" ? `${SHIFT}/` : /^[A-Z]$/.test(k) ? `${SHIFT}${k}` : k.toUpperCase()}`;
 
 // What a bare key answers for a pending approval: y allow, n deny, a asks before "always", ⇧N never (those two only
 // where the request says what always grants). Never while a text field has focus (the composer too), never with
 // another modifier.
-export function approvalKey(e: Mods & { code: string; shiftKey?: boolean }, editable: boolean, always: boolean): "allow" | "deny" | "askAlways" | "never" | null {
+export function approvalKey(
+  e: Mods & { code: string; shiftKey?: boolean },
+  editable: boolean,
+  always: boolean,
+): "allow" | "deny" | "askAlways" | "never" | null {
   if (editable || e.metaKey || e.ctrlKey || e.altKey) return null;
   const k = letter(e);
   if (k === "n" && e.shiftKey) return always ? "never" : null;

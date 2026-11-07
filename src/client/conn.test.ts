@@ -10,7 +10,15 @@ import { connLimits, createClient as create, unplanned, verdict } from "./conn.t
 
 const MAIN = join(import.meta.dir, "../main.ts");
 const home = await testHome("dd-conn-");
-const server = (await startServer(home, () => fake, undefined, undefined, undefined, undefined, () => false))!; // bridges spawned here are this hostd's children
+const server = (await startServer(
+  home,
+  () => fake,
+  undefined,
+  undefined,
+  undefined,
+  undefined,
+  () => false,
+))!; // bridges spawned here are this hostd's children
 const was = { ssh: process.env.DUCKDOCK_SSH, home: process.env.DUCKDOCK_HOME, limits: { ...connLimits } };
 connLimits.retryMs = 100; // reconnects at 0, 0.1, 0.3, 0.7 s
 const setEnv = (k: string, v: string | undefined) => (v === undefined ? delete process.env[k] : (process.env[k] = v));
@@ -43,37 +51,51 @@ afterAll(async () => {
 });
 
 test("bridge pipes stdio to hostd", async () => {
-  const p = Bun.spawn(["bun", MAIN, "hostd", "--bridge"], { env: { ...process.env, DUCKDOCK_HOME: home }, stdin: "pipe", stdout: "pipe" });
-  p.stdin.write('{"id":7,"method":"host.info","params":{}}\n');
-  p.stdin.flush();
+  const p = Bun.spawn(["bun", MAIN, "hostd", "--bridge"], {
+    env: { ...process.env, DUCKDOCK_HOME: home },
+    stdin: "pipe",
+    stdout: "pipe",
+  });
+  void p.stdin.write('{"id":7,"method":"host.info","params":{}}\n');
+  void p.stdin.flush();
   const reader = p.stdout.getReader();
   const line = new TextDecoder().decode((await reader.read()).value);
   expect(JSON.parse(line)).toMatchObject({ id: 7, result: { version: expect.any(String) } });
-  p.stdin.end(); // bridge exits when stdin closes
+  void p.stdin.end(); // bridge exits when stdin closes
   expect(await p.exited).toBe(0);
 });
 
 test("bridge: a hostd that fails to start is reported with its hostd.log error", async () => {
   const broken = join(home, "broken-home");
   mkdirSync(join(broken, "state.db"), { recursive: true }); // the db can't open: hostd throws at start
-  const p = Bun.spawn(["bun", MAIN, "hostd", "--bridge"], { env: { ...process.env, DUCKDOCK_HOME: broken }, stdin: "ignore", stderr: "pipe" });
+  const p = Bun.spawn(["bun", MAIN, "hostd", "--bridge"], {
+    env: { ...process.env, DUCKDOCK_HOME: broken },
+    stdin: "ignore",
+    stderr: "pipe",
+  });
   expect(await p.exited).toBe(1);
-  expect(await new Response(p.stderr).text()).toMatch(/hostd did not start; see .*hostd\.log: SQLiteError: unable to open database file/);
+  expect(await new Response(p.stderr).text()).toMatch(
+    /hostd did not start; see .*hostd\.log: SQLiteError: unable to open database file/,
+  );
 });
 
 test("a bad line from hostd drops that connection, not the process; the host comes back", async () => {
   const once = join(home, "garbled");
-  await withSsh("garble-ssh", `[ -e ${once} ] || { touch ${once}; echo 'Welcome to the host!'; }\nexec env DUCKDOCK_HOME=${home} bun ${MAIN} hostd --bridge`, async () => {
-    const c = createClient(["g"]);
-    try {
-      const notices: string[] = [];
-      c.on((u) => void (u.type === "notice" && notices.push(u.text)));
-      await until(() => c.hosts()[0]!.connected);
-      expect(notices).toEqual([expect.stringContaining("unreadable reply from hostd (Welcome to the host!)")]);
-    } finally {
-      await c.removeHost("g");
-    }
-  });
+  await withSsh(
+    "garble-ssh",
+    `[ -e ${once} ] || { touch ${once}; echo 'Welcome to the host!'; }\nexec env DUCKDOCK_HOME=${home} bun ${MAIN} hostd --bridge`,
+    async () => {
+      const c = createClient(["g"]);
+      try {
+        const notices: string[] = [];
+        c.on((u) => void (u.type === "notice" && notices.push(u.text)));
+        await until(() => c.hosts()[0]!.connected);
+        expect(notices).toEqual([expect.stringContaining("unreadable reply from hostd (Welcome to the host!)")]);
+      } finally {
+        await c.removeHost("g");
+      }
+    },
+  );
 });
 
 test("a shell banner on every connect: the host row says so, one notice across retries", async () => {
@@ -82,7 +104,13 @@ test("a shell banner on every connect: the host row says so, one notice across r
     const c = createClient(["banner"]);
     const notices: string[] = [];
     c.on((u) => void (u.type === "notice" && notices.push(u.text)));
-    const spawns = () => { try { return (readFileSync(count, "utf8").match(/x/g) ?? []).length; } catch { return 0; } };
+    const spawns = () => {
+      try {
+        return (readFileSync(count, "utf8").match(/x/g) ?? []).length;
+      } catch {
+        return 0;
+      }
+    };
     try {
       await until(() => spawns() >= 3);
       expect(c.hosts()[0]!.error).toBe("unreadable reply from hostd (Last login: Mon from 10.0.0.1)");
@@ -96,14 +124,17 @@ test("a shell banner on every connect: the host row says so, one notice across r
 test("connect: a notification read after a list reply is newer, and the list does not overwrite it", async () => {
   // A stand-in hostd that announces a project right after answering project.list, before the other lists.
   const script = join(home, "fake-hostd.ts");
-  writeFileSync(script, `import { VERSION } from ${JSON.stringify(join(import.meta.dir, "../protocol.ts"))};
+  writeFileSync(
+    script,
+    `import { VERSION } from ${JSON.stringify(join(import.meta.dir, "../protocol.ts"))};
 for await (const line of console) {
   const m = JSON.parse(line), out = (o: unknown) => console.log(JSON.stringify(o));
   if (m.method === "host.info") out({ id: m.id, result: { version: VERSION, pid: process.pid, tools: {} } });
   else if (m.method === "project.list") (out({ id: m.id, result: [] }), out({ method: "project", params: { id: "p1", name: "fresh" } }));
   else out({ id: m.id, result: [] });
 }
-`);
+`,
+  );
   await withSsh("list-ssh", `exec bun ${script}`, async () => {
     const c = createClient(["lists"]);
     await until(() => c.hosts()[0]!.connected);
@@ -117,7 +148,13 @@ test("removeHost cancels a pending reconnect", async () => {
   await withSsh("down-ssh", `echo x >> ${count}\nexit 255`, async () => {
     const c = createClient(["down"]);
     const spawns = () => (readFileSync(count, "utf8").match(/x/g) ?? []).length;
-    await until(() => { try { return spawns() > 0; } catch { return false; } });
+    await until(() => {
+      try {
+        return spawns() > 0;
+      } catch {
+        return false;
+      }
+    });
     await Bun.sleep(150); // the second spawn at 0.1 s has failed: retry armed for 0.3 s
     await c.removeHost("down");
     const n = spawns();
@@ -137,7 +174,11 @@ test("a workspace's update keeps its place in the host's list (creation order: t
       const p = await c.call("local", "project.add", { path: join(home, d) });
       ids.push((await c.call("local", "workspace.create", { project: p.id, mode: "folder" })).id);
     }
-    const order = () => c.hosts()[0]!.workspaces.map((w) => w.id).filter((id) => ids.includes(id));
+    const order = () =>
+      c
+        .hosts()[0]!
+        .workspaces.map((w) => w.id)
+        .filter((id) => ids.includes(id));
     await until(() => order().length === 2);
     expect(order()).toEqual(ids);
     await c.call("local", "workspace.rename", { id: ids[0]!, label: "renamed" });
@@ -169,7 +210,13 @@ test("addHost of a known host that is down retries now, not after its backoff (R
   const count = join(home, "retry-spawns");
   await withSsh("retry-ssh", `echo x >> ${count}\nexit 255`, async () => {
     const c = createClient(["retry"]);
-    const spawns = () => { try { return (readFileSync(count, "utf8").match(/x/g) ?? []).length; } catch { return 0; } };
+    const spawns = () => {
+      try {
+        return (readFileSync(count, "utf8").match(/x/g) ?? []).length;
+      } catch {
+        return 0;
+      }
+    };
     await until(() => spawns() >= 3); // at 0, 0.1 s and 0.3 s: the next one is 0.4 s away
     await Bun.sleep(30);
     const n = spawns();
@@ -181,76 +228,109 @@ test("addHost of a known host that is down retries now, not after its backoff (R
 
 test("restartHost (ssh config saved): a new bridge at once, the host in its place with its state, no failure noticed", async () => {
   const count = join(home, "restart-spawns");
-  await withSsh("restart-ssh", `echo x >> ${count}\nexec env DUCKDOCK_HOME=${home} bun ${MAIN} hostd --bridge`, async () => {
-    const c = createClient(["r1", "r2"]);
-    const spawns = () => { try { return (readFileSync(count, "utf8").match(/x/g) ?? []).length; } catch { return 0; } };
-    try {
-      await until(() => c.hosts().every((h) => h.connected));
-      const [r1, r2] = c.hosts(), n = spawns(), notices: string[] = [];
-      c.on((u) => void (u.type === "notice" && notices.push(u.text)));
-      await c.restartHost!("r1");
-      await until(() => spawns() > n);
-      await until(() => c.hosts()[0]!.connected);
-      expect(c.hosts()[0]).toBe(r1!); // the same HostState, first still
-      expect(c.hosts()[1]).toBe(r2!);
-      expect(notices).toEqual([]);
-    } finally {
-      await c.removeHost("r1");
-      await c.removeHost("r2");
-    }
-  });
+  await withSsh(
+    "restart-ssh",
+    `echo x >> ${count}\nexec env DUCKDOCK_HOME=${home} bun ${MAIN} hostd --bridge`,
+    async () => {
+      const c = createClient(["r1", "r2"]);
+      const spawns = () => {
+        try {
+          return (readFileSync(count, "utf8").match(/x/g) ?? []).length;
+        } catch {
+          return 0;
+        }
+      };
+      try {
+        await until(() => c.hosts().every((h) => h.connected));
+        const [r1, r2] = c.hosts(),
+          n = spawns(),
+          notices: string[] = [];
+        c.on((u) => void (u.type === "notice" && notices.push(u.text)));
+        await c.restartHost!("r1");
+        await until(() => spawns() > n);
+        await until(() => c.hosts()[0]!.connected);
+        expect(c.hosts()[0]).toBe(r1!); // the same HostState, first still
+        expect(c.hosts()[1]).toBe(r2!);
+        expect(notices).toEqual([]);
+      } finally {
+        await c.removeHost("r1");
+        await c.removeHost("r2");
+      }
+    },
+  );
 });
 
 test("a hostd that fails to start: the host row says why, one notice per reason; a connect clears it", async () => {
-  const count = join(home, "fail-spawns"), ok = join(home, "fail-ok");
-  await withSsh("fail-ssh", `[ -e ${ok} ] && exec env DUCKDOCK_HOME=${home} bun ${MAIN} hostd --bridge\necho x >> ${count}\necho 'Warning: added host key' >&2\necho 'duckdock hostd --bridge: hostd did not start; see ~/.duckdock/hostd.log: error: no such column' >&2\nexit 1`, async () => {
-    const c = createClient(["broken"]);
-    const notices: string[] = [];
-    c.on((u) => void (u.type === "notice" && notices.push(u.text)));
-    const spawns = () => { try { return (readFileSync(count, "utf8").match(/x/g) ?? []).length; } catch { return 0; } };
-    await until(() => spawns() >= 3 && !!c.hosts()[0]!.error);
-    expect(c.hosts()[0]!.error).toBe("duckdock hostd --bridge: hostd did not start; see ~/.duckdock/hostd.log: error: no such column");
-    expect(notices).toEqual([expect.stringContaining("no such column")]);
-    writeFileSync(ok, "");
-    await until(() => c.hosts()[0]!.connected);
-    expect(c.hosts()[0]!.error).toBeUndefined();
-    await c.removeHost("broken");
-  });
+  const count = join(home, "fail-spawns"),
+    ok = join(home, "fail-ok");
+  await withSsh(
+    "fail-ssh",
+    `[ -e ${ok} ] && exec env DUCKDOCK_HOME=${home} bun ${MAIN} hostd --bridge\necho x >> ${count}\necho 'Warning: added host key' >&2\necho 'duckdock hostd --bridge: hostd did not start; see ~/.duckdock/hostd.log: error: no such column' >&2\nexit 1`,
+    async () => {
+      const c = createClient(["broken"]);
+      const notices: string[] = [];
+      c.on((u) => void (u.type === "notice" && notices.push(u.text)));
+      const spawns = () => {
+        try {
+          return (readFileSync(count, "utf8").match(/x/g) ?? []).length;
+        } catch {
+          return 0;
+        }
+      };
+      await until(() => spawns() >= 3 && !!c.hosts()[0]!.error);
+      expect(c.hosts()[0]!.error).toBe(
+        "duckdock hostd --bridge: hostd did not start; see ~/.duckdock/hostd.log: error: no such column",
+      );
+      expect(notices).toEqual([expect.stringContaining("no such column")]);
+      writeFileSync(ok, "");
+      await until(() => c.hosts()[0]!.connected);
+      expect(c.hosts()[0]!.error).toBeUndefined();
+      await c.removeHost("broken");
+    },
+  );
 });
 
 test("a hostd that answers, then dies before the connect is up, is a failure with its stderr; local too", async () => {
   // Stops reading before it answers, and dies a moment later: the client's next requests always meet a closed pipe first.
-  await withSsh("dies-ssh", `read line
+  await withSsh(
+    "dies-ssh",
+    `read line
 id=$(echo "$line" | sed 's/.*"id":\\([0-9]*\\).*/\\1/')
 exec 0<&-
 echo '{"id":'$id',"result":{"version":"x","pid":1,"tools":{}}}'
 sleep 0.3
 echo "fatal: died loading projects" >&2
-exit 1`, async () => {
-    const prevHome = process.env.DUCKDOCK_HOME;
-    const lhome = join(home, "closing");
-    mkdirSync(lhome, { recursive: true });
-    const sock = Bun.listen({ unix: join(lhome, "hostd.sock"), socket: { open: (s) => void s.end(), data() {} } }); // accepts, then hangs up
-    process.env.DUCKDOCK_HOME = lhome;
-    const c = createClient(["dies", "local"]);
-    const notices: string[] = [];
-    c.on((u) => void (u.type === "notice" && notices.push(u.text)));
-    try {
-      await until(() => c.hosts().every((h) => !!h.error));
-      expect(c.hosts().map((h) => h.error)).toEqual(["fatal: died loading projects", "hostd closed the connection"]);
-      expect(notices.sort()).toEqual(["✕ dies: fatal: died loading projects", "✕ local: hostd closed the connection"]);
-    } finally {
-      await c.removeHost("dies");
-      await c.removeHost("local");
-      sock.stop(true);
-      setEnv("DUCKDOCK_HOME", prevHome);
-    }
-  });
+exit 1`,
+    async () => {
+      const prevHome = process.env.DUCKDOCK_HOME;
+      const lhome = join(home, "closing");
+      mkdirSync(lhome, { recursive: true });
+      const sock = Bun.listen({ unix: join(lhome, "hostd.sock"), socket: { open: (s) => void s.end(), data() {} } }); // accepts, then hangs up
+      process.env.DUCKDOCK_HOME = lhome;
+      const c = createClient(["dies", "local"]);
+      const notices: string[] = [];
+      c.on((u) => void (u.type === "notice" && notices.push(u.text)));
+      try {
+        await until(() => c.hosts().every((h) => !!h.error));
+        expect(c.hosts().map((h) => h.error)).toEqual(["fatal: died loading projects", "hostd closed the connection"]);
+        expect(notices.sort()).toEqual([
+          "✕ dies: fatal: died loading projects",
+          "✕ local: hostd closed the connection",
+        ]);
+      } finally {
+        await c.removeHost("dies");
+        await c.removeHost("local");
+        sock.stop(true);
+        setEnv("DUCKDOCK_HOME", prevHome);
+      }
+    },
+  );
 });
 
 test("a connect with no reply ends after connLimits.initMs with that reason; local too", async () => {
   await withSsh("silent-ssh", "exec sleep 30", async () => {
-    const prevHome = process.env.DUCKDOCK_HOME, saved = { ...connLimits };
+    const prevHome = process.env.DUCKDOCK_HOME,
+      saved = { ...connLimits };
     connLimits.initMs = 300;
     const lhome = join(home, "silent");
     mkdirSync(lhome, { recursive: true });
@@ -272,7 +352,9 @@ test("a connect with no reply ends after connLimits.initMs with that reason; loc
 
 test("a slow but steady reply longer than connLimits.initMs still connects: the deadline is for silence", async () => {
   const script = join(home, "slow-hostd.ts");
-  writeFileSync(script, `import { VERSION } from ${JSON.stringify(join(import.meta.dir, "../protocol.ts"))};
+  writeFileSync(
+    script,
+    `import { VERSION } from ${JSON.stringify(join(import.meta.dir, "../protocol.ts"))};
 for await (const line of console) {
   const m = JSON.parse(line), out = (o: unknown) => console.log(JSON.stringify(o));
   if (m.method === "host.info") out({ id: m.id, result: { version: VERSION, pid: process.pid, tools: {} } });
@@ -282,7 +364,8 @@ for await (const line of console) {
     process.stdout.write("]}\\n");
   } else out({ id: m.id, result: [] });
 }
-`);
+`,
+  );
   await withSsh("slow-ssh", `exec bun ${script}`, async () => {
     const saved = { ...connLimits };
     connLimits.initMs = 300;
@@ -301,21 +384,36 @@ test("compiled client, hostd fails to start: an older remote binary is redeploye
   const main = Bun.main;
   (Bun as { main: string }).main = "/$bunfs/root/duckdock"; // the replace gate's compiled check
   try {
-    for (const [remote, deploys] of [["0.2.9+0.old", 1], [VERSION, 0]] as const) {
+    for (const [remote, deploys] of [
+      ["0.2.9+0.old", 1],
+      [VERSION, 0],
+    ] as const) {
       const log = join(home, `fwd-${deploys}`);
       // Each failure's reason differs (a counter), so only the once-per-version rule stops a redeploy loop.
       // deploy starts with `uname -sm`: failing it counts the attempt and ends that deploy.
-      await withSsh(`fwd-ssh-${deploys}`, `case "$*" in\n*--version*) echo '${remote}' ;;\n*uname*) echo d >> ${log}; exit 1 ;;\n*) echo x >> ${log}; echo "hostd did not start ($(wc -l < ${log}))" >&2; exit 1 ;;\nesac`, async () => {
-        const c = createClient(["old"]);
-        const notices: string[] = [];
-        c.on((u) => void (u.type === "notice" && notices.push(u.text)));
-        const n = (ch: string) => { try { return readFileSync(log, "utf8").split("\n").filter((l) => l === ch).length; } catch { return 0; } };
-        await until(() => n("x") >= 3 && notices.length >= 3);
-        await c.removeHost("old");
-        expect(n("d")).toBe(deploys);
-        if (deploys) expect(notices.filter((s) => s.includes(`deploying ${VERSION} over ${remote}`)).length).toBe(1);
-        else expect(notices.every((s) => s.endsWith(`; the remote is already ${VERSION}`))).toBe(true); // this build itself fails
-      });
+      await withSsh(
+        `fwd-ssh-${deploys}`,
+        `case "$*" in\n*--version*) echo '${remote}' ;;\n*uname*) echo d >> ${log}; exit 1 ;;\n*) echo x >> ${log}; echo "hostd did not start ($(wc -l < ${log}))" >&2; exit 1 ;;\nesac`,
+        async () => {
+          const c = createClient(["old"]);
+          const notices: string[] = [];
+          c.on((u) => void (u.type === "notice" && notices.push(u.text)));
+          const n = (ch: string) => {
+            try {
+              return readFileSync(log, "utf8")
+                .split("\n")
+                .filter((l) => l === ch).length;
+            } catch {
+              return 0;
+            }
+          };
+          await until(() => n("x") >= 3 && notices.length >= 3);
+          await c.removeHost("old");
+          expect(n("d")).toBe(deploys);
+          if (deploys) expect(notices.filter((s) => s.includes(`deploying ${VERSION} over ${remote}`)).length).toBe(1);
+          else expect(notices.every((s) => s.endsWith(`; the remote is already ${VERSION}`))).toBe(true); // this build itself fails
+        },
+      );
     }
   } finally {
     (Bun as { main: string }).main = main;
@@ -323,7 +421,8 @@ test("compiled client, hostd fails to start: an older remote binary is redeploye
 });
 
 test("verdict: replace only an older build; leave a newer one; from source too", () => {
-  const A = "0.1.0+1700000000.aaa", B = "0.1.0+1800000000.bbb";
+  const A = "0.1.0+1700000000.aaa",
+    B = "0.1.0+1800000000.bbb";
   expect(verdict(A, A)).toBe("ok");
   expect(verdict(A, B)).toBe("restart"); // hostd older
   expect(verdict(B, A)).toBe("newer"); // hostd newer: the older client must not replace it back
@@ -337,7 +436,8 @@ test("verdict: replace only an older build; leave a newer one; from source too",
 });
 
 test("a plan chat on a hostd without plan mode fails rather than runs in bypass", () => {
-  const old = "0.2.67+1793341944.3944c3c", now = "0.2.68+dev";
+  const old = "0.2.67+1793341944.3944c3c",
+    now = "0.2.68+dev";
   expect(unplanned(old, "session.create", { workspace: "w", agent: "claude" })).toBe(true); // plan by default
   expect(unplanned(old, "session.create", { workspace: "w", agent: "codex", plan: true })).toBe(true);
   expect(unplanned(old, "session.create", { workspace: "w", agent: "claude", plan: false })).toBe(false);

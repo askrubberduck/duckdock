@@ -23,7 +23,7 @@ const PKG = [
   'if command -v apt-get >/dev/null; then c="apt-get update && apt-get install -y $p"; elif command -v dnf >/dev/null; then c="dnf install -y $p"; elif command -v yum >/dev/null; then c="yum install -y $p"; elif command -v apk >/dev/null; then c="apk add $p"; elif command -v pacman >/dev/null; then c="pacman -S --noconfirm $p"; elif command -v zypper >/dev/null; then c="zypper install -y $p"; else echo "duckdock: no known package manager here. Ask your admin to install the package $p"; exit 1; fi',
   '[ "$(id -u)" = 0 ] && exec sh -c "$c"',
   'command -v sudo >/dev/null || { echo "duckdock: installing $p needs root and there is no sudo here. Ask your admin to run: $c"; exit 1; }',
-  'echo "duckdock: sudo sh -c \'$c\'"',
+  "echo \"duckdock: sudo sh -c '$c'\"",
   'sudo sh -c "$c" || { r=$?; echo "duckdock: that needs an admin. Ask yours to run: $c"; exit $r; }',
 ].join("; ");
 
@@ -46,13 +46,15 @@ const GH = [
 ].join("; ");
 
 // Brew's dirs per OS, as in PKG: an ssh terminal has no login PATH.
-const BREW_PATH = 'case $(uname -s) in Darwin) PATH=$PATH:/opt/homebrew/bin:/usr/local/bin ;; *) PATH=$PATH:/home/linuxbrew/.linuxbrew/bin ;; esac';
+const BREW_PATH =
+  "case $(uname -s) in Darwin) PATH=$PATH:/opt/homebrew/bin:/usr/local/bin ;; *) PATH=$PATH:/home/linuxbrew/.linuxbrew/bin ;; esac";
 // With Homebrew on the host, the tab offers it first ([Y/n]); "n", or no answer (stdin closed), goes on to the vendor's
 // way. Casks are macOS-only.
-const viaBrew = (pkg: string, cask = false) => [
-  BREW_PATH,
-  `if ${cask ? '[ "$(uname -s)" = Darwin ] && ' : ""}command -v brew >/dev/null; then printf 'duckdock: Homebrew is here. Install with brew install ${pkg}? [Y/n] '; read a || a=n; case $a in n*|N*) ;; *) exec brew install ${pkg} ;; esac; fi`,
-].join("; ");
+const viaBrew = (pkg: string, cask = false) =>
+  [
+    BREW_PATH,
+    `if ${cask ? '[ "$(uname -s)" = Darwin ] && ' : ""}command -v brew >/dev/null; then printf 'duckdock: Homebrew is here. Install with brew install ${pkg}? [Y/n] '; read a || a=n; case $a in n*|N*) ;; *) exec brew install ${pkg} ;; esac; fi`,
+  ].join("; ");
 
 // opencode's v2 installer puts it in ~/.opencode/bin, where its v1 installer did. Over a v1 it warns first: v2
 // migrates opencode's data on its first start, and v1 can't open it after that.
@@ -64,29 +66,71 @@ export const installable = (t: string): t is Installable => (INSTALLABLE as stri
 
 // The argv the terminal tab runs on the host.
 export function installCmd(t: Installable): string[] {
-  if (t === "claude") return ["sh", "-c", `${viaBrew("--cask claude-code", true)}; ${RUN_URL}`, "sh", "https://claude.ai/install.sh", "Anthropic", "bash"];
-  if (t === "codex") return ["sh", "-c", `${viaBrew("--cask codex", true)}; ${RUN_URL}`, "sh", "https://chatgpt.com/codex/install.sh", "OpenAI", "sh", "CODEX_NON_INTERACTIVE=1"];
+  if (t === "claude")
+    return [
+      "sh",
+      "-c",
+      `${viaBrew("--cask claude-code", true)}; ${RUN_URL}`,
+      "sh",
+      "https://claude.ai/install.sh",
+      "Anthropic",
+      "bash",
+    ];
+  if (t === "codex")
+    return [
+      "sh",
+      "-c",
+      `${viaBrew("--cask codex", true)}; ${RUN_URL}`,
+      "sh",
+      "https://chatgpt.com/codex/install.sh",
+      "OpenAI",
+      "sh",
+      "CODEX_NON_INTERACTIVE=1",
+    ];
   // ponytail: no brew for opencode, Homebrew has no v2 yet (beta); add viaBrew when a v2 formula ships.
-  if (t === "opencode") return ["sh", "-c", `${OPENCODE_V1}; ${RUN_URL}`, "sh", "https://opencode.ai/v2/install", "opencode", "bash"];
+  if (t === "opencode")
+    return ["sh", "-c", `${OPENCODE_V1}; ${RUN_URL}`, "sh", "https://opencode.ai/v2/install", "opencode", "bash"];
   if (t === "gh") return ["sh", "-c", `${viaBrew("gh")}; ${GH}`];
   // ponytail: no vendor script for agy, only the cask; elsewhere it points to its page.
-  if (t === "antigravity") return ["sh", "-c", `${viaBrew("--cask antigravity-cli", true)}; echo "duckdock: install the Antigravity CLI (agy) from https://antigravity.google/product/antigravity-cli, then check again"; exit 1`];
+  if (t === "antigravity")
+    return [
+      "sh",
+      "-c",
+      `${viaBrew("--cask antigravity-cli", true)}; echo "duckdock: install the Antigravity CLI (agy) from https://antigravity.google/product/antigravity-cli, then check again"; exit 1`,
+    ];
   return ["sh", "-c", PKG, "sh", t];
 }
 
 // The argv of an update the way the tool was installed (ToolStatus.via), or null where there is none. The package goes
 // as an argument, so each script is the same text for every package. No Homebrew offer: the tool stays where it is.
 export function updateCmd(t: Installable, via?: ToolStatus["via"]): string[] | null {
-  if (via?.by === "brew") return ["sh", "-c", `${BREW_PATH}; exec brew upgrade "$@"`, "sh", ...(via.cask ? ["--cask"] : []), via.pkg];
+  if (via?.by === "brew")
+    return ["sh", "-c", `${BREW_PATH}; exec brew upgrade "$@"`, "sh", ...(via.cask ? ["--cask"] : []), via.pkg];
   if (via?.by === "npm") return ["sh", "-c", `${BREW_PATH}; exec npm i -g "$1@latest"`, "sh", via.pkg]; // npm may be brew's node
-  if (t === "claude") return ["sh", "-c", 'PATH=$HOME/.local/bin:$PATH; exec claude update'];
-  if (t === "codex") return ["sh", "-c", RUN_URL, "sh", "https://chatgpt.com/codex/install.sh", "OpenAI", "sh", "CODEX_NON_INTERACTIVE=1"];
+  if (t === "claude") return ["sh", "-c", "PATH=$HOME/.local/bin:$PATH; exec claude update"];
+  if (t === "codex")
+    return [
+      "sh",
+      "-c",
+      RUN_URL,
+      "sh",
+      "https://chatgpt.com/codex/install.sh",
+      "OpenAI",
+      "sh",
+      "CODEX_NON_INTERACTIVE=1",
+    ];
   if (t === "gh") return ["sh", "-c", GH];
   return null;
 }
 
 // After the install tab: hostd re-reads its login-shell PATH (refresh), then says whether the tool is there now (an update that failed is still a fail).
-export async function installDone(client: Pick<Client, "call">, host: string, tool: Installable, code: number, update = false): Promise<"ok" | "missing" | "fail" | "lost"> {
+export async function installDone(
+  client: Pick<Client, "call">,
+  host: string,
+  tool: Installable,
+  code: number,
+  update = false,
+): Promise<"ok" | "missing" | "fail" | "lost"> {
   if (code === -1) return "lost";
   const st = await client.call(host, "host.status", { refresh: true }).catch(() => null);
   if (st?.tools[tool] && (!update || code === 0)) return "ok";

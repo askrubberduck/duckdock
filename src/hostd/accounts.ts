@@ -12,7 +12,11 @@ const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 export const keyId = (key: string) => "key:" + sha(key).slice(0, 8);
 
 type Env = Record<string, string | undefined>;
-interface Opts { claudeStatus?: (env: Env) => Promise<ClaudeAuthStatus | null>; readFile?: (p: string) => string | null; now?: () => number }
+interface Opts {
+  claudeStatus?: (env: Env) => Promise<ClaudeAuthStatus | null>;
+  readFile?: (p: string) => string | null;
+  now?: () => number;
+}
 
 const DEFAULT_HOME: Partial<Record<AgentKind, string>> = { claude: ".claude", codex: ".codex" };
 const TTL = 60_000;
@@ -24,7 +28,10 @@ async function claudeStatus(env: Env): Promise<ClaudeAuthStatus | null> {
   if (!exe) return null;
   // Without the key, so the status shows the login itself.
   try {
-    const r = await runFile([exe, "auth", "status", "--json"], { env: { ANTHROPIC_API_KEY: undefined, ...env }, timeoutMs: 5000 });
+    const r = await runFile([exe, "auth", "status", "--json"], {
+      env: { ANTHROPIC_API_KEY: undefined, ...env },
+      timeoutMs: 5000,
+    });
     return parse(claudeAuthStatus, JSON.parse(r.stdout.trim()), "claude auth status");
   } catch {
     return null;
@@ -41,7 +48,12 @@ const readText = (p: string) => {
   }
 };
 
-const apiKey = (agent: AgentKind, key: string, label: string): Account => ({ id: keyId(key), agent, kind: "apiKey", label });
+const apiKey = (agent: AgentKind, key: string, label: string): Account => ({
+  id: keyId(key),
+  agent,
+  kind: "apiKey",
+  label,
+});
 
 async function resolve(agent: AgentKind, env: Env, o: Opts): Promise<Account> {
   const unknown: Account = { id: "unknown", agent, kind: "other" };
@@ -50,7 +62,13 @@ async function resolve(agent: AgentKind, env: Env, o: Opts): Promise<Account> {
     const j = await (o.claudeStatus ?? accountProbe.claudeStatus)(env);
     if (!j?.loggedIn) return unknown;
     if (j.authMethod === "claude.ai" && j.email) {
-      return { id: j.email, agent, kind: "subscription", ...(j.subscriptionType && { label: j.subscriptionType }), email: j.email };
+      return {
+        id: j.email,
+        agent,
+        kind: "subscription",
+        ...(j.subscriptionType && { label: j.subscriptionType }),
+        email: j.email,
+      };
     }
     const who = j.email ?? j.orgName;
     return who ? { id: "console:" + who, agent, kind: "other" } : unknown;
@@ -69,9 +87,19 @@ async function resolve(agent: AgentKind, env: Env, o: Opts): Promise<Account> {
     if (!t?.account_id) return unknown;
     let email;
     try {
-      email = parse(jwtClaims, JSON.parse(Buffer.from(String(t.id_token).split(".")[1] ?? "", "base64url").toString()), "codex id_token").email;
+      email = parse(
+        jwtClaims,
+        JSON.parse(Buffer.from(String(t.id_token).split(".")[1] ?? "", "base64url").toString()),
+        "codex id_token",
+      ).email;
     } catch {}
-    return { id: t.account_id, agent, kind: "subscription", ...(email && { email }), ...(j?.auth_mode && { label: j.auth_mode }) };
+    return {
+      id: t.account_id,
+      agent,
+      kind: "subscription",
+      ...(email && { email }),
+      ...(j?.auth_mode && { label: j.auth_mode }),
+    };
   }
   if (agent === "opencode" && env.OPENROUTER_API_KEY) return apiKey(agent, env.OPENROUTER_API_KEY, "openrouter");
   return unknown;
@@ -82,7 +110,9 @@ async function resolve(agent: AgentKind, env: Env, o: Opts): Promise<Account> {
 export function resolveAccount(agent: AgentKind, env: Env, o: Opts = {}): Promise<Account> {
   // The agent's default home is the var unset: claude keys its keychain login on whether CLAUDE_CONFIG_DIR is set,
   // so set to ~/.claude it reports no login.
-  const v = AGENT_HOME[agent], dir = env[v], def = DEFAULT_HOME[agent];
+  const v = AGENT_HOME[agent],
+    dir = env[v],
+    def = DEFAULT_HOME[agent];
   if (dir && def && absolute(dir) === join(env.HOME || homedir(), def)) env = { ...env, [v]: undefined };
   if (agent !== "claude") return resolve(agent, env, o);
   const k = sha(JSON.stringify(Object.entries(env).sort(([a], [b]) => (a < b ? -1 : 1))));
@@ -92,6 +122,9 @@ export function resolveAccount(agent: AgentKind, env: Env, o: Opts = {}): Promis
   const p = resolve(agent, env, o);
   const e = { at: now, p };
   cache.set(k, e);
-  void p.then((a) => a.id === "unknown" && cache.get(k) === e && cache.delete(k), () => cache.delete(k));
+  void p.then(
+    (a) => a.id === "unknown" && cache.get(k) === e && cache.delete(k),
+    () => cache.delete(k),
+  );
   return p;
 }

@@ -3,7 +3,18 @@
 import { afterEach, expect, test } from "bun:test";
 import type { Review, Session, SessionEvent, Workspace } from "../protocol.ts";
 import { git } from "./git.ts";
-import { agent, cleanup, client, fakeGh, moveRig, start, temp, until, waitStatus, type Inspector } from "./hostd-harness.ts";
+import {
+  agent,
+  cleanup,
+  client,
+  fakeGh,
+  moveRig,
+  start,
+  temp,
+  until,
+  waitStatus,
+  type Inspector,
+} from "./hostd-harness.ts";
 
 afterEach(cleanup);
 const { ghCalls, ghReset } = fakeGh();
@@ -15,14 +26,24 @@ async function rig() {
   const { src } = await moveRig();
   const p = await c.call("project.add", { path: src });
   const w = await c.call<Workspace>("workspace.create", { project: p.id, mode: "worktree" });
-  const chat = await c.call<Session>("session.create", { workspace: w.id, agent: "claude", permission: "bypass", prompt: "fix the login\n\n## Acceptance criteria\n- the login works" });
+  const chat = await c.call<Session>("session.create", {
+    workspace: w.id,
+    agent: "claude",
+    permission: "bypass",
+    prompt: "fix the login\n\n## Acceptance criteria\n- the login works",
+  });
   await waitStatus(c, chat.id, "idle");
-  const card = async () => (await c.call<SessionEvent[]>("session.events", { session: chat.id, since: 0 })).findLast((e) => e.type === "review") as Extract<SessionEvent, { type: "review" }> | undefined;
+  const card = async () =>
+    (await c.call<SessionEvent[]>("session.events", { session: chat.id, since: 0 })).findLast(
+      (e) => e.type === "review",
+    ) as Extract<SessionEvent, { type: "review" }> | undefined;
   return { a, c, w, chat, card };
 }
-const reviewer = (insp: Inspector[], n: number) => until(() => (insp[n]?.sends.length ? insp[n]! : null), 10_000, "the reviewer's prompt");
+const reviewer = (insp: Inspector[], n: number) =>
+  until(() => (insp[n]?.sends.length ? insp[n]! : null), 10_000, "the reviewer's prompt");
 const ids = (prompt: string) => [...prompt.matchAll(/^- (c\d+): /gm)].map((m) => m[1]!);
-const pass = (prompt: string, fail: string[] = []) => ids(prompt).map((id) => ({ id, pass: !fail.includes(id), evidence: `read ${id}` }));
+const pass = (prompt: string, fail: string[] = []) =>
+  ids(prompt).map((id) => ({ id, pass: !fail.includes(id), evidence: `read ${id}` }));
 
 test("a review: the other family, read-only, on HEAD; its verdict a card in the chat, on the workspace and the PR; a second round stacks with what changed", async () => {
   ghReset();
@@ -36,23 +57,63 @@ test("a review: the other family, read-only, on HEAD; its verdict a card in the 
   expect(ids(i1.sends[0]!)).toEqual(["c1", "c2", "c3"]);
   expect((await card())!.review.rounds[0]!.pass).toBeNull();
   await expect(c.call("workspace.review", { id: w.id })).rejects.toThrow("review r1 of this chat is running");
-  await expect(c.call("factory.verdict", { token: a.tokens[0], criteria: pass(i1.sends[0]!) })).rejects.toThrow("inspects no item now"); // the reviewed chat's own token
-  await expect(c.call("factory.verdict", { token: i1.token, criteria: pass(i1.sends[0]!), findings: [{ file: "../x", line: 1, text: "no" }] })).rejects.toThrow("each finding is");
-  await c.call("factory.verdict", { token: i1.token, criteria: pass(i1.sends[0]!, ["c1"]), findings: [{ file: "f2.txt", line: 1, text: "wrong" }, { file: "README.md", line: 1, text: "typo" }] });
-  await expect(c.call("factory.verdict", { token: i1.token, criteria: pass(i1.sends[0]!) })).rejects.toThrow("reviews no round now"); // once
+  await expect(c.call("factory.verdict", { token: a.tokens[0], criteria: pass(i1.sends[0]!) })).rejects.toThrow(
+    "inspects no item now",
+  ); // the reviewed chat's own token
+  await expect(
+    c.call("factory.verdict", {
+      token: i1.token,
+      criteria: pass(i1.sends[0]!),
+      findings: [{ file: "../x", line: 1, text: "no" }],
+    }),
+  ).rejects.toThrow("each finding is");
+  await c.call("factory.verdict", {
+    token: i1.token,
+    criteria: pass(i1.sends[0]!, ["c1"]),
+    findings: [
+      { file: "f2.txt", line: 1, text: "wrong" },
+      { file: "README.md", line: 1, text: "typo" },
+    ],
+  });
+  await expect(c.call("factory.verdict", { token: i1.token, criteria: pass(i1.sends[0]!) })).rejects.toThrow(
+    "reviews no round now",
+  ); // once
   let v = (await card())!.review;
-  expect([v.rounds.length, v.rounds[0]!.pass, v.rounds[0]!.sha, v.rounds[0]!.findings.map((f) => `${f.id} ${f.file}:${f.line} ${f.state}`)]).toEqual([1, false, head, ["r1f1 f2.txt:1 open", "r1f2 README.md:1 open"]]);
-  expect((await c.call<Workspace[]>("workspace.list")).find((x) => x.id === w.id)!.review).toEqual({ session: chat.id, round: 1, pass: false });
-  await until(() => (ghCalls().some((l) => l.startsWith("pr comment duckdock/")) ? true : null), 10_000, "the PR comment");
+  expect([
+    v.rounds.length,
+    v.rounds[0]!.pass,
+    v.rounds[0]!.sha,
+    v.rounds[0]!.findings.map((f) => `${f.id} ${f.file}:${f.line} ${f.state}`),
+  ]).toEqual([1, false, head, ["r1f1 f2.txt:1 open", "r1f2 README.md:1 open"]]);
+  expect((await c.call<Workspace[]>("workspace.list")).find((x) => x.id === w.id)!.review).toEqual({
+    session: chat.id,
+    round: 1,
+    pass: false,
+  });
+  await until(
+    () => (ghCalls().some((l) => l.startsWith("pr comment duckdock/")) ? true : null),
+    10_000,
+    "the PR comment",
+  );
   expect(ghCalls().find((l) => l.startsWith("pr comment"))).toContain("duckdock review r1 at");
   await until(async () => ((await card())!.review.rounds[0]!.posted ? true : null), 10_000, "posted");
 
-  const d = await c.call<Review>("workspace.review_dismiss", { session: chat.id, finding: "r1f2", reason: "upstream text" });
+  const d = await c.call<Review>("workspace.review_dismiss", {
+    session: chat.id,
+    finding: "r1f2",
+    reason: "upstream text",
+  });
   expect(d.rounds[0]!.findings[1]).toMatchObject({ state: "dismissed", reason: "upstream text" });
-  await expect(c.call("workspace.review_dismiss", { session: chat.id, finding: "r1f1", reason: " " })).rejects.toThrow("needs a reason");
+  await expect(c.call("workspace.review_dismiss", { session: chat.id, finding: "r1f1", reason: " " })).rejects.toThrow(
+    "needs a reason",
+  );
 
   await c.call("session.send", { session: chat.id, text: "fix f2" }); // commits f2.txt
-  await until(async () => ((await git(i1.cwd, ["rev-parse", "HEAD"])).trim() !== head ? true : null), 10_000, "a new commit");
+  await until(
+    async () => ((await git(i1.cwd, ["rev-parse", "HEAD"])).trim() !== head ? true : null),
+    10_000,
+    "a new commit",
+  );
   await waitStatus(c, chat.id, "idle");
   i1.emits.at(-1)!({ type: "turn_complete" });
   await waitStatus(c, r1.id, "idle");
@@ -78,26 +139,44 @@ test("a reviewer's turn without a verdict is reminded once, then its round has n
   await until(() => (i.sends.length === 2 ? true : null), 10_000, "the reminder");
   expect(i.sends[1]).toContain("no verdict yet");
   i.emits.at(-1)!({ type: "turn_complete" });
-  await until(async () => ((await card())!.review.rounds[0]!.error === "the reviewer gave no verdict" ? true : null), 10_000, "no verdict");
+  await until(
+    async () => ((await card())!.review.rounds[0]!.error === "the reviewer gave no verdict" ? true : null),
+    10_000,
+    "no verdict",
+  );
   await Bun.write(`${i.cwd}/dirty.txt`, "x");
   await expect(c.call("workspace.review", { id: w.id })).rejects.toThrow("uncommitted change");
 });
 
 test("a finding given again stays open; HEAD moved during the review voids its verdict; a second start at once is refused; the reviewer is the other family whatever the inspector setting", async () => {
   const { a, c, w, chat, card } = await rig();
-  await c.call("settings.setLocal", { project: chat.workspace.projectId, patch: { factory: { inspector: { agent: "claude" } } } }); // claude reviewing claude: not taken
-  const [r1, again] = await Promise.allSettled([c.call<Session>("workspace.review", { id: w.id }), c.call("workspace.review", { id: w.id })]);
+  await c.call("settings.setLocal", {
+    project: chat.workspace.projectId,
+    patch: { factory: { inspector: { agent: "claude" } } },
+  }); // claude reviewing claude: not taken
+  const [r1, again] = await Promise.allSettled([
+    c.call<Session>("workspace.review", { id: w.id }),
+    c.call("workspace.review", { id: w.id }),
+  ]);
   expect(r1.status === "fulfilled" && r1.value.agent).toBe("codex");
   expect(again.status === "rejected" && String(again.reason)).toContain("is starting");
   const i1 = await reviewer(a.insp, 0);
-  await c.call("factory.verdict", { token: i1.token, criteria: pass(i1.sends[0]!), findings: [{ file: "f2.txt", line: 1, text: "wrong" }] });
+  await c.call("factory.verdict", {
+    token: i1.token,
+    criteria: pass(i1.sends[0]!),
+    findings: [{ file: "f2.txt", line: 1, text: "wrong" }],
+  });
   i1.emits.at(-1)!({ type: "turn_complete" });
   await c.call("session.send", { session: chat.id, text: "more" }); // commits f2.txt
   await waitStatus(c, chat.id, "idle");
   await waitStatus(c, (r1 as PromiseFulfilledResult<Session>).value.id, "idle");
   const r2 = await c.call<Session>("workspace.review", { id: w.id });
   const i2 = await reviewer(a.insp, 1);
-  await c.call("factory.verdict", { token: i2.token, criteria: pass(i2.sends[0]!), findings: [{ file: "f2.txt", line: 2, text: "still wrong" }] });
+  await c.call("factory.verdict", {
+    token: i2.token,
+    criteria: pass(i2.sends[0]!),
+    findings: [{ file: "f2.txt", line: 2, text: "still wrong" }],
+  });
   expect((await card())!.review.rounds[0]!.findings[0]).toMatchObject({ state: "open" });
   expect((await card())!.review.rounds[0]!.findings[0]!.sha).toBeUndefined();
   i2.emits.at(-1)!({ type: "turn_complete" });
@@ -106,7 +185,9 @@ test("a finding given again stays open; HEAD moved during the review voids its v
   const i3 = await reviewer(a.insp, 2);
   await c.call("session.send", { session: chat.id, text: "even more" });
   await waitStatus(c, chat.id, "idle");
-  await expect(c.call("factory.verdict", { token: i3.token, criteria: pass(i3.sends[0]!) })).rejects.toThrow("worktree moved");
+  await expect(c.call("factory.verdict", { token: i3.token, criteria: pass(i3.sends[0]!) })).rejects.toThrow(
+    "worktree moved",
+  );
   expect((await card())!.review.rounds[2]!.error).toContain("the worktree moved during the review");
 });
 
@@ -114,7 +195,11 @@ test("an older review's dismissal leaves the workspace showing the newer review 
   const { a, c, w, chat } = await rig();
   await c.call("workspace.review", { id: w.id, session: chat.id });
   const i1 = await reviewer(a.insp, 0);
-  await c.call("factory.verdict", { token: i1.token, criteria: pass(i1.sends[0]!), findings: [{ file: "f1.txt", line: 1, text: "x" }] });
+  await c.call("factory.verdict", {
+    token: i1.token,
+    criteria: pass(i1.sends[0]!),
+    findings: [{ file: "f1.txt", line: 1, text: "x" }],
+  });
   const other = await c.call<Session>("session.create", { workspace: w.id, agent: "codex", permission: "bypass" });
   await c.call("session.send", { session: other.id, text: "more" });
   await waitStatus(c, other.id, "idle");
@@ -130,5 +215,7 @@ test("a reviewer's ticket writes are refused, even in a trusted project", async 
   const { a, c, w } = await rig();
   await c.call("workspace.review", { id: w.id });
   const i = await reviewer(a.insp, 0);
-  await expect(c.call("tracker.call", { token: i.token, op: "move", args: { key: "DD-1", state: "done" } })).rejects.toThrow("reviewer chat");
+  await expect(
+    c.call("tracker.call", { token: i.token, op: "move", args: { key: "DD-1", state: "done" } }),
+  ).rejects.toThrow("reviewer chat");
 });

@@ -14,22 +14,41 @@ const SERVE = "python3 -m http.server $PORT --bind 127.0.0.1";
 
 test("[views]: serve with $PORT, at within gate and accept, keep inside the repo, a prompt", () => {
   const views = (v: object) => () => checkProject({ views: v }, "local");
-  expect(views({ map: { serve: SERVE, prompt: "p", at: ["gate", "accept"], keep: "floorplan", agent: "codex", model: "m" } })).not.toThrow();
-  expect(views({ map: { serve: "python3 -m http.server 8000", prompt: "p" } })).toThrow("views.map.serve must be a shell command with $PORT");
-  expect(views({ map: { serve: SERVE, prompt: "p", at: ["merge"] } })).toThrow('views.map.at must be a list of "gate", "accept"');
-  expect(views({ map: { serve: SERVE, prompt: "p", keep: "../x" } })).toThrow("views.map.keep must be a directory relative to the repo");
+  expect(
+    views({
+      map: { serve: SERVE, prompt: "p", at: ["gate", "accept"], keep: "floorplan", agent: "codex", model: "m" },
+    }),
+  ).not.toThrow();
+  expect(views({ map: { serve: "python3 -m http.server 8000", prompt: "p" } })).toThrow(
+    "views.map.serve must be a shell command with $PORT",
+  );
+  expect(views({ map: { serve: SERVE, prompt: "p", at: ["merge"] } })).toThrow(
+    'views.map.at must be a list of "gate", "accept"',
+  );
+  expect(views({ map: { serve: SERVE, prompt: "p", keep: "../x" } })).toThrow(
+    "views.map.keep must be a directory relative to the repo",
+  );
   expect(views({ map: { serve: SERVE } })).toThrow("views.map.prompt must be set");
   expect(views({ Map: { serve: SERVE, prompt: "p" } })).toThrow("a view is named in lower case");
 });
 
 test("a workspace's view: keep copied, built once, served on its last port, reused; run builds again; a failure is its log", async () => {
-  const home = await temp(), src = await repo({ ".gitignore": "kept/\n" });
+  const home = await temp(),
+    src = await repo({ ".gitignore": "kept/\n" });
   mkdirSync(join(src, "kept"));
   writeFileSync(join(src, "kept", "base.txt"), "from main\n");
   const s = await start(home);
   const c = await client(s.path);
   const p = await c.call<Project>("project.add", { path: src });
-  await c.call("settings.setLocal", { project: p.id, patch: { views: { map: { serve: SERVE, prompt: "map {stage}{ticket}", keep: "kept" }, bad: { serve: SERVE, prompt: "!exit" } } } });
+  await c.call("settings.setLocal", {
+    project: p.id,
+    patch: {
+      views: {
+        map: { serve: SERVE, prompt: "map {stage}{ticket}", keep: "kept" },
+        bad: { serve: SERVE, prompt: "!exit" },
+      },
+    },
+  });
   expect((await c.call<Project[]>("project.list")).find((x) => x.id === p.id)!.views).toEqual(["map", "bad"]);
   const w = await c.call<Workspace>("workspace.create", { project: p.id, mode: "worktree" });
 
@@ -41,7 +60,11 @@ test("a workspace's view: keep copied, built once, served on its last port, reus
 
   expect((await c.call<{ port: number }>("view.open", { workspace: w.id, name: "map" })).port).toBe(port); // no new build, the same serve
   expect(readFileSync(join(w.dir, "fake.txt"), "utf8")).toBe("map manual\n");
-  expect(await c.call("view.run", { workspace: w.id, name: "map" })).toEqual({ name: "map", state: "ready", stage: "manual" });
+  expect(await c.call("view.run", { workspace: w.id, name: "map" })).toEqual({
+    name: "map",
+    state: "ready",
+    stage: "manual",
+  });
   expect(await get("fake.txt")).toBe("map manual\nmap manual\n");
 
   const bad = await c.call("view.run", { workspace: w.id, name: "bad" });
@@ -52,16 +75,22 @@ test("a workspace's view: keep copied, built once, served on its last port, reus
 });
 
 test("each view its own port: a second view, or another listener on the workspace's last port, gets one the OS gives", async () => {
-  const home = await temp(), src = await repo({ ".gitignore": "a/\nb/\nkept/\n" });
+  const home = await temp(),
+    src = await repo({ ".gitignore": "a/\nb/\nkept/\n" });
   const s = await start(home);
   const c = await client(s.path);
   const p = await c.call<Project>("project.add", { path: src });
-  await c.call("settings.setLocal", { project: p.id, patch: { views: { a: { serve: `${SERVE} -d a`, prompt: "a" }, b: { serve: `${SERVE} -d b`, prompt: "b" } } } });
+  await c.call("settings.setLocal", {
+    project: p.id,
+    patch: { views: { a: { serve: `${SERVE} -d a`, prompt: "a" }, b: { serve: `${SERVE} -d b`, prompt: "b" } } },
+  });
   const w = await c.call<Workspace>("workspace.create", { project: p.id, mode: "worktree" });
   for (const d of ["a", "b"]) (mkdirSync(join(w.dir, d)), writeFileSync(join(w.dir, d, "id.txt"), d));
   const other = Bun.listen({ hostname: "127.0.0.1", port: w.port! + 9, socket: { data() {} } }); // a user's dev server
   try {
-    const [pa, pb] = await Promise.all(["a", "b"].map((name) => c.call<{ port: number }>("view.open", { workspace: w.id, name }).then((r) => r.port)));
+    const [pa, pb] = await Promise.all(
+      ["a", "b"].map((name) => c.call<{ port: number }>("view.open", { workspace: w.id, name }).then((r) => r.port)),
+    );
     expect(new Set([pa, pb, w.port! + 9]).size).toBe(3);
     expect(await (await fetch(`http://127.0.0.1:${pa}/id.txt`)).text()).toBe("a");
     expect(await (await fetch(`http://127.0.0.1:${pb}/id.txt`)).text()).toBe("b");
@@ -71,25 +100,36 @@ test("each view its own port: a second view, or another listener on the workspac
 });
 
 test("keep is never copied through a link in the view's directory", async () => {
-  const home = await temp(), src = await repo({ ".gitignore": "kept/\n" });
+  const home = await temp(),
+    src = await repo({ ".gitignore": "kept/\n" });
   mkdirSync(join(src, "kept"));
   writeFileSync(join(src, "kept", "base.txt"), "x");
   const s = await start(home);
   const c = await client(s.path);
   const p = await c.call<Project>("project.add", { path: src });
-  await c.call("settings.setLocal", { project: p.id, patch: { views: { map: { serve: SERVE, prompt: "m", keep: "kept" } } } });
+  await c.call("settings.setLocal", {
+    project: p.id,
+    patch: { views: { map: { serve: SERVE, prompt: "m", keep: "kept" } } },
+  });
   const w = await c.call<Workspace>("workspace.create", { project: p.id, mode: "worktree" });
   symlinkSync(await temp(), join(w.dir, "kept"));
-  expect(await c.call("view.run", { workspace: w.id, name: "map" })).toMatchObject({ state: "failed", log: "keep: kept is a link in the view's directory" });
+  expect(await c.call("view.run", { workspace: w.id, name: "map" })).toMatchObject({
+    state: "failed",
+    log: "keep: kept is a link in the view's directory",
+  });
 });
 
 test("serves started together: two views never share a port, one view twice spawns one child", async () => {
-  const home = await temp(), src = await repo({ ".gitignore": "spawns-*\n" });
+  const home = await temp(),
+    src = await repo({ ".gitignore": "spawns-*\n" });
   const s = await start(home);
   const c = await client(s.path);
   const p = await c.call<Project>("project.add", { path: src });
   const counted = (n: string) => `echo x >> spawns-${n}; exec ${SERVE}`;
-  await c.call("settings.setLocal", { project: p.id, patch: { views: { a: { serve: counted("a"), prompt: "a" }, b: { serve: counted("b"), prompt: "b" } } } });
+  await c.call("settings.setLocal", {
+    project: p.id,
+    patch: { views: { a: { serve: counted("a"), prompt: "a" }, b: { serve: counted("b"), prompt: "b" } } },
+  });
   const w = await c.call<Workspace>("workspace.create", { project: p.id, mode: "worktree" });
   await Promise.all(["a", "b"].map((name) => c.call("view.run", { workspace: w.id, name })));
   const open = (name: string) => c.call<{ port: number }>("view.open", { workspace: w.id, name }).then((r) => r.port);
@@ -101,7 +141,7 @@ test("serves started together: two views never share a port, one view twice spaw
 });
 
 test("a client forgets a view a project's list no longer has: nothing left to read again", () => {
-  const item = (views: object[]) => ({ project: "p", key: "K-1", views } as never);
+  const item = (views: object[]) => ({ project: "p", key: "K-1", views }) as never;
   feed("h", [item([{ name: "m", state: "building", stage: "gate" }])], "p");
   expect(buildingIn()).toEqual([{ host: "h", project: "p" }]);
   feed("h", [item([])], "p");

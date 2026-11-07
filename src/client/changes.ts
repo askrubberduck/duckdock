@@ -23,50 +23,85 @@ export interface ChangedFile {
 // what is not committed, "c:<sha>" one commit, "t:<n>" the chat's turn n, "p:<n>" merged PR n's own changes; as
 // workspace.diff params.
 export const diffParams = (pick: string, chat?: string) =>
-  pick.startsWith("b:") ? { base: pick.slice(2) } : pick === "u" ? { uncommitted: true as const } : pick.startsWith("c:") ? { commit: pick.slice(2) }
-  : pick.startsWith("p:") ? { pr: Number(pick.slice(2)) }
-  : pick.startsWith("t:") && chat ? { sessionId: chat, turn: Number(pick.slice(2)) } : {};
+  pick.startsWith("b:")
+    ? { base: pick.slice(2) }
+    : pick === "u"
+      ? { uncommitted: true as const }
+      : pick.startsWith("c:")
+        ? { commit: pick.slice(2) }
+        : pick.startsWith("p:")
+          ? { pr: Number(pick.slice(2)) }
+          : pick.startsWith("t:") && chat
+            ? { sessionId: chat, turn: Number(pick.slice(2)) }
+            : {};
 
 // hostd takes the patch and the numstat from one git diff, so stat[i] is the patch's file i (its paths unquoted).
 export function changedFiles(patch: string, stat: DiffStat[]): ChangedFile[] {
-  return patch.split(/^(?=diff --git )/m).filter((p) => p.startsWith("diff --git ")).map((p, i) => {
-    const s = stat[i], at = p.search(/^@@/m), head = at < 0 ? p : p.slice(0, at);
-    const status: FileStatus = /^new file mode/m.test(head) ? "A" : /^deleted file mode/m.test(head) ? "D" : /^rename from /m.test(head) ? "R" : "M";
-    const path = s?.path ?? p.match(/^diff --git a\/.+ b\/(.+)$/m)?.[1] ?? "?";
-    const prev = s?.from ?? head.match(/^rename from (.+)$/m)?.[1];
-    const lines = p.split("\n").filter((l) => !/^(\+\+\+|---) /.test(l));
-    const cut = path.lastIndexOf("/");
-    return {
-      path, name: path.slice(cut + 1), dir: cut < 0 ? "" : path.slice(0, cut), status, ...(prev !== undefined && { prev }),
-      added: s?.added ?? lines.filter((l) => l[0] === "+").length, removed: s?.removed ?? lines.filter((l) => l[0] === "-").length,
-      patch: p, hunks: p.match(/^@@/gm)?.length ?? 0, ...(s?.revertable && { revertable: true }), ...(s?.cut && { cut: true }),
-    };
-  });
+  return patch
+    .split(/^(?=diff --git )/m)
+    .filter((p) => p.startsWith("diff --git "))
+    .map((p, i) => {
+      const s = stat[i],
+        at = p.search(/^@@/m),
+        head = at < 0 ? p : p.slice(0, at);
+      const status: FileStatus = /^new file mode/m.test(head)
+        ? "A"
+        : /^deleted file mode/m.test(head)
+          ? "D"
+          : /^rename from /m.test(head)
+            ? "R"
+            : "M";
+      const path = s?.path ?? p.match(/^diff --git a\/.+ b\/(.+)$/m)?.[1] ?? "?";
+      const prev = s?.from ?? head.match(/^rename from (.+)$/m)?.[1];
+      const lines = p.split("\n").filter((l) => !/^(\+\+\+|---) /.test(l));
+      const cut = path.lastIndexOf("/");
+      return {
+        path,
+        name: path.slice(cut + 1),
+        dir: cut < 0 ? "" : path.slice(0, cut),
+        status,
+        ...(prev !== undefined && { prev }),
+        added: s?.added ?? lines.filter((l) => l[0] === "+").length,
+        removed: s?.removed ?? lines.filter((l) => l[0] === "-").length,
+        patch: p,
+        hunks: p.match(/^@@/gm)?.length ?? 0,
+        ...(s?.revertable && { revertable: true }),
+        ...(s?.cut && { cut: true }),
+      };
+    });
 }
 
 // The files as a folder tree: a folder's subfolders, then its files, by name; a folder holding only one folder is
 // shown with it as one row ("src/app"). i: the file's index in files; path: the folder's whole path.
-export type TreeRow = { kind: "dir"; name: string; path: string; depth: number } | { kind: "file"; i: number; depth: number };
-interface Node { dirs: Map<string, Node>; files: number[] }
+export type TreeRow =
+  | { kind: "dir"; name: string; path: string; depth: number }
+  | { kind: "file"; i: number; depth: number };
+interface Node {
+  dirs: Map<string, Node>;
+  files: number[];
+}
 export function changeTree(files: ChangedFile[]): TreeRow[] {
   const root: Node = { dirs: new Map(), files: [] };
   files.forEach((f, i) => {
     let n = root;
-    for (const part of f.dir ? f.dir.split("/") : []) n = n.dirs.get(part) ?? (n.dirs.set(part, { dirs: new Map(), files: [] }), n.dirs.get(part)!);
+    for (const part of f.dir ? f.dir.split("/") : [])
+      n = n.dirs.get(part) ?? (n.dirs.set(part, { dirs: new Map(), files: [] }), n.dirs.get(part)!);
     n.files.push(i);
   });
   const out: TreeRow[] = [];
   const walk = (n: Node, depth: number, at: string) => {
     for (const [name, d] of [...n.dirs].sort(([a], [b]) => a.localeCompare(b))) {
-      let label = name, c = d;
+      let label = name,
+        c = d;
       while (!c.files.length && c.dirs.size === 1) {
         const [next, cc] = [...c.dirs][0]!;
-        (label += `/${next}`), (c = cc);
+        ((label += `/${next}`), (c = cc));
       }
       out.push({ kind: "dir", name: label, path: at + label, depth });
       walk(c, depth + 1, `${at}${label}/`);
     }
-    for (const i of [...n.files].sort((a, b) => files[a]!.name.localeCompare(files[b]!.name))) out.push({ kind: "file", i, depth });
+    for (const i of [...n.files].sort((a, b) => files[a]!.name.localeCompare(files[b]!.name)))
+      out.push({ kind: "file", i, depth });
   };
   walk(root, 0, "");
   return out;

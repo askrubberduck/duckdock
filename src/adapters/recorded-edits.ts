@@ -8,11 +8,19 @@ import { mapClaudeMessage } from "./claude.ts";
 import { mapCodexNotification } from "./codex.ts";
 import { mapOpencodeEvent, newState } from "./opencode.ts";
 
-const lines = async (name: string): Promise<any[]> => (await Bun.file(join(import.meta.dir, "fixtures", name)).text()).trim().split("\n").map((l) => JSON.parse(l));
+const lines = async (name: string): Promise<any[]> =>
+  (await Bun.file(join(import.meta.dir, "fixtures", name)).text())
+    .trim()
+    .split("\n")
+    .map((l) => JSON.parse(l));
 
-export async function recordedEdits(): Promise<Record<"claude" | "codex" | "opencode" | "antigravity", AdapterEvent[]>> {
-  const cost = { total: 0 }, started = new Set<string>();
-  const oc = await lines("opencode-v2-edit.jsonl"), st = newState(oc.find((e) => e.type === "session.execution.started")!.data.sessionID);
+export async function recordedEdits(): Promise<
+  Record<"claude" | "codex" | "opencode" | "antigravity", AdapterEvent[]>
+> {
+  const cost = { total: 0 },
+    started = new Set<string>();
+  const oc = await lines("opencode-v2-edit.jsonl"),
+    st = newState(oc.find((e) => e.type === "session.execution.started")!.data.sessionID);
   const agy = newAgyState();
   return {
     claude: (await lines("claude-edit.jsonl")).flatMap((m) => mapClaudeMessage(m, cost)),

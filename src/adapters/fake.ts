@@ -1,15 +1,49 @@
 // Scripted adapter for hostd tests: each send is one turn that appends the text to fake.txt.
 import { appendFile } from "node:fs/promises";
 import { join } from "node:path";
-import { TEXT_CAP, type Adapter, type AdapterFactory, type AdapterImage, type ApprovalDecision, type ListCommands, type ListModels, type ListUsage } from "../protocol.ts";
+import {
+  TEXT_CAP,
+  type Adapter,
+  type AdapterFactory,
+  type AdapterImage,
+  type ApprovalDecision,
+  type ListCommands,
+  type ListModels,
+  type ListUsage,
+} from "../protocol.ts";
 
 // What hostd asked of fakes, in order: starts and configure calls with their model/effort.
-export const fakeCalls: { call: "start" | "configure"; model?: string; effort?: string; fast?: boolean; options?: Record<string, string>; plan?: boolean }[] = [];
+export const fakeCalls: {
+  call: "start" | "configure";
+  model?: string;
+  effort?: string;
+  fast?: boolean;
+  options?: Record<string, string>;
+  plan?: boolean;
+}[] = [];
 // What each send handed the fake, in order.
 export const fakeSends: { text: string; images?: AdapterImage[] }[] = [];
 
-export const fake: AdapterFactory = async ({ cwd, permission, resume, emit, beforeTool, model, effort, fast, options, plan }) => {
-  fakeCalls.push({ call: "start", model, effort, ...(fast && { fast }), ...(options && { options }), ...(plan && { plan }) });
+export const fake: AdapterFactory = async ({
+  cwd,
+  permission,
+  resume,
+  emit,
+  beforeTool,
+  model,
+  effort,
+  fast,
+  options,
+  plan,
+}) => {
+  fakeCalls.push({
+    call: "start",
+    model,
+    effort,
+    ...(fast && { fast }),
+    ...(options && { options }),
+    ...(plan && { plan }),
+  });
   let n = 0;
   let queue = Promise.resolve();
   const pending = new Map<string, (d: ApprovalDecision, message?: string) => void>();
@@ -33,19 +67,38 @@ export const fake: AdapterFactory = async ({ cwd, permission, resume, emit, befo
     // "?…": a question of three (one choice; several or a typed one; a secret typed one), its answers echoed
     if (text.startsWith("?")) {
       const answers = new Promise<string[][] | null>((r) => questions.set(id, r));
-      emit({ type: "question", id, questions: [
-        { header: "Color", text: "Which color?", options: [{ label: "red" }, { label: "blue" }] },
-        { text: "Which sizes?", options: [{ label: "S" }, { label: "M" }, { label: "L" }], multi: true, custom: true },
-        { text: "Token?", options: [], custom: true, secret: true },
-      ] });
+      emit({
+        type: "question",
+        id,
+        questions: [
+          { header: "Color", text: "Which color?", options: [{ label: "red" }, { label: "blue" }] },
+          {
+            text: "Which sizes?",
+            options: [{ label: "S" }, { label: "M" }, { label: "L" }],
+            multi: true,
+            custom: true,
+          },
+          { text: "Token?", options: [], custom: true, secret: true },
+        ],
+      });
       const a = await answers;
       emit({ type: "assistant_text", text: a ? JSON.stringify(a) : "declined" });
       return emit({ type: "turn_complete" });
     }
     if (text === "!error") emit({ type: "error", message: "fake hiccup" });
     // "!bg <file>": a background task writing to file, running until stopTask; "!bgagent <file>": an agent's.
-    if (text.startsWith("!bgagent ")) emit({ type: "task", task: { id: `bg${n}`, kind: "agent", description: "fake agent", status: "running", startedAt: 1 }, outputFile: text.slice(9) });
-    else if (text.startsWith("!bg ")) emit({ type: "task", task: { id: `bg${n}`, kind: "bash", description: "fake bg", status: "running", startedAt: 1 }, outputFile: text.slice(4) });
+    if (text.startsWith("!bgagent "))
+      emit({
+        type: "task",
+        task: { id: `bg${n}`, kind: "agent", description: "fake agent", status: "running", startedAt: 1 },
+        outputFile: text.slice(9),
+      });
+    else if (text.startsWith("!bg "))
+      emit({
+        type: "task",
+        task: { id: `bg${n}`, kind: "bash", description: "fake bg", status: "running", startedAt: 1 },
+        outputFile: text.slice(4),
+      });
     // "!live <n>": the process runs n background tasks that make no task events (claude's Monitor, say)
     if (text.startsWith("!live ")) emit({ type: "background", live: Number(text.slice(6)) });
     // "!long <text>": thinking, a tool's output and an error whose text runs past TEXT_CAP, 10 characters before the cut
@@ -58,20 +111,30 @@ export const fake: AdapterFactory = async ({ cwd, permission, resume, emit, befo
     }
     // "!out <text>": a running Bash call's output (text split across chunks), its result 400 ms later
     if (text.startsWith("!out ")) {
-      const t = text.slice(5), half = t.length >> 1;
+      const t = text.slice(5),
+        half = t.length >> 1;
       emit({ type: "pending", id: `${id}o`, name: "Bash" }); // as opencode's, while its input comes
       emit({ type: "tool_call", id: `${id}o`, name: "Bash", input: { command: "npm test" } });
-      for (const chunk of ["one\n", t.slice(0, half), `${t.slice(half)}\n`]) emit({ type: "output", id: `${id}o`, chunk });
+      for (const chunk of ["one\n", t.slice(0, half), `${t.slice(half)}\n`])
+        emit({ type: "output", id: `${id}o`, chunk });
       await new Promise((r) => setTimeout(r, 400));
       emit({ type: "tool_result", id: `${id}o`, output: `one\n${t}\n`, isError: false });
     }
     // "!wide": a tool call of 80 strings of 5000 characters, too large for a reply even with each string cut (a test's small cap)
-    if (text === "!wide") emit({ type: "tool_call", id: `${id}w`, name: "Bash", input: { parts: Array.from({ length: 80 }, () => "w".repeat(5000)) } });
+    if (text === "!wide")
+      emit({
+        type: "tool_call",
+        id: `${id}w`,
+        name: "Bash",
+        input: { parts: Array.from({ length: 80 }, () => "w".repeat(5000)) },
+      });
     // "!planned": as claude once its plan is approved, out of plan mode
     if (text === "!planned") emit({ type: "plan", on: false });
-    if (text === "!usage") emit({ type: "usage", windows: [{ label: "5h", usedPercent: 90, resetsAt: 1, status: "warning" }] });
+    if (text === "!usage")
+      emit({ type: "usage", windows: [{ label: "5h", usedPercent: 90, resetsAt: 1, status: "warning" }] });
     // "!usage?": as claude while allowed: a window with no percentage
-    if (text === "!usage?") emit({ type: "usage", windows: [{ label: "5h", usedPercent: null, resetsAt: 1, status: "ok" }] });
+    if (text === "!usage?")
+      emit({ type: "usage", windows: [{ label: "5h", usedPercent: null, resetsAt: 1, status: "ok" }] });
     emit({ type: "assistant_text", text: `echo: ${text}` });
     const input = { file: "fake.txt", text };
     emit({ type: "tool_call", id, name: "write", input });
@@ -125,7 +188,10 @@ export const fake: AdapterFactory = async ({ cwd, permission, resume, emit, befo
       return [{ name: "fake", description: "a fake command" }];
     },
     async stopTask(id) {
-      emit({ type: "task", task: { id, kind: "bash", description: "fake bg", status: "stopped", startedAt: 1, endedAt: 2 } });
+      emit({
+        type: "task",
+        task: { id, kind: "bash", description: "fake bg", status: "stopped", startedAt: 1, endedAt: 2 },
+      });
     },
     async configure(c) {
       fakeCalls.push({ call: "configure", ...c });
@@ -144,12 +210,25 @@ export const listModels: ListModels = async () => ({
     { id: "fake-default", name: "Fake", efforts: ["low", "high"], defaultEffort: "low", isDefault: true, fast: "fast" },
     { id: "fake-big", name: "Fake Big", efforts: [] },
   ],
-  options: [{ id: "agent", name: "Agent", values: [{ id: "build", name: "build" }, { id: "plan", name: "plan" }], default: "build" }],
+  options: [
+    {
+      id: "agent",
+      name: "Agent",
+      values: [
+        { id: "build", name: "build" },
+        { id: "plan", name: "plan" },
+      ],
+      default: "build",
+    },
+  ],
 });
 
 export const listCommands: ListCommands = async () => [{ name: "review", description: "fake review" }];
 
 export const listUsage: ListUsage = async () => ({
   account: { kind: "subscription", plan: "max" },
-  windows: [{ label: "5h", usedPercent: 10, resetsAt: 1 }, { label: "week", usedPercent: 20, resetsAt: 2 }],
+  windows: [
+    { label: "5h", usedPercent: 10, resetsAt: 1 },
+    { label: "week", usedPercent: 20, resetsAt: 2 },
+  ],
 });

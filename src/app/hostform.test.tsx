@@ -13,13 +13,20 @@ function all(n: ReactNode, out: ReactElement<any>[] = []): ReactElement<any>[] {
 
 test("a field rewrites its own line; comments, unknown keys and their order stay", () => {
   const raw = "Host box\n  # the gpu box\n  User=me\n  FutureOption on\n  #duckdock bin=/opt/dd";
-  expect(put(raw, "user", "vk")).toBe("Host box\n  # the gpu box\n  User vk\n  FutureOption on\n  #duckdock bin=/opt/dd");
-  expect(put(raw, "hostname", "10.0.0.2")).toBe("Host box\n  HostName 10.0.0.2\n  # the gpu box\n  User=me\n  FutureOption on\n  #duckdock bin=/opt/dd");
+  expect(put(raw, "user", "vk")).toBe(
+    "Host box\n  # the gpu box\n  User vk\n  FutureOption on\n  #duckdock bin=/opt/dd",
+  );
+  expect(put(raw, "hostname", "10.0.0.2")).toBe(
+    "Host box\n  HostName 10.0.0.2\n  # the gpu box\n  User=me\n  FutureOption on\n  #duckdock bin=/opt/dd",
+  );
   expect(put(raw, "user", "")).toBe("Host box\n  # the gpu box\n  FutureOption on\n  #duckdock bin=/opt/dd");
   expect(put("Host box", "host", "")).toBe("Host ");
   expect(formOf(raw)).toMatchObject({ name: "box", user: "me", bin: "/opt/dd" });
   expect(Object.keys(formErrors("Host box\n  HostName h\n  Prot 22"))).toEqual(["raw"]);
-  expect(Object.keys(formErrors("Host box\n  HostName h\n  Port 70000", { taken: (a) => a === "box" }))).toEqual(["name", "port"]);
+  expect(Object.keys(formErrors("Host box\n  HostName h\n  Port 70000", { taken: (a) => a === "box" }))).toEqual([
+    "name",
+    "port",
+  ]);
 });
 
 // What OpenSSH 10.5 reads (checked with ssh -G): a trailing " # comment" is no part of the value; quotes come off.
@@ -36,7 +43,9 @@ test("a value with # is quoted, and reads back the same", () => {
   const r = put("Host b", "identityfile", "~/.ssh/key #1");
   expect(r).toBe('Host b\n  IdentityFile "~/.ssh/key #1"');
   expect(kv(r.split("\n")[1]!)!.value).toBe("~/.ssh/key #1");
-  expect(put('Host b\n  IdentityFile "~/.ssh/key #1" # mine', "identityfile", "~/.ssh/k2")).toBe("Host b\n  IdentityFile ~/.ssh/k2 # mine");
+  expect(put('Host b\n  IdentityFile "~/.ssh/key #1" # mine', "identityfile", "~/.ssh/k2")).toBe(
+    "Host b\n  IdentityFile ~/.ssh/k2 # mine",
+  );
 });
 
 test("no Name field (Settings › Connection): the Host line's errors show on the raw line, renaming included", () => {
@@ -47,15 +56,30 @@ test("no Name field (Settings › Connection): the Host line's errors show on th
 });
 
 async function render(start: string, alias?: string) {
-  let el: ReactNode, raw = "";
+  let el: ReactNode,
+    raw = "";
   function Host() {
     const [r, setR] = useState(start);
     raw = r;
-    el = HostForm({ raw: r, set: setR, aliases: [{ alias: "x", own: false, added: false, identity: "~/.ssh/x_key" }], keys: [{ path: "~/.ssh/id_ed25519", agent: true }, { path: "~/.ssh/id_rsa", agent: false }], alias, expert: true });
+    el = HostForm({
+      raw: r,
+      set: setR,
+      aliases: [{ alias: "x", own: false, added: false, identity: "~/.ssh/x_key" }],
+      keys: [
+        { path: "~/.ssh/id_ed25519", agent: true },
+        { path: "~/.ssh/id_rsa", agent: false },
+      ],
+      alias,
+      expert: true,
+    });
     return <text>form</text>;
   }
   const r = await testRender(<Host />, { width: 20, height: 2 });
-  const settle = () => act(async () => { await Bun.sleep(20); await r.renderOnce(); });
+  const settle = () =>
+    act(async () => {
+      await Bun.sleep(20);
+      await r.renderOnce();
+    });
   await settle();
   const find = (f: (e: ReactElement<any>) => boolean) => all(el).find(f)!;
   return { settle, find, byId: (id: string) => find((e) => e.props.id === id), raw: () => raw, all: () => all(el) };
@@ -71,7 +95,11 @@ test("HostForm ⇄ raw: a field edits the block, the block fills the fields; oth
   expect(editor().props.raw).toBe(f.raw());
   await act(async () => editor().props.set("Host box\n  HostName 10.0.0.9\n  User vk\n  ForwardAgent yes"));
   await f.settle();
-  expect([f.byId("hf-host").props.value, f.byId("hf-user").props.value, f.byId("hf-port").props.value]).toEqual(["10.0.0.9", "vk", ""]);
+  expect([f.byId("hf-host").props.value, f.byId("hf-user").props.value, f.byId("hf-port").props.value]).toEqual([
+    "10.0.0.9",
+    "vk",
+    "",
+  ]);
   await act(async () => f.byId("hf-name").props.onChange({ target: { value: "box2" } }));
   await f.settle();
   expect(f.raw()).toBe("Host box2\n  HostName 10.0.0.9\n  User vk\n  ForwardAgent yes");
@@ -86,18 +114,33 @@ test("picking an identity file drops only the form's own ssh-agent line", async 
   const pick = async (start: string) => {
     const f = await render(start, "b");
     const menu = f.find((e) => typeof e.props.items === "function");
-    await act(async () => menu.props.items().find((i: { label?: string }) => i?.label === "~/.ssh/id_rsa").act());
+    await act(async () =>
+      menu.props
+        .items()
+        .find((i: { label?: string }) => i?.label === "~/.ssh/id_rsa")
+        .act(),
+    );
     await f.settle();
     return f.raw();
   };
-  expect(await pick("Host b\n  HostName h\n  IdentityAgent ~/.1password/agent.sock")).toBe("Host b\n  HostName h\n  IdentityFile ~/.ssh/id_rsa\n  IdentityAgent ~/.1password/agent.sock");
-  expect(await pick("Host b\n  HostName h\n  IdentityAgent SSH_AUTH_SOCK")).toBe("Host b\n  HostName h\n  IdentityFile ~/.ssh/id_rsa");
+  expect(await pick("Host b\n  HostName h\n  IdentityAgent ~/.1password/agent.sock")).toBe(
+    "Host b\n  HostName h\n  IdentityFile ~/.ssh/id_rsa\n  IdentityAgent ~/.1password/agent.sock",
+  );
+  expect(await pick("Host b\n  HostName h\n  IdentityAgent SSH_AUTH_SOCK")).toBe(
+    "Host b\n  HostName h\n  IdentityFile ~/.ssh/id_rsa",
+  );
 });
 
 test("the key menu: the aliases' keys, then ~/.ssh's, those in ssh-agent marked; then the agent itself", async () => {
   const f = await render("Host b\n  HostName h", "b");
   const items = f.find((e) => typeof e.props.items === "function").props.items();
-  expect(items.map((i: { label: string; hint?: string } | null) => i && [i.label, i.hint])).toEqual([["~/.ssh/x_key", undefined], ["~/.ssh/id_ed25519", "in agent"], ["~/.ssh/id_rsa", undefined], null, ["Use ssh-agent", undefined]]);
+  expect(items.map((i: { label: string; hint?: string } | null) => i && [i.label, i.hint])).toEqual([
+    ["~/.ssh/x_key", undefined],
+    ["~/.ssh/id_ed25519", "in agent"],
+    ["~/.ssh/id_rsa", undefined],
+    null,
+    ["Use ssh-agent", undefined],
+  ]);
 });
 
 test("useCheck: a check started again (or reset) leaves the older one's late steps out", async () => {
@@ -107,9 +150,18 @@ test("useCheck: a check started again (or reset) leaves the older one's late ste
     return <text>c</text>;
   }
   const r = await testRender(<C />, { width: 4, height: 1 });
-  const settle = () => act(async () => { await Bun.sleep(10); await r.renderOnce(); });
-  const emitters: ((s: CheckStep) => void)[] = [], signals: AbortSignal[] = [];
-  const go = (step: (s: CheckStep) => void, signal: AbortSignal) => (emitters.push(step), signals.push(signal), new Promise<boolean>(() => {}));
+  const settle = () =>
+    act(async () => {
+      await Bun.sleep(10);
+      await r.renderOnce();
+    });
+  const emitters: ((s: CheckStep) => void)[] = [],
+    signals: AbortSignal[] = [];
+  const go = (step: (s: CheckStep) => void, signal: AbortSignal) => (
+    emitters.push(step),
+    signals.push(signal),
+    new Promise<boolean>(() => {})
+  );
   await act(async () => state![1](go, () => {})); // the old check
   await act(async () => state![1](go, () => {})); // the new one
   await act(async () => emitters[1]!({ step: "resolve", state: "ok" }));

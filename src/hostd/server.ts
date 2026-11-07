@@ -7,7 +7,36 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { adapters, commanders, listers, usages } from "../adapters/index.ts";
 import { opencodeAuthOf } from "../adapters/opencode.ts";
-import { isV1, NEEDS_V2, AGENT_EXE, AGENT_HOME, AGENTS, type AdapterEvent, type AdapterFactory, type AgentAuth, type AgentKind, type AgentUsage, type HostInfo, type HostSettings, type HostStatus, type ListCommands, type ListModels, type ListUsage, type Method, type Notifications, type Params, type Result, type RpcRequest, type Session, type SessionEvent, type Tool, type UsageWindow, AGENT_METHODS, VERSION, type Workspace } from "../protocol.ts";
+import {
+  isV1,
+  NEEDS_V2,
+  AGENT_EXE,
+  AGENT_HOME,
+  AGENTS,
+  type AdapterEvent,
+  type AdapterFactory,
+  type AgentAuth,
+  type AgentKind,
+  type AgentUsage,
+  type HostInfo,
+  type HostSettings,
+  type HostStatus,
+  type ListCommands,
+  type ListModels,
+  type ListUsage,
+  type Method,
+  type Notifications,
+  type Params,
+  type Result,
+  type RpcRequest,
+  type Session,
+  type SessionEvent,
+  type Tool,
+  type UsageWindow,
+  AGENT_METHODS,
+  VERSION,
+  type Workspace,
+} from "../protocol.ts";
 import { createBlobs } from "./blob.ts";
 import { createFactory } from "./factory.ts";
 import { createViews } from "./views.ts";
@@ -44,7 +73,11 @@ export { limits };
 type Sock = Socket<Conn>;
 
 // null when it can't be run. out: stdout, else stderr, trimmed. code null: killed after 15 s.
-async function run(argv: string[], env?: Record<string, string | undefined>, timeoutMs = 15000): Promise<{ code: number | null; out: string } | null> {
+async function run(
+  argv: string[],
+  env?: Record<string, string | undefined>,
+  timeoutMs = 15000,
+): Promise<{ code: number | null; out: string } | null> {
   try {
     const { code, stdout, stderr } = await runFile(argv, { env, timeoutMs });
     return { code, out: stdout.trim() || stderr.trim() };
@@ -75,11 +108,17 @@ async function claudeAuth(path: string | null, keySet: boolean, home: Record<str
   if (!j.loggedIn) return { auth: "missing", detail: "not logged in; run `claude auth login` on this host" };
   const sub = j.authMethod === "claude.ai";
   const login = `${j.authMethod}${j.subscriptionType ? ` (${j.subscriptionType})` : ""}`;
-  const rows: [string, unknown][] = [["provider", j.apiProvider], ["login", login], ["org", j.orgName], ["email", j.email]];
+  const rows: [string, unknown][] = [
+    ["provider", j.apiProvider],
+    ["login", login],
+    ["org", j.orgName],
+    ["email", j.email],
+  ];
   return {
     auth: "ok",
     detail: login,
-    ...(sub && keySet && { warning: "ANTHROPIC_API_KEY is set; claude will use the API key instead of the subscription" }),
+    ...(sub &&
+      keySet && { warning: "ANTHROPIC_API_KEY is set; claude will use the API key instead of the subscription" }),
     info: rows.filter((r): r is [string, string] => typeof r[1] === "string" && !!r[1]),
     ...(j.configDirectory && { configFile: join(j.configDirectory, "settings.json") }),
   };
@@ -91,11 +130,17 @@ async function codexAuth(path: string | null, home: Record<string, string>): Pro
   if (!r) return { auth: "unknown", detail: "codex login status failed" };
   const detail = r.out.split("\n").findLast(Boolean) ?? ""; // skips warnings printed before the status
   if (r.code === 0) return { auth: "ok", detail, info: [["login", detail]] };
-  return /not logged in/i.test(r.out) ? { auth: "missing", detail: `${detail}; run \`codex login\` on this host` } : { auth: "unknown", detail };
+  return /not logged in/i.test(r.out)
+    ? { auth: "missing", detail: `${detail}; run \`codex login\` on this host` }
+    : { auth: "unknown", detail };
 }
 
 // --standalone: a plain `opencode auth list` starts opencode's background server and leaves it running.
-async function opencodeAuth(path: string | null, version: string | null | undefined, home: Record<string, string>): Promise<AgentAuth> {
+async function opencodeAuth(
+  path: string | null,
+  version: string | null | undefined,
+  home: Record<string, string>,
+): Promise<AgentAuth> {
   if (!path) return { auth: "unknown", detail: "opencode not found" };
   if (isV1(version)) return { auth: "unknown", detail: NEEDS_V2(version!) };
   const r = await run([path, "auth", "list", "--standalone", "--format", "json"], home);
@@ -107,7 +152,9 @@ async function antigravityAuth(path: string | null, home: Record<string, string>
   if (!path) return { auth: "unknown", detail: "agy not found" };
   const r = await run([path, "models"], home);
   if (!r) return { auth: "unknown", detail: "agy models failed" };
-  return r.code === 0 ? { auth: "ok", detail: "signed in" } : { auth: "unknown", detail: r.out.split("\n").findLast(Boolean) ?? "agy models failed" };
+  return r.code === 0
+    ? { auth: "ok", detail: "signed in" }
+    : { auth: "unknown", detail: r.out.split("\n").findLast(Boolean) ?? "agy models failed" };
 }
 
 // github.com only, as the app's login. --json never carries the token (only --show-token would); the jq keeps
@@ -115,12 +162,38 @@ async function antigravityAuth(path: string | null, home: Record<string, string>
 async function ghAuth(path: string | null, env: Record<string, string>): Promise<AgentAuth> {
   if (!path) return { auth: "unknown", detail: "gh not found" };
   // It asks GitHub: bounded on its own, so a slow API doesn't hold host.status.
-  const r = await run([path, "auth", "status", "--active", "--hostname", "github.com", "--json", "hosts", "--jq", '.hosts["github.com"][]? | [.state, .login, .tokenSource] | @tsv'], env, 5000);
+  const r = await run(
+    [
+      path,
+      "auth",
+      "status",
+      "--active",
+      "--hostname",
+      "github.com",
+      "--json",
+      "hosts",
+      "--jq",
+      '.hosts["github.com"][]? | [.state, .login, .tokenSource] | @tsv',
+    ],
+    env,
+    5000,
+  );
   if (r && r.code === null) return { auth: "unknown", detail: "gh auth status timed out" };
   if (r?.code !== 0) return { auth: "unknown", detail: "gh auth status failed (needs a gh with --json)" }; // most likely an old gh
   const [state, login = "", source = ""] = r.out.includes("\t") ? r.out.split("\n")[0]!.split("\t") : [];
-  if (state === "success") return { auth: "ok", detail: login, info: [["account", login], ["credentials", source]] };
-  return { auth: "missing", detail: state ? `${login || "token"}: ${state}` : "not logged in; run `gh auth login` on this host" };
+  if (state === "success")
+    return {
+      auth: "ok",
+      detail: login,
+      info: [
+        ["account", login],
+        ["credentials", source],
+      ],
+    };
+  return {
+    auth: "missing",
+    detail: state ? `${login || "token"}: ${state}` : "not logged in; run `gh auth login` on this host",
+  };
 }
 // One gh answer per 60 s: the login poll and every settings load would each wait on GitHub otherwise.
 let ghLast: { at: number; v: Promise<AgentAuth> } | null = null;
@@ -133,15 +206,24 @@ const TOOLS: Tool[] = ["git", "tmux", "gh", ...AGENTS];
 // a path built from a ${secret:…} value is no path.
 export function configFiles(env: Record<string, string | undefined>): Record<AgentKind, string | undefined> {
   const home = env.HOME || homedir();
-  const oc = env.OPENCODE_CONFIG_DIR ? join(env.OPENCODE_CONFIG_DIR, "opencode") : join(env.XDG_CONFIG_HOME || join(home, ".config"), "opencode", "opencode");
+  const oc = env.OPENCODE_CONFIG_DIR
+    ? join(env.OPENCODE_CONFIG_DIR, "opencode")
+    : join(env.XDG_CONFIG_HOME || join(home, ".config"), "opencode", "opencode");
   const ok = (p: string) => (usesSecret(p) ? undefined : p);
-  return { claude: undefined, codex: ok(join(env.CODEX_HOME || join(home, ".codex"), "config.toml")), opencode: ok(existsSync(`${oc}.jsonc`) ? `${oc}.jsonc` : `${oc}.json`), antigravity: undefined };
+  return {
+    claude: undefined,
+    codex: ok(join(env.CODEX_HOME || join(home, ".codex"), "config.toml")),
+    opencode: ok(existsSync(`${oc}.jsonc`) ? `${oc}.jsonc` : `${oc}.json`),
+    antigravity: undefined,
+  };
 }
 
 async function findTools(s: HostSettings): Promise<HostStatus["tools"]> {
   const found = await Promise.all(
     TOOLS.map(async (name) => {
-      const path = (name === "git" || name === "tmux" || name === "gh" ? undefined : s.agents?.[name]?.binary) ?? which(AGENT_EXE[name as AgentKind] ?? name);
+      const path =
+        (name === "git" || name === "tmux" || name === "gh" ? undefined : s.agents?.[name]?.binary) ??
+        which(AGENT_EXE[name as AgentKind] ?? name);
       if (!path) return null;
       const via = viaOf(path);
       return { path, version: await toolVersion(name, path), ...(via && { via }) };
@@ -157,7 +239,8 @@ async function hostStatus(s: HostSettings, env: () => Record<string, string>, re
   try {
     ghEnv = env(); // GH_TOKEN may be a secret, as for pr.list
   } catch {}
-  if (refresh || !ghLast || Date.now() - ghLast.at > GH_TTL_MS) ghLast = { at: Date.now(), v: ghAuth(tools.gh?.path ?? null, ghEnv) };
+  if (refresh || !ghLast || Date.now() - ghLast.at > GH_TTL_MS)
+    ghLast = { at: Date.now(), v: ghAuth(tools.gh?.path ?? null, ghEnv) };
   const ghP = ghLast.v;
   // The home-dir override as the agent's chats get it (host env, then its own); a ${secret:…} one is skipped.
   const homeEnv = (a: AgentKind): Record<string, string> => {
@@ -171,18 +254,41 @@ async function hostStatus(s: HostSettings, env: () => Record<string, string>, re
     antigravityAuth(tools.antigravity?.path ?? null, homeEnv("antigravity")),
   ]);
   const gh = await ghP;
-  const agents = Object.fromEntries(AGENTS.map((a, i) => {
-    const x = auths[i]!;
-    const v = tools[a]?.version;
-    const configFile = x.configFile ?? configFiles({ ...process.env, ...s.env, ...s.agents?.[a]?.env })[a];
-    return [a, { ...x, info: [...(v ? [["version", v] as [string, string]] : []), ...(x.info ?? [])], ...(configFile && { configFile }) }];
-  })) as HostStatus["agents"];
-  return { tools, agents, gh: { ...gh, info: [...(tools.gh?.version ? [["version", tools.gh.version] as [string, string]] : []), ...(gh.info ?? [])] } };
+  const agents = Object.fromEntries(
+    AGENTS.map((a, i) => {
+      const x = auths[i]!;
+      const v = tools[a]?.version;
+      const configFile = x.configFile ?? configFiles({ ...process.env, ...s.env, ...s.agents?.[a]?.env })[a];
+      return [
+        a,
+        {
+          ...x,
+          info: [...(v ? [["version", v] as [string, string]] : []), ...(x.info ?? [])],
+          ...(configFile && { configFile }),
+        },
+      ];
+    }),
+  ) as HostStatus["agents"];
+  return {
+    tools,
+    agents,
+    gh: {
+      ...gh,
+      info: [...(tools.gh?.version ? [["version", tools.gh.version] as [string, string]] : []), ...(gh.info ?? [])],
+    },
+  };
 }
 
 async function hostInfo(busy: HostInfo["busy"]): Promise<HostInfo> {
   const v = await Promise.all(TOOLS.map((t) => toolVersion(t)));
-  return { version: VERSION, platform: `${process.platform}-${process.arch}`, tools: Object.fromEntries(TOOLS.map((t, i) => [t, v[i] ?? null])) as HostInfo["tools"], pid: process.pid, busy, home: process.env.HOME || homedir() };
+  return {
+    version: VERSION,
+    platform: `${process.platform}-${process.arch}`,
+    tools: Object.fromEntries(TOOLS.map((t, i) => [t, v[i] ?? null])) as HostInfo["tools"],
+    pid: process.pid,
+    busy,
+    home: process.env.HOME || homedir(),
+  };
 }
 
 // Starts hostd on <home>/hostd.sock. Returns null when another hostd already listens there.
@@ -228,8 +334,19 @@ export async function startServer(
     // so, a notification is dropped (never an event: those come fitted, see fit).
     if (line.length > limits.outBytes) {
       const id = (msg as { id?: unknown }).id;
-      if (id === undefined) return console.warn(`duckdock hostd: dropped a ${line.length >> 20} MB ${(msg as { method?: string }).method} notification`);
-      line = new TextEncoder().encode(JSON.stringify({ id, error: { code: -32000, message: `answer too large (${line.length >> 20} MB); ask for less (session.events takes limit)` } }) + "\n");
+      if (id === undefined)
+        return console.warn(
+          `duckdock hostd: dropped a ${line.length >> 20} MB ${(msg as { method?: string }).method} notification`,
+        );
+      line = new TextEncoder().encode(
+        JSON.stringify({
+          id,
+          error: {
+            code: -32000,
+            message: `answer too large (${line.length >> 20} MB); ask for less (session.events takes limit)`,
+          },
+        }) + "\n",
+      );
     }
     s.data.out.push(line);
     s.data.outBytes += line.length;
@@ -252,7 +369,10 @@ export async function startServer(
   let viewsAt: ReturnType<typeof createViews> | undefined; // views, as remote
   let review: ReturnType<typeof createReview> | undefined; // as remote
   const broadcast: Broadcast = (method, params) => {
-    if (method === "output" || method === "pending") return conns.forEach((s) => s.data.subs.has((params as Notifications["output"]).session) && send(s, { method, params }));
+    if (method === "output" || method === "pending")
+      return conns.forEach(
+        (s) => s.data.subs.has((params as Notifications["output"]).session) && send(s, { method, params }),
+      );
     conns.forEach((s) => send(s, { method, params }));
     if (method === "removed") {
       remote?.drop((params as { session: string }).session);
@@ -301,13 +421,24 @@ export async function startServer(
   // Transcript roots: the agent's home dir (CLAUDE_CONFIG_DIR, CODEX_HOME) as hostd's env, the host settings and
   // each project's local settings and each chat's own session settings (live or archived) set it; unset, the default
   // under $HOME. A ${secret:…} one is no path.
-  const chatEnvs = db.raw.query("SELECT json_extract(opts, '$.env') AS env FROM sessions WHERE json_extract(opts, '$.env') IS NOT NULL");
+  const chatEnvs = db.raw.query(
+    "SELECT json_extract(opts, '$.env') AS env FROM sessions WHERE json_extract(opts, '$.env') IS NOT NULL",
+  );
   const agentHomes = (a: "claude" | "codex") => {
     const h = db.settings("host");
     const chats = (chatEnvs.all() as { env: string }[]).map((r) => JSON.parse(r.env) as Record<string, string>);
-    const set = [process.env, h.env, h.agents?.[a]?.env, ...db.projects().map((p) => db.settings(`local:${p.id}`).env), ...chats]
-      .map((e) => e?.[AGENT_HOME[a]]).filter((v): v is string => !!v && !usesSecret(v));
-    return process.env[AGENT_HOME[a]] ? set : [...set, join(process.env.HOME || homedir(), a === "claude" ? ".claude" : ".codex")];
+    const set = [
+      process.env,
+      h.env,
+      h.agents?.[a]?.env,
+      ...db.projects().map((p) => db.settings(`local:${p.id}`).env),
+      ...chats,
+    ]
+      .map((e) => e?.[AGENT_HOME[a]])
+      .filter((v): v is string => !!v && !usesSecret(v));
+    return process.env[AGENT_HOME[a]]
+      ? set
+      : [...set, join(process.env.HOME || homedir(), a === "claude" ? ".claude" : ".codex")];
   };
   // As an agent of the host layers would run (a key in host settings is its account), in that config dir.
   const hostAccount = (a: AgentKind, dir?: string) => {
@@ -315,26 +446,63 @@ export async function startServer(
     try {
       env = settings.listEnv(a).env;
     } catch {} // a missing secret: hostd's own env
-    return resolveAccount(a, { ...(process.env as Record<string, string>), ...env, ...(dir && { [AGENT_HOME[a]]: dir }) });
+    return resolveAccount(a, {
+      ...(process.env as Record<string, string>),
+      ...env,
+      ...(dir && { [AGENT_HOME[a]]: dir }),
+    });
   };
   const scanner = createScanner({
-    db: db.raw, dbApi: db, home,
-    roots: () => ({ claude: agentHomes("claude").map((d) => join(d, "projects")), codex: agentHomes("codex").map((d) => join(d, "sessions")) }),
+    db: db.raw,
+    dbApi: db,
+    home,
+    roots: () => ({
+      claude: agentHomes("claude").map((d) => join(d, "projects")),
+      codex: agentHomes("codex").map((d) => join(d, "sessions")),
+    }),
     account: hostAccount,
     running: (id) => sessions.turnStarted(id),
   });
   // Live rows a hostd stopped before their account resolved: the host's account now.
   void settlePending(db.raw, hostAccount);
-  const sessions = createSessions(db, home, factory, event, broadcast, settings, scripts, blobs, (agent, e) => liveUsage(agent, e), trackers);
+  const sessions = createSessions(
+    db,
+    home,
+    factory,
+    event,
+    broadcast,
+    settings,
+    scripts,
+    blobs,
+    (agent, e) => liveUsage(agent, e),
+    trackers,
+  );
   remote = createRemote(db, { ...sessions, configure: (p) => sessions.configure(p, checkModel) });
   remote.resume();
   const views = (viewsAt = createViews(settings, factory, home));
-  line = createFactory(db, sessions, settings, trackers.move, trackers.create, trackers.comment, trackers.get, trackers.release, trackers.list, views, trackers.write);
+  line = createFactory(
+    db,
+    sessions,
+    settings,
+    trackers.move,
+    trackers.create,
+    trackers.comment,
+    trackers.get,
+    trackers.release,
+    trackers.list,
+    views,
+    trackers.write,
+  );
   // A workspace's view: in its dir, stage manual; port its last.
   const wsView = (id: string) => {
-    const w = db.workspace(id), main = w && db.project(w.projectId)?.path;
+    const w = db.workspace(id),
+      main = w && db.project(w.projectId)?.path;
     if (!w || !main || w.archivedAt) throw new Error(`no workspace ${id}`);
-    return { w, main, build: (name: string) => views.run(w.projectId, main, w.dir, name, { ticket: "", range: "", stage: "manual" }) };
+    return {
+      w,
+      main,
+      build: (name: string) => views.run(w.projectId, main, w.dir, name, { ticket: "", range: "", stage: "manual" }),
+    };
   };
   review = createReview(db, sessions, settings);
   void scanner.run();
@@ -352,26 +520,36 @@ export async function startServer(
     return Promise.race([f(ac.signal), timeout]).finally(() => clearTimeout(timer));
   };
   const redact = settings.redact;
-  const failure = (e: unknown, secrets: Record<string, string>) => capRedacted(String((e as Error)?.message ?? e), (x) => redact(x, secrets), 2000, "head", "").trim();
+  const failure = (e: unknown, secrets: Record<string, string>) =>
+    capRedacted(String((e as Error)?.message ?? e), (x) => redact(x, secrets), 2000, "head", "").trim();
 
   // agent.models: by agent + binary + cwd + env (hashed: it holds secrets). One listing per key at a time.
   type Models = Result<"agent.models">;
   const modelCache = new Map<string, Models>();
   const modelRuns = new Map<string, Promise<Models>>();
   // A trust change stops the project's idle agents, to restart with it (sessions.trustChanged).
-  const trusted = <T,>(project: string, r: T) => (sessions.trustChanged(project), r);
+  const trusted = <T>(project: string, r: T) => (sessions.trustChanged(project), r);
   const listing = (agent: AgentKind, project?: string) => {
     // Not the user's home: an agent started there may look into its Music, Documents… (macOS consent prompts).
     const path = project === undefined ? home : db.project(project)?.path;
     if (!path) throw new Error(`no project ${project}`);
     const { env, binary, secrets, trusted } = settings.listEnv(agent, project);
     const cwd = trusted ? path : home;
-    const key = createHash("sha256").update(JSON.stringify([agent, binary, cwd, trusted, Object.entries(env).sort()])).digest("hex");
+    const key = createHash("sha256")
+      .update(JSON.stringify([agent, binary, cwd, trusted, Object.entries(env).sort()]))
+      .digest("hex");
     return { env, binary, secrets, cwd, untrusted: !trusted, key };
   };
   // An effort (or fast mode) the cached listing says the model lacks is refused; an unlisted model is the CLI's to judge.
   // So is an option id or value the listing lacks; options are always checked, listing first when nothing is cached.
-  async function checkModel(agent: AgentKind, project: string, model?: string, effort?: string, fast?: boolean, options?: Record<string, string>) {
+  async function checkModel(
+    agent: AgentKind,
+    project: string,
+    model?: string,
+    effort?: string,
+    fast?: boolean,
+    options?: Record<string, string>,
+  ) {
     let cached = modelCache.get(listing(agent, project).key);
     if (!cached && options && Object.keys(options).length) {
       const r = await agentModels({ agent, project });
@@ -381,7 +559,8 @@ export async function startServer(
     for (const [id, v] of Object.entries(options ?? {})) {
       const o = cached!.options?.find((x) => x.id === id);
       if (!o) throw new Error(`${agent} has no option ${id}`);
-      if (!o.values.some((x) => x.id === v)) throw new Error(`${o.name} has no value ${v}; one of ${o.values.map((x) => x.id).join(", ")}`);
+      if (!o.values.some((x) => x.id === v))
+        throw new Error(`${o.name} has no value ${v}; one of ${o.values.map((x) => x.id).join(", ")}`);
     }
     const m = cached?.models.find((x) => (model === undefined ? x.isDefault : x.id === model));
     if (effort !== undefined && m && !m.efforts.includes(effort)) {
@@ -421,11 +600,14 @@ export async function startServer(
     let run = commandRuns.get(key);
     if (!run) {
       run = timed(p.agent, (signal) => commander(p.agent)({ binary, env, cwd, signal, untrusted }))
-        .then((commands) => {
-          const r = { commands, fetchedAt: Date.now() };
-          commandCache.set(key, r);
-          return r;
-        }, (e) => ({ commands: [], error: failure(e, secrets), fetchedAt: Date.now() }))
+        .then(
+          (commands) => {
+            const r = { commands, fetchedAt: Date.now() };
+            commandCache.set(key, r);
+            return r;
+          },
+          (e) => ({ commands: [], error: failure(e, secrets), fetchedAt: Date.now() }),
+        )
         .finally(() => commandRuns.delete(key));
       commandRuns.set(key, run);
     }
@@ -442,7 +624,10 @@ export async function startServer(
     if (!run) {
       const { env, binary, secrets } = settings.listEnv(p.agent);
       run = timed(p.agent, (signal) => usager(p.agent)({ binary, env, cwd: home, signal }))
-        .then((u) => redact(u, secrets), (e) => ({ windows: [], error: failure(e, secrets) }))
+        .then(
+          (u) => redact(u, secrets),
+          (e) => ({ windows: [], error: failure(e, secrets) }),
+        )
         .then((u) => {
           const r = { ...u, fetchedAt: Date.now() };
           usageCache.set(p.agent, r);
@@ -457,12 +642,24 @@ export async function startServer(
   // A live update often has no percentage (claude's rate_limit_event while allowed): the last known one stays, and
   // with none read yet (hostd just started) the full reading is fetched, else its fresh cache would hide it.
   function liveUsage(agent: AgentKind, e: Extract<AdapterEvent, { type: "usage" }>) {
-    const cached = usageCache.get(agent), old = cached ?? { windows: [], fetchedAt: 0 };
-    if (!cached && !usageRuns.has(agent)) void Promise.resolve(agentUsage({ agent, refresh: true })).then((usage) => broadcast("usage", { agent, usage }));
-    const known = (x: UsageWindow) => x.usedPercent ?? old.windows.find((w) => w.label === x.label)?.usedPercent ?? null;
-    const windows = [...old.windows.filter((w) => !e.windows.some((x) => x.label === w.label)), ...e.windows.map((x) => ({ ...x, usedPercent: known(x) }))];
+    const cached = usageCache.get(agent),
+      old = cached ?? { windows: [], fetchedAt: 0 };
+    if (!cached && !usageRuns.has(agent))
+      void Promise.resolve(agentUsage({ agent, refresh: true })).then((usage) => broadcast("usage", { agent, usage }));
+    const known = (x: UsageWindow) =>
+      x.usedPercent ?? old.windows.find((w) => w.label === x.label)?.usedPercent ?? null;
+    const windows = [
+      ...old.windows.filter((w) => !e.windows.some((x) => x.label === w.label)),
+      ...e.windows.map((x) => ({ ...x, usedPercent: known(x) })),
+    ];
     const { error: _, ...rest } = old;
-    const usage: AgentUsage = { ...rest, windows, ...(e.credits && { credits: e.credits }), fetchedAt: Date.now(), live: true };
+    const usage: AgentUsage = {
+      ...rest,
+      windows,
+      ...(e.credits && { credits: e.credits }),
+      fetchedAt: Date.now(),
+      live: true,
+    };
     usageCache.set(agent, usage);
     broadcast("usage", { agent, usage });
   }
@@ -488,11 +685,16 @@ export async function startServer(
         secrets = h.secrets;
         return listPrs(proj.path, h.env);
       })()
-        .then((prs) => {
-          // not awaited: a teardown may take a minute
-          sessions.autoArchive(proj.id, prs).catch((e) => console.warn(`duckdock hostd: autoArchive of ${proj.name} failed: ${e?.message ?? e}`));
-          return { prs, fetchedAt: Date.now() };
-        }, (e) => ({ prs: [], error: failure(e, secrets), fetchedAt: Date.now() }))
+        .then(
+          (prs) => {
+            // not awaited: a teardown may take a minute
+            sessions
+              .autoArchive(proj.id, prs)
+              .catch((e) => console.warn(`duckdock hostd: autoArchive of ${proj.name} failed: ${e?.message ?? e}`));
+            return { prs, fetchedAt: Date.now() };
+          },
+          (e) => ({ prs: [], error: failure(e, secrets), fetchedAt: Date.now() }),
+        )
         .then((r) => (g === gen(proj.id) && prCache.set(proj.id, r), r))
         .finally(() => prRuns.get(proj.id) === run && prRuns.delete(proj.id));
       prRuns.set(proj.id, run);
@@ -515,7 +717,10 @@ export async function startServer(
       const h = settings.hostEnv();
       const g = gen(proj.id);
       run = viewPr(proj.path, p.number, h.env)
-        .then((v) => ({ ...v, fetchedAt: Date.now() }), (e) => ({ body: "", checks: [], error: failure(e, h.secrets), fetchedAt: Date.now() }))
+        .then(
+          (v) => ({ ...v, fetchedAt: Date.now() }),
+          (e) => ({ body: "", checks: [], error: failure(e, h.secrets), fetchedAt: Date.now() }),
+        )
         .then((r) => (g === gen(proj.id) && viewCache.set(k, r), r))
         .finally(() => viewRuns.get(k) === run && viewRuns.delete(k));
       viewRuns.set(k, run);
@@ -523,19 +728,23 @@ export async function startServer(
     return run;
   }
   // pr.ready, pr.merge: gh pr <sub> <n> ...extra, then the project's PRs are fetched fresh.
-  const prAct = (sub: string, ...extra: string[]) => async (p: Params<"pr.ready">) => {
-    const proj = db.project(p.project);
-    if (!proj) throw new Error(`no project ${p.project}`);
-    const n = p.number;
-    const h = settings.hostEnv();
-    await gh(proj.path, ["pr", sub, String(n), ...extra], h.env).catch((e) => Promise.reject(new Error(failure(e, h.secrets))));
-    prGen.set(proj.id, gen(proj.id) + 1);
-    prCache.delete(proj.id);
-    prRuns.delete(proj.id);
-    viewCache.delete(`${proj.id}#${n}`);
-    viewRuns.delete(`${proj.id}#${n}`);
-    return {};
-  };
+  const prAct =
+    (sub: string, ...extra: string[]) =>
+    async (p: Params<"pr.ready">) => {
+      const proj = db.project(p.project);
+      if (!proj) throw new Error(`no project ${p.project}`);
+      const n = p.number;
+      const h = settings.hostEnv();
+      await gh(proj.path, ["pr", sub, String(n), ...extra], h.env).catch((e) =>
+        Promise.reject(new Error(failure(e, h.secrets))),
+      );
+      prGen.set(proj.id, gen(proj.id) + 1);
+      prCache.delete(proj.id);
+      prRuns.delete(proj.id);
+      viewCache.delete(`${proj.id}#${n}`);
+      viewRuns.delete(`${proj.id}#${n}`);
+      return {};
+    };
   async function prCheckLog(p: Params<"pr.checkLog">) {
     const proj = db.project(p.project);
     if (!proj) throw new Error(`no project ${p.project}`);
@@ -574,9 +783,22 @@ export async function startServer(
   const factoryMarks = new Map<string, number | bigint>();
   const factorySeen = () => {
     if (!conns.size || !line) return;
-    const l = line.list({}), mine = <T extends { project: string }>(xs: T[], id: string) => xs.filter((x) => x.project === id);
+    const l = line.list({}),
+      mine = <T extends { project: string }>(xs: T[], id: string) => xs.filter((x) => x.project === id);
     for (const { id } of db.projects()) {
-      const m = Bun.hash(JSON.stringify([mine(l.items, id), mine(l.log, id), mine(l.decisions, id), mine(l.lessons, id), l.configured[id], l.admission[id], l.signoff?.[id], l.halted.includes(id), l.paused.includes(id)]));
+      const m = Bun.hash(
+        JSON.stringify([
+          mine(l.items, id),
+          mine(l.log, id),
+          mine(l.decisions, id),
+          mine(l.lessons, id),
+          l.configured[id],
+          l.admission[id],
+          l.signoff?.[id],
+          l.halted.includes(id),
+          l.paused.includes(id),
+        ]),
+      );
       if (factoryMarks.get(id) !== m) broadcast("factory", { project: id });
       factoryMarks.set(id, m);
     }
@@ -590,7 +812,8 @@ export async function startServer(
   function updates(p: Params<"tool.updates">): Updates | Promise<Updates> {
     if (updRun) return updRun;
     if (updCache && !p.refresh && Date.now() - updCache.fetchedAt < UPDATES_TTL_MS) return updCache;
-    return (updRun = findTools(settings.get({}).host).then((tools) => toolUpdates(tools))
+    return (updRun = findTools(settings.get({}).host)
+      .then((tools) => toolUpdates(tools))
       .then((r) => {
         const x = { ...r, fetchedAt: Date.now() };
         updCache = r.error ? undefined : x; // a failure is asked again next time, and drops an older cache
@@ -604,7 +827,10 @@ export async function startServer(
     "host.info": () => hostInfo(busy()),
     "host.shutdown": (p) => {
       const b = busy();
-      if (!p.force && b.sessions + b.scripts) throw new Error(`hostd is busy: ${b.sessions} chats working or with background tasks, ${b.scripts} running scripts`);
+      if (!p.force && b.sessions + b.scripts)
+        throw new Error(
+          `hostd is busy: ${b.sessions} chats working or with background tasks, ${b.scripts} running scripts`,
+        );
       setTimeout(() => void server.stop().then(onShutdown)); // after the reply is written
       return {};
     },
@@ -657,17 +883,22 @@ export async function startServer(
     "session.events": (p, s) => {
       // The newest that fit, as they go out (redacted, fitted): redaction can make stored events larger.
       const evs = sessions.events(p, eventBytes()).map(fit);
-      let i = evs.length, n = 0;
+      let i = evs.length,
+        n = 0;
       while (i > 0 && (n += Buffer.byteLength(JSON.stringify(evs[i - 1])) + 1) <= eventBytes()) i--;
       const backlog = evs.slice(Math.min(i, Math.max(evs.length - 1, 0)));
       if (p.before === undefined) s.data.subs.add(p.session); // same tick as the read: no gap, no duplicate
       return backlog;
     },
     "session.dump": (p) => {
-      const e = sessions.events({ session: p.session, since: p.seq - 1, before: p.seq + 1 })[0] as Record<string, unknown> | undefined;
+      const e = sessions.events({ session: p.session, since: p.seq - 1, before: p.seq + 1 })[0] as
+        | Record<string, unknown>
+        | undefined;
       if (!e) throw new Error(`no event ${p.seq} in session ${p.session}`);
       const path = join(tmp, `event-${p.session}-${p.seq}.txt`);
-      const text = (HEAVY[e.type as SessionEvent["type"]] ?? []).filter((k) => e[k] != null).map((k) => `── ${k} ──\n${typeof e[k] === "string" ? e[k] : JSON.stringify(e[k], null, 2)}\n`);
+      const text = (HEAVY[e.type as SessionEvent["type"]] ?? [])
+        .filter((k) => e[k] != null)
+        .map((k) => `── ${k} ──\n${typeof e[k] === "string" ? e[k] : JSON.stringify(e[k], null, 2)}\n`);
       writeFileSync(path, text.join("\n"), { mode: 0o600 });
       return { path };
     },
@@ -689,7 +920,11 @@ export async function startServer(
     // A scan first (what changed since the last), waited for up to 2 s; past that the report says it is still running.
     "usage.report": async (p) => {
       await Promise.race([scanner.run(), Bun.sleep(2000)]);
-      return { ...usageReport(db.raw, p, settings.get({}).host.accounts), missing: scanner.missing(), scanning: scanner.running() };
+      return {
+        ...usageReport(db.raw, p, settings.get({}).host.accounts),
+        missing: scanner.missing(),
+        scanning: scanner.running(),
+      };
     },
     "usage.byBranch": (p) => usageByBranch(db.raw, p),
     "pr.list": prList,
@@ -711,12 +946,23 @@ export async function startServer(
     "tracker.call": trackers.call,
     "session.peers": sessions.peers,
     "session.message": sessions.message,
-    "session.start": (p) => sessions.start(p, (key) => trackers.call({ token: p.token, op: "get", args: { key } }) as Promise<TicketView | null>, line!.busy, checkModel),
+    "session.start": (p) =>
+      sessions.start(
+        p,
+        (key) => trackers.call({ token: p.token, op: "get", args: { key } }) as Promise<TicketView | null>,
+        line!.busy,
+        checkModel,
+      ),
     "session.read": sessions.read,
     "session.review": async (p) => {
-      const id = sessions.chatCaller(p.token), s = db.get(id)!;
+      const id = sessions.chatCaller(p.token),
+        s = db.get(id)!;
       const t = (db.events(id, 0) as SessionEvent[]).findLast((e) => e.type === "turn_start");
-      const r = await review!.start({ id: s.workspace.id, session: id, ...(t?.type === "turn_start" && { turn: t.turn }) });
+      const r = await review!.start({
+        id: s.workspace.id,
+        session: id,
+        ...(t?.type === "turn_start" && { turn: t.turn }),
+      });
       return { reviewer: r.id, round: review!.get(id)!.rounds.at(-1)!.round };
     },
     "session.review_read": (p) => review!.get(sessions.chatCaller(p.token)),
@@ -756,7 +1002,10 @@ export async function startServer(
     "factory.decide_eval": line.decideEval,
     "factory.lessons": line.lessons,
     "factory.lesson": line.lesson,
-    "view.run": (p) => (p.workspace ? wsView(p.workspace).build(p.name) : line!.viewRun({ project: p.project!, key: p.key!, name: p.name })),
+    "view.run": (p) =>
+      p.workspace
+        ? wsView(p.workspace).build(p.name)
+        : line!.viewRun({ project: p.project!, key: p.key!, name: p.name }),
     "view.open": async (p) => {
       if (!p.workspace) return line!.viewOpen({ project: p.project!, key: p.key!, name: p.name });
       const { w, build } = wsView(p.workspace);
@@ -782,11 +1031,20 @@ export async function startServer(
       return send(s, { id: 0, error: { code: -32700, message: "parse error" } });
     }
     // Every stored secret redacted: a message may quote the caller's params or a tool's output.
-    const fail = (e: unknown) => send(s, { id: req.id, error: { code: -32000, message: redact((e as Error)?.message ?? String(e)).trim() } });
-    const h = (typeof req.method === "string" && Object.hasOwn(handlers, req.method) ? handlers[req.method as Method] : undefined) as ((p: unknown, s: Sock) => unknown) | undefined;
+    const fail = (e: unknown) =>
+      send(s, { id: req.id, error: { code: -32000, message: redact((e as Error)?.message ?? String(e)).trim() } });
+    const h = (
+      typeof req.method === "string" && Object.hasOwn(handlers, req.method) ? handlers[req.method as Method] : undefined
+    ) as ((p: unknown, s: Sock) => unknown) | undefined;
     if (!h) return send(s, { id: req.id, error: { code: -32601, message: redact(`unknown method ${req.method}`) } });
     if (!AGENT_METHODS.includes(req.method as Method) && (s.data.ours ??= ours((s as unknown as { fd: number }).fd))) {
-      return send(s, { id: req.id, error: { code: -32000, message: `${req.method} is the human's: refused to a process this hostd started (an agent, its shell or a script) or one it could not tell` } });
+      return send(s, {
+        id: req.id,
+        error: {
+          code: -32000,
+          message: `${req.method} is the human's: refused to a process this hostd started (an agent, its shell or a script) or one it could not tell`,
+        },
+      });
     }
     try {
       const r = h(parse(PARAMS[req.method as Method], req.params ?? {}, ""), s);
@@ -795,7 +1053,7 @@ export async function startServer(
       // contents and diffs (workspace.read…) are the user's own files on their own host, open to the shell anyway.
       // Sync results go out immediately so no notification can overtake the response.
       if (r instanceof Promise) r.then((result) => (send(s, { id: req.id, result }), seen()), fail);
-      else send(s, { id: req.id, result: r }), seen();
+      else (send(s, { id: req.id, result: r }), seen());
     } catch (e) {
       fail(e);
     }
@@ -846,7 +1104,8 @@ export async function startServer(
         conns.clear();
         // An agent that will not stop must not keep this hostd (and its DB) alive beside a successor.
         const done = Promise.all([sessions.stopAll(), scripts.stopAll(), remote.stopAll()]).then(() => true);
-        if (!(await Promise.race([done, Bun.sleep(limits.stopMs).then(() => false)]))) console.warn(`duckdock hostd: stop took over ${limits.stopMs / 1000} s; exiting anyway`);
+        if (!(await Promise.race([done, Bun.sleep(limits.stopMs).then(() => false)])))
+          console.warn(`duckdock hostd: stop took over ${limits.stopMs / 1000} s; exiting anyway`);
         await scanner.stop(); // it stops at its next file
         db.close();
       })()),

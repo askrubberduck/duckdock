@@ -4,7 +4,10 @@ import { isUnread, key, state, type Key, type Mark } from "./store.ts";
 
 // The workspace, and its chat if one was open.
 export type LastOpen = { host: string; ws: string; chat?: string };
-export interface LastStore { load(): LastOpen | null | undefined; save(l: LastOpen | null): void }
+export interface LastStore {
+  load(): LastOpen | null | undefined;
+  save(l: LastOpen | null): void;
+}
 
 // What to reopen: the workspace and chat if its host is up and they are still there (not archived), else null.
 export function reopenLast(l: LastOpen | null | undefined): { ws: string; chat?: Key } | null {
@@ -19,7 +22,11 @@ export function reopenLast(l: LastOpen | null | undefined): { ws: string; chat?:
 // a host that never settles (stuck connecting) means nothing saved that run. Then now (what is open) is saved on every
 // change. Call every render. Returns whether it has decided: from the render after, what is open is the user's or
 // the restore's, not the store's automatic first selection.
-export function useLastOpen(store: LastStore, now: LastOpen | null, open: (host: string, ws: string, chat?: Key) => void) {
+export function useLastOpen(
+  store: LastStore,
+  now: LastOpen | null,
+  open: (host: string, ws: string, chat?: Key) => void,
+) {
   const [l] = useState(() => store.load());
   const [settled, setSettled] = useState(false);
   const saved = useRef<string>(undefined); // undefined: not decided yet
@@ -33,13 +40,18 @@ export function useLastOpen(store: LastStore, now: LastOpen | null, open: (host:
       if (r) return open(l!.host, r.ws, r.chat);
     }
     const s = JSON.stringify(now);
-    if (s !== saved.current) store.save(now), (saved.current = s);
+    if (s !== saved.current) (store.save(now), (saved.current = s));
   });
   return settled;
 }
 
 // The chat to open on coming back to a workspace: one waiting for input, else one with an unread reply (a working
 // one too: so opening a bold row reads it), else the one open there last, else the first.
-export function reopen(keys: string[], last: string | undefined, mark: (k: string) => Mark | undefined, unread = isUnread): string | undefined {
+export function reopen(
+  keys: string[],
+  last: string | undefined,
+  mark: (k: string) => Mark | undefined,
+  unread = isUnread,
+): string | undefined {
   return keys.find((k) => mark(k) === "input") ?? keys.find(unread) ?? (last && keys.includes(last) ? last : keys[0]);
 }

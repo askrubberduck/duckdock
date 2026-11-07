@@ -16,20 +16,47 @@ export interface Ticket {
   branch?: string; // Linear branchName
   updatedAt: string; // ISO 8601
 }
-export interface TicketComment { author: string; body: string; createdAt: string }
+export interface TicketComment {
+  author: string;
+  body: string;
+  createdAt: string;
+}
 // parent, children: the epic it belongs to and its own tickets (a breakdown sees what already exists). blockedBy,
 // blocks, related: its native relations (Jira links Blocks and Relates, Linear relations blocks and related).
 // priority: the tracker's own label (Linear priorityLabel, Jira priority name).
 export interface TicketView {
-  ticket: Ticket; body: string /* markdown */; comments: TicketComment[]; parent?: string; children?: Ticket[];
-  blockedBy?: Ticket[]; blocks?: Ticket[]; related?: Ticket[]; priority?: string; labels?: string[]; reporter?: string;
-  createdAt?: string; fetchedAt: number;
+  ticket: Ticket;
+  body: string /* markdown */;
+  comments: TicketComment[];
+  parent?: string;
+  children?: Ticket[];
+  blockedBy?: Ticket[];
+  blocks?: Ticket[];
+  related?: Ticket[];
+  priority?: string;
+  labels?: string[];
+  reporter?: string;
+  createdAt?: string;
+  fetchedAt: number;
 }
-export interface Created { ref: string; key: string; url: string }
+export interface Created {
+  ref: string;
+  key: string;
+  url: string;
+}
 // A status a ticket can move to (statuses): id is the tracker's own (Linear's state, Jira's transition).
-export interface Status { id: string; name: string; category: Category }
+export interface Status {
+  id: string;
+  name: string;
+  category: Category;
+}
 // unset: no tracker configured.
-export interface TicketList { tickets: Ticket[]; error?: string; unset?: true; fetchedAt: number }
+export interface TicketList {
+  tickets: Ticket[];
+  error?: string;
+  unset?: true;
+  fetchedAt: number;
+}
 
 // repos: optional filters keyed by originKey(Project.origin). agents: how the hosts' agents reach the
 // trackers (conn.ts): not at all, relayed through this client, or with the tokens synced to each host.
@@ -44,7 +71,12 @@ export interface Trackers {
   agents?: AgentsMode;
 }
 // What leaves serve: no secret value, only whether it is set.
-export type TrackersView = { linear?: { set: true }; jira?: { site: string; email: string; set: true }; repos: Record<string, RepoMap>; agents: AgentsMode };
+export type TrackersView = {
+  linear?: { set: true };
+  jira?: { site: string; email: string; set: true };
+  repos: Record<string, RepoMap>;
+  agents: AgentsMode;
+};
 // null clears an entry; a jira patch merges into the saved one (a new email keeps the token).
 export type TrackersPatch = {
   linear?: { apiKey: string } | null;
@@ -83,9 +115,18 @@ export function patchTrackers(c: Trackers, p: TrackersPatch): Trackers {
     for (const [k, v] of Object.entries(p.repos)) {
       if (!k) throw new Error("repo key must be non-empty");
       if (v === null) delete repos[k];
-      else if (v.tracker !== "linear" && v.tracker !== "jira") throw new Error(`repo ${k}: tracker must be linear or jira`);
-      else if (v.scope !== undefined && v.scope !== "free" && v.scope !== "all") throw new Error(`repo ${k}: scope must be free or all`);
-      else repos[k] = { tracker: v.tracker, ...(v.scope && { scope: v.scope }), ...Object.fromEntries((["team", "project", "jql"] as const).filter((x) => v[x] !== undefined).map((x) => [x, str(v[x], x)])) };
+      else if (v.tracker !== "linear" && v.tracker !== "jira")
+        throw new Error(`repo ${k}: tracker must be linear or jira`);
+      else if (v.scope !== undefined && v.scope !== "free" && v.scope !== "all")
+        throw new Error(`repo ${k}: scope must be free or all`);
+      else
+        repos[k] = {
+          tracker: v.tracker,
+          ...(v.scope && { scope: v.scope }),
+          ...Object.fromEntries(
+            (["team", "project", "jql"] as const).filter((x) => v[x] !== undefined).map((x) => [x, str(v[x], x)]),
+          ),
+        };
     }
     out.repos = repos;
   }
@@ -104,7 +145,13 @@ export function keyOf(branch: string | null | undefined): string | undefined {
 
 // A workspace name (hostd prefixes branchPrefix) for a ticket without its own branch: eng-123-fix-the-login.
 export const slugOf = (t: Pick<Ticket, "key" | "title">) =>
-  `${t.key}-${t.title}`.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60).replace(/-$/, "");
+  `${t.key}-${t.title}`
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 60)
+    .replace(/-$/, "");
 
 // The new chat's draft: never sent by itself (ticket text is untrusted: the user reads it first).
 // The items of the list under a text's "Acceptance criteria" heading: what the factory's inspector checks one by one.
@@ -112,7 +159,8 @@ export const slugOf = (t: Pick<Ticket, "key" | "title">) =>
 // section ends at the next heading or, once the list began, the first line that is neither an item, blank nor indented
 // (an item's own continuation). A task list's box ([ ], [x]) is no part of the item. A ticket's are its description's
 // (body). Fenced code is no part of the text (an example of a ticket in a ticket).
-const unfenced = (text: string) => text.replace(/^[ \t]*(```|~~~)[^\n]*\n[\s\S]*?^[ \t]*\1[^\n]*$/gm, "").replace(/^[ \t]*(```|~~~)[\s\S]*$/m, ""); // one never closed: to the end
+const unfenced = (text: string) =>
+  text.replace(/^[ \t]*(```|~~~)[^\n]*\n[\s\S]*?^[ \t]*\1[^\n]*$/gm, "").replace(/^[ \t]*(```|~~~)[\s\S]*$/m, ""); // one never closed: to the end
 export function acceptanceOf(text: string): string[] {
   const lines = unfenced(text).split("\n");
   const at = lines.findIndex((l) => /^\s*(#+\s*)?(\*\*|__)?acceptance criteria\s*:?\s*(\*\*|__)?\s*:?\s*$/i.test(l));
@@ -135,8 +183,15 @@ export const blockerCleared = (t: Pick<Ticket, "category">) => t.category === "d
 
 // A ticket's readiness for the factory line (protocol.ts FactoryReadyRow), the factory's blocks left to hostd: kinds,
 // the project's; onLine: its key's state on the line, "report", or "" (free); factory: why E8 fails, "" it holds.
-export function readyRowOf(v: Pick<TicketView, "ticket" | "body" | "comments" | "blockedBy" | "blocks" | "related" | "children">, kinds: string[], onLine: string, factory = ""): FactoryReadyRow {
-  const n = acceptanceOf(v.body).length, kind = kindOfBody(v.body) ?? null, open = v.ticket.category === "todo" || v.ticket.category === "started";
+export function readyRowOf(
+  v: Pick<TicketView, "ticket" | "body" | "comments" | "blockedBy" | "blocks" | "related" | "children">,
+  kinds: string[],
+  onLine: string,
+  factory = "",
+): FactoryReadyRow {
+  const n = acceptanceOf(v.body).length,
+    kind = kindOfBody(v.body) ?? null,
+    open = v.ticket.category === "todo" || v.ticket.category === "started";
   const links = (v.blockedBy ?? []).filter((x) => !blockerCleared(x));
   const facts: FactoryFact[] = [
     { id: "tracker", ok: true, detail: v.ticket.tracker },
@@ -148,14 +203,35 @@ export function readyRowOf(v: Pick<TicketView, "ticket" | "body" | "comments" | 
     { id: "line", ok: !onLine, detail: onLine },
     { id: "epic", ok: !v.children?.length, detail: String(v.children?.length ?? 0) },
   ];
-  return { key: v.ticket.key.toUpperCase(), title: v.ticket.title, url: v.ticket.url, kind, brief: draftOf(v), blocks: [], facts, ready: facts.every((f) => f.ok || f.id === "blockers") };
+  return {
+    key: v.ticket.key.toUpperCase(),
+    title: v.ticket.title,
+    url: v.ticket.url,
+    kind,
+    brief: draftOf(v),
+    blocks: [],
+    facts,
+    ready: facts.every((f) => f.ok || f.id === "blockers"),
+  };
 }
 
-export function draftOf(v: Pick<TicketView, "ticket" | "body" | "comments" | "blockedBy" | "blocks" | "related">): string {
+export function draftOf(
+  v: Pick<TicketView, "ticket" | "body" | "comments" | "blockedBy" | "blocks" | "related">,
+): string {
   const cs = v.comments.slice(-5).map((c) => `${c.author} (${c.createdAt.slice(0, 10)}):\n${c.body.trim()}`);
-  const rel = (what: string, ts?: Ticket[]) => (ts?.length ? `${what}:\n${ts.map((x) => `- ${x.key} [${x.state}] ${x.title}`).join("\n")}` : "");
-  return [`${v.ticket.key}: ${v.ticket.title}`, v.ticket.url, v.body.trim(), rel("Blocked by", v.blockedBy), rel("Blocks", v.blocks), rel("Related", v.related),
-    ...(cs.length ? ["Comments:", ...cs] : [])].filter(Boolean).join("\n\n");
+  const rel = (what: string, ts?: Ticket[]) =>
+    ts?.length ? `${what}:\n${ts.map((x) => `- ${x.key} [${x.state}] ${x.title}`).join("\n")}` : "";
+  return [
+    `${v.ticket.key}: ${v.ticket.title}`,
+    v.ticket.url,
+    v.body.trim(),
+    rel("Blocked by", v.blockedBy),
+    rel("Blocks", v.blocks),
+    rel("Related", v.related),
+    ...(cs.length ? ["Comments:", ...cs] : []),
+  ]
+    .filter(Boolean)
+    .join("\n\n");
 }
 
 // The breakdown chat's draft (product/analysis): the epic, if any, then how to break it down. The agent creates the
@@ -163,7 +239,9 @@ export function draftOf(v: Pick<TicketView, "ticket" | "body" | "comments" | "bl
 export function decomposeDraft(v?: Pick<TicketView, "ticket" | "body" | "comments" | "children">): string {
   const kids = v?.children?.map((x) => `- ${x.key} [${x.state}] ${x.title}`) ?? [];
   return [
-    v ? `Break down this epic into work items.\n\n${draftOf(v)}${kids.length ? `\n\nIts tickets so far:\n${kids.join("\n")}` : ""}` : "Break down this idea into an epic and work items:\n\n",
+    v
+      ? `Break down this epic into work items.\n\n${draftOf(v)}${kids.length ? `\n\nIts tickets so far:\n${kids.join("\n")}` : ""}`
+      : "Break down this idea into an epic and work items:\n\n",
     [
       "How:",
       "1. Read the epic and its tickets (ticket_get), and the code as needed. Ask me what is unclear.",
@@ -171,7 +249,8 @@ export function decomposeDraft(v?: Pick<TicketView, "ticket" | "body" | "comment
       "3. Break the chosen one into work items, each about one agent session; skip what exists already. Each body:",
       "   a first line `Kind: <kind>` (code, research, analytics, experiment, plan, or a kind of the project's own), then",
       "   Goal / Context / an `## Acceptance criteria` heading with its list of checks / Out of scope.",
-      "4. All of this is your plan. Once I approve it, create them with one ticket_create call" + (v ? ` (parent ${v.ticket.key})` : " (the epic first, epic: true)") +
+      "4. All of this is your plan. Once I approve it, create them with one ticket_create call" +
+        (v ? ` (parent ${v.ticket.key})` : " (the epic first, epic: true)") +
         ", each item's blockers in its blockedBy (and relates where useful), not in its body.",
     ].join("\n"),
   ].join("\n\n");

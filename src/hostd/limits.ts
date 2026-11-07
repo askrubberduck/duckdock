@@ -6,7 +6,20 @@ import type { SessionEvent } from "../protocol.ts";
 // inBytes: the longest request line taken (a send with images is ~28 MB of base64). stopMs: how long a stop may take.
 // diffFileBytes, diffBytes: one file's part of a workspace.diff patch, and all of it; a file past either is sent
 // as its header alone (DiffStat.cut), so a generated file or a lockfile neither stalls a client nor nears outBytes.
-export const limits = { outBytes: 16 << 20, inBytes: 64 << 20, stopMs: 15_000, modelsTtl: 10 * 60_000, modelsTimeout: 60_000, usageTtl: 60_000, prsTtl: 60_000, prPollMs: 5 * 60_000, diffFileBytes: 256 << 10, diffBytes: 4 << 20, factoryCheckMs: 20 * 60_000, factoryReleaseMs: 60 * 60_000 };
+export const limits = {
+  outBytes: 16 << 20,
+  inBytes: 64 << 20,
+  stopMs: 15_000,
+  modelsTtl: 10 * 60_000,
+  modelsTimeout: 60_000,
+  usageTtl: 60_000,
+  prsTtl: 60_000,
+  prPollMs: 5 * 60_000,
+  diffFileBytes: 256 << 10,
+  diffBytes: 4 << 20,
+  factoryCheckMs: 20 * 60_000,
+  factoryReleaseMs: 60 * 60_000,
+};
 // What one session.events reply carries at most (the newest events that fit, at least one), and one event: a quarter
 // of the cap, so a reply never hits it.
 export const eventBytes = () => limits.outBytes / 4;
@@ -16,21 +29,35 @@ export const eventBytes = () => limits.outBytes / 4;
 // never cut: its patterns and paths are what allowing grants (sessions.ts refuses one too large to show), so one over
 // it can only be that error; a question too (sessions.ts declines one too large).
 export const HEAVY: Partial<Record<SessionEvent["type"], string[]>> = {
-  user: ["text", "images"], assistant_text: ["text"], thinking: ["text"], progress: ["text"], tool_call: ["input"],
-  tool_result: ["diff", "output"], turn_end: ["diffstat"], error: ["message"], shell: ["command"], shell_end: ["output"],
+  user: ["text", "images"],
+  assistant_text: ["text"],
+  thinking: ["text"],
+  progress: ["text"],
+  tool_call: ["input"],
+  tool_result: ["diff", "output"],
+  turn_end: ["diffstat"],
+  error: ["message"],
+  shell: ["command"],
+  shell_end: ["output"],
 };
 const size = (x: unknown) => Buffer.byteLength(JSON.stringify(x));
 const mb = (n: number) => `${(n / (1 << 20)).toFixed(1)} MB`;
 export function fit(e: SessionEvent): SessionEvent {
-  const max = eventBytes(), n = size(e);
+  const max = eventBytes(),
+    n = size(e);
   if (n <= max) return e;
   if (e.type === "approval_request" || e.type === "question") return tooLarge(e, n);
   const keep = max >> 4; // characters: up to 6 bytes each in JSON, room for a few such strings
   const cut = (v: unknown): unknown =>
-    typeof v === "string" ? (v.length > keep ? `${v.slice(0, keep)}…` : v)
-    : Array.isArray(v) ? v.map(cut)
-    : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, cut(x)]))
-    : v;
+    typeof v === "string"
+      ? v.length > keep
+        ? `${v.slice(0, keep)}…`
+        : v
+      : Array.isArray(v)
+        ? v.map(cut)
+        : v && typeof v === "object"
+          ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, cut(x)]))
+          : v;
   const c = cut(e) as Record<string, unknown>;
   const omitted: string[] = [];
   for (const k of HEAVY[e.type] ?? []) {
@@ -44,5 +71,10 @@ export function fit(e: SessionEvent): SessionEvent {
   }
   return size(c) <= max ? (c as SessionEvent) : tooLarge(e, n);
 }
-const tooLarge = (e: SessionEvent, n: number): SessionEvent =>
-  ({ type: "error", message: `${e.type} event too large (${mb(n)}) to show`, session: e.session, seq: e.seq, ts: e.ts });
+const tooLarge = (e: SessionEvent, n: number): SessionEvent => ({
+  type: "error",
+  message: `${e.type} event too large (${mb(n)}) to show`,
+  session: e.session,
+  seq: e.seq,
+  ts: e.ts,
+});

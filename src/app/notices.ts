@@ -19,5 +19,6 @@ export const shown = (list: Logged[]) => list.filter((x) => !x.gone && !quiet(x.
 
 // Synced on read, not on the store's (per-frame) notification: a render in between would read a stale log and the
 // version it saw would then skip the re-render, leaving a new toast unshown.
-let log: Logged[] = [], last: Notice[] | undefined;
+let log: Logged[] = [],
+  last: Notice[] | undefined;
 export const notices = () => (state.notices !== last && ((last = state.notices), (log = sync(log, last))), log);

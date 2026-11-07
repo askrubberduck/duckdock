@@ -26,7 +26,10 @@ afterAll(async () => {
   await stopHostd(home);
   await rm(home, { recursive: true, force: true });
 });
-const start = () => launch(`DUCKDOCK_BUILD=${process.env.DUCKDOCK_BUILD} DUCKDOCK_HOME=${home} XDG_CONFIG_HOME=${cfg} DUCKDOCK_LANG=en ${process.execPath} ${join(import.meta.dir, "main.tsx")}`);
+const start = () =>
+  launch(
+    `DUCKDOCK_BUILD=${process.env.DUCKDOCK_BUILD} DUCKDOCK_HOME=${home} XDG_CONFIG_HOME=${cfg} DUCKDOCK_LANG=en ${process.execPath} ${join(import.meta.dir, "main.tsx")}`,
+  );
 // The open chat's transcript: its first message echoed.
 const open = (s: string) => s.match(/echo: (alpha|bravo)/g)?.join() ?? "";
 // ^c ^c, then the TUI's exit ends its tmux session.
@@ -44,7 +47,12 @@ beforeAll(async () => {
     mkdirSync(dir);
     const p = await client.call("local", "project.add", { path: dir });
     const w = await client.call("local", "workspace.create", { project: p.id, mode: "folder" });
-    await client.call("local", "session.create", { workspace: w.id, agent: "claude", permission: "bypass", prompt: name });
+    await client.call("local", "session.create", {
+      workspace: w.id,
+      agent: "claude",
+      permission: "bypass",
+      prompt: name,
+    });
   }
 });
 

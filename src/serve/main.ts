@@ -6,14 +6,39 @@ import { tmpdir } from "node:os";
 import { posix } from "node:path";
 import { createClient, terminalArgv } from "../client/conn.ts";
 import { check, deploy, setSshHost, sshHost, sshHosts, sshKeys } from "../client/deploy.ts";
-import { endLogins, findBrowsers, hostBrowse, hostForward, hostLogin, hostUnforward, loginLog, type Relay } from "../client/hostlogin.ts";
+import {
+  endLogins,
+  findBrowsers,
+  hostBrowse,
+  hostForward,
+  hostLogin,
+  hostUnforward,
+  loginLog,
+  type Relay,
+} from "../client/hostlogin.ts";
 import { INSTALLABLE, installCmd, updateCmd } from "../client/install.ts";
 import { addAlias, readHosts, removeAlias, restoreBlock, validAlias } from "../client/hosts.ts";
 import { createMockClient, mockSsh, mockTickets } from "../client/mock.ts";
 import { moveWorkspace } from "../client/move.ts";
 import { normalize } from "../client/models.ts";
 import { loadout } from "../client-schema.ts";
-import { BROWSER_IDS, BROWSER_PROFILES, LABS, OPEN_LINKS, PREFS, readHostBrowser, readLabs, readLoadout, readOpenLinks, readTrackers, TRACKERS, watchLoadout, writeLinks, writeLoadout, writeTrackers } from "../client/prefs.ts";
+import {
+  BROWSER_IDS,
+  BROWSER_PROFILES,
+  LABS,
+  OPEN_LINKS,
+  PREFS,
+  readHostBrowser,
+  readLabs,
+  readLoadout,
+  readOpenLinks,
+  readTrackers,
+  TRACKERS,
+  watchLoadout,
+  writeLinks,
+  writeLoadout,
+  writeTrackers,
+} from "../client/prefs.ts";
 import { exitOf } from "../hostd/proc.ts";
 import { type Method, VERSION } from "../protocol.ts";
 import { createTickets, patchTrackers, ticketAct, trackersView } from "../tickets.ts";
@@ -26,7 +51,10 @@ import { panel } from "./panel.ts";
 // path with spaces stays one argument and nothing is ever parsed by a shell.
 export function customArgv(template: unknown, vars: Record<"dir" | "file" | "host", string>): string[] {
   if (typeof template !== "string" || !template.trim()) throw new Error("custom editor command is empty");
-  return template.trim().split(/\s+/).map((w) => w.replace(/\{(dir|file|host)\}/g, (_, k: keyof typeof vars) => vars[k]));
+  return template
+    .trim()
+    .split(/\s+/)
+    .map((w) => w.replace(/\{(dir|file|host)\}/g, (_, k: keyof typeof vars) => vars[k]));
 }
 
 // http(s) URL -> argv for the OS opener (no shell); anything else is refused.
@@ -42,22 +70,32 @@ export function urlArgv(url: unknown, platform = process.platform): string[] {
 }
 
 // No Origin = not a browser (Bun, tests); otherwise only our own webview/dev pages.
-const ORIGIN = /^(https?:\/\/localhost|http:\/\/127\.0\.0\.1)(:\d+)?$|^tauri:\/\/localhost$|^http:\/\/tauri\.localhost$/;
+const ORIGIN =
+  /^(https?:\/\/localhost|http:\/\/127\.0\.0\.1)(:\d+)?$|^tauri:\/\/localhost$|^http:\/\/tauri\.localhost$/;
 
 export async function main() {
-  const client = process.env.DUCKDOCK_MOCK ? createMockClient() : createClient(["local", ...readHosts()], { read: () => readTrackers() });
+  const client = process.env.DUCKDOCK_MOCK
+    ? createMockClient()
+    : createClient(["local", ...readHosts()], { read: () => readTrackers() });
   const tickets = process.env.DUCKDOCK_MOCK ? mockTickets() : createTickets(() => readTrackers());
-  const sshOps = process.env.DUCKDOCK_MOCK ? mockSsh() : {
-    hosts: sshHosts, get: sshHost, set: setSshHost, unset: restoreBlock, check, keys: sshKeys,
-    deploy: (a: string, log: (s: string) => void) => deploy(a, log).then(() => addAlias(a)),
-  };
+  const sshOps = process.env.DUCKDOCK_MOCK
+    ? mockSsh()
+    : {
+        hosts: sshHosts,
+        get: sshHost,
+        set: setSshHost,
+        unset: restoreBlock,
+        check,
+        keys: sshKeys,
+        deploy: (a: string, log: (s: string) => void) => deploy(a, log).then(() => addAlias(a)),
+      };
   const token = Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("hex");
   const ptys = new Map<number, Subprocess>();
   const relays = new Map<number, Relay>(); // the logins' among them
   const adding = new Set<string>(); // host.add's aliases in flight
   // host.add, ssh.host.set and host.rm of one alias one at a time: each would undo or overwrite another's block.
   const aliasQueue = new Map<string, Promise<unknown>>();
-  const byAlias = <T,>(a: string, fn: () => Promise<T>): Promise<T> => {
+  const byAlias = <T>(a: string, fn: () => Promise<T>): Promise<T> => {
     const p = (aliasQueue.get(a) ?? Promise.resolve()).then(fn);
     const tail = p.catch(() => {});
     aliasQueue.set(a, tail);
@@ -76,10 +114,24 @@ export async function main() {
   let sent = "";
   const linksSent = (...a: unknown[]) => JSON.stringify(a.map((x) => x ?? null));
   const sendLoadout = (force = false) => {
-    const loadout = readLoadout(), openLinks = readOpenLinks(), { browser: hostBrowser, profile: browserProfile } = readHostBrowser(), labs = readLabs();
+    const loadout = readLoadout(),
+      openLinks = readOpenLinks(),
+      { browser: hostBrowser, profile: browserProfile } = readHostBrowser(),
+      labs = readLabs();
     const s = linksSent(loadout, openLinks, hostBrowser, browserProfile, labs);
     // The browsers installed here, for Settings › General to pick from: looked for again on each send.
-    if (force || s !== sent) send({ type: "loadout", loadout, openLinks, hostBrowser, browserProfile, labs, browsers: findBrowsers().map(({ id, name }) => ({ id, name })), version: VERSION, prefsFile: PREFS });
+    if (force || s !== sent)
+      send({
+        type: "loadout",
+        loadout,
+        openLinks,
+        hostBrowser,
+        browserProfile,
+        labs,
+        browsers: findBrowsers().map(({ id, name }) => ({ id, name })),
+        version: VERSION,
+        prefsFile: PREFS,
+      });
     sent = s;
   };
   watchLoadout(() => sendLoadout());
@@ -97,7 +149,11 @@ export async function main() {
   };
   const fullState = (ws: ServerWebSocket) => {
     if (ui !== ws) return;
-    try { stateSent = store.snapshot(); } catch { return void setTimeout(fullState, 250, ws); } // BUSY
+    try {
+      stateSent = store.snapshot();
+    } catch {
+      return void setTimeout(fullState, 250, ws);
+    } // BUSY
     send({ type: "state", state: 1, dbId: store.dbId, snapshot: stateSent });
   };
   store.watch((s) => void (ui && stateSent && stateTo(s)));
@@ -122,8 +178,15 @@ export async function main() {
   };
 
   // argv only (no shell). Missing local editor falls back to `open <dir>`; a remote one is an error.
-  function openEditor(host: string, dir: string, file: string | undefined, editor: "code" | "zed" | "custom" = "code", template?: string) {
-    if (editor !== "code" && editor !== "zed" && editor !== "custom") throw new Error(`unknown editor ${JSON.stringify(editor)}`);
+  function openEditor(
+    host: string,
+    dir: string,
+    file: string | undefined,
+    editor: "code" | "zed" | "custom" = "code",
+    template?: string,
+  ) {
+    if (editor !== "code" && editor !== "zed" && editor !== "custom")
+      throw new Error(`unknown editor ${JSON.stringify(editor)}`);
     if (typeof dir !== "string" || !posix.isAbsolute(dir)) throw new Error("dir must be an absolute path");
     const path = file ? posix.join(dir, file) : dir;
     if (file && !path.startsWith(posix.join(dir, "/"))) throw new Error(`file escapes dir: ${file}`);
@@ -131,12 +194,16 @@ export async function main() {
     let argv: string[];
     if (editor === "custom") {
       argv = customArgv(template, { dir, file: path, host });
-      if (!process.env.DUCKDOCK_MOCK) Bun.spawn(argv, { stdio: ["ignore", "ignore", "ignore"], env: process.env }).unref();
+      if (!process.env.DUCKDOCK_MOCK)
+        Bun.spawn(argv, { stdio: ["ignore", "ignore", "ignore"], env: process.env }).unref();
       return { argv, fallback: false };
     }
     if (host === "local") argv = editor === "code" ? ["code", dir, ...(file ? ["-g", path] : [])] : ["zed", path];
     else {
-      argv = editor === "code" ? ["code", "--remote", `ssh-remote+${host}`, dir, ...(file ? ["-g", path] : [])] : ["zed", `ssh://${host}${path}`];
+      argv =
+        editor === "code"
+          ? ["code", "--remote", `ssh-remote+${host}`, dir, ...(file ? ["-g", path] : [])]
+          : ["zed", `ssh://${host}${path}`];
     }
     let fallback = false;
     if (!Bun.which(editor, { PATH: process.env.PATH ?? "" })) {
@@ -144,7 +211,8 @@ export async function main() {
       argv = ["open", dir];
       fallback = true;
     }
-    if (!process.env.DUCKDOCK_MOCK) Bun.spawn(argv, { stdio: ["ignore", "ignore", "ignore"], env: process.env }).unref(); // mock paths don't exist
+    if (!process.env.DUCKDOCK_MOCK)
+      Bun.spawn(argv, { stdio: ["ignore", "ignore", "ignore"], env: process.env }).unref(); // mock paths don't exist
     return { argv, fallback };
   }
 
@@ -174,8 +242,13 @@ export async function main() {
       case "workspace.move":
         known(m.from);
         known(m.to);
-        return moveWorkspace((h, method, p) => client.call(h, method, p), m.from, m.to,
-          { workspace: m.workspace, project: m.project, chats: m.chats, onDiverged: m.onDiverged }, (text) => send({ type: "log", text }));
+        return moveWorkspace(
+          (h, method, p) => client.call(h, method, p),
+          m.from,
+          m.to,
+          { workspace: m.workspace, project: m.project, chats: m.chats, onDiverged: m.onDiverged },
+          (text) => send({ type: "log", text }),
+        );
       case "ssh.aliases":
         return (await sshOps.hosts()).map((a) => ({ ...a, added: client.hosts().some((h) => h.name === a.alias) }));
       case "ssh.host.get":
@@ -195,7 +268,15 @@ export async function main() {
         checks.get(m.check)?.abort();
         checks.set(m.check, ac);
         try {
-          return { ok: await sshOps.check({ alias: m.alias, raw: m.raw }, (s) => ui === by && send({ type: "check", check: m.check, ...s }) /* a reloaded UI counts its checks from 1 again */, ac.signal) };
+          return {
+            ok: await sshOps.check(
+              { alias: m.alias, raw: m.raw },
+              (s) =>
+                ui === by &&
+                send({ type: "check", check: m.check, ...s }) /* a reloaded UI counts its checks from 1 again */,
+              ac.signal,
+            ),
+          };
         } finally {
           if (checks.get(m.check) === ac) checks.delete(m.check);
         }
@@ -222,15 +303,38 @@ export async function main() {
         // fails; a login asks to open a page first, as its CLI would through the shims), `tmux new` is a plain shell in
         // a temp dir, other tmux commands report "no session".
         const mock = !!process.env.DUCKDOCK_MOCK;
-        const out = (b: Uint8Array) => ptys.has(id) && send({ type: "pty.data", pty: id, data: Buffer.from(b).toString("base64") });
+        const out = (b: Uint8Array) =>
+          ptys.has(id) && send({ type: "pty.data", pty: id, data: Buffer.from(b).toString("base64") });
         // The UI asks how to open a login's URL, and answers with url.open.
-        const relay = m.relay ? hostLogin(m.host, m.argv, out, undefined, mock ? undefined : loginLog, (url) => send({ type: "openAsk", host: m.host, pty: id, url })) : null;
+        const relay = m.relay
+          ? hostLogin(m.host, m.argv, out, undefined, mock ? undefined : loginLog, (url) =>
+              send({ type: "openAsk", host: m.host, pty: id, url }),
+            )
+          : null;
         if (relay) relays.set(id, relay);
-        const argv = !mock ? (relay ? relay.argv : terminalArgv(m.host, m.argv))
-          : m.argv.includes("login") || INSTALLABLE.some((x) => [installCmd(x), updateCmd(x), updateCmd(x, { by: "brew", pkg: "", cask: false }), updateCmd(x, { by: "npm", pkg: "" })].some((a) => m.argv[0] === "sh" && a?.[2] === m.argv[2])) // the script; a package is an argument
-            ? ["sh", "-c", `echo "[mock] $0 $*"; ${relay ? "sleep 1; printf '\\033]1337;DuckdockOpen=https://example.com/login/mock\\007'; " : ""}sleep 3; exit ${m.argv[0] === "codex" ? 1 : 0}`, ...m.argv]
+        const argv = !mock
+          ? relay
+            ? relay.argv
+            : terminalArgv(m.host, m.argv)
+          : m.argv.includes("login") ||
+              INSTALLABLE.some((x) =>
+                [
+                  installCmd(x),
+                  updateCmd(x),
+                  updateCmd(x, { by: "brew", pkg: "", cask: false }),
+                  updateCmd(x, { by: "npm", pkg: "" }),
+                ].some((a) => m.argv[0] === "sh" && a?.[2] === m.argv[2]),
+              ) // the script; a package is an argument
+            ? [
+                "sh",
+                "-c",
+                `echo "[mock] $0 $*"; ${relay ? "sleep 1; printf '\\033]1337;DuckdockOpen=https://example.com/login/mock\\007'; " : ""}sleep 3; exit ${m.argv[0] === "codex" ? 1 : 0}`,
+                ...m.argv,
+              ]
             : m.argv[0] === "tmux"
-              ? m.argv[1] === "new" ? ["sh", "-c", 'echo "[mock] $0 $*"; exec sh', ...m.argv] : ["sh", "-c", "exit 1"]
+              ? m.argv[1] === "new"
+                ? ["sh", "-c", 'echo "[mock] $0 $*"; exec sh', ...m.argv]
+                : ["sh", "-c", "exit 1"]
               : m.argv;
         const p = Bun.spawn(argv, {
           cwd: mock ? tmpdir() : undefined,
@@ -262,14 +366,27 @@ export async function main() {
           return { written: false };
         }
         writeLoadout(m.loadout);
-        sent = linksSent(normalize(m.loadout), readOpenLinks(), readHostBrowser().browser, readHostBrowser().profile, readLabs());
+        sent = linksSent(
+          normalize(m.loadout),
+          readOpenLinks(),
+          readHostBrowser().browser,
+          readHostBrowser().profile,
+          readLabs(),
+        );
         return { written: true };
       case "links.set":
         if (m.openLinks !== undefined && !OPEN_LINKS.includes(m.openLinks)) throw new Error("invalid openLinks");
-        if (m.browserProfile !== undefined && !BROWSER_PROFILES.includes(m.browserProfile)) throw new Error("invalid browserProfile");
+        if (m.browserProfile !== undefined && !BROWSER_PROFILES.includes(m.browserProfile))
+          throw new Error("invalid browserProfile");
         if (m.hostBrowser !== undefined && !BROWSER_IDS.includes(m.hostBrowser)) throw new Error("invalid hostBrowser");
-        if (m.labs !== undefined && !(Array.isArray(m.labs) && m.labs.every((x) => LABS.includes(x)))) throw new Error("invalid labs");
-        writeLinks({ openLinks: m.openLinks, hostBrowser: m.hostBrowser, browserProfile: m.browserProfile, labs: m.labs });
+        if (m.labs !== undefined && !(Array.isArray(m.labs) && m.labs.every((x) => LABS.includes(x))))
+          throw new Error("invalid labs");
+        writeLinks({
+          openLinks: m.openLinks,
+          hostBrowser: m.hostBrowser,
+          browserProfile: m.browserProfile,
+          labs: m.labs,
+        });
         sendLoadout();
         return {};
       case "trackers.get":
@@ -290,10 +407,20 @@ export async function main() {
         if (!validOps(m.by, m.ops) || !Number.isSafeInteger(m.from) || m.from < 1) throw new Error("invalid state ops");
         const revs: Record<string, number> = {};
         let hi: number;
-        try { hi = store.apply({ client: m.by, from: m.from, ops: m.ops }, revs); } catch (e) { if (busy(e)) return { busy: true }; throw e; }
+        try {
+          hi = store.apply({ client: m.by, from: m.from, ops: m.ops }, revs);
+        } catch (e) {
+          if (busy(e)) return { busy: true };
+          throw e;
+        }
         // The commit's changes before its reply, BUSY tried again for 2 s; past that the watch sends them.
         for (const end = Date.now() + 2000; ; await Bun.sleep(20)) {
-          try { stateTo(store.snapshot()); return { hi, revs }; } catch (e) { if (!busy(e) || Date.now() > end) return { hi, revs }; }
+          try {
+            stateTo(store.snapshot());
+            return { hi, revs };
+          } catch (e) {
+            if (!busy(e) || Date.now() > end) return { hi, revs };
+          }
         }
       }
       case "state.lost":
@@ -321,7 +448,8 @@ export async function main() {
       case "remote.set":
         return remotePanel.setOn(m.on === true);
       case "remote.move":
-        if (typeof m.to !== "string" || (m.to !== "local" && !validAlias(m.to))) throw new Error(`invalid host alias ${JSON.stringify(m.to)}`);
+        if (typeof m.to !== "string" || (m.to !== "local" && !validAlias(m.to)))
+          throw new Error(`invalid host alias ${JSON.stringify(m.to)}`);
         return remotePanel.move(m.to, (text) => send({ type: "log", text }));
       case "url.open": {
         const argv = urlArgv(m.url);
@@ -336,7 +464,8 @@ export async function main() {
           if (!process.env.DUCKDOCK_MOCK) await hostBrowse(m.host, argv[1]!, undefined, loginLog);
           return { argv: [] };
         }
-        if (!process.env.DUCKDOCK_MOCK) Bun.spawn(argv, { stdio: ["ignore", "ignore", "ignore"], env: process.env }).unref();
+        if (!process.env.DUCKDOCK_MOCK)
+          Bun.spawn(argv, { stdio: ["ignore", "ignore", "ignore"], env: process.env }).unref();
         return { argv };
       }
       case "url.forward":
@@ -396,11 +525,19 @@ export async function main() {
           if (m.op === "ssh.host.check.cancel") return void checks.get(m.check)?.abort();
           const t = ptys.get(m.pty);
           if (m.op === "pty.input") typeof m.data === "string" && t?.terminal?.write(m.data);
-          else if (m.op === "pty.resize") Number.isInteger(m.cols) && Number.isInteger(m.rows) && m.cols > 0 && m.rows > 0 && t?.terminal?.resize(m.cols, m.rows);
+          else if (m.op === "pty.resize")
+            Number.isInteger(m.cols) &&
+              Number.isInteger(m.rows) &&
+              m.cols > 0 &&
+              m.rows > 0 &&
+              t?.terminal?.resize(m.cols, m.rows);
           else if (t) kill(t);
           return;
         }
-        const r: FromServe = await handle(m, ws).then((result) => ({ id: m.id, result }), (e) => ({ id: m.id, error: String(e?.message ?? e) }));
+        const r: FromServe = await handle(m, ws).then(
+          (result) => ({ id: m.id, result }),
+          (e) => ({ id: m.id, error: String(e?.message ?? e) }),
+        );
         ws.send(JSON.stringify(r));
       },
     },
@@ -411,7 +548,7 @@ export async function main() {
     closePtys();
     await endLogins(); // their browsers would outlive serve
     await Promise.all([...client.hosts()].map((h) => client.removeHost(h.name))); // kills ssh bridges; hostd/tmux stay
-    server.stop(true);
+    void server.stop(true);
     process.exit(0);
   };
   process.on("SIGTERM", shutdown);

@@ -1,7 +1,18 @@
 // The ticket lane, as both clients read a factory item: its stage pips (the ticket page's and the queue's), its place
 // in the queue (lanes in order: needs you, running, queued, blocked, held, done) and one sentence of where it stands.
 import { t } from "../i18n/index.ts";
-import { FACTORY_DEFAULTS, type FactoryItem, type FactoryLog, type FactoryReview, type FactorySettings, type FactoryState, type FactoryVerdict, type PullRequest, type Result, type TodoItem } from "../protocol.ts";
+import {
+  FACTORY_DEFAULTS,
+  type FactoryItem,
+  type FactoryLog,
+  type FactoryReview,
+  type FactorySettings,
+  type FactoryState,
+  type FactoryVerdict,
+  type PullRequest,
+  type Result,
+  type TodoItem,
+} from "../protocol.ts";
 import { acceptanceOf, type Ticket, type TicketView } from "../tickets-shared.ts";
 import type { Card, WorkWs } from "./work.ts";
 import { ago } from "./store.ts";
@@ -10,7 +21,20 @@ import { ago } from "./store.ts";
 export const STAGES = ["in", "build", "check", "inspect", "review", "pr", "merge", "release"] as const;
 export type Pip = "d" | "c" | "x" | "h" | "";
 // Where each state stands: the station it is at (c), the ones before it done; null: all done.
-const AT: Partial<Record<FactoryItem["state"], number>> = { proposed: 0, deferred: 0, queued: 1, working: 1, "waiting-human": 1, claimed: 2, inspecting: 3, delivered: 4, pr: 5, closed: 5, merged: 7, escaped: 7 };
+const AT: Partial<Record<FactoryItem["state"], number>> = {
+  proposed: 0,
+  deferred: 0,
+  queued: 1,
+  working: 1,
+  "waiting-human": 1,
+  claimed: 2,
+  inspecting: 3,
+  delivered: 4,
+  pr: 5,
+  closed: 5,
+  merged: 7,
+  escaped: 7,
+};
 export function pipsOf(i: FactoryItem): Pip[] {
   if (i.state === "dropped" || (i.state === "queued" && i.blocked)) return STAGES.map(() => "");
   const at = i.state === "kept" || i.state === "accepted" || i.state === "applied" ? STAGES.length : AT[i.state]!;
@@ -22,20 +46,36 @@ export function pipsOf(i: FactoryItem): Pip[] {
 }
 // The TUI's glyphs for them (its palette has one colour per row).
 export const PIP_GLYPH: Record<Pip, string> = { d: "●", c: "◉", x: "✕", h: "◐", "": "○" };
-export const pipText = (i: FactoryItem) => pipsOf(i).map((p) => PIP_GLYPH[p]).join("");
+export const pipText = (i: FactoryItem) =>
+  pipsOf(i)
+    .map((p) => PIP_GLYPH[p])
+    .join("");
 
 // Its title: the prompt's first line (draftOf's "KEY: title"), its key off.
-export const titleOf = (i: FactoryItem) => { const l = i.prompt.split("\n", 1)[0]!.trim(); return l.startsWith(`${i.key}: `) ? l.slice(i.key.length + 2) : l; };
+export const titleOf = (i: FactoryItem) => {
+  const l = i.prompt.split("\n", 1)[0]!.trim();
+  return l.startsWith(`${i.key}: `) ? l.slice(i.key.length + 2) : l;
+};
 
 export const RUNNING = new Set<FactoryItem["state"]>(["working", "claimed", "inspecting"]);
 // Waits for the human: parked, a document to accept, a report to see, a dispute, a question (in its chat or to the
 // human) or a watchdog note; the product's own matters are not yet the human's.
-export const needsHuman = (i: FactoryItem) => i.state === "waiting-human" || (i.state === "delivered" && i.acceptor === "human") || i.report
-  || (!!i.dispute && !i.dispute.product) || !!i.ask || (i.asking?.to === "human" && !i.asking.product) || !!i.watch;
+export const needsHuman = (i: FactoryItem) =>
+  i.state === "waiting-human" ||
+  (i.state === "delivered" && i.acceptor === "human") ||
+  i.report ||
+  (!!i.dispute && !i.dispute.product) ||
+  !!i.ask ||
+  (i.asking?.to === "human" && !i.asking.product) ||
+  !!i.watch;
 // A host's Factory counts, as its screen lists them: Needs you (lost admissions, proposed lessons, pending decisions,
 // items waiting) and the Gate; the sidebar's while the screen is closed.
 export const factoryCounts = (r: Result<"factory.list">) => ({
-  needs: Object.values(r.admission ?? {}).filter((a) => a.lost).length + (r.lessons ?? []).length + (r.decisions ?? []).filter((d) => d.pending).length + r.items.filter(needsHuman).length,
+  needs:
+    Object.values(r.admission ?? {}).filter((a) => a.lost).length +
+    (r.lessons ?? []).length +
+    (r.decisions ?? []).filter((d) => d.pending).length +
+    r.items.filter(needsHuman).length,
   gate: r.items.filter((i) => i.state === "proposed" || i.state === "deferred").length,
 });
 
@@ -43,15 +83,22 @@ export const LANES = ["needs", "running", "queued", "blocked", "held", "done"] a
 export type Lane = (typeof LANES)[number];
 // An escaped defect can be told (factory.escape) of a run still held: merged, or a document a role accepted, in its
 // window; a kept one is past it (hostd factory.ts escape).
-export const escapable = (i: FactoryItem, now = Date.now()) => (i.state === "merged" || i.state === "accepted") && !!i.heldUntil && i.heldUntil > now;
+export const escapable = (i: FactoryItem, now = Date.now()) =>
+  (i.state === "merged" || i.state === "accepted") && !!i.heldUntil && i.heldUntil > now;
 
 // [factory.merge]: a pr item takes the human's accept on its sha (factory.accept accept, M5, M6) till it has it.
-export const acceptable = (i: FactoryItem, c?: FactorySettings) => i.state === "pr" && !!c?.merge && !!i.sha && i.signed !== i.sha;
+export const acceptable = (i: FactoryItem, c?: FactorySettings) =>
+  i.state === "pr" && !!c?.merge && !!i.sha && i.signed !== i.sha;
 export const short = (sha: string) => sha.slice(0, 12);
 // The merge's, the release's wait as its ticket's status says it (hostd's text), after where it stands.
-const waits = (i: FactoryItem) => [i.state === "pr" && i.mergeWait && t("factory.lane.mergeWait", { wait: i.mergeWait }),
-  i.state === "pr" && i.sha && i.signed === i.sha && t("factory.acceptedAt", { sha: short(i.sha) }),
-  ["merged", "kept", "escaped"].includes(i.state) && i.releaseWait && t("factory.lane.releaseWait", { wait: i.releaseWait })].filter(Boolean);
+const waits = (i: FactoryItem) =>
+  [
+    i.state === "pr" && i.mergeWait && t("factory.lane.mergeWait", { wait: i.mergeWait }),
+    i.state === "pr" && i.sha && i.signed === i.sha && t("factory.acceptedAt", { sha: short(i.sha) }),
+    ["merged", "kept", "escaped"].includes(i.state) &&
+      i.releaseWait &&
+      t("factory.lane.releaseWait", { wait: i.releaseWait }),
+  ].filter(Boolean);
 
 export function laneOf(i: FactoryItem): Lane {
   if (needsHuman(i)) return "needs";
@@ -62,8 +109,12 @@ export function laneOf(i: FactoryItem): Lane {
   return "done";
 }
 // The queue's rows: one per ticket on the line (a dropped one is off it, in the log), by lane, then as put on.
-export const laneOrder = (items: FactoryItem[]) => items.filter((i) => i.state !== "dropped")
-  .map((i) => ({ i, n: LANES.indexOf(laneOf(i)) })).sort((a, b) => a.n - b.n || a.i.createdAt - b.i.createdAt).map((x) => x.i);
+export const laneOrder = (items: FactoryItem[]) =>
+  items
+    .filter((i) => i.state !== "dropped")
+    .map((i) => ({ i, n: LANES.indexOf(laneOf(i)) }))
+    .sort((a, b) => a.n - b.n || a.i.createdAt - b.i.createdAt)
+    .map((x) => x.i);
 
 const CLEARED = new Set<FactoryItem["state"]>(["merged", "kept", "accepted"]);
 // A blocked item's open blockers: those on the line not landed or accepted, and those off it (the tracker's to say).
@@ -71,39 +122,88 @@ export const openBlockers = (i: FactoryItem, items: FactoryItem[]) => {
   const open = i.blockedBy.filter((k) => !CLEARED.has(items.find((x) => x.key === k)?.state ?? "queued"));
   return open.length ? open : i.blockedBy;
 };
-const askee = (i: FactoryItem) => (i.asking?.to === "human" ? t("factory.human") : i.asking?.to ?? "");
+const askee = (i: FactoryItem) => (i.asking?.to === "human" ? t("factory.human") : (i.asking?.to ?? ""));
 // Why it waits for the human now, in a few words.
-export const whyNow = (i: FactoryItem, now = Date.now()) => [i.ask && t("factory.asks", { ago: ago(now - i.ask.ts) }), i.dispute && t("factory.disputes", { id: i.dispute.criterion }),
-  i.asking && `${t("factory.asksTo", { to: askee(i) })} · ${ago(now - i.asking.ts)}`, i.watch, i.state === "waiting-human" && i.reason].filter(Boolean).join(" · ");
+export const whyNow = (i: FactoryItem, now = Date.now()) =>
+  [
+    i.ask && t("factory.asks", { ago: ago(now - i.ask.ts) }),
+    i.dispute && t("factory.disputes", { id: i.dispute.criterion }),
+    i.asking && `${t("factory.asksTo", { to: askee(i) })} · ${ago(now - i.asking.ts)}`,
+    i.watch,
+    i.state === "waiting-human" && i.reason,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 export const needWhy = (i: FactoryItem, now = Date.now()) =>
-  i.state === "delivered" && i.acceptor === "human" ? t("factory.delivered") : i.report ? t("factory.report", { role: (i.acceptedBy ?? "").replace(/^role(\+report)?:/, "") }) : whyNow(i, now);
+  i.state === "delivered" && i.acceptor === "human"
+    ? t("factory.delivered")
+    : i.report
+      ? t("factory.report", { role: (i.acceptedBy ?? "").replace(/^role(\+report)?:/, "") })
+      : whyNow(i, now);
 
 // Where it stands, in one sentence; tone: need (the human's: accent), blocked (red, naming its open blockers).
-export function standing(i: FactoryItem, items: FactoryItem[], c?: FactorySettings, now = Date.now()): { text: string; tone: "need" | "blocked" | "" } {
-  const lane = laneOf(i), since = ago(now - i.updatedAt);
-  if (lane === "needs") return { text: t("factory.lane.needs", { why: needWhy(i, now) || t("factory.state.waiting-human") }), tone: "need" };
-  if (lane === "blocked") return { text: t("factory.lane.waits", { keys: openBlockers(i, items).join(" · ") }), tone: "blocked" };
-  const text = i.state === "working" ? t("factory.lane.building", { turns: i.turns, ago: since })
-    : i.state === "claimed" ? t("factory.lane.checking", { ago: since })
-    : i.state === "inspecting" ? t("factory.lane.inspecting", { ago: since })
-    : i.state === "queued" ? t("factory.lane.queued", { n: items.filter((x) => x.project === i.project && x.state === "queued" && !x.blocked && x.createdAt <= i.createdAt).length })
-    : i.state === "proposed" || i.state === "deferred" ? [t(`factory.lane.${i.state}`), i.reason].filter(Boolean).join(" · ")
-    : i.state === "pr" ? t("factory.lane.pr")
-    : i.state === "delivered" ? t("factory.roleAccepts", { role: i.acceptor.replace(/^role(\+report)?:/, "") })
-    : i.state === "merged" ? (i.heldUntil ? t("factory.lane.held", { left: ago(Math.max(0, i.heldUntil - now)), days: c?.heldDays ?? FACTORY_DEFAULTS.heldDays }) : t("factory.state.merged"))
-    : i.state === "kept" ? t("factory.lane.kept")
-    : i.state === "accepted" && i.acceptedBy?.startsWith("role:") ? t("factory.acceptedBy", { who: i.acceptedBy.slice(5) })
-    : i.state === "escaped" ? t("factory.lane.escaped", { why: i.reason ?? "" })
-    : t(`factory.state.${i.state}`);
+export function standing(
+  i: FactoryItem,
+  items: FactoryItem[],
+  c?: FactorySettings,
+  now = Date.now(),
+): { text: string; tone: "need" | "blocked" | "" } {
+  const lane = laneOf(i),
+    since = ago(now - i.updatedAt);
+  if (lane === "needs")
+    return {
+      text: t("factory.lane.needs", { why: needWhy(i, now) || t("factory.state.waiting-human") }),
+      tone: "need",
+    };
+  if (lane === "blocked")
+    return { text: t("factory.lane.waits", { keys: openBlockers(i, items).join(" · ") }), tone: "blocked" };
+  const text =
+    i.state === "working"
+      ? t("factory.lane.building", { turns: i.turns, ago: since })
+      : i.state === "claimed"
+        ? t("factory.lane.checking", { ago: since })
+        : i.state === "inspecting"
+          ? t("factory.lane.inspecting", { ago: since })
+          : i.state === "queued"
+            ? t("factory.lane.queued", {
+                n: items.filter(
+                  (x) => x.project === i.project && x.state === "queued" && !x.blocked && x.createdAt <= i.createdAt,
+                ).length,
+              })
+            : i.state === "proposed" || i.state === "deferred"
+              ? [t(`factory.lane.${i.state}`), i.reason].filter(Boolean).join(" · ")
+              : i.state === "pr"
+                ? t("factory.lane.pr")
+                : i.state === "delivered"
+                  ? t("factory.roleAccepts", { role: i.acceptor.replace(/^role(\+report)?:/, "") })
+                  : i.state === "merged"
+                    ? i.heldUntil
+                      ? t("factory.lane.held", {
+                          left: ago(Math.max(0, i.heldUntil - now)),
+                          days: c?.heldDays ?? FACTORY_DEFAULTS.heldDays,
+                        })
+                      : t("factory.state.merged")
+                    : i.state === "kept"
+                      ? t("factory.lane.kept")
+                      : i.state === "accepted" && i.acceptedBy?.startsWith("role:")
+                        ? t("factory.acceptedBy", { who: i.acceptedBy.slice(5) })
+                        : i.state === "escaped"
+                          ? t("factory.lane.escaped", { why: i.reason ?? "" })
+                          : t(`factory.state.${i.state}`);
   return { text: [text, ...waits(i)].join(" · "), tone: "" };
 }
 
 // Its wip places taken (hostd's tick): one waiting for the human holds its place too, while it has a chat.
-export const wipUsed = (items: FactoryItem[]) => items.filter((i) => RUNNING.has(i.state) || (i.state === "waiting-human" && i.session)).length;
+export const wipUsed = (items: FactoryItem[]) =>
+  items.filter((i) => RUNNING.has(i.state) || (i.state === "waiting-human" && i.session)).length;
 // The queue's header: wip used of its limit, this week's $ against the cap.
 export function headOf(items: FactoryItem[], c: FactorySettings, now = Date.now()) {
-  const w = weekSpend(items, c, now), usd = `$${w.usd.toFixed(2)}`;
-  return { wip: t("factory.wipOf", { n: wipUsed(items), max: c.wip ?? 0 }), week: w.cap === false ? t("factory.lane.weekNoCap", { usd }) : t("factory.lane.week", { usd, cap: `$${w.cap}` }) };
+  const w = weekSpend(items, c, now),
+    usd = `$${w.usd.toFixed(2)}`;
+  return {
+    wip: t("factory.wipOf", { n: wipUsed(items), max: c.wip ?? 0 }),
+    week: w.cap === false ? t("factory.lane.weekNoCap", { usd }) : t("factory.lane.week", { usd, cap: `$${w.cap}` }),
+  };
 }
 // A project's spend this week (its items' runs touched in the last 7 days) and its weekly cap (none: false).
 const WEEK = 7 * 86_400_000;
@@ -122,26 +222,71 @@ export const ticketPips = (x?: Pick<Ticket, "category">): Pip[] => {
 export const pagePips = (i?: FactoryItem, x?: Pick<Ticket, "category">) => (i ? pipsOf(i) : ticketPips(x));
 type Stage = (typeof STAGES)[number];
 const STAGE_OF: Record<FactoryState, Stage> = {
-  proposed: "in", deferred: "in", queued: "in", dropped: "in", working: "build", "waiting-human": "build", claimed: "check", inspecting: "inspect",
-  delivered: "review", pr: "pr", closed: "pr", merged: "merge", kept: "release", escaped: "release", accepted: "release", applied: "release",
+  proposed: "in",
+  deferred: "in",
+  queued: "in",
+  dropped: "in",
+  working: "build",
+  "waiting-human": "build",
+  claimed: "check",
+  inspecting: "inspect",
+  delivered: "review",
+  pr: "pr",
+  closed: "pr",
+  merged: "merge",
+  kept: "release",
+  escaped: "release",
+  accepted: "release",
+  applied: "release",
 };
 const at = (s: Stage) => STAGES.indexOf(s);
 
 // The item's needs-you, one at a time: the one the human answers first.
 export type Need = "asking" | "dispute" | "ask" | "delivered" | "report" | "waiting" | "watch" | "busy"; // busy: the user's To PR under way
 export const needOf = (i: FactoryItem): Need | undefined =>
-  i.busy ? "busy" : i.asking?.to === "human" && !i.asking.product ? "asking" : i.dispute && !i.dispute.product ? "dispute" : i.ask ? "ask"
-  : i.state === "delivered" && i.acceptor === "human" ? "delivered" : i.report ? "report" : i.state === "waiting-human" ? "waiting" : i.watch ? "watch" : undefined;
+  i.busy
+    ? "busy"
+    : i.asking?.to === "human" && !i.asking.product
+      ? "asking"
+      : i.dispute && !i.dispute.product
+        ? "dispute"
+        : i.ask
+          ? "ask"
+          : i.state === "delivered" && i.acceptor === "human"
+            ? "delivered"
+            : i.report
+              ? "report"
+              : i.state === "waiting-human"
+                ? "waiting"
+                : i.watch
+                  ? "watch"
+                  : undefined;
 
 // A criterion of the ticket (its Acceptance criteria) with the latest inspection's answer; then the line's own (its
 // kind's and the two fixed ones) as that inspection put them. evidence: the inspector's, untrusted.
-export interface Crit { id?: string; text: string; mark: "pass" | "fail" | "none"; evidence?: string }
+export interface Crit {
+  id?: string;
+  text: string;
+  mark: "pass" | "fail" | "none";
+  evidence?: string;
+}
 const clean = (s: string) => s.replace(/^\[[ xX]\]\s*/, "").trim();
 export function critsOf(body: string, v?: FactoryVerdict): Crit[] {
-  const own = acceptanceOf(body).map(clean), vs = v?.criteria ?? [];
-  const of = (c: FactoryVerdict["criteria"][number]): Crit => ({ id: c.id, text: clean(c.text), mark: c.pass ? "pass" : "fail", ...(c.evidence && { evidence: c.evidence }) });
-  return [...own.map((text) => { const c = vs.find((x) => clean(x.text) === text); return c ? of(c) : { text, mark: "none" as const }; }),
-    ...vs.filter((c) => !own.includes(clean(c.text))).map(of)];
+  const own = acceptanceOf(body).map(clean),
+    vs = v?.criteria ?? [];
+  const of = (c: FactoryVerdict["criteria"][number]): Crit => ({
+    id: c.id,
+    text: clean(c.text),
+    mark: c.pass ? "pass" : "fail",
+    ...(c.evidence && { evidence: c.evidence }),
+  });
+  return [
+    ...own.map((text) => {
+      const c = vs.find((x) => clean(x.text) === text);
+      return c ? of(c) : { text, mark: "none" as const };
+    }),
+    ...vs.filter((c) => !own.includes(clean(c.text))).map(of),
+  ];
 }
 
 // The description's checklist, its Acceptance criteria aside.
@@ -159,15 +304,29 @@ export function checklistOf(body: string): { text: string; done: boolean }[] {
 
 // Its blockers: the tracker's relations and the line's blockedBy. open: not done (nor canceled); a key the tracker
 // did not give: open while the line still waits on it. holds: what an open one holds, the start or (started) the merge.
-export interface Blocker { key: string; ticket?: Ticket; open: boolean }
+export interface Blocker {
+  key: string;
+  ticket?: Ticket;
+  open: boolean;
+}
 const STARTED = new Set<FactoryState>(["working", "claimed", "inspecting", "waiting-human", "pr", "delivered"]);
-export function blockersOf(v?: Pick<TicketView, "blockedBy">, i?: Pick<FactoryItem, "blockedBy" | "blocked" | "state">): { list: Blocker[]; holds?: "start" | "merge" } {
+export function blockersOf(
+  v?: Pick<TicketView, "blockedBy">,
+  i?: Pick<FactoryItem, "blockedBy" | "blocked" | "state">,
+): { list: Blocker[]; holds?: "start" | "merge" } {
   const keys = [...new Set([...(v?.blockedBy ?? []).map((x) => x.key), ...(i?.blockedBy ?? [])])];
   const list = keys.map((key): Blocker => {
     const x = v?.blockedBy?.find((y) => y.key === key);
-    return { key, ...(x && { ticket: x }), open: x ? x.category !== "done" && x.category !== "canceled" : !!i?.blocked };
+    return {
+      key,
+      ...(x && { ticket: x }),
+      open: x ? x.category !== "done" && x.category !== "canceled" : !!i?.blocked,
+    };
   });
-  return { list, ...(list.some((b) => b.open) && { holds: i && STARTED.has(i.state) ? "merge" as const : "start" as const }) };
+  return {
+    list,
+    ...(list.some((b) => b.open) && { holds: i && STARTED.has(i.state) ? ("merge" as const) : ("start" as const) }),
+  };
 }
 
 // The rail, oldest first: the item's journal as stations (a run before the current one folded into its run's), then
@@ -175,25 +334,59 @@ export function blockersOf(v?: Pick<TicketView, "blockedBy">, i?: Pick<FactoryIt
 // rounds (factory.reviews), a review station each in place of the PR's one review state; its release: the version.
 export type StationKind = "in" | "run" | "check" | "inspect" | "review" | "pr" | "merge" | "release" | "human" | "ws";
 export interface Station {
-  kind: StationKind; mark: "d" | "c" | "x" | "h" | "f"; ts?: number; end?: number; run?: number;
+  kind: StationKind;
+  mark: "d" | "c" | "x" | "h" | "f";
+  ts?: number;
+  end?: number;
+  run?: number;
   reason?: string | null; // the log's: the PR's URL, the landed SHA, why it failed or waits
-  ws?: WorkWs; pr?: PullRequest; verdict?: FactoryVerdict; plan?: TodoItem[]; item?: FactoryItem; review?: FactoryReview;
+  ws?: WorkWs;
+  pr?: PullRequest;
+  verdict?: FactoryVerdict;
+  plan?: TodoItem[];
+  item?: FactoryItem;
+  review?: FactoryReview;
   folded?: Station[]; // an earlier run's own stations
 }
 const KIND: Partial<Record<FactoryState, StationKind>> = {
-  claimed: "check", inspecting: "inspect", delivered: "review", pr: "pr", merged: "merge", kept: "release", escaped: "release", accepted: "release", applied: "release", "waiting-human": "human",
+  claimed: "check",
+  inspecting: "inspect",
+  delivered: "review",
+  pr: "pr",
+  merged: "merge",
+  kept: "release",
+  escaped: "release",
+  accepted: "release",
+  applied: "release",
+  "waiting-human": "human",
 };
 const OFF = new Set<FactoryState>(["kept", "accepted", "applied", "escaped", "closed", "dropped"]);
 
-export function railOf(c: Pick<Card, "key" | "workspaces" | "prs">, i?: FactoryItem, log: FactoryLog[] = [], reviews: FactoryReview[] = []): Station[] {
+export function railOf(
+  c: Pick<Card, "key" | "workspaces" | "prs">,
+  i?: FactoryItem,
+  log: FactoryLog[] = [],
+  reviews: FactoryReview[] = [],
+): Station[] {
   const rows = log.filter((l) => l.key === c.key && (!i || l.project === i.project)).sort((a, b) => a.ts - b.ts);
   const wsOf = (id: string | null) => c.workspaces.find((w) => w.ws.id === id);
   const prOf = (url?: string | null) => c.prs.find((p) => p.url === url);
-  const usedWs = new Set<WorkWs>(), usedPr = new Set<PullRequest>();
-  const out: Station[] = rows.length ? [{ kind: "in", mark: "d", ts: rows[0]!.ts, run: rows[0]!.run, reason: rows[0]!.reason }] : [];
+  const usedWs = new Set<WorkWs>(),
+    usedPr = new Set<PullRequest>();
+  const out: Station[] = rows.length
+    ? [{ kind: "in", mark: "d", ts: rows[0]!.ts, run: rows[0]!.run, reason: rows[0]!.reason }]
+    : [];
   for (const run of [...new Set(rows.map((r) => r.run))]) {
-    const rs = rows.filter((r) => r.run === run), moves = rs.filter((r) => r.from !== r.to), cur = i?.run === run;
-    const head: Station = { kind: "run", run, mark: "d", ts: (moves.find((r) => r.to === "working") ?? rs[0]!).ts, end: rs.at(-1)!.ts };
+    const rs = rows.filter((r) => r.run === run),
+      moves = rs.filter((r) => r.from !== r.to),
+      cur = i?.run === run;
+    const head: Station = {
+      kind: "run",
+      run,
+      mark: "d",
+      ts: (moves.find((r) => r.to === "working") ?? rs[0]!).ts,
+      end: rs.at(-1)!.ts,
+    };
     const st: Station[] = [];
     moves.forEach((r, j) => {
       const next = moves[j + 1];
@@ -204,10 +397,11 @@ export function railOf(c: Pick<Card, "key" | "workspaces" | "prs">, i?: FactoryI
       const kind = KIND[r.to];
       if (!kind) return;
       const s: Station = { kind, run, ts: r.ts, reason: r.reason, mark: r.to === "escaped" ? "x" : "d" };
-      if (kind === "inspect" && (next?.to === "working" || next?.to === "waiting-human")) (s.mark = "x"), (s.reason = next.reason);
+      if (kind === "inspect" && (next?.to === "working" || next?.to === "waiting-human"))
+        ((s.mark = "x"), (s.reason = next.reason));
       if (kind === "pr" || kind === "merge") {
         const p = prOf(kind === "pr" ? r.reason : moves.find((x) => x.to === "pr")?.reason);
-        if (p) (s.pr = p), usedPr.add(p);
+        if (p) ((s.pr = p), usedPr.add(p));
       }
       st.push(s);
     });
@@ -219,44 +413,112 @@ export function railOf(c: Pick<Card, "key" | "workspaces" | "prs">, i?: FactoryI
       const insp = st.filter((s) => s.kind === "inspect").at(-1);
       if (insp && i.verdict) insp.verdict = i.verdict;
       const w = wsOf(i.workspace);
-      if (w) (head.ws = w), usedWs.add(w);
+      if (w) ((head.ws = w), usedWs.add(w));
       const plan = w?.sessions.find((s) => s.id === i.session)?.todos;
       Object.assign(head, { item: i, ...(plan?.length && { plan }) });
       if (i.release) {
-        const rel = st.find((s) => s.kind === "release"), at = rs.find((r) => r.reason === `released in ${i.release}`)?.ts;
+        const rel = st.find((s) => s.kind === "release"),
+          at = rs.find((r) => r.reason === `released in ${i.release}`)?.ts;
         if (rel) rel.reason = i.release;
         else st.push({ kind: "release", run, mark: "d", ts: at ?? rs.at(-1)!.ts, reason: i.release });
       }
     } else if (st.some((s) => s.mark === "x")) head.mark = "x";
     // a PR's review: the GitHub one, after its PR
-    const rounds = cur ? reviews.map((r): Station => ({ kind: "review", run, ts: r.ts, review: r, mark: r.verdict === "approve" ? "d" : r.verdict === "changes" ? "x" : "c" })) : [];
-    const withReview = rounds.length ? [...st, ...rounds].sort((a, b) => (a.ts || 0) - (b.ts || 0))
-      : st.flatMap((s) => (s.kind === "pr" && s.pr?.review ? [s, { kind: "review" as const, run, ts: s.ts, pr: s.pr, mark: s.pr.review === "approved" ? "d" as const : s.pr.review === "changes" ? "x" as const : "c" as const }] : [s]));
+    const rounds = cur
+      ? reviews.map((r): Station => ({
+          kind: "review",
+          run,
+          ts: r.ts,
+          review: r,
+          mark: r.verdict === "approve" ? "d" : r.verdict === "changes" ? "x" : "c",
+        }))
+      : [];
+    const withReview = rounds.length
+      ? [...st, ...rounds].sort((a, b) => (a.ts || 0) - (b.ts || 0))
+      : st.flatMap((s) =>
+          s.kind === "pr" && s.pr?.review
+            ? [
+                s,
+                {
+                  kind: "review" as const,
+                  run,
+                  ts: s.ts,
+                  pr: s.pr,
+                  mark:
+                    s.pr.review === "approved"
+                      ? ("d" as const)
+                      : s.pr.review === "changes"
+                        ? ("x" as const)
+                        : ("c" as const),
+                },
+              ]
+            : [s],
+        );
     out.push(...(cur || !i ? [head, ...withReview] : [{ ...head, folded: withReview }]));
   }
-  for (const w of c.workspaces) if (!usedWs.has(w)) out.push({ kind: "ws", mark: w.ws.archivedAt ? "d" : "c", ts: w.ws.createdAt, ws: w, ...(w.pr && { pr: w.pr }) });
-  for (const p of c.prs) if (!usedPr.has(p)) {
-    out.push({ kind: "pr", mark: p.state === "open" ? "c" : p.state === "closed" ? "x" : "d", ts: Date.parse(p.mergedAt ?? p.updatedAt), pr: p });
-    if (p.review) out.push({ kind: "review", mark: p.review === "approved" ? "d" : p.review === "changes" ? "x" : "c", ts: Date.parse(p.mergedAt ?? p.updatedAt), pr: p });
-    if (p.state === "merged") out.push({ kind: "merge", mark: "d", ts: Date.parse(p.mergedAt!), pr: p, reason: null });
-  }
+  for (const w of c.workspaces)
+    if (!usedWs.has(w))
+      out.push({ kind: "ws", mark: w.ws.archivedAt ? "d" : "c", ts: w.ws.createdAt, ws: w, ...(w.pr && { pr: w.pr }) });
+  for (const p of c.prs)
+    if (!usedPr.has(p)) {
+      out.push({
+        kind: "pr",
+        mark: p.state === "open" ? "c" : p.state === "closed" ? "x" : "d",
+        ts: Date.parse(p.mergedAt ?? p.updatedAt),
+        pr: p,
+      });
+      if (p.review)
+        out.push({
+          kind: "review",
+          mark: p.review === "approved" ? "d" : p.review === "changes" ? "x" : "c",
+          ts: Date.parse(p.mergedAt ?? p.updatedAt),
+          pr: p,
+        });
+      if (p.state === "merged")
+        out.push({ kind: "merge", mark: "d", ts: Date.parse(p.mergedAt!), pr: p, reason: null });
+    }
   // undated (a workspace of an older hostd): first
-  return [...out.sort((a, b) => (a.ts || 0) - (b.ts || 0)), ...aheadOf(c, i).map((kind): Station => ({ kind, mark: "f" }))];
+  return [
+    ...out.sort((a, b) => (a.ts || 0) - (b.ts || 0)),
+    ...aheadOf(c, i).map((kind): Station => ({ kind, mark: "f" })),
+  ];
 }
 
 // The stations still ahead: the item's past its state (a document kind's have no PR or merge); with no item, a PR and its
 // merge till one is merged.
 function aheadOf(c: Pick<Card, "prs">, i?: FactoryItem): StationKind[] {
-  if (!i) return c.prs.some((p) => p.state === "merged") ? [] : c.prs.some((p) => p.state === "open") ? ["merge"] : ["pr", "merge"];
+  if (!i)
+    return c.prs.some((p) => p.state === "merged")
+      ? []
+      : c.prs.some((p) => p.state === "open")
+        ? ["merge"]
+        : ["pr", "merge"];
   if (OFF.has(i.state) || i.state === "proposed" || i.state === "deferred") return [];
   const doc = i.kind !== "code"; // ponytail: a configured kind done by commits shows no PR ahead; pass its settings if that matters
   const n = at(STAGE_OF[i.state]);
-  return (["check", "inspect", "review", "pr", "merge", "release"] as const).filter((k) => at(k) > n && !(doc && (k === "pr" || k === "merge")) && !(i.state === "pr" && k === "review") && !(i.release && k === "release"));
+  return (["check", "inspect", "review", "pr", "merge", "release"] as const).filter(
+    (k) =>
+      at(k) > n &&
+      !(doc && (k === "pr" || k === "merge")) &&
+      !(i.state === "pr" && k === "review") &&
+      !(i.release && k === "release"),
+  );
 }
 
 // A review round's line: reviewer · sha · what changed since the last round · fixed/open/declined counts.
-export const reviewLine = (r: FactoryReview) => [r.reviewer, r.sha?.slice(0, 7), r.changed && t("lane.review.changed", { prev: r.round - 1, n: r.changed.length }),
-  ...(["fixed", "open", "declined"] as const).flatMap((s) => { const n = r.findings.filter((f) => f.status === s).length; return n ? [`${n} ${t(`lane.find.${s}`)}`] : []; })].filter(Boolean).join(" · ");
+export const reviewLine = (r: FactoryReview) =>
+  [
+    r.reviewer,
+    r.sha?.slice(0, 7),
+    r.changed && t("lane.review.changed", { prev: r.round - 1, n: r.changed.length }),
+    ...(["fixed", "open", "declined"] as const).flatMap((s) => {
+      const n = r.findings.filter((f) => f.status === s).length;
+      return n ? [`${n} ${t(`lane.find.${s}`)}`] : [];
+    }),
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
 // The runs the item had: its journal's, else its own number.
-export const runsOf = (i?: FactoryItem, log: FactoryLog[] = []) => new Set(log.filter((l) => l.key === i?.key && l.project === i?.project).map((l) => l.run)).size || (i?.run ?? 0);
+export const runsOf = (i?: FactoryItem, log: FactoryLog[] = []) =>
+  new Set(log.filter((l) => l.key === i?.key && l.project === i?.project).map((l) => l.run)).size || (i?.run ?? 0);

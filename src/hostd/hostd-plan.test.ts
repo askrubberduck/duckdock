@@ -12,7 +12,8 @@ test("plan mode: on by default, host setting and project override, configure, an
   const c = await client((await start(await temp())).path);
   const project = await c.call<Project>("project.add", { path: await temp() });
   const ws = await c.call<Workspace>("workspace.create", { project: project.id, mode: "folder" });
-  const make = (extra: object = {}) => c.call<Session>("session.create", { workspace: ws.id, agent: "claude", ...extra });
+  const make = (extra: object = {}) =>
+    c.call<Session>("session.create", { workspace: ws.id, agent: "claude", ...extra });
 
   const s = await make();
   expect(s.plan).toBe(true);
@@ -44,8 +45,12 @@ test("session.approve with a message: the agent gets it and the chat shows it as
   const s = await chat(c, await temp(), "folder", { permission: "ask" });
   await c.call("session.send", { session: s.id, text: "one" });
   await waitStatus(c, s.id, "needs-approval");
-  const req = (await c.call<SessionEvent[]>("session.events", { session: s.id, since: 0 })).find((e) => e.type === "approval_request") as { id: string };
-  await expect(c.call("session.approve", { session: s.id, id: req.id, decision: "deny", message: 1 })).rejects.toThrow("message must be a string");
+  const req = (await c.call<SessionEvent[]>("session.events", { session: s.id, since: 0 })).find(
+    (e) => e.type === "approval_request",
+  ) as { id: string };
+  await expect(c.call("session.approve", { session: s.id, id: req.id, decision: "deny", message: 1 })).rejects.toThrow(
+    "message must be a string",
+  );
   await c.call("session.approve", { session: s.id, id: req.id, decision: "deny", message: "use sqlite" });
   await waitStatus(c, s.id, "idle");
   const evs = await c.call<SessionEvent[]>("session.events", { session: s.id, since: 0 });

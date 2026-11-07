@@ -2,7 +2,6 @@ import { afterEach, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Project, Result, SettingsView, Workspace } from "../protocol.ts";
-import { git } from "./git.ts";
 import { limits } from "./scripts.ts";
 import { limits as serverLimits } from "./server.ts";
 import { cleanup, client, repo as baseRepo, start, temp as baseTemp, until } from "./hostd-harness.ts";
@@ -36,14 +35,20 @@ async function hostd(home?: string) {
     if (mode) await call("project.setTrust", { project: p.id, mode });
     return p;
   };
-  const worktree = (p: Project, name?: string) => call<Workspace>("workspace.create", { project: p.id, mode: "worktree", ...(name && { name }) });
+  const worktree = (p: Project, name?: string) =>
+    call<Workspace>("workspace.create", { project: p.id, mode: "worktree", ...(name && { name }) });
   const setupDone = (w: Workspace) =>
-    until(async () => {
-      const x = (await call<Workspace[]>("workspace.list")).find((x) => x.id === w.id);
-      return x?.setup && x.setup.state !== "running" ? x : undefined;
-    }, 5000, "setup");
+    until(
+      async () => {
+        const x = (await call<Workspace[]>("workspace.list")).find((x) => x.id === w.id);
+        return x?.setup && x.setup.state !== "running" ? x : undefined;
+      },
+      5000,
+      "setup",
+    );
   const list = (w: Workspace) => call<Result<"script.list">>("script.list", { workspace: w.id });
-  const log = (w: Workspace, name?: string) => call<Result<"script.log">>("script.log", { workspace: w.id, ...(name && { name }) });
+  const log = (w: Workspace, name?: string) =>
+    call<Result<"script.log">>("script.log", { workspace: w.id, ...(name && { name }) });
   return { path: s.path, call, notes: c.notes, project, worktree, setupDone, list, log };
 }
 
@@ -54,7 +59,9 @@ const alive = (pid: number) => {
     return false;
   }
   // An exited orphan stays signalable until launchd reaps it.
-  const stat = Bun.spawnSync(["ps", "-o", "stat=", "-p", String(pid)]).stdout.toString().trim();
+  const stat = Bun.spawnSync(["ps", "-o", "stat=", "-p", String(pid)])
+    .stdout.toString()
+    .trim();
   return stat !== "" && !/^[ZE]/.test(stat);
 };
 
@@ -85,10 +92,19 @@ setup = "sleep 0.2; pwd -P; env | grep '^DUCKDOCK_' | grep -Ev '^DUCKDOCK_(BUILD
       "",
     ].join("\n"),
   );
-  const chunks = h.notes.filter((n) => n.method === "script" && n.params.workspace === w.id).map((n) => n.params.chunk).join("");
+  const chunks = h.notes
+    .filter((n) => n.method === "script" && n.params.workspace === w.id)
+    .map((n) => n.params.chunk)
+    .join("");
   expect(chunks).toBe(text);
   expect(JSON.stringify(h.notes)).not.toContain("supersecretvalue123");
-  expect(h.notes.find((n) => n.method === "scriptExit" && n.params.workspace === w.id)?.params).toEqual({ workspace: w.id, name: "setup", code: 3, startedAt: expect.any(Number), endedAt: expect.any(Number) });
+  expect(h.notes.find((n) => n.method === "scriptExit" && n.params.workspace === w.id)?.params).toEqual({
+    workspace: w.id,
+    name: "setup",
+    code: 3,
+    startedAt: expect.any(Number),
+    endedAt: expect.any(Number),
+  });
   // A failed setup doesn't block chats.
   await h.call("session.create", { workspace: w.id, agent: "claude" });
 
@@ -120,7 +136,9 @@ test("script.run setup: reruns it on demand, folder workspaces too, restarting a
   expect((await h.log(folder)).text).toBe("run token=\n");
 
   setToml(src, `[scripts.run.dev]\ncommand = "true"\n`);
-  await expect(h.call("script.run", { workspace: folder.id, name: "setup" })).rejects.toThrow("project has no setup script");
+  await expect(h.call("script.run", { workspace: folder.id, name: "setup" })).rejects.toThrow(
+    "project has no setup script",
+  );
 });
 
 test("untrusted, unsafe and edited-since-approval project files run no scripts", async () => {
@@ -223,11 +241,27 @@ cwd = "out"
 
   expect(await h.call("script.run", { workspace: w1.id })).toMatchObject({ name: "dev", running: true });
   const pidFile = join(w1.dir, "sub/child.pid");
-  const child = await until(async () => existsSync(pidFile) ? Number(readFileSync(pidFile, "utf8")) : 0, 5000, "child pid");
+  const child = await until(
+    async () => (existsSync(pidFile) ? Number(readFileSync(pidFile, "utf8")) : 0),
+    5000,
+    "child pid",
+  );
   expect(alive(child)).toBe(true);
   expect((await h.log(w1, "dev")).text).toBe(`started in ${realpathSync(w1.dir)}/sub\n`);
-  expect((await h.list(w1)).run.find((r) => r.name === "dev")).toEqual({ name: "dev", title: "Dev server", command: expect.any(String), default: true, running: true, startedAt: expect.any(Number) });
-  expect((await h.list(w1)).run.find((r) => r.name === "other")).toEqual({ name: "other", command: "sleep 300", default: false, running: false }); // blank title: none
+  expect((await h.list(w1)).run.find((r) => r.name === "dev")).toEqual({
+    name: "dev",
+    title: "Dev server",
+    command: expect.any(String),
+    default: true,
+    running: true,
+    startedAt: expect.any(Number),
+  });
+  expect((await h.list(w1)).run.find((r) => r.name === "other")).toEqual({
+    name: "other",
+    command: "sleep 300",
+    default: false,
+    running: false,
+  }); // blank title: none
 
   await h.call("script.stop", { workspace: w1.id, name: "dev" });
   expect(alive(child)).toBe(false); // the whole group, not just the shell
@@ -250,8 +284,14 @@ cwd = "out"
   expect(await running(w1)).toEqual(["dev", "other"]);
   expect(await running(w2)).toEqual(["dev"]);
 
-  const pids = await Promise.all([pidFile, join(w2.dir, "sub/child.pid")].map((f) => until(async () => existsSync(f) ? Number(readFileSync(f, "utf8")) : 0, 5000, f)));
-  await expect(h.call("workspace.remove", { id: w1.id })).rejects.toThrow("workspace busy: 2 script(s) running; pass force");
+  const pids = await Promise.all(
+    [pidFile, join(w2.dir, "sub/child.pid")].map((f) =>
+      until(async () => (existsSync(f) ? Number(readFileSync(f, "utf8")) : 0), 5000, f),
+    ),
+  );
+  await expect(h.call("workspace.remove", { id: w1.id })).rejects.toThrow(
+    "workspace busy: 2 script(s) running; pass force",
+  );
   await h.call("workspace.remove", { id: w1.id, force: true });
   expect(alive(pids[0]!)).toBe(false);
   expect(alive(pids[1]!)).toBe(true);
@@ -262,7 +302,10 @@ test("run scripts get secrets, redacted from their output", async () => {
   const h = await hostd();
   await h.call("secret.set", { name: "TOK", value: "supersecretvalue123" });
   await h.call("settings.setHost", { patch: { env: { TOKEN: "${secret:TOK}" } } });
-  const p = await h.project(await repo(`[scripts.run.dev]\ncommand = "echo token=$TOKEN; test \\"$TOKEN\\" = supersecretvalue123"\n`), "trusted");
+  const p = await h.project(
+    await repo(`[scripts.run.dev]\ncommand = "echo token=$TOKEN; test \\"$TOKEN\\" = supersecretvalue123"\n`),
+    "trusted",
+  );
   const w = await h.worktree(p);
   await h.call("script.run", { workspace: w.id });
   await until(async () => (await h.list(w)).run[0]!.code !== undefined, 5000, "exit");
@@ -273,7 +316,10 @@ test("run scripts get secrets, redacted from their output", async () => {
 test("a secret split across a long line's 4 KB cut is still redacted", async () => {
   const h = await hostd();
   await h.call("secret.set", { name: "TOK", value: "supersecretvalue123" });
-  const p = await h.project(await repo(`[scripts.run.dev]\ncommand = "printf %04090dsupersec 0; sleep 0.3; printf retvalue123"\n`), "trusted");
+  const p = await h.project(
+    await repo(`[scripts.run.dev]\ncommand = "printf %04090dsupersec 0; sleep 0.3; printf retvalue123"\n`),
+    "trusted",
+  );
   const w = await h.worktree(p);
   await h.call("script.run", { workspace: w.id });
   await until(async () => (await h.list(w)).run[0]!.code !== undefined, 5000, "exit");
@@ -285,7 +331,10 @@ test("a secret split across a long line's 4 KB cut is still redacted", async () 
 test("a long secret whose redaction shrinks the line below the hold is not let out", async () => {
   const h = await hostd();
   await h.call("secret.set", { name: "LONG", value: "0".repeat(9999) + "Z" });
-  const p = await h.project(await repo(`[scripts.run.dev]\ncommand = "printf %09999dZ%08000d 0 0; sleep 0.3; printf %01999dZ 0"\n`), "trusted");
+  const p = await h.project(
+    await repo(`[scripts.run.dev]\ncommand = "printf %09999dZ%08000d 0 0; sleep 0.3; printf %01999dZ 0"\n`),
+    "trusted",
+  );
   const w = await h.worktree(p);
   await h.call("script.run", { workspace: w.id });
   await until(async () => (await h.list(w)).run[0]!.code !== undefined, 5000, "exit");
@@ -297,11 +346,21 @@ test("a long secret whose redaction shrinks the line below the hold is not let o
 test("back-to-back secrets with no newline still go out while the script runs, redacted", async () => {
   const h = await hostd();
   await h.call("secret.set", { name: "K", value: "abcdefgh" });
-  const p = await h.project(await repo(`[scripts.run.dev]\ncommand = "yes abcdefgh | tr -d '\\\\n' | head -c 262144; sleep 3"\n`), "trusted");
+  const p = await h.project(
+    await repo(`[scripts.run.dev]\ncommand = "yes abcdefgh | tr -d '\\\\n' | head -c 262144; sleep 3"\n`),
+    "trusted",
+  );
   const w = await h.worktree(p);
   await h.call("script.run", { workspace: w.id });
   // before the script ends: the output is not all held back
-  const { text } = await until(async () => { const l = await h.log(w, "dev"); return l.text.length > 0 ? l : undefined; }, 5000, "output");
+  const { text } = await until(
+    async () => {
+      const l = await h.log(w, "dev");
+      return l.text.length > 0 ? l : undefined;
+    },
+    5000,
+    "output",
+  );
   expect((await h.list(w)).run[0]!.code).toBeUndefined();
   expect(text).toContain("${secret:K}");
   expect(text).not.toContain("abcdefgh");
@@ -317,8 +376,18 @@ test("a shell's tail holds no part of a secret longer than the tail, written in 
   const p = await h.project(dir);
   const w = await h.call<Workspace>("workspace.create", { project: p.id, mode: "folder" });
   const s = await h.call("session.create", { workspace: w.id, agent: "claude" });
-  const { id } = await h.call("session.shell", { session: s.id, command: "head -c 140000 huge.txt; sleep 0.3; tail -c +140001 huge.txt; echo; echo done" });
-  const end = await until(async () => (await h.call<any[]>("session.events", { session: s.id, since: 0 })).find((e) => e.type === "shell_end" && e.id === id), 5000, "shell_end");
+  const { id } = await h.call("session.shell", {
+    session: s.id,
+    command: "head -c 140000 huge.txt; sleep 0.3; tail -c +140001 huge.txt; echo; echo done",
+  });
+  const end = await until(
+    async () =>
+      (await h.call<any[]>("session.events", { session: s.id, since: 0 })).find(
+        (e) => e.type === "shell_end" && e.id === id,
+      ),
+    5000,
+    "shell_end",
+  );
   expect(end.output).not.toContain("qqqqqq");
   expect(end.output).not.toContain("unique-suffix");
   expect(end.output).toBe("${secret:HUGE}\ndone\n");
@@ -331,7 +400,14 @@ test("a secret one of whose lines is an event's key: a shell's events are stored
   const w = await h.call<Workspace>("workspace.create", { project: p.id, mode: "folder" });
   const s = await h.call("session.create", { workspace: w.id, agent: "claude" });
   const { id } = await h.call("session.shell", { session: s.id, command: "echo type" });
-  const end = await until(async () => (await h.call<any[]>("session.events", { session: s.id, since: 0 })).find((e) => e.type === "shell_end" && e.id === id), 5000, "shell_end");
+  const end = await until(
+    async () =>
+      (await h.call<any[]>("session.events", { session: s.id, since: 0 })).find(
+        (e) => e.type === "shell_end" && e.id === id,
+      ),
+    5000,
+    "shell_end",
+  );
   expect(end.output).toBe("${secret:K:2}\n");
 });
 
@@ -341,7 +417,9 @@ test("a label shaped as a placeholder around a secret's value is still redacted"
   await h.call("secret.set", { name: "DEADBEEF01234567", value: "zzzzzzzz1" }); // the value is also a secret's name
   const w = await h.worktree(await h.project(await repo()));
   await h.call("workspace.rename", { id: w.id, label: "${secret:DEADBEEF01234567}" });
-  expect((await h.call<Workspace[]>("workspace.list")).find((x) => x.id === w.id)!.label).toBe("${secret:${secret:TOKEN}}");
+  expect((await h.call<Workspace[]>("workspace.list")).find((x) => x.id === w.id)!.label).toBe(
+    "${secret:${secret:TOKEN}}",
+  );
 });
 
 test("a workspace label holding a secret is stored and broadcast redacted", async () => {
@@ -355,7 +433,10 @@ test("a workspace label holding a secret is stored and broadcast redacted", asyn
 
 test("a secret set while a script runs still holds back its length at the cut", async () => {
   const h = await hostd();
-  const p = await h.project(await repo(`[scripts.run.dev]\ncommand = "sleep 0.5; printf %04090dsupersec 0; sleep 0.3; printf retvalue123"\n`), "trusted");
+  const p = await h.project(
+    await repo(`[scripts.run.dev]\ncommand = "sleep 0.5; printf %04090dsupersec 0; sleep 0.3; printf retvalue123"\n`),
+    "trusted",
+  );
   const w = await h.worktree(p);
   await h.call("script.run", { workspace: w.id });
   await h.call("secret.set", { name: "TOK", value: "supersecretvalue123" });
@@ -368,7 +449,12 @@ test("a secret set while a script runs still holds back its length at the cut", 
 test("a client that stops reading is dropped once its unsent output passes the cap", async () => {
   serverLimits.outBytes = 256 << 10; // above one batched notification (64K chars, escaped)
   const h = await hostd();
-  const p = await h.project(await repo(`[scripts.run.flood]\ncommand = "for i in $(seq 40); do yes 0123456789abcdef | head -c 25000; sleep 0.01; done; sleep 300"\n`), "trusted");
+  const p = await h.project(
+    await repo(
+      `[scripts.run.flood]\ncommand = "for i in $(seq 40); do yes 0123456789abcdef | head -c 25000; sleep 0.01; done; sleep 300"\n`,
+    ),
+    "trusted",
+  );
   const w = await h.worktree(p);
   const { connect } = await import("node:net");
   const stalled = connect(h.path);
@@ -380,7 +466,8 @@ test("a client that stops reading is dropped once its unsent output passes the c
   await h.call("script.run", { workspace: w.id });
   // More than the cap was sent its way by now; reading again finds it closed.
   // (Counted from notifications: script.log would send this client the whole log each poll.)
-  const seen = () => h.notes.reduce((n, x) => n + (x.method === "script" && x.params.name === "flood" ? x.params.chunk.length : 0), 0);
+  const seen = () =>
+    h.notes.reduce((n, x) => n + (x.method === "script" && x.params.name === "flood" ? x.params.chunk.length : 0), 0);
   await until(async () => seen() >= 900_000, 5000, "the output");
   stalled.resume();
   await until(async () => closed, 5000, "stalled client dropped");
@@ -392,19 +479,30 @@ test("a restarted hostd kills script groups its predecessor left running", async
   const home = await temp();
   const pidFile = join(await temp(), "child.pid");
   // env: what test-setup set at runtime, which Bun.spawn leaves out by default (else it scans the user's transcripts).
-  const proc = Bun.spawn(["bun", "-e", `const { startServer } = await import(${JSON.stringify(join(import.meta.dir, "server.ts"))}); await startServer(${JSON.stringify(home)});`], { env: process.env, stdout: "ignore", stderr: "inherit" });
+  const proc = Bun.spawn(
+    [
+      "bun",
+      "-e",
+      `const { startServer } = await import(${JSON.stringify(join(import.meta.dir, "server.ts"))}); await startServer(${JSON.stringify(home)});`,
+    ],
+    { env: process.env, stdout: "ignore", stderr: "inherit" },
+  );
   try {
     // A client of the child hostd, without the in-process server. Retried until it listens: the socket file appears
     // at bind, before listen.
     const c = await until(() => client(join(home, "hostd.sock")).catch(() => undefined), 5000, "the child hostd");
     const { call } = c;
     await call("settings.setHost", { patch: { shell: "/bin/sh" } });
-    const p = await call("project.add", { path: await repo(`[scripts.run.dev]\ncommand = "sleep 300 & echo $! > ${pidFile}; wait"\n`) });
+    const p = await call("project.add", {
+      path: await repo(`[scripts.run.dev]\ncommand = "sleep 300 & echo $! > ${pidFile}; wait"\n`),
+    });
     await call("project.setTrust", { project: p.id, mode: "trusted" });
     const w = await call("workspace.create", { project: p.id, mode: "worktree" });
     await call("script.run", { workspace: w.id });
     // The file's text, not the file: sh creates it before echo writes the pid, and "" reads as pid 0.
-    const child = Number(await until(() => existsSync(pidFile) && readFileSync(pidFile, "utf8").trim(), 5000, "the script's pid"));
+    const child = Number(
+      await until(() => existsSync(pidFile) && readFileSync(pidFile, "utf8").trim(), 5000, "the script's pid"),
+    );
     expect(alive(child)).toBe(true);
     c.close();
     proc.kill("SIGKILL"); // no stopAll

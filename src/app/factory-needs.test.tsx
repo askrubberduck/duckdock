@@ -12,10 +12,16 @@ test("Needs you: a waiting and an asking item, each with why; the question is an
   const mock = createMockClient();
   state.hosts = mock.hosts();
   const sent: unknown[] = [];
-  const call = (h: string, m: string, a: any) => (m === "session.answer" || m === "factory.stop" ? (sent.push([m, a]), Promise.resolve({})) : mock.call(h, m as never, a as never));
+  const call = (h: string, m: string, a: any) =>
+    m === "session.answer" || m === "factory.stop"
+      ? (sent.push([m, a]), Promise.resolve({}))
+      : mock.call(h, m as never, a as never);
   const client = { tickets: mockTickets(), call } as never;
   const m = await mount(client, { fv: "needs" });
-  const rows = () => all(m.v.el).filter((e) => e.props["data-row"]?.startsWith("need:")).map((e) => e.props["data-row"].slice(5));
+  const rows = () =>
+    all(m.v.el)
+      .filter((e) => e.props["data-row"]?.startsWith("need:"))
+      .map((e) => e.props["data-row"].slice(5));
   expect(rows()).toEqual(["ENG-161", "ENG-163", "ENG-164", "ENG-166", "ENG-167", "ENG-168"]);
   const det = () => m.find((e) => e.props["data-need"])!;
   await m.pick("need:ENG-161");
@@ -33,7 +39,10 @@ test("Needs you: a waiting and an asking item, each with why; the question is an
   expect(m.log().indexOf("waiting-human → queued")).toBeGreaterThan(-1);
   expect(m.log().indexOf("waiting-human → queued")).toBeLessThan(m.log().indexOf("· → pr")); // newest first
   await m.menu("ENG-163", "Stop");
-  expect(sent).toEqual([["session.answer", { session: "a3f9", id: "q1", answers: [["Yes"]] }], ["factory.stop", { project: "p1", key: "ENG-163" }]]);
+  expect(sent).toEqual([
+    ["session.answer", { session: "a3f9", id: "q1", answers: [["Yes"]] }],
+    ["factory.stop", { project: "p1", key: "ENG-163" }],
+  ]);
   expect(await m.menu("ENG-161")).not.toContain("Stop");
   m.done();
 });
@@ -42,20 +51,33 @@ test("Needs you's keys: J and K move the pick, ⌘↵ its primary act", async ()
   const mock = createMockClient();
   state.hosts = mock.hosts();
   const calls: [string, any][] = [];
-  const client = { tickets: mockTickets(), call: (h: string, m: string, p: any) => (calls.push([m, p]), (mock.call as (h: string, m: string, p: unknown) => Promise<unknown>)(h, m, p)) } as never;
+  const client = {
+    tickets: mockTickets(),
+    call: (h: string, m: string, p: any) => (
+      calls.push([m, p]),
+      (mock.call as (h: string, m: string, p: unknown) => Promise<unknown>)(h, m, p)
+    ),
+  } as never;
   const m = await mount(client, { fv: "needs" });
   const picked = () => m.find((e) => e.props.role === "option" && e.props["aria-selected"])!.props["data-row"];
   expect(picked()).toBe("lesson:3");
-  await key("j"), await m.settle();
+  (await key("j"), await m.settle());
   expect(picked()).toBe("lesson:4");
-  await key("k"), await key("k"), await m.settle();
+  (await key("k"), await key("k"), await m.settle());
   expect(picked()).toBe("lesson:3"); // the first stays the first
   // ⌘↵ in a field outside the Factory (a sidebar rename) is not the Factory's
   const outside = { tagName: "INPUT", closest: () => null, matches: () => true };
-  await act(async () => void dispatchEvent(Object.defineProperty(Object.assign(new Event("keydown"), { key: "Enter", metaKey: true }), "target", { value: outside })));
+  await act(
+    async () =>
+      void dispatchEvent(
+        Object.defineProperty(Object.assign(new Event("keydown"), { key: "Enter", metaKey: true }), "target", {
+          value: outside,
+        }),
+      ),
+  );
   await m.settle();
   expect(calls.some(([x]) => x === "factory.lesson")).toBe(false);
-  await key("Enter", { metaKey: true }), await m.settle();
+  (await key("Enter", { metaKey: true }), await m.settle());
   expect(calls.find(([x]) => x === "factory.lesson")![1]).toEqual({ project: "p1", id: 3, verdict: "approve" });
   m.done();
 });
@@ -64,24 +86,52 @@ test("the Gate: a proposal with its source, its text and why it waits; Put on th
   const mock = createMockClient();
   state.hosts = mock.hosts();
   const calls: [string, any][] = [];
-  const client = { tickets: mockTickets(), call: (h: string, m: string, p: any) => (calls.push([m, p]), (mock.call as (h: string, m: string, p: unknown) => Promise<unknown>)(h, m, p)) } as never;
+  const client = {
+    tickets: mockTickets(),
+    call: (h: string, m: string, p: any) => (
+      calls.push([m, p]),
+      (mock.call as (h: string, m: string, p: unknown) => Promise<unknown>)(h, m, p)
+    ),
+  } as never;
   const m = await mount(client, { fv: "gate" });
   const row = () => m.find((e) => e.props["data-gate"] === "FP-1");
-  for (const x of ["from ENG-163", "no auto rule matches", "The /login fix needs the session store out of the router first.", "Read it before you put it on the line"]) expect(html(m.v.el)).toContain(x);
+  for (const x of [
+    "from ENG-163",
+    "no auto rule matches",
+    "The /login fix needs the session store out of the router first.",
+    "Read it before you put it on the line",
+  ])
+    expect(html(m.v.el)).toContain(x);
   const buttons = () => all(m.find((e) => e.props["data-verdicts"], row())).filter((e) => e.type === "button");
   expect(buttons().map(label)).toEqual(["Kill", "Defer", "Clarify", "Research first", "Put on the line"]);
-  const press = async (text: string) => (await act(async () => buttons().find((b) => label(b) === text)!.props.onClick()), await m.settle());
+  const press = async (text: string) => (
+    await act(async () =>
+      buttons()
+        .find((b) => label(b) === text)!
+        .props.onClick(),
+    ),
+    await m.settle()
+  );
   const gates = () => calls.filter(([x]) => x === "factory.gate").map(([, p]) => p);
   await press("Clarify"); // no note: refused, shown
   expect(html(m.v.el)).toContain("clarify needs a note");
-  await act(async () => all(row()).find((e) => e.type === "input")!.props.onChange({ target: { value: "which store?" } }));
+  await act(async () =>
+    all(row())
+      .find((e) => e.type === "input")!
+      .props.onChange({ target: { value: "which store?" } }),
+  );
   await m.settle();
   await press("Clarify");
   expect(html(m.v.el)).toContain("clarify: which store?"); // why it is here
   await press("Defer");
   expect(buttons().map(label)).toEqual(["Kill", "Research first", "Put on the line"]); // deferred: go later, research first, or kill
   await press("Put on the line");
-  expect(gates()).toEqual([{ project: "p1", key: "FP-1", verdict: "clarify" }, { project: "p1", key: "FP-1", verdict: "clarify", note: "which store?" }, { project: "p1", key: "FP-1", verdict: "defer" }, { project: "p1", key: "FP-1", verdict: "go" }]);
+  expect(gates()).toEqual([
+    { project: "p1", key: "FP-1", verdict: "clarify" },
+    { project: "p1", key: "FP-1", verdict: "clarify", note: "which store?" },
+    { project: "p1", key: "FP-1", verdict: "defer" },
+    { project: "p1", key: "FP-1", verdict: "go" },
+  ]);
   expect(row()).toBeUndefined(); // off the gate: queued
   await m.view("line");
   expect(m.stateOf("FP-1")).toBe("queued");
@@ -92,19 +142,42 @@ test("the Gate: a write batch, an edit as its diff and the rest quoted, each row
   const mock = createMockClient();
   state.hosts = mock.hosts();
   const writes = [
-    { op: "edit", args: { key: "DD-74", body: "Kind: code\n\nWhen a PR opens" }, was: { at: "t", title: "T", body: "When a PR opens" }, parts: ["kind"], why: "no rule covers edit of kind on DD-74 (not DD-70's own)" },
+    {
+      op: "edit",
+      args: { key: "DD-74", body: "Kind: code\n\nWhen a PR opens" },
+      was: { at: "t", title: "T", body: "When a PR opens" },
+      parts: ["kind"],
+      why: "no rule covers edit of kind on DD-74 (not DD-70's own)",
+    },
     { op: "comment", args: { key: "DD-70", text: "The PR head moved." }, why: "no [[factory.writes]] rule" },
     { op: "link", args: { key: "DD-70", relates: ["DD-74"] }, why: "no [[factory.writes]] rule", changed: true },
   ];
   const sent: unknown[] = [];
-  const call = (h: string, m: string, p: any) => (m === "factory.gate" ? (sent.push(p), Promise.resolve({})) : (mock.call as (h: string, m: string, p: unknown) => Promise<any>)(h, m, p)
-    .then((r) => (m === "factory.list" ? { ...r, items: r.items.map((i: any) => (i.key === "FP-1" ? { ...i, writes } : i)) } : r)));
+  const call = (h: string, m: string, p: any) =>
+    m === "factory.gate"
+      ? (sent.push(p), Promise.resolve({}))
+      : (mock.call as (h: string, m: string, p: unknown) => Promise<any>)(h, m, p).then((r) =>
+          m === "factory.list"
+            ? { ...r, items: r.items.map((i: any) => (i.key === "FP-1" ? { ...i, writes } : i)) }
+            : r,
+        );
   const m = await mount({ tickets: mockTickets(), call } as never, { fv: "gate" });
   const row = () => m.find((e) => e.props["data-gate"] === "FP-1");
-  expect(all(m.find((e) => e.props["data-verdicts"], row())).filter((e) => e.type === "button").map(label)).toEqual(["Kill", "Defer", "Clarify", "Apply checked"]);
+  expect(
+    all(m.find((e) => e.props["data-verdicts"], row()))
+      .filter((e) => e.type === "button")
+      .map(label),
+  ).toEqual(["Kill", "Defer", "Clarify", "Apply checked"]);
   expect(html(row())).not.toContain("fac-choices");
-  const boxes = () => all(WriteRows(all(row()).find((e) => e.type === WriteRows)!.props)).filter((e) => e.type === "input" && e.props.type === "checkbox"); // its rows, rendered
-  expect(boxes().map((b) => [b.props.checked, !!b.props.disabled])).toEqual([[true, false], [true, false], [false, true]]);
+  const boxes = () =>
+    all(WriteRows(all(row()).find((e) => e.type === WriteRows)!.props)).filter(
+      (e) => e.type === "input" && e.props.type === "checkbox",
+    ); // its rows, rendered
+  expect(boxes().map((b) => [b.props.checked, !!b.props.disabled])).toEqual([
+    [true, false],
+    [true, false],
+    [false, true],
+  ]);
   expect(html(row())).toContain("Kind: code"); // the edit's diff
   expect(html(row())).toContain("agent text · untrusted");
   expect(html(row())).toContain("The PR head moved.");
@@ -122,9 +195,15 @@ test("Needs you: a delivered document, rendered as markdown; Accept and Reject (
   const mock = createMockClient();
   state.hosts = mock.hosts();
   const sent: [string, any][] = [];
-  const call = (h: string, m: string, a: any) => (m === "factory.accept" || m === "factory.enqueue" ? (sent.push([m, a]), Promise.resolve(m === "factory.enqueue" ? { items: [], skipped: [] } : {})) : mock.call(h, m as never, a as never));
+  const call = (h: string, m: string, a: any) =>
+    m === "factory.accept" || m === "factory.enqueue"
+      ? (sent.push([m, a]), Promise.resolve(m === "factory.enqueue" ? { items: [], skipped: [] } : {}))
+      : mock.call(h, m as never, a as never);
   const client = { tickets: mockTickets(), call } as never;
-  const m = await mount(client, { fv: "needs", extra: () => EnqueueForm({ client, lists: {}, setUp() {}, done() {} }) });
+  const m = await mount(client, {
+    fv: "needs",
+    extra: () => EnqueueForm({ client, lists: {}, setUp() {}, done() {} }),
+  });
   await m.pick("need:ENG-164");
   const need = () => m.find((e) => e.props["data-need"] === "ENG-164")!;
   const h = html(need());
@@ -132,20 +211,36 @@ test("Needs you: a delivered document, rendered as markdown; Accept and Reject (
   expect(h).toContain("research");
   expect(h).toContain("untrusted text");
   await m.press("Accept", need());
-  await act(async () => all(need()).find((e) => e.type === "input")!.props.onChange({ target: { value: "cite the profile" } }));
+  await act(async () =>
+    all(need())
+      .find((e) => e.type === "input")!
+      .props.onChange({ target: { value: "cite the profile" } }),
+  );
   await m.settle();
   await m.press("Reject", need());
-  expect(sent).toEqual([["factory.accept", { project: "p1", key: "ENG-164", verdict: "accept" }], ["factory.accept", { project: "p1", key: "ENG-164", verdict: "reject", note: "cite the profile" }]]);
+  expect(sent).toEqual([
+    ["factory.accept", { project: "p1", key: "ENG-164", verdict: "accept" }],
+    ["factory.accept", { project: "p1", key: "ENG-164", verdict: "reject", note: "cite the profile" }],
+  ]);
   await m.view("line");
   expect(html(m.card("ENG-164"))).toContain("fac-kind");
   // the card: the ticket's Kind line is a fact, the form has no kind of its own; its key alone goes
   const form = () => m.v.extra;
-  const change = async (f: (e: ReactElement<any>) => boolean, value: string) => { await act(async () => all(form()).find(f)!.props.onChange({ target: { value } })); await m.settle(); };
+  const change = async (f: (e: ReactElement<any>) => boolean, value: string) => {
+    await act(async () => all(form()).find(f)!.props.onChange({ target: { value } }));
+    await m.settle();
+  };
   expect(all(form()).some((e) => e.props["aria-label"] === "Kind")).toBe(false);
   await change((e) => e.props["aria-label"] === "Ticket key", "ENG-142");
-  await act(async () => all(form()).find((e) => e.type === "form")!.props.onSubmit({ preventDefault() {} }));
+  await act(async () =>
+    all(form())
+      .find((e) => e.type === "form")!
+      .props.onSubmit({ preventDefault() {} }),
+  );
   await m.settle();
-  expect(html(form())).toMatch(/data-fact="kind" data-ok="true"><b>✓<\/b><span>Kind known<\/span><span class="dim">code<\/span>/);
+  expect(html(form())).toMatch(
+    /data-fact="kind" data-ok="true"><b>✓<\/b><span>Kind known<\/span><span class="dim">code<\/span>/,
+  );
   await m.press("Put on the line", form());
   expect(sent.at(-1)).toEqual(["factory.enqueue", { project: "p1", key: "ENG-142" }]);
   m.done();
@@ -155,7 +250,10 @@ test("a builder's question to the human waits in Needs you with an answer field 
   const mock = createMockClient();
   state.hosts = mock.hosts();
   const sent: [string, any][] = [];
-  const call = (h: string, m: string, a: any) => (m === "factory.answer" && sent.push([m, a]), mock.call(h, m as never, a as never));
+  const call = (h: string, m: string, a: any) => (
+    m === "factory.answer" && sent.push([m, a]),
+    mock.call(h, m as never, a as never)
+  );
   const m = await mount({ tickets: mockTickets(), call } as never);
   expect(html(m.card("ENG-166"))).toContain("asks you");
   await m.view("needs");
@@ -182,7 +280,10 @@ test("a builder's question to the human waits in Needs you with an answer field 
 test("a refused answer: the card's send fails (its text stays), the error shown", async () => {
   const mock = createMockClient();
   state.hosts = mock.hosts();
-  const call = (h: string, m: string, a: any) => (m === "factory.answer" ? Promise.reject(new Error("ENG-166 asks the human nothing now")) : mock.call(h, m as never, a as never));
+  const call = (h: string, m: string, a: any) =>
+    m === "factory.answer"
+      ? Promise.reject(new Error("ENG-166 asks the human nothing now"))
+      : mock.call(h, m as never, a as never);
   const m = await mount({ tickets: mockTickets(), call } as never, { fv: "needs" });
   await m.pick("need:ENG-166");
   const card = all(m.find((e) => e.props["data-need"] === "ENG-166")!).find((e) => e.type === LineQuestion)!;
@@ -195,9 +296,13 @@ test("a refused answer: the card's send fails (its text stays), the error shown"
 test("answered, not yet with the builder (its turn still runs): Needs you shows the answer sent, no field", async () => {
   const mock = createMockClient();
   state.hosts = mock.hosts();
-  const call = (h: string, m: string, a: any) => m === "factory.list"
-    ? Promise.resolve(mock.call(h, m as never, a as never)).then((r: any) => ({ ...r, items: r.items.map((i: any) => (i.key === "ENG-166" ? { ...i, asking: { ...i.asking, answered: true } } : i)) }))
-    : mock.call(h, m as never, a as never);
+  const call = (h: string, m: string, a: any) =>
+    m === "factory.list"
+      ? Promise.resolve(mock.call(h, m as never, a as never)).then((r: any) => ({
+          ...r,
+          items: r.items.map((i: any) => (i.key === "ENG-166" ? { ...i, asking: { ...i.asking, answered: true } } : i)),
+        }))
+      : mock.call(h, m as never, a as never);
   const m = await mount({ tickets: mockTickets(), call } as never, { fv: "needs" });
   await m.pick("need:ENG-166");
   const card = all(m.find((e) => e.props["data-need"] === "ENG-166")!).find((e) => e.type === LineQuestion)!;
@@ -212,7 +317,10 @@ test("a builder's dispute waits in Needs you with the criterion, its why and the
     const mock = createMockClient();
     state.hosts = mock.hosts();
     const sent: [string, any][] = [];
-    const call = (h: string, m: string, a: any) => (m === "factory.dispute" && sent.push([m, a]), mock.call(h, m as never, a as never));
+    const call = (h: string, m: string, a: any) => (
+      m === "factory.dispute" && sent.push([m, a]),
+      mock.call(h, m as never, a as never)
+    );
     const m = await mount({ tickets: mockTickets(), call } as never);
     expect(html(m.card("ENG-167"))).toContain("disputes c2");
     await m.view("needs");
@@ -225,14 +333,25 @@ test("a builder's dispute waits in Needs you with the criterion, its why and the
     expect(h).toContain("timed 1.8 s on the fixture");
     expect(h).toContain("untrusted");
     if (v === "keep") {
-      await act(async () => all(need()!).find((e) => e.type === "input")!.props.onChange({ target: { value: "It is in the ticket." } }));
+      await act(async () =>
+        all(need()!)
+          .find((e) => e.type === "input")!
+          .props.onChange({ target: { value: "It is in the ticket." } }),
+      );
       await m.settle();
     }
     await m.press(v === "keep" ? "Keep" : "Drop the criterion", need());
-    expect(sent).toEqual([["factory.dispute", { project: "p1", key: "ENG-167", verdict: v, ...(v === "keep" && { note: "It is in the ticket." }) }]]);
+    expect(sent).toEqual([
+      [
+        "factory.dispute",
+        { project: "p1", key: "ENG-167", verdict: v, ...(v === "keep" && { note: "It is in the ticket." }) },
+      ],
+    ]);
     expect(need()).toBeUndefined();
     await m.view("line");
-    expect(m.log()).toContain(v === "keep" ? "dispute kept by the human: It is in the ticket." : "criterion dropped: the export runs under 1 s");
+    expect(m.log()).toContain(
+      v === "keep" ? "dispute kept by the human: It is in the ticket." : "criterion dropped: the export runs under 1 s",
+    );
     m.done();
   }
 });
@@ -241,7 +360,10 @@ test("a document a role accepted under role+report waits in Needs you with it ti
   const mock = createMockClient();
   state.hosts = mock.hosts();
   const sent: [string, any][] = [];
-  const call = (h: string, m: string, a: any) => (m === "factory.accept" && sent.push([m, a]), mock.call(h, m as never, a as never));
+  const call = (h: string, m: string, a: any) => (
+    m === "factory.accept" && sent.push([m, a]),
+    mock.call(h, m as never, a as never)
+  );
   const m = await mount({ tickets: mockTickets(), call } as never, { fv: "needs" });
   await m.pick("need:ENG-168");
   const need = () => m.find((e) => e.props["data-need"] === "ENG-168");
@@ -259,12 +381,18 @@ test("the product: its decision to confirm and one the watch blocked wait in Nee
   const mock = createMockClient();
   state.hosts = mock.hosts();
   const calls: [string, any][] = [];
-  const call = (h: string, m: string, p: any) => (calls.push([m, p]), m === "factory.list"
-    ? mock.call(h, m as never, p as never).then((r: any) => ({ ...r, paused: h === "local" ? ["p1"] : [] }))
-    : (mock.call as (h: string, m: string, p: unknown) => Promise<unknown>)(h, m, p));
+  const call = (h: string, m: string, p: any) => (
+    calls.push([m, p]),
+    m === "factory.list"
+      ? mock.call(h, m as never, p as never).then((r: any) => ({ ...r, paused: h === "local" ? ["p1"] : [] }))
+      : (mock.call as (h: string, m: string, p: unknown) => Promise<unknown>)(h, m, p)
+  );
   const m = await mount({ tickets: mockTickets(), call } as never, { fv: "needs" });
   const rows = () => all(m.v.el).filter((e) => e.props["data-row"]?.startsWith("decision:"));
-  expect(rows().map((e) => html(e))).toEqual([expect.stringContaining("pm suggests go: confirm?"), expect.stringContaining("the watch blocked pm&#x27;s go")]);
+  expect(rows().map((e) => html(e))).toEqual([
+    expect.stringContaining("pm suggests go: confirm?"),
+    expect.stringContaining("the watch blocked pm&#x27;s go"),
+  ]);
   const det = () => m.find((e) => e.props["data-decision"])!;
   await m.pick(rows()[1]!.props["data-row"]);
   expect(html(det())).toContain("watch: no (96%) on the journal: FP-0, the same task, was killed as done in ENG-164");
@@ -288,26 +416,55 @@ test("Decisions: the journal, newest first, with who, why and the watch; the sea
   const mock = createMockClient();
   state.hosts = mock.hosts();
   const calls: any[] = [];
-  const call = (h: string, m: string, p: any) => (m === "factory.decisions" && calls.push([h, p]), (mock.call as (h: string, m: string, p: unknown) => Promise<unknown>)(h, m, p));
+  const call = (h: string, m: string, p: any) => (
+    m === "factory.decisions" && calls.push([h, p]),
+    (mock.call as (h: string, m: string, p: unknown) => Promise<unknown>)(h, m, p)
+  );
   const client = { tickets: mockTickets(), call } as never;
   let el: ReactNode;
   function Host() {
-    el = Decisions({ client, projects: [{ host: "local", id: "p1", name: "demo" }, { host: "server-1", id: "p2", name: "app" }], tick: 0 });
+    el = Decisions({
+      client,
+      projects: [
+        { host: "local", id: "p1", name: "demo" },
+        { host: "server-1", id: "p2", name: "app" },
+      ],
+      tick: 0,
+    });
     return <text>decisions</text>;
   }
   const s = await testRender(<Host />, { width: 20, height: 2 });
   // A 200ms debounce, then the replies: wait for the effect, not a fixed time (a loaded machine runs late).
-  const settle = async (done: () => boolean) => { for (let i = 0; i < 60 && !done(); i++) await act(async () => { await Bun.sleep(50); await s.renderOnce(); }); };
+  const settle = async (done: () => boolean) => {
+    for (let i = 0; i < 60 && !done(); i++)
+      await act(async () => {
+        await Bun.sleep(50);
+        await s.renderOnce();
+      });
+  };
   await settle(() => calls.length >= 2 && all(el).some((e) => e.props["data-journal"]));
   expect(calls.map(([h]) => h).sort()).toEqual(["local", "server-1"]);
-  const rows = () => all(el).filter((e) => e.props["data-journal"]).map((e) => renderToStaticMarkup(e));
+  const rows = () =>
+    all(el)
+      .filter((e) => e.props["data-journal"])
+      .map((e) => renderToStaticMarkup(e));
   expect(rows()).toHaveLength(5);
   expect(rows()[0]).toContain("FP-3");
-  expect(rows().find((r) => r.includes(">FP-0<") && r.includes("<b>kill</b>"))).toContain("watch: ok (97%) on a loop of spawned work");
+  expect(rows().find((r) => r.includes(">FP-0<") && r.includes("<b>kill</b>"))).toContain(
+    "watch: ok (97%) on a loop of spawned work",
+  );
   expect(rows().find((r) => r.includes(">ENG-150<"))).toContain("you");
   calls.length = 0;
-  await act(async () => all(el).find((e) => e.type === "input")!.props.onChange({ target: { value: "duplicate" } }));
-  await act(async () => all(el).find((e) => e.type === "select")!.props.onChange({ target: { value: "local/p1" } }));
+  await act(async () =>
+    all(el)
+      .find((e) => e.type === "input")!
+      .props.onChange({ target: { value: "duplicate" } }),
+  );
+  await act(async () =>
+    all(el)
+      .find((e) => e.type === "select")!
+      .props.onChange({ target: { value: "local/p1" } }),
+  );
   await settle(() => calls.at(-1)?.[1]?.project === "p1" && !all(el).some((e) => e.props["data-journal"]));
   expect(calls.at(-1)).toEqual(["local", { query: "duplicate", project: "p1" }]);
   expect(calls.every(([h]) => h === "local")).toBe(true);
@@ -321,9 +478,25 @@ test("the watch's admission on its project (admitted k/n, else shadow); one a we
   state.hosts = mock.hosts();
   const calls: [string, any][] = [];
   let lost = false;
-  const call = (h: string, m: string, p: any) => (calls.push([m, p]), m === "factory.list" && lost
-    ? mock.call(h, m as never, p as never).then((r: any) => ({ ...r, admission: h === "local" ? { p1: { ...r.admission.p1, admitted: false, lost: true, eval: { ...r.admission.p1.eval, agree: 7, weekly: true } } } : {} }))
-    : (mock.call as (h: string, m: string, p: unknown) => Promise<unknown>)(h, m, p));
+  const call = (h: string, m: string, p: any) => (
+    calls.push([m, p]),
+    m === "factory.list" && lost
+      ? mock.call(h, m as never, p as never).then((r: any) => ({
+          ...r,
+          admission:
+            h === "local"
+              ? {
+                  p1: {
+                    ...r.admission.p1,
+                    admitted: false,
+                    lost: true,
+                    eval: { ...r.admission.p1.eval, agree: 7, weekly: true },
+                  },
+                }
+              : {},
+        }))
+      : (mock.call as (h: string, m: string, p: unknown) => Promise<unknown>)(h, m, p)
+  );
   const client = { tickets: mockTickets(), call } as never;
   const m = await mount(client);
   expect(html(m.v.el)).toContain("admitted 9/10<");
@@ -334,7 +507,11 @@ test("the watch's admission on its project (admitted k/n, else shadow); one a we
   await m.pick("admission:p1");
   const notice = m.find((e) => e.props["data-admission"] === "p1")!;
   expect(html(notice)).toContain("the weekly run took the watch&#x27;s admission: 7/10 with you");
-  await act(async () => all(notice).find((e) => e.type === "button")!.props.onClick());
+  await act(async () =>
+    all(notice)
+      .find((e) => e.type === "button")!
+      .props.onClick(),
+  );
   expect(calls.find(([x]) => x === "factory.watch_eval")![1]).toEqual({ project: "p1" });
   m.done();
   // the journal: the revision's link to the decision it revises
@@ -344,8 +521,12 @@ test("the watch's admission on its project (admitted k/n, else shadow); one a we
     return <text>decisions</text>;
   }
   const j = await testRender(<Journal />, { width: 20, height: 2 });
-  await act(async () => { await Bun.sleep(300); await j.renderOnce(); });
-  const rev = all(el).find((e) => e.props["data-journal"] === 5)!, link = all(rev).find((e) => e.type === "a")!;
+  await act(async () => {
+    await Bun.sleep(300);
+    await j.renderOnce();
+  });
+  const rev = all(el).find((e) => e.props["data-journal"] === 5)!,
+    link = all(rev).find((e) => e.type === "a")!;
   expect(link.props.href).toBe("#fac-dec-local-1");
   expect(html(link)).toContain("revises #1");
   expect(all(el).find((e) => e.props.id === "fac-dec-local-1")!.props["data-journal"]).toBe(1);
@@ -356,33 +537,58 @@ test("lessons: a proposed one waits in Needs you, edited and approved or rejecte
   const mock = createMockClient();
   state.hosts = mock.hosts();
   const calls: [string, any][] = [];
-  const call = (h: string, m: string, p: any) => (calls.push([m, p]), (mock.call as (h: string, m: string, p: unknown) => Promise<unknown>)(h, m, p));
+  const call = (h: string, m: string, p: any) => (
+    calls.push([m, p]),
+    (mock.call as (h: string, m: string, p: unknown) => Promise<unknown>)(h, m, p)
+  );
   const client = { tickets: mockTickets(), call } as never;
-  const m = await mount(client, { fv: "needs", extra: () => Lessons({ client, host: "local", project: "p1", tick: 0, act: (p) => p }) });
-  const need = (id: number) => m.find((e) => e.props["data-lesson"] === id && all(e.props.children).some((x) => x.type === "input"));
+  const m = await mount(client, {
+    fv: "needs",
+    extra: () => Lessons({ client, host: "local", project: "p1", tick: 0, act: (p) => p }),
+  });
+  const need = (id: number) =>
+    m.find((e) => e.props["data-lesson"] === id && all(e.props.children).some((x) => x.type === "input"));
   await m.pick("lesson:3");
-  expect(html(need(3))).toContain("lesson proposed from ENG-157: a model&#x27;s wording of agents&#x27; evidence, untrusted");
+  expect(html(need(3))).toContain(
+    "lesson proposed from ENG-157: a model&#x27;s wording of agents&#x27; evidence, untrusted",
+  );
   // the text edited, then Approve: the edit goes with it
   const field = () => all(need(3)).find((e) => e.type === "input")!;
-  expect(field().props.value).toBe("Keep an old route as a 301 for one release before removing it: clients cache the old URL.");
+  expect(field().props.value).toBe(
+    "Keep an old route as a 301 for one release before removing it: clients cache the old URL.",
+  );
   await act(async () => field().props.onChange({ target: { value: "Keep an old route as a 301 for one release." } }));
   await m.settle();
   await m.press("Approve", need(3));
-  expect(calls.find(([x]) => x === "factory.lesson")![1]).toEqual({ project: "p1", id: 3, verdict: "approve", text: "Keep an old route as a 301 for one release." });
+  expect(calls.find(([x]) => x === "factory.lesson")![1]).toEqual({
+    project: "p1",
+    id: 3,
+    verdict: "approve",
+    text: "Keep an old route as a 301 for one release.",
+  });
   await m.pick("lesson:4");
   await m.press("Reject", need(4));
   expect(calls.filter(([x]) => x === "factory.lesson").at(-1)![1]).toEqual({ project: "p1", id: 4, verdict: "reject" });
-  expect([need(3), need(4), m.find((e) => e.props["data-row"]?.startsWith("lesson:"))]).toEqual([undefined, undefined, undefined]); // off Needs you
+  expect([need(3), need(4), m.find((e) => e.props["data-row"]?.startsWith("lesson:"))]).toEqual([
+    undefined,
+    undefined,
+    undefined,
+  ]); // off Needs you
   // the project's Lessons, read once open
   const sec = () => m.v.extra;
   expect(calls.some(([x]) => x === "factory.lessons")).toBe(false);
-  await act(async () => all(sec()).find((e) => e.type === "details")!.props.onToggle({ target: { open: true } }));
+  await act(async () =>
+    all(sec())
+      .find((e) => e.type === "details")!
+      .props.onToggle({ target: { open: true } }),
+  );
   await m.settle();
   const group = (st: string) => html(all(sec()).find((e) => e.props["data-lessons"] === st));
-  expect(group("active")).toContain("L1</b> Run the login e2e suite before committing a router change: unit tests miss redirects. <span class=\"dim\">helped 3 · harmed 0</span>");
+  expect(group("active")).toContain(
+    'L1</b> Run the login e2e suite before committing a router change: unit tests miss redirects. <span class="dim">helped 3 · harmed 0</span>',
+  );
   expect(group("active")).toContain("L3</b> Keep an old route as a 301 for one release.");
   expect(group("retired")).toContain("L2</b> Mock the session store in router tests.");
   expect(group("retired")).toContain("L4</b> Never touch the CSV export&#x27;s columns.");
   m.done();
 });
-
