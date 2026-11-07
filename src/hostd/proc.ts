@@ -35,8 +35,9 @@ export async function settle(rc: string, exited: Promise<unknown>, kill: () => v
 
 // code: the command's exit status (a signalled command is 128+N, as sh reports it); null when sh itself
 // died (the cap, or an outside kill). Detached, so a stopping hostd doesn't take these with it; they're
-// short local calls. env: layered over hostd's, undefined unsets. timeoutMs: the cap for this call.
-export async function runFile(argv: string[], o: { cwd?: string; env?: Record<string, string | undefined>; stdin?: string | Blob; timeoutMs?: number }) {
+// short local calls. env: layered over hostd's, undefined unsets. timeoutMs: the cap for this call. signal: kills it
+// as the cap would.
+export async function runFile(argv: string[], o: { cwd?: string; env?: Record<string, string | undefined>; stdin?: string | Blob; timeoutMs?: number; signal?: AbortSignal }) {
   const tmp = await mkdtemp(join(tmpdir(), "duckdock-run-"));
   const [out, err, rc, input] = ["out", "err", "rc", "in"].map((f) => join(tmp, f)) as [string, string, string, string];
   try {
@@ -49,11 +50,14 @@ export async function runFile(argv: string[], o: { cwd?: string; env?: Record<st
       stderr: Bun.file(err),
       detached: true, // own process group: the cap kills sh and what it runs
     });
-    const code = await settle(rc, p.exited, () => {
+    const kill = () => {
       try {
         process.kill(-p.pid, "SIGKILL");
       } catch {}
-    }, o.timeoutMs);
+    };
+    if (o.signal?.aborted) kill();
+    o.signal?.addEventListener("abort", kill, { once: true });
+    const code = await settle(rc, p.exited, kill, o.timeoutMs).finally(() => o.signal?.removeEventListener("abort", kill));
     const [stdout, stderr] = await Promise.all([readFile(out, "utf8"), readFile(err, "utf8")]);
     return { code, stdout, stderr };
   } finally {

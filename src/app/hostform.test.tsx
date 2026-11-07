@@ -51,7 +51,7 @@ async function render(start: string, alias?: string) {
   function Host() {
     const [r, setR] = useState(start);
     raw = r;
-    el = HostForm({ raw: r, set: setR, aliases: [], alias, expert: true });
+    el = HostForm({ raw: r, set: setR, aliases: [{ alias: "x", own: false, added: false, identity: "~/.ssh/x_key" }], keys: [{ path: "~/.ssh/id_ed25519", agent: true }, { path: "~/.ssh/id_rsa", agent: false }], alias, expert: true });
     return <text>form</text>;
   }
   const r = await testRender(<Host />, { width: 20, height: 2 });
@@ -94,6 +94,12 @@ test("picking an identity file drops only the form's own ssh-agent line", async 
   expect(await pick("Host b\n  HostName h\n  IdentityAgent SSH_AUTH_SOCK")).toBe("Host b\n  HostName h\n  IdentityFile ~/.ssh/id_rsa");
 });
 
+test("the key menu: the aliases' keys, then ~/.ssh's, those in ssh-agent marked; then the agent itself", async () => {
+  const f = await render("Host b\n  HostName h", "b");
+  const items = f.find((e) => typeof e.props.items === "function").props.items();
+  expect(items.map((i: { label: string; hint?: string } | null) => i && [i.label, i.hint])).toEqual([["~/.ssh/x_key", undefined], ["~/.ssh/id_ed25519", "in agent"], ["~/.ssh/id_rsa", undefined], null, ["Use ssh-agent", undefined]]);
+});
+
 test("useCheck: a check started again (or reset) leaves the older one's late steps out", async () => {
   let state: ReturnType<typeof useCheck> | null = null;
   function C() {
@@ -102,17 +108,21 @@ test("useCheck: a check started again (or reset) leaves the older one's late ste
   }
   const r = await testRender(<C />, { width: 4, height: 1 });
   const settle = () => act(async () => { await Bun.sleep(10); await r.renderOnce(); });
-  const emitters: ((s: CheckStep) => void)[] = [];
-  const go = (step: (s: CheckStep) => void) => (emitters.push(step), new Promise<boolean>(() => {}));
+  const emitters: ((s: CheckStep) => void)[] = [], signals: AbortSignal[] = [];
+  const go = (step: (s: CheckStep) => void, signal: AbortSignal) => (emitters.push(step), signals.push(signal), new Promise<boolean>(() => {}));
   await act(async () => state![1](go, () => {})); // the old check
   await act(async () => state![1](go, () => {})); // the new one
   await act(async () => emitters[1]!({ step: "resolve", state: "ok" }));
   await act(async () => emitters[0]!({ step: "connect", state: "fail", why: "stale" })); // the old one's, after
   await settle();
   expect(state![0]).toEqual({ resolve: { step: "resolve", state: "ok" } });
+  expect(signals.map((s) => s.aborted)).toEqual([true, false]); // the old one's ssh cancelled
   await act(async () => state![2]()); // an edit: the new one is moot too
+  expect(signals[1]!.aborted).toBe(true);
   await act(async () => state![1](go, () => {}));
   await act(async () => emitters[1]!({ step: "platform", state: "ok" }));
   await settle();
   expect(state![0]).toEqual({});
+  await act(async () => r.renderer.destroy()); // the form gone: its check too
+  expect(signals[2]!.aborted).toBe(true);
 });

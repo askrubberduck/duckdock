@@ -7,13 +7,14 @@ import type { BrowserProfile, Lab, Links, OpenLinks } from "../client/prefs.ts";
 import type { SessionEvent } from "../protocol.ts";
 import type { TicketAct, Tracker, TrackersPatch } from "../tickets.ts";
 import type { Op, StateMsg } from "../client/journal.ts";
-import type { CheckStep } from "../client/deploy.ts";
+import type { CheckStep, SshKey } from "../client/deploy.ts";
 import type { Resolved } from "../client/sshconfig.ts";
 
 // ssh.aliases: duckdock's own blocks (own) and ~/.ssh/config's aliases, as `ssh -G` resolves them; added: a host already.
 export type SshAlias = { alias: string; own: boolean; added: boolean } & Partial<Resolved>;
 // ssh.host.get: the alias's block (sshconfig.ts); not own: built from what ssh resolves, for a read-only view.
 export type SshHost = { raw: string; own: boolean; bin?: string };
+export type { SshKey };
 
 // One UI at a time: serve closes a second socket with this (the connected UI keeps serve), and ws.ts stops
 // retrying on it instead of taking turns with the other window.
@@ -46,6 +47,7 @@ export type ToServe =
   | { id: number; op: "ssh.host.set"; alias: string; raw: string }
   // Check connection, as check frames; raw: an unsaved block, checked from a temporary config. Result {ok}.
   | { id: number; op: "ssh.host.check"; check: number; alias?: string; raw?: string } // check: carried by its frames
+  | { id: number; op: "ssh.keys" } // Result SshKey[]: ~/.ssh's private keys, agent: loaded in ssh-agent
   | { id: number; op: "host.reconnect"; alias: string } // a known host that is down: connect now, not after the backoff
   // move.ts moveWorkspace from host `from` to `to`, progress as log frames. Result: MoveResult.
   | ({ id: number; op: "workspace.move"; from: string; to: string } & MoveOpts)
@@ -98,7 +100,8 @@ export type ToServe =
   | { id: number; op: "push.unsubscribe" }
   | { op: "pty.input"; pty: number; data: string }
   | { op: "pty.resize"; pty: number; cols: number; rows: number }
-  | { op: "pty.close"; pty: number };
+  | { op: "pty.close"; pty: number }
+  | { op: "ssh.host.check.cancel"; check: number }; // its UI is gone: the check's ssh is killed, it answers {ok: false}
 
 export type FromServe =
   | { id: number; result: unknown }

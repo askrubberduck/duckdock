@@ -495,6 +495,7 @@ export const sshReason = (e: string) => (/^ssh /.test(e) && e.includes(": ") ? e
 // before; serve deploys on Add, its log under Details and a failure's reason above it.
 export function AddHost({ client, close }: { client: Client; close: () => void }) {
   const [list] = useLoad(() => client.sshAliases(), []);
+  const [keys] = useLoad(() => client.sshKeys(), []);
   const [mode, setMode] = useState<"config" | "new">("config");
   const [q, setQ] = useState("");
   const [sel, setSel] = useState("");
@@ -510,7 +511,7 @@ export function AddHost({ client, close }: { client: Client; close: () => void }
   const picked = aliases.find((a) => a.alias === sel);
   const runCheck = () => {
     setErr("");
-    startCheck((step) => client.checkSsh(isNew ? { raw } : { alias: sel }, step), (e) => setErr(msg(e)));
+    startCheck((step, signal) => client.checkSsh(isNew ? { raw } : { alias: sel }, step, signal), (e) => setErr(msg(e)));
   };
   const add = () => {
     setBusy(true);
@@ -533,7 +534,7 @@ export function AddHost({ client, close }: { client: Client; close: () => void }
         </div>
       </div>
       <div className="dlg-body">
-        {isNew ? <HostForm raw={raw} set={(r) => (setRaw(r), resetCheck())} aliases={aliases} expert={expert} />
+        {isNew ? <HostForm raw={raw} set={(r) => (setRaw(r), resetCheck())} aliases={aliases} keys={keys ?? []} expert={expert} />
           : !list ? <Empty>{t("common.loading")}</Empty>
           : !aliases.length ? (
             <div className="empty-box">

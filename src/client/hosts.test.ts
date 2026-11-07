@@ -1,12 +1,11 @@
-import { afterAll, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { expect, test } from "bun:test";
+import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { blocks, ownFile, sshAliases } from "./hosts.ts";
+import { blocks, ownFile, sshAliases, systemConfig } from "./hosts.ts";
 import { blockError, extra, kv, resolved } from "./sshconfig.ts";
+import { hostsHarness } from "./hosts-harness.ts";
 
-const dir = mkdtempSync(join(tmpdir(), "dd-hosts-"));
-afterAll(() => rmSync(dir, { recursive: true, force: true }));
+const { dir, inBun, stub } = hostsHarness();
 
 test("sshAliases: Host names without patterns, once each", () => {
   const config = `Include ~/.ssh/extra
@@ -28,9 +27,16 @@ test("duckdock's ssh_config: blocks round-trip with comments, unknown keys and o
   expect([...blocks(text)]).toEqual([["a", a], ["b", b]]);
   expect(ownFile(blocks(text))).toBe(text);
   expect(text.indexOf("\nHost b")).toBeGreaterThan(text.indexOf("\nHost a"));
-  expect(text.trimEnd().split("\n").slice(-3)).toEqual(["Match all", "Include ~/.ssh/config", "Include /etc/ssh/ssh_config"]);
+  expect(text.trimEnd().split("\n").slice(-3)).toEqual(["Match all", "Include ~/.ssh/config", expect.stringMatching(/^Include \/\S*\/ssh_config$/)]);
   expect(extra(a, "bin")).toBe("/opt/dd/duckdock");
   expect(extra(b, "bin")).toBeUndefined();
+});
+
+test("systemConfig: the ssh_config the ssh on PATH reads after the user's (Homebrew's under its prefix)", () => {
+  const v = (...files: string[]) => files.map((f) => `debug1: Reading configuration data ${f}`).join("\n");
+  expect(systemConfig(v("/Users/me/.ssh/config", "/Users/me/.ssh/extra_config", "/opt/homebrew/etc/ssh/ssh_config", "/opt/homebrew/etc/ssh/ssh_config.d/a.conf"))).toBe("/opt/homebrew/etc/ssh/ssh_config");
+  expect(systemConfig(v("/home/me/.ssh/config", "/etc/ssh/ssh_config"))).toBe("/etc/ssh/ssh_config");
+  expect(systemConfig("")).toBe("/etc/ssh/ssh_config"); // no ssh
 });
 
 test("blockError: one Host alias first, no patterns, Match or control characters; values required; a plain bin", () => {
@@ -69,14 +75,6 @@ test("resolved: ssh -G's answer; ssh's default keys are no configured identity",
   expect(g(["~/.ssh/deploy"], "proxyjump bastion\n")).toMatchObject({ identity: "~/.ssh/deploy", jump: "bastion" });
 });
 
-// hosts.ts and deploy.ts read XDG_CONFIG_HOME once, at import: each case in a bun of its own.
-function inBun(code: string, env: Record<string, string | undefined> = {}) {
-  const r = Bun.spawnSync(["bun", "-e", `const h = await import(${JSON.stringify(join(import.meta.dir, "hosts.ts"))}); const d = await import(${JSON.stringify(join(import.meta.dir, "deploy.ts"))});\n${code}`], {
-    env: { ...process.env, XDG_CONFIG_HOME: dir, DUCKDOCK_SSH: undefined, ...env },
-  });
-  if (r.exitCode) throw new Error(r.stderr.toString());
-  return JSON.parse(r.stdout.toString());
-}
 
 test("ssh(): duckdock's ssh_config with -F once it exists, never under DUCKDOCK_SSH; remoteBin from the block", () => {
   const cfg = join(dir, "duckdock", "ssh_config");
@@ -109,19 +107,6 @@ esac
   expect(readFileSync(calls, "utf8").trim().split("\n").every((l) => l.startsWith(`-F ${cfg} `))).toBe(true);
 });
 
-// A config dir of its own, and a stub ssh writing its argv to calls: -G answers what the -F file says (its Port and
-// ProxyJump lines) after sleeping for slow, the rest as body.
-function stub(body: string, slow = 0) {
-  const d = mkdtempSync(join(dir, "c-")), ssh = join(d, "ssh");
-  writeFileSync(ssh, `#!/bin/sh
-echo "$@" >>${d}/calls
-case "$*" in
-  *" -G "*) sleep ${slow}; cfg=$2; printf 'user me\\nhostname 10.0.0.9\\n'; grep -iE '^ *(port|proxyjump) ' "$cfg" | tr 'A-Z' 'a-z' | sed 's/^ *//' ;;
-  ${body}
-esac
-`, { mode: 0o755 });
-  return { d, env: { XDG_CONFIG_HOME: d, DUCKDOCK_SSH: ssh } };
-}
 const steps = (out: { step: string; state: string; detail?: string }[]) => out.filter((s) => s.state !== "run").map((s) => `${s.step} ${s.state} ${s.detail ?? ""}`.trim());
 
 test("check: the draft's own lines are what ssh -G reads; every step through to a missing duckdock (will deploy)", () => {

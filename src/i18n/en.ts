@@ -331,6 +331,7 @@ export const en = {
   "host.f.key": "Identity file",
   "host.f.keyPick": "Pick an identity",
   "host.f.agent": "Use ssh-agent",
+  "host.f.inAgent": "in agent",
   "host.f.agentPh": "ssh-agent (SSH_AUTH_SOCK)",
   "host.f.keyHelp": "The private key; its .pub must be in the host's authorized_keys. Empty: ssh's default keys.",
   "host.f.agentHelp": "Offers the keys loaded in ssh-agent.",

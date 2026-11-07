@@ -51,6 +51,7 @@ test("Connection: an edit made while a save is out stays a draft once that save 
   const client = {
     sshHost: async () => ({ raw: saved || A, own: true }),
     sshAliases: async () => [],
+    sshKeys: () => new Promise(() => {}),
     setSshHost: (_: string, r: string) => new Promise<void>((ok) => (land = () => ((saved = r), ok()))),
   } as never;
   let el: ReactNode;

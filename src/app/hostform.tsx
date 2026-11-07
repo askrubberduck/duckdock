@@ -2,9 +2,9 @@
 // The host form (Add host › New host, Settings › host › Connection) and CheckList, Check connection's steps. The form's
 // one value is the Host block's text (client/sshconfig.ts): a field rewrites its own line, the raw editor all of them,
 // and lines without a field (options, comments) stay where they are.
-import { Fragment, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import type { CheckStep, Step } from "../client/deploy.ts";
-import type { SshAlias } from "../serve/wire.ts";
+import type { SshAlias, SshKey } from "../serve/wire.ts";
 import { aliasOf, blockError, DEFAULT_BIN, extra, kv, validAlias } from "../client/sshconfig.ts";
 import { t } from "../i18n/index.ts";
 import { copy } from "./tauri.ts";
@@ -96,14 +96,16 @@ export const cmdOf = (raw: string) => {
 type Wrap = (id: string, title: string, body: ReactNode, head?: ReactNode) => ReactNode;
 // isNew: a Name field and names already taken refused. wrap: each group in a section of its own (the settings page);
 // without, one form (the dialog). setExpert: the Expert switch in its section's head (the dialog has it in its footer).
-export function HostForm({ raw, set, aliases, alias, readOnly, expert, setExpert, wrap }: {
-  raw: string; set: (raw: string) => void; aliases: SshAlias[]; alias?: string; readOnly?: boolean; expert: boolean; setExpert?: (on: boolean) => void; wrap?: Wrap;
+// keys: ~/.ssh's private keys for the key menu, after the known aliases' own.
+export function HostForm({ raw, set, aliases, keys: found = [], alias, readOnly, expert, setExpert, wrap }: {
+  raw: string; set: (raw: string) => void; aliases: SshAlias[]; keys?: SshKey[]; alias?: string; readOnly?: boolean; expert: boolean; setExpert?: (on: boolean) => void; wrap?: Wrap;
 }) {
   const isNew = alias === undefined, f = formOf(raw), errs = formErrors(raw, isNew ? { taken: (n) => aliases.some((a) => a.alias === n) } : { alias });
   const [touched, setTouched] = useState(() => new Set<string>());
   const touch = (...ks: string[]) => setTouched((s) => new Set([...s, ...ks]));
   const key = (k: string) => set(put(f.agent ? put(raw, "identityagent", "") : raw, "identityfile", k));
-  const keys = [...new Set([...aliases.map((a) => a.identity).filter((k): k is string => !!k), "~/.ssh/id_ed25519", "~/.ssh/id_rsa"])];
+  const inAgent = new Set(found.filter((k) => k.agent).map((k) => k.path));
+  const keys = [...new Set([...aliases.map((a) => a.identity).filter((k): k is string => !!k), ...found.map((k) => k.path)])];
 
   const fld = (id: "name" | "host" | "user" | "port", k: string, value: string, ph: string, o: { req?: boolean; help?: ReactNode } = {}) => {
     const e = touched.has(id) ? errs[id as keyof Errs] : undefined;
@@ -125,7 +127,7 @@ export function HostForm({ raw, set, aliases, alias, readOnly, expert, setExpert
         <input id="hf-key" className={`mono${f.agent ? " agent" : ""}`} value={f.agent ? "" : f.key} placeholder={f.agent ? t("host.f.agentPh") : "~/.ssh/id_ed25519"}
           readOnly={readOnly || f.agent} spellCheck={false} autoComplete="off" onChange={(e) => key(e.target.value.trim())} />
         <MenuButton label={t("host.f.keyPick")} disabled={readOnly} items={() => [
-          ...keys.map((k) => ({ label: k, checked: !f.agent && f.key === k, act: () => key(k) })), null,
+          ...keys.map((k) => ({ label: k, hint: inAgent.has(k) ? t("host.f.inAgent") : undefined, checked: !f.agent && f.key === k, act: () => key(k) })), ...(keys.length ? [null] : []),
           { label: t("host.f.agent"), checked: f.agent, act: () => set(f.agent ? put(raw, "identityagent", "") : put(put(raw, "identityfile", ""), "identityagent", AGENT)) },
         ]}><Icon name="chevronDown" size={12} /></MenuButton>
       </div>
@@ -212,15 +214,18 @@ function RawEditor({ raw, bad, readOnly, label, set }: { raw: string; bad?: numb
 }
 
 export type Checks = Partial<Record<Step, CheckStep>>;
-// A check's state; reset (an edit) or a newer check makes a running one's later steps moot.
+// A check's state; reset (an edit), a newer check or the form gone cancels a running one (signal: serve kills its ssh).
 export function useCheck() {
   const [c, setC] = useState<Checks | null>(null);
-  const run = useRef(0);
-  const reset = () => (run.current++, setC(null));
-  const start = (go: (onStep: (s: CheckStep) => void) => Promise<unknown>, fail: (e: unknown) => void) => {
-    const n = ++run.current;
+  const run = useRef(0), ac = useRef<AbortController | null>(null);
+  const stop = () => (run.current++, ac.current?.abort(), (ac.current = null));
+  useEffect(() => () => void stop(), []);
+  const reset = () => (stop(), setC(null));
+  const start = (go: (onStep: (s: CheckStep) => void, signal: AbortSignal) => Promise<unknown>, fail: (e: unknown) => void) => {
+    stop();
+    const n = run.current, a = (ac.current = new AbortController());
     setC({});
-    go((x) => n === run.current && setC((c) => c && { ...c, [x.step]: x })).catch((e) => n === run.current && (setC(null), fail(e)));
+    go((x) => n === run.current && setC((c) => c && { ...c, [x.step]: x }), a.signal).catch((e) => n === run.current && (setC(null), fail(e)));
   };
   return [c, start, reset] as const;
 }

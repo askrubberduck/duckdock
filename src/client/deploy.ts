@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { exitOf, runFile } from "../hostd/proc.ts";
 import type { HostInfo } from "../protocol.ts";
@@ -125,31 +125,34 @@ export type Step = "resolve" | "connect" | "platform" | "hostd";
 // fail: why is ssh's last stderr line, detail all of it.
 export type CheckStep = { step: Step; state: "run" | "ok" | "fail"; ms?: number; detail?: string; why?: string };
 // Check connection: the alias (raw: a draft block for it) step by step, stopping at the first failure. Resolves to ok.
-export async function check(target: { alias?: string; raw?: string }, emit: (s: CheckStep) => void) {
+// signal: its UI gone; the running step's ssh is killed and nothing more is emitted.
+export async function check(target: { alias?: string; raw?: string }, emit: (s: CheckStep) => void, signal?: AbortSignal) {
   const alias = target.raw ? aliasOf(target.raw) : target.alias ?? "";
   const go = async (config?: string) => {
     const bin = target.raw ? extra(target.raw, "bin") ?? DEFAULT_BIN : remoteBin(alias);
     let r: Resolved | null = null;
     const steps: [Step, () => Promise<string>][] = [
       ["resolve", async () => {
-        r = resolved(await sh([...ssh(config), "-G", alias], 10_000));
+        r = resolved(await sh([...ssh(config), "-G", alias], 10_000, false, signal));
         return `${r.user}@${r.hostname}:${r.port}${r.jump ? ` via ${r.jump}` : ""}`;
       }],
-      ["connect", () => sh([...ssh(config), alias, "true"], 30_000)],
+      ["connect", () => sh([...ssh(config), alias, "true"], 30_000, false, signal)],
       ["platform", async () => {
-        const u = await sh([...ssh(config), alias, "uname", "-sm"], 30_000);
+        const u = await sh([...ssh(config), alias, "uname", "-sm"], 30_000, false, signal);
         if (!TARGETS[u]) throw Object.assign(new Error(`unsupported platform "${u}"`), { detail: u });
         return u;
       }],
-      ["hostd", () => sh([...ssh(config), alias, bin, "--version"], 15_000, true)],
+      ["hostd", () => sh([...ssh(config), alias, bin, "--version"], 15_000, true, signal)],
     ];
     for (const [step, fn] of steps) {
+      if (signal?.aborted) return false;
       emit({ step, state: "run" });
       const t0 = performance.now(), ms = () => Math.round(performance.now() - t0);
       try {
         const detail = await fn();
         emit({ step, state: "ok", ms: ms(), detail });
       } catch (e) {
+        if (signal?.aborted) return false;
         emit({ step, state: "fail", ms: ms(), why: (e as Error).message, detail: (e as { detail?: string }).detail });
         return false;
       }
@@ -160,10 +163,53 @@ export async function check(target: { alias?: string; raw?: string }, emit: (s: 
 }
 // stdout; a failure throws ssh's last stderr line with the whole stderr as detail. missing: exit 127 (no such
 // command) is "", not a failure.
-async function sh(argv: string[], timeoutMs: number, missing = false) {
-  const { code, stdout, stderr } = await runFile(argv, { timeoutMs });
+async function sh(argv: string[], timeoutMs: number, missing = false, signal?: AbortSignal) {
+  const { code, stdout, stderr } = await runFile(argv, { timeoutMs, signal });
   if (code === 0) return stdout.trim();
   if (missing && code === 127) return "";
   const why = stderr.split("\n").map((l) => l.trim()).findLast(Boolean) ?? (code === null ? `no answer in ${Math.round(timeoutMs / 1000)} s` : `exit ${code}`);
   throw Object.assign(new Error(why.replace(/^ssh: /, "")), { detail: [`$ ${argv.join(" ")}`, stderr.trim()].filter(Boolean).join("\n") });
+}
+
+export type SshKey = { path: string; agent: boolean };
+// An OpenSSH private key's public half, as base64 (a .pub line's second field): the file keeps it unencrypted, after
+// the magic, cipher, kdf and kdf options, and the key count. null: no such file (PEM, damaged).
+export function opensshPublic(text: string) {
+  const b = Buffer.from(text.replace(/-----[^-]+-----/g, "").replace(/\s+/g, ""), "base64"), magic = "openssh-key-v1\0";
+  if (b.subarray(0, magic.length).toString("latin1") !== magic) return null;
+  let at = magic.length;
+  const str = () => {
+    if (at + 4 > b.length) return null;
+    const n = b.readUInt32BE(at), v = b.subarray(at + 4, at + 4 + n);
+    at += 4 + n;
+    return v.length === n ? v : null;
+  };
+  if (!str() || !str() || !str() || at + 4 > b.length) return null;
+  at += 4; // the key count
+  return str()?.toString("base64") || null;
+}
+// The key menu's private keys: ~/.ssh's files a PEM/OpenSSH private key header opens, as ~/.ssh/<name>. agent: its
+// public key is one `ssh-add -L` lists; read from its .pub, else the OpenSSH file itself, else (an unencrypted PEM)
+// `ssh-keygen -y` with an empty passphrase, which fails rather than asks. An encrypted PEM key hides its public half
+// too, but ssh-add names it by the path it was loaded from (PEM has no comment): that path in a listed key's comment.
+// ponytail: a key loaded by a relative path (`ssh-add k`) has that alone and goes unmarked.
+export async function sshKeys(): Promise<SshKey[]> {
+  const dir = join(homedir(), ".ssh");
+  // each listed key's base64 and its comment
+  const loaded = runFile(["ssh-add", "-L"], { timeoutMs: 5_000 }).then((r) => new Set(r.code === 0 ? r.stdout.split("\n").flatMap((l) => {
+    const [, key, ...comment] = l.trim().split(/\s+/);
+    return [key, comment.join(" ")];
+  }).filter(Boolean) : []), () => new Set<string>());
+  const names = await readdir(dir).catch(() => [] as string[]);
+  const keys = await Promise.all(names.sort().map(async (n) => {
+    const p = join(dir, n);
+    const s = await stat(p).catch(() => null);
+    const text = s?.isFile() && s.size <= 64 << 10 ? await readFile(p, "utf8").catch(() => "") : "";
+    if (!/^-----BEGIN [A-Z ]*PRIVATE KEY-----/.test(text)) return [];
+    const pub = (await readFile(`${p}.pub`, "utf8").catch(() => "")).split(/\s+/)[1] || opensshPublic(text)
+      || (await runFile(["ssh-keygen", "-y", "-P", "", "-f", p], { timeoutMs: 5_000 }).then((r) => (r.code === 0 ? r.stdout.split(/\s+/)[1] : ""), () => ""));
+    const l = await loaded;
+    return [{ path: `~/.ssh/${n}`, agent: (!!pub && l.has(pub)) || l.has(p) || l.has(`~/.ssh/${n}`) }];
+  }));
+  return keys.flat();
 }
