@@ -328,7 +328,7 @@ test("merge and release by rule: Accept on a pr row's sha, Settle an escaped one
 });
 
 // A project's Watch and Decide pickers: Off, TypeSafe with the host's model, the loadout's claude models (none: the aliases);
-// a pick is the local setting (settings.setLocal), Off clears it.
+// a pick is the local setting (settings.setLocal), Off clears it; the host's model read again with each poll.
 test("Watch and Decide pickers write factory.<k>.model to the local settings", async () => {
   const mock = createMockClient();
   state.hosts = mock.hosts();
@@ -350,5 +350,10 @@ test("Watch and Decide pickers write factory.<k>.model to the local settings", a
     ["settings.setLocal", { project: "p1", patch: { factory: { watch: { model: "claude:haiku" } } } }],
     ["settings.setLocal", { project: "p1", patch: { factory: { decide: { model: "off" } } } }]]);
   expect([watch().props.value, decide().props.value]).toEqual(["claude:haiku", ""]);
+  // the host's TypeSafe model changed in Settings › Agents: the next poll (here an act's) shows it
+  await mock.call("local", "settings.setHost", { patch: { typesafe: { model: "jev-10" } } });
+  await act(async () => watch().props.onChange("typesafe"));
+  await m.settle();
+  expect(watch().props.options[1]).toEqual({ value: "typesafe", label: "TypeSafe (jev-10)" });
   m.done();
 });
