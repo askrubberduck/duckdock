@@ -206,13 +206,12 @@ function App({ client }: { client: Client }) {
   const alsoOf = (f: Focus) => (f === "main" && side !== "chats" ? side : undefined);
   const [pop, setPopState] = useState<Pop | null>(null);
   const popRef = useRef(pop);
-  // What a popup opened now nests under: a menu whose row ran (closed then), or the popup a choice's pick went back to.
-  // Opened at once or once its load is in, the popup takes it as its up; the next popup opened, or the next key, forgets it.
+  // A popup opened while a menu's row runs (the menu closed then) or a choice's pick runs (the choice still open)
+  // remembers that menu or choice as its up. One opened after a load takes its up when the load starts (showTicket).
   const opener = useRef<Pop | null>(null);
   const setPop = (p: Pop | null | ((m: Pop | null) => Pop | null)) => {
     const o = opener.current, prev = popRef.current, x = typeof p === "function" ? p(prev) : p;
     const nest = !!x && !!o && !x.up && x !== o && (!prev || (prev === o && typeof p !== "function")); // not an edit of the one open
-    if (x && (nest || typeof p !== "function")) opener.current = null;
     setPopState((popRef.current = nest ? { ...x!, up: o! } : x));
   };
   const [filter, setFilter] = useState<{ side: "ws"; q: string; typing: boolean } | null>(null);
@@ -1791,7 +1790,8 @@ function App({ client }: { client: Client }) {
       if (l.length) return approveAt(l[0]);
       const qw = waitingAfter(state.selected).find((x) => pendingQuestion(x.key)); // a question is answered in its chat
       if (qw) return pickChat(qw.key), focusOn("composer");
-      return id === "!" ? compose("!") : notify(t("tui.ap.none"));
+      // M-! in an empty composer too: shell mode
+      return id === "!" || (id === "meta+!" && focusRef.current === "composer" && !inputRef.current?.plainText) ? compose("!") : notify(t("tui.ap.none"));
     },
     fold: () => ((f) => (f ? toggleFold(f.path) : false))(files?.find((x) => x.path === filePathRef.current) ?? files?.[order[0]!]),
     tree: () => setAsTree((x) => !x),
@@ -1903,11 +1903,12 @@ function App({ client }: { client: Client }) {
   const factoryLists = () => Promise.all(connectedHosts().map((h) => call(h, "factory.list", {}).then((r) => ({ h, r }), () => null))).then((ls) => ls.filter((x) => x !== null));
   type Line = { host: string; project: string };
   const roundsOf = (lists: Lists, k: string) => roundsFor(lists, k, (h, p) => call(h, "factory.reviews", p));
-  async function showTicket(k: string, origin?: string, start?: () => unknown, line?: Line) {
-    const up = popRef.current ?? undefined;
+  // Under the popup open now, or the menu whose row asked for it (closed by now); again: in its own place (keep).
+  async function showTicket(k: string, origin?: string, start?: () => unknown, line?: Line, keep?: { up?: Pop }) {
+    const was = popRef.current, up = keep ? keep.up : was ?? opener.current ?? undefined;
     const [v, lists] = await Promise.all([tickets.view(k, origin), factoryLists()]);
     const reviews = await roundsOf(lists, k);
-    if (popRef.current !== (up ?? null)) return; // another popup since
+    if (popRef.current !== was) return; // another popup since
     setPop(lanePop(k, origin, start, up, v, lists, Date.now(), line, reviews));
   }
   // f on a ticket: the readiness card (factory.ready), the app's as markdown; p puts the ready ones on the line by key
@@ -1953,7 +1954,7 @@ function App({ client }: { client: Client }) {
   function lanePop(k: string, origin: string | undefined, start: (() => unknown) | undefined, up: Pop | undefined, v: TicketView, lists: Lists, at: number, line?: Line, reviews: FactoryReview[] = []): Pop {
     const c = workCards(state.hosts, state.prs, state.tickets).find((x) => x.key === k) ?? { key: k, workspaces: [], prs: [] };
     const f = itemOf(lists, k);
-    const i = f?.i, host = f?.h ?? "", again = () => showTicket(k, origin, start, line);
+    const i = f?.i, host = f?.h ?? "", again = () => showTicket(k, origin, start, line, { up });
     const toLineKey = line && readLabs().includes("factory") && (!i || OFF_LINE.includes(i.state)) ? () => run(toLine(line, k)) : undefined; // off the line: free to go on
     const lane: LaneData = { v, c, i, log: f?.log ?? [], reviews, kids: (key) => lists.flatMap((x) => x.r.items).find((y) => y.key === key),
       cost: "costUsd" in c && c.costUsd !== undefined ? c.costUsd : i?.costUsd };
@@ -1977,8 +1978,9 @@ function App({ client }: { client: Client }) {
       m: () => ask(t("tui.commentOn", { key: tk }), "", (x) => (x.trim() ? tickets.comment(tk, x, origin).then(() => (notify(`✓ ${t("ticket.commented", { key: tk })}`), void setTimeout(again))) : Promise.resolve())),
       // every status the tracker offers, as a menu: type to filter, enter moves
       v: async () => {
-        const sts = (await tickets.statuses(tk, origin)).filter((x) => x.name !== v.ticket.state);
-        setPop({ k: "menu", kind: "statuses", q: "", idx: 0, title: t("tui.moveTitle", { key: tk }),
+        const page = popRef.current ?? undefined, sts = (await tickets.statuses(tk, origin)).filter((x) => x.name !== v.ticket.state);
+        if (popRef.current !== (page ?? null)) return;
+        setPop({ k: "menu", kind: "statuses", up: page, q: "", idx: 0, title: t("tui.moveTitle", { key: tk }),
           rows: sts.map((x) => ({ left: x.name, right: t(`ticket.cat.${x.category}`), run: () => run(tickets.moveTo(tk, x.id, origin).then((r) => (notify(`✓ ${t("ticket.moved", { key: tk, state: r.state })}`), again()))) })) });
       },
       // $VISUAL on a host (the item's, else the line's, else the first connected) on the ticket as one file
@@ -2043,11 +2045,18 @@ function App({ client }: { client: Client }) {
   function letter(pop: Extract<Pop, { k: "choose" }>, c: string) {
     const pick = pop.opts[latin(c)];
     if (pick && Date.now() - pop.at < CONFIRM_DELAY) return;
-    setPop(pop.up ?? null); // a pick or a no: back to the popup it came from; one the pick opens takes this one's place
-    if (pick && pop.up) opener.current = pop.up;
-    if (!pick && pop.by && latin(c) !== "n" && /^[\p{L}\p{N}]/u.test(c)) compose(pop.by + c);
-    const r = pick?.();
-    if (r instanceof Promise) run(r);
+    if (!pick) {
+      setPop(pop.up ?? null); // no: back
+      if (pop.by && latin(c) !== "n" && /^[\p{L}\p{N}]/u.test(c)) compose(pop.by + c);
+      return;
+    }
+    // A popup the pick opens nests under this one; else, once the pick is done, back to the one this came from.
+    opener.current = pop;
+    let r: unknown;
+    try { r = pick(); } finally { opener.current = null; }
+    const back = () => void (popRef.current === pop && setPop(pop.up ?? null));
+    if (r instanceof Promise) run(r.finally(back));
+    else back();
   }
   // esc: back to the popup this one came from; esc esc (ESC_AGAIN), or esc on the first, closes them all.
   function popBack(p: Pop) {
@@ -2079,7 +2088,7 @@ function App({ client }: { client: Client }) {
       } else if (id === "return") {
         if (!it?.keep) setPop(pop.back ?? null);
         opener.current = pop;
-        it?.run?.();
+        try { it?.run?.(); } finally { opener.current = null; }
       } else if (id === "backspace") setPop((m) => m?.k === "menu" ? { ...m, q: m.q.slice(0, -1), idx: 0, sel: undefined } : m);
       // Functional: keys typed in one burst arrive before the next render.
       else if (k.sequence.length === 1 && k.sequence >= " " && !k.ctrl && !k.meta) setPop((m) => m?.k === "menu" ? { ...m, q: m.q + k.sequence, idx: 0, sel: undefined } : m);
@@ -2144,7 +2153,6 @@ function App({ client }: { client: Client }) {
 
   function handle(id: string, k: KeyEvent): boolean {
     const c = printable(k), focus = focusRef.current;
-    opener.current = null; // a row's or a pick's load still out: what it opens then has no up
     if (id !== "escape") mode.current.escAt = 0; // esc esc: two in a row, nothing between
     // "Other…" is modal: its field takes every key (no verb, no draft) but esc (back to the options), ^v and quitting.
     if (questing && qRef.current.other && !popRef.current) {

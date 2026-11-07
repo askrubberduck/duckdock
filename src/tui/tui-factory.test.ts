@@ -212,8 +212,11 @@ test.skipIf(!Bun.which("tmux"))("a ticket's f: the readiness card; p puts it on 
   await keys("f");
   await until("its card, blockers waited for", (s) => s.includes("⧗ Blockers closed — waits for ENG-142") && !s.includes("Fix in the ticket") && s.includes("p put on the line")
     && s.includes("✓ Ticket read from the tracker — linear") && s.includes("✓ Line set up"));
-  await keys("Escape"); // f picked: the ticket's popups closed, the card alone
-  await until("the card closed", (s) => !s.includes("Blockers closed"));
+  await keys("Escape"); // the card nests under the ticket's page
+  await until("the page again", (s) => !s.includes("Blockers closed") && s.includes("ENG-151 · Todo"));
+  await Bun.sleep(1100); // not an esc esc
+  await keys("Escape", "Escape"); // esc esc: all closed
+  await until("all closed", (s) => !s.includes("ENG-151 · Todo") && !s.includes("ENG-151 Rate-limit"));
   await keys("T");
   await until("the tickets list", (s) => s.includes("ENG-142 Fix the login redirect loop"));
   await keys("Right");
@@ -250,6 +253,7 @@ test.skipIf(!Bun.which("tmux"))("/factory: a merged item's escaped defect, its r
   await until("typed", (s) => s.includes("logins loop again"));
   await Bun.sleep(700); // as a choice's: a key right after it opened is ignored
   await keys("Enter");
-  await until("saved, back to the line", (s) => !s.includes("ENG-158: What escaped") && s.includes("palette › Factory"));
+  await until("saved, back to its item", (s) => !s.includes("ENG-158: What escaped") && s.includes("e Escaped defect"));
+  await keys("Escape"); // the line
   await until("escaped", (s) => /ENG-158#2\s+\S+ .*escaped/.test(s));
 }, 30_000);

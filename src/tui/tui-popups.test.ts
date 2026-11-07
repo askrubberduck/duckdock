@@ -4,11 +4,16 @@ import { tuiHarness } from "./tui-harness.ts";
 const { tmux, until, keys, fresh, launch } = tuiHarness();
 
 // Kitty's keyboard protocol (alternate keys on) sends alt+shift+1 as codepoint 1 with ! as its shifted key: M-!,
-// the approvals', never M-1, chat tab 1.
-test.skipIf(!Bun.which("tmux"))("kitty's M-! answers the approval waiting elsewhere, not chat tab 1", async () => {
+// never M-1 (chat tab 1): the approval waiting elsewhere, and with none waiting shell mode.
+test.skipIf(!Bun.which("tmux"))("kitty's M-! answers the approval waiting elsewhere, then is shell mode; never chat tab 1", async () => {
   await fresh();
   tmux("send-keys", "-t", "tui", "-l", "\x1b[49:33;4u");
   await until("the approval on the notice line", (s) => s.includes("enter open chat") && s.includes("esc back"));
+  await Bun.sleep(450); // CONFIRM_DELAY
+  await keys("y");
+  await until("answered, none waiting", (s) => !s.includes("enter open chat") && !s.includes("M-! answers it"));
+  tmux("send-keys", "-t", "tui", "-l", "\x1b[49:33;4u"); // none waiting, the composer empty: shell mode
+  await until("shell mode", (s) => s.includes("command (enter to run)"));
 }, 30_000);
 
 // The ticket page loads (tickets.view, factory.list) after its row in ? ran and closed the keys' list: it still opens
@@ -31,7 +36,12 @@ test.skipIf(!Bun.which("tmux"))("a popup opened after its load keeps its parent;
   await until("the page again", (s) => s.includes("ENG-142 · In Progress"));
   await Bun.sleep(450); // CONFIRM_DELAY
   await keys("m");
-  await until("the comment prompt, under the keys", (s) => s.includes("Comment on ENG-142") && s.includes("keys · workspaces ›"));
+  await until("the comment prompt, under the page", (s) => s.includes("Comment on ENG-142") && s.includes("keys · workspaces › ENG-142 ›"));
+  await keys("Escape");
+  await until("the page, the prompt canceled", (s) => s.includes("ENG-142 · In Progress") && !s.includes("Comment on ENG-142"));
+  await Bun.sleep(1100); // not an esc esc
+  await keys("m");
+  await until("the comment prompt again", (s) => s.includes("Comment on ENG-142"));
   await keys("on it", "Enter");
   await until("the page again, under the keys", (s) => s.includes("Commented on ENG-142") && s.includes("keys · workspaces › ENG-142"));
   await keys("Escape");
