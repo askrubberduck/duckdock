@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { type AdapterImage, IMAGE_MIMES, type ImageMime, type ImageRef, MAX_IMAGE_BYTES, MAX_IMAGES } from "../protocol.ts";
+import { type AdapterImage, IMAGE_MIMES, type ImageInput, type ImageMime, type ImageRef, MAX_IMAGE_BYTES, MAX_IMAGES } from "../protocol.ts";
 
 const EXT: Record<ImageMime, string> = { "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp" };
 const MAGIC: Record<ImageMime, (b: Buffer) => boolean> = {
@@ -16,19 +16,17 @@ export const sniff = (b: Buffer) => IMAGE_MIMES.find((m) => MAGIC[m](b));
 const B64 = /^[A-Za-z0-9+/]*={0,2}$/;
 
 // Decoded and checked, before anything is stored; throws naming the first bad one (1-based).
-export function checkImages(v: unknown): { mime: ImageMime; buf: Buffer }[] {
+export function checkImages(v: ImageInput[] | undefined): { mime: ImageMime; buf: Buffer }[] {
   if (v === undefined) return [];
-  if (!Array.isArray(v)) throw new Error("images must be an array");
   if (v.length > MAX_IMAGES) throw new Error(`at most ${MAX_IMAGES} images per message, got ${v.length}`);
   return v.map((x, i) => {
     const n = i + 1;
-    if (!IMAGE_MIMES.includes(x?.mime)) throw new Error(`image ${n}: mime must be one of ${IMAGE_MIMES.join(", ")}`);
-    if (typeof x.data !== "string" || x.data.length % 4 || !B64.test(x.data)) throw new Error(`image ${n}: data must be base64`);
+    if (x.data.length % 4 || !B64.test(x.data)) throw new Error(`image ${n}: data must be base64`);
     if (x.data.length / 4 * 3 > MAX_IMAGE_BYTES + 2) throw new Error(`image ${n} is over ${MAX_IMAGE_BYTES >> 20} MB`);
     const buf = Buffer.from(x.data, "base64");
     if (!buf.length || buf.length > MAX_IMAGE_BYTES) throw new Error(`image ${n} is empty or over ${MAX_IMAGE_BYTES >> 20} MB`);
-    if (!MAGIC[x.mime as ImageMime](buf)) throw new Error(`image ${n} is not a ${x.mime}`);
-    return { mime: x.mime as ImageMime, buf };
+    if (!MAGIC[x.mime](buf)) throw new Error(`image ${n} is not a ${x.mime}`);
+    return { mime: x.mime, buf };
   });
 }
 

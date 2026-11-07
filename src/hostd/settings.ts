@@ -5,7 +5,8 @@ import { dirname, isAbsolute, join, sep } from "node:path";
 import { AGENT_EXE, AGENT_HOME, AGENTS, TRACKER_SECRETS, type AgentKind, type EffectiveSettings, type HostSettings, type Notifications, type Params, type Project, type ProjectSettings, type Result, type SettingsSource, type SettingsView, type SyncedTrackers, type Trust, type TrustMode, type Style } from "../protocol.ts";
 import type { Db, ProjectRow } from "./db.ts";
 import { cleanOrigin } from "./git.ts";
-import { BRANCH_PREFIX, BRANCH_PREFIX_RULE, hostSettings, parse, projectSettings, sessionOpts, syncedTrackers } from "../settings-schema.ts";
+import { sessionOpts } from "../params-schema.ts";
+import { BRANCH_PREFIX, BRANCH_PREFIX_RULE, hostSettings, parse, projectSettings, syncedTrackers } from "../settings-schema.ts";
 import { runFile, which } from "./proc.ts";
 import { redact, redactStored, secretLines } from "./redact.ts";
 import type { Trackers } from "../tickets.ts";
@@ -235,7 +236,6 @@ export function secretStore(home: string) {
   };
   return {
     set(p: Params<"secret.set">) {
-      if (typeof p.value !== "string") throw new Error("value must be a string");
       write({ ...read(), [name(p.name)]: { value: p.value, updatedAt: Date.now() } });
       return {};
     },
@@ -431,7 +431,6 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     },
     setTrust(p: Params<"project.setTrust">) {
       const row = project(p.project);
-      if (p.mode !== "trusted" && p.mode !== "ask" && p.mode !== "unsafe") throw new Error(`mode must be "trusted", "ask" or "unsafe"`);
       if (p.mode === "ask") db.deleteSettings(`mode:${row.id}`);
       else db.setSettings(`mode:${row.id}`, { mode: p.mode });
       colors.delete(row.id); // notified below either way

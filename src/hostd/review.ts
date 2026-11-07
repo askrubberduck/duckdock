@@ -161,14 +161,11 @@ export function createReview(db: Db, sessions: Sessions, settings: Settings) {
       if (!v0 || !r0 || r0.reviewer !== id) throw new Error("factory_verdict: this chat reviews no round now");
       const redact = (x: string) => settings.redact(x, sessions.secrets(id));
       const criteria = checkCriteria(r0.criteria.map(({ id, text }) => ({ id, text })), p, redact);
-      if (p.findings !== undefined && !Array.isArray(p.findings)) throw new Error("factory_verdict: findings must be a list");
-      const fs = (p.findings ?? []) as unknown[];
+      const fs = p.findings ?? [];
       if (fs.length > MAX_FINDINGS) throw new Error(`factory_verdict: at most ${MAX_FINDINGS} findings`);
-      const findings: ChatReviewFinding[] = fs.map((x, n) => {
-        const o = x as Record<string, unknown>;
-        if (!o || typeof o.file !== "string" || !pathOk(o.file) || !Number.isInteger(o.line) || (o.line as number) < 1 || typeof o.text !== "string" || !o.text.trim())
-          throw new Error("factory_verdict: each finding is { file (a repo path), line (from 1), text }");
-        return { id: `r${r0.round}f${n + 1}`, file: redact(o.file), line: o.line as number, text: redact(o.text.trim()).slice(0, MAX_FINDING), state: "open" };
+      const findings: ChatReviewFinding[] = fs.map((o, n) => {
+        if (!pathOk(o.file) || !o.text.trim()) throw new Error("factory_verdict: each finding is { file (a repo path), line (from 1), text }");
+        return { id: `r${r0.round}f${n + 1}`, file: redact(o.file), line: o.line, text: redact(o.text.trim()).slice(0, MAX_FINDING), state: "open" };
       });
       const st = await sessions.workspaceStatus({ id: v0.workspace });
       const v = get(of), r = running(v); // as stored now: a new round or a removal may have come meanwhile
@@ -194,7 +191,7 @@ export function createReview(db: Db, sessions: Sessions, settings: Settings) {
       const f = v?.rounds.flatMap((r) => r.findings).find((x) => x.id === p.finding);
       if (!v || !f) throw new Error(`no finding ${p.finding} in session ${p.session}'s review`);
       if (f.state !== "open") throw new Error(`finding ${p.finding} is ${f.state}`);
-      const reason = typeof p.reason === "string" ? p.reason.trim() : "";
+      const reason = p.reason.trim();
       if (!reason) throw new Error("a dismissal needs a reason");
       if (reason.length > MAX_REASON) throw new Error(`reason is too long (at most ${MAX_REASON} characters)`);
       Object.assign(f, { state: "dismissed", reason: settings.redact(reason, sessions.secrets(p.session)) });

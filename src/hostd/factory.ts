@@ -18,7 +18,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { AGENTS, factoryOf, TYPESAFE_MODEL, DECIDE_QUESTIONS, DECIDE_VERDICTS, FACTORY_DECIDE, type DecideQuestion, FACTORY_DEFAULTS as DEFAULTS, FACTORY_JUDGMENTS, FACTORY_KINDS, FACTORY_PROTECTED, FACTORY_REVISE, FACTORY_ROUTE, FACTORY_WATCH, MAX_ASK, MAX_ASKS, MAX_FACTORY_RESULT, MAX_LESSON, MAX_LESSONS, type AgentKind, type FactoryLesson, type FactoryAcceptor, type FactoryKindSettings, type FactoryRoute, type FactoryAdmission, type FactoryDecision, type FactoryReady, type FactoryReadyRow, READY_BLOCKS, type FactoryRole, type FactoryKind, type FactoryMerge, type FactoryRelease, type FactoryCriterion, type FactoryItem, type FactoryMetrics, type FactorySubject, type FactoryVerdict, type FactorySettings, type FactoryState, type Params, type Result, type Session, type SessionEvent, type FactoryWatchEval, type TicketDraft, FACTORY_WRITE_OPS, type FactoryWrite, type FactoryWriteOp, type FactoryWritePart, type TrackerArgs, type TrackerOp, type FactoryReview, type ViewState, MAX_ASK_OPTIONS, type AskOption } from "../protocol.ts";
+import { factoryOf, TYPESAFE_MODEL, DECIDE_QUESTIONS, DECIDE_VERDICTS, FACTORY_DECIDE, type DecideQuestion, FACTORY_DEFAULTS as DEFAULTS, FACTORY_JUDGMENTS, FACTORY_KINDS, FACTORY_PROTECTED, FACTORY_REVISE, FACTORY_ROUTE, FACTORY_WATCH, MAX_ASKS, MAX_FACTORY_RESULT, MAX_LESSON, MAX_LESSONS, type AgentKind, type FactoryLesson, type FactoryAcceptor, type FactoryKindSettings, type FactoryRoute, type FactoryAdmission, type FactoryDecision, type FactoryReady, type FactoryReadyRow, READY_BLOCKS, type FactoryRole, type FactoryKind, type FactoryMerge, type FactoryRelease, type FactoryCriterion, type FactoryItem, type FactoryMetrics, type FactorySubject, type FactoryVerdict, type FactorySettings, type FactoryState, type Params, type Result, type Session, type SessionEvent, type FactoryWatchEval, type TicketDraft, FACTORY_WRITE_OPS, type FactoryWrite, type FactoryWriteOp, type FactoryWritePart, type TrackerArgs, type TrackerOp, type FactoryReview, type ViewState, type AskOption } from "../protocol.ts";
+import { KEY } from "../params-schema.ts";
 import { wilson } from "../stats.ts";
 import { acceptanceOf, blockerCleared, draftOf, drafts, kindOfBody, readyRowOf, type Ticket, type TicketList, type TicketView } from "../tickets.ts";
 import { type Db, titleOf } from "./db.ts";
@@ -62,7 +63,6 @@ const LIMIT = /^\d+ turns$|^over \$|turns without a file change$/; // overOf's r
 const REVIEWS_MS = 60_000; // factory.reviews asks GitHub at most once a minute per PR
 export const canMove = (from: FactoryState, to: FactoryState) => MOVES[from].includes(to);
 
-const KEY = /^[A-Za-z][A-Za-z0-9]+-\d+$/;
 const VERSION = /^v?\d+(\.\d+)+([\w.+-]*)$/; // a release's tag; at most 100 characters
 const FP = /^FP-\d+$/; // a proposal's own key, till its ticket names it
 const PROPOSALS = 3; // a run's at most
@@ -200,22 +200,18 @@ const specOf = (kind: string | null | undefined, own: string[]) => createHash("s
 const descOf = (v: Pick<TicketView, "ticket" | "body">) => createHash("sha256").update(JSON.stringify([v.ticket.title, v.body])).digest("hex").slice(0, 16);
 // A factory_verdict's criteria checked against those asked (want), in their order: each once, evidence on a pass,
 // redacted (stored as the chat's events are: shown, indexed and sent out). Its notes too. Errors go back to the tool.
-export function checkCriteria(want: { id: string; text: string }[], p: { criteria: unknown; notes?: unknown }, redact: (s: string) => string): FactoryCriterion[] {
-  if (!Array.isArray(p.criteria)) throw new Error("factory_verdict: criteria must be a list");
+export function checkCriteria(want: { id: string; text: string }[], p: Pick<Params<"factory.verdict">, "criteria">, redact: (s: string) => string): FactoryCriterion[] {
   const seen = new Map<string, FactoryCriterion>();
-  for (const x of p.criteria as unknown[]) {
-    const o = x as Record<string, unknown>;
-    if (!o || typeof o !== "object" || typeof o.id !== "string" || typeof o.pass !== "boolean") throw new Error("factory_verdict: each criterion is { id, pass, evidence }");
+  for (const o of p.criteria) {
     const w = want.find((y) => y.id === o.id);
     if (!w) throw new Error(`factory_verdict: no criterion ${o.id}`);
     if (seen.has(o.id)) throw new Error(`factory_verdict: criterion ${o.id} given twice`);
-    const evidence = typeof o.evidence === "string" ? redact(o.evidence.trim()) : "";
+    const evidence = o.evidence ? redact(o.evidence.trim()) : "";
     if (o.pass && !evidence) throw new Error(`factory_verdict: criterion ${o.id} passes without evidence`);
     seen.set(o.id, { id: o.id, text: w.text, pass: o.pass, evidence });
   }
   const missing = want.filter((y) => !seen.has(y.id)).map((y) => y.id);
   if (missing.length) throw new Error(`factory_verdict: missing criteria ${missing.join(", ")}`);
-  if (p.notes !== undefined && typeof p.notes !== "string") throw new Error("factory_verdict: notes must be a string");
   return want.map((y) => seen.get(y.id)!);
 }
 const gist = (s: string) => (s = s.replace(/\s+/g, " ").trim()).length > 300 ? `${s.slice(0, 299)}…` : s; // a log row's share of a text
@@ -2504,10 +2500,9 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
   const norm = (s: string) => s.trim().replace(/\s+/g, " ");
   // A new item's blockers (protocol.ts factory.enqueue): ticket keys, each on the line or a ticket of the mapped tracker
   // (a tracker failure refuses: it cannot be told apart). The cycle is cycleOf's, after the awaits.
-  async function blockersOf(project: string, key: string, v: unknown): Promise<string[]> {
+  async function blockersOf(project: string, key: string, v: string[] | undefined): Promise<string[]> {
     if (v === undefined) return [];
-    if (!Array.isArray(v) || v.length > 30 || v.some((x) => typeof x !== "string" || !KEY.test(x))) throw new Error("blockedBy must be up to 30 ticket keys");
-    const ks = [...new Set((v as string[]).map((x) => x.toUpperCase()))];
+    const ks = [...new Set(v.map((x) => x.toUpperCase()))];
     if (ks.includes(key)) throw new Error(`${key} cannot wait for itself`);
     for (const k of ks) {
       const b = get(project, k);
@@ -2572,7 +2567,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
   // put into a prompt as the human's.
   // An answer to a question asked of the human; sent as a role's is, once the builder's turn is over.
   function answerBy(p: { project: string; key: string; text: unknown }, by: string): FactoryItem {
-    const r = must(p.project, typeof p.key === "string" ? p.key.toUpperCase() : "");
+    const r = must(p.project, p.key.toUpperCase());
     if (typeof p.text !== "string" || !p.text.trim()) throw new Error("text must be a non-empty string");
     if (r.state !== "working" || !r.asking || JSON.parse(r.asking).to !== "human" || r.answer != null) throw new Error(`${r.key} asks the human nothing now`);
     set(r, { answer: p.text.trim(), ...(by !== "the human" && { asking: JSON.stringify({ ...JSON.parse(r.asking), by }) }) });
@@ -2583,7 +2578,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
   // inspections from the next round on, by its text; a kind's two fixed criteria never (6b), whoever says so. revise: a
   // product's revision of its verdict on that criterion (no dispute open): keep puts a dropped one back.
   function disputeBy(p: { project: string; key: string; verdict: unknown; note?: unknown }, by: string, revise?: { criterion: string; text: string }): FactoryItem {
-    const r = must(p.project, typeof p.key === "string" ? p.key.toUpperCase() : "");
+    const r = must(p.project, p.key.toUpperCase());
     if (p.note !== undefined && typeof p.note !== "string") throw new Error("note must be a string");
     if (p.verdict !== "keep" && p.verdict !== "drop") throw new Error(`verdict must be "keep" or "drop"`);
     const d = r.state !== "working" ? null : revise ? (r.dispute ? null : { ...revise, why: "", evidence: "", ts: Date.now(), product: true }) : r.dispute ? JSON.parse(r.dispute) : null;
@@ -2605,13 +2600,12 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
   // first, queued: the human's go; this one deferred after it). kind: the human's, set with the verdict. revising: a
   // product's revision (reviseOf): a go of a dropped item, a kill of a queued one.
   async function gateBy(p: Params<"factory.gate">, by: string, revising = false): Promise<FactoryItem> {
-    if ((p.kind !== undefined || p.blockedBy !== undefined) && !FP.test(typeof p.key === "string" ? p.key.toUpperCase() : "")) throw new Error(`${p.key}'s kind and blockers are its ticket's (its Kind line and blocked-by links): edit the ticket`);
+    if ((p.kind !== undefined || p.blockedBy !== undefined) && !FP.test(p.key.toUpperCase())) throw new Error(`${p.key}'s kind and blockers are its ticket's (its Kind line and blocked-by links): edit the ticket`);
     if (p.blockedBy !== undefined && p.verdict !== "go") throw new Error(`blockedBy goes with go, not ${p.verdict}`);
-    const blockers = await blockersOf(p.project, typeof p.key === "string" ? p.key.toUpperCase() : "", p.blockedBy);
-    const r = must(p.project, typeof p.key === "string" ? p.key.toUpperCase() : "");
+    const blockers = await blockersOf(p.project, p.key.toUpperCase(), p.blockedBy);
+    const r = must(p.project, p.key.toUpperCase());
     if (r.writes && (p.kind !== undefined || p.blockedBy !== undefined || p.verdict === "research")) throw new Error(`${r.key} is a batch of tracker writes, applied on go and never run: no kind, blockers or research`);
     if (p.rows !== undefined && (!r.writes || p.verdict !== "go")) throw new Error("rows go with go on a batch of tracker writes");
-    if (p.note !== undefined && typeof p.note !== "string") throw new Error("note must be a string");
     const note = p.note?.trim() || null, agent = by !== "the human", said = note && (agent ? gist(note) : note);
     if (r.state !== "proposed" && r.state !== "deferred" && !(revising && r.state === (p.verdict === "go" ? "dropped" : "queued"))) throw new Error(`${r.key} is ${r.state}; only a proposed or deferred item is at the gate`);
     const kind = p.kind === undefined ? null : kindOf(r.project, p.kind);
@@ -2703,11 +2697,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       const proj = db.project(p.project);
       if (!proj) throw new Error(`no project ${p.project}`);
       if (!proj.git) throw new Error(`project ${proj.name} is not a git repo`);
-      if (typeof p.key !== "string" || !KEY.test(p.key)) throw new Error("key must be a ticket key, like ENG-123");
       if (!config(proj.id)) throw new Error(`project ${proj.name} has no factory settings ([factory] in its settings)`);
-      if (p.acceptor !== undefined && p.acceptor !== "human") throw new Error(`acceptor can only be "human" (an item's acceptor is only lowered)`);
-      if (p.agent !== undefined && !AGENTS.includes(p.agent)) throw new Error(`agent must be one of ${AGENTS.join(", ")}`);
-      if (p.model !== undefined && (typeof p.model !== "string" || !p.model.trim() || p.model.length > 200)) throw new Error("model must be 1 to 200 characters");
       const pick = p.agent ?? (p.model !== undefined ? config(proj.id)!.agent ?? "claude" : null); // the human's builder: over the kind's and the router's
       const key = p.key.toUpperCase();
       const v = await readTicket(proj.id, key);
@@ -2718,7 +2708,6 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     async ready(p: Params<"factory.ready">): Promise<FactoryReady> {
       const proj = db.project(p.project);
       if (!proj) throw new Error(`no project ${p.project}`);
-      if (typeof p.key !== "string" || !KEY.test(p.key)) throw new Error("key must be a ticket key, like ENG-123");
       const conf = proj.git ? config(proj.id) : null, c = conf ?? { ...DEFAULTS } as NonNullable<typeof conf>;
       const no = !proj.git ? `project ${proj.name} is not a git repo` : !conf ? `project ${proj.name} has no factory settings ([factory] in its settings)` : "";
       const read = (k: string) => ticketOf(proj.id, k).then((v) => v ?? Promise.reject(new Error(`${k} is no ticket of this repo's mapped tracker here (is the repo mapped, and in relay a duckdock client connected?)`)))
@@ -2776,10 +2765,9 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     lessons: (p: Params<"factory.lessons">): FactoryLesson[] => (raw.query("SELECT * FROM factory_lessons WHERE project = ? ORDER BY id DESC").all(p.project) as Row[]).map(lessonOf),
     // The human's verdict on a lesson: approve a proposed one (text: the human's edit), reject it, retire an active one.
     lesson(p: Params<"factory.lesson">): FactoryLesson {
-      const l = typeof p.id === "number" ? raw.query("SELECT * FROM factory_lessons WHERE id = ? AND project = ?").get(p.id, p.project) as Row | null : null;
+      const l = raw.query("SELECT * FROM factory_lessons WHERE id = ? AND project = ?").get(p.id, p.project) as Row | null;
       if (!l) throw new Error(`no lesson ${String(p.id).slice(0, 20)} in project ${p.project}`);
-      if (p.text !== undefined && (p.verdict !== "approve" || typeof p.text !== "string" || !p.text.trim() || p.text.trim().length > MAX_LESSON)) throw new Error(`text goes with approve: 1 to ${MAX_LESSON} characters`);
-      if (p.verdict !== "approve" && p.verdict !== "reject" && p.verdict !== "retire") throw new Error(`verdict must be "approve", "reject" or "retire"`);
+      if (p.text !== undefined && (p.verdict !== "approve" || !p.text.trim() || p.text.trim().length > MAX_LESSON)) throw new Error(`text goes with approve: 1 to ${MAX_LESSON} characters`);
       if (l.state !== (p.verdict === "retire" ? "active" : "proposed")) throw new Error(`L${l.id} is ${l.state}; only a proposed lesson is approved or rejected, an active one retired`);
       const text = p.text?.trim();
       raw.transaction(() => {
@@ -2796,8 +2784,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       return {};
     },
     async resolve(p: Params<"factory.resolve">): Promise<FactoryItem> {
-      const r = must(p.project, typeof p.key === "string" ? p.key.toUpperCase() : "");
-      if (p.to !== "queued" && p.to !== "dropped" && p.to !== "pr") throw new Error(`to must be "queued", "dropped" or "pr"`);
+      const r = must(p.project, p.key.toUpperCase());
       const k = `${r.project}/${r.key}`, going = toPr.get(k);
       if (going) {
         if (p.to === "pr") return going;
@@ -2830,11 +2817,10 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       if (p.to === "queued") setTimeout(tick);
       return view(r);
     },
-    reviews: (p: Params<"factory.reviews">): Promise<FactoryReview[]> => reviewsOf(p.project, typeof p.key === "string" ? p.key.toUpperCase() : ""),
+    reviews: (p: Params<"factory.reviews">): Promise<FactoryReview[]> => reviewsOf(p.project, p.key.toUpperCase()),
     // The key's newest held run: its item's, else one its key was enqueued again over (factory_runs). Returns the item.
     escape(p: Params<"factory.escape">): FactoryItem {
-      const it = must(p.project, typeof p.key === "string" ? p.key.toUpperCase() : "");
-      if (typeof p.reason !== "string" || !p.reason.trim()) throw new Error("reason must be a non-empty string");
+      const it = must(p.project, p.key.toUpperCase());
       const HELD = "(state = 'merged' OR (state = 'accepted' AND held_until IS NOT NULL))";
       const r = raw.query(`SELECT * FROM factory_items WHERE project = ?1 AND key = ?2 AND ${HELD}`).get(it.project, it.key) as Row | null
         ?? raw.query(`SELECT * FROM factory_runs WHERE project = ? AND key = ? AND ${HELD} ORDER BY run DESC LIMIT 1`).get(it.project, it.key) as Row | null;
@@ -2845,14 +2831,13 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     // [factory.release]'s human facts (cut): a sign-off on the candidate, an escaped run settled.
     release_signoff(p: Params<"factory.release_signoff">) {
       if (!db.project(p.project)) throw new Error(`no project ${p.project}`);
-      if (typeof p.sha !== "string" || !/^[0-9a-f]{7,40}$/i.test(p.sha.trim())) throw new Error("sha must be 7 to 40 hex digits");
       const signed = p.sha.trim().toLowerCase();
       flip(p.project, { signed, ...(switches(p.project).awaiting?.startsWith(signed) && { awaiting: undefined }) });
       setTimeout(prPoll);
       return {};
     },
     settle(p: Params<"factory.settle">): FactoryItem {
-      const it = must(p.project, typeof p.key === "string" ? p.key.toUpperCase() : "");
+      const it = must(p.project, p.key.toUpperCase());
       const r = it.state === "escaped" ? it : raw.query("SELECT * FROM factory_runs WHERE project = ? AND key = ? AND state = 'escaped' ORDER BY run DESC LIMIT 1").get(it.project, it.key) as Row | null;
       if (!r) throw new Error(`${it.key} has no escaped run to settle`);
       log(r, "escaped", "escaped", "settled by the human");
@@ -2863,7 +2848,6 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     // From the log, by each run's moves; a run's dollars from its row, or its snapshot once its key ran again.
     metrics(p: Params<"factory.metrics">): FactoryMetrics[] {
       const days = p.days ?? 7;
-      if (typeof days !== "number" || !(days > 0)) throw new Error("days must be a number over 0");
       const now = Date.now(), since = now - days * 86_400_000, within = (a: number, b: number) => Math.max(0, Math.min(b, now) - Math.max(a, since)) / 60_000;
       return (p.project === undefined ? db.projects().map((x) => x.id) : [p.project]).map((project) => {
         const runs = new Map<string, Row[]>();
@@ -2977,8 +2961,6 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     propose(p: Params<"factory.propose">): Result<"factory.propose"> {
       const from = byChat(sessions.caller(p.token));
       if (!from) throw new Error("factory_propose: this chat builds no item now");
-      if (typeof p.title !== "string" || !p.title.trim() || p.title.includes("\n") || p.title.length > 200) throw new Error("factory_propose: title must be one line of 1 to 200 characters");
-      if (typeof p.prompt !== "string" || !p.prompt.trim() || p.prompt.length > 30_000) throw new Error("factory_propose: prompt must be 1 to 30000 characters");
       const by = `from ${from.key} run ${from.run}`;
       if ((raw.query("SELECT count(*) AS n FROM factory_log WHERE project = ? AND from_state IS NULL AND to_state = 'proposed' AND reason = ?").get(from.project, by) as Row).n >= PROPOSALS) {
         throw new Error(`factory_propose: this run has proposed ${PROPOSALS} tasks already`);
@@ -3004,7 +2986,6 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       const project = s.workspace.projectId, proj = db.project(project)!;
       if (!proj.git) throw new Error(`factory_enqueue: project ${proj.name} is not a git repo`);
       if (!config(project)) throw new Error(`factory_enqueue: project ${proj.name} has no factory settings ([factory] in its settings)`);
-      if (typeof p.key !== "string" || !KEY.test(p.key)) throw new Error("factory_enqueue: key must be a ticket key, like ENG-123");
       const key = p.key.toUpperCase(), v = await ticketOf(project, key);
       if (!v) throw new Error(`factory_enqueue: ${key} is no ticket of this repo's tracker`);
       if (v.children?.length) throw new Error(`factory_enqueue: ${key} is an epic: the human enqueues it`);
@@ -3021,7 +3002,6 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       const id = sessions.caller(p.token), r = bySession(id);
       if (!r) throw new Error("factory_result: this chat builds no item now");
       if (!isDoc(r)) throw new Error(`factory_result: ${r.key} is a code task: commit your work instead`);
-      if (typeof p.text !== "string" || !p.text.trim() || p.text.length > MAX_FACTORY_RESULT) throw new Error(`factory_result: text must be 1 to ${MAX_FACTORY_RESULT} characters`);
       const text = settings.redact(p.text, sessions.secrets(id)); // as the chat's events are: it is shown and sent out
       raw.transaction(() => set(r, { doc: Number(raw.query("INSERT INTO factory_results (project, key, run, round, text, ts) VALUES (?, ?, ?, ?, ?, ?)").run(r.project, r.key, r.run, r.round, text, Date.now()).lastInsertRowid) }))();
       return {};
@@ -3031,10 +3011,6 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     ask(p: Params<"factory.ask">): Result<"factory.ask"> {
       const id = sessions.caller(p.token), r = bySession(id);
       if (!r) throw new Error("factory_ask: this chat builds no item now");
-      if (typeof p.to !== "string" || !p.to.trim()) throw new Error(`factory_ask: to must be a role's name or "human"`);
-      if (typeof p.question !== "string" || !p.question.trim() || p.question.length > MAX_ASK) throw new Error(`factory_ask: question must be 1 to ${MAX_ASK} characters`);
-      if (p.options !== undefined && (!Array.isArray(p.options) || p.options.length > MAX_ASK_OPTIONS || !p.options.every((o) => typeof o?.label === "string" && o.label.trim() && o.label.length <= 80
-        && (o.description === undefined || (typeof o.description === "string" && o.description.length <= 300))))) throw new Error(`factory_ask: options must be up to ${MAX_ASK_OPTIONS}, each a label of 1 to 80 characters and a description of up to 300`);
       if (r.asking) throw new Error("factory_ask: a question is open already: end your turn, its answer comes next");
       const n = r.asks_attempt === r.attempts ? r.asks : 0, to = p.to.trim(), role = to !== "human" && Object.hasOwn(rolesOf(r.project), to) ? to : null;
       if (n >= MAX_ASKS) throw new Error(`factory_ask: ${MAX_ASKS} questions asked this attempt already`);
@@ -3051,7 +3027,6 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     roleAnswer(p: Params<"factory.role_answer">): Result<"factory.role_answer"> {
       const id = sessions.caller(p.token), o = byRole(id), q = o?.r.asking ? JSON.parse(o.r.asking) : null;
       if (!o || o.r.state !== "working" || q?.to !== o.name || o.r.answer != null) throw new Error("factory_answer: this chat has no open question to answer");
-      if (typeof p.text !== "string" || !p.text.trim() || p.text.length > MAX_FACTORY_RESULT) throw new Error(`factory_answer: text must be 1 to ${MAX_FACTORY_RESULT} characters`);
       set(o.r, { answer: settings.redact(p.text.trim(), sessions.secrets(id)) });
       setTimeout(() => void serial(o.r, () => roleStep(o.r)));
       return {};
@@ -3061,7 +3036,6 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     disputeOpen(p: Params<"factory.dispute_open">): Result<"factory.dispute_open"> {
       const id = sessions.caller(p.token), r = bySession(id);
       if (!r) throw new Error("factory_dispute: this chat builds no item now");
-      if (typeof p.why !== "string" || !p.why.trim() || p.why.length > MAX_ASK) throw new Error(`factory_dispute: why must be 1 to ${MAX_ASK} characters`);
       if (r.dispute) throw new Error("factory_dispute: a dispute is open already: end your turn, the human's verdict comes next");
       if (r.disputes >= DISPUTES) throw new Error(`factory_dispute: this run has disputed ${DISPUTES} criteria already`);
       const v = verdictOf(r), c = v?.criteria.find((x) => x.id === p.criterion && !x.pass);
@@ -3081,7 +3055,6 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     // in its held window, escaped. The note is untrusted: stored redacted.
     async acceptVerdict(p: Params<"factory.accept_verdict">): Promise<Result<"factory.accept_verdict">> {
       const id = sessions.caller(p.token), o = byRole(id);
-      if (p.note !== undefined && (typeof p.note !== "string" || p.note.length > MAX_ASK)) throw new Error(`factory_accept_verdict: note must be up to ${MAX_ASK} characters`);
       const note = p.note?.trim() ? settings.redact(p.note.trim(), sessions.secrets(id)) : null;
       if (p.revert === true) {
         const h = o && o.r.state === "accepted" && o.r.accepted_by === `role:${o.name}` ? o : acceptedRun(id);
@@ -3098,8 +3071,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     },
     // The human's verdict on a delivered document (whoever its acceptor), or a report seen.
     async accept(p: Params<"factory.accept">): Promise<FactoryItem> {
-      const r = must(p.project, typeof p.key === "string" ? p.key.toUpperCase() : "");
-      if (p.note !== undefined && typeof p.note !== "string") throw new Error("note must be a string");
+      const r = must(p.project, p.key.toUpperCase());
       const note = p.note?.trim() || null;
       if (p.verdict === "seen") {
         if (r.state !== "accepted" || !r.report) throw new Error(`${r.key} has no acceptance by a role to see`);
@@ -3115,7 +3087,6 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
         return view(r);
       }
       if (r.state !== "delivered") throw new Error(`${r.key} is ${r.state}; only a delivered item is accepted or rejected${config(r.project)?.merge ? ", or a pr one accepted" : ""}`);
-      if (p.verdict !== "accept" && p.verdict !== "reject") throw new Error(`verdict must be "accept", "reject" or "seen"`);
       if (halted(r.project)) throw new Error(`the line is halted: ${r.key} waits for it to run again`);
       await acceptance(r, "human", p.verdict === "accept", note);
       return view(must(r.project, r.key));
@@ -3123,7 +3094,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     // The human's answer to a question asked of the human (answerBy), journaled.
     answer(p: Params<"factory.answer">): FactoryItem {
       const i = answerBy(p, "the human");
-      journal(must(i.project, i.key), "question", "answer", null, askText(i.asking!), (p.text as string).trim());
+      journal(must(i.project, i.key), "question", "answer", null, askText(i.asking!), p.text.trim());
       return i;
     },
     // The human's verdict on the open dispute (disputeBy), journaled.
@@ -3144,14 +3115,13 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       const id = sessions.caller(p.token), project = byProduct(id);
       if (!project) throw new Error("factory_decide: this chat is no project's product");
       // Only the matter last sent to this chat, while that message's turn is open: never one still queued for it.
-      const key = typeof p.subject === "string" ? p.subject.trim().toUpperCase() : "", d = getD(productRow(project)?.decision ?? 0);
+      const key = p.subject.trim().toUpperCase(), d = getD(productRow(project)?.decision ?? 0);
       if (!d || d.outcome !== "asked" || d.key !== key || !d.sent || d.turns >= d.sent) throw new Error(`factory_decide: no matter on ${key.slice(0, 40) || "that subject"} waits for your decision now`);
       const vs: readonly string[] = DECIDE_VERDICTS[d.subject as FactorySubject];
       if (!vs.includes(p.verdict)) throw new Error(`factory_decide: the verdict on this ${d.subject} is one of ${vs.join(", ")}`);
-      if (typeof p.reason !== "string" || !p.reason.trim() || p.reason.length > MAX_ASK) throw new Error(`factory_decide: reason must be 1 to ${MAX_ASK} characters`);
       if (p.verdict === "answer" && (typeof p.text !== "string" || !p.text.trim() || p.text.length > MAX_FACTORY_RESULT)) throw new Error(`factory_decide: an answer's text must be 1 to ${MAX_FACTORY_RESULT} characters`);
       const sec = sessions.secrets(id), reason = settings.redact(p.reason.trim(), sec), r = openOf(d);
-      setD(d, { verdict: p.verdict, reason, text: p.verdict === "answer" ? settings.redact((p.text as string).trim(), sec) : null, outcome: r ? "watching" : "void", journal: journalOf(project, d.id) });
+      setD(d, { verdict: p.verdict, reason, text: p.verdict === "answer" && p.text ? settings.redact(p.text.trim(), sec) : null, outcome: r ? "watching" : "void", journal: journalOf(project, d.id) });
       setTimeout(() => void productStep(project)); // its next matter
       if (!r) return {};
       log(r, r.state, r.state, `product ${p.verdict}: ${gist(reason)}`);
@@ -3163,9 +3133,8 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     revise(p: Params<"factory.revise">): Result<"factory.revise"> {
       const id = sessions.caller(p.token), project = byProduct(id), pd = project && productOf(project);
       if (!project || !pd) throw new Error("factory_revise: this chat is no project's product");
-      const d0 = typeof p.decision === "number" ? getD(p.decision) : null;
+      const d0 = getD(p.decision);
       if (!d0 || d0.project !== project) throw new Error(`factory_revise: no decision ${String(p.decision).slice(0, 20)} in this project's journal`);
-      if (typeof p.why !== "string" || !p.why.trim() || p.why.length > MAX_ASK) throw new Error(`factory_revise: why must be 1 to ${MAX_ASK} characters`);
       const r = reviseOf(d0, p.verdict);
       if (typeof r === "string") throw new Error(`factory_revise: ${r}`);
       if (raw.query("SELECT 1 FROM factory_decisions WHERE revises = ? AND (pending = 1 OR outcome = 'watching')").get(d0.id)) throw new Error(`factory_revise: a revision of decision ${d0.id} waits already`);
@@ -3188,9 +3157,8 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     },
     // The human on a decision pending: ok, through the same path, as the human's own (the week cap not applying).
     async confirm(p: Params<"factory.confirm">): Promise<FactoryDecision> {
-      const d = typeof p.decision === "number" ? getD(p.decision) : null, r = d && openOf(d);
+      const d = getD(p.decision), r = d && openOf(d);
       if (!d || !r || d.project !== p.project || !d.pending || !["confirm", "blocked", "unsure"].includes(d.outcome)) throw new Error(`decision ${String(p.decision).slice(0, 20)} waits for no confirmation`);
-      if (typeof p.ok !== "boolean") throw new Error("ok must be true or false");
       if (p.ok) await apply(d, `the human (${d.by})`);
       else log(r, r.state, r.state, `${d.by}'s ${d.verdict} rejected by the human`);
       setD(d, { outcome: p.ok ? "confirmed" : "rejected", pending: 0 });
@@ -3198,8 +3166,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     },
     // The journal, newest first, searched as shown (redacted).
     decisions(p: Params<"factory.decisions">): FactoryDecision[] {
-      const limit = p.limit ?? 200, q = typeof p.query === "string" ? p.query.trim().toLowerCase() : "";
-      if (typeof limit !== "number" || !Number.isInteger(limit) || limit < 1 || limit > 1000) throw new Error("limit must be a whole number from 1 to 1000");
+      const limit = p.limit ?? 200, q = p.query?.trim().toLowerCase() ?? "";
       const w = p.project === undefined ? ["", []] as const : ["WHERE project = ?", [p.project]] as const;
       return (raw.query(`SELECT * FROM factory_decisions ${w[0]} ORDER BY id DESC`).all(...w[1]) as Row[]).map(decisionOf)
         .filter((d) => !q || [d.key, d.subject, d.verdict, d.reason, d.text, d.matter, d.by, d.outcome, d.watch?.reason].some((x) => x?.toLowerCase().includes(q))).slice(0, limit);
@@ -3211,7 +3178,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     },
     // Parked first: the interrupted turns' ends find no working item to judge.
     async stopItem(p: Params<"factory.stop">): Promise<FactoryItem> {
-      const r = must(p.project, typeof p.key === "string" ? p.key.toUpperCase() : "");
+      const r = must(p.project, p.key.toUpperCase());
       if (r.state !== "working" && r.state !== "claimed" && r.state !== "inspecting") throw new Error(`${r.key} is ${r.state}; only a working, claimed or inspecting item is stopped`);
       const chats = [chat(r), inspectorOf(r), ...Object.keys(JSON.parse(r.roles ?? "{}")).map((n) => roleOf(r, n))].filter((s) => s && (s.status === "working" || s.status === "needs-approval"));
       move(r, "waiting-human", "stopped by the human", { wait_until: null });

@@ -7,32 +7,33 @@ export const BRANCH_PREFIX = /^(?!-)[A-Za-z0-9._\/-]{0,100}$/;
 export const BRANCH_PREFIX_RULE = "letters, digits, . _ / - (not leading -)";
 const ROLE_NAME = /^[a-z][a-z0-9-]{0,39}$/;
 
-// A message is "<at> must be <what>"; one starting with : or . follows <at>; UNKNOWN is "unknown setting <at>".
+// A message is "<at> must be <what>"; one starting with :, . or a space follows <at>; at the root with no <at>, it is
+// itself; UNKNOWN is "unknown setting <at>".
 const UNKNOWN = "unknown setting";
 const TABLE = { error: "a table" };
 // unset: what a required key's absence says.
-const rule = <T>(what: string, ok: (v: unknown) => boolean, unset = what) => z.custom<T>(ok, { error: (i) => (i.input === undefined ? unset : what) });
+export const rule = <T>(what: string, ok: (v: unknown) => boolean, unset = what) => z.custom<T>(ok, { error: (i) => (i.input === undefined ? unset : what) });
 const table = <S extends z.ZodRawShape>(s: S) => z.strictObject(s, TABLE).partial();
-const isObj = (v: unknown): v is Record<PropertyKey, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
-const isStr = (v: unknown): v is string => typeof v === "string";
-const isNum = (v: unknown): v is number => typeof v === "number";
+export const isObj = (v: unknown): v is Record<PropertyKey, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+export const isStr = (v: unknown): v is string => typeof v === "string";
+export const isNum = (v: unknown): v is number => typeof v === "number";
 const quoted = (xs: readonly string[]) => xs.map((x) => `"${x}"`).join(", ").replace(/, ([^,]*)$/, " or $1");
-const oneOf = <const T extends readonly string[]>(xs: T, unset?: string) => rule<T[number]>(quoted(xs), (v) => (xs as readonly unknown[]).includes(v), unset);
+export const oneOf = <const T extends readonly string[]>(xs: T, unset?: string) => rule<T[number]>(quoted(xs), (v) => (xs as readonly unknown[]).includes(v), unset);
 const among = <const T extends readonly string[]>(xs: T, unset?: string) => rule<T[number][]>(`a list of ${xs.map((x) => `"${x}"`).join(", ")}`,
   (l) => Array.isArray(l) && !!l.length && l.every((x) => xs.includes(x)), unset);
 
-const str = rule<string>("a string", isStr);
-const bool = rule<boolean>("true or false", (v) => typeof v === "boolean");
+export const str = rule<string>("a string", isStr);
+export const bool = rule<boolean>("true or false", (v) => typeof v === "boolean");
 const minutes = rule<number>("a number of minutes over 0", (v) => isNum(v) && v > 0);
 // A limit of 0 lets nothing run: refused, as a typo rather than a way to stop the line (factory.halt is).
 const limitUsd = rule<number>("a number over 0", (v) => isNum(v) && v > 0);
-const whole = (v: unknown): v is number => isNum(v) && Number.isInteger(v);
+export const whole = (v: unknown): v is number => isNum(v) && Number.isInteger(v);
 const turns = rule<number>("a whole number, 1 or more", (v) => whole(v) && v >= 1);
 const count = rule<number>("a whole number, 0 or more", (v) => whole(v) && v >= 0);
 const fraction = rule<number>("a number over 0.5, at most 1", (v) => isNum(v) && v > 0.5 && v <= 1);
-const intRange = (lo: number, hi: number) => rule<number>(`a whole number from ${lo} to ${hi}`, (v) => whole(v) && v >= lo && v <= hi);
+export const intRange = (lo: number, hi: number) => rule<number>(`a whole number from ${lo} to ${hi}`, (v) => whole(v) && v >= lo && v <= hi);
 // One setting: the project file drops it whole.
-const env = rule<Record<string, string>>("a table of strings", isObj).superRefine((e, ctx) => {
+export const env = rule<Record<string, string>>("a table of strings", isObj).superRefine((e, ctx) => {
   const [k] = Object.entries(e).find(([k, x]) => !ENV_NAME.test(k) || !isStr(x)) ?? [];
   if (k !== undefined) ctx.addIssue({ code: "custom", message: `.${k} must be ${ENV_NAME.test(k) ? "a string" : "named like an environment variable"}` });
 });
@@ -42,7 +43,7 @@ const style = rule<Style>(STYLES.join(", "), (v) => STYLES.includes(v as Style))
 const branchPrefix = rule<string>(BRANCH_PREFIX_RULE, (v) => isStr(v) && BRANCH_PREFIX.test(v));
 const decisionModel = z.custom<string>((v) => isStr(v) && (v === "off" || WATCH_MODEL.test(v)),
   { error: (i) => `"claude:<model>", "typesafe", "typesafe:<model>" or "off"${String(i.input).startsWith("codex:") ? " (not codex: codex exec is an agent with shell and file tools)" : ""}` });
-const upTo = (hi: number) => rule<string>(`a string of at most ${hi} characters`, (v) => isStr(v) && v.length <= hi);
+export const upTo = (hi: number) => rule<string>(`a string of at most ${hi} characters`, (v) => isStr(v) && v.length <= hi);
 const filled = (hi: number, unset?: string) => rule<string>(`a string of 1 to ${hi} characters`, (v) => isStr(v) && !!v.trim() && v.length <= hi, unset);
 
 const agentSettings = table({
@@ -259,10 +260,6 @@ export const projectSettings = table({
 });
 export type ProjectSettings = z.infer<typeof projectSettings>;
 
-// session.create's (and a moved chat's) own layer; other params pass.
-export const sessionOpts = z.object({ env: env.optional(), model: str.optional(), effort: str.optional(), fast: bool.optional(), plan: bool.optional(),
-  options: z.record(z.string(), str, { error: "a table of strings" }).optional() });
-
 type Issue = { path: PropertyKey[]; message: string };
 // A union's failure reads as its last option's: false | {…} as the table.
 const flat = (issues: readonly z.core.$ZodIssue[], pre: PropertyKey[] = []): Issue[] => issues.flatMap((i): Issue[] => {
@@ -273,7 +270,7 @@ const flat = (issues: readonly z.core.$ZodIssue[], pre: PropertyKey[] = []): Iss
 });
 const say = (at: string, { path, message }: Issue) => {
   const p = path.reduce<string>((a, k) => (typeof k === "number" ? `${a}[${k}]` : a ? `${a}.${String(k)}` : String(k)), at);
-  return message === UNKNOWN ? `${UNKNOWN} ${p}` : /^[:.]/.test(message) ? p + message : `${p} must be ${message}`;
+  return message === UNKNOWN ? `${UNKNOWN} ${p}` : /^[:. ]/.test(message) ? p + message : p ? `${p} must be ${message}` : message;
 };
 // Returns v itself, as written. Strict: throws the first issue. dropped (the project file's lenient read): each issue's deepest table key
 // there is deleted from v (inside an array's item, else the array's field whole; a missing key's table) and its message

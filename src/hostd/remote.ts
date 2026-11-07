@@ -255,7 +255,6 @@ export function createRemote(db: Db, chat: Chat) {
   return {
     async set(p: Params<"session.remote">): Promise<Session> {
       const s = chat.changed(p.session);
-      if (typeof p.on !== "boolean") throw new Error("on must be true or false");
       if (!p.on) { // wins over an enable in flight: close marks it off
         close(s.id);
         db.setRemote(s.id, null);

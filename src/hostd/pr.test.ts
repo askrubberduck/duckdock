@@ -575,7 +575,8 @@ test("workspace.diff: the whole branch, uncommitted, or one commit; the branch's
   expect(await paths({ commit: commits[0]!.sha })).toEqual(["two.txt"]);
   expect(await paths({ commit: commits[1]!.sha.slice(0, 8) })).toEqual(["one.txt"]);
   const other = (await git(src, ["commit-tree", "-m", "x", (await git(src, ["rev-parse", "HEAD^{tree}"])).trim()])).trim(); // in the repo, not on the branch
-  for (const bad of [other, "--all", "HEAD", "0".repeat(40), 7]) await expect(call("workspace.diff", { id: w.id, commit: bad })).rejects.toThrow(/^no commit .* on this branch/);
+  for (const bad of [other, "--all", "HEAD", "0".repeat(40)]) await expect(call("workspace.diff", { id: w.id, commit: bad })).rejects.toThrow(/^no commit .* on this branch/);
+  await expect(call("workspace.diff", { id: w.id, commit: 7 })).rejects.toThrow("commit must be a string");
   await expect(call("workspace.diff", { id: w.id, commit: commits[0]!.sha, uncommitted: true })).rejects.toThrow("one of base, commit, uncommitted, turn and pr at most");
 
   // A folder on the default branch: what is not committed, its last commits; on another branch: that branch's own.

@@ -41,9 +41,9 @@ Conductor-like TUI for running Claude Code / Codex sessions on own SSH hosts. Bu
   handlers. Semantic checks (the project exists, the branch is valid) stay in handlers.
 - Own data (DB rows, hostd results on the client) gets typed decoders, never runtime checks.
 - New or changed boundary code follows this, even where its neighbours are not migrated yet: a new
-  RPC method gets a params schema in `src/params-schema.ts`, parsed at the top of its handler, and
-  its `Methods` entry uses `z.infer` of it. Existing boundaries (RPC params, MCP, trackers, gh,
-  adapters, DB decoders) migrate as their own changes, never inside unrelated work.
+  RPC method gets a params schema in `PARAMS` (`src/params-schema.ts`), which `server.ts` dispatch
+  parses before its handler, and its `Methods` entry is `ParamsOf` of it. Existing boundaries (MCP,
+  trackers, gh, adapters, DB decoders) migrate as their own changes, never inside unrelated work.
 
 ## The human's shorthand
 

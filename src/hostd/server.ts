@@ -23,6 +23,8 @@ import { eventBytes, fit, HEAVY, limits } from "./limits.ts";
 import { createSessions, listDirs } from "./sessions.ts";
 import { type Broadcast, createSettings, usesSecret } from "./settings.ts";
 import { createTrackers } from "./trackers.ts";
+import { PARAMS } from "../params-schema.ts";
+import { parse } from "../settings-schema.ts";
 import type { TicketView } from "../tickets.ts";
 import { settlePending, usageByBranch, usageReport } from "./usage.ts";
 import { createScanner } from "./usage-scan.ts";
@@ -358,7 +360,6 @@ export async function startServer(
   // A trust change stops the project's idle agents, to restart with it (sessions.trustChanged).
   const trusted = <T,>(project: string, r: T) => (sessions.trustChanged(project), r);
   const listing = (agent: AgentKind, project?: string) => {
-    if (!AGENTS.includes(agent)) throw new Error(`unknown agent ${agent}`);
     // Not the user's home: an agent started there may look into its Music, Documents… (macOS consent prompts).
     const path = project === undefined ? home : db.project(project)?.path;
     if (!path) throw new Error(`no project ${project}`);
@@ -434,7 +435,6 @@ export async function startServer(
   const usageCache = new Map<AgentKind, AgentUsage>();
   const usageRuns = new Map<AgentKind, Promise<AgentUsage>>();
   function agentUsage(p: Params<"agent.usage">): AgentUsage | Promise<AgentUsage> {
-    if (!AGENTS.includes(p.agent)) throw new Error(`unknown agent ${p.agent}`);
     const hit = usageCache.get(p.agent);
     if (hit && !p.refresh && Date.now() - hit.fetchedAt < limits.usageTtl) return hit;
     let run = usageRuns.get(p.agent);
@@ -503,14 +503,10 @@ export async function startServer(
   type View = Result<"pr.view">;
   const viewCache = new Map<string, View>();
   const viewRuns = new Map<string, Promise<View>>();
-  const prNumber = (n: unknown) => {
-    if (typeof n !== "number" || !Number.isInteger(n) || n < 1) throw new Error("number must be a positive integer");
-    return n;
-  };
   function prView(p: Params<"pr.view">): View | Promise<View> {
     const proj = db.project(p.project);
     if (!proj) throw new Error(`no project ${p.project}`);
-    const k = `${proj.id}#${prNumber(p.number)}`;
+    const k = `${proj.id}#${p.number}`;
     const hit = viewCache.get(k);
     if (hit && !p.refresh && Date.now() - hit.fetchedAt < limits.prsTtl) return hit;
     let run = viewRuns.get(k);
@@ -529,7 +525,7 @@ export async function startServer(
   const prAct = (sub: string, ...extra: string[]) => async (p: Params<"pr.ready">) => {
     const proj = db.project(p.project);
     if (!proj) throw new Error(`no project ${p.project}`);
-    const n = prNumber(p.number);
+    const n = p.number;
     const h = settings.hostEnv();
     await gh(proj.path, ["pr", sub, String(n), ...extra], h.env).catch((e) => Promise.reject(new Error(failure(e, h.secrets))));
     prGen.set(proj.id, gen(proj.id) + 1);
@@ -542,7 +538,6 @@ export async function startServer(
   async function prCheckLog(p: Params<"pr.checkLog">) {
     const proj = db.project(p.project);
     if (!proj) throw new Error(`no project ${p.project}`);
-    if (typeof p.url !== "string") throw new Error("url must be a string");
     const h = settings.hostEnv();
     const tail = await checkLog(proj.path, p.url, h.env).catch((e) => Promise.reject(new Error(failure(e, h.secrets))));
     return { tail: redact(tail, h.secrets) };
@@ -778,7 +773,7 @@ export async function startServer(
       return send(s, { id: req.id, error: { code: -32000, message: `${req.method} is the human's: refused to a process this hostd started (an agent, its shell or a script) or one it could not tell` } });
     }
     try {
-      const r = h(req.params ?? {}, s);
+      const r = h(parse(PARAMS[req.method as Method], req.params ?? {}, ""), s);
       // Results are not redacted wholesale: what holds agent output was redacted where it was stored, and file
       // contents and diffs (workspace.read…) are the user's own files on their own host, open to the shell anyway.
       // Sync results go out immediately so no notification can overtake the response.
