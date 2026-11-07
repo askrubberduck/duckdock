@@ -12,7 +12,7 @@ export function synced(store: State, log: (s: string) => void) {
   function flush() {
     timer = undefined;
     if (store.readonly) return; // kept until exit, then in a pending file
-    try { for (let b; (b = jr.take()) && jr.ack(store.apply(b)).length; ); } catch (e: any) { jr.fail(), log(`state ✕ ${e?.message ?? e}`), later(); }
+    try { for (let b; (b = jr.take()) && jr.ack(store.apply(b)).length; ); } catch (e) { jr.fail(), log(`state ✕ ${(e as Error)?.message ?? e}`), later(); }
   }
   const push: typeof jr.push = (op) => (jr.push(op), later());
   class Drafts extends Map<Key, string> {
@@ -73,7 +73,7 @@ export function synced(store: State, log: (s: string) => void) {
         const b = jr.take()!;
         try { jr.ack(store.apply(b)); } catch { jr.fail(), Bun.sleepSync(50); }
       }
-      try { store.keep(jr.j); } catch (e: any) { log(`state ✕ ${e?.message ?? e}`); }
+      try { store.keep(jr.j); } catch (e) { log(`state ✕ ${(e as Error)?.message ?? e}`); }
     },
   };
   return out;

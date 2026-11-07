@@ -60,10 +60,10 @@ async function flush() {
   const b = jr.take();
   if (!b) return; // none, or one in flight
   let r: Awaited<ReturnType<Serve["stateApply"]>>;
-  try { r = await client.stateApply(b); } catch (e: any) {
+  try { r = await client.stateApply(b); } catch (e) {
     jr.fail();
-    if (e?.offline) return void flush(); // its snapshot found this batch in flight: sent again, same seqs
-    return void notify(String(e?.message ?? e), "error"); // kept, shown; sent again on the next connection
+    if ((e as { offline?: boolean })?.offline) return void flush(); // its snapshot found this batch in flight: sent again, same seqs
+    return void notify(String((e as Error)?.message ?? e), "error"); // kept, shown; sent again on the next connection
   }
   if ("busy" in r) return void (jr.fail(), setTimeout(flush, 250));
   jr.ack(r.hi);

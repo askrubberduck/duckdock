@@ -96,10 +96,13 @@ export const gh = {
   reviews: ghReviews,
   openReview: ghPullRequest({ reviews: nodes(obj({ commit: obj({ oid: s.nullish() }).nullish() })).nullish(), reviewThreads: nodes(obj({ isResolved: b.nullish() })).nullish() }),
   prs: list(ghPr),
+  // mergedAt, isDraft, mergeable, statusCheckRollup: the factory's poll (factory.ts prPoll, mergeWait).
+  merged: obj({ state: s, headRefOid: z.unknown().optional(), mergeCommit: obj({ oid: z.unknown().optional() }).nullish(), baseRefName: z.unknown().optional(),
+    mergedAt: s.nullish(), isDraft: b.nullish(), mergeable: s.nullish(), statusCheckRollup: rollup }),
   // headRefName and baseRefName go to checkBranch, which checks them.
-  merged: obj({ state: s, headRefOid: z.unknown().optional(), mergeCommit: obj({ oid: z.unknown().optional() }).nullish(), baseRefName: z.unknown().optional() }),
   target: obj({ state: s, headRefName: z.unknown().optional(), baseRefName: z.unknown().optional(), isCrossRepository: b.nullish() }),
 };
+export type GhMerged = z.infer<typeof gh.merged>;
 
 // codex app-server's notification and request params (codex-protocol/ has their full types), by method. An item of
 // a type not listed here is never read.

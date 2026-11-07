@@ -125,7 +125,7 @@ export function diffPatch(a: unknown, b: unknown): unknown {
   return out;
 }
 // Drops empty strings and the objects they leave empty, so a cleared field deletes its setting.
-export function prune(v: unknown): any {
+export function prune(v: unknown): unknown {
   if (!isObj(v)) return v === "" ? undefined : v;
   const o = Object.fromEntries(Object.entries(v).map(([k, x]) => [k, prune(x)]).filter(([, x]) => x !== undefined));
   return Object.keys(o).length ? o : undefined;
@@ -133,7 +133,7 @@ export function prune(v: unknown): any {
 export const patch = (a: unknown, b: unknown) => diffPatch(prune(a) ?? {}, prune(b) ?? {});
 export const empty = (p: unknown) => JSON.stringify(p) === "{}";
 
-export const msg = (e: any) => String(e?.message ?? e);
+export const msg = (e: unknown) => String((e as Error)?.message ?? e);
 // Fetches on deps change; reload fetches again and resolves once the new value is in. The value is
 // null until it lands only when `reset` changes; otherwise the old value (and any form built on it)
 // stays meanwhile. err: the failure's message; the value is null then.

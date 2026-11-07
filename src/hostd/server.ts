@@ -302,9 +302,9 @@ export async function startServer(
   // under $HOME. A ${secret:…} one is no path.
   const chatEnvs = db.raw.query("SELECT json_extract(opts, '$.env') AS env FROM sessions WHERE json_extract(opts, '$.env') IS NOT NULL");
   const agentHomes = (a: "claude" | "codex") => {
-    const h = db.settings("host") as HostSettings;
+    const h = db.settings("host");
     const chats = (chatEnvs.all() as { env: string }[]).map((r) => JSON.parse(r.env) as Record<string, string>);
-    const set = [process.env, h.env, h.agents?.[a]?.env, ...db.projects().map((p) => (db.settings(`local:${p.id}`) as { env?: Record<string, string> }).env), ...chats]
+    const set = [process.env, h.env, h.agents?.[a]?.env, ...db.projects().map((p) => db.settings(`local:${p.id}`).env), ...chats]
       .map((e) => e?.[AGENT_HOME[a]]).filter((v): v is string => !!v && !usesSecret(v));
     return process.env[AGENT_HOME[a]] ? set : [...set, join(process.env.HOME || homedir(), a === "claude" ? ".claude" : ".codex")];
   };

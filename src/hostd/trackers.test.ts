@@ -242,7 +242,7 @@ test("hostd: synced trackers (tracker.sync + their secret) give agents the serve
   const starts: AdapterStart[] = [];
   const ws = await client((await start(home, async (o) => (starts.push(o), fake(o)))).path);
   await expect(ws.call("tracker.sync", { trackers: { jira: { site: "https://a.atlassian.net", email: "e", token: "x" } } })).rejects.toThrow("unknown setting trackers.jira.token");
-  const repos = { a: { tracker: "jira", project: "DD", scope: "free" }, b: { tracker: "linear", scope: "all" } };
+  const repos = { a: { tracker: "jira", project: "DD", scope: "free" }, b: { tracker: "linear", scope: "all" } } as const;
   expect(await ws.call("tracker.sync", { trackers: { linear: {}, repos } })).toEqual({});
   expect(openDb(home).settings("trackers")).toEqual({ linear: {}, repos });
   await expect(ws.call("tracker.sync", { trackers: { repos: { a: { tracker: "jira", scope: "mine" } } } })).rejects.toThrow("trackers.repos.a.scope");

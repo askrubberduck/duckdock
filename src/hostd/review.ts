@@ -156,7 +156,7 @@ export function createReview(db: Db, sessions: Sessions, settings: Settings) {
 
     // factory.verdict from a reviewer chat: its round's, once, while it runs and HEAD is still its commit.
     async verdict(id: string, p: Params<"factory.verdict">) {
-      const of = db.sessionOpts(id).reviewOf as string;
+      const of = db.sessionOpts(id).reviewOf!;
       const v0 = get(of), r0 = running(v0);
       if (!v0 || !r0 || r0.reviewer !== id) throw new Error("factory_verdict: this chat reviews no round now");
       const redact = (x: string) => settings.redact(x, sessions.secrets(id));
@@ -202,7 +202,7 @@ export function createReview(db: Db, sessions: Sessions, settings: Settings) {
     // A reviewer that ended a turn without its verdict is told once, then its round has none.
     onEvent(e: SessionEvent) {
       if (e.type !== "turn_end") return;
-      const of = db.sessionOpts(e.session).reviewOf as string | undefined;
+      const of = db.sessionOpts(e.session).reviewOf;
       const v = of ? get(of) : null, r = running(v);
       if (!v || !r || r.reviewer !== e.session) return;
       if (!reminded.has(e.session)) return void (reminded.add(e.session), sessions.send({ session: e.session, text: REMIND }).catch(() => fail(v.session, e.session, "the reviewer chat failed")));
