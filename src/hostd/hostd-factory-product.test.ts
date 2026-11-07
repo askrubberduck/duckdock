@@ -1,6 +1,6 @@
 // The product and its watch (factory.ts toProduct, productStep, decide, watchStep, confirm): what waits for the human
 // goes to the project's product chat first; its factory_decide is journaled and takes effect through the human's own
-// paths only once the watch (an http backend here, fetch faked: no real model) finds it in order. Scripted agents
+// paths only once the watch (typesafe here, fetch faked: no real model) finds it in order. Scripted agents
 // (held: the test ends each turn; the product chat apart, as a role's).
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -14,11 +14,14 @@ import { agent, cleanup, client, commit, line, moveRig, start, temp, until, type
 afterEach(cleanup);
 
 const ROLES = { pm: { agent: "claude", brief: "You own the roadmap of logins." }, architect: { agent: "claude", brief: "You own the module boundaries." } };
-const WATCH = "http:gpt-6-sol@http://watch.test/v1";
+const WATCH = "typesafe";
+const PINNED = "typesafe:jev-latest"; // its evals' model: the host's typesafe model pinned
+// What the watch was asked: its state, then the one point's question.
+const userOf = (body: any) => `${body.state}\n\n${(Object.values(body.questions)[0] as { instructions: string }).instructions}`;
 const SECRET = "tok-s3cr3t-9931";
 
 // The watch's endpoint: says(user message) names its answer and how sure; each request kept. held: a request waits.
-type Says = { answer: string; p?: number; reason?: string };
+type Says = { answer: string; p?: number };
 let says: (user: string) => Says = () => ({ answer: "ok" }), bodies: any[] = [], held: Promise<void> | null = null;
 const real = globalThis.fetch;
 beforeAll(() => {
@@ -27,10 +30,11 @@ beforeAll(() => {
     const body = JSON.parse(String(init!.body));
     bodies.push({ url, auth: (init!.headers as Record<string, string>).authorization, body });
     if (held) await held;
-    const a = says(body.messages[1].content), p = a.p ?? 0.97, other = a.answer === "ok" ? "no" : "ok";
-    const tokens = ['{"', "answer", '":"', a.answer, '","reason":"', a.reason ?? "fine", '"}'];
-    return Response.json({ choices: [{ message: { content: tokens.join("") }, logprobs: { content: tokens.map((token, i) => ({ token, logprob: 0, top_logprobs: i === 3 ? [{ token: a.answer, logprob: Math.log(p) }, { token: other, logprob: Math.log(1 - p) }] : [] })) } }],
-      usage: { prompt_tokens: 1000, completion_tokens: 100 } }); // gpt-6-sol: $0.003 a call
+    const [id, q] = Object.entries(body.questions)[0] as [string, { instructions: string }];
+    const a = says(`${body.state}\n\n${q.instructions}`);
+    if (a.answer === "500") return new Response("down", { status: 500 });
+    return Response.json({ model: "gpt-6-sol", answers: { [id]: { type: "choice", choice: a.answer, probabilities: { [a.answer]: a.p ?? 0.97 } } },
+      usage: { input_tokens: 1000, output_tokens: 100 } }, { headers: { "X-System-One-Credits": "3" } }); // 3 credits: $0.003 a call
   }) as typeof fetch;
 });
 afterAll(() => void (globalThis.fetch = real));
@@ -40,9 +44,10 @@ afterEach(() => void ((says = () => ({ answer: "ok" })), (bodies = []), (held = 
 async function product(factory: object = {}, watch: object | null = {}) {
   const l = await line("held", { product: { role: "pm", goal: "Fast, safe logins" }, ...(watch && { watch: { model: WATCH, ...watch } }), ...factory });
   await l.c.call("settings.setLocal", { project: l.p.id, patch: { roles: ROLES } });
-  await l.c.call("secret.set", { name: "FACTORY_WATCH_KEY", value: "wk-1" });
+  await l.c.call("secret.set", { name: "TYPESAFE_API_KEY", value: "wk-1" });
+  await l.c.call("settings.setHost", { patch: { typesafe: { url: "http://watch.test/v1" } } });
   await l.c.call("secret.set", { name: "API_TOKEN", value: SECRET });
-  if (watch) openDb(l.home).raw.run("INSERT INTO factory_watch_evals (project, model, n, agree, at, done) VALUES (?, ?, 10, 10, ?, 1)", [l.p.id, WATCH, Date.now()]); // admitted (7b): it decides alone
+  if (watch) openDb(l.home).raw.run("INSERT INTO factory_watch_evals (project, model, n, agree, at, done) VALUES (?, ?, 10, 10, ?, 1)", [l.p.id, PINNED, Date.now()]); // admitted (7b): it decides alone
   await l.enqueue("ENG-1", "x", { title: "fix the login redirect" });
   await l.reach("ENG-1", "working");
   const token = await until(() => l.a.tokens[0] ?? null, 10_000, "the builder's agent");
@@ -70,13 +75,13 @@ test("1: a proposal no rule let pass gets the product's decision; the watch's ok
   await decide(m, "fp-1", "go", "in scope of the goal, small");
   expect((await until(async () => ((await item("FP-1")).state === "queued" ? item("FP-1") : null), 10_000, "FP-1 queued")).reason).toBe("go by product:pm: in scope of the goal, small");
   m.emits.at(-1)!({ type: "turn_complete", costUsd: 0.2 });
-  expect(bodies).toHaveLength(4); // a call a point, logprobs answering
+  expect(bodies).toHaveLength(4); // a call a point, its p typesafe's
   for (const b of bodies) {
-    expect(b.url).toBe("http://watch.test/v1/chat/completions");
+    expect(b.url).toBe("http://watch.test/v1/systemone");
     expect(b.auth).toBe("Bearer wk-1");
-    expect(b.body).toMatchObject({ model: "gpt-6-sol", logprobs: true });
-    expect(b.body.tools).toBeUndefined();
-    const u: string = b.body.messages[1].content;
+    expect(b.body.model).toBe("jev-latest");
+    expect(Object.values(b.body.questions)).toEqual([expect.objectContaining({ type: "choice", criteria: { ok: "ok", no: "no", unclear: expect.any(String) } })]);
+    const u: string = userOf(b.body);
     expect(u).toContain("Fast, safe logins");
     expect(u).toContain("<data>");
     expect(u).not.toContain(SECRET);
@@ -84,6 +89,12 @@ test("1: a proposal no rule let pass gets the product's decision; the watch's ok
   const [d] = await decisions();
   expect(d).toMatchObject({ key: "FP-1", subject: "gate", by: "product:pm", verdict: "go", reason: "in scope of the goal, small", outcome: "applied", pending: false, watch: { point: "loop", answer: "ok", p: 0.97, model: WATCH } });
   expect(d!.watchUsd).toBeCloseTo(0.012, 6);
+  // each typesafe call a usage row of the project: agent typesafe, its API key, the reply's model, priced
+  const use = openDb(home).raw.query("SELECT * FROM usage WHERE agent = 'typesafe'").all() as any[];
+  expect(use).toHaveLength(4);
+  expect(use[0]).toMatchObject({ project_id: p.id, title: "factory: watch", account: "apiKey", model: "gpt-6-sol", tokens_in: 1000, tokens_out: 100, source: "live", turn: 0 });
+  expect(use.reduce((x, u) => x + u.cost_usd, 0)).toBeCloseTo(0.012, 6);
+  expect(new Set(use.map((u) => u.agent_session)).size).toBe(4);
   expect(await reasons()).toContain("product go: in scope of the goal, small");
   await until(() => ((openDb(home).raw.query("SELECT spent FROM factory_items WHERE key = 'FP-1'").get() as { spent: number }).spent === 0.2 ? true : null), 10_000, "the product's $ on FP-1");
   const [mx] = await c.call<FactoryMetrics[]>("factory.metrics", { project: p.id });
@@ -107,9 +118,9 @@ test("1b: a decision under watch outlives a restart: the watch asks again and it
   expect((await c2.call<FactoryDecision[]>("factory.decisions", { project: p.id }))[0]).toMatchObject({ key: "FP-1", outcome: "applied" });
 }, 40_000);
 
-test("2: the watch blocks a decision against the journal (kill FP-1: a duplicate; go for the same): to the human with its reason", async () => {
+test("2: the watch blocks a decision against the journal (kill FP-1: a duplicate; go for the same): to the human with its point (typesafe gives no reason)", async () => {
   const { c, p, propose, pm, decide, decisions, item, list } = await product();
-  says = (u) => (u.includes("Does the decision contradict") && u.includes("FP-1 gate: kill") && u.includes("Its verdict: go") ? { answer: "no", reason: "FP-1, the same task, was killed as a duplicate of ENG-1" } : { answer: "ok" });
+  says = (u) => (u.includes("Does the decision contradict") && u.includes("FP-1 gate: kill") && u.includes("Its verdict: go") ? { answer: "no" } : { answer: "ok" });
   await propose("Extract the store");
   const m = await pm();
   await decide(m, "FP-1", "kill", "a duplicate of ENG-1");
@@ -120,9 +131,9 @@ test("2: the watch blocks a decision against the journal (kill FP-1: a duplicate
   expect(m.sends[1]).toContain("FP-2");
   await decide(m, "FP-2", "go", "logins need it");
   const d = await until(async () => (await decisions()).find((x) => x.key === "FP-2" && x.outcome === "blocked") ?? null, 10_000, "FP-2 blocked");
-  expect(d).toMatchObject({ pending: true, watch: { point: "journal", answer: "no", reason: "FP-1, the same task, was killed as a duplicate of ENG-1" } });
-  expect(bodies.at(-1)!.body.messages[1].content).toContain("FP-1 gate: kill by product:pm: a duplicate of ENG-1");
-  expect(await item("FP-2")).toMatchObject({ state: "proposed", reason: "product go blocked by the watch (journal): FP-1, the same task, was killed as a duplicate of ENG-1" });
+  expect(d).toMatchObject({ pending: true, watch: { point: "journal", answer: "no", reason: "" } });
+  expect(userOf(bodies.at(-1)!.body)).toContain("FP-1 gate: kill by product:pm: a duplicate of ENG-1");
+  expect(await item("FP-2")).toMatchObject({ state: "proposed", reason: "product go blocked by the watch (journal)" });
   expect((await list()).decisions.map((x: FactoryDecision) => `${x.key} ${x.outcome}`)).toEqual(["FP-2 blocked"]);
   // the human may still overrule it: confirm puts the go in effect as the human's own
   await c.call("factory.confirm", { project: p.id, decision: d!.id, ok: true });
@@ -131,7 +142,7 @@ test("2: the watch blocks a decision against the journal (kill FP-1: a duplicate
 
 test("3: three blocks in a row pause the project's autopass (rules and the product); the human's enqueue and go still work; resume lifts it", async () => {
   const { c, p, propose, pm, decide, item, list, reasons, reach, a } = await product({ wip: 3 }); // ENG-1, then FP-1 and ENG-2 alike: with 2, which of those two starts is a race (FP-1 is filed first)
-  says = () => ({ answer: "no", reason: "against the goal" });
+  says = () => ({ answer: "no" });
   for (const [n, t] of ["a", "b", "c"].entries()) {
     await propose(t);
     const m = await pm(n + 1);
@@ -334,7 +345,7 @@ test("r1-5: the week cap holds every work a product's decision makes (research t
   m.emits.at(-1)!({ type: "turn_complete" });
   await propose("c");
   await decide(await pm(3), "FP-4", "go", "fine");
-  await until(() => (bodies.some((b) => b.body.messages[1].content.includes("$5 spent in the last 7 days")) ? true : null), 10_000, "the research's $ in the week");
+  await until(() => (bodies.some((b) => userOf(b.body).includes("$5 spent in the last 7 days")) ? true : null), 10_000, "the research's $ in the week");
 }, 40_000);
 
 test("r1-6: the whole watch context is redacted before it leaves hostd, the goal too", async () => {
@@ -343,5 +354,5 @@ test("r1-6: the whole watch context is redacted before it leaves hostd, the goal
   await decide(await pm(), "FP-1", "go", "fine");
   await until(() => (bodies.length === 4 ? true : null), 10_000, "the watch");
   for (const b of bodies) expect(JSON.stringify(b.body)).not.toContain(SECRET);
-  expect(bodies[0].body.messages[1].content).toContain("Logins behind");
+  expect(userOf(bodies[0].body)).toContain("Logins behind");
 }, 30_000);

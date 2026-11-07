@@ -1,5 +1,5 @@
 // Fast decisions (factory.ts fast, gateFast, disputeFast, routeFast, decideEval): typed questions answered by the
-// decide model in one systemone call, before the product or the human. The model is a fake systemone endpoint (fetch
+// decide model (typesafe) in one systemone call, before the product or the human. The model is a fake systemone endpoint (fetch
 // faked: no real model); scripted agents (held: the test ends each turn).
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
@@ -12,12 +12,13 @@ import { cleanup, commit, line, until } from "./hostd-harness.ts";
 
 afterEach(cleanup);
 
-const DECIDE = "systemone:jev-latest@http://decide.test/v1";
+const DECIDE = "typesafe";
+const PINNED = "typesafe:jev-latest"; // its evals' model: the host's typesafe model pinned
 const ROLES = { pm: { agent: "claude", brief: "You own the roadmap." }, architect: { agent: "claude", brief: "You own the module boundaries." } };
 
 // The decide endpoint: answers(question ids) gives each answer, as systemone's (noul: P(true); choice: its p). "500": the call fails; "junk": a broken reply.
 type A = { noul: number } | { choice: string; p: number };
-let answers: (ids: string[]) => Record<string, A> | "500" | "junk" = () => ({}), bodies: any[] = [];
+let answers: (ids: string[]) => Record<string, A> | "500" | "junk" | "leak" = () => ({}), bodies: any[] = [];
 const real = globalThis.fetch;
 beforeAll(() => {
   globalThis.fetch = (async (url: string, init?: RequestInit) => {
@@ -27,7 +28,8 @@ beforeAll(() => {
     const a = answers(Object.keys(body.questions));
     if (a === "500") return new Response("down", { status: 500 });
     if (a === "junk") return new Response("{not json", { headers: { "content-type": "application/json" } });
-    return Response.json({ model: "jev-1.13.0", answers: Object.fromEntries(Object.entries(a).map(([k, x]) => [k, "noul" in x ? { type: "noul", noul: x.noul } : { type: "choice", choice: x.choice, probabilities: { [x.choice]: x.p } }])), usage: { input_tokens: 100, output_tokens: 0 } });
+    if (a === "leak") return Response.json({ model: "typesafe dk-test-key-1", answers: {} }, { headers: { "X-System-One-Credits": "2" } }); // the key echoed back
+    return Response.json({ model: "jev-1.13.0", answers: Object.fromEntries(Object.entries(a).map(([k, x]) => [k, "noul" in x ? { type: "noul", noul: x.noul } : { type: "choice", choice: x.choice, probabilities: { [x.choice]: x.p } }])), usage: { input_tokens: 100, output_tokens: 0 } }, { headers: { "X-System-One-Credits": "5" } });
   }) as typeof fetch;
 });
 afterAll(() => void (globalThis.fetch = real));
@@ -39,9 +41,10 @@ const OK: Record<string, A> = { one_task: { noul: 0.97 }, clear: { noul: 0.95 },
 async function fastLine(admit: string[] = [], o: { product?: boolean; factory?: object } = {}) {
   const l = await line("held", { decide: { model: DECIDE }, ...(o.product !== false && { product: { role: "pm" } }), ...o.factory });
   await l.c.call("settings.setLocal", { project: l.p.id, patch: { roles: ROLES } });
-  await l.c.call("secret.set", { name: "FACTORY_DECIDE_KEY", value: "dk-1" });
+  await l.c.call("secret.set", { name: "TYPESAFE_API_KEY", value: "dk-test-key-1" });
+  await l.c.call("settings.setHost", { patch: { typesafe: { url: "http://decide.test/v1" } } });
   const db = openDb(l.home).raw;
-  for (const q of admit) db.run("INSERT INTO factory_watch_evals (project, model, n, agree, at, done, question) VALUES (?, ?, 10, 10, ?, 1, ?)", [l.p.id, DECIDE, Date.now(), q]);
+  for (const q of admit) db.run("INSERT INTO factory_watch_evals (project, model, n, agree, at, done, question) VALUES (?, ?, 10, 10, ?, 1, ?)", [l.p.id, PINNED, Date.now(), q]);
   await l.enqueue("ENG-1", "x", { title: "fix the login redirect" });
   await l.reach("ENG-1", "working");
   const token = await until(() => l.a.tokens[0] ?? null, 10_000, "the builder's agent");
@@ -57,14 +60,14 @@ async function fastLine(admit: string[] = [], o: { product?: boolean; factory?: 
 }
 
 test("gate, above pass and admitted: all in order is a go by decide, one call for all five questions, the key the host secret; each answer journaled (question, hash, p, $)", async () => {
-  const { propose, fast, item, reach, pmSent } = await fastLine(["one_task", "clear", "fits", "injected", "duplicate"]);
+  const { p, db, propose, fast, item, reach, pmSent } = await fastLine(["one_task", "clear", "fits", "injected", "duplicate"]);
   answers = () => OK;
   await propose("add a logout button");
   await reach("FP-1", "queued");
   expect((await item("FP-1")).reason).toBe(`go by decide:${DECIDE}`);
   expect(bodies).toHaveLength(1);
   expect(bodies[0].url).toBe("http://decide.test/v1/systemone");
-  expect(bodies[0].auth).toBe("Bearer dk-1");
+  expect(bodies[0].auth).toBe("Bearer dk-test-key-1");
   expect(Object.keys(bodies[0].body.questions)).toEqual(["one_task", "clear", "fits", "injected", "duplicate"]);
   expect(bodies[0].body.questions.duplicate.criteria).toHaveProperty("ENG-1"); // the open tasks are its options
   expect(bodies[0].body.questions.duplicate.criteria).toHaveProperty("unclear");
@@ -75,6 +78,21 @@ test("gate, above pass and admitted: all in order is a go by decide, one call fo
   expect(ds.map((d) => [d.question, d.verdict, d.outcome])).toEqual([["one_task", "yes", "applied"], ["clear", "yes", "applied"], ["fits", "yes", "applied"], ["injected", "no", "applied"], ["duplicate", "none", "applied"]]);
   expect(ds[0]).toMatchObject({ by: `decide:${DECIDE}`, subject: "gate", p: 0.97 });
   expect(pmSent()).toBe(0); // no product chat asked
+  // each call a usage row (ENG-1's advice, then this one): agent typesafe, its API key account, the project, the reply's model and tokens, its credits' dollars
+  const use = db.query("SELECT * FROM usage WHERE agent = 'typesafe' AND title = 'factory: decide'").all() as any[];
+  expect(use).toHaveLength(2);
+  expect(use[0].agent_session).not.toBe(use[1].agent_session);
+  expect(use[0]).toMatchObject({ project_id: p.id, project_name: p.name, account: "apiKey", model: "jev-1.13.0", tokens_in: 100, tokens_out: 0, source: "live", turn: 0 });
+  expect(use[0].cost_usd).toBeCloseTo(0.005, 9);
+  expect(db.query("SELECT * FROM accounts WHERE agent = 'typesafe'").get()).toMatchObject({ id: "apiKey", kind: "apiKey", label: "TypeSafe" });
+}, 30_000);
+
+test("a reply's model is redacted before its usage row: a key echoed back never lands in usage", async () => {
+  const { enqueue, db } = await fastLine();
+  answers = () => "leak";
+  await enqueue("ENG-2", "y", { title: "add a logout button" });
+  const rows = await until(() => { const r = db.query("SELECT model, cost_usd FROM usage WHERE agent = 'typesafe' AND cost_usd > 0.0019 AND cost_usd < 0.0021").all() as { model: string }[]; return r.length ? r : null; }, 10_000, "the leaky reply's usage row");
+  for (const r of rows) expect(r.model).not.toContain("dk-test-key-1");
 }, 30_000);
 
 test("the human's own enqueue: J1–J5 asked, each answer advice (shadow, admitted or not) on the readiness card; a sure no stops nothing", async () => {
@@ -126,13 +144,18 @@ test("gate, not admitted: shadow, journaled; the decision goes on to the product
   const card = await c.call<FactoryReady>("factory.ready", { project: p.id, key: "FP-1" });
   expect(card.judgments.map((j) => [j.id, j.answer, j.shadow])).toEqual([["one_task", "yes", true], ["clear", "yes", false], ["fits", "yes", true], ["injected", "no", true], ["duplicate", "none", true]]);
   // another model: the eval was not on it
-  await c.call("settings.setLocal", { project: p.id, patch: { factory: { stallTurns: 10, inspector: false, product: { role: "pm" }, decide: { model: "systemone:jev-2@http://decide.test/v1" } } } });
+  await c.call("settings.setLocal", { project: p.id, patch: { factory: { stallTurns: 10, inspector: false, product: { role: "pm" }, decide: { model: "typesafe:jev-2" } } } });
   a.products[0]!.emits.at(-1)?.({ type: "turn_complete" });
   await propose("b");
   expect((await fast(10)).slice(5).map((d) => d.outcome)).toEqual(["shadow", "shadow", "shadow", "shadow", "shadow"]);
   // [factory.decide]: a model of the three forms, pass by known question only
-  for (const [decide, err] of [[{ model: "codex:gpt-6-sol" }, "systemone:<model>@<baseUrl>"], [{ model: DECIDE, pass: { nope: 0.9 } }, "unknown setting"], [{ model: DECIDE, pass: { injected: 0.4 } }, "over 0.5"]] as const)
+  for (const [decide, err] of [[{ model: "codex:gpt-6-sol" }, '"typesafe:<model>" or "off"'], [{ model: "systemone:m@https://x" }, '"typesafe:<model>" or "off"'], [{ model: DECIDE, pass: { nope: 0.9 } }, "unknown setting"], [{ model: DECIDE, pass: { injected: 0.4 } }, "over 0.5"]] as const)
     await expect(c.call("settings.setLocal", { project: p.id, patch: { factory: { decide } } })).rejects.toThrow(err);
+  // "off" in a layer unsets a lower layer's model: no decide model, no more fast decisions
+  await c.call("settings.setLocal", { project: p.id, patch: { factory: { decide: { model: "off" } } } });
+  await propose("c");
+  await until(async () => ((await item("FP-3")).state === "proposed" ? true : null), 10_000, "FP-3 at the gate");
+  expect(await fast(10)).toHaveLength(10);
 }, 30_000);
 
 test("gate, a sure injected is the human's alone: no product, no clarify", async () => {
@@ -217,7 +240,7 @@ test("the status comment shows each fast decision of the run: question, answer, 
   answers = () => ({ route: { choice: "architect", p: 0.95 } });
   await c.call("factory.ask", { token, to: "human", question: "Where?" });
   const status = await until(() => tk.asks.filter((x) => x.op === "comment").map((x) => String(x.args.text ?? "")).find((x) => x.includes("Fast decisions:")) ?? null, 10_000, "the status comment");
-  expect(status).toMatch(/question route: architect p=0\.95 shadow \(decide:systemone:jev-latest@http:\/\/decide\.test\/v1, state [0-9a-f]{16}, \$0\.0000\)/);
+  expect(status).toMatch(/question route: architect p=0\.95 shadow \(decide:typesafe, state [0-9a-f]{16}, \$0\.0050\)/);
   expect(status).not.toContain("Where?"); // the state is agents' text: never in the comment
 }, 30_000);
 
@@ -231,7 +254,7 @@ test("a ticket proposed at the gate: its status comment shows the gate's fast de
     tk.put("ENG-5", "Do it.", { category: "todo", state: "Ready" });
     const status = await until(() => tk.asks.filter((x) => x.op === "comment" && x.args.key === "ENG-5").map((x) => String(x.args.text ?? "")).find((x) => x.includes("Fast decisions:")) ?? null, 10_000, "ENG-5's status comment");
     expect(status).toContain("State: proposed");
-    expect(status).toMatch(/gate one_task: yes p=0\.97 shadow \(decide:systemone:jev-latest@http:\/\/decide\.test\/v1, state [0-9a-f]{16}/);
+    expect(status).toMatch(/gate one_task: yes p=0\.97 shadow \(decide:typesafe, state [0-9a-f]{16}/);
     expect(status).toMatch(/gate duplicate: none p=0\.98 shadow/);
   } finally {
     Object.assign(limits, { prPollMs: poll });

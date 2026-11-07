@@ -40,11 +40,13 @@ import { Pips } from "./lane.tsx";
 import { links } from "./markdown.tsx";
 import { kbd, letter } from "./keys.ts";
 import { msg } from "./settings.tsx";
-import { lab } from "./models.tsx";
+import { lab, loadout } from "./models.tsx";
+import { decisionModels } from "../client/models.ts";
 import { feed } from "../client/views.ts";
 import { isRemote } from "./tauri.ts";
 import { Icon } from "./ui/icons.tsx";
 import { Empty, IconButton } from "./ui/ui.tsx";
+import { Chip } from "./ui/menu.tsx";
 import type { Client } from "./modals.tsx";
 import { usePhone } from "./phone.tsx";
 
@@ -82,7 +84,7 @@ const ViewButtons = ({ host, i, names, act, client }: { host: string; i: Factory
   </button>;
 })}</>;
 // The watch of the same family as the product (claude, its only agent): no independent check.
-const sameFamily = (c?: FactorySettings) => { const m = c?.product && c.watch?.model ? WATCH_MODEL.exec(c.watch.model) : null; return !!m && (m[1] === "claude" || /claude|anthropic/i.test(m[3] ?? "")); };
+const sameFamily = (c?: FactorySettings) => !!c?.product && WATCH_MODEL.exec(c.watch?.model ?? "")?.[1] === "claude";
 const watchLine = (d: FactoryDecision) => d.watch && t("factory.watchSaid", { answer: d.watch.answer, p: pct(d.watch.p), point: t(`factory.point.${d.watch.point as "journal" | "goal" | "limits" | "loop"}`), reason: d.watch.reason });
 
 export type FactoryView = "line" | "needs" | "gate" | "decisions";
@@ -110,6 +112,8 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, openTic
   // Line: a held row whose escaped defect is being told (factory.escape), its k, and the reason typed (required)
   const [escaping, setEscaping] = useState({ k: "", why: "" });
   const up = state.hosts.filter((h) => h.connected).map((h) => h.name);
+  const [typesafe, setTypesafe] = useState<Record<string, string | undefined>>({}); // each host's TypeSafe model (HostSettings.typesafe), for the pickers
+  useEffect(() => up.forEach((h) => void client.call(h, "settings.get", {}).then((r) => setTypesafe((m) => ({ ...m, [h]: r.host.typesafe?.model })), () => {})), [up.join()]);
   // Each host's list as it comes (a slow host holds back no other); the next poll once all answered.
   useEffect(() => {
     let live = true, timer: Timer | undefined;
@@ -306,7 +310,15 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, openTic
               {p.metrics?.usdPerKept != null && <span className="dim small">{t("factory.usdPerKept", { usd: `$${p.metrics.usdPerKept.toFixed(2)}` })}</span>}
               {p.halted && <span className="badge fac-halted">{t("factory.halted")}</span>}
               {p.paused && <span className="badge fac-halted">{t("factory.paused")}</span>}
-              {p.admission && !p.admission.admitted && <span className="badge fac-halted" data-admitted={false}>{t("factory.shadow")}</span>}
+              {p.config && (["watch", "decide"] as const).map((k) => <Fragment key={k}>
+                {isRemote // a paired device may not write settings (REMOTE_METHODS): the model shown, not picked
+                  ? <span className="dim small">{t(k === "watch" ? "factory.watchModel" : "factory.decideModel")} {decisionModels(loadout(), p.config![k]?.model, typesafe[p.host]).find((o) => o.value === (p.config![k]?.model ?? ""))?.label}</span>
+                  : <Chip prefix={`${t(k === "watch" ? "factory.watchModel" : "factory.decideModel")} `} title={t(k === "watch" ? "factory.watchModel" : "factory.decideModel")} value={p.config![k]?.model ?? ""}
+                  options={decisionModels(loadout(), p.config![k]?.model, typesafe[p.host])}
+                  onChange={(model) => act(client.call(p.host, "settings.setLocal", { project: p.id, patch: { factory: { [k]: { model: model || "off" } } } }))} />}
+                {k === "watch" && p.admission && <span className={`badge${p.admission.admitted ? "" : " fac-halted"}`} data-admitted={p.admission.admitted}>
+                  {p.admission.admitted ? t("factory.admitted", { agree: p.admission.eval!.agree, n: p.admission.eval!.n }) : t("factory.shadow")}</span>}
+              </Fragment>)}
               {sameFamily(p.config) && <span className="badge fac-halted">{t("factory.sameFamily")}</span>}
               <span className="grow" />
               {p.signoff && <button className="sm primary" title={p.signoff} onClick={() => act(client.call(p.host, "factory.release_signoff", { project: p.id, sha: p.signoff! }))}>{t("factory.signoff", { sha: short(p.signoff) })}</button>}
@@ -324,8 +336,6 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, openTic
           <div key={`${p.host}/${p.id}`} className="sec fac-proj">
             <h4>{p.name} · {p.host}</h4>
             {p.config && <div className="dim small fac-metrics">{summary(p.config)}</div>}
-            {p.config?.product && <div className="dim small fac-metrics">{t("factory.productIs", { role: p.config.product.role, watch: p.config.watch?.model ?? t("factory.noWatch") })}</div>}
-            {p.admission?.admitted && <div className="dim small fac-metrics" data-admitted>{t("factory.admitted", { agree: p.admission.eval!.agree, n: p.admission.eval!.n })}</div>}
             {p.metrics && <div className="dim small fac-metrics">{outcomes(p.metrics)}</div>}
             {p.metrics?.kinds?.length ? <div className="dim small fac-metrics">{kindsLine(p.metrics)}</div> : null}
             {p.route?.kinds.length ? <div className="dim small fac-metrics" data-route>{routeLine(p.route)}</div> : null}

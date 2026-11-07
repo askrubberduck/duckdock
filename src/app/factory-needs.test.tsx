@@ -326,10 +326,10 @@ test("the watch's admission on its project (admitted k/n, else shadow); one a we
     : (mock.call as (h: string, m: string, p: unknown) => Promise<unknown>)(h, m, p));
   const client = { tickets: mockTickets(), call } as never;
   const m = await mount(client);
-  expect(html(m.v.el)).toContain("watch admitted 9/10");
+  expect(html(m.v.el)).toContain("admitted 9/10<");
   lost = true;
   await m.press("Halt all"); // any act reads the list again
-  expect(html(m.v.el)).toContain("shadow: not admitted");
+  expect(html(m.v.el)).toContain(">shadow<");
   await m.view("needs");
   await m.pick("admission:p1");
   const notice = m.find((e) => e.props["data-admission"] === "p1")!;

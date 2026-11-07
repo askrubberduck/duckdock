@@ -150,7 +150,7 @@ export function Report({ client, close }: { client: Client; close: () => void })
     host: f.host, state: f.state && t(`report.state.${f.state as UsageState}`) };
   const chips = (Object.keys(chip) as (keyof typeof f)[]).filter((k) => f[k]);
   // Current plan limits of every host, for each agent the range used (filters aside).
-  const planAgents = uniq((m?.accounts ?? []).map((a) => a.agent)).filter((a) => a !== "antigravity") as AgentKind[];
+  const planAgents = uniq((m?.accounts ?? []).map((a) => a.agent)).filter((a) => a !== "antigravity" && a !== "typesafe") as AgentKind[];
 
   return (
     <section className="work report" aria-label={t("report.title")}>

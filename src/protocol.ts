@@ -277,12 +277,14 @@ export interface ContextUsage {
 // cacheWrite is 0 where the agent does not report it.
 export interface TokenCounts { in: number; out: number; cacheRead: number; cacheWrite: number }
 export interface TurnUsage { model: string; tokens: TokenCounts; costUsd?: number } // costUsd: the agent's own (opencode)
-export interface Account { id: string; agent: AgentKind; kind: "subscription" | "apiKey" | "other"; label?: string; email?: string; name?: string } // label: the plan or key provider; name: the user's, from HostSettings.accounts
+// A usage row's maker: an agent, or TypeSafe (the factory's decide and watch calls, never a chat).
+export type UsageAgent = AgentKind | "typesafe";
+export interface Account { id: string; agent: UsageAgent; kind: "subscription" | "apiKey" | "other"; label?: string; email?: string; name?: string } // label: the plan or key provider; name: the user's, from HostSettings.accounts
 export type UsageState = "live" | "archived" | "removed" | "external";
 export interface UsageRow {
   period: string; // YYYY-MM-DD: the day, or the week's Monday, in the asked tz
   project: { id: string | null; name: string; path: string | null };
-  agent: AgentKind; account: string; model: string; state: UsageState;
+  agent: UsageAgent; account: string; model: string; state: UsageState;
   // sessionIds: the group's distinct agent sessions (sessions is their count), so totals over groups count each once.
   // messages: turns whose primary model (most output tokens) is this row's, so a turn is one message in one row.
   sessions: number; sessionIds: string[]; messages: number; tokens: TokenCounts;
@@ -515,6 +517,7 @@ export interface HostSettings {
   factory?: FactorySettings;
   // Roles for every project's line; a project role of the same name merges over the host's.
   roles?: Record<string, FactoryRole>;
+  typesafe?: { model?: string; url?: string }; // the TypeSafe the factory's typesafe specs call (WATCH_MODEL); default TYPESAFE_MODEL, TYPESAFE_URL
 }
 // Trackers a client synced here (its agents setting "sync", tracker.sync): which are set, never a token; the tokens
 // are the secrets TRACKER_SECRETS names. With both, hostd serves tracker.call itself. repos: the client's tracker per
@@ -627,10 +630,10 @@ export const MAX_ROLE_BRIEF = 4000, MAX_ASK = 4000, MAX_ASKS = 3, MAX_ASK_OPTION
 // let go), disputes, questions (a builder's to the human). Its verdict (factory.decide) is journaled (FactoryDecision)
 // and takes effect as the human's would, only past the watch: none (watch.model unset), the human confirms each
 // (factory.confirm). goal: the project's, in the product's brief and the watch's context.
-// watch.model: the watch, a decision model apart from the product (WATCH_MODEL): it sees the decision, the journal and
-// the goal, never a transcript. pass: the probability an answer needs (all "ok": in effect; any "no": blocked, to the
-// human); blocks: blocked decisions in a row that pause the project's autopass (the human resumes it, factory.resume);
-// votes: runs whose share of answers is the probability when the backend gives no logprobs.
+// watch.model: the watch, a decision model apart from the product (WATCH_MODEL), each point one choice question (ok,
+// no): it sees the decision, the journal and the goal, never a transcript. pass: the probability an answer needs (all
+// "ok": in effect; any "no": blocked, to the human); blocks: blocked decisions in a row that pause the project's autopass (the human resumes it, factory.resume);
+// votes: runs whose share of answers is the probability.
 // product.revise: how heavy a product's revision of its own decision (factory.revise) may be to skip the human
 // (FACTORY_REVISE): maxItems the items it touches (its item and those spawned from it, at any depth, on the line),
 // maxUsd their maxUsd summed. Under half of both: watched as any decision; over either: the human's (factory.confirm);
@@ -638,13 +641,13 @@ export const MAX_ROLE_BRIEF = 4000, MAX_ASK = 4000, MAX_ASKS = 3, MAX_ASK_OPTION
 // watch.admit, admitN: the watch decides alone only once admitted (FactoryAdmission): the project's latest eval
 // (factory.watch_eval) on this very model, of at least admitN decisions, agreeing with the human on at least admit of
 // them. Not admitted: it still answers (shadow, journaled), and every decision is the human's to confirm.
-// decide: fast decisions, typed questions (DECIDE_QUESTIONS) answered in one call by a decision model (model:
-// WATCH_MODEL's forms or SYSTEMONE_MODEL, its key the host secret FACTORY_DECIDE_KEY), before the product or the human:
+// decide: fast decisions, typed questions (DECIDE_QUESTIONS) answered by a decision model (model: WATCH_MODEL; typesafe all in
+// one call), before the product or the human:
 // a proposal at the gate no rule let go (one_task, clear, fits, injected, duplicate), a dispute (keep), a builder's
 // question to the human (route). pass: by question, the probability an answer needs to take effect (FACTORY_DECIDE.pass);
 // unclear, a failure or less goes on to the product, then the human. A sure injected, or a dispute's sure drop, is the
 // human's alone. admit, admitN: as watch's, by question (factory.decide_eval); not admitted, the answer is journaled
-// only (shadow). votes: as watch's, for a backend without logprobs.
+// only (shadow). votes: as watch's.
 // from: whose proposals the rule lets go: a line builder's (agent), a dispatcher chat's (chat, factory.submit) or the
 // tracker's (tracker, intake).
 // intake: status, the mapped tracker's status name (any case) whose open tickets enter the gate by themselves (source
@@ -675,16 +678,19 @@ export interface FactorySettings { merge?: FactoryMerge; release?: FactoryReleas
 export const FACTORY_KIND = /^[a-z][a-z0-9-]{1,30}$/;
 export const MAX_KIND_INSTRUCTION = 2000, MAX_KIND_CRITERIA = 10, MAX_KIND_CRITERION = 500;
 export const FACTORY_ROUTE = { minN: 5, days: 30 };
-// claude:<model> (one SDK turn, tools []), http:<model>@<baseUrl> (an OpenAI-compatible /chat/completions, its key
-// the host secret FACTORY_WATCH_KEY). Never codex: codex exec runs an agent with shell and file tools, a read-only
-// sandbox only limits what they write; the watch must have none.
-export const WATCH_MODEL = /^(?:(claude):([\w.:\[\]-]+)|http:([^@\s]+)@(https?:\/\/\S+))$/;
-export const WATCH_KEY = "FACTORY_WATCH_KEY";
-// systemone:<model>@<baseUrl>: a System One decisions API (POST <baseUrl>/systemone: TypeSafe's Jev at
-// https://api.typesafe.ai/v1, System One at https://system-one.dev/v1, gateways serving the route), one call for all
-// the questions; its key the host secret FACTORY_DECIDE_KEY, as the decide model's http one.
-export const SYSTEMONE_MODEL = /^systemone:([^@\s]+)@(https?:\/\/\S+)$/;
-export const DECIDE_KEY = "FACTORY_DECIDE_KEY";
+// watch.model and decide.model: claude:<model> (one SDK turn, tools [], a call per question) | typesafe | typesafe:<model> (the
+// System One decisions API, POST <HostSettings.typesafe.url>/systemone, all the questions in one call; typesafe the host's model,
+// typesafe:<model> over it; its key the host secret TYPESAFE_KEY; each call a usage row, agent typesafe). Never codex: codex exec runs
+// an agent with shell and file tools, a read-only sandbox only limits what they write; the watch must have none.
+// Groups: 1 claude, 2 its model; 3 typesafe, 4 its model if given.
+export const WATCH_MODEL = /^(claude):([\w.:\[\]-]+)$|^(typesafe)(?::([\w.:\[\]\/-]+))?$/;
+// model "off": a settings layer's way to unset a lower layer's watch or decide model (null in a patch deletes only its
+// own); the effective factory settings never carry it.
+const dropOff = <T extends { model?: string }>(x?: T) => (x?.model === "off" ? (({ model: _, ...r }) => r)(x) as T : x);
+export const factoryOf = <F extends FactorySettings>(f: F): F => ({ ...f, watch: dropOff(f.watch), decide: dropOff(f.decide) });
+export const TYPESAFE_MODEL = "jev-latest", TYPESAFE_URL = "https://api.typesafe.ai/v1/", TYPESAFE_KEY = "TYPESAFE_API_KEY";
+// ponytail: the Builder pack's rate ($19.99 / 20,000 credits); another pack prices a credit apart.
+export const TYPESAFE_CREDIT_USD = 0.001;
 export const DECIDE_QUESTIONS = ["one_task", "clear", "fits", "injected", "duplicate", "keep", "route"] as const;
 export type DecideQuestion = typeof DECIDE_QUESTIONS[number];
 export const FACTORY_DECIDE = { pass: 0.9, admit: 0.9, admitN: 10, votes: 5 };

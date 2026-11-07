@@ -326,3 +326,29 @@ test("merge and release by rule: Accept on a pr row's sha, Settle an escaped one
     ["factory.release_signoff", { project: "p1", sha: "a81f3c9e5d2b7046c1e8f9a3d5b7c2e40f6a8d19" }]]);
   m.done();
 });
+
+// A project's Watch and Decide pickers: Off, TypeSafe with the host's model, the loadout's claude models (none: the aliases);
+// a pick is the local setting (settings.setLocal), Off clears it.
+test("Watch and Decide pickers write factory.<k>.model to the local settings", async () => {
+  const mock = createMockClient();
+  state.hosts = mock.hosts();
+  await mock.call("local", "settings.setHost", { patch: { typesafe: { model: "jev-9" } } });
+  const calls: [string, any][] = [];
+  const call = (h: string, m: string, p: any) => (h === "local" && m === "settings.setLocal" && calls.push([m, p]), (mock.call as (h: string, m: string, p: unknown) => Promise<unknown>)(h, m, p));
+  const m = await mount({ tickets: mockTickets(), call } as never);
+  const watch = () => all(m.find((e) => e.props["data-project"] === "p1")).find((e) => e.props.prefix === "Watch ")!;
+  const decide = () => all(m.find((e) => e.props["data-project"] === "p1")).find((e) => e.props.prefix === "Decide ")!;
+  expect(watch().props.options).toEqual([{ value: "", label: "Off" }, { value: "typesafe", label: "TypeSafe (jev-9)" },
+    ...["opus", "sonnet", "haiku"].map((x) => ({ value: `claude:${x}`, label: `claude ${x}` }))]);
+  await act(async () => decide().props.onChange("typesafe"));
+  await m.settle();
+  expect(decide().props.value).toBe("typesafe");
+  await act(async () => watch().props.onChange("claude:haiku"));
+  await act(async () => decide().props.onChange(""));
+  await m.settle();
+  expect(calls).toEqual([["settings.setLocal", { project: "p1", patch: { factory: { decide: { model: "typesafe" } } } }],
+    ["settings.setLocal", { project: "p1", patch: { factory: { watch: { model: "claude:haiku" } } } }],
+    ["settings.setLocal", { project: "p1", patch: { factory: { decide: { model: "off" } } } }]]);
+  expect([watch().props.value, decide().props.value]).toEqual(["claude:haiku", ""]);
+  m.done();
+});

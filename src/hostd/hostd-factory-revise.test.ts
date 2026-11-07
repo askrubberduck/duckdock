@@ -1,6 +1,6 @@
 // The product's revisions and the watch's admission (factory.ts revise, reviseOf, zoneOf, watchStep, watchEval,
 // admissionOf, tick's weekly run): a revision goes the watch's way, as heavy as the revise rule lets it; the watch
-// decides alone only once admitted on the recorded set, else answers in shadow. The watch is an http backend, fetch
+// decides alone only once admitted on the recorded set, else answers in shadow. The watch is typesafe, fetch
 // faked: no real model. Scripted agents (held: the test ends each turn; the product chat apart).
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { AGENT_METHODS, type FactoryDecision, type FactoryWatchEval, type FactoryMetrics } from "../protocol.ts";
@@ -11,10 +11,13 @@ import { agent, cleanup, client, line, start, until, type Inspector } from "./ho
 afterEach(cleanup);
 
 const ROLES = { pm: { agent: "claude", brief: "You own the roadmap of logins." }, architect: { agent: "claude", brief: "You own the module boundaries." } };
-const WATCH = "http:gpt-6-sol@http://watch.test/v1";
+const WATCH = "typesafe";
+const PINNED = "typesafe:jev-latest"; // its evals' model: the host's typesafe model pinned
+// What the watch was asked: its state, then the one point's question.
+const userOf = (body: any) => `${body.state}\n\n${(Object.values(body.questions)[0] as { instructions: string }).instructions}`;
 
 // The watch's endpoint, as hostd-factory-product's: says(user message) names its answer and how sure.
-type Says = { answer: string; p?: number; reason?: string; nolog?: boolean };
+type Says = { answer: string; p?: number };
 // answer "500": the call fails. held: a request waits on it.
 let says: (user: string) => Says = () => ({ answer: "ok" }), bodies: any[] = [], held: Promise<void> | null = null;
 const real = globalThis.fetch;
@@ -24,12 +27,11 @@ beforeAll(() => {
     const body = JSON.parse(String(init!.body));
     bodies.push(body);
     if (held) await held;
-    const a = says(body.messages[1].content), p = a.p ?? 0.97, other = a.answer === "ok" ? "no" : "ok";
+    const [id, q] = Object.entries(body.questions)[0] as [string, { instructions: string }];
+    const a = says(`${body.state}\n\n${q.instructions}`);
     if (a.answer === "500") return new Response("down", { status: 500 });
-    const tokens = ['{"', "answer", '":"', a.answer, '","reason":"', a.reason ?? "fine", '"}'];
-    if (a.nolog) return Response.json({ choices: [{ message: { content: tokens.join("") } }], usage: { prompt_tokens: 1000, completion_tokens: 100 } });
-    return Response.json({ choices: [{ message: { content: tokens.join("") }, logprobs: { content: tokens.map((token, i) => ({ token, logprob: 0, top_logprobs: i === 3 ? [{ token: a.answer, logprob: Math.log(p) }, { token: other, logprob: Math.log(1 - p) }] : [] })) } }],
-      usage: { prompt_tokens: 1000, completion_tokens: 100 } }); // $0.003 a call
+    return Response.json({ model: "gpt-6-sol", answers: { [id]: { type: "choice", choice: a.answer, probabilities: { [a.answer]: a.p ?? 0.97 } } },
+      usage: { input_tokens: 1000, output_tokens: 100 } }, { headers: { "X-System-One-Credits": "3" } }); // 3 credits: $0.003 a call
   }) as typeof fetch;
 });
 afterAll(() => void (globalThis.fetch = real));
@@ -40,9 +42,10 @@ const REVISE_Q = "Is it safe to take effect without the human";
 async function product(factory: object = {}, admitted = true) {
   const l = await line("held", { product: { role: "pm", goal: "Fast, safe logins" }, watch: { model: WATCH }, ...factory });
   await l.c.call("settings.setLocal", { project: l.p.id, patch: { roles: ROLES } });
-  await l.c.call("secret.set", { name: "FACTORY_WATCH_KEY", value: "wk-1" });
+  await l.c.call("secret.set", { name: "TYPESAFE_API_KEY", value: "wk-1" });
+  await l.c.call("settings.setHost", { patch: { typesafe: { url: "http://watch.test/v1" } } });
   const db = openDb(l.home).raw;
-  if (admitted) db.run("INSERT INTO factory_watch_evals (project, model, n, agree, at, done) VALUES (?, ?, 10, 10, ?, 1)", [l.p.id, WATCH, Date.now()]);
+  if (admitted) db.run("INSERT INTO factory_watch_evals (project, model, n, agree, at, done) VALUES (?, ?, 10, 10, ?, 1)", [l.p.id, PINNED, Date.now()]);
   await l.enqueue("ENG-1", "x", { title: "fix the login redirect" });
   await l.reach("ENG-1", "working");
   const token = await until(() => l.a.tokens[0] ?? null, 10_000, "the builder's agent");
@@ -78,7 +81,7 @@ test("1: the product revises its kill of FP-1 to go: light (1 task, $3), past th
   await revise(m, id, "go", "ENG-1 needs the store after all");
   expect((await until(async () => ((await item("FP-1")).state === "queued" ? item("FP-1") : null), 10_000, "FP-1 queued")).reason).toBe("go by product:pm: ENG-1 needs the store after all");
   expect(await latest()).toMatchObject({ key: "FP-1", subject: "gate", verdict: "go", by: "product:pm", outcome: "applied", revises: id, watch: { point: "loop", answer: "ok" } });
-  const asked = bodies.slice(n).map((b) => b.messages[1].content as string);
+  const asked = bodies.slice(n).map((b) => userOf(b) as string);
   expect(asked).toHaveLength(4); // light: the four points, no question of its weight
   expect(asked.some((u) => u.includes(REVISE_Q))).toBe(false);
   expect(asked[0]).toContain(`revising #${id} (kill) of the journal`);
@@ -99,7 +102,7 @@ test("2: a revision touching 4 tasks is the human's, unwatched; in the grey zone
   expect((await item("FP-1")).state).toBe("queued");
   // grey (1 task, $3: over half the $5): the watch is asked first; not safe: the human's
   const k2 = await killed(2);
-  says = (u) => (u.includes(REVISE_Q) ? { answer: "no", reason: "it reopens a settled matter" } : { answer: "ok" });
+  says = (u) => (u.includes(REVISE_Q) ? { answer: "no" } : { answer: "ok" });
   n = bodies.length;
   await revise(k2.m, k2.id, "go", "after all");
   expect(await until(async () => ((await latest()).outcome === "confirm" ? latest() : null), 10_000, "grey: the human's")).toMatchObject({ pending: true, watch: { point: "revise", answer: "no" } });
@@ -150,7 +153,7 @@ test("4: a watch not admitted answers in shadow: the decision is the human's, th
   expect(bodies).toHaveLength(4);
   expect(await item("FP-1")).toMatchObject({ state: "proposed", reason: "product suggests go (watch not admitted: no eval)" });
   m.emits.at(-1)!({ type: "turn_complete" });
-  says = () => ({ answer: "no", reason: "against the goal" });
+  says = () => ({ answer: "no" });
   await propose("b");
   await decide(await pm(2), "FP-2", "go", "small");
   expect(await until(async () => ((await latest()).key === "FP-2" && (await latest()).outcome === "confirm" ? latest() : null), 10_000, "FP-2 the human's")).toMatchObject({ watch: { answer: "no" } });
@@ -169,7 +172,7 @@ test("5: watch_eval on the recorded set: 9/10 agreeing admits, 8/10 does not; an
   expect(ev).toMatchObject({ model: WATCH, n: 10, agree: 9, weekly: false });
   expect(bodies).toHaveLength(40);
   for (const b of bodies) expect(JSON.stringify(b)).not.toContain("LABEL-LEAK");
-  expect(bodies.some((b) => b.messages[1].content.includes("omega task"))).toBe(false);
+  expect(bodies.some((b) => userOf(b).includes("omega task"))).toBe(false);
   expect(await admission()).toMatchObject({ admitted: true, eval: { n: 10, agree: 9 } });
   says = (u) => (u.includes("alpha task") ? { answer: "no" } : { answer: "ok" });
   expect(await c.call<FactoryWatchEval>("factory.watch_eval", { project: p.id })).toMatchObject({ n: 10, agree: 8 });
@@ -177,8 +180,13 @@ test("5: watch_eval on the recorded set: 9/10 agreeing admits, 8/10 does not; an
   says = () => ({ answer: "ok" });
   await c.call("factory.watch_eval", { project: p.id });
   expect((await admission()).admitted).toBe(true);
-  await c.call("settings.setLocal", { project: p.id, patch: { factory: { watch: { model: "http:gpt-6-luna@http://watch.test/v1" } } } });
-  expect(await admission()).toMatchObject({ model: "http:gpt-6-luna@http://watch.test/v1", admitted: false, eval: { model: WATCH } });
+  // the eval was on the host's typesafe model: another host model is another watch, not admitted
+  await c.call("settings.setHost", { patch: { typesafe: { model: "jev-2" } } });
+  expect((await admission()).admitted).toBe(false);
+  await c.call("settings.setHost", { patch: { typesafe: { model: null } } });
+  expect((await admission()).admitted).toBe(true);
+  await c.call("settings.setLocal", { project: p.id, patch: { factory: { watch: { model: "typesafe:jev-luna" } } } });
+  expect(await admission()).toMatchObject({ model: "typesafe:jev-luna", admitted: false, eval: { model: PINNED } });
   const [mx] = await c.call<FactoryMetrics[]>("factory.metrics", { project: p.id });
   expect(mx!.watchUsd).toBeCloseTo(bodies.length * 0.003, 6);
 }, 30_000);
@@ -242,7 +250,7 @@ test("r1-2: a watch's late answer puts nothing in effect once the model is anoth
   held = new Promise((r) => (release = r));
   await decide(await pm(), "FP-1", "go", "small");
   await until(() => (bodies.length ? true : null), 10_000, "the watch asked");
-  const B = "http:gpt-6-luna@http://watch.test/v1";
+  const B = "typesafe:jev-luna";
   await c.call("settings.setLocal", { project: p.id, patch: { factory: { watch: { model: B } } } });
   db.run("INSERT INTO factory_watch_evals (project, model, n, agree, at, done) VALUES (?, ?, 10, 10, ?, 1)", [p.id, B, Date.now()]);
   release();
@@ -292,10 +300,10 @@ test("r1-5: an eval sees the journal as it was when the decision was made; a dec
   expect((await decisions()).find((x) => x.id === d1.id)!.outcome).toBe("rejected");
   bodies = [];
   expect(await c.call<FactoryWatchEval>("factory.watch_eval", { project: p.id })).toMatchObject({ n: 2 });
-  const fp2 = bodies.map((b) => b.messages[1].content as string).filter((u) => u.includes("on the gate of FP-2"));
+  const fp2 = bodies.map((b) => userOf(b) as string).filter((u) => u.includes("on the gate of FP-2"));
   expect(fp2.length).toBeGreaterThan(0);
   for (const u of fp2) expect(u).not.toContain("(rejected");
-  expect(bodies.some((b) => b.messages[1].content.includes("old task"))).toBe(false);
+  expect(bodies.some((b) => userOf(b).includes("old task"))).toBe(false);
 }, 30_000);
 
 test("r1-6: an eval's dollars count as each answer comes: a run a stop cuts short still has them", async () => {
@@ -337,12 +345,12 @@ test("r2-2: a dispute decision in effect is revised while it is the latest on it
   expect(await latest()).toMatchObject({ subject: "dispute", verdict: "keep", revises: d0 });
 }, 30_000);
 
-test("r2-3: the watch's dollars count per call, each vote; a stop between votes makes no more calls", async () => {
+test("r2-3: the watch's dollars count per call; a stop between calls makes no more", async () => {
   const { c, p, s, home, record } = await product({}, false);
   record(["alpha"]);
   let release!: () => void;
   let n = 0; // the first call answered; the second held, then failed (no dollars to stop it short)
-  says = () => (n++ ? { answer: "500" } : ((held = new Promise((r) => (release = r))), { answer: "ok", nolog: true }));
+  says = () => (n++ ? { answer: "500" } : ((held = new Promise((r) => (release = r))), { answer: "ok" }));
   const run = c.call("factory.watch_eval", { project: p.id }).catch(() => null);
   await until(() => (bodies.length === 2 ? true : null), 10_000, "the second vote asked");
   await s.stop();

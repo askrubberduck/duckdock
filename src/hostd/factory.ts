@@ -14,19 +14,20 @@
 // alone only once admitted on the recorded set (factory_watch_evals), else it answers in shadow and the human confirms.
 // Before the product, typed questions go to a decide model (fast decisions, decide.ts ask): the gate's J1–J5, a
 // dispute's keep, a question's route; an answer counts only sure and admitted on that question, else it is shadow.
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { AGENTS, DECIDE_KEY, DECIDE_QUESTIONS, DECIDE_VERDICTS, FACTORY_DECIDE, type DecideQuestion, FACTORY_DEFAULTS as DEFAULTS, FACTORY_JUDGMENTS, FACTORY_KINDS, FACTORY_PROTECTED, FACTORY_REVISE, FACTORY_ROUTE, FACTORY_WATCH, MAX_ASK, MAX_ASKS, MAX_FACTORY_RESULT, MAX_LESSON, MAX_LESSONS, type AgentKind, type FactoryLesson, type FactoryAcceptor, type FactoryKindSettings, type FactoryRoute, type FactoryAdmission, type FactoryDecision, type FactoryReady, type FactoryReadyRow, READY_BLOCKS, type FactoryRole, type FactoryKind, type FactoryMerge, type FactoryRelease, type FactoryCriterion, type FactoryItem, type FactoryMetrics, type FactorySubject, type FactoryVerdict, type FactorySettings, type FactoryState, type Params, type Result, type Session, type SessionEvent, type FactoryWatchEval, type TicketDraft, FACTORY_WRITE_OPS, type FactoryWrite, type FactoryWriteOp, type FactoryWritePart, type TrackerArgs, type TrackerOp, type FactoryReview, type ViewState, MAX_ASK_OPTIONS, type AskOption } from "../protocol.ts";
+import { AGENTS, factoryOf, TYPESAFE_MODEL, DECIDE_QUESTIONS, DECIDE_VERDICTS, FACTORY_DECIDE, type DecideQuestion, FACTORY_DEFAULTS as DEFAULTS, FACTORY_JUDGMENTS, FACTORY_KINDS, FACTORY_PROTECTED, FACTORY_REVISE, FACTORY_ROUTE, FACTORY_WATCH, MAX_ASK, MAX_ASKS, MAX_FACTORY_RESULT, MAX_LESSON, MAX_LESSONS, type AgentKind, type FactoryLesson, type FactoryAcceptor, type FactoryKindSettings, type FactoryRoute, type FactoryAdmission, type FactoryDecision, type FactoryReady, type FactoryReadyRow, READY_BLOCKS, type FactoryRole, type FactoryKind, type FactoryMerge, type FactoryRelease, type FactoryCriterion, type FactoryItem, type FactoryMetrics, type FactorySubject, type FactoryVerdict, type FactorySettings, type FactoryState, type Params, type Result, type Session, type SessionEvent, type FactoryWatchEval, type TicketDraft, FACTORY_WRITE_OPS, type FactoryWrite, type FactoryWriteOp, type FactoryWritePart, type TrackerArgs, type TrackerOp, type FactoryReview, type ViewState, MAX_ASK_OPTIONS, type AskOption } from "../protocol.ts";
 import { wilson } from "../stats.ts";
 import { acceptanceOf, blockerCleared, draftOf, drafts, kindOfBody, readyRowOf, type Ticket, type TicketList, type TicketView } from "../tickets.ts";
 import { type Db, titleOf } from "./db.ts";
-import { ask, askerOf, backendOf, decide as watchAsk, UNCLEAR, word, type Question } from "./decide.ts";
+import { ask, askerOf, backendOf, UNCLEAR, word, type Question } from "./decide.ts";
 import { checkList, gh, prOpenReview, prReviews } from "./gh.ts";
 import { limits } from "./limits.ts";
 import { runFile } from "./proc.ts";
 import { priceOf } from "./prices.ts";
+import { recordUsage } from "./usage.ts";
 import type { Sessions } from "./sessions.ts";
 import type { Settings } from "./settings.ts";
 import type { Views } from "./views.ts";
@@ -401,7 +402,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
   const config = (project: string): (typeof DEFAULTS & FactorySettings) | null => {
     try {
       const f = settings.effective(project).factory;
-      return f ? { ...DEFAULTS, ...f } : null;
+      return f ? factoryOf({ ...DEFAULTS, ...f }) : null;
     } catch {
       return null; // a broken trusted file
     }
@@ -620,12 +621,12 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     return same ?? (!ws.size ? null : (raw.query("SELECT l.* FROM factory_lessons_fts f JOIN factory_lessons l ON l.id = f.rowid WHERE factory_lessons_fts MATCH ? AND l.project = ? AND l.state IN ('proposed', 'active')").all(anyOf(ws), project) as Row[])
       .map((l) => ({ l, c: closeness(ws, wordsOf(l.text)) })).filter((x) => x.c >= CLOSE).sort((a, b) => b.c - a.c)[0]?.l ?? null);
   };
-  // A run's failure (its inspection's fail, its escape) worded as one proposed lesson by the watch's model, else the
-  // product's; neither, none. The model words it from hostd's facts (agents' text among them: framed as data, redacted);
+  // A run's failure (its inspection's fail, its escape) worded as one proposed lesson by the watch's model if
+  // claude's, else the product's; neither, none. The model words it from hostd's facts (agents' text among them: framed as data, redacted);
   // its text redacted too. A close one active or proposed already: none made, the log says so. A failure: none.
   // ponytail: a call cut short by a restart proposes nothing; the next failure does.
   async function lessonFrom(r: Row, what: string, facts: string, stat: { dir?: string; args: string[] } | null) {
-    const c = config(r.project), pd = productOf(r.project), spec = c?.watch?.model ?? (pd && `claude:${rolesOf(r.project)[pd.role]?.model ?? "default"}`);
+    const c = config(r.project), pd = productOf(r.project), wm = c?.watch?.model, spec = wm?.startsWith("claude:") ? wm : pd && `claude:${rolesOf(r.project)[pd.role]?.model ?? "default"}`;
     if (!spec || down) return;
     try {
       const diff = stat?.dir ? (await runFile(["git", ...stat.args], { cwd: stat.dir, timeoutMs: 30_000 })).stdout.trim() : "";
@@ -1548,14 +1549,23 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
   // A product's decision made: the human's (no watch, or the autopass paused), else the watch's.
   const take = (d: Row, project: string) => (!config(project)?.watch?.model || paused(project)
     ? handBack(d, "confirm", `suggests ${d.verdict}${paused(project) ? " (autopass paused)" : ""}`) : void watchStep(d.id));
-  // The watch on one decision: each point asked in turn till one is not "ok" with p ≥ pass; pay: each answer's
-  // dollars as it comes. ok: every point sure-ok; last: the answer it stopped on (or the last); null: hostd stopping.
-  async function watchRun(spec: string, w: typeof FACTORY_WATCH, ctx: string, points: readonly (readonly [string, string])[], pay: (usd: number) => void) {
-    const b = backendOf(spec, { env: (a) => settings.listEnv(a), secret: settings.secretValue, cwd: tmpdir() });
+  // The watch's and decide model's env (decide.ts askerOf); each typesafe call a usage row of the project, title what asked,
+  // its dollars the asker's (decide.ts: TypeSafe's credits).
+  const modelEnv = (project: string, title: string) => ({ env: (a: "claude") => settings.listEnv(a), secret: settings.secretValue, cwd: tmpdir(), typesafe: settings.get({}).host.typesafe,
+    used: (model: string, tokens: { in: number; out: number }, usd: number | undefined) => {
+      const p = db.project(project);
+      model = settings.redact(model); // the reply's, untrusted
+      recordUsage(raw, { agent: "typesafe", agentSession: `typesafe:${randomUUID()}`, turn: 0, ts: Date.now(), sessionId: null, project: { id: project, name: p?.name ?? project, path: p?.path ?? null },
+        title, account: { id: "apiKey", agent: "typesafe", kind: "apiKey", label: "TypeSafe" }, assumed: false, source: "live", usage: [{ model, tokens: { ...tokens, cacheRead: 0, cacheWrite: 0 }, costUsd: usd }] });
+    } });
+  // The watch on one decision: each point asked in turn (one choice question: ok, no) till one is not "ok" with
+  // p ≥ pass; pay: each answer's dollars as it comes. ok: every point sure-ok; last: the answer it stopped on (or the last); null: hostd stopping.
+  async function watchRun(project: string, spec: string, w: typeof FACTORY_WATCH, ctx: string, points: readonly (readonly [string, string])[], pay: (usd: number) => void) {
+    const asker = askerOf(spec, modelEnv(project, "factory: watch"), w.votes, { pay, stopped: () => down });
     // p: the raw probability, compared; the stored one is rounded for display.
     let last: NonNullable<FactoryDecision["watch"]> | null = null, p = 0, passed = 0;
     for (const [point, q] of points) {
-      const a = await watchAsk(q, ["ok", "no"], ctx, b, w.votes, { pay, stopped: () => down });
+      const a = (await ask(ctx, [{ id: point, type: "choice", text: q, options: ["ok", "no"] }], asker)).answers[0]!;
       if (down) return null;
       last = { point, answer: a.answer, p: Math.round(a.p * 1000) / 1000, reason: settings.redact(a.reason), model: spec };
       p = a.p;
@@ -1580,7 +1590,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       if (!r0) return setD(d, { outcome: "void" });
       if (z?.zone === "complex") return handBack(d, "confirm", `revises #${d.revises} to ${d.verdict}: ${z.n} task(s), $${+z.usd.toFixed(2)}, over the revise rule`);
       const w = { ...FACTORY_WATCH, ...c.watch }, ctx = settings.redact(watchContext(d, c)); // all of it: the goal is the owner's text, and may quote a secret
-      const run = await watchRun(spec, w, ctx, z?.zone === "grey" ? [REVISE_POINT, ...ASKED] : ASKED, (usd) => void raw.query("UPDATE factory_decisions SET watch_usd = watch_usd + ? WHERE id = ?").run(usd, id));
+      const run = await watchRun(d.project, spec, w, ctx, z?.zone === "grey" ? [REVISE_POINT, ...ASKED] : ASKED, (usd) => void raw.query("UPDATE factory_decisions SET watch_usd = watch_usd + ? WHERE id = ?").run(usd, id));
       if (!run) return;
       const { last, p } = run, now = getD(id)!, c2 = config(d.project);
       if (now.outcome !== "watching") return; // the human decided meanwhile
@@ -1604,7 +1614,7 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
       if (last.answer !== "no" || !(p >= w.pass)) return handBack(now, "unsure", `${now.verdict}: the watch is not sure (${last.point})`);
       const n = (switches(d.project).blocks ?? 0) + 1, r = openOf(now)!;
       flip(d.project, { blocks: n, ...(n >= w.blocks && { paused: true }) });
-      handBack(now, "blocked", `${now.verdict} blocked by the watch (${last.point}): ${gist(last.reason)}`);
+      handBack(now, "blocked", `${now.verdict} blocked by the watch (${last.point})${last.reason ? `: ${gist(last.reason)}` : ""}`);
       if (n >= w.blocks) log(r, r.state, r.state, `autopass paused: ${n} decisions blocked in a row`);
     } catch (e) {
       if (down) return; // stopped mid-call (decide's stopped): the db is closing
@@ -1645,12 +1655,15 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     const v = { ...FACTORY_REVISE, ...c.product?.revise }, n = hit.length, usd = hit.reduce((t, x) => t + Math.min(c.maxUsd, x.max_usd ?? Infinity), 0);
     return { n, usd, zone: n > v.maxItems || usd > v.maxUsd ? "complex" : n <= v.maxItems / 2 && usd <= v.maxUsd / 2 ? "simple" : "grey" };
   };
+  // An eval's model: the spec with typesafe's host model pinned (typesafe → typesafe:<model>), so a host model change drops admission.
+  // ponytail: the host's typesafe url is not in it; a url change with the same model name keeps admission.
+  const pinned = (spec: string) => (spec === "typesafe" ? `typesafe:${settings.get({}).host.typesafe?.model ?? TYPESAFE_MODEL}` : spec);
   // The watch's admission (protocol.ts FactoryAdmission), while the project has a watch model.
   const admissionOf = (project: string): FactoryAdmission | null => {
     const c = config(project), spec = c?.watch?.model;
     if (!spec) return null;
     const w = { ...FACTORY_WATCH, ...c!.watch }, [e, before] = raw.query("SELECT * FROM factory_watch_evals WHERE project = ? AND question = '' AND done = 1 ORDER BY at DESC, rowid DESC LIMIT 2").all(project) as Row[];
-    const ok = (x?: Row) => !!x && x.model === spec && x.n >= w.admitN && x.agree / x.n >= w.admit;
+    const ok = (x?: Row) => !!x && x.model === pinned(spec) && x.n >= w.admitN && x.agree / x.n >= w.admit;
     return { model: spec, eval: e ? { model: e.model, n: e.n, agree: e.agree, at: e.at, weekly: !!e.weekly } : null, admitted: ok(e), lost: !!e?.weekly && !ok(e) && ok(before) };
   };
   // The recorded set: the product's decisions the human answered, the latest 50; ok: the human's (confirmed, or its own
@@ -1674,9 +1687,9 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     try {
       const w = { ...FACTORY_WATCH, ...c.watch };
       let n = 0, agree = 0;
-      const row = raw.query("INSERT INTO factory_watch_evals (project, model, n, agree, at, weekly) VALUES (?, ?, 0, 0, ?, ?)").run(project, spec, Date.now(), weekly ? 1 : 0).lastInsertRowid;
+      const row = raw.query("INSERT INTO factory_watch_evals (project, model, n, agree, at, weekly) VALUES (?, ?, 0, 0, ?, ?)").run(project, pinned(spec), Date.now(), weekly ? 1 : 0).lastInsertRowid;
       for (const { d, ok } of recorded(project)) {
-        const run = await watchRun(spec, w, settings.redact(watchContext(d, c)), ASKED, (u) => void raw.query("UPDATE factory_watch_evals SET watch_usd = watch_usd + ? WHERE rowid = ?").run(u, row));
+        const run = await watchRun(project, spec, w, settings.redact(watchContext(d, c)), ASKED, (u) => void raw.query("UPDATE factory_watch_evals SET watch_usd = watch_usd + ? WHERE rowid = ?").run(u, row));
         if (!run) throw new Error("hostd is stopping");
         n++;
         if (ok ? run.ok : run.no) agree++;
@@ -1698,15 +1711,15 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     const d = config(project)?.decide;
     return d?.model ? { spec: d.model, admit: d.admit ?? FACTORY_DECIDE.admit, admitN: d.admitN ?? FACTORY_DECIDE.admitN, votes: d.votes ?? FACTORY_DECIDE.votes, pass: (q: string) => d.pass?.[q as DecideQuestion] ?? FACTORY_DECIDE.pass } : null;
   };
-  const askerFor = (spec: string, votes: number) => askerOf(spec, { env: (a) => settings.listEnv(a), secret: settings.secretValue, cwd: tmpdir() }, DECIDE_KEY, votes, { stopped: () => down });
+  const askerFor = (project: string, spec: string, votes: number) => askerOf(spec, modelEnv(project, "factory: decide"), votes, { stopped: () => down });
   const decideEvalOf = (project: string, q: string) => raw.query("SELECT * FROM factory_watch_evals WHERE project = ? AND question = ? AND done = 1 ORDER BY at DESC, rowid DESC LIMIT 1").get(project, q) as Row | null;
-  const admitted = (project: string, q: string, dc: NonNullable<ReturnType<typeof decideOf>>) => { const e = decideEvalOf(project, q); return !!e && e.model === dc.spec && e.n >= dc.admitN && e.agree / e.n >= dc.admit; };
+  const admitted = (project: string, q: string, dc: NonNullable<ReturnType<typeof decideOf>>) => { const e = decideEvalOf(project, q); return !!e && e.model === pinned(dc.spec) && e.n >= dc.admitN && e.agree / e.n >= dc.admit; };
   // The answers that counted, by question; null: no decide model, the matter settled meanwhile, or hostd stopping.
   // advice: on the human's own go, the matter settled already: each answer journaled (shadow, unsure), none counts.
   async function fast(r: Row, subject: FactorySubject, at: number, criterion: string, state: string, qs: Question[], advice = false): Promise<Record<string, string> | null> {
     const dc = decideOf(r.project);
     if (!dc) return null;
-    const st = settings.redact(state), out = await ask(st, qs, askerFor(dc.spec, dc.votes)), by = `decide:${dc.spec}`;
+    const st = settings.redact(state), out = await ask(st, qs, askerFor(r.project, dc.spec, dc.votes)), by = `decide:${dc.spec}`;
     if (down || !(advice ? get(r.project, r.key)?.run === r.run : openOf({ project: r.project, key: r.key, run: r.run, subject, at }))) return null;
     const hash = createHash("sha256").update(st).digest("hex").slice(0, 16), now = Date.now(), took: Record<string, string> = {};
     for (const a of out.answers) {
@@ -1812,9 +1825,9 @@ export function createFactory(db: Db, sessions: Sessions, settings: Settings, tr
     if (deciding.has(project)) throw new Error("the decide model of this project is being evaluated already");
     deciding.add(project);
     try {
-      const out: FactoryWatchEval[] = [], a = askerFor(dc.spec, dc.votes);
+      const out: FactoryWatchEval[] = [], a = askerFor(project, dc.spec, dc.votes);
       for (const q of only ?? DECIDE_QUESTIONS) {
-        const row = raw.query("INSERT INTO factory_watch_evals (project, model, n, agree, at, weekly, question) VALUES (?, ?, 0, 0, ?, ?, ?)").run(project, dc.spec, Date.now(), weekly ? 1 : 0, q).lastInsertRowid;
+        const row = raw.query("INSERT INTO factory_watch_evals (project, model, n, agree, at, weekly, question) VALUES (?, ?, 0, 0, ?, ?, ?)").run(project, pinned(dc.spec), Date.now(), weekly ? 1 : 0, q).lastInsertRowid;
         let n = 0, agree = 0;
         for (const { d, label } of recordedOf(project, q)) {
           const x = await ask(d.matter, [JSON.parse(d.journal) as Question], a);

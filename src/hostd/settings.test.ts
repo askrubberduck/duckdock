@@ -11,7 +11,7 @@ import { git } from "./git.ts";
 import { idleLimits } from "./sessions.ts";
 import { cleanup, client, repo, start, temp, until, waitStatus } from "./hostd-harness.ts";
 import { redact } from "./redact.ts";
-import { STYLE_TEXT, checkHost, copyIgnored, createSettings, effective, readProjectFile, secretStore } from "./settings.ts";
+import { STYLE_TEXT, checkHost, checkProject, copyIgnored, createSettings, effective, readProjectFile, secretStore } from "./settings.ts";
 
 const WRITING = STYLE_TEXT.askrubberduck;
 
@@ -890,4 +890,15 @@ test("host [factory] fills in a project's own and never turns the line on; host 
   expect(Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v.brief]))).toEqual({ pm: "project pm", qa: "host qa", ux: "ux" });
   expect(() => checkHost({ factory: { wipp: 1 } })).toThrow("factory.wipp");
   expect(() => checkHost({ roles: { pm: { agent: "codex", brief: "x" } } })).toThrow('"claude"');
+});
+
+test("typesafe: the host's model and url checked; watch.model and decide.model take claude:<model>, typesafe, typesafe:<model> or off only", () => {
+  expect(checkHost({ typesafe: { model: "jev-2", url: "https://jev.example/v1/" } }).typesafe).toEqual({ model: "jev-2", url: "https://jev.example/v1/" });
+  for (const [typesafe, err] of [[{ model: "" }, "a model name"], [{ url: "ftp://x" }, "an http(s) URL"], [{ url: "typesafe" }, "an http(s) URL"], [{ key: "k" }, "unknown setting"]] as const)
+    expect(() => checkHost({ typesafe })).toThrow(err);
+  for (const model of ["claude:sonnet", "typesafe", "typesafe:jev-2", "off"]) expect(checkProject({ factory: { watch: { model }, decide: { model } } }, "local").factory?.decide?.model).toBe(model);
+  for (const model of ["claude", "typesafe:", "http:m@https://x", "systemone:m@https://x", "codex:gpt-6"]) {
+    expect(() => checkProject({ factory: { watch: { model } } }, "local")).toThrow('"claude:<model>", "typesafe", "typesafe:<model>" or "off"');
+    expect(() => checkProject({ factory: { decide: { model } } }, "local")).toThrow('"claude:<model>", "typesafe", "typesafe:<model>" or "off"');
+  }
 });

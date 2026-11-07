@@ -1,14 +1,12 @@
 // decide(): a decision model's answer to one question among fixed options, and how sure it is (the factory's watch,
 // protocol.ts FactorySettings.watch). The answer must be {"answer": <an option>, "reason": <text>}; anything else is
-// unclear, always an option. The probability: the backend's logprobs of the answer's first token, else the share of
-// votes runs. No backend gives the model a tool: claude one SDK turn with tools [], http a bare chat completion. No
-// codex: codex exec is an agent, its shell and file tools there whatever the sandbox.
-import { SYSTEMONE_MODEL, WATCH_KEY, WATCH_MODEL } from "../protocol.ts";
-import { priceOf } from "./prices.ts";
+// unclear, always an option. The probability: the share of votes runs. No backend gives the model a tool: claude one
+// SDK turn with tools [], typesafe a decisions API call. No codex: codex exec is an agent, its shell and file tools there
+// whatever the sandbox.
+import { TYPESAFE_CREDIT_USD, TYPESAFE_KEY, TYPESAFE_MODEL, TYPESAFE_URL, WATCH_MODEL, type HostSettings } from "../protocol.ts";
 
 export const UNCLEAR = "unclear";
-export type Top = { token: string; logprob: number }[];
-export type Reply = { text: string; top?: Top | null; usd: number };
+export type Reply = { text: string; usd: number };
 export type Backend = { model: string; call: (system: string, user: string, options: string[]) => Promise<Reply> };
 export type Decision = { answer: string; p: number; reason: string; usd: number; calls: number };
 
@@ -23,26 +21,6 @@ export function parse(text: string, options: string[]): { answer: string; reason
     if (o && typeof o === "object" && options.includes(o.answer) && typeof o.reason === "string") return { answer: o.answer, reason: o.reason.trim().slice(0, 1000) };
   } catch {}
   return { answer: UNCLEAR, reason: "" };
-}
-
-// The top tokens at the answer's first: each one's probability to the one option it begins, if just one.
-export function fromTop(top: Top, options: string[]) {
-  const p: Record<string, number> = Object.fromEntries(options.map((o) => [o, 0]));
-  for (const t of top) {
-    const k = t.token.replace(/^[\s"]+/, "").toLowerCase(), hit = k ? options.filter((o) => o.toLowerCase().startsWith(k)) : [];
-    if (hit.length === 1 && Number.isFinite(t.logprob) && t.logprob <= 0) p[hit[0]!]! += Math.exp(t.logprob); // a malformed one is no evidence
-  }
-  return p;
-}
-
-// An OpenAI logprobs.content list: the top tokens of the one right after `"answer": "`, null if none is.
-export function answerTop(content: { token: string; top_logprobs?: Top }[]): Top | null {
-  let text = "";
-  for (const c of content) {
-    if (/"answer"\s*:\s*"$/.test(text)) return c.top_logprobs ?? null;
-    text += c.token;
-  }
-  return null;
 }
 
 // The answers' shares, of all runs.
@@ -60,10 +38,6 @@ export async function decide(question: string, options: string[], context: strin
     usd += r?.usd ?? 0;
     if (r?.usd) o.pay?.(r.usd);
     const a = r ? parse(r.text, opts) : { answer: UNCLEAR, reason: "the call failed" };
-    if (i === 0 && r?.top) {
-      const q = fromTop(r.top, opts)[a.answer] ?? 0;
-      return Number.isFinite(q) && q >= 0 && q <= 1 ? { ...a, p: q, usd, calls: 1 } : { answer: UNCLEAR, reason: "malformed logprobs", p: 0, usd, calls: 1 };
-    }
     runs.push(a);
   }
   const s = shares(runs.map((x) => x.answer), opts), answer = opts.reduce((m, o) => (s[o]! > s[m]! ? o : m), opts[0]!);
@@ -83,27 +57,17 @@ export async function word(question: string, context: string, b: Backend, max: n
   return { text: null, usd: r?.usd ?? 0 };
 }
 
-export const httpBody =(model: string, system: string, user: string) => ({ model, messages: [{ role: "system", content: system }, { role: "user", content: user }], logprobs: true, top_logprobs: 5, max_tokens: 400 });
-
-// spec: protocol.ts WATCH_MODEL. env: the host layers' env and binary of an agent (never a repo's); secret: a host secret.
-type BackendEnv = { env: (a: "claude") => { env: Record<string, string>; binary?: string }; secret: (name: string) => string | undefined; cwd: string };
-// key: the host secret of an http backend (the watch's; the decide model's FACTORY_DECIDE_KEY).
-export function backendOf(spec: string, o: BackendEnv, keyName = WATCH_KEY): Backend {
+// spec: protocol.ts WATCH_MODEL. env: the host layers' env and binary of an agent (never a repo's); secret: a host secret;
+// typesafe: the host's (HostSettings.typesafe); used: each typesafe call's model, tokens and dollars (its usage row).
+type BackendEnv = { env: (a: "claude") => { env: Record<string, string>; binary?: string }; secret: (name: string) => string | undefined; cwd: string;
+  typesafe?: HostSettings["typesafe"]; used?: (model: string, tokens: { in: number; out: number }, usd: number | undefined) => void };
+// claude:<model> only: free text (word) is not typesafe's.
+export function backendOf(spec: string, o: BackendEnv): Backend {
   const m = WATCH_MODEL.exec(spec);
-  if (!m) throw new Error(`watch.model ${spec}: not claude:<model> or http:<model>@<baseUrl>`);
-  if (m[1] === "claude") return { model: m[2]!, call: async (system, user) => {
+  if (!m?.[1]) throw new Error(`model ${spec}: not claude:<model>`);
+  return { model: m[2]!, call: async (system, user) => {
     const { oneShot } = await import("../adapters/claude.ts");
     return oneShot({ ...o.env("claude"), text: user, system, model: m[2]!, cwd: o.cwd, signal: AbortSignal.timeout(120_000) });
-  } };
-  const [model, base] = [m[3]!, m[4]!.replace(/\/+$/, "")];
-  return { model, call: async (system, user) => {
-    const key = o.secret(keyName);
-    if (!key) throw new Error(`no host secret ${keyName}`);
-    const r = await fetch(`${base}/chat/completions`, { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify(httpBody(model, system, user)), signal: AbortSignal.timeout(120_000) });
-    if (!r.ok) throw new Error(`watch: HTTP ${r.status}`);
-    const j = await r.json() as any, c = j?.choices?.[0];
-    return { text: String(c?.message?.content ?? ""), top: Array.isArray(c?.logprobs?.content) ? answerTop(c.logprobs.content) : null,
-      usd: priceOf(model, { in: j?.usage?.prompt_tokens ?? 0, out: j?.usage?.completion_tokens ?? 0, cacheRead: 0, cacheWrite: 0 }) ?? 0 };
   } };
 }
 
@@ -124,7 +88,7 @@ export async function ask(state: string, qs: Question[], a: Asker): Promise<{ an
   }) };
 }
 
-// claude and http: each question by decide(), its probability decide's; a score's levels named in its text.
+// claude: each question by decide(), its probability decide's; a score's levels named in its text.
 const levels = (q: Question) => q.type !== "score" ? q.text : `${q.text}\n\nLevels:\n${(q.options ?? []).map((o, i) => `${i}: ${o}`).join("\n")}`;
 export const loopAsker = (b: Backend, votes: number, o: Parameters<typeof decide>[5] = {}): Asker => ({ model: b.model, ask: async (state, qs) => {
   let usd = 0;
@@ -158,17 +122,22 @@ export function systemoneAnswers(j: any, qs: Question[]): Answer[] {
     return pick !== null && sure(pr[pick]) ? [{ id: q.id, answer: pick, p: pr[pick] as number, reason: "" }] : [];
   });
 }
-export function askerOf(spec: string, o: BackendEnv, keyName: string, votes: number, opt: Parameters<typeof decide>[5] = {}): Asker {
-  const m = SYSTEMONE_MODEL.exec(spec);
-  if (!m) return loopAsker(backendOf(spec, o, keyName), votes, opt);
-  const [model, base] = [m[1]!, m[2]!.replace(/\/+$/, "")];
+export function askerOf(spec: string, o: BackendEnv, votes: number, opt: Parameters<typeof decide>[5] = {}): Asker {
+  const m = WATCH_MODEL.exec(spec);
+  if (!m?.[3]) return loopAsker(backendOf(spec, o), votes, opt);
+  const [model, base] = [m[4] ?? o.typesafe?.model ?? TYPESAFE_MODEL, (o.typesafe?.url ?? TYPESAFE_URL).replace(/\/+$/, "")];
   return { model, ask: async (state, qs) => {
-    const key = o.secret(keyName);
-    if (!key) throw new Error(`no host secret ${keyName}`);
+    const key = o.secret(TYPESAFE_KEY);
+    if (!key) throw new Error(`no host secret ${TYPESAFE_KEY}`);
     const r = await fetch(`${base}/systemone`, { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify(systemoneBody(model, state, qs)), signal: AbortSignal.timeout(120_000) });
     if (!r.ok) throw new Error(`decide: HTTP ${r.status}`);
-    const j = await r.json() as any, usd = priceOf(String(j?.model ?? model), { in: j?.usage?.input_tokens ?? 0, out: j?.usage?.output_tokens ?? 0, cacheRead: 0, cacheWrite: 0 }) ?? 0;
-    opt.pay?.(usd);
-    return { answers: systemoneAnswers(j, qs), usd };
+    // TypeSafe bills credits per request (header X-System-One-Credits; system-one.dev/en/pricing), not tokens: no header, or
+    // not a finite count, is unpriced (undefined). Charged even when the body breaks.
+    const h = r.headers.get("x-system-one-credits"), c = h === null ? NaN : Number(h), usd = Number.isFinite(c) && c >= 0 ? c * TYPESAFE_CREDIT_USD : undefined;
+    const j = await r.json().catch(() => null) as any, tokens = { in: j?.usage?.input_tokens ?? 0, out: j?.usage?.output_tokens ?? 0 };
+    o.used?.(String(j?.model ?? model), tokens, usd);
+    opt.pay?.(usd ?? 0);
+    if (!j) throw new Error("decide: a broken reply");
+    return { answers: systemoneAnswers(j, qs), usd: usd ?? 0 };
   } };
 }

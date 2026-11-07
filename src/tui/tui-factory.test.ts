@@ -160,7 +160,7 @@ test.skipIf(!Bun.which("tmux"))("/factory: a proposal's row with the product's d
   await until("confirmed", (s) => /FP-2\s+●○{7} .*queued · position \d/.test(s)); // a go as the human's own
 }, 30_000);
 
-// The watch's admission on the project's row: admitted k/n (the demo's 9/10 eval).
+// The watch's admission on the project's models row: admitted k/n (the demo's 9/10 eval).
 test.skipIf(!Bun.which("tmux"))("/factory: the project's row shows its watch's admission", async () => {
   launch();
   await until("the workspaces", (s) => s.includes("Request logging"));
@@ -168,7 +168,7 @@ test.skipIf(!Bun.which("tmux"))("/factory: the project's row shows its watch's a
   tmux("send-keys", "-t", "tui", "-l", "factory");
   await until("the palette row", (s) => s.includes("/factory"));
   await keys("Enter");
-  await until("the admission", (s) => /── demo · local · wip 4 \/ 1 · \$\d+\.\d\d of \$\d+ this week · watch admitted 9\/10 ──\s+Halt/.test(s));
+  await until("the admission", (s) => /── demo · local · wip 4 \/ 1 · \$\d+\.\d\d of \$\d+ this week ──\s+Halt/.test(s) && s.includes("watch off (admitted 9/10) · decide off"));
 }, 30_000);
 
 // Its lab turned off elsewhere (the app writes the same prefs file): the open line, and a popup it opened, close.

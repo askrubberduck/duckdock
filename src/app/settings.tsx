@@ -1091,7 +1091,7 @@ export function Settings({ client, tickets, init, close, login, install, addHost
   const toggle = (x: string) => setOpen((o) => (o.has(x) ? (o.delete(x), new Set(o)) : new Set(o.add(x))));
   const [page, setPage] = useState<Page>(() => (isRemote && !REMOTE_PAGES.includes(init.tab as PageK) ? { k: "general" }
     : init.tab === "project" && pk ? { k: "project", id: pk.slice(pk.indexOf("/") + 1) } : { k: init.tab === "project" ? "general" : init.tab }));
-  const [agent, setAgent] = useState<AgentKind | "gh" | null>(init.agent ?? "claude"); // the open row on Agents
+  const [agent, setAgent] = useState<AgentKind | "gh" | "typesafe" | null>(init.agent ?? "claude"); // the open row on Agents
   const [q, setQ] = useState("");
   const [dirty, setDirty] = useState(false);
   const [leaving, setLeaving] = useState<(() => void) | null>(null);
@@ -1100,7 +1100,7 @@ export function Settings({ client, tickets, init, close, login, install, addHost
   const sec = useRef(init.sec);
   const search = useRef<HTMLInputElement>(null);
   const guard = (go: () => void) => (dirty ? setLeaving(() => go) : go());
-  const pickAgent = (a: AgentKind | "gh" | null) => a !== agent && guard(() => setAgent(a)); // the draft is the open agent's
+  const pickAgent = (a: AgentKind | "gh" | "typesafe" | null) => a !== agent && guard(() => setAgent(a)); // the draft is the open agent's
   const go = (to: Page, toHost = host, a?: AgentKind) => {
     if (JSON.stringify(to) === JSON.stringify(page) && toHost === host) return a && pickAgent(a);
     guard(() => {

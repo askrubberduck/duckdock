@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite"; // type only: the app bundle imports periodOf from here
-import type { Account, AgentKind, Result, TokenCounts, TurnUsage, UsageReport, UsageRow, UsageState } from "../protocol.ts";
+import type { Account, AgentKind, Result, TokenCounts, TurnUsage, UsageAgent, UsageReport, UsageRow, UsageState } from "../protocol.ts";
 import { priceOf } from "./prices.ts";
 
 export function usageTables(db: Database): void {
@@ -21,7 +21,7 @@ export function usageTables(db: Database): void {
 }
 
 export interface UsageInsert {
-  agent: AgentKind; agentSession: string; turn: number; ts: number; sessionId: string | null;
+  agent: UsageAgent; agentSession: string; turn: number; ts: number; sessionId: string | null;
   project: { id: string | null; name: string; path: string | null };
   workspaceName?: string; title?: string; cwd?: string; branch?: string | null;
   account: Account; assumed: boolean; source: "live" | "backfill" | "transcript"; usage: TurnUsage[];
