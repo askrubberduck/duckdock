@@ -2,7 +2,8 @@
 
 Conductor-like TUI for running Claude Code / Codex sessions on own SSH hosts. Bun + TypeScript.
 
-- `src/protocol.ts` is the wire contract; change it first, then all users.
+- `src/protocol.ts` is the wire contract; change it first, then all users. A type with a schema
+  (below) changes in its schema; `protocol.ts` re-exports it.
 - `bun run test` runs tests, files in parallel on half the cores (a worker per core flakes timing
   tests): the slowest file is the wall time, so split a slow
   file rather than grow it (shared helpers: `src/tui/tui-harness.ts`, `src/hostd/hostd-harness.ts`).
@@ -27,6 +28,22 @@ Conductor-like TUI for running Claude Code / Codex sessions on own SSH hosts. Bu
 - No backward compatibility: one human, always on the latest build. No migrations or shims for old
   rows, old hostd/client versions, rollback or mixed-version moves; dismiss review findings that rest
   only on them.
+
+## Type contracts
+
+- Data crossing a trust boundary is parsed once, at that boundary, by one zod schema: settings,
+  RPC params, MCP tool input, tracker, gh and agent-adapter JSON. Its type is `z.infer` of the
+  schema, never a hand-written type beside it.
+- Schemas live in `src/*-schema.ts`; `protocol.ts` re-exports their types (`export type *`). The
+  app imports types only: zod must not enter `dist/app`. Parse with `parse` from
+  `src/settings-schema.ts`: its errors read `<path> must be <what>`.
+- Past the boundary, trust the type: no `any`, no `as` to skip a check, no shape re-checks in
+  handlers. Semantic checks (the project exists, the branch is valid) stay in handlers.
+- Own data (DB rows, hostd results on the client) gets typed decoders, never runtime checks.
+- New or changed boundary code follows this, even where its neighbours are not migrated yet: a new
+  RPC method gets a params schema in `src/params-schema.ts`, parsed at the top of its handler, and
+  its `Methods` entry uses `z.infer` of it. Existing boundaries (RPC params, MCP, trackers, gh,
+  adapters, DB decoders) migrate as their own changes, never inside unrelated work.
 
 ## The human's shorthand
 

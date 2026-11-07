@@ -185,7 +185,7 @@ test("unknown keys in the project file are dropped with a warning; a trusted fil
   const f = readProjectFile(src);
   expect(f.error).toBeUndefined();
   expect(f.settings).toEqual({ env: { FOO: "repo" }, scripts: { run: { app: { command: "x" } } } });
-  expect(f.warning).toBe("ignored unknown setting project.future; unknown setting project.scripts.run.app.icon");
+  expect(f.warning).toBe("ignored unknown setting project.scripts.run.app.icon; unknown setting project.future");
   const h = await hostd();
   const project = await h.call<Project>("project.add", { path: src });
   expect(await h.call<SettingsView>("settings.get", { project: project.id })).toMatchObject({ warning: f.warning });

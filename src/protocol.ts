@@ -486,13 +486,8 @@ export interface HostInfo {
 // Settings layers, later wins: host (hostd) -> project file (<project>/.duckdock/settings.toml, else a
 // Conductor file) -> project local override (hostd) -> session.create params. Env values may reference
 // ${secret:NAME}; only hostd resolves them, when it spawns an agent. No RPC returns a secret value.
-export interface AgentSettings {
-  binary?: string; // executable path; default: PATH lookup
-  model?: string;
-  effort?: string; // claude, antigravity: low|medium|high|xhigh|max; codex: model_reasoning_effort; opencode: variant
-  defaultPermission?: PermissionMode; // when session.create omits permission
-  env?: Record<string, string>;
-}
+import type { FactoryAcceptor, FactorySettings, HostSettings, ProjectSettings, SyncedTrackers } from "./settings-schema.ts";
+export type * from "./settings-schema.ts";
 // The env var naming an agent's own home dir (its login and config). hostd's sign-in check and the app's login
 // use the agent env's value too, so they see the login its chats use.
 // antigravity's is read off the agy binary's strings: no Antigravity doc names a home variable, and agy 1.5.2 keeps
@@ -505,29 +500,6 @@ export const AGENT_EXE: Record<AgentKind, string> = { claude: "claude", codex: "
 // Writing styles: a rule hostd puts before every agent's prompt (settings.ts STYLE_TEXT); none: the agent's own.
 export const STYLES = ["askrubberduck", "none"] as const;
 export type Style = (typeof STYLES)[number];
-export interface HostSettings {
-  agents?: Partial<Record<AgentKind, AgentSettings>>;
-  env?: Record<string, string>;
-  branchPrefix?: string; // default "duckdock/"
-  shell?: string; // runs project scripts (`<shell> -lc <command>`); default $SHELL, else /bin/sh
-  accounts?: Record<string, { name: string }>; // names for usage-report accounts; key: `${agent}:${id}`
-  plan?: boolean; // new chats start in plan mode (PLAN_AGENTS); default true
-  style?: Style; // the writing style before the prompt (STYLES); default "askrubberduck"
-  // Under every project's own [factory] (file, local), merged key by key; its on (FactorySettings) turns the line on everywhere.
-  factory?: FactorySettings;
-  // Roles for every project's line; a project role of the same name merges over the host's.
-  roles?: Record<string, FactoryRole>;
-  typesafe?: { model?: string; url?: string }; // the TypeSafe the factory's typesafe specs call (WATCH_MODEL); default TYPESAFE_MODEL, TYPESAFE_URL
-}
-// Trackers a client synced here (its agents setting "sync", tracker.sync): which are set, never a token; the tokens
-// are the secrets TRACKER_SECRETS names. With both, hostd serves tracker.call itself. repos: the client's tracker per
-// repo (by originKey) and its filter, so hostd routes and filters as the client would. Kept apart from HostSettings,
-// so a rolled-back hostd never meets it there.
-export interface SyncedTrackers {
-  linear?: Record<string, never>;
-  jira?: { site: string; email: string };
-  repos?: Record<string, { tracker: "linear" | "jira"; team?: string; project?: string; jql?: string; scope?: "free" | "all" }>;
-}
 // Linear's API key and Jira's API token on a host, as secrets (sync mode).
 export const TRACKER_SECRETS = { linear: "DUCKDOCK_LINEAR_KEY", jira: "DUCKDOCK_JIRA_TOKEN" } as const;
 // What an agent's duckdock MCP server (`duckdock mcp`) asks of a tracker: read a ticket, search mine, comment, move to
@@ -560,123 +532,11 @@ export interface Peer { id: string; title: string; workspace: string; branch: st
 export const MAX_MESSAGE = 16 << 10, MAX_PENDING = 5;
 // session.start's cap: chats one caller started that are still there.
 export const MAX_STARTS = 5;
-export interface RunScript {
-  command: string;
-  title?: string; // shown instead of the id; blank: none
-  cwd?: string;
-  default?: boolean;
-}
-export interface ProjectSettings {
-  scripts?: { setup?: string; teardown?: string; runMode?: string; run?: Record<string, RunScript> };
-  env?: Record<string, string>;
-  files?: string[]; // globs of gitignored files copied into new worktrees
-  branchPrefix?: string;
-  prompt?: string; // general instructions, appended to the agent's system prompt
-  // pr.list archives (workspace.archive) an idle, clean worktree workspace whose branch's PR it finds merged, with
-  // no open PR left on that branch; a busy or dirty one gets a notice instead. Off by default; branches stay.
-  autoArchiveOnMerge?: boolean;
-  plan?: boolean; // over the host's plan
-  style?: Style; // over the host's style
-  // The factory line (factory.*): absent, nothing can be enqueued. From the project file while trusted (an agent
-  // editing its limits stops the line), or local settings (outside the repo). wip: items working, claimed, inspecting or waiting for the human at once in this project (a draft PR or a delivered document frees its place); maxTurns, maxUsd and
-  // stallTurns (turns in a row that change no file) send an item to waiting-human; retries: defects (no commits,
-  // uncommitted work, no result document) sent back to the chat before that; stallTurns counts code items only.
-  factory?: FactorySettings;
-  // The line's roles (factory.ask): by name, who answers a builder's question to it. Read-only chats in the item's
-  // worktree: claude alone, in plan mode, asking (never bypass), without ROLE_DENIED_TOOLS. Not codex: its plan mode
-  // is only instructions to the model, and its sandbox and approvals would let a role write, commit and push in the
-  // builder's worktree. brief: who the role is and what it answers for. Gated as factory is.
-  roles?: Record<string, FactoryRole>;
-  // Views (view.run, view.open), by name (VIEW_NAME). Gated as factory is.
-  views?: Record<string, ViewSettings>;
-}
-// A view: an agent chat (agent, model; claude by default) builds files in a directory from prompt, with {ticket}, {range}
-// (base..sha; empty at the gate) and {stage} put in, after keep (a directory relative to the repo) is copied there from
-// the project's own checkout; then serve (a shell command, in that directory, with $PORT and env PORT) shows them on a
-// host port, opened through the host's tunnel. at: the factory stages it runs by itself, gate (a proposed item, in a
-// detached worktree of origin's head, removed once it leaves the gate) and accept (an item entering inspecting, in its
-// worktree). The gate's runs by itself only for an item the owner put on the line (source human or chat): its chat runs
-// with bypass on the ticket's text, untrusted till the human's go, so a tracker's or a builder's proposal gets one only
-// by the human's view.run or view.open, the click its consent. A view's failure never moves its item: only its state
-// (FactoryItem.views) says so. What it writes must be
-// gitignored: an item's worktree it leaves dirty parks the item ("worktree changed during inspection").
-export interface ViewSettings { at?: ("gate" | "accept")[]; agent?: AgentKind; model?: string; keep?: string; serve: string; prompt: string }
 export const VIEW_NAME = /^[a-z][a-z0-9-]{0,30}$/;
 // A view's last build in a directory; log: its chat's output tail on a failure.
 export interface ViewState { name: string; state: "building" | "ready" | "failed"; stage: "gate" | "accept" | "manual"; log?: string }
-export interface FactoryRole { agent: "claude"; model?: string; brief: string }
 export const ROLE_DENIED_TOOLS = ["Bash", "Edit", "Write", "NotebookEdit"]; // claude's write tools, never a role's: plan mode only asks before them
 export const MAX_ROLE_BRIEF = 4000, MAX_ASK = 4000, MAX_ASKS = 3, MAX_ASK_OPTIONS = 6; // a brief's and a question's characters; questions an attempt
-// tracker: hostd moves the item's ticket (its key) to started when its chat starts and to done when its PR is merged,
-// through the repo's mapped tracker (Trackers.repos); a failure is a log note, never a stop. Default on.
-// inspector: a claimed item is inspected before its PR by a second chat in its worktree; absent: on, its agent the
-// other family of the builder's (claude <-> codex). false: no inspection, claimed goes straight to pr; code only, a
-// document kind's result is always inspected.
-// check: a shell command (the project's shell, its scripts' env) run in the worktree as a code item enters inspecting;
-// non-zero or past limits.factoryCheckMs: back to the builder with its output's tail (an attempt, as no commits);
-// zero: the inspector starts with that tail in its prompt. Unset: the inspector runs the tests itself.
-// protected: globs over the repo's paths; a claimed code item whose branch (git diff --name-only <merge-base>..HEAD) touches
-// one goes to the human (waiting-human, the paths in its reason) before any inspector or PR. [] guards none.
-// watch: the watchdog's thresholds (FACTORY_WATCH), in minutes and calls; past one an item gets a note, nothing more.
-// heldDays: a merged item's window (calendar days): kept once it passes without a revert of its landed SHA.
-// auto: the owner's rules for a proposal (factory.propose) to pass the gate by itself; the first whose from matches
-// decides, its limits capping the item's (min of both). None: every proposal waits for the human. weekUsd: the
-// spent of the items a rule passed in the last 7 days, plus the candidate's maxUsd, stays within it, else it waits;
-// false: no cap. A human's go is never capped.
-// accept: who accepts a document kind's result (FactoryAcceptor), by kind (a built-in's or one of kinds), else default,
-// else the human; a kind done by commits is always the human's (its merge). A role must be in [roles] (claude) when the document is delivered, else the human accepts.
-// product: the project's product, a role of [roles], in one read-only chat of the project (its worktree workspace
-// factory-product): what waits for the human goes to it first, by flag (each default on): gate (a proposal no auto rule
-// let go), disputes, questions (a builder's to the human). Its verdict (factory.decide) is journaled (FactoryDecision)
-// and takes effect as the human's would, only past the watch: none (watch.model unset), the human confirms each
-// (factory.confirm). goal: the project's, in the product's brief and the watch's context.
-// watch.model: the watch, a decision model apart from the product (WATCH_MODEL), each point one choice question (ok,
-// no): it sees the decision, the journal and the goal, never a transcript. pass: the probability an answer needs (all
-// "ok": in effect; any "no": blocked, to the human); blocks: blocked decisions in a row that pause the project's autopass (the human resumes it, factory.resume);
-// votes: runs whose share of answers is the probability.
-// product.revise: how heavy a product's revision of its own decision (factory.revise) may be to skip the human
-// (FACTORY_REVISE): maxItems the items it touches (its item and those spawned from it, at any depth, on the line),
-// maxUsd their maxUsd summed. Under half of both: watched as any decision; over either: the human's (factory.confirm);
-// between: the watch is asked first whether it is safe without the human, a sure "ok" watches it as any decision.
-// watch.admit, admitN: the watch decides alone only once admitted (FactoryAdmission): the project's latest eval
-// (factory.watch_eval) on this very model, of at least admitN decisions, agreeing with the human on at least admit of
-// them. Not admitted: it still answers (shadow, journaled), and every decision is the human's to confirm.
-// decide: fast decisions, typed questions (DECIDE_QUESTIONS) answered by a decision model (model: WATCH_MODEL; typesafe all in
-// one call), before the product or the human:
-// a proposal at the gate no rule let go (one_task, clear, fits, injected, duplicate), a dispute (keep), a builder's
-// question to the human (route). pass: by question, the probability an answer needs to take effect (FACTORY_DECIDE.pass);
-// unclear, a failure or less goes on to the product, then the human. A sure injected, or a dispute's sure drop, is the
-// human's alone. admit, admitN: as watch's, by question (factory.decide_eval); not admitted, the answer is journaled
-// only (shadow). votes: as watch's.
-// from: whose proposals the rule lets go: a line builder's (agent), a dispatcher chat's (chat, factory.submit) or the
-// tracker's (tracker, intake).
-// intake: status, the mapped tracker's status name (any case) whose open tickets enter the gate by themselves (source
-// tracker:<status>), polled with the PR poll from the repo's mapped listing (its scope: assigned to me by default);
-// none read, or the listing failing: nothing enters. A key the line has had never enters so: the human enqueues it.
-export interface FactoryAuto { from: "agent" | "chat" | "tracker"; maxUsd?: number; maxTurns?: number }
-export interface FactoryProduct { role: string; goal?: string; gate?: boolean; disputes?: boolean; questions?: boolean; revise?: { maxItems?: number; maxUsd?: number } }
-// kinds: the owner's kinds of work, by name (FACTORY_KIND), and additions to the built-in ones (FACTORY_KINDS, their done
-// fixed): done says what ends it, commits (a PR) or a document; instruction follows the builder's standard one,
-// criteria the task's own for the inspector (before the kind's two fixed ones); agent, model: the kind's builder,
-// over the project's and the router's.
-// route: the model router (factory.route); auto: a new task of a kind without agent or model of its own gets the
-// router's best model (a run on a project's model till one has minN finished runs).
-export interface FactoryKindSettings { done?: "commits" | "document"; instruction?: string; criteria?: string[]; agent?: AgentKind; model?: string }
-// merge: hostd merges a pr item by itself once all its facts hold (M1–M9, factory.ts mergeWait), checked each PR poll, the first one
-// missing on its ticket's status ("Merge: waits for M3 (...)"); then gh pr ready and gh pr merge --squash
-// --match-head-commit <sha> (--admin with admin). signoff: "protected" (default; the human's accept only where a
-// protected path changed, M5), "always" (the human's accept on every one, M6: factory.accept accept on the pr item).
-// The human's accept is on a sha: a resolve to pr records it on that one. Unset: nothing merges by itself.
-// release: hostd cuts a release of the project by itself once its facts hold (R1–R5, factory.ts cut), checked each PR poll,
-// on the candidate (origin's default branch head) in a worktree of its own: test there (once a candidate), then recipe
-// (a shell command, once a candidate); the version tag that contains the candidate goes to each included ticket.
-// No recipe: the facts and "ready" alone. signoff: the human's factory.release_signoff on the candidate's sha too.
-// Each included ticket's status says "Release: waits for R<n> (...)". Unset: nothing releases by itself.
-export interface FactoryMerge { signoff?: "protected" | "always"; admin?: boolean }
-export interface FactoryRelease { test?: string; recipe?: string; signoff?: boolean }
-// on: the line runs; unset, it runs where the project's own layers (file, local) have [factory]. The host's true turns
-// it on in every project of the host; a project's false turns it off there.
-export interface FactorySettings { on?: boolean; merge?: FactoryMerge; release?: FactoryRelease; auto?: FactoryAuto[]; writes?: FactoryWriteRule[]; protected?: string[]; weekUsd?: number | false; heldDays?: number; wip?: number; maxTurns?: number; maxUsd?: number; retries?: number; stallTurns?: number; agent?: AgentKind; model?: string; tracker?: boolean; check?: string; inspector?: false | { agent?: AgentKind; model?: string }; watch?: { silentMin?: number; turnMin?: number; repeats?: number; model?: string; pass?: number; blocks?: number; votes?: number; admit?: number; admitN?: number }; accept?: Record<string, FactoryAcceptor>; product?: FactoryProduct; kinds?: Record<string, FactoryKindSettings>; decide?: { model?: string; pass?: Partial<Record<DecideQuestion, number>>; admit?: number; admitN?: number; votes?: number }; route?: { auto?: boolean; minN?: number }; intake?: { status: string } }
 export const FACTORY_KIND = /^[a-z][a-z0-9-]{1,30}$/;
 export const MAX_KIND_INSTRUCTION = 2000, MAX_KIND_CRITERIA = 10, MAX_KIND_CRITERION = 500;
 export const FACTORY_ROUTE = { minN: 5, days: 30 };
@@ -731,9 +591,6 @@ export interface FactoryDecision {
 export interface FactoryWatchEval { model: string; n: number; agree: number; at: number; weekly: boolean; question?: DecideQuestion }
 // A project's watch admission (factory.list), while it has watch.model: eval its latest; lost: a weekly run took it.
 export interface FactoryAdmission { model: string; eval: FactoryWatchEval | null; admitted: boolean; lost: boolean }
-// human; role:<name>: that role's read-only chat accepts or rejects (factory_accept_verdict); role+report:<name>: as
-// role:, and what it accepted waits in Needs you till the human has seen it (factory.accept seen).
-export type FactoryAcceptor = "human" | `role:${string}` | `role+report:${string}`;
 export const FACTORY_DEFAULTS = { wip: 1, maxTurns: 30, maxUsd: 10, retries: 2, stallTurns: 3, heldDays: 7, weekUsd: 20 as number | false };
 export const FACTORY_PROTECTED = [".github/**", ".duckdock/**"]; // FactorySettings.protected when unset
 export const FACTORY_WATCH = { silentMin: 15, turnMin: 60, repeats: 5, pass: 0.9, blocks: 3, votes: 5, admit: 0.9, admitN: 10 };
@@ -763,10 +620,6 @@ export type FactoryWriteOp = (typeof FACTORY_WRITE_OPS)[number];
 export const FACTORY_WRITE_PARTS = ["kind", "criteria", "title", "body"] as const;
 export type FactoryWritePart = (typeof FACTORY_WRITE_PARTS)[number];
 export interface FactoryWrite { op: FactoryWriteOp; args: TrackerArgs; was?: { at: string; title: string; body: string }; parts?: FactoryWritePart[]; why: string; changed?: true; done?: string }
-// [[factory.writes]]: the owner's rule for a line chat's write to pass without the gate. ops: which (move never: a
-// move, a close, is always the human's); parts: an edit's, all of its changed parts among them (unset: any); on: own
-// (the item's ticket and its subtasks; a create's tickets under it), any. The first that matches decides; none: the gate.
-export interface FactoryWriteRule { ops: Exclude<FactoryWriteOp, "move">[]; parts?: FactoryWritePart[]; on: "own" | "any" }
 // What the work makes: code (commits, a PR) or a markdown document (factory.result); a kind of [factory.kinds] says
 // which by its done. A ticket's is its description's "Kind: <name>" line (read with its text); an FP-<n>
 // proposal's is suggested by it and set by the human at the gate. A kind neither built in nor configured is refused.
