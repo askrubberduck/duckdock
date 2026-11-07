@@ -69,6 +69,7 @@ import {
 } from '../tickets-shared.ts'
 import type { Tickets } from '../tickets.ts'
 import type { CheckStep } from './deploy.ts'
+import { factoryItem } from './lane-fixture.ts'
 import { aliasOf, blockError, extra, kv, type Resolved } from './sshconfig.ts'
 import type { Client, ClientUpdate, HostState } from './types.ts'
 
@@ -694,43 +695,11 @@ export function createMockClient(): Client {
   }
   {
     const at = Date.now() - 40 * 60_000,
-      item = (key: string, state: FactoryState, o: Partial<FactoryItem> = {}): FactoryItem => ({
-        project: 'p1',
-        key,
-        state,
-        kind: 'code',
-        result: null,
-        writes: null,
-        prompt: `${key}: fix it`,
-        url: key.startsWith('FP-') ? null : `https://linear.app/acme/issue/${key.toLowerCase()}`,
-        attempts: 0,
-        turns: 0,
-        costUsd: 0,
-        workspace: null,
-        session: null,
-        inspector: null,
-        reason: null,
-        run: 1,
-        watch: null,
-        ask: null,
-        asking: null,
-        dispute: null,
-        waitUntil: null,
-        heldUntil: null,
-        source: 'human',
-        spawnedFrom: null,
-        parent: null,
-        blockedBy: [],
-        blocked: false,
-        acceptor: 'human',
-        acceptedBy: null,
-        report: false,
-        maxUsd: null,
-        maxTurns: null,
-        createdAt: at,
-        updatedAt: at,
-        ...o,
-      })
+      item = (key: string, state: FactoryState, o: Partial<FactoryItem> = {}): FactoryItem =>
+        factoryItem('p1', key, state, at, {
+          url: key.startsWith('FP-') ? null : `https://linear.app/acme/issue/${key.toLowerCase()}`,
+          ...o,
+        })
     // An inspection: the task's criteria and the two fixed ones, one failed.
     const verdict = (round: number, pass: boolean): FactoryVerdict => ({
       run: 1,
@@ -2436,42 +2405,15 @@ export function createMockClient(): Client {
           `${p.key} has no list under an "Acceptance criteria" heading in its description: add its criteria`,
         )
       const blockedBy = (v.blockedBy ?? []).map((x) => x.key)
-      const i: FactoryItem = {
-        project: p.project,
-        key: p.key,
-        state: 'queued',
+      const i = factoryItem(p.project, p.key, 'queued', Date.now(), {
         kind,
-        result: null,
-        writes: null,
         prompt: draftOf(v),
         url: v.ticket.url,
-        attempts: 0,
-        turns: 0,
-        costUsd: 0,
-        workspace: null,
-        session: null,
-        inspector: null,
-        reason: null,
         run: (old?.run ?? 0) + 1,
-        watch: null,
-        ask: null,
-        asking: null,
-        dispute: null,
-        waitUntil: null,
-        heldUntil: null,
-        source: 'human',
-        spawnedFrom: null,
         parent: v.parent ?? null,
         blockedBy,
         blocked: !!blockedBy.length,
-        acceptor: 'human',
-        acceptedBy: null,
-        report: false,
-        maxUsd: null,
-        maxTurns: null,
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-      }
+      })
       fItems.splice(0, fItems.length, ...fItems.filter((x) => x.key !== p.key), i)
       fLog.push({ project: p.project, key: p.key, run: i.run, ts: Date.now(), from: null, to: 'queued', reason: null })
       return { items: [i], skipped: [] }

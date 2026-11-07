@@ -139,7 +139,7 @@ export function patchTrackers(c: Trackers, p: TrackersPatch): Trackers {
 
 // The ticket key in a branch name: eng-123-fix-login, feature/ENG-123 → ENG-123.
 export function keyOf(branch: string | null | undefined): string | undefined {
-  const m = branch && /([A-Za-z][A-Za-z0-9]+)-(\d+)/.exec(branch)
+  const m = branch && /([A-Za-z][A-Za-z0-9]*)-(\d+)/.exec(branch)
   return m ? `${m[1]!.toUpperCase()}-${m[2]}` : undefined
 }
 

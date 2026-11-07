@@ -16,7 +16,7 @@ import {
   VERSION,
   PLAN_AGENTS,
 } from '../protocol.ts'
-import { createTickets, runOp, type Trackers } from '../tickets.ts'
+import { createTickets, runOp, trackerSecrets, type Trackers } from '../tickets.ts'
 import { deploy, ssh } from './deploy.ts'
 import { interactiveLogin, loginLog } from './hostlogin.ts'
 import { remoteBin } from './hosts.ts'
@@ -134,6 +134,7 @@ export function createClient(
     let removed = false,
       stale = false // stale: restart() asked while a connect was opening
     const state: HostState = { name, connected: false, projects: [], workspaces: [], sessions: [] }
+    const notice = (text: string) => emit({ type: 'notice', host: name, workspace: '', text })
     let t: Transport | null = null
     let id = 0
     let delay = connLimits.retryMs
@@ -267,12 +268,7 @@ export function createClient(
         mode = c.agents ?? 'relay',
         sync = mode === 'sync'
       const warn = (e: unknown) =>
-        console.warn(
-          redact(`duckdock: ${name}: trackers not synced: ${(e as Error)?.message ?? e}`, {
-            LINEAR: c.linear?.apiKey ?? '',
-            JIRA: c.jira?.token ?? '',
-          }),
-        )
+        console.warn(redact(`duckdock: ${name}: trackers not synced: ${(e as Error)?.message ?? e}`, trackerSecrets(c)))
       try {
         const had = await rpc('secret.list', {})
         const want = { linear: sync ? c.linear?.apiKey : undefined, jira: sync ? c.jira?.token : undefined }
@@ -345,7 +341,7 @@ export function createClient(
     // the reconnect start the new one.
     const replace = async (force: boolean) => {
       if (name !== 'local') {
-        if (!deployed) await deploy(name, (text) => emit({ type: 'notice', host: name, workspace: '', text }), false)
+        if (!deployed) await deploy(name, notice, false)
         deployed = true
       }
       await rpc('host.shutdown', { force })
@@ -385,26 +381,21 @@ export function createClient(
         const remote = r.code === 0 ? r.stdout.trim() : ''
         if (remote && verdict(remote) === 'restart' && !forwarded.has(remote)) {
           forwarded.add(remote)
-          emit({
-            type: 'notice',
-            host: name,
-            workspace: '',
-            text: `✕ ${name}: ${why}; deploying ${VERSION} over ${remote}`,
-          })
+          notice(`✕ ${name}: ${why}; deploying ${VERSION} over ${remote}`)
           try {
-            await deploy(name, (text) => emit({ type: 'notice', host: name, workspace: '', text }), false)
+            await deploy(name, notice, false)
             deployed = true // a replace on the next connect doesn't upload it again
             delay = 0
             if (!t) retry() // now, unless a connect is under way
           } catch (e) {
-            emit({ type: 'notice', host: name, workspace: '', text: `✕ ${name}: ${(e as Error).message}` })
+            notice(`✕ ${name}: ${(e as Error).message}`)
           }
           return
         }
         if (remote)
           hint = remote === VERSION ? `; the remote is already ${remote}` : `; a newer duckdock replaces it on connect`
       }
-      emit({ type: 'notice', host: name, workspace: '', text: `✕ ${name}: ${why}${hint}` })
+      notice(`✕ ${name}: ${why}${hint}`)
     }
 
     async function connect() {
@@ -452,15 +443,7 @@ export function createClient(
         // deploy error) leaves it flagged; tried again on the next connect. Remotes only from a compiled client: one
         // from source would push whatever dist holds, every launch.
         if (v === 'restart' && !replaced && (name === 'local' || Bun.main.includes('$bunfs'))) {
-          if (!busy())
-            void replace(false).catch((e: Error) =>
-              emit({
-                type: 'notice',
-                host: name,
-                workspace: '',
-                text: `${name}: hostd not replaced yet: ${e.message}`,
-              }),
-            )
+          if (!busy()) void replace(false).catch((e: Error) => notice(`${name}: hostd not replaced yet: ${e.message}`))
         }
       } catch (e) {
         stale = false // this connect is over: the next one starts on the new config anyway

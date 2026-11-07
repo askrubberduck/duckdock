@@ -6,6 +6,7 @@ import { join } from 'node:path'
 
 import { mockTickets } from './client/mock.ts'
 import { readTrackers, writeTrackers } from './client/prefs.ts'
+import { KEY } from './params-schema.ts'
 import { originKey } from './protocol.ts'
 import {
   acceptanceOf,
@@ -68,14 +69,21 @@ const JIRA_ISSUE = {
 }
 
 test('keyOf and slugOf', () => {
-  expect(['eng-123-fix-login', 'feature/ENG-42', 'me/eng-1-x', 'dd/a3f9', 'main', null].map(keyOf)).toEqual([
-    'ENG-123',
-    'ENG-42',
-    'ENG-1',
-    undefined,
-    undefined,
-    undefined,
-  ])
+  expect(
+    [
+      'eng-123-fix-login',
+      'feature/ENG-42',
+      'me/eng-1-x',
+      'x-7-one-letter-team',
+      'plan-a-2',
+      'dd/a3f9',
+      'main',
+      null,
+    ].map(keyOf),
+  ).toEqual(['ENG-123', 'ENG-42', 'ENG-1', 'X-7', 'A-2', undefined, undefined, undefined])
+  // A-2: a renamed branch's -2 after a one-letter word reads as a key, the cost of one-letter teams
+  // one key shape for the ticket tools and factory params alike: a one-letter team's too
+  expect(['X-1', 'ENG-12', 'ENG', '1-2', 'ENG-1a'].map((k) => KEY.test(k))).toEqual([true, true, false, false, false])
   expect(slugOf({ key: 'API-7', title: 'Paginate the audit-log export: CSV & JSON!' })).toBe(
     'api-7-paginate-the-audit-log-export-csv-json',
   )

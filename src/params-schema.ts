@@ -29,7 +29,7 @@ import {
   whole,
 } from './settings-schema.ts'
 
-export const KEY = /^[A-Za-z][A-Za-z0-9]+-\d+$/ // a ticket's key
+export const KEY = /^[A-Za-z][A-Za-z0-9]*-\d+$/ // a ticket's key: a one-letter team's X-1 too
 export const MAX_SEND = 1 << 20 // characters of one session.send text
 
 const P = <S extends z.ZodRawShape>(s: S) => z.object(s, { error: 'params must be an object' })
