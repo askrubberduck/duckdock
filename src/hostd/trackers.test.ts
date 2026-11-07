@@ -4,7 +4,7 @@ import { fake } from '../adapters/fake.ts'
 import type { AdapterStart, Project, Session, TodoItem, Workspace } from '../protocol.ts'
 import { openDb, type TodoNotes } from './db.ts'
 import { git } from './git.ts'
-import { cleanup, client, start, temp, until } from './hostd-harness.ts'
+import { cleanup, client, commit, start, temp, until } from './hostd-harness.ts'
 import { createSettings } from './settings.ts'
 import { createTrackers, NO_CLIENT, todosText, trackerLimits } from './trackers.ts'
 
@@ -219,7 +219,7 @@ test("hostd: a chat's agent gets the duckdock server; its calls reach the offeri
   const home = await temp(),
     src = await temp()
   await git(src, ['init', '-q', '-b', 'main'])
-  await git(src, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'init'])
+  await commit(src, 'init', '--allow-empty')
   const starts: AdapterStart[] = []
   const server = await start(home, async (o) => (starts.push(o), fake(o)))
   const app = await client(server.path),
@@ -290,7 +290,7 @@ test("hostd: two offering clients, the newest silent: an agent's ticket_get is a
   const home = await temp(),
     src = await temp()
   await git(src, ['init', '-q', '-b', 'main'])
-  await git(src, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'init'])
+  await commit(src, 'init', '--allow-empty')
   const starts: AdapterStart[] = []
   const server = await start(home, async (o) => (starts.push(o), fake(o)))
   const app = await client(server.path),

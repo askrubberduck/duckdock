@@ -19,31 +19,13 @@ import type { ServerWebSocket } from 'bun'
 import icon180 from '../../assets/icon-180.png' with { type: 'file' }
 import icon192 from '../../assets/icon-192.png' with { type: 'file' }
 import icon512 from '../../assets/icon-512.png' with { type: 'file' }
-import { createClient } from '../client/conn.ts'
-import { findBrowsers } from '../client/hostlogin.ts'
-import { readHosts } from '../client/hosts.ts'
-import { delta, validOps } from '../client/journal.ts'
-import { createMockClient, mockTickets } from '../client/mock.ts'
-import {
-  BROWSER_IDS,
-  BROWSER_PROFILES,
-  OPEN_LINKS,
-  PREFS,
-  readHostBrowser,
-  readLabs,
-  readLoadout,
-  readOpenLinks,
-  readRemote,
-  readTrackers,
-  TRACKERS,
-  watchLoadout,
-  writeLinks,
-  writeTrackers,
-} from '../client/prefs.ts'
-import { busy, openState, type Snapshot } from '../client/state.ts'
+import { delta } from '../client/journal.ts'
+import { PREFS, readRemote, readTrackers, watchLoadout, writeLinks } from '../client/prefs.ts'
+import { openState, type Snapshot } from '../client/state.ts'
 import { type AgentKind, type Method, REMOTE_METHODS, VERSION } from '../protocol.ts'
-import { createTickets, patchTrackers, ticketAct, trackersView, type TrackersPatch } from '../tickets.ts'
+import { patchTrackers, trackersView, type TrackersPatch } from '../tickets.ts'
 import { node, openDevices, proxies, tailscale, whyNotServed } from './devices.ts'
+import { applyState, backend, checkLinks, known, loadoutMsg, saveTrackers, ticketOp } from './handlers.ts'
 import { needsOf, PUSH_HOSTS, pusher, sendPush, SW, vapidKeys } from './push.ts'
 import { BUILT, nodeWhy } from './remote-cli.ts'
 import { nodeState, sock, startNode, tailscaledFor } from './tsnode.ts'
@@ -144,9 +126,7 @@ const HEAD =
 
 export async function main() {
   const trace = (s: string) => console.error(`serve --remote: ${new Date().toISOString()} ${s}`)
-  const client = process.env.DUCKDOCK_MOCK
-    ? createMockClient()
-    : createClient(['local', ...readHosts()], { read: () => readTrackers() }, trace)
+  const { client, tickets } = backend(trace)
   // Diagnostic: the chats kept here against hostd's own list every 5 min, logged when they differ (a chat made or removed
   // between the two reads may show once). Remove once the stale-state cause is found.
   setInterval(() => {
@@ -166,7 +146,6 @@ export async function main() {
           (e: Error) => trace(`${h.name}: session.list for the drift check failed: ${e.message}`),
         )
   }, 5 * 60_000).unref()
-  const tickets = process.env.DUCKDOCK_MOCK ? mockTickets() : createTickets(() => readTrackers())
   try {
     writeFileSync(BUILT(), VERSION)
   } catch {} // which build runs: setRemote(true) restarts any other (panel.ts follow)
@@ -211,21 +190,8 @@ export async function main() {
   const all = (m: FromServe) => each((ws) => send(ws, m))
 
   client.on((u) => u.type !== 'ptyExit' && all(u.type === 'hosts' ? { type: 'hosts', hosts: client.hosts() } : u))
-  const loadout = (ws: Sock) => {
-    const { browser: hostBrowser, profile: browserProfile } = readHostBrowser()
-    send(ws, {
-      type: 'loadout',
-      loadout: readLoadout(),
-      openLinks: readOpenLinks(),
-      hostBrowser,
-      browserProfile,
-      labs: readLabs(),
-      browsers: findBrowsers().map(({ id, name }) => ({ id, name })),
-      version: VERSION,
-    })
-  }
+  const loadout = (ws: Sock) => send(ws, loadoutMsg())
   watchLoadout(() => each(loadout))
-  watchLoadout(() => (tickets.clear(), client.trackersChanged?.()), TRACKERS)
 
   // A device gets the drafts (shared: one started on the Mac is finished on the phone), the seen marks and the shelf;
   // not the lost list (nor state.lost: off REMOTE_OPS).
@@ -282,9 +248,6 @@ export async function main() {
     await tick(answered).finally(() => (polling = false))
   }, 10_000).unref()
 
-  const known = (host: string) => {
-    if (!client.hosts().some((h) => h.name === host)) throw new Error(`unknown host ${host}`)
-  }
   // A chat's rights are the project's: bypass only where its default is bypass, as the host resolves it (sessions.ts).
   async function raises(host: string, p: { workspace?: unknown; agent?: unknown; permission?: unknown }) {
     if (p.permission === undefined || p.permission === 'ask') return false
@@ -310,7 +273,7 @@ export async function main() {
           throw refused(`workspace.git ${p.op}`)
         if (m.method === 'settings.setHost' && !namesOnly(p.patch))
           throw refused("settings.setHost other than accounts' names")
-        known(m.host)
+        known(client, m.host)
         if (m.method === 'session.create') {
           // env, options and the rest could raise an agent's rights another way (GIT_CONFIG_*, NODE_OPTIONS, a base URL,
           // an option carrying its own permission mode).
@@ -334,7 +297,7 @@ export async function main() {
         return client.call(m.host, m.method as Method, p as never)
       }
       case 'host.reconnect':
-        known(m.alias)
+        known(client, m.alias)
         await client.addHost(m.alias)
         return {}
       case 'trackers.get':
@@ -342,11 +305,7 @@ export async function main() {
       case 'trackers.set': {
         const c = readTrackers()
         if (!scopeOnly(c.repos ?? {}, m.patch)) throw refused("trackers.set other than a mapped repo's scope")
-        const n = patchTrackers(c, { repos: m.patch.repos })
-        writeTrackers(n)
-        tickets.clear()
-        client.trackersChanged?.()
-        return trackersView(n)
+        return saveTrackers(patchTrackers(c, { repos: m.patch.repos }), client, tickets)
       }
       case 'links.set': {
         // Where links open and through which browser; labs are the Mac's (Settings › Labs).
@@ -354,45 +313,22 @@ export async function main() {
           (k) => !['id', 'op', 'openLinks', 'hostBrowser', 'browserProfile'].includes(k),
         )
         if (extra) throw refused(`links.set with ${extra.slice(0, 64)}`)
-        if (m.openLinks !== undefined && !OPEN_LINKS.includes(m.openLinks)) throw new Error('invalid openLinks')
-        if (m.browserProfile !== undefined && !BROWSER_PROFILES.includes(m.browserProfile))
-          throw new Error('invalid browserProfile')
-        if (m.hostBrowser !== undefined && !BROWSER_IDS.includes(m.hostBrowser)) throw new Error('invalid hostBrowser')
+        checkLinks(m)
         writeLinks({ openLinks: m.openLinks, hostBrowser: m.hostBrowser, browserProfile: m.browserProfile })
         each(loadout)
         return {}
       }
       case 'tickets.list':
-        return tickets.list(m.origin, m.q, m.refresh)
       case 'ticket.view':
-        if (typeof m.key !== 'string') throw new Error('key must be a string')
-        return tickets.view(m.key, m.origin, m.refresh)
       case 'ticket.statuses':
       case 'ticket.comment':
       case 'ticket.move':
       case 'ticket.create':
       case 'ticket.edit':
       case 'ticket.link':
-        return ticketAct(tickets, m)
-      case 'state.apply': {
-        if (!validOps(m.by, m.ops) || !Number.isSafeInteger(m.from) || m.from < 1) throw new Error('invalid state ops')
-        const revs: Record<string, number> = {}
-        let hi: number
-        try {
-          hi = store.apply({ client: m.by, from: m.from, ops: m.ops }, revs)
-        } catch (e) {
-          if (busy(e)) return { busy: true }
-          throw e
-        }
-        for (const end = Date.now() + 2000; ; await Bun.sleep(20)) {
-          try {
-            stateTo(ws, store.snapshot())
-            return { hi, revs }
-          } catch (e) {
-            if (!busy(e) || Date.now() > end) return { hi, revs }
-          }
-        }
-      }
+        return ticketOp(tickets, m)
+      case 'state.apply':
+        return applyState(store, m, (s) => stateTo(ws, s))
       case 'push.key':
         return { key: vapid().pub }
       case 'push.subscribe': {

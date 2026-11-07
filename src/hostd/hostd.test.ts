@@ -8,7 +8,7 @@ import { fake } from '../adapters/fake.ts'
 import type { FileContent, Project, Session, SessionEvent, Workspace, WorkspaceStatus } from '../protocol.ts'
 import { DUCK_NAMES } from './db.ts'
 import { checkpoint, git } from './git.ts'
-import { cleanup, temp, repo, start, client, waitStatus, types, chat, until } from './hostd-harness.ts'
+import { cleanup, commit, temp, repo, start, client, waitStatus, types, chat, until } from './hostd-harness.ts'
 import { startServer } from './server.ts'
 import { diffLimits, shellLimits, titling } from './sessions.ts'
 
@@ -154,13 +154,11 @@ test("a folder's status measures its branch from where it left the default one, 
     ).id
   const status = (id: string) => c.call<WorkspaceStatus>('workspace.status', { id })
   const f = await folder(src)
-  const commit = (m: string) =>
-    git(src, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', m])
-  await commit('on main')
+  await commit(src, 'on main', '--allow-empty')
   expect(await status(f)).toMatchObject({ branch: 'main', baseBranch: null, baseSha: null, ahead: null, behind: null })
   const fork = (await git(src, ['rev-parse', 'refs/heads/main'])).trim()
   await git(src, ['switch', '-qc', 'feature'])
-  await commit('on feature')
+  await commit(src, 'on feature', '--allow-empty')
   expect(await status(f)).toMatchObject({ branch: 'feature', baseSha: fork, ahead: 1, behind: 0 })
   await git(src, ['switch', '-q', '--detach'])
   expect(await status(f)).toMatchObject({ branch: null, baseBranch: 'main', baseSha: fork, ahead: 1, behind: 0 }) // detached (mid-rebase): still measured
@@ -194,8 +192,7 @@ test("a worktree's own base is live: its branch reset onto a newer main has no c
     project: (await c.call<Project>('project.add', { path: src })).id,
     mode: 'worktree',
   })
-  for (const m of ['a', 'b'])
-    await git(src, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', m])
+  for (const m of ['a', 'b']) await commit(src, m, '--allow-empty')
   const main = (await git(src, ['rev-parse', 'main'])).trim()
   await git(w.dir, ['reset', '-q', '--hard', 'main'])
   const d = await c.call('workspace.diff', { id: w.id })
@@ -214,8 +211,7 @@ test('a worktree cut from a local main with unpushed commits does not count them
   await git(src, ['branch', '-m', 'main'])
   const clone = await temp()
   await git(clone, ['clone', '-q', src, '.'])
-  for (const m of ['a', 'b'])
-    await git(clone, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', m])
+  for (const m of ['a', 'b']) await commit(clone, m, '--allow-empty')
   const c = await client((await start(await temp())).path)
   const w = await c.call<Workspace>('workspace.create', {
     project: (await c.call<Project>('project.add', { path: clone })).id,
@@ -688,7 +684,7 @@ test('a dot-named repo (.github) adds and gets a visible worktree dir', async ()
   const r = join(await temp(), '.github')
   mkdirSync(r)
   await git(r, ['init', '-q'])
-  await git(r, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'init'])
+  await commit(r, 'init', '--allow-empty')
   const home = await temp()
   const c = await client((await start(home)).path)
   const p = await c.call<Project>('project.add', { path: r })
@@ -1216,7 +1212,7 @@ test('Workspace.diff: committed + uncommitted lines vs the base, fresh after a t
     expect(await diffOf()).toEqual({ added: 0, removed: 0, ahead: 0 })
     writeFileSync(join(w.dir, 'a.txt'), '1\n2\n3\n')
     await git(w.dir, ['add', 'a.txt'])
-    await git(w.dir, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'a'])
+    await commit(w.dir, 'a')
     writeFileSync(join(w.dir, 'README.md'), 'hello\n') // uncommitted: +1 -1
     const s = await c.call<Session>('session.create', { workspace: w.id, agent: 'claude', permission: 'bypass' })
     await c.call('session.send', { session: s.id, text: 'one' }) // fake.txt, untracked: +1

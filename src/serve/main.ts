@@ -7,11 +7,10 @@ import { posix } from 'node:path'
 import type { ServerWebSocket, Subprocess } from 'bun'
 
 import { loadout } from '../client-schema.ts'
-import { createClient, terminalArgv } from '../client/conn.ts'
+import { terminalArgv } from '../client/conn.ts'
 import { check, deploy, setSshHost, sshHost, sshHosts, sshKeys } from '../client/deploy.ts'
 import {
   endLogins,
-  findBrowsers,
   hostBrowse,
   hostForward,
   hostLogin,
@@ -19,33 +18,29 @@ import {
   loginLog,
   type Relay,
 } from '../client/hostlogin.ts'
-import { addAlias, readHosts, removeAlias, restoreBlock, validAlias } from '../client/hosts.ts'
+import { addAlias, removeAlias, restoreBlock, validAlias } from '../client/hosts.ts'
 import { INSTALLABLE, installCmd, updateCmd } from '../client/install.ts'
-import { delta, validOps } from '../client/journal.ts'
-import { createMockClient, mockSsh, mockTickets } from '../client/mock.ts'
+import { delta } from '../client/journal.ts'
+import { mockSsh } from '../client/mock.ts'
 import { normalize } from '../client/models.ts'
 import { moveWorkspace } from '../client/move.ts'
 import {
-  BROWSER_IDS,
-  BROWSER_PROFILES,
   LABS,
-  OPEN_LINKS,
   PREFS,
   readHostBrowser,
   readLabs,
   readLoadout,
   readOpenLinks,
   readTrackers,
-  TRACKERS,
   watchLoadout,
   writeLinks,
   writeLoadout,
-  writeTrackers,
 } from '../client/prefs.ts'
-import { busy, openState, type Snapshot } from '../client/state.ts'
+import { openState, type Snapshot } from '../client/state.ts'
 import { exitOf } from '../hostd/proc.ts'
-import { type Method, VERSION } from '../protocol.ts'
-import { createTickets, patchTrackers, ticketAct, trackersView } from '../tickets.ts'
+import type { Method } from '../protocol.ts'
+import { patchTrackers, trackersView } from '../tickets.ts'
+import { applyState, backend, checkLinks, known, loadoutMsg, saveTrackers, ticketOp } from './handlers.ts'
 import { panel } from './panel.ts'
 import { BUSY, type FromServe, type ToServe } from './wire.ts'
 
@@ -75,10 +70,7 @@ export function urlArgv(url: unknown, platform = process.platform): string[] {
 const ORIGIN = /^(https?:\/\/localhost|http:\/\/127\.0\.0\.1)(:\d+)?$|^tauri:\/\/localhost$|^http:\/\/tauri\.localhost$/
 
 export async function main() {
-  const client = process.env.DUCKDOCK_MOCK
-    ? createMockClient()
-    : createClient(['local', ...readHosts()], { read: () => readTrackers() })
-  const tickets = process.env.DUCKDOCK_MOCK ? mockTickets() : createTickets(() => readTrackers())
+  const { client, tickets } = backend()
   const sshOps = process.env.DUCKDOCK_MOCK
     ? mockSsh()
     : {
@@ -115,29 +107,12 @@ export async function main() {
   let sent = ''
   const linksSent = (...a: unknown[]) => JSON.stringify(a.map((x) => x ?? null))
   const sendLoadout = (force = false) => {
-    const loadout = readLoadout(),
-      openLinks = readOpenLinks(),
-      { browser: hostBrowser, profile: browserProfile } = readHostBrowser(),
-      labs = readLabs()
-    const s = linksSent(loadout, openLinks, hostBrowser, browserProfile, labs)
-    // The browsers installed here, for Settings › General to pick from: looked for again on each send.
-    if (force || s !== sent)
-      send({
-        type: 'loadout',
-        loadout,
-        openLinks,
-        hostBrowser,
-        browserProfile,
-        labs,
-        browsers: findBrowsers().map(({ id, name }) => ({ id, name })),
-        version: VERSION,
-        prefsFile: PREFS,
-      })
+    const msg = loadoutMsg()
+    const s = linksSent(msg.loadout, msg.openLinks, msg.hostBrowser, msg.browserProfile, msg.labs)
+    if (force || s !== sent) send({ ...msg, prefsFile: PREFS })
     sent = s
   }
   watchLoadout(() => sendLoadout())
-  // trackers.json edited by anyone (another client, by hand): the hosts follow, the tickets are fetched again.
-  watchLoadout(() => (tickets.clear(), client.trackersChanged?.()), TRACKERS)
   // Seen marks, drafts and the shelf in state.db (client/state.ts; mock: a fresh one per run), shared with the TUIs:
   // a socket gets the snapshot once, then what changed since what it was sent (a full one is up to ~100 MB). The app
   // needs it: one that does not open stops serve.
@@ -171,9 +146,6 @@ export async function main() {
   }
   const remotePanel = panel() // serve --remote's, wherever it runs
   client.on((u) => u.type === 'hosts' && remotePanel.follow(client.hosts(), (text) => console.error(text)))
-  const known = (host: string) => {
-    if (!client.hosts().some((h) => h.name === host)) throw new Error(`unknown host ${host}`)
-  }
   const alias = (a: string) => {
     if (!validAlias(a)) throw new Error(`invalid host alias ${JSON.stringify(a)}`)
   }
@@ -220,7 +192,7 @@ export async function main() {
   async function handle(m: Extract<ToServe, { id: number }>, by: ServerWebSocket): Promise<unknown> {
     switch (m.op) {
       case 'call':
-        known(m.host)
+        known(client, m.host)
         return client.call(m.host, m.method as Method, m.params as never)
       case 'host.add': {
         alias(m.alias)
@@ -240,8 +212,8 @@ export async function main() {
         }).finally(() => adding.delete(m.alias))
       }
       case 'workspace.move':
-        known(m.from)
-        known(m.to)
+        known(client, m.from)
+        known(client, m.to)
         return moveWorkspace(
           (h, method, p) => client.call(h, method, p),
           m.from,
@@ -284,7 +256,7 @@ export async function main() {
       case 'ssh.keys':
         return sshOps.keys()
       case 'host.reconnect':
-        known(m.alias)
+        known(client, m.alias)
         await client.addHost(m.alias)
         return {}
       case 'host.rm':
@@ -296,7 +268,7 @@ export async function main() {
           return {}
         })
       case 'pty.open': {
-        known(m.host)
+        known(client, m.host)
         const id = ++ptyId
         const eof = Promise.withResolvers<void>()
         // mock: never ssh or tmux (mock hosts and paths aren't real). Agent logins, installs and updates print and exit (codex
@@ -357,7 +329,7 @@ export async function main() {
         return { pty: id }
       }
       case 'editor.open':
-        known(m.host)
+        known(client, m.host)
         return openEditor(m.host, m.dir, m.file, m.editor, m.template)
       case 'loadout.set':
         if (!loadout.safeParse(m.loadout).success) throw new Error('invalid loadout')
@@ -375,10 +347,7 @@ export async function main() {
         )
         return { written: true }
       case 'links.set':
-        if (m.openLinks !== undefined && !OPEN_LINKS.includes(m.openLinks)) throw new Error('invalid openLinks')
-        if (m.browserProfile !== undefined && !BROWSER_PROFILES.includes(m.browserProfile))
-          throw new Error('invalid browserProfile')
-        if (m.hostBrowser !== undefined && !BROWSER_IDS.includes(m.hostBrowser)) throw new Error('invalid hostBrowser')
+        checkLinks(m)
         if (m.labs !== undefined && !(Array.isArray(m.labs) && m.labs.every((x) => LABS.includes(x))))
           throw new Error('invalid labs')
         writeLinks({
@@ -391,51 +360,25 @@ export async function main() {
         return {}
       case 'trackers.get':
         return trackersView(readTrackers())
-      case 'trackers.set': {
-        const c = patchTrackers(readTrackers(), m.patch ?? {})
-        writeTrackers(c)
-        tickets.clear()
-        client.trackersChanged?.()
-        return trackersView(c)
-      }
+      case 'trackers.set':
+        return saveTrackers(patchTrackers(readTrackers(), m.patch ?? {}), client, tickets)
       case 'trackers.test':
         if (m.tracker !== 'linear' && m.tracker !== 'jira') throw new Error('tracker must be linear or jira')
         return tickets.test(m.tracker)
-      case 'tickets.list':
-        return tickets.list(m.origin, m.q, m.refresh)
-      case 'state.apply': {
-        if (!validOps(m.by, m.ops) || !Number.isSafeInteger(m.from) || m.from < 1) throw new Error('invalid state ops')
-        const revs: Record<string, number> = {}
-        let hi: number
-        try {
-          hi = store.apply({ client: m.by, from: m.from, ops: m.ops }, revs)
-        } catch (e) {
-          if (busy(e)) return { busy: true }
-          throw e
-        }
-        // The commit's changes before its reply, BUSY tried again for 2 s; past that the watch sends them.
-        for (const end = Date.now() + 2000; ; await Bun.sleep(20)) {
-          try {
-            stateTo(store.snapshot())
-            return { hi, revs }
-          } catch (e) {
-            if (!busy(e) || Date.now() > end) return { hi, revs }
-          }
-        }
-      }
+      case 'state.apply':
+        return applyState(store, m, stateTo)
       case 'state.lost':
         if (!Number.isSafeInteger(m.lost)) throw new Error('invalid lost id')
         return { text: store.lostText(m.lost) ?? null }
+      case 'tickets.list':
       case 'ticket.view':
-        if (typeof m.key !== 'string') throw new Error('key must be a string')
-        return tickets.view(m.key, m.origin, m.refresh)
       case 'ticket.statuses':
       case 'ticket.comment':
       case 'ticket.move':
       case 'ticket.create':
       case 'ticket.edit':
       case 'ticket.link':
-        return ticketAct(tickets, m)
+        return ticketOp(tickets, m)
       case 'devices.pair':
         return remotePanel.pair(typeof m.name === 'string' ? m.name : '')
       case 'devices.list':
@@ -460,7 +403,7 @@ export async function main() {
           return { argv: [] }
         }
         if (m.host !== undefined && m.host !== 'local') {
-          known(m.host)
+          known(client, m.host)
           if (!process.env.DUCKDOCK_MOCK) await hostBrowse(m.host, argv[1]!, undefined, loginLog)
           return { argv: [] }
         }
@@ -471,7 +414,7 @@ export async function main() {
       case 'url.forward':
         if (!Number.isInteger(m.port) || m.port < 1 || m.port > 65535) throw new Error('invalid port')
         if (m.host === 'local' || process.env.DUCKDOCK_MOCK) return { port: m.port }
-        known(m.host)
+        known(client, m.host)
         return hostForward(m.host, m.port, loginLog)
       case 'url.unforward':
         hostUnforward(m.host, m.port, m.forward)

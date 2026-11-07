@@ -318,7 +318,7 @@ test('workspace.archive with expectTree/expectHead refuses a changed tree; moved
   writeFileSync(join(w.dir, 'new.txt'), 'edited during the transfer\n')
   await expect(c.call('workspace.archive', { id: w.id, ...expect_ })).rejects.toThrow(/changed since it was exported/)
   writeFileSync(join(w.dir, 'new.txt'), 'untracked\n')
-  await git(w.dir, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'empty'])
+  await commit(w.dir, 'empty', '--allow-empty')
   await expect(c.call('workspace.archive', { id: w.id, ...expect_ })).rejects.toThrow(/changed since/) // same tree, new HEAD
   await git(w.dir, ['reset', '-q', '--soft', 'HEAD^'])
   const ws = (await c.call<Workspace[]>('workspace.list'))[0]!

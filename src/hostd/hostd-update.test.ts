@@ -9,7 +9,20 @@ import { VERSION } from '../protocol.ts'
 import { stopHostd } from '../test-hostd.ts'
 import { git } from './git.ts'
 import { handoffText, liveEvents, transcript } from './handoff.ts'
-import { cleanup, servers, temp, repo, start, client, waitStatus, types, chat, until } from './hostd-harness.ts'
+import {
+  cleanup,
+  servers,
+  temp,
+  repo,
+  start,
+  client,
+  waitStatus,
+  types,
+  chat,
+  until,
+  readBlob,
+  sha256,
+} from './hostd-harness.ts'
 import { startServer } from './server.ts'
 
 afterEach(cleanup)
@@ -627,15 +640,7 @@ test('blob.write / blob.read: chunked round trip, offsets, tokens, restart', asy
   await expect(c.call('blob.write', { token, offset: 5, data: 'AA==' })).rejects.toThrow(/offset 5/)
   await expect(c.call('blob.read', { token: '../state.db', offset: 0 })).rejects.toThrow(/invalid blob token/)
   await expect(c.call('blob.write', { token: '../../x', offset: 0, data: '' })).rejects.toThrow(/invalid blob token/)
-  const parts: Buffer[] = []
-  for (let off = 0, eof = false; !eof;) {
-    const r = await c.call<{ data: string; eof: boolean }>('blob.read', { token, offset: off })
-    parts.push(Buffer.from(r.data, 'base64'))
-    off += parts.at(-1)!.length
-    eof = r.eof
-  }
-  const sha = (b: Uint8Array) => new Bun.CryptoHasher('sha256').update(b).digest('hex')
-  expect(sha(Buffer.concat(parts))).toBe(sha(data))
+  expect(sha256(await readBlob(c, token!))).toBe(sha256(data))
   await expect(c.call('blob.read', { token, offset: 0 })).rejects.toThrow(/no such blob/) // gone after eof
   ;({ token } = await c.call('blob.write', { offset: 0, data: 'aGk=' }))
   c.close()
