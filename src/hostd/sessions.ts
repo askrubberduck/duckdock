@@ -207,8 +207,8 @@ interface Out {
   take: (d: string) => void
   timer?: ReturnType<typeof setTimeout>
 }
-// Mutable for tests: a running command's output notifications (Notifications.output) go at most this often.
-export const outputLimits = { ms: 250 }
+// A running command's output notifications (Notifications.output) go at most this often.
+const OUTPUT_MS = 250
 // What Notifications.output carries of a command's output: its last lines, a line redrawn by \r as it shows last.
 export function outputTail(text: string) {
   const s = text
@@ -410,7 +410,7 @@ export function createSessions(
     return e?.type === 'todos'
   }
   // A running shell's or tool call's (run) output, redacted as it streams, to the chat's subscribers as its tail at most
-  // every outputLimits.ms; its end drops it (outEnd), a send still pending too.
+  // every OUTPUT_MS; its end drops it (outEnd), a send still pending too.
   function liveOut(id: string, run: string, chunk: string, secrets?: Record<string, string>) {
     const l = lives.get(id)
     if (!l) return
@@ -427,7 +427,7 @@ export function createSessions(
             x.timer = undefined
             if (lives.get(id) === l && outs.get(run) === x)
               broadcast('output', { session: id, id: run, tail: outputTail(x.buf) })
-          }, outputLimits.ms)
+          }, OUTPUT_MS)
         },
         256,
       ) // a long line without a newline yet (a progress bar) shows too

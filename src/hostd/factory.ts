@@ -202,7 +202,7 @@ function restOf(body: string) {
   return (at < 0 ? ls : [...ls.slice(0, at), ...ls.slice(end)]).join('\n').replace(/\s+/g, ' ').trim()
 }
 // What an edit changes of its ticket as read (was): its title, its description's Kind line, criteria, the rest.
-export function partsOf(was: { title: string; body: string }, a: TrackerArgs): FactoryWritePart[] {
+function partsOf(was: { title: string; body: string }, a: TrackerArgs): FactoryWritePart[] {
   const ps: FactoryWritePart[] = [],
     b = a.body
   if (a.title !== undefined && a.title !== was.title) ps.push('title')

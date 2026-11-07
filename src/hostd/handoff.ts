@@ -9,7 +9,7 @@ export function handoffTitle(src: { title: string; agent: AgentKind; handoffFrom
   return `${src.handoffFrom && src.title.endsWith(tag) ? src.title.slice(0, -tag.length) : src.title} · ${agent}`
 }
 
-export const HANDOFF_BUDGET = 120_000 // transcript characters
+const HANDOFF_BUDGET = 120_000 // transcript characters
 const MAX_ENTRY = 4000 // one message; tool lines are cut far shorter
 const MAX_LIST = 100 // status / diffstat lines
 export const MAX_HANDOFF_PROMPT = 8000 // the user's instruction, characters

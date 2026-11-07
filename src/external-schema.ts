@@ -234,8 +234,7 @@ export const gh = {
 }
 export type GhMerged = z.infer<typeof gh.merged>
 
-// codex app-server's notification and request params (codex-protocol/ has their full types), by method. An item of
-// a type not listed here is never read.
+// codex app-server's notification and request params, by method. An item of a type not listed here is never read.
 const id = obj({ id: s })
 const breakdown = obj({
   totalTokens: n,
@@ -245,6 +244,7 @@ const breakdown = obj({
   outputTokens: n,
   reasoningOutputTokens: n,
 })
+export type CodexUsage = z.infer<typeof breakdown>
 const limitWindow = obj({ usedPercent: n, windowDurationMins: n.nullable(), resetsAt: n.nullable() }).nullable()
 const rateLimits = obj({
   limitName: s.nullable(),

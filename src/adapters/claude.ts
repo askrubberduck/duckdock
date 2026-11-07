@@ -324,7 +324,7 @@ const WHERE = {
   userSettings: 'your user settings',
   cliArg: 'this run',
 } as const
-export function alwaysOf(us: PermissionUpdate[]): string {
+function alwaysOf(us: PermissionUpdate[]): string {
   return us
     .map((u) => {
       const what =
@@ -504,7 +504,7 @@ export const listUsage: ListUsage = (o) =>
 
 // A chat's short title and a branch slug from its first message, as two lines: one Haiku answer, no tools, no
 // settings (no hooks, CLAUDE.md or plugins), no transcript. The host's claude login or ANTHROPIC_API_KEY in env pays for it.
-export const TITLE_PROMPT =
+const TITLE_PROMPT =
   'You name chats and their git branches. Reply with exactly two lines. '
   + "Line 1: a 3 to 5 word title summarizing the human's message, in the language the message is written in. "
   + 'Line 2: a git branch name for that work: 2 to 5 English words (English even when the message is not), lowercase, joined by hyphens, '

@@ -100,7 +100,7 @@ function mapAgy(m: AgyEvent, st: ReturnType<typeof newAgyState>): AdapterEvent[]
 }
 
 // `agy models`: "id\tName" lines (after a "Fetching…" line on stderr). The effort is part of the id.
-export const agyModels = (out: string): ModelInfo[] =>
+const agyModels = (out: string): ModelInfo[] =>
   out.split('\n').flatMap((l) => {
     const [id, name] = l.split('\t')
     return id?.trim() && name?.trim() ? [{ id: id.trim(), name: name.trim(), efforts: [] }] : []
