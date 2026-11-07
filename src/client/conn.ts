@@ -2,13 +2,16 @@
 // Owns reconnects; what a chat missed meanwhile its store reads again (store.ts).
 import { connectHostd } from "../hostd/bridge.ts";
 import { exitOf, runFile } from "../hostd/proc.ts";
-import { type HostInfo, type Method, type Notifications, type Params, type Project, type Result, type RpcMessage, type Session, type SessionEvent, type Workspace, TRACKER_OPS, TRACKER_SECRETS, TRACKER_WRITES, VERSION, PLAN_AGENTS } from "../protocol.ts";
+import { type HostInfo, type Method, type Notifications, type Params, type Result, type RpcResponse, TRACKER_OPS, TRACKER_SECRETS, TRACKER_WRITES, VERSION, PLAN_AGENTS } from "../protocol.ts";
 import { redact } from "../hostd/redact.ts";
 import { createTickets, runOp, type Trackers } from "../tickets.ts";
 import { deploy, ssh } from "./deploy.ts";
 import { remoteBin } from "./hosts.ts";
 import { interactiveLogin, loginLog } from "./hostlogin.ts";
 import type { Client, ClientUpdate, HostState } from "./types.ts";
+
+// A hostd notification, typed by its method.
+type Note = { [K in keyof Notifications]: { method: K; params: Notifications[K] } }[keyof Notifications];
 
 interface Transport {
   write(line: string): void;
@@ -68,8 +71,11 @@ const built = (v: string) => Number(/\+(\d+)\./.exec(v)?.[1] ?? 0); // 0: unstam
 // A hostd before 0.2.68 drops `plan` and starts the chat in bypass with its prompt sent: a plan chat there must fail, not
 // run unrestricted under a plan badge. Unplanned is a plan create (asked for, or by default) or a plan switch-on.
 export const hasPlan = (version: string) => version.split("+")[0]!.localeCompare("0.2.68", undefined, { numeric: true }) >= 0;
-export const unplanned = (version: string, method: string, p: any) =>
-  !hasPlan(version) && ((method === "session.create" && PLAN_AGENTS.includes(p.agent) && p.plan !== false) || (method === "session.configure" && p.plan === true));
+export const unplanned = <M extends Method>(version: string, method: M, p: Params<M>) => {
+  if (hasPlan(version)) return false;
+  if (method === "session.create") return PLAN_AGENTS.includes((p as Params<"session.create">).agent) && (p as Params<"session.create">).plan !== false;
+  return method === "session.configure" && (p as Params<"session.configure">).plan === true;
+};
 
 export function verdict(version: string, self = VERSION): "ok" | "restart" | "newer" {
   if (version === self) return "ok";
@@ -102,18 +108,18 @@ export function createClient(names: string[], trackers?: { read: () => Trackers;
     let deployed = false; // this build uploaded since then: a retried replace (busy at shutdown) doesn't upload again
     let said = ""; // the failure last noticed: one notice per distinct reason, not per retry
     const forwarded = new Set<string>(); // remote versions this run deployed over: once each, no loop
-    const pending = new Map<number, { res: (r: any) => void; rej: (e: Error) => void }>();
+    const pending = new Map<number, { res: (r: unknown) => void; rej: (e: Error) => void }>();
 
     // apply: run on the reply as it is read, in order with the notifications around it.
-    const rpc = (method: string, params: unknown, apply?: (r: any) => void) =>
-      new Promise<any>((res, rej) => {
+    const rpc = <M extends Method>(method: M, params: Params<M>, apply?: (r: Result<M>) => void) =>
+      new Promise<Result<M>>((res, rej) => {
         if (!t) return rej(new Error(`${name} is disconnected`));
         const at = Date.now(), slow = log && setTimeout(() => log(`${name}: ${method} unanswered for 30 s`), 30_000);
         const done = () => {
           clearTimeout(slow);
           if (log && Date.now() - at > 10_000) log(`${name}: ${method} answered in ${Math.round((Date.now() - at) / 1000)} s`);
         };
-        pending.set(++id, { res: (r) => (done(), apply?.(r), res(r)), rej: (e) => (done(), rej(e)) });
+        pending.set(++id, { res: (r) => (done(), apply?.(r as Result<M>), res(r as Result<M>)), rej: (e) => (done(), rej(e)) });
         t.write(JSON.stringify({ id, method, params }) + "\n");
       });
 
@@ -128,7 +134,7 @@ export function createClient(names: string[], trackers?: { read: () => Trackers;
       buf = lines.pop()!;
       for (const l of lines) {
         if (!l.trim()) continue;
-        let m: RpcMessage;
+        let m: RpcResponse | Note;
         try {
           m = JSON.parse(l);
           if (!m || typeof m !== "object") throw new Error("not an object");
@@ -145,39 +151,39 @@ export function createClient(names: string[], trackers?: { read: () => Trackers;
           pending.delete(m.id);
           if ("error" in m && m.error) p?.rej(new Error(m.error.message));
           else p?.res("result" in m ? m.result : undefined);
-        } else if (m.method === "event") emit({ type: "event", host: name, event: m.params as SessionEvent });
+        } else if (m.method === "event") emit({ type: "event", host: name, event: m.params });
         else if (m.method === "session") {
-          const s = m.params as Session;
+          const s = m.params;
           const i = state.sessions.findIndex((x) => x.id === s.id);
           if (i < 0) state.sessions.push(s);
           else state.sessions[i] = s;
           emit({ type: "hosts" });
         } else if (m.method === "removed") {
-          const { session } = m.params as { session: string };
+          const { session } = m.params;
           log?.(`${name}: removed ${session}`);
           state.sessions = state.sessions.filter((x) => x.id !== session);
           emit({ type: "hosts" });
         } else if (m.method === "project") {
-          const p = m.params as Project;
+          const p = m.params;
           const i = state.projects.findIndex((x) => x.id === p.id);
           if (i < 0) state.projects.push(p);
           else state.projects[i] = p;
           emit({ type: "hosts" });
         } else if (m.method === "projectRemoved") {
-          const { project } = m.params as { project: string };
+          const { project } = m.params;
           state.projects = state.projects.filter((x) => x.id !== project);
           emit({ type: "hosts" });
         } else if (m.method === "workspace") {
-          const w = m.params as Workspace;
+          const w = m.params;
           // in its place: the list's order is creation order (the sidebar's)
           state.workspaces = state.workspaces.some((x) => x.id === w.id) ? state.workspaces.map((x) => (x.id === w.id ? w : x)) : [...state.workspaces, w];
           emit({ type: "hosts" });
         } else if (m.method === "script" || m.method === "scriptExit" || m.method === "output" || m.method === "pending" || m.method === "usage" || m.method === "notice") {
-          emit({ type: m.method, host: name, ...(m.params as any) });
+          emit({ type: m.method, host: name, ...m.params } as ClientUpdate); // TS does not correlate method and params here
         } else if (m.method === "tracker.ask") {
-          void answer(m.params as Notifications["tracker.ask"]);
+          void answer(m.params);
         } else if (m.method === "workspaceRemoved") {
-          const { workspace } = m.params as { workspace: string };
+          const { workspace } = m.params;
           state.workspaces = state.workspaces.filter((x) => x.id !== workspace);
           emit({ type: "hosts" });
         }
@@ -206,7 +212,7 @@ export function createClient(names: string[], trackers?: { read: () => Trackers;
       const c = trackers!.read(), mode = c.agents ?? "relay", sync = mode === "sync";
       const warn = (e: unknown) => console.warn(redact(`duckdock: ${name}: trackers not synced: ${(e as Error)?.message ?? e}`, { LINEAR: c.linear?.apiKey ?? "", JIRA: c.jira?.token ?? "" }));
       try {
-        const had = (await rpc("secret.list", {})) as Result<"secret.list">;
+        const had = await rpc("secret.list", {});
         const want = { linear: sync ? c.linear?.apiKey : undefined, jira: sync ? c.jira?.token : undefined };
         for (const x of ["linear", "jira"] as const) {
           const name = TRACKER_SECRETS[x], value = want[x];
@@ -370,11 +376,11 @@ export function createClient(names: string[], trackers?: { read: () => Trackers;
 
     return {
       state,
-      async call(method: string, params: any) {
+      async call<M extends Method>(method: M, params: Params<M>): Promise<Result<M>> {
         if (!state.connected) throw new Error(`${name} is disconnected`);
         // A remote gets this build first. Resolves once reconnected to the new hostd. Asked again meanwhile (a second
         // click during a slow upload): the same restart, not a second one.
-        if (method === "host.shutdown") return (shutdown ??= restartHostd(!!params.force).finally(() => (shutdown = null)));
+        if (method === "host.shutdown") return (shutdown ??= restartHostd(!!(params as Params<"host.shutdown">).force).finally(() => (shutdown = null))) as Promise<Result<M>>;
         if (unplanned(info!.version, method, params)) throw new Error(`${name}: hostd ${info!.version.split("+")[0]} has no plan mode; restart it, or turn plan mode off`);
         return rpc(method, params);
       },
@@ -423,7 +429,7 @@ export function createClient(names: string[], trackers?: { read: () => Trackers;
       listeners.add(fn);
       return () => listeners.delete(fn);
     },
-    call: <M extends Method>(host: string, method: M, params: Params<M>) => byName(host).call(method, params) as Promise<Result<M>>,
+    call: (host, method, params) => byName(host).call(method, params),
     async interactive(host, argv, relay) {
       if (relay) return interactiveLogin(host, argv, undefined, undefined, loginLog, relay);
       return (await exitOf(Bun.spawn(terminalArgv(host, argv), { stdin: "inherit", stdout: "inherit", stderr: "inherit" }))) ?? -1; // -1: exit event lost

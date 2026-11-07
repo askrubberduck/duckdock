@@ -52,15 +52,16 @@ export function createWsClient(url: string, remote?: { token: string; revoked: (
   let log = (_: string) => {};
   const checks = new Map<number, (s: CheckStep) => void>(); // by its id: a check's frames never reach another's
   let checkId = 0;
-  const pending = new Map<number, { res: (r: any) => void; rej: (e: Error) => void }>();
+  const pending = new Map<number, { res: (r: unknown) => void; rej: (e: Error) => void }>();
   const listeners = new Set<(u: ClientUpdate) => void>();
   const emit = (u: ClientUpdate) => listeners.forEach((fn) => fn(u));
   const ptys = new Map<number, { onData: (b: Uint8Array) => void; onExit: (code: number) => void }>();
   const send = (m: ToServe) => sock?.send(JSON.stringify(m));
-  const rpc = (m: Req) =>
-    new Promise<any>((res, rej) => {
+  // R: the op's result, as its caller declares it (wire.ts says each op's).
+  const rpc = <R>(m: Req) =>
+    new Promise<R>((res, rej) => {
       if (!sock) return rej(offline());
-      pending.set(++id, { res, rej });
+      pending.set(++id, { res: (r) => res(r as R), rej });
       send({ ...m, id } as ToServe);
     });
 
@@ -177,7 +178,7 @@ export function createWsClient(url: string, remote?: { token: string; revoked: (
       checks.set(check, onStep);
       const cancel = () => (checks.delete(check), send({ op: "ssh.host.check.cancel", check }));
       signal?.addEventListener("abort", cancel, { once: true });
-      return rpc({ op: "ssh.host.check", check, ...target }).then((r: { ok: boolean }) => r.ok).finally(() => (checks.delete(check), signal?.removeEventListener("abort", cancel)));
+      return rpc<{ ok: boolean }>({ op: "ssh.host.check", check, ...target }).then((r) => r.ok).finally(() => (checks.delete(check), signal?.removeEventListener("abort", cancel)));
     },
     async reconnectHost(alias: string) {
       await rpc({ op: "host.reconnect", alias });
@@ -186,7 +187,7 @@ export function createWsClient(url: string, remote?: { token: string; revoked: (
       await rpc({ op: "host.rm", alias });
     },
     async openPty(host: string, argv: string[], cols: number, rows: number, onData: (b: Uint8Array) => void, onExit: (code: number) => void, relay?: boolean): Promise<Pty> {
-      const { pty } = await rpc({ op: "pty.open", host, argv, cols, rows, relay });
+      const { pty } = await rpc<{ pty: number }>({ op: "pty.open", host, argv, cols, rows, relay });
       ptys.set(pty, { onData, onExit });
       return {
         write: (data) => send({ op: "pty.input", pty, data }),
