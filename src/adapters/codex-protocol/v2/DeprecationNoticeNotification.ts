@@ -6,9 +6,9 @@ export type DeprecationNoticeNotification = {
   /**
    * Concise summary of what is deprecated.
    */
-  summary: string;
+  summary: string
   /**
    * Optional extra guidance, such as migration steps or rationale.
    */
-  details: string | null;
-};
+  details: string | null
+}

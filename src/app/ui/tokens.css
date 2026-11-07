@@ -80,8 +80,8 @@
   --overlay: rgb(10 10 14 / 0.32);
   --scrim: rgb(0 0 0 / 0.7); /* the image lightbox, either scheme */
 
-  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-mono: ui-monospace, "SF Mono", Menlo, Monaco, Consolas, monospace;
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, Monaco, Consolas, monospace;
   --text-2xs: 10.5px;
   --lh-2xs: 14px;
   --text-xs: 11.5px;
@@ -137,7 +137,7 @@
   --composer-max: 780px; /* the composer box, centred, whatever the chat width (--chat-col) */
 }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
+  :root:not([data-theme='light']) {
     color-scheme: dark;
     --bg: #1c1c1e;
     --surface-1: #161618;
@@ -206,7 +206,7 @@
     --shadow-dialog: 0 0 0 1px var(--border-strong), 0 24px 64px rgb(0 0 0 / 0.6);
   }
 }
-:root[data-theme="dark"] {
+:root[data-theme='dark'] {
   color-scheme: dark;
   --bg: #1c1c1e;
   --surface-1: #161618;
@@ -275,9 +275,9 @@
   --shadow-dialog: 0 0 0 1px var(--border-strong), 0 24px 64px rgb(0 0 0 / 0.6);
 }
 
-:root[data-chat-width="narrow"] {
+:root[data-chat-width='narrow'] {
   --chat-col: 780px;
 }
-:root[data-chat-width="medium"] {
+:root[data-chat-width='medium'] {
   --chat-col: 1100px;
 }

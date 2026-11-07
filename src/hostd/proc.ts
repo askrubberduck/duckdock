@@ -2,20 +2,20 @@
 // events: on macOS Bun can drop either (oven-sh/bun#41024, still in 1.4.4 canary), leaving the
 // promise pending with the child long gone. Revert to plain Bun.spawn pipes once that is fixed.
 // Output goes to files and sh writes the exit code to one; that file is what says "done".
-import { dlopen, FFIType, ptr } from "bun:ffi";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { homedir, tmpdir, userInfo } from "node:os";
-import { join } from "node:path";
+import { dlopen, FFIType, ptr } from 'bun:ffi'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { homedir, tmpdir, userInfo } from 'node:os'
+import { join } from 'node:path'
 
 // pollMs: settle's first look at rc; it backs off to 8 × pollMs.
-export const procLimits = { pollMs: 1000, capMs: 10 * 60_000, watchMs: 3000 };
+export const procLimits = { pollMs: 1000, capMs: 10 * 60_000, watchMs: 3000 }
 // Completions noticed by the poll rather than the exit event: each is a lost (or late) event.
 // onLost: hostd and serve log it; the TUI, whose screen stderr would garble, sets it quiet.
 export const procStats = {
   polled: 0,
   onLost: (n: number) => console.error(`duckdock: exit event lost, caught by poll (#${n})`),
-};
+}
 
 // The exit code sh wrote to rc, or null when sh died without writing one (killed, or over the cap).
 export async function settle(
@@ -24,33 +24,33 @@ export async function settle(
   kill: () => void,
   capMs = procLimits.capMs,
 ): Promise<number | null> {
-  let gone = false;
-  void exited.then(() => (gone = true));
-  const deadline = Date.now() + capMs;
+  let gone = false
+  void exited.then(() => (gone = true))
+  const deadline = Date.now() + capMs
   for (let wait = procLimits.pollMs; ; wait = Math.min(wait * 2, procLimits.pollMs * 8)) {
-    const nap = Math.max(1, Math.min(wait, deadline - Date.now()));
-    const woke = await Promise.race([exited.then(() => "exit"), Bun.sleep(nap).then(() => "poll")]);
-    const code = await readFile(rc, "utf8").catch(() => "");
-    if (code.endsWith("\n")) {
+    const nap = Math.max(1, Math.min(wait, deadline - Date.now()))
+    const woke = await Promise.race([exited.then(() => 'exit'), Bun.sleep(nap).then(() => 'poll')])
+    const code = await readFile(rc, 'utf8').catch(() => '')
+    if (code.endsWith('\n')) {
       // sh writes it after the command, before exiting
-      if (woke === "poll" && !gone) procStats.onLost(++procStats.polled);
-      return Number(code);
+      if (woke === 'poll' && !gone) procStats.onLost(++procStats.polled)
+      return Number(code)
     }
-    if (gone) return null;
+    if (gone) return null
     if (Date.now() > deadline) {
-      kill();
-      return null;
+      kill()
+      return null
     }
   }
 }
 
 // The process groups of runFile calls still in flight. The cap is a timer in this process: when it dies, killRunning
 // is what stops them (tests call it on exit).
-export const running = new Set<number>();
+export const running = new Set<number>()
 export function killRunning() {
   for (const pid of running) {
     try {
-      process.kill(-pid, "SIGKILL");
+      process.kill(-pid, 'SIGKILL')
     } catch {}
   }
 }
@@ -62,41 +62,41 @@ export function killRunning() {
 export async function runFile(
   argv: string[],
   o: {
-    cwd?: string;
-    env?: Record<string, string | undefined>;
-    stdin?: string | Blob;
-    timeoutMs?: number;
-    signal?: AbortSignal;
+    cwd?: string
+    env?: Record<string, string | undefined>
+    stdin?: string | Blob
+    timeoutMs?: number
+    signal?: AbortSignal
   },
 ) {
-  const tmp = await mkdtemp(join(tmpdir(), "duckdock-run-"));
-  const [out, err, rc, input] = ["out", "err", "rc", "in"].map((f) => join(tmp, f)) as [string, string, string, string];
+  const tmp = await mkdtemp(join(tmpdir(), 'duckdock-run-'))
+  const [out, err, rc, input] = ['out', 'err', 'rc', 'in'].map((f) => join(tmp, f)) as [string, string, string, string]
   try {
-    if (typeof o.stdin === "string") await writeFile(input, o.stdin);
-    const p = Bun.spawn(["sh", "-c", 'rc=$1; shift; "$@"; echo $? > "$rc"', argv[0]!, rc, ...argv], {
+    if (typeof o.stdin === 'string') await writeFile(input, o.stdin)
+    const p = Bun.spawn(['sh', '-c', 'rc=$1; shift; "$@"; echo $? > "$rc"', argv[0]!, rc, ...argv], {
       cwd: o.cwd,
       env: { ...process.env, ...o.env },
-      stdin: o.stdin === undefined ? "ignore" : typeof o.stdin === "string" ? Bun.file(input) : o.stdin,
+      stdin: o.stdin === undefined ? 'ignore' : typeof o.stdin === 'string' ? Bun.file(input) : o.stdin,
       stdout: Bun.file(out),
       stderr: Bun.file(err),
       detached: true, // own process group: the cap kills sh and what it runs
-    });
+    })
     const kill = () => {
       try {
-        process.kill(-p.pid, "SIGKILL");
+        process.kill(-p.pid, 'SIGKILL')
       } catch {}
-    };
-    running.add(p.pid);
-    if (o.signal?.aborted) kill();
-    o.signal?.addEventListener("abort", kill, { once: true });
+    }
+    running.add(p.pid)
+    if (o.signal?.aborted) kill()
+    o.signal?.addEventListener('abort', kill, { once: true })
     const code = await settle(rc, p.exited, kill, o.timeoutMs).finally(() => {
-      running.delete(p.pid);
-      o.signal?.removeEventListener("abort", kill);
-    });
-    const [stdout, stderr] = await Promise.all([readFile(out, "utf8"), readFile(err, "utf8")]);
-    return { code, stdout, stderr };
+      running.delete(p.pid)
+      o.signal?.removeEventListener('abort', kill)
+    })
+    const [stdout, stderr] = await Promise.all([readFile(out, 'utf8'), readFile(err, 'utf8')])
+    return { code, stdout, stderr }
   } finally {
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true })
   }
 }
 
@@ -104,14 +104,14 @@ export async function runFile(
 // null when ps can't run (missing, failing). Async: a sync ps would stall hostd's event loop each tick.
 export async function psRows(last: string): Promise<{ pid: number; pgid: number; rest: string }[] | null> {
   try {
-    const r = await runFile(["ps", "-A", "-o", `pid=,pgid=,${last}=`], { timeoutMs: 30_000 });
-    if (r.code !== 0) return null;
-    return r.stdout.split("\n").flatMap((l) => {
-      const m = /^\s*(\d+)\s+(\d+)\s+(.*\S)/.exec(l);
-      return m ? [{ pid: Number(m[1]), pgid: Number(m[2]), rest: m[3]! }] : [];
-    });
+    const r = await runFile(['ps', '-A', '-o', `pid=,pgid=,${last}=`], { timeoutMs: 30_000 })
+    if (r.code !== 0) return null
+    return r.stdout.split('\n').flatMap((l) => {
+      const m = /^\s*(\d+)\s+(\d+)\s+(.*\S)/.exec(l)
+      return m ? [{ pid: Number(m[1]), pgid: Number(m[2]), rest: m[3]! }] : []
+    })
   } catch {
-    return null;
+    return null
   }
 }
 
@@ -119,72 +119,72 @@ export async function psRows(last: string): Promise<{ pid: number; pgid: number;
 // leaves, and kill(pid, 0) still finds one). Linux reads /proc; macOS asks proc_pidinfo, which fails for a zombie
 // as for a gone pid.
 const mac =
-  process.platform === "darwin"
-    ? dlopen("libc.dylib", {
+  process.platform === 'darwin'
+    ? dlopen('libc.dylib', {
         proc_pidinfo: { args: [FFIType.i32, FFIType.i32, FFIType.u64, FFIType.ptr, FFIType.i32], returns: FFIType.i32 },
         proc_listpids: { args: [FFIType.u32, FFIType.u32, FFIType.ptr, FFIType.i32], returns: FFIType.i32 },
       }).symbols
-    : null;
-const BSDINFO = 136; // sizeof(struct proc_bsdinfo), PROC_PIDTBSDINFO = 3
+    : null
+const BSDINFO = 136 // sizeof(struct proc_bsdinfo), PROC_PIDTBSDINFO = 3
 // Linux: the fields after the command, from the state on (state ppid pgrp ...); null when gone.
 const stat = (pid: number | string) => {
   try {
-    return readFileSync(`/proc/${pid}/stat`, "utf8").split(") ").at(-1)!.split(" ");
+    return readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ').at(-1)!.split(' ')
   } catch {
-    return null;
+    return null
   }
-};
+}
 const alive = (pid: number) =>
   mac
     ? mac.proc_pidinfo(pid, 3, 0n, ptr(new Uint32Array(BSDINFO / 4)), BSDINFO) === BSDINFO
-    : (stat(pid)?.[0] ?? "Z") !== "Z";
+    : (stat(pid)?.[0] ?? 'Z') !== 'Z'
 // Whether a group has a running member, for this tick: Linux scans /proc once, macOS lists each group asked about.
 function groupsNow(): (pgid: number) => boolean {
   if (mac) {
-    const buf = new Int32Array(4096);
+    const buf = new Int32Array(4096)
     return (pgid) =>
-      [...buf.subarray(0, mac.proc_listpids(2, pgid, ptr(buf), buf.byteLength) / 4)].some((p) => p > 0 && alive(p)); // PROC_PGRP_ONLY
+      [...buf.subarray(0, mac.proc_listpids(2, pgid, ptr(buf), buf.byteLength) / 4)].some((p) => p > 0 && alive(p)) // PROC_PGRP_ONLY
   }
-  const live = new Set<number>();
-  for (const d of readdirSync("/proc")) {
-    const f = /^\d+$/.test(d) ? stat(d) : null;
-    if (f && f[0] !== "Z") live.add(Number(f[2]));
+  const live = new Set<number>()
+  for (const d of readdirSync('/proc')) {
+    const f = /^\d+$/.test(d) ? stat(d) : null
+    if (f && f[0] !== 'Z') live.add(Number(f[2]))
   }
-  return (pgid) => live.has(pgid);
+  return (pgid) => live.has(pgid)
 }
 
 // Every watcher each watchMs, while there are any.
 interface Watcher {
-  pid: number;
-  group: boolean;
-  gone: () => void;
+  pid: number
+  group: boolean
+  gone: () => void
 }
-const watchers = new Set<Watcher>();
-let ticker: ReturnType<typeof setInterval> | undefined;
+const watchers = new Set<Watcher>()
+let ticker: ReturnType<typeof setInterval> | undefined
 function unwatch(w: Watcher) {
-  watchers.delete(w);
-  if (watchers.size) return;
-  clearInterval(ticker);
-  ticker = undefined;
+  watchers.delete(w)
+  if (watchers.size) return
+  clearInterval(ticker)
+  ticker = undefined
 }
 function tick() {
-  let groups: ((pgid: number) => boolean) | undefined;
+  let groups: ((pgid: number) => boolean) | undefined
   for (const w of watchers) {
-    if (w.group ? (groups ??= groupsNow())(w.pid) : alive(w.pid)) continue;
-    unwatch(w);
-    w.gone();
+    if (w.group ? (groups ??= groupsNow())(w.pid) : alive(w.pid)) continue
+    unwatch(w)
+    w.gone()
   }
 }
 
 // Long-lived children: p's exit code from its exit event, or null once the poll finds it gone without one.
 // group: wait for the child's whole process group (its exited waits for that too). One watch per p: a
 // second call returns the first one's promise.
-const exits = new WeakMap<object, Promise<number | null>>();
+const exits = new WeakMap<object, Promise<number | null>>()
 export function exitOf(p: { pid: number; exited: Promise<number | null> }, group = false): Promise<number | null> {
-  let e = exits.get(p);
-  if (e) return e;
+  let e = exits.get(p)
+  if (e) return e
   e = new Promise((done) => {
-    let seen = false;
+    let seen = false
     // The event of a child that just exited may still be on its way; one coming later than pollMs after
     // the poll saw the child gone is dropped (its code with it).
     const w: Watcher = {
@@ -192,21 +192,21 @@ export function exitOf(p: { pid: number; exited: Promise<number | null> }, group
       group,
       gone: () =>
         setTimeout(() => {
-          if (seen) return;
-          procStats.onLost(++procStats.polled);
-          done(null);
+          if (seen) return
+          procStats.onLost(++procStats.polled)
+          done(null)
         }, procLimits.pollMs).unref(),
-    };
-    watchers.add(w);
-    if (!ticker) (ticker = setInterval(tick, procLimits.watchMs)).unref();
+    }
+    watchers.add(w)
+    if (!ticker) (ticker = setInterval(tick, procLimits.watchMs)).unref()
     void p.exited.then((c) => {
-      seen = true;
-      unwatch(w);
-      done(c);
-    });
-  });
-  exits.set(p, e);
-  return e;
+      seen = true
+      unwatch(w)
+      done(c)
+    })
+  })
+  exits.set(p, e)
+  return e
 }
 
 // The PATH of the user's login shell. hostd starts from `ssh host cmd` (no login shell: bash skips its profile and
@@ -215,26 +215,26 @@ export function exitOf(p: { pid: number; exited: Promise<number | null> }, group
 // does), entries of the current PATH kept after it. The current PATH when the shell fails or takes over 5 s.
 export async function loginPath(
   shell = process.env.SHELL || userInfo().shell,
-  current = process.env.PATH ?? "",
+  current = process.env.PATH ?? '',
 ): Promise<string> {
-  if (!shell) return current;
-  const mark = "__duckdock_path__";
-  const r = await runFile([shell, "-lic", `printf '\\n${mark}%s${mark}\\n' "$PATH"`], { timeoutMs: 5000 }).catch(
+  if (!shell) return current
+  const mark = '__duckdock_path__'
+  const r = await runFile([shell, '-lic', `printf '\\n${mark}%s${mark}\\n' "$PATH"`], { timeoutMs: 5000 }).catch(
     () => null,
-  );
-  const got = r?.stdout.match(new RegExp(`${mark}(.*)${mark}`))?.[1];
-  if (!got) return current;
-  const seen = new Set<string>();
-  return [...got.split(":"), ...current.split(":")].filter((d) => d && !seen.has(d) && seen.add(d)).join(":");
+  )
+  const got = r?.stdout.match(new RegExp(`${mark}(.*)${mark}`))?.[1]
+  if (!got) return current
+  const seen = new Set<string>()
+  return [...got.split(':'), ...current.split(':')].filter((d) => d && !seen.has(d) && seen.add(d)).join(':')
 }
 
 // ~/.local/bin at the end of PATH when it exists: installers put tools there without always adding it to every
 // shell's PATH (claude's only prints a hint; macOS shells don't add it).
 export function withUserBin(path: string, home = homedir()) {
-  const dir = join(home, ".local", "bin");
-  return existsSync(dir) && !path.split(":").includes(dir) ? `${path}:${dir}` : path;
+  const dir = join(home, '.local', 'bin')
+  return existsSync(dir) && !path.split(':').includes(dir) ? `${path}:${dir}` : path
 }
 // hostd's PATH again, after an install it ran: Bun resolves bare names against the PATH it started with, so hostd's
 // own lookups go through which() with the current one (or the PATH a child will run with).
-export const reloadPath = async () => void (process.env.PATH = withUserBin(await loginPath()));
-export const which = (cmd: string, PATH = process.env.PATH ?? "") => Bun.which(cmd, { PATH });
+export const reloadPath = async () => void (process.env.PATH = withUserBin(await loginPath()))
+export const which = (cmd: string, PATH = process.env.PATH ?? '') => Bun.which(cmd, { PATH })

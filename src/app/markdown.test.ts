@@ -1,142 +1,144 @@
-import { expect, test } from "bun:test";
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
-import { LinkHost, Markdown, queueHighlight } from "./markdown.tsx";
+import { expect, test } from 'bun:test'
 
-const html = (text: string) => renderToStaticMarkup(createElement(Markdown, { text }));
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 
-test("headings, emphasis, inline code", () => {
-  const h = html("# One\n## Two\n###### Six\n\n**b** *i* ~~d~~ `x < y`");
-  expect(h).toContain("<h1>One</h1>");
-  expect(h).toContain("<h2>Two</h2>");
-  expect(h).toContain("<h6>Six</h6>");
-  expect(h).toContain("<strong>b</strong> <em>i</em> <del>d</del> <code>x &lt; y</code>");
-});
+import { LinkHost, Markdown, queueHighlight } from './markdown.tsx'
 
-test("lists: bullets, nested, ordered start, tasks", () => {
-  const h = html("- a\n  - nested\n- b\n\n3. three\n4. four\n\n- [x] done\n- [ ] todo");
-  expect(h).toContain("<ul><li><span>a</span><ul><li><span>nested</span></li></ul></li><li><span>b</span></li></ul>");
-  expect(h).toContain('<ol start="3"><li><span>three</span></li>');
+const html = (text: string) => renderToStaticMarkup(createElement(Markdown, { text }))
+
+test('headings, emphasis, inline code', () => {
+  const h = html('# One\n## Two\n###### Six\n\n**b** *i* ~~d~~ `x < y`')
+  expect(h).toContain('<h1>One</h1>')
+  expect(h).toContain('<h2>Two</h2>')
+  expect(h).toContain('<h6>Six</h6>')
+  expect(h).toContain('<strong>b</strong> <em>i</em> <del>d</del> <code>x &lt; y</code>')
+})
+
+test('lists: bullets, nested, ordered start, tasks', () => {
+  const h = html('- a\n  - nested\n- b\n\n3. three\n4. four\n\n- [x] done\n- [ ] todo')
+  expect(h).toContain('<ul><li><span>a</span><ul><li><span>nested</span></li></ul></li><li><span>b</span></li></ul>')
+  expect(h).toContain('<ol start="3"><li><span>three</span></li>')
   expect(h).toMatch(
     /<li class="task"><input type="checkbox" disabled="" readonly="" checked=""\/><span>done<\/span><\/li>/i,
-  );
-});
+  )
+})
 
-test("code fence → CodeBlock with lang and copy, plain before highlighting", () => {
-  const h = html("```ts\nconst a = 1 < 2;\n```");
-  expect(h).toContain('<div class="md-code"><header><span>ts</span>');
-  expect(h).toContain('aria-label="Copy"');
-  expect(h).toContain("<pre><code>const a = 1 &lt; 2;</code></pre>");
-});
+test('code fence → CodeBlock with lang and copy, plain before highlighting', () => {
+  const h = html('```ts\nconst a = 1 < 2;\n```')
+  expect(h).toContain('<div class="md-code"><header><span>ts</span>')
+  expect(h).toContain('aria-label="Copy"')
+  expect(h).toContain('<pre><code>const a = 1 &lt; 2;</code></pre>')
+})
 
-test("GFM table with alignment", () => {
-  const h = html("| file | n |\n|---|---:|\n| a.ts | 4 |");
+test('GFM table with alignment', () => {
+  const h = html('| file | n |\n|---|---:|\n| a.ts | 4 |')
   expect(h).toContain(
     '<div class="md-table"><table><thead><tr><th>file</th><th style="text-align:right">n</th></tr></thead>',
-  );
-  expect(h).toContain('<tbody><tr><td>a.ts</td><td style="text-align:right">4</td></tr></tbody>');
-});
+  )
+  expect(h).toContain('<tbody><tr><td>a.ts</td><td style="text-align:right">4</td></tr></tbody>')
+})
 
-test("links: only http(s) gets an href (mailto stays text); images never load", () => {
+test('links: only http(s) gets an href (mailto stays text); images never load', () => {
   const h = html(
-    "[ok](https://e.com/x) [mail](mailto:a@b.c) [js](javascript:alert(1)) [js2]( JAVASCRIPT:x) [d](data:text/html,x) [f](file:///etc/passwd) ![pic](https://e.com/p.png)",
-  );
-  expect(h).toContain('<a href="https://e.com/x" title="https://e.com/x" rel="noreferrer">ok</a>');
-  expect(h).toContain('<span title="mailto:a@b.c">mail</span>');
-  expect(h).not.toMatch(/href="(javascript|data|file|JAVASCRIPT)/i);
-  expect(h).toContain(" js ");
-  expect(h).not.toContain("<img");
-  expect(h).toContain('<a href="https://e.com/p.png" title="https://e.com/p.png" rel="noreferrer">pic</a>');
-});
+    '[ok](https://e.com/x) [mail](mailto:a@b.c) [js](javascript:alert(1)) [js2]( JAVASCRIPT:x) [d](data:text/html,x) [f](file:///etc/passwd) ![pic](https://e.com/p.png)',
+  )
+  expect(h).toContain('<a href="https://e.com/x" title="https://e.com/x" rel="noreferrer">ok</a>')
+  expect(h).toContain('<span title="mailto:a@b.c">mail</span>')
+  expect(h).not.toMatch(/href="(javascript|data|file|JAVASCRIPT)/i)
+  expect(h).toContain(' js ')
+  expect(h).not.toContain('<img')
+  expect(h).toContain('<a href="https://e.com/p.png" title="https://e.com/p.png" rel="noreferrer">pic</a>')
+})
 
 test("a link carries its chat's host (LinkHost), which a click opens it through", () => {
   const h = renderToStaticMarkup(
-    createElement(LinkHost.Provider, { value: "server-1" }, createElement(Markdown, { text: "[ok](https://e.com/x)" })),
-  );
-  expect(h).toContain('<a href="https://e.com/x" title="https://e.com/x" rel="noreferrer" data-host="server-1">ok</a>');
-});
+    createElement(LinkHost.Provider, { value: 'server-1' }, createElement(Markdown, { text: '[ok](https://e.com/x)' })),
+  )
+  expect(h).toContain('<a href="https://e.com/x" title="https://e.com/x" rel="noreferrer" data-host="server-1">ok</a>')
+})
 
-test("raw HTML stays text", () => {
-  const h = html('hi <img src=x onerror="alert(1)"> <script>alert(2)</script>\n\n<div onclick="x()">block</div>');
-  expect(h).not.toContain("<img");
-  expect(h).not.toContain("<script");
-  expect(h).not.toContain("<div onclick");
-  expect(h).toContain("&lt;img src=x onerror=&quot;alert(1)&quot;&gt;");
-  expect(h).toContain("&lt;script&gt;");
-  expect(h).toContain('<p class="md-raw">&lt;div onclick=&quot;x()&quot;&gt;block&lt;/div&gt;</p>');
-});
+test('raw HTML stays text', () => {
+  const h = html('hi <img src=x onerror="alert(1)"> <script>alert(2)</script>\n\n<div onclick="x()">block</div>')
+  expect(h).not.toContain('<img')
+  expect(h).not.toContain('<script')
+  expect(h).not.toContain('<div onclick')
+  expect(h).toContain('&lt;img src=x onerror=&quot;alert(1)&quot;&gt;')
+  expect(h).toContain('&lt;script&gt;')
+  expect(h).toContain('<p class="md-raw">&lt;div onclick=&quot;x()&quot;&gt;block&lt;/div&gt;</p>')
+})
 
-test("partial input: unclosed fence is a code block, unclosed bold stays literal", () => {
-  expect(html("before\n\n```py\nprint(1)\n")).toContain("<span>py</span>");
-  expect(html("```py\nprint(1)\n")).toContain("<pre><code>print(1)</code></pre>");
-  expect(html("**unclosed bold")).toBe('<div class="prose"><p>**unclosed bold</p></div>');
-  expect(html("")).toBe('<div class="prose"></div>');
-});
+test('partial input: unclosed fence is a code block, unclosed bold stays literal', () => {
+  expect(html('before\n\n```py\nprint(1)\n')).toContain('<span>py</span>')
+  expect(html('```py\nprint(1)\n')).toContain('<pre><code>print(1)</code></pre>')
+  expect(html('**unclosed bold')).toBe('<div class="prose"><p>**unclosed bold</p></div>')
+  expect(html('')).toBe('<div class="prose"></div>')
+})
 
 // This thread's CPU time, not the wall clock: under a loaded machine the wall counts the waits for a core.
 const timed = (text: string) => {
-  const t = process.threadCpuUsage();
-  const h = html(text);
-  const { user, system } = process.threadCpuUsage(t);
-  return { h, ms: (user + system) / 1000 };
-};
+  const t = process.threadCpuUsage()
+  const h = html(text)
+  const { user, system } = process.threadCpuUsage(t)
+  return { h, ms: (user + system) / 1000 }
+}
 
-test("pathological input renders in bounded time", () => {
-  let seed = 1;
+test('pathological input renders in bounded time', () => {
+  let seed = 1
   const rand = (n: number) =>
-    Array.from({ length: n }, () => "ab []()!*_`<>\\#-|~\n:&"[(seed = (seed * 16807) % 2147483647) % 22]).join("");
+    Array.from({ length: n }, () => 'ab []()!*_`<>\\#-|~\n:&'[(seed = (seed * 16807) % 2147483647) % 22]).join('')
   for (const text of [
-    "![a](".repeat(1000),
-    "[a](".repeat(2000),
-    "_a\n".repeat(3000),
-    ("![a](".repeat(60) + "\n\n").repeat(150),
+    '![a]('.repeat(1000),
+    '[a]('.repeat(2000),
+    '_a\n'.repeat(3000),
+    ('![a]('.repeat(60) + '\n\n').repeat(150),
     rand(200_000),
     rand(60_000),
   ]) {
-    const { h, ms } = timed(text);
-    expect(ms).toBeLessThan(200);
-    expect(h.length).toBeGreaterThan(0);
+    const { h, ms } = timed(text)
+    expect(ms).toBeLessThan(200)
+    expect(h.length).toBeGreaterThan(0)
   }
-  expect(html("![a](".repeat(1000))).toContain("![a](![a](");
-});
+  expect(html('![a]('.repeat(1000))).toContain('![a](![a](')
+})
 
-test("deep nesting is capped instead of overflowing the stack", () => {
-  const indented = Array.from({ length: 200 }, (_, i) => `${" ".repeat(2 * i)}- x`).join("\n");
+test('deep nesting is capped instead of overflowing the stack', () => {
+  const indented = Array.from({ length: 200 }, (_, i) => `${' '.repeat(2 * i)}- x`).join('\n')
   for (const text of [
-    "- ".repeat(2000) + "x",
-    "> ".repeat(3000) + "x",
-    "- ".repeat(20000) + "x",
-    "1. > ".repeat(5000) + "x",
-    ">".repeat(20000) + "x",
+    '- '.repeat(2000) + 'x',
+    '> '.repeat(3000) + 'x',
+    '- '.repeat(20000) + 'x',
+    '1. > '.repeat(5000) + 'x',
+    '>'.repeat(20000) + 'x',
     indented,
   ]) {
-    const { h, ms } = timed(text);
-    expect(ms).toBeLessThan(1000);
-    expect(h).toContain("x");
-    expect((h.match(/<(ul|blockquote)>/g) ?? []).length).toBeLessThanOrEqual(34);
+    const { h, ms } = timed(text)
+    expect(ms).toBeLessThan(1000)
+    expect(h).toContain('x')
+    expect((h.match(/<(ul|blockquote)>/g) ?? []).length).toBeLessThanOrEqual(34)
   }
-});
+})
 
-test("entities in text decode as text, not in code", () => {
+test('entities in text decode as text, not in code', () => {
   const h = html(
-    "a &amp; b &lt;i&gt; &quot;q&quot; &#39;s&#39; &#x41;&#66;&nbsp;! &bogus; &#0; `&amp;`\n\n```\n&lt;\n```",
-  );
-  expect(h).toContain("a &amp; b &lt;i&gt; &quot;q&quot; &#x27;s&#x27; AB ! &amp;bogus; � <code>&amp;amp;</code>");
-  expect(h).toContain("<pre><code>&amp;lt;</code></pre>");
-  expect(h).not.toContain("<i>");
-});
+    'a &amp; b &lt;i&gt; &quot;q&quot; &#39;s&#39; &#x41;&#66;&nbsp;! &bogus; &#0; `&amp;`\n\n```\n&lt;\n```',
+  )
+  expect(h).toContain('a &amp; b &lt;i&gt; &quot;q&quot; &#x27;s&#x27; AB ! &amp;bogus; � <code>&amp;amp;</code>')
+  expect(h).toContain('<pre><code>&amp;lt;</code></pre>')
+  expect(h).not.toContain('<i>')
+})
 
 // A chat opening with many code blocks: their highlights run one per task, not all in one long one.
-test("highlights queue one per task, in order, a failed one not stopping the rest", async () => {
-  const ran: number[] = [];
+test('highlights queue one per task, in order, a failed one not stopping the rest', async () => {
+  const ran: number[] = []
   for (let i = 0; i < 4; i++)
     queueHighlight(async () => {
-      ran.push(i);
-      if (i === 1) throw new Error("no such lang");
-    });
-  expect(ran).toEqual([]);
-  await new Promise((r) => setTimeout(r, 0));
-  expect(ran).toEqual([0]);
-  for (let i = 0; i < 10 && ran.length < 4; i++) await new Promise((r) => setTimeout(r, 1));
-  expect(ran).toEqual([0, 1, 2, 3]);
-});
+      ran.push(i)
+      if (i === 1) throw new Error('no such lang')
+    })
+  expect(ran).toEqual([])
+  await new Promise((r) => setTimeout(r, 0))
+  expect(ran).toEqual([0])
+  for (let i = 0; i < 10 && ran.length < 4; i++) await new Promise((r) => setTimeout(r, 1))
+  expect(ran).toEqual([0, 1, 2, 3])
+})

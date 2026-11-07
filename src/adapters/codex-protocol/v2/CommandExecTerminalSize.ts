@@ -9,9 +9,9 @@ export type CommandExecTerminalSize = {
   /**
    * Terminal height in character cells.
    */
-  rows: number;
+  rows: number
   /**
    * Terminal width in character cells.
    */
-  cols: number;
-};
+  cols: number
+}

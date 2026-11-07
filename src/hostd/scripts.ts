@@ -1,28 +1,29 @@
 // Project scripts: setup/teardown around a worktree's life, named run scripts, and their ports.
 // Commands are read from the gated settings each time one starts, never cached from approval time.
-import { type ChildProcess, spawn } from "node:child_process";
-import { realpathSync } from "node:fs";
-import { resolve } from "node:path";
-import type { Notifications, Params, Result, ScriptState, SetupState, Workspace } from "../protocol.ts";
-import type { Db } from "./db.ts";
-import { exitOf, psRows } from "./proc.ts";
-import { redactStream } from "./redact.ts";
-import { type Broadcast, inside, type Settings } from "./settings.ts";
+import { type ChildProcess, spawn } from 'node:child_process'
+import { realpathSync } from 'node:fs'
+import { resolve } from 'node:path'
+
+import type { Notifications, Params, Result, ScriptState, SetupState, Workspace } from '../protocol.ts'
+import type { Db } from './db.ts'
+import { exitOf, psRows } from './proc.ts'
+import { redactStream } from './redact.ts'
+import { type Broadcast, inside, type Settings } from './settings.ts'
 
 // Mutable for tests.
 // Ports: below the OS ephemeral ranges (Linux 32768+, macOS 49152+), so outgoing connections don't take them.
-export const limits = { teardownMs: 60_000, killMs: 5_000, logChars: 1 << 20, portFirst: 20000, portLast: 30000 };
+export const limits = { teardownMs: 60_000, killMs: 5_000, logChars: 1 << 20, portFirst: 20000, portLast: 30000 }
 // Output notifications are batched per script for NOTE_MS, or until NOTE_CHARS: a client gets a burst
 // in pieces it can take, not one message bigger than its send cap.
-const NOTE_MS = 50;
-const NOTE_CHARS = 64 << 10;
-const PORTS = 10;
+const NOTE_MS = 50
+const NOTE_CHARS = 64 << 10
+const PORTS = 10
 
 interface Proc {
-  ws: string;
-  name: string;
-  child: ChildProcess;
-  exited: Promise<number | null>;
+  ws: string
+  name: string
+  child: ChildProcess
+  exited: Promise<number | null>
 }
 
 // Groups left running by a hostd that died without stopping them. A pgid can't be reused while its group
@@ -30,244 +31,244 @@ interface Proc {
 // time: hostd died before its ps answered; the group is taken as ours.
 // Agents' long-lived children (opencode serve, codex app-server) are recorded here too.
 async function reap(db: Db) {
-  const recs = db.scriptProcs();
-  if (!recs.length) return;
-  const rows = (await psRows("lstart")) ?? []; // lstart: the process start time, whole seconds
+  const recs = db.scriptProcs()
+  if (!recs.length) return
+  const rows = (await psRows('lstart')) ?? [] // lstart: the process start time, whole seconds
   for (const r of recs) {
-    const leader = rows.find((x) => x.pid === r.pgid);
+    const leader = rows.find((x) => x.pid === r.pgid)
     if (rows.some((x) => x.pgid === r.pgid) && (!leader || !r.started || leader.rest === r.started)) {
       try {
-        process.kill(-r.pgid, "SIGKILL");
+        process.kill(-r.pgid, 'SIGKILL')
       } catch {}
     }
-    db.removeScriptProc(r.pgid);
+    db.removeScriptProc(r.pgid)
   }
 }
 
 // Free on the wildcard and loopback addresses alike (a dev server binds either).
 function free(port: number) {
-  for (const hostname of ["0.0.0.0", "127.0.0.1"]) {
+  for (const hostname of ['0.0.0.0', '127.0.0.1']) {
     try {
-      Bun.listen({ hostname, port, socket: { data() {} } }).stop(true);
+      Bun.listen({ hostname, port, socket: { data() {} } }).stop(true)
     } catch {
-      return false;
+      return false
     }
   }
-  return true;
+  return true
 }
 
 export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) {
-  const reaped = reap(db).catch(() => {}); // the records are read now, before anything new is recorded; stopAll waits
+  const reaped = reap(db).catch(() => {}) // the records are read now, before anything new is recorded; stopAll waits
   // Records a process group (its leader's pid) for that reap; the returned release drops the record once it is gone.
-  const recording = new Set<Promise<boolean>>(); // stopAll waits for these: a stop right after a start keeps the record
+  const recording = new Set<Promise<boolean>>() // stopAll waits for these: a stop right after a start keeps the record
   function track(pid: number) {
-    db.addScriptProc(pid, ""); // at once: a crash before ps answers still leaves the record
-    const rec = psRows("lstart")
+    db.addScriptProc(pid, '') // at once: a crash before ps answers still leaves the record
+    const rec = psRows('lstart')
       .then((rows) => {
-        const started = rows?.find((x) => x.pid === pid)?.rest;
-        if (started) db.addScriptProc(pid, started);
-        return true;
+        const started = rows?.find((x) => x.pid === pid)?.rest
+        if (started) db.addScriptProc(pid, started)
+        return true
       })
-      .catch(() => true); // the db closed meanwhile
-    recording.add(rec);
-    void rec.then(() => recording.delete(rec));
+      .catch(() => true) // the db closed meanwhile
+    recording.add(rec)
+    void rec.then(() => recording.delete(rec))
     return () =>
       void rec.then((ok) => {
         try {
-          if (ok) db.removeScriptProc(pid);
+          if (ok) db.removeScriptProc(pid)
         } catch {}
-      });
+      })
   }
-  const procs = new Map<string, Proc>(); // "ws/name" -> running process
+  const procs = new Map<string, Proc>() // "ws/name" -> running process
   // "ws/name" -> output; chunks with their total length, trimmed from the front past limits.logChars.
-  const logs = new Map<string, { chunks: string[]; len: number; truncated: boolean }>();
-  const codes = new Map<string, number | null>(); // "ws/name" -> last exit
-  const times = new Map<string, { startedAt: number; endedAt?: number }>(); // "ws/name" -> last run's
-  const closing = new Set<string>(); // workspaces being removed: nothing new starts
-  let shutting = false; // stopAll began: nothing new starts
-  const key = (ws: string, name: string) => `${ws}/${name}`;
+  const logs = new Map<string, { chunks: string[]; len: number; truncated: boolean }>()
+  const codes = new Map<string, number | null>() // "ws/name" -> last exit
+  const times = new Map<string, { startedAt: number; endedAt?: number }>() // "ws/name" -> last run's
+  const closing = new Set<string>() // workspaces being removed: nothing new starts
+  let shutting = false // stopAll began: nothing new starts
+  const key = (ws: string, name: string) => `${ws}/${name}`
   // Workspace.running: run scripts only (setup and teardown show as Workspace.setup and the archive).
   const runs = (ws: string) =>
-    [...procs.values()].filter((p) => p.ws === ws && p.name !== "setup" && p.name !== "teardown").length;
-  const withRuns = (w: Workspace): Workspace => (runs(w.id) ? { ...w, running: runs(w.id) } : w);
+    [...procs.values()].filter((p) => p.ws === ws && p.name !== 'setup' && p.name !== 'teardown').length
+  const withRuns = (w: Workspace): Workspace => (runs(w.id) ? { ...w, running: runs(w.id) } : w)
   const runsChanged = (ws: string) => {
-    const w = db.workspace(ws);
-    if (w) broadcast("workspace", withRuns(w));
-  };
-  const text = (k: string) => logs.get(k)?.chunks.join("") ?? "";
+    const w = db.workspace(ws)
+    if (w) broadcast('workspace', withRuns(w))
+  }
+  const text = (k: string) => logs.get(k)?.chunks.join('') ?? ''
 
   // Output notifications not yet sent, by "ws/name"; all go out together, and before any scriptExit.
-  const notes = new Map<string, Notifications["script"]>();
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  const notes = new Map<string, Notifications['script']>()
+  let timer: ReturnType<typeof setTimeout> | undefined
   function sendNotes() {
-    clearTimeout(timer);
-    timer = undefined;
-    for (const n of notes.values()) broadcast("script", n);
-    notes.clear();
+    clearTimeout(timer)
+    timer = undefined
+    for (const n of notes.values()) broadcast('script', n)
+    notes.clear()
   }
 
   // Synchronous: callers allocate and insert the workspace row in one tick, so two creates can't
   // pick the same block (the unique index backs this up).
   function allocPort() {
-    const used = new Set(db.ports());
+    const used = new Set(db.ports())
     for (let p = limits.portFirst; p + PORTS - 1 <= limits.portLast; p += PORTS) {
-      if (used.has(p)) continue;
-      let ok = true;
-      for (let i = 0; i < PORTS && ok; i++) ok = free(p + i);
-      if (ok) return p;
+      if (used.has(p)) continue
+      let ok = true
+      for (let i = 0; i < PORTS && ok; i++) ok = free(p + i)
+      if (ok) return p
     }
-    throw new Error(`no free block of ${PORTS} ports in ${limits.portFirst}-${limits.portLast}`);
+    throw new Error(`no free block of ${PORTS} ports in ${limits.portFirst}-${limits.portLast}`)
   }
   // Workspaces created before ports existed get theirs on first use.
   const portOf = (w: Workspace) => {
-    if (w.port !== undefined) return w.port;
-    const p = allocPort();
-    db.setPort(w.id, p);
-    return p;
-  };
+    if (w.port !== undefined) return w.port
+    const p = allocPort()
+    db.setPort(w.id, p)
+    return p
+  }
 
   function append(ws: string, name: string, chunk: string) {
-    const k = key(ws, name);
-    const l = logs.get(k) ?? { chunks: [], len: 0, truncated: false };
-    l.chunks.push(chunk);
-    l.len += chunk.length;
+    const k = key(ws, name)
+    const l = logs.get(k) ?? { chunks: [], len: 0, truncated: false }
+    l.chunks.push(chunk)
+    l.len += chunk.length
     if (l.len > limits.logChars) {
-      while (l.len - l.chunks[0]!.length >= limits.logChars) l.len -= l.chunks.shift()!.length;
-      l.chunks[0] = l.chunks[0]!.slice(l.len - limits.logChars);
-      l.len = limits.logChars;
-      l.truncated = true;
+      while (l.len - l.chunks[0]!.length >= limits.logChars) l.len -= l.chunks.shift()!.length
+      l.chunks[0] = l.chunks[0]!.slice(l.len - limits.logChars)
+      l.len = limits.logChars
+      l.truncated = true
     }
-    logs.set(k, l);
-    const n = notes.get(k);
-    if (n) n.chunk += chunk;
-    else notes.set(k, { workspace: ws, name, chunk });
-    if ((n?.chunk.length ?? chunk.length) >= NOTE_CHARS) sendNotes();
-    else timer ??= setTimeout(sendNotes, NOTE_MS);
+    logs.set(k, l)
+    const n = notes.get(k)
+    if (n) n.chunk += chunk
+    else notes.set(k, { workspace: ws, name, chunk })
+    if ((n?.chunk.length ?? chunk.length) >= NOTE_CHARS) sendNotes()
+    else timer ??= setTimeout(sendNotes, NOTE_MS)
   }
 
   // Throws (bad cwd, missing secret, shutting down) before anything runs. withSecrets: false for
   // setup/teardown, which run without the user asking.
   function launch(w: Workspace, name: string, command: string, withSecrets: boolean, cwd?: string): Proc {
-    if (shutting) throw new Error("hostd is shutting down");
-    const k = key(w.id, name);
-    const root = realpathSync(w.dir);
-    let dir = root;
+    if (shutting) throw new Error('hostd is shutting down')
+    const k = key(w.id, name)
+    const root = realpathSync(w.dir)
+    let dir = root
     if (cwd !== undefined) {
       try {
-        dir = realpathSync(resolve(root, cwd));
+        dir = realpathSync(resolve(root, cwd))
       } catch {
-        throw new Error(`script ${name}: no such cwd ${cwd}`);
+        throw new Error(`script ${name}: no such cwd ${cwd}`)
       }
-      if (!inside(root, dir)) throw new Error(`script ${name}: cwd escapes the workspace: ${cwd}`);
+      if (!inside(root, dir)) throw new Error(`script ${name}: cwd escapes the workspace: ${cwd}`)
     }
-    const { env, secrets } = settings.scriptEnv(w.projectId, withSecrets);
+    const { env, secrets } = settings.scriptEnv(w.projectId, withSecrets)
     // Output is redacted line by line (a multi-line secret per line too), with every stored secret.
-    const shell = settings.effective(w.projectId).shell || process.env.SHELL || "/bin/sh";
-    logs.delete(k);
-    codes.delete(k);
-    const time: { startedAt: number; endedAt?: number } = { startedAt: Date.now() };
-    times.set(k, time);
-    const child = spawn(shell, ["-lc", command], {
+    const shell = settings.effective(w.projectId).shell || process.env.SHELL || '/bin/sh'
+    logs.delete(k)
+    codes.delete(k)
+    const time: { startedAt: number; endedAt?: number } = { startedAt: Date.now() }
+    times.set(k, time)
+    const child = spawn(shell, ['-lc', command], {
       cwd: dir,
       detached: true, // own process group: stop kills everything it started
-      stdio: ["ignore", "pipe", "pipe"],
+      stdio: ['ignore', 'pipe', 'pipe'],
       env: {
         ...process.env,
         ...env,
         DUCKDOCK_WORKSPACE_NAME: w.name,
         DUCKDOCK_WORKSPACE_PATH: w.dir,
         DUCKDOCK_ROOT_PATH: w.repoPath,
-        DUCKDOCK_BRANCH: w.branch ?? "",
+        DUCKDOCK_BRANCH: w.branch ?? '',
         DUCKDOCK_PORT: String(portOf(w)),
       },
-    });
-    const pid = child.pid;
-    const release = pid ? track(pid) : () => {};
-    const rests: (() => void)[] = []; // each stream's unterminated last line, once it ends
+    })
+    const pid = child.pid
+    const release = pid ? track(pid) : () => {}
+    const rests: (() => void)[] = [] // each stream's unterminated last line, once it ends
     for (const stream of [child.stdout!, child.stderr!]) {
       // Whole lines, a line over 4 KB in pieces (redact.ts).
       const push = redactStream(
         () => settings.secretLines(secrets),
         (s) => append(w.id, name, s),
-      );
-      const rest = () => push("", true);
-      rests.push(rest);
-      stream.setEncoding("utf8");
-      stream.on("data", (d: string) => push(d));
-      stream.on("end", rest);
+      )
+      const rest = () => push('', true)
+      rests.push(rest)
+      stream.setEncoding('utf8')
+      stream.on('data', (d: string) => push(d))
+      stream.on('end', rest)
     }
-    let failed: string | undefined;
-    child.on("error", (e) => (failed = e.message));
+    let failed: string | undefined
+    child.on('error', (e) => (failed = e.message))
     // close: exited and its output drained. A spawn error closes with a negative errno. Bun can lose
     // close (#41024, see proc.ts): once the whole group is gone, the poll ends it with the exit code if
     // that event came, else null, and flushes output whose end never came.
-    const closed = new Promise<number | null>((res) => child.on("close", res));
+    const closed = new Promise<number | null>((res) => child.on('close', res))
     const exited = (pid ? exitOf({ pid, exited: closed }, true) : closed).then((code) => {
-      rests.forEach((f) => f());
-      if (failed) append(w.id, name, settings.redact(`${failed}\n`, secrets));
-      const c = failed ? null : (code ?? child.exitCode);
-      codes.set(k, c);
-      time.endedAt = Date.now();
-      if (procs.get(k) === p) procs.delete(k);
-      release();
-      sendNotes();
-      broadcast("scriptExit", { workspace: w.id, name, code: c, ...time });
-      runsChanged(w.id);
-      return c;
-    });
-    const p: Proc = { ws: w.id, name, child, exited };
-    procs.set(k, p);
-    runsChanged(w.id);
-    return p;
+      rests.forEach((f) => f())
+      if (failed) append(w.id, name, settings.redact(`${failed}\n`, secrets))
+      const c = failed ? null : (code ?? child.exitCode)
+      codes.set(k, c)
+      time.endedAt = Date.now()
+      if (procs.get(k) === p) procs.delete(k)
+      release()
+      sendNotes()
+      broadcast('scriptExit', { workspace: w.id, name, code: c, ...time })
+      runsChanged(w.id)
+      return c
+    })
+    const p: Proc = { ws: w.id, name, child, exited }
+    procs.set(k, p)
+    runsChanged(w.id)
+    return p
   }
 
   // Reported like a script that ran and failed, so the log says why.
-  function tryLaunch(w: Workspace, name: "setup" | "teardown", command: string) {
+  function tryLaunch(w: Workspace, name: 'setup' | 'teardown', command: string) {
     try {
-      return launch(w, name, command, false);
+      return launch(w, name, command, false)
     } catch (e) {
-      logs.delete(key(w.id, name));
-      append(w.id, name, `${(e as Error).message}\n`);
-      codes.set(key(w.id, name), null);
-      sendNotes();
-      broadcast("scriptExit", { workspace: w.id, name, code: null });
-      return null;
+      logs.delete(key(w.id, name))
+      append(w.id, name, `${(e as Error).message}\n`)
+      codes.set(key(w.id, name), null)
+      sendNotes()
+      broadcast('scriptExit', { workspace: w.id, name, code: null })
+      return null
     }
   }
 
   const kill = (p: Proc, sig: NodeJS.Signals) => {
     try {
-      process.kill(-p.child.pid!, sig);
+      process.kill(-p.child.pid!, sig)
     } catch {} // already gone
-  };
+  }
   async function stop(p: Proc) {
-    if (p.child.pid === undefined) return void (await p.exited);
-    kill(p, "SIGTERM");
-    await Promise.race([p.exited, Bun.sleep(limits.killMs)]);
-    kill(p, "SIGKILL"); // stragglers in the group, or a leader that ignored SIGTERM
-    await p.exited;
+    if (p.child.pid === undefined) return void (await p.exited)
+    kill(p, 'SIGTERM')
+    await Promise.race([p.exited, Bun.sleep(limits.killMs)])
+    kill(p, 'SIGKILL') // stragglers in the group, or a leader that ignored SIGTERM
+    await p.exited
   }
 
   const setSetup = (id: string, s: SetupState) => {
-    db.setSetup(id, s);
-    const w = db.workspace(id);
-    if (w) broadcast("workspace", withRuns(w));
-  };
+    db.setSetup(id, s)
+    const w = db.workspace(id)
+    if (w) broadcast('workspace', withRuns(w))
+  }
 
   function startSetup(w: Workspace, cmd: string) {
-    setSetup(w.id, { state: "running" });
-    const p = tryLaunch(w, "setup", cmd);
-    if (!p) return setSetup(w.id, { state: "failed", code: null });
-    void p.exited.then((code) => setSetup(w.id, { state: code === 0 ? "ok" : "failed", code }));
+    setSetup(w.id, { state: 'running' })
+    const p = tryLaunch(w, 'setup', cmd)
+    if (!p) return setSetup(w.id, { state: 'failed', code: null })
+    void p.exited.then((code) => setSetup(w.id, { state: code === 0 ? 'ok' : 'failed', code }))
   }
 
   const mustWs = (id: string) => {
-    const w = db.workspace(id);
-    if (!w) throw new Error(`no workspace ${id}`);
-    if (w.archivedAt) throw new Error(`workspace ${w.name} is archived; restore it first`);
-    if (closing.has(id)) throw new Error(`workspace ${w.name} is being removed`);
-    return w;
-  };
+    const w = db.workspace(id)
+    if (!w) throw new Error(`no workspace ${id}`)
+    if (w.archivedAt) throw new Error(`workspace ${w.name} is archived; restore it first`)
+    if (closing.has(id)) throw new Error(`workspace ${w.name} is being removed`)
+    return w
+  }
 
   return {
     allocPort,
@@ -275,84 +276,84 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
 
     // After workspace.create; returns at once. A folder workspace is the project dir, already set up.
     setup(w: Workspace) {
-      if (w.mode !== "worktree") return;
-      let cmd: string | undefined;
+      if (w.mode !== 'worktree') return
+      let cmd: string | undefined
       try {
-        cmd = settings.effective(w.projectId).scripts?.setup;
+        cmd = settings.effective(w.projectId).scripts?.setup
       } catch {
-        return; // invalid trusted file: workspace.create already refused it
+        return // invalid trusted file: workspace.create already refused it
       }
-      if (cmd) startSetup(w, cmd);
+      if (cmd) startSetup(w, cmd)
     },
 
     // Before workspace.remove's cleanup: stops everything running in it, then teardown (worktrees),
     // stopped after limits.teardownMs. Never throws: removal goes on regardless.
     async teardown(w: Workspace) {
-      closing.add(w.id);
-      await Promise.all([...procs.values()].filter((p) => p.ws === w.id).map(stop));
-      if (w.mode !== "worktree") return;
-      let cmd: string | undefined;
+      closing.add(w.id)
+      await Promise.all([...procs.values()].filter((p) => p.ws === w.id).map(stop))
+      if (w.mode !== 'worktree') return
+      let cmd: string | undefined
       try {
-        cmd = settings.effective(w.projectId).scripts?.teardown;
+        cmd = settings.effective(w.projectId).scripts?.teardown
       } catch (e) {
-        return console.warn(`duckdock hostd: teardown of ${w.name} skipped: ${(e as Error).message}`);
+        return console.warn(`duckdock hostd: teardown of ${w.name} skipped: ${(e as Error).message}`)
       }
-      if (!cmd) return;
-      const p = tryLaunch(w, "teardown", cmd);
+      if (!cmd) return
+      const p = tryLaunch(w, 'teardown', cmd)
       if (!p)
         return console.warn(
-          `duckdock hostd: teardown of ${w.name} failed to start: ${text(key(w.id, "teardown")).trim()}`,
-        );
-      const done = await Promise.race([p.exited.then(() => true), Bun.sleep(limits.teardownMs).then(() => false)]);
+          `duckdock hostd: teardown of ${w.name} failed to start: ${text(key(w.id, 'teardown')).trim()}`,
+        )
+      const done = await Promise.race([p.exited.then(() => true), Bun.sleep(limits.teardownMs).then(() => false)])
       if (!done) {
-        console.warn(`duckdock hostd: teardown of ${w.name} timed out after ${limits.teardownMs / 1000}s; stopping it`);
-        append(w.id, "teardown", `\n[timed out after ${limits.teardownMs / 1000}s; stopped]\n`);
-        await stop(p);
-      } else if (codes.get(key(w.id, "teardown")) !== 0) {
-        console.warn(`duckdock hostd: teardown of ${w.name} exited ${codes.get(key(w.id, "teardown"))}`);
+        console.warn(`duckdock hostd: teardown of ${w.name} timed out after ${limits.teardownMs / 1000}s; stopping it`)
+        append(w.id, 'teardown', `\n[timed out after ${limits.teardownMs / 1000}s; stopped]\n`)
+        await stop(p)
+      } else if (codes.get(key(w.id, 'teardown')) !== 0) {
+        console.warn(`duckdock hostd: teardown of ${w.name} exited ${codes.get(key(w.id, 'teardown'))}`)
       }
     },
 
     // The workspace row is gone (its port with it).
     forget(ws: string) {
-      for (const m of [logs, codes, times]) for (const k of m.keys()) if (k.startsWith(`${ws}/`)) m.delete(k);
-      closing.delete(ws);
+      for (const m of [logs, codes, times]) for (const k of m.keys()) if (k.startsWith(`${ws}/`)) m.delete(k)
+      closing.delete(ws)
     },
 
-    async run(p: Params<"script.run">): Promise<ScriptState> {
-      const w = mustWs(p.workspace);
-      const sc = settings.effective(w.projectId).scripts;
+    async run(p: Params<'script.run'>): Promise<ScriptState> {
+      const w = mustWs(p.workspace)
+      const sc = settings.effective(w.projectId).scripts
       // Asked for, in a folder workspace too; still without secrets, like the run after workspace.create.
-      if (p.name === "setup") {
-        if (!sc?.setup) throw new Error("project has no setup script");
-        const x = procs.get(key(w.id, "setup"));
-        if (x) await stop(x);
-        startSetup(mustWs(w.id), sc.setup);
+      if (p.name === 'setup') {
+        if (!sc?.setup) throw new Error('project has no setup script')
+        const x = procs.get(key(w.id, 'setup'))
+        if (x) await stop(x)
+        startSetup(mustWs(w.id), sc.setup)
         return {
-          name: "setup",
+          name: 'setup',
           command: sc.setup,
           default: false,
-          running: procs.has(key(w.id, "setup")),
-          ...times.get(key(w.id, "setup")),
-        };
+          running: procs.has(key(w.id, 'setup')),
+          ...times.get(key(w.id, 'setup')),
+        }
       }
-      const runs = sc?.run ?? {};
-      const names = Object.keys(runs);
-      const name = p.name ?? names.find((n) => runs[n]!.default) ?? (names.length === 1 ? names[0] : undefined);
+      const runs = sc?.run ?? {}
+      const names = Object.keys(runs)
+      const name = p.name ?? names.find((n) => runs[n]!.default) ?? (names.length === 1 ? names[0] : undefined)
       if (name === undefined)
-        throw new Error(names.length ? "no default run script; pass name" : "project has no run scripts");
-      const s = Object.hasOwn(runs, name) ? runs[name]! : undefined;
-      if (!s) throw new Error(`no run script ${name}`);
+        throw new Error(names.length ? 'no default run script; pass name' : 'project has no run scripts')
+      const s = Object.hasOwn(runs, name) ? runs[name]! : undefined
+      if (!s) throw new Error(`no run script ${name}`)
       // Restart in this workspace; nonconcurrent: the only instance across the project's workspaces.
       const conflict = () =>
         [...procs.values()].find(
           (x) =>
-            x.name === name &&
-            (x.ws === w.id || (sc?.runMode === "nonconcurrent" && db.workspace(x.ws)?.projectId === w.projectId)),
-        );
-      for (let x; (x = conflict());) await stop(x);
-      mustWs(w.id);
-      launch(w, name, s.command, true, s.cwd);
+            x.name === name
+            && (x.ws === w.id || (sc?.runMode === 'nonconcurrent' && db.workspace(x.ws)?.projectId === w.projectId)),
+        )
+      for (let x; (x = conflict());) await stop(x)
+      mustWs(w.id)
+      launch(w, name, s.command, true, s.cwd)
       return {
         name,
         ...(s.title?.trim() && { title: s.title.trim() }),
@@ -360,47 +361,47 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
         default: !!s.default,
         running: true,
         ...times.get(key(w.id, name)),
-      };
+      }
     },
 
-    async stop(p: Params<"script.stop">) {
-      const x = procs.get(key(p.workspace, p.name));
-      if (x) await stop(x);
-      return {};
+    async stop(p: Params<'script.stop'>) {
+      const x = procs.get(key(p.workspace, p.name))
+      if (x) await stop(x)
+      return {}
     },
 
-    list(p: Params<"script.list">): Result<"script.list"> {
-      const w = mustWs(p.workspace);
-      const sc = settings.effective(w.projectId).scripts;
-      const runs = sc?.run ?? {};
+    list(p: Params<'script.list'>): Result<'script.list'> {
+      const w = mustWs(p.workspace)
+      const sc = settings.effective(w.projectId).scripts
+      const runs = sc?.run ?? {}
       const names = new Set([
         ...Object.keys(runs),
         ...[...procs.values()]
-          .filter((x) => x.ws === w.id && x.name !== "setup" && x.name !== "teardown")
+          .filter((x) => x.ws === w.id && x.name !== 'setup' && x.name !== 'teardown')
           .map((x) => x.name),
-      ]);
+      ])
       return {
         run: [...names].map((name) => {
-          const k = key(w.id, name);
-          const title = runs[name]?.title?.trim();
+          const k = key(w.id, name)
+          const title = runs[name]?.title?.trim()
           return {
             name,
             ...(title && { title }),
-            command: runs[name]?.command ?? "",
+            command: runs[name]?.command ?? '',
             default: !!runs[name]?.default,
             running: procs.has(k),
             ...(codes.has(k) && { code: codes.get(k) }),
             ...times.get(k),
-          };
+          }
         }),
-      };
+      }
     },
 
-    log(p: Params<"script.log">): Result<"script.log"> {
-      const w = db.workspace(p.workspace);
-      if (!w) throw new Error(`no workspace ${p.workspace}`);
-      const k = key(w.id, p.name ?? "setup");
-      return { text: text(k), truncated: logs.get(k)?.truncated ?? false };
+    log(p: Params<'script.log'>): Result<'script.log'> {
+      const w = db.workspace(p.workspace)
+      if (!w) throw new Error(`no workspace ${p.workspace}`)
+      const k = key(w.id, p.name ?? 'setup')
+      return { text: text(k), truncated: logs.get(k)?.truncated ?? false }
     },
 
     running: () => procs.size,
@@ -408,9 +409,9 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
     withRuns,
 
     stopAll() {
-      shutting = true;
-      return Promise.all([...[...procs.values()].map(stop), ...recording, reaped]);
+      shutting = true
+      return Promise.all([...[...procs.values()].map(stop), ...recording, reaped])
     },
-  };
+  }
 }
-export type Scripts = ReturnType<typeof createScripts>;
+export type Scripts = ReturnType<typeof createScripts>

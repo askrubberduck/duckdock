@@ -1,8 +1,22 @@
 /** @jsxImportSource react */
 // The app's sidebar: the host switcher, Needs you, pins, groups and the current host's projects > workspaces; and the
 // marks and rows it draws, which main.tsx's tabs, palette and crumb share.
-import { useState } from "react";
-import { openTodos, todoCount } from "../client/steps.ts";
+import { useState } from 'react'
+
+import { hostLook } from '../client/look.ts'
+import {
+  groupWss,
+  membersOn,
+  type Group,
+  type liveKey,
+  type needsYou,
+  type Place,
+  placeOf,
+  urgentChat,
+  type UserGroup,
+  type waitingOf,
+} from '../client/sidebar.ts'
+import { openTodos, todoCount } from '../client/steps.ts'
 import {
   ago,
   chatMark,
@@ -19,83 +33,91 @@ import {
   wsActive,
   wsLabel,
   type Mark,
-} from "../client/store.ts";
-import type { HostState } from "../client/types.ts";
-import type { Project, PullRequest, Session, Workspace } from "../protocol.ts";
-import { t, tn } from "../i18n/index.ts";
-import { hostLook } from "../client/look.ts";
-import { type Anchor, MenuButton, type MenuItems, Popover } from "./ui/menu.tsx";
-import { PrBadge, TicketBadge } from "./panel.tsx";
-import { prefs, setPrefs, TrustIcon } from "./settings.tsx";
-import { shelf } from "./shared.ts";
-import { kbd } from "./keys.ts";
-import {
-  groupWss,
-  membersOn,
-  type Group,
-  type liveKey,
-  type needsYou,
-  type Place,
-  placeOf,
-  urgentChat,
-  type UserGroup,
-  type waitingOf,
-} from "../client/sidebar.ts";
-import { Chev, Icon } from "./ui/icons.tsx";
-import { IconButton, Resizer, Stat } from "./ui/ui.tsx";
-import { type Client, run } from "./modals.tsx";
-import type { FactoryCounts, FactoryView } from "./factory.tsx";
-import { lab } from "./models.tsx";
-import { isRemote } from "./tauri.ts";
+} from '../client/store.ts'
+import type { HostState } from '../client/types.ts'
+import { t, tn } from '../i18n/index.ts'
+import type { Project, PullRequest, Session, Workspace } from '../protocol.ts'
+import type { FactoryCounts, FactoryView } from './factory.tsx'
+import { kbd } from './keys.ts'
+import { type Client, run } from './modals.tsx'
+import { lab } from './models.tsx'
+import { PrBadge, TicketBadge } from './panel.tsx'
+import { prefs, setPrefs, TrustIcon } from './settings.tsx'
+import { shelf } from './shared.ts'
+import { isRemote } from './tauri.ts'
+import { Chev, Icon } from './ui/icons.tsx'
+import { type Anchor, MenuButton, type MenuItems, Popover } from './ui/menu.tsx'
+import { IconButton, Resizer, Stat } from './ui/ui.tsx'
 
 // A host's dot class and status word: the host switcher and the status bar.
 export const hostSt = (h: HostState) => {
-  const l = hostLook(h);
-  return { ...l, dot: `${l.role}${l.pulse ? " pulse" : ""}` };
-};
+  const l = hostLook(h)
+  return { ...l, dot: `${l.role}${l.pulse ? ' pulse' : ''}` }
+}
 const StatusDot = ({ released, idle }: { released?: boolean; idle?: boolean }) => (
   <span className="glyph">
-    <span className={`dot ${released ? "released" : idle ? "hollow idle" : "none"}`} />
+    <span className={`dot ${released ? 'released' : idle ? 'hollow idle' : 'none'}`} />
   </span>
-);
+)
 // A chat's mark (store.ts markOf), or the most urgent of a workspace's, project's or host's chats with n of them
 // unread; none: idle, a faint ring (a released chat's dashed one).
 export function MarkGlyph({ m, n = 0, released }: { m?: Mark; n?: number; released?: boolean }) {
-  if (!m) return <StatusDot released={released} idle />;
-  const tip = m === "unread" && n > 1 ? tn("mark.unreadN", n) : t(`mark.${m}`);
+  if (!m)
+    return (
+      <StatusDot
+        released={released}
+        idle
+      />
+    )
+  const tip = m === 'unread' && n > 1 ? tn('mark.unreadN', n) : t(`mark.${m}`)
   return (
-    <span className="glyph" role="img" title={tip} aria-label={tip}>
-      {m === "working" || m === "bg" ? (
+    <span
+      className="glyph"
+      role="img"
+      title={tip}
+      aria-label={tip}
+    >
+      {m === 'working' || m === 'bg' ? (
         <span className="spin" />
-      ) : m === "input" ? (
+      ) : m === 'input' ? (
         <b className="mk-bang">!</b>
-      ) : m === "error" ? (
+      ) : m === 'error' ? (
         <span className="err">
-          <Icon name="circleX" size={12} />
+          <Icon
+            name="circleX"
+            size={12}
+          />
         </span>
       ) : (
         <span className="dot fg" />
       )}
     </span>
-  );
+  )
 }
 const UnreadBadge = ({ n }: { n: number }) => (
-  <span className="badge" title={tn("mark.unreadN", n)} aria-label={tn("mark.unreadN", n)}>
+  <span
+    className="badge"
+    title={tn('mark.unreadN', n)}
+    aria-label={tn('mark.unreadN', n)}
+  >
     {n}
   </span>
-);
+)
 // The most urgent mark of these chats (on one host or several), and how many are unread.
 const Marks = ({ on }: { on: { h: HostState; ss: Session[] }[] }) => {
-  const ms = on.map(({ h, ss }) => marksOf(h.name, ss));
+  const ms = on.map(({ h, ss }) => marksOf(h.name, ss))
   const m = MARKS.find((x) => ms.some((y) => y.mark === x)),
-    unread = ms.reduce((n, y) => n + y.unread, 0);
+    unread = ms.reduce((n, y) => n + y.unread, 0)
   return m ? (
     <>
-      <MarkGlyph m={m} n={unread} />
+      <MarkGlyph
+        m={m}
+        n={unread}
+      />
       {unread ? <UnreadBadge n={unread} /> : null}
     </>
-  ) : null;
-};
+  ) : null
+}
 // A workspace row's hover card, right of the row: its full name (the row truncates it; skipped when it is the branch),
 // branch with its PR and diff, its most urgent chat in words, agent, age, its ticket, and that chat's last reply lines when its
 // events are already loaded (never read for this).
@@ -106,38 +128,52 @@ export function WsPeek({
   at,
   close,
 }: {
-  h: HostState;
-  w: Workspace;
-  pr?: PullRequest;
-  at: DOMRect;
-  close: () => void;
+  h: HostState
+  w: Workspace
+  pr?: PullRequest
+  at: DOMRect
+  close: () => void
 }) {
   const s = urgentChat(
     h.name,
     h.sessions.filter((x) => x.workspace.id === w.id),
-  );
+  )
   const m = s && chatMark(h.name, s),
     d = w.diff,
     active = wsActive(h, w),
     branch = w.branch ?? w.dir,
-    label = wsLabel(w);
-  const tk = ticketOf(h.projects.find((p) => p.id === w.projectId)?.origin, w.branch);
-  const said = s && state.events.get(key(h.name, s.id))?.findLast((e) => e.type === "assistant_text");
-  const line = said?.type === "assistant_text" ? said.text.trim().split("\n").at(-1) : undefined;
+    label = wsLabel(w)
+  const tk = ticketOf(h.projects.find((p) => p.id === w.projectId)?.origin, w.branch)
+  const said = s && state.events.get(key(h.name, s.id))?.findLast((e) => e.type === 'assistant_text')
+  const line = said?.type === 'assistant_text' ? said.text.trim().split('\n').at(-1) : undefined
   return (
-    <Popover id="ws-peek" role="tooltip" className="ws-peek" anchor={at} side="right" focus={false} close={close}>
+    <Popover
+      id="ws-peek"
+      role="tooltip"
+      className="ws-peek"
+      anchor={at}
+      side="right"
+      focus={false}
+      close={close}
+    >
       {label !== branch && <div className="peek-name">{label}</div>}
       <div className="peek-head">
         <span className="branch">{branch}</span>
         {pr && <PrBadge pr={pr} />}
-        {d && (d.added || d.removed) ? <Stat className="ws-diff" add={d.added} del={d.removed} /> : null}
+        {d && (d.added || d.removed) ? (
+          <Stat
+            className="ws-diff"
+            add={d.added}
+            del={d.removed}
+          />
+        ) : null}
       </div>
       {(s || tk) && (
         <div className="peek-head">
           {s && (
             <span>
               {m ? t(`mark.${m}`) : t(`status.${s.status}`)} · {s.agent}
-              {active ? ` · ${ago(Date.now() - active)}` : ""}
+              {active ? ` · ${ago(Date.now() - active)}` : ''}
             </span>
           )}
           {tk && <TicketBadge x={tk} />}
@@ -145,17 +181,17 @@ export function WsPeek({
       )}
       {line && <div className="peek-line">{line}</div>}
     </Popover>
-  );
+  )
 }
 // Keyboard for a role=button element: Enter and Space press it.
 const pressKeys = (press: () => void) => ({
-  role: "button",
+  role: 'button',
   tabIndex: 0,
   onKeyDown: (e: React.KeyboardEvent) =>
-    e.target === e.currentTarget &&
-    (e.key === "Enter" || e.key === " ") &&
-    (e.preventDefault(), e.stopPropagation(), press()),
-});
+    e.target === e.currentTarget
+    && (e.key === 'Enter' || e.key === ' ')
+    && (e.preventDefault(), e.stopPropagation(), press()),
+})
 // Inline rename (double-click, or Rename… in the row's menu): Enter or leaving saves a changed value, Esc keeps it.
 export function Rename({
   value,
@@ -163,10 +199,10 @@ export function Rename({
   save,
   done,
 }: {
-  value: string;
-  label: string;
-  save: (v: string) => Promise<unknown>;
-  done: () => void;
+  value: string
+  label: string
+  save: (v: string) => Promise<unknown>
+  done: () => void
 }) {
   return (
     <input
@@ -177,61 +213,61 @@ export function Rename({
       onClick={(e) => e.stopPropagation()}
       onFocus={(e) => e.currentTarget.select()}
       onKeyDown={(e) => {
-        if (e.key === "Enter") e.currentTarget.blur();
-        else if (e.key === "Escape") (e.preventDefault(), (e.currentTarget.value = value), e.currentTarget.blur());
+        if (e.key === 'Enter') e.currentTarget.blur()
+        else if (e.key === 'Escape') (e.preventDefault(), (e.currentTarget.value = value), e.currentTarget.blur())
       }}
       onBlur={(e) => {
-        const v = e.currentTarget.value.trim();
-        done();
-        if (v && v !== value) void run(save(v));
+        const v = e.currentTarget.value.trim()
+        done()
+        if (v && v !== value) void run(save(v))
       }}
     />
-  );
+  )
 }
 
-type Placed = { h: HostState; p: Project; w: Workspace };
+type Placed = { h: HostState; p: Project; w: Workspace }
 // What the sidebar does, all of it App's: its picks, menus and edits.
 export interface SideActions {
-  call: Client["call"];
-  hostItems: () => MenuItems;
-  settings: () => void;
-  palette: (q: string) => void;
-  addProject: () => void;
-  quickWs: (host: string, p: Project) => void;
-  canAddWs: (h: HostState, p: Project) => boolean;
-  addable: (g: Group) => { h: HostState; p: Project }[];
-  newWs: (g: Group, at: Anchor) => void;
-  pickChat: (host: string, s: Session) => void;
-  pickWs: (host: string, wsId: string) => void;
-  pickProject: (host: string, id: string) => void;
-  projectSettings: (host: string, p: Project) => void;
-  setRenaming: (k: string | null) => void;
-  waitingLine: (x: Others[number], cls: string) => React.ReactNode;
+  call: Client['call']
+  hostItems: () => MenuItems
+  settings: () => void
+  palette: (q: string) => void
+  addProject: () => void
+  quickWs: (host: string, p: Project) => void
+  canAddWs: (h: HostState, p: Project) => boolean
+  addable: (g: Group) => { h: HostState; p: Project }[]
+  newWs: (g: Group, at: Anchor) => void
+  pickChat: (host: string, s: Session) => void
+  pickWs: (host: string, wsId: string) => void
+  pickProject: (host: string, id: string) => void
+  projectSettings: (host: string, p: Project) => void
+  setRenaming: (k: string | null) => void
+  waitingLine: (x: Others[number], cls: string) => React.ReactNode
   menuOn: (items: () => MenuItems) => {
-    onMouseDown: (e: React.MouseEvent) => void;
-    onContextMenu: (e: React.MouseEvent) => void;
-  };
-  dots: (items: () => MenuItems) => React.ReactNode;
-  wsMenu: (h: HostState, w: Workspace) => MenuItems;
-  groupMenu: (g: Group) => MenuItems;
-  userGroupMenu: (g: UserGroup) => MenuItems;
-  editGroup: (id: string, p: Partial<Pick<UserGroup, "name" | "color" | "collapsed">>) => void;
-  newGroup: (k?: string) => void;
-  putWs: (k: string, to: Place) => void;
-  wsAt: (k: string) => Placed[];
-  projWss: (g: Group) => Placed[];
-  archiveWs: (h: HostState, w: Workspace) => void;
-  restoreWs: (h: HostState, w: Workspace) => void;
-  prFor: (host: string, w: Workspace) => PullRequest | undefined;
-  showRun: () => void;
-  peekSoon: (k: string, el: HTMLElement) => void;
-  unpeek: () => void;
-  work: { n: number; on: boolean; open: () => void }; // the Work board: its Needs you count, whether it is open
-  report: { on: boolean; open: () => void }; // the usage report page
+    onMouseDown: (e: React.MouseEvent) => void
+    onContextMenu: (e: React.MouseEvent) => void
+  }
+  dots: (items: () => MenuItems) => React.ReactNode
+  wsMenu: (h: HostState, w: Workspace) => MenuItems
+  groupMenu: (g: Group) => MenuItems
+  userGroupMenu: (g: UserGroup) => MenuItems
+  editGroup: (id: string, p: Partial<Pick<UserGroup, 'name' | 'color' | 'collapsed'>>) => void
+  newGroup: (k?: string) => void
+  putWs: (k: string, to: Place) => void
+  wsAt: (k: string) => Placed[]
+  projWss: (g: Group) => Placed[]
+  archiveWs: (h: HostState, w: Workspace) => void
+  restoreWs: (h: HostState, w: Workspace) => void
+  prFor: (host: string, w: Workspace) => PullRequest | undefined
+  showRun: () => void
+  peekSoon: (k: string, el: HTMLElement) => void
+  unpeek: () => void
+  work: { n: number; on: boolean; open: () => void } // the Work board: its Needs you count, whether it is open
+  report: { on: boolean; open: () => void } // the usage report page
   // the Factory page: its view, the counts for its rows, a view or its first project's settings to open
-  factory: { on: boolean; fv: FactoryView; n: FactoryCounts; open: (fv?: FactoryView | "settings") => void };
+  factory: { on: boolean; fv: FactoryView; n: FactoryCounts; open: (fv?: FactoryView | 'settings') => void }
 }
-export type Others = { h: HostState; w: ReturnType<typeof waitingOf> }[];
+export type Others = { h: HostState; w: ReturnType<typeof waitingOf> }[]
 
 export function Sidebar({
   behind,
@@ -253,24 +289,24 @@ export function Sidebar({
   card,
   a,
 }: {
-  behind: boolean;
-  curH?: HostState;
-  curHost: string;
-  otherN: number;
-  here?: { h: HostState; p: Project };
-  needs: ReturnType<typeof needsYou>;
-  others: Others;
-  connecting: boolean;
-  pinned: Placed[];
-  ugs: UserGroup[];
-  isLive: ReturnType<typeof liveKey>;
-  side: Group[];
-  wsKey: string | null;
-  projSel: string | null;
-  flash: string | null;
-  renaming: string | null;
-  card: { k: string } | null;
-  a: SideActions;
+  behind: boolean
+  curH?: HostState
+  curHost: string
+  otherN: number
+  here?: { h: HostState; p: Project }
+  needs: ReturnType<typeof needsYou>
+  others: Others
+  connecting: boolean
+  pinned: Placed[]
+  ugs: UserGroup[]
+  isLive: ReturnType<typeof liveKey>
+  side: Group[]
+  wsKey: string | null
+  projSel: string | null
+  flash: string | null
+  renaming: string | null
+  card: { k: string } | null
+  a: SideActions
 }) {
   const {
     call,
@@ -307,136 +343,161 @@ export function Sidebar({
     work,
     report,
     factory,
-  } = a;
-  const [over, setOver] = useState<string | null>(null); // a workspace is dragged; the drop target under it ("" none)
+  } = a
+  const [over, setOver] = useState<string | null>(null) // a workspace is dragged; the drop target under it ("" none)
   // HTML5 drag and drop: a workspace row or pin onto pinned, a group, + new group or a project (back to its own).
-  const DND = "application/x-duckdock-ws";
+  const DND = 'application/x-duckdock-ws'
   const dragWs = (k: string) => ({
     draggable: true,
     // setOver after dragstart: rendering the drop zones in it moves the row under the pointer, and Chrome and WebKit
     // then end the drag at once (dragend right after dragstart)
     onDragStart: (e: React.DragEvent) => (
       e.dataTransfer.setData(DND, k),
-      (e.dataTransfer.effectAllowed = "move"),
-      setTimeout(() => setOver(""))
+      (e.dataTransfer.effectAllowed = 'move'),
+      setTimeout(() => setOver(''))
     ),
     onDragEnd: () => setOver(null),
-  });
+  })
   const dropOn = (id: string, to: Place) => ({
     onDragOver: (e: React.DragEvent) => over !== null && (e.preventDefault(), over !== id && setOver(id)),
     onDrop: (e: React.DragEvent) => {
-      e.preventDefault();
-      const k = e.dataTransfer.getData(DND);
-      if (k) putWs(k, to);
-      setOver(null);
+      e.preventDefault()
+      const k = e.dataTransfer.getData(DND)
+      if (k) putWs(k, to)
+      setOver(null)
     },
-  });
+  })
   // A project's header dragged onto another project: dropped before it, or after it past its middle. Keys of projects
   // not listed here (another host's) keep their saved order after these.
-  const [dragP, setDragP] = useState<{ k: string; to?: string; after?: boolean } | null>(null);
+  const [dragP, setDragP] = useState<{ k: string; to?: string; after?: boolean } | null>(null)
   const dropProj = {
     onDragOver: (e: React.DragEvent) => {
-      e.preventDefault();
+      e.preventDefault()
       const r = e.currentTarget.getBoundingClientRect(),
         after = e.clientY > r.top + r.height / 2,
-        to = (e.currentTarget as HTMLElement).dataset.key;
-      if (dragP!.to !== to || dragP!.after !== after) setDragP({ ...dragP!, to, after });
+        to = (e.currentTarget as HTMLElement).dataset.key
+      if (dragP!.to !== to || dragP!.after !== after) setDragP({ ...dragP!, to, after })
     },
     onDrop: (e: React.DragEvent) => {
-      e.preventDefault();
-      setDragP(null);
-      if (!dragP?.to || dragP.to === dragP.k) return;
-      const ks = side.map((g) => g.key).filter((k) => k !== dragP.k);
-      ks.splice(ks.indexOf(dragP.to) + (dragP.after ? 1 : 0), 0, dragP.k);
-      setPrefs({ projOrder: [...ks, ...(prefs().projOrder ?? []).filter((k) => !ks.includes(k))] });
+      e.preventDefault()
+      setDragP(null)
+      if (!dragP?.to || dragP.to === dragP.k) return
+      const ks = side.map((g) => g.key).filter((k) => k !== dragP.k)
+      ks.splice(ks.indexOf(dragP.to) + (dragP.after ? 1 : 0), 0, dragP.k)
+      setPrefs({ projOrder: [...ks, ...(prefs().projOrder ?? []).filter((k) => !ks.includes(k))] })
     },
-  };
+  }
   // A workspace named as its project (the folder workspace) goes by its branch, in mono: no "app / app".
-  const byBranch = (p: Project, w: Workspace) => wsLabel(w) === p.name && !!w.branch;
+  const byBranch = (p: Project, w: Workspace) => wsLabel(w) === p.name && !!w.branch
   // A workspace's row (a project's or a group's), draggable. Its end: the ticket and the PR (plain badges: their tabs are
   // in the panel), else the diff vs base; hover covers it with the age and the actions.
   const wsLine = ({ h, p, w }: { h: HostState; p: Project; w: Workspace }) => {
     const k = key(h.name, w.id),
-      ss = h.sessions.filter((s) => s.workspace.id === w.id);
-    const { mark: m, unread } = marksOf(h.name, ss);
-    const allReleased = !!ss.length && ss.every((s) => s.status === "released");
+      ss = h.sessions.filter((s) => s.workspace.id === w.id)
+    const { mark: m, unread } = marksOf(h.name, ss)
+    const allReleased = !!ss.length && ss.every((s) => s.status === 'released')
     const pr = prFor(h.name, w),
       d = w.diff,
-      tk = ticketOf(p.origin, w.branch);
-    const todo = ss.map(openTodos).find(Boolean); // its chat's task list while something is left
+      tk = ticketOf(p.origin, w.branch)
+    const todo = ss.map(openTodos).find(Boolean) // its chat's task list while something is left
     const label = wsLabel(w),
       at = wsActive(h, w),
       rk = `w${k}`,
-      pin = placeOf(shelf(), k) === "pin";
-    const showWsRun = () => (pickWs(h.name, w.id), showRun());
+      pin = placeOf(shelf(), k) === 'pin'
+    const showWsRun = () => (pickWs(h.name, w.id), showRun())
     return (
       <div
         key={k}
-        className={`row ws${h.connected ? "" : " off"}${m ? ` mk-${m}` : allReleased ? " st-released" : ""}${unread ? " unread" : ""}${k === wsKey ? " sel" : ""}${k === flash ? " flash" : ""}`}
+        className={`row ws${h.connected ? '' : ' off'}${m ? ` mk-${m}` : allReleased ? ' st-released' : ''}${unread ? ' unread' : ''}${k === wsKey ? ' sel' : ''}${k === flash ? ' flash' : ''}`}
         onClick={() => pickWs(h.name, w.id)}
         {...menuOn(() => wsMenu(h, w))}
         {...(renaming !== rk && dragWs(k))}
         tabIndex={0}
-        aria-describedby={card?.k === k ? "ws-peek" : undefined}
-        onPointerEnter={(e) => e.pointerType === "mouse" && peekSoon(k, e.currentTarget)}
+        aria-describedby={card?.k === k ? 'ws-peek' : undefined}
+        onPointerEnter={(e) => e.pointerType === 'mouse' && peekSoon(k, e.currentTarget)}
         onPointerLeave={unpeek}
         onPointerDown={unpeek}
         onFocus={(e) =>
-          e.target === e.currentTarget && e.currentTarget.matches(":focus-visible") && peekSoon(k, e.currentTarget)
+          e.target === e.currentTarget && e.currentTarget.matches(':focus-visible') && peekSoon(k, e.currentTarget)
         }
         onBlur={unpeek}
         onKeyDown={(e) =>
-          e.target === e.currentTarget && (e.key === "Escape" ? unpeek() : e.key === "Enter" && pickWs(h.name, w.id))
+          e.target === e.currentTarget && (e.key === 'Escape' ? unpeek() : e.key === 'Enter' && pickWs(h.name, w.id))
         }
       >
-        <MarkGlyph m={m} n={unread} released={allReleased} />
+        <MarkGlyph
+          m={m}
+          n={unread}
+          released={allReleased}
+        />
         {renaming === rk ? (
           <Rename
             value={label}
-            label={t("rename.ws")}
+            label={t('rename.ws')}
             done={() => setRenaming(null)}
-            save={(v) => call(h.name, "workspace.rename", { id: w.id, label: v })}
+            save={(v) => call(h.name, 'workspace.rename', { id: w.id, label: v })}
           />
         ) : (
-          <span className="name" onDoubleClick={() => h.connected && setRenaming(rk)}>
+          <span
+            className="name"
+            onDoubleClick={() => h.connected && setRenaming(rk)}
+          >
             {byBranch(p, w) ? <span className="branch">{w.branch}</span> : label}
           </span>
         )}
-        {todo && <span className="todo-prog" title={t("todos.title")}>{`${todoCount(todo).done}/${todo.length}`}</span>}
+        {todo && (
+          <span
+            className="todo-prog"
+            title={t('todos.title')}
+          >{`${todoCount(todo).done}/${todo.length}`}</span>
+        )}
         {h.name !== curHost && (
           <span
             className="remote"
-            title={t("side.onHost", { host: h.name })}
-            aria-label={t("side.onHost", { host: h.name })}
+            title={t('side.onHost', { host: h.name })}
+            aria-label={t('side.onHost', { host: h.name })}
           >
-            <Icon name="server" size={12} />
+            <Icon
+              name="server"
+              size={12}
+            />
           </span>
         )}
-        {w.setup?.state === "failed" && (
+        {w.setup?.state === 'failed' && (
           <span
             className="badge err"
-            title={t("side.setupFailedTip", { state: setupText(w.setup) })}
+            title={t('side.setupFailedTip', { state: setupText(w.setup) })}
             {...pressKeys(showWsRun)}
             onClick={(e) => (e.stopPropagation(), showWsRun())}
           >
-            <Icon name="x" size={10} />
-            {t("side.setupFailed")}
+            <Icon
+              name="x"
+              size={10}
+            />
+            {t('side.setupFailed')}
           </span>
         )}
-        {w.setup?.state === "running" && (
-          <span className="dim small" title={t("side.setupRunningTip")}>
-            {t("side.setupRunning")}
+        {w.setup?.state === 'running' && (
+          <span
+            className="dim small"
+            title={t('side.setupRunningTip')}
+          >
+            {t('side.setupRunning')}
           </span>
         )}
         {w.running ? (
           <span
             className="runs small"
-            title={tn("side.scriptsRunning", w.running)}
-            aria-label={tn("side.scriptsRunning", w.running)}
+            title={tn('side.scriptsRunning', w.running)}
+            aria-label={tn('side.scriptsRunning', w.running)}
             {...pressKeys(showWsRun)}
             onClick={(e) => (e.stopPropagation(), showWsRun())}
           >
-            <Icon name="play" size={10} /> {w.running}
+            <Icon
+              name="play"
+              size={10}
+            />{' '}
+            {w.running}
           </span>
         ) : null}
         {unread ? <UnreadBadge n={unread} /> : null}
@@ -446,21 +507,25 @@ export function Sidebar({
           {pr ? (
             <PrBadge pr={pr} />
           ) : d && (d.added || d.removed) ? (
-            <Stat className="ws-diff" add={d.added} del={d.removed} />
+            <Stat
+              className="ws-diff"
+              add={d.added}
+              del={d.removed}
+            />
           ) : null}
           <span className="ws-acts">
             {at ? <span className="small age">{ago(Date.now() - at)}</span> : null}
             <IconButton
               icon="pin"
-              className={pin ? "on" : ""}
+              className={pin ? 'on' : ''}
               aria-pressed={pin}
-              label={`${t(pin ? "menu.unpin" : "menu.pin")} (${kbd("P")})`}
-              onClick={(e) => (e.stopPropagation(), putWs(k, pin ? null : "pin"))}
+              label={`${t(pin ? 'menu.unpin' : 'menu.pin')} (${kbd('P')})`}
+              onClick={(e) => (e.stopPropagation(), putWs(k, pin ? null : 'pin'))}
             />
-            {w.mode === "worktree" && h.connected && (
+            {w.mode === 'worktree' && h.connected && (
               <IconButton
                 icon="archive"
-                label={`${t("cmd.archive")} (${kbd("A")})`}
+                label={`${t('cmd.archive')} (${kbd('A')})`}
                 onClick={(e) => (e.stopPropagation(), archiveWs(h, w))}
               />
             )}
@@ -468,34 +533,48 @@ export function Sidebar({
           </span>
         </span>
       </div>
-    );
-  };
+    )
+  }
 
   return (
-    <aside className="side" inert={behind} style={{ width: prefs().sideWidth }}>
+    <aside
+      className="side"
+      inert={behind}
+      style={{ width: prefs().sideWidth }}
+    >
       <Resizer
         edge="right"
         set={(w) => setPrefs({ sideWidth: w })}
         min={180}
         max={() => 480}
-        label={t("side.resize")}
+        label={t('side.resize')}
       />
-      <div className="side-head" data-tauri-drag-region>
+      <div
+        className="side-head"
+        data-tauri-drag-region
+      >
         <MenuButton
           className="ghost host-sw"
           title={[
             curH ? `${curHost} · ${hostSt(curH).word}` : curHost,
-            ...(otherN ? [tn("side.otherWaiting", otherN)] : []),
-          ].join("\n")}
+            ...(otherN ? [tn('side.otherWaiting', otherN)] : []),
+          ].join('\n')}
           items={hostItems}
         >
           {curH && <span className={`dot ${hostSt(curH).dot}`} />}
           <span className="name">{curHost}</span>
           {otherN > 0 && <span className="badge solid">{otherN}</span>}
-          <Icon name="chevronDown" size={12} />
+          <Icon
+            name="chevronDown"
+            size={12}
+          />
         </MenuButton>
         <span className="grow" />
-        <IconButton icon="settings" label={`${t("cmd.settings")} (${kbd(",")})`} onClick={() => settings()} />
+        <IconButton
+          icon="settings"
+          label={`${t('cmd.settings')} (${kbd(',')})`}
+          onClick={() => settings()}
+        />
       </div>
       {/* typing or a click opens the palette with that text; + adds a workspace to the open project, else a project */}
       <div className="side-cmd">
@@ -503,60 +582,85 @@ export function Sidebar({
           <span className="prompt">›</span>
           <input
             value=""
-            placeholder={t("side.search")}
-            aria-label={t("cmd.palette")}
+            placeholder={t('side.search')}
+            aria-label={t('cmd.palette')}
             onChange={(e) => palette(e.target.value)}
-            onMouseDown={(e) => (e.preventDefault(), palette(""))}
+            onMouseDown={(e) => (e.preventDefault(), palette(''))}
           />
-          <kbd>{kbd("k")}</kbd>
+          <kbd>{kbd('k')}</kbd>
         </label>
         {here && here.h.name === curHost ? (
           <IconButton
             icon="plus"
-            label={t("side.newWsTip")}
+            label={t('side.newWsTip')}
             disabled={!here.h.connected || !canAddWs(here.h, here.p)}
             onClick={() => quickWs(here.h.name, here.p)}
           />
         ) : (
           !isRemote && (
-            <IconButton icon="plus" label={`${t("side.addProjectTip")} (${kbd("O")})`} onClick={() => addProject()} />
+            <IconButton
+              icon="plus"
+              label={`${t('side.addProjectTip')} (${kbd('O')})`}
+              onClick={() => addProject()}
+            />
           )
         )}
       </div>
       <div
-        className={`side-list${over !== null ? " dragging" : ""}`}
-        onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && over && setOver("")}
+        className={`side-list${over !== null ? ' dragging' : ''}`}
+        onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && over && setOver('')}
       >
         {/* every project's and host's work, above them all */}
-        <div className={`row work-row${work.on ? " sel" : ""}`} onClick={work.open} {...pressKeys(work.open)}>
+        <div
+          className={`row work-row${work.on ? ' sel' : ''}`}
+          onClick={work.open}
+          {...pressKeys(work.open)}
+        >
           <span className="glyph">
-            <Icon name="layers" size={13} />
+            <Icon
+              name="layers"
+              size={13}
+            />
           </span>
           <span className="name">
-            <b>{t("work.title")}</b>
+            <b>{t('work.title')}</b>
           </span>
           {work.n > 0 && (
             <span className="need-n">
-              <span className="badge solid">{work.n}</span> {t("work.needYou")}
+              <span className="badge solid">{work.n}</span> {t('work.needYou')}
             </span>
           )}
         </div>
-        <div className={`row work-row${report.on ? " sel" : ""}`} onClick={report.open} {...pressKeys(report.open)}>
+        <div
+          className={`row work-row${report.on ? ' sel' : ''}`}
+          onClick={report.open}
+          {...pressKeys(report.open)}
+        >
           <span className="glyph">
-            <Icon name="chart" size={13} />
+            <Icon
+              name="chart"
+              size={13}
+            />
           </span>
           <span className="name">
-            <b>{t("usage.title")}</b>
+            <b>{t('usage.title')}</b>
           </span>
         </div>
-        {lab("factory") && (
+        {lab('factory') && (
           <>
-            <div className="row work-row" onClick={() => factory.open()} {...pressKeys(() => factory.open())}>
+            <div
+              className="row work-row"
+              onClick={() => factory.open()}
+              {...pressKeys(() => factory.open())}
+            >
               <span className="glyph">
-                <Icon name="zap" size={13} />
+                <Icon
+                  name="zap"
+                  size={13}
+                />
               </span>
               <span className="name">
-                <b>{t("factory.title")}</b>
+                <b>{t('factory.title')}</b>
               </span>
               {!factory.on && factory.n.needs > 0 && (
                 <span className="need-n">
@@ -565,26 +669,26 @@ export function Sidebar({
               )}
             </div>
             {/* open: its views, Needs you and the Gate with their counts, and its settings */}
-            {factory.on &&
-              (
+            {factory.on
+              && (
                 [
-                  ["line", 0],
-                  ["needs", factory.n.needs],
-                  ["gate", factory.n.gate],
-                  ["decisions", 0],
-                  ...(factory.n.first ? [["settings", 0] as const] : []),
+                  ['line', 0],
+                  ['needs', factory.n.needs],
+                  ['gate', factory.n.gate],
+                  ['decisions', 0],
+                  ...(factory.n.first ? [['settings', 0] as const] : []),
                 ] as const
               ).map(([v, n]) => (
                 <div
                   key={v}
-                  className={`row work-row fac-sub${factory.fv === v ? " sel" : ""}`}
+                  className={`row work-row fac-sub${factory.fv === v ? ' sel' : ''}`}
                   data-fv={v}
                   onClick={() => factory.open(v)}
                   {...pressKeys(() => factory.open(v))}
                 >
                   <span className="name">{t(`factory.view.${v}`)}</span>
-                  {n > 0 &&
-                    (v === "needs" ? (
+                  {n > 0
+                    && (v === 'needs' ? (
                       <span className="need-n">
                         <span className="badge solid">{n}</span>
                       </span>
@@ -598,12 +702,12 @@ export function Sidebar({
         {needs.length + others.length > 0 && (
           <div className="needs">
             <div className="needs-head">
-              {t("side.needsYou")}
+              {t('side.needsYou')}
               {needs.length > 0 && <span className="dim">{needs.length}</span>}
             </div>
             {needs.map(({ h, p, w, s, m }) => {
-              const ask = m === "input" && pendingApproval(key(h.name, s.id)),
-                q = m === "input" && !ask && pendingQuestion(key(h.name, s.id));
+              const ask = m === 'input' && pendingApproval(key(h.name, s.id)),
+                q = m === 'input' && !ask && pendingQuestion(key(h.name, s.id))
               return (
                 <div
                   key={key(h.name, s.id)}
@@ -612,7 +716,7 @@ export function Sidebar({
                   {...pressKeys(() => pickChat(h.name, s))}
                   title={`${h.name} · ${s.title || s.id}`}
                 >
-                  {m === "input" ? <span className="glyph" /> : <MarkGlyph m={m} />}
+                  {m === 'input' ? <span className="glyph" /> : <MarkGlyph m={m} />}
                   <span className="name">
                     <span>
                       {p.name} / {byBranch(p, w) ? <b className="mono">{w.branch}</b> : <b>{wsLabel(w)}</b>}
@@ -623,41 +727,59 @@ export function Sidebar({
                   </span>
                   <span className="small age">{ago(Date.now() - lastActive(h.name, s))}</span>
                 </div>
-              );
+              )
             })}
-            {others.map((x) => waitingLine(x, "need-other"))}
+            {others.map((x) => waitingLine(x, 'need-other'))}
           </div>
         )}
         {connecting && (
-          <div className="connecting" role="status" aria-busy="true">
+          <div
+            className="connecting"
+            role="status"
+            aria-busy="true"
+          >
             <div className="row dim">
               <span className="glyph">
                 <span className="spin" />
               </span>
-              <span className="name">{t("side.connectingTo", { host: curHost })}</span>
+              <span className="name">{t('side.connectingTo', { host: curHost })}</span>
             </div>
             {[70, 50, 60].map((w) => (
-              <div key={w} className="row skel" aria-hidden="true">
+              <div
+                key={w}
+                className="row skel"
+                aria-hidden="true"
+              >
                 <span className="glyph" />
-                <span className="skel-bar" style={{ width: `${w}%` }} />
+                <span
+                  className="skel-bar"
+                  style={{ width: `${w}%` }}
+                />
               </div>
             ))}
           </div>
         )}
         {(pinned.length > 0 || over !== null) && (
-          <div className={`pinned${over === "pin" ? " over" : ""}`} {...dropOn("pin", "pin")}>
-            <div className="sec-h">{t("side.pinned")}</div>
+          <div
+            className={`pinned${over === 'pin' ? ' over' : ''}`}
+            {...dropOn('pin', 'pin')}
+          >
+            <div className="sec-h">{t('side.pinned')}</div>
             {pinned.map(wsLine)}
-            {!pinned.length && <div className="dropzone">{t("side.dropPin")}</div>}
+            {!pinned.length && <div className="dropzone">{t('side.dropPin')}</div>}
           </div>
         )}
-        {ugs.length > 0 && <div className="sec-h">{t("side.groups")}</div>}
+        {ugs.length > 0 && <div className="sec-h">{t('side.groups')}</div>}
         {ugs.map((g) => {
           const { here, elsewhere } = membersOn(g, curHost, isLive),
             mine = here.flatMap(wsAt),
-            gid = `g${g.id}`;
+            gid = `g${g.id}`
           return (
-            <div key={g.id} className={`ugroup${over === gid ? " over" : ""}`} {...dropOn(gid, g.id)}>
+            <div
+              key={g.id}
+              className={`ugroup${over === gid ? ' over' : ''}`}
+              {...dropOn(gid, g.id)}
+            >
               {/* the name's clicks are its double-click rename's: only the rest of the row collapses */}
               <div
                 className="proj-name grp-h"
@@ -667,16 +789,16 @@ export function Sidebar({
                 {...menuOn(() => userGroupMenu(g))}
                 onClick={() => editGroup(g.id, { collapsed: !g.collapsed })}
                 onKeyDown={(e) =>
-                  e.target === e.currentTarget &&
-                  (e.key === "Enter" || e.key === " ") &&
-                  (e.preventDefault(), editGroup(g.id, { collapsed: !g.collapsed }))
+                  e.target === e.currentTarget
+                  && (e.key === 'Enter' || e.key === ' ')
+                  && (e.preventDefault(), editGroup(g.id, { collapsed: !g.collapsed }))
                 }
               >
                 <span className={`tag t-${g.color}`} />
                 {renaming === gid ? (
                   <Rename
                     value={g.name}
-                    label={t("rename.group")}
+                    label={t('rename.group')}
                     done={() => setRenaming(null)}
                     save={async (v) => editGroup(g.id, { name: v })}
                   />
@@ -694,34 +816,38 @@ export function Sidebar({
                 {dots(() => userGroupMenu(g))}
               </div>
               {!g.collapsed && mine.map(wsLine)}
-              {!g.collapsed &&
-                !mine.length &&
-                (elsewhere ? (
-                  <div className="grp-elsewhere">{tn("side.otherHosts", elsewhere)}</div>
+              {!g.collapsed
+                && !mine.length
+                && (elsewhere ? (
+                  <div className="grp-elsewhere">{tn('side.otherHosts', elsewhere)}</div>
                 ) : (
-                  <div className="dropzone">{t("side.dropHere")}</div>
+                  <div className="dropzone">{t('side.dropHere')}</div>
                 ))}
             </div>
-          );
+          )
         })}
         {(ugs.length > 0 || over !== null) && (
           <button
             type="button"
-            className={`ghost sm new-group${over === "new" ? " over" : ""}`}
+            className={`ghost sm new-group${over === 'new' ? ' over' : ''}`}
             onClick={() => newGroup()}
-            onDragOver={(e) => over !== null && (e.preventDefault(), over !== "new" && setOver("new"))}
+            onDragOver={(e) => over !== null && (e.preventDefault(), over !== 'new' && setOver('new'))}
             onDrop={(e) => (e.preventDefault(), newGroup(e.dataTransfer.getData(DND) || undefined), setOver(null))}
           >
-            <Icon name="plus" size={12} /> {t("side.groupName")}
+            <Icon
+              name="plus"
+              size={12}
+            />{' '}
+            {t('side.groupName')}
           </button>
         )}
         <div className="sec-h">
-          {t("side.projects")}
+          {t('side.projects')}
           {!isRemote && (
             <IconButton
               icon="plus"
               className="reveal"
-              label={`${t("side.addProjectTip")} (${kbd("O")})`}
+              label={`${t('side.addProjectTip')} (${kbd('O')})`}
               onClick={() => addProject()}
             />
           )}
@@ -730,22 +856,22 @@ export function Sidebar({
           const all = groupWss(g),
             live = projWss(g),
             archived = all.filter((x) => x.w.archivedAt),
-            pid = `p${g.key}`;
-          const { h: h0, p: p0 } = g.on[0]!;
+            pid = `p${g.key}`
+          const { h: h0, p: p0 } = g.on[0]!
           return (
             <div
               key={g.key}
               data-key={g.key}
               {...(dragP ? dropProj : dropOn(pid, null))}
-              className={`project${g.on.some((x) => x.h.connected) ? "" : " off"}${over === pid ? " over" : ""}${dragP?.to === g.key && dragP.k !== g.key ? (dragP.after ? " drop-b" : " drop-t") : ""}`}
+              className={`project${g.on.some((x) => x.h.connected) ? '' : ' off'}${over === pid ? ' over' : ''}${dragP?.to === g.key && dragP.k !== g.key ? (dragP.after ? ' drop-b' : ' drop-t') : ''}`}
             >
               <div
-                className={`proj-name${g.on.some(({ h, p }) => key(h.name, p.id) === projSel) ? " sel" : ""}`}
-                title={g.on.map(({ h, p }) => `${h.name}:${p.path}`).join("\n")}
+                className={`proj-name${g.on.some(({ h, p }) => key(h.name, p.id) === projSel) ? ' sel' : ''}`}
+                title={g.on.map(({ h, p }) => `${h.name}:${p.path}`).join('\n')}
                 draggable={renaming !== pid}
                 onDragStart={(e) => (
-                  (e.dataTransfer.effectAllowed = "move"),
-                  e.dataTransfer.setData("text/x-dd-project", g.key),
+                  (e.dataTransfer.effectAllowed = 'move'),
+                  e.dataTransfer.setData('text/x-dd-project', g.key),
                   setDragP({ k: g.key })
                 )}
                 onDragEnd={() => setDragP(null)}
@@ -753,17 +879,20 @@ export function Sidebar({
                 onClick={() => !all.length && pickProject(h0.name, p0.id)}
                 {...(!all.length && pressKeys(() => pickProject(h0.name, p0.id)))}
               >
-                <TrustIcon p={p0} open={isRemote ? undefined : () => projectSettings(h0.name, p0)} />
+                <TrustIcon
+                  p={p0}
+                  open={isRemote ? undefined : () => projectSettings(h0.name, p0)}
+                />
                 {renaming === pid ? (
                   <Rename
                     value={g.name}
-                    label={t("rename.project")}
+                    label={t('rename.project')}
                     done={() => setRenaming(null)}
                     save={(v) =>
                       Promise.all(
                         g.on
                           .filter((x) => x.h.connected)
-                          .map(({ h, p }) => call(h.name, "project.rename", { id: p.id, name: v })),
+                          .map(({ h, p }) => call(h.name, 'project.rename', { id: p.id, name: v })),
                       )
                     }
                   />
@@ -784,7 +913,7 @@ export function Sidebar({
                   <IconButton
                     icon="plus"
                     className="add-ws reveal"
-                    label={t("side.newWsTip")}
+                    label={t('side.newWsTip')}
                     onClick={(e) => (e.stopPropagation(), newWs(g, e.currentTarget.getBoundingClientRect()))}
                   />
                 )}
@@ -793,11 +922,11 @@ export function Sidebar({
               {live.map(wsLine)}
               {archived.length > 0 && (
                 <details className="archived">
-                  <summary className="row ws">{t("side.archived", { n: archived.length })}</summary>
+                  <summary className="row ws">{t('side.archived', { n: archived.length })}</summary>
                   {archived.map(({ h, w }) => (
                     <div
                       key={key(h.name, w.id)}
-                      className={`row ws${key(h.name, w.id) === wsKey ? " sel" : ""}`}
+                      className={`row ws${key(h.name, w.id) === wsKey ? ' sel' : ''}`}
                       onClick={() => pickWs(h.name, w.id)}
                       {...pressKeys(() => pickWs(h.name, w.id))}
                       {...menuOn(() => wsMenu(h, w))}
@@ -806,14 +935,14 @@ export function Sidebar({
                       <StatusDot />
                       <span className="name">
                         {wsLabel(w)}
-                        {w.movedTo && <span className="dim small"> {t("move.movedTo", { host: w.movedTo.host })}</span>}
+                        {w.movedTo && <span className="dim small"> {t('move.movedTo', { host: w.movedTo.host })}</span>}
                       </span>
                       <span className="ws-end">
                         <span className="ws-acts">
                           {h.connected && (
                             <IconButton
                               icon="undo"
-                              label={t("side.restore")}
+                              label={t('side.restore')}
                               onClick={(e) => (e.stopPropagation(), restoreWs(h, w))}
                             />
                           )}
@@ -825,9 +954,9 @@ export function Sidebar({
                 </details>
               )}
             </div>
-          );
+          )
         })}
       </div>
     </aside>
-  );
+  )
 }

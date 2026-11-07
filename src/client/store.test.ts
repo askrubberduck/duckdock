@@ -1,7 +1,8 @@
-import { expect, jest, test } from "bun:test";
-import { setLang } from "../i18n/index.ts";
-import type { AgentEvent, Project, Session, SessionEvent, SessionStatus, Workspace } from "../protocol.ts";
-import type { TicketList } from "../tickets.ts";
+import { expect, jest, test } from 'bun:test'
+
+import { setLang } from '../i18n/index.ts'
+import type { AgentEvent, Project, Session, SessionEvent, SessionStatus, Workspace } from '../protocol.ts'
+import type { TicketList } from '../tickets.ts'
 import {
   ago,
   changed,
@@ -37,239 +38,239 @@ import {
   ticketOf,
   tokens,
   type SeenStore,
-} from "./store.ts";
-import type { Client, ClientUpdate, HostState } from "./types.ts";
+} from './store.ts'
+import type { Client, ClientUpdate, HostState } from './types.ts'
 
-test("context ring: warn from 80%, err from 95%; percent capped at 100", () => {
-  expect([0, 79, 80, 94, 95, 100].map(ctxLevel)).toEqual(["", "", "warn", "warn", "err", "err"]);
-  expect(ctxPct({ used: 693_000, window: 1_000_000 })).toBe(69);
-  expect(ctxPct({ used: 250_000, window: 200_000 })).toBe(100);
-});
+test('context ring: warn from 80%, err from 95%; percent capped at 100', () => {
+  expect([0, 79, 80, 94, 95, 100].map(ctxLevel)).toEqual(['', '', 'warn', 'warn', 'err', 'err'])
+  expect(ctxPct({ used: 693_000, window: 1_000_000 })).toBe(69)
+  expect(ctxPct({ used: 250_000, window: 200_000 })).toBe(100)
+})
 
-test("token counts and durations read short", () => {
-  expect([999, 693_000, 1_000_000, 1_050_000].map(tokens)).toEqual(["999", "693k", "1M", "1.1M"]);
+test('token counts and durations read short', () => {
+  expect([999, 693_000, 1_000_000, 1_050_000].map(tokens)).toEqual(['999', '693k', '1M', '1.1M'])
   expect([0, 37 * 60e3, 226 * 60e3, 180 * 60e3, (2 * 24 + 4) * 3600e3, -5].map(span)).toEqual([
-    "0m",
-    "37m",
-    "3h46m",
-    "3h",
-    "2d4h",
-    "0m",
-  ]);
-  setLang("ru");
-  expect(span(226 * 60e3)).toBe("3ч46м");
-  setLang("en");
-});
+    '0m',
+    '37m',
+    '3h46m',
+    '3h',
+    '2d4h',
+    '0m',
+  ])
+  setLang('ru')
+  expect(span(226 * 60e3)).toBe('3ч46м')
+  setLang('en')
+})
 
 test("background tasks: running count (none from older hostds), running listed first, output's last lines", () => {
-  const task = (id: string, status: "running" | "completed", startedAt: number) => ({
+  const task = (id: string, status: 'running' | 'completed', startedAt: number) => ({
     id,
-    kind: "bash" as const,
+    kind: 'bash' as const,
     description: id,
     status,
     startedAt,
-  });
-  const s = { tasks: [task("a", "completed", 3), task("b", "running", 1), task("c", "running", 2)] } as Session;
-  expect(runningTasks(s)).toBe(2);
-  expect(runningTasks({} as Session)).toBe(0);
-  expect(taskList(s).map((x) => x.id)).toEqual(["c", "b", "a"]);
-  expect(lastLines("\x1b[31m1\x1b[0m\n2\n3\n\n", 2)).toBe("2\n3");
-});
+  })
+  const s = { tasks: [task('a', 'completed', 3), task('b', 'running', 1), task('c', 'running', 2)] } as Session
+  expect(runningTasks(s)).toBe(2)
+  expect(runningTasks({} as Session)).toBe(0)
+  expect(taskList(s).map((x) => x.id)).toEqual(['c', 'b', 'a'])
+  expect(lastLines('\x1b[31m1\x1b[0m\n2\n3\n\n', 2)).toBe('2\n3')
+})
 
-test("chat marks: input over working over error over bg over unread; aggregates take the most urgent, count unread and waiting", () => {
+test('chat marks: input over working over error over bg over unread; aggregates take the most urgent, count unread and waiting', () => {
   expect(
-    (["needs-approval", "working", "error", "idle", "released"] as SessionStatus[]).map((s) => markOf(s, true)),
-  ).toEqual(["input", "working", "error", "unread", "unread"]);
-  expect(markOf("idle", true, true)).toBe("bg"); // background tasks still run: in process, not just unread
-  expect(markOf("working", true, true)).toBe("working");
-  expect(markOf("idle", false)).toBeUndefined();
-  expect(marksOf("nohost", [])).toEqual({ mark: undefined, unread: 0, waiting: 0 });
-  const ss = (["idle", "working", "needs-approval", "needs-approval"] as SessionStatus[]).map(
+    (['needs-approval', 'working', 'error', 'idle', 'released'] as SessionStatus[]).map((s) => markOf(s, true)),
+  ).toEqual(['input', 'working', 'error', 'unread', 'unread'])
+  expect(markOf('idle', true, true)).toBe('bg') // background tasks still run: in process, not just unread
+  expect(markOf('working', true, true)).toBe('working')
+  expect(markOf('idle', false)).toBeUndefined()
+  expect(marksOf('nohost', [])).toEqual({ mark: undefined, unread: 0, waiting: 0 })
+  const ss = (['idle', 'working', 'needs-approval', 'needs-approval'] as SessionStatus[]).map(
     (status, i) => ({ id: `m${i}`, status }) as Session,
-  );
-  expect(marksOf("nohost", ss)).toEqual({ mark: "input", unread: 0, waiting: 2 });
-});
+  )
+  expect(marksOf('nohost', ss)).toEqual({ mark: 'input', unread: 0, waiting: 2 })
+})
 
 // A client whose chats have a backlog; emit() delivers a live event as conn.ts would.
 function fake(host: string, logs: Record<string, AgentEvent[]>) {
-  const fns = new Set<(u: ClientUpdate) => void>();
-  const ev = (session: string, e: AgentEvent, seq: number) => ({ ...e, session, seq, ts: seq * 10 }) as SessionEvent;
-  const sessions = Object.keys(logs).map((id) => ({ id, status: "idle", workspace: { id: "w" } }) as Session);
+  const fns = new Set<(u: ClientUpdate) => void>()
+  const ev = (session: string, e: AgentEvent, seq: number) => ({ ...e, session, seq, ts: seq * 10 }) as SessionEvent
+  const sessions = Object.keys(logs).map((id) => ({ id, status: 'idle', workspace: { id: 'w' } }) as Session)
   const client = {
     hosts: () => [{ name: host, connected: true, projects: [], workspaces: [], sessions }],
     on: (fn: (u: ClientUpdate) => void) => (fns.add(fn), () => void fns.delete(fn)),
     call: async (_h: string, _m: string, p: { session: string }) =>
       logs[p.session]!.map((e, i) => ev(p.session, e, i + 1)),
-  } as unknown as Client;
+  } as unknown as Client
   const emit = (session: string, e: AgentEvent, seq: number) =>
-    fns.forEach((fn) => fn({ type: "event", host, event: ev(session, e, seq) }));
+    fns.forEach((fn) => fn({ type: 'event', host, event: ev(session, e, seq) }))
   // A chat made after the host first connected (another client's, say), and the hosts update announcing it.
   const add = (id: string, log: AgentEvent[]) => (
     (logs[id] = log),
-    sessions.push({ id, status: "idle", workspace: { id: "w" } } as Session),
-    fns.forEach((fn) => fn({ type: "hosts" }))
-  );
-  return { client, emit, add };
+    sessions.push({ id, status: 'idle', workspace: { id: 'w' } } as Session),
+    fns.forEach((fn) => fn({ type: 'hosts' }))
+  )
+  return { client, emit, add }
 }
 const store = (saved?: Record<string, number>) => {
-  const saves: Record<string, number>[] = [];
-  return { saves, s: { load: () => saved, save: (o) => saves.push(o) } satisfies SeenStore as SeenStore };
-};
+  const saves: Record<string, number>[] = []
+  return { saves, s: { load: () => saved, save: (o) => saves.push(o) } satisfies SeenStore as SeenStore }
+}
 const reply: AgentEvent[] = [
-  { type: "user", text: "hi" },
-  { type: "assistant_text", text: "hello" },
-  { type: "turn_end", turn: 1 },
-];
+  { type: 'user', text: 'hi' },
+  { type: 'assistant_text', text: 'hello' },
+  { type: 'turn_end', turn: 1 },
+]
 
 test("seen seqs: a first run counts old replies as seen; new replies are unread until viewed, the user's own messages never", async () => {
-  const { client, emit, add } = fake("h", { a: reply, b: reply, c: [] });
-  const { s, saves } = store(undefined);
-  connect(client, s);
-  await Bun.sleep(10);
-  expect(["h/a", "h/b", "h/c"].map(isUnread)).toEqual([false, false, false]);
-  emit("b", { type: "assistant_text", text: "more" }, 4);
-  emit("c", { type: "user", text: "typed elsewhere" }, 1);
-  see("h/a");
-  emit("a", { type: "turn_end", turn: 2 }, 4); // a is on screen: seen as it arrives
-  expect(["h/a", "h/b", "h/c"].map(isUnread)).toEqual([false, true, false]);
-  select("h/b");
-  expect(isUnread("h/b")).toBe(true); // selected, not shown yet
-  see("h/b");
-  expect(isUnread("h/b")).toBe(false);
-  flushSeen();
-  expect(saves.at(-1)).toEqual({ "h/a": 4, "h/b": 4 });
-  add("d", reply); // first run still, but new: not seeded
-  await Bun.sleep(10);
-  expect(isUnread("h/d")).toBe(true);
-});
+  const { client, emit, add } = fake('h', { a: reply, b: reply, c: [] })
+  const { s, saves } = store(undefined)
+  connect(client, s)
+  await Bun.sleep(10)
+  expect(['h/a', 'h/b', 'h/c'].map(isUnread)).toEqual([false, false, false])
+  emit('b', { type: 'assistant_text', text: 'more' }, 4)
+  emit('c', { type: 'user', text: 'typed elsewhere' }, 1)
+  see('h/a')
+  emit('a', { type: 'turn_end', turn: 2 }, 4) // a is on screen: seen as it arrives
+  expect(['h/a', 'h/b', 'h/c'].map(isUnread)).toEqual([false, true, false])
+  select('h/b')
+  expect(isUnread('h/b')).toBe(true) // selected, not shown yet
+  see('h/b')
+  expect(isUnread('h/b')).toBe(false)
+  flushSeen()
+  expect(saves.at(-1)).toEqual({ 'h/a': 4, 'h/b': 4 })
+  add('d', reply) // first run still, but new: not seeded
+  await Bun.sleep(10)
+  expect(isUnread('h/d')).toBe(true)
+})
 
-test("seen seqs: saved ones load; a chat missing from a saved store is unread", async () => {
-  const { client } = fake("g", { x: [], y: reply, z: reply });
-  connect(client, store({ "g/y": 3 }).s);
-  await Bun.sleep(10);
-  expect(state.seen.get("g/y")).toBe(3);
-  expect(["g/y", "g/z"].map(isUnread)).toEqual([false, true]);
-});
+test('seen seqs: saved ones load; a chat missing from a saved store is unread', async () => {
+  const { client } = fake('g', { x: [], y: reply, z: reply })
+  connect(client, store({ 'g/y': 3 }).s)
+  await Bun.sleep(10)
+  expect(state.seen.get('g/y')).toBe(3)
+  expect(['g/y', 'g/z'].map(isUnread)).toEqual([false, true])
+})
 
-test("finder: exact, then prefix (also of a word), substring, fuzzy; ties by last activity; label falls back to name", () => {
-  const p = { id: "p1", name: "duckdock" } as Project;
+test('finder: exact, then prefix (also of a word), substring, fuzzy; ties by last activity; label falls back to name', () => {
+  const p = { id: 'p1', name: 'duckdock' } as Project
   const ws = (id: string, o: Partial<Workspace> = {}) =>
-    ({ id, projectId: "p1", name: id, branch: `duckdock/${id}`, ...o }) as Workspace;
-  const wa = ws("e441d159", { label: "Login redirect" }),
-    wb = ws("25436d0c"),
-    wc = ws("feature", { branch: "fix/login" });
+    ({ id, projectId: 'p1', name: id, branch: `duckdock/${id}`, ...o }) as Workspace
+  const wa = ws('e441d159', { label: 'Login redirect' }),
+    wb = ws('25436d0c'),
+    wc = ws('feature', { branch: 'fix/login' })
   const chat = (id: string, title: string, workspace: Workspace, createdAt: number) =>
-    ({ id, title, workspace, createdAt, status: "idle" }) as Session;
+    ({ id, title, workspace, createdAt, status: 'idle' }) as Session
   const h = {
-    name: "local",
+    name: 'local',
     connected: true,
     projects: [p],
     workspaces: [wa, wb, wc],
     sessions: [
-      chat("a0bf", "Fix the login loop", wa, 1),
-      chat("b1", "logs", wb, 3),
-      chat("d3", "login", wb, 0),
-      chat("c2", "blog post", wc, 2),
+      chat('a0bf', 'Fix the login loop', wa, 1),
+      chat('b1', 'logs', wb, 3),
+      chat('d3', 'login', wb, 0),
+      chat('c2', 'blog post', wc, 2),
     ],
-  } as HostState;
-  const ids = (q: string) => find(q, [h]).map((x) => x.session?.id ?? `w:${x.ws.id}`);
-  expect([wsLabel(wa), wsLabel(wb)]).toEqual(["Login redirect", "25436d0c"]);
-  expect(ids("")).toEqual(["w:25436d0c", "b1", "w:feature", "c2", "w:e441d159", "a0bf", "d3"]); // by activity
-  expect(ids("LOGIN")).toEqual(["d3", "w:feature", "c2", "w:e441d159", "a0bf"]); // exact, then prefixes (branch word, title word, label) by activity
-  expect(ids("edirect")).toEqual(["w:e441d159", "a0bf"]); // substring
-  expect(ids("logs")).toEqual(["b1", "c2"]); // exact, then fuzzy (b-log p-o-s-t)
-  expect(ids("zzz")).toEqual([]);
+  } as HostState
+  const ids = (q: string) => find(q, [h]).map((x) => x.session?.id ?? `w:${x.ws.id}`)
+  expect([wsLabel(wa), wsLabel(wb)]).toEqual(['Login redirect', '25436d0c'])
+  expect(ids('')).toEqual(['w:25436d0c', 'b1', 'w:feature', 'c2', 'w:e441d159', 'a0bf', 'd3']) // by activity
+  expect(ids('LOGIN')).toEqual(['d3', 'w:feature', 'c2', 'w:e441d159', 'a0bf']) // exact, then prefixes (branch word, title word, label) by activity
+  expect(ids('edirect')).toEqual(['w:e441d159', 'a0bf']) // substring
+  expect(ids('logs')).toEqual(['b1', 'c2']) // exact, then fuzzy (b-log p-o-s-t)
+  expect(ids('zzz')).toEqual([])
   const waiting = {
     ...h,
-    sessions: h.sessions.map((x) => (x.id === "d3" ? { ...x, status: "needs-approval" as const } : x)),
-  };
-  state.events.set("local/a0bf", [{ type: "assistant_text", text: "hi", session: "a0bf", seq: 1, ts: 0 }]); // unread
-  expect(find("", [waiting]).map((x) => x.session?.id ?? `w:${x.ws.id}`)).toEqual([
-    "w:25436d0c",
-    "d3",
-    "w:e441d159",
-    "a0bf",
-    "b1",
-    "w:feature",
-    "c2",
-  ]);
-  expect(find("login", [waiting])[0]!.session?.id).toBe("d3");
+    sessions: h.sessions.map((x) => (x.id === 'd3' ? { ...x, status: 'needs-approval' as const } : x)),
+  }
+  state.events.set('local/a0bf', [{ type: 'assistant_text', text: 'hi', session: 'a0bf', seq: 1, ts: 0 }]) // unread
+  expect(find('', [waiting]).map((x) => x.session?.id ?? `w:${x.ws.id}`)).toEqual([
+    'w:25436d0c',
+    'd3',
+    'w:e441d159',
+    'a0bf',
+    'b1',
+    'w:feature',
+    'c2',
+  ])
+  expect(find('login', [waiting])[0]!.session?.id).toBe('d3')
   expect(
-    find("25436d0c", [
-      { ...waiting, sessions: waiting.sessions.map((x) => (x.id === "d3" ? { ...x, title: "25436d0c" } : x)) },
+    find('25436d0c', [
+      { ...waiting, sessions: waiting.sessions.map((x) => (x.id === 'd3' ? { ...x, title: '25436d0c' } : x)) },
     ])
       .map((x) => x.session?.id ?? `w:${x.ws.id}`)
       .slice(0, 2),
-  ).toEqual(["d3", "w:25436d0c"]); // a waiting chat before its same-named workspace
-  state.events.delete("local/a0bf");
-  expect(find("25436", [h]).map((x) => x.key)).toEqual(["local/25436d0c", "local/b1", "local/d3"]); // a workspace by its id
-  expect(hitPath(find("a0bf", [h])[0]!)).toBe("duckdock › Login redirect › Fix the login loop");
-  const hit = find("a0bf", [h])[0]!;
-  expect(hitPath({ ...hit, session: { ...hit.session!, title: "Login redirect" } })).toBe("duckdock › Login redirect"); // titled as its workspace
-});
+  ).toEqual(['d3', 'w:25436d0c']) // a waiting chat before its same-named workspace
+  state.events.delete('local/a0bf')
+  expect(find('25436', [h]).map((x) => x.key)).toEqual(['local/25436d0c', 'local/b1', 'local/d3']) // a workspace by its id
+  expect(hitPath(find('a0bf', [h])[0]!)).toBe('duckdock › Login redirect › Fix the login loop')
+  const hit = find('a0bf', [h])[0]!
+  expect(hitPath({ ...hit, session: { ...hit.session!, title: 'Login redirect' } })).toBe('duckdock › Login redirect') // titled as its workspace
+})
 
 test("activity: a chat's last send or turn end, not events mid-turn; else its creation", async () => {
-  const { client, emit } = fake("act", {
+  const { client, emit } = fake('act', {
     a: [
-      { type: "user", text: "go" },
-      { type: "assistant_text", text: "…" },
+      { type: 'user', text: 'go' },
+      { type: 'assistant_text', text: '…' },
     ],
-  });
-  expect(lastActive("act", { id: "a", createdAt: 5 } as Session)).toBe(5);
-  connect(client);
-  await Bun.sleep(10);
-  expect(lastActive("act", { id: "a", createdAt: 5 } as Session)).toBe(10); // the backlog's user event (seq 1)
-  emit("a", { type: "assistant_text", text: "more" }, 3);
-  expect(lastActive("act", { id: "a", createdAt: 5 } as Session)).toBe(10);
-  emit("a", { type: "turn_end", turn: 1 }, 4);
-  expect(lastActive("act", { id: "a", createdAt: 5 } as Session)).toBe(40);
-});
+  })
+  expect(lastActive('act', { id: 'a', createdAt: 5 } as Session)).toBe(5)
+  connect(client)
+  await Bun.sleep(10)
+  expect(lastActive('act', { id: 'a', createdAt: 5 } as Session)).toBe(10) // the backlog's user event (seq 1)
+  emit('a', { type: 'assistant_text', text: 'more' }, 3)
+  expect(lastActive('act', { id: 'a', createdAt: 5 } as Session)).toBe(10)
+  emit('a', { type: 'turn_end', turn: 1 }, 4)
+  expect(lastActive('act', { id: 'a', createdAt: 5 } as Session)).toBe(40)
+})
 
-test("a live turn_end in a git project lists its PRs fresh (an agent may have merged one); none elsewhere", async () => {
+test('a live turn_end in a git project lists its PRs fresh (an agent may have merged one); none elsewhere', async () => {
   const fns = new Set<(u: ClientUpdate) => void>(),
-    asked: unknown[] = [];
+    asked: unknown[] = []
   const s = (id: string, projectId: string) =>
-    ({ id, status: "idle", workspace: { id: `w${id}`, projectId } }) as Session;
+    ({ id, status: 'idle', workspace: { id: `w${id}`, projectId } }) as Session
   const client = {
     hosts: () => [
       {
-        name: "pr",
+        name: 'pr',
         connected: true,
         projects: [
-          { id: "g", git: true },
-          { id: "n", git: false },
+          { id: 'g', git: true },
+          { id: 'n', git: false },
         ],
         workspaces: [],
-        sessions: [s("a", "g"), s("b", "n")],
+        sessions: [s('a', 'g'), s('b', 'n')],
       },
     ],
     on: (fn: (u: ClientUpdate) => void) => (fns.add(fn), () => void fns.delete(fn)),
     call: async (_h: string, m: string, p: unknown) =>
-      m === "pr.list" ? (asked.push(p), { prs: [], fetchedAt: 0 }) : [],
-  } as unknown as Client;
-  connect(client);
-  await Bun.sleep(10);
+      m === 'pr.list' ? (asked.push(p), { prs: [], fetchedAt: 0 }) : [],
+  } as unknown as Client
+  connect(client)
+  await Bun.sleep(10)
   const emit = (session: string, e: AgentEvent) =>
-    fns.forEach((fn) => fn({ type: "event", host: "pr", event: { ...e, session, seq: 1, ts: 1 } as SessionEvent }));
-  emit("a", { type: "assistant_text", text: "merged" });
-  emit("b", { type: "turn_end", turn: 1 });
-  expect(asked).toEqual([]);
-  emit("a", { type: "turn_end", turn: 1 });
-  expect(asked).toEqual([{ project: "g", refresh: true }]);
-});
+    fns.forEach((fn) => fn({ type: 'event', host: 'pr', event: { ...e, session, seq: 1, ts: 1 } as SessionEvent }))
+  emit('a', { type: 'assistant_text', text: 'merged' })
+  emit('b', { type: 'turn_end', turn: 1 })
+  expect(asked).toEqual([])
+  emit('a', { type: 'turn_end', turn: 1 })
+  expect(asked).toEqual([{ project: 'g', refresh: true }])
+})
 
-test("ages read in one unit", () => {
-  expect([0, 59e3, 3 * 60e3, 2 * 3600e3 + 5, 5 * 86400e3].map(ago)).toEqual(["<1m", "<1m", "3m", "2h", "5d"]);
-});
+test('ages read in one unit', () => {
+  expect([0, 59e3, 3 * 60e3, 2 * 3600e3 + 5, 5 * 86400e3].map(ago)).toEqual(['<1m', '<1m', '3m', '2h', '5d'])
+})
 
 // A host with one long chat; session.events honours since/limit/before like hostd.
 function long(host: string, n: number) {
-  const fns = new Set<(u: ClientUpdate) => void>();
+  const fns = new Set<(u: ClientUpdate) => void>()
   const all = Array.from(
     { length: n },
-    (_, i) => ({ type: "assistant_text", text: `#${i + 1}`, session: "l", seq: i + 1, ts: i }) as SessionEvent,
-  );
-  const calls: unknown[] = [];
+    (_, i) => ({ type: 'assistant_text', text: `#${i + 1}`, session: 'l', seq: i + 1, ts: i }) as SessionEvent,
+  )
+  const calls: unknown[] = []
   const client = {
     hosts: () => [
       {
@@ -277,275 +278,275 @@ function long(host: string, n: number) {
         connected: true,
         projects: [],
         workspaces: [],
-        sessions: [{ id: "l", status: "idle", workspace: { id: "w" } } as Session],
+        sessions: [{ id: 'l', status: 'idle', workspace: { id: 'w' } } as Session],
       },
     ],
     on: (fn: (u: ClientUpdate) => void) => (fns.add(fn), () => void fns.delete(fn)),
     call: async (_h: string, _m: string, p: { since: number; limit?: number; before?: number }) => {
-      calls.push(p);
-      const evs = all.filter((e) => e.seq > p.since && (p.before == null || e.seq < p.before));
-      return p.limit ? evs.slice(-p.limit) : evs;
+      calls.push(p)
+      const evs = all.filter((e) => e.seq > p.since && (p.before == null || e.seq < p.before))
+      return p.limit ? evs.slice(-p.limit) : evs
     },
-  } as unknown as Client;
+  } as unknown as Client
   const emit = (seq: number, e: Partial<SessionEvent> = {}) =>
     fns.forEach((fn) =>
       fn({
-        type: "event",
+        type: 'event',
         host,
-        event: { type: "assistant_text", text: "live", session: "l", seq, ts: seq, ...e } as SessionEvent,
+        event: { type: 'assistant_text', text: 'live', session: 'l', seq, ts: seq, ...e } as SessionEvent,
       }),
-    );
-  return { client, emit, calls };
+    )
+  return { client, emit, calls }
 }
 
-test("long chats: a bounded tail, then older pages on demand", async () => {
-  const k = "new/l";
-  const { client, calls } = long("new", 1000);
-  connect(client);
-  await Bun.sleep(10);
-  const seqs = () => state.events.get(k)!.map((e) => e.seq);
-  expect(calls[0]).toEqual({ session: "l", since: 0, limit: 300 });
-  expect(seqs()).toEqual(Array.from({ length: 300 }, (_, i) => 701 + i));
-  expect(hasOlder(k)).toBe(true);
-  await Promise.all([loadOlder(k), loadOlder(k)]); // one request
-  expect(calls.length).toBe(2);
-  expect(calls[1]).toEqual({ session: "l", since: 0, before: 701, limit: 300 });
-  expect(seqs()[0]).toBe(401);
-  await loadOlder(k);
-  await loadOlder(k);
-  expect(seqs()).toEqual(Array.from({ length: 1000 }, (_, i) => i + 1));
-  expect(hasOlder(k)).toBe(false);
-  await loadOlder(k); // nothing older: no call
-  expect(calls.length).toBe(4);
-});
+test('long chats: a bounded tail, then older pages on demand', async () => {
+  const k = 'new/l'
+  const { client, calls } = long('new', 1000)
+  connect(client)
+  await Bun.sleep(10)
+  const seqs = () => state.events.get(k)!.map((e) => e.seq)
+  expect(calls[0]).toEqual({ session: 'l', since: 0, limit: 300 })
+  expect(seqs()).toEqual(Array.from({ length: 300 }, (_, i) => 701 + i))
+  expect(hasOlder(k)).toBe(true)
+  await Promise.all([loadOlder(k), loadOlder(k)]) // one request
+  expect(calls.length).toBe(2)
+  expect(calls[1]).toEqual({ session: 'l', since: 0, before: 701, limit: 300 })
+  expect(seqs()[0]).toBe(401)
+  await loadOlder(k)
+  await loadOlder(k)
+  expect(seqs()).toEqual(Array.from({ length: 1000 }, (_, i) => i + 1))
+  expect(hasOlder(k)).toBe(false)
+  await loadOlder(k) // nothing older: no call
+  expect(calls.length).toBe(4)
+})
 
-test("a chat pinned at its bottom keeps a bounded tail as events come; scrolled up, older pages load again", async () => {
-  const { client, emit } = long("pin", 1000);
-  connect(client);
-  await Bun.sleep(10);
-  const k = "pin/l",
-    seqs = () => state.events.get(k)!.map((e) => e.seq);
-  for (let i = 0; i < 3; i++) await loadOlder(k);
-  expect(seqs().length).toBe(1000);
-  pinned(k, true);
-  expect(seqs()).toEqual(Array.from({ length: 300 }, (_, i) => 701 + i));
-  for (let s = 1001; s <= 1400; s++) emit(s);
-  expect(seqs().length).toBeLessThanOrEqual(600);
-  expect(seqs().at(-1)).toBe(1400);
-  pinned(k, false);
-  const first = seqs()[0]!;
-  await loadOlder(k);
-  const older = seqs()[0]!;
-  expect(older).toBeLessThan(first);
-  emit(1401);
-  expect(seqs()[0]).toBe(older); // scrolled up: nothing cut
-});
+test('a chat pinned at its bottom keeps a bounded tail as events come; scrolled up, older pages load again', async () => {
+  const { client, emit } = long('pin', 1000)
+  connect(client)
+  await Bun.sleep(10)
+  const k = 'pin/l',
+    seqs = () => state.events.get(k)!.map((e) => e.seq)
+  for (let i = 0; i < 3; i++) await loadOlder(k)
+  expect(seqs().length).toBe(1000)
+  pinned(k, true)
+  expect(seqs()).toEqual(Array.from({ length: 300 }, (_, i) => 701 + i))
+  for (let s = 1001; s <= 1400; s++) emit(s)
+  expect(seqs().length).toBeLessThanOrEqual(600)
+  expect(seqs().at(-1)).toBe(1400)
+  pinned(k, false)
+  const first = seqs()[0]!
+  await loadOlder(k)
+  const older = seqs()[0]!
+  expect(older).toBeLessThan(first)
+  emit(1401)
+  expect(seqs()[0]).toBe(older) // scrolled up: nothing cut
+})
 
-test("an older page that comes back after a trim is dropped, not merged with a gap", async () => {
-  const { client, emit } = long("gap", 1000);
-  connect(client);
-  await Bun.sleep(10);
-  const k = "gap/l",
-    seqs = () => state.events.get(k)!.map((e) => e.seq);
-  await loadOlder(k); // 401..1000
+test('an older page that comes back after a trim is dropped, not merged with a gap', async () => {
+  const { client, emit } = long('gap', 1000)
+  connect(client)
+  await Bun.sleep(10)
+  const k = 'gap/l',
+    seqs = () => state.events.get(k)!.map((e) => e.seq)
+  await loadOlder(k) // 401..1000
   const { promise: gate, resolve } = Promise.withResolvers<void>(),
-    call = client.call;
-  client.call = (async (...a: Parameters<typeof call>) => (await gate, call(...a))) as typeof call;
-  const p = loadOlder(k);
-  pinned(k, true);
-  emit(1001); // 601 events: back to 702..1001
-  resolve();
-  await p;
-  pinned(k, false);
-  expect(seqs()).toEqual(Array.from({ length: 300 }, (_, i) => 702 + i));
-});
+    call = client.call
+  client.call = (async (...a: Parameters<typeof call>) => (await gate, call(...a))) as typeof call
+  const p = loadOlder(k)
+  pinned(k, true)
+  emit(1001) // 601 events: back to 702..1001
+  resolve()
+  await p
+  pinned(k, false)
+  expect(seqs()).toEqual(Array.from({ length: 300 }, (_, i) => 702 + i))
+})
 
-test("live events: appended in seq order without duplicates, a new array per change; huge tool output capped", async () => {
-  const { client, emit } = long("ord", 3);
-  connect(client);
-  await Bun.sleep(10);
-  const k = "ord/l",
-    before = state.events.get(k);
-  for (const seq of [6, 4, 5, 4, 2, 7]) emit(seq);
-  expect(state.events.get(k)!.map((e) => e.seq)).toEqual([1, 2, 3, 4, 5, 6, 7]);
-  expect(state.events.get(k)).not.toBe(before);
-  expect(before!.length).toBe(3); // what a render memoized on is never mutated
+test('live events: appended in seq order without duplicates, a new array per change; huge tool output capped', async () => {
+  const { client, emit } = long('ord', 3)
+  connect(client)
+  await Bun.sleep(10)
+  const k = 'ord/l',
+    before = state.events.get(k)
+  for (const seq of [6, 4, 5, 4, 2, 7]) emit(seq)
+  expect(state.events.get(k)!.map((e) => e.seq)).toEqual([1, 2, 3, 4, 5, 6, 7])
+  expect(state.events.get(k)).not.toBe(before)
+  expect(before!.length).toBe(3) // what a render memoized on is never mutated
   emit(8, {
-    type: "tool_result",
-    id: "t",
+    type: 'tool_result',
+    id: 't',
     isError: false,
-    output: "a".repeat(100_000) + "END",
-  } as Partial<SessionEvent>);
-  const out = (state.events.get(k)!.at(-1) as Extract<SessionEvent, { type: "tool_result" }>).output;
-  expect(out.length).toBeLessThan(64_100);
-  expect(out).toStartWith("aaa");
-  expect(out).toEndWith("END");
-  expect(out).toContain("36003 characters cut");
-});
+    output: 'a'.repeat(100_000) + 'END',
+  } as Partial<SessionEvent>)
+  const out = (state.events.get(k)!.at(-1) as Extract<SessionEvent, { type: 'tool_result' }>).output
+  expect(out.length).toBeLessThan(64_100)
+  expect(out).toStartWith('aaa')
+  expect(out).toEndWith('END')
+  expect(out).toContain('36003 characters cut')
+})
 
-test("changes coalesce: a burst notifies subscribers once", async () => {
-  let n = 0;
-  const off = subscribe(() => n++);
-  for (let i = 0; i < 100; i++) changed();
-  await Bun.sleep(30);
-  off();
-  expect(n).toBe(1);
-});
+test('changes coalesce: a burst notifies subscribers once', async () => {
+  let n = 0
+  const off = subscribe(() => n++)
+  for (let i = 0; i < 100; i++) changed()
+  await Bun.sleep(30)
+  off()
+  expect(n).toBe(1)
+})
 
-test("notices: levels, errors stay until dismissed, info and ok expire after 6 s, repeats count up, last 50", () => {
-  jest.useFakeTimers();
+test('notices: levels, errors stay until dismissed, info and ok expire after 6 s, repeats count up, last 50', () => {
+  jest.useFakeTimers()
   try {
-    state.notices = [];
-    const e = notify("✕ push failed");
-    notify("✕ push failed");
-    notify("copied", "ok");
-    notify("archived");
-    notify("");
+    state.notices = []
+    const e = notify('✕ push failed')
+    notify('✕ push failed')
+    notify('copied', 'ok')
+    notify('archived')
+    notify('')
     expect(state.notices.map(({ text, level, count }) => [text, level, count])).toEqual([
-      ["push failed", "error", 2],
-      ["copied", "ok", 1],
-      ["archived", "info", 1],
-    ]);
-    jest.advanceTimersByTime(6100);
-    expect(state.notices.map((n) => n.text)).toEqual(["push failed"]);
-    dismiss(e);
-    expect(state.notices).toEqual([]);
-    for (let i = 0; i < 60; i++) notify(`✕ e${i}`);
-    expect(state.notices.length).toBe(50);
-    expect(state.notices[0]!.text).toBe("e10");
-    state.notices = [];
+      ['push failed', 'error', 2],
+      ['copied', 'ok', 1],
+      ['archived', 'info', 1],
+    ])
+    jest.advanceTimersByTime(6100)
+    expect(state.notices.map((n) => n.text)).toEqual(['push failed'])
+    dismiss(e)
+    expect(state.notices).toEqual([])
+    for (let i = 0; i < 60; i++) notify(`✕ e${i}`)
+    expect(state.notices.length).toBe(50)
+    expect(state.notices[0]!.text).toBe('e10')
+    state.notices = []
   } finally {
-    jest.useRealTimers();
+    jest.useRealTimers()
   }
-});
+})
 
-test("notices: serve down is one standing notice, gone when it is back", async () => {
-  let online = true;
-  const fns = new Set<(u: ClientUpdate) => void>();
+test('notices: serve down is one standing notice, gone when it is back', async () => {
+  let online = true
+  const fns = new Set<(u: ClientUpdate) => void>()
   const client = {
     hosts: () => [],
     on: (fn: (u: ClientUpdate) => void) => (fns.add(fn), () => void fns.delete(fn)),
     call: async () => [],
     connected: () => online,
-  } as unknown as Client;
-  const hosts = () => fns.forEach((fn) => fn({ type: "hosts" }));
-  state.notices = [];
-  connect(client);
-  online = false;
-  hosts();
-  hosts();
-  notify("✕ serve is disconnected"); // a call failing meanwhile
-  expect(state.notices.map(({ level, count }) => [level, count])).toEqual([["error", 2]]);
-  dismiss(state.notices[0]!.id); // dismissed by hand while still down: repeats coalesce as usual
-  notify("✕ serve is disconnected");
-  notify("✕ serve is disconnected");
-  expect(state.notices.map(({ text, count }) => [text, count])).toEqual([["serve is disconnected", 2]]);
-  online = true;
-  hosts();
-  state.notices = [];
-  online = false;
-  hosts();
+  } as unknown as Client
+  const hosts = () => fns.forEach((fn) => fn({ type: 'hosts' }))
+  state.notices = []
+  connect(client)
+  online = false
+  hosts()
+  hosts()
+  notify('✕ serve is disconnected') // a call failing meanwhile
+  expect(state.notices.map(({ level, count }) => [level, count])).toEqual([['error', 2]])
+  dismiss(state.notices[0]!.id) // dismissed by hand while still down: repeats coalesce as usual
+  notify('✕ serve is disconnected')
+  notify('✕ serve is disconnected')
+  expect(state.notices.map(({ text, count }) => [text, count])).toEqual([['serve is disconnected', 2]])
+  online = true
+  hosts()
+  state.notices = []
+  online = false
+  hosts()
   fns.forEach((fn) =>
-    fn({ type: "notice", host: "", workspace: "", text: "✕ another duckdock window is connected to serve" }),
-  );
-  expect(state.notices.map((n) => n.text)).toEqual(["another duckdock window is connected to serve"]); // replaces "reconnecting"
-  online = true;
-  hosts();
-  expect(state.notices).toEqual([]); // the refusal goes on reconnect too
-});
+    fn({ type: 'notice', host: '', workspace: '', text: '✕ another duckdock window is connected to serve' }),
+  )
+  expect(state.notices.map((n) => n.text)).toEqual(['another duckdock window is connected to serve']) // replaces "reconnecting"
+  online = true
+  hosts()
+  expect(state.notices).toEqual([]) // the refusal goes on reconnect too
+})
 
 test("seen: selecting a chat does not mark it seen; see() does, and follows that chat's live replies", async () => {
-  const { client, emit } = fake("sh", { a: reply, b: reply });
-  connect(client); // no SeenStore: nothing seeded, both unread
-  await Bun.sleep(10);
-  select("sh/a");
-  expect(isUnread("sh/a")).toBe(true); // selected, not shown yet
-  see("sh/a");
-  expect(isUnread("sh/a")).toBe(false);
-  emit("a", { type: "assistant_text", text: "more" }, 4);
-  expect(isUnread("sh/a")).toBe(false); // on screen: seen as it arrives
-  select("sh/b");
-  emit("a", { type: "turn_end", turn: 2 }, 5);
-  expect(["sh/a", "sh/b"].map(isUnread)).toEqual([true, true]);
-});
+  const { client, emit } = fake('sh', { a: reply, b: reply })
+  connect(client) // no SeenStore: nothing seeded, both unread
+  await Bun.sleep(10)
+  select('sh/a')
+  expect(isUnread('sh/a')).toBe(true) // selected, not shown yet
+  see('sh/a')
+  expect(isUnread('sh/a')).toBe(false)
+  emit('a', { type: 'assistant_text', text: 'more' }, 4)
+  expect(isUnread('sh/a')).toBe(false) // on screen: seen as it arrives
+  select('sh/b')
+  emit('a', { type: 'turn_end', turn: 2 }, 5)
+  expect(['sh/a', 'sh/b'].map(isUnread)).toEqual([true, true])
+})
 
 test('shownDir: dot-dirs only for a "." tail, dot-named git repos always', () => {
   const dirs = [
-    { name: "app", git: true },
-    { name: ".cache", git: false },
-    { name: ".github", git: true },
-  ];
-  expect(dirs.filter((d) => shownDir("", d)).map((d) => d.name)).toEqual(["app", ".github"]);
-  expect(dirs.filter((d) => shownDir(".c", d)).map((d) => d.name)).toEqual(["app", ".cache", ".github"]);
-});
+    { name: 'app', git: true },
+    { name: '.cache', git: false },
+    { name: '.github', git: true },
+  ]
+  expect(dirs.filter((d) => shownDir('', d)).map((d) => d.name)).toEqual(['app', '.github'])
+  expect(dirs.filter((d) => shownDir('.c', d)).map((d) => d.name)).toEqual(['app', '.cache', '.github'])
+})
 
-test("loadPrs: a listing answering after a newer request is dropped, so a refresh is never undone", async () => {
-  const replies: ((r: unknown) => void)[] = [];
-  const client = { call: () => new Promise((r) => replies.push(r)) } as unknown as Client;
-  const list = (draft: boolean) => ({ prs: [{ number: 1, draft }], fetchedAt: 0 });
-  const old = loadPrs(client, "h", "p");
-  const fresh = loadPrs(client, "h", "p", true);
-  replies[1]!(list(false)); // the refresh after pr.ready answers first
-  await fresh;
-  replies[0]!(list(true)); // the poll begun before it, late
-  await old;
-  expect((state.prs.get("h/p")!.prs[0] as { draft: boolean }).draft).toBe(false);
-});
+test('loadPrs: a listing answering after a newer request is dropped, so a refresh is never undone', async () => {
+  const replies: ((r: unknown) => void)[] = []
+  const client = { call: () => new Promise((r) => replies.push(r)) } as unknown as Client
+  const list = (draft: boolean) => ({ prs: [{ number: 1, draft }], fetchedAt: 0 })
+  const old = loadPrs(client, 'h', 'p')
+  const fresh = loadPrs(client, 'h', 'p', true)
+  replies[1]!(list(false)) // the refresh after pr.ready answers first
+  await fresh
+  replies[0]!(list(true)) // the poll begun before it, late
+  await old
+  expect((state.prs.get('h/p')!.prs[0] as { draft: boolean }).draft).toBe(false)
+})
 
-test("loadTickets: a listing answering after a newer request is dropped, so a filter change is never undone", async () => {
-  const replies: ((r: TicketList) => void)[] = [];
-  const list = () => new Promise<TicketList>((r) => replies.push(r));
-  const of = (key: string): TicketList => ({ tickets: [{ key } as TicketList["tickets"][number]], fetchedAt: 0 });
-  const old = loadTickets(list, "o");
-  const fresh = loadTickets(list, "o");
-  replies[1]!(of("DD-1")); // the reload after saving the filter
-  await fresh;
-  replies[0]!(of("OTHER-1")); // the poll begun before it, late
-  await old;
-  expect(state.tickets.get("o")!.tickets.map((x) => x.key)).toEqual(["DD-1"]);
-});
+test('loadTickets: a listing answering after a newer request is dropped, so a filter change is never undone', async () => {
+  const replies: ((r: TicketList) => void)[] = []
+  const list = () => new Promise<TicketList>((r) => replies.push(r))
+  const of = (key: string): TicketList => ({ tickets: [{ key } as TicketList['tickets'][number]], fetchedAt: 0 })
+  const old = loadTickets(list, 'o')
+  const fresh = loadTickets(list, 'o')
+  replies[1]!(of('DD-1')) // the reload after saving the filter
+  await fresh
+  replies[0]!(of('OTHER-1')) // the poll begun before it, late
+  await old
+  expect(state.tickets.get('o')!.tickets.map((x) => x.key)).toEqual(['DD-1'])
+})
 
-test("ticketOf: the listed ticket, else the key alone when a listed ticket has its prefix", () => {
-  state.tickets.set("o", { tickets: [{ key: "DD-1", title: "one" } as TicketList["tickets"][number]], fetchedAt: 0 });
-  expect(ticketOf("o", "duckdock/dd-1-one")).toMatchObject({ key: "DD-1", title: "one" });
-  expect(ticketOf("o", "duckdock/dd-7")).toEqual({ key: "DD-7" }); // the factory's, not listed
-  expect(ticketOf("o", "release-2")).toBeUndefined();
-  expect(ticketOf("other", "dd-7")).toBeUndefined();
-});
+test('ticketOf: the listed ticket, else the key alone when a listed ticket has its prefix', () => {
+  state.tickets.set('o', { tickets: [{ key: 'DD-1', title: 'one' } as TicketList['tickets'][number]], fetchedAt: 0 })
+  expect(ticketOf('o', 'duckdock/dd-1-one')).toMatchObject({ key: 'DD-1', title: 'one' })
+  expect(ticketOf('o', 'duckdock/dd-7')).toEqual({ key: 'DD-7' }) // the factory's, not listed
+  expect(ticketOf('o', 'release-2')).toBeUndefined()
+  expect(ticketOf('other', 'dd-7')).toBeUndefined()
+})
 
 test("a host's drop time: set when it goes down after being up, kept while down, cleared on reconnect; none if never up", async () => {
-  const fns = new Set<(u: ClientUpdate) => void>();
+  const fns = new Set<(u: ClientUpdate) => void>()
   const hs = [
-    { name: "up", connected: true },
-    { name: "never", connected: false },
-  ].map((h) => ({ ...h, projects: [], workspaces: [], sessions: [] })) as HostState[];
+    { name: 'up', connected: true },
+    { name: 'never', connected: false },
+  ].map((h) => ({ ...h, projects: [], workspaces: [], sessions: [] })) as HostState[]
   connect({
     hosts: () => hs,
     on: (fn: (u: ClientUpdate) => void) => (fns.add(fn), () => void fns.delete(fn)),
     call: async () => [],
-  } as unknown as Client);
+  } as unknown as Client)
   const hosts = (set?: boolean) => (
     set !== undefined && (hs[0]!.connected = set),
-    fns.forEach((fn) => fn({ type: "hosts" })),
+    fns.forEach((fn) => fn({ type: 'hosts' })),
     state.hosts.map((h) => h.downSince)
-  );
-  jest.setSystemTime(new Date(1000));
-  expect(hosts(false)).toEqual([1000, undefined]);
-  jest.setSystemTime(new Date(5000));
-  expect(hosts()).toEqual([1000, undefined]);
-  expect(hosts(true)).toEqual([undefined, undefined]);
-  jest.setSystemTime();
-});
+  )
+  jest.setSystemTime(new Date(1000))
+  expect(hosts(false)).toEqual([1000, undefined])
+  jest.setSystemTime(new Date(5000))
+  expect(hosts()).toEqual([1000, undefined])
+  expect(hosts(true)).toEqual([undefined, undefined])
+  jest.setSystemTime()
+})
 
 test("withChecks: a chat's checkers right after it, in their order; an orphan checker keeps its place; checkTitle cuts the checked title", () => {
-  const S = (id: string, x: Partial<Session> = {}) => ({ id, title: id, ...x }) as Session;
-  const a = S("a", { title: "fix it" }),
-    r1 = S("r1", { reviewOf: "a", title: "review r1: fix it" }),
-    b = S("b"),
-    i = S("i", { inspectOf: "b" }),
-    o = S("o", { reviewOf: "gone" }),
-    r2 = S("r2", { reviewOf: "a" });
-  expect(withChecks([r1, b, o, a, i, r2], (x) => x).map((x) => x.id)).toEqual(["b", "i", "o", "a", "r1", "r2"]);
-  expect(checkTitle(r1, a)).toBe("review r1");
-  expect(checkTitle(r1)).toBe("review r1: fix it");
-});
+  const S = (id: string, x: Partial<Session> = {}) => ({ id, title: id, ...x }) as Session
+  const a = S('a', { title: 'fix it' }),
+    r1 = S('r1', { reviewOf: 'a', title: 'review r1: fix it' }),
+    b = S('b'),
+    i = S('i', { inspectOf: 'b' }),
+    o = S('o', { reviewOf: 'gone' }),
+    r2 = S('r2', { reviewOf: 'a' })
+  expect(withChecks([r1, b, o, a, i, r2], (x) => x).map((x) => x.id)).toEqual(['b', 'i', 'o', 'a', 'r1', 'r2'])
+  expect(checkTitle(r1, a)).toBe('review r1')
+  expect(checkTitle(r1)).toBe('review r1: fix it')
+})

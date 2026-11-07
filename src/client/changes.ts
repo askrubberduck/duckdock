@@ -1,126 +1,126 @@
 // The changes view's files, shared by the TUI and the app: workspace.diff's patch cut into files, each with its
 // status, name and dir, +/- and its own patch; a folder tree over them; when the diff on screen is stale.
-import type { DiffStat } from "../protocol.ts";
-import { state } from "./store.ts";
-import type { Client } from "./types.ts";
+import type { DiffStat } from '../protocol.ts'
+import { state } from './store.ts'
+import type { Client } from './types.ts'
 
-export type FileStatus = "A" | "M" | "D" | "R";
+export type FileStatus = 'A' | 'M' | 'D' | 'R'
 export interface ChangedFile {
-  path: string;
-  name: string; // the last part of path
-  dir: string; // the rest, "" at the root
-  status: FileStatus;
-  prev?: string; // a rename's old path
-  added: number;
-  removed: number;
-  patch: string; // this file's part of the patch, from its "diff --git" line
-  hunks: number; // 0: binary, a pure rename, a mode change, or cut
-  revertable?: boolean;
-  cut?: boolean; // too large: hostd sent its header alone
+  path: string
+  name: string // the last part of path
+  dir: string // the rest, "" at the root
+  status: FileStatus
+  prev?: string // a rename's old path
+  added: number
+  removed: number
+  patch: string // this file's part of the patch, from its "diff --git" line
+  hunks: number // 0: binary, a pure rename, a mode change, or cut
+  revertable?: boolean
+  cut?: boolean // too large: hostd sent its header alone
 }
 
 // A changes view's pick (the app's chip, the TUI's [ ]): "" the whole branch, "b:<branch>" it vs that base, "u"
 // what is not committed, "c:<sha>" one commit, "t:<n>" the chat's turn n, "p:<n>" merged PR n's own changes; as
 // workspace.diff params.
 export const diffParams = (pick: string, chat?: string) =>
-  pick.startsWith("b:")
+  pick.startsWith('b:')
     ? { base: pick.slice(2) }
-    : pick === "u"
+    : pick === 'u'
       ? { uncommitted: true as const }
-      : pick.startsWith("c:")
+      : pick.startsWith('c:')
         ? { commit: pick.slice(2) }
-        : pick.startsWith("p:")
+        : pick.startsWith('p:')
           ? { pr: Number(pick.slice(2)) }
-          : pick.startsWith("t:") && chat
+          : pick.startsWith('t:') && chat
             ? { sessionId: chat, turn: Number(pick.slice(2)) }
-            : {};
+            : {}
 
 // hostd takes the patch and the numstat from one git diff, so stat[i] is the patch's file i (its paths unquoted).
 export function changedFiles(patch: string, stat: DiffStat[]): ChangedFile[] {
   return patch
     .split(/^(?=diff --git )/m)
-    .filter((p) => p.startsWith("diff --git "))
+    .filter((p) => p.startsWith('diff --git '))
     .map((p, i) => {
       const s = stat[i],
         at = p.search(/^@@/m),
-        head = at < 0 ? p : p.slice(0, at);
+        head = at < 0 ? p : p.slice(0, at)
       const status: FileStatus = /^new file mode/m.test(head)
-        ? "A"
+        ? 'A'
         : /^deleted file mode/m.test(head)
-          ? "D"
+          ? 'D'
           : /^rename from /m.test(head)
-            ? "R"
-            : "M";
-      const path = s?.path ?? p.match(/^diff --git a\/.+ b\/(.+)$/m)?.[1] ?? "?";
-      const prev = s?.from ?? head.match(/^rename from (.+)$/m)?.[1];
-      const lines = p.split("\n").filter((l) => !/^(\+\+\+|---) /.test(l));
-      const cut = path.lastIndexOf("/");
+            ? 'R'
+            : 'M'
+      const path = s?.path ?? p.match(/^diff --git a\/.+ b\/(.+)$/m)?.[1] ?? '?'
+      const prev = s?.from ?? head.match(/^rename from (.+)$/m)?.[1]
+      const lines = p.split('\n').filter((l) => !/^(\+\+\+|---) /.test(l))
+      const cut = path.lastIndexOf('/')
       return {
         path,
         name: path.slice(cut + 1),
-        dir: cut < 0 ? "" : path.slice(0, cut),
+        dir: cut < 0 ? '' : path.slice(0, cut),
         status,
         ...(prev !== undefined && { prev }),
-        added: s?.added ?? lines.filter((l) => l[0] === "+").length,
-        removed: s?.removed ?? lines.filter((l) => l[0] === "-").length,
+        added: s?.added ?? lines.filter((l) => l[0] === '+').length,
+        removed: s?.removed ?? lines.filter((l) => l[0] === '-').length,
         patch: p,
         hunks: p.match(/^@@/gm)?.length ?? 0,
         ...(s?.revertable && { revertable: true }),
         ...(s?.cut && { cut: true }),
-      };
-    });
+      }
+    })
 }
 
 // The files as a folder tree: a folder's subfolders, then its files, by name; a folder holding only one folder is
 // shown with it as one row ("src/app"). i: the file's index in files; path: the folder's whole path.
 export type TreeRow =
-  | { kind: "dir"; name: string; path: string; depth: number }
-  | { kind: "file"; i: number; depth: number };
+  | { kind: 'dir'; name: string; path: string; depth: number }
+  | { kind: 'file'; i: number; depth: number }
 interface Node {
-  dirs: Map<string, Node>;
-  files: number[];
+  dirs: Map<string, Node>
+  files: number[]
 }
 export function changeTree(files: ChangedFile[]): TreeRow[] {
-  const root: Node = { dirs: new Map(), files: [] };
+  const root: Node = { dirs: new Map(), files: [] }
   files.forEach((f, i) => {
-    let n = root;
-    for (const part of f.dir ? f.dir.split("/") : [])
-      n = n.dirs.get(part) ?? (n.dirs.set(part, { dirs: new Map(), files: [] }), n.dirs.get(part)!);
-    n.files.push(i);
-  });
-  const out: TreeRow[] = [];
+    let n = root
+    for (const part of f.dir ? f.dir.split('/') : [])
+      n = n.dirs.get(part) ?? (n.dirs.set(part, { dirs: new Map(), files: [] }), n.dirs.get(part)!)
+    n.files.push(i)
+  })
+  const out: TreeRow[] = []
   const walk = (n: Node, depth: number, at: string) => {
     for (const [name, d] of [...n.dirs].sort(([a], [b]) => a.localeCompare(b))) {
       let label = name,
-        c = d;
+        c = d
       while (!c.files.length && c.dirs.size === 1) {
-        const [next, cc] = [...c.dirs][0]!;
-        ((label += `/${next}`), (c = cc));
+        const [next, cc] = [...c.dirs][0]!
+        ;((label += `/${next}`), (c = cc))
       }
-      out.push({ kind: "dir", name: label, path: at + label, depth });
-      walk(c, depth + 1, `${at}${label}/`);
+      out.push({ kind: 'dir', name: label, path: at + label, depth })
+      walk(c, depth + 1, `${at}${label}/`)
     }
     for (const i of [...n.files].sort((a, b) => files[a]!.name.localeCompare(files[b]!.name)))
-      out.push({ kind: "file", i, depth });
-  };
-  walk(root, 0, "");
-  return out;
+      out.push({ kind: 'file', i, depth })
+  }
+  walk(root, 0, '')
+  return out
 }
 
 // The files' order on screen: as git lists them, or the tree's.
 export const fileOrder = (files: ChangedFile[], tree: boolean) =>
-  tree ? changeTree(files).flatMap((r) => (r.kind === "file" ? [r.i] : [])) : files.map((_, i) => i);
+  tree ? changeTree(files).flatMap((r) => (r.kind === 'file' ? [r.i] : [])) : files.map((_, i) => i)
 
 // A diff on screen goes stale as the workspace's chats work: any tool result there (an edit, a write, or a command
 // that wrote) calls stale, at most once per wait. Not a turn's end: its edits came as tool results (and the app's tick
 // moves on it already).
 // ponytail: every tool result, not only edits; a read costs one git diff a second at most.
 export function watchEdits(client: Client, host: string, ws: string, stale: () => void, wait = 1000) {
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined
   const off = client.on((u) => {
-    if (u.type !== "event" || u.host !== host || u.event.type !== "tool_result") return;
-    const s = state.hosts.find((h) => h.name === host)?.sessions.find((x) => x.id === u.event.session);
-    if (s?.workspace.id === ws) timer ??= setTimeout(() => ((timer = undefined), stale()), wait);
-  });
-  return () => (off(), clearTimeout(timer));
+    if (u.type !== 'event' || u.host !== host || u.event.type !== 'tool_result') return
+    const s = state.hosts.find((h) => h.name === host)?.sessions.find((x) => x.id === u.event.session)
+    if (s?.workspace.id === ws) timer ??= setTimeout(() => ((timer = undefined), stale()), wait)
+  })
+  return () => (off(), clearTimeout(timer))
 }

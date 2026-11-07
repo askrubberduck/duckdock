@@ -1,57 +1,58 @@
-import { spawn } from "node:child_process";
-import { openSync, readFileSync, statSync } from "node:fs";
-import { connect, type Socket } from "node:net";
-import { join } from "node:path";
-import { duckdockHome, ensureHome } from "./db.ts";
-import { loginPath, withUserBin } from "./proc.ts";
+import { spawn } from 'node:child_process'
+import { openSync, readFileSync, statSync } from 'node:fs'
+import { connect, type Socket } from 'node:net'
+import { join } from 'node:path'
+
+import { duckdockHome, ensureHome } from './db.ts'
+import { loginPath, withUserBin } from './proc.ts'
 
 // Compiled binary: execPath is duckdock itself. From source: bun + src/main.ts (not Bun.main:
 // a script importing this would respawn itself and fork-bomb).
 export const self = () =>
-  Bun.main.includes("$bunfs") ? [process.execPath] : [process.execPath, join(import.meta.dir, "../main.ts")];
+  Bun.main.includes('$bunfs') ? [process.execPath] : [process.execPath, join(import.meta.dir, '../main.ts')]
 
 const tryConnect = (path: string) =>
   new Promise<Socket | null>((res) => {
-    const s = connect(path);
-    s.once("connect", () => res(s));
-    s.on("error", () => res(null)); // stays attached: later errors surface as "close"
-  });
+    const s = connect(path)
+    s.once('connect', () => res(s))
+    s.on('error', () => res(null)) // stays attached: later errors surface as "close"
+  })
 
 // Connects to hostd, starting it detached (own session, log file) when nothing listens.
 export async function connectHostd(): Promise<Socket> {
-  const home = duckdockHome();
-  const path = join(home, "hostd.sock");
-  let s = await tryConnect(path);
-  if (s) return s;
-  ensureHome(home);
-  const logPath = join(home, "hostd.log");
-  const log = openSync(logPath, "a", 0o600);
-  const from = statSync(logPath).size;
-  const [cmd, ...args] = self();
+  const home = duckdockHome()
+  const path = join(home, 'hostd.sock')
+  let s = await tryConnect(path)
+  if (s) return s
+  ensureHome(home)
+  const logPath = join(home, 'hostd.log')
+  const log = openSync(logPath, 'a', 0o600)
+  const from = statSync(logPath).size
+  const [cmd, ...args] = self()
   // Bun resolves executables (Bun.which, spawn without env) against the PATH a process started with, not later
   // changes to process.env, so hostd starts with the login shell's PATH rather than fixing its own.
-  const env = { ...process.env, PATH: withUserBin(await loginPath()) };
-  spawn(cmd!, [...args, "hostd"], { detached: true, stdio: ["ignore", log, log], env }).unref();
+  const env = { ...process.env, PATH: withUserBin(await loginPath()) }
+  spawn(cmd!, [...args, 'hostd'], { detached: true, stdio: ['ignore', log, log], env }).unref()
   for (let i = 0; i < 50; i++) {
-    await Bun.sleep(100);
-    if ((s = await tryConnect(path))) return s;
+    await Bun.sleep(100)
+    if ((s = await tryConnect(path))) return s
   }
   // What this start wrote: its error line (a throw's stack ends in "at …" lines), else its last line.
   const lines = readFileSync(logPath)
     .subarray(from)
     .toString()
-    .split("\n")
+    .split('\n')
     .map((l) => l.trim())
-    .filter(Boolean);
-  const why = lines.findLast((l) => /error/i.test(l)) ?? lines.at(-1);
-  throw new Error(`hostd did not start; see ${logPath}${why ? `: ${why.slice(0, 200)}` : ""}`);
+    .filter(Boolean)
+  const why = lines.findLast((l) => /error/i.test(l)) ?? lines.at(-1)
+  throw new Error(`hostd did not start; see ${logPath}${why ? `: ${why.slice(0, 200)}` : ''}`)
 }
 
 // `duckdock hostd --bridge`: stdio <-> hostd socket, byte for byte.
 export async function bridge() {
-  const s = await connectHostd();
-  process.stdin.pipe(s);
-  s.pipe(process.stdout);
-  s.on("close", () => process.exit(0));
-  process.stdin.on("end", () => s.end());
+  const s = await connectHostd()
+  process.stdin.pipe(s)
+  s.pipe(process.stdout)
+  s.on('close', () => process.exit(0))
+  process.stdin.on('end', () => s.end())
 }

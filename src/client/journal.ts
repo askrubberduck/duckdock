@@ -1,46 +1,46 @@
 // Shared client state ops (state.ts applies them) and a TUI's journal of them. No node or DOM here: the app sends
 // them too.
-import { place, placeOf, rekey, type Place, type Shelf, type UserGroup } from "./sidebar.ts";
-import type { Snapshot } from "./state.ts";
+import { place, placeOf, rekey, type Place, type Shelf, type UserGroup } from './sidebar.ts'
+import type { Snapshot } from './state.ts'
 
 export type Op =
-  | { t: "seen"; key: string; seq: number } // max
-  | { t: "draft"; key: string; text: string; base: number } // base: the rev the text was typed over; "" deletes
-  | { t: "place"; key: string; where: Place; at?: number } // at: its index there (Undo); absent: the end
-  | { t: "rekey"; from: string; to: string } // a workspace moved to another host
-  | { t: "group.create"; id: string; name: string; color: number; collapsed?: boolean; at?: number }
-  | { t: "group.edit"; id: string; name?: string; color?: number; collapsed?: boolean }
-  | { t: "group.delete"; id: string }
-  | { t: "lost.dismiss"; id: number }
-  | { t: "chat.order"; ws: string; keys: string[] } // the workspace's whole tab order; [] drops it
-  | { t: "chat.pin"; key: string; on: boolean };
+  | { t: 'seen'; key: string; seq: number } // max
+  | { t: 'draft'; key: string; text: string; base: number } // base: the rev the text was typed over; "" deletes
+  | { t: 'place'; key: string; where: Place; at?: number } // at: its index there (Undo); absent: the end
+  | { t: 'rekey'; from: string; to: string } // a workspace moved to another host
+  | { t: 'group.create'; id: string; name: string; color: number; collapsed?: boolean; at?: number }
+  | { t: 'group.edit'; id: string; name?: string; color?: number; collapsed?: boolean }
+  | { t: 'group.delete'; id: string }
+  | { t: 'lost.dismiss'; id: number }
+  | { t: 'chat.order'; ws: string; keys: string[] } // the workspace's whole tab order; [] drops it
+  | { t: 'chat.pin'; key: string; on: boolean }
 // ops[i] has seq from + i.
 export interface Batch {
-  client: string;
-  from: number;
-  ops: Op[];
+  client: string
+  from: number
+  ops: Op[]
 }
 // The pending ops have seqs next - ops.length … next - 1. One journal is one writer: never shared, never restarted.
 export interface Journal {
-  id: string;
-  next: number;
-  ops: Op[];
+  id: string
+  next: number
+  ops: Op[]
 }
 
 export const newId = () =>
-  [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('')
 
 // serve's limits on one batch: its op count (validOps) and, at 3 bytes per UTF-16 unit at most, well under its
 // websocket's 32 MB payload (a first op over it still goes alone: a text is at most 1 MB, ~6 MB escaped).
 const MAX_OPS = 10_000,
-  MAX_BYTES = 16 << 20;
-export const MAX_TEXT = 1 << 20;
+  MAX_BYTES = 16 << 20
+export const MAX_TEXT = 1 << 20
 // How many of ops, from the first, go in one request: at most MAX_OPS and MAX_BYTES (a first one over it alone).
 export function fits(ops: Op[]) {
-  let n = 0;
+  let n = 0
   for (let bytes = 0; n < ops.length && n < MAX_OPS; n++)
-    if ((bytes += 3 * JSON.stringify(ops[n]).length) > MAX_BYTES && n) break;
-  return n;
+    if ((bytes += 3 * JSON.stringify(ops[n]).length) > MAX_BYTES && n) break
+  return n
 }
 
 // Ordered pending ops, one batch in flight, at most MAX_OPS and MAX_BYTES; ack(hi) drops what the store has (seq <= hi)
@@ -48,90 +48,90 @@ export function fits(ops: Op[]) {
 // key's one not sent yet: unsent typing is one op per key.
 export function journal(j: Journal = { id: newId(), next: 1, ops: [] }) {
   let flying = false,
-    sent = j.next - 1; // a restored journal's ops may have been sent
-  const first = () => j.next - j.ops.length;
+    sent = j.next - 1 // a restored journal's ops may have been sent
+  const first = () => j.next - j.ops.length
   return {
     j,
     push(op: Op) {
-      if (op.t === "draft") {
-        const same = j.ops.find((o, i): o is typeof op => o.t === "draft" && o.key === op.key && first() + i > sent);
-        if (same) return void (same.text = op.text);
+      if (op.t === 'draft') {
+        const same = j.ops.find((o, i): o is typeof op => o.t === 'draft' && o.key === op.key && first() + i > sent)
+        if (same) return void (same.text = op.text)
       }
-      (j.ops.push(op), j.next++);
+      ;(j.ops.push(op), j.next++)
     },
     take(): Batch | undefined {
-      if (flying || !j.ops.length) return;
-      const n = fits(j.ops);
-      ((flying = true), (sent = Math.max(sent, first() + n - 1)));
-      return { client: j.id, from: first(), ops: j.ops.slice(0, n) };
+      if (flying || !j.ops.length) return
+      const n = fits(j.ops)
+      ;((flying = true), (sent = Math.max(sent, first() + n - 1)))
+      return { client: j.id, from: first(), ops: j.ops.slice(0, n) }
     },
     ack(hi: number) {
-      flying = false;
-      return j.ops.splice(0, Math.max(0, hi - first() + 1));
+      flying = false
+      return j.ops.splice(0, Math.max(0, hi - first() + 1))
     },
     fail() {
-      flying = false;
+      flying = false
     },
-    pending: (key: string) => j.ops.some((op) => op.t === "draft" && op.key === key),
-  };
+    pending: (key: string) => j.ops.some((op) => op.t === 'draft' && op.key === key),
+  }
 }
 
 // serve's boundary: an op the store can apply as is. Keys are "host/id" (or "new:host/id"); texts at most 1 MB.
-const str = (v: unknown, max = 512): v is string => typeof v === "string" && v.length > 0 && v.length <= max;
-const int = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0;
-const text = (v: unknown) => typeof v === "string" && v.length <= MAX_TEXT;
-const opt = (v: unknown, ok: (v: unknown) => boolean) => v === undefined || ok(v);
-const bool = (v: unknown) => typeof v === "boolean";
-const name = (v: unknown) => typeof v === "string" && v.length <= 200;
-const keys = (v: unknown) => Array.isArray(v) && v.every((k) => str(k));
+const str = (v: unknown, max = 512): v is string => typeof v === 'string' && v.length > 0 && v.length <= max
+const int = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0
+const text = (v: unknown) => typeof v === 'string' && v.length <= MAX_TEXT
+const opt = (v: unknown, ok: (v: unknown) => boolean) => v === undefined || ok(v)
+const bool = (v: unknown) => typeof v === 'boolean'
+const name = (v: unknown) => typeof v === 'string' && v.length <= 200
+const keys = (v: unknown) => Array.isArray(v) && v.every((k) => str(k))
 const validGroup = (g: any): g is UserGroup =>
-  !!g && str(g.id, 64) && name(g.name) && int(g.color) && keys(g.members) && opt(g.collapsed, bool);
+  !!g && str(g.id, 64) && name(g.name) && int(g.color) && keys(g.members) && opt(g.collapsed, bool)
 export function validOp(o: any): o is Op {
   switch (o?.t) {
-    case "seen":
-      return str(o.key) && int(o.seq);
-    case "draft":
-      return str(o.key) && text(o.text) && int(o.base);
-    case "place":
-      return str(o.key) && (o.where === null || str(o.where, 64)) && opt(o.at, int);
-    case "rekey":
-      return str(o.from) && str(o.to);
-    case "group.create":
-      return validGroup({ ...o, members: [] }) && opt(o.at, int);
-    case "group.edit":
-      return str(o.id, 64) && opt(o.name, name) && opt(o.color, int) && opt(o.collapsed, bool);
-    case "group.delete":
-      return str(o.id, 64);
-    case "lost.dismiss":
-      return int(o.id);
-    case "chat.order":
-      return str(o.ws) && keys(o.keys) && o.keys.length <= 500; // one workspace's tabs; delta resends the whole shelf
-    case "chat.pin":
-      return str(o.key) && bool(o.on);
+    case 'seen':
+      return str(o.key) && int(o.seq)
+    case 'draft':
+      return str(o.key) && text(o.text) && int(o.base)
+    case 'place':
+      return str(o.key) && (o.where === null || str(o.where, 64)) && opt(o.at, int)
+    case 'rekey':
+      return str(o.from) && str(o.to)
+    case 'group.create':
+      return validGroup({ ...o, members: [] }) && opt(o.at, int)
+    case 'group.edit':
+      return str(o.id, 64) && opt(o.name, name) && opt(o.color, int) && opt(o.collapsed, bool)
+    case 'group.delete':
+      return str(o.id, 64)
+    case 'lost.dismiss':
+      return int(o.id)
+    case 'chat.order':
+      return str(o.ws) && keys(o.keys) && o.keys.length <= 500 // one workspace's tabs; delta resends the whole shelf
+    case 'chat.pin':
+      return str(o.key) && bool(o.on)
   }
-  return false;
+  return false
 }
 export const validOps = (by: unknown, ops: unknown): ops is Op[] =>
-  typeof by === "string" &&
-  /^[0-9a-f]{32}$/.test(by) &&
-  Array.isArray(ops) &&
-  ops.length <= MAX_OPS &&
-  ops.every(validOp);
+  typeof by === 'string'
+  && /^[0-9a-f]{32}$/.test(by)
+  && Array.isArray(ops)
+  && ops.length <= MAX_OPS
+  && ops.every(validOp)
 
 // The shelf as the store leaves it after op (state.ts's rules), for what a client shows before the store has it.
 export function applyShelf(s: Shelf, op: Op): Shelf {
   switch (op.t) {
-    case "place": {
-      const to = op.where && op.where !== "pin" && !s.groups.some((g) => g.id === op.where) ? null : op.where;
-      return placeOf(s, op.key) === to ? s : place(s, op.key, to, op.at);
+    case 'place': {
+      const to = op.where && op.where !== 'pin' && !s.groups.some((g) => g.id === op.where) ? null : op.where
+      return placeOf(s, op.key) === to ? s : place(s, op.key, to, op.at)
     }
-    case "rekey":
-      if (op.from === op.to || placeOf(s, op.from) === null) return s;
-      return placeOf(s, op.to) !== null ? place(s, op.from, null) : rekey(s, op.from, op.to);
-    case "group.create": {
-      const was = s.groups.find((g) => g.id === op.id);
-      if (was && op.at === undefined) return s;
-      const rest = s.groups.filter((g) => g.id !== op.id);
+    case 'rekey':
+      if (op.from === op.to || placeOf(s, op.from) === null) return s
+      return placeOf(s, op.to) !== null ? place(s, op.from, null) : rekey(s, op.from, op.to)
+    case 'group.create': {
+      const was = s.groups.find((g) => g.id === op.id)
+      if (was && op.at === undefined) return s
+      const rest = s.groups.filter((g) => g.id !== op.id)
       return {
         ...s,
         groups: rest.toSpliced(op.at ?? rest.length, 0, {
@@ -141,56 +141,56 @@ export function applyShelf(s: Shelf, op: Op): Shelf {
           members: was?.members ?? [],
           ...(op.collapsed && { collapsed: true }),
         }),
-      };
+      }
     }
-    case "group.edit": {
-      const { t: _, id, ...p } = op;
-      return { ...s, groups: s.groups.map((g) => (g.id === id ? { ...g, ...p } : g)) };
+    case 'group.edit': {
+      const { t: _, id, ...p } = op
+      return { ...s, groups: s.groups.map((g) => (g.id === id ? { ...g, ...p } : g)) }
     }
-    case "group.delete":
-      return { ...s, groups: s.groups.filter((g) => g.id !== op.id) };
-    case "chat.order": {
-      const { [op.ws]: _, ...rest } = s.chatOrder;
-      return { ...s, chatOrder: op.keys.length ? { ...rest, [op.ws]: op.keys } : rest };
+    case 'group.delete':
+      return { ...s, groups: s.groups.filter((g) => g.id !== op.id) }
+    case 'chat.order': {
+      const { [op.ws]: _, ...rest } = s.chatOrder
+      return { ...s, chatOrder: op.keys.length ? { ...rest, [op.ws]: op.keys } : rest }
     }
-    case "chat.pin":
+    case 'chat.pin':
       return s.chatPins.includes(op.key) === op.on
         ? s
-        : { ...s, chatPins: op.on ? [...s.chatPins, op.key] : s.chatPins.filter((k) => k !== op.key) };
+        : { ...s, chatPins: op.on ? [...s.chatPins, op.key] : s.chatPins.filter((k) => k !== op.key) }
   }
-  return s;
+  return s
 }
 
 // serve → app: state: 1 first on every connection (the advert), then the snapshot once, then deltas against what was
 // sent on that socket. drafts: null for one gone.
 export interface Delta {
-  seen?: Record<string, number>;
-  drafts?: Record<string, { text: string; rev: number } | null>;
-  lost?: Snapshot["lost"];
-  shelf?: Shelf;
+  seen?: Record<string, number>
+  drafts?: Record<string, { text: string; rev: number } | null>
+  lost?: Snapshot['lost']
+  shelf?: Shelf
 }
 export interface StateMsg {
-  type: "state";
-  state: 1;
-  dbId: string;
-  snapshot?: Snapshot;
-  delta?: Delta;
+  type: 'state'
+  state: 1
+  dbId: string
+  snapshot?: Snapshot
+  delta?: Delta
 }
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 export function delta(a: Snapshot, b: Snapshot): Delta | undefined {
   const d: Delta = {},
     seen = Object.entries(b.seen).filter(([k, n]) => a.seen[k] !== n),
-    drafts: Delta["drafts"] = {};
-  for (const [k, x] of Object.entries(b.drafts)) if (a.drafts[k]?.rev !== x.rev) drafts[k] = x;
-  for (const k of Object.keys(a.drafts)) if (!(k in b.drafts)) drafts[k] = null;
-  if (seen.length) d.seen = Object.fromEntries(seen);
-  if (Object.keys(drafts).length) d.drafts = drafts;
-  if (!same(a.lost, b.lost)) d.lost = b.lost;
-  if (!same(a.shelf, b.shelf)) d.shelf = b.shelf;
-  return Object.keys(d).length ? d : undefined;
+    drafts: Delta['drafts'] = {}
+  for (const [k, x] of Object.entries(b.drafts)) if (a.drafts[k]?.rev !== x.rev) drafts[k] = x
+  for (const k of Object.keys(a.drafts)) if (!(k in b.drafts)) drafts[k] = null
+  if (seen.length) d.seen = Object.fromEntries(seen)
+  if (Object.keys(drafts).length) d.drafts = drafts
+  if (!same(a.lost, b.lost)) d.lost = b.lost
+  if (!same(a.shelf, b.shelf)) d.shelf = b.shelf
+  return Object.keys(d).length ? d : undefined
 }
 export function applyDelta(s: Snapshot, d: Delta): Snapshot {
-  const drafts = { ...s.drafts };
-  for (const [k, x] of Object.entries(d.drafts ?? {})) x ? (drafts[k] = x) : delete drafts[k];
-  return { ...s, seen: { ...s.seen, ...d.seen }, drafts, lost: d.lost ?? s.lost, shelf: d.shelf ?? s.shelf };
+  const drafts = { ...s.drafts }
+  for (const [k, x] of Object.entries(d.drafts ?? {})) x ? (drafts[k] = x) : delete drafts[k]
+  return { ...s, seen: { ...s.seen, ...d.seen }, drafts, lost: d.lost ?? s.lost, shelf: d.shelf ?? s.shelf }
 }

@@ -1,68 +1,69 @@
-import { expect, test } from "bun:test";
-import { type Att, attsDrop, attsPut, lru, readImages, shared } from "./attach.tsx";
+import { expect, test } from 'bun:test'
 
-test("pending attachments are per chat: adding, removing and sending in one leaves the others alone", () => {
-  const img = (name: string): Att => ({ mime: "image/png", data: "", name, bytes: 1, url: "" });
-  let m = attsPut(new Map(), "h/a", [img("1"), img("2")]);
-  m = attsPut(m, "h/b", [img("3")]);
-  m = attsPut(m, "h/a", [img("4"), img("5"), img("6")]); // capped at MAX_IMAGES
-  expect(m.get("h/a")!.map((x) => x.name)).toEqual(["1", "2", "4", "5"]);
-  m = attsDrop(m, "h/a", 0);
-  expect(m.get("h/a")!.map((x) => x.name)).toEqual(["2", "4", "5"]);
-  m = attsDrop(m, "h/a"); // sent
-  expect(m.has("h/a")).toBe(false);
-  expect(m.get("h/b")!.map((x) => x.name)).toEqual(["3"]);
-});
+import { type Att, attsDrop, attsPut, lru, readImages, shared } from './attach.tsx'
 
-test("image cache: the newest 20 stay, a read refreshes one, the evicted are handed back to revoke", () => {
-  const gone: number[] = [];
-  const c = lru<number>(2, (v) => gone.push(v));
-  c.set("a", 1);
-  c.set("b", 2);
-  c.get("a"); // a is now newer than b
-  c.set("c", 3);
-  expect(gone).toEqual([2]);
-  expect([c.get("a"), c.get("b"), c.get("c")]).toEqual([1, undefined, 3]);
-});
+test('pending attachments are per chat: adding, removing and sending in one leaves the others alone', () => {
+  const img = (name: string): Att => ({ mime: 'image/png', data: '', name, bytes: 1, url: '' })
+  let m = attsPut(new Map(), 'h/a', [img('1'), img('2')])
+  m = attsPut(m, 'h/b', [img('3')])
+  m = attsPut(m, 'h/a', [img('4'), img('5'), img('6')]) // capped at MAX_IMAGES
+  expect(m.get('h/a')!.map((x) => x.name)).toEqual(['1', '2', '4', '5'])
+  m = attsDrop(m, 'h/a', 0)
+  expect(m.get('h/a')!.map((x) => x.name)).toEqual(['2', '4', '5'])
+  m = attsDrop(m, 'h/a') // sent
+  expect(m.has('h/a')).toBe(false)
+  expect(m.get('h/b')!.map((x) => x.name)).toEqual(['3'])
+})
 
-test("a shared image pushed out of the cache is freed only once nobody shows it", () => {
-  const freed: string[] = [];
-  const c = shared<string>(1, (v) => freed.push(v));
-  const a = c.use("a", () => "A");
-  const a2 = c.use("a", () => "A?"); // made once
-  expect(a2.v).toBe("A");
-  const b = c.use("b", () => "B"); // a pushed out, still shown twice
-  expect(freed).toEqual([]);
-  a.release();
-  a.release(); // once per use
-  expect(freed).toEqual([]);
-  a2.release();
-  expect(freed).toEqual(["A"]);
-  c.use("c", () => "C"); // b pushed out, still shown
-  expect(freed).toEqual(["A"]);
-  b.release();
-  expect(freed).toEqual(["A", "B"]);
-});
+test('image cache: the newest 20 stay, a read refreshes one, the evicted are handed back to revoke', () => {
+  const gone: number[] = []
+  const c = lru<number>(2, (v) => gone.push(v))
+  c.set('a', 1)
+  c.set('b', 2)
+  c.get('a') // a is now newer than b
+  c.set('c', 3)
+  expect(gone).toEqual([2])
+  expect([c.get('a'), c.get('b'), c.get('c')]).toEqual([1, undefined, 3])
+})
+
+test('a shared image pushed out of the cache is freed only once nobody shows it', () => {
+  const freed: string[] = []
+  const c = shared<string>(1, (v) => freed.push(v))
+  const a = c.use('a', () => 'A')
+  const a2 = c.use('a', () => 'A?') // made once
+  expect(a2.v).toBe('A')
+  const b = c.use('b', () => 'B') // a pushed out, still shown twice
+  expect(freed).toEqual([])
+  a.release()
+  a.release() // once per use
+  expect(freed).toEqual([])
+  a2.release()
+  expect(freed).toEqual(['A'])
+  c.use('c', () => 'C') // b pushed out, still shown
+  expect(freed).toEqual(['A'])
+  b.release()
+  expect(freed).toEqual(['A', 'B'])
+})
 
 test("several picked images all arrive though the input's reset empties its FileList at once (WebKit)", async () => {
-  const live = [1, 2, 3].map((n) => new File([new Uint8Array([n])], `${n}.jpg`, { type: "image/jpeg" }));
-  const read = readImages(live, 4);
-  live.length = 0; // AddMenu: e.target.value = "" right after add(), before the first file is read
-  const { out, why } = await read;
+  const live = [1, 2, 3].map((n) => new File([new Uint8Array([n])], `${n}.jpg`, { type: 'image/jpeg' }))
+  const read = readImages(live, 4)
+  live.length = 0 // AddMenu: e.target.value = "" right after add(), before the first file is read
+  const { out, why } = await read
   expect([out.map((a) => [a.name, a.data, a.url]), why]).toEqual([
     [
-      ["1.jpg", "AQ==", "data:image/jpeg;base64,AQ=="],
-      ["2.jpg", "Ag==", "data:image/jpeg;base64,Ag=="],
-      ["3.jpg", "Aw==", "data:image/jpeg;base64,Aw=="],
+      ['1.jpg', 'AQ==', 'data:image/jpeg;base64,AQ=='],
+      ['2.jpg', 'Ag==', 'data:image/jpeg;base64,Ag=='],
+      ['3.jpg', 'Aw==', 'data:image/jpeg;base64,Aw=='],
     ],
-    "",
-  ]);
+    '',
+  ])
   expect(
     (
       await readImages(
-        [...Array(3)].map((_, i) => new File(["x"], `${i}.png`, { type: "image/png" })),
+        [...Array(3)].map((_, i) => new File(['x'], `${i}.png`, { type: 'image/png' })),
         2,
       )
     ).out.length,
-  ).toBe(2); // room left in the chat
-});
+  ).toBe(2) // room left in the chat
+})

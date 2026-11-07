@@ -9,5 +9,5 @@ export type FsReadFileResponse = {
   /**
    * File contents encoded as base64.
    */
-  dataBase64: string;
-};
+  dataBase64: string
+}

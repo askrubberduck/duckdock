@@ -1,5 +1,7 @@
-import { isAbsolute } from "node:path";
-import { z } from "zod";
+import { isAbsolute } from 'node:path'
+
+import { z } from 'zod'
+
 import {
   AGENTS,
   DECIDE_QUESTIONS,
@@ -15,94 +17,94 @@ import {
   WATCH_MODEL,
   type AgentKind,
   type Style,
-} from "./protocol.ts";
+} from './protocol.ts'
 
-const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
-export const BRANCH_PREFIX = /^(?!-)[A-Za-z0-9._/-]{0,100}$/;
-export const BRANCH_PREFIX_RULE = "letters, digits, . _ / - (not leading -)";
-const ROLE_NAME = /^[a-z][a-z0-9-]{0,39}$/;
+const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/
+export const BRANCH_PREFIX = /^(?!-)[A-Za-z0-9._/-]{0,100}$/
+export const BRANCH_PREFIX_RULE = 'letters, digits, . _ / - (not leading -)'
+const ROLE_NAME = /^[a-z][a-z0-9-]{0,39}$/
 
 // A message is "<at> must be <what>"; one starting with :, . or a space follows <at>; at the root with no <at>, it is
 // itself; UNKNOWN is "unknown setting <at>".
-const UNKNOWN = "unknown setting";
-const TABLE = { error: "a table" };
+const UNKNOWN = 'unknown setting'
+const TABLE = { error: 'a table' }
 // unset: what a required key's absence says.
 export const rule = <T>(what: string, ok: (v: unknown) => boolean, unset = what) =>
-  z.custom<T>(ok, { error: (i) => (i.input === undefined ? unset : what) });
+  z.custom<T>(ok, { error: (i) => (i.input === undefined ? unset : what) })
 // A rule on a zod type: z.toJSONSchema (mcp.ts's tool inputs) shows the type, a custom one has none. base fails with what too.
 export const typed = <S extends z.ZodType>(
   base: (e: { error: string }) => S,
   what: string,
   ok: (v: z.output<S>) => boolean = () => true,
-) => base({ error: what }).refine(ok, { error: what });
-const table = <S extends z.ZodRawShape>(s: S) => z.strictObject(s, TABLE).partial();
+) => base({ error: what }).refine(ok, { error: what })
+const table = <S extends z.ZodRawShape>(s: S) => z.strictObject(s, TABLE).partial()
 export const isObj = (v: unknown): v is Record<PropertyKey, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
-export const isStr = (v: unknown): v is string => typeof v === "string";
-export const isNum = (v: unknown): v is number => typeof v === "number";
+  typeof v === 'object' && v !== null && !Array.isArray(v)
+export const isStr = (v: unknown): v is string => typeof v === 'string'
+export const isNum = (v: unknown): v is number => typeof v === 'number'
 const quoted = (xs: readonly string[]) =>
   xs
     .map((x) => `"${x}"`)
-    .join(", ")
-    .replace(/, ([^,]*)$/, " or $1");
+    .join(', ')
+    .replace(/, ([^,]*)$/, ' or $1')
 export const oneOf = <const T extends readonly string[]>(xs: T, unset?: string) =>
-  rule<T[number]>(quoted(xs), (v) => (xs as readonly unknown[]).includes(v), unset);
+  rule<T[number]>(quoted(xs), (v) => (xs as readonly unknown[]).includes(v), unset)
 const among = <const T extends readonly string[]>(xs: T, unset?: string) =>
   rule<T[number][]>(
-    `a list of ${xs.map((x) => `"${x}"`).join(", ")}`,
+    `a list of ${xs.map((x) => `"${x}"`).join(', ')}`,
     (l) => Array.isArray(l) && !!l.length && l.every((x) => xs.includes(x)),
     unset,
-  );
+  )
 
-export const str = z.string({ error: "a string" });
-export const bool = z.boolean({ error: "true or false" });
-const minutes = rule<number>("a number of minutes over 0", (v) => isNum(v) && v > 0);
+export const str = z.string({ error: 'a string' })
+export const bool = z.boolean({ error: 'true or false' })
+const minutes = rule<number>('a number of minutes over 0', (v) => isNum(v) && v > 0)
 // A limit of 0 lets nothing run: refused, as a typo rather than a way to stop the line (factory.halt is).
-const limitUsd = rule<number>("a number over 0", (v) => isNum(v) && v > 0);
-export const whole = (v: unknown): v is number => isNum(v) && Number.isInteger(v);
-const turns = rule<number>("a whole number, 1 or more", (v) => whole(v) && v >= 1);
-const count = rule<number>("a whole number, 0 or more", (v) => whole(v) && v >= 0);
-const fraction = rule<number>("a number over 0.5, at most 1", (v) => isNum(v) && v > 0.5 && v <= 1);
+const limitUsd = rule<number>('a number over 0', (v) => isNum(v) && v > 0)
+export const whole = (v: unknown): v is number => isNum(v) && Number.isInteger(v)
+const turns = rule<number>('a whole number, 1 or more', (v) => whole(v) && v >= 1)
+const count = rule<number>('a whole number, 0 or more', (v) => whole(v) && v >= 0)
+const fraction = rule<number>('a number over 0.5, at most 1', (v) => isNum(v) && v > 0.5 && v <= 1)
 export const intRange = (lo: number, hi: number) =>
-  rule<number>(`a whole number from ${lo} to ${hi}`, (v) => whole(v) && v >= lo && v <= hi);
+  rule<number>(`a whole number from ${lo} to ${hi}`, (v) => whole(v) && v >= lo && v <= hi)
 // One setting: the project file drops it whole.
-export const env = rule<Record<string, string>>("a table of strings", isObj).superRefine((e, ctx) => {
-  const [k] = Object.entries(e).find(([k, x]) => !ENV_NAME.test(k) || !isStr(x)) ?? [];
+export const env = rule<Record<string, string>>('a table of strings', isObj).superRefine((e, ctx) => {
+  const [k] = Object.entries(e).find(([k, x]) => !ENV_NAME.test(k) || !isStr(x)) ?? []
   if (k !== undefined)
     ctx.addIssue({
-      code: "custom",
-      message: `.${k} must be ${ENV_NAME.test(k) ? "a string" : "named like an environment variable"}`,
-    });
-});
-const globs = z.array(str, { error: "a list of globs" });
-const agentKind = rule<AgentKind>(AGENTS.join(", "), (v) => AGENTS.includes(v as AgentKind));
-const style = rule<Style>(STYLES.join(", "), (v) => STYLES.includes(v as Style));
-const branchPrefix = rule<string>(BRANCH_PREFIX_RULE, (v) => isStr(v) && BRANCH_PREFIX.test(v));
-const decisionModel = z.custom<string>((v) => isStr(v) && (v === "off" || WATCH_MODEL.test(v)), {
+      code: 'custom',
+      message: `.${k} must be ${ENV_NAME.test(k) ? 'a string' : 'named like an environment variable'}`,
+    })
+})
+const globs = z.array(str, { error: 'a list of globs' })
+const agentKind = rule<AgentKind>(AGENTS.join(', '), (v) => AGENTS.includes(v as AgentKind))
+const style = rule<Style>(STYLES.join(', '), (v) => STYLES.includes(v as Style))
+const branchPrefix = rule<string>(BRANCH_PREFIX_RULE, (v) => isStr(v) && BRANCH_PREFIX.test(v))
+const decisionModel = z.custom<string>((v) => isStr(v) && (v === 'off' || WATCH_MODEL.test(v)), {
   error: (i) =>
-    `"claude:<model>", "typesafe", "typesafe:<model>" or "off"${String(i.input).startsWith("codex:") ? " (not codex: codex exec is an agent with shell and file tools)" : ""}`,
-});
+    `"claude:<model>", "typesafe", "typesafe:<model>" or "off"${String(i.input).startsWith('codex:') ? ' (not codex: codex exec is an agent with shell and file tools)' : ''}`,
+})
 export const upTo = (hi: number) =>
-  rule<string>(`a string of at most ${hi} characters`, (v) => isStr(v) && v.length <= hi);
+  rule<string>(`a string of at most ${hi} characters`, (v) => isStr(v) && v.length <= hi)
 const filled = (hi: number, unset?: string) =>
-  rule<string>(`a string of 1 to ${hi} characters`, (v) => isStr(v) && !!v.trim() && v.length <= hi, unset);
+  rule<string>(`a string of 1 to ${hi} characters`, (v) => isStr(v) && !!v.trim() && v.length <= hi, unset)
 
 const agentSettings = table({
   binary: str, // executable path; default: PATH lookup
   model: str,
   effort: str, // claude, antigravity: low|medium|high|xhigh|max; codex: model_reasoning_effort; opencode: variant
-  defaultPermission: oneOf(["bypass", "ask"]), // when session.create omits permission
+  defaultPermission: oneOf(['bypass', 'ask']), // when session.create omits permission
   env,
-});
-export type AgentSettings = z.infer<typeof agentSettings>;
+})
+export type AgentSettings = z.infer<typeof agentSettings>
 
 const factoryAuto = z.strictObject(
-  { from: oneOf(["agent", "chat", "tracker"]), maxUsd: limitUsd.optional(), maxTurns: turns.optional() },
+  { from: oneOf(['agent', 'chat', 'tracker']), maxUsd: limitUsd.optional(), maxTurns: turns.optional() },
   TABLE,
-);
+)
 const factoryProduct = z.strictObject(
   {
-    role: rule<string>("a role's name", (v) => isStr(v) && ROLE_NAME.test(v), "set"),
+    role: rule<string>("a role's name", (v) => isStr(v) && ROLE_NAME.test(v), 'set'),
     goal: upTo(MAX_ROLE_BRIEF).optional(),
     gate: bool.optional(),
     disputes: bool.optional(),
@@ -110,7 +112,7 @@ const factoryProduct = z.strictObject(
     revise: table({ maxItems: turns, maxUsd: limitUsd }).optional(),
   },
   TABLE,
-);
+)
 // kinds: the owner's kinds of work, by name (FACTORY_KIND), and additions to the built-in ones (FACTORY_KINDS, their done
 // fixed): done says what ends it, commits (a PR) or a document; instruction follows the builder's standard one,
 // criteria the task's own for the inspector (before the kind's two fixed ones); agent, model: the kind's builder,
@@ -118,18 +120,18 @@ const factoryProduct = z.strictObject(
 // route: the model router (factory.route); auto: a new task of a kind without agent or model of its own gets the
 // router's best model (a run on a project's model till one has minN finished runs).
 const factoryKindSettings = table({
-  done: oneOf(["commits", "document"]),
+  done: oneOf(['commits', 'document']),
   instruction: filled(MAX_KIND_INSTRUCTION),
   criteria: rule<string[]>(
     `a list of up to ${MAX_KIND_CRITERIA} criteria, each 1 to ${MAX_KIND_CRITERION} characters`,
     (c) =>
-      Array.isArray(c) &&
-      c.length <= MAX_KIND_CRITERIA &&
-      c.every((y) => isStr(y) && !!y.trim() && y.length <= MAX_KIND_CRITERION),
+      Array.isArray(c)
+      && c.length <= MAX_KIND_CRITERIA
+      && c.every((y) => isStr(y) && !!y.trim() && y.length <= MAX_KIND_CRITERION),
   ),
   agent: agentKind,
   model: str,
-});
+})
 // merge: hostd merges a pr item by itself once all its facts hold (M1–M9, factory.ts mergeWait), checked each PR poll, the first one
 // missing on its ticket's status ("Merge: waits for M3 (...)"); then gh pr ready and gh pr merge --squash
 // --match-head-commit <sha> (--admin with admin). signoff: "protected" (default; the human's accept only where a
@@ -140,26 +142,26 @@ const factoryKindSettings = table({
 // (a shell command, once a candidate); the version tag that contains the candidate goes to each included ticket.
 // No recipe: the facts and "ready" alone. signoff: the human's factory.release_signoff on the candidate's sha too.
 // Each included ticket's status says "Release: waits for R<n> (...)". Unset: nothing releases by itself.
-const factoryMerge = table({ signoff: oneOf(["protected", "always"]), admin: bool });
-const factoryRelease = table({ test: str, recipe: str, signoff: bool });
+const factoryMerge = table({ signoff: oneOf(['protected', 'always']), admin: bool })
+const factoryRelease = table({ test: str, recipe: str, signoff: bool })
 // [[factory.writes]]: the owner's rule for a line chat's write to pass without the gate. ops: which (move never: a
 // move, a close, is always the human's); parts: an edit's, all of its changed parts among them (unset: any); on: own
 // (the item's ticket and its subtasks; a create's tickets under it), any. The first that matches decides; none: the gate.
 const factoryWriteRule = z.strictObject(
   {
-    ops: among(["edit", "comment", "link", "create"], "set"),
+    ops: among(['edit', 'comment', 'link', 'create'], 'set'),
     parts: among(FACTORY_WRITE_PARTS).optional(),
-    on: oneOf(["own", "any"], "set"),
+    on: oneOf(['own', 'any'], 'set'),
   },
   TABLE,
-);
+)
 // human; role:<name>: that role's read-only chat accepts or rejects (factory_accept_verdict); role+report:<name>: as
 // role:, and what it accepted waits in Needs you till the human has seen it (factory.accept seen).
-export type FactoryAcceptor = "human" | `role:${string}` | `role+report:${string}`;
+export type FactoryAcceptor = 'human' | `role:${string}` | `role+report:${string}`
 const acceptor = rule<FactoryAcceptor>(
   `"human", "role:<name>" or "role+report:<name>"`,
   (v) => isStr(v) && /^(human|role(\+report)?:[a-z][a-z0-9-]{0,39})$/.test(v),
-);
+)
 
 // tracker: hostd moves the item's ticket (its key) to started when its chat starts and to done when its PR is merged,
 // through the repo's mapped tracker (Trackers.repos); a failure is a log note, never a stop. Default on.
@@ -213,10 +215,10 @@ const factorySettings = table({
   on: bool,
   merge: factoryMerge,
   release: factoryRelease,
-  auto: z.array(factoryAuto, { error: "a list of rules" }),
-  writes: z.array(factoryWriteRule, { error: "a list of rules" }),
+  auto: z.array(factoryAuto, { error: 'a list of rules' }),
+  writes: z.array(factoryWriteRule, { error: 'a list of rules' }),
   protected: globs,
-  weekUsd: rule<number | false>("a number, 0 or more", (v) => v === false || (isNum(v) && v >= 0)),
+  weekUsd: rule<number | false>('a number, 0 or more', (v) => v === false || (isNum(v) && v >= 0)),
   heldDays: count,
   wip: count,
   maxTurns: turns,
@@ -242,7 +244,7 @@ const factorySettings = table({
   // By document kind (code is the human's: its merge; a kind done by commits never reads its own); a role's name as
   // [roles] names one.
   accept: z.record(
-    rule<string>(UNKNOWN, (k) => k === "default" || (FACTORY_KIND.test(k as string) && k !== "code")),
+    rule<string>(UNKNOWN, (k) => k === 'default' || (FACTORY_KIND.test(k as string) && k !== 'code')),
     acceptor,
     TABLE,
   ),
@@ -250,24 +252,24 @@ const factorySettings = table({
   // A built-in kind's done is fixed (code: commits, the rest a document); an owner's kind says its own.
   kinds: z
     .record(
-      rule<string>(": a kind is named in lower case letters, digits and -, 2 to 31 of them", (k) =>
+      rule<string>(': a kind is named in lower case letters, digits and -, 2 to 31 of them', (k) =>
         FACTORY_KIND.test(k as string),
       ),
       factoryKindSettings,
-      { error: "a table of kinds" },
+      { error: 'a table of kinds' },
     )
     .superRefine((kinds, ctx) => {
       for (const [k, x] of Object.entries(kinds)) {
-        const fixed = (FACTORY_KINDS as readonly string[]).includes(k) ? (k === "code" ? "commits" : "document") : null;
+        const fixed = (FACTORY_KINDS as readonly string[]).includes(k) ? (k === 'code' ? 'commits' : 'document') : null
         if (fixed && x.done !== undefined && x.done !== fixed)
-          ctx.addIssue({ code: "custom", path: [k, "done"], message: `"${fixed}" (a built-in kind's)` });
-        if (!fixed && x.done === undefined) ctx.addIssue({ code: "custom", path: [k, "done"], message: "set" });
+          ctx.addIssue({ code: 'custom', path: [k, 'done'], message: `"${fixed}" (a built-in kind's)` })
+        if (!fixed && x.done === undefined) ctx.addIssue({ code: 'custom', path: [k, 'done'], message: 'set' })
       }
     }),
   decide: table({
     model: decisionModel,
     pass: z.partialRecord(z.enum(DECIDE_QUESTIONS), fraction, {
-      error: `a table by question (${DECIDE_QUESTIONS.join(", ")})`,
+      error: `a table by question (${DECIDE_QUESTIONS.join(', ')})`,
     }),
     admit: fraction,
     admitN: intRange(1, 50),
@@ -275,39 +277,39 @@ const factorySettings = table({
   }),
   route: table({ auto: bool, minN: turns }),
   intake: z.strictObject(
-    { status: rule<string>("a tracker status's name", (v) => isStr(v) && !!v.trim() && v.length <= 100, "set") },
+    { status: rule<string>("a tracker status's name", (v) => isStr(v) && !!v.trim() && v.length <= 100, 'set') },
     TABLE,
   ),
-});
+})
 // A role's chat is read-only by claude's plan mode and denied tools (protocol.ts roles); codex's would only be told.
 const factoryRole = z.strictObject(
   {
-    agent: rule<"claude">(
+    agent: rule<'claude'>(
       `"claude" (a codex role could write: its plan mode is not enforced)`,
-      (v) => v === "claude",
-      "set",
+      (v) => v === 'claude',
+      'set',
     ),
     model: str.optional(),
-    brief: filled(MAX_ROLE_BRIEF, "set"),
+    brief: filled(MAX_ROLE_BRIEF, 'set'),
   },
   TABLE,
-);
+)
 const roles = z.record(
   rule<string>(
     `: a role is named in lower case letters, digits and -, not "human"`,
-    (k) => ROLE_NAME.test(k as string) && k !== "human",
+    (k) => ROLE_NAME.test(k as string) && k !== 'human',
   ),
   factoryRole,
-  { error: "a table of roles" },
-);
-export type FactoryAuto = z.infer<typeof factoryAuto>;
-export type FactoryProduct = z.infer<typeof factoryProduct>;
-export type FactoryKindSettings = z.infer<typeof factoryKindSettings>;
-export type FactoryMerge = z.infer<typeof factoryMerge>;
-export type FactoryRelease = z.infer<typeof factoryRelease>;
-export type FactoryWriteRule = z.infer<typeof factoryWriteRule>;
-export type FactorySettings = z.infer<typeof factorySettings>;
-export type FactoryRole = z.infer<typeof factoryRole>;
+  { error: 'a table of roles' },
+)
+export type FactoryAuto = z.infer<typeof factoryAuto>
+export type FactoryProduct = z.infer<typeof factoryProduct>
+export type FactoryKindSettings = z.infer<typeof factoryKindSettings>
+export type FactoryMerge = z.infer<typeof factoryMerge>
+export type FactoryRelease = z.infer<typeof factoryRelease>
+export type FactoryWriteRule = z.infer<typeof factoryWriteRule>
+export type FactorySettings = z.infer<typeof factorySettings>
+export type FactoryRole = z.infer<typeof factoryRole>
 
 export const hostSettings = table({
   agents: z.partialRecord(z.enum(AGENTS), agentSettings, TABLE),
@@ -316,7 +318,7 @@ export const hostSettings = table({
   shell: str, // runs project scripts (`<shell> -lc <command>`); default $SHELL, else /bin/sh
   // names for usage-report accounts; key: `${agent}:${id}`
   accounts: z.record(
-    rule<string>("keyed agent:id", (k) => /^[a-z]+:.+$/.test(k as string)),
+    rule<string>('keyed agent:id', (k) => /^[a-z]+:.+$/.test(k as string)),
     z.strictObject({ name: upTo(100) }, TABLE),
     TABLE,
   ),
@@ -328,11 +330,11 @@ export const hostSettings = table({
   roles,
   // the TypeSafe the factory's typesafe specs call (WATCH_MODEL); default TYPESAFE_MODEL, TYPESAFE_URL
   typesafe: table({
-    model: rule<string>("a model name", (v) => isStr(v) && !!v.trim()),
-    url: rule<string>("an http(s) URL", (v) => isStr(v) && /^https?:\/\/\S+$/.test(v) && URL.canParse(v)),
+    model: rule<string>('a model name', (v) => isStr(v) && !!v.trim()),
+    url: rule<string>('an http(s) URL', (v) => isStr(v) && /^https?:\/\/\S+$/.test(v) && URL.canParse(v)),
   }),
-});
-export type HostSettings = z.infer<typeof hostSettings>;
+})
+export type HostSettings = z.infer<typeof hostSettings>
 
 // Trackers a client synced here (its agents setting "sync", tracker.sync): which are set, never a token; the tokens
 // are the secrets TRACKER_SECRETS names. With both, hostd serves tracker.call itself. repos: the client's tracker per
@@ -345,18 +347,18 @@ export const syncedTrackers = table({
     z.string(),
     z.strictObject(
       {
-        tracker: oneOf(["linear", "jira"]),
+        tracker: oneOf(['linear', 'jira']),
         team: str.optional(),
         project: str.optional(),
         jql: str.optional(),
-        scope: oneOf(["free", "all"]).optional(),
+        scope: oneOf(['free', 'all']).optional(),
       },
       TABLE,
     ),
     TABLE,
   ),
-});
-export type SyncedTrackers = z.infer<typeof syncedTrackers>;
+})
+export type SyncedTrackers = z.infer<typeof syncedTrackers>
 
 const runScript = z.strictObject(
   {
@@ -366,8 +368,8 @@ const runScript = z.strictObject(
     default: bool.optional(),
   },
   TABLE,
-);
-export type RunScript = z.infer<typeof runScript>;
+)
+export type RunScript = z.infer<typeof runScript>
 // A view: an agent chat (agent, model; claude by default) builds files in a directory from prompt, with {ticket}, {range}
 // (base..sha; empty at the gate) and {stage} put in, after keep (a directory relative to the repo) is copied there from
 // the project's own checkout; then serve (a shell command, in that directory, with $PORT and env PORT) shows them on a
@@ -380,29 +382,29 @@ export type RunScript = z.infer<typeof runScript>;
 // gitignored: an item's worktree it leaves dirty parks the item ("worktree changed during inspection").
 const viewSettings = z.strictObject(
   {
-    at: rule<("gate" | "accept")[]>(
+    at: rule<('gate' | 'accept')[]>(
       `a list of "gate", "accept"`,
-      (a) => Array.isArray(a) && a.every((y) => y === "gate" || y === "accept"),
+      (a) => Array.isArray(a) && a.every((y) => y === 'gate' || y === 'accept'),
     ).optional(),
     agent: agentKind.optional(),
     model: str.optional(),
     keep: rule<string>(
-      "a directory relative to the repo, without ..",
-      (d) => isStr(d) && !!d && !isAbsolute(d) && !d.split("/").includes(".."),
+      'a directory relative to the repo, without ..',
+      (d) => isStr(d) && !!d && !isAbsolute(d) && !d.split('/').includes('..'),
     ).optional(),
-    serve: rule<string>("a shell command with $PORT", (s) => isStr(s) && s.includes("$PORT"), "set"),
-    prompt: rule<string>("a string", (s) => isStr(s) && !!s.trim(), "set"),
+    serve: rule<string>('a shell command with $PORT', (s) => isStr(s) && s.includes('$PORT'), 'set'),
+    prompt: rule<string>('a string', (s) => isStr(s) && !!s.trim(), 'set'),
   },
   TABLE,
-);
-export type ViewSettings = z.infer<typeof viewSettings>;
+)
+export type ViewSettings = z.infer<typeof viewSettings>
 export const projectSettings = table({
   scripts: table({
     setup: str,
     teardown: str,
     runMode: str,
     run: z.record(
-      rule<string>(`: "setup" and "teardown" are reserved names`, (k) => k !== "setup" && k !== "teardown"),
+      rule<string>(`: "setup" and "teardown" are reserved names`, (k) => k !== 'setup' && k !== 'teardown'),
       runScript,
       TABLE,
     ),
@@ -428,66 +430,66 @@ export const projectSettings = table({
   roles,
   // Views (view.run, view.open), by name (VIEW_NAME). Gated as factory is.
   views: z.record(
-    rule<string>(": a view is named in lower case letters, digits and -, 1 to 31 of them", (k) =>
+    rule<string>(': a view is named in lower case letters, digits and -, 1 to 31 of them', (k) =>
       VIEW_NAME.test(k as string),
     ),
     viewSettings,
-    { error: "a table of views" },
+    { error: 'a table of views' },
   ),
-});
-export type ProjectSettings = z.infer<typeof projectSettings>;
+})
+export type ProjectSettings = z.infer<typeof projectSettings>
 
-type Issue = { path: PropertyKey[]; message: string };
+type Issue = { path: PropertyKey[]; message: string }
 // A union's failure reads as its last option's: false | {…} as the table.
 const flat = (issues: readonly z.core.$ZodIssue[], pre: PropertyKey[] = []): Issue[] =>
   issues.flatMap((i): Issue[] => {
-    const path = [...pre, ...i.path];
-    if (i.code === "invalid_union") return flat(i.errors.at(-1) ?? [], path);
-    if (i.code === "unrecognized_keys") return i.keys.map((k) => ({ path: [...path, k], message: UNKNOWN }));
-    return [{ path, message: i.code === "invalid_key" ? (i.issues[0]?.message ?? i.message) : i.message }];
-  });
+    const path = [...pre, ...i.path]
+    if (i.code === 'invalid_union') return flat(i.errors.at(-1) ?? [], path)
+    if (i.code === 'unrecognized_keys') return i.keys.map((k) => ({ path: [...path, k], message: UNKNOWN }))
+    return [{ path, message: i.code === 'invalid_key' ? (i.issues[0]?.message ?? i.message) : i.message }]
+  })
 const say = (at: string, { path, message }: Issue) => {
   const p = path.reduce<string>(
-    (a, k) => (typeof k === "number" ? `${a}[${k}]` : a ? `${a}.${String(k)}` : String(k)),
+    (a, k) => (typeof k === 'number' ? `${a}[${k}]` : a ? `${a}.${String(k)}` : String(k)),
     at,
-  );
+  )
   return message === UNKNOWN
     ? `${UNKNOWN} ${p}`
     : /^[:. ]/.test(message)
       ? p + message
       : p
         ? `${p} must be ${message}`
-        : message;
-};
+        : message
+}
 // Returns v itself, as written. Strict: throws the first issue. dropped (the project file's lenient read): each issue's deepest table key
 // there is deleted from v (inside an array's item, else the array's field whole; a missing key's table) and its message
 // kept, until v parses.
 export function parse<S extends z.ZodType>(schema: S, v: unknown, at: string, dropped?: string[]): z.output<S> {
   for (;;) {
-    const r = schema.safeParse(v);
-    if (r.success) return v as z.output<S>;
-    const issues = flat(r.error.issues);
-    if (!dropped) throw new Error(say(at, issues[0]!));
-    const cuts: PropertyKey[][] = [];
+    const r = schema.safeParse(v)
+    if (r.success) return v as z.output<S>
+    const issues = flat(r.error.issues)
+    if (!dropped) throw new Error(say(at, issues[0]!))
+    const cuts: PropertyKey[][] = []
     for (const i of issues) {
-      let n = 0;
+      let n = 0
       for (let o: unknown = v, d = 0; d < i.path.length; d++) {
-        const k = i.path[d]!;
-        if (Array.isArray(o) && typeof k === "number" && k < o.length) o = o[k];
+        const k = i.path[d]!
+        if (Array.isArray(o) && typeof k === 'number' && k < o.length) o = o[k]
         else if (isObj(o) && Object.hasOwn(o, k)) {
-          o = o[k];
-          n = d + 1;
-        } else break;
+          o = o[k]
+          n = d + 1
+        } else break
       }
-      const cut = i.path.slice(0, n);
-      if (!cut.length) throw new Error(say(at, i));
-      if (cuts.some((c) => c.length <= cut.length && c.every((k, j) => k === cut[j]))) continue;
-      cuts.push(cut);
-      dropped.push(say(at, i));
+      const cut = i.path.slice(0, n)
+      if (!cut.length) throw new Error(say(at, i))
+      if (cuts.some((c) => c.length <= cut.length && c.every((k, j) => k === cut[j]))) continue
+      cuts.push(cut)
+      dropped.push(say(at, i))
     }
     for (const c of cuts) {
-      const o = c.slice(0, -1).reduce<unknown>((o, k) => (o as Record<PropertyKey, unknown> | undefined)?.[k], v);
-      if (isObj(o)) delete o[c.at(-1)!];
+      const o = c.slice(0, -1).reduce<unknown>((o, k) => (o as Record<PropertyKey, unknown> | undefined)?.[k], v)
+      if (isObj(o)) delete o[c.at(-1)!]
     }
   }
 }

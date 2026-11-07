@@ -10,48 +10,58 @@ import {
   type HTMLAttributes,
   type InputHTMLAttributes,
   type ReactNode,
-} from "react";
-import { t } from "../../i18n/index.ts";
-import { letter } from "../keys.ts";
-import { Icon, type IconName } from "./icons.tsx";
+} from 'react'
+
+import { t } from '../../i18n/index.ts'
+import { letter } from '../keys.ts'
+import { Icon, type IconName } from './icons.tsx'
 
 // Borderless square button; label is its tooltip and accessible name.
 export const IconButton = ({
   icon,
   label,
-  className = "",
+  className = '',
   ...rest
 }: { icon: IconName; label: string } & ButtonHTMLAttributes<HTMLButtonElement>) => (
-  <button type="button" className={`x ${className}`} title={label} aria-label={label} {...rest}>
+  <button
+    type="button"
+    className={`x ${className}`}
+    title={label}
+    aria-label={label}
+    {...rest}
+  >
     <Icon name={icon} />
   </button>
-);
+)
 
 const FOCUSABLE =
-  "button:not(:disabled), input:not(:disabled):not([type=hidden]), textarea:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex='-1'])";
+  "button:not(:disabled), input:not(:disabled):not([type=hidden]), textarea:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex='-1'])"
 
 // Modal panel over a backdrop. Focus moves in on open (unless a child took it), Tab cycles inside, and
 // focus returns where it was on close. A backdrop click calls onClose when given; Esc is the caller's. ⌘Enter
 // presses the enabled primary action, unless the caller's onKeyDown took it.
 export function Dialog({
-  className = "",
+  className = '',
   onClose,
   children,
   onKeyDown,
   ...rest
 }: { onClose?: () => void; children: ReactNode } & HTMLAttributes<HTMLDivElement>) {
-  const ref = useRef<HTMLDivElement>(null);
+  const ref = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
-    const prev = document.activeElement as HTMLElement | null;
-    const el = ref.current!;
-    if (!el.contains(document.activeElement)) el.focus();
+    const prev = document.activeElement as HTMLElement | null
+    const el = ref.current!
+    if (!el.contains(document.activeElement)) el.focus()
     return () => {
-      const a = document.activeElement;
-      if (!a || a === document.body || el.contains(a)) prev?.focus?.();
-    };
-  }, []);
+      const a = document.activeElement
+      if (!a || a === document.body || el.contains(a)) prev?.focus?.()
+    }
+  }, [])
   return (
-    <div className="modal-bg" onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}>
+    <div
+      className="modal-bg"
+      onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}
+    >
       <div
         ref={ref}
         role="dialog"
@@ -60,26 +70,26 @@ export function Dialog({
         className={`modal ${className}`}
         {...rest}
         onKeyDown={(e) => {
-          onKeyDown?.(e);
-          if (e.defaultPrevented) return;
-          if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-            const b = ref.current!.querySelector<HTMLButtonElement>(".actions .primary:not(:disabled)");
-            if (b) (e.preventDefault(), b.click());
-            return;
+          onKeyDown?.(e)
+          if (e.defaultPrevented) return
+          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+            const b = ref.current!.querySelector<HTMLButtonElement>('.actions .primary:not(:disabled)')
+            if (b) (e.preventDefault(), b.click())
+            return
           }
-          if (e.key !== "Tab") return;
-          const all = [...ref.current!.querySelectorAll<HTMLElement>(FOCUSABLE)];
-          const edge = e.shiftKey ? all[0] : all.at(-1);
+          if (e.key !== 'Tab') return
+          const all = [...ref.current!.querySelectorAll<HTMLElement>(FOCUSABLE)]
+          const edge = e.shiftKey ? all[0] : all.at(-1)
           if (!all.length || document.activeElement === edge || document.activeElement === ref.current) {
-            e.preventDefault();
-            (e.shiftKey ? all.at(-1) : all[0])?.focus();
+            e.preventDefault()
+            ;(e.shiftKey ? all.at(-1) : all[0])?.focus()
           }
         }}
       >
         {children}
       </div>
     </div>
-  );
+  )
 }
 
 // Drag handle on the inner edge of a side column or the dock (its parent): edge is the parent's edge it sits on. The
@@ -92,78 +102,78 @@ export function Resizer({
   max,
   label,
 }: {
-  edge: "left" | "right" | "top";
-  set: (w: number | undefined) => void;
-  min: number;
-  max: () => number;
-  label: string;
+  edge: 'left' | 'right' | 'top'
+  set: (w: number | undefined) => void
+  min: number
+  max: () => number
+  label: string
 }) {
-  const tall = edge === "top";
-  const dim = tall ? "height" : "width";
-  const at = (e: { clientX: number; clientY: number }) => (tall ? e.clientY : e.clientX);
-  const ref = useRef<HTMLDivElement>(null);
+  const tall = edge === 'top'
+  const dim = tall ? 'height' : 'width'
+  const at = (e: { clientX: number; clientY: number }) => (tall ? e.clientY : e.clientX)
+  const ref = useRef<HTMLDivElement>(null)
   // moved: a click alone saves nothing; was: the inline width to restore; ac: the drag's window listener
-  const drag = useRef<{ x: number; w: number; was: string; ac: AbortController; moved?: boolean } | null>(null);
-  const col = () => ref.current!.parentElement!;
-  const cur = () => col().getBoundingClientRect()[dim];
-  const fit = (w: number) => Math.round(Math.min(Math.max(w, min), Math.max(min, max())));
-  const toChat = edge === "right" ? 1 : -1; // moving toward the chat widens the column (raises the dock)
-  const show = (w: number) => ((col().style[dim] = `${w}px`), ref.current!.setAttribute("aria-valuenow", String(w)));
+  const drag = useRef<{ x: number; w: number; was: string; ac: AbortController; moved?: boolean } | null>(null)
+  const col = () => ref.current!.parentElement!
+  const cur = () => col().getBoundingClientRect()[dim]
+  const fit = (w: number) => Math.round(Math.min(Math.max(w, min), Math.max(min, max())))
+  const toChat = edge === 'right' ? 1 : -1 // moving toward the chat widens the column (raises the dock)
+  const show = (w: number) => ((col().style[dim] = `${w}px`), ref.current!.setAttribute('aria-valuenow', String(w)))
   const end = (save: boolean) => {
-    const d = drag.current;
-    if (!d) return;
-    drag.current = null;
-    d.ac.abort();
-    if (!d.moved) return;
-    if (save) set(fit(cur()));
-    else col().style[dim] = d.was;
-  };
-  const cancel = () => end(false);
+    const d = drag.current
+    if (!d) return
+    drag.current = null
+    d.ac.abort()
+    if (!d.moved) return
+    if (save) set(fit(cur()))
+    else col().style[dim] = d.was
+  }
+  const cancel = () => end(false)
   useLayoutEffect(() => {
     const aria = () => {
-      ref.current!.setAttribute("aria-valuenow", String(Math.round(cur())));
-      ref.current!.setAttribute("aria-valuemax", String(Math.round(Math.max(min, max()))));
-    };
-    aria();
-    addEventListener("resize", aria);
-    return () => removeEventListener("resize", aria);
-  });
+      ref.current!.setAttribute('aria-valuenow', String(Math.round(cur())))
+      ref.current!.setAttribute('aria-valuemax', String(Math.round(Math.max(min, max()))))
+    }
+    aria()
+    addEventListener('resize', aria)
+    return () => removeEventListener('resize', aria)
+  })
   return (
     <div
       ref={ref}
       role="separator"
-      aria-orientation={tall ? "horizontal" : "vertical"}
+      aria-orientation={tall ? 'horizontal' : 'vertical'}
       aria-label={label}
       aria-valuemin={min}
       tabIndex={0}
       className={`resizer at-${edge}`}
       onDoubleClick={() => set(undefined)}
       onPointerDown={(e) => {
-        if (e.button !== 0) return;
-        e.preventDefault();
-        e.currentTarget.setPointerCapture(e.pointerId);
-        const ac = new AbortController();
-        addEventListener("blur", cancel, { signal: ac.signal });
-        drag.current = { x: at(e), w: cur(), was: col().style[dim], ac };
+        if (e.button !== 0) return
+        e.preventDefault()
+        e.currentTarget.setPointerCapture(e.pointerId)
+        const ac = new AbortController()
+        addEventListener('blur', cancel, { signal: ac.signal })
+        drag.current = { x: at(e), w: cur(), was: col().style[dim], ac }
       }}
       onPointerMove={(e) => {
-        const d = drag.current;
-        if (!d) return;
-        if (!(e.buttons & 1)) return cancel(); // released where no pointerup reached us
-        if (at(e) !== d.x) ((d.moved = true), show(fit(d.w + toChat * (at(e) - d.x))));
+        const d = drag.current
+        if (!d) return
+        if (!(e.buttons & 1)) return cancel() // released where no pointerup reached us
+        if (at(e) !== d.x) ((d.moved = true), show(fit(d.w + toChat * (at(e) - d.x))))
       }}
       onPointerUp={() => end(true)}
       onPointerCancel={cancel}
       onLostPointerCapture={cancel}
       onKeyDown={(e) => {
-        if (e.key === "Home" || e.key === "Enter") return (e.preventDefault(), set(undefined));
-        const [less, more] = tall ? ["ArrowUp", "ArrowDown"] : ["ArrowLeft", "ArrowRight"];
-        if (e.key !== less && e.key !== more) return;
-        e.preventDefault();
-        set(fit(cur() + (e.key === more ? 16 : -16) * toChat));
+        if (e.key === 'Home' || e.key === 'Enter') return (e.preventDefault(), set(undefined))
+        const [less, more] = tall ? ['ArrowUp', 'ArrowDown'] : ['ArrowLeft', 'ArrowRight']
+        if (e.key !== less && e.key !== more) return
+        e.preventDefault()
+        set(fit(cur() + (e.key === more ? 16 : -16) * toChat))
       }}
     />
-  );
+  )
 }
 
 // Asks before an irreversible or destructive act (a reversible one asks in place: Confirm): Cancel first with the
@@ -171,107 +181,149 @@ export function Resizer({
 // cancels. preventDefault: the key must not land in the field that takes the focus next.
 export function ConfirmDialog({
   text,
-  label = t("common.remove"),
+  label = t('common.remove'),
   danger = true,
   act,
   close,
 }: {
-  text: ReactNode;
-  label?: string;
-  danger?: boolean;
-  act: () => unknown;
-  close: () => void;
+  text: ReactNode
+  label?: string
+  danger?: boolean
+  act: () => unknown
+  close: () => void
 }) {
-  const ok = () => (close(), act());
+  const ok = () => (close(), act())
   return (
     <Dialog
       onClose={close}
       onKeyDown={(e) => {
-        if (e.key === "Escape") return (e.preventDefault(), e.stopPropagation(), close());
-        if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) return (e.preventDefault(), ok());
-        if (e.metaKey || e.ctrlKey || e.altKey) return;
-        if (letter(e) === "y") (e.preventDefault(), ok());
-        else if (letter(e) === "n") (e.preventDefault(), close());
+        if (e.key === 'Escape') return (e.preventDefault(), e.stopPropagation(), close())
+        if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) return (e.preventDefault(), ok())
+        if (e.metaKey || e.ctrlKey || e.altKey) return
+        if (letter(e) === 'y') (e.preventDefault(), ok())
+        else if (letter(e) === 'n') (e.preventDefault(), close())
       }}
     >
       <p>{text}</p>
       <div className="actions">
-        <button type="button" autoFocus onClick={close}>
-          {t("common.cancel")} <kbd>n</kbd>
+        <button
+          type="button"
+          autoFocus
+          onClick={close}
+        >
+          {t('common.cancel')} <kbd>n</kbd>
         </button>
-        <button type="button" className={danger ? "danger" : "primary"} onClick={ok}>
+        <button
+          type="button"
+          className={danger ? 'danger' : 'primary'}
+          onClick={ok}
+        >
           {label} <kbd>y</kbd>
         </button>
       </div>
     </Dialog>
-  );
+  )
 }
 
 // A button that asks once more in place: label → Cancel (focused) + "label?" (Esc cancels).
 export function Confirm({ label, act, danger }: { label: string; act: () => unknown; danger?: boolean }) {
-  const [armed, setArmed] = useState(false);
+  const [armed, setArmed] = useState(false)
   return armed ? (
-    <span className="confirm" onKeyDown={(e) => e.key === "Escape" && (e.stopPropagation(), setArmed(false))}>
-      <button autoFocus onClick={() => setArmed(false)}>
-        {t("common.cancel")}
+    <span
+      className="confirm"
+      onKeyDown={(e) => e.key === 'Escape' && (e.stopPropagation(), setArmed(false))}
+    >
+      <button
+        autoFocus
+        onClick={() => setArmed(false)}
+      >
+        {t('common.cancel')}
       </button>
-      <button className={danger ? "danger" : undefined} onClick={() => (setArmed(false), act())}>
+      <button
+        className={danger ? 'danger' : undefined}
+        onClick={() => (setArmed(false), act())}
+      >
         {label}?
       </button>
     </span>
   ) : (
-    <button className={danger ? "danger" : undefined} onClick={() => setArmed(true)}>
+    <button
+      className={danger ? 'danger' : undefined}
+      onClick={() => setArmed(true)}
+    >
       {label}
     </button>
-  );
+  )
 }
 
 // A row of underlined tabs that scrolls sideways (a mouse wheel too).
 export const Tabs = ({ children }: { children: ReactNode }) => (
-  <div className="tabs" role="tablist" onWheel={(e) => !e.deltaX && (e.currentTarget.scrollLeft += e.deltaY)}>
+  <div
+    className="tabs"
+    role="tablist"
+    onWheel={(e) => !e.deltaX && (e.currentTarget.scrollLeft += e.deltaY)}
+  >
     {children}
   </div>
-);
+)
 // One tab; close: a close button after it (its own focus stop), the tab and it underlined as one; extra: controls before the close.
 export function Tab({
   on,
   close,
-  closeLabel = t("tab.close"),
+  closeLabel = t('tab.close'),
   extra,
-  className = "",
+  className = '',
   children,
   ...rest
 }: {
-  on: boolean;
-  close?: () => void;
-  closeLabel?: string;
-  extra?: ReactNode;
+  on: boolean
+  close?: () => void
+  closeLabel?: string
+  extra?: ReactNode
 } & ButtonHTMLAttributes<HTMLButtonElement>) {
-  const cls = `tab${on ? " on" : ""}${className && ` ${className}`}`,
-    wrap = close || extra;
+  const cls = `tab${on ? ' on' : ''}${className && ` ${className}`}`,
+    wrap = close || extra
   const b = (
-    <button type="button" role="tab" aria-selected={on} className={wrap ? undefined : cls} {...rest}>
+    <button
+      type="button"
+      role="tab"
+      aria-selected={on}
+      className={wrap ? undefined : cls}
+      {...rest}
+    >
       {children}
     </button>
-  );
+  )
   return wrap ? (
     <span className={cls}>
       {b}
       {extra}
-      {close && <IconButton icon="x" className="rm" label={closeLabel} onClick={close} />}
+      {close && (
+        <IconButton
+          icon="x"
+          className="rm"
+          label={closeLabel}
+          onClick={close}
+        />
+      )}
     </span>
   ) : (
     b
-  );
+  )
 }
 
 // The one on/off control.
 export const Switch = (p: InputHTMLAttributes<HTMLInputElement>) => (
-  <input type="checkbox" role="switch" className="switch" {...p} />
-);
+  <input
+    type="checkbox"
+    role="switch"
+    className="switch"
+    {...p}
+  />
+)
 
 // Nothing to show yet, or at all: a quiet line in place of the content.
-export const Empty = ({ children }: { children: ReactNode }) => <div className="empty-note">{children}</div>;
+export const Empty = ({ children }: { children: ReactNode }) => <div className="empty-note">{children}</div>
 
 // A page's render error stays in the page: its message, Retry, and Close when the page has one; the rest of the app runs on.
 // hidden: a background terminal's, shown when its tab is.
@@ -279,32 +331,42 @@ export class Boundary extends Component<
   { children: ReactNode; close?: () => void; className?: string; hidden?: boolean },
   { e: unknown }
 > {
-  override state: { e: unknown } = { e: null };
+  override state: { e: unknown } = { e: null }
   static getDerivedStateFromError(e: unknown) {
-    return { e };
+    return { e }
   }
   override componentDidCatch(e: unknown) {
-    console.error(e);
+    console.error(e)
   }
   override render() {
-    const { e } = this.state;
-    if (!e) return this.props.children;
+    const { e } = this.state
+    if (!e) return this.props.children
     return (
-      <div className={`pad crashed ${this.props.className ?? ""}`} role="alert" hidden={this.props.hidden}>
-        <p className="err">{t("common.crashed")}</p>
+      <div
+        className={`pad crashed ${this.props.className ?? ''}`}
+        role="alert"
+        hidden={this.props.hidden}
+      >
+        <p className="err">{t('common.crashed')}</p>
         <pre className="small">{String((e as Error)?.message ?? e)}</pre>
         <div className="actions">
-          <button className="sm" onClick={() => this.setState({ e: null })}>
-            {t("tab.retry")}
+          <button
+            className="sm"
+            onClick={() => this.setState({ e: null })}
+          >
+            {t('tab.retry')}
           </button>
           {this.props.close && (
-            <button className="sm" onClick={this.props.close}>
-              {t("settings.close")}
+            <button
+              className="sm"
+              onClick={this.props.close}
+            >
+              {t('settings.close')}
             </button>
           )}
         </div>
       </div>
-    );
+    )
   }
 }
 
@@ -315,12 +377,15 @@ export const Stat = ({
   className,
   title,
 }: {
-  add: number;
-  del: number;
-  className?: string;
-  title?: string;
+  add: number
+  del: number
+  className?: string
+  title?: string
 }) => (
-  <span className={className} title={title}>
+  <span
+    className={className}
+    title={title}
+  >
     <span className="add">+{add}</span> <span className="del">−{del}</span>
   </span>
-);
+)

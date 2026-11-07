@@ -2,46 +2,47 @@
 // Right panel for the selected workspace: a PR header (stack position, number, state, Ready for review), then
 // Changes (the list, changes.tsx; a file opens in the main view, diff.tsx), PR (details, checks), Ticket (the branch's, tickets.ts), Files, Status; the scripts are in the dock (dock.tsx). Refetches when `tick`
 // moves (manual refresh, a turn_end or a script exit in this workspace, or a script run).
-import { Fragment, useEffect, useState, type ReactNode } from "react";
-import type { ChangedFile } from "../client/changes.ts";
-import { ago, notify, wsLabel } from "../client/store.ts";
-import type { Client } from "../client/types.ts";
-import { locale, t, usd } from "../i18n/index.ts";
-import type { FileContent, PrCheck, PullRequest, Result, Workspace, WorkspaceStatus } from "../protocol.ts";
-import { canSquash, duration, prOf } from "../client/prs.ts";
-import { CHECK_ROLE, prRole, prState, syncState } from "../client/look.ts";
-import type { Category, Ticket, TicketView as TicketData } from "../tickets.ts";
-import { type Changes, ChangesList, type Confirm } from "./changes.tsx";
-import { links, Markdown } from "./markdown.tsx";
-import { Err, msg, prefs, useLoad } from "./settings.tsx";
-import { Icon, type IconName } from "./ui/icons.tsx";
-import { type MenuItems, Seg } from "./ui/menu.tsx";
-import { Empty, IconButton, Stat, Tab, Tabs } from "./ui/ui.tsx";
+import { Fragment, useEffect, useState, type ReactNode } from 'react'
+
+import type { ChangedFile } from '../client/changes.ts'
+import { CHECK_ROLE, prRole, prState, syncState } from '../client/look.ts'
+import { canSquash, duration, prOf } from '../client/prs.ts'
+import { ago, notify, wsLabel } from '../client/store.ts'
+import type { Client } from '../client/types.ts'
+import { locale, t, usd } from '../i18n/index.ts'
+import type { FileContent, PrCheck, PullRequest, Result, Workspace, WorkspaceStatus } from '../protocol.ts'
+import type { Category, Ticket, TicketView as TicketData } from '../tickets.ts'
+import { type Changes, ChangesList, type Confirm } from './changes.tsx'
+import { links, Markdown } from './markdown.tsx'
+import { Err, msg, prefs, useLoad } from './settings.tsx'
+import { Icon, type IconName } from './ui/icons.tsx'
+import { type MenuItems, Seg } from './ui/menu.tsx'
+import { Empty, IconButton, Stat, Tab, Tabs } from './ui/ui.tsx'
 
 const bytes = (n: number) =>
-  new Intl.NumberFormat(locale(), { style: "unit", unit: "byte", unitDisplay: "long" }).format(n);
-export type PanelTab = "changes" | "files" | "status" | "pr" | "ticket"; // pr: the PR tab (details, checks, stack)
+  new Intl.NumberFormat(locale(), { style: 'unit', unit: 'byte', unitDisplay: 'long' }).format(n)
+export type PanelTab = 'changes' | 'files' | 'status' | 'pr' | 'ticket' // pr: the PR tab (details, checks, stack)
 // A row's menu (main.tsx): right-click (on) and the hover ⋯ (dots); file: a path's items, view what View does, f a
 // changed file's (Discard).
 export interface RowMenu {
-  on: (items: () => MenuItems) => object;
-  dots: (items: () => MenuItems) => ReactNode;
-  file: (path: string, view: () => void, f?: ChangedFile) => MenuItems;
+  on: (items: () => MenuItems) => object
+  dots: (items: () => MenuItems) => ReactNode
+  file: (path: string, view: () => void, f?: ChangedFile) => MenuItems
 }
 
-type Tree = Map<string, Tree | null>; // null = file
+type Tree = Map<string, Tree | null> // null = file
 function tree(files: string[]): Tree {
-  const root: Tree = new Map();
+  const root: Tree = new Map()
   for (const f of files) {
-    const parts = f.split("/");
-    let t = root;
+    const parts = f.split('/')
+    let t = root
     for (const dir of parts.slice(0, -1)) {
-      if (!t.get(dir)) t.set(dir, new Map());
-      t = t.get(dir)!;
+      if (!t.get(dir)) t.set(dir, new Map())
+      t = t.get(dir)!
     }
-    t.set(parts.at(-1)!, null);
+    t.set(parts.at(-1)!, null)
   }
-  return root;
+  return root
 }
 
 // A folder's rows are built only once it is opened: a big repo's tree costs what is shown.
@@ -51,34 +52,52 @@ function TreeView({
   open,
   menu,
 }: {
-  t: Tree;
-  prefix: string;
-  open: (path: string) => void;
-  menu: RowMenu;
+  t: Tree
+  prefix: string
+  open: (path: string) => void
+  menu: RowMenu
 }) {
-  const [shown, setShown] = useState<Set<string>>(new Set());
-  const entries = [...node].sort(([a, x], [b, y]) => Number(!x) - Number(!y) || a.localeCompare(b)); // dirs first
-  const flip = (name: string) => setShown((s) => (s.has(name) ? (s.delete(name), new Set(s)) : new Set(s.add(name))));
+  const [shown, setShown] = useState<Set<string>>(new Set())
+  const entries = [...node].sort(([a, x], [b, y]) => Number(!x) - Number(!y) || a.localeCompare(b)) // dirs first
+  const flip = (name: string) => setShown((s) => (s.has(name) ? (s.delete(name), new Set(s)) : new Set(s.add(name))))
   return (
     <>
       {entries.map(([name, sub]) =>
         sub ? (
-          <div key={name} className="dir">
-            <button className="row" aria-expanded={shown.has(name)} onClick={() => flip(name)}>
-              <Icon name={shown.has(name) ? "chevronDown" : "chevronRight"} size={12} />
-              <Icon name="folder" size={14} />
+          <div
+            key={name}
+            className="dir"
+          >
+            <button
+              className="row"
+              aria-expanded={shown.has(name)}
+              onClick={() => flip(name)}
+            >
+              <Icon
+                name={shown.has(name) ? 'chevronDown' : 'chevronRight'}
+                size={12}
+              />
+              <Icon
+                name="folder"
+                size={14}
+              />
               <span className="name">{name}</span>
             </button>
             {shown.has(name) && (
               <div className="kids">
-                <TreeView t={sub} prefix={`${prefix}${name}/`} open={open} menu={menu} />
+                <TreeView
+                  t={sub}
+                  prefix={`${prefix}${name}/`}
+                  open={open}
+                  menu={menu}
+                />
               </div>
             )}
           </div>
         ) : (
           (() => {
             const path = prefix + name,
-              items = () => menu.file(path, () => open(path));
+              items = () => menu.file(path, () => open(path))
             return (
               <div
                 key={name}
@@ -86,19 +105,22 @@ function TreeView({
                 role="button"
                 tabIndex={0}
                 onClick={() => open(path)}
-                onKeyDown={(e) => e.target === e.currentTarget && e.key === "Enter" && open(path)}
+                onKeyDown={(e) => e.target === e.currentTarget && e.key === 'Enter' && open(path)}
                 {...menu.on(items)}
               >
-                <Icon name="file" size={14} />
+                <Icon
+                  name="file"
+                  size={14}
+                />
                 <span className="name">{name}</span>
                 {menu.dots(items)}
               </div>
-            );
+            )
           })()
         ),
       )}
     </>
-  );
+  )
 }
 
 // A markdown file shows rendered, or its source.
@@ -110,38 +132,48 @@ function Files({
   editor,
   menu,
 }: {
-  client: Client;
-  host: string;
-  ws: Workspace;
-  tick: number;
-  editor: (file?: string) => void;
-  menu: RowMenu;
+  client: Client
+  host: string
+  ws: Workspace
+  tick: number
+  editor: (file?: string) => void
+  menu: RowMenu
 }) {
-  const [list, err] = useLoad(() => client.call(host, "workspace.files", { id: ws.id }), [host, ws.id, tick]);
-  useEffect(() => void (err && notify(err, "error")), [err]);
-  const [path, setPath] = useState<string | null>(null);
-  const [file, setFile] = useState<FileContent | null>(null);
-  const [source, setSource] = useState<"preview" | "source">("preview");
-  useEffect(() => setPath(null), [ws.id]);
+  const [list, err] = useLoad(() => client.call(host, 'workspace.files', { id: ws.id }), [host, ws.id, tick])
+  useEffect(() => void (err && notify(err, 'error')), [err])
+  const [path, setPath] = useState<string | null>(null)
+  const [file, setFile] = useState<FileContent | null>(null)
+  const [source, setSource] = useState<'preview' | 'source'>('preview')
+  useEffect(() => setPath(null), [ws.id])
   useEffect(() => {
-    if (!path) return;
-    let live = true;
-    setFile(null);
-    client.call(host, "workspace.read", { id: ws.id, path }).then(
+    if (!path) return
+    let live = true
+    setFile(null)
+    client.call(host, 'workspace.read', { id: ws.id, path }).then(
       (r) => live && setFile(r),
-      (e) => live && (setPath(null), notify(msg(e), "error")),
-    );
-    return () => void (live = false);
-  }, [host, ws.id, path, tick]);
+      (e) => live && (setPath(null), notify(msg(e), 'error')),
+    )
+    return () => void (live = false)
+  }, [host, ws.id, path, tick])
 
   if (path) {
     return (
       <div className="fileview">
         <div className="panel-tools">
-          <button className="sm" onClick={() => setPath(null)}>
-            <Icon name="arrowLeft" size={12} /> {t("panel.tab.files")}
+          <button
+            className="sm"
+            onClick={() => setPath(null)}
+          >
+            <Icon
+              name="arrowLeft"
+              size={12}
+            />{' '}
+            {t('panel.tab.files')}
           </button>
-          <span className="name mono" title={path}>
+          <span
+            className="name mono"
+            title={path}
+          >
             {path}
           </span>
           {/\.(md|markdown)$/i.test(path) && (
@@ -149,27 +181,31 @@ function Files({
               value={source}
               onChange={setSource}
               options={[
-                { value: "preview", label: t("panel.preview") },
-                { value: "source", label: t("panel.source") },
+                { value: 'preview', label: t('panel.preview') },
+                { value: 'source', label: t('panel.source') },
               ]}
             />
           )}
-          <button className="sm" title={t("panel.openTip")} onClick={() => editor(path)}>
-            {t("panel.open")}
+          <button
+            className="sm"
+            title={t('panel.openTip')}
+            onClick={() => editor(path)}
+          >
+            {t('panel.open')}
           </button>
         </div>
         {!file ? (
-          <Empty>{t("common.loading")}</Empty>
+          <Empty>{t('common.loading')}</Empty>
         ) : file.binary ? (
-          <Empty>{t("panel.binary", { size: bytes(file.size) })}</Empty>
+          <Empty>{t('panel.binary', { size: bytes(file.size) })}</Empty>
         ) : (
           <>
             {file.truncated && (
-              <div className="banner warn flat">{t("panel.truncated", { size: bytes(file.size) })}</div>
+              <div className="banner warn flat">{t('panel.truncated', { size: bytes(file.size) })}</div>
             )}
-            {/\.(md|markdown)$/i.test(path) && source === "preview" ? (
+            {/\.(md|markdown)$/i.test(path) && source === 'preview' ? (
               <div className="md-view pad">
-                <Markdown text={file.text ?? ""} />
+                <Markdown text={file.text ?? ''} />
               </div>
             ) : (
               <pre className="code">{file.text}</pre>
@@ -177,20 +213,25 @@ function Files({
           </>
         )}
       </div>
-    );
+    )
   }
   return (
     <div className="files">
       {!list ? (
-        <Empty>{t("common.loading")}</Empty>
+        <Empty>{t('common.loading')}</Empty>
       ) : !list.files.length ? (
-        <Empty>{t("panel.noFiles")}</Empty>
+        <Empty>{t('panel.noFiles')}</Empty>
       ) : (
-        <TreeView t={tree(list.files)} prefix="" open={setPath} menu={menu} />
+        <TreeView
+          t={tree(list.files)}
+          prefix=""
+          open={setPath}
+          menu={menu}
+        />
       )}
-      {list?.truncated && <Empty>{t("panel.listTruncated")}</Empty>}
+      {list?.truncated && <Empty>{t('panel.listTruncated')}</Empty>}
     </div>
-  );
+  )
 }
 
 // A git client's sync: the branch against its upstream, the last commit, a merge or rebase under way with its
@@ -204,57 +245,60 @@ function Sync({
   done,
   confirm,
 }: {
-  client: Client;
-  host: string;
-  ws: Workspace;
-  st: WorkspaceStatus;
-  done: () => void;
-  confirm: Confirm;
+  client: Client
+  host: string
+  ws: Workspace
+  st: WorkspaceStatus
+  done: () => void
+  confirm: Confirm
 }) {
-  const [busy, setBusy] = useState<string | null>(null);
-  const go = (op: "fetch" | "pull" | "push" | "abort") => {
-    setBusy(op);
+  const [busy, setBusy] = useState<string | null>(null)
+  const go = (op: 'fetch' | 'pull' | 'push' | 'abort') => {
+    setBusy(op)
     return client
-      .call(host, "workspace.git", { id: ws.id, op })
-      .then(done, (e) => void notify(msg(e), "error"))
-      .finally(() => setBusy(null));
-  };
+      .call(host, 'workspace.git', { id: ws.id, op })
+      .then(done, (e) => void notify(msg(e), 'error'))
+      .finally(() => setBusy(null))
+  }
   const s = st.sync,
-    up = st.upstream;
-  const state = syncState(st);
-  const conflicts = st.conflicts ?? [];
+    up = st.upstream
+  const state = syncState(st)
+  const conflicts = st.conflicts ?? []
   return (
     <>
       {st.op && (
         <div className="banner warn">
-          <div>{t(conflicts.length ? "git.opConflicts" : "git.op", { op: st.op, n: conflicts.length })}</div>
+          <div>{t(conflicts.length ? 'git.opConflicts' : 'git.op', { op: st.op, n: conflicts.length })}</div>
           {conflicts.map((f) => (
-            <div key={f} className="mono small">
+            <div
+              key={f}
+              className="mono small"
+            >
               {f}
             </div>
           ))}
           <button
             className="sm"
             disabled={!!busy}
-            onClick={() => confirm(t("git.abortAsk", { op: st.op! }), t("git.abort"), () => go("abort"))}
+            onClick={() => confirm(t('git.abortAsk', { op: st.op! }), t('git.abort'), () => go('abort'))}
           >
-            {t("git.abort")}
+            {t('git.abort')}
           </button>
         </div>
       )}
       <dl>
-        <dt>{t("common.branch")}</dt>
+        <dt>{t('common.branch')}</dt>
         <dd>
-          {st.branch ?? t("git.detached")}
+          {st.branch ?? t('git.detached')}
           {up && <span className="dim"> → {up}</span>}
         </dd>
         {st.branch !== null && st.upstream !== undefined && (
           <>
-            <dt>{t("git.sync")}</dt>
+            <dt>{t('git.sync')}</dt>
             <dd>
               {s ? (
                 <span className="mono">
-                  ↑{s.ahead} ↓{s.behind}{" "}
+                  ↑{s.ahead} ↓{s.behind}{' '}
                 </span>
               ) : null}
               {state}
@@ -263,49 +307,62 @@ function Sync({
         )}
         {st.head && (
           <>
-            <dt>{t("git.head")}</dt>
+            <dt>{t('git.head')}</dt>
             <dd>
-              <span className="mono dim">{st.head.sha.slice(0, 7)}</span> {st.head.subject}{" "}
+              <span className="mono dim">{st.head.sha.slice(0, 7)}</span> {st.head.subject}{' '}
               <span className="dim">· {ago(Date.now() - st.head.at)}</span>
             </dd>
           </>
         )}
         {st.origin && (
           <>
-            <dt>{t("git.fetched")}</dt>
-            <dd>{st.fetchedAt ? ago(Date.now() - st.fetchedAt) : t("git.never")}</dd>
+            <dt>{t('git.fetched')}</dt>
+            <dd>{st.fetchedAt ? ago(Date.now() - st.fetchedAt) : t('git.never')}</dd>
           </>
         )}
       </dl>
       {st.branch && st.origin && (
         <div className="row-btns">
-          <button className="sm" disabled={!!busy} onClick={() => go("fetch")}>
-            <Icon name="refresh" size={12} />
-            {busy === "fetch" ? t("git.fetching") : t("git.fetch")}
+          <button
+            className="sm"
+            disabled={!!busy}
+            onClick={() => go('fetch')}
+          >
+            <Icon
+              name="refresh"
+              size={12}
+            />
+            {busy === 'fetch' ? t('git.fetching') : t('git.fetch')}
           </button>
           <button
-            className={`sm${s?.behind ? " primary" : ""}`}
+            className={`sm${s?.behind ? ' primary' : ''}`}
             disabled={!!busy || !up || !!st.op}
-            onClick={() => go("pull")}
+            onClick={() => go('pull')}
           >
-            <Icon name="arrowDown" size={12} />
-            {busy === "pull" ? t("git.pulling") : t("git.pull")}
-            {s?.behind ? ` ${s.behind}` : ""}
+            <Icon
+              name="arrowDown"
+              size={12}
+            />
+            {busy === 'pull' ? t('git.pulling') : t('git.pull')}
+            {s?.behind ? ` ${s.behind}` : ''}
           </button>
           <button
-            className={`sm${s?.ahead || !up ? " primary" : ""}`}
+            className={`sm${s?.ahead || !up ? ' primary' : ''}`}
             disabled={!!busy || !!st.op || (!!s && !!s.behind && !!s.ahead)}
-            title={s?.behind && s.ahead ? t("git.pullFirst") : undefined}
-            onClick={() => go("push")}
+            title={s?.behind && s.ahead ? t('git.pullFirst') : undefined}
+            onClick={() => go('push')}
           >
-            <Icon name="arrowUp" size={12} />
-            {busy === "push" ? t("git.pushing") : up ? t("git.push") : t("git.publish")}
-            {up && s?.ahead ? ` ${s.ahead}` : ""}
+            <Icon
+              name="arrowUp"
+              size={12}
+            />
+            {busy === 'push' ? t('git.pushing') : up ? t('git.push') : t('git.publish')}
+            {up && s?.ahead ? ` ${s.ahead}` : ''}
           </button>
         </div>
       )}
     </>
-  );
+  )
 }
 
 // st, err: the Panel's workspace.status.
@@ -318,112 +375,132 @@ function Status({
   done,
   confirm,
 }: {
-  client: Client;
-  host: string;
-  ws: Workspace;
-  st: WorkspaceStatus | null;
-  err: string;
-  done: () => void;
-  confirm: Confirm;
+  client: Client
+  host: string
+  ws: Workspace
+  st: WorkspaceStatus | null
+  err: string
+  done: () => void
+  confirm: Confirm
 }) {
-  useEffect(() => void (err && notify(err, "error")), [err]);
-  if (!st) return <Empty>{t("common.loading")}</Empty>;
-  const n = (x: number | null) => (x === null ? "—" : String(x));
+  useEffect(() => void (err && notify(err, 'error')), [err])
+  if (!st) return <Empty>{t('common.loading')}</Empty>
+  const n = (x: number | null) => (x === null ? '—' : String(x))
   return (
     <div className="status pad">
-      <Sync client={client} host={host} ws={ws} st={st} done={done} confirm={confirm} />
+      <Sync
+        client={client}
+        host={host}
+        ws={ws}
+        st={st}
+        done={done}
+        confirm={confirm}
+      />
       <dl>
-        <dt>{t("common.mode")}</dt>
+        <dt>{t('common.mode')}</dt>
         <dd>{ws.mode}</dd>
-        <dt>{t("panel.dir")}</dt>
+        <dt>{t('panel.dir')}</dt>
         <dd className="mono">{ws.dir}</dd>
         {(st.baseBranch ?? st.baseSha) && (
           <>
-            <dt>{t("panel.base")}</dt>
+            <dt>{t('panel.base')}</dt>
             <dd>
-              {st.baseBranch ?? "—"} <span className="dim mono">{st.baseSha?.slice(0, 8)}</span>
+              {st.baseBranch ?? '—'} <span className="dim mono">{st.baseSha?.slice(0, 8)}</span>
             </dd>
-            <dt>{t("panel.aheadBehind")}</dt>
+            <dt>{t('panel.aheadBehind')}</dt>
             <dd className="mono">
               ↑{n(st.ahead)} ↓{n(st.behind)}
             </dd>
           </>
         )}
-        <dt>{t("panel.dirty")}</dt>
+        <dt>{t('panel.dirty')}</dt>
         <dd>
           {n(st.dirty)}
           {ws.diff && (ws.diff.added || ws.diff.removed) ? (
             <>
-              {" "}
-              <Stat add={ws.diff.added} del={ws.diff.removed} />
+              {' '}
+              <Stat
+                add={ws.diff.added}
+                del={ws.diff.removed}
+              />
             </>
           ) : null}
         </dd>
       </dl>
-      <h4>{t("panel.chats")}</h4>
-      {!st.sessions.length && <div className="dim">{t("panel.none")}</div>}
+      <h4>{t('panel.chats')}</h4>
+      {!st.sessions.length && <div className="dim">{t('panel.none')}</div>}
       {st.sessions.map((s) => (
-        <div key={s.id} className={`row st-${s.status}`}>
+        <div
+          key={s.id}
+          className={`row st-${s.status}`}
+        >
           <span className="name">
             <span className="sid">{s.id}</span> {s.title}
           </span>
           <span className="dim small">
             {s.agent} · {t(`status.${s.status}`)}
-            {prefs().showCost ? ` · ${usd(s.costUsd)}` : ""}
+            {prefs().showCost ? ` · ${usd(s.costUsd)}` : ''}
           </span>
         </div>
       ))}
     </div>
-  );
+  )
 }
 
 // Glyph + #N on GitHub's solid label; the state is its glyph and colour (look.ts prRole), in words only in the title
 // and label.
-const PR_ICON = { open: "pullRequest", draft: "pullRequest", merged: "gitMerge", closed: "prClosed" } as const;
+const PR_ICON = { open: 'pullRequest', draft: 'pullRequest', merged: 'gitMerge', closed: 'prClosed' } as const
 export function PrBadge({ pr }: { pr: PullRequest }) {
   const st = prState(pr),
-    label = t("pr.chip", { n: pr.number, state: t(`pr.state.${st}`) });
+    label = t('pr.chip', { n: pr.number, state: t(`pr.state.${st}`) })
   return (
     <span
       className={`badge pr-badge gh-label ${prRole(pr)}`}
       role="img"
       aria-label={label}
-      title={[label, pr.title, pr.checks && t(`pr.checks.${pr.checks}`)].filter(Boolean).join(" · ")}
+      title={[label, pr.title, pr.checks && t(`pr.checks.${pr.checks}`)].filter(Boolean).join(' · ')}
     >
-      <Icon name={PR_ICON[st]} size={11} />#{pr.number}
+      <Icon
+        name={PR_ICON[st]}
+        size={11}
+      />
+      #{pr.number}
     </span>
-  );
+  )
 }
 
 // Dot + key; the dot is the status category (to do hollow, started amber, done green). A ticket not listed (store.ts
 // ticketOf): its key only.
-const TICKET_DOT: Record<Category, string> = { todo: "hollow", started: "warn", done: "ok", canceled: "" };
+const TICKET_DOT: Record<Category, string> = { todo: 'hollow', started: 'warn', done: 'ok', canceled: '' }
 export function TicketBadge({ x }: { x: Ticket | { key: string } }) {
-  const label = "state" in x ? t("ticket.chip", { key: x.key, state: x.state }) : x.key;
+  const label = 'state' in x ? t('ticket.chip', { key: x.key, state: x.state }) : x.key
   return (
     <span
       className="badge pr-badge"
       role="img"
       aria-label={label}
-      title={"title" in x ? `${label} · ${x.title}` : label}
+      title={'title' in x ? `${label} · ${x.title}` : label}
     >
-      {"category" in x && <span className={`dot ${TICKET_DOT[x.category]}`} />}
+      {'category' in x && <span className={`dot ${TICKET_DOT[x.category]}`} />}
       {x.key}
     </span>
-  );
+  )
 }
 
 // The branch's ticket: status, assignee, then TicketDetails, and a link to it.
 function TicketView({ ticket, tick }: { ticket: { key: string; view: () => Promise<TicketData> }; tick: number }) {
-  const [v, err, reload] = useLoad(ticket.view, [ticket.key, tick]);
+  const [v, err, reload] = useLoad(ticket.view, [ticket.key, tick])
   if (err)
     return (
       <div className="pad">
-        <Err e={err} retry={reload} />
+        <Err
+          e={err}
+          retry={reload}
+        />
       </div>
-    );
-  if (!v) return <Empty>{t("common.loading")}</Empty>;
-  const x = v.ticket;
+    )
+  if (!v) return <Empty>{t('common.loading')}</Empty>
+  const x = v.ticket
   return (
     <div className="pr-view pad">
       <div className="pr-title">
@@ -432,41 +509,51 @@ function TicketView({ ticket, tick }: { ticket: { key: string; view: () => Promi
       <div className="pr-line">
         <TicketBadge x={x} />
         <span className="grow dim small">
-          {x.state} · {x.assignee ?? t("ticket.unassigned")}
+          {x.state} · {x.assignee ?? t('ticket.unassigned')}
         </span>
-        <button className="sm" onClick={() => links.open(x.url)}>
-          {t("ticket.open")} <Icon name="arrowUpRight" size={12} />
+        <button
+          className="sm"
+          onClick={() => links.open(x.url)}
+        >
+          {t('ticket.open')}{' '}
+          <Icon
+            name="arrowUpRight"
+            size={12}
+          />
         </button>
       </div>
       <TicketDetails v={v} />
     </div>
-  );
+  )
 }
 
 // A ticket's priority, labels, reporter and dates, its epic, children and relations, description and comments
 // (markdown): the Ticket tab's and the work item page's (work.tsx), inside a .pr-view.
-const day = (iso: string) => new Date(iso).toLocaleDateString(locale());
+const day = (iso: string) => new Date(iso).toLocaleDateString(locale())
 export function TicketDetails({ v }: { v: TicketData }) {
   const meta = [
-    v.priority && `${t("ticket.priority")} ${v.priority}`,
-    v.reporter && `${t("ticket.reporter")} ${v.reporter}`,
-    v.createdAt && `${t("ticket.created")} ${day(v.createdAt)}`,
-    v.ticket.updatedAt && `${t("ticket.updated")} ${day(v.ticket.updatedAt)}`,
-  ].filter(Boolean);
+    v.priority && `${t('ticket.priority')} ${v.priority}`,
+    v.reporter && `${t('ticket.reporter')} ${v.reporter}`,
+    v.createdAt && `${t('ticket.created')} ${day(v.createdAt)}`,
+    v.ticket.updatedAt && `${t('ticket.updated')} ${day(v.ticket.updatedAt)}`,
+  ].filter(Boolean)
   const rels = [
-    ["parent", v.parent ? [{ key: v.parent }] : undefined],
-    ["children", v.children],
-    ["blockedBy", v.blockedBy],
-    ["blocks", v.blocks],
-    ["related", v.related],
-  ] as const;
+    ['parent', v.parent ? [{ key: v.parent }] : undefined],
+    ['children', v.children],
+    ['blockedBy', v.blockedBy],
+    ['blocks', v.blocks],
+    ['related', v.related],
+  ] as const
   return (
     <>
       {(meta.length > 0 || v.labels) && (
         <div className="pr-line small chips">
-          <span className="dim">{meta.join(" · ")}</span>
+          <span className="dim">{meta.join(' · ')}</span>
           {v.labels?.map((l) => (
-            <span key={l} className="badge">
+            <span
+              key={l}
+              className="badge"
+            >
               {l}
             </span>
           ))}
@@ -474,15 +561,25 @@ export function TicketDetails({ v }: { v: TicketData }) {
       )}
       {rels.map(([k, rs]) =>
         rs?.length ? (
-          <div key={k} className="pr-line small chips">
+          <div
+            key={k}
+            className="pr-line small chips"
+          >
             <span className="dim">{t(`ticket.${k}`)}</span>
             {rs.map((r) =>
-              "url" in r ? (
-                <button key={r.key} className="link" onClick={() => links.open(r.url)}>
+              'url' in r ? (
+                <button
+                  key={r.key}
+                  className="link"
+                  onClick={() => links.open(r.url)}
+                >
                   <TicketBadge x={r} /> {r.title}
                 </button>
               ) : (
-                <TicketBadge key={r.key} x={r} />
+                <TicketBadge
+                  key={r.key}
+                  x={r}
+                />
               ),
             )}
           </div>
@@ -493,11 +590,11 @@ export function TicketDetails({ v }: { v: TicketData }) {
           <Markdown text={v.body} />
         </div>
       ) : (
-        <div className="dim small">{t("ticket.noBody")}</div>
+        <div className="dim small">{t('ticket.noBody')}</div>
       )}
       <section>
-        <h4>{t("ticket.comments")}</h4>
-        {!v.comments.length && <div className="dim small">{t("ticket.noComments")}</div>}
+        <h4>{t('ticket.comments')}</h4>
+        {!v.comments.length && <div className="dim small">{t('ticket.noComments')}</div>}
         {v.comments.map((c, i) => (
           <div key={i}>
             <div className="dim small">
@@ -508,19 +605,19 @@ export function TicketDetails({ v }: { v: TicketData }) {
         ))}
       </section>
     </>
-  );
+  )
 }
 
-const STATE_ICON: Record<PrCheck["state"], IconName | "spin"> = {
-  pass: "check",
-  fail: "circleX",
-  pending: "spin",
-  skipped: "minus",
-}; // coloured by look.ts CHECK_ROLE
+const STATE_ICON: Record<PrCheck['state'], IconName | 'spin'> = {
+  pass: 'check',
+  fail: 'circleX',
+  pending: 'spin',
+  skipped: 'minus',
+} // coloured by look.ts CHECK_ROLE
 
 // A failed check's message to the agent, its failed log's tail fenced below when there is one.
 export const checkMsg = (name: string, n: number, tail: string) =>
-  tail ? `${t("pr.fixCheck", { name, n })}\n\n\`\`\`\n${tail}\n\`\`\`` : t("pr.fixCheckNoLog", { name, n });
+  tail ? `${t('pr.fixCheck', { name, n })}\n\n\`\`\`\n${tail}\n\`\`\`` : t('pr.fixCheckNoLog', { name, n })
 
 // The workspace's PR: title and body, its git state, CI checks, and the stack around it. A stack row switches this
 // workspace to that PR, or opens the workspace that has it. fix: sends a message to the open chat (none open: no
@@ -540,162 +637,206 @@ function PrView({
   merge,
   fix,
 }: {
-  client: Client;
-  host: string;
-  ws: Workspace;
-  tick: number;
-  pr: PullRequest;
-  stack: PullRequest[] | null;
-  others: Workspace[];
-  switchTo?: (pr: PullRequest) => void;
-  jump: (w: Workspace) => void;
-  archive: () => void;
-  ready: () => void;
-  merge: () => void;
-  fix?: (text: string) => Promise<unknown>;
+  client: Client
+  host: string
+  ws: Workspace
+  tick: number
+  pr: PullRequest
+  stack: PullRequest[] | null
+  others: Workspace[]
+  switchTo?: (pr: PullRequest) => void
+  jump: (w: Workspace) => void
+  archive: () => void
+  ready: () => void
+  merge: () => void
+  fix?: (text: string) => Promise<unknown>
 }) {
-  const [fresh, setFresh] = useState(0);
-  const [sending, setSending] = useState<string | null>(null);
+  const [fresh, setFresh] = useState(0)
+  const [sending, setSending] = useState<string | null>(null)
   const sendCheck = (c: PrCheck) => {
-    if (!fix) return;
-    setSending(c.name);
+    if (!fix) return
+    setSending(c.name)
     void client
-      .call(host, "pr.checkLog", { project: ws.projectId, url: c.url ?? "" })
+      .call(host, 'pr.checkLog', { project: ws.projectId, url: c.url ?? '' })
       .then(
-        (r) => ({ tail: r.tail, why: "" }),
-        (e) => ({ tail: "", why: msg(e) }),
+        (r) => ({ tail: r.tail, why: '' }),
+        (e) => ({ tail: '', why: msg(e) }),
       )
       .then(({ tail, why }) =>
         fix(checkMsg(c.name, pr.number, tail)).then(() =>
-          notify(tail ? t("pr.fixSent") : t("pr.fixSentNoLog", { why }), "ok"),
+          notify(tail ? t('pr.fixSent') : t('pr.fixSentNoLog', { why }), 'ok'),
         ),
       )
-      .catch((e) => notify(msg(e), "error"))
-      .finally(() => setSending(null));
-  };
-  const [v, err] = useLoad<Result<"pr.view">>(
-    () => client.call(host, "pr.view", { project: ws.projectId, number: pr.number, ...(fresh && { refresh: true }) }),
+      .catch((e) => notify(msg(e), 'error'))
+      .finally(() => setSending(null))
+  }
+  const [v, err] = useLoad<Result<'pr.view'>>(
+    () => client.call(host, 'pr.view', { project: ws.projectId, number: pr.number, ...(fresh && { refresh: true }) }),
     [host, ws.projectId, pr.number, tick, fresh],
-  );
+  )
   const holder = (p: PullRequest) =>
-    others.find((w) => w.id !== ws.id && !w.archivedAt && prOf([p], w.branch, w.createdAt));
-  const ps = prState(pr);
-  const checks = v?.checks ?? [];
+    others.find((w) => w.id !== ws.id && !w.archivedAt && prOf([p], w.branch, w.createdAt))
+  const ps = prState(pr)
+  const checks = v?.checks ?? []
   return (
     <div className="pr-view pad">
       <div className="pr-title">
         <b>{pr.title}</b>
       </div>
       <div className="pr-line">
-        <span className="grow dim small">{t("pr.by", { author: pr.author, head: pr.head, base: pr.base })}</span>
-        <button className="sm" onClick={() => links.open(pr.url)}>
-          {t("pr.openOnGh")} <Icon name="arrowUpRight" size={12} />
+        <span className="grow dim small">{t('pr.by', { author: pr.author, head: pr.head, base: pr.base })}</span>
+        <button
+          className="sm"
+          onClick={() => links.open(pr.url)}
+        >
+          {t('pr.openOnGh')}{' '}
+          <Icon
+            name="arrowUpRight"
+            size={12}
+          />
         </button>
       </div>
-      <Err e={err || v?.error || ""} retry={() => setFresh((n) => n + 1)} />
+      <Err
+        e={err || v?.error || ''}
+        retry={() => setFresh((n) => n + 1)}
+      />
       {v?.body ? (
         <div className="pr-body">
           <Markdown text={v.body} />
         </div>
       ) : (
-        v && !v.error && <div className="dim small">{t("pr.noBody")}</div>
+        v && !v.error && <div className="dim small">{t('pr.noBody')}</div>
       )}
       <section>
-        <h4>{t("pr.gitStatus")}</h4>
+        <h4>{t('pr.gitStatus')}</h4>
         <div className="pr-line">
           <span className={prRole(pr)}>
-            <Icon name={ps === "merged" ? "pullRequest" : ps === "draft" ? "circle" : "check"} size={14} />
+            <Icon
+              name={ps === 'merged' ? 'pullRequest' : ps === 'draft' ? 'circle' : 'check'}
+              size={14}
+            />
           </span>
           <span className="grow">{t(`pr.line.${ps}`)}</span>
-          {ps === "draft" && !pr.crossRepo && (
-            <button className="sm" onClick={ready}>
-              {t("pr.ready")}
-            </button>
-          )}
-          {ps === "open" && canSquash(client.hosts().find((h) => h.name === host)?.version) && (
+          {ps === 'draft' && !pr.crossRepo && (
             <button
               className="sm"
-              disabled={pr.mergeable === "conflict"}
-              title={pr.mergeable === "conflict" ? t("pr.merge.conflict") : undefined}
+              onClick={ready}
+            >
+              {t('pr.ready')}
+            </button>
+          )}
+          {ps === 'open' && canSquash(client.hosts().find((h) => h.name === host)?.version) && (
+            <button
+              className="sm"
+              disabled={pr.mergeable === 'conflict'}
+              title={pr.mergeable === 'conflict' ? t('pr.merge.conflict') : undefined}
               onClick={merge}
             >
-              <Icon name="gitMerge" size={12} />
-              {t("pr.squash")}
+              <Icon
+                name="gitMerge"
+                size={12}
+              />
+              {t('pr.squash')}
             </button>
           )}
         </div>
         <div className="chips small">
           {pr.review && (
-            <span className={`badge ${pr.review === "approved" ? "ok" : pr.review === "changes" ? "err" : ""}`}>
-              {pr.review === "changes" && <Icon name="circleX" size={11} />}
+            <span className={`badge ${pr.review === 'approved' ? 'ok' : pr.review === 'changes' ? 'err' : ''}`}>
+              {pr.review === 'changes' && (
+                <Icon
+                  name="circleX"
+                  size={11}
+                />
+              )}
               {t(`pr.review.${pr.review}`)}
             </span>
           )}
-          {pr.state === "open" && (
-            <span className={`badge ${pr.mergeable === "clean" ? "ok" : pr.mergeable === "conflict" ? "err" : ""}`}>
-              {pr.mergeable === "conflict" && <Icon name="circleX" size={11} />}
+          {pr.state === 'open' && (
+            <span className={`badge ${pr.mergeable === 'clean' ? 'ok' : pr.mergeable === 'conflict' ? 'err' : ''}`}>
+              {pr.mergeable === 'conflict' && (
+                <Icon
+                  name="circleX"
+                  size={11}
+                />
+              )}
               {t(`pr.merge.${pr.mergeable}`)}
             </span>
           )}
         </div>
-        {pr.state === "merged" && ws.mode === "worktree" && !ws.archivedAt && (
+        {pr.state === 'merged' && ws.mode === 'worktree' && !ws.archivedAt && (
           <div className="banner">
-            {t("pr.merged")} <button onClick={archive}>{t("cmd.archive")}</button>
+            {t('pr.merged')} <button onClick={archive}>{t('cmd.archive')}</button>
           </div>
         )}
       </section>
       <section>
         <h4 className="pr-h">
-          {t("pr.checks")}
+          {t('pr.checks')}
           <span className="grow" />
-          <IconButton icon="refresh" label={t("common.refresh")} onClick={() => setFresh((n) => n + 1)} />
+          <IconButton
+            icon="refresh"
+            label={t('common.refresh')}
+            onClick={() => setFresh((n) => n + 1)}
+          />
         </h4>
         {!v ? (
-          !err && <div className="dim small">{t("common.loading")}</div>
+          !err && <div className="dim small">{t('common.loading')}</div>
         ) : !checks.length ? (
-          <div className="dim small">{t("pr.noChecks")}</div>
+          <div className="dim small">{t('pr.noChecks')}</div>
         ) : (
           <div className="checks">
             {checks.map((c, i) => {
-              const icon = STATE_ICON[c.state];
+              const icon = STATE_ICON[c.state]
               return (
                 <Fragment key={i}>
                   <div
-                    className={`row check${c.url ? "" : " off"}`}
-                    role={c.url ? "link" : undefined}
+                    className={`row check${c.url ? '' : ' off'}`}
+                    role={c.url ? 'link' : undefined}
                     tabIndex={c.url ? 0 : -1}
-                    title={c.url ? t("pr.openCheck") : undefined}
+                    title={c.url ? t('pr.openCheck') : undefined}
                     onClick={() => c.url && links.open(c.url)}
-                    onKeyDown={(e) => e.key === "Enter" && c.url && links.open(c.url)}
+                    onKeyDown={(e) => e.key === 'Enter' && c.url && links.open(c.url)}
                   >
                     <span className={`state ${CHECK_ROLE[c.state]}`}>
-                      {icon === "spin" ? <span className="spin" /> : <Icon name={icon} size={14} />}
+                      {icon === 'spin' ? (
+                        <span className="spin" />
+                      ) : (
+                        <Icon
+                          name={icon}
+                          size={14}
+                        />
+                      )}
                     </span>
                     <span className="name">{c.name}</span>
-                    <span className="dim small">{c.state === "skipped" ? t("pr.skipped") : duration(c)}</span>
+                    <span className="dim small">{c.state === 'skipped' ? t('pr.skipped') : duration(c)}</span>
                   </div>
-                  {c.state === "fail" && fix && (
+                  {c.state === 'fail' && fix && (
                     <div className="pr-line check-note">
-                      <button className="sm" disabled={sending !== null} onClick={() => sendCheck(c)}>
-                        {t("pr.sendToAgent")}
+                      <button
+                        className="sm"
+                        disabled={sending !== null}
+                        onClick={() => sendCheck(c)}
+                      >
+                        {t('pr.sendToAgent')}
                       </button>
                     </div>
                   )}
                 </Fragment>
-              );
+              )
             })}
           </div>
         )}
       </section>
       {stack && (
         <section className="pr-stack">
-          <h4>{t("pr.stack")}</h4>
-          <div className="dim small">{t("pr.stackNote")}</div>
+          <h4>{t('pr.stack')}</h4>
+          <div className="dim small">{t('pr.stackNote')}</div>
           <div className="stack-trunk dim small mono">{stack[0]!.base}</div>
           {stack.map((p) => {
-            const here = p.number === pr.number;
-            const other = here ? undefined : holder(p);
-            const off = !here && !other && (p.state !== "open" || !switchTo);
+            const here = p.number === pr.number
+            const other = here ? undefined : holder(p)
+            const off = !here && !other && (p.state !== 'open' || !switchTo)
             return (
               <div
                 key={p.number}
@@ -703,23 +844,23 @@ function PrView({
                 tabIndex={off || here ? -1 : 0}
                 aria-disabled={off}
                 aria-current={here || undefined}
-                className={`row stack-row${here ? " sel" : ""}${off ? " off" : ""}`}
-                title={off && p.state !== "open" ? t("pr.mergedRow", { n: p.number }) : p.head}
+                className={`row stack-row${here ? ' sel' : ''}${off ? ' off' : ''}`}
+                title={off && p.state !== 'open' ? t('pr.mergedRow', { n: p.number }) : p.head}
                 onClick={() => (here || off ? undefined : other ? jump(other) : switchTo?.(p))}
-                onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), e.currentTarget.click())}
+                onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), e.currentTarget.click())}
               >
                 <PrBadge pr={p} />
                 <span className="name">{p.title}</span>
                 <span className="dim small">
-                  {here ? t("pr.here") : other ? t("pr.inWs", { name: wsLabel(other) }) : p.head}
+                  {here ? t('pr.here') : other ? t('pr.inWs', { name: wsLabel(other) }) : p.head}
                 </span>
               </div>
-            );
+            )
           })}
         </section>
       )}
     </div>
-  );
+  )
 }
 
 // Stack position, the PR's number (opens it on GitHub), its state, and Ready for review for a draft. No PR: the branch,
@@ -730,67 +871,86 @@ function PrHead({
   ready,
   branch,
 }: {
-  pr?: PullRequest;
-  stack: PullRequest[] | null;
-  ready: () => void;
-  branch?: string | null;
+  pr?: PullRequest
+  stack: PullRequest[] | null
+  ready: () => void
+  branch?: string | null
 }) {
   if (!pr)
     return (
       <div className="panel-head">
         <span className="name dim mono">{branch}</span>
       </div>
-    );
-  const ps = prState(pr);
+    )
+  const ps = prState(pr)
   return (
     <div className="panel-head">
       {stack && (
-        <span className="badge" title={t("pr.stackPos")}>
-          <Icon name="layers" size={12} />
+        <span
+          className="badge"
+          title={t('pr.stackPos')}
+        >
+          <Icon
+            name="layers"
+            size={12}
+          />
           {stack.findIndex((p) => p.number === pr.number) + 1}/{stack.length}
         </span>
       )}
-      <button className={`sm pr-link ${prRole(pr)}`} title={t("pr.openOnGh")} onClick={() => links.open(pr.url)}>
+      <button
+        className={`sm pr-link ${prRole(pr)}`}
+        title={t('pr.openOnGh')}
+        onClick={() => links.open(pr.url)}
+      >
         #{pr.number}
-        <Icon name="arrowUpRight" size={12} />
+        <Icon
+          name="arrowUpRight"
+          size={12}
+        />
       </button>
       <b className="name">{t(`pr.head.${ps}`)}</b>
-      {ps === "draft" && !pr.crossRepo && (
-        <button className="sm ready" onClick={ready}>
-          <Icon name="pullRequest" size={14} />
-          {t("pr.ready")}
+      {ps === 'draft' && !pr.crossRepo && (
+        <button
+          className="sm ready"
+          onClick={ready}
+        >
+          <Icon
+            name="pullRequest"
+            size={14}
+          />
+          {t('pr.ready')}
         </button>
       )}
     </div>
-  );
+  )
 }
 
 // Ready for review, Squash and merge (the panel's and the Work board's): asked first, then a toast and done().
 export const prAct = (
-  op: "ready" | "merge",
-  call: Client["call"],
+  op: 'ready' | 'merge',
+  call: Client['call'],
   confirm: Confirm,
   host: string,
   project: string,
   pr: PullRequest,
   done: () => unknown,
 ) =>
-  op === "ready"
+  op === 'ready'
     ? confirm(
-        t("pr.readyConfirm", { n: pr.number, title: pr.title }),
-        t("pr.ready"),
+        t('pr.readyConfirm', { n: pr.number, title: pr.title }),
+        t('pr.ready'),
         async () => {
-          await call(host, "pr.ready", { project, number: pr.number });
-          notify(t("pr.readyDone", { n: pr.number }));
-          await done();
+          await call(host, 'pr.ready', { project, number: pr.number })
+          notify(t('pr.readyDone', { n: pr.number }))
+          await done()
         },
         false,
       )
-    : confirm(t("pr.squashConfirm", { n: pr.number, title: pr.title, base: pr.base }), t("pr.squash"), async () => {
-        await call(host, "pr.merge", { project, number: pr.number });
-        notify(t("pr.squashDone", { n: pr.number }), "ok");
-        await done();
-      });
+    : confirm(t('pr.squashConfirm', { n: pr.number, title: pr.title, base: pr.base }), t('pr.squash'), async () => {
+        await call(host, 'pr.merge', { project, number: pr.number })
+        notify(t('pr.squashDone', { n: pr.number }), 'ok')
+        await done()
+      })
 
 // st, stErr: main.tsx's workspace.status; branch: the live one (st's once loaded); thePr, stack: the PR by it. changes:
 // the list's model (changes.tsx), shared with the main view; open: a file shown there.
@@ -817,102 +977,147 @@ export function Panel({
   open,
   menu,
 }: {
-  client: Client;
-  host: string;
-  ws: Workspace;
-  tick: number;
-  tab: PanelTab;
-  setTab: (t: PanelTab) => void;
-  refresh: () => void;
-  editor: (file?: string) => void;
-  pr: { list?: Result<"pr.list"> } & Pick<
+  client: Client
+  host: string
+  ws: Workspace
+  tick: number
+  tab: PanelTab
+  setTab: (t: PanelTab) => void
+  refresh: () => void
+  editor: (file?: string) => void
+  pr: { list?: Result<'pr.list'> } & Pick<
     Parameters<typeof PrView>[0],
-    "others" | "switchTo" | "jump" | "archive" | "fix"
-  >;
-  ticket?: Parameters<typeof TicketView>[0]["ticket"]; // the branch names a ticket and a tracker is set up
-  work?: { key: string; open: () => void }; // the branch names a ticket: its Work item, linked atop the PR and Ticket tabs
-  lane?: ReactNode; // the chat's ticket lane (lane.tsx LaneSide), atop the Ticket tab
-  confirm: Confirm;
-  st: WorkspaceStatus | null;
-  stErr: string;
-  branch: string | null | undefined;
-  thePr?: PullRequest;
-  stack: PullRequest[] | null;
-  changes: Changes;
-  open: (path: string) => void;
-  menu: RowMenu;
+    'others' | 'switchTo' | 'jump' | 'archive' | 'fix'
+  >
+  ticket?: Parameters<typeof TicketView>[0]['ticket'] // the branch names a ticket and a tracker is set up
+  work?: { key: string; open: () => void } // the branch names a ticket: its Work item, linked atop the PR and Ticket tabs
+  lane?: ReactNode // the chat's ticket lane (lane.tsx LaneSide), atop the Ticket tab
+  confirm: Confirm
+  st: WorkspaceStatus | null
+  stErr: string
+  branch: string | null | undefined
+  thePr?: PullRequest
+  stack: PullRequest[] | null
+  changes: Changes
+  open: (path: string) => void
+  menu: RowMenu
 }) {
-  const { list, ...prActs } = pr;
-  const count = changes.count;
-  const ready = () => thePr && prAct("ready", client.call, confirm, host, ws.projectId, thePr, refresh);
-  const merge = () => thePr && prAct("merge", client.call, confirm, host, ws.projectId, thePr, refresh);
+  const { list, ...prActs } = pr
+  const count = changes.count
+  const ready = () => thePr && prAct('ready', client.call, confirm, host, ws.projectId, thePr, refresh)
+  const merge = () => thePr && prAct('merge', client.call, confirm, host, ws.projectId, thePr, refresh)
   const workLink = work && (
-    <button className="ghost work-link" onClick={work.open}>
-      <Icon name="layers" size={12} />
-      <span className="grow">{t("work.link", { key: work.key })}</span>
-      <Icon name="chevronRight" size={12} />
+    <button
+      className="ghost work-link"
+      onClick={work.open}
+    >
+      <Icon
+        name="layers"
+        size={12}
+      />
+      <span className="grow">{t('work.link', { key: work.key })}</span>
+      <Icon
+        name="chevronRight"
+        size={12}
+      />
     </button>
-  );
+  )
   // Status: conflicts, else what is to pull and push.
   const s = st?.sync,
-    conflicts = st?.conflicts?.length ?? 0;
+    conflicts = st?.conflicts?.length ?? 0
   const sync = conflicts ? (
-    <span className="count err" title={t("git.conflicts", { n: conflicts })}>
+    <span
+      className="count err"
+      title={t('git.conflicts', { n: conflicts })}
+    >
       !{conflicts}
     </span>
   ) : s && (s.ahead || s.behind) ? (
-    <span className="count">{[s.behind && `↓${s.behind}`, s.ahead && `↑${s.ahead}`].filter(Boolean).join(" ")}</span>
-  ) : null;
+    <span className="count">{[s.behind && `↓${s.behind}`, s.ahead && `↑${s.ahead}`].filter(Boolean).join(' ')}</span>
+  ) : null
   const label = (x: PanelTab) =>
-    x === "changes" && count !== null ? (
+    x === 'changes' && count !== null ? (
       <>
-        {t("panel.tab.changes")} <span className="count">{count}</span>
+        {t('panel.tab.changes')} <span className="count">{count}</span>
       </>
-    ) : x === "status" && sync ? (
+    ) : x === 'status' && sync ? (
       <>
-        {t("panel.tab.status")} {sync}
+        {t('panel.tab.status')} {sync}
       </>
     ) : (
       t(`panel.tab.${x}`)
-    );
+    )
   return (
     <div className="panel">
-      <PrHead pr={thePr} stack={stack} ready={ready} branch={branch} />
+      <PrHead
+        pr={thePr}
+        stack={stack}
+        ready={ready}
+        branch={branch}
+      />
       <div className="bar">
         <Tabs>
-          {(["changes", "pr", ...(ticket || lane ? ["ticket" as const] : []), "files", "status"] as const).map((x) => (
-            <Tab key={x} on={tab === x} onClick={() => setTab(x)}>
+          {(['changes', 'pr', ...(ticket || lane ? ['ticket' as const] : []), 'files', 'status'] as const).map((x) => (
+            <Tab
+              key={x}
+              on={tab === x}
+              onClick={() => setTab(x)}
+            >
               {label(x)}
             </Tab>
           ))}
         </Tabs>
         <div className="acts">
-          <IconButton icon="refresh" label={t("common.refresh")} onClick={refresh} />
+          <IconButton
+            icon="refresh"
+            label={t('common.refresh')}
+            onClick={refresh}
+          />
         </div>
       </div>
-      {tab === "changes" && (
+      {tab === 'changes' && (
         <ChangesList
           c={changes}
           open={open}
           menu={{ on: menu.on, dots: menu.dots, items: (f) => menu.file(f.path, () => open(f.path), f) }}
         />
       )}
-      {tab === "files" && <Files client={client} host={host} ws={ws} tick={tick} editor={editor} menu={menu} />}
-      {tab === "status" && (
-        <Status client={client} host={host} ws={ws} st={st} err={stErr} done={refresh} confirm={confirm} />
+      {tab === 'files' && (
+        <Files
+          client={client}
+          host={host}
+          ws={ws}
+          tick={tick}
+          editor={editor}
+          menu={menu}
+        />
       )}
-      {(tab === "pr" || (tab === "ticket" && !lane)) && workLink}
-      {tab === "pr" &&
-        (!branch ? (
-          <Empty>{t("pr.noBranch")}</Empty>
+      {tab === 'status' && (
+        <Status
+          client={client}
+          host={host}
+          ws={ws}
+          st={st}
+          err={stErr}
+          done={refresh}
+          confirm={confirm}
+        />
+      )}
+      {(tab === 'pr' || (tab === 'ticket' && !lane)) && workLink}
+      {tab === 'pr'
+        && (!branch ? (
+          <Empty>{t('pr.noBranch')}</Empty>
         ) : !list ? (
-          <Empty>{t("common.loading")}</Empty>
+          <Empty>{t('common.loading')}</Empty>
         ) : list.error ? (
           <div className="pad">
-            <Err e={list.error} retry={refresh} />
+            <Err
+              e={list.error}
+              retry={refresh}
+            />
           </div>
         ) : !thePr ? (
-          <Empty>{t("pr.none", { branch })}</Empty>
+          <Empty>{t('pr.none', { branch })}</Empty>
         ) : (
           <PrView
             client={client}
@@ -926,9 +1131,16 @@ export function Panel({
             {...prActs}
           />
         ))}
-      {tab === "ticket" && lane}
-      {tab === "ticket" &&
-        (ticket ? <TicketView ticket={ticket} tick={tick} /> : !lane && <Empty>{t("ticket.none")}</Empty>)}
+      {tab === 'ticket' && lane}
+      {tab === 'ticket'
+        && (ticket ? (
+          <TicketView
+            ticket={ticket}
+            tick={tick}
+          />
+        ) : (
+          !lane && <Empty>{t('ticket.none')}</Empty>
+        ))}
     </div>
-  );
+  )
 }

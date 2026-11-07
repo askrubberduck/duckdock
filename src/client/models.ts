@@ -1,5 +1,6 @@
+import type { Slot } from '../client-schema.ts'
 // Loadout and usage display shared by the web app (app/models.tsx, app/agents.tsx) and the TUI.
-import { locale, t } from "../i18n/index.ts";
+import { locale, t } from '../i18n/index.ts'
 import {
   AGENTS,
   TYPESAFE_MODEL,
@@ -8,13 +9,12 @@ import {
   type AgentUsage,
   type HostSettings,
   type SessionStatus,
-} from "../protocol.ts";
-import type { Slot } from "../client-schema.ts";
+} from '../protocol.ts'
 
 // One loadout slot: a model of one agent with its effort and fast mode, picked together.
-export type { Slot };
-export const MAX_SLOTS = 8;
-export const same = (a: Slot, b: Slot) => a.agent === b.agent && a.model === b.model;
+export type { Slot }
+export const MAX_SLOTS = 8
+export const same = (a: Slot, b: Slot) => a.agent === b.agent && a.model === b.model
 // Only the slot's own keys; no empty effort, no fast: false.
 export const normalize = (l: Slot[]): Slot[] =>
   l.map((s) => ({
@@ -22,105 +22,105 @@ export const normalize = (l: Slot[]): Slot[] =>
     model: s.model,
     ...(s.effort && { effort: s.effort }),
     ...(s.fast && { fast: true }),
-  }));
+  }))
 
 // Seeding waits for local, unless there is no local host row: then any connected host seeds.
 export const canSeed = (hosts: { name: string; connected: boolean }[]) =>
-  hosts.some((h) => h.connected) && (hosts.find((h) => h.name === "local")?.connected ?? true);
+  hosts.some((h) => h.connected) && (hosts.find((h) => h.name === 'local')?.connected ?? true)
 // First run: the hosts' models (local first; claude, codex, opencode), deduplicated, at most MAX_SLOTS,
 // each with its host's effort. Seeded once.
 export function seedLoadout(hosts: { name: string; settings: HostSettings }[]): Slot[] {
-  const out: Slot[] = [];
-  for (const h of [...hosts].sort((a, b) => Number(b.name === "local") - Number(a.name === "local"))) {
+  const out: Slot[] = []
+  for (const h of [...hosts].sort((a, b) => Number(b.name === 'local') - Number(a.name === 'local'))) {
     for (const agent of AGENTS) {
-      const s = h.settings.agents?.[agent];
-      const model = s?.model;
-      if (!model || out.some((x) => same(x, { agent, model }))) continue;
-      out.push({ agent, model, ...(s?.effort && { effort: s.effort }) });
+      const s = h.settings.agents?.[agent]
+      const model = s?.model
+      if (!model || out.some((x) => same(x, { agent, model }))) continue
+      out.push({ agent, model, ...(s?.effort && { effort: s.effort }) })
     }
   }
-  return out.slice(0, MAX_SLOTS);
+  return out.slice(0, MAX_SLOTS)
 }
 
 // Picking s in a running chat: its own agent switches in place (session.configure); another agent continues
 // in a new chat (session.handoff), which hostd refuses mid-turn.
-export const midTurn = (status: SessionStatus) => status === "working" || status === "needs-approval";
-export const switchBy = (agent: AgentKind, status: SessionStatus, s: Slot): "configure" | "handoff" | "busy" =>
-  s.agent === agent ? "configure" : midTurn(status) ? "busy" : "handoff";
+export const midTurn = (status: SessionStatus) => status === 'working' || status === 'needs-approval'
+export const switchBy = (agent: AgentKind, status: SessionStatus, s: Slot): 'configure' | 'handoff' | 'busy' =>
+  s.agent === agent ? 'configure' : midTurn(status) ? 'busy' : 'handoff'
 
 // "Opus 5.5 · high · Fast": the model's listed name (else its id; no model: the agent's default), effort, fast.
 export const modelLabel = (s: Slot, models?: { id: string; name: string }[]) =>
   [
-    s.model ? (models?.find((m) => m.id === s.model)?.name ?? s.model) : t("common.default"),
+    s.model ? (models?.find((m) => m.id === s.model)?.name ?? s.model) : t('common.default'),
     s.effort,
-    s.fast && t("models.fast"),
+    s.fast && t('models.fast'),
   ]
     .filter(Boolean)
-    .join(" · ");
+    .join(' · ')
 
 // Next effort of the model: its levels in order, then back to the default ("").
 export function nextEffort(efforts: string[], cur: string) {
-  const all = ["", ...efforts];
-  return all[(all.indexOf(cur) + 1) % all.length]!;
+  const all = ['', ...efforts]
+  return all[(all.indexOf(cur) + 1) % all.length]!
 }
 
 // Usage display.
 // A usage window's name ("5-hour", "Week · opus"); short: the TUI status line's ("5h", "wk").
 export function windowLabel(l: string, short = false) {
-  const week = t(short ? "tui.week" : "usage.week");
-  return l === "5h"
-    ? t(short ? "tui.5h" : "usage.5h")
-    : l === "week"
+  const week = t(short ? 'tui.week' : 'usage.week')
+  return l === '5h'
+    ? t(short ? 'tui.5h' : 'usage.5h')
+    : l === 'week'
       ? week
-      : l.startsWith("week:")
+      : l.startsWith('week:')
         ? `${week} · ${l.slice(5)}`
-        : l;
+        : l
 }
 // The line for usage without windows: its error, but "after a reply" for none or the plan limits not read yet
 // (adapters/claude.ts says "plan limits unavailable" until a turn brings them).
 export const usageNote = (u: AgentUsage) =>
-  !u.error || u.error === "plan limits unavailable" ? t("usage.afterReply") : u.error;
+  !u.error || u.error === 'plan limits unavailable' ? t('usage.afterReply') : u.error
 // Local time; relative under a day.
 export function resetText(at: number, now = Date.now()) {
-  const d = at - now;
-  if (d < 0) return t("usage.resetsPast");
+  const d = at - now
+  if (d < 0) return t('usage.resetsPast')
   if (d < 86_400_000) {
-    const rtf = new Intl.RelativeTimeFormat(locale(), { style: "short" });
-    return t("usage.resets", {
+    const rtf = new Intl.RelativeTimeFormat(locale(), { style: 'short' })
+    return t('usage.resets', {
       when:
         d < 3_600_000
-          ? rtf.format(Math.max(1, Math.round(d / 60_000)), "minute")
-          : rtf.format(Math.round(d / 3_600_000), "hour"),
-    });
+          ? rtf.format(Math.max(1, Math.round(d / 60_000)), 'minute')
+          : rtf.format(Math.round(d / 3_600_000), 'hour'),
+    })
   }
-  return t("usage.resets", {
-    when: new Date(at).toLocaleString(locale(), { weekday: "short", hour: "2-digit", minute: "2-digit" }),
-  });
+  return t('usage.resets', {
+    when: new Date(at).toLocaleString(locale(), { weekday: 'short', hour: '2-digit', minute: '2-digit' }),
+  })
 }
-const money = (x: number, currency = "USD") =>
-  new Intl.NumberFormat(locale(), { style: "currency", currency }).format(x);
-export function creditsText(c: NonNullable<AgentUsage["credits"]>) {
-  if (c.unlimited) return t("usage.unlimited");
-  if (c.source === "codex") return t("usage.balance", { n: c.balance ?? "0" });
-  if (c.source === "openrouter")
+const money = (x: number, currency = 'USD') =>
+  new Intl.NumberFormat(locale(), { style: 'currency', currency }).format(x)
+export function creditsText(c: NonNullable<AgentUsage['credits']>) {
+  if (c.unlimited) return t('usage.unlimited')
+  if (c.source === 'codex') return t('usage.balance', { n: c.balance ?? '0' })
+  if (c.source === 'openrouter')
     return c.limit != null
-      ? t("usage.remaining", { left: money(Number(c.balance ?? 0)), limit: money(c.limit) })
-      : t("usage.usedNoLimit", { used: money(c.used ?? 0) });
-  return t("usage.extra", {
-    used: money(c.used ?? 0, c.currency ?? "USD"),
-    limit: c.limit != null ? money(c.limit, c.currency ?? "USD") : "—",
-  });
+      ? t('usage.remaining', { left: money(Number(c.balance ?? 0)), limit: money(c.limit) })
+      : t('usage.usedNoLimit', { used: money(c.used ?? 0) })
+  return t('usage.extra', {
+    used: money(c.used ?? 0, c.currency ?? 'USD'),
+    limit: c.limit != null ? money(c.limit, c.currency ?? 'USD') : '—',
+  })
 }
 
 // The factory's watch and decide pickers (protocol.ts WATCH_MODEL): Off (""), typesafe, the loadout's claude models (none
 // there: the aliases), and cur when it is none of those. typesafe: the host's model (HostSettings.typesafe), else TYPESAFE_MODEL.
 export const specLabel = (v: string, typesafe = TYPESAFE_MODEL) => {
-  const m = WATCH_MODEL.exec(v);
-  return !m ? v || t("factory.modelOff") : m[1] ? `claude ${m[2]}` : `TypeSafe (${m[4] ?? typesafe})`;
-};
-export function decisionModels(slots: Slot[], cur = "", typesafe?: string): { value: string; label: string }[] {
-  const claude = [...new Set(slots.filter((s) => s.agent === "claude").map((s) => s.model))];
-  const specs = ["", "typesafe", ...(claude.length ? claude : ["opus", "sonnet", "haiku"]).map((m) => `claude:${m}`)];
-  if (cur && !specs.includes(cur)) specs.push(cur);
-  return specs.map((value) => ({ value, label: specLabel(value, typesafe) }));
+  const m = WATCH_MODEL.exec(v)
+  return !m ? v || t('factory.modelOff') : m[1] ? `claude ${m[2]}` : `TypeSafe (${m[4] ?? typesafe})`
+}
+export function decisionModels(slots: Slot[], cur = '', typesafe?: string): { value: string; label: string }[] {
+  const claude = [...new Set(slots.filter((s) => s.agent === 'claude').map((s) => s.model))]
+  const specs = ['', 'typesafe', ...(claude.length ? claude : ['opus', 'sonnet', 'haiku']).map((m) => `claude:${m}`)]
+  if (cur && !specs.includes(cur)) specs.push(cur)
+  return specs.map((value) => ({ value, label: specLabel(value, typesafe) }))
 }

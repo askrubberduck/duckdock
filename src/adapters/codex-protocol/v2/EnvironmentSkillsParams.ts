@@ -6,5 +6,5 @@ export type EnvironmentSkillsParams = {
   /**
    * Exact catalog names that must be available from this environment.
    */
-  required?: Array<string> | null;
-};
+  required?: Array<string> | null
+}

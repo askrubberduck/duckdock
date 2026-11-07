@@ -1,9 +1,13 @@
-import { afterEach, expect, test } from "bun:test";
-import { setLang } from "../i18n/index.ts";
-import type { AgentEvent, SessionEvent } from "../protocol.ts";
-import { fmtDuration, state } from "../client/store.ts";
-import { createElement } from "react";
-import { renderToString } from "react-dom/server";
+import { afterEach, expect, test } from 'bun:test'
+
+import { createElement } from 'react'
+import { renderToString } from 'react-dom/server'
+
+import { fmtTime } from '../client/look.ts'
+import { fmtDuration, state } from '../client/store.ts'
+import { askChanges, askNetwork, ticketEditOf } from '../client/tools.ts'
+import { setLang } from '../i18n/index.ts'
+import type { AgentEvent, SessionEvent } from '../protocol.ts'
 import {
   ApprovalStrip,
   Chat,
@@ -17,866 +21,862 @@ import {
   retryOf,
   runningTool,
   type Tool,
-} from "./chat.tsx";
-import { askChanges, askNetwork, ticketEditOf } from "../client/tools.ts";
-import { fmtTime } from "../client/look.ts";
+} from './chat.tsx'
 
-afterEach(() => setLang("en"));
+afterEach(() => setLang('en'))
 
 // Events one second apart from ts 1000.
 const evs = (...es: AgentEvent[]) =>
-  es.map((e, i) => ({ ...e, session: "s", seq: i + 1, ts: 1000 * (i + 1) }) as SessionEvent);
-const call = (id: string, name = "Bash"): AgentEvent => ({ type: "tool_call", id, name, input: { command: id } });
-const res = (id: string, isError = false): AgentEvent => ({ type: "tool_result", id, output: "ok", isError });
-const kinds = (xs: { k: string }[]) => xs.map((x) => x.k);
+  es.map((e, i) => ({ ...e, session: 's', seq: i + 1, ts: 1000 * (i + 1) }) as SessionEvent)
+const call = (id: string, name = 'Bash'): AgentEvent => ({ type: 'tool_call', id, name, input: { command: id } })
+const res = (id: string, isError = false): AgentEvent => ({ type: 'tool_result', id, output: 'ok', isError })
+const kinds = (xs: { k: string }[]) => xs.map((x) => x.k)
 
-test("turns: user opens, steering inside, import tail without turn_start, footer duration", () => {
+test('turns: user opens, steering inside, import tail without turn_start, footer duration', () => {
   const ts = groupTurns(
     evs(
-      { type: "assistant_text", text: "imported" },
-      { type: "user", text: "go" },
-      { type: "status", status: "working" },
-      { type: "turn_start", turn: 1 },
-      { type: "user", text: "also this" },
-      { type: "assistant_text", text: "done" },
-      { type: "turn_end", turn: 1, costUsd: 0.01 },
+      { type: 'assistant_text', text: 'imported' },
+      { type: 'user', text: 'go' },
+      { type: 'status', status: 'working' },
+      { type: 'turn_start', turn: 1 },
+      { type: 'user', text: 'also this' },
+      { type: 'assistant_text', text: 'done' },
+      { type: 'turn_end', turn: 1, costUsd: 0.01 },
     ),
-  );
+  )
   expect(ts.map((x) => [x.n, x.started, kinds(x.items)])).toEqual([
-    [undefined, false, ["text"]],
-    [1, true, ["user", "user", "text"]],
-  ]);
-  expect(ts[1]!.items.map((i) => i.k === "user" && i.steer)).toEqual([false, true, false]);
-  expect(duration(ts[1]!)).toBe(7000 - 4000); // turn_start → turn_end
+    [undefined, false, ['text']],
+    [1, true, ['user', 'user', 'text']],
+  ])
+  expect(ts[1]!.items.map((i) => i.k === 'user' && i.steer)).toEqual([false, true, false])
+  expect(duration(ts[1]!)).toBe(7000 - 4000) // turn_start → turn_end
   // no turn_start: from the first event
-  expect(duration(groupTurns(evs({ type: "assistant_text", text: "a" }, { type: "turn_end", turn: 1 }))[0]!)).toBe(
-    1000,
-  );
-});
+  expect(duration(groupTurns(evs({ type: 'assistant_text', text: 'a' }, { type: 'turn_end', turn: 1 }))[0]!)).toBe(1000)
+})
 
-test("tools: call+result by id, orphan result, approval merged by id or its own row", () => {
+test('tools: call+result by id, orphan result, approval merged by id or its own row', () => {
   const [turn] = groupTurns(
     evs(
-      { type: "turn_start", turn: 1 },
-      { type: "approval_request", id: "a", tool: "Bash", input: { command: "rm" } }, // claude: id = tool_call id
-      { type: "approval_resolved", id: "a", decision: "allow" },
-      call("a"),
-      res("a", true),
-      res("orphan"),
-      { type: "approval_request", id: "codex-key", tool: "Edit", input: {} }, // codex: own id
-      call("c2"),
+      { type: 'turn_start', turn: 1 },
+      { type: 'approval_request', id: 'a', tool: 'Bash', input: { command: 'rm' } }, // claude: id = tool_call id
+      { type: 'approval_resolved', id: 'a', decision: 'allow' },
+      call('a'),
+      res('a', true),
+      res('orphan'),
+      { type: 'approval_request', id: 'codex-key', tool: 'Edit', input: {} }, // codex: own id
+      call('c2'),
     ),
-  );
-  const tools = turn!.items.filter((i) => i.k === "tool");
+  )
+  const tools = turn!.items.filter((i) => i.k === 'tool')
   expect(tools.map((x) => [x.id, !!x.call, x.result?.isError, x.ask?.tool, x.decision])).toEqual([
-    ["a", true, true, "Bash", "allow"],
-    ["orphan", false, false, undefined, undefined],
-    ["codex-key", false, undefined, "Edit", undefined],
-    ["c2", true, undefined, undefined, undefined],
-  ]);
-});
+    ['a', true, true, 'Bash', 'allow'],
+    ['orphan', false, false, undefined, undefined],
+    ['codex-key', false, undefined, 'Edit', undefined],
+    ['c2', true, undefined, undefined, undefined],
+  ])
+})
 
-test("collapse: ≥3 tools fold, the last text stays, a running turn keeps its last call and pending approval", () => {
+test('collapse: ≥3 tools fold, the last text stays, a running turn keeps its last call and pending approval', () => {
   const done = groupTurns(
     evs(
-      { type: "turn_start", turn: 1 },
-      { type: "assistant_text", text: "first" },
-      call("1", "Read"),
-      res("1"),
-      call("2", "Edit"),
-      res("2", true),
-      call("3", "Read"),
-      res("3"),
-      { type: "assistant_text", text: "last" },
-      { type: "turn_end", turn: 1 },
+      { type: 'turn_start', turn: 1 },
+      { type: 'assistant_text', text: 'first' },
+      call('1', 'Read'),
+      res('1'),
+      call('2', 'Edit'),
+      res('2', true),
+      call('3', 'Read'),
+      res('3'),
+      { type: 'assistant_text', text: 'last' },
+      { type: 'turn_end', turn: 1 },
     ),
-  )[0]!;
-  const shown = collapse(done);
-  expect(kinds(shown)).toEqual(["group", "text"]);
-  expect(shown[0]).toMatchObject({ tools: 3, msgs: 1, failed: 1, names: ["Read", "Edit"] });
+  )[0]!
+  const shown = collapse(done)
+  expect(kinds(shown)).toEqual(['group', 'text'])
+  expect(shown[0]).toMatchObject({ tools: 3, msgs: 1, failed: 1, names: ['Read', 'Edit'] })
 
   // the group's head sums its edits' lines (a failed edit changed nothing)
   const edits = collapse(
     groupTurns(
       evs(
-        { type: "turn_start", turn: 1 },
-        { type: "tool_call", id: "1", name: "Edit", input: { file_path: "a.ts", old_string: "x\ny", new_string: "z" } },
-        res("1"),
-        { type: "tool_call", id: "2", name: "Write", input: { file_path: "b.ts", content: "1\n2\n3\n" } },
-        res("2"),
-        { type: "tool_call", id: "3", name: "Edit", input: { file_path: "c.ts", old_string: "q", new_string: "w" } },
-        res("3", true),
-        { type: "turn_end", turn: 1 },
+        { type: 'turn_start', turn: 1 },
+        { type: 'tool_call', id: '1', name: 'Edit', input: { file_path: 'a.ts', old_string: 'x\ny', new_string: 'z' } },
+        res('1'),
+        { type: 'tool_call', id: '2', name: 'Write', input: { file_path: 'b.ts', content: '1\n2\n3\n' } },
+        res('2'),
+        { type: 'tool_call', id: '3', name: 'Edit', input: { file_path: 'c.ts', old_string: 'q', new_string: 'w' } },
+        res('3', true),
+        { type: 'turn_end', turn: 1 },
       ),
     )[0]!,
-  );
-  expect(edits[0]).toMatchObject({ k: "group", add: 4, del: 2 });
+  )
+  expect(edits[0]).toMatchObject({ k: 'group', add: 4, del: 2 })
 
   const two = groupTurns(
-    evs({ type: "turn_start", turn: 1 }, call("1"), res("1"), call("2"), res("2"), { type: "turn_end", turn: 1 }),
-  )[0]!;
-  expect(kinds(collapse(two))).toEqual(["tool", "tool"]);
+    evs({ type: 'turn_start', turn: 1 }, call('1'), res('1'), call('2'), res('2'), { type: 'turn_end', turn: 1 }),
+  )[0]!
+  expect(kinds(collapse(two))).toEqual(['tool', 'tool'])
 
   const running = groupTurns(
-    evs({ type: "turn_start", turn: 1 }, call("1"), res("1"), call("2"), res("2"), call("3"), res("3"), call("4")),
-  )[0]!;
-  const r = collapse(running);
-  expect(kinds(r)).toEqual(["group", "tool"]);
-  expect(r[1]).toMatchObject({ id: "4" });
-  expect(r[1]!.k === "tool" && r[1]!.result).toBe(undefined);
+    evs({ type: 'turn_start', turn: 1 }, call('1'), res('1'), call('2'), res('2'), call('3'), res('3'), call('4')),
+  )[0]!
+  const r = collapse(running)
+  expect(kinds(r)).toEqual(['group', 'tool'])
+  expect(r[1]).toMatchObject({ id: '4' })
+  expect(r[1]!.k === 'tool' && r[1]!.result).toBe(undefined)
 
   const asking = groupTurns(
     evs(
-      { type: "turn_start", turn: 1 },
-      call("1"),
-      call("2"),
-      call("3"),
-      { type: "approval_request", id: "q", tool: "Bash", input: {} },
-      call("5"),
+      { type: 'turn_start', turn: 1 },
+      call('1'),
+      call('2'),
+      call('3'),
+      { type: 'approval_request', id: 'q', tool: 'Bash', input: {} },
+      call('5'),
     ),
-  )[0]!;
-  expect(collapse(asking).map((x) => (x.k === "tool" ? x.id : x.k))).toEqual(["group", "q", "5"]);
-});
+  )[0]!
+  expect(collapse(asking).map((x) => (x.k === 'tool' ? x.id : x.k))).toEqual(['group', 'q', '5'])
+})
 
-test("fmtDuration and clock", () => {
-  expect([12_000, 72_000, 3_900_000].map(fmtDuration)).toEqual(["12s", "1m 12s", "1h 05m"]);
-  setLang("ru");
-  expect([12_000, 72_000, 3_900_000].map(fmtDuration)).toEqual(["12с", "1м 12с", "1ч 05м"]);
-  expect([7_000, 723_000, 3_723_000].map(clock)).toEqual(["0:07", "12:03", "1:02:03"]);
-});
+test('fmtDuration and clock', () => {
+  expect([12_000, 72_000, 3_900_000].map(fmtDuration)).toEqual(['12s', '1m 12s', '1h 05m'])
+  setLang('ru')
+  expect([12_000, 72_000, 3_900_000].map(fmtDuration)).toEqual(['12с', '1м 12с', '1ч 05м'])
+  expect([7_000, 723_000, 3_723_000].map(clock)).toEqual(['0:07', '12:03', '1:02:03'])
+})
 
-test("fmtTime: today, this week, older, another year", () => {
-  const now = new Date(2026, 9, 14, 18, 0).getTime(); // Wed
+test('fmtTime: today, this week, older, another year', () => {
+  const now = new Date(2026, 9, 14, 18, 0).getTime() // Wed
   const at = [
     new Date(2026, 9, 14, 14, 32),
     new Date(2026, 9, 12, 9, 5),
     new Date(2026, 9, 1, 14, 32),
     new Date(2025, 9, 14, 14, 32),
-  ].map((d) => fmtTime(d.getTime(), now));
-  expect(at).toEqual(["14:32", "Mon 09:05", "Oct 1, 14:32", "Oct 14, 2025, 14:32"]);
-  setLang("ru");
-  const ru = [new Date(2026, 9, 12, 9, 5), new Date(2026, 9, 1, 14, 32)].map((d) => fmtTime(d.getTime(), now));
-  expect(ru).toEqual(["Пн 09:05", "1 окт., 14:32"]);
-});
+  ].map((d) => fmtTime(d.getTime(), now))
+  expect(at).toEqual(['14:32', 'Mon 09:05', 'Oct 1, 14:32', 'Oct 14, 2025, 14:32'])
+  setLang('ru')
+  const ru = [new Date(2026, 9, 12, 9, 5), new Date(2026, 9, 1, 14, 32)].map((d) => fmtTime(d.getTime(), now))
+  expect(ru).toEqual(['Пн 09:05', '1 окт., 14:32'])
+})
 
-test("ids are per turn: codex reuses approval id 0 in the next turn", () => {
-  const ask: AgentEvent = { type: "approval_request", id: "0", tool: "Bash", input: { command: "ls" } };
+test('ids are per turn: codex reuses approval id 0 in the next turn', () => {
+  const ask: AgentEvent = { type: 'approval_request', id: '0', tool: 'Bash', input: { command: 'ls' } }
   const ts = groupTurns(
     evs(
-      { type: "turn_start", turn: 1 },
+      { type: 'turn_start', turn: 1 },
       ask,
-      { type: "approval_resolved", id: "0", decision: "allow" },
-      { type: "turn_end", turn: 1 },
-      { type: "turn_start", turn: 2 },
+      { type: 'approval_resolved', id: '0', decision: 'allow' },
+      { type: 'turn_end', turn: 1 },
+      { type: 'turn_start', turn: 2 },
       ask,
     ),
-  );
-  expect(ts.map((x) => x.items.map((i) => i.k === "tool" && [i.id, i.decision]))).toEqual([
-    [["0", "allow"]],
-    [["0", undefined]],
-  ]);
-  expect(collapse(ts[1]!).map((i) => i.k)).toEqual(["tool"]);
-});
+  )
+  expect(ts.map((x) => x.items.map((i) => i.k === 'tool' && [i.id, i.decision]))).toEqual([
+    [['0', 'allow']],
+    [['0', undefined]],
+  ])
+  expect(collapse(ts[1]!).map((i) => i.k)).toEqual(['tool'])
+})
 
-test("two pending approvals both stay cards", () => {
+test('two pending approvals both stay cards', () => {
   const [turn] = groupTurns(
     evs(
-      { type: "turn_start", turn: 1 },
-      call("1"),
-      call("2"),
-      call("3"),
-      { type: "approval_request", id: "p1", tool: "Bash", input: {} },
-      { type: "approval_request", id: "p2", tool: "Edit", input: {} },
+      { type: 'turn_start', turn: 1 },
+      call('1'),
+      call('2'),
+      call('3'),
+      { type: 'approval_request', id: 'p1', tool: 'Bash', input: {} },
+      { type: 'approval_request', id: 'p2', tool: 'Edit', input: {} },
     ),
-  );
-  expect(collapse(turn!).map((x) => (x.k === "tool" ? x.id : x.k))).toEqual(["group", "p1", "p2"]);
-});
+  )
+  expect(collapse(turn!).map((x) => (x.k === 'tool' ? x.id : x.k))).toEqual(['group', 'p1', 'p2'])
+})
 
-test("a turn without turn_end is cut by the next turn_start; its trailing user message moves on", () => {
+test('a turn without turn_end is cut by the next turn_start; its trailing user message moves on', () => {
   const ts = groupTurns(
     evs(
-      { type: "user", text: "a" },
-      { type: "turn_start", turn: 1 },
-      call("1"),
-      { type: "user", text: "b" }, // hostd restarted: no turn_end
-      { type: "turn_start", turn: 2 },
-      { type: "assistant_text", text: "ok" },
-      { type: "turn_end", turn: 2 },
+      { type: 'user', text: 'a' },
+      { type: 'turn_start', turn: 1 },
+      call('1'),
+      { type: 'user', text: 'b' }, // hostd restarted: no turn_end
+      { type: 'turn_start', turn: 2 },
+      { type: 'assistant_text', text: 'ok' },
+      { type: 'turn_end', turn: 2 },
     ),
-  );
+  )
   expect(ts.map((x) => [x.n, !!x.cut, kinds(x.items)])).toEqual([
-    [1, true, ["user", "tool"]],
-    [2, false, ["user", "text"]],
-  ]);
-  expect(ts[1]!.items[0]).toMatchObject({ k: "user", steer: false });
-});
+    [1, true, ['user', 'tool']],
+    [2, false, ['user', 'text']],
+  ])
+  expect(ts[1]!.items[0]).toMatchObject({ k: 'user', steer: false })
+})
 
-test("a handoff after a turn is a row of its own; the next message opens a new turn", () => {
+test('a handoff after a turn is a row of its own; the next message opens a new turn', () => {
   const ts = groupTurns(
     evs(
-      { type: "turn_start", turn: 1 },
-      { type: "assistant_text", text: "done" },
-      { type: "turn_end", turn: 1 },
-      { type: "handoff", to: "s2", agent: "codex" },
-      { type: "user", text: "more" },
-      { type: "turn_start", turn: 2 },
+      { type: 'turn_start', turn: 1 },
+      { type: 'assistant_text', text: 'done' },
+      { type: 'turn_end', turn: 1 },
+      { type: 'handoff', to: 's2', agent: 'codex' },
+      { type: 'user', text: 'more' },
+      { type: 'turn_start', turn: 2 },
     ),
-  );
-  expect(ts.map((x) => kinds(collapse(x)))).toEqual([["text"], ["handoff"], ["user"]]);
-});
+  )
+  expect(ts.map((x) => kinds(collapse(x)))).toEqual([['text'], ['handoff'], ['user']])
+})
 
-test("subagent steps nest under their Agent call; an approval for one is a top-level row until answered", () => {
+test('subagent steps nest under their Agent call; an approval for one is a top-level row until answered', () => {
   const before = groupTurns(
-    evs({ type: "turn_start", turn: 1 }, call("ag", "Agent"), { ...call("s1"), parent: "ag" } as AgentEvent, {
-      type: "approval_request",
-      id: "s1",
-      tool: "Bash",
+    evs({ type: 'turn_start', turn: 1 }, call('ag', 'Agent'), { ...call('s1'), parent: 'ag' } as AgentEvent, {
+      type: 'approval_request',
+      id: 's1',
+      tool: 'Bash',
       input: {},
     }),
-  )[0]!;
-  expect(before.items.map((i) => [i.k, i.k === "tool" && i.id, i.k === "tool" && !!i.ask])).toEqual([
-    ["tool", "ag", false],
-    ["tool", "s1", true],
-  ]);
+  )[0]!
+  expect(before.items.map((i) => [i.k, i.k === 'tool' && i.id, i.k === 'tool' && !!i.ask])).toEqual([
+    ['tool', 'ag', false],
+    ['tool', 's1', true],
+  ])
   const [turn] = groupTurns(
     evs(
-      { type: "turn_start", turn: 1 },
-      call("ag", "Agent"),
-      { type: "assistant_text", text: "looking", parent: "ag" },
-      { ...call("s1"), parent: "ag" } as AgentEvent,
-      { type: "approval_request", id: "s1", tool: "Bash", input: {} },
-      { ...res("s1"), parent: "ag" } as AgentEvent,
-      { type: "approval_resolved", id: "s1", decision: "allow" },
-      res("ag"),
+      { type: 'turn_start', turn: 1 },
+      call('ag', 'Agent'),
+      { type: 'assistant_text', text: 'looking', parent: 'ag' },
+      { ...call('s1'), parent: 'ag' } as AgentEvent,
+      { type: 'approval_request', id: 's1', tool: 'Bash', input: {} },
+      { ...res('s1'), parent: 'ag' } as AgentEvent,
+      { type: 'approval_resolved', id: 's1', decision: 'allow' },
+      res('ag'),
     ),
-  );
-  expect(turn!.items.map((i) => [i.k, i.k === "tool" && i.id])).toEqual([["tool", "ag"]]);
-  const [ag] = turn!.items as Tool[];
-  expect(kinds(ag!.sub!)).toEqual(["text", "tool"]);
-  const s1 = ag!.sub![1] as Tool;
-  expect([s1.result?.output, s1.ask?.id, s1.decision]).toEqual(["ok", "s1", "allow"]);
-});
+  )
+  expect(turn!.items.map((i) => [i.k, i.k === 'tool' && i.id])).toEqual([['tool', 'ag']])
+  const [ag] = turn!.items as Tool[]
+  expect(kinds(ag!.sub!)).toEqual(['text', 'tool'])
+  const s1 = ag!.sub![1] as Tool
+  expect([s1.result?.output, s1.ask?.id, s1.decision]).toEqual(['ok', 's1', 'allow'])
+})
 
 test("a background agent's end, after its placeholder result, is an entry of its own, also turns later", () => {
   const ts = groupTurns(
     evs(
-      { type: "turn_start", turn: 1 },
-      call("ag", "Agent"),
-      res("ag"), // the placeholder
-      { type: "turn_end", turn: 1 },
-      { type: "tool_result", id: "ag", output: "all green", isError: false },
+      { type: 'turn_start', turn: 1 },
+      call('ag', 'Agent'),
+      res('ag'), // the placeholder
+      { type: 'turn_end', turn: 1 },
+      { type: 'tool_result', id: 'ag', output: 'all green', isError: false },
     ),
-  );
-  expect(ts.map((x) => kinds(collapse(x)))).toEqual([["tool"], ["done"]]);
-  expect((ts[0]!.items[0] as Tool).result?.output).toBe("ok");
-  const done = ts[1]!.items[0]!;
-  expect(done.k === "done" && [done.e.output, done.call.id]).toEqual(["all green", "ag"]);
-});
+  )
+  expect(ts.map((x) => kinds(collapse(x)))).toEqual([['tool'], ['done']])
+  expect((ts[0]!.items[0] as Tool).result?.output).toBe('ok')
+  const done = ts[1]!.items[0]!
+  expect(done.k === 'done' && [done.e.output, done.call.id]).toEqual(['all green', 'ag'])
+})
 
 test('a background command\'s end, turns later, is an entry of its own named by its call, not a "?" row', () => {
   const ts = groupTurns(
     evs(
-      { type: "turn_start", turn: 1 },
-      call("b", "Bash"),
-      res("b"), // "Command running in background"
-      { type: "turn_end", turn: 1 },
-      { type: "tool_result", id: "b", output: "Background command finished", isError: false },
+      { type: 'turn_start', turn: 1 },
+      call('b', 'Bash'),
+      res('b'), // "Command running in background"
+      { type: 'turn_end', turn: 1 },
+      { type: 'tool_result', id: 'b', output: 'Background command finished', isError: false },
     ),
-  );
-  expect(ts.map((x) => kinds(collapse(x)))).toEqual([["tool"], ["done"]]);
-  expect((ts[0]!.items[0] as Tool).result?.output).toBe("ok");
-  const b = ts[1]!.items[0]!;
-  expect(b.k === "done" && [b.call.name, b.e.output]).toEqual(["Bash", "Background command finished"]);
-});
+  )
+  expect(ts.map((x) => kinds(collapse(x)))).toEqual([['tool'], ['done']])
+  expect((ts[0]!.items[0] as Tool).result?.output).toBe('ok')
+  const b = ts[1]!.items[0]!
+  expect(b.k === 'done' && [b.call.name, b.e.output]).toEqual(['Bash', 'Background command finished'])
+})
 
 test("shells: a run between turns is a turn of its own; its end joins it; the next message opens the agent's turn", () => {
   const ts = groupTurns(
     evs(
-      { type: "shell", id: "a", command: "ls" },
-      { type: "shell", id: "b", command: "pwd" },
-      { type: "shell_end", id: "a", output: "x", exitCode: 0 },
-      { type: "user", text: "go" },
-      { type: "turn_start", turn: 1 },
-      { type: "shell_end", id: "b", output: "/w", exitCode: 1 },
-      { type: "turn_end", turn: 1 },
+      { type: 'shell', id: 'a', command: 'ls' },
+      { type: 'shell', id: 'b', command: 'pwd' },
+      { type: 'shell_end', id: 'a', output: 'x', exitCode: 0 },
+      { type: 'user', text: 'go' },
+      { type: 'turn_start', turn: 1 },
+      { type: 'shell_end', id: 'b', output: '/w', exitCode: 1 },
+      { type: 'turn_end', turn: 1 },
     ),
-  );
+  )
   expect(ts.map((x) => [x.n, kinds(x.items)])).toEqual([
-    [undefined, ["shell", "shell"]],
-    [1, ["user"]],
-  ]);
-  expect(ts[0]!.items.map((i) => (i.k === "shell" ? i.end?.exitCode : "?"))).toEqual([0, 1]);
-  expect(kinds(collapse(ts[0]!))).toEqual(["shell", "shell"]);
-});
+    [undefined, ['shell', 'shell']],
+    [1, ['user']],
+  ])
+  expect(ts[0]!.items.map((i) => (i.k === 'shell' ? i.end?.exitCode : '?'))).toEqual([0, 1])
+  expect(kinds(collapse(ts[0]!))).toEqual(['shell', 'shell'])
+})
 
 test("approval diffs: each codex change, input.diff as a fallback, claude's Edit input", () => {
-  const diff = "@@ -1,2 +1,2 @@\n a\n-b\n+c";
-  const cs = askChanges("Edit", {
+  const diff = '@@ -1,2 +1,2 @@\n a\n-b\n+c'
+  const cs = askChanges('Edit', {
     changes: [
-      { path: "x.ts", kind: { type: "update" }, diff },
-      { path: "new.ts", kind: "add", diff: "one\ntwo\n" },
-      { path: "gone.ts", kind: "delete", diff: "old" },
+      { path: 'x.ts', kind: { type: 'update' }, diff },
+      { path: 'new.ts', kind: 'add', diff: 'one\ntwo\n' },
+      { path: 'gone.ts', kind: 'delete', diff: 'old' },
     ],
-    grantRoot: "/r",
-  });
+    grantRoot: '/r',
+  })
   expect(cs.map((c) => [c.path, c.add, c.del])).toEqual([
-    ["x.ts", 1, 1],
-    ["new.ts", 2, 0],
-    ["gone.ts", 0, 1],
-  ]);
-  expect(cs[0]!.lines.map((l) => `${l.k}${l.s}`)).toEqual([" a", "-b", "+c"]);
-  expect(askChanges("Edit", { changes: [{ path: "x.ts" }], diff }).map((c) => [c.path, c.add, c.del])).toEqual([
-    ["x.ts", 1, 1],
-  ]);
+    ['x.ts', 1, 1],
+    ['new.ts', 2, 0],
+    ['gone.ts', 0, 1],
+  ])
+  expect(cs[0]!.lines.map((l) => `${l.k}${l.s}`)).toEqual([' a', '-b', '+c'])
+  expect(askChanges('Edit', { changes: [{ path: 'x.ts' }], diff }).map((c) => [c.path, c.add, c.del])).toEqual([
+    ['x.ts', 1, 1],
+  ])
   expect(
-    askChanges("Edit", { file_path: "y.ts", old_string: "a", new_string: "b" }).map((c) => [c.path, c.add, c.del]),
-  ).toEqual([["y.ts", 1, 1]]);
-  expect(askChanges("Bash", { command: "ls" })).toEqual([]);
-});
+    askChanges('Edit', { file_path: 'y.ts', old_string: 'a', new_string: 'b' }).map((c) => [c.path, c.add, c.del]),
+  ).toEqual([['y.ts', 1, 1]])
+  expect(askChanges('Bash', { command: 'ls' })).toEqual([])
+})
 
 test("a ticket_edit's approval: the question, the title before and after, the description's diff with unchanged ends folded", () => {
-  const body = Array.from({ length: 20 }, (_, i) => `line ${i + 1}`).join("\n");
+  const body = Array.from({ length: 20 }, (_, i) => `line ${i + 1}`).join('\n')
   const ask = {
-    type: "approval_request",
-    id: "a",
-    tool: "mcp__duckdock__ticket_edit",
-    input: { title: "New", body: `Kind: code\n${body}` },
-    before: { key: "DD-74", title: "Old", body },
-    session: "s",
+    type: 'approval_request',
+    id: 'a',
+    tool: 'mcp__duckdock__ticket_edit',
+    input: { title: 'New', body: `Kind: code\n${body}` },
+    before: { key: 'DD-74', title: 'Old', body },
+    session: 's',
     seq: 1,
     ts: 0,
-  } as const;
-  const html = renderToString(createElement(ApprovalStrip, { ask, approve: () => {} }));
+  } as const
+  const html = renderToString(createElement(ApprovalStrip, { ask, approve: () => {} }))
   for (const s of [
-    "Edit this ticket?",
-    "Title: Old → New",
-    "DD-74 description · +1 −0",
-    "Kind: code",
-    "line 3",
-    "… 17 unchanged lines",
+    'Edit this ticket?',
+    'Title: Old → New',
+    'DD-74 description · +1 −0',
+    'Kind: code',
+    'line 3',
+    '… 17 unchanged lines',
   ])
-    expect(html).toContain(s);
-  expect(html).not.toContain("line 4<"); // past the context: folded
-  const same = renderToString(createElement(ApprovalStrip, { ask: { ...ask, input: { body } }, approve: () => {} }));
-  expect(same).toContain("DD-74: no change to its title or description");
+    expect(html).toContain(s)
+  expect(html).not.toContain('line 4<') // past the context: folded
+  const same = renderToString(createElement(ApprovalStrip, { ask: { ...ask, input: { body } }, approve: () => {} }))
+  expect(same).toContain('DD-74: no change to its title or description')
   expect(
     renderToString(createElement(ApprovalStrip, { ask: { ...ask, before: undefined }, approve: () => {} })),
-  ).toContain("&quot;title&quot;: &quot;New&quot;"); // no read: its input
+  ).toContain('&quot;title&quot;: &quot;New&quot;') // no read: its input
   // changed at both ends of 100 lines: the 98 between fold to their first and last 3 and a count
   const long = Array.from({ length: 100 }, (_, i) => `row ${i + 1}`),
-    ends = [`ROW 1`, ...long.slice(1, 99), `ROW 100`].join("\n");
+    ends = [`ROW 1`, ...long.slice(1, 99), `ROW 100`].join('\n')
   const ed = ticketEditOf({
-    tool: "mcp__duckdock__ticket_edit",
+    tool: 'mcp__duckdock__ticket_edit',
     input: { body: ends },
-    before: { key: "DD-74", title: "T", body: long.join("\n") },
-  })!;
+    before: { key: 'DD-74', title: 'T', body: long.join('\n') },
+  })!
   expect(ed.body!.lines.map((l) => `${l.k}${l.s}`)).toEqual([
-    "-row 1",
-    "+ROW 1",
-    " row 2",
-    " row 3",
-    " row 4",
-    " … 92 unchanged lines",
-    " row 97",
-    " row 98",
-    " row 99",
-    "-row 100",
-    "+ROW 100",
-  ]);
-  expect([ed.body!.add, ed.body!.del, ed.folded]).toEqual([2, 2, 0]);
-});
+    '-row 1',
+    '+ROW 1',
+    ' row 2',
+    ' row 3',
+    ' row 4',
+    ' … 92 unchanged lines',
+    ' row 97',
+    ' row 98',
+    ' row 99',
+    '-row 100',
+    '+ROW 100',
+  ])
+  expect([ed.body!.add, ed.body!.del, ed.folded]).toEqual([2, 2, 0])
+})
 
-test("codex approval extras: a rename shows both paths, a network ask its URL", () => {
-  const cs = askChanges("Edit", {
-    changes: [{ path: "a.ts", kind: { type: "update", move_path: "b.ts" }, diff: "@@ -1 +1 @@\n-x\n+y" }],
-  });
-  expect(cs.map((c) => c.path)).toEqual(["a.ts → b.ts"]);
-  expect(askNetwork({ command: "curl x", network: { host: "example.com", protocol: "https" } })).toBe(
-    "https://example.com",
-  );
-  expect(askNetwork({ command: "ls" })).toBeUndefined();
-});
+test('codex approval extras: a rename shows both paths, a network ask its URL', () => {
+  const cs = askChanges('Edit', {
+    changes: [{ path: 'a.ts', kind: { type: 'update', move_path: 'b.ts' }, diff: '@@ -1 +1 @@\n-x\n+y' }],
+  })
+  expect(cs.map((c) => c.path)).toEqual(['a.ts → b.ts'])
+  expect(askNetwork({ command: 'curl x', network: { host: 'example.com', protocol: 'https' } })).toBe(
+    'https://example.com',
+  )
+  expect(askNetwork({ command: 'ls' })).toBeUndefined()
+})
 
 test("an approval's change with no diff still shows its path", () => {
   const ask = {
-    type: "approval_request",
-    id: "a",
-    tool: "Edit",
+    type: 'approval_request',
+    id: 'a',
+    tool: 'Edit',
     input: {
       changes: [
-        { path: "big.ts", kind: "update", diff: "@@ -1 +1 @@\n-a\n+b" },
-        { path: "keys", kind: "add", diff: "" },
+        { path: 'big.ts', kind: 'update', diff: '@@ -1 +1 @@\n-a\n+b' },
+        { path: 'keys', kind: 'add', diff: '' },
       ],
     },
-    session: "s",
+    session: 's',
     seq: 1,
     ts: 0,
-  } as const;
-  expect(askChanges(ask.tool, ask.input).map((c) => c.path)).toEqual(["big.ts", "keys"]);
-  expect(askChanges("Edit", { changes: [{ path: "k2", kind: "add", diff: "…" }] })[0]!.lines.length).toBe(1); // a file that is just "…"
-  expect(renderToString(createElement(ApprovalStrip, { ask, approve: () => {} }))).toContain("its diff is not shown");
-});
+  } as const
+  expect(askChanges(ask.tool, ask.input).map((c) => c.path)).toEqual(['big.ts', 'keys'])
+  expect(askChanges('Edit', { changes: [{ path: 'k2', kind: 'add', diff: '…' }] })[0]!.lines.length).toBe(1) // a file that is just "…"
+  expect(renderToString(createElement(ApprovalStrip, { ask, approve: () => {} }))).toContain('its diff is not shown')
+})
 
-test("an approval cut for transport says how much is hidden", () => {
+test('an approval cut for transport says how much is hidden', () => {
   const strip = (hidden?: number) =>
     renderToString(
       createElement(ApprovalStrip, {
         ask: {
-          type: "approval_request",
-          id: "a",
-          tool: "Bash",
-          input: { command: "ls" },
+          type: 'approval_request',
+          id: 'a',
+          tool: 'Bash',
+          input: { command: 'ls' },
           hidden,
-          session: "s",
+          session: 's',
           seq: 1,
           ts: 0,
         },
         approve: () => {},
       }),
-    );
-  expect(strip(1234)).toContain("1234 more characters of this request are not shown");
-  expect(strip()).not.toContain("not shown");
-});
+    )
+  expect(strip(1234)).toContain('1234 more characters of this request are not shown')
+  expect(strip()).not.toContain('not shown')
+})
 
 test("a plan's approval is a message, not JSON; its strip has approve, deny and a hand-off menu", () => {
   const ask = {
-    type: "approval_request",
-    id: "p",
-    tool: "ExitPlanMode",
-    input: { plan: "## Steps\n\n1. **edit** it" },
-  } as const;
+    type: 'approval_request',
+    id: 'p',
+    tool: 'ExitPlanMode',
+    input: { plan: '## Steps\n\n1. **edit** it' },
+  } as const
   const chat = (...more: AgentEvent[]) =>
     renderToString(
       createElement(Chat, {
-        k: "h/s",
-        agent: "claude",
-        status: "needs-approval",
-        ws: "w",
-        dir: "/w",
+        k: 'h/s',
+        agent: 'claude',
+        status: 'needs-approval',
+        ws: 'w',
+        dir: '/w',
         approve: () => {},
         changes: () => {},
-        strip: "p",
-        link: () => ({ title: "" }),
+        strip: 'p',
+        link: () => ({ title: '' }),
         image: () => new Promise<never>(() => {}),
-        events: evs({ type: "user", text: "plan it" }, { type: "turn_start", turn: 1 }, ask, ...more),
+        events: evs({ type: 'user', text: 'plan it' }, { type: 'turn_start', turn: 1 }, ask, ...more),
       }),
-    );
-  expect(chat()).toContain("<strong>edit</strong>");
-  expect(chat()).not.toContain("&quot;plan&quot;");
-  expect(chat()).toContain("◇ Plan · 1 step");
-  expect(chat()).toMatch(/<details class="plan" open/);
-  expect(chat({ type: "approval_resolved", id: "p", decision: "deny" })).toContain("◇ Plan denied");
-  expect(chat({ type: "approval_resolved", id: "p", decision: "allow" })).toMatch(
+    )
+  expect(chat()).toContain('<strong>edit</strong>')
+  expect(chat()).not.toContain('&quot;plan&quot;')
+  expect(chat()).toContain('◇ Plan · 1 step')
+  expect(chat()).toMatch(/<details class="plan" open/)
+  expect(chat({ type: 'approval_resolved', id: 'p', decision: 'deny' })).toContain('◇ Plan denied')
+  expect(chat({ type: 'approval_resolved', id: 'p', decision: 'allow' })).toMatch(
     /<details class="plan"><summary>◇ Plan approved · 1 step</,
-  );
+  )
   const html = renderToString(
-    createElement(ApprovalStrip, { ask: { ...ask, session: "s", seq: 1, ts: 0 }, approve: () => {}, plan: () => {} }),
-  );
-  expect(html).toContain("Approve the plan?");
-  for (const b of [">Approve<", ">Deny<", ">Hand off<svg"]) expect(html).toContain(b); // Hand off's chevron is an icon
-  expect(html).toContain('aria-haspopup="menu"');
-  expect(html).not.toContain("Steps");
-});
+    createElement(ApprovalStrip, { ask: { ...ask, session: 's', seq: 1, ts: 0 }, approve: () => {}, plan: () => {} }),
+  )
+  expect(html).toContain('Approve the plan?')
+  for (const b of ['>Approve<', '>Deny<', '>Hand off<svg']) expect(html).toContain(b) // Hand off's chevron is an icon
+  expect(html).toContain('aria-haspopup="menu"')
+  expect(html).not.toContain('Steps')
+})
 
 test("steps: one row each with its kind icon, the agent's description as title, the error line, an edit's +/-, no body until opened; thinking folds to its first line", () => {
   const html = renderToString(
     createElement(Chat, {
-      k: "h/s",
-      agent: "claude",
-      status: "idle",
-      ws: "w",
-      dir: "/w",
+      k: 'h/s',
+      agent: 'claude',
+      status: 'idle',
+      ws: 'w',
+      dir: '/w',
       approve: () => {},
       changes: () => {},
-      link: () => ({ title: "" }),
+      link: () => ({ title: '' }),
       image: () => new Promise<never>(() => {}),
       events: evs(
-        { type: "user", text: "go" },
-        { type: "turn_start", turn: 1 },
-        { type: "thinking", text: "I should check the rules first.\nThen edit." },
+        { type: 'user', text: 'go' },
+        { type: 'turn_start', turn: 1 },
+        { type: 'thinking', text: 'I should check the rules first.\nThen edit.' },
         {
-          type: "tool_call",
-          id: "b",
-          name: "Bash",
-          input: { command: "gh stack --help", description: "Check gh-stack" },
+          type: 'tool_call',
+          id: 'b',
+          name: 'Bash',
+          input: { command: 'gh stack --help', description: 'Check gh-stack' },
         },
-        { type: "tool_result", id: "b", output: "Exit code 128\nStacked PRs let you", isError: true },
-        { type: "tool_call", id: "e", name: "Edit", input: { file_path: "a.ts", old_string: "x", new_string: "y\nz" } },
-        { type: "tool_result", id: "e", output: "ok", isError: false },
-        { type: "assistant_text", text: "done" },
-        { type: "turn_end", turn: 1 },
+        { type: 'tool_result', id: 'b', output: 'Exit code 128\nStacked PRs let you', isError: true },
+        { type: 'tool_call', id: 'e', name: 'Edit', input: { file_path: 'a.ts', old_string: 'x', new_string: 'y\nz' } },
+        { type: 'tool_result', id: 'e', output: 'ok', isError: false },
+        { type: 'assistant_text', text: 'done' },
+        { type: 'turn_end', turn: 1 },
       ),
     }),
-  );
+  )
   const rows = [...html.matchAll(/<details class="tool[^"]*"><summary(?: title="[^"]*")?>(.*?)<\/summary>/g)].map((m) =>
-    m[1]!.replace(/<!-- -->/g, ""),
-  );
+    m[1]!.replace(/<!-- -->/g, ''),
+  )
   // icons by a path of theirs: brain, circleX (a failed step), pencil
-  const icon = (r: string, d: string) => r.startsWith("<svg") && r.slice(0, r.indexOf("</svg>")).includes(`d="${d}`);
-  expect([icon(rows[0]!, "M12 18V5"), icon(rows[1]!, "m15 9-6 6"), icon(rows[2]!, "M21.174")]).toEqual([
+  const icon = (r: string, d: string) => r.startsWith('<svg') && r.slice(0, r.indexOf('</svg>')).includes(`d="${d}`)
+  expect([icon(rows[0]!, 'M12 18V5'), icon(rows[1]!, 'm15 9-6 6'), icon(rows[2]!, 'M21.174')]).toEqual([
     true,
     true,
     true,
-  ]);
-  const text = rows.map((r) => r.replace(/<svg.*?<\/svg>/, ""));
+  ])
+  const text = rows.map((r) => r.replace(/<svg.*?<\/svg>/, ''))
   expect(text).toEqual([
     '<b>Thinking</b><span class="sum">I should check the rules first.</span>',
     '<b>Check gh-stack</b><span class="sum">gh stack --help</span><span class="hint"><span class="err">Exit code 128</span></span><span class="run-end err">✕ exit 128 · 1.0s</span>',
     '<b>Update</b><span class="sum">a.ts</span><span class="stat" title="a.ts"><span class="add">+2</span> <span class="del">−1</span></span>',
-  ]);
-  expect(html).toContain('<summary title="1s">'); // a step's duration, call to result
-  expect(html).toContain('<div class="think-body">');
+  ])
+  expect(html).toContain('<summary title="1s">') // a step's duration, call to result
+  expect(html).toContain('<div class="think-body">')
   // A closed step holds no body: its input, output or diff render once it opens (a hundred closed edits: none of them).
-  expect(html).not.toContain('<pre class="log');
-});
+  expect(html).not.toContain('<pre class="log')
+})
 
-test("a turn an error ended says failed, not interrupted; a cut turn still says interrupted", () => {
-  const html = (events: SessionEvent[], status: "idle" | "error" = "error") =>
+test('a turn an error ended says failed, not interrupted; a cut turn still says interrupted', () => {
+  const html = (events: SessionEvent[], status: 'idle' | 'error' = 'error') =>
     renderToString(
       createElement(Chat, {
-        k: "h/s",
-        agent: "claude",
+        k: 'h/s',
+        agent: 'claude',
         status,
-        ws: "w",
-        dir: "/w",
+        ws: 'w',
+        dir: '/w',
         approve: () => {},
         changes: () => {},
-        link: () => ({ title: "" }),
+        link: () => ({ title: '' }),
         image: () => new Promise<never>(() => {}),
         events,
       }),
-    );
+    )
   const failed = html(
     evs(
-      { type: "user", text: "go" },
-      { type: "error", message: "agent start failed: claude executable not found on PATH" },
+      { type: 'user', text: 'go' },
+      { type: 'error', message: 'agent start failed: claude executable not found on PATH' },
     ),
-  );
-  expect(failed).toContain(">failed<!-- --> · ");
-  expect(failed).not.toContain("interrupted");
+  )
+  expect(failed).toContain('>failed<!-- --> · ')
+  expect(failed).not.toContain('interrupted')
   const cut = html(
     evs(
-      { type: "user", text: "go" },
-      { type: "turn_start", turn: 1 },
-      { type: "assistant_text", text: "a" },
-      { type: "user", text: "next" },
-      { type: "turn_start", turn: 2 },
+      { type: 'user', text: 'go' },
+      { type: 'turn_start', turn: 1 },
+      { type: 'assistant_text', text: 'a' },
+      { type: 'user', text: 'next' },
+      { type: 'turn_start', turn: 2 },
     ),
-    "idle",
-  );
-  expect(cut).toContain('<div class="foot muted">interrupted<!-- --> · '); // muted, not red: the user stopped it
-});
+    'idle',
+  )
+  expect(cut).toContain('<div class="foot muted">interrupted<!-- --> · ') // muted, not red: the user stopped it
+})
 
-test("a failed last turn leads with Retry (y), which resends its message; a later message, a turn_end or a relay: none", () => {
-  const go = evs({ type: "user", text: "go" }, { type: "turn_start", turn: 1 }, { type: "error", message: "boom" });
-  expect(retryOf(go)).toMatchObject({ type: "user", text: "go" });
+test('a failed last turn leads with Retry (y), which resends its message; a later message, a turn_end or a relay: none', () => {
+  const go = evs({ type: 'user', text: 'go' }, { type: 'turn_start', turn: 1 }, { type: 'error', message: 'boom' })
+  expect(retryOf(go)).toMatchObject({ type: 'user', text: 'go' })
   expect(
-    retryOf(evs({ type: "user", text: "go" }, { type: "turn_start", turn: 1 }, { type: "turn_end", turn: 1 })),
-  ).toBeUndefined();
+    retryOf(evs({ type: 'user', text: 'go' }, { type: 'turn_start', turn: 1 }, { type: 'turn_end', turn: 1 })),
+  ).toBeUndefined()
   expect(
-    retryOf(evs({ type: "user", text: "go" }, { type: "error", message: "boom" }, { type: "user", text: "again" })),
-  ).toBeUndefined();
-  expect(retryOf(evs({ type: "user", text: "x", relay: "m1" }, { type: "error", message: "boom" }))).toBeUndefined();
+    retryOf(evs({ type: 'user', text: 'go' }, { type: 'error', message: 'boom' }, { type: 'user', text: 'again' })),
+  ).toBeUndefined()
+  expect(retryOf(evs({ type: 'user', text: 'x', relay: 'm1' }, { type: 'error', message: 'boom' }))).toBeUndefined()
   const html = renderToString(
     createElement(Chat, {
-      k: "h/s",
-      agent: "claude",
-      status: "error",
-      ws: "w",
-      dir: "/w",
+      k: 'h/s',
+      agent: 'claude',
+      status: 'error',
+      ws: 'w',
+      dir: '/w',
       approve: () => {},
       changes: () => {},
-      link: () => ({ title: "" }),
+      link: () => ({ title: '' }),
       image: () => new Promise<never>(() => {}),
       events: go,
       retry: () => {},
     }),
-  );
-  expect(html).toContain('<div class="foot err"><button class="primary sm">Retry turn<kbd>y</kbd></button>');
-});
+  )
+  expect(html).toContain('<div class="foot err"><button class="primary sm">Retry turn<kbd>y</kbd></button>')
+})
 
 test("a background task's end: its kind icon and done, or circleX and failed; never a dot", () => {
   const html = (isError: boolean) =>
     renderToString(
       createElement(Chat, {
-        k: "h/s",
-        agent: "claude",
-        status: "idle",
-        ws: "w",
-        dir: "/w",
+        k: 'h/s',
+        agent: 'claude',
+        status: 'idle',
+        ws: 'w',
+        dir: '/w',
         approve: () => {},
         changes: () => {},
-        link: () => ({ title: "" }),
+        link: () => ({ title: '' }),
         image: () => new Promise<never>(() => {}),
         events: evs(
-          { type: "user", text: "go" },
-          { type: "turn_start", turn: 1 },
-          call("b"),
-          res("b"),
-          { type: "turn_end", turn: 1 },
-          { type: "tool_result", id: "b", output: "bye", isError },
+          { type: 'user', text: 'go' },
+          { type: 'turn_start', turn: 1 },
+          call('b'),
+          res('b'),
+          { type: 'turn_end', turn: 1 },
+          { type: 'tool_result', id: 'b', output: 'bye', isError },
         ),
       }),
-    );
-  const row = (h: string) => h.match(/<details class="tool done[^"]*"><summary>(.*?)<\/summary>/)![1]!;
-  expect(row(html(false))).toMatch(/^<svg[^>]*><path d="M12 19h8".*<span class="dim">done<\/span>/); // terminal
+    )
+  const row = (h: string) => h.match(/<details class="tool done[^"]*"><summary>(.*?)<\/summary>/)![1]!
+  expect(row(html(false))).toMatch(/^<svg[^>]*><path d="M12 19h8".*<span class="dim">done<\/span>/) // terminal
   expect(row(html(true))).toMatch(
     /^<svg[^>]*><circle cx="12" cy="12" r="10"><\/circle><path d="m15 9-6 6".*<span class="err">failed<\/span>/,
-  );
-  expect(html(false)).not.toContain('class="dot');
-});
+  )
+  expect(html(false)).not.toContain('class="dot')
+})
 
-test("a subagent outliving its turn (a codex child) keeps its steps, results and progress under its Agent call", () => {
+test('a subagent outliving its turn (a codex child) keeps its steps, results and progress under its Agent call', () => {
   const ts = groupTurns(
     evs(
-      { type: "user", text: "go" },
-      { type: "turn_start", turn: 1 },
-      call("ag", "Agent"),
-      { type: "turn_end", turn: 1 },
-      { type: "tool_call", id: "c1", name: "Bash", input: { command: "rg" }, parent: "ag" },
-      { type: "user", text: "next" },
-      { type: "turn_start", turn: 2 },
-      { type: "tool_result", id: "c1", output: "hit", isError: false, parent: "ag" },
-      { type: "progress", text: "WebSearch", tools: 4, parent: "ag" },
-      { type: "assistant_text", text: "found it", parent: "ag" },
-      { type: "turn_end", turn: 2 },
+      { type: 'user', text: 'go' },
+      { type: 'turn_start', turn: 1 },
+      call('ag', 'Agent'),
+      { type: 'turn_end', turn: 1 },
+      { type: 'tool_call', id: 'c1', name: 'Bash', input: { command: 'rg' }, parent: 'ag' },
+      { type: 'user', text: 'next' },
+      { type: 'turn_start', turn: 2 },
+      { type: 'tool_result', id: 'c1', output: 'hit', isError: false, parent: 'ag' },
+      { type: 'progress', text: 'WebSearch', tools: 4, parent: 'ag' },
+      { type: 'assistant_text', text: 'found it', parent: 'ag' },
+      { type: 'turn_end', turn: 2 },
     ),
-  );
-  expect(ts.map((x) => kinds(x.items))).toEqual([["user", "tool"], ["user"]]);
-  const ag = ts[0]!.items[1] as Tool;
-  expect(kinds(ag.sub!)).toEqual(["tool", "text"]);
-  expect((ag.sub![0] as Tool).result?.output).toBe("hit");
-  expect(ag.step).toMatchObject({ text: "WebSearch", tools: 4 });
-});
+  )
+  expect(ts.map((x) => kinds(x.items))).toEqual([['user', 'tool'], ['user']])
+  const ag = ts[0]!.items[1] as Tool
+  expect(kinds(ag.sub!)).toEqual(['tool', 'text'])
+  expect((ag.sub![0] as Tool).result?.output).toBe('hit')
+  expect(ag.step).toMatchObject({ text: 'WebSearch', tools: 4 })
+})
 
-test("a step or message with a part not shown has a line to open it, which opens that event", () => {
+test('a step or message with a part not shown has a line to open it, which opens that event', () => {
   const events = evs(
-    { type: "turn_start", turn: 1 },
-    { type: "tool_call", id: "e", name: "Edit", input: { file_path: "a.ts" } },
-    { type: "tool_result", id: "e", output: "ok", isError: false },
-    { type: "assistant_text", text: "[text too large to show]" },
-    { type: "turn_end", turn: 1 },
+    { type: 'turn_start', turn: 1 },
+    { type: 'tool_call', id: 'e', name: 'Edit', input: { file_path: 'a.ts' } },
+    { type: 'tool_result', id: 'e', output: 'ok', isError: false },
+    { type: 'assistant_text', text: '[text too large to show]' },
+    { type: 'turn_end', turn: 1 },
   ).map((e) =>
-    e.seq === 3 ? { ...e, omitted: "patch (6.0 MB)" } : e.seq === 4 ? { ...e, omitted: "text (5.1 MB)" } : e,
-  );
+    e.seq === 3 ? { ...e, omitted: 'patch (6.0 MB)' } : e.seq === 4 ? { ...e, omitted: 'text (5.1 MB)' } : e,
+  )
   const chat = createElement(Chat, {
-    k: "h/s",
-    agent: "claude",
-    status: "idle",
-    ws: "w",
-    dir: "/w",
+    k: 'h/s',
+    agent: 'claude',
+    status: 'idle',
+    ws: 'w',
+    dir: '/w',
     approve: () => {},
     changes: () => {},
-    link: () => ({ title: "" }),
+    link: () => ({ title: '' }),
     image: () => new Promise<never>(() => {}),
     events,
-  });
-  const html = renderToString(createElement(OpenEvent.Provider, { value: () => {} }, chat)).replace(/<!-- -->/g, ""); // main.tsx's: the host's pager
-  expect(html).toMatch(/<\/details><button class="link small omitted">⋯ patch \(6\.0 MB\) not shown — open<\/button>/);
-  expect(html).toContain("⋯ text (5.1 MB) not shown — open");
+  })
+  const html = renderToString(createElement(OpenEvent.Provider, { value: () => {} }, chat)).replace(/<!-- -->/g, '') // main.tsx's: the host's pager
+  expect(html).toMatch(/<\/details><button class="link small omitted">⋯ patch \(6\.0 MB\) not shown — open<\/button>/)
+  expect(html).toContain('⋯ text (5.1 MB) not shown — open')
   // none (a paired device: no terminal to page it in): only that it is not shown
-  expect(renderToString(chat).replace(/<!-- -->/g, "")).toContain(
+  expect(renderToString(chat).replace(/<!-- -->/g, '')).toContain(
     '<span class="dim small omitted">⋯ patch (6.0 MB) not shown</span>',
-  );
-  const opened: number[] = [];
-  const [b] = Omitted({ evs: [events[2]!], open: (seq) => opened.push(seq) }) as { props: { onClick: () => void } }[];
-  b!.props.onClick();
-  expect(opened).toEqual([3]);
-});
+  )
+  const opened: number[] = []
+  const [b] = Omitted({ evs: [events[2]!], open: (seq) => opened.push(seq) }) as { props: { onClick: () => void } }[]
+  b!.props.onClick()
+  expect(opened).toEqual([3])
+})
 
-test("/clear: what came before the last cleared marker folds behind one line; a later clear folds again", () => {
+test('/clear: what came before the last cleared marker folds behind one line; a later clear folds again', () => {
   const html = (events: SessionEvent[]) =>
     renderToString(
       createElement(Chat, {
-        k: "h/s",
-        agent: "claude",
-        status: "idle",
-        ws: "w",
-        dir: "/w",
+        k: 'h/s',
+        agent: 'claude',
+        status: 'idle',
+        ws: 'w',
+        dir: '/w',
         approve: () => {},
         changes: () => {},
-        link: () => ({ title: "" }),
+        link: () => ({ title: '' }),
         image: () => new Promise<never>(() => {}),
         events,
       }),
-    );
+    )
   const clear: AgentEvent[] = [
-    { type: "user", text: "/clear" },
-    { type: "turn_start", turn: 9 },
-    { type: "cleared" },
-    { type: "turn_end", turn: 9 },
-  ];
+    { type: 'user', text: '/clear' },
+    { type: 'turn_start', turn: 9 },
+    { type: 'cleared' },
+    { type: 'turn_end', turn: 9 },
+  ]
   const before: AgentEvent[] = [
-    { type: "user", text: "old ask" },
-    { type: "turn_start", turn: 1 },
-    { type: "assistant_text", text: "old answer" },
-    { type: "turn_end", turn: 1 },
-  ];
-  const out = html(evs(...before, ...clear, { type: "user", text: "new ask" }));
-  expect(out).toContain("6 earlier events — show");
-  expect(out).toContain("Context cleared");
-  expect(out).toContain("new ask");
-  expect(out).not.toContain("old ask");
-  const again = html(evs(...before, ...clear, { type: "user", text: "mid ask" }, ...clear));
-  expect(again).toContain("11 earlier events — show");
-  expect(again).not.toContain("mid ask");
-  expect(html(evs(...before))).toContain("old ask"); // no clear: nothing folds
-});
+    { type: 'user', text: 'old ask' },
+    { type: 'turn_start', turn: 1 },
+    { type: 'assistant_text', text: 'old answer' },
+    { type: 'turn_end', turn: 1 },
+  ]
+  const out = html(evs(...before, ...clear, { type: 'user', text: 'new ask' }))
+  expect(out).toContain('6 earlier events — show')
+  expect(out).toContain('Context cleared')
+  expect(out).toContain('new ask')
+  expect(out).not.toContain('old ask')
+  const again = html(evs(...before, ...clear, { type: 'user', text: 'mid ask' }, ...clear))
+  expect(again).toContain('11 earlier events — show')
+  expect(again).not.toContain('mid ask')
+  expect(html(evs(...before))).toContain('old ask') // no clear: nothing folds
+})
 
-test("one spinner: the working line spins only while no tool of the live turn runs", () => {
-  const start: AgentEvent = { type: "turn_start", turn: 1 };
-  expect(runningTool(groupTurns(evs(start, call("a")))[0])).toBe(true);
-  expect(runningTool(groupTurns(evs(start, call("a"), res("a")))[0])).toBe(false);
-  expect(runningTool(groupTurns(evs(start, call("a"), { type: "turn_end", turn: 1 }))[0])).toBe(false);
+test('one spinner: the working line spins only while no tool of the live turn runs', () => {
+  const start: AgentEvent = { type: 'turn_start', turn: 1 }
+  expect(runningTool(groupTurns(evs(start, call('a')))[0])).toBe(true)
+  expect(runningTool(groupTurns(evs(start, call('a'), res('a')))[0])).toBe(false)
+  expect(runningTool(groupTurns(evs(start, call('a'), { type: 'turn_end', turn: 1 }))[0])).toBe(false)
   expect(
     runningTool(
       groupTurns(
-        evs(start, { type: "approval_request", id: "a", tool: "Bash", input: { command: "rm" } }, call("a")),
+        evs(start, { type: 'approval_request', id: 'a', tool: 'Bash', input: { command: 'rm' } }, call('a')),
       )[0],
     ),
-  ).toBe(false);
-});
+  ).toBe(false)
+})
 
-test("held messages: only the one y / n answer shows the keys", () => {
+test('held messages: only the one y / n answer shows the keys', () => {
   const msg = (id: string): AgentEvent => ({
-    type: "message",
+    type: 'message',
     id,
-    from: "o",
-    fromTitle: "Other",
-    workspace: "w",
+    from: 'o',
+    fromTitle: 'Other',
+    workspace: 'w',
     text: id,
-  });
+  })
   const html = renderToString(
     createElement(
       Deliver.Provider,
-      { value: { keyed: "m2", act: () => {} } },
+      { value: { keyed: 'm2', act: () => {} } },
       createElement(Chat, {
-        k: "h/s",
-        agent: "claude",
-        status: "idle",
-        ws: "w",
-        dir: "/w",
+        k: 'h/s',
+        agent: 'claude',
+        status: 'idle',
+        ws: 'w',
+        dir: '/w',
         approve: () => {},
         changes: () => {},
-        link: () => ({ title: "" }),
+        link: () => ({ title: '' }),
         image: () => new Promise<never>(() => {}),
-        events: evs(msg("m1"), msg("m2")),
+        events: evs(msg('m1'), msg('m2')),
       }),
     ),
-  );
-  expect(html.match(/<kbd>y<\/kbd>/g)?.length).toBe(1);
-  expect(html.indexOf("<kbd>y</kbd>")).toBeGreaterThan(html.indexOf(">m2<"));
-});
+  )
+  expect(html.match(/<kbd>y<\/kbd>/g)?.length).toBe(1)
+  expect(html.indexOf('<kbd>y</kbd>')).toBeGreaterThan(html.indexOf('>m2<'))
+})
 
-test("a running command: its age and live lines, the working line naming it; ended, its duration and exit code", () => {
-  const html = (events: SessionEvent[], status: "working" | "idle") =>
+test('a running command: its age and live lines, the working line naming it; ended, its duration and exit code', () => {
+  const html = (events: SessionEvent[], status: 'working' | 'idle') =>
     renderToString(
       createElement(Chat, {
-        k: "h/s",
-        agent: "claude",
+        k: 'h/s',
+        agent: 'claude',
         status,
-        ws: "w",
-        dir: "/w",
+        ws: 'w',
+        dir: '/w',
         approve: () => {},
         changes: () => {},
-        link: () => ({ title: "" }),
+        link: () => ({ title: '' }),
         image: () => new Promise<never>(() => {}),
         events,
       }),
-    );
-  state.outputs.set("h/s#t", "PASS a.test\nPASS b.test\n");
-  state.outputs.set("h/s#sh", "building\n");
+    )
+  state.outputs.set('h/s#t', 'PASS a.test\nPASS b.test\n')
+  state.outputs.set('h/s#sh', 'building\n')
   try {
     const run = html(
       evs(
-        { type: "shell", id: "sh", command: "make" },
-        { type: "user", text: "go" },
-        { type: "turn_start", turn: 1 },
-        { type: "tool_call", id: "t", name: "Bash", input: { command: "npm test" } },
+        { type: 'shell', id: 'sh', command: 'make' },
+        { type: 'user', text: 'go' },
+        { type: 'turn_start', turn: 1 },
+        { type: 'tool_call', id: 't', name: 'Bash', input: { command: 'npm test' } },
       ),
-      "working",
-    );
-    expect(run).toContain('<pre class="log live">PASS a.test\nPASS b.test</pre>');
-    expect(run).toContain('<pre class="log live">building</pre>');
-    expect(run).toMatch(/<span class="cursor step" title="npm test">npm test…<\/span>/);
-    expect(run).not.toContain("the duck is");
+      'working',
+    )
+    expect(run).toContain('<pre class="log live">PASS a.test\nPASS b.test</pre>')
+    expect(run).toContain('<pre class="log live">building</pre>')
+    expect(run).toMatch(/<span class="cursor step" title="npm test">npm test…<\/span>/)
+    expect(run).not.toContain('the duck is')
     const done = html(
       evs(
-        { type: "shell", id: "sh", command: "make" },
-        { type: "shell_end", id: "sh", output: "boom", exitCode: 2 },
-        { type: "user", text: "go" },
-        { type: "turn_start", turn: 1 },
-        { type: "tool_call", id: "t", name: "Bash", input: { command: "npm test" } },
-        { type: "tool_result", id: "t", output: "PASS", isError: false },
-        { type: "turn_end", turn: 1 },
+        { type: 'shell', id: 'sh', command: 'make' },
+        { type: 'shell_end', id: 'sh', output: 'boom', exitCode: 2 },
+        { type: 'user', text: 'go' },
+        { type: 'turn_start', turn: 1 },
+        { type: 'tool_call', id: 't', name: 'Bash', input: { command: 'npm test' } },
+        { type: 'tool_result', id: 't', output: 'PASS', isError: false },
+        { type: 'turn_end', turn: 1 },
       ),
-      "idle",
-    );
-    expect(done).not.toContain("log live");
-    expect(done).toContain('<span class="run-end err">✕ exit 2 · 1.0s</span>');
-    expect(done).toContain('<span class="run-end ok">✓ 1.0s</span>');
+      'idle',
+    )
+    expect(done).not.toContain('log live')
+    expect(done).toContain('<span class="run-end err">✕ exit 2 · 1.0s</span>')
+    expect(done).toContain('<span class="run-end ok">✓ 1.0s</span>')
   } finally {
-    state.outputs.clear();
+    state.outputs.clear()
   }
-});
+})
 
 test("review: only the chat's latest card shows, its latest round in full and the ones before as a line", () => {
-  const round = (n: number, pass: boolean | null, state: "open" | "fixed" = "open") => ({
+  const round = (n: number, pass: boolean | null, state: 'open' | 'fixed' = 'open') => ({
     round: n,
     sha: `${n}234567890`,
     reviewer: `r${n}`,
-    agent: "codex" as const,
+    agent: 'codex' as const,
     pass,
-    notes: "",
-    since: n > 1 ? "1 commit(s), 1 file(s)" : null,
+    notes: '',
+    since: n > 1 ? '1 commit(s), 1 file(s)' : null,
     ts: 1,
-    criteria: [{ id: "c1", text: "the task is done", pass: !!pass, evidence: "read it" }],
+    criteria: [{ id: 'c1', text: 'the task is done', pass: !!pass, evidence: 'read it' }],
     findings: [
       {
         id: `r${n}f1`,
-        file: "src/a.ts",
+        file: 'src/a.ts',
         line: 7,
-        text: "off by one",
+        text: 'off by one',
         state,
-        ...(state === "fixed" && { sha: "9a0e3b1c" }),
+        ...(state === 'fixed' && { sha: '9a0e3b1c' }),
       },
     ],
-  });
+  })
   const card = (...rounds: ReturnType<typeof round>[]): AgentEvent => ({
-    type: "review",
-    review: { session: "s", workspace: "w", rounds },
-  });
+    type: 'review',
+    review: { session: 's', workspace: 'w', rounds },
+  })
   const events = evs(
-    { type: "user", text: "go" },
-    { type: "turn_start", turn: 1 },
+    { type: 'user', text: 'go' },
+    { type: 'turn_start', turn: 1 },
     card(round(1, null)),
-    { type: "turn_end", turn: 1 },
-    card(round(1, false, "fixed"), round(2, true)),
-  );
-  const ts = groupTurns(events);
+    { type: 'turn_end', turn: 1 },
+    card(round(1, false, 'fixed'), round(2, true)),
+  )
+  const ts = groupTurns(events)
   expect(
     ts
       .flatMap((x) => x.items)
-      .filter((i) => i.k === "review")
+      .filter((i) => i.k === 'review')
       .map((i) => i.seq),
-  ).toEqual([5]);
+  ).toEqual([5])
   const html = renderToString(
     createElement(Chat, {
-      k: "h/s",
-      agent: "claude",
-      status: "idle",
-      ws: "w",
-      dir: "/w",
+      k: 'h/s',
+      agent: 'claude',
+      status: 'idle',
+      ws: 'w',
+      dir: '/w',
       approve: () => {},
       changes: () => {},
-      link: () => ({ title: "" }),
+      link: () => ({ title: '' }),
       image: () => new Promise<never>(() => {}),
       events,
     }),
-  ).replaceAll("<!-- -->", "");
-  expect(html).toContain("APPROVE");
-  expect(html).toContain("src/a.ts:7");
-  expect(html).toContain("fixed by 9a0e3b1");
-  expect(html).toContain("1 commit(s), 1 file(s) since r1");
-  expect(html).toContain("r1 · 1234567 · REJECT · 1 finding");
-});
+  ).replaceAll('<!-- -->', '')
+  expect(html).toContain('APPROVE')
+  expect(html).toContain('src/a.ts:7')
+  expect(html).toContain('fixed by 9a0e3b1')
+  expect(html).toContain('1 commit(s), 1 file(s) since r1')
+  expect(html).toContain('r1 · 1234567 · REJECT · 1 finding')
+})

@@ -1,130 +1,137 @@
-import { expect, test } from "bun:test";
-import { SyntaxStyle, type TextChunk } from "@opentui/core";
-import { useRenderer } from "@opentui/react";
-import { testRender } from "@opentui/react/test-utils";
-import { act, useMemo, useState } from "react";
-import { diffText, endsCustom, mdNode, tableText } from "./md.ts";
-import { C } from "./views.tsx";
+import { expect, test } from 'bun:test'
 
-const cell = (text: string) => [{ __isChunk: true, text } as TextChunk];
-const plain = (cs: TextChunk[]) => cs.map((c) => c.text).join("");
+import { SyntaxStyle, type TextChunk } from '@opentui/core'
+import { useRenderer } from '@opentui/react'
+import { testRender } from '@opentui/react/test-utils'
+import { act, useMemo, useState } from 'react'
 
-test("a table is padded, one line per row, ruled under the header only", () => {
+import { diffText, endsCustom, mdNode, tableText } from './md.ts'
+import { C } from './views.tsx'
+
+const cell = (text: string) => [{ __isChunk: true, text } as TextChunk]
+const plain = (cs: TextChunk[]) => cs.map((c) => c.text).join('')
+
+test('a table is padded, one line per row, ruled under the header only', () => {
   const rows = [
-    ["тип", "n"],
-    ["a", "1"],
-    ["bb", "22"],
-  ].map((r) => r.map(cell));
-  expect(plain(tableText(rows, [null, "right"], C)).split("\n")).toEqual([
-    "┌─────┬────┐",
-    "│ тип │  n │",
-    "├─────┼────┤",
-    "│ a   │  1 │",
-    "│ bb  │ 22 │",
-    "└─────┴────┘",
-  ]);
-});
+    ['тип', 'n'],
+    ['a', '1'],
+    ['bb', '22'],
+  ].map((r) => r.map(cell))
+  expect(plain(tableText(rows, [null, 'right'], C)).split('\n')).toEqual([
+    '┌─────┬────┐',
+    '│ тип │  n │',
+    '├─────┼────┤',
+    '│ a   │  1 │',
+    '│ bb  │ 22 │',
+    '└─────┴────┘',
+  ])
+})
 
-test("a diff fence colours + and - lines but not the file headers", () => {
-  const cs = diffText("--- a\n+++ b\n@@ -1 +1 @@\n-old\n+new\n same", C);
-  expect(cs.filter((c) => c.bg).map((c) => c.text)).toEqual(["-old", "+new"]);
-  expect(plain(cs)).toBe("--- a\n+++ b\n@@ -1 +1 @@\n-old\n+new\n same");
-});
+test('a diff fence colours + and - lines but not the file headers', () => {
+  const cs = diffText('--- a\n+++ b\n@@ -1 +1 @@\n-old\n+new\n same', C)
+  expect(cs.filter((c) => c.bg).map((c) => c.text)).toEqual(['-old', '+new'])
+  expect(plain(cs)).toBe('--- a\n+++ b\n@@ -1 +1 @@\n-old\n+new\n same')
+})
 
 // Through MarkdownRenderable itself, as views.tsx's Md uses it: a routing change in OpenTUI (codeBlockOnly, which
 // tokens reach renderNode, block reuse, spacing) shows here.
 async function frame(steps: string[], h = 18) {
-  const node = mdNode(C);
-  let set: (s: string) => void = () => {};
+  const node = mdNode(C)
+  let set: (s: string) => void = () => {}
   const M = () => {
-    const r = useRenderer();
-    const st = useMemo(() => SyntaxStyle.fromStyles({ default: { fg: C.text } }, r.nativeScene), [r]);
-    const [md, setMd] = useState(steps[0]!);
-    set = setMd;
+    const r = useRenderer()
+    const st = useMemo(() => SyntaxStyle.fromStyles({ default: { fg: C.text } }, r.nativeScene), [r])
+    const [md, setMd] = useState(steps[0]!)
+    set = setMd
     return (
       <box flexDirection="column">
-        <markdown content={md} syntaxStyle={st} renderNode={node} marginBottom={endsCustom(md) ? -1 : 0} />
+        <markdown
+          content={md}
+          syntaxStyle={st}
+          renderNode={node}
+          marginBottom={endsCustom(md) ? -1 : 0}
+        />
         <text>NEXT</text>
       </box>
-    );
-  };
-  const s = await testRender(<M />, { width: 30, height: h });
+    )
+  }
+  const s = await testRender(<M />, { width: 30, height: h })
   for (const step of steps)
     await act(async () => {
-      set(step);
-      await s.renderOnce();
-      await Bun.sleep(300);
-      await s.renderOnce();
-    });
+      set(step)
+      await s.renderOnce()
+      await Bun.sleep(300)
+      await s.renderOnce()
+    })
   await act(async () => {
-    await Bun.sleep(1200);
-    await s.renderOnce();
-  });
+    await Bun.sleep(1200)
+    await s.renderOnce()
+  })
   const f = s
     .captureCharFrame()
-    .split("\n")
-    .map((l) => l.trimEnd());
-  s.renderer.destroy();
-  return f;
+    .split('\n')
+    .map((l) => l.trimEnd())
+  s.renderer.destroy()
+  return f
 }
 
-const FULL = "## Head\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n```diff\n+x\n-y\n```\n\nafter";
+const FULL = '## Head\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n```diff\n+x\n-y\n```\n\nafter'
 const WANT = [
-  "Head",
-  "",
-  "┌───┬───┐",
-  "│ a │ b │",
-  "├───┼───┤",
-  "│ 1 │ 2 │",
-  "└───┴───┘",
-  "",
-  "+x",
-  "-y",
-  "",
-  "after",
-  "NEXT",
-];
+  'Head',
+  '',
+  '┌───┬───┐',
+  '│ a │ b │',
+  '├───┼───┤',
+  '│ 1 │ 2 │',
+  '└───┴───┘',
+  '',
+  '+x',
+  '-y',
+  '',
+  'after',
+  'NEXT',
+]
 
-test("MarkdownRenderable routes tables and diff fences to the node, one blank row between blocks", async () => {
-  expect((await frame([FULL])).slice(0, 13)).toEqual(WANT);
-});
+test('MarkdownRenderable routes tables and diff fences to the node, one blank row between blocks', async () => {
+  expect((await frame([FULL])).slice(0, 13)).toEqual(WANT)
+})
 
-test("content arriving in steps keeps the blank row after a block that was last", async () => {
-  const cut = (s: string) => FULL.slice(0, FULL.indexOf(s) + s.length);
-  expect((await frame([cut("| 1 | 2 |"), cut("-y\n```"), FULL])).slice(0, 13)).toEqual(WANT);
-});
+test('content arriving in steps keeps the blank row after a block that was last', async () => {
+  const cut = (s: string) => FULL.slice(0, FULL.indexOf(s) + s.length)
+  expect((await frame([cut('| 1 | 2 |'), cut('-y\n```'), FULL])).slice(0, 13)).toEqual(WANT)
+})
 
-test("a text ending in a table leaves no extra blank row", async () => {
-  expect((await frame(["x\n\n| a |\n|---|\n| 1 |"])).slice(0, 8)).toEqual([
-    "x",
-    "",
-    "┌───┐",
-    "│ a │",
-    "├───┤",
-    "│ 1 │",
-    "└───┘",
-    "NEXT",
-  ]);
+test('a text ending in a table leaves no extra blank row', async () => {
+  expect((await frame(['x\n\n| a |\n|---|\n| 1 |'])).slice(0, 8)).toEqual([
+    'x',
+    '',
+    '┌───┐',
+    '│ a │',
+    '├───┤',
+    '│ 1 │',
+    '└───┘',
+    'NEXT',
+  ])
   expect([
-    endsCustom("~~~diff\n+a\n~~~"),
-    endsCustom("```diff\n+a\n```"),
-    endsCustom("```ts\na\n```"),
-    endsCustom("```diff\n+a\n```\n\n```ts\nb\n```"),
-    endsCustom("text"),
-    endsCustom("x\n\n| a | b |"),
-  ]).toEqual([true, true, false, false, false, false]);
-});
+    endsCustom('~~~diff\n+a\n~~~'),
+    endsCustom('```diff\n+a\n```'),
+    endsCustom('```ts\na\n```'),
+    endsCustom('```diff\n+a\n```\n\n```ts\nb\n```'),
+    endsCustom('text'),
+    endsCustom('x\n\n| a | b |'),
+  ]).toEqual([true, true, false, false, false, false])
+})
 
-test("a last line that only looks like a table keeps its row above what follows", async () => {
+test('a last line that only looks like a table keeps its row above what follows', async () => {
   for (const [md, last] of [
-    ["x\n\n| a | b |", "| a | b |"],
-    ["x\n\n| a | b |\n|---|---|", "|---|---|"],
-    ["x\n\n| not a table", "| not a table"],
+    ['x\n\n| a | b |', '| a | b |'],
+    ['x\n\n| a | b |\n|---|---|', '|---|---|'],
+    ['x\n\n| not a table', '| not a table'],
   ]) {
-    const f = await frame([md!], 8);
-    expect(f.slice(f.indexOf("NEXT") - 1, f.indexOf("NEXT") + 1)).toEqual([
+    const f = await frame([md!], 8)
+    expect(f.slice(f.indexOf('NEXT') - 1, f.indexOf('NEXT') + 1)).toEqual([
       expect.stringContaining(last!.slice(-3)),
-      "NEXT",
-    ]);
+      'NEXT',
+    ])
   }
-});
+})

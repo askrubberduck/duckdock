@@ -1,158 +1,158 @@
+import type { CheckStep, SshKey } from '../client/deploy.ts'
+import type { Op, StateMsg } from '../client/journal.ts'
+import type { Slot } from '../client/models.ts'
+import type { MoveOpts } from '../client/move.ts'
+import type { BrowserProfile, Lab, Links, OpenLinks } from '../client/prefs.ts'
+import type { Resolved } from '../client/sshconfig.ts'
 // `duckdock serve` WebSocket messages (JSON text frames), shared by serve and the web UI.
 // Requests with an id get exactly one {id, result} | {id, error}; pty.input/resize/close have no reply.
-import type { ClientUpdate, HostState } from "../client/types.ts";
-import type { MoveOpts } from "../client/move.ts";
-import type { Slot } from "../client/models.ts";
-import type { BrowserProfile, Lab, Links, OpenLinks } from "../client/prefs.ts";
-import type { SessionEvent } from "../protocol.ts";
-import type { TicketAct, Tracker, TrackersPatch } from "../tickets.ts";
-import type { Op, StateMsg } from "../client/journal.ts";
-import type { CheckStep, SshKey } from "../client/deploy.ts";
-import type { Resolved } from "../client/sshconfig.ts";
+import type { ClientUpdate, HostState } from '../client/types.ts'
+import type { SessionEvent } from '../protocol.ts'
+import type { TicketAct, Tracker, TrackersPatch } from '../tickets.ts'
 
 // ssh.aliases: duckdock's own blocks (own) and ~/.ssh/config's aliases, as `ssh -G` resolves them; added: a host already.
-export type SshAlias = { alias: string; own: boolean; added: boolean } & Partial<Resolved>;
+export type SshAlias = { alias: string; own: boolean; added: boolean } & Partial<Resolved>
 // ssh.host.get: the alias's block (sshconfig.ts); not own: built from what ssh resolves, for a read-only view.
-export type SshHost = { raw: string; own: boolean; bin?: string };
-export type { SshKey };
+export type SshHost = { raw: string; own: boolean; bin?: string }
+export type { SshKey }
 
 // One UI at a time: serve closes a second socket with this (the connected UI keeps serve), and ws.ts stops
 // retrying on it instead of taking turns with the other window.
-export const BUSY = { code: 4001, reason: "another duckdock window is connected to serve" };
+export const BUSY = { code: 4001, reason: 'another duckdock window is connected to serve' }
 
 // `serve --remote` (remote.ts): a paired device's socket takes only these ops, and call only REMOTE_METHODS
 // (protocol.ts); anything else is answered {id, error: "refused: …"}, and a frame without an id {type: "refused", op, error}.
 // serve --remote's socket: the device token rides in Sec-WebSocket-Protocol ("duckdock, <token>": a browser can set no
 // header); a revoked device's socket is closed with REVOKED, and ws.ts stops there.
-export const PROTOCOL = "duckdock";
+export const PROTOCOL = 'duckdock'
 // serve --remote's refusal, as an error's text; the app shows it in its language (ws.ts refusedWhat).
-export const refusal = (what: string) => `refused: ${what} is not allowed from a paired device`;
+export const refusal = (what: string) => `refused: ${what} is not allowed from a paired device`
 export const refusedWhat = (error: string) =>
-  /^refused: ([\s\S]*) is not allowed from a paired device$/.exec(error)?.[1];
-export const REVOKED = { code: 4003, reason: "this device was revoked" };
+  /^refused: ([\s\S]*) is not allowed from a paired device$/.exec(error)?.[1]
+export const REVOKED = { code: 4003, reason: 'this device was revoked' }
 // devices.pair's answer: the code (shown once), when it expires, and this node's tailnet origin and owner (devices.ts node).
-export type Issued = { code: string; expires: number; origin?: string; login?: string };
+export type Issued = { code: string; expires: number; origin?: string; login?: string }
 
 // trackers.set and links.set narrowed there: a mapped repo's scope only; where links open, no labs. Never editor.open or
 // url.open or url.(un)forward: those open something on the Mac or a host, and the app offers neither on a paired device.
-export const REMOTE_OPS: readonly ToServe["op"][] = [
-  "call",
-  "tickets.list",
-  "ticket.view",
-  "ticket.statuses",
-  "ticket.comment",
-  "ticket.move",
-  "ticket.create",
-  "ticket.edit",
-  "ticket.link",
-  "trackers.get",
-  "trackers.set",
-  "links.set",
-  "state.apply",
-  "host.reconnect",
-  "push.key",
-  "push.subscribe",
-  "push.unsubscribe",
-];
+export const REMOTE_OPS: readonly ToServe['op'][] = [
+  'call',
+  'tickets.list',
+  'ticket.view',
+  'ticket.statuses',
+  'ticket.comment',
+  'ticket.move',
+  'ticket.create',
+  'ticket.edit',
+  'ticket.link',
+  'trackers.get',
+  'trackers.set',
+  'links.set',
+  'state.apply',
+  'host.reconnect',
+  'push.key',
+  'push.subscribe',
+  'push.unsubscribe',
+]
 
 export type ToServe =
-  | { id: number; op: "call"; host: string; method: string; params: unknown }
+  | { id: number; op: 'call'; host: string; method: string; params: unknown }
   // host.add deploys (log frames), then saves and connects; raw: its block, saved first (as ssh.host.set).
-  | { id: number; op: "host.add"; alias: string; raw?: string }
-  | { id: number; op: "host.rm"; alias: string }
-  | { id: number; op: "ssh.aliases" } // Result SshAlias[] (mock: made up).
-  | { id: number; op: "ssh.host.get"; alias: string } // Result SshHost
+  | { id: number; op: 'host.add'; alias: string; raw?: string }
+  | { id: number; op: 'host.rm'; alias: string }
+  | { id: number; op: 'ssh.aliases' } // Result SshAlias[] (mock: made up).
+  | { id: number; op: 'ssh.host.get'; alias: string } // Result SshHost
   // Writes the block into duckdock's ssh_config once ssh reads it; a connected host reconnects with it.
-  | { id: number; op: "ssh.host.set"; alias: string; raw: string }
+  | { id: number; op: 'ssh.host.set'; alias: string; raw: string }
   // Check connection, as check frames; raw: an unsaved block, checked from a temporary config. Result {ok}.
-  | { id: number; op: "ssh.host.check"; check: number; alias?: string; raw?: string } // check: carried by its frames
-  | { id: number; op: "ssh.keys" } // Result SshKey[]: ~/.ssh's private keys, agent: loaded in ssh-agent
-  | { id: number; op: "host.reconnect"; alias: string } // a known host that is down: connect now, not after the backoff
+  | { id: number; op: 'ssh.host.check'; check: number; alias?: string; raw?: string } // check: carried by its frames
+  | { id: number; op: 'ssh.keys' } // Result SshKey[]: ~/.ssh's private keys, agent: loaded in ssh-agent
+  | { id: number; op: 'host.reconnect'; alias: string } // a known host that is down: connect now, not after the backoff
   // move.ts moveWorkspace from host `from` to `to`, progress as log frames. Result: MoveResult.
-  | ({ id: number; op: "workspace.move"; from: string; to: string } & MoveOpts)
-  | { id: number; op: "pty.open"; host: string; argv: string[]; cols: number; rows: number; relay?: boolean } // result {pty}
+  | ({ id: number; op: 'workspace.move'; from: string; to: string } & MoveOpts)
+  | { id: number; op: 'pty.open'; host: string; argv: string[]; cols: number; rows: number; relay?: boolean } // result {pty}
   // relay: an agent login whose URLs are asked about (openAsk; client/hostlogin.ts), a remote one going through the
   // host; argv is the bare login command.
   // Opens dir (or dir/file) in an editor on this machine; remote hosts over ssh. Result {argv, fallback}.
   // custom: template split on whitespace into argv (no shell); {dir}, {file} (dir/file, else dir) and
   // {host} are substituted inside each word.
   | {
-      id: number;
-      op: "editor.open";
-      host: string;
-      dir: string;
-      file?: string;
-      editor?: "code" | "zed" | "custom";
-      template?: string;
+      id: number
+      op: 'editor.open'
+      host: string
+      dir: string
+      file?: string
+      editor?: 'code' | 'zed' | 'custom'
+      template?: string
     }
   // http(s) only, in this machine's browser. Result {argv}. pty: through that login's host (openAsk); host (no pty):
   // through that remote host, a tunnel of its own (hostBrowse). Result {argv: []} for both.
-  | { id: number; op: "url.open"; url: string; pty?: number; host?: string }
+  | { id: number; op: 'url.open'; url: string; pty?: number; host?: string }
   // A host's port here, for the app's iframe of a view: local, the same; else forwarded (hostForward). Result {port, id?}:
   // id, a forward's, given back by url.unforward (its last ref closes it). Result {}.
-  | { id: number; op: "url.forward"; host: string; port: number }
-  | { id: number; op: "url.unforward"; host: string; port: number; forward: number }
-  | ({ id: number; op: "links.set" } & Links) // the keys given, into the prefs file; sent back as a loadout message
+  | { id: number; op: 'url.forward'; host: string; port: number }
+  | { id: number; op: 'url.unforward'; host: string; port: number; forward: number }
+  | ({ id: number; op: 'links.set' } & Links) // the keys given, into the prefs file; sent back as a loadout message
   // Writes client/prefs.ts's file, which the TUI shares. ifAbsent (seeding): only if it has no loadout yet;
   // otherwise the file's loadout is sent back. Result {written}.
-  | { id: number; op: "loadout.set"; loadout: Slot[]; ifAbsent?: boolean }
+  | { id: number; op: 'loadout.set'; loadout: Slot[]; ifAbsent?: boolean }
   // trackers.json (tickets.ts), on serve's machine. get and set answer a TrackersView: no secret leaves serve.
   // test: {user} the saved credentials sign in as.
-  | { id: number; op: "trackers.get" }
-  | { id: number; op: "trackers.set"; patch: TrackersPatch }
-  | { id: number; op: "trackers.test"; tracker: Tracker }
-  | { id: number; op: "tickets.list"; origin?: string; q?: string; refresh?: boolean } // TicketList
-  | { id: number; op: "ticket.view"; key: string; origin?: string; refresh?: boolean } // TicketView
+  | { id: number; op: 'trackers.get' }
+  | { id: number; op: 'trackers.set'; patch: TrackersPatch }
+  | { id: number; op: 'trackers.test'; tracker: Tracker }
+  | { id: number; op: 'tickets.list'; origin?: string; q?: string; refresh?: boolean } // TicketList
+  | { id: number; op: 'ticket.view'; key: string; origin?: string; refresh?: boolean } // TicketView
   | ({ id: number } & TicketAct) // tickets.ts ticketAct: the only ticket writes here
   // state.db (client/state.ts; serve sends StateMsg): a page's journal batch (journal.ts; by: its id), answered after
   // COMMIT with {hi, revs} (the page's high-water, each draft's rev) or {busy: true} (try again shortly); a lost text by
   // id, {text} (null: dismissed).
-  | { id: number; op: "state.apply"; by: string; from: number; ops: Op[] }
-  | { id: number; op: "state.lost"; lost: number }
+  | { id: number; op: 'state.apply'; by: string; from: number; ops: Op[] }
+  | { id: number; op: 'state.lost'; lost: number }
   // serve --remote's paired devices (devices.ts), on serve's machine; never REMOTE_OPS: a device pairs or revokes none.
   // pair: a new code, replacing any pending one (Issued); list: Device[]; revoke: {}, its sockets close within 250 ms.
-  | { id: number; op: "devices.pair"; name: string }
-  | { id: number; op: "devices.list" }
-  | { id: number; op: "devices.revoke"; device: string }
+  | { id: number; op: 'devices.pair'; name: string }
+  | { id: number; op: 'devices.list' }
+  | { id: number; op: 'devices.revoke'; device: string }
   // Remote access on serve's machine (remote-cli.ts): its RemoteStatus; set turns it on or off, then answers the same.
-  | { id: number; op: "remote.status" }
-  | { id: number; op: "remote.set"; on: boolean }
+  | { id: number; op: 'remote.status' }
+  | { id: number; op: 'remote.set'; on: boolean }
   // Where it runs (panel.ts): "local" or a host alias; checked, then moved (progress as log frames). Result Moved:
   // missing, what the target lacks (then nothing moved), else the status there.
-  | { id: number; op: "remote.move"; to: string }
+  | { id: number; op: 'remote.move'; to: string }
   // serve --remote only (push.ts): the panel's VAPID public key {key}; this device's Web Push subscription (its
   // PushSubscription's endpoint and keys, base64url; lang: its phrase's), replacing an earlier one, {}; none, {}.
-  | { id: number; op: "push.key" }
-  | { id: number; op: "push.subscribe"; endpoint: string; p256dh: string; auth: string; lang: string }
-  | { id: number; op: "push.unsubscribe" }
-  | { op: "pty.input"; pty: number; data: string }
-  | { op: "pty.resize"; pty: number; cols: number; rows: number }
-  | { op: "pty.close"; pty: number }
-  | { op: "ssh.host.check.cancel"; check: number }; // its UI is gone: the check's ssh is killed, it answers {ok: false}
+  | { id: number; op: 'push.key' }
+  | { id: number; op: 'push.subscribe'; endpoint: string; p256dh: string; auth: string; lang: string }
+  | { id: number; op: 'push.unsubscribe' }
+  | { op: 'pty.input'; pty: number; data: string }
+  | { op: 'pty.resize'; pty: number; cols: number; rows: number }
+  | { op: 'pty.close'; pty: number }
+  | { op: 'ssh.host.check.cancel'; check: number } // its UI is gone: the check's ssh is killed, it answers {ok: false}
 
 export type FromServe =
   | { id: number; result: unknown }
   | { id: number; error: string }
-  | { type: "refused"; op: string; error: string } // serve --remote: a frame without an id (pty.input/resize/close)
-  | { type: "hosts"; hosts: HostState[] } // on connect and on every change
-  | { type: "event"; host: string; event: SessionEvent }
-  | Extract<ClientUpdate, { type: "script" | "scriptExit" | "output" | "pending" | "usage" | "notice" | "factory" }>
+  | { type: 'refused'; op: string; error: string } // serve --remote: a frame without an id (pty.input/resize/close)
+  | { type: 'hosts'; hosts: HostState[] } // on connect and on every change
+  | { type: 'event'; host: string; event: SessionEvent }
+  | Extract<ClientUpdate, { type: 'script' | 'scriptExit' | 'output' | 'pending' | 'usage' | 'notice' | 'factory' }>
   // On connect and on every change of the file; absent: never set. browsers: those installed on serve's machine. version:
   // serve's VERSION; prefsFile: that file (Settings › About).
   | {
-      type: "loadout";
-      loadout?: Slot[];
-      openLinks?: OpenLinks;
-      hostBrowser?: string;
-      browserProfile?: BrowserProfile;
-      labs?: Lab[];
-      browsers?: { id: string; name: string }[];
-      version?: string;
-      prefsFile?: string;
+      type: 'loadout'
+      loadout?: Slot[]
+      openLinks?: OpenLinks
+      hostBrowser?: string
+      browserProfile?: BrowserProfile
+      labs?: Lab[]
+      browsers?: { id: string; name: string }[]
+      version?: string
+      prefsFile?: string
     }
-  | { type: "openAsk"; host: string; pty: number; url: string }
+  | { type: 'openAsk'; host: string; pty: number; url: string }
   | StateMsg
-  | { type: "log"; text: string }
-  | ({ type: "check"; check: number } & CheckStep)
-  | { type: "pty.data"; pty: number; data: string } // base64
-  | { type: "pty.exit"; pty: number; code: number };
+  | { type: 'log'; text: string }
+  | ({ type: 'check'; check: number } & CheckStep)
+  | { type: 'pty.data'; pty: number; data: string } // base64
+  | { type: 'pty.exit'; pty: number; code: number }

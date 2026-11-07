@@ -1,21 +1,22 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, test } from 'bun:test'
+
 import {
   fake,
   fakeCalls,
   listCommands as fakeCommands,
   listModels as fakeModels,
   listUsage as fakeUsage,
-} from "../adapters/fake.ts";
-import type { Project, Session, SessionEvent, Workspace } from "../protocol.ts";
-import { startServer } from "./server.ts";
-import { cleanup, client, servers, temp, until } from "./hostd-harness.ts";
+} from '../adapters/fake.ts'
+import type { Project, Session, SessionEvent, Workspace } from '../protocol.ts'
+import { cleanup, client, servers, temp, until } from './hostd-harness.ts'
+import { startServer } from './server.ts'
 
 afterEach(async () => {
-  fakeCalls.length = 0;
-  await cleanup();
-});
+  fakeCalls.length = 0
+  await cleanup()
+})
 
-test("session.configure options: checked against the listing, stored, and a start-only one restarts the agent before the next turn", async () => {
+test('session.configure options: checked against the listing, stored, and a start-only one restarts the agent before the next turn', async () => {
   const s0 = (await startServer(
     await temp(),
     () => fake,
@@ -23,96 +24,96 @@ test("session.configure options: checked against the listing, stored, and a star
     () => fakeModels,
     () => fakeUsage,
     () => fakeCommands,
-  ))!;
-  servers.push(s0);
-  const h = await client(s0.path);
-  const p = await h.call<Project>("project.add", { path: await temp() });
-  const w = await h.call<Workspace>("workspace.create", { project: p.id, mode: "folder" });
-  const s = await h.call<Session>("session.create", { workspace: w.id, agent: "claude", plan: false });
+  ))!
+  servers.push(s0)
+  const h = await client(s0.path)
+  const p = await h.call<Project>('project.add', { path: await temp() })
+  const w = await h.call<Workspace>('workspace.create', { project: p.id, mode: 'folder' })
+  const s = await h.call<Session>('session.create', { workspace: w.id, agent: 'claude', plan: false })
   const turn = async (text: string) => {
-    const since = (await h.call<SessionEvent[]>("session.events", { session: s.id, since: 0 })).length;
-    await h.call("session.send", { session: s.id, text });
+    const since = (await h.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })).length
+    await h.call('session.send', { session: s.id, text })
     await until(
       async () =>
-        (await h.call<SessionEvent[]>("session.events", { session: s.id, since })).find((e) => e.type === "turn_end"),
+        (await h.call<SessionEvent[]>('session.events', { session: s.id, since })).find((e) => e.type === 'turn_end'),
       3000,
-      "turn_end",
-    );
-    return (await h.call<SessionEvent[]>("session.events", { session: s.id, since }))
-      .filter((e) => e.type === "error")
-      .map((e) => (e as { message: string }).message);
-  };
-  await turn("a");
+      'turn_end',
+    )
+    return (await h.call<SessionEvent[]>('session.events', { session: s.id, since }))
+      .filter((e) => e.type === 'error')
+      .map((e) => (e as { message: string }).message)
+  }
+  await turn('a')
   // nothing listed yet: hostd lists first rather than take an option unchecked
-  await expect(h.call("session.configure", { session: s.id, options: { bogus: "x" } })).rejects.toThrow(
-    "claude has no option bogus",
-  );
-  expect((await h.call("agent.models", { agent: "claude", project: p.id })).options).toEqual([
+  await expect(h.call('session.configure', { session: s.id, options: { bogus: 'x' } })).rejects.toThrow(
+    'claude has no option bogus',
+  )
+  expect((await h.call('agent.models', { agent: 'claude', project: p.id })).options).toEqual([
     {
-      id: "agent",
-      name: "Agent",
+      id: 'agent',
+      name: 'Agent',
       values: [
-        { id: "build", name: "build" },
-        { id: "plan", name: "plan" },
+        { id: 'build', name: 'build' },
+        { id: 'plan', name: 'plan' },
       ],
-      default: "build",
+      default: 'build',
     },
-  ]);
-  await expect(h.call("session.configure", { session: s.id, options: { agent: "nope" } })).rejects.toThrow(
-    "Agent has no value nope; one of build, plan",
-  );
-  await expect(h.call("session.configure", { session: s.id, options: { bogus: "x" } })).rejects.toThrow(
-    "claude has no option bogus",
-  );
-  await expect(h.call("session.configure", { session: s.id, options: { agent: 3 } })).rejects.toThrow(
-    "options.agent must be",
-  );
+  ])
+  await expect(h.call('session.configure', { session: s.id, options: { agent: 'nope' } })).rejects.toThrow(
+    'Agent has no value nope; one of build, plan',
+  )
+  await expect(h.call('session.configure', { session: s.id, options: { bogus: 'x' } })).rejects.toThrow(
+    'claude has no option bogus',
+  )
+  await expect(h.call('session.configure', { session: s.id, options: { agent: 3 } })).rejects.toThrow(
+    'options.agent must be',
+  )
 
   // effort alone: taken live, no restart
-  await h.call("session.configure", { session: s.id, effort: "low" });
-  expect(await turn("b")).toEqual([]);
-  expect(fakeCalls.filter((c) => c.call === "start")).toHaveLength(1);
+  await h.call('session.configure', { session: s.id, effort: 'low' })
+  expect(await turn('b')).toEqual([])
+  expect(fakeCalls.filter((c) => c.call === 'start')).toHaveLength(1)
 
-  const c = await h.call<Session>("session.configure", { session: s.id, options: { agent: "plan" } });
-  expect(c.options).toEqual({ agent: "plan" });
-  expect(fakeCalls.at(-1)).toMatchObject({ call: "configure", options: { agent: "plan" } });
-  expect(await turn("c")).toEqual(["agent options changed: the agent restarts with them"]);
-  expect(fakeCalls.filter((c) => c.call === "start").at(-1)).toMatchObject({
-    options: { agent: "plan" },
-    effort: "low",
-  });
+  const c = await h.call<Session>('session.configure', { session: s.id, options: { agent: 'plan' } })
+  expect(c.options).toEqual({ agent: 'plan' })
+  expect(fakeCalls.at(-1)).toMatchObject({ call: 'configure', options: { agent: 'plan' } })
+  expect(await turn('c')).toEqual(['agent options changed: the agent restarts with them'])
+  expect(fakeCalls.filter((c) => c.call === 'start').at(-1)).toMatchObject({
+    options: { agent: 'plan' },
+    effort: 'low',
+  })
 
   // null: back to the agent's default
   expect(
-    (await h.call<Session>("session.configure", { session: s.id, options: { agent: null } })).options,
-  ).toBeUndefined();
-  expect(await turn("d")).toEqual(["agent options changed: the agent restarts with them"]);
-  expect(fakeCalls.filter((c) => c.call === "start").at(-1)?.options).toBeUndefined();
+    (await h.call<Session>('session.configure', { session: s.id, options: { agent: null } })).options,
+  ).toBeUndefined()
+  expect(await turn('d')).toEqual(['agent options changed: the agent restarts with them'])
+  expect(fakeCalls.filter((c) => c.call === 'start').at(-1)?.options).toBeUndefined()
 
   // concurrent changes of two ids both land (one configure at a time per chat)
   const both = await Promise.all([
-    h.call<Session>("session.configure", { session: s.id, options: { agent: "plan" } }),
-    h.call<Session>("session.configure", { session: s.id, options: { agent: "build" } }),
-    h.call<Session>("session.configure", { session: s.id, effort: "high" }),
-  ]);
-  expect(both.at(-1)).toMatchObject({ options: { agent: "build" }, effort: "high" });
+    h.call<Session>('session.configure', { session: s.id, options: { agent: 'plan' } }),
+    h.call<Session>('session.configure', { session: s.id, options: { agent: 'build' } }),
+    h.call<Session>('session.configure', { session: s.id, effort: 'high' }),
+  ])
+  expect(both.at(-1)).toMatchObject({ options: { agent: 'build' }, effort: 'high' })
 
   // a new chat takes them at create, checked the same way
   await expect(
-    h.call("session.create", { workspace: w.id, agent: "claude", plan: false, options: { agent: "nope" } }),
-  ).rejects.toThrow("Agent has no value nope");
-  const n = await h.call<Session>("session.create", {
+    h.call('session.create', { workspace: w.id, agent: 'claude', plan: false, options: { agent: 'nope' } }),
+  ).rejects.toThrow('Agent has no value nope')
+  const n = await h.call<Session>('session.create', {
     workspace: w.id,
-    agent: "claude",
+    agent: 'claude',
     plan: false,
-    options: { agent: "plan" },
-    prompt: "hi",
-  });
-  expect(n.options).toEqual({ agent: "plan" });
+    options: { agent: 'plan' },
+    prompt: 'hi',
+  })
+  expect(n.options).toEqual({ agent: 'plan' })
   await until(
-    () => fakeCalls.findLast((c) => c.call === "start")?.options?.agent === "plan",
+    () => fakeCalls.findLast((c) => c.call === 'start')?.options?.agent === 'plan',
     3000,
     "the new chat's start",
-  );
-  h.close();
-});
+  )
+  h.close()
+})

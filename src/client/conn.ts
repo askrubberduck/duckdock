@@ -1,7 +1,8 @@
 // Real Client: one NDJSON connection per host (local socket, or ssh running `hostd --bridge`).
 // Owns reconnects; what a chat missed meanwhile its store reads again (store.ts).
-import { connectHostd } from "../hostd/bridge.ts";
-import { exitOf, runFile } from "../hostd/proc.ts";
+import { connectHostd } from '../hostd/bridge.ts'
+import { exitOf, runFile } from '../hostd/proc.ts'
+import { redact } from '../hostd/redact.ts'
 import {
   type HostInfo,
   type Method,
@@ -14,111 +15,108 @@ import {
   TRACKER_WRITES,
   VERSION,
   PLAN_AGENTS,
-} from "../protocol.ts";
-import { redact } from "../hostd/redact.ts";
-import { createTickets, runOp, type Trackers } from "../tickets.ts";
-import { deploy, ssh } from "./deploy.ts";
-import { remoteBin } from "./hosts.ts";
-import { interactiveLogin, loginLog } from "./hostlogin.ts";
-import type { Client, ClientUpdate, HostState } from "./types.ts";
+} from '../protocol.ts'
+import { createTickets, runOp, type Trackers } from '../tickets.ts'
+import { deploy, ssh } from './deploy.ts'
+import { interactiveLogin, loginLog } from './hostlogin.ts'
+import { remoteBin } from './hosts.ts'
+import type { Client, ClientUpdate, HostState } from './types.ts'
 
 // A hostd notification, typed by its method.
-type Note = { [K in keyof Notifications]: { method: K; params: Notifications[K] } }[keyof Notifications];
+type Note = { [K in keyof Notifications]: { method: K; params: Notifications[K] } }[keyof Notifications]
 
 interface Transport {
-  write(line: string): void;
-  close(): void;
+  write(line: string): void
+  close(): void
 }
 
 // Remote: onClose gets ssh's last stderr line, if any.
 async function open(host: string, onData: (s: string) => void, onClose: (why?: string) => void): Promise<Transport> {
-  if (host === "local") {
-    const s = await connectHostd();
-    s.setEncoding("utf8");
-    s.on("data", onData);
-    s.on("close", () => onClose()); // not its hadError flag as a reason
-    return { write: (l) => void s.write(l), close: () => s.destroy() };
+  if (host === 'local') {
+    const s = await connectHostd()
+    s.setEncoding('utf8')
+    s.on('data', onData)
+    s.on('close', () => onClose()) // not its hadError flag as a reason
+    return { write: (l) => void s.write(l), close: () => s.destroy() }
   }
   const p = Bun.spawn(
     [
       ...ssh(),
-      "-o",
-      "ServerAliveInterval=15",
-      "-o",
-      "ServerAliveCountMax=2",
+      '-o',
+      'ServerAliveInterval=15',
+      '-o',
+      'ServerAliveCountMax=2',
       host,
       remoteBin(host),
-      "hostd",
-      "--bridge",
+      'hostd',
+      '--bridge',
     ],
-    { stdin: "pipe", stdout: "pipe", stderr: "pipe" }, // stderr: kept as a tail, never printed (it would garble the TUI)
-  );
+    { stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' }, // stderr: kept as a tail, never printed (it would garble the TUI)
+  )
   let closed = false,
-    err = "";
+    err = ''
   const errRead = (async () => {
-    const dec = new TextDecoder();
-    for await (const c of p.stderr) err = (err + dec.decode(c, { stream: true })).slice(-4000);
-  })();
+    const dec = new TextDecoder()
+    for await (const c of p.stderr) err = (err + dec.decode(c, { stream: true })).slice(-4000)
+  })()
   const close = async () => {
-    if (closed) return;
-    closed = true;
-    await Promise.race([errRead, Bun.sleep(1000)]);
+    if (closed) return
+    closed = true
+    await Promise.race([errRead, Bun.sleep(1000)])
     onClose(
       err
-        .split("\n")
+        .split('\n')
         .map((l) => l.trim())
         .findLast(Boolean),
-    );
-  };
+    )
+  }
   void (async () => {
-    const dec = new TextDecoder();
-    for await (const c of p.stdout) onData(dec.decode(c, { stream: true }));
-    void close();
-  })();
+    const dec = new TextDecoder()
+    for await (const c of p.stdout) onData(dec.decode(c, { stream: true }))
+    void close()
+  })()
   void exitOf(p)
     .then(() => Bun.sleep(1000))
-    .then(close); // ssh gone with its stdout EOF lost
+    .then(close) // ssh gone with its stdout EOF lost
   return {
     // ssh gone: EPIPE, ignored. Its close reports why, with its stderr; a failed rpc would report the EPIPE.
     write: (l) => {
       try {
-        void p.stdin.write(l);
-        void Promise.resolve(p.stdin.flush()).catch(() => {});
+        void p.stdin.write(l)
+        void Promise.resolve(p.stdin.flush()).catch(() => {})
       } catch {}
     },
     close: () => p.kill(),
-  };
+  }
 }
 
-const quote = (a: string) => `'${a.replaceAll("'", `'\\''`)}'`;
+const quote = (a: string) => `'${a.replaceAll("'", `'\\''`)}'`
 // argv that runs `argv` on host with a terminal attached (TUI interactive(), serve PTYs).
 export const terminalArgv = (host: string, argv: string[]) =>
-  host === "local" ? argv : [...ssh(), "-t", host, argv.map(quote).join(" ")];
+  host === 'local' ? argv : [...ssh(), '-t', host, argv.map(quote).join(' ')]
 
-const built = (v: string) => Number(/\+(\d+)\./.exec(v)?.[1] ?? 0); // 0: unstamped ("+dev"), or predates build times
+const built = (v: string) => Number(/\+(\d+)\./.exec(v)?.[1] ?? 0) // 0: unstamped ("+dev"), or predates build times
 // What a client at `self` does about a hostd at `version` (unless it's busy): nothing, replace it,
 // or leave it alone as newer than the client. Only older builds are replaced, so two clients (app,
 // CLI, or from source, which main.ts stamps too) never take turns replacing one hostd.
 // A hostd before 0.2.68 drops `plan` and starts the chat in bypass with its prompt sent: a plan chat there must fail, not
 // run unrestricted under a plan badge. Unplanned is a plan create (asked for, or by default) or a plan switch-on.
 export const hasPlan = (version: string) =>
-  version.split("+")[0]!.localeCompare("0.2.68", undefined, { numeric: true }) >= 0;
+  version.split('+')[0]!.localeCompare('0.2.68', undefined, { numeric: true }) >= 0
 export const unplanned = <M extends Method>(version: string, method: M, p: Params<M>) => {
-  if (hasPlan(version)) return false;
-  if (method === "session.create")
-    return (
-      PLAN_AGENTS.includes((p as Params<"session.create">).agent) && (p as Params<"session.create">).plan !== false
-    );
-  return method === "session.configure" && (p as Params<"session.configure">).plan === true;
-};
+  if (hasPlan(version)) return false
+  if (method === 'session.create')
+    return PLAN_AGENTS.includes((p as Params<'session.create'>).agent) && (p as Params<'session.create'>).plan !== false
+  return method === 'session.configure' && (p as Params<'session.configure'>).plan === true
+}
 
-export function verdict(version: string, self = VERSION): "ok" | "restart" | "newer" {
-  if (version === self) return "ok";
-  return built(version) < built(self) ? "restart" : "newer";
+export function verdict(version: string, self = VERSION): 'ok' | 'restart' | 'newer' {
+  if (version === self) return 'ok'
+  return built(version) < built(self) ? 'restart' : 'newer'
 }
 
 // initMs: silence allowed in host.info and the lists after a connect; retryMs: the reconnect backoff's start and floor
-export const connLimits = { initMs: 30_000, retryMs: 1000 };
+export const connLimits = { initMs: 30_000, retryMs: 1000 }
 
 // trackers: the client's trackers.json (prefs.ts readTrackers), read at each use, for the hosts' agents (tickets.ts
 // AgentsMode); without it, hosts are left as they are. fetch: tests'. log: where serve --remote traces the link to each
@@ -128,122 +126,122 @@ export function createClient(
   trackers?: { read: () => Trackers; fetch?: typeof fetch },
   log?: (s: string) => void,
 ): Client {
-  const listeners = new Set<(u: ClientUpdate) => void>();
-  const emit = (u: ClientUpdate) => listeners.forEach((fn) => fn(u));
-  const tickets = trackers && createTickets(trackers.read, trackers.fetch);
+  const listeners = new Set<(u: ClientUpdate) => void>()
+  const emit = (u: ClientUpdate) => listeners.forEach((fn) => fn(u))
+  const tickets = trackers && createTickets(trackers.read, trackers.fetch)
 
   const host = (name: string) => {
     let removed = false,
-      stale = false; // stale: restart() asked while a connect was opening
-    const state: HostState = { name, connected: false, projects: [], workspaces: [], sessions: [] };
-    let t: Transport | null = null;
-    let id = 0;
-    let delay = connLimits.retryMs;
-    let upAt = 0; // when it last came up; a connection that drops sooner keeps the backoff growing
-    let timer: ReturnType<typeof setTimeout> | undefined; // the pending reconnect
-    let waiting = false; // timer is armed: no connect under way
-    let skip = false; // a bad line closed this connection: ignore the rest of its data
-    let info: HostInfo | null = null;
-    let replaced = false; // replaced since the last connect at VERSION: don't again (stale dist on a remote)
-    let deployed = false; // this build uploaded since then: a retried replace (busy at shutdown) doesn't upload again
-    let said = ""; // the failure last noticed: one notice per distinct reason, not per retry
-    const forwarded = new Set<string>(); // remote versions this run deployed over: once each, no loop
-    const pending = new Map<number, { res: (r: unknown) => void; rej: (e: Error) => void }>();
+      stale = false // stale: restart() asked while a connect was opening
+    const state: HostState = { name, connected: false, projects: [], workspaces: [], sessions: [] }
+    let t: Transport | null = null
+    let id = 0
+    let delay = connLimits.retryMs
+    let upAt = 0 // when it last came up; a connection that drops sooner keeps the backoff growing
+    let timer: ReturnType<typeof setTimeout> | undefined // the pending reconnect
+    let waiting = false // timer is armed: no connect under way
+    let skip = false // a bad line closed this connection: ignore the rest of its data
+    let info: HostInfo | null = null
+    let replaced = false // replaced since the last connect at VERSION: don't again (stale dist on a remote)
+    let deployed = false // this build uploaded since then: a retried replace (busy at shutdown) doesn't upload again
+    let said = '' // the failure last noticed: one notice per distinct reason, not per retry
+    const forwarded = new Set<string>() // remote versions this run deployed over: once each, no loop
+    const pending = new Map<number, { res: (r: unknown) => void; rej: (e: Error) => void }>()
 
     // apply: run on the reply as it is read, in order with the notifications around it.
     const rpc = <M extends Method>(method: M, params: Params<M>, apply?: (r: Result<M>) => void) =>
       new Promise<Result<M>>((res, rej) => {
-        if (!t) return rej(new Error(`${name} is disconnected`));
+        if (!t) return rej(new Error(`${name} is disconnected`))
         const at = Date.now(),
-          slow = log && setTimeout(() => log(`${name}: ${method} unanswered for 30 s`), 30_000);
+          slow = log && setTimeout(() => log(`${name}: ${method} unanswered for 30 s`), 30_000)
         const done = () => {
-          clearTimeout(slow);
+          clearTimeout(slow)
           if (log && Date.now() - at > 10_000)
-            log(`${name}: ${method} answered in ${Math.round((Date.now() - at) / 1000)} s`);
-        };
+            log(`${name}: ${method} answered in ${Math.round((Date.now() - at) / 1000)} s`)
+        }
         pending.set(++id, {
           res: (r) => (done(), apply?.(r as Result<M>), res(r as Result<M>)),
           rej: (e) => (done(), rej(e)),
-        });
-        t.write(JSON.stringify({ id, method, params }) + "\n");
-      });
+        })
+        t.write(JSON.stringify({ id, method, params }) + '\n')
+      })
 
-    let deadline: Timer | undefined; // a connect's init stalled: data arriving restarts it (a big reply is coming in)
-    const undeadline = () => (clearTimeout(deadline), (deadline = undefined));
-    let buf = "";
+    let deadline: Timer | undefined // a connect's init stalled: data arriving restarts it (a big reply is coming in)
+    const undeadline = () => (clearTimeout(deadline), (deadline = undefined))
+    let buf = ''
     const onData = (chunk: string) => {
-      deadline?.refresh();
-      if (skip) return;
-      if (!chunk.includes("\n")) return void (buf += chunk); // a big line (session.image) comes in many chunks: split once
-      const lines = (buf + chunk).split("\n");
-      buf = lines.pop()!;
+      deadline?.refresh()
+      if (skip) return
+      if (!chunk.includes('\n')) return void (buf += chunk) // a big line (session.image) comes in many chunks: split once
+      const lines = (buf + chunk).split('\n')
+      buf = lines.pop()!
       for (const l of lines) {
-        if (!l.trim()) continue;
-        let m: RpcResponse | Note;
+        if (!l.trim()) continue
+        let m: RpcResponse | Note
         try {
-          m = JSON.parse(l);
-          if (!m || typeof m !== "object") throw new Error("not an object");
+          m = JSON.parse(l)
+          if (!m || typeof m !== 'object') throw new Error('not an object')
         } catch {
           // Not hostd talking (a shell banner over ssh, a cut line): drop this connection, not the process.
-          void failed(`unreadable reply from hostd (${l.slice(0, 80)})`); // the close then says nothing more
-          skip = true;
-          buf = "";
-          t?.close(); // -> onClose -> retry with backoff
-          return;
+          void failed(`unreadable reply from hostd (${l.slice(0, 80)})`) // the close then says nothing more
+          skip = true
+          buf = ''
+          t?.close() // -> onClose -> retry with backoff
+          return
         }
-        if ("id" in m) {
-          const p = pending.get(m.id);
-          pending.delete(m.id);
-          if ("error" in m && m.error) p?.rej(new Error(m.error.message));
-          else p?.res("result" in m ? m.result : undefined);
-        } else if (m.method === "event") emit({ type: "event", host: name, event: m.params });
-        else if (m.method === "session") {
-          const s = m.params;
-          const i = state.sessions.findIndex((x) => x.id === s.id);
-          if (i < 0) state.sessions.push(s);
-          else state.sessions[i] = s;
-          emit({ type: "hosts" });
-        } else if (m.method === "removed") {
-          const { session } = m.params;
-          log?.(`${name}: removed ${session}`);
-          state.sessions = state.sessions.filter((x) => x.id !== session);
-          emit({ type: "hosts" });
-        } else if (m.method === "project") {
-          const p = m.params;
-          const i = state.projects.findIndex((x) => x.id === p.id);
-          if (i < 0) state.projects.push(p);
-          else state.projects[i] = p;
-          emit({ type: "hosts" });
-        } else if (m.method === "projectRemoved") {
-          const { project } = m.params;
-          state.projects = state.projects.filter((x) => x.id !== project);
-          emit({ type: "hosts" });
-        } else if (m.method === "workspace") {
-          const w = m.params;
+        if ('id' in m) {
+          const p = pending.get(m.id)
+          pending.delete(m.id)
+          if ('error' in m && m.error) p?.rej(new Error(m.error.message))
+          else p?.res('result' in m ? m.result : undefined)
+        } else if (m.method === 'event') emit({ type: 'event', host: name, event: m.params })
+        else if (m.method === 'session') {
+          const s = m.params
+          const i = state.sessions.findIndex((x) => x.id === s.id)
+          if (i < 0) state.sessions.push(s)
+          else state.sessions[i] = s
+          emit({ type: 'hosts' })
+        } else if (m.method === 'removed') {
+          const { session } = m.params
+          log?.(`${name}: removed ${session}`)
+          state.sessions = state.sessions.filter((x) => x.id !== session)
+          emit({ type: 'hosts' })
+        } else if (m.method === 'project') {
+          const p = m.params
+          const i = state.projects.findIndex((x) => x.id === p.id)
+          if (i < 0) state.projects.push(p)
+          else state.projects[i] = p
+          emit({ type: 'hosts' })
+        } else if (m.method === 'projectRemoved') {
+          const { project } = m.params
+          state.projects = state.projects.filter((x) => x.id !== project)
+          emit({ type: 'hosts' })
+        } else if (m.method === 'workspace') {
+          const w = m.params
           // in its place: the list's order is creation order (the sidebar's)
           state.workspaces = state.workspaces.some((x) => x.id === w.id)
             ? state.workspaces.map((x) => (x.id === w.id ? w : x))
-            : [...state.workspaces, w];
-          emit({ type: "hosts" });
+            : [...state.workspaces, w]
+          emit({ type: 'hosts' })
         } else if (
-          m.method === "script" ||
-          m.method === "scriptExit" ||
-          m.method === "output" ||
-          m.method === "pending" ||
-          m.method === "usage" ||
-          m.method === "notice" ||
-          m.method === "factory"
+          m.method === 'script'
+          || m.method === 'scriptExit'
+          || m.method === 'output'
+          || m.method === 'pending'
+          || m.method === 'usage'
+          || m.method === 'notice'
+          || m.method === 'factory'
         ) {
-          emit({ type: m.method, host: name, ...m.params } as ClientUpdate); // TS does not correlate method and params here
-        } else if (m.method === "tracker.ask") {
-          void answer(m.params);
-        } else if (m.method === "workspaceRemoved") {
-          const { workspace } = m.params;
-          state.workspaces = state.workspaces.filter((x) => x.id !== workspace);
-          emit({ type: "hosts" });
+          emit({ type: m.method, host: name, ...m.params } as ClientUpdate) // TS does not correlate method and params here
+        } else if (m.method === 'tracker.ask') {
+          void answer(m.params)
+        } else if (m.method === 'workspaceRemoved') {
+          const { workspace } = m.params
+          state.workspaces = state.workspaces.filter((x) => x.id !== workspace)
+          emit({ type: 'hosts' })
         }
       }
-    };
+    }
 
     // The host's agents and the trackers, as the agents setting says. relay: this client answers their tracker.ask
     // (it offers when a tracker is set); sync: the tokens go to the host as secrets, and which trackers are set with
@@ -251,41 +249,41 @@ export function createClient(
     // older hostd refuses these: its agents get no ticket tools. One run at a time per host, each with the config as
     // it is when it starts; asked for meanwhile, one more runs after it: the host ends as the latest config says.
     let syncing = false,
-      again = false;
+      again = false
     const syncTrackers = async () => {
-      if (syncing) return void (again = true);
-      syncing = true;
+      if (syncing) return void (again = true)
+      syncing = true
       try {
         do {
-          again = false;
-          await syncOnce();
-        } while (again);
+          again = false
+          await syncOnce()
+        } while (again)
       } finally {
-        syncing = false;
+        syncing = false
       }
-    };
+    }
     const syncOnce = async () => {
       const c = trackers!.read(),
-        mode = c.agents ?? "relay",
-        sync = mode === "sync";
+        mode = c.agents ?? 'relay',
+        sync = mode === 'sync'
       const warn = (e: unknown) =>
         console.warn(
           redact(`duckdock: ${name}: trackers not synced: ${(e as Error)?.message ?? e}`, {
-            LINEAR: c.linear?.apiKey ?? "",
-            JIRA: c.jira?.token ?? "",
+            LINEAR: c.linear?.apiKey ?? '',
+            JIRA: c.jira?.token ?? '',
           }),
-        );
+        )
       try {
-        const had = await rpc("secret.list", {});
-        const want = { linear: sync ? c.linear?.apiKey : undefined, jira: sync ? c.jira?.token : undefined };
-        for (const x of ["linear", "jira"] as const) {
+        const had = await rpc('secret.list', {})
+        const want = { linear: sync ? c.linear?.apiKey : undefined, jira: sync ? c.jira?.token : undefined }
+        for (const x of ['linear', 'jira'] as const) {
           const name = TRACKER_SECRETS[x],
-            value = want[x];
-          if (value) await rpc("secret.set", { name, value });
-          else if (had.some((h) => h.name === name)) await rpc("secret.delete", { name });
+            value = want[x]
+          if (value) await rpc('secret.set', { name, value })
+          else if (had.some((h) => h.name === name)) await rpc('secret.delete', { name })
         }
-        const repos = c.repos && Object.keys(c.repos).length ? c.repos : undefined;
-        await rpc("tracker.sync", {
+        const repos = c.repos && Object.keys(c.repos).length ? c.repos : undefined
+        await rpc('tracker.sync', {
           trackers:
             sync && (c.linear || c.jira)
               ? {
@@ -294,275 +292,274 @@ export function createClient(
                   ...(repos && { repos }),
                 }
               : null,
-        });
+        })
       } catch (e) {
-        warn(e);
+        warn(e)
       }
-      await rpc("tracker.offer", { on: mode === "relay" && !!(c.linear || c.jira) }).catch(warn);
-    };
+      await rpc('tracker.offer', { on: mode === 'relay' && !!(c.linear || c.jira) }).catch(warn)
+    }
     // Only TRACKER_OPS; writes only for a trusted project (hostd refuses them too); only while relaying.
-    const answer = async (a: Notifications["tracker.ask"]) => {
-      let r: { result?: unknown; error?: string };
+    const answer = async (a: Notifications['tracker.ask']) => {
+      let r: { result?: unknown; error?: string }
       try {
-        if (!tickets || (trackers!.read().agents ?? "relay") !== "relay")
-          throw new Error("this duckdock client does not relay tickets");
-        if (!TRACKER_OPS.includes(a.op)) throw new Error(`tracker op ${a.op} refused`);
+        if (!tickets || (trackers!.read().agents ?? 'relay') !== 'relay')
+          throw new Error('this duckdock client does not relay tickets')
+        if (!TRACKER_OPS.includes(a.op)) throw new Error(`tracker op ${a.op} refused`)
         if (TRACKER_WRITES.includes(a.op) && a.trusted !== true)
-          throw new Error(`ticket ${a.op} refused: the project is not trusted`);
-        r = { result: (await runOp(tickets, a.op, a.args ?? {})) ?? null };
+          throw new Error(`ticket ${a.op} refused: the project is not trusted`)
+        r = { result: (await runOp(tickets, a.op, a.args ?? {})) ?? null }
       } catch (e) {
-        r = { error: String((e as Error)?.message ?? e) };
+        r = { error: String((e as Error)?.message ?? e) }
       }
-      await rpc("tracker.answer", { id: a.id, ...r }).catch(() => {});
-    };
+      await rpc('tracker.answer', { id: a.id, ...r }).catch(() => {})
+    }
 
     const onClose = () => {
       log?.(
-        `${name}: connection closed${upAt ? ` after ${Math.round((Date.now() - upAt) / 1000)} s` : ""}, ${pending.size} calls pending`,
-      );
-      t = null;
-      buf = "";
-      skip = false;
-      if (delay && upAt && Date.now() - upAt > 10_000) delay = connLimits.retryMs; // 0: replace() wants it back at once
-      upAt = 0;
-      for (const p of pending.values()) p.rej(new Error(`${name} is disconnected`));
-      pending.clear();
+        `${name}: connection closed${upAt ? ` after ${Math.round((Date.now() - upAt) / 1000)} s` : ''}, ${pending.size} calls pending`,
+      )
+      t = null
+      buf = ''
+      skip = false
+      if (delay && upAt && Date.now() - upAt > 10_000) delay = connLimits.retryMs // 0: replace() wants it back at once
+      upAt = 0
+      for (const p of pending.values()) p.rej(new Error(`${name} is disconnected`))
+      pending.clear()
       if (state.connected) {
-        state.connected = false;
-        emit({ type: "hosts" });
+        state.connected = false
+        emit({ type: 'hosts' })
       }
-      retry();
-    };
+      retry()
+    }
     const retry = () => {
-      if (removed) return;
-      clearTimeout(timer);
-      waiting = true;
-      timer = setTimeout(() => ((waiting = false), connect()), delay);
-      delay = Math.min(Math.max(delay * 2, connLimits.retryMs), 30000);
-    };
+      if (removed) return
+      clearTimeout(timer)
+      waiting = true
+      timer = setTimeout(() => ((waiting = false), connect()), delay)
+      delay = Math.min(Math.max(delay * 2, connLimits.retryMs), 30000)
+    }
 
-    const busy = () => !!info?.busy && info.busy.sessions + info.busy.scripts > 0;
+    const busy = () => !!info?.busy && info.busy.sessions + info.busy.scripts > 0
 
     // Stops hostd with host.shutdown, which rechecks busy itself (remote: deploys this build first), and lets
     // the reconnect start the new one.
     const replace = async (force: boolean) => {
-      if (name !== "local") {
-        if (!deployed) await deploy(name, (text) => emit({ type: "notice", host: name, workspace: "", text }), false);
-        deployed = true;
+      if (name !== 'local') {
+        if (!deployed) await deploy(name, (text) => emit({ type: 'notice', host: name, workspace: '', text }), false)
+        deployed = true
       }
-      await rpc("host.shutdown", { force });
-      replaced = true;
-      delay = 0;
-      t?.close(); // -> onClose -> reconnect
-    };
-    let reconnected: (() => void) | null = null;
-    let shutdown: Promise<{}> | null = null;
+      await rpc('host.shutdown', { force })
+      replaced = true
+      delay = 0
+      t?.close() // -> onClose -> reconnect
+    }
+    let reconnected: (() => void) | null = null
+    let shutdown: Promise<{}> | null = null
     const restartHostd = async (force: boolean) => {
-      const old = info!.version;
-      deployed = false; // asked for: upload whatever this build ships now
-      await replace(force); // the reconnect starts on a timer: after the next line
-      let timer: Timer | undefined;
+      const old = info!.version
+      deployed = false // asked for: upload whatever this build ships now
+      await replace(force) // the reconnect starts on a timer: after the next line
+      let timer: Timer | undefined
       await new Promise<void>((res, rej) => {
-        reconnected = res;
-        timer = setTimeout(() => rej(new Error(`${name}: hostd did not come back`)), 30000);
-      }).finally(() => ((reconnected = null), clearTimeout(timer)));
+        reconnected = res
+        timer = setTimeout(() => rej(new Error(`${name}: hostd did not come back`)), 30000)
+      }).finally(() => ((reconnected = null), clearTimeout(timer)))
       if (info!.version === old && old !== VERSION)
         throw new Error(
-          name === "local" ? `hostd is still ${old}` : `deploy didn't change the version (${old}); is dist outdated?`,
-        );
-      return {};
-    };
+          name === 'local' ? `hostd is still ${old}` : `deploy didn't change the version (${old}); is dist outdated?`,
+        )
+      return {}
+    }
 
     // A connect that ended before it was up (hostd failed to start or died during init, ssh failed, no reply). A remote binary older than this
     // compiled client is replaced with this build (forward only: nothing kept to roll back to).
     const failed = async (why: string) => {
-      if (removed) return;
-      state.error = why;
-      emit({ type: "hosts" });
-      if (why === said) return;
-      said = why;
-      let hint = "";
-      if (name !== "local" && Bun.main.includes("$bunfs")) {
-        const r = await runFile([...ssh(), name, remoteBin(name), "--version"], { timeoutMs: 15_000 });
-        const remote = r.code === 0 ? r.stdout.trim() : "";
-        if (remote && verdict(remote) === "restart" && !forwarded.has(remote)) {
-          forwarded.add(remote);
+      if (removed) return
+      state.error = why
+      emit({ type: 'hosts' })
+      if (why === said) return
+      said = why
+      let hint = ''
+      if (name !== 'local' && Bun.main.includes('$bunfs')) {
+        const r = await runFile([...ssh(), name, remoteBin(name), '--version'], { timeoutMs: 15_000 })
+        const remote = r.code === 0 ? r.stdout.trim() : ''
+        if (remote && verdict(remote) === 'restart' && !forwarded.has(remote)) {
+          forwarded.add(remote)
           emit({
-            type: "notice",
+            type: 'notice',
             host: name,
-            workspace: "",
+            workspace: '',
             text: `✕ ${name}: ${why}; deploying ${VERSION} over ${remote}`,
-          });
+          })
           try {
-            await deploy(name, (text) => emit({ type: "notice", host: name, workspace: "", text }), false);
-            deployed = true; // a replace on the next connect doesn't upload it again
-            delay = 0;
-            if (!t) retry(); // now, unless a connect is under way
+            await deploy(name, (text) => emit({ type: 'notice', host: name, workspace: '', text }), false)
+            deployed = true // a replace on the next connect doesn't upload it again
+            delay = 0
+            if (!t) retry() // now, unless a connect is under way
           } catch (e) {
-            emit({ type: "notice", host: name, workspace: "", text: `✕ ${name}: ${(e as Error).message}` });
+            emit({ type: 'notice', host: name, workspace: '', text: `✕ ${name}: ${(e as Error).message}` })
           }
-          return;
+          return
         }
         if (remote)
-          hint = remote === VERSION ? `; the remote is already ${remote}` : `; a newer duckdock replaces it on connect`;
+          hint = remote === VERSION ? `; the remote is already ${remote}` : `; a newer duckdock replaces it on connect`
       }
-      emit({ type: "notice", host: name, workspace: "", text: `✕ ${name}: ${why}${hint}` });
-    };
+      emit({ type: 'notice', host: name, workspace: '', text: `✕ ${name}: ${why}${hint}` })
+    }
 
     async function connect() {
-      if (removed) return;
+      if (removed) return
       let closed = false,
         up = false,
-        why: string | undefined; // why: this side's reason to close it
+        why: string | undefined // why: this side's reason to close it
       try {
         t = await open(name, onData, (err) => {
-          closed = true;
-          undeadline();
-          const garbled = skip; // failed() already
-          onClose();
-          if (!up && !garbled) void failed(why ?? err ?? "hostd closed the connection");
-        });
-        if (removed) return t.close();
-        if (stale) return ((stale = false), (delay = 0), (skip = true), t.close());
+          closed = true
+          undeadline()
+          const garbled = skip // failed() already
+          onClose()
+          if (!up && !garbled) void failed(why ?? err ?? 'hostd closed the connection')
+        })
+        if (removed) return t.close()
+        if (stale) return ((stale = false), (delay = 0), (skip = true), t.close())
         deadline = setTimeout(
           () => ((why = `no reply from hostd in ${connLimits.initMs / 1000} s`), t?.close()),
           connLimits.initMs,
-        ); // idle, not total
-        info = await rpc("host.info", {});
+        ) // idle, not total
+        info = await rpc('host.info', {})
         // Each list lands as its reply is read: a notification read after it is newer and must not be overwritten.
         await Promise.all([
-          rpc("project.list", {}, (r) => (state.projects = r)),
-          rpc("workspace.list", {}, (r) => (state.workspaces = r)),
-          rpc("session.list", {}, (r) => (state.sessions = r)),
-        ]);
-        const v = verdict(info!.version);
-        state.version = info!.version;
-        state.home = info!.home;
-        state.outdated = v === "ok" ? undefined : v === "newer" ? "client" : "hostd";
-        if (v === "ok") replaced = deployed = false;
-        undeadline();
-        up = true;
-        state.connected = true;
-        state.error = undefined;
-        said = "";
-        upAt = Date.now();
-        log?.(`${name}: connected to hostd ${info!.version}, ${state.sessions.length} chats`);
-        emit({ type: "hosts" });
-        reconnected?.();
-        if (trackers) void syncTrackers();
+          rpc('project.list', {}, (r) => (state.projects = r)),
+          rpc('workspace.list', {}, (r) => (state.workspaces = r)),
+          rpc('session.list', {}, (r) => (state.sessions = r)),
+        ])
+        const v = verdict(info!.version)
+        state.version = info!.version
+        state.home = info!.home
+        state.outdated = v === 'ok' ? undefined : v === 'newer' ? 'client' : 'hostd'
+        if (v === 'ok') replaced = deployed = false
+        undeadline()
+        up = true
+        state.connected = true
+        state.error = undefined
+        said = ''
+        upAt = Date.now()
+        log?.(`${name}: connected to hostd ${info!.version}, ${state.sessions.length} chats`)
+        emit({ type: 'hosts' })
+        reconnected?.()
+        if (trackers) void syncTrackers()
         // After connecting: the host stays usable while a remote upload runs. A failed replace (busy meanwhile,
         // deploy error) leaves it flagged; tried again on the next connect. Remotes only from a compiled client: one
         // from source would push whatever dist holds, every launch.
-        if (v === "restart" && !replaced && (name === "local" || Bun.main.includes("$bunfs"))) {
+        if (v === 'restart' && !replaced && (name === 'local' || Bun.main.includes('$bunfs'))) {
           if (!busy())
             void replace(false).catch((e: Error) =>
               emit({
-                type: "notice",
+                type: 'notice',
                 host: name,
-                workspace: "",
+                workspace: '',
                 text: `${name}: hostd not replaced yet: ${e.message}`,
               }),
-            );
+            )
         }
       } catch (e) {
-        stale = false; // this connect is over: the next one starts on the new config anyway
-        if (closed) return; // onClose already scheduled the retry
-        if (t) return ((why ??= (e as Error).message), t.close()); // -> onClose
-        void failed((e as Error).message); // local: connectHostd's error, with hostd.log's line
-        retry();
+        stale = false // this connect is over: the next one starts on the new config anyway
+        if (closed) return // onClose already scheduled the retry
+        if (t) return ((why ??= (e as Error).message), t.close()) // -> onClose
+        void failed((e as Error).message) // local: connectHostd's error, with hostd.log's line
+        retry()
       }
     }
-    void connect();
+    void connect()
 
     return {
       state,
       async call<M extends Method>(method: M, params: Params<M>): Promise<Result<M>> {
-        if (!state.connected) throw new Error(`${name} is disconnected`);
+        if (!state.connected) throw new Error(`${name} is disconnected`)
         // A remote gets this build first. Resolves once reconnected to the new hostd. Asked again meanwhile (a second
         // click during a slow upload): the same restart, not a second one.
-        if (method === "host.shutdown")
-          return (shutdown ??= restartHostd(!!(params as Params<"host.shutdown">).force).finally(
+        if (method === 'host.shutdown')
+          return (shutdown ??= restartHostd(!!(params as Params<'host.shutdown'>).force).finally(
             () => (shutdown = null),
-          )) as Promise<Result<M>>;
+          )) as Promise<Result<M>>
         if (unplanned(info!.version, method, params))
           throw new Error(
-            `${name}: hostd ${info!.version.split("+")[0]} has no plan mode; restart it, or turn plan mode off`,
-          );
-        return rpc(method, params);
+            `${name}: hostd ${info!.version.split('+')[0]} has no plan mode; restart it, or turn plan mode off`,
+          )
+        return rpc(method, params)
       },
       trackersChanged() {
-        if (trackers && state.connected) void syncTrackers();
+        if (trackers && state.connected) void syncTrackers()
       },
       // Asked for (Reconnect now): the pending retry runs at once, its backoff starts over, and a failure is noticed again.
       retryNow() {
-        if (!waiting || removed) return;
-        clearTimeout(timer);
-        waiting = false;
-        delay = connLimits.retryMs;
-        said = "";
-        void connect();
+        if (!waiting || removed) return
+        clearTimeout(timer)
+        waiting = false
+        delay = connLimits.retryMs
+        said = ''
+        void connect()
       },
       // The ssh config changed: a live bridge closes and comes back on it at once, a waiting one retries now. The host
       // keeps its place and state (removeHost + addHost would drop both).
       restart() {
-        if (removed) return;
-        said = "";
+        if (removed) return
+        said = ''
         // skip: closed on purpose, no failure to report and nothing more to read from it
-        if (t) return ((delay = 0), (skip = true), t.close()); // -> onClose -> connect
-        if (!waiting) return void (stale = true); // its ssh is starting on the old config: closed once open
-        clearTimeout(timer);
-        waiting = false;
-        delay = connLimits.retryMs;
-        void connect();
+        if (t) return ((delay = 0), (skip = true), t.close()) // -> onClose -> connect
+        if (!waiting) return void (stale = true) // its ssh is starting on the old config: closed once open
+        clearTimeout(timer)
+        waiting = false
+        delay = connLimits.retryMs
+        void connect()
       },
       stop() {
-        removed = true;
-        clearTimeout(timer);
-        t?.close();
+        removed = true
+        clearTimeout(timer)
+        t?.close()
       },
-    };
-  };
-  const hosts = names.map(host);
+    }
+  }
+  const hosts = names.map(host)
   const byName = (h: string) => {
-    const x = hosts.find((x) => x.state.name === h);
-    if (!x) throw new Error(`unknown host ${h}`);
-    return x;
-  };
+    const x = hosts.find((x) => x.state.name === h)
+    if (!x) throw new Error(`unknown host ${h}`)
+    return x
+  }
 
   return {
     hosts: () => hosts.map((h) => h.state),
     on(fn) {
-      listeners.add(fn);
-      return () => listeners.delete(fn);
+      listeners.add(fn)
+      return () => listeners.delete(fn)
     },
     call: (host, method, params) => byName(host).call(method, params),
     async interactive(host, argv, relay) {
-      if (relay) return interactiveLogin(host, argv, undefined, undefined, loginLog, relay);
+      if (relay) return interactiveLogin(host, argv, undefined, undefined, loginLog, relay)
       return (
-        (await exitOf(
-          Bun.spawn(terminalArgv(host, argv), { stdin: "inherit", stdout: "inherit", stderr: "inherit" }),
-        )) ?? -1
-      ); // -1: exit event lost
+        (await exitOf(Bun.spawn(terminalArgv(host, argv), { stdin: 'inherit', stdout: 'inherit', stderr: 'inherit' })))
+        ?? -1
+      ) // -1: exit event lost
     },
     // trackers.json changed (serve's trackers.set): connected hosts follow at once, the others on connect.
     trackersChanged() {
-      tickets?.clear();
-      hosts.forEach((h) => h.trackersChanged());
+      tickets?.clear()
+      hosts.forEach((h) => h.trackersChanged())
     },
     async addHost(name) {
-      const had = hosts.find((x) => x.state.name === name);
-      if (had) return had.retryNow();
-      hosts.push(host(name));
-      emit({ type: "hosts" });
+      const had = hosts.find((x) => x.state.name === name)
+      if (had) return had.retryNow()
+      hosts.push(host(name))
+      emit({ type: 'hosts' })
     },
     async restartHost(name) {
-      byName(name).restart();
+      byName(name).restart()
     },
     async removeHost(name) {
-      const i = hosts.findIndex((x) => x.state.name === name);
-      if (i < 0) return;
-      hosts.splice(i, 1)[0]!.stop();
-      emit({ type: "hosts" });
+      const i = hosts.findIndex((x) => x.state.name === name)
+      if (i < 0) return
+      hosts.splice(i, 1)[0]!.stop()
+      emit({ type: 'hosts' })
     },
-  };
+  }
 }

@@ -1,128 +1,136 @@
-import { expect, test } from "bun:test";
-import { testRender } from "@opentui/react/test-utils";
-import { act, type ReactNode } from "react";
-import { createMockClient, mockTickets } from "../client/mock.ts";
-import { needOf } from "../client/ticket-lane.ts";
-import { state } from "../client/store.ts";
-import type { FactoryItem, FactoryReview, Session } from "../protocol.ts";
-import { all, html } from "./factory-harness.tsx";
-import { LineQuestion } from "./chat.tsx";
-import { EventCard, laneFeed, LanePin, NeedCard, TaskCard, useLane, type Lane } from "./lane.tsx";
+import { expect, test } from 'bun:test'
+
+import { testRender } from '@opentui/react/test-utils'
+import { act, type ReactNode } from 'react'
+
+import { createMockClient, mockTickets } from '../client/mock.ts'
+import { state } from '../client/store.ts'
+import { needOf } from '../client/ticket-lane.ts'
+import type { FactoryItem, FactoryReview, Session } from '../protocol.ts'
+import { LineQuestion } from './chat.tsx'
+import { all, html } from './factory-harness.tsx'
+import { EventCard, laneFeed, LanePin, NeedCard, TaskCard, useLane, type Lane } from './lane.tsx'
 
 // useLane in OpenTUI's test renderer (as factory-harness), the lane read without a DOM.
 async function mount(client: never, s: Session) {
-  client = { on: () => () => {}, ...(client as object) } as never; // a test's client without hostd's notifications
-  const v: { lane: Lane | null; need: ReactNode } = { lane: null, need: null };
+  client = { on: () => () => {}, ...(client as object) } as never // a test's client without hostd's notifications
+  const v: { lane: Lane | null; need: ReactNode } = { lane: null, need: null }
   function Host() {
-    v.lane = useLane(client, "local", s, { tracker: false });
-    v.need = v.lane && NeedCard({ lane: v.lane }); // its hooks are Host's
-    return <text>lane</text>;
+    v.lane = useLane(client, 'local', s, { tracker: false })
+    v.need = v.lane && NeedCard({ lane: v.lane }) // its hooks are Host's
+    return <text>lane</text>
   }
-  const r = await testRender(<Host />, { width: 20, height: 2 });
+  const r = await testRender(<Host />, { width: 20, height: 2 })
   const settle = () =>
     act(async () => {
-      await Bun.sleep(80);
-      await r.renderOnce();
-    });
-  await settle();
-  return { v, settle, done: () => r.renderer.destroy() };
+      await Bun.sleep(80)
+      await r.renderOnce()
+    })
+  await settle()
+  return { v, settle, done: () => r.renderer.destroy() }
 }
 
 test("a ticket's chat shows the pin and the task card first; a chat without a ticket shows none", async () => {
-  const mock = createMockClient();
-  state.hosts = mock.hosts();
-  const client = { tickets: mockTickets(), call: mock.call } as never;
-  const local = state.hosts.find((h) => h.name === "local")!,
-    chat = (id: string) => local.sessions.find((s) => s.id === id)!;
-  const m = await mount(client, chat("f00e")); // ENG-166's builder (mock)
-  const pin = html(<LanePin pin={m.v.lane!.pin} mine open={() => {}} />);
-  expect(pin).toContain('data-ticket="ENG-166"');
-  expect(pin).toContain("needs you: a question to you");
-  const feed = laneFeed(m.v.lane!, []);
-  expect(all(feed.head).some((e) => e.type === TaskCard)).toBe(true);
+  const mock = createMockClient()
+  state.hosts = mock.hosts()
+  const client = { tickets: mockTickets(), call: mock.call } as never
+  const local = state.hosts.find((h) => h.name === 'local')!,
+    chat = (id: string) => local.sessions.find((s) => s.id === id)!
+  const m = await mount(client, chat('f00e')) // ENG-166's builder (mock)
+  const pin = html(
+    <LanePin
+      pin={m.v.lane!.pin}
+      mine
+      open={() => {}}
+    />,
+  )
+  expect(pin).toContain('data-ticket="ENG-166"')
+  expect(pin).toContain('needs you: a question to you')
+  const feed = laneFeed(m.v.lane!, [])
+  expect(all(feed.head).some((e) => e.type === TaskCard)).toBe(true)
   // a park's needs-you card: in the feed of the chat running the item only; another on its branch has the pin
   const parked = (mine: boolean) =>
-    laneFeed({ ...m.v.lane!, mine, pin: { ...m.v.lane!.pin, need: { k: "resolve", why: "x" } } }, []).cards.some(
-      (c) => c.key === "lane-need",
-    );
-  expect([parked(true), parked(false)]).toEqual([true, false]);
-  m.done();
-  const none = await mount(client, chat("b004")); // no branch
-  expect(none.v.lane).toBeNull();
-  none.done();
-});
+    laneFeed({ ...m.v.lane!, mine, pin: { ...m.v.lane!.pin, need: { k: 'resolve', why: 'x' } } }, []).cards.some(
+      (c) => c.key === 'lane-need',
+    )
+  expect([parked(true), parked(false)]).toEqual([true, false])
+  m.done()
+  const none = await mount(client, chat('b004')) // no branch
+  expect(none.v.lane).toBeNull()
+  none.done()
+})
 
 test("answering needs-you from the chat's card clears it in the chat and in the Factory's queue", async () => {
-  const mock = createMockClient();
-  state.hosts = mock.hosts();
-  const sent: unknown[] = [];
-  let refused = false;
+  const mock = createMockClient()
+  state.hosts = mock.hosts()
+  const sent: unknown[] = []
+  let refused = false
   const call = (h: string, m: string, p: any) => {
-    if (m === "factory.answer" && !refused)
-      return ((refused = true), sent.push(["refused"]), Promise.reject(new Error("the line's question is closed"))); // the first: refused
+    if (m === 'factory.answer' && !refused)
+      return ((refused = true), sent.push(['refused']), Promise.reject(new Error("the line's question is closed"))) // the first: refused
     return (
-      m !== "factory.list" && sent.push([m, p]),
+      m !== 'factory.list' && sent.push([m, p]),
       (mock.call as (h: string, m: string, p: unknown) => Promise<unknown>)(h, m, p)
-    );
-  };
-  const client = { tickets: mockTickets(), call } as never;
-  const s = state.hosts.find((h) => h.name === "local")!.sessions.find((x) => x.id === "f00e")!;
-  const m = await mount(client, s);
-  expect(m.v.lane!.pin.need?.k).toBe("answer");
-  // the question's own card (chat.tsx LineQuestion, as Needs you's), its field and button: refused, the text stays
-  const card = all(m.v.need).find((e) => e.type === LineQuestion)!;
-  let qel: ReactNode;
-  function Q() {
-    qel = LineQuestion(card.props);
-    return <text>q</text>;
+    )
   }
-  const q = await testRender(<Q />, { width: 20, height: 2 });
+  const client = { tickets: mockTickets(), call } as never
+  const s = state.hosts.find((h) => h.name === 'local')!.sessions.find((x) => x.id === 'f00e')!
+  const m = await mount(client, s)
+  expect(m.v.lane!.pin.need?.k).toBe('answer')
+  // the question's own card (chat.tsx LineQuestion, as Needs you's), its field and button: refused, the text stays
+  const card = all(m.v.need).find((e) => e.type === LineQuestion)!
+  let qel: ReactNode
+  function Q() {
+    qel = LineQuestion(card.props)
+    return <text>q</text>
+  }
+  const q = await testRender(<Q />, { width: 20, height: 2 })
   const qsettle = () =>
     act(async () => {
-      await Bun.sleep(30);
-      await q.renderOnce();
-    });
-  const field = () => all(qel).find((e) => e.type === "input")!,
-    button = () => all(qel).find((e) => e.type === "button")!;
-  await act(async () => field().props.onChange({ target: { value: "Drop legacy_id." } }));
-  await qsettle();
-  await act(async () => button().props.onClick());
-  await qsettle();
-  expect(sent).toEqual([["refused"]]);
-  expect(field().props.value).toBe("Drop legacy_id.");
-  await act(async () => button().props.onClick());
-  await qsettle();
-  await m.settle();
-  expect(sent).toEqual([["refused"], ["factory.answer", { project: "p1", key: "ENG-166", text: "Drop legacy_id." }]]);
-  expect(field().props.value).toBe("");
-  q.renderer.destroy();
-  expect(m.v.lane!.pin.need).toBeNull(); // re-read after the answer: the pin's banner is gone
-  expect(m.v.need).toBeNull();
+      await Bun.sleep(30)
+      await q.renderOnce()
+    })
+  const field = () => all(qel).find((e) => e.type === 'input')!,
+    button = () => all(qel).find((e) => e.type === 'button')!
+  await act(async () => field().props.onChange({ target: { value: 'Drop legacy_id.' } }))
+  await qsettle()
+  await act(async () => button().props.onClick())
+  await qsettle()
+  expect(sent).toEqual([['refused']])
+  expect(field().props.value).toBe('Drop legacy_id.')
+  await act(async () => button().props.onClick())
+  await qsettle()
+  await m.settle()
+  expect(sent).toEqual([['refused'], ['factory.answer', { project: 'p1', key: 'ENG-166', text: 'Drop legacy_id.' }]])
+  expect(field().props.value).toBe('')
+  q.renderer.destroy()
+  expect(m.v.lane!.pin.need).toBeNull() // re-read after the answer: the pin's banner is gone
+  expect(m.v.need).toBeNull()
   // the Factory's Needs you lists by the same needOf, from the same hostd
-  const list = (await mock.call("local", "factory.list", {})) as { items: FactoryItem[] };
-  expect(list.items.filter((i) => needOf(i)).map((i) => i.key)).not.toContain("ENG-166");
-  m.done();
-});
+  const list = (await mock.call('local', 'factory.list', {})) as { items: FactoryItem[] }
+  expect(list.items.filter((i) => needOf(i)).map((i) => i.key)).not.toContain('ENG-166')
+  m.done()
+})
 
 test("a review round card lists its findings with file:line and status, and links the reviewer's conversation", async () => {
-  const mock = createMockClient();
-  const [r1, r2] = (await mock.call("local", "factory.reviews", { project: "p1", key: "ENG-160" })) as FactoryReview[];
-  const h = html(<EventCard c={{ k: "review", ts: r1!.ts, r: r1! }} />); // an open finding: opened
-  expect(h).toContain("Review r1");
-  expect(h).toContain("codex-reviewer");
-  expect(h).toContain("CHANGES");
+  const mock = createMockClient()
+  const [r1, r2] = (await mock.call('local', 'factory.reviews', { project: 'p1', key: 'ENG-160' })) as FactoryReview[]
+  const h = html(<EventCard c={{ k: 'review', ts: r1!.ts, r: r1! }} />) // an open finding: opened
+  expect(h).toContain('Review r1')
+  expect(h).toContain('codex-reviewer')
+  expect(h).toContain('CHANGES')
   expect(h).toMatch(
     /fixed<\/span><span class="what">legacy_id is dropped from the header<\/span><span class="loc mono">src\/export.ts:41/,
-  );
+  )
   expect(h).toMatch(
     /open<\/span><span class="what">no test covers 10k rows<\/span><span class="loc mono">src\/export.test.ts:12/,
-  );
-  expect(h).toContain('href="https://github.com/me/demo/pull/48#pullrequestreview-1"');
-  const h2 = html(<EventCard c={{ k: "review", ts: r2!.ts, r: r2! }} />); // all clear: one line
-  expect(h2).toContain("changed since r1: 2 files");
-  expect(h2).toContain("APPROVE");
-  expect(h2).not.toContain('class="eb"');
-});
+  )
+  expect(h).toContain('href="https://github.com/me/demo/pull/48#pullrequestreview-1"')
+  const h2 = html(<EventCard c={{ k: 'review', ts: r2!.ts, r: r2! }} />) // all clear: one line
+  expect(h2).toContain('changed since r1: 2 files')
+  expect(h2).toContain('APPROVE')
+  expect(h2).not.toContain('class="eb"')
+})
 
 // DD-55: the lane's cards are the Factory's: a failed inspection's card opens on the Verdict, a dispute's need is the
 // Dispute card (its evidence too), the criterion marks look.ts's.
@@ -130,81 +138,93 @@ test("the lane's inspect card and dispute need are the Factory's Verdict and Dis
   const v = {
     run: 1,
     round: 1,
-    sha: "9c41d02",
+    sha: '9c41d02',
     pass: false,
-    notes: "slow",
+    notes: 'slow',
     ts: 1,
     criteria: [
-      { id: "c1", text: "writes v1", pass: true, evidence: "12 pass" },
-      { id: "c2", text: "under 1 s", pass: false, evidence: "1.8 s" },
+      { id: 'c1', text: 'writes v1', pass: true, evidence: '12 pass' },
+      { id: 'c2', text: 'under 1 s', pass: false, evidence: '1.8 s' },
     ],
-  };
-  const h = html(<EventCard c={{ k: "inspect", ts: 1, pass: false, why: null, v }} />);
-  expect(h).toContain('class="fac-verdict" data-verdict="1/2" data-pass="false" open=""');
-  expect(h).toContain('<b class="err">✗</b> under 1 s<pre>1.8 s</pre>');
-  const mock = createMockClient();
-  state.hosts = mock.hosts();
-  const s = state.hosts.find((h) => h.name === "local")!.sessions.find((x) => x.id === "f00e")!;
-  const m = await mount({ tickets: mockTickets(), call: mock.call } as never, s);
+  }
+  const h = html(<EventCard c={{ k: 'inspect', ts: 1, pass: false, why: null, v }} />)
+  expect(h).toContain('class="fac-verdict" data-verdict="1/2" data-pass="false" open=""')
+  expect(h).toContain('<b class="err">✗</b> under 1 s<pre>1.8 s</pre>')
+  const mock = createMockClient()
+  state.hosts = mock.hosts()
+  const s = state.hosts.find((h) => h.name === 'local')!.sessions.find((x) => x.id === 'f00e')!
+  const m = await mount({ tickets: mockTickets(), call: mock.call } as never, s)
   const lane = {
     ...m.v.lane!,
     item: {
       ...m.v.lane!.item!,
-      dispute: { criterion: "c2", text: "under 1 s", why: "another ticket", evidence: "1.8 s", ts: 1 },
+      dispute: { criterion: 'c2', text: 'under 1 s', why: 'another ticket', evidence: '1.8 s', ts: 1 },
     },
     pin: {
       ...m.v.lane!.pin,
-      need: { k: "dispute" as const, criterion: "c2", text: "under 1 s", why: "another ticket" },
+      need: { k: 'dispute' as const, criterion: 'c2', text: 'under 1 s', why: 'another ticket' },
     },
-  };
-  const d = html(<NeedCard lane={lane} />);
-  expect(d).toContain('class="ask fac-dispute" role="region" aria-label="disputes c2"');
-  expect(d).toContain("⚖ The builder disputes c2: “under 1 s”");
-  expect(d).toContain("another ticket");
-  expect(d).toContain("1.8 s");
-  expect(d).toContain(">Keep</button>");
-  m.done();
-});
+  }
+  const d = html(<NeedCard lane={lane} />)
+  expect(d).toContain('class="ask fac-dispute" role="region" aria-label="disputes c2"')
+  expect(d).toContain('⚖ The builder disputes c2: “under 1 s”')
+  expect(d).toContain('another ticket')
+  expect(d).toContain('1.8 s')
+  expect(d).toContain('>Keep</button>')
+  m.done()
+})
 
 test("the Ticket tab's question shows the builder's options; a pick fills the answer", async () => {
-  const mock = createMockClient();
-  state.hosts = mock.hosts();
-  const s = state.hosts.find((h) => h.name === "local")!.sessions.find((x) => x.id === "f00e")!;
-  const m = await mount({ tickets: mockTickets(), call: mock.call } as never, s);
+  const mock = createMockClient()
+  state.hosts = mock.hosts()
+  const s = state.hosts.find((h) => h.name === 'local')!.sessions.find((x) => x.id === 'f00e')!
+  const m = await mount({ tickets: mockTickets(), call: mock.call } as never, s)
   const need = {
-    k: "answer" as const,
-    question: "Keep the v1 columns?",
-    options: [{ label: "Keep them", description: "v1 readers go on" }, { label: "Drop legacy_id" }],
-  };
-  const d = html(<NeedCard lane={{ ...m.v.lane!, pin: { ...m.v.lane!.pin, need } }} compact />);
-  expect(d).toContain(">1. Keep them</button>");
-  expect(d).toContain(">2. Drop legacy_id</button>");
-  m.done();
-});
+    k: 'answer' as const,
+    question: 'Keep the v1 columns?',
+    options: [{ label: 'Keep them', description: 'v1 readers go on' }, { label: 'Drop legacy_id' }],
+  }
+  const d = html(
+    <NeedCard
+      lane={{ ...m.v.lane!, pin: { ...m.v.lane!.pin, need } }}
+      compact
+    />,
+  )
+  expect(d).toContain('>1. Keep them</button>')
+  expect(d).toContain('>2. Drop legacy_id</button>')
+  m.done()
+})
 
 // DD-55: the lane's document to accept is Needs you's DocCard (facts.test), its document in full.
 test("the lane's accept need is the Factory's DocCard, with the document", async () => {
-  const mock = createMockClient();
-  state.hosts = mock.hosts();
-  const s = state.hosts.find((h) => h.name === "local")!.sessions.find((x) => x.id === "f00e")!;
-  const m = await mount({ tickets: mockTickets(), call: mock.call } as never, s);
+  const mock = createMockClient()
+  state.hosts = mock.hosts()
+  const s = state.hosts.find((h) => h.name === 'local')!.sessions.find((x) => x.id === 'f00e')!
+  const m = await mount({ tickets: mockTickets(), call: mock.call } as never, s)
   const lane = {
     ...m.v.lane!,
     item: {
       ...m.v.lane!.item!,
-      state: "delivered" as const,
-      acceptor: "human" as const,
-      result: "Cache the lookup per request.",
+      state: 'delivered' as const,
+      acceptor: 'human' as const,
+      result: 'Cache the lookup per request.',
     },
-    pin: { ...m.v.lane!.pin, need: { k: "accept" as const } },
-  };
-  const d = html(<NeedCard lane={lane} />);
-  expect(d).toContain('class="ask fac-doc-card"');
+    pin: { ...m.v.lane!.pin, need: { k: 'accept' as const } },
+  }
+  const d = html(<NeedCard lane={lane} />)
+  expect(d).toContain('class="ask fac-doc-card"')
   expect(d).toContain(
     `<span class="fac-untrusted">Document by the line&#x27;s agent: untrusted text, shown, never run.</span><div class="fac-doc">`,
-  );
-  expect(d).toContain("Cache the lookup per request.");
-  expect(d).toContain(">Accept</button>");
-  expect(html(<NeedCard lane={lane} compact />)).not.toContain('fac-doc"'); // the Ticket tab's: its head alone
-  m.done();
-});
+  )
+  expect(d).toContain('Cache the lookup per request.')
+  expect(d).toContain('>Accept</button>')
+  expect(
+    html(
+      <NeedCard
+        lane={lane}
+        compact
+      />,
+    ),
+  ).not.toContain('fac-doc"') // the Ticket tab's: its head alone
+  m.done()
+})

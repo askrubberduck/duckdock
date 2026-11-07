@@ -1,7 +1,8 @@
 {
   "name": "duckdock",
-  "type": "module",
+  "version": "0.2.96",
   "private": true,
+  "type": "module",
   "scripts": {
     "test": "sh scripts/test.sh",
     "test:ui": "bun test --parallel --timeout 15000 src/app src/i18n --path-ignore-patterns='src/app/shared.test.ts'",
@@ -9,8 +10,8 @@
     "test:hostd": "sh scripts/test.sh src/hostd",
     "test:core": "sh scripts/test.sh src/client src/serve src/adapters src/mcp src/tickets src/stats src/settings-schema src/test-hostd src/app/shared",
     "typecheck": "tsc --noEmit",
-    "check": "oxfmt --check src scripts && oxlint --type-aware src scripts && tsc --noEmit",
-    "fix": "oxfmt src scripts && oxlint --type-aware --fix src scripts",
+    "check": "oxfmt --check src scripts package.json && oxlint --type-aware src scripts && tsc --noEmit",
+    "fix": "oxfmt src scripts package.json && oxlint --type-aware --fix src scripts",
     "build": "bun run app:pack && bun build --compile --minify --define DUCKDOCK_BUILD=\\\"$(sh scripts/build-id.sh)\\\" src/main.ts dist/app.pack --outfile dist/duckdock",
     "app:dev": "bun src/app/dev.ts",
     "app:build": "bun build ./src/app/index.html --outdir dist/app --minify --splitting",
@@ -19,15 +20,6 @@
     "desktop:sidecar": "bun run app:pack && bun build --compile --minify --define DUCKDOCK_BUILD=\\\"$(sh scripts/build-id.sh)\\\" src/main.ts dist/app.pack --outfile desktop/src-tauri/binaries/duckdock-aarch64-apple-darwin",
     "desktop:dev": "bun run desktop:sidecar && cd desktop && bunx @tauri-apps/cli@2.12.4 dev",
     "desktop:build": "bun run dist && gzip -kf9 dist/duckdock-linux-x64 dist/duckdock-linux-arm64 dist/duckdock-host-linux-x64 dist/duckdock-host-linux-arm64 dist/duckdock-host-darwin-arm64 dist/tailscaled-linux-x64 dist/tailscaled-linux-arm64 && mkdir -p desktop/src-tauri/binaries && cp dist/duckdock-darwin-arm64 desktop/src-tauri/binaries/duckdock-aarch64-apple-darwin && bun run app:build && cd desktop && bunx @tauri-apps/cli@2.12.4 build"
-  },
-  "devDependencies": {
-    "@types/bun": "^1.4.4",
-    "@types/react": "^19.3.0",
-    "@types/react-dom": "^19.3.0",
-    "oxfmt": "0.75.0",
-    "oxlint": "1.90.0",
-    "oxlint-tsgolint": "7.0.2005",
-    "typescript": "^7.0.2"
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "0.3.316",
@@ -42,5 +34,13 @@
     "react-dom": "^19.3.1",
     "zod": "4.6.7"
   },
-  "version": "0.2.96"
+  "devDependencies": {
+    "@types/bun": "^1.4.4",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "oxfmt": "0.75.0",
+    "oxlint": "1.90.0",
+    "oxlint-tsgolint": "7.0.2005",
+    "typescript": "^7.0.2"
+  }
 }

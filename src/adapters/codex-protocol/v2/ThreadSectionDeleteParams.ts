@@ -9,5 +9,5 @@ export type ThreadSectionDeleteParams = {
   /**
    * The stable, server-generated identity of the section to delete.
    */
-  sectionId: string;
-};
+  sectionId: string
+}

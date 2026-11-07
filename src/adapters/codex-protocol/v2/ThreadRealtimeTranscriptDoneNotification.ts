@@ -7,10 +7,10 @@
  * a transcript part.
  */
 export type ThreadRealtimeTranscriptDoneNotification = {
-  threadId: string;
-  role: string;
+  threadId: string
+  role: string
   /**
    * Final complete text for the transcript part.
    */
-  text: string;
-};
+  text: string
+}

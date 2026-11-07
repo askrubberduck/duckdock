@@ -6,5 +6,5 @@ export type GetAccountTokenUsageParams = {
   /**
    * When present, read estimated usage for this thread instead of account-wide token activity.
    */
-  threadId?: string | null;
-};
+  threadId?: string | null
+}

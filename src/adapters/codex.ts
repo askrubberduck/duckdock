@@ -1,6 +1,21 @@
-import { exitOf } from "../hostd/proc.ts";
-import { todosOf } from "./todos.ts";
-import { capDiff, content, unified } from "../diff.ts";
+import { capDiff, content, unified } from '../diff.ts'
+import {
+  CODEX_ITEMS,
+  CODEX_NOTIFICATIONS,
+  CODEX_REQUESTS,
+  codexItemPeek,
+  codexNotification,
+  codexRequest,
+  codexResult as CX,
+  codexRpc,
+  type CodexAccount,
+  type CodexItem,
+  type CodexModel,
+  type CodexNotification,
+  type CodexRateLimits,
+  type CodexRequest,
+} from '../external-schema.ts'
+import { exitOf } from '../hostd/proc.ts'
 import {
   type AdapterEvent,
   type AdapterFactory,
@@ -17,191 +32,176 @@ import {
   type TokenCounts,
   type TurnUsage,
   type UsageWindow,
-} from "../protocol.ts";
-import type { TokenUsageBreakdown } from "./codex-protocol/v2/TokenUsageBreakdown.ts";
-import type { UserInput } from "./codex-protocol/v2/UserInput.ts";
-import { schemaContent, schemaQuestions } from "./questions.ts";
-import {
-  CODEX_ITEMS,
-  CODEX_NOTIFICATIONS,
-  CODEX_REQUESTS,
-  codexItemPeek,
-  codexNotification,
-  codexRequest,
-  codexResult as CX,
-  codexRpc,
-  type CodexAccount,
-  type CodexItem,
-  type CodexModel,
-  type CodexNotification,
-  type CodexRateLimits,
-  type CodexRequest,
-} from "../external-schema.ts";
-import { parse } from "../settings-schema.ts";
+} from '../protocol.ts'
+import { parse } from '../settings-schema.ts'
+import type { TokenUsageBreakdown } from './codex-protocol/v2/TokenUsageBreakdown.ts'
+import type { UserInput } from './codex-protocol/v2/UserInput.ts'
+import { schemaContent, schemaQuestions } from './questions.ts'
+import { todosOf } from './todos.ts'
 
 // A notification's or request's params, parsed (a bad one throws "<method>.params.<path> must be <what>"); null: a
 // method, or an item type, duckdock does not read.
 function noteOf(method: string, params: unknown): CodexNotification | null {
-  if (!CODEX_NOTIFICATIONS.has(method)) return null;
+  if (!CODEX_NOTIFICATIONS.has(method)) return null
   if (
-    (method === "item/started" || method === "item/completed") &&
-    !CODEX_ITEMS.has(parse(codexItemPeek, params, method).item?.type)
+    (method === 'item/started' || method === 'item/completed')
+    && !CODEX_ITEMS.has(parse(codexItemPeek, params, method).item?.type)
   )
-    return null;
-  return parse(codexNotification, { method, params }, method);
+    return null
+  return parse(codexNotification, { method, params }, method)
 }
 const requestOf = (method: string, params: unknown): CodexRequest | null =>
-  CODEX_REQUESTS.has(method) ? parse(codexRequest, { method, params }, method) : null;
+  CODEX_REQUESTS.has(method) ? parse(codexRequest, { method, params }, method) : null
 
 // A fileChange's changes, file by file: an update's diff (codex's hunks, no headers) under the path it moved to, an
 // added or deleted file's content (codex sends it, not a diff) as its one hunk. The output lists the files.
 function changesDiff(cs: { path: string; kind?: unknown; diff: string }[]) {
   const files = cs.map((c): FileDiff => {
-    const k = typeof c.kind === "string" ? c.kind : (c.kind as { type?: string } | null)?.type;
-    const path = (c.kind as { move_path?: string | null } | null)?.move_path || c.path;
-    if (k === "add" || k === "delete")
-      return { path, ...(k === "add" && { write: true }), hunks: content(c.diff, k === "add" ? "+" : "-") };
-    return { path, hunks: unified(c.diff, path).flatMap((f) => f.hunks) };
-  });
-  return { output: cs.map((c) => c.path).join("\n"), ...capDiff(files) };
+    const k = typeof c.kind === 'string' ? c.kind : (c.kind as { type?: string } | null)?.type
+    const path = (c.kind as { move_path?: string | null } | null)?.move_path || c.path
+    if (k === 'add' || k === 'delete')
+      return { path, ...(k === 'add' && { write: true }), hunks: content(c.diff, k === 'add' ? '+' : '-') }
+    return { path, hunks: unified(c.diff, path).flatMap((f) => f.hunks) }
+  })
+  return { output: cs.map((c) => c.path).join('\n'), ...capDiff(files) }
 }
 
 // A turn's tokens: the thread's cumulative total grew from `before` to `after`. OpenAI's input includes the cached part.
 export function codexTurnTokens(before: TokenUsageBreakdown, after: TokenUsageBreakdown): TokenCounts {
-  const d = (k: keyof TokenUsageBreakdown) => Math.max(0, after[k] - before[k]);
+  const d = (k: keyof TokenUsageBreakdown) => Math.max(0, after[k] - before[k])
   return {
-    in: d("inputTokens") - d("cachedInputTokens"),
-    out: d("outputTokens"),
-    cacheRead: d("cachedInputTokens"),
-    cacheWrite: d("cacheWriteInputTokens"),
-  };
+    in: d('inputTokens') - d('cachedInputTokens'),
+    out: d('outputTokens'),
+    cacheRead: d('cachedInputTokens'),
+    cacheWrite: d('cacheWriteInputTokens'),
+  }
 }
 
 export function mapCodexNotification(method: string, params: unknown, started = new Set<string>()): AdapterEvent[] {
-  const n = noteOf(method, params);
-  return n ? mapNote(n, started) : [];
+  const n = noteOf(method, params)
+  return n ? mapNote(n, started) : []
 }
 function mapNote(n: CodexNotification, started: Set<string>): AdapterEvent[] {
-  const { method, params } = n;
-  if (method === "account/rateLimits/updated") {
-    const { windows, credits } = rateLimitsOf(params.rateLimits);
-    return windows.length || credits ? [{ type: "usage", windows, ...(credits && { credits }) }] : [];
+  const { method, params } = n
+  if (method === 'account/rateLimits/updated') {
+    const { windows, credits } = rateLimitsOf(params.rateLimits)
+    return windows.length || credits ? [{ type: 'usage', windows, ...(credits && { credits }) }] : []
   }
   // last: the latest model response's usage, i.e. what it left in context, less its reasoning (dropped from
   // context, as codex's own meter counts it). codex reports no auto-compact point here (config
   // model_auto_compact_token_limit, unset by default).
-  if (method === "thread/tokenUsage/updated") {
-    const u = params.tokenUsage;
+  if (method === 'thread/tokenUsage/updated') {
+    const u = params.tokenUsage
     return u.modelContextWindow
-      ? [{ type: "context", used: u.last.totalTokens - u.last.reasoningOutputTokens, window: u.modelContextWindow }]
-      : [];
+      ? [{ type: 'context', used: u.last.totalTokens - u.last.reasoningOutputTokens, window: u.modelContextWindow }]
+      : []
   }
-  if (method === "item/commandExecution/outputDelta")
-    return params.delta ? [{ type: "output", id: params.itemId, chunk: params.delta }] : [];
-  if (method === "turn/plan/updated") return todosOf(params.plan);
-  if (method === "thread/name/updated") return params.threadName ? [{ type: "title", title: params.threadName }] : [];
-  if (method === "turn/completed") {
-    const t = params.turn;
+  if (method === 'item/commandExecution/outputDelta')
+    return params.delta ? [{ type: 'output', id: params.itemId, chunk: params.delta }] : []
+  if (method === 'turn/plan/updated') return todosOf(params.plan)
+  if (method === 'thread/name/updated') return params.threadName ? [{ type: 'title', title: params.threadName }] : []
+  if (method === 'turn/completed') {
+    const t = params.turn
     return [
-      ...(t.status === "failed"
-        ? [{ type: "error" as const, message: `codex: ${t.error?.message ?? "turn failed"}` }]
+      ...(t.status === 'failed'
+        ? [{ type: 'error' as const, message: `codex: ${t.error?.message ?? 'turn failed'}` }]
         : []),
-      { type: "turn_complete" },
-    ];
+      { type: 'turn_complete' },
+    ]
   }
   // A tool shows when it starts (started: those ids, so the completion adds only the result); a completion without
   // a start (a missed notification) brings both.
-  if (method !== "item/started" && method !== "item/completed") return [];
-  const it = params.item;
-  if (method === "item/completed" && (it.type === "agentMessage" || it.type === "plan"))
-    return [{ type: "assistant_text", text: it.text }]; // plan: plan mode's proposed plan
-  if (method === "item/completed" && it.type === "reasoning") {
-    const text = (it.summary.length ? it.summary : it.content).join("\n\n").trim();
-    return text ? [{ type: "thinking", text }] : [];
+  if (method !== 'item/started' && method !== 'item/completed') return []
+  const it = params.item
+  if (method === 'item/completed' && (it.type === 'agentMessage' || it.type === 'plan'))
+    return [{ type: 'assistant_text', text: it.text }] // plan: plan mode's proposed plan
+  if (method === 'item/completed' && it.type === 'reasoning') {
+    const text = (it.summary.length ? it.summary : it.content).join('\n\n').trim()
+    return text ? [{ type: 'thinking', text }] : []
   }
   const call: AdapterEvent | null =
-    it.type === "commandExecution"
-      ? { type: "tool_call", id: it.id, name: "Bash", input: { command: it.command }, kind: "shell" }
-      : it.type === "fileChange"
+    it.type === 'commandExecution'
+      ? { type: 'tool_call', id: it.id, name: 'Bash', input: { command: it.command }, kind: 'shell' }
+      : it.type === 'fileChange'
         ? {
-            type: "tool_call",
+            type: 'tool_call',
             id: it.id,
-            name: "Edit",
+            name: 'Edit',
             input: { changes: it.changes.map((c) => ({ path: c.path, kind: c.kind })) },
-            kind: "edit",
+            kind: 'edit',
             locations: it.changes.map((c) => ({ path: c.path })),
           }
-        : it.type === "mcpToolCall"
-          ? { type: "tool_call", id: it.id, name: `${it.server}.${it.tool}`, input: it.arguments, kind: "mcp" }
+        : it.type === 'mcpToolCall'
+          ? { type: 'tool_call', id: it.id, name: `${it.server}.${it.tool}`, input: it.arguments, kind: 'mcp' }
           : // A sub-agent's spawn shows as an Agent call (its steps nest under it, see codex()); wait and the rest as agent steps too.
-            it.type === "collabAgentToolCall"
+            it.type === 'collabAgentToolCall'
             ? {
-                type: "tool_call",
+                type: 'tool_call',
                 id: it.id,
-                name: it.tool === "spawnAgent" ? "Agent" : it.tool,
-                input: it.tool === "spawnAgent" ? { description: it.prompt ?? "" } : { agents: it.receiverThreadIds },
-                kind: "agent",
+                name: it.tool === 'spawnAgent' ? 'Agent' : it.tool,
+                input: it.tool === 'spawnAgent' ? { description: it.prompt ?? '' } : { agents: it.receiverThreadIds },
+                kind: 'agent',
               }
-            : null;
-  if (!call) return [];
-  if (method === "item/started") return started.has(it.id) ? [] : (started.add(it.id), [call]);
+            : null
+  if (!call) return []
+  if (method === 'item/started') return started.has(it.id) ? [] : (started.add(it.id), [call])
   // A spawned agent's call ends with that agent's turn, not here.
-  if (it.type === "collabAgentToolCall" && it.tool === "spawnAgent" && it.status === "completed")
-    return started.delete(it.id) ? [] : [call];
+  if (it.type === 'collabAgentToolCall' && it.tool === 'spawnAgent' && it.status === 'completed')
+    return started.delete(it.id) ? [] : [call]
   const result: AdapterEvent | null =
-    it.type === "commandExecution"
+    it.type === 'commandExecution'
       ? {
-          type: "tool_result",
+          type: 'tool_result',
           id: it.id,
-          output: `${it.exitCode ? `Exit code ${it.exitCode}\n` : ""}${it.aggregatedOutput ?? ""}`,
-          isError: it.status !== "completed" || (it.exitCode ?? 0) !== 0,
+          output: `${it.exitCode ? `Exit code ${it.exitCode}\n` : ''}${it.aggregatedOutput ?? ''}`,
+          isError: it.status !== 'completed' || (it.exitCode ?? 0) !== 0,
         }
-      : it.type === "fileChange"
-        ? { type: "tool_result", id: it.id, ...changesDiff(it.changes), isError: it.status !== "completed" }
-        : it.type === "mcpToolCall"
+      : it.type === 'fileChange'
+        ? { type: 'tool_result', id: it.id, ...changesDiff(it.changes), isError: it.status !== 'completed' }
+        : it.type === 'mcpToolCall'
           ? {
-              type: "tool_result",
+              type: 'tool_result',
               id: it.id,
               output: JSON.stringify(it.error ?? it.result),
-              isError: it.status !== "completed",
+              isError: it.status !== 'completed',
             }
-          : it.type === "collabAgentToolCall"
+          : it.type === 'collabAgentToolCall'
             ? {
-                type: "tool_result",
+                type: 'tool_result',
                 id: it.id,
                 output: Object.values(it.agentsStates)
                   .map((a) => a?.message ?? a?.status)
-                  .join("\n"),
-                isError: it.status !== "completed",
+                  .join('\n'),
+                isError: it.status !== 'completed',
               }
-            : null;
-  return started.delete(it.id) ? [result!] : [call, result!];
+            : null
+  return started.delete(it.id) ? [result!] : [call, result!]
 }
 
 // thread/start and thread/resume's config: config.toml keys, a dotted one setting that path alone (codex merges them
 // into the user's config, its other MCP servers staying). off: the user's servers a read-only chat turns off, as their
 // tools could write (codex's config/read names them).
 export const codexConfig = (
-  opts: Pick<AdapterStart, "effort" | "mcp">,
+  opts: Pick<AdapterStart, 'effort' | 'mcp'>,
   off: string[] = [],
 ): Record<string, unknown> | null =>
   opts.effort || opts.mcp || off.length
     ? {
         ...(opts.effort && { model_reasoning_effort: opts.effort }),
         ...(opts.mcp && {
-          "mcp_servers.duckdock": { command: opts.mcp.command, args: opts.mcp.args, env: opts.mcp.env },
+          'mcp_servers.duckdock': { command: opts.mcp.command, args: opts.mcp.args, env: opts.mcp.env },
         }),
         ...Object.fromEntries(off.map((n) => [`mcp_servers.${n}.enabled`, false])),
       }
-    : null;
+    : null
 // The MCP servers codex would start in cwd, by name, but duckdock's own; fails when it cannot tell, or a name would not
 // make a dotted key.
 export async function userServers(call: (method: string, params: unknown) => Promise<unknown>, cwd: string) {
-  const r = parse(CX.config, await call("config/read", { cwd }), "codex config/read");
-  const names = Object.keys(r.config.mcp_servers ?? {}).filter((n) => n !== "duckdock");
-  const bad = names.find((n) => !/^[\w-]+$/.test(n));
-  if (bad) throw new Error(`codex MCP server name ${JSON.stringify(bad)} cannot be turned off for a read-only chat`);
-  return names;
+  const r = parse(CX.config, await call('config/read', { cwd }), 'codex config/read')
+  const names = Object.keys(r.config.mcp_servers ?? {}).filter((n) => n !== 'duckdock')
+  const bad = names.find((n) => !/^[\w-]+$/.test(n))
+  if (bad) throw new Error(`codex MCP server name ${JSON.stringify(bad)} cannot be turned off for a read-only chat`)
+  return names
 }
 
 // Server request -> approval_request shape, or null if not an approval we handle. items: the turn's started items by
@@ -209,27 +209,27 @@ export async function userServers(call: (method: string, params: unknown) => Pro
 // processes (JSON-RPC ids restart at 0), the item's so the approval joins its tool row. always: what
 // acceptForSession grants.
 export function approvalOf(method: string, params: unknown, items: Map<string, CodexItem> = new Map()) {
-  const r = requestOf(method, params);
-  return r && approvalOfRequest(r, items);
+  const r = requestOf(method, params)
+  return r && approvalOfRequest(r, items)
 }
 function approvalOfRequest(
   r: CodexRequest,
   items: Map<string, CodexItem>,
 ): { id: string; tool: string; input: unknown; always: string; legacy: boolean; mcp?: true } | null {
-  const id = (item: string, sub?: string | null) => (sub ? `${item}:${sub}` : item);
-  const { method, params } = r;
+  const id = (item: string, sub?: string | null) => (sub ? `${item}:${sub}` : item)
+  const { method, params } = r
   switch (method) {
     // A call of duckdock's own MCP tools codex asks about (one not marked read-only, in an "ask" chat), as a form
     // elicitation. Any other elicitation is not an approval: another server's form is a question, a url one refused.
-    case "mcpServer/elicitation/request": {
+    case 'mcpServer/elicitation/request': {
       if (
-        params.serverName !== "duckdock" ||
-        params.mode !== "form" ||
-        params._meta?.codex_approval_kind !== "mcp_tool_call"
+        params.serverName !== 'duckdock'
+        || params.mode !== 'form'
+        || params._meta?.codex_approval_kind !== 'mcp_tool_call'
       )
-        return null;
-      const named = params._meta.tool_name;
-      const tool = typeof named === "string" ? named : (/tool "([^"]+)"/.exec(params.message ?? "")?.[1] ?? "tool");
+        return null
+      const named = params._meta.tool_name
+      const tool = typeof named === 'string' ? named : (/tool "([^"]+)"/.exec(params.message ?? '')?.[1] ?? 'tool')
       return {
         id: crypto.randomUUID(),
         tool: `${params.serverName}.${tool}`,
@@ -237,27 +237,27 @@ function approvalOfRequest(
         always: `${params.serverName}'s ${tool} for the rest of this chat's agent session`,
         legacy: false,
         mcp: true,
-      };
+      }
     }
-    case "item/commandExecution/requestApproval": {
-      const net = params.networkApprovalContext;
+    case 'item/commandExecution/requestApproval': {
+      const net = params.networkApprovalContext
       return {
         id: id(params.itemId, params.approvalId),
-        tool: "Bash",
+        tool: 'Bash',
         input: { command: params.command, cwd: params.cwd, reason: params.reason, ...(net && { network: net }) },
         always: net
           ? `network access to ${net.host} for the rest of this chat's agent session`
           : "this exact command for the rest of this chat's agent session",
         legacy: false,
-      };
+      }
     }
-    case "item/fileChange/requestApproval": {
-      const it = items.get(params.itemId);
+    case 'item/fileChange/requestApproval': {
+      const it = items.get(params.itemId)
       const changes =
-        it?.type === "fileChange" ? it.changes.map((c) => ({ path: c.path, kind: c.kind, diff: c.diff })) : undefined;
+        it?.type === 'fileChange' ? it.changes.map((c) => ({ path: c.path, kind: c.kind, diff: c.diff })) : undefined
       return {
         id: id(params.itemId),
-        tool: "Edit",
+        tool: 'Edit',
         input: {
           itemId: params.itemId,
           reason: params.reason,
@@ -268,74 +268,74 @@ function approvalOfRequest(
           ? `writes under ${params.grantRoot} for the rest of this chat's agent session`
           : "these files' changes for the rest of this chat's agent session",
         legacy: false,
-      };
+      }
     }
-    case "execCommandApproval":
+    case 'execCommandApproval':
       return {
         id: id(params.callId, params.approvalId),
-        tool: "Bash",
-        input: { command: params.command.join(" "), cwd: params.cwd, reason: params.reason },
+        tool: 'Bash',
+        input: { command: params.command.join(' '), cwd: params.cwd, reason: params.reason },
         always: "this exact command for the rest of this chat's agent session",
         legacy: true,
-      };
-    case "applyPatchApproval": {
+      }
+    case 'applyPatchApproval': {
       const changes = Object.entries(params.fileChanges).map(([path, c]) => ({
         path,
         kind: { type: c.type },
-        diff: String(c.type === "update" ? c.unified_diff : c.content),
-      }));
+        diff: String(c.type === 'update' ? c.unified_diff : c.content),
+      }))
       return {
         id: id(params.callId),
-        tool: "Edit",
+        tool: 'Edit',
         input: { changes, reason: params.reason, ...(params.grantRoot && { grantRoot: params.grantRoot }) },
         always: params.grantRoot
           ? `writes under ${params.grantRoot} for the rest of this chat's agent session`
           : "these files' changes for the rest of this chat's agent session",
         legacy: true,
-      };
+      }
     }
   }
-  return null;
+  return null
 }
 
 // What "never" refuses for the rest of the agent session (codex has no decline-for-session): the same MCP tool, the
 // same command (or network host), the same files (or write root). undefined: nothing to match again.
 export function neverKey(a: { tool: string; input: any; mcp?: true }): string | undefined {
-  if (a.mcp) return a.tool;
-  if (a.tool === "Bash") return `Bash\0${a.input.network?.host ?? a.input.command}`;
+  if (a.mcp) return a.tool
+  if (a.tool === 'Bash') return `Bash\0${a.input.network?.host ?? a.input.command}`
   const paths =
-    a.input.grantRoot ??
-    (a.input.changes as { path: string }[] | undefined)
+    a.input.grantRoot
+    ?? (a.input.changes as { path: string }[] | undefined)
       ?.map((c) => c.path)
       .sort()
-      .join("\0");
-  return paths ? `Edit\0${paths}` : undefined;
+      .join('\0')
+  return paths ? `Edit\0${paths}` : undefined
 }
 
 export function decisionReply(d: ApprovalDecision, legacy: boolean, mcp?: boolean): unknown {
   if (mcp)
     return {
-      action: d === "deny" || d === "never" ? "decline" : "accept",
+      action: d === 'deny' || d === 'never' ? 'decline' : 'accept',
       content: null,
-      _meta: d === "always" ? { persist: "session" } : null,
-    };
+      _meta: d === 'always' ? { persist: 'session' } : null,
+    }
   if (legacy)
     return {
       decision:
-        d === "allow"
-          ? "approved"
-          : d === "always"
-            ? "approved_for_session"
-            : { denied: { rejection: "Denied by the human" } },
-    };
-  return { decision: d === "allow" ? "accept" : d === "always" ? "acceptForSession" : "decline" };
+        d === 'allow'
+          ? 'approved'
+          : d === 'always'
+            ? 'approved_for_session'
+            : { denied: { rejection: 'Denied by the human' } },
+    }
+  return { decision: d === 'allow' ? 'accept' : d === 'always' ? 'acceptForSession' : 'decline' }
 }
 
 // A turn's input: the text, then images as hostd's stored files (codex reads them itself).
 export const codexInput = (text: string, images?: AdapterImage[]): UserInput[] => [
-  ...(text || !images?.length ? [{ type: "text" as const, text, text_elements: [] }] : []),
-  ...(images ?? []).map((i) => ({ type: "localImage" as const, path: i.path })),
-];
+  ...(text || !images?.length ? [{ type: 'text' as const, text, text_elements: [] }] : []),
+  ...(images ?? []).map((i) => ({ type: 'localImage' as const, path: i.path })),
+]
 
 export const codexModels = (ms: CodexModel[]): ModelInfo[] =>
   ms.map((m) => ({
@@ -345,217 +345,217 @@ export const codexModels = (ms: CodexModel[]): ModelInfo[] =>
     defaultEffort: m.defaultReasoningEffort,
     ...(m.isDefault && { isDefault: true }),
     ...(fastTier(m) && { fast: fastTier(m)! }),
-  }));
+  }))
 // Fast mode is a service tier other than the model's default one ("priority").
-const fastTier = (m: CodexModel) => m.serviceTiers?.find((t) => t.id !== m.defaultServiceTier)?.id;
+const fastTier = (m: CodexModel) => m.serviceTiers?.find((t) => t.id !== m.defaultServiceTier)?.id
 // configure's turn/start overrides. turn/start has no "back to default": a default model, effort or tier is
 // looked up in the catalog; fast off sends the model's default tier (null when it has none, which clears it).
 // ponytail: the catalog default, not a model set in the user's codex config.toml.
 export function nextTurn(ms: CodexModel[], c: { model?: string; effort?: string; fast?: boolean }) {
-  const model = c.model ?? ms.find((x) => x.isDefault)?.model;
-  const m = ms.find((x) => x.model === model);
+  const model = c.model ?? ms.find((x) => x.isDefault)?.model
+  const m = ms.find((x) => x.model === model)
   return {
     model,
     effort: c.effort ?? m?.defaultReasoningEffort,
     serviceTier: (c.fast && m && fastTier(m)) || m?.defaultServiceTier || null,
-  };
+  }
 }
 
 const mins = (m: number | null) =>
-  m === 300 ? "5h" : m === 10080 ? "week" : m === null ? null : m % 1440 ? `${Math.round(m / 60)}h` : `${m / 1440}d`;
+  m === 300 ? '5h' : m === 10080 ? 'week' : m === null ? null : m % 1440 ? `${Math.round(m / 60)}h` : `${m / 1440}d`
 // A snapshot's windows and credits; a sparse update leaves out what it lacks.
-export function rateLimitsOf(r: CodexRateLimits): Pick<AgentUsage, "windows" | "credits"> {
+export function rateLimitsOf(r: CodexRateLimits): Pick<AgentUsage, 'windows' | 'credits'> {
   const windows = [r.primary, r.secondary].flatMap((w): UsageWindow[] =>
     w
       ? [
           {
-            label: mins(w.windowDurationMins) ?? r.limitName ?? "limit",
+            label: mins(w.windowDurationMins) ?? r.limitName ?? 'limit',
             usedPercent: w.usedPercent,
             resetsAt: w.resetsAt === null ? null : w.resetsAt * 1000,
           },
         ]
       : [],
-  );
-  const c = r.credits;
+  )
+  const c = r.credits
   return {
     windows,
     ...(c && {
-      credits: { ...(c.balance !== null && { balance: c.balance }), unlimited: c.unlimited, source: "codex" as const },
+      credits: { ...(c.balance !== null && { balance: c.balance }), unlimited: c.unlimited, source: 'codex' as const },
     }),
-  };
+  }
 }
-export function codexUsage(a: CodexAccount, r: { rateLimits: CodexRateLimits } | null): Omit<AgentUsage, "fetchedAt"> {
-  const x = a.account;
-  if (!x) return { windows: [], error: "not signed in" };
-  if (x.type !== "chatgpt") return { account: { kind: x.type === "apiKey" ? "apiKey" : "other" }, windows: [] };
+export function codexUsage(a: CodexAccount, r: { rateLimits: CodexRateLimits } | null): Omit<AgentUsage, 'fetchedAt'> {
+  const x = a.account
+  if (!x) return { windows: [], error: 'not signed in' }
+  if (x.type !== 'chatgpt') return { account: { kind: x.type === 'apiKey' ? 'apiKey' : 'other' }, windows: [] }
   return {
-    account: { kind: "subscription", ...(x.planType && { plan: x.planType }), ...(x.email && { email: x.email }) },
+    account: { kind: 'subscription', ...(x.planType && { plan: x.planType }), ...(x.email && { email: x.email }) },
     ...(r ? rateLimitsOf(r.rateLimits) : { windows: [] }),
-  };
+  }
 }
 
 // The app-server's whole group when it has one (see appServer's detached), else the process.
 function kill(p: { pid: number; kill(): void }) {
   try {
-    process.kill(-p.pid, "SIGTERM");
+    process.kill(-p.pid, 'SIGTERM')
   } catch {
-    p.kill();
+    p.kill()
   }
 }
 
 // `codex app-server` over stdio, handshake done. onExit runs once stdout ends (or the process is gone); pending calls fail then.
 export async function appServer(
   o: {
-    binary?: string;
-    cwd: string;
-    env?: Record<string, string>;
-    signal?: AbortSignal;
-    spawned?: (pid: number) => () => void;
+    binary?: string
+    cwd: string
+    env?: Record<string, string>
+    signal?: AbortSignal
+    spawned?: (pid: number) => () => void
   },
   on: {
-    request?: (id: number | string, method: string, params: unknown) => void;
-    notification?: (method: string, params: unknown) => void;
-    exit?: () => void;
-    bad?: (e: Error) => void;
+    request?: (id: number | string, method: string, params: unknown) => void
+    notification?: (method: string, params: unknown) => void
+    exit?: () => void
+    bad?: (e: Error) => void
   } = {},
 ) {
-  const p = Bun.spawn([o.binary ?? "codex", "app-server", "--listen", "stdio://"], {
+  const p = Bun.spawn([o.binary ?? 'codex', 'app-server', '--listen', 'stdio://'], {
     cwd: o.cwd,
     env: { ...process.env, ...o.env },
-    stdin: "pipe",
-    stdout: "pipe",
-    stderr: "ignore",
+    stdin: 'pipe',
+    stdout: 'pipe',
+    stderr: 'ignore',
     signal: o.signal,
     detached: !!o.spawned, // its own group, so a reap after a hostd crash takes what it ran too
-  });
-  const gone = o.spawned?.(p.pid);
+  })
+  const gone = o.spawned?.(p.pid)
   const write = (m: unknown) => {
-    void p.stdin.write(JSON.stringify(m) + "\n");
-    void p.stdin.flush();
-  };
-  let nextId = 0;
-  let ended = false;
-  const calls = new Map<number, { ok: (r: unknown) => void; fail: (e: Error) => void }>();
+    void p.stdin.write(JSON.stringify(m) + '\n')
+    void p.stdin.flush()
+  }
+  let nextId = 0
+  let ended = false
+  const calls = new Map<number, { ok: (r: unknown) => void; fail: (e: Error) => void }>()
   const call = (method: string, params: unknown) =>
     new Promise<unknown>((ok, fail) => {
-      const id = ++nextId;
-      calls.set(id, { ok, fail });
-      write({ id, method, params });
-    });
+      const id = ++nextId
+      calls.set(id, { ok, fail })
+      write({ id, method, params })
+    })
   void (async () => {
-    let buf = "";
-    const dec = new TextDecoder();
+    let buf = ''
+    const dec = new TextDecoder()
     for await (const chunk of p.stdout) {
-      buf += dec.decode(chunk, { stream: true });
-      let i;
-      while ((i = buf.indexOf("\n")) >= 0) {
-        const line = buf.slice(0, i);
-        buf = buf.slice(i + 1);
-        if (!line.trim()) continue;
+      buf += dec.decode(chunk, { stream: true })
+      let i
+      while ((i = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, i)
+        buf = buf.slice(i + 1)
+        if (!line.trim()) continue
         try {
-          const m = parse(codexRpc, JSON.parse(line), "codex message");
+          const m = parse(codexRpc, JSON.parse(line), 'codex message')
           if (m.method && m.id != null)
             on.request
               ? on.request(m.id, m.method, m.params)
-              : write({ id: m.id, error: { code: -32601, message: `duckdock: unsupported request ${m.method}` } });
-          else if (m.method) on.notification?.(m.method, m.params);
+              : write({ id: m.id, error: { code: -32601, message: `duckdock: unsupported request ${m.method}` } })
+          else if (m.method) on.notification?.(m.method, m.params)
           else {
-            const c = typeof m.id === "number" ? calls.get(m.id) : undefined; // ours are numbers
-            if (typeof m.id === "number") calls.delete(m.id);
-            if (m.error) c?.fail(new Error(m.error.message ?? ""));
-            else c?.ok(m.result);
+            const c = typeof m.id === 'number' ? calls.get(m.id) : undefined // ours are numbers
+            if (typeof m.id === 'number') calls.delete(m.id)
+            if (m.error) c?.fail(new Error(m.error.message ?? ''))
+            else c?.ok(m.result)
           }
         } catch (e) {
-          on.bad?.(e as Error); // one bad line must not end the reader
+          on.bad?.(e as Error) // one bad line must not end the reader
         }
       }
     }
-  })().finally(end);
+  })().finally(end)
   void exitOf(p)
     .then(() => Bun.sleep(1000))
-    .then(end); // stdout's EOF can be lost; it has had a second to drain
+    .then(end) // stdout's EOF can be lost; it has had a second to drain
   function end() {
-    if (ended) return;
-    ended = true;
-    gone?.();
-    for (const c of calls.values()) c.fail(new Error("codex app-server exited"));
-    on.exit?.();
+    if (ended) return
+    ended = true
+    gone?.()
+    for (const c of calls.values()) c.fail(new Error('codex app-server exited'))
+    on.exit?.()
   }
   try {
-    await call("initialize", {
-      clientInfo: { name: "duckdock", title: null, version: "0" },
+    await call('initialize', {
+      clientInfo: { name: 'duckdock', title: null, version: '0' },
       capabilities: { experimentalApi: true },
-    }); // turn/start's collaborationMode (plan mode)
+    }) // turn/start's collaborationMode (plan mode)
   } catch (e) {
-    p.kill();
-    throw e;
+    p.kill()
+    throw e
   }
-  write({ method: "initialized" });
-  return { p, write, call };
+  write({ method: 'initialized' })
+  return { p, write, call }
 }
 
 async function allModels(call: (method: string, params: unknown) => Promise<unknown>) {
-  const out: CodexModel[] = [];
-  let cursor: string | null | undefined = null;
+  const out: CodexModel[] = []
+  let cursor: string | null | undefined = null
   do {
-    const page: unknown = await call("model/list", { includeHidden: false, cursor });
-    const r = parse(CX.models, page, "codex model/list");
-    out.push(...r.data);
-    cursor = r.nextCursor;
-  } while (cursor);
-  return out;
+    const page: unknown = await call('model/list', { includeHidden: false, cursor })
+    const r = parse(CX.models, page, 'codex model/list')
+    out.push(...r.data)
+    cursor = r.nextCursor
+  } while (cursor)
+  return out
 }
 
 export const listModels: ListModels = async (o) => {
-  const { p, call } = await appServer(o);
+  const { p, call } = await appServer(o)
   try {
-    return { models: codexModels(await allModels(call)) };
+    return { models: codexModels(await allModels(call)) }
   } finally {
-    p.kill();
+    p.kill()
   }
-};
+}
 
 // account/read only reads the stored login; it never logs in (account/login/start would replace it).
 export const listUsage: ListUsage = async (o) => {
-  const { p, call } = await appServer(o);
+  const { p, call } = await appServer(o)
   try {
-    const a = parse(CX.account, await call("account/read", {}), "codex account/read");
+    const a = parse(CX.account, await call('account/read', {}), 'codex account/read')
     return codexUsage(
       a,
-      a.account?.type === "chatgpt"
-        ? parse(CX.rateLimits, await call("account/rateLimits/read", undefined), "codex account/rateLimits/read")
+      a.account?.type === 'chatgpt'
+        ? parse(CX.rateLimits, await call('account/rateLimits/read', undefined), 'codex account/rateLimits/read')
         : null,
-    );
+    )
   } finally {
-    p.kill();
+    p.kill()
   }
-};
+}
 
 export const codex: AdapterFactory = async (opts) => {
-  let stopped = false;
-  let threadId = "";
-  let turn: Promise<string> | null = null; // resolves to the active turn id
-  const pending = new Map<string, (d: ApprovalDecision) => void>();
-  const never = new Set<string>(); // neverKey of each "never" answer, refused unasked until this adapter stops
-  const asked = new Map<string, (a: string[][] | null) => void>(); // question resolvers by id (null: declined)
+  let stopped = false
+  let threadId = ''
+  let turn: Promise<string> | null = null // resolves to the active turn id
+  const pending = new Map<string, (d: ApprovalDecision) => void>()
+  const never = new Set<string>() // neverKey of each "never" answer, refused unasked until this adapter stops
+  const asked = new Map<string, (a: string[][] | null) => void>() // question resolvers by id (null: declined)
   const ask = (id: string, questions: Question[]) => {
-    const answer = new Promise<string[][] | null>((r) => asked.set(id, r));
-    opts.emit({ type: "question", id, questions });
-    return answer;
-  };
+    const answer = new Promise<string[][] | null>((r) => asked.set(id, r))
+    opts.emit({ type: 'question', id, questions })
+    return answer
+  }
 
   // Questions are asked in bypass too: they are no permission prompts. An empty answers map is codex's decline.
   async function onRequest(id: number | string, method: string, raw: unknown) {
-    const { write } = await server;
-    let r: CodexRequest | null;
+    const { write } = await server
+    let r: CodexRequest | null
     try {
-      r = requestOf(method, raw);
+      r = requestOf(method, raw)
     } catch (e) {
-      write({ id, error: { code: -32602, message: `duckdock: ${(e as Error).message}` } }); // answered, so codex never waits on it
-      throw e;
+      write({ id, error: { code: -32602, message: `duckdock: ${(e as Error).message}` } }) // answered, so codex never waits on it
+      throw e
     }
-    if (r?.method === "item/tool/requestUserInput") {
-      const qs = r.params.questions;
+    if (r?.method === 'item/tool/requestUserInput') {
+      const qs = r.params.questions
       const a = await ask(
         r.params.itemId,
         qs.map((q) => ({
@@ -565,48 +565,48 @@ export const codex: AdapterFactory = async (opts) => {
           ...((q.isOther || !q.options?.length) && { custom: true }),
           ...(q.isSecret && { secret: true }),
         })),
-      );
+      )
       return write({
         id,
         result: { answers: a ? Object.fromEntries(qs.map((q, i) => [q.id, { answers: a[i] ?? [] }])) : {} },
-      });
+      })
     }
-    const a = r && approvalOfRequest(r, items);
+    const a = r && approvalOfRequest(r, items)
     // Another server's form (duckdock's own are approvals); a url one stays refused.
-    if (!a && r?.method === "mcpServer/elicitation/request" && r.params.mode === "form") {
-      const { requestedSchema, message } = r.params;
-      const ans = await ask(crypto.randomUUID(), schemaQuestions(requestedSchema, message ?? ""));
+    if (!a && r?.method === 'mcpServer/elicitation/request' && r.params.mode === 'form') {
+      const { requestedSchema, message } = r.params
+      const ans = await ask(crypto.randomUUID(), schemaQuestions(requestedSchema, message ?? ''))
       return write({
         id,
         result: ans
-          ? { action: "accept", content: schemaContent(requestedSchema, ans), _meta: null }
-          : { action: "decline", content: null, _meta: null },
-      });
+          ? { action: 'accept', content: schemaContent(requestedSchema, ans), _meta: null }
+          : { action: 'decline', content: null, _meta: null },
+      })
     }
-    if (!a) return write({ id, error: { code: -32601, message: `duckdock: unsupported request ${method}` } });
-    let d: ApprovalDecision = "allow";
-    const key = neverKey(a);
-    if (key && never.has(key)) d = "deny";
-    else if (opts.permission === "ask") {
-      const decision = new Promise<ApprovalDecision>((r) => pending.set(a.id, r));
-      opts.emit({ type: "approval_request", id: a.id, tool: a.tool, input: a.input, always: a.always });
-      d = await decision;
-      if (d === "never" && key) never.add(key);
+    if (!a) return write({ id, error: { code: -32601, message: `duckdock: unsupported request ${method}` } })
+    let d: ApprovalDecision = 'allow'
+    const key = neverKey(a)
+    if (key && never.has(key)) d = 'deny'
+    else if (opts.permission === 'ask') {
+      const decision = new Promise<ApprovalDecision>((r) => pending.set(a.id, r))
+      opts.emit({ type: 'approval_request', id: a.id, tool: a.tool, input: a.input, always: a.always })
+      d = await decision
+      if (d === 'never' && key) never.add(key)
     }
-    write({ id, result: decisionReply(d, a.legacy, a.mcp) });
+    write({ id, result: decisionReply(d, a.legacy, a.mcp) })
   }
 
-  let model: string | undefined; // what the thread runs; turn/start overrides stick for later turns
-  let next: { model?: string; effort?: string; serviceTier?: string | null } | null = null; // configure: overrides for the next turn/start
-  let total: TokenUsageBreakdown | undefined, before: TokenUsageBreakdown | undefined; // thread's cumulative tokens; the total before this turn
-  let sent: string | undefined; // the model override of the running turn; it sticks once the turn ran
-  let effort: string | null = null; // what the thread runs, as model
+  let model: string | undefined // what the thread runs; turn/start overrides stick for later turns
+  let next: { model?: string; effort?: string; serviceTier?: string | null } | null = null // configure: overrides for the next turn/start
+  let total: TokenUsageBreakdown | undefined, before: TokenUsageBreakdown | undefined // thread's cumulative tokens; the total before this turn
+  let sent: string | undefined // the model override of the running turn; it sticks once the turn ran
+  let effort: string | null = null // what the thread runs, as model
   // Plan mode is codex's "plan" collaboration mode: sent with each turn/start while it is or was just on (a mode
   // takes precedence over the turn's model and effort, so it carries them).
   let plan = !!opts.plan,
-    planned = false;
-  const items = new Map<string, CodexItem>(); // the running turn's started items, for approvals naming one
-  const started = new Set<string>();
+    planned = false
+  const items = new Map<string, CodexItem>() // the running turn's started items, for approvals naming one
+  const started = new Set<string>()
   // Sub-agents run threads of their own on this app-server; only ours makes this chat's turns. A spawned one's items
   // go under its spawn call, and it is a background task of the chat while a turn of its runs; its first turn's last
   // message is the call's result. Kept once done, without that turn's payloads, until its thread closes: the parent
@@ -615,129 +615,129 @@ export const codex: AdapterFactory = async (opts) => {
   const subs = new Map<
     string,
     {
-      call: string;
-      description: string;
-      text: string;
-      startedAt: number;
-      started: Set<string>;
-      running: boolean;
-      answered: boolean;
+      call: string
+      description: string
+      text: string
+      startedAt: number
+      started: Set<string>
+      running: boolean
+      answered: boolean
     }
-  >();
+  >()
   // names: a sub-agent thread's nickname (else its role), from its thread/started, before or after the spawn's item.
-  const names = new Map<string, string>();
+  const names = new Map<string, string>()
   const subTask = (
     id: string,
     sub: { call: string; description: string; startedAt: number },
-    status: BgTask["status"],
+    status: BgTask['status'],
   ) =>
     opts.emit({
-      type: "task",
+      type: 'task',
       task: {
         id,
-        kind: "agent",
+        kind: 'agent',
         description: sub.description,
         tool: sub.call,
         status,
         startedAt: sub.startedAt,
         ...(names.has(id) && { name: names.get(id) }),
-        ...(status !== "running" && { endedAt: Date.now() }),
+        ...(status !== 'running' && { endedAt: Date.now() }),
       },
-    });
+    })
   function onSub(tid: string, n: CodexNotification) {
-    const sub = subs.get(tid);
-    if (!sub) return;
-    if (n.method === "thread/closed") return void (subs.delete(tid), names.delete(tid)); // no more work can come to it
-    if (n.method === "turn/started" && !sub.running)
-      ((sub.running = true), (sub.startedAt = Date.now()), subTask(tid, sub, "running"));
-    if (n.method === "turn/completed") {
-      const failed = n.params.turn.status !== "completed";
-      if (!sub.answered) opts.emit({ type: "tool_result", id: sub.call, output: sub.text, isError: failed });
-      sub.answered = true;
-      sub.running = false;
-      sub.text = "";
-      sub.started.clear();
-      return subTask(tid, sub, failed ? "failed" : "completed");
+    const sub = subs.get(tid)
+    if (!sub) return
+    if (n.method === 'thread/closed') return void (subs.delete(tid), names.delete(tid)) // no more work can come to it
+    if (n.method === 'turn/started' && !sub.running)
+      ((sub.running = true), (sub.startedAt = Date.now()), subTask(tid, sub, 'running'))
+    if (n.method === 'turn/completed') {
+      const failed = n.params.turn.status !== 'completed'
+      if (!sub.answered) opts.emit({ type: 'tool_result', id: sub.call, output: sub.text, isError: failed })
+      sub.answered = true
+      sub.running = false
+      sub.text = ''
+      sub.started.clear()
+      return subTask(tid, sub, failed ? 'failed' : 'completed')
     }
     for (const e of mapNote(n, sub.started)) {
-      if (e.type === "assistant_text") sub.text = e.text;
-      if (e.type === "assistant_text" || e.type === "thinking" || e.type === "tool_call" || e.type === "tool_result")
-        opts.emit({ ...e, parent: sub.call });
-      if (e.type === "output") opts.emit(e);
+      if (e.type === 'assistant_text') sub.text = e.text
+      if (e.type === 'assistant_text' || e.type === 'thinking' || e.type === 'tool_call' || e.type === 'tool_result')
+        opts.emit({ ...e, parent: sub.call })
+      if (e.type === 'output') opts.emit(e)
     }
   }
   function onNotification(n: CodexNotification) {
-    const { method, params } = n;
-    if (threadId && typeof params.threadId === "string" && params.threadId !== threadId)
-      return onSub(params.threadId, n);
-    const it = method === "item/completed" || method === "item/started" ? params.item : undefined;
-    const th = method === "thread/started" ? params.thread : undefined,
-      name = th && th.id !== threadId && (th.agentNickname || th.agentRole);
+    const { method, params } = n
+    if (threadId && typeof params.threadId === 'string' && params.threadId !== threadId)
+      return onSub(params.threadId, n)
+    const it = method === 'item/completed' || method === 'item/started' ? params.item : undefined
+    const th = method === 'thread/started' ? params.thread : undefined,
+      name = th && th.id !== threadId && (th.agentNickname || th.agentRole)
     if (name) {
-      names.set(th.id, name);
-      const sub = subs.get(th.id);
-      if (sub?.running) subTask(th.id, sub, "running");
+      names.set(th.id, name)
+      const sub = subs.get(th.id)
+      if (sub?.running) subTask(th.id, sub, 'running')
     }
-    if (it?.type === "collabAgentToolCall" && it.tool === "spawnAgent")
+    if (it?.type === 'collabAgentToolCall' && it.tool === 'spawnAgent')
       for (const t of it.receiverThreadIds) {
-        if (subs.has(t)) continue;
+        if (subs.has(t)) continue
         const sub = {
           call: it.id,
-          description: String(it.prompt ?? "").split("\n")[0]!,
-          text: "",
+          description: String(it.prompt ?? '').split('\n')[0]!,
+          text: '',
           startedAt: Date.now(),
           started: new Set<string>(),
           running: true,
           answered: false,
-        };
-        subs.set(t, sub);
-        subTask(t, sub, "running");
+        }
+        subs.set(t, sub)
+        subTask(t, sub, 'running')
       }
-    if (method === "turn/started") {
-      if (!turn) turn = Promise.resolve(params.turn.id); // a compaction's turn, or one we did not start: later sends steer it
-      opts.emit({ type: "turn_started" }); // hostd opens a turn unless one is open (a send's, a compaction's)
+    if (method === 'turn/started') {
+      if (!turn) turn = Promise.resolve(params.turn.id) // a compaction's turn, or one we did not start: later sends steer it
+      opts.emit({ type: 'turn_started' }) // hostd opens a turn unless one is open (a send's, a compaction's)
     }
-    if (method === "item/started") items.set(params.item.id, params.item);
-    if (method === "item/completed") items.delete(params.item.id);
-    if (method === "thread/tokenUsage/updated") {
-      const u = params.tokenUsage;
+    if (method === 'item/started') items.set(params.item.id, params.item)
+    if (method === 'item/completed') items.delete(params.item.id)
+    if (method === 'thread/tokenUsage/updated') {
+      const u = params.tokenUsage
       // First update of a turn: the total before it. Unknown after a restart or resume, so derive it from the update.
       before ??=
-        total ??
-        (Object.fromEntries(
+        total
+        ?? (Object.fromEntries(
           Object.entries(u.total).map(([k, v]) => [k, v - u.last[k as keyof TokenUsageBreakdown]]),
-        ) as TokenUsageBreakdown);
-      total = u.total;
+        ) as TokenUsageBreakdown)
+      total = u.total
     }
-    let usage: TurnUsage[] | undefined;
-    if (method === "turn/completed") {
-      const m = sent ?? model; // the model this turn ran (the override sticks from here)
-      if (before && total && m) usage = [{ model: m, tokens: codexTurnTokens(before, total) }];
-      before = undefined;
-      turn = null;
-      model = sent ?? model;
-      sent = undefined;
-      items.clear();
-      started.clear();
+    let usage: TurnUsage[] | undefined
+    if (method === 'turn/completed') {
+      const m = sent ?? model // the model this turn ran (the override sticks from here)
+      if (before && total && m) usage = [{ model: m, tokens: codexTurnTokens(before, total) }]
+      before = undefined
+      turn = null
+      model = sent ?? model
+      sent = undefined
+      items.clear()
+      started.clear()
     }
     for (const e of mapNote(n, started))
-      opts.emit(e.type === "turn_complete" && model ? { ...e, model, ...(usage && { usage }) } : e);
+      opts.emit(e.type === 'turn_complete' && model ? { ...e, model, ...(usage && { usage }) } : e)
   }
 
   const server = appServer(opts, {
     request: (id, method, params) =>
-      void onRequest(id, method, params).catch((e) => opts.emit({ type: "error", message: `codex: ${e.message}` })),
+      void onRequest(id, method, params).catch((e) => opts.emit({ type: 'error', message: `codex: ${e.message}` })),
     notification: (method, params) => {
-      const n = noteOf(method, params);
-      if (n) onNotification(n);
+      const n = noteOf(method, params)
+      if (n) onNotification(n)
     },
-    exit: () => !stopped && opts.emit({ type: "exit", message: "codex app-server exited" }),
-    bad: (e) => opts.emit({ type: "error", message: `codex: ${e.message}` }),
-  });
+    exit: () => !stopped && opts.emit({ type: 'exit', message: 'codex app-server exited' }),
+    bad: (e) => opts.emit({ type: 'error', message: `codex: ${e.message}` }),
+  })
   const { p, call } = await server.catch((e) => {
-    stopped = true;
-    throw e;
-  });
+    stopped = true
+    throw e
+  })
 
   try {
     // fast: the model's fast tier, looked up in the catalog (the default model's when none is set).
@@ -745,7 +745,7 @@ export const codex: AdapterFactory = async (opts) => {
       ? await allModels(call)
           .then((ms) => ms.find((m) => (opts.model ? m.model === opts.model : m.isDefault)))
           .then((m) => m && fastTier(m))
-      : undefined;
+      : undefined
     // Both take these; config keys are codex's config.toml names. The policy too: a resumed thread otherwise runs
     // with codex's own defaults, an "ask" chat's commands unasked among them.
     const settings = {
@@ -753,102 +753,102 @@ export const codex: AdapterFactory = async (opts) => {
       ...(tier && { serviceTier: tier }),
       developerInstructions: opts.instructions ?? null,
       config: codexConfig(opts, opts.readOnly ? await userServers(call, opts.cwd) : []),
-      approvalPolicy: opts.permission === "bypass" || opts.readOnly ? "never" : "untrusted",
-      sandbox: opts.readOnly ? "read-only" : opts.permission === "bypass" ? "danger-full-access" : "workspace-write",
-    } as const;
+      approvalPolicy: opts.permission === 'bypass' || opts.readOnly ? 'never' : 'untrusted',
+      sandbox: opts.readOnly ? 'read-only' : opts.permission === 'bypass' ? 'danger-full-access' : 'workspace-write',
+    } as const
     const r = parse(
       CX.thread,
       opts.resume
-        ? await call("thread/resume", { threadId: opts.resume, ...settings }).catch((e: Error) =>
+        ? await call('thread/resume', { threadId: opts.resume, ...settings }).catch((e: Error) =>
             Promise.reject(Object.assign(e, { resume: true })),
           )
-        : await call("thread/start", { ...settings, cwd: opts.cwd }),
-      opts.resume ? "codex thread/resume" : "codex thread/start",
-    );
-    threadId = r.thread.id;
-    model = r.model ?? undefined;
-    effort = r.reasoningEffort ?? null;
-    planned = r.collaborationMode?.mode === "plan"; // a resumed thread's
+        : await call('thread/start', { ...settings, cwd: opts.cwd }),
+      opts.resume ? 'codex thread/resume' : 'codex thread/start',
+    )
+    threadId = r.thread.id
+    model = r.model ?? undefined
+    effort = r.reasoningEffort ?? null
+    planned = r.collaborationMode?.mode === 'plan' // a resumed thread's
   } catch (e) {
-    stopped = true;
-    kill(p);
-    throw e;
+    stopped = true
+    kill(p)
+    throw e
   }
 
-  const fail = (e: Error) => opts.emit({ type: "error", message: `codex: ${e.message}` });
+  const fail = (e: Error) => opts.emit({ type: 'error', message: `codex: ${e.message}` })
 
   const adapter = {
     get agentSessionId() {
-      return threadId;
+      return threadId
     },
     send(text: string, images?: AdapterImage[]) {
       if (!turn) {
         // codex has no pre-tool hook without approvals, so the start checkpoint precedes the whole turn.
-        const o = next;
-        next = null;
-        sent = o?.model;
-        if (o?.effort) effort = o.effort;
+        const o = next
+        next = null
+        sent = o?.model
+        if (o?.effort) effort = o.effort
         const mode =
           plan || planned
             ? {
                 collaborationMode: {
-                  mode: plan ? "plan" : "default",
+                  mode: plan ? 'plan' : 'default',
                   settings: { model: o?.model ?? model, reasoning_effort: effort, developer_instructions: null },
                 },
               }
-            : {};
-        const was = planned;
-        planned = plan;
+            : {}
+        const was = planned
+        planned = plan
         turn = opts
           .beforeTool()
-          .then(() => call("turn/start", { threadId, input: codexInput(text, images), ...o, ...mode }))
-          .then((r) => parse(CX.turn, r, "codex turn/start").turn.id);
+          .then(() => call('turn/start', { threadId, input: codexInput(text, images), ...o, ...mode }))
+          .then((r) => parse(CX.turn, r, 'codex turn/start').turn.id)
         turn.catch((e) => {
-          next ??= o; // not applied: the next turn tries again
-          planned = was;
-          sent = undefined;
-          turn = null;
-          fail(e);
-          opts.emit({ type: "turn_complete" }); // no turn/completed will follow
-        });
-        return;
+          next ??= o // not applied: the next turn tries again
+          planned = was
+          sent = undefined
+          turn = null
+          fail(e)
+          opts.emit({ type: 'turn_complete' }) // no turn/completed will follow
+        })
+        return
       }
       turn
-        .then((expectedTurnId) => call("turn/steer", { threadId, input: codexInput(text, images), expectedTurnId }))
+        .then((expectedTurnId) => call('turn/steer', { threadId, input: codexInput(text, images), expectedTurnId }))
         // Turn finished between our check and the steer: start a new one.
-        .catch((e) => (turn ? fail(e) : adapter.send(text, images)));
+        .catch((e) => (turn ? fail(e) : adapter.send(text, images)))
     },
     async interrupt() {
-      for (const id of [...asked.keys()]) adapter.answer(id, null);
-      if (turn) await call("turn/interrupt", { threadId, turnId: await turn });
+      for (const id of [...asked.keys()]) adapter.answer(id, null)
+      if (turn) await call('turn/interrupt', { threadId, turnId: await turn })
     },
     approve(id: string, decision: ApprovalDecision) {
-      pending.get(id)?.(decision);
-      pending.delete(id);
+      pending.get(id)?.(decision)
+      pending.delete(id)
     },
     answer(id: string, answers: string[][] | null) {
-      asked.get(id)?.(answers);
-      asked.delete(id);
+      asked.get(id)?.(answers)
+      asked.delete(id)
     },
     // Runs as a turn (turn/started … turn/completed).
     compact() {
-      call("thread/compact/start", { threadId }).catch((e) => {
-        fail(e);
-        opts.emit({ type: "turn_complete" });
-      });
+      call('thread/compact/start', { threadId }).catch((e) => {
+        fail(e)
+        opts.emit({ type: 'turn_complete' })
+      })
     },
     async configure(c: { model?: string; effort?: string; fast?: boolean; plan?: boolean }) {
-      next = nextTurn(await allModels(call), c);
-      plan = !!c.plan;
+      next = nextTurn(await allModels(call), c)
+      plan = !!c.plan
     },
     async rename(title: string) {
-      await call("thread/name/set", { threadId, name: title });
+      await call('thread/name/set', { threadId, name: title })
     },
     async stop() {
-      stopped = true;
-      kill(p);
-      await exitOf(p);
+      stopped = true
+      kill(p)
+      await exitOf(p)
     },
-  };
-  return adapter;
-};
+  }
+  return adapter
+}

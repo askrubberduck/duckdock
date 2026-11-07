@@ -9,35 +9,35 @@ export type ProcessExitedNotification = {
   /**
    * Client-supplied, connection-scoped `processHandle` from `process/spawn`.
    */
-  processHandle: string;
+  processHandle: string
   /**
    * Process exit code.
    */
-  exitCode: number;
+  exitCode: number
   /**
    * Buffered stdout capture.
    *
    * Empty when stdout was streamed via `process/outputDelta`.
    */
-  stdout: string;
+  stdout: string
   /**
    * Whether stdout reached `outputBytesCap`.
    *
    * In streaming mode, stdout is empty and cap state is also reported on the
    * final stdout `process/outputDelta` notification.
    */
-  stdoutCapReached: boolean;
+  stdoutCapReached: boolean
   /**
    * Buffered stderr capture.
    *
    * Empty when stderr was streamed via `process/outputDelta`.
    */
-  stderr: string;
+  stderr: string
   /**
    * Whether stderr reached `outputBytesCap`.
    *
    * In streaming mode, stderr is empty and cap state is also reported on the
    * final stderr `process/outputDelta` notification.
    */
-  stderrCapReached: boolean;
-};
+  stderrCapReached: boolean
+}

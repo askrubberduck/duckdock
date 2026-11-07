@@ -2,49 +2,49 @@
 
 // One build id for tests and every main.ts they spawn (else "+dev" here, git-stamped there): later
 // than the fake old hostds' "dev-old", equal to the hostds their clients start.
-process.env.DUCKDOCK_BUILD ??= "1.test";
+process.env.DUCKDOCK_BUILD ??= '1.test'
 
 // Every hostd process a test starts (a bridge's, detached) exits once this test process is gone (hostd/main.ts): a
 // killed run never reaches the tests' own cleanup. Its own pid, never a parent run's.
-process.env.DUCKDOCK_TEST_PID = String(process.pid);
+process.env.DUCKDOCK_TEST_PID = String(process.pid)
 
 // Each hostd a test starts reads its login PATH through `$SHELL -lic`: the user's own zsh with its whole profile
 // (nvm and the like), per start. A test that cares passes its own SHELL.
-process.env.SHELL = "/bin/sh";
+process.env.SHELL = '/bin/sh'
 
 // The claude SDK's transcript reader (session.import, a chat's title) never looks in the user's own config dir; a
 // test that wants transcripts points it at its own.
-process.env.CLAUDE_CONFIG_DIR = `${(await import("node:os")).tmpdir()}/dd-test-no-claude-config`;
+process.env.CLAUDE_CONFIG_DIR = `${(await import('node:os')).tmpdir()}/dd-test-no-claude-config`
 // Nor does hostd's usage scan read the user's own transcripts (it reads both agents' homes).
-process.env.CODEX_HOME = `${(await import("node:os")).tmpdir()}/dd-test-no-codex-home`;
+process.env.CODEX_HOME = `${(await import('node:os')).tmpdir()}/dd-test-no-codex-home`
 // Nor opencode's DB or agy's conversations; a test points them at its own (usage-fixtures.ts).
-const { vendorData } = await import("./hostd/usage-scan.ts");
-const tmp = (await import("node:os")).tmpdir();
-vendorData.opencode = () => `${tmp}/dd-test-no-opencode/opencode.db`;
-vendorData.antigravity = () => `${tmp}/dd-test-no-agy/conversations`;
+const { vendorData } = await import('./hostd/usage-scan.ts')
+const tmp = (await import('node:os')).tmpdir()
+vendorData.opencode = () => `${tmp}/dd-test-no-opencode/opencode.db`
+vendorData.antigravity = () => `${tmp}/dd-test-no-agy/conversations`
 
 // No real auto-title calls (claude's Haiku) from in-process hostds; a test stubs its own.
-const { titling } = await import("./hostd/sessions.ts");
+const { titling } = await import('./hostd/sessions.ts')
 titling.title = async () => {
-  throw new Error("auto titles are off in tests");
-};
+  throw new Error('auto titles are off in tests')
+}
 
 // Nor the real claude for its login (hostd resolves the account at every adapter start); a test passes its own.
-const { accountProbe } = await import("./hostd/accounts.ts");
-accountProbe.claudeStatus = async () => null;
+const { accountProbe } = await import('./hostd/accounts.ts')
+accountProbe.claudeStatus = async () => null
 
 // No test may leave a hostd answering in a home it registered (src/test-hostd.ts): the run fails naming it. Report
 // only: nothing is stopped or signalled here. The registry is this process's own, so under --parallel each file's check covers
 // its own homes.
-const { afterAll } = await import("bun:test");
-const { leakedHostds } = await import("./test-hostd.ts");
+const { afterAll } = await import('bun:test')
+const { leakedHostds } = await import('./test-hostd.ts')
 // No runFile group outlives its test process (proc.ts running). A SIGKILLed worker skips both: the fake scripts' own
 // waits are bounded for that.
-const { killRunning } = await import("./hostd/proc.ts");
-process.on("exit", killRunning);
+const { killRunning } = await import('./hostd/proc.ts')
+process.on('exit', killRunning)
 afterAll(async () => {
-  killRunning();
-  let left = await leakedHostds();
-  for (let i = 0; i < 10 && left.length; i++) (await Bun.sleep(100), (left = await leakedHostds())); // a stopping one gets a moment
-  if (left.length) throw new Error(`tests left a hostd running, answering in: ${left.join(", ")}`);
-});
+  killRunning()
+  let left = await leakedHostds()
+  for (let i = 0; i < 10 && left.length; i++) (await Bun.sleep(100), (left = await leakedHostds())) // a stopping one gets a moment
+  if (left.length) throw new Error(`tests left a hostd running, answering in: ${left.join(', ')}`)
+})

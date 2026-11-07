@@ -1,10 +1,12 @@
 // What the hostd test files share: a fresh home per call, cleaned up after each test.
-import { afterAll, afterEach, beforeAll } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { rm } from "node:fs/promises";
-import { join } from "node:path";
-import { fake } from "../adapters/fake.ts";
+import { afterAll, afterEach, beforeAll } from 'bun:test'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+import { fake } from '../adapters/fake.ts'
+import { type Call } from '../client/move.ts'
 import type {
   AdapterEvent,
   AdapterFactory,
@@ -19,146 +21,145 @@ import type {
   TicketDraft,
   TrackerArgs,
   Workspace,
-} from "../protocol.ts";
-import type { Ticket, TicketComment, TicketView } from "../tickets.ts";
-import { type Call } from "../client/move.ts";
-import { git } from "./git.ts";
-import { limits } from "./limits.ts";
-import { startServer } from "./server.ts";
-import { more, ownHome, stopHostd, testHome, until } from "../test-hostd.ts";
-export { until } from "../test-hostd.ts";
+} from '../protocol.ts'
+import { more, ownHome, stopHostd, testHome, until } from '../test-hostd.ts'
+import type { Ticket, TicketComment, TicketView } from '../tickets.ts'
+import { git } from './git.ts'
+import { limits } from './limits.ts'
+import { startServer } from './server.ts'
+export { until } from '../test-hostd.ts'
 
-const temps: string[] = [];
-export const servers: { stop(): Promise<void> }[] = [];
+const temps: string[] = []
+export const servers: { stop(): Promise<void> }[] = []
 // Each test file: afterEach(cleanup).
 export async function cleanup() {
-  for (const s of servers.splice(0)) await s.stop();
+  for (const s of servers.splice(0)) await s.stop()
   for (const d of temps.splice(0)) {
-    await stopHostd(d); // a test's real hostd (oldHostd, a client's), also when the test failed
-    await rm(d, { recursive: true, force: true });
+    await stopHostd(d) // a test's real hostd (oldHostd, a client's), also when the test failed
+    await rm(d, { recursive: true, force: true })
   }
 }
 
 export async function temp() {
-  const d = await testHome();
-  temps.push(d);
-  return d;
+  const d = await testHome()
+  temps.push(d)
+  return d
 }
 
 export async function repo(files: Record<string, string> = {}) {
-  const d = await temp();
-  await git(d, ["init", "-q"]);
-  for (const [f, text] of Object.entries({ "README.md": "hi\n", ...files })) {
-    mkdirSync(join(d, f, ".."), { recursive: true });
-    writeFileSync(join(d, f), text);
+  const d = await temp()
+  await git(d, ['init', '-q'])
+  for (const [f, text] of Object.entries({ 'README.md': 'hi\n', ...files })) {
+    mkdirSync(join(d, f, '..'), { recursive: true })
+    writeFileSync(join(d, f), text)
   }
-  await git(d, ["add", "."]);
-  await git(d, ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init"]);
-  return d;
+  await git(d, ['add', '.'])
+  await git(d, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'init'])
+  return d
 }
 
 export async function start(home: string, factory: AdapterFactory = fake) {
-  const s = (await startServer(home, () => factory))!;
-  servers.push(s);
-  return s;
+  const s = (await startServer(home, () => factory))!
+  servers.push(s)
+  return s
 }
 
 // Minimal NDJSON client.
 export async function client(path: string) {
-  let id = 0;
-  let buf = "";
-  const pending = new Map<number, (m: any) => void>();
+  let id = 0
+  let buf = ''
+  const pending = new Map<number, (m: any) => void>()
   const notes: { method: string; params: any }[] = [],
-    ons: ((m: { method: string; params: any }) => void)[] = [];
-  let out = Buffer.alloc(0); // unsent: a big line (a blob chunk) takes several writes
+    ons: ((m: { method: string; params: any }) => void)[] = []
+  let out = Buffer.alloc(0) // unsent: a big line (a blob chunk) takes several writes
   // A closed connection fails what it still owes, as conn.ts does: under Bun 1.4.4 an expect().rejects on a call
   // that never settles keeps the whole test process alive, past its test's timeout (a hostd stopped by cleanup).
-  let closed = false;
-  const gone = { error: { message: "hostd closed the connection" } };
-  const flush = () => (out = out.subarray(Math.max(sock.write(out), 0)));
+  let closed = false
+  const gone = { error: { message: 'hostd closed the connection' } }
+  const flush = () => (out = out.subarray(Math.max(sock.write(out), 0)))
   const sock = await Bun.connect({
     unix: path,
     socket: {
       drain: () => void flush(),
       close() {
-        closed = true;
-        for (const f of pending.values()) f(gone);
-        pending.clear();
+        closed = true
+        for (const f of pending.values()) f(gone)
+        pending.clear()
       },
       data(_, chunk) {
-        const lines = (buf + chunk.toString()).split("\n");
-        buf = lines.pop()!;
+        const lines = (buf + chunk.toString()).split('\n')
+        buf = lines.pop()!
         for (const l of lines) {
-          const m = JSON.parse(l);
-          if ("id" in m) pending.get(m.id)?.(m);
-          else (notes.push(m), ons.forEach((f) => f(m)));
+          const m = JSON.parse(l)
+          if ('id' in m) pending.get(m.id)?.(m)
+          else (notes.push(m), ons.forEach((f) => f(m)))
         }
       },
     },
-  });
+  })
   return {
     notes,
     on: (f: (m: { method: string; params: any }) => void) => void ons.push(f), // each notification as it comes
     events: (session: string) =>
-      notes.filter((n) => n.method === "event" && n.params.session === session).map((n) => n.params as SessionEvent),
+      notes.filter((n) => n.method === 'event' && n.params.session === session).map((n) => n.params as SessionEvent),
     call<T = any>(method: string, params: unknown = {}): Promise<T> {
-      if (closed) return Promise.reject(new Error(gone.error.message));
-      const n = ++id;
-      out = Buffer.concat([out, Buffer.from(JSON.stringify({ id: n, method, params }) + "\n")]);
-      flush();
+      if (closed) return Promise.reject(new Error(gone.error.message))
+      const n = ++id
+      out = Buffer.concat([out, Buffer.from(JSON.stringify({ id: n, method, params }) + '\n')])
+      flush()
       return new Promise((res, rej) =>
         pending.set(n, (m) => (m.error ? rej(new Error(m.error.message)) : res(m.result))),
-      );
+      )
     },
     close: () => sock.end(),
-  };
+  }
 }
-type Client = Awaited<ReturnType<typeof client>>;
+type Client = Awaited<ReturnType<typeof client>>
 
 export async function waitStatus(c: Client, id: string, status: string) {
   for (let i = 0; i < 300; i++) {
-    const s = (await c.call<Session[]>("session.list")).find((x) => x.id === id);
-    if (s?.status === status) return s;
-    await Bun.sleep(10);
+    const s = (await c.call<Session[]>('session.list')).find((x) => x.id === id)
+    if (s?.status === status) return s
+    await Bun.sleep(10)
   }
-  throw new Error(`session ${id} never became ${status}`);
+  throw new Error(`session ${id} never became ${status}`)
 }
 
-export const types = (es: SessionEvent[]) => es.map((e) => e.type);
+export const types = (es: SessionEvent[]) => es.map((e) => e.type)
 
 // project.add + a fresh workspace + one chat in it.
 export async function chat(
   c: Client,
   path: string,
-  mode: "worktree" | "folder",
+  mode: 'worktree' | 'folder',
   extra: { permission?: string; prompt?: string; agent?: string } = {},
 ) {
-  const project = await c.call<Project>("project.add", { path });
-  const ws = await c.call<Workspace>("workspace.create", { project: project.id, mode });
-  return c.call<Session>("session.create", { workspace: ws.id, agent: "claude", permission: "bypass", ...extra });
+  const project = await c.call<Project>('project.add', { path })
+  const ws = await c.call<Workspace>('workspace.create', { project: project.id, mode })
+  return c.call<Session>('session.create', { workspace: ws.id, agent: 'claude', permission: 'bypass', ...extra })
 }
 
 // session.import reads claude's transcripts through the SDK, under hostd's claude config dir.
 export async function withClaudeDir<T>(home: string, f: () => Promise<T>) {
-  const saved = process.env.CLAUDE_CONFIG_DIR;
-  process.env.CLAUDE_CONFIG_DIR = join(home, ".claude");
+  const saved = process.env.CLAUDE_CONFIG_DIR
+  process.env.CLAUDE_CONFIG_DIR = join(home, '.claude')
   try {
-    return await f();
+    return await f()
   } finally {
-    if (saved === undefined) delete process.env.CLAUDE_CONFIG_DIR;
-    else process.env.CLAUDE_CONFIG_DIR = saved;
+    if (saved === undefined) delete process.env.CLAUDE_CONFIG_DIR
+    else process.env.CLAUDE_CONFIG_DIR = saved
   }
 }
 
 // A claude transcript in home's config dir: entries chained by parentUuid in order, unless one names its parent
 // (at: an earlier entry's index), a rewind. Entries without a type are written as given (metadata, bad lines).
-export function claudeTranscript(home: string, id: string, cwd: string, entries: (object | string)[], folder = "-x") {
-  const uuid = (i: number) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`;
-  let prev: string | null = null;
+export function claudeTranscript(home: string, id: string, cwd: string, entries: (object | string)[], folder = '-x') {
+  const uuid = (i: number) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`
+  let prev: string | null = null
   const lines = entries.map((e, i) => {
-    if (typeof e === "string" || !("type" in e) || !["user", "assistant"].includes((e as { type: string }).type))
-      return typeof e === "string" ? e : JSON.stringify(e);
-    const { at, ...o } = e as { at?: number };
+    if (typeof e === 'string' || !('type' in e) || !['user', 'assistant'].includes((e as { type: string }).type))
+      return typeof e === 'string' ? e : JSON.stringify(e)
+    const { at, ...o } = e as { at?: number }
     const line = JSON.stringify({
       parentUuid: at === undefined ? prev : uuid(at),
       isSidechain: false,
@@ -167,110 +168,110 @@ export function claudeTranscript(home: string, id: string, cwd: string, entries:
       timestamp: new Date(1e12 + i * 1000).toISOString(),
       uuid: uuid(i),
       ...o,
-    });
-    prev = uuid(i);
-    return line;
-  });
-  mkdirSync(join(home, ".claude/projects", folder), { recursive: true });
-  writeFileSync(join(home, ".claude/projects", folder, `${id}.jsonl`), lines.join("\n") + "\n");
+    })
+    prev = uuid(i)
+    return line
+  })
+  mkdirSync(join(home, '.claude/projects', folder), { recursive: true })
+  writeFileSync(join(home, '.claude/projects', folder, `${id}.jsonl`), lines.join('\n') + '\n')
 }
 
-export const CL1 = "c1a0de00-0000-4000-8000-000000000001",
-  CL2 = "c1a0de00-0000-4000-8000-000000000002",
-  M1 = "6d000000-0000-4000-8000-000000000001"; // M1: manual()'s
-export const said = (content: unknown) => ({ type: "user", message: { role: "user", content } });
+export const CL1 = 'c1a0de00-0000-4000-8000-000000000001',
+  CL2 = 'c1a0de00-0000-4000-8000-000000000002',
+  M1 = '6d000000-0000-4000-8000-000000000001' // M1: manual()'s
+export const said = (content: unknown) => ({ type: 'user', message: { role: 'user', content } })
 export const answered = (...content: object[]) => ({
-  type: "assistant",
-  message: { role: "assistant", model: "claude-opus-5-5", content },
-});
+  type: 'assistant',
+  message: { role: 'assistant', model: 'claude-opus-5-5', content },
+})
 
 // Moves: a bare origin with main pushed, and src, a clone of it, as the source project. .env is ignored.
 export const commit = (d: string, m: string) =>
-  git(d, ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", m]);
+  git(d, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', m])
 
 export async function moveRig() {
-  const src = await repo();
-  writeFileSync(join(src, ".gitignore"), ".env\n");
-  writeFileSync(join(src, "gone.txt"), "bye\n");
-  await git(src, ["add", "."]);
-  await commit(src, "base");
-  const origin = await temp();
-  await git(origin, ["init", "-q", "--bare"]);
-  await git(origin, ["symbolic-ref", "HEAD", "refs/heads/main"]);
-  await git(src, ["remote", "add", "origin", origin]);
-  await git(src, ["push", "-q", "origin", "HEAD:refs/heads/main"]);
-  await git(src, ["fetch", "-q", "origin"]);
-  return { src, origin };
+  const src = await repo()
+  writeFileSync(join(src, '.gitignore'), '.env\n')
+  writeFileSync(join(src, 'gone.txt'), 'bye\n')
+  await git(src, ['add', '.'])
+  await commit(src, 'base')
+  const origin = await temp()
+  await git(origin, ['init', '-q', '--bare'])
+  await git(origin, ['symbolic-ref', 'HEAD', 'refs/heads/main'])
+  await git(src, ['remote', 'add', 'origin', origin])
+  await git(src, ['push', '-q', 'origin', 'HEAD:refs/heads/main'])
+  await git(src, ['fetch', '-q', 'origin'])
+  return { src, origin }
 }
 
 // A local-only commit, a modified file, a tracked deletion, an untracked file and an ignored one.
 export async function dirtyTree(dir: string) {
-  writeFileSync(join(dir, "local.txt"), "local\n");
-  await git(dir, ["add", "local.txt"]);
-  await commit(dir, "local only");
-  writeFileSync(join(dir, "README.md"), "changed\n");
-  rmSync(join(dir, "gone.txt"));
-  writeFileSync(join(dir, "new.txt"), "untracked\n");
-  writeFileSync(join(dir, ".env"), "SECRET=1\n");
+  writeFileSync(join(dir, 'local.txt'), 'local\n')
+  await git(dir, ['add', 'local.txt'])
+  await commit(dir, 'local only')
+  writeFileSync(join(dir, 'README.md'), 'changed\n')
+  rmSync(join(dir, 'gone.txt'))
+  writeFileSync(join(dir, 'new.txt'), 'untracked\n')
+  writeFileSync(join(dir, '.env'), 'SECRET=1\n')
 }
 
 export async function readBlob(c: Client, token: string) {
-  const parts: Buffer[] = [];
+  const parts: Buffer[] = []
   for (let eof = false; !eof;) {
-    const r = await c.call<{ data: string; eof: boolean }>("blob.read", {
+    const r = await c.call<{ data: string; eof: boolean }>('blob.read', {
       token,
       offset: parts.reduce((n, b) => n + b.length, 0),
-    });
-    parts.push(Buffer.from(r.data, "base64"));
-    eof = r.eof;
+    })
+    parts.push(Buffer.from(r.data, 'base64'))
+    eof = r.eof
   }
-  return Buffer.concat(parts);
+  return Buffer.concat(parts)
 }
 
-export const sha256 = (b: Uint8Array) => new Bun.CryptoHasher("sha256").update(b).digest("hex");
+export const sha256 = (b: Uint8Array) => new Bun.CryptoHasher('sha256').update(b).digest('hex')
 
 // What the client does between export and import: the blobs, chunk by chunk, from one hostd to the other.
 async function relay(from: Client, to: Client, b: { token: string; size: number; sha256: string }) {
-  const data = await readBlob(from, b.token);
-  let token: string | undefined;
+  const data = await readBlob(from, b.token)
+  let token: string | undefined
   for (let off = 0; off < data.length || token === undefined; off += 1 << 20) {
-    ({ token } = await to.call("blob.write", {
+    ;({ token } = await to.call('blob.write', {
       token,
       offset: off,
-      data: data.subarray(off, off + (1 << 20)).toString("base64"),
-    }));
+      data: data.subarray(off, off + (1 << 20)).toString('base64'),
+    }))
   }
-  return { ...b, token: token! };
+  return { ...b, token: token! }
 }
 
 export const carry = async (a: Client, b: Client, r: any) => ({
   bundle: await relay(a, b, r.bundle),
   chats: await relay(a, b, r.chats),
   meta: r.meta,
-});
+})
 
 export const status = async (dir: string) =>
-  (await git(dir, ["status", "--porcelain"])).split("\n").filter(Boolean).sort();
+  (await git(dir, ['status', '--porcelain'])).split('\n').filter(Boolean).sort()
 
 export async function twoHosts() {
-  const { src, origin } = await moveRig();
-  const a = await client((await start(await temp())).path);
-  const bPath = (await start(await temp())).path;
-  const b = await client(bPath);
-  const dst = await temp();
-  await git(dst, ["clone", "-q", origin, "."]);
-  const pb = await b.call<Project>("project.add", { path: dst });
-  return { src, origin, dst, a, b, bPath, pb };
+  const { src, origin } = await moveRig()
+  const a = await client((await start(await temp())).path)
+  const bPath = (await start(await temp())).path
+  const b = await client(bPath)
+  const dst = await temp()
+  await git(dst, ['clone', '-q', origin, '.'])
+  const pb = await b.call<Project>('project.add', { path: dst })
+  return { src, origin, dst, a, b, bPath, pb }
 }
 
 // moveWorkspace over two hostds; hook runs before each call and may throw in its place.
 export const caller = (a: Client, b: Client, hook: (host: string, method: string) => void = () => {}): Call =>
   (async (host: string, method: string, params: unknown) => (
     hook(host, method),
-    (host === "a" ? a : b).call(method, params)
-  )) as Call;
+    (host === 'a' ? a : b).call(method, params)
+  )) as Call
 
-export const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+export const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
 
 // An adapter the test drives: it emits what the test says and records what hostd asked of it.
 export function manual() {
@@ -279,11 +280,11 @@ export function manual() {
     sends: [] as string[],
     approved: [] as [string, ApprovalDecision][],
     answered: [] as [string, string[][] | null][],
-  };
-  let emit: (e: AdapterEvent) => void = () => {};
+  }
+  let emit: (e: AdapterEvent) => void = () => {}
   const factory: AdapterFactory = async (o) => {
-    seen.starts.push(o);
-    emit = o.emit;
+    seen.starts.push(o)
+    emit = o.emit
     return {
       agentSessionId: o.resume ?? M1,
       send: (t) => void seen.sends.push(t),
@@ -291,94 +292,94 @@ export function manual() {
       approve: (id, d) => void seen.approved.push([id, d]),
       answer: (id, a) => void seen.answered.push([id, a]),
       stop: async () => {},
-    };
-  };
-  return { factory, seen, emit: (e: AdapterEvent) => emit(e) };
+    }
+  }
+  return { factory, seen, emit: (e: AdapterEvent) => emit(e) }
 }
 
 // hostd started as a client starts it over ssh, `duckdock hostd --bridge` with a bare PATH, its home in dir. ask: one
 // request's result. stop: shuts it down and removes dir.
 export function bridge(dir: string, env: Record<string, string | undefined>) {
-  const home = ownHome(join(dir, "home"));
-  const p = Bun.spawn([process.execPath, join(import.meta.dir, "../main.ts"), "hostd", "--bridge"], {
+  const home = ownHome(join(dir, 'home'))
+  const p = Bun.spawn([process.execPath, join(import.meta.dir, '../main.ts'), 'hostd', '--bridge'], {
     env: {
       HOME: process.env.HOME,
       DUCKDOCK_HOME: home,
-      PATH: "/usr/bin:/bin",
+      PATH: '/usr/bin:/bin',
       CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR,
       CODEX_HOME: process.env.CODEX_HOME,
       DUCKDOCK_TEST_PID: process.env.DUCKDOCK_TEST_PID,
       ...env,
     },
-    stdin: "pipe",
-    stdout: "pipe",
-    stderr: "ignore",
-  });
-  const reader = p.stdout.getReader();
-  let buf = "",
-    id = 0;
+    stdin: 'pipe',
+    stdout: 'pipe',
+    stderr: 'ignore',
+  })
+  const reader = p.stdout.getReader()
+  let buf = '',
+    id = 0
   const send = (method: string, params: unknown) => (
     p.stdin.write(`${JSON.stringify({ id: ++id, method, params })}\n`),
     p.stdin.flush(),
     id
-  );
+  )
   return {
     async ask(method: string, params: unknown = {}) {
-      const n = send(method, params);
+      const n = send(method, params)
       for (;;) {
-        const line = buf.split("\n").find((l) => l.includes(`"id":${n}`));
-        if (line) return JSON.parse(line).result;
-        buf += await more(reader, "the bridge");
+        const line = buf.split('\n').find((l) => l.includes(`"id":${n}`))
+        if (line) return JSON.parse(line).result
+        buf += await more(reader, 'the bridge')
       }
     },
     async stop() {
-      send("host.shutdown", { force: true });
-      void p.stdin.end();
-      await p.exited;
-      await Bun.sleep(300); // without it a hostd still stopping leaves files in dir after the rm
-      await stopHostd(home); // the bridge started it; the shutdown above may not have run
-      rmSync(dir, { recursive: true, force: true });
+      send('host.shutdown', { force: true })
+      void p.stdin.end()
+      await p.exited
+      await Bun.sleep(300) // without it a hostd still stopping leaves files in dir after the rm
+      await stopHostd(home) // the bridge started it; the shutdown above may not have run
+      rmSync(dir, { recursive: true, force: true })
     },
-  };
+  }
 }
 
 // The factory line's rig (hostd-factory*.test.ts). fakeGh, at a test file's top: gh on PATH records its arguments
 // and prints a PR URL; pr view prints the file view (the PR's state), else open; api prints the file api (apiIs),
 // else a PR with no reviews and no threads.
 export function fakeGh() {
-  let bin = "",
-    oldPath = "";
+  let bin = '',
+    oldPath = ''
   const ghCalls = () =>
-    existsSync(join(bin, "calls"))
-      ? readFileSync(join(bin, "calls"), "utf8")
+    existsSync(join(bin, 'calls'))
+      ? readFileSync(join(bin, 'calls'), 'utf8')
           .trim()
-          .split("\n")
-          .filter((l) => !l.startsWith("pr view") && !(l.startsWith("api graphql") && l.includes("reviews(first:50)")))
-      : []; // the PR poll's reads (pr view, prReviews), timing-dependent; M4's prOpenReview counts
+          .split('\n')
+          .filter((l) => !l.startsWith('pr view') && !(l.startsWith('api graphql') && l.includes('reviews(first:50)')))
+      : [] // the PR poll's reads (pr view, prReviews), timing-dependent; M4's prOpenReview counts
   const prIs = (v: object | null) =>
-    v ? writeFileSync(join(bin, "view"), JSON.stringify(v)) : rmSync(join(bin, "view"), { force: true });
+    v ? writeFileSync(join(bin, 'view'), JSON.stringify(v)) : rmSync(join(bin, 'view'), { force: true })
   const apiIs = (v: object | null) =>
-    v ? writeFileSync(join(bin, "api"), JSON.stringify(v)) : rmSync(join(bin, "api"), { force: true });
+    v ? writeFileSync(join(bin, 'api'), JSON.stringify(v)) : rmSync(join(bin, 'api'), { force: true })
   // stderr: pr create fails with it, as gh does when the branch has an open PR already.
   const createFails = (stderr: string | null) =>
-    stderr != null ? writeFileSync(join(bin, "exists"), stderr) : rmSync(join(bin, "exists"), { force: true });
-  afterEach(() => (prIs(null), apiIs(null), createFails(null)));
+    stderr != null ? writeFileSync(join(bin, 'exists'), stderr) : rmSync(join(bin, 'exists'), { force: true })
+  afterEach(() => (prIs(null), apiIs(null), createFails(null)))
   beforeAll(() => {
-    Object.assign(limits, { prPollMs: 200 });
-    bin = mkdtempSync(join(tmpdir(), "duckdock-gh-"));
+    Object.assign(limits, { prPollMs: 200 })
+    bin = mkdtempSync(join(tmpdir(), 'duckdock-gh-'))
     writeFileSync(
-      join(bin, "gh"),
+      join(bin, 'gh'),
       `#!/bin/sh\necho "$*" >> "${bin}/calls"\nif [ "$2" = view ]; then cat "${bin}/view" 2>/dev/null || echo '{"state":"OPEN"}'; exit 0; fi\nif [ "$1" = api ]; then cat "${bin}/api" 2>/dev/null || echo '{"data":{"repository":{"pullRequest":{"reviews":{"nodes":[]},"reviewThreads":{"nodes":[]}}}}}'; exit 0; fi\nif [ "$2" = create ] && [ -e "${bin}/exists" ]; then cat "${bin}/exists" >&2; exit 1; fi\necho https://github.com/o/r/pull/7\n`,
-    );
-    chmodSync(join(bin, "gh"), 0o755);
-    oldPath = process.env.PATH!;
-    process.env.PATH = `${bin}:${oldPath}`;
-  });
+    )
+    chmodSync(join(bin, 'gh'), 0o755)
+    oldPath = process.env.PATH!
+    process.env.PATH = `${bin}:${oldPath}`
+  })
   afterAll(() => {
-    process.env.PATH = oldPath;
-    rmSync(bin, { recursive: true, force: true });
-  });
-  return { ghCalls, prIs, apiIs, createFails, ghReset: () => rmSync(join(bin, "calls"), { force: true }) };
+    process.env.PATH = oldPath
+    rmSync(bin, { recursive: true, force: true })
+  })
+  return { ghCalls, prIs, apiIs, createFails, ghReset: () => rmSync(join(bin, 'calls'), { force: true }) }
 }
 
 // Each send is one turn: commit writes and commits a file, dirty only writes it, noop changes nothing, hang never ends,
@@ -386,23 +387,23 @@ export function fakeGh() {
 // insp has one entry per inspector agent started, in order; roles likewise, per role chat's agent (DUCKDOCK_MCP_ROLE),
 // products per product chat's (DUCKDOCK_MCP_PRODUCT).
 // answers, interrupts: what the builder was told.
-export type Mode = "commit" | "dirty" | "noop" | "hang" | "held";
-export type Inspector = { cwd: string; token: string; sends: string[]; emits: ((e: AdapterEvent) => void)[] };
+export type Mode = 'commit' | 'dirty' | 'noop' | 'hang' | 'held'
+export type Inspector = { cwd: string; token: string; sends: string[]; emits: ((e: AdapterEvent) => void)[] }
 export function agent(mode: Mode) {
   const sends: string[] = [],
     tokens: string[] = [],
     emits: ((e: AdapterEvent) => void)[] = [],
-    answers: [string, string[][] | null][] = [];
-  let interrupts = 0;
+    answers: [string, string[][] | null][] = []
+  let interrupts = 0
   const insp: Inspector[] = [],
     roles: Inspector[] = [],
-    products: Inspector[] = [];
+    products: Inspector[] = []
   const factory: AdapterFactory = async ({ cwd, emit, mcp, resume }) =>
     mcp?.env.DUCKDOCK_MCP_INSPECTOR || mcp?.env.DUCKDOCK_MCP_ROLE || mcp?.env.DUCKDOCK_MCP_PRODUCT
       ? ((me: Inspector) => (
           (mcp.env.DUCKDOCK_MCP_PRODUCT ? products : mcp.env.DUCKDOCK_MCP_ROLE ? roles : insp).push(me),
           {
-            agentSessionId: resume ?? "i1",
+            agentSessionId: resume ?? 'i1',
             send: (text: string) => void (me.sends.push(text), me.emits.push(emit)),
             interrupt: async () => {},
             approve: () => {},
@@ -411,29 +412,29 @@ export function agent(mode: Mode) {
         ))({ cwd, token: mcp.env.DUCKDOCK_MCP_TOKEN!, sends: [], emits: [] })
       : (mcp && tokens.push(mcp.env.DUCKDOCK_MCP_TOKEN!),
         {
-          agentSessionId: "a1",
+          agentSessionId: 'a1',
           send(text) {
-            sends.push(text);
-            if (mode === "hang") return;
-            if (mode === "held") return void emits.push(emit);
+            sends.push(text)
+            if (mode === 'hang') return
+            if (mode === 'held') return void emits.push(emit)
             void (async () => {
-              if (mode !== "noop") writeFileSync(join(cwd, `f${sends.length}.txt`), "x\n");
-              if (mode === "commit") {
-                await git(cwd, ["add", "."]);
-                await commit(cwd, `work ${sends.length}`);
+              if (mode !== 'noop') writeFileSync(join(cwd, `f${sends.length}.txt`), 'x\n')
+              if (mode === 'commit') {
+                await git(cwd, ['add', '.'])
+                await commit(cwd, `work ${sends.length}`)
               }
-              emit({ type: "turn_complete", costUsd: 0.5 });
+              emit({ type: 'turn_complete', costUsd: 0.5 })
             })().catch((e) => {
               // A turn still running when its test ended: the worktree is gone, and bun would charge the next test.
-              if (existsSync(cwd)) throw e;
-            });
+              if (existsSync(cwd)) throw e
+            })
           },
           interrupt: async () => void interrupts++,
           approve: () => {},
           answer: (id, a) => void answers.push([id, a]),
           stop: async () => {},
-        });
-  return { factory, sends, tokens, emits, insp, roles, products, answers, interrupts: () => interrupts };
+        })
+  return { factory, sends, tokens, emits, insp, roles, products, answers, interrupts: () => interrupts }
 }
 
 // The line's tracker as a duckdock client relays it (tracker.offer on c), its tickets the test's. put: a ticket (its
@@ -445,114 +446,114 @@ export function agent(mode: Mode) {
 // and move by write while set (the line's own moves and status comments too; a throw: its error); any other op null.
 // asks: every ask, in order.
 type TicketOpts = {
-  title?: string;
-  parent?: string;
-  kind?: string | null;
-  criteria?: null;
-  category?: Ticket["category"];
-  state?: string;
-  blockedBy?: (string | Partial<Ticket>)[];
-  children?: (string | Partial<Ticket>)[];
-  comments?: TicketComment[];
-};
+  title?: string
+  parent?: string
+  kind?: string | null
+  criteria?: null
+  category?: Ticket['category']
+  state?: string
+  blockedBy?: (string | Partial<Ticket>)[]
+  children?: (string | Partial<Ticket>)[]
+  comments?: TicketComment[]
+}
 const ticketOf = (key: string, t: Partial<Ticket> = {}): Ticket => ({
   key,
-  title: "do it",
+  title: 'do it',
   url: `https://tracker.test/${key}`,
-  tracker: "linear",
-  state: "Todo",
-  category: "todo",
-  updatedAt: "2026-01-01T00:00:00.000Z",
+  tracker: 'linear',
+  state: 'Todo',
+  category: 'todo',
+  updatedAt: '2026-01-01T00:00:00.000Z',
   ...t,
-});
-export const ticketAt = ticketOf;
+})
+export const ticketAt = ticketOf
 export async function tracker(c: Client) {
-  let n = 0;
-  const views = new Map<string, TicketView>();
+  let n = 0
+  const views = new Map<string, TicketView>()
   const tk = {
     views,
-    asks: [] as Notifications["tracker.ask"][],
+    asks: [] as Notifications['tracker.ask'][],
     fail: null as string | null,
     listFail: null as string | null,
     listed: [] as Ticket[],
     strict: false,
     create: null as null | ((items: TicketDraft[]) => unknown),
     write: null as null | ((op: string, args: TrackerArgs) => unknown),
-    put(key: string, body = "x", o: TicketOpts = {}) {
+    put(key: string, body = 'x', o: TicketOpts = {}) {
       const rel = (xs?: (string | Partial<Ticket>)[]) =>
-        xs?.map((x) => (typeof x === "string" ? ticketOf(x) : ticketOf(x.key!, x)));
-      const at = new Date(Date.UTC(2026, 0, 1, 0, 0, ++n)).toISOString();
+        xs?.map((x) => (typeof x === 'string' ? ticketOf(x) : ticketOf(x.key!, x)))
+      const at = new Date(Date.UTC(2026, 0, 1, 0, 0, ++n)).toISOString()
       views.set(key, {
         ticket: ticketOf(key, {
           ...(o.title && { title: o.title }),
           ...(o.category && { category: o.category, state: o.state ?? o.category }),
           updatedAt: at,
         }),
-        body: `${/^Kind:/m.test(body) || o.kind === null ? "" : `Kind: ${o.kind ?? "code"}\n\n`}${body}${/acceptance criteria/i.test(body) || o.criteria === null ? "" : "\n\n## Acceptance criteria\n- ok"}`,
+        body: `${/^Kind:/m.test(body) || o.kind === null ? '' : `Kind: ${o.kind ?? 'code'}\n\n`}${body}${/acceptance criteria/i.test(body) || o.criteria === null ? '' : '\n\n## Acceptance criteria\n- ok'}`,
         comments: o.comments ?? [],
         ...(o.parent && { parent: o.parent }),
         ...(o.blockedBy && { blockedBy: rel(o.blockedBy) }),
         ...(o.children && { children: rel(o.children) }),
         fetchedAt: Date.now(),
-      });
+      })
     },
-  };
+  }
   c.on((m) => {
-    if (m.method !== "tracker.ask") return;
-    const a = m.params as Notifications["tracker.ask"];
-    tk.asks.push(a);
+    if (m.method !== 'tracker.ask') return
+    const a = m.params as Notifications['tracker.ask']
+    tk.asks.push(a)
     let wrote: unknown = null,
-      failed: string | null = null;
-    if (tk.write && ["edit", "link", "comment", "move"].includes(a.op)) {
+      failed: string | null = null
+    if (tk.write && ['edit', 'link', 'comment', 'move'].includes(a.op)) {
       try {
-        wrote = tk.write(a.op, a.args);
+        wrote = tk.write(a.op, a.args)
       } catch (e) {
-        failed = (e as Error).message;
+        failed = (e as Error).message
       }
     }
-    const error = failed ?? (a.op === "get" ? tk.fail : a.op === "search" ? tk.listFail : null),
+    const error = failed ?? (a.op === 'get' ? tk.fail : a.op === 'search' ? tk.listFail : null),
       result =
-        wrote ??
-        (a.op === "get"
+        wrote
+        ?? (a.op === 'get'
           ? (views.get(a.args.key!) ?? (tk.strict ? null : (tk.put(a.args.key!), views.get(a.args.key!))))
-          : a.op === "search"
+          : a.op === 'search'
             ? { tickets: [...[...views.values()].map((v) => v.ticket), ...tk.listed], fetchedAt: Date.now() }
-            : a.op === "create" && tk.create
+            : a.op === 'create' && tk.create
               ? tk.create(a.args.items!)
-              : null);
-    void c.call("tracker.answer", { id: a.id, ...(error ? { error } : { result }) }).catch(() => {}); // a hostd stopped meanwhile
-  });
-  await c.call("tracker.offer", { on: true });
-  return tk;
+              : null)
+    void c.call('tracker.answer', { id: a.id, ...(error ? { error } : { result }) }).catch(() => {}) // a hostd stopped meanwhile
+  })
+  await c.call('tracker.offer', { on: true })
+  return tk
 }
 
 // wrap: the test's hand on the agent (a slow stop, a failing start). tk: its tracker (tracker); enqueue puts key's
 // ticket (as tk.put) and enqueues it, its item the result; enqueueText likewise, the ticket written as one text: its
 // first paragraph "KEY: title", the rest its description.
 export async function line(mode: Mode, factory: object = {}, home?: string, wrap = (f: AdapterFactory) => f) {
-  home ??= await temp();
-  const a = agent(mode);
-  const s = await start(home, wrap(a.factory));
-  const c = await client(s.path);
-  const { src } = await moveRig();
-  const p = await c.call<Project>("project.add", { path: src });
-  await c.call("settings.setLocal", {
+  home ??= await temp()
+  const a = agent(mode)
+  const s = await start(home, wrap(a.factory))
+  const c = await client(s.path)
+  const { src } = await moveRig()
+  const p = await c.call<Project>('project.add', { path: src })
+  await c.call('settings.setLocal', {
     project: p.id,
     patch: { factory: { stallTurns: 10, inspector: false, ...factory } },
-  }); // inspection: the test's to turn on
-  const list = () => c.call<Result<"factory.list">>("factory.list", { project: p.id });
-  const item = async (key: string) => (await list()).items.find((x) => x.key === key)!;
+  }) // inspection: the test's to turn on
+  const list = () => c.call<Result<'factory.list'>>('factory.list', { project: p.id })
+  const item = async (key: string) => (await list()).items.find((x) => x.key === key)!
   const reach = (key: string, state: string) =>
-    until(async () => ((await item(key))?.state === state ? item(key) : null), 10_000, `${key} ${state}`);
-  const tk = await tracker(c);
+    until(async () => ((await item(key))?.state === state ? item(key) : null), 10_000, `${key} ${state}`)
+  const tk = await tracker(c)
   const enqueue = async (key: string, body?: string, o?: TicketOpts, extra: object = {}) => (
     tk.put(key, body, o),
-    (await c.call<Result<"factory.enqueue">>("factory.enqueue", { project: p.id, key, ...extra }))
+    (await c.call<Result<'factory.enqueue'>>('factory.enqueue', { project: p.id, key, ...extra }))
       .items[0] as FactoryItem
-  );
+  )
   const enqueueText = (key: string, text: string, o: TicketOpts = {}, extra?: object) => {
-    const [head = "", ...rest] = text.split("\n\n");
-    return enqueue(key, rest.join("\n\n") || "x", { title: head.replace(`${key}: `, ""), ...o }, extra);
-  };
-  return { home, c, p, s, a, list, item, reach, src, tk, enqueue, enqueueText };
+    const [head = '', ...rest] = text.split('\n\n')
+    return enqueue(key, rest.join('\n\n') || 'x', { title: head.replace(`${key}: `, ''), ...o }, extra)
+  }
+  return { home, c, p, s, a, list, item, reach, src, tk, enqueue, enqueueText }
 }

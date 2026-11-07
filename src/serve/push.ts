@@ -1,8 +1,3 @@
-// Web Push from serve --remote (DD-53) to the paired devices that subscribed: a contentless push when the Needs you
-// count rises. It goes through the browser's push service (Apple's for an iOS Home Screen app), outside the tailnet,
-// so it carries the count and a fixed phrase only. Payload encryption RFC 8291 (aes128gcm), sender identity RFC 8292
-// (VAPID, its key pair the duckdock secret VAPID_SECRET: hostd's secrets.json on the panel's machine, moved with it).
-import { mkdirSync } from "node:fs";
 import {
   createCipheriv,
   createECDH,
@@ -11,123 +6,128 @@ import {
   hkdfSync,
   randomBytes,
   sign,
-} from "node:crypto";
-import { needsHuman } from "../client/lane.ts";
-import { duckdockHome } from "../hostd/db.ts";
-import { secretStore } from "../hostd/settings.ts";
-import { langOf, tn } from "../i18n/index.ts";
-import type { HostState } from "../client/types.ts";
-import type { Result } from "../protocol.ts";
-import type { PushSub } from "./devices.ts";
+} from 'node:crypto'
+// Web Push from serve --remote (DD-53) to the paired devices that subscribed: a contentless push when the Needs you
+// count rises. It goes through the browser's push service (Apple's for an iOS Home Screen app), outside the tailnet,
+// so it carries the count and a fixed phrase only. Payload encryption RFC 8291 (aes128gcm), sender identity RFC 8292
+// (VAPID, its key pair the duckdock secret VAPID_SECRET: hostd's secrets.json on the panel's machine, moved with it).
+import { mkdirSync } from 'node:fs'
 
-export const PUSH_MS = 60_000; // at most one push a minute per device
+import { needsHuman } from '../client/lane.ts'
+import type { HostState } from '../client/types.ts'
+import { duckdockHome } from '../hostd/db.ts'
+import { secretStore } from '../hostd/settings.ts'
+import { langOf, tn } from '../i18n/index.ts'
+import type { Result } from '../protocol.ts'
+import type { PushSub } from './devices.ts'
+
+export const PUSH_MS = 60_000 // at most one push a minute per device
 // The browsers' push services; a subscription elsewhere is refused (the panel posts to it).
 export const PUSH_HOSTS =
-  /^(?:[a-z0-9-]+\.)*(?:push\.apple\.com|fcm\.googleapis\.com|push\.services\.mozilla\.com|notify\.windows\.com)$/;
+  /^(?:[a-z0-9-]+\.)*(?:push\.apple\.com|fcm\.googleapis\.com|push\.services\.mozilla\.com|notify\.windows\.com)$/
 // VAPID's contact claim (Apple requires one): the project's, not the owner's or the node's.
-const SUB = "https://github.com/askrubberduck/duckdock";
-const b64u = (b: Uint8Array) => Buffer.from(b).toString("base64url");
+const SUB = 'https://github.com/askrubberduck/duckdock'
+const b64u = (b: Uint8Array) => Buffer.from(b).toString('base64url')
 const hkdf = (ikm: Uint8Array, salt: Uint8Array, info: Uint8Array | string, n: number) =>
-  Buffer.from(hkdfSync("sha256", ikm, salt, info, n));
+  Buffer.from(hkdfSync('sha256', ikm, salt, info, n))
 
 export function newVapid() {
-  const jwk = generateKeyPairSync("ec", { namedCurve: "prime256v1" }).privateKey.export({ format: "jwk" });
+  const jwk = generateKeyPairSync('ec', { namedCurve: 'prime256v1' }).privateKey.export({ format: 'jwk' })
   return {
-    pub: b64u(Buffer.concat([Buffer.from([4]), Buffer.from(jwk.x!, "base64url"), Buffer.from(jwk.y!, "base64url")])),
+    pub: b64u(Buffer.concat([Buffer.from([4]), Buffer.from(jwk.x!, 'base64url'), Buffer.from(jwk.y!, 'base64url')])),
     priv: JSON.stringify(jwk),
-  };
+  }
 }
 
-export const VAPID_SECRET = "DUCKDOCK_PUSH_VAPID";
-const secrets = (home: string) => (mkdirSync(home, { recursive: true, mode: 0o700 }), secretStore(home));
+export const VAPID_SECRET = 'DUCKDOCK_PUSH_VAPID'
+const secrets = (home: string) => (mkdirSync(home, { recursive: true, mode: 0o700 }), secretStore(home))
 // The panel's VAPID pair ({pub, priv} as JSON), made once.
-export const vapidSecret = (home = duckdockHome()) => secrets(home).values()[VAPID_SECRET];
-export const keepVapid = (value: string, home = duckdockHome()) =>
-  void secrets(home).set({ name: VAPID_SECRET, value });
-export const dropVapid = (home = duckdockHome()) => void secrets(home).delete({ name: VAPID_SECRET });
+export const vapidSecret = (home = duckdockHome()) => secrets(home).values()[VAPID_SECRET]
+export const keepVapid = (value: string, home = duckdockHome()) => void secrets(home).set({ name: VAPID_SECRET, value })
+export const dropVapid = (home = duckdockHome()) => void secrets(home).delete({ name: VAPID_SECRET })
 export function vapidKeys(home = duckdockHome()): { pub: string; priv: string } {
-  const had = vapidSecret(home);
-  if (had) return JSON.parse(had);
-  const v = newVapid();
-  keepVapid(JSON.stringify(v), home);
-  return v;
+  const had = vapidSecret(home)
+  if (had) return JSON.parse(had)
+  const v = newVapid()
+  keepVapid(JSON.stringify(v), home)
+  return v
 }
 
 // All a push says: the count and the phrase for it.
 export const payload = (n: number, lang: string) =>
-  JSON.stringify({ n, text: tn("push.needs", n, undefined, langOf(lang)) });
+  JSON.stringify({ n, text: tn('push.needs', n, undefined, langOf(lang)) })
 
 // One aes128gcm record for the subscription's keys (p256dh, auth: base64url).
 export function encrypt(plain: string, p256dh: string, auth: string) {
-  const ecdh = createECDH("prime256v1"),
+  const ecdh = createECDH('prime256v1'),
     as = ecdh.generateKeys(),
-    ua = Buffer.from(p256dh, "base64url"),
-    salt = randomBytes(16);
+    ua = Buffer.from(p256dh, 'base64url'),
+    salt = randomBytes(16)
   const ikm = hkdf(
     ecdh.computeSecret(ua),
-    Buffer.from(auth, "base64url"),
-    Buffer.concat([Buffer.from("WebPush: info\0"), ua, as]),
+    Buffer.from(auth, 'base64url'),
+    Buffer.concat([Buffer.from('WebPush: info\0'), ua, as]),
     32,
-  );
+  )
   const c = createCipheriv(
-    "aes-128-gcm",
-    hkdf(ikm, salt, "Content-Encoding: aes128gcm\0", 16),
-    hkdf(ikm, salt, "Content-Encoding: nonce\0", 12),
-  );
+    'aes-128-gcm',
+    hkdf(ikm, salt, 'Content-Encoding: aes128gcm\0', 16),
+    hkdf(ikm, salt, 'Content-Encoding: nonce\0', 12),
+  )
   const body = Buffer.concat([
     c.update(Buffer.concat([Buffer.from(plain), Buffer.from([2])])),
     c.final(),
     c.getAuthTag(),
-  ]); // 2: the last record
-  const head = Buffer.alloc(21);
-  salt.copy(head);
-  head.writeUInt32BE(4096, 16);
-  head[20] = as.length;
-  return Buffer.concat([head, as, body]);
+  ]) // 2: the last record
+  const head = Buffer.alloc(21)
+  salt.copy(head)
+  head.writeUInt32BE(4096, 16)
+  head[20] = as.length
+  return Buffer.concat([head, as, body])
 }
 
 export function vapidAuth(endpoint: string, v: { pub: string; priv: string }, now = Date.now()) {
-  const part = (o: object) => b64u(Buffer.from(JSON.stringify(o)));
-  const data = `${part({ typ: "JWT", alg: "ES256" })}.${part({ aud: new URL(endpoint).origin, exp: Math.floor(now / 1000) + 12 * 3600, sub: SUB })}`;
-  const sig = sign("sha256", Buffer.from(data), {
-    key: createPrivateKey({ key: JSON.parse(v.priv), format: "jwk" }),
-    dsaEncoding: "ieee-p1363",
-  });
-  return `vapid t=${data}.${b64u(sig)}, k=${v.pub}`;
+  const part = (o: object) => b64u(Buffer.from(JSON.stringify(o)))
+  const data = `${part({ typ: 'JWT', alg: 'ES256' })}.${part({ aud: new URL(endpoint).origin, exp: Math.floor(now / 1000) + 12 * 3600, sub: SUB })}`
+  const sig = sign('sha256', Buffer.from(data), {
+    key: createPrivateKey({ key: JSON.parse(v.priv), format: 'jwk' }),
+    dsaEncoding: 'ieee-p1363',
+  })
+  return `vapid t=${data}.${b64u(sig)}, k=${v.pub}`
 }
 
 export const sendPush = (s: PushSub, n: number, v: { pub: string; priv: string }, post: typeof fetch = fetch) =>
   post(s.endpoint, {
-    method: "POST",
+    method: 'POST',
     headers: {
       Authorization: vapidAuth(s.endpoint, v),
-      TTL: "3600",
-      Urgency: "high",
-      "Content-Encoding": "aes128gcm",
-      "Content-Type": "application/octet-stream",
+      TTL: '3600',
+      Urgency: 'high',
+      'Content-Encoding': 'aes128gcm',
+      'Content-Type': 'application/octet-stream',
     },
     body: encrypt(payload(n, s.lang), s.p256dh, s.auth),
     signal: AbortSignal.timeout(10_000),
-  });
+  })
 
 // A host's share of Needs you, as the app's Factory counts it (factory.tsx's inbox: waiting items, pending decisions,
 // proposed lessons, lost admissions), with the gate's proposals and its chats waiting for an approval. A waiting
 // item's own chats are that one entry: its question or approval is counted once.
-export function needsOf(r: Result<"factory.list">, h?: HostState) {
-  const items = r.items.filter((i) => needsHuman(i) || i.state === "proposed");
+export function needsOf(r: Result<'factory.list'>, h?: HostState) {
+  const items = r.items.filter((i) => needsHuman(i) || i.state === 'proposed')
   const theirs = new Set(
     items
       .filter(needsHuman)
       .flatMap((i) => [i.session, i.inspector])
       .filter(Boolean),
-  );
+  )
   return (
-    items.length +
-    r.decisions.filter((d) => d.pending).length +
-    r.lessons.length +
-    Object.values(r.admission).filter((a) => a.lost).length +
-    (h?.sessions.filter((s) => s.status === "needs-approval" && !theirs.has(s.id)).length ?? 0)
-  );
+    items.length
+    + r.decisions.filter((d) => d.pending).length
+    + r.lessons.length
+    + Object.values(r.admission).filter((a) => a.lost).length
+    + (h?.sessions.filter((s) => s.status === 'needs-approval' && !theirs.has(s.id)).length ?? 0)
+  )
 }
 
 // tick: each host's count that answered this time (one that did not keeps its last). A rise of the total makes every
@@ -142,37 +142,37 @@ export function pusher(
 ) {
   const counts = new Map<string, number>(),
     due = new Set<string>(),
-    last = new Map<string, number>();
-  const total = () => [...counts.values()].reduce((a, b) => a + b, 0);
+    last = new Map<string, number>()
+  const total = () => [...counts.values()].reduce((a, b) => a + b, 0)
   return function tick(answered: Map<string, number>, now = Date.now()) {
-    for (const [h, n] of answered) if (!counts.has(h)) counts.set(h, n);
-    const was = total();
-    for (const [h, n] of answered) counts.set(h, n);
+    for (const [h, n] of answered) if (!counts.has(h)) counts.set(h, n)
+    const was = total()
+    for (const [h, n] of answered) counts.set(h, n)
     const n = total(),
-      list = subs();
-    if (n > was) for (const s of list) due.add(s.device);
+      list = subs()
+    if (n > was) for (const s of list) due.add(s.device)
     return Promise.all(
       list
         .filter((s) => due.has(s.device) && now - (last.get(s.device) ?? -Infinity) >= PUSH_MS)
         .map(async (s) => {
-          due.delete(s.device);
-          if (!n) return;
-          last.set(s.device, now);
+          due.delete(s.device)
+          if (!n) return
+          last.set(s.device, now)
           try {
-            const r = await send(s, n);
+            const r = await send(s, n)
             if (r.status === 404 || r.status === 410)
               (drop(s.device),
-                log(`serve --remote: push to device ${s.device}: its subscription is gone (${r.status}), dropped`));
+                log(`serve --remote: push to device ${s.device}: its subscription is gone (${r.status}), dropped`))
             else if (!r.ok)
               log(
-                `serve --remote: push to device ${s.device}: ${r.status} ${(await r.text().catch(() => "")).slice(0, 200)}`,
-              );
+                `serve --remote: push to device ${s.device}: ${r.status} ${(await r.text().catch(() => '')).slice(0, 200)}`,
+              )
           } catch (e) {
-            log(`serve --remote: push to device ${s.device}: ${String((e as Error)?.message ?? e)}`);
+            log(`serve --remote: push to device ${s.device}: ${String((e as Error)?.message ?? e)}`)
           }
         }),
-    );
-  };
+    )
+  }
 }
 
 // The service worker (/sw.js): shows the push's phrase, nothing it could not; a tap opens Needs you (main.tsx: the
@@ -189,4 +189,4 @@ self.addEventListener("notificationclick", (e) => {
     return c ? c.focus().then(() => c.postMessage("needs")) : self.clients.openWindow("/?needs");
   }));
 });
-`;
+`

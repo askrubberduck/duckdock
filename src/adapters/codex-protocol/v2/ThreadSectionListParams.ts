@@ -9,9 +9,9 @@ export type ThreadSectionListParams = {
   /**
    * Opaque pagination cursor returned by a previous call.
    */
-  cursor?: string | null;
+  cursor?: string | null
   /**
    * Maximum number of sections to return.
    */
-  limit?: number | null;
-};
+  limit?: number | null
+}
