@@ -7,10 +7,10 @@ import { changed, getVersion, notify, subscribe } from "../client/store.ts";
 import type { Client } from "../client/types.ts";
 import { optionName, t } from "../i18n/index.ts";
 import { AGENTS, type AgentKind, type AgentOption, type HostStatus, type ModelInfo, type Result } from "../protocol.ts";
-import { MAX_SLOTS, modelLabel, same, validLoadout, windowLabel, type Slot } from "../client/models.ts";
+import { MAX_SLOTS, modelLabel, same, windowLabel, type Slot } from "../client/models.ts";
 import type { BrowserProfile, Lab, Links, OpenLinks } from "../client/prefs.ts";
 import { ALT, kbd, MAC } from "./keys.ts";
-import { msg, prefs, setPrefs } from "./settings.tsx";
+import { msg, prefs } from "./settings.tsx";
 import { AgentGlyph, Icon } from "./ui/icons.tsx";
 import { Menu, PickList, Popover, type MenuItems, type PickItem } from "./ui/menu.tsx";
 import { Dialog, Switch } from "./ui/ui.tsx";
@@ -69,26 +69,12 @@ export function setLinks(v: Links) {
   changed();
   saveLinks(v);
 }
-const MIGRATED = "duckdock.loadout.migrated";
-const flag = (set?: true) => {
-  try {
-    return set ? localStorage.setItem(MIGRATED, "1") : localStorage.getItem(MIGRATED) === "1";
-  } catch {}
-};
-// Once: a valid loadout this browser kept before the file existed seeds it; either way it leaves localStorage.
 export function syncLoadout(client: Pick<Client, "on"> & { setLoadout(l: Slot[], ifAbsent?: boolean): Promise<unknown>; setLinks?(v: Links): Promise<unknown> }) {
   save = (l, ifAbsent) => void client.setLoadout(l, ifAbsent).catch((e) => notify(t("loadout.notSaved", { err: String(e?.message ?? e) })));
   saveLinks = (v) => void client.setLinks?.(v).catch((e) => notify(msg(e), "error"));
   return client.on((u) => {
     if (u.type !== "loadout") return;
     links = { openLinks: u.openLinks ?? "ask", hostBrowser: u.hostBrowser, browserProfile: u.browserProfile ?? "host", labs: u.labs ?? [], browsers: u.browsers ?? [], version: u.version, prefsFile: u.prefsFile };
-    const first = !flag();
-    const old = first ? prefs().loadout : undefined;
-    if (first) {
-      flag(true);
-      if (old !== undefined) setPrefs({ loadout: undefined });
-    }
-    if (!u.loadout && validLoadout(old)) return setLoadout(old, true);
     shared = u.loadout;
     changed();
   });

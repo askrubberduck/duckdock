@@ -394,11 +394,6 @@ export interface WorkspaceStatus {
   conflicts?: string[]; // unmerged paths, at most 200
 }
 
-export interface BlobInfo {
-  token: string;
-  size: number;
-  sha256: string; // hex
-}
 // One carried chat in the chats blob: its row and every event as stored (seq and ts kept).
 export interface MovedChat {
   id: string;
@@ -464,8 +459,8 @@ export interface HostInfo {
 // Conductor file) -> project local override (hostd) -> session.create params. Env values may reference
 // ${secret:NAME}; only hostd resolves them, when it spawns an agent. No RPC returns a secret value.
 import type { FactoryAcceptor, FactorySettings, HostSettings, ProjectSettings, SyncedTrackers } from "./settings-schema.ts";
-import type { AskOption, DiffAt, ImageInput, MoveMeta, ParamsOf, TrackerArgs } from "./params-schema.ts";
-export type { AskOption, DiffAt, ImageInput, MoveMeta, TicketDraft, TrackerArgs } from "./params-schema.ts";
+import type { AskOption, BlobInfo, DiffAt, ImageInput, MoveMeta, ParamsOf, TrackerArgs } from "./params-schema.ts";
+export type { AskOption, BlobInfo, DiffAt, ImageInput, MoveMeta, TicketDraft, TrackerArgs } from "./params-schema.ts";
 export type * from "./settings-schema.ts";
 // The env var naming an agent's own home dir (its login and config). hostd's sign-in check and the app's login
 // use the agent env's value too, so they see the login its chats use.

@@ -37,6 +37,9 @@ Conductor-like TUI for running Claude Code / Codex sessions on own SSH hosts. Bu
 - Schemas live in `src/*-schema.ts` (an MCP tool's own input in `src/mcp.ts`); `protocol.ts`
   re-exports the wire types. The app imports types only: zod must not enter `dist/app`. Parse with
   `parse` from `src/settings-schema.ts`: its errors read `<path> must be <what>`.
+- A module the app bundles reads nothing untrusted itself: the read and its parse go to the side
+  that does the I/O (serve, TUI, hostd). What the app alone reads (its `localStorage`) or must
+  check before sending (`validOp`, serve's own limits) keeps a zod-free guard.
 - Past the boundary, trust the type: no `any`, no `as` to skip a check, no shape re-checks in
   handlers. Semantic checks (the project exists, the branch is valid) stay in handlers.
 - Own data (DB rows, hostd results on the client) gets typed decoders, never runtime checks.

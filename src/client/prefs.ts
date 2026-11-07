@@ -4,7 +4,9 @@ import { renameSync, mkdirSync, readFileSync, rmSync, unwatchFile, watchFile, wr
 import { tmpdir, userInfo } from "node:os";
 import { dirname, join } from "node:path";
 import { CONFIG } from "./hosts.ts";
-import { normalize, validLoadout, type Slot } from "./models.ts";
+import { normalize, type Slot } from "./models.ts";
+import { loadout } from "../client-schema.ts";
+import { parse } from "../settings-schema.ts";
 import type { LastStore } from "./last.ts";
 import type { Trackers } from "../tickets.ts";
 import { LABS, type Lab } from "./labs.ts";
@@ -23,8 +25,11 @@ export function readLoadout(file = PREFS, log: (s: string) => void = console.err
     return;
   }
   if (p?.loadout === undefined) return;
-  if (validLoadout(p.loadout)) return p.loadout;
-  log(`${file}: invalid loadout; seeding it again`);
+  try {
+    return parse(loadout, p.loadout, "loadout");
+  } catch (e) {
+    log(`${file}: ${(e as Error).message}; seeding it again`);
+  }
 }
 
 function write(file: string, text: string, mode?: number) {

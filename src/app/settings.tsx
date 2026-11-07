@@ -23,7 +23,7 @@ import { hostProjects } from "../client/sidebar.ts";
 import { AgentsPage, InstallButton, toInstall, UpdateButton } from "./agents.tsx";
 import { fmtTime, TRUST_LOOK } from "../client/look.ts";
 import { links } from "./markdown.tsx";
-import { hostBrowsing, lab, Loadout, setLinks, type Slot } from "./models.tsx";
+import { hostBrowsing, lab, Loadout, setLinks } from "./models.tsx";
 import { Chev, Icon, type IconName } from "./ui/icons.tsx";
 import { MenuButton, Seg, type MenuItems } from "./ui/menu.tsx";
 import { Confirm, ConfirmDialog, Empty, IconButton, Switch } from "./ui/ui.tsx";
@@ -47,7 +47,6 @@ export interface Prefs {
   host?: string; // the host the sidebar shows (main.tsx); absent or no longer configured: local
   lastWs: Record<string, string>; // host -> the workspace open there last (main.tsx switchHost)
   recentDirs: Record<string, string[]>; // host -> parents of the last added project paths (folder picker)
-  loadout?: Slot[]; // legacy: moved once to serve's prefs file (models.tsx syncLoadout)
   sideWidth?: number; // px, dragged; absent: the stylesheet's default
   panelWidth?: number;
   sideOpen: boolean; // the right column: the panel over the dock (dock.tsx Side)
