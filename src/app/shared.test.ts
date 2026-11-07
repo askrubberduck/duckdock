@@ -455,7 +455,7 @@ test("F8: the sidebar's pin button reads and toggles the shared shelf, not the p
   // The sidebar's tree (as strip.test reads the strip's): the group's workspace row and its pin button.
   const h = { name: "local", connected: true, sessions: [], workspaces: [{ id: "w8", label: "w8", branch: "b", mode: "worktree" }] } as any, put: unknown[] = [];
   let factory = 0;
-  const a = new Proxy({ wsAt: () => [{ h, p: { id: "p", name: "p" }, w: h.workspaces[0] }], putWs: (...x: unknown[]) => put.push(x), factory: { on: false, open: () => factory++ } } as any, { get: (o, k) => o[k] ?? (() => undefined) });
+  const a = new Proxy({ wsAt: () => [{ h, p: { id: "p", name: "p" }, w: h.workspaces[0] }], putWs: (...x: unknown[]) => put.push(x), factory: { on: false, n: { needs: 5, gate: 2 }, open: () => factory++ } } as any, { get: (o, k) => o[k] ?? (() => undefined) });
   let el: any;
   const Host = () => ((el = Sidebar({ behind: false, curHost: "local", otherN: 0, needs: [], others: [], connecting: false, pinned: [], ugs: shelf.groups, isLive: () => true,
     side: [], wsKey: null, projSel: null, flash: null, renaming: null, card: null, a } as any)), createElement("text", null, "side"));
@@ -466,7 +466,9 @@ test("F8: the sidebar's pin button reads and toggles the shared shelf, not the p
   expect([pin["aria-pressed"], pin.label.startsWith(t("menu.unpin"))]).toEqual([true, true]);
   pin.onClick({ stopPropagation() {} });
   expect(put).toEqual([["local/w8", null]]);
-  all(el).find((x) => x.props.className?.startsWith("row work-row") && all(x.props.children).some((c) => c.props.children === t("factory.title")))!.props.onClick();
+  const facRow = all(el).find((x) => x.props.className?.startsWith("row work-row") && all(x.props.children).some((c) => c.props.children === t("factory.title")))!;
+  expect(all(facRow).find((x) => x.props.className === "badge solid")?.props.children).toBe(5); // closed: its Needs you count on the row
+  facRow.props.onClick();
   expect(factory).toBe(1); // the Factory page has its row under Work and Usage
   expect(all(el).some((x) => x.props["data-fv"])).toBe(false); // closed: no view rows
   setLinks({ labs: [] });

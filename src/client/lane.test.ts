@@ -1,12 +1,18 @@
 import { expect, test } from "bun:test";
 import type { FactoryItem, FactoryState } from "../protocol.ts";
-import { acceptable, blockersOf, checklistOf, critsOf, laneOf, laneOrder, needOf, pagePips, pipsOf, pipText, railOf, runsOf, standing } from "./lane.ts";
+import { acceptable, blockersOf, checklistOf, critsOf, factoryCounts, laneOf, laneOrder, needOf, pagePips, pipsOf, pipText, railOf, runsOf, standing } from "./lane.ts";
 import { item as pageItem, log, view } from "./lane-fixture.ts";
 
 const now = 1_000_000_000;
 const item = (key: string, state: FactoryState, o: Partial<FactoryItem> = {}): FactoryItem => ({ project: "p", key, state, kind: "code", result: null, writes: null, prompt: `${key}: do ${key}`, attempts: 0, turns: 0, costUsd: 0,
   workspace: null, session: null, inspector: null, reason: null, run: 1, watch: null, ask: null, asking: null, dispute: null, waitUntil: null, heldUntil: null, source: "human", spawnedFrom: null, parent: null, url: null,
   blockedBy: [], blocked: false, acceptor: "human", acceptedBy: null, report: false, maxUsd: null, maxTurns: null, createdAt: now, updatedAt: now - 5 * 60_000, ...o });
+
+test("a host's Factory counts: Needs you (lost admission, lesson, pending decision, waiting item) and the Gate", () => {
+  const r = { items: [item("N1", "waiting-human"), item("Q1", "queued"), item("G1", "proposed"), item("G2", "deferred")], lessons: [{ id: 1 }], decisions: [{ pending: true }, { pending: false }],
+    admission: { p: { lost: true }, q: { lost: false } } } as never;
+  expect(factoryCounts(r)).toEqual({ needs: 4, gate: 2 });
+});
 
 test("the queue's order: needs you, running, queued, blocked, held, done; dropped off it; as put on within a lane", () => {
   const items = [item("D1", "kept"), item("H1", "merged", { heldUntil: now + 86_400_000 }), item("B1", "queued", { blocked: true, blockedBy: ["X-1"] }), item("Q2", "queued", { createdAt: now + 1 }),

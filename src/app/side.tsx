@@ -263,6 +263,7 @@ export function Sidebar({ behind, curH, curHost, otherN, here, needs, others, co
           <div className="row work-row" onClick={() => factory.open()} {...pressKeys(() => factory.open())}>
             <span className="glyph"><Icon name="zap" size={13} /></span>
             <span className="name"><b>{t("factory.title")}</b></span>
+            {!factory.on && factory.n.needs > 0 && <span className="need-n"><span className="badge solid">{factory.n.needs}</span></span>}
           </div>
           {/* open: its views, Needs you and the Gate with their counts, and its settings */}
           {factory.on && ([["line", 0], ["needs", factory.n.needs], ["gate", factory.n.gate], ["decisions", 0], ...(factory.n.first ? [["settings", 0] as const] : [])] as const).map(([v, n]) => (

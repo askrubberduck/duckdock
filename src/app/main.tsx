@@ -50,6 +50,7 @@ import { remoteBoot, stillPairs } from "./pair.tsx";
 import { Work } from "./work.tsx";
 import { type Enqueue, Factory, type FactoryCounts, type FactoryView } from "./factory.tsx";
 import { buildingIn, feed, lastLine, onViewEnd, track } from "../client/views.ts";
+import { factoryCounts } from "../client/lane.ts";
 import { workCards } from "../client/work.ts";
 import { hostSt, MarkGlyph, Rename, type SideActions, Sidebar, WsPeek } from "./side.tsx";
 import { type PhoneTab, phoneDoc, PhoneTabs, usePhone } from "./phone.tsx";
@@ -717,6 +718,17 @@ function App({ client }: { client: Client }) {
     return () => (onViewEnd(null), clearInterval(timer));
   }, [viewsOn]);
   useEffect(() => void (!facLab && setOverlay((o) => (o?.k === "factory" ? null : o))), [facLab]);
+  // The Factory closed: its counts for the sidebar row and the phone's tab, every host's line read every 10 s.
+  const facClosed = facLab && overlay?.k !== "factory";
+  useEffect(() => {
+    if (!facClosed) return;
+    let live = true;
+    const load = () => void Promise.all(connected.map((h) => call(h, "factory.list", {}).then((r) => (feed(h, r.items), factoryCounts(r)), () => ({ needs: 0, gate: 0 }))))
+      .then((ns) => live && setFacN((f) => ({ ...f, needs: ns.reduce((s, n) => s + n.needs, 0), gate: ns.reduce((s, n) => s + n.gate, 0) })));
+    load();
+    const timer = setInterval(load, 10_000);
+    return () => void ((live = false), clearInterval(timer));
+  }, [facClosed, connected.join()]);
   // A push tapped (serve --remote's sw.js): Needs you, by /?needs on a page it opened, else its message to this one.
   useEffect(() => {
     if (!isRemote) return;
