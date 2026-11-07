@@ -1,11 +1,11 @@
-import type { Account, AgentKind, Params, TokenCounts, UsageRow } from "../protocol.ts";
+import type { Account, AgentKind, Params, TokenCounts, UsageAgent, UsageRow } from "../protocol.ts";
 import type { Client } from "./types.ts";
 
 export type HostRow = UsageRow & { host: string };
 export interface Merged { rows: HostRow[]; accounts: Account[]; offline: string[]; outdated: string[]; missing: number; scanning: string[] }
 type By = "project" | "account" | "model";
 
-export const accountKey = (agent: AgentKind, id: string) => `${agent}:${id}`;
+export const accountKey = (agent: UsageAgent, id: string) => `${agent}:${id}`;
 // The user's name for the account, else its login; the plan (label) is no name: two Max logins are two accounts.
 export const accountName = (a: Account | undefined, id: string) => a?.name ?? a?.email ?? id;
 

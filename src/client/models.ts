@@ -1,6 +1,6 @@
 // Loadout and usage display shared by the web app (app/models.tsx, app/agents.tsx) and the TUI.
 import { locale, t } from "../i18n/index.ts";
-import { AGENTS, type AgentKind, type AgentUsage, type HostSettings, type SessionStatus } from "../protocol.ts";
+import { AGENTS, TYPESAFE_MODEL, WATCH_MODEL, type AgentKind, type AgentUsage, type HostSettings, type SessionStatus } from "../protocol.ts";
 
 // One loadout slot: a model of one agent with its effort and fast mode, picked together.
 export interface Slot { agent: AgentKind; model: string; effort?: string; fast?: boolean }
@@ -72,4 +72,14 @@ export function creditsText(c: NonNullable<AgentUsage["credits"]>) {
   if (c.source === "codex") return t("usage.balance", { n: c.balance ?? "0" });
   if (c.source === "openrouter") return c.limit != null ? t("usage.remaining", { left: money(Number(c.balance ?? 0)), limit: money(c.limit) }) : t("usage.usedNoLimit", { used: money(c.used ?? 0) });
   return t("usage.extra", { used: money(c.used ?? 0, c.currency ?? "USD"), limit: c.limit != null ? money(c.limit, c.currency ?? "USD") : "—" });
+}
+
+// The factory's watch and decide pickers (protocol.ts WATCH_MODEL): Off (""), typesafe, the loadout's claude models (none
+// there: the aliases), and cur when it is none of those. typesafe: the host's model (HostSettings.typesafe), else TYPESAFE_MODEL.
+export const specLabel = (v: string, typesafe = TYPESAFE_MODEL) => { const m = WATCH_MODEL.exec(v); return !m ? v || t("factory.modelOff") : m[1] ? `claude ${m[2]}` : `TypeSafe (${m[4] ?? typesafe})`; };
+export function decisionModels(slots: Slot[], cur = "", typesafe?: string): { value: string; label: string }[] {
+  const claude = [...new Set(slots.filter((s) => s.agent === "claude").map((s) => s.model))];
+  const specs = ["", "typesafe", ...(claude.length ? claude : ["opus", "sonnet", "haiku"]).map((m) => `claude:${m}`)];
+  if (cur && !specs.includes(cur)) specs.push(cur);
+  return specs.map((value) => ({ value, label: specLabel(value, typesafe) }));
 }

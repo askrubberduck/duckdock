@@ -34,7 +34,7 @@ command = "bun run desktop:build"
 wip = 1
 maxTurns = 40
 maxUsd = 5
-# Autopass (Jev, rules) has no week cap.
+# Autopass (TypeSafe, rules) has no week cap.
 weekUsd = false
 check = "bun run typecheck"
 protected = ["src/protocol.ts", "AGENTS.md", "package.json", "scripts/**", ".github/**", ".duckdock/**"]
@@ -52,9 +52,9 @@ test = "bun install --os='*' --cpu='*' && bun run test"
 recipe = "sh scripts/release.sh"
 signoff = true
 
-# Typed gate judgments on System One; its key is the host secret FACTORY_DECIDE_KEY.
+# Typed gate judgments on the host's TypeSafe; its key is the host secret TYPESAFE_API_KEY.
 [factory.decide]
-model = "systemone:jev-latest@https://api.typesafe.ai/v1/"
+model = "typesafe"
 
 # Open DD tickets in To Do enter the gate by themselves.
 [factory.intake]

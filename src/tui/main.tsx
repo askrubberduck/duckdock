@@ -10,7 +10,7 @@ import { installCmd, installDone, updateCmd, type Installable } from "../client/
 import { loginArgv, loginAuth, loginName, LOGINS, nativeCmd, type LoginKind } from "../client/native.ts";
 import { isV1, VERSION, AGENTS, MAX_IMAGES, PLAN_AGENTS, type Project, type AgentKind, type SessionEvent, type AgentUsage, type ApprovalDecision, type Question, type HostSystem, type DiffCommit, type FactoryItem, type FactoryReview, type ModelInfo, type Params, type Result, type ViewState, type ScriptState, type SettingsView, type SlashCommand, type ToolStatus, type TrustMode, type WorkspaceStatus, STYLES, type Style } from "../protocol.ts";
 import { ago, ANSI, asksHuman, checkOf, checkTitle, withChecks, canInterrupt, changed, hasOlder, hitPath, lastActive, loadOlder, pinned, see, imgExt, kb, connect, ctxLevel, find, flushSeen, ctxPct, fuzzy, getVersion, key, lastLines, loadPrs, loadTickets, loadUpdates, newChat, notify, outputOf, pendingApproval, pendingQuestion, recall, received, rows, runningTasks, chatMark, select, selectedRow, setupText, shownDir, span, state, subscribe, tail, taskAge, tokens, waitingAfter, windowLevel, wsLabel, type Key, type Mark } from "../client/store.ts";
-import { canSeed, creditsText, midTurn, modelLabel, nextEffort, resetText, same, seedLoadout, switchBy, usageNote, windowLabel, type Slot } from "../client/models.ts";
+import { canSeed, creditsText, decisionModels, midTurn, modelLabel, nextEffort, resetText, same, seedLoadout, switchBy, usageNote, windowLabel, type Slot } from "../client/models.ts";
 import { kindName, langOf, locale, optionName, setLang, t, tn } from "../i18n/index.ts";
 import { selAt, anchorOf, askDetail, asks, attention, bar, CONFIRM_DELAY, cut, dispatch, ESC_AGAIN, edgeTop, fit, footBorder, helpKeys, keyId, latin, keyText, KEYS, parentDir, pathParts, neighbour, newBelow, question, restoreTop, route, scrollPct, SLASH, SEP, shortModel, sideCols, shortVer, caret, slashAt, statusSegs, thumb, windowStart, type Binding, type Ctx, type Mode, type Placed, type Seg, type View, width } from "./keys.ts";
 import { procStats } from "../hostd/proc.ts";
@@ -1540,11 +1540,24 @@ function App({ client }: { client: Client }) {
       return ids.flatMap((id): Item[] => {
         const halted = r.halted.includes(id), paused = (r.paused ?? []).includes(id), name = findProject(host, id)?.name ?? id, a = r.admission?.[id];
         // The watch's admission: admitted k/n, else shadow (each decision the human's), and lost to a weekly run.
-        const adm = !a ? "" : ` · ${a.admitted ? t("factory.admitted", { agree: a.eval!.agree, n: a.eval!.n }) : `${t("factory.shadow")}${a.lost ? ` (${t("factory.lost")})` : ""}`}`;
+        const adm = !a ? "" : ` (${a.admitted ? t("factory.admitted", { agree: a.eval!.agree, n: a.eval!.n }) : `${t("factory.shadow")}${a.lost ? `, ${t("factory.lost")}` : ""}`})`;
         const items = r.items.filter((i) => i.project === id), c = r.configured[id], hd = c && headOf(items, c);
-        const head: Item = { id: `${host}/${id}`, left: `── ${name} · ${host}${hd ? ` · ${hd.wip} · ${hd.week}` : ""}${halted ? ` · ${t("factory.halted")}` : ""}${paused ? ` · ${t("factory.paused")}` : ""}${adm} ──`, right: t(halted ? "factory.resume" : "factory.halt"), fg: halted ? C.warn : C.text, keep: true,
-          run: () => run(call(host, "factory.halt", { project: id, on: !halted }).then(() => call(host, "factory.list", {})).then((x) => setFac((m) => ({ ...m, [host]: x })))) };
         const reload = () => call(host, "factory.list", {}).then((x) => setFac((m) => ({ ...m, [host]: x })));
+        // Its watch and decide models (the app's pickers), a row of their own under its items (the project's row has no
+        // room left): enter on it picks one, then the model; a local setting.
+        const kn = (k: "watch" | "decide") => t(k === "watch" ? "factory.watchModel" : "factory.decideModel");
+        const spec = (k: "watch" | "decide") => c?.[k]?.model ?? t("factory.modelOff").toLowerCase();
+        const models = `${kn("watch").toLowerCase()} ${spec("watch")}${adm} · ${kn("decide").toLowerCase()} ${spec("decide")}`;
+        const pickModel = (k: "watch" | "decide", typesafe?: string) => {
+          const opts = decisionModels(slots ?? [], c?.[k]?.model, typesafe), keyOf = (v: string, n: number) => (v === "" ? "o" : v === "typesafe" ? "j" : String(n - 1));
+          setPop({ k: "choose", at: Date.now(), text: `${name}: ${kn(k)} ${spec(k)}`, hint: opts.map((o, n) => `${keyOf(o.value, n)} ${o.label}`).join(" · "),
+            opts: Object.fromEntries(opts.map((o, n) => [keyOf(o.value, n), () => run(call(host, "settings.setLocal", { project: id, patch: { factory: { [k]: { model: o.value || "off" } } } }).then(reload))])) });
+        };
+        const head: Item = { id: `${host}/${id}`, left: `── ${name} · ${host}${hd ? ` · ${hd.wip} · ${hd.week}` : ""}${halted ? ` · ${t("factory.halted")}` : ""}${paused ? ` · ${t("factory.paused")}` : ""} ──`, right: t(halted ? "factory.resume" : "factory.halt"), fg: halted ? C.warn : C.text, keep: true,
+          run: () => run(call(host, "factory.halt", { project: id, on: !halted }).then(reload)) };
+        const decision: Item[] = c ? [{ id: `${host}/${id}/models`, left: `  ${models}`, right: "", fg: C.dim, keep: true,
+          run: () => run(call(host, "settings.get", {}).then((v) => setPop((m) => ({ k: "choose", at: Date.now(), up: m ?? undefined, text: `${name}: ${models}`, hint: `w ${kn("watch")} · d ${kn("decide")}`,
+            opts: { w: () => pickModel("watch", v.host.typesafe?.model), d: () => pickModel("decide", v.host.typesafe?.model) } })))) }] : [];
         // [factory.release] signoff: the candidate R5 waits on, the human's sign-off (factory.release_signoff), under its rows
         const so = r.signoff?.[id], signoff: Item[] = so ? [{ id: `${host}/${id}/signoff`, left: `  ${t("factory.signoff", { sha: short(so) })}`, right: "", fg: C.accentText, keep: true,
           run: () => run(call(host, "factory.release_signoff", { project: id, sha: so }).then(reload)) }] : [];
@@ -1626,7 +1639,7 @@ function App({ client }: { client: Client }) {
             : (!waiting && !pr) || i.busy ? open : () => pop({ k: "choose", at: Date.now(), text: `${i.key}: ${i.reason ?? t(`factory.state.${i.state}`)}`, ...facts,
               hint: `${scroll}${waiting ? `q ${t("factory.requeue")} · ` : ""}${toPr ? `p ${t("factory.toPr")} · ` : ""}${acceptable(i, c) ? `a ${t("factory.accept.sha", { sha: short(i.sha!) })} · ` : ""}d ${t("factory.drop")}${open ? ` · o ${t("tui.k.open")}` : ""}`,
               opts: { ...(acceptable(i, c) && { a: accept("accept") }), ...(waiting && { q: () => run(call(host, "factory.resolve", { project: id, key: i.key, to: "queued" })) }), ...(toPr && { p: () => (notify(`${i.key}: ${t("lane.need.busy")}`), run(call(host, "factory.resolve", { project: id, key: i.key, to: "pr" }))) }), d: () => run(call(host, "factory.resolve", { project: id, key: i.key, to: "dropped" })), ...(open && { o: open }) } }) };
-        }), ...signoff];
+        }), ...signoff, ...decision];
       });
     });
     return rows.length ? rows : [{ left: Object.keys(fac).length ? t("factory.empty") : t("common.loading"), right: "", fg: C.dim }];

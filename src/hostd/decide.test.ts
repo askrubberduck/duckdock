@@ -1,9 +1,10 @@
-// decide() (decide.ts): the schema, the votes, the http backend's logprobs, and no backend handing the model a tool;
-// ask(): typed questions, systemone's one call as its recorded fixture.
+// decide() (decide.ts): the schema, the votes, and no backend handing the model a tool;
+// ask(): typed questions, typesafe's one systemone call as its recorded fixture.
 // fetch faked; no model is called.
 import { afterEach, expect, test } from "bun:test";
 import { oneShotOptions } from "../adapters/claude.ts";
-import { answerTop, ask, askerOf, backendOf, decide, httpBody, loopAsker, parse, SYSTEMONE_SYSTEM, systemoneAnswers, UNCLEAR, type Backend, type Question, fromTop } from "./decide.ts";
+import { TYPESAFE_CREDIT_USD } from "../protocol.ts";
+import { ask, askerOf, backendOf, decide, loopAsker, parse, SYSTEMONE_SYSTEM, systemoneAnswers, UNCLEAR, type Backend, type Question } from "./decide.ts";
 
 const real = globalThis.fetch;
 afterEach(() => void (globalThis.fetch = real));
@@ -31,53 +32,22 @@ test("votes: the plurality's share of runs is p; a broken or failed run is an un
   expect(await decide("Q?", ["ok", "no"], "ctx", b, 3)).toMatchObject({ answer: UNCLEAR, p: 1 });
 });
 
-test("http: one call with logprobs gives p from the answer's first token; without them, votes; the key is the host secret's", async () => {
-  const calls: any[] = [];
-  let withLogprobs = true;
-  globalThis.fetch = (async (url: string, init: RequestInit) => {
-    calls.push({ url, init, body: JSON.parse(String(init.body)) });
-    const tokens = ['{"', "answer", '": "', "no", '", "reason": "', "dupe", '"}'];
-    return Response.json({ choices: [{ message: { content: tokens.join("") }, ...(withLogprobs && { logprobs: { content: tokens.map((token, i) => ({ token, logprob: 0, top_logprobs: i === 3 ? [{ token: "no", logprob: Math.log(0.8) }, { token: " ok", logprob: Math.log(0.15) }, { token: "\"", logprob: Math.log(0.05) }] : [] })) } }) }] });
-  }) as typeof fetch;
-  const b = backendOf("http:gpt-6-luna@https://watch.example/v1/", env);
-  const d = await decide("Q?", ["ok", "no"], "ctx", b, 5);
-  expect(d.answer).toBe("no");
-  expect(d.p).toBeCloseTo(0.8, 6);
-  expect(d.calls).toBe(1);
-  expect(calls[0].url).toBe("https://watch.example/v1/chat/completions");
-  expect((calls[0].init.headers as Record<string, string>).authorization).toBe("Bearer k");
-  expect(calls[0].body).toMatchObject({ model: "gpt-6-luna", logprobs: true, top_logprobs: 5 });
-  withLogprobs = false;
-  expect(await decide("Q?", ["ok", "no"], "ctx", b, 3)).toMatchObject({ answer: "no", p: 1, calls: 3 });
-  expect(answerTop([{ token: '{"answer":"' }, { token: "ok", top_logprobs: [{ token: "ok", logprob: 0 }] }])).toEqual([{ token: "ok", logprob: 0 }]);
-  expect(answerTop([{ token: "ok" }])).toBeNull();
-  await expect(backendOf("http:m@https://x", { ...env, secret: () => undefined }).call("s", "u", [])).rejects.toThrow("no host secret FACTORY_WATCH_KEY");
-  expect(() => backendOf("gpt-4", env)).toThrow("not claude:<model>");
-});
-
-test("no backend gives the model a tool: claude one turn with tools [] and no settings, http a bare completion; codex (an agent with tools) is none", () => {
+test("no backend gives the model a tool: claude one turn with tools [] and no settings; codex (an agent with tools) is none; typesafe words nothing", () => {
   const o = oneShotOptions({ system: "s", model: "claude-haiku-5-5", exe: "/bin/claude", cwd: "/tmp", abortController: new AbortController() });
   expect(o).toMatchObject({ tools: [], maxTurns: 1, settingSources: [], persistSession: false, systemPrompt: "s" });
   expect(o.mcpServers).toBeUndefined();
   expect(o.permissionMode).toBeUndefined();
-  expect(() => backendOf("codex:gpt-6-sol", env)).toThrow("not claude:<model> or http:<model>@<baseUrl>");
-  expect(Object.keys(httpBody("m", "s", "u")).sort()).toEqual(["logprobs", "max_tokens", "messages", "model", "top_logprobs"]);
+  for (const spec of ["codex:gpt-6-sol", "gpt-4", "typesafe", "typesafe:m"]) expect(() => backendOf(spec, env)).toThrow("not claude:<model>");
 });
 
-test("malformed logprobs are no evidence: a missing or positive logprob gives no probability, never a sure answer", () => {
-  expect(fromTop([{ token: "ok" } as never], ["ok", "no"]).ok).toBe(0);
-  expect(fromTop([{ token: "ok", logprob: 3 }], ["ok", "no"]).ok).toBe(0);
-  expect(fromTop([{ token: "ok", logprob: Math.log(0.95) }], ["ok", "no"]).ok).toBeCloseTo(0.95);
-});
-
-test("systemone: one POST of the state and all questions, as the recorded fixture; its answers typed, each with p; the key FACTORY_DECIDE_KEY", async () => {
+test("typesafe: one POST of the state and all questions to the default url, as the recorded fixture; its answers typed, each with p; the key TYPESAFE_API_KEY", async () => {
   const fx = await Bun.file(new URL("./fixtures/systemone.json", import.meta.url)).json();
   const calls: any[] = [];
   globalThis.fetch = (async (url: string, init: RequestInit) => (calls.push({ url, init, body: JSON.parse(String(init.body)) }), Response.json(fx.response))) as typeof fetch;
   const qs: Question[] = [{ id: "one_task", type: "yesno", text: "Is this one task for one agent session?" },
     { id: "duplicate", type: "choice", text: "Is it the same task as one of the open ones?", options: ["none", "DD-10"] },
     { id: "size", type: "score", text: "How big is it?", options: ["an hour", "a day", "a week"] }];
-  const a = askerOf("systemone:jev-latest@https://api.typesafe.ai/v1/", { ...env, secret: (n) => (n === "FACTORY_DECIDE_KEY" ? "dk" : undefined) }, "FACTORY_DECIDE_KEY", 5);
+  const a = askerOf("typesafe", { ...env, secret: (n) => (n === "TYPESAFE_API_KEY" ? "dk" : undefined) }, 5);
   const out = await ask(fx.state, qs, a);
   expect(calls.length).toBe(1);
   expect(calls[0].url).toBe("https://api.typesafe.ai/v1/systemone");
@@ -91,10 +61,32 @@ test("systemone: one POST of the state and all questions, as the recorded fixtur
   expect((await ask("s", qs, a)).answers.map((x) => [x.answer, x.p])).toEqual([[UNCLEAR, 0], [UNCLEAR, 0], [UNCLEAR, 0]]);
   globalThis.fetch = (async () => new Response("down", { status: 503 })) as unknown as typeof fetch;
   expect((await ask("s", qs, a)).answers[0]).toMatchObject({ answer: UNCLEAR, p: 0, reason: "decide: HTTP 503" });
-  expect((await ask("s", qs, askerOf("systemone:m@https://x", { ...env, secret: () => undefined }, "FACTORY_DECIDE_KEY", 5))).answers[0]!.reason).toBe("no host secret FACTORY_DECIDE_KEY");
+  expect((await ask("s", qs, askerOf("typesafe:m", { ...env, secret: () => undefined }, 5))).answers[0]).toMatchObject({ answer: UNCLEAR, p: 0, reason: "no host secret TYPESAFE_API_KEY" });
 });
 
-test("claude and http: ask loops decide() a question at a time; a score's levels are its options by index", async () => {
+test("typesafe: the host's url and model, typesafe:<model> over the model; each call's model, tokens and dollars (its credits) to used", async () => {
+  const calls: any[] = [], used: unknown[][] = [];
+  globalThis.fetch = (async (url: string, init: RequestInit) => (calls.push({ url, body: JSON.parse(String(init.body)) }),
+    Response.json({ model: "jev-7", answers: { q: { noul: 0.9 } }, usage: { input_tokens: 1000, output_tokens: 10 } }, { headers: { "X-System-One-Credits": "12" } }))) as typeof fetch;
+  const o = { ...env, typesafe: { model: "jev-host", url: "https://jev.example/v2//" }, used: (...x: unknown[]) => void used.push(x) };
+  const q: Question[] = [{ id: "q", type: "yesno", text: "Q?" }];
+  expect((await ask("s", q, askerOf("typesafe", o, 5))).answers[0]).toMatchObject({ answer: "yes", p: 0.9 });
+  await ask("s", q, askerOf("typesafe:jev-pinned", o, 5));
+  expect(calls.map((c) => [c.url, c.body.model])).toEqual([["https://jev.example/v2/systemone", "jev-host"], ["https://jev.example/v2/systemone", "jev-pinned"]]);
+  expect(used[0]).toEqual(["jev-7", { in: 1000, out: 10 }, 12 * TYPESAFE_CREDIT_USD]);
+});
+
+test("typesafe: credits only from a finite X-System-One-Credits, charged even when the body breaks; none is unpriced", async () => {
+  const used: unknown[][] = [], q: Question[] = [{ id: "q", type: "yesno", text: "Q?" }];
+  const o = { ...env, used: (...x: unknown[]) => void used.push(x) };
+  for (const [h, body] of [["4", "{broken"], ["Infinity", "{}"], [null, "{}"]] as const) {
+    globalThis.fetch = (async () => new Response(body, { headers: h === null ? {} : { "X-System-One-Credits": h } })) as unknown as typeof fetch;
+    await ask("s", q, askerOf("typesafe:m", o, 5));
+  }
+  expect(used.map((x) => x[2])).toEqual([4 * TYPESAFE_CREDIT_USD, undefined, undefined]);
+});
+
+test("claude: ask loops decide() a question at a time; a score's levels are its options by index", async () => {
   const seen: { user: string; options: string[] }[] = [];
   const b: Backend = { model: "m", call: async (_s, user, options) => (seen.push({ user, options }), { text: `{"answer": "${options[0]}", "reason": "r"}`, usd: 0.01 }) };
   const out = await ask("STATE", [{ id: "a", type: "yesno", text: "A?" }, { id: "s", type: "score", text: "S?", options: ["low", "high"] }], loopAsker(b, 1));

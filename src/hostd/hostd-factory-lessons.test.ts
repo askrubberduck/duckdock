@@ -1,10 +1,11 @@
 // The line's lessons and its search of past tasks (factory.ts lessonFrom, credit, lessonsBlock, similarOf): a fail or
-// an escape proposes one lesson, worded by the watch's model (an http backend here, fetch faked: no real model); the
+// an escape proposes one lesson, worded by the watch's model (claude here, its oneShot faked: no real model); the
 // human approves it; the builders name the ones they used; the code counts and retires them. Scripted agents.
-import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
+import { afterEach, expect, mock, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { AGENT_METHODS, type FactoryLesson, type Session } from "../protocol.ts";
+import * as claude from "../adapters/claude.ts";
 import { openDb } from "./db.ts";
 import { CLOSE, closeness, lessonIds, wordsOf } from "./factory.ts";
 import { git } from "./git.ts";
@@ -14,21 +15,13 @@ type Line = Awaited<ReturnType<typeof line>>;
 afterEach(cleanup);
 
 const { prIs } = fakeGh();
-const WATCH = "http:gpt-6-sol@http://watch.test/v1";
+const WATCH = "claude:sonnet";
 const SECRET = "tok-s3cr3t-9931";
 const PROMPT = "ENG-1: fix the login redirect\n\n## Acceptance criteria\n- the login works\n- a test covers it";
 
-// The model's endpoint: says() is its lesson's text; each request kept.
-let says: () => string = () => "", bodies: any[] = [];
-const real = globalThis.fetch;
-beforeAll(() => {
-  globalThis.fetch = (async (url: string, init?: RequestInit) => {
-    if (!String(url).startsWith("http://watch.test/")) return real(url, init);
-    bodies.push(JSON.parse(String(init!.body)));
-    return Response.json({ choices: [{ message: { content: JSON.stringify({ text: says() }) } }], usage: { prompt_tokens: 1000, completion_tokens: 100 } });
-  }) as typeof fetch;
-});
-afterAll(() => void (globalThis.fetch = real));
+// The model: says() is its lesson's text; each call's options kept (text: what it was asked).
+let says: () => string = () => "", bodies: Parameters<typeof claude.oneShot>[0][] = [];
+mock.module("../adapters/claude.ts", () => ({ ...claude, oneShot: async (o: Parameters<typeof claude.oneShot>[0]) => (bodies.push(o), { text: JSON.stringify({ text: says() }), usd: 0.003 }) }));
 afterEach(() => void ((says = () => ""), (bodies = [])));
 
 const ids = (prompt: string) => [...prompt.matchAll(/^- (c\d+): /gm)].map((m) => m[1]!);
@@ -45,7 +38,6 @@ const first = (l: Line, text: string) => until(() => l.a.sends.find((s) => s.inc
 // Two rounds of fail through the inspector chat, the same criterion (commit: the builder commits each time it is told).
 async function failing(factory: object, prompt = PROMPT) {
   const l = await line("commit", { inspector: {}, retries: 2, ...factory });
-  await l.c.call("secret.set", { name: "FACTORY_WATCH_KEY", value: "wk-1" });
   await l.c.call("secret.set", { name: "API_TOKEN", value: SECRET });
   await l.enqueueText("ENG-1", prompt);
   const i = await until(() => (l.a.insp[0]?.sends.length ? l.a.insp[0]! : null), 10_000, "the inspector's brief");
@@ -62,8 +54,8 @@ test("1: an inspection's fail proposes one lesson, proposed and not active, from
   expect(one!.text).not.toContain(SECRET); // the model's text redacted too
   expect((await l.list()).lessons.map((x) => x.id)).toEqual([1]); // Needs you
   expect(bodies).toHaveLength(1);
-  const u: string = bodies[0].messages[1].content;
-  expect(bodies[0].tools).toBeUndefined();
+  const u = bodies[0]!.text;
+  expect(bodies[0]!.model).toBe("sonnet");
   for (const s of ["inspection failed: c1", "c1 the login works: the redirect test fails", "<data>", "diffstat: 1 file changed"]) expect(u).toContain(s);
   expect(u).not.toContain(SECRET);
   // round two fails on the same criterion: the model words it again, close: no second lesson
@@ -118,7 +110,6 @@ test("3: kept with \"lessons: L12\" in a commit helps L12 alone (never L1); esca
   expect(lessonIds("fix\n\nLessons: L1, L12\nnot lessons: L3 here\n- lessons: l7;L8 XL9 L10x\nlesson:L4")).toEqual([1, 12, 7, 8, 4]);
   says = () => "Run the login e2e suite before a router change.";
   const l = await line("held", { watch: { model: WATCH } });
-  await l.c.call("secret.set", { name: "FACTORY_WATCH_KEY", value: "wk-1" });
   seed(l, 1, "active", "Run the e2e suite.");
   seed(l, 12, "active", "Keep old routes as 301s.");
   // what the claim's own write holds (a restart after it loses nothing): the ids, already
@@ -133,8 +124,8 @@ test("3: kept with \"lessons: L12\" in a commit helps L12 alone (never L1); esca
   await merged(l, "ENG-2", "fix 2\n\nlessons: l1, L120");
   await l.c.call("factory.escape", { project: l.p.id, key: "ENG-2", reason: "broke logins" });
   await until(async () => ((await lessons(l)).length === 3 ? true : null), 10_000, "the escape's lesson");
-  expect(bodies[0].messages[1].content).toContain("What happened (escaped)");
-  expect(bodies[0].messages[1].content).toContain("escaped: broke logins");
+  expect(bodies[0]!.text).toContain("What happened (escaped)");
+  expect(bodies[0]!.text).toContain("escaped: broke logins");
   expect(await counts(l)).toEqual({ L13: "proposed +0 -0", L12: "active +1 -0", L1: "active +0 -1" }); // harmed once: kept on
   await merged(l, "ENG-3", "fix 3\n\nlessons: L1");
   await l.c.call("factory.escape", { project: l.p.id, key: "ENG-3", reason: "broke logins again" });
@@ -195,14 +186,24 @@ test("6: no agent approves a lesson (factory.lesson is the human's); with neithe
   expect([await lessons(l), bodies]).toEqual([[], []]);
 }, 30_000);
 
+test("6b: a typesafe watch words no lesson (free text is claude's): the product's claude model does", async () => {
+  says = () => "Run the login e2e suite before a router change.";
+  const l = await line("held", { watch: { model: "typesafe" }, product: { role: "pm" } });
+  await l.c.call("settings.setLocal", { project: l.p.id, patch: { roles: { pm: { agent: "claude", model: "opus-pm", brief: "You own the roadmap." } } } });
+  await merged(l, "ENG-1", "fix 1");
+  await l.c.call("factory.escape", { project: l.p.id, key: "ENG-1", reason: "broke logins" });
+  await until(async () => ((await lessons(l)).length ? true : null), 10_000, "the escape's lesson");
+  expect(bodies.map((b) => b.model)).toEqual(["opus-pm"]);
+}, 30_000);
+
 test("7: a secret on a cut's edge leaves no part of it: in the model's lesson, the task's title it is given, a similar past task's title", async () => {
   says = () => `Run the e2e suite. ${"y".repeat(475)} ${SECRET}`; // the secret from character 495: the cut at 500 halves it
   const title = `ENG-1: fix the login redirect ${"z".repeat(24)} ${SECRET}`; // from character 55: a title's cut at 60 halves it
   const l = await failing({ watch: { model: WATCH }, retries: 0, wip: 2 }, `${title}\n\n## Acceptance criteria\n- the login works`);
   const [one] = await until(async () => ((x) => (x.length ? x : null))(await lessons(l)), 10_000, "a proposed lesson");
   expect(one!.text).not.toContain("tok-");
-  expect(bodies[0].messages[1].content).toContain("ENG-1: fix the login redirect zzz");
-  expect(bodies[0].messages[1].content).not.toContain("tok-");
+  expect(bodies[0]!.text).toContain("ENG-1: fix the login redirect zzz");
+  expect(bodies[0]!.text).not.toContain("tok-");
   await l.reach("ENG-1", "waiting-human");
   await l.c.call("factory.resolve", { project: l.p.id, key: "ENG-1", to: "dropped" });
   await l.enqueue("ENG-3", "x", { title: "fix the login redirect again" });
@@ -254,7 +255,6 @@ test("10: a secret rotated while the inspector runs: its old value, in the evide
   says = () => `Never print the token ${OLD} in a test.`;
   const l = await line("commit", { inspector: {}, retries: 0, watch: { model: WATCH } });
   await l.c.call("settings.setLocal", { project: l.p.id, patch: { env: { API_TOKEN: "${secret:API_TOKEN}" } } });
-  await l.c.call("secret.set", { name: "FACTORY_WATCH_KEY", value: "wk-1" });
   await l.c.call("secret.set", { name: "API_TOKEN", value: OLD });
   await l.enqueueText("ENG-1", PROMPT);
   const i = await until(() => (l.a.insp[0]?.sends.length ? l.a.insp[0]! : null), 10_000, "the inspector's brief");
@@ -264,8 +264,8 @@ test("10: a secret rotated while the inspector runs: its old value, in the evide
   const [one] = await until(async () => ((x) => (x.length ? x : null))(await lessons(l)), 10_000, "a proposed lesson");
   expect(one!.text).toStartWith("Never print the token ");
   expect(one!.text).not.toContain(OLD);
-  expect(bodies[0].messages[1].content).toContain("the test printed ");
-  expect(bodies[0].messages[1].content).not.toContain(OLD);
+  expect(bodies[0]!.text).toContain("the test printed ");
+  expect(bodies[0]!.text).not.toContain(OLD);
   await l.reach("ENG-1", "waiting-human");
   await l.c.call("factory.resolve", { project: l.p.id, key: "ENG-1", to: "dropped" });
   const row = openDb(l.home).raw.query("SELECT why, more FROM factory_search").get() as { why: string; more: string };

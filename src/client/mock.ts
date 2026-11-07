@@ -1,5 +1,5 @@
 // In-memory Client for developing the TUI without hostd. Selected with DUCKDOCK_MOCK=1.
-import { FACTORY_DEFAULTS, FACTORY_JUDGMENTS, FACTORY_PROTECTED, FACTORY_KINDS, originKey, PLAN_AGENTS, secretNames, VERSION } from "../protocol.ts";
+import { factoryOf, FACTORY_DEFAULTS, FACTORY_JUDGMENTS, FACTORY_PROTECTED, FACTORY_KINDS, originKey, PLAN_AGENTS, secretNames, VERSION } from "../protocol.ts";
 import type { Account, AgentEvent, FactoryAdmission, FactoryDecision, FactoryItem, FactoryLesson, FactoryLog, FactoryState, FactoryVerdict, AgentKind, AgentOption, ImageMime, ImageRef, AgentUsage, BlobInfo, HostSettings, HostStatus, Method, ModelInfo, MovedChat, Params, PrCheck, Project, ProjectSettings, PullRequest, Result, Review, Session, SessionEvent, SessionStatus, SettingsSource, Trust, UsageReport, UsageRow, Workspace } from "../protocol.ts";
 import { checkHost, checkProject, effective, merge, SECRET_NAME, trustColor, trustState } from "../hostd/settings.ts";
 import { handoffText, handoffTitle } from "../hostd/handoff.ts";
@@ -367,15 +367,15 @@ export function createMockClient(): Client {
     for (const i of fItems) fLog.push({ project: "p1", key: i.key, run: 1, ts: at, from: null, to: i.state, reason: i.reason });
     const dec = (o: Partial<FactoryDecision> & Pick<FactoryDecision, "key" | "subject" | "outcome">): FactoryDecision =>
       ({ id: 0, project: "p1", run: 1, matter: "", verdict: null, reason: null, text: null, by: "product:pm", watch: null, pending: false, watchUsd: 0, ts: at, updatedAt: at, revises: null, ...o });
-    fDecisions.push(...[dec({ key: "FP-0", subject: "gate", outcome: "applied", matter: "Cache the session lookup", verdict: "kill", reason: "the same as ENG-164's recommendation, done there", watch: { point: "loop", answer: "ok", p: 0.97, reason: "all in order", model: "http:gpt-5-mini@https://api.openai.com/v1" }, watchUsd: 0.004 }),
+    fDecisions.push(...[dec({ key: "FP-0", subject: "gate", outcome: "applied", matter: "Cache the session lookup", verdict: "kill", reason: "the same as ENG-164's recommendation, done there", watch: { point: "loop", answer: "ok", p: 0.97, reason: "all in order", model: "typesafe" }, watchUsd: 0.004 }),
       dec({ key: "ENG-150", subject: "dispute", outcome: "applied", by: "human", matter: "c3: the export streams rows", verdict: "keep" }),
       dec({ key: "FP-2", subject: "gate", outcome: "confirm", pending: true, matter: "Extract the cookie parser", verdict: "go", reason: "the store needs it; small and in scope of the goal" }),
       dec({ key: "FP-3", subject: "gate", outcome: "blocked", pending: true, matter: "Cache the session lookup", verdict: "go", reason: "logins are slow", watchUsd: 0.006,
-        watch: { point: "journal", answer: "no", p: 0.96, reason: "FP-0, the same task, was killed as done in ENG-164", model: "http:gpt-5-mini@https://api.openai.com/v1" } })]
+        watch: { point: "journal", answer: "no", p: 0.96, reason: "FP-0, the same task, was killed as done in ENG-164", model: "typesafe" } })]
       .map((d, n) => ({ ...d, id: n + 1, ts: at + n * 60_000, updatedAt: at + n * 60_000 })));
     // the product's revision of its kill, rejected by the human
     fDecisions.push({ ...dec({ key: "FP-0", subject: "gate", outcome: "rejected", matter: "Cache the session lookup", verdict: "go", reason: "ENG-164 left the cache out after all", revises: 1 }), id: 5, ts: at + 30_000, updatedAt: at + 30_000 });
-    const model = "http:gpt-5-mini@https://api.openai.com/v1";
+    const model = "typesafe";
     // the line's lessons: one active with its counts, two proposed for the human, one retired by its harm
     const lesson = (id: number, state: FactoryLesson["state"], text: string, helped = 0, harmed = 0): FactoryLesson => ({ id, project: "p1", text, state, helped, harmed, source: { key: "ENG-157", run: 1 }, ts: at, updatedAt: at });
     fLessons.push(lesson(1, "active", "Run the login e2e suite before committing a router change: unit tests miss redirects.", 3, 0),
@@ -1050,7 +1050,7 @@ export function createMockClient(): Client {
       return { items: fItems.filter((i) => ids.includes(i.project)), log: fLog.filter((l) => ids.includes(l.project)), halted: [...fHalted].filter((id) => ids.includes(id)),
         paused: [...fPaused].filter((id) => ids.includes(id)), decisions: fDecisions.filter((d) => ids.includes(d.project) && d.pending),
         admission: Object.fromEntries(Object.entries(fAdmission).filter(([id]) => ids.includes(id))), lessons: fLessons.filter((l) => ids.includes(l.project) && l.state === "proposed"), ...(!fSigned && ids.includes("p1") && { signoff: { p1: fCandidate } }),
-        configured: Object.fromEntries(ids.map((id) => [id, handlers["settings.get"](host, { project: id }).effective.factory]).filter(([, f]) => f).map(([id, f]) => [id, { ...FACTORY_DEFAULTS, ...f as object }])) };
+        configured: Object.fromEntries(ids.map((id) => [id, handlers["settings.get"](host, { project: id }).effective.factory]).filter(([, f]) => f).map(([id, f]) => [id, factoryOf({ ...FACTORY_DEFAULTS, ...f as object })])) };
     },
     "factory.halt": (host, p) => (p.on ? fHalted.add(p.project) : fHalted.delete(p.project), {}),
     "factory.ready": (host, p) => {

@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { chmodSync, closeSync, constants, existsSync, fstatSync, fsyncSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, sep } from "node:path";
-import { AGENT_EXE, AGENT_HOME, AGENTS, FACTORY_KIND, FACTORY_KINDS, FACTORY_WRITE_PARTS, MAX_KIND_CRITERIA, MAX_KIND_CRITERION, MAX_KIND_INSTRUCTION, MAX_ROLE_BRIEF, TRACKER_SECRETS, VIEW_NAME, WATCH_MODEL, SYSTEMONE_MODEL, DECIDE_QUESTIONS, type AgentKind, type EffectiveSettings, type HostSettings, type Notifications, type Params, type Project, type ProjectSettings, type Result, type SettingsSource, type SettingsView, type SyncedTrackers, type Trust, type TrustMode, STYLES, type Style } from "../protocol.ts";
+import { AGENT_EXE, AGENT_HOME, AGENTS, FACTORY_KIND, FACTORY_KINDS, FACTORY_WRITE_PARTS, MAX_KIND_CRITERIA, MAX_KIND_CRITERION, MAX_KIND_INSTRUCTION, MAX_ROLE_BRIEF, TRACKER_SECRETS, VIEW_NAME, WATCH_MODEL, DECIDE_QUESTIONS, type AgentKind, type EffectiveSettings, type HostSettings, type Notifications, type Params, type Project, type ProjectSettings, type Result, type SettingsSource, type SettingsView, type SyncedTrackers, type Trust, type TrustMode, STYLES, type Style } from "../protocol.ts";
 import type { Db, ProjectRow } from "./db.ts";
 import { cleanOrigin } from "./git.ts";
 import { runFile, which } from "./proc.ts";
@@ -109,6 +109,10 @@ const accounts: Check = (v, at) => {
   }
 };
 const style: Check = (v, at) => void (!STYLES.includes(v as Style) && bad(at, STYLES.join(", ")));
+const typesafe = shape({ model: (v, at) => void ((typeof v !== "string" || !v.trim()) && bad(at, "a model name")),
+  url: (v, at) => void ((typeof v !== "string" || !/^https?:\/\/\S+$/.test(v) || !URL.canParse(v)) && bad(at, "an http(s) URL")) });
+// watch.model, decide.model: protocol.ts WATCH_MODEL.
+const decisionModel: Check = (v, at) => void ((typeof v !== "string" || !(v === "off" || WATCH_MODEL.test(v))) && bad(at, `"claude:<model>", "typesafe", "typesafe:<model>" or "off"${String(v).startsWith("codex:") ? " (not codex: codex exec is an agent with shell and file tools)" : ""}`));
 const globs: Check = (v, at) => {
   if (!Array.isArray(v)) bad(at, "a list of globs");
   (v as unknown[]).forEach((x, i) => str(x, `${at}[${i}]`));
@@ -136,12 +140,12 @@ const factory = shape({
   maxUsd: limitUsd, protected: globs,
   agent: agentKind,
   inspector: (v, at) => void (v !== false && shape({ agent: agentKind, model: str })(v, at)),
-  watch: shape({ silentMin: minutes, turnMin: minutes, repeats: count, model: (v, at) => void ((typeof v !== "string" || !WATCH_MODEL.test(v)) && bad(at, `"claude:<model>" or "http:<model>@<baseUrl>"${String(v).startsWith("codex:") ? " (not codex: codex exec is an agent with shell and file tools)" : ""}`)),
+  watch: shape({ silentMin: minutes, turnMin: minutes, repeats: count, model: decisionModel,
     pass: (v, at) => void ((typeof v !== "number" || !(v > 0.5 && v <= 1)) && bad(at, "a number over 0.5, at most 1")), blocks: turns,
     votes: (v, at) => void ((typeof v !== "number" || !Number.isInteger(v) || v < 1 || v > 15) && bad(at, "a whole number from 1 to 15")),
     admit: (v, at) => void ((typeof v !== "number" || !(v > 0.5 && v <= 1)) && bad(at, "a number over 0.5, at most 1")),
     admitN: (v, at) => void ((typeof v !== "number" || !Number.isInteger(v) || v < 1 || v > 50) && bad(at, "a whole number from 1 to 50")) }),
-  decide: shape({ model: (v, at) => void ((typeof v !== "string" || !(WATCH_MODEL.test(v) || SYSTEMONE_MODEL.test(v))) && bad(at, `"claude:<model>", "http:<model>@<baseUrl>" or "systemone:<model>@<baseUrl>"`)),
+  decide: shape({ model: decisionModel,
     pass: (v, at) => {
       if (!isObj(v)) bad(at, `a table by question (${DECIDE_QUESTIONS.join(", ")})`);
       for (const [k, x] of Object.entries(v as Obj)) keep(v as Obj, k, () => {
@@ -200,7 +204,7 @@ const roles: Check = (v, at) => {
     });
   }
 };
-const checkHostShape = shape({ agents: shape(Object.fromEntries(AGENTS.map((a) => [a, agent]))), env, branchPrefix, shell: str, accounts, plan: bool, style, factory, roles });
+const checkHostShape = shape({ agents: shape(Object.fromEntries(AGENTS.map((a) => [a, agent]))), env, branchPrefix, shell: str, accounts, plan: bool, style, factory, roles, typesafe });
 const checkProjectShape = shape({
   scripts: shape({
     setup: str,

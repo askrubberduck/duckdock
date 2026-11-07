@@ -1,12 +1,12 @@
 /** @jsxImportSource react */
-// Settings › Agents (host): one row per agent (and gh), opened in place: its sign-in (CLI login or an API key kept
+// Settings › Agents (host): one row per agent (and gh, and TypeSafe: the factory's decision model), opened in place: its sign-in (CLI login or an API key kept
 // as a hostd secret behind a ${secret:NAME} env reference), details from the CLI, plan usage, defaults, proxy and
 // paths, and the agent's own env. Everything here is the switched host's; the loadout is app-wide (models.tsx).
 import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react";
 import { ctxLevel, ctxPct, getVersion, lastLines, loadUpdates, notify, span, state, subscribe, taskAge, tokens, windowLevel as level } from "../client/store.ts";
 import type { Client, HostState } from "../client/types.ts";
 import { locale, t, usd, type MsgKey } from "../i18n/index.ts";
-import { isV1, AGENT_HOME, AGENTS, STYLES, type AgentAuth, type AgentKind, type AgentSettings, type AgentUsage, type HostSettings, type HostStatus, type Session, type SessionEvent, type ToolStatus, type UsageWindow } from "../protocol.ts";
+import { isV1, AGENT_HOME, AGENTS, TYPESAFE_KEY, TYPESAFE_MODEL, TYPESAFE_URL, STYLES, type AgentAuth, type AgentKind, type AgentSettings, type AgentUsage, type HostSettings, type HostStatus, type Session, type SessionEvent, type ToolStatus, type UsageWindow } from "../protocol.ts";
 import { detailId, detailsOf, runningOf, strip, type RunLine } from "../client/running.ts";
 import { load, peek, slotsFor } from "./models.tsx";
 import { creditsText, resetText, usageNote, windowLabel, type Slot } from "../client/models.ts";
@@ -320,11 +320,11 @@ export function defaultModel(list: ReturnType<typeof peek>, slot: Slot | undefin
   return list?.models.find((x) => x.id === id)?.name ?? id;
 }
 
-type Row = AgentKind | "gh";
-type Chip = "ok" | "missing" | "unknown" | "notInstalled" | "offline";
+type Row = AgentKind | "gh" | "typesafe";
+type Chip = "ok" | "missing" | "unknown" | "notInstalled" | "offline" | "keySet" | "noKey";
 const chipOf = (st: HostStatus | null, connected: boolean, tool: unknown, auth?: AgentAuth): Chip =>
   !st ? (connected ? "unknown" : "offline") : !tool ? "notInstalled" : auth?.auth ?? "unknown";
-const CHIP_CLASS: Record<Chip, string> = { ok: "ok", missing: "warn", unknown: "", notInstalled: "", offline: "" };
+const CHIP_CLASS: Record<Chip, string> = { ok: "ok", missing: "warn", unknown: "", notInstalled: "", offline: "", keySet: "ok", noKey: "warn" };
 const shortVersion = (v?: string | null) => v?.match(/\d+(\.\d+)+/)?.[0] ?? v ?? "";
 
 // One line per tool; a press opens it in place (one at a time).
@@ -332,8 +332,8 @@ function RowHead({ id, chip, version, model, usage, open, toggle, action }: {
   id: Row; chip: Chip; version?: string | null; model?: string; usage?: ReactNode; open?: boolean; toggle?: () => void; action?: ReactNode;
 }) {
   const inner = <>
-    {id === "gh" ? <Icon name="plug" size={18} /> : <AgentGlyph agent={id} size={18} />}
-    <span className="agent-id"><b>{id === "gh" ? "GitHub" : id}</b>{version && <span className="dim small mono">{shortVersion(version)}</span>}</span>
+    {id === "gh" || id === "typesafe" ? <Icon name="plug" size={18} /> : <AgentGlyph agent={id} size={18} />}
+    <span className="agent-id"><b>{id === "gh" ? "GitHub" : id === "typesafe" ? "TypeSafe" : id}</b>{version && <span className="dim small mono">{shortVersion(version)}</span>}</span>
     <span className={`badge ${CHIP_CLASS[chip]}`}>{t(`agents.chip.${chip}`)}</span>
     {model && <span className="dim small agent-model">{model}</span>}
     <span className="grow" />
@@ -522,8 +522,8 @@ export function AgentsPage({ client, h, agent, setAgent, login, install, openFil
   const planS = useSave(), styleS = useSave();
   useEffect(() => void (h.connected && AGENTS.forEach((a) => st?.tools[a] && load((...x) => client.call(...x), host, a))), [host, h.connected, st]);
   useEffect(() => void (h.connected && loadUpdates(client, host)), [host, h.connected]);
-  const rows: Row[] = [...AGENTS, "gh"];
-  const installed = rows.filter((x) => !st || st.tools[x]), avail = rows.filter((x) => st && !st.tools[x]);
+  const rows: Row[] = [...AGENTS, "gh", "typesafe"];
+  const installed = rows.filter((x) => x === "typesafe" || !st || st.tools[x]), avail = rows.filter((x) => x !== "typesafe" && st && !st.tools[x]);
   const toggle = (x: Row) => () => setAgent(agent === x ? null : x);
   const fileOf = (a: AgentKind) => {
     const file = st?.agents[a].configFile;
@@ -532,7 +532,8 @@ export function AgentsPage({ client, h, agent, setAgent, login, install, openFil
       <MenuButton label={t("bar.editorTip")} items={() => fileItems(file)}><Icon name="chevronDown" size={12} /></MenuButton>
     </span>;
   };
-  const row = (x: Row) => x === "gh" ? (
+  const row = (x: Row) => x === "typesafe" ? <TypeSafeRow key={x} client={client} h={h} hs={hs} setHost={setHost} open={agent === x} toggle={toggle(x)} />
+  : x === "gh" ? (
     <div key={x} className={`agent-row${agent === x ? " open" : ""}`} data-agent={x}>
       <RowHead id={x} chip={chipOf(st, h.connected, st?.tools.gh, st?.gh)} version={st?.tools.gh?.version} open={agent === x} toggle={toggle(x)} />
       {agent === x && <div className="agent-body"><GitHub h={h} st={st} recheck={recheck} login={() => login("gh")} install={install} /></div>}
@@ -565,7 +566,7 @@ export function AgentsPage({ client, h, agent, setAgent, login, install, openFil
         <details className="agents-avail" open={!AGENTS.some((a) => st?.tools[a])}>
           <summary><Chev />{t("agents.available", { n: avail.length })}</summary>
           <div className="agent-list">
-            {avail.map((x) => <div key={x} className="agent-row" data-agent={x}>
+            {avail.map((x) => x !== "typesafe" && <div key={x} className="agent-row" data-agent={x}>
               <RowHead id={x} chip="notInstalled" action={<InstallButton tool={x} host={host} install={install} />} />
             </div>)}
           </div>
@@ -604,5 +605,34 @@ function GitHub({ h, st, recheck, login, install }: { h: HostState; st: HostStat
         <span className="dim small">{t("agents.ghNote")}</span>
       </div>
     </Sec>
+  );
+}
+// TypeSafe on the host: the System One decisions API the factory's watch and decide may use (protocol.ts WATCH_MODEL), not a
+// chat agent. Its key the host secret TYPESAFE_KEY; its model and base URL HostSettings.typesafe.
+export function TypeSafeRow({ client, h, hs, setHost, open, toggle }: { client: Client; h: HostState; hs: HostSettings; setHost: (p: unknown) => Promise<unknown>; open: boolean; toggle: () => void }) {
+  const host = h.name, s = useSave(), sign = useSave();
+  const [secrets, , reloadSecrets] = useLoad(() => remember(`${host}/secrets`, client.call(host, "secret.list", {})), [host, h.connected], [host]);
+  const set = !!secrets?.some((x) => x.name === TYPESAFE_KEY);
+  const save = (value: string | null | undefined) => sign.go(async () => {
+    if (value) await client.call(host, "secret.set", { name: TYPESAFE_KEY, value });
+    if (value === null) await client.call(host, "secret.delete", { name: TYPESAFE_KEY });
+    await reloadSecrets();
+  });
+  const field = (k: "model" | "url", placeholder: string) => (
+    <AutoField label={t(`agents.typesafe.${k}`)} value={hs.typesafe?.[k] ?? ""} save={(v) => s.go(() => setHost({ typesafe: { [k]: v || null } }))} placeholder={placeholder} className="mono" name={`jev-${k}`} />
+  );
+  return (
+    <div className={`agent-row${open ? " open" : ""}`} data-agent="typesafe">
+      <RowHead id="typesafe" chip={!h.connected ? "offline" : !secrets ? "unknown" : set ? "keySet" : "noKey"} model={hs.typesafe?.model ?? TYPESAFE_MODEL} open={open} toggle={toggle} />
+      {open && <div className="agent-body">
+        <Sec id="signin" title={t("agents.signin")} head={<><span className="grow" /><Mark s={sign} /><Mark s={s} /></>}>
+          <KeyField name={TYPESAFE_KEY} envVar={TYPESAFE_KEY} secrets={secrets} used={set} save={(v) => save(v)} />
+          {field("model", TYPESAFE_MODEL)}
+          {field("url", TYPESAFE_URL)}
+          <small className="dim">{t("agents.typesafe.note")}</small>
+          <Err e={sign.err || s.err} />
+        </Sec>
+      </div>}
+    </div>
   );
 }
