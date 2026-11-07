@@ -121,44 +121,61 @@ async function mount(patch: () => string, stat: DiffStat[] = [], more: object = 
   };
 }
 
+// The main view's list is CodeView's (it renders only what is on screen, in a real DOM): what it is given is read here,
+// its items and the header each gets.
+const view = (v: Awaited<ReturnType<typeof mount>>) => v.els().find((e) => e.props.className === "diff-body")!.props;
+const heads = (v: Awaited<ReturnType<typeof mount>>) => view(v).items.map((it: { id: string }) => renderToStaticMarkup(view(v).renderCustomHeader(it))).join("\n");
+
 test("Changes: the panel's file list (status, dir, name, +/-) and every file's diff under a header in the main view; the folder tree; a header folds", async () => {
   const v = await mount(() => PATCH());
-  const list = () => v.html().split('class="all-changes"')[0]!, body = () => v.html().split('class="diff-body"')[1] ?? "";
+  const list = () => v.html().split('class="all-changes"')[0]!;
   expect(list()).toContain('<span class="dot warn" role="img" aria-label="M" title="M"></span><span class="dir"><bdi>src/app/</bdi></span><span class="fname">main.ts</span><span class="stat"><span class="add">+1</span> <span class="del">−1</span>');
   expect(list()).toContain('<span class="dot ok" role="img" aria-label="A" title="A"></span><span class="dir"></span><span class="fname">README.md</span>');
   expect(v.html()).toContain("2 files changed");
-  expect(body().match(/class="row diff-head/g)?.length).toBe(2);
-  expect(body().match(/<diffs-container/g)?.length).toBe(2); // both patches, stacked
+  expect(view(v).items.map((it: any) => [it.id, it.collapsed, it.fileDiff.hunks.length])).toEqual([["src/app/main.ts", false, 1], ["README.md", false, 1]]);
+  expect(heads(v).match(/class="row diff-head/g)?.length).toBe(2);
+  expect(heads(v)).toContain('aria-expanded="true"');
 
   await act(async () => v.els().find((e) => e.props["aria-pressed"] === false)!.props.onClick());
   await v.frame();
   expect(list()).toMatch(/class="row dir dim"[^>]*>.*src\/app<\/div>/);
   expect(list().indexOf("main.ts")).toBeLessThan(list().indexOf("README.md")); // folders first
 
-  await act(async () => v.els().filter((e) => typeof e.props.className === "string" && e.props.className.startsWith("row diff-head"))[0]!.props.onClick());
+  const before = view(v).items[0].version;
+  await act(async () => (view(v).renderCustomHeader(view(v).items[0]) as ReactElement<any>).props.onClick());
   await v.frame();
-  expect(body().match(/<diffs-container/g)?.length).toBe(1);
+  expect(view(v).items.map((it: any) => it.collapsed)).toEqual([true, false]);
+  expect(view(v).items[0].version).toBeGreaterThan(before); // CodeView takes an item again only when its version moves
+  expect(heads(v)).toContain("row diff-head sel");
   v.done();
 });
 
-// Hundreds of files: a patch is parsed and highlighted only once it nears the screen, not all on open (an
-// IntersectionObserver that has seen nothing yet: no diff at all, a block in each place). A file hostd cut (too
-// large to send) says so, open.
-test("Changes: patches wait to be on screen; a file hostd cut says it is too large", async () => {
-  const had = globalThis.IntersectionObserver;
-  globalThis.IntersectionObserver = class { observe() {} disconnect() {} } as never;
-  try {
-    const big = "diff --git a/package-lock.json b/package-lock.json\nindex 1..2 100644\n--- a/package-lock.json\n+++ b/package-lock.json\n";
-    const v = await mount(() => PATCH() + big, [{ path: "src/app/main.ts", added: 1, removed: 1 }, { path: "README.md", added: 1, removed: 0 }, { path: "package-lock.json", added: 30000, removed: 30000, cut: true }]);
-    const body = v.html().split('class="diff-body"')[1] ?? "";
-    expect(body.match(/class="row diff-head/g)?.length).toBe(3);
-    expect(body).not.toContain("<diffs-container");
-    expect(body.match(/<div style="height:\d+px"><\/div>/g)?.length).toBe(2);
-    expect(body).toContain("too large to show here");
-    v.done();
-  } finally {
-    globalThis.IntersectionObserver = had;
-  }
+// A file hostd cut (too large to send) says so in its header and has nothing to unfold; a big one starts folded.
+test("Changes: a file hostd cut says it is too large; a big file starts folded", async () => {
+  const cut = "diff --git a/package-lock.json b/package-lock.json\nindex 1..2 100644\n--- a/package-lock.json\n+++ b/package-lock.json\n";
+  const big = "diff --git a/gen.ts b/gen.ts\n--- a/gen.ts\n+++ b/gen.ts\n@@ -1 +1 @@\n-a\n+b\n";
+  const v = await mount(() => PATCH() + cut + big, [{ path: "src/app/main.ts", added: 1, removed: 1 }, { path: "README.md", added: 1, removed: 0 },
+    { path: "package-lock.json", added: 30000, removed: 30000, cut: true }, { path: "gen.ts", added: 2000, removed: 0 }]);
+  const it = (id: string) => view(v).items.find((x: any) => x.id === id);
+  expect(it("package-lock.json")).toMatchObject({ collapsed: true, fileDiff: { hunks: [] } });
+  expect(it("gen.ts").collapsed).toBe(true);
+  expect(it("README.md").collapsed).toBe(false);
+  expect(heads(v)).toContain("too large to show here");
+  v.done();
+});
+
+// A file picked is scrolled to: at once the first time (the view just opened), with CodeView's spring after.
+test("Changes: a file picked is scrolled to", async () => {
+  const v = await mount(() => PATCH());
+  const to: unknown[] = [];
+  view(v).ref.current = { scrollTo: (x: unknown) => to.push(x) };
+  await act(async () => v.c().show("README.md"));
+  await v.frame();
+  await act(async () => v.c().show("src/app/main.ts"));
+  await v.frame();
+  expect(to).toEqual([{ type: "item", id: "README.md", align: "start", behavior: "instant" }, { type: "item", id: "src/app/main.ts", align: "start", behavior: "smooth-auto" }]);
+  expect(heads(v)).toContain("row diff-head sel lit");
+  v.done();
 });
 
 const sel = (html: string) => /class="row sel"[^>]*>.*?<span class="fname">([^<]+)/.exec(html)?.[1];

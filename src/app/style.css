@@ -465,16 +465,24 @@ button.link.omitted { display: block; align-self: flex-start; color: var(--accen
 .diff-files .row { min-height: var(--h-sm); gap: var(--sp-1); border-radius: var(--r-sm); }
 .all-changes { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .all-changes > .changes-tools { padding: var(--sp-1-5) var(--sp-4); border-bottom: 1px solid var(--border); }
-.diff-body { flex: 1; overflow: auto; --diffs-font-size: var(--text-code); }
+/* CodeView's scroll root (diff.tsx) */
+.diff-body { flex: 1; min-height: 0; overflow: auto; --diffs-font-size: var(--text-code); }
 :is(.changes, .all-changes) .dot { width: 6px; height: 6px; }
 :is(.changes, .all-changes) .fname { flex: none; max-width: 70%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* rtl: a long dir loses its start, the part far from the file */
 :is(.changes, .all-changes) .row .dir { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; color: var(--fg-muted); }
 :is(.changes, .all-changes) .stat { flex: none; margin-left: auto; font: var(--text-2xs)/1 var(--font-mono); }
 .diff-files .row.dir { min-height: var(--h-sm); }
-.diff-files .row.dir .icon, .diff-head > .icon { color: var(--fg-muted); }
-.diff-head { position: sticky; top: 0; z-index: var(--z-sticky); min-height: var(--h-xs); padding: 0 var(--sp-2) 0 var(--sp-4); background: var(--surface-1); border-bottom: 1px solid var(--border); border-radius: 0; cursor: pointer; font-size: var(--text-xs); }
-.diff-head.sel, .diff-head:hover { background: var(--selected); }
+.diff-files .row.dir .icon { color: var(--fg-muted); }
+/* CodeView keeps it sticky; its height is diff.tsx HEAD. Opaque in every state: the code scrolls under it. */
+.diff-head { box-sizing: border-box; height: var(--h-sm); min-height: 0; padding: 0 var(--sp-2) 0 var(--sp-3); background: var(--surface-1); border-bottom: 1px solid var(--border); border-radius: 0; cursor: pointer; font-size: var(--text-xs); transition: background var(--dur) var(--ease), box-shadow var(--dur) var(--ease); }
+.diff-head:hover { background: linear-gradient(var(--hover), var(--hover)), var(--surface-1); }
+.diff-head.sel { background: linear-gradient(var(--selected), var(--selected)), var(--surface-1); box-shadow: inset 2px 0 0 var(--accent); }
+.diff-head:focus-visible { outline-offset: -2px; }
+.diff-head .note { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* the file just scrolled to */
+.diff-head.lit { animation: head-lit 1.6s ease-out; }
+@keyframes head-lit { from, 30% { box-shadow: inset 2px 0 0 var(--accent), inset 0 0 0 1px var(--accent); } }
 .diff-head .revert { min-height: 0; padding: 0 var(--sp-0-5); }
 .comment-box { display: flex; flex-direction: column; gap: var(--sp-1-5); margin: var(--sp-1-5) var(--sp-2); padding: var(--sp-2); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface-1); font: var(--text-xs)/var(--lh-xs) var(--font-sans); white-space: normal; }
 .comment-box textarea { width: 100%; resize: vertical; font: inherit; }

@@ -84,7 +84,9 @@ function onScriptExit(u: Parameters<typeof scriptDone>[0] & { host: string; work
   invoke("notify", { title: `${w ? wsLabel(w) : u.workspace} · ${u.host}`, body });
 }
 
-const ChangesView = lazy(() => import("./diff.tsx")); // @pierre/diffs + shiki: their own chunk
+// @pierre/diffs + shiki: their own chunk, fetched once a workspace's changes are shown so the first open does not wait on it
+const loadDiff = () => import("./diff.tsx");
+const ChangesView = lazy(loadDiff);
 const EDITORS: Record<Prefs["editor"], () => string> = { code: () => "VS Code", zed: () => "Zed", custom: () => t("settings.app.customCommand") };
 const scriptTitle = (s: ScriptState) => s.title ?? s.name;
 
@@ -478,6 +480,7 @@ function App({ client }: { client: Client }) {
   const changes = useChanges({ client, at: wsRow && { host: wsRow.host.name, ws: wsRow.ws.id }, on: shownWs, branch: liveBranch,
     chat: cur && { id: cur.session.id, k: cur.key }, tick: tick + seen, bases: diffBases(thePr, thePrStack), confirm, canRevert: wsRow?.ws.mode === "worktree", pr: thePr });
   useEffect(() => void (!wsRow && view === "changes" && setView("chat")), [!!wsRow, view]);
+  useEffect(() => void (shownWs && loadDiff()), [shownWs]);
   // All changes in the main area (a file: scrolled to), and the panel's Changes beside it.
   const showChanges = (path?: string) => (path && changes.show(path), showPanel("changes"), setAllOpen(true), setView("changes"));
   // A line comment: into the chat's draft (a new chat's when composing), after what is typed there.

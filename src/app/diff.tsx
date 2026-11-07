@@ -3,24 +3,46 @@
 // every file's diff under a sticky header that folds it; the file picked (the panel's list) is scrolled to. A gutter "+"
 // (or a drag over it, or line numbers picked then "+") opens a comment box under the lines; its text goes to the chat's
 // draft (main.tsx, under this view).
-import { parsePatchFiles } from "@pierre/diffs";
-import { FileDiff } from "@pierre/diffs/react";
-import { memo, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+// @pierre/diffs' CodeView owns the list: it sizes every file from its line counts before rendering any, renders only
+// what is on screen, keeps the headers sticky and scrolls to a file with its own spring (and keeps it there while
+// files above it are measured).
+import { parsePatchFiles, type FileDiffMetadata } from "@pierre/diffs";
+import { CodeView, type CodeViewDiffItem, type CodeViewHandle, WorkerPoolContextProvider } from "@pierre/diffs/react";
+// shiki in workers: a file coming on screen is highlighted off the main thread, so a scroll does not stall on it (the
+// pool falls back to the main thread if its workers fail to start)
+// @ts-expect-error: a file import is its URL (bun), not the module the package types
+import worker from "@pierre/diffs/worker/worker-portable.js" with { type: "file" };
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { ChangedFile } from "../client/changes.ts";
 import { t, tn } from "../i18n/index.ts";
 import { BaseChip, type Changes, FileName, type LineRange, rangeLabel } from "./changes.tsx";
 import { MOD } from "./keys.ts";
 import { usePhone } from "./phone.tsx";
 import { prefs, setPrefs } from "./settings.tsx";
-import { Icon } from "./ui/icons.tsx";
+import { Chev } from "./ui/icons.tsx";
 import { type MenuItems, Seg } from "./ui/menu.tsx";
 import { Empty, IconButton } from "./ui/ui.tsx";
 
 // ponytail: a file this big starts folded, so one generated file does not stall the view; unfold renders it (one
 // hostd cut, DiffStat.cut, has only its note to show and starts open).
 const BIG = 1500;
+// The header's height (style.css .diff-head): CodeView lays every file out from it before one is on screen.
+const HEAD = 24;
 type Box = { path: string; range: LineRange };
 interface Acts { open: (b: Box) => void; close: () => void; submit: (b: Box, text: string) => void }
+const CHANGE = { A: "new", D: "deleted", M: "change", R: "rename-pure" } as const;
+const THEME = { dark: "pierre-dark", light: "pierre-light" } as const;
+const POOL = { workerFactory: () => new Worker(worker as string), poolSize: 2 };
+const reduced = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// A file's diff as CodeView takes it; one with no hunks (binary, a pure rename, cut) an empty one, its note in the header.
+function toDiff(f: ChangedFile): FileDiffMetadata {
+  const d = f.hunks ? parsePatchFiles(f.patch)[0]?.files[0] : undefined;
+  return d ?? { name: f.path, prevName: f.prev, type: CHANGE[f.status], hunks: [], splitLineCount: 0, unifiedLineCount: 0, isPartial: true,
+    deletionLines: [], additionLines: [], deletionCharacterCount: 0, additionCharacterCount: 0 };
+}
+const note = (f: ChangedFile) =>
+  f.hunks ? "" : `${f.prev ? `${t("diff.renamedFrom", { name: f.prev })}: ` : ""}${f.cut ? t("diff.tooLarge") : f.status === "R" ? t("diff.noContent") : t("diff.binary")}`;
 
 // comment: a comment's text for the file's lines, appended to the chat's draft.
 export default function ChangesView({ c, menu, comment }: {
@@ -28,14 +50,54 @@ export default function ChangesView({ c, menu, comment }: {
 }) {
   const [folded, setFolded] = useState<Map<string, boolean>>(new Map()); // by path; unset: BIG files only
   const [box, setBox] = useState<Box | null>(null);
-  const heads = useRef(new Map<string, HTMLElement>());
+  const [lit, setLit] = useState<string | null>(null); // the header just scrolled to: it flashes
+  const view = useRef<CodeViewHandle<undefined, undefined>>(null);
+  const jumped = useRef(false); // the first jump is instant: the view just opened
   const phone = usePhone(), style = phone ? "unified" : prefs().diffStyle ?? "unified"; // a phone has no room for two sides
   const acts = useRef<Acts>(null!);
   acts.current = { open: setBox, close: () => setBox(null), submit: (b, text) => (comment(b.path, b.range, text), setBox(null)) };
   const { files, order } = c;
-  const isOpen = (f: ChangedFile) => !(folded.get(f.path) ?? (!f.cut && f.added + f.removed > BIG));
-  const fold = (f: ChangedFile) => setFolded((m) => new Map(m).set(f.path, isOpen(f)));
-  useEffect(() => void (c.sel && heads.current.get(c.sel)?.scrollIntoView({ block: "start" })), [c.seek, !!c.res]); // and once the diff first comes
+  const byPath = useMemo(() => new Map(files.map((f) => [f.path, f])), [files]);
+  const diffs = useMemo(() => new Map(files.map((f) => [f.path, toDiff(f)])), [files]);
+  const isOpen = (f: ChangedFile) => !!f.hunks && !(folded.get(f.path) ?? (!f.cut && f.added + f.removed > BIG));
+  // A header click picks its file and folds or unfolds it. A file folded while its header is stuck (scrolled inside it)
+  // keeps its header where it is, not the next file's code.
+  const toggle = (f: ChangedFile, el?: Element) => {
+    c.show(f.path, false);
+    if (!f.hunks) return;
+    const item = el?.closest("diffs-container"), root = el?.closest(".diff-body");
+    if (isOpen(f) && item && root && item.getBoundingClientRect().top < root.getBoundingClientRect().top)
+      view.current?.scrollTo({ type: "item", id: f.path, align: "start", behavior: "instant" });
+    setFolded((m) => new Map(m).set(f.path, isOpen(f)));
+  };
+  // CodeView takes an item again only when its version moves: a new diff, a fold, the comment box.
+  const vers = useRef(new Map<string, { k: unknown[]; v: number }>());
+  const ver = (id: string, k: unknown[]) => {
+    const o = vers.current.get(id);
+    if (o && o.k.every((x, i) => x === k[i])) return o.v;
+    const v = (o?.v ?? 0) + 1;
+    return vers.current.set(id, { k, v }), v;
+  };
+  const items = order.map((i): CodeViewDiffItem<undefined> => {
+    const f = files[i]!, fileDiff = diffs.get(f.path)!, collapsed = !isOpen(f), b = box?.path === f.path ? box.range : null;
+    const annotations = b ? [{ side: b.endSide ?? b.side ?? "additions", lineNumber: b.endSide ? b.end : Math.max(b.start, b.end) } as const] : [];
+    return { id: f.path, type: "diff", fileDiff, collapsed, annotations, version: ver(f.path, [fileDiff, collapsed, b]) };
+  });
+  const options = useMemo(() => ({
+    theme: THEME, themeType: prefs().theme, diffStyle: style, stickyHeaders: true,
+    itemMetrics: { diffHeaderHeight: HEAD }, enableGutterUtility: true, enableLineSelection: true,
+    onGutterUtilityClick: (range: LineRange, ctx: { item: { id: string } }) => acts.current.open({ path: ctx.item.id, range }),
+  }) as const, [prefs().theme, style]);
+  // The file picked, once it is listed (and again on every pick of it).
+  const ready = items.length > 0;
+  useEffect(() => {
+    if (!c.sel || !ready || !byPath.has(c.sel)) return;
+    view.current?.scrollTo({ type: "item", id: c.sel, align: "start", behavior: jumped.current && !reduced() ? "smooth-auto" : "instant" });
+    jumped.current = true;
+    setLit(c.sel);
+    const t = setTimeout(() => setLit(null), 1600);
+    return () => clearTimeout(t);
+  }, [c.seek, ready]);
   return (
     <div className="all-changes">
       <div className="changes-tools">
@@ -46,25 +108,26 @@ export default function ChangesView({ c, menu, comment }: {
           options={[{ value: "unified", label: t("diff.unified") }, { value: "split", label: t("diff.split") }]} />}
       </div>
       {c.res === null ? <Empty>{t("common.loading")}</Empty> : !files.length && <Empty>{t("diff.noChanges")}</Empty>}
-      <div className="diff-body">
-        {order.map((i) => {
-          const f = files[i]!, open = isOpen(f), items = () => menu.items(f);
+      <WorkerPoolContextProvider poolOptions={POOL} highlighterOptions={{ theme: THEME }}>
+      <CodeView ref={view} className="diff-body" items={items} options={options}
+        renderCustomHeader={(it) => {
+          const f = byPath.get(it.id);
+          if (!f) return null;
+          const open = isOpen(f), items = () => menu.items(f), why = note(f);
           return (
-            <div key={f.path} className="diff-file">
-              <div className={`row diff-head${f.path === c.sel ? " sel" : ""}`} ref={(el) => void (el ? heads.current.set(f.path, el) : heads.current.delete(f.path))}
-                title={f.prev ? `${f.prev} → ${f.path}` : f.path} onClick={() => (c.show(f.path, false), fold(f))}>
-                <Icon name={open ? "chevronDown" : "chevronRight"} size={12} />
-                <FileName f={f} dir />
-                {c.revertable(f) && <IconButton icon="undo" className="revert" label={t("diff.revertTip")} onClick={(e) => (e.stopPropagation(), c.revert(f))} />}
-                {menu.dots(items)}
-              </div>
-              {open && (f.hunks
-                ? <Patch key={`${c.pick}-${f.patch}`} path={f.path} patch={f.patch} theme={prefs().theme} diffStyle={style} box={box?.path === f.path ? box.range : null} acts={acts} />
-                : <Empty>{f.prev ? `${t("diff.renamedFrom", { name: f.prev })}: ` : ""}{f.cut ? t("diff.tooLarge") : f.status === "R" ? t("diff.noContent") : t("diff.binary")}</Empty>)}
+            <div className={`row diff-head${f.path === c.sel ? " sel" : ""}${f.path === lit ? " lit" : ""}`} role="button" tabIndex={0} aria-expanded={f.hunks ? open : undefined}
+              title={f.prev ? `${f.prev} → ${f.path}` : f.path} onClick={(e) => toggle(f, e?.currentTarget)}
+              onKeyDown={(e) => e.target === e.currentTarget && (e.key === "Enter" || e.key === " ") && (e.preventDefault(), toggle(f, e.currentTarget))}>
+              <Chev />
+              <FileName f={f} dir />
+              {why && <span className="note dim small">{why}</span>}
+              {c.revertable(f) && <IconButton icon="undo" className="revert" label={t("diff.revertTip")} onClick={(e) => (e.stopPropagation(), c.revert(f))} />}
+              {menu.dots(items)}
             </div>
           );
-        })}
-      </div>
+        }}
+        renderAnnotation={(_a, _d, it) => box?.path === it.id && <CommentBox path={box.path} range={box.range} acts={acts} />} />
+      </WorkerPoolContextProvider>
     </div>
   );
 }
@@ -91,28 +154,3 @@ function CommentBox({ path, range, acts }: { path: string; range: LineRange; act
     </div>
   );
 }
-
-// One file's patch, parsed and highlighted once it nears the screen: of hundreds of files only the few seen cost
-// anything (all at once: seconds of long tasks). Until then a block of about its height. Its header is the row above.
-// theme: a prop, so a theme switch gets past memo (FileDiff takes a new themeType, otherwise kept at the first one).
-// acts: a ref, so the memo holds across the view's renders. box: the comment box's lines here, under its last line.
-const Patch = memo(({ path, patch, theme, diffStyle, box, acts }: {
-  path: string; patch: string; theme: "system" | "light" | "dark"; diffStyle: "unified" | "split"; box: LineRange | null; acts: RefObject<Acts>;
-}) => {
-  const el = useRef<HTMLDivElement>(null);
-  const [seen, setSeen] = useState(typeof IntersectionObserver === "undefined");
-  useEffect(() => {
-    if (seen || !el.current) return;
-    const o = new IntersectionObserver((es) => es.some((e) => e.isIntersecting) && (o.disconnect(), setSeen(true)), { rootMargin: "400px" });
-    o.observe(el.current);
-    return () => o.disconnect();
-  }, [seen]);
-  const fd = useMemo(() => (seen ? parsePatchFiles(patch)[0]?.files[0] : undefined), [patch, seen]);
-  const options = useMemo(() => ({
-    theme: { dark: "pierre-dark", light: "pierre-light" }, themeType: theme, diffStyle, disableFileHeader: true,
-    enableGutterUtility: true, enableLineSelection: true, onGutterUtilityClick: (range: LineRange) => acts.current.open({ path, range }),
-  }), [theme, diffStyle, path]);
-  const notes = useMemo(() => (box ? [{ side: box.endSide ?? box.side ?? "additions", lineNumber: box.endSide ? box.end : Math.max(box.start, box.end) } as const] : []), [box]);
-  if (!seen) return <div ref={el} style={{ height: `${patch.split("\n").length * 20}px` }} />;
-  return fd ? <FileDiff fileDiff={fd} options={options} lineAnnotations={notes} renderAnnotation={() => box && <CommentBox path={path} range={box} acts={acts} />} /> : null;
-});
