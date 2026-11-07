@@ -36,7 +36,8 @@ const askOptions = typed((e) => z.array(z.object({ label: z.string(e).describe("
 const image = z.object({ mime: rule<ImageMime>(`one of ${IMAGE_MIMES.join(", ")}`, (v) => IMAGE_MIMES.includes(v as ImageMime)), data: rule<string>("base64", isStr) });
 export type ImageInput = z.infer<typeof image>;
 const images = z.array(image, { error: "an array" });
-const blob = z.object({ token: str, size: num, sha256: str });
+const blob = z.object({ token: str, size: num, sha256: str }); // sha256: hex
+export type BlobInfo = z.infer<typeof blob>;
 const moved = z.object({ host: str, workspace: str });
 // What workspace.export tells workspace.import besides the bundle. headSha: the branch tip (the checkpoint's
 // parent); checkpoint/tree: the saved state. origin: credentials stripped. secretNames: the ${secret:NAME}s the

@@ -3,6 +3,7 @@
 // offered (it holds the tokens). Tokens of trackers never pass through here in relay mode, and never leave in sync mode.
 import { randomBytes, randomUUID } from "node:crypto";
 import { TRACKER_OPS, TRACKER_WRITES, type AdapterStart, type Params, type Session, type TicketBefore, type TicketDraft, type TodoItem, type TrackerArgs } from "../protocol.ts";
+import { trackerArgs } from "../params-schema.ts";
 import { createTickets, keyOf, runOp, type TicketList, type TicketView } from "../tickets.ts";
 import { self } from "./bridge.ts";
 import type { TodoNotes } from "./db.ts";
@@ -154,8 +155,9 @@ export function createTrackers<S>(o: {
     // question. null: no tracker, no key, or the read failed (the question shows the edit alone). busy: another question
     // on that ticket is open in this chat, so this one is refused unasked.
     async before(session: string, input: unknown, ask: string): Promise<TicketBefore | "busy" | null> {
-      const s = o.session(session), a = (input && typeof input === "object" ? input : {}) as TrackerArgs;
-      const key = s && (typeof a.key === "string" ? a.key.toUpperCase() : keyOf(s.workspace.branch));
+      // As mcp.ts takes it: a null argument is unset. Input it refuses reads as none.
+      const a = trackerArgs.safeParse(Object.fromEntries(Object.entries(input ?? {}).filter(([, v]) => v !== null))).data ?? {};
+      const s = o.session(session), key = s && (a.key?.toUpperCase() ?? keyOf(s.workspace.branch));
       const origin = s && o.origin(s.workspace.projectId);
       if (!s || !key || (!synced() && !offering.size)) return null;
       const k = seenKey(session, key);

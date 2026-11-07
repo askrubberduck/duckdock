@@ -7,7 +7,7 @@ import { changed, getVersion, notify, subscribe } from "../client/store.ts";
 import type { Client } from "../client/types.ts";
 import { optionName, t } from "../i18n/index.ts";
 import { AGENTS, type AgentKind, type AgentOption, type HostStatus, type ModelInfo, type Result } from "../protocol.ts";
-import { MAX_SLOTS, modelLabel, same, validLoadout, windowLabel, type Slot } from "../client/models.ts";
+import { MAX_SLOTS, modelLabel, same, windowLabel, type Slot } from "../client/models.ts";
 import type { BrowserProfile, Lab, Links, OpenLinks } from "../client/prefs.ts";
 import { ALT, kbd, MAC } from "./keys.ts";
 import { msg, prefs, setPrefs } from "./settings.tsx";
@@ -75,6 +75,11 @@ const flag = (set?: true) => {
     return set ? localStorage.setItem(MIGRATED, "1") : localStorage.getItem(MIGRATED) === "1";
   } catch {}
 };
+// The browser's own localStorage, read here alone: a guard, not the zod schema (src/client-schema.ts) the app cannot bundle.
+const isSlot = (s: any): s is Slot =>
+  !!s && AGENTS.includes(s.agent) && typeof s.model === "string" && !!s.model &&
+  (s.effort === undefined || typeof s.effort === "string") && (s.fast === undefined || typeof s.fast === "boolean");
+const validLoadout = (l: unknown): l is Slot[] => Array.isArray(l) && l.length <= MAX_SLOTS && l.every(isSlot);
 // Once: a valid loadout this browser kept before the file existed seeds it; either way it leaves localStorage.
 export function syncLoadout(client: Pick<Client, "on"> & { setLoadout(l: Slot[], ifAbsent?: boolean): Promise<unknown>; setLinks?(v: Links): Promise<unknown> }) {
   save = (l, ifAbsent) => void client.setLoadout(l, ifAbsent).catch((e) => notify(t("loadout.notSaved", { err: String(e?.message ?? e) })));

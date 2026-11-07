@@ -11,7 +11,8 @@ import { INSTALLABLE, installCmd, updateCmd } from "../client/install.ts";
 import { addAlias, readHosts, removeAlias, restoreBlock, validAlias } from "../client/hosts.ts";
 import { createMockClient, mockSsh, mockTickets } from "../client/mock.ts";
 import { moveWorkspace } from "../client/move.ts";
-import { normalize, validLoadout } from "../client/models.ts";
+import { normalize } from "../client/models.ts";
+import { loadout } from "../client-schema.ts";
 import { BROWSER_IDS, BROWSER_PROFILES, LABS, OPEN_LINKS, PREFS, readHostBrowser, readLabs, readLoadout, readOpenLinks, readTrackers, TRACKERS, watchLoadout, writeLinks, writeLoadout, writeTrackers } from "../client/prefs.ts";
 import { exitOf } from "../hostd/proc.ts";
 import { type Method, VERSION } from "../protocol.ts";
@@ -255,7 +256,7 @@ export async function main() {
         known(m.host);
         return openEditor(m.host, m.dir, m.file, m.editor, m.template);
       case "loadout.set":
-        if (!validLoadout(m.loadout)) throw new Error("invalid loadout");
+        if (!loadout.safeParse(m.loadout).success) throw new Error("invalid loadout");
         if (m.ifAbsent && readLoadout() !== undefined) {
           sendLoadout(true); // someone seeded first: the UI takes theirs
           return { written: false };

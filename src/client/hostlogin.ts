@@ -8,6 +8,8 @@ import type { Subprocess } from "bun";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import type { z } from "zod";
+import { browserPrefs } from "../client-schema.ts";
 import { exitOf } from "../hostd/proc.ts";
 import { t } from "../i18n/index.ts";
 import { terminalArgv } from "./conn.ts";
@@ -122,11 +124,11 @@ export function browserProfile(b?: HostBrowser, host = "") {
     : join(process.env.HOME || homedir(), ".duckdock", "browser", b.id, b.profile === "shared" ? "shared" : `h-${encodeURIComponent(host)}`);
   mkdirSync(join(dir, "Default"), { recursive: true, mode: 0o700 });
   const f = join(dir, "Default", "Preferences");
-  let p: any = {};
+  let p: z.output<typeof browserPrefs> = { net: {} };
   try {
-    p = JSON.parse(readFileSync(f, "utf8"));
+    p = browserPrefs.parse(JSON.parse(readFileSync(f, "utf8"))); // zod's own: its output has net caught
   } catch {}
-  writeFileSync(f, JSON.stringify({ ...p, net: { ...p?.net, network_prediction_options: 2 } }));
+  writeFileSync(f, JSON.stringify({ ...p, net: { ...p.net, network_prediction_options: 2 } }));
   return dir;
 }
 export const browserArgv = (exe: string, profile: string, port: number, url: string) => [exe, `--user-data-dir=${profile}`,
