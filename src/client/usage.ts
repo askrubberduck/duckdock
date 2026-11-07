@@ -3,7 +3,7 @@ import type { Client } from "./types.ts";
 
 export type HostRow = UsageRow & { host: string };
 export interface Merged { rows: HostRow[]; accounts: Account[]; offline: string[]; outdated: string[]; missing: number; scanning: string[] }
-type By = "project" | "account" | "model";
+export type By = "project" | "account" | "model" | "provider";
 
 export const accountKey = (agent: UsageAgent, id: string) => `${agent}:${id}`;
 // The user's name for the account, else its login; the plan (label) is no name: two Max logins are two accounts.
@@ -57,8 +57,8 @@ export function totals(rows: UsageRow[]) {
 export function pivot(rows: HostRow[], by: By, accounts: Account[] = []): { key: string; name: string; rows: HostRow[] }[] {
   const g = new Map<string, { key: string; name: string; rows: HostRow[] }>();
   for (const r of rows) {
-    const key = by === "project" ? r.project.name : by === "account" ? accountKey(r.agent, r.account) : r.model;
-    const name = by === "account" ? accountName(accounts.find((x) => x.id === r.account && x.agent === r.agent), r.account) : key;
+    const key = by === "project" ? r.project.name : by === "account" ? accountKey(r.agent, r.account) : by === "provider" ? r.agent : r.model;
+    const name = by === "account" ? `${r.agent} · ${accountName(accounts.find((x) => x.id === r.account && x.agent === r.agent), r.account)}` : key;
     const e = g.get(key) ?? g.set(key, { key, name, rows: [] }).get(key)!;
     e.rows.push(r);
   }

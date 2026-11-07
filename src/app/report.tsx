@@ -2,7 +2,7 @@
 // The usage report (cmd.report): sessions, messages, tokens and cost of every connected host, per period, project,
 // account and model; filters, a stacked bar chart and a sortable table. Account names are saved in host settings.
 import { useEffect, useState } from "react";
-import { accountKey, accountName, cost, fetchReport, n as short, pivot, totals, type HostRow, type Merged } from "../client/usage.ts";
+import { accountKey, accountName, cost, fetchReport, n as short, pivot, totals, type By, type HostRow, type Merged } from "../client/usage.ts";
 import { periodOf } from "../hostd/usage.ts";
 import type { AgentKind, AgentUsage, UsageState } from "../protocol.ts";
 import { t, tn } from "../i18n/index.ts";
@@ -14,7 +14,6 @@ import { Empty, IconButton } from "./ui/ui.tsx";
 import type { Client } from "./modals.tsx";
 import { msg } from "./settings.tsx";
 
-type Stack = "project" | "account" | "model";
 type Metric = "cost" | "tokens" | "messages";
 
 // Every period from..to (to exclusive), empty ones included. Steps 12 h so a DST day never skips a date.
@@ -25,10 +24,10 @@ export function periods(from: number, to: number, by: "day" | "week", tz: string
 }
 
 const tokensOf = (r: HostRow) => r.tokens.in + r.tokens.out + r.tokens.cacheRead + r.tokens.cacheWrite;
-const keyOf = (r: HostRow, by: Stack) => (by === "project" ? r.project.name : by === "model" ? r.model : accountKey(r.agent, r.account));
+const keyOf = (r: HostRow, by: By) => (by === "project" ? r.project.name : by === "model" ? r.model : by === "provider" ? r.agent : accountKey(r.agent, r.account));
 
 // One bar per period that has rows, its parts largest first; an unpriced row adds its priced part to a cost bar.
-export function series(rows: HostRow[], by: Stack, metric: Metric) {
+export function series(rows: HostRow[], by: By, metric: Metric) {
   const m = new Map<string, Map<string, number>>();
   for (const r of rows) {
     const p = m.get(r.period) ?? m.set(r.period, new Map()).get(r.period)!;
@@ -67,9 +66,9 @@ export function Report({ client, close }: { client: Client; close: () => void })
   const [custom, setCustom] = useState({ from: ymd(days(today, -29)), to: ymd(today) });
   const [by, setBy] = useState<"day" | "week">("day");
   const [f, setF] = useState({ project: "", account: "", host: "", state: "" });
-  const [stack, setStack] = useState<Stack>("project");
+  const [stack, setStack] = useState<By>("project");
   const [metric, setMetric] = useState<Metric>("cost");
-  const [group, setGroup] = useState<"project" | "account" | "model">("project");
+  const [group, setGroup] = useState<By>("project");
   const [sort, setSort] = useState<{ c: Col; desc: boolean }>({ c: "cost", desc: true });
   const [m, setM] = useState<Merged | null>(null);
   const [err, setErr] = useState("");
@@ -110,7 +109,7 @@ export function Report({ client, close }: { client: Client; close: () => void })
   for (const s of ser) for (const p of s.parts) rank.set(p.key, (rank.get(p.key) ?? 0) + p.value);
   const top = [...rank].sort((a, b) => b[1] - a[1]).map(([k]) => k);
   const slot = (k: string) => { const i = top.indexOf(k); return i < SERIES ? i + 1 : 0; };
-  const name = (k: string) => (stack !== "account" ? k : (() => { const [agent, ...id] = k.split(":"); return accountName(acct(agent!, id.join(":")), id.join(":")); })());
+  const name = (k: string) => (stack !== "account" ? k : (() => { const [agent, ...id] = k.split(":"); return `${agent} · ${accountName(acct(agent!, id.join(":")), id.join(":"))}`; })());
   const fmt = (v: number) => (metric === "cost" ? usd(v) : short(v));
   // Dimmed: all but the isolated legend key's slot, else the selected row's when the table groups as the chart stacks;
   // nothing when that key left the chart (a filter).
@@ -233,7 +232,7 @@ export function Report({ client, close }: { client: Client; close: () => void })
         {!rows.length ? <Empty>{t("report.empty")}<div className="dim small">{t("report.emptyHint")}</div></Empty> : <>
         <div className="report-chart-bar">
           <Seg label={t("report.stackBy")} value={stack} onChange={(v) => (setStack(v), setIso(null))}
-            options={[{ value: "project", label: t("report.byProject") }, { value: "account", label: t("report.byAccount") }, { value: "model", label: t("report.byModel") }]} />
+            options={[{ value: "project", label: t("report.byProject") }, { value: "account", label: t("report.byAccount") }, { value: "model", label: t("report.byModel") }, { value: "provider", label: t("report.byProvider") }]} />
           <Seg label={t("report.metric")} value={metric} onChange={setMetric}
             options={[{ value: "cost", label: t("report.cost") }, { value: "tokens", label: t("report.tokens") }, { value: "messages", label: t("report.messages") }]} />
         </div>
@@ -276,7 +275,7 @@ export function Report({ client, close }: { client: Client; close: () => void })
 
         <div className="report-chart-bar">
           <Seg label={t("report.groupBy")} value={group} onChange={(v) => (setGroup(v), setSel(null))}
-            options={[{ value: "project", label: t("report.byProject") }, { value: "account", label: t("report.byAccount") }, { value: "model", label: t("report.byModel") }]} />
+            options={[{ value: "project", label: t("report.byProject") }, { value: "account", label: t("report.byAccount") }, { value: "model", label: t("report.byModel") }, { value: "provider", label: t("report.byProvider") }]} />
         </div>
         <table className="table report-table">
           <thead><tr>{COLS.map((c) => (
@@ -294,7 +293,6 @@ export function Report({ client, close }: { client: Client; close: () => void })
             return <tr key={g.key} tabIndex={0} aria-selected={sel === g.key} className={sel === g.key ? "sel" : undefined} onClick={(e) => (e.target as Element).closest("input, button") || pick()}
               onKeyDown={(e) => e.target === e.currentTarget && (e.key === "Enter" || e.key === " ") && (e.preventDefault(), pick())}>
               <td>
-                {a && <span className="badge">{a.agent}</span>}
                 {naming?.key === g.key ? (
                   <input autoFocus value={naming.name} aria-label={t("report.rename")} onChange={(e) => setNaming({ key: g.key, name: e.target.value })}
                     onBlur={() => setNaming(null)}
