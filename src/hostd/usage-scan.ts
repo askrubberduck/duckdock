@@ -9,7 +9,9 @@ import { closeSync, existsSync, fstatSync, openSync, readdirSync, readFileSync, 
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { z } from "zod";
 import { claudeAcc } from "../adapters/turn-usage.ts";
+import { claudeLine, codexLine, opencodeRow, type CodexMeta, type CodexTokens, type OpencodeRow } from "../external-schema.ts";
 import type { Account, AgentKind, SessionStatus, TokenCounts, TurnUsage } from "../protocol.ts";
 import type { openDb } from "./db.ts";
 import { recordUsage, type UsageInsert } from "./usage.ts";
@@ -17,11 +19,12 @@ import { recordUsage, type UsageInsert } from "./usage.ts";
 export interface ParsedTurn { turn: number; ts: number; branch?: string; usage: TurnUsage[] }
 export interface Parsed { agentSession: string; cwd: string; account?: string; turns: ParsedTurn[] }
 
-const json = (l: string): any => {
+// A line of its schema; undefined: not JSON, or not of its shape.
+const json = <S extends z.ZodType>(schema: S) => (l: string): z.output<S> | undefined => {
   try {
-    return JSON.parse(l);
+    return schema.safeParse(JSON.parse(l)).data;
   } catch {
-    return null;
+    return undefined;
   }
 };
 const time = (s: unknown) => (typeof s === "string" && Date.parse(s)) || 0;
@@ -31,36 +34,35 @@ const prompt = (c: unknown) => typeof c === "string" || (Array.isArray(c) && c.s
 export function parseClaude(lines: string[], subagents: string[][] = []): Parsed | null {
   let session: string | undefined, cwd: string | undefined;
   const turns: { ts: number; branch?: string; acc: ReturnType<typeof claudeAcc> }[] = [];
-  for (const j of lines.map(json)) {
+  for (const j of lines.map(json(claudeLine))) {
     if (!j) continue;
-    session ??= j.sessionId;
-    cwd ??= j.cwd;
+    session ??= j.sessionId ?? undefined;
+    cwd ??= j.cwd ?? undefined;
     if (j.type === "user" && !j.isMeta && !j.isSidechain && !j.isCompactSummary && prompt(j.message?.content)) turns.push({ ts: time(j.timestamp), branch: j.gitBranch || undefined, acc: claudeAcc() });
     else if (j.type === "assistant") turns.at(-1)?.acc.add(j);
   }
   // A subagent's messages: to the turn running when they were written.
-  for (const j of subagents.flat().map(json)) if (j?.type === "assistant") turns.findLast((t) => t.ts <= time(j.timestamp))?.acc.add(j);
+  for (const j of subagents.flat().map(json(claudeLine))) if (j?.type === "assistant") turns.findLast((t) => t.ts <= time(j.timestamp))?.acc.add(j);
   if (typeof session !== "string") return null;
   return { agentSession: session, cwd: cwd ?? "", turns: turns.map((t, i) => ({ turn: i + 1, ts: t.ts, ...(t.branch && { branch: t.branch }), usage: t.acc.take() })) };
 }
 
 const NONE: TokenCounts = { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 };
-const counts = (u: any): TokenCounts => {
+const counts = (u: CodexTokens): TokenCounts => {
   const cached = u.cached_input_tokens ?? 0;
   return { in: (u.input_tokens ?? 0) - cached, out: u.output_tokens ?? 0, cacheRead: cached, cacheWrite: u.cache_write_input_tokens ?? 0 };
 };
 const KEYS = ["in", "out", "cacheRead", "cacheWrite"] as const;
 
 export function parseCodex(lines: string[]): Parsed | null {
-  let meta: any, model: string | undefined, total: TokenCounts = NONE;
+  let meta: CodexMeta | undefined, model: string | undefined, total: TokenCounts = NONE;
   const turns: (ParsedTurn & { by: Map<string, TokenCounts> })[] = [];
-  for (const j of lines.map(json)) {
-    const p = j?.payload;
-    if (!p) continue;
-    if (j.type === "session_meta") meta ??= p;
-    else if (j.type === "turn_context" && typeof p.model === "string") model = p.model;
-    else if (j.type !== "event_msg") continue;
-    else if (p.type === "task_started") turns.push({ turn: turns.length + 1, ts: time(j.timestamp), ...(meta?.git?.branch && { branch: meta.git.branch }), usage: [], by: new Map() });
+  for (const j of lines.map(json(codexLine))) {
+    if (j?.type === "session_meta") meta ??= j.payload;
+    else if (j?.type === "turn_context") model = j.payload.model ?? model;
+    if (j?.type !== "event_msg") continue;
+    const p = j.payload;
+    if (p.type === "task_started") turns.push({ turn: turns.length + 1, ts: time(j.timestamp), ...(meta?.git?.branch && { branch: meta.git.branch }), usage: [], by: new Map() });
     else if (p.type === "thread_settings_applied" && typeof p.thread_settings?.model === "string") model = p.thread_settings.model;
     else if (p.type === "token_count" && (p.info?.total_token_usage || p.info?.last_token_usage)) {
       // A snapshot may repeat: what the cumulative total grew by is the use (a smaller total: a reset, all of it new).
@@ -69,7 +71,7 @@ export function parseCodex(lines: string[]): Parsed | null {
         const now = counts(p.info.total_token_usage);
         d = KEYS.some((k) => now[k] < total[k]) ? now : { in: now.in - total.in, out: now.out - total.out, cacheRead: now.cacheRead - total.cacheRead, cacheWrite: now.cacheWrite - total.cacheWrite };
         total = now;
-      } else d = counts(p.info.last_token_usage);
+      } else d = counts(p.info.last_token_usage ?? {});
       const t = turns.at(-1)?.by;
       if (!t || !model || KEYS.every((k) => !d[k])) continue;
       const s = t.get(model) ?? NONE;
@@ -88,7 +90,7 @@ export function parseCodex(lines: string[]): Parsed | null {
 export interface OpencodeMsg { type: string; data: string }
 export function parseOpencode(s: { id: string; directory: string }, msgs: OpencodeMsg[], subagents: OpencodeMsg[][] = []): Parsed {
   const turns: (ParsedTurn & { by: Map<string, TurnUsage> })[] = [];
-  const bill = (t: (typeof turns)[number] | undefined, d: any) => {
+  const bill = (t: (typeof turns)[number] | undefined, d: OpencodeRow) => {
     const k = d.tokens, m = d.model;
     if (!t || !k || !m?.id) return;
     const model = `${m.providerID}/${m.id}`, u = t.by.get(model) ?? { model, tokens: NONE, costUsd: 0 };
@@ -96,13 +98,13 @@ export function parseOpencode(s: { id: string; directory: string }, msgs: Openco
       cacheRead: u.tokens.cacheRead + (k.cache?.read ?? 0), cacheWrite: u.tokens.cacheWrite + (k.cache?.write ?? 0) } });
   };
   for (const r of msgs) {
-    const d = json(r.data);
+    const d = json(opencodeRow)(r.data);
     if (!d) continue;
     if (r.type === "user") turns.push({ turn: turns.length + 1, ts: d.time?.created ?? 0, usage: [], by: new Map() });
     else if (r.type === "assistant") bill(turns.at(-1), d);
   }
   for (const r of subagents.flat()) {
-    const d = r.type === "assistant" && json(r.data);
+    const d = r.type === "assistant" && json(opencodeRow)(r.data);
     if (d) bill(turns.findLast((t) => t.ts <= (d.time?.created ?? 0)), d);
   }
   return { agentSession: s.id, cwd: s.directory, turns: turns.map(({ by, ...t }) => ({ ...t, usage: [...by.values()] })) };

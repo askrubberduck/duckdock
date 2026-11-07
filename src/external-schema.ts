@@ -158,6 +158,26 @@ export const codexRequest = z.discriminatedUnion("method", [
 ]);
 export type CodexRequest = z.infer<typeof codexRequest>;
 export const CODEX_REQUESTS: ReadonlySet<unknown> = new Set(codexRequest.options.map((o) => o.shape.method.value));
+// Its answers to duckdock's calls, by method. A thread's items go through codexNotification's item/completed (a
+// userMessage, which it does not read, through userMessage).
+const codexModel = obj({ model: s, displayName: s, supportedReasoningEfforts: list(obj({ reasoningEffort: s })), defaultReasoningEffort: s, isDefault: b,
+  serviceTiers: list(id).nullish(), defaultServiceTier: s.nullish() });
+export type CodexModel = z.infer<typeof codexModel>;
+const codexAccount = obj({ account: obj({ type: s, email: s.nullish(), planType: s.nullish() }).nullable() });
+export type CodexAccount = z.infer<typeof codexAccount>;
+export const codexResult = {
+  config: obj({ config: obj({ mcp_servers: z.record(z.string(), z.unknown()).nullish() }) }),
+  models: obj({ data: list(codexModel), nextCursor: s.nullish() }),
+  account: codexAccount,
+  rateLimits: obj({ rateLimits }),
+  // thread/start and thread/resume
+  thread: obj({ thread: id, model: s.nullish(), reasoningEffort: s.nullish(), collaborationMode: obj({ mode: s.nullish() }).nullish() }),
+  turn: obj({ turn: id }),
+  read: obj({ thread: obj({ cwd: s, name: s.nullish(), model: s.nullish(), turns: list(obj({ items: list(obj({ type: z.unknown().optional() })) })) }) }),
+  userMessage: obj({ content: list(obj({ type: z.unknown().optional(), text: s.nullish() })) }),
+  list: obj({ data: list(obj({ id: s, name: s.nullish(), preview: s, updatedAt: n })) }),
+};
+export type CodexThread = z.infer<typeof codexResult.read>["thread"];
 
 // agy's stream-json events, by event; another event is never read.
 const agyStep = obj({ step_index: n, state: s, step_type: s, text_delta: s.nullish(), conversation_id: s.nullish(), tool_name: s.nullish(),
@@ -208,6 +228,73 @@ export const OC_EVENTS: ReadonlySet<unknown> = new Set(ocEvent.options.map((o) =
 // What says whose an event is (a form's session is its form's), and the ask to answer when the event is not of its shape.
 export const ocPeek = obj({ type: z.unknown().optional(),
   data: obj({ sessionID: z.unknown().optional(), id: z.unknown().optional(), form: obj({ id: z.unknown().optional(), sessionID: z.unknown().optional() }).nullish() }).nullish() });
+
+// Its answers to duckdock's calls (/api/...), `opencode auth list --format json`, and the config layer duckdock
+// adds to (OPENCODE_CONFIG_CONTENT, kept whole). A message part of a type not listed here is never read.
+const ocModelInfo = obj({ providerID: s, id: s, name: s, enabled: b.nullish(), variants: list(obj({ id: s })).nullish(), limit: obj({ context: n.nullish() }).nullish() });
+export type OcModelInfo = z.infer<typeof ocModelInfo>;
+const ocAgent = obj({ id: s, name: s.nullish(), description: s.nullish(), mode: s.nullish(), hidden: b.nullish() });
+export type OcAgent = z.infer<typeof ocAgent>;
+const ocCommand = obj({ name: s, description: s.nullish() });
+export type OcCommand = z.infer<typeof ocCommand>;
+const ocPart = z.discriminatedUnion("type", [
+  obj({ type: z.literal("text"), text: s.nullish() }),
+  obj({ type: z.literal("reasoning"), text: s.nullish() }),
+  obj({ type: z.literal("tool"), id: s, name: s, state: obj({ status: s.nullish(), input: z.record(z.string(), z.unknown()).nullish(), content: z.unknown().optional(), error: ocFailure,
+    metadata: z.record(z.string(), z.unknown()).nullish() }).nullish() }),
+]);
+export const OC_PARTS: ReadonlySet<unknown> = new Set(ocPart.options.map((o) => o.shape.type.value));
+const ocMessage = obj({ type: z.unknown().optional(), text: s.nullish(), model: obj({ providerID: s.nullish(), id: s.nullish() }).nullish(), content: list(obj({ type: z.unknown().optional() })).nullish() });
+export type OcMessage = z.infer<typeof ocMessage>;
+export const oc = {
+  models: obj({ data: list(ocModelInfo) }),
+  default: obj({ data: ocModel.nullish() }),
+  providers: obj({ data: list(obj({ id: s, name: s })) }),
+  agents: obj({ data: list(ocAgent).nullish() }),
+  commands: obj({ data: list(ocCommand) }),
+  created: obj({ data: obj({ id: s }) }),
+  // null: an empty answer
+  session: obj({ data: obj({ title: s.nullish(), location: obj({ directory: s.nullish() }).nullish() }).nullish() }).nullable(),
+  messages: obj({ data: list(ocMessage), cursor: obj({ next: s.nullish() }).nullish() }),
+  part: ocPart,
+  auth: list(obj({ name: s, connections: list(obj({ type: s })).nullish() })),
+  config: z.looseObject({ mcp: z.record(z.string(), z.unknown()).nullish() }, { error: "an object" }),
+  // OpenRouter's GET /api/v1/key, for a key in duckdock's env
+  openrouter: obj({ data: obj({ limit: n.nullable(), limit_remaining: n.nullable(), usage: n }) }),
+};
+export type OpenrouterKey = z.infer<typeof oc.openrouter>;
+
+// `claude auth status --json` (hostd/accounts.ts, server.ts claudeAuth); codex's auth.json and its id_token's claims.
+export const claudeAuthStatus = obj({ loggedIn: b.nullish(), authMethod: s.nullish(), subscriptionType: s.nullish(), email: s.nullish(), orgName: s.nullish(),
+  apiProvider: s.nullish(), configDirectory: s.nullish() });
+export type ClaudeAuthStatus = z.infer<typeof claudeAuthStatus>;
+export const codexAuthFile = obj({ OPENAI_API_KEY: s.nullish(), auth_mode: s.nullish(), tokens: obj({ account_id: s.nullish(), id_token: s.nullish() }).nullish() });
+export const jwtClaims = obj({ email: s.nullish() });
+
+// Agent transcripts on disk (hostd/usage-scan.ts): a line (a row's data) each, one not of its shape skipped as one
+// not JSON. codex's by its type, an event_msg by its payload's: another one is never read.
+const claudeUsage = obj({ input_tokens: n.nullish(), output_tokens: n.nullish(), cache_read_input_tokens: n.nullish(), cache_creation_input_tokens: n.nullish() });
+export type ClaudeUsage = z.infer<typeof claudeUsage>;
+export const claudeLine = obj({ type: s.nullish(), sessionId: s.nullish(), cwd: s.nullish(), timestamp: s.nullish(), gitBranch: s.nullish(),
+  isMeta: b.nullish(), isSidechain: b.nullish(), isCompactSummary: b.nullish(),
+  message: obj({ id: s.nullish(), model: s.nullish(), content: z.unknown().optional(), usage: claudeUsage.nullish() }).nullish() });
+const codexTokens = obj({ input_tokens: n.nullish(), cached_input_tokens: n.nullish(), output_tokens: n.nullish(), cache_write_input_tokens: n.nullish() });
+export type CodexTokens = z.infer<typeof codexTokens>;
+const codexMeta = obj({ id: s.nullish(), cwd: s.nullish(), creator_account_id: s.nullish(), git: obj({ branch: s.nullish() }).nullish() });
+export type CodexMeta = z.infer<typeof codexMeta>;
+const event = <T extends string, S extends z.ZodRawShape>(type: T, shape: S) => obj({ type: z.literal(type), ...shape });
+export const codexLine = z.discriminatedUnion("type", [
+  event("session_meta", { payload: codexMeta }),
+  event("turn_context", { payload: obj({ model: s.nullish() }) }),
+  event("event_msg", { timestamp: s.nullish(), payload: z.discriminatedUnion("type", [
+    event("task_started", {}),
+    event("thread_settings_applied", { thread_settings: obj({ model: s.nullish() }).nullish() }),
+    event("token_count", { info: obj({ total_token_usage: codexTokens.nullish(), last_token_usage: codexTokens.nullish() }).nullish() }),
+  ]) }),
+]);
+export const opencodeRow = obj({ time: obj({ created: n.nullish() }).nullish(), cost: n.nullish(), model: obj({ providerID: s.nullish(), id: s.nullish() }).nullish(),
+  tokens: obj({ input: n.nullish(), output: n.nullish(), reasoning: n.nullish(), cache: obj({ read: n.nullish(), write: n.nullish() }).nullish() }).nullish() });
+export type OpencodeRow = z.infer<typeof opencodeRow>;
 
 // TypeSafe's System One answers (hostd/decide.ts), one per question id, each parsed on its own (systemoneAnswer): a
 // bad one leaves only its question unanswered. sure() checks each p.

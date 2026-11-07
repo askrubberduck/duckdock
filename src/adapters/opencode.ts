@@ -2,7 +2,7 @@
 import { exitOf, runFile } from "../hostd/proc.ts";
 import { todosOf } from "./todos.ts";
 import { applyPatch, capDiff, content, hunk, unified } from "../diff.ts";
-import { OC_EVENTS, ocEvent, ocPeek, type OcEvent, type OcFormField } from "../external-schema.ts";
+import { oc as OC, OC_EVENTS, ocEvent, ocPeek, type OcAgent, type OcCommand, type OcEvent, type OcFormField, type OcModelInfo, type OpenrouterKey } from "../external-schema.ts";
 import { parse } from "../settings-schema.ts";
 import { isV1, MCP_READ_TOOLS, NEEDS_V2, type Adapter, type AdapterEvent, type AdapterFactory, type AdapterImage, type AdapterStart, type AgentAuth, type AgentOption, type AgentUsage, type ApprovalDecision, type FileDiff, kindOf, type ListCommands, type ListModels, type ListUsage, type ModelInfo, type PermissionMode, type Question, type SlashCommand, type TokenCounts } from "../protocol.ts";
 
@@ -38,17 +38,17 @@ export function formAnswer(f: { fields: FormField[] }, answers: string[][]): Rec
   }));
 }
 // duckdock's MCP server as a config layer (OPENCODE_CONFIG_CONTENT, merged over the user's config files), added to
-// one the env already has; one that is not JSON is left alone, without it.
+// one the env already has; one that is not a JSON object is left alone, without it.
 export function opencodeEnv(env: Record<string, string> | undefined, mcp: AdapterStart["mcp"]) {
   if (!mcp) return env;
-  let cfg: any;
+  let cfg;
   try {
-    cfg = JSON.parse(env?.OPENCODE_CONFIG_CONTENT ?? process.env.OPENCODE_CONFIG_CONTENT ?? "{}");
+    cfg = parse(OC.config, JSON.parse(env?.OPENCODE_CONFIG_CONTENT ?? process.env.OPENCODE_CONFIG_CONTENT ?? "{}"), "OPENCODE_CONFIG_CONTENT");
   } catch {
     return env;
   }
   const duckdock = { type: "local", command: [mcp.command, ...mcp.args], environment: mcp.env };
-  return { ...env, OPENCODE_CONFIG_CONTENT: JSON.stringify({ ...cfg, mcp: { ...cfg?.mcp, duckdock } }) };
+  return { ...env, OPENCODE_CONFIG_CONTENT: JSON.stringify({ ...cfg, mcp: { ...cfg.mcp, duckdock } }) };
 }
 // A prompt's images: data URIs (opencode v2's prompt takes files by URI).
 export const opencodeFiles = (images?: AdapterImage[]) =>
@@ -202,10 +202,9 @@ function mapEvent(ev: OcEvent, st: OpencodeState): AdapterEvent[] {
 
 // `opencode auth list --format json`: its integrations, each with its connections (a stored credential, an env key).
 export function opencodeAuthOf(out: string): AgentAuth {
-  let list: { id: string; name: string; connections?: { type: string; name?: string }[] }[];
+  let list;
   try {
-    list = JSON.parse(out);
-    if (!Array.isArray(list)) throw new Error();
+    list = parse(OC.auth, JSON.parse(out), "opencode auth list");
   } catch {
     return { auth: "unknown", detail: out.trim().split("\n")[0] || "opencode auth list failed" };
   }
@@ -218,35 +217,35 @@ export function opencodeAuthOf(out: string): AgentAuth {
 
 // GET /api/model (enabled models; settings can carry a provider's key: only these fields are kept), its default, and
 // provider names from GET /api/provider. Efforts are the model's variants.
-export const opencodeLimits = (models: any[]): Record<string, number> =>
+export const opencodeLimits = (models: OcModelInfo[]): Record<string, number> =>
   Object.fromEntries(models.flatMap((m) => (m.limit?.context ? [[`${m.providerID}/${m.id}`, m.limit.context]] : [])));
-export function opencodeModels(models: any[], def: { providerID: string; id: string } | null, providers: { id: string; name: string }[]): ModelInfo[] {
+export function opencodeModels(models: OcModelInfo[], def: { providerID: string; id: string } | null | undefined, providers: { id: string; name: string }[]): ModelInfo[] {
   const names = new Map(providers.map((p) => [p.id, p.name]));
   return models.filter((m) => m.enabled !== false).map((m) => ({
     id: `${m.providerID}/${m.id}`,
     name: m.name,
     provider: names.get(m.providerID) ?? m.providerID,
-    efforts: (m.variants ?? []).map((v: { id: string }) => v.id),
+    efforts: (m.variants ?? []).map((v) => v.id),
     ...(def && def.providerID === m.providerID && def.id === m.id && { isDefault: true }),
   }));
 }
 // GET /api/agent: the primary agents a session can run as (subagents and hidden internal ones dropped). opencode lists
 // its default one (config default_agent, else build) first.
-export function opencodeAgentOptions(agents: { id: string; name?: string; description?: string; mode?: string; hidden?: boolean }[]): AgentOption[] {
+export function opencodeAgentOptions(agents: OcAgent[]): AgentOption[] {
   const values = agents.filter((a) => a.mode !== "subagent" && !a.hidden).map((a) => ({ id: a.id, name: a.name ?? a.id, ...(a.description && { description: a.description }) }));
   return values.length ? [{ id: "agent", name: "Agent", values, default: values[0]!.id }] : [];
 }
 
 // GET /api/command: its commands, skills and MCP prompts. Listed once the location has loaded (after a session).
-export const opencodeCommands = (cs: { name: string; description?: string }[]): SlashCommand[] => cs.map((c) => ({ name: c.name, description: c.description ?? "" }));
+export const opencodeCommands = (cs: OcCommand[]): SlashCommand[] => cs.map((c) => ({ name: c.name, description: c.description ?? "" }));
 // A location lists nothing until it has loaded (then always its built-ins, init and review): asked again every
 // stepMs for up to readyMs, then an error, never an empty answer to keep. Both the listing (agent.commands) and
 // the chat's own (its slash menu and a slash command's dispatch) wait this way.
 export const commandLimits = { readyMs: 5000, stepMs: 250 };
 export const STILL_LOADING = "opencode is still loading its commands; try again";
-export async function readyCommands(get: () => Promise<{ data: { name: string; description?: string }[] }>): Promise<SlashCommand[]> {
+export async function readyCommands(get: () => Promise<unknown>): Promise<SlashCommand[]> {
   for (const end = Date.now() + commandLimits.readyMs; ; await Bun.sleep(commandLimits.stepMs)) {
-    const cs = opencodeCommands((await get()).data);
+    const cs = opencodeCommands(parse(OC.commands, await get(), "opencode commands").data);
     if (cs.length) return cs;
     if (Date.now() >= end) throw new Error(STILL_LOADING);
   }
@@ -254,7 +253,7 @@ export async function readyCommands(get: () => Promise<{ data: { name: string; d
 
 // OpenCode has no account API. With an OpenRouter key in duckdock's env, the key's own credits are known;
 // a key stored by `opencode auth login` is never read.
-export function openrouterUsage(j: { data: { limit: number | null; limit_remaining: number | null; usage: number } }): Omit<AgentUsage, "fetchedAt"> {
+export function openrouterUsage(j: OpenrouterKey): Omit<AgentUsage, "fetchedAt"> {
   const d = j.data;
   return { windows: [], credits: { used: d.usage, limit: d.limit, ...(d.limit_remaining !== null && { balance: d.limit_remaining.toFixed(2) }), currency: "USD", source: "openrouter" } };
 }
@@ -263,7 +262,7 @@ export const listUsage: ListUsage = async (o) => {
   if (!key) return { windows: [], error: "no usage API for opencode" };
   const r = await fetch("https://openrouter.ai/api/v1/key", { headers: { authorization: `Bearer ${key}` }, signal: AbortSignal.any([AbortSignal.timeout(10_000), ...(o.signal ? [o.signal] : [])]) });
   if (!r.ok) throw new Error(`openrouter: ${r.status}`);
-  return openrouterUsage(await r.json());
+  return openrouterUsage(parse(OC.openrouter, await r.json(), "openrouter key"));
 };
 
 export async function listening(stdout: ReadableStream<Uint8Array>): Promise<string> {
@@ -338,7 +337,7 @@ export async function serve(o: { binary?: string; cwd: string; env?: Record<stri
     stderr: [] as string[], // the last lines, for start errors
     auth: { authorization: `Basic ${btoa(`opencode:${password}`)}` },
     loc: `location%5Bdirectory%5D=${encodeURIComponent(o.cwd)}`, // for the location-scoped GETs
-    api: async (method: string, path: string, body?: unknown) => {
+    api: async (method: string, path: string, body?: unknown): Promise<unknown> => {
       const r = await fetch(`${s.url}${path}`, {
         method,
         headers: { ...s.auth, "content-type": "application/json" },
@@ -393,10 +392,10 @@ export const listModels: ListModels = (o) =>
     try {
       s.url = await listening(s.p.stdout);
       const [models, def, providers, agents] = await Promise.all([
-        s.api("GET", `/api/model?${s.loc}`),
-        s.api("GET", `/api/model/default?${s.loc}`),
-        s.api("GET", `/api/provider?${s.loc}`),
-        s.api("GET", `/api/agent?${s.loc}`).catch(() => ({ data: [] })), // an agent list missing lists the models still
+        s.api("GET", `/api/model?${s.loc}`).then((j) => parse(OC.models, j, "opencode models")),
+        s.api("GET", `/api/model/default?${s.loc}`).then((j) => parse(OC.default, j, "opencode default model")),
+        s.api("GET", `/api/provider?${s.loc}`).then((j) => parse(OC.providers, j, "opencode providers")),
+        s.api("GET", `/api/agent?${s.loc}`).then((j) => parse(OC.agents, j, "opencode agents")).catch(() => ({ data: [] })), // an agent list missing lists the models still
       ]);
       return { models: opencodeModels(models.data, def.data, providers.data), options: opencodeAgentOptions(agents.data ?? []) };
     } catch (e) {
@@ -421,12 +420,12 @@ async function start(opts: AdapterStart): Promise<Adapter> {
   const grants: Grant[] = [];
   // A session keeps the model it was last given, so "default" is sent as the model it stands for now.
   const setModel = async () => {
-    const m = model ?? (await api("GET", `/api/model/default?${srv.loc}`)).data;
+    const m = model ?? parse(OC.default, await api("GET", `/api/model/default?${srv.loc}`), "opencode default model").data;
     if (m) await api("POST", `/api/session/${st.sid}/model`, { model: modelRef({ providerID: m.providerID, id: m.id }, effort) });
   };
   const fail = (e: Error) => opts.emit({ type: "error", message: `opencode: ${e.message}` });
   // back to the default: the one opencode lists first
-  const defaultAgent = async () => opencodeAgentOptions((await api("GET", `/api/agent?${srv.loc}`)).data ?? [])[0]?.default ?? "build";
+  const defaultAgent = async () => opencodeAgentOptions(parse(OC.agents, await api("GET", `/api/agent?${srv.loc}`), "opencode agents").data ?? [])[0]?.default ?? "build";
   const reply = (q: { id: string }, decision: "once" | "reject") => api("POST", `/api/session/${st.sid}/permission/${q.id}/reply`, { decision }).catch(fail);
   const forms = new Map<string, { fields: FormField[] }>(); // asked forms by id
   const cancelForm = (id: string) => api("DELETE", `/api/session/${st.sid}/form/${id}`).catch(fail);
@@ -511,11 +510,11 @@ async function start(opts: AdapterStart): Promise<Adapter> {
       await api("POST", `/api/session/${st.sid}/agent`, { agent: agent ?? (await defaultAgent()) }).catch(fail);
     } else {
       const s = await api("POST", "/api/session", { location: { directory: opts.cwd }, permissions: rules, ...(model && { model: modelRef(model, effort) }), ...(agent && { agent }) });
-      st.sid = s.data.id;
+      st.sid = parse(OC.created, s, "opencode session").data.id;
       // duckdock's instructions: a synthetic message at the session's start, not run on its own (resume: false).
       if (opts.instructions) await api("POST", `/api/session/${st.sid}/synthetic`, { text: opts.instructions, description: "duckdock instructions", resume: false });
     }
-    st.limits = await api("GET", `/api/model?${srv.loc}`).then((j) => opencodeLimits(j.data), () => ({})); // without them no context is reported
+    st.limits = await api("GET", `/api/model?${srv.loc}`).then((j) => opencodeLimits(parse(OC.models, j, "opencode models").data)).catch(() => ({})); // without them no context is reported
   } catch (e) {
     stopped = true;
     return srv.failed(e);

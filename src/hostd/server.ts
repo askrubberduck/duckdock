@@ -23,6 +23,7 @@ import { eventBytes, fit, HEAVY, limits } from "./limits.ts";
 import { createSessions, listDirs } from "./sessions.ts";
 import { type Broadcast, createSettings, usesSecret } from "./settings.ts";
 import { createTrackers } from "./trackers.ts";
+import { claudeAuthStatus } from "../external-schema.ts";
 import { PARAMS } from "../params-schema.ts";
 import { parse } from "../settings-schema.ts";
 import type { TicketView } from "../tickets.ts";
@@ -65,9 +66,9 @@ async function claudeAuth(path: string | null, keySet: boolean, home: Record<str
   if (!path) return { auth: "unknown", detail: "claude not found" };
   // Without the key, so the result shows the login itself; the key is reported as a warning.
   const r = await run([path, "auth", "status", "--json"], { ANTHROPIC_API_KEY: undefined, ...home });
-  let j: any;
+  let j;
   try {
-    j = JSON.parse(r!.out);
+    j = parse(claudeAuthStatus, JSON.parse(r!.out), "claude auth status");
   } catch {
     return { auth: "unknown", detail: firstLine(r?.out ?? "") || "claude auth status failed" };
   }
@@ -80,7 +81,7 @@ async function claudeAuth(path: string | null, keySet: boolean, home: Record<str
     detail: login,
     ...(sub && keySet && { warning: "ANTHROPIC_API_KEY is set; claude will use the API key instead of the subscription" }),
     info: rows.filter((r): r is [string, string] => typeof r[1] === "string" && !!r[1]),
-    ...(typeof j.configDirectory === "string" && { configFile: join(j.configDirectory, "settings.json") }),
+    ...(j.configDirectory && { configFile: join(j.configDirectory, "settings.json") }),
   };
 }
 

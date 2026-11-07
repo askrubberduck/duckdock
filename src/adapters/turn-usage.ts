@@ -1,3 +1,4 @@
+import type { ClaudeUsage } from "../external-schema.ts";
 import type { TokenCounts, TurnUsage } from "../protocol.ts";
 
 const ZERO = (): TokenCounts => ({ in: 0, out: 0, cacheRead: 0, cacheWrite: 0 });
@@ -8,7 +9,7 @@ export function claudeAcc() {
   let seen = new Map<string, { model: string; t: TokenCounts }>();
   let n = 0;
   return {
-    add(m: { message?: { id?: string; model?: string; usage?: any } }) {
+    add(m: { message?: { id?: string | null; model?: string | null; usage?: ClaudeUsage | null } | null }) {
       const msg = m.message, u = msg?.usage;
       if (!u || typeof msg?.model !== "string" || msg.model.startsWith("<")) return;
       seen.set(msg.id ?? `#${n++}`, { model: msg.model, t: { in: u.input_tokens ?? 0, out: u.output_tokens ?? 0, cacheRead: u.cache_read_input_tokens ?? 0, cacheWrite: u.cache_creation_input_tokens ?? 0 } });
