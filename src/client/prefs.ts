@@ -18,8 +18,8 @@ export function readLoadout(file = PREFS, log: (s: string) => void = console.err
   let p: { loadout?: unknown };
   try {
     p = JSON.parse(readFileSync(file, "utf8"));
-  } catch (e: any) {
-    if (e?.code !== "ENOENT") log(`${file}: ${e?.message ?? e}; seeding the loadout again`);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException)?.code !== "ENOENT") log(`${file}: ${(e as Error)?.message ?? e}; seeding the loadout again`);
     return;
   }
   if (p?.loadout === undefined) return;

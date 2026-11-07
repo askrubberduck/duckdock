@@ -6,7 +6,7 @@ import { AGENT_EXE, AGENT_HOME, AGENTS, TRACKER_SECRETS, type AgentKind, type Ef
 import type { Db, ProjectRow } from "./db.ts";
 import { cleanOrigin } from "./git.ts";
 import { sessionOpts } from "../params-schema.ts";
-import { BRANCH_PREFIX, BRANCH_PREFIX_RULE, hostSettings, parse, projectSettings, syncedTrackers } from "../settings-schema.ts";
+import { BRANCH_PREFIX, BRANCH_PREFIX_RULE, hostSettings, isObj, parse, projectSettings, syncedTrackers } from "../settings-schema.ts";
 import { runFile, which } from "./proc.ts";
 import { redact, redactStored, secretLines } from "./redact.ts";
 import type { Trackers } from "../tickets.ts";
@@ -20,12 +20,14 @@ const EXEC_ENV = /^(PATH|HOME|SHELL|USER|NODE_OPTIONS|NODE_PATH|NODE_EXTRA_CA_CE
 const PROVIDER_ENV = /^(ANTHROPIC_.*|CLAUDE_.*|OPENAI_.*|CODEX_.*|AWS_.*|GOOGLE_.*)$/;
 const MAX_PROJECT_FILE = 256 << 10;
 
-type Obj = Record<string, any>;
-const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
+type Obj = Record<PropertyKey, unknown>;
 export const inside = (root: string, p: string) => p === root || p.startsWith(root + sep);
 
-// JSON merge patch (RFC 7386): objects merge, null deletes, anything else replaces. Also layers settings.
-export function merge(a: unknown, b: unknown): any {
+// JSON merge patch (RFC 7386): objects merge, null deletes, anything else replaces. Also layers settings: a T patched
+// with an object of its own keys is a T.
+export function merge<T extends object>(a: T, b: object): T;
+export function merge(a: unknown, b: unknown): unknown;
+export function merge(a: unknown, b: unknown): unknown {
   if (!isObj(b)) return b;
   const out: Obj = isObj(a) ? { ...a } : {};
   for (const [k, v] of Object.entries(b)) {
@@ -67,11 +69,18 @@ export const checkSessionOpts = (p: unknown) => {
 // Drops undefined values and empty tables.
 const prune = (o: Obj): Obj => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && !(isObj(v) && !Object.keys(v).length)));
 
+const toml = (text: string): Obj => {
+  const t = Bun.TOML.parse(text);
+  return isObj(t) ? t : {}; // always a table
+};
 // [scripts.setup] / [scripts.teardown] with a command, like a run script; the older `setup = "..."` too.
 function duckdockFile(text: string): Obj {
-  const t: Obj = Bun.TOML.parse(text);
+  const t = toml(text);
   const s = t.scripts;
-  if (isObj(s)) for (const k of ["setup", "teardown"]) if (isObj(s[k]) && Object.keys(s[k]).every((x) => x === "command")) s[k] = s[k].command;
+  if (isObj(s)) for (const k of ["setup", "teardown"]) {
+    const v = s[k];
+    if (isObj(v) && Object.keys(v).every((x) => x === "command")) s[k] = v.command;
+  }
   return t;
 }
 
@@ -83,9 +92,9 @@ const runs = (r: unknown) =>
       ? Object.fromEntries(Object.entries(r).map(([k, v]) => [k, isObj(v) ? prune({ command: v.command, cwd: v.cwd, default: v.default }) : { command: v }]))
       : undefined;
 function conductorToml(text: string) {
-  const t: Obj = Bun.TOML.parse(text);
+  const t = toml(text);
   const s: Obj = isObj(t.scripts) ? t.scripts : {};
-  const { local, ...flat } = isObj(t.environment_variables) ? t.environment_variables : ({} as Obj);
+  const { local, ...flat }: Obj = isObj(t.environment_variables) ? t.environment_variables : {};
   return prune({
     scripts: prune({ setup: s.setup, teardown: s.archive, runMode: s.run_mode ?? t.run_mode, run: runs(s.run) }),
     env: { ...flat, ...(isObj(local) ? local : {}) },
@@ -95,8 +104,8 @@ function conductorToml(text: string) {
   });
 }
 function conductorJson(text: string) {
-  const j = JSON.parse(text);
-  const s: Obj = isObj(j?.scripts) ? j.scripts : {};
+  const j: unknown = JSON.parse(text);
+  const s: Obj = isObj(j) && isObj(j.scripts) ? j.scripts : {};
   return prune({ scripts: prune({ setup: s.setup, teardown: s.archive, run: typeof s.run === "string" ? runs(s.run) : undefined }) });
 }
 
@@ -189,7 +198,7 @@ export const STYLE_TEXT: Record<Style, string> = {
 // layers have a [factory]. No factory in the result: no line.
 export const effective = (host: HostSettings, project?: ProjectSettings | null, local?: ProjectSettings): EffectiveSettings => {
   const { factory: hf, ...h } = host;
-  const { factory: own, ...e } = merge(merge({ branchPrefix: "duckdock/", ...h }, project ?? {}), local ?? {});
+  const { factory: own, ...e } = merge<EffectiveSettings>(merge<EffectiveSettings>({ branchPrefix: "duckdock/", ...h }, project ?? {}), local ?? {});
   const f = merge(hf ?? {}, own ?? {});
   return (f.on ?? !!own) ? { ...e, factory: f } : e;
 };
@@ -280,7 +289,7 @@ export type Broadcast = <M extends keyof Notifications>(m: M, p: Notifications[M
 
 export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   const secrets = secretStore(home);
-  const host = (): HostSettings => db.settings("host");
+  const host = () => db.settings("host");
   const project = (id: string) => {
     const p = db.project(id);
     if (!p) throw new Error(`no project ${id}`);
@@ -309,7 +318,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   const view = (p: ProjectRow, file = readProjectFile(p.path)): Project => {
     const trustMode = modeOf(p.id);
     const state = trustOf(p.id, file).state, color = trustColor(trustMode, file.source, state);
-    const views = Object.keys({ ...(trustMode !== "unsafe" && state === "trusted" && file.settings?.views), ...(db.settings(`local:${p.id}`) as ProjectSettings).views });
+    const views = Object.keys({ ...(trustMode !== "unsafe" && state === "trusted" && file.settings?.views), ...db.settings(`local:${p.id}`).views });
     const v = { ...p, trustMode, trustColor: color, origin: originOf(p), ...(views.length && { views }) };
     const seen = `${color} ${views}`;
     if (colors.has(p.id) && colors.get(p.id) !== seen) broadcast("project", v);
@@ -333,7 +342,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       // A file that parsed already warned of it.
       else if (!file.settings) warning = [warning, `branchPrefix ignored: must be ${BRANCH_PREFIX_RULE}`].filter(Boolean).join("; ");
     }
-    return { host: host(), local: db.settings(`local:${projectId}`) as ProjectSettings, file, trust, gated, warning, mode };
+    return { host: host(), local: db.settings(`local:${projectId}`), file, trust, gated, warning, mode };
   };
   // Backstop: a trusted file that no longer validates (say, a newly denied env name, or any error
   // in trusted mode) is an error.
@@ -464,7 +473,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     // The trackers a client synced (tracker.sync), each only with its token stored: what tracker.call serves itself.
     // Never sent anywhere.
     trackers(): Trackers {
-      const t: SyncedTrackers = db.settings("trackers"), v = secrets.values();
+      const t = db.settings("trackers"), v = secrets.values();
       const key = v[TRACKER_SECRETS.linear], token = v[TRACKER_SECRETS.jira];
       return { ...(t.linear && key && { linear: { apiKey: key } }), ...(t.jira && token && { jira: { ...t.jira, token } }), ...(t.repos && { repos: t.repos }) };
     },

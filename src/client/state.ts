@@ -21,7 +21,7 @@ export interface Snapshot {
   shelf: Shelf;
 }
 export type State = ReturnType<typeof openState>;
-export const busy = (e: any) => String(e?.code).startsWith("SQLITE_BUSY");
+export const busy = (e: unknown) => String((e as { code?: unknown })?.code).startsWith("SQLITE_BUSY");
 // For start-up work only: the TUI's input is not running yet.
 function retry<T>(fn: () => T): T {
   for (const end = Date.now() + 2000; ; Bun.sleepSync(20)) {

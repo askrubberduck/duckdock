@@ -4,13 +4,13 @@
 // key on duckdock's turn numbers and these on the transcript's, so the PK cannot dedupe across sources: a transcript
 // turn inside a live row's span (its start to its end, 5 s either side) is that row's, and a chat gives none from
 // before its last move here.
-import { Database } from "bun:sqlite";
+import { Database, type SQLQueryBindings } from "bun:sqlite";
 import { closeSync, existsSync, fstatSync, openSync, readdirSync, readFileSync, readSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { claudeAcc } from "../adapters/turn-usage.ts";
-import type { Account, AgentKind, TokenCounts, TurnUsage } from "../protocol.ts";
+import type { Account, AgentKind, SessionStatus, TokenCounts, TurnUsage } from "../protocol.ts";
 import type { openDb } from "./db.ts";
 import { recordUsage, type UsageInsert } from "./usage.ts";
 
@@ -203,7 +203,10 @@ const lines = (p: string) => {
 };
 const under = (path: string, dir: string) => path === dir || path.startsWith(dir.endsWith("/") ? dir : dir + "/");
 
-type Row = Record<string, any>;
+type Bind = SQLQueryBindings[];
+// A transcript's chat here (own): its session, workspace and project.
+type OwnRow = { id: string; title: string; status: SessionStatus; ws: string; dir: string; repo_path: string; pid: string | null; pname: string | null;
+  ppath: string | null; moved: number | null };
 export function createScanner(o: {
   db: Database; dbApi: ReturnType<typeof openDb>; home: string;
   roots: () => { claude: string[]; codex: string[] };
@@ -216,15 +219,15 @@ export function createScanner(o: {
 
   const covered = db.query(`SELECT 1 FROM usage WHERE agent = ?1 AND agent_session = ?2 AND source = 'live'
     AND ?3 BETWEEN started - 5000 AND ts + 5000 LIMIT 1`);
-  const own = db.query(`SELECT s.id, s.title, s.status, w.name AS ws, w.dir, w.repo_path, p.id AS pid, p.name AS pname, p.path AS ppath,
+  const own = db.query<OwnRow, Bind>(`SELECT s.id, s.title, s.status, w.name AS ws, w.dir, w.repo_path, p.id AS pid, p.name AS pname, p.path AS ppath,
       (SELECT max(ts) FROM events e WHERE e.session_id = s.id AND e.type = 'moved') AS moved
     FROM sessions s JOIN workspaces w ON w.id = s.workspace_id LEFT JOIN projects p ON p.id = w.project_id
     WHERE s.agent = ? AND s.agent_session_id = ?`);
   const getCursor = db.query("SELECT mtime, offset FROM usage_cursor WHERE path = ?");
   const setCursor = db.query("INSERT INTO usage_cursor VALUES (?, ?, ?) ON CONFLICT (path) DO UPDATE SET mtime = excluded.mtime, offset = excluded.offset");
 
-  const ctx = (r: Row): Pick<UsageInsert, "sessionId" | "project" | "workspaceName" | "title" | "cwd"> => ({
-    sessionId: r.id, project: r.pid ? { id: r.pid, name: r.pname, path: r.ppath } : { id: null, name: basename(r.repo_path), path: r.repo_path },
+  const ctx = (r: OwnRow): Pick<UsageInsert, "sessionId" | "project" | "workspaceName" | "title" | "cwd"> => ({
+    sessionId: r.id, project: r.pid ? { id: r.pid, name: r.pname!, path: r.ppath } : { id: null, name: basename(r.repo_path), path: r.repo_path },
     workspaceName: r.ws, title: r.title, cwd: r.dir,
   });
 
@@ -232,7 +235,7 @@ export function createScanner(o: {
   // a dir in hostd's wt or beside a project named after it (<project dir>-<suffix>), else a project of its own name.
   function projectOf(cwd: string): UsageInsert["project"] {
     const longest = <T,>(xs: T[], k: (x: T) => string) => xs.sort((a, b) => k(b).length - k(a).length)[0];
-    const ws = longest((db.query("SELECT w.dir, p.id, p.name, p.path FROM workspaces w JOIN projects p ON p.id = w.project_id").all() as Row[]).filter((w) => under(cwd, w.dir)), (w) => w.dir);
+    const ws = longest(db.query<{ dir: string; id: string; name: string; path: string }, Bind>("SELECT w.dir, p.id, p.name, p.path FROM workspaces w JOIN projects p ON p.id = w.project_id").all().filter((w) => under(cwd, w.dir)), (w) => w.dir);
     if (ws) return { id: ws.id, name: ws.name, path: ws.path };
     const ps = dbApi.projects();
     const p = longest(ps.filter((p) => under(cwd, p.path)), (p) => p.path);
@@ -249,11 +252,11 @@ export function createScanner(o: {
     if (q) return { id: q.id, name: q.name, path: q.path };
     return { id: null, name: basename(cwd), path: cwd };
   }
-  const unowned = db.query("SELECT DISTINCT cwd FROM usage WHERE project_id IS NULL AND source = 'transcript' AND cwd IS NOT NULL");
+  const unowned = db.query<{ cwd: string }, Bind>("SELECT DISTINCT cwd FROM usage WHERE project_id IS NULL AND source = 'transcript' AND cwd IS NOT NULL");
   const adoptRows = db.query("UPDATE usage SET project_id = ?, project_name = ?, project_path = ? WHERE project_id IS NULL AND source = 'transcript' AND cwd = ?");
   // Rows taken under no project, again: a project added, or a rule above, since may own their folder.
   function adopt() {
-    for (const { cwd } of unowned.all() as Row[]) {
+    for (const { cwd } of unowned.all()) {
       const p = projectOf(cwd);
       if (p.id) adoptRows.run(p.id, p.name, p.path, cwd);
     }
@@ -261,7 +264,7 @@ export function createScanner(o: {
 
   // false: a turn was left to a running chat turn's live row to come, so the file is read again next scan.
   async function store(agent: AgentKind, p: Parsed, account: () => Promise<Account>): Promise<boolean> {
-    const s = own.get(agent, p.agentSession) as Row | null;
+    const s = own.get(agent, p.agentSession);
     // A chat's turn running now has no live row yet: from its start on, the transcript is that turn's. Only this hostd's
     // own turn: one a crash cut short gets none, and its turns are taken once nothing runs.
     const started = s && ["working", "needs-approval"].includes(s.status) ? o.running?.(s.id) : undefined;
@@ -414,10 +417,10 @@ export function createScanner(o: {
     // duckdock chats with turns (after their last move here), no usage (every turn now records some), and no
     // transcript found for their agent session (cursor paths end in <agent session>.jsonl).
     missing: () =>
-      (db.query(`SELECT count(*) AS n FROM sessions s WHERE s.agent IN ('claude', 'codex') AND s.agent_session_id IS NOT NULL
+      db.query<{ n: number }, Bind>(`SELECT count(*) AS n FROM sessions s WHERE s.agent IN ('claude', 'codex') AND s.agent_session_id IS NOT NULL
         AND EXISTS (SELECT 1 FROM events e WHERE e.session_id = s.id AND e.type = 'turn_end'
           AND e.ts >= coalesce((SELECT max(ts) FROM events m WHERE m.session_id = s.id AND m.type = 'moved'), 0))
         AND NOT EXISTS (SELECT 1 FROM usage u WHERE u.agent = s.agent AND u.agent_session = s.agent_session_id)
-        AND NOT EXISTS (SELECT 1 FROM usage_cursor c WHERE c.path LIKE '%' || s.agent_session_id || '.jsonl')`).get() as Row).n as number,
+        AND NOT EXISTS (SELECT 1 FROM usage_cursor c WHERE c.path LIKE '%' || s.agent_session_id || '.jsonl')`).get()!.n,
   };
 }

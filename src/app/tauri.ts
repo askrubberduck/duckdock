@@ -2,10 +2,11 @@
 import { notify } from "../client/store.ts";
 import { t } from "../i18n/index.ts";
 
-export const tauri = (globalThis as any).__TAURI_INTERNALS__ as { invoke: (cmd: string, args?: unknown) => Promise<unknown> } | undefined;
+const g = globalThis as { __TAURI_INTERNALS__?: { invoke: (cmd: string, args?: unknown) => Promise<unknown> }; location?: { protocol: string } };
+export const tauri = g.__TAURI_INTERNALS__;
 // Served by serve --remote to a paired device (https over the tailnet); the webview and dev pages are not. Read at
 // render time (a live binding): phone.test renders the remote surface by asRemote.
-export let isRemote = !tauri && (globalThis as any).location?.protocol === "https:";
+export let isRemote = !tauri && g.location?.protocol === "https:";
 export const asRemote = (on: boolean) => void (isRemote = on);
 // A shell call whose failure nobody needs to hear of: a desktop notification, the Dock badge.
 export const invoke = (cmd: string, args: unknown) => void tauri?.invoke(cmd, args).catch(() => {});

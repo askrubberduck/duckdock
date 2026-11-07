@@ -1,4 +1,4 @@
-import type { Database } from "bun:sqlite"; // type only: the app bundle imports periodOf from here
+import type { Database, SQLQueryBindings } from "bun:sqlite"; // type only: the app bundle imports periodOf from here
 import type { Account, AgentKind, Result, TokenCounts, TurnUsage, UsageAgent, UsageReport, UsageRow, UsageState } from "../protocol.ts";
 import { priceOf } from "./prices.ts";
 
@@ -85,15 +85,21 @@ export function periodOf(ts: number, by: "day" | "week", tz: string): string {
   return d.toISOString().slice(0, 10);
 }
 
-type Row = Record<string, any>;
+type Bind = SQLQueryBindings[];
+// usage's row (recordUsage writes every token count) with the report's state; accounts' row.
+type UsageDbRow = { agent: UsageAgent; agent_session: string; turn: number; ts: number; session_id: string | null; project_id: string | null;
+  project_name: string; project_path: string | null; workspace_name: string | null; title: string | null; cwd: string | null; branch: string | null;
+  account: string; model: string; tokens_in: number; tokens_out: number; cache_read: number; cache_write: number; cost_usd: number | null;
+  cost_estimated: number; source: string; account_assumed: number; started: number | null; state: UsageState };
+type AccountRow = { id: string; agent: UsageAgent; kind: Account["kind"]; label: string | null; email: string | null };
 export function usageReport(db: Database, p: { from: number; to: number; by: "day" | "week"; tz: string }, names?: Record<string, { name: string }>): Omit<UsageReport, "missing" | "scanning"> {
   // State is read now: session gone → removed, its workspace archived → archived.
-  const rows = db.query(`SELECT u.*, CASE WHEN u.session_id IS NULL THEN 'external' WHEN s.id IS NULL THEN 'removed'
+  const rows = db.query<UsageDbRow, Bind>(`SELECT u.*, CASE WHEN u.session_id IS NULL THEN 'external' WHEN s.id IS NULL THEN 'removed'
       WHEN w.archived_at IS NOT NULL THEN 'archived' ELSE 'live' END AS state
     FROM usage u LEFT JOIN sessions s ON s.id = u.session_id LEFT JOIN workspaces w ON w.id = s.workspace_id
-    WHERE u.ts >= ? AND u.ts < ? ORDER BY u.ts`).all(p.from, p.to) as Row[];
+    WHERE u.ts >= ? AND u.ts < ? ORDER BY u.ts`).all(p.from, p.to);
   // A turn's message goes to its primary model's row: most output tokens, a tie to the first name.
-  const primary = new Map<string, Row>();
+  const primary = new Map<string, UsageDbRow>();
   for (const r of rows) {
     const k = `${r.agent} ${r.agent_session}:${r.turn}`, p = primary.get(k);
     if (!p || r.tokens_out > p.tokens_out || (r.tokens_out === p.tokens_out && r.model < p.model)) primary.set(k, r);
@@ -107,7 +113,7 @@ export function usageReport(db: Database, p: { from: number; to: number; by: "da
     if (!g) {
       g = {
         row: { period, project: { id: r.project_id, name: r.project_name, path: r.project_path }, agent: r.agent, account: r.account, model: r.model,
-          state: r.state as UsageState, sessions: 0, sessionIds: [], messages: 0, tokens: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, costUsd: 0, unpriced: false, estimated: false, assumed: false },
+          state: r.state, sessions: 0, sessionIds: [], messages: 0, tokens: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, costUsd: 0, unpriced: false, estimated: false, assumed: false },
         sessions: new Set(), messages: new Set(),
       };
       groups.set(key, g);
@@ -123,7 +129,7 @@ export function usageReport(db: Database, p: { from: number; to: number; by: "da
   }
   const out = [...groups.values()].map((g) => ({ ...g.row, sessions: g.sessions.size, sessionIds: [...g.sessions], messages: g.messages.size }));
   const seen = new Set(out.map((r) => `${r.agent}:${r.account}`));
-  const accounts = (db.query("SELECT * FROM accounts").all() as Row[])
+  const accounts = db.query<AccountRow, Bind>("SELECT * FROM accounts").all()
     .filter((a) => seen.has(`${a.agent}:${a.id}`))
     .map((a): Account => {
       const name = names?.[`${a.agent}:${a.id}`]?.name;
@@ -133,8 +139,8 @@ export function usageReport(db: Database, p: { from: number; to: number; by: "da
 }
 
 export function usageByBranch(db: Database, p: { from?: number; to?: number }): Result<"usage.byBranch"> {
-  return (db.query(`SELECT branch, coalesce(sum(cost_usd), 0) AS costUsd, count(DISTINCT agent || ' ' || agent_session || ':' || turn) AS turns,
+  return db.query<Omit<Result<"usage.byBranch">[number], "estimated" | "unpriced"> & { estimated: number; unpriced: number }, Bind>(`SELECT branch, coalesce(sum(cost_usd), 0) AS costUsd, count(DISTINCT agent || ' ' || agent_session || ':' || turn) AS turns,
     max(cost_estimated) AS estimated, max(cost_usd IS NULL) AS unpriced
     FROM usage WHERE branch IS NOT NULL AND ts >= ? AND ts < ? GROUP BY branch ORDER BY costUsd DESC, branch`)
-    .all(p.from ?? 0, p.to ?? Number.MAX_SAFE_INTEGER) as any[]).map((r) => ({ ...r, estimated: !!r.estimated, unpriced: !!r.unpriced }));
+    .all(p.from ?? 0, p.to ?? Number.MAX_SAFE_INTEGER).map((r) => ({ ...r, estimated: !!r.estimated, unpriced: !!r.unpriced }));
 }
