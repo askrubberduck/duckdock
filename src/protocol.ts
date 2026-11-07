@@ -508,6 +508,10 @@ export interface HostSettings {
   accounts?: Record<string, { name: string }>; // names for usage-report accounts; key: `${agent}:${id}`
   plan?: boolean; // new chats start in plan mode (PLAN_AGENTS); default true
   style?: Style; // the writing style before the prompt (STYLES); default "askrubberduck"
+  // Defaults under every project's own [factory] (file or local), merged key by key; never turns a project's line on.
+  factory?: FactorySettings;
+  // Roles for every project's line; a project role of the same name merges over the host's.
+  roles?: Record<string, FactoryRole>;
 }
 // Trackers a client synced here (its agents setting "sync", tracker.sync): which are set, never a token; the tokens
 // are the secrets TRACKER_SECRETS names. With both, hostd serves tracker.call itself. repos: the client's tracker per
