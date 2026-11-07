@@ -3,7 +3,8 @@
 Conductor-like TUI for running Claude Code / Codex sessions on own SSH hosts. Bun + TypeScript.
 
 - `src/protocol.ts` is the wire contract; change it first, then all users.
-- `bun run test` runs tests, files in parallel: the slowest file is the wall time, so split a slow
+- `bun run test` runs tests, files in parallel on half the cores (a worker per core flakes timing
+  tests): the slowest file is the wall time, so split a slow
   file rather than grow it (shared helpers: `src/tui/tui-harness.ts`, `src/hostd/hostd-harness.ts`).
   `bun run dist` builds all targets; it needs every platform's OpenTUI native package, so install
   with `bun install --os='*' --cpu='*'`.
