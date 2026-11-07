@@ -52,7 +52,7 @@ import {
   headOf,
   laneOf,
   laneOrder,
-  needOf,
+  needKind,
   pipText,
   RUNNING,
   short,
@@ -3248,7 +3248,7 @@ function App({ client }: { client: Client }) {
       : [{ left: Object.keys(fac).length ? t('factory.empty') : t('common.loading'), right: '', fg: C.dim }]
   }
 
-  // ^a: the chat's needs-you answer (client/ticket-lane.ts needOf), as /factory gives it; the builder's own question is the
+  // ^a: the chat's needs-you answer (client/lane.ts needOf), as /factory gives it; the builder's own question is the
   // composer's already. false: nothing to answer (^a stays the composer's line start).
   const laneAnswer = () => {
     const i = lane?.item,
@@ -3858,7 +3858,7 @@ function App({ client }: { client: Client }) {
     const chat = i && state.hosts.find((h) => h.name === host)?.sessions.find((x) => x.id === i.session)
     const blocker = blockersOf(v, i).list.find((b) => b.open)
     const go = (p: Promise<unknown>) => p.then(again)
-    const need = i && needOf(i),
+    const need = i && needKind(i),
       q = i && { project: i.project, key: i.key }
     const answers: Record<string, () => unknown> =
       !q || !need

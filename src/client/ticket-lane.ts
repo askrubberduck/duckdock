@@ -4,32 +4,14 @@
 import { useEffect, useState } from 'react'
 
 import { t } from '../i18n/index.ts'
-import type {
-  AskOption,
-  FactoryItem,
-  FactoryLog,
-  FactoryReview,
-  FactorySettings,
-  FactoryVerdict,
-  Session,
-} from '../protocol.ts'
+import type { FactoryItem, FactoryLog, FactoryReview, FactorySettings, FactoryVerdict, Session } from '../protocol.ts'
 import { acceptanceOf, keyOf } from '../tickets-shared.ts'
-import { type Pip, pipsOf } from './lane.ts'
+import { type Need, needOf, type Pip, pipsOf } from './lane.ts'
 import type { Client } from './types.ts'
 
 const runLog = (i: FactoryItem, log: FactoryLog[]) =>
   log.filter((l) => l.project === i.project && l.key === i.key && l.run === i.run).sort((a, b) => a.ts - b.ts)
 
-// What the human owes the item, the first that applies; the Factory screen's Needs you lists the same items.
-export type Need =
-  | { k: 'resolve'; why: string; paths?: string } // waiting-human; paths: a protected-path park
-  | { k: 'answer'; question: string; options?: AskOption[]; unanswered?: string } // the builder's factory.ask to the human
-  | { k: 'dispute'; criterion: string; text: string; why: string }
-  | { k: 'accept' } // a delivered document, the human its acceptor
-  | { k: 'seen' } // a role's role+report accept
-  | { k: 'ask' } // the builder's own question in its chat (session.answer)
-  | { k: 'watch'; note: string }
-  | { k: 'busy' } // the user's To PR under way: nothing to answer till it lands or fails
 export const needText = (n: Need) =>
   n.k === 'resolve'
     ? n.paths
@@ -40,28 +22,6 @@ export const needText = (n: Need) =>
       : n.k === 'dispute'
         ? t('lane.need.dispute', { id: n.criterion })
         : t(`lane.need.${n.k}`)
-export function needOf(i: FactoryItem): Need | null {
-  if (i.busy) return { k: 'busy' }
-  if (i.state === 'waiting-human') {
-    const why = i.reason ?? '',
-      m = /^protected paths changed: (.+)$/.exec(why)
-    return { k: 'resolve', why, ...(m && { paths: m[1] }) }
-  }
-  if (i.asking?.to === 'human' && !i.asking.product && !i.asking.answered)
-    return {
-      k: 'answer',
-      question: i.asking.question,
-      ...(i.asking.options && { options: i.asking.options }),
-      ...(i.asking.unanswered && { unanswered: i.asking.unanswered }),
-    }
-  if (i.dispute && !i.dispute.product)
-    return { k: 'dispute', criterion: i.dispute.criterion, text: i.dispute.text, why: i.dispute.why }
-  if (i.state === 'delivered' && i.acceptor === 'human') return { k: 'accept' }
-  if (i.report) return { k: 'seen' }
-  if (i.ask) return { k: 'ask' }
-  if (i.watch) return { k: 'watch', note: i.watch }
-  return null
-}
 
 // The chat's item: the one it builds or inspects, else the newest run of the key its workspace branch names.
 export function itemOf(items: FactoryItem[], s: Pick<Session, 'id' | 'workspace'>): FactoryItem | undefined {

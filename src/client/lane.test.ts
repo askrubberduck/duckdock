@@ -10,6 +10,7 @@ import {
   factoryCounts,
   laneOf,
   laneOrder,
+  needKind,
   needOf,
   pagePips,
   pipsOf,
@@ -324,7 +325,11 @@ test('the rail in time order: in, the earlier run folded, the current run open, 
 })
 
 test('needs you: one per item, gone once answered', () => {
-  expect(needOf(pageItem())).toBe('asking')
-  expect(needOf(pageItem({ asking: null }))).toBeUndefined()
-  expect(needOf(pageItem({ asking: null, state: 'waiting-human' }))).toBe('waiting')
+  expect(needKind(pageItem())).toBe('asking')
+  expect(needKind(pageItem({ asking: null }))).toBeUndefined()
+  expect(needKind(pageItem({ asking: null, state: 'waiting-human' }))).toBe('waiting')
+  // an answered question owes the human nothing more (the queue's card says it was sent: needsHuman)
+  const answered = pageItem()
+  answered.asking = { ...answered.asking!, answered: true }
+  expect([needKind(answered), needOf(answered)]).toEqual([undefined, null])
 })

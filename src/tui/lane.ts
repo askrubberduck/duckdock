@@ -2,12 +2,12 @@ import {
   blockersOf,
   checklistOf,
   critsOf,
-  needOf,
+  needKind,
   pagePips,
   railOf,
   reviewLine,
   runsOf,
-  type Need,
+  type NeedKind,
   type Pip,
   type Station,
   stationLabel,
@@ -115,7 +115,7 @@ const when = (ms?: number) =>
     : ''
 
 // The needs-you bar's keys, by need (main.tsx binds them): the key, its word.
-export const NEED_KEYS: Record<Need, [string, string][]> = {
+export const NEED_KEYS: Record<NeedKind, [string, string][]> = {
   asking: [['a', 'factory.answer']],
   dispute: [
     ['k', 'factory.keep'],
@@ -142,7 +142,7 @@ export function laneLines(d: LaneData, cols: number): Line[] {
     passed = crits.filter((y) => y.mark === 'pass').length
   const bl = blockersOf(v, i),
     rail = railOf(c, i, log, d.reviews),
-    need = i && needOf(i),
+    need = i && needKind(i),
     review = c.prs.find((p) => p.review)?.review
   const head: Line[] = [
     [

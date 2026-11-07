@@ -2,6 +2,7 @@
 // in the queue (lanes in order: needs you, running, queued, blocked, held, done) and one sentence of where it stands.
 import { t } from '../i18n/index.ts'
 import {
+  type AskOption,
   FACTORY_DEFAULTS,
   type FactoryItem,
   type FactoryLog,
@@ -244,26 +245,54 @@ const STAGE_OF: Record<FactoryState, Stage> = {
 }
 const at = (s: Stage) => STAGES.indexOf(s)
 
-// The item's needs-you, one at a time: the one the human answers first.
-export type Need = 'asking' | 'dispute' | 'ask' | 'delivered' | 'report' | 'waiting' | 'watch' | 'busy' // busy: the user's To PR under way
-export const needOf = (i: FactoryItem): Need | undefined =>
-  i.busy
-    ? 'busy'
-    : i.asking?.to === 'human' && !i.asking.product
-      ? 'asking'
-      : i.dispute && !i.dispute.product
-        ? 'dispute'
-        : i.ask
-          ? 'ask'
-          : i.state === 'delivered' && i.acceptor === 'human'
-            ? 'delivered'
-            : i.report
-              ? 'report'
-              : i.state === 'waiting-human'
-                ? 'waiting'
-                : i.watch
-                  ? 'watch'
-                  : undefined
+// What the human owes the item, the first that applies; the Factory screen's Needs you lists the same items.
+export type Need =
+  | { k: 'resolve'; why: string; paths?: string } // waiting-human; paths: a protected-path park
+  | { k: 'answer'; question: string; options?: AskOption[]; unanswered?: string } // the builder's factory.ask to the human
+  | { k: 'dispute'; criterion: string; text: string; why: string }
+  | { k: 'accept' } // a delivered document, the human its acceptor
+  | { k: 'seen' } // a role's role+report accept
+  | { k: 'ask' } // the builder's own question in its chat (session.answer)
+  | { k: 'watch'; note: string }
+  | { k: 'busy' } // the user's To PR under way: nothing to answer till it lands or fails
+export function needOf(i: FactoryItem): Need | null {
+  if (i.busy) return { k: 'busy' }
+  if (i.asking?.to === 'human' && !i.asking.product && !i.asking.answered)
+    return {
+      k: 'answer',
+      question: i.asking.question,
+      ...(i.asking.options && { options: i.asking.options }),
+      ...(i.asking.unanswered && { unanswered: i.asking.unanswered }),
+    }
+  if (i.dispute && !i.dispute.product)
+    return { k: 'dispute', criterion: i.dispute.criterion, text: i.dispute.text, why: i.dispute.why }
+  if (i.ask) return { k: 'ask' }
+  if (i.state === 'delivered' && i.acceptor === 'human') return { k: 'accept' }
+  if (i.report) return { k: 'seen' }
+  if (i.state === 'waiting-human') {
+    const why = i.reason ?? '',
+      m = /^protected paths changed: (.+)$/.exec(why)
+    return { k: 'resolve', why, ...(m && { paths: m[1] }) }
+  }
+  if (i.watch) return { k: 'watch', note: i.watch }
+  return null
+}
+// The same need by the Factory screen's name for it (its page.need.* words and answer keys).
+const NEED_KIND = {
+  busy: 'busy',
+  answer: 'asking',
+  dispute: 'dispute',
+  ask: 'ask',
+  accept: 'delivered',
+  seen: 'report',
+  resolve: 'waiting',
+  watch: 'watch',
+} as const
+export type NeedKind = (typeof NEED_KIND)[Need['k']]
+export const needKind = (i: FactoryItem): NeedKind | undefined => {
+  const n = needOf(i)
+  return n ? NEED_KIND[n.k] : undefined
+}
 
 // A criterion of the ticket (its Acceptance criteria) with the latest inspection's answer; then the line's own (its
 // kind's and the two fixed ones) as that inspection put them. evidence: the inspector's, untrusted.
