@@ -1,26 +1,25 @@
 // hostd's RPC params, one schema per method, checked once at dispatch (hostd/server.ts handle). Objects are not
 // strict: other keys pass. Semantic checks (the session exists, the verdict fits the matter) stay in the handlers.
 import { z } from "zod";
-import { AGENTS, IMAGE_MIMES, MAX_ASK, MAX_ASK_OPTIONS, MAX_FACTORY_RESULT, TRACKER_OPS, type AgentKind, type ImageMime, type Method, type TrackerArgs, type TrackerOp } from "./protocol.ts";
-import { bool, env, intRange, isNum, isObj, isStr, oneOf, rule, str, syncedTrackers, upTo, whole } from "./settings-schema.ts";
+import { AGENTS, FACTORY_KINDS, IMAGE_MIMES, MAX_ASK, MAX_ASK_OPTIONS, MAX_FACTORY_RESULT, TRACKER_OPS, type ImageMime, type Method, type TrackerOp } from "./protocol.ts";
+import { bool, env, intRange, isNum, isStr, oneOf, rule, str, syncedTrackers, typed, upTo, whole } from "./settings-schema.ts";
 
 export const KEY = /^[A-Za-z][A-Za-z0-9]+-\d+$/; // a ticket's key
 export const MAX_SEND = 1 << 20; // characters of one session.send text
 
 const P = <S extends z.ZodRawShape>(s: S) => z.object(s, { error: "params must be an object" });
-const filled = rule<string>("a non-empty string", (v) => isStr(v) && !!v.trim());
-const chars = (lo: number, hi: number, what = `${lo} to ${hi} characters`) => rule<string>(what, (v) => isStr(v) && (!lo || !!v.trim()) && v.length <= hi);
+const filled = typed((e) => z.string(e), "a non-empty string", (v) => !!v.trim());
+const chars = (lo: number, hi: number, what = `${lo} to ${hi} characters`) => typed((e) => z.string(e), what, (v) => (!lo || !!v.trim()) && v.length <= hi);
 const int = rule<number>("an integer", (v) => whole(v));
-const posInt = rule<number>("a positive integer", (v) => Number.isSafeInteger(v) && (v as number) >= 1);
+const posInt = typed(z.int, "a positive integer", (v) => v >= 1);
 const nonNeg = rule<number>("a non-negative integer", (v) => Number.isSafeInteger(v) && (v as number) >= 0);
-const num = rule<number>("a number", isNum);
+const num = typed(z.number, "a number");
 const overZero = rule<number>("a number over 0", (v) => isNum(v) && v > 0);
-const isAgent = (v: unknown): v is AgentKind => AGENTS.includes(v as AgentKind);
-const agent = rule<AgentKind>(`one of ${AGENTS.join(", ")}`, isAgent);
+const agent = z.enum(AGENTS, { error: `one of ${AGENTS.join(", ")}` });
 // agent.models, agent.commands, agent.usage say it as they always did.
-const listedAgent = z.custom<AgentKind>(isAgent, { error: (i) => `: unknown agent ${String(i.input)}` });
+const listedAgent = z.enum(AGENTS, { error: (i) => `: unknown agent ${String(i.input)}` });
 const permission = oneOf(["bypass", "ask"]);
-const ticketKey = rule<string>("a ticket key, like ENG-123", (v) => isStr(v) && KEY.test(v));
+const ticketKey = typed((e) => z.string(e), "a ticket key, like ENG-123", (v) => KEY.test(v));
 const name100 = rule<string>("1 to 100 characters", isStr); // the handler's cleanName trims and counts
 const ask = chars(1, MAX_ASK);
 const result = chars(1, MAX_FACTORY_RESULT);
@@ -31,6 +30,9 @@ const diffAt = z.object({ base: str, head: str.nullable(), branch: str.nullable(
 export type DiffAt = z.infer<typeof diffAt>;
 const askOption = z.object({ label: chars(1, 80), description: upTo(300).optional() });
 export type AskOption = z.infer<typeof askOption>;
+// Its items' own types fail with its message too, at their path.
+const askOptions = typed((e) => z.array(z.object({ label: z.string(e).describe("Up to 80 characters"), description: z.string(e).describe("Up to 300 characters").optional() }, e), e).max(MAX_ASK_OPTIONS, e),
+  `up to ${MAX_ASK_OPTIONS}, each a label of 1 to 80 characters and a description of up to 300`, (v) => v.every((o) => askOption.safeParse(o).success));
 const image = z.object({ mime: rule<ImageMime>(`one of ${IMAGE_MIMES.join(", ")}`, (v) => IMAGE_MIMES.includes(v as ImageMime)), data: rule<string>("base64", isStr) });
 export type ImageInput = z.infer<typeof image>;
 const images = z.array(image, { error: "an array" });
@@ -45,6 +47,29 @@ const moveMeta = z.object({ workspace: str, name: str, label: str.optional(), br
   ownsBranch: bool, origin: str.nullable(), secretNames: z.array(str), envDropped: z.array(str), lastSeqs: z.record(z.string(), num), movedFrom: moved.optional() });
 export type MoveMeta = z.infer<typeof moveMeta>;
 const keys30 = rule<string[]>("up to 30 ticket keys", (v) => Array.isArray(v) && v.length <= 30 && v.every((x) => isStr(x) && KEY.test(x)));
+// tracker.call's args, as an agent's ticket tools give them (mcp.ts): shape only. Each op's own checks (tickets.ts runOp,
+// drafts; factory.ts checkWrite) run where the op runs, on the client's side of a relay too.
+const keys = (what: string, e = { error: what }) => z.array(z.string(e), e).max(30, e);
+// create's items, parents first: parent is an earlier item's ref or an existing ticket's key. epic: Jira's epic issue
+// type; in Linear any parent is the epic (sub-issues). blockedBy, relates: refs of this call (any position) or keys.
+const draft = z.object({ ref: str.describe("This call's own name for the item, for parent links"), title: str, body: str.describe("Markdown"), epic: bool.optional(), parent: str.optional(),
+  blockedBy: keys("up to 30 refs or ticket keys").describe("Refs or keys of the tickets that must be done first").optional(),
+  relates: keys("up to 30 refs or ticket keys").describe("Refs or keys of related tickets").optional() }, { error: "a table" });
+export type TicketDraft = z.infer<typeof draft>;
+const tickets = { error: "1 to 30 tickets" };
+// mapped: move and comment only through the repo's mapped tracker, else nothing (the factory line's). link: blockedBy and
+// relates add native relations to key; unlink drops every blocks/relates link between key and those, either direction.
+// comment: the id of a comment to edit (hostd's task-list mirror and the factory's status only; tracker.call never
+// passes an agent's on). version: release's (Jira's fixVersion, made if missing; Linear: a label of that name).
+// title, body: edit's new title and whole new description, either or both. was: the ticket as its question showed it
+// (hostd's, never an agent's): the edit refuses, writing nothing, if the tracker's title or description differ now.
+export const trackerArgs = z.object({ key: str.describe("Ticket key like ENG-123; default: the ticket this workspace's branch names").optional(), query: str.optional(), text: str.optional(),
+  state: z.enum(["started", "done"], { error: "started or done" }).optional(), origin: str.optional(), items: z.array(draft, tickets).min(1, tickets).max(30, tickets).optional(),
+  mapped: z.literal(true, { error: "true" }).optional(), blockedBy: keys("up to 30 ticket keys").describe("Keys of the tickets that block it").optional(),
+  relates: keys("up to 30 ticket keys").describe("Keys of related tickets").optional(), unlink: keys("up to 30 ticket keys").describe("Keys to unlink from it").optional(),
+  comment: str.optional(), version: str.optional(), title: str.optional(), body: str.describe("The whole new description, markdown").optional(),
+  was: z.object({ title: str, body: str }, { error: "a table" }).optional() }, { error: "a table" });
+export type TrackerArgs = z.infer<typeof trackerArgs>;
 const id = { id: str }, session = { session: str }, project = { project: str }, item = { project: str, key: str }, token = { token: str }, workspace = { workspace: str };
 const refresh = { refresh: bool.optional() };
 const view = P({ workspace: str.optional(), project: str.optional(), key: str.optional(), name: str });
@@ -139,11 +164,11 @@ export const PARAMS = {
   "tracker.offer": P({ on: bool }),
   "tracker.sync": P({ trackers: syncedTrackers.nullable() }),
   "tracker.answer": P({ id: str, result: z.unknown().optional(), error: str.optional() }),
-  // args: each op's own checks (factory.ts, tickets.ts), on the client's side of a relay too.
-  "tracker.call": P({ ...token, op: rule<TrackerOp>(TRACKER_OPS.join(", "), (v) => TRACKER_OPS.includes(v as TrackerOp)), args: rule<TrackerArgs>("a table", isObj).optional() }),
+  "tracker.call": P({ ...token, op: rule<TrackerOp>(TRACKER_OPS.join(", "), (v) => TRACKER_OPS.includes(v as TrackerOp)), args: trackerArgs.optional() }),
   "session.peers": P(token),
   "session.message": P({ ...token, ...session, text: filled }),
-  "session.start": P({ ...token, ticket: rule<string>("a ticket key, like ENG-123", (v) => isStr(v) && !!v.trim()), agent, prompt: filled }),
+  "session.start": P({ ...token, ticket: typed((e) => z.string(e), "a ticket key, like ENG-123", (v) => !!v.trim()).describe("Ticket key like ENG-123"), agent,
+    prompt: filled.describe("The new chat's first message: what to do. The chat reads the ticket itself") }),
   "session.read": P({ ...token, ...session }),
   "session.review": P(token),
   "session.review_read": P(token),
@@ -164,23 +189,26 @@ export const PARAMS = {
     rows: z.array(int, { error: "a list of rows" }).optional() }),
   "factory.accept": P({ ...item, verdict: oneOf(["accept", "reject", "seen"]), note: str.optional() }),
   "factory.verdict": P({ ...token, criteria: z.array(z.object({ id: str, pass: bool, evidence: str.optional() }), { error: "a list" }), notes: str.optional(),
-    findings: z.array(z.object({ file: str, line: posInt, text: str }), { error: "a list" }).optional() }),
-  "factory.propose": P({ ...token, title: rule<string>("one line of 1 to 200 characters", (v) => isStr(v) && !!v.trim() && !v.includes("\n") && v.length <= 200), prompt: chars(1, 30_000), kind: str.optional() }),
-  "factory.submit": P({ ...token, key: ticketKey }),
-  "factory.result": P({ ...token, text: result }),
-  "factory.ask": P({ ...token, to: rule<string>(`a role's name or "human"`, (v) => isStr(v) && !!v.trim()), question: ask,
-    options: rule<AskOption[]>(`up to ${MAX_ASK_OPTIONS}, each a label of 1 to 80 characters and a description of up to 300`,
-      (v) => Array.isArray(v) && v.length <= MAX_ASK_OPTIONS && v.every((o) => askOption.safeParse(o).success)).optional() }),
-  "factory.role_answer": P({ ...token, text: result }),
+    findings: z.array(z.object({ file: str.describe("A repo path"), line: posInt, text: str }), { error: "a list" }).describe("A reviewer's: each defect at its place in the repo").optional() }),
+  "factory.propose": P({ ...token, title: typed((e) => z.string(e), "one line of 1 to 200 characters", (v) => !!v.trim() && !v.includes("\n") && v.length <= 200).describe("One line"),
+    prompt: chars(1, 30_000).describe("The task, as a builder would get it: what and why, then an `## Acceptance criteria` heading with a list of checks"),
+    kind: str.describe(`What its result is: code (the default), a document (${FACTORY_KINDS.filter((k) => k !== "code").join(", ")}), or a kind of this project's own`).optional() }),
+  "factory.submit": P({ ...token, key: ticketKey.describe("Ticket key like ENG-123") }),
+  "factory.result": P({ ...token, text: result.describe("The document, markdown") }),
+  "factory.ask": P({ ...token, to: typed((e) => z.string(e), `a role's name or "human"`, (v) => !!v.trim()).describe('A role\'s name, or "human"; a role the project does not have asks the human'),
+    question: ask.describe(`Up to ${MAX_ASK} characters, with what the answer needs`), options: askOptions.describe("The choices, if the answer is one of a few; a pick answers with its label").optional() }),
+  "factory.role_answer": P({ ...token, text: result.describe("The answer, markdown") }),
   "factory.answer": P({ ...item, text: filled }),
-  "factory.dispute_open": P({ ...token, criterion: str, why: ask }),
+  "factory.dispute_open": P({ ...token, criterion: str.describe("Its id, as the inspection named it (c2, say)"), why: ask.describe(`Up to ${MAX_ASK} characters: why it does not belong to this task`) }),
   "factory.dispute": P({ ...item, verdict: oneOf(["keep", "drop"]), note: str.optional() }),
-  "factory.accept_verdict": P({ ...token, accept: bool.optional(), note: chars(0, MAX_ASK, `up to ${MAX_ASK} characters`).optional(), revert: bool.optional() }),
-  "factory.decide": P({ ...token, subject: str, verdict: str, reason: ask, text: str.optional() }),
+  "factory.accept_verdict": P({ ...token, accept: bool.optional(), note: chars(0, MAX_ASK, `up to ${MAX_ASK} characters`).describe(`Up to ${MAX_ASK} characters`).optional(),
+    revert: bool.describe("Revert the document you accepted (accept is then ignored)").optional() }),
+  "factory.decide": P({ ...token, subject: str.describe("The item's key, as the matter names it (FP-3, say)"), verdict: str, reason: ask.describe(`Up to ${MAX_ASK} characters`),
+    text: str.describe("With answer: the answer to the builder's question").optional() }),
   "factory.confirm": P({ ...project, decision: num, ok: bool }),
   "factory.decisions": P({ project: str.optional(), query: str.optional(), limit: intRange(1, 1000).optional() }),
   "factory.resume": P(project),
-  "factory.revise": P({ ...token, decision: num, verdict: str, why: ask }),
+  "factory.revise": P({ ...token, decision: num.describe("The decision's # in the journal"), verdict: str, why: ask.describe(`Up to ${MAX_ASK} characters`) }),
   "factory.watch_eval": P(project),
   "factory.decide_eval": P(project),
   "factory.lessons": P(project),

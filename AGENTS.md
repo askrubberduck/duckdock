@@ -34,16 +34,17 @@ Conductor-like TUI for running Claude Code / Codex sessions on own SSH hosts. Bu
 - Data crossing a trust boundary is parsed once, at that boundary, by one zod schema: settings,
   RPC params, MCP tool input, tracker, gh and agent-adapter JSON. Its type is `z.infer` of the
   schema, never a hand-written type beside it.
-- Schemas live in `src/*-schema.ts`; `protocol.ts` re-exports their types (`export type *`). The
-  app imports types only: zod must not enter `dist/app`. Parse with `parse` from
-  `src/settings-schema.ts`: its errors read `<path> must be <what>`.
+- Schemas live in `src/*-schema.ts` (an MCP tool's own input in `src/mcp.ts`); `protocol.ts`
+  re-exports the wire types. The app imports types only: zod must not enter `dist/app`. Parse with
+  `parse` from `src/settings-schema.ts`: its errors read `<path> must be <what>`.
 - Past the boundary, trust the type: no `any`, no `as` to skip a check, no shape re-checks in
   handlers. Semantic checks (the project exists, the branch is valid) stay in handlers.
 - Own data (DB rows, hostd results on the client) gets typed decoders, never runtime checks.
-- New or changed boundary code follows this, even where its neighbours are not migrated yet: a new
-  RPC method gets a params schema in `PARAMS` (`src/params-schema.ts`), which `server.ts` dispatch
-  parses before its handler, and its `Methods` entry is `ParamsOf` of it. Existing boundaries (MCP,
-  trackers, gh, adapters, DB decoders) migrate as their own changes, never inside unrelated work.
+- A new RPC method gets a params schema in `PARAMS` (`src/params-schema.ts`); `server.ts` dispatch
+  parses it before the handler, and the method's `Methods` entry is `ParamsOf` of it.
+- A new MCP tool's input is a zod schema (its method's params or a pick of `trackerArgs`): it makes
+  the tool's `inputSchema` (`z.toJSONSchema`) and parses its arguments. A field agents see needs a
+  real zod type (`typed`, not `rule`), or it drops out of the JSON Schema.
 
 ## The human's shorthand
 
