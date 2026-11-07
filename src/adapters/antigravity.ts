@@ -1,6 +1,6 @@
 import { capDiff, unified } from '../diff.ts'
 import { AGY_EVENTS, agyEvent, agyPeek, type AgyEvent } from '../external-schema.ts'
-import { exitOf } from '../hostd/proc.ts'
+import { exitOf, killGroup, lines } from '../hostd/proc.ts'
 import {
   kindOf,
   type AdapterEvent,
@@ -152,42 +152,37 @@ export const antigravity: AdapterFactory = async (opts) => {
       const dec = new TextDecoder()
       for await (const c of p.stderr) errTail = (errTail + dec.decode(c, { stream: true })).slice(-2000)
     })()
-    void (async () => {
-      let buf = ''
-      const dec = new TextDecoder()
-      for await (const chunk of p.stdout) {
-        buf += dec.decode(chunk, { stream: true })
-        let i
-        while ((i = buf.indexOf('\n')) >= 0) {
-          const line = buf.slice(0, i)
-          buf = buf.slice(i + 1)
-          if (!line.trim() || me.killed) continue
-          let raw: unknown, m: AgyEvent | null
-          try {
-            raw = JSON.parse(line)
-          } catch {
-            continue // not an event: agy's own chatter
-          }
-          try {
-            m = agyOf(raw)
-          } catch (e) {
-            opts.emit({ type: 'error', message: `antigravity: ${(e as Error).message}` })
-            // A result not of its shape still ends its turn, so a queued send never waits on it.
-            if (agyPeek.safeParse(raw).data?.event === 'result')
-              ((running = Math.max(0, running - 1)),
-                (st.said = false),
-                endTurn(),
-                opts.emit({ type: 'turn_complete', ...(model && { model }) }))
-            continue
-          }
-          if (!m) continue
-          if (m.event === 'init') ((inited = true), (conversation = m.conversation_id ?? conversation))
-          if (m.event === 'result') ((running = Math.max(0, running - 1)), endTurn())
-          for (const e of mapAgy(m, st)) opts.emit(e.type === 'turn_complete' && model ? { ...e, model } : e)
+    const read = (async () => {
+      for await (const line of lines(p.stdout)) {
+        if (!line.trim() || me.killed) continue
+        let raw: unknown, m: AgyEvent | null
+        try {
+          raw = JSON.parse(line)
+        } catch {
+          continue // not an event: agy's own chatter
         }
+        try {
+          m = agyOf(raw)
+        } catch (e) {
+          opts.emit({ type: 'error', message: `antigravity: ${(e as Error).message}` })
+          // A result not of its shape still ends its turn, so a queued send never waits on it.
+          if (agyPeek.safeParse(raw).data?.event === 'result')
+            ((running = Math.max(0, running - 1)),
+              (st.said = false),
+              endTurn(),
+              opts.emit({ type: 'turn_complete', ...(model && { model }) }))
+          continue
+        }
+        if (!m) continue
+        if (m.event === 'init') ((inited = true), (conversation = m.conversation_id ?? conversation))
+        if (m.event === 'result') ((running = Math.max(0, running - 1)), endTurn())
+        for (const e of mapAgy(m, st)) opts.emit(e.type === 'turn_complete' && model ? { ...e, model } : e)
       }
     })()
-    void exitOf(p).then((code) => {
+    // its last events first: the reader hands lines over a microtask at a time, the exit may land between them (a
+    // grandchild holding stdout open waits a second at most)
+    void exitOf(p).then(async (code) => {
+      await Promise.race([read.catch(() => {}), Bun.sleep(1000)])
       gone?.()
       if (proc === me) proc = null
       if (me.killed || stopped) return
@@ -204,11 +199,7 @@ export const antigravity: AdapterFactory = async (opts) => {
   }
   function kill(me: NonNullable<typeof proc>) {
     me.killed = true
-    try {
-      process.kill(-me.p.pid, 'SIGTERM')
-    } catch {
-      me.p.kill()
-    }
+    killGroup(me.p.pid, 'SIGTERM', () => me.p.kill())
   }
 
   proc = start()

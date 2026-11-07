@@ -12,7 +12,8 @@ import { fileURLToPath } from 'node:url'
 
 import type { z } from 'zod'
 
-import { claudeAcc } from '../adapters/turn-usage.ts'
+import { ocModelId } from '../adapters/opencode.ts'
+import { addTokens, claudeAcc, ocTokens, zeroTokens } from '../adapters/turn-usage.ts'
 import {
   claudeLine,
   codexLine,
@@ -74,7 +75,6 @@ export function parseClaude(lines: string[], subagents: string[][] = []): Parsed
   }
 }
 
-const NONE: TokenCounts = { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }
 const counts = (u: CodexTokens): TokenCounts => {
   const cached = u.cached_input_tokens ?? 0
   return {
@@ -89,7 +89,7 @@ const KEYS = ['in', 'out', 'cacheRead', 'cacheWrite'] as const
 export function parseCodex(lines: string[]): Parsed | null {
   let meta: CodexMeta | undefined,
     model: string | undefined,
-    total: TokenCounts = NONE
+    total: TokenCounts = zeroTokens()
   const turns: (ParsedTurn & { by: Map<string, TokenCounts> })[] = []
   for (const j of lines.map(json(codexLine))) {
     if (j?.type === 'session_meta') meta ??= j.payload
@@ -123,13 +123,7 @@ export function parseCodex(lines: string[]): Parsed | null {
       } else d = counts(p.info.last_token_usage ?? {})
       const t = turns.at(-1)?.by
       if (!t || !model || KEYS.every((k) => !d[k])) continue
-      const s = t.get(model) ?? NONE
-      t.set(model, {
-        in: s.in + d.in,
-        out: s.out + d.out,
-        cacheRead: s.cacheRead + d.cacheRead,
-        cacheWrite: s.cacheWrite + d.cacheWrite,
-      })
+      t.set(model, addTokens(t.get(model) ?? zeroTokens(), d))
     }
   }
   if (typeof meta?.id !== 'string') return null
@@ -157,18 +151,9 @@ export function parseOpencode(
     const k = d.tokens,
       m = d.model
     if (!t || !k || !m?.id) return
-    const model = `${m.providerID}/${m.id}`,
-      u = t.by.get(model) ?? { model, tokens: NONE, costUsd: 0 }
-    t.by.set(model, {
-      model,
-      costUsd: u.costUsd! + (d.cost ?? 0),
-      tokens: {
-        in: u.tokens.in + (k.input ?? 0),
-        out: u.tokens.out + (k.output ?? 0) + (k.reasoning ?? 0),
-        cacheRead: u.tokens.cacheRead + (k.cache?.read ?? 0),
-        cacheWrite: u.tokens.cacheWrite + (k.cache?.write ?? 0),
-      },
-    })
+    const model = ocModelId(m),
+      u = t.by.get(model) ?? { model, tokens: zeroTokens(), costUsd: 0 }
+    t.by.set(model, { model, costUsd: u.costUsd! + (d.cost ?? 0), tokens: addTokens(u.tokens, ocTokens(k)) })
   }
   for (const r of msgs) {
     const d = json(opencodeRow)(r.data)
@@ -260,13 +245,7 @@ export function parseAgy(id: string, r: AgyRows): Parsed {
     const t = Number.isNaN(last) ? turns.at(-1) : turns.findLast((t) => t.idx <= last)
     const d = { in: pbNum(u, 2), out: pbNum(u, 3), cacheRead: pbNum(u, 5), cacheWrite: pbNum(u, 4) }
     if (!t || KEYS.every((k) => !d[k])) continue
-    const s = t.by.get(model) ?? NONE
-    t.by.set(model, {
-      in: s.in + d.in,
-      out: s.out + d.out,
-      cacheRead: s.cacheRead + d.cacheRead,
-      cacheWrite: s.cacheWrite + d.cacheWrite,
-    })
+    t.by.set(model, addTokens(t.by.get(model) ?? zeroTokens(), d))
   }
   return {
     agentSession: id,

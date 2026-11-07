@@ -48,10 +48,30 @@ export async function settle(
 // is what stops them (tests call it on exit).
 export const running = new Set<number>()
 export function killRunning() {
-  for (const pid of running) {
-    try {
-      process.kill(-pid, 'SIGKILL')
-    } catch {}
+  for (const pid of running) killGroup(pid, 'SIGKILL')
+}
+
+// pid's whole process group; orElse when that fails (no group of its own, or gone).
+export function killGroup(pid: number, sig: NodeJS.Signals = 'SIGTERM', orElse?: () => void) {
+  try {
+    process.kill(-pid, sig)
+  } catch {
+    orElse?.()
+  }
+}
+
+// A stream's lines as they come, without their newline; an unterminated last one is dropped.
+export async function* lines(stream: ReadableStream<Uint8Array>) {
+  let buf = ''
+  const dec = new TextDecoder()
+  for await (const chunk of stream) {
+    buf += dec.decode(chunk, { stream: true })
+    let i
+    while ((i = buf.indexOf('\n')) >= 0) {
+      const line = buf.slice(0, i)
+      buf = buf.slice(i + 1)
+      yield line
+    }
   }
 }
 
@@ -81,11 +101,7 @@ export async function runFile(
       stderr: Bun.file(err),
       detached: true, // own process group: the cap kills sh and what it runs
     })
-    const kill = () => {
-      try {
-        process.kill(-p.pid, 'SIGKILL')
-      } catch {}
-    }
+    const kill = () => killGroup(p.pid, 'SIGKILL')
     running.add(p.pid)
     if (o.signal?.aborted) kill()
     o.signal?.addEventListener('abort', kill, { once: true })

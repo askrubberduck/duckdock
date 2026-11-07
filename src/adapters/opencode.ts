@@ -39,6 +39,7 @@ import {
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import { todosOf } from './todos.ts'
+import { addTokens, ocTokens, zeroTokens } from './turn-usage.ts'
 
 // Session rules come after the agent's own (build's) and the last match wins, so each set starts with `*`.
 // Subagents run under their own agent's rules, so ask denies them.
@@ -172,6 +173,9 @@ export const toolText = (content: unknown) =>
         .filter(Boolean)
         .join('\n')
     : ''
+// A tool call that failed by its metadata: a shell's exit status, codemode's execute's metadata.error.
+export const toolFailed = (meta: Record<string, unknown> | null | undefined) =>
+  (meta?.exit ?? 0) !== 0 || meta?.error === true
 
 // To the model that event billed: a turn may switch models (a compaction runs its own).
 function spent(
@@ -184,16 +188,10 @@ function spent(
 ) {
   st.cost += d.cost ?? 0
   if (!model) return
-  const s = st.by.get(model) ?? { tokens: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, cost: 0 },
+  const s = st.by.get(model) ?? { tokens: zeroTokens(), cost: 0 },
     t = d.tokens
   s.cost += d.cost ?? 0
-  if (t)
-    s.tokens = {
-      in: s.tokens.in + t.input,
-      out: s.tokens.out + t.output + t.reasoning,
-      cacheRead: s.tokens.cacheRead + t.cache.read,
-      cacheWrite: s.tokens.cacheWrite + t.cache.write,
-    }
+  if (t) s.tokens = addTokens(s.tokens, ocTokens(t))
   st.by.delete(model) // the last billed model last: the turn's model
   st.by.set(model, s)
 }
@@ -243,7 +241,7 @@ function mapEvent(ev: OcEvent, st: OpencodeState): AdapterEvent[] {
       st.busy = true
       return []
     case 'session.step.started':
-      if (d.model) st.model = `${d.model.providerID}/${d.model.id}`
+      if (d.model) st.model = ocModelId(d.model)
       return []
     case 'session.tool.input.started':
       st.tools.set(d.id, d.name)
@@ -268,10 +266,9 @@ function mapEvent(ev: OcEvent, st: OpencodeState): AdapterEvent[] {
       ]
     }
     // once per call: a re-sent end must not read as a second result
-    // A shell's exit status; codemode's execute marks a failed script metadata.error.
     case 'session.tool.success': {
       if (!once(st, `${d.id}:end`)) return []
-      const isError = (d.metadata?.exit ?? 0) !== 0 || d.metadata?.error === true,
+      const isError = toolFailed(d.metadata),
         todos = st.todos?.get(d.id),
         input = st.inputs?.get(d.id)
       ;(st.todos?.delete(d.id), st.inputs?.delete(d.id))
@@ -306,7 +303,7 @@ function mapEvent(ev: OcEvent, st: OpencodeState): AdapterEvent[] {
     }
     case 'session.compaction.ended': // the summary is a model call of its own
       if (ev.id && !once(st, `end:${ev.id}`)) return []
-      spent(st, d, d.model ? `${d.model.providerID}/${d.model.id}` : st.model)
+      spent(st, d, d.model ? ocModelId(d.model) : st.model)
       return []
     case 'session.renamed': // its own title for the session (opencode names it after the first prompt), or a rename
       return d.title ? [{ type: 'title', title: d.title }] : []
@@ -360,7 +357,7 @@ export function opencodeAuthOf(out: string): AgentAuth {
 // GET /api/model (enabled models; settings can carry a provider's key: only these fields are kept), its default, and
 // provider names from GET /api/provider. Efforts are the model's variants.
 export const opencodeLimits = (models: OcModelInfo[]): Record<string, number> =>
-  Object.fromEntries(models.flatMap((m) => (m.limit?.context ? [[`${m.providerID}/${m.id}`, m.limit.context]] : [])))
+  Object.fromEntries(models.flatMap((m) => (m.limit?.context ? [[ocModelId(m), m.limit.context]] : [])))
 export function opencodeModels(
   models: OcModelInfo[],
   def: { providerID: string; id: string } | null | undefined,
@@ -370,7 +367,7 @@ export function opencodeModels(
   return models
     .filter((m) => m.enabled !== false)
     .map((m) => ({
-      id: `${m.providerID}/${m.id}`,
+      id: ocModelId(m),
       name: m.name,
       provider: names.get(m.providerID) ?? m.providerID,
       efforts: (m.variants ?? []).map((v) => v.id),
@@ -465,6 +462,8 @@ const splitModel = (m?: string) => {
   if (m && !x) throw new Error(`opencode model must be provider/model, got ${m}`)
   return x ? { providerID: x[1]!, id: x[2]! } : undefined
 }
+// opencode's model id as duckdock names it: provider/model, splitModel's inverse.
+export const ocModelId = (m: { providerID?: string | null; id?: string | null }) => `${m.providerID}/${m.id}`
 const modelRef = (m: { providerID: string; id: string }, effort?: string) => ({
   ...m,
   ...(effort && { variant: effort }),
@@ -555,24 +554,28 @@ export async function serve(o: {
   return s
 }
 
+// f with a short-lived serve, once it listens; killed once f settles, a failure with stderr's tail.
+export async function withServe<T>(
+  o: Parameters<typeof serve>[0],
+  f: (s: Awaited<ReturnType<typeof serve>>) => Promise<T>,
+) {
+  const s = await serve(o)
+  try {
+    s.url = await listening(s.p.stdout)
+    return await f(s)
+  } catch (e) {
+    return s.failed(e)
+  } finally {
+    s.p.kill()
+  }
+}
+
 export const listCommands: ListCommands = (o) =>
-  retryLocked(async () => {
-    const s = await serve(o)
-    try {
-      s.url = await listening(s.p.stdout)
-      return await readyCommands(() => s.api('GET', `/api/command?${s.loc}`))
-    } catch (e) {
-      return s.failed(e)
-    } finally {
-      s.p.kill()
-    }
-  })
+  retryLocked(() => withServe(o, (s) => readyCommands(() => s.api('GET', `/api/command?${s.loc}`))))
 
 export const listModels: ListModels = (o) =>
-  retryLocked(async () => {
-    const s = await serve(o)
-    try {
-      s.url = await listening(s.p.stdout)
+  retryLocked(() =>
+    withServe(o, async (s) => {
       const [models, def, providers, agents] = await Promise.all([
         s.api('GET', `/api/model?${s.loc}`).then((j) => parse(OC.models, j, 'opencode models')),
         s.api('GET', `/api/model/default?${s.loc}`).then((j) => parse(OC.default, j, 'opencode default model')),
@@ -586,12 +589,8 @@ export const listModels: ListModels = (o) =>
         models: opencodeModels(models.data, def.data, providers.data),
         options: opencodeAgentOptions(agents.data ?? []),
       }
-    } catch (e) {
-      return s.failed(e)
-    } finally {
-      s.p.kill()
-    }
-  })
+    }),
+  )
 
 async function start(opts: AdapterStart): Promise<Adapter> {
   let model = splitModel(opts.model)
