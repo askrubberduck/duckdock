@@ -26,8 +26,6 @@ export interface DiffStat {
   revertable?: boolean; // workspace.diff's branch view: workspace.revert takes it (a rename: both paths)
   cut?: boolean; // too large to send: its part of the patch is the header alone, no hunks (hostd limits.ts diffFileBytes)
 }
-// What a branch diff was taken against: the base commit and the workspace's HEAD and branch then.
-export interface DiffAt { base: string; head: string | null; branch: string | null }
 // A commit workspace.diff lists and takes (commit); at: its commit time, ms.
 export interface DiffCommit { sha: string; subject: string; at: number }
 
@@ -130,13 +128,11 @@ function askFit() {
   return b;
 }
 export const MAX_IMAGE_BYTES = 5 << 20; // decoded
-export interface ImageInput { mime: ImageMime; data: string }
 export interface ImageRef { id: string; mime: ImageMime; bytes: number }
 
 // Events in a session log. hostd adds session/seq/ts when it appends.
 // multi: several options may be chosen; custom: a typed answer is accepted ("Other…"); secret: the typed answer is
 // masked as it is typed and in the transcript.
-export type AskOption = { label: string; description?: string };
 export interface Question {
   header?: string;
   text: string;
@@ -403,25 +399,6 @@ export interface BlobInfo {
   size: number;
   sha256: string; // hex
 }
-// What workspace.export tells workspace.import besides the bundle. headSha: the branch tip (the checkpoint's
-// parent); checkpoint/tree: the saved state. origin: credentials stripped. secretNames: the ${secret:NAME}s the
-// source's settings for the project use (names only); empty when they can't be read. movedFrom: the source's own.
-export interface MoveMeta {
-  workspace: string;
-  name: string;
-  label?: string;
-  branch: string;
-  baseBranch?: string | null; // older hostds sent baseSha instead: the default is taken
-  headSha: string;
-  checkpoint: string;
-  tree: string;
-  ownsBranch: boolean;
-  origin: string | null;
-  secretNames: string[];
-  envDropped: string[]; // chat env names not carried: literal values (maybe keys) stay on the source; ${secret:…} refs go
-  lastSeqs: Record<string, number>; // each chat's lastSeq at export, for workspace.archive's expectSeqs
-  movedFrom?: { host: string; workspace: string };
-}
 // One carried chat in the chats blob: its row and every event as stored (seq and ts kept).
 export interface MovedChat {
   id: string;
@@ -487,6 +464,8 @@ export interface HostInfo {
 // Conductor file) -> project local override (hostd) -> session.create params. Env values may reference
 // ${secret:NAME}; only hostd resolves them, when it spawns an agent. No RPC returns a secret value.
 import type { FactoryAcceptor, FactorySettings, HostSettings, ProjectSettings, SyncedTrackers } from "./settings-schema.ts";
+import type { AskOption, DiffAt, ImageInput, MoveMeta, ParamsOf } from "./params-schema.ts";
+export type { AskOption, DiffAt, ImageInput, MoveMeta } from "./params-schema.ts";
 export type * from "./settings-schema.ts";
 // The env var naming an agent's own home dir (its login and config). hostd's sign-in check and the app's login
 // use the agent env's value too, so they see the login its chats use.
@@ -847,30 +826,30 @@ export interface GitSigning { on: boolean; format: string; key: string | null }
 
 // JSON-RPC methods: name -> [params, result].
 export interface Methods {
-  "host.info": [{}, HostInfo];
+  "host.info": [ParamsOf["host.info"], HostInfo];
   // Stops hostd (sessions resume from the DB on the next start; scripts die). Refused while
   // host.info's busy is non-zero unless force.
-  "host.shutdown": [{ force?: boolean }, {}];
+  "host.shutdown": [ParamsOf["host.shutdown"], {}];
   // Returns the existing project when the path is already added. A leading ~ is hostd's home.
-  "project.add": [{ path: string }, Project];
-  "project.list": [{}, Project[]];
+  "project.add": [ParamsOf["project.add"], Project];
+  "project.list": [ParamsOf["project.list"], Project[]];
   // Subdirectories of path (default and leading ~: hostd's home; absolute otherwise), to pick a project.
   // Names only, never file contents; symlinks to directories count, other entries are skipped. git: the
   // dir has a .git entry; on macOS never probed through a symlink, in /Volumes or in ~'s consent-guarded
   // folders (Documents, Music…), whose first look in asks the user. Sorted git first, then by name, hidden last; at most 500 (truncated).
-  "fs.list": [{ path?: string }, { path: string; home: string; git: boolean; dirs: { name: string; git: boolean }[]; truncated: boolean }];
+  "fs.list": [ParamsOf["fs.list"], { path: string; home: string; git: boolean; dirs: { name: string; git: boolean }[]; truncated: boolean }];
   // Git projects whose origin is the same repo as origin (scp, ssh and https forms alike; .git and credentials ignored).
-  "project.match": [{ origin: string }, Project[]];
+  "project.match": [ParamsOf["project.match"], Project[]];
   // `git clone url path` with the host env (credentials of this host), then project.add. path must not exist.
-  "project.clone": [{ url: string; path: string }, Project];
+  "project.clone": [ParamsOf["project.clone"], Project];
   // Refuses while workspaces exist unless force, which removes them (and their chats) first.
-  "project.remove": [{ id: string; force?: boolean }, {}];
+  "project.remove": [ParamsOf["project.remove"], {}];
   // Branches by last commit, newest first (at most 500 in all). remote: origin's, as last fetched; fetch runs
   // `git fetch --prune origin` first (60 s cap), and its failure is error alongside the lists.
-  "project.branches": [{ project: string; fetch?: boolean }, { local: string[]; remote: string[]; error?: string }];
-  "project.setTrust": [{ project: string; mode: TrustMode }, Project];
+  "project.branches": [ParamsOf["project.branches"], { local: string[]; remote: string[]; error?: string }];
+  "project.setTrust": [ParamsOf["project.setTrust"], Project];
   // The display name only (default: the folder name); the path stays.
-  "project.rename": [{ id: string; name: string }, Project];
+  "project.rename": [ParamsOf["project.rename"], Project];
   // worktree: needs a git project; branch defaults to <branchPrefix setting><name>, name to a duck species
   // free in the project (no workspace, branch here or on origin, or worktree dir has it; then <duck>-2…), which also
   // names the dir. Copies the project's `files` (gitignored only; at most 1000 files / 100 MB) into
@@ -883,18 +862,18 @@ export interface Methods {
   // (tracked and untracked), as session.fork's newWorkspace; the rest is ignored.
   // label: the new workspace's Workspace.label (as workspace.rename), say a ticket's title; not set on an existing one.
   "workspace.create": [
-    { project: string; mode: WorkspaceMode; name?: string; branch?: string; pr?: number; from?: string; label?: string },
+    ParamsOf["workspace.create"],
     Workspace & { existing?: true },
   ];
-  "workspace.list": [{ project?: string }, Workspace[]];
+  "workspace.list": [ParamsOf["workspace.list"], Workspace[]];
   // Sets Workspace.label (as session.rename's title); the name and branch stay.
-  "workspace.rename": [{ id: string; label: string }, Workspace];
+  "workspace.rename": [ParamsOf["workspace.rename"], Workspace];
   // Removes its chats; worktree: also the worktree, checkpoints and the branch workspace.create made (renamed or not). Archived ones too.
   // undoImport (a move's rollback): a branch workspace.import created here is deleted, one it moved goes back to its
   // old tip; known only until hostd restarts.
   // Refused while a chat works or awaits approval or a script runs, unless force; uncommitted work is saved to
   // refs/duckdock-checkpoints/removed-<id> first (kept).
-  "workspace.remove": [{ id: string; undoImport?: boolean; force?: boolean }, {}];
+  "workspace.remove": [ParamsOf["workspace.remove"], {}];
   // Worktree only. Stops its chats' agents and its scripts, saves uncommitted work (untracked files too) to
   // refs/duckdock-checkpoints/archive-<id>, runs teardown, deletes the worktree and frees its ports. The branch
   // and chats stay: chats can be read, not sent to; scripts don't run. Refused while a chat works or awaits
@@ -903,13 +882,13 @@ export interface Methods {
   // it is now (tracked + untracked) and HEAD are still those, and expectSeqs: no chat got events past these (or is new).
   // movedTo: kept on the row until restore.
   "workspace.archive": [
-    { id: string; force?: boolean; expectTree?: string; expectHead?: string; expectSeqs?: Record<string, number>; movedTo?: { host: string; workspace: string } },
+    ParamsOf["workspace.archive"],
     Workspace,
   ];
   // Checks the branch out again at the same dir (chats resume there), puts the saved work back with everything
   // unstaged (what was staged too), copies `files` and runs setup, which rebuilds ignored files (node_modules...)
   // the worktree removal deleted. Refused when the branch is gone or checked out elsewhere.
-  "workspace.restore": [{ id: string }, Workspace];
+  "workspace.restore": [ParamsOf["workspace.restore"], Workspace];
   // Worktree: checks out another branch, or an open PR's head (resolved as workspace.create does), in place.
   // Refused while a chat works or awaits approval or a script runs, and during a merge or rebase. Uncommitted
   // changes are refused unless force, which saves them to refs/duckdock-checkpoints/switch-<id>-<ms> and then
@@ -917,7 +896,7 @@ export interface Methods {
   // on the next send, whose text tells it about the switch. baseBranch becomes the PR's base (else null: the
   // default); workspace.remove deletes neither branch afterwards. existing: the target is
   // checked out in this other workspace; nothing changed.
-  "workspace.switch": [{ id: string; branch?: string; pr?: number; force?: boolean }, Workspace & { existing?: true }];
+  "workspace.switch": [ParamsOf["workspace.switch"], Workspace & { existing?: true }];
   // The whole branch (incl. uncommitted + untracked) vs its own base: where HEAD left the workspace's baseBranch
   // (the nearer of its local and origin copies), computed each time; on that branch itself, HEAD: what is not committed. Or
   // instead one of: base, a branch (a PR stack's lower PR, the default branch): vs where HEAD left it, origin's copy
@@ -925,42 +904,42 @@ export interface Methods {
   // changes, its head vs where it left the merge commit's first parent (squash, merge or rebase alike). A branch view (default or base) also says
   // what it was taken against (at) and which files workspace.revert takes. commits: the branch's own since its base,
   // newest first, at most 50 (on the base branch itself: its last 20).
-  "workspace.diff": [{ id: string; sessionId?: string; turn?: number; base?: string; commit?: string; uncommitted?: true; pr?: number }, { patch: string; stat: DiffStat[]; at?: DiffAt; commits: DiffCommit[] }];
+  "workspace.diff": [ParamsOf["workspace.diff"], { patch: string; stat: DiffStat[]; at?: DiffAt; commits: DiffCommit[] }];
   // One path of a branch diff back to how it is at the same base, through git restore: written, or removed when
   // the base lacks it; a rename's from goes back with it, in the same restore. Only a path git tracks, or one only
   // the base has with nothing on disk there; never untracked or ignored files, directories or submodules. at: the
   // diff's own; refused when the base, HEAD or branch moved since. Refused while the workspace is busy (a chat
   // working, a task, shell or script running) or mid merge/rebase. The tree is checkpointed first
   // (refs/duckdock-checkpoints/revert-<id>-<ms>).
-  "workspace.revert": [{ id: string; path: string; from?: string; base?: string; at: DiffAt }, Record<string, never>];
-  "workspace.files": [{ id: string }, { files: string[]; truncated: boolean }];
+  "workspace.revert": [ParamsOf["workspace.revert"], Record<string, never>];
+  "workspace.files": [ParamsOf["workspace.files"], { files: string[]; truncated: boolean }];
   // A review round of chat session's work (default: the workspace's latest chat not a reviewer; turn: the turn it was
   // asked from, its prompt the task): a read-only reviewer chat of the other agent family (claude for any but claude,
   // codex for claude; the project's [factory] inspector model when its agent is that one) on HEAD as it is now (its
   // verdict void if HEAD moves or the tree gets dirty before it), linked to that chat (Session.reviewOf). It
   // answers with factory_verdict; its round goes on the chat's review card and the workspace, its table to the branch's
   // PR. Refused while a round of that chat is running, the tree is dirty or there is no HEAD. The reviewer chat.
-  "workspace.review": [{ id: string; session?: string; turn?: number }, Session];
+  "workspace.review": [ParamsOf["workspace.review"], Session];
   // The user dismisses an open finding of a chat's review, with a reason.
-  "workspace.review_dismiss": [{ session: string; finding: string; reason: string }, Review];
-  "workspace.read": [{ id: string; path: string }, FileContent];
-  "workspace.status": [{ id: string }, WorkspaceStatus];
+  "workspace.review_dismiss": [ParamsOf["workspace.review_dismiss"], Review];
+  "workspace.read": [ParamsOf["workspace.read"], FileContent];
+  "workspace.status": [ParamsOf["workspace.status"], WorkspaceStatus];
   // A git client's sync, in dir with this host's credentials, never prompting (60 s each); then the status. fetch:
   // origin, pruned. pull: git pull as the repo configures it, no editor; a conflict leaves the merge or rebase under
   // way (status op, conflicts). push: to the upstream; with none, publishes the branch to origin and sets it; never
   // forced. abort: the merge, rebase, cherry-pick or revert under way. pull and abort are refused while the workspace
   // is busy (as workspace.revert); pull also mid op, and outside a branch.
-  "workspace.git": [{ id: string; op: "fetch" | "pull" | "push" | "abort" }, WorkspaceStatus];
+  "workspace.git": [ParamsOf["workspace.git"], WorkspaceStatus];
   // The agents' own stored conversations whose cwd is the workspace's dir, newest first, less those a chat on this host
   // holds (a removed chat's comes back here): claude's and codex's; an agent that cannot be asked is left out. At most
   // 100 per agent. session.import with workspace takes one back.
-  "workspace.history": [{ id: string }, { agent: AgentKind; agentSessionId: string; title: string; at: number }[]];
+  "workspace.history": [ParamsOf["workspace.history"], { agent: AgentKind; agentSessionId: string; title: string; at: number }[]];
   // A move's first step (worktree only). Refused when archived, on a detached HEAD, while a chat works or awaits
   // approval or a script runs, and during a merge or rebase. Stops its chats' agents, saves the tree (tracked and
   // untracked, as archive does) to refs/duckdock-checkpoints/move-<id> (always a new commit on HEAD), and bundles
   // that ref into a blob: only what origin lacks, or everything with full. chats (default true): the chats with
   // their events, as a JSON MovedChat[] blob (empty array without).
-  "workspace.export": [{ id: string; chats?: boolean; full?: boolean }, { bundle: BlobInfo; chats: BlobInfo; meta: MoveMeta }];
+  "workspace.export": [ParamsOf["workspace.export"], { bundle: BlobInfo; chats: BlobInfo; meta: MoveMeta }];
   // A move's second step: an exported workspace (its blobs written here with blob.write) as a new worktree workspace
   // of project, the saved tree put back as restore does (files and setup too), its chats copied with their events
   // (idle, no agent session: the first send carries the transcript) and a moved event each. Both blobs are checked
@@ -973,21 +952,21 @@ export interface Methods {
   // project here revives it (same id, dir and chats, a new port): chats that came from it get only the events past
   // their own, then moved. fromHost: the client's name for the source. Anything failing undoes the branch change.
   "workspace.import": [
-    { project: string; bundle: BlobInfo; chats: BlobInfo; meta: MoveMeta; fromHost: string; onDiverged?: "overwrite" | "rename" },
+    ParamsOf["workspace.import"],
     Workspace & { revived?: true },
   ];
   // permission defaults to "ask" in an unsafe project, else the agent's defaultPermission setting, else "bypass". env/model/effort
   // are the last settings layer and stay with the chat; options as session.configure checks them. plan defaults to the plan setting (PLAN_AGENTS only). Fails naming any missing secret. prompt and images: the first
   // session.send (images checked as there, before the chat is made).
   "session.create": [
-    { workspace: string; agent: AgentKind; permission?: PermissionMode; prompt?: string; images?: ImageInput[]; env?: Record<string, string>; model?: string; effort?: string; fast?: boolean; options?: Record<string, string>; plan?: boolean },
+    ParamsOf["session.create"],
     Session,
   ];
   // Changes the chat's model/effort/fast layer (null: back to the settings default), and plan mode. Persisted; a running agent
   // picks it up from its next turn. fast on a model the cached listing says has no fast mode is refused, plan on an agent without one.
   // options: merged per id (null: back to the agent's default); an id or value the cached listing lacks is refused. An
   // agent that can't switch one live restarts (resuming its session) before the next turn, after its background tasks.
-  "session.configure": [{ session: string; model?: string | null; effort?: string | null; fast?: boolean | null; options?: Record<string, string | null>; plan?: boolean | null }, Session];
+  "session.configure": [ParamsOf["session.configure"], Session];
   // title: whitespace collapsed, 1-100 characters. A chat still titled with its workspace's name (made without a
   // prompt) takes its first message's first line (60 characters, redacted) instead when that is sent; a message of
   // more than 5 words then gets a 3-5 word summary from the host's claude (Haiku), unless a rename came first.
@@ -995,19 +974,19 @@ export interface Methods {
   // branch <branchPrefix><duck> to <branchPrefix><english-slug> (then -2…), only while that branch is still checked
   // out there, created by workspace.create and has no upstream or origin copy (a workspace.switch, or a user's or
   // agent's checkout or rename, wins). Name and dir stay; a workspace event carries the new branch.
-  "session.rename": [{ session: string; title: string }, Session];
+  "session.rename": [ParamsOf["session.rename"], Session];
   // A new chat in the source's workspace (created as session.create would, with its checks and defaults)
   // whose first message is the source's condensed transcript (secrets redacted), the workspace's git
   // status and diff stat, then prompt (default "Continue from here."). The source gets a handoff event
   // and stays as is; refused while it is working or awaiting approval.
   "session.handoff": [
-    { session: string; agent: AgentKind; permission?: PermissionMode; prompt?: string; model?: string; effort?: string; fast?: boolean; plan?: boolean },
+    ParamsOf["session.handoff"],
     Session,
   ];
   // Resets the chat to its event seq (below lastSeq, not rewound away): the agent stops and its session and context
   // are dropped, and a rewound event marks what came after seq as rewound away; the next send carries the condensed
   // transcript up to seq (as a moved chat's). Files are never reverted. Refused while working, awaiting approval or released.
-  "session.rewind": [{ session: string; seq: number }, Session];
+  "session.rewind": [ParamsOf["session.rewind"], Session];
   // A new chat with the source's agent, permission and model/effort/fast (created as session.create would, with its
   // checks) holding the source's events up to seq (one not rewound away; seq and ts kept), then a forked event; no
   // agent session: its first send carries the condensed transcript. The source gets a handoff event; the fork's
@@ -1015,133 +994,133 @@ export interface Methods {
   // newWorkspace: in a new worktree workspace of the source's project (named, set up and given `files` as
   // workspace.create does) at the source's HEAD with its uncommitted and untracked work put back unstaged, based
   // where the source's branch is; anything failing removes it. Refused while the source is working or awaiting approval.
-  "session.fork": [{ session: string; seq: number; newWorkspace?: boolean }, Session];
+  "session.fork": [ParamsOf["session.fork"], Session];
   // Lands in the folder workspace of the session's cwd, adding project/workspace as needed; workspace: in that one.
-  "session.import": [{ agent: AgentKind; agentSessionId: string; permission?: PermissionMode; workspace?: string }, Session];
-  "session.list": [{}, Session[]];
+  "session.import": [ParamsOf["session.import"], Session];
+  "session.list": [ParamsOf["session.list"], Session[]];
   // images: at most MAX_IMAGES, each at most MAX_IMAGE_BYTES decoded, its bytes matching mime; text may be empty
   // then. Stored on the host (<home>/images/<session>/) until the chat is removed; not with a slash command.
   // The shell runs (session.shell) that ended since the last send go first in the text the agent gets, once (the
   // last 16 KB of each); the stored user event has the text alone. Held in memory: a hostd restart drops them.
-  "session.send": [{ session: string; text: string; images?: ImageInput[] }, {}];
+  "session.send": [ParamsOf["session.send"], {}];
   // A user event's image (ImageRef.id), read on the host.
-  "session.image": [{ session: string; id: string }, { mime: ImageMime; data: string }];
+  "session.image": [ParamsOf["session.image"], { mime: ImageMime; data: string }];
   // Runs command as `<shell setting or $SHELL> -lc <command>` in the workspace dir with the host/project/local env
   // less every entry that uses a secret (the client reads the output: `!env` must not hand one over; the agent's
   // secrets are still redacted from it), stdin /dev/null, at most 10 min, in its own process group (killed by the
   // next hostd start if this one dies first). Reported as shell/shell_end events (output notifications between); doesn't change the chat's status. Refused for a released chat and
   // an archived workspace or a missing dir.
-  "session.shell": [{ session: string; command: string }, { id: string }];
+  "session.shell": [ParamsOf["session.shell"], { id: string }];
   // Also stops the chat's running shells (SIGTERM to their groups, SIGKILL after 5 s).
-  "session.interrupt": [{ session: string }, {}];
+  "session.interrupt": [ParamsOf["session.interrupt"], {}];
   // message: the user's words with the answer, to the agent with it (claude) and appended to the chat as a user event.
-  "session.approve": [{ session: string; id: string; decision: ApprovalDecision; message?: string }, {}];
+  "session.approve": [ParamsOf["session.approve"], {}];
   // Answers a pending question event: one array per question (labels among its options, or typed text when custom;
   // one at most unless multi); null declines. Refused when not pending or not fitting the questions.
-  "session.answer": [{ session: string; id: string; answers: string[][] | null }, {}];
+  "session.answer": [ParamsOf["session.answer"], {}];
   // A pending message event of the chat resolved by its user: deliver sends its text, framed as relayed and untrusted,
   // as session.send would (after a working chat's turn); else it is discarded. Refused once resolved. id absent: the
   // chat's oldest one waiting (a client may hold only its newest events).
-  "session.deliver": [{ session: string; id?: string; deliver: boolean }, {}];
+  "session.deliver": [ParamsOf["session.deliver"], {}];
   // Has the agent summarize the conversation so far to free context (a model call), run as a turn whose user
   // text is "/compact". Refused while working, awaiting approval or released, before the agent reported any
   // context, and for an agent that cannot compact.
-  "session.compact": [{ session: string }, {}];
+  "session.compact": [ParamsOf["session.compact"], {}];
   // The agent's own slash commands (starts its adapter; none for a released chat or an agent without them).
   // Sent as "/name args" through session.send. duckdock's own (/compact) are the client's.
-  "session.commands": [{ session: string }, { commands: SlashCommand[] }];
+  "session.commands": [ParamsOf["session.commands"], { commands: SlashCommand[] }];
   // Returns the newest events with seq > since, then the caller is subscribed to live ones: at most `limit`, and only
   // as many as fit a reply (a quarter of hostd's output cap; at least one, an event over it with its long strings cut,
   // as live ones are). Seqs are contiguous, so a first seq above since+1 means older ones exist. before: only
   // seq < before, for loading older pages; the caller is not (re)subscribed then.
-  "session.events": [{ session: string; since: number; limit?: number; before?: number }, SessionEvent[]];
+  "session.events": [ParamsOf["session.events"], SessionEvent[]];
   // The heavy fields of event seq (what an event too large to send leaves out, see `omitted`), in full and redacted,
   // as text in a file on the host (its tmp, wiped at hostd start) for a pager there: the bytes never leave the host.
-  "session.dump": [{ session: string; seq: number }, { path: string }];
+  "session.dump": [ParamsOf["session.dump"], { path: string }];
   // The last 16 KB of a Session.tasks entry's output, read on the host from the file the agent reported for that
   // task (never a path from the caller); empty until it reported one. Secrets redacted.
-  "session.taskOutput": [{ session: string; task: string }, { text: string; truncated: boolean }];
+  "session.taskOutput": [ParamsOf["session.taskOutput"], { text: string; truncated: boolean }];
   // Stops one running background task; its end arrives as a Session.tasks update.
-  "session.stopTask": [{ session: string; task: string }, {}];
+  "session.stopTask": [ParamsOf["session.stopTask"], {}];
   // Hand the agent session to a native TUI and back.
-  "session.release": [{ session: string }, { agentSessionId: string | null; dir: string; exe?: string }]; // exe: the agent's executable on the host (its settings path, else PATH)
-  "session.reclaim": [{ session: string }, {}];
+  "session.release": [ParamsOf["session.release"], { agentSessionId: string | null; dir: string; exe?: string }]; // exe: the agent's executable on the host (its settings path, else PATH)
+  "session.reclaim": [ParamsOf["session.reclaim"], {}];
   // Removes the chat only; its workspace stays.
-  "session.remove": [{ session: string }, {}];
+  "session.remove": [ParamsOf["session.remove"], {}];
   // Remote Control: on mirrors the chat to a claude.ai code session made with the host's claude.ai login (hostd reads
   // it; it never leaves the host), both ways: the chat's events out (redacted, as session.events gives them, its
   // history first), and what is done there in as a client's would be: messages with their images, approval answers
   // (always where offered), interrupts, a model, a title (never a permission mode). Off closes it. Kept across hostd
   // restarts; an archived workspace turns it off. A failure (no login, refused) is an error event in the chat, and
   // Remote goes off. A released chat's mirror carries no new turns until it is reclaimed.
-  "session.remote": [{ session: string; on: boolean }, Session];
+  "session.remote": [ParamsOf["session.remote"], Session];
   // Login state is checked with the agent CLIs; credential files are never read.
   // gh's auth (a GitHub API call) is cached 60 s; refresh skips the cache (after a gh login) and re-reads the login
   // shell's PATH (after an install), so a tool just installed is found without restarting hostd.
-  "host.status": [{ refresh?: boolean }, HostStatus];
+  "host.status": [ParamsOf["host.status"], HostStatus];
   // The newer versions of the host's tools, asked the way each was installed (ToolStatus.via): `brew outdated`, the
   // npm registry, GitHub's latest release; latest holds only tools with a newer version than installed. Cached 6 h;
   // refresh skips the cache (after an update). A failure returns error (short, no secrets) beside what was found.
-  "tool.updates": [{ refresh?: boolean }, { latest: Partial<Record<Tool, string>>; fetchedAt: number; error?: string }];
-  "host.system": [{}, HostSystem];
-  "git.signing": [{}, GitSigning];
+  "tool.updates": [ParamsOf["tool.updates"], { latest: Partial<Record<Tool, string>>; fetchedAt: number; error?: string }];
+  "host.system": [ParamsOf["host.system"], HostSystem];
+  "git.signing": [ParamsOf["git.signing"], GitSigning];
   // What the agent CLI offers, asked with the env an agent of that project would start with (no model
   // call). A project whose file is not trusted is listed from the duckdock home with user-level agent
   // config only, so opening a picker runs none of its hooks, plugins or MCP servers. Cached 10 min per agent, binary, cwd and env; refresh skips the cache. A failure returns
   // error (secrets redacted) and no models.
-  "agent.models": [{ agent: AgentKind; project?: string; refresh?: boolean }, { models: ModelInfo[]; options?: AgentOption[]; error?: string; fetchedAt: number }];
+  "agent.models": [ParamsOf["agent.models"], { models: ModelInfo[]; options?: AgentOption[]; error?: string; fetchedAt: number }];
   // The slash commands a new chat of the agent would offer (the new-chat window's, before there is a session to ask
   // with session.commands): asked, cached and failing as agent.models, from the same env and dir. codex has none.
-  "agent.commands": [{ agent: AgentKind; project?: string; refresh?: boolean }, { commands: SlashCommand[]; error?: string; fetchedAt: number }];
+  "agent.commands": [ParamsOf["agent.commands"], { commands: SlashCommand[]; error?: string; fetchedAt: number }];
   // Plan limits and balance of the host's agent account, asked with the host's env from the duckdock home (no
   // model call). Cached 60 s per agent (refresh skips it); running chats' rate-limit events update the cache
   // and go out as usage notifications. A failure returns error (secrets redacted) and no windows.
-  "agent.usage": [{ agent: AgentKind; refresh?: boolean }, AgentUsage];
-  "usage.report": [{ from: number; to: number; by: "day" | "week"; tz: string }, UsageReport];
+  "agent.usage": [ParamsOf["agent.usage"], AgentUsage];
+  "usage.report": [ParamsOf["usage.report"], UsageReport];
   // Recorded cost (unpriced as 0) and turns per workspace branch, most costly first; rows without a branch left out.
   // estimated: some turn priced from the table; unpriced: some turn had no price (as UsageRow's).
-  "usage.byBranch": [{ from?: number; to?: number }, { branch: string; costUsd: number; turns: number; estimated: boolean; unpriced: boolean }[]];
+  "usage.byBranch": [ParamsOf["usage.byBranch"], { branch: string; costUsd: number; turns: number; estimated: boolean; unpriced: boolean }[]];
   // The project's open PRs (at most 100) and its 20 latest merged ones, from `gh` on the host (its own login, or
   // GH_TOKEN in the host env). Cached 60 s per project; refresh skips the cache. A failure (gh missing, not logged
   // in, not a GitHub repo) returns error and no prs.
-  "pr.list": [{ project: string; refresh?: boolean }, { prs: PullRequest[]; error?: string; fetchedAt: number }];
+  "pr.list": [ParamsOf["pr.list"], { prs: PullRequest[]; error?: string; fetchedAt: number }];
   // One PR's body and its CI checks, from `gh pr view`. Cached as pr.list; a failure returns error.
-  "pr.view": [{ project: string; number: number; refresh?: boolean }, { body: string; checks: PrCheck[]; error?: string; fetchedAt: number }];
+  "pr.view": [ParamsOf["pr.view"], { body: string; checks: PrCheck[]; error?: string; fetchedAt: number }];
   // `gh pr ready`: a draft PR marked ready for review. Drops the project's cached listing and view.
-  "pr.ready": [{ project: string; number: number }, Record<string, never>];
+  "pr.ready": [ParamsOf["pr.ready"], Record<string, never>];
   // `gh pr merge --squash`: an open PR squash-merged (its branch kept). Drops the caches as pr.ready.
-  "pr.merge": [{ project: string; number: number }, Record<string, never>];
+  "pr.merge": [ParamsOf["pr.merge"], Record<string, never>];
   // A failed GitHub Actions check's log tail: the last lines of `gh run view --log-failed`, by its check url
   // (…/actions/runs/<run>[/job/<job>]). Any other url, or no failed log, throws.
-  "pr.checkLog": [{ project: string; url: string }, { tail: string }];
-  "settings.get": [{ project?: string }, SettingsView];
+  "pr.checkLog": [ParamsOf["pr.checkLog"], { tail: string }];
+  "settings.get": [ParamsOf["settings.get"], SettingsView];
   // JSON merge patch: null deletes a key. Returns the new host settings.
-  "settings.setHost": [{ patch: unknown }, HostSettings];
-  "settings.setLocal": [{ project: string; patch: unknown }, ProjectSettings];
+  "settings.setHost": [ParamsOf["settings.setHost"], HostSettings];
+  "settings.setLocal": [ParamsOf["settings.setLocal"], ProjectSettings];
   // hash: Trust.hash as shown by settings.get; refused if the file changed since.
-  "settings.trust": [{ project: string; hash: string }, Trust];
-  "settings.untrust": [{ project: string }, Trust];
+  "settings.trust": [ParamsOf["settings.trust"], Trust];
+  "settings.untrust": [ParamsOf["settings.untrust"], Trust];
   // Write-only: values never leave hostd.
-  "secret.set": [{ name: string; value: string }, {}];
-  "secret.delete": [{ name: string }, {}];
-  "secret.list": [{}, { name: string; updatedAt: number }[]];
+  "secret.set": [ParamsOf["secret.set"], {}];
+  "secret.delete": [ParamsOf["secret.delete"], {}];
+  "secret.list": [ParamsOf["secret.list"], { name: string; updatedAt: number }[]];
   // Agent ticket access, relayed (tracker.ask) to a client that holds the tracker tokens. on: this connection answers
   // tracker.ask from now on (off, or its close: no longer).
-  "tracker.offer": [{ on: boolean }, {}];
+  "tracker.offer": [ParamsOf["tracker.offer"], {}];
   // Replaces the synced trackers (null: none).
-  "tracker.sync": [{ trackers: SyncedTrackers | null }, {}];
+  "tracker.sync": [ParamsOf["tracker.sync"], {}];
   // A tracker.ask's answer, from the connection it went to: result, or error (a message, no token in it).
-  "tracker.answer": [{ id: string; result?: unknown; error?: string }, {}];
+  "tracker.answer": [ParamsOf["tracker.answer"], {}];
   // The MCP server's call. token: its chat's (DUCKDOCK_MCP_TOKEN, valid while that chat's agent runs). Served with
   // the host's synced trackers when set, else asked of the last connection that offered (an error when none did,
   // or no answer in 30 s). comment and move are refused in a project whose file is not trusted. A line chat's write
   // (FactoryWrite): its result when a [[factory.writes]] rule applied it, else { proposed: the batch's key, why }.
-  "tracker.call": [{ token: string; op: TrackerOp; args?: TrackerArgs }, unknown];
+  "tracker.call": [ParamsOf["tracker.call"], unknown];
   // The MCP server's chat tools, token as tracker.call's. peers: this host's other chats outside archived workspaces.
   // message: a message event in chat `session` (such a one, not the caller's), pending until its user resolves it
   // (session.deliver); refused past MAX_MESSAGE characters or MAX_PENDING pending there.
-  "session.peers": [{ token: string }, Peer[]];
-  "session.message": [{ token: string; session: string; text: string }, { id: string; toTitle: string }];
+  "session.peers": [ParamsOf["session.peers"], Peer[]];
+  "session.message": [ParamsOf["session.message"], { id: string; toTitle: string }];
   // The dispatcher's tools (session_start, session_read, factory_enqueue), token as session.peers', refused to a line's
   // chat. start: a chat of agent on ticket (a key of the caller's project's tracker) as Start work makes it: in the
   // workspace whose branch names the ticket (a worktree first; never one of a line chat or an item still on the line),
@@ -1151,13 +1130,13 @@ export interface Methods {
   // prompt: as session.message's text. queued false: the chat was made but its prompt could not be put there.
   // read: a chat of the caller's project: its status, its last assistant text, the workspace's diffstat vs its base
   // (null: none could be taken), turns and dollars.
-  "session.start": [{ token: string; ticket: string; agent: AgentKind; prompt: string }, Session & { queued: boolean }];
-  "session.read": [{ token: string; session: string }, { id: string; title: string; status: SessionStatus; result: string | null; stat: DiffStat[] | null; turns: number; costUsd: number }];
+  "session.start": [ParamsOf["session.start"], Session & { queued: boolean }];
+  "session.read": [ParamsOf["session.read"], { id: string; title: string; status: SessionStatus; result: string | null; stat: DiffStat[] | null; turns: number; costUsd: number }];
   // The MCP server's review_request and review_read, token as session.peers': review is workspace.review of the
   // caller's own chat, its task the caller's current turn (the review button's, refused as it is); review_read
   // that chat's review (null: none yet).
-  "session.review": [{ token: string }, { reviewer: string; round: number }];
-  "session.review_read": [{ token: string }, Review | null];
+  "session.review": [ParamsOf["session.review"], { reviewer: string; round: number }];
+  "session.review_read": [ParamsOf["session.review_read"], Review | null];
   // The factory line (FactoryItem). Enqueuing is the human's act of trust in a ticket (its text the user read): no agent tool reaches these (factory.verdict below is the inspector's, factory.propose the builder's and factory.submit a dispatcher's: to the gate). enqueue: refused without the project's factory settings, outside git, and
   // while the key has an item still on the line (not merged, closed or dropped). list: the items, and the newest 500 log rows. halt: on, nothing
   // starts and no PR is made: no act is begun once it holds; one already under way (a turn, a message being
@@ -1178,23 +1157,23 @@ export interface Methods {
 // human's go on that item, its ticket read and checked again). A fact failed: the item proposed with reason "not ready:
 // <fact>: <what to fix>" (its ticket's status comment too), checked again when the ticket changes, queued once ready. acceptor: only "human" (an item's trust is only lowered). agent, model: the human's builder for
   // the run, over the kind's and the router's (model alone: the project's agent). Never read from the ticket.
-  "factory.enqueue": [{ project: string; key: string; acceptor?: "human"; agent?: AgentKind; model?: string }, { items: FactoryItem[]; skipped: { key: string; reason: string }[] }];
+  "factory.enqueue": [ParamsOf["factory.enqueue"], { items: FactoryItem[]; skipped: { key: string; reason: string }[] }];
   // The readiness card for a key (FactoryReady): its facts as enqueue checks them, read from the mapped tracker now
   // (none, or unreadable: E1 red; no trusted [factory] or no git repo: E8 red; neither refuses the card). An epic (a ticket with children): a row for each open child, the epic itself none.
-  "factory.ready": [{ project: string; key: string }, FactoryReady];
-  "factory.list": [{ project?: string }, { items: FactoryItem[]; log: FactoryLog[]; halted: string[]; paused: string[]; decisions: FactoryDecision[]; configured: Record<string, FactorySettings>; admission: Record<string, FactoryAdmission>; lessons: FactoryLesson[]; signoff?: Record<string, string> }]; // signoff: by project, the release candidate's sha waiting for the human's factory.release_signoff (R5); configured: by project, its settings with the defaults; lessons: those proposed (the human's to approve); paused: projects whose autopass is paused (factory.resume); decisions: those pending (the human's) or under way; admission: by project with a watch model
-  "factory.halt": [{ project: string; on: boolean }, {}];
+  "factory.ready": [ParamsOf["factory.ready"], FactoryReady];
+  "factory.list": [ParamsOf["factory.list"], { items: FactoryItem[]; log: FactoryLog[]; halted: string[]; paused: string[]; decisions: FactoryDecision[]; configured: Record<string, FactorySettings>; admission: Record<string, FactoryAdmission>; lessons: FactoryLesson[]; signoff?: Record<string, string> }]; // signoff: by project, the release candidate's sha waiting for the human's factory.release_signoff (R5); configured: by project, its settings with the defaults; lessons: those proposed (the human's to approve); paused: projects whose autopass is paused (factory.resume); decisions: those pending (the human's) or under way; admission: by project with a watch model
+  "factory.halt": [ParamsOf["factory.halt"], {}];
   // The review rounds on the PR of the item's current run (FactoryReview), from GitHub (cached a minute); none: no PR.
-  "factory.reviews": [{ project: string; key: string }, FactoryReview[]];
-  "factory.resolve": [{ project: string; key: string; to: "queued" | "dropped" | "pr" }, FactoryItem];
-  "factory.stop": [{ project: string; key: string }, FactoryItem];
-  "factory.escape": [{ project: string; key: string; reason: string }, FactoryItem];
+  "factory.reviews": [ParamsOf["factory.reviews"], FactoryReview[]];
+  "factory.resolve": [ParamsOf["factory.resolve"], FactoryItem];
+  "factory.stop": [ParamsOf["factory.stop"], FactoryItem];
+  "factory.escape": [ParamsOf["factory.escape"], FactoryItem];
   // [factory.release]'s human facts: signoff, the human's sign-off on the release candidate (its sha, 7 to 40 hex: one
   // that is not the candidate signs nothing); settle, the key's newest escaped run settled (it no longer blocks a release).
-  "factory.release_signoff": [{ project: string; sha: string }, {}];
-  "factory.settle": [{ project: string; key: string }, FactoryItem];
-  "factory.metrics": [{ project?: string; days?: number }, FactoryMetrics[]];
-  "factory.route": [{ project?: string }, FactoryRoute[]]; // by project, as metrics; the human's
+  "factory.release_signoff": [ParamsOf["factory.release_signoff"], {}];
+  "factory.settle": [ParamsOf["factory.settle"], FactoryItem];
+  "factory.metrics": [ParamsOf["factory.metrics"], FactoryMetrics[]];
+  "factory.route": [ParamsOf["factory.route"], FactoryRoute[]]; // by project, as metrics; the human's
   // The gate's verdict on a proposed (or deferred) item: go queues it (an agent's FP-<n> gets a ticket in the repo's
   // mapped tracker first, and its key; none or a failure: it goes as FP-<n>), clarify leaves it proposed with the
   // note (required), defer to deferred, kill to dropped. research: a new research item FP-<n> (spawnedFrom: this one;
@@ -1204,84 +1183,84 @@ export interface Methods {
   // line or a ticket of the mapped tracker, no cycle. A ticket's kind and blockers are its own: refused. The human's;
   // never an agent's. rows: a write batch's checked rows (indexes of writes; default every one), with go only, written
   // in order; a checked row whose ticket changed in the tracker since its proposal refuses the go (marked changed).
-  "factory.gate": [{ project: string; key: string; verdict: "go" | "clarify" | "defer" | "kill" | "research"; note?: string; kind?: FactoryKind; blockedBy?: string[]; rows?: number[] }, FactoryItem];
+  "factory.gate": [ParamsOf["factory.gate"], FactoryItem];
   // The acceptor's verdict on a delivered document: accept → accepted (its ticket, with the tracker on, gets the
   // document as a comment and goes to done); reject → back to working in the same chat with the note, an attempt (past
   // retries: waiting-human). Refused while the line is halted. seen: an accepted item's report (FactoryItem.report)
   // seen. Under [factory.merge], accept on a pr item: the human's accept on its sha (FactoryMerge M5, M6), nothing moves.
   // The human's; never an agent's: a role's is factory.accept_verdict.
-  "factory.accept": [{ project: string; key: string; verdict: "accept" | "reject" | "seen"; note?: string }, FactoryItem];
+  "factory.accept": [ParamsOf["factory.accept"], FactoryItem];
   // The MCP server's factory_verdict, token as tracker.call's: accepted only from the inspector chat of an item in
   // inspecting, or a reviewer chat (workspace.review) with its round running, once per round, naming each of its
   // criteria once, with evidence on a pass; else an error (retry). findings: a reviewer's, each file:line in the repo.
-  "factory.verdict": [{ token: string; criteria: { id: string; pass: boolean; evidence: string }[]; notes?: string; findings?: { file: string; line: number; text: string }[] }, {}];
+  "factory.verdict": [ParamsOf["factory.verdict"], {}];
   // The MCP server's factory_propose, token as tracker.call's: only the builder chat of an item in a live state
   // (working, claimed, inspecting, pr, waiting-human), at most 3 a run; a new item FP-<n> in proposed (or queued by an
   // auto rule), its text untrusted. key: the new item's. kind: a suggestion, the human's to change at the gate; default code.
-  "factory.propose": [{ token: string; title: string; prompt: string; kind?: FactoryKind }, { key: string }];
+  "factory.propose": [ParamsOf["factory.propose"], { key: string }];
   // The MCP server's factory_enqueue, token as tracker.call's: any chat but a line's. The ticket key of the caller's
   // project's mapped tracker, read as enqueue reads it, in proposed (source chat: the human's go or an auto rule), never
   // queued by this call. Refused for a key the line has had. A fact failed: proposed all the same, reason
   // "not ready: <fact>: <what to fix>" (its ticket's status comment too), checked again when the ticket changes.
-  "factory.submit": [{ token: string; key: string }, { key: string; state: FactoryState; reason: string | null }];
+  "factory.submit": [ParamsOf["factory.submit"], { key: string; state: FactoryState; reason: string | null }];
   // The MCP server's factory_result, token as tracker.call's: only the builder chat of a working item of a document
   // kind; text: markdown, 1 to MAX_FACTORY_RESULT characters, untrusted, stored redacted (as the chat's events). Each
   // replaces the stint's document: that one is judged, shown and, accepted, sent to the ticket.
-  "factory.result": [{ token: string; text: string }, {}];
+  "factory.result": [ParamsOf["factory.result"], {}];
   // The MCP server's factory_ask, token as tracker.call's: only a working item's builder chat, one open at a time, at
   // most MAX_ASKS an attempt, question 1 to MAX_ASK characters. to: a role of [roles], else (or "human") the human.
   // options: up to MAX_ASK_OPTIONS, label 1 to 80 characters, description up to 300.
   // The answer comes as the builder's next message, once its turn is over.
-  "factory.ask": [{ token: string; to: string; question: string; options?: AskOption[] }, {}];
+  "factory.ask": [ParamsOf["factory.ask"], {}];
   // The MCP server's factory_answer, token as tracker.call's: only the asked role's chat of that item, while its
   // question is open; text untrusted, stored redacted, sent to the builder framed as the role's.
-  "factory.role_answer": [{ token: string; text: string }, {}];
+  "factory.role_answer": [ParamsOf["factory.role_answer"], {}];
   // The human's answer to an item's question asked of the human (FactoryItem.asking). Never an agent's.
-  "factory.answer": [{ project: string; key: string; text: string }, FactoryItem];
+  "factory.answer": [ParamsOf["factory.answer"], FactoryItem];
   // The MCP server's factory_dispute, token as tracker.call's: only a working item's builder chat, of a criterion the
   // latest verdict of its run failed, not one of its kind's two fixed ones, one open at a time, at most 2 a run; why
   // 1 to MAX_ASK characters, untrusted, stored redacted (FactoryItem.dispute).
-  "factory.dispute_open": [{ token: string; criterion: string; why: string }, {}];
+  "factory.dispute_open": [ParamsOf["factory.dispute_open"], {}];
   // The human's verdict on an open dispute: keep (the builder told, with the note) or drop (the criterion is out of
   // this run's inspections from the next round on). Never an agent's.
-  "factory.dispute": [{ project: string; key: string; verdict: "keep" | "drop"; note?: string }, FactoryItem];
+  "factory.dispute": [ParamsOf["factory.dispute"], FactoryItem];
   // The MCP server's factory_accept_verdict, token as tracker.call's: only the acceptor role's chat of a delivered item
   // (accept: as factory.accept's accept or reject, by role:<name>); revert: the item it accepted, in its held window,
   // to escaped. note: untrusted, stored redacted.
-  "factory.accept_verdict": [{ token: string; accept?: boolean; note?: string; revert?: boolean }, {}];
+  "factory.accept_verdict": [ParamsOf["factory.accept_verdict"], {}];
   // The MCP server's factory_decide, token as tracker.call's: only the project's product chat, on a matter put to it
   // (subject: its item's key) and not decided yet; verdict one of DECIDE_VERDICTS for it, reason 1 to MAX_ASK
   // characters, text (a question's answer) 1 to MAX_FACTORY_RESULT; all untrusted, stored redacted. It takes effect
   // past the watch, else waits for the human (FactoryDecision.outcome).
-  "factory.decide": [{ token: string; subject: string; verdict: string; reason: string; text?: string }, {}];
+  "factory.decide": [ParamsOf["factory.decide"], {}];
   // The human on a pending decision: ok puts it in effect as the human's own verdict (confirmed); not ok leaves the
   // matter to the human (rejected). Never an agent's.
-  "factory.confirm": [{ project: string; decision: number; ok: boolean }, FactoryDecision];
+  "factory.confirm": [ParamsOf["factory.confirm"], FactoryDecision];
   // The journal, newest first: query matches key, verdict, reason, matter (case-insensitive); limit default 200.
-  "factory.decisions": [{ project?: string; query?: string; limit?: number }, FactoryDecision[]];
+  "factory.decisions": [ParamsOf["factory.decisions"], FactoryDecision[]];
   // The human resumes a project's autopass paused after watch.blocks blocked decisions in a row.
-  "factory.resume": [{ project: string }, {}];
+  "factory.resume": [ParamsOf["factory.resume"], {}];
   // The MCP server's factory_revise, token as tracker.call's: only a project's product chat, on a decision of the
   // product's in effect in that project's journal, still the latest on its matter: a gate's kill or defer to go (its
   // proposal back on the line), its go to kill before the task started; a dispute's keep to drop or back, before the
   // next inspection round began. why: 1 to MAX_ASK characters, untrusted, stored redacted. Journaled with revises; how
   // heavy it is (FactorySettings.product.revise) says whether the watch or the human decides.
-  "factory.revise": [{ token: string; decision: number; verdict: string; why: string }, {}];
+  "factory.revise": [ParamsOf["factory.revise"], {}];
   // The human runs the project's watch over the recorded set (FactoryWatchEval), its dollars the project's watch spend.
   // Never an agent's.
-  "factory.watch_eval": [{ project: string }, FactoryWatchEval];
+  "factory.watch_eval": [ParamsOf["factory.watch_eval"], FactoryWatchEval];
   // The human runs the project's decide model over each question's recorded set (FactoryWatchEval.question).
-  "factory.decide_eval": [{ project: string }, FactoryWatchEval[]];
+  "factory.decide_eval": [ParamsOf["factory.decide_eval"], FactoryWatchEval[]];
   // The project's lessons (FactoryLesson), newest first. lesson: the human's verdict on one: approve a proposed one
   // (text: the human's edit of it), reject it, or retire an active one. Never an agent's.
-  "factory.lessons": [{ project: string }, FactoryLesson[]];
-  "factory.lesson": [{ project: string; id: number; verdict: "approve" | "reject" | "retire"; text?: string }, FactoryLesson];
+  "factory.lessons": [ParamsOf["factory.lessons"], FactoryLesson[]];
+  "factory.lesson": [ParamsOf["factory.lesson"], FactoryLesson];
   // A view (ViewSettings) of a workspace (its dir, stage manual) or of a factory item (project and key: at the gate its
   // gate worktree, else its workspace). run builds it again, answered once built (a failure: state failed, log its
   // tail); a build under way is joined. open answers once its serve listens: built first unless its last build is
   // ready; a serve still running is reused. port: a workspace's last (Workspace.port + 9), else one the OS gives.
-  "view.run": [{ workspace?: string; project?: string; key?: string; name: string }, ViewState];
-  "view.open": [{ workspace?: string; project?: string; key?: string; name: string }, { port: number }];
+  "view.run": [ParamsOf["view.run"], ViewState];
+  "view.open": [ParamsOf["view.open"], { port: number }];
   // Project scripts (settings scripts, read from the gated layers when they start; an untrusted or
   // unsafe project file runs nothing). Each runs as `<shell setting or $SHELL> -lc <command>` in its own
   // process group with env: hostd's + host/project/local env (secrets resolved, redacted from output) +
@@ -1295,17 +1274,17 @@ export interface Methods {
   // script.run: name defaults to the default (or only) run script; restarts it if running. runMode
   // "nonconcurrent" first stops the same-named script in the project's other workspaces. name "setup"
   // (re)runs the setup script, in a folder workspace too, still without secrets.
-  "script.run": [{ workspace: string; name?: string }, ScriptState];
-  "script.stop": [{ workspace: string; name: string }, {}]; // SIGTERM to the group, SIGKILL after 5s
-  "script.list": [{ workspace: string }, { run: ScriptState[] }];
+  "script.run": [ParamsOf["script.run"], ScriptState];
+  "script.stop": [ParamsOf["script.stop"], {}]; // SIGTERM to the group, SIGKILL after 5s
+  "script.list": [ParamsOf["script.list"], { run: ScriptState[] }];
   // The last 1 MB of output (stdout + stderr) of setup (default), teardown or a run script; kept in memory.
-  "script.log": [{ workspace: string; name?: string }, { text: string; truncated: boolean }];
+  "script.log": [ParamsOf["script.log"], { text: string; truncated: boolean }];
   // Byte transfer through hostd-owned temp files (<home>/tmp/blob-<token>, wiped when hostd starts), for moves.
   // read: at most 1 MiB (base64) from offset; the blob is deleted once a read reaches eof. write: appends at
   // offset, which must equal the blob's size; no token starts a new blob. At most MAX_MOVE_BYTES per blob. path: its
   // file on the host (the TUI's ticket edit opens $VISUAL on it there, then reads it back).
-  "blob.read": [{ token: string; offset: number }, { data: string; eof: boolean }];
-  "blob.write": [{ token?: string; offset: number; data: string }, { token: string; path: string }];
+  "blob.read": [ParamsOf["blob.read"], { data: string; eof: boolean }];
+  "blob.write": [ParamsOf["blob.write"], { token: string; path: string }];
 }
 // A move's bundle (and its chats) cap: the client checks it before relaying, hostd in blob.write.
 export const MAX_MOVE_BYTES = 200 << 20;

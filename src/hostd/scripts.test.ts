@@ -305,7 +305,7 @@ test("back-to-back secrets with no newline still go out while the script runs, r
   expect((await h.list(w)).run[0]!.code).toBeUndefined();
   expect(text).toContain("${secret:K}");
   expect(text).not.toContain("abcdefgh");
-  await h.call("script.stop", { workspace: w.id });
+  await h.call("script.stop", { workspace: w.id, name: "dev" });
 });
 
 test("a shell's tail holds no part of a secret longer than the tail, written in two pieces", async () => {

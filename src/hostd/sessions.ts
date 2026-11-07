@@ -54,13 +54,13 @@ import { eventBytes } from "./limits.ts";
 import { capHead, capRedacted, maskAnswers, redactStream, safeAt } from "./redact.ts";
 import { handoffText, handoffTitle, liveEvents, MAX_HANDOFF_PROMPT } from "./handoff.ts";
 import { checkImages, createImages } from "./images.ts";
+import { MAX_SEND } from "../params-schema.ts";
 import { keyOf, slugOf as ticketSlug, type TicketView } from "../tickets.ts";
 
 const MAX_FILES = 20000;
 const MAX_READ = 1 << 20;
 const MAX_DIRS = 500;
 const TCC_DIRS = new Set(["Desktop", "Documents", "Downloads", "Library", "Movies", "Music", "Pictures"]);
-const MAX_SEND = 1 << 20; // characters of one session.send text
 const BUSY_EDIT = "another ticket_edit of this ticket waits for the user or for its call; edit it again once that one is done";
 // What a delivered session.message's receiving agent gets: the text fenced, with no fence marker left inside it or in
 // the title and workspace (those also lose quotes, line breaks and >), so it can neither close the fence nor fake a frame.
@@ -78,7 +78,6 @@ const expandHome = (p: string) => (p === "~" ? userHome() : p.startsWith("~/") ?
 // The folder picker's view of the host: what the hostd user could `ls` over ssh anyway.
 export function listDirs(p: Params<"fs.list">): Result<"fs.list"> {
   const raw = p.path ?? "~";
-  if (typeof raw !== "string" || !raw || raw.length > 4096) throw new Error("path must be a non-empty string");
   const abs = expandHome(raw);
   if (!isAbsolute(abs)) throw new Error(`path must be absolute or start with ~: ${raw}`);
   let real: string;
@@ -755,7 +754,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
   }
 
   async function addProject(path: string) {
-    if (typeof path !== "string" || !path) throw new Error("path is required");
+    if (!path) throw new Error("path is required");
     const abs = expandHome(path);
     if (!isAbsolute(abs)) throw new Error(`path must be absolute or start with ~: ${path}`);
     let real: string;
@@ -791,7 +790,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
   };
   // The live worktree workspace at dir (as `git worktree list` prints it).
   // resolveTarget with the host env for gh; its errors (gh's stderr among them) redacted like pr.list's.
-  const target = (repo: string, t: { branch?: unknown; pr?: unknown }) => {
+  const target = (repo: string, t: { branch?: string; pr?: number }) => {
     const h = settings.hostEnv();
     return resolveTarget(repo, t, () => h.env).catch((e: Error) => {
       throw new Error(capRedacted(String(e?.message ?? e), (x) => redact(x, h.secrets), 2000, "head", "").trim());
@@ -914,9 +913,6 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     }
   }
   async function makeWorkspace(p: Params<"workspace.create">, held: string[], fork?: Fork) {
-    for (const [k, v] of [["name", p.name], ["branch", p.branch], ["label", p.label]] as const) {
-      if (v !== undefined && (typeof v !== "string" || v.length > 100)) throw new Error(`${k} must be a string of at most 100 characters`);
-    }
     if (p.pr !== undefined && (p.branch !== undefined || p.mode !== "worktree")) throw new Error("pr takes a worktree workspace and no branch");
     const label = p.label === undefined ? undefined : cleanName(redact(p.label), "label"); // redacted first: cleanName joins whitespace
     const proj = liveProject(p.project);
@@ -1040,7 +1036,6 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
   // branch (autoArchive): only while the tree still has it checked out, as seen inside the lock.
   function archiveWorkspace(p: Params<"workspace.archive">, branch?: string) {
     const to = p.movedTo;
-    if (to !== undefined && (typeof to?.host !== "string" || typeof to.workspace !== "string")) throw new Error("movedTo must be {host, workspace}");
     return serial(p.id, async () => {
       const w = opWs(p.id);
       if (w.archivedAt) throw new Error(`workspace ${w.name} is archived already`);
@@ -1140,7 +1135,6 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
 
   function switchWorkspace(p: Params<"workspace.switch">) {
     if ((p.branch === undefined) === (p.pr === undefined)) throw new Error("pass branch or pr");
-    if (p.branch !== undefined && (typeof p.branch !== "string" || p.branch.length > 100)) throw new Error("branch must be a string of at most 100 characters");
     return serial(p.id, async (): Promise<Result<"workspace.switch">> => {
       const w = opWs(p.id);
       if (w.archivedAt) throw new Error(`workspace ${w.name} is archived; restore it first`);
@@ -1234,12 +1228,8 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     const proj = liveProject(p.project);
     if (!proj.git) throw new Error(`not a git repo root: ${proj.path}`);
     const { meta: m } = p;
-    const sha = (x: unknown) => typeof x === "string" && /^[0-9a-f]{40,64}$/.test(x);
-    if (!m || !sha(m.headSha) || !sha(m.checkpoint) || typeof m.workspace !== "string" || !/^[0-9a-z-]{1,64}$/.test(m.workspace) || typeof m.name !== "string") {
-      throw new Error("invalid move meta");
-    }
-    if (typeof p.fromHost !== "string" || !p.fromHost) throw new Error("fromHost is required");
-    if (p.onDiverged !== undefined && p.onDiverged !== "overwrite" && p.onDiverged !== "rename") throw new Error('onDiverged must be "overwrite" or "rename"');
+    const sha = (x: string) => /^[0-9a-f]{40,64}$/.test(x);
+    if (!sha(m.headSha) || !sha(m.checkpoint) || !/^[0-9a-z-]{1,64}$/.test(m.workspace)) throw new Error("invalid move meta");
     const repo = proj.path;
     const tmpRef = `refs/duckdock-move/${p.bundle?.token}`;
     // One import of a branch into a project at a time: the branch checks below hold until it is done.
@@ -1535,16 +1525,14 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     const dir = dirOf(w), own = await ownBase(w);
     const commitsP = commitsOf(dir, own, own ? 50 : 20); // never rejects (tryGit); runs alongside the diff
     if (p.uncommitted !== undefined) {
-      if (p.uncommitted !== true) throw new Error("uncommitted must be true");
       return { ...(await diffWorking(dir, await head(dir), join(home, "tmp"))), commits: await commitsP };
     }
     if (p.commit !== undefined) {
-      const c = typeof p.commit === "string" && /^[0-9a-f]{4,64}$/.test(p.commit) ? await tryGit(dir, ["rev-parse", "-q", "--verify", `${p.commit}^{commit}`]) : null;
+      const c = /^[0-9a-f]{4,64}$/.test(p.commit) ? await tryGit(dir, ["rev-parse", "-q", "--verify", `${p.commit}^{commit}`]) : null;
       if (!c || (await tryGit(dir, ["merge-base", "--is-ancestor", c, "HEAD"])) === null) throw new Error(`no commit ${JSON.stringify(p.commit)} on this branch`);
       return { ...(await diffCommit(dir, c)), commits: await commitsP };
     }
     if (p.pr !== undefined) {
-      if (typeof p.pr !== "number" || !Number.isInteger(p.pr) || p.pr < 1) throw new Error("pr must be a positive integer");
       const h = settings.hostEnv();
       const m = await mergedPr(w.repoPath, p.pr, h.env).catch((e: Error) => {
         throw new Error(capRedacted(String(e?.message ?? e), (x) => redact(x, h.secrets), 2000, "head", "").trim());
@@ -1554,7 +1542,6 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       return { ...(await diffRange(dir, from, m.head)), commits: await commitsP };
     }
     if (p.turn === undefined) return { ...(await branchDiff(dir, await diffBase(w, p.base, own))), commits: await commitsP };
-    if (!Number.isInteger(p.turn)) throw new Error("turn must be an integer");
     if (!p.sessionId) throw new Error(`a turn diff needs a session of workspace ${w.id}`);
     return { ...(await diffRefs(dir, ref(p.sessionId, p.turn, "start"), ref(p.sessionId, p.turn, "end"))), commits: await commitsP };
   }
@@ -1575,7 +1562,6 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     const s = liveSession(p.session);
     if (s.status === "released") throw new Error(`session ${s.id} is released; reclaim it first`);
     const w = liveWs(s.workspace.id);
-    if (typeof p.command !== "string" || !p.command.trim() || p.command.length > 100_000) throw new Error("command must be a non-empty string");
     const cwd = dirOf(w);
     // The client reads the output, so no secret goes in: the project env less entries using one (as setup gets).
     // The agent's secrets are still redacted, in case one reached the output another way.
@@ -1695,28 +1681,19 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       for (const k of ["model", "effort"] as const) {
         const v = p[k];
         if (v === null) delete opts[k];
-        else if (v !== undefined) {
-          if (typeof v !== "string" || !v || v.length > 200) throw new Error(`${k} must be a non-empty string or null`);
-          opts[k] = v;
-        }
+        else if (v !== undefined) opts[k] = v;
       }
       if (p.fast === null || p.fast === false) delete opts.fast;
-      else if (p.fast !== undefined) {
-        if (p.fast !== true) throw new Error("fast must be true, false or null");
-        opts.fast = true;
-      }
+      else if (p.fast) opts.fast = true;
       if (p.plan === null || p.plan === false) delete opts.plan;
-      else if (p.plan !== undefined) {
-        if (p.plan !== true) throw new Error("plan must be true, false or null");
+      else if (p.plan) {
         if (!PLAN_AGENTS.includes(s.agent)) throw new Error(`${s.agent} has no plan mode`);
         opts.plan = true;
       }
-      if (p.options !== undefined && p.options !== null) {
-        if (typeof p.options !== "object" || Array.isArray(p.options)) throw new Error("options must be a table of strings or nulls");
+      if (p.options !== undefined) {
         const o: Record<string, string> = { ...opts.options };
         for (const [k, v] of Object.entries(p.options)) {
           if (v === null) delete o[k];
-          else if (typeof v !== "string" || !v || v.length > 200 || !k || k.length > 200) throw new Error(`options.${k} must be a non-empty string or null`);
           else o[k] = v;
         }
         if (Object.keys(o).length) opts.options = o;
@@ -1809,7 +1786,6 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     },
 
     async handoff(p: Params<"session.handoff">, check?: (agent: AgentKind, project: string, model?: string, effort?: string, fast?: boolean, options?: Record<string, string>) => void | Promise<void>) {
-      if (p.prompt !== undefined && typeof p.prompt !== "string") throw new Error("prompt must be a string");
       if (p.prompt && p.prompt.length > MAX_HANDOFF_PROMPT) throw new Error(`handoff instruction is too long (${p.prompt.length} characters, at most ${MAX_HANDOFF_PROMPT})`);
       const { workspace: w } = liveSession(p.session);
       const base = db.sessionBase(p.session) ?? (await ownBase(w)) ?? (await head(w.dir));
@@ -1851,7 +1827,6 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
 
     // session.fork, see protocol.ts. check: as create's.
     async fork(p: Params<"session.fork">, check?: (agent: AgentKind, project: string, model?: string, effort?: string, fast?: boolean, options?: Record<string, string>) => void | Promise<void>) {
-      if (p.newWorkspace !== undefined && typeof p.newWorkspace !== "boolean") throw new Error("newWorkspace must be a boolean");
       const src = liveSession(p.session);
       if (src.status === "working" || src.status === "needs-approval") throw new Error(`session ${src.id} is working; finish or interrupt the turn first`);
       notDelivering(src);
@@ -1930,7 +1905,6 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
       const s = liveSession(p.session);
       liveWs(s.workspace.id);
       if (s.status === "released") throw new Error(`session ${s.id} is released; reclaim it first`);
-      if (typeof p.text !== "string") throw new Error("text must be a string");
       if (p.text.length > MAX_SEND) throw new Error(`message too long (${p.text.length} characters, at most ${MAX_SEND})`);
       const pics = checkImages(p.images);
       // A slash command is sent alone: context in its text would become its arguments (a template may run them).
@@ -2072,7 +2046,6 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
 
     async approve(p: Params<"session.approve">) {
       liveSession(p.session);
-      if (p.message !== undefined && (typeof p.message !== "string" || p.message.length > MAX_SEND)) throw new Error(`message must be a string of at most ${MAX_SEND} characters`);
       const l = lives.get(p.session);
       // Pending requests die with their adapter (stop, exit, hostd restart).
       if (!l?.adapter || l.asks.get(p.id) !== null) throw new Error(`no pending approval ${p.id} in session ${p.session}`);
@@ -2124,9 +2097,6 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     async start(p: Params<"session.start">, view: (key: string) => Promise<TicketView | null>, busy: (workspace: string) => boolean = () => false,
       check?: (agent: AgentKind, project: string, model?: string, effort?: string, fast?: boolean, options?: Record<string, string>) => void | Promise<void>) {
       const from = must(chatCaller(p.token));
-      if (!AGENTS.includes(p.agent)) throw new Error(`agent must be one of ${AGENTS.join(", ")}`);
-      if (typeof p.ticket !== "string" || !p.ticket.trim()) throw new Error("ticket must be a ticket key, like ENG-123");
-      if (typeof p.prompt !== "string" || !p.prompt.trim()) throw new Error("prompt must be a non-empty string");
       if (p.prompt.length > MAX_MESSAGE) throw new Error(`prompt too long (${p.prompt.length} characters, at most ${MAX_MESSAGE})`);
       const project = from.workspace.projectId;
       if (!db.project(project)?.git) throw new Error("this chat's project is not a git repo: no worktree for the ticket");
@@ -2152,7 +2122,6 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     // Nothing reaches the receiving agent here: the message waits for its user (deliver).
     message(p: Params<"session.message">) {
       const from = must(chatCaller(p.token));
-      if (typeof p.text !== "string" || !p.text.trim()) throw new Error("text must be a non-empty string");
       if (p.text.length > MAX_MESSAGE) throw new Error(`message too long (${p.text.length} characters, at most ${MAX_MESSAGE})`);
       const to = peer(p.session);
       if (to.id === from.id) throw new Error("a chat cannot message itself");
@@ -2232,12 +2201,8 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     // Synchronous on purpose, see append. limit/before: see protocol.ts; bytes: what the reply may carry.
     events(p: Params<"session.events">, bytes?: number) {
       must(p.session);
-      const n = (v: unknown, k: string) => {
-        if (v !== undefined && (!Number.isSafeInteger(v) || (v as number) < (k === "since" ? 0 : 1))) throw new Error(`${k} must be ${k === "since" ? "a non-negative" : "a positive"} integer`);
-        return v as number | undefined;
-      };
       // Again with today's secrets: an event stored before one existed must not reach a client either.
-      return settings.redactStored(db.events(p.session, n(p.since, "since") ?? 0, n(p.limit, "limit"), n(p.before, "before"), bytes), lives.get(p.session)?.secrets);
+      return settings.redactStored(db.events(p.session, p.since, p.limit, p.before, bytes), lives.get(p.session)?.secrets);
     },
 
     async release(p: Params<"session.release">) {
@@ -2272,7 +2237,6 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
 
     projectAdd: (p: Params<"project.add">) => addProject(p.path),
     async projectMatch(p: Params<"project.match">) {
-      if (typeof p.origin !== "string") throw new Error("origin must be a string");
       const want = originKey(p.origin);
       const out = [];
       for (const x of db.projects()) {
@@ -2283,8 +2247,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     },
     // With the host env (its credentials); errors redacted like target()'s.
     async projectClone(p: Params<"project.clone">) {
-      if (typeof p.url !== "string" || !p.url || p.url.startsWith("-")) throw new Error("url must be a git URL");
-      if (typeof p.path !== "string" || !p.path) throw new Error("path is required");
+      if (!p.path) throw new Error("path is required");
       const abs = expandHome(p.path);
       if (!isAbsolute(abs)) throw new Error(`path must be absolute or start with ~: ${p.path}`);
       if (existsSync(abs)) throw new Error(`${p.path} exists already`);
@@ -2354,7 +2317,6 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
     workspaceRevert(p: Params<"workspace.revert">) {
       if (!revertPath(p.path) || (p.from !== undefined && !revertPath(p.from))) throw new Error("path must be relative to the workspace, outside .git");
       const paths = [...new Set([p.path, p.from ?? p.path])], at = p.at;
-      if (!at || typeof at.base !== "string") throw new Error("at: the diff's own (workspace.diff) is needed");
       return serial(p.id, async () => {
         const w = opWs(p.id);
         if (w.archivedAt) throw new Error(`workspace ${w.name} is archived; restore it first`);
@@ -2440,7 +2402,7 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
 
     async workspaceRead(p: Params<"workspace.read">) {
       const w = mustWs(p.id);
-      if (typeof p.path !== "string" || !p.path || isAbsolute(p.path)) throw new Error("path must be relative to the workspace");
+      if (!p.path || isAbsolute(p.path)) throw new Error("path must be relative to the workspace");
       const root = realpathSync(dirOf(w));
       let real: string;
       try {
@@ -2500,7 +2462,6 @@ export function createSessions(db: Db, home: string, factory: (a: AgentKind) => 
 
     // workspace.git, see protocol.ts.
     workspaceGit(p: Params<"workspace.git">) {
-      if (!["fetch", "pull", "push", "abort"].includes(p.op)) throw new Error("op must be fetch, pull, push or abort");
       const changes = p.op === "pull" || p.op === "abort";
       return serial(p.id, async () => {
         const w = mustWs(p.id);

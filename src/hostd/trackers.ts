@@ -121,7 +121,7 @@ export function createTrackers<S>(o: {
       for (const [id, a] of asks) if (a.s === s) (asks.delete(id), clearTimeout(a.timer), a.rej(new Error("the duckdock client disconnected")));
     },
     async call(p: Params<"tracker.call">): Promise<unknown> {
-      const id = typeof p.token === "string" ? tokens.get(p.token) : undefined;
+      const id = tokens.get(p.token);
       const s = id && o.session(id);
       if (!s) throw new Error("tracker.call: invalid token");
       if (!TRACKER_OPS.includes(p.op) || p.op === "release") throw new Error(`unknown tracker op ${p.op}`); // release: the line's own
@@ -129,7 +129,7 @@ export function createTrackers<S>(o: {
       if (TRACKER_WRITES.includes(p.op) && o.reviewer?.(id)) throw new Error(`ticket ${p.op} is off in a reviewer chat: it is read-only`);
       if (TRACKER_WRITES.includes(p.op) && !trusted) throw new Error(`ticket ${p.op} is off: this project's settings file is not trusted`);
       const line = TRACKER_WRITES.includes(p.op) && o.factory?.(id); // no one approves a line chat's write: the line's rules or gate
-      const a = p.args && typeof p.args === "object" ? p.args : {};
+      const a = p.args ?? {};
       const key = p.op === "create" ? undefined : a.key ?? keyOf(s.workspace.branch);
       if (p.op !== "search" && p.op !== "create" && !key) throw new Error("no ticket key given, and the workspace branch names none");
       const origin = o.origin(s.workspace.projectId);

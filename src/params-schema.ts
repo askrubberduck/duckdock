@@ -1,0 +1,197 @@
+// hostd's RPC params, one schema per method, checked once at dispatch (hostd/server.ts handle). Objects are not
+// strict: other keys pass. Semantic checks (the session exists, the verdict fits the matter) stay in the handlers.
+import { z } from "zod";
+import { AGENTS, IMAGE_MIMES, MAX_ASK, MAX_ASK_OPTIONS, MAX_FACTORY_RESULT, TRACKER_OPS, type AgentKind, type ImageMime, type Method, type TrackerArgs, type TrackerOp } from "./protocol.ts";
+import { bool, env, intRange, isNum, isObj, isStr, oneOf, rule, str, syncedTrackers, upTo, whole } from "./settings-schema.ts";
+
+export const KEY = /^[A-Za-z][A-Za-z0-9]+-\d+$/; // a ticket's key
+export const MAX_SEND = 1 << 20; // characters of one session.send text
+
+const P = <S extends z.ZodRawShape>(s: S) => z.object(s, { error: "params must be an object" });
+const filled = rule<string>("a non-empty string", (v) => isStr(v) && !!v.trim());
+const chars = (lo: number, hi: number, what = `${lo} to ${hi} characters`) => rule<string>(what, (v) => isStr(v) && (!lo || !!v.trim()) && v.length <= hi);
+const int = rule<number>("an integer", (v) => whole(v));
+const posInt = rule<number>("a positive integer", (v) => Number.isSafeInteger(v) && (v as number) >= 1);
+const nonNeg = rule<number>("a non-negative integer", (v) => Number.isSafeInteger(v) && (v as number) >= 0);
+const num = rule<number>("a number", isNum);
+const overZero = rule<number>("a number over 0", (v) => isNum(v) && v > 0);
+const isAgent = (v: unknown): v is AgentKind => AGENTS.includes(v as AgentKind);
+const agent = rule<AgentKind>(`one of ${AGENTS.join(", ")}`, isAgent);
+// agent.models, agent.commands, agent.usage say it as they always did.
+const listedAgent = z.custom<AgentKind>(isAgent, { error: (i) => `: unknown agent ${String(i.input)}` });
+const permission = oneOf(["bypass", "ask"]);
+const ticketKey = rule<string>("a ticket key, like ENG-123", (v) => isStr(v) && KEY.test(v));
+const name100 = rule<string>("1 to 100 characters", isStr); // the handler's cleanName trims and counts
+const ask = chars(1, MAX_ASK);
+const result = chars(1, MAX_FACTORY_RESULT);
+const orNull = (what: string, ok: (v: unknown) => boolean) => rule<string | null>(`${what} or null`, (v) => v === null || ok(v));
+const nonEmpty200 = (v: unknown) => isStr(v) && !!v && v.length <= 200;
+// What a branch diff was taken against: the base commit and the workspace's HEAD and branch then.
+const diffAt = z.object({ base: str, head: str.nullable(), branch: str.nullable() }, { error: ": the diff's own (workspace.diff) is needed" });
+export type DiffAt = z.infer<typeof diffAt>;
+const askOption = z.object({ label: chars(1, 80), description: upTo(300).optional() });
+export type AskOption = z.infer<typeof askOption>;
+const image = z.object({ mime: rule<ImageMime>(`one of ${IMAGE_MIMES.join(", ")}`, (v) => IMAGE_MIMES.includes(v as ImageMime)), data: rule<string>("base64", isStr) });
+export type ImageInput = z.infer<typeof image>;
+const images = z.array(image, { error: "an array" });
+const blob = z.object({ token: str, size: num, sha256: str });
+const moved = z.object({ host: str, workspace: str });
+// What workspace.export tells workspace.import besides the bundle. headSha: the branch tip (the checkpoint's
+// parent); checkpoint/tree: the saved state. origin: credentials stripped. secretNames: the ${secret:NAME}s the
+// source's settings for the project use (names only); empty when they can't be read. movedFrom: the source's own.
+// envDropped: chat env names not carried (literal values, maybe keys, stay on the source; ${secret:…} refs go).
+// lastSeqs: each chat's lastSeq at export, for workspace.archive's expectSeqs.
+const moveMeta = z.object({ workspace: str, name: str, label: str.optional(), branch: str, baseBranch: str.nullable().optional(), headSha: str, checkpoint: str, tree: str,
+  ownsBranch: bool, origin: str.nullable(), secretNames: z.array(str), envDropped: z.array(str), lastSeqs: z.record(z.string(), num), movedFrom: moved.optional() });
+export type MoveMeta = z.infer<typeof moveMeta>;
+const keys30 = rule<string[]>("up to 30 ticket keys", (v) => Array.isArray(v) && v.length <= 30 && v.every((x) => isStr(x) && KEY.test(x)));
+const id = { id: str }, session = { session: str }, project = { project: str }, item = { project: str, key: str }, token = { token: str }, workspace = { workspace: str };
+const refresh = { refresh: bool.optional() };
+const view = P({ workspace: str.optional(), project: str.optional(), key: str.optional(), name: str });
+
+// session.create's (and a moved chat's) own layer; other params pass.
+export const sessionOpts = z.object({ env: env.optional(), model: str.optional(), effort: str.optional(), fast: bool.optional(), plan: bool.optional(),
+  options: z.record(z.string(), str, { error: "a table of strings" }).optional() });
+
+export const PARAMS = {
+  "host.info": P({}),
+  "host.shutdown": P({ force: bool.optional() }),
+  "project.add": P({ path: str }),
+  "project.list": P({}),
+  "fs.list": P({ path: rule<string>("a non-empty string", (v) => isStr(v) && !!v && v.length <= 4096).optional() }),
+  "project.match": P({ origin: str }),
+  "project.clone": P({ url: rule<string>("a git URL", (v) => isStr(v) && !!v && !v.startsWith("-")), path: str }),
+  "project.remove": P({ ...id, force: bool.optional() }),
+  "project.branches": P({ ...project, fetch: bool.optional() }),
+  "project.setTrust": P({ ...project, mode: oneOf(["trusted", "ask", "unsafe"]) }),
+  "project.rename": P({ ...id, name: name100 }),
+  "workspace.create": P({ ...project, mode: oneOf(["worktree", "folder"]), name: upTo(100).optional(), branch: upTo(100).optional(), pr: posInt.optional(), from: str.optional(), label: upTo(100).optional() }),
+  "workspace.list": P({ project: str.optional() }),
+  "workspace.rename": P({ ...id, label: name100 }),
+  "workspace.remove": P({ ...id, undoImport: bool.optional(), force: bool.optional() }),
+  "workspace.archive": P({ ...id, force: bool.optional(), expectTree: str.optional(), expectHead: str.optional(), expectSeqs: z.record(z.string(), num).optional(), movedTo: moved.optional() }),
+  "workspace.restore": P(id),
+  "workspace.switch": P({ ...id, branch: upTo(100).optional(), pr: posInt.optional(), force: bool.optional() }),
+  "workspace.diff": P({ ...id, sessionId: str.optional(), turn: int.optional(), base: str.optional(), commit: str.optional(), uncommitted: rule<true>("true", (v) => v === true).optional(), pr: posInt.optional() }),
+  "workspace.revert": P({ ...id, path: str, from: str.optional(), base: str.optional(),
+    at: diffAt }),
+  "workspace.files": P(id),
+  "workspace.review": P({ ...id, session: str.optional(), turn: int.optional() }),
+  "workspace.review_dismiss": P({ ...session, finding: str, reason: str }),
+  "workspace.read": P({ ...id, path: str }),
+  "workspace.status": P(id),
+  "workspace.git": P({ ...id, op: rule<"fetch" | "pull" | "push" | "abort">("fetch, pull, push or abort", (v) => ["fetch", "pull", "push", "abort"].includes(v as string)) }),
+  "workspace.history": P(id),
+  "workspace.export": P({ ...id, chats: bool.optional(), full: bool.optional() }),
+  "workspace.import": P({ ...project, bundle: blob, chats: blob, meta: moveMeta, fromHost: filled, onDiverged: oneOf(["overwrite", "rename"]).optional() }),
+  "session.create": sessionOpts.extend({ workspace: str, agent, permission: permission.optional(), prompt: str.optional(), images: images.optional() }),
+  "session.configure": P({ ...session, model: orNull("a non-empty string", nonEmpty200).optional(), effort: orNull("a non-empty string", nonEmpty200).optional(),
+    fast: rule<boolean | null>("true, false or null", (v) => v === null || typeof v === "boolean").optional(), plan: rule<boolean | null>("true, false or null", (v) => v === null || typeof v === "boolean").optional(),
+    // A bad key is the table's: its path would end in it, empty or 200+ characters.
+    options: z.record(z.string(), orNull("a non-empty string", nonEmpty200), { error: "a table of strings or nulls" })
+      .refine((o) => Object.keys(o).every(nonEmpty200), { error: "a table keyed by 1 to 200 characters" }).optional() }),
+  "session.rename": P({ ...session, title: name100 }),
+  "session.handoff": P({ ...session, agent, permission: permission.optional(), prompt: str.optional(), model: str.optional(), effort: str.optional(), fast: bool.optional(), plan: bool.optional() }),
+  "session.rewind": P({ ...session, seq: num }), // the handler's eventAt says which seq
+  "session.fork": P({ ...session, seq: num, newWorkspace: bool.optional() }),
+  "session.import": P({ agent, agentSessionId: str, permission: permission.optional(), workspace: str.optional() }),
+  "session.list": P({}),
+  "session.send": P({ ...session, text: str, images: images.optional() }),
+  "session.image": P({ ...session, id: str }), // images.read checks the name
+  "session.shell": P({ ...session, command: rule<string>("a non-empty string", (v) => isStr(v) && !!v.trim() && v.length <= 100_000) }),
+  "session.interrupt": P(session),
+  "session.approve": P({ ...session, id: str, decision: oneOf(["allow", "deny", "always", "never"]), message: upTo(MAX_SEND).optional() }),
+  // The handler checks them against the questions.
+  "session.answer": P({ ...session, id: str, answers: rule<string[][] | null>("null or one array per question", (v) => v === null || (Array.isArray(v) && v.every((a) => Array.isArray(a) && a.every(isStr)))) }),
+  "session.deliver": P({ ...session, id: str.optional(), deliver: bool }),
+  "session.compact": P(session),
+  "session.commands": P(session),
+  "session.events": P({ ...session, since: nonNeg, limit: posInt.optional(), before: posInt.optional() }),
+  "session.dump": P({ ...session, seq: posInt }),
+  "session.taskOutput": P({ ...session, task: str }),
+  "session.stopTask": P({ ...session, task: str }),
+  "session.release": P(session),
+  "session.reclaim": P(session),
+  "session.remove": P(session),
+  "session.remote": P({ ...session, on: bool }),
+  "host.status": P(refresh),
+  "tool.updates": P(refresh),
+  "host.system": P({}),
+  "git.signing": P({}),
+  "agent.models": P({ agent: listedAgent, project: str.optional(), ...refresh }),
+  "agent.commands": P({ agent: listedAgent, project: str.optional(), ...refresh }),
+  "agent.usage": P({ agent: listedAgent, ...refresh }),
+  "usage.report": P({ from: num, to: num, by: oneOf(["day", "week"]), tz: str }),
+  "usage.byBranch": P({ from: num.optional(), to: num.optional() }),
+  "pr.list": P({ ...project, ...refresh }),
+  "pr.view": P({ ...project, number: posInt, ...refresh }),
+  "pr.ready": P({ ...project, number: posInt }),
+  "pr.merge": P({ ...project, number: posInt }),
+  "pr.checkLog": P({ ...project, url: str }),
+  "settings.get": P({ project: str.optional() }),
+  "settings.setHost": P({ patch: z.unknown() }),
+  "settings.setLocal": P({ ...project, patch: z.unknown() }),
+  "settings.trust": P({ ...project, hash: str }),
+  "settings.untrust": P(project),
+  "secret.set": P({ name: str, value: str }), // the name's form: settings.ts
+  "secret.delete": P({ name: str }),
+  "secret.list": P({}),
+  "tracker.offer": P({ on: bool }),
+  "tracker.sync": P({ trackers: syncedTrackers.nullable() }),
+  "tracker.answer": P({ id: str, result: z.unknown().optional(), error: str.optional() }),
+  // args: each op's own checks (factory.ts, tickets.ts), on the client's side of a relay too.
+  "tracker.call": P({ ...token, op: rule<TrackerOp>(TRACKER_OPS.join(", "), (v) => TRACKER_OPS.includes(v as TrackerOp)), args: rule<TrackerArgs>("a table", isObj).optional() }),
+  "session.peers": P(token),
+  "session.message": P({ ...token, ...session, text: filled }),
+  "session.start": P({ ...token, ticket: rule<string>("a ticket key, like ENG-123", (v) => isStr(v) && !!v.trim()), agent, prompt: filled }),
+  "session.read": P({ ...token, ...session }),
+  "session.review": P(token),
+  "session.review_read": P(token),
+  "factory.enqueue": P({ ...project, key: ticketKey, acceptor: rule<"human">(` can only be "human" (an item's acceptor is only lowered)`, (v) => v === "human").optional(), agent: agent.optional(),
+    model: chars(1, 200).optional() }),
+  "factory.ready": P({ ...project, key: ticketKey }),
+  "factory.list": P({ project: str.optional() }),
+  "factory.halt": P({ ...project, on: bool }),
+  "factory.reviews": P(item),
+  "factory.resolve": P({ ...item, to: oneOf(["queued", "dropped", "pr"]) }),
+  "factory.stop": P(item),
+  "factory.escape": P({ ...item, reason: filled }),
+  "factory.release_signoff": P({ ...project, sha: rule<string>("7 to 40 hex digits", (v) => isStr(v) && /^[0-9a-f]{7,40}$/i.test(v.trim())) }),
+  "factory.settle": P(item),
+  "factory.metrics": P({ project: str.optional(), days: overZero.optional() }),
+  "factory.route": P({ project: str.optional() }),
+  "factory.gate": P({ ...item, verdict: oneOf(["go", "clarify", "defer", "kill", "research"]), note: str.optional(), kind: str.optional(), blockedBy: keys30.optional(),
+    rows: z.array(int, { error: "a list of rows" }).optional() }),
+  "factory.accept": P({ ...item, verdict: oneOf(["accept", "reject", "seen"]), note: str.optional() }),
+  "factory.verdict": P({ ...token, criteria: z.array(z.object({ id: str, pass: bool, evidence: str.optional() }), { error: "a list" }), notes: str.optional(),
+    findings: z.array(z.object({ file: str, line: posInt, text: str }), { error: "a list" }).optional() }),
+  "factory.propose": P({ ...token, title: rule<string>("one line of 1 to 200 characters", (v) => isStr(v) && !!v.trim() && !v.includes("\n") && v.length <= 200), prompt: chars(1, 30_000), kind: str.optional() }),
+  "factory.submit": P({ ...token, key: ticketKey }),
+  "factory.result": P({ ...token, text: result }),
+  "factory.ask": P({ ...token, to: rule<string>(`a role's name or "human"`, (v) => isStr(v) && !!v.trim()), question: ask,
+    options: rule<AskOption[]>(`up to ${MAX_ASK_OPTIONS}, each a label of 1 to 80 characters and a description of up to 300`,
+      (v) => Array.isArray(v) && v.length <= MAX_ASK_OPTIONS && v.every((o) => askOption.safeParse(o).success)).optional() }),
+  "factory.role_answer": P({ ...token, text: result }),
+  "factory.answer": P({ ...item, text: filled }),
+  "factory.dispute_open": P({ ...token, criterion: str, why: ask }),
+  "factory.dispute": P({ ...item, verdict: oneOf(["keep", "drop"]), note: str.optional() }),
+  "factory.accept_verdict": P({ ...token, accept: bool.optional(), note: chars(0, MAX_ASK, `up to ${MAX_ASK} characters`).optional(), revert: bool.optional() }),
+  "factory.decide": P({ ...token, subject: str, verdict: str, reason: ask, text: str.optional() }),
+  "factory.confirm": P({ ...project, decision: num, ok: bool }),
+  "factory.decisions": P({ project: str.optional(), query: str.optional(), limit: intRange(1, 1000).optional() }),
+  "factory.resume": P(project),
+  "factory.revise": P({ ...token, decision: num, verdict: str, why: ask }),
+  "factory.watch_eval": P(project),
+  "factory.decide_eval": P(project),
+  "factory.lessons": P(project),
+  "factory.lesson": P({ ...project, id: num, verdict: oneOf(["approve", "reject", "retire"]), text: str.optional() }),
+  "view.run": view,
+  "view.open": view,
+  "script.run": P({ ...workspace, name: str.optional() }),
+  "script.stop": P({ ...workspace, name: str }),
+  "script.list": P(workspace),
+  "script.log": P({ ...workspace, name: str.optional() }),
+  "blob.read": P({ token: str, offset: nonNeg }),
+  "blob.write": P({ token: str.optional(), offset: nonNeg, data: rule<string>("base64", isStr) }),
+} satisfies Record<Method, z.ZodType>;
+export type ParamsOf = { [M in Method]: z.infer<(typeof PARAMS)[M]> };

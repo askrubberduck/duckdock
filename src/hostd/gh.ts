@@ -156,12 +156,11 @@ export interface Target {
 const NO_PROMPT = { GIT_TERMINAL_PROMPT: "0" };
 
 // env: for gh, asked only for a PR.
-export async function resolveTarget(repo: string, t: { branch?: unknown; pr?: unknown }, env: () => Record<string, string>): Promise<Target> {
+export async function resolveTarget(repo: string, t: { branch?: string; pr?: number }, env: () => Record<string, string>): Promise<Target> {
   const fetch = (src: string, dst: string) => git(repo, ["fetch", "-q", "origin", `+${src}:${dst}`], NO_PROMPT);
   let r: Target;
   if (t.pr !== undefined) {
     const n = t.pr;
-    if (typeof n !== "number" || !Number.isInteger(n) || n < 1) throw new Error("pr must be a positive integer");
     const v = JSON.parse(await gh(repo, ["pr", "view", String(n), "--json", "headRefName,baseRefName,isCrossRepository,state"], env()));
     if (v.state !== "OPEN") throw new Error(`PR #${n} is ${String(v.state).toLowerCase()}`);
     const head = await checkBranch(repo, v.headRefName);

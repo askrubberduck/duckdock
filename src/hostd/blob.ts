@@ -22,10 +22,6 @@ export function createBlobs(tmp: string) {
     if (!existsSync(f)) throw new Error("no such blob (hostd restarted, or it was read to the end)");
     return f;
   };
-  const offsetOf = (o: unknown) => {
-    if (!Number.isSafeInteger(o) || (o as number) < 0) throw new Error("offset must be a non-negative integer");
-    return o as number;
-  };
   // An empty blob for hostd itself to fill (export).
   const create = () => {
     const old = Date.now() - blobLimits.ttlMs;
@@ -52,7 +48,7 @@ export function createBlobs(tmp: string) {
     remove: (token: string) => rmSync(path(token), { force: true }),
     read(p: Params<"blob.read">): Result<"blob.read"> {
       const f = must(p.token);
-      const offset = offsetOf(p.offset);
+      const offset = p.offset;
       const fd = openSync(f, "r");
       let n: number;
       const buf = Buffer.alloc(CHUNK);
@@ -67,8 +63,7 @@ export function createBlobs(tmp: string) {
     },
     write(p: Params<"blob.write">): Result<"blob.write"> {
       // Checked before a new blob's file exists, so a bad first write leaves nothing behind.
-      const offset = offsetOf(p.offset);
-      if (typeof p.data !== "string") throw new Error("data must be base64");
+      const offset = p.offset;
       if (p.token === undefined && offset !== 0) throw new Error("a new blob starts at offset 0");
       const data = Buffer.from(p.data, "base64");
       if (offset + data.length > MAX_MOVE_BYTES) throw new Error(`blob over ${MAX_MOVE_BYTES >> 20} MB`);
