@@ -5,13 +5,13 @@
 import { memo, type ReactNode, useEffect, useRef, useState } from 'react'
 
 import { scriptState } from '../client/look.ts'
-import { ago, ANSI, fmtDuration, key, notify, setupText, tail } from '../client/store.ts'
+import { ago, ANSI, fmtDuration, key, notify, setupText, tail, msg } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import type { createWsClient } from '../client/ws.ts'
 import { t } from '../i18n/index.ts'
 import type { Result, ScriptState, Workspace } from '../protocol.ts'
 import { links } from './markdown.tsx'
-import { msg, prefs, setPrefs } from './settings.tsx'
+import { prefs, setPrefs } from './settings.tsx'
 import { copy, isRemote } from './tauri.ts'
 import { Term } from './term.tsx'
 import { Boundary, Empty, IconButton, Resizer, Tab, Tabs } from './ui/ui.tsx'
@@ -409,7 +409,7 @@ function Scripts({
     let live = true
     client.call(host, 'script.list', { workspace: ws.id }).then(
       (r) => live && (setList(r), setErr('')),
-      (e) => live && setErr(String(e?.message ?? e)),
+      (e) => live && setErr(msg(e)),
     )
     return () => void (live = false)
   }, [host, ws.id, tick, ws.running]) // running: a script another client started

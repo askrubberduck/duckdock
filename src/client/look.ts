@@ -3,14 +3,17 @@
 // checks are GitHub's own colours (the gh- roles, tokens.css --gh-*): words on their emphasis fill, glyphs in the plain one.
 import { locale, t, tn } from '../i18n/index.ts'
 import type {
+  ChatReviewFinding,
   FactoryState,
   PrCheck,
   Project,
   PullRequest,
+  ReviewRound,
   ScriptState,
   SessionEvent,
   WorkspaceStatus,
 } from '../protocol.ts'
+import type { RemoteStatus } from '../serve/remote-cli.ts'
 import { fmtDuration, type Mark } from './store.ts'
 import type { HostState } from './types.ts'
 
@@ -152,3 +155,34 @@ export function turnFoot(end: Extract<SessionEvent, { type: 'turn_end' }>, ms?: 
     paths: stat.map((d) => d.path),
   }
 }
+
+// A chat review card's words (app chat.tsx, TUI views.tsx): the round's verdict, its meta line (sep: between the round
+// and its sha), a finding's glyph and its state's note ("" while open).
+export const reviewVerdict = (r: ReviewRound) =>
+  r.pass === null ? (r.error ?? t('review.running')) : t(r.pass ? 'review.approve' : 'review.reject')
+export const reviewMeta = (r: ReviewRound, sep = ' · ') =>
+  [
+    `r${r.round}${sep}${r.sha.slice(0, 7)}`,
+    r.since && r.round > 1 ? t('review.since', { what: r.since, n: r.round - 1 }) : null,
+    r.posted ? t('review.posted') : null,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+export const FINDING_GLYPH: Record<ChatReviewFinding['state'], string> = { open: '●', fixed: '✓', dismissed: '–' }
+export const findingNote = (f: ChatReviewFinding) =>
+  f.state === 'fixed'
+    ? t('review.fixed', { sha: (f.sha ?? '').slice(0, 7) })
+    : f.state === 'dismissed'
+      ? t('review.dismissed', { reason: f.reason ?? '' })
+      : ''
+
+// Remote access as the Devices screen says it: off, on without an address, on here, on another host; a host's name.
+export const accessText = ({ on, origin, at = 'local' }: RemoteStatus) =>
+  !on
+    ? t('devices.access.off')
+    : !origin
+      ? t('devices.access.onNoAddress')
+      : at === 'local'
+        ? t('devices.access.on', { origin })
+        : t('devices.access.onAt', { host: at, origin })
+export const deviceWhere = (h: string) => (h === 'local' ? t('devices.where.mac') : h)

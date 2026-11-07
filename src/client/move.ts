@@ -16,7 +16,8 @@ export type MoveResult = { workspace: Workspace; missingSecrets: string[]; envDr
 
 const MiB = 1 << 20
 const mib = (n: number) => (n / MiB).toFixed(1)
-const message = (e: unknown) => String((e as Error)?.message ?? e)
+// serve runs this too: the UI store's msg would load the store with it
+const msg = (e: unknown) => String((e as Error)?.message ?? e)
 
 export const moveLimits = { landedMs: 30_000 }
 const live = (call: Call, to: string) => call(to, 'workspace.list', {}).then((ws) => ws.filter((w) => !w.archivedAt))
@@ -32,7 +33,7 @@ async function landed(call: Call, to: string, x: Result<'workspace.export'>, was
     const p = live(call, to)
     p.catch(() => {}) // outlived by the deadline
     const ws = await Promise.race([p, Bun.sleep(left()).then(() => [])]).catch((e) => {
-      if (/disconnected/.test(message(e))) return []
+      if (/disconnected/.test(msg(e))) return []
       throw e
     })
     if (
@@ -102,12 +103,12 @@ export async function moveWorkspace(
         ...(o.onDiverged && { onDiverged: o.onDiverged }),
       })
     } catch (e) {
-      if (message(e).startsWith('bundle: ') && !full) {
+      if (msg(e).startsWith('bundle: ') && !full) {
         log(`${to} lacks commits the bundle builds on; sending the whole history`)
         continue
       }
-      if (message(e).startsWith('diverged: ')) return { diverged: x.meta.branch }
-      if (!/disconnected/.test(message(e))) throw e
+      if (msg(e).startsWith('diverged: ')) return { diverged: x.meta.branch }
+      if (!/disconnected/.test(msg(e))) throw e
       // A lost reply may hide an import that happened, or is still running: the source stays, whatever to shows.
       const name = x.meta.label || x.meta.name
       if (await landed(call, to, x, was))
@@ -125,10 +126,8 @@ export async function moveWorkspace(
       })
     } catch (e) {
       // A lost reply may hide an archive that happened: keep both copies rather than guess.
-      if (/disconnected/.test(message(e)))
-        throw new Error(
-          `moved to ${to}, but ${from} did not confirm archiving the original (${message(e)}); check both`,
-        )
+      if (/disconnected/.test(msg(e)))
+        throw new Error(`moved to ${to}, but ${from} did not confirm archiving the original (${msg(e)}); check both`)
       // Refused (edited meanwhile, a chat went on): the source stays as it is and the copy goes, its branch back where
       // it was; a revived one is archived again (its branch stays: its saved work builds on it).
       await (
@@ -136,7 +135,7 @@ export async function moveWorkspace(
           ? call(to, 'workspace.archive', { id: w.id, force: true, movedTo: { host: from, workspace: o.workspace } })
           : call(to, 'workspace.remove', { id: w.id, undoImport: true, force: true })
       ).catch(() => {})
-      throw new Error(`${from} kept the workspace: ${message(e)}`)
+      throw new Error(`${from} kept the workspace: ${msg(e)}`)
     }
     return { workspace: w, missingSecrets, envDropped: x.meta.envDropped }
   }

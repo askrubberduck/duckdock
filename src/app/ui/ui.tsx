@@ -12,6 +12,7 @@ import {
   type ReactNode,
 } from 'react'
 
+import { msg } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import { letter } from '../keys.ts'
 import { Icon, type IconName } from './icons.tsx'
@@ -348,7 +349,7 @@ export class Boundary extends Component<
         hidden={this.props.hidden}
       >
         <p className="err">{t('common.crashed')}</p>
-        <pre className="small">{String((e as Error)?.message ?? e)}</pre>
+        <pre className="small">{msg(e)}</pre>
         <div className="actions">
           <button
             className="sm"

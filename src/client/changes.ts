@@ -1,5 +1,6 @@
 // The changes view's files, shared by the TUI and the app: workspace.diff's patch cut into files, each with its
 // status, name and dir, +/- and its own patch; a folder tree over them; when the diff on screen is stale.
+import { t } from '../i18n/index.ts'
 import type { DiffStat } from '../protocol.ts'
 import { state } from './store.ts'
 import type { Client } from './types.ts'
@@ -22,6 +23,11 @@ export interface ChangedFile {
 // A changes view's pick (the app's chip, the TUI's [ ]): "" the whole branch, "b:<branch>" it vs that base, "u"
 // what is not committed, "c:<sha>" one commit, "t:<n>" the chat's turn n, "p:<n>" merged PR n's own changes; as
 // workspace.diff params.
+// Why a file shows no hunks: renamed from, too large, a pure rename, else binary ("" when it has hunks).
+export const fileNote = (f: ChangedFile) =>
+  f.hunks
+    ? ''
+    : `${f.prev ? `${t('diff.renamedFrom', { name: f.prev })}: ` : ''}${f.cut ? t('diff.tooLarge') : f.status === 'R' ? t('diff.noContent') : t('diff.binary')}`
 export const diffParams = (pick: string, chat?: string) =>
   pick.startsWith('b:')
     ? { base: pick.slice(2) }

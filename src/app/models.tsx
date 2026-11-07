@@ -6,12 +6,11 @@ import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from 'rea
 
 import { MAX_SLOTS, modelLabel, same, windowLabel, type Slot } from '../client/models.ts'
 import type { BrowserProfile, Lab, Links, OpenLinks } from '../client/prefs.ts'
-import { changed, getVersion, notify, subscribe } from '../client/store.ts'
+import { changed, getVersion, notify, subscribe, msg } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { optionName, t } from '../i18n/index.ts'
 import { AGENTS, type AgentKind, type AgentOption, type HostStatus, type ModelInfo, type Result } from '../protocol.ts'
 import { ALT, kbd, MAC } from './keys.ts'
-import { msg } from './settings.tsx'
 import { AgentGlyph, Icon } from './ui/icons.tsx'
 import { Menu, PickList, Popover, type MenuItems, type PickItem } from './ui/menu.tsx'
 import { Dialog, Switch } from './ui/ui.tsx'
@@ -39,7 +38,7 @@ export function load(call: Call, host: string, agent: AgentKind, project?: strin
   listings.set(k, null)
   queueMicrotask(changed) // may run from a render (a menu building its items)
   void call(host, 'agent.models', { agent, ...(project && { project }) })
-    .catch((e): Listing => ({ models: [], error: String(e?.message ?? e), fetchedAt: Date.now() }))
+    .catch((e): Listing => ({ models: [], error: msg(e), fetchedAt: Date.now() }))
     .then((r) => (listings.set(k, r), changed()))
 }
 // host.status per host, for slot availability; refresh asks again (after a login, on leaving settings).
@@ -97,7 +96,7 @@ export function syncLoadout(
   },
 ) {
   save = (l, ifAbsent) =>
-    void client.setLoadout(l, ifAbsent).catch((e) => notify(t('loadout.notSaved', { err: String(e?.message ?? e) })))
+    void client.setLoadout(l, ifAbsent).catch((e) => notify(t('loadout.notSaved', { err: msg(e) })))
   saveLinks = (v) => void client.setLinks?.(v).catch((e) => notify(msg(e), 'error'))
   return client.on((u) => {
     if (u.type !== 'loadout') return

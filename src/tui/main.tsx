@@ -32,15 +32,36 @@ import {
 } from 'react'
 
 import { builtins, slashMatches } from '../app/slash.tsx'
-import { changedFiles, changeTree, diffParams, fileOrder, watchEdits, type ChangedFile } from '../client/changes.ts'
+import {
+  changedFiles,
+  changeTree,
+  diffParams,
+  fileNote,
+  fileOrder,
+  watchEdits,
+  type ChangedFile,
+} from '../client/changes.ts'
 import { useCleared } from '../client/cleared.ts'
 import { endLogins, findBrowser, hostBrowse, loginLog, type Ask as LoginAsk } from '../client/hostlogin.ts'
 import { installCmd, installDone, updateCmd, type Installable } from '../client/install.ts'
 import { labsTyped } from '../client/labs.ts'
-import { acceptable, escapable, headOf, laneOf, laneOrder, pipText, short, standing, titleOf } from '../client/lane.ts'
-import { blockersOf, needOf } from '../client/lane.ts'
+import {
+  acceptable,
+  blockersOf,
+  escapable,
+  headOf,
+  laneOf,
+  laneOrder,
+  needOf,
+  pipText,
+  RUNNING,
+  short,
+  standing,
+  titleOf,
+  toPrOk,
+} from '../client/lane.ts'
 import { reopen, useLastOpen } from '../client/last.ts'
-import { CHECK_ROLE, MARK_LOOK, scriptState, spent } from '../client/look.ts'
+import { accessText, CHECK_ROLE, deviceWhere, findingNote, MARK_LOOK, scriptState, spent } from '../client/look.ts'
 import {
   canSeed,
   creditsText,
@@ -131,10 +152,13 @@ import {
   wsLabel,
   type Key,
   type Mark,
+  msg,
+  removeProjectText,
+  removeWsText,
 } from '../client/store.ts'
 import { systemRows } from '../client/system.ts'
 import { fileOf, linksOfView, OFF_LINE, parseFile, saveTicket, type Changed, type Rel } from '../client/ticket-edit.ts'
-import { briefOf, chatLane, FACTORY_FALLBACK_MS, hasPr, onFactory, usePolled } from '../client/ticket-lane.ts'
+import { briefOf, chatLane, FACTORY_FALLBACK_MS, hasPr, needText, onFactory, usePolled } from '../client/ticket-lane.ts'
 import { answerPlan, lineCall as lineCallOf, planOf, toolLabel, type PlanAct } from '../client/tools.ts'
 import type { Client } from '../client/types.ts'
 import { buildingIn, feed, lastLine, mineOf, onViewEnd, track } from '../client/views.ts'
@@ -242,7 +266,7 @@ import {
   width,
 } from './keys.ts'
 import { itemOf, laneLines, optionLine, roundsFor, writesDoc, type LaneData } from './lane.ts'
-import { CardLine, needText, PinLine, PlanLine, TaskBox } from './lane.tsx'
+import { CardLine, PinLine, PlanLine, TaskBox } from './lane.tsx'
 import { listing, listingOptions, listings } from './listing.ts'
 import { dismissShown, label, shown as noticeShown, take } from './notices.ts'
 import { synced } from './synced.ts'
@@ -973,7 +997,7 @@ function App({ client }: { client: Client }) {
     const load = () =>
       call(sysHost, 'host.system', {}).then(
         (s) => on && setSys({ host: sysHost, s }),
-        (e) => on && setSys({ host: sysHost, err: String(e?.message ?? e) }),
+        (e) => on && setSys({ host: sysHost, err: msg(e) }),
       )
     void load()
     const id = setInterval(load, 5000)
@@ -1206,7 +1230,7 @@ function App({ client }: { client: Client }) {
   const loadScripts = (host: string, ws: string) =>
     call(host, 'script.list', { workspace: ws }).then(
       (x) => setScripts({ for: `${host}/${ws}`, list: x.run, err: '' }),
-      (e) => setScripts({ for: `${host}/${ws}`, list: [], err: String(e?.message ?? e) }),
+      (e) => setScripts({ for: `${host}/${ws}`, list: [], err: msg(e) }),
     )
   const list = scripts?.for === scriptsKey ? scripts.list : null
   const scriptName = scriptIdx ? list?.[scriptIdx - 1]?.name : 'setup'
@@ -1589,7 +1613,7 @@ function App({ client }: { client: Client }) {
     let live = true
     call(host, 'fs.list', { path: dir }).then(
       (r) => live && setDirs({ for: dirsKey, r }),
-      (e) => live && setDirs({ for: dirsKey, err: String(e?.message ?? e) }),
+      (e) => live && setDirs({ for: dirsKey, err: msg(e) }),
     )
     return () => void (live = false)
   }, [dirsKey])
@@ -1763,7 +1787,7 @@ function App({ client }: { client: Client }) {
       : call(cur!.host.name, 'session.commands', { session: cur!.session.id }).then((r) => r.commands)
     asked.then(
       (cs) => (slashCache.set(k, cs), live && setCmds(cs)),
-      (e) => live && setSlashErr(String(e?.message ?? e).slice(0, 80)),
+      (e) => live && setSlashErr(msg(e).slice(0, 80)),
     )
     return () => void (live = false)
   }, [slashSrc, slashing])
@@ -2159,7 +2183,7 @@ function App({ client }: { client: Client }) {
       const p = at.p,
         host = at.h.name,
         n = at.h.workspaces.filter((x) => x.projectId === p.id).length
-      const text = n ? tn('confirm.removeProjectWs', n, { name: p.name }) : t('confirm.removeProject', { name: p.name })
+      const text = removeProjectText(p.name, n)
       return setPop({
         k: 'choose',
         text,
@@ -2168,15 +2192,13 @@ function App({ client }: { client: Client }) {
       })
     }
     const n = at.h.sessions.filter((s) => s.workspace.id === w.id).length
-    const text =
-      (n ? tn('confirm.removeWsChats', n, { name: wsLabel(w) }) : t('confirm.removeWs', { name: wsLabel(w) }))
-      + (w.mode === 'worktree' ? t('confirm.removeWsTree', { dir: w.dir }) : '')
+    const text = removeWsText(w, n)
     const host = at.h.name
     // A busy workspace (an agent mid-turn, a task or shell) is refused without force: a second confirm says what
     // force does, then retries with it. ponytail: matches the refusal by "busy" in its message; a code if hostd grows one.
     const orForce = (go: (force: boolean) => Promise<unknown>, ask: string) =>
       go(false).catch((e) => {
-        if (!/busy/i.test(String(e?.message ?? e))) throw e
+        if (!/busy/i.test(msg(e))) throw e
         setPop({ k: 'choose', text: ask, opts: { y: () => go(true) }, at: Date.now() })
       })
     const remove = () =>
@@ -2358,7 +2380,7 @@ function App({ client }: { client: Client }) {
     setPop({ k: 'menu', kind: 'checks', q: '', idx: 0 })
     call(at.h.name, 'pr.view', { project: w.projectId, number: pr.number }).then(
       (v) => got({ v }),
-      (e) => got({ err: String(e?.message ?? e) }),
+      (e) => got({ err: msg(e) }),
     )
   }
   const checkItems = (): Item[] => {
@@ -2555,12 +2577,7 @@ function App({ client }: { client: Client }) {
     return fs.length
       ? fs.map((f) => ({
           left: `${f.file}:${f.line} ${f.text}`,
-          right:
-            f.state === 'open'
-              ? f.id
-              : f.state === 'fixed'
-                ? t('review.fixed', { sha: (f.sha ?? '').slice(0, 7) })
-                : t('review.dismissed', { reason: f.reason ?? '' }),
+          right: f.state === 'open' ? f.id : findingNote(f),
           fg: f.state === 'open' ? C.text : C.dim,
           run: () => (setFilePath(f.file), focusOn('changes')),
         }))
@@ -2706,7 +2723,6 @@ function App({ client }: { client: Client }) {
   // panel.ts): pair one (a name, then its code and the address as text), and each device with its last seen; enter on
   // one asks to revoke it. Last, where the panel runs: this Mac or a connected host; enter on another asks, then moves it
   // there (what that one lacks listed, nothing moved).
-  const msg = (e: unknown) => String((e as Error)?.message ?? e)
   const refreshDevices = () =>
     remotePanel
       .status()
@@ -2740,7 +2756,7 @@ function App({ client }: { client: Client }) {
     const st = typeof access === 'object' ? access : null,
       at = st?.at ?? 'local'
     const toggle = () => void remotePanel.setOn(!st?.on).then(setAccess, (e) => setAccess(msg(e)))
-    const where = (h: string) => (h === 'local' ? t('devices.where.mac') : h)
+    const where = deviceWhere
     const move = (to: string) => {
       setMoving({ to })
       void remotePanel
@@ -2756,13 +2772,7 @@ function App({ client }: { client: Client }) {
       ...(st
         ? [
             {
-              left: !st.on
-                ? t('devices.access.off')
-                : !st.origin
-                  ? t('devices.access.onNoAddress')
-                  : at === 'local'
-                    ? t('devices.access.on', { origin: st.origin })
-                    : t('devices.access.onAt', { host: at, origin: st.origin }),
+              left: accessText(st),
               right: '',
               fg: C.dim,
             },
@@ -2945,11 +2955,10 @@ function App({ client }: { client: Client }) {
               const open = chat ? () => tabTo(key(host, chat.id)) : undefined
               const waiting = i.state === 'waiting-human',
                 pr = i.state === 'pr',
-                running = ['working', 'claimed', 'inspecting'].includes(i.state),
+                running = RUNNING.has(i.state),
                 gate = i.state === 'proposed' || i.state === 'deferred',
                 delivered = i.state === 'delivered'
-              const toPr =
-                waiting && !!i.workspace && (i.kind === 'code' || r.configured[id]?.kinds?.[i.kind]?.done === 'commits') // the human's, over the inspector
+              const toPr = waiting && toPrOk(i, r.configured[id]) // the human's, over the inspector
               // Its question (answered in its chat) or watchdog note first: what needs the human now.
               // Its links (blocked: its reason names what it waits for); who waits for it is the app's card alone (a PR's URL fills the row).
               const role = (a: string) => a.replace(/^role(\+report)?:/, '')
@@ -3263,7 +3272,7 @@ function App({ client }: { client: Client }) {
             : Promise.reject(new Error(t('factory.answerField'))),
       })
     else if (n.k === 'resolve') {
-      const code = i.kind === 'code' && !!i.workspace // never started: no branch to PR
+      const code = toPrOk(i, lane?.config) // never started: no branch to PR
       setPop({
         k: 'choose',
         at: Date.now(),
@@ -5304,8 +5313,7 @@ function App({ client }: { client: Client }) {
                       wrapMode="none"
                     >
                       {'  '}
-                      {f.prev ? `${t('diff.renamedFrom', { name: f.prev })}: ` : ''}
-                      {f.cut ? t('diff.tooLarge') : f.status === 'R' ? t('diff.noContent') : t('diff.binary')}
+                      {fileNote(f)}
                     </text>
                   ))}
                 <text

@@ -7,23 +7,13 @@ import type { ReactNode } from 'react'
 import { PIP_GLYPH, type Pip } from '../client/lane.ts'
 import { CRITERION_LOOK, fmtTime } from '../client/look.ts'
 import { TODO_GLYPH, todoCount } from '../client/steps.ts'
-import { type Card, type LaneData, type Need, opens } from '../client/ticket-lane.ts'
+import { type Card, type LaneData, needText, opens } from '../client/ticket-lane.ts'
 import { t } from '../i18n/index.ts'
 import type { TodoItem } from '../protocol.ts'
 import { cut } from './keys.ts'
 import { C, Click, Verdict } from './views.tsx'
 
 const PIP_FG: Record<Pip, string> = { d: C.ok, c: C.accent, x: C.err, h: C.accent, '': C.dim }
-export const needText = (n: Need) =>
-  n.k === 'resolve'
-    ? n.paths
-      ? t('lane.need.paths', { paths: n.paths })
-      : n.why || t('factory.state.waiting-human')
-    : n.k === 'watch'
-      ? n.note
-      : n.k === 'dispute'
-        ? t('lane.need.dispute', { id: n.criterion })
-        : t(`lane.need.${n.k}`)
 
 export function PinLine({ lane, width }: { lane: LaneData; width: number }) {
   const p = lane.pin,

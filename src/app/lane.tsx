@@ -5,16 +5,16 @@
 // to the same hostd call the Factory screen makes, so it clears there too.
 import { type ReactNode, useState } from 'react'
 
-import { type Pip, reviewLine, STAGES } from '../client/lane.ts'
+import { type Pip, reviewLine, STAGES, toPrOk } from '../client/lane.ts'
 import { CRITERION_LOOK, fmtTime, fullTime } from '../client/look.ts'
-import { notify } from '../client/store.ts'
+import { notify, msg } from '../client/store.ts'
 import {
   briefOf,
   type Card,
   chatLane,
   hasPr,
   type LaneData,
-  type Need,
+  needText,
   opens,
   onFactory,
   type Pin,
@@ -27,7 +27,7 @@ import { keyOf, type Ticket } from '../tickets-shared.ts'
 import { AskCard, Dispute, DocCard, LineQuestion, Verdict } from './chat.tsx'
 import { Markdown } from './markdown.tsx'
 import type { Client } from './modals.tsx'
-import { msg, useLoad } from './settings.tsx'
+import { useLoad } from './settings.tsx'
 import { Icon } from './ui/icons.tsx'
 
 type Act = (
@@ -91,16 +91,6 @@ export const Pips = ({ ps }: { ps: Pip[] }) => (
   </span>
 )
 
-const needText = (n: Need) =>
-  n.k === 'resolve'
-    ? n.paths
-      ? t('lane.need.paths', { paths: n.paths })
-      : n.why || t('factory.state.waiting-human')
-    : n.k === 'watch'
-      ? n.note
-      : n.k === 'dispute'
-        ? t('lane.need.dispute', { id: n.criterion })
-        : t(`lane.need.${n.k}`)
 // the needs-you answer in the feed, or the builder's own question card
 export const focusAnswer = () => {
   const el = document.querySelector<HTMLElement>(
@@ -391,7 +381,7 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
     <>
       {n.k === 'resolve' && (
         <>
-          {i.kind === 'code' && i.workspace && (
+          {toPrOk(i, lane.config) && (
             <button
               disabled={busy}
               className="sm primary"

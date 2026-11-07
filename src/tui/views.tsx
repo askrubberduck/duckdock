@@ -14,9 +14,14 @@ import {
   CRITERION_LOOK,
   DISPUTE_GLYPH,
   FACTORY_LOOK,
+  FINDING_GLYPH,
+  findingNote,
   hostLook,
   MARK_LOOK,
   prRole,
+  prState,
+  reviewMeta,
+  reviewVerdict,
   syncState,
   TRUST_LOOK,
   turnFoot,
@@ -2232,16 +2237,8 @@ export const Entry = memo(
 function ReviewCard({ v }: { v: Review }) {
   const last = v.rounds.at(-1)
   if (!last) return null
-  const verdict = (r: ReviewRound) =>
-    r.pass === null ? (r.error ?? t('review.running')) : t(r.pass ? 'review.approve' : 'review.reject')
-  const meta = (r: ReviewRound) =>
-    [
-      `r${r.round} ${r.sha.slice(0, 7)}`,
-      r.since && r.round > 1 ? t('review.since', { what: r.since, n: r.round - 1 }) : null,
-      r.posted ? t('review.posted') : null,
-    ]
-      .filter(Boolean)
-      .join(' · ')
+  const verdict = reviewVerdict,
+    meta = (r: ReviewRound) => reviewMeta(r, ' ')
   const fg = last.pass === null ? C.dim : last.pass ? C.ok : C.err
   return (
     <box
@@ -2278,17 +2275,12 @@ function ReviewCard({ v }: { v: Review }) {
             fg={f.state === 'open' ? C.text : C.dim}
           >
             {'  '}
-            {f.state === 'open' ? '●' : f.state === 'fixed' ? '✓' : '–'}{' '}
+            {FINDING_GLYPH[f.state]}{' '}
             <span fg={C.accentText}>
               {f.file}:{f.line}
             </span>{' '}
             {f.text}
-            {f.state === 'open' ? ` · ${f.id}` : ''}
-            {f.state === 'fixed'
-              ? ` · ${t('review.fixed', { sha: (f.sha ?? '').slice(0, 7) })}`
-              : f.state === 'dismissed'
-                ? ` · ${t('review.dismissed', { reason: f.reason ?? '' })}`
-                : ''}
+            {` · ${f.state === 'open' ? f.id : findingNote(f)}`}
           </text>
         ))}
       {v.rounds
@@ -2416,7 +2408,6 @@ export function WsInfo({
     h.workspaces.find(
       (x) => x.id !== w.id && x.projectId === w.projectId && !x.archivedAt && prOf([p], x.branch, x.createdAt),
     )
-  const prState = (p: PullRequest) => t(`pr.state.${p.state === 'open' && p.draft ? 'draft' : p.state}`)
   return (
     <box flexDirection="column">
       {line(t('common.host'), h.name)}
@@ -2496,7 +2487,11 @@ export function WsInfo({
           {prChip(pr)}
           {pr.title}{' '}
           <span fg={C.dim}>
-            {[prState(pr), pr.checks && t(`pr.checks.${pr.checks}`), pr.review && t(`pr.review.${pr.review}`)]
+            {[
+              t(`pr.state.${prState(pr)}`),
+              pr.checks && t(`pr.checks.${pr.checks}`),
+              pr.review && t(`pr.review.${pr.review}`),
+            ]
               .filter(Boolean)
               .join(' · ')}
           </span>

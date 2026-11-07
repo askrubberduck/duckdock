@@ -17,6 +17,7 @@ import {
   railOf,
   runsOf,
   standing,
+  toPrOk,
 } from './lane.ts'
 
 const now = 1_000_000_000
@@ -154,6 +155,16 @@ test("the human's accept on a pr item's sha: only under [factory.merge], till it
   ]).toEqual([false, true, false, false])
 })
 
+test("To PR: a workspace's code, or a kind its project's [factory] does by commits", () => {
+  const w = item('W', 'waiting-human', { workspace: 'ws1' })
+  const commits = { kinds: { doc: { done: 'commits' } } } as const
+  expect([
+    toPrOk(w),
+    toPrOk({ ...w, workspace: null }),
+    toPrOk({ ...w, kind: 'doc' }),
+    toPrOk({ ...w, kind: 'doc' }, commits),
+  ]).toEqual([true, false, false, true])
+})
 test('the stage pips: done up to its station, current there, failed in red, held while its window is open', () => {
   const p = (i: FactoryItem) =>
     pipsOf(i)

@@ -14,7 +14,7 @@ import { CodeView, type CodeViewDiffItem, type CodeViewHandle, WorkerPoolContext
 import worker from '@pierre/diffs/worker/worker-portable.js' with { type: 'file' }
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 
-import type { ChangedFile } from '../client/changes.ts'
+import { type ChangedFile, fileNote as note } from '../client/changes.ts'
 import { t, tn } from '../i18n/index.ts'
 import { BaseChip, type Changes, FileName, type LineRange, rangeLabel } from './changes.tsx'
 import { MOD } from './keys.ts'
@@ -59,10 +59,6 @@ function toDiff(f: ChangedFile): FileDiffMetadata {
     }
   )
 }
-const note = (f: ChangedFile) =>
-  f.hunks
-    ? ''
-    : `${f.prev ? `${t('diff.renamedFrom', { name: f.prev })}: ` : ''}${f.cut ? t('diff.tooLarge') : f.status === 'R' ? t('diff.noContent') : t('diff.binary')}`
 
 // comment: a comment's text for the file's lines, appended to the chat's draft.
 export default function ChangesView({

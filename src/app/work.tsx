@@ -15,11 +15,12 @@ import {
   reviewLine,
   runsOf,
   type Station,
+  stationLabel as label,
 } from '../client/lane.ts'
 import { CRITERION_LOOK, spent } from '../client/look.ts'
 import { factMark, factText } from '../client/ready.ts'
 import { groups, type Group } from '../client/sidebar.ts'
-import { chatMark, key, loadPrs, loadTickets, marksOf, notify, state, wsLabel } from '../client/store.ts'
+import { chatMark, key, loadPrs, loadTickets, marksOf, notify, state, wsLabel, msg } from '../client/store.ts'
 import {
   bodyOf,
   kindsFor,
@@ -46,7 +47,7 @@ import { type Client, run } from './modals.tsx'
 import { lab } from './models.tsx'
 import { PrBadge, prAct, TicketBadge } from './panel.tsx'
 import { usePhone } from './phone.tsx'
-import { Err, msg, useLoad } from './settings.tsx'
+import { Err, useLoad } from './settings.tsx'
 import { MarkGlyph } from './side.tsx'
 import { copy } from './tauri.ts'
 import { Icon } from './ui/icons.tsx'
@@ -1296,14 +1297,6 @@ function Item({
       </button>
     </div>
   )
-  const label = (s: Station) =>
-    s.kind === 'run'
-      ? t('page.st.run', { n: s.run ?? 1 })
-      : s.review
-        ? t('lane.card.review', { round: s.review.round })
-        : s.kind === 'ws'
-          ? (s.ws!.ws.branch ?? s.ws!.ws.name)
-          : t(`page.st.${s.kind}`)
   const detail = (s: Station): string => {
     if (s.folded) return s.folded.map((x) => `${x.mark === 'x' ? '✗' : '✓'} ${t(`page.st.${x.kind}`)}`).join(' · ')
     if (s.kind === 'run' && s.item)

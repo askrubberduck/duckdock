@@ -2,6 +2,7 @@
 // The chat composer's command popup: while the text is "/" plus a name and no space, it lists matching commands.
 import { useEffect, useState, type KeyboardEvent } from 'react'
 
+import { msg } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import type { AgentKind, SlashCommand } from '../protocol.ts'
@@ -52,7 +53,7 @@ export function useSlash(
           )
     asked.then(
       (cs) => (cache.set(key, cs), live && setCmds(cs)),
-      (e) => live && setErr(String(e?.message ?? e).slice(0, 80)),
+      (e) => live && setErr(msg(e).slice(0, 80)),
     )
     return () => void (live = false)
   }, [key, typing])
