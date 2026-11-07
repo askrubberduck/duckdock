@@ -1,13 +1,14 @@
-import { afterEach, expect, test } from "bun:test";
-import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { afterEach, expect, test } from 'bun:test'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+
 import {
   fake,
   fakeCalls,
   listCommands as fakeCommands,
   listModels as fakeModels,
   listUsage as fakeUsage,
-} from "../adapters/fake.ts";
+} from '../adapters/fake.ts'
 import type {
   AdapterFactory,
   AgentUsage,
@@ -19,17 +20,17 @@ import type {
   SessionEvent,
   SettingsView,
   Workspace,
-} from "../protocol.ts";
-import { openDb } from "./db.ts";
-import { configFiles, limits, startServer } from "./server.ts";
-import { cleanup, client, servers, temp, until } from "./hostd-harness.ts";
+} from '../protocol.ts'
+import { openDb } from './db.ts'
+import { cleanup, client, servers, temp, until } from './hostd-harness.ts'
+import { configFiles, limits, startServer } from './server.ts'
 
-const saved = { ...limits };
+const saved = { ...limits }
 afterEach(async () => {
-  Object.assign(limits, saved);
-  fakeCalls.length = 0;
-  await cleanup();
-});
+  Object.assign(limits, saved)
+  fakeCalls.length = 0
+  await cleanup()
+})
 
 // hostd on home with the fake adapter and lister; call() goes through the real client.
 async function hostd(
@@ -39,7 +40,7 @@ async function hostd(
   usage: ListUsage = fakeUsage,
   commander: ListCommands = fakeCommands,
 ) {
-  home ??= await temp();
+  home ??= await temp()
   const s = (await startServer(
     home,
     () => adapter,
@@ -47,369 +48,369 @@ async function hostd(
     () => lister,
     () => usage,
     () => commander,
-  ))!;
-  servers.push(s);
-  return { ...(await client(s.path)), home };
+  ))!
+  servers.push(s)
+  return { ...(await client(s.path)), home }
 }
-type H = Awaited<ReturnType<typeof hostd>>;
+type H = Awaited<ReturnType<typeof hostd>>
 
 async function chat(h: H, extra: object = {}, files: Record<string, string> = {}) {
-  const dir = await temp();
+  const dir = await temp()
   for (const [f, text] of Object.entries(files)) {
-    mkdirSync(join(dir, f, ".."), { recursive: true });
-    writeFileSync(join(dir, f), text);
+    mkdirSync(join(dir, f, '..'), { recursive: true })
+    writeFileSync(join(dir, f), text)
   }
-  const p = await h.call<Project>("project.add", { path: dir });
-  const w = await h.call<Workspace>("workspace.create", { project: p.id, mode: "folder" });
-  return h.call<Session>("session.create", { workspace: w.id, agent: "claude", plan: false, ...extra }); // plan: its own test (hostd-plan)
+  const p = await h.call<Project>('project.add', { path: dir })
+  const w = await h.call<Workspace>('workspace.create', { project: p.id, mode: 'folder' })
+  return h.call<Session>('session.create', { workspace: w.id, agent: 'claude', plan: false, ...extra }) // plan: its own test (hostd-plan)
 }
 async function turn(h: H, s: Session, text: string) {
-  const since = (await h.call<SessionEvent[]>("session.events", { session: s.id, since: 0 })).length;
-  await h.call("session.send", { session: s.id, text });
+  const since = (await h.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })).length
+  await h.call('session.send', { session: s.id, text })
   return until(
     async () =>
-      (await h.call<SessionEvent[]>("session.events", { session: s.id, since })).find((e) => e.type === "turn_end"),
+      (await h.call<SessionEvent[]>('session.events', { session: s.id, since })).find((e) => e.type === 'turn_end'),
     3000,
-    "turn_end",
-  );
+    'turn_end',
+  )
 }
 
 // The new-chat window's slash menu, before a session exists to ask.
 test("agent.commands: the agent's commands from the env and dir a new chat would get; cached; a failure is an error result", async () => {
-  const seen: { cwd: string; untrusted?: boolean }[] = [];
-  let fail = false;
+  const seen: { cwd: string; untrusted?: boolean }[] = []
+  let fail = false
   const h = await hostd(fakeModels, undefined, fake, fakeUsage, async (o) => {
-    seen.push({ cwd: o.cwd, untrusted: o.untrusted });
-    if (fail) throw new Error("no claude here");
-    return fakeCommands(o);
-  });
-  const r = await h.call("agent.commands", { agent: "claude" });
-  expect(r.commands).toEqual([{ name: "review", description: "fake review" }]);
-  expect(seen).toEqual([{ cwd: h.home, untrusted: true }]);
-  expect(await h.call("agent.commands", { agent: "claude" })).toEqual(r); // cache
-  fail = true;
-  expect(await h.call("agent.commands", { agent: "claude", refresh: true })).toMatchObject({
+    seen.push({ cwd: o.cwd, untrusted: o.untrusted })
+    if (fail) throw new Error('no claude here')
+    return fakeCommands(o)
+  })
+  const r = await h.call('agent.commands', { agent: 'claude' })
+  expect(r.commands).toEqual([{ name: 'review', description: 'fake review' }])
+  expect(seen).toEqual([{ cwd: h.home, untrusted: true }])
+  expect(await h.call('agent.commands', { agent: 'claude' })).toEqual(r) // cache
+  fail = true
+  expect(await h.call('agent.commands', { agent: 'claude', refresh: true })).toMatchObject({
     commands: [],
-    error: "no claude here",
-  });
+    error: 'no claude here',
+  })
   // A failure (opencode still loading) is not kept: with nothing listed yet, the next ask lists again.
-  expect(await h.call("agent.commands", { agent: "opencode" })).toMatchObject({
+  expect(await h.call('agent.commands', { agent: 'opencode' })).toMatchObject({
     commands: [],
-    error: "no claude here",
-  });
-  fail = false;
-  expect((await h.call("agent.commands", { agent: "opencode" })).commands).toEqual(r.commands);
-  expect(seen).toHaveLength(4);
-  await expect(h.call("agent.commands", { agent: "nope" })).rejects.toThrow("unknown agent nope");
-});
+    error: 'no claude here',
+  })
+  fail = false
+  expect((await h.call('agent.commands', { agent: 'opencode' })).commands).toEqual(r.commands)
+  expect(seen).toHaveLength(4)
+  await expect(h.call('agent.commands', { agent: 'nope' })).rejects.toThrow('unknown agent nope')
+})
 
-test("agent.models: cached, refresh re-lists, one listing in flight, env from the layers", async () => {
-  const seen: { env?: Record<string, string>; cwd: string; untrusted?: boolean }[] = [];
-  let gate = Promise.withResolvers<void>();
+test('agent.models: cached, refresh re-lists, one listing in flight, env from the layers', async () => {
+  const seen: { env?: Record<string, string>; cwd: string; untrusted?: boolean }[] = []
+  let gate = Promise.withResolvers<void>()
   const h = await hostd(async (o) => {
-    seen.push({ env: o.env, cwd: o.cwd, untrusted: o.untrusted });
-    await gate.promise;
-    return fakeModels(o);
-  });
-  await h.call("settings.setHost", { patch: { env: { A: "1" }, agents: { claude: { env: { B: "2" } } } } });
+    seen.push({ env: o.env, cwd: o.cwd, untrusted: o.untrusted })
+    await gate.promise
+    return fakeModels(o)
+  })
+  await h.call('settings.setHost', { patch: { env: { A: '1' }, agents: { claude: { env: { B: '2' } } } } })
   const [a, b] = [
-    h.call("agent.models", { agent: "claude" }),
-    h.call("agent.models", { agent: "claude", refresh: true }),
-  ];
-  await Bun.sleep(20);
-  gate.resolve();
-  const [ra, rb] = await Promise.all([a, b]);
-  expect(seen).toHaveLength(1); // the refresh joined the running listing
-  expect(seen[0]).toEqual({ env: { A: "1", B: "2" }, cwd: h.home, untrusted: true });
-  expect(ra).toEqual(rb);
-  expect(ra.models.map((m: any) => m.id)).toEqual(["fake-default", "fake-big"]);
-  expect(await h.call("agent.models", { agent: "claude" })).toEqual(ra); // cache
-  gate = Promise.withResolvers();
-  gate.resolve();
-  const fresh = await h.call("agent.models", { agent: "claude", refresh: true });
-  expect(seen).toHaveLength(2);
-  expect(fresh.fetchedAt).toBeGreaterThanOrEqual(ra.fetchedAt);
-  limits.modelsTtl = 0;
-  await h.call("agent.models", { agent: "claude" });
-  expect(seen).toHaveLength(3); // expired
+    h.call('agent.models', { agent: 'claude' }),
+    h.call('agent.models', { agent: 'claude', refresh: true }),
+  ]
+  await Bun.sleep(20)
+  gate.resolve()
+  const [ra, rb] = await Promise.all([a, b])
+  expect(seen).toHaveLength(1) // the refresh joined the running listing
+  expect(seen[0]).toEqual({ env: { A: '1', B: '2' }, cwd: h.home, untrusted: true })
+  expect(ra).toEqual(rb)
+  expect(ra.models.map((m: any) => m.id)).toEqual(['fake-default', 'fake-big'])
+  expect(await h.call('agent.models', { agent: 'claude' })).toEqual(ra) // cache
+  gate = Promise.withResolvers()
+  gate.resolve()
+  const fresh = await h.call('agent.models', { agent: 'claude', refresh: true })
+  expect(seen).toHaveLength(2)
+  expect(fresh.fetchedAt).toBeGreaterThanOrEqual(ra.fetchedAt)
+  limits.modelsTtl = 0
+  await h.call('agent.models', { agent: 'claude' })
+  expect(seen).toHaveLength(3) // expired
   // Another env is another key. A project lists from its own path only once its file is trusted:
   // until then its hooks, plugins and MCP servers stay out of a picker.
-  const s = await chat(h, {}, { ".duckdock/settings.toml": 'prompt = "hi"\n' });
-  const project = s.workspace.projectId;
-  await h.call("settings.setLocal", { project, patch: { env: { C: "3" } } });
-  await h.call("agent.models", { agent: "claude", project });
-  expect(seen.at(-1)).toEqual({ env: { A: "1", B: "2", C: "3" }, cwd: h.home, untrusted: true });
-  const v = await h.call<SettingsView>("settings.get", { project });
-  await h.call("settings.trust", { project, hash: v.trust!.hash });
-  await h.call("agent.models", { agent: "claude", project });
-  expect(seen.at(-1)).toEqual({ env: { A: "1", B: "2", C: "3" }, cwd: s.workspace.dir, untrusted: false });
-  await expect(h.call("agent.models", { agent: "nope" })).rejects.toThrow("unknown agent nope");
-  await expect(h.call("agent.models", { agent: "claude", project: "zzz" })).rejects.toThrow("no project zzz");
-  h.close();
-});
+  const s = await chat(h, {}, { '.duckdock/settings.toml': 'prompt = "hi"\n' })
+  const project = s.workspace.projectId
+  await h.call('settings.setLocal', { project, patch: { env: { C: '3' } } })
+  await h.call('agent.models', { agent: 'claude', project })
+  expect(seen.at(-1)).toEqual({ env: { A: '1', B: '2', C: '3' }, cwd: h.home, untrusted: true })
+  const v = await h.call<SettingsView>('settings.get', { project })
+  await h.call('settings.trust', { project, hash: v.trust!.hash })
+  await h.call('agent.models', { agent: 'claude', project })
+  expect(seen.at(-1)).toEqual({ env: { A: '1', B: '2', C: '3' }, cwd: s.workspace.dir, untrusted: false })
+  await expect(h.call('agent.models', { agent: 'nope' })).rejects.toThrow('unknown agent nope')
+  await expect(h.call('agent.models', { agent: 'claude', project: 'zzz' })).rejects.toThrow('no project zzz')
+  h.close()
+})
 
-test("agent.models: errors come back redacted and uncached; a hung listing times out and is aborted", async () => {
-  let aborted = false;
-  let mode: "fail" | "hang" | "ok" = "fail";
+test('agent.models: errors come back redacted and uncached; a hung listing times out and is aborted', async () => {
+  let aborted = false
+  let mode: 'fail' | 'hang' | 'ok' = 'fail'
   const h = await hostd(async (o) => {
-    if (mode === "fail") throw new Error(`login failed for key ${o.env?.KEY}`);
-    if (mode === "hang") {
-      o.signal?.addEventListener("abort", () => (aborted = true));
-      return new Promise(() => {});
+    if (mode === 'fail') throw new Error(`login failed for key ${o.env?.KEY}`)
+    if (mode === 'hang') {
+      o.signal?.addEventListener('abort', () => (aborted = true))
+      return new Promise(() => {})
     }
-    return fakeModels(o);
-  });
-  await h.call("secret.set", { name: "KEY", value: "sk-very-secret-1" });
-  await h.call("settings.setHost", { patch: { agents: { codex: { env: { KEY: "${secret:KEY}" } } } } });
-  const r = await h.call("agent.models", { agent: "codex" });
-  expect(r).toMatchObject({ models: [], error: "login failed for key ${secret:KEY}" });
-  mode = "hang";
-  limits.modelsTimeout = 50;
-  expect((await h.call("agent.models", { agent: "codex" })).error).toBe("no answer from codex within 0.05 s");
-  expect(aborted).toBe(true);
-  mode = "ok";
-  expect((await h.call("agent.models", { agent: "codex" })).models).toHaveLength(2); // the failures were not cached
-  h.close();
-});
+    return fakeModels(o)
+  })
+  await h.call('secret.set', { name: 'KEY', value: 'sk-very-secret-1' })
+  await h.call('settings.setHost', { patch: { agents: { codex: { env: { KEY: '${secret:KEY}' } } } } })
+  const r = await h.call('agent.models', { agent: 'codex' })
+  expect(r).toMatchObject({ models: [], error: 'login failed for key ${secret:KEY}' })
+  mode = 'hang'
+  limits.modelsTimeout = 50
+  expect((await h.call('agent.models', { agent: 'codex' })).error).toBe('no answer from codex within 0.05 s')
+  expect(aborted).toBe(true)
+  mode = 'ok'
+  expect((await h.call('agent.models', { agent: 'codex' })).models).toHaveLength(2) // the failures were not cached
+  h.close()
+})
 
-test("session.configure: persisted, broadcast, applied live, kept across restart; turn_end names the model", async () => {
-  let h = await hostd();
-  await h.call("settings.setHost", { patch: { agents: { claude: { model: "host-model", effort: "high" } } } });
-  const s = await chat(h, { model: "m1" });
-  expect(s).toMatchObject({ model: "m1" });
-  expect(s.effort).toBeUndefined();
-  expect(await turn(h, s, "a")).toMatchObject({ type: "turn_end", model: "m1" });
-  expect(fakeCalls).toEqual([{ call: "start", model: "m1", effort: "high" }]);
+test('session.configure: persisted, broadcast, applied live, kept across restart; turn_end names the model', async () => {
+  let h = await hostd()
+  await h.call('settings.setHost', { patch: { agents: { claude: { model: 'host-model', effort: 'high' } } } })
+  const s = await chat(h, { model: 'm1' })
+  expect(s).toMatchObject({ model: 'm1' })
+  expect(s.effort).toBeUndefined()
+  expect(await turn(h, s, 'a')).toMatchObject({ type: 'turn_end', model: 'm1' })
+  expect(fakeCalls).toEqual([{ call: 'start', model: 'm1', effort: 'high' }])
 
-  const c = await h.call<Session>("session.configure", { session: s.id, model: "m2", effort: "low" });
-  expect(c).toMatchObject({ model: "m2", effort: "low" });
-  expect(h.notes.findLast((n) => n.method === "session")?.params).toMatchObject({
+  const c = await h.call<Session>('session.configure', { session: s.id, model: 'm2', effort: 'low' })
+  expect(c).toMatchObject({ model: 'm2', effort: 'low' })
+  expect(h.notes.findLast((n) => n.method === 'session')?.params).toMatchObject({
     id: s.id,
-    model: "m2",
-    effort: "low",
-  });
-  expect(fakeCalls.at(-1)).toEqual({ call: "configure", model: "m2", effort: "low" }); // the running adapter
-  expect(await turn(h, s, "b")).toMatchObject({ model: "m2" });
+    model: 'm2',
+    effort: 'low',
+  })
+  expect(fakeCalls.at(-1)).toEqual({ call: 'configure', model: 'm2', effort: 'low' }) // the running adapter
+  expect(await turn(h, s, 'b')).toMatchObject({ model: 'm2' })
 
   // null: back to the settings layers
-  const back = await h.call<Session>("session.configure", { session: s.id, model: null });
-  expect(back.model).toBeUndefined();
-  expect(fakeCalls.at(-1)).toEqual({ call: "configure", model: "host-model", effort: "low" });
-  await expect(h.call("session.configure", { session: s.id, effort: "" })).rejects.toThrow(
-    "effort must be a non-empty string or null",
-  );
-  await expect(h.call("session.configure", { session: s.id, model: 3 })).rejects.toThrow("model must be");
+  const back = await h.call<Session>('session.configure', { session: s.id, model: null })
+  expect(back.model).toBeUndefined()
+  expect(fakeCalls.at(-1)).toEqual({ call: 'configure', model: 'host-model', effort: 'low' })
+  await expect(h.call('session.configure', { session: s.id, effort: '' })).rejects.toThrow(
+    'effort must be a non-empty string or null',
+  )
+  await expect(h.call('session.configure', { session: s.id, model: 3 })).rejects.toThrow('model must be')
 
-  await h.call("session.configure", { session: s.id, model: "m3" });
-  h.close();
-  await servers.pop()!.stop();
-  h = await hostd(fakeModels, h.home);
-  expect((await h.call<Session[]>("session.list")).find((x) => x.id === s.id)).toMatchObject({
-    model: "m3",
-    effort: "low",
-  });
-  fakeCalls.length = 0;
-  expect(await turn(h, s, "c")).toMatchObject({ model: "m3" });
-  expect(fakeCalls).toEqual([{ call: "start", model: "m3", effort: "low" }]); // the fresh adapter starts with it
-  h.close();
-});
+  await h.call('session.configure', { session: s.id, model: 'm3' })
+  h.close()
+  await servers.pop()!.stop()
+  h = await hostd(fakeModels, h.home)
+  expect((await h.call<Session[]>('session.list')).find((x) => x.id === s.id)).toMatchObject({
+    model: 'm3',
+    effort: 'low',
+  })
+  fakeCalls.length = 0
+  expect(await turn(h, s, 'c')).toMatchObject({ model: 'm3' })
+  expect(fakeCalls).toEqual([{ call: 'start', model: 'm3', effort: 'low' }]) // the fresh adapter starts with it
+  h.close()
+})
 
-test("favorites is no longer a setting: a saved one is dropped at start, a patch setting it is refused", async () => {
-  const home = await temp();
-  const db = openDb(home);
-  db.setSettings("host", {
-    shell: "/bin/sh",
-    agents: { codex: { model: "m", favorites: ["a"] }, claude: { favorites: [] } },
-  });
-  db.close();
-  const h = await hostd(fakeModels, home);
-  expect((await h.call("settings.get")).host).toEqual({
-    shell: "/bin/sh",
-    agents: { codex: { model: "m" }, claude: {} },
-  });
-  expect(await h.call("settings.setHost", { patch: { shell: "/bin/zsh" } })).toMatchObject({ shell: "/bin/zsh" });
-  await expect(h.call("settings.setHost", { patch: { agents: { codex: { favorites: ["a"] } } } })).rejects.toThrow(
-    "unknown setting host.agents.codex.favorites",
-  );
-  h.close();
-});
+test('favorites is no longer a setting: a saved one is dropped at start, a patch setting it is refused', async () => {
+  const home = await temp()
+  const db = openDb(home)
+  db.setSettings('host', {
+    shell: '/bin/sh',
+    agents: { codex: { model: 'm', favorites: ['a'] }, claude: { favorites: [] } },
+  })
+  db.close()
+  const h = await hostd(fakeModels, home)
+  expect((await h.call('settings.get')).host).toEqual({
+    shell: '/bin/sh',
+    agents: { codex: { model: 'm' }, claude: {} },
+  })
+  expect(await h.call('settings.setHost', { patch: { shell: '/bin/zsh' } })).toMatchObject({ shell: '/bin/zsh' })
+  await expect(h.call('settings.setHost', { patch: { agents: { codex: { favorites: ['a'] } } } })).rejects.toThrow(
+    'unknown setting host.agents.codex.favorites',
+  )
+  h.close()
+})
 
-test("the mock client lists models and configures sessions", async () => {
-  const { createMockClient } = await import("../client/mock.ts");
-  const c = createMockClient();
-  const oc = await c.call("local", "agent.models", { agent: "opencode" });
-  expect(oc.models.every((m) => m.provider === "OpenCode")).toBe(true);
-  expect(oc.models.filter((m) => m.isDefault)).toHaveLength(1);
-  expect((await c.call("server-1", "agent.models", { agent: "codex" })).error).toContain("not found");
-  const s = await c.call("local", "session.configure", { session: "b004", model: "gpt-6-luna", effort: "low" });
-  expect(s).toMatchObject({ model: "gpt-6-luna", effort: "low" });
-  expect((await c.call("local", "session.configure", { session: "b004", model: null })).model).toBeUndefined();
-});
+test('the mock client lists models and configures sessions', async () => {
+  const { createMockClient } = await import('../client/mock.ts')
+  const c = createMockClient()
+  const oc = await c.call('local', 'agent.models', { agent: 'opencode' })
+  expect(oc.models.every((m) => m.provider === 'OpenCode')).toBe(true)
+  expect(oc.models.filter((m) => m.isDefault)).toHaveLength(1)
+  expect((await c.call('server-1', 'agent.models', { agent: 'codex' })).error).toContain('not found')
+  const s = await c.call('local', 'session.configure', { session: 'b004', model: 'gpt-6-luna', effort: 'low' })
+  expect(s).toMatchObject({ model: 'gpt-6-luna', effort: 'low' })
+  expect((await c.call('local', 'session.configure', { session: 'b004', model: null })).model).toBeUndefined()
+})
 
 test("session.configure refuses before persisting: bad opencode id, an effort the listed model lacks, a live adapter's refusal", async () => {
-  let refuse = false;
+  let refuse = false
   const picky: AdapterFactory = async (o) => {
-    const a = await fake(o);
-    return { ...a, configure: async (c) => (refuse ? Promise.reject(new Error("nope")) : a.configure!(c)) };
-  };
-  const h = await hostd(fakeModels, undefined, picky);
-  const oc = await chat(h, { agent: "opencode" });
-  await expect(h.call("session.configure", { session: oc.id, model: "big-pickle" })).rejects.toThrow(
-    "opencode model must be provider/model, got big-pickle",
-  );
+    const a = await fake(o)
+    return { ...a, configure: async (c) => (refuse ? Promise.reject(new Error('nope')) : a.configure!(c)) }
+  }
+  const h = await hostd(fakeModels, undefined, picky)
+  const oc = await chat(h, { agent: 'opencode' })
+  await expect(h.call('session.configure', { session: oc.id, model: 'big-pickle' })).rejects.toThrow(
+    'opencode model must be provider/model, got big-pickle',
+  )
 
-  const s = await chat(h);
-  const project = s.workspace.projectId;
-  await h.call("session.configure", { session: s.id, effort: "max" }); // nothing listed yet: the CLI judges
-  await h.call("agent.models", { agent: "claude", project });
-  await expect(h.call("session.configure", { session: s.id, effort: "max" })).rejects.toThrow(
-    "fake-default takes no effort max; one of low, high",
-  );
-  await expect(h.call("session.configure", { session: s.id, model: "fake-big", effort: "low" })).rejects.toThrow(
-    "fake-big takes no effort low",
-  );
-  expect(await h.call("session.configure", { session: s.id, effort: "high" })).toMatchObject({ effort: "high" });
-  expect(await h.call("session.configure", { session: s.id, model: "unlisted", effort: "x" })).toMatchObject({
-    model: "unlisted",
-    effort: "x",
-  });
+  const s = await chat(h)
+  const project = s.workspace.projectId
+  await h.call('session.configure', { session: s.id, effort: 'max' }) // nothing listed yet: the CLI judges
+  await h.call('agent.models', { agent: 'claude', project })
+  await expect(h.call('session.configure', { session: s.id, effort: 'max' })).rejects.toThrow(
+    'fake-default takes no effort max; one of low, high',
+  )
+  await expect(h.call('session.configure', { session: s.id, model: 'fake-big', effort: 'low' })).rejects.toThrow(
+    'fake-big takes no effort low',
+  )
+  expect(await h.call('session.configure', { session: s.id, effort: 'high' })).toMatchObject({ effort: 'high' })
+  expect(await h.call('session.configure', { session: s.id, model: 'unlisted', effort: 'x' })).toMatchObject({
+    model: 'unlisted',
+    effort: 'x',
+  })
 
-  await turn(h, s, "a"); // a live adapter
-  refuse = true;
-  await expect(h.call("session.configure", { session: s.id, model: "m9" })).rejects.toThrow("nope");
-  expect((await h.call<Session[]>("session.list")).find((x) => x.id === s.id)).toMatchObject({
-    model: "unlisted",
-    effort: "x",
-  });
-  h.close();
-});
+  await turn(h, s, 'a') // a live adapter
+  refuse = true
+  await expect(h.call('session.configure', { session: s.id, model: 'm9' })).rejects.toThrow('nope')
+  expect((await h.call<Session[]>('session.list')).find((x) => x.id === s.id)).toMatchObject({
+    model: 'unlisted',
+    effort: 'x',
+  })
+  h.close()
+})
 
-test("agent.usage: cached 60 s per agent, refresh re-asks, one run in flight, failures redacted", async () => {
-  const seen: { env?: Record<string, string>; cwd: string }[] = [];
-  let fail = false;
+test('agent.usage: cached 60 s per agent, refresh re-asks, one run in flight, failures redacted', async () => {
+  const seen: { env?: Record<string, string>; cwd: string }[] = []
+  let fail = false
   const h = await hostd(fakeModels, undefined, fake, async (o) => {
-    seen.push({ env: o.env, cwd: o.cwd });
-    if (fail) throw new Error(`denied for ${o.env?.KEY}`);
-    return fakeUsage(o);
-  });
+    seen.push({ env: o.env, cwd: o.cwd })
+    if (fail) throw new Error(`denied for ${o.env?.KEY}`)
+    return fakeUsage(o)
+  })
   const [a, b] = await Promise.all([
-    h.call<AgentUsage>("agent.usage", { agent: "claude" }),
-    h.call<AgentUsage>("agent.usage", { agent: "claude" }),
-  ]);
-  expect(a).toEqual(b);
+    h.call<AgentUsage>('agent.usage', { agent: 'claude' }),
+    h.call<AgentUsage>('agent.usage', { agent: 'claude' }),
+  ])
+  expect(a).toEqual(b)
   expect(a).toMatchObject({
-    account: { kind: "subscription", plan: "max" },
+    account: { kind: 'subscription', plan: 'max' },
     windows: [
-      { label: "5h", usedPercent: 10 },
-      { label: "week", usedPercent: 20 },
+      { label: '5h', usedPercent: 10 },
+      { label: 'week', usedPercent: 20 },
     ],
-  });
-  expect(seen).toHaveLength(1);
-  expect(seen[0]!.cwd).toBe(h.home);
-  await h.call("agent.usage", { agent: "claude" });
-  expect(seen).toHaveLength(1);
-  await h.call("agent.usage", { agent: "codex" });
-  expect(seen).toHaveLength(2); // per agent
-  limits.usageTtl = 0;
-  await h.call("agent.usage", { agent: "claude" });
-  expect(seen).toHaveLength(3);
-  limits.usageTtl = 60_000;
-  await h.call("secret.set", { name: "KEY", value: "sk-very-secret-2" });
-  await h.call("settings.setHost", { patch: { agents: { claude: { env: { KEY: "${secret:KEY}" } } } } });
-  fail = true;
-  const r = await h.call<AgentUsage>("agent.usage", { agent: "claude", refresh: true });
-  expect(r).toMatchObject({ windows: [], error: "denied for ${secret:KEY}" });
-  expect(seen.at(-1)!.env?.KEY).toBe("sk-very-secret-2"); // hostd resolves it; nothing returns it
-  await expect(h.call("agent.usage", { agent: "nope" })).rejects.toThrow("unknown agent nope");
-  h.close();
-});
+  })
+  expect(seen).toHaveLength(1)
+  expect(seen[0]!.cwd).toBe(h.home)
+  await h.call('agent.usage', { agent: 'claude' })
+  expect(seen).toHaveLength(1)
+  await h.call('agent.usage', { agent: 'codex' })
+  expect(seen).toHaveLength(2) // per agent
+  limits.usageTtl = 0
+  await h.call('agent.usage', { agent: 'claude' })
+  expect(seen).toHaveLength(3)
+  limits.usageTtl = 60_000
+  await h.call('secret.set', { name: 'KEY', value: 'sk-very-secret-2' })
+  await h.call('settings.setHost', { patch: { agents: { claude: { env: { KEY: '${secret:KEY}' } } } } })
+  fail = true
+  const r = await h.call<AgentUsage>('agent.usage', { agent: 'claude', refresh: true })
+  expect(r).toMatchObject({ windows: [], error: 'denied for ${secret:KEY}' })
+  expect(seen.at(-1)!.env?.KEY).toBe('sk-very-secret-2') // hostd resolves it; nothing returns it
+  await expect(h.call('agent.usage', { agent: 'nope' })).rejects.toThrow('unknown agent nope')
+  h.close()
+})
 
 test("agent.usage: a running chat's rate-limit event updates the cache and notifies every client", async () => {
-  let asked = 0;
-  const h = await hostd(fakeModels, undefined, fake, async (o) => (asked++, fakeUsage(o)));
-  await h.call("agent.usage", { agent: "claude" });
-  const s = await chat(h);
-  await turn(h, s, "!usage");
-  const note = h.notes.find((n) => n.method === "usage");
+  let asked = 0
+  const h = await hostd(fakeModels, undefined, fake, async (o) => (asked++, fakeUsage(o)))
+  await h.call('agent.usage', { agent: 'claude' })
+  const s = await chat(h)
+  await turn(h, s, '!usage')
+  const note = h.notes.find((n) => n.method === 'usage')
   expect(note?.params).toMatchObject({
-    agent: "claude",
+    agent: 'claude',
     usage: {
       live: true,
       windows: [
-        { label: "week", usedPercent: 20 },
-        { label: "5h", usedPercent: 90, status: "warning" },
+        { label: 'week', usedPercent: 20 },
+        { label: '5h', usedPercent: 90, status: 'warning' },
       ],
     },
-  });
-  expect(await h.call<AgentUsage>("agent.usage", { agent: "claude" })).toEqual(note!.params.usage);
-  expect(asked).toBe(1); // no polling, no re-ask
+  })
+  expect(await h.call<AgentUsage>('agent.usage', { agent: 'claude' })).toEqual(note!.params.usage)
+  expect(asked).toBe(1) // no polling, no re-ask
   expect(
-    (await h.call<SessionEvent[]>("session.events", { session: s.id, since: 0 })).some(
-      (e) => (e.type as string) === "usage",
+    (await h.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })).some(
+      (e) => (e.type as string) === 'usage',
     ),
-  ).toBe(false); // not logged
-  h.close();
-});
+  ).toBe(false) // not logged
+  h.close()
+})
 
 test("agent.usage: a live update with no percentage right after start keeps the full reading's", async () => {
-  let asked = 0;
-  const h = await hostd(fakeModels, undefined, fake, async (o) => (asked++, fakeUsage(o)));
-  const s = await chat(h);
-  await turn(h, s, "!usage?"); // nothing read yet: hostd just started
+  let asked = 0
+  const h = await hostd(fakeModels, undefined, fake, async (o) => (asked++, fakeUsage(o)))
+  const s = await chat(h)
+  await turn(h, s, '!usage?') // nothing read yet: hostd just started
   const got = () =>
     h.notes.findLast(
       (n) =>
-        n.method === "usage" &&
-        n.params.usage.windows.find((w: { label: string }) => w.label === "5h")?.usedPercent !== null,
-    );
-  const u = await until(got);
+        n.method === 'usage'
+        && n.params.usage.windows.find((w: { label: string }) => w.label === '5h')?.usedPercent !== null,
+    )
+  const u = await until(got)
   expect(u.params.usage.windows).toEqual(
     expect.arrayContaining([
-      expect.objectContaining({ label: "5h", usedPercent: 10 }),
-      expect.objectContaining({ label: "week", usedPercent: 20 }),
+      expect.objectContaining({ label: '5h', usedPercent: 10 }),
+      expect.objectContaining({ label: 'week', usedPercent: 20 }),
     ]),
-  );
-  expect(asked).toBe(1);
-  await turn(h, s, "!usage?"); // the known percentage stays
+  )
+  expect(asked).toBe(1)
+  await turn(h, s, '!usage?') // the known percentage stays
   expect(
-    (await h.call<AgentUsage>("agent.usage", { agent: "claude" })).windows.find((w) => w.label === "5h"),
-  ).toMatchObject({ usedPercent: 10, status: "ok" });
-  h.close();
-});
+    (await h.call<AgentUsage>('agent.usage', { agent: 'claude' })).windows.find((w) => w.label === '5h'),
+  ).toMatchObject({ usedPercent: 10, status: 'ok' })
+  h.close()
+})
 
-test("fast mode: session.create and session.configure carry it to the adapter; refused where the listing has none", async () => {
-  const h = await hostd();
-  const s = await chat(h, { fast: true });
-  expect(s.fast).toBe(true);
-  await turn(h, s, "a");
-  expect(fakeCalls).toEqual([{ call: "start", fast: true }]);
-  await h.call("agent.models", { agent: "claude", project: s.workspace.projectId });
-  await expect(h.call("session.configure", { session: s.id, model: "fake-big" })).rejects.toThrow(
-    "fake-big has no fast mode",
-  );
+test('fast mode: session.create and session.configure carry it to the adapter; refused where the listing has none', async () => {
+  const h = await hostd()
+  const s = await chat(h, { fast: true })
+  expect(s.fast).toBe(true)
+  await turn(h, s, 'a')
+  expect(fakeCalls).toEqual([{ call: 'start', fast: true }])
+  await h.call('agent.models', { agent: 'claude', project: s.workspace.projectId })
+  await expect(h.call('session.configure', { session: s.id, model: 'fake-big' })).rejects.toThrow(
+    'fake-big has no fast mode',
+  )
   await expect(
-    h.call("session.create", { workspace: s.workspace.id, agent: "claude", model: "fake-big", fast: true }),
-  ).rejects.toThrow("fake-big has no fast mode");
-  const off = await h.call<Session>("session.configure", { session: s.id, fast: null });
-  expect(off.fast).toBeUndefined();
-  expect(fakeCalls.at(-1)).toEqual({ call: "configure" }); // fast off, model/effort the agent's own
-  expect((await h.call<Session>("session.configure", { session: s.id, fast: true })).fast).toBe(true);
-  expect(fakeCalls.at(-1)).toEqual({ call: "configure", fast: true });
-  await expect(h.call("session.configure", { session: s.id, fast: "yes" })).rejects.toThrow(
-    "fast must be true, false or null",
-  );
-  await expect(chat(h, { fast: 1 })).rejects.toThrow("fast must be true or false");
-  h.close();
-});
+    h.call('session.create', { workspace: s.workspace.id, agent: 'claude', model: 'fake-big', fast: true }),
+  ).rejects.toThrow('fake-big has no fast mode')
+  const off = await h.call<Session>('session.configure', { session: s.id, fast: null })
+  expect(off.fast).toBeUndefined()
+  expect(fakeCalls.at(-1)).toEqual({ call: 'configure' }) // fast off, model/effort the agent's own
+  expect((await h.call<Session>('session.configure', { session: s.id, fast: true })).fast).toBe(true)
+  expect(fakeCalls.at(-1)).toEqual({ call: 'configure', fast: true })
+  await expect(h.call('session.configure', { session: s.id, fast: 'yes' })).rejects.toThrow(
+    'fast must be true, false or null',
+  )
+  await expect(chat(h, { fast: 1 })).rejects.toThrow('fast must be true or false')
+  h.close()
+})
 
-test("configFiles: no path built from a ${secret:…} value", () => {
-  expect(configFiles({ HOME: "/h", CODEX_HOME: "/c", XDG_CONFIG_HOME: "/x" })).toEqual({
+test('configFiles: no path built from a ${secret:…} value', () => {
+  expect(configFiles({ HOME: '/h', CODEX_HOME: '/c', XDG_CONFIG_HOME: '/x' })).toEqual({
     claude: undefined,
-    codex: "/c/config.toml",
-    opencode: "/x/opencode/opencode.json",
+    codex: '/c/config.toml',
+    opencode: '/x/opencode/opencode.json',
     antigravity: undefined,
-  });
-  const s = configFiles({ HOME: "/h", CODEX_HOME: "${secret:dir}", XDG_CONFIG_HOME: "/${secret:x}" });
-  expect([s.codex, s.opencode]).toEqual([undefined, undefined]);
-  expect(configFiles({ HOME: "${secret:home}" }).codex).toBeUndefined();
-});
+  })
+  const s = configFiles({ HOME: '/h', CODEX_HOME: '${secret:dir}', XDG_CONFIG_HOME: '/${secret:x}' })
+  expect([s.codex, s.opencode]).toEqual([undefined, undefined])
+  expect(configFiles({ HOME: '${secret:home}' }).codex).toBeUndefined()
+})

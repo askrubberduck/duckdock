@@ -1,92 +1,93 @@
-import { afterEach, expect, test } from "bun:test";
-import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import type { WorkspaceStatus } from "../protocol.ts";
-import { git } from "./git.ts";
-import { diffLimits } from "./sessions.ts";
-import { chat, cleanup, client, commit, moveRig, start, temp, until } from "./hostd-harness.ts";
+import { afterEach, expect, test } from 'bun:test'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 
-afterEach(cleanup);
+import type { WorkspaceStatus } from '../protocol.ts'
+import { git } from './git.ts'
+import { chat, cleanup, client, commit, moveRig, start, temp, until } from './hostd-harness.ts'
+import { diffLimits } from './sessions.ts'
 
-test("workspace.git: publish, push, fetch and pull against the upstream; a conflicting pull is shown and aborted", async () => {
-  const { src, origin } = await moveRig();
-  await git(src, ["config", "pull.rebase", "false"]);
-  const server = await start(await temp());
-  const c = await client(server.path);
-  const s = await chat(c, src, "worktree");
+afterEach(cleanup)
+
+test('workspace.git: publish, push, fetch and pull against the upstream; a conflicting pull is shown and aborted', async () => {
+  const { src, origin } = await moveRig()
+  await git(src, ['config', 'pull.rebase', 'false'])
+  const server = await start(await temp())
+  const c = await client(server.path)
+  const s = await chat(c, src, 'worktree')
   const id = s.workspace.id,
-    dir = s.workspace.dir;
-  const st = (op?: "fetch" | "pull" | "push" | "abort") =>
-    op ? c.call<WorkspaceStatus>("workspace.git", { id, op }) : c.call<WorkspaceStatus>("workspace.status", { id });
+    dir = s.workspace.dir
+  const st = (op?: 'fetch' | 'pull' | 'push' | 'abort') =>
+    op ? c.call<WorkspaceStatus>('workspace.git', { id, op }) : c.call<WorkspaceStatus>('workspace.status', { id })
 
-  let now = await st();
-  expect(now).toMatchObject({ upstream: null, sync: null, op: null, conflicts: [] });
-  expect(now.head?.subject).toBe("base");
-  now = await st("push"); // publishes
-  expect(now).toMatchObject({ upstream: `origin/${now.branch}`, sync: { ahead: 0, behind: 0 } });
+  let now = await st()
+  expect(now).toMatchObject({ upstream: null, sync: null, op: null, conflicts: [] })
+  expect(now.head?.subject).toBe('base')
+  now = await st('push') // publishes
+  expect(now).toMatchObject({ upstream: `origin/${now.branch}`, sync: { ahead: 0, behind: 0 } })
 
-  writeFileSync(join(dir, "a.txt"), "mine\n");
-  await git(dir, ["add", "a.txt"]);
-  await commit(dir, "mine");
-  expect((await st()).sync).toEqual({ ahead: 1, behind: 0 });
-  expect((await st("push")).sync).toEqual({ ahead: 0, behind: 0 });
+  writeFileSync(join(dir, 'a.txt'), 'mine\n')
+  await git(dir, ['add', 'a.txt'])
+  await commit(dir, 'mine')
+  expect((await st()).sync).toEqual({ ahead: 1, behind: 0 })
+  expect((await st('push')).sync).toEqual({ ahead: 0, behind: 0 })
 
   // Someone else pushes to the branch.
-  const other = await temp();
-  await git(other, ["clone", "-q", "-b", now.branch!, origin, "."]);
-  writeFileSync(join(other, "b.txt"), "theirs\n");
-  await git(other, ["add", "b.txt"]);
-  await commit(other, "theirs");
-  await git(other, ["push", "-q"]);
-  expect((await st()).sync).toEqual({ ahead: 0, behind: 0 }); // not fetched yet
-  now = await st("fetch");
-  expect(now.sync).toEqual({ ahead: 0, behind: 1 });
-  expect(now.fetchedAt).toBeGreaterThan(Date.now() - 60_000);
-  now = await st("pull");
-  expect(now.sync).toEqual({ ahead: 0, behind: 0 });
-  expect(readFileSync(join(dir, "b.txt"), "utf8")).toBe("theirs\n");
+  const other = await temp()
+  await git(other, ['clone', '-q', '-b', now.branch!, origin, '.'])
+  writeFileSync(join(other, 'b.txt'), 'theirs\n')
+  await git(other, ['add', 'b.txt'])
+  await commit(other, 'theirs')
+  await git(other, ['push', '-q'])
+  expect((await st()).sync).toEqual({ ahead: 0, behind: 0 }) // not fetched yet
+  now = await st('fetch')
+  expect(now.sync).toEqual({ ahead: 0, behind: 1 })
+  expect(now.fetchedAt).toBeGreaterThan(Date.now() - 60_000)
+  now = await st('pull')
+  expect(now.sync).toEqual({ ahead: 0, behind: 0 })
+  expect(readFileSync(join(dir, 'b.txt'), 'utf8')).toBe('theirs\n')
 
   // Both change a.txt: the pull stops mid merge.
-  writeFileSync(join(other, "a.txt"), "theirs again\n");
-  await git(other, ["pull", "-q", "--ff-only"]);
-  await git(other, ["add", "a.txt"]);
-  await commit(other, "theirs again");
-  await git(other, ["push", "-q"]);
-  writeFileSync(join(dir, "a.txt"), "mine again\n");
-  await git(dir, ["add", "a.txt"]);
-  await commit(dir, "mine again");
-  now = await st("pull");
-  expect(now).toMatchObject({ op: "merge", conflicts: ["a.txt"] });
-  await expect(st("pull")).rejects.toThrow(/merge is under way/);
-  now = await st("abort");
-  expect(now).toMatchObject({ op: null, conflicts: [], sync: { ahead: 1, behind: 1 } });
-  expect(readFileSync(join(dir, "a.txt"), "utf8")).toBe("mine again\n");
-  c.close();
-});
+  writeFileSync(join(other, 'a.txt'), 'theirs again\n')
+  await git(other, ['pull', '-q', '--ff-only'])
+  await git(other, ['add', 'a.txt'])
+  await commit(other, 'theirs again')
+  await git(other, ['push', '-q'])
+  writeFileSync(join(dir, 'a.txt'), 'mine again\n')
+  await git(dir, ['add', 'a.txt'])
+  await commit(dir, 'mine again')
+  now = await st('pull')
+  expect(now).toMatchObject({ op: 'merge', conflicts: ['a.txt'] })
+  await expect(st('pull')).rejects.toThrow(/merge is under way/)
+  now = await st('abort')
+  expect(now).toMatchObject({ op: null, conflicts: [], sync: { ahead: 1, behind: 1 } })
+  expect(readFileSync(join(dir, 'a.txt'), 'utf8')).toBe('mine again\n')
+  c.close()
+})
 
 test("the sidebar's line count follows an edit outside a chat: on a workspace.status, and on the periodic sweep", async () => {
-  const was = { ...diffLimits };
+  const was = { ...diffLimits }
   try {
-    const { src } = await moveRig();
+    const { src } = await moveRig()
     const run = async (
       sweepMs: number,
       look: (c: Awaited<ReturnType<typeof client>>, id: string) => Promise<unknown>,
     ) => {
-      Object.assign(diffLimits, { delayMs: 50, sweepMs });
-      const server = await start(await temp());
-      const c = await client(server.path);
-      const s = await chat(c, src, "worktree");
+      Object.assign(diffLimits, { delayMs: 50, sweepMs })
+      const server = await start(await temp())
+      const c = await client(server.path)
+      const s = await chat(c, src, 'worktree')
       const lines = () =>
-        c.notes.filter((n) => n.method === "workspace" && n.params.id === s.workspace.id).at(-1)?.params.diff?.added;
-      await until(() => lines() === 0, 3000, "the first look");
-      writeFileSync(join(s.workspace.dir, "x.txt"), "1\n2\n");
-      await look(c, s.workspace.id);
-      await until(() => lines() === 2, 3000, "the edit seen");
-      c.close();
-    };
-    await run(60_000, (c, id) => c.call("workspace.status", { id }));
-    await run(200, async () => {});
+        c.notes.filter((n) => n.method === 'workspace' && n.params.id === s.workspace.id).at(-1)?.params.diff?.added
+      await until(() => lines() === 0, 3000, 'the first look')
+      writeFileSync(join(s.workspace.dir, 'x.txt'), '1\n2\n')
+      await look(c, s.workspace.id)
+      await until(() => lines() === 2, 3000, 'the edit seen')
+      c.close()
+    }
+    await run(60_000, (c, id) => c.call('workspace.status', { id }))
+    await run(200, async () => {})
   } finally {
-    Object.assign(diffLimits, was);
+    Object.assign(diffLimits, was)
   }
-});
+})

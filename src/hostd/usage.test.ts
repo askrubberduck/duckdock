@@ -1,246 +1,247 @@
-import { Database } from "bun:sqlite";
-import { expect, test } from "bun:test";
-import { totals } from "../client/usage.ts";
-import { periodOf, recordUsage, settlePending, usageReport, usageTables } from "./usage.ts";
+import { Database } from 'bun:sqlite'
+import { expect, test } from 'bun:test'
+
+import { totals } from '../client/usage.ts'
+import { periodOf, recordUsage, settlePending, usageReport, usageTables } from './usage.ts'
 
 const db = () => {
-  const d = new Database(":memory:");
-  d.run("CREATE TABLE sessions (id TEXT PRIMARY KEY, workspace_id TEXT)");
-  d.run("CREATE TABLE workspaces (id TEXT PRIMARY KEY, archived_at INTEGER)");
-  usageTables(d);
-  return d;
-};
-const acc = { id: "a@x", agent: "claude" as const, kind: "subscription" as const };
-const proj = { id: "p1", name: "duck", path: "/r/duck" };
-const T = (i: number, o: number) => ({ in: i, out: o, cacheRead: 0, cacheWrite: 0 });
-const at = (iso: string) => Date.parse(iso);
+  const d = new Database(':memory:')
+  d.run('CREATE TABLE sessions (id TEXT PRIMARY KEY, workspace_id TEXT)')
+  d.run('CREATE TABLE workspaces (id TEXT PRIMARY KEY, archived_at INTEGER)')
+  usageTables(d)
+  return d
+}
+const acc = { id: 'a@x', agent: 'claude' as const, kind: 'subscription' as const }
+const proj = { id: 'p1', name: 'duck', path: '/r/duck' }
+const T = (i: number, o: number) => ({ in: i, out: o, cacheRead: 0, cacheWrite: 0 })
+const at = (iso: string) => Date.parse(iso)
 
-test("periods: local day, Monday weeks, DST week", () => {
-  expect(periodOf(at("2026-10-28T22:30:00Z"), "day", "Europe/Moscow")).toBe("2026-10-29"); // 01:30 MSK
-  expect(periodOf(at("2026-10-28T22:30:00Z"), "day", "UTC")).toBe("2026-10-28");
-  expect(periodOf(at("2026-11-01T12:00:00Z"), "week", "Europe/Berlin")).toBe("2026-10-26"); // Sunday → Monday before
-  expect(periodOf(at("2026-10-25T23:30:00Z"), "week", "Europe/Berlin")).toBe("2026-10-26"); // Mon 00:30 CET, after DST end
-});
+test('periods: local day, Monday weeks, DST week', () => {
+  expect(periodOf(at('2026-10-28T22:30:00Z'), 'day', 'Europe/Moscow')).toBe('2026-10-29') // 01:30 MSK
+  expect(periodOf(at('2026-10-28T22:30:00Z'), 'day', 'UTC')).toBe('2026-10-28')
+  expect(periodOf(at('2026-11-01T12:00:00Z'), 'week', 'Europe/Berlin')).toBe('2026-10-26') // Sunday → Monday before
+  expect(periodOf(at('2026-10-25T23:30:00Z'), 'week', 'Europe/Berlin')).toBe('2026-10-26') // Mon 00:30 CET, after DST end
+})
 
-test("rows group by period, project, account and model; a turn is a message of its primary model only", () => {
-  const d = db();
-  d.run("INSERT INTO workspaces VALUES ('w1', NULL)");
-  d.run("INSERT INTO sessions VALUES ('s1', 'w1')");
+test('rows group by period, project, account and model; a turn is a message of its primary model only', () => {
+  const d = db()
+  d.run("INSERT INTO workspaces VALUES ('w1', NULL)")
+  d.run("INSERT INTO sessions VALUES ('s1', 'w1')")
   const base = {
-    agent: "claude" as const,
-    agentSession: "A",
-    ts: at("2026-10-27T10:00:00Z"),
-    sessionId: "s1",
+    agent: 'claude' as const,
+    agentSession: 'A',
+    ts: at('2026-10-27T10:00:00Z'),
+    sessionId: 's1',
     project: proj,
     account: acc,
     assumed: false,
-    source: "live" as const,
-  };
+    source: 'live' as const,
+  }
   recordUsage(d, {
     ...base,
     turn: 1,
     usage: [
-      { model: "claude-opus-5-5", tokens: T(10, 3) },
-      { model: "claude-haiku-5-5", tokens: T(5, 1) },
+      { model: 'claude-opus-5-5', tokens: T(10, 3) },
+      { model: 'claude-haiku-5-5', tokens: T(5, 1) },
     ],
-  });
-  recordUsage(d, { ...base, turn: 2, usage: [{ model: "claude-opus-5-5", tokens: T(20, 2) }] });
-  recordUsage(d, { ...base, turn: 2, usage: [{ model: "claude-opus-5-5", tokens: T(999, 9) }] }); // repeat: ignored
-  const r = usageReport(d, { from: 0, to: at("2027-01-01T00:00:00Z"), by: "week", tz: "UTC" });
-  const opus = r.rows.find((x) => x.model === "claude-opus-5-5")!;
+  })
+  recordUsage(d, { ...base, turn: 2, usage: [{ model: 'claude-opus-5-5', tokens: T(20, 2) }] })
+  recordUsage(d, { ...base, turn: 2, usage: [{ model: 'claude-opus-5-5', tokens: T(999, 9) }] }) // repeat: ignored
+  const r = usageReport(d, { from: 0, to: at('2027-01-01T00:00:00Z'), by: 'week', tz: 'UTC' })
+  const opus = r.rows.find((x) => x.model === 'claude-opus-5-5')!
   expect([opus.period, opus.sessions, opus.sessionIds, opus.messages, opus.tokens.in, opus.state]).toEqual([
-    "2026-10-26",
+    '2026-10-26',
     1,
-    ["A"],
+    ['A'],
     2,
     30,
-    "live",
-  ]);
-  expect(r.rows.find((x) => x.model === "claude-haiku-5-5")).toMatchObject({
+    'live',
+  ])
+  expect(r.rows.find((x) => x.model === 'claude-haiku-5-5')).toMatchObject({
     sessions: 1,
     messages: 0,
     tokens: T(5, 1),
-  });
-  expect(r.accounts).toEqual([acc]);
+  })
+  expect(r.accounts).toEqual([acc])
   // A name from host settings sits beside the plan, never over it.
   const named = usageReport(
     d,
-    { from: 0, to: at("2027-01-01T00:00:00Z"), by: "week", tz: "UTC" },
-    { [`claude:${acc.id}`]: { name: "Work" } },
-  ).accounts[0];
-  expect(named).toEqual({ ...acc, name: "Work" });
-});
+    { from: 0, to: at('2027-01-01T00:00:00Z'), by: 'week', tz: 'UTC' },
+    { [`claude:${acc.id}`]: { name: 'Work' } },
+  ).accounts[0]
+  expect(named).toEqual({ ...acc, name: 'Work' })
+})
 
-test("removed, archived and external rows stay and are told apart; model without a price is unpriced", () => {
-  const d = db();
-  d.run("INSERT INTO workspaces VALUES ('w2', 123)");
-  d.run("INSERT INTO sessions VALUES ('s2', 'w2')");
+test('removed, archived and external rows stay and are told apart; model without a price is unpriced', () => {
+  const d = db()
+  d.run("INSERT INTO workspaces VALUES ('w2', 123)")
+  d.run("INSERT INTO sessions VALUES ('s2', 'w2')")
   const base = {
-    agent: "claude" as const,
+    agent: 'claude' as const,
     turn: 1,
     ts: 1000,
     project: proj,
     account: acc,
     assumed: true,
-    usage: [{ model: "mystery", tokens: T(1, 1) }],
-  };
-  recordUsage(d, { ...base, agentSession: "R", sessionId: "gone", source: "live" });
-  recordUsage(d, { ...base, agentSession: "S", sessionId: "s2", source: "live" });
-  recordUsage(d, { ...base, agentSession: "X", sessionId: null, source: "transcript" });
-  const states = usageReport(d, { from: 0, to: 2000, by: "day", tz: "UTC" })
+    usage: [{ model: 'mystery', tokens: T(1, 1) }],
+  }
+  recordUsage(d, { ...base, agentSession: 'R', sessionId: 'gone', source: 'live' })
+  recordUsage(d, { ...base, agentSession: 'S', sessionId: 's2', source: 'live' })
+  recordUsage(d, { ...base, agentSession: 'X', sessionId: null, source: 'transcript' })
+  const states = usageReport(d, { from: 0, to: 2000, by: 'day', tz: 'UTC' })
     .rows.map((x) => x.state)
-    .sort();
-  expect(states).toEqual(["archived", "external", "removed"]);
-  expect(usageReport(d, { from: 0, to: 2000, by: "day", tz: "UTC" }).rows[0]).toMatchObject({
+    .sort()
+  expect(states).toEqual(['archived', 'external', 'removed'])
+  expect(usageReport(d, { from: 0, to: 2000, by: 'day', tz: 'UTC' }).rows[0]).toMatchObject({
     costUsd: 0,
     unpriced: true,
-  });
-});
+  })
+})
 
-test("a group mixing priced and unpriced rows keeps the priced sum; days and weeks of a range add up the same", () => {
-  const d = db();
+test('a group mixing priced and unpriced rows keeps the priced sum; days and weeks of a range add up the same', () => {
+  const d = db()
   const base = {
-    agent: "claude" as const,
-    agentSession: "M",
+    agent: 'claude' as const,
+    agentSession: 'M',
     sessionId: null,
     project: proj,
     account: acc,
     assumed: false,
-    source: "live" as const,
-  };
+    source: 'live' as const,
+  }
   recordUsage(d, {
     ...base,
     turn: 1,
-    ts: at("2026-10-27T10:00:00Z"),
-    usage: [{ model: "m", tokens: T(1, 1), costUsd: 2 }],
-  });
-  recordUsage(d, { ...base, turn: 2, ts: at("2026-10-28T10:00:00Z"), usage: [{ model: "m", tokens: T(1, 1) }] }); // no price
+    ts: at('2026-10-27T10:00:00Z'),
+    usage: [{ model: 'm', tokens: T(1, 1), costUsd: 2 }],
+  })
+  recordUsage(d, { ...base, turn: 2, ts: at('2026-10-28T10:00:00Z'), usage: [{ model: 'm', tokens: T(1, 1) }] }) // no price
   recordUsage(d, {
     ...base,
     turn: 3,
-    ts: at("2026-10-29T10:00:00Z"),
-    usage: [{ model: "m", tokens: T(1, 1), costUsd: 0.5 }],
-  });
-  const q = { from: at("2026-10-26T00:00:00Z"), to: at("2026-11-02T00:00:00Z"), tz: "UTC" };
-  const week = usageReport(d, { ...q, by: "week" }).rows,
-    days = usageReport(d, { ...q, by: "day" }).rows;
-  expect(week).toEqual([expect.objectContaining({ costUsd: 2.5, unpriced: true })]);
-  const sum = (rs: typeof days) => rs.reduce((a, r) => a + r.costUsd, 0);
-  expect(sum(days)).toBe(sum(week));
-});
+    ts: at('2026-10-29T10:00:00Z'),
+    usage: [{ model: 'm', tokens: T(1, 1), costUsd: 0.5 }],
+  })
+  const q = { from: at('2026-10-26T00:00:00Z'), to: at('2026-11-02T00:00:00Z'), tz: 'UTC' }
+  const week = usageReport(d, { ...q, by: 'week' }).rows,
+    days = usageReport(d, { ...q, by: 'day' }).rows
+  expect(week).toEqual([expect.objectContaining({ costUsd: 2.5, unpriced: true })])
+  const sum = (rs: typeof days) => rs.reduce((a, r) => a + r.costUsd, 0)
+  expect(sum(days)).toBe(sum(week))
+})
 
-test("branch is stored with the row", () => {
-  const d = db();
+test('branch is stored with the row', () => {
+  const d = db()
   const base = {
-    agent: "claude" as const,
-    agentSession: "B",
+    agent: 'claude' as const,
+    agentSession: 'B',
     ts: 1000,
     sessionId: null,
     project: proj,
     account: acc,
     assumed: false,
-    source: "live" as const,
-    usage: [{ model: "claude-opus-5-5", tokens: T(1, 1) }],
-  };
-  recordUsage(d, { ...base, turn: 1, branch: "duck/ABC-12-fix" });
-  recordUsage(d, { ...base, turn: 2 });
-  const rows = d.query("SELECT turn, branch FROM usage ORDER BY turn").all();
+    source: 'live' as const,
+    usage: [{ model: 'claude-opus-5-5', tokens: T(1, 1) }],
+  }
+  recordUsage(d, { ...base, turn: 1, branch: 'duck/ABC-12-fix' })
+  recordUsage(d, { ...base, turn: 2 })
+  const rows = d.query('SELECT turn, branch FROM usage ORDER BY turn').all()
   expect(rows).toEqual([
-    { turn: 1, branch: "duck/ABC-12-fix" },
+    { turn: 1, branch: 'duck/ABC-12-fix' },
     { turn: 2, branch: null },
-  ]);
-});
+  ])
+})
 
-test("one session, a two-model turn and a turn the next day: 1 session and 2 messages by day and by week", () => {
-  const d = db();
+test('one session, a two-model turn and a turn the next day: 1 session and 2 messages by day and by week', () => {
+  const d = db()
   const base = {
-    agent: "claude" as const,
-    agentSession: "A",
+    agent: 'claude' as const,
+    agentSession: 'A',
     sessionId: null,
     project: proj,
     account: acc,
     assumed: false,
-    source: "live" as const,
-  };
+    source: 'live' as const,
+  }
   recordUsage(d, {
     ...base,
     turn: 1,
-    ts: at("2026-10-27T10:00:00Z"),
+    ts: at('2026-10-27T10:00:00Z'),
     usage: [
-      { model: "claude-opus-5-5", tokens: T(10, 1) },
-      { model: "claude-haiku-5-5", tokens: T(5, 1) },
+      { model: 'claude-opus-5-5', tokens: T(10, 1) },
+      { model: 'claude-haiku-5-5', tokens: T(5, 1) },
     ],
-  }); // a tie
+  }) // a tie
   recordUsage(d, {
     ...base,
     turn: 2,
-    ts: at("2026-10-28T10:00:00Z"),
-    usage: [{ model: "claude-opus-5-5", tokens: T(20, 2) }],
-  });
-  for (const by of ["day", "week"] as const) {
-    const rows = usageReport(d, { from: 0, to: at("2027-01-01T00:00:00Z"), by, tz: "UTC" }).rows;
-    expect([by, totals(rows).sessions, totals(rows).messages]).toEqual([by, 1, 2]);
-    const per = (m: string) => rows.filter((x) => x.model === m).reduce((n, x) => n + x.messages, 0);
-    expect([per("claude-haiku-5-5"), per("claude-opus-5-5")]).toEqual([1, 1]); // the tie goes to the first name
+    ts: at('2026-10-28T10:00:00Z'),
+    usage: [{ model: 'claude-opus-5-5', tokens: T(20, 2) }],
+  })
+  for (const by of ['day', 'week'] as const) {
+    const rows = usageReport(d, { from: 0, to: at('2027-01-01T00:00:00Z'), by, tz: 'UTC' }).rows
+    expect([by, totals(rows).sessions, totals(rows).messages]).toEqual([by, 1, 2])
+    const per = (m: string) => rows.filter((x) => x.model === m).reduce((n, x) => n + x.messages, 0)
+    expect([per('claude-haiku-5-5'), per('claude-opus-5-5')]).toEqual([1, 1]) // the tie goes to the first name
   }
-});
+})
 
-test("a re-read transcript turn updates its tokens only; a live row is never replaced", () => {
-  const d = db();
-  const base = { agent: "claude" as const, agentSession: "R", turn: -1, ts: 1000, account: acc, assumed: true };
+test('a re-read transcript turn updates its tokens only; a live row is never replaced', () => {
+  const d = db()
+  const base = { agent: 'claude' as const, agentSession: 'R', turn: -1, ts: 1000, account: acc, assumed: true }
   recordUsage(d, {
     ...base,
-    sessionId: "s",
+    sessionId: 's',
     project: proj,
-    title: "Mine",
-    source: "backfill",
-    usage: [{ model: "claude-opus-5-5", tokens: T(1, 1) }],
-  });
+    title: 'Mine',
+    source: 'backfill',
+    usage: [{ model: 'claude-opus-5-5', tokens: T(1, 1) }],
+  })
   recordUsage(d, {
     ...base,
     sessionId: null,
-    project: { id: null, name: "elsewhere", path: "/x" },
-    source: "transcript",
-    usage: [{ model: "claude-opus-5-5", tokens: T(7, 1) }],
-  });
-  expect(d.query("SELECT source, session_id, project_name, title, tokens_in FROM usage").all()).toEqual([
-    { source: "backfill", session_id: "s", project_name: "duck", title: "Mine", tokens_in: 7 },
-  ]);
-  const live = { ...base, turn: 1, sessionId: "s", project: proj, source: "live" as const };
-  recordUsage(d, { ...live, usage: [{ model: "claude-opus-5-5", tokens: T(2, 2) }] });
-  recordUsage(d, { ...live, usage: [{ model: "claude-opus-5-5", tokens: T(9, 9) }] });
-  expect(d.query("SELECT tokens_in FROM usage WHERE turn = 1").all()).toEqual([{ tokens_in: 2 }]);
-});
+    project: { id: null, name: 'elsewhere', path: '/x' },
+    source: 'transcript',
+    usage: [{ model: 'claude-opus-5-5', tokens: T(7, 1) }],
+  })
+  expect(d.query('SELECT source, session_id, project_name, title, tokens_in FROM usage').all()).toEqual([
+    { source: 'backfill', session_id: 's', project_name: 'duck', title: 'Mine', tokens_in: 7 },
+  ])
+  const live = { ...base, turn: 1, sessionId: 's', project: proj, source: 'live' as const }
+  recordUsage(d, { ...live, usage: [{ model: 'claude-opus-5-5', tokens: T(2, 2) }] })
+  recordUsage(d, { ...live, usage: [{ model: 'claude-opus-5-5', tokens: T(9, 9) }] })
+  expect(d.query('SELECT tokens_in FROM usage WHERE turn = 1').all()).toEqual([{ tokens_in: 2 }])
+})
 
-test("a DB from before started gets the column", () => {
-  const d = new Database(":memory:");
-  d.run("CREATE TABLE usage (agent TEXT, ts INTEGER)");
-  usageTables(d);
-  expect((d.query("PRAGMA table_info(usage)").all() as { name: string }[]).map((c) => c.name)).toContain("started");
-});
+test('a DB from before started gets the column', () => {
+  const d = new Database(':memory:')
+  d.run('CREATE TABLE usage (agent TEXT, ts INTEGER)')
+  usageTables(d)
+  expect((d.query('PRAGMA table_info(usage)').all() as { name: string }[]).map((c) => c.name)).toContain('started')
+})
 
-test("startup settling leaves pending rows when the account does not resolve", async () => {
-  const d = db();
+test('startup settling leaves pending rows when the account does not resolve', async () => {
+  const d = db()
   recordUsage(d, {
-    agent: "claude",
-    agentSession: "s",
+    agent: 'claude',
+    agentSession: 's',
     turn: 1,
     ts: 1,
     started: 1,
-    sessionId: "s",
+    sessionId: 's',
     project: proj,
-    workspaceName: "w",
-    title: "t",
-    cwd: "/r",
-    branch: "b",
-    account: { id: "pending", agent: "claude", kind: "other" },
+    workspaceName: 'w',
+    title: 't',
+    cwd: '/r',
+    branch: 'b',
+    account: { id: 'pending', agent: 'claude', kind: 'other' },
     assumed: false,
-    source: "live",
-    usage: [{ model: "m", tokens: T(1, 1) }],
-  } as any);
-  const acct = () => (d.query("SELECT account FROM usage").get() as any).account;
-  await settlePending(d, async () => ({ id: "unknown", agent: "claude", kind: "other" }));
-  expect(acct()).toBe("pending");
-  await settlePending(d, async () => acc);
-  expect(acct()).toBe("a@x");
-});
+    source: 'live',
+    usage: [{ model: 'm', tokens: T(1, 1) }],
+  } as any)
+  const acct = () => (d.query('SELECT account FROM usage').get() as any).account
+  await settlePending(d, async () => ({ id: 'unknown', agent: 'claude', kind: 'other' }))
+  expect(acct()).toBe('pending')
+  await settlePending(d, async () => acc)
+  expect(acct()).toBe('a@x')
+})

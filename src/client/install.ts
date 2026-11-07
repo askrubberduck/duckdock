@@ -2,35 +2,35 @@
 // prompts work). It finds the platform and package manager itself. Agents and gh go into the user's home without sudo;
 // git and tmux need the package manager, and without sudo the user is told what to ask an admin for. Each script is
 // one line with no "!": a csh login shell rejects newlines and expands "!".
-import type { Tool, ToolStatus } from "../protocol.ts";
-import type { Client } from "./types.ts";
+import type { Tool, ToolStatus } from '../protocol.ts'
+import type { Client } from './types.ts'
 
 // $1 the installer's URL, $2 its vendor, $3 the shell it needs, then env assignments: downloads it (curl, else wget)
 // and runs it. The vendors' `curl … | sh`, but a failed download stops here instead of piping nothing into a shell
 // that then succeeds.
 const RUN_URL = [
-  "u=$1; who=$2; run=$3; shift 3",
+  'u=$1; who=$2; run=$3; shift 3',
   `command -v "$run" >/dev/null || { echo "duckdock: $who's installer needs $run"; exit 1; }`,
   `f=$(mktemp) || exit 1; trap 'rm -f "$f"' EXIT`,
   'if command -v curl >/dev/null; then curl -fsSL "$u" -o "$f"; elif command -v wget >/dev/null; then wget -qO "$f" "$u"; else echo "duckdock: downloading needs curl or wget"; exit 1; fi || { echo "duckdock: could not download $u"; exit 1; }',
   'env "$@" "$run" "$f"',
-].join("; ");
+].join('; ')
 
 // $1 the package. brew needs no sudo; macOS without it gets a note. An ssh terminal has no login PATH: brew's dirs.
 const PKG = [
-  "p=$1; PATH=$PATH:/opt/homebrew/bin:/usr/local/bin",
+  'p=$1; PATH=$PATH:/opt/homebrew/bin:/usr/local/bin',
   'if [ "$(uname -s)" = Darwin ]; then command -v brew >/dev/null && exec brew install "$p"; echo "duckdock: no Homebrew on this Mac. Install it (https://brew.sh, needs an admin account), then run: brew install $p"; exit 1; fi',
   'if command -v apt-get >/dev/null; then c="apt-get update && apt-get install -y $p"; elif command -v dnf >/dev/null; then c="dnf install -y $p"; elif command -v yum >/dev/null; then c="yum install -y $p"; elif command -v apk >/dev/null; then c="apk add $p"; elif command -v pacman >/dev/null; then c="pacman -S --noconfirm $p"; elif command -v zypper >/dev/null; then c="zypper install -y $p"; else echo "duckdock: no known package manager here. Ask your admin to install the package $p"; exit 1; fi',
   '[ "$(id -u)" = 0 ] && exec sh -c "$c"',
   'command -v sudo >/dev/null || { echo "duckdock: installing $p needs root and there is no sudo here. Ask your admin to run: $c"; exit 1; }',
-  "echo \"duckdock: sudo sh -c '$c'\"",
+  'echo "duckdock: sudo sh -c \'$c\'"',
   'sudo sh -c "$c" || { r=$?; echo "duckdock: that needs an admin. Ask yours to run: $c"; exit $r; }',
-].join("; ");
+].join('; ')
 
 // GitHub's release archive into ~/.local/bin, checked against the release's checksums file. The distro packages are
 // too old for `gh auth status --json` (Ubuntu 24.04 ships 2.45; it arrived in 2.81).
 const GH = [
-  "set -e",
+  'set -e',
   'command -v curl >/dev/null || { echo "duckdock: installing gh needs curl"; exit 1; }',
   'case $(uname -s) in Linux) o=linux; e=tar.gz ;; Darwin) o=macOS; e=zip ;; *) echo "duckdock: no gh build for $(uname -s)"; exit 1 ;; esac',
   'case $(uname -m) in x86_64|amd64) a=amd64 ;; arm64|aarch64) a=arm64 ;; i386|i686) a=386 ;; armv6*|armv7*) a=armv6 ;; *) echo "duckdock: no gh build for $(uname -m)"; exit 1 ;; esac',
@@ -40,99 +40,99 @@ const GH = [
   'echo "duckdock: gh $v ($n.$e) into ~/.local/bin"',
   'curl -fsSLO "$u/$n.$e"; curl -fsSLO "$u/gh_${v}_checksums.txt"',
   'grep " $n.$e\\$" "gh_${v}_checksums.txt" > sum || { echo "duckdock: $n.$e is not in the release checksums"; exit 1; }',
-  "if command -v sha256sum >/dev/null; then sha256sum -c sum; else shasum -a 256 -c sum; fi",
+  'if command -v sha256sum >/dev/null; then sha256sum -c sum; else shasum -a 256 -c sum; fi',
   'if [ "$e" = zip ]; then unzip -q "$n.$e"; else tar xzf "$n.$e"; fi',
   'mkdir -p "$HOME/.local/bin"; cp "$n/bin/gh" "$HOME/.local/bin/gh"; "$HOME/.local/bin/gh" --version',
-].join("; ");
+].join('; ')
 
 // Brew's dirs per OS, as in PKG: an ssh terminal has no login PATH.
 const BREW_PATH =
-  "case $(uname -s) in Darwin) PATH=$PATH:/opt/homebrew/bin:/usr/local/bin ;; *) PATH=$PATH:/home/linuxbrew/.linuxbrew/bin ;; esac";
+  'case $(uname -s) in Darwin) PATH=$PATH:/opt/homebrew/bin:/usr/local/bin ;; *) PATH=$PATH:/home/linuxbrew/.linuxbrew/bin ;; esac'
 // With Homebrew on the host, the tab offers it first ([Y/n]); "n", or no answer (stdin closed), goes on to the vendor's
 // way. Casks are macOS-only.
 const viaBrew = (pkg: string, cask = false) =>
   [
     BREW_PATH,
-    `if ${cask ? '[ "$(uname -s)" = Darwin ] && ' : ""}command -v brew >/dev/null; then printf 'duckdock: Homebrew is here. Install with brew install ${pkg}? [Y/n] '; read a || a=n; case $a in n*|N*) ;; *) exec brew install ${pkg} ;; esac; fi`,
-  ].join("; ");
+    `if ${cask ? '[ "$(uname -s)" = Darwin ] && ' : ''}command -v brew >/dev/null; then printf 'duckdock: Homebrew is here. Install with brew install ${pkg}? [Y/n] '; read a || a=n; case $a in n*|N*) ;; *) exec brew install ${pkg} ;; esac; fi`,
+  ].join('; ')
 
 // opencode's v2 installer puts it in ~/.opencode/bin, where its v1 installer did. Over a v1 it warns first: v2
 // migrates opencode's data on its first start, and v1 can't open it after that.
-const OPENCODE_V1 = `for o in opencode "$HOME/.opencode/bin/opencode"; do v=$("$o" --version 2>/dev/null) && break; done; case $v in 1.*|v1.*|"opencode 1."*|"opencode v1."*) echo "duckdock: this replaces opencode $v with v2. Once v2 has run, v1 can't open its sessions any more (v2 migrates them). If opencode --version still says 1.x afterwards, remove the old one (npm uninstall -g opencode-ai, or brew uninstall opencode)." ;; esac`;
+const OPENCODE_V1 = `for o in opencode "$HOME/.opencode/bin/opencode"; do v=$("$o" --version 2>/dev/null) && break; done; case $v in 1.*|v1.*|"opencode 1."*|"opencode v1."*) echo "duckdock: this replaces opencode $v with v2. Once v2 has run, v1 can't open its sessions any more (v2 migrates them). If opencode --version still says 1.x afterwards, remove the old one (npm uninstall -g opencode-ai, or brew uninstall opencode)." ;; esac`
 
-export type Installable = Tool;
-export const INSTALLABLE: Installable[] = ["claude", "codex", "opencode", "antigravity", "gh", "git", "tmux"];
-export const installable = (t: string): t is Installable => (INSTALLABLE as string[]).includes(t);
+export type Installable = Tool
+export const INSTALLABLE: Installable[] = ['claude', 'codex', 'opencode', 'antigravity', 'gh', 'git', 'tmux']
+export const installable = (t: string): t is Installable => (INSTALLABLE as string[]).includes(t)
 
 // The argv the terminal tab runs on the host.
 export function installCmd(t: Installable): string[] {
-  if (t === "claude")
+  if (t === 'claude')
     return [
-      "sh",
-      "-c",
-      `${viaBrew("--cask claude-code", true)}; ${RUN_URL}`,
-      "sh",
-      "https://claude.ai/install.sh",
-      "Anthropic",
-      "bash",
-    ];
-  if (t === "codex")
+      'sh',
+      '-c',
+      `${viaBrew('--cask claude-code', true)}; ${RUN_URL}`,
+      'sh',
+      'https://claude.ai/install.sh',
+      'Anthropic',
+      'bash',
+    ]
+  if (t === 'codex')
     return [
-      "sh",
-      "-c",
-      `${viaBrew("--cask codex", true)}; ${RUN_URL}`,
-      "sh",
-      "https://chatgpt.com/codex/install.sh",
-      "OpenAI",
-      "sh",
-      "CODEX_NON_INTERACTIVE=1",
-    ];
+      'sh',
+      '-c',
+      `${viaBrew('--cask codex', true)}; ${RUN_URL}`,
+      'sh',
+      'https://chatgpt.com/codex/install.sh',
+      'OpenAI',
+      'sh',
+      'CODEX_NON_INTERACTIVE=1',
+    ]
   // ponytail: no brew for opencode, Homebrew has no v2 yet (beta); add viaBrew when a v2 formula ships.
-  if (t === "opencode")
-    return ["sh", "-c", `${OPENCODE_V1}; ${RUN_URL}`, "sh", "https://opencode.ai/v2/install", "opencode", "bash"];
-  if (t === "gh") return ["sh", "-c", `${viaBrew("gh")}; ${GH}`];
+  if (t === 'opencode')
+    return ['sh', '-c', `${OPENCODE_V1}; ${RUN_URL}`, 'sh', 'https://opencode.ai/v2/install', 'opencode', 'bash']
+  if (t === 'gh') return ['sh', '-c', `${viaBrew('gh')}; ${GH}`]
   // ponytail: no vendor script for agy, only the cask; elsewhere it points to its page.
-  if (t === "antigravity")
+  if (t === 'antigravity')
     return [
-      "sh",
-      "-c",
-      `${viaBrew("--cask antigravity-cli", true)}; echo "duckdock: install the Antigravity CLI (agy) from https://antigravity.google/product/antigravity-cli, then check again"; exit 1`,
-    ];
-  return ["sh", "-c", PKG, "sh", t];
+      'sh',
+      '-c',
+      `${viaBrew('--cask antigravity-cli', true)}; echo "duckdock: install the Antigravity CLI (agy) from https://antigravity.google/product/antigravity-cli, then check again"; exit 1`,
+    ]
+  return ['sh', '-c', PKG, 'sh', t]
 }
 
 // The argv of an update the way the tool was installed (ToolStatus.via), or null where there is none. The package goes
 // as an argument, so each script is the same text for every package. No Homebrew offer: the tool stays where it is.
-export function updateCmd(t: Installable, via?: ToolStatus["via"]): string[] | null {
-  if (via?.by === "brew")
-    return ["sh", "-c", `${BREW_PATH}; exec brew upgrade "$@"`, "sh", ...(via.cask ? ["--cask"] : []), via.pkg];
-  if (via?.by === "npm") return ["sh", "-c", `${BREW_PATH}; exec npm i -g "$1@latest"`, "sh", via.pkg]; // npm may be brew's node
-  if (t === "claude") return ["sh", "-c", "PATH=$HOME/.local/bin:$PATH; exec claude update"];
-  if (t === "codex")
+export function updateCmd(t: Installable, via?: ToolStatus['via']): string[] | null {
+  if (via?.by === 'brew')
+    return ['sh', '-c', `${BREW_PATH}; exec brew upgrade "$@"`, 'sh', ...(via.cask ? ['--cask'] : []), via.pkg]
+  if (via?.by === 'npm') return ['sh', '-c', `${BREW_PATH}; exec npm i -g "$1@latest"`, 'sh', via.pkg] // npm may be brew's node
+  if (t === 'claude') return ['sh', '-c', 'PATH=$HOME/.local/bin:$PATH; exec claude update']
+  if (t === 'codex')
     return [
-      "sh",
-      "-c",
+      'sh',
+      '-c',
       RUN_URL,
-      "sh",
-      "https://chatgpt.com/codex/install.sh",
-      "OpenAI",
-      "sh",
-      "CODEX_NON_INTERACTIVE=1",
-    ];
-  if (t === "gh") return ["sh", "-c", GH];
-  return null;
+      'sh',
+      'https://chatgpt.com/codex/install.sh',
+      'OpenAI',
+      'sh',
+      'CODEX_NON_INTERACTIVE=1',
+    ]
+  if (t === 'gh') return ['sh', '-c', GH]
+  return null
 }
 
 // After the install tab: hostd re-reads its login-shell PATH (refresh), then says whether the tool is there now (an update that failed is still a fail).
 export async function installDone(
-  client: Pick<Client, "call">,
+  client: Pick<Client, 'call'>,
   host: string,
   tool: Installable,
   code: number,
   update = false,
-): Promise<"ok" | "missing" | "fail" | "lost"> {
-  if (code === -1) return "lost";
-  const st = await client.call(host, "host.status", { refresh: true }).catch(() => null);
-  if (st?.tools[tool] && (!update || code === 0)) return "ok";
-  return code === 0 ? "missing" : "fail";
+): Promise<'ok' | 'missing' | 'fail' | 'lost'> {
+  if (code === -1) return 'lost'
+  const st = await client.call(host, 'host.status', { refresh: true }).catch(() => null)
+  if (st?.tools[tool] && (!update || code === 0)) return 'ok'
+  return code === 0 ? 'missing' : 'fail'
 }

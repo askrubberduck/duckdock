@@ -1,82 +1,83 @@
 // Client prefs shared by the TUI and serve (for the web app): the loadout (and the TUI's bell), in CONFIG/prefs.json on the
 // machine running the client. Mock mode keeps it under the temp dir, never in the user's config.
-import { renameSync, mkdirSync, readFileSync, rmSync, unwatchFile, watchFile, writeFileSync } from "node:fs";
-import { tmpdir, userInfo } from "node:os";
-import { dirname, join } from "node:path";
-import { CONFIG } from "./hosts.ts";
-import { normalize, type Slot } from "./models.ts";
-import { loadout } from "../client-schema.ts";
-import { parse } from "../settings-schema.ts";
-import type { LastStore } from "./last.ts";
-import type { Trackers } from "../tickets.ts";
-import { LABS, type Lab } from "./labs.ts";
+import { renameSync, mkdirSync, readFileSync, rmSync, unwatchFile, watchFile, writeFileSync } from 'node:fs'
+import { tmpdir, userInfo } from 'node:os'
+import { dirname, join } from 'node:path'
 
-export { LABS, type Lab };
+import { loadout } from '../client-schema.ts'
+import { parse } from '../settings-schema.ts'
+import type { Trackers } from '../tickets.ts'
+import { CONFIG } from './hosts.ts'
+import { LABS, type Lab } from './labs.ts'
+import type { LastStore } from './last.ts'
+import { normalize, type Slot } from './models.ts'
 
-export const PREFS = join(process.env.DUCKDOCK_MOCK ? join(tmpdir(), "duckdock-mock") : CONFIG, "prefs.json");
+export { LABS, type Lab }
+
+export const PREFS = join(process.env.DUCKDOCK_MOCK ? join(tmpdir(), 'duckdock-mock') : CONFIG, 'prefs.json')
 
 // undefined: never set (seed it). A corrupt file counts as never set, and is logged.
 export function readLoadout(file = PREFS, log: (s: string) => void = console.error): Slot[] | undefined {
-  let p: { loadout?: unknown };
+  let p: { loadout?: unknown }
   try {
-    p = JSON.parse(readFileSync(file, "utf8"));
+    p = JSON.parse(readFileSync(file, 'utf8'))
   } catch (e) {
-    if ((e as NodeJS.ErrnoException)?.code !== "ENOENT")
-      log(`${file}: ${(e as Error)?.message ?? e}; seeding the loadout again`);
-    return;
+    if ((e as NodeJS.ErrnoException)?.code !== 'ENOENT')
+      log(`${file}: ${(e as Error)?.message ?? e}; seeding the loadout again`)
+    return
   }
-  if (p?.loadout === undefined) return;
+  if (p?.loadout === undefined) return
   try {
-    return parse(loadout, p.loadout, "loadout");
+    return parse(loadout, p.loadout, 'loadout')
   } catch (e) {
-    log(`${file}: ${(e as Error).message}; seeding it again`);
+    log(`${file}: ${(e as Error).message}; seeding it again`)
   }
 }
 
 function write(file: string, text: string, mode?: number) {
-  mkdirSync(dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.tmp`;
+  mkdirSync(dirname(file), { recursive: true })
+  const tmp = `${file}.${process.pid}.tmp`
   try {
-    writeFileSync(tmp, text, { mode });
-    renameSync(tmp, file); // atomic: a reader sees the old file or the new one
+    writeFileSync(tmp, text, { mode })
+    renameSync(tmp, file) // atomic: a reader sees the old file or the new one
   } catch (e) {
-    rmSync(tmp, { force: true });
-    throw e;
+    rmSync(tmp, { force: true })
+    throw e
   } // never left beside it, whole or cut (a moved panel's prefs: the client's)
 }
 const prefs = (file: string) => {
   try {
-    const p = JSON.parse(readFileSync(file, "utf8"));
-    return p?.constructor === Object ? p : {};
+    const p = JSON.parse(readFileSync(file, 'utf8'))
+    return p?.constructor === Object ? p : {}
   } catch {
-    return {};
+    return {}
   }
-};
+}
 export const writeLoadout = (loadout: Slot[], file = PREFS) =>
-  write(file, JSON.stringify({ ...prefs(file), loadout: normalize(loadout) }, null, 2) + "\n");
+  write(file, JSON.stringify({ ...prefs(file), loadout: normalize(loadout) }, null, 2) + '\n')
 // The TUI rings the terminal bell unless "bell": false.
-export const readBell = (file = PREFS) => prefs(file).bell !== false;
+export const readBell = (file = PREFS) => prefs(file).bell !== false
 // How a link opens (a chat's, a login's page), in the app and the TUI: asked each time, the system browser, or through
 // the link's host (the system browser for the local one).
-export type OpenLinks = "ask" | "system" | "host";
-export const OPEN_LINKS: OpenLinks[] = ["ask", "system", "host"];
+export type OpenLinks = 'ask' | 'system' | 'host'
+export const OPEN_LINKS: OpenLinks[] = ['ask', 'system', 'host']
 export const readOpenLinks = (file = PREFS): OpenLinks =>
-  OPEN_LINKS.includes(prefs(file).openLinks) ? prefs(file).openLinks : "ask";
+  OPEN_LINKS.includes(prefs(file).openLinks) ? prefs(file).openLinks : 'ask'
 // Through the host (Settings › General): which browser (hostlogin.ts BROWSERS; absent, unknown or not installed: the
 // first found) and its profile: one-time (removed when it closes), per host, or one shared by every host.
-export const BROWSER_IDS = ["chrome", "chromium", "edge", "brave"];
-export type BrowserProfile = "once" | "host" | "shared";
-export const BROWSER_PROFILES: BrowserProfile[] = ["once", "host", "shared"];
+export const BROWSER_IDS = ['chrome', 'chromium', 'edge', 'brave']
+export type BrowserProfile = 'once' | 'host' | 'shared'
+export const BROWSER_PROFILES: BrowserProfile[] = ['once', 'host', 'shared']
 export function readHostBrowser(file = PREFS): { browser?: string; profile: BrowserProfile } {
-  const p = prefs(file);
+  const p = prefs(file)
   return {
     browser: BROWSER_IDS.includes(p.hostBrowser) ? p.hostBrowser : undefined,
-    profile: BROWSER_PROFILES.includes(p.browserProfile) ? p.browserProfile : "host",
-  };
+    profile: BROWSER_PROFILES.includes(p.browserProfile) ? p.browserProfile : 'host',
+  }
 }
 export const readLabs = (file = PREFS): Lab[] =>
-  ((l) => (Array.isArray(l) ? LABS.filter((x) => l.includes(x)) : []))(prefs(file).labs);
-export type Links = { openLinks?: OpenLinks; hostBrowser?: string; browserProfile?: BrowserProfile; labs?: Lab[] };
+  ((l) => (Array.isArray(l) ? LABS.filter((x) => l.includes(x)) : []))(prefs(file).labs)
+export type Links = { openLinks?: OpenLinks; hostBrowser?: string; browserProfile?: BrowserProfile; labs?: Lab[] }
 // Only the keys given (undefined ones would drop the file's).
 export const writeLinks = (v: Links, file = PREFS) =>
   write(
@@ -85,8 +86,8 @@ export const writeLinks = (v: Links, file = PREFS) =>
       { ...prefs(file), ...Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined)) },
       null,
       2,
-    ) + "\n",
-  );
+    ) + '\n',
+  )
 
 // serve --remote (serve/remote.ts): its port on 127.0.0.1, which `tailscale serve` fronts ("remotePort"), and the one
 // page origin it lets in ("remoteOrigin", https://<node>.ts.net) and the one Tailscale login that may pair
@@ -95,59 +96,59 @@ export const writeLinks = (v: Links, file = PREFS) =>
 // the one address phones keep wherever it runs; absent: duckdock-<user>.
 export function readRemote(file = PREFS): { port: number; origin?: string; login?: string; at?: string; name: string } {
   const p = prefs(file),
-    s = (v: unknown) => (typeof v === "string" && v ? v : undefined);
+    s = (v: unknown) => (typeof v === 'string' && v ? v : undefined)
   const name =
     s(p.remoteNode) && /^[a-z0-9][a-z0-9-]{0,62}$/.test(p.remoteNode)
       ? p.remoteNode
       : `duckdock-${
           userInfo()
             .username.toLowerCase()
-            .replace(/[^a-z0-9-]+/g, "-")
-            .replace(/^-+|-+$/g, "")
-            .slice(0, 50) || "panel"
-        }`;
+            .replace(/[^a-z0-9-]+/g, '-')
+            .replace(/^-+|-+$/g, '')
+            .slice(0, 50) || 'panel'
+        }`
   return {
     port: Number.isInteger(p.remotePort) && p.remotePort >= 0 && p.remotePort < 65536 ? p.remotePort : 7787,
     origin: s(p.remoteOrigin),
     login: s(p.remoteLogin),
     at: s(p.remoteAt),
     name,
-  };
+  }
 }
 // The keys given; null drops one.
 export const writePrefs = (v: Record<string, unknown>, file = PREFS) => {
-  const p = { ...prefs(file), ...v };
-  for (const k of Object.keys(v)) if (v[k] === null) delete p[k];
-  write(file, JSON.stringify(p, null, 2) + "\n");
-};
-export const readPrefs = (file = PREFS): Record<string, unknown> => prefs(file);
+  const p = { ...prefs(file), ...v }
+  for (const k of Object.keys(v)) if (v[k] === null) delete p[k]
+  write(file, JSON.stringify(p, null, 2) + '\n')
+}
+export const readPrefs = (file = PREFS): Record<string, unknown> => prefs(file)
 
 // The TUI's last open chat (last.ts), beside the prefs.
-export const lastFile = (file = join(dirname(PREFS), "last.json")): LastStore => ({
+export const lastFile = (file = join(dirname(PREFS), 'last.json')): LastStore => ({
   load: () => {
     try {
-      return JSON.parse(readFileSync(file, "utf8"));
+      return JSON.parse(readFileSync(file, 'utf8'))
     } catch {}
   },
   save: (l) => write(file, JSON.stringify(l)),
-});
+})
 // Linear and Jira credentials (tickets.ts), beside the prefs: tokens, so only the user's to read. Unreadable counts as
 // none set.
-export const TRACKERS = join(dirname(PREFS), "trackers.json");
+export const TRACKERS = join(dirname(PREFS), 'trackers.json')
 export const readTrackers = (file = TRACKERS): Trackers => {
   try {
-    const c = JSON.parse(readFileSync(file, "utf8"));
-    return c?.constructor === Object ? c : {};
+    const c = JSON.parse(readFileSync(file, 'utf8'))
+    return c?.constructor === Object ? c : {}
   } catch {
-    return {};
+    return {}
   }
-};
-export const writeTrackers = (c: Trackers, file = TRACKERS) => write(file, JSON.stringify(c, null, 2) + "\n", 0o600);
+}
+export const writeTrackers = (c: Trackers, file = TRACKERS) => write(file, JSON.stringify(c, null, 2) + '\n', 0o600)
 
 // fn on every change of the file, whoever wrote it.
 // ponytail: stat polling (250ms); fs.watch on the dir if that lag ever matters.
 export function watchLoadout(fn: () => void, file = PREFS) {
-  const cb = () => fn();
-  watchFile(file, { interval: 250 }, cb);
-  return () => unwatchFile(file, cb);
+  const cb = () => fn()
+  watchFile(file, { interval: 250 }, cb)
+  return () => unwatchFile(file, cb)
 }

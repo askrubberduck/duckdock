@@ -10,7 +10,7 @@ import {
   type FactoryRoute,
   type Method,
   type Params,
-} from "../protocol.ts";
+} from '../protocol.ts'
 
 const USAGE = `usage: duckdock factory [--host H] list [project]
        duckdock factory [--host H] enqueue [--acceptor human] [--agent A] [--model M] <project> <KEY-1>
@@ -31,16 +31,16 @@ const USAGE = `usage: duckdock factory [--host H] list [project]
        duckdock factory [--host H] lessons <project>
        duckdock factory [--host H] lesson <project> <id> approve|reject|retire [text...]
        duckdock factory [--host H] report [project] [--days N]
-       duckdock factory [--host H] route [project]`;
-const fail = (m = USAGE): never => (console.error(m), process.exit(2));
-const share = (x: { k: number; n: number }) => `${x.k}/${x.n}`;
+       duckdock factory [--host H] route [project]`
+const fail = (m = USAGE): never => (console.error(m), process.exit(2))
+const share = (x: { k: number; n: number }) => `${x.k}/${x.n}`
 // The held rate with its interval: a small sample shows as wide as it is.
 export const report = (name: string, m: FactoryMetrics) =>
   [
     `${name}, last ${m.days} days`,
     `  closed     ${m.closed.kept} kept, ${m.closed.escaped} escaped, ${m.closed.closed} PR closed, ${m.closed.dropped} dropped`,
-    `  held       ${m.held ? `${share(m.held)} [${Math.round(m.held.lo * 100)}–${Math.round(m.held.hi * 100)}% at 95%]` : "none yet"}`,
-    `  $/kept     ${m.usdPerKept === null ? "-" : `$${m.usdPerKept.toFixed(2)}`}`,
+    `  held       ${m.held ? `${share(m.held)} [${Math.round(m.held.lo * 100)}–${Math.round(m.held.hi * 100)}% at 95%]` : 'none yet'}`,
+    `  $/kept     ${m.usdPerKept === null ? '-' : `$${m.usdPerKept.toFixed(2)}`}`,
     `  first pass ${share(m.fpy)}`,
     `  on a limit ${share(m.limited)}`,
     `  human      ${m.humanMin} min`,
@@ -48,65 +48,65 @@ export const report = (name: string, m: FactoryMetrics) =>
     ...(m.watchUsd ? [`  watch      $${m.watchUsd.toFixed(3)}`] : []),
     ...(m.kinds ?? []).map(
       (k) =>
-        `  ${k.kind.padEnd(10)} ${k.accepted} accepted, ${k.rejected} rejected, ${k.escaped} escaped, ${k.usdPerAccepted === null ? "-" : `$${k.usdPerAccepted.toFixed(2)}`}/accepted`,
+        `  ${k.kind.padEnd(10)} ${k.accepted} accepted, ${k.rejected} rejected, ${k.escaped} escaped, ${k.usdPerAccepted === null ? '-' : `$${k.usdPerAccepted.toFixed(2)}`}/accepted`,
     ),
-  ].join("\n");
+  ].join('\n')
 
 // The router's view of a project: by kind, each builder model's share with its interval and $, the best marked.
 export const routeReport = (name: string, r: FactoryRoute) =>
   [
-    `${name}, last ${r.days} days, best at n >= ${r.minN}${r.auto ? ", auto" : ""}`,
+    `${name}, last ${r.days} days, best at n >= ${r.minN}${r.auto ? ', auto' : ''}`,
     ...r.kinds.flatMap((k) => [
-      `  ${k.kind}${k.best ? "" : " (no best yet)"}`,
+      `  ${k.kind}${k.best ? '' : ' (no best yet)'}`,
       ...k.models.map(
         (m) =>
-          `    ${k.best?.agent === m.agent && k.best.model === m.model ? "*" : " "} ${m.agent} ${m.model ?? "default"}\t${share(m)} [${Math.round(m.lo * 100)}–${Math.round(m.hi * 100)}%]\t${m.usdPerOk === null ? "-" : `$${m.usdPerOk.toFixed(2)}`}/ok`,
+          `    ${k.best?.agent === m.agent && k.best.model === m.model ? '*' : ' '} ${m.agent} ${m.model ?? 'default'}\t${share(m)} [${Math.round(m.lo * 100)}–${Math.round(m.hi * 100)}%]\t${m.usdPerOk === null ? '-' : `$${m.usdPerOk.toFixed(2)}`}/ok`,
       ),
     ]),
-  ].join("\n");
+  ].join('\n')
 
 // A journal line: id, when, the item, the verdict and who, why, the watch, what came of it.
 export const decisionLine = (d: FactoryDecision) =>
   [
     `#${d.id}`,
-    new Date(d.ts).toISOString().slice(0, 16).replace("T", " "),
+    new Date(d.ts).toISOString().slice(0, 16).replace('T', ' '),
     d.key,
     d.subject,
-    `${d.verdict ?? "…"} by ${d.by}${d.revises ? `, revising #${d.revises}` : ""}`,
-    d.outcome + (d.pending ? " (yours)" : ""),
+    `${d.verdict ?? '…'} by ${d.by}${d.revises ? `, revising #${d.revises}` : ''}`,
+    d.outcome + (d.pending ? ' (yours)' : ''),
     [
       d.reason,
       d.watch && `watch ${d.watch.answer} ${Math.round(d.watch.p * 100)}% on ${d.watch.point}: ${d.watch.reason}`,
     ]
       .filter(Boolean)
-      .join(" · "),
-  ].join("\t");
+      .join(' · '),
+  ].join('\t')
 
 // A lesson line: its number, state, counts, source and text.
 export const lessonLine = (l: FactoryLesson) =>
-  [`L${l.id}`, l.state, `+${l.helped} -${l.harmed}`, `${l.source.key}#${l.source.run}`, l.text].join("\t");
+  [`L${l.id}`, l.state, `+${l.helped} -${l.harmed}`, `${l.source.key}#${l.source.run}`, l.text].join('\t')
 
 export async function main(argv: string[]) {
-  let host = "local";
-  if (argv[0] === "--host") [, host = fail(), ...argv] = argv;
-  let acceptor: "human" | undefined, agent: AgentKind | undefined, model: string | undefined;
-  while (argv[0] === "enqueue" && ["--acceptor", "--agent", "--model"].includes(argv[1]!)) {
-    const [, flag, v = fail()] = argv.splice(0, 3, "enqueue");
-    if (flag === "--acceptor") acceptor = v === "human" ? v : fail();
-    else if (flag === "--agent") agent = AGENTS.includes(v as AgentKind) ? (v as AgentKind) : fail();
-    else model = v;
+  let host = 'local'
+  if (argv[0] === '--host') [, host = fail(), ...argv] = argv
+  let acceptor: 'human' | undefined, agent: AgentKind | undefined, model: string | undefined
+  while (argv[0] === 'enqueue' && ['--acceptor', '--agent', '--model'].includes(argv[1]!)) {
+    const [, flag, v = fail()] = argv.splice(0, 3, 'enqueue')
+    if (flag === '--acceptor') acceptor = v === 'human' ? v : fail()
+    else if (flag === '--agent') agent = AGENTS.includes(v as AgentKind) ? (v as AgentKind) : fail()
+    else model = v
   }
-  const [cmd, project, ...rest] = argv;
-  const c = (await import("./conn.ts")).createClient([host]);
-  const until = Date.now() + 15_000;
-  while (Date.now() < until && !c.hosts()[0]?.connected) await Bun.sleep(100);
-  if (!c.hosts()[0]?.connected) fail(`host ${host} is not connected`);
-  const call = <M extends Method>(m: M, p: Params<M>) => c.call(host, m, p).catch((e: Error) => fail(e.message));
-  const projects = await call("project.list", {});
+  const [cmd, project, ...rest] = argv
+  const c = (await import('./conn.ts')).createClient([host])
+  const until = Date.now() + 15_000
+  while (Date.now() < until && !c.hosts()[0]?.connected) await Bun.sleep(100)
+  if (!c.hosts()[0]?.connected) fail(`host ${host} is not connected`)
+  const call = <M extends Method>(m: M, p: Params<M>) => c.call(host, m, p).catch((e: Error) => fail(e.message))
+  const projects = await call('project.list', {})
   const pid = (name?: string) =>
     !name
       ? fail()
-      : (projects.find((p) => p.id === name || p.name === name) ?? fail(`no project ${name} on ${host}`)).id;
+      : (projects.find((p) => p.id === name || p.name === name) ?? fail(`no project ${name} on ${host}`)).id
   const row = (i: FactoryItem) =>
     [
       i.run > 1 ? `${i.key}#${i.run}` : i.key,
@@ -116,140 +116,140 @@ export async function main(argv: string[]) {
       `$${i.costUsd.toFixed(2)}`,
       ...(i.verdict ? [`verdict ${i.verdict.criteria.filter((x) => x.pass).length}/${i.verdict.criteria.length}`] : []),
       [
-        i.dispute && `disputes ${i.dispute.criterion}${i.dispute.product ? " (with the product)" : ""}`,
-        i.asking && `asks ${i.asking.to}${i.asking.product ? " (with the product)" : ""}`,
+        i.dispute && `disputes ${i.dispute.criterion}${i.dispute.product ? ' (with the product)' : ''}`,
+        i.asking && `asks ${i.asking.to}${i.asking.product ? ' (with the product)' : ''}`,
         i.report && `seen? ${i.acceptedBy}`,
         i.reason,
       ]
         .filter(Boolean)
-        .join(" · "),
-    ].join("\t");
+        .join(' · '),
+    ].join('\t')
 
-  if (cmd === "list") {
-    const r = await call("factory.list", project ? { project: pid(project) } : {});
+  if (cmd === 'list') {
+    const r = await call('factory.list', project ? { project: pid(project) } : {})
     for (const p of projects.filter((p) => r.items.some((i) => i.project === p.id) || r.halted.includes(p.id))) {
-      console.log(`${p.name}${r.halted.includes(p.id) ? " (halted)" : ""}`);
-      for (const i of r.items.filter((i) => i.project === p.id)) console.log(`  ${row(i)}`);
+      console.log(`${p.name}${r.halted.includes(p.id) ? ' (halted)' : ''}`)
+      for (const i of r.items.filter((i) => i.project === p.id)) console.log(`  ${row(i)}`)
     }
-  } else if (cmd === "enqueue" && rest.length === 1) {
-    const r = await call("factory.enqueue", {
+  } else if (cmd === 'enqueue' && rest.length === 1) {
+    const r = await call('factory.enqueue', {
       project: pid(project),
       key: rest[0]!,
       ...(acceptor && { acceptor }),
       ...(agent && { agent }),
       ...(model && { model }),
-    });
-    for (const i of r.items) console.log(row(i));
-    for (const x of r.skipped) console.error(`skipped ${x.key}: ${x.reason}`); // an epic's child refused
-  } else if (cmd === "halt" && (rest[0] === "on" || rest[0] === "off"))
-    await call("factory.halt", { project: pid(project), on: rest[0] === "on" });
-  else if (cmd === "escape" && rest.length >= 2)
+    })
+    for (const i of r.items) console.log(row(i))
+    for (const x of r.skipped) console.error(`skipped ${x.key}: ${x.reason}`) // an epic's child refused
+  } else if (cmd === 'halt' && (rest[0] === 'on' || rest[0] === 'off'))
+    await call('factory.halt', { project: pid(project), on: rest[0] === 'on' })
+  else if (cmd === 'escape' && rest.length >= 2)
     console.log(
-      row(await call("factory.escape", { project: pid(project), key: rest[0]!, reason: rest.slice(1).join(" ") })),
-    );
-  else if (cmd === "settle" && rest.length === 1)
-    console.log(row(await call("factory.settle", { project: pid(project), key: rest[0]! })));
-  else if (cmd === "release-signoff" && rest.length === 1)
-    await call("factory.release_signoff", { project: pid(project), sha: rest[0]! });
-  else if (cmd === "gate" && rest.length >= 2 && ["go", "clarify", "defer", "kill", "research"].includes(rest[1]!)) {
+      row(await call('factory.escape', { project: pid(project), key: rest[0]!, reason: rest.slice(1).join(' ') })),
+    )
+  else if (cmd === 'settle' && rest.length === 1)
+    console.log(row(await call('factory.settle', { project: pid(project), key: rest[0]! })))
+  else if (cmd === 'release-signoff' && rest.length === 1)
+    await call('factory.release_signoff', { project: pid(project), sha: rest[0]! })
+  else if (cmd === 'gate' && rest.length >= 2 && ['go', 'clarify', 'defer', 'kill', 'research'].includes(rest[1]!)) {
     console.log(
       row(
-        await call("factory.gate", {
+        await call('factory.gate', {
           project: pid(project),
           key: rest[0]!,
-          verdict: rest[1] as "go",
-          ...(rest.length > 2 && { note: rest.slice(2).join(" ") }),
+          verdict: rest[1] as 'go',
+          ...(rest.length > 2 && { note: rest.slice(2).join(' ') }),
         }),
       ),
-    );
+    )
   } else if (
-    cmd === "accept" &&
-    rest.length >= 2 &&
-    (rest[1] === "accept" || rest[1] === "reject" || rest[1] === "seen")
+    cmd === 'accept'
+    && rest.length >= 2
+    && (rest[1] === 'accept' || rest[1] === 'reject' || rest[1] === 'seen')
   ) {
     console.log(
       row(
-        await call("factory.accept", {
+        await call('factory.accept', {
           project: pid(project),
           key: rest[0]!,
           verdict: rest[1],
-          ...(rest.length > 2 && { note: rest.slice(2).join(" ") }),
+          ...(rest.length > 2 && { note: rest.slice(2).join(' ') }),
         }),
       ),
-    );
-  } else if (cmd === "dispute" && rest.length >= 2 && (rest[1] === "keep" || rest[1] === "drop")) {
+    )
+  } else if (cmd === 'dispute' && rest.length >= 2 && (rest[1] === 'keep' || rest[1] === 'drop')) {
     console.log(
       row(
-        await call("factory.dispute", {
+        await call('factory.dispute', {
           project: pid(project),
           key: rest[0]!,
           verdict: rest[1],
-          ...(rest.length > 2 && { note: rest.slice(2).join(" ") }),
+          ...(rest.length > 2 && { note: rest.slice(2).join(' ') }),
         }),
       ),
-    );
-  } else if (cmd === "answer" && rest.length >= 2)
+    )
+  } else if (cmd === 'answer' && rest.length >= 2)
     console.log(
-      row(await call("factory.answer", { project: pid(project), key: rest[0]!, text: rest.slice(1).join(" ") })),
-    );
-  else if (cmd === "report") {
+      row(await call('factory.answer', { project: pid(project), key: rest[0]!, text: rest.slice(1).join(' ') })),
+    )
+  else if (cmd === 'report') {
     const args = [project, ...rest].filter((x) => x !== undefined),
-      at = args.indexOf("--days");
-    const days = at < 0 ? undefined : Number(args.splice(at, 2)[1]);
-    if (args.length > 1 || (days !== undefined && !(days > 0))) fail();
-    for (const m of await call("factory.metrics", { ...(args[0] && { project: pid(args[0]) }), ...(days && { days }) }))
-      console.log(report(projects.find((p) => p.id === m.project)?.name ?? m.project, m));
-  } else if (cmd === "route" && !rest.length) {
-    for (const r of await call("factory.route", project ? { project: pid(project) } : {}))
-      console.log(routeReport(projects.find((p) => p.id === r.project)?.name ?? r.project, r));
-  } else if (cmd === "decisions") {
+      at = args.indexOf('--days')
+    const days = at < 0 ? undefined : Number(args.splice(at, 2)[1])
+    if (args.length > 1 || (days !== undefined && !(days > 0))) fail()
+    for (const m of await call('factory.metrics', { ...(args[0] && { project: pid(args[0]) }), ...(days && { days }) }))
+      console.log(report(projects.find((p) => p.id === m.project)?.name ?? m.project, m))
+  } else if (cmd === 'route' && !rest.length) {
+    for (const r of await call('factory.route', project ? { project: pid(project) } : {}))
+      console.log(routeReport(projects.find((p) => p.id === r.project)?.name ?? r.project, r))
+  } else if (cmd === 'decisions') {
     const q =
       project && projects.some((p) => p.id === project || p.name === project)
         ? { project: pid(project), words: rest }
-        : { project: undefined, words: [project, ...rest].filter((x) => x !== undefined) };
-    for (const d of await call("factory.decisions", {
+        : { project: undefined, words: [project, ...rest].filter((x) => x !== undefined) }
+    for (const d of await call('factory.decisions', {
       ...(q.project && { project: q.project }),
-      ...(q.words.length && { query: q.words.join(" ") }),
+      ...(q.words.length && { query: q.words.join(' ') }),
     }))
-      console.log(decisionLine(d));
+      console.log(decisionLine(d))
   } else if (
-    cmd === "confirm" &&
-    rest.length === 2 &&
-    /^\d+$/.test(rest[0]!) &&
-    (rest[1] === "yes" || rest[1] === "no")
+    cmd === 'confirm'
+    && rest.length === 2
+    && /^\d+$/.test(rest[0]!)
+    && (rest[1] === 'yes' || rest[1] === 'no')
   )
     console.log(
       decisionLine(
-        await call("factory.confirm", { project: pid(project), decision: Number(rest[0]), ok: rest[1] === "yes" }),
+        await call('factory.confirm', { project: pid(project), decision: Number(rest[0]), ok: rest[1] === 'yes' }),
       ),
-    );
-  else if (cmd === "resume" && !rest.length) await call("factory.resume", { project: pid(project) });
-  else if (cmd === "watch-eval" && !rest.length) {
-    const e = await call("factory.watch_eval", { project: pid(project) });
-    console.log(`${e.model}\t${e.agree}/${e.n} agree`);
-  } else if (cmd === "decide-eval" && !rest.length)
-    for (const e of await call("factory.decide_eval", { project: pid(project) }))
-      console.log(`${e.question}\t${e.model}\t${e.agree}/${e.n} agree`);
-  else if (cmd === "lessons" && !rest.length)
-    for (const l of await call("factory.lessons", { project: pid(project) })) console.log(lessonLine(l));
+    )
+  else if (cmd === 'resume' && !rest.length) await call('factory.resume', { project: pid(project) })
+  else if (cmd === 'watch-eval' && !rest.length) {
+    const e = await call('factory.watch_eval', { project: pid(project) })
+    console.log(`${e.model}\t${e.agree}/${e.n} agree`)
+  } else if (cmd === 'decide-eval' && !rest.length)
+    for (const e of await call('factory.decide_eval', { project: pid(project) }))
+      console.log(`${e.question}\t${e.model}\t${e.agree}/${e.n} agree`)
+  else if (cmd === 'lessons' && !rest.length)
+    for (const l of await call('factory.lessons', { project: pid(project) })) console.log(lessonLine(l))
   else if (
-    cmd === "lesson" &&
-    rest.length >= 2 &&
-    /^\d+$/.test(rest[0]!) &&
-    (rest[1] === "approve" || rest[1] === "reject" || rest[1] === "retire")
+    cmd === 'lesson'
+    && rest.length >= 2
+    && /^\d+$/.test(rest[0]!)
+    && (rest[1] === 'approve' || rest[1] === 'reject' || rest[1] === 'retire')
   ) {
     console.log(
       lessonLine(
-        await call("factory.lesson", {
+        await call('factory.lesson', {
           project: pid(project),
           id: Number(rest[0]),
           verdict: rest[1],
-          ...(rest.length > 2 && { text: rest.slice(2).join(" ") }),
+          ...(rest.length > 2 && { text: rest.slice(2).join(' ') }),
         }),
       ),
-    );
-  } else if (cmd === "resolve" && rest.length === 2)
-    console.log(row(await call("factory.resolve", { project: pid(project), key: rest[0]!, to: rest[1] as "queued" })));
-  else fail();
-  process.exit(0);
+    )
+  } else if (cmd === 'resolve' && rest.length === 2)
+    console.log(row(await call('factory.resolve', { project: pid(project), key: rest[0]!, to: rest[1] as 'queued' })))
+  else fail()
+  process.exit(0)
 }

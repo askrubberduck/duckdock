@@ -1,54 +1,55 @@
 // Dispatch checks params once (params-schema.ts): a malformed call is refused naming its path before the handler runs.
 // Each agent method's handler resolves its token first, so a field's error under a bogus token proves it never ran.
-import { afterEach, expect, test } from "bun:test";
-import { AGENT_METHODS, type Method } from "../protocol.ts";
-import { cleanup, client, start, temp } from "./hostd-harness.ts";
+import { afterEach, expect, test } from 'bun:test'
 
-afterEach(cleanup);
+import { AGENT_METHODS, type Method } from '../protocol.ts'
+import { cleanup, client, start, temp } from './hostd-harness.ts'
 
-const token = "bogus";
+afterEach(cleanup)
+
+const token = 'bogus'
 const bad: Partial<Record<Method, [object, string]>> = {
-  "session.message": [{ token, session: "s", text: " " }, "text must be a non-empty string"],
-  "session.start": [
-    { token, ticket: "ENG-1", agent: "nope", prompt: "p" },
-    "agent must be one of claude, codex, opencode, antigravity",
+  'session.message': [{ token, session: 's', text: ' ' }, 'text must be a non-empty string'],
+  'session.start': [
+    { token, ticket: 'ENG-1', agent: 'nope', prompt: 'p' },
+    'agent must be one of claude, codex, opencode, antigravity',
   ],
-  "session.read": [{ token, session: 1 }, "session must be a string"],
-  "factory.submit": [{ token, key: "../x" }, "key must be a ticket key, like ENG-123"],
-  "tracker.call": [{ token, op: "get", args: 1 }, "args must be a table"],
-  "factory.verdict": [{ token, criteria: [{ id: "c1", pass: "yes" }] }, "criteria[0].pass must be true or false"],
-  "factory.propose": [{ token, title: "a\nb", prompt: "p" }, "title must be one line of 1 to 200 characters"],
-  "factory.result": [{ token, text: "" }, "text must be 1 to 100000 characters"],
-  "factory.ask": [
-    { token, to: "human", question: "q", options: [{ label: "" }] },
-    "options must be up to 6, each a label of 1 to 80 characters",
+  'session.read': [{ token, session: 1 }, 'session must be a string'],
+  'factory.submit': [{ token, key: '../x' }, 'key must be a ticket key, like ENG-123'],
+  'tracker.call': [{ token, op: 'get', args: 1 }, 'args must be a table'],
+  'factory.verdict': [{ token, criteria: [{ id: 'c1', pass: 'yes' }] }, 'criteria[0].pass must be true or false'],
+  'factory.propose': [{ token, title: 'a\nb', prompt: 'p' }, 'title must be one line of 1 to 200 characters'],
+  'factory.result': [{ token, text: '' }, 'text must be 1 to 100000 characters'],
+  'factory.ask': [
+    { token, to: 'human', question: 'q', options: [{ label: '' }] },
+    'options must be up to 6, each a label of 1 to 80 characters',
   ],
-  "factory.role_answer": [{ token, text: 3 }, "text must be 1 to 100000 characters"],
-  "factory.dispute_open": [{ token, criterion: "c1", why: "" }, "why must be 1 to 4000 characters"],
-  "factory.accept_verdict": [{ token, note: "n".repeat(4001) }, "note must be up to 4000 characters"],
-  "factory.decide": [{ token, subject: "FP-1", verdict: "go", reason: "" }, "reason must be 1 to 4000 characters"],
-  "factory.revise": [{ token, decision: "1", verdict: "go", why: "w" }, "decision must be a number"],
-};
+  'factory.role_answer': [{ token, text: 3 }, 'text must be 1 to 100000 characters'],
+  'factory.dispute_open': [{ token, criterion: 'c1', why: '' }, 'why must be 1 to 4000 characters'],
+  'factory.accept_verdict': [{ token, note: 'n'.repeat(4001) }, 'note must be up to 4000 characters'],
+  'factory.decide': [{ token, subject: 'FP-1', verdict: 'go', reason: '' }, 'reason must be 1 to 4000 characters'],
+  'factory.revise': [{ token, decision: '1', verdict: 'go', why: 'w' }, 'decision must be a number'],
+}
 
-test("every agent method refuses malformed params by path, before its handler", async () => {
-  const c = await client((await start(await temp())).path);
+test('every agent method refuses malformed params by path, before its handler', async () => {
+  const c = await client((await start(await temp())).path)
   for (const m of AGENT_METHODS) {
-    await expect(c.call(m, { token: 5 })).rejects.toThrow(/^token must be a string$/);
-    if (m === "session.peers") continue; // a token alone
-    const [params, message] = bad[m] ?? [{}, `no case for ${m}`];
-    await expect(c.call(m, params)).rejects.toThrow(message);
+    await expect(c.call(m, { token: 5 })).rejects.toThrow(/^token must be a string$/)
+    if (m === 'session.peers') continue // a token alone
+    const [params, message] = bad[m] ?? [{}, `no case for ${m}`]
+    await expect(c.call(m, params)).rejects.toThrow(message)
   }
-});
+})
 
 test("params: an object, extra keys passing; a human method's field by its path", async () => {
-  const c = await client((await start(await temp())).path);
-  await expect(c.call("host.info", [1])).rejects.toThrow(/^params must be an object$/);
-  expect(await c.call("project.list", { extra: 1 })).toEqual([]);
-  await expect(c.call("pr.view", { project: "p", number: -1 })).rejects.toThrow(/^number must be a positive integer$/);
-  await expect(c.call("session.configure", { session: "s", options: { "": "x" } })).rejects.toThrow(
+  const c = await client((await start(await temp())).path)
+  await expect(c.call('host.info', [1])).rejects.toThrow(/^params must be an object$/)
+  expect(await c.call('project.list', { extra: 1 })).toEqual([])
+  await expect(c.call('pr.view', { project: 'p', number: -1 })).rejects.toThrow(/^number must be a positive integer$/)
+  await expect(c.call('session.configure', { session: 's', options: { '': 'x' } })).rejects.toThrow(
     /^options must be a table keyed by 1 to 200 characters$/,
-  );
+  )
   await expect(
-    c.call("workspace.revert", { id: "w", path: "a", at: { base: 1, head: null, branch: null } }),
-  ).rejects.toThrow(/^at\.base must be a string$/);
-});
+    c.call('workspace.revert', { id: 'w', path: 'a', at: { base: 1, head: null, branch: null } }),
+  ).rejects.toThrow(/^at\.base must be a string$/)
+})

@@ -1,6 +1,7 @@
 // Scripted adapter for hostd tests: each send is one turn that appends the text to fake.txt.
-import { appendFile } from "node:fs/promises";
-import { join } from "node:path";
+import { appendFile } from 'node:fs/promises'
+import { join } from 'node:path'
+
 import {
   TEXT_CAP,
   type Adapter,
@@ -10,19 +11,19 @@ import {
   type ListCommands,
   type ListModels,
   type ListUsage,
-} from "../protocol.ts";
+} from '../protocol.ts'
 
 // What hostd asked of fakes, in order: starts and configure calls with their model/effort.
 export const fakeCalls: {
-  call: "start" | "configure";
-  model?: string;
-  effort?: string;
-  fast?: boolean;
-  options?: Record<string, string>;
-  plan?: boolean;
-}[] = [];
+  call: 'start' | 'configure'
+  model?: string
+  effort?: string
+  fast?: boolean
+  options?: Record<string, string>
+  plan?: boolean
+}[] = []
 // What each send handed the fake, in order.
-export const fakeSends: { text: string; images?: AdapterImage[] }[] = [];
+export const fakeSends: { text: string; images?: AdapterImage[] }[] = []
 
 export const fake: AdapterFactory = async ({
   cwd,
@@ -37,198 +38,198 @@ export const fake: AdapterFactory = async ({
   plan,
 }) => {
   fakeCalls.push({
-    call: "start",
+    call: 'start',
     model,
     effort,
     ...(fast && { fast }),
     ...(options && { options }),
     ...(plan && { plan }),
-  });
-  let n = 0;
-  let queue = Promise.resolve();
-  const pending = new Map<string, (d: ApprovalDecision, message?: string) => void>();
-  const questions = new Map<string, (a: string[][] | null) => void>();
-  let sid = resume ?? `fake-${crypto.randomUUID()}`;
+  })
+  let n = 0
+  let queue = Promise.resolve()
+  const pending = new Map<string, (d: ApprovalDecision, message?: string) => void>()
+  const questions = new Map<string, (a: string[][] | null) => void>()
+  let sid = resume ?? `fake-${crypto.randomUUID()}`
 
   async function turn(text: string) {
-    const id = `t${++n}`;
+    const id = `t${++n}`
     // "/clear": as claude's, a new agent session and no model turn
-    if (text === "/clear") {
-      sid = `fake-${crypto.randomUUID()}`;
-      emit({ type: "cleared" });
-      return emit({ type: "turn_complete", costUsd: 0 });
+    if (text === '/clear') {
+      sid = `fake-${crypto.randomUUID()}`
+      emit({ type: 'cleared' })
+      return emit({ type: 'turn_complete', costUsd: 0 })
     }
-    if (text === "!exit") return emit({ type: "exit", message: "fake died" });
+    if (text === '!exit') return emit({ type: 'exit', message: 'fake died' })
     // "!todos <json>": the agent's task list, these items
-    if (text.startsWith("!todos ")) {
-      emit({ type: "todos", items: JSON.parse(text.slice(7)) });
-      return emit({ type: "turn_complete" });
+    if (text.startsWith('!todos ')) {
+      emit({ type: 'todos', items: JSON.parse(text.slice(7)) })
+      return emit({ type: 'turn_complete' })
     }
     // "?…": a question of three (one choice; several or a typed one; a secret typed one), its answers echoed
-    if (text.startsWith("?")) {
-      const answers = new Promise<string[][] | null>((r) => questions.set(id, r));
+    if (text.startsWith('?')) {
+      const answers = new Promise<string[][] | null>((r) => questions.set(id, r))
       emit({
-        type: "question",
+        type: 'question',
         id,
         questions: [
-          { header: "Color", text: "Which color?", options: [{ label: "red" }, { label: "blue" }] },
+          { header: 'Color', text: 'Which color?', options: [{ label: 'red' }, { label: 'blue' }] },
           {
-            text: "Which sizes?",
-            options: [{ label: "S" }, { label: "M" }, { label: "L" }],
+            text: 'Which sizes?',
+            options: [{ label: 'S' }, { label: 'M' }, { label: 'L' }],
             multi: true,
             custom: true,
           },
-          { text: "Token?", options: [], custom: true, secret: true },
+          { text: 'Token?', options: [], custom: true, secret: true },
         ],
-      });
-      const a = await answers;
-      emit({ type: "assistant_text", text: a ? JSON.stringify(a) : "declined" });
-      return emit({ type: "turn_complete" });
+      })
+      const a = await answers
+      emit({ type: 'assistant_text', text: a ? JSON.stringify(a) : 'declined' })
+      return emit({ type: 'turn_complete' })
     }
-    if (text === "!error") emit({ type: "error", message: "fake hiccup" });
+    if (text === '!error') emit({ type: 'error', message: 'fake hiccup' })
     // "!bg <file>": a background task writing to file, running until stopTask; "!bgagent <file>": an agent's.
-    if (text.startsWith("!bgagent "))
+    if (text.startsWith('!bgagent '))
       emit({
-        type: "task",
-        task: { id: `bg${n}`, kind: "agent", description: "fake agent", status: "running", startedAt: 1 },
+        type: 'task',
+        task: { id: `bg${n}`, kind: 'agent', description: 'fake agent', status: 'running', startedAt: 1 },
         outputFile: text.slice(9),
-      });
-    else if (text.startsWith("!bg "))
+      })
+    else if (text.startsWith('!bg '))
       emit({
-        type: "task",
-        task: { id: `bg${n}`, kind: "bash", description: "fake bg", status: "running", startedAt: 1 },
+        type: 'task',
+        task: { id: `bg${n}`, kind: 'bash', description: 'fake bg', status: 'running', startedAt: 1 },
         outputFile: text.slice(4),
-      });
+      })
     // "!live <n>": the process runs n background tasks that make no task events (claude's Monitor, say)
-    if (text.startsWith("!live ")) emit({ type: "background", live: Number(text.slice(6)) });
+    if (text.startsWith('!live ')) emit({ type: 'background', live: Number(text.slice(6)) })
     // "!long <text>": thinking, a tool's output and an error whose text runs past TEXT_CAP, 10 characters before the cut
-    if (text.startsWith("!long ")) {
-      const long = `${"x".repeat(TEXT_CAP - 10)}${text.slice(6)} after`;
-      emit({ type: "thinking", text: long });
-      emit({ type: "tool_call", id: `${id}l`, name: "Bash", input: { command: "cat long" } });
-      emit({ type: "tool_result", id: `${id}l`, output: long, isError: false });
-      emit({ type: "error", message: long });
+    if (text.startsWith('!long ')) {
+      const long = `${'x'.repeat(TEXT_CAP - 10)}${text.slice(6)} after`
+      emit({ type: 'thinking', text: long })
+      emit({ type: 'tool_call', id: `${id}l`, name: 'Bash', input: { command: 'cat long' } })
+      emit({ type: 'tool_result', id: `${id}l`, output: long, isError: false })
+      emit({ type: 'error', message: long })
     }
     // "!out <text>": a running Bash call's output (text split across chunks), its result 400 ms later
-    if (text.startsWith("!out ")) {
+    if (text.startsWith('!out ')) {
       const t = text.slice(5),
-        half = t.length >> 1;
-      emit({ type: "pending", id: `${id}o`, name: "Bash" }); // as opencode's, while its input comes
-      emit({ type: "tool_call", id: `${id}o`, name: "Bash", input: { command: "npm test" } });
-      for (const chunk of ["one\n", t.slice(0, half), `${t.slice(half)}\n`])
-        emit({ type: "output", id: `${id}o`, chunk });
-      await new Promise((r) => setTimeout(r, 400));
-      emit({ type: "tool_result", id: `${id}o`, output: `one\n${t}\n`, isError: false });
+        half = t.length >> 1
+      emit({ type: 'pending', id: `${id}o`, name: 'Bash' }) // as opencode's, while its input comes
+      emit({ type: 'tool_call', id: `${id}o`, name: 'Bash', input: { command: 'npm test' } })
+      for (const chunk of ['one\n', t.slice(0, half), `${t.slice(half)}\n`])
+        emit({ type: 'output', id: `${id}o`, chunk })
+      await new Promise((r) => setTimeout(r, 400))
+      emit({ type: 'tool_result', id: `${id}o`, output: `one\n${t}\n`, isError: false })
     }
     // "!wide": a tool call of 80 strings of 5000 characters, too large for a reply even with each string cut (a test's small cap)
-    if (text === "!wide")
+    if (text === '!wide')
       emit({
-        type: "tool_call",
+        type: 'tool_call',
         id: `${id}w`,
-        name: "Bash",
-        input: { parts: Array.from({ length: 80 }, () => "w".repeat(5000)) },
-      });
+        name: 'Bash',
+        input: { parts: Array.from({ length: 80 }, () => 'w'.repeat(5000)) },
+      })
     // "!planned": as claude once its plan is approved, out of plan mode
-    if (text === "!planned") emit({ type: "plan", on: false });
-    if (text === "!usage")
-      emit({ type: "usage", windows: [{ label: "5h", usedPercent: 90, resetsAt: 1, status: "warning" }] });
+    if (text === '!planned') emit({ type: 'plan', on: false })
+    if (text === '!usage')
+      emit({ type: 'usage', windows: [{ label: '5h', usedPercent: 90, resetsAt: 1, status: 'warning' }] })
     // "!usage?": as claude while allowed: a window with no percentage
-    if (text === "!usage?")
-      emit({ type: "usage", windows: [{ label: "5h", usedPercent: null, resetsAt: 1, status: "ok" }] });
-    emit({ type: "assistant_text", text: `echo: ${text}` });
-    const input = { file: "fake.txt", text };
-    emit({ type: "tool_call", id, name: "write", input });
-    if (permission === "ask") {
-      const decision = new Promise<{ d: ApprovalDecision; m?: string }>((r) => pending.set(id, (d, m) => r({ d, m })));
+    if (text === '!usage?')
+      emit({ type: 'usage', windows: [{ label: '5h', usedPercent: null, resetsAt: 1, status: 'ok' }] })
+    emit({ type: 'assistant_text', text: `echo: ${text}` })
+    const input = { file: 'fake.txt', text }
+    emit({ type: 'tool_call', id, name: 'write', input })
+    if (permission === 'ask') {
+      const decision = new Promise<{ d: ApprovalDecision; m?: string }>((r) => pending.set(id, (d, m) => r({ d, m })))
       // "!scope <n>": the approval grants a pattern of n characters
-      const scope = text.startsWith("!scope ") ? { patterns: ["p".repeat(Number(text.slice(7)))] } : {};
-      emit({ type: "approval_request", id, tool: "write", input: { ...input, ...scope } });
-      const { d, m } = await decision;
-      if (d === "deny" || d === "never") {
-        emit({ type: "tool_result", id, output: m ? `denied: ${m}` : "denied", isError: true });
-        return emit({ type: "turn_complete" });
+      const scope = text.startsWith('!scope ') ? { patterns: ['p'.repeat(Number(text.slice(7)))] } : {}
+      emit({ type: 'approval_request', id, tool: 'write', input: { ...input, ...scope } })
+      const { d, m } = await decision
+      if (d === 'deny' || d === 'never') {
+        emit({ type: 'tool_result', id, output: m ? `denied: ${m}` : 'denied', isError: true })
+        return emit({ type: 'turn_complete' })
       }
     }
-    await beforeTool();
-    await appendFile(join(cwd, "fake.txt"), `${text}\n`);
-    emit({ type: "tool_result", id, output: "ok", isError: false });
-    emit({ type: "context", used: 1000 * n, window: 200_000, compactAt: 180_000 });
-    emit({ type: "turn_complete", costUsd: 0.01, model: model ?? "fake-default" });
+    await beforeTool()
+    await appendFile(join(cwd, 'fake.txt'), `${text}\n`)
+    emit({ type: 'tool_result', id, output: 'ok', isError: false })
+    emit({ type: 'context', used: 1000 * n, window: 200_000, compactAt: 180_000 })
+    emit({ type: 'turn_complete', costUsd: 0.01, model: model ?? 'fake-default' })
   }
 
   const adapter: Adapter = {
     get agentSessionId() {
-      return sid;
+      return sid
     },
     send(text, images) {
-      fakeSends.push({ text, ...(images && { images }) });
-      queue = queue.then(() => turn(text)).catch((e) => emit({ type: "error", message: String(e) }));
+      fakeSends.push({ text, ...(images && { images }) })
+      queue = queue.then(() => turn(text)).catch((e) => emit({ type: 'error', message: String(e) }))
     },
     async interrupt() {
-      for (const r of pending.values()) r("deny");
-      pending.clear();
-      for (const r of questions.values()) r(null);
-      questions.clear();
+      for (const r of pending.values()) r('deny')
+      pending.clear()
+      for (const r of questions.values()) r(null)
+      questions.clear()
     },
     approve(id, decision, message) {
-      pending.get(id)?.(decision, message);
-      pending.delete(id);
+      pending.get(id)?.(decision, message)
+      pending.delete(id)
     },
     answer(id, answers) {
-      questions.get(id)?.(answers);
-      questions.delete(id);
+      questions.get(id)?.(answers)
+      questions.delete(id)
     },
     compact() {
       queue = queue.then(() => {
-        emit({ type: "context", used: 100, window: 200_000, compactAt: 180_000 });
-        emit({ type: "turn_complete", costUsd: 0.01 });
-      });
+        emit({ type: 'context', used: 100, window: 200_000, compactAt: 180_000 })
+        emit({ type: 'turn_complete', costUsd: 0.01 })
+      })
     },
     async commands() {
-      return [{ name: "fake", description: "a fake command" }];
+      return [{ name: 'fake', description: 'a fake command' }]
     },
     async stopTask(id) {
       emit({
-        type: "task",
-        task: { id, kind: "bash", description: "fake bg", status: "stopped", startedAt: 1, endedAt: 2 },
-      });
+        type: 'task',
+        task: { id, kind: 'bash', description: 'fake bg', status: 'stopped', startedAt: 1, endedAt: 2 },
+      })
     },
     async configure(c) {
-      fakeCalls.push({ call: "configure", ...c });
-      ({ model, effort } = c);
-      if ((c.options?.agent ?? "") !== (options?.agent ?? "")) return "restart"; // agent: a start option, as claude's
+      fakeCalls.push({ call: 'configure', ...c })
+      ;({ model, effort } = c)
+      if ((c.options?.agent ?? '') !== (options?.agent ?? '')) return 'restart' // agent: a start option, as claude's
     },
     async stop() {
-      await adapter.interrupt();
+      await adapter.interrupt()
     },
-  };
-  return adapter;
-};
+  }
+  return adapter
+}
 
 export const listModels: ListModels = async () => ({
   models: [
-    { id: "fake-default", name: "Fake", efforts: ["low", "high"], defaultEffort: "low", isDefault: true, fast: "fast" },
-    { id: "fake-big", name: "Fake Big", efforts: [] },
+    { id: 'fake-default', name: 'Fake', efforts: ['low', 'high'], defaultEffort: 'low', isDefault: true, fast: 'fast' },
+    { id: 'fake-big', name: 'Fake Big', efforts: [] },
   ],
   options: [
     {
-      id: "agent",
-      name: "Agent",
+      id: 'agent',
+      name: 'Agent',
       values: [
-        { id: "build", name: "build" },
-        { id: "plan", name: "plan" },
+        { id: 'build', name: 'build' },
+        { id: 'plan', name: 'plan' },
       ],
-      default: "build",
+      default: 'build',
     },
   ],
-});
+})
 
-export const listCommands: ListCommands = async () => [{ name: "review", description: "fake review" }];
+export const listCommands: ListCommands = async () => [{ name: 'review', description: 'fake review' }]
 
 export const listUsage: ListUsage = async () => ({
-  account: { kind: "subscription", plan: "max" },
+  account: { kind: 'subscription', plan: 'max' },
   windows: [
-    { label: "5h", usedPercent: 10, resetsAt: 1 },
-    { label: "week", usedPercent: 20, resetsAt: 2 },
+    { label: '5h', usedPercent: 10, resetsAt: 1 },
+    { label: 'week', usedPercent: 20, resetsAt: 2 },
   ],
-});
+})

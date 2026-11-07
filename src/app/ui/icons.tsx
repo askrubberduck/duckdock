@@ -33,12 +33,20 @@ const P = {
   search: (
     <>
       <path d="m21 21-4.34-4.34" />
-      <circle cx="11" cy="11" r="8" />
+      <circle
+        cx="11"
+        cy="11"
+        r="8"
+      />
     </>
   ),
   globe: (
     <>
-      <circle cx="12" cy="12" r="10" />
+      <circle
+        cx="12"
+        cy="12"
+        r="10"
+      />
       <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" />
       <path d="M2 12h20" />
     </>
@@ -66,7 +74,14 @@ const P = {
   ),
   copy: (
     <>
-      <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+      <rect
+        width="14"
+        height="14"
+        x="8"
+        y="8"
+        rx="2"
+        ry="2"
+      />
       <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
     </>
   ),
@@ -99,14 +114,22 @@ const P = {
   ),
   info: (
     <>
-      <circle cx="12" cy="12" r="10" />
+      <circle
+        cx="12"
+        cy="12"
+        r="10"
+      />
       <path d="M12 16v-4" />
       <path d="M12 8h.01" />
     </>
   ),
   alert: (
     <>
-      <circle cx="12" cy="12" r="10" />
+      <circle
+        cx="12"
+        cy="12"
+        r="10"
+      />
       <path d="M12 8v4" />
       <path d="M12 16h.01" />
     </>
@@ -122,12 +145,22 @@ const P = {
   settings: (
     <>
       <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
-      <circle cx="12" cy="12" r="3" />
+      <circle
+        cx="12"
+        cy="12"
+        r="3"
+      />
     </>
   ),
   archive: (
     <>
-      <rect width="20" height="5" x="2" y="3" rx="1" />
+      <rect
+        width="20"
+        height="5"
+        x="2"
+        y="3"
+        rx="1"
+      />
       <path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8" />
       <path d="M10 12h4" />
     </>
@@ -140,9 +173,21 @@ const P = {
   ),
   more: (
     <>
-      <circle cx="12" cy="12" r="1" />
-      <circle cx="19" cy="12" r="1" />
-      <circle cx="5" cy="12" r="1" />
+      <circle
+        cx="12"
+        cy="12"
+        r="1"
+      />
+      <circle
+        cx="19"
+        cy="12"
+        r="1"
+      />
+      <circle
+        cx="5"
+        cy="12"
+        r="1"
+      />
     </>
   ),
   refresh: (
@@ -154,7 +199,15 @@ const P = {
     </>
   ),
   play: <polygon points="6 3 20 12 6 21 6 3" />,
-  stop: <rect width="18" height="18" x="3" y="3" rx="2" />,
+  stop: (
+    <rect
+      width="18"
+      height="18"
+      x="3"
+      y="3"
+      rx="2"
+    />
+  ),
   arrowDown: (
     <>
       <path d="M12 5v14" />
@@ -165,17 +218,45 @@ const P = {
     <>
       <path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4" />
       <path d="m21 2-9.6 9.6" />
-      <circle cx="7.5" cy="15.5" r="5.5" />
+      <circle
+        cx="7.5"
+        cy="15.5"
+        r="5.5"
+      />
     </>
   ),
   grip: (
     <>
-      <circle cx="9" cy="12" r="1" />
-      <circle cx="9" cy="5" r="1" />
-      <circle cx="9" cy="19" r="1" />
-      <circle cx="15" cy="12" r="1" />
-      <circle cx="15" cy="5" r="1" />
-      <circle cx="15" cy="19" r="1" />
+      <circle
+        cx="9"
+        cy="12"
+        r="1"
+      />
+      <circle
+        cx="9"
+        cy="5"
+        r="1"
+      />
+      <circle
+        cx="9"
+        cy="19"
+        r="1"
+      />
+      <circle
+        cx="15"
+        cy="12"
+        r="1"
+      />
+      <circle
+        cx="15"
+        cy="5"
+        r="1"
+      />
+      <circle
+        cx="15"
+        cy="19"
+        r="1"
+      />
     </>
   ),
   arrowUp: (
@@ -213,7 +294,13 @@ const P = {
   ),
   mail: (
     <>
-      <rect width="20" height="16" x="2" y="4" rx="2" />
+      <rect
+        width="20"
+        height="16"
+        x="2"
+        y="4"
+        rx="2"
+      />
       <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
     </>
   ),
@@ -226,31 +313,61 @@ const P = {
   folder: (
     <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
   ),
-  circle: <circle cx="12" cy="12" r="9" />,
+  circle: (
+    <circle
+      cx="12"
+      cy="12"
+      r="9"
+    />
+  ),
   minus: <path d="M5 12h14" />,
   pullRequest: (
     <>
-      <circle cx="18" cy="18" r="3" />
-      <circle cx="6" cy="6" r="3" />
+      <circle
+        cx="18"
+        cy="18"
+        r="3"
+      />
+      <circle
+        cx="6"
+        cy="6"
+        r="3"
+      />
       <path d="M13 6h3a2 2 0 0 1 2 2v7" />
       <path d="M6 9v12" />
     </>
   ),
   gitMerge: (
     <>
-      <circle cx="18" cy="18" r="3" />
-      <circle cx="6" cy="6" r="3" />
+      <circle
+        cx="18"
+        cy="18"
+        r="3"
+      />
+      <circle
+        cx="6"
+        cy="6"
+        r="3"
+      />
       <path d="M6 21V9a9 9 0 0 0 9 9" />
     </>
   ),
   prClosed: (
     <>
-      <circle cx="6" cy="6" r="3" />
+      <circle
+        cx="6"
+        cy="6"
+        r="3"
+      />
       <path d="M6 9v12" />
       <path d="m21 3-6 6" />
       <path d="m21 9-6-6" />
       <path d="M18 11.5V15" />
-      <circle cx="18" cy="18" r="3" />
+      <circle
+        cx="18"
+        cy="18"
+        r="3"
+      />
     </>
   ),
   paperclip: (
@@ -270,7 +387,11 @@ const P = {
   ),
   circleX: (
     <>
-      <circle cx="12" cy="12" r="10" />
+      <circle
+        cx="12"
+        cy="12"
+        r="10"
+      />
       <path d="m15 9-6 6" />
       <path d="m9 9 6 6" />
     </>
@@ -287,14 +408,34 @@ const P = {
   ),
   panelRight: (
     <>
-      <rect width="18" height="18" x="3" y="3" rx="2" />
+      <rect
+        width="18"
+        height="18"
+        x="3"
+        y="3"
+        rx="2"
+      />
       <path d="M15 3v18" />
     </>
   ),
   server: (
     <>
-      <rect width="20" height="8" x="2" y="2" rx="2" ry="2" />
-      <rect width="20" height="8" x="2" y="14" rx="2" ry="2" />
+      <rect
+        width="20"
+        height="8"
+        x="2"
+        y="2"
+        rx="2"
+        ry="2"
+      />
+      <rect
+        width="20"
+        height="8"
+        x="2"
+        y="14"
+        rx="2"
+        ry="2"
+      />
       <path d="M6 6h.01" />
       <path d="M6 18h.01" />
     </>
@@ -330,35 +471,65 @@ const P = {
   ),
   gitBranch: (
     <>
-      <line x1="6" x2="6" y1="3" y2="15" />
-      <circle cx="18" cy="6" r="3" />
-      <circle cx="6" cy="18" r="3" />
+      <line
+        x1="6"
+        x2="6"
+        y1="3"
+        y2="15"
+      />
+      <circle
+        cx="18"
+        cy="6"
+        r="3"
+      />
+      <circle
+        cx="6"
+        cy="18"
+        r="3"
+      />
       <path d="M18 9a9 9 0 0 1-9 9" />
     </>
   ),
   panelLeft: (
     <>
-      <rect width="18" height="18" x="3" y="3" rx="2" />
+      <rect
+        width="18"
+        height="18"
+        x="3"
+        y="3"
+        rx="2"
+      />
       <path d="M9 3v18" />
     </>
   ),
   phone: (
     <>
-      <rect width="14" height="20" x="5" y="2" rx="2" ry="2" />
+      <rect
+        width="14"
+        height="20"
+        x="5"
+        y="2"
+        rx="2"
+        ry="2"
+      />
       <path d="M12 18h.01" />
     </>
   ),
   eye: (
     <>
       <path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" />
-      <circle cx="12" cy="12" r="3" />
+      <circle
+        cx="12"
+        cy="12"
+        r="3"
+      />
     </>
   ),
-};
-export type IconName = keyof typeof P;
+}
+export type IconName = keyof typeof P
 
 export const Icon = ({ name, size }: { name: IconName; size?: number }) => {
-  if (!(name in P)) console.error(`icons.tsx: unknown icon "${name}"`);
+  if (!(name in P)) console.error(`icons.tsx: unknown icon "${name}"`)
   return (
     <svg
       className="icon"
@@ -368,15 +539,18 @@ export const Icon = ({ name, size }: { name: IconName; size?: number }) => {
     >
       {P[name]}
     </svg>
-  );
-};
+  )
+}
 
 // The disclosure mark: points right, down while its button (aria-expanded) or details is open (ui.css).
 export const Chev = () => (
   <span className="chev">
-    <Icon name="chevronRight" size={12} />
+    <Icon
+      name="chevronRight"
+      size={12}
+    />
   </span>
-);
+)
 
 // One small mark per agent, our own drawing, in the agent's color.
 const AGENT_MARK = {
@@ -389,7 +563,13 @@ const AGENT_MARK = {
   ),
   codex: (
     <>
-      <rect x="3.5" y="4.5" width="17" height="15" rx="4" />
+      <rect
+        x="3.5"
+        y="4.5"
+        width="17"
+        height="15"
+        rx="4"
+      />
       <path d="m8 10 2.5 2L8 14" />
       <path d="M13 14.5h3" />
     </>
@@ -406,7 +586,7 @@ const AGENT_MARK = {
       <path d="M8.5 13.5h7" />
     </>
   ),
-};
+}
 export const AgentGlyph = ({ agent, size }: { agent: keyof typeof AGENT_MARK; size?: number }) => (
   <svg
     className={`icon agent-glyph a-${agent}`}
@@ -416,4 +596,4 @@ export const AgentGlyph = ({ agent, size }: { agent: keyof typeof AGENT_MARK; si
   >
     {AGENT_MARK[agent]}
   </svg>
-);
+)

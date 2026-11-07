@@ -1,27 +1,28 @@
-import { existsSync } from "node:fs";
-import { mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
-import { homedir, tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { exitOf, runFile } from "../hostd/proc.ts";
-import type { HostInfo } from "../protocol.ts";
-import { editOwn, readOwn, readSshAliases, remoteBin, SSH_CONFIG, withBlock, writeOwn } from "./hosts.ts";
-import { aliasOf, DEFAULT_BIN, extra, resolved, type Resolved } from "./sshconfig.ts";
+import { existsSync } from 'node:fs'
+import { mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { homedir, tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+
+import { exitOf, runFile } from '../hostd/proc.ts'
+import type { HostInfo } from '../protocol.ts'
+import { editOwn, readOwn, readSshAliases, remoteBin, SSH_CONFIG, withBlock, writeOwn } from './hosts.ts'
+import { aliasOf, DEFAULT_BIN, extra, resolved, type Resolved } from './sshconfig.ts'
 
 // DUCKDOCK_SSH replaces the ssh command (e.g. "ssh -F /tmp/cfg"; tests point it at a local script) and with it
 // duckdock's ssh_config, which is otherwise passed once it exists. config: another -F file (a draft's).
 export const ssh = (config = process.env.DUCKDOCK_SSH || !existsSync(SSH_CONFIG) ? undefined : SSH_CONFIG) => [
-  ...(process.env.DUCKDOCK_SSH ?? "ssh").split(/\s+/).filter(Boolean),
-  ...(config ? ["-F", config] : []),
-  "-o",
-  "BatchMode=yes",
-  "-o",
-  "ConnectTimeout=10",
-];
+  ...(process.env.DUCKDOCK_SSH ?? 'ssh').split(/\s+/).filter(Boolean),
+  ...(config ? ['-F', config] : []),
+  '-o',
+  'BatchMode=yes',
+  '-o',
+  'ConnectTimeout=10',
+]
 export const TARGETS: Record<string, string> = {
-  "Linux x86_64": "linux-x64",
-  "Linux aarch64": "linux-arm64",
-  "Darwin arm64": "darwin-arm64",
-};
+  'Linux x86_64': 'linux-x64',
+  'Linux aarch64': 'linux-arm64',
+  'Darwin arm64': 'darwin-arm64',
+}
 
 // The build for a target found beside this binary (or in dist/): host, the host build (src/hostd/entry.ts, no TUI, ~25 MB
 // smaller) first; else the full one (serve --remote and its web app). No build next to it (brew, `bun run build`): a
@@ -29,170 +30,169 @@ export const TARGETS: Record<string, string> = {
 // Where a build named so may be: beside this binary, the .app's Resources, the .deb's lib, dist/ from source; each also
 // gzipped unless plain (one to run here).
 export const builds = (name: string, gz = true) => {
-  const exeDir = dirname(process.execPath); // .app: sidecar in Contents/MacOS, host builds in Contents/Resources; .deb: /usr/bin, /usr/lib/duckdock
+  const exeDir = dirname(process.execPath) // .app: sidecar in Contents/MacOS, host builds in Contents/Resources; .deb: /usr/bin, /usr/lib/duckdock
   return [
     join(exeDir, name),
-    join(exeDir, "../Resources", name),
-    join(exeDir, "../lib/duckdock", name),
-    join(import.meta.dir, "../../dist", name),
-  ].flatMap((p) => (gz ? [p, p + ".gz"] : [p]));
-};
+    join(exeDir, '../Resources', name),
+    join(exeDir, '../lib/duckdock', name),
+    join(import.meta.dir, '../../dist', name),
+  ].flatMap((p) => (gz ? [p, p + '.gz'] : [p]))
+}
 export function buildFor(target: string, host = true) {
-  const self =
-    Bun.main.includes("$bunfs") && target === `${process.platform}-${process.arch}` ? [process.execPath] : [];
+  const self = Bun.main.includes('$bunfs') && target === `${process.platform}-${process.arch}` ? [process.execPath] : []
   return [
     ...(host ? [...builds(`duckdock-host-${target}`), ...self] : []),
     ...builds(`duckdock-${target}`),
     ...self,
-  ].find(existsSync);
+  ].find(existsSync)
 }
 // Streamed over ssh (not scp) so DUCKDOCK_SSH covers every hop; `then` runs after it is in place.
-export const upload = (alias: string, bin: string, to: string, then = "") =>
+export const upload = (alias: string, bin: string, to: string, then = '') =>
   run(
     [
       ...ssh(),
       alias,
-      `mkdir -p $(dirname ${to}) && ${bin.endsWith(".gz") ? "gunzip -c" : "cat"} > ${to}.tmp.$$ && chmod +x ${to}.tmp.$$ && mv ${to}.tmp.$$ ${to}${then}`,
+      `mkdir -p $(dirname ${to}) && ${bin.endsWith('.gz') ? 'gunzip -c' : 'cat'} > ${to}.tmp.$$ && chmod +x ${to}.tmp.$$ && mv ${to}.tmp.$$ ${to}${then}`,
     ],
     60_000 + Bun.file(bin).size / 50,
     Bun.file(bin),
-  ); // at least ~50 KB/s, plus a minute; $$: two clients at once don't share a tmp
+  ) // at least ~50 KB/s, plus a minute; $$: two clients at once don't share a tmp
 
 async function run(argv: string[], timeoutMs: number, stdin?: Blob) {
-  const { code, stdout, stderr } = await runFile(argv, { stdin, timeoutMs });
+  const { code, stdout, stderr } = await runFile(argv, { stdin, timeoutMs })
   if (code !== 0)
     throw new Error(
-      `${argv.join(" ")}: ${stderr.trim() || (code === null ? `no answer in ${Math.round(timeoutMs / 1000)} s` : `exit ${code}`)}`,
-    );
-  return stdout.trim();
+      `${argv.join(' ')}: ${stderr.trim() || (code === null ? `no answer in ${Math.round(timeoutMs / 1000)} s` : `exit ${code}`)}`,
+    )
+  return stdout.trim()
 }
 
 // One-shot host.info through the remote bridge. stdin stays open until the reply: the bridge
 // exits as soon as its stdin closes.
 export async function info(alias: string): Promise<HostInfo> {
-  const p = Bun.spawn([...ssh(), alias, remoteBin(alias), "hostd", "--bridge"], {
-    stdin: "pipe",
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  void p.stdin.write('{"id":1,"method":"host.info","params":{}}\n');
-  void p.stdin.flush();
-  let timedOut = false;
-  const cap = setTimeout(() => ((timedOut = true), p.kill()), 30_000); // a host that accepts ssh but never answers
-  let out = "";
+  const p = Bun.spawn([...ssh(), alias, remoteBin(alias), 'hostd', '--bridge'], {
+    stdin: 'pipe',
+    stdout: 'pipe',
+    stderr: 'pipe',
+  })
+  void p.stdin.write('{"id":1,"method":"host.info","params":{}}\n')
+  void p.stdin.flush()
+  let timedOut = false
+  const cap = setTimeout(() => ((timedOut = true), p.kill()), 30_000) // a host that accepts ssh but never answers
+  let out = ''
   const read = (async () => {
-    for await (const c of p.stdout.pipeThrough(new TextDecoderStream())) if ((out += c).includes("\n")) break;
-  })();
-  await Promise.race([read, exitOf(p).then(() => Bun.sleep(1000))]); // ssh gone with its stdout EOF lost
-  clearTimeout(cap);
+    for await (const c of p.stdout.pipeThrough(new TextDecoderStream())) if ((out += c).includes('\n')) break
+  })()
+  await Promise.race([read, exitOf(p).then(() => Bun.sleep(1000))]) // ssh gone with its stdout EOF lost
+  clearTimeout(cap)
   try {
-    void p.stdin.end();
+    void p.stdin.end()
   } catch {} // ssh already gone
-  if (!out.includes("\n"))
+  if (!out.includes('\n'))
     throw new Error(
-      `${alias}: ${timedOut ? "no reply from hostd in 30 s" : (await Promise.race([new Response(p.stderr).text(), Bun.sleep(1000).then(() => "")])).trim() || "no reply from hostd"}`,
-    );
-  const m = JSON.parse(out.split("\n")[0]!);
-  if (m.error) throw new Error(m.error.message);
-  return m.result;
+      `${alias}: ${timedOut ? 'no reply from hostd in 30 s' : (await Promise.race([new Response(p.stderr).text(), Bun.sleep(1000).then(() => '')])).trim() || 'no reply from hostd'}`,
+    )
+  const m = JSON.parse(out.split('\n')[0]!)
+  if (m.error) throw new Error(m.error.message)
+  return m.result
 }
 
 const STOP =
-  " && { p=$(cat ~/.duckdock/hostd.pid 2>/dev/null) && kill $p 2>/dev/null && for i in $(seq 20); do kill -0 $p 2>/dev/null || break; sleep 0.25; done; true; }";
+  ' && { p=$(cat ~/.duckdock/hostd.pid 2>/dev/null) && kill $p 2>/dev/null && for i in $(seq 20); do kill -0 $p 2>/dev/null || break; sleep 0.25; done; true; }'
 
 // Copies the matching build to the host's remote binary (default ~/.duckdock/bin/duckdock). The binary is streamed over ssh (not scp)
 // so DUCKDOCK_SSH covers every hop. Unless kill is false (the caller stops it with host.shutdown), a
 // running old hostd is stopped via its pidfile
 // (ponytail: stale pidfile after kill -9 could hit a reused pid of the same user; rare).
 export async function deploy(alias: string, log: (s: string) => void = console.log, kill = true) {
-  const uname = await run([...ssh(), alias, "uname", "-sm"], 30_000);
-  const target = TARGETS[uname];
-  if (!target) throw new Error(`${alias}: unsupported platform "${uname}"`);
-  const bin = buildFor(target);
-  if (!bin) throw new Error(`no duckdock-host-${target} build found; run \`bun run dist\``);
-  log(`${alias}: deploying ${bin}`);
-  await upload(alias, bin, remoteBin(alias), kill ? STOP : "");
-  const { version, tools } = await info(alias);
+  const uname = await run([...ssh(), alias, 'uname', '-sm'], 30_000)
+  const target = TARGETS[uname]
+  if (!target) throw new Error(`${alias}: unsupported platform "${uname}"`)
+  const bin = buildFor(target)
+  if (!bin) throw new Error(`no duckdock-host-${target} build found; run \`bun run dist\``)
+  log(`${alias}: deploying ${bin}`)
+  await upload(alias, bin, remoteBin(alias), kill ? STOP : '')
+  const { version, tools } = await info(alias)
   const missing = Object.entries(tools)
     .filter(([, v]) => !v)
-    .map(([k]) => k);
-  log(`${alias}: duckdock ${version}${missing.length ? `; missing: ${missing.join(", ")}` : ""}`);
+    .map(([k]) => k)
+  log(`${alias}: duckdock ${version}${missing.length ? `; missing: ${missing.join(', ')}` : ''}`)
 }
 
 // A draft block in a -F file of its own: duckdock's file with the block replaced, deleted after fn.
 async function withDraft<T>(alias: string, raw: string, fn: (config: string) => Promise<T>) {
-  const text = withBlock(alias, raw);
-  const dir = await mkdtemp(join(tmpdir(), "dd-ssh-"));
+  const text = withBlock(alias, raw)
+  const dir = await mkdtemp(join(tmpdir(), 'dd-ssh-'))
   try {
-    await writeFile(join(dir, "ssh_config"), text);
-    return await fn(join(dir, "ssh_config"));
+    await writeFile(join(dir, 'ssh_config'), text)
+    return await fn(join(dir, 'ssh_config'))
   } finally {
-    await rm(dir, { recursive: true, force: true });
+    await rm(dir, { recursive: true, force: true })
   }
 }
 
 // What an alias resolves to (`ssh -G`); an alias ssh can't parse the config for has its name alone.
 const resolve = (alias: string, config?: string) =>
-  runFile([...ssh(config), "-G", alias], { timeoutMs: 10_000 }).then((r) => (r.code === 0 ? resolved(r.stdout) : null));
+  runFile([...ssh(config), '-G', alias], { timeoutMs: 10_000 }).then((r) => (r.code === 0 ? resolved(r.stdout) : null))
 // The Add host list: duckdock's own blocks, then ~/.ssh/config's aliases.
 export async function sshHosts() {
-  const own = readOwn();
+  const own = readOwn()
   return Promise.all(
     [...new Set([...own.keys(), ...readSshAliases()])].map(async (alias) => ({
       alias,
       own: own.has(alias),
       ...(await resolve(alias)),
     })),
-  );
+  )
 }
 // A block for the host form: duckdock's own as written; another's as ssh resolves it (read-only, or copied in).
 export async function sshHost(alias: string) {
-  const raw = readOwn().get(alias);
-  if (raw) return { raw, own: true, bin: extra(raw, "bin") };
-  const r = await resolve(alias);
-  if (!r) throw new Error(`ssh cannot resolve ${alias}`);
+  const raw = readOwn().get(alias)
+  if (raw) return { raw, own: true, bin: extra(raw, 'bin') }
+  const r = await resolve(alias)
+  if (!r) throw new Error(`ssh cannot resolve ${alias}`)
   return {
     raw: [
       `Host ${alias}`,
       ...(
         [
-          ["HostName", r.hostname],
-          ["User", r.user],
-          ["Port", r.port === 22 ? "" : r.port],
-          ["IdentityFile", r.identity],
-          ["ProxyJump", r.jump],
+          ['HostName', r.hostname],
+          ['User', r.user],
+          ['Port', r.port === 22 ? '' : r.port],
+          ['IdentityFile', r.identity],
+          ['ProxyJump', r.jump],
         ] as const
       )
         .filter(([, v]) => v)
         .map(([k, v]) => `  ${k} ${v}`),
-    ].join("\n"),
+    ].join('\n'),
     own: false,
-  };
+  }
 }
 // Saved only once ssh reads the whole file back: a bad option there would break every host. Resolves to the block it
 // replaced (undefined: none), for restoreBlock.
 export const setSshHost = (alias: string, raw: string) =>
   editOwn(async () => {
-    const was = readOwn().get(alias);
+    const was = readOwn().get(alias)
     await withDraft(alias, raw, async (config) => {
-      const { code, stderr } = await runFile([...ssh(config), "-G", alias], { timeoutMs: 10_000 });
+      const { code, stderr } = await runFile([...ssh(config), '-G', alias], { timeoutMs: 10_000 })
       // "<tmp file>: line 4: Bad configuration option: bogus": the reason; the line is the file's, not the block's
       if (code !== 0)
         throw new Error(
           stderr
-            .split("\n")[0]!
-            .replace(config, "")
-            .replace(/^: (line \d+: )?/, "") || `ssh -G: exit ${code}`,
-        );
-    });
-    writeOwn(withBlock(alias, raw));
-    return was;
-  });
+            .split('\n')[0]!
+            .replace(config, '')
+            .replace(/^: (line \d+: )?/, '') || `ssh -G: exit ${code}`,
+        )
+    })
+    writeOwn(withBlock(alias, raw))
+    return was
+  })
 
-export type Step = "resolve" | "connect" | "platform" | "hostd";
+export type Step = 'resolve' | 'connect' | 'platform' | 'hostd'
 // ok detail: resolve "user@host:port[ via jump]", platform `uname -sm`, hostd its version ("" = not there: deploy puts it).
 // fail: why is ssh's last stderr line, detail all of it.
-export type CheckStep = { step: Step; state: "run" | "ok" | "fail"; ms?: number; detail?: string; why?: string };
+export type CheckStep = { step: Step; state: 'run' | 'ok' | 'fail'; ms?: number; detail?: string; why?: string }
 // Check connection: the alias (raw: a draft block for it) step by step, stopping at the first failure. Resolves to ok.
 // signal: its UI gone; the running step's ssh is killed and nothing more is emitted.
 export async function check(
@@ -200,81 +200,81 @@ export async function check(
   emit: (s: CheckStep) => void,
   signal?: AbortSignal,
 ) {
-  const alias = target.raw ? aliasOf(target.raw) : (target.alias ?? "");
+  const alias = target.raw ? aliasOf(target.raw) : (target.alias ?? '')
   const go = async (config?: string) => {
-    const bin = target.raw ? (extra(target.raw, "bin") ?? DEFAULT_BIN) : remoteBin(alias);
-    let r: Resolved | null = null;
+    const bin = target.raw ? (extra(target.raw, 'bin') ?? DEFAULT_BIN) : remoteBin(alias)
+    let r: Resolved | null = null
     const steps: [Step, () => Promise<string>][] = [
       [
-        "resolve",
+        'resolve',
         async () => {
-          r = resolved(await sh([...ssh(config), "-G", alias], 10_000, false, signal));
-          return `${r.user}@${r.hostname}:${r.port}${r.jump ? ` via ${r.jump}` : ""}`;
+          r = resolved(await sh([...ssh(config), '-G', alias], 10_000, false, signal))
+          return `${r.user}@${r.hostname}:${r.port}${r.jump ? ` via ${r.jump}` : ''}`
         },
       ],
-      ["connect", () => sh([...ssh(config), alias, "true"], 30_000, false, signal)],
+      ['connect', () => sh([...ssh(config), alias, 'true'], 30_000, false, signal)],
       [
-        "platform",
+        'platform',
         async () => {
-          const u = await sh([...ssh(config), alias, "uname", "-sm"], 30_000, false, signal);
-          if (!TARGETS[u]) throw Object.assign(new Error(`unsupported platform "${u}"`), { detail: u });
-          return u;
+          const u = await sh([...ssh(config), alias, 'uname', '-sm'], 30_000, false, signal)
+          if (!TARGETS[u]) throw Object.assign(new Error(`unsupported platform "${u}"`), { detail: u })
+          return u
         },
       ],
-      ["hostd", () => sh([...ssh(config), alias, bin, "--version"], 15_000, true, signal)],
-    ];
+      ['hostd', () => sh([...ssh(config), alias, bin, '--version'], 15_000, true, signal)],
+    ]
     for (const [step, fn] of steps) {
-      if (signal?.aborted) return false;
-      emit({ step, state: "run" });
+      if (signal?.aborted) return false
+      emit({ step, state: 'run' })
       const t0 = performance.now(),
-        ms = () => Math.round(performance.now() - t0);
+        ms = () => Math.round(performance.now() - t0)
       try {
-        const detail = await fn();
-        emit({ step, state: "ok", ms: ms(), detail });
+        const detail = await fn()
+        emit({ step, state: 'ok', ms: ms(), detail })
       } catch (e) {
-        if (signal?.aborted) return false;
-        emit({ step, state: "fail", ms: ms(), why: (e as Error).message, detail: (e as { detail?: string }).detail });
-        return false;
+        if (signal?.aborted) return false
+        emit({ step, state: 'fail', ms: ms(), why: (e as Error).message, detail: (e as { detail?: string }).detail })
+        return false
       }
     }
-    return true;
-  };
-  return target.raw ? withDraft(alias, target.raw, go) : go();
+    return true
+  }
+  return target.raw ? withDraft(alias, target.raw, go) : go()
 }
 // stdout; a failure throws ssh's last stderr line with the whole stderr as detail. missing: exit 127 (no such
 // command) is "", not a failure.
 async function sh(argv: string[], timeoutMs: number, missing = false, signal?: AbortSignal) {
-  const { code, stdout, stderr } = await runFile(argv, { timeoutMs, signal });
-  if (code === 0) return stdout.trim();
-  if (missing && code === 127) return "";
+  const { code, stdout, stderr } = await runFile(argv, { timeoutMs, signal })
+  if (code === 0) return stdout.trim()
+  if (missing && code === 127) return ''
   const why =
     stderr
-      .split("\n")
+      .split('\n')
       .map((l) => l.trim())
-      .findLast(Boolean) ?? (code === null ? `no answer in ${Math.round(timeoutMs / 1000)} s` : `exit ${code}`);
-  throw Object.assign(new Error(why.replace(/^ssh: /, "")), {
-    detail: [`$ ${argv.join(" ")}`, stderr.trim()].filter(Boolean).join("\n"),
-  });
+      .findLast(Boolean) ?? (code === null ? `no answer in ${Math.round(timeoutMs / 1000)} s` : `exit ${code}`)
+  throw Object.assign(new Error(why.replace(/^ssh: /, '')), {
+    detail: [`$ ${argv.join(' ')}`, stderr.trim()].filter(Boolean).join('\n'),
+  })
 }
 
-export type SshKey = { path: string; agent: boolean };
+export type SshKey = { path: string; agent: boolean }
 // An OpenSSH private key's public half, as base64 (a .pub line's second field): the file keeps it unencrypted, after
 // the magic, cipher, kdf and kdf options, and the key count. null: no such file (PEM, damaged).
 export function opensshPublic(text: string) {
-  const b = Buffer.from(text.replace(/-----[^-]+-----/g, "").replace(/\s+/g, ""), "base64"),
-    magic = "openssh-key-v1\0";
-  if (b.subarray(0, magic.length).toString("latin1") !== magic) return null;
-  let at = magic.length;
+  const b = Buffer.from(text.replace(/-----[^-]+-----/g, '').replace(/\s+/g, ''), 'base64'),
+    magic = 'openssh-key-v1\0'
+  if (b.subarray(0, magic.length).toString('latin1') !== magic) return null
+  let at = magic.length
   const str = () => {
-    if (at + 4 > b.length) return null;
+    if (at + 4 > b.length) return null
     const n = b.readUInt32BE(at),
-      v = b.subarray(at + 4, at + 4 + n);
-    at += 4 + n;
-    return v.length === n ? v : null;
-  };
-  if (!str() || !str() || !str() || at + 4 > b.length) return null;
-  at += 4; // the key count
-  return str()?.toString("base64") || null;
+      v = b.subarray(at + 4, at + 4 + n)
+    at += 4 + n
+    return v.length === n ? v : null
+  }
+  if (!str() || !str() || !str() || at + 4 > b.length) return null
+  at += 4 // the key count
+  return str()?.toString('base64') || null
 }
 // The key menu's private keys: ~/.ssh's files a PEM/OpenSSH private key header opens, as ~/.ssh/<name>. agent: its
 // public key is one `ssh-add -L` lists; read from its .pub, else the OpenSSH file itself, else (an unencrypted PEM)
@@ -282,40 +282,40 @@ export function opensshPublic(text: string) {
 // too, but ssh-add names it by the path it was loaded from (PEM has no comment): that path in a listed key's comment.
 // ponytail: a key loaded by a relative path (`ssh-add k`) has that alone and goes unmarked.
 export async function sshKeys(): Promise<SshKey[]> {
-  const dir = join(homedir(), ".ssh");
+  const dir = join(homedir(), '.ssh')
   // each listed key's base64 and its comment
-  const loaded = runFile(["ssh-add", "-L"], { timeoutMs: 5_000 }).then(
+  const loaded = runFile(['ssh-add', '-L'], { timeoutMs: 5_000 }).then(
     (r) =>
       new Set(
         r.code === 0
           ? r.stdout
-              .split("\n")
+              .split('\n')
               .flatMap((l) => {
-                const [, key, ...comment] = l.trim().split(/\s+/);
-                return [key, comment.join(" ")];
+                const [, key, ...comment] = l.trim().split(/\s+/)
+                return [key, comment.join(' ')]
               })
               .filter(Boolean)
           : [],
       ),
     () => new Set<string>(),
-  );
-  const names = await readdir(dir).catch(() => [] as string[]);
+  )
+  const names = await readdir(dir).catch(() => [] as string[])
   const keys = await Promise.all(
     names.sort().map(async (n) => {
-      const p = join(dir, n);
-      const s = await stat(p).catch(() => null);
-      const text = s?.isFile() && s.size <= 64 << 10 ? await readFile(p, "utf8").catch(() => "") : "";
-      if (!/^-----BEGIN [A-Z ]*PRIVATE KEY-----/.test(text)) return [];
+      const p = join(dir, n)
+      const s = await stat(p).catch(() => null)
+      const text = s?.isFile() && s.size <= 64 << 10 ? await readFile(p, 'utf8').catch(() => '') : ''
+      if (!/^-----BEGIN [A-Z ]*PRIVATE KEY-----/.test(text)) return []
       const pub =
-        (await readFile(`${p}.pub`, "utf8").catch(() => "")).split(/\s+/)[1] ||
-        opensshPublic(text) ||
-        (await runFile(["ssh-keygen", "-y", "-P", "", "-f", p], { timeoutMs: 5_000 }).then(
-          (r) => (r.code === 0 ? r.stdout.split(/\s+/)[1] : ""),
-          () => "",
-        ));
-      const l = await loaded;
-      return [{ path: `~/.ssh/${n}`, agent: (!!pub && l.has(pub)) || l.has(p) || l.has(`~/.ssh/${n}`) }];
+        (await readFile(`${p}.pub`, 'utf8').catch(() => '')).split(/\s+/)[1]
+        || opensshPublic(text)
+        || (await runFile(['ssh-keygen', '-y', '-P', '', '-f', p], { timeoutMs: 5_000 }).then(
+          (r) => (r.code === 0 ? r.stdout.split(/\s+/)[1] : ''),
+          () => '',
+        ))
+      const l = await loaded
+      return [{ path: `~/.ssh/${n}`, agent: (!!pub && l.has(pub)) || l.has(p) || l.has(`~/.ssh/${n}`) }]
     }),
-  );
-  return keys.flat();
+  )
+  return keys.flat()
 }

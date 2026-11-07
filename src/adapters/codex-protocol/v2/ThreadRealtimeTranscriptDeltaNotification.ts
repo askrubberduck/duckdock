@@ -7,10 +7,10 @@
  * transcript text changes.
  */
 export type ThreadRealtimeTranscriptDeltaNotification = {
-  threadId: string;
-  role: string;
+  threadId: string
+  role: string
   /**
    * Live transcript delta from the realtime event.
    */
-  delta: string;
-};
+  delta: string
+}

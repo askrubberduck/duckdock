@@ -1,128 +1,129 @@
 // Release by rule ([factory.release], factory.ts cut): on the candidate (origin's main head) in a worktree of its own,
 // each missing fact holds the release with its reason on each included ticket; all met, the recipe runs once and the
 // tag it makes goes to the tickets. Scripted agents, a fake gh, a real origin.
-import { afterEach, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { git } from "./git.ts";
-import { cleanup, fakeGh, line, temp, until } from "./hostd-harness.ts";
+import { afterEach, expect, test } from 'bun:test'
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 
-afterEach(cleanup);
+import { git } from './git.ts'
+import { cleanup, fakeGh, line, temp, until } from './hostd-harness.ts'
 
-const { prIs } = fakeGh();
+afterEach(cleanup)
+
+const { prIs } = fakeGh()
 
 // v0.1.0 on origin's main, then ENG-1 merged as a real commit on it (its landed SHA), held. release: the rule; byHand:
 // that commit tagged v0.1.1 before the merge is seen (released by hand).
 async function landed(release: object, byHand = false, before?: (src: string) => Promise<unknown>) {
-  const l = await line("commit", { release });
-  await l.c.call("project.setTrust", { project: l.p.id, mode: "trusted" }); // the line comments on tickets of a trusted project
+  const l = await line('commit', { release })
+  await l.c.call('project.setTrust', { project: l.p.id, mode: 'trusted' }) // the line comments on tickets of a trusted project
   const push = async (msg: string) => {
-    await git(l.src, ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", msg]);
-    await git(l.src, ["push", "-q", "origin", "HEAD:refs/heads/main"]);
-    return (await git(l.src, ["rev-parse", "HEAD"])).trim();
-  };
-  await git(l.src, ["tag", "v0.1.0"]);
-  await git(l.src, ["push", "-q", "origin", "v0.1.0"]);
-  await l.c.call("factory.enqueue", { project: l.p.id, key: "ENG-1" });
-  await l.reach("ENG-1", "pr");
-  const sha = await push("ENG-1's squash");
-  if (byHand) (await git(l.src, ["tag", "v0.1.1"]), await git(l.src, ["push", "-q", "origin", "v0.1.1"]));
-  await before?.(l.src); // before the merge is seen: no poll has a candidate yet
-  prIs({ state: "MERGED", mergeCommit: { oid: sha }, baseRefName: "main" });
-  await l.reach("ENG-1", "merged");
-  prIs(null);
-  const status = () => l.tk.asks.filter((x) => x.op === "comment").at(-1)?.args.text ?? "";
+    await git(l.src, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', msg])
+    await git(l.src, ['push', '-q', 'origin', 'HEAD:refs/heads/main'])
+    return (await git(l.src, ['rev-parse', 'HEAD'])).trim()
+  }
+  await git(l.src, ['tag', 'v0.1.0'])
+  await git(l.src, ['push', '-q', 'origin', 'v0.1.0'])
+  await l.c.call('factory.enqueue', { project: l.p.id, key: 'ENG-1' })
+  await l.reach('ENG-1', 'pr')
+  const sha = await push("ENG-1's squash")
+  if (byHand) (await git(l.src, ['tag', 'v0.1.1']), await git(l.src, ['push', '-q', 'origin', 'v0.1.1']))
+  await before?.(l.src) // before the merge is seen: no poll has a candidate yet
+  prIs({ state: 'MERGED', mergeCommit: { oid: sha }, baseRefName: 'main' })
+  await l.reach('ENG-1', 'merged')
+  prIs(null)
+  const status = () => l.tk.asks.filter((x) => x.op === 'comment').at(-1)?.args.text ?? ''
   const shows = (s: string) =>
-    until(() => (status().includes(`Release: ${s}`) ? status() : null), 15_000, `Release: ${s}`);
-  const head = async () => (await git(l.src, ["rev-parse", "HEAD"])).trim().slice(0, 12);
-  return { ...l, sha, push, status, shows, head };
+    until(() => (status().includes(`Release: ${s}`) ? status() : null), 15_000, `Release: ${s}`)
+  const head = async () => (await git(l.src, ['rev-parse', 'HEAD'])).trim().slice(0, 12)
+  return { ...l, sha, push, status, shows, head }
 }
 
 test("all facts met: the recipe runs once in the candidate's own worktree, and its tag goes to the ticket", async () => {
-  const marks = await temp();
-  const { shows, item, src, list } = await landed({ test: "true", recipe: `pwd >> ${marks}/ran && git tag v0.2.0` });
-  await shows("v0.2.0");
-  expect((await item("ENG-1")).state).toBe("merged");
-  await Bun.sleep(1000); // polls past it: never again on the same candidate
-  const ran = readFileSync(join(marks, "ran"), "utf8").trim().split("\n");
-  expect(ran.length).toBe(1);
-  expect(ran[0]).not.toBe(src); // its own worktree, gone after
-  expect(existsSync(ran[0]!)).toBe(false);
-  expect((await list()).log.some((x) => x.reason?.startsWith("released in v0.2.0"))).toBe(true); // by rule, or the tag scan (releaseOf) saw the tag first
-}, 30_000);
+  const marks = await temp()
+  const { shows, item, src, list } = await landed({ test: 'true', recipe: `pwd >> ${marks}/ran && git tag v0.2.0` })
+  await shows('v0.2.0')
+  expect((await item('ENG-1')).state).toBe('merged')
+  await Bun.sleep(1000) // polls past it: never again on the same candidate
+  const ran = readFileSync(join(marks, 'ran'), 'utf8').trim().split('\n')
+  expect(ran.length).toBe(1)
+  expect(ran[0]).not.toBe(src) // its own worktree, gone after
+  expect(existsSync(ran[0]!)).toBe(false)
+  expect((await list()).log.some((x) => x.reason?.startsWith('released in v0.2.0'))).toBe(true) // by rule, or the tag scan (releaseOf) saw the tag first
+}, 30_000)
 
-test("no recipe: ready on the ticket once the facts hold; a failing test (R4) and a dirtying one (R3) hold it", async () => {
-  const one = await landed({ test: "false" });
-  await one.shows(`waits for R4 (test failed on ${await one.head()}: exit 1)`);
-  await cleanup();
-  const two = await landed({ test: "touch dirt" });
-  await two.shows(`waits for R3 (the test left the candidate's tree at ${await two.head()} dirty)`);
-  await cleanup();
-  const three = await landed({ test: "true" });
-  await three.shows(`ready at ${await three.head()}`);
-}, 60_000);
+test('no recipe: ready on the ticket once the facts hold; a failing test (R4) and a dirtying one (R3) hold it', async () => {
+  const one = await landed({ test: 'false' })
+  await one.shows(`waits for R4 (test failed on ${await one.head()}: exit 1)`)
+  await cleanup()
+  const two = await landed({ test: 'touch dirt' })
+  await two.shows(`waits for R3 (the test left the candidate's tree at ${await two.head()} dirty)`)
+  await cleanup()
+  const three = await landed({ test: 'true' })
+  await three.shows(`ready at ${await three.head()}`)
+}, 60_000)
 
-test("R3: origin moves on past the candidate before its recipe: no recipe there; the new head is the candidate", async () => {
-  const marks = await temp();
-  const once = `[ -e ${marks}/pushed ] || { touch ${marks}/pushed && git -c user.name=t -c user.email=t@t commit -q --allow-empty -m later && git push -q origin HEAD:main; }`;
+test('R3: origin moves on past the candidate before its recipe: no recipe there; the new head is the candidate', async () => {
+  const marks = await temp()
+  const once = `[ -e ${marks}/pushed ] || { touch ${marks}/pushed && git -c user.name=t -c user.email=t@t commit -q --allow-empty -m later && git push -q origin HEAD:main; }`
   const { shows, sha, src } = await landed({
     test: once,
     recipe: `git rev-parse HEAD >> ${marks}/ran && git tag v0.2.0`,
-  });
-  await shows("v0.2.0");
-  const later = (await git(src, ["rev-parse", "v0.2.0"])).trim();
-  expect(later).not.toBe(sha); // the head the test pushed, not the first candidate
-  expect(readFileSync(join(marks, "ran"), "utf8").trim().split("\n")).toEqual([later]);
-}, 30_000);
+  })
+  await shows('v0.2.0')
+  const later = (await git(src, ['rev-parse', 'v0.2.0'])).trim()
+  expect(later).not.toBe(sha) // the head the test pushed, not the first candidate
+  expect(readFileSync(join(marks, 'ran'), 'utf8').trim().split('\n')).toEqual([later])
+}, 30_000)
 
 test("R3: the candidate's tree dirty before the test (a checkout hook writes into it): held, the test never runs", async () => {
   const marks = await temp(),
-    hooks = await temp();
+    hooks = await temp()
   const { shows, head } = await landed(
     { test: `touch ${marks}/tested`, recipe: `touch ${marks}/ran` },
     false,
     async (src) => {
-      mkdirSync(hooks, { recursive: true });
-      writeFileSync(join(hooks, "post-checkout"), "#!/bin/sh\ntouch dirt\n");
-      chmodSync(join(hooks, "post-checkout"), 0o755);
-      await git(src, ["config", "core.hooksPath", hooks]); // every checkout of the repo's, the candidate's worktree too
+      mkdirSync(hooks, { recursive: true })
+      writeFileSync(join(hooks, 'post-checkout'), '#!/bin/sh\ntouch dirt\n')
+      chmodSync(join(hooks, 'post-checkout'), 0o755)
+      await git(src, ['config', 'core.hooksPath', hooks]) // every checkout of the repo's, the candidate's worktree too
     },
-  );
-  await shows(`waits for R3 (the candidate's tree at ${await head()} is not clean)`);
-  expect([existsSync(join(marks, "tested")), existsSync(join(marks, "ran"))]).toEqual([false, false]);
-}, 30_000);
+  )
+  await shows(`waits for R3 (the candidate's tree at ${await head()} is not clean)`)
+  expect([existsSync(join(marks, 'tested')), existsSync(join(marks, 'ran'))]).toEqual([false, false])
+}, 30_000)
 
 test("signoff: waits for the human's sign-off on the candidate (R5), a wrong sha signs nothing", async () => {
-  const { c, p, shows, head, list, item } = await landed({ test: "true", recipe: "git tag v0.2.0", signoff: true });
-  const at = await head();
-  await shows(`waits for R5 (the human's sign-off on ${at})`);
-  expect((await list()).signoff?.[p.id]?.slice(0, 12)).toBe(at); // the clients' Sign off, on the candidate
-  expect((await item("ENG-1")).releaseWait).toBe(`waits for R5 (the human's sign-off on ${at})`);
-  await c.call("factory.release_signoff", { project: p.id, sha: "0000000" });
-  await Bun.sleep(600);
-  await shows(`waits for R5 (the human's sign-off on ${at})`);
-  await expect(c.call("factory.release_signoff", { project: p.id, sha: "x" })).rejects.toThrow(
-    "sha must be 7 to 40 hex digits",
-  );
-  await c.call("factory.release_signoff", { project: p.id, sha: at });
-  expect((await list()).signoff?.[p.id]).toBeUndefined();
-  await shows("v0.2.0");
-}, 30_000);
+  const { c, p, shows, head, list, item } = await landed({ test: 'true', recipe: 'git tag v0.2.0', signoff: true })
+  const at = await head()
+  await shows(`waits for R5 (the human's sign-off on ${at})`)
+  expect((await list()).signoff?.[p.id]?.slice(0, 12)).toBe(at) // the clients' Sign off, on the candidate
+  expect((await item('ENG-1')).releaseWait).toBe(`waits for R5 (the human's sign-off on ${at})`)
+  await c.call('factory.release_signoff', { project: p.id, sha: '0000000' })
+  await Bun.sleep(600)
+  await shows(`waits for R5 (the human's sign-off on ${at})`)
+  await expect(c.call('factory.release_signoff', { project: p.id, sha: 'x' })).rejects.toThrow(
+    'sha must be 7 to 40 hex digits',
+  )
+  await c.call('factory.release_signoff', { project: p.id, sha: at })
+  expect((await list()).signoff?.[p.id]).toBeUndefined()
+  await shows('v0.2.0')
+}, 30_000)
 
-test("a revert in the held window escapes the item and blocks the release (R2) till it is settled", async () => {
-  const { c, p, shows, push, sha, reach, item } = await landed({ test: "true", recipe: "git tag v0.2.0" });
-  await push(`Revert "x"\n\nThis reverts commit ${sha}.`);
-  await reach("ENG-1", "escaped");
-  await shows("waits for R2 (ENG-1 escaped: settle it)");
-  expect((await item("ENG-1")).unsettled).toBe(true); // the clients' Settle
-  expect((await c.call("factory.settle", { project: p.id, key: "ENG-1" })).unsettled).toBeUndefined();
-  await shows("v0.2.0");
-}, 30_000);
+test('a revert in the held window escapes the item and blocks the release (R2) till it is settled', async () => {
+  const { c, p, shows, push, sha, reach, item } = await landed({ test: 'true', recipe: 'git tag v0.2.0' })
+  await push(`Revert "x"\n\nThis reverts commit ${sha}.`)
+  await reach('ENG-1', 'escaped')
+  await shows('waits for R2 (ENG-1 escaped: settle it)')
+  expect((await item('ENG-1')).unsettled).toBe(true) // the clients' Settle
+  expect((await c.call('factory.settle', { project: p.id, key: 'ENG-1' })).unsettled).toBeUndefined()
+  await shows('v0.2.0')
+}, 30_000)
 
-test("nothing of the line merged since the last tag (R1): no release", async () => {
-  const marks = await temp();
-  const { push } = await landed({ test: "true", recipe: `touch ${marks}/ran` }, true);
-  await push("a commit of the human's");
-  await Bun.sleep(1500); // several polls
-  expect(existsSync(join(marks, "ran"))).toBe(false);
-}, 30_000);
+test('nothing of the line merged since the last tag (R1): no release', async () => {
+  const marks = await temp()
+  const { push } = await landed({ test: 'true', recipe: `touch ${marks}/ran` }, true)
+  await push("a commit of the human's")
+  await Bun.sleep(1500) // several polls
+  expect(existsSync(join(marks, 'ran'))).toBe(false)
+}, 30_000)

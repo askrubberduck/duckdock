@@ -9,5 +9,5 @@ export type FsUnwatchParams = {
   /**
    * Watch identifier previously provided to `fs/watch`.
    */
-  watchId: string;
-};
+  watchId: string
+}

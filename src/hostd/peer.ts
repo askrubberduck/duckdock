@@ -1,53 +1,53 @@
 // Whether a hostd.sock client is a process this hostd started (an agent, its shell, a script), by the peer's pid
 // and its parents. ponytail: a same-user process that detaches (setsid + double fork, launchd, cron, ssh localhost)
 // is no longer under us and passes; only a separate user or an OS sandbox for agents closes that.
-import { dlopen, FFIType, ptr } from "bun:ffi";
-import { readFileSync } from "node:fs";
+import { dlopen, FFIType, ptr } from 'bun:ffi'
+import { readFileSync } from 'node:fs'
 
-const linux = process.platform === "linux";
+const linux = process.platform === 'linux'
 const libc = (() => {
   try {
-    return dlopen(linux ? "libc.so.6" : "libc.dylib", {
+    return dlopen(linux ? 'libc.so.6' : 'libc.dylib', {
       getsockopt: { args: [FFIType.i32, FFIType.i32, FFIType.i32, FFIType.ptr, FFIType.ptr], returns: FFIType.i32 },
-    }).symbols;
+    }).symbols
   } catch {
-    console.warn("duckdock hostd: no libc to ask a client's pid; every client gets only an agent's methods");
-    return null;
+    console.warn("duckdock hostd: no libc to ask a client's pid; every client gets only an agent's methods")
+    return null
   }
-})();
+})()
 
 // SO_PEERCRED (struct ucred, pid first) on Linux, LOCAL_PEERPID on macOS.
 function peerPid(fd: number) {
   const buf = new Int32Array(3),
-    len = new Uint32Array([linux ? 12 : 4]);
-  return libc!.getsockopt(fd, linux ? 1 : 0, linux ? 17 : 2, ptr(buf), ptr(len)) === 0 && buf[0]! > 0 ? buf[0]! : null;
+    len = new Uint32Array([linux ? 12 : 4])
+  return libc!.getsockopt(fd, linux ? 1 : 0, linux ? 17 : 2, ptr(buf), ptr(len)) === 0 && buf[0]! > 0 ? buf[0]! : null
 }
 
 function parents(): (pid: number) => number {
-  if (linux) return (pid) => Number(readFileSync(`/proc/${pid}/stat`, "utf8").split(") ").at(-1)!.split(" ")[1]);
-  const map = new Map<number, number>();
-  for (const l of Bun.spawnSync(["ps", "-A", "-o", "pid=,ppid="]).stdout.toString().split("\n")) {
-    const [a, b] = l.trim().split(/\s+/).map(Number);
-    if (a) map.set(a, b!);
+  if (linux) return (pid) => Number(readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ').at(-1)!.split(' ')[1])
+  const map = new Map<number, number>()
+  for (const l of Bun.spawnSync(['ps', '-A', '-o', 'pid=,ppid=']).stdout.toString().split('\n')) {
+    const [a, b] = l.trim().split(/\s+/).map(Number)
+    if (a) map.set(a, b!)
   }
   return (pid) => {
-    const up = map.get(pid);
-    if (up === undefined) throw new Error(`no process ${pid}`); // gone before ps ran: unknown, not trusted
-    return up;
-  };
+    const up = map.get(pid)
+    if (up === undefined) throw new Error(`no process ${pid}`) // gone before ps ran: unknown, not trusted
+    return up
+  }
 }
 
 // Unknown (no libc to ask, the peer or a parent gone mid-walk) counts as ours: refused rather than trusted.
 export function startedByUs(fd: number): boolean {
-  if (!libc) return true;
-  const pid = peerPid(fd);
-  if (pid === null) return true;
-  if (pid === process.pid) return false; // in-process: tests
+  if (!libc) return true
+  const pid = peerPid(fd)
+  if (pid === null) return true
+  if (pid === process.pid) return false // in-process: tests
   try {
-    const up = parents();
-    for (let p = up(pid), n = 0; p > 0; p = up(p)) if (p === process.pid || ++n > 4096) return true; // a chain that long: refused
-    return false;
+    const up = parents()
+    for (let p = up(pid), n = 0; p > 0; p = up(p)) if (p === process.pid || ++n > 4096) return true // a chain that long: refused
+    return false
   } catch {
-    return true;
+    return true
   }
 }

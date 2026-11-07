@@ -1,5 +1,7 @@
-import { expect, test } from "bun:test";
-import type { FactoryItem, FactoryState } from "../protocol.ts";
+import { expect, test } from 'bun:test'
+
+import type { FactoryItem, FactoryState } from '../protocol.ts'
+import { item as pageItem, log, view } from './lane-fixture.ts'
 import {
   acceptable,
   blockersOf,
@@ -15,15 +17,14 @@ import {
   railOf,
   runsOf,
   standing,
-} from "./lane.ts";
-import { item as pageItem, log, view } from "./lane-fixture.ts";
+} from './lane.ts'
 
-const now = 1_000_000_000;
+const now = 1_000_000_000
 const item = (key: string, state: FactoryState, o: Partial<FactoryItem> = {}): FactoryItem => ({
-  project: "p",
+  project: 'p',
   key,
   state,
-  kind: "code",
+  kind: 'code',
   result: null,
   writes: null,
   prompt: `${key}: do ${key}`,
@@ -41,13 +42,13 @@ const item = (key: string, state: FactoryState, o: Partial<FactoryItem> = {}): F
   dispute: null,
   waitUntil: null,
   heldUntil: null,
-  source: "human",
+  source: 'human',
   spawnedFrom: null,
   parent: null,
   url: null,
   blockedBy: [],
   blocked: false,
-  acceptor: "human",
+  acceptor: 'human',
   acceptedBy: null,
   report: false,
   maxUsd: null,
@@ -55,219 +56,219 @@ const item = (key: string, state: FactoryState, o: Partial<FactoryItem> = {}): F
   createdAt: now,
   updatedAt: now - 5 * 60_000,
   ...o,
-});
+})
 
 test("a host's Factory counts: Needs you (lost admission, lesson, pending decision, waiting item) and the Gate", () => {
   const r = {
-    items: [item("N1", "waiting-human"), item("Q1", "queued"), item("G1", "proposed"), item("G2", "deferred")],
+    items: [item('N1', 'waiting-human'), item('Q1', 'queued'), item('G1', 'proposed'), item('G2', 'deferred')],
     lessons: [{ id: 1 }],
     decisions: [{ pending: true }, { pending: false }],
     admission: { p: { lost: true }, q: { lost: false } },
-  } as never;
-  expect(factoryCounts(r)).toEqual({ needs: 4, gate: 2 });
-});
+  } as never
+  expect(factoryCounts(r)).toEqual({ needs: 4, gate: 2 })
+})
 
 test("the queue's order: needs you, running, queued, blocked, held, done; dropped off it; as put on within a lane", () => {
   const items = [
-    item("D1", "kept"),
-    item("H1", "merged", { heldUntil: now + 86_400_000 }),
-    item("B1", "queued", { blocked: true, blockedBy: ["X-1"] }),
-    item("Q2", "queued", { createdAt: now + 1 }),
-    item("Q1", "queued"),
-    item("R1", "inspecting"),
-    item("N1", "waiting-human", { reason: "no commits" }),
-    item("DR", "dropped"),
-    item("N2", "working", { asking: { to: "human", question: "?", ts: now } }),
-    item("P1", "pr"),
-    item("G1", "proposed"),
-    item("A1", "accepted"),
-  ];
+    item('D1', 'kept'),
+    item('H1', 'merged', { heldUntil: now + 86_400_000 }),
+    item('B1', 'queued', { blocked: true, blockedBy: ['X-1'] }),
+    item('Q2', 'queued', { createdAt: now + 1 }),
+    item('Q1', 'queued'),
+    item('R1', 'inspecting'),
+    item('N1', 'waiting-human', { reason: 'no commits' }),
+    item('DR', 'dropped'),
+    item('N2', 'working', { asking: { to: 'human', question: '?', ts: now } }),
+    item('P1', 'pr'),
+    item('G1', 'proposed'),
+    item('A1', 'accepted'),
+  ]
   expect(laneOrder(items).map((i) => `${i.key}:${laneOf(i)}`)).toEqual([
-    "N1:needs",
-    "N2:needs",
-    "R1:running",
-    "Q1:queued",
-    "G1:queued",
-    "Q2:queued",
-    "B1:blocked",
-    "H1:held",
-    "P1:held",
-    "D1:done",
-    "A1:done",
-  ]);
-});
+    'N1:needs',
+    'N2:needs',
+    'R1:running',
+    'Q1:queued',
+    'G1:queued',
+    'Q2:queued',
+    'B1:blocked',
+    'H1:held',
+    'P1:held',
+    'D1:done',
+    'A1:done',
+  ])
+})
 
 test("where it stands, one sentence per state; the human's in accent, a blocked one red naming its open blockers", () => {
-  const blocker = item("B-1", "merged"),
-    open = item("B-2", "working");
-  const items = [blocker, open, item("Q1", "queued"), item("Q2", "queued", { createdAt: now + 1 })];
-  const s = (i: FactoryItem) => standing(i, items.includes(i) ? items : [...items, i], { heldDays: 7 }, now);
-  expect(s(item("W", "waiting-human", { reason: "no commits after 2 retries" }))).toEqual({
-    text: "needs you: no commits after 2 retries",
-    tone: "need",
-  });
-  expect(s(item("A", "working", { asking: { to: "human", question: "?", ts: now - 120_000 } }))).toEqual({
-    text: "needs you: asks you · 2m",
-    tone: "need",
-  });
-  expect(s(item("D", "delivered", { kind: "research" }))).toEqual({
-    text: "needs you: Document delivered: read it, then accept or reject",
-    tone: "need",
-  });
+  const blocker = item('B-1', 'merged'),
+    open = item('B-2', 'working')
+  const items = [blocker, open, item('Q1', 'queued'), item('Q2', 'queued', { createdAt: now + 1 })]
+  const s = (i: FactoryItem) => standing(i, items.includes(i) ? items : [...items, i], { heldDays: 7 }, now)
+  expect(s(item('W', 'waiting-human', { reason: 'no commits after 2 retries' }))).toEqual({
+    text: 'needs you: no commits after 2 retries',
+    tone: 'need',
+  })
+  expect(s(item('A', 'working', { asking: { to: 'human', question: '?', ts: now - 120_000 } }))).toEqual({
+    text: 'needs you: asks you · 2m',
+    tone: 'need',
+  })
+  expect(s(item('D', 'delivered', { kind: 'research' }))).toEqual({
+    text: 'needs you: Document delivered: read it, then accept or reject',
+    tone: 'need',
+  })
   // its cleared blocker (merged) is not named; one off the line is (the tracker's to say)
-  expect(s(item("BL", "queued", { blocked: true, blockedBy: ["B-1", "B-2", "OFF-9"] }))).toEqual({
-    text: "⛔ waits on B-2 · OFF-9",
-    tone: "blocked",
-  });
-  expect(s(item("R", "working", { turns: 12 })).text).toBe("building · turn 12 · 5m");
-  expect(s(item("C", "claimed")).text).toBe("check running · 5m");
-  expect(s(item("I", "inspecting")).text).toBe("inspector reading · 5m");
-  expect(s(items[3]!)).toEqual({ text: "queued · position 2", tone: "" });
-  expect(s(item("G", "proposed", { reason: "no auto rule matches" })).text).toBe("at the gate · no auto rule matches");
-  expect(s(item("P", "pr")).text).toBe("PR open, waits for its merge");
-  expect(s(item("RD", "delivered", { kind: "plan", acceptor: "role:architect" })).text).toBe("architect accepts");
-  expect(s(item("M", "merged", { heldUntil: now + 2 * 86_400_000 })).text).toBe("held · 2d left of 7d");
-  expect(s(item("K", "kept")).text).toBe("held ✓");
-  expect(s(item("AC", "accepted", { acceptedBy: "role:architect" })).text).toBe("accepted by architect");
-  expect(s(item("E", "escaped", { reason: "reverted in abc123" })).text).toBe("escaped: reverted in abc123");
-  expect(s(item("X", "closed")).text).toBe("PR closed");
+  expect(s(item('BL', 'queued', { blocked: true, blockedBy: ['B-1', 'B-2', 'OFF-9'] }))).toEqual({
+    text: '⛔ waits on B-2 · OFF-9',
+    tone: 'blocked',
+  })
+  expect(s(item('R', 'working', { turns: 12 })).text).toBe('building · turn 12 · 5m')
+  expect(s(item('C', 'claimed')).text).toBe('check running · 5m')
+  expect(s(item('I', 'inspecting')).text).toBe('inspector reading · 5m')
+  expect(s(items[3]!)).toEqual({ text: 'queued · position 2', tone: '' })
+  expect(s(item('G', 'proposed', { reason: 'no auto rule matches' })).text).toBe('at the gate · no auto rule matches')
+  expect(s(item('P', 'pr')).text).toBe('PR open, waits for its merge')
+  expect(s(item('RD', 'delivered', { kind: 'plan', acceptor: 'role:architect' })).text).toBe('architect accepts')
+  expect(s(item('M', 'merged', { heldUntil: now + 2 * 86_400_000 })).text).toBe('held · 2d left of 7d')
+  expect(s(item('K', 'kept')).text).toBe('held ✓')
+  expect(s(item('AC', 'accepted', { acceptedBy: 'role:architect' })).text).toBe('accepted by architect')
+  expect(s(item('E', 'escaped', { reason: 'reverted in abc123' })).text).toBe('escaped: reverted in abc123')
+  expect(s(item('X', 'closed')).text).toBe('PR closed')
   // [factory.merge], [factory.release]: the waits as the ticket's status says them, the human's accept on its sha
   expect(
-    s(item("PM", "pr", { sha: "abcdef0123456789", mergeWait: "waits for M3 (CI: 1 pending on abcdef012345)" })).text,
-  ).toBe("PR open, waits for its merge · merge waits for M3 (CI: 1 pending on abcdef012345)");
-  expect(s(item("PS", "pr", { sha: "abcdef0123456789", signed: "abcdef0123456789" })).text).toBe(
-    "PR open, waits for its merge · accepted at abcdef012345",
-  );
-  expect(s(item("MR", "merged", { releaseWait: "waits for R5 (the human's sign-off on abcdef012345)" })).text).toBe(
+    s(item('PM', 'pr', { sha: 'abcdef0123456789', mergeWait: 'waits for M3 (CI: 1 pending on abcdef012345)' })).text,
+  ).toBe('PR open, waits for its merge · merge waits for M3 (CI: 1 pending on abcdef012345)')
+  expect(s(item('PS', 'pr', { sha: 'abcdef0123456789', signed: 'abcdef0123456789' })).text).toBe(
+    'PR open, waits for its merge · accepted at abcdef012345',
+  )
+  expect(s(item('MR', 'merged', { releaseWait: "waits for R5 (the human's sign-off on abcdef012345)" })).text).toBe(
     "merged · release waits for R5 (the human's sign-off on abcdef012345)",
-  );
-});
+  )
+})
 
 test("the human's accept on a pr item's sha: only under [factory.merge], till it has it", () => {
-  const pr = item("P", "pr", { sha: "abc1234" });
+  const pr = item('P', 'pr', { sha: 'abc1234' })
   expect([
     acceptable(pr, {}),
     acceptable(pr, { merge: {} }),
-    acceptable({ ...pr, signed: "abc1234" }, { merge: {} }),
+    acceptable({ ...pr, signed: 'abc1234' }, { merge: {} }),
     acceptable({ ...pr, sha: null }, { merge: {} }),
-  ]).toEqual([false, true, false, false]);
-});
+  ]).toEqual([false, true, false, false])
+})
 
-test("the stage pips: done up to its station, current there, failed in red, held while its window is open", () => {
+test('the stage pips: done up to its station, current there, failed in red, held while its window is open', () => {
   const p = (i: FactoryItem) =>
     pipsOf(i)
-      .map((x) => x || "-")
-      .join("");
-  expect(p(item("a", "proposed"))).toBe("c-------");
-  expect(p(item("a", "queued"))).toBe("d-------");
-  expect(p(item("a", "queued", { blocked: true }))).toBe("--------");
-  expect(p(item("a", "working"))).toBe("dc------");
-  const failed = { run: 1, round: 1, sha: "x", pass: false, notes: "", ts: 0, criteria: [] };
-  expect(p(item("a", "working", { verdict: failed }))).toBe("dc-x----"); // built again after a failed inspection
-  expect(p(item("a", "inspecting", { verdict: failed }))).toBe("dddc----"); // the next round under way
-  expect(p(item("a", "claimed"))).toBe("ddc-----");
-  expect(p(item("a", "pr"))).toBe("dddddc--");
-  expect(p(item("a", "closed"))).toBe("dddddx--");
-  expect(p(item("a", "merged"))).toBe("dddddddh");
-  expect(p(item("a", "kept"))).toBe("dddddddd");
-  expect(p(item("a", "escaped"))).toBe("dddddddx");
-  expect(pipText(item("a", "pr"))).toBe("●●●●●◉○○");
-});
+      .map((x) => x || '-')
+      .join('')
+  expect(p(item('a', 'proposed'))).toBe('c-------')
+  expect(p(item('a', 'queued'))).toBe('d-------')
+  expect(p(item('a', 'queued', { blocked: true }))).toBe('--------')
+  expect(p(item('a', 'working'))).toBe('dc------')
+  const failed = { run: 1, round: 1, sha: 'x', pass: false, notes: '', ts: 0, criteria: [] }
+  expect(p(item('a', 'working', { verdict: failed }))).toBe('dc-x----') // built again after a failed inspection
+  expect(p(item('a', 'inspecting', { verdict: failed }))).toBe('dddc----') // the next round under way
+  expect(p(item('a', 'claimed'))).toBe('ddc-----')
+  expect(p(item('a', 'pr'))).toBe('dddddc--')
+  expect(p(item('a', 'closed'))).toBe('dddddx--')
+  expect(p(item('a', 'merged'))).toBe('dddddddh')
+  expect(p(item('a', 'kept'))).toBe('dddddddd')
+  expect(p(item('a', 'escaped'))).toBe('dddddddx')
+  expect(pipText(item('a', 'pr'))).toBe('●●●●●◉○○')
+})
 
 // The ticket page's model.
 
-const card = { key: "DD-29", workspaces: [], prs: [] };
+const card = { key: 'DD-29', workspaces: [], prs: [] }
 
-test("blockers: the open one open, the done one not; started, an open one holds the merge", () => {
-  const b = blockersOf(view, pageItem());
+test('blockers: the open one open, the done one not; started, an open one holds the merge', () => {
+  const b = blockersOf(view, pageItem())
   expect(b.list.map((x) => [x.key, x.open, x.ticket?.state])).toEqual([
-    ["DD-27", true, "In Progress"],
-    ["DD-28", false, "Done"],
-  ]);
-  expect(b.holds).toBe("merge");
-  expect(blockersOf(view, pageItem({ state: "queued", blocked: true })).holds).toBe("start");
-  expect(blockersOf({ blockedBy: [view.blockedBy![1]!] }).holds).toBeUndefined();
-});
+    ['DD-27', true, 'In Progress'],
+    ['DD-28', false, 'Done'],
+  ])
+  expect(b.holds).toBe('merge')
+  expect(blockersOf(view, pageItem({ state: 'queued', blocked: true })).holds).toBe('start')
+  expect(blockersOf({ blockedBy: [view.blockedBy![1]!] }).holds).toBeUndefined()
+})
 
 test("criteria: the ticket's with the latest verdict (✓, ✗ with its evidence, ○ not judged), then the line's own", () => {
   expect(
-    critsOf(view.body, pageItem().verdict).map((c) => [c.text, c.mark, c.mark === "fail" ? c.evidence : undefined]),
+    critsOf(view.body, pageItem().verdict).map((c) => [c.text, c.mark, c.mark === 'fail' ? c.evidence : undefined]),
   ).toEqual([
-    ["Two consecutive full runs green", "pass", undefined],
-    ["No timeout raised above 5 s", "pass", undefined],
-    ["A regression test reproduces the leak", "fail", "no test fails on the old code"],
-    ["CI green on the inspected sha", "none", undefined],
-    ["tests and checks are not weakened (no stubs, skips, return true)", "pass", undefined],
-  ]);
-  expect(critsOf(view.body).every((c) => c.mark === "none")).toBe(true);
-});
+    ['Two consecutive full runs green', 'pass', undefined],
+    ['No timeout raised above 5 s', 'pass', undefined],
+    ['A regression test reproduces the leak', 'fail', 'no test fails on the old code'],
+    ['CI green on the inspected sha', 'none', undefined],
+    ['tests and checks are not weakened (no stubs, skips, return true)', 'pass', undefined],
+  ])
+  expect(critsOf(view.body).every((c) => c.mark === 'none')).toBe(true)
+})
 
 test("the description's checklist leaves its criteria out", () => {
   expect(checklistOf(view.body)).toEqual([
-    { text: "tui-palette esc hint", done: true },
-    { text: "new-chat form click", done: true },
-    { text: "factory inspect", done: false },
-  ]);
-});
+    { text: 'tui-palette esc hint', done: true },
+    { text: 'new-chat form click', done: true },
+    { text: 'factory inspect', done: false },
+  ])
+})
 
-test("a ticket off the line: its pips by its category", () => {
-  expect(pagePips(undefined, view.children![1]).every((p) => p === "d")).toBe(true);
-  expect(pagePips(undefined, view.children![0]).join(",")).toBe("d,c,,,,,,");
-  expect(pagePips(pageItem()).join(",")).toBe("d,c,,x,,,,"); // on the line: the item's
-});
+test('a ticket off the line: its pips by its category', () => {
+  expect(pagePips(undefined, view.children![1]).every((p) => p === 'd')).toBe(true)
+  expect(pagePips(undefined, view.children![0]).join(',')).toBe('d,c,,,,,,')
+  expect(pagePips(pageItem()).join(',')).toBe('d,c,,x,,,,') // on the line: the item's
+})
 
-test("the rail in time order: in, the earlier run folded, the current run open, its check and failed inspection, then what is ahead dashed", () => {
-  const r = railOf(card, pageItem(), log);
-  expect(r.map((s) => `${s.kind}${s.run ?? ""}:${s.mark}`)).toEqual([
-    "in1:d",
-    "run1:x",
-    "run2:c",
-    "check2:d",
-    "inspect2:x",
-    "check:f",
-    "inspect:f",
-    "review:f",
-    "pr:f",
-    "merge:f",
-    "release:f",
-  ]);
-  expect(r[1]!.folded!.map((s) => `${s.kind}:${s.mark}`)).toEqual(["check:d", "inspect:x"]);
-  expect(r[4]!.verdict?.round).toBe(1);
+test('the rail in time order: in, the earlier run folded, the current run open, its check and failed inspection, then what is ahead dashed', () => {
+  const r = railOf(card, pageItem(), log)
+  expect(r.map((s) => `${s.kind}${s.run ?? ''}:${s.mark}`)).toEqual([
+    'in1:d',
+    'run1:x',
+    'run2:c',
+    'check2:d',
+    'inspect2:x',
+    'check:f',
+    'inspect:f',
+    'review:f',
+    'pr:f',
+    'merge:f',
+    'release:f',
+  ])
+  expect(r[1]!.folded!.map((s) => `${s.kind}:${s.mark}`)).toEqual(['check:d', 'inspect:x'])
+  expect(r[4]!.verdict?.round).toBe(1)
   expect(r.filter((s) => s.ts).map((s) => s.ts)).toEqual(
     r
       .filter((s) => s.ts)
       .map((s) => s.ts)
       .sort((a, b) => a! - b!),
-  );
-  expect(runsOf(pageItem(), log)).toBe(2);
+  )
+  expect(runsOf(pageItem(), log)).toBe(2)
   // its PR in review: the PR and its review on the rail, merge and release ahead
   const pr = {
     number: 7,
-    title: "x",
-    url: "https://github.com/me/x/pull/7",
-    author: "me",
-    head: "dd-29",
-    base: "main",
-    state: "open" as const,
+    title: 'x',
+    url: 'https://github.com/me/x/pull/7',
+    author: 'me',
+    head: 'dd-29',
+    base: 'main',
+    state: 'open' as const,
     draft: false,
     crossRepo: false,
-    review: "changes" as const,
-    checks: "pass" as const,
-    mergeable: "clean" as const,
-    updatedAt: "",
-  } as never;
-  const r2 = railOf({ ...card, prs: [pr] }, pageItem({ state: "pr", asking: null }), [
+    review: 'changes' as const,
+    checks: 'pass' as const,
+    mergeable: 'clean' as const,
+    updatedAt: '',
+  } as never
+  const r2 = railOf({ ...card, prs: [pr] }, pageItem({ state: 'pr', asking: null }), [
     ...log,
     {
       ...log[0]!,
       run: 2,
       ts: log.at(-1)!.ts + 1,
-      from: "inspecting",
-      to: "pr",
-      reason: "https://github.com/me/x/pull/7",
+      from: 'inspecting',
+      to: 'pr',
+      reason: 'https://github.com/me/x/pull/7',
     },
-  ]);
-  expect(r2.slice(-4).map((s) => `${s.kind}:${s.mark}`)).toEqual(["pr:c", "review:x", "merge:f", "release:f"]);
+  ])
+  expect(r2.slice(-4).map((s) => `${s.kind}:${s.mark}`)).toEqual(['pr:c', 'review:x', 'merge:f', 'release:f'])
   // its rounds read (factory.reviews): a review station each, in time order, in place of the PR's review state
   const prLog = [
     ...log,
@@ -275,44 +276,44 @@ test("the rail in time order: in, the earlier run folded, the current run open, 
       ...log[0]!,
       run: 2,
       ts: log.at(-1)!.ts + 1,
-      from: "inspecting" as const,
-      to: "pr" as const,
-      reason: "https://github.com/me/x/pull/7",
+      from: 'inspecting' as const,
+      to: 'pr' as const,
+      reason: 'https://github.com/me/x/pull/7',
     },
-  ];
-  const round = (n: number, verdict: "changes" | "approve") => ({
+  ]
+  const round = (n: number, verdict: 'changes' | 'approve') => ({
     round: n,
-    reviewer: "bob",
+    reviewer: 'bob',
     sha: `${n}`.repeat(40),
     verdict,
     ts: log.at(-1)!.ts + 10 * n,
     changed: null,
     url: `https://github.com/me/x/pull/7#pullrequestreview-${n}`,
     findings: [
-      { path: "src/a.ts", line: n, text: "why?", status: n === 1 ? ("fixed" as const) : ("open" as const), url: null },
+      { path: 'src/a.ts', line: n, text: 'why?', status: n === 1 ? ('fixed' as const) : ('open' as const), url: null },
     ],
-  });
-  const r3 = railOf({ ...card, prs: [pr] }, pageItem({ state: "pr", asking: null }), prLog, [
-    round(1, "changes"),
-    round(2, "approve"),
-  ]);
-  expect(r3.slice(-5).map((s) => `${s.kind}:${s.mark}:${s.review?.round ?? ""}`)).toEqual([
-    "pr:c:",
-    "review:x:1",
-    "review:d:2",
-    "merge:f:",
-    "release:f:",
-  ]);
+  })
+  const r3 = railOf({ ...card, prs: [pr] }, pageItem({ state: 'pr', asking: null }), prLog, [
+    round(1, 'changes'),
+    round(2, 'approve'),
+  ])
+  expect(r3.slice(-5).map((s) => `${s.kind}:${s.mark}:${s.review?.round ?? ''}`)).toEqual([
+    'pr:c:',
+    'review:x:1',
+    'review:d:2',
+    'merge:f:',
+    'release:f:',
+  ])
   // released: the release station with its version, none ahead
-  const r4 = railOf(card, pageItem({ state: "merged", asking: null, release: "v1.2.3" }), [
+  const r4 = railOf(card, pageItem({ state: 'merged', asking: null, release: 'v1.2.3' }), [
     ...prLog,
-    { ...log[0]!, run: 2, ts: log.at(-1)!.ts + 50, from: "pr", to: "merged", reason: "a".repeat(40) },
-  ]);
-  expect(r4.filter((s) => s.kind === "release").map((s) => `${s.mark}:${s.reason}`)).toEqual(["d:v1.2.3"]);
-});
+    { ...log[0]!, run: 2, ts: log.at(-1)!.ts + 50, from: 'pr', to: 'merged', reason: 'a'.repeat(40) },
+  ])
+  expect(r4.filter((s) => s.kind === 'release').map((s) => `${s.mark}:${s.reason}`)).toEqual(['d:v1.2.3'])
+})
 
-test("needs you: one per item, gone once answered", () => {
-  expect(needOf(pageItem())).toBe("asking");
-  expect(needOf(pageItem({ asking: null }))).toBeUndefined();
-  expect(needOf(pageItem({ asking: null, state: "waiting-human" }))).toBe("waiting");
-});
+test('needs you: one per item, gone once answered', () => {
+  expect(needOf(pageItem())).toBe('asking')
+  expect(needOf(pageItem({ asking: null }))).toBeUndefined()
+  expect(needOf(pageItem({ asking: null, state: 'waiting-human' }))).toBe('waiting')
+})

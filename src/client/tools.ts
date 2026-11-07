@@ -1,3 +1,5 @@
+import { applyPatch, content, hunk, lineOf as hunkLine, unified } from '../diff.ts'
+import { t, tn } from '../i18n/index.ts'
 // Claude Code's tool rows: an MCP tool's display name, and a file change's lines; what an approval would do.
 import {
   TICKET_EDIT,
@@ -8,196 +10,194 @@ import {
   type Session,
   type SessionEvent,
   type TicketBefore,
-} from "../protocol.ts";
-import { applyPatch, content, hunk, lineOf as hunkLine, unified } from "../diff.ts";
-import { t, tn } from "../i18n/index.ts";
-import { summary } from "./store.ts";
-import type { Client } from "./types.ts";
+} from '../protocol.ts'
+import { summary } from './store.ts'
+import type { Client } from './types.ts'
 
 // mcp__server__tool → "server - tool (MCP)".
 export const toolLabel = (name: string) => {
-  const m = /^mcp__(.+?)__(.+)$/.exec(name);
-  return m ? `${m[1]} - ${m[2]} (MCP)` : name;
-};
+  const m = /^mcp__(.+?)__(.+)$/.exec(name)
+  return m ? `${m[1]} - ${m[2]} (MCP)` : name
+}
 
 // The approval question of duckdock's own dispatcher tools (mcp.ts), in app and TUI alike.
 // Each agent names them its own way: claude mcp__duckdock__x, codex duckdock.x, opencode duckdock_x.
-export const DUCKDOCK_ASK: Record<string, "ap.sessionStart" | "ap.factoryEnqueue" | "ap.ticketEdit"> =
+export const DUCKDOCK_ASK: Record<string, 'ap.sessionStart' | 'ap.factoryEnqueue' | 'ap.ticketEdit'> =
   Object.fromEntries(
     (
       [
-        ["session_start", "ap.sessionStart"],
-        ["factory_enqueue", "ap.factoryEnqueue"],
-        ["ticket_edit", "ap.ticketEdit"],
+        ['session_start', 'ap.sessionStart'],
+        ['factory_enqueue', 'ap.factoryEnqueue'],
+        ['ticket_edit', 'ap.ticketEdit'],
       ] as const
     ).flatMap(([n, k]) => [`mcp__duckdock__${n}`, `duckdock.${n}`, `duckdock_${n}`].map((x) => [x, k])),
-  );
+  )
 // An approval's question, its head in every place it shows (DD-55): the app's card and strip, the TUI's transcript block.
-const QUESTION: Record<string, "ap.bash" | "ap.edit" | "ap.web" | "ap.plan" | (typeof DUCKDOCK_ASK)[string]> = {
+const QUESTION: Record<string, 'ap.bash' | 'ap.edit' | 'ap.web' | 'ap.plan' | (typeof DUCKDOCK_ASK)[string]> = {
   ...DUCKDOCK_ASK,
-  ExitPlanMode: "ap.plan",
-  Bash: "ap.bash",
-  Write: "ap.edit",
-  Edit: "ap.edit",
-  MultiEdit: "ap.edit",
-  NotebookEdit: "ap.edit",
-  WebFetch: "ap.web",
-  WebSearch: "ap.web",
-};
-export const approvalQuestion = (tool: string) => (QUESTION[tool] ? t(QUESTION[tool]) : t("ap.tool", { tool }));
+  ExitPlanMode: 'ap.plan',
+  Bash: 'ap.bash',
+  Write: 'ap.edit',
+  Edit: 'ap.edit',
+  MultiEdit: 'ap.edit',
+  NotebookEdit: 'ap.edit',
+  WebFetch: 'ap.web',
+  WebSearch: 'ap.web',
+}
+export const approvalQuestion = (tool: string) => (QUESTION[tool] ? t(QUESTION[tool]) : t('ap.tool', { tool }))
 
 // An MCP call's arguments as Claude Code shows them: key: value, ….
 export const toolArg = (name: string, input: unknown) =>
-  name.startsWith("mcp__") && input && typeof input === "object"
+  name.startsWith('mcp__') && input && typeof input === 'object'
     ? Object.entries(input)
         .map(([k, v]) => `${k}: ${JSON.stringify(v)}`)
-        .join(", ")
-        .replace(/^(.{60}).+/s, "$1…")
-    : summary(input);
+        .join(', ')
+        .replace(/^(.{60}).+/s, '$1…')
+    : summary(input)
 
 // A factory builder's factory_ask call (claude's mcp__duckdock__ name, codex's duckdock.): whom it asks, and what (the
 // agent's text: untrusted), its options too.
 export const lineAskOf = (name: string, input: unknown) => {
   const x =
-    /^(mcp__duckdock__|duckdock\.)factory_ask$/.test(name) && input && typeof input === "object"
+    /^(mcp__duckdock__|duckdock\.)factory_ask$/.test(name) && input && typeof input === 'object'
       ? (input as { to?: unknown; question?: unknown; options?: unknown })
-      : undefined;
+      : undefined
   const options = Array.isArray(x?.options)
     ? (x.options as { label?: unknown; description?: unknown }[])
-        .filter((o) => typeof o?.label === "string")
+        .filter((o) => typeof o?.label === 'string')
         .map((o) => ({
           label: o.label as string,
-          ...(typeof o.description === "string" && { description: o.description }),
+          ...(typeof o.description === 'string' && { description: o.description }),
         }))
-    : [];
-  return x && typeof x.question === "string"
-    ? { to: typeof x.to === "string" ? x.to : "human", question: x.question, ...(options.length && { options }) }
-    : undefined;
-};
+    : []
+  return x && typeof x.question === 'string'
+    ? { to: typeof x.to === 'string' ? x.to : 'human', question: x.question, ...(options.length && { options }) }
+    : undefined
+}
 // An inspector's factory_verdict call: each criterion's id, pass and evidence, and its notes (the agent's: untrusted).
 export const verdictCallOf = (name: string, input: unknown) => {
   const x =
-    /^(mcp__duckdock__|duckdock\.)factory_verdict$/.test(name) && input && typeof input === "object"
+    /^(mcp__duckdock__|duckdock\.)factory_verdict$/.test(name) && input && typeof input === 'object'
       ? (input as { criteria?: unknown; notes?: unknown })
-      : undefined;
+      : undefined
   const cs = Array.isArray(x?.criteria)
     ? (x.criteria as { id?: unknown; pass?: unknown; evidence?: unknown }[])
-    : undefined;
-  return cs?.length && cs.every((c) => c && typeof c.id === "string" && typeof c.pass === "boolean")
+    : undefined
+  return cs?.length && cs.every((c) => c && typeof c.id === 'string' && typeof c.pass === 'boolean')
     ? {
         criteria: cs.map((c) => ({
           id: c.id as string,
           pass: c.pass as boolean,
-          evidence: typeof c.evidence === "string" ? c.evidence : "",
+          evidence: typeof c.evidence === 'string' ? c.evidence : '',
         })),
-        notes: typeof x!.notes === "string" ? x!.notes : "",
+        notes: typeof x!.notes === 'string' ? x!.notes : '',
       }
-    : undefined;
-};
+    : undefined
+}
 // A builder's factory_dispute call: the criterion's id and why (the agent's: untrusted).
 export const disputeCallOf = (name: string, input: unknown) => {
   const x =
-    /^(mcp__duckdock__|duckdock\.)factory_dispute$/.test(name) && input && typeof input === "object"
+    /^(mcp__duckdock__|duckdock\.)factory_dispute$/.test(name) && input && typeof input === 'object'
       ? (input as { criterion?: unknown; why?: unknown })
-      : undefined;
-  return x && typeof x.criterion === "string" && typeof x.why === "string"
+      : undefined
+  return x && typeof x.criterion === 'string' && typeof x.why === 'string'
     ? { criterion: x.criterion, why: x.why }
-    : undefined;
-};
+    : undefined
+}
 // A chat's open factory_ask, if it asks: its latest call not refused (an error result: one was open already).
 // One with no result yet only when none succeeded.
 export const lineCall = (events: SessionEvent[]) => {
-  const failed = new Map(events.flatMap((e) => (e.type === "tool_result" ? [[e.id, e.isError] as const] : [])));
+  const failed = new Map(events.flatMap((e) => (e.type === 'tool_result' ? [[e.id, e.isError] as const] : [])))
   const asks = events.filter(
-    (e): e is Extract<SessionEvent, { type: "tool_call" }> => e.type === "tool_call" && !!lineAskOf(e.name, e.input),
-  );
-  return asks.findLast((e) => failed.get(e.id) === false) ?? asks.findLast((e) => !failed.has(e.id));
-};
+    (e): e is Extract<SessionEvent, { type: 'tool_call' }> => e.type === 'tool_call' && !!lineAskOf(e.name, e.input),
+  )
+  return asks.findLast((e) => failed.get(e.id) === false) ?? asks.findLast((e) => !failed.has(e.id))
+}
 // Its answer, as hostd's factory (reply) frames it as the builder's next message: by "human", a role or the product
 // (an agent's text then: untrusted; product: the product's, on a question to the human).
 export const lineReplyOf = (text: string): { by: string; text: string; product?: true } | undefined => {
   const m =
     /^duckdock factory: (?:the human's answer|the answer of (.+?), (a role|this project's product)[^\n]*?) to your question[^\n]*\n\n---\n([\s\S]*)\n---\n\nCarry on with your task\.$/.exec(
       text,
-    );
+    )
   return m
-    ? { by: m[1] ?? "human", text: m[3]!, ...(m[2] === "this project's product" && { product: true as const }) }
-    : undefined;
-};
+    ? { by: m[1] ?? 'human', text: m[3]!, ...(m[2] === "this project's product" && { product: true as const }) }
+    : undefined
+}
 // Any other message hostd's factory sends a chat (factory.ts): its text without the prefix; bad: it reports a defect.
 export const factoryOf = (text: string): { text: string; bad: boolean } | undefined => {
-  if (!text.startsWith("duckdock factory: ")) return undefined;
-  const s = text.slice(18);
+  if (!text.startsWith('duckdock factory: ')) return undefined
+  const s = text.slice(18)
   return {
     text: s,
     bad: /^(not done yet|the project's check|an inspection of your work|your last turn failed)/.test(s),
-  };
-};
+  }
+}
 // A chat's session_message call: the sent message's card (message_sent) stands for it.
-export const isSendCall = (name: string) => /^(mcp__duckdock__|duckdock[._])session_message$/.test(name);
+export const isSendCall = (name: string) => /^(mcp__duckdock__|duckdock[._])session_message$/.test(name)
 
 // n: the file's line number (the new one for + and context, the old one for -), 0 when unknown.
 export interface DiffLine {
-  k: "+" | "-" | " ";
-  n: number;
-  s: string;
+  k: '+' | '-' | ' '
+  n: number
+  s: string
 }
 // capped: lines is the start of a longer patch (add/del still count all of it). line: where its first change is.
 // files: a change of several files, each its own (lines and the counts are all of them together). part: a file of
 // those cut short: its add/del count only the lines shown, its whole totals unknown.
 export interface Change {
-  path: string;
-  line?: number;
-  write: boolean;
-  capped: boolean;
-  part?: true;
-  add: number;
-  del: number;
-  lines: DiffLine[];
-  files?: Change[];
+  path: string
+  line?: number
+  write: boolean
+  capped: boolean
+  part?: true
+  add: number
+  del: number
+  lines: DiffLine[]
+  files?: Change[]
 }
 // A change's file as its header names it: "src/x.ts:42".
-export const changeAt = (ch: Change) => (ch.line ? `${ch.path}:${ch.line}` : ch.path);
+export const changeAt = (ch: Change) => (ch.line ? `${ch.path}:${ch.line}` : ch.path)
 
 // An older Edit result quotes the edited file with `cat -n`: the line holding the new text's first line.
 function lineOf(out: string, first: string) {
-  for (const l of out.split("\n")) {
-    const m = /^\s*(\d+)[\t→](.*)$/.exec(l);
-    if (m && m[2] === first) return +m[1]!;
+  for (const l of out.split('\n')) {
+    const m = /^\s*(\d+)[\t→](.*)$/.exec(l)
+    if (m && m[2] === first) return +m[1]!
   }
-  return 0;
+  return 0
 }
 
 // Hunks' +/-/context lines, numbered from their starts (0: a hunk that numbers none).
 const walk = (hs: Hunk[]): DiffLine[] =>
   hs.flatMap((h) => {
     let o = h.oldStart,
-      n = h.newStart;
+      n = h.newStart
     const known = !!(o || n),
-      at = (x: number) => (known ? x : 0);
+      at = (x: number) => (known ? x : 0)
     return h.lines.flatMap((l): DiffLine[] => {
-      const s = l.slice(1);
-      return l[0] === "+"
-        ? [{ k: "+", n: at(n++), s }]
-        : l[0] === "-"
-          ? [{ k: "-", n: at(o++), s }]
-          : l[0] === " "
-            ? [{ k: " ", n: at((o++, n++)), s }]
-            : [];
-    });
-  });
+      const s = l.slice(1)
+      return l[0] === '+'
+        ? [{ k: '+', n: at(n++), s }]
+        : l[0] === '-'
+          ? [{ k: '-', n: at(o++), s }]
+          : l[0] === ' '
+            ? [{ k: ' ', n: at((o++, n++)), s }]
+            : []
+    })
+  })
 
 // A tool_result's diff as one change: its files' lines in turn, their paths joined; several files each as its own
 // too (files). cut: the whole diff's totals, when the hunks are only its start. A file cut short is capped, its
 // add/del what is shown of it (only the whole diff's totals are known).
 export function diffChange(ds: FileDiff[], cut?: { add: number; del: number }): Change {
   const lines = walk(ds.flatMap((d) => d.hunks)),
-    add = lines.filter((l) => l.k === "+").length,
-    del = lines.filter((l) => l.k === "-").length;
+    add = lines.filter((l) => l.k === '+').length,
+    del = lines.filter((l) => l.k === '-').length
   const capped = (!!cut && (cut.add !== add || cut.del !== del)) || ds.some((d) => d.cut),
-    line = ds.length === 1 ? hunkLine(ds[0]!.hunks[0]) : undefined;
+    line = ds.length === 1 ? hunkLine(ds[0]!.hunks[0]) : undefined
   return {
-    path: ds.map((d) => d.path).join(", "),
+    path: ds.map((d) => d.path).join(', '),
     ...(line && { line }),
     write: ds.every((d) => d.write),
     capped,
@@ -205,207 +205,207 @@ export function diffChange(ds: FileDiff[], cut?: { add: number; del: number }): 
     del: cut && capped ? cut.del : del,
     lines,
     ...(ds.length > 1 && { files: ds.map((d) => ({ ...diffChange([d]), ...(d.cut && { part: true as const }) })) }),
-  };
+  }
 }
 
 // A change worked out from the call alone (an older log's, an import's, an approval's), for a result with no diff:
 // Claude's Edit/MultiEdit/Write, codex's changes with a unified diff as the result, a codex-style patch (apply_patch).
 // opencode spells them edit/write { filePath, oldString, newString, content }, and apply_patch { patchText }.
-const SPELLED: Record<string, string> = { edit: "Edit", write: "Write", multiedit: "MultiEdit" };
-export function changeOf(name: string, input: unknown, output = ""): Change | null {
-  const raw = (input ?? {}) as Record<string, unknown>;
+const SPELLED: Record<string, string> = { edit: 'Edit', write: 'Write', multiedit: 'MultiEdit' }
+export function changeOf(name: string, input: unknown, output = ''): Change | null {
+  const raw = (input ?? {}) as Record<string, unknown>
   const o: Record<string, unknown> = {
     ...raw,
     file_path: raw.file_path ?? raw.filePath,
     old_string: raw.old_string ?? raw.oldString,
     new_string: raw.new_string ?? raw.newString,
-  };
-  name = SPELLED[name] ?? name;
-  const str = (v: unknown) => (typeof v === "string" ? v : undefined);
-  const text = str(o.patchText) ?? (name === "apply_patch" ? (str(o.input) ?? str(input)) : undefined);
-  if (text !== undefined && /^\*\*\* Begin Patch/m.test(text)) {
-    const fs = applyPatch(text);
-    return { ...diffChange(fs), path: fs[0]?.path ?? "", write: false };
   }
-  const paths = Array.isArray(o.changes) ? (o.changes as { path?: unknown }[]).flatMap((c) => str(c?.path) ?? []) : [];
-  const path = str(o.file_path) ?? str(o.path) ?? paths.join(", ");
-  let hs: Hunk[];
-  const write = name === "Write";
+  name = SPELLED[name] ?? name
+  const str = (v: unknown) => (typeof v === 'string' ? v : undefined)
+  const text = str(o.patchText) ?? (name === 'apply_patch' ? (str(o.input) ?? str(input)) : undefined)
+  if (text !== undefined && /^\*\*\* Begin Patch/m.test(text)) {
+    const fs = applyPatch(text)
+    return { ...diffChange(fs), path: fs[0]?.path ?? '', write: false }
+  }
+  const paths = Array.isArray(o.changes) ? (o.changes as { path?: unknown }[]).flatMap((c) => str(c?.path) ?? []) : []
+  const path = str(o.file_path) ?? str(o.path) ?? paths.join(', ')
+  let hs: Hunk[]
+  const write = name === 'Write'
   if (write && str(o.content) !== undefined) {
     const lines = str(o.content)!
-      .replace(/\n$/, "")
-      .split("\n")
-      .map((s, i): DiffLine => ({ k: " ", n: i + 1, s }));
-    return { path, write, capped: false, add: lines.length, del: 0, lines };
-  } else if (name === "Edit" && str(o.old_string) !== undefined)
-    hs = [hunk(str(o.old_string)!, str(o.new_string) ?? "", lineOf(output, (str(o.new_string) ?? "").split("\n")[0]!))];
-  else if (name === "MultiEdit" && Array.isArray(o.edits))
-    hs = (o.edits as Record<string, unknown>[]).map((e) => hunk(str(e.old_string) ?? "", str(e.new_string) ?? ""));
-  else if (name === "Edit" && Array.isArray(o.changes)) {
-    hs = unified(output).flatMap((f) => f.hunks);
+      .replace(/\n$/, '')
+      .split('\n')
+      .map((s, i): DiffLine => ({ k: ' ', n: i + 1, s }))
+    return { path, write, capped: false, add: lines.length, del: 0, lines }
+  } else if (name === 'Edit' && str(o.old_string) !== undefined)
+    hs = [hunk(str(o.old_string)!, str(o.new_string) ?? '', lineOf(output, (str(o.new_string) ?? '').split('\n')[0]!))]
+  else if (name === 'MultiEdit' && Array.isArray(o.edits))
+    hs = (o.edits as Record<string, unknown>[]).map((e) => hunk(str(e.old_string) ?? '', str(e.new_string) ?? ''))
+  else if (name === 'Edit' && Array.isArray(o.changes)) {
+    hs = unified(output).flatMap((f) => f.hunks)
     // an older log's codex change: an added or deleted file's content, not a diff
     const kind =
       (o.changes as { kind?: unknown }[]).length === 1
         ? (o.changes as { kind?: { type?: unknown } | string }[])[0]!.kind
-        : undefined;
-    const k = typeof kind === "string" ? kind : kind?.type;
-    if (!hs.length && output && !output.startsWith("--- ") && (k === "add" || k === "delete"))
-      hs = content(output, k === "add" ? "+" : "-");
-  } else return null;
-  return { ...diffChange([{ path, hunks: hs }]), write: false };
+        : undefined
+    const k = typeof kind === 'string' ? kind : kind?.type
+    if (!hs.length && output && !output.startsWith('--- ') && (k === 'add' || k === 'delete'))
+      hs = content(output, k === 'add' ? '+' : '-')
+  } else return null
+  return { ...diffChange([{ path, hunks: hs }]), write: false }
 }
 
 // Read's result numbers its lines ("    12→text"); the count of those, else of all lines.
 export const readLines = (out: string) => {
-  if (!out) return 0;
-  const ls = out.replace(/\n$/, "").split("\n");
-  return ls.filter((l) => /^\s*\d+[\t→]/.test(l)).length || ls.length;
-};
+  if (!out) return 0
+  const ls = out.replace(/\n$/, '').split('\n')
+  return ls.filter((l) => /^\s*\d+[\t→]/.test(l)).length || ls.length
+}
 
 // Approvals (the app's card, the TUI's prompt): what the request would do.
-const str = (v: unknown) => (typeof v === "string" && v ? v : undefined);
+const str = (v: unknown) => (typeof v === 'string' && v ? v : undefined)
 // A codex rename: the path it leaves, then the one it takes.
 const renamed = (c: Record<string, unknown>, path: string) => {
-  const to = str((c.kind as { move_path?: unknown } | undefined)?.move_path);
-  return to ? `${path} → ${to}` : path;
-};
+  const to = str((c.kind as { move_path?: unknown } | undefined)?.move_path)
+  return to ? `${path} → ${to}` : path
+}
 // A codex command approval's network ask: input.network { host, protocol }, as a URL.
 export function askNetwork(input: unknown): string | undefined {
-  const n = (input as { network?: { host?: unknown; protocol?: unknown } } | null)?.network;
-  return str(n?.host) && `${str(n?.protocol) ?? "https"}://${str(n?.host)}`;
+  const n = (input as { network?: { host?: unknown; protocol?: unknown } } | null)?.network
+  return str(n?.host) && `${str(n?.protocol) ?? 'https'}://${str(n?.host)}`
 }
 // The file changes an approval would make, each as a diff: codex's changes [{ path, kind, diff }] (a unified diff; an
 // added or deleted file's diff is its content), one input.diff for them all, or claude's Edit/Write/MultiEdit input.
 export function askChanges(tool: string, input: unknown): Change[] {
-  const o = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
+  const o = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
   // A change with no diff (cut whole for transport) still shows its path, unless one input.diff covers them all.
   const cs = Array.isArray(o.changes)
     ? (o.changes as Record<string, unknown>[]).filter((c) => c && (str(c.diff) || (!str(o.diff) && str(c.path))))
-    : [];
+    : []
   if (cs.length)
     return cs.map((c) => {
-      const diff = str(c.diff) ?? "",
-        path = renamed(c, str(c.path) ?? "");
-      if (!diff) return { path, write: false, capped: false, add: 0, del: 0, lines: [] };
-      const ch = changeOf("Edit", { changes: [{ path }] }, diff);
-      if (ch?.lines.length) return { ...ch, path };
-      const kind = str(c.kind) ?? str((c.kind as { type?: unknown } | undefined)?.type);
-      const k = kind === "delete" ? "-" : "+",
+      const diff = str(c.diff) ?? '',
+        path = renamed(c, str(c.path) ?? '')
+      if (!diff) return { path, write: false, capped: false, add: 0, del: 0, lines: [] }
+      const ch = changeOf('Edit', { changes: [{ path }] }, diff)
+      if (ch?.lines.length) return { ...ch, path }
+      const kind = str(c.kind) ?? str((c.kind as { type?: unknown } | undefined)?.type)
+      const k = kind === 'delete' ? '-' : '+',
         lines = diff
-          .replace(/\n$/, "")
-          .split("\n")
-          .map((s, i) => ({ k, n: i + 1, s }) as const);
+          .replace(/\n$/, '')
+          .split('\n')
+          .map((s, i) => ({ k, n: i + 1, s }) as const)
       return {
         path,
         write: false,
         capped: false,
-        add: k === "+" ? lines.length : 0,
-        del: k === "-" ? lines.length : 0,
+        add: k === '+' ? lines.length : 0,
+        del: k === '-' ? lines.length : 0,
         lines,
-      };
-    });
+      }
+    })
   const ch = str(o.diff)
-    ? changeOf("Edit", { ...o, changes: Array.isArray(o.changes) ? o.changes : [] }, str(o.diff))
-    : changeOf(tool, input);
-  if (ch && !ch.path) ch.path = /^\+\+\+ b\/(.+)$/m.exec(str(o.diff) ?? "")?.[1] ?? ""; // a bare diff names its file in its header
-  return ch?.lines.length ? [ch] : [];
+    ? changeOf('Edit', { ...o, changes: Array.isArray(o.changes) ? o.changes : [] }, str(o.diff))
+    : changeOf(tool, input)
+  if (ch && !ch.path) ch.path = /^\+\+\+ b\/(.+)$/m.exec(str(o.diff) ?? '')?.[1] ?? '' // a bare diff names its file in its header
+  return ch?.lines.length ? [ch] : []
 }
 // A ticket_edit's ask with the ticket hostd read for it (approval_request.before): its title before and after when it
 // changes, and its description's change, the unchanged lines at either end folded as an Edit's. None without before
 // (the read failed): the ask shows its input.
-const FOLD = 3; // unchanged lines kept either side of a change, as diff.ts's context
+const FOLD = 3 // unchanged lines kept either side of a change, as diff.ts's context
 export function ticketEditOf(a: { tool: string; input: unknown; before?: TicketBefore }) {
   const b = a.before,
-    o = (a.input ?? {}) as { title?: unknown; body?: unknown };
-  if (!b || !TICKET_EDIT.test(a.tool)) return undefined;
-  const title = typeof o.title === "string" && o.title.trim() !== b.title ? o.title.trim() : undefined;
-  const next = typeof o.body === "string" && o.body !== b.body ? o.body : undefined;
+    o = (a.input ?? {}) as { title?: unknown; body?: unknown }
+  if (!b || !TICKET_EDIT.test(a.tool)) return undefined
+  const title = typeof o.title === 'string' && o.title.trim() !== b.title ? o.title.trim() : undefined
+  const next = typeof o.body === 'string' && o.body !== b.body ? o.body : undefined
   const whole =
     next === undefined
       ? undefined
-      : diffChange([{ path: t("ap.ticketBody", { key: b.key }), hunks: [hunk(b.body, next, 1)] }]);
-  const folded = whole ? next!.split("\n").length - whole.lines.filter((l) => l.k !== "-").length : 0; // the new lines left out at the ends
+      : diffChange([{ path: t('ap.ticketBody', { key: b.key }), hunks: [hunk(b.body, next, 1)] }])
+  const folded = whole ? next!.split('\n').length - whole.lines.filter((l) => l.k !== '-').length : 0 // the new lines left out at the ends
   // An unchanged run inside, past FOLD lines either side, as one line saying how many it folds (no number, no mark).
-  const lines: DiffLine[] = [];
+  const lines: DiffLine[] = []
   for (let i = 0; whole && i < whole.lines.length;) {
-    let j = i;
-    while (j < whole.lines.length && whole.lines[j]!.k === " ") j++;
+    let j = i
+    while (j < whole.lines.length && whole.lines[j]!.k === ' ') j++
     if (j - i > 2 * FOLD + 1)
       lines.push(
         ...whole.lines.slice(i, i + FOLD),
-        { k: " ", n: 0, s: tn("ap.ticketFolded", j - i - 2 * FOLD) },
+        { k: ' ', n: 0, s: tn('ap.ticketFolded', j - i - 2 * FOLD) },
         ...whole.lines.slice(j - FOLD, j),
-      );
-    else lines.push(...whole.lines.slice(i, Math.max(j, i + 1)));
-    i = Math.max(j, i + 1);
+      )
+    else lines.push(...whole.lines.slice(i, Math.max(j, i + 1)))
+    i = Math.max(j, i + 1)
   }
-  const body: Change | undefined = whole && { ...whole, lines, line: undefined, write: false };
-  return { key: b.key, was: b.title, title, body, folded };
+  const body: Change | undefined = whole && { ...whole, lines, line: undefined, write: false }
+  return { key: b.key, was: b.title, title, body, folded }
 }
 // A write batch's row (FactoryWrite), in app and TUI alike: an edit as a ticket_edit's question shows it (its ticket as
 // read at the proposal), anything else its target and the agent's text (untrusted: shown, never rendered).
 export const writeEditOf = (w: FactoryWrite) =>
-  w.op === "edit" && w.was
+  w.op === 'edit' && w.was
     ? ticketEditOf({
-        tool: "duckdock_ticket_edit",
+        tool: 'duckdock_ticket_edit',
         input: w.args,
         before: { key: w.args.key!, title: w.was.title, body: w.was.body },
       })
-    : undefined;
+    : undefined
 export function writeText(w: FactoryWrite): { target: string; text: string } {
-  const a = w.args;
-  if (w.op === "create")
+  const a = w.args
+  if (w.op === 'create')
     return {
-      target: a.items!.map((x) => x.title).join(" · "),
+      target: a.items!.map((x) => x.title).join(' · '),
       text: a
         .items!.map((x) =>
-          [`${x.ref}: ${x.title}${x.parent ? ` (${x.parent})` : ""}`, x.body.trim()].filter(Boolean).join("\n"),
+          [`${x.ref}: ${x.title}${x.parent ? ` (${x.parent})` : ''}`, x.body.trim()].filter(Boolean).join('\n'),
         )
-        .join("\n\n"),
-    };
+        .join('\n\n'),
+    }
   const text =
-    w.op === "comment"
+    w.op === 'comment'
       ? a.text!
-      : w.op === "move"
+      : w.op === 'move'
         ? `→ ${a.state}`
-        : w.op === "link"
+        : w.op === 'link'
           ? [
-              a.blockedBy?.length && `blocked by ${a.blockedBy.join(", ")}`,
-              a.relates?.length && `relates ${a.relates.join(", ")}`,
-              a.unlink?.length && `unlink ${a.unlink.join(", ")}`,
+              a.blockedBy?.length && `blocked by ${a.blockedBy.join(', ')}`,
+              a.relates?.length && `relates ${a.relates.join(', ')}`,
+              a.unlink?.length && `unlink ${a.unlink.join(', ')}`,
             ]
               .filter(Boolean)
-              .join("; ")
-          : [a.title !== undefined && a.title, a.body].filter((x) => x !== undefined && x !== false).join("\n\n");
-  return { target: `${a.key}${w.parts?.length ? ` · ${w.parts.join(", ")}` : ""}`, text };
+              .join('; ')
+          : [a.title !== undefined && a.title, a.body].filter((x) => x !== undefined && x !== false).join('\n\n')
+  return { target: `${a.key}${w.parts?.length ? ` · ${w.parts.join(', ')}` : ''}`, text }
 }
 // The request as text when it changes no file: its command, a bare string, its files, else its input as JSON.
 export function askWhat(input: unknown) {
-  const o = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
-  const files = Array.isArray(o.files) ? o.files.filter((f): f is string => typeof f === "string") : [];
+  const o = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
+  const files = Array.isArray(o.files) ? o.files.filter((f): f is string => typeof f === 'string') : []
   return (
-    str(o.command) ??
-    (typeof input === "string" ? input : files.length ? files.join("\n") : JSON.stringify(input, null, 2))
-  );
+    str(o.command)
+    ?? (typeof input === 'string' ? input : files.length ? files.join('\n') : JSON.stringify(input, null, 2))
+  )
 }
 
 // claude's ExitPlanMode ask: its plan, markdown. One cut for transport (hidden) is no plan to act on: a plain ask.
 export const planOf = (a?: { tool: string; input: unknown; hidden?: number }) =>
-  a?.tool === "ExitPlanMode" && !a.hidden ? str((a.input as { plan?: unknown } | null)?.plan) : undefined;
+  a?.tool === 'ExitPlanMode' && !a.hidden ? str((a.input as { plan?: unknown } | null)?.plan) : undefined
 // A plan's steps: its top-level numbered items, else its top-level bullets.
-export const planSteps = (plan: string) => plan.match(/^\d+[.)]\s/gm)?.length ?? plan.match(/^[-*+]\s/gm)?.length ?? 0;
+export const planSteps = (plan: string) => plan.match(/^\d+[.)]\s/gm)?.length ?? plan.match(/^[-*+]\s/gm)?.length ?? 0
 // A plan block's head: "◇ Plan · 3 steps", once answered "◇ Plan approved · 3 steps" or "◇ Plan denied".
 export function planHead(plan: string, decision?: ApprovalDecision) {
-  if (decision === "deny") return `◇ ${t("ap.planDenied")}`;
-  const n = planSteps(plan);
-  return `◇ ${t(decision ? "ap.planApproved" : "ap.planTitle")}${n ? ` · ${tn("count.steps", n)}` : ""}`;
+  if (decision === 'deny') return `◇ ${t('ap.planDenied')}`
+  const n = planSteps(plan)
+  return `◇ ${t(decision ? 'ap.planApproved' : 'ap.planTitle')}${n ? ` · ${tn('count.steps', n)}` : ''}`
 }
-export type PlanAct = "approve" | "deny" | "toChat" | "toWorkspace";
+export type PlanAct = 'approve' | 'deny' | 'toChat' | 'toWorkspace'
 // A plan's answer with the user's text ("": none). approve, then the text as the next message; deny with it as the
 // reason; a hand-off starts a chat implementing the plan, here or in a worktree of this one's tree, the text its own
 // next message, then denies and stops this one: that chat.
 export async function answerPlan(
-  call: Client["call"],
+  call: Client['call'],
   host: string,
   s: Session,
   id: string,
@@ -414,21 +414,21 @@ export async function answerPlan(
   text: string,
 ): Promise<Session | undefined> {
   const answer = (decision: ApprovalDecision, message: string) =>
-    call(host, "session.approve", { session: s.id, id, decision, ...(message && { message }) });
-  if (act === "approve")
-    return void (await answer("allow", ""), text && (await call(host, "session.send", { session: s.id, text })));
-  if (act === "deny") return void (await answer("deny", text));
+    call(host, 'session.approve', { session: s.id, id, decision, ...(message && { message }) })
+  if (act === 'approve')
+    return void (await answer('allow', ''), text && (await call(host, 'session.send', { session: s.id, text })))
+  if (act === 'deny') return void (await answer('deny', text))
   const ws =
-    act === "toChat"
+    act === 'toChat'
       ? s.workspace.id
       : (
-          await call(host, "workspace.create", {
+          await call(host, 'workspace.create', {
             project: s.workspace.projectId,
-            mode: "worktree",
+            mode: 'worktree',
             from: s.workspace.id,
           })
-        ).id;
-  const to = await call(host, "session.create", {
+        ).id
+  const to = await call(host, 'session.create', {
     workspace: ws,
     agent: s.agent,
     permission: s.permission,
@@ -437,9 +437,9 @@ export async function answerPlan(
     ...(s.fast && { fast: true }),
     plan: false,
     prompt: `Implement this plan:\n\n${plan}`,
-  });
-  if (text) await call(host, "session.send", { session: to.id, text });
-  await answer("deny", "Plan handed off to another chat; stop.");
-  await call(host, "session.interrupt", { session: s.id });
-  return to;
+  })
+  if (text) await call(host, 'session.send', { session: to.id, text })
+  await answer('deny', 'Plan handed off to another chat; stop.')
+  await call(host, 'session.interrupt', { session: s.id })
+  return to
 }

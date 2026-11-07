@@ -23,7 +23,7 @@ Conductor-like TUI for running Claude Code / Codex sessions on own SSH hosts. Bu
 - Before you finish: `bun run check` (oxfmt, oxlint type-aware, tsc); `bun run fix` formats and applies safe fixes.
   Claude Code runs both on each edited file through `.claude/settings.json`.
 - oxfmt collapses runs of spaces in JSX text, as HTML would; the TUI prints them. Write padded text as a string:
-  `<text>{"  ⎿  "}{x}</text>`, never `<text>  ⎿  {x}</text>`.
+  `<text>{'  ⎿  '}{x}</text>`, never `<text>  ⎿  {x}</text>`.
 - `test`, `test:tui`, `test:hostd` and `test:core` go through `scripts/test.sh`: it takes a machine
   lock (`flock`, else macOS `lockf`) and waits for the run that holds it, because each run spawns
   hostds, tmux and git by the hundred. Run heavy tests only through these scripts, never a bare

@@ -1,52 +1,53 @@
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { duckdockHome } from "./db.ts";
-import { startServer } from "./server.ts";
+import { readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+import { duckdockHome } from './db.ts'
+import { startServer } from './server.ts'
 
 export async function main(args: string[]) {
-  if (args.includes("--bridge")) {
+  if (args.includes('--bridge')) {
     try {
-      return await (await import("./bridge.ts")).bridge();
+      return await (await import('./bridge.ts')).bridge()
     } catch (e) {
-      console.error(`duckdock hostd --bridge: ${(e as Error).message}`);
-      process.exit(1);
+      console.error(`duckdock hostd --bridge: ${(e as Error).message}`)
+      process.exit(1)
     }
   }
   // main.ts's stamp, already in VERSION: not for the scripts and agents this hostd spawns.
-  delete process.env.DUCKDOCK_BUILD;
-  const home = duckdockHome();
-  const pidfile = join(home, "hostd.pid");
+  delete process.env.DUCKDOCK_BUILD
+  const home = duckdockHome()
+  const pidfile = join(home, 'hostd.pid')
   const exit = () => {
     try {
-      if (readFileSync(pidfile, "utf8") === String(process.pid)) rmSync(pidfile); // not a successor's
+      if (readFileSync(pidfile, 'utf8') === String(process.pid)) rmSync(pidfile) // not a successor's
     } catch {}
-    process.exit(0);
-  };
-  const server = await startServer(home, undefined, exit);
+    process.exit(0)
+  }
+  const server = await startServer(home, undefined, exit)
   if (!server) {
-    console.error("duckdock hostd: already running");
-    process.exit(0);
+    console.error('duckdock hostd: already running')
+    process.exit(0)
   }
   // One bad event (an adapter's stream, a callback) must not take every chat down with it.
-  process.on("unhandledRejection", (e) => console.error("duckdock hostd: unhandled rejection:", e));
-  process.on("uncaughtException", (e) => console.error("duckdock hostd: uncaught exception:", e));
+  process.on('unhandledRejection', (e) => console.error('duckdock hostd: unhandled rejection:', e))
+  process.on('uncaughtException', (e) => console.error('duckdock hostd: uncaught exception:', e))
   // Lets deploy stop an old hostd with plain `kill` (no pkill on minimal hosts).
-  writeFileSync(pidfile, String(process.pid));
-  console.error(`duckdock hostd listening on ${server.path}`);
-  for (const sig of ["SIGINT", "SIGTERM"] as const) {
-    process.on(sig, () => void server.stop().then(exit));
+  writeFileSync(pidfile, String(process.pid))
+  console.error(`duckdock hostd listening on ${server.path}`)
+  for (const sig of ['SIGINT', 'SIGTERM'] as const) {
+    process.on(sig, () => void server.stop().then(exit))
   }
   // A test's hostd (src/test-setup.ts sets the test process's pid) stops with that process, however it ended: a killed
   // run skips the tests' cleanup, and this one runs detached, in its own session.
-  const testPid = Number(process.env.DUCKDOCK_TEST_PID);
-  delete process.env.DUCKDOCK_TEST_PID; // as DUCKDOCK_BUILD: not for what this hostd spawns
+  const testPid = Number(process.env.DUCKDOCK_TEST_PID)
+  delete process.env.DUCKDOCK_TEST_PID // as DUCKDOCK_BUILD: not for what this hostd spawns
   if (testPid) {
     const watch = setInterval(() => {
       try {
-        process.kill(testPid, 0);
+        process.kill(testPid, 0)
       } catch (e) {
-        if ((e as NodeJS.ErrnoException).code === "ESRCH") (clearInterval(watch), void server.stop().then(exit));
+        if ((e as NodeJS.ErrnoException).code === 'ESRCH') (clearInterval(watch), void server.stop().then(exit))
       }
-    }, 500);
+    }, 500)
   }
 }

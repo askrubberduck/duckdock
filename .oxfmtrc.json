@@ -1,5 +1,12 @@
 {
   "$schema": "./node_modules/oxfmt/configuration_schema.json",
   "printWidth": 120,
-  "ignorePatterns": ["desktop/**", "dist/**", "spike/**", "tmp/**", "**/fixtures/**"]
+  "singleQuote": true,
+  "semi": false,
+  "sortImports": true,
+  "sortPackageJson": true,
+  "experimentalOperatorPosition": "start",
+  "singleAttributePerLine": true,
+  "ignorePatterns": ["desktop/**", "dist/**", "spike/**", "tmp/**", "**/fixtures/**"],
+  "overrides": [{ "files": ["*.css", "*.html"], "options": { "singleQuote": false } }]
 }

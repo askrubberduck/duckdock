@@ -31,12 +31,12 @@ setInterval(() => {
     }
   } catch {} // EAGAIN: nothing typed; no tty: nothing to watch
 }, 100);
-`;
+`
 
-let w: Worker | undefined;
+let w: Worker | undefined
 export function watchdog() {
-  w = new Worker(URL.createObjectURL(new Blob([SRC], { type: "application/javascript" })));
-  setInterval(() => w!.postMessage(0), 200);
+  w = new Worker(URL.createObjectURL(new Blob([SRC], { type: 'application/javascript' })))
+  setInterval(() => w!.postMessage(0), 200)
 }
 // While a child (editor, pager, native tmux) owns the terminal, the watchdog leaves it alone.
-export const watchdogAway = (on: boolean) => w?.postMessage(on);
+export const watchdogAway = (on: boolean) => w?.postMessage(on)

@@ -1,67 +1,67 @@
-import type { Slot } from "./models.ts";
-import type { Ask } from "./hostlogin.ts";
-import type { BrowserProfile, Lab, OpenLinks } from "./prefs.ts";
-import type { StateMsg } from "./journal.ts";
-import type { Method, Notifications, Params, Result, Project, Session, SessionEvent, Workspace } from "../protocol.ts";
+import type { Method, Notifications, Params, Result, Project, Session, SessionEvent, Workspace } from '../protocol.ts'
+import type { Ask } from './hostlogin.ts'
+import type { StateMsg } from './journal.ts'
+import type { Slot } from './models.ts'
+import type { BrowserProfile, Lab, OpenLinks } from './prefs.ts'
 
 export interface HostState {
-  name: string;
-  connected: boolean;
+  name: string
+  connected: boolean
   // Versions differ. "hostd": left running (busy, or not ours to replace); call(host, "host.shutdown",
   // { force }) replaces it. "client": hostd is the newer build; left alone.
-  outdated?: "hostd" | "client";
-  version?: string; // the connected hostd's VERSION (host.info), from its last connect
-  home?: string; // the hostd user's home dir (host.info), from its last connect; absent from older hostds
-  error?: string; // why the last connect failed before hostd answered; cleared on connect
-  downSince?: number; // when this client saw it drop (store.ts sync), while down; never set if it was never up
-  projects: Project[];
-  workspaces: Workspace[];
-  sessions: Session[]; // last known rows; kept (read-only) while disconnected
+  outdated?: 'hostd' | 'client'
+  version?: string // the connected hostd's VERSION (host.info), from its last connect
+  home?: string // the hostd user's home dir (host.info), from its last connect; absent from older hostds
+  error?: string // why the last connect failed before hostd answered; cleared on connect
+  downSince?: number // when this client saw it drop (store.ts sync), while down; never set if it was never up
+  projects: Project[]
+  workspaces: Workspace[]
+  sessions: Session[] // last known rows; kept (read-only) while disconnected
 }
 
 export type ClientUpdate =
-  | { type: "hosts" } // connection state or a project/workspace/session row changed; re-read hosts()
-  | { type: "event"; host: string; event: SessionEvent }
-  | ({ type: "script"; host: string } & Notifications["script"]) // script output chunk
-  | ({ type: "scriptExit"; host: string } & Notifications["scriptExit"])
-  | ({ type: "output"; host: string } & Notifications["output"]) // a running command's output so far
-  | ({ type: "pending"; host: string } & Notifications["pending"]) // a tool call whose input is still coming
-  | ({ type: "usage"; host: string } & Notifications["usage"]) // agent.usage after a live update
-  | ({ type: "notice"; host: string } & Notifications["notice"])
-  | ({ type: "factory"; host: string } & Notifications["factory"]) // read factory.list of the project again
+  | { type: 'hosts' } // connection state or a project/workspace/session row changed; re-read hosts()
+  | { type: 'event'; host: string; event: SessionEvent }
+  | ({ type: 'script'; host: string } & Notifications['script']) // script output chunk
+  | ({ type: 'scriptExit'; host: string } & Notifications['scriptExit'])
+  | ({ type: 'output'; host: string } & Notifications['output']) // a running command's output so far
+  | ({ type: 'pending'; host: string } & Notifications['pending']) // a tool call whose input is still coming
+  | ({ type: 'usage'; host: string } & Notifications['usage']) // agent.usage after a live update
+  | ({ type: 'notice'; host: string } & Notifications['notice'])
+  | ({ type: 'factory'; host: string } & Notifications['factory']) // read factory.list of the project again
   // ws.ts only: serve's prefs file (prefs.ts) on connect and on change; browsers: those installed on serve's machine.
   | {
-      type: "loadout";
-      loadout?: Slot[];
-      openLinks?: OpenLinks;
-      hostBrowser?: string;
-      browserProfile?: BrowserProfile;
-      labs?: Lab[];
-      browsers?: { id: string; name: string }[];
-      version?: string;
-      prefsFile?: string;
+      type: 'loadout'
+      loadout?: Slot[]
+      openLinks?: OpenLinks
+      hostBrowser?: string
+      browserProfile?: BrowserProfile
+      labs?: Lab[]
+      browsers?: { id: string; name: string }[]
+      version?: string
+      prefsFile?: string
     }
   // ws.ts only: a login in serve's PTY pty wants url opened (hostlogin.ts); answered with openUrl(url, {pty}) for the host.
-  | { type: "openAsk"; host: string; pty: number; url: string }
+  | { type: 'openAsk'; host: string; pty: number; url: string }
   | StateMsg // ws.ts only: serve's state.db (app/shared.ts)
-  | { type: "ptyExit"; pty: number }; // ws.ts only: serve's PTY pty ended (its login's asks are moot)
+  | { type: 'ptyExit'; pty: number } // ws.ts only: serve's PTY pty ended (its login's asks are moot)
 
 // What the TUI and web app consume. Implemented by conn.ts, mock.ts and ws.ts (over `duckdock serve`).
 export interface Client {
-  hosts(): HostState[];
-  on(fn: (u: ClientUpdate) => void): () => void;
+  hosts(): HostState[]
+  on(fn: (u: ClientUpdate) => void): () => void
   // "session.events" also subscribes the caller to that session's live events (see protocol.ts).
-  call<M extends Method>(host: string, method: M, params: Params<M>): Promise<Result<M>>;
+  call<M extends Method>(host: string, method: M, params: Params<M>): Promise<Result<M>>
   // Runs argv on the host with the terminal attached (real client: ssh -t); resolves to its exit code.
   // Caller suspends the UI. relay: an agent login whose URLs go to it (hostlogin.ts), a remote one through the host;
   // argv is the bare command.
-  interactive(host: string, argv: string[], relay?: Ask): Promise<number>;
+  interactive(host: string, argv: string[], relay?: Ask): Promise<number>
   // Adds/drops a host connection at runtime (removeHost stops reconnecting for good). addHost of a known host that is
   // down retries now instead of after its backoff.
-  addHost(name: string): Promise<void>;
-  removeHost(name: string): Promise<void>;
+  addHost(name: string): Promise<void>
+  removeHost(name: string): Promise<void>
   // A remote host's ssh config changed: its connection starts over, the host kept in place with its state (conn.ts).
-  restartHost?(name: string): Promise<void>;
+  restartHost?(name: string): Promise<void>
   // The trackers config changed: the hosts' agents follow it (conn.ts; others have none).
-  trackersChanged?(): void;
+  trackersChanged?(): void
 }

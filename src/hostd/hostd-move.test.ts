@@ -1,11 +1,11 @@
-import { afterEach, expect, test } from "bun:test";
-import { existsSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { fakeSends } from "../adapters/fake.ts";
-import type { Project, Session, SessionEvent, Workspace } from "../protocol.ts";
-import { type Call, moveLimits, moveWorkspace } from "../client/move.ts";
-import { git } from "./git.ts";
-import { shellLimits } from "./sessions.ts";
+import { afterEach, expect, test } from 'bun:test'
+import { existsSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+import { fakeSends } from '../adapters/fake.ts'
+import { type Call, moveLimits, moveWorkspace } from '../client/move.ts'
+import type { Project, Session, SessionEvent, Workspace } from '../protocol.ts'
+import { git } from './git.ts'
 import {
   cleanup,
   servers,
@@ -24,492 +24,493 @@ import {
   twoHosts,
   caller,
   PNG,
-} from "./hostd-harness.ts";
+} from './hostd-harness.ts'
+import { shellLimits } from './sessions.ts'
 
-afterEach(cleanup);
+afterEach(cleanup)
 
-test("move: chats carried, source archived with movedTo, full bundle when the target lacks the base", async () => {
-  const { a, b, pb } = await twoHosts();
-  const other = (await moveRig()).src;
-  writeFileSync(join(other, "other.txt"), "x\n");
-  await git(other, ["add", "."]);
-  await commit(other, "only in the other origin");
-  await git(other, ["push", "-q", "origin", "HEAD:refs/heads/main"]);
-  await git(other, ["fetch", "-q", "origin"]);
-  const sa = await chat(a, other, "worktree");
-  await a.call("session.send", { session: sa.id, text: "hello" });
-  await waitStatus(a, sa.id, "idle");
-  await dirtyTree(sa.workspace.dir);
-  await a.call("settings.setHost", { patch: { env: { GH: "${secret:GH_TOKEN}" } } });
-  const was = await status(sa.workspace.dir);
-  const log: string[] = [];
-  const r = await moveWorkspace(caller(a, b), "a", "b", { workspace: sa.workspace.id, project: pb.id }, (l) =>
+test('move: chats carried, source archived with movedTo, full bundle when the target lacks the base', async () => {
+  const { a, b, pb } = await twoHosts()
+  const other = (await moveRig()).src
+  writeFileSync(join(other, 'other.txt'), 'x\n')
+  await git(other, ['add', '.'])
+  await commit(other, 'only in the other origin')
+  await git(other, ['push', '-q', 'origin', 'HEAD:refs/heads/main'])
+  await git(other, ['fetch', '-q', 'origin'])
+  const sa = await chat(a, other, 'worktree')
+  await a.call('session.send', { session: sa.id, text: 'hello' })
+  await waitStatus(a, sa.id, 'idle')
+  await dirtyTree(sa.workspace.dir)
+  await a.call('settings.setHost', { patch: { env: { GH: '${secret:GH_TOKEN}' } } })
+  const was = await status(sa.workspace.dir)
+  const log: string[] = []
+  const r = await moveWorkspace(caller(a, b), 'a', 'b', { workspace: sa.workspace.id, project: pb.id }, (l) =>
     log.push(l),
-  );
-  if (!("workspace" in r)) throw new Error("diverged");
-  expect(r.missingSecrets).toEqual(["GH_TOKEN"]);
-  expect(log).toContain("b lacks commits the bundle builds on; sending the whole history");
-  expect(log).toContain("missing on b: GH_TOKEN");
-  expect(await status(r.workspace.dir)).toEqual(was);
-  const src = (await a.call<Workspace[]>("workspace.list"))[0]!;
-  expect(src).toMatchObject({ archivedAt: expect.any(Number), movedTo: { host: "b", workspace: r.workspace.id } });
-  expect(existsSync(sa.workspace.dir)).toBe(false);
-  expect((await b.call<Session[]>("session.list")).map((s) => s.movedFrom)).toEqual([{ host: "a", session: sa.id }]);
-  expect((await b.call<Workspace[]>("workspace.list")).find((w) => w.id === r.workspace.id)?.label).toBe("hello"); // its first chat's, carried
-  a.close();
-  b.close();
-});
+  )
+  if (!('workspace' in r)) throw new Error('diverged')
+  expect(r.missingSecrets).toEqual(['GH_TOKEN'])
+  expect(log).toContain('b lacks commits the bundle builds on; sending the whole history')
+  expect(log).toContain('missing on b: GH_TOKEN')
+  expect(await status(r.workspace.dir)).toEqual(was)
+  const src = (await a.call<Workspace[]>('workspace.list'))[0]!
+  expect(src).toMatchObject({ archivedAt: expect.any(Number), movedTo: { host: 'b', workspace: r.workspace.id } })
+  expect(existsSync(sa.workspace.dir)).toBe(false)
+  expect((await b.call<Session[]>('session.list')).map((s) => s.movedFrom)).toEqual([{ host: 'a', session: sa.id }])
+  expect((await b.call<Workspace[]>('workspace.list')).find((w) => w.id === r.workspace.id)?.label).toBe('hello') // its first chat's, carried
+  a.close()
+  b.close()
+})
 
-test("move: a target dropped mid-upload leaves both sides as they were; a refused archive removes the copy", async () => {
-  const { src, a, b, bPath, dst, pb } = await twoHosts();
-  const sa = await chat(a, src, "worktree");
-  const w = sa.workspace;
-  await dirtyTree(w.dir);
-  writeFileSync(join(w.dir, "big.bin"), crypto.getRandomValues(new Uint8Array(3 << 20))); // incompressible: chunks
-  const was = await status(w.dir);
-  let writes = 0;
+test('move: a target dropped mid-upload leaves both sides as they were; a refused archive removes the copy', async () => {
+  const { src, a, b, bPath, dst, pb } = await twoHosts()
+  const sa = await chat(a, src, 'worktree')
+  const w = sa.workspace
+  await dirtyTree(w.dir)
+  writeFileSync(join(w.dir, 'big.bin'), crypto.getRandomValues(new Uint8Array(3 << 20))) // incompressible: chunks
+  const was = await status(w.dir)
+  let writes = 0
   const drop = caller(a, b, (host, method) => {
-    if (host === "b" && method === "blob.write" && ++writes === 2) {
-      b.close();
-      throw new Error("b is disconnected");
+    if (host === 'b' && method === 'blob.write' && ++writes === 2) {
+      b.close()
+      throw new Error('b is disconnected')
     }
-  });
-  await expect(moveWorkspace(drop, "a", "b", { workspace: w.id, project: pb.id })).rejects.toThrow(/disconnected/);
-  expect((await a.call<Workspace[]>("workspace.list"))[0]!.archivedAt).toBeUndefined();
-  expect(await status(w.dir)).toEqual(was);
-  const b2 = await client(bPath);
-  expect(await b2.call("workspace.list")).toEqual([]);
+  })
+  await expect(moveWorkspace(drop, 'a', 'b', { workspace: w.id, project: pb.id })).rejects.toThrow(/disconnected/)
+  expect((await a.call<Workspace[]>('workspace.list'))[0]!.archivedAt).toBeUndefined()
+  expect(await status(w.dir)).toEqual(was)
+  const b2 = await client(bPath)
+  expect(await b2.call('workspace.list')).toEqual([])
 
   // dst has the branch at an ancestor: the import fast-forwards it, and the rollback puts it back.
-  await git(dst, ["branch", w.branch!, "origin/main"]);
-  const before = (await git(dst, ["rev-parse", w.branch!])).trim();
+  await git(dst, ['branch', w.branch!, 'origin/main'])
+  const before = (await git(dst, ['rev-parse', w.branch!])).trim()
   const edit = caller(a, b2, (host, method) => {
-    if (host === "a" && method === "workspace.archive") writeFileSync(join(w.dir, "new.txt"), "edited meanwhile\n");
-  });
-  await expect(moveWorkspace(edit, "a", "b", { workspace: w.id, project: pb.id })).rejects.toThrow(
+    if (host === 'a' && method === 'workspace.archive') writeFileSync(join(w.dir, 'new.txt'), 'edited meanwhile\n')
+  })
+  await expect(moveWorkspace(edit, 'a', 'b', { workspace: w.id, project: pb.id })).rejects.toThrow(
     /a kept the workspace: .*changed since it was exported/,
-  );
-  expect(await b2.call("workspace.list")).toEqual([]);
-  expect((await git(dst, ["rev-parse", w.branch!])).trim()).toBe(before);
+  )
+  expect(await b2.call('workspace.list')).toEqual([])
+  expect((await git(dst, ['rev-parse', w.branch!])).trim()).toBe(before)
   // A branch the import created goes with the rollback.
-  await git(dst, ["branch", "-D", w.branch!]);
-  writeFileSync(join(w.dir, "new.txt"), "untracked\n");
-  await expect(moveWorkspace(edit, "a", "b", { workspace: w.id, project: pb.id })).rejects.toThrow(
+  await git(dst, ['branch', '-D', w.branch!])
+  writeFileSync(join(w.dir, 'new.txt'), 'untracked\n')
+  await expect(moveWorkspace(edit, 'a', 'b', { workspace: w.id, project: pb.id })).rejects.toThrow(
     /a kept the workspace/,
-  );
-  expect(await git(dst, ["branch", "--list", w.branch!])).toBe("");
-  expect((await a.call<Workspace[]>("workspace.list"))[0]!.archivedAt).toBeUndefined();
-  a.close();
-  b2.close();
-});
+  )
+  expect(await git(dst, ['branch', '--list', w.branch!])).toBe('')
+  expect((await a.call<Workspace[]>('workspace.list'))[0]!.archivedAt).toBeUndefined()
+  a.close()
+  b2.close()
+})
 
-test("move: a lost import reply never archives the source; it says whether the target shows a copy", async () => {
-  const { src, a, b, pb } = await twoHosts();
-  const saved = { ...moveLimits };
-  moveLimits.landedMs = 300;
+test('move: a lost import reply never archives the source; it says whether the target shows a copy', async () => {
+  const { src, a, b, pb } = await twoHosts()
+  const saved = { ...moveLimits }
+  moveLimits.landedMs = 300
   const lost = (after: boolean): Call =>
     (async (host: string, method: string, params: unknown) => {
-      if (host !== "b" || method !== "workspace.import") return (host === "a" ? a : b).call(method, params);
-      if (after) await b.call(method, params);
-      throw new Error("b is disconnected");
-    }) as Call;
+      if (host !== 'b' || method !== 'workspace.import') return (host === 'a' ? a : b).call(method, params)
+      if (after) await b.call(method, params)
+      throw new Error('b is disconnected')
+    }) as Call
   const archived = async (id: string) =>
-    (await a.call<Workspace[]>("workspace.list")).find((w) => w.id === id)!.archivedAt;
+    (await a.call<Workspace[]>('workspace.list')).find((w) => w.id === id)!.archivedAt
   try {
-    const kept = (await chat(a, src, "worktree")).workspace;
-    await expect(moveWorkspace(lost(false), "a", "b", { workspace: kept.id, project: pb.id })).rejects.toThrow(
+    const kept = (await chat(a, src, 'worktree')).workspace
+    await expect(moveWorkspace(lost(false), 'a', 'b', { workspace: kept.id, project: pb.id })).rejects.toThrow(
       `b did not show ${kept.name} within 0.3 s; check b before retrying`,
-    );
-    expect(await archived(kept.id)).toBeUndefined();
-    const w = (await chat(a, src, "worktree")).workspace;
-    await expect(moveWorkspace(lost(true), "a", "b", { workspace: w.id, project: pb.id })).rejects.toThrow(
+    )
+    expect(await archived(kept.id)).toBeUndefined()
+    const w = (await chat(a, src, 'worktree')).workspace
+    await expect(moveWorkspace(lost(true), 'a', 'b', { workspace: w.id, project: pb.id })).rejects.toThrow(
       `b now has a copy of ${w.name}; check it there, then archive it here`,
-    );
-    expect(await archived(w.id)).toBeUndefined();
-    expect((await b.call<Workspace[]>("workspace.list")).map((x) => x.movedFrom)).toEqual([
-      { host: "a", workspace: w.id },
-    ]);
+    )
+    expect(await archived(w.id)).toBeUndefined()
+    expect((await b.call<Workspace[]>('workspace.list')).map((x) => x.movedFrom)).toEqual([
+      { host: 'a', workspace: w.id },
+    ])
     // The checks after it: one that never answers is bounded; another error is itself.
     const after = (list: () => Promise<unknown>): Call => {
-      let lost = false;
+      let lost = false
       return (async (host: string, method: string, params: unknown) => {
-        if (host === "b" && method === "workspace.import") throw ((lost = true), new Error("b is disconnected"));
-        if (host === "b" && method === "workspace.list" && lost) return list();
-        return (host === "a" ? a : b).call(method, params);
-      }) as Call;
-    };
+        if (host === 'b' && method === 'workspace.import') throw ((lost = true), new Error('b is disconnected'))
+        if (host === 'b' && method === 'workspace.list' && lost) return list()
+        return (host === 'a' ? a : b).call(method, params)
+      }) as Call
+    }
     await expect(
       moveWorkspace(
         after(() => new Promise(() => {})),
-        "a",
-        "b",
+        'a',
+        'b',
         { workspace: kept.id, project: pb.id },
       ),
-    ).rejects.toThrow(`b did not show ${kept.name} within 0.3 s`);
+    ).rejects.toThrow(`b did not show ${kept.name} within 0.3 s`)
     await expect(
       moveWorkspace(
         after(async () => {
-          throw new Error("b: no such project");
+          throw new Error('b: no such project')
         }),
-        "a",
-        "b",
+        'a',
+        'b',
         { workspace: kept.id, project: pb.id },
       ),
-    ).rejects.toThrow(/^b: no such project$/);
-    expect(await archived(kept.id)).toBeUndefined();
+    ).rejects.toThrow(/^b: no such project$/)
+    expect(await archived(kept.id)).toBeUndefined()
   } finally {
-    Object.assign(moveLimits, saved);
+    Object.assign(moveLimits, saved)
   }
-  a.close();
-  b.close();
-});
+  a.close()
+  b.close()
+})
 
-test("move back revives the source: same id and dir, branch fast-forwarded, chat events merged once", async () => {
-  const { src, a, b, pb } = await twoHosts();
-  const sa = await chat(a, src, "worktree");
-  const wa = sa.workspace;
-  await a.call("session.send", { session: sa.id, text: "on a" });
-  await waitStatus(a, sa.id, "idle");
-  await dirtyTree(wa.dir);
-  const original = await a.call<SessionEvent[]>("session.events", { session: sa.id, since: 0 });
-  const there = await moveWorkspace(caller(a, b), "a", "b", { workspace: wa.id, project: pb.id });
-  if (!("workspace" in there)) throw new Error("diverged");
-  const wb = there.workspace;
-  const sb = (await b.call<Session[]>("session.list"))[0]!;
-  for (const text of ["on b 1", "on b 2"]) {
-    await b.call("session.send", { session: sb.id, text });
-    await waitStatus(b, sb.id, "idle");
+test('move back revives the source: same id and dir, branch fast-forwarded, chat events merged once', async () => {
+  const { src, a, b, pb } = await twoHosts()
+  const sa = await chat(a, src, 'worktree')
+  const wa = sa.workspace
+  await a.call('session.send', { session: sa.id, text: 'on a' })
+  await waitStatus(a, sa.id, 'idle')
+  await dirtyTree(wa.dir)
+  const original = await a.call<SessionEvent[]>('session.events', { session: sa.id, since: 0 })
+  const there = await moveWorkspace(caller(a, b), 'a', 'b', { workspace: wa.id, project: pb.id })
+  if (!('workspace' in there)) throw new Error('diverged')
+  const wb = there.workspace
+  const sb = (await b.call<Session[]>('session.list'))[0]!
+  for (const text of ['on b 1', 'on b 2']) {
+    await b.call('session.send', { session: sb.id, text })
+    await waitStatus(b, sb.id, 'idle')
   }
-  await git(wb.dir, ["add", "-A"]);
-  await commit(wb.dir, "committed on b");
-  writeFileSync(join(wb.dir, "after.txt"), "uncommitted on b\n");
-  const onB = await status(wb.dir);
-  const headB = (await git(wb.dir, ["rev-parse", "HEAD"])).trim();
-  const evB = await b.call<SessionEvent[]>("session.events", { session: sb.id, since: 0 });
-  const pa = (await a.call<Project[]>("project.list"))[0]!;
+  await git(wb.dir, ['add', '-A'])
+  await commit(wb.dir, 'committed on b')
+  writeFileSync(join(wb.dir, 'after.txt'), 'uncommitted on b\n')
+  const onB = await status(wb.dir)
+  const headB = (await git(wb.dir, ['rev-parse', 'HEAD'])).trim()
+  const evB = await b.call<SessionEvent[]>('session.events', { session: sb.id, since: 0 })
+  const pa = (await a.call<Project[]>('project.list'))[0]!
 
-  const back = await moveWorkspace(caller(a, b), "b", "a", { workspace: wb.id, project: pa.id });
-  if (!("workspace" in back)) throw new Error("diverged");
-  expect(back.workspace).toMatchObject({ id: wa.id, dir: wa.dir, revived: true, port: expect.any(Number) });
-  expect(back.workspace.archivedAt).toBeUndefined();
-  expect(back.workspace.movedTo).toBeUndefined();
-  expect((await git(wa.dir, ["rev-parse", "HEAD"])).trim()).toBe(headB);
-  expect(await status(wa.dir)).toEqual(onB);
-  expect(await git(src, ["for-each-ref", "refs/duckdock-checkpoints/archive-*", "refs/duckdock-move"])).toBe("");
-  const chats = await a.call<Session[]>("session.list");
-  expect(chats.map((s) => s.id)).toEqual([sa.id]);
-  expect(chats[0]).toMatchObject({ agentSessionId: null, status: "idle" });
-  const merged = await a.call<SessionEvent[]>("session.events", { session: sa.id, since: 0 });
-  const strip = (es: SessionEvent[]) => es.map(({ session: _, ...e }) => e);
+  const back = await moveWorkspace(caller(a, b), 'b', 'a', { workspace: wb.id, project: pa.id })
+  if (!('workspace' in back)) throw new Error('diverged')
+  expect(back.workspace).toMatchObject({ id: wa.id, dir: wa.dir, revived: true, port: expect.any(Number) })
+  expect(back.workspace.archivedAt).toBeUndefined()
+  expect(back.workspace.movedTo).toBeUndefined()
+  expect((await git(wa.dir, ['rev-parse', 'HEAD'])).trim()).toBe(headB)
+  expect(await status(wa.dir)).toEqual(onB)
+  expect(await git(src, ['for-each-ref', 'refs/duckdock-checkpoints/archive-*', 'refs/duckdock-move'])).toBe('')
+  const chats = await a.call<Session[]>('session.list')
+  expect(chats.map((s) => s.id)).toEqual([sa.id])
+  expect(chats[0]).toMatchObject({ agentSessionId: null, status: 'idle' })
+  const merged = await a.call<SessionEvent[]>('session.events', { session: sa.id, since: 0 })
+  const strip = (es: SessionEvent[]) => es.map(({ session: _, ...e }) => e)
   // original + moved (on b) + b's two turns, then moved (back here); every seq once.
-  expect(strip(merged.slice(0, -1))).toEqual(strip(evB));
-  expect(strip(merged.slice(0, original.length))).toEqual(strip(original));
+  expect(strip(merged.slice(0, -1))).toEqual(strip(evB))
+  expect(strip(merged.slice(0, original.length))).toEqual(strip(original))
   expect(types(merged.slice(original.length))).toEqual([
-    "moved",
+    'moved',
     ...Array(2).fill(types(original).slice(0, 6)).flat(),
-    "moved",
-  ]);
-  expect(merged.map((e) => e.seq)).toEqual(merged.map((_, i) => i + 1));
-  expect((await b.call<Workspace[]>("workspace.list"))[0]).toMatchObject({
+    'moved',
+  ])
+  expect(merged.map((e) => e.seq)).toEqual(merged.map((_, i) => i + 1))
+  expect((await b.call<Workspace[]>('workspace.list'))[0]).toMatchObject({
     archivedAt: expect.any(Number),
-    movedTo: { host: "a", workspace: wa.id },
-  });
-  a.close();
-  b.close();
-});
+    movedTo: { host: 'a', workspace: wa.id },
+  })
+  a.close()
+  b.close()
+})
 
-test("move while another chat on the source streams events", async () => {
-  const { src, a, b, pb } = await twoHosts();
-  const busy = await chat(a, src, "worktree");
-  await a.call("session.events", { session: busy.id, since: 0 }); // a gets its live events alongside the blob replies
-  const sa = await chat(a, src, "worktree");
-  writeFileSync(join(sa.workspace.dir, "big.bin"), crypto.getRandomValues(new Uint8Array(6 << 20)));
-  let stop = false;
+test('move while another chat on the source streams events', async () => {
+  const { src, a, b, pb } = await twoHosts()
+  const busy = await chat(a, src, 'worktree')
+  await a.call('session.events', { session: busy.id, since: 0 }) // a gets its live events alongside the blob replies
+  const sa = await chat(a, src, 'worktree')
+  writeFileSync(join(sa.workspace.dir, 'big.bin'), crypto.getRandomValues(new Uint8Array(6 << 20)))
+  let stop = false
   const chatter = (async () => {
     for (let i = 0; !stop; i++) {
-      await a.call("session.send", { session: busy.id, text: `${i} ${"y".repeat(200_000)}` });
-      await waitStatus(a, busy.id, "idle");
+      await a.call('session.send', { session: busy.id, text: `${i} ${'y'.repeat(200_000)}` })
+      await waitStatus(a, busy.id, 'idle')
     }
-  })();
-  const r = await moveWorkspace(caller(a, b), "a", "b", { workspace: sa.workspace.id, project: pb.id });
-  stop = true;
-  await chatter;
-  expect("workspace" in r).toBe(true);
-  expect(readFileSync(join((r as { workspace: Workspace }).workspace.dir, "big.bin")).length).toBe(6 << 20);
+  })()
+  const r = await moveWorkspace(caller(a, b), 'a', 'b', { workspace: sa.workspace.id, project: pb.id })
+  stop = true
+  await chatter
+  expect('workspace' in r).toBe(true)
+  expect(readFileSync(join((r as { workspace: Workspace }).workspace.dir, 'big.bin')).length).toBe(6 << 20)
   // The connection never dropped: every event live, from the first to the stored last. Not against a session.events
   // backlog: that is the newest 4 MB, and a slow move lets the 200 kB sends pass it.
-  const last = (await a.call<SessionEvent[]>("session.events", { session: busy.id, since: 0 })).at(-1)!.seq;
-  expect(a.events(busy.id).map((e) => e.seq)).toEqual(Array.from({ length: last }, (_, i) => i + 1));
-  a.close();
-  b.close();
-});
+  const last = (await a.call<SessionEvent[]>('session.events', { session: busy.id, since: 0 })).at(-1)!.seq
+  expect(a.events(busy.id).map((e) => e.seq)).toEqual(Array.from({ length: last }, (_, i) => i + 1))
+  a.close()
+  b.close()
+})
 
 test("export carries a chat's ${secret:…} env only; literal values stay and are named", async () => {
-  const { src } = await moveRig();
-  const c = await client((await start(await temp())).path);
-  await c.call("secret.set", { name: "TOK", value: "tok-value-123" });
-  const s = await chat(c, src, "worktree", { env: { LIT: "sk-pasted-key-123", REF: "Bearer ${secret:TOK}" } } as any);
-  const r = await c.call("workspace.export", { id: s.workspace.id });
-  expect(r.meta).toMatchObject({ envDropped: ["LIT"], secretNames: ["TOK"], lastSeqs: { [s.id]: 0 } });
-  const chats = JSON.parse((await readBlob(c, r.chats.token)).toString());
-  expect(chats[0].opts.env).toEqual({ REF: "Bearer ${secret:TOK}" });
-  expect(JSON.stringify(chats)).not.toContain("sk-pasted");
-  c.close();
-});
+  const { src } = await moveRig()
+  const c = await client((await start(await temp())).path)
+  await c.call('secret.set', { name: 'TOK', value: 'tok-value-123' })
+  const s = await chat(c, src, 'worktree', { env: { LIT: 'sk-pasted-key-123', REF: 'Bearer ${secret:TOK}' } } as any)
+  const r = await c.call('workspace.export', { id: s.workspace.id })
+  expect(r.meta).toMatchObject({ envDropped: ['LIT'], secretNames: ['TOK'], lastSeqs: { [s.id]: 0 } })
+  const chats = JSON.parse((await readBlob(c, r.chats.token)).toString())
+  expect(chats[0].opts.env).toEqual({ REF: 'Bearer ${secret:TOK}' })
+  expect(JSON.stringify(chats)).not.toContain('sk-pasted')
+  c.close()
+})
 
-test("blob.write: a bad first write leaves no file; at most 16 blobs at once", async () => {
-  const home = await temp();
-  const c = await client((await start(home)).path);
+test('blob.write: a bad first write leaves no file; at most 16 blobs at once', async () => {
+  const home = await temp()
+  const c = await client((await start(home)).path)
   const blobs = () =>
-    require("node:fs")
-      .readdirSync(join(home, "tmp"))
-      .filter((f: string) => f.startsWith("blob-")).length;
-  await expect(c.call("blob.write", { offset: 3, data: "" })).rejects.toThrow(/offset 0/);
-  await expect(c.call("blob.write", { offset: 0, data: 5 })).rejects.toThrow(/base64/);
-  expect(blobs()).toBe(0);
-  for (let i = 0; i < 16; i++) await c.call("blob.write", { offset: 0, data: "" });
-  await expect(c.call("blob.write", { offset: 0, data: "" })).rejects.toThrow(/16 blobs/);
-  expect(blobs()).toBe(16);
-  c.close();
-});
+    require('node:fs')
+      .readdirSync(join(home, 'tmp'))
+      .filter((f: string) => f.startsWith('blob-')).length
+  await expect(c.call('blob.write', { offset: 3, data: '' })).rejects.toThrow(/offset 0/)
+  await expect(c.call('blob.write', { offset: 0, data: 5 })).rejects.toThrow(/base64/)
+  expect(blobs()).toBe(0)
+  for (let i = 0; i < 16; i++) await c.call('blob.write', { offset: 0, data: '' })
+  await expect(c.call('blob.write', { offset: 0, data: '' })).rejects.toThrow(/16 blobs/)
+  expect(blobs()).toBe(16)
+  c.close()
+})
 
-test("images: checked before anything is stored; kept 0600 under the session; served by id; gone with the chat", async () => {
-  const home = await temp();
-  const c = await client((await start(home)).path);
-  const s = await chat(c, await temp(), "folder");
-  const send = (images: unknown, text = "look") => c.call("session.send", { session: s.id, text, images });
-  const big = Buffer.alloc((5 << 20) + 1);
-  Buffer.from(PNG, "base64").copy(big);
-  await expect(send([{ mime: "image/png", data: Buffer.from("GIF89a....").toString("base64") }])).rejects.toThrow(
+test('images: checked before anything is stored; kept 0600 under the session; served by id; gone with the chat', async () => {
+  const home = await temp()
+  const c = await client((await start(home)).path)
+  const s = await chat(c, await temp(), 'folder')
+  const send = (images: unknown, text = 'look') => c.call('session.send', { session: s.id, text, images })
+  const big = Buffer.alloc((5 << 20) + 1)
+  Buffer.from(PNG, 'base64').copy(big)
+  await expect(send([{ mime: 'image/png', data: Buffer.from('GIF89a....').toString('base64') }])).rejects.toThrow(
     /image 1 is not a image\/png/,
-  );
-  await expect(send([{ mime: "image/bmp", data: PNG }])).rejects.toThrow(/mime must be one of/);
-  await expect(send([{ mime: "image/png", data: "not base64!" }])).rejects.toThrow(/base64/);
-  await expect(send([{ mime: "image/png", data: big.toString("base64") }])).rejects.toThrow(/over 5 MB/);
-  await expect(send(Array(5).fill({ mime: "image/png", data: PNG }))).rejects.toThrow(/at most 4 images/);
-  await expect(send([{ mime: "image/png", data: PNG }], "/fake")).rejects.toThrow(/slash command/);
-  expect(await c.call("session.events", { session: s.id, since: 0 })).toEqual([]);
-  expect(existsSync(join(home, "images"))).toBe(false);
+  )
+  await expect(send([{ mime: 'image/bmp', data: PNG }])).rejects.toThrow(/mime must be one of/)
+  await expect(send([{ mime: 'image/png', data: 'not base64!' }])).rejects.toThrow(/base64/)
+  await expect(send([{ mime: 'image/png', data: big.toString('base64') }])).rejects.toThrow(/over 5 MB/)
+  await expect(send(Array(5).fill({ mime: 'image/png', data: PNG }))).rejects.toThrow(/at most 4 images/)
+  await expect(send([{ mime: 'image/png', data: PNG }], '/fake')).rejects.toThrow(/slash command/)
+  expect(await c.call('session.events', { session: s.id, since: 0 })).toEqual([])
+  expect(existsSync(join(home, 'images'))).toBe(false)
 
-  fakeSends.length = 0;
+  fakeSends.length = 0
   await send(
     [
-      { mime: "image/png", data: PNG },
-      { mime: "image/png", data: PNG },
+      { mime: 'image/png', data: PNG },
+      { mime: 'image/png', data: PNG },
     ],
-    "",
-  );
-  await waitStatus(c, s.id, "idle");
-  const id = new Bun.CryptoHasher("sha256").update(Buffer.from(PNG, "base64")).digest("hex");
-  const user = (await c.call<SessionEvent[]>("session.events", { session: s.id, since: 0 }))[0]!;
-  const ref = { id, mime: "image/png", bytes: Buffer.from(PNG, "base64").length };
-  expect(user).toMatchObject({ type: "user", text: "", images: [ref, ref] });
-  const file = join(home, "images", s.id, `${id}.png`);
-  expect(statSync(file).mode & 0o777).toBe(0o600);
-  expect(statSync(join(home, "images", s.id)).mode & 0o777).toBe(0o700);
+    '',
+  )
+  await waitStatus(c, s.id, 'idle')
+  const id = new Bun.CryptoHasher('sha256').update(Buffer.from(PNG, 'base64')).digest('hex')
+  const user = (await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 }))[0]!
+  const ref = { id, mime: 'image/png', bytes: Buffer.from(PNG, 'base64').length }
+  expect(user).toMatchObject({ type: 'user', text: '', images: [ref, ref] })
+  const file = join(home, 'images', s.id, `${id}.png`)
+  expect(statSync(file).mode & 0o777).toBe(0o600)
+  expect(statSync(join(home, 'images', s.id)).mode & 0o777).toBe(0o700)
   expect(fakeSends).toEqual([
     {
-      text: "",
+      text: '',
       images: [
-        { mime: "image/png", data: PNG, path: file },
-        { mime: "image/png", data: PNG, path: file },
+        { mime: 'image/png', data: PNG, path: file },
+        { mime: 'image/png', data: PNG, path: file },
       ],
     },
-  ]);
-  expect(await c.call("session.image", { session: s.id, id })).toEqual({ mime: "image/png", data: PNG });
-  await expect(c.call("session.image", { session: s.id, id: "../../state.db" })).rejects.toThrow(/64 hex/);
-  await expect(c.call("session.image", { session: s.id, id: "0".repeat(64) })).rejects.toThrow(/no image/);
+  ])
+  expect(await c.call('session.image', { session: s.id, id })).toEqual({ mime: 'image/png', data: PNG })
+  await expect(c.call('session.image', { session: s.id, id: '../../state.db' })).rejects.toThrow(/64 hex/)
+  await expect(c.call('session.image', { session: s.id, id: '0'.repeat(64) })).rejects.toThrow(/no image/)
 
-  await c.call("session.remove", { session: s.id });
-  expect(existsSync(join(home, "images", s.id))).toBe(false);
-  c.close();
-});
+  await c.call('session.remove', { session: s.id })
+  expect(existsSync(join(home, 'images', s.id))).toBe(false)
+  c.close()
+})
 
-test("images with session.create go with the first message; a bad one makes no chat", async () => {
-  const c = await client((await start(await temp())).path);
+test('images with session.create go with the first message; a bad one makes no chat', async () => {
+  const c = await client((await start(await temp())).path)
   await expect(
-    chat(c, await temp(), "folder", { images: [{ mime: "image/png", data: "not base64!" }] } as never),
-  ).rejects.toThrow(/base64/);
+    chat(c, await temp(), 'folder', { images: [{ mime: 'image/png', data: 'not base64!' }] } as never),
+  ).rejects.toThrow(/base64/)
   await expect(
-    chat(c, await temp(), "folder", { prompt: "/fake", images: [{ mime: "image/png", data: PNG }] } as never),
-  ).rejects.toThrow(/slash command/);
-  expect(await c.call<Session[]>("session.list", {})).toEqual([]);
-  fakeSends.length = 0;
-  const s = await chat(c, await temp(), "folder", {
-    prompt: "look",
-    images: [{ mime: "image/png", data: PNG }],
-  } as never);
-  await waitStatus(c, s.id, "idle");
-  expect((await c.call<SessionEvent[]>("session.events", { session: s.id, since: 0 }))[0]).toMatchObject({
-    type: "user",
-    text: "look",
-    images: [{ mime: "image/png" }],
-  });
-  expect(fakeSends).toMatchObject([{ text: "look", images: [{ mime: "image/png", data: PNG }] }]);
-  c.close();
-});
+    chat(c, await temp(), 'folder', { prompt: '/fake', images: [{ mime: 'image/png', data: PNG }] } as never),
+  ).rejects.toThrow(/slash command/)
+  expect(await c.call<Session[]>('session.list', {})).toEqual([])
+  fakeSends.length = 0
+  const s = await chat(c, await temp(), 'folder', {
+    prompt: 'look',
+    images: [{ mime: 'image/png', data: PNG }],
+  } as never)
+  await waitStatus(c, s.id, 'idle')
+  expect((await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 }))[0]).toMatchObject({
+    type: 'user',
+    text: 'look',
+    images: [{ mime: 'image/png' }],
+  })
+  expect(fakeSends).toMatchObject([{ text: 'look', images: [{ mime: 'image/png', data: PNG }] }])
+  c.close()
+})
 
-test("session.shell: workspace dir, project env without secrets, output redacted, exit code, tail cap, interrupt; the next send gets it once", async () => {
-  const c = await client((await start(await temp())).path);
-  await c.call("secret.set", { name: "TOK", value: "tok-value-123" });
-  await c.call("settings.setHost", { patch: { env: { HK: "${secret:TOK}", PLAIN: "p" } } });
-  const dir = await temp();
-  const s = await chat(c, dir, "folder", { env: { TOK: "${secret:TOK}" } } as any);
+test('session.shell: workspace dir, project env without secrets, output redacted, exit code, tail cap, interrupt; the next send gets it once', async () => {
+  const c = await client((await start(await temp())).path)
+  await c.call('secret.set', { name: 'TOK', value: 'tok-value-123' })
+  await c.call('settings.setHost', { patch: { env: { HK: '${secret:TOK}', PLAIN: 'p' } } })
+  const dir = await temp()
+  const s = await chat(c, dir, 'folder', { env: { TOK: '${secret:TOK}' } } as any)
   const end = async (id: string) => {
     for (let i = 0; i < 500; i++) {
-      const e = (await c.call<SessionEvent[]>("session.events", { session: s.id, since: 0 })).find(
-        (x) => x.type === "shell_end" && x.id === id,
-      );
-      if (e) return e as Extract<SessionEvent, { type: "shell_end" }>;
-      await Bun.sleep(10);
+      const e = (await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })).find(
+        (x) => x.type === 'shell_end' && x.id === id,
+      )
+      if (e) return e as Extract<SessionEvent, { type: 'shell_end' }>
+      await Bun.sleep(10)
     }
-    throw new Error(`shell ${id} never ended`);
-  };
-  await expect(c.call("session.shell", { session: s.id, command: " " })).rejects.toThrow(/non-empty/);
-  const a = await c.call("session.shell", {
+    throw new Error(`shell ${id} never ended`)
+  }
+  await expect(c.call('session.shell', { session: s.id, command: ' ' })).rejects.toThrow(/non-empty/)
+  const a = await c.call('session.shell', {
     session: s.id,
     command: 'pwd; echo "[$TOK$HK$PLAIN]"; env | grep -c tok-value; echo tok-value-123; echo oops >&2; exit 3',
-  });
-  const ea = await end(a.id);
-  expect(ea).toMatchObject({ exitCode: 3 });
-  expect(ea.output).toBe(`${realpathSync(dir)}\n[p]\n0\n\${secret:TOK}\noops\n`); // no secret in its env, even one the agent gets
-  expect(ea.cut).toBeUndefined();
+  })
+  const ea = await end(a.id)
+  expect(ea).toMatchObject({ exitCode: 3 })
+  expect(ea.output).toBe(`${realpathSync(dir)}\n[p]\n0\n\${secret:TOK}\noops\n`) // no secret in its env, even one the agent gets
+  expect(ea.cut).toBeUndefined()
 
-  const keep = shellLimits.keep;
-  shellLimits.keep = 100;
+  const keep = shellLimits.keep
+  shellLimits.keep = 100
   try {
-    const eb = await end((await c.call("session.shell", { session: s.id, command: "seq 1 5000" })).id);
-    expect(eb).toMatchObject({ exitCode: 0, cut: true });
-    expect(eb.output.length).toBe(100);
-    expect(eb.output.endsWith("4999\n5000\n")).toBe(true);
+    const eb = await end((await c.call('session.shell', { session: s.id, command: 'seq 1 5000' })).id)
+    expect(eb).toMatchObject({ exitCode: 0, cut: true })
+    expect(eb.output.length).toBe(100)
+    expect(eb.output.endsWith('4999\n5000\n')).toBe(true)
     // the kept tail starts inside a secret: redacted before the cut, so no part of it shows
     const ec = await end(
-      (await c.call("session.shell", { session: s.id, command: "printf 'tok-value-123%095d' 0" })).id,
-    );
-    expect([ec.cut, ec.output.includes("-123"), ec.output.endsWith("000")]).toEqual([true, false, true]);
+      (await c.call('session.shell', { session: s.id, command: "printf 'tok-value-123%095d' 0" })).id,
+    )
+    expect([ec.cut, ec.output.includes('-123'), ec.output.endsWith('000')]).toEqual([true, false, true])
   } finally {
-    shellLimits.keep = keep;
+    shellLimits.keep = keep
   }
-  const t0 = Date.now();
-  const sl = await c.call("session.shell", { session: s.id, command: "sleep 30" });
-  await Bun.sleep(100);
-  await c.call("session.interrupt", { session: s.id });
-  expect((await end(sl.id)).exitCode).toBeNull();
-  expect(Date.now() - t0).toBeLessThan(5000);
-  const evs = await c.call<SessionEvent[]>("session.events", { session: s.id, since: 0 });
-  expect(evs.find((e) => e.type === "shell")).toMatchObject({
+  const t0 = Date.now()
+  const sl = await c.call('session.shell', { session: s.id, command: 'sleep 30' })
+  await Bun.sleep(100)
+  await c.call('session.interrupt', { session: s.id })
+  expect((await end(sl.id)).exitCode).toBeNull()
+  expect(Date.now() - t0).toBeLessThan(5000)
+  const evs = await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })
+  expect(evs.find((e) => e.type === 'shell')).toMatchObject({
     command: 'pwd; echo "[$TOK$HK$PLAIN]"; env | grep -c tok-value; echo ${secret:TOK}; echo oops >&2; exit 3',
-  });
-  expect(s.status).toBe("idle");
+  })
+  expect(s.status).toBe('idle')
 
-  fakeSends.length = 0;
-  await c.call("session.send", { session: s.id, text: "next" });
-  await waitStatus(c, s.id, "idle");
-  await c.call("session.send", { session: s.id, text: "again" });
-  await waitStatus(c, s.id, "idle");
-  const [first, second] = fakeSends.map((x) => x.text);
+  fakeSends.length = 0
+  await c.call('session.send', { session: s.id, text: 'next' })
+  await waitStatus(c, s.id, 'idle')
+  await c.call('session.send', { session: s.id, text: 'again' })
+  await waitStatus(c, s.id, 'idle')
+  const [first, second] = fakeSends.map((x) => x.text)
   expect(
     first!.startsWith(
       `<bash-input>pwd; echo "[$TOK$HK$PLAIN]"; env | grep -c tok-value; echo \${secret:TOK}; echo oops >&2; exit 3</bash-input>\n<bash-stdout>${realpathSync(dir)}\n[p]\n0\n\${secret:TOK}\noops\n</bash-stdout>\n<bash-exit-code>3</bash-exit-code>\n<bash-input>seq 1 5000</bash-input>`,
     ),
-  ).toBe(true);
+  ).toBe(true)
   expect(first).toContain(
-    "<bash-input>sleep 30</bash-input>\n<bash-stdout></bash-stdout>\n<bash-exit-code>killed</bash-exit-code>\n\nnext",
-  );
-  expect(first).not.toContain("tok-value-123");
-  expect(second).toBe("again");
-  const users = (await c.call<SessionEvent[]>("session.events", { session: s.id, since: 0 })).filter(
-    (e) => e.type === "user",
-  );
-  expect(users.map((e) => (e as { text: string }).text)).toEqual(["next", "again"]);
+    '<bash-input>sleep 30</bash-input>\n<bash-stdout></bash-stdout>\n<bash-exit-code>killed</bash-exit-code>\n\nnext',
+  )
+  expect(first).not.toContain('tok-value-123')
+  expect(second).toBe('again')
+  const users = (await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })).filter(
+    (e) => e.type === 'user',
+  )
+  expect(users.map((e) => (e as { text: string }).text)).toEqual(['next', 'again'])
 
-  await c.call("session.release", { session: s.id });
-  await expect(c.call("session.shell", { session: s.id, command: "true" })).rejects.toThrow(/released/);
-  c.close();
-});
+  await c.call('session.release', { session: s.id })
+  await expect(c.call('session.shell', { session: s.id, command: 'true' })).rejects.toThrow(/released/)
+  c.close()
+})
 
-test("a shell still running when hostd stops gets its end on the next start", async () => {
-  const home = await temp();
-  let server = await start(home);
-  let c = await client(server.path);
-  const s = await chat(c, await temp(), "folder");
-  const { id } = await c.call("session.shell", { session: s.id, command: "sleep 30" });
-  const done = await c.call("session.shell", { session: s.id, command: "true" }); // started and ended after the long one
+test('a shell still running when hostd stops gets its end on the next start', async () => {
+  const home = await temp()
+  let server = await start(home)
+  let c = await client(server.path)
+  const s = await chat(c, await temp(), 'folder')
+  const { id } = await c.call('session.shell', { session: s.id, command: 'sleep 30' })
+  const done = await c.call('session.shell', { session: s.id, command: 'true' }) // started and ended after the long one
   await until(async () =>
-    (await c.call<SessionEvent[]>("session.events", { session: s.id, since: 0 })).some(
-      (e) => e.type === "shell_end" && e.id === done.id,
+    (await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })).some(
+      (e) => e.type === 'shell_end' && e.id === done.id,
     ),
-  );
-  c.close();
-  await server.stop();
-  servers.splice(servers.indexOf(server), 1);
-  server = await start(home);
-  c = await client(server.path);
-  const evs = await c.call<SessionEvent[]>("session.events", { session: s.id, since: 0 });
-  expect(evs.filter((e) => e.type === "shell_end")).toMatchObject([
+  )
+  c.close()
+  await server.stop()
+  servers.splice(servers.indexOf(server), 1)
+  server = await start(home)
+  c = await client(server.path)
+  const evs = await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })
+  expect(evs.filter((e) => e.type === 'shell_end')).toMatchObject([
     { id: done.id, exitCode: 0 },
-    { id, exitCode: null, output: "hostd restarted" },
-  ]);
-  c.close();
-});
+    { id, exitCode: null, output: 'hostd restarted' },
+  ])
+  c.close()
+})
 
 test("a shell's group outliving its hostd (no SIGKILL came) is killed by the next start", async () => {
-  const home = await temp();
-  let server = await start(home);
-  let c = await client(server.path);
-  const dir = await temp();
-  const s = await chat(c, dir, "folder");
-  const killMs = shellLimits.killMs;
-  shellLimits.killMs = 60_000; // the stop's SIGKILL never comes in time: as if hostd died
+  const home = await temp()
+  let server = await start(home)
+  let c = await client(server.path)
+  const dir = await temp()
+  const s = await chat(c, dir, 'folder')
+  const killMs = shellLimits.killMs
+  shellLimits.killMs = 60_000 // the stop's SIGKILL never comes in time: as if hostd died
   try {
-    await c.call("session.shell", { session: s.id, command: `trap '' TERM; echo $$ > pid; sleep 61` });
-    const pid = await until(() => existsSync(join(dir, "pid")) && Number(readFileSync(join(dir, "pid"), "utf8")));
-    c.close();
-    await server.stop();
-    servers.splice(servers.indexOf(server), 1);
-    await Bun.sleep(200);
-    expect(() => process.kill(-pid, 0)).not.toThrow(); // SIGTERM ignored: the group lives on
-    server = await start(home);
+    await c.call('session.shell', { session: s.id, command: `trap '' TERM; echo $$ > pid; sleep 61` })
+    const pid = await until(() => existsSync(join(dir, 'pid')) && Number(readFileSync(join(dir, 'pid'), 'utf8')))
+    c.close()
+    await server.stop()
+    servers.splice(servers.indexOf(server), 1)
+    await Bun.sleep(200)
+    expect(() => process.kill(-pid, 0)).not.toThrow() // SIGTERM ignored: the group lives on
+    server = await start(home)
     for (let i = 0; i < 200; i++) {
       try {
-        process.kill(-pid, 0);
+        process.kill(-pid, 0)
       } catch {
-        break;
+        break
       }
-      await Bun.sleep(10);
+      await Bun.sleep(10)
     }
-    expect(() => process.kill(-pid, 0)).toThrow();
+    expect(() => process.kill(-pid, 0)).toThrow()
   } finally {
-    shellLimits.killMs = killMs;
+    shellLimits.killMs = killMs
   }
-});
+})
 
 test("a moved chat's first send, a slash command, still carries the shell runs, once", async () => {
-  const { src, a, b, pb } = await twoHosts();
-  const sa = await chat(a, src, "worktree");
-  const r = await moveWorkspace(caller(a, b), "a", "b", { workspace: sa.workspace.id, project: pb.id });
-  const wb = (r as { workspace: Workspace }).workspace;
-  const sb = (await b.call<Session[]>("session.list")).find((x) => x.workspace.id === wb.id)!;
-  const { id } = await b.call("session.shell", { session: sb.id, command: "echo moved-shell" });
+  const { src, a, b, pb } = await twoHosts()
+  const sa = await chat(a, src, 'worktree')
+  const r = await moveWorkspace(caller(a, b), 'a', 'b', { workspace: sa.workspace.id, project: pb.id })
+  const wb = (r as { workspace: Workspace }).workspace
+  const sb = (await b.call<Session[]>('session.list')).find((x) => x.workspace.id === wb.id)!
+  const { id } = await b.call('session.shell', { session: sb.id, command: 'echo moved-shell' })
   await until(async () =>
-    (await b.call<SessionEvent[]>("session.events", { session: sb.id, since: 0 })).some(
-      (e) => e.type === "shell_end" && e.id === id,
+    (await b.call<SessionEvent[]>('session.events', { session: sb.id, since: 0 })).some(
+      (e) => e.type === 'shell_end' && e.id === id,
     ),
-  );
-  fakeSends.length = 0;
-  await b.call("session.send", { session: sb.id, text: "/fake" });
-  await waitStatus(b, sb.id, "idle");
-  await b.call("session.send", { session: sb.id, text: "after" });
-  await waitStatus(b, sb.id, "idle");
-  const texts = fakeSends.map((x) => x.text);
+  )
+  fakeSends.length = 0
+  await b.call('session.send', { session: sb.id, text: '/fake' })
+  await waitStatus(b, sb.id, 'idle')
+  await b.call('session.send', { session: sb.id, text: 'after' })
+  await waitStatus(b, sb.id, 'idle')
+  const texts = fakeSends.map((x) => x.text)
   expect(
     texts.filter((x) =>
-      x.includes("<bash-input>echo moved-shell</bash-input>\n<bash-stdout>moved-shell\n</bash-stdout>"),
+      x.includes('<bash-input>echo moved-shell</bash-input>\n<bash-stdout>moved-shell\n</bash-stdout>'),
     ),
-  ).toHaveLength(1);
+  ).toHaveLength(1)
   // The command goes alone (no turn of its own for the context); the next plain send carries it.
-  expect(texts[0]).toBe("/fake");
-  expect(texts.at(-1)).toEndWith("after");
-  a.close();
-  b.close();
-});
+  expect(texts[0]).toBe('/fake')
+  expect(texts.at(-1)).toEndWith('after')
+  a.close()
+  b.close()
+})

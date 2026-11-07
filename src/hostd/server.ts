@@ -1,12 +1,14 @@
-import type { Socket } from "bun";
-import { hostSystem } from "./system.ts";
-import { gitSigning } from "./git.ts";
-import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { join } from "node:path";
-import { adapters, commanders, listers, usages } from "../adapters/index.ts";
-import { opencodeAuthOf } from "../adapters/opencode.ts";
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+
+import type { Socket } from 'bun'
+
+import { adapters, commanders, listers, usages } from '../adapters/index.ts'
+import { opencodeAuthOf } from '../adapters/opencode.ts'
+import { claudeAuthStatus } from '../external-schema.ts'
+import { PARAMS } from '../params-schema.ts'
 import {
   isV1,
   NEEDS_V2,
@@ -36,41 +38,41 @@ import {
   AGENT_METHODS,
   VERSION,
   type Workspace,
-} from "../protocol.ts";
-import { createBlobs } from "./blob.ts";
-import { createFactory } from "./factory.ts";
-import { createViews } from "./views.ts";
-import { createReview } from "./review.ts";
-import { ensureHome, openDb } from "./db.ts";
-import { checkLog, gh, listPrs, viewPr } from "./gh.ts";
-import { reloadPath, runFile, which } from "./proc.ts";
-import { capRedacted } from "./redact.ts";
-import { createRemote, type Remote } from "./remote.ts";
-import { startedByUs } from "./peer.ts";
-import { createScripts } from "./scripts.ts";
-import { eventBytes, fit, HEAVY, limits } from "./limits.ts";
-import { createSessions, listDirs } from "./sessions.ts";
-import { type Broadcast, createSettings, usesSecret } from "./settings.ts";
-import { createTrackers } from "./trackers.ts";
-import { claudeAuthStatus } from "../external-schema.ts";
-import { PARAMS } from "../params-schema.ts";
-import { parse } from "../settings-schema.ts";
-import type { TicketView } from "../tickets.ts";
-import { settlePending, usageByBranch, usageReport } from "./usage.ts";
-import { createScanner } from "./usage-scan.ts";
-import { resolveAccount } from "./accounts.ts";
-import { toolUpdates, viaOf } from "./updates.ts";
+} from '../protocol.ts'
+import { parse } from '../settings-schema.ts'
+import type { TicketView } from '../tickets.ts'
+import { resolveAccount } from './accounts.ts'
+import { createBlobs } from './blob.ts'
+import { ensureHome, openDb } from './db.ts'
+import { createFactory } from './factory.ts'
+import { checkLog, gh, listPrs, viewPr } from './gh.ts'
+import { gitSigning } from './git.ts'
+import { eventBytes, fit, HEAVY, limits } from './limits.ts'
+import { startedByUs } from './peer.ts'
+import { reloadPath, runFile, which } from './proc.ts'
+import { capRedacted } from './redact.ts'
+import { createRemote, type Remote } from './remote.ts'
+import { createReview } from './review.ts'
+import { createScripts } from './scripts.ts'
+import { createSessions, listDirs } from './sessions.ts'
+import { type Broadcast, createSettings, usesSecret } from './settings.ts'
+import { hostSystem } from './system.ts'
+import { createTrackers } from './trackers.ts'
+import { toolUpdates, viaOf } from './updates.ts'
+import { createScanner } from './usage-scan.ts'
+import { settlePending, usageByBranch, usageReport } from './usage.ts'
+import { createViews } from './views.ts'
 
 interface Conn {
-  dec: TextDecoder;
-  buf: string;
-  out: Uint8Array[]; // unsent messages, flushed on drain
-  outBytes: number;
-  subs: Set<string>;
-  ours?: boolean; // the client is a process this hostd started (peer.ts); asked on its first method past AGENT_METHODS
+  dec: TextDecoder
+  buf: string
+  out: Uint8Array[] // unsent messages, flushed on drain
+  outBytes: number
+  subs: Set<string>
+  ours?: boolean // the client is a process this hostd started (peer.ts); asked on its first method past AGENT_METHODS
 }
-export { limits };
-type Sock = Socket<Conn>;
+export { limits }
+type Sock = Socket<Conn>
 
 // null when it can't be run. out: stdout, else stderr, trimmed. code null: killed after 15 s.
 async function run(
@@ -79,60 +81,60 @@ async function run(
   timeoutMs = 15000,
 ): Promise<{ code: number | null; out: string } | null> {
   try {
-    const { code, stdout, stderr } = await runFile(argv, { env, timeoutMs });
-    return { code, out: stdout.trim() || stderr.trim() };
+    const { code, stdout, stderr } = await runFile(argv, { env, timeoutMs })
+    return { code, out: stdout.trim() || stderr.trim() }
   } catch {
-    return null;
+    return null
   }
 }
-const firstLine = (s: string) => s.split("\n")[0] ?? "";
+const firstLine = (s: string) => s.split('\n')[0] ?? ''
 
 async function toolVersion(tool: string, path = AGENT_EXE[tool as AgentKind] ?? tool): Promise<string | null> {
-  const r = await run([path, tool === "tmux" ? "-V" : "--version"]);
-  return r?.code === 0 ? firstLine(r.out) || null : null;
+  const r = await run([path, tool === 'tmux' ? '-V' : '--version'])
+  return r?.code === 0 ? firstLine(r.out) || null : null
 }
 
 // Login state comes from the CLIs' own status commands; credential files are never opened. info: the
 // details table, configFile: the agent's settings file (only its path: the user opens it in an editor).
 // home: the agent's home-dir override (homeEnv), so a status reads the login its chats use.
 async function claudeAuth(path: string | null, keySet: boolean, home: Record<string, string>): Promise<AgentAuth> {
-  if (!path) return { auth: "unknown", detail: "claude not found" };
+  if (!path) return { auth: 'unknown', detail: 'claude not found' }
   // Without the key, so the result shows the login itself; the key is reported as a warning.
-  const r = await run([path, "auth", "status", "--json"], { ANTHROPIC_API_KEY: undefined, ...home });
-  let j;
+  const r = await run([path, 'auth', 'status', '--json'], { ANTHROPIC_API_KEY: undefined, ...home })
+  let j
   try {
-    j = parse(claudeAuthStatus, JSON.parse(r!.out), "claude auth status");
+    j = parse(claudeAuthStatus, JSON.parse(r!.out), 'claude auth status')
   } catch {
-    return { auth: "unknown", detail: firstLine(r?.out ?? "") || "claude auth status failed" };
+    return { auth: 'unknown', detail: firstLine(r?.out ?? '') || 'claude auth status failed' }
   }
-  if (!j.loggedIn) return { auth: "missing", detail: "not logged in; run `claude auth login` on this host" };
-  const sub = j.authMethod === "claude.ai";
-  const login = `${j.authMethod}${j.subscriptionType ? ` (${j.subscriptionType})` : ""}`;
+  if (!j.loggedIn) return { auth: 'missing', detail: 'not logged in; run `claude auth login` on this host' }
+  const sub = j.authMethod === 'claude.ai'
+  const login = `${j.authMethod}${j.subscriptionType ? ` (${j.subscriptionType})` : ''}`
   const rows: [string, unknown][] = [
-    ["provider", j.apiProvider],
-    ["login", login],
-    ["org", j.orgName],
-    ["email", j.email],
-  ];
+    ['provider', j.apiProvider],
+    ['login', login],
+    ['org', j.orgName],
+    ['email', j.email],
+  ]
   return {
-    auth: "ok",
+    auth: 'ok',
     detail: login,
-    ...(sub &&
-      keySet && { warning: "ANTHROPIC_API_KEY is set; claude will use the API key instead of the subscription" }),
-    info: rows.filter((r): r is [string, string] => typeof r[1] === "string" && !!r[1]),
-    ...(j.configDirectory && { configFile: join(j.configDirectory, "settings.json") }),
-  };
+    ...(sub
+      && keySet && { warning: 'ANTHROPIC_API_KEY is set; claude will use the API key instead of the subscription' }),
+    info: rows.filter((r): r is [string, string] => typeof r[1] === 'string' && !!r[1]),
+    ...(j.configDirectory && { configFile: join(j.configDirectory, 'settings.json') }),
+  }
 }
 
 async function codexAuth(path: string | null, home: Record<string, string>): Promise<AgentAuth> {
-  if (!path) return { auth: "unknown", detail: "codex not found" };
-  const r = await run([path, "login", "status"], home);
-  if (!r) return { auth: "unknown", detail: "codex login status failed" };
-  const detail = r.out.split("\n").findLast(Boolean) ?? ""; // skips warnings printed before the status
-  if (r.code === 0) return { auth: "ok", detail, info: [["login", detail]] };
+  if (!path) return { auth: 'unknown', detail: 'codex not found' }
+  const r = await run([path, 'login', 'status'], home)
+  if (!r) return { auth: 'unknown', detail: 'codex login status failed' }
+  const detail = r.out.split('\n').findLast(Boolean) ?? '' // skips warnings printed before the status
+  if (r.code === 0) return { auth: 'ok', detail, info: [['login', detail]] }
   return /not logged in/i.test(r.out)
-    ? { auth: "missing", detail: `${detail}; run \`codex login\` on this host` }
-    : { auth: "unknown", detail };
+    ? { auth: 'missing', detail: `${detail}; run \`codex login\` on this host` }
+    : { auth: 'unknown', detail }
 }
 
 // --standalone: a plain `opencode auth list` starts opencode's background server and leaves it running.
@@ -141,154 +143,154 @@ async function opencodeAuth(
   version: string | null | undefined,
   home: Record<string, string>,
 ): Promise<AgentAuth> {
-  if (!path) return { auth: "unknown", detail: "opencode not found" };
-  if (isV1(version)) return { auth: "unknown", detail: NEEDS_V2(version!) };
-  const r = await run([path, "auth", "list", "--standalone", "--format", "json"], home);
-  return r ? opencodeAuthOf(r.out) : { auth: "unknown", detail: "opencode auth list failed" };
+  if (!path) return { auth: 'unknown', detail: 'opencode not found' }
+  if (isV1(version)) return { auth: 'unknown', detail: NEEDS_V2(version!) }
+  const r = await run([path, 'auth', 'list', '--standalone', '--format', 'json'], home)
+  return r ? opencodeAuthOf(r.out) : { auth: 'unknown', detail: 'opencode auth list failed' }
 }
 
 // agy has no status command: listing the models (no model call) needs its login.
 async function antigravityAuth(path: string | null, home: Record<string, string>): Promise<AgentAuth> {
-  if (!path) return { auth: "unknown", detail: "agy not found" };
-  const r = await run([path, "models"], home);
-  if (!r) return { auth: "unknown", detail: "agy models failed" };
+  if (!path) return { auth: 'unknown', detail: 'agy not found' }
+  const r = await run([path, 'models'], home)
+  if (!r) return { auth: 'unknown', detail: 'agy models failed' }
   return r.code === 0
-    ? { auth: "ok", detail: "signed in" }
-    : { auth: "unknown", detail: r.out.split("\n").findLast(Boolean) ?? "agy models failed" };
+    ? { auth: 'ok', detail: 'signed in' }
+    : { auth: 'unknown', detail: r.out.split('\n').findLast(Boolean) ?? 'agy models failed' }
 }
 
 // github.com only, as the app's login. --json never carries the token (only --show-token would); the jq keeps
 // state, account and where the token lives.
 async function ghAuth(path: string | null, env: Record<string, string>): Promise<AgentAuth> {
-  if (!path) return { auth: "unknown", detail: "gh not found" };
+  if (!path) return { auth: 'unknown', detail: 'gh not found' }
   // It asks GitHub: bounded on its own, so a slow API doesn't hold host.status.
   const r = await run(
     [
       path,
-      "auth",
-      "status",
-      "--active",
-      "--hostname",
-      "github.com",
-      "--json",
-      "hosts",
-      "--jq",
+      'auth',
+      'status',
+      '--active',
+      '--hostname',
+      'github.com',
+      '--json',
+      'hosts',
+      '--jq',
       '.hosts["github.com"][]? | [.state, .login, .tokenSource] | @tsv',
     ],
     env,
     5000,
-  );
-  if (r && r.code === null) return { auth: "unknown", detail: "gh auth status timed out" };
-  if (r?.code !== 0) return { auth: "unknown", detail: "gh auth status failed (needs a gh with --json)" }; // most likely an old gh
-  const [state, login = "", source = ""] = r.out.includes("\t") ? r.out.split("\n")[0]!.split("\t") : [];
-  if (state === "success")
+  )
+  if (r && r.code === null) return { auth: 'unknown', detail: 'gh auth status timed out' }
+  if (r?.code !== 0) return { auth: 'unknown', detail: 'gh auth status failed (needs a gh with --json)' } // most likely an old gh
+  const [state, login = '', source = ''] = r.out.includes('\t') ? r.out.split('\n')[0]!.split('\t') : []
+  if (state === 'success')
     return {
-      auth: "ok",
+      auth: 'ok',
       detail: login,
       info: [
-        ["account", login],
-        ["credentials", source],
+        ['account', login],
+        ['credentials', source],
       ],
-    };
+    }
   return {
-    auth: "missing",
-    detail: state ? `${login || "token"}: ${state}` : "not logged in; run `gh auth login` on this host",
-  };
+    auth: 'missing',
+    detail: state ? `${login || 'token'}: ${state}` : 'not logged in; run `gh auth login` on this host',
+  }
 }
 // One gh answer per 60 s: the login poll and every settings load would each wait on GitHub otherwise.
-let ghLast: { at: number; v: Promise<AgentAuth> } | null = null;
-const GH_TTL_MS = 60_000;
-const UPDATES_TTL_MS = 6 * 3600_000;
+let ghLast: { at: number; v: Promise<AgentAuth> } | null = null
+const GH_TTL_MS = 60_000
+const UPDATES_TTL_MS = 6 * 3600_000
 
-const TOOLS: Tool[] = ["git", "tmux", "gh", ...AGENTS];
+const TOOLS: Tool[] = ['git', 'tmux', 'gh', ...AGENTS]
 
 // Paths only: neither file is read. env: the host env layers over hostd's (secret refs left as they are);
 // a path built from a ${secret:…} value is no path.
 export function configFiles(env: Record<string, string | undefined>): Record<AgentKind, string | undefined> {
-  const home = env.HOME || homedir();
+  const home = env.HOME || homedir()
   const oc = env.OPENCODE_CONFIG_DIR
-    ? join(env.OPENCODE_CONFIG_DIR, "opencode")
-    : join(env.XDG_CONFIG_HOME || join(home, ".config"), "opencode", "opencode");
-  const ok = (p: string) => (usesSecret(p) ? undefined : p);
+    ? join(env.OPENCODE_CONFIG_DIR, 'opencode')
+    : join(env.XDG_CONFIG_HOME || join(home, '.config'), 'opencode', 'opencode')
+  const ok = (p: string) => (usesSecret(p) ? undefined : p)
   return {
     claude: undefined,
-    codex: ok(join(env.CODEX_HOME || join(home, ".codex"), "config.toml")),
+    codex: ok(join(env.CODEX_HOME || join(home, '.codex'), 'config.toml')),
     opencode: ok(existsSync(`${oc}.jsonc`) ? `${oc}.jsonc` : `${oc}.json`),
     antigravity: undefined,
-  };
+  }
 }
 
-async function findTools(s: HostSettings): Promise<HostStatus["tools"]> {
+async function findTools(s: HostSettings): Promise<HostStatus['tools']> {
   const found = await Promise.all(
     TOOLS.map(async (name) => {
       const path =
-        (name === "git" || name === "tmux" || name === "gh" ? undefined : s.agents?.[name]?.binary) ??
-        which(AGENT_EXE[name as AgentKind] ?? name);
-      if (!path) return null;
-      const via = viaOf(path);
-      return { path, version: await toolVersion(name, path), ...(via && { via }) };
+        (name === 'git' || name === 'tmux' || name === 'gh' ? undefined : s.agents?.[name]?.binary)
+        ?? which(AGENT_EXE[name as AgentKind] ?? name)
+      if (!path) return null
+      const via = viaOf(path)
+      return { path, version: await toolVersion(name, path), ...(via && { via }) }
     }),
-  );
-  return Object.fromEntries(TOOLS.map((t, i) => [t, found[i]!])) as HostStatus["tools"];
+  )
+  return Object.fromEntries(TOOLS.map((t, i) => [t, found[i]!])) as HostStatus['tools']
 }
 
 async function hostStatus(s: HostSettings, env: () => Record<string, string>, refresh = false): Promise<HostStatus> {
-  const tools = await findTools(s);
-  const keySet = "ANTHROPIC_API_KEY" in { ...process.env, ...s.env, ...s.agents?.claude?.env };
-  let ghEnv: Record<string, string> = {};
+  const tools = await findTools(s)
+  const keySet = 'ANTHROPIC_API_KEY' in { ...process.env, ...s.env, ...s.agents?.claude?.env }
+  let ghEnv: Record<string, string> = {}
   try {
-    ghEnv = env(); // GH_TOKEN may be a secret, as for pr.list
+    ghEnv = env() // GH_TOKEN may be a secret, as for pr.list
   } catch {}
   if (refresh || !ghLast || Date.now() - ghLast.at > GH_TTL_MS)
-    ghLast = { at: Date.now(), v: ghAuth(tools.gh?.path ?? null, ghEnv) };
-  const ghP = ghLast.v;
+    ghLast = { at: Date.now(), v: ghAuth(tools.gh?.path ?? null, ghEnv) }
+  const ghP = ghLast.v
   // The home-dir override as the agent's chats get it (host env, then its own); a ${secret:…} one is skipped.
   const homeEnv = (a: AgentKind): Record<string, string> => {
-    const v = { ...s.env, ...s.agents?.[a]?.env }[AGENT_HOME[a]];
-    return v && !usesSecret(v) ? { [AGENT_HOME[a]]: v } : {};
-  };
+    const v = { ...s.env, ...s.agents?.[a]?.env }[AGENT_HOME[a]]
+    return v && !usesSecret(v) ? { [AGENT_HOME[a]]: v } : {}
+  }
   const auths = await Promise.all([
-    claudeAuth(tools.claude?.path ?? null, keySet, homeEnv("claude")),
-    codexAuth(tools.codex?.path ?? null, homeEnv("codex")),
-    opencodeAuth(tools.opencode?.path ?? null, tools.opencode?.version, homeEnv("opencode")),
-    antigravityAuth(tools.antigravity?.path ?? null, homeEnv("antigravity")),
-  ]);
-  const gh = await ghP;
+    claudeAuth(tools.claude?.path ?? null, keySet, homeEnv('claude')),
+    codexAuth(tools.codex?.path ?? null, homeEnv('codex')),
+    opencodeAuth(tools.opencode?.path ?? null, tools.opencode?.version, homeEnv('opencode')),
+    antigravityAuth(tools.antigravity?.path ?? null, homeEnv('antigravity')),
+  ])
+  const gh = await ghP
   const agents = Object.fromEntries(
     AGENTS.map((a, i) => {
-      const x = auths[i]!;
-      const v = tools[a]?.version;
-      const configFile = x.configFile ?? configFiles({ ...process.env, ...s.env, ...s.agents?.[a]?.env })[a];
+      const x = auths[i]!
+      const v = tools[a]?.version
+      const configFile = x.configFile ?? configFiles({ ...process.env, ...s.env, ...s.agents?.[a]?.env })[a]
       return [
         a,
         {
           ...x,
-          info: [...(v ? [["version", v] as [string, string]] : []), ...(x.info ?? [])],
+          info: [...(v ? [['version', v] as [string, string]] : []), ...(x.info ?? [])],
           ...(configFile && { configFile }),
         },
-      ];
+      ]
     }),
-  ) as HostStatus["agents"];
+  ) as HostStatus['agents']
   return {
     tools,
     agents,
     gh: {
       ...gh,
-      info: [...(tools.gh?.version ? [["version", tools.gh.version] as [string, string]] : []), ...(gh.info ?? [])],
+      info: [...(tools.gh?.version ? [['version', tools.gh.version] as [string, string]] : []), ...(gh.info ?? [])],
     },
-  };
+  }
 }
 
-async function hostInfo(busy: HostInfo["busy"]): Promise<HostInfo> {
-  const v = await Promise.all(TOOLS.map((t) => toolVersion(t)));
+async function hostInfo(busy: HostInfo['busy']): Promise<HostInfo> {
+  const v = await Promise.all(TOOLS.map((t) => toolVersion(t)))
   return {
     version: VERSION,
     platform: `${process.platform}-${process.arch}`,
-    tools: Object.fromEntries(TOOLS.map((t, i) => [t, v[i] ?? null])) as HostInfo["tools"],
+    tools: Object.fromEntries(TOOLS.map((t, i) => [t, v[i] ?? null])) as HostInfo['tools'],
     pid: process.pid,
     busy,
     home: process.env.HOME || homedir(),
-  };
+  }
 }
 
 // Starts hostd on <home>/hostd.sock. Returns null when another hostd already listens there.
@@ -302,42 +304,42 @@ export async function startServer(
   commander: (a: AgentKind) => ListCommands = (a) => commanders[a],
   ours: (fd: number) => boolean = startedByUs, // a test whose own process is hostd spawns its clients as children
 ) {
-  ensureHome(home);
-  const path = join(home, "hostd.sock");
+  ensureHome(home)
+  const path = join(home, 'hostd.sock')
   if (existsSync(path)) {
     const alive = await Bun.connect({ unix: path, socket: { data() {} } }).then(
       (s) => (s.end(), true),
       () => false,
-    );
-    if (alive) return null;
-    unlinkSync(path);
+    )
+    if (alive) return null
+    unlinkSync(path)
   }
-  const tmp = join(home, "tmp"); // git snapshot indexes; whatever is here was left by a killed hostd
-  rmSync(tmp, { recursive: true, force: true });
-  mkdirSync(tmp, { mode: 0o700 });
+  const tmp = join(home, 'tmp') // git snapshot indexes; whatever is here was left by a killed hostd
+  rmSync(tmp, { recursive: true, force: true })
+  mkdirSync(tmp, { mode: 0o700 })
 
-  const conns = new Set<Sock>();
+  const conns = new Set<Sock>()
   const flush = (s: Sock) => {
-    const d = s.data;
+    const d = s.data
     while (d.out.length) {
-      const c = d.out[0]!;
-      const n = Math.max(s.write(c), 0);
-      d.outBytes -= n;
-      if (n < c.length) return void (d.out[0] = c.subarray(n));
-      d.out.shift();
+      const c = d.out[0]!
+      const n = Math.max(s.write(c), 0)
+      d.outBytes -= n
+      if (n < c.length) return void (d.out[0] = c.subarray(n))
+      d.out.shift()
     }
-  };
+  }
   const send = (s: Sock, msg: unknown) => {
-    if (!conns.has(s)) return;
-    let line = new TextEncoder().encode(JSON.stringify(msg) + "\n");
+    if (!conns.has(s)) return
+    let line = new TextEncoder().encode(JSON.stringify(msg) + '\n')
     // One message over the cap would cut the connection again on every retry: an answer becomes an error saying
     // so, a notification is dropped (never an event: those come fitted, see fit).
     if (line.length > limits.outBytes) {
-      const id = (msg as { id?: unknown }).id;
+      const id = (msg as { id?: unknown }).id
       if (id === undefined)
         return console.warn(
           `duckdock hostd: dropped a ${line.length >> 20} MB ${(msg as { method?: string }).method} notification`,
-        );
+        )
       line = new TextEncoder().encode(
         JSON.stringify({
           id,
@@ -345,67 +347,67 @@ export async function startServer(
             code: -32000,
             message: `answer too large (${line.length >> 20} MB); ask for less (session.events takes limit)`,
           },
-        }) + "\n",
-      );
+        }) + '\n',
+      )
     }
-    s.data.out.push(line);
-    s.data.outBytes += line.length;
-    flush(s);
+    s.data.out.push(line)
+    s.data.outBytes += line.length
+    flush(s)
     if (s.data.outBytes > limits.outBytes) {
-      conns.delete(s);
-      s.terminate();
+      conns.delete(s)
+      s.terminate()
     }
-  };
-
-  const db = openDb(home);
-  // Retired agents.<agent>.favorites in saved host settings: dropped once, or every settings.setHost would refuse it.
-  const saved = db.settings("host") as { agents?: Record<string, { favorites?: unknown }> };
-  if (Object.values(saved.agents ?? {}).some((a) => a && "favorites" in a)) {
-    for (const a of Object.values(saved.agents!)) delete a?.favorites;
-    db.setSettings("host", saved);
   }
-  let remote: Remote | undefined; // made once sessions are: it sends through them, they report to it
-  let line: ReturnType<typeof createFactory> | undefined; // the factory, as remote
-  let viewsAt: ReturnType<typeof createViews> | undefined; // views, as remote
-  let review: ReturnType<typeof createReview> | undefined; // as remote
+
+  const db = openDb(home)
+  // Retired agents.<agent>.favorites in saved host settings: dropped once, or every settings.setHost would refuse it.
+  const saved = db.settings('host') as { agents?: Record<string, { favorites?: unknown }> }
+  if (Object.values(saved.agents ?? {}).some((a) => a && 'favorites' in a)) {
+    for (const a of Object.values(saved.agents!)) delete a?.favorites
+    db.setSettings('host', saved)
+  }
+  let remote: Remote | undefined // made once sessions are: it sends through them, they report to it
+  let line: ReturnType<typeof createFactory> | undefined // the factory, as remote
+  let viewsAt: ReturnType<typeof createViews> | undefined // views, as remote
+  let review: ReturnType<typeof createReview> | undefined // as remote
   const broadcast: Broadcast = (method, params) => {
-    if (method === "output" || method === "pending")
+    if (method === 'output' || method === 'pending')
       return conns.forEach(
-        (s) => s.data.subs.has((params as Notifications["output"]).session) && send(s, { method, params }),
-      );
-    conns.forEach((s) => send(s, { method, params }));
-    if (method === "removed") {
-      remote?.drop((params as { session: string }).session);
-      line?.onRemoved((params as { session: string }).session);
-      review?.onRemoved((params as { session: string }).session);
+        (s) => s.data.subs.has((params as Notifications['output']).session) && send(s, { method, params }),
+      )
+    conns.forEach((s) => send(s, { method, params }))
+    if (method === 'removed') {
+      remote?.drop((params as { session: string }).session)
+      line?.onRemoved((params as { session: string }).session)
+      review?.onRemoved((params as { session: string }).session)
     }
-    if (method === "workspace" && (params as Workspace).archivedAt) remote?.archived((params as Workspace).id);
+    if (method === 'workspace' && (params as Workspace).archivedAt) remote?.archived((params as Workspace).id)
     // a view's build and serve in a workspace archived (a folder one's dir stays) or removed: stopped with it
-    if (method === "workspace" && (params as Workspace).archivedAt) viewsAt?.stop((params as Workspace).dir);
-    if (method === "workspaceRemoved") viewsAt?.stopGone();
-    if (method === "session") line?.onSession(params as Session);
-  };
-  const settings = createSettings(db, home, broadcast);
+    if (method === 'workspace' && (params as Workspace).archivedAt) viewsAt?.stop((params as Workspace).dir)
+    if (method === 'workspaceRemoved') viewsAt?.stopGone()
+    if (method === 'session') line?.onSession(params as Session)
+  }
+  const settings = createSettings(db, home, broadcast)
   // ponytail: script output goes to every client; subscribe per workspace if it gets chatty.
-  const scripts = createScripts(db, settings, broadcast);
+  const scripts = createScripts(db, settings, broadcast)
   const event = (e: SessionEvent) => {
-    const fitted = fit(e);
-    conns.forEach((s) => s.data.subs.has(e.session) && send(s, { method: "event", params: fitted }));
-    remote?.event(e);
-    line?.onEvent(e);
-    review?.onEvent(e);
-    if (e.type === "turn_end") (trackers.settled(e.session), void trackers.todos(e.session));
-  };
-  const blobs = createBlobs(tmp);
+    const fitted = fit(e)
+    conns.forEach((s) => s.data.subs.has(e.session) && send(s, { method: 'event', params: fitted }))
+    remote?.event(e)
+    line?.onEvent(e)
+    review?.onEvent(e)
+    if (e.type === 'turn_end') (trackers.settled(e.session), void trackers.todos(e.session))
+  }
+  const blobs = createBlobs(tmp)
   const trackers = createTrackers<Sock>({
     home,
     settings,
     session: (id) => db.get(id),
     origin: (pid) => {
-      const p = db.project(pid);
-      return p && settings.view(p).origin;
+      const p = db.project(pid)
+      return p && settings.view(p).origin
     },
-    ask: (s, p) => send(s, { method: "tracker.ask", params: p }),
+    ask: (s, p) => send(s, { method: 'tracker.ask', params: p }),
     note: (ws) => db.ticketTodos(ws),
     setNote: (ws, v) => db.setTicketTodos(ws, v),
     factory: (id) => !!line?.holds(id),
@@ -417,16 +419,16 @@ export async function startServer(
     doc: (id) => !!line?.documents(id),
     role: (id) => db.sessionOpts(id).factory === true && !!db.sessionOpts(id).role && !db.sessionOpts(id).product,
     product: (id) => db.sessionOpts(id).factory === true && db.sessionOpts(id).product === true,
-  });
+  })
   // Transcript roots: the agent's home dir (CLAUDE_CONFIG_DIR, CODEX_HOME) as hostd's env, the host settings and
   // each project's local settings and each chat's own session settings (live or archived) set it; unset, the default
   // under $HOME. A ${secret:…} one is no path.
   const chatEnvs = db.raw.query(
     "SELECT json_extract(opts, '$.env') AS env FROM sessions WHERE json_extract(opts, '$.env') IS NOT NULL",
-  );
-  const agentHomes = (a: "claude" | "codex") => {
-    const h = db.settings("host");
-    const chats = (chatEnvs.all() as { env: string }[]).map((r) => JSON.parse(r.env) as Record<string, string>);
+  )
+  const agentHomes = (a: 'claude' | 'codex') => {
+    const h = db.settings('host')
+    const chats = (chatEnvs.all() as { env: string }[]).map((r) => JSON.parse(r.env) as Record<string, string>)
     const set = [
       process.env,
       h.env,
@@ -435,36 +437,36 @@ export async function startServer(
       ...chats,
     ]
       .map((e) => e?.[AGENT_HOME[a]])
-      .filter((v): v is string => !!v && !usesSecret(v));
+      .filter((v): v is string => !!v && !usesSecret(v))
     return process.env[AGENT_HOME[a]]
       ? set
-      : [...set, join(process.env.HOME || homedir(), a === "claude" ? ".claude" : ".codex")];
-  };
+      : [...set, join(process.env.HOME || homedir(), a === 'claude' ? '.claude' : '.codex')]
+  }
   // As an agent of the host layers would run (a key in host settings is its account), in that config dir.
   const hostAccount = (a: AgentKind, dir?: string) => {
-    let env: Record<string, string> = {};
+    let env: Record<string, string> = {}
     try {
-      env = settings.listEnv(a).env;
+      env = settings.listEnv(a).env
     } catch {} // a missing secret: hostd's own env
     return resolveAccount(a, {
       ...(process.env as Record<string, string>),
       ...env,
       ...(dir && { [AGENT_HOME[a]]: dir }),
-    });
-  };
+    })
+  }
   const scanner = createScanner({
     db: db.raw,
     dbApi: db,
     home,
     roots: () => ({
-      claude: agentHomes("claude").map((d) => join(d, "projects")),
-      codex: agentHomes("codex").map((d) => join(d, "sessions")),
+      claude: agentHomes('claude').map((d) => join(d, 'projects')),
+      codex: agentHomes('codex').map((d) => join(d, 'sessions')),
     }),
     account: hostAccount,
     running: (id) => sessions.turnStarted(id),
-  });
+  })
   // Live rows a hostd stopped before their account resolved: the host's account now.
-  void settlePending(db.raw, hostAccount);
+  void settlePending(db.raw, hostAccount)
   const sessions = createSessions(
     db,
     home,
@@ -476,10 +478,10 @@ export async function startServer(
     blobs,
     (agent, e) => liveUsage(agent, e),
     trackers,
-  );
-  remote = createRemote(db, { ...sessions, configure: (p) => sessions.configure(p, checkModel) });
-  remote.resume();
-  const views = (viewsAt = createViews(settings, factory, home));
+  )
+  remote = createRemote(db, { ...sessions, configure: (p) => sessions.configure(p, checkModel) })
+  remote.resume()
+  const views = (viewsAt = createViews(settings, factory, home))
   line = createFactory(
     db,
     sessions,
@@ -492,54 +494,54 @@ export async function startServer(
     trackers.list,
     views,
     trackers.write,
-  );
+  )
   // A workspace's view: in its dir, stage manual; port its last.
   const wsView = (id: string) => {
     const w = db.workspace(id),
-      main = w && db.project(w.projectId)?.path;
-    if (!w || !main || w.archivedAt) throw new Error(`no workspace ${id}`);
+      main = w && db.project(w.projectId)?.path
+    if (!w || !main || w.archivedAt) throw new Error(`no workspace ${id}`)
     return {
       w,
       main,
-      build: (name: string) => views.run(w.projectId, main, w.dir, name, { ticket: "", range: "", stage: "manual" }),
-    };
-  };
-  review = createReview(db, sessions, settings);
-  void scanner.run();
+      build: (name: string) => views.run(w.projectId, main, w.dir, name, { ticket: '', range: '', stage: 'manual' }),
+    }
+  }
+  review = createReview(db, sessions, settings)
+  void scanner.run()
 
   // Runs f, aborting it when it takes longer than modelsTimeout.
   const timed = <T>(agent: AgentKind, f: (signal: AbortSignal) => Promise<T>): Promise<T> => {
-    const ac = new AbortController();
-    let timer: Timer | undefined;
+    const ac = new AbortController()
+    let timer: Timer | undefined
     const timeout = new Promise<never>((_, fail) => {
       timer = setTimeout(() => {
-        ac.abort();
-        fail(new Error(`no answer from ${agent} within ${limits.modelsTimeout / 1000} s`));
-      }, limits.modelsTimeout);
-    });
-    return Promise.race([f(ac.signal), timeout]).finally(() => clearTimeout(timer));
-  };
-  const redact = settings.redact;
+        ac.abort()
+        fail(new Error(`no answer from ${agent} within ${limits.modelsTimeout / 1000} s`))
+      }, limits.modelsTimeout)
+    })
+    return Promise.race([f(ac.signal), timeout]).finally(() => clearTimeout(timer))
+  }
+  const redact = settings.redact
   const failure = (e: unknown, secrets: Record<string, string>) =>
-    capRedacted(String((e as Error)?.message ?? e), (x) => redact(x, secrets), 2000, "head", "").trim();
+    capRedacted(String((e as Error)?.message ?? e), (x) => redact(x, secrets), 2000, 'head', '').trim()
 
   // agent.models: by agent + binary + cwd + env (hashed: it holds secrets). One listing per key at a time.
-  type Models = Result<"agent.models">;
-  const modelCache = new Map<string, Models>();
-  const modelRuns = new Map<string, Promise<Models>>();
+  type Models = Result<'agent.models'>
+  const modelCache = new Map<string, Models>()
+  const modelRuns = new Map<string, Promise<Models>>()
   // A trust change stops the project's idle agents, to restart with it (sessions.trustChanged).
-  const trusted = <T>(project: string, r: T) => (sessions.trustChanged(project), r);
+  const trusted = <T>(project: string, r: T) => (sessions.trustChanged(project), r)
   const listing = (agent: AgentKind, project?: string) => {
     // Not the user's home: an agent started there may look into its Music, Documents… (macOS consent prompts).
-    const path = project === undefined ? home : db.project(project)?.path;
-    if (!path) throw new Error(`no project ${project}`);
-    const { env, binary, secrets, trusted } = settings.listEnv(agent, project);
-    const cwd = trusted ? path : home;
-    const key = createHash("sha256")
+    const path = project === undefined ? home : db.project(project)?.path
+    if (!path) throw new Error(`no project ${project}`)
+    const { env, binary, secrets, trusted } = settings.listEnv(agent, project)
+    const cwd = trusted ? path : home
+    const key = createHash('sha256')
       .update(JSON.stringify([agent, binary, cwd, trusted, Object.entries(env).sort()]))
-      .digest("hex");
-    return { env, binary, secrets, cwd, untrusted: !trusted, key };
-  };
+      .digest('hex')
+    return { env, binary, secrets, cwd, untrusted: !trusted, key }
+  }
   // An effort (or fast mode) the cached listing says the model lacks is refused; an unlisted model is the CLI's to judge.
   // So is an option id or value the listing lacks; options are always checked, listing first when nothing is cached.
   async function checkModel(
@@ -550,241 +552,240 @@ export async function startServer(
     fast?: boolean,
     options?: Record<string, string>,
   ) {
-    let cached = modelCache.get(listing(agent, project).key);
+    let cached = modelCache.get(listing(agent, project).key)
     if (!cached && options && Object.keys(options).length) {
-      const r = await agentModels({ agent, project });
-      if (r.error) throw new Error(`cannot check ${agent}'s options: ${r.error}`);
-      cached = r;
+      const r = await agentModels({ agent, project })
+      if (r.error) throw new Error(`cannot check ${agent}'s options: ${r.error}`)
+      cached = r
     }
     for (const [id, v] of Object.entries(options ?? {})) {
-      const o = cached!.options?.find((x) => x.id === id);
-      if (!o) throw new Error(`${agent} has no option ${id}`);
+      const o = cached!.options?.find((x) => x.id === id)
+      if (!o) throw new Error(`${agent} has no option ${id}`)
       if (!o.values.some((x) => x.id === v))
-        throw new Error(`${o.name} has no value ${v}; one of ${o.values.map((x) => x.id).join(", ")}`);
+        throw new Error(`${o.name} has no value ${v}; one of ${o.values.map((x) => x.id).join(', ')}`)
     }
-    const m = cached?.models.find((x) => (model === undefined ? x.isDefault : x.id === model));
+    const m = cached?.models.find((x) => (model === undefined ? x.isDefault : x.id === model))
     if (effort !== undefined && m && !m.efforts.includes(effort)) {
-      throw new Error(`${m.id} takes no effort ${effort}${m.efforts.length ? `; one of ${m.efforts.join(", ")}` : ""}`);
+      throw new Error(`${m.id} takes no effort ${effort}${m.efforts.length ? `; one of ${m.efforts.join(', ')}` : ''}`)
     }
-    if (fast && m && !m.fast) throw new Error(`${m.id} has no fast mode`);
+    if (fast && m && !m.fast) throw new Error(`${m.id} has no fast mode`)
   }
-  function agentModels(p: Params<"agent.models">): Models | Promise<Models> {
-    const { env, binary, secrets, cwd, untrusted, key } = listing(p.agent, p.project);
-    const hit = modelCache.get(key);
-    if (hit && !p.refresh && Date.now() - hit.fetchedAt < limits.modelsTtl) return hit;
-    let run = modelRuns.get(key);
+  function agentModels(p: Params<'agent.models'>): Models | Promise<Models> {
+    const { env, binary, secrets, cwd, untrusted, key } = listing(p.agent, p.project)
+    const hit = modelCache.get(key)
+    if (hit && !p.refresh && Date.now() - hit.fetchedAt < limits.modelsTtl) return hit
+    let run = modelRuns.get(key)
     if (!run) {
       run = timed(p.agent, (signal) => lister(p.agent)({ binary, env, cwd, signal, untrusted }))
         .then(
           (l) => {
-            const r = { ...l, fetchedAt: Date.now() };
-            modelCache.set(key, r);
-            return r;
+            const r = { ...l, fetchedAt: Date.now() }
+            modelCache.set(key, r)
+            return r
           },
           (e) => ({ models: [], error: failure(e, secrets), fetchedAt: Date.now() }),
         )
-        .finally(() => modelRuns.delete(key));
-      modelRuns.set(key, run);
+        .finally(() => modelRuns.delete(key))
+      modelRuns.set(key, run)
     }
-    return run;
+    return run
   }
 
   // agent.commands: as agent.models, same key and lifetime.
-  type Commands = Result<"agent.commands">;
-  const commandCache = new Map<string, Commands>();
-  const commandRuns = new Map<string, Promise<Commands>>();
-  function agentCommands(p: Params<"agent.commands">): Commands | Promise<Commands> {
-    const { env, binary, secrets, cwd, untrusted, key } = listing(p.agent, p.project);
-    const hit = commandCache.get(key);
-    if (hit && !p.refresh && Date.now() - hit.fetchedAt < limits.modelsTtl) return hit;
-    let run = commandRuns.get(key);
+  type Commands = Result<'agent.commands'>
+  const commandCache = new Map<string, Commands>()
+  const commandRuns = new Map<string, Promise<Commands>>()
+  function agentCommands(p: Params<'agent.commands'>): Commands | Promise<Commands> {
+    const { env, binary, secrets, cwd, untrusted, key } = listing(p.agent, p.project)
+    const hit = commandCache.get(key)
+    if (hit && !p.refresh && Date.now() - hit.fetchedAt < limits.modelsTtl) return hit
+    let run = commandRuns.get(key)
     if (!run) {
       run = timed(p.agent, (signal) => commander(p.agent)({ binary, env, cwd, signal, untrusted }))
         .then(
           (commands) => {
-            const r = { commands, fetchedAt: Date.now() };
-            commandCache.set(key, r);
-            return r;
+            const r = { commands, fetchedAt: Date.now() }
+            commandCache.set(key, r)
+            return r
           },
           (e) => ({ commands: [], error: failure(e, secrets), fetchedAt: Date.now() }),
         )
-        .finally(() => commandRuns.delete(key));
-      commandRuns.set(key, run);
+        .finally(() => commandRuns.delete(key))
+      commandRuns.set(key, run)
     }
-    return run;
+    return run
   }
 
   // agent.usage: per agent (the host's account), from the user's home with the host layers' env.
-  const usageCache = new Map<AgentKind, AgentUsage>();
-  const usageRuns = new Map<AgentKind, Promise<AgentUsage>>();
-  function agentUsage(p: Params<"agent.usage">): AgentUsage | Promise<AgentUsage> {
-    const hit = usageCache.get(p.agent);
-    if (hit && !p.refresh && Date.now() - hit.fetchedAt < limits.usageTtl) return hit;
-    let run = usageRuns.get(p.agent);
+  const usageCache = new Map<AgentKind, AgentUsage>()
+  const usageRuns = new Map<AgentKind, Promise<AgentUsage>>()
+  function agentUsage(p: Params<'agent.usage'>): AgentUsage | Promise<AgentUsage> {
+    const hit = usageCache.get(p.agent)
+    if (hit && !p.refresh && Date.now() - hit.fetchedAt < limits.usageTtl) return hit
+    let run = usageRuns.get(p.agent)
     if (!run) {
-      const { env, binary, secrets } = settings.listEnv(p.agent);
+      const { env, binary, secrets } = settings.listEnv(p.agent)
       run = timed(p.agent, (signal) => usager(p.agent)({ binary, env, cwd: home, signal }))
         .then(
           (u) => redact(u, secrets),
           (e) => ({ windows: [], error: failure(e, secrets) }),
         )
         .then((u) => {
-          const r = { ...u, fetchedAt: Date.now() };
-          usageCache.set(p.agent, r);
-          return r;
+          const r = { ...u, fetchedAt: Date.now() }
+          usageCache.set(p.agent, r)
+          return r
         })
-        .finally(() => usageRuns.delete(p.agent));
-      usageRuns.set(p.agent, run);
+        .finally(() => usageRuns.delete(p.agent))
+      usageRuns.set(p.agent, run)
     }
-    return run;
+    return run
   }
   // A running chat's update: windows replace theirs by label, credits replace; everyone is told.
   // A live update often has no percentage (claude's rate_limit_event while allowed): the last known one stays, and
   // with none read yet (hostd just started) the full reading is fetched, else its fresh cache would hide it.
-  function liveUsage(agent: AgentKind, e: Extract<AdapterEvent, { type: "usage" }>) {
+  function liveUsage(agent: AgentKind, e: Extract<AdapterEvent, { type: 'usage' }>) {
     const cached = usageCache.get(agent),
-      old = cached ?? { windows: [], fetchedAt: 0 };
+      old = cached ?? { windows: [], fetchedAt: 0 }
     if (!cached && !usageRuns.has(agent))
-      void Promise.resolve(agentUsage({ agent, refresh: true })).then((usage) => broadcast("usage", { agent, usage }));
-    const known = (x: UsageWindow) =>
-      x.usedPercent ?? old.windows.find((w) => w.label === x.label)?.usedPercent ?? null;
+      void Promise.resolve(agentUsage({ agent, refresh: true })).then((usage) => broadcast('usage', { agent, usage }))
+    const known = (x: UsageWindow) => x.usedPercent ?? old.windows.find((w) => w.label === x.label)?.usedPercent ?? null
     const windows = [
       ...old.windows.filter((w) => !e.windows.some((x) => x.label === w.label)),
       ...e.windows.map((x) => ({ ...x, usedPercent: known(x) })),
-    ];
-    const { error: _, ...rest } = old;
+    ]
+    const { error: _, ...rest } = old
     const usage: AgentUsage = {
       ...rest,
       windows,
       ...(e.credits && { credits: e.credits }),
       fetchedAt: Date.now(),
       live: true,
-    };
-    usageCache.set(agent, usage);
-    broadcast("usage", { agent, usage });
+    }
+    usageCache.set(agent, usage)
+    broadcast('usage', { agent, usage })
   }
 
   // pr.list: per project, gh run with the host env (GH_TOKEN may be a secret). One listing per project at a time.
-  type Prs = Result<"pr.list">;
-  const prCache = new Map<string, Prs>();
-  const prRuns = new Map<string, Promise<Prs>>();
+  type Prs = Result<'pr.list'>
+  const prCache = new Map<string, Prs>()
+  const prRuns = new Map<string, Promise<Prs>>()
   // Bumped by pr.ready and pr.merge: a listing or view begun before it is not cached (it may predate the change).
-  const prGen = new Map<string, number>();
-  const gen = (id: string) => prGen.get(id) ?? 0;
-  function prList(p: Params<"pr.list">): Prs | Promise<Prs> {
-    const proj = db.project(p.project);
-    if (!proj) throw new Error(`no project ${p.project}`);
-    const hit = prCache.get(proj.id);
-    if (hit && !p.refresh && Date.now() - hit.fetchedAt < limits.prsTtl) return hit;
-    let run = prRuns.get(proj.id);
+  const prGen = new Map<string, number>()
+  const gen = (id: string) => prGen.get(id) ?? 0
+  function prList(p: Params<'pr.list'>): Prs | Promise<Prs> {
+    const proj = db.project(p.project)
+    if (!proj) throw new Error(`no project ${p.project}`)
+    const hit = prCache.get(proj.id)
+    if (hit && !p.refresh && Date.now() - hit.fetchedAt < limits.prsTtl) return hit
+    let run = prRuns.get(proj.id)
     if (!run) {
-      const g = gen(proj.id);
-      let secrets: Record<string, string> = {};
+      const g = gen(proj.id)
+      let secrets: Record<string, string> = {}
       run = (async () => {
-        const h = settings.hostEnv();
-        secrets = h.secrets;
-        return listPrs(proj.path, h.env);
+        const h = settings.hostEnv()
+        secrets = h.secrets
+        return listPrs(proj.path, h.env)
       })()
         .then(
           (prs) => {
             // not awaited: a teardown may take a minute
             sessions
               .autoArchive(proj.id, prs)
-              .catch((e) => console.warn(`duckdock hostd: autoArchive of ${proj.name} failed: ${e?.message ?? e}`));
-            return { prs, fetchedAt: Date.now() };
+              .catch((e) => console.warn(`duckdock hostd: autoArchive of ${proj.name} failed: ${e?.message ?? e}`))
+            return { prs, fetchedAt: Date.now() }
           },
           (e) => ({ prs: [], error: failure(e, secrets), fetchedAt: Date.now() }),
         )
         .then((r) => (g === gen(proj.id) && prCache.set(proj.id, r), r))
-        .finally(() => prRuns.get(proj.id) === run && prRuns.delete(proj.id));
-      prRuns.set(proj.id, run);
+        .finally(() => prRuns.get(proj.id) === run && prRuns.delete(proj.id))
+      prRuns.set(proj.id, run)
     }
-    return run;
+    return run
   }
 
   // pr.view: per project and PR, cached as pr.list (the UIs ask on open and on refresh).
-  type View = Result<"pr.view">;
-  const viewCache = new Map<string, View>();
-  const viewRuns = new Map<string, Promise<View>>();
-  function prView(p: Params<"pr.view">): View | Promise<View> {
-    const proj = db.project(p.project);
-    if (!proj) throw new Error(`no project ${p.project}`);
-    const k = `${proj.id}#${p.number}`;
-    const hit = viewCache.get(k);
-    if (hit && !p.refresh && Date.now() - hit.fetchedAt < limits.prsTtl) return hit;
-    let run = viewRuns.get(k);
+  type View = Result<'pr.view'>
+  const viewCache = new Map<string, View>()
+  const viewRuns = new Map<string, Promise<View>>()
+  function prView(p: Params<'pr.view'>): View | Promise<View> {
+    const proj = db.project(p.project)
+    if (!proj) throw new Error(`no project ${p.project}`)
+    const k = `${proj.id}#${p.number}`
+    const hit = viewCache.get(k)
+    if (hit && !p.refresh && Date.now() - hit.fetchedAt < limits.prsTtl) return hit
+    let run = viewRuns.get(k)
     if (!run) {
-      const h = settings.hostEnv();
-      const g = gen(proj.id);
+      const h = settings.hostEnv()
+      const g = gen(proj.id)
       run = viewPr(proj.path, p.number, h.env)
         .then(
           (v) => ({ ...v, fetchedAt: Date.now() }),
-          (e) => ({ body: "", checks: [], error: failure(e, h.secrets), fetchedAt: Date.now() }),
+          (e) => ({ body: '', checks: [], error: failure(e, h.secrets), fetchedAt: Date.now() }),
         )
         .then((r) => (g === gen(proj.id) && viewCache.set(k, r), r))
-        .finally(() => viewRuns.get(k) === run && viewRuns.delete(k));
-      viewRuns.set(k, run);
+        .finally(() => viewRuns.get(k) === run && viewRuns.delete(k))
+      viewRuns.set(k, run)
     }
-    return run;
+    return run
   }
   // pr.ready, pr.merge: gh pr <sub> <n> ...extra, then the project's PRs are fetched fresh.
   const prAct =
     (sub: string, ...extra: string[]) =>
-    async (p: Params<"pr.ready">) => {
-      const proj = db.project(p.project);
-      if (!proj) throw new Error(`no project ${p.project}`);
-      const n = p.number;
-      const h = settings.hostEnv();
-      await gh(proj.path, ["pr", sub, String(n), ...extra], h.env).catch((e) =>
+    async (p: Params<'pr.ready'>) => {
+      const proj = db.project(p.project)
+      if (!proj) throw new Error(`no project ${p.project}`)
+      const n = p.number
+      const h = settings.hostEnv()
+      await gh(proj.path, ['pr', sub, String(n), ...extra], h.env).catch((e) =>
         Promise.reject(new Error(failure(e, h.secrets))),
-      );
-      prGen.set(proj.id, gen(proj.id) + 1);
-      prCache.delete(proj.id);
-      prRuns.delete(proj.id);
-      viewCache.delete(`${proj.id}#${n}`);
-      viewRuns.delete(`${proj.id}#${n}`);
-      return {};
-    };
-  async function prCheckLog(p: Params<"pr.checkLog">) {
-    const proj = db.project(p.project);
-    if (!proj) throw new Error(`no project ${p.project}`);
-    const h = settings.hostEnv();
-    const tail = await checkLog(proj.path, p.url, h.env).catch((e) => Promise.reject(new Error(failure(e, h.secrets))));
-    return { tail: redact(tail, h.secrets) };
+      )
+      prGen.set(proj.id, gen(proj.id) + 1)
+      prCache.delete(proj.id)
+      prRuns.delete(proj.id)
+      viewCache.delete(`${proj.id}#${n}`)
+      viewRuns.delete(`${proj.id}#${n}`)
+      return {}
+    }
+  async function prCheckLog(p: Params<'pr.checkLog'>) {
+    const proj = db.project(p.project)
+    if (!proj) throw new Error(`no project ${p.project}`)
+    const h = settings.hostEnv()
+    const tail = await checkLog(proj.path, p.url, h.env).catch((e) => Promise.reject(new Error(failure(e, h.secrets))))
+    return { tail: redact(tail, h.secrets) }
   }
 
   // autoArchiveOnMerge with no client listing PRs: the same cached listing every prPollMs. gh missing or
   // logged out ends the tick; an error is logged when it changes, not on every tick.
-  const pollErrs = new Map<string, string>();
+  const pollErrs = new Map<string, string>()
   const prPoll = setInterval(async () => {
     try {
-      const projects = db.projects();
-      const ids = new Set(projects.map((p) => p.id));
-      for (const id of pollErrs.keys()) if (!ids.has(id)) pollErrs.delete(id);
+      const projects = db.projects()
+      const ids = new Set(projects.map((p) => p.id))
+      for (const id of pollErrs.keys()) if (!ids.has(id)) pollErrs.delete(id)
       for (const proj of projects) {
         try {
-          if (!settings.effective(proj.id).autoArchiveOnMerge) continue;
+          if (!settings.effective(proj.id).autoArchiveOnMerge) continue
         } catch {
-          continue; // a broken trusted file: off
+          continue // a broken trusted file: off
         }
-        const { error = "" } = await prList({ project: proj.id });
-        if (error && pollErrs.get(proj.id) !== error) console.warn(`duckdock hostd: PR poll of ${proj.name}: ${error}`);
-        pollErrs.set(proj.id, error);
-        if (/^gh (not found|is not logged in)/.test(error)) return;
+        const { error = '' } = await prList({ project: proj.id })
+        if (error && pollErrs.get(proj.id) !== error) console.warn(`duckdock hostd: PR poll of ${proj.name}: ${error}`)
+        pollErrs.set(proj.id, error)
+        if (/^gh (not found|is not logged in)/.test(error)) return
       }
     } catch (e) {
-      console.warn("duckdock hostd: pr poll failed:", e instanceof Error ? e.message : e);
+      console.warn('duckdock hostd: pr poll failed:', e instanceof Error ? e.message : e)
     }
-  }, limits.prPollMs);
-  prPoll.unref();
+  }, limits.prPollMs)
+  prPoll.unref()
 
   // factory {project} when a project's part of factory.list changed: whatever wrote it (a call, the line's own tick, a
   // settings file), the list says so. Compared only while a client is connected.
-  const factoryMarks = new Map<string, number | bigint>();
+  const factoryMarks = new Map<string, number | bigint>()
   const factorySeen = () => {
-    if (!conns.size || !line) return;
+    if (!conns.size || !line) return
     const l = line.list({}),
-      mine = <T extends { project: string }>(xs: T[], id: string) => xs.filter((x) => x.project === id);
+      mine = <T extends { project: string }>(xs: T[], id: string) => xs.filter((x) => x.project === id)
     for (const { id } of db.projects()) {
       const m = Bun.hash(
         JSON.stringify([
@@ -798,245 +799,245 @@ export async function startServer(
           l.halted.includes(id),
           l.paused.includes(id),
         ]),
-      );
-      if (factoryMarks.get(id) !== m) broadcast("factory", { project: id });
-      factoryMarks.set(id, m);
+      )
+      if (factoryMarks.get(id) !== m) broadcast('factory', { project: id })
+      factoryMarks.set(id, m)
     }
-  };
-  const factoryPoll = setInterval(factorySeen, 2000);
-  factoryPoll.unref();
+  }
+  const factoryPoll = setInterval(factorySeen, 2000)
+  factoryPoll.unref()
 
   // tool.updates: one check at a time; an ask while one runs (the app's, as an update's refresh is under way) gets it.
-  type Updates = Result<"tool.updates">;
-  let updCache: Updates | undefined, updRun: Promise<Updates> | undefined;
-  function updates(p: Params<"tool.updates">): Updates | Promise<Updates> {
-    if (updRun) return updRun;
-    if (updCache && !p.refresh && Date.now() - updCache.fetchedAt < UPDATES_TTL_MS) return updCache;
+  type Updates = Result<'tool.updates'>
+  let updCache: Updates | undefined, updRun: Promise<Updates> | undefined
+  function updates(p: Params<'tool.updates'>): Updates | Promise<Updates> {
+    if (updRun) return updRun
+    if (updCache && !p.refresh && Date.now() - updCache.fetchedAt < UPDATES_TTL_MS) return updCache
     return (updRun = findTools(settings.get({}).host)
       .then((tools) => toolUpdates(tools))
       .then((r) => {
-        const x = { ...r, fetchedAt: Date.now() };
-        updCache = r.error ? undefined : x; // a failure is asked again next time, and drops an older cache
-        return x;
+        const x = { ...r, fetchedAt: Date.now() }
+        updCache = r.error ? undefined : x // a failure is asked again next time, and drops an older cache
+        return x
       })
-      .finally(() => (updRun = undefined)));
+      .finally(() => (updRun = undefined)))
   }
 
-  const busy = () => ({ sessions: sessions.busy(), scripts: scripts.running() });
+  const busy = () => ({ sessions: sessions.busy(), scripts: scripts.running() })
   const handlers: { [M in Method]: (p: Params<M>, s: Sock) => Result<M> | Promise<Result<M>> } = {
-    "host.info": () => hostInfo(busy()),
-    "host.shutdown": (p) => {
-      const b = busy();
+    'host.info': () => hostInfo(busy()),
+    'host.shutdown': (p) => {
+      const b = busy()
       if (!p.force && b.sessions + b.scripts)
         throw new Error(
           `hostd is busy: ${b.sessions} chats working or with background tasks, ${b.scripts} running scripts`,
-        );
-      setTimeout(() => void server.stop().then(onShutdown)); // after the reply is written
-      return {};
+        )
+      setTimeout(() => void server.stop().then(onShutdown)) // after the reply is written
+      return {}
     },
-    "project.add": sessions.projectAdd,
-    "project.match": sessions.projectMatch,
-    "project.clone": sessions.projectClone,
-    "project.list": sessions.projectList,
-    "fs.list": listDirs,
-    "project.remove": sessions.projectRemove,
-    "project.rename": sessions.projectRename,
-    "project.setTrust": (p: Params<"project.setTrust">) => trusted(p.project, settings.setTrust(p)),
-    "project.branches": sessions.projectBranches,
-    "workspace.create": sessions.workspaceCreate,
-    "workspace.list": sessions.workspaceList,
-    "workspace.rename": sessions.workspaceRename,
-    "workspace.remove": sessions.workspaceRemove,
-    "workspace.archive": sessions.workspaceArchive,
-    "workspace.restore": sessions.workspaceRestore,
-    "workspace.switch": sessions.workspaceSwitch,
-    "workspace.export": sessions.workspaceExport,
-    "workspace.import": sessions.workspaceImport,
-    "workspace.diff": sessions.workspaceDiff,
-    "workspace.revert": sessions.workspaceRevert,
-    "workspace.files": sessions.workspaceFiles,
-    "workspace.read": sessions.workspaceRead,
-    "workspace.status": sessions.workspaceStatus,
-    "workspace.review": (p) => review!.start(p),
-    "workspace.review_dismiss": (p) => review!.dismiss(p),
-    "workspace.git": sessions.workspaceGit,
-    "workspace.history": sessions.workspaceHistory,
-    "session.create": (p) => sessions.create(p, checkModel),
-    "session.configure": (p) => sessions.configure(p, checkModel),
-    "session.rename": sessions.rename,
-    "session.handoff": (p) => sessions.handoff(p, checkModel),
-    "session.rewind": sessions.rewind,
-    "session.fork": (p) => sessions.fork(p, checkModel),
-    "session.import": sessions.import,
-    "session.list": sessions.list,
-    "session.send": (p) => sessions.send(p), // never a relay
-    "session.image": sessions.image,
-    "session.shell": sessions.shell,
-    "session.interrupt": sessions.interrupt,
-    "session.approve": sessions.approve,
-    "session.answer": sessions.answer,
-    "session.deliver": sessions.deliver,
-    "session.compact": sessions.compact,
-    "session.commands": sessions.commands,
-    "session.taskOutput": sessions.taskOutput,
-    "session.stopTask": sessions.stopTask,
-    "session.events": (p, s) => {
+    'project.add': sessions.projectAdd,
+    'project.match': sessions.projectMatch,
+    'project.clone': sessions.projectClone,
+    'project.list': sessions.projectList,
+    'fs.list': listDirs,
+    'project.remove': sessions.projectRemove,
+    'project.rename': sessions.projectRename,
+    'project.setTrust': (p: Params<'project.setTrust'>) => trusted(p.project, settings.setTrust(p)),
+    'project.branches': sessions.projectBranches,
+    'workspace.create': sessions.workspaceCreate,
+    'workspace.list': sessions.workspaceList,
+    'workspace.rename': sessions.workspaceRename,
+    'workspace.remove': sessions.workspaceRemove,
+    'workspace.archive': sessions.workspaceArchive,
+    'workspace.restore': sessions.workspaceRestore,
+    'workspace.switch': sessions.workspaceSwitch,
+    'workspace.export': sessions.workspaceExport,
+    'workspace.import': sessions.workspaceImport,
+    'workspace.diff': sessions.workspaceDiff,
+    'workspace.revert': sessions.workspaceRevert,
+    'workspace.files': sessions.workspaceFiles,
+    'workspace.read': sessions.workspaceRead,
+    'workspace.status': sessions.workspaceStatus,
+    'workspace.review': (p) => review!.start(p),
+    'workspace.review_dismiss': (p) => review!.dismiss(p),
+    'workspace.git': sessions.workspaceGit,
+    'workspace.history': sessions.workspaceHistory,
+    'session.create': (p) => sessions.create(p, checkModel),
+    'session.configure': (p) => sessions.configure(p, checkModel),
+    'session.rename': sessions.rename,
+    'session.handoff': (p) => sessions.handoff(p, checkModel),
+    'session.rewind': sessions.rewind,
+    'session.fork': (p) => sessions.fork(p, checkModel),
+    'session.import': sessions.import,
+    'session.list': sessions.list,
+    'session.send': (p) => sessions.send(p), // never a relay
+    'session.image': sessions.image,
+    'session.shell': sessions.shell,
+    'session.interrupt': sessions.interrupt,
+    'session.approve': sessions.approve,
+    'session.answer': sessions.answer,
+    'session.deliver': sessions.deliver,
+    'session.compact': sessions.compact,
+    'session.commands': sessions.commands,
+    'session.taskOutput': sessions.taskOutput,
+    'session.stopTask': sessions.stopTask,
+    'session.events': (p, s) => {
       // The newest that fit, as they go out (redacted, fitted): redaction can make stored events larger.
-      const evs = sessions.events(p, eventBytes()).map(fit);
+      const evs = sessions.events(p, eventBytes()).map(fit)
       let i = evs.length,
-        n = 0;
-      while (i > 0 && (n += Buffer.byteLength(JSON.stringify(evs[i - 1])) + 1) <= eventBytes()) i--;
-      const backlog = evs.slice(Math.min(i, Math.max(evs.length - 1, 0)));
-      if (p.before === undefined) s.data.subs.add(p.session); // same tick as the read: no gap, no duplicate
-      return backlog;
+        n = 0
+      while (i > 0 && (n += Buffer.byteLength(JSON.stringify(evs[i - 1])) + 1) <= eventBytes()) i--
+      const backlog = evs.slice(Math.min(i, Math.max(evs.length - 1, 0)))
+      if (p.before === undefined) s.data.subs.add(p.session) // same tick as the read: no gap, no duplicate
+      return backlog
     },
-    "session.dump": (p) => {
+    'session.dump': (p) => {
       const e = sessions.events({ session: p.session, since: p.seq - 1, before: p.seq + 1 })[0] as
         | Record<string, unknown>
-        | undefined;
-      if (!e) throw new Error(`no event ${p.seq} in session ${p.session}`);
-      const path = join(tmp, `event-${p.session}-${p.seq}.txt`);
-      const text = (HEAVY[e.type as SessionEvent["type"]] ?? [])
+        | undefined
+      if (!e) throw new Error(`no event ${p.seq} in session ${p.session}`)
+      const path = join(tmp, `event-${p.session}-${p.seq}.txt`)
+      const text = (HEAVY[e.type as SessionEvent['type']] ?? [])
         .filter((k) => e[k] != null)
-        .map((k) => `── ${k} ──\n${typeof e[k] === "string" ? e[k] : JSON.stringify(e[k], null, 2)}\n`);
-      writeFileSync(path, text.join("\n"), { mode: 0o600 });
-      return { path };
+        .map((k) => `── ${k} ──\n${typeof e[k] === 'string' ? e[k] : JSON.stringify(e[k], null, 2)}\n`)
+      writeFileSync(path, text.join('\n'), { mode: 0o600 })
+      return { path }
     },
-    "session.release": sessions.release,
-    "session.reclaim": sessions.reclaim,
-    "session.remove": sessions.remove,
-    "session.remote": remote.set,
+    'session.release': sessions.release,
+    'session.reclaim': sessions.reclaim,
+    'session.remove': sessions.remove,
+    'session.remote': remote.set,
     // refresh (after a login or an install): the login shell's PATH again too, so a tool just installed is found.
-    "host.status": async (p) => {
-      if (p?.refresh) await reloadPath();
-      return hostStatus(settings.get({}).host, () => settings.hostEnv().env, !!p?.refresh);
+    'host.status': async (p) => {
+      if (p?.refresh) await reloadPath()
+      return hostStatus(settings.get({}).host, () => settings.hostEnv().env, !!p?.refresh)
     },
-    "tool.updates": updates,
-    "host.system": hostSystem,
-    "git.signing": () => gitSigning(),
-    "agent.models": agentModels,
-    "agent.commands": agentCommands,
-    "agent.usage": agentUsage,
+    'tool.updates': updates,
+    'host.system': hostSystem,
+    'git.signing': () => gitSigning(),
+    'agent.models': agentModels,
+    'agent.commands': agentCommands,
+    'agent.usage': agentUsage,
     // A scan first (what changed since the last), waited for up to 2 s; past that the report says it is still running.
-    "usage.report": async (p) => {
-      await Promise.race([scanner.run(), Bun.sleep(2000)]);
+    'usage.report': async (p) => {
+      await Promise.race([scanner.run(), Bun.sleep(2000)])
       return {
         ...usageReport(db.raw, p, settings.get({}).host.accounts),
         missing: scanner.missing(),
         scanning: scanner.running(),
-      };
+      }
     },
-    "usage.byBranch": (p) => usageByBranch(db.raw, p),
-    "pr.list": prList,
-    "pr.view": prView,
-    "pr.ready": prAct("ready"),
-    "pr.merge": prAct("merge", "--squash"),
-    "pr.checkLog": prCheckLog,
-    "settings.get": settings.get,
-    "settings.setHost": settings.setHost,
-    "settings.setLocal": settings.setLocal,
-    "settings.trust": (p: Params<"settings.trust">) => trusted(p.project, settings.trust(p)),
-    "settings.untrust": (p: Params<"settings.untrust">) => trusted(p.project, settings.untrust(p)),
-    "secret.set": settings.secretSet,
-    "secret.delete": settings.secretDelete,
-    "secret.list": settings.secretList,
-    "tracker.offer": trackers.offer,
-    "tracker.sync": settings.syncTrackers,
-    "tracker.answer": trackers.answer,
-    "tracker.call": trackers.call,
-    "session.peers": sessions.peers,
-    "session.message": sessions.message,
-    "session.start": (p) =>
+    'usage.byBranch': (p) => usageByBranch(db.raw, p),
+    'pr.list': prList,
+    'pr.view': prView,
+    'pr.ready': prAct('ready'),
+    'pr.merge': prAct('merge', '--squash'),
+    'pr.checkLog': prCheckLog,
+    'settings.get': settings.get,
+    'settings.setHost': settings.setHost,
+    'settings.setLocal': settings.setLocal,
+    'settings.trust': (p: Params<'settings.trust'>) => trusted(p.project, settings.trust(p)),
+    'settings.untrust': (p: Params<'settings.untrust'>) => trusted(p.project, settings.untrust(p)),
+    'secret.set': settings.secretSet,
+    'secret.delete': settings.secretDelete,
+    'secret.list': settings.secretList,
+    'tracker.offer': trackers.offer,
+    'tracker.sync': settings.syncTrackers,
+    'tracker.answer': trackers.answer,
+    'tracker.call': trackers.call,
+    'session.peers': sessions.peers,
+    'session.message': sessions.message,
+    'session.start': (p) =>
       sessions.start(
         p,
-        (key) => trackers.call({ token: p.token, op: "get", args: { key } }) as Promise<TicketView | null>,
+        (key) => trackers.call({ token: p.token, op: 'get', args: { key } }) as Promise<TicketView | null>,
         line!.busy,
         checkModel,
       ),
-    "session.read": sessions.read,
-    "session.review": async (p) => {
+    'session.read': sessions.read,
+    'session.review': async (p) => {
       const id = sessions.chatCaller(p.token),
-        s = db.get(id)!;
-      const t = (db.events(id, 0) as SessionEvent[]).findLast((e) => e.type === "turn_start");
+        s = db.get(id)!
+      const t = (db.events(id, 0) as SessionEvent[]).findLast((e) => e.type === 'turn_start')
       const r = await review!.start({
         id: s.workspace.id,
         session: id,
-        ...(t?.type === "turn_start" && { turn: t.turn }),
-      });
-      return { reviewer: r.id, round: review!.get(id)!.rounds.at(-1)!.round };
+        ...(t?.type === 'turn_start' && { turn: t.turn }),
+      })
+      return { reviewer: r.id, round: review!.get(id)!.rounds.at(-1)!.round }
     },
-    "session.review_read": (p) => review!.get(sessions.chatCaller(p.token)),
-    "factory.submit": line.submit,
-    "factory.enqueue": line.enqueue,
-    "factory.list": line.list,
-    "factory.ready": line.ready,
-    "factory.halt": line.halt,
-    "factory.resolve": line.resolve,
-    "factory.stop": line.stopItem,
-    "factory.escape": line.escape,
-    "factory.release_signoff": line.release_signoff,
-    "factory.settle": line.settle,
-    "factory.reviews": line.reviews,
-    "factory.metrics": line.metrics,
-    "factory.route": line.route,
-    "factory.verdict": (p) => {
-      const id = sessions.caller(p.token);
-      return db.sessionOpts(id).reviewOf ? review!.verdict(id, p) : line!.verdict(p);
+    'session.review_read': (p) => review!.get(sessions.chatCaller(p.token)),
+    'factory.submit': line.submit,
+    'factory.enqueue': line.enqueue,
+    'factory.list': line.list,
+    'factory.ready': line.ready,
+    'factory.halt': line.halt,
+    'factory.resolve': line.resolve,
+    'factory.stop': line.stopItem,
+    'factory.escape': line.escape,
+    'factory.release_signoff': line.release_signoff,
+    'factory.settle': line.settle,
+    'factory.reviews': line.reviews,
+    'factory.metrics': line.metrics,
+    'factory.route': line.route,
+    'factory.verdict': (p) => {
+      const id = sessions.caller(p.token)
+      return db.sessionOpts(id).reviewOf ? review!.verdict(id, p) : line!.verdict(p)
     },
-    "factory.propose": line.propose,
-    "factory.gate": line.gate,
-    "factory.result": line.result,
-    "factory.accept": line.accept,
-    "factory.ask": line.ask,
-    "factory.role_answer": line.roleAnswer,
-    "factory.answer": line.answer,
-    "factory.dispute_open": line.disputeOpen,
-    "factory.dispute": line.dispute,
-    "factory.accept_verdict": line.acceptVerdict,
-    "factory.decide": line.decide,
-    "factory.confirm": line.confirm,
-    "factory.decisions": line.decisions,
-    "factory.resume": line.resume,
-    "factory.revise": line.revise,
-    "factory.watch_eval": line.watchEval,
-    "factory.decide_eval": line.decideEval,
-    "factory.lessons": line.lessons,
-    "factory.lesson": line.lesson,
-    "view.run": (p) =>
+    'factory.propose': line.propose,
+    'factory.gate': line.gate,
+    'factory.result': line.result,
+    'factory.accept': line.accept,
+    'factory.ask': line.ask,
+    'factory.role_answer': line.roleAnswer,
+    'factory.answer': line.answer,
+    'factory.dispute_open': line.disputeOpen,
+    'factory.dispute': line.dispute,
+    'factory.accept_verdict': line.acceptVerdict,
+    'factory.decide': line.decide,
+    'factory.confirm': line.confirm,
+    'factory.decisions': line.decisions,
+    'factory.resume': line.resume,
+    'factory.revise': line.revise,
+    'factory.watch_eval': line.watchEval,
+    'factory.decide_eval': line.decideEval,
+    'factory.lessons': line.lessons,
+    'factory.lesson': line.lesson,
+    'view.run': (p) =>
       p.workspace
         ? wsView(p.workspace).build(p.name)
         : line!.viewRun({ project: p.project!, key: p.key!, name: p.name }),
-    "view.open": async (p) => {
-      if (!p.workspace) return line!.viewOpen({ project: p.project!, key: p.key!, name: p.name });
-      const { w, build } = wsView(p.workspace);
-      if (views.state(w.dir, p.name)?.state !== "ready") {
-        const s = await build(p.name);
-        if (s.state === "failed") throw new Error(`${p.name} failed: ${s.log ?? ""}`);
+    'view.open': async (p) => {
+      if (!p.workspace) return line!.viewOpen({ project: p.project!, key: p.key!, name: p.name })
+      const { w, build } = wsView(p.workspace)
+      if (views.state(w.dir, p.name)?.state !== 'ready') {
+        const s = await build(p.name)
+        if (s.state === 'failed') throw new Error(`${p.name} failed: ${s.log ?? ''}`)
       }
-      return { port: await views.serve(w.projectId, w.dir, p.name, w.port !== undefined ? w.port + 9 : undefined) };
+      return { port: await views.serve(w.projectId, w.dir, p.name, w.port !== undefined ? w.port + 9 : undefined) }
     },
-    "script.run": sessions.runScript,
-    "script.stop": scripts.stop,
-    "script.list": scripts.list,
-    "script.log": scripts.log,
-    "blob.read": blobs.read,
-    "blob.write": blobs.write,
-  };
+    'script.run': sessions.runScript,
+    'script.stop': scripts.stop,
+    'script.list': scripts.list,
+    'script.log': scripts.log,
+    'blob.read': blobs.read,
+    'blob.write': blobs.write,
+  }
 
   function handle(s: Sock, line: string) {
-    let req: RpcRequest;
+    let req: RpcRequest
     try {
-      req = JSON.parse(line);
+      req = JSON.parse(line)
     } catch {
-      return send(s, { id: 0, error: { code: -32700, message: "parse error" } });
+      return send(s, { id: 0, error: { code: -32700, message: 'parse error' } })
     }
     // Every stored secret redacted: a message may quote the caller's params or a tool's output.
     const fail = (e: unknown) =>
-      send(s, { id: req.id, error: { code: -32000, message: redact((e as Error)?.message ?? String(e)).trim() } });
+      send(s, { id: req.id, error: { code: -32000, message: redact((e as Error)?.message ?? String(e)).trim() } })
     const h = (
-      typeof req.method === "string" && Object.hasOwn(handlers, req.method) ? handlers[req.method as Method] : undefined
-    ) as ((p: unknown, s: Sock) => unknown) | undefined;
-    if (!h) return send(s, { id: req.id, error: { code: -32601, message: redact(`unknown method ${req.method}`) } });
+      typeof req.method === 'string' && Object.hasOwn(handlers, req.method) ? handlers[req.method as Method] : undefined
+    ) as ((p: unknown, s: Sock) => unknown) | undefined
+    if (!h) return send(s, { id: req.id, error: { code: -32601, message: redact(`unknown method ${req.method}`) } })
     if (!AGENT_METHODS.includes(req.method as Method) && (s.data.ours ??= ours((s as unknown as { fd: number }).fd))) {
       return send(s, {
         id: req.id,
@@ -1044,18 +1045,18 @@ export async function startServer(
           code: -32000,
           message: `${req.method} is the human's: refused to a process this hostd started (an agent, its shell or a script) or one it could not tell`,
         },
-      });
+      })
     }
     try {
-      const r = h(parse(PARAMS[req.method as Method], req.params ?? {}, ""), s);
-      const seen = req.method.startsWith("factory.") && req.method !== "factory.list" ? factorySeen : () => {};
+      const r = h(parse(PARAMS[req.method as Method], req.params ?? {}, ''), s)
+      const seen = req.method.startsWith('factory.') && req.method !== 'factory.list' ? factorySeen : () => {}
       // Results are not redacted wholesale: what holds agent output was redacted where it was stored, and file
       // contents and diffs (workspace.read…) are the user's own files on their own host, open to the shell anyway.
       // Sync results go out immediately so no notification can overtake the response.
-      if (r instanceof Promise) r.then((result) => (send(s, { id: req.id, result }), seen()), fail);
-      else (send(s, { id: req.id, result: r }), seen());
+      if (r instanceof Promise) r.then((result) => (send(s, { id: req.id, result }), seen()), fail)
+      else (send(s, { id: req.id, result: r }), seen())
     } catch (e) {
-      fail(e);
+      fail(e)
     }
   }
 
@@ -1063,52 +1064,52 @@ export async function startServer(
     unix: path,
     socket: {
       open(s) {
-        s.data = { dec: new TextDecoder(), buf: "", out: [], outBytes: 0, subs: new Set() };
-        conns.add(s);
+        s.data = { dec: new TextDecoder(), buf: '', out: [], outBytes: 0, subs: new Set() }
+        conns.add(s)
       },
       data(s, chunk) {
-        const str = s.data.dec.decode(chunk, { stream: true });
-        if (s.data.buf.length + str.length > limits.inBytes && !str.includes("\n")) {
+        const str = s.data.dec.decode(chunk, { stream: true })
+        if (s.data.buf.length + str.length > limits.inBytes && !str.includes('\n')) {
           // No request is this long: the connection is broken (or hostile); it reconnects.
-          send(s, { id: 0, error: { code: -32600, message: `request over ${limits.inBytes >> 20} MB` } });
-          conns.delete(s);
-          return void s.end();
+          send(s, { id: 0, error: { code: -32600, message: `request over ${limits.inBytes >> 20} MB` } })
+          conns.delete(s)
+          return void s.end()
         }
-        if (!str.includes("\n")) return void (s.data.buf += str); // a big line (images) comes in many chunks: split once
-        const lines = (s.data.buf + str).split("\n");
-        s.data.buf = lines.pop()!;
-        for (const l of lines) if (l.trim()) handle(s, l);
+        if (!str.includes('\n')) return void (s.data.buf += str) // a big line (images) comes in many chunks: split once
+        const lines = (s.data.buf + str).split('\n')
+        s.data.buf = lines.pop()!
+        for (const l of lines) if (l.trim()) handle(s, l)
       },
       drain: flush,
       close(s) {
-        conns.delete(s);
-        trackers.closed(s);
+        conns.delete(s)
+        trackers.closed(s)
       },
     },
-  });
+  })
 
-  let stopped: Promise<void> | undefined;
+  let stopped: Promise<void> | undefined
   const server = {
     path,
     // Idempotent: host.shutdown and a signal may both stop it.
     stop: () =>
       (stopped ??= (async () => {
-        clearInterval(prPoll);
-        clearInterval(factoryPoll);
-        line!.stop();
-        review!.stop();
-        views.stop();
-        listener.stop(true);
+        clearInterval(prPoll)
+        clearInterval(factoryPoll)
+        line!.stop()
+        review!.stop()
+        views.stop()
+        listener.stop(true)
         // Now, not after stopAll: a successor hostd may bind the path while this one winds down.
-        if (existsSync(path)) unlinkSync(path);
-        conns.clear();
+        if (existsSync(path)) unlinkSync(path)
+        conns.clear()
         // An agent that will not stop must not keep this hostd (and its DB) alive beside a successor.
-        const done = Promise.all([sessions.stopAll(), scripts.stopAll(), remote.stopAll()]).then(() => true);
+        const done = Promise.all([sessions.stopAll(), scripts.stopAll(), remote.stopAll()]).then(() => true)
         if (!(await Promise.race([done, Bun.sleep(limits.stopMs).then(() => false)])))
-          console.warn(`duckdock hostd: stop took over ${limits.stopMs / 1000} s; exiting anyway`);
-        await scanner.stop(); // it stops at its next file
-        db.close();
+          console.warn(`duckdock hostd: stop took over ${limits.stopMs / 1000} s; exiting anyway`)
+        await scanner.stop() // it stops at its next file
+        db.close()
       })()),
-  };
-  return server;
+  }
+  return server
 }
