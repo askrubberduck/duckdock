@@ -49,11 +49,11 @@ import { Empty, IconButton } from "./ui/ui.tsx";
 import { Chip, Menu, type Anchor, type MenuItems } from "./ui/menu.tsx";
 import type { Client } from "./modals.tsx";
 import { usePhone } from "./phone.tsx";
+import { FACTORY_FALLBACK_MS, onFactory } from "../client/ticket-lane.ts";
 
 export interface Enqueue { host: string; project: string; key: string } // host, project: "" when not settled
 type Lists = Record<string, Result<"factory.list">>; // by host
 
-const POLL_MS = 3000;
 const url = (s: string | null) => (s && /^https:\/\/\S+$/.test(s) ? s : undefined);
 
 type SetUp = (host: string, project: string) => void;
@@ -117,14 +117,16 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, openTic
   const [ctx, setCtx] = useState<{ at: Anchor; items: MenuItems } | null>(null); // Line: a row's acts, by right-click or ⋯
   const up = state.hosts.filter((h) => h.connected).map((h) => h.name);
   const [typesafe, setTypesafe] = useState<Record<string, string | undefined>>({}); // each host's TypeSafe model (HostSettings.typesafe), for the pickers; read with each poll
-  // Each host's list as it comes (a slow host holds back no other); the next poll once all answered.
+  // Each host's list as it comes (a slow host holds back no other); again when hostd says a line changed, else the next
+  // poll once all answered.
+  useEffect(() => onFactory(client, () => setTick((n) => n + 1)), []);
   useEffect(() => {
     let live = true, timer: Timer | undefined;
     Promise.all(up.flatMap((h) => [client.call(h, "factory.list", {}).then((r) => live && (feed(h, r.items), setLists((m) => ({ ...m, [h]: r }))), () => {}),
       client.call(h, "factory.metrics", {}).then((r) => live && setMetrics((m) => ({ ...m, [h]: r })), () => {}), // an older hostd has none
       client.call(h, "factory.route", {}).then((r) => live && setRoutes((m) => ({ ...m, [h]: r })), () => {}),
       client.call(h, "settings.get", {}).then((r) => live && setTypesafe((m) => ({ ...m, [h]: r.host.typesafe?.model })), () => {})]))
-      .then(() => void (live && (timer = setTimeout(() => setTick((n) => n + 1), POLL_MS))));
+      .then(() => void (live && (timer = setTimeout(() => setTick((n) => n + 1), FACTORY_FALLBACK_MS))));
     return () => void ((live = false), clearTimeout(timer));
   }, [tick, up.join()]);
   const act = (p: Promise<unknown>) => p.then(() => (setErr(""), setTick((n) => n + 1)), (e) => setErr(msg(e)));

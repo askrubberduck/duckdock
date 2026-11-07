@@ -30,7 +30,7 @@ import type { Device } from "../serve/devices.ts";
 import type { RemoteStatus } from "../serve/remote-cli.ts";
 import { panel } from "../serve/panel.ts";
 import { synced } from "./synced.ts";
-import { briefOf, chatLane, hasPr, usePolled } from "../client/ticket-lane.ts";
+import { briefOf, chatLane, FACTORY_FALLBACK_MS, hasPr, onFactory, usePolled } from "../client/ticket-lane.ts";
 import { fileOf, linksOfView, OFF_LINE, parseFile, saveTicket, type Changed, type Rel } from "../client/ticket-edit.ts";
 import { CardLine, needText, PinLine, PlanLine, TaskBox } from "./lane.tsx";
 import { CHECK_ROLE, MARK_LOOK, scriptState, spent } from "../client/look.ts";
@@ -323,7 +323,7 @@ function App({ client }: { client: Client }) {
   const nodes = useMemo(() => tree(cleared.events), [cleared.events]);
   // The chat's ticket lane (client/ticket-lane.ts): its factory item's run, polled while shown, and the tracker's reading.
   const laneKey = cur ? ticketKey(cur.session.workspace.branch) : undefined, laneDep = `${cur?.key}/${laneKey}`;
-  const [laneList, laneBump] = usePolled(cur && laneKey && cur.host.connected ? () => call(cur.host.name, "factory.list", { project: cur.session.workspace.projectId }) : undefined, laneDep);
+  const [laneList, laneBump] = usePolled(cur && laneKey && cur.host.connected ? () => call(cur.host.name, "factory.list", { project: cur.session.workspace.projectId }) : undefined, laneDep, (load) => onFactory(client, load, cur!.host.name, cur!.session.workspace.projectId));
   const [laneView, setLaneView] = useState<{ dep: string; v: TicketView | null }>();
   useEffect(() => {
     if (!cur || !laneKey) return;
@@ -1481,18 +1481,20 @@ function App({ client }: { client: Client }) {
   useEffect(() => {
     if (!facOpen) return;
     let live = true;
-    const load = () => connectedHosts().forEach((h) => void call(h, "factory.list", {}).then((r) => live && (feed(h, r.items), setFac((m) => ({ ...m, [h]: r }))), () => {}));
+    const one = (h: string) => void call(h, "factory.list", {}).then((r) => live && (feed(h, r.items), setFac((m) => ({ ...m, [h]: r }))), () => {});
+    const load = () => connectedHosts().forEach(one);
     load();
-    const timer = setInterval(load, 3000);
-    return () => void ((live = false), clearInterval(timer));
+    const timer = setInterval(load, FACTORY_FALLBACK_MS), off = client.on((u) => void (u.type === "factory" && one(u.host)));
+    return () => void ((live = false), clearInterval(timer), off());
   }, [facOpen]);
   // The views lab: a build's end said (as the app's toast), from every list read; while one is under way as last seen
-  // and /factory is closed, its project's line read again every 10 s till it ends.
+  // and /factory is closed, its project's line read again as it changes till it ends.
   useEffect(() => {
     if (!viewsOn()) return;
     onViewEnd((_, item, v) => viewSaid(v.name, item.key, v));
-    const timer = setInterval(() => facOpen || buildingIn().forEach(({ host, project }) => void call(host, "factory.list", { project }).then((r) => feed(host, r.items, project), () => {})), 10_000);
-    return () => (onViewEnd(null), clearInterval(timer));
+    const read = (only?: { host: string; project: string }) => facOpen || buildingIn().forEach(({ host, project }) => (!only || (only.host === host && only.project === project)) && void call(host, "factory.list", { project }).then((r) => feed(host, r.items, project), () => {}));
+    const timer = setInterval(read, FACTORY_FALLBACK_MS), off = client.on((u) => void (u.type === "factory" && read(u)));
+    return () => void (onViewEnd(null), clearInterval(timer), off());
   }, [facOpen, viewsOn()]);
   // /labs: a row per lab; enter turns it on or off in the prefs file the app shares.
   function labsItems(): Item[] {
@@ -2009,12 +2011,13 @@ function App({ client }: { client: Client }) {
       opts: { o: () => openLink(v.ticket.url), ...acts, ...(start && { s: start }), ...(blocker && { b: () => showTicket(blocker.key, origin, undefined, line) }), ...(toLineKey && { f: toLineKey }), ...(chat && { c: () => tabTo(key(host, chat.id)) }), ...answers } };
   }
   // An open ticket page follows its line: answered anywhere (here, the app, the CLI), its needs-you goes; its review
-  // rounds follow the PR.
+  // rounds follow the PR (hostd caches them a minute: the fallback read is often enough).
   useEffect(() => {
     if (pop?.k !== "choose" || !pop.relist) return;
     let live = true;
-    const timer = setInterval(() => void factoryLists().then((ls) => pop.relist!(ls)).then((p) => live && setPop((m) => (m === pop ? p : m))), 3000);
-    return () => void ((live = false), clearInterval(timer));
+    const relist = () => void factoryLists().then((ls) => pop.relist!(ls)).then((p) => live && setPop((m) => (m === pop ? p : m)));
+    const timer = setInterval(relist, FACTORY_FALLBACK_MS), off = onFactory(client, relist);
+    return () => void ((live = false), clearInterval(timer), off());
   }, [pop]);
   // Its own branch (Linear's) or <branchPrefix>eng-123-title; then the new-chat form with the ticket as the message
   // (its key and title), to read and send.

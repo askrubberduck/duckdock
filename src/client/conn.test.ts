@@ -148,6 +148,23 @@ test("a workspace's update keeps its place in the host's list (creation order: t
   }
 });
 
+test("a factory call that changes a project's line comes back as a factory update for that host and project", async () => {
+  process.env.DUCKDOCK_HOME = home;
+  const c = createClient(["local"]);
+  try {
+    await until(() => c.hosts()[0]!.connected);
+    mkdirSync(join(home, "fac"), { recursive: true });
+    const p = await c.call("local", "project.add", { path: join(home, "fac") });
+    const got: unknown[] = [];
+    c.on((u) => void (u.type === "factory" && got.push(u)));
+    await c.call("local", "factory.halt", { project: p.id, on: true });
+    await until(() => got.some((u) => (u as { project: string }).project === p.id));
+    expect(got).toContainEqual({ type: "factory", host: "local", project: p.id });
+  } finally {
+    await c.removeHost("local");
+  }
+});
+
 test("addHost of a known host that is down retries now, not after its backoff (Reconnect now)", async () => {
   const count = join(home, "retry-spawns");
   await withSsh("retry-ssh", `echo x >> ${count}\nexit 255`, async () => {

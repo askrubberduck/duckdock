@@ -11,6 +11,7 @@ import { EventCard, laneFeed, LanePin, NeedCard, TaskCard, useLane, type Lane } 
 
 // useLane in OpenTUI's test renderer (as factory-harness), the lane read without a DOM.
 async function mount(client: never, s: Session) {
+  client = { on: () => () => {}, ...(client as object) } as never; // a test's client without hostd's notifications
   const v: { lane: Lane | null; need: ReactNode } = { lane: null, need: null };
   function Host() {
     v.lane = useLane(client, "local", s, { tracker: false });
