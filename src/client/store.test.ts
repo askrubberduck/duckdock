@@ -28,8 +28,10 @@ test("background tasks: running count (none from older hostds), running listed f
   expect(lastLines("\x1b[31m1\x1b[0m\n2\n3\n\n", 2)).toBe("2\n3");
 });
 
-test("chat marks: input over working over error over unread; aggregates take the most urgent, count unread and waiting", () => {
+test("chat marks: input over working over error over bg over unread; aggregates take the most urgent, count unread and waiting", () => {
   expect((["needs-approval", "working", "error", "idle", "released"] as SessionStatus[]).map((s) => markOf(s, true))).toEqual(["input", "working", "error", "unread", "unread"]);
+  expect(markOf("idle", true, true)).toBe("bg"); // background tasks still run: in process, not just unread
+  expect(markOf("working", true, true)).toBe("working");
   expect(markOf("idle", false)).toBeUndefined();
   expect(marksOf("nohost", [])).toEqual({ mark: undefined, unread: 0, waiting: 0 });
   const ss = (["idle", "working", "needs-approval", "needs-approval"] as SessionStatus[]).map((status, i) => ({ id: `m${i}`, status }) as Session);
