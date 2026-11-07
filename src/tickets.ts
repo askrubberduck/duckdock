@@ -16,6 +16,7 @@ import {
 // to it (agents "sync"; otherwise hosts never see a tracker token). Config is the client's trackers.json
 // (client/prefs.ts). No UI imports: hostd uses it too.
 import { redact } from './hostd/redact.ts'
+import { KEY } from './params-schema.ts'
 import { originKey, type TicketDraft, type TrackerArgs, type TrackerOp } from './protocol.ts'
 import { parse } from './settings-schema.ts'
 import type {
@@ -102,7 +103,6 @@ const linearCat = (type?: string | null): Category =>
 const JIRA_CAT: Record<string, Category> = { new: 'todo', indeterminate: 'started', done: 'done' }
 const ISSUE = 'identifier title url branchName priority updatedAt state { name type } assignee { name }'
 const RELATIONS = `relations { nodes { id type relatedIssue { ${ISSUE} } } } inverseRelations { nodes { id type issue { ${ISSUE} } } }`
-const KEY = /^[A-Za-z][A-Za-z0-9]*-\d+$/
 
 export function linearTicket(n: LinearNode): Ticket {
   return {
@@ -172,6 +172,13 @@ const grouped = (rs: Rel[]) => {
 const TTL = 60_000
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>
 
+// The trackers' credentials as redact() takes them: a tracker's refusal or a sync's warning never prints one.
+export const trackerSecrets = (c: Trackers) => ({
+  LINEAR: c.linear?.apiKey ?? '',
+  JIRA: c.jira?.token ?? '',
+  JIRA_BASIC: c.jira ? btoa(`${c.jira.email}:${c.jira.token}`) : '',
+})
+
 // read: the saved config, read on every call (Settings edits it). Listings and views are cached 60 s (refresh skips
 // that), one request per key at a time.
 export function createTickets(read: () => Trackers, f: Fetch = fetch) {
@@ -194,11 +201,7 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
     schema: S,
     init: RequestInit = {},
   ): Promise<z.output<S>> {
-    const secrets = {
-      LINEAR: c.linear?.apiKey ?? '',
-      JIRA: c.jira?.token ?? '',
-      JIRA_BASIC: c.jira ? btoa(`${c.jira.email}:${c.jira.token}`) : '',
-    }
+    const secrets = trackerSecrets(c)
     try {
       const auth = tracker === 'linear' ? c.linear!.apiKey : `Basic ${secrets.JIRA_BASIC}`
       const r = await f(url, {
@@ -232,6 +235,11 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
   const jira = <S extends z.ZodType>(c: Trackers, schema: S, path: string, init?: RequestInit) =>
     req(c, 'jira', `${c.jira!.site}${path}`, schema, init)
 
+  // A mutation answering { <name>: { success } }; fail: what failed, for its refusal.
+  const lmut = async (c: Trackers, query: string, variables: object, fail: string) => {
+    const r = await gql(c, linearOk, query, variables)
+    if (!Object.values(r).some((x) => x?.success)) throw new Error(`linear: ${fail}`)
+  }
   const lid = async (c: Trackers, key: string): Promise<string> => {
     const d = await gql(c, LIN.id, `query($id: String!) { issue(id: $id) { id } }`, { id: key })
     if (!d.issue) throw new Error(`linear: no issue ${key}`)
@@ -296,26 +304,23 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
               })
             ).id ?? raw,
           )
-        const r = await gql(
+        await lmut(
           c,
-          linearOk,
           `mutation($id: String!, $input: CommentUpdateInput!) { commentUpdate(id: $id, input: $input) { success } }`,
           { id: raw, input: { body: text } },
+          `editing the comment on ${key} failed`,
         )
-        if (!r.commentUpdate?.success) throw new Error(`linear: editing the comment on ${key} failed`)
         return own(raw)
       } catch (e) {
         if (!(e as { absent?: boolean }).absent && !/^jira: 404\b/.test((e as Error).message)) throw e
       }
     }
     if (tracker === 'linear') {
-      const d = await gql(c, LIN.id, `query($id: String!) { issue(id: $id) { id } }`, { id: key })
-      if (!d.issue) throw new Error(`linear: no issue ${key}`)
       const r = await gql(
         c,
         LIN.commentCreate,
         `mutation($input: CommentCreateInput!) { commentCreate(input: $input) { success comment { id } } }`,
-        { input: { issueId: d.issue.id, body: text } },
+        { input: { issueId: await lid(c, key), body: text } },
       )
       if (!r.commentCreate?.success) throw new Error(`linear: comment on ${key} failed`)
       return own(r.commentCreate.comment?.id)
@@ -381,13 +386,12 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
             : `jira: ${key} has no transition to a ${to} status`,
       )
     if (tracker === 'linear') {
-      const r = await gql(
+      await lmut(
         c,
-        linearOk,
         `mutation($id: String!, $input: IssueUpdateInput!) { issueUpdate(id: $id, input: $input) { success } }`,
         { id: issue, input: { stateId: st.id } },
+        `moving ${key} failed`,
       )
-      if (!r.issueUpdate?.success) throw new Error(`linear: moving ${key} failed`)
     } else
       await jira(c, JIRA.unread, `/rest/api/3/issue/${encodeURIComponent(key)}/transitions`, {
         method: 'POST',
@@ -439,13 +443,12 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
       label = r.issueLabelCreate?.success ? r.issueLabelCreate.issueLabel?.id : undefined
       if (!label) throw new Error(`linear: making label ${version} failed`)
     }
-    const r = await gql(
+    await lmut(
       c,
-      linearOk,
       `mutation($id: String!, $label: String!) { issueAddLabel(id: $id, labelId: $label) { success } }`,
       { id: i.id, label },
+      `labelling ${key} ${version} failed`,
     )
-    if (!r.issueAddLabel?.success) throw new Error(`linear: labelling ${key} ${version} failed`)
     return { version }
   }
 
@@ -453,9 +456,8 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
   // create's; an empty one clears it).
   async function edit(c: Trackers, tracker: Tracker, key: string, e: { title?: string; body?: string }) {
     if (tracker === 'linear') {
-      const r = await gql(
+      await lmut(
         c,
-        linearOk,
         `mutation($id: String!, $input: IssueUpdateInput!) { issueUpdate(id: $id, input: $input) { success } }`,
         {
           id: await lid(c, key),
@@ -464,8 +466,8 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
             ...(e.body !== undefined && { description: e.body }),
           },
         },
+        `editing ${key} failed`,
       )
-      if (!r.issueUpdate?.success) throw new Error(`linear: editing ${key} failed`)
       return
     }
     await jira(c, JIRA.unread, `/rest/api/3/issue/${encodeURIComponent(key)}`, {
@@ -482,13 +484,12 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
   // from blocks to (blocks), or from and to relate. Linear: issue ids, the blocker is issueId. Jira: keys.
   async function relate(c: Trackers, tracker: Tracker, kind: Kind, from: string, to: string) {
     if (tracker === 'linear') {
-      const r = await gql(
+      await lmut(
         c,
-        linearOk,
         `mutation($input: IssueRelationCreateInput!) { issueRelationCreate(input: $input) { success } }`,
         { input: { issueId: from, relatedIssueId: to, type: kind } },
+        `relating ${from} and ${to} failed`,
       )
-      if (!r.issueRelationCreate?.success) throw new Error(`linear: relating ${from} and ${to} failed`)
       return
     }
     // Blocks: the inwardIssue blocks the outwardIssue (which then shows "is blocked by"). The most-cited reading of
@@ -505,8 +506,12 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
   async function unrelate(c: Trackers, tracker: Tracker, id: string) {
     if (tracker === 'jira')
       return void (await jira(c, JIRA.unread, `/rest/api/3/issueLink/${encodeURIComponent(id)}`, { method: 'DELETE' }))
-    const r = await gql(c, linearOk, `mutation($id: String!) { issueRelationDelete(id: $id) { success } }`, { id })
-    if (!r.issueRelationDelete?.success) throw new Error(`linear: removing relation ${id} failed`)
+    await lmut(
+      c,
+      `mutation($id: String!) { issueRelationDelete(id: $id) { success } }`,
+      { id },
+      `removing relation ${id} failed`,
+    )
   }
   // key's relations as they are first: one already there is skipped, so running it again is harmless.
   async function link(

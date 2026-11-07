@@ -1,4 +1,4 @@
-// A ticket on the line for the lane tests (client, app, TUI): DD-29, run 1 dropped after a failed inspection, run 2
+// A ticket on the line for the lane tests (client, app, TUI), and factoryItem, the mock's and the tests' items: DD-29, run 1 dropped after a failed inspection, run 2
 // working after another, its builder asking the human; blocked by DD-27 (open) and DD-28 (done).
 import type { FactoryItem, FactoryLog, FactoryState } from '../protocol.ts'
 import type { Category, Ticket, TicketView } from '../tickets.ts'
@@ -66,64 +66,84 @@ export const log: FactoryLog[] = [
   row(2, 91, 'working', 'working', 'asks human'),
 ]
 
-export const item = (o: Partial<FactoryItem> = {}): FactoryItem => ({
-  project: 'p1',
-  key: 'DD-29',
-  state: 'working',
+// A fresh run's item, nothing spent or asked (the mock's, the lane tests'); o sets the rest.
+export const factoryItem = (
+  project: string,
+  key: string,
+  state: FactoryState,
+  at: number,
+  o: Partial<FactoryItem> = {},
+): FactoryItem => ({
+  project,
+  key,
+  state,
   kind: 'code',
   result: null,
   writes: null,
-  prompt: `DD-29: Flakes under load\n\n${view.body}`,
-  attempts: 1,
-  turns: 12,
-  costUsd: 1.3,
+  prompt: `${key}: fix it`,
+  attempts: 0,
+  turns: 0,
+  costUsd: 0,
   workspace: null,
   session: null,
   inspector: null,
   reason: null,
+  run: 1,
   watch: null,
   ask: null,
-  waitUntil: null,
+  asking: null,
   dispute: null,
+  waitUntil: null,
   heldUntil: null,
-  run: 2,
-  verdict: {
-    run: 2,
-    round: 1,
-    sha: 'a1b2c3d',
-    pass: false,
-    ts: T0 + 90 * 60_000,
-    notes: '',
-    criteria: [
-      { id: 'c1', text: '[ ] Two consecutive full runs green', pass: true, evidence: 'two logs' },
-      { id: 'c2', text: '[ ] No timeout raised above 5 s', pass: true, evidence: 'diff' },
-      {
-        id: 'c3',
-        text: '[ ] A regression test reproduces the leak',
-        pass: false,
-        evidence: 'no test fails on the old code',
-      },
-      {
-        id: 'c5',
-        text: 'tests and checks are not weakened (no stubs, skips, return true)',
-        pass: true,
-        evidence: 'none skipped',
-      },
-    ],
-  },
-  asking: { to: 'human', question: 'Fork the harness or patch bun?', ts: T0 + 91 * 60_000 },
   source: 'human',
   spawnedFrom: null,
   parent: null,
   url: null,
-  blockedBy: ['DD-27', 'DD-28'],
+  blockedBy: [],
   blocked: false,
   acceptor: 'human',
   acceptedBy: null,
   report: false,
   maxUsd: null,
   maxTurns: null,
-  createdAt: T0,
-  updatedAt: T0 + 91 * 60_000,
+  createdAt: at,
+  updatedAt: at,
   ...o,
 })
+
+export const item = (o: Partial<FactoryItem> = {}): FactoryItem =>
+  factoryItem('p1', 'DD-29', 'working', T0, {
+    prompt: `DD-29: Flakes under load\n\n${view.body}`,
+    attempts: 1,
+    turns: 12,
+    costUsd: 1.3,
+    run: 2,
+    verdict: {
+      run: 2,
+      round: 1,
+      sha: 'a1b2c3d',
+      pass: false,
+      ts: T0 + 90 * 60_000,
+      notes: '',
+      criteria: [
+        { id: 'c1', text: '[ ] Two consecutive full runs green', pass: true, evidence: 'two logs' },
+        { id: 'c2', text: '[ ] No timeout raised above 5 s', pass: true, evidence: 'diff' },
+        {
+          id: 'c3',
+          text: '[ ] A regression test reproduces the leak',
+          pass: false,
+          evidence: 'no test fails on the old code',
+        },
+        {
+          id: 'c5',
+          text: 'tests and checks are not weakened (no stubs, skips, return true)',
+          pass: true,
+          evidence: 'none skipped',
+        },
+      ],
+    },
+    asking: { to: 'human', question: 'Fork the harness or patch bun?', ts: T0 + 91 * 60_000 },
+    blockedBy: ['DD-27', 'DD-28'],
+    updatedAt: T0 + 91 * 60_000,
+    ...o,
+  })

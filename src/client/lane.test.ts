@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import type { FactoryItem, FactoryState } from '../protocol.ts'
-import { item as pageItem, log, view } from './lane-fixture.ts'
+import { factoryItem, item as pageItem, log, view } from './lane-fixture.ts'
 import {
   acceptable,
   blockersOf,
@@ -22,43 +22,8 @@ import {
 } from './lane.ts'
 
 const now = 1_000_000_000
-const item = (key: string, state: FactoryState, o: Partial<FactoryItem> = {}): FactoryItem => ({
-  project: 'p',
-  key,
-  state,
-  kind: 'code',
-  result: null,
-  writes: null,
-  prompt: `${key}: do ${key}`,
-  attempts: 0,
-  turns: 0,
-  costUsd: 0,
-  workspace: null,
-  session: null,
-  inspector: null,
-  reason: null,
-  run: 1,
-  watch: null,
-  ask: null,
-  asking: null,
-  dispute: null,
-  waitUntil: null,
-  heldUntil: null,
-  source: 'human',
-  spawnedFrom: null,
-  parent: null,
-  url: null,
-  blockedBy: [],
-  blocked: false,
-  acceptor: 'human',
-  acceptedBy: null,
-  report: false,
-  maxUsd: null,
-  maxTurns: null,
-  createdAt: now,
-  updatedAt: now - 5 * 60_000,
-  ...o,
-})
+const item = (key: string, state: FactoryState, o: Partial<FactoryItem> = {}): FactoryItem =>
+  factoryItem('p', key, state, now, { prompt: `${key}: do ${key}`, updatedAt: now - 5 * 60_000, ...o })
 
 test("a host's Factory counts: Needs you (lost admission, lesson, pending decision, waiting item) and the Gate", () => {
   const r = {
