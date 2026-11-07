@@ -1,7 +1,7 @@
 // The ticket lane, as both clients read a factory item: its stage pips (the ticket page's and the queue's), its place
 // in the queue (lanes in order: needs you, running, queued, blocked, held, done) and one sentence of where it stands.
 import { t } from "../i18n/index.ts";
-import { FACTORY_DEFAULTS, type FactoryItem, type FactoryLog, type FactoryReview, type FactorySettings, type FactoryState, type FactoryVerdict, type PullRequest, type TodoItem } from "../protocol.ts";
+import { FACTORY_DEFAULTS, type FactoryItem, type FactoryLog, type FactoryReview, type FactorySettings, type FactoryState, type FactoryVerdict, type PullRequest, type Result, type TodoItem } from "../protocol.ts";
 import { acceptanceOf, type Ticket, type TicketView } from "../tickets.ts";
 import type { Card, WorkWs } from "./work.ts";
 import { ago } from "./store.ts";
@@ -32,6 +32,12 @@ export const RUNNING = new Set<FactoryItem["state"]>(["working", "claimed", "ins
 // human) or a watchdog note; the product's own matters are not yet the human's.
 export const needsHuman = (i: FactoryItem) => i.state === "waiting-human" || (i.state === "delivered" && i.acceptor === "human") || i.report
   || (!!i.dispute && !i.dispute.product) || !!i.ask || (i.asking?.to === "human" && !i.asking.product) || !!i.watch;
+// A host's Factory counts, as its screen lists them: Needs you (lost admissions, proposed lessons, pending decisions,
+// items waiting) and the Gate; the sidebar's while the screen is closed.
+export const factoryCounts = (r: Result<"factory.list">) => ({
+  needs: Object.values(r.admission ?? {}).filter((a) => a.lost).length + (r.lessons ?? []).length + (r.decisions ?? []).filter((d) => d.pending).length + r.items.filter(needsHuman).length,
+  gate: r.items.filter((i) => i.state === "proposed" || i.state === "deferred").length,
+});
 
 export const LANES = ["needs", "running", "queued", "blocked", "held", "done"] as const;
 export type Lane = (typeof LANES)[number];
