@@ -9,7 +9,7 @@ import { createRoot } from "react-dom/client";
 import { ago, byActivity, canInterrupt, chatMark, checkOf, checkTitle, withChecks, connect, dismiss, find, flushSeen, getVersion, hitPath, isUnread, key, lastActive, loadPrs, loadTickets, loadUpdates, MARKS, marksOf, notify, noticeActs, notifyAct, pendingApproval, pendingQuestion, recall, rows, select, selectedRow, state, subscribe, wsLabel, waitingAfter, type Key } from "../client/store.ts";
 import { diffBases, prOf, stackOf } from "../client/prs.ts";
 import type { ChangedFile } from "../client/changes.ts";
-import { decomposeDraft, keyOf as ticketKey, type Ticket } from "../tickets.ts";
+import { decomposeDraft, keyOf as ticketKey, type Ticket } from "../tickets-shared.ts";
 import type { HostState } from "../client/types.ts";
 import { createWsClient } from "../client/ws.ts";
 import { installable, installCmd, installDone, updateCmd, type Installable } from "../client/install.ts";

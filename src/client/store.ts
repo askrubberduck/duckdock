@@ -2,7 +2,7 @@
 import { t } from "../i18n/index.ts";
 import type { AgentKind, BgTask, ContextUsage, Params, PermissionMode, Project, Result, Session, SessionEvent, SessionStatus, SetupState, UsageWindow, Workspace, WorkspaceMode } from "../protocol.ts";
 import type { Client, HostState } from "./types.ts";
-import { keyOf, type Ticket, type TicketList } from "../tickets.ts";
+import { keyOf, type Ticket, type TicketList } from "../tickets-shared.ts";
 
 export type Key = string; // "host/sessionId"
 export const key = (host: string, id: string): Key => `${host}/${id}`;

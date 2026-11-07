@@ -4,7 +4,7 @@
 import { useEffect, useState } from "react";
 import type { AskOption, FactoryItem, FactoryLog, FactoryReview, FactoryVerdict, Session } from "../protocol.ts";
 import { type Pip, pipsOf } from "./lane.ts";
-import { acceptanceOf, keyOf } from "../tickets.ts";
+import { acceptanceOf, keyOf } from "../tickets-shared.ts";
 
 const runLog = (i: FactoryItem, log: FactoryLog[]) => log.filter((l) => l.project === i.project && l.key === i.key && l.run === i.run).sort((a, b) => a.ts - b.ts);
 

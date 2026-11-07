@@ -1,5 +1,7 @@
 // GitHub through the host's `gh`: its own login, or GH_TOKEN in the host env. No token is read or sent here.
+import { gh as GH, type GhCheck, type GhPr, type GhReviews } from "../external-schema.ts";
 import type { FactoryReview, PrCheck, PullRequest } from "../protocol.ts";
+import { parse } from "../settings-schema.ts";
 import { checkBranch, git, hasRef } from "./git.ts";
 import { runFile } from "./proc.ts";
 
@@ -17,9 +19,8 @@ export async function gh(cwd: string, args: string[], env: Record<string, string
 }
 
 // statusCheckRollup holds CheckRuns (status, conclusion) and StatusContexts (state).
-type Check = { status?: string; conclusion?: string; state?: string };
 const FAILED = new Set(["FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE"]);
-export function checksOf(rollup: Check[] | null | undefined): PullRequest["checks"] {
+export function checksOf(rollup: GhCheck[] | null | undefined): PullRequest["checks"] {
   if (!rollup?.length) return null;
   const s = rollup.map((c) => c.state ?? (c.status && c.status !== "COMPLETED" ? "PENDING" : (c.conclusion ?? "")));
   if (s.some((x) => FAILED.has(x))) return "fail";
@@ -31,7 +32,7 @@ const web = (u: unknown) => (typeof u === "string" && /^https?:\/\//i.test(u) ? 
 
 // gh's rollup entries: CheckRun {name, status, conclusion, startedAt, completedAt, detailsUrl}, StatusContext
 // {context, state, startedAt, targetUrl}.
-export function checkList(rollup: any[] | null | undefined): PrCheck[] {
+export function checkList(rollup: GhCheck[] | null | undefined): PrCheck[] {
   return (rollup ?? []).map((c) => {
     const s = c.state ?? (c.status && c.status !== "COMPLETED" ? "PENDING" : (c.conclusion ?? ""));
     const state: PrCheck["state"] = FAILED.has(s) ? "fail" : s === "PENDING" || s === "EXPECTED" ? "pending" : s === "SKIPPED" || s === "NEUTRAL" ? "skipped" : "pass";
@@ -41,8 +42,8 @@ export function checkList(rollup: any[] | null | undefined): PrCheck[] {
 }
 
 export async function viewPr(cwd: string, n: number, env: Record<string, string>) {
-  const j = JSON.parse(await gh(cwd, ["pr", "view", String(n), "--json", "body,statusCheckRollup"], env));
-  return { body: String(j.body ?? ""), checks: checkList(j.statusCheckRollup) };
+  const j = parse(GH.view, JSON.parse(await gh(cwd, ["pr", "view", String(n), "--json", "body,statusCheckRollup"], env)), "gh pr view");
+  return { body: j.body ?? "", checks: checkList(j.statusCheckRollup) };
 }
 
 // The last 8 lines of a failed Actions check's log; url: its detailsUrl, github.com/<owner>/<repo>/actions/runs/<run>[/job/<job>].
@@ -61,20 +62,23 @@ const REVIEWS = "query($owner:String!,$name:String!,$n:Int!){repository(owner:$o
   + "reviews(first:50){nodes{id url state submittedAt author{login} commit{oid}}}"
   + "reviewThreads(first:100){nodes{isResolved isOutdated path line originalLine comments(first:1){nodes{body url pullRequestReview{id}}}}}}}}";
 const VERDICT: Record<string, FactoryReview["verdict"]> = { APPROVED: "approve", CHANGES_REQUESTED: "changes", COMMENTED: "comment" };
-export function reviewRounds(j: any): Omit<FactoryReview, "changed">[] {
-  const pr = j?.data?.repository?.pullRequest, threads: any[] = pr?.reviewThreads?.nodes ?? [];
+export function reviewRounds(j: GhReviews): Omit<FactoryReview, "changed">[] {
+  const pr = j.data?.repository?.pullRequest, threads = pr?.reviewThreads?.nodes ?? [];
   const sha = (x: unknown) => (typeof x === "string" && /^[0-9a-f]{40,64}$/.test(x) ? x : null);
-  return ((pr?.reviews?.nodes ?? []) as any[]).filter((r) => VERDICT[r.state]).sort((a, b) => String(a.submittedAt).localeCompare(String(b.submittedAt)))
+  return (pr?.reviews?.nodes ?? []).flatMap((r) => (VERDICT[r.state ?? ""] ? [{ ...r, verdict: VERDICT[r.state ?? ""]! }] : [])).sort((a, b) => String(a.submittedAt).localeCompare(String(b.submittedAt)))
     .map((r, n) => ({
-      round: n + 1, reviewer: String(r.author?.login ?? "?"), sha: sha(r.commit?.oid), verdict: VERDICT[r.state]!, ts: Date.parse(r.submittedAt) || 0, url: web(r.url) ?? null,
-      findings: threads.filter((x) => x.comments?.nodes?.[0]?.pullRequestReview?.id === r.id).map((x) => ({
-        path: String(x.path ?? ""), line: typeof (x.line ?? x.originalLine) === "number" ? x.line ?? x.originalLine : null, text: String(x.comments.nodes[0].body ?? "").trim(),
-        status: x.isOutdated ? "fixed" as const : x.isResolved ? "declined" as const : "open" as const, url: web(x.comments.nodes[0].url) ?? null,
-      })),
+      round: n + 1, reviewer: r.author?.login ?? "?", sha: sha(r.commit?.oid), verdict: r.verdict, ts: Date.parse(r.submittedAt ?? "") || 0, url: web(r.url) ?? null,
+      findings: threads.flatMap((x) => {
+        const c = x.comments?.nodes?.[0], line = x.line ?? x.originalLine;
+        return c && c.pullRequestReview?.id === r.id ? [{
+          path: x.path ?? "", line: typeof line === "number" ? line : null, text: (c.body ?? "").trim(),
+          status: x.isOutdated ? "fixed" as const : x.isResolved ? "declined" as const : "open" as const, url: web(c.url) ?? null,
+        }] : [];
+      }),
     }));
 }
 export async function prReviews(cwd: string, n: number, env: Record<string, string>) {
-  return reviewRounds(JSON.parse(await gh(cwd, ["api", "graphql", "-F", "owner={owner}", "-F", "name={repo}", "-F", `n=${n}`, "-f", `query=${REVIEWS}`], env)));
+  return reviewRounds(parse(GH.reviews, JSON.parse(await gh(cwd, ["api", "graphql", "-F", "owner={owner}", "-F", "name={repo}", "-F", `n=${n}`, "-f", `query=${REVIEWS}`], env)), "gh api graphql"));
 }
 
 // What stands in a PR's merge by rule (factory.ts mergeWait M4): its unresolved review threads, and the commits its
@@ -82,15 +86,15 @@ export async function prReviews(cwd: string, n: number, env: Record<string, stri
 const OPEN_REVIEW = "query($owner:String!,$name:String!,$n:Int!){repository(owner:$owner,name:$name){pullRequest(number:$n){"
   + "reviews(last:100,states:CHANGES_REQUESTED){nodes{commit{oid}}} reviewThreads(first:100){nodes{isResolved}}}}}";
 export async function prOpenReview(cwd: string, n: number, env: Record<string, string>) {
-  const pr = JSON.parse(await gh(cwd, ["api", "graphql", "-F", "owner={owner}", "-F", "name={repo}", "-F", `n=${n}`, "-f", `query=${OPEN_REVIEW}`], env))?.data?.repository?.pullRequest;
+  const pr = parse(GH.openReview, JSON.parse(await gh(cwd, ["api", "graphql", "-F", "owner={owner}", "-F", "name={repo}", "-F", `n=${n}`, "-f", `query=${OPEN_REVIEW}`], env)), "gh api graphql").data?.repository?.pullRequest;
   if (!pr) throw new Error("gh api graphql: no pull request in the answer");
-  return { unresolved: ((pr.reviewThreads?.nodes ?? []) as any[]).filter((t) => !t.isResolved).length, changes: ((pr.reviews?.nodes ?? []) as any[]).map((r) => String(r.commit?.oid ?? "")) };
+  return { unresolved: (pr.reviewThreads?.nodes ?? []).filter((t) => !t.isResolved).length, changes: (pr.reviews?.nodes ?? []).map((r) => r.commit?.oid ?? "") };
 }
 
 const REVIEW: Record<string, PullRequest["review"]> = { APPROVED: "approved", CHANGES_REQUESTED: "changes", REVIEW_REQUIRED: "required" };
 const MERGE: Record<string, PullRequest["mergeable"]> = { CLEAN: "clean", HAS_HOOKS: "clean", UNSTABLE: "blocked", BLOCKED: "blocked", BEHIND: "blocked", DRAFT: "blocked", DIRTY: "conflict" };
 
-const toPr = (j: any, state: PullRequest["state"]): PullRequest => ({
+const toPr = (j: GhPr, state: PullRequest["state"]): PullRequest => ({
   number: j.number,
   title: j.title ?? "",
   url: web(j.url) ?? "",
@@ -100,9 +104,9 @@ const toPr = (j: any, state: PullRequest["state"]): PullRequest => ({
   state,
   draft: !!j.isDraft,
   crossRepo: !!j.isCrossRepository,
-  review: REVIEW[j.reviewDecision] ?? null,
+  review: REVIEW[j.reviewDecision ?? ""] ?? null,
   checks: checksOf(j.statusCheckRollup),
-  mergeable: MERGE[j.mergeStateStatus] ?? "unknown",
+  mergeable: MERGE[j.mergeStateStatus ?? ""] ?? "unknown",
   updatedAt: j.updatedAt ?? "",
   ...(j.mergedAt && { mergedAt: j.mergedAt }),
 });
@@ -116,7 +120,7 @@ export async function listPrs(cwd: string, env: Record<string, string>): Promise
     gh(cwd, ["pr", "list", "--state", "open", "--limit", "100", "--json", OPEN], env),
     gh(cwd, ["pr", "list", "--state", "merged", "--limit", "20", "--json", MERGED], env),
   ]);
-  return [...JSON.parse(open).map((j: unknown) => toPr(j, "open")), ...JSON.parse(merged).map((j: unknown) => toPr(j, "merged"))];
+  return [...parse(GH.prs, JSON.parse(open), "gh pr list").map((j) => toPr(j, "open")), ...parse(GH.prs, JSON.parse(merged), "gh pr list").map((j) => toPr(j, "merged"))];
 }
 
 // A merged PR's head and merge commit, both fetched here when missing; refused unless merged. gh's answer is kept:
@@ -126,7 +130,7 @@ export async function mergedPr(repo: string, n: number, env: Record<string, stri
   const key = `${repo}#${n}`;
   let m = merged.get(key);
   if (!m) {
-    const v = JSON.parse(await gh(repo, ["pr", "view", String(n), "--json", "state,headRefOid,mergeCommit,baseRefName"], env));
+    const v = parse(GH.merged, JSON.parse(await gh(repo, ["pr", "view", String(n), "--json", "state,headRefOid,mergeCommit,baseRefName"], env)), "gh pr view");
     if (v.state !== "MERGED") throw new Error(`PR #${n} is ${String(v.state).toLowerCase()}, not merged`);
     const sha = (x: unknown) => (typeof x === "string" && /^[0-9a-f]{40,64}$/.test(x) ? x : null);
     const head = sha(v.headRefOid), merge = sha(v.mergeCommit?.oid);
@@ -161,7 +165,7 @@ export async function resolveTarget(repo: string, t: { branch?: string; pr?: num
   let r: Target;
   if (t.pr !== undefined) {
     const n = t.pr;
-    const v = JSON.parse(await gh(repo, ["pr", "view", String(n), "--json", "headRefName,baseRefName,isCrossRepository,state"], env()));
+    const v = parse(GH.target, JSON.parse(await gh(repo, ["pr", "view", String(n), "--json", "headRefName,baseRefName,isCrossRepository,state"], env())), "gh pr view");
     if (v.state !== "OPEN") throw new Error(`PR #${n} is ${String(v.state).toLowerCase()}`);
     const head = await checkBranch(repo, v.headRefName);
     const base = await checkBranch(repo, v.baseRefName);

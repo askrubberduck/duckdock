@@ -3,7 +3,7 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { key, loadPrs, loadTickets, notify, rows, shownDir, state, wsLabel } from "../client/store.ts";
 import { prOf } from "../client/prs.ts";
-import { keyOf as ticketKey, slugOf, type Ticket } from "../tickets.ts";
+import { keyOf as ticketKey, slugOf, type Ticket } from "../tickets-shared.ts";
 import type { createWsClient } from "../client/ws.ts";
 import { AGENTS, type AgentKind, type HostSettings, type PermissionMode, type Project, type Result, secretNames, type Session, type Workspace, type WorkspaceMode } from "../protocol.ts";
 import { t } from "../i18n/index.ts";

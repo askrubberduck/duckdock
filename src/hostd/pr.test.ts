@@ -2,7 +2,7 @@ import { afterEach, expect, spyOn, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Project, PullRequest, Result, Session, SessionEvent, Workspace, WorkspaceStatus } from "../protocol.ts";
-import { checksOf } from "./gh.ts";
+import { checksOf, listPrs } from "./gh.ts";
 import * as gitModule from "./git.ts";
 import { git } from "./git.ts";
 import { limits } from "./server.ts";
@@ -50,6 +50,14 @@ test("checks rollup folds to fail, pending or pass; none is null", () => {
   expect(checksOf([{ status: "COMPLETED", conclusion: "SUCCESS" }, { state: "PENDING" }])).toBe("pending");
   expect(checksOf([{ status: "COMPLETED", conclusion: "SUCCESS" }, { state: "SUCCESS" }, { status: "COMPLETED", conclusion: "SKIPPED" }])).toBe("pass");
   expect(checksOf([])).toBeNull();
+});
+
+test("gh output not of its shape fails naming the field; absent optional fields still map", async () => {
+  const d = await temp();
+  await fakeGh({ open: [ghPr(1, "a", "main", { headRefName: 5 })] });
+  await expect(listPrs(d, {})).rejects.toThrow("gh pr list[0].headRefName must be a string");
+  await fakeGh({ open: [{ number: 2, headRefName: "b", baseRefName: "main" }] });
+  expect(await listPrs(d, {})).toMatchObject([{ number: 2, title: "", author: "", review: null, checks: null, mergeable: "unknown" }]);
 });
 
 test("pr.list: maps gh's fields, caches 60 s per project (the UIs poll each 60 s), refresh refetches", async () => {

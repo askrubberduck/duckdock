@@ -17,7 +17,7 @@ import type { Installable } from "../client/install.ts";
 import type { LoginKind } from "../client/native.ts";
 import type { LastStore } from "../client/last.ts";
 import type { createWsClient } from "../client/ws.ts";
-import { AGENTS_MODES, type RepoMap, type Tracker, type TrackersPatch } from "../tickets.ts";
+import { AGENTS_MODES, type RepoMap, type Tracker, type TrackersPatch } from "../tickets-shared.ts";
 import { systemRows } from "../client/system.ts";
 import { hostProjects } from "../client/sidebar.ts";
 import { AgentsPage, InstallButton, toInstall, UpdateButton } from "./agents.tsx";
