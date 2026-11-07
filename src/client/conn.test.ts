@@ -321,12 +321,12 @@ test("verdict: replace only an older build; leave a newer one; from source too",
 
 test("a plan chat on a hostd without plan mode fails rather than runs in bypass", () => {
   const old = "0.2.67+1793341944.3944c3c", now = "0.2.68+dev";
-  expect(unplanned(old, "session.create", { agent: "claude" })).toBe(true); // plan by default
-  expect(unplanned(old, "session.create", { agent: "codex", plan: true })).toBe(true);
-  expect(unplanned(old, "session.create", { agent: "claude", plan: false })).toBe(false);
-  expect(unplanned(old, "session.create", { agent: "opencode" })).toBe(false);
-  expect(unplanned(old, "session.configure", { plan: true })).toBe(true);
-  expect(unplanned(old, "session.configure", { plan: false })).toBe(false);
-  expect(unplanned(now, "session.create", { agent: "claude" })).toBe(false);
-  expect(unplanned("0.3.0+1", "session.configure", { plan: true })).toBe(false);
+  expect(unplanned(old, "session.create", { workspace: "w", agent: "claude" })).toBe(true); // plan by default
+  expect(unplanned(old, "session.create", { workspace: "w", agent: "codex", plan: true })).toBe(true);
+  expect(unplanned(old, "session.create", { workspace: "w", agent: "claude", plan: false })).toBe(false);
+  expect(unplanned(old, "session.create", { workspace: "w", agent: "opencode" })).toBe(false);
+  expect(unplanned(old, "session.configure", { session: "s", plan: true })).toBe(true);
+  expect(unplanned(old, "session.configure", { session: "s", plan: false })).toBe(false);
+  expect(unplanned(now, "session.create", { workspace: "w", agent: "claude" })).toBe(false);
+  expect(unplanned("0.3.0+1", "session.configure", { session: "s", plan: true })).toBe(false);
 });
