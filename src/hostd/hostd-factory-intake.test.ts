@@ -13,8 +13,10 @@ const rig = async (factory: object = {}) => {
   const l = await line("hang", factory);
   l.tk.strict = true;
   await l.c.call("project.setTrust", { project: l.p.id, mode: "trusted" }); // its status comments are writes
-  const why = (key: string, reason: string) => until(async () => ((await l.item(key))?.reason === reason ? l.item(key) : null), 10_000, `${key}: ${reason}`);
-  const status = (key: string) => l.tk.asks.filter((x) => x.op === "comment" && x.args.key === key).at(-1)?.args.text ?? "";
+  const why = (key: string, reason: string) =>
+    until(async () => ((await l.item(key))?.reason === reason ? l.item(key) : null), 10_000, `${key}: ${reason}`);
+  const status = (key: string) =>
+    l.tk.asks.filter((x) => x.op === "comment" && x.args.key === key).at(-1)?.args.text ?? "";
   return { ...l, why, status };
 };
 
@@ -32,46 +34,95 @@ test("intake: each failed fact waits proposed with its reason on its ticket; all
   tk.put("ENG-8", "Another status.");
   tk.listed.push(ticketAt("OPS-1", READY)); // listed, but no ticket of the repo's mapping
   expect(await why("ENG-1", "no auto rule matches")).toMatchObject({ state: "proposed", source: "tracker:ready" });
-  expect((await why("ENG-2", 'not ready: criteria: ENG-2 has no list under an "Acceptance criteria" heading in its description: add its criteria')).state).toBe("proposed");
+  expect(
+    (
+      await why(
+        "ENG-2",
+        'not ready: criteria: ENG-2 has no list under an "Acceptance criteria" heading in its description: add its criteria',
+      )
+    ).state,
+  ).toBe("proposed");
   await why("ENG-3", 'not ready: kind: ENG-3 has no "Kind: <name>" line in its description: add one');
   expect((await item("ENG-4")).reason).toStartWith("not ready: kind: ENG-4's Kind must be one of code, research");
   await why("ENG-5", "not ready: epic: ENG-5 is an epic: go puts its open tickets on, each on its own");
   await why("ENG-6", "not ready: open: ENG-6 is Ready in the tracker: only an open ticket goes on the line");
-  expect(await why("ENG-7", "no auto rule matches")).toMatchObject({ state: "proposed", blocked: true, blockedBy: ["ENG-70"] }); // open blockers only: taken in
-  await until(() => status("ENG-2").includes("not ready: criteria: ENG-2 has no list") || null, 10_000, "ENG-2's status");
+  expect(await why("ENG-7", "no auto rule matches")).toMatchObject({
+    state: "proposed",
+    blocked: true,
+    blockedBy: ["ENG-70"],
+  }); // open blockers only: taken in
+  await until(
+    () => status("ENG-2").includes("not ready: criteria: ENG-2 has no list") || null,
+    10_000,
+    "ENG-2's status",
+  );
   expect(status("ENG-2")).toContain("State: proposed");
   expect(status("ENG-1")).toBe(""); // at the gate, nothing to fix
   const keys = (await list()).items.map((i) => i.key);
-  expect([keys.includes("ENG-8"), keys.includes("OPS-1"), (await item("ENG-9")).source]).toEqual([false, false, "human"]);
+  expect([keys.includes("ENG-8"), keys.includes("OPS-1"), (await item("ENG-9")).source]).toEqual([
+    false,
+    false,
+    "human",
+  ]);
 }, 30_000);
 
 test("re-entry: a not-ready ticket edited goes back to the gate; the human's enqueue of one waits with why, and once its ticket is fixed goes to the line", async () => {
-  const { c, p, tk, why, item, list } = await rig({ intake: { status: "Ready" }, auto: [{ from: "agent" }] });
+  const { c, p, tk, why, list } = await rig({ intake: { status: "Ready" }, auto: [{ from: "agent" }] });
   await c.call("factory.halt", { project: p.id, on: true }); // queued stays queued: the test reads it there
   tk.put("ENG-1", "No criteria.", { ...READY, criteria: null });
   tk.put("ENG-2", "No kind.", { ...READY, kind: null });
-  await why("ENG-1", 'not ready: criteria: ENG-1 has no list under an "Acceptance criteria" heading in its description: add its criteria');
+  await why(
+    "ENG-1",
+    'not ready: criteria: ENG-1 has no list under an "Acceptance criteria" heading in its description: add its criteria',
+  );
   await why("ENG-2", 'not ready: kind: ENG-2 has no "Kind: <name>" line in its description: add one');
   tk.put("ENG-1", "Now with criteria.", READY); // updatedAt moves
-  expect(await why("ENG-1", "no auto rule matches")).toMatchObject({ state: "proposed", prompt: expect.stringContaining("Now with criteria.") }); // a rule for agents, none for the tracker
+  expect(await why("ENG-1", "no auto rule matches")).toMatchObject({
+    state: "proposed",
+    prompt: expect.stringContaining("Now with criteria."),
+  }); // a rule for agents, none for the tracker
   expect((await list()).log.some((l) => l.key === "ENG-1" && l.reason === "ready: back to the gate")).toBe(true);
-  const r = await c.call<{ items: { state: string; reason: string }[] }>("factory.enqueue", { project: p.id, key: "ENG-2" });
-  expect(r.items[0]).toMatchObject({ state: "proposed", reason: expect.stringMatching(/^not ready: kind: ENG-2 has no "Kind: <name>" line/) });
+  const r = await c.call<{ items: { state: string; reason: string }[] }>("factory.enqueue", {
+    project: p.id,
+    key: "ENG-2",
+  });
+  expect(r.items[0]).toMatchObject({
+    state: "proposed",
+    reason: expect.stringMatching(/^not ready: kind: ENG-2 has no "Kind: <name>" line/),
+  });
   tk.put("ENG-2", "Kind: code\n\nFixed.", READY);
   expect(await why("ENG-2", null as never)).toMatchObject({ state: "queued", source: "tracker:Ready" }); // its source kept; the go the human's
-  expect((await list()).log.some((l) => l.key === "ENG-2" && l.to === "queued" && l.reason === "ready: by the human")).toBe(true);
+  expect(
+    (await list()).log.some((l) => l.key === "ENG-2" && l.to === "queued" && l.reason === "ready: by the human"),
+  ).toBe(true);
 }, 30_000);
 
 test("the human's enqueue of a ticket failing a fact: proposed, the reason returned and on its status; an edit re-checks it, then queued", async () => {
   const { c, p, tk, why, status, enqueue, list } = await rig();
   await c.call("factory.halt", { project: p.id, on: true });
   const it = await enqueue("ENG-1", "No criteria yet.", { criteria: null });
-  expect(it).toMatchObject({ state: "proposed", source: "human", reason: 'not ready: criteria: ENG-1 has no list under an "Acceptance criteria" heading in its description: add its criteria' });
-  await until(() => status("ENG-1").includes("not ready: criteria: ENG-1 has no list") || null, 10_000, "ENG-1's status");
+  expect(it).toMatchObject({
+    state: "proposed",
+    source: "human",
+    reason:
+      'not ready: criteria: ENG-1 has no list under an "Acceptance criteria" heading in its description: add its criteria',
+  });
+  await until(
+    () => status("ENG-1").includes("not ready: criteria: ENG-1 has no list") || null,
+    10_000,
+    "ENG-1's status",
+  );
   expect(status("ENG-1")).toContain("State: proposed");
   tk.put("ENG-1", "Now with criteria."); // updatedAt moves
-  expect(await why("ENG-1", null as never)).toMatchObject({ state: "queued", prompt: expect.stringContaining("Now with criteria.") });
-  expect((await list()).log.filter((l) => l.key === "ENG-1").map((l) => l.to)).toEqual(["proposed", "proposed", "queued"]);
+  expect(await why("ENG-1", null as never)).toMatchObject({
+    state: "queued",
+    prompt: expect.stringContaining("Now with criteria."),
+  });
+  expect((await list()).log.filter((l) => l.key === "ENG-1").map((l) => l.to)).toEqual([
+    "proposed",
+    "proposed",
+    "queued",
+  ]);
 }, 30_000);
 
 test("the gate's clarify writes not ready to the ticket; only an edit of it returns it to the gate", async () => {
@@ -79,7 +130,11 @@ test("the gate's clarify writes not ready to the ticket; only an edit of it retu
   tk.put("ENG-1", "Unclear.", READY);
   await why("ENG-1", "no auto rule matches");
   await c.call("factory.gate", { project: p.id, key: "ENG-1", verdict: "clarify", note: "which screen?" });
-  await until(() => status("ENG-1").includes("not ready: clarify: which screen?") || null, 10_000, "the clarify on its status");
+  await until(
+    () => status("ENG-1").includes("not ready: clarify: which screen?") || null,
+    10_000,
+    "the clarify on its status",
+  );
   tk.put("ENG-1", "Unclear.", READY); // updatedAt alone (as a comment moves it): no edit, it stays
   await Bun.sleep(800);
   await why("ENG-1", "clarify: which screen?");
@@ -110,6 +165,9 @@ test("the human's go on an epic at the gate: its open tickets go on, each on its
   tk.put("ENG-50", "A child.", { category: "started", state: "In Progress" }); // outside the intake status: the epic's go alone puts it on
   tk.put("ENG-5", "An epic.", { ...READY, children: ["ENG-50"] });
   await why("ENG-5", "not ready: epic: ENG-5 is an epic: go puts its open tickets on, each on its own");
-  expect(await c.call("factory.gate", { project: p.id, key: "ENG-5", verdict: "go" })).toMatchObject({ state: "dropped", reason: "split into its tickets: ENG-50" });
+  expect(await c.call("factory.gate", { project: p.id, key: "ENG-5", verdict: "go" })).toMatchObject({
+    state: "dropped",
+    reason: "split into its tickets: ENG-50",
+  });
   expect((await item("ENG-50")).state).toBe("queued");
 }, 30_000);

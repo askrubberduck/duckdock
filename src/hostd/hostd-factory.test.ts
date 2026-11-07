@@ -20,12 +20,16 @@ test("a chat that commits gets a draft PR; the log has the whole path", async ()
   const it = await reach("ENG-1", "pr");
   expect(it.reason).toBe("https://github.com/o/r/pull/7");
   expect(a.sends[0]).toStartWith("duckdock factory: do the task below in this worktree."); // the instruction first, the task after it (P10)
-  expect(a.sends[0]).toEndWith("---\nENG-1: fix it\n\nhttps://tracker.test/ENG-1\n\nKind: code\n\nthe body\n\n## Acceptance criteria\n- ok"); // the ticket as read at the start
+  expect(a.sends[0]).toEndWith(
+    "---\nENG-1: fix it\n\nhttps://tracker.test/ENG-1\n\nKind: code\n\nthe body\n\n## Acceptance criteria\n- ok",
+  ); // the ticket as read at the start
   expect(ghCalls()).toEqual(["pr create --draft --fill --head duckdock/eng-1"]);
   expect((await list()).log.map((l) => l.to)).toEqual(["proposed", "queued", "working", "claimed", "pr"]);
   const ws = (await c.call<Session[]>("session.list"))[0]!.workspace;
   expect([ws.name, ws.label]).toEqual(["eng-1", "fix it"]); // the ticket's title, without its key
-  expect((await list()).log.find((l) => l.to === "claimed")!.reason).toBe((await git(ws.dir, ["rev-parse", "HEAD"])).trim()); // the candidate SHA
+  expect((await list()).log.find((l) => l.to === "claimed")!.reason).toBe(
+    (await git(ws.dir, ["rev-parse", "HEAD"])).trim(),
+  ); // the candidate SHA
   expect(await c.call<Session[]>("session.list").then((ss) => ss[0]!.plan)).toBeUndefined(); // no plan mode: it must commit
   await c.call("session.remove", { session: it.session }); // past its chat, it still lets go of the ref
   await until(async () => ((await list()).items[0]!.session === null ? true : null), 10_000, "ref dropped");
@@ -98,21 +102,36 @@ test("only hostd moves an item: no agent tool, resolve only from waiting-human",
   expect(MCP_READ_TOOLS.some((t) => t.startsWith("factory"))).toBe(false);
   expect(readFileSync(join(import.meta.dir, "../mcp.ts"), "utf8")).not.toMatch(/factory\.(enqueue|list|halt|resolve)/);
   const { listed } = await import("../mcp.ts"); // a user's chat: factory_enqueue alone, to the gate (factory.submit); the inspector's verdict in its chat alone
-  expect(listed(true, true).filter((t) => t.name.startsWith("factory")).map((t) => t.name)).toEqual(["factory_enqueue"]);
-  expect(listed(true, true, true).filter((t) => t.name.startsWith("factory")).map((t) => t.name)).toEqual(["factory_verdict"]);
+  expect(
+    listed(true, true)
+      .filter((t) => t.name.startsWith("factory"))
+      .map((t) => t.name),
+  ).toEqual(["factory_enqueue"]);
+  expect(
+    listed(true, true, true)
+      .filter((t) => t.name.startsWith("factory"))
+      .map((t) => t.name),
+  ).toEqual(["factory_verdict"]);
 
   const { c, p, reach, a, home } = await line("hang");
   await c.call("factory.enqueue", { project: p.id, key: "ENG-10" });
   await reach("ENG-10", "working");
-  await expect(c.call("factory.resolve", { project: p.id, key: "ENG-10", to: "queued" })).rejects.toThrow("only a waiting-human item is resolved");
+  await expect(c.call("factory.resolve", { project: p.id, key: "ENG-10", to: "queued" })).rejects.toThrow(
+    "only a waiting-human item is resolved",
+  );
   await expect(c.call("factory.enqueue", { project: p.id, key: "ENG-10" })).rejects.toThrow("already on the line");
   await until(async () => a.tokens.at(-1) ?? null, 10_000, "the agent started");
   // its bypass chat's tracker write asks no one: it goes to the gate, its ticket the branch's
   await c.call("project.setTrust", { project: p.id, mode: "trusted" });
-  expect(await c.call("tracker.call", { token: a.tokens.at(-1), op: "comment", args: { text: "done" } })).toEqual({ proposed: "FP-1", why: "no [[factory.writes]] rule" });
+  expect(await c.call("tracker.call", { token: a.tokens.at(-1), op: "comment", args: { text: "done" } })).toEqual({
+    proposed: "FP-1",
+    why: "no [[factory.writes]] rule",
+  });
   // none once its item lets go of it (a replaced chat, a dropped item put on again)
   openDb(home).raw.run("UPDATE factory_items SET session = NULL");
-  await expect(c.call("tracker.call", { token: a.tokens.at(-1), op: "comment", args: { text: "done" } })).rejects.toThrow("ticket_comment: this chat builds no item now");
+  await expect(
+    c.call("tracker.call", { token: a.tokens.at(-1), op: "comment", args: { text: "done" } }),
+  ).rejects.toThrow("ticket_comment: this chat builds no item now");
 });
 
 test("an item's stale session id never takes the chat that reuses it: not marked, not sent to; the item waits for the human", async () => {
@@ -124,10 +143,16 @@ test("an item's stale session id never takes the chat that reuses it: not marked
   openDb(home).setSessionOpts(id, {}); // a user's chat that drew the removed factory chat's id
   const sent = a.sends.length;
   const c2 = await client((await start(home, a.factory)).path);
-  const it = await until(async () => {
-    const x = (await c2.call<{ items: FactoryItem[] }>("factory.list", { project: p.id })).items.find((y) => y.key === "ENG-11");
-    return x?.state === "waiting-human" ? x : null;
-  }, 10_000, "ENG-11 parked");
+  const it = await until(
+    async () => {
+      const x = (await c2.call<{ items: FactoryItem[] }>("factory.list", { project: p.id })).items.find(
+        (y) => y.key === "ENG-11",
+      );
+      return x?.state === "waiting-human" ? x : null;
+    },
+    10_000,
+    "ENG-11 parked",
+  );
   expect(it.reason).toBe("its chat was removed");
   expect([openDb(home).sessionOpts(id).factory, a.sends.length]).toEqual([undefined, sent]);
   // put back on: a new chat in its worktree, never the user's
@@ -165,7 +190,11 @@ test("a stale row with the same session id never hides the live item's events", 
   await c.call("factory.enqueue", { project: p.id, key: "ENG-20" });
   const id = await until(async () => (await item("ENG-20"))?.session ?? null, 10_000, "its chat");
   // scanned first (lowest rowid): a working item whose removed chat had this id
-  openDb(home).raw.query("INSERT INTO factory_items (rowid, project, key, state, prompt, workspace, session, created_at, updated_at) VALUES (-1, ?, 'OLD-1', 'working', 'y', 'gone', ?, 0, 0)").run(p.id, id);
+  openDb(home)
+    .raw.query(
+      "INSERT INTO factory_items (rowid, project, key, state, prompt, workspace, session, created_at, updated_at) VALUES (-1, ?, 'OLD-1', 'working', 'y', 'gone', ?, 0, 0)",
+    )
+    .run(p.id, id);
   await until(() => a.emits.length > 0, 10_000, "its prompt");
   a.emits[0]!({ type: "turn_complete" }); // judged: sent back once
   await until(() => a.emits.length > 1, 10_000, "the retry");
@@ -190,8 +219,13 @@ test("local [factory] runs the line beside an untrusted project file, which rais
   await tracker(c);
   const configured = async () => (await c.call<{ configured: Record<string, object> }>("factory.list", {})).configured;
   expect(await configured()).toEqual({});
-  await c.call("settings.setLocal", { project: p.id, patch: { factory: { wip: 1, maxTurns: 30, maxUsd: 10, retries: 2, stallTurns: 3, heldDays: 7 } } });
-  expect(await configured()).toEqual({ [p.id]: { wip: 1, maxTurns: 30, maxUsd: 10, retries: 2, stallTurns: 3, heldDays: 7, weekUsd: 20 } });
+  await c.call("settings.setLocal", {
+    project: p.id,
+    patch: { factory: { wip: 1, maxTurns: 30, maxUsd: 10, retries: 2, stallTurns: 3, heldDays: 7 } },
+  });
+  expect(await configured()).toEqual({
+    [p.id]: { wip: 1, maxTurns: 30, maxUsd: 10, retries: 2, stallTurns: 3, heldDays: 7, weekUsd: 20 },
+  });
   expect((await c.call<SettingsView>("settings.get", { project: p.id })).fileFactory).toBeUndefined(); // the app's switch stays free
   await c.call("factory.halt", { project: p.id, on: true }); // enqueued, not started
   await c.call("factory.enqueue", { project: p.id, key: "ENG-16" });
@@ -202,7 +236,11 @@ test("local [factory] runs the line beside an untrusted project file, which rais
 test("a hostd restart mid-turn keeps the item's chat: no second one", async () => {
   const one = await line("hang", { retries: 5 });
   await one.c.call("factory.enqueue", { project: one.p.id, key: "ENG-12" });
-  const before = await until(async () => ((await one.item("ENG-12"))?.session ? one.item("ENG-12") : null), 10_000, "its chat");
+  const before = await until(
+    async () => ((await one.item("ENG-12"))?.session ? one.item("ENG-12") : null),
+    10_000,
+    "its chat",
+  );
   await until(() => one.a.sends.length > 0, 10_000, "its prompt"); // mid-turn: the agent never ends it
   one.c.close();
   await one.s.stop();
@@ -240,12 +278,17 @@ test("the project file's [factory] holds only while trusted: an edit stops the l
   await c.call("settings.trust", { project: p.id, hash: v.trust!.hash });
   await c.call("factory.halt", { project: p.id, on: true }); // enqueued, not started
   await c.call("factory.enqueue", { project: p.id, key: "ENG-14" });
-  await c.call("settings.setLocal", { project: p.id, patch: { factory: { wip: 1, maxTurns: 30, maxUsd: 10, retries: 2, stallTurns: 3 } } });
+  await c.call("settings.setLocal", {
+    project: p.id,
+    patch: { factory: { wip: 1, maxTurns: 30, maxUsd: 10, retries: 2, stallTurns: 3 } },
+  });
   expect((await c.call<SettingsView>("settings.get", { project: p.id })).fileFactory).toBe(true); // local values don't hide the file's table
   await c.call("settings.setLocal", { project: p.id, patch: { factory: null } });
   writeFileSync(join(src, ".duckdock/settings.toml"), "[factory]\nwip = 1\nmaxUsd = 500\n"); // an agent raising its limit
   await expect(c.call("factory.enqueue", { project: p.id, key: "ENG-15" })).rejects.toThrow("no factory settings");
-  await expect(c.call("settings.setLocal", { project: p.id, patch: { factory: { wip: -1 } } })).rejects.toThrow("local.factory.wip must be a whole number");
+  await expect(c.call("settings.setLocal", { project: p.id, patch: { factory: { wip: -1 } } })).rejects.toThrow(
+    "local.factory.wip must be a whole number",
+  );
 });
 
 test("a ticket's duplicate is by key: the same text under another key goes on, the same key waits till it is off the line", async () => {
@@ -284,7 +327,21 @@ test("a merged PR takes its item to merged, with the landed SHA; the key then st
   const it = await reach("ENG-20", "pr");
   const ws = (await c.call<Session[]>("session.list")).find((s) => s.id === it.session)!.workspace;
   expect(ws.branch).toBe("duckdock/eng-20-2"); // its own branch, not the merged run's
-  expect((await list()).log.filter((l) => !l.reason?.startsWith("held check:")).map((l) => `${l.run}:${l.to}`)).toEqual(["1:proposed", "1:queued", "1:working", "1:claimed", "1:pr", "1:merged", "2:proposed", "2:queued", "2:working", "2:claimed", "2:pr"]);
+  expect((await list()).log.filter((l) => !l.reason?.startsWith("held check:")).map((l) => `${l.run}:${l.to}`)).toEqual(
+    [
+      "1:proposed",
+      "1:queued",
+      "1:working",
+      "1:claimed",
+      "1:pr",
+      "1:merged",
+      "2:proposed",
+      "2:queued",
+      "2:working",
+      "2:claimed",
+      "2:pr",
+    ],
+  );
 }, 30_000);
 
 test("a PR closed unmerged takes its item to closed; the key is free", async () => {
@@ -294,27 +351,44 @@ test("a PR closed unmerged takes its item to closed; the key is free", async () 
   prIs({ state: "CLOSED", mergeCommit: null });
   expect((await reach("ENG-21", "closed")).reason).toBe("https://github.com/o/r/pull/7");
   prIs(null);
-  expect((await c.call<{ items: FactoryItem[] }>("factory.enqueue", { project: p.id, key: "ENG-21" })).items[0]!.run).toBe(2);
+  expect(
+    (await c.call<{ items: FactoryItem[] }>("factory.enqueue", { project: p.id, key: "ENG-21" })).items[0]!.run,
+  ).toBe(2);
 });
 
 test("the user drops a pr item by hand; only GitHub's state merges or closes it", async () => {
-  expect(canMove("working", "merged") || canMove("claimed", "merged") || canMove("waiting-human", "closed") || canMove("merged", "pr")).toBe(false);
+  expect(
+    canMove("working", "merged") ||
+      canMove("claimed", "merged") ||
+      canMove("waiting-human", "closed") ||
+      canMove("merged", "pr"),
+  ).toBe(false);
   const { c, p, reach, item } = await line("commit");
   await c.call("factory.enqueue", { project: p.id, key: "ENG-22" });
   await reach("ENG-22", "pr");
-  await expect(c.call("factory.resolve", { project: p.id, key: "ENG-22", to: "queued" })).rejects.toThrow("only a waiting-human item is resolved, or a pr one dropped");
-  await expect(c.call("factory.resolve", { project: p.id, key: "ENG-22", to: "merged" })).rejects.toThrow('to must be "queued", "dropped" or "pr"');
-  expect((await c.call<FactoryItem>("factory.resolve", { project: p.id, key: "ENG-22", to: "dropped" })).state).toBe("dropped");
+  await expect(c.call("factory.resolve", { project: p.id, key: "ENG-22", to: "queued" })).rejects.toThrow(
+    "only a waiting-human item is resolved, or a pr one dropped",
+  );
+  await expect(c.call("factory.resolve", { project: p.id, key: "ENG-22", to: "merged" })).rejects.toThrow(
+    'to must be "queued", "dropped" or "pr"',
+  );
+  expect((await c.call<FactoryItem>("factory.resolve", { project: p.id, key: "ENG-22", to: "dropped" })).state).toBe(
+    "dropped",
+  );
   prIs({ state: "MERGED", mergeCommit: { oid: SHA } });
   await Bun.sleep(600); // polls past it
   expect((await item("ENG-22")).state).toBe("dropped");
-  expect((await c.call<{ items: FactoryItem[] }>("factory.enqueue", { project: p.id, key: "ENG-22" })).items[0]!.run).toBe(2);
+  expect(
+    (await c.call<{ items: FactoryItem[] }>("factory.enqueue", { project: p.id, key: "ENG-22" })).items[0]!.run,
+  ).toBe(2);
 });
 
 test("an open PR of the branch already is adopted: the one gh names, not a dead end", async () => {
   ghReset();
   const { c, p, reach } = await line("commit");
-  createFails('a pull request for branch "duckdock/eng-24" into branch "main" already exists:\nhttps://github.com/o/r/pull/9\n');
+  createFails(
+    'a pull request for branch "duckdock/eng-24" into branch "main" already exists:\nhttps://github.com/o/r/pull/9\n',
+  );
   await c.call("factory.enqueue", { project: p.id, key: "ENG-24" });
   expect((await reach("ENG-24", "pr")).reason).toBe("https://github.com/o/r/pull/9");
   expect(ghCalls()).toEqual(["pr create --draft --fill --head duckdock/eng-24"]); // no lookup

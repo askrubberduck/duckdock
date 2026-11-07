@@ -27,7 +27,10 @@ afterAll(async () => {
   await stopHostd(home);
   await rm(home, { recursive: true, force: true });
 });
-const start = () => launch(`DUCKDOCK_BUILD=${process.env.DUCKDOCK_BUILD} DUCKDOCK_HOME=${home} XDG_CONFIG_HOME=${cfg} DUCKDOCK_LANG=en ${process.execPath} ${join(import.meta.dir, "main.tsx")}`);
+const start = () =>
+  launch(
+    `DUCKDOCK_BUILD=${process.env.DUCKDOCK_BUILD} DUCKDOCK_HOME=${home} XDG_CONFIG_HOME=${cfg} DUCKDOCK_LANG=en ${process.execPath} ${join(import.meta.dir, "main.tsx")}`,
+  );
 // The palette's quit (^c would clear the draft), its confirm if a draft is unsent, y once CONFIRM_DELAY passed.
 const gone = () => tmux("has-session", "-t", "tui").exitCode !== 0;
 const quit = async () => {
@@ -35,7 +38,11 @@ const quit = async () => {
   tmux("send-keys", "-t", "tui", "-l", "quit");
   await until("the quit row", (s) => /│› quit duckdock\s/.test(s));
   await keys("Enter");
-  if ((await until("the confirm or the exit", (s) => s.includes("quit with an unsent draft") || gone())).includes("quit with")) {
+  if (
+    (await until("the confirm or the exit", (s) => s.includes("quit with an unsent draft") || gone())).includes(
+      "quit with",
+    )
+  ) {
     await Bun.sleep(400);
     await keys("y");
   }
@@ -44,7 +51,12 @@ const quit = async () => {
 };
 const file = join(cfg, "duckdock", "state.db");
 let chat = ""; // its key
-const drafts = () => { const s = openState(join(cfg, "duckdock")), d = Object.fromEntries(Object.entries(s.snapshot().drafts).filter(([, x]) => x.text)); s.close(); return d; };
+const drafts = () => {
+  const s = openState(join(cfg, "duckdock")),
+    d = Object.fromEntries(Object.entries(s.snapshot().drafts).filter(([, x]) => x.text));
+  s.close();
+  return d;
+};
 const it = test.skipIf(!Bun.which("tmux")); // in order: each starts from the one before
 
 beforeAll(async () => {

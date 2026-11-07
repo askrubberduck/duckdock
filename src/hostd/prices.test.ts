@@ -16,7 +16,22 @@ test("a dated or suffixed id takes its family's price; an unknown model has none
 });
 
 test("every Claude model and every codex fixture model has a price", () => {
-  const claude = ["fable-5-1", "mythos-5-1", "fable-5", "mythos-5", "opus-5-5", "opus-5", "opus-4-8", "opus-4-7", "opus-4-6", "sonnet-5-5", "sonnet-5", "sonnet-4-6", "haiku-5-5", "haiku-4-5"].map((m) => `claude-${m}`);
+  const claude = [
+    "fable-5-1",
+    "mythos-5-1",
+    "fable-5",
+    "mythos-5",
+    "opus-5-5",
+    "opus-5",
+    "opus-4-8",
+    "opus-4-7",
+    "opus-4-6",
+    "sonnet-5-5",
+    "sonnet-5",
+    "sonnet-4-6",
+    "haiku-5-5",
+    "haiku-4-5",
+  ].map((m) => `claude-${m}`);
   const codex = (codexModels as { data: { id: string }[] }[]).flatMap((p) => p.data.map((m) => m.id));
   expect(codex.length).toBeGreaterThan(0);
   for (const id of [...claude, ...codex]) expect(typeof priceOf(id, t(1000, 1000))).toBe("number");

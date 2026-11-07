@@ -23,14 +23,46 @@ const CT: Record<ChangedFile["status"], string> = { A: "ok", D: "err", M: "warn"
 // that base (workspace.revert) where hostd says it can (revertable), after a confirm; not in a folder workspace
 // (canRevert false). branch: the workspace's live one; a switch hides reverts until the new diff. pr: the branch's;
 // merged, its own changes are the default view (client/prs.ts defaultPick).
-export function useChanges({ client, at, on, branch, chat, tick, bases, confirm, canRevert, pr }: {
-  client: Client; at?: { host: string; ws: string }; on: boolean; branch: string | null; chat?: { id: string; k: Key }; tick: number; bases: DiffBase[]; confirm: Confirm; canRevert: boolean; pr?: PullRequest;
+export function useChanges({
+  client,
+  at,
+  on,
+  branch,
+  chat,
+  tick,
+  bases,
+  confirm,
+  canRevert,
+  pr,
+}: {
+  client: Client;
+  at?: { host: string; ws: string };
+  on: boolean;
+  branch: string | null;
+  chat?: { id: string; k: Key };
+  tick: number;
+  bases: DiffBase[];
+  confirm: Confirm;
+  canRevert: boolean;
+  pr?: PullRequest;
 }) {
-  const host = at?.host ?? "", ws = at?.ws ?? "", def = defaultPick(pr);
+  const host = at?.host ?? "",
+    ws = at?.ws ?? "",
+    def = defaultPick(pr);
   const [pick, setPick] = useState(def); // client/changes.ts diffParams
   const [again, setAgain] = useState(0);
   const [count, setCount] = useState<number | null>(null); // the default view's files, for the tab's badge
-  const [res, asked] = useDiff(client, host, ws, branch, chat?.id, pick, `${tick}\0${again}`, pick === def ? setCount : undefined, on && !!at);
+  const [res, asked] = useDiff(
+    client,
+    host,
+    ws,
+    branch,
+    chat?.id,
+    pick,
+    `${tick}\0${again}`,
+    pick === def ? setCount : undefined,
+    on && !!at,
+  );
   const branchView = pick === "" || pick.startsWith("b:");
   const [sel, setSel] = useState<string | null>(null); // a path: a refresh may list new files before it
   const [seek, setSeek] = useState(0); // moves when a file is shown: the main view scrolls to it
@@ -53,20 +85,31 @@ export function useChanges({ client, at, on, branch, chat, tick, bases, confirm,
   // An older hostd ignores base and sends no at: no bases then, so no diff is labeled with one it wasn't taken against.
   const known = bases.length > 0 && (pick.startsWith("b:") || !res || !!res.at);
   const options = [
-    ...(pr?.state === "merged" ? [{ value: `p:${pr.number}`, label: `#${pr.number}`, hint: t("diff.hintMerged") }] : []),
-    ...(known ? bases.map((b) => ({ value: b.value === undefined ? "" : `b:${b.value}`, label: b.label, hint: b.hint })) : [{ value: "", label: t("diff.wholeBranch") }]),
+    ...(pr?.state === "merged"
+      ? [{ value: `p:${pr.number}`, label: `#${pr.number}`, hint: t("diff.hintMerged") }]
+      : []),
+    ...(known
+      ? bases.map((b) => ({ value: b.value === undefined ? "" : `b:${b.value}`, label: b.label, hint: b.hint }))
+      : [{ value: "", label: t("diff.wholeBranch") }]),
     { value: "u", label: t("diff.uncommitted") },
     ...(res?.commits ?? []).map((c) => ({ value: `c:${c.sha}`, label: `${c.sha.slice(0, 7)} ${c.subject}` })),
     ...turns.map((n) => ({ value: `t:${n}`, label: t("diff.turn", { id: chat!.id, n }) })),
   ];
   const choose = (v: string) => (setSel(null), setPick(v));
   // Only a branch view's rows, while they are the diff now picked (not a previous workspace's or base's).
-  const revertable = (f: ChangedFile) => !isRemote && canRevert && branchView && res?.for === asked && !!res.at && !!f.revertable;
+  const revertable = (f: ChangedFile) =>
+    !isRemote && canRevert && branchView && res?.for === asked && !!res.at && !!f.revertable;
   const revert = (f: ChangedFile) => {
     const r = res!;
     confirm(t("diff.revertConfirm", { path: f.path }), t("diff.revert"), async () => {
       try {
-        await client.call(host, "workspace.revert", { id: r.ws, path: f.path, ...(f.prev !== undefined && { from: f.prev }), at: r.at!, ...(r.base !== undefined && { base: r.base }) });
+        await client.call(host, "workspace.revert", {
+          id: r.ws,
+          path: f.path,
+          ...(f.prev !== undefined && { from: f.prev }),
+          at: r.at!,
+          ...(r.base !== undefined && { base: r.base }),
+        });
       } finally {
         setAgain((n) => n + 1);
       }
@@ -74,39 +117,89 @@ export function useChanges({ client, at, on, branch, chat, tick, bases, confirm,
   };
   const show = (path: string, go = true) => (setSel(path), go && setSeek((n) => n + 1)); // go: the main view scrolls to it
   const sum = (k: "added" | "removed") => files.reduce((n, f) => n + f[k], 0);
-  return { pick, choose, options, known, branchView, res, files, order, asTree, setAsTree, sel, show, seek, revertable, revert, count, sum };
+  return {
+    pick,
+    choose,
+    options,
+    known,
+    branchView,
+    res,
+    files,
+    order,
+    asTree,
+    setAsTree,
+    sel,
+    show,
+    seek,
+    revertable,
+    revert,
+    count,
+    sum,
+  };
 }
 export type Changes = ReturnType<typeof useChanges>;
 
 // The base chip: the panel's and the main view's.
 export const BaseChip = ({ c }: { c: Changes }) => (
   <>
-    <Chip value={c.pick} onChange={c.choose} options={c.options} prefix={c.known && c.branchView ? t("diff.vs") : undefined} title={t("diff.baseTip")} />
+    <Chip
+      value={c.pick}
+      onChange={c.choose}
+      options={c.options}
+      prefix={c.known && c.branchView ? t("diff.vs") : undefined}
+      title={t("diff.baseTip")}
+    />
     {c.pick.startsWith("t:") && <span className="dim small">{t("diff.turnNote")}</span>}
   </>
 );
 
 // The panel's Changes: the files (flat or a folder tree), each a status dot, dim dir, name, +N −M; a click (Enter) opens
 // it in the main view. menu: right-click and the hover ⋯ (main.tsx menuOn, dots).
-export function ChangesList({ c, open, menu }: {
-  c: Changes; open: (path: string) => void; menu: { on: (items: () => MenuItems) => object; dots: (items: () => MenuItems) => React.ReactNode; items: (f: ChangedFile) => MenuItems };
+export function ChangesList({
+  c,
+  open,
+  menu,
+}: {
+  c: Changes;
+  open: (path: string) => void;
+  menu: {
+    on: (items: () => MenuItems) => object;
+    dots: (items: () => MenuItems) => React.ReactNode;
+    items: (f: ChangedFile) => MenuItems;
+  };
 }) {
-  const { files, order } = c, picked = files.find((f) => f.path === c.sel);
+  const { files, order } = c,
+    picked = files.find((f) => f.path === c.sel);
   function onKey(e: React.KeyboardEvent) {
     if ((e.target as Element).closest?.("button") || !files.length) return;
     const d = { ArrowUp: -1, ArrowDown: 1 }[e.key];
-    const at = picked ? order.indexOf(files.indexOf(picked)) : -1, n = order.length;
+    const at = picked ? order.indexOf(files.indexOf(picked)) : -1,
+      n = order.length;
     if (d) c.show(files[order[at < 0 ? (d > 0 ? 0 : n - 1) : (at + d + n) % n]!]!.path);
     else if (e.key === "Enter" && picked) open(picked.path);
     else return;
     e.preventDefault();
   }
   const row = (i: number, depth: number, dir: boolean) => {
-    const f = files[i]!, items = () => menu.items(f);
+    const f = files[i]!,
+      items = () => menu.items(f);
     return (
-      <div key={`f${i}`} className={`row${f === picked ? " sel" : ""}`} style={depth ? { paddingLeft: `calc(${depth}em + var(--sp-2))` } : undefined} onClick={() => open(f.path)} title={f.prev ? `${f.prev} → ${f.path}` : f.path}
-        role="button" tabIndex={0} onKeyDown={(e) => e.target === e.currentTarget && (e.key === "Enter" || e.key === " ") && (e.preventDefault(), e.stopPropagation(), open(f.path))}
-        ref={f === picked ? (el) => el?.scrollIntoView({ block: "nearest" }) : undefined} {...menu.on(items)}>
+      <div
+        key={`f${i}`}
+        className={`row${f === picked ? " sel" : ""}`}
+        style={depth ? { paddingLeft: `calc(${depth}em + var(--sp-2))` } : undefined}
+        onClick={() => open(f.path)}
+        title={f.prev ? `${f.prev} → ${f.path}` : f.path}
+        role="button"
+        tabIndex={0}
+        onKeyDown={(e) =>
+          e.target === e.currentTarget &&
+          (e.key === "Enter" || e.key === " ") &&
+          (e.preventDefault(), e.stopPropagation(), open(f.path))
+        }
+        ref={f === picked ? (el) => el?.scrollIntoView({ block: "nearest" }) : undefined}
+        {...menu.on(items)}
+      >
         <FileName f={f} dir={dir} />
         {menu.dots(items)}
       </div>
@@ -117,15 +210,41 @@ export function ChangesList({ c, open, menu }: {
       <div className="changes-tools">
         <BaseChip c={c} />
         <span className="grow" />
-        <IconButton icon="folder" className={c.asTree ? "on" : ""} aria-pressed={c.asTree} label={t("diff.tree")} onClick={() => c.setAsTree((x) => !x)} />
+        <IconButton
+          icon="folder"
+          className={c.asTree ? "on" : ""}
+          aria-pressed={c.asTree}
+          label={t("diff.tree")}
+          onClick={() => c.setAsTree((x) => !x)}
+        />
       </div>
-      {c.res && files.length > 0 && <div className="diff-sum dim small">{tn("diff.files", files.length)} <span className="add">+{c.sum("added")}</span> <span className="del">−{c.sum("removed")}</span></div>}
+      {c.res && files.length > 0 && (
+        <div className="diff-sum dim small">
+          {tn("diff.files", files.length)} <span className="add">+{c.sum("added")}</span>{" "}
+          <span className="del">−{c.sum("removed")}</span>
+        </div>
+      )}
       <div className="diff-files">
-        {c.res === null ? <Empty>{t("common.loading")}</Empty> : !files.length ? <Empty>{t("diff.noChanges")}</Empty> : null}
+        {c.res === null ? (
+          <Empty>{t("common.loading")}</Empty>
+        ) : !files.length ? (
+          <Empty>{t("diff.noChanges")}</Empty>
+        ) : null}
         {c.asTree
-          ? changeTree(files).map((r) => (r.kind === "dir"
-            ? <div key={`d${r.path}`} className="row dir dim" style={r.depth ? { paddingLeft: `calc(${r.depth}em + var(--sp-2))` } : undefined}><Icon name="folder" size={12} />{r.name}</div>
-            : row(r.i, r.depth, false)))
+          ? changeTree(files).map((r) =>
+              r.kind === "dir" ? (
+                <div
+                  key={`d${r.path}`}
+                  className="row dir dim"
+                  style={r.depth ? { paddingLeft: `calc(${r.depth}em + var(--sp-2))` } : undefined}
+                >
+                  <Icon name="folder" size={12} />
+                  {r.name}
+                </div>
+              ) : (
+                row(r.i, r.depth, false)
+              ),
+            )
           : order.map((i) => row(i, 0, true))}
       </div>
     </div>
@@ -138,33 +257,60 @@ export const FileName = ({ f, dir }: { f: ChangedFile; dir: boolean }) => (
     <span className={`dot ${CT[f.status]}`} role="img" aria-label={f.status} title={f.status} />
     <span className="dir">{dir && f.dir && <bdi>{f.dir}/</bdi>}</span>
     <span className="fname">{f.name}</span>
-    <span className="stat"><span className="add">+{f.added}</span> <span className="del">−{f.removed}</span></span>
+    <span className="stat">
+      <span className="add">+{f.added}</span> <span className="del">−{f.removed}</span>
+    </span>
   </>
 );
 
 // A file's menu (the changes list's, the main view's headers, the Files tab's). discard: a changed file's, on where
 // revertable. editors: main.tsx editorItems' choices.
-export const fileItems = ({ path, abs, view, editors, deleted, discard }: {
-  path: string; abs: string; view: () => void; editors: MenuItems; deleted?: boolean; discard?: { on: boolean; run: () => void };
+export const fileItems = ({
+  path,
+  abs,
+  view,
+  editors,
+  deleted,
+  discard,
+}: {
+  path: string;
+  abs: string;
+  view: () => void;
+  editors: MenuItems;
+  deleted?: boolean;
+  discard?: { on: boolean; run: () => void };
 }): MenuItems => [
   { label: t("diff.view"), act: view },
   ...(isRemote ? [] : [{ label: t("diff.openIn"), disabled: deleted, sub: editors }]), // the Mac's editor
   { label: t("menu.copyPath"), act: () => copy(abs) },
   { label: t("diff.copyRelPath"), act: () => copy(path) },
-  ...(discard && !isRemote ? [null, { label: t("diff.discard"), danger: true, disabled: !discard.on, act: discard.run }] : []),
+  ...(discard && !isRemote
+    ? [null, { label: t("diff.discard"), danger: true, disabled: !discard.on, act: discard.run }]
+    : []),
 ];
 
 // A line comment as it goes into the chat's draft: the file and lines (a deletion's are the old file's), then the text
 // quoted. A range from one side to the other takes its end's side.
-export type LineRange = { start: number; end: number; side?: "additions" | "deletions"; endSide?: "additions" | "deletions" };
+export type LineRange = {
+  start: number;
+  end: number;
+  side?: "additions" | "deletions";
+  endSide?: "additions" | "deletions";
+};
 export const rangeLabel = (r: LineRange) => {
-  const a = Math.min(r.start, r.end), b = Math.max(r.start, r.end);
+  const a = Math.min(r.start, r.end),
+    b = Math.max(r.start, r.end);
   return a === b ? t("diff.line", { n: a }) : t("diff.lines", { a, b });
 };
 export function commentBlock(path: string, r: LineRange, text: string) {
-  const a = Math.min(r.start, r.end), b = Math.max(r.start, r.end);
+  const a = Math.min(r.start, r.end),
+    b = Math.max(r.start, r.end);
   const old = (r.endSide ?? r.side) === "deletions" ? " (old)" : "";
-  return `\`${path}:${a === b ? a : `${a}-${b}`}\`${old}\n${text.trim().split("\n").map((l) => `> ${l}`).join("\n")}`;
+  return `\`${path}:${a === b ? a : `${a}-${b}`}\`${old}\n${text
+    .trim()
+    .split("\n")
+    .map((l) => `> ${l}`)
+    .join("\n")}`;
 }
 
 // The diff picked, fetched again whenever anything in asked changes (a refresh tick or a branch switch counts). for:
@@ -172,8 +318,27 @@ export function commentBlock(path: string, r: LineRange, text: string) {
 // it if the tree's base, HEAD or branch moved), and only while it is still what is picked. on false: not fetched.
 // Its host down (the app starting, a reconnect): no toast, the last diff stays, and it is asked again once the host is back.
 // onCount: given the files of each diff fetched.
-export function useDiff(client: Client, host: string, ws: string, branch: string | null, chatId: string | undefined, pick: string, tick: string, onCount: ((n: number) => void) | undefined, on = true) {
-  const [res, setRes] = useState<{ patch: string; stat: DiffStat[]; at?: DiffAt; commits?: DiffCommit[]; for: string; host: string; ws: string; base?: string } | null>(null);
+export function useDiff(
+  client: Client,
+  host: string,
+  ws: string,
+  branch: string | null,
+  chatId: string | undefined,
+  pick: string,
+  tick: string,
+  onCount: ((n: number) => void) | undefined,
+  on = true,
+) {
+  const [res, setRes] = useState<{
+    patch: string;
+    stat: DiffStat[];
+    at?: DiffAt;
+    commits?: DiffCommit[];
+    for: string;
+    host: string;
+    ws: string;
+    base?: string;
+  } | null>(null);
   const asked = `${host}\0${ws}\0${branch ?? ""}\0${chatId ?? ""}\0${pick}\0${tick}`;
   const up = state.hosts.find((h) => h.name === host)?.connected;
   useEffect(() => {
@@ -185,7 +350,12 @@ export function useDiff(client: Client, host: string, ws: string, branch: string
       (r) => live && (setRes({ ...r, ...at }), onCount?.(r.stat.length)),
       // the commits listed stay: the chip still offers them
       // serve or the host down: the rerun on reconnect fetches it
-      (e: Error & { offline?: true }) => live && !e?.offline && state.hosts.find((h) => h.name === host)?.connected && (setRes((x) => ({ patch: "", stat: [], commits: x?.commits, ...at })), notify(`diff: ${e?.message ?? e}`, "error")),
+      (e: Error & { offline?: true }) =>
+        live &&
+        !e?.offline &&
+        state.hosts.find((h) => h.name === host)?.connected &&
+        (setRes((x) => ({ patch: "", stat: [], commits: x?.commits, ...at })),
+        notify(`diff: ${e?.message ?? e}`, "error")),
     );
     return () => void (live = false);
   }, [asked, up, on]);

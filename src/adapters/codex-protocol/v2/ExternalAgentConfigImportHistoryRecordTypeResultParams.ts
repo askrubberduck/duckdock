@@ -5,4 +5,8 @@ import type { ExternalAgentConfigImportHistoryRecordSuccessParams } from "./Exte
 import type { ExternalAgentConfigImportItemTypeFailure } from "./ExternalAgentConfigImportItemTypeFailure";
 import type { ExternalAgentConfigMigrationItemType } from "./ExternalAgentConfigMigrationItemType";
 
-export type ExternalAgentConfigImportHistoryRecordTypeResultParams = { itemType: ExternalAgentConfigMigrationItemType, successes: Array<ExternalAgentConfigImportHistoryRecordSuccessParams>, failures: Array<ExternalAgentConfigImportItemTypeFailure>, };
+export type ExternalAgentConfigImportHistoryRecordTypeResultParams = {
+  itemType: ExternalAgentConfigMigrationItemType;
+  successes: Array<ExternalAgentConfigImportHistoryRecordSuccessParams>;
+  failures: Array<ExternalAgentConfigImportItemTypeFailure>;
+};

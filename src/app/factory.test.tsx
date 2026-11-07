@@ -1,18 +1,26 @@
 import { expect, test } from "bun:test";
 import { testRender } from "@opentui/react/test-utils";
-import { act, useState, type ReactElement, type ReactNode } from "react";
+import { act, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createMockClient, mockTickets } from "../client/mock.ts";
 import { state } from "../client/store.ts";
-import { EnqueueForm, Factory, type FactoryCounts } from "./factory.tsx";
+import { EnqueueForm, type FactoryCounts } from "./factory.tsx";
 import { all, html, key, mount } from "./factory-harness.tsx";
 
 test("the line on the mock: rows by state; Drop a PR; halt all, resume each; a ticket put on the line from its key", async () => {
   const mock = createMockClient();
   state.hosts = mock.hosts();
   const client = { tickets: mockTickets(), call: mock.call } as never;
-  const m = await mount(client, { extra: () => EnqueueForm({ client, pre: { host: "local", project: "p1", key: "ENG-142" }, lists: {}, setUp() {}, done() {} }) });
-  expect(["ENG-160", "ENG-161", "ENG-162", "ENG-158"].map(m.stateOf)).toEqual(["pr", "waiting-human", "queued", "merged"]);
+  const m = await mount(client, {
+    extra: () =>
+      EnqueueForm({ client, pre: { host: "local", project: "p1", key: "ENG-142" }, lists: {}, setUp() {}, done() {} }),
+  });
+  expect(["ENG-160", "ENG-161", "ENG-162", "ENG-158"].map(m.stateOf)).toEqual([
+    "pr",
+    "waiting-human",
+    "queued",
+    "merged",
+  ]);
   expect(m.card("ENG-158")!.props["data-lane"]).toBe("held");
   expect(html(m.v.el)).toContain(`data-state="merged">✓ merged</span>`); // look.ts FACTORY_LOOK
   expect(html(m.v.el)).toContain("https://github.com/me/demo/pull/48");
@@ -33,12 +41,29 @@ test("the line on the mock: rows by state; Drop a PR; halt all, resume each; a t
   const put = () => all(form()).find((e) => e.type === "button" && e.props.children === "Put on the line")!;
   const facts = () => [...html(form()).matchAll(/data-fact="(\w+)" data-ok="(\w+)"/g)].map((x) => `${x[1]} ${x[2]}`);
   expect(all(form()).some((e) => e.type === "textarea")).toBe(false);
-  expect(facts()).toEqual(["tracker true", "factory true", "open true", "criteria true", "kind true", "blockers true", "line true", "epic true"]);
+  expect(facts()).toEqual([
+    "tracker true",
+    "factory true",
+    "open true",
+    "criteria true",
+    "kind true",
+    "blockers true",
+    "line true",
+    "epic true",
+  ]);
   expect(html(form())).toContain("from the tracker · read again at every run start");
   // the prompt in its order: the factory's block, labeled so, then the ticket's text
-  expect(all(form()).filter((e) => e.props["data-block"]).map((e) => e.props["data-block"])).toEqual(["instruction", "brief"]);
-  expect(html(form())).toContain(`<span class="fac-own">the factory&#x27;s · the line&#x27;s instruction</span><pre>duckdock factory: do the task below`);
-  expect(all(form()).filter((e) => e.type === "pre")[1]!.props.children).toContain("Users who sign in from a deep link");
+  expect(
+    all(form())
+      .filter((e) => e.props["data-block"])
+      .map((e) => e.props["data-block"]),
+  ).toEqual(["instruction", "brief"]);
+  expect(html(form())).toContain(
+    `<span class="fac-own">the factory&#x27;s · the line&#x27;s instruction</span><pre>duckdock factory: do the task below`,
+  );
+  expect(all(form()).filter((e) => e.type === "pre")[1]!.props.children).toContain(
+    "Users who sign in from a deep link",
+  );
   expect(html(form())).toContain("protected .github/**, .duckdock/** → your accept"); // the line's globs
   expect(all(form()).find((e) => e.type === "a")!.props.href).toBe("https://linear.app/acme/issue/eng-142");
   expect(html(form())).toContain("the gate decides: you");
@@ -48,21 +73,55 @@ test("the line on the mock: rows by state; Drop a PR; halt all, resume each; a t
   await m.settle();
   const on = (await mock.call("local", "factory.list", { project: "p1" })).items.find((i) => i.key === "ENG-142");
   expect(facts()).toContain("line false"); // read again: on the line now
-  const type = async (value: string) => { await act(async () => all(form()).find((e) => e.props["aria-label"] === "Ticket key")!.props.onChange({ target: { value } })); await m.settle(); };
-  const check = async () => { await act(async () => all(form()).find((e) => e.type === "form")!.props.onSubmit({ preventDefault() {} })); await m.settle(); };
+  const type = async (value: string) => {
+    await act(async () =>
+      all(form())
+        .find((e) => e.props["aria-label"] === "Ticket key")!
+        .props.onChange({ target: { value } }),
+    );
+    await m.settle();
+  };
+  const check = async () => {
+    await act(async () =>
+      all(form())
+        .find((e) => e.type === "form")!
+        .props.onSubmit({ preventDefault() {} }),
+    );
+    await m.settle();
+  };
   // a closed ticket with no Kind line: both red, what to fix named, the button off; another key: no card till it is read
   await type("ENG-137");
   expect(all(form()).some((e) => e.props["data-ready"])).toBe(false);
   await check();
-  expect(facts()).toEqual(["tracker true", "factory true", "open false", "criteria false", "kind false", "blockers true", "line true", "epic true"]);
+  expect(facts()).toEqual([
+    "tracker true",
+    "factory true",
+    "open false",
+    "criteria false",
+    "kind false",
+    "blockers true",
+    "line true",
+    "epic true",
+  ]);
   expect(html(form())).toContain("the ticket is Done: only an open ticket goes on the line");
   expect(html(form())).not.toContain("Fix in the ticket");
   expect(put().props.disabled).toBe(true);
   // ENG-151: blocked by an open ticket
   await type("ENG-151");
   await check();
-  expect(facts()).toEqual(["tracker true", "factory true", "open true", "criteria true", "kind true", "blockers false", "line true", "epic true"]);
-  expect(html(form())).toContain(`data-wait="true"><b>⧗</b><span>Blockers closed</span><span class="dim">waits for ENG-142: it goes on the line and starts once they close`); // waited for, not a red fact to fix
+  expect(facts()).toEqual([
+    "tracker true",
+    "factory true",
+    "open true",
+    "criteria true",
+    "kind true",
+    "blockers false",
+    "line true",
+    "epic true",
+  ]);
+  expect(html(form())).toContain(
+    `data-wait="true"><b>⧗</b><span>Blockers closed</span><span class="dim">waits for ENG-142: it goes on the line and starts once they close`,
+  ); // waited for, not a red fact to fix
   expect(html(form())).not.toContain("Fix in the ticket");
   expect(put().props.disabled).toBe(false); // taken in: it waits for them, queued
   // its host gone: the form keeps the project picked and enqueues nothing, never another project in its place
@@ -81,22 +140,52 @@ test("the queue: one row per ticket, needs you first, then running, queued, bloc
   const counts: FactoryCounts[] = [];
   const opened: string[] = [];
   const m = await mount(client, { onCounts: (n) => counts.push(n), openTicket: (k) => opened.push(k) });
-  const rows = () => all(m.v.el).filter((e) => e.type === "tr" && e.props["data-lane"]).map((e) => `${e.props["data-key"]}:${e.props["data-lane"]}`);
-  expect(rows()).toEqual(["ENG-161:needs", "ENG-163:needs", "ENG-164:needs", "ENG-166:needs", "ENG-167:needs", "ENG-168:needs", "ENG-169:running", "ENG-162:queued", "FP-1:queued", "FP-2:queued", "FP-3:queued",
-    "ENG-165:blocked", "ENG-160:held", "ENG-158:held", "ENG-157:done", "ENG-159:done"]);
+  const rows = () =>
+    all(m.v.el)
+      .filter((e) => e.type === "tr" && e.props["data-lane"])
+      .map((e) => `${e.props["data-key"]}:${e.props["data-lane"]}`);
+  expect(rows()).toEqual([
+    "ENG-161:needs",
+    "ENG-163:needs",
+    "ENG-164:needs",
+    "ENG-166:needs",
+    "ENG-167:needs",
+    "ENG-168:needs",
+    "ENG-169:running",
+    "ENG-162:queued",
+    "FP-1:queued",
+    "FP-2:queued",
+    "FP-3:queued",
+    "ENG-165:blocked",
+    "ENG-160:held",
+    "ENG-158:held",
+    "ENG-157:done",
+    "ENG-159:done",
+  ]);
   expect(html(m.find((e) => e.props["data-week"] !== undefined)!)).toMatch(/\$\d+\.\d\d of \$20 this week/);
   expect(html(m.card("ENG-169"))).toContain("sub of ENG-150");
   // the acts: the first one inline and ⋯; all of them in the row's menu, the ticket after them
-  expect(all(m.find((e) => e.props.className === "fac-rowacts", m.card("ENG-169"))).filter((e) => e.type === "button").map((e) => e.props.children)).toEqual(["Stop"]);
+  expect(
+    all(m.find((e) => e.props.className === "fac-rowacts", m.card("ENG-169")))
+      .filter((e) => e.type === "button")
+      .map((e) => e.props.children),
+  ).toEqual(["Stop"]);
   expect(await m.menu("ENG-169")).toEqual(["Stop", "Open ticket"]);
   // the title opens the ticket page; a proposal's, the gate
-  await act(async () => all(m.card("ENG-169")).find((e) => e.type === "button")!.props.onClick());
+  await act(async () =>
+    all(m.card("ENG-169"))
+      .find((e) => e.type === "button")!
+      .props.onClick(),
+  );
   expect(opened).toEqual(["ENG-169"]);
   // Answer: ENG-161's Needs you entry under its row; Queue again there clears it here and in Needs you
   const before = counts.at(-1)!.needs;
   await m.press("Answer", m.card("ENG-161"));
   expect(m.find((e) => e.props["data-answer"] === "ENG-161")).toBeDefined();
-  await m.press("Queue again", m.find((e) => e.props["data-answer"] === "ENG-161"));
+  await m.press(
+    "Queue again",
+    m.find((e) => e.props["data-answer"] === "ENG-161"),
+  );
   await act(async () => void (await Bun.sleep(3100))); // the screen's next poll
   await m.settle();
   expect(m.card("ENG-161")!.props["data-lane"]).toBe("queued");
@@ -115,10 +204,10 @@ test("Put a ticket on the line: the form under the bar, open by itself with pre,
   expect(form()).toBeUndefined();
   await m.press("To the line…");
   expect(form()).toBeDefined();
-  await key("g"), await m.settle();
+  (await key("g"), await m.settle());
   expect(form()).toBeUndefined();
   expect(counts.at(-1)).toEqual({ needs: 10, gate: 3, first: { host: "local", id: "p1" } }); // the sidebar's rows
-  await key("n"), await m.settle();
+  (await key("n"), await m.settle());
   expect(m.find((e) => e.props.role === "listbox")).toBeDefined();
   m.done();
   const pre = await mount(client, { pre: { host: "local", project: "p1", key: "ENG-142" } });
@@ -131,7 +220,10 @@ test("set up or not: a set-up line with nothing on it shows, a bare project offe
   state.hosts = mock.hosts();
   const client = { tickets: mockTickets(), call: mock.call } as never;
   const setUps: string[] = [];
-  const lists = { local: await mock.call("local", "factory.list", {}), "server-1": await mock.call("server-1", "factory.list", {}) };
+  const lists = {
+    local: await mock.call("local", "factory.list", {}),
+    "server-1": await mock.call("server-1", "factory.list", {}),
+  };
   const setUp = (h: string, p: string) => void setUps.push(`${h}/${p}`);
   const extra = () => EnqueueForm({ client, pre: { host: "local", project: "p4", key: "" }, lists, setUp, done() {} });
   const m = await mount(client, { setUp, extra });
@@ -140,7 +232,9 @@ test("set up or not: a set-up line with nothing on it shows, a bare project offe
   expect(html(m.v.el)).toContain("wip 2 · 30 turns · $10 · codex");
   // legacy: not set up, marked in the form; Set up the line in place of Enqueue
   const form = m.v.extra;
-  const opts = all(form).filter((e) => e.type === "option").map((e) => [e.props.children].flat().join(""));
+  const opts = all(form)
+    .filter((e) => e.type === "option")
+    .map((e) => [e.props.children].flat().join(""));
   expect(opts.find((o) => o.startsWith("legacy"))).toContain("(not set up)");
   expect(opts.find((o) => o.startsWith("demo · local"))).not.toContain("(not set up)");
   const btn = all(form).find((e) => e.type === "button" && e.props.children === "Set up the line")!;
@@ -150,7 +244,11 @@ test("set up or not: a set-up line with nothing on it shows, a bare project offe
 
   // nothing set up: the screen says so and lists the git projects to set up
   m.done();
-  for (const [h, p] of [["local", "p1"], ["server-1", "p2"]] as const) await mock.call(h, "settings.setLocal", { project: p, patch: { factory: null } });
+  for (const [h, p] of [
+    ["local", "p1"],
+    ["server-1", "p2"],
+  ] as const)
+    await mock.call(h, "settings.setLocal", { project: p, patch: { factory: null } });
   const none = await mount(client, { setUp, extra });
   expect(html(none.v.el)).toContain("No project runs a factory yet.");
   const ups = all(none.v.el).filter((e) => e.type === "button" && e.props.children === "Set up");
@@ -166,28 +264,54 @@ test("an epic lists its open tickets, each with its facts; one button puts the r
   const mock = createMockClient();
   state.hosts = mock.hosts();
   const sent: any[] = [];
-  const call = (h: string, m: string, a: any) => (m === "factory.enqueue" && sent.push(a), mock.call(h, m as never, a as never));
+  const call = (h: string, m: string, a: any) => (
+    m === "factory.enqueue" && sent.push(a),
+    mock.call(h, m as never, a as never)
+  );
   const client = { tickets: mockTickets(), call } as never;
-  let form: ReactNode, finished = 0;
+  let form: ReactNode,
+    finished = 0;
   function Host() {
-    form = EnqueueForm({ client, pre: { host: "local", project: "p1", key: "ENG-150" }, lists: {}, setUp() {}, done: () => finished++ });
+    form = EnqueueForm({
+      client,
+      pre: { host: "local", project: "p1", key: "ENG-150" },
+      lists: {},
+      setUp() {},
+      done: () => finished++,
+    });
     return <text>form</text>;
   }
   const s = await testRender(<Host />, { width: 20, height: 2 });
-  const settle = () => act(async () => { await Bun.sleep(80); await s.renderOnce(); });
+  const settle = () =>
+    act(async () => {
+      await Bun.sleep(80);
+      await s.renderOnce();
+    });
   await settle();
-  const rows = () => all(form).filter((e) => e.props["data-row"]).map((e) => `${e.props["data-row"]} ${e.props["data-ready"]}`);
+  const rows = () =>
+    all(form)
+      .filter((e) => e.props["data-row"])
+      .map((e) => `${e.props["data-row"]} ${e.props["data-ready"]}`);
   expect(rows()).toEqual(["ENG-142 true", "ENG-151 true"]); // open blockers only: taken in, it waits for them
   const row = (k: string) => html(all(form).find((e) => e.props["data-row"] === k)!);
   expect(row("ENG-151")).toContain('data-fact="blockers" data-ok="false"');
   expect(row("ENG-151")).toContain("waits for ENG-142");
   expect(row("ENG-142")).not.toContain('data-ok="false"');
-  const btn = all(form).find((e) => e.type === "button" && String([e.props.children].flat().join("")) === "Put 2 ready on the line")!;
+  const btn = all(form).find(
+    (e) => e.type === "button" && String([e.props.children].flat().join("")) === "Put 2 ready on the line",
+  )!;
   await act(async () => btn.props.onClick());
   await settle();
-  expect(sent).toEqual([{ project: "p1", key: "ENG-142" }, { project: "p1", key: "ENG-151" }]); // the key alone: no prompt, no blockedBy
+  expect(sent).toEqual([
+    { project: "p1", key: "ENG-142" },
+    { project: "p1", key: "ENG-151" },
+  ]); // the key alone: no prompt, no blockedBy
   const items = (await mock.call("local", "factory.list", { project: "p1" })).items;
-  expect([items.find((i) => i.key === "ENG-142")?.parent, items.find((i) => i.key === "ENG-151")?.blocked, finished]).toEqual(["ENG-150", true, 1]);
+  expect([
+    items.find((i) => i.key === "ENG-142")?.parent,
+    items.find((i) => i.key === "ENG-151")?.blocked,
+    finished,
+  ]).toEqual(["ENG-150", true, 1]);
   expect(rows()).toEqual(["ENG-142 false", "ENG-151 false"]); // read again: ENG-142 is on the line
   s.renderer.destroy();
 });
@@ -197,22 +321,60 @@ test("a ticket the tracker can't read, a line not set up: red rows of the card, 
   const mock = createMockClient();
   state.hosts = mock.hosts();
   const card = await mock.call("local", "factory.ready", { project: "p1", key: "ENG-142" });
-  const unread = { ...card, title: "", rows: [{ key: "ENG-404", title: "", url: "", kind: null, brief: "", blocks: [], ready: false,
-    facts: [{ id: "tracker" as const, ok: false, detail: "ENG-404 is no ticket of this repo's mapped tracker here" }, { id: "factory" as const, ok: false, detail: "project demo has no factory settings ([factory] in its settings)" }] }] };
-  const call = async (h: string, m: string, a: any) => (m === "factory.ready" ? unread : mock.call(h, m as never, a as never));
+  const unread = {
+    ...card,
+    title: "",
+    rows: [
+      {
+        key: "ENG-404",
+        title: "",
+        url: "",
+        kind: null,
+        brief: "",
+        blocks: [],
+        ready: false,
+        facts: [
+          { id: "tracker" as const, ok: false, detail: "ENG-404 is no ticket of this repo's mapped tracker here" },
+          {
+            id: "factory" as const,
+            ok: false,
+            detail: "project demo has no factory settings ([factory] in its settings)",
+          },
+        ],
+      },
+    ],
+  };
+  const call = async (h: string, m: string, a: any) =>
+    m === "factory.ready" ? unread : mock.call(h, m as never, a as never);
   const client = { tickets: mockTickets(), call } as never;
   let form: ReactNode;
   function Host() {
-    form = EnqueueForm({ client, pre: { host: "local", project: "p1", key: "ENG-404" }, lists: {}, setUp() {}, done() {} });
+    form = EnqueueForm({
+      client,
+      pre: { host: "local", project: "p1", key: "ENG-404" },
+      lists: {},
+      setUp() {},
+      done() {},
+    });
     return <text>form</text>;
   }
   const s = await testRender(<Host />, { width: 20, height: 2 });
-  await act(async () => { await Bun.sleep(80); await s.renderOnce(); });
+  await act(async () => {
+    await Bun.sleep(80);
+    await s.renderOnce();
+  });
   const h = html(form);
-  expect([...h.matchAll(/data-fact="(\w+)" data-ok="(\w+)"/g)].map((x) => `${x[1]} ${x[2]}`)).toEqual(["tracker false", "factory false"]);
-  expect(h).toContain("ENG-404 is no ticket of this repo&#x27;s mapped tracker here; project demo has no factory settings");
+  expect([...h.matchAll(/data-fact="(\w+)" data-ok="(\w+)"/g)].map((x) => `${x[1]} ${x[2]}`)).toEqual([
+    "tracker false",
+    "factory false",
+  ]);
+  expect(h).toContain(
+    "ENG-404 is no ticket of this repo&#x27;s mapped tracker here; project demo has no factory settings",
+  );
   expect(h).not.toContain("Fix in the ticket");
-  expect(all(form).find((e) => e.type === "button" && e.props.children === "Put on the line")!.props.disabled).toBe(true);
+  expect(all(form).find((e) => e.type === "button" && e.props.children === "Put on the line")!.props.disabled).toBe(
+    true,
+  );
   s.renderer.destroy();
 });
 
@@ -222,7 +384,11 @@ test("links: a ticket put on from its epic keeps the epic as parent; a blocked r
   const client = { tickets: mockTickets(), call: mock.call } as never;
   await mock.call("local", "factory.enqueue", { project: "p1", key: "ENG-142" });
   const m = await mount(client);
-  const why = (k: string) => renderToStaticMarkup(m.card(k)).match(/<span class="fac-why ([a-z]*)">([^<]*)</)!.slice(1).join(" ");
+  const why = (k: string) =>
+    renderToStaticMarkup(m.card(k))
+      .match(/<span class="fac-why ([a-z]*)">([^<]*)</)!
+      .slice(1)
+      .join(" ");
   expect(why("ENG-165")).toBe("blocked ⛔ waits on ENG-160");
   expect(why("ENG-142")).toBe(" queued · position 2"); // behind ENG-162 alone (the gate's are not queued yet)
   expect(renderToStaticMarkup(m.card("ENG-142"))).toContain("sub of ENG-150");
@@ -243,14 +409,28 @@ test("the project switched while a card loads: the late card for the old one nev
   const client = { tickets: mockTickets(), call } as never;
   let form: ReactNode;
   function Host() {
-    form = EnqueueForm({ client, pre: { host: "local", project: "p1", key: "ENG-150" }, lists: {}, setUp() {}, done() {} });
+    form = EnqueueForm({
+      client,
+      pre: { host: "local", project: "p1", key: "ENG-150" },
+      lists: {},
+      setUp() {},
+      done() {},
+    });
     return <text>form</text>;
   }
   const s = await testRender(<Host />, { width: 20, height: 2 });
-  const settle = () => act(async () => { await Bun.sleep(80); await s.renderOnce(); });
+  const settle = () =>
+    act(async () => {
+      await Bun.sleep(80);
+      await s.renderOnce();
+    });
   await settle();
   // the old answer lands before React renders the switch
-  await act(async () => all(form).find((e) => e.type === "select")!.props.onChange({ target: { value: "server-1/p2" } }));
+  await act(async () =>
+    all(form)
+      .find((e) => e.type === "select")!
+      .props.onChange({ target: { value: "server-1/p2" } }),
+  );
   release();
   await settle();
   expect(all(form).some((e) => e.props["data-ready"])).toBe(false);
@@ -261,9 +441,22 @@ test("the project switched while a card loads: the late card for the old one nev
 test("the outcomes line: no kept yet, no dollars per kept (never $0.00)", async () => {
   const mock = createMockClient();
   state.hosts = mock.hosts();
-  const call = (h: string, m: string, a: any) => (m === "factory.metrics"
-    ? Promise.resolve([{ project: "p1", days: 7, closed: { kept: 0, escaped: 1, closed: 0, dropped: 0 }, held: { k: 0, n: 1, lo: 0, hi: 0.79 }, usdPerKept: null, fpy: { k: 0, n: 1 }, limited: { k: 0, n: 1 }, humanMin: 0, inWindow: 0 }])
-    : mock.call(h, m as never, a as never));
+  const call = (h: string, m: string, a: any) =>
+    m === "factory.metrics"
+      ? Promise.resolve([
+          {
+            project: "p1",
+            days: 7,
+            closed: { kept: 0, escaped: 1, closed: 0, dropped: 0 },
+            held: { k: 0, n: 1, lo: 0, hi: 0.79 },
+            usdPerKept: null,
+            fpy: { k: 0, n: 1 },
+            limited: { k: 0, n: 1 },
+            humanMin: 0,
+            inWindow: 0,
+          },
+        ])
+      : mock.call(h, m as never, a as never);
   const m = await mount({ tickets: mockTickets(), call } as never);
   expect(html(m.v.el)).toContain("7d: held 0/1 [0–79%] · —/kept · 0 in window");
   m.done();
@@ -273,12 +466,26 @@ test("the router: each project shows its router line", async () => {
   const mock = createMockClient();
   state.hosts = mock.hosts();
   const opus = { agent: "claude", model: "opus", k: 4, n: 5, lo: 0.38, hi: 0.96, usdPerOk: 1.25 };
-  const route = { project: "p1", days: 30, minN: 5, auto: true, kinds: [{ kind: "code", models: [{ agent: "codex", model: null, k: 1, n: 2, lo: 0.09, hi: 0.91, usdPerOk: null }], best: null },
-    { kind: "security-review", models: [opus], best: opus }] };
-  const call = (h: string, m: string, a: any) => (m === "factory.route" ? Promise.resolve(h === "local" ? [route] : []) : mock.call(h, m as never, a as never));
+  const route = {
+    project: "p1",
+    days: 30,
+    minN: 5,
+    auto: true,
+    kinds: [
+      {
+        kind: "code",
+        models: [{ agent: "codex", model: null, k: 1, n: 2, lo: 0.09, hi: 0.91, usdPerOk: null }],
+        best: null,
+      },
+      { kind: "security-review", models: [opus], best: opus },
+    ],
+  };
+  const call = (h: string, m: string, a: any) =>
+    m === "factory.route" ? Promise.resolve(h === "local" ? [route] : []) : mock.call(h, m as never, a as never);
   const m = await mount({ tickets: mockTickets(), call } as never);
   expect(html(m.find((e) => e.props["data-route"] !== undefined)!)).toContain(
-    "router, 30 days · auto: code: codex default 1/2 (9–91%) — → no best yet (n &lt; 5) · security-review: claude opus 4/5 (38–96%) $1.25 → claude opus");
+    "router, 30 days · auto: code: codex default 1/2 (9–91%) — → no best yet (n &lt; 5) · security-review: claude opus 4/5 (38–96%) $1.25 → claude opus",
+  );
   m.done();
 });
 
@@ -296,28 +503,43 @@ test("an inspecting item shows its latest verdict: the score, its inspector, eac
   const h = html(m.v.el);
   expect(h).toContain("verdict 4/5");
   expect(h).toMatch(/inspector codex \S/);
-  expect(h).toContain('<li data-pass="false"><b class="err">✗</b> the export runs under 1 s for 10k rows<pre>timed 1.8 s on the fixture</pre></li>');
-  expect(h).toContain("<b class=\"ok\">✓</b> the export writes the v1 CSV columns<pre>bun test src/export.test.ts: 12 pass</pre>");
+  expect(h).toContain(
+    '<li data-pass="false"><b class="err">✗</b> the export runs under 1 s for 10k rows<pre>timed 1.8 s on the fixture</pre></li>',
+  );
+  expect(h).toContain(
+    '<b class="ok">✓</b> the export writes the v1 CSV columns<pre>bun test src/export.test.ts: 12 pass</pre>',
+  );
   expect(h).toContain("Fine apart from the export&#x27;s speed.");
 
   await m.view("needs");
   await m.pick("need:ENG-161");
   expect(html(m.v.el)).toContain('<details class="fac-verdict" data-verdict="4/5" data-pass="false" open=""><summary>'); // open in its detail
   await m.press("To PR");
-  expect((await mock.call("local", "factory.list", { project: "p1" })).items.find((i) => i.key === "ENG-161")?.state).toBe("pr");
+  expect(
+    (await mock.call("local", "factory.list", { project: "p1" })).items.find((i) => i.key === "ENG-161")?.state,
+  ).toBe("pr");
   m.done();
 });
 
 test("merge and release by rule: Accept on a pr row's sha, Settle an escaped one blocking the release, Sign off the candidate", async () => {
-  const mock = createMockClient(), sent: [string, unknown][] = [];
+  const mock = createMockClient(),
+    sent: [string, unknown][] = [];
   state.hosts = mock.hosts();
-  const client = { tickets: mockTickets(), call: (h: string, k: string, p: any) => (k.startsWith("factory.") && k !== "factory.list" && sent.push([k, p]), (mock.call as any)(h, k, p)) } as never;
+  const client = {
+    tickets: mockTickets(),
+    call: (h: string, k: string, p: any) => (
+      k.startsWith("factory.") && k !== "factory.list" && sent.push([k, p]),
+      (mock.call as any)(h, k, p)
+    ),
+  } as never;
   const m = await mount(client);
   expect(html(m.card("ENG-160"))).toContain("merge waits for M6 (the human&#x27;s accept on 7c41d0e2a9b8)");
   expect(html(m.card("ENG-158"))).toContain("release waits for R5 (the human&#x27;s sign-off on a81f3c9e5d2b)");
   await m.press("Accept 7c41d0e2a9b8", m.card("ENG-160"));
   expect(html(m.card("ENG-160"))).toContain("accepted at 7c41d0e2a9b8");
-  expect(all(m.card("ENG-160")).some((e) => e.type === "button" && e.props.children === "Accept 7c41d0e2a9b8")).toBe(false);
+  expect(all(m.card("ENG-160")).some((e) => e.type === "button" && e.props.children === "Accept 7c41d0e2a9b8")).toBe(
+    false,
+  );
   await m.menu("ENG-159", "Settle");
   expect(await m.menu("ENG-159")).not.toContain("Settle");
   await m.press("Sign off release a81f3c9e5d2b");
@@ -326,7 +548,8 @@ test("merge and release by rule: Accept on a pr row's sha, Settle an escaped one
   expect(sent.filter(([k]) => k !== "factory.metrics" && k !== "factory.route")).toEqual([
     ["factory.accept", { project: "p1", key: "ENG-160", verdict: "accept" }],
     ["factory.settle", { project: "p1", key: "ENG-159" }],
-    ["factory.release_signoff", { project: "p1", sha: "a81f3c9e5d2b7046c1e8f9a3d5b7c2e40f6a8d19" }]]);
+    ["factory.release_signoff", { project: "p1", sha: "a81f3c9e5d2b7046c1e8f9a3d5b7c2e40f6a8d19" }],
+  ]);
   m.done();
 });
 
@@ -337,21 +560,29 @@ test("Watch and Decide pickers write factory.<k>.model to the local settings", a
   state.hosts = mock.hosts();
   await mock.call("local", "settings.setHost", { patch: { typesafe: { model: "jev-9" } } });
   const calls: [string, any][] = [];
-  const call = (h: string, m: string, p: any) => (h === "local" && m === "settings.setLocal" && calls.push([m, p]), (mock.call as (h: string, m: string, p: unknown) => Promise<unknown>)(h, m, p));
+  const call = (h: string, m: string, p: any) => (
+    h === "local" && m === "settings.setLocal" && calls.push([m, p]),
+    (mock.call as (h: string, m: string, p: unknown) => Promise<unknown>)(h, m, p)
+  );
   const m = await mount({ tickets: mockTickets(), call } as never);
   const watch = () => all(m.find((e) => e.props["data-project"] === "p1")).find((e) => e.props.prefix === "Watch ")!;
   const decide = () => all(m.find((e) => e.props["data-project"] === "p1")).find((e) => e.props.prefix === "Decide ")!;
-  expect(watch().props.options).toEqual([{ value: "", label: "Off" }, { value: "typesafe", label: "TypeSafe (jev-9)" },
-    ...["opus", "sonnet", "haiku"].map((x) => ({ value: `claude:${x}`, label: `claude ${x}` }))]);
+  expect(watch().props.options).toEqual([
+    { value: "", label: "Off" },
+    { value: "typesafe", label: "TypeSafe (jev-9)" },
+    ...["opus", "sonnet", "haiku"].map((x) => ({ value: `claude:${x}`, label: `claude ${x}` })),
+  ]);
   await act(async () => decide().props.onChange("typesafe"));
   await m.settle();
   expect(decide().props.value).toBe("typesafe");
   await act(async () => watch().props.onChange("claude:haiku"));
   await act(async () => decide().props.onChange(""));
   await m.settle();
-  expect(calls).toEqual([["settings.setLocal", { project: "p1", patch: { factory: { decide: { model: "typesafe" } } } }],
+  expect(calls).toEqual([
+    ["settings.setLocal", { project: "p1", patch: { factory: { decide: { model: "typesafe" } } } }],
     ["settings.setLocal", { project: "p1", patch: { factory: { watch: { model: "claude:haiku" } } } }],
-    ["settings.setLocal", { project: "p1", patch: { factory: { decide: { model: "off" } } } }]]);
+    ["settings.setLocal", { project: "p1", patch: { factory: { decide: { model: "off" } } } }],
+  ]);
   expect([watch().props.value, decide().props.value]).toEqual(["claude:haiku", ""]);
   // the host's TypeSafe model changed in Settings › Agents: the next poll (here an act's) shows it
   await mock.call("local", "settings.setHost", { patch: { typesafe: { model: "jev-10" } } });

@@ -38,20 +38,52 @@ const was = process.env.DUCKDOCK_SSH;
 beforeAll(() => {
   if (!ok) return;
   if (docker("image", "inspect", IMAGE).exitCode !== 0) {
-    const b = Bun.spawnSync(["docker", "build", "-q", "-t", IMAGE, "-"], { stdin: Buffer.from(DOCKERFILE), stdout: "pipe", stderr: "pipe" });
+    const b = Bun.spawnSync(["docker", "build", "-q", "-t", IMAGE, "-"], {
+      stdin: Buffer.from(DOCKERFILE),
+      stdout: "pipe",
+      stderr: "pipe",
+    });
     if (b.exitCode !== 0) throw new Error(`docker build: ${b.stderr}`);
   }
   name = `dd-sshlogin-${process.pid}`;
-  const run = docker("run", "-d", "--rm", "--name", name, "--tmpfs", "/tmp:rw,noexec,nosuid,mode=1777", "-p", "127.0.0.1::22", IMAGE);
+  const run = docker(
+    "run",
+    "-d",
+    "--rm",
+    "--name",
+    name,
+    "--tmpfs",
+    "/tmp:rw,noexec,nosuid,mode=1777",
+    "-p",
+    "127.0.0.1::22",
+    IMAGE,
+  );
   if (run.exitCode !== 0) throw new Error(`docker run: ${run.stderr}`);
   Bun.spawnSync(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", join(dir, "key")]);
   writeFileSync(join(dir, "cli"), CLI, { mode: 0o755 });
-  for (const [from, to] of [["key.pub", "/home/dev/.ssh/authorized_keys"], ["cli", "/home/dev/cli"]]) docker("cp", join(dir, from!), `${name}:${to}`);
-  docker("exec", name, "sh", "-c", "chown dev:dev /home/dev/.ssh/authorized_keys /home/dev/cli && chmod 600 /home/dev/.ssh/authorized_keys");
+  for (const [from, to] of [
+    ["key.pub", "/home/dev/.ssh/authorized_keys"],
+    ["cli", "/home/dev/cli"],
+  ])
+    docker("cp", join(dir, from!), `${name}:${to}`);
+  docker(
+    "exec",
+    name,
+    "sh",
+    "-c",
+    "chown dev:dev /home/dev/.ssh/authorized_keys /home/dev/cli && chmod 600 /home/dev/.ssh/authorized_keys",
+  );
   const port = docker("port", name, "22/tcp").stdout.toString().trim().split(":").at(-1);
-  writeFileSync(join(dir, "cfg"), `Host box\n  HostName 127.0.0.1\n  Port ${port}\n  User dev\n  IdentityFile ${join(dir, "key")}\n  IdentitiesOnly yes\n  StrictHostKeyChecking no\n  UserKnownHostsFile /dev/null\n  LogLevel ERROR\n`);
+  writeFileSync(
+    join(dir, "cfg"),
+    `Host box\n  HostName 127.0.0.1\n  Port ${port}\n  User dev\n  IdentityFile ${join(dir, "key")}\n  IdentitiesOnly yes\n  StrictHostKeyChecking no\n  UserKnownHostsFile /dev/null\n  LogLevel ERROR\n`,
+  );
   process.env.DUCKDOCK_SSH = `ssh -F ${join(dir, "cfg")}`;
-  for (let i = 0; Bun.spawnSync(["ssh", "-F", join(dir, "cfg"), "-o", "BatchMode=yes", "box", "true"]).exitCode !== 0; i++) {
+  for (
+    let i = 0;
+    Bun.spawnSync(["ssh", "-F", join(dir, "cfg"), "-o", "BatchMode=yes", "box", "true"]).exitCode !== 0;
+    i++
+  ) {
     if (i > 50) throw new Error("sshd in the container never answered");
     Bun.sleepSync(200);
   }
@@ -63,22 +95,46 @@ afterAll(() => {
   else process.env.DUCKDOCK_SSH = was;
 });
 
-for (const mode of ["", "ro"]) test.skipIf(!ok)(`real ssh, noexec /tmp${mode && ", an opener that can't write the terminal"}: the browser call arrives as the OSC, once; typed input reaches the CLI`, async () => {
-  let raw = "", out = "";
-  const r = hostLogin("box", ["/home/dev/cli", ...(mode ? [mode] : [])], (b) => void (out += Buffer.from(b).toString()), null);
-  const p = Bun.spawn(r.argv, { terminal: { cols: 200, rows: 24, data: (_, b) => ((raw += Buffer.from(b).toString()), r.data(b)) } });
-  try {
-    await until(() => out.includes("Paste code here"), 20_000, "the prompt");
-    for (const end = Date.now() + 2000; !raw.includes("DuckdockOpen="); await Bun.sleep(50)) if (Date.now() > end) break; // well within the 3 s fallback
-    p.terminal!.write("abc-123\r");
-    expect(await exitOf(p)).toBe(0);
-  } finally {
-    p.kill();
-    await r.close();
-  }
-  expect(raw.split("\x1b]1337;DuckdockOpen=https://auth.example/oauth/authorize?x=1\x07").length).toBe(2);
-  expect(out).not.toContain("1337;Duckdock");
-  expect(out).toContain("got:abc-123");
-  const shim = docker("exec", name, "sh", "-c", "grep ' shim ' /home/dev/.duckdock/login.log | tail -n 1").stdout.toString();
-  expect(shim).toMatch(mode ? / shim open via=file tty=\/dev\/pts\/\d+ error=.*Permission denied/ : / shim open via=tty tty=\/dev\/pts\/\d+\n/);
-}, 60_000);
+for (const mode of ["", "ro"])
+  test.skipIf(!ok)(
+    `real ssh, noexec /tmp${mode && ", an opener that can't write the terminal"}: the browser call arrives as the OSC, once; typed input reaches the CLI`,
+    async () => {
+      let raw = "",
+        out = "";
+      const r = hostLogin(
+        "box",
+        ["/home/dev/cli", ...(mode ? [mode] : [])],
+        (b) => void (out += Buffer.from(b).toString()),
+        null,
+      );
+      const p = Bun.spawn(r.argv, {
+        terminal: { cols: 200, rows: 24, data: (_, b) => ((raw += Buffer.from(b).toString()), r.data(b)) },
+      });
+      try {
+        await until(() => out.includes("Paste code here"), 20_000, "the prompt");
+        for (const end = Date.now() + 2000; !raw.includes("DuckdockOpen="); await Bun.sleep(50))
+          if (Date.now() > end) break; // well within the 3 s fallback
+        p.terminal!.write("abc-123\r");
+        expect(await exitOf(p)).toBe(0);
+      } finally {
+        p.kill();
+        await r.close();
+      }
+      expect(raw.split("\x1b]1337;DuckdockOpen=https://auth.example/oauth/authorize?x=1\x07").length).toBe(2);
+      expect(out).not.toContain("1337;Duckdock");
+      expect(out).toContain("got:abc-123");
+      const shim = docker(
+        "exec",
+        name,
+        "sh",
+        "-c",
+        "grep ' shim ' /home/dev/.duckdock/login.log | tail -n 1",
+      ).stdout.toString();
+      expect(shim).toMatch(
+        mode
+          ? / shim open via=file tty=\/dev\/pts\/\d+ error=.*Permission denied/
+          : / shim open via=tty tty=\/dev\/pts\/\d+\n/,
+      );
+    },
+    60_000,
+  );

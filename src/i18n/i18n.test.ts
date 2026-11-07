@@ -27,7 +27,13 @@ test("t interpolates; an unknown var stays visible", () => {
 test("tn picks the plural form", () => {
   expect([1, 2].map((n) => tn("count.chats", n))).toEqual(["1 chat", "2 chats"]);
   setLang("ru");
-  expect([1, 3, 5, 21, 11].map((n) => tn("count.chats", n))).toEqual(["1 чат", "3 чата", "5 чатов", "21 чат", "11 чатов"]);
+  expect([1, 3, 5, 21, 11].map((n) => tn("count.chats", n))).toEqual([
+    "1 чат",
+    "3 чата",
+    "5 чатов",
+    "21 чат",
+    "11 чатов",
+  ]);
 });
 
 test("langOf", () => {

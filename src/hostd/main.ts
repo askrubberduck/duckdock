@@ -45,7 +45,7 @@ export async function main(args: string[]) {
       try {
         process.kill(testPid, 0);
       } catch (e) {
-        if ((e as NodeJS.ErrnoException).code === "ESRCH") clearInterval(watch), void server.stop().then(exit);
+        if ((e as NodeJS.ErrnoException).code === "ESRCH") (clearInterval(watch), void server.stop().then(exit));
       }
     }, 500);
   }

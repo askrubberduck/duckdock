@@ -4,13 +4,22 @@
 // links (nothing remote loads). Code fences are CodeBlocks, highlighted lazily by the Shiki instance
 // @pierre/diffs already ships.
 import { Lexer, type MarkedToken, type Token, type Tokens } from "marked";
-import { Component, createContext, memo, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  Component,
+  createContext,
+  memo,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { t } from "../i18n/index.ts";
 import { copy } from "./tauri.ts";
 import { IconButton } from "./ui/ui.tsx";
 import type { Overlay } from "./modals.tsx";
 import type { ShownView } from "./view.tsx";
-
 
 // How a clicked http(s) link opens; main.tsx swaps in its ask (Settings › Open links). host: the chat's (LinkHost),
 // which the link can go through.
@@ -24,21 +33,34 @@ export const LinkHost = createContext<string | undefined>(undefined);
 const WEB = /^https?:/i;
 
 function Link({ href, title, children }: { href: string; title?: string | null; children: ReactNode }) {
-  const url = href.trim(), host = useContext(LinkHost);
+  const url = href.trim(),
+    host = useContext(LinkHost);
   if (/^mailto:/i.test(url)) return <span title={url}>{children}</span>;
   if (!WEB.test(url)) return <>{children}</>;
   return (
-    <a href={url} title={title ?? url} rel="noreferrer" data-host={host} onClick={(e) => (e.preventDefault(), links.open(url, e.currentTarget.dataset.host))}>{children}</a>
+    <a
+      href={url}
+      title={title ?? url}
+      rel="noreferrer"
+      data-host={host}
+      onClick={(e) => (e.preventDefault(), links.open(url, e.currentTarget.dataset.host))}
+    >
+      {children}
+    </a>
   );
 }
 
 // Entities in text become their characters, as text (React escapes them again); code keeps them as typed.
 const ENT: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: "\u00a0" };
-const decode = (s: string) => s.replace(/&(?:(amp|lt|gt|quot|apos|nbsp)|#(\d{1,7})|#x([\da-f]{1,6}));/gi, (m, name?: string, dec?: string, hex?: string) => {
-  if (name) return ENT[name.toLowerCase()] ?? m;
-  const c = dec ? +dec : parseInt(hex!, 16);
-  return c > 0 && c <= 0x10ffff && (c < 0xd800 || c > 0xdfff) ? String.fromCodePoint(c) : m;
-});
+const decode = (s: string) =>
+  s.replace(
+    /&(?:(amp|lt|gt|quot|apos|nbsp)|#(\d{1,7})|#x([\da-f]{1,6}));/gi,
+    (m, name?: string, dec?: string, hex?: string) => {
+      if (name) return ENT[name.toLowerCase()] ?? m;
+      const c = dec ? +dec : parseInt(hex!, 16);
+      return c > 0 && c <= 0x10ffff && (c < 0xd800 || c > 0xdfff) ? String.fromCodePoint(c) : m;
+    },
+  );
 
 // Past this nesting the rest shows as its source (indented lists still reach ~250 levels under LIMIT.text).
 const DEPTH = 32;
@@ -49,54 +71,115 @@ function inline(ts: Token[] | undefined, d = 0): ReactNode {
   return (ts as MarkedToken[] | undefined)?.map((x, i) => {
     const k = x as Tokens.Generic;
     switch (x.type) {
-      case "text": return x.tokens ? <span key={i}>{inline(x.tokens, d + 1)}</span> : decode(x.text);
-      case "escape": return x.text;
-      case "strong": return <strong key={i}>{inline(x.tokens, d + 1)}</strong>;
-      case "em": return <em key={i}>{inline(x.tokens, d + 1)}</em>;
-      case "del": return <del key={i}>{inline(x.tokens, d + 1)}</del>;
-      case "codespan": return <code key={i}>{x.text}</code>;
-      case "br": return <br key={i} />;
-      case "link": return <Link key={i} href={x.href} title={x.title}>{inline(x.tokens, d + 1)}</Link>;
-      case "image": return <Link key={i} href={x.href} title={x.title}>{x.text || x.href}</Link>;
-      case "checkbox": return <input key={i} type="checkbox" checked={x.checked} disabled readOnly />;
-      case "html": return x.text;
-      default: return k.tokens ? <span key={i}>{inline(k.tokens, d + 1)}</span> : k.raw;
+      case "text":
+        return x.tokens ? <span key={i}>{inline(x.tokens, d + 1)}</span> : decode(x.text);
+      case "escape":
+        return x.text;
+      case "strong":
+        return <strong key={i}>{inline(x.tokens, d + 1)}</strong>;
+      case "em":
+        return <em key={i}>{inline(x.tokens, d + 1)}</em>;
+      case "del":
+        return <del key={i}>{inline(x.tokens, d + 1)}</del>;
+      case "codespan":
+        return <code key={i}>{x.text}</code>;
+      case "br":
+        return <br key={i} />;
+      case "link":
+        return (
+          <Link key={i} href={x.href} title={x.title}>
+            {inline(x.tokens, d + 1)}
+          </Link>
+        );
+      case "image":
+        return (
+          <Link key={i} href={x.href} title={x.title}>
+            {x.text || x.href}
+          </Link>
+        );
+      case "checkbox":
+        return <input key={i} type="checkbox" checked={x.checked} disabled readOnly />;
+      case "html":
+        return x.text;
+      default:
+        return k.tokens ? <span key={i}>{inline(k.tokens, d + 1)}</span> : k.raw;
     }
   });
 }
 
 function blocks(ts: Token[], d = 0): ReactNode {
-  if (d > DEPTH) return <p key="raw" className="md-raw">{raw(ts)}</p>;
+  if (d > DEPTH)
+    return (
+      <p key="raw" className="md-raw">
+        {raw(ts)}
+      </p>
+    );
   return (ts as MarkedToken[]).map((x, i) => {
     switch (x.type) {
-      case "space": case "def": return null;
-      case "paragraph": return <p key={i}>{inline(x.tokens, d)}</p>;
-      case "text": return <p key={i}>{x.tokens ? inline(x.tokens, d) : decode(x.text)}</p>;
+      case "space":
+      case "def":
+        return null;
+      case "paragraph":
+        return <p key={i}>{inline(x.tokens, d)}</p>;
+      case "text":
+        return <p key={i}>{x.tokens ? inline(x.tokens, d) : decode(x.text)}</p>;
       case "heading": {
         const H = `h${Math.min(6, Math.max(1, x.depth))}` as "h1";
         return <H key={i}>{inline(x.tokens, d)}</H>;
       }
-      case "code": return <CodeBlock key={i} code={x.text} lang={x.lang?.split(/\s/)[0] ?? ""} />;
-      case "blockquote": return <blockquote key={i}>{blocks(x.tokens, d + 1)}</blockquote>;
-      case "hr": return <hr key={i} />;
-      case "html": return <p key={i} className="md-raw">{x.text}</p>;
+      case "code":
+        return <CodeBlock key={i} code={x.text} lang={x.lang?.split(/\s/)[0] ?? ""} />;
+      case "blockquote":
+        return <blockquote key={i}>{blocks(x.tokens, d + 1)}</blockquote>;
+      case "hr":
+        return <hr key={i} />;
+      case "html":
+        return (
+          <p key={i} className="md-raw">
+            {x.text}
+          </p>
+        );
       case "list": {
         const L = x.ordered ? "ol" : "ul";
         return (
           <L key={i} start={x.ordered && x.start !== "" && x.start !== 1 ? x.start : undefined}>
-            {x.items.map((it, j) => <li key={j} className={it.task ? "task" : undefined}>{item(it, d + 1)}</li>)}
+            {x.items.map((it, j) => (
+              <li key={j} className={it.task ? "task" : undefined}>
+                {item(it, d + 1)}
+              </li>
+            ))}
           </L>
         );
       }
-      case "table": return (
-        <div key={i} className="md-table">
-          <table>
-            <thead><tr>{x.header.map((c, j) => <th key={j} style={{ textAlign: c.align ?? undefined }}>{inline(c.tokens, d)}</th>)}</tr></thead>
-            <tbody>{x.rows.map((r, j) => <tr key={j}>{r.map((c, n) => <td key={n} style={{ textAlign: c.align ?? undefined }}>{inline(c.tokens, d)}</td>)}</tr>)}</tbody>
-          </table>
-        </div>
-      );
-      default: return <p key={i}>{(x as Token).raw}</p>;
+      case "table":
+        return (
+          <div key={i} className="md-table">
+            <table>
+              <thead>
+                <tr>
+                  {x.header.map((c, j) => (
+                    <th key={j} style={{ textAlign: c.align ?? undefined }}>
+                      {inline(c.tokens, d)}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {x.rows.map((r, j) => (
+                  <tr key={j}>
+                    {r.map((c, n) => (
+                      <td key={n} style={{ textAlign: c.align ?? undefined }}>
+                        {inline(c.tokens, d)}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        );
+      default:
+        return <p key={i}>{(x as Token).raw}</p>;
     }
   });
 }
@@ -104,9 +187,14 @@ function blocks(ts: Token[], d = 0): ReactNode {
 // A tight item's text sits inline; a loose one (or one with nested blocks) keeps its paragraphs.
 function item(it: Tokens.ListItem, d: number): ReactNode {
   return it.tokens.map((x, i) =>
-    x.type === "checkbox" ? <input key={i} type="checkbox" checked={x.checked} disabled readOnly />
-    : x.type === "text" && !it.loose ? <span key={i}>{x.tokens ? inline(x.tokens, d) : decode(x.text)}</span>
-    : blocks([x], d));
+    x.type === "checkbox" ? (
+      <input key={i} type="checkbox" checked={x.checked} disabled readOnly />
+    ) : x.type === "text" && !it.loose ? (
+      <span key={i}>{x.tokens ? inline(x.tokens, d) : decode(x.text)}</span>
+    ) : (
+      blocks([x], d)
+    ),
+  );
 }
 
 // marked 17's inline scan is super-linear in the delimiters of one run ("![a](" ×1000 takes seconds) and
@@ -134,10 +222,18 @@ export function lex(text: string): Token[] | null {
   }
 }
 
-const plain = (text: string) => <div className="prose"><p className="md-raw">{text}</p></div>;
+const plain = (text: string) => (
+  <div className="prose">
+    <p className="md-raw">{text}</p>
+  </div>
+);
 
 export const Markdown = memo(function Markdown({ text }: { text: string }) {
-  return <Fallback text={text}><Prose text={text} /></Fallback>;
+  return (
+    <Fallback text={text}>
+      <Prose text={text} />
+    </Fallback>
+  );
 });
 function Prose({ text }: { text: string }) {
   const tokens = useMemo(() => lex(text), [text]);
@@ -164,7 +260,11 @@ async function highlight(code: string, lang: string): Promise<Line[]> {
   const { getSharedHighlighter } = await import("@pierre/diffs");
   const h = await getSharedHighlighter({ themes: ["pierre-light", "pierre-dark"], langs: [lang as never] });
   // defaultColor false: each token carries --shiki-light/--shiki-dark; prose CSS picks one per scheme
-  return h.codeToTokens(code, { lang: lang as never, themes: { light: "pierre-light", dark: "pierre-dark" }, defaultColor: false }).tokens;
+  return h.codeToTokens(code, {
+    lang: lang as never,
+    themes: { light: "pierre-light", dark: "pierre-dark" },
+    defaultColor: false,
+  }).tokens;
 }
 
 // Highlights run one per task, so a chat opening with many code blocks never tokenizes them all in one long task
@@ -193,14 +293,18 @@ export function CodeBlock({ code, lang }: { code: string; lang: string }) {
   const el = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!lang || code.length > MAX.bytes || code.split("\n").length > MAX.lines) return;
-    let live = true, seen: IntersectionObserver | undefined;
-    const go = () => queueHighlight(async () => {
-      const lines = live && (await highlight(code, lang));
-      if (lines && live) setHl({ code, lines });
-    });
+    let live = true,
+      seen: IntersectionObserver | undefined;
+    const go = () =>
+      queueHighlight(async () => {
+        const lines = live && (await highlight(code, lang));
+        if (lines && live) setHl({ code, lines });
+      });
     const timer = setTimeout(() => {
       if (typeof IntersectionObserver === "undefined" || !el.current) return go();
-      seen = new IntersectionObserver((es) => es.some((e) => e.isIntersecting) && (seen!.disconnect(), go()), { rootMargin: "400px" });
+      seen = new IntersectionObserver((es) => es.some((e) => e.isIntersecting) && (seen!.disconnect(), go()), {
+        rootMargin: "400px",
+      });
       seen.observe(el.current);
     }, 300);
     return () => (clearTimeout(timer), seen?.disconnect(), void (live = false));
@@ -212,7 +316,27 @@ export function CodeBlock({ code, lang }: { code: string; lang: string }) {
         <span>{lang}</span>
         <IconButton icon="copy" className="reveal" label={t("chat.copy")} onClick={() => copy(code)} />
       </header>
-      <pre><code>{lines ? <>{lines.map((l, i) => <span key={i}>{l.map((s, j) => <span key={j} style={s.htmlStyle as React.CSSProperties}>{s.content}</span>)}{i < lines.length - 1 && "\n"}</span>)}{code.slice(hl!.code.length)}</> : code}</code></pre>
+      <pre>
+        <code>
+          {lines ? (
+            <>
+              {lines.map((l, i) => (
+                <span key={i}>
+                  {l.map((s, j) => (
+                    <span key={j} style={s.htmlStyle as React.CSSProperties}>
+                      {s.content}
+                    </span>
+                  ))}
+                  {i < lines.length - 1 && "\n"}
+                </span>
+              ))}
+              {code.slice(hl!.code.length)}
+            </>
+          ) : (
+            code
+          )}
+        </code>
+      </pre>
     </div>
   );
 }

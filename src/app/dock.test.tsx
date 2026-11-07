@@ -22,21 +22,39 @@ const w1: DockWs = { host: "local", id: "w1", dir: "/src/w1" };
 const ws = (x: DockWs) => ({ id: x.id, dir: x.dir, projectId: "p", name: x.id, mode: "worktree" }) as Workspace;
 
 async function mount(at: DockWs) {
-  let d!: Docked, refreshed = 0, setAt = (_: DockWs) => {};
+  let d!: Docked,
+    refreshed = 0,
+    setAt = (_: DockWs) => {};
   function Host() {
     const [cur, set] = useState(at);
     setAt = set;
-    d = useDock(client, cur, () => refreshed++, () => {});
+    d = useDock(
+      client,
+      cur,
+      () => refreshed++,
+      () => {},
+    );
     return <text>dock</text>;
   }
   const s = await testRender(<Host />, { width: 20, height: 2 });
-  const frame = () => act(async () => { await Bun.sleep(0); await s.renderOnce(); });
+  const frame = () =>
+    act(async () => {
+      await Bun.sleep(0);
+      await s.renderOnce();
+    });
   await frame();
   return {
-    get d() { return d; }, get refreshed() { return refreshed; }, frame,
+    get d() {
+      return d;
+    },
+    get refreshed() {
+      return refreshed;
+    },
+    frame,
     move: async (x: DockWs) => (setAt(x), await frame()),
     tree: (x = w1) => Dock({ client, d, host: x.host, ws: ws(x), tick: 0 }),
-    side: (panel: ReactNode) => renderToStaticMarkup(<Side client={client} d={d} host="local" ws={ws(w1)} tick={0} panel={panel} />),
+    side: (panel: ReactNode) =>
+      renderToStaticMarkup(<Side client={client} d={d} host="local" ws={ws(w1)} tick={0} panel={panel} />),
     done: () => s.renderer.destroy(),
   };
 }
@@ -46,7 +64,10 @@ function all(n: ReactNode, out: ReactElement<any>[] = []): ReactElement<any>[] {
   else if (isValidElement(n)) (out.push(n as ReactElement<any>), all((n as ReactElement<any>).props.children, out));
   return out;
 }
-const labels = (n: ReactNode) => all(n).filter((e) => e.type === Tab).map((e) => String(e.props.children));
+const labels = (n: ReactNode) =>
+  all(n)
+    .filter((e) => e.type === Tab)
+    .map((e) => String(e.props.children));
 const plus = (n: ReactNode) => all(n).find((e) => e.props.label === t("dock.newTerm"))!;
 
 test("the dock shows a workspace's Run tab (setup and run scripts in one); + opens a terminal tab in its dir, + again a second", async () => {
@@ -63,7 +84,11 @@ test("the dock shows a workspace's Run tab (setup and run scripts in one); + ope
   expect(m.d.tab).toBe(m.d.mine[1]!.tid); // the new one shows
   const html = renderToStaticMarkup(m.tree());
   expect(html).toContain('class="dock"');
-  expect(all(m.tree()).filter((e) => e.props.argv).map((e) => [e.props.argv.join(" "), e.props.active])).toEqual([
+  expect(
+    all(m.tree())
+      .filter((e) => e.props.argv)
+      .map((e) => [e.props.argv.join(" "), e.props.active]),
+  ).toEqual([
     ["tmux new -A -s dd-w1-1 -c /src/w1", false],
     ["tmux new -A -s dd-w1-2 -c /src/w1", true],
   ]);
@@ -97,7 +122,11 @@ test("another workspace shows its own tabs; the first one's terminals stay mount
   await m.move(w2);
   expect(m.d.tab).toBe("run");
   expect(labels(m.tree(w2))).toEqual(["Run"]);
-  expect(all(m.tree(w2)).filter((e) => e.props.argv).map((e) => e.props.active)).toEqual([false]);
+  expect(
+    all(m.tree(w2))
+      .filter((e) => e.props.argv)
+      .map((e) => e.props.active),
+  ).toEqual([false]);
   await m.move(w1);
   expect(labels(m.tree())).toEqual(["Run", "shell 1"]);
   m.done();
@@ -134,16 +163,39 @@ test("the dock folds down to its tab row and back; folded, its terminals stay mo
 });
 
 // What main.tsx hands the Panel (its status, PR and changes).
-const panelData = { st: null, stErr: "", branch: null, stack: null, open: () => {}, menu: { on: () => ({}), dots: () => null, file: () => [] },
-  changes: { count: null, res: null, files: [], order: [] } as never };
+const panelData = {
+  st: null,
+  stErr: "",
+  branch: null,
+  stack: null,
+  open: () => {},
+  menu: { on: () => ({}), dots: () => null, file: () => [] },
+  changes: { count: null, res: null, files: [], order: [] } as never,
+};
 
 // The right column is the panel over the dock, shown or hidden as one (⌘D).
 test("the dock sits in the right column under the panel; the column shows or hides as one", async () => {
   const m = await mount(w1);
-  const panel = <Panel client={client} host="local" ws={ws(w1)} tick={0} tab="status" setTab={() => {}} refresh={() => {}} editor={() => {}} {...panelData}
-    pr={{ others: [], switchTo: () => {}, jump: () => {}, archive: () => {} }} confirm={() => {}} />;
-  const shown = (html: string) => [html.match(/^<aside class="right" style="([^"]*)"/)?.[1]?.includes("display:flex"),
-    html.includes('class="panel"'), /class="dock" style="[^"]*display:flex/.test(html)];
+  const panel = (
+    <Panel
+      client={client}
+      host="local"
+      ws={ws(w1)}
+      tick={0}
+      tab="status"
+      setTab={() => {}}
+      refresh={() => {}}
+      editor={() => {}}
+      {...panelData}
+      pr={{ others: [], switchTo: () => {}, jump: () => {}, archive: () => {} }}
+      confirm={() => {}}
+    />
+  );
+  const shown = (html: string) => [
+    html.match(/^<aside class="right" style="([^"]*)"/)?.[1]?.includes("display:flex"),
+    html.includes('class="panel"'),
+    /class="dock" style="[^"]*display:flex/.test(html),
+  ];
   setPrefs({ sideOpen: true });
   const both = m.side(panel);
   expect(shown(both)).toEqual([true, true, true]);
@@ -156,18 +208,37 @@ test("the dock sits in the right column under the panel; the column shows or hid
 
 test("the right panel has no Scripts tab: the scripts moved to the dock", () => {
   const html = renderToStaticMarkup(
-    <Panel client={client} host="local" ws={ws(w1)} tick={0} tab="status" setTab={() => {}} refresh={() => {}} editor={() => {}} {...panelData}
-      pr={{ others: [], switchTo: () => {}, jump: () => {}, archive: () => {} }} confirm={() => {}} />,
+    <Panel
+      client={client}
+      host="local"
+      ws={ws(w1)}
+      tick={0}
+      tab="status"
+      setTab={() => {}}
+      refresh={() => {}}
+      editor={() => {}}
+      {...panelData}
+      pr={{ others: [], switchTo: () => {}, jump: () => {}, archive: () => {} }}
+      confirm={() => {}}
+    />,
   );
-  const tabs = [...html.matchAll(/<button type="button" role="tab" aria-selected="\w+" class="tab(?: on)?">([^<]+)<\/button>/g)].map((x) => x[1]);
+  const tabs = [
+    ...html.matchAll(/<button type="button" role="tab" aria-selected="\w+" class="tab(?: on)?">([^<]+)<\/button>/g),
+  ].map((x) => x[1]);
   expect(tabs).toEqual(["Changes", "PR", "Files", "Status"]);
 });
 
 // Another client started a script: only hostd's count on the workspace changes, and the list (the header's Run, the
 // running strip) is fetched again.
 test("the workspace's run scripts are re-listed when its count of running ones changes", async () => {
-  let setRunning = (_: number | undefined) => {}, list: unknown[] = [];
-  const lister = { call: async (_h: string, m: string) => (calls.push([m, null]), { run: [{ name: "dev", running: calls.length > 1 }] }) } as never;
+  let setRunning = (_: number | undefined) => {},
+    list: unknown[] = [];
+  const lister = {
+    call: async (_h: string, m: string) => (
+      calls.push([m, null]),
+      { run: [{ name: "dev", running: calls.length > 1 }] }
+    ),
+  } as never;
   function Host() {
     const [running, set] = useState<number | undefined>();
     setRunning = set;
@@ -176,7 +247,11 @@ test("the workspace's run scripts are re-listed when its count of running ones c
   }
   calls.length = 0;
   const s = await testRender(<Host />, { width: 20, height: 2 });
-  const frame = () => act(async () => { await Bun.sleep(0); await s.renderOnce(); });
+  const frame = () =>
+    act(async () => {
+      await Bun.sleep(0);
+      await s.renderOnce();
+    });
   await frame();
   expect([calls.length, list]).toEqual([1, [{ name: "dev", running: false }]]);
   await act(async () => setRunning(1));
@@ -188,14 +263,36 @@ test("the workspace's run scripts are re-listed when its count of running ones c
 // A run script is one row: its title (else its id), status, time and last output line; its command and log show once
 // the row is clicked, the log's URLs as links.
 test("a run script's row shows its title and last line, collapsed; a click expands it to the command and the linked log", () => {
-  const dev = { name: "dev", title: "Dev server", command: "bun run dev", default: true, running: false, code: 0, startedAt: 1_000, endedAt: 42_000 };
+  const dev = {
+    name: "dev",
+    title: "Dev server",
+    command: "bun run dev",
+    default: true,
+    running: false,
+    code: 0,
+    startedAt: 1_000,
+    endedAt: 42_000,
+  };
   const p = runRow(dev, 182_000);
   expect(p).toMatchObject({ name: "Dev server", dot: "ok", state: "exit 0", time: "2m ago · took 41s" });
-  expect(runRow({ ...dev, title: undefined, running: true, endedAt: undefined }, 84_000)).toMatchObject({ name: "dev", dot: "ok pulse", time: "1m 23s" });
+  expect(runRow({ ...dev, title: undefined, running: true, endedAt: undefined }, 84_000)).toMatchObject({
+    name: "dev",
+    dot: "ok pulse",
+    time: "1m 23s",
+  });
   let changed = 0;
-  const props = { id: "local/w1/dev", host: "local", changed: () => changed++, ...p, log: "booting\nready on http://localhost:3000/a.\n\n" };
+  const props = {
+    id: "local/w1/dev",
+    host: "local",
+    changed: () => changed++,
+    ...p,
+    log: "booting\nready on http://localhost:3000/a.\n\n",
+  };
   const row = () => <ScriptRow {...props} />;
-  const click = () => all(ScriptRow(props)).find((e) => e.props.className === "script-head")!.props.onClick();
+  const click = () =>
+    all(ScriptRow(props))
+      .find((e) => e.props.className === "script-head")!
+      .props.onClick();
   let html = renderToStaticMarkup(row());
   expect(html).toContain("Dev server");
   expect(html).toContain('title="ready on http://localhost:3000/a."'); // the last non-empty line
@@ -204,7 +301,7 @@ test("a run script's row shows its title and last line, collapsed; a click expan
   click();
   expect(changed).toBe(1);
   html = renderToStaticMarkup(row());
-  expect(html).toContain("<code class=\"mono\">bun run dev</code>");
+  expect(html).toContain('<code class="mono">bun run dev</code>');
   expect(html).toContain('<a href="http://localhost:3000/a" rel="noreferrer">http://localhost:3000/a</a>.');
   click(); // collapses again
   expect(renderToStaticMarkup(row())).not.toContain("<pre");

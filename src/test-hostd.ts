@@ -10,7 +10,11 @@ import { join } from "node:path";
 const homes = new Set<string>(); // kept after a home is removed: a late hostd recreates it with its socket
 
 // cond's first truthy value, polled every 20 ms; past ms, a failure naming what was awaited.
-export async function until<T>(cond: () => T | Promise<T>, ms = 10_000, what = "the condition"): Promise<NonNullable<T>> {
+export async function until<T>(
+  cond: () => T | Promise<T>,
+  ms = 10_000,
+  what = "the condition",
+): Promise<NonNullable<T>> {
   for (const end = Date.now() + ms; ; await Bun.sleep(20)) {
     const v = await cond();
     if (v) return v as NonNullable<T>;
@@ -42,7 +46,14 @@ async function ask(home: string, method: string, params: object, ms = 3000): Pro
   const answered = Promise.withResolvers<boolean>();
   const timer = setTimeout(() => answered.resolve(false), ms);
   try {
-    const s = await Bun.connect({ unix: path, socket: { data: () => answered.resolve(true), close: () => answered.resolve(false), error: () => answered.resolve(false) } });
+    const s = await Bun.connect({
+      unix: path,
+      socket: {
+        data: () => answered.resolve(true),
+        close: () => answered.resolve(false),
+        error: () => answered.resolve(false),
+      },
+    });
     s.write(`${JSON.stringify({ id: 1, method, params })}\n`);
     const ok = await answered.promise;
     s.end();
@@ -59,13 +70,15 @@ async function ask(home: string, method: string, params: object, ms = 3000): Pro
 export async function stopHostd(home: string) {
   if (!homes.has(home)) throw new Error(`stopHostd: ${home} is not a test home (testHome/ownHome)`);
   if (!(await ask(home, "host.shutdown", { force: true }))) return false;
-  for (const end = Date.now() + 3000; existsSync(join(home, "hostd.sock")) && Date.now() < end; ) await Bun.sleep(50);
+  for (const end = Date.now() + 3000; existsSync(join(home, "hostd.sock")) && Date.now() < end;) await Bun.sleep(50);
   return true;
 }
 
 // Registered homes where a hostd still answers on its socket. Report only. project.list, not host.info: that one
 // runs every tool's --version, over a second on a loaded machine.
 export async function leakedHostds(): Promise<string[]> {
-  const live = await Promise.all([...homes].map(async (home) => ((await ask(home, "project.list", {}, 1000)) ? [home] : [])));
+  const live = await Promise.all(
+    [...homes].map(async (home) => ((await ask(home, "project.list", {}, 1000)) ? [home] : [])),
+  );
   return live.flat();
 }

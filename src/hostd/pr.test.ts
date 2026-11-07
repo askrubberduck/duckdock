@@ -1,5 +1,15 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import type { Project, PullRequest, Result, Session, SessionEvent, Workspace, WorkspaceStatus } from "../protocol.ts";
 import { checksOf, listPrs } from "./gh.ts";
@@ -8,7 +18,12 @@ import { git } from "./git.ts";
 import { limits } from "./server.ts";
 import { cleanup, client, repo as baseRepo, start, temp as baseTemp, until } from "./hostd-harness.ts";
 
-const env = { PATH: process.env.PATH, FAKE_GH_PRS: process.env.FAKE_GH_PRS, FAKE_GH_LOG: process.env.FAKE_GH_LOG, FAKE_GH_AUTH: process.env.FAKE_GH_AUTH };
+const env = {
+  PATH: process.env.PATH,
+  FAKE_GH_PRS: process.env.FAKE_GH_PRS,
+  FAKE_GH_LOG: process.env.FAKE_GH_LOG,
+  FAKE_GH_AUTH: process.env.FAKE_GH_AUTH,
+};
 afterEach(async () => {
   await cleanup();
   for (const [k, v] of Object.entries(env)) v === undefined ? delete process.env[k] : (process.env[k] = v);
@@ -26,29 +41,59 @@ async function repo() {
 // `gh` on PATH runs fixtures/fake-gh.ts with data; returns its argv log.
 async function fakeGh(data: object) {
   const bin = await temp();
-  writeFileSync(join(bin, "gh"), `#!/bin/sh\nexec "${process.execPath}" "${join(import.meta.dir, "fixtures/fake-gh.ts")}" "$@"\n`);
+  writeFileSync(
+    join(bin, "gh"),
+    `#!/bin/sh\nexec "${process.execPath}" "${join(import.meta.dir, "fixtures/fake-gh.ts")}" "$@"\n`,
+  );
   chmodSync(join(bin, "gh"), 0o755);
   process.env.PATH = `${bin}:${env.PATH}`;
   process.env.FAKE_GH_PRS = join(bin, "prs.json");
   process.env.FAKE_GH_LOG = join(bin, "log");
   writeFileSync(process.env.FAKE_GH_PRS, JSON.stringify(data));
   writeFileSync(process.env.FAKE_GH_LOG, "");
-  return () => readFileSync(join(bin, "log"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as string[]);
+  return () =>
+    readFileSync(join(bin, "log"), "utf8")
+      .split("\n")
+      .filter(Boolean)
+      .map((l) => JSON.parse(l) as string[]);
 }
 
 // gh's --json shape of an open PR.
 const ghPr = (number: number, head: string, base: string, o: object = {}) => ({
-  number, title: `pr ${number}`, url: `https://github.com/o/r/pull/${number}`, author: { login: "me" }, headRefName: head, baseRefName: base,
-  isDraft: false, isCrossRepository: false, reviewDecision: "", statusCheckRollup: [], mergeStateStatus: "CLEAN", updatedAt: "2026-10-01T00:00:00Z", ...o,
+  number,
+  title: `pr ${number}`,
+  url: `https://github.com/o/r/pull/${number}`,
+  author: { login: "me" },
+  headRefName: head,
+  baseRefName: base,
+  isDraft: false,
+  isCrossRepository: false,
+  reviewDecision: "",
+  statusCheckRollup: [],
+  mergeStateStatus: "CLEAN",
+  updatedAt: "2026-10-01T00:00:00Z",
+  ...o,
 });
 
 const hostd = async () => client((await start(await temp())).path);
 type Hostd = Awaited<ReturnType<typeof hostd>>;
 
 test("checks rollup folds to fail, pending or pass; none is null", () => {
-  expect(checksOf([{ status: "COMPLETED", conclusion: "SUCCESS" }, { status: "COMPLETED", conclusion: "FAILURE" }, { status: "IN_PROGRESS" }])).toBe("fail");
+  expect(
+    checksOf([
+      { status: "COMPLETED", conclusion: "SUCCESS" },
+      { status: "COMPLETED", conclusion: "FAILURE" },
+      { status: "IN_PROGRESS" },
+    ]),
+  ).toBe("fail");
   expect(checksOf([{ status: "COMPLETED", conclusion: "SUCCESS" }, { state: "PENDING" }])).toBe("pending");
-  expect(checksOf([{ status: "COMPLETED", conclusion: "SUCCESS" }, { state: "SUCCESS" }, { status: "COMPLETED", conclusion: "SKIPPED" }])).toBe("pass");
+  expect(
+    checksOf([
+      { status: "COMPLETED", conclusion: "SUCCESS" },
+      { state: "SUCCESS" },
+      { status: "COMPLETED", conclusion: "SKIPPED" },
+    ]),
+  ).toBe("pass");
   expect(checksOf([])).toBeNull();
 });
 
@@ -57,17 +102,38 @@ test("gh output not of its shape fails naming the field; absent optional fields 
   await fakeGh({ open: [ghPr(1, "a", "main", { headRefName: 5 })] });
   await expect(listPrs(d, {})).rejects.toThrow("gh pr list[0].headRefName must be a string");
   await fakeGh({ open: [{ number: 2, headRefName: "b", baseRefName: "main" }] });
-  expect(await listPrs(d, {})).toMatchObject([{ number: 2, title: "", author: "", review: null, checks: null, mergeable: "unknown" }]);
+  expect(await listPrs(d, {})).toMatchObject([
+    { number: 2, title: "", author: "", review: null, checks: null, mergeable: "unknown" },
+  ]);
 });
 
 test("pr.list: maps gh's fields, caches 60 s per project (the UIs poll each 60 s), refresh refetches", async () => {
   const src = await repo();
   const log = await fakeGh({
     open: [
-      ghPr(7, "feat-a", "main", { reviewDecision: "APPROVED", statusCheckRollup: [{ status: "COMPLETED", conclusion: "FAILURE" }] }),
-      ghPr(8, "feat-b", "feat-a", { isDraft: true, mergeStateStatus: "DIRTY", statusCheckRollup: [{ state: "PENDING" }] }),
+      ghPr(7, "feat-a", "main", {
+        reviewDecision: "APPROVED",
+        statusCheckRollup: [{ status: "COMPLETED", conclusion: "FAILURE" }],
+      }),
+      ghPr(8, "feat-b", "feat-a", {
+        isDraft: true,
+        mergeStateStatus: "DIRTY",
+        statusCheckRollup: [{ state: "PENDING" }],
+      }),
     ],
-    merged: [{ number: 5, title: "old", url: "u", author: { login: "x" }, headRefName: "old", baseRefName: "main", isCrossRepository: false, updatedAt: "t", mergedAt: "2026-09-01T00:00:00Z" }],
+    merged: [
+      {
+        number: 5,
+        title: "old",
+        url: "u",
+        author: { login: "x" },
+        headRefName: "old",
+        baseRefName: "main",
+        isCrossRepository: false,
+        updatedAt: "t",
+        mergedAt: "2026-09-01T00:00:00Z",
+      },
+    ],
   });
   const { call } = await hostd();
   const p = await call<Project>("project.add", { path: src });
@@ -78,14 +144,20 @@ test("pr.list: maps gh's fields, caches 60 s per project (the UIs poll each 60 s
     [8, "open", "pending", null, true, "conflict"],
     [5, "merged", null, null, false, "unknown"],
   ]);
-  expect(r.prs[0]).toMatchObject({ author: "me", head: "feat-a", base: "main", crossRepo: false } satisfies Partial<PullRequest>);
+  expect(r.prs[0]).toMatchObject({
+    author: "me",
+    head: "feat-a",
+    base: "main",
+    crossRepo: false,
+  } satisfies Partial<PullRequest>);
   expect(r.prs[2]!.mergedAt).toBe("2026-09-01T00:00:00Z");
   expect(log().length).toBe(2);
   const [a, b] = await Promise.all([call("pr.list", { project: p.id }), call("pr.list", { project: p.id })]);
   expect(a).toEqual(r);
   expect(b).toEqual(r);
   expect(log().length).toBe(2);
-  const now = Date.now(), clock = spyOn(Date, "now").mockReturnValue(now + 45_000);
+  const now = Date.now(),
+    clock = spyOn(Date, "now").mockReturnValue(now + 45_000);
   try {
     await call("pr.list", { project: p.id });
     expect(log().length).toBe(2);
@@ -105,10 +177,16 @@ test("pr.list: gh missing or logged out is an error result, never a throw", asyn
   const { call } = await hostd();
   const p = await call<Project>("project.add", { path: src });
   process.env.PATH = "/usr/bin:/bin";
-  expect(await call("pr.list", { project: p.id })).toMatchObject({ prs: [], error: "gh not found on this host; install GitHub CLI" });
+  expect(await call("pr.list", { project: p.id })).toMatchObject({
+    prs: [],
+    error: "gh not found on this host; install GitHub CLI",
+  });
   await fakeGh({});
   process.env.FAKE_GH_AUTH = "none";
-  expect(await call("pr.list", { project: p.id, refresh: true })).toMatchObject({ prs: [], error: "gh is not logged in; run `gh auth login` on this host" });
+  expect(await call("pr.list", { project: p.id, refresh: true })).toMatchObject({
+    prs: [],
+    error: "gh is not logged in; run `gh auth login` on this host",
+  });
   await expect(call("pr.list", { project: "nope" })).rejects.toThrow(/no project/);
 });
 
@@ -133,7 +211,16 @@ async function withOrigin() {
   await commit(seed, "r.txt");
   await git(seed, ["checkout", "-qb", "fork", "main"]);
   await commit(seed, "f.txt");
-  await git(seed, ["push", "-q", "origin", "feat-a", "feat-b", "feat-r", "feat-b:refs/pull/7/head", "fork:refs/pull/8/head"]);
+  await git(seed, [
+    "push",
+    "-q",
+    "origin",
+    "feat-a",
+    "feat-b",
+    "feat-r",
+    "feat-b:refs/pull/7/head",
+    "fork:refs/pull/8/head",
+  ]);
   const src = join(await temp(), "src");
   await git(origin, ["clone", "-q", origin, src]);
   return { origin, src, seed };
@@ -143,7 +230,13 @@ async function revert(call: Hostd["call"], id: string, path: string, base?: stri
   const at = (await call<Result<"workspace.diff">>("workspace.diff", { id, ...(base && { base }) })).at!;
   return call("workspace.revert", { id, path, at, ...(base && { base }), ...(from && { from }) });
 }
-const view = (head: string, base: string, o: object = {}) => ({ headRefName: head, baseRefName: base, isCrossRepository: false, state: "OPEN", ...o });
+const view = (head: string, base: string, o: object = {}) => ({
+  headRefName: head,
+  baseRefName: base,
+  isCrossRepository: false,
+  state: "OPEN",
+  ...o,
+});
 const PR_VIEWS = {
   view: {
     7: view("feat-b", "feat-a"),
@@ -174,14 +267,23 @@ test("workspace.create {pr}: same-repo head tracks origin, fork as pr/<n>, occup
   expect(readFileSync(join(w8.dir, "f.txt"), "utf8")).toBe("f.txt\n");
   expect(await git(w8.dir, ["rev-parse", "--abbrev-ref", "@{u}"]).catch(() => "none")).toBe("none");
 
-  await expect(call("workspace.create", { project: p.id, mode: "worktree", pr: 11 })).rejects.toThrow(`branch main is checked out in ${src}`);
-  await expect(call("workspace.create", { project: p.id, mode: "worktree", pr: 10 })).rejects.toThrow("PR #10 is merged");
+  await expect(call("workspace.create", { project: p.id, mode: "worktree", pr: 11 })).rejects.toThrow(
+    `branch main is checked out in ${src}`,
+  );
+  await expect(call("workspace.create", { project: p.id, mode: "worktree", pr: 10 })).rejects.toThrow(
+    "PR #10 is merged",
+  );
   const views = () => log().filter((a) => a[1] === "view").length;
   const before = views();
-  for (const pr of [-1, 0, 1.5, "7"]) await expect(call("workspace.create", { project: p.id, mode: "worktree", pr })).rejects.toThrow(/positive integer/);
+  for (const pr of [-1, 0, 1.5, "7"])
+    await expect(call("workspace.create", { project: p.id, mode: "worktree", pr })).rejects.toThrow(/positive integer/);
   expect(views()).toBe(before);
-  await expect(call("workspace.create", { project: p.id, mode: "worktree", pr: 9 })).rejects.toThrow('invalid branch name "-x"');
-  await expect(call("workspace.create", { project: p.id, mode: "worktree", pr: 7, branch: "x" })).rejects.toThrow(/no branch/);
+  await expect(call("workspace.create", { project: p.id, mode: "worktree", pr: 9 })).rejects.toThrow(
+    'invalid branch name "-x"',
+  );
+  await expect(call("workspace.create", { project: p.id, mode: "worktree", pr: 7, branch: "x" })).rejects.toThrow(
+    /no branch/,
+  );
 
   // A branch only on origin tracks it (before: a new branch off HEAD, no upstream).
   const wr = await call<Workspace>("workspace.create", { project: p.id, mode: "worktree", branch: "feat-r" });
@@ -189,7 +291,12 @@ test("workspace.create {pr}: same-repo head tracks origin, fork as pr/<n>, occup
   expect(readFileSync(join(wr.dir, "r.txt"), "utf8")).toBe("r.txt\n");
 
   for (const w of [w7, w8, wr]) await call("workspace.remove", { id: w.id });
-  expect((await git(src, ["branch", "--format=%(refname:short)"])).split("\n").filter(Boolean).sort()).toEqual(["feat-b", "feat-r", "main", "pr/8"]);
+  expect((await git(src, ["branch", "--format=%(refname:short)"])).split("\n").filter(Boolean).sort()).toEqual([
+    "feat-b",
+    "feat-r",
+    "main",
+    "pr/8",
+  ]);
 });
 
 test("project.branches: local and origin's; fetch picks up new ones; a failed fetch still lists", async () => {
@@ -211,14 +318,17 @@ test("project.branches: local and origin's; fetch picks up new ones; a failed fe
   expect(bad.remote).toContain("late");
 });
 
-const statusOf = async (call: Hostd["call"], id: string) => (await call<Session[]>("session.list")).find((s) => s.id === id)?.status;
+const statusOf = async (call: Hostd["call"], id: string) =>
+  (await call<Session[]>("session.list")).find((s) => s.id === id)?.status;
 
 // A trusted project whose setup/teardown append to marks, with a run script; scripts run in plain sh.
 async function scripted(call: Hostd["call"], src: string) {
   const marks = join(await temp(), "marks");
   mkdirSync(join(src, ".duckdock"));
-  writeFileSync(join(src, ".duckdock/settings.toml"),
-    `[scripts]\nsetup = "echo setup >> ${marks}"\nteardown = "echo teardown >> ${marks}"\nrun.hi = { command = "echo hi", default = true }\n`);
+  writeFileSync(
+    join(src, ".duckdock/settings.toml"),
+    `[scripts]\nsetup = "echo setup >> ${marks}"\nteardown = "echo teardown >> ${marks}"\nrun.hi = { command = "echo hi", default = true }\n`,
+  );
   await call("settings.setHost", { patch: { shell: "/bin/sh" } });
   const p = await call<Project>("project.add", { path: src });
   await call("project.setTrust", { project: p.id, mode: "trusted" });
@@ -233,7 +343,12 @@ test("archive keeps branch, chats and uncommitted work; restore brings them back
   const { p, marks } = await scripted(call, src);
   const w = await call<Workspace>("workspace.create", { project: p.id, mode: "worktree" });
   await until(() => marks() === "setup\n", 5000, "setup ran");
-  const s = await call<Session>("session.create", { workspace: w.id, agent: "claude", permission: "bypass", prompt: "one" });
+  const s = await call<Session>("session.create", {
+    workspace: w.id,
+    agent: "claude",
+    permission: "bypass",
+    prompt: "one",
+  });
   await until(async () => (await statusOf(call, s.id)) === "idle", 5000, "turn done");
   writeFileSync(join(w.dir, "keep.txt"), "edited\n");
   rmSync(join(w.dir, "gone.txt"));
@@ -248,8 +363,12 @@ test("archive keeps branch, chats and uncommitted work; restore brings them back
   expect(existsSync(w.dir)).toBe(false);
   expect(await git(src, ["rev-parse", "--verify", "-q", `refs/heads/${w.branch}`])).toBeTruthy();
   expect(marks()).toBe("setup\nteardown\n");
-  expect((await call<Session[]>("session.list")).map((x) => [x.id, x.workspace.archivedAt])).toEqual([[s.id, a.archivedAt]]);
-  expect((await call<SessionEvent[]>("session.events", { session: s.id, since: 0 })).some((e) => e.type === "turn_end")).toBe(true);
+  expect((await call<Session[]>("session.list")).map((x) => [x.id, x.workspace.archivedAt])).toEqual([
+    [s.id, a.archivedAt],
+  ]);
+  expect(
+    (await call<SessionEvent[]>("session.events", { session: s.id, since: 0 })).some((e) => e.type === "turn_end"),
+  ).toBe(true);
   await expect(call("session.send", { session: s.id, text: "x" })).rejects.toThrow(/archived; restore it first/);
   await expect(call("session.create", { workspace: w.id, agent: "claude" })).rejects.toThrow(/archived/);
   await expect(call("script.run", { workspace: w.id })).rejects.toThrow(/archived/);
@@ -265,7 +384,12 @@ test("archive keeps branch, chats and uncommitted work; restore brings them back
   await until(() => marks() === "setup\nteardown\nsetup\n", 5000, "setup ran again");
   expect(await call("script.run", { workspace: w.id })).toMatchObject({ name: "hi", running: true });
   await call("session.send", { session: s.id, text: "two" });
-  await until(async () => (await statusOf(call, s.id)) === "idle" && readFileSync(join(w.dir, "fake.txt"), "utf8") === "one\ntwo\n", 5000, "chat resumed");
+  await until(
+    async () =>
+      (await statusOf(call, s.id)) === "idle" && readFileSync(join(w.dir, "fake.txt"), "utf8") === "one\ntwo\n",
+    5000,
+    "chat resumed",
+  );
 });
 
 test("restore finishes a restore that died half way: worktree added, or saved work already put back", async () => {
@@ -293,9 +417,16 @@ test("archive: busy refused unless force; restore of a deleted branch; folder re
   const { call, notes } = await hostd();
   const p = await call<Project>("project.add", { path: src });
   const w = await call<Workspace>("workspace.create", { project: p.id, mode: "worktree" });
-  const s = await call<Session>("session.create", { workspace: w.id, agent: "claude", permission: "ask", prompt: "wait" });
+  const s = await call<Session>("session.create", {
+    workspace: w.id,
+    agent: "claude",
+    permission: "ask",
+    prompt: "wait",
+  });
   await until(async () => (await statusOf(call, s.id)) === "needs-approval", 5000, "approval asked");
-  await expect(call("workspace.archive", { id: w.id })).rejects.toThrow("workspace busy: 1 chat(s) working; pass force to archive anyway");
+  await expect(call("workspace.archive", { id: w.id })).rejects.toThrow(
+    "workspace busy: 1 chat(s) working; pass force to archive anyway",
+  );
   await call("workspace.archive", { id: w.id, force: true });
   expect(await statusOf(call, s.id)).toBe("idle");
   await git(src, ["branch", "-D", w.branch!]);
@@ -306,7 +437,9 @@ test("archive: busy refused unless force; restore of a deleted branch; folder re
   await expect(call("workspace.restore", { id: f.id })).rejects.toThrow(/folder workspace/);
 
   const w2 = await call<Workspace>("workspace.create", { project: p.id, mode: "worktree" });
-  expect(await Promise.all([call("workspace.archive", { id: w2.id }), call("workspace.remove", { id: w2.id })])).toMatchObject([{ id: w2.id }, {}]);
+  expect(
+    await Promise.all([call("workspace.archive", { id: w2.id }), call("workspace.remove", { id: w2.id })]),
+  ).toMatchObject([{ id: w2.id }, {}]);
   expect((await call<Workspace[]>("workspace.list")).map((x) => x.id).sort()).toEqual([w.id, f.id].sort());
   expect(existsSync(w2.dir)).toBe(false);
   await Bun.sleep(20);
@@ -321,7 +454,12 @@ test("workspace.switch: checks out a PR's head in place; chats are told; refusal
   const { call } = await hostd();
   const p = await call<Project>("project.add", { path: src });
   const w = await call<Workspace>("workspace.create", { project: p.id, mode: "worktree", branch: "dd-a" });
-  const s = await call<Session>("session.create", { workspace: w.id, agent: "claude", permission: "bypass", prompt: "one" });
+  const s = await call<Session>("session.create", {
+    workspace: w.id,
+    agent: "claude",
+    permission: "bypass",
+    prompt: "one",
+  });
   await until(async () => (await statusOf(call, s.id)) === "idle", 5000, "turn done");
   await git(w.dir, ["add", "-A"]);
   await git(w.dir, [...ident, "commit", "-qm", "A's work"]);
@@ -337,57 +475,106 @@ test("workspace.switch: checks out a PR's head in place; chats are told; refusal
 
   await call("session.send", { session: s.id, text: "two" });
   await until(async () => (await statusOf(call, s.id)) === "idle", 5000, "second turn");
-  const told = (await call<SessionEvent[]>("session.events", { session: s.id, since: evs.length })).filter((e) => e.type === "assistant_text" || e.type === "user");
-  expect(told.map((e) => (e as { text: string }).text)).toEqual(["two", "echo: [duckdock: the workspace was switched from branch dd-a to feat-b; files changed]\n\ntwo"]);
+  const told = (await call<SessionEvent[]>("session.events", { session: s.id, since: evs.length })).filter(
+    (e) => e.type === "assistant_text" || e.type === "user",
+  );
+  expect(told.map((e) => (e as { text: string }).text)).toEqual([
+    "two",
+    "echo: [duckdock: the workspace was switched from branch dd-a to feat-b; files changed]\n\ntwo",
+  ]);
   await git(w.dir, ["checkout", "-q", "--", "."]);
   await call("session.send", { session: s.id, text: "three" });
   await until(async () => (await statusOf(call, s.id)) === "idle", 5000, "third turn");
-  expect((await call<SessionEvent[]>("session.events", { session: s.id, since: 0 })).findLast((e) => e.type === "assistant_text")).toMatchObject({ text: "echo: three" });
+  expect(
+    (await call<SessionEvent[]>("session.events", { session: s.id, since: 0 })).findLast(
+      (e) => e.type === "assistant_text",
+    ),
+  ).toMatchObject({ text: "echo: three" });
 
   // Dirty: refused untouched; force saves a checkpoint and switches.
   const other = await call<Workspace>("workspace.create", { project: p.id, mode: "worktree", branch: "dd-c" });
-  expect(await call("workspace.switch", { id: other.id, branch: "feat-b" })).toMatchObject({ id: w.id, existing: true });
+  expect(await call("workspace.switch", { id: other.id, branch: "feat-b" })).toMatchObject({
+    id: w.id,
+    existing: true,
+  });
   writeFileSync(join(other.dir, "README.md"), "changed\n");
-  await expect(call("workspace.switch", { id: other.id, branch: "feat-r" })).rejects.toThrow("uncommitted changes; commit or archive first");
+  await expect(call("workspace.switch", { id: other.id, branch: "feat-r" })).rejects.toThrow(
+    "uncommitted changes; commit or archive first",
+  );
   expect((await git(other.dir, ["symbolic-ref", "--short", "HEAD"])).trim()).toBe("dd-c");
   expect(readFileSync(join(other.dir, "README.md"), "utf8")).toBe("changed\n");
   await call("workspace.switch", { id: other.id, branch: "feat-r", force: true });
   expect((await git(other.dir, ["symbolic-ref", "--short", "HEAD"])).trim()).toBe("feat-r");
   expect((await git(other.dir, ["rev-parse", "--abbrev-ref", "@{u}"])).trim()).toBe("origin/feat-r");
-  expect(await git(src, ["for-each-ref", "--format=%(refname)", `refs/duckdock-checkpoints/switch-${other.id}-*`])).toMatch(/switch-/);
+  expect(
+    await git(src, ["for-each-ref", "--format=%(refname)", `refs/duckdock-checkpoints/switch-${other.id}-*`]),
+  ).toMatch(/switch-/);
 
   // A rebase under way: refused even with force. A working chat: refused.
   const gitDir = (await git(other.dir, ["rev-parse", "--absolute-git-dir"])).trim();
   mkdirSync(join(gitDir, "rebase-merge"));
-  await expect(call("workspace.switch", { id: other.id, branch: "feat-a", force: true })).rejects.toThrow(/rebase is under way/);
+  await expect(call("workspace.switch", { id: other.id, branch: "feat-a", force: true })).rejects.toThrow(
+    /rebase is under way/,
+  );
   rmSync(join(gitDir, "rebase-merge"), { recursive: true });
-  const asking = await call<Session>("session.create", { workspace: other.id, agent: "claude", permission: "ask", prompt: "wait" });
+  const asking = await call<Session>("session.create", {
+    workspace: other.id,
+    agent: "claude",
+    permission: "ask",
+    prompt: "wait",
+  });
   await until(async () => (await statusOf(call, asking.id)) === "needs-approval", 5000, "approval asked");
-  await expect(call("workspace.switch", { id: other.id, branch: "feat-a" })).rejects.toThrow("workspace busy: 1 chat(s) working");
+  await expect(call("workspace.switch", { id: other.id, branch: "feat-a" })).rejects.toThrow(
+    "workspace busy: 1 chat(s) working",
+  );
   await expect(call("workspace.switch", { id: other.id })).rejects.toThrow("pass branch or pr");
 
   // A slash command goes alone; the switch note waits for the next plain message.
   await call("workspace.switch", { id: w.id, branch: "dd-a", force: true });
   const before = (await call<SessionEvent[]>("session.events", { session: s.id, since: 0 })).length;
   await call("session.send", { session: s.id, text: "/review x" });
-  const echoes = async () => (await call<SessionEvent[]>("session.events", { session: s.id, since: before })).flatMap((e) => (e.type === "assistant_text" ? [e.text] : []));
+  const echoes = async () =>
+    (await call<SessionEvent[]>("session.events", { session: s.id, since: before })).flatMap((e) =>
+      e.type === "assistant_text" ? [e.text] : [],
+    );
   await until(async () => (await echoes()).length === 1 && (await statusOf(call, s.id)) === "idle", 5000, "command");
   await call("session.send", { session: s.id, text: "next" });
   await until(async () => (await echoes()).length === 2 && (await statusOf(call, s.id)) === "idle", 5000, "note");
-  expect(await echoes()).toEqual(["echo: /review x", "echo: [duckdock: the workspace was switched from branch feat-b to dd-a; files changed]\n\nnext"]);
+  expect(await echoes()).toEqual([
+    "echo: /review x",
+    "echo: [duckdock: the workspace was switched from branch feat-b to dd-a; files changed]\n\nnext",
+  ]);
 
   // Neither the branch a workspace left nor the one it took is deleted with it.
   for (const x of [w, other]) await call("workspace.remove", { id: x.id, force: true }); // other's chat awaits approval
   const branches = (await git(src, ["branch", "--format=%(refname:short)"])).split("\n").filter(Boolean);
   expect(branches).toEqual(expect.arrayContaining(["dd-a", "feat-b", "dd-c", "feat-r"]));
   // Only uncommitted work the removal saved is left (the chats' fake.txt).
-  expect((await git(src, ["for-each-ref", "--format=%(refname)", "refs/duckdock-checkpoints/"])).split("\n").filter(Boolean).every((r) => /\/removed-/.test(r))).toBe(true);
+  expect(
+    (await git(src, ["for-each-ref", "--format=%(refname)", "refs/duckdock-checkpoints/"]))
+      .split("\n")
+      .filter(Boolean)
+      .every((r) => /\/removed-/.test(r)),
+  ).toBe(true);
 }, 30_000); // ~5 s alone, many git calls: past 15 s under the parallel run
 
 test("autoArchiveOnMerge: a clean, idle workspace on a merged PR's branch is archived; dirty ones get a notice; merged before it was created: kept; off: nothing", async () => {
   const { src } = await withOrigin();
-  const merged = (number: number, head: string, mergedAt = "t") => ({ number, title: "t", url: "u", author: { login: "x" }, headRefName: head, baseRefName: "main", isCrossRepository: false, updatedAt: "t", mergedAt });
-  await fakeGh({ open: [], merged: [merged(7, "feat-b"), merged(9, "feat-r"), merged(3, "feat-old", "2020-01-01T00:00:00Z")] });
+  const merged = (number: number, head: string, mergedAt = "t") => ({
+    number,
+    title: "t",
+    url: "u",
+    author: { login: "x" },
+    headRefName: head,
+    baseRefName: "main",
+    isCrossRepository: false,
+    updatedAt: "t",
+    mergedAt,
+  });
+  await fakeGh({
+    open: [],
+    merged: [merged(7, "feat-b"), merged(9, "feat-r"), merged(3, "feat-old", "2020-01-01T00:00:00Z")],
+  });
   const { call, notes } = await hostd();
   const p = await call<Project>("project.add", { path: src });
   const clean = await call<Workspace>("workspace.create", { project: p.id, mode: "worktree", branch: "feat-b" });
@@ -409,8 +596,12 @@ test("autoArchiveOnMerge: a clean, idle workspace on a merged PR's branch is arc
   expect(await archived()).toEqual([clean.id]);
   expect(await git(src, ["rev-parse", "--verify", "-q", "refs/heads/feat-b"])).toBeTruthy();
   await until(() => notes.some((n) => n.method === "notice"), 5000, "notice");
-  expect(notes.filter((n) => n.method === "notice").map((n) => n.params)).toEqual([{ workspace: messy.id, text: "PR #9 merged; not archived: uncommitted changes" }]);
-  await expect(call("settings.setLocal", { project: p.id, patch: { autoArchiveOnMerge: "yes" } })).rejects.toThrow(/true or false/);
+  expect(notes.filter((n) => n.method === "notice").map((n) => n.params)).toEqual([
+    { workspace: messy.id, text: "PR #9 merged; not archived: uncommitted changes" },
+  ]);
+  await expect(call("settings.setLocal", { project: p.id, patch: { autoArchiveOnMerge: "yes" } })).rejects.toThrow(
+    /true or false/,
+  );
 });
 
 test("autoArchiveOnMerge with no client listing PRs: hostd polls; a gh failure is logged once", async () => {
@@ -421,7 +612,22 @@ test("autoArchiveOnMerge with no client listing PRs: hostd polls; a gh failure i
   console.warn = (s: string) => void warns.push(s);
   try {
     const { src } = await withOrigin();
-    const log = await fakeGh({ open: [], merged: [{ number: 7, title: "t", url: "u", author: { login: "x" }, headRefName: "feat-b", baseRefName: "main", isCrossRepository: false, updatedAt: "t", mergedAt: "t" }] });
+    const log = await fakeGh({
+      open: [],
+      merged: [
+        {
+          number: 7,
+          title: "t",
+          url: "u",
+          author: { login: "x" },
+          headRefName: "feat-b",
+          baseRefName: "main",
+          isCrossRepository: false,
+          updatedAt: "t",
+          mergedAt: "t",
+        },
+      ],
+    });
     process.env.FAKE_GH_AUTH = "none";
     const { call } = await hostd();
     const p = await call<Project>("project.add", { path: src });
@@ -430,9 +636,15 @@ test("autoArchiveOnMerge with no client listing PRs: hostd polls; a gh failure i
     expect(log()).toEqual([]); // off: gh never runs
     await call("settings.setLocal", { project: p.id, patch: { autoArchiveOnMerge: true } });
     await until(() => log().length >= 6, 5000, "three failing polls");
-    expect(warns.filter((s) => s.includes("PR poll"))).toEqual([`duckdock hostd: PR poll of ${p.name}: gh is not logged in; run \`gh auth login\` on this host`]);
+    expect(warns.filter((s) => s.includes("PR poll"))).toEqual([
+      `duckdock hostd: PR poll of ${p.name}: gh is not logged in; run \`gh auth login\` on this host`,
+    ]);
     delete process.env.FAKE_GH_AUTH;
-    await until(async () => (await call<Workspace[]>("workspace.list")).find((x) => x.id === w.id)?.archivedAt, 5000, "archived");
+    await until(
+      async () => (await call<Workspace[]>("workspace.list")).find((x) => x.id === w.id)?.archivedAt,
+      5000,
+      "archived",
+    );
   } finally {
     console.warn = warn;
     Object.assign(limits, saved);
@@ -447,12 +659,40 @@ test("pr.view: body and checks (runs and statuses: state, times, link), cached a
       8: {
         body: "Fixes **it**.",
         statusCheckRollup: [
-          { __typename: "CheckRun", name: "test", status: "COMPLETED", conclusion: "SUCCESS", startedAt: "2026-10-01T00:00:00Z", completedAt: "2026-10-01T00:02:00Z", detailsUrl: "https://ci/1" },
-          { __typename: "CheckRun", name: "lint", status: "IN_PROGRESS", conclusion: "", startedAt: "2026-10-01T00:00:00Z", completedAt: "0001-01-01T00:00:00Z" },
-          { __typename: "CheckRun", name: "e2e", status: "COMPLETED", conclusion: "FAILURE", startedAt: "2026-10-01T00:00:00Z", completedAt: "2026-10-01T00:00:06Z" },
+          {
+            __typename: "CheckRun",
+            name: "test",
+            status: "COMPLETED",
+            conclusion: "SUCCESS",
+            startedAt: "2026-10-01T00:00:00Z",
+            completedAt: "2026-10-01T00:02:00Z",
+            detailsUrl: "https://ci/1",
+          },
+          {
+            __typename: "CheckRun",
+            name: "lint",
+            status: "IN_PROGRESS",
+            conclusion: "",
+            startedAt: "2026-10-01T00:00:00Z",
+            completedAt: "0001-01-01T00:00:00Z",
+          },
+          {
+            __typename: "CheckRun",
+            name: "e2e",
+            status: "COMPLETED",
+            conclusion: "FAILURE",
+            startedAt: "2026-10-01T00:00:00Z",
+            completedAt: "2026-10-01T00:00:06Z",
+          },
           { __typename: "CheckRun", name: "deploy", status: "COMPLETED", conclusion: "SKIPPED" },
           { __typename: "StatusContext", context: "ci/legacy", state: "PENDING", targetUrl: "https://ci/2" },
-          { __typename: "CheckRun", name: "odd", status: "COMPLETED", conclusion: "SUCCESS", detailsUrl: "javascript:alert(1)" },
+          {
+            __typename: "CheckRun",
+            name: "odd",
+            status: "COMPLETED",
+            conclusion: "SUCCESS",
+            detailsUrl: "javascript:alert(1)",
+          },
         ],
       },
     },
@@ -463,7 +703,13 @@ test("pr.view: body and checks (runs and statuses: state, times, link), cached a
   expect(v.error).toBeUndefined();
   expect(v.body).toBe("Fixes **it**.");
   expect(v.checks).toEqual([
-    { name: "test", state: "pass", startedAt: "2026-10-01T00:00:00Z", completedAt: "2026-10-01T00:02:00Z", url: "https://ci/1" },
+    {
+      name: "test",
+      state: "pass",
+      startedAt: "2026-10-01T00:00:00Z",
+      completedAt: "2026-10-01T00:02:00Z",
+      url: "https://ci/1",
+    },
     { name: "lint", state: "pending", startedAt: "2026-10-01T00:00:00Z" },
     { name: "e2e", state: "fail", startedAt: "2026-10-01T00:00:00Z", completedAt: "2026-10-01T00:00:06Z" },
     { name: "deploy", state: "skipped" },
@@ -487,7 +733,11 @@ test("pr.view: body and checks (runs and statuses: state, times, link), cached a
   await call("pr.list", { project: p.id });
   expect(log().length).toBe(n + 4 + 1 + 2); // merge, then a fresh listing
 
-  expect(await call("pr.view", { project: p.id, number: 99 })).toMatchObject({ body: "", checks: [], error: "no pull requests found for 99" });
+  expect(await call("pr.view", { project: p.id, number: 99 })).toMatchObject({
+    body: "",
+    checks: [],
+    error: "no pull requests found for 99",
+  });
   await expect(call("pr.ready", { project: p.id, number: 99 })).rejects.toThrow("no pull requests found for 99");
   await expect(call("pr.merge", { project: p.id, number: 99 })).rejects.toThrow("no pull requests found for 99");
   await expect(call("pr.view", { project: p.id, number: -1 })).rejects.toThrow("number must be a positive integer");
@@ -495,15 +745,22 @@ test("pr.view: body and checks (runs and statuses: state, times, link), cached a
 
 test("pr.checkLog: the last 8 lines of gh run view --log-failed, by the check's job or run url; other urls refused", async () => {
   const src = await repo();
-  const log = await fakeGh({ log: Array.from({ length: 12 }, (_, i) => `test\tRun tests\tline ${i + 1}`).join("\n") + "\n\n" });
+  const log = await fakeGh({
+    log: Array.from({ length: 12 }, (_, i) => `test\tRun tests\tline ${i + 1}`).join("\n") + "\n\n",
+  });
   const { call } = await hostd();
   const p = await call<Project>("project.add", { path: src });
-  const r = await call<Result<"pr.checkLog">>("pr.checkLog", { project: p.id, url: "https://github.com/o/r/actions/runs/11/job/22" });
+  const r = await call<Result<"pr.checkLog">>("pr.checkLog", {
+    project: p.id,
+    url: "https://github.com/o/r/actions/runs/11/job/22",
+  });
   expect(r.tail.split("\n")).toEqual(Array.from({ length: 8 }, (_, i) => `test\tRun tests\tline ${i + 5}`));
   expect(log().at(-1)).toEqual(["run", "view", "--job", "22", "-R", "o/r", "--log-failed"]);
   await call("pr.checkLog", { project: p.id, url: "https://github.com/o/r/actions/runs/11" });
   expect(log().at(-1)).toEqual(["run", "view", "11", "-R", "o/r", "--log-failed"]);
-  await expect(call("pr.checkLog", { project: p.id, url: "https://ci/1" })).rejects.toThrow("not a GitHub Actions check");
+  await expect(call("pr.checkLog", { project: p.id, url: "https://ci/1" })).rejects.toThrow(
+    "not a GitHub Actions check",
+  );
 });
 
 test("workspace.diff base: vs where HEAD left a stack's lower branch or the default branch; uncommitted work counts", async () => {
@@ -513,7 +770,8 @@ test("workspace.diff base: vs where HEAD left a stack's lower branch or the defa
   const p = await call<Project>("project.add", { path: src });
   const w = await call<Workspace>("workspace.create", { project: p.id, mode: "worktree", pr: 7 }); // feat-b on feat-a
   writeFileSync(join(w.dir, "c.txt"), "c\n");
-  const paths = async (o: object) => (await call("workspace.diff", { id: w.id, ...o })).stat.map((d: { path: string }) => d.path);
+  const paths = async (o: object) =>
+    (await call("workspace.diff", { id: w.id, ...o })).stat.map((d: { path: string }) => d.path);
   expect(await paths({})).toEqual(["b.txt", "c.txt"]);
   expect(await paths({ base: "feat-a" })).toEqual(["b.txt", "c.txt"]);
   expect(await paths({ base: "main" })).toEqual(["a.txt", "b.txt", "c.txt"]);
@@ -525,27 +783,38 @@ test("workspace.diff pr: a merged PR's own changes, squashed or merged, its bran
   const { src, seed } = await withOrigin();
   const sha = async (r: string) => (await git(seed, ["rev-parse", r])).trim();
   // #20 squashed onto main, #21 merged with a merge commit after main moved on; neither branch on origin.
-  await git(seed, ["checkout", "-qb", "s", "main"]), await commit(seed, "s.txt");
-  await git(seed, ["checkout", "-qb", "m", "main"]), await commit(seed, "m.txt");
-  await git(seed, ["checkout", "-q", "main"]), await git(seed, ["merge", "-q", "--squash", "s"]), await git(seed, [...ident, "commit", "-qm", "s (#20)"]);
+  (await git(seed, ["checkout", "-qb", "s", "main"]), await commit(seed, "s.txt"));
+  (await git(seed, ["checkout", "-qb", "m", "main"]), await commit(seed, "m.txt"));
+  (await git(seed, ["checkout", "-q", "main"]),
+    await git(seed, ["merge", "-q", "--squash", "s"]),
+    await git(seed, [...ident, "commit", "-qm", "s (#20)"]));
   const squash = await sha("HEAD");
   await commit(seed, "c.txt");
   await git(seed, [...ident, "merge", "-q", "--no-ff", "-m", "merge #21", "m"]);
   const merge = await sha("HEAD");
   await commit(seed, "release.txt");
   await git(seed, ["push", "-q", "origin", "main", "s:refs/pull/20/head", "m:refs/pull/21/head"]);
-  const merged = (head: string, oid: string) => ({ state: "MERGED", headRefOid: head, mergeCommit: { oid }, baseRefName: "main" });
-  await fakeGh({ view: { 7: view("feat-b", "feat-a"), 20: merged(await sha("s"), squash), 21: merged(await sha("m"), merge) } });
+  const merged = (head: string, oid: string) => ({
+    state: "MERGED",
+    headRefOid: head,
+    mergeCommit: { oid },
+    baseRefName: "main",
+  });
+  await fakeGh({
+    view: { 7: view("feat-b", "feat-a"), 20: merged(await sha("s"), squash), 21: merged(await sha("m"), merge) },
+  });
   const { call } = await hostd();
   const p = await call<Project>("project.add", { path: src });
   const w = await call<Workspace>("workspace.create", { project: p.id, mode: "worktree", branch: "dd-p" });
-  await git(w.dir, ["fetch", "-q", "origin"]), await git(w.dir, ["checkout", "-q", "--detach", "origin/main"]);
-  const paths = async (o: object) => (await call<Result<"workspace.diff">>("workspace.diff", { id: w.id, ...o })).stat.map((d) => d.path);
+  (await git(w.dir, ["fetch", "-q", "origin"]), await git(w.dir, ["checkout", "-q", "--detach", "origin/main"]));
+  const paths = async (o: object) =>
+    (await call<Result<"workspace.diff">>("workspace.diff", { id: w.id, ...o })).stat.map((d) => d.path);
   expect(await paths({})).toEqual([]);
   expect(await paths({ pr: 20 })).toEqual(["s.txt"]); // its head fetched from pull/20/head
   expect(await paths({ pr: 21 })).toEqual(["m.txt"]);
   await expect(call("workspace.diff", { id: w.id, pr: 7 })).rejects.toThrow("PR #7 is open, not merged");
-  for (const pr of [0, 1.5, "20"]) await expect(call("workspace.diff", { id: w.id, pr })).rejects.toThrow("pr must be a positive integer");
+  for (const pr of [0, 1.5, "20"])
+    await expect(call("workspace.diff", { id: w.id, pr })).rejects.toThrow("pr must be a positive integer");
   await expect(call("workspace.diff", { id: w.id, pr: 20, uncommitted: true })).rejects.toThrow("at most");
 }, 30_000);
 
@@ -553,13 +822,19 @@ test("workspace.diff pr: a merged PR whose base branch is gone from origin, its 
   const { src, seed } = await withOrigin();
   const sha = async (r: string) => (await git(seed, ["rev-parse", r])).trim();
   // #22 merged into rel, then rel deleted on origin; the objects stay there, served by sha as GitHub does.
-  await git(seed, ["checkout", "-qb", "rel", "main"]), await commit(seed, "rel.txt");
-  await git(seed, ["checkout", "-qb", "x", "rel"]), await commit(seed, "x.txt");
-  await git(seed, ["checkout", "-q", "rel"]), await git(seed, [...ident, "merge", "-q", "--no-ff", "-m", "merge #22", "x"]);
-  await git(seed, ["push", "-q", "origin", "rel", "x:refs/pull/22/head"]), await git(seed, ["push", "-q", "origin", ":rel"]);
+  (await git(seed, ["checkout", "-qb", "rel", "main"]), await commit(seed, "rel.txt"));
+  (await git(seed, ["checkout", "-qb", "x", "rel"]), await commit(seed, "x.txt"));
+  (await git(seed, ["checkout", "-q", "rel"]),
+    await git(seed, [...ident, "merge", "-q", "--no-ff", "-m", "merge #22", "x"]));
+  (await git(seed, ["push", "-q", "origin", "rel", "x:refs/pull/22/head"]),
+    await git(seed, ["push", "-q", "origin", ":rel"]));
   const origin = (await git(seed, ["remote", "get-url", "origin"])).trim();
   await git(origin, ["config", "uploadpack.allowAnySHA1InWant", "true"]);
-  await fakeGh({ view: { 22: { state: "MERGED", headRefOid: await sha("x"), mergeCommit: { oid: await sha("rel") }, baseRefName: "rel" } } });
+  await fakeGh({
+    view: {
+      22: { state: "MERGED", headRefOid: await sha("x"), mergeCommit: { oid: await sha("rel") }, baseRefName: "rel" },
+    },
+  });
   const { call } = await hostd();
   const p = await call<Project>("project.add", { path: src });
   const w = await call<Workspace>("workspace.create", { project: p.id, mode: "worktree", branch: "dd-p" });
@@ -572,9 +847,13 @@ test("workspace.diff: the whole branch, uncommitted, or one commit; the branch's
   const { call } = await hostd();
   const p = await call<Project>("project.add", { path: src });
   const w = await call<Workspace>("workspace.create", { project: p.id, mode: "worktree", branch: "dd-c" });
-  for (const f of ["one", "two"]) writeFileSync(join(w.dir, `${f}.txt`), `${f}\n`), await git(w.dir, ["add", "."]), await git(w.dir, [...ident, "commit", "-qm", `add ${f}`]);
+  for (const f of ["one", "two"])
+    (writeFileSync(join(w.dir, `${f}.txt`), `${f}\n`),
+      await git(w.dir, ["add", "."]),
+      await git(w.dir, [...ident, "commit", "-qm", `add ${f}`]));
   writeFileSync(join(w.dir, "README.md"), "edited\n");
-  const paths = async (o: object) => (await call<Result<"workspace.diff">>("workspace.diff", { id: w.id, ...o })).stat.map((d) => d.path);
+  const paths = async (o: object) =>
+    (await call<Result<"workspace.diff">>("workspace.diff", { id: w.id, ...o })).stat.map((d) => d.path);
   expect(await paths({})).toEqual(["README.md", "one.txt", "two.txt"]);
   expect(await paths({ uncommitted: true })).toEqual(["README.md"]);
   const { commits, at } = await call<Result<"workspace.diff">>("workspace.diff", { id: w.id, uncommitted: true });
@@ -582,10 +861,15 @@ test("workspace.diff: the whole branch, uncommitted, or one commit; the branch's
   expect(commits.map((c) => c.subject)).toEqual(["add two", "add one"]);
   expect(await paths({ commit: commits[0]!.sha })).toEqual(["two.txt"]);
   expect(await paths({ commit: commits[1]!.sha.slice(0, 8) })).toEqual(["one.txt"]);
-  const other = (await git(src, ["commit-tree", "-m", "x", (await git(src, ["rev-parse", "HEAD^{tree}"])).trim()])).trim(); // in the repo, not on the branch
-  for (const bad of [other, "--all", "HEAD", "0".repeat(40)]) await expect(call("workspace.diff", { id: w.id, commit: bad })).rejects.toThrow(/^no commit .* on this branch/);
+  const other = (
+    await git(src, ["commit-tree", "-m", "x", (await git(src, ["rev-parse", "HEAD^{tree}"])).trim()])
+  ).trim(); // in the repo, not on the branch
+  for (const bad of [other, "--all", "HEAD", "0".repeat(40)])
+    await expect(call("workspace.diff", { id: w.id, commit: bad })).rejects.toThrow(/^no commit .* on this branch/);
   await expect(call("workspace.diff", { id: w.id, commit: 7 })).rejects.toThrow("commit must be a string");
-  await expect(call("workspace.diff", { id: w.id, commit: commits[0]!.sha, uncommitted: true })).rejects.toThrow("one of base, commit, uncommitted, turn and pr at most");
+  await expect(call("workspace.diff", { id: w.id, commit: commits[0]!.sha, uncommitted: true })).rejects.toThrow(
+    "one of base, commit, uncommitted, turn and pr at most",
+  );
 
   // A folder on the default branch: what is not committed, its last commits; on another branch: that branch's own.
   const f = await call<Workspace>("workspace.create", { project: p.id, mode: "folder" });
@@ -593,7 +877,9 @@ test("workspace.diff: the whole branch, uncommitted, or one commit; the branch's
   const fd = async (o: object = {}) => call<Result<"workspace.diff">>("workspace.diff", { id: f.id, ...o });
   expect((await fd()).stat.map((d) => d.path)).toEqual(["x.txt"]);
   expect((await fd()).commits.map((c) => c.subject)).toEqual(["init"]);
-  await git(src, ["checkout", "-qb", "topic"]), await git(src, ["add", "."]), await git(src, [...ident, "commit", "-qm", "add x"]);
+  (await git(src, ["checkout", "-qb", "topic"]),
+    await git(src, ["add", "."]),
+    await git(src, [...ident, "commit", "-qm", "add x"]));
   writeFileSync(join(src, "y.txt"), "y\n");
   expect((await fd()).stat.map((d) => d.path)).toEqual(["x.txt", "y.txt"]);
   expect((await fd()).commits.map((c) => c.subject)).toEqual(["add x"]);
@@ -616,7 +902,8 @@ test("workspace.revert: tracked paths only, through git restore (written, or rem
   writeFileSync(join(w.dir, "new.txt"), "n\n");
   writeFileSync(join(w.dir, ".gitignore"), "private.txt\n");
   writeFileSync(join(w.dir, "private.txt"), "irreplaceable\n");
-  const paths = async (o: object = {}) => (await call("workspace.diff", { id: w.id, ...o })).stat.map((d: { path: string }) => d.path);
+  const paths = async (o: object = {}) =>
+    (await call("workspace.diff", { id: w.id, ...o })).stat.map((d: { path: string }) => d.path);
   expect(await paths()).toEqual([".gitignore", "README.md", "a.txt", "b.txt", "link", "new.txt"]); // untracked new files show too
 
   for (const path of ["README.md", "a.txt", "b.txt", "link"]) expect(await revert(call, w.id, path)).toEqual({});
@@ -625,12 +912,17 @@ test("workspace.revert: tracked paths only, through git restore (written, or rem
   expect(readFileSync(join(w.dir, "a.txt"), "utf8")).toBe("a.txt\n");
   expect(["b.txt", "link"].map((f) => existsSync(join(w.dir, f)))).toEqual([false, false]);
   expect(readFileSync(outside, "utf8")).toBe("keep\n"); // the link went, not what it pointed at
-  expect((await git(w.dir, ["for-each-ref", "--format=%(refname)", `refs/duckdock-checkpoints/revert-${w.id}-*`])).trim().split("\n")).toHaveLength(4);
+  expect(
+    (await git(w.dir, ["for-each-ref", "--format=%(refname)", `refs/duckdock-checkpoints/revert-${w.id}-*`]))
+      .trim()
+      .split("\n"),
+  ).toHaveLength(4);
 
   // Untracked or ignored: never touched (a checkpoint would not hold an ignored one). Refusals change nothing: one
   // diff's at serves them all (each diff is a dozen git spawns).
   let at = (await call<Result<"workspace.diff">>("workspace.diff", { id: w.id })).at;
-  for (const path of ["new.txt", "private.txt", ".gitignore"]) await expect(call("workspace.revert", { id: w.id, path, at })).rejects.toThrow(`${path} is not tracked by git`);
+  for (const path of ["new.txt", "private.txt", ".gitignore"])
+    await expect(call("workspace.revert", { id: w.id, path, at })).rejects.toThrow(`${path} is not tracked by git`);
   expect(["new.txt", "private.txt"].map((f) => existsSync(join(w.dir, f)))).toEqual([true, true]);
   // A directory where the base has a file.
   rmSync(join(w.dir, "a.txt"));
@@ -644,8 +936,21 @@ test("workspace.revert: tracked paths only, through git restore (written, or rem
   expect(existsSync(join(w.dir, "a.txt"))).toBe(false);
 
   at = (await call<Result<"workspace.diff">>("workspace.diff", { id: w.id })).at;
-  for (const path of ["../keep.txt", outside, ".git/config", ".GIT", ".Git/HEAD", ".git.", ".g\u200cit", "", "x/../../y", "./README.md"]) {
-    await expect(call("workspace.revert", { id: w.id, path, at })).rejects.toThrow("path must be relative to the workspace, outside .git");
+  for (const path of [
+    "../keep.txt",
+    outside,
+    ".git/config",
+    ".GIT",
+    ".Git/HEAD",
+    ".git.",
+    ".g\u200cit",
+    "",
+    "x/../../y",
+    "./README.md",
+  ]) {
+    await expect(call("workspace.revert", { id: w.id, path, at })).rejects.toThrow(
+      "path must be relative to the workspace, outside .git",
+    );
   }
   expect(existsSync(join(w.dir, ".git"))).toBe(true);
 
@@ -666,11 +971,17 @@ test("script.run waits for a revert under way, and a revert waits for a script s
   const { call } = await hostd();
   const p = await call<Project>("project.add", { path: src });
   const w = await call<Workspace>("workspace.create", { project: p.id, mode: "worktree", pr: 7 });
-  await call("settings.setLocal", { project: p.id, patch: { scripts: { run: { writer: { command: "printf newer > README.md; sleep 5" } } } } });
+  await call("settings.setLocal", {
+    project: p.id,
+    patch: { scripts: { run: { writer: { command: "printf newer > README.md; sleep 5" } } } },
+  });
   writeFileSync(join(w.dir, "README.md"), "changed\n");
-  const entered = Promise.withResolvers<void>(), gate = Promise.withResolvers<void>();
+  const entered = Promise.withResolvers<void>(),
+    gate = Promise.withResolvers<void>();
   const real = gitModule.checkpoint;
-  const cp = spyOn(gitModule, "checkpoint").mockImplementation(async (...a) => (a[1].startsWith("revert-") && (entered.resolve(), await gate.promise), real(...a)));
+  const cp = spyOn(gitModule, "checkpoint").mockImplementation(
+    async (...a) => (a[1].startsWith("revert-") && (entered.resolve(), await gate.promise), real(...a)),
+  );
   try {
     const reverting = revert(call, w.id, "README.md");
     await entered.promise;
@@ -743,17 +1054,35 @@ test("workspace.revert: an ignored file in place of a base-tracked one is never 
   await git(w.dir, ["mv", "a.txt", "a2.txt"]);
   writeFileSync(join(w.dir, "u.txt"), "u\n");
   const d = await call<Result<"workspace.diff">>("workspace.diff", { id: w.id });
-  expect(d.at).toEqual({ base: (await git(w.dir, ["merge-base", "HEAD", "origin/feat-a"])).trim(), head: (await git(w.dir, ["rev-parse", "HEAD"])).trim(), branch: "feat-b" });
-  expect(d.stat.map((x) => [x.path, x.from ?? null, x.revertable])).toEqual([["README.md", null, false], ["a2.txt", "a.txt", true], ["b.txt", null, true], ["u.txt", null, false]]);
+  expect(d.at).toEqual({
+    base: (await git(w.dir, ["merge-base", "HEAD", "origin/feat-a"])).trim(),
+    head: (await git(w.dir, ["rev-parse", "HEAD"])).trim(),
+    branch: "feat-b",
+  });
+  expect(d.stat.map((x) => [x.path, x.from ?? null, x.revertable])).toEqual([
+    ["README.md", null, false],
+    ["a2.txt", "a.txt", true],
+    ["b.txt", null, true],
+    ["u.txt", null, false],
+  ]);
   await expect(revert(call, w.id, "README.md")).rejects.toThrow("README.md is not tracked by git");
   expect(readFileSync(join(w.dir, "README.md"), "utf8")).toBe("private\n");
   expect(await revert(call, w.id, "a2.txt", undefined, "a.txt")).toEqual({});
   expect([existsSync(join(w.dir, "a2.txt")), readFileSync(join(w.dir, "a.txt"), "utf8")]).toEqual([false, "a.txt\n"]);
   renameSync(join(w.dir, "a.txt"), join(w.dir, "a3.txt")); // unstaged: a3.txt untracked, so the pair is not revertable
-  expect((await call<Result<"workspace.diff">>("workspace.diff", { id: w.id })).stat.find((x) => x.path === "a3.txt")).toMatchObject({ from: "a.txt", revertable: false });
+  expect(
+    (await call<Result<"workspace.diff">>("workspace.diff", { id: w.id })).stat.find((x) => x.path === "a3.txt"),
+  ).toMatchObject({ from: "a.txt", revertable: false });
   renameSync(join(w.dir, "a3.txt"), join(w.dir, "a.txt"));
-  await git(w.dir, ["update-index", "--add", "--cacheinfo", `160000,${(await git(w.dir, ["rev-parse", "HEAD"])).trim()},sub`]);
-  await expect(revert(call, w.id, "sub")).rejects.toThrow("submodules can't be reverted here; use git inside the submodule");
+  await git(w.dir, [
+    "update-index",
+    "--add",
+    "--cacheinfo",
+    `160000,${(await git(w.dir, ["rev-parse", "HEAD"])).trim()},sub`,
+  ]);
+  await expect(revert(call, w.id, "sub")).rejects.toThrow(
+    "submodules can't be reverted here; use git inside the submodule",
+  );
   await git(w.dir, ["rm", "-q", "--cached", "sub"]);
 
   // The diff's at is the server's check: a commit since, or another base, and the list is out of date.
@@ -761,9 +1090,20 @@ test("workspace.revert: an ignored file in place of a base-tracked one is never 
   writeFileSync(join(w.dir, "c.txt"), "c\n");
   await git(w.dir, ["add", "c.txt"]);
   await git(w.dir, [...ident, "commit", "-qm", "c"]);
-  await expect(call("workspace.revert", { id: w.id, path: "c.txt", at: old })).rejects.toThrow("the changes list is out of date; refresh");
-  await expect(call("workspace.revert", { id: w.id, path: "c.txt", base: "main", at: { ...old, head: (await git(w.dir, ["rev-parse", "HEAD"])).trim() } })).rejects.toThrow("the changes list is out of date");
-  await expect(call("workspace.revert", { id: w.id, path: "c.txt" })).rejects.toThrow("at: the diff's own (workspace.diff) is needed");
+  await expect(call("workspace.revert", { id: w.id, path: "c.txt", at: old })).rejects.toThrow(
+    "the changes list is out of date; refresh",
+  );
+  await expect(
+    call("workspace.revert", {
+      id: w.id,
+      path: "c.txt",
+      base: "main",
+      at: { ...old, head: (await git(w.dir, ["rev-parse", "HEAD"])).trim() },
+    }),
+  ).rejects.toThrow("the changes list is out of date");
+  await expect(call("workspace.revert", { id: w.id, path: "c.txt" })).rejects.toThrow(
+    "at: the diff's own (workspace.diff) is needed",
+  );
   expect(await revert(call, w.id, "c.txt")).toEqual({});
   expect(existsSync(join(w.dir, "c.txt"))).toBe(false);
 }, 30_000);
@@ -801,15 +1141,29 @@ test("workspace.revert {from}: a rename pair goes back whole or not at all; neit
   const { call } = await hostd();
   const p = await call<Project>("project.add", { path: src });
   const w = await call<Workspace>("workspace.create", { project: p.id, mode: "worktree" });
-  const cps = async () => (await git(w.dir, ["for-each-ref", "--format=%(refname)", `refs/duckdock-checkpoints/revert-${w.id}-*`])).trim().split("\n").filter(Boolean).length;
+  const cps = async () =>
+    (await git(w.dir, ["for-each-ref", "--format=%(refname)", `refs/duckdock-checkpoints/revert-${w.id}-*`]))
+      .trim()
+      .split("\n")
+      .filter(Boolean).length;
   await git(w.dir, ["mv", "README.md", "R.md"]);
   const at = (await call<Result<"workspace.diff">>("workspace.diff", { id: w.id })).at!;
   writeFileSync(join(w.dir, "README.md"), "mine\n"); // untracked, after the diff
-  await expect(call("workspace.revert", { id: w.id, path: "R.md", from: "README.md", at })).rejects.toThrow("README.md is not tracked by git");
-  expect([readFileSync(join(w.dir, "R.md"), "utf8"), readFileSync(join(w.dir, "README.md"), "utf8"), await cps()]).toEqual(["hi\n", "mine\n", 0]);
+  await expect(call("workspace.revert", { id: w.id, path: "R.md", from: "README.md", at })).rejects.toThrow(
+    "README.md is not tracked by git",
+  );
+  expect([
+    readFileSync(join(w.dir, "R.md"), "utf8"),
+    readFileSync(join(w.dir, "README.md"), "utf8"),
+    await cps(),
+  ]).toEqual(["hi\n", "mine\n", 0]);
   rmSync(join(w.dir, "README.md"));
   expect(await revert(call, w.id, "R.md", undefined, "README.md")).toEqual({});
-  expect([existsSync(join(w.dir, "R.md")), readFileSync(join(w.dir, "README.md"), "utf8"), await cps()]).toEqual([false, "hi\n", 1]);
+  expect([existsSync(join(w.dir, "R.md")), readFileSync(join(w.dir, "README.md"), "utf8"), await cps()]).toEqual([
+    false,
+    "hi\n",
+    1,
+  ]);
 
   // d/b -> d: restore would bring back all of the base's directory d, not just d/b.
   await git(w.dir, ["mv", "d/b", "x"]);
@@ -817,9 +1171,16 @@ test("workspace.revert {from}: a rename pair goes back whole or not at all; neit
   await git(w.dir, ["mv", "x", "d"]);
   const caseless = existsSync(join(w.dir, "D"));
   await git(w.dir, ["mv", "Foo.txt", "foo.txt"]);
-  const rows = (await call<Result<"workspace.diff">>("workspace.diff", { id: w.id })).stat.map((x) => [x.path, x.from ?? null, x.revertable]);
+  const rows = (await call<Result<"workspace.diff">>("workspace.diff", { id: w.id })).stat.map((x) => [
+    x.path,
+    x.from ?? null,
+    x.revertable,
+  ]);
   // On a case-insensitive filesystem Foo.txt is foo.txt, which git doesn't track as Foo.txt (restore would delete it).
-  expect(rows).toEqual([["d", "d/b", false], ["foo.txt", "Foo.txt", !caseless]]);
+  expect(rows).toEqual([
+    ["d", "d/b", false],
+    ["foo.txt", "Foo.txt", !caseless],
+  ]);
   await expect(revert(call, w.id, "d", undefined, "d/b")).rejects.toThrow("d is a directory at the base");
   if (caseless) {
     await expect(revert(call, w.id, "foo.txt", undefined, "Foo.txt")).rejects.toThrow("Foo.txt is not tracked by git");
@@ -841,7 +1202,10 @@ test("workspace.diff: a file where the base has a directory is not revertable wh
   writeFileSync(join(w.dir, "p"), "something\nelse\nentirely\n");
   await git(w.dir, ["add", "p"]);
   const d = await call<Result<"workspace.diff">>("workspace.diff", { id: w.id });
-  expect(d.stat.map((x) => [x.path, x.from ?? null, x.revertable])).toEqual([["p", null, false], ["p/f", null, false]]);
+  expect(d.stat.map((x) => [x.path, x.from ?? null, x.revertable])).toEqual([
+    ["p", null, false],
+    ["p/f", null, false],
+  ]);
   await expect(revert(call, w.id, "p")).rejects.toThrow("p is a directory at the base");
 });
 
@@ -859,7 +1223,10 @@ test("workspace.revert: a rename whose restore fails midway is put back as it wa
   await git(w.dir, ["config", "filter.bad.smudge", "false"]);
   await git(w.dir, ["config", "filter.bad.required", "true"]);
   const e = await revert(call, w.id, "a-new", undefined, "z-old").catch((x: Error) => x);
-  expect([existsSync(join(w.dir, "a-new")) && readFileSync(join(w.dir, "a-new"), "utf8"), existsSync(join(w.dir, "z-old"))]).toEqual(["old\n", false]);
+  expect([
+    existsSync(join(w.dir, "a-new")) && readFileSync(join(w.dir, "a-new"), "utf8"),
+    existsSync(join(w.dir, "z-old")),
+  ]).toEqual(["old\n", false]);
   expect((await git(w.dir, ["status", "--porcelain"])).trim()).toBe("R  z-old -> a-new");
   expect(String(e)).toContain("smudge filter bad failed; nothing reverted");
 });

@@ -31,14 +31,16 @@ test("a code: one try, right or wrong, for five minutes; a token kept hashed", (
 });
 
 test("journal: 90 days or 10,000 rows, whichever is less; no message text", () => {
-  const j = openDevices(join(dir, "j")), rows = JOURNAL.rows;
+  const j = openDevices(join(dir, "j")),
+    rows = JOURNAL.rows;
   JOURNAL.rows = 5;
   try {
     const now = Date.now();
     j.log("x", "project.list", {}, false, now - JOURNAL.ms - 1);
     j.log("x", "project.list", {}, false, now);
     expect(j.count()).toBe(1); // the old one went
-    for (let i = 0; i < 8; i++) j.log("x", "session.send", { session: "s", text: "secret", images: [{ data: "AAAA" }] }, false, now);
+    for (let i = 0; i < 8; i++)
+      j.log("x", "session.send", { session: "s", text: "secret", images: [{ data: "AAAA" }] }, false, now);
     expect(j.count()).toBe(5);
     expect(j.actions(1)[0]!.params).toBe(JSON.stringify({ session: "s" }));
   } finally {

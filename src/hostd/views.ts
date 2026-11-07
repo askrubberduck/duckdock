@@ -29,37 +29,64 @@ export function createViews(settings: Settings, adapters: (a: AgentKind) => Adap
   // keep from main (the project's checkout) first, never through a link in dir; then one turn of the view's chat in
   // dir. Never throws.
   function build(project: string, main: string, dir: string, name: string, vars: Vars) {
-    const done = (state: "ready" | "failed", log?: string): ViewState => ({ name, state, stage: vars.stage, ...(log && { log: log.slice(-viewLimits.logChars) }) });
-    let end: (ok: boolean) => void = () => {}, stopped = false, out = "";
+    const done = (state: "ready" | "failed", log?: string): ViewState => ({
+      name,
+      state,
+      stage: vars.stage,
+      ...(log && { log: log.slice(-viewLimits.logChars) }),
+    });
+    let end: (ok: boolean) => void = () => {},
+      stopped = false,
+      out = "";
     const stop = () => ((stopped = true), (out += "stopped: its directory went away\n"), end(false));
     const p = (async () => {
       let secrets: Record<string, string> = {};
       try {
         const v = of(project, name);
         if (v.keep && dir !== main && existsSync(join(main, v.keep))) {
-          if ((await lstat(join(dir, v.keep)).catch(() => null))?.isSymbolicLink()) throw new Error(`keep: ${v.keep} is a link in the view's directory`);
+          if ((await lstat(join(dir, v.keep)).catch(() => null))?.isSymbolicLink())
+            throw new Error(`keep: ${v.keep} is a link in the view's directory`);
           await cp(join(main, v.keep), join(dir, v.keep), { recursive: true, verbatimSymlinks: true });
         }
         if (stopped) return done("failed", out);
-        const agent = v.agent ?? "claude", s = settings.spawn(agent, project, { ...(v.model && { model: v.model }) });
+        const agent = v.agent ?? "claude",
+          s = settings.spawn(agent, project, { ...(v.model && { model: v.model }) });
         secrets = s.secrets;
-        const prompt = v.prompt.replaceAll("{ticket}", vars.ticket).replaceAll("{range}", vars.range).replaceAll("{stage}", vars.stage);
+        const prompt = v.prompt
+          .replaceAll("{ticket}", vars.ticket)
+          .replaceAll("{range}", vars.range)
+          .replaceAll("{stage}", vars.stage);
         let failed = false;
         const ended = new Promise<boolean>((r) => (end = r));
-        const a = await adapters(agent)({ cwd: dir, permission: "bypass", env: s.env, binary: s.binary, model: s.model, effort: s.effort, instructions: s.instructions, trusted: s.trusted,
+        const a = await adapters(agent)({
+          cwd: dir,
+          permission: "bypass",
+          env: s.env,
+          binary: s.binary,
+          model: s.model,
+          effort: s.effort,
+          instructions: s.instructions,
+          trusted: s.trusted,
           beforeTool: async () => {},
           emit: (e) => {
             if (e.type === "assistant_text") out += `${e.text}\n`;
-            else if (e.type === "error") (out += `${e.message}\n`), (failed = true);
-            else if (e.type === "exit") (out += `${e.message}\n`), end(false);
+            else if (e.type === "error") ((out += `${e.message}\n`), (failed = true));
+            else if (e.type === "exit") ((out += `${e.message}\n`), end(false));
             else if (e.type === "turn_complete") end(!failed);
-          } });
-        const timer = setTimeout(() => ((out += `timed out after ${viewLimits.buildMs / 60_000} min\n`), end(false)), viewLimits.buildMs);
+          },
+        });
+        const timer = setTimeout(
+          () => ((out += `timed out after ${viewLimits.buildMs / 60_000} min\n`), end(false)),
+          viewLimits.buildMs,
+        );
         if (!stopped) a.send(prompt);
         const ok = !stopped && (await ended);
         clearTimeout(timer);
         await a.stop().catch(() => {});
-        return done(ok ? "ready" : "failed", ok ? undefined : settings.redact(out.trim(), secrets) || "the view's chat failed");
+        return done(
+          ok ? "ready" : "failed",
+          ok ? undefined : settings.redact(out.trim(), secrets) || "the view's chat failed",
+        );
       } catch (e) {
         return done("failed", settings.redact(`${out}${(e as Error).message}`, secrets));
       }
@@ -69,11 +96,16 @@ export function createViews(settings: Settings, adapters: (a: AgentKind) => Adap
 
   // A free port of the OS's.
   const freePort = () => {
-    const l = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } }), p = l.port;
+    const l = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } }),
+      p = l.port;
     l.stop(true);
     return p;
   };
-  const listening = (port: number) => Bun.connect({ hostname: "127.0.0.1", port, socket: { data() {} } }).then((s) => (s.end(), true), () => false);
+  const listening = (port: number) =>
+    Bun.connect({ hostname: "127.0.0.1", port, socket: { data() {} } }).then(
+      (s) => (s.end(), true),
+      () => false,
+    );
   const alive = (c: ChildProcess) => c.exitCode === null && c.signalCode === null;
   const kill = (c: ChildProcess) => {
     try {
@@ -81,7 +113,13 @@ export function createViews(settings: Settings, adapters: (a: AgentKind) => Adap
     } catch {} // gone
   };
   // Listening: its own child alive and its port answering.
-  async function listen(name: string, child: ChildProcess, port: number, out: () => string, secrets: Record<string, string>) {
+  async function listen(
+    name: string,
+    child: ChildProcess,
+    port: number,
+    out: () => string,
+    secrets: Record<string, string>,
+  ) {
     for (const t = Date.now(); Date.now() - t < viewLimits.listenMs; await Bun.sleep(100)) {
       if (!alive(child)) throw new Error(`${name}: serve exited: ${settings.redact(out().trim(), secrets)}`);
       if ((await listening(port)) && alive(child)) return port;
@@ -91,13 +129,24 @@ export function createViews(settings: Settings, adapters: (a: AgentKind) => Adap
   }
 
   return {
-    state: (dir: string, name: string) => builds.has(k(dir, name)) ? { name, state: "building" as const, stage: "manual" as const } : last.get(k(dir, name)),
+    state: (dir: string, name: string) =>
+      builds.has(k(dir, name))
+        ? { name, state: "building" as const, stage: "manual" as const }
+        : last.get(k(dir, name)),
     // A gate's worktree's directory, made empty under DUCKDOCK_HOME ($TMPDIR is cleaned under a long-lived one).
     gateDir: () => (mkdirSync(join(home, "views"), { recursive: true }), mkdtempSync(join(home, "views", "gate-"))),
     // A build under way in dir is joined. onStart: it started (not joined).
-    run(project: string, main: string, dir: string, name: string, vars: Vars, onStart?: () => void): Promise<ViewState> {
+    run(
+      project: string,
+      main: string,
+      dir: string,
+      name: string,
+      vars: Vars,
+      onStart?: () => void,
+    ): Promise<ViewState> {
       of(project, name);
-      const at = k(dir, name), going = builds.get(at);
+      const at = k(dir, name),
+        going = builds.get(at);
       if (going) return going.p;
       const b = build(project, main, dir, name, vars);
       const p = b.p.then((s) => (last.set(at, s), s)).finally(() => builds.delete(at));
@@ -109,24 +158,36 @@ export function createViews(settings: Settings, adapters: (a: AgentKind) => Adap
     // is reserved before any await, so serves started together never share one. want: a port asked for (a workspace's
     // last), taken only while no other serve of ours holds it and nothing else listens there.
     serve(project: string, dir: string, name: string, want?: number): Promise<number> {
-      const at = k(dir, name), was = serves.get(at);
+      const at = k(dir, name),
+        was = serves.get(at);
       if (was && (!was.child || alive(was.child))) return was.ready;
-      const v = of(project, name), se = settings.scriptEnv(project, true);
+      const v = of(project, name),
+        se = settings.scriptEnv(project, true);
       const taken = (p: number) => [...serves.values()].some((x) => x.port === p && (!x.child || alive(x.child)));
       const free = () => {
         let p = freePort();
         while (taken(p)) p = freePort();
         return p;
       };
-      const me: Serve = { child: null, port: want !== undefined && !taken(want) ? want : free(), ready: Promise.resolve(0) };
+      const me: Serve = {
+        child: null,
+        port: want !== undefined && !taken(want) ? want : free(),
+        ready: Promise.resolve(0),
+      };
       serves.set(at, me);
       me.ready = (async () => {
         if (me.port === want && (await listening(want))) me.port = free(); // a user's server there
         if (me.stopped) throw new Error(`${name}: stopped`);
         const shell = settings.effective(project).shell || process.env.SHELL || "/bin/sh";
-        const child = spawn(shell, ["-lc", v.serve.replaceAll("$PORT", String(me.port))], { cwd: dir, env: { ...process.env, ...se.env, PORT: String(me.port) }, detached: true, stdio: ["ignore", "pipe", "pipe"] });
+        const child = spawn(shell, ["-lc", v.serve.replaceAll("$PORT", String(me.port))], {
+          cwd: dir,
+          env: { ...process.env, ...se.env, PORT: String(me.port) },
+          detached: true,
+          stdio: ["ignore", "pipe", "pipe"],
+        });
         let out = "";
-        for (const x of [child.stdout!, child.stderr!]) x.on("data", (d: Buffer) => (out = (out + d).slice(-viewLimits.logChars)));
+        for (const x of [child.stdout!, child.stderr!])
+          x.on("data", (d: Buffer) => (out = (out + d).slice(-viewLimits.logChars)));
         child.on("error", (e) => (out += e.message));
         me.child = child;
         return listen(name, child, me.port, () => out, se.secrets);
@@ -139,7 +200,8 @@ export function createViews(settings: Settings, adapters: (a: AgentKind) => Adap
     // Builds and serves in dir (all without one) stopped: a build's chat, a serve's process group.
     stop(dir?: string) {
       for (const [at, b] of builds) if (under(at, dir)) b.stop();
-      for (const [at, s] of serves) if (under(at, dir)) (s.child ? kill(s.child) : (s.stopped = true), serves.delete(at));
+      for (const [at, s] of serves)
+        if (under(at, dir)) (s.child ? kill(s.child) : (s.stopped = true), serves.delete(at));
     },
     // Those whose directory is gone (a workspace archived or removed).
     stopGone() {

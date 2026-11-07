@@ -45,6 +45,6 @@ process.on("exit", killRunning);
 afterAll(async () => {
   killRunning();
   let left = await leakedHostds();
-  for (let i = 0; i < 10 && left.length; i++) await Bun.sleep(100), (left = await leakedHostds()); // a stopping one gets a moment
+  for (let i = 0; i < 10 && left.length; i++) (await Bun.sleep(100), (left = await leakedHostds())); // a stopping one gets a moment
   if (left.length) throw new Error(`tests left a hostd running, answering in: ${left.join(", ")}`);
 });

@@ -10,20 +10,31 @@ import { until } from "../test-hostd.ts";
 // The GitHub login as the app runs it on a remote host: loginCmd("gh") through the relay, in a PTY, over an ssh
 // stand-in that runs the remote command line with sh.
 const dir = mkdtempSync(join(tmpdir(), "dd-ghlogin-"));
-const sh = (name: string, body: string) => (writeFileSync(join(dir, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 }), join(dir, name));
+const sh = (name: string, body: string) => (
+  writeFileSync(join(dir, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 }),
+  join(dir, name)
+);
 const was = process.env.DUCKDOCK_SSH;
 process.env.DUCKDOCK_SSH = sh("ssh", `export HOME="${dir}"\nfor a; do :; done\nsh -c "$a"`); // the login's shims go under ~/.duckdock
 // gh stand-in: records its calls. `auth login --web` shows a device code, waits for Enter, opens the device page
 // with $GH_BROWSER (before $BROWSER, as gh does), then polls for the user's approval (no callback: device flow).
-const gh = sh("gh", `printf '%s\\n' "$*" >> "${dir}/gh.calls"
+const gh = sh(
+  "gh",
+  `printf '%s\\n' "$*" >> "${dir}/gh.calls"
 echo "! First copy your one-time code: ABCD-1234"
 printf 'Press Enter to open https://github.com/login/device in your browser... '
 read x
 "\${GH_BROWSER:-$BROWSER}" https://github.com/login/device
 for i in 1 2 3 4 5 6 7 8 9 10; do [ -f "${dir}/approved" ] && exit 0; sleep 0.2; done
-echo "authorization timed out"; exit 1`);
+echo "authorization timed out"; exit 1`,
+);
 // The user's browser: records the URL and approves the device.
-const browser = { id: "fake", name: "Fake", exe: sh("browser", `for u; do :; done\necho "$u" > "${dir}/browser.url"\ntouch "${dir}/approved"\nexec sleep 30`), profile: "once" as const };
+const browser = {
+  id: "fake",
+  name: "Fake",
+  exe: sh("browser", `for u; do :; done\necho "$u" > "${dir}/browser.url"\ntouch "${dir}/approved"\nexec sleep 30`),
+  profile: "once" as const,
+};
 afterAll(() => {
   rmSync(dir, { recursive: true, force: true });
   if (was === undefined) delete process.env.DUCKDOCK_SSH;
@@ -34,9 +45,17 @@ afterAll(() => {
 async function login(withBrowser: boolean, pause = 0) {
   for (const f of ["gh.calls", "browser.url", "approved"]) rmSync(join(dir, f), { force: true });
   let out = "";
-  const r = hostLogin("box", loginCmd("gh", gh), (b) => void (out += Buffer.from(b).toString()), withBrowser ? browser : null);
+  const r = hostLogin(
+    "box",
+    loginCmd("gh", gh),
+    (b) => void (out += Buffer.from(b).toString()),
+    withBrowser ? browser : null,
+  );
   // A host where GH_BROWSER is set to something else: the login's own wins.
-  const p = Bun.spawn(r.argv, { env: { ...process.env, GH_BROWSER: "/bin/false" }, terminal: { cols: 200, rows: 24, data: (_, b) => r.data(b) } });
+  const p = Bun.spawn(r.argv, {
+    env: { ...process.env, GH_BROWSER: "/bin/false" },
+    terminal: { cols: 200, rows: 24, data: (_, b) => r.data(b) },
+  });
   await until(() => out.includes("Press Enter"), 5000, "gh's prompt");
   await Bun.sleep(pause);
   const early = existsSync(join(dir, "browser.url"));

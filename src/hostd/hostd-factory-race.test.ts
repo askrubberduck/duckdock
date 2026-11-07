@@ -13,7 +13,10 @@ fakeGh();
 let bin = "";
 beforeAll(() => {
   bin = mkdtempSync(join(tmpdir(), "duckdock-git-"));
-  writeFileSync(join(bin, "git"), `#!/bin/sh\ncase "$*" in *upstream:track*) [ -e "${bin}/block" ] && touch "${bin}/hit"; n=0; while [ -e "${bin}/block" ] && [ $n -lt 400 ]; do sleep 0.05; n=$((n+1)); done;; esac\nexec ${Bun.which("git")} "$@"\n`);
+  writeFileSync(
+    join(bin, "git"),
+    `#!/bin/sh\ncase "$*" in *upstream:track*) [ -e "${bin}/block" ] && touch "${bin}/hit"; n=0; while [ -e "${bin}/block" ] && [ $n -lt 400 ]; do sleep 0.05; n=$((n+1)); done;; esac\nexec ${Bun.which("git")} "$@"\n`,
+  );
   chmodSync(join(bin, "git"), 0o755);
   process.env.PATH = `${bin}:${process.env.PATH}`;
 });
@@ -39,9 +42,12 @@ test("a judgment whose chat went on during its look at the worktree (a turn, a q
 }, 20_000);
 
 test("a stop while a retry's send waits on a trust restart: the send is dropped, the chat stays idle", async () => {
-  let stopping = false, release = () => {};
+  let stopping = false,
+    release = () => {};
   const gate = new Promise<void>((r) => (release = r));
-  const slowStop = (f: AdapterFactory): AdapterFactory => async (o) => ({ ...(await f(o)), stop: () => ((stopping = true), gate) });
+  const slowStop =
+    (f: AdapterFactory): AdapterFactory =>
+    async (o) => ({ ...(await f(o)), stop: () => ((stopping = true), gate) });
   const { a, c, p, item } = await line("held", { retries: 1 }, undefined, slowStop);
   try {
     await c.call("factory.enqueue", { project: p.id, key: "ENG-1" });

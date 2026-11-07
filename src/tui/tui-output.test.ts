@@ -17,7 +17,10 @@ test.skipIf(!Bun.which("tmux"))("a running ! shell shows its output live, then h
   await until("the typed command", (s) => s.includes("│ ! sleep 30"));
   await Bun.sleep(300);
   await keys("Enter");
-  const s = await until("the live output", (s) => /! sleep 30\s{20,}\S \d+s/.test(s) && /⎿  tick \d+.*\n.*  tick \d+/.test(s));
+  const s = await until(
+    "the live output",
+    (s) => /! sleep 30\s{20,}\S \d+s/.test(s) && /⎿  tick \d+.*\n.*  tick \d+/.test(s),
+  );
   expect(s).not.toContain("running");
   await keys("Escape");
   await until("its end", (s) => /! sleep 30\s+✕ killed · \d/.test(s) && !/tick \d/.test(s));

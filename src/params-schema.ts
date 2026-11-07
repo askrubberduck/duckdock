@@ -1,15 +1,48 @@
 // hostd's RPC params, one schema per method, checked once at dispatch (hostd/server.ts handle). Objects are not
 // strict: other keys pass. Semantic checks (the session exists, the verdict fits the matter) stay in the handlers.
 import { z } from "zod";
-import { AGENTS, FACTORY_KINDS, IMAGE_MIMES, MAX_ASK, MAX_ASK_OPTIONS, MAX_FACTORY_RESULT, TRACKER_OPS, type ImageMime, type Method, type TrackerOp } from "./protocol.ts";
-import { bool, env, intRange, isNum, isStr, oneOf, rule, str, syncedTrackers, typed, upTo, whole } from "./settings-schema.ts";
+import {
+  AGENTS,
+  FACTORY_KINDS,
+  IMAGE_MIMES,
+  MAX_ASK,
+  MAX_ASK_OPTIONS,
+  MAX_FACTORY_RESULT,
+  TRACKER_OPS,
+  type ImageMime,
+  type Method,
+  type TrackerOp,
+} from "./protocol.ts";
+import {
+  bool,
+  env,
+  intRange,
+  isNum,
+  isStr,
+  oneOf,
+  rule,
+  str,
+  syncedTrackers,
+  typed,
+  upTo,
+  whole,
+} from "./settings-schema.ts";
 
 export const KEY = /^[A-Za-z][A-Za-z0-9]+-\d+$/; // a ticket's key
 export const MAX_SEND = 1 << 20; // characters of one session.send text
 
 const P = <S extends z.ZodRawShape>(s: S) => z.object(s, { error: "params must be an object" });
-const filled = typed((e) => z.string(e), "a non-empty string", (v) => !!v.trim());
-const chars = (lo: number, hi: number, what = `${lo} to ${hi} characters`) => typed((e) => z.string(e), what, (v) => (!lo || !!v.trim()) && v.length <= hi);
+const filled = typed(
+  (e) => z.string(e),
+  "a non-empty string",
+  (v) => !!v.trim(),
+);
+const chars = (lo: number, hi: number, what = `${lo} to ${hi} characters`) =>
+  typed(
+    (e) => z.string(e),
+    what,
+    (v) => (!lo || !!v.trim()) && v.length <= hi,
+  );
 const int = rule<number>("an integer", (v) => whole(v));
 const posInt = typed(z.int, "a positive integer", (v) => v >= 1);
 const nonNeg = rule<number>("a non-negative integer", (v) => Number.isSafeInteger(v) && (v as number) >= 0);
@@ -19,21 +52,47 @@ const agent = z.enum(AGENTS, { error: `one of ${AGENTS.join(", ")}` });
 // agent.models, agent.commands, agent.usage say it as they always did.
 const listedAgent = z.enum(AGENTS, { error: (i) => `: unknown agent ${String(i.input)}` });
 const permission = oneOf(["bypass", "ask"]);
-const ticketKey = typed((e) => z.string(e), "a ticket key, like ENG-123", (v) => KEY.test(v));
+const ticketKey = typed(
+  (e) => z.string(e),
+  "a ticket key, like ENG-123",
+  (v) => KEY.test(v),
+);
 const name100 = rule<string>("1 to 100 characters", isStr); // the handler's cleanName trims and counts
 const ask = chars(1, MAX_ASK);
 const result = chars(1, MAX_FACTORY_RESULT);
-const orNull = (what: string, ok: (v: unknown) => boolean) => rule<string | null>(`${what} or null`, (v) => v === null || ok(v));
+const orNull = (what: string, ok: (v: unknown) => boolean) =>
+  rule<string | null>(`${what} or null`, (v) => v === null || ok(v));
 const nonEmpty200 = (v: unknown) => isStr(v) && !!v && v.length <= 200;
 // What a branch diff was taken against: the base commit and the workspace's HEAD and branch then.
-const diffAt = z.object({ base: str, head: str.nullable(), branch: str.nullable() }, { error: ": the diff's own (workspace.diff) is needed" });
+const diffAt = z.object(
+  { base: str, head: str.nullable(), branch: str.nullable() },
+  { error: ": the diff's own (workspace.diff) is needed" },
+);
 export type DiffAt = z.infer<typeof diffAt>;
 const askOption = z.object({ label: chars(1, 80), description: upTo(300).optional() });
 export type AskOption = z.infer<typeof askOption>;
 // Its items' own types fail with its message too, at their path.
-const askOptions = typed((e) => z.array(z.object({ label: z.string(e).describe("Up to 80 characters"), description: z.string(e).describe("Up to 300 characters").optional() }, e), e).max(MAX_ASK_OPTIONS, e),
-  `up to ${MAX_ASK_OPTIONS}, each a label of 1 to 80 characters and a description of up to 300`, (v) => v.every((o) => askOption.safeParse(o).success));
-const image = z.object({ mime: rule<ImageMime>(`one of ${IMAGE_MIMES.join(", ")}`, (v) => IMAGE_MIMES.includes(v as ImageMime)), data: rule<string>("base64", isStr) });
+const askOptions = typed(
+  (e) =>
+    z
+      .array(
+        z.object(
+          {
+            label: z.string(e).describe("Up to 80 characters"),
+            description: z.string(e).describe("Up to 300 characters").optional(),
+          },
+          e,
+        ),
+        e,
+      )
+      .max(MAX_ASK_OPTIONS, e),
+  `up to ${MAX_ASK_OPTIONS}, each a label of 1 to 80 characters and a description of up to 300`,
+  (v) => v.every((o) => askOption.safeParse(o).success),
+);
+const image = z.object({
+  mime: rule<ImageMime>(`one of ${IMAGE_MIMES.join(", ")}`, (v) => IMAGE_MIMES.includes(v as ImageMime)),
+  data: rule<string>("base64", isStr),
+});
 export type ImageInput = z.infer<typeof image>;
 const images = z.array(image, { error: "an array" });
 const blob = z.object({ token: str, size: num, sha256: str }); // sha256: hex
@@ -44,18 +103,46 @@ const moved = z.object({ host: str, workspace: str });
 // source's settings for the project use (names only); empty when they can't be read. movedFrom: the source's own.
 // envDropped: chat env names not carried (literal values, maybe keys, stay on the source; ${secret:…} refs go).
 // lastSeqs: each chat's lastSeq at export, for workspace.archive's expectSeqs.
-const moveMeta = z.object({ workspace: str, name: str, label: str.optional(), branch: str, baseBranch: str.nullable().optional(), headSha: str, checkpoint: str, tree: str,
-  ownsBranch: bool, origin: str.nullable(), secretNames: z.array(str), envDropped: z.array(str), lastSeqs: z.record(z.string(), num), movedFrom: moved.optional() });
+const moveMeta = z.object({
+  workspace: str,
+  name: str,
+  label: str.optional(),
+  branch: str,
+  baseBranch: str.nullable().optional(),
+  headSha: str,
+  checkpoint: str,
+  tree: str,
+  ownsBranch: bool,
+  origin: str.nullable(),
+  secretNames: z.array(str),
+  envDropped: z.array(str),
+  lastSeqs: z.record(z.string(), num),
+  movedFrom: moved.optional(),
+});
 export type MoveMeta = z.infer<typeof moveMeta>;
-const keys30 = rule<string[]>("up to 30 ticket keys", (v) => Array.isArray(v) && v.length <= 30 && v.every((x) => isStr(x) && KEY.test(x)));
+const keys30 = rule<string[]>(
+  "up to 30 ticket keys",
+  (v) => Array.isArray(v) && v.length <= 30 && v.every((x) => isStr(x) && KEY.test(x)),
+);
 // tracker.call's args, as an agent's ticket tools give them (mcp.ts): shape only. Each op's own checks (tickets.ts runOp,
 // drafts; factory.ts checkWrite) run where the op runs, on the client's side of a relay too.
 const keys = (what: string, e = { error: what }) => z.array(z.string(e), e).max(30, e);
 // create's items, parents first: parent is an earlier item's ref or an existing ticket's key. epic: Jira's epic issue
 // type; in Linear any parent is the epic (sub-issues). blockedBy, relates: refs of this call (any position) or keys.
-const draft = z.object({ ref: str.describe("This call's own name for the item, for parent links"), title: str, body: str.describe("Markdown"), epic: bool.optional(), parent: str.optional(),
-  blockedBy: keys("up to 30 refs or ticket keys").describe("Refs or keys of the tickets that must be done first").optional(),
-  relates: keys("up to 30 refs or ticket keys").describe("Refs or keys of related tickets").optional() }, { error: "a table" });
+const draft = z.object(
+  {
+    ref: str.describe("This call's own name for the item, for parent links"),
+    title: str,
+    body: str.describe("Markdown"),
+    epic: bool.optional(),
+    parent: str.optional(),
+    blockedBy: keys("up to 30 refs or ticket keys")
+      .describe("Refs or keys of the tickets that must be done first")
+      .optional(),
+    relates: keys("up to 30 refs or ticket keys").describe("Refs or keys of related tickets").optional(),
+  },
+  { error: "a table" },
+);
 export type TicketDraft = z.infer<typeof draft>;
 const tickets = { error: "1 to 30 tickets" };
 // mapped: move and comment only through the repo's mapped tracker, else nothing (the factory line's). link: blockedBy and
@@ -64,20 +151,45 @@ const tickets = { error: "1 to 30 tickets" };
 // passes an agent's on). version: release's (Jira's fixVersion, made if missing; Linear: a label of that name).
 // title, body: edit's new title and whole new description, either or both. was: the ticket as its question showed it
 // (hostd's, never an agent's): the edit refuses, writing nothing, if the tracker's title or description differ now.
-export const trackerArgs = z.object({ key: str.describe("Ticket key like ENG-123; default: the ticket this workspace's branch names").optional(), query: str.optional(), text: str.optional(),
-  state: z.enum(["started", "done"], { error: "started or done" }).optional(), origin: str.optional(), items: z.array(draft, tickets).min(1, tickets).max(30, tickets).optional(),
-  mapped: z.literal(true, { error: "true" }).optional(), blockedBy: keys("up to 30 ticket keys").describe("Keys of the tickets that block it").optional(),
-  relates: keys("up to 30 ticket keys").describe("Keys of related tickets").optional(), unlink: keys("up to 30 ticket keys").describe("Keys to unlink from it").optional(),
-  comment: str.optional(), version: str.optional(), title: str.optional(), body: str.describe("The whole new description, markdown").optional(),
-  was: z.object({ title: str, body: str }, { error: "a table" }).optional() }, { error: "a table" });
+export const trackerArgs = z.object(
+  {
+    key: str.describe("Ticket key like ENG-123; default: the ticket this workspace's branch names").optional(),
+    query: str.optional(),
+    text: str.optional(),
+    state: z.enum(["started", "done"], { error: "started or done" }).optional(),
+    origin: str.optional(),
+    items: z.array(draft, tickets).min(1, tickets).max(30, tickets).optional(),
+    mapped: z.literal(true, { error: "true" }).optional(),
+    blockedBy: keys("up to 30 ticket keys").describe("Keys of the tickets that block it").optional(),
+    relates: keys("up to 30 ticket keys").describe("Keys of related tickets").optional(),
+    unlink: keys("up to 30 ticket keys").describe("Keys to unlink from it").optional(),
+    comment: str.optional(),
+    version: str.optional(),
+    title: str.optional(),
+    body: str.describe("The whole new description, markdown").optional(),
+    was: z.object({ title: str, body: str }, { error: "a table" }).optional(),
+  },
+  { error: "a table" },
+);
 export type TrackerArgs = z.infer<typeof trackerArgs>;
-const id = { id: str }, session = { session: str }, project = { project: str }, item = { project: str, key: str }, token = { token: str }, workspace = { workspace: str };
+const id = { id: str },
+  session = { session: str },
+  project = { project: str },
+  item = { project: str, key: str },
+  token = { token: str },
+  workspace = { workspace: str };
 const refresh = { refresh: bool.optional() };
 const view = P({ workspace: str.optional(), project: str.optional(), key: str.optional(), name: str });
 
 // session.create's (and a moved chat's) own layer; other params pass.
-export const sessionOpts = z.object({ env: env.optional(), model: str.optional(), effort: str.optional(), fast: bool.optional(), plan: bool.optional(),
-  options: z.record(z.string(), str, { error: "a table of strings" }).optional() });
+export const sessionOpts = z.object({
+  env: env.optional(),
+  model: str.optional(),
+  effort: str.optional(),
+  fast: bool.optional(),
+  plan: bool.optional(),
+  options: z.record(z.string(), str, { error: "a table of strings" }).optional(),
+});
 
 export const PARAMS = {
   "host.info": P({}),
@@ -91,44 +203,115 @@ export const PARAMS = {
   "project.branches": P({ ...project, fetch: bool.optional() }),
   "project.setTrust": P({ ...project, mode: oneOf(["trusted", "ask", "unsafe"]) }),
   "project.rename": P({ ...id, name: name100 }),
-  "workspace.create": P({ ...project, mode: oneOf(["worktree", "folder"]), name: upTo(100).optional(), branch: upTo(100).optional(), pr: posInt.optional(), from: str.optional(), label: upTo(100).optional() }),
+  "workspace.create": P({
+    ...project,
+    mode: oneOf(["worktree", "folder"]),
+    name: upTo(100).optional(),
+    branch: upTo(100).optional(),
+    pr: posInt.optional(),
+    from: str.optional(),
+    label: upTo(100).optional(),
+  }),
   "workspace.list": P({ project: str.optional() }),
   "workspace.rename": P({ ...id, label: name100 }),
   "workspace.remove": P({ ...id, undoImport: bool.optional(), force: bool.optional() }),
-  "workspace.archive": P({ ...id, force: bool.optional(), expectTree: str.optional(), expectHead: str.optional(), expectSeqs: z.record(z.string(), num).optional(), movedTo: moved.optional() }),
+  "workspace.archive": P({
+    ...id,
+    force: bool.optional(),
+    expectTree: str.optional(),
+    expectHead: str.optional(),
+    expectSeqs: z.record(z.string(), num).optional(),
+    movedTo: moved.optional(),
+  }),
   "workspace.restore": P(id),
   "workspace.switch": P({ ...id, branch: upTo(100).optional(), pr: posInt.optional(), force: bool.optional() }),
-  "workspace.diff": P({ ...id, sessionId: str.optional(), turn: int.optional(), base: str.optional(), commit: str.optional(), uncommitted: rule<true>("true", (v) => v === true).optional(), pr: posInt.optional() }),
-  "workspace.revert": P({ ...id, path: str, from: str.optional(), base: str.optional(),
-    at: diffAt }),
+  "workspace.diff": P({
+    ...id,
+    sessionId: str.optional(),
+    turn: int.optional(),
+    base: str.optional(),
+    commit: str.optional(),
+    uncommitted: rule<true>("true", (v) => v === true).optional(),
+    pr: posInt.optional(),
+  }),
+  "workspace.revert": P({ ...id, path: str, from: str.optional(), base: str.optional(), at: diffAt }),
   "workspace.files": P(id),
   "workspace.review": P({ ...id, session: str.optional(), turn: int.optional() }),
   "workspace.review_dismiss": P({ ...session, finding: str, reason: str }),
   "workspace.read": P({ ...id, path: str }),
   "workspace.status": P(id),
-  "workspace.git": P({ ...id, op: rule<"fetch" | "pull" | "push" | "abort">("fetch, pull, push or abort", (v) => ["fetch", "pull", "push", "abort"].includes(v as string)) }),
+  "workspace.git": P({
+    ...id,
+    op: rule<"fetch" | "pull" | "push" | "abort">("fetch, pull, push or abort", (v) =>
+      ["fetch", "pull", "push", "abort"].includes(v as string),
+    ),
+  }),
   "workspace.history": P(id),
   "workspace.export": P({ ...id, chats: bool.optional(), full: bool.optional() }),
-  "workspace.import": P({ ...project, bundle: blob, chats: blob, meta: moveMeta, fromHost: filled, onDiverged: oneOf(["overwrite", "rename"]).optional() }),
-  "session.create": sessionOpts.extend({ workspace: str, agent, permission: permission.optional(), prompt: str.optional(), images: images.optional() }),
-  "session.configure": P({ ...session, model: orNull("a non-empty string", nonEmpty200).optional(), effort: orNull("a non-empty string", nonEmpty200).optional(),
-    fast: rule<boolean | null>("true, false or null", (v) => v === null || typeof v === "boolean").optional(), plan: rule<boolean | null>("true, false or null", (v) => v === null || typeof v === "boolean").optional(),
+  "workspace.import": P({
+    ...project,
+    bundle: blob,
+    chats: blob,
+    meta: moveMeta,
+    fromHost: filled,
+    onDiverged: oneOf(["overwrite", "rename"]).optional(),
+  }),
+  "session.create": sessionOpts.extend({
+    workspace: str,
+    agent,
+    permission: permission.optional(),
+    prompt: str.optional(),
+    images: images.optional(),
+  }),
+  "session.configure": P({
+    ...session,
+    model: orNull("a non-empty string", nonEmpty200).optional(),
+    effort: orNull("a non-empty string", nonEmpty200).optional(),
+    fast: rule<boolean | null>("true, false or null", (v) => v === null || typeof v === "boolean").optional(),
+    plan: rule<boolean | null>("true, false or null", (v) => v === null || typeof v === "boolean").optional(),
     // A bad key is the table's: its path would end in it, empty or 200+ characters.
-    options: z.record(z.string(), orNull("a non-empty string", nonEmpty200), { error: "a table of strings or nulls" })
-      .refine((o) => Object.keys(o).every(nonEmpty200), { error: "a table keyed by 1 to 200 characters" }).optional() }),
+    options: z
+      .record(z.string(), orNull("a non-empty string", nonEmpty200), { error: "a table of strings or nulls" })
+      .refine((o) => Object.keys(o).every(nonEmpty200), { error: "a table keyed by 1 to 200 characters" })
+      .optional(),
+  }),
   "session.rename": P({ ...session, title: name100 }),
-  "session.handoff": P({ ...session, agent, permission: permission.optional(), prompt: str.optional(), model: str.optional(), effort: str.optional(), fast: bool.optional(), plan: bool.optional() }),
+  "session.handoff": P({
+    ...session,
+    agent,
+    permission: permission.optional(),
+    prompt: str.optional(),
+    model: str.optional(),
+    effort: str.optional(),
+    fast: bool.optional(),
+    plan: bool.optional(),
+  }),
   "session.rewind": P({ ...session, seq: num }), // the handler's eventAt says which seq
   "session.fork": P({ ...session, seq: num, newWorkspace: bool.optional() }),
   "session.import": P({ agent, agentSessionId: str, permission: permission.optional(), workspace: str.optional() }),
   "session.list": P({}),
   "session.send": P({ ...session, text: str, images: images.optional() }),
   "session.image": P({ ...session, id: str }), // images.read checks the name
-  "session.shell": P({ ...session, command: rule<string>("a non-empty string", (v) => isStr(v) && !!v.trim() && v.length <= 100_000) }),
+  "session.shell": P({
+    ...session,
+    command: rule<string>("a non-empty string", (v) => isStr(v) && !!v.trim() && v.length <= 100_000),
+  }),
   "session.interrupt": P(session),
-  "session.approve": P({ ...session, id: str, decision: oneOf(["allow", "deny", "always", "never"]), message: upTo(MAX_SEND).optional() }),
+  "session.approve": P({
+    ...session,
+    id: str,
+    decision: oneOf(["allow", "deny", "always", "never"]),
+    message: upTo(MAX_SEND).optional(),
+  }),
   // The handler checks them against the questions.
-  "session.answer": P({ ...session, id: str, answers: rule<string[][] | null>("null or one array per question", (v) => v === null || (Array.isArray(v) && v.every((a) => Array.isArray(a) && a.every(isStr)))) }),
+  "session.answer": P({
+    ...session,
+    id: str,
+    answers: rule<string[][] | null>(
+      "null or one array per question",
+      (v) => v === null || (Array.isArray(v) && v.every((a) => Array.isArray(a) && a.every(isStr))),
+    ),
+  }),
   "session.deliver": P({ ...session, id: str.optional(), deliver: bool }),
   "session.compact": P(session),
   "session.commands": P(session),
@@ -165,16 +348,36 @@ export const PARAMS = {
   "tracker.offer": P({ on: bool }),
   "tracker.sync": P({ trackers: syncedTrackers.nullable() }),
   "tracker.answer": P({ id: str, result: z.unknown().optional(), error: str.optional() }),
-  "tracker.call": P({ ...token, op: rule<TrackerOp>(TRACKER_OPS.join(", "), (v) => TRACKER_OPS.includes(v as TrackerOp)), args: trackerArgs.optional() }),
+  "tracker.call": P({
+    ...token,
+    op: rule<TrackerOp>(TRACKER_OPS.join(", "), (v) => TRACKER_OPS.includes(v as TrackerOp)),
+    args: trackerArgs.optional(),
+  }),
   "session.peers": P(token),
   "session.message": P({ ...token, ...session, text: filled }),
-  "session.start": P({ ...token, ticket: typed((e) => z.string(e), "a ticket key, like ENG-123", (v) => !!v.trim()).describe("Ticket key like ENG-123"), agent,
-    prompt: filled.describe("The new chat's first message: what to do. The chat reads the ticket itself") }),
+  "session.start": P({
+    ...token,
+    ticket: typed(
+      (e) => z.string(e),
+      "a ticket key, like ENG-123",
+      (v) => !!v.trim(),
+    ).describe("Ticket key like ENG-123"),
+    agent,
+    prompt: filled.describe("The new chat's first message: what to do. The chat reads the ticket itself"),
+  }),
   "session.read": P({ ...token, ...session }),
   "session.review": P(token),
   "session.review_read": P(token),
-  "factory.enqueue": P({ ...project, key: ticketKey, acceptor: rule<"human">(` can only be "human" (an item's acceptor is only lowered)`, (v) => v === "human").optional(), agent: agent.optional(),
-    model: chars(1, 200).optional() }),
+  "factory.enqueue": P({
+    ...project,
+    key: ticketKey,
+    acceptor: rule<"human">(
+      ` can only be "human" (an item's acceptor is only lowered)`,
+      (v) => v === "human",
+    ).optional(),
+    agent: agent.optional(),
+    model: chars(1, 200).optional(),
+  }),
   "factory.ready": P({ ...project, key: ticketKey }),
   "factory.list": P({ project: str.optional() }),
   "factory.halt": P({ ...project, on: bool }),
@@ -182,34 +385,91 @@ export const PARAMS = {
   "factory.resolve": P({ ...item, to: oneOf(["queued", "dropped", "pr"]) }),
   "factory.stop": P(item),
   "factory.escape": P({ ...item, reason: filled }),
-  "factory.release_signoff": P({ ...project, sha: rule<string>("7 to 40 hex digits", (v) => isStr(v) && /^[0-9a-f]{7,40}$/i.test(v.trim())) }),
+  "factory.release_signoff": P({
+    ...project,
+    sha: rule<string>("7 to 40 hex digits", (v) => isStr(v) && /^[0-9a-f]{7,40}$/i.test(v.trim())),
+  }),
   "factory.settle": P(item),
   "factory.metrics": P({ project: str.optional(), days: overZero.optional() }),
   "factory.route": P({ project: str.optional() }),
-  "factory.gate": P({ ...item, verdict: oneOf(["go", "clarify", "defer", "kill", "research"]), note: str.optional(), kind: str.optional(), blockedBy: keys30.optional(),
-    rows: z.array(int, { error: "a list of rows" }).optional() }),
+  "factory.gate": P({
+    ...item,
+    verdict: oneOf(["go", "clarify", "defer", "kill", "research"]),
+    note: str.optional(),
+    kind: str.optional(),
+    blockedBy: keys30.optional(),
+    rows: z.array(int, { error: "a list of rows" }).optional(),
+  }),
   "factory.accept": P({ ...item, verdict: oneOf(["accept", "reject", "seen"]), note: str.optional() }),
-  "factory.verdict": P({ ...token, criteria: z.array(z.object({ id: str, pass: bool, evidence: str.optional() }), { error: "a list" }), notes: str.optional(),
-    findings: z.array(z.object({ file: str.describe("A repo path"), line: posInt, text: str }), { error: "a list" }).describe("A reviewer's: each defect at its place in the repo").optional() }),
-  "factory.propose": P({ ...token, title: typed((e) => z.string(e), "one line of 1 to 200 characters", (v) => !!v.trim() && !v.includes("\n") && v.length <= 200).describe("One line"),
-    prompt: chars(1, 30_000).describe("The task, as a builder would get it: what and why, then an `## Acceptance criteria` heading with a list of checks"),
-    kind: str.describe(`What its result is: code (the default), a document (${FACTORY_KINDS.filter((k) => k !== "code").join(", ")}), or a kind of this project's own`).optional() }),
+  "factory.verdict": P({
+    ...token,
+    criteria: z.array(z.object({ id: str, pass: bool, evidence: str.optional() }), { error: "a list" }),
+    notes: str.optional(),
+    findings: z
+      .array(z.object({ file: str.describe("A repo path"), line: posInt, text: str }), { error: "a list" })
+      .describe("A reviewer's: each defect at its place in the repo")
+      .optional(),
+  }),
+  "factory.propose": P({
+    ...token,
+    title: typed(
+      (e) => z.string(e),
+      "one line of 1 to 200 characters",
+      (v) => !!v.trim() && !v.includes("\n") && v.length <= 200,
+    ).describe("One line"),
+    prompt: chars(1, 30_000).describe(
+      "The task, as a builder would get it: what and why, then an `## Acceptance criteria` heading with a list of checks",
+    ),
+    kind: str
+      .describe(
+        `What its result is: code (the default), a document (${FACTORY_KINDS.filter((k) => k !== "code").join(", ")}), or a kind of this project's own`,
+      )
+      .optional(),
+  }),
   "factory.submit": P({ ...token, key: ticketKey.describe("Ticket key like ENG-123") }),
   "factory.result": P({ ...token, text: result.describe("The document, markdown") }),
-  "factory.ask": P({ ...token, to: typed((e) => z.string(e), `a role's name or "human"`, (v) => !!v.trim()).describe('A role\'s name, or "human"; a role the project does not have asks the human'),
-    question: ask.describe(`Up to ${MAX_ASK} characters, with what the answer needs`), options: askOptions.describe("The choices, if the answer is one of a few; a pick answers with its label").optional() }),
+  "factory.ask": P({
+    ...token,
+    to: typed(
+      (e) => z.string(e),
+      `a role's name or "human"`,
+      (v) => !!v.trim(),
+    ).describe('A role\'s name, or "human"; a role the project does not have asks the human'),
+    question: ask.describe(`Up to ${MAX_ASK} characters, with what the answer needs`),
+    options: askOptions
+      .describe("The choices, if the answer is one of a few; a pick answers with its label")
+      .optional(),
+  }),
   "factory.role_answer": P({ ...token, text: result.describe("The answer, markdown") }),
   "factory.answer": P({ ...item, text: filled }),
-  "factory.dispute_open": P({ ...token, criterion: str.describe("Its id, as the inspection named it (c2, say)"), why: ask.describe(`Up to ${MAX_ASK} characters: why it does not belong to this task`) }),
+  "factory.dispute_open": P({
+    ...token,
+    criterion: str.describe("Its id, as the inspection named it (c2, say)"),
+    why: ask.describe(`Up to ${MAX_ASK} characters: why it does not belong to this task`),
+  }),
   "factory.dispute": P({ ...item, verdict: oneOf(["keep", "drop"]), note: str.optional() }),
-  "factory.accept_verdict": P({ ...token, accept: bool.optional(), note: chars(0, MAX_ASK, `up to ${MAX_ASK} characters`).describe(`Up to ${MAX_ASK} characters`).optional(),
-    revert: bool.describe("Revert the document you accepted (accept is then ignored)").optional() }),
-  "factory.decide": P({ ...token, subject: str.describe("The item's key, as the matter names it (FP-3, say)"), verdict: str, reason: ask.describe(`Up to ${MAX_ASK} characters`),
-    text: str.describe("With answer: the answer to the builder's question").optional() }),
+  "factory.accept_verdict": P({
+    ...token,
+    accept: bool.optional(),
+    note: chars(0, MAX_ASK, `up to ${MAX_ASK} characters`).describe(`Up to ${MAX_ASK} characters`).optional(),
+    revert: bool.describe("Revert the document you accepted (accept is then ignored)").optional(),
+  }),
+  "factory.decide": P({
+    ...token,
+    subject: str.describe("The item's key, as the matter names it (FP-3, say)"),
+    verdict: str,
+    reason: ask.describe(`Up to ${MAX_ASK} characters`),
+    text: str.describe("With answer: the answer to the builder's question").optional(),
+  }),
   "factory.confirm": P({ ...project, decision: num, ok: bool }),
   "factory.decisions": P({ project: str.optional(), query: str.optional(), limit: intRange(1, 1000).optional() }),
   "factory.resume": P(project),
-  "factory.revise": P({ ...token, decision: num.describe("The decision's # in the journal"), verdict: str, why: ask.describe(`Up to ${MAX_ASK} characters`) }),
+  "factory.revise": P({
+    ...token,
+    decision: num.describe("The decision's # in the journal"),
+    verdict: str,
+    why: ask.describe(`Up to ${MAX_ASK} characters`),
+  }),
   "factory.watch_eval": P(project),
   "factory.decide_eval": P(project),
   "factory.lessons": P(project),

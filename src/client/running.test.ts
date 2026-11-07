@@ -2,9 +2,16 @@ import { expect, test } from "bun:test";
 import type { AgentEvent, BgTask, Session, SessionEvent } from "../protocol.ts";
 import { runningOf, strip } from "./running.ts";
 
-const log = (es: AgentEvent[]) => es.map((e, i) => ({ ...e, session: "s", seq: i + 1, ts: (i + 1) * 1000 }) as SessionEvent);
+const log = (es: AgentEvent[]) =>
+  es.map((e, i) => ({ ...e, session: "s", seq: i + 1, ts: (i + 1) * 1000 }) as SessionEvent);
 const chat = (status: Session["status"], tasks: BgTask[]) => ({ status, tasks }) as Session;
-const task = (id: string, kind: BgTask["kind"], description: string, startedAt: number, x: Partial<BgTask> = {}): BgTask => ({ id, kind, description, status: "running", startedAt, ...x });
+const task = (
+  id: string,
+  kind: BgTask["kind"],
+  description: string,
+  startedAt: number,
+  x: Partial<BgTask> = {},
+): BgTask => ({ id, kind, description, status: "running", startedAt, ...x });
 const now = 1_000_000;
 
 test("a chat's running work: shell tasks, subagents with their latest step, scripts; newest first", () => {
@@ -15,7 +22,12 @@ test("a chat's running work: shell tasks, subagents with their latest step, scri
     { type: "tool_result", id: "s1", output: "", isError: false, parent: "ag1" },
     { type: "tool_call", id: "s2", name: "Read", input: { file_path: "src/server.ts" }, parent: "ag1" },
     // a background one: answered at once (the placeholder), running while its task runs; known by progress reports
-    { type: "tool_call", id: "ag2", name: "Agent", input: { description: "Run the slow suite", run_in_background: true } },
+    {
+      type: "tool_call",
+      id: "ag2",
+      name: "Agent",
+      input: { description: "Run the slow suite", run_in_background: true },
+    },
     { type: "tool_result", id: "ag2", output: "Async agent launched successfully.", isError: false },
     { type: "progress", text: "Bash bun test e2e", tools: 4, parent: "ag2" },
     // codex: a sub-agent's spawn, its task named by thread
@@ -43,10 +55,15 @@ test("a chat's running work: shell tasks, subagents with their latest step, scri
     { kind: "script", script: "dev", text: "▶ Dev server" }, // the title shown, the id kept
   ]);
   // The turn ended (interrupted): its unanswered subagent stops counting; background ones go on.
-  expect(runningOf({ ...s, status: "idle" }, es, [], now).map((x) => x.text)).not.toContain("◐ Check handlers · 2 tool uses · Read src/server.ts");
+  expect(runningOf({ ...s, status: "idle" }, es, [], now).map((x) => x.text)).not.toContain(
+    "◐ Check handlers · 2 tool uses · Read src/server.ts",
+  );
   expect(runningOf(chat("idle", []), [], [], now)).toEqual([]);
   // The strip: three lines, then how many more.
-  expect(strip(runningOf(s, es, [{ name: "dev" }], now))).toMatchObject({ lines: [{ task: "b1" }, { task: "th" }, { task: "a2" }], more: 3 });
+  expect(strip(runningOf(s, es, [{ name: "dev" }], now))).toMatchObject({
+    lines: [{ task: "b1" }, { task: "th" }, { task: "a2" }],
+    more: 3,
+  });
   expect(strip([]).more).toBe(0);
 });
 
@@ -60,5 +77,7 @@ test("a subagent left unanswered by an earlier, interrupted turn is not running 
   ]);
   expect(runningOf(chat("working", []), es, [], now).map((x) => x.text)).toEqual(["◐ This turn's · 0 tool uses"]);
   // its task, were it a background one, still counts
-  expect(runningOf(chat("working", [task("a", "agent", "Cut off", 1, { tool: "old" })]), es, [], now).map((x) => x.text)).toEqual(["◐ This turn's · 0 tool uses", "◐ Cut off · 0 tool uses"]);
+  expect(
+    runningOf(chat("working", [task("a", "agent", "Cut off", 1, { tool: "old" })]), es, [], now).map((x) => x.text),
+  ).toEqual(["◐ This turn's · 0 tool uses", "◐ Cut off · 0 tool uses"]);
 });

@@ -11,7 +11,23 @@ import { VERSION } from "../protocol.ts";
 import { git } from "./git.ts";
 import { startServer } from "./server.ts";
 import { titling } from "./sessions.ts";
-import { cleanup, servers, temp, repo, start, client, waitStatus, chat, withClaudeDir, claudeTranscript, CL1, CL2, said, answered, until } from "./hostd-harness.ts";
+import {
+  cleanup,
+  servers,
+  temp,
+  repo,
+  start,
+  client,
+  waitStatus,
+  chat,
+  withClaudeDir,
+  claudeTranscript,
+  CL1,
+  CL2,
+  said,
+  answered,
+  until,
+} from "./hostd-harness.ts";
 
 afterEach(cleanup);
 
@@ -23,13 +39,17 @@ test("import lands in the project's folder workspace, creating both on demand", 
     const server = await start(await temp());
     const c = await client(server.path);
     // Concurrent: both race to create the folder workspace; the loser joins the winner's.
-    const [a, b] = await Promise.all([CL1, CL2].map((id) => c.call<Session>("session.import", { agent: "claude", agentSessionId: id })));
+    const [a, b] = await Promise.all(
+      [CL1, CL2].map((id) => c.call<Session>("session.import", { agent: "claude", agentSessionId: id })),
+    );
     expect(a!.workspace).toMatchObject({ mode: "folder", dir: realpathSync(dir) });
     const [p] = await c.call<Project[]>("project.list");
     expect(p).toMatchObject({ path: realpathSync(dir), git: true, id: a!.workspace.projectId });
     expect(b!.workspace.id).toBe(a!.workspace.id);
     expect((await c.call<Workspace[]>("workspace.list")).length).toBe(1);
-    await expect(c.call("session.import", { agent: "claude", agentSessionId: "c1a0de00-0000-4000-8000-00000000000f" })).rejects.toThrow("not found");
+    await expect(
+      c.call("session.import", { agent: "claude", agentSessionId: "c1a0de00-0000-4000-8000-00000000000f" }),
+    ).rejects.toThrow("not found");
     c.close();
   });
 });
@@ -37,16 +57,24 @@ test("import lands in the project's folder workspace, creating both on demand", 
 test("workspace.history lists the dir's agent sessions no chat holds; a removed chat's comes back into its workspace", async () => {
   const dir = realpathSync(await repo());
   const fakeHome = await temp();
-  for (const id of [CL1, CL2]) claudeTranscript(fakeHome, id, dir, [said(`hi ${id}`)], dir.replace(/[^a-zA-Z0-9]/g, "-")); // claude's folder for dir
+  for (const id of [CL1, CL2])
+    claudeTranscript(fakeHome, id, dir, [said(`hi ${id}`)], dir.replace(/[^a-zA-Z0-9]/g, "-")); // claude's folder for dir
   await withClaudeDir(fakeHome, async () => {
     const c = await client((await start(await temp())).path);
     await c.call("settings.setHost", { patch: { agents: { codex: { binary: "/nonexistent/codex" } } } }); // not asked of a real one
     const s = await c.call<Session>("session.import", { agent: "claude", agentSessionId: CL1 });
-    const ids = async () => (await c.call<{ agentSessionId: string }[]>("workspace.history", { id: s.workspace.id })).map((x) => x.agentSessionId);
+    const ids = async () =>
+      (await c.call<{ agentSessionId: string }[]>("workspace.history", { id: s.workspace.id })).map(
+        (x) => x.agentSessionId,
+      );
     expect(await ids()).toEqual([CL2]);
     await c.call("session.remove", { session: s.id });
     expect((await ids()).sort()).toEqual([CL1, CL2]);
-    const back = await c.call<Session>("session.import", { agent: "claude", agentSessionId: CL1, workspace: s.workspace.id });
+    const back = await c.call<Session>("session.import", {
+      agent: "claude",
+      agentSessionId: CL1,
+      workspace: s.workspace.id,
+    });
     expect(back.workspace.id).toBe(s.workspace.id);
     expect(await ids()).toEqual([CL2]);
     c.close();
@@ -67,7 +95,11 @@ async function imported(home: string, agent: string, id: string, o: { secret?: s
 // A fake agent binary: the fixture script under bun; --version says a v2.
 async function fakeBin(script: string) {
   const bin = join(await temp(), "agent");
-  writeFileSync(bin, `#!/bin/sh\n[ "$1" = --version ] && echo 2.0.32 && exit 0\nexec ${process.execPath} ${join(import.meta.dir, "../adapters/fixtures", script)} "$@"\n`, { mode: 0o755 });
+  writeFileSync(
+    bin,
+    `#!/bin/sh\n[ "$1" = --version ] && echo 2.0.32 && exit 0\nexec ${process.execPath} ${join(import.meta.dir, "../adapters/fixtures", script)} "$@"\n`,
+    { mode: 0o755 },
+  );
   return bin;
 }
 
@@ -82,12 +114,20 @@ test("import: a claude session through the SDK: its chain (no rewound branch), i
     answered({ type: "thinking", thinking: "use ls", signature: "x" }),
     answered({ type: "tool_use", id: "tu1", name: "Bash", input: { command: "ls" } }),
     "{not json",
-    { ...said([{ type: "tool_result", tool_use_id: "tu1", content: `README.md ${SECRET}`, is_error: false }]), toolUseResult: { stdout: "README.md" } },
+    {
+      ...said([{ type: "tool_result", tool_use_id: "tu1", content: `README.md ${SECRET}`, is_error: false }]),
+      toolUseResult: { stdout: "README.md" },
+    },
     { ...answered({ type: "text", text: "a subagent" }), isSidechain: true },
     answered({ type: "text", text: "One file." }), // 8
     said("an idea later rewound"),
     answered({ type: "text", text: "rewound away" }),
-    { ...said("<command-name>/rename</command-name>\n<command-message>rename</command-message>\n<command-args>Стенд 1</command-args>"), at: 8 },
+    {
+      ...said(
+        "<command-name>/rename</command-name>\n<command-message>rename</command-message>\n<command-args>Стенд 1</command-args>",
+      ),
+      at: 8,
+    },
     said("<local-command-stdout>Session renamed to: Стенд 1</local-command-stdout>"),
     { type: "custom-title", customTitle: "Стенд 1", sessionId: CL1 },
     "",
@@ -114,11 +154,24 @@ test("import: a claude session through the SDK: its chain (no rewound branch), i
   // The next turn continues the numbering; the handoff transcript reads the imported turns as a native chat's.
   await c.call("session.send", { session: s.id, text: "more" });
   await waitStatus(c, s.id, "idle");
-  expect((await c.call<SessionEvent[]>("session.events", { session: s.id, since: 0 })).find((e) => e.type === "turn_start" && e.turn === 3)).toBeTruthy();
+  expect(
+    (await c.call<SessionEvent[]>("session.events", { session: s.id, since: 0 })).find(
+      (e) => e.type === "turn_start" && e.turn === 3,
+    ),
+  ).toBeTruthy();
   const h = await c.call<Session>("session.handoff", { session: s.id, agent: "codex", permission: "bypass" });
   await waitStatus(c, h.id, "idle");
   const text = ((await c.call<SessionEvent[]>("session.events", { session: h.id, since: 0 }))[0] as any).text as string;
-  const order = ["HUMAN: list files", "--- turn 1 ---", "[tool Bash] ls", "  -> ok: README.md", "ASSISTANT: One file.", "--- turn 1 end ---", "HUMAN: /rename Стенд 1", "HUMAN: more"];
+  const order = [
+    "HUMAN: list files",
+    "--- turn 1 ---",
+    "[tool Bash] ls",
+    "  -> ok: README.md",
+    "ASSISTANT: One file.",
+    "--- turn 1 end ---",
+    "HUMAN: /rename Стенд 1",
+    "HUMAN: more",
+  ];
   const at = order.map((x) => text.indexOf(x));
   expect(at.every((i) => i >= 0)).toBe(true);
   expect(at).toEqual([...at].sort((a, b) => a - b));
@@ -131,16 +184,63 @@ test("import: a codex thread through the app-server's thread/read, named by its 
   const home = await temp();
   const file = join(home, "threads.json");
   const item = (o: object) => ({ id: `i${Math.random()}`, ...o });
-  writeFileSync(file, JSON.stringify({
-    "019f-cx": { id: "019f-cx", cwd: dir, name: "Fix the tests", model: "gpt-5.5-codex", turns: [{ id: "t1", items: [
-      item({ type: "userMessage", clientId: null, content: [{ type: "text", text: "run the tests", text_elements: [] }] }),
-      item({ type: "reasoning", summary: ["Run bun test."], content: [] }),
-      { id: "c1", type: "commandExecution", command: "bun test", status: "completed", exitCode: 1, aggregatedOutput: "1 fail" },
-      { id: "c2", type: "fileChange", status: "completed", changes: [{ path: "a.ts", kind: { type: "update", move_path: null }, diff: "@@ -1 +1 @@\n-a\n+b\n" }] },
-      item({ type: "agentMessage", text: "Fixed." }),
-    ] }] },
-    "019f-unnamed": { id: "019f-unnamed", cwd: dir, name: null, model: null, turns: [{ id: "t1", items: [item({ type: "userMessage", clientId: null, content: [{ type: "text", text: "hello there", text_elements: [] }] })] }] },
-  }));
+  writeFileSync(
+    file,
+    JSON.stringify({
+      "019f-cx": {
+        id: "019f-cx",
+        cwd: dir,
+        name: "Fix the tests",
+        model: "gpt-5.5-codex",
+        turns: [
+          {
+            id: "t1",
+            items: [
+              item({
+                type: "userMessage",
+                clientId: null,
+                content: [{ type: "text", text: "run the tests", text_elements: [] }],
+              }),
+              item({ type: "reasoning", summary: ["Run bun test."], content: [] }),
+              {
+                id: "c1",
+                type: "commandExecution",
+                command: "bun test",
+                status: "completed",
+                exitCode: 1,
+                aggregatedOutput: "1 fail",
+              },
+              {
+                id: "c2",
+                type: "fileChange",
+                status: "completed",
+                changes: [{ path: "a.ts", kind: { type: "update", move_path: null }, diff: "@@ -1 +1 @@\n-a\n+b\n" }],
+              },
+              item({ type: "agentMessage", text: "Fixed." }),
+            ],
+          },
+        ],
+      },
+      "019f-unnamed": {
+        id: "019f-unnamed",
+        cwd: dir,
+        name: null,
+        model: null,
+        turns: [
+          {
+            id: "t1",
+            items: [
+              item({
+                type: "userMessage",
+                clientId: null,
+                content: [{ type: "text", text: "hello there", text_elements: [] }],
+              }),
+            ],
+          },
+        ],
+      },
+    }),
+  );
   const agents = { codex: { binary: await fakeBin("fake-codex.ts"), env: { FAKE_CODEX_THREADS: file } } };
   const { c, s, events } = await imported(home, "codex", "019f-cx", { agents });
   expect(s.title).toBe("Fix the tests");
@@ -150,14 +250,31 @@ test("import: a codex thread through the app-server's thread/read, named by its 
     { type: "thinking", text: "Run bun test." },
     { type: "tool_call", id: "c1", name: "Bash", input: { command: "bun test" }, kind: "shell" },
     { type: "tool_result", id: "c1", output: "Exit code 1\n1 fail", isError: true },
-    { type: "tool_call", id: "c2", name: "Edit", input: { changes: [{ path: "a.ts", kind: { type: "update", move_path: null } }] }, kind: "edit", locations: [{ path: "a.ts" }] },
-    { type: "tool_result", id: "c2", output: "a.ts", isError: false, diff: [{ path: "a.ts", hunks: [{ oldStart: 1, newStart: 1, lines: ["-a", "+b"] }] }] },
+    {
+      type: "tool_call",
+      id: "c2",
+      name: "Edit",
+      input: { changes: [{ path: "a.ts", kind: { type: "update", move_path: null } }] },
+      kind: "edit",
+      locations: [{ path: "a.ts" }],
+    },
+    {
+      type: "tool_result",
+      id: "c2",
+      output: "a.ts",
+      isError: false,
+      diff: [{ path: "a.ts", hunks: [{ oldStart: 1, newStart: 1, lines: ["-a", "+b"] }] }],
+    },
     { type: "assistant_text", text: "Fixed." },
     { type: "turn_end", turn: 1, model: "gpt-5.5-codex" },
   ]);
   // No thread name: its first message, as a send would title it.
-  expect((await c.call<Session>("session.import", { agent: "codex", agentSessionId: "019f-unnamed" })).title).toBe("hello there");
-  await expect(c.call("session.import", { agent: "codex", agentSessionId: "019f-none" })).rejects.toThrow("codex session 019f-none not found");
+  expect((await c.call<Session>("session.import", { agent: "codex", agentSessionId: "019f-unnamed" })).title).toBe(
+    "hello there",
+  );
+  await expect(c.call("session.import", { agent: "codex", agentSessionId: "019f-none" })).rejects.toThrow(
+    "codex session 019f-none not found",
+  );
   c.close();
 });
 
@@ -165,19 +282,52 @@ test("import: an opencode session through its serve: the session's title, its me
   const dir = await repo();
   const home = await temp();
   const file = join(home, "sessions.json");
-  const many = Array.from({ length: 250 }, (_, i) => ({ id: `msg_${i}`, type: i % 2 ? "assistant" : "user", ...(i % 2 ? { content: [{ type: "text", text: `a${i}` }] } : { text: `u${i}` }) }));
-  writeFileSync(file, JSON.stringify({ ses_oc: { info: { id: "ses_oc", title: "Greeting probe", location: { directory: dir } }, messages: [
-    ...many,
-    { id: "msg_s", type: "synthetic", text: "duckdock instructions" },
-    { id: "msg_u", type: "user", text: "say hi" },
-    { id: "msg_a", type: "assistant", agent: "build", model: { providerID: "opencode", id: "big-pickle" }, content: [
-      { type: "reasoning", text: "greet" },
-      { type: "tool", id: "call_1", name: "shell", state: { status: "completed", input: { command: "echo hi" }, content: [{ type: "text", text: "hi\n" }], metadata: { exit: 0 } } },
-      { type: "tool", id: "call_2", name: "shell", state: { status: "error", input: { command: "false" }, error: { type: "unknown", message: "boom" } } },
-      { type: "text", text: "hi" },
-    ] },
-    { id: "msg_i", type: "idle", outcome: "succeeded" },
-  ] } }));
+  const many = Array.from({ length: 250 }, (_, i) => ({
+    id: `msg_${i}`,
+    type: i % 2 ? "assistant" : "user",
+    ...(i % 2 ? { content: [{ type: "text", text: `a${i}` }] } : { text: `u${i}` }),
+  }));
+  writeFileSync(
+    file,
+    JSON.stringify({
+      ses_oc: {
+        info: { id: "ses_oc", title: "Greeting probe", location: { directory: dir } },
+        messages: [
+          ...many,
+          { id: "msg_s", type: "synthetic", text: "duckdock instructions" },
+          { id: "msg_u", type: "user", text: "say hi" },
+          {
+            id: "msg_a",
+            type: "assistant",
+            agent: "build",
+            model: { providerID: "opencode", id: "big-pickle" },
+            content: [
+              { type: "reasoning", text: "greet" },
+              {
+                type: "tool",
+                id: "call_1",
+                name: "shell",
+                state: {
+                  status: "completed",
+                  input: { command: "echo hi" },
+                  content: [{ type: "text", text: "hi\n" }],
+                  metadata: { exit: 0 },
+                },
+              },
+              {
+                type: "tool",
+                id: "call_2",
+                name: "shell",
+                state: { status: "error", input: { command: "false" }, error: { type: "unknown", message: "boom" } },
+              },
+              { type: "text", text: "hi" },
+            ],
+          },
+          { id: "msg_i", type: "idle", outcome: "succeeded" },
+        ],
+      },
+    }),
+  );
   const agents = { opencode: { binary: await fakeBin("fake-opencode.ts"), env: { FAKE_OPENCODE_SESSIONS: file } } };
   const { c, s, events } = await imported(home, "opencode", "ses_oc", { agents });
   expect(s.title).toBe("Greeting probe");
@@ -193,24 +343,38 @@ test("import: an opencode session through its serve: the session's title, its me
     { type: "assistant_text", text: "hi" },
     { type: "turn_end", turn: 126, model: "opencode/big-pickle" },
   ]);
-  await expect(c.call("session.import", { agent: "opencode", agentSessionId: "ses_none" })).rejects.toThrow("opencode session ses_none not found");
+  await expect(c.call("session.import", { agent: "opencode", agentSessionId: "ses_none" })).rejects.toThrow(
+    "opencode session ses_none not found",
+  );
   c.close();
 });
 
 test("import: a session whose messages cannot be read still makes the chat, saying so", async () => {
   const dir = await repo();
   const home = await temp();
-  claudeTranscript(home, CL2, dir, [{ type: "summary", summary: "kept", cwd: dir, sessionId: CL2 }, "{garbage", "more garbage"]);
+  claudeTranscript(home, CL2, dir, [
+    { type: "summary", summary: "kept", cwd: dir, sessionId: CL2 },
+    "{garbage",
+    "more garbage",
+  ]);
   const { c, s, events } = await imported(home, "claude", CL2);
   expect(s.title).toBe("kept");
-  expect(events).toEqual([{ type: "error", message: expect.stringContaining("could not read the claude session's history") }]);
+  expect(events).toEqual([
+    { type: "error", message: expect.stringContaining("could not read the claude session's history") },
+  ]);
   c.close();
 });
 
 // The fake adapter, naming its session when told: a send "!title <name>" emits that name as it starts the turn.
 const naming: AdapterFactory = async (o) => {
   const a = await fake(o);
-  return { ...a, send: (text, images) => (text.startsWith("!title ") && o.emit({ type: "title", title: text.slice(7) }), a.send(text, images)) };
+  return {
+    ...a,
+    send: (text, images) => (
+      text.startsWith("!title ") && o.emit({ type: "title", title: text.slice(7) }),
+      a.send(text, images)
+    ),
+  };
 };
 
 test("a chat takes its agent's own name for it, the label and a fresh duck worktree's branch too; a duckdock rename wins", async () => {
@@ -229,14 +393,26 @@ test("a chat takes its agent's own name for it, the label and a fresh duck workt
     };
     const s = await chat(c, src, "worktree");
     await c.call("session.send", { session: s.id, text: "!title Fix the Safari login loop that never ends" });
-    await until((x) => x.title === "Fix the Safari login loop that never ends" && x.workspace.branch === "duckdock/fix-the-safari-login-loop", s.id);
-    expect((await get(s.id)).workspace).toMatchObject({ label: "Fix the Safari login loop that never ends", name: s.workspace.name, dir: s.workspace.dir });
+    await until(
+      (x) =>
+        x.title === "Fix the Safari login loop that never ends" &&
+        x.workspace.branch === "duckdock/fix-the-safari-login-loop",
+      s.id,
+    );
+    expect((await get(s.id)).workspace).toMatchObject({
+      label: "Fix the Safari login loop that never ends",
+      name: s.workspace.name,
+      dir: s.workspace.dir,
+    });
     await waitStatus(c, s.id, "idle");
 
     // A later name from the agent (a rename in it) follows, with the label; the branch stays.
     await c.call("session.send", { session: s.id, text: "!title Login loop, part 2" });
     await until((x) => x.title === "Login loop, part 2", s.id);
-    expect((await get(s.id)).workspace).toMatchObject({ label: "Login loop, part 2", branch: "duckdock/fix-the-safari-login-loop" });
+    expect((await get(s.id)).workspace).toMatchObject({
+      label: "Login loop, part 2",
+      branch: "duckdock/fix-the-safari-login-loop",
+    });
     await waitStatus(c, s.id, "idle");
 
     // Renamed in duckdock, and the agent cannot take it (the fake's is no claude session): the agent's names wait.
@@ -261,11 +437,14 @@ test("a chat takes its agent's own name for it, the label and a fresh duck workt
 
 // The real claude adapter on fixtures/fake-claude.ts, its session's transcript in a temp claude config dir.
 test("a claude chat takes claude's name for its session, read from its transcript through the SDK at a turn's end", async () => {
-  const home = await temp(), dir = await repo();
+  const home = await temp(),
+    dir = await repo();
   claudeTranscript(home, CL1, dir, [said("hi"), { type: "ai-title", aiTitle: "Greeting the user", sessionId: CL1 }]);
   await withClaudeDir(home, async () => {
     const c = await client((await start(await temp(), claude)).path);
-    await c.call("settings.setHost", { patch: { agents: { claude: { binary: await fakeBin("fake-claude.ts"), env: { FAKE_CLAUDE_SESSION: CL1 } } } } });
+    await c.call("settings.setHost", {
+      patch: { agents: { claude: { binary: await fakeBin("fake-claude.ts"), env: { FAKE_CLAUDE_SESSION: CL1 } } } },
+    });
     const s = await chat(c, dir, "folder");
     await c.call("session.send", { session: s.id, text: "hi" });
     await waitStatus(c, s.id, "idle");
@@ -282,7 +461,10 @@ test("a claude chat takes claude's name for its session, read from its transcrip
     await waitStatus(c, s.id, "idle");
     await Bun.sleep(200);
     expect(await title()).toBe("Mine");
-    appendFileSync(join(home, `.claude/projects/-x/${CL1}.jsonl`), JSON.stringify({ type: "custom-title", customTitle: "Claude's", sessionId: CL1 }) + "\n");
+    appendFileSync(
+      join(home, `.claude/projects/-x/${CL1}.jsonl`),
+      JSON.stringify({ type: "custom-title", customTitle: "Claude's", sessionId: CL1 }) + "\n",
+    );
     await c.call("session.send", { session: s.id, text: "more" });
     for (let i = 0; (await title()) !== "Claude's"; i++) {
       if (i > 300) throw new Error(`not retitled: ${await title()}`);
@@ -293,16 +475,30 @@ test("a claude chat takes claude's name for its session, read from its transcrip
 });
 
 const customTitles = (home: string, id: string) =>
-  readFileSync(join(home, `.claude/projects/-x/${id}.jsonl`), "utf8").split("\n").filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return {}; } })
-    .filter((e) => e.type === "custom-title").map((e) => e.customTitle as string);
+  readFileSync(join(home, `.claude/projects/-x/${id}.jsonl`), "utf8")
+    .split("\n")
+    .filter(Boolean)
+    .map((l) => {
+      try {
+        return JSON.parse(l);
+      } catch {
+        return {};
+      }
+    })
+    .filter((e) => e.type === "custom-title")
+    .map((e) => e.customTitle as string);
 
 test("a chat renamed before its first message keeps the name over claude's first title, across a hostd restart", async () => {
-  const home = await temp(), dir = await repo(), hd = await temp();
+  const home = await temp(),
+    dir = await repo(),
+    hd = await temp();
   claudeTranscript(home, CL2, dir, [said("hi"), { type: "ai-title", aiTitle: "Greeting the user", sessionId: CL2 }]);
   await withClaudeDir(home, async () => {
     let server = await start(hd, claude);
     let c = await client(server.path);
-    await c.call("settings.setHost", { patch: { agents: { claude: { binary: await fakeBin("fake-claude.ts"), env: { FAKE_CLAUDE_SESSION: CL2 } } } } });
+    await c.call("settings.setHost", {
+      patch: { agents: { claude: { binary: await fakeBin("fake-claude.ts"), env: { FAKE_CLAUDE_SESSION: CL2 } } } },
+    });
     const s = await chat(c, dir, "folder");
     await c.call("session.rename", { session: s.id, title: "Mine" });
     c.close();
@@ -324,15 +520,36 @@ test("a chat renamed before its first message keeps the name over claude's first
 // The real adapters on their fakes: a rename goes through the running agent, and with none running, through a
 // short-lived server of the agent's (as import reads it); the agent's echo changes nothing.
 for (const [agent, factory, script, env, renamed] of [
-  ["codex", codex, "fake-codex.ts", "FAKE_CODEX_LOG", (m: any, t: string) => m.method === "thread/name/set" && m.params.threadId === "th-1" && m.params.name === t],
-  ["opencode", opencode, "fake-opencode.ts", "FAKE_OPENCODE_LOG", (m: any, t: string) => m.method === "PATCH" && m.path === "/api/session/ses_fake" && m.body?.title === t],
+  [
+    "codex",
+    codex,
+    "fake-codex.ts",
+    "FAKE_CODEX_LOG",
+    (m: any, t: string) => m.method === "thread/name/set" && m.params.threadId === "th-1" && m.params.name === t,
+  ],
+  [
+    "opencode",
+    opencode,
+    "fake-opencode.ts",
+    "FAKE_OPENCODE_LOG",
+    (m: any, t: string) => m.method === "PATCH" && m.path === "/api/session/ses_fake" && m.body?.title === t,
+  ],
 ] as const) {
   test(`a rename in duckdock renames the ${agent} session too, running or not`, async () => {
-    const hd = await temp(), dir = await repo(), log = join(await temp(), "log");
-    const asked = (t: string) => existsSync(log) && readFileSync(log, "utf8").split("\n").filter(Boolean).some((l) => renamed(JSON.parse(l), t));
+    const hd = await temp(),
+      dir = await repo(),
+      log = join(await temp(), "log");
+    const asked = (t: string) =>
+      existsSync(log) &&
+      readFileSync(log, "utf8")
+        .split("\n")
+        .filter(Boolean)
+        .some((l) => renamed(JSON.parse(l), t));
     let server = await start(hd, factory);
     let c = await client(server.path);
-    await c.call("settings.setHost", { patch: { agents: { [agent]: { binary: await fakeBin(script), env: { [env]: log } } } } });
+    await c.call("settings.setHost", {
+      patch: { agents: { [agent]: { binary: await fakeBin(script), env: { [env]: log } } } },
+    });
     const s = await chat(c, dir, "folder", { agent });
     const title = async () => (await c.call<Session[]>("session.list")).find((x) => x.id === s.id)!.title;
     await c.call("session.send", { session: s.id, text: "hi" });
@@ -358,10 +575,14 @@ test("migration: old one-workspace-per-session DB gets projects; idempotent", as
   const home = await temp();
   const { Database } = await import("bun:sqlite");
   const old = new Database(join(home, "state.db"), { create: true });
-  old.run(`CREATE TABLE workspaces (id TEXT PRIMARY KEY, repo_path TEXT NOT NULL, dir TEXT NOT NULL, mode TEXT NOT NULL, branch TEXT, base_sha TEXT)`);
+  old.run(
+    `CREATE TABLE workspaces (id TEXT PRIMARY KEY, repo_path TEXT NOT NULL, dir TEXT NOT NULL, mode TEXT NOT NULL, branch TEXT, base_sha TEXT)`,
+  );
   old.run(`CREATE TABLE sessions (id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL REFERENCES workspaces(id), agent TEXT NOT NULL,
     agent_session_id TEXT, status TEXT NOT NULL, permission TEXT NOT NULL, title TEXT NOT NULL, created_at INTEGER NOT NULL)`);
-  old.run(`CREATE TABLE events (session_id TEXT NOT NULL, seq INTEGER NOT NULL, ts INTEGER NOT NULL, type TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY (session_id, seq))`);
+  old.run(
+    `CREATE TABLE events (session_id TEXT NOT NULL, seq INTEGER NOT NULL, ts INTEGER NOT NULL, type TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY (session_id, seq))`,
+  );
   const sha = (await git(src, ["rev-parse", "HEAD"])).trim();
   const wt = join(home, "wt", "r-aaaa");
   await git(src, ["worktree", "add", "-q", "-b", "duckdock/aaaa", wt]);
@@ -383,7 +604,10 @@ test("migration: old one-workspace-per-session DB gets projects; idempotent", as
     const server = await start(home);
     const c = await client(server.path);
     const projects = await c.call<Project[]>("project.list");
-    expect(projects.map((p) => [p.path, p.git])).toEqual([[realpathSync(src), true], [realpathSync(plain), false]]);
+    expect(projects.map((p) => [p.path, p.git])).toEqual([
+      [realpathSync(src), true],
+      [realpathSync(plain), false],
+    ]);
     const wsl = await c.call<Workspace[]>("workspace.list");
     expect(wsl.map((w) => [w.id, w.mode, w.name])).toEqual([
       ["aaaa", "worktree", "aaaa"],
@@ -391,7 +615,12 @@ test("migration: old one-workspace-per-session DB gets projects; idempotent", as
       ["dddd", "folder", projects[1]!.name],
     ]);
     const sessions = await c.call<Session[]>("session.list");
-    expect(sessions.map((s) => [s.id, s.workspace.id])).toEqual([["aaaa", "aaaa"], ["bbbb", "bbbb"], ["cccc", "bbbb"], ["dddd", "dddd"]]);
+    expect(sessions.map((s) => [s.id, s.workspace.id])).toEqual([
+      ["aaaa", "aaaa"],
+      ["bbbb", "bbbb"],
+      ["cccc", "bbbb"],
+      ["dddd", "dddd"],
+    ]);
     expect(sessions[0]!.workspace.projectId).toBe(projects[0]!.id);
     expect(await c.call("session.events", { session: "aaaa", since: 0 })).toMatchObject([{ type: "user", text: "hi" }]);
     // A folder shows what is not committed: y.txt is, for either chat.
@@ -428,7 +657,9 @@ test("workspace.remove refuses chats created meanwhile; double removes share one
 
   const w2 = await c.call<Workspace>("workspace.create", { project: w.projectId, mode: "folder" });
   const t = await c.call<Session>("session.create", { workspace: w2.id, agent: "claude", permission: "bypass" });
-  expect(await Promise.all([c.call("session.remove", { session: t.id }), c.call("session.remove", { session: t.id })])).toEqual([{}, {}]);
+  expect(
+    await Promise.all([c.call("session.remove", { session: t.id }), c.call("session.remove", { session: t.id })]),
+  ).toEqual([{}, {}]);
   c.close();
 });
 
@@ -468,13 +699,20 @@ test("workspace.remove keeps an adopted branch; validates name/branch; missing d
   expect((await git(src, ["branch", "--list", "duckdock/*"])).trim()).toBe("duckdock/x");
 
   for (const bad of [{ name: 5 }, { name: "n".repeat(101) }, { branch: 1 }]) {
-    await expect(c.call("workspace.create", { project: p.id, mode: "worktree", ...bad })).rejects.toThrow(/must be a string/);
+    await expect(c.call("workspace.create", { project: p.id, mode: "worktree", ...bad })).rejects.toThrow(
+      /must be a string/,
+    );
   }
 
   const q = await c.call<Project>("project.add", { path: gone });
   const f = await c.call<Workspace>("workspace.create", { project: q.id, mode: "folder" });
   await rm(gone, { recursive: true, force: true });
-  for (const [m, extra] of [["workspace.read", { path: "a" }], ["workspace.files", {}], ["workspace.status", {}], ["workspace.diff", {}]] as const) {
+  for (const [m, extra] of [
+    ["workspace.read", { path: "a" }],
+    ["workspace.files", {}],
+    ["workspace.status", {}],
+    ["workspace.diff", {}],
+  ] as const) {
     await expect(c.call(m, { id: f.id, ...extra })).rejects.toThrow(`workspace dir missing: ${f.dir}`);
   }
   c.close();
@@ -509,15 +747,25 @@ test("session.remove: send/reclaim/approve meanwhile are refused and leave no li
 test("host.info: pid and busy; host.shutdown refuses while busy unless force", async () => {
   const dir = await repo();
   let shut = 0;
-  const server = (await startServer(await temp(), () => fake, () => void shut++))!;
+  const server = (await startServer(
+    await temp(),
+    () => fake,
+    () => void shut++,
+  ))!;
   servers.push(server);
   const c = await client(server.path);
-  expect(await c.call("host.info")).toMatchObject({ version: VERSION, pid: process.pid, busy: { sessions: 0, scripts: 0 } });
+  expect(await c.call("host.info")).toMatchObject({
+    version: VERSION,
+    pid: process.pid,
+    busy: { sessions: 0, scripts: 0 },
+  });
   const s = await chat(c, dir, "folder", { permission: "ask" });
   await c.call("session.send", { session: s.id, text: "one" });
   await waitStatus(c, s.id, "needs-approval");
   expect((await c.call("host.info")).busy).toEqual({ sessions: 1, scripts: 0 });
-  await expect(c.call("host.shutdown")).rejects.toThrow("hostd is busy: 1 chats working or with background tasks, 0 running scripts");
+  await expect(c.call("host.shutdown")).rejects.toThrow(
+    "hostd is busy: 1 chats working or with background tasks, 0 running scripts",
+  );
   expect(await c.call("host.shutdown", { force: true })).toEqual({});
   for (let i = 0; i < 100 && !shut; i++) await Bun.sleep(20);
   expect(shut).toBe(1);

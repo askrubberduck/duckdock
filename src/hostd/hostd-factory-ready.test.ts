@@ -19,16 +19,47 @@ const rig = async (factory: object = {}) => {
 const facts = (r: FactoryReady["rows"][number]) => Object.fromEntries(r.facts.map((f) => [f.id, [f.ok, f.detail]]));
 
 test("1: facts from the ticket: tracker, criteria, kind, blockers, the line; each red one with its detail", async () => {
-  const { ready, tk, enqueue, c, p } = await rig();
+  const { ready, tk, enqueue } = await rig();
   tk.put("ENG-1", "Do it.", { kind: "research" });
   tk.put("ENG-2", "Just do it.", { criteria: null, kind: null });
-  tk.put("ENG-3", "Wait.", { blockedBy: [{ key: "ENG-9", state: "In Progress", category: "started" }, { key: "ENG-8", state: "Done", category: "done" }, { key: "ENG-7", state: "Canceled", category: "canceled" }] });
+  tk.put("ENG-3", "Wait.", {
+    blockedBy: [
+      { key: "ENG-9", state: "In Progress", category: "started" },
+      { key: "ENG-8", state: "Done", category: "done" },
+      { key: "ENG-7", state: "Canceled", category: "canceled" },
+    ],
+  });
   tk.put("ENG-4", "Old.", { category: "done", state: "Done" });
   tk.put("ENG-5", "Odd.", { kind: "chore" });
   const one = await ready("ENG-1");
-  expect(one).toMatchObject({ key: "ENG-1", epic: false, line: { agent: "claude", inspector: false, maxTurns: 30, maxUsd: 10, wip: 1, queued: 0, gate: null, halted: false, protected: [".github/**", ".duckdock/**"] } });
-  expect(facts(one.rows[0]!)).toEqual({ tracker: [true, "linear"], factory: [true, ""], open: [true, "Todo"], criteria: [true, "1"], kind: [true, "research"], blockers: [true, ""], line: [true, ""], epic: [true, "0"] });
-  expect(one.judgments.map((j) => [j.id, j.answer, j.shadow])).toEqual(["one_task", "clear", "fits", "injected", "duplicate"].map((id) => [id, null, true])); // no model admitted: shadow
+  expect(one).toMatchObject({
+    key: "ENG-1",
+    epic: false,
+    line: {
+      agent: "claude",
+      inspector: false,
+      maxTurns: 30,
+      maxUsd: 10,
+      wip: 1,
+      queued: 0,
+      gate: null,
+      halted: false,
+      protected: [".github/**", ".duckdock/**"],
+    },
+  });
+  expect(facts(one.rows[0]!)).toEqual({
+    tracker: [true, "linear"],
+    factory: [true, ""],
+    open: [true, "Todo"],
+    criteria: [true, "1"],
+    kind: [true, "research"],
+    blockers: [true, ""],
+    line: [true, ""],
+    epic: [true, "0"],
+  });
+  expect(one.judgments.map((j) => [j.id, j.answer, j.shadow])).toEqual(
+    ["one_task", "clear", "fits", "injected", "duplicate"].map((id) => [id, null, true]),
+  ); // no model admitted: shadow
   expect(one.rows[0]!.ready).toBe(true);
   expect(facts((await ready("ENG-2")).rows[0]!)).toMatchObject({ criteria: [false, "0"], kind: [false, ""] });
   const three = (await ready("ENG-3")).rows[0]!;
@@ -41,13 +72,19 @@ test("1: facts from the ticket: tracker, criteria, kind, blockers, the line; eac
   // E1: a row of its own, the card still there
   const gone = await ready("ENG-404");
   expect([gone.title, gone.rows.length, gone.rows[0]!.ready, gone.rows[0]!.brief]).toEqual(["", 1, false, ""]);
-  expect(facts(gone.rows[0]!)).toEqual({ tracker: [false, expect.stringContaining("ENG-404 is no ticket of this repo's mapped tracker")], factory: [true, ""] });
+  expect(facts(gone.rows[0]!)).toEqual({
+    tracker: [false, expect.stringContaining("ENG-404 is no ticket of this repo's mapped tracker")],
+    factory: [true, ""],
+  });
 }, 30_000);
 
 test("2: the brief and the factory's blocks shown are the prompt the builder gets as its run starts, in its order", async () => {
-  const { ready, tk, c, p, a, item, reach } = await rig({ kinds: { code: { instruction: "Run bun test before you commit." } } });
+  const { ready, tk, c, p, a, item, reach } = await rig({
+    kinds: { code: { instruction: "Run bun test before you commit." } },
+  });
   tk.put("ENG-1", "One, as the card read it.", { title: "first" });
-  const row = (await ready("ENG-1")).rows[0]!, brief = row.brief;
+  const row = (await ready("ENG-1")).rows[0]!,
+    brief = row.brief;
   expect(row.blocks.map((b) => b.id)).toEqual(["instruction", "kind"]); // no lessons, no past tasks yet
   expect(row.blocks[0]!.text).toStartWith("duckdock factory: do the task below in this worktree.");
   expect(row.blocks[1]!.text).toContain("Run bun test before you commit.");
@@ -63,10 +100,16 @@ test("3: an epic lists its open children, each with its facts; the line's protec
   const { ready, tk } = await rig({ protected: ["src/protocol.ts"] });
   tk.put("ENG-11", "Touch `.github/workflows/ci.yml` and src/a.ts.", { title: "ready kid" });
   tk.put("ENG-12", "Something.", { title: "vague kid", criteria: null });
-  tk.put("ENG-10", "All of it.", { title: "epic", children: ["ENG-11", "ENG-12", { key: "ENG-13", category: "done", state: "Done" }] });
+  tk.put("ENG-10", "All of it.", {
+    title: "epic",
+    children: ["ENG-11", "ENG-12", { key: "ENG-13", category: "done", state: "Done" }],
+  });
   const e = await ready("ENG-10");
   expect(e).toMatchObject({ key: "ENG-10", title: "epic", epic: true });
-  expect(e.rows.map((r) => [r.key, r.ready])).toEqual([["ENG-11", true], ["ENG-12", false]]);
+  expect(e.rows.map((r) => [r.key, r.ready])).toEqual([
+    ["ENG-11", true],
+    ["ENG-12", false],
+  ]);
   expect(facts(e.rows[1]!).criteria).toEqual([false, "0"]);
   expect(e.line.protected).toEqual(["src/protocol.ts"]);
 }, 30_000);
@@ -79,9 +122,15 @@ test("4: E8: no trusted [factory], or a folder that is no git repo, is a red fac
   mkdirSync(join(src, ".duckdock"), { recursive: true });
   writeFileSync(join(src, ".duckdock/settings.toml"), "[factory]\nwip = 1\n"); // the project file's, never trusted here
   const bare = (await ready("ENG-1")).rows[0]!;
-  expect([bare.ready, facts(bare).factory![0], String(facts(bare).factory![1])]).toEqual([false, false, expect.stringContaining("has no factory settings ([factory] in its settings)")]);
+  expect([bare.ready, facts(bare).factory![0], String(facts(bare).factory![1])]).toEqual([
+    false,
+    false,
+    expect.stringContaining("has no factory settings ([factory] in its settings)"),
+  ]);
   expect(facts(bare).criteria).toEqual([true, "1"]); // the ticket's own facts still read
   const folder = await c.call<Project>("project.add", { path: await temp() });
   const none = await c.call<FactoryReady>("factory.ready", { project: folder.id, key: "ENG-1" });
-  expect(none.rows.flatMap((r) => r.facts.filter((f) => f.id === "factory").map((f) => [f.ok, f.detail]))).toEqual([[false, expect.stringContaining("is not a git repo")]]);
+  expect(none.rows.flatMap((r) => r.facts.filter((f) => f.id === "factory").map((f) => [f.ok, f.detail]))).toEqual([
+    [false, expect.stringContaining("is not a git repo")],
+  ]);
 }, 30_000);

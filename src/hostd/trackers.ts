@@ -2,7 +2,17 @@
 // hostd serves it with the trackers a client synced here, else relays it as tracker.ask to the last client that
 // offered (it holds the tokens). Tokens of trackers never pass through here in relay mode, and never leave in sync mode.
 import { randomBytes, randomUUID } from "node:crypto";
-import { TRACKER_OPS, TRACKER_WRITES, type AdapterStart, type Params, type Session, type TicketBefore, type TicketDraft, type TodoItem, type TrackerArgs } from "../protocol.ts";
+import {
+  TRACKER_OPS,
+  TRACKER_WRITES,
+  type AdapterStart,
+  type Params,
+  type Session,
+  type TicketBefore,
+  type TicketDraft,
+  type TodoItem,
+  type TrackerArgs,
+} from "../protocol.ts";
 import { trackerArgs } from "../params-schema.ts";
 import { createTickets, keyOf, runOp, type TicketList, type TicketView } from "../tickets.ts";
 import { self } from "./bridge.ts";
@@ -13,7 +23,12 @@ import type { Settings } from "./settings.ts";
 export function todosText(items: TodoItem[]): string {
   const done = items.filter((x) => x.status === "done").length;
   const marks = { done: "☑", active: "◐", pending: "☐" };
-  return [`duckdock: agent task list (${done}/${items.length} done)`, ...items.map((x) => `${marks[x.status]} ${x.text}`)].join("\n").slice(0, 30_000);
+  return [
+    `duckdock: agent task list (${done}/${items.length} done)`,
+    ...items.map((x) => `${marks[x.status]} ${x.text}`),
+  ]
+    .join("\n")
+    .slice(0, 30_000);
 }
 
 export const trackerLimits = { askMs: 30_000 }; // mutable for tests
@@ -47,13 +62,23 @@ export function createTrackers<S>(o: {
   };
   const run = (op: (typeof TRACKER_OPS)[number], args: TrackerArgs, trusted: boolean): Promise<unknown> => {
     const c = synced();
-    if (c) return runOp(createTickets(() => c, o.fetch), op, args); // its errors are redacted by tickets.ts and hostd's fail
+    if (c)
+      return runOp(
+        createTickets(() => c, o.fetch),
+        op,
+        args,
+      ); // its errors are redacted by tickets.ts and hostd's fail
     return relay(op, args, trusted, new Set());
   };
   // A client that lets an ask time out (a blocked event loop: DD-98's remote panel) goes first in the order, so the
   // next ask goes to another offerer; a read is asked of the next one at once. A write is not: the silent client may
   // still run it.
-  const relay = (op: (typeof TRACKER_OPS)[number], args: TrackerArgs, trusted: boolean, tried: Set<S>): Promise<unknown> => {
+  const relay = (
+    op: (typeof TRACKER_OPS)[number],
+    args: TrackerArgs,
+    trusted: boolean,
+    tried: Set<S>,
+  ): Promise<unknown> => {
     const to = [...offering].filter((x) => !tried.has(x)).at(-1);
     if (to === undefined) return Promise.reject(new Error(NO_CLIENT));
     tried.add(to);
@@ -82,7 +107,9 @@ export function createTrackers<S>(o: {
   type Open = { ask: string; title?: unknown; body?: unknown; was?: { title: string; body: string }; allowed?: true };
   const open = new Map<string, Open>();
   const seenKey = (session: string, key: unknown) => `${session}\0${String(key).toUpperCase()}`;
-  const settled = (session: string) => { for (const k of open.keys()) if (k.startsWith(`${session}\0`)) open.delete(k); };
+  const settled = (session: string) => {
+    for (const k of open.keys()) if (k.startsWith(`${session}\0`)) open.delete(k);
+  };
   const drop = (session: string) => {
     for (const [t, s] of tokens) if (s === session) tokens.delete(t);
     settled(session);
@@ -99,7 +126,22 @@ export function createTrackers<S>(o: {
       const [command, ...args] = self();
       const build = process.env.DUCKDOCK_BUILD; // from source: main.ts skips its git stamp
       const tickets = !!synced() || offering.size > 0;
-      return { command: command!, args: [...args, "mcp"], env: { DUCKDOCK_HOME: o.home, DUCKDOCK_MCP_TOKEN: token, ...(tickets && { DUCKDOCK_MCP_TICKETS: "1" }), ...(write && !o.reviewer?.(session) && { DUCKDOCK_MCP_WRITE: "1" }), ...(o.inspector?.(session) && { DUCKDOCK_MCP_INSPECTOR: "1" }), ...(o.builder?.(session) && { DUCKDOCK_MCP_BUILDER: "1" }), ...(o.doc?.(session) && { DUCKDOCK_MCP_DOC: "1" }), ...(o.role?.(session) && { DUCKDOCK_MCP_ROLE: "1" }), ...(o.product?.(session) && { DUCKDOCK_MCP_PRODUCT: "1" }), ...(build && { DUCKDOCK_BUILD: build }) } };
+      return {
+        command: command!,
+        args: [...args, "mcp"],
+        env: {
+          DUCKDOCK_HOME: o.home,
+          DUCKDOCK_MCP_TOKEN: token,
+          ...(tickets && { DUCKDOCK_MCP_TICKETS: "1" }),
+          ...(write && !o.reviewer?.(session) && { DUCKDOCK_MCP_WRITE: "1" }),
+          ...(o.inspector?.(session) && { DUCKDOCK_MCP_INSPECTOR: "1" }),
+          ...(o.builder?.(session) && { DUCKDOCK_MCP_BUILDER: "1" }),
+          ...(o.doc?.(session) && { DUCKDOCK_MCP_DOC: "1" }),
+          ...(o.role?.(session) && { DUCKDOCK_MCP_ROLE: "1" }),
+          ...(o.product?.(session) && { DUCKDOCK_MCP_PRODUCT: "1" }),
+          ...(build && { DUCKDOCK_BUILD: build }),
+        },
+      };
     },
     drop, // the chat's agent stopped: its token is void
     who: (token: unknown) => (typeof token === "string" ? tokens.get(token) : undefined), // the chat whose agent holds it
@@ -119,7 +161,8 @@ export function createTrackers<S>(o: {
     },
     closed(s: S) {
       offering.delete(s);
-      for (const [id, a] of asks) if (a.s === s) (asks.delete(id), clearTimeout(a.timer), a.rej(new Error("the duckdock client disconnected")));
+      for (const [id, a] of asks)
+        if (a.s === s) (asks.delete(id), clearTimeout(a.timer), a.rej(new Error("the duckdock client disconnected")));
     },
     async call(p: Params<"tracker.call">): Promise<unknown> {
       const id = tokens.get(p.token);
@@ -127,16 +170,31 @@ export function createTrackers<S>(o: {
       if (!s) throw new Error("tracker.call: invalid token");
       if (!TRACKER_OPS.includes(p.op) || p.op === "release") throw new Error(`unknown tracker op ${p.op}`); // release: the line's own
       const trusted = o.settings.trusted(s.workspace.projectId);
-      if (TRACKER_WRITES.includes(p.op) && o.reviewer?.(id)) throw new Error(`ticket ${p.op} is off in a reviewer chat: it is read-only`);
-      if (TRACKER_WRITES.includes(p.op) && !trusted) throw new Error(`ticket ${p.op} is off: this project's settings file is not trusted`);
+      if (TRACKER_WRITES.includes(p.op) && o.reviewer?.(id))
+        throw new Error(`ticket ${p.op} is off in a reviewer chat: it is read-only`);
+      if (TRACKER_WRITES.includes(p.op) && !trusted)
+        throw new Error(`ticket ${p.op} is off: this project's settings file is not trusted`);
       const line = TRACKER_WRITES.includes(p.op) && o.factory?.(id); // no one approves a line chat's write: the line's rules or gate
       const a = p.args ?? {};
-      const key = p.op === "create" ? undefined : a.key ?? keyOf(s.workspace.branch);
-      if (p.op !== "search" && p.op !== "create" && !key) throw new Error("no ticket key given, and the workspace branch names none");
+      const key = p.op === "create" ? undefined : (a.key ?? keyOf(s.workspace.branch));
+      if (p.op !== "search" && p.op !== "create" && !key)
+        throw new Error("no ticket key given, and the workspace branch names none");
       const origin = o.origin(s.workspace.projectId);
-      const args: TrackerArgs = { ...(key && { key }), ...(origin && { origin }), ...(a.query !== undefined && { query: a.query }), ...(a.text !== undefined && { text: a.text }), ...(a.state !== undefined && { state: a.state }), ...(a.items !== undefined && { items: a.items }),
-        ...(a.blockedBy !== undefined && { blockedBy: a.blockedBy }), ...(a.relates !== undefined && { relates: a.relates }), ...(a.unlink !== undefined && { unlink: a.unlink }),
-        ...(p.op === "edit" && { ...(a.title !== undefined && { title: a.title }), ...(a.body !== undefined && { body: a.body }) }) };
+      const args: TrackerArgs = {
+        ...(key && { key }),
+        ...(origin && { origin }),
+        ...(a.query !== undefined && { query: a.query }),
+        ...(a.text !== undefined && { text: a.text }),
+        ...(a.state !== undefined && { state: a.state }),
+        ...(a.items !== undefined && { items: a.items }),
+        ...(a.blockedBy !== undefined && { blockedBy: a.blockedBy }),
+        ...(a.relates !== undefined && { relates: a.relates }),
+        ...(a.unlink !== undefined && { unlink: a.unlink }),
+        ...(p.op === "edit" && {
+          ...(a.title !== undefined && { title: a.title }),
+          ...(a.body !== undefined && { body: a.body }),
+        }),
+      };
       if (line) {
         if (!o.write) throw new Error(`ticket ${p.op} is off in a factory chat: no one approves it`);
         const { origin: _, ...own } = args;
@@ -144,10 +202,12 @@ export function createTrackers<S>(o: {
       }
       // An edit the user was asked about checks the ticket as its question showed it (before), once; never the agent's was.
       // Unasked (a bypass chat's), nothing to hold it to.
-      const k = seenKey(id, key), q = p.op === "edit" ? open.get(k) : undefined;
+      const k = seenKey(id, key),
+        q = p.op === "edit" ? open.get(k) : undefined;
       if (!q) return run(p.op, args, trusted); // unasked (a bypass chat's): nothing to hold it to
       // a call that is not the open question's (one some grant let through unasked): not while that question is open
-      if (!q.allowed || q.title !== a.title || q.body !== a.body) throw new Error(`another ticket_edit of ${key} is open in this chat: edit it once that one is done`);
+      if (!q.allowed || q.title !== a.title || q.body !== a.body)
+        throw new Error(`another ticket_edit of ${key} is open in this chat: edit it once that one is done`);
       open.delete(k); // its call: the question is done, whatever the tracker says
       return run(p.op, q.was ? { ...args, was: q.was } : args, trusted);
     },
@@ -156,26 +216,31 @@ export function createTrackers<S>(o: {
     // on that ticket is open in this chat, so this one is refused unasked.
     async before(session: string, input: unknown, ask: string): Promise<TicketBefore | "busy" | null> {
       // As mcp.ts takes it: a null argument is unset. Input it refuses reads as none.
-      const a = trackerArgs.safeParse(Object.fromEntries(Object.entries(input ?? {}).filter(([, v]) => v !== null))).data ?? {};
-      const s = o.session(session), key = s && (a.key?.toUpperCase() ?? keyOf(s.workspace.branch));
+      const a =
+        trackerArgs.safeParse(Object.fromEntries(Object.entries(input ?? {}).filter(([, v]) => v !== null))).data ?? {};
+      const s = o.session(session),
+        key = s && (a.key?.toUpperCase() ?? keyOf(s.workspace.branch));
       const origin = s && o.origin(s.workspace.projectId);
       if (!s || !key || (!synced() && !offering.size)) return null;
       const k = seenKey(session, key);
       if (open.has(k)) return "busy";
       const q: Open = { ask, title: a.title, body: a.body };
       open.set(k, q); // held while it reads
-      const v = (await run("get", { key, ...(origin && { origin }) }, o.settings.trusted(s.workspace.projectId)).catch(() => null)) as TicketView | null;
-      if (!v) return open.get(k) === q && open.delete(k), null;
+      const v = (await run("get", { key, ...(origin && { origin }) }, o.settings.trusted(s.workspace.projectId)).catch(
+        () => null,
+      )) as TicketView | null;
+      if (!v) return (open.get(k) === q && open.delete(k), null);
       q.was = { title: v.ticket.title, body: v.body };
       return { key, title: v.ticket.title, body: v.body };
     },
     // The user answered a chat's approval (sessions.ts): an allowed ticket_edit question waits for its call, a denied one
     // is closed.
     decided(session: string, ask: string, allow: boolean) {
-      for (const [k, q] of open) if (k.startsWith(`${session}\0`) && q.ask === ask) {
-        if (allow) q.allowed = true;
-        else open.delete(k);
-      }
+      for (const [k, q] of open)
+        if (k.startsWith(`${session}\0`) && q.ask === ask) {
+          if (allow) q.allowed = true;
+          else open.delete(k);
+        }
     },
     settled, // the chat's turn ended
     // The factory line's own move (factory.ts), no chat's: a write, so a trusted project's only, like an agent's.
@@ -191,7 +256,9 @@ export function createTrackers<S>(o: {
     async comment(projectId: string, key: string, text: string, comment?: string): Promise<{ id: string } | null> {
       const origin = o.origin(projectId);
       if (!origin || !o.settings.trusted(projectId) || (!synced() && !offering.size)) return null;
-      return run("comment", { key, text, origin, mapped: true, ...(comment && { comment }) }, true) as Promise<{ id: string } | null>;
+      return run("comment", { key, text, origin, mapped: true, ...(comment && { comment }) }, true) as Promise<{
+        id: string;
+      } | null>;
     },
     // The factory line's release version on its item's ticket, as move: in the mapped tracker only.
     async release(projectId: string, key: string, version: string): Promise<unknown> {
@@ -210,13 +277,23 @@ export function createTrackers<S>(o: {
     async list(projectId: string): Promise<TicketList | null> {
       const origin = o.origin(projectId);
       if (!origin || (!synced() && !offering.size)) return null;
-      return run("search", { query: "", origin, mapped: true }, o.settings.trusted(projectId)) as Promise<TicketList | null>;
+      return run(
+        "search",
+        { query: "", origin, mapped: true },
+        o.settings.trusted(projectId),
+      ) as Promise<TicketList | null>;
     },
     // The factory gate's ticket for a proposal the human (or the owner's rule) let go, as move: in the mapped tracker only.
-    async create(projectId: string, items: TicketDraft[]): Promise<{ created: { key: string }[]; error?: string } | null> {
+    async create(
+      projectId: string,
+      items: TicketDraft[],
+    ): Promise<{ created: { key: string }[]; error?: string } | null> {
       const origin = o.origin(projectId);
       if (!origin || !o.settings.trusted(projectId) || (!synced() && !offering.size)) return null;
-      return run("create", { items, origin, mapped: true }, true) as Promise<{ created: { key: string }[]; error?: string }>;
+      return run("create", { items, origin, mapped: true }, true) as Promise<{
+        created: { key: string }[];
+        error?: string;
+      }>;
     },
     // A line chat's write the line let go (factory.ts write), as move: in the mapped tracker only.
     async write(projectId: string, op: (typeof TRACKER_OPS)[number], args: TrackerArgs): Promise<unknown> {
@@ -230,17 +307,24 @@ export function createTrackers<S>(o: {
     // comment; an emptied one updates it, never creates one. Chained per workspace, so two chats ending turns together
     // make one comment; a failure stores nothing, so the next turn_end retries.
     todos(session: string): Promise<void> {
-      const s = o.session(session), ws = s?.workspace.id, key = keyOf(s?.workspace.branch), items = s?.todos;
+      const s = o.session(session),
+        ws = s?.workspace.id,
+        key = keyOf(s?.workspace.branch),
+        items = s?.todos;
       const origin = s && o.origin(s.workspace.projectId);
       const open = () => !!s && o.settings.trusted(s.workspace.projectId) && (!!synced() || offering.size > 0);
       if (!items || !ws || !key || !origin || !open()) return Promise.resolve();
       const text = todosText(items);
-      const p = (mirrors.get(ws) ?? Promise.resolve()).then(async () => {
-        const was = o.note(ws)[key];
-        if (!open() || was?.text === text || (!items.length && !was)) return;
-        const r = (await run("comment", { key, text, origin, ...(was && { comment: was.comment }) }, true)) as { id?: string } | null;
-        if (r?.id) o.setNote(ws, { ...o.note(ws), [key]: { comment: r.id, text } });
-      }).catch((e) => console.warn(`duckdock hostd: task list to ${key} failed: ${(e as Error)?.message ?? e}`));
+      const p = (mirrors.get(ws) ?? Promise.resolve())
+        .then(async () => {
+          const was = o.note(ws)[key];
+          if (!open() || was?.text === text || (!items.length && !was)) return;
+          const r = (await run("comment", { key, text, origin, ...(was && { comment: was.comment }) }, true)) as {
+            id?: string;
+          } | null;
+          if (r?.id) o.setNote(ws, { ...o.note(ws), [key]: { comment: r.id, text } });
+        })
+        .catch((e) => console.warn(`duckdock hostd: task list to ${key} failed: ${(e as Error)?.message ?? e}`));
       mirrors.set(ws, p);
       void p.then(() => mirrors.get(ws) === p && mirrors.delete(ws));
       return p;

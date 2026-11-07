@@ -49,6 +49,20 @@ test("several picked images all arrive though the input's reset empties its File
   const read = readImages(live, 4);
   live.length = 0; // AddMenu: e.target.value = "" right after add(), before the first file is read
   const { out, why } = await read;
-  expect([out.map((a) => [a.name, a.data, a.url]), why]).toEqual([[["1.jpg", "AQ==", "data:image/jpeg;base64,AQ=="], ["2.jpg", "Ag==", "data:image/jpeg;base64,Ag=="], ["3.jpg", "Aw==", "data:image/jpeg;base64,Aw=="]], ""]);
-  expect((await readImages([...Array(3)].map((_, i) => new File(["x"], `${i}.png`, { type: "image/png" })), 2)).out.length).toBe(2); // room left in the chat
+  expect([out.map((a) => [a.name, a.data, a.url]), why]).toEqual([
+    [
+      ["1.jpg", "AQ==", "data:image/jpeg;base64,AQ=="],
+      ["2.jpg", "Ag==", "data:image/jpeg;base64,Ag=="],
+      ["3.jpg", "Aw==", "data:image/jpeg;base64,Aw=="],
+    ],
+    "",
+  ]);
+  expect(
+    (
+      await readImages(
+        [...Array(3)].map((_, i) => new File(["x"], `${i}.png`, { type: "image/png" })),
+        2,
+      )
+    ).out.length,
+  ).toBe(2); // room left in the chat
 });

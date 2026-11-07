@@ -25,14 +25,50 @@
   --agent-antigravity: #2f6fd6;
   /* GitHub's exact Primer colors (primitives 11.10.0), do not tune: PR states and checks. Words go on an -emphasis fill in
      --gh-on-emphasis; the plain ones are glyphs only (they fail text contrast in dark). */
-  --gh-success: #1a7f37; --gh-success-emphasis: #1f883d; --gh-danger: #d1242f; --gh-danger-emphasis: #cf222e; --gh-done: #8250df; --gh-done-emphasis: #8250df;
-  --gh-neutral: #59636e; --gh-neutral-emphasis: #59636e; --gh-attention: #9a6700; --gh-attention-emphasis: #9a6700; --gh-on-emphasis: #ffffff;
-  --tag-1: #2f6fd6; --tag-2: #0f8a7c; --tag-3: #2e8b4a; --tag-4: #a66f00; --tag-5: #c4417a; --tag-6: #7a4fd0; /* sidebar group tags */
+  --gh-success: #1a7f37;
+  --gh-success-emphasis: #1f883d;
+  --gh-danger: #d1242f;
+  --gh-danger-emphasis: #cf222e;
+  --gh-done: #8250df;
+  --gh-done-emphasis: #8250df;
+  --gh-neutral: #59636e;
+  --gh-neutral-emphasis: #59636e;
+  --gh-attention: #9a6700;
+  --gh-attention-emphasis: #9a6700;
+  --gh-on-emphasis: #ffffff;
+  --tag-1: #2f6fd6;
+  --tag-2: #0f8a7c;
+  --tag-3: #2e8b4a;
+  --tag-4: #a66f00;
+  --tag-5: #c4417a;
+  --tag-6: #7a4fd0; /* sidebar group tags */
   /* terminal ANSI colors 0-7, then bright 8-15 (term.tsx); xterm's default palette is unreadable on light */
-  --ansi-0: #24292f; --ansi-1: #cf222e; --ansi-2: #116329; --ansi-3: #4d2d00; --ansi-4: #0969da; --ansi-5: #8250df; --ansi-6: #1b7c83; --ansi-7: #6e7781;
-  --ansi-8: #57606a; --ansi-9: #a40e26; --ansi-10: #1a7f37; --ansi-11: #633c01; --ansi-12: #218bff; --ansi-13: #a475f9; --ansi-14: #3192aa; --ansi-15: #8c959f;
+  --ansi-0: #24292f;
+  --ansi-1: #cf222e;
+  --ansi-2: #116329;
+  --ansi-3: #4d2d00;
+  --ansi-4: #0969da;
+  --ansi-5: #8250df;
+  --ansi-6: #1b7c83;
+  --ansi-7: #6e7781;
+  --ansi-8: #57606a;
+  --ansi-9: #a40e26;
+  --ansi-10: #1a7f37;
+  --ansi-11: #633c01;
+  --ansi-12: #218bff;
+  --ansi-13: #a475f9;
+  --ansi-14: #3192aa;
+  --ansi-15: #8c959f;
   /* the usage report's series (report.tsx): the dataviz skill's categorical palette */
-  --series-1: #2a78d6; --series-2: #eb6834; --series-3: #1baf7a; --series-4: #eda100; --series-5: #e87ba4; --series-6: #008300; --series-7: #6250d6; --series-8: #e34948; --series-other: #a3a3a8;
+  --series-1: #2a78d6;
+  --series-2: #eb6834;
+  --series-3: #1baf7a;
+  --series-4: #eda100;
+  --series-5: #e87ba4;
+  --series-6: #008300;
+  --series-7: #6250d6;
+  --series-8: #e34948;
+  --series-other: #a3a3a8;
 
   --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
   --ok-soft: color-mix(in srgb, var(--ok) 12%, transparent);
@@ -41,30 +77,62 @@
   --ring: color-mix(in srgb, var(--accent) 75%, transparent);
   --hover: color-mix(in srgb, var(--fg) 5%, transparent);
   --selected: color-mix(in srgb, var(--fg) 8%, transparent);
-  --overlay: rgb(10 10 14 / .32);
-  --scrim: rgb(0 0 0 / .7); /* the image lightbox, either scheme */
+  --overlay: rgb(10 10 14 / 0.32);
+  --scrim: rgb(0 0 0 / 0.7); /* the image lightbox, either scheme */
 
   --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Monaco, Consolas, monospace;
-  --text-2xs: 10.5px; --lh-2xs: 14px;
-  --text-xs: 11.5px; --lh-xs: 16px;
-  --text-sm: 13px; --lh-sm: 18px; /* UI default */
-  --text-md: 14px; --lh-md: 22px; /* chat prose, composer */
-  --text-lg: 16px; --lh-lg: 24px;
-  --text-xl: 18px; --lh-xl: 26px;
-  --text-code: 12.5px; --lh-code: 19px;
+  --text-2xs: 10.5px;
+  --lh-2xs: 14px;
+  --text-xs: 11.5px;
+  --lh-xs: 16px;
+  --text-sm: 13px;
+  --lh-sm: 18px; /* UI default */
+  --text-md: 14px;
+  --lh-md: 22px; /* chat prose, composer */
+  --text-lg: 16px;
+  --lh-lg: 24px;
+  --text-xl: 18px;
+  --lh-xl: 26px;
+  --text-code: 12.5px;
+  --lh-code: 19px;
 
-  --sp-0-5: 2px; --sp-1: 4px; --sp-1-5: 6px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-6: 24px; --sp-8: 32px;
-  --r-xs: 2px; --r-sm: 4px; --r-md: 6px; --r-lg: 10px; --r-full: 999px;
-  --h-2xs: 16px; --h-xs: 22px; --h-sm: 24px; --h-md: 28px; --h-lg: 32px; --h-tab: 36px; /* 2xs: badges; tab: chat tabs */
+  --sp-0-5: 2px;
+  --sp-1: 4px;
+  --sp-1-5: 6px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+  --r-xs: 2px;
+  --r-sm: 4px;
+  --r-md: 6px;
+  --r-lg: 10px;
+  --r-full: 999px;
+  --h-2xs: 16px;
+  --h-xs: 22px;
+  --h-sm: 24px;
+  --h-md: 28px;
+  --h-lg: 32px;
+  --h-tab: 36px; /* 2xs: badges; tab: chat tabs */
   --h-bar: 40px; /* the main, panel and dock bars, the PR head */
   --titlebar-h: 44px; /* the desktop app's title bar (tauri.conf.json trafficLightPosition) */
   --label-w: 130px; /* a label column: dialogs, keymap, status, settings, meters */
-  --z-raise: 1; --z-sticky: 2; --z-handle: 5; --z-screen: 20; --z-pop: 30; --z-modal: 40; --z-menu: 50; --z-toast: 60; --z-lightbox: 100;
-  --shadow-sm: 0 1px 2px rgb(10 10 20 / .08);
-  --shadow-pop: 0 0 0 1px var(--border), 0 10px 28px rgb(10 10 20 / .12);
-  --shadow-dialog: 0 0 0 1px var(--border), 0 24px 64px rgb(10 10 20 / .22);
-  --dur: 140ms; --ease: cubic-bezier(.2, 0, 0, 1);
+  --z-raise: 1;
+  --z-sticky: 2;
+  --z-handle: 5;
+  --z-screen: 20;
+  --z-pop: 30;
+  --z-modal: 40;
+  --z-menu: 50;
+  --z-toast: 60;
+  --z-lightbox: 100;
+  --shadow-sm: 0 1px 2px rgb(10 10 20 / 0.08);
+  --shadow-pop: 0 0 0 1px var(--border), 0 10px 28px rgb(10 10 20 / 0.12);
+  --shadow-dialog: 0 0 0 1px var(--border), 0 24px 64px rgb(10 10 20 / 0.22);
+  --dur: 140ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
   --chat-col: none;
   --composer-max: 780px; /* the composer box, centred, whatever the chat width (--chat-col) */
 }
@@ -90,16 +158,52 @@
     --agent-codex: #7fdccb;
     --agent-opencode: #c5abfe;
     --agent-antigravity: #8dbbff;
-    --gh-success: #3fb950; --gh-success-emphasis: #238636; --gh-danger: #f85149; --gh-danger-emphasis: #da3633; --gh-done: #ab7df8; --gh-done-emphasis: #8957e5;
-    --gh-neutral: #9198a1; --gh-neutral-emphasis: #656c76; --gh-attention: #d29922; --gh-attention-emphasis: #9e6a03; --gh-on-emphasis: #ffffff;
-    --tag-1: #6ea8fe; --tag-2: #5fd1c1; --tag-3: #7ccf8a; --tag-4: #e8b85a; --tag-5: #f08bb0; --tag-6: #b39cf0;
-    --ansi-0: #484f58; --ansi-1: #ff7b72; --ansi-2: #3fb950; --ansi-3: #d29922; --ansi-4: #58a6ff; --ansi-5: #bc8cff; --ansi-6: #39c5cf; --ansi-7: #b1bac4;
-    --ansi-8: #6e7681; --ansi-9: #ffa198; --ansi-10: #56d364; --ansi-11: #e3b341; --ansi-12: #79c0ff; --ansi-13: #d2a8ff; --ansi-14: #56d4dd; --ansi-15: #ffffff;
-    --series-1: #3987e5; --series-2: #d95926; --series-3: #199e70; --series-4: #c98500; --series-5: #d55181; --series-6: #168c13; --series-7: #9085e9; --series-8: #e66767; --series-other: #797980;
-    --overlay: rgb(0 0 0 / .5);
-    --shadow-sm: 0 1px 2px rgb(0 0 0 / .4);
-    --shadow-pop: 0 0 0 1px var(--border-strong), 0 12px 32px rgb(0 0 0 / .5);
-    --shadow-dialog: 0 0 0 1px var(--border-strong), 0 24px 64px rgb(0 0 0 / .6);
+    --gh-success: #3fb950;
+    --gh-success-emphasis: #238636;
+    --gh-danger: #f85149;
+    --gh-danger-emphasis: #da3633;
+    --gh-done: #ab7df8;
+    --gh-done-emphasis: #8957e5;
+    --gh-neutral: #9198a1;
+    --gh-neutral-emphasis: #656c76;
+    --gh-attention: #d29922;
+    --gh-attention-emphasis: #9e6a03;
+    --gh-on-emphasis: #ffffff;
+    --tag-1: #6ea8fe;
+    --tag-2: #5fd1c1;
+    --tag-3: #7ccf8a;
+    --tag-4: #e8b85a;
+    --tag-5: #f08bb0;
+    --tag-6: #b39cf0;
+    --ansi-0: #484f58;
+    --ansi-1: #ff7b72;
+    --ansi-2: #3fb950;
+    --ansi-3: #d29922;
+    --ansi-4: #58a6ff;
+    --ansi-5: #bc8cff;
+    --ansi-6: #39c5cf;
+    --ansi-7: #b1bac4;
+    --ansi-8: #6e7681;
+    --ansi-9: #ffa198;
+    --ansi-10: #56d364;
+    --ansi-11: #e3b341;
+    --ansi-12: #79c0ff;
+    --ansi-13: #d2a8ff;
+    --ansi-14: #56d4dd;
+    --ansi-15: #ffffff;
+    --series-1: #3987e5;
+    --series-2: #d95926;
+    --series-3: #199e70;
+    --series-4: #c98500;
+    --series-5: #d55181;
+    --series-6: #168c13;
+    --series-7: #9085e9;
+    --series-8: #e66767;
+    --series-other: #797980;
+    --overlay: rgb(0 0 0 / 0.5);
+    --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
+    --shadow-pop: 0 0 0 1px var(--border-strong), 0 12px 32px rgb(0 0 0 / 0.5);
+    --shadow-dialog: 0 0 0 1px var(--border-strong), 0 24px 64px rgb(0 0 0 / 0.6);
   }
 }
 :root[data-theme="dark"] {
@@ -123,17 +227,57 @@
   --agent-codex: #7fdccb;
   --agent-opencode: #c5abfe;
   --agent-antigravity: #8dbbff;
-  --gh-success: #3fb950; --gh-success-emphasis: #238636; --gh-danger: #f85149; --gh-danger-emphasis: #da3633; --gh-done: #ab7df8; --gh-done-emphasis: #8957e5;
-  --gh-neutral: #9198a1; --gh-neutral-emphasis: #656c76; --gh-attention: #d29922; --gh-attention-emphasis: #9e6a03; --gh-on-emphasis: #ffffff;
-  --tag-1: #6ea8fe; --tag-2: #5fd1c1; --tag-3: #7ccf8a; --tag-4: #e8b85a; --tag-5: #f08bb0; --tag-6: #b39cf0;
-  --ansi-0: #484f58; --ansi-1: #ff7b72; --ansi-2: #3fb950; --ansi-3: #d29922; --ansi-4: #58a6ff; --ansi-5: #bc8cff; --ansi-6: #39c5cf; --ansi-7: #b1bac4;
-  --ansi-8: #6e7681; --ansi-9: #ffa198; --ansi-10: #56d364; --ansi-11: #e3b341; --ansi-12: #79c0ff; --ansi-13: #d2a8ff; --ansi-14: #56d4dd; --ansi-15: #ffffff;
-  --series-1: #3987e5; --series-2: #d95926; --series-3: #199e70; --series-4: #c98500; --series-5: #d55181; --series-6: #168c13; --series-7: #9085e9; --series-8: #e66767; --series-other: #797980;
-  --overlay: rgb(0 0 0 / .5);
-  --shadow-sm: 0 1px 2px rgb(0 0 0 / .4);
-  --shadow-pop: 0 0 0 1px var(--border-strong), 0 12px 32px rgb(0 0 0 / .5);
-  --shadow-dialog: 0 0 0 1px var(--border-strong), 0 24px 64px rgb(0 0 0 / .6);
+  --gh-success: #3fb950;
+  --gh-success-emphasis: #238636;
+  --gh-danger: #f85149;
+  --gh-danger-emphasis: #da3633;
+  --gh-done: #ab7df8;
+  --gh-done-emphasis: #8957e5;
+  --gh-neutral: #9198a1;
+  --gh-neutral-emphasis: #656c76;
+  --gh-attention: #d29922;
+  --gh-attention-emphasis: #9e6a03;
+  --gh-on-emphasis: #ffffff;
+  --tag-1: #6ea8fe;
+  --tag-2: #5fd1c1;
+  --tag-3: #7ccf8a;
+  --tag-4: #e8b85a;
+  --tag-5: #f08bb0;
+  --tag-6: #b39cf0;
+  --ansi-0: #484f58;
+  --ansi-1: #ff7b72;
+  --ansi-2: #3fb950;
+  --ansi-3: #d29922;
+  --ansi-4: #58a6ff;
+  --ansi-5: #bc8cff;
+  --ansi-6: #39c5cf;
+  --ansi-7: #b1bac4;
+  --ansi-8: #6e7681;
+  --ansi-9: #ffa198;
+  --ansi-10: #56d364;
+  --ansi-11: #e3b341;
+  --ansi-12: #79c0ff;
+  --ansi-13: #d2a8ff;
+  --ansi-14: #56d4dd;
+  --ansi-15: #ffffff;
+  --series-1: #3987e5;
+  --series-2: #d95926;
+  --series-3: #199e70;
+  --series-4: #c98500;
+  --series-5: #d55181;
+  --series-6: #168c13;
+  --series-7: #9085e9;
+  --series-8: #e66767;
+  --series-other: #797980;
+  --overlay: rgb(0 0 0 / 0.5);
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
+  --shadow-pop: 0 0 0 1px var(--border-strong), 0 12px 32px rgb(0 0 0 / 0.5);
+  --shadow-dialog: 0 0 0 1px var(--border-strong), 0 24px 64px rgb(0 0 0 / 0.6);
 }
 
-:root[data-chat-width="narrow"] { --chat-col: 780px; }
-:root[data-chat-width="medium"] { --chat-col: 1100px; }
+:root[data-chat-width="narrow"] {
+  --chat-col: 780px;
+}
+:root[data-chat-width="medium"] {
+  --chat-col: 1100px;
+}

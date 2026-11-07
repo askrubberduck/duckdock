@@ -26,7 +26,9 @@ function image(buf: Buffer, name: string): TuiImage | null {
 export async function clipImage(): Promise<TuiImage | null> {
   if (process.platform === "darwin") {
     // AppleScript prints the bytes as «data PNGf<hex>»; no PNG on the clipboard is an error.
-    const r = await runFile(["osascript", "-e", "the clipboard as «class PNGf»"], { timeoutMs: 10_000 }).catch(() => null);
+    const r = await runFile(["osascript", "-e", "the clipboard as «class PNGf»"], { timeoutMs: 10_000 }).catch(
+      () => null,
+    );
     const hex = r?.code === 0 ? /«data PNGf([0-9A-Fa-f]*)»/.exec(r.stdout)?.[1] : undefined;
     return hex ? image(Buffer.from(hex, "hex"), "clipboard") : null;
   }
@@ -36,14 +38,22 @@ export async function clipImage(): Promise<TuiImage | null> {
 }
 
 export async function clipText(): Promise<string> {
-  const r = await runFile(process.platform === "darwin" ? ["pbpaste"] : ["sh", "-c", LINUX_TEXT], { timeoutMs: 10_000 }).catch(() => null);
+  const r = await runFile(process.platform === "darwin" ? ["pbpaste"] : ["sh", "-c", LINUX_TEXT], {
+    timeoutMs: 10_000,
+  }).catch(() => null);
   return r?.code === 0 ? r.stdout : "";
 }
 
 // Text onto the system clipboard: pbcopy, else Wayland's wl-copy, else X11's xclip. Throws when none took it.
 export async function copyText(s: string) {
-  const argv = process.platform === "darwin" ? ["pbcopy"]
-    : ["sh", "-c", 'if [ -n "$WAYLAND_DISPLAY" ] && command -v wl-copy >/dev/null; then wl-copy; else xclip -selection clipboard; fi'];
+  const argv =
+    process.platform === "darwin"
+      ? ["pbcopy"]
+      : [
+          "sh",
+          "-c",
+          'if [ -n "$WAYLAND_DISPLAY" ] && command -v wl-copy >/dev/null; then wl-copy; else xclip -selection clipboard; fi',
+        ];
   const r = await runFile(argv, { stdin: s, timeoutMs: 5_000 });
   if (r.code !== 0) throw new Error(r.stderr.trim() || `${argv[0]} ${r.code}`);
 }
@@ -61,7 +71,8 @@ export async function openUrl(url: string) {
 // Shell-like words: whitespace splits outside quotes; a backslash escapes the next character (not inside '').
 function words(s: string): string[] | null {
   const out: string[] = [];
-  let w: string | null = null, q = "";
+  let w: string | null = null,
+    q = "";
   for (let i = 0; i < s.length; i++) {
     const c = s[i]!;
     if (q) {
@@ -69,8 +80,8 @@ function words(s: string): string[] | null {
       else if (c === "\\" && q === '"' && i + 1 < s.length) w = (w ?? "") + s[++i];
       else w = (w ?? "") + c;
     } else if (/\s/.test(c)) {
-      if (w !== null) out.push(w), (w = null);
-    } else if (c === "'" || c === '"') (q = c), (w ??= "");
+      if (w !== null) (out.push(w), (w = null));
+    } else if (c === "'" || c === '"') ((q = c), (w ??= ""));
     else if (c === "\\" && i + 1 < s.length) w = (w ?? "") + s[++i];
     else w = (w ?? "") + c;
   }
@@ -124,7 +135,11 @@ export type Pic = TuiImage & { n: number };
 export const tag = (n: number) => `[Image #${n}]`;
 // The pics the text still references, in the order their placeholders first appear (the order they are sent in).
 export function kept(text: string, pics: Pic[]): Pic[] {
-  return pics.map((p) => ({ p, at: text.indexOf(tag(p.n)) })).filter((x) => x.at >= 0).sort((a, b) => a.at - b.at).map((x) => x.p);
+  return pics
+    .map((p) => ({ p, at: text.indexOf(tag(p.n)) }))
+    .filter((x) => x.at >= 0)
+    .sort((a, b) => a.at - b.at)
+    .map((x) => x.p);
 }
 // The next number from n that the text does not already show (a pasted "[Image #3]" stays text).
 export function freeN(n: number, text: string): number {
@@ -132,4 +147,5 @@ export function freeN(n: number, text: string): number {
   return n;
 }
 // The length of a live placeholder the text before the cursor ends with, else 0: ⌫ removes it whole.
-export const tagBefore = (before: string, pics: Pic[]) => pics.map((p) => tag(p.n)).find((s) => before.endsWith(s))?.length ?? 0;
+export const tagBefore = (before: string, pics: Pic[]) =>
+  pics.map((p) => tag(p.n)).find((s) => before.endsWith(s))?.length ?? 0;

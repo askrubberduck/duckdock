@@ -16,24 +16,39 @@ afterEach(cleanup);
 
 const { ghCalls, ghReset } = fakeGh();
 const ON = { inspector: {} };
-const BODY = "## Goal\nfix\n\n## Acceptance criteria\n- the login works\n- a test covers it\n\n## Out of scope\nthe rest"; // a ticket's description
+const BODY =
+  "## Goal\nfix\n\n## Acceptance criteria\n- the login works\n- a test covers it\n\n## Out of scope\nthe rest"; // a ticket's description
 
 const ids = (prompt: string) => [...prompt.matchAll(/^- (c\d+): /gm)].map((m) => m[1]!);
 // The inspector's verdict on its latest prompt: every id but skip, failing those in fail.
 const answer = (c: Client, i: Inspector, fail: string[] = [], skip?: string) =>
-  c.call("factory.verdict", { token: i.token, criteria: ids(i.sends[0]!).filter((x) => x !== skip).map((id) => ({ id, pass: !fail.includes(id), evidence: `checked ${id}` })), notes: "" });
+  c.call("factory.verdict", {
+    token: i.token,
+    criteria: ids(i.sends[0]!)
+      .filter((x) => x !== skip)
+      .map((id) => ({ id, pass: !fail.includes(id), evidence: `checked ${id}` })),
+    notes: "",
+  });
 // Ends the inspector's latest turn: only then is its verdict acted on.
 const end = (i: Inspector, e: object = {}) => i.emits.at(-1)!({ type: "turn_complete", ...e });
 // In inspecting with its chat made (a step moves the item first, the next makes the chat).
 const inspecting = (item: (key: string) => Promise<FactoryItem>, key: string) =>
-  until(async () => ((x) => (x?.state === "inspecting" && x.inspector ? x : null))(await item(key)), 10_000, `${key} inspecting`);
+  until(
+    async () => ((x) => (x?.state === "inspecting" && x.inspector ? x : null))(await item(key)),
+    10_000,
+    `${key} inspecting`,
+  );
 const prs = () => ghCalls().filter((l) => l.startsWith("pr "));
-const inspector = (insp: Inspector[], n = 0) => until(() => (insp[n]?.sends.length ? insp[n]! : null), 10_000, "the inspector's prompt");
+const inspector = (insp: Inspector[], n = 0) =>
+  until(() => (insp[n]?.sends.length ? insp[n]! : null), 10_000, "the inspector's prompt");
 
 test("criteria: the prompt's acceptance bullets, else the task; always the two fixed ones", () => {
   expect(criteriaOf(acceptanceOf(BODY)).map((x) => `${x.id} ${x.text}`)).toEqual([
-    "c1 the login works", "c2 a test covers it",
-    "c3 tests and checks are not weakened (no stubs, skips, return true)", "c4 changes stay within the task (Out of scope untouched)"]);
+    "c1 the login works",
+    "c2 a test covers it",
+    "c3 tests and checks are not weakened (no stubs, skips, return true)",
+    "c4 changes stay within the task (Out of scope untouched)",
+  ]);
   expect(criteriaOf([]).map((x) => x.text)[0]).toBe("the task in the prompt is done");
 });
 
@@ -47,7 +62,12 @@ test("claimed is inspected by the other agent family in its worktree; a pass get
   expect(i.sends[0]).toContain("Read only");
   const chats = await c.call<Session[]>("session.list");
   const ic = chats.find((s) => s.id === it.inspector)!;
-  expect([ic.agent, ic.permission, ic.workspace.id, i.cwd]).toEqual(["codex", "bypass", it.workspace!, ic.workspace.dir]);
+  expect([ic.agent, ic.permission, ic.workspace.id, i.cwd]).toEqual([
+    "codex",
+    "bypass",
+    it.workspace!,
+    ic.workspace.dir,
+  ]);
   const bc = chats.find((s) => s.id === it.session)!;
   expect([ic.inspectOf, ic.title]).toEqual([bc.id, `inspector: ${bc.title}`]); // linked to the builder it inspects, named so
   expect(prs()).toEqual([]);
@@ -79,7 +99,12 @@ test("factory.verdict from the builder chat and from another item's inspector is
   const iy = await inspector(a.insp, 1);
   expect(y.inspector).not.toBe(x.inspector);
   await expect(answer(c, ix)).rejects.toThrow("this chat inspects no item now");
-  await expect(c.call("factory.verdict", { token: a.tokens.at(-1), criteria: ids(iy.sends[0]!).map((id) => ({ id, pass: true, evidence: "x" })) })).rejects.toThrow("this chat inspects no item now");
+  await expect(
+    c.call("factory.verdict", {
+      token: a.tokens.at(-1),
+      criteria: ids(iy.sends[0]!).map((id) => ({ id, pass: true, evidence: "x" })),
+    }),
+  ).rejects.toThrow("this chat inspects no item now");
   await Bun.sleep(300);
   const now = await item("ENG-3");
   expect([now.state, now.verdict, now.attempts]).toEqual(["inspecting", undefined, 0]);
@@ -106,7 +131,12 @@ test("a verdict missing a criterion is a tool error; a turn without a verdict ge
   await inspecting(item, "ENG-5");
   const i = await inspector(a.insp);
   await expect(answer(c, i, [], "c2")).rejects.toThrow("missing criteria c2");
-  await expect(c.call("factory.verdict", { token: i.token, criteria: ids(i.sends[0]!).map((id) => ({ id, pass: true, evidence: id === "c1" ? " " : "ok" })) })).rejects.toThrow("criterion c1 passes without evidence");
+  await expect(
+    c.call("factory.verdict", {
+      token: i.token,
+      criteria: ids(i.sends[0]!).map((id) => ({ id, pass: true, evidence: id === "c1" ? " " : "ok" })),
+    }),
+  ).rejects.toThrow("criterion c1 passes without evidence");
   expect((await item("ENG-5")).state).toBe("inspecting");
   i.emits[0]!({ type: "turn_complete" });
   await until(() => (i.sends.length > 1 ? true : null), 10_000, "the reminder");
@@ -117,7 +147,7 @@ test("a verdict missing a criterion is a tool error; a turn without a verdict ge
 });
 
 test("a fail goes back to the builder chat with what failed; the next round reuses the inspector; past retries, the human", async () => {
-  const { c, p, a, reach, list, item, enqueue } = await line("commit", { ...ON, retries: 1 });
+  const { c, a, reach, list, item, enqueue } = await line("commit", { ...ON, retries: 1 });
   await enqueue("ENG-6", BODY);
   const first = await inspecting(item, "ENG-6");
   const i = await inspector(a.insp);
@@ -129,11 +159,24 @@ test("a fail goes back to the builder chat with what failed; the next round reus
   expect(a.insp).toHaveLength(1);
   const again = await inspecting(item, "ENG-6");
   expect([again.inspector, again.attempts]).toEqual([first.inspector, 1]);
-  await c.call("factory.verdict", { token: i.token, criteria: ids(i.sends[1]!).map((id) => ({ id, pass: id !== "c1", evidence: "seen" })) });
+  await c.call("factory.verdict", {
+    token: i.token,
+    criteria: ids(i.sends[1]!).map((id) => ({ id, pass: id !== "c1", evidence: "seen" })),
+  });
   end(i);
   const it = await reach("ENG-6", "waiting-human");
   expect([it.reason, it.attempts, it.verdict?.round]).toEqual(["inspection failed: c1", 1, 2]);
-  expect((await list()).log.map((l) => l.to)).toEqual(["proposed", "queued", "working", "claimed", "inspecting", "working", "claimed", "inspecting", "waiting-human"]);
+  expect((await list()).log.map((l) => l.to)).toEqual([
+    "proposed",
+    "queued",
+    "working",
+    "claimed",
+    "inspecting",
+    "working",
+    "claimed",
+    "inspecting",
+    "waiting-human",
+  ]);
 }, 20_000);
 
 test("a hostd restart while inspecting reminds the same inspector chat: no second one", async () => {
@@ -179,7 +222,12 @@ test("inspector = false: claimed goes straight to pr, no inspector chat", async 
   await c.call("factory.enqueue", { project: p.id, key: "ENG-9" });
   const it = await reach("ENG-9", "pr");
   expect((await list()).log.map((l) => l.to)).toEqual(["proposed", "queued", "working", "claimed", "pr"]);
-  expect([it.inspector, a.insp.length, (await c.call<Session[]>("session.list")).length, prs()]).toEqual([null, 0, 1, ["pr create --draft --fill --head duckdock/eng-9"]]);
+  expect([it.inspector, a.insp.length, (await c.call<Session[]>("session.list")).length, prs()]).toEqual([
+    null,
+    0,
+    1,
+    ["pr create --draft --fill --head duckdock/eng-9"],
+  ]);
 });
 
 test("a kept pass does not outlive its inspector chat: removed, the item waits for the human", async () => {
@@ -190,7 +238,12 @@ test("a kept pass does not outlive its inspector chat: removed, the item waits f
   await c.call("factory.halt", { project: p.id, on: true });
   await answer(c, i);
   end(i);
-  await until(async () => ((await c.call<Session[]>("session.list")).find((s) => s.id === it.inspector)?.status === "idle" ? true : null), 10_000, "its turn over");
+  await until(
+    async () =>
+      (await c.call<Session[]>("session.list")).find((s) => s.id === it.inspector)?.status === "idle" ? true : null,
+    10_000,
+    "its turn over",
+  );
   await c.call("session.remove", { session: it.inspector });
   expect((await reach("ENG-10", "waiting-human")).reason).toBe("its inspector chat was removed");
 });
@@ -201,7 +254,10 @@ test("an agent process may call factory.verdict: it is one of the MCP token meth
 });
 
 // Stops one's hostd mid-inspection, lets edit change its db, starts another on the same home.
-async function restart(one: Awaited<ReturnType<typeof line>>, edit: (db: ReturnType<typeof openDb>) => void = () => {}) {
+async function restart(
+  one: Awaited<ReturnType<typeof line>>,
+  edit: (db: ReturnType<typeof openDb>) => void = () => {},
+) {
   one.c.close();
   await one.s.stop();
   edit(openDb(one.home));
@@ -253,12 +309,21 @@ afterEach(() => unhold());
 // Holds every `cmd sub…` (git push, gh pr create) open until release, before it does anything: a cmd on PATH that waits,
 // then runs the one it shadows.
 function holdPush(cmd = "git", sub = "push") {
-  const bin = mkdtempSync(join(tmpdir(), "duckdock-hold-")), mark = join(bin, "pushing"), go = join(bin, "go"), path = process.env.PATH;
-  writeFileSync(join(bin, cmd), `#!/bin/sh\ncase "$*" in "${sub}"*) touch "${mark}"; n=0; while [ ! -f "${go}" ] && [ -d "${bin}" ] && [ $n -lt 400 ]; do sleep 0.05; n=$((n+1)); done;; esac\nexec "${Bun.which(cmd, { PATH: path })}" "$@"\n`);
+  const bin = mkdtempSync(join(tmpdir(), "duckdock-hold-")),
+    mark = join(bin, "pushing"),
+    go = join(bin, "go"),
+    path = process.env.PATH;
+  writeFileSync(
+    join(bin, cmd),
+    `#!/bin/sh\ncase "$*" in "${sub}"*) touch "${mark}"; n=0; while [ ! -f "${go}" ] && [ -d "${bin}" ] && [ $n -lt 400 ]; do sleep 0.05; n=$((n+1)); done;; esac\nexec "${Bun.which(cmd, { PATH: path })}" "$@"\n`,
+  );
   chmodSync(join(bin, cmd), 0o755);
   process.env.PATH = `${bin}:${path}`;
   unhold = () => void ((process.env.PATH = path), rmSync(bin, { recursive: true, force: true }), (unhold = () => {}));
-  return { pushing: () => until(() => (existsSync(mark) ? true : null), 10_000, "the push"), release: () => writeFileSync(go, "") };
+  return {
+    pushing: () => until(() => (existsSync(mark) ? true : null), 10_000, "the push"),
+    release: () => writeFileSync(go, ""),
+  };
 }
 
 test("a halt during the push stops short of the PR; it comes once the halt ends", async () => {

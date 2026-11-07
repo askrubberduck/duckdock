@@ -2,40 +2,97 @@
 import { exitOf, runFile } from "../hostd/proc.ts";
 import { todosOf } from "./todos.ts";
 import { applyPatch, capDiff, content, hunk, unified } from "../diff.ts";
-import { oc as OC, OC_EVENTS, ocEvent, ocPeek, type OcAgent, type OcCommand, type OcEvent, type OcFormField, type OcModelInfo, type OpenrouterKey } from "../external-schema.ts";
+import {
+  oc as OC,
+  OC_EVENTS,
+  ocEvent,
+  ocPeek,
+  type OcAgent,
+  type OcCommand,
+  type OcEvent,
+  type OcFormField,
+  type OcModelInfo,
+  type OpenrouterKey,
+} from "../external-schema.ts";
 import { parse } from "../settings-schema.ts";
-import { isV1, MCP_READ_TOOLS, NEEDS_V2, type Adapter, type AdapterEvent, type AdapterFactory, type AdapterImage, type AdapterStart, type AgentAuth, type AgentOption, type AgentUsage, type ApprovalDecision, type FileDiff, kindOf, type ListCommands, type ListModels, type ListUsage, type ModelInfo, type PermissionMode, type Question, type SlashCommand, type TokenCounts } from "../protocol.ts";
-
-
+import {
+  isV1,
+  MCP_READ_TOOLS,
+  NEEDS_V2,
+  type Adapter,
+  type AdapterEvent,
+  type AdapterFactory,
+  type AdapterImage,
+  type AdapterStart,
+  type AgentAuth,
+  type AgentOption,
+  type AgentUsage,
+  type ApprovalDecision,
+  type FileDiff,
+  kindOf,
+  type ListCommands,
+  type ListModels,
+  type ListUsage,
+  type ModelInfo,
+  type PermissionMode,
+  type Question,
+  type SlashCommand,
+  type TokenCounts,
+} from "../protocol.ts";
 
 // Session rules come after the agent's own (build's) and the last match wins, so each set starts with `*`.
 // Subagents run under their own agent's rules, so ask denies them.
-export interface OpencodeRule { action: string; resource: string; effect: "allow" | "ask" | "deny" }
+export interface OpencodeRule {
+  action: string;
+  resource: string;
+  effect: "allow" | "ask" | "deny";
+}
 export function opencodeRules(p: PermissionMode): OpencodeRule[] {
   const r = (action: string, effect: OpencodeRule["effect"]): OpencodeRule => ({ action, resource: "*", effect });
   if (p === "bypass") return [r("*", "allow")];
   // duckdock_<tool>: how opencode names the duckdock MCP server's tools as permission actions (every MCP call asks).
   // question: the question tool's own form is the ask.
-  return [r("*", "ask"), ...["read", "glob", "grep", "skill", "question", ...MCP_READ_TOOLS.map((t) => `duckdock_${t}`)].map((x) => r(x, "allow")), r("subagent", "deny")];
+  return [
+    r("*", "ask"),
+    ...["read", "glob", "grep", "skill", "question", ...MCP_READ_TOOLS.map((t) => `duckdock_${t}`)].map((x) =>
+      r(x, "allow"),
+    ),
+    r("subagent", "deny"),
+  ];
 }
 // A form (form.created; its question tool's, 2.2.5) as questions, its hidden fields left out; `when` conditions are not
 // followed (every field is asked). formAnswer: the answers as its reply's answer, by field key; unanswered left out.
 type FormField = OcFormField;
 const shown = (f: { fields: FormField[] }) => f.fields.filter((x) => !x.hidden);
-const YES_NO: NonNullable<FormField["options"]> = [{ value: "true", label: "Yes" }, { value: "false", label: "No" }];
+const YES_NO: NonNullable<FormField["options"]> = [
+  { value: "true", label: "Yes" },
+  { value: "false", label: "No" },
+];
 export const formQuestions = (f: { fields: FormField[] }): Question[] =>
   shown(f).map((x) => {
-    const options = x.type === "boolean" ? YES_NO : x.options ?? [];
-    return { ...(x.title && { header: x.title }), text: x.description ?? x.title ?? x.key, options: options.map((o) => ({ label: o.label, ...(o.description && { description: o.description }) })),
-      ...(x.type === "multiselect" && { multi: true }), ...((x.custom || !options.length) && { custom: true }) };
+    const options = x.type === "boolean" ? YES_NO : (x.options ?? []);
+    return {
+      ...(x.title && { header: x.title }),
+      text: x.description ?? x.title ?? x.key,
+      options: options.map((o) => ({ label: o.label, ...(o.description && { description: o.description }) })),
+      ...(x.type === "multiselect" && { multi: true }),
+      ...((x.custom || !options.length) && { custom: true }),
+    };
   });
 export function formAnswer(f: { fields: FormField[] }, answers: string[][]): Record<string, unknown> {
-  return Object.fromEntries(shown(f).flatMap((x, i) => {
-    const a = answers[i] ?? [];
-    if (!a.length) return [];
-    const v = (s: string) => (x.type === "boolean" ? s === "Yes" : x.type === "number" || x.type === "integer" ? Number(s) : x.options?.find((o) => o.label === s)?.value ?? s);
-    return [[x.key, x.type === "multiselect" ? a.map(v) : v(a[0]!)]];
-  }));
+  return Object.fromEntries(
+    shown(f).flatMap((x, i) => {
+      const a = answers[i] ?? [];
+      if (!a.length) return [];
+      const v = (s: string) =>
+        x.type === "boolean"
+          ? s === "Yes"
+          : x.type === "number" || x.type === "integer"
+            ? Number(s)
+            : (x.options?.find((o) => o.label === s)?.value ?? s);
+      return [[x.key, x.type === "multiselect" ? a.map(v) : v(a[0]!)]];
+    }),
+  );
 }
 // duckdock's MCP server as a config layer (OPENCODE_CONFIG_CONTENT, merged over the user's config files), added to
 // one the env already has; one that is not a JSON object is left alone, without it.
@@ -43,7 +100,11 @@ export function opencodeEnv(env: Record<string, string> | undefined, mcp: Adapte
   if (!mcp) return env;
   let cfg;
   try {
-    cfg = parse(OC.config, JSON.parse(env?.OPENCODE_CONFIG_CONTENT ?? process.env.OPENCODE_CONFIG_CONTENT ?? "{}"), "OPENCODE_CONFIG_CONTENT");
+    cfg = parse(
+      OC.config,
+      JSON.parse(env?.OPENCODE_CONFIG_CONTENT ?? process.env.OPENCODE_CONFIG_CONTENT ?? "{}"),
+      "OPENCODE_CONFIG_CONTENT",
+    );
   } catch {
     return env;
   }
@@ -52,21 +113,32 @@ export function opencodeEnv(env: Record<string, string> | undefined, mcp: Adapte
 }
 // A prompt's images: data URIs (opencode v2's prompt takes files by URI).
 export const opencodeFiles = (images?: AdapterImage[]) =>
-  (images ?? []).map((i) => ({ uri: `data:${i.mime};base64,${i.data}`, name: i.path.slice(i.path.lastIndexOf("/") + 1) }));
+  (images ?? []).map((i) => ({
+    uri: `data:${i.mime};base64,${i.data}`,
+    name: i.path.slice(i.path.lastIndexOf("/") + 1),
+  }));
 // "always" is never sent: opencode v2 would save it for the project for good, also for the user's own sessions.
 // duckdock grants it to this session only (until its agent stops) and answers "once".
 export const replyOf = (d: ApprovalDecision) => (d === "deny" || d === "never" ? "reject" : "once");
 // opencode's own wildcard (util/wildcard.ts): * any run, ? one character, a trailing " *" also matches nothing after.
 export function wildcard(pattern: string, s: string) {
-  let re = pattern.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".");
+  let re = pattern
+    .replace(/[.+^${}()|[\]\\]/g, "\\$&")
+    .replace(/\*/g, ".*")
+    .replace(/\?/g, ".");
   if (re.endsWith(" .*")) re = re.slice(0, -3) + "( .*)?";
   return new RegExp(`^${re}$`, "s").test(s);
 }
 // An ask that "always" (or "never", deny) already answered: every resource it asks for matches a saved pattern of the
 // same action, of that kind.
-export interface Grant { action: string; pattern: string; deny?: true }
+export interface Grant {
+  action: string;
+  pattern: string;
+  deny?: true;
+}
 export const granted = (grants: Grant[], q: { action: string; resources?: string[] | null }, deny = false) =>
-  !!q.resources?.length && q.resources.every((r) => grants.some((g) => !g.deny === !deny && g.action === q.action && wildcard(g.pattern, r)));
+  !!q.resources?.length &&
+  q.resources.every((r) => grants.some((g) => !g.deny === !deny && g.action === q.action && wildcard(g.pattern, r)));
 
 export interface OpencodeState {
   sid: string;
@@ -83,19 +155,46 @@ export interface OpencodeState {
 }
 // A prompt near the model's input limit (often MCP tool definitions) compacts, continues and compacts again forever.
 export const COMPACTION_LOOP = "opencode: compaction loop (prompt too large for the model; check MCP servers)";
-export const newState = (sid = "", limits: Record<string, number> = {}): OpencodeState =>
-  ({ sid, seen: new Set(), tools: new Map(), cost: 0, by: new Map(), busy: false, compactions: 0, limits });
+export const newState = (sid = "", limits: Record<string, number> = {}): OpencodeState => ({
+  sid,
+  seen: new Set(),
+  tools: new Map(),
+  cost: 0,
+  by: new Map(),
+  busy: false,
+  compactions: 0,
+  limits,
+});
 const once = (st: OpencodeState, key: string) => !st.seen.has(key) && !!st.seen.add(key);
 export const toolText = (content: unknown) =>
-  Array.isArray(content) ? content.map((c: any) => (c?.type === "text" ? c.text : "")).filter(Boolean).join("\n") : "";
+  Array.isArray(content)
+    ? content
+        .map((c: any) => (c?.type === "text" ? c.text : ""))
+        .filter(Boolean)
+        .join("\n")
+    : "";
 
 // To the model that event billed: a turn may switch models (a compaction runs its own).
-function spent(st: OpencodeState, d: { cost?: number | null; tokens?: { input: number; output: number; reasoning: number; cache: { read: number; write: number } } | null }, model = st.model) {
+function spent(
+  st: OpencodeState,
+  d: {
+    cost?: number | null;
+    tokens?: { input: number; output: number; reasoning: number; cache: { read: number; write: number } } | null;
+  },
+  model = st.model,
+) {
   st.cost += d.cost ?? 0;
   if (!model) return;
-  const s = st.by.get(model) ?? { tokens: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, cost: 0 }, t = d.tokens;
+  const s = st.by.get(model) ?? { tokens: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, cost: 0 },
+    t = d.tokens;
   s.cost += d.cost ?? 0;
-  if (t) s.tokens = { in: s.tokens.in + t.input, out: s.tokens.out + t.output + t.reasoning, cacheRead: s.tokens.cacheRead + t.cache.read, cacheWrite: s.tokens.cacheWrite + t.cache.write };
+  if (t)
+    s.tokens = {
+      in: s.tokens.in + t.input,
+      out: s.tokens.out + t.output + t.reasoning,
+      cacheRead: s.tokens.cacheRead + t.cache.read,
+      cacheWrite: s.tokens.cacheWrite + t.cache.write,
+    };
   st.by.delete(model); // the last billed model last: the turn's model
   st.by.set(model, s);
 }
@@ -103,14 +202,24 @@ function spent(st: OpencodeState, d: { cost?: number | null; tokens?: { input: n
 // An edit's files: the result's metadata.files [{ file, patch, status }] (2.2's edit and apply_patch: a unified diff
 // each, its file relative: one file is the call's own path), else worked out from the input: edit's
 // oldString/newString, write's content, apply_patch's patchText.
-function diffOf(name: string, input: Record<string, unknown>, meta: Record<string, unknown> | null | undefined): FileDiff[] {
-  const str = (v: unknown) => (typeof v === "string" ? v : undefined), path = str(input.filePath) ?? str(input.path) ?? "";
+function diffOf(
+  name: string,
+  input: Record<string, unknown>,
+  meta: Record<string, unknown> | null | undefined,
+): FileDiff[] {
+  const str = (v: unknown) => (typeof v === "string" ? v : undefined),
+    path = str(input.filePath) ?? str(input.path) ?? "";
   // metadata is each tool's own: files read as tolerantly as before, an entry not an object reading as one without fields
   const files: { file?: unknown; patch?: unknown; status?: unknown }[] = Array.isArray(meta?.files) ? meta.files : [];
   if (files.some((f) => typeof f?.patch === "string"))
-    return files.map((f) => ({ path: (files.length === 1 && path) || String(f.file ?? ""), ...(f.status === "added" && { write: true }), hunks: unified(String(f.patch ?? "")).flatMap((x) => x.hunks) }));
+    return files.map((f) => ({
+      path: (files.length === 1 && path) || String(f.file ?? ""),
+      ...(f.status === "added" && { write: true }),
+      hunks: unified(String(f.patch ?? "")).flatMap((x) => x.hunks),
+    }));
   if (typeof input.patchText === "string") return applyPatch(input.patchText);
-  const text = str(input.content), old = str(input.oldString);
+  const text = str(input.content),
+    old = str(input.oldString);
   if (name === "write" && text !== undefined) return [{ path, write: true, hunks: content(text, "+") }];
   if (old !== undefined) return [{ path, hunks: [hunk(old, str(input.newString) ?? "")] }];
   return [];
@@ -120,7 +229,8 @@ function diffOf(name: string, input: Record<string, unknown>, meta: Record<strin
 // sid's event parsed (a bad one throws "opencode event.<path> must be <what>"); null: another session's, a type
 // duckdock does not read, or no event at all, never parsed.
 function eventOf(ev: unknown, sid: string): OcEvent | null {
-  const p = ocPeek.safeParse(ev).data, own = p?.type === "form.created" ? p.data?.form?.sessionID : p?.data?.sessionID;
+  const p = ocPeek.safeParse(ev).data,
+    own = p?.type === "form.created" ? p.data?.form?.sessionID : p?.data?.sessionID;
   return p && OC_EVENTS.has(p.type) && own !== undefined && own === sid ? parse(ocEvent, ev, "opencode event") : null;
 }
 export function mapOpencodeEvent(ev: unknown, st: OpencodeState): AdapterEvent[] {
@@ -144,24 +254,43 @@ function mapEvent(ev: OcEvent, st: OpencodeState): AdapterEvent[] {
       st.compactions = 0;
       const name = st.tools.get(d.id) ?? "tool";
       if (name === "todowrite") (st.todos ??= new Map()).set(d.id, d.input?.todos);
-      const kind = kindOf(name), path = d.input?.filePath ?? d.input?.path; // filePath before 2.2
+      const kind = kindOf(name),
+        path = d.input?.filePath ?? d.input?.path; // filePath before 2.2
       if (kind === "edit" || name === "duckdock_ticket_edit") (st.inputs ??= new Map()).set(d.id, d.input);
-      return [{ type: "tool_call", id: d.id, name, input: d.input, kind, ...(typeof path === "string" && path && { locations: [{ path }] }) }];
+      return [
+        {
+          type: "tool_call",
+          id: d.id,
+          name,
+          input: d.input,
+          kind,
+          ...(typeof path === "string" && path && { locations: [{ path }] }),
+        },
+      ];
     }
     // once per call: a re-sent end must not read as a second result
     // A shell's exit status; codemode's execute marks a failed script metadata.error.
     case "session.tool.success": {
       if (!once(st, `${d.id}:end`)) return [];
-      const isError = (d.metadata?.exit ?? 0) !== 0 || d.metadata?.error === true, todos = st.todos?.get(d.id), input = st.inputs?.get(d.id);
-      st.todos?.delete(d.id), st.inputs?.delete(d.id);
+      const isError = (d.metadata?.exit ?? 0) !== 0 || d.metadata?.error === true,
+        todos = st.todos?.get(d.id),
+        input = st.inputs?.get(d.id);
+      (st.todos?.delete(d.id), st.inputs?.delete(d.id));
       const diff = input && !isError ? capDiff(diffOf(st.tools.get(d.id) ?? "", input, d.metadata)) : {};
-      return [{ type: "tool_result", id: d.id, output: toolText(d.content), isError, ...diff }, ...(todos && !isError ? todosOf(todos) : [])];
+      return [
+        { type: "tool_result", id: d.id, output: toolText(d.content), isError, ...diff },
+        ...(todos && !isError ? todosOf(todos) : []),
+      ];
     }
     case "session.tool.failed":
-      st.todos?.delete(d.id), st.inputs?.delete(d.id);
-      return once(st, `${d.id}:end`) ? [{ type: "tool_result", id: d.id, output: d.error?.message ?? "", isError: true }] : [];
+      (st.todos?.delete(d.id), st.inputs?.delete(d.id));
+      return once(st, `${d.id}:end`)
+        ? [{ type: "tool_result", id: d.id, output: d.error?.message ?? "", isError: true }]
+        : [];
     case "session.text.ended":
-      return d.text && once(st, `${d.assistantMessageID}:${d.ordinal}`) ? [{ type: "assistant_text", text: d.text }] : [];
+      return d.text && once(st, `${d.assistantMessageID}:${d.ordinal}`)
+        ? [{ type: "assistant_text", text: d.text }]
+        : [];
     case "session.reasoning.ended":
       return d.text && once(st, `r:${d.assistantMessageID}:${d.ordinal}`) ? [{ type: "thinking", text: d.text }] : [];
     case "session.step.ended":
@@ -170,8 +299,11 @@ function mapEvent(ev: OcEvent, st: OpencodeState): AdapterEvent[] {
       if (ev.id && !once(st, `end:${ev.id}`)) return [];
       spent(st, d);
       // The step's whole exchange stays in context (opencode's own context meter adds the same).
-      const k = d.tokens, window = st.model && st.limits[st.model];
-      return type === "session.step.ended" && k && window ? [{ type: "context", used: k.input + k.output + k.reasoning + k.cache.read + k.cache.write, window }] : [];
+      const k = d.tokens,
+        window = st.model && st.limits[st.model];
+      return type === "session.step.ended" && k && window
+        ? [{ type: "context", used: k.input + k.output + k.reasoning + k.cache.read + k.cache.write, window }]
+        : [];
     }
     case "session.compaction.ended": // the summary is a model call of its own
       if (ev.id && !once(st, `end:${ev.id}`)) return [];
@@ -185,7 +317,10 @@ function mapEvent(ev: OcEvent, st: OpencodeState): AdapterEvent[] {
     case "session.execution.succeeded":
     case "session.execution.failed":
     case "session.execution.interrupted": {
-      const out: AdapterEvent[] = type === "session.execution.failed" ? [{ type: "error", message: `opencode: ${d.error?.message ?? "failed"}` }] : [];
+      const out: AdapterEvent[] =
+        type === "session.execution.failed"
+          ? [{ type: "error", message: `opencode: ${d.error?.message ?? "failed"}` }]
+          : [];
       if (!st.busy) return out;
       const usage = [...st.by].map(([model, { tokens, cost }]) => ({ model, tokens, costUsd: cost }));
       const model = [...st.by.keys()].at(-1) ?? st.model;
@@ -210,8 +345,16 @@ export function opencodeAuthOf(out: string): AgentAuth {
   }
   const conns = list.flatMap((i) => (i.connections ?? []).map((c) => ({ ...c, of: i.name })));
   const envs = conns.filter((c) => c.type === "env").length;
-  const info: [string, string][] = [["credentials", String(conns.length - envs)], ["envKeys", String(envs)]];
-  if (!conns.length) return { auth: "missing", detail: "no integrations (duckdock env and secrets are not seen here); run `opencode auth login` on this host", info };
+  const info: [string, string][] = [
+    ["credentials", String(conns.length - envs)],
+    ["envKeys", String(envs)],
+  ];
+  if (!conns.length)
+    return {
+      auth: "missing",
+      detail: "no integrations (duckdock env and secrets are not seen here); run `opencode auth login` on this host",
+      info,
+    };
   return { auth: "ok", detail: [...new Set(conns.map((c) => c.of))].join(", "), info };
 }
 
@@ -219,25 +362,34 @@ export function opencodeAuthOf(out: string): AgentAuth {
 // provider names from GET /api/provider. Efforts are the model's variants.
 export const opencodeLimits = (models: OcModelInfo[]): Record<string, number> =>
   Object.fromEntries(models.flatMap((m) => (m.limit?.context ? [[`${m.providerID}/${m.id}`, m.limit.context]] : [])));
-export function opencodeModels(models: OcModelInfo[], def: { providerID: string; id: string } | null | undefined, providers: { id: string; name: string }[]): ModelInfo[] {
+export function opencodeModels(
+  models: OcModelInfo[],
+  def: { providerID: string; id: string } | null | undefined,
+  providers: { id: string; name: string }[],
+): ModelInfo[] {
   const names = new Map(providers.map((p) => [p.id, p.name]));
-  return models.filter((m) => m.enabled !== false).map((m) => ({
-    id: `${m.providerID}/${m.id}`,
-    name: m.name,
-    provider: names.get(m.providerID) ?? m.providerID,
-    efforts: (m.variants ?? []).map((v) => v.id),
-    ...(def && def.providerID === m.providerID && def.id === m.id && { isDefault: true }),
-  }));
+  return models
+    .filter((m) => m.enabled !== false)
+    .map((m) => ({
+      id: `${m.providerID}/${m.id}`,
+      name: m.name,
+      provider: names.get(m.providerID) ?? m.providerID,
+      efforts: (m.variants ?? []).map((v) => v.id),
+      ...(def && def.providerID === m.providerID && def.id === m.id && { isDefault: true }),
+    }));
 }
 // GET /api/agent: the primary agents a session can run as (subagents and hidden internal ones dropped). opencode lists
 // its default one (config default_agent, else build) first.
 export function opencodeAgentOptions(agents: OcAgent[]): AgentOption[] {
-  const values = agents.filter((a) => a.mode !== "subagent" && !a.hidden).map((a) => ({ id: a.id, name: a.name ?? a.id, ...(a.description && { description: a.description }) }));
+  const values = agents
+    .filter((a) => a.mode !== "subagent" && !a.hidden)
+    .map((a) => ({ id: a.id, name: a.name ?? a.id, ...(a.description && { description: a.description }) }));
   return values.length ? [{ id: "agent", name: "Agent", values, default: values[0]!.id }] : [];
 }
 
 // GET /api/command: its commands, skills and MCP prompts. Listed once the location has loaded (after a session).
-export const opencodeCommands = (cs: OcCommand[]): SlashCommand[] => cs.map((c) => ({ name: c.name, description: c.description ?? "" }));
+export const opencodeCommands = (cs: OcCommand[]): SlashCommand[] =>
+  cs.map((c) => ({ name: c.name, description: c.description ?? "" }));
 // A location lists nothing until it has loaded (then always its built-ins, init and review): asked again every
 // stepMs for up to readyMs, then an error, never an empty answer to keep. Both the listing (agent.commands) and
 // the chat's own (its slash menu and a slash command's dispatch) wait this way.
@@ -255,12 +407,24 @@ export async function readyCommands(get: () => Promise<unknown>): Promise<SlashC
 // a key stored by `opencode auth login` is never read.
 export function openrouterUsage(j: OpenrouterKey): Omit<AgentUsage, "fetchedAt"> {
   const d = j.data;
-  return { windows: [], credits: { used: d.usage, limit: d.limit, ...(d.limit_remaining !== null && { balance: d.limit_remaining.toFixed(2) }), currency: "USD", source: "openrouter" } };
+  return {
+    windows: [],
+    credits: {
+      used: d.usage,
+      limit: d.limit,
+      ...(d.limit_remaining !== null && { balance: d.limit_remaining.toFixed(2) }),
+      currency: "USD",
+      source: "openrouter",
+    },
+  };
 }
 export const listUsage: ListUsage = async (o) => {
   const key = o.env?.OPENROUTER_API_KEY;
   if (!key) return { windows: [], error: "no usage API for opencode" };
-  const r = await fetch("https://openrouter.ai/api/v1/key", { headers: { authorization: `Bearer ${key}` }, signal: AbortSignal.any([AbortSignal.timeout(10_000), ...(o.signal ? [o.signal] : [])]) });
+  const r = await fetch("https://openrouter.ai/api/v1/key", {
+    headers: { authorization: `Bearer ${key}` },
+    signal: AbortSignal.any([AbortSignal.timeout(10_000), ...(o.signal ? [o.signal] : [])]),
+  });
   if (!r.ok) throw new Error(`openrouter: ${r.status}`);
   return openrouterUsage(parse(OC.openrouter, await r.json(), "openrouter key"));
 };
@@ -302,7 +466,10 @@ const splitModel = (m?: string) => {
   if (m && !x) throw new Error(`opencode model must be provider/model, got ${m}`);
   return x ? { providerID: x[1]!, id: x[2]! } : undefined;
 };
-const modelRef = (m: { providerID: string; id: string }, effort?: string) => ({ ...m, ...(effort && { variant: effort }) });
+const modelRef = (m: { providerID: string; id: string }, effort?: string) => ({
+  ...m,
+  ...(effort && { variant: effort }),
+});
 
 // The binary's version, when it says: a v1 one is refused before its serve starts. Async and capped: hostd's loop
 // keeps running meanwhile.
@@ -316,13 +483,25 @@ async function versionOf(o: { binary?: string; env?: Record<string, string> }) {
 // no stdin to notice). untrusted: OPENCODE_DISABLE_PROJECT_CONFIG skips the repo's opencode.json(c), .opencode,
 // .claude and .agents and its AGENTS.md (checked in 2.0.32's source and against a real serve); the user's own config
 // still loads.
-export async function serve(o: { binary?: string; cwd: string; env?: Record<string, string>; signal?: AbortSignal; spawned?: (pid: number) => () => void; untrusted?: boolean }) {
+export async function serve(o: {
+  binary?: string;
+  cwd: string;
+  env?: Record<string, string>;
+  signal?: AbortSignal;
+  spawned?: (pid: number) => () => void;
+  untrusted?: boolean;
+}) {
   const version = await versionOf(o);
   if (isV1(version)) throw new Error(NEEDS_V2(version));
   const password = Buffer.from(crypto.getRandomValues(new Uint8Array(24))).toString("hex");
   const p = Bun.spawn([o.binary ?? "opencode", "serve", "--port", "0", "--hostname", "127.0.0.1"], {
     cwd: o.cwd,
-    env: { ...process.env, ...o.env, OPENCODE_SERVER_PASSWORD: password, ...(o.untrusted && { OPENCODE_DISABLE_PROJECT_CONFIG: "1" }) },
+    env: {
+      ...process.env,
+      ...o.env,
+      OPENCODE_SERVER_PASSWORD: password,
+      ...(o.untrusted && { OPENCODE_DISABLE_PROJECT_CONFIG: "1" }),
+    },
     stdin: "ignore",
     stdout: "pipe",
     stderr: "pipe",
@@ -352,20 +531,24 @@ export async function serve(o: { binary?: string; cwd: string; env?: Record<stri
       p.kill();
       await Promise.race([drained, Bun.sleep(1000)]);
       const tail = s.stderr.join("\n");
-      throw Object.assign(new Error(`${(e as Error).message}${tail ? `\n${tail}` : ""}`), (e as { resume?: true }).resume && { resume: true });
+      throw Object.assign(
+        new Error(`${(e as Error).message}${tail ? `\n${tail}` : ""}`),
+        (e as { resume?: true }).resume && { resume: true },
+      );
     },
   };
   const drained = (async () => {
     const dec = new TextDecoder();
     // The last 5 non-blank lines, whole and untrimmed: hostd redacts them, and a cut or trim could split a secret.
     // ponytail: a line over 64 KB is dropped whole, to its newline, rather than cut.
-    let part = "", skip = false;
+    let part = "",
+      skip = false;
     const keep = (ls: string[]) => (s.stderr = [...s.stderr, ...ls.filter((l) => l.trim())].slice(-5));
     for await (const c of p.stderr) {
       const ls = (part + dec.decode(c, { stream: true })).split("\n");
       part = ls.pop()!;
-      if (skip && ls.length) (skip = false), ls.shift(); // the dropped line's end
-      if (skip || part.length > 64 << 10) (part = ""), (skip = true);
+      if (skip && ls.length) ((skip = false), ls.shift()); // the dropped line's end
+      if (skip || part.length > 64 << 10) ((part = ""), (skip = true));
       keep(ls);
     }
     keep([part]);
@@ -395,9 +578,15 @@ export const listModels: ListModels = (o) =>
         s.api("GET", `/api/model?${s.loc}`).then((j) => parse(OC.models, j, "opencode models")),
         s.api("GET", `/api/model/default?${s.loc}`).then((j) => parse(OC.default, j, "opencode default model")),
         s.api("GET", `/api/provider?${s.loc}`).then((j) => parse(OC.providers, j, "opencode providers")),
-        s.api("GET", `/api/agent?${s.loc}`).then((j) => parse(OC.agents, j, "opencode agents")).catch(() => ({ data: [] })), // an agent list missing lists the models still
+        s
+          .api("GET", `/api/agent?${s.loc}`)
+          .then((j) => parse(OC.agents, j, "opencode agents"))
+          .catch(() => ({ data: [] })), // an agent list missing lists the models still
       ]);
-      return { models: opencodeModels(models.data, def.data, providers.data), options: opencodeAgentOptions(agents.data ?? []) };
+      return {
+        models: opencodeModels(models.data, def.data, providers.data),
+        options: opencodeAgentOptions(agents.data ?? []),
+      };
     } catch (e) {
       return s.failed(e);
     } finally {
@@ -420,13 +609,20 @@ async function start(opts: AdapterStart): Promise<Adapter> {
   const grants: Grant[] = [];
   // A session keeps the model it was last given, so "default" is sent as the model it stands for now.
   const setModel = async () => {
-    const m = model ?? parse(OC.default, await api("GET", `/api/model/default?${srv.loc}`), "opencode default model").data;
-    if (m) await api("POST", `/api/session/${st.sid}/model`, { model: modelRef({ providerID: m.providerID, id: m.id }, effort) });
+    const m =
+      model ?? parse(OC.default, await api("GET", `/api/model/default?${srv.loc}`), "opencode default model").data;
+    if (m)
+      await api("POST", `/api/session/${st.sid}/model`, {
+        model: modelRef({ providerID: m.providerID, id: m.id }, effort),
+      });
   };
   const fail = (e: Error) => opts.emit({ type: "error", message: `opencode: ${e.message}` });
   // back to the default: the one opencode lists first
-  const defaultAgent = async () => opencodeAgentOptions(parse(OC.agents, await api("GET", `/api/agent?${srv.loc}`), "opencode agents").data ?? [])[0]?.default ?? "build";
-  const reply = (q: { id: string }, decision: "once" | "reject") => api("POST", `/api/session/${st.sid}/permission/${q.id}/reply`, { decision }).catch(fail);
+  const defaultAgent = async () =>
+    opencodeAgentOptions(parse(OC.agents, await api("GET", `/api/agent?${srv.loc}`), "opencode agents").data ?? [])[0]
+      ?.default ?? "build";
+  const reply = (q: { id: string }, decision: "once" | "reject") =>
+    api("POST", `/api/session/${st.sid}/permission/${q.id}/reply`, { decision }).catch(fail);
   const forms = new Map<string, { fields: FormField[] }>(); // asked forms by id
   const cancelForm = (id: string) => api("DELETE", `/api/session/${st.sid}/form/${id}`).catch(fail);
 
@@ -446,15 +642,22 @@ async function start(opts: AdapterStart): Promise<Adapter> {
       if (opts.permission === "bypass" || granted(grants, q)) return void reply(q, "once");
       // Its own id: one tool call can ask more than once (shell checks external_directory, then shell).
       pending.set(q.id, q);
-      const save = q.save?.length ? q.save : q.resources ?? [];
+      const save = q.save?.length ? q.save : (q.resources ?? []);
       const always = save.length ? `${q.action} matching ${save.join(", ")} until this chat's agent stops` : undefined;
       // duckdock's ticket_edit: its call's own arguments (the permission carries none), for hostd's read and the diff
       const args = q.action === "duckdock_ticket_edit" ? st.inputs?.get(q.source?.id ?? "") : undefined;
-      return opts.emit({ type: "approval_request", id: q.id, tool: q.action, input: args ?? { patterns: q.resources, metadata: q.metadata }, ...(always && { always }) }); // whole: hostd fits it (fitAsk)
+      return opts.emit({
+        type: "approval_request",
+        id: q.id,
+        tool: q.action,
+        input: args ?? { patterns: q.resources, metadata: q.metadata },
+        ...(always && { always }),
+      }); // whole: hostd fits it (fitAsk)
     }
     for (const e of mapEvent(ev, st)) {
       opts.emit(e);
-      if (e.type === "error" && e.message === COMPACTION_LOOP) api("POST", `/api/session/${st.sid}/interrupt`).catch(fail);
+      if (e.type === "error" && e.message === COMPACTION_LOOP)
+        api("POST", `/api/session/${st.sid}/interrupt`).catch(fail);
     }
   }
 
@@ -469,7 +672,7 @@ async function start(opts: AdapterStart): Promise<Adapter> {
 
   try {
     const url = (srv.url = await listening(p.stdout));
-    (async () => {
+    void (async () => {
       for await (const _ of p.stdout); // drain
     })();
     const events = await fetch(`${url}/api/event`, { headers: auth });
@@ -481,7 +684,12 @@ async function start(opts: AdapterStart): Promise<Adapter> {
         buf += dec.decode(chunk, { stream: true });
         let i;
         while ((i = buf.indexOf("\n\n")) >= 0) {
-          const data = buf.slice(0, i).split("\n").filter((l) => l.startsWith("data:")).map((l) => l.slice(5)).join("\n");
+          const data = buf
+            .slice(0, i)
+            .split("\n")
+            .filter((l) => l.startsWith("data:"))
+            .map((l) => l.slice(5))
+            .join("\n");
           buf = buf.slice(i + 2);
           if (!data) continue; // heartbeat comments
           let raw: unknown;
@@ -493,7 +701,8 @@ async function start(opts: AdapterStart): Promise<Adapter> {
             fail(e as Error); // one bad event must not end the stream
             // An ask not of its shape is still answered, refused, so opencode never waits on it.
             const p = ocPeek.safeParse(raw).data;
-            if (p?.type === "permission.asked" && typeof p.data?.id === "string") void reply({ id: p.data.id }, "reject");
+            if (p?.type === "permission.asked" && typeof p.data?.id === "string")
+              void reply({ id: p.data.id }, "reject");
             if (p?.type === "form.created" && typeof p.data?.form?.id === "string") void cancelForm(p.data.form.id);
           }
         }
@@ -503,18 +712,32 @@ async function start(opts: AdapterStart): Promise<Adapter> {
       .finally(() => exit("opencode event stream ended"));
     if (opts.resume) {
       // Our rules replace the session's stored ones (and any grants opencode itself saved, e.g. from its own TUI).
-      await api("PATCH", `/api/session/${opts.resume}`, { permissions: rules }).catch((e: Error) => Promise.reject(Object.assign(e, { resume: true })));
+      await api("PATCH", `/api/session/${opts.resume}`, { permissions: rules }).catch((e: Error) =>
+        Promise.reject(Object.assign(e, { resume: true })),
+      );
       st.sid = opts.resume;
       await setModel();
       // the session keeps its last agent: set (or cleared) while the adapter was stopped, it is sent again
       await api("POST", `/api/session/${st.sid}/agent`, { agent: agent ?? (await defaultAgent()) }).catch(fail);
     } else {
-      const s = await api("POST", "/api/session", { location: { directory: opts.cwd }, permissions: rules, ...(model && { model: modelRef(model, effort) }), ...(agent && { agent }) });
+      const s = await api("POST", "/api/session", {
+        location: { directory: opts.cwd },
+        permissions: rules,
+        ...(model && { model: modelRef(model, effort) }),
+        ...(agent && { agent }),
+      });
       st.sid = parse(OC.created, s, "opencode session").data.id;
       // duckdock's instructions: a synthetic message at the session's start, not run on its own (resume: false).
-      if (opts.instructions) await api("POST", `/api/session/${st.sid}/synthetic`, { text: opts.instructions, description: "duckdock instructions", resume: false });
+      if (opts.instructions)
+        await api("POST", `/api/session/${st.sid}/synthetic`, {
+          text: opts.instructions,
+          description: "duckdock instructions",
+          resume: false,
+        });
     }
-    st.limits = await api("GET", `/api/model?${srv.loc}`).then((j) => opencodeLimits(parse(OC.models, j, "opencode models").data)).catch(() => ({})); // without them no context is reported
+    st.limits = await api("GET", `/api/model?${srv.loc}`)
+      .then((j) => opencodeLimits(parse(OC.models, j, "opencode models").data))
+      .catch(() => ({})); // without them no context is reported
   } catch (e) {
     stopped = true;
     return srv.failed(e);
@@ -523,7 +746,10 @@ async function start(opts: AdapterStart): Promise<Adapter> {
   let chain: Promise<unknown> = Promise.resolve(); // keeps prompts in order behind the checkpoint
   let listed: Promise<SlashCommand[]> | undefined;
   // Waits for the location to load (readyCommands); a failure is not kept. Never tied to a send, so a cancel can't spoil it.
-  const commands = () => (listed = readyCommands(() => api("GET", `/api/command?${srv.loc}`)).catch((e) => ((listed = undefined), Promise.reject(e))));
+  const commands = () =>
+    (listed = readyCommands(() => api("GET", `/api/command?${srv.loc}`)).catch(
+      (e) => ((listed = undefined), Promise.reject(e)),
+    ));
   // Sends in flight, their command-list wait included: interrupt and stop cancel them.
   let cancel = new AbortController();
   // The list, or [] once signal aborts; the send listens only while it waits.
@@ -543,9 +769,14 @@ async function start(opts: AdapterStart): Promise<Adapter> {
   // before. Cancelled meanwhile: nothing is sent, and the turn it opened ends.
   const prompt = async (text: string, images: AdapterImage[] | undefined, signal: AbortSignal) => {
     const c = /^\/(\S+)\s*([\s\S]*)$/.exec(text);
-    const cs = c ? await unlessCancelled((listed ?? commands()).catch((): SlashCommand[] => []), signal) : [];
+    const cs = c
+      ? await unlessCancelled(
+          (listed ?? commands()).catch((): SlashCommand[] => []),
+          signal,
+        )
+      : [];
     if (signal.aborted) {
-      if (st.busy && !stopped) (st.busy = false), opts.emit({ type: "turn_complete" });
+      if (st.busy && !stopped) ((st.busy = false), opts.emit({ type: "turn_complete" }));
       return;
     }
     if (c && cs.some((x) => x.name === c[1])) {
@@ -556,7 +787,7 @@ async function start(opts: AdapterStart): Promise<Adapter> {
   };
   const closeOnError = (e: Error) => {
     fail(e);
-    if (st.busy) (st.busy = false), opts.emit({ type: "turn_complete" });
+    if (st.busy) ((st.busy = false), opts.emit({ type: "turn_complete" }));
   };
 
   return {
@@ -585,13 +816,23 @@ async function start(opts: AdapterStart): Promise<Adapter> {
     answer(id, answers) {
       const f = forms.get(id);
       forms.delete(id);
-      if (f) void (answers ? api("POST", `/api/session/${st.sid}/form/${id}/reply`, { answer: formAnswer(f, answers) }).catch(fail) : cancelForm(id));
+      if (f)
+        void (answers
+          ? api("POST", `/api/session/${st.sid}/form/${id}/reply`, { answer: formAnswer(f, answers) }).catch(fail)
+          : cancelForm(id));
     },
     approve(id, decision) {
       const q = pending.get(id);
       pending.delete(id);
       if (!q) return;
-      if (decision === "always" || decision === "never") grants.push(...(q.save?.length ? q.save : q.resources ?? []).map((pattern: string) => ({ action: q.action, pattern, ...(decision === "never" && { deny: true as const }) })));
+      if (decision === "always" || decision === "never")
+        grants.push(
+          ...(q.save?.length ? q.save : (q.resources ?? [])).map((pattern: string) => ({
+            action: q.action,
+            pattern,
+            ...(decision === "never" && { deny: true as const }),
+          })),
+        );
       void reply(q, replyOf(decision));
     },
     // A manual compaction runs as its own execution; its events end the turn.

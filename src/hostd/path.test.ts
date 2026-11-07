@@ -9,7 +9,8 @@ import { bridge } from "./hostd-harness.ts";
 // started with, so this goes through a real start, not loginPath alone.
 test("hostd started over a bare ssh PATH finds agents on the login shell's PATH", async () => {
   const dir = mkdtempSync(join(tmpdir(), "duckdock-path-"));
-  const bin = join(dir, "agentbin"), sh = join(dir, "loginsh");
+  const bin = join(dir, "agentbin"),
+    sh = join(dir, "loginsh");
   require("node:fs").mkdirSync(bin);
   writeFileSync(join(bin, "claude"), '#!/bin/sh\necho "9.9.9 (Claude Code)"\n');
   writeFileSync(sh, `#!/bin/sh\necho "welcome banner"\nPATH=${bin}:/usr/bin:/bin; eval "$2"\n`);
@@ -29,7 +30,10 @@ test("hostd started over a bare ssh PATH finds agents on the login shell's PATH"
 // the PATH it started with, so this only passes when the lookup is given the current one.
 test("host.status refresh: a tool installed into a dir new to the login PATH is found without restarting hostd", async () => {
   const dir = mkdtempSync(join(tmpdir(), "duckdock-path-"));
-  const bin = join(dir, "newbin"), home = join(dir, "home"), sh = join(dir, "loginsh"), marker = join(dir, "installed");
+  const bin = join(dir, "newbin"),
+    home = join(dir, "home"),
+    sh = join(dir, "loginsh"),
+    marker = join(dir, "installed");
   require("node:fs").mkdirSync(bin);
   writeFileSync(join(bin, "codex"), '#!/bin/sh\necho "codex-cli 9.9.9"\n');
   writeFileSync(sh, `#!/bin/sh\nPATH=/usr/bin:/bin; [ -f ${marker} ] && PATH=${bin}:$PATH; eval "$2"\n`);
@@ -39,7 +43,10 @@ test("host.status refresh: a tool installed into a dir new to the login PATH is 
     expect((await b.ask("host.status")).tools.codex).toBeNull();
     writeFileSync(marker, ""); // the install: the login shell's PATH now has the dir
     expect((await b.ask("host.status")).tools.codex).toBeNull(); // a plain status doesn't re-read it
-    expect((await b.ask("host.status", { refresh: true })).tools.codex).toEqual({ path: join(bin, "codex"), version: "codex-cli 9.9.9" });
+    expect((await b.ask("host.status", { refresh: true })).tools.codex).toEqual({
+      path: join(bin, "codex"),
+      version: "codex-cli 9.9.9",
+    });
   } finally {
     await b.stop();
   }

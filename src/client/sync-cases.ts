@@ -28,7 +28,15 @@ export interface Under {
 
 export async function syncCases(make: (home: string) => Promise<Under>) {
   const home = await testHome("dd-sync-");
-  const server = (await startServer(home, () => fake, undefined, undefined, undefined, undefined, () => false))!; // bridges spawned here are this hostd's children
+  const server = (await startServer(
+    home,
+    () => fake,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    () => false,
+  ))!; // bridges spawned here are this hostd's children
   const cap = limits.outBytes;
   limits.outBytes = 256 << 10; // replies carry 64 KB at most
   process.env.DUCKDOCK_HOME = home;
@@ -44,14 +52,18 @@ export async function syncCases(make: (home: string) => Promise<Under>) {
   });
 
   // before: not subscribed, so the driver gets no live events
-  const newest = async (s: string) => (await driver.call("local", "session.events", { session: s, since: 0, limit: 1, before: Number.MAX_SAFE_INTEGER }))[0]!;
+  const newest = async (s: string) =>
+    (
+      await driver.call("local", "session.events", { session: s, since: 0, limit: 1, before: Number.MAX_SAFE_INTEGER })
+    )[0]!;
   let chats = 0;
   async function chat() {
     const dir = join(home, `p${++chats}`);
     mkdirSync(dir);
     const project = (await driver.call("local", "project.add", { path: dir })).id;
     const ws = await driver.call("local", "workspace.create", { project, mode: "folder" });
-    return (await driver.call("local", "session.create", { workspace: ws.id, agent: "claude", permission: "bypass" })).id;
+    return (await driver.call("local", "session.create", { workspace: ws.id, agent: "claude", permission: "bypass" }))
+      .id;
   }
   const turns = new Map<string, number>();
   async function send(s: string, text: string) {
@@ -66,7 +78,8 @@ export async function syncCases(make: (home: string) => Promise<Under>) {
   }
   const seqs = (k: string) => state.events.get(k)?.map((e) => e.seq) ?? [];
   // The chat keeps events up to last, none missing or twice.
-  const upTo = (k: string, last: number) => seqs(k).at(-1) === last && seqs(k).every((x, i, a) => !i || x === a[i - 1]! + 1);
+  const upTo = (k: string, last: number) =>
+    seqs(k).at(-1) === last && seqs(k).every((x, i, a) => !i || x === a[i - 1]! + 1);
 
   // What the store's client passes on, with losses and failures put in on the way.
   const tap = {
@@ -103,7 +116,8 @@ export async function syncCases(make: (home: string) => Promise<Under>) {
     });
 
     test("a live event lost on the way reaches the chat while connected, and one over the output cap comes cut, not dropped", async () => {
-      const s = await chat(), k = `${K.host}/${s}`;
+      const s = await chat(),
+        k = `${K.host}/${s}`;
       await until(() => state.events.has(k));
       const reads = tap.reads;
       tap.drop = (e) => e.session === s && e.type === "assistant_text";
@@ -120,7 +134,8 @@ export async function syncCases(make: (home: string) => Promise<Under>) {
     });
 
     test("a lost last event, with nothing after it, is read once the chat's lastSeq shows it", async () => {
-      const s = await chat(), k = `${K.host}/${s}`;
+      const s = await chat(),
+        k = `${K.host}/${s}`;
       await until(() => state.events.has(k));
       const reads = tap.reads;
       tap.drop = (e) => e.session === s && e.type === "turn_end"; // then only the chat's row changes (idle)
@@ -130,7 +145,8 @@ export async function syncCases(make: (home: string) => Promise<Under>) {
     });
 
     test("after an outage with a backlog over the output cap the host comes back, the chat shows its newest events and pages back to the first; a drop mid-read recovers", async () => {
-      const s = await chat(), k = `${K.host}/${s}`;
+      const s = await chat(),
+        k = `${K.host}/${s}`;
       const first = await send(s, "first");
       await until(() => upTo(k, first));
       await K.down();
@@ -146,7 +162,11 @@ export async function syncCases(make: (home: string) => Promise<Under>) {
       expect(tap.replies.filter((r) => r.length && r[0]!.session === s).length).toBeGreaterThan(1); // the history came in bounded pages
 
       // The whole history asked for at once: its newest that fit, under the cap.
-      const all = await driver.call("local", "session.events", { session: s, since: 0, before: Number.MAX_SAFE_INTEGER });
+      const all = await driver.call("local", "session.events", {
+        session: s,
+        since: 0,
+        before: Number.MAX_SAFE_INTEGER,
+      });
       expect(all.at(-1)!.seq).toBe(last);
       expect(Buffer.byteLength(JSON.stringify(all))).toBeLessThan(limits.outBytes);
     }, 30000);
@@ -165,7 +185,8 @@ export async function syncCases(make: (home: string) => Promise<Under>) {
     test("a read that fails is tried again by itself, with nothing else happening, until the host answers", async () => {
       tap.fail = true;
       tap.failed = 0;
-      const s = await chat(), k = `${K.host}/${s}`;
+      const s = await chat(),
+        k = `${K.host}/${s}`;
       await until(() => tap.failed >= 2); // the first read and a retry
       tap.fail = false;
       await until(() => state.events.has(k));
@@ -174,4 +195,3 @@ export async function syncCases(make: (home: string) => Promise<Under>) {
     });
   });
 }
-

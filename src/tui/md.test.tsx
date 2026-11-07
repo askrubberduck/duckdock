@@ -10,7 +10,11 @@ const cell = (text: string) => [{ __isChunk: true, text } as TextChunk];
 const plain = (cs: TextChunk[]) => cs.map((c) => c.text).join("");
 
 test("a table is padded, one line per row, ruled under the header only", () => {
-  const rows = [["тип", "n"], ["a", "1"], ["bb", "22"]].map((r) => r.map(cell));
+  const rows = [
+    ["тип", "n"],
+    ["a", "1"],
+    ["bb", "22"],
+  ].map((r) => r.map(cell));
   expect(plain(tableText(rows, [null, "right"], C)).split("\n")).toEqual([
     "┌─────┬────┐",
     "│ тип │  n │",
@@ -45,15 +49,41 @@ async function frame(steps: string[], h = 18) {
     );
   };
   const s = await testRender(<M />, { width: 30, height: h });
-  for (const step of steps) await act(async () => { set(step); await s.renderOnce(); await Bun.sleep(300); await s.renderOnce(); });
-  await act(async () => { await Bun.sleep(1200); await s.renderOnce(); });
-  const f = s.captureCharFrame().split("\n").map((l) => l.trimEnd());
+  for (const step of steps)
+    await act(async () => {
+      set(step);
+      await s.renderOnce();
+      await Bun.sleep(300);
+      await s.renderOnce();
+    });
+  await act(async () => {
+    await Bun.sleep(1200);
+    await s.renderOnce();
+  });
+  const f = s
+    .captureCharFrame()
+    .split("\n")
+    .map((l) => l.trimEnd());
   s.renderer.destroy();
   return f;
 }
 
 const FULL = "## Head\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n```diff\n+x\n-y\n```\n\nafter";
-const WANT = ["Head", "", "┌───┬───┐", "│ a │ b │", "├───┼───┤", "│ 1 │ 2 │", "└───┴───┘", "", "+x", "-y", "", "after", "NEXT"];
+const WANT = [
+  "Head",
+  "",
+  "┌───┬───┐",
+  "│ a │ b │",
+  "├───┼───┤",
+  "│ 1 │ 2 │",
+  "└───┴───┘",
+  "",
+  "+x",
+  "-y",
+  "",
+  "after",
+  "NEXT",
+];
 
 test("MarkdownRenderable routes tables and diff fences to the node, one blank row between blocks", async () => {
   expect((await frame([FULL])).slice(0, 13)).toEqual(WANT);
@@ -65,13 +95,36 @@ test("content arriving in steps keeps the blank row after a block that was last"
 });
 
 test("a text ending in a table leaves no extra blank row", async () => {
-  expect((await frame(["x\n\n| a |\n|---|\n| 1 |"])).slice(0, 8)).toEqual(["x", "", "┌───┐", "│ a │", "├───┤", "│ 1 │", "└───┘", "NEXT"]);
-  expect([endsCustom("~~~diff\n+a\n~~~"), endsCustom("```diff\n+a\n```"), endsCustom("```ts\na\n```"), endsCustom("```diff\n+a\n```\n\n```ts\nb\n```"), endsCustom("text"), endsCustom("x\n\n| a | b |")]).toEqual([true, true, false, false, false, false]);
+  expect((await frame(["x\n\n| a |\n|---|\n| 1 |"])).slice(0, 8)).toEqual([
+    "x",
+    "",
+    "┌───┐",
+    "│ a │",
+    "├───┤",
+    "│ 1 │",
+    "└───┘",
+    "NEXT",
+  ]);
+  expect([
+    endsCustom("~~~diff\n+a\n~~~"),
+    endsCustom("```diff\n+a\n```"),
+    endsCustom("```ts\na\n```"),
+    endsCustom("```diff\n+a\n```\n\n```ts\nb\n```"),
+    endsCustom("text"),
+    endsCustom("x\n\n| a | b |"),
+  ]).toEqual([true, true, false, false, false, false]);
 });
 
 test("a last line that only looks like a table keeps its row above what follows", async () => {
-  for (const [md, last] of [["x\n\n| a | b |", "| a | b |"], ["x\n\n| a | b |\n|---|---|", "|---|---|"], ["x\n\n| not a table", "| not a table"]]) {
+  for (const [md, last] of [
+    ["x\n\n| a | b |", "| a | b |"],
+    ["x\n\n| a | b |\n|---|---|", "|---|---|"],
+    ["x\n\n| not a table", "| not a table"],
+  ]) {
     const f = await frame([md!], 8);
-    expect(f.slice(f.indexOf("NEXT") - 1, f.indexOf("NEXT") + 1)).toEqual([expect.stringContaining(last!.slice(-3)), "NEXT"]);
+    expect(f.slice(f.indexOf("NEXT") - 1, f.indexOf("NEXT") + 1)).toEqual([
+      expect.stringContaining(last!.slice(-3)),
+      "NEXT",
+    ]);
   }
 });

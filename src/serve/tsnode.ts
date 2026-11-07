@@ -19,15 +19,22 @@ const STATE = "tailscaled.state";
 // allowed only to upload elsewhere), else PATH's (brew's tailscale).
 export function tailscaledFor(target = `${process.platform}-${process.arch}`, here = true) {
   if (here && process.env.DUCKDOCK_TAILSCALED) return process.env.DUCKDOCK_TAILSCALED;
-  return [...(here ? builds(NODE_BIN, false) : []), ...builds(`tailscaled-${target}`, !here)].find(existsSync) ??
-    (here ? Bun.which("tailscaled", { PATH: process.env.PATH ?? "" }) ?? undefined : undefined);
+  return (
+    [...(here ? builds(NODE_BIN, false) : []), ...builds(`tailscaled-${target}`, !here)].find(existsSync) ??
+    (here ? (Bun.which("tailscaled", { PATH: process.env.PATH ?? "" }) ?? undefined) : undefined)
+  );
 }
 // The node's CLI over its socket; not running: fails with why.
 export function cli(...args: string[]): { ok: boolean; out: string } {
   const bin = tailscaledFor();
   if (!bin) return { ok: false, out: "no tailscaled here for the panel's node" };
   if (!existsSync(sock())) return { ok: false, out: "the panel's node is not running" };
-  const r = Bun.spawnSync([bin, `--socket=${sock()}`, ...args], { stdout: "pipe", stderr: "pipe", timeout: 10_000, env: { ...process.env, TS_BE_CLI: "1" } });
+  const r = Bun.spawnSync([bin, `--socket=${sock()}`, ...args], {
+    stdout: "pipe",
+    stderr: "pipe",
+    timeout: 10_000,
+    env: { ...process.env, TS_BE_CLI: "1" },
+  });
   return { ok: r.exitCode === 0, out: `${r.stdout.toString()}${r.stderr.toString()}`.trim() };
 }
 
@@ -39,16 +46,31 @@ export function startNode(log: string) {
   mkdirSync(nodeDir(), { recursive: true, mode: 0o700 });
   rmSync(sock(), { force: true });
   const { TS_BE_CLI: _, ...env } = process.env;
-  const p = Bun.spawn([bin, "--tun=userspace-networking", `--statedir=${nodeDir()}`, `--socket=${sock()}`, "--port=0"], { stdout: Bun.file(log), stderr: Bun.file(log), env });
+  const p = Bun.spawn(
+    [bin, "--tun=userspace-networking", `--statedir=${nodeDir()}`, `--socket=${sock()}`, "--port=0"],
+    { stdout: Bun.file(log), stderr: Bun.file(log), env },
+  );
   writeFileSync(join(nodeDir(), "pid"), String(p.pid));
   return p;
 }
 export async function stopNode() {
   let pid = 0;
-  try { pid = Number(readFileSync(join(nodeDir(), "pid"), "utf8")); } catch { return; }
-  try { process.kill(pid, "SIGTERM"); } catch { return; }
+  try {
+    pid = Number(readFileSync(join(nodeDir(), "pid"), "utf8"));
+  } catch {
+    return;
+  }
+  try {
+    process.kill(pid, "SIGTERM");
+  } catch {
+    return;
+  }
   for (let i = 0; i < 40; i++) {
-    try { process.kill(pid, 0); } catch { break; }
+    try {
+      process.kill(pid, 0);
+    } catch {
+      break;
+    }
     await Bun.sleep(100);
   }
   rmSync(join(nodeDir(), "pid"), { force: true });
@@ -65,7 +87,13 @@ export function nodeState(): { state?: string; url?: string; out: string } {
   }
 }
 // Its state file (the keys: who it is), base64, "" none; a stopped node's only (the daemon rewrites it).
-export const exportNode = (dir?: string) => { try { return readFileSync(join(nodeDir(dir), STATE)).toString("base64"); } catch { return ""; } };
+export const exportNode = (dir?: string) => {
+  try {
+    return readFileSync(join(nodeDir(dir), STATE)).toString("base64");
+  } catch {
+    return "";
+  }
+};
 export function importNode(b64: string, dir?: string) {
   rmSync(nodeDir(dir), { recursive: true, force: true }); // no other node's certs or caches
   if (!b64) return;

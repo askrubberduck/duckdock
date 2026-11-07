@@ -14,8 +14,10 @@ test("workspace.git: publish, push, fetch and pull against the upstream; a confl
   const server = await start(await temp());
   const c = await client(server.path);
   const s = await chat(c, src, "worktree");
-  const id = s.workspace.id, dir = s.workspace.dir;
-  const st = (op?: "fetch" | "pull" | "push" | "abort") => (op ? c.call<WorkspaceStatus>("workspace.git", { id, op }) : c.call<WorkspaceStatus>("workspace.status", { id }));
+  const id = s.workspace.id,
+    dir = s.workspace.dir;
+  const st = (op?: "fetch" | "pull" | "push" | "abort") =>
+    op ? c.call<WorkspaceStatus>("workspace.git", { id, op }) : c.call<WorkspaceStatus>("workspace.status", { id });
 
   let now = await st();
   expect(now).toMatchObject({ upstream: null, sync: null, op: null, conflicts: [] });
@@ -66,12 +68,16 @@ test("the sidebar's line count follows an edit outside a chat: on a workspace.st
   const was = { ...diffLimits };
   try {
     const { src } = await moveRig();
-    const run = async (sweepMs: number, look: (c: Awaited<ReturnType<typeof client>>, id: string) => Promise<unknown>) => {
+    const run = async (
+      sweepMs: number,
+      look: (c: Awaited<ReturnType<typeof client>>, id: string) => Promise<unknown>,
+    ) => {
       Object.assign(diffLimits, { delayMs: 50, sweepMs });
       const server = await start(await temp());
       const c = await client(server.path);
       const s = await chat(c, src, "worktree");
-      const lines = () => c.notes.filter((n) => n.method === "workspace" && n.params.id === s.workspace.id).at(-1)?.params.diff?.added;
+      const lines = () =>
+        c.notes.filter((n) => n.method === "workspace" && n.params.id === s.workspace.id).at(-1)?.params.diff?.added;
       await until(() => lines() === 0, 3000, "the first look");
       writeFileSync(join(s.workspace.dir, "x.txt"), "1\n2\n");
       await look(c, s.workspace.id);

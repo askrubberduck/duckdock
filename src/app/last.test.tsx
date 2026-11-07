@@ -7,7 +7,10 @@ import type { HostState } from "../client/types.ts";
 
 // The app's storage in a localStorage of the test's own.
 const stored = new Map<string, string>();
-globalThis.localStorage = { getItem: (k: string) => stored.get(k) ?? null, setItem: (k: string, v: string) => void stored.set(k, v) } as Storage;
+globalThis.localStorage = {
+  getItem: (k: string) => stored.get(k) ?? null,
+  setItem: (k: string, v: string) => void stored.set(k, v),
+} as Storage;
 // settings.tsx run again, as another window (or the next start) would: its own prefs cache.
 const fresh = (as: string): Promise<typeof import("./settings.tsx")> => import(`./settings.tsx?${as}`);
 const other = await fresh("other-window"); // a second window, open from the start
@@ -15,8 +18,14 @@ const { lastPref, prefs, setPrefs } = await import("./settings.tsx");
 const remember = (l: object) => lastPref.save(l as never);
 
 const host = {
-  name: "local", connected: true, projects: [],
-  workspaces: [{ id: "w1" }, { id: "w2" }], sessions: [{ id: "s1", workspace: { id: "w1" } }, { id: "s2", workspace: { id: "w2" } }],
+  name: "local",
+  connected: true,
+  projects: [],
+  workspaces: [{ id: "w1" }, { id: "w2" }],
+  sessions: [
+    { id: "s1", workspace: { id: "w1" } },
+    { id: "s2", workspace: { id: "w2" } },
+  ],
 } as unknown as HostState;
 
 // App's selection (main.tsx): the picked workspace, else the selected chat's; its chat if the selected one is in it. Once
@@ -28,11 +37,18 @@ function App() {
   const wsKey = wsSel ?? (picked ? key(picked.host.name, picked.session.workspace.id) : null);
   const [h, ws] = wsKey?.split("/") ?? [];
   const cur = picked && key(picked.host.name, picked.session.workspace.id) === wsKey ? picked : undefined;
-  const settled = useLastOpen(lastPref, h && ws ? { host: h, ws, ...(cur && { chat: cur.session.id }) } : null, (h, w, chat) => {
-    setWsSel(key(h, w));
-    if (chat) select(chat);
-  });
-  useEffect(() => void (settled && h && ws && setPrefs({ host: h, lastWs: { ...prefs().lastWs, [h]: ws } })), [h, ws, settled]);
+  const settled = useLastOpen(
+    lastPref,
+    h && ws ? { host: h, ws, ...(cur && { chat: cur.session.id }) } : null,
+    (h, w, chat) => {
+      setWsSel(key(h, w));
+      if (chat) select(chat);
+    },
+  );
+  useEffect(
+    () => void (settled && h && ws && setPrefs({ host: h, lastWs: { ...prefs().lastWs, [h]: ws } })),
+    [h, ws, settled],
+  );
   return <text>{`${wsKey} ${cur?.key}`}</text>;
 }
 // Mounted with these hosts; then runs, after which the hosts are these (connect's default selected).
@@ -40,7 +56,13 @@ async function load(mount: HostState[] = [host], then?: () => void, after = [hos
   state.hosts = mount;
   state.selected = mount.find((x) => x.connected)?.sessions.length ? "local/s1" : null;
   const s = await testRender(<App />, { width: 40, height: 2 });
-  const frames = async () => { for (let i = 0; i < 3; i++) await act(async () => { await Bun.sleep(20); await s.renderOnce(); }); }; // the store's changes land within a frame
+  const frames = async () => {
+    for (let i = 0; i < 3; i++)
+      await act(async () => {
+        await Bun.sleep(20);
+        await s.renderOnce();
+      });
+  }; // the store's changes land within a frame
   await frames();
   if (then) {
     then();
@@ -86,17 +108,43 @@ test("another window's prefs write does not put back an older last chat", async 
 });
 
 test("a remembered chat on a host that connects after local: opened once it is up, nothing overwritten meanwhile", async () => {
-  const box = { name: "box", connected: true, projects: [], workspaces: [{ id: "w3" }], sessions: [{ id: "s3", workspace: { id: "w3" } }] } as unknown as HostState;
+  const box = {
+    name: "box",
+    connected: true,
+    projects: [],
+    workspaces: [{ id: "w3" }],
+    sessions: [{ id: "s3", workspace: { id: "w3" } }],
+  } as unknown as HostState;
   remember({ host: "box", ws: "w3", chat: "s3" });
   const before = JSON.stringify(lastPref.load());
-  const shown = await load([host, { ...box, connected: false }], () => expect(JSON.stringify(lastPref.load())).toBe(before), [host, box]);
+  const shown = await load(
+    [host, { ...box, connected: false }],
+    () => expect(JSON.stringify(lastPref.load())).toBe(before),
+    [host, box],
+  );
   expect(shown).toBe("box/w3 box/s3");
   expect(lastPref.load()).toEqual({ host: "box", ws: "w3", chat: "s3" });
 });
 
 test("restoring a remote chat leaves local's last workspace as it was, not the first selection's", async () => {
-  const two = { ...host, workspaces: [{ id: "l1" }, { id: "l2" }], sessions: [{ id: "s1", workspace: { id: "l1" } }, { id: "s2", workspace: { id: "l2" } }] } as unknown as HostState;
-  const box = { name: "box", connected: true, projects: [], workspaces: [{ id: "b1" }, { id: "b2" }], sessions: [{ id: "s3", workspace: { id: "b1" } }, { id: "s4", workspace: { id: "b2" } }] } as unknown as HostState;
+  const two = {
+    ...host,
+    workspaces: [{ id: "l1" }, { id: "l2" }],
+    sessions: [
+      { id: "s1", workspace: { id: "l1" } },
+      { id: "s2", workspace: { id: "l2" } },
+    ],
+  } as unknown as HostState;
+  const box = {
+    name: "box",
+    connected: true,
+    projects: [],
+    workspaces: [{ id: "b1" }, { id: "b2" }],
+    sessions: [
+      { id: "s3", workspace: { id: "b1" } },
+      { id: "s4", workspace: { id: "b2" } },
+    ],
+  } as unknown as HostState;
   setPrefs({ host: "box", lastWs: { local: "l2", box: "b2" } });
   remember({ host: "box", ws: "b2", chat: "s4" });
   expect(await load([two, box])).toBe("box/b2 box/s4"); // the store selected local/s1 first

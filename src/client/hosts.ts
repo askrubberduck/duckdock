@@ -12,7 +12,12 @@ const FILE = join(CONFIG, "hosts");
 export const SSH_CONFIG = join(CONFIG, "ssh_config");
 
 export const readHosts = () =>
-  existsSync(FILE) ? readFileSync(FILE, "utf8").split("\n").map((l) => l.trim()).filter((l) => l && l !== "local") : [];
+  existsSync(FILE)
+    ? readFileSync(FILE, "utf8")
+        .split("\n")
+        .map((l) => l.trim())
+        .filter((l) => l && l !== "local")
+    : [];
 
 const save = (hosts: string[]) => {
   mkdirSync(dirname(FILE), { recursive: true });
@@ -20,10 +25,18 @@ const save = (hosts: string[]) => {
 };
 
 // ~/.ssh/config's Host names the Add host dialog offers: no patterns (* ? !), Match blocks and Include not followed.
-export const sshAliases = (config: string) => [...new Set(config.split("\n").flatMap((l) => /^\s*host(?:\s*=\s*|\s+)(.+)$/i.exec(l)?.[1]!.trim().split(/\s+/) ?? []))]
-  .filter((a) => !/[*?!]/.test(a) && validAlias(a));
+export const sshAliases = (config: string) =>
+  [
+    ...new Set(
+      config.split("\n").flatMap((l) => /^\s*host(?:\s*=\s*|\s+)(.+)$/i.exec(l)?.[1]!.trim().split(/\s+/) ?? []),
+    ),
+  ].filter((a) => !/[*?!]/.test(a) && validAlias(a));
 export const readSshAliases = () => {
-  try { return sshAliases(readFileSync(join(homedir(), ".ssh", "config"), "utf8")); } catch { return []; }
+  try {
+    return sshAliases(readFileSync(join(homedir(), ".ssh", "config"), "utf8"));
+  } catch {
+    return [];
+  }
 };
 export const addAlias = (alias: string) => {
   const hosts = readHosts();
@@ -41,9 +54,18 @@ export const removeAlias = (alias: string) => {
 // under its prefix, not /etc), as `ssh -v -G` reports it.
 const HEAD = "# duckdock's own Host blocks (Settings › host › Connection), then your ssh config. Edited by duckdock.";
 // The last ssh_config ssh reads: the system file comes after the user's, its ssh_config.d/*.conf don't match.
-export const systemConfig = (verbose: string) => [...verbose.matchAll(/Reading configuration data (\S*\/ssh_config)$/gm)].at(-1)?.[1] ?? "/etc/ssh/ssh_config";
+export const systemConfig = (verbose: string) =>
+  [...verbose.matchAll(/Reading configuration data (\S*\/ssh_config)$/gm)].at(-1)?.[1] ?? "/etc/ssh/ssh_config";
 const verbose = () => {
-  try { return Bun.spawnSync(["ssh", "-v", "-G", "duckdock-probe"], { stdin: "ignore", stdout: "ignore", stderr: "pipe" }).stderr.toString(); } catch { return ""; } // no ssh
+  try {
+    return Bun.spawnSync(["ssh", "-v", "-G", "duckdock-probe"], {
+      stdin: "ignore",
+      stdout: "ignore",
+      stderr: "pipe",
+    }).stderr.toString();
+  } catch {
+    return "";
+  } // no ssh
 };
 let tail: string | undefined;
 const TAIL = () => (tail ??= `Match all\nInclude ~/.ssh/config\nInclude ${systemConfig(verbose())}\n`);
@@ -60,7 +82,8 @@ export function blocks(text: string) {
   return new Map([...out].map(([a, ls]) => [a, ls.join("\n").trimEnd()]));
 }
 export const ownFile = (b: Map<string, string>) => [HEAD, ...b.values(), TAIL()].join("\n\n");
-export const readOwn = () => (existsSync(SSH_CONFIG) ? blocks(readFileSync(SSH_CONFIG, "utf8")) : new Map<string, string>());
+export const readOwn = () =>
+  existsSync(SSH_CONFIG) ? blocks(readFileSync(SSH_CONFIG, "utf8")) : new Map<string, string>();
 // The file with alias's block replaced by raw (null: removed); a new one goes last.
 export function withBlock(alias: string, raw: string | null) {
   const b = readOwn();
@@ -86,15 +109,21 @@ export function writeOwn(text: string) {
 // so there is no stale lock to take over. The file stays (removing a locked file would let a second lock in).
 const LOCK = `${SSH_CONFIG}.lock`;
 export const lockLimits = { waitMs: 60_000 };
-const LOCK_EX = 2, LOCK_NB = 4; // the same on Linux and macOS
+const LOCK_EX = 2,
+  LOCK_NB = 4; // the same on Linux and macOS
 let flock: ((fd: number, op: number) => number) | undefined;
 async function locked<T>(fn: () => T | Promise<T>): Promise<T> {
-  flock ??= dlopen(process.platform === "linux" ? "libc.so.6" : "libc.dylib", { flock: { args: [FFIType.i32, FFIType.i32], returns: FFIType.i32 } }).symbols.flock;
+  flock ??= dlopen(process.platform === "linux" ? "libc.so.6" : "libc.dylib", {
+    flock: { args: [FFIType.i32, FFIType.i32], returns: FFIType.i32 },
+  }).symbols.flock;
   mkdirSync(CONFIG, { recursive: true });
   const fd = openSync(LOCK, "a", 0o600);
   try {
     for (const t0 = Date.now(); flock(fd, LOCK_EX | LOCK_NB) !== 0; await Bun.sleep(50))
-      if (Date.now() - t0 > lockLimits.waitMs) throw new Error(`${SSH_CONFIG} is being edited by another duckdock: ${LOCK} held for over ${lockLimits.waitMs / 1000} s`);
+      if (Date.now() - t0 > lockLimits.waitMs)
+        throw new Error(
+          `${SSH_CONFIG} is being edited by another duckdock: ${LOCK} held for over ${lockLimits.waitMs / 1000} s`,
+        );
     return await fn();
   } finally {
     closeSync(fd); // drops the lock
@@ -123,12 +152,16 @@ export async function main([cmd, alias]: string[]) {
     if (cmd === "ls") {
       console.log("local");
       for (const h of hosts) {
-        const r = await info(h).then((i) => `ok ${i.version} ${i.platform}`, (e) => `unreachable: ${(e as Error).message}`);
+        const r = await info(h).then(
+          (i) => `ok ${i.version} ${i.platform}`,
+          (e) => `unreachable: ${(e as Error).message}`,
+        );
         console.log(`${h}\t${r}`);
       }
       return;
     }
-    if (!alias || !validAlias(alias) || (cmd !== "add" && cmd !== "rm")) throw new Error("usage: duckdock host add|rm <ssh-alias> | host ls");
+    if (!alias || !validAlias(alias) || (cmd !== "add" && cmd !== "rm"))
+      throw new Error("usage: duckdock host add|rm <ssh-alias> | host ls");
     if (cmd === "add") {
       await deploy(alias);
       addAlias(alias);

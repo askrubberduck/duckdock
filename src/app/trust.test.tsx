@@ -5,17 +5,30 @@ import type { Project } from "../protocol.ts";
 import { t } from "../i18n/index.ts";
 import { TrustIcon } from "./settings.tsx";
 
-const proj = (trustColor: Project["trustColor"], trustMode: Project["trustMode"] = "ask"): Project =>
-  ({ id: "p", path: "/x/p", name: "p", git: true, createdAt: 0, trustMode, trustColor, origin: null });
+const proj = (trustColor: Project["trustColor"], trustMode: Project["trustMode"] = "ask"): Project => ({
+  id: "p",
+  path: "/x/p",
+  name: "p",
+  git: true,
+  createdAt: 0,
+  trustMode,
+  trustColor,
+  origin: null,
+});
 
 test("TrustIcon: a shield per state in its role, labelled per state; open: a button to the project settings", () => {
-  for (const [c, mode, role, d] of [["green", "trusted", "ok", "m9 12 2 2 4-4"], ["yellow", "ask", "warn", "M12 8v4"], ["red", "unsafe", "err", "m2 2 20 20"]] as const) {
+  for (const [c, mode, role, d] of [
+    ["green", "trusted", "ok", "m9 12 2 2 4-4"],
+    ["yellow", "ask", "warn", "M12 8v4"],
+    ["red", "unsafe", "err", "m2 2 20 20"],
+  ] as const) {
     const label = t("trust.label", { tip: t(`trust.${c}`), mode: t(`trust.mode.${mode}`) });
     const img = renderToStaticMarkup(<TrustIcon p={proj(c, mode)} />);
     expect(img).toContain(`class="trust ${role}"`);
     expect(img).toContain(`role="img" aria-label="${label}"`);
     expect(img).toContain(`d="${d}"`);
-    let opened = 0, stopped = 0;
+    let opened = 0,
+      stopped = 0;
     const btn = TrustIcon({ p: proj(c, mode), open: () => opened++ }) as ReactElement<any>;
     const html = renderToStaticMarkup(btn);
     expect(html).toContain("<button");

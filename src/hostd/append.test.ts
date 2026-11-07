@@ -9,21 +9,52 @@ import { createSettings } from "./settings.ts";
 
 // What an agent's events become in hostd: a chat whose adapter is the test, its emit at hand.
 const dirs: string[] = [];
-afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
+afterEach(() => {
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+});
 async function chat(secrets: Record<string, string>, mcp?: Parameters<typeof createSessions>[9]) {
-  const home = mkdtempSync(join(tmpdir(), "dd-append-")), dir = mkdtempSync(join(tmpdir(), "dd-append-ws-"));
+  const home = mkdtempSync(join(tmpdir(), "dd-append-")),
+    dir = mkdtempSync(join(tmpdir(), "dd-append-ws-"));
   dirs.push(home, dir);
-  const db = openDb(home), live: SessionEvent[] = [], approved: unknown[] = [];
+  const db = openDb(home),
+    live: SessionEvent[] = [],
+    approved: unknown[] = [];
   const settings = createSettings(db, home, () => {});
   for (const [name, value] of Object.entries(secrets)) settings.secretSet({ name, value });
   db.insertProject({ id: "p", path: dir, name: "p", git: false, createdAt: Date.now() });
-  db.insertWorkspace({ id: "w", projectId: "p", repoPath: dir, dir, mode: "folder", name: "w", branch: null, baseBranch: null }, false);
+  db.insertWorkspace(
+    { id: "w", projectId: "p", repoPath: dir, dir, mode: "folder", name: "w", branch: null, baseBranch: null },
+    false,
+  );
   let opts!: AdapterStart;
-  const sessions = createSessions(db, home, () => async (o) => ((opts = o), { send() {}, approve: (...a: unknown[]) => void approved.push(a), stop: async () => {} }) as any, (e) => live.push(e), () => {}, settings, { withRuns: (w: unknown) => w } as any, {} as any, undefined, mcp);
+  const sessions = createSessions(
+    db,
+    home,
+    () => async (o) =>
+      ((opts = o), { send() {}, approve: (...a: unknown[]) => void approved.push(a), stop: async () => {} }) as any,
+    (e) => live.push(e),
+    () => {},
+    settings,
+    { withRuns: (w: unknown) => w } as any,
+    {} as any,
+    undefined,
+    mcp,
+  );
   const s = await sessions.create({ workspace: "w", agent: "opencode", permission: "ask" });
   await sessions.send({ session: s.id, text: "go" });
-  const events = () => ({ stored: db.events(s.id, 0), read: sessions.events({ session: s.id, since: 0 }) as SessionEvent[], live });
-  return { opts, settings, events, approved, approve: (id: string, decision: "allow" | "deny" | "always") => sessions.approve({ session: s.id, id, decision }), close: async () => (await sessions.stopAll(), db.close()) };
+  const events = () => ({
+    stored: db.events(s.id, 0),
+    read: sessions.events({ session: s.id, since: 0 }) as SessionEvent[],
+    live,
+  });
+  return {
+    opts,
+    settings,
+    events,
+    approved,
+    approve: (id: string, decision: "allow" | "deny" | "always") => sessions.approve({ session: s.id, id, decision }),
+    close: async () => (await sessions.stopAll(), db.close()),
+  };
 }
 
 test("a multi-line secret's line as a tool or approval input key is redacted; the protocol's own keys never are", async () => {
@@ -34,7 +65,8 @@ test("a multi-line secret's line as a tool or approval input key is redacted; th
     c.opts.emit({ type: "approval_request", id: "a", tool: "MCP", input: { [line]: "safe" } });
     for (const [where, es] of Object.entries(c.events())) {
       expect([where, JSON.stringify(es).includes(line)]).toEqual([where, false]);
-      const call = es.find((e) => e.type === "tool_call")!, ask = es.find((e) => e.type === "approval_request")!;
+      const call = es.find((e) => e.type === "tool_call")!,
+        ask = es.find((e) => e.type === "approval_request")!;
       expect(Object.keys(call).sort()).toEqual(["id", "input", "name", "seq", "session", "ts", "type"]);
       expect(Object.keys(ask).sort()).toEqual(["id", "input", "seq", "session", "tool", "ts", "type"]);
       expect(call.input).toEqual({ records: [{ "${secret:PEM:2}": "safe" }], "${secret:T:2}": "x" });
@@ -48,7 +80,8 @@ test("a subagent's progress report is redacted like every event: stored, read ba
   const c = await chat({ TOKEN: "sk-progress-0123456789" });
   try {
     c.opts.emit({ type: "progress", text: "curl -H sk-progress-0123456789", tools: 2, parent: "toolu_a" });
-    for (const [where, es] of Object.entries(c.events())) expect([where, (es.at(-1) as any).text]).toEqual([where, "curl -H ${secret:TOKEN}"]);
+    for (const [where, es] of Object.entries(c.events()))
+      expect([where, (es.at(-1) as any).text]).toEqual([where, "curl -H ${secret:TOKEN}"]);
   } finally {
     await c.close();
   }
@@ -57,7 +90,12 @@ test("a subagent's progress report is redacted like every event: stored, read ba
 test("an approval's input is redacted once: hostd's placeholders are never matched again", async () => {
   const c = await chat({ K: "abcdefghij\ncret\nsecr" }); // its lines "cret" and "secr" are in "${secret:K:1}"
   try {
-    c.opts.emit({ type: "approval_request", id: "a", tool: "write", input: { patterns: [], metadata: { content: "abcdefghij" } } });
+    c.opts.emit({
+      type: "approval_request",
+      id: "a",
+      tool: "write",
+      input: { patterns: [], metadata: { content: "abcdefghij" } },
+    });
     expect((c.events().stored.at(-1) as any).input.metadata.content).toBe("${secret:K:1}");
   } finally {
     await c.close();
@@ -68,8 +106,14 @@ test("an approval's input is fitted to ASK_CAP once redacted: 300 of them fit on
   const c = await chat({ TOKEN: "abcdefgh" }); // 8 characters whose placeholder takes 15
   try {
     const raw = "abcdefgh".repeat(ASK_CAP / 8); // ASK_CAP raw, 93,750 redacted
-    c.opts.emit({ type: "approval_request", id: "a", tool: "write", input: { patterns: [], metadata: { content: raw } } });
-    const e = c.events().stored.at(-1) as any, content: string = e.input.metadata.content;
+    c.opts.emit({
+      type: "approval_request",
+      id: "a",
+      tool: "write",
+      input: { patterns: [], metadata: { content: raw } },
+    });
+    const e = c.events().stored.at(-1) as any,
+      content: string = e.input.metadata.content;
     expect(content.length).toBe(ASK_CAP + 2 + askNote(e.hidden).length);
     expect(e.hidden).toBe((ASK_CAP / 8) * 15 - ASK_CAP);
     expect(JSON.stringify({ id: 1, result: Array(300).fill(e) }).length).toBeLessThan(16 << 20);
@@ -81,10 +125,17 @@ test("an approval's input is fitted to ASK_CAP once redacted: 300 of them fit on
 test("an approval's input cut anywhere around ASK_CAP shows no part of a secret: redacted first", async () => {
   const K = "Zq7w-0123456789-mnbvcxlkjh";
   const c = await chat({ K, P: K.slice(1, 9) }); // P: a piece of K
-  const leak = (x: string) => Array.from({ length: K.length - 5 }, (_, i) => K.slice(i, i + 6)).find((f) => x.includes(f)) ?? null;
+  const leak = (x: string) =>
+    Array.from({ length: K.length - 5 }, (_, i) => K.slice(i, i + 6)).find((f) => x.includes(f)) ?? null;
   try {
-    for (let d = -K.length - 2; d <= 2; d++) { // K ends d characters after ASK_CAP raw
-      c.opts.emit({ type: "approval_request", id: `a${d}`, tool: "write", input: { patterns: [], metadata: { diff: `${"x".repeat(ASK_CAP - K.length + d)}${K} after` } } });
+    for (let d = -K.length - 2; d <= 2; d++) {
+      // K ends d characters after ASK_CAP raw
+      c.opts.emit({
+        type: "approval_request",
+        id: `a${d}`,
+        tool: "write",
+        input: { patterns: [], metadata: { diff: `${"x".repeat(ASK_CAP - K.length + d)}${K} after` } },
+      });
       expect([d, leak(JSON.stringify(c.events().stored.at(-1)))]).toEqual([d, null]);
     }
   } finally {
@@ -96,9 +147,12 @@ test("a 16 MiB tool output is redacted only as far as it is kept, in bounded mem
   const c = await chat({ K: "01234567" });
   try {
     const raw = "01234567".repeat((16 << 20) / 8); // all secret
-    const rss = process.memoryUsage().rss, t = process.threadCpuUsage(); // CPU, not the wall: under load the wall counts the waits for a core
+    const rss = process.memoryUsage().rss,
+      t = process.threadCpuUsage(); // CPU, not the wall: under load the wall counts the waits for a core
     c.opts.emit({ type: "tool_result", id: "huge", output: raw, isError: false });
-    const cpu = process.threadCpuUsage(t), ms = (cpu.user + cpu.system) / 1000, grew = (process.memoryUsage().rss - rss) / (1 << 20);
+    const cpu = process.threadCpuUsage(t),
+      ms = (cpu.user + cpu.system) / 1000,
+      grew = (process.memoryUsage().rss - rss) / (1 << 20);
     const e = c.events().stored.at(-1) as any;
     expect([e.output.length, e.output.includes("0123"), e.output.endsWith("…")]).toEqual([4001, false, true]);
     expect(grew).toBeLessThan(64); // was 338 MiB redacting it all
@@ -109,30 +163,55 @@ test("a 16 MiB tool output is redacted only as far as it is kept, in bounded mem
 });
 
 test("a ticket_edit's approval waits for its ticket's read and carries it (before); the events after it stay after; a failed read asks without", async () => {
-  const reads: unknown[] = [], decided: unknown[] = [];
+  const reads: unknown[] = [],
+    decided: unknown[] = [];
   let fail = false;
-  const c = await chat({}, { spec: () => undefined, drop() {}, who: () => undefined, decided: (...a) => void decided.push(a), before: async (_s, input, ask) => {
-    reads.push([input, ask]);
-    await Bun.sleep(20);
-    if (fail) throw new Error("jira: 503");
-    if ((input as { body?: string }).body === "busy") return "busy";
-    return { key: "DD-74", title: "Old", body: "old" };
-  } });
+  const c = await chat(
+    {},
+    {
+      spec: () => undefined,
+      drop() {},
+      who: () => undefined,
+      decided: (...a) => void decided.push(a),
+      before: async (_s, input, ask) => {
+        reads.push([input, ask]);
+        await Bun.sleep(20);
+        if (fail) throw new Error("jira: 503");
+        if ((input as { body?: string }).body === "busy") return "busy";
+        return { key: "DD-74", title: "Old", body: "old" };
+      },
+    },
+  );
   try {
-    c.opts.emit({ type: "approval_request", id: "a", tool: "mcp__duckdock__ticket_edit", input: { key: "DD-74", body: "new" }, always: "duckdock's ticket_edit for the rest of this chat" });
+    c.opts.emit({
+      type: "approval_request",
+      id: "a",
+      tool: "mcp__duckdock__ticket_edit",
+      input: { key: "DD-74", body: "new" },
+      always: "duckdock's ticket_edit for the rest of this chat",
+    });
     c.opts.emit({ type: "assistant_text", text: "after" });
-    const until = async (n: number) => { for (let i = 0; i < 200 && c.events().stored.filter((e) => e.type === "approval_request").length < n; i++) await Bun.sleep(5); };
+    const until = async (n: number) => {
+      for (let i = 0; i < 200 && c.events().stored.filter((e) => e.type === "approval_request").length < n; i++)
+        await Bun.sleep(5);
+    };
     await until(1);
     await Bun.sleep(20);
     const es = c.events().stored.filter((e) => e.type === "approval_request" || e.type === "assistant_text");
     expect(es.map((e) => e.type)).toEqual(["approval_request", "assistant_text"]);
-    expect(es[0]).toMatchObject({ tool: "mcp__duckdock__ticket_edit", before: { key: "DD-74", title: "Old", body: "old" } });
+    expect(es[0]).toMatchObject({
+      tool: "mcp__duckdock__ticket_edit",
+      before: { key: "DD-74", title: "Old", body: "old" },
+    });
     expect(es[0]).not.toHaveProperty("always"); // every edit is asked: no wider grant offered
     expect(reads).toEqual([[{ key: "DD-74", body: "new" }, "a"]]);
     await c.approve("a", "always"); // a client sending it anyway: this one only
     expect(decided).toEqual([[expect.any(String), "a", true]]); // its call may now run on that read
     expect(c.approved.at(-1)).toEqual(["a", "allow", undefined]);
-    expect(c.events().stored.findLast((e) => e.type === "approval_resolved")).toMatchObject({ id: "a", decision: "allow" });
+    expect(c.events().stored.findLast((e) => e.type === "approval_resolved")).toMatchObject({
+      id: "a",
+      decision: "allow",
+    });
     fail = true;
     c.opts.emit({ type: "approval_request", id: "b", tool: "duckdock.ticket_edit", input: { body: "x" } });
     await until(2);
@@ -142,9 +221,16 @@ test("a ticket_edit's approval waits for its ticket's read and carries it (befor
     expect(reads).toHaveLength(2);
     fail = false;
     c.opts.emit({ type: "approval_request", id: "d", tool: "mcp__duckdock__ticket_edit", input: { body: "busy" } }); // another open on that ticket
-    for (let i = 0; i < 200 && !c.events().stored.some((e) => e.type === "error" && /ticket_edit refused/.test(e.message)); i++) await Bun.sleep(5);
+    for (
+      let i = 0;
+      i < 200 && !c.events().stored.some((e) => e.type === "error" && /ticket_edit refused/.test(e.message));
+      i++
+    )
+      await Bun.sleep(5);
     expect(c.events().stored.some((e) => e.type === "approval_request" && e.id === "d")).toBe(false); // never asked
-    expect(c.events().stored.findLast((e) => e.type === "error")).toMatchObject({ message: expect.stringContaining("another ticket_edit of this ticket waits") });
+    expect(c.events().stored.findLast((e) => e.type === "error")).toMatchObject({
+      message: expect.stringContaining("another ticket_edit of this ticket waits"),
+    });
   } finally {
     await c.close();
   }

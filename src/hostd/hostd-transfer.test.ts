@@ -4,14 +4,32 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from
 import { dirname, join } from "node:path";
 import type { Project, Session, SessionEvent, Workspace, WorkspaceStatus } from "../protocol.ts";
 import { cleanOrigin, git, originKey } from "./git.ts";
-import { cleanup, temp, repo, start, client, waitStatus, types, chat, commit, moveRig, dirtyTree, readBlob, sha256, carry, status, twoHosts } from "./hostd-harness.ts";
+import {
+  cleanup,
+  temp,
+  repo,
+  start,
+  client,
+  waitStatus,
+  types,
+  chat,
+  commit,
+  moveRig,
+  dirtyTree,
+  readBlob,
+  sha256,
+  carry,
+  status,
+  twoHosts,
+} from "./hostd-harness.ts";
 
 afterEach(cleanup);
 
 test("origin URLs: forms of one repo match, credentials are stripped", () => {
   const k = originKey("git@github.com:Me/r.git");
   expect(k).toBe("github.com/me/r");
-  for (const u of ["https://github.com/me/r", "https://tok:x@github.com/me/r.git/", "ssh://git@github.com:22/me/r.git"]) expect(originKey(u)).toBe(k);
+  for (const u of ["https://github.com/me/r", "https://tok:x@github.com/me/r.git/", "ssh://git@github.com:22/me/r.git"])
+    expect(originKey(u)).toBe(k);
   expect(originKey("/srv/git/r.git")).toBe("/srv/git/r");
   expect(originKey("git@github.com:me/other.git")).not.toBe(k);
   expect(cleanOrigin("https://user:ghp_secret@github.com/me/r.git")).toBe("https://github.com/me/r.git");
@@ -26,7 +44,9 @@ test("workspace.export: thin bundle of the checkpoint, secret names, refusals; p
   const s = await chat(c, src, "worktree", { permission: "ask" });
   const w = s.workspace;
   await dirtyTree(w.dir);
-  await c.call("settings.setHost", { patch: { env: { GH: "${secret:GH_TOKEN}" }, agents: { codex: { env: { K: "x ${secret:OPENAI_KEY}" } } } } });
+  await c.call("settings.setHost", {
+    patch: { env: { GH: "${secret:GH_TOKEN}" }, agents: { codex: { env: { K: "x ${secret:OPENAI_KEY}" } } } },
+  });
   for (const name of ["GH_TOKEN", "OPENAI_KEY"]) await c.call("secret.set", { name, value: `value-of-${name}` });
 
   await c.call("session.send", { session: s.id, text: "x" });
@@ -37,7 +57,15 @@ test("workspace.export: thin bundle of the checkpoint, secret names, refusals; p
 
   const r = await c.call("workspace.export", { id: w.id });
   const head = (await git(w.dir, ["rev-parse", "HEAD"])).trim();
-  expect(r.meta).toMatchObject({ workspace: w.id, name: w.name, branch: w.branch, headSha: head, origin, ownsBranch: true, secretNames: ["GH_TOKEN", "OPENAI_KEY"] });
+  expect(r.meta).toMatchObject({
+    workspace: w.id,
+    name: w.name,
+    branch: w.branch,
+    headSha: head,
+    origin,
+    ownsBranch: true,
+    secretNames: ["GH_TOKEN", "OPENAI_KEY"],
+  });
   expect((await git(src, ["rev-parse", `${r.meta.checkpoint}^`])).trim()).toBe(head);
   const files = (await git(src, ["ls-tree", "-r", "--name-only", r.meta.checkpoint])).split("\n");
   expect(files).toContain("new.txt");
@@ -85,7 +113,9 @@ test("workspace.export: thin bundle of the checkpoint, secret names, refusals; p
   // project.match: by origin, whatever its form; status shows origin without credentials.
   expect((await c.call<Project[]>("project.match", { origin })).map((x) => x.id)).toEqual([p.id]);
   await git(src, ["remote", "set-url", "origin", "https://ci:tok12345@example.com/o/r.git"]);
-  expect((await c.call<Project[]>("project.match", { origin: "git@example.com:o/r.git" })).map((x) => x.id)).toEqual([p.id]);
+  expect((await c.call<Project[]>("project.match", { origin: "git@example.com:o/r.git" })).map((x) => x.id)).toEqual([
+    p.id,
+  ]);
   expect(await c.call<Project[]>("project.match", { origin })).toEqual([]);
   expect((await c.call<WorkspaceStatus>("workspace.status", { id: w2.id })).origin).toBe("https://example.com/o/r.git");
   c.close();
@@ -100,7 +130,9 @@ test("project.clone: clones with the host env, adds the project, refuses an exis
   expect(p).toMatchObject({ path: realpathSync(dst), git: true });
   await expect(c.call("project.clone", { url: origin, path: dst })).rejects.toThrow(/exists already/);
   await expect(c.call("project.clone", { url: "--upload-pack=x", path: join(dst, "x") })).rejects.toThrow(/git URL/);
-  await expect(c.call("project.clone", { url: join(origin, "nope"), path: join(dst, "..", "y") })).rejects.toThrow(/git clone|not|does not/i);
+  await expect(c.call("project.clone", { url: join(origin, "nope"), path: join(dst, "..", "y") })).rejects.toThrow(
+    /git clone|not|does not/i,
+  );
   c.close();
 });
 
@@ -117,11 +149,13 @@ test("projects report their origin (credentials stripped); a repo without one an
   await c.call("project.add", { path: tok });
   const list = await c.call<Project[]>("project.list", {});
   expect(Object.fromEntries(list.map((x) => [x.path, x.origin]))).toEqual({
-    [cloned.path]: origin, [realpathSync(tok)]: "https://example.com/o/r.git", [bare.path]: null, [folder.path]: null,
+    [cloned.path]: origin,
+    [realpathSync(tok)]: "https://example.com/o/r.git",
+    [bare.path]: null,
+    [folder.path]: null,
   });
   c.close();
 });
-
 
 test("workspace.import: tree with a tracked deletion, chats with their events, transcript on the first send", async () => {
   const { a, b, dst, pb } = await twoHosts();
@@ -146,7 +180,12 @@ test("workspace.import: tree with a tracked deletion, chats with their events, t
   await expect(b.call("blob.read", { token: thin.bundle.token, offset: 0 })).rejects.toThrow(/no such blob/);
   const full = await carry(a, b, await a.call("workspace.export", { id: w.id, full: true }));
   const wb = await b.call<Workspace>("workspace.import", { project: pb.id, ...full, fromHost: "a" });
-  expect(wb).toMatchObject({ projectId: pb.id, name: w.name, branch: w.branch, movedFrom: { host: "a", workspace: w.id } });
+  expect(wb).toMatchObject({
+    projectId: pb.id,
+    name: w.name,
+    branch: w.branch,
+    movedFrom: { host: "a", workspace: w.id },
+  });
   expect(wb.archivedAt).toBeUndefined();
   expect(wb.port).toBeNumber();
   expect(await status(wb.dir)).toEqual(await status(w.dir));
@@ -157,7 +196,12 @@ test("workspace.import: tree with a tracked deletion, chats with their events, t
   expect(await git(dst, ["for-each-ref", "refs/duckdock-move", "refs/duckdock-checkpoints"])).toBe("");
 
   const [sb] = (await b.call<Session[]>("session.list")).filter((x) => x.workspace.id === wb.id);
-  expect(sb).toMatchObject({ status: "idle", agentSessionId: null, movedFrom: { host: "a", session: sa.id }, title: "hello" }); // titled by its first send on a
+  expect(sb).toMatchObject({
+    status: "idle",
+    agentSessionId: null,
+    movedFrom: { host: "a", session: sa.id },
+    title: "hello",
+  }); // titled by its first send on a
   expect(sb!.context).toBeUndefined();
   const evs = await b.call<SessionEvent[]>("session.events", { session: sb!.id, since: 0 });
   expect(evs.slice(0, -1).map(({ session: _, ...e }) => e)).toEqual(before.map(({ session: _, ...e }) => e));
@@ -180,7 +224,11 @@ test("workspace.import: what comes in is new text, redacted with this host's sec
   const { a, b, pb, bPath } = await twoHosts();
   const raw = "${secret:OTHER:1234567890}"; // no secret on a; on b, TOKEN's value inside a placeholder of OTHER's name
   const project = await a.call<Project>("project.add", { path: (await moveRig()).src });
-  const w = await a.call<Workspace>("workspace.create", { project: project.id, mode: "worktree", name: `w-1234567890` });
+  const w = await a.call<Workspace>("workspace.create", {
+    project: project.id,
+    mode: "worktree",
+    name: `w-1234567890`,
+  });
   const sa = await a.call<Session>("session.create", { workspace: w.id, agent: "claude", permission: "bypass" });
   await a.call("session.send", { session: sa.id, text: `say ${raw}` });
   await waitStatus(a, sa.id, "idle");
@@ -188,14 +236,28 @@ test("workspace.import: what comes in is new text, redacted with this host's sec
   await a.call("workspace.rename", { id: w.id, label: `l ${raw}` });
   await b.call("secret.set", { name: "TOKEN", value: "1234567890" });
   await b.call("secret.set", { name: "OTHER", value: "other-value-12" });
-  const wb = await b.call<Workspace>("workspace.import", { project: pb.id, ...(await carry(a, b, await a.call("workspace.export", { id: w.id, full: true }))), fromHost: "a" });
+  const wb = await b.call<Workspace>("workspace.import", {
+    project: pb.id,
+    ...(await carry(a, b, await a.call("workspace.export", { id: w.id, full: true }))),
+    fromHost: "a",
+  });
   const [sb] = (await b.call<Session[]>("session.list")).filter((x) => x.workspace.id === wb.id);
   const evs = await b.call<SessionEvent[]>("session.events", { session: sb!.id, since: 0 });
   expect(sb!.title).toBe("t ${secret:OTHER:${secret:TOKEN}}");
-  expect((await b.call<Workspace[]>("workspace.list")).find((x) => x.id === wb.id)).toMatchObject({ name: "w-${secret:TOKEN}", label: "l ${secret:OTHER:${secret:TOKEN}}" });
+  expect((await b.call<Workspace[]>("workspace.list")).find((x) => x.id === wb.id)).toMatchObject({
+    name: "w-${secret:TOKEN}",
+    label: "l ${secret:OTHER:${secret:TOKEN}}",
+  });
   expect(evs.find((e) => e.type === "user")).toMatchObject({ text: "say ${secret:OTHER:${secret:TOKEN}}" });
   const db = new Database(join(dirname(bPath), "state.db"), { readonly: true });
-  expect(JSON.stringify([db.query("select * from events").all(), db.query("select * from sessions").all(), db.query("select name, label from workspaces").all(), evs])).not.toContain("1234567890");
+  expect(
+    JSON.stringify([
+      db.query("select * from events").all(),
+      db.query("select * from sessions").all(),
+      db.query("select name, label from workspaces").all(),
+      evs,
+    ]),
+  ).not.toContain("1234567890");
   db.close();
   a.close();
   b.close();
@@ -212,7 +274,13 @@ test("workspace.import: a diverged branch is refused without a trace; rename and
   await git(dst, ["add", "."]);
   await commit(dst, "theirs");
   const theirs = (await git(dst, ["rev-parse", "HEAD"])).trim();
-  const go = async (extra: object = {}) => b.call<Workspace>("workspace.import", { project: pb.id, ...(await carry(a, b, await a.call("workspace.export", { id: w.id }))), fromHost: "a", ...extra });
+  const go = async (extra: object = {}) =>
+    b.call<Workspace>("workspace.import", {
+      project: pb.id,
+      ...(await carry(a, b, await a.call("workspace.export", { id: w.id }))),
+      fromHost: "a",
+      ...extra,
+    });
 
   await expect(go()).rejects.toThrow(/^diverged: branch /);
   await expect(go({ onDiverged: "overwrite" })).rejects.toThrow(/checked out/); // dst has it checked out
@@ -228,7 +296,9 @@ test("workspace.import: a diverged branch is refused without a trace; rename and
 
   const over = await go({ onDiverged: "overwrite" });
   expect(over.branch).toBe(br);
-  const saved = (await git(dst, ["for-each-ref", "--format=%(refname) %(objectname)", "refs/duckdock/overwritten"])).trim();
+  const saved = (
+    await git(dst, ["for-each-ref", "--format=%(refname) %(objectname)", "refs/duckdock/overwritten"])
+  ).trim();
   expect(saved).toMatch(new RegExp(`^refs/duckdock/overwritten/${br}-\\d+ ${theirs}$`));
   expect((await git(dst, ["rev-parse", br])).trim()).toBe((await git(w.dir, ["rev-parse", "HEAD"])).trim());
   a.close();
@@ -257,7 +327,9 @@ test("workspace.archive with expectTree/expectHead refuses a changed tree; moved
 
   await c.call("session.send", { session: s.id, text: "after the export" });
   await waitStatus(c, s.id, "idle");
-  await expect(c.call("workspace.archive", { id: w.id, expectSeqs: meta.lastSeqs })).rejects.toThrow(/went on since it was exported/);
+  await expect(c.call("workspace.archive", { id: w.id, expectSeqs: meta.lastSeqs })).rejects.toThrow(
+    /went on since it was exported/,
+  );
   const again = (await c.call("workspace.export", { id: w.id })).meta;
   Object.assign(expect_, { expectTree: again.tree, expectHead: again.headSha, expectSeqs: again.lastSeqs });
   const archived = await c.call<Workspace>("workspace.archive", { id: w.id, ...expect_ });

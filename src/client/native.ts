@@ -12,14 +12,22 @@ export const withDir = (argv: string[]): string[] =>
 const LOGIN_ARGS: Record<LoginKind, string[]> = {
   // opencode: --standalone, or it starts its background server and leaves it running on the host.
   // antigravity: no login command; agy's own TUI signs in on its first start.
-  claude: ["auth", "login"], codex: ["login"], opencode: ["auth", "login", "--standalone"], antigravity: [],
+  claude: ["auth", "login"],
+  codex: ["login"],
+  opencode: ["auth", "login", "--standalone"],
+  antigravity: [],
   gh: ["auth", "login", "--web", "--git-protocol", "https", "--hostname", "github.com"],
 };
-export const loginCmd = (a: LoginKind, exe: string = a === "gh" ? a : AGENT_EXE[a], device = false) => [exe, ...LOGIN_ARGS[a], ...(device && a === "codex" ? ["--device-auth"] : [])];
+export const loginCmd = (a: LoginKind, exe: string = a === "gh" ? a : AGENT_EXE[a], device = false) => [
+  exe,
+  ...LOGIN_ARGS[a],
+  ...(device && a === "codex" ? ["--device-auth"] : []),
+];
 // loginCmd with the agent's home-dir override from the host's settings (settings.get), as its chats get it
 // (hostd server.ts): the login lands where they look. Never a ${secret:…} one.
 export function loginArgv(a: LoginKind, s: HostSettings | null | undefined, exe?: string, device = false): string[] {
-  const v = a === "gh" ? "" : AGENT_HOME[a], home = v && { ...s?.env, ...s?.agents?.[a as AgentKind]?.env }[v];
+  const v = a === "gh" ? "" : AGENT_HOME[a],
+    home = v && { ...s?.env, ...s?.agents?.[a as AgentKind]?.env }[v];
   return [...(home && !home.includes("${secret:") ? ["env", `${v}=${home}`] : []), ...loginCmd(a, exe, device)];
 }
 
@@ -32,9 +40,11 @@ export const loginAuth = (st: HostStatus | null | undefined, k: LoginKind) => (k
 // The agent's own TUI resuming a released session; runs in the session's dir. exe: session.release's, which knows
 // the host's settings path; the bare name (a PATH lookup) from an older hostd.
 export const nativeCmd = (agent: AgentKind, id: string, exe: string = AGENT_EXE[agent]): string[] =>
-  withDir({
-    claude: [exe, "--resume", id],
-    codex: [exe, "resume", "--no-daemon", id],
-    opencode: [exe, "--standalone", "--session", id],
-    antigravity: [exe, "--conversation", id],
-  }[agent]);
+  withDir(
+    {
+      claude: [exe, "--resume", id],
+      codex: [exe, "resume", "--no-daemon", id],
+      opencode: [exe, "--standalone", "--session", id],
+      antigravity: [exe, "--conversation", id],
+    }[agent],
+  );

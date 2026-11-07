@@ -55,21 +55,35 @@ test("changedFiles: status, name over dir, +/- and each file's own patch; rename
   ]);
   expect(fs[0]!.revertable).toBe(true);
   expect(fs[3]!.prev).toBe("docs/a.md");
-  expect(fs[1]!.patch).toBe("diff --git a/src/app/ui/new.ts b/src/app/ui/new.ts\nnew file mode 100644\n--- /dev/null\n+++ b/src/app/ui/new.ts\n@@ -0,0 +1 @@\n+hi\n");
+  expect(fs[1]!.patch).toBe(
+    "diff --git a/src/app/ui/new.ts b/src/app/ui/new.ts\nnew file mode 100644\n--- /dev/null\n+++ b/src/app/ui/new.ts\n@@ -0,0 +1 @@\n+hi\n",
+  );
   // No stat (an older shape, or cut): paths and counts from the patch itself.
   expect(changedFiles(PATCH, []).map((f) => [f.path, f.prev, f.added, f.removed])).toEqual([
-    ["src/app/main.ts", undefined, 3, 2], ["src/app/ui/new.ts", undefined, 1, 0], ["old name.txt", undefined, 0, 1], ["docs/b.md", "docs/a.md", 0, 0], ["logo.png", undefined, 0, 0],
+    ["src/app/main.ts", undefined, 3, 2],
+    ["src/app/ui/new.ts", undefined, 1, 0],
+    ["old name.txt", undefined, 0, 1],
+    ["docs/b.md", "docs/a.md", 0, 0],
+    ["logo.png", undefined, 0, 0],
   ]);
   expect(changedFiles("", [])).toEqual([]);
 });
 
 test("changeTree: folders first, by name; a folder of one folder is one row; fileOrder follows it", () => {
   const fs = changedFiles(PATCH, STAT);
-  const rows = changeTree(fs).map((r) => (r.kind === "dir" ? `${"  ".repeat(r.depth)}${r.name}/` : `${"  ".repeat(r.depth)}${fs[r.i]!.name}`));
+  const rows = changeTree(fs).map((r) =>
+    r.kind === "dir" ? `${"  ".repeat(r.depth)}${r.name}/` : `${"  ".repeat(r.depth)}${fs[r.i]!.name}`,
+  );
   expect(rows).toEqual(["docs/", "  b.md", "src/app/", "  ui/", "    new.ts", "  main.ts", "logo.png", "old name.txt"]);
   const ui = (p: string) => `diff --git a/${p} b/${p}\n--- a/${p}\n+++ b/${p}\n@@ -1 +1 @@\n-a\n+b\n`;
-  const dirs = changeTree(changedFiles(ui("src/app/ui/a.ts") + ui("src/tui/ui/b.ts"), [])).flatMap((r) => (r.kind === "dir" ? [[r.name, r.path]] : []));
-  expect(dirs).toEqual([["src", "src"], ["app/ui", "src/app/ui"], ["tui/ui", "src/tui/ui"]]); // one name, two paths (a list's keys)
+  const dirs = changeTree(changedFiles(ui("src/app/ui/a.ts") + ui("src/tui/ui/b.ts"), [])).flatMap((r) =>
+    r.kind === "dir" ? [[r.name, r.path]] : [],
+  );
+  expect(dirs).toEqual([
+    ["src", "src"],
+    ["app/ui", "src/app/ui"],
+    ["tui/ui", "src/tui/ui"],
+  ]); // one name, two paths (a list's keys)
   expect(fileOrder(fs, true)).toEqual([3, 1, 0, 4, 2]);
   expect(fileOrder(fs, false)).toEqual([0, 1, 2, 3, 4]);
 });
@@ -77,10 +91,28 @@ test("changeTree: folders first, by name; a folder of one folder is one row; fil
 test("watchEdits: a tool result in the workspace's chats calls once per wait; other workspaces' and turn ends do not", async () => {
   const fns = new Set<(u: ClientUpdate) => void>();
   const client = { on: (fn: (u: ClientUpdate) => void) => (fns.add(fn), () => fns.delete(fn)) } as never;
-  state.hosts = [{ name: "box", connected: true, projects: [], workspaces: [], sessions: [{ id: "s1", workspace: { id: "w1" } }, { id: "s2", workspace: { id: "w2" } }] }] as never;
+  state.hosts = [
+    {
+      name: "box",
+      connected: true,
+      projects: [],
+      workspaces: [],
+      sessions: [
+        { id: "s1", workspace: { id: "w1" } },
+        { id: "s2", workspace: { id: "w2" } },
+      ],
+    },
+  ] as never;
   let n = 0;
   const off = watchEdits(client, "box", "w1", () => n++, 20);
-  const ev = (session: string, type: string) => fns.forEach((fn) => fn({ type: "event", host: "box", event: { type, session, seq: 1, ts: 0, id: "t", output: "", isError: false, turn: 1 } as never }));
+  const ev = (session: string, type: string) =>
+    fns.forEach((fn) =>
+      fn({
+        type: "event",
+        host: "box",
+        event: { type, session, seq: 1, ts: 0, id: "t", output: "", isError: false, turn: 1 } as never,
+      }),
+    );
   ev("s2", "tool_result");
   ev("s1", "assistant_text");
   await Bun.sleep(40);

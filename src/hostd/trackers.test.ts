@@ -9,14 +9,26 @@ import { cleanup, client, start, temp, until } from "./hostd-harness.ts";
 
 afterEach(cleanup);
 
-const session = (branch: string | null, projectId = "p1", todos?: TodoItem[]) => ({ id: "s1", workspace: { id: "w1", projectId, branch }, todos }) as Session;
+const session = (branch: string | null, projectId = "p1", todos?: TodoItem[]) =>
+  ({ id: "s1", workspace: { id: "w1", projectId, branch }, todos }) as Session;
 // createTrackers with fake connections (strings) and settings; asks recorded by connection.
-function unit(o: { synced?: object; trusted?: boolean; branch?: string | null; fetch?: any; factory?: boolean; todos?: TodoItem[] } = {}) {
-  const asked: { to: string; p: any }[] = [], notes = new Map<string, TodoNotes>();
+function unit(
+  o: {
+    synced?: object;
+    trusted?: boolean;
+    branch?: string | null;
+    fetch?: any;
+    factory?: boolean;
+    todos?: TodoItem[];
+  } = {},
+) {
+  const asked: { to: string; p: any }[] = [],
+    notes = new Map<string, TodoNotes>();
   const t = createTrackers<string>({
     home: "/h",
     settings: { trackers: () => (o.synced ?? {}) as any, trusted: () => o.trusted ?? true },
-    session: (id) => (id === "s1" ? session(o.branch === undefined ? "duckdock/eng-7-fix" : o.branch, "p1", o.todos) : null),
+    session: (id) =>
+      id === "s1" ? session(o.branch === undefined ? "duckdock/eng-7-fix" : o.branch, "p1", o.todos) : null,
     origin: () => "git@github.com:acme/web.git",
     ask: (to, p) => asked.push({ to, p }),
     note: (ws) => notes.get(ws) ?? {},
@@ -33,7 +45,12 @@ test("spec: no ticket tools while nothing can serve a call; a per-chat token, dr
   t.offer({ on: true }, "app");
   const m = t.spec("s1", true)!;
   expect(m.args.at(-1)).toBe("mcp");
-  expect(m.env).toMatchObject({ DUCKDOCK_HOME: "/h", DUCKDOCK_MCP_TICKETS: "1", DUCKDOCK_MCP_WRITE: "1", DUCKDOCK_MCP_TOKEN: expect.stringMatching(/^[0-9a-f]{48}$/) });
+  expect(m.env).toMatchObject({
+    DUCKDOCK_HOME: "/h",
+    DUCKDOCK_MCP_TICKETS: "1",
+    DUCKDOCK_MCP_WRITE: "1",
+    DUCKDOCK_MCP_TOKEN: expect.stringMatching(/^[0-9a-f]{48}$/),
+  });
   expect(t.spec("s1", false)!.env.DUCKDOCK_MCP_WRITE).toBeUndefined(); // untrusted: read tools only
   const token = t.spec("s1", true)!.env.DUCKDOCK_MCP_TOKEN!;
   await expect(t.call({ token: m.env.DUCKDOCK_MCP_TOKEN!, op: "get" })).rejects.toThrow("tracker.call: invalid token"); // replaced by the restart's
@@ -48,7 +65,17 @@ test("relay: the ask goes only to the last connection that offered; answer, time
   t.offer({ on: false }, "b");
   const token = t.spec("s1", true)!.env.DUCKDOCK_MCP_TOKEN!;
   const r = t.call({ token, op: "comment", args: { text: "hi" } });
-  expect(asked).toEqual([{ to: "a", p: { id: expect.any(String), op: "comment", args: { key: "ENG-7", origin: "git@github.com:acme/web.git", text: "hi" }, trusted: true } }]);
+  expect(asked).toEqual([
+    {
+      to: "a",
+      p: {
+        id: expect.any(String),
+        op: "comment",
+        args: { key: "ENG-7", origin: "git@github.com:acme/web.git", text: "hi" },
+        trusted: true,
+      },
+    },
+  ]);
   expect(() => t.answer({ id: asked[0]!.p.id, result: 1 }, "b")).toThrow("no tracker ask"); // only from the one asked
   t.answer({ id: asked[0]!.p.id, result: { ok: 1 } }, "a");
   expect(await r).toEqual({ ok: 1 });
@@ -90,7 +117,9 @@ test("relay: the newest offerer silent: a read goes on to the other, the next as
     expect(await next).toEqual([]);
 
     t.offer({ on: true }, "panel2");
-    await expect(t.call({ token, op: "comment", args: { text: "hi" } })).rejects.toThrow("no answer from the duckdock client in 0.05 s");
+    await expect(t.call({ token, op: "comment", args: { text: "hi" } })).rejects.toThrow(
+      "no answer from the duckdock client in 0.05 s",
+    );
     expect(asked.slice(3).map((a) => a.to)).toEqual(["panel2"]); // a write: the silent client may still run it
 
     t.offer({ on: false }, "app");
@@ -107,11 +136,19 @@ test("checks: unknown op, untrusted writes, no key", async () => {
   u.t.offer({ on: true }, "a");
   const token = u.t.spec("s1", false)!.env.DUCKDOCK_MCP_TOKEN!;
   await expect(u.t.call({ token, op: "delete" as never })).rejects.toThrow("unknown tracker op delete");
-  await expect(u.t.call({ token, op: "move", args: { key: "ENG-1", state: "done" } })).rejects.toThrow("ticket move is off: this project's settings file is not trusted");
-  await expect(u.t.call({ token, op: "get" })).rejects.toThrow("no ticket key given, and the workspace branch names none");
-  await expect(u.t.call({ token, op: "create", args: { items: [] } })).rejects.toThrow("ticket create is off: this project's settings file is not trusted");
+  await expect(u.t.call({ token, op: "move", args: { key: "ENG-1", state: "done" } })).rejects.toThrow(
+    "ticket move is off: this project's settings file is not trusted",
+  );
+  await expect(u.t.call({ token, op: "get" })).rejects.toThrow(
+    "no ticket key given, and the workspace branch names none",
+  );
+  await expect(u.t.call({ token, op: "create", args: { items: [] } })).rejects.toThrow(
+    "ticket create is off: this project's settings file is not trusted",
+  );
   const searched = u.t.call({ token, op: "search" }).catch((e: Error) => e.message);
-  expect(u.asked.map((a) => a.p)).toEqual([{ id: expect.any(String), op: "search", args: { origin: "git@github.com:acme/web.git" }, trusted: false }]);
+  expect(u.asked.map((a) => a.p)).toEqual([
+    { id: expect.any(String), op: "search", args: { origin: "git@github.com:acme/web.git" }, trusted: false },
+  ]);
   u.t.closed("a");
   expect(await searched).toBe("the duckdock client disconnected");
 });
@@ -123,12 +160,29 @@ test("sync: synced trackers are served here, no client asked; the token is not i
     seen.push((init!.headers as Record<string, string>).Authorization!);
     const q = JSON.parse(String(init!.body)).query as string;
     if (q.includes("commentCreate")) return new Response(JSON.stringify({ errors: [{ message: `bad key ${TOKEN}` }] }));
-    return new Response(JSON.stringify({ data: { issue: { id: "u1", identifier: "ENG-7", title: "Fix", url: "https://l/ENG-7", updatedAt: "2026-10-01", state: { name: "Todo", type: "unstarted" }, description: "d", comments: { nodes: [] } } } }));
+    return new Response(
+      JSON.stringify({
+        data: {
+          issue: {
+            id: "u1",
+            identifier: "ENG-7",
+            title: "Fix",
+            url: "https://l/ENG-7",
+            updatedAt: "2026-10-01",
+            state: { name: "Todo", type: "unstarted" },
+            description: "d",
+            comments: { nodes: [] },
+          },
+        },
+      }),
+    );
   };
   const { t, asked } = unit({ synced: { linear: { apiKey: TOKEN } }, fetch: f });
   const token = t.spec("s1", true)!.env.DUCKDOCK_MCP_TOKEN!; // served here: a spec with no client offering
   expect(await t.call({ token, op: "get" })).toMatchObject({ ticket: { key: "ENG-7", category: "todo" }, body: "d" });
-  const e = await (t.call({ token, op: "comment", args: { text: "x" } }) as Promise<unknown>).catch((x: Error) => x.message);
+  const e = await (t.call({ token, op: "comment", args: { text: "x" } }) as Promise<unknown>).catch(
+    (x: Error) => x.message,
+  );
   expect(e).toContain("linear: 200 bad key");
   expect(e).not.toContain(TOKEN);
   expect(seen.every((a) => a === TOKEN)).toBe(true);
@@ -136,12 +190,22 @@ test("sync: synced trackers are served here, no client asked; the token is not i
 });
 
 test("sync: the synced repos route as the client would: a key both trackers have, the repo mapped to Jira, goes to Jira", async () => {
-  const home = await temp(), settings = createSettings(openDb(home), home, () => {});
-  settings.syncTrackers({ trackers: { linear: {}, jira: { site: "https://acme.atlassian.net", email: "me@acme.com" }, repos: { "github.com/acme/web": { tracker: "jira", project: "ENG" } } } });
+  const home = await temp(),
+    settings = createSettings(openDb(home), home, () => {});
+  settings.syncTrackers({
+    trackers: {
+      linear: {},
+      jira: { site: "https://acme.atlassian.net", email: "me@acme.com" },
+      repos: { "github.com/acme/web": { tracker: "jira", project: "ENG" } },
+    },
+  });
   settings.secretSet({ name: "DUCKDOCK_LINEAR_KEY", value: "lin_api_x" });
   settings.secretSet({ name: "DUCKDOCK_JIRA_TOKEN", value: "jira_x" });
   const urls: string[] = [];
-  const f = async (url: string) => (urls.push(url), new Response(JSON.stringify({ data: { issue: { id: "u1" }, commentCreate: { success: true } } })));
+  const f = async (url: string) => (
+    urls.push(url),
+    new Response(JSON.stringify({ data: { issue: { id: "u1" }, commentCreate: { success: true } } }))
+  );
   const { t } = unit({ synced: settings.trackers(), fetch: f });
   const token = t.spec("s1", true)!.env.DUCKDOCK_MCP_TOKEN!;
   await t.call({ token, op: "comment", args: { text: "x" } });
@@ -151,12 +215,14 @@ test("sync: the synced repos route as the client would: a key both trackers have
 // The whole path: hostd gives the agent the server once a client offered; the shim (as the agent runs it) calls with
 // the chat's token; hostd asks the offering client, which answers; the token dies with the agent.
 test("hostd: a chat's agent gets the duckdock server; its calls reach the offering client", async () => {
-  const home = await temp(), src = await temp();
+  const home = await temp(),
+    src = await temp();
   await git(src, ["init", "-q", "-b", "main"]);
   await git(src, ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "init"]);
   const starts: AdapterStart[] = [];
   const server = await start(home, async (o) => (starts.push(o), fake(o)));
-  const app = await client(server.path), other = await client(server.path);
+  const app = await client(server.path),
+    other = await client(server.path);
   const p = await app.call("project.add", { path: src });
   const ws: Workspace = await app.call("workspace.create", { project: p.id, mode: "worktree", branch: "eng-42-login" });
   const s1: Session = await app.call("session.create", { workspace: ws.id, agent: "claude", permission: "bypass" });
@@ -172,21 +238,47 @@ test("hostd: a chat's agent gets the duckdock server; its calls reach the offeri
   expect(mcp.env.DUCKDOCK_MCP_WRITE).toBeUndefined(); // the project file is not trusted
 
   // The shim, as the agent would run it.
-  const sh = Bun.spawn([mcp.command, ...mcp.args], { env: { ...process.env, ...mcp.env }, stdin: "pipe", stdout: "pipe" });
-  sh.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "ticket_search", arguments: { query: "login" } } }) + "\n");
-  sh.stdin.flush();
+  const sh = Bun.spawn([mcp.command, ...mcp.args], {
+    env: { ...process.env, ...mcp.env },
+    stdin: "pipe",
+    stdout: "pipe",
+  });
+  void sh.stdin.write(
+    JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: { name: "ticket_search", arguments: { query: "login" } },
+    }) + "\n",
+  );
+  void sh.stdin.flush();
   for (let i = 0; i < 500 && !app.notes.some((n) => n.method === "tracker.ask"); i++) await Bun.sleep(10);
   const ask = app.notes.find((n) => n.method === "tracker.ask")!.params;
-  expect(ask).toEqual({ id: expect.any(String), op: "search", args: { key: "ENG-42", query: "login" }, trusted: false });
+  expect(ask).toEqual({
+    id: expect.any(String),
+    op: "search",
+    args: { key: "ENG-42", query: "login" },
+    trusted: false,
+  });
   expect(other.notes.some((n) => n.method === "tracker.ask")).toBe(false); // it never offered
-  await app.call("tracker.answer", { id: ask.id, result: { tickets: [{ key: "ENG-42", title: "Login", url: "https://l/ENG-42", state: "Todo" }], fetchedAt: 1 } });
-  sh.stdin.end();
+  await app.call("tracker.answer", {
+    id: ask.id,
+    result: { tickets: [{ key: "ENG-42", title: "Login", url: "https://l/ENG-42", state: "Todo" }], fetchedAt: 1 },
+  });
+  void sh.stdin.end();
   const out = JSON.parse((await new Response(sh.stdout).text()).split("\n")[0]!);
-  expect(out).toMatchObject({ id: 1, result: { content: [{ type: "text", text: "ENG-42 [Todo] Login https://l/ENG-42, unassigned" }] } });
+  expect(out).toMatchObject({
+    id: 1,
+    result: { content: [{ type: "text", text: "ENG-42 [Todo] Login https://l/ENG-42, unassigned" }] },
+  });
 
-  await expect(app.call("tracker.call", { token: mcp.env.DUCKDOCK_MCP_TOKEN, op: "move", args: { state: "done" } })).rejects.toThrow("not trusted");
+  await expect(
+    app.call("tracker.call", { token: mcp.env.DUCKDOCK_MCP_TOKEN, op: "move", args: { state: "done" } }),
+  ).rejects.toThrow("not trusted");
   await app.call("session.remove", { session: s2.id });
-  await expect(app.call("tracker.call", { token: mcp.env.DUCKDOCK_MCP_TOKEN, op: "search" })).rejects.toThrow("invalid token");
+  await expect(app.call("tracker.call", { token: mcp.env.DUCKDOCK_MCP_TOKEN, op: "search" })).rejects.toThrow(
+    "invalid token",
+  );
   app.close();
   other.close();
 });
@@ -194,12 +286,14 @@ test("hostd: a chat's agent gets the duckdock server; its calls reach the offeri
 // DD-98 on the whole path: the desktop serve and serve --remote both offer; the newest (the panel) never answers. The
 // agent's ticket_get is answered by the other, and the next call goes to it first.
 test("hostd: two offering clients, the newest silent: an agent's ticket_get is answered by the other", async () => {
-  const home = await temp(), src = await temp();
+  const home = await temp(),
+    src = await temp();
   await git(src, ["init", "-q", "-b", "main"]);
   await git(src, ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "init"]);
   const starts: AdapterStart[] = [];
   const server = await start(home, async (o) => (starts.push(o), fake(o)));
-  const app = await client(server.path), panel = await client(server.path);
+  const app = await client(server.path),
+    panel = await client(server.path);
   await app.call("tracker.offer", { on: true });
   await panel.call("tracker.offer", { on: true }); // the newest offerer: asked first
   const p = await app.call("project.add", { path: src });
@@ -213,14 +307,28 @@ test("hostd: two offering clients, the newest silent: an agent's ticket_get is a
   trackerLimits.askMs = 300;
   const asks = (c: typeof app) => c.notes.filter((n) => n.method === "tracker.ask").map((n) => n.params);
   try {
-    const sh = Bun.spawn([mcp.command, ...mcp.args], { env: { ...process.env, ...mcp.env }, stdin: "pipe", stdout: "pipe" });
-    sh.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "ticket_get", arguments: {} } }) + "\n");
-    sh.stdin.flush();
+    const sh = Bun.spawn([mcp.command, ...mcp.args], {
+      env: { ...process.env, ...mcp.env },
+      stdin: "pipe",
+      stdout: "pipe",
+    });
+    void sh.stdin.write(
+      JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "ticket_get", arguments: {} } }) +
+        "\n",
+    );
+    void sh.stdin.flush();
     await until(() => asks(panel).length === 1);
     await until(() => asks(app).length === 1, 5000); // the panel let it time out: asked of the app
     expect(asks(app)[0]).toMatchObject({ op: "get", args: { key: "ENG-42" } });
-    await app.call("tracker.answer", { id: asks(app)[0].id, result: { ticket: { key: "ENG-42", title: "Login", url: "https://l/ENG-42", state: "Todo" }, body: "the body", comments: [] } });
-    sh.stdin.end();
+    await app.call("tracker.answer", {
+      id: asks(app)[0].id,
+      result: {
+        ticket: { key: "ENG-42", title: "Login", url: "https://l/ENG-42", state: "Todo" },
+        body: "the body",
+        comments: [],
+      },
+    });
+    void sh.stdin.end();
     const out = JSON.parse((await new Response(sh.stdout).text()).split("\n")[0]!);
     expect(out.result.isError).toBeFalsy();
     expect(out.result.content[0].text).toContain("ENG-42");
@@ -238,14 +346,22 @@ test("hostd: two offering clients, the newest silent: an agent's ticket_get is a
 });
 
 test("hostd: synced trackers (tracker.sync + their secret) give agents the server with no client; host settings hold neither", async () => {
-  const home = await temp(), src = await temp();
+  const home = await temp(),
+    src = await temp();
   const starts: AdapterStart[] = [];
   const ws = await client((await start(home, async (o) => (starts.push(o), fake(o)))).path);
-  await expect(ws.call("tracker.sync", { trackers: { jira: { site: "https://a.atlassian.net", email: "e", token: "x" } } })).rejects.toThrow("unknown setting trackers.jira.token");
-  const repos = { a: { tracker: "jira", project: "DD", scope: "free" }, b: { tracker: "linear", scope: "all" } } as const;
+  await expect(
+    ws.call("tracker.sync", { trackers: { jira: { site: "https://a.atlassian.net", email: "e", token: "x" } } }),
+  ).rejects.toThrow("unknown setting trackers.jira.token");
+  const repos = {
+    a: { tracker: "jira", project: "DD", scope: "free" },
+    b: { tracker: "linear", scope: "all" },
+  } as const;
   expect(await ws.call("tracker.sync", { trackers: { linear: {}, repos } })).toEqual({});
   expect(openDb(home).settings("trackers")).toEqual({ linear: {}, repos });
-  await expect(ws.call("tracker.sync", { trackers: { repos: { a: { tracker: "jira", scope: "mine" } } } })).rejects.toThrow("trackers.repos.a.scope");
+  await expect(
+    ws.call("tracker.sync", { trackers: { repos: { a: { tracker: "jira", scope: "mine" } } } }),
+  ).rejects.toThrow("trackers.repos.a.scope");
   expect(await ws.call("tracker.sync", { trackers: { linear: {} } })).toEqual({});
   expect(await ws.call("settings.setHost", { patch: { shell: "/bin/sh" } })).toEqual({ shell: "/bin/sh" }); // what a rolled-back hostd reads
   const p: Project = await ws.call("project.add", { path: src });
@@ -284,14 +400,27 @@ test("link passes its keys, the branch's key by default", async () => {
   const { t, asked } = unit();
   t.offer({ on: true }, "a");
   const token = t.spec("s1", true)!.env.DUCKDOCK_MCP_TOKEN!;
-  void t.call({ token, op: "link", args: { blockedBy: ["ENG-2"], relates: ["ENG-3"], unlink: ["ENG-4"] } }).catch(() => {});
-  expect(asked[0]!.p.args).toEqual({ key: "ENG-7", origin: "git@github.com:acme/web.git", blockedBy: ["ENG-2"], relates: ["ENG-3"], unlink: ["ENG-4"] });
+  void t
+    .call({ token, op: "link", args: { blockedBy: ["ENG-2"], relates: ["ENG-3"], unlink: ["ENG-4"] } })
+    .catch(() => {});
+  expect(asked[0]!.p.args).toEqual({
+    key: "ENG-7",
+    origin: "git@github.com:acme/web.git",
+    blockedBy: ["ENG-2"],
+    relates: ["ENG-3"],
+    unlink: ["ENG-4"],
+  });
   t.closed("a");
 });
 
 test("todosText: a count, then a mark per item", () => {
-  expect(todosText([{ text: "Read", status: "done" }, { text: "Write", status: "active" }, { text: "Ship", status: "pending" }]))
-    .toBe("duckdock: agent task list (1/3 done)\n☑ Read\n◐ Write\n☐ Ship");
+  expect(
+    todosText([
+      { text: "Read", status: "done" },
+      { text: "Write", status: "active" },
+      { text: "Ship", status: "pending" },
+    ]),
+  ).toBe("duckdock: agent task list (1/3 done)\n☑ Read\n◐ Write\n☐ Ship");
 });
 
 const SITE = "https://acme.atlassian.net";
@@ -311,7 +440,9 @@ test("todos: one comment in the branch's ticket, sent when the list changed, edi
   const u = mirror(todos);
   await u.t.todos("s1");
   expect(u.sent).toEqual(["POST ENG-7/comment"]);
-  expect(u.notes.get("w1")).toEqual({ "ENG-7": { comment: `${SITE} 10001`, text: "duckdock: agent task list (0/1 done)\n◐ Read" } });
+  expect(u.notes.get("w1")).toEqual({
+    "ENG-7": { comment: `${SITE} 10001`, text: "duckdock: agent task list (0/1 done)\n◐ Read" },
+  });
   await Promise.all([u.t.todos("s1"), u.t.todos("s1")]);
   expect(u.sent.length).toBe(1); // unchanged: nothing sent
   todos[0]!.status = "done";
@@ -338,7 +469,12 @@ test("todos: a note per ticket, so back on ENG-7 its comment is edited; an empti
   await u.t.todos("s1");
   todos.length = 0;
   await u.t.todos("s1");
-  expect(u.sent).toEqual(["POST ENG-7/comment", "POST ENG-8/comment", "PUT ENG-7/comment/10001", "PUT ENG-7/comment/10001"]);
+  expect(u.sent).toEqual([
+    "POST ENG-7/comment",
+    "POST ENG-8/comment",
+    "PUT ENG-7/comment/10001",
+    "PUT ENG-7/comment/10001",
+  ]);
   expect(u.notes.get("w1")!["ENG-7"]!.text).toBe("duckdock: agent task list (0/0 done)");
   u.o.branch = "duckdock/eng-9-new";
   await u.t.todos("s1");
@@ -357,7 +493,10 @@ test("a factory chat reads tickets but never writes: no one approves its calls",
   const { t, asked } = unit({ factory: true });
   t.offer({ on: true }, "a");
   const token = t.spec("s1", true)!.env.DUCKDOCK_MCP_TOKEN!;
-  for (const op of ["comment", "move", "create"] as const) await expect(t.call({ token, op, args: { text: "x", state: "done", items: [] } })).rejects.toThrow(`ticket ${op} is off in a factory chat`);
+  for (const op of ["comment", "move", "create"] as const)
+    await expect(t.call({ token, op, args: { text: "x", state: "done", items: [] } })).rejects.toThrow(
+      `ticket ${op} is off in a factory chat`,
+    );
   void t.call({ token, op: "get" }).catch(() => {});
   expect(asked.map((a) => a.p.op)).toEqual(["get"]);
   t.closed("a");
@@ -377,8 +516,17 @@ test("edit: the ticket read for its question goes with the edit once, as was; an
     t.answer({ id: asked.at(-1)!.p.id, result: {} }, "a");
     return r.then(() => asked.at(-1)!.p.args);
   };
-  expect(await edit({ key: "eng-7", body: "new", was: { title: "x", body: "x" } })).toEqual({ key: "eng-7", origin: "git@github.com:acme/web.git", body: "new", was: { title: "Fix", body: "old" } });
-  expect(await edit({ title: "T", was: { title: "x", body: "x" } })).toEqual({ key: "ENG-7", origin: "git@github.com:acme/web.git", title: "T" }); // used up
+  expect(await edit({ key: "eng-7", body: "new", was: { title: "x", body: "x" } })).toEqual({
+    key: "eng-7",
+    origin: "git@github.com:acme/web.git",
+    body: "new",
+    was: { title: "Fix", body: "old" },
+  });
+  expect(await edit({ title: "T", was: { title: "x", body: "x" } })).toEqual({
+    key: "ENG-7",
+    origin: "git@github.com:acme/web.git",
+    title: "T",
+  }); // used up
   const failed = t.before("s1", { key: "ENG-9" }, "q2");
   t.answer({ id: asked.at(-1)!.p.id, error: "linear: no issue ENG-9" }, "a");
   expect(await failed).toBeNull();
@@ -389,8 +537,27 @@ function linearRig() {
   const r = { body: "old", writes: 0 };
   const fetch = async (_u: string, init?: RequestInit) => {
     const b = JSON.parse(String(init?.body));
-    if (b.query.includes("issueUpdate")) return (r.writes++, (r.body = b.variables.input.description), Response.json({ data: { issueUpdate: { success: true } } }));
-    if (b.query.includes("description")) return Response.json({ data: { issue: { identifier: "ENG-7", title: "Fix", url: "u", updatedAt: "", state: { name: "Todo", type: "unstarted" }, description: r.body, comments: { nodes: [] }, labels: { nodes: [] } } } });
+    if (b.query.includes("issueUpdate"))
+      return (
+        r.writes++,
+        (r.body = b.variables.input.description),
+        Response.json({ data: { issueUpdate: { success: true } } })
+      );
+    if (b.query.includes("description"))
+      return Response.json({
+        data: {
+          issue: {
+            identifier: "ENG-7",
+            title: "Fix",
+            url: "u",
+            updatedAt: "",
+            state: { name: "Todo", type: "unstarted" },
+            description: r.body,
+            comments: { nodes: [] },
+            labels: { nodes: [] },
+          },
+        },
+      });
     return Response.json({ data: { issue: { id: "uuid-7" } } });
   };
   const { t } = unit({ synced: { linear: { apiKey: "k" } }, fetch });
@@ -404,7 +571,9 @@ test("edit: allowed after the tracker changed, it refuses and writes nothing; a 
   expect(await t.before("s1", { body: "same" }, "B")).toBe("busy"); // A's call must be the one that comes
   t.decided("s1", "B", true); // never asked: nothing
   t.decided("s1", "A", true);
-  await expect(t.call({ token, op: "edit", args: { body: "same" } })).rejects.toThrow("ENG-7 changed in the tracker since");
+  await expect(t.call({ token, op: "edit", args: { body: "same" } })).rejects.toThrow(
+    "ENG-7 changed in the tracker since",
+  );
   expect([r.writes, r.body]).toEqual([0, "external change"]);
   expect(await t.before("s1", { body: "same" }, "C")).toMatchObject({ body: "external change" }); // A's call done: asked anew
   t.decided("s1", "C", true);
@@ -422,9 +591,13 @@ test("edit: a denied question, or a turn's end, closes it; another ticket is its
   t.settled("s1"); // its call never came
   r.body = "later";
   expect(await t.before("s1", { body: "y" }, "D")).toMatchObject({ body: "later" });
-  await expect(t.call({ token, op: "edit", args: { body: "y" } })).rejects.toThrow("another ticket_edit of ENG-7 is open"); // D not answered yet
+  await expect(t.call({ token, op: "edit", args: { body: "y" } })).rejects.toThrow(
+    "another ticket_edit of ENG-7 is open",
+  ); // D not answered yet
   t.decided("s1", "D", true);
-  await expect(t.call({ token, op: "edit", args: { body: "x" } })).rejects.toThrow("another ticket_edit of ENG-7 is open"); // not D's edit
+  await expect(t.call({ token, op: "edit", args: { body: "x" } })).rejects.toThrow(
+    "another ticket_edit of ENG-7 is open",
+  ); // not D's edit
   await t.call({ token, op: "edit", args: { body: "y" } });
   expect([r.writes, r.body]).toEqual([1, "y"]);
   await t.call({ token, op: "edit", args: { body: "z" } }); // none open: unasked, unchecked

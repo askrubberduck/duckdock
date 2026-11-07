@@ -104,9 +104,11 @@ export const ru: Record<keyof typeof en, string> = {
   "confirm.removeHost": "Удалить хост {name}?",
   "confirm.removeProject": "Удалить проект {name}?",
   "confirm.removeSecret": "Удалить секрет {name}? Ссылки на него останутся без значения.",
-  "confirm.removeProjectWs": "Удалить проект {name} и его {n} воркспейс с чатами (worktree и ветки duckdock будут удалены)?|Удалить проект {name} и его {n} воркспейса с чатами (worktree и ветки duckdock будут удалены)?|Удалить проект {name} и его {n} воркспейсов с чатами (worktree и ветки duckdock будут удалены)?",
+  "confirm.removeProjectWs":
+    "Удалить проект {name} и его {n} воркспейс с чатами (worktree и ветки duckdock будут удалены)?|Удалить проект {name} и его {n} воркспейса с чатами (worktree и ветки duckdock будут удалены)?|Удалить проект {name} и его {n} воркспейсов с чатами (worktree и ветки duckdock будут удалены)?",
   "confirm.removeWs": "Удалить воркспейс {name}?",
-  "confirm.removeWsChats": "Удалить воркспейс {name} и его {n} чат?|Удалить воркспейс {name} и его {n} чата?|Удалить воркспейс {name} и его {n} чатов?",
+  "confirm.removeWsChats":
+    "Удалить воркспейс {name} и его {n} чат?|Удалить воркспейс {name} и его {n} чата?|Удалить воркспейс {name} и его {n} чатов?",
   "confirm.removeWsTree": " Worktree {dir} будет удалён.",
 
   "side.search": "поиск или команда",
@@ -156,11 +158,15 @@ export const ru: Record<keyof typeof en, string> = {
   "side.failedOn": "сбой на {host}|сбоя на {host}|сбоев на {host}",
   "side.failedOnTip": "Переключиться на {host} и открыть чат со сбоем",
   "side.quietAt": "затих в {at}",
-  "side.otherWaiting": "{n} чат ждёт вас на других хостах|{n} чата ждут вас на других хостах|{n} чатов ждут вас на других хостах",
-  "confirm.restartNewerHostd": "hostd на {name} собран новее этого клиента. Заменить его более старой сборкой этого клиента? Идущие ходы и скрипты остановятся; более новый клиент при подключении снова его заменит.",
+  "side.otherWaiting":
+    "{n} чат ждёт вас на других хостах|{n} чата ждут вас на других хостах|{n} чатов ждут вас на других хостах",
+  "confirm.restartNewerHostd":
+    "hostd на {name} собран новее этого клиента. Заменить его более старой сборкой этого клиента? Идущие ходы и скрипты остановятся; более новый клиент при подключении снова его заменит.",
   "confirm.restartBtn": "Перезапустить hostd",
-  "confirm.forceHostd": "Перезапустить hostd на {name} с этой сборкой ({v})? На удалённый хост она сначала загрузится. Идущие ходы и скрипты остановятся; чаты продолжатся после перезапуска.",
-  "confirm.restartHostd": "Перезапустить hostd на {name}? Идущие ходы и скрипты остановятся; чаты продолжатся после перезапуска.",
+  "confirm.forceHostd":
+    "Перезапустить hostd на {name} с этой сборкой ({v})? На удалённый хост она сначала загрузится. Идущие ходы и скрипты остановятся; чаты продолжатся после перезапуска.",
+  "confirm.restartHostd":
+    "Перезапустить hostd на {name}? Идущие ходы и скрипты остановятся; чаты продолжатся после перезапуска.",
 
   "bar.side": "Показать / скрыть правую колонку",
   "bar.left": "Показать / скрыть боковую панель",
@@ -192,8 +198,10 @@ export const ru: Record<keyof typeof en, string> = {
   "work.verbs": "Гребёт\nПлещется\nЧистит перья\nКовыляет\nНыряет\nКрякает",
   "work.duck": "утка {verb}",
   "work.tip": "Совет",
-  "work.tipsTui": "↑ на первой строке поля ввода возвращает прошлые сообщения\n/expand показывает результаты целиком и шаги субагентов\n/usage показывает контекст и лимиты плана\nesc прерывает текущий ход\n/native продолжает этот чат в собственном терминале агента\n/ в поле ввода показывает команды\n^k находит чат, воркспейс или действие; tab — к спискам",
-  "work.tipsApp": "↑ в поле ввода возвращает прошлые сообщения\nНажмите на строку Agent, чтобы увидеть её шаги\ny, n и a отвечают на запрос подтверждения\nAlt+↑ и Alt+↓ переключают чаты\n/ в поле ввода показывает команды агента\nНажмите на число файлов хода, чтобы открыть изменения",
+  "work.tipsTui":
+    "↑ на первой строке поля ввода возвращает прошлые сообщения\n/expand показывает результаты целиком и шаги субагентов\n/usage показывает контекст и лимиты плана\nesc прерывает текущий ход\n/native продолжает этот чат в собственном терминале агента\n/ в поле ввода показывает команды\n^k находит чат, воркспейс или действие; tab — к спискам",
+  "work.tipsApp":
+    "↑ в поле ввода возвращает прошлые сообщения\nНажмите на строку Agent, чтобы увидеть её шаги\ny, n и a отвечают на запрос подтверждения\nAlt+↑ и Alt+↓ переключают чаты\n/ в поле ввода показывает команды агента\nНажмите на число файлов хода, чтобы открыть изменения",
   "chat.released": "в native-терминале",
   "chat.jump": "↓ К последнему",
   "chat.send": "Отправить",
@@ -213,7 +221,8 @@ export const ru: Record<keyof typeof en, string> = {
   "chat.sendHostDown": "{host} отключён; отправка подождёт подключения",
   "chat.hostDown": "{host} отключён — отправка и ответы на запросы подождут его возвращения",
   "chat.slashCompact": "Пересказать разговор, чтобы освободить контекст",
-  "chat.slashUnavailable": "Команды агента недоступны: {error}. Если hostd устарел, перезапустите его (ссылка «перезапустить» в приложении или R в списке воркспейсов TUI).",
+  "chat.slashUnavailable":
+    "Команды агента недоступны: {error}. Если hostd устарел, перезапустите его (ссылка «перезапустить» в приложении или R в списке воркспейсов TUI).",
   "chat.compacted": "Контекст сжат",
   "chat.cleared": "Контекст очищен",
   "chat.earlier": "{n} событие раньше — показать|{n} события раньше — показать|{n} событий раньше — показать",
@@ -234,7 +243,8 @@ export const ru: Record<keyof typeof en, string> = {
   "ap.grantRoot": "Также разрешает запись в {dir} до конца этого чата",
   "ap.network": "Доступ в сеть: {url}",
   "ap.noDiff": "дифф не показан, но разрешение касается и его",
-  "ap.hidden": "ещё {n} символ запроса не показан, но разрешение касается и его|ещё {n} символа запроса не показаны, но разрешение касается и их|ещё {n} символов запроса не показаны, но разрешение касается и их",
+  "ap.hidden":
+    "ещё {n} символ запроса не показан, но разрешение касается и его|ещё {n} символа запроса не показаны, но разрешение касается и их|ещё {n} символов запроса не показаны, но разрешение касается и их",
   "ap.waiting": "ещё {n} чат ждёт →|ещё {n} чата ждут →|ещё {n} чатов ждут →",
   "ap.keysHint": "клавиши y / n / a — вне поля ввода, Esc выходит из него",
   "ap.tool": "Разрешить {tool}?",
@@ -267,7 +277,8 @@ export const ru: Record<keyof typeof en, string> = {
   "install.missing": "{tool} на {host}: установка завершилась, но hostd пока не находит {tool}",
   "install.lost": "установка {tool} на {host}: соединение потеряно",
   "install.update": "Обновить до {version}",
-  "install.updateTip": "Обновить {tool} на {host} до {version} во вкладке терминала, тем же способом, каким он установлен",
+  "install.updateTip":
+    "Обновить {tool} на {host} до {version} во вкладке терминала, тем же способом, каким он установлен",
   "update.ok": "{tool} обновлён на {host}",
   "update.fail": "{tool} на {host}: обновление не удалось (код {code}); причина во вкладке",
   "update.missing": "{tool} на {host}: обновление завершилось, но hostd больше не находит {tool}",
@@ -280,13 +291,16 @@ export const ru: Record<keyof typeof en, string> = {
   "open.system": "Мой браузер",
   "open.copy": "Скопировать ссылку",
   "open.hostNote": "Через {host}: отдельный браузер, чей трафик идёт через {host}; туннель закроется вместе с ним.",
-  "open.loginNote": "Через {host}: отдельный браузер, чей трафик идёт через {host}, где его ждёт вход; он закроется, когда вход завершится.",
+  "open.loginNote":
+    "Через {host}: отдельный браузер, чей трафик идёт через {host}, где его ждёт вход; он закроется, когда вход завершится.",
   "open.profileBusy": "Профиль браузера {dir} занят другой программой (pid {pid}); закройте её и попробуйте снова",
   "open.noBrowser": "Здесь нет Chrome, Chromium, Edge или Brave, чтобы открыть ссылку через {host}",
   "open.tunnelFailed": "Не удалось открыть туннель к {host}: {error}",
   "login.ending": "duckdock завершается: новый вход не начат",
-  "login.browserFailed": "Не удалось запустить {browser}: {error}. Вход должен идти через {host}: откройте этот адрес в браузере с SOCKS-прокси socks5://127.0.0.1:{port} (работает, пока идёт вход), а не в обычном браузере: {url}",
-  "login.noBrowser": "Chrome, Chromium, Edge или Brave здесь не найдены. Вход должен идти через {host}: откройте этот адрес в браузере с SOCKS-прокси socks5://127.0.0.1:{port} (работает, пока идёт вход), а не в обычном браузере: {url}",
+  "login.browserFailed":
+    "Не удалось запустить {browser}: {error}. Вход должен идти через {host}: откройте этот адрес в браузере с SOCKS-прокси socks5://127.0.0.1:{port} (работает, пока идёт вход), а не в обычном браузере: {url}",
+  "login.noBrowser":
+    "Chrome, Chromium, Edge или Brave здесь не найдены. Вход должен идти через {host}: откройте этот адрес в браузере с SOCKS-прокси socks5://127.0.0.1:{port} (работает, пока идёт вход), а не в обычном браузере: {url}",
 
   "modal.addProject": "Добавить проект",
   "modal.newWs": "Новый воркспейс в {name}",
@@ -311,10 +325,12 @@ export const ru: Record<keyof typeof en, string> = {
   "host.added": "добавлен",
   "host.via": "через {host}",
   "host.noConfig": "На этой машине нет ~/.ssh/config",
-  "host.noConfigNote": "Здесь duckdock показывает алиасы из него. Без него настройте хост в «Новый хост»: он запишется в ~/.config/duckdock/ssh_config.",
+  "host.noConfigNote":
+    "Здесь duckdock показывает алиасы из него. Без него настройте хост в «Новый хост»: он запишется в ~/.config/duckdock/ssh_config.",
   "host.noMatch": "Нет алиасов по «{q}»",
   "host.noMatchNote": "Алиасы берутся из ~/.ssh/config. Хост, которого там нет, добавьте в «Новый хост».",
-  "host.footNote": "Блоки с шаблонами вроде Host * действуют на все хосты и не показаны. duckdock читает этот файл и никогда его не меняет.",
+  "host.footNote":
+    "Блоки с шаблонами вроде Host * действуют на все хосты и не показаны. duckdock читает этот файл и никогда его не меняет.",
   "host.expert": "Эксперт",
   "host.check": "Проверить",
   "host.checking": "Проверка…",
@@ -378,9 +394,11 @@ export const ru: Record<keyof typeof en, string> = {
   "host.check.skipped": "пропущено",
   "host.check.idle": "Разбирает конфигурацию, подключается, определяет платформу и ищет duckdock на хосте.",
   "host.hint.auth": "Ни один предложенный ключ не принят хостом. Добавьте ключ в ssh-agent или выберите другой:",
-  "host.hint.hostkey": "Ключ хоста неизвестен или изменился. Подключитесь один раз в терминале, чтобы проверить и принять его:",
+  "host.hint.hostkey":
+    "Ключ хоста неизвестен или изменился. Подключитесь один раз в терминале, чтобы проверить и принять его:",
   "host.hint.resolve": "ssh не находит этот хост. Проверьте имя хоста или IP.",
-  "host.hint.down": "Хост не отвечает. Убедитесь, что он включён и сеть или промежуточный хост пропускают вас, и проверьте снова.",
+  "host.hint.down":
+    "Хост не отвечает. Убедитесь, что он включён и сеть или промежуточный хост пропускают вас, и проверьте снова.",
   "host.hint.platform": "duckdock работает на Linux x86_64, Linux aarch64 и macOS arm64.",
   "host.ro": "Задан в ~/.ssh/config. duckdock читает этот файл и никогда его не меняет.",
   "host.adopt": "Скопировать в duckdock для правки",
@@ -411,17 +429,22 @@ export const ru: Record<keyof typeof en, string> = {
   "settings.agents.binaryPlaceholder": "поиск в PATH",
   "settings.agents.defaultPermission": "права по умолчанию",
 
-  "settings.env.intro": "Окружение для агентов, скриптов и терминалов на {host}. Значения могут ссылаться на {ref}; такие доходят только до агентов и скриптов.",
+  "settings.env.intro":
+    "Окружение для агентов, скриптов и терминалов на {host}. Значения могут ссылаться на {ref}; такие доходят только до агентов и скриптов.",
 
-  "settings.secrets.intro": "Хранятся на {host} в hostd, только запись: значение больше не показывается. Используйте как {ref} в значении переменной окружения.",
+  "settings.secrets.intro":
+    "Хранятся на {host} в hostd, только запись: значение больше не показывается. Используйте как {ref} в значении переменной окружения.",
   "settings.secrets.value": "значение",
   "settings.secrets.save": "Сохранить секрет",
   "settings.secrets.none": "секретов нет",
   "settings.secrets.updated": "обновлён {date}",
 
-  "settings.project.ask": "Применять файл проекта только после подтверждения его точного содержимого; правка требует подтверждения заново. По умолчанию.",
-  "settings.project.trusted": "Применять файл проекта как есть, включая последующие правки. Файл, не прошедший проверку, блокирует новые воркспейсы и чаты.",
-  "settings.project.unsafe": "Полностью игнорировать файл проекта, включая branchPrefix. Его чаты спрашивают перед каждой правкой или командой, каким бы ни было умолчание хоста (bypass, если не задано в Настройки › Агенты).",
+  "settings.project.ask":
+    "Применять файл проекта только после подтверждения его точного содержимого; правка требует подтверждения заново. По умолчанию.",
+  "settings.project.trusted":
+    "Применять файл проекта как есть, включая последующие правки. Файл, не прошедший проверку, блокирует новые воркспейсы и чаты.",
+  "settings.project.unsafe":
+    "Полностью игнорировать файл проекта, включая branchPrefix. Его чаты спрашивают перед каждой правкой или командой, каким бы ни было умолчание хоста (bypass, если не задано в Настройки › Агенты).",
   "settings.project.state.none": "нет файла настроек",
   "settings.project.state.trusted": "подтверждён",
   "settings.project.state.changed": "файл изменён после подтверждения",
@@ -448,7 +471,8 @@ export const ru: Record<keyof typeof en, string> = {
   "settings.project.defaultTip": "Скрипт по умолчанию (кнопка запуска)",
   "settings.project.addScript": "Добавить скрипт",
   "settings.project.files": "файлы",
-  "settings.project.filesHint": "glob-шаблоны игнорируемых git файлов, копируемых в новые worktree, по одному на строку",
+  "settings.project.filesHint":
+    "glob-шаблоны игнорируемых git файлов, копируемых в новые worktree, по одному на строку",
   "settings.project.branchPrefix": "префикс ветки",
   "settings.project.promptPlaceholder": "добавляется к системному промпту агента",
 
@@ -457,15 +481,18 @@ export const ru: Record<keyof typeof en, string> = {
   "settings.app.themeLight": "светлая",
   "settings.app.themeDark": "тёмная",
   "settings.app.openLinks": "Открывать ссылки",
-  "settings.app.openLinksNote": "Ссылки в чатах и страницы входа, здесь и в TUI. Через хост: отдельный браузер, чей трафик идёт через удалённый хост чата или входа; для этой машины — ваш браузер.",
+  "settings.app.openLinksNote":
+    "Ссылки в чатах и страницы входа, здесь и в TUI. Через хост: отдельный браузер, чей трафик идёт через удалённый хост чата или входа; для этой машины — ваш браузер.",
   "settings.app.linksAsk": "Спрашивать",
   "settings.app.linksSystem": "Мой браузер",
   "settings.app.linksHost": "Через хост",
   "settings.app.hostBrowser": "Браузер через хост",
-  "settings.app.hostBrowserNote": "Для входов и ссылок, открытых через удалённый хост. У каждого браузера свои профили.",
+  "settings.app.hostBrowserNote":
+    "Для входов и ссылок, открытых через удалённый хост. У каждого браузера свои профили.",
   "settings.app.noHostBrowser": "Не найден: установите Chrome, Chromium, Edge или Brave.",
   "settings.app.browserProfile": "Профиль браузера",
-  "settings.app.browserProfileNote": "Одноразовый: удаляется, когда браузер закрыт. Для каждого хоста: куки и входы на сайты хранятся отдельно для каждого хоста, браузеры разных хостов могут быть открыты одновременно. Общий: один профиль для всех хостов, открыт через один хост за раз; открытие через другой перезапускает его там, и все его вкладки идут через этот хост.",
+  "settings.app.browserProfileNote":
+    "Одноразовый: удаляется, когда браузер закрыт. Для каждого хоста: куки и входы на сайты хранятся отдельно для каждого хоста, браузеры разных хостов могут быть открыты одновременно. Общий: один профиль для всех хостов, открыт через один хост за раз; открытие через другой перезапускает его там, и все его вкладки идут через этот хост.",
   "settings.app.profileOnce": "Одноразовый",
   "settings.app.profileHost": "Для каждого хоста",
   "settings.app.profileShared": "Общий",
@@ -477,7 +504,8 @@ export const ru: Record<keyof typeof en, string> = {
   "settings.app.scrollback": "буфер прокрутки",
   "settings.app.openWith": "Открывать в",
   "settings.app.customCommand": "своя команда",
-  "settings.app.commandHint": "запускается на этой машине без shell; слова делятся по пробелам; {dir}, {file}, {host} подставляются",
+  "settings.app.commandHint":
+    "запускается на этой машине без shell; слова делятся по пробелам; {dir}, {file}, {host} подставляются",
   "settings.app.notificationsNote": "десктоп-приложение, когда чат не на экране",
   "settings.app.notifyApproval": "Запросы подтверждения",
   "settings.app.notifyTurn": "Ход: готово",
@@ -579,7 +607,8 @@ export const ru: Record<keyof typeof en, string> = {
   "tui.importSession": "импорт чата",
   "tui.filterPlaceholder": "введите для фильтра, enter — оставить, esc — сбросить",
   "tui.messagePlaceholder": "сообщение (enter — отправить)",
-  "tui.planPlaceholder": "план с {agent}: агент читает и планирует, ничего не меняя, пока вы не одобрите (/model — выйти)",
+  "tui.planPlaceholder":
+    "план с {agent}: агент читает и планирует, ничего не меняя, пока вы не одобрите (/model — выйти)",
   "tui.shellPlaceholder": "команда (enter — выполнить)",
   "tui.formPromptKeys": "enter начать · shift-enter новая строка · / команды · tab поле · esc отмена",
   "tui.formPromptKeysNew": "enter начать · shift-enter новая строка · / команды · tab поле · esc открыть без чата",
@@ -790,8 +819,10 @@ export const ru: Record<keyof typeof en, string> = {
   "tui.ap.back": "назад",
   "tui.ap.none": "ничего не ждёт одобрения",
   "tui.alwaysTool": "{tool} в рамках, которые задаёт агент",
-  "tui.quitDrafts": "выйти? В {n} чате неотправленный черновик|выйти? В {n} чатах неотправленные черновики|выйти? В {n} чатах неотправленные черновики",
-  "tui.stateNewer": "state.db от более новой версии duckdock: черновики и отметки о прочтении откладываются, пока эта версия не обновлена",
+  "tui.quitDrafts":
+    "выйти? В {n} чате неотправленный черновик|выйти? В {n} чатах неотправленные черновики|выйти? В {n} чатах неотправленные черновики",
+  "tui.stateNewer":
+    "state.db от более новой версии duckdock: черновики и отметки о прочтении откладываются, пока эта версия не обновлена",
   "tui.noChatToType": "здесь нет чата для ввода",
   "tui.quitAgain": "нажмите ^c ещё раз для выхода",
   "tui.openOmitted": "Открыть последнее непоказанное",
@@ -843,7 +874,8 @@ export const ru: Record<keyof typeof en, string> = {
   "view.browserTip": "Открыть по Settings › Open links",
   "view.loading": "Загрузка",
   "settings.sec.views": "Views",
-  "settings.views.intro": "Кто строит карту и когда. Пишется в локальные настройки проекта. Секции из .duckdock/settings.toml показаны только для чтения.",
+  "settings.views.intro":
+    "Кто строит карту и когда. Пишется в локальные настройки проекта. Секции из .duckdock/settings.toml показаны только для чтения.",
   "settings.views.add": "Добавить",
   "settings.views.fromFile": "из settings.toml",
   "settings.views.gate": "гейт",
@@ -857,7 +889,8 @@ export const ru: Record<keyof typeof en, string> = {
   "settings.views.agent": "Агент",
   "settings.views.model": "Модель",
   "settings.views.keep": "Кэш (keep)",
-  "settings.views.keepHint": "Каталог берётся из main-checkout перед сборкой, чтобы обновить карту, а не строить с нуля. Должен быть в .gitignore.",
+  "settings.views.keepHint":
+    "Каталог берётся из main-checkout перед сборкой, чтобы обновить карту, а не строить с нуля. Должен быть в .gitignore.",
   "settings.views.serve": "Сервер",
   "settings.views.serveHint": "Обязательно $PORT. Порт выдаёт duckdock, открывается через хост.",
   "settings.views.serveBad": "В команде сервера нужен $PORT",
@@ -875,9 +908,11 @@ export const ru: Record<keyof typeof en, string> = {
   "settings.sec.variables": "Переменные",
   "cmd.notices": "Недавние уведомления",
   "notices.empty": "Уведомлений пока нет",
-  "confirm.removeWsBusy": "{name}: агент работает — остановить его и удалить? Незакоммиченные изменения сохранятся в чекпойнт.",
+  "confirm.removeWsBusy":
+    "{name}: агент работает — остановить его и удалить? Незакоммиченные изменения сохранятся в чекпойнт.",
   "confirm.removeWsForce": "Остановить и удалить",
-  "confirm.archiveBusy": "{name}: агент работает — остановить его и архивировать? Незакоммиченные изменения сохранятся в чекпойнт.",
+  "confirm.archiveBusy":
+    "{name}: агент работает — остановить его и архивировать? Незакоммиченные изменения сохранятся в чекпойнт.",
   "confirm.archiveForce": "Остановить и архивировать",
   "toast.copied": "скопировано: {text}",
   "side.newWsTip": "Новый воркспейс",
@@ -890,14 +925,18 @@ export const ru: Record<keyof typeof en, string> = {
   "chat.planOff": "Выйти из режима плана",
   "composer.add": "Добавить",
   "composer.attach": "Добавить изображения",
-  "chat.planPlaceholder": "План с {agent}: агент читает и планирует, ничего не меняя, пока вы не одобрите (Shift+Tab — выйти)",
+  "chat.planPlaceholder":
+    "План с {agent}: агент читает и планирует, ничего не меняя, пока вы не одобрите (Shift+Tab — выйти)",
   "chat.planTip": "Режим плана: агент читает и планирует, ничего не меняя, пока вы не одобрите план",
-  "chat.bypassTip": "bypass: агент правит файлы и запускает команды, не спрашивая. Сменить можно здесь, а умолчание — в Настройки › Агенты",
-  "chat.bypassFirst": "Этот чат работает в режиме bypass: агент правит файлы и запускает команды, не спрашивая. Выберите ask в чипе прав ниже или смените умолчание в Настройки › Агенты.",
+  "chat.bypassTip":
+    "bypass: агент правит файлы и запускает команды, не спрашивая. Сменить можно здесь, а умолчание — в Настройки › Агенты",
+  "chat.bypassFirst":
+    "Этот чат работает в режиме bypass: агент правит файлы и запускает команды, не спрашивая. Выберите ask в чипе прав ниже или смените умолчание в Настройки › Агенты.",
   "chat.composeHint": "Shift+Enter — новая строка",
   "chat.composeHintBack": "Shift+Enter — новая строка · Esc — назад к чату",
   "modal.notGit": "не git-репозиторий",
-  "confirm.trusted": "Доверять файлу проекта {name} как есть, включая будущие правки? Его скрипты и env будут применяться без проверки.",
+  "confirm.trusted":
+    "Доверять файлу проекта {name} как есть, включая будущие правки? Его скрипты и env будут применяться без проверки.",
   "empty.noProjects": "Проектов пока нет.",
   "empty.addLocal": "Добавить проект на local",
   "empty.noWs": "Воркспейсов пока нет. Воркспейс — это worktree на своей ветке (для обычной папки — сама папка).",
@@ -980,7 +1019,8 @@ export const ru: Record<keyof typeof en, string> = {
   "pick.add": "Добавить {path}",
   "pick.gitNote": "git-репозиторий: каждый воркспейс — свой worktree",
   "pick.folderNote": "папка: один воркспейс в самой папке",
-  "pick.keys": "Tab — открыть папку · ⌫ — вверх · Enter — добавить git-репозиторий или открыть папку · ⌘Enter — добавить этот путь",
+  "pick.keys":
+    "Tab — открыть папку · ⌫ — вверх · Enter — добавить git-репозиторий или открыть папку · ⌘Enter — добавить этот путь",
   "settings.title": "Настройки",
   "settings.sec.trust": "Доверие",
   "settings.search": "Поиск по настройкам (⌘F)",
@@ -1029,7 +1069,8 @@ export const ru: Record<keyof typeof en, string> = {
   "settings.env.title": "Окружение",
   "settings.env.agentsNote": "Окружение только для одного агента: Агенты › этот агент › Дополнительно.",
   "settings.git.title": "Ветки",
-  "settings.git.hint": "Ветки новых worktree называются <префикс><воркспейс>; файл проекта или локальная настройка могут задать свой.",
+  "settings.git.hint":
+    "Ветки новых worktree называются <префикс><воркспейс>; файл проекта или локальная настройка могут задать свой.",
   "settings.git.signingOn": "Подпись: вкл · {how} · из git config хоста",
   "settings.git.signingOff": "Подпись: выкл",
   "settings.git.signingKey": "ключ {format}",
@@ -1048,7 +1089,8 @@ export const ru: Record<keyof typeof en, string> = {
   "agents.signin": "Вход",
   "agents.cli": "Вход через CLI",
   "agents.api": "API-ключ",
-  "agents.apiCodex": "API-ключ: для codex пока не поддерживается. codex app-server не читает ключи из окружения, а вход по ключу заменил бы вход через ChatGPT на этом хосте.",
+  "agents.apiCodex":
+    "API-ключ: для codex пока не поддерживается. codex app-server не читает ключи из окружения, а вход по ключу заменил бы вход через ChatGPT на этом хосте.",
   "agents.status.ok": "Вход выполнен",
   "agents.status.missing": "Вход не выполнен",
   "agents.status.unknown": "Состояние входа неизвестно",
@@ -1069,10 +1111,12 @@ export const ru: Record<keyof typeof en, string> = {
   "agents.info.email": "Почта",
   "agents.info.credentials": "Учётные данные",
   "agents.info.account": "Аккаунт",
-  "agents.ghNote": "Вход gh на этом хосте. Ответьте Y на «Authenticate Git», чтобы git по HTTPS тоже им пользовался (позже: gh auth setup-git).",
+  "agents.ghNote":
+    "Вход gh на этом хосте. Ответьте Y на «Authenticate Git», чтобы git по HTTPS тоже им пользовался (позже: gh auth setup-git).",
   "agents.typesafe.model": "модель",
   "agents.typesafe.url": "базовый URL",
-  "agents.typesafe.note": "Watch и decide фабрики могут использовать TypeSafe (System One, typesafe.ai); выбирается для проекта на экране «Фабрика».",
+  "agents.typesafe.note":
+    "Watch и decide фабрики могут использовать TypeSafe (System One, typesafe.ai); выбирается для проекта на экране «Фабрика».",
   "agents.info.envKeys": "Ключи из окружения",
   "agents.defaults": "По умолчанию",
   "agents.executable": "исполняемый файл",
@@ -1090,7 +1134,8 @@ export const ru: Record<keyof typeof en, string> = {
   "agents.installed": "Установлены ({n})",
   "agents.available": "Доступны ({n})",
   "agents.advTitle": "Дополнительно: прокси и пути",
-  "agents.advNote": "Ключи остаются на этом хосте: приложение может задать, заменить или удалить их, но не читает обратно.",
+  "agents.advNote":
+    "Ключи остаются на этом хосте: приложение может задать, заменить или удалить их, но не читает обратно.",
   "agents.home": "домашний каталог ({v})",
   "agents.homePlaceholder": "/абсолютный/путь (пусто: по умолчанию)",
   "agents.baseUrl": "базовый URL прокси ({v})",
@@ -1135,7 +1180,8 @@ export const ru: Record<keyof typeof en, string> = {
   "loadout.default": "основная",
   "loadout.drop": "Перетащите модель сюда",
   "loadout.empty": "Пусто",
-  "loadout.keys": "Перетащите модели в слоты или нажмите Enter на модели. На слоте: Enter — меню, ⌥← ⌥→ — сдвинуть, ⌫ — убрать. {slot}1…8 выбирает слот в чате.",
+  "loadout.keys":
+    "Перетащите модели в слоты или нажмите Enter на модели. На слоте: Enter — меню, ⌥← ⌥→ — сдвинуть, ⌫ — убрать. {slot}1…8 выбирает слот в чате.",
   "loadout.models": "Модели",
   "loadout.setup": "Настроить {agent}",
   "loadout.moveLeft": "Сдвинуть влево",
@@ -1210,10 +1256,12 @@ export const ru: Record<keyof typeof en, string> = {
   "fork.tab": "Ответвить в новую вкладку",
   "fork.workspace": "Ответвить в новый воркспейс",
   "fork.reset": "Сбросить чат до этого места",
-  "fork.resetConfirm": "Сбросить чат до этого сообщения? Всё после него свернётся, а агент начнёт заново с перепиской до этого места. Файлы не откатываются.",
+  "fork.resetConfirm":
+    "Сбросить чат до этого сообщения? Всё после него свернётся, а агент начнёт заново с перепиской до этого места. Файлы не откатываются.",
   "fork.resetBtn": "Сбросить чат",
   "fork.line": "Чат сброшен до этого места; файлы не откатывались",
-  "fork.rewound": "{n} отменённое событие — показать|{n} отменённых события — показать|{n} отменённых событий — показать",
+  "fork.rewound":
+    "{n} отменённое событие — показать|{n} отменённых события — показать|{n} отменённых событий — показать",
   "models.searchAll": "Поиск моделей…",
   "models.cycleEffort": "Сменить усилие",
   "cmd.cycleEffort": "Переключить усилие модели",
@@ -1258,14 +1306,16 @@ export const ru: Record<keyof typeof en, string> = {
   "pr.noChecks": "Проверок нет.",
   "pr.openCheck": "Открыть страницу проверки",
   "pr.sendToAgent": "Отправить агенту",
-  "pr.fixCheck": "Проверка \"{name}\" падает в PR #{n}. Хвост её лога ошибок (gh run view --log-failed) приложен ниже; устрани причину.",
-  "pr.fixCheckNoLog": "Проверка \"{name}\" падает в PR #{n}; устрани причину.",
+  "pr.fixCheck":
+    'Проверка "{name}" падает в PR #{n}. Хвост её лога ошибок (gh run view --log-failed) приложен ниже; устрани причину.',
+  "pr.fixCheckNoLog": 'Проверка "{name}" падает в PR #{n}; устрани причину.',
   "pr.fixSent": "Отправлено агенту с хвостом лога ошибок",
   "pr.fixSentNoLog": "Отправлено агенту (без лога: {why})",
   "pr.skipped": "пропущена",
   "pr.stackPos": "Место в стеке PR",
   "diff.vs": "с ",
-  "diff.baseTip": "Показать: изменения слитого PR; сравнить с: веткой этого PR (что не отправлено), PR ниже в стеке, основной веткой; или незакоммиченное, один коммит или один ход чата",
+  "diff.baseTip":
+    "Показать: изменения слитого PR; сравнить с: веткой этого PR (что не отправлено), PR ниже в стеке, основной веткой; или незакоммиченное, один коммит или один ход чата",
   "diff.hintOwn": "ещё не отправлено",
   "diff.hintPr": "этот PR",
   "diff.hintMerged": "слитый PR",
@@ -1274,7 +1324,8 @@ export const ru: Record<keyof typeof en, string> = {
   "diff.revert": "Откатить",
   "diff.tree": "Группировать по папкам",
   "diff.revertTip": "Откатить файл к базе",
-  "diff.revertConfirm": "Откатить {path} к состоянию в базе? Изменения здесь пропадут (они сохранятся в контрольной точке).",
+  "diff.revertConfirm":
+    "Откатить {path} к состоянию в базе? Изменения здесь пропадут (они сохранятся в контрольной точке).",
   "diff.allChanges": "Все изменения",
   "diff.view": "Показать",
   "diff.openIn": "Открыть в",
@@ -1295,7 +1346,8 @@ export const ru: Record<keyof typeof en, string> = {
   "pr.inWs": "в {name}",
   "pr.mergedRow": "PR #{n} уже влит",
   "pr.merged": "Этот PR влит. Архивация удалит worktree, а ветку и чаты оставит.",
-  "pr.dirty": "В {name} есть незакоммиченные изменения. Они сохранятся в чекпойнт, а дерево переключится на #{n} ({branch}).",
+  "pr.dirty":
+    "В {name} есть незакоммиченные изменения. Они сохранятся в чекпойнт, а дерево переключится на #{n} ({branch}).",
   "pr.switchForce": "Сохранить и переключить",
   "pr.switched": "{name} теперь на {branch}",
   "pr.switchLine": "Воркспейс переключён с {from} на {to}",
@@ -1330,16 +1382,20 @@ export const ru: Record<keyof typeof en, string> = {
   "pal.prOpen": "открыть {name}",
   "pal.prCreate": "новый воркспейс",
   "settings.project.autoArchive": "Архивировать воркспейс, когда его PR влит",
-  "settings.project.autoArchiveHint": "Только простаивающий worktree без незакоммиченных изменений; ветка не удаляется.",
+  "settings.project.autoArchiveHint":
+    "Только простаивающий worktree без незакоммиченных изменений; ветка не удаляется.",
   "settings.sec.factory": "Фабрика",
   "settings.project.factory.on": "Запускать задачи на линии фабрики",
-  "settings.project.factory.offHint": "Выключена. Линия фабрики запускает каждую поставленную задачу в своём чате в worktree и открывает draft PR, когда работа закоммичена.",
+  "settings.project.factory.offHint":
+    "Выключена. Линия фабрики запускает каждую поставленную задачу в своём чате в worktree и открывает draft PR, когда работа закоммичена.",
   "settings.project.factory.fromFile": "включена в .duckdock/settings.toml",
   "settings.project.factory.line": "Линия",
   "settings.project.factory.wip": "Задач одновременно",
-  "settings.project.factory.wipHint": "В работе, заявленные или ждущие вас. Draft PR освобождает место, ждущая вас задача его держит.",
+  "settings.project.factory.wipHint":
+    "В работе, заявленные или ждущие вас. Draft PR освобождает место, ждущая вас задача его держит.",
   "settings.project.factory.tracker": "Задача в трекере следует за линией",
-  "settings.project.factory.trackerHint": "В работе — когда стартует её чат, готово — когда её PR влит, в трекере этого репозитория (Настройки › Трекеры). Ошибка трекера — заметка в журнале, задача идёт дальше.",
+  "settings.project.factory.trackerHint":
+    "В работе — когда стартует её чат, готово — когда её PR влит, в трекере этого репозитория (Настройки › Трекеры). Ошибка трекера — заметка в журнале, задача идёт дальше.",
   "settings.project.factory.limits": "Лимиты",
   "settings.project.factory.maxTurns": "Ходов на задачу",
   "settings.project.factory.maxTurnsHint": "Больше ходов — задача ждёт вас.",
@@ -1348,18 +1404,22 @@ export const ru: Record<keyof typeof en, string> = {
   "settings.project.factory.stallTurns": "Ходов без изменений в файлах",
   "settings.project.factory.stallTurnsHint": "Столько подряд — задача ждёт вас.",
   "settings.project.factory.retries": "Повторы",
-  "settings.project.factory.retriesHint": "Сколько раз дефект (нет коммитов, незакоммиченная работа) возвращается в чат; дальше задача ждёт вас.",
+  "settings.project.factory.retriesHint":
+    "Сколько раз дефект (нет коммитов, незакоммиченная работа) возвращается в чат; дальше задача ждёт вас.",
   "settings.project.factory.heldDays": "Окно удержания, дней",
-  "settings.project.factory.heldDaysHint": "Смёрженная задача засчитывается, если за столько дней на базовой ветке не появилось её отката.",
+  "settings.project.factory.heldDaysHint":
+    "Смёрженная задача засчитывается, если за столько дней на базовой ветке не появилось её отката.",
   "settings.project.factory.builder": "Исполнитель",
   "settings.project.factory.agent": "Агент",
   "settings.project.factory.model": "Модель",
   "settings.project.factory.modelHint": "Пусто — модель агента по умолчанию.",
   "settings.project.planHost": "Как на хосте",
   "settings.plan": "Новые чаты начинаются в режиме плана",
-  "settings.planHint": "Claude и Codex читают и планируют, ничего не меняя, пока план не одобрен. Проект может это переопределить.",
+  "settings.planHint":
+    "Claude и Codex читают и планируют, ничего не меняя, пока план не одобрен. Проект может это переопределить.",
   "settings.style": "Стиль письма",
-  "settings.styleHint": "Правило письма, которое duckdock ставит перед инструкциями каждого агента. Проект может его переопределить.",
+  "settings.styleHint":
+    "Правило письма, которое duckdock ставит перед инструкциями каждого агента. Проект может его переопределить.",
   "settings.style.askrubberduck": "askrubberduck",
   "settings.style.askrubberduckHint": "Короткие простые предложения в духе Simplified Technical English",
   "settings.style.none": "Нет",
@@ -1381,7 +1441,8 @@ export const ru: Record<keyof typeof en, string> = {
   "tui.prField": "pr #",
   "tui.prNumber": "в pr # нужен номер PR",
   "move.line": "Воркспейс перенесён сюда с {host}",
-  "stop.line": "Агент остановлен ({why}): завершена {n} фоновая задача|Агент остановлен ({why}): завершены {n} фоновые задачи|Агент остановлен ({why}): завершено {n} фоновых задач",
+  "stop.line":
+    "Агент остановлен ({why}): завершена {n} фоновая задача|Агент остановлен ({why}): завершены {n} фоновые задачи|Агент остановлен ({why}): завершено {n} фоновых задач",
   "stop.idle": "простой",
   "stop.exited": "агент завершился",
   "stop.trust": "доверие проекта изменилось",
@@ -1406,7 +1467,8 @@ export const ru: Record<keyof typeof en, string> = {
   "move.browseHide": "Скрыть папки",
   "move.chats": "Перенести чаты: история едет с ними, агенты начинают заново с транскриптом",
   "move.secrets": "На {host} нет секретов: {names}. Добавьте их там, иначе то, что их использует, упадёт.",
-  "move.note": "Коммиты, незакоммиченные и неотслеживаемые файлы переносятся; игнорируемые (.env) нет, а setup запускается там. Оригинал архивируется, когда копия готова.",
+  "move.note":
+    "Коммиты, незакоммиченные и неотслеживаемые файлы переносятся; игнорируемые (.env) нет, а setup запускается там. Оригинал архивируется, когда копия готова.",
   "move.go": "Перенести",
   "move.diverged": "У {branch} на {host} есть коммиты, которых здесь нет.",
   "move.rename": "Импортировать как {branch}-moved-N",
@@ -1500,7 +1562,8 @@ export const ru: Record<keyof typeof en, string> = {
   "ticket.criterion": "Критерий {n}",
   "ticket.addCriterion": "критерий",
   "ticket.remove": "Убрать",
-  "ticket.bodyNote": "Markdown. При сохранении Kind пишется первой строкой, критерии — закрывающим списком ## Acceptance criteria; остальной текст не меняется.",
+  "ticket.bodyNote":
+    "Markdown. При сохранении Kind пишется первой строкой, критерии — закрывающим списком ## Acceptance criteria; остальной текст не меняется.",
   "ticket.status": "Статус",
   "ticket.linkKind": "Связь",
   "ticket.linkKey": "ключ задачи",
@@ -1553,10 +1616,12 @@ export const ru: Record<keyof typeof en, string> = {
   "modal.filterTickets": "Фильтр задач…",
   "modal.noTickets": "Нет открытых задач на вас",
   "modal.noTrackers": "Трекер не настроен: Настройки › Трекеры",
-  "modal.ticketKeys": "↑↓ выбор · enter создать · задача станет черновиком нового чата, без отправки · занятая задача открывает свой воркспейс",
+  "modal.ticketKeys":
+    "↑↓ выбор · enter создать · задача станет черновиком нового чата, без отправки · занятая задача открывает свой воркспейс",
   "tui.k.ticket": "задача",
   "tui.d.ticket": "новый воркспейс из задачи",
-  "modal.breakdown": "Разобрать на задачи: черновик просит варианты и рабочие единицы, они создаются после вашего утверждения",
+  "modal.breakdown":
+    "Разобрать на задачи: черновик просит варианты и рабочие единицы, они создаются после вашего утверждения",
   "tui.ticketKeys": "ввод — фильтр  ↑↓ выбор  enter начать  → читать  tab разобрать на задачи  esc назад",
   "tui.ticketsTitle": "Новый воркспейс из задачи",
   "report.period": "Шаг",
@@ -1591,7 +1656,8 @@ export const ru: Record<keyof typeof en, string> = {
   "report.offline": "Не в сети, не учтены: {hosts}",
   "report.outdated": "Для отчёта нужен более новый hostd: {hosts}",
   "report.scanning": "Ещё читаем транскрипты на {hosts}; цифры дополняются",
-  "report.missing": "У {n} старого чата не осталось транскрипта; его расход не учтён|У {n} старых чатов не осталось транскриптов; их расход не учтён|У {n} старых чатов не осталось транскриптов; их расход не учтён",
+  "report.missing":
+    "У {n} старого чата не осталось транскрипта; его расход не учтён|У {n} старых чатов не осталось транскриптов; их расход не учтён|У {n} старых чатов не осталось транскриптов; их расход не учтён",
   "report.sessions": "Сессии",
   "report.messages": "Сообщения",
   "report.tokens": "Токены",
@@ -1661,18 +1727,21 @@ export const ru: Record<keyof typeof en, string> = {
   "work.menu.archive": "Архивировать {n} воркспейс|Архивировать {n} воркспейса|Архивировать {n} воркспейсов",
   "work.drop.start": "Отпустите, чтобы начать работу",
   "work.drop.merge": "Отпустите, чтобы слить #{n}",
-  "work.drop.archive": "Отпустите, чтобы архивировать {n} воркспейс|Отпустите, чтобы архивировать {n} воркспейса|Отпустите, чтобы архивировать {n} воркспейсов",
+  "work.drop.archive":
+    "Отпустите, чтобы архивировать {n} воркспейс|Отпустите, чтобы архивировать {n} воркспейса|Отпустите, чтобы архивировать {n} воркспейсов",
   "work.fold": "Свернуть «{col}»",
   "work.st.draft": "черновик PR",
   "work.st.noReview": "ревью не запрошено",
   "work.st.failed": "ход упал · {title}",
-  "work.st.idleAhead": "простаивает · {n} коммит, без PR|простаивает · {n} коммита, без PR|простаивает · {n} коммитов, без PR",
+  "work.st.idleAhead":
+    "простаивает · {n} коммит, без PR|простаивает · {n} коммита, без PR|простаивает · {n} коммитов, без PR",
   "work.st.idle": "простаивает, коммитов пока нет",
   "work.pend.merge": "Сливаю #{n}…",
   "work.pend.ready": "Отмечаю #{n} готовым…",
   "work.pend.archive": "Архивирую…",
   "work.noPrHost": "Ни один подключённый хост не видит #{n}",
-  "work.archiveBusyN": "{names}: агенты работают — остановить их и архивировать? Незакоммиченные изменения сохранятся в чекпойнты.",
+  "work.archiveBusyN":
+    "{names}: агенты работают — остановить их и архивировать? Незакоммиченные изменения сохранятся в чекпойнты.",
   "work.openChat": "Открыть чат",
   "work.workspaces": "Воркспейсы и чаты",
   "work.noWorkspaces": "Воркспейса пока нет. «Начать работу» создаст его на ветке тикета.",
@@ -1683,11 +1752,24 @@ export const ru: Record<keyof typeof en, string> = {
   "work.column": "колонка",
   "work.pr": "Pull request",
   "work.noPr": "PR пока нет. Он свяжется по ветке, как только воркспейс его откроет.",
-  "page.st.in": "Вход", "page.st.run": "Прогон {n}", "page.st.check": "Проверка", "page.st.inspect": "Инспектор", "page.st.review": "Ревью",
-  "page.st.pr": "PR · CI", "page.st.merge": "Мёрж", "page.st.release": "Релиз · удержание", "page.st.human": "Ждёт тебя", "page.st.ws": "Воркспейс",
-  "page.need.asking": "Сборщик спрашивает тебя", "page.need.dispute": "Сборщик оспаривает критерий", "page.need.ask": "Чат сборщика задал вопрос",
-  "page.need.delivered": "Документ ждёт твоей приёмки", "page.need.report": "Роль приняла его: посмотри отчёт",
-  "page.need.waiting": "Остановлен: поставь в очередь снова или сними", "page.need.watch": "Сторож отметил его чат", "page.need.busy": "Делаю PR: пушу ветку, открываю черновик…",
+  "page.st.in": "Вход",
+  "page.st.run": "Прогон {n}",
+  "page.st.check": "Проверка",
+  "page.st.inspect": "Инспектор",
+  "page.st.review": "Ревью",
+  "page.st.pr": "PR · CI",
+  "page.st.merge": "Мёрж",
+  "page.st.release": "Релиз · удержание",
+  "page.st.human": "Ждёт тебя",
+  "page.st.ws": "Воркспейс",
+  "page.need.asking": "Сборщик спрашивает тебя",
+  "page.need.dispute": "Сборщик оспаривает критерий",
+  "page.need.ask": "Чат сборщика задал вопрос",
+  "page.need.delivered": "Документ ждёт твоей приёмки",
+  "page.need.report": "Роль приняла его: посмотри отчёт",
+  "page.need.waiting": "Остановлен: поставь в очередь снова или сними",
+  "page.need.watch": "Сторож отметил его чат",
+  "page.need.busy": "Делаю PR: пушу ветку, открываю черновик…",
   "page.needsYou": "нужен ты",
   "page.holds.start": "линия не начнёт, пока {keys} не готов",
   "page.holds.merge": "мёрж ждёт, пока {keys} не готов",
@@ -1715,11 +1797,14 @@ export const ru: Record<keyof typeof en, string> = {
   "labs.note": "Фичи в тестировании: могут меняться или исчезнуть. Включаются на этой машине, для app и TUI.",
   "labs.done": "Готово",
   "labs.factory": "Фабрика",
-  "labs.factory.note": "Конвейер задач: агенты берут тикеты, сдают, человек принимает. Пункт в сайдбаре, на доске Work и в настройках проекта.",
+  "labs.factory.note":
+    "Конвейер задач: агенты берут тикеты, сдают, человек принимает. Пункт в сайдбаре, на доске Work и в настройках проекта.",
   "labs.remote": "Удалённый доступ",
-  "labs.remote.note": "duckdock на телефоне через tailnet: в Настройках › Устройства и /devices в TUI — включить, привязать телефон, отозвать.",
+  "labs.remote.note":
+    "duckdock на телефоне через tailnet: в Настройках › Устройства и /devices в TUI — включить, привязать телефон, отозвать.",
   "labs.views": "Views",
-  "labs.views.note": "Визуальные карты (floorplan и другие) на гейте, на приёмке и в любом воркспейсе: раздел Views в настройках проекта, кнопка с именем view, v в TUI.",
+  "labs.views.note":
+    "Визуальные карты (floorplan и другие) на гейте, на приёмке и в любом воркспейсе: раздел Views в настройках проекта, кнопка с именем view, v в TUI.",
   "factory.title": "Фабрика",
   "factory.view.line": "Линия",
   "factory.view.needs": "Нужны вы",
@@ -1749,7 +1834,8 @@ export const ru: Record<keyof typeof en, string> = {
   "factory.lane.weekNoCap": "{usd} за неделю",
   "factory.lane.answer": "Ответить",
   "factory.haltAll": "Остановить все",
-  "factory.researchHint": "Сначала исследование: исследовательская задача из {key} встаёт на линию, а {key} откладывается, пока вы снова не решите её на гейте.",
+  "factory.researchHint":
+    "Сначала исследование: исследовательская задача из {key} встаёт на линию, а {key} откладывается, пока вы снова не решите её на гейте.",
   "factory.whyHere": "почему здесь",
   "factory.nextPrev": "следующий / предыдущий",
   "factory.needsEmpty": "Ничего не ждёт вас.",
@@ -1861,12 +1947,14 @@ export const ru: Record<keyof typeof en, string> = {
   "factory.watchModel": "Watch",
   "factory.decideModel": "Decide",
   "factory.modelOff": "Выкл",
-  "factory.admissionLost": "недельный прогон снял допуск надзора: {agree}/{n} совпало с вами ({model}); пока допуска нет, каждое решение подтверждаете вы",
+  "factory.admissionLost":
+    "недельный прогон снял допуск надзора: {agree}/{n} совпало с вами ({model}); пока допуска нет, каждое решение подтверждаете вы",
   "factory.lost": "снят недельным прогоном",
   "factory.evalAgain": "Оценить надзор",
   "factory.watchUsd": "надзор: {usd}",
   "factory.lessons": "Уроки",
-  "factory.lessonFrom": "урок предложен из {key}: формулировка модели по доказательствам агентов, недоверенная. Поправьте её до утверждения.",
+  "factory.lessonFrom":
+    "урок предложен из {key}: формулировка модели по доказательствам агентов, недоверенная. Поправьте её до утверждения.",
   "factory.lessonText": "Текст урока",
   "factory.approve": "Утвердить",
   "factory.retire": "Списать",
@@ -1900,7 +1988,8 @@ export const ru: Record<keyof typeof en, string> = {
   "factory.writes.row": "Применить {n}",
   "factory.writes.untrusted": "текст агента · недоверенный",
   "factory.writes.changed": "Тикет изменился в трекере после предложения: применить нельзя.",
-  "factory.writes.after": "Отмеченные строки выполняются по порядку; пакет становится applied со списком сделанного, чат получает одну заметку. Ошибка трекера останавливает остальное: пакет dropped, с тем, что успело выполниться.",
+  "factory.writes.after":
+    "Отмеченные строки выполняются по порядку; пакет становится applied со списком сделанного, чат получает одну заметку. Ошибка трекера останавливает остальное: пакет dropped, с тем, что успело выполниться.",
   "factory.writes.toggle": "отметить строку или снять",
   "factory.writes.pick": "строки по номеру",
   "factory.writes.pickRows": "Строки, которые отметить или снять, по номерам (от 1 до {of}), например 10 12",
@@ -2017,7 +2106,8 @@ export const ru: Record<keyof typeof en, string> = {
   "lane.startDraft": "{key}: {title}\n\nПрочитай тикет {key} инструментом duckdock ticket_get и сделай его.",
   "settings.page.devices": "Устройства",
   "devices.cmd": "Устройства: привязать телефон, отозвать",
-  "devices.intro": "Телефоны, которые открывают duckdock через ваш tailnet. У каждого свой токен; отзыв сразу закрывает его сокеты.",
+  "devices.intro":
+    "Телефоны, которые открывают duckdock через ваш tailnet. У каждого свой токен; отзыв сразу закрывает его сокеты.",
   "devices.add": "Добавить устройство",
   "devices.step": "На телефоне откройте адрес (или отсканируйте код), затем введите код.",
   "devices.address": "Адрес",
@@ -2036,7 +2126,8 @@ export const ru: Record<keyof typeof en, string> = {
   "devices.push": "пуш включён",
   "push.needs": "duckdock: {n} ждёт вас|duckdock: {n} ждут вас|duckdock: {n} ждут вас",
   "settings.app.push": "Пуш на это устройство",
-  "settings.app.pushNote": "Когда появилось новое, что ждёт вас. Пуш говорит только сколько (\"duckdock: 2 ждут вас\"): он идёт через push-сервис браузера (на iPhone — Apple), вне tailnet, поэтому ни задачи, ни вопроса, ни имени хоста. Не чаще раза в минуту.",
+  "settings.app.pushNote":
+    'Когда появилось новое, что ждёт вас. Пуш говорит только сколько ("duckdock: 2 ждут вас"): он идёт через push-сервис браузера (на iPhone — Apple), вне tailnet, поэтому ни задачи, ни вопроса, ни имени хоста. Не чаще раза в минуту.',
   "settings.app.pushInstall": "На iPhone или iPad сначала добавьте duckdock на экран «Домой» и откройте его оттуда.",
   "settings.app.pushDenied": "Уведомления для duckdock запрещены в настройках браузера.",
   "devices.never": "ещё не заходил",
@@ -2046,17 +2137,20 @@ export const ru: Record<keyof typeof en, string> = {
   "devices.access.on": "Включён · телефоны заходят на этот Mac по адресу {origin}",
   "devices.access.onNoAddress": "Включён · адреса в tailnet пока нет: Tailscale запущен?",
   "devices.access.off": "Выключен: ни один телефон не достучится до этого Mac.",
-  "devices.access.note": "Работает от вашего имени (LaunchAgent, на хосте — пользовательский юнит systemd) со своим узлом в tailnet, за его tailscale serve: только внутри tailnet.",
+  "devices.access.note":
+    "Работает от вашего имени (LaunchAgent, на хосте — пользовательский юнит systemd) со своим узлом в tailnet, за его tailscale serve: только внутри tailnet.",
   "devices.access.why": "Не работает: {why}",
   "devices.access.pairOff": "Включите удалённый доступ, чтобы привязать телефон.",
-  "devices.access.login": "Один раз войдите узлом панели в tailnet от своего имени: откройте ссылку (или отсканируйте). Адрес у него останется тем же, где бы панель ни работала.",
+  "devices.access.login":
+    "Один раз войдите узлом панели в tailnet от своего имени: откройте ссылку (или отсканируйте). Адрес у него останется тем же, где бы панель ни работала.",
   "devices.access.onAt": "Включён · телефоны заходят на {host} по адресу {origin}",
   "devices.where": "Где работает",
   "devices.where.label": "Машина удалённой панели",
   "devices.where.mac": "Этот Mac",
   "devices.where.moving": "Переносим на {host}…",
   "devices.where.missing": "Не перенесено: на {host} не хватает",
-  "devices.where.note": "Уснувший MacBook уносит панель с собой; хост, который всегда включён, её держит. Перенос останавливает её здесь и запускает там (launchd или пользовательский юнит systemd); её узел tailnet переезжает с ней, поэтому у привязанных телефонов адрес не меняется.",
+  "devices.where.note":
+    "Уснувший MacBook уносит панель с собой; хост, который всегда включён, её держит. Перенос останавливает её здесь и запускает там (launchd или пользовательский юнит systemd); её узел tailnet переезжает с ней, поэтому у привязанных телефонов адрес не меняется.",
   "tui.whereQ": "Перенести удалённую панель на {host}?",
   "tui.pairCode": "Код {code}: одна попытка, 5 минут.",
   "tui.pairAt": "На устройстве откройте {origin}/, войдя в tailnet как {login}.",
@@ -2068,7 +2162,8 @@ export const ru: Record<keyof typeof en, string> = {
   "pair.hint": "Одна попытка; код живёт 5 минут.",
   "pair.pair": "Привязать",
   "pair.okTitle": "Телефон привязан",
-  "pair.okNote": "Токен хранится на телефоне. Добавьте на экран «Домой»: Поделиться › На экран «Домой» — duckdock откроется как приложение.",
+  "pair.okNote":
+    "Токен хранится на телефоне. Добавьте на экран «Домой»: Поделиться › На экран «Домой» — duckdock откроется как приложение.",
   "pair.device": "Устройство",
   "pair.open": "Открыть duckdock",
   "pair.errTitle": "Код не подошёл",
@@ -2078,9 +2173,11 @@ export const ru: Record<keyof typeof en, string> = {
   "pair.revNote": "Его отозвали на Mac. Привяжите заново: на Mac Настройки › Устройства.",
   "pair.pairAgain": "Привязать заново",
   "pair.tailTitle": "Не ваш логин tailnet",
-  "pair.tailNote": "Привязка принимает только логин Tailscale владельца Mac. Этот браузер пришёл без него (гость или tagged-узел).",
+  "pair.tailNote":
+    "Привязка принимает только логин Tailscale владельца Mac. Этот браузер пришёл без него (гость или tagged-узел).",
   "pair.offTitle": "Mac не отвечает",
-  "pair.offNote": "duckdock на Mac не отвечает: он спит или serve --remote выключен. Попробуйте снова, когда он поднимется.",
+  "pair.offNote":
+    "duckdock на Mac не отвечает: он спит или serve --remote выключен. Попробуйте снова, когда он поднимется.",
   "pair.retry": "Попробовать снова",
   "phone.tabs": "Экраны",
   "phone.tab.needs": "Нужны вы",

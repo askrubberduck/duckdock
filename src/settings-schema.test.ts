@@ -8,23 +8,46 @@ const lenient = (v: object) => {
 const strict = (v: object) => () => parse(hostSettings, v, "host");
 
 test("lenient: the deepest wrong key goes, an array's field whole, a table missing a required key", () => {
-  expect(lenient({ factory: { wip: 1, watch: { admit: 2, votes: 3 } } })).toEqual({ settings: { factory: { wip: 1, watch: { votes: 3 } } },
-    dropped: ["project.factory.watch.admit must be a number over 0.5, at most 1"] });
+  expect(lenient({ factory: { wip: 1, watch: { admit: 2, votes: 3 } } })).toEqual({
+    settings: { factory: { wip: 1, watch: { votes: 3 } } },
+    dropped: ["project.factory.watch.admit must be a number over 0.5, at most 1"],
+  });
   expect(lenient({ factory: { wip: 1, auto: [{ from: "q" }] } }).settings).toEqual({ factory: { wip: 1 } });
-  expect(lenient({ scripts: { run: { dev: { cwd: "x" }, api: { command: "y" } } } })).toEqual({ settings: { scripts: { run: { api: { command: "y" } } } },
-    dropped: ["project.scripts.run.dev.command must be a string"] });
-  expect(lenient({ factory: { watch: { y: 1 } } })).toEqual({ settings: { factory: { watch: {} } }, dropped: ["unknown setting project.factory.watch.y"] });
-  expect(lenient({ prompt: "p", files: [1], factory: { maxUsd: 0 } })).toEqual({ settings: { prompt: "p", factory: {} },
-    dropped: ["project.files[0] must be a string", "project.factory.maxUsd must be a number over 0"] });
+  expect(lenient({ scripts: { run: { dev: { cwd: "x" }, api: { command: "y" } } } })).toEqual({
+    settings: { scripts: { run: { api: { command: "y" } } } },
+    dropped: ["project.scripts.run.dev.command must be a string"],
+  });
+  expect(lenient({ factory: { watch: { y: 1 } } })).toEqual({
+    settings: { factory: { watch: {} } },
+    dropped: ["unknown setting project.factory.watch.y"],
+  });
+  expect(lenient({ prompt: "p", files: [1], factory: { maxUsd: 0 } })).toEqual({
+    settings: { prompt: "p", factory: {} },
+    dropped: ["project.files[0] must be a string", "project.factory.maxUsd must be a number over 0"],
+  });
   expect(() => lenient(["x"])).toThrow("project must be a table"); // nothing left to drop: an error, never a loop
 });
 
 test("strict: the first issue, as <at> must be <what>", () => {
-  expect(strict({ factory: { decide: { admit: 0.5 } } })).toThrow("host.factory.decide.admit must be a number over 0.5, at most 1");
-  expect(strict({ factory: { watch: { votes: 16, admitN: 0 } } })).toThrow("host.factory.watch.votes must be a whole number from 1 to 15");
-  expect(strict({ factory: { decide: { admitN: 51 } } })).toThrow("host.factory.decide.admitN must be a whole number from 1 to 50");
-  expect(strict({ factory: { agent: "gpt" } })).toThrow("host.factory.agent must be claude, codex, opencode, antigravity");
-  expect(strict({ roles: { Pm: { agent: "claude", brief: "b" } } })).toThrow(`host.roles.Pm: a role is named in lower case letters, digits and -, not "human"`);
-  expect(strict({ factory: { kinds: { code: { done: "document" } } } })).toThrow(`host.factory.kinds.code.done must be "commits" (a built-in kind's)`);
-  expect(strict({ factory: { inspector: { agent: "x" } } })).toThrow("host.factory.inspector.agent must be claude, codex, opencode, antigravity");
+  expect(strict({ factory: { decide: { admit: 0.5 } } })).toThrow(
+    "host.factory.decide.admit must be a number over 0.5, at most 1",
+  );
+  expect(strict({ factory: { watch: { votes: 16, admitN: 0 } } })).toThrow(
+    "host.factory.watch.votes must be a whole number from 1 to 15",
+  );
+  expect(strict({ factory: { decide: { admitN: 51 } } })).toThrow(
+    "host.factory.decide.admitN must be a whole number from 1 to 50",
+  );
+  expect(strict({ factory: { agent: "gpt" } })).toThrow(
+    "host.factory.agent must be claude, codex, opencode, antigravity",
+  );
+  expect(strict({ roles: { Pm: { agent: "claude", brief: "b" } } })).toThrow(
+    `host.roles.Pm: a role is named in lower case letters, digits and -, not "human"`,
+  );
+  expect(strict({ factory: { kinds: { code: { done: "document" } } } })).toThrow(
+    `host.factory.kinds.code.done must be "commits" (a built-in kind's)`,
+  );
+  expect(strict({ factory: { inspector: { agent: "x" } } })).toThrow(
+    "host.factory.inspector.agent must be claude, codex, opencode, antigravity",
+  );
 });

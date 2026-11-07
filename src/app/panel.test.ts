@@ -6,12 +6,30 @@ import { checkMsg } from "./panel.tsx";
 const diffBases = (...a: Parameters<typeof withHints>) => withHints(...a).map(({ hint: _, ...b }) => b);
 
 const pr = (number: number, head: string, base: string, o: Partial<PullRequest> = {}): PullRequest => ({
-  number, title: "", url: "", author: "", head, base, state: "open", draft: false, crossRepo: false, review: null, checks: null, mergeable: "clean", updatedAt: "", ...o,
+  number,
+  title: "",
+  url: "",
+  author: "",
+  head,
+  base,
+  state: "open",
+  draft: false,
+  crossRepo: false,
+  review: null,
+  checks: null,
+  mergeable: "clean",
+  updatedAt: "",
+  ...o,
 });
 
 test("Changes bases: this PR's branch, the PRs below nearest first (the nearest is the default), then the trunk", () => {
   const stack = [pr(41, "a", "main"), pr(42, "b", "a"), pr(43, "c", "b"), pr(44, "d", "c")];
-  expect(diffBases(stack[2], stack)).toEqual([{ value: "c", label: "#43" }, { label: "#42" }, { value: "a", label: "#41" }, { value: "main", label: "main" }]);
+  expect(diffBases(stack[2], stack)).toEqual([
+    { value: "c", label: "#43" },
+    { label: "#42" },
+    { value: "a", label: "#41" },
+    { value: "main", label: "main" },
+  ]);
   expect(diffBases(stack[0], stack)).toEqual([{ value: "a", label: "#41" }, { label: "main" }]); // bottom: its base is the trunk
   expect(diffBases(pr(7, "x", "main"), null)).toEqual([{ value: "x", label: "#7" }, { label: "main" }]);
   expect(diffBases(pr(8, "pr/8", "main", { crossRepo: true }), null)).toEqual([{ label: "main" }]); // a fork's head is not on origin
@@ -29,7 +47,13 @@ test("check durations: seconds, minutes, hours; a running one counts to now; nev
 });
 
 test("squash and merge only on a hostd that has pr.merge (0.2.51 on)", () => {
-  expect([canSquash("0.2.51+abc"), canSquash("0.3.0+x"), canSquash("0.2.50+abc"), canSquash("0.2.9+x"), canSquash(undefined)]).toEqual([true, true, false, false, false]);
+  expect([
+    canSquash("0.2.51+abc"),
+    canSquash("0.3.0+x"),
+    canSquash("0.2.50+abc"),
+    canSquash("0.2.9+x"),
+    canSquash(undefined),
+  ]).toEqual([true, true, false, false, false]);
 });
 
 test("Send to agent under a failed check: the message says the log tail is attached and fences it; no log, no fence", () => {

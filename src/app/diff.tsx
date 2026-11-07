@@ -29,7 +29,11 @@ const BIG = 1500;
 // The header's height (style.css .diff-head): CodeView lays every file out from it before one is on screen.
 const HEAD = 24;
 type Box = { path: string; range: LineRange };
-interface Acts { open: (b: Box) => void; close: () => void; submit: (b: Box, text: string) => void }
+interface Acts {
+  open: (b: Box) => void;
+  close: () => void;
+  submit: (b: Box, text: string) => void;
+}
 const CHANGE = { A: "new", D: "deleted", M: "change", R: "rename-pure" } as const;
 const THEME = { dark: "pierre-dark", light: "pierre-light" } as const;
 const POOL = { workerFactory: () => new Worker(worker as string), poolSize: 2 };
@@ -38,24 +42,50 @@ const reduced = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-
 // A file's diff as CodeView takes it; one with no hunks (binary, a pure rename, cut) an empty one, its note in the header.
 function toDiff(f: ChangedFile): FileDiffMetadata {
   const d = f.hunks ? parsePatchFiles(f.patch)[0]?.files[0] : undefined;
-  return d ?? { name: f.path, prevName: f.prev, type: CHANGE[f.status], hunks: [], splitLineCount: 0, unifiedLineCount: 0, isPartial: true,
-    deletionLines: [], additionLines: [], deletionCharacterCount: 0, additionCharacterCount: 0 };
+  return (
+    d ?? {
+      name: f.path,
+      prevName: f.prev,
+      type: CHANGE[f.status],
+      hunks: [],
+      splitLineCount: 0,
+      unifiedLineCount: 0,
+      isPartial: true,
+      deletionLines: [],
+      additionLines: [],
+      deletionCharacterCount: 0,
+      additionCharacterCount: 0,
+    }
+  );
 }
 const note = (f: ChangedFile) =>
-  f.hunks ? "" : `${f.prev ? `${t("diff.renamedFrom", { name: f.prev })}: ` : ""}${f.cut ? t("diff.tooLarge") : f.status === "R" ? t("diff.noContent") : t("diff.binary")}`;
+  f.hunks
+    ? ""
+    : `${f.prev ? `${t("diff.renamedFrom", { name: f.prev })}: ` : ""}${f.cut ? t("diff.tooLarge") : f.status === "R" ? t("diff.noContent") : t("diff.binary")}`;
 
 // comment: a comment's text for the file's lines, appended to the chat's draft.
-export default function ChangesView({ c, menu, comment }: {
-  c: Changes; menu: { dots: (items: () => MenuItems) => React.ReactNode; items: (f: ChangedFile) => MenuItems }; comment: (path: string, r: LineRange, text: string) => void;
+export default function ChangesView({
+  c,
+  menu,
+  comment,
+}: {
+  c: Changes;
+  menu: { dots: (items: () => MenuItems) => React.ReactNode; items: (f: ChangedFile) => MenuItems };
+  comment: (path: string, r: LineRange, text: string) => void;
 }) {
   const [folded, setFolded] = useState<Map<string, boolean>>(new Map()); // by path; unset: BIG files only
   const [box, setBox] = useState<Box | null>(null);
   const [lit, setLit] = useState<string | null>(null); // the header just scrolled to: it flashes
   const view = useRef<CodeViewHandle<undefined, undefined>>(null);
   const jumped = useRef(false); // the first jump is instant: the view just opened
-  const phone = usePhone(), style = phone ? "unified" : prefs().diffStyle ?? "unified"; // a phone has no room for two sides
+  const phone = usePhone(),
+    style = phone ? "unified" : (prefs().diffStyle ?? "unified"); // a phone has no room for two sides
   const acts = useRef<Acts>(null!);
-  acts.current = { open: setBox, close: () => setBox(null), submit: (b, text) => (comment(b.path, b.range, text), setBox(null)) };
+  acts.current = {
+    open: setBox,
+    close: () => setBox(null),
+    submit: (b, text) => (comment(b.path, b.range, text), setBox(null)),
+  };
   const { files, order } = c;
   const byPath = useMemo(() => new Map(files.map((f) => [f.path, f])), [files]);
   const diffs = useMemo(() => new Map(files.map((f) => [f.path, toDiff(f)])), [files]);
@@ -65,7 +95,8 @@ export default function ChangesView({ c, menu, comment }: {
   const toggle = (f: ChangedFile, el?: Element) => {
     c.show(f.path, false);
     if (!f.hunks) return;
-    const item = el?.closest("diffs-container"), root = el?.closest(".diff-body");
+    const item = el?.closest("diffs-container"),
+      root = el?.closest(".diff-body");
     if (isOpen(f) && item && root && item.getBoundingClientRect().top < root.getBoundingClientRect().top)
       view.current?.scrollTo({ type: "item", id: f.path, align: "start", behavior: "instant" });
     setFolded((m) => new Map(m).set(f.path, isOpen(f)));
@@ -76,23 +107,55 @@ export default function ChangesView({ c, menu, comment }: {
     const o = vers.current.get(id);
     if (o && o.k.every((x, i) => x === k[i])) return o.v;
     const v = (o?.v ?? 0) + 1;
-    return vers.current.set(id, { k, v }), v;
+    return (vers.current.set(id, { k, v }), v);
   };
   const items = order.map((i): CodeViewDiffItem<undefined> => {
-    const f = files[i]!, fileDiff = diffs.get(f.path)!, collapsed = !isOpen(f), b = box?.path === f.path ? box.range : null;
-    const annotations = b ? [{ side: b.endSide ?? b.side ?? "additions", lineNumber: b.endSide ? b.end : Math.max(b.start, b.end) } as const] : [];
-    return { id: f.path, type: "diff", fileDiff, collapsed, annotations, version: ver(f.path, [fileDiff, collapsed, b]) };
+    const f = files[i]!,
+      fileDiff = diffs.get(f.path)!,
+      collapsed = !isOpen(f),
+      b = box?.path === f.path ? box.range : null;
+    const annotations = b
+      ? [
+          {
+            side: b.endSide ?? b.side ?? "additions",
+            lineNumber: b.endSide ? b.end : Math.max(b.start, b.end),
+          } as const,
+        ]
+      : [];
+    return {
+      id: f.path,
+      type: "diff",
+      fileDiff,
+      collapsed,
+      annotations,
+      version: ver(f.path, [fileDiff, collapsed, b]),
+    };
   });
-  const options = useMemo(() => ({
-    theme: THEME, themeType: prefs().theme, diffStyle: style, stickyHeaders: true,
-    itemMetrics: { diffHeaderHeight: HEAD }, enableGutterUtility: true, enableLineSelection: true,
-    onGutterUtilityClick: (range: LineRange, ctx: { item: { id: string } }) => acts.current.open({ path: ctx.item.id, range }),
-  }) as const, [prefs().theme, style]);
+  const options = useMemo(
+    () =>
+      ({
+        theme: THEME,
+        themeType: prefs().theme,
+        diffStyle: style,
+        stickyHeaders: true,
+        itemMetrics: { diffHeaderHeight: HEAD },
+        enableGutterUtility: true,
+        enableLineSelection: true,
+        onGutterUtilityClick: (range: LineRange, ctx: { item: { id: string } }) =>
+          acts.current.open({ path: ctx.item.id, range }),
+      }) as const,
+    [prefs().theme, style],
+  );
   // The file picked, once it is listed (and again on every pick of it).
   const ready = items.length > 0;
   useEffect(() => {
     if (!c.sel || !ready || !byPath.has(c.sel)) return;
-    view.current?.scrollTo({ type: "item", id: c.sel, align: "start", behavior: jumped.current && !reduced() ? "smooth-auto" : "instant" });
+    view.current?.scrollTo({
+      type: "item",
+      id: c.sel,
+      align: "start",
+      behavior: jumped.current && !reduced() ? "smooth-auto" : "instant",
+    });
     jumped.current = true;
     setLit(c.sel);
     const t = setTimeout(() => setLit(null), 1600);
@@ -102,31 +165,71 @@ export default function ChangesView({ c, menu, comment }: {
     <div className="all-changes">
       <div className="changes-tools">
         <BaseChip c={c} />
-        {c.res && files.length > 0 && <span className="dim small">{tn("diff.files", files.length)} <span className="add">+{c.sum("added")}</span> <span className="del">−{c.sum("removed")}</span></span>}
+        {c.res && files.length > 0 && (
+          <span className="dim small">
+            {tn("diff.files", files.length)} <span className="add">+{c.sum("added")}</span>{" "}
+            <span className="del">−{c.sum("removed")}</span>
+          </span>
+        )}
         <span className="grow" />
-        {!phone && <Seg name="diffStyle" value={style} onChange={(diffStyle) => setPrefs({ diffStyle })}
-          options={[{ value: "unified", label: t("diff.unified") }, { value: "split", label: t("diff.split") }]} />}
+        {!phone && (
+          <Seg
+            name="diffStyle"
+            value={style}
+            onChange={(diffStyle) => setPrefs({ diffStyle })}
+            options={[
+              { value: "unified", label: t("diff.unified") },
+              { value: "split", label: t("diff.split") },
+            ]}
+          />
+        )}
       </div>
       {c.res === null ? <Empty>{t("common.loading")}</Empty> : !files.length && <Empty>{t("diff.noChanges")}</Empty>}
       <WorkerPoolContextProvider poolOptions={POOL} highlighterOptions={{ theme: THEME }}>
-      <CodeView ref={view} className="diff-body" items={items} options={options}
-        renderCustomHeader={(it) => {
-          const f = byPath.get(it.id);
-          if (!f) return null;
-          const open = isOpen(f), items = () => menu.items(f), why = note(f);
-          return (
-            <div className={`row diff-head${f.path === c.sel ? " sel" : ""}${f.path === lit ? " lit" : ""}`} role="button" tabIndex={0} aria-expanded={f.hunks ? open : undefined}
-              title={f.prev ? `${f.prev} → ${f.path}` : f.path} onClick={(e) => toggle(f, e?.currentTarget)}
-              onKeyDown={(e) => e.target === e.currentTarget && (e.key === "Enter" || e.key === " ") && (e.preventDefault(), toggle(f, e.currentTarget))}>
-              <Chev />
-              <FileName f={f} dir />
-              {why && <span className="note dim small">{why}</span>}
-              {c.revertable(f) && <IconButton icon="undo" className="revert" label={t("diff.revertTip")} onClick={(e) => (e.stopPropagation(), c.revert(f))} />}
-              {menu.dots(items)}
-            </div>
-          );
-        }}
-        renderAnnotation={(_a, _d, it) => box?.path === it.id && <CommentBox path={box.path} range={box.range} acts={acts} />} />
+        <CodeView
+          ref={view}
+          className="diff-body"
+          items={items}
+          options={options}
+          renderCustomHeader={(it) => {
+            const f = byPath.get(it.id);
+            if (!f) return null;
+            const open = isOpen(f),
+              items = () => menu.items(f),
+              why = note(f);
+            return (
+              <div
+                className={`row diff-head${f.path === c.sel ? " sel" : ""}${f.path === lit ? " lit" : ""}`}
+                role="button"
+                tabIndex={0}
+                aria-expanded={f.hunks ? open : undefined}
+                title={f.prev ? `${f.prev} → ${f.path}` : f.path}
+                onClick={(e) => toggle(f, e?.currentTarget)}
+                onKeyDown={(e) =>
+                  e.target === e.currentTarget &&
+                  (e.key === "Enter" || e.key === " ") &&
+                  (e.preventDefault(), toggle(f, e.currentTarget))
+                }
+              >
+                <Chev />
+                <FileName f={f} dir />
+                {why && <span className="note dim small">{why}</span>}
+                {c.revertable(f) && (
+                  <IconButton
+                    icon="undo"
+                    className="revert"
+                    label={t("diff.revertTip")}
+                    onClick={(e) => (e.stopPropagation(), c.revert(f))}
+                  />
+                )}
+                {menu.dots(items)}
+              </div>
+            );
+          }}
+          renderAnnotation={(_a, _d, it) =>
+            box?.path === it.id && <CommentBox path={box.path} range={box.range} acts={acts} />
+          }
+        />
       </WorkerPoolContextProvider>
     </div>
   );
@@ -142,14 +245,24 @@ function CommentBox({ path, range, acts }: { path: string; range: LineRange; act
   return (
     <div className="comment-box">
       <div className="dim small">{rangeLabel(range)}</div>
-      <textarea ref={ref} rows={3} value={text} placeholder={t("diff.commentPlaceholder")} onChange={(e) => setText(e.target.value)}
+      <textarea
+        ref={ref}
+        rows={3}
+        value={text}
+        placeholder={t("diff.commentPlaceholder")}
+        onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === "Escape") (e.preventDefault(), e.stopPropagation(), acts.current.close());
           else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) (e.preventDefault(), submit());
-        }} />
+        }}
+      />
       <div className="actions">
-        <button className="sm" onClick={() => acts.current.close()}>{t("common.cancel")}</button>
-        <button className="primary sm" disabled={!text.trim()} onClick={submit}>{t("diff.comment")} <kbd>{MOD}↵</kbd></button>
+        <button className="sm" onClick={() => acts.current.close()}>
+          {t("common.cancel")}
+        </button>
+        <button className="primary sm" disabled={!text.trim()} onClick={submit}>
+          {t("diff.comment")} <kbd>{MOD}↵</kbd>
+        </button>
       </div>
     </div>
   );

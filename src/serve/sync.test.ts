@@ -10,7 +10,12 @@ await syncCases(async (home) => {
   const uiHome = join(home, "ui");
   mkdirSync(uiHome);
   const { DUCKDOCK_MOCK: _, ...env } = process.env;
-  const serve = Bun.spawn(["bun", MAIN, "serve"], { env: { ...env, HOME: uiHome, XDG_CONFIG_HOME: uiHome }, stdin: "pipe", stdout: "pipe", stderr: "inherit" });
+  const serve = Bun.spawn(["bun", MAIN, "serve"], {
+    env: { ...env, HOME: uiHome, XDG_CONFIG_HOME: uiHome },
+    stdin: "pipe",
+    stdout: "pipe",
+    stderr: "inherit",
+  });
   let line = "";
   const reader = serve.stdout.getReader();
   while (!line.includes("\n")) line += await more(reader, "serve");
@@ -19,7 +24,9 @@ await syncCases(async (home) => {
   const app = createWsClient(`ws://127.0.0.1:${port}/?token=${token}`);
   await app.ready;
   return {
-    name: "app (ws.ts over serve)", host: "local", client: app,
+    name: "app (ws.ts over serve)",
+    host: "local",
+    client: app,
     up: () => app.connected() && !!app.hosts()[0]?.connected,
     down: async () => {
       app.disconnect();

@@ -4,7 +4,20 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { UsageReport } from "../protocol.ts";
 import { openDb } from "./db.ts";
-import { chat, claudeTranscript, cleanup, client, M1, manual, repo, said, start, temp, waitStatus, withClaudeDir } from "./hostd-harness.ts";
+import {
+  chat,
+  claudeTranscript,
+  cleanup,
+  client,
+  M1,
+  manual,
+  repo,
+  said,
+  start,
+  temp,
+  waitStatus,
+  withClaudeDir,
+} from "./hostd-harness.ts";
 import { keyId } from "./accounts.ts";
 import { agyDb, gen, ocBill, ocUser, opencodeDb, withVendorData } from "./usage-fixtures.ts";
 import { parseClaude, parseCodex, readNew } from "./usage-scan.ts";
@@ -13,29 +26,86 @@ afterEach(cleanup);
 // A key in hostd's env: the scanner's claude account resolves without running `claude`.
 const savedKey = process.env.ANTHROPIC_API_KEY;
 beforeAll(() => void (process.env.ANTHROPIC_API_KEY = "test"));
-afterAll(() => void (savedKey === undefined ? delete process.env.ANTHROPIC_API_KEY : (process.env.ANTHROPIC_API_KEY = savedKey)));
+afterAll(
+  () =>
+    void (savedKey === undefined ? delete process.env.ANTHROPIC_API_KEY : (process.env.ANTHROPIC_API_KEY = savedKey)),
+);
 
-const u = (i: number, o: number) => ({ input_tokens: i, output_tokens: o, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 });
+const u = (i: number, o: number) => ({
+  input_tokens: i,
+  output_tokens: o,
+  cache_read_input_tokens: 0,
+  cache_creation_input_tokens: 0,
+});
 const line = (o: object) => JSON.stringify({ sessionId: "S", cwd: "/r/duck", ...o });
-const ev = (type: string, payload: object, ts = "2026-10-27T10:00:00Z") => JSON.stringify({ timestamp: ts, type, payload });
-const tok = (i: number, c: number, o: number) => ev("event_msg", { type: "token_count", info: { last_token_usage: { input_tokens: i, cached_input_tokens: c, cache_write_input_tokens: 0, output_tokens: o, reasoning_output_tokens: 0, total_tokens: i + o } } });
+const ev = (type: string, payload: object, ts = "2026-10-27T10:00:00Z") =>
+  JSON.stringify({ timestamp: ts, type, payload });
+const tok = (i: number, c: number, o: number) =>
+  ev("event_msg", {
+    type: "token_count",
+    info: {
+      last_token_usage: {
+        input_tokens: i,
+        cached_input_tokens: c,
+        cache_write_input_tokens: 0,
+        output_tokens: o,
+        reasoning_output_tokens: 0,
+        total_tokens: i + o,
+      },
+    },
+  });
 
 test("claude: turns by real user prompts, repeated blocks once, tool results and compact summaries are not turns, subagents join their turn", () => {
   const lines = [
     line({ type: "user", timestamp: "2026-10-27T10:00:00Z", gitBranch: "feat/x", message: { content: "hi" } }),
-    line({ type: "assistant", timestamp: "2026-10-27T10:00:01Z", message: { id: "m1", model: "claude-opus-5-5", usage: u(1, 2) } }),
-    line({ type: "assistant", timestamp: "2026-10-27T10:00:02Z", message: { id: "m1", model: "claude-opus-5-5", usage: u(1, 5) } }),
-    line({ type: "user", timestamp: "2026-10-27T10:00:03Z", message: { content: [{ type: "tool_result", content: "x" }] } }),
+    line({
+      type: "assistant",
+      timestamp: "2026-10-27T10:00:01Z",
+      message: { id: "m1", model: "claude-opus-5-5", usage: u(1, 2) },
+    }),
+    line({
+      type: "assistant",
+      timestamp: "2026-10-27T10:00:02Z",
+      message: { id: "m1", model: "claude-opus-5-5", usage: u(1, 5) },
+    }),
+    line({
+      type: "user",
+      timestamp: "2026-10-27T10:00:03Z",
+      message: { content: [{ type: "tool_result", content: "x" }] },
+    }),
     line({ type: "user", isMeta: true, timestamp: "2026-10-27T10:00:04Z", message: { content: "meta" } }),
-    line({ type: "user", isCompactSummary: true, timestamp: "2026-10-27T10:00:05Z", message: { content: "summary of the chat so far" } }),
+    line({
+      type: "user",
+      isCompactSummary: true,
+      timestamp: "2026-10-27T10:00:05Z",
+      message: { content: "summary of the chat so far" },
+    }),
     line({ type: "user", timestamp: "2026-10-27T11:00:00Z", message: { content: [{ type: "text", text: "again" }] } }),
-    line({ type: "assistant", timestamp: "2026-10-27T11:00:01Z", message: { id: "m2", model: "claude-opus-5-5", usage: u(3, 3) } }),
+    line({
+      type: "assistant",
+      timestamp: "2026-10-27T11:00:01Z",
+      message: { id: "m2", model: "claude-opus-5-5", usage: u(3, 3) },
+    }),
   ];
-  const sub = [line({ type: "assistant", isSidechain: true, timestamp: "2026-10-27T10:00:02Z", message: { id: "s1", model: "claude-haiku-5-5", usage: u(7, 7) } })];
+  const sub = [
+    line({
+      type: "assistant",
+      isSidechain: true,
+      timestamp: "2026-10-27T10:00:02Z",
+      message: { id: "s1", model: "claude-haiku-5-5", usage: u(7, 7) },
+    }),
+  ];
   const p = parseClaude(lines, [sub])!;
   expect([p.agentSession, p.cwd, p.turns.length]).toEqual(["S", "/r/duck", 2]);
-  expect(p.turns[0]!.usage.map((x) => [x.model, x.tokens.out]).sort()).toEqual([["claude-haiku-5-5", 7], ["claude-opus-5-5", 5]]);
-  expect([p.turns[0]!.ts, p.turns[0]!.branch, p.turns[1]!.branch]).toEqual([Date.parse("2026-10-27T10:00:00Z"), "feat/x", undefined]);
+  expect(p.turns[0]!.usage.map((x) => [x.model, x.tokens.out]).sort()).toEqual([
+    ["claude-haiku-5-5", 7],
+    ["claude-opus-5-5", 5],
+  ]);
+  expect([p.turns[0]!.ts, p.turns[0]!.branch, p.turns[1]!.branch]).toEqual([
+    Date.parse("2026-10-27T10:00:00Z"),
+    "feat/x",
+    undefined,
+  ]);
 });
 
 test("codex: turns by task_started, model from settings, cached input apart, account from session_meta", () => {
@@ -43,26 +113,47 @@ test("codex: turns by task_started, model from settings, cached input apart, acc
     ev("session_meta", { id: "C", cwd: "/r/duck", creator_account_id: "acc-1", git: { branch: "main" } }),
     ev("event_msg", { type: "task_started" }),
     ev("event_msg", { type: "thread_settings_applied", thread_settings: { model: "gpt-6.1-sol" } }),
-    tok(100, 60, 10), tok(50, 50, 5),
+    tok(100, 60, 10),
+    tok(50, 50, 5),
     ev("event_msg", { type: "token_count", info: null }),
     ev("event_msg", { type: "task_started" }, "2026-10-28T10:00:00Z"),
     ev("turn_context", { model: "gpt-6.1-terra" }),
     tok(10, 0, 1),
   ])!;
   expect([p.agentSession, p.account, p.turns.length]).toEqual(["C", "acc-1", 2]);
-  expect(p.turns[0]!.usage).toEqual([{ model: "gpt-6.1-sol", tokens: { in: 40, out: 15, cacheRead: 110, cacheWrite: 0 } }]);
-  expect([p.turns[1]!.ts, p.turns[1]!.branch, p.turns[1]!.usage[0]!.model]).toEqual([Date.parse("2026-10-28T10:00:00Z"), "main", "gpt-6.1-terra"]);
+  expect(p.turns[0]!.usage).toEqual([
+    { model: "gpt-6.1-sol", tokens: { in: 40, out: 15, cacheRead: 110, cacheWrite: 0 } },
+  ]);
+  expect([p.turns[1]!.ts, p.turns[1]!.branch, p.turns[1]!.usage[0]!.model]).toEqual([
+    Date.parse("2026-10-28T10:00:00Z"),
+    "main",
+    "gpt-6.1-terra",
+  ]);
 });
 
 test("codex: a repeated cumulative snapshot adds nothing; a smaller total is a reset", () => {
-  const snap = (ti: number, to: number, li: number, lo: number) => ev("event_msg", { type: "token_count", info: {
-    total_token_usage: { input_tokens: ti, cached_input_tokens: 0, output_tokens: to }, last_token_usage: { input_tokens: li, cached_input_tokens: 0, output_tokens: lo } } });
+  const snap = (ti: number, to: number, li: number, lo: number) =>
+    ev("event_msg", {
+      type: "token_count",
+      info: {
+        total_token_usage: { input_tokens: ti, cached_input_tokens: 0, output_tokens: to },
+        last_token_usage: { input_tokens: li, cached_input_tokens: 0, output_tokens: lo },
+      },
+    });
   const p = parseCodex([
-    ev("session_meta", { id: "C", cwd: "/r" }), ev("turn_context", { model: "gpt-6.1-sol" }),
-    ev("event_msg", { type: "task_started" }), snap(100, 10, 100, 10), snap(100, 10, 100, 10),
-    ev("event_msg", { type: "task_started" }), snap(150, 15, 50, 5), snap(30, 3, 30, 3), // reset: 30 new
+    ev("session_meta", { id: "C", cwd: "/r" }),
+    ev("turn_context", { model: "gpt-6.1-sol" }),
+    ev("event_msg", { type: "task_started" }),
+    snap(100, 10, 100, 10),
+    snap(100, 10, 100, 10),
+    ev("event_msg", { type: "task_started" }),
+    snap(150, 15, 50, 5),
+    snap(30, 3, 30, 3), // reset: 30 new
   ])!;
-  expect(p.turns.map((t) => [t.usage[0]!.tokens.in, t.usage[0]!.tokens.out])).toEqual([[100, 10], [80, 8]]);
+  expect(p.turns.map((t) => [t.usage[0]!.tokens.in, t.usage[0]!.tokens.out])).toEqual([
+    [100, 10],
+    [80, 8],
+  ]);
 });
 
 test("readNew: unchanged file is skipped; a half-written last line waits", async () => {
@@ -77,32 +168,51 @@ test("readNew: unchanged file is skipped; a half-written last line waits", async
 
 const all = { from: 0, to: Date.now() + 86_400_000, by: "day" as const, tz: "UTC" };
 const report = (c: Awaited<ReturnType<typeof client>>) => c.call<UsageReport>("usage.report", all);
-const said1 = said("hi"), said2 = said("more");
-const replied = (id: string, i: number, o: number) => ({ type: "assistant", message: { id, model: "claude-opus-5-5", usage: u(i, o), content: [] } });
+const said1 = said("hi"),
+  said2 = said("more");
+const replied = (id: string, i: number, o: number) => ({
+  type: "assistant",
+  message: { id, model: "claude-opus-5-5", usage: u(i, o), content: [] },
+});
 // claudeTranscript's entry i is at 1e12 + i s.
-const transcript = (home: string, cwd: string, id = M1) => claudeTranscript(home, id, cwd, [said1, replied("a", 10, 1), said2, replied("b", 20, 2)]);
+const transcript = (home: string, cwd: string, id = M1) =>
+  claudeTranscript(home, id, cwd, [said1, replied("a", 10, 1), said2, replied("b", 20, 2)]);
 
 test("a transcript outside duckdock is reported as external, under its folder's name; a rescan adds nothing", async () => {
   const home = await temp();
   await withClaudeDir(home, async () => {
     const cwd = join(home, "elsewhere");
-    claudeTranscript(home, "e0000000-0000-4000-8000-000000000001", cwd, [said1, replied("a", 10, 1), said2, replied("b", 20, 2)]);
+    claudeTranscript(home, "e0000000-0000-4000-8000-000000000001", cwd, [
+      said1,
+      replied("a", 10, 1),
+      said2,
+      replied("b", 20, 2),
+    ]);
     const c = await client((await start(home)).path);
     const r = await report(c);
-    expect(r.rows.map((x) => [x.state, x.project.name, x.messages, x.tokens.in, x.estimated, x.assumed])).toEqual([["external", "elsewhere", 2, 30, true, true]]);
-    appendFileSync(join(home, ".claude/projects/-x/e0000000-0000-4000-8000-000000000001.jsonl"), '{"type":"last-prompt"}\n');
+    expect(r.rows.map((x) => [x.state, x.project.name, x.messages, x.tokens.in, x.estimated, x.assumed])).toEqual([
+      ["external", "elsewhere", 2, 30, true, true],
+    ]);
+    appendFileSync(
+      join(home, ".claude/projects/-x/e0000000-0000-4000-8000-000000000001.jsonl"),
+      '{"type":"last-prompt"}\n',
+    );
     expect((await report(c)).rows).toEqual(r.rows);
     c.close();
   });
 });
 
 const T5 = { in: 5, out: 5, cacheRead: 0, cacheWrite: 0 };
-const sum = (r: UsageReport) => [r.rows.reduce((n, x) => n + x.messages, 0), r.rows.reduce((n, x) => n + x.tokens.in, 0)];
+const sum = (r: UsageReport) => [
+  r.rows.reduce((n, x) => n + x.messages, 0),
+  r.rows.reduce((n, x) => n + x.tokens.in, 0),
+];
 
 test("an outside turn read half-written gets its full tokens on the next scan", async () => {
   const home = await temp();
   await withClaudeDir(home, async () => {
-    const id = "e0000000-0000-4000-8000-000000000002", cwd = join(home, "elsewhere");
+    const id = "e0000000-0000-4000-8000-000000000002",
+      cwd = join(home, "elsewhere");
     claudeTranscript(home, id, cwd, [said1, replied("a", 10, 1), said2, replied("b", 20, 2)]);
     const c = await client((await start(home)).path);
     expect(sum(await report(c))).toEqual([2, 30]);
@@ -131,7 +241,12 @@ test("a chat's live turn covers its transcript turns, removed and read again too
     await liveTurn(c, m, s.id);
     const before = await report(c);
     // A prompt sent mid-turn joins it: both are the live turn's.
-    claudeTranscript(home, M1, s.workspace.dir, [at(said1, t0), replied("a", 10, 1), at(said2, t0 + 100), replied("b", 20, 2)]);
+    claudeTranscript(home, M1, s.workspace.dir, [
+      at(said1, t0),
+      replied("a", 10, 1),
+      at(said2, t0 + 100),
+      replied("b", 20, 2),
+    ]);
     expect(await report(c)).toEqual(before);
     // The chat removed, its live rows stay: the transcript, read again, is still not counted twice.
     await c.call("project.remove", { id: s.workspace.projectId, force: true });
@@ -149,7 +264,12 @@ test("a released chat's turns in the agent's own TUI, after its live turns, are 
     const s = await chat(c, await temp(), "folder", { agent: "claude" });
     const t0 = Date.now();
     await liveTurn(c, m, s.id);
-    claudeTranscript(home, M1, s.workspace.dir, [at(said1, t0), replied("a", 10, 1), at(said2, Date.now() + 60_000), replied("b", 20, 2)]);
+    claudeTranscript(home, M1, s.workspace.dir, [
+      at(said1, t0),
+      replied("a", 10, 1),
+      at(said2, Date.now() + 60_000),
+      replied("b", 20, 2),
+    ]);
     const r = await report(c);
     expect(sum(r)).toEqual([2, 25]);
     expect(r.rows.map((x) => [x.state, x.project.id])).toEqual([["live", s.workspace.projectId]]);
@@ -218,7 +338,12 @@ test("upgrade: a chat's turn that ended seconds ago with no live row is taken fr
 
 // A chat that ran one turn (so it has agent session M1 and a turn_end), then hostd restarted with the DB changed by
 // edit, its usage rows gone: what a hostd upgraded over older chats sees.
-async function oldChat(home: string, m: ReturnType<typeof manual>, agent: string, edit: (db: ReturnType<typeof openDb>, session: string) => void = () => {}) {
+async function oldChat(
+  home: string,
+  m: ReturnType<typeof manual>,
+  agent: string,
+  edit: (db: ReturnType<typeof openDb>, session: string) => void = () => {},
+) {
   const server = await start(home, m.factory);
   const c = await client(server.path);
   const s = await chat(c, await temp(), "folder", { agent });
@@ -242,18 +367,25 @@ test("a duckdock chat's turns from before usage are backfilled under its project
     expect(await report(c)).toMatchObject({ rows: [], missing: 1, scanning: false });
     transcript(home, s.workspace.dir);
     const r = await report(c);
-    expect(r.rows.map((x) => [x.state, x.project.id, x.messages, x.tokens.in])).toEqual([["live", s.workspace.projectId, 2, 30]]);
+    expect(r.rows.map((x) => [x.state, x.project.id, x.messages, x.tokens.in])).toEqual([
+      ["live", s.workspace.projectId, 2, 30],
+    ]);
     expect(r.missing).toBe(0);
     c.close();
   });
 });
 
 test("a chat whose session settings set its own CLAUDE_CONFIG_DIR has its transcript read there, under the chat", async () => {
-  const home = await temp(), own = await temp();
-  const { s, c } = await oldChat(home, manual(), "claude", (db, id) => db.setSessionOpts(id, { ...db.sessionOpts(id), env: { CLAUDE_CONFIG_DIR: join(own, ".claude") } }));
+  const home = await temp(),
+    own = await temp();
+  const { s, c } = await oldChat(home, manual(), "claude", (db, id) =>
+    db.setSessionOpts(id, { ...db.sessionOpts(id), env: { CLAUDE_CONFIG_DIR: join(own, ".claude") } }),
+  );
   transcript(own, s.workspace.dir);
   const r = await report(c);
-  expect(r.rows.map((x) => [x.state, x.project.id, x.messages, x.tokens.in])).toEqual([["live", s.workspace.projectId, 2, 30]]);
+  expect(r.rows.map((x) => [x.state, x.project.id, x.messages, x.tokens.in])).toEqual([
+    ["live", s.workspace.projectId, 2, 30],
+  ]);
   c.close();
 });
 
@@ -266,7 +398,14 @@ test("an old chat with a new live turn keeps its earlier turns from the transcri
     await liveTurn(c, m, s.id, "again");
     expect(sum(await report(c))).toEqual([1, 5]);
     // Its two old turns (in 30) and the live one (in 99 here, 5 live: the live row's).
-    claudeTranscript(home, M1, s.workspace.dir, [said1, replied("a", 10, 1), said2, replied("b", 20, 2), at(said("again"), t0), replied("c", 99, 1)]);
+    claudeTranscript(home, M1, s.workspace.dir, [
+      said1,
+      replied("a", 10, 1),
+      said2,
+      replied("b", 20, 2),
+      at(said("again"), t0),
+      replied("c", 99, 1),
+    ]);
     expect(sum(await report(c))).toEqual([3, 35]);
     c.close();
   });
@@ -303,7 +442,11 @@ test("a moved chat's turns from before its move are left to the source host", as
   const home = await temp();
   await withClaudeDir(home, async () => {
     const { s, c } = await oldChat(home, manual(), "claude", (db, id) => {
-      db.raw.run("INSERT INTO events VALUES (?, 1000, ?, 'moved', ?)", [id, 1e12 + 1500, JSON.stringify({ type: "moved", fromHost: "a" })]);
+      db.raw.run("INSERT INTO events VALUES (?, 1000, ?, 'moved', ?)", [
+        id,
+        1e12 + 1500,
+        JSON.stringify({ type: "moved", fromHost: "a" }),
+      ]);
     });
     transcript(home, s.workspace.dir);
     expect((await report(c)).rows.map((x) => [x.messages, x.tokens.in])).toEqual([[1, 20]]);
@@ -318,7 +461,9 @@ test("an opencode chat's old turns are backfilled from opencode's DB under the c
     const { s, c } = await oldChat(home, m, "opencode");
     opencodeDb(home, [{ id: M1, directory: s.workspace.dir, msgs: [ocUser(1e12), ocBill(1e12 + 1, 10, 0.5)] }]);
     const r = await report(c);
-    expect(r.rows.map((x) => [x.state, x.project.id, x.model, x.costUsd, x.messages, x.tokens.in])).toEqual([["live", s.workspace.projectId, "openrouter/x", 0.5, 1, 10]]);
+    expect(r.rows.map((x) => [x.state, x.project.id, x.model, x.costUsd, x.messages, x.tokens.in])).toEqual([
+      ["live", s.workspace.projectId, "openrouter/x", 0.5, 1, 10],
+    ]);
     expect((await report(c)).rows).toEqual(r.rows);
     c.close();
   });
@@ -327,12 +472,26 @@ test("an opencode chat's old turns are backfilled from opencode's DB under the c
 test("opencode and agy sessions outside duckdock are external, under their folders", async () => {
   const home = await temp();
   await withVendorData(home, async () => {
-    opencodeDb(home, [{ id: "ses_a", directory: join(home, "oc-dir"), msgs: [ocUser(1e12), ocBill(1e12 + 1, 10, 0.25)] }]);
-    agyDb(home, "c0ffee00-0000-4000-8000-000000000001", join(home, "agy-dir"), [{ idx: 0, type: 14, at: 1e12 }], [gen(0, "gemini-4-argon", 7, 3, 2)]);
+    opencodeDb(home, [
+      { id: "ses_a", directory: join(home, "oc-dir"), msgs: [ocUser(1e12), ocBill(1e12 + 1, 10, 0.25)] },
+    ]);
+    agyDb(
+      home,
+      "c0ffee00-0000-4000-8000-000000000001",
+      join(home, "agy-dir"),
+      [{ idx: 0, type: 14, at: 1e12 }],
+      [gen(0, "gemini-4-argon", 7, 3, 2)],
+    );
     const c = await client((await start(home)).path);
     const r = await report(c);
-    expect(r.rows.map((x) => [x.agent, x.state, x.project.name, x.model, x.messages, x.tokens.in, x.tokens.cacheRead]).sort()).toEqual([
-      ["antigravity", "external", "agy-dir", "gemini-4-argon", 1, 7, 2], ["opencode", "external", "oc-dir", "openrouter/x", 1, 10, 0]]);
+    expect(
+      r.rows
+        .map((x) => [x.agent, x.state, x.project.name, x.model, x.messages, x.tokens.in, x.tokens.cacheRead])
+        .sort(),
+    ).toEqual([
+      ["antigravity", "external", "agy-dir", "gemini-4-argon", 1, 7, 2],
+      ["opencode", "external", "oc-dir", "openrouter/x", 1, 10, 0],
+    ]);
     expect((await report(c)).rows).toEqual(r.rows);
     c.close();
   });
@@ -343,8 +502,15 @@ test("a subagent's file growing alone is read again", async () => {
   await withClaudeDir(home, async () => {
     const id = "e0000000-0000-4000-8000-000000000003";
     claudeTranscript(home, id, join(home, "elsewhere"), [said1, replied("a", 10, 1)]);
-    const dir = join(home, ".claude/projects/-x", id, "subagents"), f = join(dir, "agent-1.jsonl");
-    const sub = (n: string, i: number) => JSON.stringify({ type: "assistant", isSidechain: true, timestamp: new Date(1e12 + 500).toISOString(), message: { id: n, model: "claude-opus-5-5", usage: u(i, 1) } }) + "\n";
+    const dir = join(home, ".claude/projects/-x", id, "subagents"),
+      f = join(dir, "agent-1.jsonl");
+    const sub = (n: string, i: number) =>
+      JSON.stringify({
+        type: "assistant",
+        isSidechain: true,
+        timestamp: new Date(1e12 + 500).toISOString(),
+        message: { id: n, model: "claude-opus-5-5", usage: u(i, 1) },
+      }) + "\n";
     mkdirSync(dir, { recursive: true });
     writeFileSync(f, sub("s1", 7));
     const c = await client((await start(home)).path);
@@ -361,7 +527,10 @@ test("the scanner's account is resolved with the host settings' agent env", asyn
     const db = openDb(home);
     db.setSettings("host", { agents: { claude: { env: { ANTHROPIC_API_KEY: "host-key" } } } });
     db.close();
-    claudeTranscript(home, "e0000000-0000-4000-8000-000000000004", join(home, "elsewhere"), [said1, replied("a", 10, 1)]);
+    claudeTranscript(home, "e0000000-0000-4000-8000-000000000004", join(home, "elsewhere"), [
+      said1,
+      replied("a", 10, 1),
+    ]);
     const c = await client((await start(home)).path);
     expect((await report(c)).rows.map((x) => x.account)).toEqual([keyId("host-key")]);
     c.close();
@@ -369,13 +538,19 @@ test("the scanner's account is resolved with the host settings' agent env", asyn
 });
 
 test("an outside folder beside a project or in a claude scratchpad of its sessions is that project's, rows taken before it was added too", async () => {
-  const home = await temp(), src = realpathSync(await repo());
+  const home = await temp(),
+    src = realpathSync(await repo());
   await withClaudeDir(home, async () => {
     claudeTranscript(home, "e0000000-0000-4000-8000-000000000003", `${src}-race/sub`, [said1, replied("a", 10, 1)]);
     const c = await client((await start(home)).path);
     expect((await report(c)).rows.map((x) => [x.project.id, x.project.name])).toEqual([[null, "sub"]]);
     const p = await c.call<{ id: string; name: string }>("project.add", { path: src });
-    claudeTranscript(home, "e0000000-0000-4000-8000-000000000004", `/private/tmp/claude-501/${src.replace(/[^a-zA-Z0-9]/g, "-")}/s/scratchpad/run-1`, [said1, replied("b", 20, 2)]);
+    claudeTranscript(
+      home,
+      "e0000000-0000-4000-8000-000000000004",
+      `/private/tmp/claude-501/${src.replace(/[^a-zA-Z0-9]/g, "-")}/s/scratchpad/run-1`,
+      [said1, replied("b", 20, 2)],
+    );
     expect((await report(c)).rows.map((x) => [x.state, x.project.id, x.messages])).toEqual([["external", p.id, 2]]);
     c.close();
   });

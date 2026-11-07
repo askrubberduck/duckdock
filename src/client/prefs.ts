@@ -21,7 +21,8 @@ export function readLoadout(file = PREFS, log: (s: string) => void = console.err
   try {
     p = JSON.parse(readFileSync(file, "utf8"));
   } catch (e) {
-    if ((e as NodeJS.ErrnoException)?.code !== "ENOENT") log(`${file}: ${(e as Error)?.message ?? e}; seeding the loadout again`);
+    if ((e as NodeJS.ErrnoException)?.code !== "ENOENT")
+      log(`${file}: ${(e as Error)?.message ?? e}; seeding the loadout again`);
     return;
   }
   if (p?.loadout === undefined) return;
@@ -38,7 +39,10 @@ function write(file: string, text: string, mode?: number) {
   try {
     writeFileSync(tmp, text, { mode });
     renameSync(tmp, file); // atomic: a reader sees the old file or the new one
-  } catch (e) { rmSync(tmp, { force: true }); throw e; } // never left beside it, whole or cut (a moved panel's prefs: the client's)
+  } catch (e) {
+    rmSync(tmp, { force: true });
+    throw e;
+  } // never left beside it, whole or cut (a moved panel's prefs: the client's)
 }
 const prefs = (file: string) => {
   try {
@@ -48,14 +52,16 @@ const prefs = (file: string) => {
     return {};
   }
 };
-export const writeLoadout = (loadout: Slot[], file = PREFS) => write(file, JSON.stringify({ ...prefs(file), loadout: normalize(loadout) }, null, 2) + "\n");
+export const writeLoadout = (loadout: Slot[], file = PREFS) =>
+  write(file, JSON.stringify({ ...prefs(file), loadout: normalize(loadout) }, null, 2) + "\n");
 // The TUI rings the terminal bell unless "bell": false.
 export const readBell = (file = PREFS) => prefs(file).bell !== false;
 // How a link opens (a chat's, a login's page), in the app and the TUI: asked each time, the system browser, or through
 // the link's host (the system browser for the local one).
 export type OpenLinks = "ask" | "system" | "host";
 export const OPEN_LINKS: OpenLinks[] = ["ask", "system", "host"];
-export const readOpenLinks = (file = PREFS): OpenLinks => (OPEN_LINKS.includes(prefs(file).openLinks) ? prefs(file).openLinks : "ask");
+export const readOpenLinks = (file = PREFS): OpenLinks =>
+  OPEN_LINKS.includes(prefs(file).openLinks) ? prefs(file).openLinks : "ask";
 // Through the host (Settings › General): which browser (hostlogin.ts BROWSERS; absent, unknown or not installed: the
 // first found) and its profile: one-time (removed when it closes), per host, or one shared by every host.
 export const BROWSER_IDS = ["chrome", "chromium", "edge", "brave"];
@@ -63,13 +69,24 @@ export type BrowserProfile = "once" | "host" | "shared";
 export const BROWSER_PROFILES: BrowserProfile[] = ["once", "host", "shared"];
 export function readHostBrowser(file = PREFS): { browser?: string; profile: BrowserProfile } {
   const p = prefs(file);
-  return { browser: BROWSER_IDS.includes(p.hostBrowser) ? p.hostBrowser : undefined, profile: BROWSER_PROFILES.includes(p.browserProfile) ? p.browserProfile : "host" };
+  return {
+    browser: BROWSER_IDS.includes(p.hostBrowser) ? p.hostBrowser : undefined,
+    profile: BROWSER_PROFILES.includes(p.browserProfile) ? p.browserProfile : "host",
+  };
 }
-export const readLabs = (file = PREFS): Lab[] => ((l) => (Array.isArray(l) ? LABS.filter((x) => l.includes(x)) : []))(prefs(file).labs);
+export const readLabs = (file = PREFS): Lab[] =>
+  ((l) => (Array.isArray(l) ? LABS.filter((x) => l.includes(x)) : []))(prefs(file).labs);
 export type Links = { openLinks?: OpenLinks; hostBrowser?: string; browserProfile?: BrowserProfile; labs?: Lab[] };
 // Only the keys given (undefined ones would drop the file's).
 export const writeLinks = (v: Links, file = PREFS) =>
-  write(file, JSON.stringify({ ...prefs(file), ...Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined)) }, null, 2) + "\n");
+  write(
+    file,
+    JSON.stringify(
+      { ...prefs(file), ...Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined)) },
+      null,
+      2,
+    ) + "\n",
+  );
 
 // serve --remote (serve/remote.ts): its port on 127.0.0.1, which `tailscale serve` fronts ("remotePort"), and the one
 // page origin it lets in ("remoteOrigin", https://<node>.ts.net) and the one Tailscale login that may pair
@@ -77,9 +94,25 @@ export const writeLinks = (v: Links, file = PREFS) =>
 // the host alias the panel runs on (serve/panel.ts), absent: this machine. name ("remoteNode"): that node's hostname,
 // the one address phones keep wherever it runs; absent: duckdock-<user>.
 export function readRemote(file = PREFS): { port: number; origin?: string; login?: string; at?: string; name: string } {
-  const p = prefs(file), s = (v: unknown) => (typeof v === "string" && v ? v : undefined);
-  const name = s(p.remoteNode) && /^[a-z0-9][a-z0-9-]{0,62}$/.test(p.remoteNode) ? p.remoteNode : `duckdock-${userInfo().username.toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 50) || "panel"}`;
-  return { port: Number.isInteger(p.remotePort) && p.remotePort >= 0 && p.remotePort < 65536 ? p.remotePort : 7787, origin: s(p.remoteOrigin), login: s(p.remoteLogin), at: s(p.remoteAt), name };
+  const p = prefs(file),
+    s = (v: unknown) => (typeof v === "string" && v ? v : undefined);
+  const name =
+    s(p.remoteNode) && /^[a-z0-9][a-z0-9-]{0,62}$/.test(p.remoteNode)
+      ? p.remoteNode
+      : `duckdock-${
+          userInfo()
+            .username.toLowerCase()
+            .replace(/[^a-z0-9-]+/g, "-")
+            .replace(/^-+|-+$/g, "")
+            .slice(0, 50) || "panel"
+        }`;
+  return {
+    port: Number.isInteger(p.remotePort) && p.remotePort >= 0 && p.remotePort < 65536 ? p.remotePort : 7787,
+    origin: s(p.remoteOrigin),
+    login: s(p.remoteLogin),
+    at: s(p.remoteAt),
+    name,
+  };
 }
 // The keys given; null drops one.
 export const writePrefs = (v: Record<string, unknown>, file = PREFS) => {
@@ -91,7 +124,11 @@ export const readPrefs = (file = PREFS): Record<string, unknown> => prefs(file);
 
 // The TUI's last open chat (last.ts), beside the prefs.
 export const lastFile = (file = join(dirname(PREFS), "last.json")): LastStore => ({
-  load: () => { try { return JSON.parse(readFileSync(file, "utf8")); } catch {} },
+  load: () => {
+    try {
+      return JSON.parse(readFileSync(file, "utf8"));
+    } catch {}
+  },
   save: (l) => write(file, JSON.stringify(l)),
 });
 // Linear and Jira credentials (tickets.ts), beside the prefs: tokens, so only the user's to read. Unreadable counts as

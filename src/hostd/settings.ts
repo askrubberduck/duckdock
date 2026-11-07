@@ -1,12 +1,54 @@
 // Settings layers, secrets and the bits of workspace setup they drive. See protocol.ts for the layers.
 import { createHash } from "node:crypto";
-import { chmodSync, closeSync, constants, existsSync, fstatSync, fsyncSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  closeSync,
+  constants,
+  existsSync,
+  fstatSync,
+  fsyncSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  readSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, isAbsolute, join, sep } from "node:path";
-import { AGENT_EXE, AGENT_HOME, AGENTS, TRACKER_SECRETS, type AgentKind, type EffectiveSettings, type HostSettings, type Notifications, type Params, type Project, type ProjectSettings, type Result, type SettingsSource, type SettingsView, type SyncedTrackers, type Trust, type TrustMode, type Style } from "../protocol.ts";
+import {
+  AGENT_EXE,
+  AGENT_HOME,
+  AGENTS,
+  TRACKER_SECRETS,
+  type AgentKind,
+  type EffectiveSettings,
+  type HostSettings,
+  type Notifications,
+  type Params,
+  type Project,
+  type ProjectSettings,
+  type Result,
+  type SettingsSource,
+  type SettingsView,
+  type Trust,
+  type TrustMode,
+  type Style,
+} from "../protocol.ts";
 import type { Db, ProjectRow } from "./db.ts";
 import { cleanOrigin } from "./git.ts";
 import { sessionOpts } from "../params-schema.ts";
-import { BRANCH_PREFIX, BRANCH_PREFIX_RULE, hostSettings, isObj, parse, projectSettings, syncedTrackers } from "../settings-schema.ts";
+import {
+  BRANCH_PREFIX,
+  BRANCH_PREFIX_RULE,
+  hostSettings,
+  isObj,
+  parse,
+  projectSettings,
+  syncedTrackers,
+} from "../settings-schema.ts";
 import { runFile, which } from "./proc.ts";
 import { redact, redactStored, secretLines } from "./redact.ts";
 import type { Trackers } from "../tickets.ts";
@@ -16,7 +58,8 @@ const SECRET_REF = /\$\{secret:([^}]*)\}/g;
 export const usesSecret = (v: string) => v.includes("${secret:");
 // Env names that run code, redirect TLS/network or reach into git/tmux/the shell. Only the host and
 // session layers may set them; the local layer may still set provider config (PROVIDER_ENV).
-const EXEC_ENV = /^(PATH|HOME|SHELL|USER|NODE_OPTIONS|NODE_PATH|NODE_EXTRA_CA_CERTS|NODE_TLS_REJECT_UNAUTHORIZED|LD_.*|DYLD_.*|BASH_ENV|ENV|ZDOTDIR|PROMPT_COMMAND|GIT_.*|SSL_CERT_.*|REQUESTS_CA_BUNDLE|CURL_CA_BUNDLE|.*_PROXY|.*_proxy|TMUX.*|TERM.*|XDG_.*|PYTHON.*|PERL5OPT|PERL5LIB|RUBYOPT|RUBYLIB|JAVA_TOOL_OPTIONS|_JAVA_OPTIONS|EDITOR|VISUAL|PAGER|LESSOPEN|LESSCLOSE|.*ASKPASS|SHELLOPTS|BASHOPTS|PS4|npm_config_.*|NPM_CONFIG_.*|BUN_.*|CC|CXX|RUSTC_WRAPPER|RUSTC|TMPDIR|DOCKER_HOST|KUBECONFIG|SSH_AUTH_SOCK)$/;
+const EXEC_ENV =
+  /^(PATH|HOME|SHELL|USER|NODE_OPTIONS|NODE_PATH|NODE_EXTRA_CA_CERTS|NODE_TLS_REJECT_UNAUTHORIZED|LD_.*|DYLD_.*|BASH_ENV|ENV|ZDOTDIR|PROMPT_COMMAND|GIT_.*|SSL_CERT_.*|REQUESTS_CA_BUNDLE|CURL_CA_BUNDLE|.*_PROXY|.*_proxy|TMUX.*|TERM.*|XDG_.*|PYTHON.*|PERL5OPT|PERL5LIB|RUBYOPT|RUBYLIB|JAVA_TOOL_OPTIONS|_JAVA_OPTIONS|EDITOR|VISUAL|PAGER|LESSOPEN|LESSCLOSE|.*ASKPASS|SHELLOPTS|BASHOPTS|PS4|npm_config_.*|NPM_CONFIG_.*|BUN_.*|CC|CXX|RUSTC_WRAPPER|RUSTC|TMPDIR|DOCKER_HOST|KUBECONFIG|SSH_AUTH_SOCK)$/;
 const PROVIDER_ENV = /^(ANTHROPIC_.*|CLAUDE_.*|OPENAI_.*|CODEX_.*|AWS_.*|GOOGLE_.*)$/;
 const MAX_PROJECT_FILE = 256 << 10;
 
@@ -43,8 +86,12 @@ export function merge(a: unknown, b: unknown): unknown {
 export const checkHost = (v: unknown): HostSettings => {
   const s = parse(hostSettings, v, "host");
   for (const a of AGENTS) {
-    for (const [at, x] of [["env", s.env?.[AGENT_HOME[a]]], [`agents.${a}.env`, s.agents?.[a]?.env?.[AGENT_HOME[a]]]] as const) {
-      if (x !== undefined && !/^\/[^$]*$/.test(x)) throw new Error(`host.${at}.${AGENT_HOME[a]}: an absolute path, without ~, $VAR or \${secret:…}`);
+    for (const [at, x] of [
+      ["env", s.env?.[AGENT_HOME[a]]],
+      [`agents.${a}.env`, s.agents?.[a]?.env?.[AGENT_HOME[a]]],
+    ] as const) {
+      if (x !== undefined && !/^\/[^$]*$/.test(x))
+        throw new Error(`host.${at}.${AGENT_HOME[a]}: an absolute path, without ~, $VAR or \${secret:…}`);
     }
   }
   return s;
@@ -54,20 +101,28 @@ export const checkHost = (v: unknown): HostSettings => {
 export const checkProject = (v: unknown, at: "project" | "local" = "project", dropped?: string[]): ProjectSettings => {
   const p = parse(projectSettings, v, at, dropped);
   for (const k of Object.keys(p.env ?? {})) {
-    if (EXEC_ENV.test(k) || (at === "project" && PROVIDER_ENV.test(k))) throw new Error(`${at}.env.${k} may only be set in host settings or per session`);
+    if (EXEC_ENV.test(k) || (at === "project" && PROVIDER_ENV.test(k)))
+      throw new Error(`${at}.env.${k} may only be set in host settings or per session`);
   }
-  if (at === "project" && usesSecret(JSON.stringify(p))) throw new Error("project file may not reference secrets; set it in local settings");
+  if (at === "project" && usesSecret(JSON.stringify(p)))
+    throw new Error("project file may not reference secrets; set it in local settings");
   return p;
 };
 export const checkSessionOpts = (p: unknown) => {
   const o = parse(sessionOpts, p, "");
-  return { env: o.env, model: o.model, effort: o.effort, ...(o.fast && { fast: true }),
+  return {
+    env: o.env,
+    model: o.model,
+    effort: o.effort,
+    ...(o.fast && { fast: true }),
     ...(o.options && Object.keys(o.options).length && { options: o.options }),
-    ...(o.plan !== undefined && { plan: o.plan }) };
+    ...(o.plan !== undefined && { plan: o.plan }),
+  };
 };
 
 // Drops undefined values and empty tables.
-const prune = (o: Obj): Obj => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && !(isObj(v) && !Object.keys(v).length)));
+const prune = (o: Obj): Obj =>
+  Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && !(isObj(v) && !Object.keys(v).length)));
 
 const toml = (text: string): Obj => {
   const t = Bun.TOML.parse(text);
@@ -77,10 +132,11 @@ const toml = (text: string): Obj => {
 function duckdockFile(text: string): Obj {
   const t = toml(text);
   const s = t.scripts;
-  if (isObj(s)) for (const k of ["setup", "teardown"]) {
-    const v = s[k];
-    if (isObj(v) && Object.keys(v).every((x) => x === "command")) s[k] = v.command;
-  }
+  if (isObj(s))
+    for (const k of ["setup", "teardown"]) {
+      const v = s[k];
+      if (isObj(v) && Object.keys(v).every((x) => x === "command")) s[k] = v.command;
+    }
   return t;
 }
 
@@ -89,7 +145,12 @@ const runs = (r: unknown) =>
   typeof r === "string"
     ? { run: { command: r } }
     : isObj(r)
-      ? Object.fromEntries(Object.entries(r).map(([k, v]) => [k, isObj(v) ? prune({ command: v.command, cwd: v.cwd, default: v.default }) : { command: v }]))
+      ? Object.fromEntries(
+          Object.entries(r).map(([k, v]) => [
+            k,
+            isObj(v) ? prune({ command: v.command, cwd: v.cwd, default: v.default }) : { command: v },
+          ]),
+        )
       : undefined;
 function conductorToml(text: string) {
   const t = toml(text);
@@ -106,7 +167,9 @@ function conductorToml(text: string) {
 function conductorJson(text: string) {
   const j: unknown = JSON.parse(text);
   const s: Obj = isObj(j) && isObj(j.scripts) ? j.scripts : {};
-  return prune({ scripts: prune({ setup: s.setup, teardown: s.archive, run: typeof s.run === "string" ? runs(s.run) : undefined }) });
+  return prune({
+    scripts: prune({ setup: s.setup, teardown: s.archive, run: typeof s.run === "string" ? runs(s.run) : undefined }),
+  });
 }
 
 const PROJECT_FILES = [
@@ -116,7 +179,15 @@ const PROJECT_FILES = [
 ] as const;
 
 // parsed: the file as parsed, before validation (settings is null when that fails, error says why).
-type ProjectFile = { settings: ProjectSettings | null; parsed?: Obj; source: SettingsSource; error?: string; warning?: string; text?: string; hash?: string };
+type ProjectFile = {
+  settings: ProjectSettings | null;
+  parsed?: Obj;
+  source: SettingsSource;
+  error?: string;
+  warning?: string;
+  text?: string;
+  hash?: string;
+};
 
 // Repo content, so a link, FIFO, device or huge file must neither hang hostd nor read anything
 // outside the project. null: absent.
@@ -136,10 +207,11 @@ function readBounded(dir: string, rel: string): Buffer | null {
     if (st.size > MAX_PROJECT_FILE) throw new Error(`is larger than ${MAX_PROJECT_FILE >> 10} KiB`);
     const real = realpathSync(path);
     const rst = statSync(real); // a parent swapped for a link resolves elsewhere
-    if (!inside(realpathSync(dir), real) || rst.dev !== st.dev || rst.ino !== st.ino) throw new Error("resolves outside the project");
+    if (!inside(realpathSync(dir), real) || rst.dev !== st.dev || rst.ino !== st.ino)
+      throw new Error("resolves outside the project");
     const buf = Buffer.alloc(MAX_PROJECT_FILE + 1);
     let n = 0;
-    for (let r; n < buf.length && (r = readSync(fd, buf, n, buf.length - n, null)) > 0; ) n += r;
+    for (let r; n < buf.length && (r = readSync(fd, buf, n, buf.length - n, null)) > 0;) n += r;
     if (n > MAX_PROJECT_FILE) throw new Error(`is larger than ${MAX_PROJECT_FILE >> 10} KiB`);
     return buf.subarray(0, n);
   } finally {
@@ -169,7 +241,14 @@ export function readProjectFile(dir: string): ProjectFile {
     try {
       const dropped: string[] = [];
       const settings = checkProject(structuredClone(parsed), "project", dropped); // a copy: parsed stays as read
-      return { settings, parsed, source, text, hash, ...(dropped.length && { warning: `ignored ${dropped.join("; ")}` }) };
+      return {
+        settings,
+        parsed,
+        source,
+        text,
+        hash,
+        ...(dropped.length && { warning: `ignored ${dropped.join("; ")}` }),
+      };
     } catch (e) {
       return { settings: null, parsed, source, error: `${rel}: ${(e as Error).message}`, text, hash };
     }
@@ -178,27 +257,40 @@ export function readProjectFile(dir: string): ProjectFile {
 }
 
 // Pure trust rules, shared with the mock client. approved: the hash the user approved, if any.
-export const trustState = (mode: TrustMode, source: SettingsSource, hash: string | null | undefined, approved: string | undefined): Trust["state"] =>
+export const trustState = (
+  mode: TrustMode,
+  source: SettingsSource,
+  hash: string | null | undefined,
+  approved: string | undefined,
+): Trust["state"] =>
   mode === "trusted" ? "trusted" : !hash ? "none" : !approved ? "untrusted" : approved === hash ? "trusted" : "changed";
 export const trustColor = (mode: TrustMode, source: SettingsSource, state: Trust["state"]): Project["trustColor"] =>
   mode === "unsafe" ? "red" : state === "trusted" ? "green" : !source ? "grey" : "yellow";
 
 // Each style's rule, before the project's prompt so that one (and the repo's or the human's own) wins.
 export const STYLE_TEXT: Record<Style, string> = {
-  askrubberduck: "duckdock writing rule. Write to the human in the language they write to you, else in the task's language. "
-    + "Follow Simplified Technical English, in that language too: one idea per sentence, sentences of at most 20 words, active voice, "
-    + "the imperative for steps, one term for one thing. No filler, no preamble, no recap, no hedging. "
-    + "Address the human as \"you\"; in the third person call them \"the human\" (in Russian «человек»), never the user or the owner. "
-    + "A question states the fact you lack, why it blocks you and the options; nothing more. "
-    + "The project's instructions below, the repo's agent files (CLAUDE.md, AGENTS.md) and the human's own instructions take precedence over this rule.",
+  askrubberduck:
+    "duckdock writing rule. Write to the human in the language they write to you, else in the task's language. " +
+    "Follow Simplified Technical English, in that language too: one idea per sentence, sentences of at most 20 words, active voice, " +
+    "the imperative for steps, one term for one thing. No filler, no preamble, no recap, no hedging. " +
+    'Address the human as "you"; in the third person call them "the human" (in Russian «человек»), never the user or the owner. ' +
+    "A question states the fact you lack, why it blocks you and the options; nothing more. " +
+    "The project's instructions below, the repo's agent files (CLAUDE.md, AGENTS.md) and the human's own instructions take precedence over this rule.",
   none: "",
 };
 
 // The host's factory reaches every project; the line runs where factory.on says so, else where the project's own
 // layers have a [factory]. No factory in the result: no line.
-export const effective = (host: HostSettings, project?: ProjectSettings | null, local?: ProjectSettings): EffectiveSettings => {
+export const effective = (
+  host: HostSettings,
+  project?: ProjectSettings | null,
+  local?: ProjectSettings,
+): EffectiveSettings => {
   const { factory: hf, ...h } = host;
-  const { factory: own, ...e } = merge<EffectiveSettings>(merge<EffectiveSettings>({ branchPrefix: "duckdock/", ...h }, project ?? {}), local ?? {});
+  const { factory: own, ...e } = merge<EffectiveSettings>(
+    merge<EffectiveSettings>({ branchPrefix: "duckdock/", ...h }, project ?? {}),
+    local ?? {},
+  );
   const f = merge(hf ?? {}, own ?? {});
   return (f.on ?? !!own) ? { ...e, factory: f } : e;
 };
@@ -236,7 +328,10 @@ export function secretStore(home: string) {
         closeSync(fd);
       }
       renameSync(tmp, path);
-    } catch (e) { rmSync(tmp, { force: true }); throw e; } // the secrets never left beside it
+    } catch (e) {
+      rmSync(tmp, { force: true });
+      throw e;
+    } // the secrets never left beside it
   };
   let cached = { key: "-", values: {} as Record<string, string> };
   const name = (n: unknown) => {
@@ -267,7 +362,12 @@ export function secretStore(home: string) {
         try {
           d = key ? read() : {};
         } catch {}
-        cached = { key, values: Object.fromEntries(Object.entries(d).flatMap(([n, x]) => (typeof x?.value === "string" ? [[n, x.value]] : []))) };
+        cached = {
+          key,
+          values: Object.fromEntries(
+            Object.entries(d).flatMap(([n, x]) => (typeof x?.value === "string" ? [[n, x.value]] : [])),
+          ),
+        };
       }
       return cached.values;
     },
@@ -275,11 +375,16 @@ export function secretStore(home: string) {
     // values substituted, by name, for redacting them from agent output.
     resolve(e: Record<string, string>, used: Record<string, string> = {}) {
       let d: Data | null = null;
-      return Object.fromEntries(Object.entries(e).map(([k, v]) => [k, v.replace(SECRET_REF, (_, n: string) => {
-        d ??= read();
-        if (!Object.hasOwn(d, n)) throw new Error(`missing secret ${n} (used by env ${k}); add it with secret.set`);
-        return (used[n] = d[n]!.value);
-      })]));
+      return Object.fromEntries(
+        Object.entries(e).map(([k, v]) => [
+          k,
+          v.replace(SECRET_REF, (_, n: string) => {
+            d ??= read();
+            if (!Object.hasOwn(d, n)) throw new Error(`missing secret ${n} (used by env ${k}); add it with secret.set`);
+            return (used[n] = d[n]!.value);
+          }),
+        ]),
+      );
     },
   };
 }
@@ -309,7 +414,10 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     if (!origins.has(p.id)) {
       let o = "";
       try {
-        if (p.git) o = Bun.spawnSync(["git", "remote", "get-url", "origin"], { cwd: p.path, stderr: "ignore" }).stdout.toString().trim();
+        if (p.git)
+          o = Bun.spawnSync(["git", "remote", "get-url", "origin"], { cwd: p.path, stderr: "ignore" })
+            .stdout.toString()
+            .trim();
       } catch {} // the folder is gone
       origins.set(p.id, o ? cleanOrigin(o) : null);
     }
@@ -317,8 +425,12 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   };
   const view = (p: ProjectRow, file = readProjectFile(p.path)): Project => {
     const trustMode = modeOf(p.id);
-    const state = trustOf(p.id, file).state, color = trustColor(trustMode, file.source, state);
-    const views = Object.keys({ ...(trustMode !== "unsafe" && state === "trusted" && file.settings?.views), ...db.settings(`local:${p.id}`).views });
+    const state = trustOf(p.id, file).state,
+      color = trustColor(trustMode, file.source, state);
+    const views = Object.keys({
+      ...(trustMode !== "unsafe" && state === "trusted" && file.settings?.views),
+      ...db.settings(`local:${p.id}`).views,
+    });
     const v = { ...p, trustMode, trustColor: color, origin: originOf(p), ...(views.length && { views }) };
     const seen = `${color} ${views}`;
     if (colors.has(p.id) && colors.get(p.id) !== seen) broadcast("project", v);
@@ -334,13 +446,15 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     const trust = trustOf(projectId, file);
     let gated: ProjectSettings | null = null;
     let warning = file.warning;
-    if (mode === "unsafe") {} // ignored entirely
+    if (mode === "unsafe") {
+    } // ignored entirely
     else if (trust.state === "trusted") gated = file.settings;
     else if (file.parsed?.branchPrefix !== undefined) {
       const bp = file.parsed.branchPrefix;
       if (typeof bp === "string" && BRANCH_PREFIX.test(bp)) gated = { branchPrefix: bp };
       // A file that parsed already warned of it.
-      else if (!file.settings) warning = [warning, `branchPrefix ignored: must be ${BRANCH_PREFIX_RULE}`].filter(Boolean).join("; ");
+      else if (!file.settings)
+        warning = [warning, `branchPrefix ignored: must be ${BRANCH_PREFIX_RULE}`].filter(Boolean).join("; ");
     }
     return { host: host(), local: db.settings(`local:${projectId}`), file, trust, gated, warning, mode };
   };
@@ -348,15 +462,28 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   // in trusted mode) is an error.
   const strict = (projectId: string) => {
     const l = layers(projectId);
-    if (l.mode !== "unsafe" && l.trust.state === "trusted" && l.file.error) throw new Error(`project settings: ${l.file.error}`);
+    if (l.mode !== "unsafe" && l.trust.state === "trusted" && l.file.error)
+      throw new Error(`project settings: ${l.file.error}`);
     return l;
   };
 
   // What an adapter start gets from the layers. Throws on a missing secret. secrets: the resolved
   // values by name, never sent anywhere; hostd redacts them from agent output.
-  function spawn(a: AgentKind, projectId: string, s: { env?: Record<string, string>; model?: string; effort?: string; fast?: boolean; options?: Record<string, string>; plan?: boolean }) {
+  function spawn(
+    a: AgentKind,
+    projectId: string,
+    s: {
+      env?: Record<string, string>;
+      model?: string;
+      effort?: string;
+      fast?: boolean;
+      options?: Record<string, string>;
+      plan?: boolean;
+    },
+  ) {
     const l = strict(projectId);
-    const ag = l.host.agents?.[a] ?? {}, eff = effective(l.host, l.gated, l.local);
+    const ag = l.host.agents?.[a] ?? {},
+      eff = effective(l.host, l.gated, l.local);
     const used: Record<string, string> = {};
     return {
       env: secrets.resolve({ ...l.host.env, ...ag.env, ...l.gated?.env, ...l.local.env, ...s.env }, used),
@@ -453,7 +580,8 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       const l = strict(projectId);
       return effective(l.host, l.gated, l.local);
     },
-    defaultPermission: (a: AgentKind, projectId: string) => (modeOf(projectId) === "unsafe" ? "ask" : host().agents?.[a]?.defaultPermission),
+    defaultPermission: (a: AgentKind, projectId: string) =>
+      modeOf(projectId) === "unsafe" ? "ask" : host().agents?.[a]?.defaultPermission,
     spawn,
     // agent.models: what an agent of this project, else one from the host layers alone, starts with.
     // trusted: the project file is trusted (green); only then does a listing read the project's own config.
@@ -461,7 +589,12 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       if (projectId !== undefined) return spawn(a, projectId, {});
       const h = host();
       const used: Record<string, string> = {};
-      return { env: secrets.resolve({ ...h.env, ...h.agents?.[a]?.env }, used), binary: h.agents?.[a]?.binary, secrets: used, trusted: false };
+      return {
+        env: secrets.resolve({ ...h.env, ...h.agents?.[a]?.env }, used),
+        binary: h.agents?.[a]?.binary,
+        secrets: used,
+        trusted: false,
+      };
     },
     // The agent's executable: its settings path, else hostd's PATH lookup (what host.status reports).
     exe: (a: AgentKind) => host().agents?.[a]?.binary ?? which(AGENT_EXE[a]) ?? undefined,
@@ -473,9 +606,15 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     // The trackers a client synced (tracker.sync), each only with its token stored: what tracker.call serves itself.
     // Never sent anywhere.
     trackers(): Trackers {
-      const t = db.settings("trackers"), v = secrets.values();
-      const key = v[TRACKER_SECRETS.linear], token = v[TRACKER_SECRETS.jira];
-      return { ...(t.linear && key && { linear: { apiKey: key } }), ...(t.jira && token && { jira: { ...t.jira, token } }), ...(t.repos && { repos: t.repos }) };
+      const t = db.settings("trackers"),
+        v = secrets.values();
+      const key = v[TRACKER_SECRETS.linear],
+        token = v[TRACKER_SECRETS.jira];
+      return {
+        ...(t.linear && key && { linear: { apiKey: key } }),
+        ...(t.jira && token && { jira: { ...t.jira, token } }),
+        ...(t.repos && { repos: t.repos }),
+      };
     },
     // The host env layer, secrets resolved: what host-side tools (gh) run with. secrets: for redacting their output.
     hostEnv() {
@@ -490,7 +629,8 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     scriptEnv(projectId: string, withSecrets: boolean) {
       const l = strict(projectId);
       const all = { ...l.host.env, ...l.gated?.env, ...l.local.env };
-      if (!withSecrets) return { env: Object.fromEntries(Object.entries(all).filter(([, v]) => !usesSecret(v))), secrets: {} };
+      if (!withSecrets)
+        return { env: Object.fromEntries(Object.entries(all).filter(([, v]) => !usesSecret(v))), secrets: {} };
       const used: Record<string, string> = {};
       return { env: secrets.resolve(all, used), secrets: used };
     },
@@ -518,7 +658,9 @@ export async function copyIgnored(src: string, dst: string, globs: string[], own
   let skipped = 0;
   if (!found.size) return { copied, skipped };
   // Without --no-index, tracked files never count as ignored.
-  const out = (await runFile(["git", "check-ignore", "-z", "--stdin"], { cwd: root, stdin: [...found].join("\0") + "\0" })).stdout; // exit 1 = none ignored
+  const out = (
+    await runFile(["git", "check-ignore", "-z", "--stdin"], { cwd: root, stdin: [...found].join("\0") + "\0" })
+  ).stdout; // exit 1 = none ignored
   let bytes = 0;
   // One fd for check and copy: the path can't be swapped for a link or FIFO in between.
   const copyOne = (from: string, to: string) => {
@@ -533,7 +675,11 @@ export async function copyIgnored(src: string, dst: string, globs: string[], own
       while (!existsSync(d)) d = dirname(d);
       if (!inside(droot, realpathSync(d))) return false; // a tracked symlinked dir in the worktree
       mkdirSync(dirname(to), { recursive: true });
-      const out = openSync(to, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, st.mode & 0o777);
+      const out = openSync(
+        to,
+        constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW,
+        st.mode & 0o777,
+      );
       try {
         writeFileSync(out, readFileSync(fd));
       } finally {

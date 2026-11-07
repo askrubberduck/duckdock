@@ -30,20 +30,29 @@ const kindIn = (c: CallLike) => c.kind ?? kindOf(c.name);
 // the last list since a clear in full (lastTodos), earlier ones as one line.
 export function todoIds(evs: SessionEvent[]) {
   const failed = new Set(evs.flatMap((e) => (e.type === "tool_result" && e.isError ? [e.id] : [])));
-  return new Set(evs.flatMap((e) => (e.type === "tool_call" && !e.parent && kindIn(e) === "todo" && !failed.has(e.id) ? [e.id] : [])));
+  return new Set(
+    evs.flatMap((e) =>
+      e.type === "tool_call" && !e.parent && kindIn(e) === "todo" && !failed.has(e.id) ? [e.id] : [],
+    ),
+  );
 }
 export const lastTodos = (evs: SessionEvent[]) => {
   const e = evs.findLast((e) => e.type === "todos" || e.type === "cleared");
   return e?.type === "todos" ? e : undefined;
 };
-export const todoCount = (items: TodoItem[]) => ({ done: items.filter((x) => x.status === "done").length, total: items.length });
+export const todoCount = (items: TodoItem[]) => ({
+  done: items.filter((x) => x.status === "done").length,
+  total: items.length,
+});
 // Outside the transcript only while something on it is left.
-export const openTodos = (s: Pick<Session, "todos">) => (s.todos?.some((x) => x.status !== "done") ? s.todos : undefined);
+export const openTodos = (s: Pick<Session, "todos">) =>
+  s.todos?.some((x) => x.status !== "done") ? s.todos : undefined;
 export const TODO_GLYPH: Record<TodoItem["status"], string> = { done: "✓", active: "◐", pending: "☐" };
 
 const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
 // One row's text: its first non-blank line (\r ends one too), control characters as spaces.
-const oneLine = (s: string) => (s.split(/\r\n?|\n/).find((l) => l.trim()) ?? "").replace(/[\x00-\x1f\x7f-\x9f]/g, " ").trim();
+const oneLine = (s: string) =>
+  (s.split(/\r\n?|\n/).find((l) => l.trim()) ?? "").replace(/[\x00-\x1f\x7f-\x9f]/g, " ").trim();
 // A failure's line: the one giving the exit code when there is one (opencode's comes last), else the first.
 const errorLine = (s: string) => oneLine(s.match(/^.*\bexit(?:ed)?(?: with)? code\b.*$/im)?.[0] ?? s);
 
@@ -51,21 +60,35 @@ const errorLine = (s: string) => oneLine(s.match(/^.*\bexit(?:ed)?(?: with)? cod
 // one worked out from the call (an older log, an import). Its preview: the file it works on, at the line its first
 // change is ("src/x.ts:42"; several files: each so, comma-separated) for a read or an edit, else what its input says (a search's
 // pattern over its directory).
-export function stepOf(c: CallLike, r?: Pick<Result, "output" | "isError" | "diff" | "patchCut"> & { ts?: number }, at?: number): Step {
-  const kind = kindIn(c), { name, input } = c;
+export function stepOf(
+  c: CallLike,
+  r?: Pick<Result, "output" | "isError" | "diff" | "patchCut"> & { ts?: number },
+  at?: number,
+): Step {
+  const kind = kindIn(c),
+    { name, input } = c;
   const o = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
   const change = r && !r.isError ? (r.diff ? diffChange(r.diff, r.patchCut) : changeOf(name, input, r.output)) : null;
-  const skill = kind === "skill" ? str(o.skill) ?? str(o.name) : undefined;
-  const title = oneLine(str(o.description) ?? skill ?? (change ? (change.write ? "Write" : "Update") : toolLabel(name)));
+  const skill = kind === "skill" ? (str(o.skill) ?? str(o.name)) : undefined;
+  const title = oneLine(
+    str(o.description) ?? skill ?? (change ? (change.write ? "Write" : "Update") : toolLabel(name)),
+  );
   // each file at its line: its own diff's, else (one file) the only diff's, whatever path that names
-  const ls = kind === "read" || kind === "edit" ? c.locations ?? [] : [];
-  const where = ls.map((l) => {
-    const line = l.line ?? lineOf((r?.diff?.find((d) => d.path === l.path) ?? (ls.length === 1 ? r?.diff?.[0] : undefined))?.hunks[0]);
-    return line ? `${l.path}:${line}` : l.path;
-  }).join(", ");
-  const preview = oneLine(kind === "skill" ? str(o.args) ?? "" : where || change?.path || toolArg(name, input));
+  const ls = kind === "read" || kind === "edit" ? (c.locations ?? []) : [];
+  const where = ls
+    .map((l) => {
+      const line =
+        l.line ??
+        lineOf((r?.diff?.find((d) => d.path === l.path) ?? (ls.length === 1 ? r?.diff?.[0] : undefined))?.hunks[0]);
+      return line ? `${l.path}:${line}` : l.path;
+    })
+    .join(", ");
+  const preview = oneLine(kind === "skill" ? (str(o.args) ?? "") : where || change?.path || toolArg(name, input));
   return {
-    kind, title, preview, change,
+    kind,
+    title,
+    preview,
+    change,
     isError: !!r?.isError,
     ...(r?.isError && { error: errorLine(r.output) }),
     ...(r?.ts !== undefined && at !== undefined && { ms: r.ts - at }),
@@ -87,19 +110,35 @@ export const stepLine = (c: CallLike) => {
 };
 type Progress = Extract<SessionEvent, { type: "progress" }>;
 // What a subagent does now: its latest step, a tool call of its own (last) or a progress report; and how many tools it used.
-export const agentNow = (step?: Progress, last?: Call) => step && !(last && last.seq > step.seq) ? step.text : last ? stepLine(last) : "";
+export const agentNow = (step?: Progress, last?: Call) =>
+  step && !(last && last.seq > step.seq) ? step.text : last ? stepLine(last) : "";
 export const agentUses = (calls: number, step?: Progress) => Math.max(calls, step?.tools ?? 0);
 // An event too large to send left part of it out (`omitted`): session.dump writes that part on the host, for its pager.
 export const omittedOf = (...es: (SessionEvent | undefined)[]) => es.filter((e): e is SessionEvent => !!e?.omitted);
 // The dump goes once read: hostd only wipes its tmp at start.
-export const pagerCmd = (path: string) => ["sh", "-lc", 'trap \'rm -f "$1"\' EXIT HUP INT TERM; ${PAGER:-less} "$1"', "sh", path];
-export const thinkStep = (text: string): Step => ({ kind: "think", title: t("step.thinking"), preview: oneLine(text), isError: false, change: null });
+export const pagerCmd = (path: string) => [
+  "sh",
+  "-lc",
+  'trap \'rm -f "$1"\' EXIT HUP INT TERM; ${PAGER:-less} "$1"',
+  "sh",
+  path,
+];
+export const thinkStep = (text: string): Step => ({
+  kind: "think",
+  title: t("step.thinking"),
+  preview: oneLine(text),
+  isError: false,
+  change: null,
+});
 
 // A command's duration as its row says it: tenths under 10 s ("3.2s"), else fmtDuration's.
-export const runFor = (ms: number) => (ms < 10_000 ? t("dur.s", { s: (Math.max(0, ms) / 1000).toFixed(1) }) : fmtDuration(ms));
+export const runFor = (ms: number) =>
+  ms < 10_000 ? t("dur.s", { s: (Math.max(0, ms) / 1000).toFixed(1) }) : fmtDuration(ms);
 // A command's end: "✓ 3.2s", "✕ exit 1 · 41s"; code null: killed; undefined: a failure without one ("✕ 41s").
 export const runEnd = (ms: number, ok: boolean, code?: number | null) =>
-  ok ? `✓ ${runFor(ms)}` : `✕ ${code === null ? `${t("shell.killed")} · ` : code !== undefined ? `${t("shell.exit", { code })} · ` : ""}${runFor(ms)}`;
+  ok
+    ? `✓ ${runFor(ms)}`
+    : `✕ ${code === null ? `${t("shell.killed")} · ` : code !== undefined ? `${t("shell.exit", { code })} · ` : ""}${runFor(ms)}`;
 // A failed command's exit code, as its agent words it ("Exit code 1", "exited with code 2").
 export const exitCode = (out: string) => {
   const m = /\bexit(?:ed)?(?: with)? code:? (\d+)/i.exec(out);
@@ -111,7 +150,10 @@ export const liveLines = (tail: string, n: number) => tail.replace(/\s+$/, "").s
 // The running turn's current step, for the working line in place of its verb: the latest call or ! shell still without
 // an end since the turn began, as one line ("npm test", "Update src/x.ts"); at: when it began (hostd's clock). pending:
 // a call the agent is still writing (store.ts state.pending), newer than any: "⠋ name".
-export function nowStep(evs: SessionEvent[], pending?: { name: string; at: number }): { text: string; at: number } | undefined {
+export function nowStep(
+  evs: SessionEvent[],
+  pending?: { name: string; at: number },
+): { text: string; at: number } | undefined {
   if (pending) return { text: `⠋ ${pending.name}`, at: pending.at };
   const ended = new Set<string>();
   for (let i = evs.length - 1; i >= 0; i--) {
@@ -121,7 +163,10 @@ export function nowStep(evs: SessionEvent[], pending?: { name: string; at: numbe
     else if (e.type === "shell" && !ended.has(e.id)) return { text: oneLine(e.command), at: e.ts };
     else if (e.type === "tool_call" && !e.parent && !ended.has(e.id) && kindIn(e) !== "todo") {
       const s = stepOf(e);
-      return { text: s.kind === "shell" && s.preview ? s.preview : s.preview ? `${s.title} ${s.preview}` : s.title, at: e.ts };
+      return {
+        text: s.kind === "shell" && s.preview ? s.preview : s.preview ? `${s.title} ${s.preview}` : s.title,
+        at: e.ts,
+      };
     }
   }
 }

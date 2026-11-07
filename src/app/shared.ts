@@ -23,7 +23,11 @@ let snap: Snapshot | undefined;
 // Drafts shown from this page's edits until the store has them: the text and the rev it is typed over (the rev of the
 // text shown before, then of this page's last write of it), never a snapshot's rev whose text was not shown.
 const mine = new Map<string, { text: string; rev: number }>();
-let shown = { drafts: new Map<string, string>(), shelf: { groups: [], pins: [], chatOrder: {}, chatPins: [] } as Shelf, lost: [] as Snapshot["lost"] };
+let shown = {
+  drafts: new Map<string, string>(),
+  shelf: { groups: [], pins: [], chatOrder: {}, chatPins: [] } as Shelf,
+  lost: [] as Snapshot["lost"],
+};
 // Each shown drafts map's snapshot revs: an edit's base is the rev of the text the composer rendered, not of a newer
 // snapshot it has not shown yet (renders lag show() by a frame).
 const revsOf = new WeakMap<Map<string, string>, Map<string, number>>();
@@ -45,13 +49,21 @@ function push(...ops: Op[]) {
 }
 function show() {
   const at = snap ?? { drafts: {}, shelf: { groups: [], pins: [], chatOrder: {}, chatPins: [] }, lost: [] };
-  const d = new Map(Object.entries(at.drafts).filter(([, x]) => x.text).map(([k, x]) => [k, x.text]));
+  const d = new Map(
+    Object.entries(at.drafts)
+      .filter(([, x]) => x.text)
+      .map(([k, x]) => [k, x.text]),
+  );
   for (const [k, m] of mine) m.text ? d.set(k, m.text) : d.delete(k);
   const ops = jr.j.ops;
   const revs = new Map(Object.entries(at.drafts).map(([k, x]) => [k, x.rev]));
   for (const [k, m] of mine) revs.set(k, m.rev); // an overlay shown: its own rev, not the hidden snapshot's
   revsOf.set(d, revs);
-  shown = { drafts: d, shelf: ops.reduce(applyShelf, at.shelf), lost: at.lost.filter((x) => !ops.some((op) => op.t === "lost.dismiss" && op.id === x.id)) };
+  shown = {
+    drafts: d,
+    shelf: ops.reduce(applyShelf, at.shelf),
+    lost: at.lost.filter((x) => !ops.some((op) => op.t === "lost.dismiss" && op.id === x.id)),
+  };
   changed();
 }
 let client: Serve;
@@ -60,7 +72,9 @@ async function flush() {
   const b = jr.take();
   if (!b) return; // none, or one in flight
   let r: Awaited<ReturnType<Serve["stateApply"]>>;
-  try { r = await client.stateApply(b); } catch (e) {
+  try {
+    r = await client.stateApply(b);
+  } catch (e) {
     jr.fail();
     if ((e as { offline?: boolean })?.offline) return void flush(); // its snapshot found this batch in flight: sent again, same seqs
     return void notify(String((e as Error)?.message ?? e), "error"); // kept, shown; sent again on the next connection
@@ -68,12 +82,15 @@ async function flush() {
   if ("busy" in r) return void (jr.fail(), setTimeout(flush, 250));
   jr.ack(r.hi);
   for (const k of new Set(b.ops.flatMap((o) => (o.t === "draft" ? [o.key] : [])))) {
-    const m = mine.get(k), rev = r.revs[k], text = b.ops.findLast((o): o is Extract<Op, { t: "draft" }> => o.t === "draft" && o.key === k)?.text;
+    const m = mine.get(k),
+      rev = r.revs[k],
+      text = b.ops.findLast((o): o is Extract<Op, { t: "draft" }> => o.t === "draft" && o.key === k)?.text;
     if (!m) continue;
     if (rev !== undefined) m.rev = rev; // none: another writer's text since, which the snapshot shows
     if (m.text !== text || jr.pending(k)) continue; // typed on since
     mine.delete(k);
-    if (rev !== undefined && rev > (snap.drafts[k]?.rev ?? 0)) snap = applyDelta(snap, { drafts: { [k]: { text: m.text, rev } } });
+    if (rev !== undefined && rev > (snap.drafts[k]?.rev ?? 0))
+      snap = applyDelta(snap, { drafts: { [k]: { text: m.text, rev } } });
   }
   show();
   void flush();
@@ -81,7 +98,9 @@ async function flush() {
 
 // A text over serve's limit is shown, not sent, and told. rendered: the map the edited composer showed.
 export function setDrafts(fn: (m: Map<string, string>) => Map<string, string>, rendered = shown.drafts) {
-  const was = shown.drafts, now = fn(was), ops: Op[] = [];
+  const was = shown.drafts,
+    now = fn(was),
+    ops: Op[] = [];
   for (const k of new Set([...was.keys(), ...now.keys()])) {
     const text = now.get(k) ?? "";
     if ((was.get(k) ?? "") === text) continue;
@@ -95,12 +114,20 @@ export const shelfOp = (...ops: Op[]) => push(...ops);
 export const dismissLost = (id: number) => push({ t: "lost.dismiss", id });
 // For main.rs's error page and the next page load (restoreCopy): the open draft's text, the rev it is typed over, the db.
 export function keepCopy(m: Map<string, string>, open: string | undefined) {
-  try { localStorage.setItem(DRAFTS, JSON.stringify({ k: open, text: (open && m.get(open)) || "", rev: (open && revsOf.get(m)?.get(open)) || 0, db })); } catch {}
+  try {
+    localStorage.setItem(
+      DRAFTS,
+      JSON.stringify({ k: open, text: (open && m.get(open)) || "", rev: (open && revsOf.get(m)?.get(open)) || 0, db }),
+    );
+  } catch {}
 }
 function restoreCopy() {
   let c: { k?: string; text?: string; rev?: number; db?: string } | null = null;
-  try { c = JSON.parse(localStorage.getItem(DRAFTS) ?? "null"); } catch {}
-  const k = c?.k, text = c?.text;
+  try {
+    c = JSON.parse(localStorage.getItem(DRAFTS) ?? "null");
+  } catch {}
+  const k = c?.k,
+    text = c?.text;
   if (!k || !text || c!.db !== db) return;
   const at = snap!.drafts[k];
   if (at?.text === text || (at?.rev ?? 0) !== (c!.rev ?? 0)) return; // it got through, or another writer's text since
@@ -115,7 +142,12 @@ function mergeSeen(seen: Record<string, number> = {}) {
 }
 const seen: SeenStore = {
   load: () => (Object.keys(snap!.seen).length ? { ...snap!.seen } : undefined),
-  save: (all) => push(...Object.entries(all).filter(([k, n]) => n > (known.get(k) ?? 0)).map(([k, n]): Op => (known.set(k, n), { t: "seen", key: k, seq: n }))),
+  save: (all) =>
+    push(
+      ...Object.entries(all)
+        .filter(([k, n]) => n > (known.get(k) ?? 0))
+        .map(([k, n]): Op => (known.set(k, n), { t: "seen", key: k, seq: n })),
+    ),
 };
 
 // Resolves with the seen store for connect() once serve's first snapshot is in.

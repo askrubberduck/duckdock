@@ -20,21 +20,35 @@ const temp = async () => {
   return d;
 };
 const fixture = (n: string) => join(import.meta.dir, "fixtures", n);
-const jsonl = async (f: string) => (await Bun.file(f).text()).trim().split("\n").map((l) => JSON.parse(l));
+const jsonl = async (f: string) =>
+  (await Bun.file(f).text())
+    .trim()
+    .split("\n")
+    .map((l) => JSON.parse(l));
 // The foreign form elicitation of codex-question.jsonl (constructed: no MCP server at hand asked one).
 const form = (await jsonl(fixture("codex-question.jsonl"))).find((m) => m.id === "q2").params;
 
 test("an MCP form's schema as questions, and their answers as its typed content", () => {
   expect(schemaQuestions(form.requestedSchema, form.message)).toEqual([
-    { header: "Environment", text: "Deploy where?\n\nEnvironment", options: [{ label: "Staging" }, { label: "Production" }] },
+    {
+      header: "Environment",
+      text: "Deploy where?\n\nEnvironment",
+      options: [{ label: "Staging" }, { label: "Production" }],
+    },
     { header: "Regions", text: "Regions", options: [{ label: "Europe" }, { label: "US" }], multi: true },
     { text: "How many replicas?", options: [], custom: true },
     { header: "Dry run", text: "Dry run", options: [{ label: "Yes" }, { label: "No" }] },
   ]);
-  expect(schemaContent(form.requestedSchema, [["Production"], ["Europe", "US"], ["3"], []])).toEqual({ env: "prod", regions: ["eu", "us"], replicas: 3 });
+  expect(schemaContent(form.requestedSchema, [["Production"], ["Europe", "US"], ["3"], []])).toEqual({
+    env: "prod",
+    regions: ["eu", "us"],
+    replicas: 3,
+  });
   expect(schemaContent(form.requestedSchema, [["Staging"], [], [], ["No"]])).toEqual({ env: "staging", dry: false });
   // No properties: one question to accept with; nothing to send.
-  expect(schemaQuestions({ type: "object", properties: {} }, "Run wipe?")).toEqual([{ text: "Run wipe?", options: [{ label: "Accept" }] }]);
+  expect(schemaQuestions({ type: "object", properties: {} }, "Run wipe?")).toEqual([
+    { text: "Run wipe?", options: [{ label: "Accept" }] },
+  ]);
   expect(schemaContent({ type: "object", properties: {} }, [["Accept"]])).toEqual({});
 });
 
@@ -43,13 +57,39 @@ test("claude: AskUserQuestion is a question, also in bypass; the answer goes bac
   const rec = await Bun.file(fixture("claude-question.json")).json();
   const events: AdapterEvent[] = [];
   const asked = new Map<string, (a: string[][] | null) => void>();
-  const o = claudeOptions({ cwd: "/x", permission: "bypass", emit: (e) => events.push(e), beforeTool: async () => {} }, "claude", new Map(), asked);
+  const o = claudeOptions(
+    { cwd: "/x", permission: "bypass", emit: (e) => events.push(e), beforeTool: async () => {} },
+    "claude",
+    new Map(),
+    asked,
+  );
   expect(o.disallowedTools).toBeUndefined();
-  const ask = (id: string, signal = new AbortController().signal) => o.canUseTool!(rec.tool, rec.input, { signal, toolUseID: id, requestId: "r", suggestions: [] });
+  const ask = (id: string, signal = new AbortController().signal) =>
+    o.canUseTool!(rec.tool, rec.input, { signal, toolUseID: id, requestId: "r", suggestions: [] });
   let r = ask("toolu_1");
-  expect(events).toEqual([{ type: "question", id: "toolu_1", questions: [{ header: "Color", text: "Which color do you prefer?", options: [{ label: "Red", description: "Choose red" }, { label: "Blue", description: "Choose blue" }], multi: false, custom: true }] }]);
+  expect(events).toEqual([
+    {
+      type: "question",
+      id: "toolu_1",
+      questions: [
+        {
+          header: "Color",
+          text: "Which color do you prefer?",
+          options: [
+            { label: "Red", description: "Choose red" },
+            { label: "Blue", description: "Choose blue" },
+          ],
+          multi: false,
+          custom: true,
+        },
+      ],
+    },
+  ]);
   asked.get("toolu_1")!([["Red", "my own"]]);
-  expect(await r).toEqual({ behavior: "allow", updatedInput: { ...rec.input, answers: { "Which color do you prefer?": "Red, my own" } } });
+  expect(await r).toEqual({
+    behavior: "allow",
+    updatedInput: { ...rec.input, answers: { "Which color do you prefer?": "Red, my own" } },
+  });
   r = ask("toolu_2");
   asked.get("toolu_2")!(null);
   expect(await r).toEqual({ behavior: "deny", message: "The human declined to answer" });
@@ -63,8 +103,17 @@ test("claude: AskUserQuestion is a question, also in bypass; the answer goes bac
 test("claude: an MCP form elicitation is asked and accepted with its content, or declined; a url one is declined", async () => {
   const events: AdapterEvent[] = [];
   const asked = new Map<string, (a: string[][] | null) => void>();
-  const o = claudeOptions({ cwd: "/x", permission: "ask", emit: (e) => events.push(e), beforeTool: async () => {} }, "claude", new Map(), asked);
-  const elicit = (r: object) => o.onElicitation!({ serverName: "user-owned", message: form.message, ...r }, { signal: new AbortController().signal, requestId: "r" });
+  const o = claudeOptions(
+    { cwd: "/x", permission: "ask", emit: (e) => events.push(e), beforeTool: async () => {} },
+    "claude",
+    new Map(),
+    asked,
+  );
+  const elicit = (r: object) =>
+    o.onElicitation!(
+      { serverName: "user-owned", message: form.message, ...r },
+      { signal: new AbortController().signal, requestId: "r" },
+    );
   let r = elicit({ mode: "form", requestedSchema: form.requestedSchema });
   const id = (events[0] as { id: string }).id;
   asked.get(id)!([["Production"], ["US"], ["2"], ["Yes"]]);
@@ -81,12 +130,23 @@ test("claude: an MCP form elicitation is asked and accepted with its content, or
 async function codexAsks(o: Partial<AdapterStart>) {
   const log = join(await temp(), "log");
   const spawn = Bun.spawn;
-  const spy = spyOn(Bun, "spawn").mockImplementation(((_: string[], x: any) => spawn([process.execPath, fixture("fake-codex.ts")], x)) as any);
+  const spy = spyOn(Bun, "spawn").mockImplementation(((_: string[], x: any) =>
+    spawn([process.execPath, fixture("fake-codex.ts")], x)) as any);
   const events: AdapterEvent[] = [];
   try {
-    const a = await codex({ cwd: tmpdir(), permission: "bypass", env: { FAKE_CODEX_TURN: "codex-question.jsonl", FAKE_CODEX_LOG: log }, emit: (e) => events.push(e), beforeTool: async () => {}, ...o });
+    const a = await codex({
+      cwd: tmpdir(),
+      permission: "bypass",
+      env: { FAKE_CODEX_TURN: "codex-question.jsonl", FAKE_CODEX_LOG: log },
+      emit: (e) => events.push(e),
+      beforeTool: async () => {},
+      ...o,
+    });
     a.send("hi");
-    const qs = await until(() => { const q = events.filter((e) => e.type === "question"); return q.length === 2 && q; });
+    const qs = await until(() => {
+      const q = events.filter((e) => e.type === "question");
+      return q.length === 2 && q;
+    });
     const replies = async () => (await jsonl(log)).filter((m) => m.id === "q1" || m.id === "q2");
     return { a, qs: qs as Extract<AdapterEvent, { type: "question" }>[], replies };
   } finally {
@@ -97,12 +157,29 @@ async function codexAsks(o: Partial<AdapterStart>) {
 test("codex: requestUserInput and a foreign form elicitation are questions, also in bypass; answers go back in codex's shapes", async () => {
   const { a, qs, replies } = await codexAsks({});
   expect(qs).toEqual([
-    { type: "question", id: "call_122bcf2218f540ae827add1361d24baa", questions: [{ header: "Color", text: "Which color do you prefer?", options: [{ label: "Red", description: "Choose Red." }, { label: "Blue", description: "Choose Blue." }], custom: true }] },
+    {
+      type: "question",
+      id: "call_122bcf2218f540ae827add1361d24baa",
+      questions: [
+        {
+          header: "Color",
+          text: "Which color do you prefer?",
+          options: [
+            { label: "Red", description: "Choose Red." },
+            { label: "Blue", description: "Choose Blue." },
+          ],
+          custom: true,
+        },
+      ],
+    },
     { type: "question", id: expect.any(String), questions: schemaQuestions(form.requestedSchema, form.message) },
   ]);
   a.answer!(qs[0]!.id, [["Blue"]]);
   a.answer!(qs[1]!.id, [["Staging"], [], ["1"], []]);
-  const got = await until(async () => { const r = await replies(); return r.length === 2 && r; });
+  const got = await until(async () => {
+    const r = await replies();
+    return r.length === 2 && r;
+  });
   expect(got).toEqual([
     { id: "q1", result: { answers: { color: { answers: ["Blue"] } } } },
     { id: "q2", result: { action: "accept", content: { env: "staging", replicas: 1 }, _meta: null } },
@@ -113,7 +190,10 @@ test("codex: requestUserInput and a foreign form elicitation are questions, also
 test("codex: an interrupt declines the pending questions", async () => {
   const { a, replies } = await codexAsks({ permission: "ask" });
   await a.interrupt();
-  const got = await until(async () => { const r = await replies(); return r.length === 2 && r; });
+  const got = await until(async () => {
+    const r = await replies();
+    return r.length === 2 && r;
+  });
   expect(got).toEqual([
     { id: "q1", result: { answers: {} } }, // codex 0.166 took this as no answer ("declined"), recorded live
     { id: "q2", result: { action: "decline", content: null, _meta: null } },
@@ -122,13 +202,29 @@ test("codex: an interrupt declines the pending questions", async () => {
 });
 
 test("opencode: a form's fields as questions, and the answers as its reply", () => {
-  const f = { fields: [
-    { key: "a", type: "string", title: "Pick", description: "Which?", options: [{ value: "x", label: "X", description: "the x" }], custom: false },
-    { key: "b", type: "multiselect", options: [{ value: "1", label: "One" }, { value: "2", label: "Two" }] },
-    { key: "c", type: "boolean", title: "Sure?" },
-    { key: "d", type: "integer", description: "How many?" },
-    { key: "h", type: "string", hidden: true },
-  ] };
+  const f = {
+    fields: [
+      {
+        key: "a",
+        type: "string",
+        title: "Pick",
+        description: "Which?",
+        options: [{ value: "x", label: "X", description: "the x" }],
+        custom: false,
+      },
+      {
+        key: "b",
+        type: "multiselect",
+        options: [
+          { value: "1", label: "One" },
+          { value: "2", label: "Two" },
+        ],
+      },
+      { key: "c", type: "boolean", title: "Sure?" },
+      { key: "d", type: "integer", description: "How many?" },
+      { key: "h", type: "string", hidden: true },
+    ],
+  };
   expect(formQuestions(f)).toEqual([
     { header: "Pick", text: "Which?", options: [{ label: "X", description: "the x" }] },
     { text: "b", options: [{ label: "One" }, { label: "Two" }], multi: true },
@@ -142,17 +238,33 @@ test("opencode: a form's fields as questions, and the answers as its reply", () 
 // opencode() against fixtures/fake-opencode.ts replaying opencode-v2-question(-reject).jsonl, recorded live from a real
 // 2.2.5 serve: its question tool asks with form.created; a reply continues, a cancel ("dismissed") interrupts the turn.
 async function opencodeAsks(answers: string[][] | null) {
-  const d = await temp(), log = join(d, "log"), bin = join(d, "opencode");
+  const d = await temp(),
+    log = join(d, "log"),
+    bin = join(d, "opencode");
   await Bun.write(bin, `#!/bin/sh\necho "opencode v2.2.5"\n`);
   chmodSync(bin, 0o755);
   const spawn = Bun.spawn;
   const spy = spyOn(Bun, "spawn").mockImplementation(((argv: string[], so: any) =>
-    argv[0] === "sh" ? spawn(argv, so) : spawn([process.execPath, fixture("fake-opencode.ts")], { ...so, env: { ...so.env, FAKE_OPENCODE_LOG: log } })) as any);
+    argv[0] === "sh"
+      ? spawn(argv, so)
+      : spawn([process.execPath, fixture("fake-opencode.ts")], {
+          ...so,
+          env: { ...so.env, FAKE_OPENCODE_LOG: log },
+        })) as any);
   const events: AdapterEvent[] = [];
   const { promise: done, resolve } = Promise.withResolvers<void>();
   try {
-    const a = await opencode({ cwd: tmpdir(), binary: bin, permission: "ask",
-      emit: (e) => (events.push(e), e.type === "question" && a.answer!(e.id, answers), e.type === "turn_complete" && resolve()), beforeTool: async () => {} });
+    const a = await opencode({
+      cwd: tmpdir(),
+      binary: bin,
+      permission: "ask",
+      emit: (e) => (
+        events.push(e),
+        e.type === "question" && a.answer!(e.id, answers),
+        e.type === "turn_complete" && resolve()
+      ),
+      beforeTool: async () => {},
+    });
     a.send("question");
     await done;
     await a.stop();
@@ -163,11 +275,26 @@ async function opencodeAsks(answers: string[][] | null) {
 }
 
 test("opencode: its question tool's form is a question; an answer is replied, a decline cancels it", async () => {
-  const q = { type: "question" as const, id: "frm_19a7eb05a001SoDTjAs4R4qMaA", questions: [{ header: "Color preference", text: "Which color do you prefer?",
-    options: [{ label: "Red", description: "Prefer the color red." }, { label: "Blue", description: "Prefer the color blue." }], custom: true }] };
+  const q = {
+    type: "question" as const,
+    id: "frm_19a7eb05a001SoDTjAs4R4qMaA",
+    questions: [
+      {
+        header: "Color preference",
+        text: "Which color do you prefer?",
+        options: [
+          { label: "Red", description: "Prefer the color red." },
+          { label: "Blue", description: "Prefer the color blue." },
+        ],
+        custom: true,
+      },
+    ],
+  };
   const yes = await opencodeAsks([["Blue"]]);
   expect(yes.events.filter((e) => e.type === "question")).toEqual([q]);
-  expect(yes.reqs).toEqual([{ method: "POST", path: `/api/session/ses_fake/form/${q.id}/reply`, body: { answer: { q0: "Blue" } } }]);
+  expect(yes.reqs).toEqual([
+    { method: "POST", path: `/api/session/ses_fake/form/${q.id}/reply`, body: { answer: { q0: "Blue" } } },
+  ]);
   expect(yes.events.filter((e) => e.type === "assistant_text")).toEqual([{ type: "assistant_text", text: "Blue" }]);
   const no = await opencodeAsks(null);
   expect(no.reqs).toEqual([{ method: "DELETE", path: `/api/session/ses_fake/form/${q.id}` }]);

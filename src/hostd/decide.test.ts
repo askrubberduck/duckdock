@@ -4,7 +4,19 @@
 import { afterEach, expect, test } from "bun:test";
 import { oneShotOptions } from "../adapters/claude.ts";
 import { TYPESAFE_CREDIT_USD } from "../protocol.ts";
-import { ask, askerOf, backendOf, decide, loopAsker, parse, SYSTEMONE_SYSTEM, systemoneAnswers, UNCLEAR, type Backend, type Question } from "./decide.ts";
+import {
+  ask,
+  askerOf,
+  backendOf,
+  decide,
+  loopAsker,
+  parse,
+  SYSTEMONE_SYSTEM,
+  systemoneAnswers,
+  UNCLEAR,
+  type Backend,
+  type Question,
+} from "./decide.ts";
 
 const real = globalThis.fetch;
 afterEach(() => void (globalThis.fetch = real));
@@ -20,9 +32,24 @@ test("a broken answer is unclear: not JSON, an answer outside the options, no re
 });
 
 test("votes: the plurality's share of runs is p; a broken or failed run is an unclear vote; unclear is always an option", async () => {
-  const replies = ['{"answer":"ok","reason":"a"}', '{"answer":"ok","reason":"b"}', "garbage", '{"answer":"ok","reason":"c"}', null];
-  let n = 0, options: string[] = [];
-  const b: Backend = { model: "m", call: async (_s, _u, o) => { options = o; const r = replies[n++]; if (r === null) throw new Error("down"); return { text: r!, usd: 0.01 }; } };
+  const replies = [
+    '{"answer":"ok","reason":"a"}',
+    '{"answer":"ok","reason":"b"}',
+    "garbage",
+    '{"answer":"ok","reason":"c"}',
+    null,
+  ];
+  let n = 0,
+    options: string[] = [];
+  const b: Backend = {
+    model: "m",
+    call: async (_s, _u, o) => {
+      options = o;
+      const r = replies[n++];
+      if (r === null) throw new Error("down");
+      return { text: r!, usd: 0.01 };
+    },
+  };
   const d = await decide("Q?", ["ok", "no"], "ctx", b, 5);
   expect(d).toMatchObject({ answer: "ok", p: 0.6, reason: "a", calls: 5 });
   expect(d.usd).toBeCloseTo(0.04, 6);
@@ -33,20 +60,37 @@ test("votes: the plurality's share of runs is p; a broken or failed run is an un
 });
 
 test("no backend gives the model a tool: claude one turn with tools [] and no settings; codex (an agent with tools) is none; typesafe words nothing", () => {
-  const o = oneShotOptions({ system: "s", model: "claude-haiku-5-5", exe: "/bin/claude", cwd: "/tmp", abortController: new AbortController() });
+  const o = oneShotOptions({
+    system: "s",
+    model: "claude-haiku-5-5",
+    exe: "/bin/claude",
+    cwd: "/tmp",
+    abortController: new AbortController(),
+  });
   expect(o).toMatchObject({ tools: [], maxTurns: 1, settingSources: [], persistSession: false, systemPrompt: "s" });
   expect(o.mcpServers).toBeUndefined();
   expect(o.permissionMode).toBeUndefined();
-  for (const spec of ["codex:gpt-6-sol", "gpt-4", "typesafe", "typesafe:m"]) expect(() => backendOf(spec, env)).toThrow("not claude:<model>");
+  for (const spec of ["codex:gpt-6-sol", "gpt-4", "typesafe", "typesafe:m"])
+    expect(() => backendOf(spec, env)).toThrow("not claude:<model>");
 });
 
 test("typesafe: one POST of the state and all questions to the default url, as the recorded fixture; its answers typed, each with p; the key TYPESAFE_API_KEY", async () => {
   const fx = await Bun.file(new URL("./fixtures/systemone.json", import.meta.url)).json();
   const calls: any[] = [];
-  globalThis.fetch = (async (url: string, init: RequestInit) => (calls.push({ url, init, body: JSON.parse(String(init.body)) }), Response.json(fx.response))) as typeof fetch;
-  const qs: Question[] = [{ id: "one_task", type: "yesno", text: "Is this one task for one agent session?" },
-    { id: "duplicate", type: "choice", text: "Is it the same task as one of the open ones?", options: ["none", "DD-10"] },
-    { id: "size", type: "score", text: "How big is it?", options: ["an hour", "a day", "a week"] }];
+  globalThis.fetch = (async (url: string, init: RequestInit) => (
+    calls.push({ url, init, body: JSON.parse(String(init.body)) }),
+    Response.json(fx.response)
+  )) as typeof fetch;
+  const qs: Question[] = [
+    { id: "one_task", type: "yesno", text: "Is this one task for one agent session?" },
+    {
+      id: "duplicate",
+      type: "choice",
+      text: "Is it the same task as one of the open ones?",
+      options: ["none", "DD-10"],
+    },
+    { id: "size", type: "score", text: "How big is it?", options: ["an hour", "a day", "a week"] },
+  ];
   const a = askerOf("typesafe", { ...env, secret: (n) => (n === "TYPESAFE_API_KEY" ? "dk" : undefined) }, 5);
   const out = await ask(fx.state, qs, a);
   expect(calls.length).toBe(1);
@@ -54,35 +98,76 @@ test("typesafe: one POST of the state and all questions to the default url, as t
   expect((calls[0].init.headers as Record<string, string>).authorization).toBe("Bearer dk");
   expect(calls[0].body.state).toBe(`${SYSTEMONE_SYSTEM}\n\n${fx.state}`);
   expect(calls[0].body).toEqual(fx.request); // what it sends now is what was sent live
-  expect(out.answers.map(({ id, answer, p }) => ({ id, answer, p }))).toEqual([{ id: "one_task", answer: "yes", p: 0.65 }, { id: "duplicate", answer: "DD-10", p: 1 }, { id: "size", answer: "0", p: 0.79 }]);
+  expect(out.answers.map(({ id, answer, p }) => ({ id, answer, p }))).toEqual([
+    { id: "one_task", answer: "yes", p: 0.65 },
+    { id: "duplicate", answer: "DD-10", p: 1 },
+    { id: "size", answer: "0", p: 0.79 },
+  ]);
   // A no: 1 − P(true); a broken or missing answer, a failed call, no key: unclear with p 0.
-  expect(systemoneAnswers({ answers: { one_task: { noul: 0.02 } } }, qs.slice(0, 1))).toEqual([{ id: "one_task", answer: "no", p: 0.98, reason: "" }]);
+  expect(systemoneAnswers({ answers: { one_task: { noul: 0.02 } } }, qs.slice(0, 1))).toEqual([
+    { id: "one_task", answer: "no", p: 0.98, reason: "" },
+  ]);
   // a bad answer drops its question only
-  expect(systemoneAnswers({ answers: { one_task: "yes", duplicate: { choice: 7 }, size: { probabilities: { 0: null, 1: 0.6 } } } }, qs)).toEqual([{ id: "size", answer: "1", p: 0.6, reason: "" }]);
-  globalThis.fetch = (async () => Response.json({ answers: { one_task: { noul: 7 }, duplicate: { choice: "DD-99", probabilities: { "DD-99": 1 } } } })) as unknown as typeof fetch;
-  expect((await ask("s", qs, a)).answers.map((x) => [x.answer, x.p])).toEqual([[UNCLEAR, 0], [UNCLEAR, 0], [UNCLEAR, 0]]);
+  expect(
+    systemoneAnswers(
+      { answers: { one_task: "yes", duplicate: { choice: 7 }, size: { probabilities: { 0: null, 1: 0.6 } } } },
+      qs,
+    ),
+  ).toEqual([{ id: "size", answer: "1", p: 0.6, reason: "" }]);
+  globalThis.fetch = (async () =>
+    Response.json({
+      answers: { one_task: { noul: 7 }, duplicate: { choice: "DD-99", probabilities: { "DD-99": 1 } } },
+    })) as unknown as typeof fetch;
+  expect((await ask("s", qs, a)).answers.map((x) => [x.answer, x.p])).toEqual([
+    [UNCLEAR, 0],
+    [UNCLEAR, 0],
+    [UNCLEAR, 0],
+  ]);
   globalThis.fetch = (async () => new Response("down", { status: 503 })) as unknown as typeof fetch;
   expect((await ask("s", qs, a)).answers[0]).toMatchObject({ answer: UNCLEAR, p: 0, reason: "decide: HTTP 503" });
-  expect((await ask("s", qs, askerOf("typesafe:m", { ...env, secret: () => undefined }, 5))).answers[0]).toMatchObject({ answer: UNCLEAR, p: 0, reason: "no host secret TYPESAFE_API_KEY" });
+  expect((await ask("s", qs, askerOf("typesafe:m", { ...env, secret: () => undefined }, 5))).answers[0]).toMatchObject({
+    answer: UNCLEAR,
+    p: 0,
+    reason: "no host secret TYPESAFE_API_KEY",
+  });
 });
 
 test("typesafe: the host's url and model, typesafe:<model> over the model; each call's model, tokens and dollars (its credits) to used", async () => {
-  const calls: any[] = [], used: unknown[][] = [];
-  globalThis.fetch = (async (url: string, init: RequestInit) => (calls.push({ url, body: JSON.parse(String(init.body)) }),
-    Response.json({ model: "jev-7", answers: { q: { noul: 0.9 } }, usage: { input_tokens: 1000, output_tokens: 10 } }, { headers: { "X-System-One-Credits": "12" } }))) as typeof fetch;
-  const o = { ...env, typesafe: { model: "jev-host", url: "https://typesafe.example/v2//" }, used: (...x: unknown[]) => void used.push(x) };
+  const calls: any[] = [],
+    used: unknown[][] = [];
+  globalThis.fetch = (async (url: string, init: RequestInit) => (
+    calls.push({ url, body: JSON.parse(String(init.body)) }),
+    Response.json(
+      { model: "jev-7", answers: { q: { noul: 0.9 } }, usage: { input_tokens: 1000, output_tokens: 10 } },
+      { headers: { "X-System-One-Credits": "12" } },
+    )
+  )) as typeof fetch;
+  const o = {
+    ...env,
+    typesafe: { model: "jev-host", url: "https://typesafe.example/v2//" },
+    used: (...x: unknown[]) => void used.push(x),
+  };
   const q: Question[] = [{ id: "q", type: "yesno", text: "Q?" }];
   expect((await ask("s", q, askerOf("typesafe", o, 5))).answers[0]).toMatchObject({ answer: "yes", p: 0.9 });
   await ask("s", q, askerOf("typesafe:jev-pinned", o, 5));
-  expect(calls.map((c) => [c.url, c.body.model])).toEqual([["https://typesafe.example/v2/systemone", "jev-host"], ["https://typesafe.example/v2/systemone", "jev-pinned"]]);
+  expect(calls.map((c) => [c.url, c.body.model])).toEqual([
+    ["https://typesafe.example/v2/systemone", "jev-host"],
+    ["https://typesafe.example/v2/systemone", "jev-pinned"],
+  ]);
   expect(used[0]).toEqual(["jev-7", { in: 1000, out: 10 }, 12 * TYPESAFE_CREDIT_USD]);
 });
 
 test("typesafe: credits only from a finite X-System-One-Credits, charged even when the body breaks; none is unpriced", async () => {
-  const used: unknown[][] = [], q: Question[] = [{ id: "q", type: "yesno", text: "Q?" }];
+  const used: unknown[][] = [],
+    q: Question[] = [{ id: "q", type: "yesno", text: "Q?" }];
   const o = { ...env, used: (...x: unknown[]) => void used.push(x) };
-  for (const [h, body] of [["4", "{broken"], ["Infinity", "{}"], [null, "{}"]] as const) {
-    globalThis.fetch = (async () => new Response(body, { headers: h === null ? {} : { "X-System-One-Credits": h } })) as unknown as typeof fetch;
+  for (const [h, body] of [
+    ["4", "{broken"],
+    ["Infinity", "{}"],
+    [null, "{}"],
+  ] as const) {
+    globalThis.fetch = (async () =>
+      new Response(body, { headers: h === null ? {} : { "X-System-One-Credits": h } })) as unknown as typeof fetch;
     await ask("s", q, askerOf("typesafe:m", o, 5));
   }
   expect(used.map((x) => x[2])).toEqual([4 * TYPESAFE_CREDIT_USD, undefined, undefined]);
@@ -90,11 +175,30 @@ test("typesafe: credits only from a finite X-System-One-Credits, charged even wh
 
 test("claude: ask loops decide() a question at a time; a score's levels are its options by index", async () => {
   const seen: { user: string; options: string[] }[] = [];
-  const b: Backend = { model: "m", call: async (_s, user, options) => (seen.push({ user, options }), { text: `{"answer": "${options[0]}", "reason": "r"}`, usd: 0.01 }) };
-  const out = await ask("STATE", [{ id: "a", type: "yesno", text: "A?" }, { id: "s", type: "score", text: "S?", options: ["low", "high"] }], loopAsker(b, 1));
-  expect(out.answers.map((x) => [x.id, x.answer, x.p])).toEqual([["a", "yes", 1], ["s", "0", 1]]);
+  const b: Backend = {
+    model: "m",
+    call: async (_s, user, options) => (
+      seen.push({ user, options }),
+      { text: `{"answer": "${options[0]}", "reason": "r"}`, usd: 0.01 }
+    ),
+  };
+  const out = await ask(
+    "STATE",
+    [
+      { id: "a", type: "yesno", text: "A?" },
+      { id: "s", type: "score", text: "S?", options: ["low", "high"] },
+    ],
+    loopAsker(b, 1),
+  );
+  expect(out.answers.map((x) => [x.id, x.answer, x.p])).toEqual([
+    ["a", "yes", 1],
+    ["s", "0", 1],
+  ]);
   expect(out.usd).toBeCloseTo(0.02, 6);
-  expect(seen.map((x) => x.options)).toEqual([["yes", "no", UNCLEAR], ["0", "1", UNCLEAR]]);
+  expect(seen.map((x) => x.options)).toEqual([
+    ["yes", "no", UNCLEAR],
+    ["0", "1", UNCLEAR],
+  ]);
   expect(seen[1]!.user).toContain("Levels:\n0: low\n1: high");
   expect(seen[0]!.user.startsWith("STATE")).toBe(true);
 });

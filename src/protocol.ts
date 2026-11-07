@@ -5,7 +5,7 @@ import pkg from "../package.json";
 // "<package version>+<build id>". Compiled builds get the id via --define (scripts/build-id.sh);
 // from source, DUCKDOCK_BUILD as main.ts stamps it from git (tests fake an older hostd with it), else "dev".
 declare const DUCKDOCK_BUILD: string;
-export const VERSION = `${pkg.version}+${typeof DUCKDOCK_BUILD === "string" ? DUCKDOCK_BUILD : (globalThis.process?.env.DUCKDOCK_BUILD || "dev")}`;
+export const VERSION = `${pkg.version}+${typeof DUCKDOCK_BUILD === "string" ? DUCKDOCK_BUILD : globalThis.process?.env.DUCKDOCK_BUILD || "dev"}`;
 
 export const AGENTS = ["claude", "codex", "opencode", "antigravity"] as const;
 export type AgentKind = (typeof AGENTS)[number];
@@ -27,21 +27,48 @@ export interface DiffStat {
   cut?: boolean; // too large to send: its part of the patch is the header alone, no hunks (hostd limits.ts diffFileBytes)
 }
 // A commit workspace.diff lists and takes (commit); at: its commit time, ms.
-export interface DiffCommit { sha: string; subject: string; at: number }
+export interface DiffCommit {
+  sha: string;
+  subject: string;
+  at: number;
+}
 
 // A unified-diff hunk: lines keep their " ", "-" or "+" prefix.
-export interface Hunk { oldStart: number; newStart: number; lines: string[] }
+export interface Hunk {
+  oldStart: number;
+  newStart: number;
+  lines: string[];
+}
 // One file's change as a tool_result carries it (src/diff.ts). write: the tool wrote the file whole (a new one).
 // cut: its hunks are only the start of its change, or none of it (capDiff; the result's patchCut has the totals).
-export interface FileDiff { path: string; write?: boolean; cut?: true; hunks: Hunk[] }
+export interface FileDiff {
+  path: string;
+  write?: boolean;
+  cut?: true;
+  hunks: Hunk[];
+}
 
 // What a tool call does, as its row's icon and kind; adapters set it, clients fall back to kindOf for a call without.
-export type StepKind = "think" | "shell" | "read" | "edit" | "search" | "web" | "skill" | "agent" | "mcp" | "todo" | "tool";
+export type StepKind =
+  | "think"
+  | "shell"
+  | "read"
+  | "edit"
+  | "search"
+  | "web"
+  | "skill"
+  | "agent"
+  | "mcp"
+  | "todo"
+  | "tool";
 // Tool name (any agent's spelling, case-insensitive) → kind. codex names an MCP call server.tool.
 const KINDS: [RegExp, StepKind][] = [
   [/^(bash|shell|local_shell|exec_command|command_execution|run_command)$/, "shell"],
   [/^(read|view_file|read_file)$/, "read"],
-  [/^(edit|write|multiedit|notebookedit|apply_patch|patch|file_change|write_to_file|write_file|edit_file|replace_file_content|multi_replace_file_content|sed_file)$/, "edit"],
+  [
+    /^(edit|write|multiedit|notebookedit|apply_patch|patch|file_change|write_to_file|write_file|edit_file|replace_file_content|multi_replace_file_content|sed_file)$/,
+    "edit",
+  ],
   [/^(grep|glob|ls|list|toolsearch|codesearch|grep_search|find_by_name|list_dir)$/, "search"],
   [/^(webfetch|websearch|web_search|search_web|read_url_content)$/, "web"],
   [/^skill$/, "skill"],
@@ -51,7 +78,10 @@ const KINDS: [RegExp, StepKind][] = [
 ];
 export const kindOf = (name: string): StepKind => KINDS.find(([re]) => re.test(name.toLowerCase()))?.[1] ?? "tool";
 // A file a tool call works on (ACP's ToolCallLocation); line: where, when the agent says.
-export interface Location { path: string; line?: number }
+export interface Location {
+  path: string;
+  line?: number;
+}
 
 // Pasted images: what session.send takes (data: base64), and what a user event keeps (id: sha256 hex of the bytes).
 export const IMAGE_MIMES = ["image/png", "image/jpeg", "image/gif", "image/webp"] as const;
@@ -64,7 +94,8 @@ export const ASK_CAP = 50_000;
 // read no approval_request.hidden too; as a context line (leading space), so a diff view keeps it. hidden: the characters cut.
 export const askNote = (n: number) => `… ${n} more characters not shown; allowing grants them too`;
 // duckdock speaks opencode v2's API; a v1 binary (1.x) can't serve it. version: `opencode --version`'s line.
-export const NEEDS_V2 = (version: string) => `opencode ${version} is too old: duckdock needs opencode v2 (Settings › Advanced › tools updates it)`;
+export const NEEDS_V2 = (version: string) =>
+  `opencode ${version} is too old: duckdock needs opencode v2 (Settings › Advanced › tools updates it)`;
 export const isV1 = (version: string | null | undefined) => !!version && /^(opencode )?v?1\./.test(version.trim());
 
 // A tool result's output, thinking and an error message as logged, at most: hostd cuts them after redacting
@@ -72,14 +103,18 @@ export const isV1 = (version: string | null | undefined) => !!version && /^(open
 export const TEXT_CAP = 4000;
 export const TASK_CMD = 500;
 // A running command's live output (Notifications.output) at most: its last OUTPUT_LINES lines, OUTPUT_TAIL characters.
-export const OUTPUT_LINES = 10, OUTPUT_TAIL = 4096;
+export const OUTPUT_LINES = 10,
+  OUTPUT_TAIL = 4096;
 
 // Which repo a remote URL names, for comparing (hostd's project.match, the app's sidebar): scp (git@host:o/r),
 // ssh:// and https:// forms all become host/o/r, without .git, user or port; a local path stays a path. null when
 // unparseable.
 // ponytail: lower-cased whole, so two repos differing only in case on a case-sensitive server match.
 export function originKey(url: string): string | null {
-  const u = url.trim().replace(/\/+$/, "").replace(/\.git$/, "");
+  const u = url
+    .trim()
+    .replace(/\/+$/, "")
+    .replace(/\.git$/, "");
   if (!u) return null;
   let key = u;
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(u)) {
@@ -103,10 +138,13 @@ const WHOLE = new Set(["patterns", "path", "kind", "grantRoot"]);
 export function fitAsk(input: unknown): { input: unknown; hidden?: number } {
   const b = askFit();
   const walk = (v: unknown): unknown =>
-    typeof v === "string" ? b.fit(v)
-    : Array.isArray(v) ? v.map(walk)
-    : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, WHOLE.has(k) ? x : walk(x)]))
-    : v;
+    typeof v === "string"
+      ? b.fit(v)
+      : Array.isArray(v)
+        ? v.map(walk)
+        : v && typeof v === "object"
+          ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, WHOLE.has(k) ? x : walk(x)]))
+          : v;
   const out = walk(input);
   return b.hidden ? { input: out, hidden: b.hidden } : { input: out };
 }
@@ -128,7 +166,11 @@ function askFit() {
   return b;
 }
 export const MAX_IMAGE_BYTES = 5 << 20; // decoded
-export interface ImageRef { id: string; mime: ImageMime; bytes: number }
+export interface ImageRef {
+  id: string;
+  mime: ImageMime;
+  bytes: number;
+}
 
 // Events in a session log. hostd adds session/seq/ts when it appends.
 // multi: several options may be chosen; custom: a typed answer is accepted ("Other…"); secret: the typed answer is
@@ -147,9 +189,25 @@ export type AgentEvent =
   | { type: "user"; text: string; images?: ImageRef[]; relay?: string } // relay: a delivered message event's id (its framed text), not the user's words
   | { type: "assistant_text"; text: string; parent?: string }
   | { type: "thinking"; text: string; parent?: string } // the model's reasoning as the agent shows it (a summary, often)
-  | { type: "tool_call"; id: string; name: string; input: unknown; parent?: string; kind?: StepKind; locations?: Location[] }
+  | {
+      type: "tool_call";
+      id: string;
+      name: string;
+      input: unknown;
+      parent?: string;
+      kind?: StepKind;
+      locations?: Location[];
+    }
   // diff: the files the call changed, per file (src/diff.ts capDiff; patchCut: cut short, with the full totals)
-  | { type: "tool_result"; id: string; output: string; isError: boolean; parent?: string; diff?: FileDiff[]; patchCut?: { add: number; del: number } }
+  | {
+      type: "tool_result";
+      id: string;
+      output: string;
+      isError: boolean;
+      parent?: string;
+      diff?: FileDiff[];
+      patchCut?: { add: number; del: number };
+    }
   // A running subagent's latest step where its own steps don't show (claude's task_progress): a summary, else the last
   // tool's name; tools: how many it used.
   | { type: "progress"; text: string; tools?: number; parent: string }
@@ -157,7 +215,15 @@ export type AgentEvent =
   // src/"); absent when the agent offers no wider grant, and clients then offer allow/deny only. hidden: characters
   // of input cut to ASK_CAP, which the approval grants too; clients say so. before: a ticket_edit's ticket as hostd read it
   // when asking (the edit refuses if the tracker's copy changed since), for the question's diff.
-  | { type: "approval_request"; id: string; tool: string; input: unknown; always?: string; hidden?: number; before?: TicketBefore }
+  | {
+      type: "approval_request";
+      id: string;
+      tool: string;
+      input: unknown;
+      always?: string;
+      hidden?: number;
+      before?: TicketBefore;
+    }
   | { type: "approval_resolved"; id: string; decision: ApprovalDecision }
   // The agent asks the user (claude's AskUserQuestion and MCP elicitations, codex's requestUserInput, opencode's
   // question); the chat is needs-approval until answered. answers: per question, the chosen labels or the typed text
@@ -165,7 +231,15 @@ export type AgentEvent =
   | { type: "question"; id: string; questions: Question[] }
   | { type: "answered"; id: string; answers: string[][] | null }
   | { type: "turn_start"; turn: number }
-  | { type: "turn_end"; turn: number; costUsd?: number; diffstat?: DiffStat[]; model?: string; usage?: TurnUsage[]; account?: string } // model: as the agent reported it
+  | {
+      type: "turn_end";
+      turn: number;
+      costUsd?: number;
+      diffstat?: DiffStat[];
+      model?: string;
+      usage?: TurnUsage[];
+      account?: string;
+    } // model: as the agent reported it
   | { type: "status"; status: SessionStatus }
   | { type: "error"; message: string }
   | { type: "handoff"; to: string; agent: AgentKind } // this chat was continued in session `to` (session.handoff)
@@ -203,14 +277,51 @@ export type AgentEvent =
 // worktree moved during it, the reviewer gave none, hostd restarted...). A finding is the reviewer's (text untrusted);
 // sha on an open one: a later commit touched its file; fixed: that commit, and the next round's reviewer did not give
 // it again; dismissed: the user's, with reason.
-export interface ChatReviewFinding { id: string; file: string; line: number; text: string; state: "open" | "fixed" | "dismissed"; sha?: string; reason?: string }
-export interface ReviewRound { round: number; sha: string; reviewer: string; agent: AgentKind; pass: boolean | null; criteria: FactoryCriterion[]; notes: string; findings: ChatReviewFinding[]; since: string | null; posted?: boolean; error?: string; ts: number }
-export interface Review { session: string; workspace: string; rounds: ReviewRound[] }
+export interface ChatReviewFinding {
+  id: string;
+  file: string;
+  line: number;
+  text: string;
+  state: "open" | "fixed" | "dismissed";
+  sha?: string;
+  reason?: string;
+}
+export interface ReviewRound {
+  round: number;
+  sha: string;
+  reviewer: string;
+  agent: AgentKind;
+  pass: boolean | null;
+  criteria: FactoryCriterion[];
+  notes: string;
+  findings: ChatReviewFinding[];
+  since: string | null;
+  posted?: boolean;
+  error?: string;
+  ts: number;
+}
+export interface Review {
+  session: string;
+  workspace: string;
+  rounds: ReviewRound[];
+}
 
 // text: an active item's present-tense form where the agent gives one (claude's activeForm).
-export interface TodoItem { text: string; status: "pending" | "active" | "done" }
+export interface TodoItem {
+  text: string;
+  status: "pending" | "active" | "done";
+}
 
-export type StopReason = "idle" | "exited" | "trust" | "archived" | "switched" | "moving" | "released" | "hostd" | "rewound";
+export type StopReason =
+  | "idle"
+  | "exited"
+  | "trust"
+  | "archived"
+  | "switched"
+  | "moving"
+  | "released"
+  | "hostd"
+  | "rewound";
 
 // omitted: what hostd left out of an event too large to send (its heavy payload: "diffstat (4.3 MB)").
 export type SessionEvent = AgentEvent & { session: string; seq: number; ts: number; omitted?: string };
@@ -271,23 +382,52 @@ export interface ContextUsage {
 }
 
 // cacheWrite is 0 where the agent does not report it.
-export interface TokenCounts { in: number; out: number; cacheRead: number; cacheWrite: number }
-export interface TurnUsage { model: string; tokens: TokenCounts; costUsd?: number } // costUsd: the agent's own (opencode)
+export interface TokenCounts {
+  in: number;
+  out: number;
+  cacheRead: number;
+  cacheWrite: number;
+}
+export interface TurnUsage {
+  model: string;
+  tokens: TokenCounts;
+  costUsd?: number;
+} // costUsd: the agent's own (opencode)
 // A usage row's maker: an agent, or TypeSafe (the factory's decide and watch calls, never a chat).
 export type UsageAgent = AgentKind | "typesafe";
-export interface Account { id: string; agent: UsageAgent; kind: "subscription" | "apiKey" | "other"; label?: string; email?: string; name?: string } // label: the plan or key provider; name: the user's, from HostSettings.accounts
+export interface Account {
+  id: string;
+  agent: UsageAgent;
+  kind: "subscription" | "apiKey" | "other";
+  label?: string;
+  email?: string;
+  name?: string;
+} // label: the plan or key provider; name: the user's, from HostSettings.accounts
 export type UsageState = "live" | "archived" | "removed" | "external";
 export interface UsageRow {
   period: string; // YYYY-MM-DD: the day, or the week's Monday, in the asked tz
   project: { id: string | null; name: string; path: string | null };
-  agent: UsageAgent; account: string; model: string; state: UsageState;
+  agent: UsageAgent;
+  account: string;
+  model: string;
+  state: UsageState;
   // sessionIds: the group's distinct agent sessions (sessions is their count), so totals over groups count each once.
   // messages: turns whose primary model (most output tokens) is this row's, so a turn is one message in one row.
-  sessions: number; sessionIds: string[]; messages: number; tokens: TokenCounts;
-  costUsd: number; unpriced: boolean; // costUsd: the priced rows' sum; unpriced: some row of the group had no price
-  estimated: boolean; assumed: boolean;
+  sessions: number;
+  sessionIds: string[];
+  messages: number;
+  tokens: TokenCounts;
+  costUsd: number;
+  unpriced: boolean; // costUsd: the priced rows' sum; unpriced: some row of the group had no price
+  estimated: boolean;
+  assumed: boolean;
 }
-export interface UsageReport { rows: UsageRow[]; accounts: Account[]; missing: number; scanning: boolean }
+export interface UsageReport {
+  rows: UsageRow[];
+  accounts: Account[];
+  missing: number;
+  scanning: boolean;
+}
 
 // One model an agent offers on this host. id is what model settings take (opencode: provider/model).
 export interface ModelInfo {
@@ -401,14 +541,33 @@ export interface MovedChat {
   permission: PermissionMode;
   title: string;
   createdAt: number;
-  opts: { model?: string; effort?: string; fast?: boolean; options?: Record<string, string>; plan?: boolean; env?: Record<string, string>; handoffFrom?: string; factory?: boolean; inspector?: boolean; role?: string; product?: boolean; reviewOf?: string; inspectOf?: string }; // inspectOf: a factory inspector of that session; reviewOf: a reviewer chat (workspace.review) of that session; factory: started by a factory line; inspector: as its inspector; role: as its role of that name; product: as the project's product (a role's chat of the project, not of an item)
+  opts: {
+    model?: string;
+    effort?: string;
+    fast?: boolean;
+    options?: Record<string, string>;
+    plan?: boolean;
+    env?: Record<string, string>;
+    handoffFrom?: string;
+    factory?: boolean;
+    inspector?: boolean;
+    role?: string;
+    product?: boolean;
+    reviewOf?: string;
+    inspectOf?: string;
+  }; // inspectOf: a factory inspector of that session; reviewOf: a reviewer chat (workspace.review) of that session; factory: started by a factory line; inspector: as its inspector; role: as its role of that name; product: as the project's product (a role's chat of the project, not of an item)
   movedFrom?: { host: string; session: string };
   events: SessionEvent[];
 }
 // The ${secret:NAME} names env values of these settings use: host, every agent's, project and local layers.
 export const secretNames = (s: HostSettings & ProjectSettings): string[] =>
-  [...new Set([s.env, ...Object.values(s.agents ?? {}).map((a) => a?.env)].flatMap((e) => Object.values(e ?? {}))
-    .flatMap((v) => [...String(v).matchAll(/\$\{secret:([^}]*)\}/g)].map((m) => m[1]!)))].sort();
+  [
+    ...new Set(
+      [s.env, ...Object.values(s.agents ?? {}).map((a) => a?.env)]
+        .flatMap((e) => Object.values(e ?? {}))
+        .flatMap((v) => [...String(v).matchAll(/\$\{secret:([^}]*)\}/g)].map((m) => m[1]!)),
+    ),
+  ].sort();
 
 // A GitHub pull request as `gh pr list` reports it. head/base: branch names; crossRepo: head is in a fork.
 export interface PullRequest {
@@ -458,8 +617,8 @@ export interface HostInfo {
 // Settings layers, later wins: host (hostd) -> project file (<project>/.duckdock/settings.toml, else a
 // Conductor file) -> project local override (hostd) -> session.create params. Env values may reference
 // ${secret:NAME}; only hostd resolves them, when it spawns an agent. No RPC returns a secret value.
-import type { FactoryAcceptor, FactorySettings, HostSettings, ProjectSettings, SyncedTrackers } from "./settings-schema.ts";
-import type { AskOption, BlobInfo, DiffAt, ImageInput, MoveMeta, ParamsOf, TrackerArgs } from "./params-schema.ts";
+import type { FactoryAcceptor, FactorySettings, HostSettings, ProjectSettings } from "./settings-schema.ts";
+import type { AskOption, BlobInfo, DiffAt, MoveMeta, ParamsOf, TrackerArgs } from "./params-schema.ts";
 export type { AskOption, BlobInfo, DiffAt, ImageInput, MoveMeta, TicketDraft, TrackerArgs } from "./params-schema.ts";
 export type * from "./settings-schema.ts";
 // The env var naming an agent's own home dir (its login and config). hostd's sign-in check and the app's login
@@ -468,9 +627,19 @@ export type * from "./settings-schema.ts";
 // its login and conversations in ~/.gemini/antigravity-cli whatever ANTIGRAVITY_APP_DATA_DIR says (tried), so for
 // agy the setting moves nothing. Kept until a documented one exists.
 // opencode's is its config dir; its history is under $XDG_DATA_HOME/opencode (usage-scan.ts vendorData).
-export const AGENT_HOME: Record<AgentKind, string> = { claude: "CLAUDE_CONFIG_DIR", codex: "CODEX_HOME", opencode: "OPENCODE_CONFIG_DIR", antigravity: "ANTIGRAVITY_APP_DATA_DIR" };
+export const AGENT_HOME: Record<AgentKind, string> = {
+  claude: "CLAUDE_CONFIG_DIR",
+  codex: "CODEX_HOME",
+  opencode: "OPENCODE_CONFIG_DIR",
+  antigravity: "ANTIGRAVITY_APP_DATA_DIR",
+};
 // The executable a PATH lookup finds an agent by.
-export const AGENT_EXE: Record<AgentKind, string> = { claude: "claude", codex: "codex", opencode: "opencode", antigravity: "agy" };
+export const AGENT_EXE: Record<AgentKind, string> = {
+  claude: "claude",
+  codex: "codex",
+  opencode: "opencode",
+  antigravity: "agy",
+};
 // Writing styles: a rule hostd puts before every agent's prompt (settings.ts STYLE_TEXT); none: the agent's own.
 export const STYLES = ["askrubberduck", "none"] as const;
 export type Style = (typeof STYLES)[number];
@@ -483,45 +652,84 @@ export const TRACKER_OPS = ["get", "search", "comment", "move", "create", "link"
 export type TrackerOp = (typeof TRACKER_OPS)[number];
 export const TRACKER_WRITES: readonly TrackerOp[] = ["comment", "move", "create", "link", "edit", "release"];
 // A ticket's title and description (markdown) as read for a ticket_edit's question (approval_request.before).
-export interface TicketBefore { key: string; title: string; body: string }
+export interface TicketBefore {
+  key: string;
+  title: string;
+  body: string;
+}
 // The MCP server's ticket_edit as each agent names it: claude mcp__duckdock__x, codex duckdock.x, opencode duckdock_x.
 export const TICKET_EDIT = /^(mcp__duckdock__|duckdock[._])ticket_edit$/;
 // The MCP server's tools that only read; the others write (comment, move, create, link, edit) and need the chat's approval.
 // session_message counts as one: the user approves it in the receiving chat (session.deliver), not the agent's prompt.
 // session_start, factory_enqueue and review_request are not: the chat's user approves each.
-export const MCP_READ_TOOLS = ["ticket_get", "ticket_search", "session_list", "session_message", "session_read", "review_read"] as const;
+export const MCP_READ_TOOLS = [
+  "ticket_get",
+  "ticket_search",
+  "session_list",
+  "session_message",
+  "session_read",
+  "review_read",
+] as const;
 // session.peers: another chat of this host, as an agent sees it.
-export interface Peer { id: string; title: string; workspace: string; branch: string | null; status: SessionStatus }
+export interface Peer {
+  id: string;
+  title: string;
+  workspace: string;
+  branch: string | null;
+  status: SessionStatus;
+}
 // session.message's caps: characters of one text, and messages waiting for the user in one chat.
-export const MAX_MESSAGE = 16 << 10, MAX_PENDING = 5;
+export const MAX_MESSAGE = 16 << 10,
+  MAX_PENDING = 5;
 // session.start's cap: chats one caller started that are still there.
 export const MAX_STARTS = 5;
 export const VIEW_NAME = /^[a-z][a-z0-9-]{0,30}$/;
 // A view's last build in a directory; log: its chat's output tail on a failure.
-export interface ViewState { name: string; state: "building" | "ready" | "failed"; stage: "gate" | "accept" | "manual"; log?: string }
+export interface ViewState {
+  name: string;
+  state: "building" | "ready" | "failed";
+  stage: "gate" | "accept" | "manual";
+  log?: string;
+}
 export const ROLE_DENIED_TOOLS = ["Bash", "Edit", "Write", "NotebookEdit"]; // claude's write tools, never a role's: plan mode only asks before them
-export const MAX_ROLE_BRIEF = 4000, MAX_ASK = 4000, MAX_ASKS = 3, MAX_ASK_OPTIONS = 6; // a brief's and a question's characters; questions an attempt
+export const MAX_ROLE_BRIEF = 4000,
+  MAX_ASK = 4000,
+  MAX_ASKS = 3,
+  MAX_ASK_OPTIONS = 6; // a brief's and a question's characters; questions an attempt
 export const FACTORY_KIND = /^[a-z][a-z0-9-]{1,30}$/;
-export const MAX_KIND_INSTRUCTION = 2000, MAX_KIND_CRITERIA = 10, MAX_KIND_CRITERION = 500;
+export const MAX_KIND_INSTRUCTION = 2000,
+  MAX_KIND_CRITERIA = 10,
+  MAX_KIND_CRITERION = 500;
 export const FACTORY_ROUTE = { minN: 5, days: 30 };
 // watch.model and decide.model: claude:<model> (one SDK turn, tools [], a call per question) | typesafe | typesafe:<model> (the
 // System One decisions API, POST <HostSettings.typesafe.url>/systemone, all the questions in one call; typesafe the host's model,
 // typesafe:<model> over it; its key the host secret TYPESAFE_KEY; each call a usage row, agent typesafe). Never codex: codex exec runs
 // an agent with shell and file tools, a read-only sandbox only limits what they write; the watch must have none.
 // Groups: 1 claude, 2 its model; 3 typesafe, 4 its model if given.
-export const WATCH_MODEL = /^(claude):([\w.:\[\]-]+)$|^(typesafe)(?::([\w.:\[\]\/-]+))?$/;
+export const WATCH_MODEL = /^(claude):([\w.:[\]-]+)$|^(typesafe)(?::([\w.:[\]/-]+))?$/;
 // model "off": a settings layer's way to unset a lower layer's watch or decide model (null in a patch deletes only its
 // own); the effective factory settings never carry it.
-const dropOff = <T extends { model?: string }>(x?: T) => (x?.model === "off" ? (({ model: _, ...r }) => r)(x) as T : x);
-export const factoryOf = <F extends FactorySettings>(f: F): F => ({ ...f, watch: dropOff(f.watch), decide: dropOff(f.decide) });
-export const TYPESAFE_MODEL = "jev-latest", TYPESAFE_URL = "https://api.typesafe.ai/v1/", TYPESAFE_KEY = "TYPESAFE_API_KEY";
+const dropOff = <T extends { model?: string }>(x?: T) =>
+  x?.model === "off" ? ((({ model: _, ...r }) => r)(x) as T) : x;
+export const factoryOf = <F extends FactorySettings>(f: F): F => ({
+  ...f,
+  watch: dropOff(f.watch),
+  decide: dropOff(f.decide),
+});
+export const TYPESAFE_MODEL = "jev-latest",
+  TYPESAFE_URL = "https://api.typesafe.ai/v1/",
+  TYPESAFE_KEY = "TYPESAFE_API_KEY";
 // ponytail: the Builder pack's rate ($19.99 / 20,000 credits); another pack prices a credit apart.
 export const TYPESAFE_CREDIT_USD = 0.001;
 export const DECIDE_QUESTIONS = ["one_task", "clear", "fits", "injected", "duplicate", "keep", "route"] as const;
-export type DecideQuestion = typeof DECIDE_QUESTIONS[number];
+export type DecideQuestion = (typeof DECIDE_QUESTIONS)[number];
 export const FACTORY_DECIDE = { pass: 0.9, admit: 0.9, admitN: 10, votes: 5 };
 // A product's verdicts, by what it decides on; escalate leaves the matter to the human.
-export const DECIDE_VERDICTS = { gate: ["go", "clarify", "defer", "kill", "research", "escalate"], dispute: ["keep", "drop", "escalate"], question: ["answer", "escalate"] } as const;
+export const DECIDE_VERDICTS = {
+  gate: ["go", "clarify", "defer", "kill", "research", "escalate"],
+  dispute: ["keep", "drop", "escalate"],
+  question: ["answer", "escalate"],
+} as const;
 export type FactorySubject = keyof typeof DECIDE_VERDICTS;
 // One decision of the product, journaled (factory.decisions). key, run: the item it is on; matter: what it was asked
 // (the proposal, the criterion and why, the question: agents' text, untrusted); verdict, reason, text (a question's
@@ -538,11 +746,36 @@ export type FactorySubject = keyof typeof DECIDE_VERDICTS;
 // its dollars; outcome applied (in effect), shadow (not admitted, or advice on the human's own enqueue: journaled only)
 // or unsure (gone on to the product or human).
 export interface FactoryDecision {
-  id: number; project: string; key: string; run: number; subject: FactorySubject | "write"; matter: string;
-  verdict: string | null; reason: string | null; text: string | null; by: string;
+  id: number;
+  project: string;
+  key: string;
+  run: number;
+  subject: FactorySubject | "write";
+  matter: string;
+  verdict: string | null;
+  reason: string | null;
+  text: string | null;
+  by: string;
   watch: { point: string; answer: string; p: number; reason: string; model: string } | null;
-  outcome: "asked" | "watching" | "applied" | "blocked" | "unsure" | "confirm" | "confirmed" | "rejected" | "escalated" | "void" | "shadow";
-  pending: boolean; watchUsd: number; ts: number; updatedAt: number; revises: number | null; question?: DecideQuestion; p?: number;
+  outcome:
+    | "asked"
+    | "watching"
+    | "applied"
+    | "blocked"
+    | "unsure"
+    | "confirm"
+    | "confirmed"
+    | "rejected"
+    | "escalated"
+    | "void"
+    | "shadow";
+  pending: boolean;
+  watchUsd: number;
+  ts: number;
+  updatedAt: number;
+  revises: number | null;
+  question?: DecideQuestion;
+  p?: number;
 }
 // One run of the watch over the recorded set (factory.watch_eval): the product's decisions the human answered
 // (confirmed, rejected, or blocked or doubted and then decided by the human), the latest 50, each asked as it was live
@@ -552,12 +785,41 @@ export interface FactoryDecision {
 // question: a decide model's run on that question (factory.decide_eval): its fast decisions the human then answered
 // in kind (the gate's go a yes to all, a clarify whose note starts with J1–J5 or a question's name that one's no; a
 // dispute's keep or drop), each asked again on its state; agree: a sure answer the human's.
-export interface FactoryWatchEval { model: string; n: number; agree: number; at: number; weekly: boolean; question?: DecideQuestion }
+export interface FactoryWatchEval {
+  model: string;
+  n: number;
+  agree: number;
+  at: number;
+  weekly: boolean;
+  question?: DecideQuestion;
+}
 // A project's watch admission (factory.list), while it has watch.model: eval its latest; lost: a weekly run took it.
-export interface FactoryAdmission { model: string; eval: FactoryWatchEval | null; admitted: boolean; lost: boolean }
-export const FACTORY_DEFAULTS = { wip: 1, maxTurns: 30, maxUsd: 10, retries: 2, stallTurns: 3, heldDays: 7, weekUsd: 20 as number | false };
+export interface FactoryAdmission {
+  model: string;
+  eval: FactoryWatchEval | null;
+  admitted: boolean;
+  lost: boolean;
+}
+export const FACTORY_DEFAULTS = {
+  wip: 1,
+  maxTurns: 30,
+  maxUsd: 10,
+  retries: 2,
+  stallTurns: 3,
+  heldDays: 7,
+  weekUsd: 20 as number | false,
+};
 export const FACTORY_PROTECTED = [".github/**", ".duckdock/**"]; // FactorySettings.protected when unset
-export const FACTORY_WATCH = { silentMin: 15, turnMin: 60, repeats: 5, pass: 0.9, blocks: 3, votes: 5, admit: 0.9, admitN: 10 };
+export const FACTORY_WATCH = {
+  silentMin: 15,
+  turnMin: 60,
+  repeats: 5,
+  pass: 0.9,
+  blocks: 3,
+  votes: 5,
+  admit: 0.9,
+  admitN: 10,
+};
 export const FACTORY_REVISE = { maxItems: 2, maxUsd: 5 };
 // queued → working → claimed (commits, clean tree) → inspecting (the inspector chat's factory_verdict; a fail goes
 // back to working) → pr (a draft PR) → merged | closed (the PR's outcome, from GitHub) → (merged, in its held window)
@@ -571,7 +833,23 @@ export const FACTORY_REVISE = { maxItems: 2, maxUsd: 5 };
 // holds no wip place (the work is done). Accepted by a role, it is held heldDays: escaped by factory.escape, or by the
 // role's own revert, within them. applied: a batch of tracker writes (FactoryItem.writes) let go, its checked rows
 // written in the tracker on its go, never run on the line (off the line).
-export type FactoryState = "proposed" | "deferred" | "queued" | "working" | "claimed" | "inspecting" | "pr" | "merged" | "kept" | "escaped" | "closed" | "waiting-human" | "dropped" | "delivered" | "accepted" | "applied";
+export type FactoryState =
+  | "proposed"
+  | "deferred"
+  | "queued"
+  | "working"
+  | "claimed"
+  | "inspecting"
+  | "pr"
+  | "merged"
+  | "kept"
+  | "escaped"
+  | "closed"
+  | "waiting-human"
+  | "dropped"
+  | "delivered"
+  | "accepted"
+  | "applied";
 // A line chat's tracker write (tracker.call from the chat of an item in working, claimed, inspecting, pr or
 // waiting-human): applied at once when a [[factory.writes]] rule (FactoryWriteRule) covers it, else a row of its item's
 // open write batch, one FP-<n> in proposed (a new one when none waits). args: as tracker.call passed them (key resolved,
@@ -583,7 +861,15 @@ export const FACTORY_WRITE_OPS = ["edit", "comment", "link", "move", "create"] a
 export type FactoryWriteOp = (typeof FACTORY_WRITE_OPS)[number];
 export const FACTORY_WRITE_PARTS = ["kind", "criteria", "title", "body"] as const;
 export type FactoryWritePart = (typeof FACTORY_WRITE_PARTS)[number];
-export interface FactoryWrite { op: FactoryWriteOp; args: TrackerArgs; was?: { at: string; title: string; body: string }; parts?: FactoryWritePart[]; why: string; changed?: true; done?: string }
+export interface FactoryWrite {
+  op: FactoryWriteOp;
+  args: TrackerArgs;
+  was?: { at: string; title: string; body: string };
+  parts?: FactoryWritePart[];
+  why: string;
+  changed?: true;
+  done?: string;
+}
 // What the work makes: code (commits, a PR) or a markdown document (factory.result); a kind of [factory.kinds] says
 // which by its done. A ticket's is its description's "Kind: <name>" line (read with its text); an FP-<n>
 // proposal's is suggested by it and set by the human at the gate. A kind neither built in nor configured is refused.
@@ -591,9 +877,22 @@ export type FactoryKind = string;
 export const FACTORY_KINDS = ["code", "research", "analytics", "experiment", "plan"] as const; // built in: code by commits, the rest documents
 export const MAX_FACTORY_RESULT = 100_000; // a document's characters
 // One criterion's answer; text: the criterion, as hostd put it to the inspector.
-export interface FactoryCriterion { id: string; text: string; pass: boolean; evidence: string }
+export interface FactoryCriterion {
+  id: string;
+  text: string;
+  pass: boolean;
+  evidence: string;
+}
 // An inspection's answer for one round (each claimed → inspecting is one); sha: the HEAD it inspected.
-export interface FactoryVerdict { run: number; round: number; sha: string | null; pass: boolean; criteria: FactoryCriterion[]; notes: string; ts: number }
+export interface FactoryVerdict {
+  run: number;
+  round: number;
+  sha: string | null;
+  pass: boolean;
+  criteria: FactoryCriterion[];
+  notes: string;
+  ts: number;
+}
 export interface FactoryItem {
   project: string;
   key: string; // the ticket's; it names the workspace and branch
@@ -633,7 +932,15 @@ export interface FactoryItem {
   // question, options (its choices; the answer stays text, a pick its label): the builder's, untrusted.
   // product: with the product first (factory.decide), not yet the human's. answered: its answer is in, on its way to
   // the builder (sent once its turn is over).
-  asking: { to: string; question: string; options?: AskOption[]; ts: number; unanswered?: string; product?: boolean; answered?: boolean } | null;
+  asking: {
+    to: string;
+    question: string;
+    options?: AskOption[];
+    ts: number;
+    unanswered?: string;
+    product?: boolean;
+    answered?: boolean;
+  } | null;
   // dispute: the builder's open factory_dispute of a criterion the latest verdict failed (it stays working, its turns
   // not judged meanwhile), for the human's factory.dispute; why and evidence: agents' text, untrusted.
   dispute: { criterion: string; text: string; why: string; evidence: string; ts: number; product?: boolean } | null;
@@ -686,23 +993,63 @@ export interface FactoryMetrics {
 // The model router (factory.route): by kind, each (agent, model) its finished runs had as builder in the last days: ok
 // (kept, a document kind's accepted) of n (ended), the Wilson 95% interval, the ended runs' dollars over ok. best: the
 // highest lower bound of those with n >= minN, the cheaper on a tie; none such: null. model null: the agent's default.
-export interface FactoryRouteModel { agent: AgentKind; model: string | null; k: number; n: number; lo: number; hi: number; usdPerOk: number | null }
-export interface FactoryRoute { project: string; days: number; minN: number; auto: boolean; kinds: { kind: FactoryKind; models: FactoryRouteModel[]; best: FactoryRouteModel | null }[] }
+export interface FactoryRouteModel {
+  agent: AgentKind;
+  model: string | null;
+  k: number;
+  n: number;
+  lo: number;
+  hi: number;
+  usdPerOk: number | null;
+}
+export interface FactoryRoute {
+  project: string;
+  days: number;
+  minN: number;
+  auto: boolean;
+  kinds: { kind: FactoryKind; models: FactoryRouteModel[]; best: FactoryRouteModel | null }[];
+}
 // A lesson of a project's line (factory.lessons): worded by a decision model (the watch's, else the product's) from
 // hostd's facts of an inspection's fail or an escape; numbered, deduped, counted and retired by hostd alone; active only
 // once the human approves it (factory.lesson). id: never given again (L<id> in a builder's prompt). text: up to
 // MAX_LESSON characters, a model's from agents' evidence (the human may edit it): untrusted. helped, harmed: the kept or
 // accepted, the escaped runs whose builder named it ("lessons: L3, L7" in a commit, or a document's last message). A
 // retired one left the prompt: harmed > helped with harmed >= 2, the human's reject or retire. source: the run it came from.
-export interface FactoryLesson { id: number; project: string; text: string; state: "proposed" | "active" | "retired"; helped: number; harmed: number; source: { key: string; run: number }; ts: number; updatedAt: number }
-export const MAX_LESSON = 500, MAX_LESSONS = 15; // a lesson's characters; active ones in a builder's prompt, the newest
+export interface FactoryLesson {
+  id: number;
+  project: string;
+  text: string;
+  state: "proposed" | "active" | "retired";
+  helped: number;
+  harmed: number;
+  source: { key: string; run: number };
+  ts: number;
+  updatedAt: number;
+}
+export const MAX_LESSON = 500,
+  MAX_LESSONS = 15; // a lesson's characters; active ones in a builder's prompt, the newest
 // A review round on the run's PR (factory.reviews): a GitHub review, oldest first, numbered from 1. reviewer: its
 // author's login; sha: the commit it reviewed; changed: the paths changed since the previous round's sha (null: the
 // first round, or git could not say). findings: its threads, each at path:line with its first comment (a reviewer's
 // text, untrusted) and status: fixed (the code it points at changed since: outdated), declined (resolved as it
 // stands), open. url: the review on GitHub, where the reviewer's conversation is.
-export interface ReviewFinding { path: string; line: number | null; text: string; status: "open" | "fixed" | "declined"; url: string | null }
-export interface FactoryReview { round: number; reviewer: string; sha: string | null; verdict: "approve" | "changes" | "comment"; ts: number; changed: string[] | null; findings: ReviewFinding[]; url: string | null }
+export interface ReviewFinding {
+  path: string;
+  line: number | null;
+  text: string;
+  status: "open" | "fixed" | "declined";
+  url: string | null;
+}
+export interface FactoryReview {
+  round: number;
+  reviewer: string;
+  sha: string | null;
+  verdict: "approve" | "changes" | "comment";
+  ts: number;
+  changed: string[] | null;
+  findings: ReviewFinding[];
+  url: string | null;
+}
 // A readiness fact (factory.ready), the entry criterion hostd checks for every source: tracker (E1: the ticket read
 // from the mapped tracker; detail: the tracker's name, else why not), factory (E8: a trusted [factory] in a git repo;
 // detail: "", else why not), open (E2: todo or started; detail: its state), criteria (E3: a list under the description's
@@ -711,27 +1058,69 @@ export interface FactoryReview { round: number; reviewer: string; sha: string | 
 // state" comma-separated; not ready only by these, it is taken in and waits queued, checked again before it starts),
 // line (E6: no item of its key on the line; detail: its state on the line, or "report"), epic (E7: no tickets under it;
 // detail: how many). An unread ticket's row has the first two alone. detail is data: the client words it.
-export interface FactoryFact { id: "tracker" | "factory" | "open" | "criteria" | "kind" | "blockers" | "line" | "epic"; ok: boolean; detail: string }
+export interface FactoryFact {
+  id: "tracker" | "factory" | "open" | "criteria" | "kind" | "blockers" | "line" | "epic";
+  ok: boolean;
+  detail: string;
+}
 // The gate's judgments on a ticket (factory.ready), each a decision model's (DD-39's decide()) where admitted, else the
 // product's, then the human's; the human's own "to the line" is the human's go. answer, reason: a model's advice, null
 // none asked; shadow: not admitted, advice only.
 export const FACTORY_JUDGMENTS = ["one_task", "clear", "fits", "injected", "duplicate"] as const;
-export interface FactoryJudgment { id: (typeof FACTORY_JUDGMENTS)[number]; answer: string | null; reason: string | null; shadow: boolean }
+export interface FactoryJudgment {
+  id: (typeof FACTORY_JUDGMENTS)[number];
+  answer: string | null;
+  reason: string | null;
+  shadow: boolean;
+}
 // brief: the ticket's part of the prompt the builder gets (tickets.ts draftOf; tracker text, untrusted; read again at
 // the run's first start). blocks: the factory's own parts of it, in the prompt's order, the brief between instruction
 // (with kind) and similar: lessons (the project's active ones), instruction (the line's), kind (the kind's own
 // instruction, the owner's), similar (past tasks like it); an empty one left out. ready: every fact ok but blockers.
 export const READY_BLOCKS = ["lessons", "instruction", "kind", "similar"] as const;
-export interface FactoryReadyRow { key: string; title: string; url: string; kind: FactoryKind | null; brief: string; blocks: { id: (typeof READY_BLOCKS)[number]; text: string }[]; facts: FactoryFact[]; ready: boolean }
+export interface FactoryReadyRow {
+  key: string;
+  title: string;
+  url: string;
+  kind: FactoryKind | null;
+  brief: string;
+  blocks: { id: (typeof READY_BLOCKS)[number]; text: string }[];
+  facts: FactoryFact[];
+  ready: boolean;
+}
 // line: the factory's settings, not the ticket's: the builder a new chat of the first row's kind gets (route: the
 // router picks), the inspector (false: none), limits, wip and the items queued now, gate: the product role that decides
 // first at the gate (null: the human), halted, protected (the globs whose paths a change touches need the human's
 // accept). judgments: the gate's on the first row.
 export interface FactoryReady {
-  key: string; title: string; epic: boolean; rows: FactoryReadyRow[]; judgments: FactoryJudgment[];
-  line: { agent: AgentKind; model: string | null; route: boolean; inspector: AgentKind | false; maxTurns: number; maxUsd: number; wip: number; queued: number; gate: string | null; halted: boolean; protected: string[] };
+  key: string;
+  title: string;
+  epic: boolean;
+  rows: FactoryReadyRow[];
+  judgments: FactoryJudgment[];
+  line: {
+    agent: AgentKind;
+    model: string | null;
+    route: boolean;
+    inspector: AgentKind | false;
+    maxTurns: number;
+    maxUsd: number;
+    wip: number;
+    queued: number;
+    gate: string | null;
+    halted: boolean;
+    protected: string[];
+  };
 }
-export interface FactoryLog { project: string; key: string; run: number; ts: number; from: FactoryState | null; to: FactoryState; reason: string | null }
+export interface FactoryLog {
+  project: string;
+  key: string;
+  run: number;
+  ts: number;
+  from: FactoryState | null;
+  to: FactoryState;
+  reason: string | null;
+}
 export type EffectiveSettings = HostSettings & ProjectSettings & { branchPrefix: string };
 export type SettingsSource = "duckdock" | "conductor" | "conductor.json" | null;
 // The project file is repo content. Its env, prompt, files and scripts apply only while "trusted":
@@ -780,7 +1169,14 @@ export interface UsageWindow {
 export interface AgentUsage {
   account?: { plan?: string; email?: string; kind: "subscription" | "apiKey" | "other" };
   windows: UsageWindow[];
-  credits?: { balance?: string; used?: number; limit?: number | null; currency?: string; unlimited?: boolean; source: "codex" | "claude extra usage" | "openrouter" };
+  credits?: {
+    balance?: string;
+    used?: number;
+    limit?: number | null;
+    currency?: string;
+    unlimited?: boolean;
+    source: "codex" | "claude extra usage" | "openrouter";
+  };
   fetchedAt: number;
   live?: boolean; // the last update came from a running chat's event
   error?: string; // secrets redacted
@@ -807,7 +1203,11 @@ export interface HostSystem {
 }
 // Commit signing as the host's git config sets it outside any repo: commit.gpgsign, gpg.format (default openpgp),
 // user.signingkey (null: git picks the key itself).
-export interface GitSigning { on: boolean; format: string; key: string | null }
+export interface GitSigning {
+  on: boolean;
+  format: string;
+  key: string | null;
+}
 
 // JSON-RPC methods: name -> [params, result].
 export interface Methods {
@@ -822,7 +1222,10 @@ export interface Methods {
   // Names only, never file contents; symlinks to directories count, other entries are skipped. git: the
   // dir has a .git entry; on macOS never probed through a symlink, in /Volumes or in ~'s consent-guarded
   // folders (Documents, Music…), whose first look in asks the user. Sorted git first, then by name, hidden last; at most 500 (truncated).
-  "fs.list": [ParamsOf["fs.list"], { path: string; home: string; git: boolean; dirs: { name: string; git: boolean }[]; truncated: boolean }];
+  "fs.list": [
+    ParamsOf["fs.list"],
+    { path: string; home: string; git: boolean; dirs: { name: string; git: boolean }[]; truncated: boolean },
+  ];
   // Git projects whose origin is the same repo as origin (scp, ssh and https forms alike; .git and credentials ignored).
   "project.match": [ParamsOf["project.match"], Project[]];
   // `git clone url path` with the host env (credentials of this host), then project.add. path must not exist.
@@ -846,10 +1249,7 @@ export interface Methods {
   // checked out elsewhere (say, the project dir) is refused. from (worktree): that workspace's tree as it is now
   // (tracked and untracked), as session.fork's newWorkspace; the rest is ignored.
   // label: the new workspace's Workspace.label (as workspace.rename), say a ticket's title; not set on an existing one.
-  "workspace.create": [
-    ParamsOf["workspace.create"],
-    Workspace & { existing?: true },
-  ];
+  "workspace.create": [ParamsOf["workspace.create"], Workspace & { existing?: true }];
   "workspace.list": [ParamsOf["workspace.list"], Workspace[]];
   // Sets Workspace.label (as session.rename's title); the name and branch stay.
   "workspace.rename": [ParamsOf["workspace.rename"], Workspace];
@@ -866,10 +1266,7 @@ export interface Methods {
   // expectTree + expectHead (a move's last step, from its export): refused before anything changes unless the tree as
   // it is now (tracked + untracked) and HEAD are still those, and expectSeqs: no chat got events past these (or is new).
   // movedTo: kept on the row until restore.
-  "workspace.archive": [
-    ParamsOf["workspace.archive"],
-    Workspace,
-  ];
+  "workspace.archive": [ParamsOf["workspace.archive"], Workspace];
   // Checks the branch out again at the same dir (chats resume there), puts the saved work back with everything
   // unstaged (what was staged too), copies `files` and runs setup, which rebuilds ignored files (node_modules...)
   // the worktree removal deleted. Refused when the branch is gone or checked out elsewhere.
@@ -889,7 +1286,10 @@ export interface Methods {
   // changes, its head vs where it left the merge commit's first parent (squash, merge or rebase alike). A branch view (default or base) also says
   // what it was taken against (at) and which files workspace.revert takes. commits: the branch's own since its base,
   // newest first, at most 50 (on the base branch itself: its last 20).
-  "workspace.diff": [ParamsOf["workspace.diff"], { patch: string; stat: DiffStat[]; at?: DiffAt; commits: DiffCommit[] }];
+  "workspace.diff": [
+    ParamsOf["workspace.diff"],
+    { patch: string; stat: DiffStat[]; at?: DiffAt; commits: DiffCommit[] },
+  ];
   // One path of a branch diff back to how it is at the same base, through git restore: written, or removed when
   // the base lacks it; a rename's from goes back with it, in the same restore. Only a path git tracks, or one only
   // the base has with nothing on disk there; never untracked or ignored files, directories or submodules. at: the
@@ -918,7 +1318,10 @@ export interface Methods {
   // The agents' own stored conversations whose cwd is the workspace's dir, newest first, less those a chat on this host
   // holds (a removed chat's comes back here): claude's and codex's; an agent that cannot be asked is left out. At most
   // 100 per agent. session.import with workspace takes one back.
-  "workspace.history": [ParamsOf["workspace.history"], { agent: AgentKind; agentSessionId: string; title: string; at: number }[]];
+  "workspace.history": [
+    ParamsOf["workspace.history"],
+    { agent: AgentKind; agentSessionId: string; title: string; at: number }[],
+  ];
   // A move's first step (worktree only). Refused when archived, on a detached HEAD, while a chat works or awaits
   // approval or a script runs, and during a merge or rebase. Stops its chats' agents, saves the tree (tracked and
   // untracked, as archive does) to refs/duckdock-checkpoints/move-<id> (always a new commit on HEAD), and bundles
@@ -936,17 +1339,11 @@ export interface Methods {
   // an error starting "bundle:"; a full export goes through. meta.movedFrom naming an archived worktree workspace of
   // project here revives it (same id, dir and chats, a new port): chats that came from it get only the events past
   // their own, then moved. fromHost: the client's name for the source. Anything failing undoes the branch change.
-  "workspace.import": [
-    ParamsOf["workspace.import"],
-    Workspace & { revived?: true },
-  ];
+  "workspace.import": [ParamsOf["workspace.import"], Workspace & { revived?: true }];
   // permission defaults to "ask" in an unsafe project, else the agent's defaultPermission setting, else "bypass". env/model/effort
   // are the last settings layer and stay with the chat; options as session.configure checks them. plan defaults to the plan setting (PLAN_AGENTS only). Fails naming any missing secret. prompt and images: the first
   // session.send (images checked as there, before the chat is made).
-  "session.create": [
-    ParamsOf["session.create"],
-    Session,
-  ];
+  "session.create": [ParamsOf["session.create"], Session];
   // Changes the chat's model/effort/fast layer (null: back to the settings default), and plan mode. Persisted; a running agent
   // picks it up from its next turn. fast on a model the cached listing says has no fast mode is refused, plan on an agent without one.
   // options: merged per id (null: back to the agent's default); an id or value the cached listing lacks is refused. An
@@ -964,10 +1361,7 @@ export interface Methods {
   // whose first message is the source's condensed transcript (secrets redacted), the workspace's git
   // status and diff stat, then prompt (default "Continue from here."). The source gets a handoff event
   // and stays as is; refused while it is working or awaiting approval.
-  "session.handoff": [
-    ParamsOf["session.handoff"],
-    Session,
-  ];
+  "session.handoff": [ParamsOf["session.handoff"], Session];
   // Resets the chat to its event seq (below lastSeq, not rewound away): the agent stops and its session and context
   // are dropped, and a rewound event marks what came after seq as rewound away; the next send carries the condensed
   // transcript up to seq (as a moved chat's). Files are never reverted. Refused while working, awaiting approval or released.
@@ -1046,14 +1440,20 @@ export interface Methods {
   // The newer versions of the host's tools, asked the way each was installed (ToolStatus.via): `brew outdated`, the
   // npm registry, GitHub's latest release; latest holds only tools with a newer version than installed. Cached 6 h;
   // refresh skips the cache (after an update). A failure returns error (short, no secrets) beside what was found.
-  "tool.updates": [ParamsOf["tool.updates"], { latest: Partial<Record<Tool, string>>; fetchedAt: number; error?: string }];
+  "tool.updates": [
+    ParamsOf["tool.updates"],
+    { latest: Partial<Record<Tool, string>>; fetchedAt: number; error?: string },
+  ];
   "host.system": [ParamsOf["host.system"], HostSystem];
   "git.signing": [ParamsOf["git.signing"], GitSigning];
   // What the agent CLI offers, asked with the env an agent of that project would start with (no model
   // call). A project whose file is not trusted is listed from the duckdock home with user-level agent
   // config only, so opening a picker runs none of its hooks, plugins or MCP servers. Cached 10 min per agent, binary, cwd and env; refresh skips the cache. A failure returns
   // error (secrets redacted) and no models.
-  "agent.models": [ParamsOf["agent.models"], { models: ModelInfo[]; options?: AgentOption[]; error?: string; fetchedAt: number }];
+  "agent.models": [
+    ParamsOf["agent.models"],
+    { models: ModelInfo[]; options?: AgentOption[]; error?: string; fetchedAt: number },
+  ];
   // The slash commands a new chat of the agent would offer (the new-chat window's, before there is a session to ask
   // with session.commands): asked, cached and failing as agent.models, from the same env and dir. codex has none.
   "agent.commands": [ParamsOf["agent.commands"], { commands: SlashCommand[]; error?: string; fetchedAt: number }];
@@ -1064,7 +1464,10 @@ export interface Methods {
   "usage.report": [ParamsOf["usage.report"], UsageReport];
   // Recorded cost (unpriced as 0) and turns per workspace branch, most costly first; rows without a branch left out.
   // estimated: some turn priced from the table; unpriced: some turn had no price (as UsageRow's).
-  "usage.byBranch": [ParamsOf["usage.byBranch"], { branch: string; costUsd: number; turns: number; estimated: boolean; unpriced: boolean }[]];
+  "usage.byBranch": [
+    ParamsOf["usage.byBranch"],
+    { branch: string; costUsd: number; turns: number; estimated: boolean; unpriced: boolean }[],
+  ];
   // The project's open PRs (at most 100) and its 20 latest merged ones, from `gh` on the host (its own login, or
   // GH_TOKEN in the host env). Cached 60 s per project; refresh skips the cache. A failure (gh missing, not logged
   // in, not a GitHub repo) returns error and no prs.
@@ -1116,7 +1519,18 @@ export interface Methods {
   // read: a chat of the caller's project: its status, its last assistant text, the workspace's diffstat vs its base
   // (null: none could be taken), turns and dollars.
   "session.start": [ParamsOf["session.start"], Session & { queued: boolean }];
-  "session.read": [ParamsOf["session.read"], { id: string; title: string; status: SessionStatus; result: string | null; stat: DiffStat[] | null; turns: number; costUsd: number }];
+  "session.read": [
+    ParamsOf["session.read"],
+    {
+      id: string;
+      title: string;
+      status: SessionStatus;
+      result: string | null;
+      stat: DiffStat[] | null;
+      turns: number;
+      costUsd: number;
+    },
+  ];
   // The MCP server's review_request and review_read, token as session.peers': review is workspace.review of the
   // caller's own chat, its task the caller's current turn (the review button's, refused as it is); review_read
   // that chat's review (null: none yet).
@@ -1138,15 +1552,31 @@ export interface Methods {
   // start reads it again (protocol.ts FactoryItem.prompt); unreadable then, the item stays queued with the reason. An
   // epic's key (a ticket with children) puts each open child on instead, each as its own enqueue; skipped: the children
   // refused, with why. Each item keeps its ticket's parent (FactoryItem.parent). Every source's item is proposed first:
-// the human's enqueue is the human's go on it at once (a key proposed or deferred already, from another source: the
-// human's go on that item, its ticket read and checked again). A fact failed: the item proposed with reason "not ready:
-// <fact>: <what to fix>" (its ticket's status comment too), checked again when the ticket changes, queued once ready. acceptor: only "human" (an item's trust is only lowered). agent, model: the human's builder for
+  // the human's enqueue is the human's go on it at once (a key proposed or deferred already, from another source: the
+  // human's go on that item, its ticket read and checked again). A fact failed: the item proposed with reason "not ready:
+  // <fact>: <what to fix>" (its ticket's status comment too), checked again when the ticket changes, queued once ready. acceptor: only "human" (an item's trust is only lowered). agent, model: the human's builder for
   // the run, over the kind's and the router's (model alone: the project's agent). Never read from the ticket.
-  "factory.enqueue": [ParamsOf["factory.enqueue"], { items: FactoryItem[]; skipped: { key: string; reason: string }[] }];
+  "factory.enqueue": [
+    ParamsOf["factory.enqueue"],
+    { items: FactoryItem[]; skipped: { key: string; reason: string }[] },
+  ];
   // The readiness card for a key (FactoryReady): its facts as enqueue checks them, read from the mapped tracker now
   // (none, or unreadable: E1 red; no trusted [factory] or no git repo: E8 red; neither refuses the card). An epic (a ticket with children): a row for each open child, the epic itself none.
   "factory.ready": [ParamsOf["factory.ready"], FactoryReady];
-  "factory.list": [ParamsOf["factory.list"], { items: FactoryItem[]; log: FactoryLog[]; halted: string[]; paused: string[]; decisions: FactoryDecision[]; configured: Record<string, FactorySettings>; admission: Record<string, FactoryAdmission>; lessons: FactoryLesson[]; signoff?: Record<string, string> }]; // signoff: by project, the release candidate's sha waiting for the human's factory.release_signoff (R5); configured: by project, its settings with the defaults; lessons: those proposed (the human's to approve); paused: projects whose autopass is paused (factory.resume); decisions: those pending (the human's) or under way; admission: by project with a watch model
+  "factory.list": [
+    ParamsOf["factory.list"],
+    {
+      items: FactoryItem[];
+      log: FactoryLog[];
+      halted: string[];
+      paused: string[];
+      decisions: FactoryDecision[];
+      configured: Record<string, FactorySettings>;
+      admission: Record<string, FactoryAdmission>;
+      lessons: FactoryLesson[];
+      signoff?: Record<string, string>;
+    },
+  ]; // signoff: by project, the release candidate's sha waiting for the human's factory.release_signoff (R5); configured: by project, its settings with the defaults; lessons: those proposed (the human's to approve); paused: projects whose autopass is paused (factory.resume); decisions: those pending (the human's) or under way; admission: by project with a watch model
   "factory.halt": [ParamsOf["factory.halt"], {}];
   // The review rounds on the PR of the item's current run (FactoryReview), from GitHub (cached a minute); none: no PR.
   "factory.reviews": [ParamsOf["factory.reviews"], FactoryReview[]];
@@ -1279,22 +1709,93 @@ export type Method = keyof Methods;
 // neither approve its own work nor talk to another chat as the user: what these let an agent put in another chat or on
 // the line (session.message, session.start's first message, factory.propose, factory.submit) waits for the user's
 // deliver or go (or the owner's auto rule).
-export const AGENT_METHODS: readonly Method[] = ["session.peers", "session.message", "session.start", "session.read", "factory.submit", "tracker.call", "factory.verdict", "factory.propose", "factory.result", "factory.ask", "factory.role_answer", "factory.dispute_open", "factory.accept_verdict", "factory.decide", "factory.revise"];
+export const AGENT_METHODS: readonly Method[] = [
+  "session.peers",
+  "session.message",
+  "session.start",
+  "session.read",
+  "factory.submit",
+  "tracker.call",
+  "factory.verdict",
+  "factory.propose",
+  "factory.result",
+  "factory.ask",
+  "factory.role_answer",
+  "factory.dispute_open",
+  "factory.accept_verdict",
+  "factory.decide",
+  "factory.revise",
+];
 // All a paired device (`duckdock serve --remote`, a phone over the tailnet) may call; serve refuses the rest before
 // hostd sees it. Also refused there: workspace.git other than fetch/pull/push, session.create with env, options or any
 // key but the app's plain ones, and with permission "bypass" where the project's default is "ask" (a phone never
 // raises an agent's rights; session.configure is out), and settings.setHost with anything but accounts' names. No
 // tracker.*: tracker.sync can repoint a stored token.
 export const REMOTE_METHODS: readonly Method[] = [
-  "host.info", "host.status", "project.list", "project.branches", "workspace.list", "workspace.status", "workspace.diff",
-  "workspace.files", "workspace.read", "workspace.history", "session.list", "session.events", "session.commands",
-  "agent.models", "agent.commands", "agent.usage", "usage.report", "pr.list", "pr.view", "factory.list", "factory.ready", "factory.metrics",
-  "factory.route", "factory.decisions", "factory.lessons", "factory.reviews", "script.list", "script.log", "settings.get",
-  "session.taskOutput", "usage.byBranch", "pr.checkLog", "session.create", "session.send", "session.image", "session.interrupt", "session.approve", "session.answer",
-  "session.deliver", "session.rename", "session.compact", "session.stopTask", "settings.setHost",
-  "workspace.create", "workspace.rename", "workspace.archive", "workspace.restore", "workspace.git", "pr.ready", "pr.merge",
-  "factory.enqueue", "factory.gate", "factory.accept", "factory.answer", "factory.dispute", "factory.confirm", "factory.resolve",
-  "factory.halt", "factory.stop", "factory.resume", "factory.escape", "factory.lesson", "factory.release_signoff", "factory.settle",
+  "host.info",
+  "host.status",
+  "project.list",
+  "project.branches",
+  "workspace.list",
+  "workspace.status",
+  "workspace.diff",
+  "workspace.files",
+  "workspace.read",
+  "workspace.history",
+  "session.list",
+  "session.events",
+  "session.commands",
+  "agent.models",
+  "agent.commands",
+  "agent.usage",
+  "usage.report",
+  "pr.list",
+  "pr.view",
+  "factory.list",
+  "factory.ready",
+  "factory.metrics",
+  "factory.route",
+  "factory.decisions",
+  "factory.lessons",
+  "factory.reviews",
+  "script.list",
+  "script.log",
+  "settings.get",
+  "session.taskOutput",
+  "usage.byBranch",
+  "pr.checkLog",
+  "session.create",
+  "session.send",
+  "session.image",
+  "session.interrupt",
+  "session.approve",
+  "session.answer",
+  "session.deliver",
+  "session.rename",
+  "session.compact",
+  "session.stopTask",
+  "settings.setHost",
+  "workspace.create",
+  "workspace.rename",
+  "workspace.archive",
+  "workspace.restore",
+  "workspace.git",
+  "pr.ready",
+  "pr.merge",
+  "factory.enqueue",
+  "factory.gate",
+  "factory.accept",
+  "factory.answer",
+  "factory.dispute",
+  "factory.confirm",
+  "factory.resolve",
+  "factory.halt",
+  "factory.stop",
+  "factory.resume",
+  "factory.escape",
+  "factory.lesson",
+  "factory.release_signoff",
+  "factory.settle",
 ];
 export type Params<M extends Method> = Methods[M][0];
 export type Result<M extends Method> = Methods[M][1];
@@ -1336,7 +1837,22 @@ export type RpcMessage = RpcRequest | RpcResponse | RpcNotification;
 // What adapters emit. hostd owns turn numbering, checkpoints and status, so an adapter only
 // reports that the agent finished its turn.
 export type AdapterEvent =
-  | Extract<AgentEvent, { type: "assistant_text" | "thinking" | "tool_call" | "tool_result" | "progress" | "approval_request" | "question" | "error" | "cleared" | "todos" }>
+  | Extract<
+      AgentEvent,
+      {
+        type:
+          | "assistant_text"
+          | "thinking"
+          | "tool_call"
+          | "tool_result"
+          | "progress"
+          | "approval_request"
+          | "question"
+          | "error"
+          | "cleared"
+          | "todos";
+      }
+    >
   | { type: "turn_complete"; costUsd?: number; model?: string; usage?: TurnUsage[] }
   // A running tool call's output as it comes, raw (codex's commandExecution); hostd sends it on as Notifications.output.
   | { type: "output"; id: string; chunk: string }
@@ -1363,7 +1879,11 @@ export type AdapterEvent =
   | { type: "exit"; message: string; resume?: true };
 
 // Agent adapter. One instance per running agent session.
-export interface SlashCommand { name: string; description: string; argumentHint?: string }
+export interface SlashCommand {
+  name: string;
+  description: string;
+  argumentHint?: string;
+}
 export interface AdapterStart {
   cwd: string;
   permission: PermissionMode;
@@ -1392,7 +1912,11 @@ export interface AdapterStart {
   beforeTool: () => Promise<void>;
 }
 // A sent image as an adapter gets it: path is hostd's stored copy (codex reads it from there).
-export interface AdapterImage { mime: ImageMime; data: string; path: string }
+export interface AdapterImage {
+  mime: ImageMime;
+  data: string;
+  path: string;
+}
 export interface Adapter {
   readonly agentSessionId: string | null;
   send(text: string, images?: AdapterImage[]): void;
@@ -1402,7 +1926,13 @@ export interface Adapter {
   answer?(id: string, answers: string[][] | null): void;
   // The resolved model/effort/fast/options for the next turns (undefined: the agent's own default; fast, plan: off).
   // "restart": it can't take these options live; hostd restarts it before the next turn.
-  configure?(c: { model?: string; effort?: string; fast?: boolean; options?: Record<string, string>; plan?: boolean }): Promise<void | "restart">;
+  configure?(c: {
+    model?: string;
+    effort?: string;
+    fast?: boolean;
+    options?: Record<string, string>;
+    plan?: boolean;
+  }): Promise<void | "restart">;
   // Starts a compaction, reported like a turn: it ends with turn_complete.
   compact?(): void;
   commands?(): Promise<SlashCommand[]>;
@@ -1414,8 +1944,19 @@ export interface Adapter {
 export type AdapterFactory = (opts: AdapterStart) => Promise<Adapter>;
 // Each adapter module exports one as listModels. Must not call a model; dies with signal. untrusted: cwd is
 // not a trusted project, read no project-level agent config (claude: user settings only; opencode: as at start).
-export type ListModels = (o: { binary?: string; env?: Record<string, string>; cwd: string; signal?: AbortSignal; untrusted?: boolean }) => Promise<{ models: ModelInfo[]; options?: AgentOption[] }>;
+export type ListModels = (o: {
+  binary?: string;
+  env?: Record<string, string>;
+  cwd: string;
+  signal?: AbortSignal;
+  untrusted?: boolean;
+}) => Promise<{ models: ModelInfo[]; options?: AgentOption[] }>;
 // Each adapter module exports one as listCommands, under the same rules as ListModels.
 export type ListCommands = (o: Parameters<ListModels>[0]) => Promise<SlashCommand[]>;
 // Each adapter module exports one as listUsage, under the same rules as ListModels (always untrusted).
-export type ListUsage = (o: { binary?: string; env?: Record<string, string>; cwd: string; signal?: AbortSignal }) => Promise<Omit<AgentUsage, "fetchedAt">>;
+export type ListUsage = (o: {
+  binary?: string;
+  env?: Record<string, string>;
+  cwd: string;
+  signal?: AbortSignal;
+}) => Promise<Omit<AgentUsage, "fetchedAt">>;

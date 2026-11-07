@@ -8,12 +8,13 @@ export const label = (n: Notice) => `${n.level === "error" ? "✕ " : ""}${n.tex
 
 // On each store change: notices not logged yet into the log (a repeat only counts up, it is not logged again).
 export function take(log: (text: string) => void) {
-  for (const n of state.notices) if (!logged.has(n.id)) logged.add(n.id), log(label(n));
+  for (const n of state.notices) if (!logged.has(n.id)) (logged.add(n.id), log(label(n)));
 }
 
 // What the status line shows; more: the other live ones (infos and oks; replaced errors do not count).
 export function shown(ns: Notice[]): { n?: Notice; more: number } {
-  const err = ns.findLast((x) => x.level === "error"), rest = ns.filter((x) => x.level !== "error");
+  const err = ns.findLast((x) => x.level === "error"),
+    rest = ns.filter((x) => x.level !== "error");
   const n = err ?? rest.at(-1);
   return { n, more: (err ? 1 : 0) + rest.length - (n ? 1 : 0) };
 }

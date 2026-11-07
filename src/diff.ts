@@ -9,21 +9,30 @@ const CONTEXT = 3;
 // ponytail: O(n·m) table for the middle; past MAX cells it shows as all - then all +.
 const MAX = 1_000_000;
 export function hunk(a: string, b: string, at = 0): Hunk {
-  const x = a.split("\n"), y = b.split("\n");
-  let h = 0, t = 0;
+  const x = a.split("\n"),
+    y = b.split("\n");
+  let h = 0,
+    t = 0;
   while (h < x.length && h < y.length && x[h] === y[h]) h++;
   while (t < x.length - h && t < y.length - h && x[x.length - 1 - t] === y[y.length - 1 - t]) t++;
-  const xs = x.slice(h, x.length - t), ys = y.slice(h, y.length - t), m = xs.length, n = ys.length;
+  const xs = x.slice(h, x.length - t),
+    ys = y.slice(h, y.length - t),
+    m = xs.length,
+    n = ys.length;
   let L: Uint32Array[] | null = null;
   if (m * n <= MAX) {
     L = Array.from({ length: m + 1 }, () => new Uint32Array(n + 1));
-    for (let i = m - 1; i >= 0; i--) for (let j = n - 1; j >= 0; j--) L[i]![j] = xs[i] === ys[j] ? L[i + 1]![j + 1]! + 1 : Math.max(L[i + 1]![j]!, L[i]![j + 1]!);
+    for (let i = m - 1; i >= 0; i--)
+      for (let j = n - 1; j >= 0; j--)
+        L[i]![j] = xs[i] === ys[j] ? L[i + 1]![j + 1]! + 1 : Math.max(L[i + 1]![j]!, L[i]![j + 1]!);
   }
-  const from = Math.max(0, h - CONTEXT), start = at ? at + from : 0;
+  const from = Math.max(0, h - CONTEXT),
+    start = at ? at + from : 0;
   const lines = y.slice(from, h).map((s) => ` ${s}`);
-  let i = 0, j = 0;
+  let i = 0,
+    j = 0;
   while (i < m || j < n) {
-    if (L && i < m && j < n && xs[i] === ys[j] && L[i]![j] === L[i + 1]![j + 1]! + 1) lines.push(` ${ys[j++]}`), i++;
+    if (L && i < m && j < n && xs[i] === ys[j] && L[i]![j] === L[i + 1]![j + 1]! + 1) (lines.push(` ${ys[j++]}`), i++);
     else if (i < m && (j === n || !L || L[i + 1]![j]! >= L[i]![j + 1]!)) lines.push(`-${xs[i++]}`);
     else lines.push(`+${ys[j++]}`);
   }
@@ -42,12 +51,16 @@ export function content(text: string, k: "+" | "-"): Hunk[] {
 // `path`'s.
 export function unified(diff: string, path = ""): FileDiff[] {
   const fs: FileDiff[] = [];
-  let ro = 0, rn = 0, from = "";
+  let ro = 0,
+    rn = 0,
+    from = "";
   for (const l of diff.split("\n")) {
     const h = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(l);
     if (h) {
       if (!fs.length) fs.push({ path, hunks: [] });
-      fs.at(-1)!.hunks.push({ oldStart: +h[1]!, newStart: +h[3]!, lines: [] }), (ro = +(h[2] ?? 1)), (rn = +(h[4] ?? 1));
+      (fs.at(-1)!.hunks.push({ oldStart: +h[1]!, newStart: +h[3]!, lines: [] }),
+        (ro = +(h[2] ?? 1)),
+        (rn = +(h[4] ?? 1)));
     } else if ((ro > 0 || rn > 0) && l[0] !== "\\") {
       fs.at(-1)!.hunks.at(-1)!.lines.push(l);
       if (l[0] !== "+") ro--;
@@ -58,7 +71,7 @@ export function unified(diff: string, path = ""): FileDiff[] {
   return fs.filter((f) => f.path || f.hunks.length);
 }
 // A header's file: none for /dev/null; git's a/ and b/ prefixes and a trailing timestamp dropped.
-const name = (s: string) => (s = s.replace(/\t.*$/, "").trim()) === "/dev/null" ? "" : s.replace(/^[ab]\//, "");
+const name = (s: string) => ((s = s.replace(/\t.*$/, "").trim()) === "/dev/null" ? "" : s.replace(/^[ab]\//, ""));
 
 // A codex-style patch (*** Begin Patch, *** Update File: path, @@, -/+ lines), file by file. It numbers no lines.
 export function applyPatch(text: string): FileDiff[] {
@@ -66,7 +79,7 @@ export function applyPatch(text: string): FileDiff[] {
   for (const l of text.split("\n")) {
     const f = /^\*\*\* (Update|Add|Delete) File: (.+)$/.exec(l);
     if (f) fs.push({ path: f[2]!.trim(), ...(f[1] === "Add" && { write: true }), hunks: [] });
-    else if (/^\*\*\* Move to: /.test(l) && fs.length) fs.at(-1)!.path = l.slice(13).trim();
+    else if (l.startsWith("*** Move to: ") && fs.length) fs.at(-1)!.path = l.slice(13).trim();
     else if (fs.length && l.startsWith("@@")) fs.at(-1)!.hunks.push({ oldStart: 0, newStart: 0, lines: [] });
     else if (fs.length && /^[-+ ]/.test(l) && !l.startsWith("***")) {
       const f = fs.at(-1)!;
@@ -90,12 +103,14 @@ export function lineOf(h?: Hunk): number | undefined {
 export const DIFF_LINES = 400;
 export function capDiff(all: FileDiff[]): { diff?: FileDiff[]; patchCut?: { add: number; del: number } } {
   if (!all.length) return {};
-  let left = DIFF_LINES, cut = false;
+  let left = DIFF_LINES,
+    cut = false;
   const diff = all.map((f): FileDiff => {
     const hunks = f.hunks.filter((h) => (left -= h.lines.length) >= 0);
     return hunks.length < f.hunks.length ? ((cut = true), { ...f, cut: true, hunks }) : f;
   });
   if (!cut) return { diff };
-  const n = (k: string) => all.reduce((s, f) => s + f.hunks.reduce((s, h) => s + h.lines.filter((l) => l[0] === k).length, 0), 0);
+  const n = (k: string) =>
+    all.reduce((s, f) => s + f.hunks.reduce((s, h) => s + h.lines.filter((l) => l[0] === k).length, 0), 0);
   return { diff, patchCut: { add: n("+"), del: n("-") } };
 }

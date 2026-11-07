@@ -15,7 +15,8 @@ process.env.DUCKDOCK_HOME = home;
 
 const secrets = new Map<string, string>();
 let synced: SyncedTrackers | null = null;
-const offers: boolean[] = [], answers: any[] = [];
+const offers: boolean[] = [],
+  answers: any[] = [];
 let sock: Socket<{ buf: string }> | undefined;
 let lag = 0; // ms before each answer: a slow host
 const handlers: Record<string, (p: any) => unknown> = {
@@ -52,7 +53,25 @@ let cfg: Trackers = { agents: "sync", linear: { apiKey: "lin-tok" }, jira: JIRA 
 const fetched: string[] = [];
 const fakeFetch = (async (url: string) => {
   fetched.push(url);
-  return new Response(JSON.stringify({ data: { viewer: { assignedIssues: { nodes: [{ identifier: "ENG-1", title: "Fix", url: "https://l/ENG-1", updatedAt: "2026-10-01", state: { name: "Todo", type: "unstarted" } }] } } } }));
+  return new Response(
+    JSON.stringify({
+      data: {
+        viewer: {
+          assignedIssues: {
+            nodes: [
+              {
+                identifier: "ENG-1",
+                title: "Fix",
+                url: "https://l/ENG-1",
+                updatedAt: "2026-10-01",
+                state: { name: "Todo", type: "unstarted" },
+              },
+            ],
+          },
+        },
+      },
+    }),
+  );
 }) as unknown as typeof fetch;
 const client = createClient(["local"], { read: () => cfg, fetch: fakeFetch });
 afterAll(async () => {
@@ -94,7 +113,10 @@ test("relay: what sync left is removed, the client offers and answers asks with 
   ask({ id: "a2", op: "delete", args: {}, trusted: true });
   ask({ id: "a3", op: "comment", args: { key: "ENG-1", text: "x" }, trusted: false });
   await until(() => answers.length === 3);
-  expect(answers.slice(1)).toEqual([{ id: "a2", error: "tracker op delete refused" }, { id: "a3", error: "ticket comment refused: the project is not trusted" }]);
+  expect(answers.slice(1)).toEqual([
+    { id: "a2", error: "tracker op delete refused" },
+    { id: "a3", error: "ticket comment refused: the project is not trusted" },
+  ]);
   expect(fetched.length).toBe(1);
 });
 

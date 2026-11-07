@@ -4,8 +4,15 @@ import { mapClaudeMessage } from "./claude.ts";
 import { codexTurnTokens } from "./codex.ts";
 import { mapOpencodeEvent, newState } from "./opencode.ts";
 
-const msg = (id: string, model: string, i: number, o: number, r = 0, w = 0) =>
-  ({ type: "assistant", message: { id, model, content: [], usage: { input_tokens: i, output_tokens: o, cache_read_input_tokens: r, cache_creation_input_tokens: w } } });
+const msg = (id: string, model: string, i: number, o: number, r = 0, w = 0) => ({
+  type: "assistant",
+  message: {
+    id,
+    model,
+    content: [],
+    usage: { input_tokens: i, output_tokens: o, cache_read_input_tokens: r, cache_creation_input_tokens: w },
+  },
+});
 
 test("one message repeated per content block counts once; models apart; take resets", () => {
   const a = claudeAcc();
@@ -24,27 +31,45 @@ test("claude's turn_complete carries the turn's usage, subagent messages include
   const cost: any = { total: 0, inTurn: true };
   mapClaudeMessage({ ...msg("m1", "claude-opus-5-5", 1, 2), parent_tool_use_id: null } as any, cost);
   mapClaudeMessage({ ...msg("s1", "claude-haiku-5-5", 3, 4), parent_tool_use_id: "toolu_1" } as any, cost);
-  const out = mapClaudeMessage({ type: "result", subtype: "success", is_error: false, total_cost_usd: 0.1, modelUsage: {}, result: "" } as any, cost);
+  const out = mapClaudeMessage(
+    { type: "result", subtype: "success", is_error: false, total_cost_usd: 0.1, modelUsage: {}, result: "" } as any,
+    cost,
+  );
   const end = out.find((e) => e.type === "turn_complete") as any;
   expect(end.usage.map((u: any) => u.model).sort()).toEqual(["claude-haiku-5-5", "claude-opus-5-5"]);
 });
 
-const b = (input: number, cached: number, out: number) => ({ totalTokens: input + out, inputTokens: input, cachedInputTokens: cached, cacheWriteInputTokens: 0, outputTokens: out, reasoningOutputTokens: 0 });
+const b = (input: number, cached: number, out: number) => ({
+  totalTokens: input + out,
+  inputTokens: input,
+  cachedInputTokens: cached,
+  cacheWriteInputTokens: 0,
+  outputTokens: out,
+  reasoningOutputTokens: 0,
+});
 
 test("codex: a turn's tokens are the cumulative total's growth; unknown start from the first update's last", () => {
   // known start
   expect(codexTurnTokens(b(100, 0, 10), b(300, 150, 40))).toEqual({ in: 50, out: 30, cacheRead: 150, cacheWrite: 0 });
   // resumed thread: before = first.total - first.last
   const first = { total: b(1000, 600, 100), last: b(200, 100, 20) };
-  expect(codexTurnTokens({ ...first.total, inputTokens: 800, cachedInputTokens: 500, outputTokens: 80, totalTokens: 880 }, b(1000, 600, 100)))
-    .toEqual({ in: 100, out: 20, cacheRead: 100, cacheWrite: 0 });
+  expect(
+    codexTurnTokens(
+      { ...first.total, inputTokens: 800, cachedInputTokens: 500, outputTokens: 80, totalTokens: 880 },
+      b(1000, 600, 100),
+    ),
+  ).toEqual({ in: 100, out: 20, cacheRead: 100, cacheWrite: 0 });
 });
 
 test("opencode: turn_complete sums the turn's steps and resets", () => {
   const st = newState("s1");
   const ev = (type: string, data: object = {}) => mapOpencodeEvent({ type, data: { sessionID: "s1", ...data } }, st);
   const step = (input: number, output: number, reasoning: number, read: number, write: number) =>
-    ev("session.step.ended", { assistantMessageID: "a", cost: 0.5, tokens: { input, output, reasoning, cache: { read, write } } });
+    ev("session.step.ended", {
+      assistantMessageID: "a",
+      cost: 0.5,
+      tokens: { input, output, reasoning, cache: { read, write } },
+    });
   ev("session.execution.started");
   ev("session.step.started", { model: { providerID: "p", id: "m" } });
   step(1, 2, 1, 1, 0);
@@ -72,7 +97,9 @@ test("opencode: a compaction's usage is its own model's, apart from the turn's s
   ]);
   ev("session.execution.started");
   ev("session.compaction.ended", { cost: 0, tokens, model: { providerID: "p", id: "c" } });
-  expect((ev("session.execution.succeeded").find((e) => e.type === "turn_complete") as any).usage.map((u: any) => u.model)).toEqual(["p/c"]);
+  expect(
+    (ev("session.execution.succeeded").find((e) => e.type === "turn_complete") as any).usage.map((u: any) => u.model),
+  ).toEqual(["p/c"]);
 });
 
 test("opencode: a cost-only failed step keeps its model's cost in the usage", () => {
@@ -81,7 +108,11 @@ test("opencode: a cost-only failed step keeps its model's cost in the usage", ()
   ev("session.execution.started");
   ev("session.step.started", { model: { providerID: "p", id: "a" } });
   ev("session.step.failed", { cost: 0.5 });
-  ev("session.compaction.ended", { cost: 0.25, tokens: { input: 10, output: 1, reasoning: 0, cache: { read: 0, write: 0 } }, model: { providerID: "p", id: "b" } });
+  ev("session.compaction.ended", {
+    cost: 0.25,
+    tokens: { input: 10, output: 1, reasoning: 0, cache: { read: 0, write: 0 } },
+    model: { providerID: "p", id: "b" },
+  });
   const end = ev("session.execution.succeeded").find((e) => e.type === "turn_complete") as any;
   expect(end.costUsd).toBe(0.75);
   expect(end.usage.reduce((n: number, u: any) => n + u.costUsd, 0)).toBe(0.75);

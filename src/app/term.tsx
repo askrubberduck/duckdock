@@ -20,20 +20,48 @@ const ANSI = ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "whi
 function theme() {
   const v = (n: string) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
   return {
-    background: v("--bg"), foreground: v("--fg"), cursor: v("--fg"), cursorAccent: v("--bg"), selectionBackground: v("--accent"),
-    ...Object.fromEntries(ANSI.flatMap((c, i) => [[c, v(`--ansi-${i}`)], [`bright${c[0]!.toUpperCase()}${c.slice(1)}`, v(`--ansi-${i + 8}`)]])),
+    background: v("--bg"),
+    foreground: v("--fg"),
+    cursor: v("--fg"),
+    cursorAccent: v("--bg"),
+    selectionBackground: v("--accent"),
+    ...Object.fromEntries(
+      ANSI.flatMap((c, i) => [
+        [c, v(`--ansi-${i}`)],
+        [`bright${c[0]!.toUpperCase()}${c.slice(1)}`, v(`--ansi-${i + 8}`)],
+      ]),
+    ),
   };
 }
 const DARK = globalThis.matchMedia?.("(prefers-color-scheme: dark)");
 // A phone's key row (no Esc, Tab, Ctrl or arrows on its keyboard): what each sends; an arrow as the app asked (DECCKM).
 type Send = string | ((app: boolean) => string); // "": Ctrl, held for the next key
 const arrow = (c: string) => (app: boolean) => `\x1b${app ? "O" : "["}${c}`;
-const KEYS: [string, Send][] = [["Esc", "\x1b"], ["Tab", "\t"], ["Ctrl", ""], ["↑", arrow("A")], ["↓", arrow("B")], ["←", arrow("D")], ["→", arrow("C")], ["|", "|"], ["~", "~"]];
+const KEYS: [string, Send][] = [
+  ["Esc", "\x1b"],
+  ["Tab", "\t"],
+  ["Ctrl", ""],
+  ["↑", arrow("A")],
+  ["↓", arrow("B")],
+  ["←", arrow("D")],
+  ["→", arrow("C")],
+  ["|", "|"],
+  ["~", "~"],
+];
 // Ctrl held for the next key typed: a letter (or @[\\]^_) as its control code
-export const ctrled = (d: string) => (d.length === 1 && /[@-_a-z]/i.test(d) ? String.fromCharCode(d.toUpperCase().charCodeAt(0) & 31) : d);
+export const ctrled = (d: string) =>
+  d.length === 1 && /[@-_a-z]/i.test(d) ? String.fromCharCode(d.toUpperCase().charCodeAt(0) & 31) : d;
 
 // onSettle: once the output goes quiet for a second after an Enter typed (a command likely done).
-export function Term({ client, host, argv, relay, active, onExit, onSettle }: {
+export function Term({
+  client,
+  host,
+  argv,
+  relay,
+  active,
+  onExit,
+  onSettle,
+}: {
   client: ReturnType<typeof createWsClient>;
   host: string;
   argv: string[];
@@ -65,12 +93,14 @@ export function Term({ client, host, argv, relay, active, onExit, onSettle }: {
     let disposed = false;
     let pending = 0;
     let warned = false;
-    let armed = false, quiet: ReturnType<typeof setTimeout> | undefined;
+    let armed = false,
+      quiet: ReturnType<typeof setTimeout> | undefined;
     const wait = () => (clearTimeout(quiet), (quiet = setTimeout(() => ((armed = false), settle.current?.()), 1000)));
     const onData = (b: Uint8Array) => {
       if (armed) wait();
       pending += b.length;
-      if (pending > CEILING && !warned) (warned = true), console.warn(`terminal ${argv.join(" ")}: ${pending} bytes pending`);
+      if (pending > CEILING && !warned)
+        ((warned = true), console.warn(`terminal ${argv.join(" ")}: ${pending} bytes pending`));
       term.write(b, () => (pending -= b.length));
     };
     const onPtyExit = (code: number) => {
@@ -83,25 +113,45 @@ export function Term({ client, host, argv, relay, active, onExit, onSettle }: {
     );
     const copy = () => {
       if (!navigator.clipboard) document.execCommand("copy"); // xterm's copy listener fills it
-      else navigator.clipboard.writeText(term.getSelection()).catch((err) => notify(String(err?.message ?? err), "error"));
+      else
+        navigator.clipboard.writeText(term.getSelection()).catch((err) => notify(String(err?.message ?? err), "error"));
     };
     // A left-button selection made here copies itself on mouseup, even released outside (user activation for WebKit);
     // a click that leaves a stale selection unchanged copies nothing. mousedown focuses: xterm preventDefaults it.
     // ⌘C (Ctrl+Shift+C off Mac) copies too: WebKit's own Copy never sees xterm's selection. It never reaches
     // the PTY (Ctrl+C stays ^C). Paste stays native: ⌘V / Ctrl+Shift+V fire a paste event xterm takes.
     const box = el.current!;
-    let down = false, changed = false;
+    let down = false,
+      changed = false;
     const onDown = (e: MouseEvent) => (term.focus(), (down = e.button === 0), (changed = false));
-    const onUp = (e: MouseEvent) => (e.button === 0 && down && changed && term.hasSelection() && copy(), (down = false));
+    const onUp = (e: MouseEvent) => (
+      e.button === 0 && down && changed && term.hasSelection() && copy(),
+      (down = false)
+    );
     box.addEventListener("mousedown", onDown);
     window.addEventListener("mouseup", onUp);
     term.attachCustomKeyEventHandler((e) => {
-      if (!(e.code === "KeyC" || e.key.toLowerCase() === "c") || e.altKey || !(MAC ? e.metaKey && !e.ctrlKey && !e.shiftKey : e.ctrlKey && e.shiftKey && !e.metaKey)) return true;
+      if (
+        !(e.code === "KeyC" || e.key.toLowerCase() === "c") ||
+        e.altKey ||
+        !(MAC ? e.metaKey && !e.ctrlKey && !e.shiftKey : e.ctrlKey && e.shiftKey && !e.metaKey)
+      )
+        return true;
       if (e.type === "keydown" && term.hasSelection()) copy();
       e.preventDefault();
       return false;
     });
-    const subs = [term.onSelectionChange(() => (changed = true)), term.onData((d) => (ctrlOn.current && !d.startsWith("\x1b") && ((d = ctrled(d)), setCtrl(false)), pty.current?.write(d), settle.current && d.includes("\r") && ((armed = true), wait()))), term.onResize(({ cols, rows }) => pty.current?.resize(cols, rows))];
+    const subs = [
+      term.onSelectionChange(() => (changed = true)),
+      term.onData(
+        (d) => (
+          ctrlOn.current && !d.startsWith("\x1b") && ((d = ctrled(d)), setCtrl(false)),
+          pty.current?.write(d),
+          settle.current && d.includes("\r") && ((armed = true), wait())
+        ),
+      ),
+      term.onResize(({ cols, rows }) => pty.current?.resize(cols, rows)),
+    ];
     const ro = new ResizeObserver(() => el.current?.offsetWidth && fit.fit());
     ro.observe(el.current!);
     return () => {
@@ -148,7 +198,16 @@ export function Term({ client, host, argv, relay, active, onExit, onSettle }: {
       {/* mousedown kept: the terminal keeps the focus, the keyboard stays up */}
       {phone && active && (
         <div className="term-keys" onMouseDown={(e) => e.preventDefault()}>
-          {KEYS.map(([label, send]) => <button key={label} className="sm" aria-pressed={label === "Ctrl" ? ctrl : undefined} onClick={() => press(send)}>{label}</button>)}
+          {KEYS.map(([label, send]) => (
+            <button
+              key={label}
+              className="sm"
+              aria-pressed={label === "Ctrl" ? ctrl : undefined}
+              onClick={() => press(send)}
+            >
+              {label}
+            </button>
+          ))}
         </div>
       )}
     </>

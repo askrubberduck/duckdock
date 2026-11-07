@@ -17,7 +17,22 @@ import { dirname, join } from "node:path";
 import { createClient } from "../client/conn.ts";
 import { readHosts } from "../client/hosts.ts";
 import { createMockClient, mockTickets } from "../client/mock.ts";
-import { BROWSER_IDS, BROWSER_PROFILES, OPEN_LINKS, PREFS, readHostBrowser, readLabs, readLoadout, readOpenLinks, readRemote, readTrackers, TRACKERS, watchLoadout, writeLinks, writeTrackers } from "../client/prefs.ts";
+import {
+  BROWSER_IDS,
+  BROWSER_PROFILES,
+  OPEN_LINKS,
+  PREFS,
+  readHostBrowser,
+  readLabs,
+  readLoadout,
+  readOpenLinks,
+  readRemote,
+  readTrackers,
+  TRACKERS,
+  watchLoadout,
+  writeLinks,
+  writeTrackers,
+} from "../client/prefs.ts";
 import { findBrowsers } from "../client/hostlogin.ts";
 import { busy, openState, type Snapshot } from "../client/state.ts";
 import { delta, validOps } from "../client/journal.ts";
@@ -35,18 +50,43 @@ import icon512 from "../../assets/icon-512.png" with { type: "file" };
 const REPLACED = { code: 4002, reason: "this device connected again" };
 // The app's own session.create keys; no env. options: outputStyle only (claude's `agent` picks a definition that can
 // carry its own permissionMode).
-const CREATE_KEYS = ["workspace", "agent", "permission", "prompt", "images", "model", "effort", "fast", "plan", "options"];
+const CREATE_KEYS = [
+  "workspace",
+  "agent",
+  "permission",
+  "prompt",
+  "images",
+  "model",
+  "effort",
+  "fast",
+  "plan",
+  "options",
+];
 const refused = (what: string) => new Error(refusal(what));
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
 const only = (v: Obj, keys: string[]) => Object.keys(v).every((k) => keys.includes(k));
 // settings.setHost from a device: the usage report's account names only ({accounts: {key: {name} | null}}); hostd
 // checks the names.
-const namesOnly = (p: unknown) => obj(p) && only(p, ["accounts"]) && obj(p.accounts) && Object.values(p.accounts).every((v) => v === null || (obj(v) && only(v, ["name"])));
+const namesOnly = (p: unknown) =>
+  obj(p) &&
+  only(p, ["accounts"]) &&
+  obj(p.accounts) &&
+  Object.values(p.accounts).every((v) => v === null || (obj(v) && only(v, ["name"])));
 // trackers.set from a device: the Work board's scope switch, a mapped repo's map as it is but for its scope.
-const bare = (m: Obj) => JSON.stringify(Object.entries(m).filter(([k, v]) => k !== "scope" && v !== undefined).sort(([a], [b]) => (a < b ? -1 : 1)));
+const bare = (m: Obj) =>
+  JSON.stringify(
+    Object.entries(m)
+      .filter(([k, v]) => k !== "scope" && v !== undefined)
+      .sort(([a], [b]) => (a < b ? -1 : 1)),
+  );
 const scopeOnly = (repos: Obj, p: unknown): p is TrackersPatch =>
-  obj(p) && only(p, ["repos"]) && obj(p.repos) && Object.entries(p.repos).every(([k, v]) => obj(v) && Object.hasOwn(repos, k) && obj(repos[k]) && bare(v) === bare(repos[k] as Obj));
+  obj(p) &&
+  only(p, ["repos"]) &&
+  obj(p.repos) &&
+  Object.entries(p.repos).every(
+    ([k, v]) => obj(v) && Object.hasOwn(repos, k) && obj(repos[k]) && bare(v) === bare(repos[k] as Obj),
+  );
 
 // The built web app: the binary's embedded pack (scripts/app-pack.ts), else dist/app on disk (from source).
 async function appFiles(): Promise<Map<string, Uint8Array>> {
@@ -58,56 +98,104 @@ async function appFiles(): Promise<Map<string, Uint8Array>> {
   }
   const dir = join(import.meta.dir, "../../dist/app");
   try {
-    return new Map(readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile())
-      .map((e) => { const p = join(e.parentPath, e.name); return [p.slice(dir.length + 1), readFileSync(p)]; }));
+    return new Map(
+      readdirSync(dir, { recursive: true, withFileTypes: true })
+        .filter((e) => e.isFile())
+        .map((e) => {
+          const p = join(e.parentPath, e.name);
+          return [p.slice(dir.length + 1), readFileSync(p)];
+        }),
+    );
   } catch {
     return new Map();
   }
 }
 // The CSP: nothing but this origin, the page's inline scripts by hash (index.html's theme one).
 export function csp(origin: string | undefined, html = "") {
-  const hashes = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => `'sha256-${new Bun.CryptoHasher("sha256").update(m[1]!).digest("base64")}'`);
+  const hashes = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(
+    (m) => `'sha256-${new Bun.CryptoHasher("sha256").update(m[1]!).digest("base64")}'`,
+  );
   const ws = origin ? ` ${origin.replace(/^https:/, "wss:")}` : "";
-  return `default-src 'self'; script-src 'self'${hashes.map((h) => ` ${h}`).join("")}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; ` +
-    `connect-src 'self'${ws}; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'`;
+  return (
+    `default-src 'self'; script-src 'self'${hashes.map((h) => ` ${h}`).join("")}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; ` +
+    `connect-src 'self'${ws}; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'`
+  );
 }
 // Installable (DD-50): standalone, its icons served below; iOS reads the apple-touch-icon and the meta index.html gets.
 const ICONS: Record<string, string> = { "/icon-180.png": icon180, "/icon-192.png": icon192, "/icon-512.png": icon512 };
-const MANIFEST = JSON.stringify({ id: "/", name: "duckdock", short_name: "duckdock", start_url: "/", scope: "/", display: "standalone", background_color: "#1C1C1E", theme_color: "#000000",
-  icons: [{ src: "/icon-192.png", sizes: "192x192", type: "image/png" }, { src: "/icon-512.png", sizes: "512x512", type: "image/png" }] });
-const HEAD = '<link rel="manifest" href="/manifest.webmanifest" />\n<link rel="apple-touch-icon" href="/icon-180.png?v=2" />\n<meta name="apple-mobile-web-app-capable" content="yes" />\n<meta name="mobile-web-app-capable" content="yes" />\n<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />\n<meta name="apple-mobile-web-app-title" content="duckdock" />\n';
+const MANIFEST = JSON.stringify({
+  id: "/",
+  name: "duckdock",
+  short_name: "duckdock",
+  start_url: "/",
+  scope: "/",
+  display: "standalone",
+  background_color: "#1C1C1E",
+  theme_color: "#000000",
+  icons: [
+    { src: "/icon-192.png", sizes: "192x192", type: "image/png" },
+    { src: "/icon-512.png", sizes: "512x512", type: "image/png" },
+  ],
+});
+const HEAD =
+  '<link rel="manifest" href="/manifest.webmanifest" />\n<link rel="apple-touch-icon" href="/icon-180.png?v=2" />\n<meta name="apple-mobile-web-app-capable" content="yes" />\n<meta name="mobile-web-app-capable" content="yes" />\n<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />\n<meta name="apple-mobile-web-app-title" content="duckdock" />\n';
 
 export async function main() {
   const trace = (s: string) => console.error(`serve --remote: ${new Date().toISOString()} ${s}`);
-  const client = process.env.DUCKDOCK_MOCK ? createMockClient() : createClient(["local", ...readHosts()], { read: () => readTrackers() }, trace);
+  const client = process.env.DUCKDOCK_MOCK
+    ? createMockClient()
+    : createClient(["local", ...readHosts()], { read: () => readTrackers() }, trace);
   // Diagnostic: the chats kept here against hostd's own list every 5 min, logged when they differ (a chat made or removed
   // between the two reads may show once). Remove once the stale-state cause is found.
   setInterval(() => {
-    for (const h of client.hosts()) if (h.connected) void client.call(h.name, "session.list", {}).then((list) => {
-      const there = new Set(list.map((s) => s.id)), here = new Set(h.sessions.map((s) => s.id));
-      const gone = [...here].filter((x) => !there.has(x)), missing = [...there].filter((x) => !here.has(x));
-      if (gone.length || missing.length) trace(`${h.name}: chats drifted from hostd: kept but removed ${gone.join(",") || "-"}; not kept ${missing.join(",") || "-"}`);
-    }, (e: Error) => trace(`${h.name}: session.list for the drift check failed: ${e.message}`));
+    for (const h of client.hosts())
+      if (h.connected)
+        void client.call(h.name, "session.list", {}).then(
+          (list) => {
+            const there = new Set(list.map((s) => s.id)),
+              here = new Set(h.sessions.map((s) => s.id));
+            const gone = [...here].filter((x) => !there.has(x)),
+              missing = [...there].filter((x) => !here.has(x));
+            if (gone.length || missing.length)
+              trace(
+                `${h.name}: chats drifted from hostd: kept but removed ${gone.join(",") || "-"}; not kept ${missing.join(",") || "-"}`,
+              );
+          },
+          (e: Error) => trace(`${h.name}: session.list for the drift check failed: ${e.message}`),
+        );
   }, 5 * 60_000).unref();
   const tickets = process.env.DUCKDOCK_MOCK ? mockTickets() : createTickets(() => readTrackers());
-  try { writeFileSync(BUILT(), VERSION); } catch {} // which build runs: setRemote(true) restarts any other (panel.ts follow)
+  try {
+    writeFileSync(BUILT(), VERSION);
+  } catch {} // which build runs: setRemote(true) restarts any other (panel.ts follow)
   const devices = openDevices();
   const store = openState();
   const { port } = readRemote();
   const files = await appFiles();
-  if (!files.size) console.error("serve --remote: the web app is not built (bun run app:build): only the manifest is served");
-  const index = files.get("index.html") && new TextDecoder().decode(files.get("index.html")).replace("</head>", `${HEAD}</head>`);
+  if (!files.size)
+    console.error("serve --remote: the web app is not built (bun run app:build): only the manifest is served");
+  const index =
+    files.get("index.html") && new TextDecoder().decode(files.get("index.html")).replace("</head>", `${HEAD}</head>`);
   // The node's origin and owner, asked of tailscale until both are known (launchd may start this before tailscale is
   // up), at most every 5 s, then kept. Until then every socket and pairing is refused.
-  let me: { origin?: string; login?: string } = {}, asked = 0;
-  let headers = { "Content-Security-Policy": csp(undefined, index || ""), "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "Cache-Control": "no-store" };
+  let me: { origin?: string; login?: string } = {},
+    asked = 0;
+  let headers = {
+    "Content-Security-Policy": csp(undefined, index || ""),
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "Cache-Control": "no-store",
+  };
   const here = () => {
     if ((me.origin && me.login) || Date.now() - asked < 5000) return me;
     const first = !asked;
     asked = Date.now();
     me = node();
     if (me.origin) headers = { ...headers, "Content-Security-Policy": csp(me.origin, index || "") };
-    if (first && !(me.origin && me.login)) console.error("serve --remote: tailscale names no node or owner yet (or set remoteOrigin and remoteLogin): refusing until it does");
+    if (first && !(me.origin && me.login))
+      console.error(
+        "serve --remote: tailscale names no node or owner yet (or set remoteOrigin and remoteLogin): refusing until it does",
+      );
     return me;
   };
   here();
@@ -123,7 +211,16 @@ export async function main() {
   client.on((u) => u.type !== "ptyExit" && all(u.type === "hosts" ? { type: "hosts", hosts: client.hosts() } : u));
   const loadout = (ws: Sock) => {
     const { browser: hostBrowser, profile: browserProfile } = readHostBrowser();
-    send(ws, { type: "loadout", loadout: readLoadout(), openLinks: readOpenLinks(), hostBrowser, browserProfile, labs: readLabs(), browsers: findBrowsers().map(({ id, name }) => ({ id, name })), version: VERSION });
+    send(ws, {
+      type: "loadout",
+      loadout: readLoadout(),
+      openLinks: readOpenLinks(),
+      hostBrowser,
+      browserProfile,
+      labs: readLabs(),
+      browsers: findBrowsers().map(({ id, name }) => ({ id, name })),
+      version: VERSION,
+    });
   };
   watchLoadout(() => each(loadout));
   watchLoadout(() => (tickets.clear(), client.trackersChanged?.()), TRACKERS);
@@ -132,7 +229,8 @@ export async function main() {
   // not the lost list (nor state.lost: off REMOTE_OPS).
   const mine = (s: Snapshot): Snapshot => ({ dbId: s.dbId, seen: s.seen, drafts: s.drafts, shelf: s.shelf, lost: [] });
   const stateTo = (ws: Sock, s: Snapshot) => {
-    const was = sent.get(ws), now = mine(s);
+    const was = sent.get(ws),
+      now = mine(s);
     sent.set(ws, now);
     const d = was ? delta(was, now) : undefined;
     if (!was) send(ws, { type: "state", state: 1, dbId: s.dbId, snapshot: now });
@@ -141,14 +239,21 @@ export async function main() {
   const fullState = (ws: Sock) => {
     if (socks.get(ws.data.device) !== ws) return;
     let s: Snapshot;
-    try { s = store.snapshot(); } catch { return void setTimeout(fullState, 250, ws); } // BUSY
+    try {
+      s = store.snapshot();
+    } catch {
+      return void setTimeout(fullState, 250, ws);
+    } // BUSY
     sent.delete(ws);
     stateTo(ws, s);
   };
   store.watch((s) => each((ws) => sent.has(ws) && stateTo(ws, s)));
 
   // Revoked (`duckdock remote revoke`, another process): its socket closes now, not at its next message.
-  setInterval(() => each((ws) => !devices.valid(ws.data.device) && ws.close(REVOKED.code, REVOKED.reason)), 250).unref();
+  setInterval(
+    () => each((ws) => !devices.valid(ws.data.device) && ws.close(REVOKED.code, REVOKED.reason)),
+    250,
+  ).unref();
   const seenAt = new Map<string, number>();
   const seen = (device: string) => {
     const now = Date.now();
@@ -164,7 +269,17 @@ export async function main() {
     if (polling || !devices.subs().length) return;
     polling = true;
     const answered = new Map<string, number>();
-    await Promise.all(client.hosts().filter((h) => h.connected).map((h) => client.call(h.name, "factory.list", {}).then((r) => void answered.set(h.name, needsOf(r, h)), () => {})));
+    await Promise.all(
+      client
+        .hosts()
+        .filter((h) => h.connected)
+        .map((h) =>
+          client.call(h.name, "factory.list", {}).then(
+            (r) => void answered.set(h.name, needsOf(r, h)),
+            () => {},
+          ),
+        ),
+    );
     await tick(answered).finally(() => (polling = false));
   }, 10_000).unref();
 
@@ -178,7 +293,11 @@ export async function main() {
     const w = (await client.call(host, "workspace.list", {})).find((x) => x.id === p.workspace);
     if (!w) return true;
     const proj = (await client.call(host, "project.list", {})).find((x) => x.id === w.projectId);
-    const def = proj?.trustMode === "unsafe" ? "ask" : (await client.call(host, "settings.get", {})).host.agents?.[p.agent as AgentKind]?.defaultPermission ?? "bypass";
+    const def =
+      proj?.trustMode === "unsafe"
+        ? "ask"
+        : ((await client.call(host, "settings.get", {})).host.agents?.[p.agent as AgentKind]?.defaultPermission ??
+          "bypass");
     return def !== "bypass";
   }
 
@@ -188,8 +307,10 @@ export async function main() {
       case "call": {
         const p = (m.params ?? {}) as Record<string, unknown>;
         if (!REMOTE_METHODS.includes(m.method as Method)) throw refused(String(m.method));
-        if (m.method === "workspace.git" && !["fetch", "pull", "push"].includes(p.op as string)) throw refused(`workspace.git ${p.op}`);
-        if (m.method === "settings.setHost" && !namesOnly(p.patch)) throw refused("settings.setHost other than accounts' names");
+        if (m.method === "workspace.git" && !["fetch", "pull", "push"].includes(p.op as string))
+          throw refused(`workspace.git ${p.op}`);
+        if (m.method === "settings.setHost" && !namesOnly(p.patch))
+          throw refused("settings.setHost other than accounts' names");
         known(m.host);
         if (m.method === "session.create") {
           // env, options and the rest could raise an agent's rights another way (GIT_CONFIG_*, NODE_OPTIONS, a base URL,
@@ -197,10 +318,16 @@ export async function main() {
           const extra = Object.keys(p).find((k) => !CREATE_KEYS.includes(k));
           if (extra) throw refused(`session.create with ${extra.slice(0, 64)}`);
           const o = p.options;
-          if (o !== undefined && (typeof o !== "object" || o === null || Array.isArray(o) || Object.keys(o).some((k) => k !== "outputStyle"))) throw refused("session.create with options other than outputStyle");
+          if (
+            o !== undefined &&
+            (typeof o !== "object" || o === null || Array.isArray(o) || Object.keys(o).some((k) => k !== "outputStyle"))
+          )
+            throw refused("session.create with options other than outputStyle");
           // plan: true only; false or null would drop the project's plan-mode default (the app sends none from a device).
-          if (p.plan !== undefined && p.plan !== true) throw refused(`session.create with plan ${String(p.plan).slice(0, 64)}`);
-          if (await raises(m.host, p)) throw refused(`session.create with permission ${String(p.permission).slice(0, 64)} here`);
+          if (p.plan !== undefined && p.plan !== true)
+            throw refused(`session.create with plan ${String(p.plan).slice(0, 64)}`);
+          if (await raises(m.host, p))
+            throw refused(`session.create with permission ${String(p.permission).slice(0, 64)} here`);
         }
         return client.call(m.host, m.method as Method, p as never);
       }
@@ -221,10 +348,13 @@ export async function main() {
       }
       case "links.set": {
         // Where links open and through which browser; labs are the Mac's (Settings › Labs).
-        const extra = Object.keys(m).find((k) => !["id", "op", "openLinks", "hostBrowser", "browserProfile"].includes(k));
+        const extra = Object.keys(m).find(
+          (k) => !["id", "op", "openLinks", "hostBrowser", "browserProfile"].includes(k),
+        );
         if (extra) throw refused(`links.set with ${extra.slice(0, 64)}`);
         if (m.openLinks !== undefined && !OPEN_LINKS.includes(m.openLinks)) throw new Error("invalid openLinks");
-        if (m.browserProfile !== undefined && !BROWSER_PROFILES.includes(m.browserProfile)) throw new Error("invalid browserProfile");
+        if (m.browserProfile !== undefined && !BROWSER_PROFILES.includes(m.browserProfile))
+          throw new Error("invalid browserProfile");
         if (m.hostBrowser !== undefined && !BROWSER_IDS.includes(m.hostBrowser)) throw new Error("invalid hostBrowser");
         writeLinks({ openLinks: m.openLinks, hostBrowser: m.hostBrowser, browserProfile: m.browserProfile });
         each(loadout);
@@ -246,20 +376,42 @@ export async function main() {
         if (!validOps(m.by, m.ops) || !Number.isSafeInteger(m.from) || m.from < 1) throw new Error("invalid state ops");
         const revs: Record<string, number> = {};
         let hi: number;
-        try { hi = store.apply({ client: m.by, from: m.from, ops: m.ops }, revs); } catch (e) { if (busy(e)) return { busy: true }; throw e; }
+        try {
+          hi = store.apply({ client: m.by, from: m.from, ops: m.ops }, revs);
+        } catch (e) {
+          if (busy(e)) return { busy: true };
+          throw e;
+        }
         for (const end = Date.now() + 2000; ; await Bun.sleep(20)) {
-          try { stateTo(ws, store.snapshot()); return { hi, revs }; } catch (e) { if (!busy(e) || Date.now() > end) return { hi, revs }; }
+          try {
+            stateTo(ws, store.snapshot());
+            return { hi, revs };
+          } catch (e) {
+            if (!busy(e) || Date.now() > end) return { hi, revs };
+          }
         }
       }
       case "push.key":
         return { key: vapid().pub };
       case "push.subscribe": {
         let host = "";
-        try { host = new URL(String(m.endpoint)).protocol === "https:" ? new URL(String(m.endpoint)).hostname : ""; } catch {}
+        try {
+          host = new URL(String(m.endpoint)).protocol === "https:" ? new URL(String(m.endpoint)).hostname : "";
+        } catch {}
         const key = (x: unknown) => typeof x === "string" && /^[\w-]{16,128}$/.test(x);
-        if (!PUSH_HOSTS.test(host) || String(m.endpoint).length > 2048) throw new Error("not a push service's endpoint");
+        if (!PUSH_HOSTS.test(host) || String(m.endpoint).length > 2048)
+          throw new Error("not a push service's endpoint");
         if (!key(m.p256dh) || !key(m.auth)) throw new Error("invalid push keys");
-        if (!devices.subscribe({ device: ws.data.device, endpoint: m.endpoint, p256dh: m.p256dh, auth: m.auth, lang: m.lang === "ru" ? "ru" : "en" })) throw new Error("this device was revoked");
+        if (
+          !devices.subscribe({
+            device: ws.data.device,
+            endpoint: m.endpoint,
+            p256dh: m.p256dh,
+            auth: m.auth,
+            lang: m.lang === "ru" ? "ru" : "en",
+          })
+        )
+          throw new Error("this device was revoked");
         return {};
       }
       case "push.unsubscribe":
@@ -275,7 +427,8 @@ export async function main() {
     development: false, // no error pages with stacks
     error: () => new Response("error", { status: 500, headers }),
     async fetch(req, srv) {
-      const url = new URL(req.url), login = req.headers.get("tailscale-user-login");
+      const url = new URL(req.url),
+        login = req.headers.get("tailscale-user-login");
       // Set by tailscale serve for a tailnet user (and stripped from what the client sent); absent: Funnel, a tagged
       // node, or not through tailscale at all.
       if (!login) return deny();
@@ -285,13 +438,24 @@ export async function main() {
         const [proto, token] = (req.headers.get("sec-websocket-protocol") ?? "").split(",").map((s) => s.trim());
         const d = proto === PROTOCOL && token ? devices.byToken(token) : undefined;
         if (!d || d.login !== login) return deny();
-        return srv.upgrade(req, { data: { device: d.id }, headers: { "Sec-WebSocket-Protocol": PROTOCOL } }) ? undefined : deny();
+        return srv.upgrade(req, { data: { device: d.id }, headers: { "Sec-WebSocket-Protocol": PROTOCOL } })
+          ? undefined
+          : deny();
       }
       if (url.pathname === "/pair" && req.method === "GET") {
         // The pairing screen's question (pair.tsx): this node, who asks, whether that login may pair, and whether the
         // token it holds (Authorization: Bearer) is still a device of that login's. Readable by this origin only (no CORS).
-        const token = /^Bearer (\S+)$/.exec(req.headers.get("authorization") ?? "")?.[1], d = token ? devices.byToken(token) : undefined;
-        return Response.json({ node: origin ? new URL(origin).hostname.split(".")[0] : null, login, owner: !!owner && login === owner, paired: !!d && d.login === login }, { headers });
+        const token = /^Bearer (\S+)$/.exec(req.headers.get("authorization") ?? "")?.[1],
+          d = token ? devices.byToken(token) : undefined;
+        return Response.json(
+          {
+            node: origin ? new URL(origin).hostname.split(".")[0] : null,
+            login,
+            owner: !!owner && login === owner,
+            paired: !!d && d.login === login,
+          },
+          { headers },
+        );
       }
       if (url.pathname === "/pair") {
         // Only the node owner's login tries the code: a tailnet guest can't use it up.
@@ -301,15 +465,30 @@ export async function main() {
         return r ? Response.json(r, { headers }) : deny();
       }
       if (req.method !== "GET") return deny();
-      if (url.pathname === "/sw.js") return new Response(SW, { headers: { ...headers, "Content-Type": "text/javascript" } });
-      if (url.pathname === "/manifest.webmanifest") return new Response(MANIFEST, { headers: { ...headers, "Content-Type": "application/manifest+json" } });
-      if (ICONS[url.pathname]) return new Response(Bun.file(ICONS[url.pathname]!), { headers: { ...headers, "Content-Type": "image/png", "Cache-Control": "max-age=86400" } });
+      if (url.pathname === "/sw.js")
+        return new Response(SW, { headers: { ...headers, "Content-Type": "text/javascript" } });
+      if (url.pathname === "/manifest.webmanifest")
+        return new Response(MANIFEST, { headers: { ...headers, "Content-Type": "application/manifest+json" } });
+      if (ICONS[url.pathname])
+        return new Response(Bun.file(ICONS[url.pathname]!), {
+          headers: { ...headers, "Content-Type": "image/png", "Cache-Control": "max-age=86400" },
+        });
       let name: string;
-      try { name = url.pathname === "/" ? "index.html" : decodeURIComponent(url.pathname.slice(1)); } catch { name = ""; } // bad %-escape: not found
+      try {
+        name = url.pathname === "/" ? "index.html" : decodeURIComponent(url.pathname.slice(1));
+      } catch {
+        name = "";
+      } // bad %-escape: not found
       const body = name === "index.html" ? index : files.get(name);
       if (!body) return new Response("not found", { status: 404, headers });
       // All but index.html are named by their content: kept by the phone.
-      return new Response(body as BodyInit, { headers: { ...headers, "Content-Type": Bun.file(name).type, ...(name !== "index.html" && { "Cache-Control": "max-age=31536000, immutable" }) } });
+      return new Response(body as BodyInit, {
+        headers: {
+          ...headers,
+          "Content-Type": Bun.file(name).type,
+          ...(name !== "index.html" && { "Cache-Control": "max-age=31536000, immutable" }),
+        },
+      });
     },
     websocket: {
       maxPayloadLength: 32 << 20, // as serve's: session.send with images
@@ -331,22 +510,43 @@ export async function main() {
         const { device } = ws.data;
         if (!devices.valid(device)) return ws.close(REVOKED.code, REVOKED.reason);
         let m: ToServe;
-        try { m = JSON.parse(String(raw)); } catch { return; }
+        try {
+          m = JSON.parse(String(raw));
+        } catch {
+          return;
+        }
         if (!m || typeof m !== "object") return;
         seen(device);
         if (!("id" in m)) {
           // pty.input/resize/close (or anything else without an id): no pty here. Refused aloud, journaled without its data.
           const op = String((m as { op?: unknown }).op);
           devices.log(device, op, {}, true);
-          if (ws.readyState === 1) ws.send(JSON.stringify({ type: "refused", op, error: refused(op).message } satisfies FromServe));
+          if (ws.readyState === 1)
+            ws.send(JSON.stringify({ type: "refused", op, error: refused(op).message } satisfies FromServe));
           return;
         }
-        const r: FromServe = await handle(m, ws).then((result) => ({ id: m.id, result }), (e) => ({ id: m.id, error: String(e?.message ?? e) }));
+        const r: FromServe = await handle(m, ws).then(
+          (result) => ({ id: m.id, result }),
+          (e) => ({ id: m.id, error: String(e?.message ?? e) }),
+        );
         // A ticket act: its key and the status it moved to (a new ticket's key), never a comment's or a ticket's text.
         const got = "result" in r ? (r.result as { key?: unknown; state?: unknown }) : undefined;
-        const logged = m.op === "call" ? { host: m.host, ...(m.params as object) } : m.op === "ticket.move" ? { key: m.key, status: got?.state }
-          : m.op === "ticket.create" ? { key: got?.key } : m.op === "ticket.comment" ? { key: m.key } : m;
-        devices.log(device, m.op === "call" ? String(m.method) : m.op, logged, "error" in r && r.error.startsWith("refused:"));
+        const logged =
+          m.op === "call"
+            ? { host: m.host, ...(m.params as object) }
+            : m.op === "ticket.move"
+              ? { key: m.key, status: got?.state }
+              : m.op === "ticket.create"
+                ? { key: got?.key }
+                : m.op === "ticket.comment"
+                  ? { key: m.key }
+                  : m;
+        devices.log(
+          device,
+          m.op === "call" ? String(m.method) : m.op,
+          logged,
+          "error" in r && r.error.startsWith("refused:"),
+        );
         if (ws.readyState === 1) ws.send(JSON.stringify(r));
       },
     },
@@ -354,20 +554,35 @@ export async function main() {
 
   // Its own tailnet node (tsnode.ts), kept to it every 5 s: signing in asked for (its link then in remote status), its
   // name set, tailscale serve put in front of this port once it runs; the reason in the log while it serves none.
-  let tsd: ReturnType<typeof startNode>, signing: ReturnType<typeof Bun.spawn> | undefined, said = "";
+  let tsd: ReturnType<typeof startNode>,
+    signing: ReturnType<typeof Bun.spawn> | undefined,
+    said = "";
   if (!process.env.DUCKDOCK_MOCK) {
     tsd = startNode(join(dirname(PREFS), "tsnode.log"));
     const keep = () => {
       const n = nodeState();
       if (n.state === "NeedsLogin" && !n.url && (!signing || signing.exitCode !== null)) {
         // Waits for the sign-in; asked again if it ends without one (an expired link).
-        signing = Bun.spawn([tailscaledFor()!, `--socket=${sock()}`, "up", `--hostname=${readRemote().name}`, "--accept-dns=false", "--qr=false"], { stdout: "ignore", stderr: "ignore", env: { ...process.env, TS_BE_CLI: "1" } });
+        signing = Bun.spawn(
+          [
+            tailscaledFor()!,
+            `--socket=${sock()}`,
+            "up",
+            `--hostname=${readRemote().name}`,
+            "--accept-dns=false",
+            "--qr=false",
+          ],
+          { stdout: "ignore", stderr: "ignore", env: { ...process.env, TS_BE_CLI: "1" } },
+        );
       }
       if (n.state === "Running" && !proxies(tailscale("serve", "status").out, server.port!)) {
         const r = tailscale("serve", "--bg", String(server.port));
         if (!r.ok) console.error(`serve --remote: tailscale serve --bg ${server.port}: ${r.out}`);
       }
-      const why = nodeWhy(n.state, n.out, readRemote().name) ?? whyNotServed(tailscale("status", "--json"), tailscale("serve", "status"), server.port!) ?? "";
+      const why =
+        nodeWhy(n.state, n.out, readRemote().name) ??
+        whyNotServed(tailscale("status", "--json"), tailscale("serve", "status"), server.port!) ??
+        "";
       if (why !== said) (said = why) && console.error(`serve --remote: ${why}`);
     };
     keep();
@@ -378,7 +593,7 @@ export async function main() {
     signing?.kill();
     tsd?.kill(); // its state stays: the same node next start
     await Promise.all([...client.hosts()].map((h) => client.removeHost(h.name)));
-    server.stop(true);
+    void server.stop(true);
     process.exit(0);
   };
   process.on("SIGTERM", shutdown);

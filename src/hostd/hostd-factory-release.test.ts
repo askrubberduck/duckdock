@@ -32,7 +32,8 @@ async function landed(release: object, byHand = false, before?: (src: string) =>
   await l.reach("ENG-1", "merged");
   prIs(null);
   const status = () => l.tk.asks.filter((x) => x.op === "comment").at(-1)?.args.text ?? "";
-  const shows = (s: string) => until(() => (status().includes(`Release: ${s}`) ? status() : null), 15_000, `Release: ${s}`);
+  const shows = (s: string) =>
+    until(() => (status().includes(`Release: ${s}`) ? status() : null), 15_000, `Release: ${s}`);
   const head = async () => (await git(l.src, ["rev-parse", "HEAD"])).trim().slice(0, 12);
   return { ...l, sha, push, status, shows, head };
 }
@@ -64,7 +65,10 @@ test("no recipe: ready on the ticket once the facts hold; a failing test (R4) an
 test("R3: origin moves on past the candidate before its recipe: no recipe there; the new head is the candidate", async () => {
   const marks = await temp();
   const once = `[ -e ${marks}/pushed ] || { touch ${marks}/pushed && git -c user.name=t -c user.email=t@t commit -q --allow-empty -m later && git push -q origin HEAD:main; }`;
-  const { shows, sha, src } = await landed({ test: once, recipe: `git rev-parse HEAD >> ${marks}/ran && git tag v0.2.0` });
+  const { shows, sha, src } = await landed({
+    test: once,
+    recipe: `git rev-parse HEAD >> ${marks}/ran && git tag v0.2.0`,
+  });
   await shows("v0.2.0");
   const later = (await git(src, ["rev-parse", "v0.2.0"])).trim();
   expect(later).not.toBe(sha); // the head the test pushed, not the first candidate
@@ -72,13 +76,18 @@ test("R3: origin moves on past the candidate before its recipe: no recipe there;
 }, 30_000);
 
 test("R3: the candidate's tree dirty before the test (a checkout hook writes into it): held, the test never runs", async () => {
-  const marks = await temp(), hooks = await temp();
-  const { shows, head } = await landed({ test: `touch ${marks}/tested`, recipe: `touch ${marks}/ran` }, false, async (src) => {
-    mkdirSync(hooks, { recursive: true });
-    writeFileSync(join(hooks, "post-checkout"), "#!/bin/sh\ntouch dirt\n");
-    chmodSync(join(hooks, "post-checkout"), 0o755);
-    await git(src, ["config", "core.hooksPath", hooks]); // every checkout of the repo's, the candidate's worktree too
-  });
+  const marks = await temp(),
+    hooks = await temp();
+  const { shows, head } = await landed(
+    { test: `touch ${marks}/tested`, recipe: `touch ${marks}/ran` },
+    false,
+    async (src) => {
+      mkdirSync(hooks, { recursive: true });
+      writeFileSync(join(hooks, "post-checkout"), "#!/bin/sh\ntouch dirt\n");
+      chmodSync(join(hooks, "post-checkout"), 0o755);
+      await git(src, ["config", "core.hooksPath", hooks]); // every checkout of the repo's, the candidate's worktree too
+    },
+  );
   await shows(`waits for R3 (the candidate's tree at ${await head()} is not clean)`);
   expect([existsSync(join(marks, "tested")), existsSync(join(marks, "ran"))]).toEqual([false, false]);
 }, 30_000);
@@ -92,7 +101,9 @@ test("signoff: waits for the human's sign-off on the candidate (R5), a wrong sha
   await c.call("factory.release_signoff", { project: p.id, sha: "0000000" });
   await Bun.sleep(600);
   await shows(`waits for R5 (the human's sign-off on ${at})`);
-  await expect(c.call("factory.release_signoff", { project: p.id, sha: "x" })).rejects.toThrow("sha must be 7 to 40 hex digits");
+  await expect(c.call("factory.release_signoff", { project: p.id, sha: "x" })).rejects.toThrow(
+    "sha must be 7 to 40 hex digits",
+  );
   await c.call("factory.release_signoff", { project: p.id, sha: at });
   expect((await list()).signoff?.[p.id]).toBeUndefined();
   await shows("v0.2.0");

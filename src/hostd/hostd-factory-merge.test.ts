@@ -17,11 +17,17 @@ async function atPr(merge: object | null, more: object = {}, pass = true) {
   await l.c.call("project.setTrust", { project: l.p.id, mode: "trusted" }); // the line comments on tickets of a trusted project
   await l.c.call("factory.enqueue", { project: l.p.id, key: "ENG-1" });
   await l.reach("ENG-1", more && "protected" in more ? "waiting-human" : "pr");
-  const db = openDb(l.home).raw, sha = (db.query("SELECT sha FROM factory_items").get() as { sha: string }).sha;
-  if (pass) db.query("INSERT INTO factory_verdicts (project, key, run, round, sha, pass, criteria, ts) VALUES (?, 'ENG-1', 1, 1, ?, 1, '[]', 0)").run(l.p.id, sha);
-  const view = (o: object = {}) => prIs({ state: "OPEN", headRefOid: sha, isDraft: true, mergeable: "MERGEABLE", statusCheckRollup: GREEN, ...o });
+  const db = openDb(l.home).raw,
+    sha = (db.query("SELECT sha FROM factory_items").get() as { sha: string }).sha;
+  if (pass)
+    db.query(
+      "INSERT INTO factory_verdicts (project, key, run, round, sha, pass, criteria, ts) VALUES (?, 'ENG-1', 1, 1, ?, 1, '[]', 0)",
+    ).run(l.p.id, sha);
+  const view = (o: object = {}) =>
+    prIs({ state: "OPEN", headRefOid: sha, isDraft: true, mergeable: "MERGEABLE", statusCheckRollup: GREEN, ...o });
   const status = () => l.tk.asks.filter((x) => x.op === "comment").at(-1)?.args.text ?? "";
-  const waits = (fact: string) => until(() => (status().includes(`Merge: waits for ${fact}`) ? status() : null), 10_000, `waits for ${fact}`);
+  const waits = (fact: string) =>
+    until(() => (status().includes(`Merge: waits for ${fact}`) ? status() : null), 10_000, `waits for ${fact}`);
   const merges = () => ghCalls().filter((x) => x.startsWith("pr ready") || x.startsWith("pr merge"));
   return { ...l, db, sha, view, status, waits, merges };
 }
@@ -38,17 +44,38 @@ test("each missing fact holds the merge with its reason, in order; all met: read
   const at = sha.slice(0, 12);
   view();
   await waits(`M1 (no inspector pass on every criterion at ${at})`);
-  db.query("INSERT INTO factory_verdicts (project, key, run, round, sha, pass, criteria, ts) SELECT project, key, 1, 1, sha, 1, '[]', 0 FROM factory_items").run();
+  db.query(
+    "INSERT INTO factory_verdicts (project, key, run, round, sha, pass, criteria, ts) SELECT project, key, 1, 1, sha, 1, '[]', 0 FROM factory_items",
+  ).run();
   view({ headRefOid: "b".repeat(40) });
   await waits(`M2 (the PR head is bbbbbbbbbbbb, not ${at})`);
   view({ statusCheckRollup: [] });
   await waits(`M3 (CI: no checks on ${at} yet)`);
-  view({ statusCheckRollup: [...GREEN, { name: "lint", status: "COMPLETED", conclusion: "FAILURE" }, { name: "e2e", status: "IN_PROGRESS" }] });
+  view({
+    statusCheckRollup: [
+      ...GREEN,
+      { name: "lint", status: "COMPLETED", conclusion: "FAILURE" },
+      { name: "e2e", status: "IN_PROGRESS" },
+    ],
+  });
   await waits(`M3 (CI: 1 failing, 1 pending on ${at})`);
   view();
-  apiIs({ data: { repository: { pullRequest: { reviews: { nodes: [] }, reviewThreads: { nodes: [{ isResolved: true }, { isResolved: false }] } } } } });
+  apiIs({
+    data: {
+      repository: {
+        pullRequest: {
+          reviews: { nodes: [] },
+          reviewThreads: { nodes: [{ isResolved: true }, { isResolved: false }] },
+        },
+      },
+    },
+  });
   await waits("M4 (1 unresolved review thread)");
-  apiIs({ data: { repository: { pullRequest: { reviews: { nodes: [{ commit: { oid: sha } }] }, reviewThreads: { nodes: [] } } } } });
+  apiIs({
+    data: {
+      repository: { pullRequest: { reviews: { nodes: [{ commit: { oid: sha } }] }, reviewThreads: { nodes: [] } } },
+    },
+  });
   await waits(`M4 (changes requested on ${at})`);
   apiIs(null);
   tk.put("ENG-1", "x\n\n## Acceptance criteria\n- something else");
@@ -70,7 +97,11 @@ test("signoff always: waits for the human's accept on its sha (M6); admin merges
   const { c, p, view, waits, merges, sha, item } = await atPr({ signoff: "always", admin: true });
   view({ isDraft: false });
   await waits(`M6 (the human's accept on ${sha.slice(0, 12)})`);
-  expect(await item("ENG-1")).toMatchObject({ sha, signed: null, mergeWait: `waits for M6 (the human's accept on ${sha.slice(0, 12)})` }); // the clients' Accept
+  expect(await item("ENG-1")).toMatchObject({
+    sha,
+    signed: null,
+    mergeWait: `waits for M6 (the human's accept on ${sha.slice(0, 12)})`,
+  }); // the clients' Accept
   expect((await c.call("factory.accept", { project: p.id, key: "ENG-1", verdict: "accept" })).signed).toBe(sha);
   await until(() => (merges().length ? true : null), 10_000, "the merge");
   expect(merges()).toEqual([`pr merge ${URL} --squash --match-head-commit ${sha} --admin`]); // not a draft: no ready

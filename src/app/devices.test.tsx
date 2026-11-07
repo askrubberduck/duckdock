@@ -13,14 +13,26 @@ function all(n: ReactNode, out: ReactElement<any>[] = []): ReactElement<any>[] {
   else if (isValidElement(n)) (out.push(n as ReactElement<any>), all((n as ReactElement<any>).props.children, out));
   return out;
 }
-const text = (n: ReactNode): string => (typeof n === "string" || typeof n === "number" ? String(n) : Array.isArray(n) ? n.map(text).join("") : isValidElement(n) ? text((n.props as any).children) : "");
+const text = (n: ReactNode): string =>
+  typeof n === "string" || typeof n === "number"
+    ? String(n)
+    : Array.isArray(n)
+      ? n.map(text).join("")
+      : isValidElement(n)
+        ? text((n.props as any).children)
+        : "";
 const store = new Map<string, string>();
-(globalThis as any).localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) };
+(globalThis as any).localStorage = {
+  getItem: (k: string) => store.get(k) ?? null,
+  setItem: (k: string, v: string) => void store.set(k, v),
+  removeItem: (k: string) => void store.delete(k),
+};
 const realFetch = globalThis.fetch;
 afterEach(() => ((globalThis.fetch = realFetch), store.clear()));
 
 async function host(render: () => ReactNode) {
-  let el: ReactNode, redraw = () => {};
+  let el: ReactNode,
+    redraw = () => {};
   function Host() {
     const [, bump] = useState(0);
     redraw = () => bump((n) => n + 1);
@@ -28,28 +40,48 @@ async function host(render: () => ReactNode) {
     return <text>x</text>;
   }
   const r = await testRender(<Host />, { width: 20, height: 2 });
-  const settle = () => act(async () => { await Bun.sleep(20); redraw(); await r.renderOnce(); });
+  const settle = () =>
+    act(async () => {
+      await Bun.sleep(20);
+      redraw();
+      await r.renderOnce();
+    });
   await settle();
-  return { find: (f: (e: ReactElement<any>) => boolean) => all(el).filter(f), settle, done: () => r.renderer.destroy() };
+  return {
+    find: (f: (e: ReactElement<any>) => boolean) => all(el).filter(f),
+    settle,
+    done: () => r.renderer.destroy(),
+  };
 }
 const by = (cls: string) => (e: ReactElement<any>) => e.props.className === cls;
-const button = (label: string) => (e: ReactElement<any>) => e.type === "button" && text(e.props.children).includes(label);
+const button = (label: string) => (e: ReactElement<any>) =>
+  e.type === "button" && text(e.props.children).includes(label);
 
 test("Settings › Devices: a code with its address, countdown and QR; the paired list; revoke asks first", async () => {
   const ORIGIN = "https://mac.example.ts.net";
-  let devs: Device[] = [{ id: "d1", name: "iPhone 15", login: "me@x", created: 1, seen: Date.now() - 120_000, push: true }, { id: "d2", name: "iPad", login: "me@x", created: 2, seen: null, push: false }];
+  let devs: Device[] = [
+    { id: "d1", name: "iPhone 15", login: "me@x", created: 1, seen: Date.now() - 120_000, push: true },
+    { id: "d2", name: "iPad", login: "me@x", created: 2, seen: null, push: false },
+  ];
   let expires = 5 * 60_000;
-  const pairs: string[] = [], revoked: string[] = [];
+  const pairs: string[] = [],
+    revoked: string[] = [];
   const api = {
     list: async () => devs,
-    pair: async (name: string) => (pairs.push(name), { code: "KX7PM3QD", expires: Date.now() + expires, origin: ORIGIN, login: "me@x" }),
+    pair: async (name: string) => (
+      pairs.push(name),
+      { code: "KX7PM3QD", expires: Date.now() + expires, origin: ORIGIN, login: "me@x" }
+    ),
     revoke: async (id: string) => void (revoked.push(id), (devs = devs.filter((d) => d.id !== id))),
     status: async () => ({ on: true, running: true, port: 7787, origin: ORIGIN }),
     setOn: async (on: boolean) => ({ on, running: on, port: 7787, origin: ORIGIN }),
   };
   const p = await host(() => DevicesPage({ api }));
   const rows = () => p.find(by("secret-row device-row")).map((e) => text(e.props.children));
-  expect(rows()).toEqual([`iPhone 15me@x · ${t("devices.seen", { ago: "2m" })} · ${t("devices.push")}${t("devices.revoke")}`, `iPadme@x · ${t("devices.never")}${t("devices.revoke")}`]);
+  expect(rows()).toEqual([
+    `iPhone 15me@x · ${t("devices.seen", { ago: "2m" })} · ${t("devices.push")}${t("devices.revoke")}`,
+    `iPadme@x · ${t("devices.never")}${t("devices.revoke")}`,
+  ]);
   expect(p.find(by("mono pair-code"))).toEqual([]); // no code until asked
 
   await act(async () => p.find(button(t("devices.pair")))[0]!.props.onClick());
@@ -101,15 +133,27 @@ test("Settings › Devices: a code with its address, countdown and QR; the paire
 
 test("Settings › Devices: remote access off hides pairing; on shows it; on but not serving says why", async () => {
   const ORIGIN = "https://mac.example.ts.net";
-  let st = { on: false, running: false, port: 7787, origin: ORIGIN } as { on: boolean; running: boolean; port: number; origin?: string; why?: string };
+  let st = { on: false, running: false, port: 7787, origin: ORIGIN } as {
+    on: boolean;
+    running: boolean;
+    port: number;
+    origin?: string;
+    why?: string;
+  };
   const sets: boolean[] = [];
   const api = {
-    list: async () => [], pair: async () => ({ code: "KX7PM3QD", expires: Date.now() + 60_000 }), revoke: async () => {},
+    list: async () => [],
+    pair: async () => ({ code: "KX7PM3QD", expires: Date.now() + 60_000 }),
+    revoke: async () => {},
     status: async () => st,
-    setOn: async (on: boolean) => (sets.push(on), (st = { ...st, on, running: on, why: on ? "not running: see remote.log" : undefined })),
+    setOn: async (on: boolean) => (
+      sets.push(on),
+      (st = { ...st, on, running: on, why: on ? "not running: see remote.log" : undefined })
+    ),
   };
   const p = await host(() => DevicesPage({ api }));
-  const sw = () => all(p.find((e) => e.props.id === "access")[0]!.props.head).find((e) => e.props.name === "remote-access")!; // in its Sec's head
+  const sw = () =>
+    all(p.find((e) => e.props.id === "access")[0]!.props.head).find((e) => e.props.name === "remote-access")!; // in its Sec's head
   const banner = () => p.find((e) => typeof e.props.e === "string" && !!e.props.e).map((e) => e.props.e); // <Err e>
   expect(sw().props.checked).toBe(false);
   expect(p.find(button(t("devices.pair")))).toEqual([]);
@@ -126,7 +170,9 @@ test("Settings › Devices: remote access off hides pairing; on shows it; on but
   await act(() => Bun.sleep(3200));
   await p.settle();
   expect(banner()).toEqual([]);
-  expect(p.find((e) => text(e.props.children) === t("devices.access.on", { origin: ORIGIN })).length).toBeGreaterThan(0);
+  expect(p.find((e) => text(e.props.children) === t("devices.access.on", { origin: ORIGIN })).length).toBeGreaterThan(
+    0,
+  );
 
   await act(async () => sw().props.onChange({ target: { checked: false } }));
   await p.settle();
@@ -140,7 +186,8 @@ const title = (p: Awaited<ReturnType<typeof host>>) => text(p.find((e) => e.type
 
 test("the phone's pairing screen: code entry, a refused code, paired; revoked and a foreign login", async () => {
   const sent: string[] = [];
-  let answer = new Response("forbidden", { status: 403 }), opened = 0;
+  let answer = new Response("forbidden", { status: 403 }),
+    opened = 0;
   const post = async (code: string) => (sent.push(code), answer);
   const p = await host(() => Pair({ who: WHO, init: "code", post, open: () => void opened++ }));
   const input = () => p.find((e) => e.props.name === "pair-code")[0]!;
@@ -163,9 +210,16 @@ test("the phone's pairing screen: code entry, a refused code, paired; revoked an
   expect([title(p), input().props.value]).toEqual([t("pair.title"), ""]);
 
   // serve --remote down (tailscale serve answers 502), or no network: the Mac is away, not a bad code.
-  for (const away of [async () => new Response("bad gateway", { status: 502 }), async () => { throw new TypeError("Load failed"); }]) {
+  for (const away of [
+    async () => new Response("bad gateway", { status: 502 }),
+    async () => {
+      throw new TypeError("Load failed");
+    },
+  ]) {
     const o = await host(() => Pair({ who: WHO, init: "code", post: away, open: () => void opened++ }));
-    await act(async () => o.find((e) => e.props.name === "pair-code")[0]!.props.onChange({ target: { value: "KX7PM3QD" } }));
+    await act(async () =>
+      o.find((e) => e.props.name === "pair-code")[0]!.props.onChange({ target: { value: "KX7PM3QD" } }),
+    );
     await o.settle();
     await act(async () => o.find(button(t("pair.pair")))[0]!.props.onClick());
     await o.settle();
@@ -208,11 +262,19 @@ test("remoteBoot: a token that pairs starts the app; one that no longer does, no
   globalThis.fetch = (async (_: string, init?: RequestInit) => {
     asked.push((init?.headers as Record<string, string>)?.Authorization);
     if (who === "down") throw new TypeError("Load failed");
-    return who === "502" ? new Response("bad gateway", { status: 502 }) : who ? Response.json(who) : new Response("forbidden", { status: 403 });
+    return who === "502"
+      ? new Response("bad gateway", { status: 502 })
+      : who
+        ? Response.json(who)
+        : new Response("forbidden", { status: 403 });
   }) as typeof fetch;
   const boot = async (revoked = false) => {
     let shown: ReactElement<any> | undefined, started: string | undefined;
-    await remoteBoot((el) => void (shown = el as ReactElement<any>), (tok) => void (started = tok), revoked);
+    await remoteBoot(
+      (el) => void (shown = el as ReactElement<any>),
+      (tok) => void (started = tok),
+      revoked,
+    );
     return { init: shown?.props.init, code: shown?.props.code, started };
   };
   expect(await boot()).toEqual({ init: "code", code: undefined, started: undefined }); // no token
@@ -258,11 +320,20 @@ test("remoteBoot: a token that pairs starts the app; one that no longer does, no
 
 test("Settings › Devices › Runs on: a host that lacks something lists it and stays; a move answers the status there", async () => {
   const ORIGIN = "https://mac.example.ts.net";
-  let st = { on: true, running: true, port: 7787, origin: ORIGIN, at: "local" } as { on: boolean; running: boolean; port: number; origin?: string; at?: string };
+  let st = { on: true, running: true, port: 7787, origin: ORIGIN, at: "local" } as {
+    on: boolean;
+    running: boolean;
+    port: number;
+    origin?: string;
+    at?: string;
+  };
   const moves: string[] = [];
   const api = {
-    list: async () => [], pair: async () => ({ code: "KX7PM3QD", expires: Date.now() + 60_000 }), revoke: async () => {},
-    status: async () => st, setOn: async () => st,
+    list: async () => [],
+    pair: async () => ({ code: "KX7PM3QD", expires: Date.now() + 60_000 }),
+    revoke: async () => {},
+    status: async () => st,
+    setOn: async () => st,
     move: async (to: string, log?: (s: string) => void) => {
       moves.push(to);
       log?.(`checking ${to}`);
@@ -273,10 +344,16 @@ test("Settings › Devices › Runs on: a host that lacks something lists it and
   const p = await host(() => DevicesPage({ api, hosts: ["box", "bare"] }));
   const pick = () => p.find((e) => e.type === "select" && e.props.name === "remote-where")[0]!;
   expect(pick().props.value).toBe("local");
-  expect(p.find((e) => e.type === "option").map((e) => text(e.props.children))).toEqual([t("devices.where.mac"), "box", "bare"]);
+  expect(p.find((e) => e.type === "option").map((e) => text(e.props.children))).toEqual([
+    t("devices.where.mac"),
+    "box",
+    "bare",
+  ]);
   await act(async () => pick().props.onChange({ target: { value: "bare" } }));
   await p.settle();
-  expect(p.find((e) => e.type === "li").map((e) => text(e.props.children))).toEqual(["HTTPS certificates are not enabled in the tailnet"]);
+  expect(p.find((e) => e.type === "li").map((e) => text(e.props.children))).toEqual([
+    "HTTPS certificates are not enabled in the tailnet",
+  ]);
   expect(p.find((e) => text(e.props.children) === t("devices.where.missing", { host: "bare" })).length).toBe(1);
   expect(pick().props.value).toBe("local"); // nothing moved
 
@@ -285,6 +362,10 @@ test("Settings › Devices › Runs on: a host that lacks something lists it and
   expect(moves).toEqual(["bare", "box"]);
   expect(pick().props.value).toBe("box");
   expect(p.find((e) => e.type === "li")).toEqual([]);
-  expect(p.find((e) => text(e.props.children) === t("devices.access.onAt", { host: "box", origin: "https://box.example.ts.net" })).length).toBeGreaterThan(0);
+  expect(
+    p.find(
+      (e) => text(e.props.children) === t("devices.access.onAt", { host: "box", origin: "https://box.example.ts.net" }),
+    ).length,
+  ).toBeGreaterThan(0);
   p.done();
 }, 10_000);

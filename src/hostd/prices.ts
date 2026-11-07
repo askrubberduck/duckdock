@@ -29,7 +29,9 @@ export const PRICES: Record<string, { in: number; out: number; cacheRead: number
 // A dated (-20261001) or bracketed ([1m]) id prices as its family; the longest matching key wins.
 export function priceOf(model: string, t: TokenCounts): number | null {
   const id = model.replace(/\[.*\]$/, "");
-  const key = Object.keys(PRICES).filter((k) => id === k || id.startsWith(`${k}-`)).sort((a, b) => b.length - a.length)[0];
+  const key = Object.keys(PRICES)
+    .filter((k) => id === k || id.startsWith(`${k}-`))
+    .sort((a, b) => b.length - a.length)[0];
   if (!key) return null;
   const p = PRICES[key]!;
   return (t.in * p.in + t.out * p.out + t.cacheRead * p.cacheRead + t.cacheWrite * p.cacheWrite) / 1e6;

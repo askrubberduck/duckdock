@@ -16,8 +16,10 @@ const vars = (b: string) => {
   };
   return { m, get };
 };
-const lightBlock = block(":root {"), darkBlock = block(':root[data-theme="dark"] {');
-const light = vars(lightBlock), dark = vars(darkBlock);
+const lightBlock = block(":root {"),
+  darkBlock = block(':root[data-theme="dark"] {');
+const light = vars(lightBlock),
+  dark = vars(darkBlock);
 
 const Y = (hex: string) => {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number];
@@ -25,22 +27,37 @@ const Y = (hex: string) => {
   return y < 0.022 ? y + (0.022 - y) ** 1.414 : y;
 };
 const lc = (txt: string, bg: string) => {
-  const t = Y(txt), b = Y(bg);
+  const t = Y(txt),
+    b = Y(bg);
   if (Math.abs(b - t) < 0.0005) return 0;
   let o: number;
-  if (b > t) { const s = (b ** 0.56 - t ** 0.57) * 1.14; o = s < 0.1 ? 0 : s - 0.027; }
-  else { const s = (b ** 0.65 - t ** 0.62) * 1.14; o = s > -0.1 ? 0 : s + 0.027; }
+  if (b > t) {
+    const s = (b ** 0.56 - t ** 0.57) * 1.14;
+    o = s < 0.1 ? 0 : s - 0.027;
+  } else {
+    const s = (b ** 0.65 - t ** 0.62) * 1.14;
+    o = s > -0.1 ? 0 : s + 0.027;
+  }
   return Math.abs(Math.round(o * 1000) / 10); // to 0.1, as the reference script reports it
 };
 
 // --fg-muted is secondary text (APCA 60), not body (75): at 75 dark muted lands next to --fg and the chat loses its hierarchy.
 const MIN: [RegExp, number][] = [
-  [/^--fg$/, 90], [/^--fg-muted$/, 60], [/^--(accent-text|ok|warn|err|agent-[\w-]+)$/, 60], [/^--fg-faint$/, 30], [/^--border-strong$/, 30],
+  [/^--fg$/, 90],
+  [/^--fg-muted$/, 60],
+  [/^--(accent-text|ok|warn|err|agent-[\w-]+)$/, 60],
+  [/^--fg-faint$/, 30],
+  [/^--border-strong$/, 30],
 ];
 
 test("the two dark blocks are identical", () => {
   const media = block(':root:not([data-theme="light"]) {');
-  const norm = (b: string) => b.split("\n").map((l) => l.trim()).filter(Boolean).join("\n");
+  const norm = (b: string) =>
+    b
+      .split("\n")
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .join("\n");
   expect(norm(media)).toBe(norm(darkBlock));
 });
 

@@ -12,10 +12,17 @@ export async function gh(cwd: string, args: string[], env: Record<string, string
   const { code, stdout, stderr } = await runFile(["gh", ...args], { cwd, env, timeoutMs: ghLimits.timeoutMs });
   if (code === 0) return stdout;
   if (code === 127) throw new Error("gh not found on this host; install GitHub CLI");
-  if (code === 4 || /gh auth login|not logged in/i.test(stderr)) throw new Error("gh is not logged in; run `gh auth login` on this host");
+  if (code === 4 || /gh auth login|not logged in/i.test(stderr))
+    throw new Error("gh is not logged in; run `gh auth login` on this host");
   // The first line untrimmed: callers redact it, and a trim first could cut a secret's edge off its match. The whole
   // stderr rides along unredacted, for a caller that reads gh's answer out of it.
-  throw Object.assign(new Error(stderr.split("\n").find((l) => l.trim()) || (code === null ? `gh: no answer within ${ghLimits.timeoutMs / 1000} s` : `gh ${args[0]}: exit ${code}`)), { stderr });
+  throw Object.assign(
+    new Error(
+      stderr.split("\n").find((l) => l.trim()) ||
+        (code === null ? `gh: no answer within ${ghLimits.timeoutMs / 1000} s` : `gh ${args[0]}: exit ${code}`),
+    ),
+    { stderr },
+  );
 }
 
 // statusCheckRollup holds CheckRuns (status, conclusion) and StatusContexts (state).
@@ -35,14 +42,30 @@ const web = (u: unknown) => (typeof u === "string" && /^https?:\/\//i.test(u) ? 
 export function checkList(rollup: GhCheck[] | null | undefined): PrCheck[] {
   return (rollup ?? []).map((c) => {
     const s = c.state ?? (c.status && c.status !== "COMPLETED" ? "PENDING" : (c.conclusion ?? ""));
-    const state: PrCheck["state"] = FAILED.has(s) ? "fail" : s === "PENDING" || s === "EXPECTED" ? "pending" : s === "SKIPPED" || s === "NEUTRAL" ? "skipped" : "pass";
+    const state: PrCheck["state"] = FAILED.has(s)
+      ? "fail"
+      : s === "PENDING" || s === "EXPECTED"
+        ? "pending"
+        : s === "SKIPPED" || s === "NEUTRAL"
+          ? "skipped"
+          : "pass";
     const url = web(c.detailsUrl) ?? web(c.targetUrl);
-    return { name: c.name ?? c.context ?? "", state, ...(c.startedAt && { startedAt: c.startedAt }), ...(c.completedAt && !c.completedAt.startsWith("0001") && { completedAt: c.completedAt }), ...(url && { url }) };
+    return {
+      name: c.name ?? c.context ?? "",
+      state,
+      ...(c.startedAt && { startedAt: c.startedAt }),
+      ...(c.completedAt && !c.completedAt.startsWith("0001") && { completedAt: c.completedAt }),
+      ...(url && { url }),
+    };
   });
 }
 
 export async function viewPr(cwd: string, n: number, env: Record<string, string>) {
-  const j = parse(GH.view, JSON.parse(await gh(cwd, ["pr", "view", String(n), "--json", "body,statusCheckRollup"], env)), "gh pr view");
+  const j = parse(
+    GH.view,
+    JSON.parse(await gh(cwd, ["pr", "view", String(n), "--json", "body,statusCheckRollup"], env)),
+    "gh pr view",
+  );
   return { body: j.body ?? "", checks: checkList(j.statusCheckRollup) };
 }
 
@@ -51,48 +74,111 @@ export async function checkLog(cwd: string, url: string, env: Record<string, str
   const m = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/actions\/runs\/(\d+)(?:\/job\/(\d+))?/.exec(url);
   if (!m) throw new Error("not a GitHub Actions check");
   const out = await gh(cwd, ["run", "view", ...(m[3] ? ["--job", m[3]] : [m[2]!]), "-R", m[1]!, "--log-failed"], env);
-  const tail = out.split("\n").filter((l) => l.trim()).slice(-8).join("\n");
+  const tail = out
+    .split("\n")
+    .filter((l) => l.trim())
+    .slice(-8)
+    .join("\n");
   if (!tail) throw new Error("gh printed no failed log");
   return tail;
 }
 
 // A PR's reviews and their threads (the first comment's review owns a thread), as factory.reviews' rounds less their
 // changed paths. ponytail: the first 50 reviews and 100 threads; page when a PR has more.
-const REVIEWS = "query($owner:String!,$name:String!,$n:Int!){repository(owner:$owner,name:$name){pullRequest(number:$n){"
-  + "reviews(first:50){nodes{id url state submittedAt author{login} commit{oid}}}"
-  + "reviewThreads(first:100){nodes{isResolved isOutdated path line originalLine comments(first:1){nodes{body url pullRequestReview{id}}}}}}}}";
-const VERDICT: Record<string, FactoryReview["verdict"]> = { APPROVED: "approve", CHANGES_REQUESTED: "changes", COMMENTED: "comment" };
+const REVIEWS =
+  "query($owner:String!,$name:String!,$n:Int!){repository(owner:$owner,name:$name){pullRequest(number:$n){" +
+  "reviews(first:50){nodes{id url state submittedAt author{login} commit{oid}}}" +
+  "reviewThreads(first:100){nodes{isResolved isOutdated path line originalLine comments(first:1){nodes{body url pullRequestReview{id}}}}}}}}";
+const VERDICT: Record<string, FactoryReview["verdict"]> = {
+  APPROVED: "approve",
+  CHANGES_REQUESTED: "changes",
+  COMMENTED: "comment",
+};
 export function reviewRounds(j: GhReviews): Omit<FactoryReview, "changed">[] {
-  const pr = j.data?.repository?.pullRequest, threads = pr?.reviewThreads?.nodes ?? [];
+  const pr = j.data?.repository?.pullRequest,
+    threads = pr?.reviewThreads?.nodes ?? [];
   const sha = (x: unknown) => (typeof x === "string" && /^[0-9a-f]{40,64}$/.test(x) ? x : null);
-  return (pr?.reviews?.nodes ?? []).flatMap((r) => (VERDICT[r.state ?? ""] ? [{ ...r, verdict: VERDICT[r.state ?? ""]! }] : [])).sort((a, b) => String(a.submittedAt).localeCompare(String(b.submittedAt)))
+  return (pr?.reviews?.nodes ?? [])
+    .flatMap((r) => (VERDICT[r.state ?? ""] ? [{ ...r, verdict: VERDICT[r.state ?? ""]! }] : []))
+    .sort((a, b) => String(a.submittedAt).localeCompare(String(b.submittedAt)))
     .map((r, n) => ({
-      round: n + 1, reviewer: r.author?.login ?? "?", sha: sha(r.commit?.oid), verdict: r.verdict, ts: Date.parse(r.submittedAt ?? "") || 0, url: web(r.url) ?? null,
+      round: n + 1,
+      reviewer: r.author?.login ?? "?",
+      sha: sha(r.commit?.oid),
+      verdict: r.verdict,
+      ts: Date.parse(r.submittedAt ?? "") || 0,
+      url: web(r.url) ?? null,
       findings: threads.flatMap((x) => {
-        const c = x.comments?.nodes?.[0], line = x.line ?? x.originalLine;
-        return c && c.pullRequestReview?.id === r.id ? [{
-          path: x.path ?? "", line: typeof line === "number" ? line : null, text: (c.body ?? "").trim(),
-          status: x.isOutdated ? "fixed" as const : x.isResolved ? "declined" as const : "open" as const, url: web(c.url) ?? null,
-        }] : [];
+        const c = x.comments?.nodes?.[0],
+          line = x.line ?? x.originalLine;
+        return c && c.pullRequestReview?.id === r.id
+          ? [
+              {
+                path: x.path ?? "",
+                line: typeof line === "number" ? line : null,
+                text: (c.body ?? "").trim(),
+                status: x.isOutdated ? ("fixed" as const) : x.isResolved ? ("declined" as const) : ("open" as const),
+                url: web(c.url) ?? null,
+              },
+            ]
+          : [];
       }),
     }));
 }
 export async function prReviews(cwd: string, n: number, env: Record<string, string>) {
-  return reviewRounds(parse(GH.reviews, JSON.parse(await gh(cwd, ["api", "graphql", "-F", "owner={owner}", "-F", "name={repo}", "-F", `n=${n}`, "-f", `query=${REVIEWS}`], env)), "gh api graphql"));
+  return reviewRounds(
+    parse(
+      GH.reviews,
+      JSON.parse(
+        await gh(
+          cwd,
+          ["api", "graphql", "-F", "owner={owner}", "-F", "name={repo}", "-F", `n=${n}`, "-f", `query=${REVIEWS}`],
+          env,
+        ),
+      ),
+      "gh api graphql",
+    ),
+  );
 }
 
 // What stands in a PR's merge by rule (factory.ts mergeWait M4): its unresolved review threads, and the commits its
 // changes-requested reviews were on. ponytail: the first 100 of each; page when a PR has more.
-const OPEN_REVIEW = "query($owner:String!,$name:String!,$n:Int!){repository(owner:$owner,name:$name){pullRequest(number:$n){"
-  + "reviews(last:100,states:CHANGES_REQUESTED){nodes{commit{oid}}} reviewThreads(first:100){nodes{isResolved}}}}}";
+const OPEN_REVIEW =
+  "query($owner:String!,$name:String!,$n:Int!){repository(owner:$owner,name:$name){pullRequest(number:$n){" +
+  "reviews(last:100,states:CHANGES_REQUESTED){nodes{commit{oid}}} reviewThreads(first:100){nodes{isResolved}}}}}";
 export async function prOpenReview(cwd: string, n: number, env: Record<string, string>) {
-  const pr = parse(GH.openReview, JSON.parse(await gh(cwd, ["api", "graphql", "-F", "owner={owner}", "-F", "name={repo}", "-F", `n=${n}`, "-f", `query=${OPEN_REVIEW}`], env)), "gh api graphql").data?.repository?.pullRequest;
+  const pr = parse(
+    GH.openReview,
+    JSON.parse(
+      await gh(
+        cwd,
+        ["api", "graphql", "-F", "owner={owner}", "-F", "name={repo}", "-F", `n=${n}`, "-f", `query=${OPEN_REVIEW}`],
+        env,
+      ),
+    ),
+    "gh api graphql",
+  ).data?.repository?.pullRequest;
   if (!pr) throw new Error("gh api graphql: no pull request in the answer");
-  return { unresolved: (pr.reviewThreads?.nodes ?? []).filter((t) => !t.isResolved).length, changes: (pr.reviews?.nodes ?? []).map((r) => r.commit?.oid ?? "") };
+  return {
+    unresolved: (pr.reviewThreads?.nodes ?? []).filter((t) => !t.isResolved).length,
+    changes: (pr.reviews?.nodes ?? []).map((r) => r.commit?.oid ?? ""),
+  };
 }
 
-const REVIEW: Record<string, PullRequest["review"]> = { APPROVED: "approved", CHANGES_REQUESTED: "changes", REVIEW_REQUIRED: "required" };
-const MERGE: Record<string, PullRequest["mergeable"]> = { CLEAN: "clean", HAS_HOOKS: "clean", UNSTABLE: "blocked", BLOCKED: "blocked", BEHIND: "blocked", DRAFT: "blocked", DIRTY: "conflict" };
+const REVIEW: Record<string, PullRequest["review"]> = {
+  APPROVED: "approved",
+  CHANGES_REQUESTED: "changes",
+  REVIEW_REQUIRED: "required",
+};
+const MERGE: Record<string, PullRequest["mergeable"]> = {
+  CLEAN: "clean",
+  HAS_HOOKS: "clean",
+  UNSTABLE: "blocked",
+  BLOCKED: "blocked",
+  BEHIND: "blocked",
+  DRAFT: "blocked",
+  DIRTY: "conflict",
+};
 
 const toPr = (j: GhPr, state: PullRequest["state"]): PullRequest => ({
   number: j.number,
@@ -111,7 +197,8 @@ const toPr = (j: GhPr, state: PullRequest["state"]): PullRequest => ({
   ...(j.mergedAt && { mergedAt: j.mergedAt }),
 });
 
-const OPEN = "number,title,url,author,headRefName,baseRefName,isDraft,isCrossRepository,reviewDecision,statusCheckRollup,mergeStateStatus,updatedAt";
+const OPEN =
+  "number,title,url,author,headRefName,baseRefName,isDraft,isCrossRepository,reviewDecision,statusCheckRollup,mergeStateStatus,updatedAt";
 const MERGED = "number,title,url,author,headRefName,baseRefName,isCrossRepository,updatedAt,mergedAt";
 
 // Open PRs, then the latest merged ones (for badges and auto-archive).
@@ -120,7 +207,10 @@ export async function listPrs(cwd: string, env: Record<string, string>): Promise
     gh(cwd, ["pr", "list", "--state", "open", "--limit", "100", "--json", OPEN], env),
     gh(cwd, ["pr", "list", "--state", "merged", "--limit", "20", "--json", MERGED], env),
   ]);
-  return [...parse(GH.prs, JSON.parse(open), "gh pr list").map((j) => toPr(j, "open")), ...parse(GH.prs, JSON.parse(merged), "gh pr list").map((j) => toPr(j, "merged"))];
+  return [
+    ...parse(GH.prs, JSON.parse(open), "gh pr list").map((j) => toPr(j, "open")),
+    ...parse(GH.prs, JSON.parse(merged), "gh pr list").map((j) => toPr(j, "merged")),
+  ];
 }
 
 // A merged PR's head and merge commit, both fetched here when missing; refused unless merged. gh's answer is kept:
@@ -130,18 +220,29 @@ export async function mergedPr(repo: string, n: number, env: Record<string, stri
   const key = `${repo}#${n}`;
   let m = merged.get(key);
   if (!m) {
-    const v = parse(GH.merged, JSON.parse(await gh(repo, ["pr", "view", String(n), "--json", "state,headRefOid,mergeCommit,baseRefName"], env)), "gh pr view");
+    const v = parse(
+      GH.merged,
+      JSON.parse(await gh(repo, ["pr", "view", String(n), "--json", "state,headRefOid,mergeCommit,baseRefName"], env)),
+      "gh pr view",
+    );
     if (v.state !== "MERGED") throw new Error(`PR #${n} is ${String(v.state).toLowerCase()}, not merged`);
     const sha = (x: unknown) => (typeof x === "string" && /^[0-9a-f]{40,64}$/.test(x) ? x : null);
-    const head = sha(v.headRefOid), merge = sha(v.mergeCommit?.oid);
+    const head = sha(v.headRefOid),
+      merge = sha(v.mergeCommit?.oid);
     if (!head || !merge) throw new Error(`PR #${n}: gh gave no head or merge commit`);
     merged.set(key, (m = { head, merge, base: await checkBranch(repo, v.baseRefName) }));
   }
-  const has = async (c: string) => (await git(repo, ["cat-file", "-e", `${c}^{commit}`]).then(() => true, () => false));
+  const has = async (c: string) =>
+    await git(repo, ["cat-file", "-e", `${c}^{commit}`]).then(
+      () => true,
+      () => false,
+    );
   if (!(await has(m.head))) await git(repo, ["fetch", "-q", "origin", `pull/${n}/head`], NO_PROMPT);
   if (!(await has(m.merge))) {
     // The base branch may be gone from origin (or moved off the merge); then the merge commit itself, by sha.
-    await git(repo, ["fetch", "-q", "origin", `+refs/heads/${m.base}:refs/remotes/origin/${m.base}`], NO_PROMPT).catch(() => {});
+    await git(repo, ["fetch", "-q", "origin", `+refs/heads/${m.base}:refs/remotes/origin/${m.base}`], NO_PROMPT).catch(
+      () => {},
+    );
     if (!(await has(m.merge))) await git(repo, ["fetch", "-q", "origin", m.merge], NO_PROMPT);
   }
   return m;
@@ -160,19 +261,30 @@ export interface Target {
 const NO_PROMPT = { GIT_TERMINAL_PROMPT: "0" };
 
 // env: for gh, asked only for a PR.
-export async function resolveTarget(repo: string, t: { branch?: string; pr?: number }, env: () => Record<string, string>): Promise<Target> {
+export async function resolveTarget(
+  repo: string,
+  t: { branch?: string; pr?: number },
+  env: () => Record<string, string>,
+): Promise<Target> {
   const fetch = (src: string, dst: string) => git(repo, ["fetch", "-q", "origin", `+${src}:${dst}`], NO_PROMPT);
   let r: Target;
   if (t.pr !== undefined) {
     const n = t.pr;
-    const v = parse(GH.target, JSON.parse(await gh(repo, ["pr", "view", String(n), "--json", "headRefName,baseRefName,isCrossRepository,state"], env())), "gh pr view");
+    const v = parse(
+      GH.target,
+      JSON.parse(
+        await gh(repo, ["pr", "view", String(n), "--json", "headRefName,baseRefName,isCrossRepository,state"], env()),
+      ),
+      "gh pr view",
+    );
     if (v.state !== "OPEN") throw new Error(`PR #${n} is ${String(v.state).toLowerCase()}`);
     const head = await checkBranch(repo, v.headRefName);
     const base = await checkBranch(repo, v.baseRefName);
     await fetch(`refs/heads/${base}`, `refs/remotes/origin/${base}`);
     if (v.isCrossRepository) {
       r = { branch: `pr/${n}`, prBase: base };
-      if (!(await hasRef(repo, `refs/heads/pr/${n}`))) await git(repo, ["fetch", "-q", "origin", `pull/${n}/head:refs/heads/pr/${n}`], NO_PROMPT);
+      if (!(await hasRef(repo, `refs/heads/pr/${n}`)))
+        await git(repo, ["fetch", "-q", "origin", `pull/${n}/head:refs/heads/pr/${n}`], NO_PROMPT);
     } else {
       r = { branch: head, prBase: base };
       if (!(await hasRef(repo, `refs/heads/${head}`))) {

@@ -20,10 +20,16 @@ function Probe({ f, p, keep }: { f: (p: object) => ReactNode; p: object; keep: (
   keep(f(p));
   return <text>page</text>;
 }
-const acts = { archive: async () => {}, menu: { on: (items: () => unknown) => ({ onContextMenu: items }), dots: () => null, at() {} } };
+const acts = {
+  archive: async () => {},
+  menu: { on: (items: () => unknown) => ({ onContextMenu: items }), dots: () => null, at() {} },
+};
 const page = (w: ReactNode, keep: (x: ReactNode) => void) =>
-  isValidElement(w) && typeof w.type === "function" ? <Probe f={w.type as never} p={w.props as object} keep={keep} /> : (keep(w), <text>work</text>);
-
+  isValidElement(w) && typeof w.type === "function" ? (
+    <Probe f={w.type as never} p={w.props as object} keep={keep} />
+  ) : (
+    (keep(w), (<text>work</text>))
+  );
 
 test("the board on the mock: cards land in their columns; an item's chat row opens that chat", async () => {
   const mock = createMockClient();
@@ -31,18 +37,44 @@ test("the board on the mock: cards land in their columns; an item's chat row ope
   state.prs.set("local/p1", await mock.call("local", "pr.list", { project: "p1" }));
   const listed = await mockTickets().list();
   for (const h of state.hosts) for (const p of h.projects) if (p.origin) state.tickets.set(p.origin, listed);
-  const client = { tickets: { config: async () => ({ repos: {} }), view: mockTickets().view }, call: mock.call } as never;
+  const client = {
+    tickets: { config: async () => ({ repos: {} }), view: mockTickets().view },
+    call: mock.call,
+  } as never;
 
   let el: ReactNode;
   function Host() {
     const [item, setItem] = useState<string>();
-    return page(Work({ client, item, setItem, close() {}, openChat: (h, s) => select(key(h, s.id)), start() {}, factory() {}, ...acts }), (x) => (el = x));
+    return page(
+      Work({
+        client,
+        item,
+        setItem,
+        close() {},
+        openChat: (h, s) => select(key(h, s.id)),
+        start() {},
+        factory() {},
+        ...acts,
+      }),
+      (x) => (el = x),
+    );
   }
   const s = await testRender(<Host />, { width: 20, height: 2 });
-  const frame = () => act(async () => { await Bun.sleep(0); await s.renderOnce(); });
-  await act(async () => { await Bun.sleep(60); await s.renderOnce(); }); // usage.byBranch landed (the mock answers in 30 ms)
+  const frame = () =>
+    act(async () => {
+      await Bun.sleep(0);
+      await s.renderOnce();
+    });
+  await act(async () => {
+    await Bun.sleep(60);
+    await s.renderOnce();
+  }); // usage.byBranch landed (the mock answers in 30 ms)
 
-  const cols = Object.fromEntries(all(el).filter((e) => e.props["data-col"]).map((c) => [c.props["data-col"], all(c.props.children).flatMap((e) => e.props["data-key"] ?? [])]));
+  const cols = Object.fromEntries(
+    all(el)
+      .filter((e) => e.props["data-col"])
+      .map((c) => [c.props["data-col"], all(c.props.children).flatMap((e) => e.props["data-key"] ?? [])]),
+  );
   expect(cols.backlog).toEqual(["API-88"]);
   expect(cols.progress).toContain("ENG-142"); // two idle chats, no changes
   expect(cols.progress).toContain("ws:local/b004"); // a workspace naming no ticket
@@ -53,10 +85,16 @@ test("the board on the mock: cards land in their columns; an item's chat row ope
   expect(html).toContain("$4.00"); // ENG-142's two branches
   expect(html).toContain("idle, no commits yet"); // ENG-142's status in words
   // The project filter lists the projects cards belong to (groups() makes new objects per call: compared by key).
-  const opts = all(el).filter((e) => e.type === "option").map((e) => e.props.value);
+  const opts = all(el)
+    .filter((e) => e.type === "option")
+    .map((e) => e.props.value);
   expect(opts).toContain("o:github.com/me/demo");
 
-  await act(async () => all(el).find((e) => e.props.className === "wcard-open" && e.props.children === "Fix the login redirect loop")!.props.onClick());
+  await act(async () =>
+    all(el)
+      .find((e) => e.props.className === "wcard-open" && e.props.children === "Fix the login redirect loop")!
+      .props.onClick(),
+  );
   await frame();
   const rows = all(el).filter((e) => e.props.className === "ghost chat-row");
   expect(rows.length).toBe(3);
@@ -65,9 +103,17 @@ test("the board on the mock: cards land in their columns; an item's chat row ope
   expect(all(el).find((e) => e.props["data-item"])?.props["data-item"]).toBe("ENG-142");
 
   // ENG-137 is done: no listing has it, its page still reads the ticket by the card's key
-  await act(async () => all(el).find((e) => e.props.icon === "arrowLeft")!.props.onClick());
+  await act(async () =>
+    all(el)
+      .find((e) => e.props.icon === "arrowLeft")!
+      .props.onClick(),
+  );
   await frame();
-  await act(async () => all(el).find((e) => e.props.className === "wcard-open" && e.props.children === "Harden the session cookie flags")!.props.onClick());
+  await act(async () =>
+    all(el)
+      .find((e) => e.props.className === "wcard-open" && e.props.children === "Harden the session cookie flags")!
+      .props.onClick(),
+  );
   await frame();
   expect(all(el).find((e) => e.props["data-item"])?.props["data-item"]).toBe("ENG-137");
   s.renderer.destroy();
@@ -76,13 +122,18 @@ test("the board on the mock: cards land in their columns; an item's chat row ope
 test("a mapped project is in the filter with no cards; picking it shows its scope, and a press saves it and relists", async () => {
   const mock = createMockClient();
   state.hosts = mock.hosts();
-  state.prs.clear(), state.tickets.clear();
-  const k = "github.com/me/legacy", saved: unknown[] = [], listed: string[] = [];
-  const client = { call: mock.call, tickets: {
-    config: async () => ({ repos: { [k]: { tracker: "jira", project: "WKS" } } }),
-    configure: async (p: unknown) => void saved.push(p),
-    list: async (o: string) => (listed.push(o), { tickets: [], fetchedAt: 0 }),
-  } } as never;
+  (state.prs.clear(), state.tickets.clear());
+  const k = "github.com/me/legacy",
+    saved: unknown[] = [],
+    listed: string[] = [];
+  const client = {
+    call: mock.call,
+    tickets: {
+      config: async () => ({ repos: { [k]: { tracker: "jira", project: "WKS" } } }),
+      configure: async (p: unknown) => void saved.push(p),
+      list: async (o: string) => (listed.push(o), { tickets: [], fetchedAt: 0 }),
+    },
+  } as never;
 
   let el: ReactNode;
   function Host() {
@@ -90,15 +141,33 @@ test("a mapped project is in the filter with no cards; picking it shows its scop
     return <text>work</text>;
   }
   const s = await testRender(<Host />, { width: 20, height: 2 });
-  const frame = () => act(async () => { await Bun.sleep(0); await s.renderOnce(); });
-  await act(async () => { await Bun.sleep(60); await s.renderOnce(); });
-  expect(all(el).filter((e) => e.type === "option").map((e) => e.props.value)).toContain(`o:${k}`);
+  const frame = () =>
+    act(async () => {
+      await Bun.sleep(0);
+      await s.renderOnce();
+    });
+  await act(async () => {
+    await Bun.sleep(60);
+    await s.renderOnce();
+  });
+  expect(
+    all(el)
+      .filter((e) => e.type === "option")
+      .map((e) => e.props.value),
+  ).toContain(`o:${k}`);
   expect(all(el).some((e) => e.props.name === "scope")).toBe(false);
 
-  await act(async () => all(el).find((e) => e.type === "select")!.props.onChange({ target: { value: `o:${k}` } }));
+  await act(async () =>
+    all(el)
+      .find((e) => e.type === "select")!
+      .props.onChange({ target: { value: `o:${k}` } }),
+  );
   await frame();
   const seg = all(el).find((e) => e.props.name === "scope")!;
-  expect([seg.props.value, seg.props.options.map((o: { label: string }) => o.label)]).toEqual(["", ["Mine", "Mine + unassigned", "Everyone's"]]);
+  expect([seg.props.value, seg.props.options.map((o: { label: string }) => o.label)]).toEqual([
+    "",
+    ["Mine", "Mine + unassigned", "Everyone's"],
+  ]);
   await act(async () => seg.props.onChange("all"));
   await frame();
   expect(saved).toEqual([{ repos: { [k]: { tracker: "jira", project: "WKS", scope: "all" } } }]);
@@ -110,30 +179,66 @@ test("the ticket page: blockers, criteria verdicts, the rail in time order; the 
   setLinks({ labs: ["factory"] });
   const mock = createMockClient();
   state.hosts = mock.hosts();
-  state.prs.clear(), state.tickets.clear();
+  (state.prs.clear(), state.tickets.clear());
   state.tickets.set("x", { tickets: [], fetchedAt: 0 }); // a tracker set up
   let it = item();
-  const answered: unknown[] = [], opened: string[] = [];
-  const list = () => ({ items: [it], log, halted: [], paused: [], decisions: [], configured: {}, admission: {}, lessons: [] });
-  const client = { tickets: { config: async () => ({ repos: {} }), view: async () => view },
+  const answered: unknown[] = [],
+    opened: string[] = [];
+  const list = () => ({
+    items: [it],
+    log,
+    halted: [],
+    paused: [],
+    decisions: [],
+    configured: {},
+    admission: {},
+    lessons: [],
+  });
+  const client = {
+    tickets: { config: async () => ({ repos: {} }), view: async () => view },
     call: async (h: string, m: string, p: any) => {
-      if (m === "factory.answer" && !answered.length) throw (answered.push("refused"), new Error("the line's question is closed")); // the first: refused
-      return m === "factory.list" ? list() : m === "factory.answer" ? (answered.push(p), (it = item({ asking: null }))) : (mock.call as any)(h, m, p);
-    } } as never;
+      if (m === "factory.answer" && !answered.length)
+        throw (answered.push("refused"), new Error("the line's question is closed")); // the first: refused
+      return m === "factory.list"
+        ? list()
+        : m === "factory.answer"
+          ? (answered.push(p), (it = item({ asking: null })))
+          : (mock.call as any)(h, m, p);
+    },
+  } as never;
   let el: ReactNode;
   function Host() {
     const [k, setK] = useState<string | undefined>("DD-29");
-    return page(Work({ client, item: k, setItem: (x) => (x && opened.push(x), setK(x)), close() {}, openChat() {}, start() {}, factory() {}, ...acts }), (x) => (el = x));
+    return page(
+      Work({
+        client,
+        item: k,
+        setItem: (x) => (x && opened.push(x), setK(x)),
+        close() {},
+        openChat() {},
+        start() {},
+        factory() {},
+        ...acts,
+      }),
+      (x) => (el = x),
+    );
   }
   const s = await testRender(<Host />, { width: 20, height: 2 });
-  const frame = () => act(async () => { await Bun.sleep(20); await s.renderOnce(); });
+  const frame = () =>
+    act(async () => {
+      await Bun.sleep(20);
+      await s.renderOnce();
+    });
   await frame();
   const html = () => renderToStaticMarkup(el as ReactElement);
   const by = (k: string) => all(el).filter((e) => e.props[k] !== undefined);
 
   // blocked by: DD-27 open (red, its status and title), DD-28 done; a click opens the blocker's page
-  expect(by("data-blocker").map((e) => [e.props["data-blocker"], e.props["data-open"], e.props.className])).toEqual([["DD-27", true, "bchip open"], ["DD-28", false, "bchip done"]]);
-  expect(html()).toContain("In Progress</span><span class=\"t\">pr.test.ts over 5 s per test");
+  expect(by("data-blocker").map((e) => [e.props["data-blocker"], e.props["data-open"], e.props.className])).toEqual([
+    ["DD-27", true, "bchip open"],
+    ["DD-28", false, "bchip done"],
+  ]);
+  expect(html()).toContain('In Progress</span><span class="t">pr.test.ts over 5 s per test');
   expect(html()).toContain("the merge waits until DD-27 is done");
   // criteria: the latest verdict each, the failed one with its reason
   expect(by("data-crit").map((e) => e.props["data-crit"])).toEqual(["pass", "pass", "fail", "none", "pass"]);
@@ -141,18 +246,42 @@ test("the ticket page: blockers, criteria verdicts, the rail in time order; the 
   expect(by("data-criteria")[0]!.props.children).toEqual([3, "/", 5]);
   // subtasks with their pips, the checklist's progress
   expect(by("data-sub").map((e) => e.props["data-sub"])).toEqual(["DD-41", "DD-42"]);
-  expect(all(el).filter((e) => e.type === Pips).map((e) => e.props.ps.map((x: string) => x || "-").join(""))).toEqual(["dc-x----", "dc------", "dddddddd"]);
+  expect(
+    all(el)
+      .filter((e) => e.type === Pips)
+      .map((e) => e.props.ps.map((x: string) => x || "-").join("")),
+  ).toEqual(["dc-x----", "dc------", "dddddddd"]);
   expect(by("data-checklist")[0]!.props["data-checklist"]).toBe("2/3");
   // the rail: in time order, run 1 folded, what is ahead dashed; before the task in the markup (a narrow window)
-  expect(by("data-station").map((e) => `${e.props["data-station"]}:${e.props["data-mark"]}`)).toEqual(["in:d", "run:x", "run:c", "check:d", "inspect:x", "check:f", "inspect:f", "review:f", "pr:f", "merge:f", "release:f"]);
+  expect(by("data-station").map((e) => `${e.props["data-station"]}:${e.props["data-mark"]}`)).toEqual([
+    "in:d",
+    "run:x",
+    "run:c",
+    "check:d",
+    "inspect:x",
+    "check:f",
+    "inspect:f",
+    "review:f",
+    "pr:f",
+    "merge:f",
+    "release:f",
+  ]);
   expect(html().indexOf("wi-rail")).toBeLessThan(html().indexOf("wi-task"));
   // needs you: the builder's question, answered in place; gone on the next read
   expect(by("data-need").map((e) => e.props["data-need"])).toEqual(["asking"]);
   // the question's own card (chat.tsx LineQuestion, as Needs you's), its field and button: refused, the text stays
   let qel: ReactNode;
-  const q = await testRender(<Probe f={LineQuestion as never} p={all(el).find((e) => e.type === LineQuestion)!.props} keep={(x) => (qel = x)} />, { width: 20, height: 2 });
-  const qframe = () => act(async () => { await Bun.sleep(20); await q.renderOnce(); });
-  const field = () => all(qel).find((e) => e.type === "input")!, button = () => all(qel).find((e) => e.type === "button")!;
+  const q = await testRender(
+    <Probe f={LineQuestion as never} p={all(el).find((e) => e.type === LineQuestion)!.props} keep={(x) => (qel = x)} />,
+    { width: 20, height: 2 },
+  );
+  const qframe = () =>
+    act(async () => {
+      await Bun.sleep(20);
+      await q.renderOnce();
+    });
+  const field = () => all(qel).find((e) => e.type === "input")!,
+    button = () => all(qel).find((e) => e.type === "button")!;
   await act(async () => field().props.onChange({ target: { value: "fork it" } }));
   await qframe();
   await act(async () => button().props.onClick());
@@ -180,32 +309,76 @@ test("the ticket page: review rounds with sha and findings, the reviewer chat; t
   setLinks({ labs: ["factory"] });
   const mock = createMockClient();
   state.hosts = mock.hosts();
-  state.prs.clear(), state.tickets.clear();
+  (state.prs.clear(), state.tickets.clear());
   state.tickets.set("x", { tickets: [], fetchedAt: 0 });
-  const at = log.at(-1)!.ts, pr = { ...log[0]!, run: 2, ts: at + 60_000, from: "inspecting" as const, to: "pr" as const, reason: "https://github.com/me/x/pull/7" };
-  let it = item({ state: "pr", asking: null }), rows = [...log, pr];
-  const round = { round: 1, reviewer: "codex-reviewer", sha: "9c41d02aa1b2c3d4e5f60718293a4b5c6d7e8f90", verdict: "changes" as const, ts: at + 120_000, changed: null, url: "https://github.com/me/x/pull/7#pullrequestreview-1",
-    findings: [{ path: "src/export.ts", line: 41, text: "legacy_id is dropped", status: "fixed" as const, url: null }, { path: "src/export.test.ts", line: 12, text: "no test covers 10k rows", status: "open" as const, url: null }] };
-  const client = { tickets: { config: async () => ({ repos: {} }), view: async () => view },
-    call: async (h: string, m: string, p: any) => m === "factory.list" ? { items: [it], log: rows, halted: [], paused: [], decisions: [], configured: {}, admission: {}, lessons: [] }
-      : m === "factory.reviews" ? [round] : (mock.call as any)(h, m, p) } as never;
+  const at = log.at(-1)!.ts,
+    pr = {
+      ...log[0]!,
+      run: 2,
+      ts: at + 60_000,
+      from: "inspecting" as const,
+      to: "pr" as const,
+      reason: "https://github.com/me/x/pull/7",
+    };
+  let it = item({ state: "pr", asking: null }),
+    rows = [...log, pr];
+  const round = {
+    round: 1,
+    reviewer: "codex-reviewer",
+    sha: "9c41d02aa1b2c3d4e5f60718293a4b5c6d7e8f90",
+    verdict: "changes" as const,
+    ts: at + 120_000,
+    changed: null,
+    url: "https://github.com/me/x/pull/7#pullrequestreview-1",
+    findings: [
+      { path: "src/export.ts", line: 41, text: "legacy_id is dropped", status: "fixed" as const, url: null },
+      { path: "src/export.test.ts", line: 12, text: "no test covers 10k rows", status: "open" as const, url: null },
+    ],
+  };
+  const client = {
+    tickets: { config: async () => ({ repos: {} }), view: async () => view },
+    call: async (h: string, m: string, p: any) =>
+      m === "factory.list"
+        ? { items: [it], log: rows, halted: [], paused: [], decisions: [], configured: {}, admission: {}, lessons: [] }
+        : m === "factory.reviews"
+          ? [round]
+          : (mock.call as any)(h, m, p),
+  } as never;
   let el: ReactNode;
-  function Host() { return page(Work({ client, item: "DD-29", setItem() {}, close() {}, openChat() {}, start() {}, factory() {}, ...acts }), (x) => (el = x)); }
+  function Host() {
+    return page(
+      Work({ client, item: "DD-29", setItem() {}, close() {}, openChat() {}, start() {}, factory() {}, ...acts }),
+      (x) => (el = x),
+    );
+  }
   const s = await testRender(<Host />, { width: 20, height: 2 });
-  const frame = () => act(async () => { await Bun.sleep(30); await s.renderOnce(); });
-  await frame(), await frame();
+  const frame = () =>
+    act(async () => {
+      await Bun.sleep(30);
+      await s.renderOnce();
+    });
+  (await frame(), await frame());
   const html = () => renderToStaticMarkup(el as ReactElement);
-  const stations = () => all(el).filter((e) => e.props["data-station"] !== undefined).map((e) => `${e.props["data-station"]}:${e.props["data-mark"]}`);
+  const stations = () =>
+    all(el)
+      .filter((e) => e.props["data-station"] !== undefined)
+      .map((e) => `${e.props["data-station"]}:${e.props["data-mark"]}`);
   expect(stations().slice(-4)).toEqual(["pr:c", "review:x", "merge:f", "release:f"]);
   expect(html()).toContain("Review r1");
   expect(html()).toContain("CHANGES · codex-reviewer · 9c41d02 · 1 fixed · 1 open");
-  expect(html()).toMatch(/data-status="open"><span class="lane-tag open">open<\/span><span class="what">no test covers 10k rows<\/span><span class="loc mono">src\/export\.test\.ts:12</);
+  expect(html()).toMatch(
+    /data-status="open"><span class="lane-tag open">open<\/span><span class="what">no test covers 10k rows<\/span><span class="loc mono">src\/export\.test\.ts:12</,
+  );
   expect(html()).toMatch(/data-status="fixed">.*src\/export\.ts:41/);
   expect(html()).toContain(`href="https://github.com/me/x/pull/7#pullrequestreview-1"`);
   expect(html()).toContain("reviewer chat");
   // merged and released: the release station done, with its version
-  it = item({ state: "merged", asking: null, release: "v0.2.95" }), rows = [...rows, { ...pr, ts: at + 180_000, from: "pr", to: "merged", reason: "a".repeat(40) }];
-  await act(async () => { await Bun.sleep(3100); await s.renderOnce(); }); // the page's next factory.list
+  ((it = item({ state: "merged", asking: null, release: "v0.2.95" })),
+    (rows = [...rows, { ...pr, ts: at + 180_000, from: "pr", to: "merged", reason: "a".repeat(40) }]));
+  await act(async () => {
+    await Bun.sleep(3100);
+    await s.renderOnce();
+  }); // the page's next factory.list
   await frame();
   expect(stations().filter((x) => x.startsWith("release"))).toEqual(["release:d"]);
   expect(html()).toMatch(/data-station="release"[^>]*>.*?v0\.2\.95/);
@@ -217,26 +390,49 @@ test("a card's right-click menu by what it has; a drop is its column's action: m
   setLinks({ labs: ["factory"] });
   const mock = createMockClient();
   state.hosts = mock.hosts();
-  state.prs.clear(), state.tickets.clear();
+  (state.prs.clear(), state.tickets.clear());
   state.prs.set("local/p1", await mock.call("local", "pr.list", { project: "p1" }));
   const listed = await mockTickets().list();
   for (const h of state.hosts) for (const p of h.projects) if (p.origin) state.tickets.set(p.origin, listed);
   const calls: [string, unknown][] = [];
-  const client = { tickets: { config: async () => ({ repos: {} }) }, call: (h: string, m: string, p: any) => (calls.push([m, p]), m === "pr.merge" ? Promise.resolve({}) : (mock.call as any)(h, m, p)) } as never; // the mock's merge would stay merged for the next test
+  const client = {
+    tickets: { config: async () => ({ repos: {} }) },
+    call: (h: string, m: string, p: any) => (
+      calls.push([m, p]),
+      m === "pr.merge" ? Promise.resolve({}) : (mock.call as any)(h, m, p)
+    ),
+  } as never; // the mock's merge would stay merged for the next test
   let el: ReactNode;
   function Host() {
     el = Work({ client, item: undefined, setItem() {}, close() {}, openChat() {}, start() {}, factory() {}, ...acts });
     return <text>work</text>;
   }
   const s = await testRender(<Host />, { width: 20, height: 2 });
-  const frame = () => act(async () => { await Bun.sleep(10); await s.renderOnce(); });
-  await act(async () => { await Bun.sleep(60); await s.renderOnce(); });
+  const frame = () =>
+    act(async () => {
+      await Bun.sleep(10);
+      await s.renderOnce();
+    });
+  await act(async () => {
+    await Bun.sleep(60);
+    await s.renderOnce();
+  });
   const cardOf = (k: string) => all(el).find((e) => e.type === "article" && e.props["data-key"] === k)!;
   const colOf = (k: string) => all(el).find((e) => e.props["data-col"] === k)!;
-  const labels = (k: string) => (cardOf(k).props.onContextMenu() as ({ label: string } | null)[]).map((x) => x?.label ?? "—");
+  const labels = (k: string) =>
+    (cardOf(k).props.onContextMenu() as ({ label: string } | null)[]).map((x) => x?.label ?? "—");
 
   expect(labels("API-88")).toEqual(["Open", "Start work", "To the line", "Open ticket", "—", "Copy key"]);
-  expect(labels("ENG-151")).toEqual(["Open", "Start work", "To the line", "Open ticket", "Open #46 on GitHub", "Squash and merge #46…", "—", "Copy key"]); // a PR, no workspace
+  expect(labels("ENG-151")).toEqual([
+    "Open",
+    "Start work",
+    "To the line",
+    "Open ticket",
+    "Open #46 on GitHub",
+    "Squash and merge #46…",
+    "—",
+    "Copy key",
+  ]); // a PR, no workspace
   expect(labels("ws:local/a3f9").at(-1)).toBe("Archive workspace"); // #42's: no ticket, a live workspace
 
   // drag ENG-151: the merged column accepts (its hint once hovered), the others refuse
@@ -264,36 +460,77 @@ test("a card's right-click menu by what it has; a drop is its column's action: m
 test("the board's keys, folded columns, the ws line, a pending merge and a busy archive's confirm on the board", async () => {
   const mock = createMockClient();
   state.hosts = mock.hosts();
-  state.prs.clear(), state.tickets.clear();
+  (state.prs.clear(), state.tickets.clear());
   state.prs.set("local/p1", await mock.call("local", "pr.list", { project: "p1" }));
   const listed = await mockTickets().list();
   for (const h of state.hosts) for (const p of h.projects) if (p.origin) state.tickets.set(p.origin, listed);
-  const loc = state.hosts.find((h) => h.name === "local")!, f = loc.workspaces.find((w) => w.id === "f00d")!;
+  const loc = state.hosts.find((h) => h.name === "local")!,
+    f = loc.workspaces.find((w) => w.id === "f00d")!;
   loc.workspaces.push({ ...f, id: "f00d2", name: "f00d2", branch: "eng-142-again" }); // ENG-142: two live workspaces
   let merged = () => {};
-  const client = { tickets: { config: async () => ({ repos: {} }) },
-    call: (h: string, m: string, p: any) => (m === "pr.merge" ? new Promise<void>((r) => (merged = r)) : (mock.call as any)(h, m, p)) } as never;
-  const chats: string[] = [], archived: string[] = [];
+  const client = {
+    tickets: { config: async () => ({ repos: {} }) },
+    call: (h: string, m: string, p: any) =>
+      m === "pr.merge" ? new Promise<void>((r) => (merged = r)) : (mock.call as any)(h, m, p),
+  } as never;
+  const chats: string[] = [],
+    archived: string[] = [];
   // a busy workspace: archiveWs asks through the board's confirm, then forces
-  const archive = async (_h: unknown, w: { id: string }, ask?: (text: string, label: string, act: () => Promise<unknown>) => void) =>
-    ask!("busy, archive anyway?", "Archive anyway", async () => void archived.push(w.id));
+  const archive = async (
+    _h: unknown,
+    w: { id: string },
+    ask?: (text: string, label: string, act: () => Promise<unknown>) => void,
+  ) => ask!("busy, archive anyway?", "Archive anyway", async () => void archived.push(w.id));
   let el: ReactNode;
   function Host() {
-    el = Work({ client, item: undefined, setItem() {}, close() {}, openChat: (_h, s) => void chats.push(s.id), start() {}, factory() {}, ...acts, archive: archive as never });
+    el = Work({
+      client,
+      item: undefined,
+      setItem() {},
+      close() {},
+      openChat: (_h, s) => void chats.push(s.id),
+      start() {},
+      factory() {},
+      ...acts,
+      archive: archive as never,
+    });
     return <text>work</text>;
   }
   const s = await testRender(<Host />, { width: 20, height: 2 });
-  const frame = () => act(async () => { await Bun.sleep(10); await s.renderOnce(); });
-  await act(async () => { await Bun.sleep(60); await s.renderOnce(); });
+  const frame = () =>
+    act(async () => {
+      await Bun.sleep(10);
+      await s.renderOnce();
+    });
+  await act(async () => {
+    await Bun.sleep(60);
+    await s.renderOnce();
+  });
   const cardOf = (k: string) => all(el).find((e) => e.type === "article" && e.props["data-key"] === k)!;
-  const key = (k: string, e: object) => act(async () => cardOf(k).props.onKeyDown({ preventDefault() {}, currentTarget: { getBoundingClientRect: () => ({}) }, target: null, ...e }));
+  const key = (k: string, e: object) =>
+    act(async () =>
+      cardOf(k).props.onKeyDown({
+        preventDefault() {},
+        currentTarget: { getBoundingClientRect: () => ({}) },
+        target: null,
+        ...e,
+      }),
+    );
   const html = () => renderToStaticMarkup(el as ReactElement);
 
   // column headers: mark, name, count, the rule as the tooltip
   const h = all(el).find((e) => e.props.className === "col-h" && e.props.title === "PR open")!;
-  expect(all(h.props.children).map((e) => e.props.className).filter(Boolean)).toEqual(["col-mark m-review", "t", "n"]);
+  expect(
+    all(h.props.children)
+      .map((e) => e.props.className)
+      .filter(Boolean),
+  ).toEqual(["col-mark m-review", "t", "n"]);
   // a workspace line opens its chat
-  await act(async () => all(cardOf("ENG-142").props.children).find((e) => e.props.className === "ghost ws-line")!.props.onClick());
+  await act(async () =>
+    all(cardOf("ENG-142").props.children)
+      .find((e) => e.props.className === "ghost ws-line")!
+      .props.onClick(),
+  );
   expect(chats.length).toBe(1);
 
   // ⌫ on a focused card archives; the busy one asks on the board, which stays
@@ -318,35 +555,63 @@ test("the board's keys, folded columns, the ws line, a pending merge and a busy 
   expect(archived).toEqual(["b004", "f00d", "f00d2"]);
 
   // merge from the menu: confirmed, then pending (hatched, spinner, words) until it settles
-  await act(async () => (cardOf("ENG-151").props.onContextMenu() as { label: string; act: () => void }[]).find((x) => x?.label === "Squash and merge #46…")!.act());
+  await act(async () =>
+    (cardOf("ENG-151").props.onContextMenu() as { label: string; act: () => void }[])
+      .find((x) => x?.label === "Squash and merge #46…")!
+      .act(),
+  );
   await frame();
-  await act(async () => void all(el).find((e) => e.props.label === "Squash and merge")!.props.act()); // the merge hangs till merged()
+  await act(
+    async () =>
+      void all(el)
+        .find((e) => e.props.label === "Squash and merge")!
+        .props.act(),
+  ); // the merge hangs till merged()
   await frame();
   expect(cardOf("ENG-151").props.className).toContain("pending");
   expect(html()).toContain("Merging #46…");
-  const busy = (cardOf("ENG-151").props.onContextMenu() as { label: string; disabled?: boolean }[]).find((x) => x?.label === "Squash and merge #46…")!;
+  const busy = (cardOf("ENG-151").props.onContextMenu() as { label: string; disabled?: boolean }[]).find(
+    (x) => x?.label === "Squash and merge #46…",
+  )!;
   expect(busy.disabled).toBe(true); // under way: no second merge
   await act(async () => merged());
-  await act(async () => { await Bun.sleep(80); await s.renderOnce(); }); // then the PR list, asked again
+  await act(async () => {
+    await Bun.sleep(80);
+    await s.renderOnce();
+  }); // then the PR list, asked again
   expect(cardOf("ENG-151").props.className).not.toContain("pending");
 
   // an empty column folds to a strip; a click opens it, its − folds it again
-  await act(async () => all(el).find((e) => e.type === "input" && e.props.type === "search")!.props.onChange({ target: { value: "API-88" } }));
+  await act(async () =>
+    all(el)
+      .find((e) => e.type === "input" && e.props.type === "search")!
+      .props.onChange({ target: { value: "API-88" } }),
+  );
   await frame();
   const strip = () => all(el).find((e) => e.props.className === "col-strip" && e.props.title?.startsWith("Merged"));
   expect(strip()).toBeDefined();
   await act(async () => strip()!.props.onClick());
   await frame();
   expect(strip()).toBeUndefined();
-  await act(async () => all(el).find((e) => e.props.className === "col-fold")!.props.onClick());
+  await act(async () =>
+    all(el)
+      .find((e) => e.props.className === "col-fold")!
+      .props.onClick(),
+  );
   await frame();
   expect(strip()).toBeDefined();
   s.renderer.destroy();
 });
 
 test("Esc in the board's own dialog is the dialog's: the board stays", () => {
-  const inModal = { closest: (q: string) => (q === ".modal" ? {} : null) } as never, outside = { closest: () => null } as never;
-  expect([boardDialogEsc({ k: "work" }, inModal), boardDialogEsc({ k: "work" }, outside), boardDialogEsc({ k: "keys" }, inModal), boardDialogEsc(null, inModal)]).toEqual([true, false, false, false]);
+  const inModal = { closest: (q: string) => (q === ".modal" ? {} : null) } as never,
+    outside = { closest: () => null } as never;
+  expect([
+    boardDialogEsc({ k: "work" }, inModal),
+    boardDialogEsc({ k: "work" }, outside),
+    boardDialogEsc({ k: "keys" }, inModal),
+    boardDialogEsc(null, inModal),
+  ]).toEqual([true, false, false, false]);
 });
 
 // DD-55: the page's delivered document is Needs you's DocCard (facts.test), its document in full.
@@ -354,19 +619,42 @@ test("the ticket page: a delivered document is the Factory's DocCard, with the d
   setLinks({ labs: ["factory"] });
   const mock = createMockClient();
   state.hosts = mock.hosts();
-  state.prs.clear(), state.tickets.clear();
+  (state.prs.clear(), state.tickets.clear());
   state.tickets.set("x", { tickets: [], fetchedAt: 0 });
-  const it = item({ state: "delivered", acceptor: "human", asking: null, dispute: null, result: "Cache the lookup per request." });
-  const client = { tickets: { config: async () => ({ repos: {} }), view: async () => view },
-    call: async (h: string, m: string, p: any) => m === "factory.list" ? { items: [it], log, halted: [], paused: [], decisions: [], configured: {}, admission: {}, lessons: [] } : (mock.call as any)(h, m, p) } as never;
+  const it = item({
+    state: "delivered",
+    acceptor: "human",
+    asking: null,
+    dispute: null,
+    result: "Cache the lookup per request.",
+  });
+  const client = {
+    tickets: { config: async () => ({ repos: {} }), view: async () => view },
+    call: async (h: string, m: string, p: any) =>
+      m === "factory.list"
+        ? { items: [it], log, halted: [], paused: [], decisions: [], configured: {}, admission: {}, lessons: [] }
+        : (mock.call as any)(h, m, p),
+  } as never;
   let el: ReactNode;
-  const Host = () => page(Work({ client, item: "DD-29", setItem() {}, close() {}, openChat() {}, start() {}, factory() {}, ...acts }), (x) => (el = x));
+  const Host = () =>
+    page(
+      Work({ client, item: "DD-29", setItem() {}, close() {}, openChat() {}, start() {}, factory() {}, ...acts }),
+      (x) => (el = x),
+    );
   const s = await testRender(<Host />, { width: 20, height: 2 });
-  await act(async () => { await Bun.sleep(20); await s.renderOnce(); });
-  await act(async () => { await Bun.sleep(20); await s.renderOnce(); });
+  await act(async () => {
+    await Bun.sleep(20);
+    await s.renderOnce();
+  });
+  await act(async () => {
+    await Bun.sleep(20);
+    await s.renderOnce();
+  });
   const h = renderToStaticMarkup(el as ReactElement);
   expect(h).toContain('class="ask fac-doc-card"');
-  expect(h).toContain(`<span class="fac-untrusted">Document by the line&#x27;s agent: untrusted text, shown, never run.</span><div class="fac-doc">`);
+  expect(h).toContain(
+    `<span class="fac-untrusted">Document by the line&#x27;s agent: untrusted text, shown, never run.</span><div class="fac-doc">`,
+  );
   expect(h).toContain("Cache the lookup per request.");
   expect(h).toContain(">Accept</button>");
   s.renderer.destroy();

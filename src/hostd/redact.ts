@@ -12,10 +12,17 @@ import type { Question } from "../protocol.ts";
 // sets: several may hold the same name (a chat's value, rotated since, and the store's): every value counts.
 // ponytail: a 4-character line that is also an ordinary word ("true") is hidden there too; raise the floor if it bites.
 export function secretLines(...sets: Record<string, string>[]): [string, string][] {
-  return sets.flatMap((secrets) => Object.entries(secrets).flatMap(([n, x]): [string, string][] => [
-    ...(x.length >= 8 ? [[n, x] as [string, string]] : []),
-    ...(x.includes("\n") ? x.split("\n").map((l, i): [string, string] => [`${n}:${i + 1}`, l.trim()]).filter(([, l]) => l.length >= 4 && /[\p{L}\p{N}]/u.test(l)) : []),
-  ]));
+  return sets.flatMap((secrets) =>
+    Object.entries(secrets).flatMap(([n, x]): [string, string][] => [
+      ...(x.length >= 8 ? [[n, x] as [string, string]] : []),
+      ...(x.includes("\n")
+        ? x
+            .split("\n")
+            .map((l, i): [string, string] => [`${n}:${i + 1}`, l.trim()])
+            .filter(([, l]) => l.length >= 4 && /[\p{L}\p{N}]/u.test(l))
+        : []),
+    ]),
+  );
 }
 
 const PLACEHOLDER = /\$\{secret:([A-Z_][A-Z0-9_]*)(?::\d+)?\}/g;
@@ -37,13 +44,15 @@ function period(v: string) {
 function hitsOf(t: string, lines: [string, string][]) {
   const hits: [number, number, string][] = [];
   for (const [n, v] of lines) {
-    let last: [number, number, string] | undefined, p = 0, tail = "";
-    for (let i = t.indexOf(v); i >= 0; ) {
+    let last: [number, number, string] | undefined,
+      p = 0,
+      tail = "";
+    for (let i = t.indexOf(v); i >= 0;) {
       if (last && i < last[1]) last[1] = i + v.length; // a repeat overlapping itself ("aaaa…")
       else hits.push((last = [i, i + v.length, n]));
       // The next occurrence starts a period of v later at the earliest, and there only the period's new characters
       // need comparing: a self-overlapping secret stays linear.
-      if (!p) (p = period(v)), (tail = v.slice(v.length - p));
+      if (!p) ((p = period(v)), (tail = v.slice(v.length - p)));
       i = t.startsWith(tail, i + v.length) ? i + p : t.indexOf(v, i + p + 1);
     }
   }
@@ -58,7 +67,7 @@ function runs(t: string, lines: [string, string][], skip = (_s: number, _e: numb
     if (skip(s, e, n)) continue;
     const r = out.at(-1);
     if (!r || s > r[1]) out.push([s, e, [[s, n]]]);
-    else if (e > r[1]) (r[1] = e), r[2].push([s, n]);
+    else if (e > r[1]) ((r[1] = e), r[2].push([s, n]));
   }
   return out;
 }
@@ -66,7 +75,8 @@ function runs(t: string, lines: [string, string][], skip = (_s: number, _e: numb
 // text[from, to) redacted by rs (runs over all of text), each secret's placeholder where its hit starts in it: one
 // starting before from went out already.
 function emit(text: string, rs: ReturnType<typeof runs>, from: number, to: number) {
-  let out = "", at = from;
+  let out = "",
+    at = from;
   for (const [s, e, hs] of rs) {
     if (e <= at || s >= to) continue;
     out += text.slice(at, Math.max(s, at)) + hs.flatMap(([h, n]) => (h >= from && h < to ? [label(n)] : [])).join("");
@@ -78,7 +88,9 @@ function emit(text: string, rs: ReturnType<typeof runs>, from: number, to: numbe
 // A hit lying wholly inside a placeholder of a known secret's name (asked in start order).
 function inPlaceholder(t: string, lines: [string, string][]) {
   const names = new Set(lines.map(([n]) => n.replace(/:\d+$/, "")));
-  const ps = Array.from(t.matchAll(PLACEHOLDER)).filter((m) => names.has(m[1]!)).map((m): [number, number] => [m.index, m.index + m[0].length]);
+  const ps = Array.from(t.matchAll(PLACEHOLDER))
+    .filter((m) => names.has(m[1]!))
+    .map((m): [number, number] => [m.index, m.index + m[0].length]);
   let k = 0;
   return (s: number, e: number) => {
     while (k < ps.length && ps[k]![1] <= s) k++;
@@ -135,12 +147,18 @@ function redactWith<T>(v: T, lines: [string, string][], stored: boolean): T {
 // before it is complete: it then counts line by line, as it went out. lines: read again each time, so a secret set
 // mid-stream counts.
 export function redactStream(lines: () => [string, string][], out: (s: string) => void, min = 4096) {
-  let raw = "", from = 0, seen = 0, base = 0; // raw[0, from) is out already, raw[0, seen) was there when it went
+  let raw = "",
+    from = 0,
+    seen = 0,
+    base = 0; // raw[0, from) is out already, raw[0, seen) was there when it went
   const partial = new Set<string>(); // hits (at base + start, name) whose start went out before they were complete
-  const skip = (s: number, e: number, n: string) => s < from && (partial.has(`${base + s} ${n}`) || (e > seen && !!partial.add(`${base + s} ${n}`)));
+  const skip = (s: number, e: number, n: string) =>
+    s < from && (partial.has(`${base + s} ${n}`) || (e > seen && !!partial.add(`${base + s} ${n}`)));
   return (d: string, end = false) => {
     raw += d;
-    const ls = lines(), hold = Math.max(0, ...ls.map(([, v]) => v.length - 1)), nl = raw.lastIndexOf("\n") + 1;
+    const ls = lines(),
+      hold = Math.max(0, ...ls.map(([, v]) => v.length - 1)),
+      nl = raw.lastIndexOf("\n") + 1;
     let to = end ? raw.length : nl > from ? nl : raw.length - from >= min + hold ? raw.length - hold : from;
     if (inPair(raw, to)) to--;
     if (to <= from) return;
@@ -158,10 +176,17 @@ export function redactStream(lines: () => [string, string][], out: (s: string) =
 // whole text is redacted and the redacted string cut (capRedacted), or raw text is cut only where no secret runs
 // (safeAt) and redacted afterwards. Never a raw offset applied to redacted text: a replacement changes the length
 // before it. Neither cuts a surrogate pair.
-const inPair = (s: string, p: number) => p > 0 && p < s.length && /[\uD800-\uDBFF]/.test(s[p - 1]!) && /[\uDC00-\uDFFF]/.test(s[p]!);
+const inPair = (s: string, p: number) =>
+  p > 0 && p < s.length && /[\uD800-\uDBFF]/.test(s[p - 1]!) && /[\uDC00-\uDFFF]/.test(s[p]!);
 
 // The whole text redacted, then its head or tail kept, cap characters, with mark where it was cut.
-export function capRedacted(text: string, redact: (s: string) => string, cap: number, from: "head" | "tail", mark = "…"): string {
+export function capRedacted(
+  text: string,
+  redact: (s: string) => string,
+  cap: number,
+  from: "head" | "tail",
+  mark = "…",
+): string {
   const r = redact(text);
   if (r.length <= cap) return r;
   const at = from === "head" ? cap - +inPair(r, cap) : r.length - cap + +inPair(r, r.length - cap);
@@ -174,8 +199,12 @@ export function capRedacted(text: string, redact: (s: string) => string, cap: nu
 const PIECE = 64 << 10;
 export function capHead(text: string, lines: [string, string][], cap: number, mark = "…"): string {
   let out = "";
-  const push = redactStream(() => lines, (s) => (out += s));
-  for (let i = 0; out.length <= cap && i < text.length; i += PIECE) push(text.slice(i, i + PIECE), i + PIECE >= text.length);
+  const push = redactStream(
+    () => lines,
+    (s) => (out += s),
+  );
+  for (let i = 0; out.length <= cap && i < text.length; i += PIECE)
+    push(text.slice(i, i + PIECE), i + PIECE >= text.length);
   return capRedacted(out, (x) => x, cap, "head", mark);
 }
 
@@ -195,4 +224,5 @@ export function safeAt(raw: string, lines: [string, string][], p: number, dir: "
 }
 
 // A question's answers as stored: a secret question's typed answer hidden.
-export const maskAnswers = (qs: Question[], answers: string[][]) => answers.map((a, i) => (qs[i]?.secret ? a.map(() => "•••") : a));
+export const maskAnswers = (qs: Question[], answers: string[][]) =>
+  answers.map((a, i) => (qs[i]?.secret ? a.map(() => "•••") : a));

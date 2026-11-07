@@ -3,8 +3,20 @@ import type { PullRequest } from "../protocol.ts";
 import { defaultPick, prOf, stackOf } from "./prs.ts";
 
 const pr = (number: number, head: string, base: string, o: Partial<PullRequest> = {}): PullRequest => ({
-  number, title: "", url: "", author: "", head, base, state: "open", draft: false, crossRepo: false,
-  review: null, checks: null, mergeable: "unknown", updatedAt: "", ...o,
+  number,
+  title: "",
+  url: "",
+  author: "",
+  head,
+  base,
+  state: "open",
+  draft: false,
+  crossRepo: false,
+  review: null,
+  checks: null,
+  mergeable: "unknown",
+  updatedAt: "",
+  ...o,
 });
 const nums = (s: PullRequest[] | null) => s?.map((p) => p.number) ?? null;
 

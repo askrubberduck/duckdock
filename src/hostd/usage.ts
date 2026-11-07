@@ -1,9 +1,21 @@
 import type { Database, SQLQueryBindings } from "bun:sqlite"; // type only: the app bundle imports periodOf from here
-import type { Account, AgentKind, Result, TokenCounts, TurnUsage, UsageAgent, UsageReport, UsageRow, UsageState } from "../protocol.ts";
+import type {
+  Account,
+  AgentKind,
+  Result,
+  TokenCounts,
+  TurnUsage,
+  UsageAgent,
+  UsageReport,
+  UsageRow,
+  UsageState,
+} from "../protocol.ts";
 import { priceOf } from "./prices.ts";
 
 export function usageTables(db: Database): void {
-  db.run("CREATE TABLE IF NOT EXISTS accounts (id TEXT, agent TEXT, kind TEXT NOT NULL, label TEXT, email TEXT, PRIMARY KEY (id, agent))");
+  db.run(
+    "CREATE TABLE IF NOT EXISTS accounts (id TEXT, agent TEXT, kind TEXT NOT NULL, label TEXT, email TEXT, PRIMARY KEY (id, agent))",
+  );
   // Append-only, one row per turn x model (claude's subagents run other models). Context is copied into the row so a
   // report needs no JOIN and survives session, workspace and project removal. branch: the workspace's at that turn.
   db.run(`CREATE TABLE IF NOT EXISTS usage (
@@ -15,37 +27,68 @@ export function usageTables(db: Database): void {
     source TEXT NOT NULL, account_assumed INTEGER NOT NULL DEFAULT 0, started INTEGER,
     PRIMARY KEY (agent, agent_session, turn, model))`);
   // started: a live turn's turn_start; its span tells the transcript turns it covers (usage-scan). Dev DBs lack it.
-  if (!(db.query("PRAGMA table_info(usage)").all() as { name: string }[]).some((c) => c.name === "started")) db.run("ALTER TABLE usage ADD COLUMN started INTEGER");
+  if (!(db.query("PRAGMA table_info(usage)").all() as { name: string }[]).some((c) => c.name === "started"))
+    db.run("ALTER TABLE usage ADD COLUMN started INTEGER");
   db.run("CREATE INDEX IF NOT EXISTS usage_ts ON usage (ts)");
-  db.run("CREATE TABLE IF NOT EXISTS usage_cursor (path TEXT PRIMARY KEY, mtime INTEGER NOT NULL, offset INTEGER NOT NULL)");
+  db.run(
+    "CREATE TABLE IF NOT EXISTS usage_cursor (path TEXT PRIMARY KEY, mtime INTEGER NOT NULL, offset INTEGER NOT NULL)",
+  );
 }
 
 export interface UsageInsert {
-  agent: UsageAgent; agentSession: string; turn: number; ts: number; sessionId: string | null;
+  agent: UsageAgent;
+  agentSession: string;
+  turn: number;
+  ts: number;
+  sessionId: string | null;
   project: { id: string | null; name: string; path: string | null };
-  workspaceName?: string; title?: string; cwd?: string; branch?: string | null;
-  account: Account; assumed: boolean; source: "live" | "backfill" | "transcript"; usage: TurnUsage[];
+  workspaceName?: string;
+  title?: string;
+  cwd?: string;
+  branch?: string | null;
+  account: Account;
+  assumed: boolean;
+  source: "live" | "backfill" | "transcript";
+  usage: TurnUsage[];
   started?: number; // live: the turn's start
 }
 
 const saveAccount = (db: Database, a: Account) =>
-  db.query("INSERT INTO accounts VALUES (?, ?, ?, ?, ?) ON CONFLICT (id, agent) DO UPDATE SET kind = excluded.kind, label = coalesce(excluded.label, label), email = coalesce(excluded.email, email)")
+  db
+    .query(
+      "INSERT INTO accounts VALUES (?, ?, ?, ?, ?) ON CONFLICT (id, agent) DO UPDATE SET kind = excluded.kind, label = coalesce(excluded.label, label), email = coalesce(excluded.email, email)",
+    )
     .run(a.id, a.agent, a.kind, a.label ?? null, a.email ?? null);
 
 // A live row's account while its adapter's is still resolving; settleAccount sets it.
 export const PENDING = "pending";
 
 // The resolved account to an agent's PENDING live rows: one turn's, or at start those a stopped hostd left (before then).
-export function settleAccount(db: Database, a: Account, which: { agentSession: string; turn: number } | { before: number }): void {
+export function settleAccount(
+  db: Database,
+  a: Account,
+  which: { agentSession: string; turn: number } | { before: number },
+): void {
   saveAccount(db, a);
-  if ("before" in which) db.query("UPDATE usage SET account = ? WHERE agent = ? AND account = ? AND source = 'live' AND ts < ?").run(a.id, a.agent, PENDING, which.before);
-  else db.query("UPDATE usage SET account = ? WHERE agent = ? AND account = ? AND source = 'live' AND agent_session = ? AND turn = ?").run(a.id, a.agent, PENDING, which.agentSession, which.turn);
+  if ("before" in which)
+    db.query("UPDATE usage SET account = ? WHERE agent = ? AND account = ? AND source = 'live' AND ts < ?").run(
+      a.id,
+      a.agent,
+      PENDING,
+      which.before,
+    );
+  else
+    db.query(
+      "UPDATE usage SET account = ? WHERE agent = ? AND account = ? AND source = 'live' AND agent_session = ? AND turn = ?",
+    ).run(a.id, a.agent, PENDING, which.agentSession, which.turn);
 }
 
 // Each agent's PENDING live rows from before now, with the account resolve gives (best effort: a failure leaves them).
 export async function settlePending(db: Database, resolve: (agent: AgentKind) => Promise<Account>): Promise<void> {
   const before = Date.now();
-  for (const { agent } of db.query("SELECT DISTINCT agent FROM usage WHERE account = ? AND source = 'live'").all(PENDING) as { agent: AgentKind }[]) {
+  for (const { agent } of db
+    .query("SELECT DISTINCT agent FROM usage WHERE account = ? AND source = 'live'")
+    .all(PENDING) as { agent: AgentKind }[]) {
     try {
       const a = await resolve(agent);
       if (a.id !== "unknown") settleAccount(db, a, { before }); // an unresolved lookup leaves them pending for the next start
@@ -59,27 +102,62 @@ export function recordUsage(db: Database, u: UsageInsert): void {
   // Live rows are final; a transcript's turn may have been read half-written, so a re-parse updates its accounting (its
   // negative turn numbers never meet a live row's). Provenance and context stay the first read's: a removed chat's
   // backfilled rows stay its own.
-  const ins = db.query(`INSERT INTO usage (agent, agent_session, turn, ts, session_id, project_id, project_name, project_path,
+  const ins =
+    db.query(`INSERT INTO usage (agent, agent_session, turn, ts, session_id, project_id, project_name, project_path,
       workspace_name, title, cwd, branch, account, model, tokens_in, tokens_out, cache_read, cache_write, cost_usd, cost_estimated,
       source, account_assumed, started) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT (agent, agent_session, turn, model) DO ${u.source === "live" ? "NOTHING" : `UPDATE SET tokens_in = excluded.tokens_in,
+    ON CONFLICT (agent, agent_session, turn, model) DO ${
+      u.source === "live"
+        ? "NOTHING"
+        : `UPDATE SET tokens_in = excluded.tokens_in,
       tokens_out = excluded.tokens_out, cache_read = excluded.cache_read, cache_write = excluded.cache_write,
-      cost_usd = excluded.cost_usd, cost_estimated = excluded.cost_estimated`}`);
+      cost_usd = excluded.cost_usd, cost_estimated = excluded.cost_estimated`
+    }`);
   for (const m of u.usage) {
     const t = m.tokens;
     const priced = m.costUsd === undefined;
-    ins.run(u.agent, u.agentSession, u.turn, u.ts, u.sessionId, u.project.id, u.project.name, u.project.path,
-      u.workspaceName ?? null, u.title ?? null, u.cwd ?? null, u.branch ?? null,
-      a.id, m.model, t.in, t.out, t.cacheRead, t.cacheWrite,
-      m.costUsd ?? priceOf(m.model, t), priced ? 1 : 0, u.source, u.assumed ? 1 : 0, u.started ?? null);
+    ins.run(
+      u.agent,
+      u.agentSession,
+      u.turn,
+      u.ts,
+      u.sessionId,
+      u.project.id,
+      u.project.name,
+      u.project.path,
+      u.workspaceName ?? null,
+      u.title ?? null,
+      u.cwd ?? null,
+      u.branch ?? null,
+      a.id,
+      m.model,
+      t.in,
+      t.out,
+      t.cacheRead,
+      t.cacheWrite,
+      m.costUsd ?? priceOf(m.model, t),
+      priced ? 1 : 0,
+      u.source,
+      u.assumed ? 1 : 0,
+      u.started ?? null,
+    );
   }
 }
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 // Local day, or the Monday of the local week (UTC arithmetic on the local date, so DST shifts cannot move it).
 export function periodOf(ts: number, by: "day" | "week", tz: string): string {
-  const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", weekday: "short" })
-    .formatToParts(ts).map((x) => [x.type, x.value]));
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat("en-CA", {
+      timeZone: tz,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      weekday: "short",
+    })
+      .formatToParts(ts)
+      .map((x) => [x.type, x.value]),
+  );
   const d = new Date(Date.UTC(+p.year!, +p.month! - 1, +p.day!));
   if (by === "week") d.setUTCDate(d.getUTCDate() - DAYS.indexOf(p.weekday!));
   return d.toISOString().slice(0, 10);
@@ -87,21 +165,53 @@ export function periodOf(ts: number, by: "day" | "week", tz: string): string {
 
 type Bind = SQLQueryBindings[];
 // usage's row (recordUsage writes every token count) with the report's state; accounts' row.
-type UsageDbRow = { agent: UsageAgent; agent_session: string; turn: number; ts: number; session_id: string | null; project_id: string | null;
-  project_name: string; project_path: string | null; workspace_name: string | null; title: string | null; cwd: string | null; branch: string | null;
-  account: string; model: string; tokens_in: number; tokens_out: number; cache_read: number; cache_write: number; cost_usd: number | null;
-  cost_estimated: number; source: string; account_assumed: number; started: number | null; state: UsageState };
+type UsageDbRow = {
+  agent: UsageAgent;
+  agent_session: string;
+  turn: number;
+  ts: number;
+  session_id: string | null;
+  project_id: string | null;
+  project_name: string;
+  project_path: string | null;
+  workspace_name: string | null;
+  title: string | null;
+  cwd: string | null;
+  branch: string | null;
+  account: string;
+  model: string;
+  tokens_in: number;
+  tokens_out: number;
+  cache_read: number;
+  cache_write: number;
+  cost_usd: number | null;
+  cost_estimated: number;
+  source: string;
+  account_assumed: number;
+  started: number | null;
+  state: UsageState;
+};
 type AccountRow = { id: string; agent: UsageAgent; kind: Account["kind"]; label: string | null; email: string | null };
-export function usageReport(db: Database, p: { from: number; to: number; by: "day" | "week"; tz: string }, names?: Record<string, { name: string }>): Omit<UsageReport, "missing" | "scanning"> {
+export function usageReport(
+  db: Database,
+  p: { from: number; to: number; by: "day" | "week"; tz: string },
+  names?: Record<string, { name: string }>,
+): Omit<UsageReport, "missing" | "scanning"> {
   // State is read now: session gone → removed, its workspace archived → archived.
-  const rows = db.query<UsageDbRow, Bind>(`SELECT u.*, CASE WHEN u.session_id IS NULL THEN 'external' WHEN s.id IS NULL THEN 'removed'
+  const rows = db
+    .query<
+      UsageDbRow,
+      Bind
+    >(`SELECT u.*, CASE WHEN u.session_id IS NULL THEN 'external' WHEN s.id IS NULL THEN 'removed'
       WHEN w.archived_at IS NOT NULL THEN 'archived' ELSE 'live' END AS state
     FROM usage u LEFT JOIN sessions s ON s.id = u.session_id LEFT JOIN workspaces w ON w.id = s.workspace_id
-    WHERE u.ts >= ? AND u.ts < ? ORDER BY u.ts`).all(p.from, p.to);
+    WHERE u.ts >= ? AND u.ts < ? ORDER BY u.ts`)
+    .all(p.from, p.to);
   // A turn's message goes to its primary model's row: most output tokens, a tie to the first name.
   const primary = new Map<string, UsageDbRow>();
   for (const r of rows) {
-    const k = `${r.agent} ${r.agent_session}:${r.turn}`, p = primary.get(k);
+    const k = `${r.agent} ${r.agent_session}:${r.turn}`,
+      p = primary.get(k);
     if (!p || r.tokens_out > p.tokens_out || (r.tokens_out === p.tokens_out && r.model < p.model)) primary.set(k, r);
   }
   // ponytail: groups in JS (SQLite has no IANA tz); a SQL GROUP BY on precomputed local days if reports get slow.
@@ -112,14 +222,32 @@ export function usageReport(db: Database, p: { from: number; to: number; by: "da
     let g = groups.get(key);
     if (!g) {
       g = {
-        row: { period, project: { id: r.project_id, name: r.project_name, path: r.project_path }, agent: r.agent, account: r.account, model: r.model,
-          state: r.state, sessions: 0, sessionIds: [], messages: 0, tokens: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, costUsd: 0, unpriced: false, estimated: false, assumed: false },
-        sessions: new Set(), messages: new Set(),
+        row: {
+          period,
+          project: { id: r.project_id, name: r.project_name, path: r.project_path },
+          agent: r.agent,
+          account: r.account,
+          model: r.model,
+          state: r.state,
+          sessions: 0,
+          sessionIds: [],
+          messages: 0,
+          tokens: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 },
+          costUsd: 0,
+          unpriced: false,
+          estimated: false,
+          assumed: false,
+        },
+        sessions: new Set(),
+        messages: new Set(),
       };
       groups.set(key, g);
     }
     const t: TokenCounts = g.row.tokens;
-    t.in += r.tokens_in; t.out += r.tokens_out; t.cacheRead += r.cache_read; t.cacheWrite += r.cache_write;
+    t.in += r.tokens_in;
+    t.out += r.tokens_out;
+    t.cacheRead += r.cache_read;
+    t.cacheWrite += r.cache_write;
     if (r.cost_usd === null) g.row.unpriced = true;
     else g.row.costUsd += r.cost_usd;
     g.row.estimated ||= !!r.cost_estimated;
@@ -127,20 +255,39 @@ export function usageReport(db: Database, p: { from: number; to: number; by: "da
     g.sessions.add(r.agent_session);
     if (primary.get(`${r.agent} ${r.agent_session}:${r.turn}`) === r) g.messages.add(`${r.agent_session}:${r.turn}`);
   }
-  const out = [...groups.values()].map((g) => ({ ...g.row, sessions: g.sessions.size, sessionIds: [...g.sessions], messages: g.messages.size }));
+  const out = [...groups.values()].map((g) => ({
+    ...g.row,
+    sessions: g.sessions.size,
+    sessionIds: [...g.sessions],
+    messages: g.messages.size,
+  }));
   const seen = new Set(out.map((r) => `${r.agent}:${r.account}`));
-  const accounts = db.query<AccountRow, Bind>("SELECT * FROM accounts").all()
+  const accounts = db
+    .query<AccountRow, Bind>("SELECT * FROM accounts")
+    .all()
     .filter((a) => seen.has(`${a.agent}:${a.id}`))
     .map((a): Account => {
       const name = names?.[`${a.agent}:${a.id}`]?.name;
-      return { id: a.id, agent: a.agent, kind: a.kind, ...(a.label && { label: a.label }), ...(a.email && { email: a.email }), ...(name && { name }) };
+      return {
+        id: a.id,
+        agent: a.agent,
+        kind: a.kind,
+        ...(a.label && { label: a.label }),
+        ...(a.email && { email: a.email }),
+        ...(name && { name }),
+      };
     });
   return { rows: out, accounts };
 }
 
 export function usageByBranch(db: Database, p: { from?: number; to?: number }): Result<"usage.byBranch"> {
-  return db.query<Omit<Result<"usage.byBranch">[number], "estimated" | "unpriced"> & { estimated: number; unpriced: number }, Bind>(`SELECT branch, coalesce(sum(cost_usd), 0) AS costUsd, count(DISTINCT agent || ' ' || agent_session || ':' || turn) AS turns,
+  return db
+    .query<
+      Omit<Result<"usage.byBranch">[number], "estimated" | "unpriced"> & { estimated: number; unpriced: number },
+      Bind
+    >(`SELECT branch, coalesce(sum(cost_usd), 0) AS costUsd, count(DISTINCT agent || ' ' || agent_session || ':' || turn) AS turns,
     max(cost_estimated) AS estimated, max(cost_usd IS NULL) AS unpriced
     FROM usage WHERE branch IS NOT NULL AND ts >= ? AND ts < ? GROUP BY branch ORDER BY costUsd DESC, branch`)
-    .all(p.from ?? 0, p.to ?? Number.MAX_SAFE_INTEGER).map((r) => ({ ...r, estimated: !!r.estimated, unpriced: !!r.unpriced }));
+    .all(p.from ?? 0, p.to ?? Number.MAX_SAFE_INTEGER)
+    .map((r) => ({ ...r, estimated: !!r.estimated, unpriced: !!r.unpriced }));
 }
