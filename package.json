@@ -3,7 +3,11 @@
   "type": "module",
   "private": true,
   "scripts": {
-    "test": "bun test --parallel --timeout 15000",
+    "test": "sh scripts/test.sh",
+    "test:ui": "bun test --parallel --timeout 15000 src/app src/i18n --path-ignore-patterns='src/app/shared.test.ts'",
+    "test:tui": "sh scripts/test.sh src/tui",
+    "test:hostd": "sh scripts/test.sh src/hostd",
+    "test:core": "sh scripts/test.sh src/client src/serve src/adapters src/mcp src/tickets src/stats src/test-hostd src/app/shared",
     "typecheck": "tsc --noEmit",
     "build": "bun run app:pack && bun build --compile --minify --define DUCKDOCK_BUILD=\\\"$(sh scripts/build-id.sh)\\\" src/main.ts dist/app.pack --outfile dist/duckdock",
     "app:dev": "bun src/app/dev.ts",
