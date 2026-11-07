@@ -109,12 +109,98 @@ const accounts: Check = (v, at) => {
   }
 };
 const style: Check = (v, at) => void (!STYLES.includes(v as Style) && bad(at, STYLES.join(", ")));
-const checkHostShape = shape({ agents: shape(Object.fromEntries(AGENTS.map((a) => [a, agent]))), env, branchPrefix, shell: str, accounts, plan: bool, style });
 const globs: Check = (v, at) => {
   if (!Array.isArray(v)) bad(at, "a list of globs");
   (v as unknown[]).forEach((x, i) => str(x, `${at}[${i}]`));
 };
 const agentKind: Check = (v, at) => void (!AGENTS.includes(v as AgentKind) && bad(at, AGENTS.join(", ")));
+const factory = shape({
+  auto: (v, at) => {
+    if (!Array.isArray(v)) bad(at, "a list of rules");
+    (v as unknown[]).forEach((x, i) => {
+      shape({ from: (f, a) => void (f !== "agent" && f !== "chat" && f !== "tracker" && bad(a, `"agent", "chat" or "tracker"`)), maxUsd: limitUsd, maxTurns: turns })(x, `${at}[${i}]`);
+      if ((x as Obj).from === undefined) bad(`${at}[${i}].from`, `"agent", "chat" or "tracker"`);
+    });
+  },
+  // move is never a rule's: a move, a close, is always the human's.
+  writes: (v, at) => {
+    if (!Array.isArray(v)) bad(at, "a list of rules");
+    const among = (xs: readonly string[]): Check => (l, a) => void ((!Array.isArray(l) || !l.length || l.some((x) => !xs.includes(x))) && bad(a, `a list of ${xs.map((x) => `"${x}"`).join(", ")}`));
+    (v as unknown[]).forEach((x, i) => {
+      shape({ ops: among(["edit", "comment", "link", "create"]), parts: among(FACTORY_WRITE_PARTS), on: (o, a) => void (o !== "own" && o !== "any" && bad(a, `"own" or "any"`)) })(x, `${at}[${i}]`);
+      for (const f of ["ops", "on"]) if ((x as Obj)[f] === undefined) bad(`${at}[${i}].${f}`, "set");
+    });
+  },
+  weekUsd: (v, at) => void (v !== false && usd(v, at)),
+  wip: count, maxTurns: turns, retries: count, stallTurns: count, heldDays: count, model: str, tracker: bool, check: str,
+  maxUsd: limitUsd, protected: globs,
+  agent: agentKind,
+  inspector: (v, at) => void (v !== false && shape({ agent: agentKind, model: str })(v, at)),
+  watch: shape({ silentMin: minutes, turnMin: minutes, repeats: count, model: (v, at) => void ((typeof v !== "string" || !WATCH_MODEL.test(v)) && bad(at, `"claude:<model>" or "http:<model>@<baseUrl>"${String(v).startsWith("codex:") ? " (not codex: codex exec is an agent with shell and file tools)" : ""}`)),
+    pass: (v, at) => void ((typeof v !== "number" || !(v > 0.5 && v <= 1)) && bad(at, "a number over 0.5, at most 1")), blocks: turns,
+    votes: (v, at) => void ((typeof v !== "number" || !Number.isInteger(v) || v < 1 || v > 15) && bad(at, "a whole number from 1 to 15")),
+    admit: (v, at) => void ((typeof v !== "number" || !(v > 0.5 && v <= 1)) && bad(at, "a number over 0.5, at most 1")),
+    admitN: (v, at) => void ((typeof v !== "number" || !Number.isInteger(v) || v < 1 || v > 50) && bad(at, "a whole number from 1 to 50")) }),
+  decide: shape({ model: (v, at) => void ((typeof v !== "string" || !(WATCH_MODEL.test(v) || SYSTEMONE_MODEL.test(v))) && bad(at, `"claude:<model>", "http:<model>@<baseUrl>" or "systemone:<model>@<baseUrl>"`)),
+    pass: (v, at) => {
+      if (!isObj(v)) bad(at, `a table by question (${DECIDE_QUESTIONS.join(", ")})`);
+      for (const [k, x] of Object.entries(v as Obj)) keep(v as Obj, k, () => {
+        if (!(DECIDE_QUESTIONS as readonly string[]).includes(k)) throw new Error(`unknown setting ${at}.${k}`);
+        if (typeof x !== "number" || !(x > 0.5 && x <= 1)) bad(`${at}.${k}`, "a number over 0.5, at most 1");
+      });
+    },
+    admit: (v, at) => void ((typeof v !== "number" || !(v > 0.5 && v <= 1)) && bad(at, "a number over 0.5, at most 1")),
+    admitN: (v, at) => void ((typeof v !== "number" || !Number.isInteger(v) || v < 1 || v > 50) && bad(at, "a whole number from 1 to 50")),
+    votes: (v, at) => void ((typeof v !== "number" || !Number.isInteger(v) || v < 1 || v > 15) && bad(at, "a whole number from 1 to 15")) }),
+  // By document kind (code is the human's: its merge; a kind done by commits never reads its own); a role's name as
+  // [roles] names one.
+  accept: (v, at) => {
+    if (!isObj(v)) bad(at, "a table");
+    for (const [k, x] of Object.entries(v as Obj)) keep(v as Obj, k, () => {
+      if (k !== "default" && (!FACTORY_KIND.test(k) || k === "code")) throw new Error(`unknown setting ${at}.${k}`); // code's is its merge
+      if (typeof x !== "string" || !/^(human|role(\+report)?:[a-z][a-z0-9-]{0,39})$/.test(x)) bad(`${at}.${k}`, `"human", "role:<name>" or "role+report:<name>"`);
+    });
+  },
+  // A built-in kind's done is fixed (code: commits, the rest a document); an owner's kind says its own.
+  kinds: (v, at) => {
+    if (!isObj(v)) bad(at, "a table of kinds");
+    for (const [k, x] of Object.entries(v as Obj)) keep(v as Obj, k, () => {
+      if (!FACTORY_KIND.test(k)) throw new Error(`${at}.${k}: a kind is named in lower case letters, digits and -, 2 to 31 of them`);
+      shape({ done: (d, a) => void (d !== "commits" && d !== "document" && bad(a, `"commits" or "document"`)), agent: agentKind, model: str,
+        instruction: (s, a) => void ((typeof s !== "string" || !s.trim() || s.length > MAX_KIND_INSTRUCTION) && bad(a, `a string of 1 to ${MAX_KIND_INSTRUCTION} characters`)),
+        criteria: (c, a) => void ((!Array.isArray(c) || c.length > MAX_KIND_CRITERIA || c.some((y) => typeof y !== "string" || !y.trim() || y.length > MAX_KIND_CRITERION))
+          && bad(a, `a list of up to ${MAX_KIND_CRITERIA} criteria, each 1 to ${MAX_KIND_CRITERION} characters`)) })(x, `${at}.${k}`);
+      const done = (x as Obj).done, fixed = (FACTORY_KINDS as readonly string[]).includes(k) ? (k === "code" ? "commits" : "document") : null;
+      if (fixed && done !== undefined && done !== fixed) bad(`${at}.${k}.done`, `"${fixed}" (a built-in kind's)`);
+      if (!fixed && done === undefined) bad(`${at}.${k}.done`, "set");
+    });
+  },
+  route: shape({ auto: bool, minN: turns }),
+  merge: shape({ signoff: (v, at) => void (v !== "protected" && v !== "always" && bad(at, `"protected" or "always"`)), admin: bool }),
+  release: shape({ test: str, recipe: str, signoff: bool }),
+  intake: (v, at) => {
+    shape({ status: (x, a) => void ((typeof x !== "string" || !x.trim() || x.length > 100) && bad(a, "a tracker status's name")) })(v, at);
+    if ((v as Obj).status === undefined) bad(`${at}.status`, "set");
+  },
+  product: (v, at) => {
+    shape({ role: (r, a) => void ((typeof r !== "string" || !/^[a-z][a-z0-9-]{0,39}$/.test(r)) && bad(a, "a role's name")), gate: bool, disputes: bool, questions: bool,
+      revise: shape({ maxItems: turns, maxUsd: limitUsd }), goal: (g, a) => void ((typeof g !== "string" || g.length > MAX_ROLE_BRIEF) && bad(a, `a string of at most ${MAX_ROLE_BRIEF} characters`)) })(v, at);
+    if ((v as Obj).role === undefined) bad(`${at}.role`, "set");
+  },
+});
+// A role's chat is read-only by claude's plan mode and denied tools (protocol.ts roles); codex's would only be told.
+const roles: Check = (v, at) => {
+  if (!isObj(v)) bad(at, "a table of roles");
+  for (const [k, x] of Object.entries(v as Obj)) {
+    keep(v as Obj, k, () => {
+      if (!/^[a-z][a-z0-9-]{0,39}$/.test(k) || k === "human") throw new Error(`${at}.${k}: a role is named in lower case letters, digits and -, not "human"`);
+      shape({ agent: (a, w) => void (a !== "claude" && bad(w, `"claude" (a codex role could write: its plan mode is not enforced)`)), model: str,
+        brief: (b, w) => void ((typeof b !== "string" || !b.trim() || b.length > MAX_ROLE_BRIEF) && bad(w, `a string of 1 to ${MAX_ROLE_BRIEF} characters`)) })(x, `${at}.${k}`);
+      for (const f of ["agent", "brief"]) if ((x as Obj)[f] === undefined) bad(`${at}.${k}.${f}`, "set");
+    });
+  }
+};
+const checkHostShape = shape({ agents: shape(Object.fromEntries(AGENTS.map((a) => [a, agent]))), env, branchPrefix, shell: str, accounts, plan: bool, style, factory, roles });
 const checkProjectShape = shape({
   scripts: shape({
     setup: str,
@@ -138,92 +224,8 @@ const checkProjectShape = shape({
   autoArchiveOnMerge: bool,
   plan: bool,
   style,
-  factory: shape({
-    auto: (v, at) => {
-      if (!Array.isArray(v)) bad(at, "a list of rules");
-      (v as unknown[]).forEach((x, i) => {
-        shape({ from: (f, a) => void (f !== "agent" && f !== "chat" && f !== "tracker" && bad(a, `"agent", "chat" or "tracker"`)), maxUsd: limitUsd, maxTurns: turns })(x, `${at}[${i}]`);
-        if ((x as Obj).from === undefined) bad(`${at}[${i}].from`, `"agent", "chat" or "tracker"`);
-      });
-    },
-    // move is never a rule's: a move, a close, is always the human's.
-    writes: (v, at) => {
-      if (!Array.isArray(v)) bad(at, "a list of rules");
-      const among = (xs: readonly string[]): Check => (l, a) => void ((!Array.isArray(l) || !l.length || l.some((x) => !xs.includes(x))) && bad(a, `a list of ${xs.map((x) => `"${x}"`).join(", ")}`));
-      (v as unknown[]).forEach((x, i) => {
-        shape({ ops: among(["edit", "comment", "link", "create"]), parts: among(FACTORY_WRITE_PARTS), on: (o, a) => void (o !== "own" && o !== "any" && bad(a, `"own" or "any"`)) })(x, `${at}[${i}]`);
-        for (const f of ["ops", "on"]) if ((x as Obj)[f] === undefined) bad(`${at}[${i}].${f}`, "set");
-      });
-    },
-    weekUsd: (v, at) => void (v !== false && usd(v, at)),
-    wip: count, maxTurns: turns, retries: count, stallTurns: count, heldDays: count, model: str, tracker: bool, check: str,
-    maxUsd: limitUsd, protected: globs,
-    agent: agentKind,
-    inspector: (v, at) => void (v !== false && shape({ agent: agentKind, model: str })(v, at)),
-    watch: shape({ silentMin: minutes, turnMin: minutes, repeats: count, model: (v, at) => void ((typeof v !== "string" || !WATCH_MODEL.test(v)) && bad(at, `"claude:<model>" or "http:<model>@<baseUrl>"${String(v).startsWith("codex:") ? " (not codex: codex exec is an agent with shell and file tools)" : ""}`)),
-      pass: (v, at) => void ((typeof v !== "number" || !(v > 0.5 && v <= 1)) && bad(at, "a number over 0.5, at most 1")), blocks: turns,
-      votes: (v, at) => void ((typeof v !== "number" || !Number.isInteger(v) || v < 1 || v > 15) && bad(at, "a whole number from 1 to 15")),
-      admit: (v, at) => void ((typeof v !== "number" || !(v > 0.5 && v <= 1)) && bad(at, "a number over 0.5, at most 1")),
-      admitN: (v, at) => void ((typeof v !== "number" || !Number.isInteger(v) || v < 1 || v > 50) && bad(at, "a whole number from 1 to 50")) }),
-    decide: shape({ model: (v, at) => void ((typeof v !== "string" || !(WATCH_MODEL.test(v) || SYSTEMONE_MODEL.test(v))) && bad(at, `"claude:<model>", "http:<model>@<baseUrl>" or "systemone:<model>@<baseUrl>"`)),
-      pass: (v, at) => {
-        if (!isObj(v)) bad(at, `a table by question (${DECIDE_QUESTIONS.join(", ")})`);
-        for (const [k, x] of Object.entries(v as Obj)) keep(v as Obj, k, () => {
-          if (!(DECIDE_QUESTIONS as readonly string[]).includes(k)) throw new Error(`unknown setting ${at}.${k}`);
-          if (typeof x !== "number" || !(x > 0.5 && x <= 1)) bad(`${at}.${k}`, "a number over 0.5, at most 1");
-        });
-      },
-      admit: (v, at) => void ((typeof v !== "number" || !(v > 0.5 && v <= 1)) && bad(at, "a number over 0.5, at most 1")),
-      admitN: (v, at) => void ((typeof v !== "number" || !Number.isInteger(v) || v < 1 || v > 50) && bad(at, "a whole number from 1 to 50")),
-      votes: (v, at) => void ((typeof v !== "number" || !Number.isInteger(v) || v < 1 || v > 15) && bad(at, "a whole number from 1 to 15")) }),
-    // By document kind (code is the human's: its merge; a kind done by commits never reads its own); a role's name as
-    // [roles] names one.
-    accept: (v, at) => {
-      if (!isObj(v)) bad(at, "a table");
-      for (const [k, x] of Object.entries(v as Obj)) keep(v as Obj, k, () => {
-        if (k !== "default" && (!FACTORY_KIND.test(k) || k === "code")) throw new Error(`unknown setting ${at}.${k}`); // code's is its merge
-        if (typeof x !== "string" || !/^(human|role(\+report)?:[a-z][a-z0-9-]{0,39})$/.test(x)) bad(`${at}.${k}`, `"human", "role:<name>" or "role+report:<name>"`);
-      });
-    },
-    // A built-in kind's done is fixed (code: commits, the rest a document); an owner's kind says its own.
-    kinds: (v, at) => {
-      if (!isObj(v)) bad(at, "a table of kinds");
-      for (const [k, x] of Object.entries(v as Obj)) keep(v as Obj, k, () => {
-        if (!FACTORY_KIND.test(k)) throw new Error(`${at}.${k}: a kind is named in lower case letters, digits and -, 2 to 31 of them`);
-        shape({ done: (d, a) => void (d !== "commits" && d !== "document" && bad(a, `"commits" or "document"`)), agent: agentKind, model: str,
-          instruction: (s, a) => void ((typeof s !== "string" || !s.trim() || s.length > MAX_KIND_INSTRUCTION) && bad(a, `a string of 1 to ${MAX_KIND_INSTRUCTION} characters`)),
-          criteria: (c, a) => void ((!Array.isArray(c) || c.length > MAX_KIND_CRITERIA || c.some((y) => typeof y !== "string" || !y.trim() || y.length > MAX_KIND_CRITERION))
-            && bad(a, `a list of up to ${MAX_KIND_CRITERIA} criteria, each 1 to ${MAX_KIND_CRITERION} characters`)) })(x, `${at}.${k}`);
-        const done = (x as Obj).done, fixed = (FACTORY_KINDS as readonly string[]).includes(k) ? (k === "code" ? "commits" : "document") : null;
-        if (fixed && done !== undefined && done !== fixed) bad(`${at}.${k}.done`, `"${fixed}" (a built-in kind's)`);
-        if (!fixed && done === undefined) bad(`${at}.${k}.done`, "set");
-      });
-    },
-    route: shape({ auto: bool, minN: turns }),
-    merge: shape({ signoff: (v, at) => void (v !== "protected" && v !== "always" && bad(at, `"protected" or "always"`)), admin: bool }),
-    release: shape({ test: str, recipe: str, signoff: bool }),
-    intake: (v, at) => {
-      shape({ status: (x, a) => void ((typeof x !== "string" || !x.trim() || x.length > 100) && bad(a, "a tracker status's name")) })(v, at);
-      if ((v as Obj).status === undefined) bad(`${at}.status`, "set");
-    },
-    product: (v, at) => {
-      shape({ role: (r, a) => void ((typeof r !== "string" || !/^[a-z][a-z0-9-]{0,39}$/.test(r)) && bad(a, "a role's name")), gate: bool, disputes: bool, questions: bool,
-        revise: shape({ maxItems: turns, maxUsd: limitUsd }), goal: (g, a) => void ((typeof g !== "string" || g.length > MAX_ROLE_BRIEF) && bad(a, `a string of at most ${MAX_ROLE_BRIEF} characters`)) })(v, at);
-      if ((v as Obj).role === undefined) bad(`${at}.role`, "set");
-    },
-  }),
-  // A role's chat is read-only by claude's plan mode and denied tools (protocol.ts roles); codex's would only be told.
-  roles: (v, at) => {
-    if (!isObj(v)) bad(at, "a table of roles");
-    for (const [k, x] of Object.entries(v as Obj)) {
-      keep(v as Obj, k, () => {
-        if (!/^[a-z][a-z0-9-]{0,39}$/.test(k) || k === "human") throw new Error(`${at}.${k}: a role is named in lower case letters, digits and -, not "human"`);
-        shape({ agent: (a, w) => void (a !== "claude" && bad(w, `"claude" (a codex role could write: its plan mode is not enforced)`)), model: str,
-          brief: (b, w) => void ((typeof b !== "string" || !b.trim() || b.length > MAX_ROLE_BRIEF) && bad(w, `a string of 1 to ${MAX_ROLE_BRIEF} characters`)) })(x, `${at}.${k}`);
-        for (const f of ["agent", "brief"]) if ((x as Obj)[f] === undefined) bad(`${at}.${k}.${f}`, "set");
-      });
-    }
-  },
+  factory,
+  roles,
   views: (v, at) => {
     if (!isObj(v)) bad(at, "a table of views");
     for (const [k, x] of Object.entries(v as Obj)) keep(v as Obj, k, () => {
@@ -401,8 +403,12 @@ export const STYLE_TEXT: Record<Style, string> = {
   none: "",
 };
 
-export const effective = (host: HostSettings, project?: ProjectSettings | null, local?: ProjectSettings): EffectiveSettings =>
-  merge(merge({ branchPrefix: "duckdock/", ...host }, project ?? {}), local ?? {});
+// The host's factory only fills in a project's own: without one the project has no line.
+export const effective = (host: HostSettings, project?: ProjectSettings | null, local?: ProjectSettings): EffectiveSettings => {
+  const { factory, ...h } = host;
+  const e = merge(merge({ branchPrefix: "duckdock/", ...h }, project ?? {}), local ?? {});
+  return e.factory && factory ? { ...e, factory: merge(factory, e.factory) } : e;
+};
 
 // $DUCKDOCK_HOME/secrets.json, 0600: {NAME: {value, updatedAt}}. Values only ever leave through resolve().
 export function secretStore(home: string) {

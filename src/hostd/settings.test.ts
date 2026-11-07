@@ -11,7 +11,7 @@ import { git } from "./git.ts";
 import { idleLimits } from "./sessions.ts";
 import { cleanup, client, repo, start, temp, until, waitStatus } from "./hostd-harness.ts";
 import { redact } from "./redact.ts";
-import { STYLE_TEXT, copyIgnored, createSettings, readProjectFile, secretStore } from "./settings.ts";
+import { STYLE_TEXT, checkHost, copyIgnored, createSettings, effective, readProjectFile, secretStore } from "./settings.ts";
 
 const WRITING = STYLE_TEXT.askrubberduck;
 
@@ -878,4 +878,16 @@ test("an agent found through the env's PATH, not hostd's: codex by name, claude 
     process.env.PATH = old;
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test("host [factory] fills in a project's own and never turns the line on; host [roles] sit under the project's", () => {
+  const host = checkHost({ factory: { maxUsd: 3, wip: 1 }, roles: { pm: { agent: "claude", brief: "host pm" }, qa: { agent: "claude", brief: "host qa" } } });
+  expect(effective(host).factory).toBeUndefined();
+  expect(effective(host, {}).factory).toBeUndefined();
+  expect(effective(host, { factory: { wip: 2 } }).factory).toEqual({ maxUsd: 3, wip: 2 });
+  expect(effective(host, null, { factory: { maxTurns: 9 } }).factory).toEqual({ maxUsd: 3, wip: 1, maxTurns: 9 });
+  const r = effective(host, { roles: { pm: { agent: "claude", brief: "project pm" }, ux: { agent: "claude", brief: "ux" } } }).roles!;
+  expect(Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v.brief]))).toEqual({ pm: "project pm", qa: "host qa", ux: "ux" });
+  expect(() => checkHost({ factory: { wipp: 1 } })).toThrow("factory.wipp");
+  expect(() => checkHost({ roles: { pm: { agent: "codex", brief: "x" } } })).toThrow('"claude"');
 });
