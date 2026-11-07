@@ -6,7 +6,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'n
 import { join } from 'node:path'
 
 import { git } from './git.ts'
-import { cleanup, fakeGh, line, temp, until } from './hostd-harness.ts'
+import { cleanup, commit, fakeGh, line, temp, until } from './hostd-harness.ts'
 
 afterEach(cleanup)
 
@@ -18,7 +18,7 @@ async function landed(release: object, byHand = false, before?: (src: string) =>
   const l = await line('commit', { release })
   await l.c.call('project.setTrust', { project: l.p.id, mode: 'trusted' }) // the line comments on tickets of a trusted project
   const push = async (msg: string) => {
-    await git(l.src, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', msg])
+    await commit(l.src, msg, '--allow-empty')
     await git(l.src, ['push', '-q', 'origin', 'HEAD:refs/heads/main'])
     return (await git(l.src, ['rev-parse', 'HEAD'])).trim()
   }

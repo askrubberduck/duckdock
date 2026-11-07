@@ -26,6 +26,7 @@ import {
   said,
   answered,
   until,
+  commit,
 } from './hostd-harness.ts'
 import { startServer } from './server.ts'
 import { titling } from './sessions.ts'
@@ -589,7 +590,7 @@ test('migration: old one-workspace-per-session DB gets projects; idempotent', as
   await git(src, ['worktree', 'add', '-q', '-b', 'duckdock/aaaa', wt])
   writeFileSync(join(src, 'y.txt'), 'y\n')
   await git(src, ['add', 'y.txt'])
-  await git(src, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'y'])
+  await commit(src, 'y')
   const shaY = (await git(src, ['rev-parse', 'HEAD'])).trim()
   const ws = old.query('INSERT INTO workspaces VALUES (?, ?, ?, ?, ?, ?)')
   ws.run('aaaa', src, wt, 'worktree', 'duckdock/aaaa', sha)

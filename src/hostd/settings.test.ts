@@ -28,7 +28,7 @@ import type {
   Workspace,
 } from '../protocol.ts'
 import { git } from './git.ts'
-import { cleanup, client, repo, start, temp, until, waitStatus } from './hostd-harness.ts'
+import { cleanup, client, commit, readBlob, repo, start, temp, until, waitStatus } from './hostd-harness.ts'
 import { redact } from './redact.ts'
 import { idleLimits } from './sessions.ts'
 import {
@@ -418,7 +418,7 @@ test('branch prefix: host, then project file, then local; files copied into the 
   writeFileSync(join(outside, 'secret.txt'), 'outside\n')
   const src = await repo({ '.gitignore': '.env*\nlinked.env\nnotes/\n', '.env.example': 'tracked\n' })
   await git(src, ['add', '-f', '.env.example'])
-  await git(src, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'example'])
+  await commit(src, 'example')
   writeFileSync(join(src, '.env'), 'A=1\n')
   writeFileSync(join(src, '.env.example'), 'changed\n') // tracked: never copied
   symlinkSync(join(outside, 'secret.txt'), join(src, 'linked.env'))
@@ -976,16 +976,7 @@ test("every stored secret is redacted, not only the chat's own; an export redact
   expect(said?.type === 'assistant_text' && said.text).toContain('"value":"${secret:OTHER}"')
   expect(JSON.stringify(events)).not.toContain('other-key-1234567')
   const r = await h.call('workspace.export', { id: ws.id })
-  let data = ''
-  for (let eof = false; !eof;) {
-    const x = await h.call<{ data: string; eof: boolean }>('blob.read', {
-      token: r.chats.token,
-      offset: Buffer.from(data, 'base64').length,
-    })
-    data = Buffer.concat([Buffer.from(data, 'base64'), Buffer.from(x.data, 'base64')]).toString('base64')
-    eof = x.eof
-  }
-  const chats = Buffer.from(data, 'base64').toString('utf8')
+  const chats = (await readBlob(h, r.chats.token)).toString('utf8')
   expect(chats).not.toContain('other-key-1234567')
   expect(chats).toContain('remember ${secret:OTHER}')
 })

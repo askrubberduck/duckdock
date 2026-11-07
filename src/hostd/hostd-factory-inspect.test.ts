@@ -10,7 +10,18 @@ import { acceptanceOf } from '../tickets.ts'
 import { openDb } from './db.ts'
 import { criteriaOf } from './factory.ts'
 import { git } from './git.ts'
-import { agent, cleanup, client, commit, fakeGh, line, start, until, type Inspector } from './hostd-harness.ts'
+import {
+  agent,
+  cleanup,
+  client,
+  commit,
+  fakeGh,
+  line,
+  start,
+  until,
+  waitStatus,
+  type Inspector,
+} from './hostd-harness.ts'
 type Client = Awaited<ReturnType<typeof client>>
 
 afterEach(cleanup)
@@ -239,12 +250,7 @@ test('a kept pass does not outlive its inspector chat: removed, the item waits f
   await c.call('factory.halt', { project: p.id, on: true })
   await answer(c, i)
   end(i)
-  await until(
-    async () =>
-      (await c.call<Session[]>('session.list')).find((s) => s.id === it.inspector)?.status === 'idle' ? true : null,
-    10_000,
-    'its turn over',
-  )
+  await waitStatus(c, it.inspector!, 'idle', 10_000) // its turn over
   await c.call('session.remove', { session: it.inspector })
   expect((await reach('ENG-10', 'waiting-human')).reason).toBe('its inspector chat was removed')
 })

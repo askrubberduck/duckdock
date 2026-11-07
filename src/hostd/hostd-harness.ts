@@ -116,8 +116,8 @@ export async function client(path: string) {
 }
 type Client = Awaited<ReturnType<typeof client>>
 
-export async function waitStatus(c: Client, id: string, status: string) {
-  for (let i = 0; i < 300; i++) {
+export async function waitStatus(c: Client, id: string, status: string, ms = 3000) {
+  for (let i = 0; i < ms / 10; i++) {
     const s = (await c.call<Session[]>('session.list')).find((x) => x.id === id)
     if (s?.status === status) return s
     await Bun.sleep(10)
@@ -186,8 +186,8 @@ export const answered = (...content: object[]) => ({
 })
 
 // Moves: a bare origin with main pushed, and src, a clone of it, as the source project. .env is ignored.
-export const commit = (d: string, m: string) =>
-  git(d, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', m])
+export const commit = (d: string, m: string, ...extra: string[]) =>
+  git(d, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', ...extra, '-m', m])
 
 export async function moveRig() {
   const src = await repo()

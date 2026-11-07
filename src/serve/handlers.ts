@@ -1,0 +1,109 @@
+// What serve (main.ts) and serve --remote (remote.ts) answer alike. Each side runs its own checks (remote.ts's
+// REMOTE_OPS, scopeOnly; main.ts's labs) before calling in here.
+import { createClient } from '../client/conn.ts'
+import { findBrowsers } from '../client/hostlogin.ts'
+import { readHosts } from '../client/hosts.ts'
+import { validOps } from '../client/journal.ts'
+import { createMockClient, mockTickets } from '../client/mock.ts'
+import {
+  BROWSER_IDS,
+  BROWSER_PROFILES,
+  type Links,
+  OPEN_LINKS,
+  readHostBrowser,
+  readLabs,
+  readLoadout,
+  readOpenLinks,
+  readTrackers,
+  TRACKERS,
+  watchLoadout,
+  writeTrackers,
+} from '../client/prefs.ts'
+import { busy, type Snapshot, type State } from '../client/state.ts'
+import type { Client } from '../client/types.ts'
+import { VERSION } from '../protocol.ts'
+import { createTickets, type TicketAct, ticketAct, type Tickets, trackersView } from '../tickets.ts'
+import type { FromServe, ToServe } from './wire.ts'
+
+// The client and tickets (mock under DUCKDOCK_MOCK); trackers.json edited by anyone (another client, by hand): the
+// hosts follow, the tickets are fetched again.
+export function backend(log?: (s: string) => void) {
+  const client = process.env.DUCKDOCK_MOCK
+    ? createMockClient()
+    : createClient(['local', ...readHosts()], { read: () => readTrackers() }, log)
+  const tickets = process.env.DUCKDOCK_MOCK ? mockTickets() : createTickets(() => readTrackers())
+  watchLoadout(() => (tickets.clear(), client.trackersChanged?.()), TRACKERS)
+  return { client, tickets }
+}
+
+export const known = (client: Client, host: string) => {
+  if (!client.hosts().some((h) => h.name === host)) throw new Error(`unknown host ${host}`)
+}
+
+// The browsers installed here, for Settings › General to pick from: looked for again on each one.
+export function loadoutMsg() {
+  const { browser: hostBrowser, profile: browserProfile } = readHostBrowser()
+  return {
+    type: 'loadout',
+    loadout: readLoadout(),
+    openLinks: readOpenLinks(),
+    hostBrowser,
+    browserProfile,
+    labs: readLabs(),
+    browsers: findBrowsers().map(({ id, name }) => ({ id, name })),
+    version: VERSION,
+  } satisfies FromServe
+}
+
+export function checkLinks(m: Links) {
+  if (m.openLinks !== undefined && !OPEN_LINKS.includes(m.openLinks)) throw new Error('invalid openLinks')
+  if (m.browserProfile !== undefined && !BROWSER_PROFILES.includes(m.browserProfile))
+    throw new Error('invalid browserProfile')
+  if (m.hostBrowser !== undefined && !BROWSER_IDS.includes(m.hostBrowser)) throw new Error('invalid hostBrowser')
+}
+
+// trackers.set's tail, once the patch is applied.
+export function saveTrackers(c: ReturnType<typeof readTrackers>, client: Client, tickets: Tickets) {
+  writeTrackers(c)
+  tickets.clear()
+  client.trackersChanged?.()
+  return trackersView(c)
+}
+
+export function ticketOp(
+  tickets: Tickets,
+  m: Extract<ToServe, { op: 'tickets.list' | 'ticket.view' | TicketAct['op'] }>,
+): Promise<unknown> {
+  if (m.op === 'tickets.list') return tickets.list(m.origin, m.q, m.refresh)
+  if (m.op === 'ticket.view') {
+    if (typeof m.key !== 'string') throw new Error('key must be a string')
+    return tickets.view(m.key, m.origin, m.refresh)
+  }
+  return ticketAct(tickets, m)
+}
+
+// stateTo: the socket's delta of the snapshot.
+export async function applyState(
+  store: State,
+  m: Extract<ToServe, { op: 'state.apply' }>,
+  stateTo: (s: Snapshot) => void,
+) {
+  if (!validOps(m.by, m.ops) || !Number.isSafeInteger(m.from) || m.from < 1) throw new Error('invalid state ops')
+  const revs: Record<string, number> = {}
+  let hi: number
+  try {
+    hi = store.apply({ client: m.by, from: m.from, ops: m.ops }, revs)
+  } catch (e) {
+    if (busy(e)) return { busy: true }
+    throw e
+  }
+  // The commit's changes before its reply, BUSY tried again for 2 s; past that the watch sends them.
+  for (const end = Date.now() + 2000; ; await Bun.sleep(20)) {
+    try {
+      stateTo(store.snapshot())
+      return { hi, revs }
+    } catch (e) {
+      if (!busy(e) || Date.now() > end) return { hi, revs }
+    }
+  }
+}

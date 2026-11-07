@@ -3,6 +3,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import { client } from '../hostd/hostd-harness.ts'
 import { tuiHarness } from './tui-harness.ts'
 
 // The real TUI on a real hostd (both from source) whose claude is fixtures/fake-claude.ts under the Agent SDK,
@@ -12,33 +13,7 @@ const h = tuiHarness(),
   { tmux, launch } = h
 const { until } = h
 
-// hostd's socket protocol: one JSON request per line, answered by id.
-async function rpc(path: string) {
-  let id = 0,
-    buf = ''
-  const pending = new Map<number, (m: any) => void>()
-  const s = await Bun.connect({
-    unix: path,
-    socket: {
-      data(_, c) {
-        const ls = (buf + c.toString()).split('\n')
-        buf = ls.pop()!
-        for (const l of ls) {
-          const m = JSON.parse(l)
-          if ('id' in m) pending.get(m.id)?.(m)
-        }
-      },
-    },
-  })
-  const call = (method: string, params: unknown = {}) =>
-    new Promise<any>((res, rej) => {
-      pending.set(++id, (m) => (m.error ? rej(new Error(m.error.message)) : res(m.result)))
-      s.write(JSON.stringify({ id, method, params }) + '\n')
-    })
-  return { call, close: () => s.end() }
-}
-
-let host: Awaited<ReturnType<typeof rpc>> | undefined
+let host: Awaited<ReturnType<typeof client>> | undefined
 afterAll(async () => {
   await host?.call('host.shutdown', { force: true }).catch(() => {})
   host?.close()
@@ -68,7 +43,7 @@ beforeAll(async () => {
   const env = `HOME=${home} DUCKDOCK_HOME=${dd} PATH=${bin}:${process.env.PATH} FAKE_CLAUDE_TURN=claude-tasks.jsonl DUCKDOCK_LANG=en`
   launch(`env ${env} ${process.execPath} ${join(import.meta.dir, '../main.ts')}`)
   for (let i = 0; i < 100 && !existsSync(join(dd, 'hostd.sock')); i++) await Bun.sleep(100)
-  host = await rpc(join(dd, 'hostd.sock'))
+  host = await client(join(dd, 'hostd.sock'))
   const p = await host.call('project.add', { path: repo })
   await host.call('project.setTrust', { project: p.id, mode: 'trusted' })
   w = await host.call('workspace.create', { project: p.id, mode: 'folder' })

@@ -24,6 +24,7 @@ import {
   twoHosts,
   caller,
   PNG,
+  sha256,
 } from './hostd-harness.ts'
 import { shellLimits } from './sessions.ts'
 
@@ -301,7 +302,7 @@ test('images: checked before anything is stored; kept 0600 under the session; se
     '',
   )
   await waitStatus(c, s.id, 'idle')
-  const id = new Bun.CryptoHasher('sha256').update(Buffer.from(PNG, 'base64')).digest('hex')
+  const id = sha256(Buffer.from(PNG, 'base64'))
   const user = (await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 }))[0]!
   const ref = { id, mime: 'image/png', bytes: Buffer.from(PNG, 'base64').length }
   expect(user).toMatchObject({ type: 'user', text: '', images: [ref, ref] })
