@@ -46,7 +46,7 @@ import { feed } from "../client/views.ts";
 import { isRemote } from "./tauri.ts";
 import { Icon } from "./ui/icons.tsx";
 import { Empty, IconButton } from "./ui/ui.tsx";
-import { Chip } from "./ui/menu.tsx";
+import { Chip, Menu, type Anchor, type MenuItems } from "./ui/menu.tsx";
 import type { Client } from "./modals.tsx";
 import { usePhone } from "./phone.tsx";
 
@@ -75,11 +75,14 @@ const ItemVerdict = ({ v, by, open }: { v: NonNullable<FactoryItem["verdict"]>; 
   <Verdict criteria={v.criteria} notes={v.notes} by={by && `${by.agent} ${by.model ?? t("common.default")}`} open={open} />;
 // An item's views (ViewSettings), a button each by name: open (built first unless ready), spinning while it builds,
 // red with its log's tail when it failed (a click builds it again).
+const openView = (client: Client, host: string, i: FactoryItem, name: string) =>
+  client.call(host, "view.open", { project: i.project, key: i.key, name }).then(({ port }) => links.view({ host, port, name, target: i.key, at: { project: i.project, key: i.key } }));
+const viewTip = (v: NonNullable<FactoryItem["views"]>[number] | undefined, name: string) =>
+  v?.state === "failed" ? t("view.failedTip", { log: v.log ?? "" }) : t(v?.state === "ready" ? "view.openTip" : "view.buildTip", { name });
 const ViewButtons = ({ host, i, names, act, client }: { host: string; i: FactoryItem; names: string[]; act: (p: Promise<unknown>) => unknown; client: Client }) => <>{names.map((name) => {
   const v = i.views?.find((x) => x.name === name);
   return <button key={name} className={`sm fac-view${v?.state === "failed" ? " failed" : ""}`} data-view={name} disabled={v?.state === "building"}
-    title={v?.state === "failed" ? t("view.failedTip", { log: v.log ?? "" }) : t(v?.state === "ready" ? "view.openTip" : "view.buildTip", { name })}
-    onClick={() => act(client.call(host, "view.open", { project: i.project, key: i.key, name }).then(({ port }) => links.view({ host, port, name, target: i.key, at: { project: i.project, key: i.key } })))}>
+    title={viewTip(v, name)} onClick={() => act(openView(client, host, i, name))}>
     {v?.state === "building" && <span className="spin" />}{name}{v && v.state !== "building" && <span className={`fac-vtag ${v.state === "ready" ? "ok" : "err"}`}>{t(`view.${v.state}`)}</span>}
   </button>;
 })}</>;
@@ -111,6 +114,7 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, openTic
   const phone = usePhone(); // the sidebar's view rows are not there: chips under the bar (Needs you is a tab of its own)
   // Line: a held row whose escaped defect is being told (factory.escape), its k, and the reason typed (required)
   const [escaping, setEscaping] = useState({ k: "", why: "" });
+  const [ctx, setCtx] = useState<{ at: Anchor; items: MenuItems } | null>(null); // Line: a row's acts, by right-click or ⋯
   const up = state.hosts.filter((h) => h.connected).map((h) => h.name);
   const [typesafe, setTypesafe] = useState<Record<string, string | undefined>>({}); // each host's TypeSafe model (HostSettings.typesafe), for the pickers; read with each poll
   // Each host's list as it comes (a slow host holds back no other); the next poll once all answered.
@@ -250,25 +254,36 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, openTic
   const row = (p: P, i: FactoryItem) => {
     const k = `${p.host}/${p.id}/${i.key}`, s = standing(i, p.items, p.config), link = url(i.reason), open = answering === k && inbox.find((x) => x.k === k);
     const opens = gateK.has(k) ? () => (setGsel(k), go("gate")) : openTicket && (() => openTicket(i.key));
+    const call = (m: "factory.gate" | "factory.stop" | "factory.accept" | "factory.resolve" | "factory.settle", rest: object = {}) => () => act(client.call(p.host, m, { project: p.id, key: i.key, ...rest } as never));
+    const chat = chatOf(p.host, i);
+    // The row's acts, all in its menu (right-click or ⋯); the first one with attr is its button too, primary unless quiet.
+    const acts: { label: string; act: () => unknown; attr?: Record<string, string | boolean>; quiet?: boolean; title?: string; danger?: boolean; disabled?: boolean }[] = [
+      ...(needK.has(k) ? [{ label: t("factory.lane.answer"), act: () => setAnswering(open ? "" : k), attr: { "aria-expanded": !!open } }] : []),
+      ...(gateK.has(k) && !i.writes ? [{ label: t("factory.enqueue"), act: call("factory.gate", { verdict: "go" }), attr: { "data-go": i.key } }] : []), // a write batch: its rows are the Gate's
+      ...(acceptable(i, p.config) ? [{ label: t("factory.accept.sha", { sha: short(i.sha!) }), title: i.sha!, act: call("factory.accept", { verdict: "accept" }), attr: {} }] : []),
+      ...(RUNNING.has(i.state) ? [{ label: t("factory.stop"), act: call("factory.stop"), attr: {}, quiet: true }] : []),
+      ...(gateK.has(k) && !i.writes ? [{ label: t("factory.kill"), act: call("factory.gate", { verdict: "kill" }), danger: true }] : []),
+      ...(i.state === "pr" ? [{ label: t("factory.drop"), act: call("factory.resolve", { to: "dropped" }), danger: true }] : []),
+      ...(i.unsettled ? [{ label: t("factory.settle"), title: t("factory.settleWhy"), act: call("factory.settle") }] : []),
+      ...p.views.map((name) => { const v = i.views?.find((x) => x.name === name); return { label: name, title: viewTip(v, name), disabled: v?.state === "building", act: () => act(openView(client, p.host, i, name)) }; }),
+      ...(escapable(i) ? [{ label: t("factory.escape"), act: () => setEscaping(escaping.k === k ? { k: "", why: "" } : { k, why: "" }) }] : []),
+    ];
+    const inline = acts[0]?.attr ? acts[0] : undefined;
+    const goes = [...(opens ? [{ label: t("work.menu.openTicket"), act: opens }] : []), ...(chat ? [{ label: t("work.openChat"), act: () => openChat(p.host, chat) }] : [])];
+    const items = (): MenuItems => [...acts.map(({ label, title, danger, disabled, act }) => ({ label, title, danger, disabled, act })), ...(acts.length && goes.length ? [null] : []), ...goes];
+    const more = acts.length + goes.length > (inline ? 1 : 0);
     return <Fragment key={i.key}>
-      <tr className={s.tone} data-key={i.key} data-state={i.state} data-lane={laneOf(i)}>
+      <tr className={s.tone} data-key={i.key} data-state={i.state} data-lane={laneOf(i)}
+        onMouseDown={(e) => e.button === 2 && e.preventDefault()}
+        onContextMenu={(e) => (e.preventDefault(), setCtx({ at: { x: e.clientX, y: e.clientY }, items: items() }))}>
         <td className="mono">{i.key}{i.run > 1 ? <span className="dim">#{i.run}</span> : null}</td>
         <td>{i.kind !== "code" && <><Kind i={i} /> </>}{opens ? <button className="fac-open" onClick={opens}>{titleOf(i)}</button> : titleOf(i)}{i.parent && <span className="dim"> · {t("factory.lane.sub", { key: i.parent })}</span>}</td>
         <td><Pips ps={pipsOf(i)} /></td>
         <td title={s.text}><StatePip state={i.state} /> <span className={`fac-why ${s.tone}`}>{s.text}</span>{link && <button className="link small" title={link} onClick={() => links.open(link)}> <Icon name="arrowUpRight" size={12} /></button>}</td>
         <td>{i.turns || i.costUsd ? <Spent turns={i.turns} cost={i.costUsd} /> : <span className="spent">—</span>}</td>
-        <td>
-          {needK.has(k) && <button className="sm primary" aria-expanded={!!open} onClick={() => setAnswering(open ? "" : k)}>{t("factory.lane.answer")}</button>}
-          {gateK.has(k) && !i.writes && <>{/* a write batch: its rows are the Gate's */}
-            <button className="sm primary" data-go={i.key} onClick={() => act(client.call(p.host, "factory.gate", { project: p.id, key: i.key, verdict: "go" }))}>{t("factory.enqueue")}</button>
-            <button className="sm" data-kill={i.key} onClick={() => act(client.call(p.host, "factory.gate", { project: p.id, key: i.key, verdict: "kill" }))}>{t("factory.kill")}</button>
-          </>}
-          {RUNNING.has(i.state) && <button className="sm" onClick={() => act(client.call(p.host, "factory.stop", { project: p.id, key: i.key }))}>{t("factory.stop")}</button>}
-          {acceptable(i, p.config) && <button className="sm primary" title={i.sha!} onClick={() => act(client.call(p.host, "factory.accept", { project: p.id, key: i.key, verdict: "accept" }))}>{t("factory.accept.sha", { sha: short(i.sha!) })}</button>}
-          {i.state === "pr" && <button className="sm" onClick={() => act(client.call(p.host, "factory.resolve", { project: p.id, key: i.key, to: "dropped" }))}>{t("factory.drop")}</button>}
-          {i.unsettled && <button className="sm" title={t("factory.settleWhy")} onClick={() => act(client.call(p.host, "factory.settle", { project: p.id, key: i.key }))}>{t("factory.settle")}</button>}
-          <ViewButtons host={p.host} i={i} names={p.views} act={act} client={client} />
-          {escapable(i) && <button className="sm" aria-expanded={escaping.k === k} onClick={() => setEscaping(escaping.k === k ? { k: "", why: "" } : { k, why: "" })}>{t("factory.escape")}</button>}
+        <td className="fac-rowacts">
+          {inline && <button className={inline.quiet ? "sm" : "sm primary"} title={inline.title} {...inline.attr} onClick={inline.act}>{inline.label}</button>}
+          {more && <IconButton icon="more" className="dots reveal" label={t("menu.more")} onClick={(e) => setCtx({ at: e.currentTarget.getBoundingClientRect(), items: items() })} />}
         </td>
       </tr>
       {open && <tr data-answer={i.key}><td className="fac-ans" colSpan={6} {...open.attr}>{open.body()}</td></tr>}
@@ -326,7 +341,7 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, openTic
               {!isRemote && <IconButton icon="settings" label={t("factory.settings")} onClick={() => setUp(p.host, p.id)} />}
             </div>
             {rows.length > 0 && <table className="fac-q">
-              <colgroup><col style={{ width: 96 }} /><col /><col style={{ width: 110 }} /><col /><col style={{ width: 120 }} /><col style={{ width: 96 }} /></colgroup>
+              <colgroup><col style={{ width: 96 }} /><col /><col style={{ width: 110 }} /><col /><col style={{ width: 120 }} /><col style={{ width: 196 }} /></colgroup>
               <thead><tr><th>{t("factory.lane.ticket")}</th><th>{t("factory.lane.task")}</th><th title={t("factory.lane.stages")}>{t("factory.lane.stage")}</th><th>{t("factory.lane.where")}</th><th>$</th><th /></tr></thead>
               <tbody>{rows.map((i) => row(p, i))}</tbody>
             </table>}
@@ -356,6 +371,7 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, openTic
         ))}
       </>}
     </div>
+    {ctx && <Menu anchor={ctx.at} items={ctx.items} close={() => setCtx(null)} />}
   </>;
 
   const needsView = () => (

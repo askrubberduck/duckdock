@@ -225,9 +225,9 @@ test("an escaped defect: a held row's own action (a kept one's window is over), 
   const client = { tickets: mockTickets(), call: (h: string, k: string, p: any) => (k === "factory.escape" && sent.push(p), (mock.call as any)(h, k, p)) } as never;
   width(390), asRemote(true);
   const m = await mount(client);
-  const action = (k: string) => all(m.card(k)).some((e) => e.type === "button" && e.props.children === t("factory.escape"));
-  expect([m.stateOf("ENG-158"), action("ENG-158"), m.stateOf("ENG-157"), action("ENG-157")]).toEqual(["merged", true, "kept", false]);
-  await m.press(t("factory.escape"), m.card("ENG-158"));
+  const action = async (k: string) => (await m.menu(k)).includes(t("factory.escape"));
+  expect([m.stateOf("ENG-158"), await action("ENG-158"), m.stateOf("ENG-157"), await action("ENG-157")]).toEqual(["merged", true, "kept", false]);
+  await m.menu("ENG-158", t("factory.escape"));
   const send = () => m.find((e) => e.type === "button" && e.props.children === t("factory.escapeSend"))!;
   expect(send().props.disabled).toBe(true);
   await act(async () => m.find((e) => e.type === "input" && e.props["aria-label"] === t("factory.escapeWhy"))!.props.onChange({ target: { value: "the redirect loops again" } }));

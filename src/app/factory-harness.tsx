@@ -5,6 +5,7 @@ import { testRender } from "@opentui/react/test-utils";
 import { act, isValidElement, useState, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Factory, type Enqueue, type FactoryCounts, type FactoryView } from "./factory.tsx";
+import { Menu } from "./ui/menu.tsx";
 
 // Every element in the tree: it walks every prop of each, not only children (a card's foot, head and aside too).
 export function all(n: ReactNode, out: ReactElement<any>[] = []): ReactElement<any>[] {
@@ -38,6 +39,15 @@ export async function mount(client: never, o: { fv?: FactoryView; pre?: Enqueue;
     view: async (f: FactoryView) => (await act(async () => go(f)), await settle()),
     pick: async (row: string) => (await act(async () => find((e) => e.props["data-row"] === row)!.props.onClick()), await settle()),
     card: (k: string) => find((e) => e.props["data-key"] === k),
+    // A Line row's menu (right-click): its items' labels, or the one named picked.
+    menu: async (k: string, pick?: string) => {
+      await act(async () => find((e) => e.props["data-key"] === k)!.props.onContextMenu({ preventDefault() {}, clientX: 0, clientY: 0 }));
+      await settle();
+      const menu = find((e) => e.type === Menu)!, items: { label: string; act?: () => void }[] = menu.props.items.filter(Boolean);
+      await act(async () => menu.props.close()); // as a pick closes it: a portal renders in no server markup
+      if (pick) (await act(async () => items.find((x) => x.label === pick)!.act!()), await settle());
+      return items.map((x) => x.label);
+    },
     stateOf: (k: string) => find((e) => e.props["data-key"] === k)?.props["data-state"],
     log: () => html(find((e) => e.props.className === "fac-log")!),
   };
