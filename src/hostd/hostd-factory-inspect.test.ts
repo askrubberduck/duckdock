@@ -254,7 +254,7 @@ afterEach(() => unhold());
 // then runs the one it shadows.
 function holdPush(cmd = "git", sub = "push") {
   const bin = mkdtempSync(join(tmpdir(), "duckdock-hold-")), mark = join(bin, "pushing"), go = join(bin, "go"), path = process.env.PATH;
-  writeFileSync(join(bin, cmd), `#!/bin/sh\ncase "$*" in "${sub}"*) touch "${mark}"; while [ ! -f "${go}" ]; do sleep 0.05; done;; esac\nexec "${Bun.which(cmd, { PATH: path })}" "$@"\n`);
+  writeFileSync(join(bin, cmd), `#!/bin/sh\ncase "$*" in "${sub}"*) touch "${mark}"; n=0; while [ ! -f "${go}" ] && [ -d "${bin}" ] && [ $n -lt 400 ]; do sleep 0.05; n=$((n+1)); done;; esac\nexec "${Bun.which(cmd, { PATH: path })}" "$@"\n`);
   chmodSync(join(bin, cmd), 0o755);
   process.env.PATH = `${bin}:${path}`;
   unhold = () => void ((process.env.PATH = path), rmSync(bin, { recursive: true, force: true }), (unhold = () => {}));

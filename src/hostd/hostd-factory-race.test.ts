@@ -13,7 +13,7 @@ fakeGh();
 let bin = "";
 beforeAll(() => {
   bin = mkdtempSync(join(tmpdir(), "duckdock-git-"));
-  writeFileSync(join(bin, "git"), `#!/bin/sh\ncase "$*" in *upstream:track*) [ -e "${bin}/block" ] && touch "${bin}/hit"; while [ -e "${bin}/block" ]; do sleep 0.05; done;; esac\nexec ${Bun.which("git")} "$@"\n`);
+  writeFileSync(join(bin, "git"), `#!/bin/sh\ncase "$*" in *upstream:track*) [ -e "${bin}/block" ] && touch "${bin}/hit"; n=0; while [ -e "${bin}/block" ] && [ $n -lt 400 ]; do sleep 0.05; n=$((n+1)); done;; esac\nexec ${Bun.which("git")} "$@"\n`);
   chmodSync(join(bin, "git"), 0o755);
   process.env.PATH = `${bin}:${process.env.PATH}`;
 });

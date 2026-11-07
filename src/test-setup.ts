@@ -38,7 +38,12 @@ accountProbe.claudeStatus = async () => null;
 // its own homes.
 const { afterAll } = await import("bun:test");
 const { leakedHostds } = await import("./test-hostd.ts");
+// No runFile group outlives its test process (proc.ts running). A SIGKILLed worker skips both: the fake scripts' own
+// waits are bounded for that.
+const { killRunning } = await import("./hostd/proc.ts");
+process.on("exit", killRunning);
 afterAll(async () => {
+  killRunning();
   let left = await leakedHostds();
   for (let i = 0; i < 10 && left.length; i++) await Bun.sleep(100), (left = await leakedHostds()); // a stopping one gets a moment
   if (left.length) throw new Error(`tests left a hostd running, answering in: ${left.join(", ")}`);

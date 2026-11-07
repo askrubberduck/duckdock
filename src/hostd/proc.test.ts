@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { exitOf, loginPath, procLimits, procStats, runFile, settle } from "./proc.ts";
+import { exitOf, killRunning, loginPath, procLimits, procStats, runFile, running, settle } from "./proc.ts";
 
 const saved = { ...procLimits };
 const temps: string[] = [];
@@ -53,6 +53,21 @@ test("runFile: output, stdin and exit code; the cap kills the whole process grou
   };
   for (let i = 0; i < 100 && alive(); i++) await Bun.sleep(20);
   expect(alive()).toBe(false);
+});
+
+test("killRunning: every runFile group in flight dies", async () => {
+  const before = new Set(running);
+  const r = runFile(["sh", "-c", "sleep 30"], {});
+  let pid: number | undefined;
+  for (let i = 0; i < 100 && pid === undefined; i++) {
+    pid = [...running].find((p) => !before.has(p));
+    if (pid === undefined) await Bun.sleep(10);
+  }
+  expect(pid).toBeDefined();
+  killRunning();
+  expect((await r).code).toBeNull();
+  expect(running.has(pid!)).toBe(false);
+  expect(() => process.kill(-pid!, 0)).toThrow(expect.objectContaining({ code: "ESRCH" }));
 });
 
 test("exitOf: the exit code, or null once a poll finds the child (a zombie too, or its whole group) gone without its event", async () => {

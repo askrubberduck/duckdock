@@ -514,7 +514,7 @@ test.skipIf(!headful)("real browser, headful: the launch flags raise no infobar"
 const tunnel = sh("ssh-tunnel", `printf '%s\\n' "$@" > "${dir}/tunnel.args"\necho $$ > "${dir}/tunnel.pid"
 while [ $# -gt 0 ]; do [ "$1" = -D ] && p=\${2#*:}; h=$1; shift; done
 echo "$h $p" >> "${dir}/tunnels"
-exec "${process.execPath}" -e "Bun.listen({ hostname: '127.0.0.1', port: $p, socket: { data() {} } }); setInterval(() => {}, 1e9)"`);
+exec "${process.execPath}" -e "Bun.listen({ hostname: '127.0.0.1', port: $p, socket: { data() {} } }); setTimeout(() => process.exit(), 60e3)"`);
 // Browser stand-in that takes a second to die on SIGTERM.
 const slow = chromish("slow-browser", "sleep 1;");
 const OPEN = (u: string) => `\x1b]1337;DuckdockOpen=${u}\x07`;
