@@ -4,7 +4,7 @@
 // factory.list of the chat's project is read while the chat shows a ticket (lane.ts usePolled), and its run's review rounds once it has a PR; an answer goes
 // to the same hostd call the Factory screen makes, so it clears there too.
 import { type ReactNode, useState } from "react";
-import { briefOf, type Card, chatLane, hasPr, type LaneData, type Need, opens, type Pin, type Task, usePolled } from "../client/ticket-lane.ts";
+import { briefOf, type Card, chatLane, hasPr, type LaneData, type Need, opens, onFactory, type Pin, type Task, usePolled } from "../client/ticket-lane.ts";
 import { type Pip, reviewLine, STAGES } from "../client/lane.ts";
 import { CRITERION_LOOK, fmtTime, fullTime } from "../client/look.ts";
 import { notify } from "../client/store.ts";
@@ -25,7 +25,7 @@ export type Lane = LaneData & { act: Act; subtasks: Ticket[] }; // subtasks: the
 export function useLane(client: Client, host: string, s: Session | undefined, opts: { origin?: string; tracker: boolean; title?: string }): Lane | null {
   const key = s && keyOf(s.workspace.branch);
   const dep = `${host}/${s?.id}/${key}`;
-  const [fl, bump] = usePolled(s && key ? () => client.call(host, "factory.list", { project: s.workspace.projectId }) : undefined, dep);
+  const [fl, bump] = usePolled(s && key ? () => client.call(host, "factory.list", { project: s.workspace.projectId }) : undefined, dep, (load) => onFactory(client, load, host, s!.workspace.projectId));
   const [view] = useLoad(() => (key && opts.tracker ? client.tickets.view(key, opts.origin) : Promise.resolve(null)), [key, opts.tracker]);
   const ticket = view ? { title: view.ticket.title, body: view.body, read: view.fetchedAt } : null;
   const d0 = s && chatLane(s, fl, ticket, opts.title), i = d0?.item;

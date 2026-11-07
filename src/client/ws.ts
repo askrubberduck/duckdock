@@ -76,7 +76,7 @@ export function createWsClient(url: string, remote?: { token: string; revoked: (
       refused = 0; // serve took this socket
       hosts = m.hosts;
       emit({ type: "hosts" });
-    } else if (m.type === "event" || m.type === "script" || m.type === "scriptExit" || m.type === "output" || m.type === "pending" || m.type === "usage" || m.type === "notice" || m.type === "loadout" || m.type === "openAsk" || m.type === "state") emit(m);
+    } else if (m.type === "event" || m.type === "script" || m.type === "scriptExit" || m.type === "output" || m.type === "pending" || m.type === "usage" || m.type === "notice" || m.type === "factory" || m.type === "loadout" || m.type === "openAsk" || m.type === "state") emit(m);
     else if (m.type === "log") log(m.text);
     else if (m.type === "check") checks.get(m.check)?.(m);
     else if (m.type === "pty.data") ptys.get(m.pty)?.onData(fromBase64(m.data));

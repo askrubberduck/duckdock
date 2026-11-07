@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import type { AskOption, FactoryItem, FactoryLog, FactoryReview, FactoryVerdict, Session } from "../protocol.ts";
 import { type Pip, pipsOf } from "./lane.ts";
+import type { Client } from "./types.ts";
 import { acceptanceOf, keyOf } from "../tickets-shared.ts";
 
 const runLog = (i: FactoryItem, log: FactoryLog[]) => log.filter((l) => l.project === i.project && l.key === i.key && l.run === i.run).sort((a, b) => a.ts - b.ts);
@@ -126,19 +127,26 @@ export function chatLane(s: Pick<Session, "id" | "workspace">, fl: { items: Fact
   return { pin: pinOf(item?.key ?? key, name, item, log, live), task: taskOf(key, ticket, item, log, mine || !ticket), cards: item && mine ? cardsOf(item, log, reviews) : [], item, log, mine };
 }
 
-// What get gives, every LANE_POLL_MS while get is set (factory.list of the chat's project; its run's reviews, hostd
-// caching them a minute), and again on bump (after an answer). dep: whose; another's never shows.
+// A factory.list is read again on hostd's factory notification, and every FACTORY_FALLBACK_MS besides (one missed over
+// a reconnect). onFactory: fn on that notification from host about project (any when unset); returns the unsubscribe.
+export const FACTORY_FALLBACK_MS = 30_000;
+export const onFactory = (c: Pick<Client, "on">, fn: () => void, host?: string, project?: string) =>
+  c.on((u) => void (u.type === "factory" && (!host || u.host === host) && (!project || u.project === project) && fn()));
+
+// What get gives, every LANE_POLL_MS while get is set (its run's reviews, hostd caching them a minute), and again on
+// bump (after an answer). on: what else reads it again (onFactory), polled then every FACTORY_FALLBACK_MS only.
+// dep: whose; another's never shows.
 export const LANE_POLL_MS = 3000;
-export function usePolled<T>(get: (() => Promise<T>) | undefined, dep: string): [T | null, () => void] {
+export function usePolled<T>(get: (() => Promise<T>) | undefined, dep: string, on?: (load: () => void) => () => void): [T | null, () => void] {
   const [got, setGot] = useState<{ dep: string; v: T } | null>(null);
   const [n, setN] = useState(0);
   useEffect(() => {
     if (!get) return;
     let live = true;
-    const load = () => get().then((v) => live && setGot({ dep, v }), () => {});
-    void load();
-    const iv = setInterval(load, LANE_POLL_MS);
-    return () => ((live = false), clearInterval(iv));
+    const load = () => void get().then((v) => live && setGot({ dep, v }), () => {});
+    load();
+    const iv = setInterval(load, on ? FACTORY_FALLBACK_MS : LANE_POLL_MS), off = on?.(load);
+    return () => ((live = false), clearInterval(iv), off?.());
   }, [dep, n, !get]);
   return [got?.dep === dep ? got.v : null, () => setN((x) => x + 1)];
 }

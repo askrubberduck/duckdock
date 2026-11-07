@@ -388,6 +388,7 @@ export function createMockClient(): Client {
       ...["asked architect: Should the export keep the v1 CSV columns?", "to human: role gave no answer"].map((reason, n) => ({ project: "p1", key: "ENG-166", run: 1, ts: at + (n + 1) * 15 * 60_000, from: "working" as const, to: "working" as const, reason })));
   }
   const emit = (u: ClientUpdate) => listeners.forEach((fn) => fn(u));
+  const facMarks = new Map<string, string>(); // by host: factory.list as last said
   {
     // h1st's history: 140 turns of 5 events (700), an hour apart, ending three days ago.
     const h1st = hosts[1]!.sessions.find((x) => x.id === "h1st")!, t0 = h1st.createdAt;
@@ -1611,7 +1612,14 @@ export function createMockClient(): Client {
     async call(host, method, params) {
       await Bun.sleep(30);
       if (!hosts.find((h) => h.name === host)?.connected) throw new Error(`${host} is disconnected`);
-      return (handlers[method] as (h: string, p: typeof params) => Result<typeof method>)(host, params);
+      const r = (handlers[method] as (h: string, p: typeof params) => Result<typeof method>)(host, params);
+      // As hostd: factory {project} once a factory.* call changed the line (a read changes nothing: no read loop).
+      const project = (params as { project?: string }).project;
+      if (method.startsWith("factory.") && project) {
+        const m = JSON.stringify(handlers["factory.list"](host, {}));
+        if (facMarks.get(host) !== m) facMarks.set(host, m), emit({ type: "factory", host, project });
+      }
+      return r;
     },
     async interactive(host, argv) {
       if (argv[1] === "has-session") return 1; // tmux gone: native reclaims

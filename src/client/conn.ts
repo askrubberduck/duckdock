@@ -178,7 +178,7 @@ export function createClient(names: string[], trackers?: { read: () => Trackers;
           // in its place: the list's order is creation order (the sidebar's)
           state.workspaces = state.workspaces.some((x) => x.id === w.id) ? state.workspaces.map((x) => (x.id === w.id ? w : x)) : [...state.workspaces, w];
           emit({ type: "hosts" });
-        } else if (m.method === "script" || m.method === "scriptExit" || m.method === "output" || m.method === "pending" || m.method === "usage" || m.method === "notice") {
+        } else if (m.method === "script" || m.method === "scriptExit" || m.method === "output" || m.method === "pending" || m.method === "usage" || m.method === "notice" || m.method === "factory") {
           emit({ type: m.method, host: name, ...m.params } as ClientUpdate); // TS does not correlate method and params here
         } else if (m.method === "tracker.ask") {
           void answer(m.params);

@@ -569,6 +569,21 @@ export async function startServer(
   }, limits.prPollMs);
   prPoll.unref();
 
+  // factory {project} when a project's part of factory.list changed: whatever wrote it (a call, the line's own tick, a
+  // settings file), the list says so. Compared only while a client is connected.
+  const factoryMarks = new Map<string, number | bigint>();
+  const factorySeen = () => {
+    if (!conns.size || !line) return;
+    const l = line.list({}), mine = <T extends { project: string }>(xs: T[], id: string) => xs.filter((x) => x.project === id);
+    for (const { id } of db.projects()) {
+      const m = Bun.hash(JSON.stringify([mine(l.items, id), mine(l.log, id), mine(l.decisions, id), mine(l.lessons, id), l.configured[id], l.admission[id], l.signoff?.[id], l.halted.includes(id), l.paused.includes(id)]));
+      if (factoryMarks.get(id) !== m) broadcast("factory", { project: id });
+      factoryMarks.set(id, m);
+    }
+  };
+  const factoryPoll = setInterval(factorySeen, 2000);
+  factoryPoll.unref();
+
   // tool.updates: one check at a time; an ask while one runs (the app's, as an update's refresh is under way) gets it.
   type Updates = Result<"tool.updates">;
   let updCache: Updates | undefined, updRun: Promise<Updates> | undefined;
@@ -775,11 +790,12 @@ export async function startServer(
     }
     try {
       const r = h(parse(PARAMS[req.method as Method], req.params ?? {}, ""), s);
+      const seen = req.method.startsWith("factory.") && req.method !== "factory.list" ? factorySeen : () => {};
       // Results are not redacted wholesale: what holds agent output was redacted where it was stored, and file
       // contents and diffs (workspace.read…) are the user's own files on their own host, open to the shell anyway.
       // Sync results go out immediately so no notification can overtake the response.
-      if (r instanceof Promise) r.then((result) => send(s, { id: req.id, result }), fail);
-      else send(s, { id: req.id, result: r });
+      if (r instanceof Promise) r.then((result) => (send(s, { id: req.id, result }), seen()), fail);
+      else send(s, { id: req.id, result: r }), seen();
     } catch (e) {
       fail(e);
     }
@@ -820,6 +836,7 @@ export async function startServer(
     stop: () =>
       (stopped ??= (async () => {
         clearInterval(prPoll);
+        clearInterval(factoryPoll);
         line!.stop();
         review!.stop();
         views.stop();

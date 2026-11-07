@@ -1321,6 +1321,8 @@ export interface Notifications {
   scriptExit: { workspace: string; name: string; code: number | null; startedAt?: number; endedAt?: number }; // hostd's clock
   usage: { agent: AgentKind; usage: AgentUsage }; // the cached agent.usage after a live update
   notice: { workspace: string; text: string }; // what hostd did not do on its own, and why (autoArchiveOnMerge)
+  // The project's part of factory.list changed (hostd compares after every factory.* call and every 2 s): read it again.
+  factory: { project: string };
   // To one connection that called tracker.offer: run op with the client's trackers, answer with tracker.answer.
   // trusted: the chat's project file is trusted (writes are refused otherwise).
   "tracker.ask": { id: string; op: TrackerOp; args: TrackerArgs; trusted: boolean };

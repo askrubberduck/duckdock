@@ -11,6 +11,7 @@ import { diffBases, prOf, stackOf } from "../client/prs.ts";
 import type { ChangedFile } from "../client/changes.ts";
 import { decomposeDraft, keyOf as ticketKey, type Ticket } from "../tickets-shared.ts";
 import type { HostState } from "../client/types.ts";
+import { FACTORY_FALLBACK_MS, onFactory } from "../client/ticket-lane.ts";
 import { createWsClient } from "../client/ws.ts";
 import { installable, installCmd, installDone, updateCmd, type Installable } from "../client/install.ts";
 import { loginArgv, loginAuth, loginName, LOGINS, nativeCmd, type LoginKind } from "../client/native.ts";
@@ -711,17 +712,18 @@ function App({ client }: { client: Client }) {
     .then(() => notifyAct(t("view.toastReady", { name, key: wsLabel(w) }), "ok", t("view.open"), () => wsViewOpen(host, w, name)), (e) => viewFailed(host, name, wsLabel(w), errText(e, name)));
   const viewsOf = (h: HostState, projectId: string) => (viewsOn ? h.projects.find((p) => p.id === projectId)?.views ?? [] : []);
   // Every list read (the Factory, the Work board) says where builds stand; while one is under way as last seen, its
-  // project's line is read again every 10 s till it ends, nothing more.
+  // project's line is read again as it changes till it ends, nothing more.
   useEffect(() => {
     if (!viewsOn) return;
     onViewEnd((host, item, v) => v.state === "failed" ? viewFailed(host, v.name, item.key, v.log ?? "")
       : notifyAct(t("view.toastReady", { name: v.name, key: item.key }), "ok", t("view.open"),
         () => void call(host, "view.open", { project: item.project, key: item.key, name: v.name }).then(({ port }) => links.view({ host, port, name: v.name, target: item.key, at: { project: item.project, key: item.key } }), (e) => viewFailed(host, v.name, item.key, errText(e, v.name)))));
-    const timer = setInterval(() => buildingIn().forEach(({ host, project }) => void call(host, "factory.list", { project }).then((r) => feed(host, r.items, project), () => {})), 10_000);
-    return () => (onViewEnd(null), clearInterval(timer));
+    const read = (only?: { host: string; project: string }) => buildingIn().forEach(({ host, project }) => (!only || (only.host === host && only.project === project)) && void call(host, "factory.list", { project }).then((r) => feed(host, r.items, project), () => {}));
+    const timer = setInterval(read, FACTORY_FALLBACK_MS), off = client.on((u) => void (u.type === "factory" && read(u)));
+    return () => void (onViewEnd(null), clearInterval(timer), off());
   }, [viewsOn]);
   useEffect(() => void (!facLab && setOverlay((o) => (o?.k === "factory" ? null : o))), [facLab]);
-  // The Factory closed: its counts for the sidebar row and the phone's tab, every host's line read every 10 s.
+  // The Factory closed: its counts for the sidebar row and the phone's tab, every host's line read as it changes.
   const facClosed = facLab && overlay?.k !== "factory";
   useEffect(() => {
     if (!facClosed) return;
@@ -729,8 +731,8 @@ function App({ client }: { client: Client }) {
     const load = () => void Promise.all(connected.map((h) => call(h, "factory.list", {}).then((r) => (feed(h, r.items), factoryCounts(r)), () => ({ needs: 0, gate: 0 }))))
       .then((ns) => live && setFacN((f) => ({ ...f, needs: ns.reduce((s, n) => s + n.needs, 0), gate: ns.reduce((s, n) => s + n.gate, 0) })));
     load();
-    const timer = setInterval(load, 10_000);
-    return () => void ((live = false), clearInterval(timer));
+    const timer = setInterval(load, FACTORY_FALLBACK_MS), off = onFactory(client, load);
+    return () => void ((live = false), clearInterval(timer), off());
   }, [facClosed, connected.join()]);
   // A push tapped (serve --remote's sw.js): Needs you, by /?needs on a page it opened, else its message to this one.
   useEffect(() => {
