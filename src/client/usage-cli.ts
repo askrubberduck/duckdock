@@ -1,8 +1,6 @@
 // `duckdock usage`: the report of every host as a table (or JSON). Apart from usage.ts, which the app bundles:
 // its host connections are no browser code.
-import { fetchReport, table } from "./usage.ts";
-
-type By = "project" | "account" | "model";
+import { fetchReport, table, type By } from "./usage.ts";
 
 const day = (s: string, flag: string, plus = 0) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) (console.error(`${flag}: want YYYY-MM-DD`), process.exit(2));
@@ -15,10 +13,10 @@ export async function main(argv: string[]) {
     const k = argv[i]!;
     if (k === "--json") a.json = "1";
     else if (k.startsWith("--") && argv[i + 1] !== undefined) a[k.slice(2)] = argv[++i]!;
-    else (console.error(`usage: duckdock usage [--from D] [--to D] [--by day|week] [--group project|account|model] [--project N] [--account A] [--host H] [--json]`), process.exit(2));
+    else (console.error(`usage: duckdock usage [--from D] [--to D] [--by day|week] [--group project|account|model|provider] [--project N] [--account A] [--host H] [--json]`), process.exit(2));
   }
   const by = a.by ?? "day", group = a.group ?? "project";
-  if ((by !== "day" && by !== "week") || !["project", "account", "model"].includes(group)) (console.error("bad --by or --group"), process.exit(2));
+  if ((by !== "day" && by !== "week") || !["project", "account", "model", "provider"].includes(group)) (console.error("bad --by or --group"), process.exit(2));
   const start = new Date(); start.setHours(0, 0, 0, 0);
   const from = a.from ? day(a.from, "--from") : new Date(start).setDate(start.getDate() - 30);
   const to = a.to ? day(a.to, "--to", 1) : new Date(start).setDate(start.getDate() + 1); // the last day included, as in the app

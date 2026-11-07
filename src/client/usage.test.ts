@@ -27,7 +27,8 @@ test("a disconnected host is offline, apart from an outdated one; table labels a
   const c = fake({ local: { rows: [row()], accounts: [{ ...acc, label: "max", name: "Work" }], missing: 0, scanning: false } });
   const m = await fetchReport({ call: c.call, hosts: () => [...c.hosts(), { name: "gone", connected: false } as ReturnType<Client["hosts"]>[number]] }, { from: 0, to: 1, by: "day", tz: "UTC" });
   expect([m.offline, m.outdated]).toEqual([["gone"], []]);
-  expect(table(m, { by: "account" })).toContain("Work");
+  expect(table(m, { by: "account" })).toContain("claude · Work");
+  expect(table(m, { by: "provider" }).split("\n")[1]).toContain("claude");
 });
 
 test("two logins on the same plan stay two rows, shown by email; a name from any host shows", async () => {
