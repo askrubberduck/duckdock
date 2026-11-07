@@ -179,11 +179,12 @@ const forget = (k: Key) => { for (const r of received.keys()) if (r.startsWith(`
 
 // A chat's mark, most urgent first (TUI and app). unread: a reply after the seen seq, so the user's own messages,
 // status and tool events never count; derived from the events, so older hostds need nothing new. bg: background
-// tasks run (a dev server, an agent) with nothing more urgent, so a chat whose turn ended does not look idle.
-export const MARKS = ["input", "working", "error", "unread", "bg"] as const;
+// tasks run (a dev server, an agent) after the turn ended: still in process, so it outranks unread (whose row goes
+// bold and counts it regardless).
+export const MARKS = ["input", "working", "error", "bg", "unread"] as const;
 export type Mark = (typeof MARKS)[number];
 export const markOf = (status: SessionStatus, unread: boolean, bg = false): Mark | undefined =>
-  status === "needs-approval" ? "input" : status === "working" ? "working" : status === "error" ? "error" : unread ? "unread" : bg ? "bg" : undefined;
+  status === "needs-approval" ? "input" : status === "working" ? "working" : status === "error" ? "error" : bg ? "bg" : unread ? "unread" : undefined;
 // A workspace, project or host: its chats' most urgent mark, how many chats have an unread reply (a working or asking
 // one too: its row goes bold), and how many ask the user (the app's Dock badge; an unread reply does not).
 export function marksOf(host: string, ss: Session[]) {
@@ -243,7 +244,7 @@ export function find(q: string, hosts = state.hosts): Hit[] {
   }));
   // Waiting for input, then unread, ahead of the rest (of a rank, a query's); with a query, a chat's own mark only, so
   // a waiting chat comes before its workspace of the same name.
-  const prio = (x: (typeof hits)[number]) => (q && !("session" in x) ? 0 : x.mark === "input" ? 2 : x.mark === "unread" || x.unread ? 1 : 0);
+  const prio = (x: (typeof hits)[number]) => (q && !("session" in x) ? 0 : x.mark === "input" ? 2 : x.mark === "unread" || x.unread || ("session" in x && isUnread(x.key)) ? 1 : 0);
   return hits.filter((x) => x.r).sort((a, b) => b.r - a.r || prio(b) - prio(a) || b.at - a.at).map(({ r: _, ...x }) => x);
 }
 // "project › workspace › chat"

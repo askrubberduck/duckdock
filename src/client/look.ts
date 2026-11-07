@@ -9,7 +9,7 @@ import type { HostState } from "./types.ts";
 export type GhRole = "gh-success" | "gh-danger" | "gh-done" | "gh-neutral" | "gh-attention";
 export type Role = "accent" | "ok" | "warn" | "err" | "dim" | GhRole;
 
-// A chat's mark (store.ts MARKS): its text glyph (the TUI's; working spins in both) and role.
+// A chat's mark (store.ts MARKS): its text glyph (the TUI's; working and bg spin in both) and role.
 export const MARK_LOOK: Record<Mark, { glyph: string; role: Role }> = {
   input: { glyph: "!", role: "accent" },
   working: { glyph: "◐", role: "dim" },
