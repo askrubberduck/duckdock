@@ -1,5 +1,6 @@
 // Stand-in for agy: `models` prints a listing; stream-json mode prints antigravity-turn.jsonl's init (with
-// --conversation's id when given), then replays the rest for each stdin line, except one whose content is "hang".
+// --conversation's id when given), then replays the rest for each stdin line, except one whose content is "hang";
+// "bad result" gets a result whose denied action is not agy's shape.
 // FAKE_AGY_LOG: a file each start's argv is appended to, as a JSON line.
 import { appendFileSync } from "node:fs";
 import { join } from "node:path";
@@ -15,6 +16,11 @@ const [init, ...turn] = (await Bun.file(join(import.meta.dir, "antigravity-turn.
 const at = args.indexOf("--conversation");
 console.log(at < 0 ? init : init!.replace('"c-1"', JSON.stringify(args[at + 1])));
 for await (const line of console) {
-  if (!line.trim() || JSON.parse(line).message.content === "hang") continue;
+  const content = line.trim() && JSON.parse(line).message.content;
+  if (!content || content === "hang") continue;
+  if (content === "bad result") {
+    console.log(JSON.stringify({ event: "result", result: { status: "SUCCESS", denied_actions: [{ action: { id: "x" } }] } }));
+    continue;
+  }
   for (const l of turn) console.log(l);
 }

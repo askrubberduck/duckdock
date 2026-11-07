@@ -251,6 +251,18 @@ test("adapters send tool output and thinking whole: hostd cuts them after redact
   expect((mapCodexNotification("item/completed", { item: { type: "commandExecution", id: "c", command: "x", status: "completed", aggregatedOutput: "z".repeat(5000), exitCode: 0 } })[1] as any).output.length).toBe(5000);
 });
 
+test("an agent event not of its shape throws naming the field; one duckdock does not read maps to nothing", () => {
+  expect(() => mapCodexNotification("turn/completed", { turn: {} })).toThrow("turn/completed.params.turn.status must be a string");
+  expect(mapCodexNotification("item/completed", { item: { type: "webSearch", id: "w" } })).toEqual([]);
+  expect(() => approvalOf("execCommandApproval", { callId: "c", command: "ls" })).toThrow("execCommandApproval.params.command must be a list");
+  expect(() => mapOpencodeEvent({ type: "session.tool.input.started", data: { sessionID: "s", id: "t" } }, newState("s"))).toThrow("opencode event.data.name must be a string");
+  expect(mapOpencodeEvent({ type: "session.idle", data: { sessionID: "s" } }, newState("s"))).toEqual([]);
+  // another session's, none's, or no event at all: never parsed
+  for (const ev of [{ type: "session.tool.input.started", data: { sessionID: "t", id: "x" } }, { type: "session.tool.input.started" }, { type: "session.renamed", data: "ping" }, "ping", null])
+    expect(mapOpencodeEvent(ev, newState("s"))).toEqual([]);
+  expect(() => mapAgyEvent({ event: "step_update", step_update: { step_type: "tool" } }, newAgyState())).toThrow("agy event.step_update.step_index must be a number");
+});
+
 test("codex notifications -> events", async () => {
   const started = new Set<string>();
   const events = (await lines("codex-turn.jsonl")).filter((m) => m.id === undefined).flatMap((m) => mapCodexNotification(m.method, m.params, started));
@@ -1131,6 +1143,21 @@ async function fakeCodex(o: Partial<AdapterStart>, env: Record<string, string> =
   }
 }
 
+test("codex: a request not of its shape is answered with an error, and is one in the chat", async () => {
+  const dir = await temp("dd-codex-");
+  const { a, log, done } = await fakeCodex({ permission: "ask" }, { FAKE_CODEX_TURN: "codex-bad-request.jsonl", FAKE_CODEX_LOG: join(dir, "log") });
+  try {
+    a.send("one");
+    await done;
+    const reply = await until(async () => (await Bun.file(join(dir, "log")).text()).trim().split("\n").map((l) => JSON.parse(l)).find((r) => r.id === "b1"));
+    expect(reply).toEqual({ id: "b1", error: { code: -32602, message: "duckdock: item/commandExecution/requestApproval.params.itemId must be a string" } });
+    await until(() => log.find((e) => e.type === "error"));
+    expect(log.filter((e) => e.type === "error")).toEqual([{ type: "error", message: "codex: item/commandExecution/requestApproval.params.itemId must be a string" }]);
+  } finally {
+    await a.stop();
+  }
+});
+
 test("codex never: declined, and the same command asked again later is declined unasked", async () => {
   const dir = await temp("dd-codex-");
   const { a, log } = await fakeCodex({ permission: "ask" }, { FAKE_CODEX_TURN: "codex-never.jsonl", FAKE_CODEX_LOG: join(dir, "log") });
@@ -1313,6 +1340,21 @@ test("antigravity: a turn per send, the conversation id from init; an interrupt 
       ["--conversation", "c-1", "-p="],
     ]);
     expect(got.filter((e) => e.type === "exit")).toEqual([]);
+  }));
+
+test("antigravity: a result not of its shape is an error and still ends its turn; the next send runs", () =>
+  withAgy(async () => {
+    const got: AdapterEvent[] = [];
+    let ended = Promise.withResolvers<void>();
+    const a = await antigravity({ cwd: tmpdir(), permission: "ask", model: "m1", emit: (e) => (got.push(e), e.type === "turn_complete" && ended.resolve()), beforeTool: async () => {} });
+    a.send("bad result");
+    await ended.promise;
+    expect(got.slice(-2)).toEqual([{ type: "error", message: "antigravity: agy event.result.denied_actions[0].action must be a string" }, { type: "turn_complete", model: "m1" }]);
+    ended = Promise.withResolvers();
+    a.send("hi");
+    await ended.promise;
+    await a.stop();
+    expect(got.at(-1)).toEqual({ type: "turn_complete", model: "m1" });
   }));
 
 test("antigravity: a send while the interrupt waits for agy to exit starts a fresh agy and its turn completes", () =>

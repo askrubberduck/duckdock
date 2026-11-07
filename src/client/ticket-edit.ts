@@ -3,7 +3,7 @@
 // since the edit opened (what changed instead), else one edit for title and description, a move for the status and a
 // link per link change. The owner's: no approval asked (an agent's ticket_edit asks).
 import { FACTORY_KINDS, type FactorySettings } from "../protocol.ts";
-import { acceptanceOf, kindOfBody, type TicketView } from "../tickets.ts";
+import { acceptanceOf, kindOfBody, type TicketView } from "../tickets-shared.ts";
 
 // A factory item's states off the line: its key free for a new run.
 export const OFF_LINE: readonly string[] = ["merged", "kept", "escaped", "closed", "dropped", "accepted", "applied"];

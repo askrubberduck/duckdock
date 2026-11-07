@@ -3,6 +3,7 @@
 // unclear, always an option. The probability: the share of votes runs. No backend gives the model a tool: claude one
 // SDK turn with tools [], typesafe a decisions API call. No codex: codex exec is an agent, its shell and file tools there
 // whatever the sandbox.
+import { systemone, systemoneAnswer, type Systemone } from "../external-schema.ts";
 import { TYPESAFE_CREDIT_USD, TYPESAFE_KEY, TYPESAFE_MODEL, TYPESAFE_URL, WATCH_MODEL, type HostSettings } from "../protocol.ts";
 
 export const UNCLEAR = "unclear";
@@ -111,13 +112,13 @@ export function systemoneBody(model: string, state: string, qs: Question[]) {
     : q.type === "score" ? { type: "score", instructions: q.text, criteria: q.options ?? [] }
     : { type: "choice", instructions: q.text, criteria: Object.fromEntries([...(q.options ?? []).map((x) => [x, x]), [UNCLEAR, "the state does not tell which"]]) }])) };
 }
-export function systemoneAnswers(j: any, qs: Question[]): Answer[] {
+export function systemoneAnswers(j: Systemone, qs: Question[]): Answer[] {
   return qs.flatMap((q) => {
-    const a = j?.answers?.[q.id];
-    if (!a || typeof a !== "object") return [];
+    const a = systemoneAnswer.safeParse(j.answers?.[q.id]).data;
+    if (!a) return [];
     if (q.type === "yesno") return sure(a.noul) ? [{ id: q.id, answer: a.noul >= 0.5 ? "yes" : "no", p: a.noul >= 0.5 ? a.noul : 1 - a.noul, reason: "" }] : [];
-    const pr = a.probabilities && typeof a.probabilities === "object" ? a.probabilities as Record<string, unknown> : {};
-    const pick = q.type === "choice" ? (typeof a.choice === "string" ? a.choice : null)
+    const pr = a.probabilities ?? {};
+    const pick = q.type === "choice" ? (a.choice ?? null)
       : Object.keys(pr).reduce<string | null>((m, k) => (sure(pr[k]) && (m === null || (pr[k] as number) > (pr[m] as number)) ? k : m), null);
     return pick !== null && sure(pr[pick]) ? [{ id: q.id, answer: pick, p: pr[pick] as number, reason: "" }] : [];
   });
@@ -134,7 +135,8 @@ export function askerOf(spec: string, o: BackendEnv, votes: number, opt: Paramet
     // TypeSafe bills credits per request (header X-System-One-Credits; system-one.dev/en/pricing), not tokens: no header, or
     // not a finite count, is unpriced (undefined). Charged even when the body breaks.
     const h = r.headers.get("x-system-one-credits"), c = h === null ? NaN : Number(h), usd = Number.isFinite(c) && c >= 0 ? c * TYPESAFE_CREDIT_USD : undefined;
-    const j = await r.json().catch(() => null) as any, tokens = { in: j?.usage?.input_tokens ?? 0, out: j?.usage?.output_tokens ?? 0 };
+    const p = systemone.safeParse(await r.json().catch(() => null)), j = p.success ? p.data : null; // not of its shape: a broken reply
+    const tokens = { in: j?.usage?.input_tokens ?? 0, out: j?.usage?.output_tokens ?? 0 };
     o.used?.(String(j?.model ?? model), tokens, usd);
     opt.pay?.(usd ?? 0);
     if (!j) throw new Error("decide: a broken reply");

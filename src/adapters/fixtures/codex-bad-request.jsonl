@@ -1,0 +1,3 @@
+{"method":"turn/started","params":{"threadId":"th-1","turn":{"id":"tu-1","items":[],"status":"inProgress","error":null}}}
+{"id":"b1","method":"item/commandExecution/requestApproval","params":{"threadId":"th-1","turnId":"tu-1","itemId":5,"command":"ls","cwd":"/tmp/x"}}
+{"method":"turn/completed","params":{"threadId":"th-1","turn":{"id":"tu-1","items":[],"status":"completed","error":null}}}

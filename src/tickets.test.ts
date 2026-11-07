@@ -108,6 +108,16 @@ test("errors never carry a token; none configured is unset", async () => {
   expect(await createTickets(() => ({}), echo.f).list()).toMatchObject({ tickets: [], unset: true });
 });
 
+test("a response not of the expected shape fails as the tracker's error, naming the field", async () => {
+  const { f } = fake((url) => (url.includes("linear") ? { data: { viewer: { assignedIssues: { nodes: [{ ...LIN_NODE, identifier: 7 }] } } } } : { issues: [{ fields: {} }] }));
+  const r = await createTickets(() => cfg, f).list();
+  expect(r.error).toContain("linear: response.data.viewer.assignedIssues.nodes[0].identifier must be a string");
+  expect(r.error).toContain("jira: response.issues[0].key must be a string");
+  // optional fields absent or null still map
+  const ok = fake(() => ({ data: { viewer: { assignedIssues: { nodes: [{ ...LIN_NODE, state: null, assignee: null, branchName: null, priority: null }] } } } }));
+  expect((await createTickets(() => ({ linear: cfg.linear }), ok.f).list()).tickets).toMatchObject([{ key: "ENG-1", state: "", category: "todo" }]);
+});
+
 test("a repo mapped to a tracker not set up says so; a Jira project scopes the default JQL", async () => {
   const { f, calls } = fake(() => ({ issues: [] }));
   const r = await createTickets(() => ({ linear: cfg.linear, repos: { "github.com/acme/api": { tracker: "jira" } } }), f).list("git@github.com:acme/api.git");

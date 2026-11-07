@@ -2,6 +2,8 @@
 import { exitOf, runFile } from "../hostd/proc.ts";
 import { todosOf } from "./todos.ts";
 import { applyPatch, capDiff, content, hunk, unified } from "../diff.ts";
+import { OC_EVENTS, ocEvent, ocPeek, type OcEvent, type OcFormField } from "../external-schema.ts";
+import { parse } from "../settings-schema.ts";
 import { isV1, MCP_READ_TOOLS, NEEDS_V2, type Adapter, type AdapterEvent, type AdapterFactory, type AdapterImage, type AdapterStart, type AgentAuth, type AgentOption, type AgentUsage, type ApprovalDecision, type FileDiff, kindOf, type ListCommands, type ListModels, type ListUsage, type ModelInfo, type PermissionMode, type Question, type SlashCommand, type TokenCounts } from "../protocol.ts";
 
 
@@ -18,7 +20,7 @@ export function opencodeRules(p: PermissionMode): OpencodeRule[] {
 }
 // A form (form.created; its question tool's, 2.2.5) as questions, its hidden fields left out; `when` conditions are not
 // followed (every field is asked). formAnswer: the answers as its reply's answer, by field key; unanswered left out.
-type FormField = { key: string; type: string; title?: string; description?: string; hidden?: boolean; custom?: boolean; options?: { value: string; label: string; description?: string }[] };
+type FormField = OcFormField;
 const shown = (f: { fields: FormField[] }) => f.fields.filter((x) => !x.hidden);
 const YES_NO: NonNullable<FormField["options"]> = [{ value: "true", label: "Yes" }, { value: "false", label: "No" }];
 export const formQuestions = (f: { fields: FormField[] }): Question[] =>
@@ -63,7 +65,7 @@ export function wildcard(pattern: string, s: string) {
 // An ask that "always" (or "never", deny) already answered: every resource it asks for matches a saved pattern of the
 // same action, of that kind.
 export interface Grant { action: string; pattern: string; deny?: true }
-export const granted = (grants: Grant[], q: { action: string; resources?: string[] }, deny = false) =>
+export const granted = (grants: Grant[], q: { action: string; resources?: string[] | null }, deny = false) =>
   !!q.resources?.length && q.resources.every((r) => grants.some((g) => !g.deny === !deny && g.action === q.action && wildcard(g.pattern, r)));
 
 export interface OpencodeState {
@@ -71,7 +73,7 @@ export interface OpencodeState {
   seen: Set<string>; // tool call ids / text parts already emitted
   tools: Map<string, string>; // tool call id -> tool name (session.tool.input.started)
   todos?: Map<string, unknown>; // todowrite call id -> its todos, applied once it succeeds
-  inputs?: Map<string, any>; // edit/write/apply_patch call id -> its input, for its diff when the result has none; ticket_edit's for its ask
+  inputs?: Map<string, Record<string, unknown> | null | undefined>; // edit/write/apply_patch call id -> its input, for its diff when the result has none; ticket_edit's for its ask
   cost: number; // this turn
   by: Map<string, { tokens: TokenCounts; cost: number }>; // this turn's, per model of each billed step and compaction
   busy: boolean;
@@ -88,7 +90,7 @@ export const toolText = (content: unknown) =>
   Array.isArray(content) ? content.map((c: any) => (c?.type === "text" ? c.text : "")).filter(Boolean).join("\n") : "";
 
 // To the model that event billed: a turn may switch models (a compaction runs its own).
-function spent(st: OpencodeState, d: { cost?: number; tokens?: { input: number; output: number; reasoning: number; cache: { read: number; write: number } } }, model = st.model) {
+function spent(st: OpencodeState, d: { cost?: number | null; tokens?: { input: number; output: number; reasoning: number; cache: { read: number; write: number } } | null }, model = st.model) {
   st.cost += d.cost ?? 0;
   if (!model) return;
   const s = st.by.get(model) ?? { tokens: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, cost: 0 }, t = d.tokens;
@@ -101,22 +103,33 @@ function spent(st: OpencodeState, d: { cost?: number; tokens?: { input: number; 
 // An edit's files: the result's metadata.files [{ file, patch, status }] (2.2's edit and apply_patch: a unified diff
 // each, its file relative: one file is the call's own path), else worked out from the input: edit's
 // oldString/newString, write's content, apply_patch's patchText.
-function diffOf(name: string, input: any, meta: any): FileDiff[] {
+function diffOf(name: string, input: Record<string, unknown>, meta: Record<string, unknown> | null | undefined): FileDiff[] {
   const str = (v: unknown) => (typeof v === "string" ? v : undefined), path = str(input.filePath) ?? str(input.path) ?? "";
-  const files: any[] = Array.isArray(meta?.files) ? meta.files : [];
+  // metadata is each tool's own: files read as tolerantly as before, an entry not an object reading as one without fields
+  const files: { file?: unknown; patch?: unknown; status?: unknown }[] = Array.isArray(meta?.files) ? meta.files : [];
   if (files.some((f) => typeof f?.patch === "string"))
     return files.map((f) => ({ path: (files.length === 1 && path) || String(f.file ?? ""), ...(f.status === "added" && { write: true }), hunks: unified(String(f.patch ?? "")).flatMap((x) => x.hunks) }));
   if (typeof input.patchText === "string") return applyPatch(input.patchText);
-  if (name === "write" && str(input.content) !== undefined) return [{ path, write: true, hunks: content(input.content, "+") }];
-  if (str(input.oldString) !== undefined) return [{ path, hunks: [hunk(input.oldString, str(input.newString) ?? "")] }];
+  const text = str(input.content), old = str(input.oldString);
+  if (name === "write" && text !== undefined) return [{ path, write: true, hunks: content(text, "+") }];
+  if (old !== undefined) return [{ path, hunks: [hunk(old, str(input.newString) ?? "")] }];
   return [];
 }
 
 // SSE event ({type, data}) -> adapter events. Permissions are handled by the adapter.
-export function mapOpencodeEvent(ev: any, st: OpencodeState): AdapterEvent[] {
-  const d = ev.data ?? {};
-  if (d.sessionID === undefined || d.sessionID !== st.sid) return [];
-  switch (ev.type) {
+// sid's event parsed (a bad one throws "opencode event.<path> must be <what>"); null: another session's, a type
+// duckdock does not read, or no event at all, never parsed.
+function eventOf(ev: unknown, sid: string): OcEvent | null {
+  const p = ocPeek.safeParse(ev).data, own = p?.type === "form.created" ? p.data?.form?.sessionID : p?.data?.sessionID;
+  return p && OC_EVENTS.has(p.type) && own !== undefined && own === sid ? parse(ocEvent, ev, "opencode event") : null;
+}
+export function mapOpencodeEvent(ev: unknown, st: OpencodeState): AdapterEvent[] {
+  const e = eventOf(ev, st.sid);
+  return e ? mapEvent(e, st) : [];
+}
+function mapEvent(ev: OcEvent, st: OpencodeState): AdapterEvent[] {
+  const { type, data: d } = ev;
+  switch (type) {
     case "session.execution.started":
       st.busy = true;
       return [];
@@ -158,7 +171,7 @@ export function mapOpencodeEvent(ev: any, st: OpencodeState): AdapterEvent[] {
       spent(st, d);
       // The step's whole exchange stays in context (opencode's own context meter adds the same).
       const k = d.tokens, window = st.model && st.limits[st.model];
-      return ev.type === "session.step.ended" && k && window ? [{ type: "context", used: k.input + k.output + k.reasoning + k.cache.read + k.cache.write, window }] : [];
+      return type === "session.step.ended" && k && window ? [{ type: "context", used: k.input + k.output + k.reasoning + k.cache.read + k.cache.write, window }] : [];
     }
     case "session.compaction.ended": // the summary is a model call of its own
       if (ev.id && !once(st, `end:${ev.id}`)) return [];
@@ -172,7 +185,7 @@ export function mapOpencodeEvent(ev: any, st: OpencodeState): AdapterEvent[] {
     case "session.execution.succeeded":
     case "session.execution.failed":
     case "session.execution.interrupted": {
-      const out: AdapterEvent[] = ev.type === "session.execution.failed" ? [{ type: "error", message: `opencode: ${d.error?.message ?? "failed"}` }] : [];
+      const out: AdapterEvent[] = type === "session.execution.failed" ? [{ type: "error", message: `opencode: ${d.error?.message ?? "failed"}` }] : [];
       if (!st.busy) return out;
       const usage = [...st.by].map(([model, { tokens, cost }]) => ({ model, tokens, costUsd: cost }));
       const model = [...st.by.keys()].at(-1) ?? st.model;
@@ -401,7 +414,7 @@ async function start(opts: AdapterStart): Promise<Adapter> {
   const { p, auth, api } = srv;
   let stopped = false;
   const st = newState();
-  const pending = new Map<string, any>(); // permission id -> the permission request
+  const pending = new Map<string, Extract<OcEvent, { type: "permission.asked" }>["data"]>(); // permission id -> the permission request
   const rules = opencodeRules(opts.permission);
   // "always" and "never" answers, never sent to opencode (it would store them in the session's rules, kept past a stop
   // and seen by a native resume): this adapter answers matching asks "once" or "reject" itself, until it stops.
@@ -414,16 +427,16 @@ async function start(opts: AdapterStart): Promise<Adapter> {
   const fail = (e: Error) => opts.emit({ type: "error", message: `opencode: ${e.message}` });
   // back to the default: the one opencode lists first
   const defaultAgent = async () => opencodeAgentOptions((await api("GET", `/api/agent?${srv.loc}`)).data ?? [])[0]?.default ?? "build";
-  const reply = (q: any, decision: "once" | "reject") => api("POST", `/api/session/${st.sid}/permission/${q.id}/reply`, { decision }).catch(fail);
+  const reply = (q: { id: string }, decision: "once" | "reject") => api("POST", `/api/session/${st.sid}/permission/${q.id}/reply`, { decision }).catch(fail);
   const forms = new Map<string, { fields: FormField[] }>(); // asked forms by id
   const cancelForm = (id: string) => api("DELETE", `/api/session/${st.sid}/form/${id}`).catch(fail);
 
-  function onEvent(ev: any) {
+  function onEvent(ev: OcEvent) {
     // Asked in bypass too: no permission prompt. A field duckdock cannot show (external: a url to open) cancels it.
     if (ev.type === "form.created") {
       const f = ev.data.form;
       if (f.sessionID !== st.sid) return;
-      if (f.fields.some((x: FormField) => x.type === "external")) return void cancelForm(f.id);
+      if (f.fields.some((x) => x.type === "external")) return void cancelForm(f.id);
       forms.set(f.id, f);
       return opts.emit({ type: "question", id: f.id, questions: formQuestions(f) });
     }
@@ -434,13 +447,13 @@ async function start(opts: AdapterStart): Promise<Adapter> {
       if (opts.permission === "bypass" || granted(grants, q)) return void reply(q, "once");
       // Its own id: one tool call can ask more than once (shell checks external_directory, then shell).
       pending.set(q.id, q);
-      const save: string[] = q.save?.length ? q.save : q.resources ?? [];
+      const save = q.save?.length ? q.save : q.resources ?? [];
       const always = save.length ? `${q.action} matching ${save.join(", ")} until this chat's agent stops` : undefined;
       // duckdock's ticket_edit: its call's own arguments (the permission carries none), for hostd's read and the diff
-      const args = q.action === "duckdock_ticket_edit" ? st.inputs?.get(q.source?.id) : undefined;
+      const args = q.action === "duckdock_ticket_edit" ? st.inputs?.get(q.source?.id ?? "") : undefined;
       return opts.emit({ type: "approval_request", id: q.id, tool: q.action, input: args ?? { patterns: q.resources, metadata: q.metadata }, ...(always && { always }) }); // whole: hostd fits it (fitAsk)
     }
-    for (const e of mapOpencodeEvent(ev, st)) {
+    for (const e of mapEvent(ev, st)) {
       opts.emit(e);
       if (e.type === "error" && e.message === COMPACTION_LOOP) api("POST", `/api/session/${st.sid}/interrupt`).catch(fail);
     }
@@ -472,10 +485,17 @@ async function start(opts: AdapterStart): Promise<Adapter> {
           const data = buf.slice(0, i).split("\n").filter((l) => l.startsWith("data:")).map((l) => l.slice(5)).join("\n");
           buf = buf.slice(i + 2);
           if (!data) continue; // heartbeat comments
+          let raw: unknown;
           try {
-            onEvent(JSON.parse(data));
+            raw = JSON.parse(data);
+            const ev = eventOf(raw, st.sid);
+            if (ev) onEvent(ev);
           } catch (e) {
             fail(e as Error); // one bad event must not end the stream
+            // An ask not of its shape is still answered, refused, so opencode never waits on it.
+            const p = ocPeek.safeParse(raw).data;
+            if (p?.type === "permission.asked" && typeof p.data?.id === "string") void reply({ id: p.data.id }, "reject");
+            if (p?.type === "form.created" && typeof p.data?.form?.id === "string") void cancelForm(p.data.form.id);
           }
         }
       }

@@ -2,7 +2,7 @@
 // in the queue (lanes in order: needs you, running, queued, blocked, held, done) and one sentence of where it stands.
 import { t } from "../i18n/index.ts";
 import { FACTORY_DEFAULTS, type FactoryItem, type FactoryLog, type FactoryReview, type FactorySettings, type FactoryState, type FactoryVerdict, type PullRequest, type Result, type TodoItem } from "../protocol.ts";
-import { acceptanceOf, type Ticket, type TicketView } from "../tickets.ts";
+import { acceptanceOf, type Ticket, type TicketView } from "../tickets-shared.ts";
 import type { Card, WorkWs } from "./work.ts";
 import { ago } from "./store.ts";
 

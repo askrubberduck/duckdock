@@ -1,6 +1,8 @@
 import { exitOf } from "../hostd/proc.ts";
 import { kindOf, type AdapterEvent, type AdapterFactory, type AdapterStart, type ListModels, type Location, type ModelInfo } from "../protocol.ts";
 import { capDiff, unified } from "../diff.ts";
+import { AGY_EVENTS, agyEvent, agyPeek, type AgyEvent } from "../external-schema.ts";
+import { parse } from "../settings-schema.ts";
 
 // Google Antigravity's CLI (agy) in print mode over stream-json: one long-lived process runs a turn per stdin line.
 // It cannot ask for approval headless: an "ask" chat runs without --dangerously-skip-permissions, so agy denies on its
@@ -23,7 +25,13 @@ const str = (v: unknown) => (typeof v === "string" ? v : v == null ? "" : JSON.s
 const locationsOf = (params: Record<string, unknown>): Location[] =>
   Object.entries(params).flatMap(([k, v]) => (/(path|file)$/i.test(k) && typeof v === "string" && v ? [{ path: v }] : []));
 
-export function mapAgyEvent(m: any, st: ReturnType<typeof newAgyState>): AdapterEvent[] {
+// The event parsed (a bad one throws); null: an event duckdock does not read, or no event at all.
+const agyOf = (m: unknown): AgyEvent | null => (AGY_EVENTS.has(agyPeek.safeParse(m).data?.event) ? parse(agyEvent, m, "agy event") : null);
+export function mapAgyEvent(m: unknown, st: ReturnType<typeof newAgyState>): AdapterEvent[] {
+  const e = agyOf(m);
+  return e ? mapAgy(e, st) : [];
+}
+function mapAgy(m: AgyEvent, st: ReturnType<typeof newAgyState>): AdapterEvent[] {
   if (m.event === "step_update") {
     const s = m.step_update, i: number = s.step_index, done = s.state !== "ACTIVE";
     // A queued line's turn (a send while one ran) begins here; hostd opened the first already.
@@ -50,7 +58,7 @@ export function mapAgyEvent(m: any, st: ReturnType<typeof newAgyState>): Adapter
   if (m.event !== "result") return [];
   const r = m.result, said = st.said;
   st.said = false;
-  const denied: string[] = (r.denied_actions ?? []).map((d: any) => d.display_name || d.action);
+  const denied = (r.denied_actions ?? []).map((d) => d.display_name || d.action || "");
   return [
     ...(!said && r.response?.trim() ? [{ type: "assistant_text" as const, text: r.response.trimEnd() }] : []),
     ...(r.status !== "SUCCESS" ? [{ type: "error" as const, message: `antigravity: ${str(r.error) || r.status || "turn failed"}` }] : []),
@@ -113,15 +121,24 @@ export const antigravity: AdapterFactory = async (opts) => {
           const line = buf.slice(0, i);
           buf = buf.slice(i + 1);
           if (!line.trim() || me.killed) continue;
-          let m: any;
+          let raw: unknown, m: AgyEvent | null;
           try {
-            m = JSON.parse(line);
+            raw = JSON.parse(line);
           } catch {
             continue; // not an event: agy's own chatter
           }
+          try {
+            m = agyOf(raw);
+          } catch (e) {
+            opts.emit({ type: "error", message: `antigravity: ${(e as Error).message}` });
+            // A result not of its shape still ends its turn, so a queued send never waits on it.
+            if (agyPeek.safeParse(raw).data?.event === "result") (running = Math.max(0, running - 1)), (st.said = false), endTurn(), opts.emit({ type: "turn_complete", ...(model && { model }) });
+            continue;
+          }
+          if (!m) continue;
           if (m.event === "init") (inited = true), (conversation = m.conversation_id ?? conversation);
           if (m.event === "result") (running = Math.max(0, running - 1)), endTurn();
-          for (const e of mapAgyEvent(m, st)) opts.emit(e.type === "turn_complete" && model ? { ...e, model } : e);
+          for (const e of mapAgy(m, st)) opts.emit(e.type === "turn_complete" && model ? { ...e, model } : e);
         }
       }
     })();

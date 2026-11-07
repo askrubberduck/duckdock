@@ -11,7 +11,7 @@ import { blockersOf, checklistOf, critsOf, needOf, pagePips, railOf, reviewLine,
 import { CRITERION_LOOK, spent } from "../client/look.ts";
 import type { HostState } from "../client/types.ts";
 import type { FactoryItem, Project, PullRequest, Result, Session, TodoItem, Workspace } from "../protocol.ts";
-import { readyRowOf, type RepoMap, type Ticket, type TicketView } from "../tickets.ts";
+import { readyRowOf, type RepoMap, type Ticket, type TicketView } from "../tickets-shared.ts";
 import { bodyOf, kindsFor, linksOfView, OFF_LINE, saveTicket, splitBody, type Changed, type Rel } from "../client/ticket-edit.ts";
 import { factMark, factText } from "../client/ready.ts";
 import { kindName, locale, t, tn } from "../i18n/index.ts";

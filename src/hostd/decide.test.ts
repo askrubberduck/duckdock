@@ -57,6 +57,8 @@ test("typesafe: one POST of the state and all questions to the default url, as t
   expect(out.answers.map(({ id, answer, p }) => ({ id, answer, p }))).toEqual([{ id: "one_task", answer: "yes", p: 0.65 }, { id: "duplicate", answer: "DD-10", p: 1 }, { id: "size", answer: "0", p: 0.79 }]);
   // A no: 1 − P(true); a broken or missing answer, a failed call, no key: unclear with p 0.
   expect(systemoneAnswers({ answers: { one_task: { noul: 0.02 } } }, qs.slice(0, 1))).toEqual([{ id: "one_task", answer: "no", p: 0.98, reason: "" }]);
+  // a bad answer drops its question only
+  expect(systemoneAnswers({ answers: { one_task: "yes", duplicate: { choice: 7 }, size: { probabilities: { 0: null, 1: 0.6 } } } }, qs)).toEqual([{ id: "size", answer: "1", p: 0.6, reason: "" }]);
   globalThis.fetch = (async () => Response.json({ answers: { one_task: { noul: 7 }, duplicate: { choice: "DD-99", probabilities: { "DD-99": 1 } } } })) as unknown as typeof fetch;
   expect((await ask("s", qs, a)).answers.map((x) => [x.answer, x.p])).toEqual([[UNCLEAR, 0], [UNCLEAR, 0], [UNCLEAR, 0]]);
   globalThis.fetch = (async () => new Response("down", { status: 503 })) as unknown as typeof fetch;

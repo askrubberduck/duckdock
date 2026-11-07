@@ -2,7 +2,7 @@
 // polls (workspaces and chats, pr.list per project, ticket listings per origin) plus usage.byBranch. A work item is a
 // ticket key: its ticket, the workspaces whose branch names it and their PRs. A workspace or PR naming no key is a card
 // of its own (unlinked). No manual status: the column follows the data.
-import { keyOf, type RepoMap, type Ticket, type TicketList } from "../tickets.ts";
+import { keyOf, type RepoMap, type Ticket, type TicketList } from "../tickets-shared.ts";
 import { originKey, type PullRequest, type Result, type Session, type Workspace } from "../protocol.ts";
 import { prOf } from "./prs.ts";
 import { groups, type Group } from "./sidebar.ts";

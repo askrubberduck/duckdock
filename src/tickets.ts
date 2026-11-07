@@ -2,186 +2,15 @@
 // to it (agents "sync"; otherwise hosts never see a tracker token). Config is the client's trackers.json
 // (client/prefs.ts). No UI imports: hostd uses it too.
 import { redact } from "./hostd/redact.ts";
-import { originKey, type FactoryFact, type FactoryReadyRow, type SyncedTrackers, type TicketDraft, type TrackerArgs, type TrackerOp } from "./protocol.ts";
-
-export type Tracker = "linear" | "jira";
-export type Category = "todo" | "started" | "done" | "canceled";
-export interface Ticket {
-  key: string; // ENG-123
-  title: string;
-  url: string;
-  tracker: Tracker;
-  state: string; // the tracker's own status name
-  category: Category; // Linear state.type, Jira statusCategory
-  assignee?: string;
-  priority?: number; // Linear: 0 none, 1 urgent … 4 low
-  branch?: string; // Linear branchName
-  updatedAt: string; // ISO 8601
-}
-export interface TicketComment { author: string; body: string; createdAt: string }
-// parent, children: the epic it belongs to and its own tickets (a breakdown sees what already exists). blockedBy,
-// blocks, related: its native relations (Jira links Blocks and Relates, Linear relations blocks and related).
-// priority: the tracker's own label (Linear priorityLabel, Jira priority name).
-export interface TicketView {
-  ticket: Ticket; body: string /* markdown */; comments: TicketComment[]; parent?: string; children?: Ticket[];
-  blockedBy?: Ticket[]; blocks?: Ticket[]; related?: Ticket[]; priority?: string; labels?: string[]; reporter?: string;
-  createdAt?: string; fetchedAt: number;
-}
-export interface Created { ref: string; key: string; url: string }
-// A status a ticket can move to (statuses): id is the tracker's own (Linear's state, Jira's transition).
-export interface Status { id: string; name: string; category: Category }
-// unset: no tracker configured.
-export interface TicketList { tickets: Ticket[]; error?: string; unset?: true; fetchedAt: number }
-
-// repos: optional filters keyed by originKey(Project.origin). agents: how the hosts' agents reach the
-// trackers (conn.ts): not at all, relayed through this client, or with the tokens synced to each host.
-// scope: whose tickets list; absent: mine only, free: mine and unassigned, all: anyone's. jql overrides it.
-export type RepoMap = NonNullable<SyncedTrackers["repos"]>[string];
-export type AgentsMode = "off" | "relay" | "sync";
-export const AGENTS_MODES: AgentsMode[] = ["off", "relay", "sync"];
-export interface Trackers {
-  linear?: { apiKey: string };
-  jira?: { site: string; email: string; token: string };
-  repos?: Record<string, RepoMap>;
-  agents?: AgentsMode;
-}
-// What leaves serve: no secret value, only whether it is set.
-export type TrackersView = { linear?: { set: true }; jira?: { site: string; email: string; set: true }; repos: Record<string, RepoMap>; agents: AgentsMode };
-// null clears an entry; a jira patch merges into the saved one (a new email keeps the token).
-export type TrackersPatch = {
-  linear?: { apiKey: string } | null;
-  jira?: Partial<Trackers["jira"] & {}> | null;
-  repos?: Record<string, RepoMap | null>;
-  agents?: AgentsMode;
-};
-
-export const trackersView = (c: Trackers): TrackersView => ({
-  ...(c.linear && { linear: { set: true } }),
-  ...(c.jira && { jira: { site: c.jira.site, email: c.jira.email, set: true } }),
-  repos: c.repos ?? {},
-  agents: c.agents ?? "relay",
-});
-
-const str = (v: unknown, what: string) => {
-  if (typeof v !== "string" || !v.trim() || v.length > 2000) throw new Error(`${what} must be a non-empty string`);
-  return v.trim();
-};
-// Validated at serve's door: whatever the UI sends.
-export function patchTrackers(c: Trackers, p: TrackersPatch): Trackers {
-  const out: Trackers = { ...c };
-  if (p.linear === null) delete out.linear;
-  else if (p.linear) out.linear = { apiKey: str(p.linear.apiKey, "Linear API key") };
-  if (p.jira === null) delete out.jira;
-  else if (p.jira) {
-    const j = { ...c.jira, ...Object.fromEntries(Object.entries(p.jira).filter(([, v]) => v !== undefined)) };
-    const site = new URL(str(j.site, "Jira site").replace(/^(?!https?:\/\/)/, "https://"));
-    if (site.protocol !== "https:") throw new Error("Jira site must be https");
-    out.jira = { site: site.origin, email: str(j.email, "Jira email"), token: str(j.token, "Jira API token") };
-  }
-  if (p.repos) {
-    const repos = { ...c.repos };
-    // Keys are originKeys as the caller computed them, used as is: originKey is not idempotent (foo.git.git keys to
-    // foo.git, whose own key is foo), so keying a key again can name another repository.
-    for (const [k, v] of Object.entries(p.repos)) {
-      if (!k) throw new Error("repo key must be non-empty");
-      if (v === null) delete repos[k];
-      else if (v.tracker !== "linear" && v.tracker !== "jira") throw new Error(`repo ${k}: tracker must be linear or jira`);
-      else if (v.scope !== undefined && v.scope !== "free" && v.scope !== "all") throw new Error(`repo ${k}: scope must be free or all`);
-      else repos[k] = { tracker: v.tracker, ...(v.scope && { scope: v.scope }), ...Object.fromEntries((["team", "project", "jql"] as const).filter((x) => v[x] !== undefined).map((x) => [x, str(v[x], x)])) };
-    }
-    out.repos = repos;
-  }
-  if (p.agents !== undefined) {
-    if (!AGENTS_MODES.includes(p.agents)) throw new Error("agents must be off, relay or sync");
-    out.agents = p.agents;
-  }
-  return out;
-}
-
-// The ticket key in a branch name: eng-123-fix-login, feature/ENG-123 → ENG-123.
-export function keyOf(branch: string | null | undefined): string | undefined {
-  const m = branch && /([A-Za-z][A-Za-z0-9]+)-(\d+)/.exec(branch);
-  return m ? `${m[1]!.toUpperCase()}-${m[2]}` : undefined;
-}
-
-// A workspace name (hostd prefixes branchPrefix) for a ticket without its own branch: eng-123-fix-the-login.
-export const slugOf = (t: Pick<Ticket, "key" | "title">) =>
-  `${t.key}-${t.title}`.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60).replace(/-$/, "");
-
-// The new chat's draft: never sent by itself (ticket text is untrusted: the user reads it first).
-// The items of the list under a text's "Acceptance criteria" heading: what the factory's inspector checks one by one.
-// The heading may be a bold label ("**Acceptance criteria:**"), as the next one may be; a line before the list (its intro) is passed over, and the
-// section ends at the next heading or, once the list began, the first line that is neither an item, blank nor indented
-// (an item's own continuation). A task list's box ([ ], [x]) is no part of the item. A ticket's are its description's
-// (body). Fenced code is no part of the text (an example of a ticket in a ticket).
-const unfenced = (text: string) => text.replace(/^[ \t]*(```|~~~)[^\n]*\n[\s\S]*?^[ \t]*\1[^\n]*$/gm, "").replace(/^[ \t]*(```|~~~)[\s\S]*$/m, ""); // one never closed: to the end
-export function acceptanceOf(text: string): string[] {
-  const lines = unfenced(text).split("\n");
-  const at = lines.findIndex((l) => /^\s*(#+\s*)?(\*\*|__)?acceptance criteria\s*:?\s*(\*\*|__)?\s*:?\s*$/i.test(l));
-  const own: string[] = [];
-  for (const l of at < 0 ? [] : lines.slice(at + 1)) {
-    if (/^\s*#/.test(l) || /^\s*(\*\*|__).+(\*\*|__):?\s*$/.test(l)) break; // the next heading, or bold label ("**Out of scope**")
-    const m = /^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?(.+)$/.exec(l);
-    if (m) own.push(m[1]!.trim());
-    else if (own.length && l.trim() && !/^\s/.test(l)) break; // a line outside the list
-  }
-  return own;
-}
-
-// A ticket's kind of work for the factory: its description's first "Kind: <name>" line outside fenced code (the line
-// checks the name).
-export const kindOfBody = (body: string) => /^Kind:[ \t]*(\S+)[ \t]*$/m.exec(unfenced(body))?.[1];
-
-// A blocker's ticket no longer holds its dependent back: done or canceled.
-export const blockerCleared = (t: Pick<Ticket, "category">) => t.category === "done" || t.category === "canceled";
-
-// A ticket's readiness for the factory line (protocol.ts FactoryReadyRow), the factory's blocks left to hostd: kinds,
-// the project's; onLine: its key's state on the line, "report", or "" (free); factory: why E8 fails, "" it holds.
-export function readyRowOf(v: Pick<TicketView, "ticket" | "body" | "comments" | "blockedBy" | "blocks" | "related" | "children">, kinds: string[], onLine: string, factory = ""): FactoryReadyRow {
-  const n = acceptanceOf(v.body).length, kind = kindOfBody(v.body) ?? null, open = v.ticket.category === "todo" || v.ticket.category === "started";
-  const links = (v.blockedBy ?? []).filter((x) => !blockerCleared(x));
-  const facts: FactoryFact[] = [
-    { id: "tracker", ok: true, detail: v.ticket.tracker },
-    { id: "factory", ok: !factory, detail: factory },
-    { id: "open", ok: open, detail: v.ticket.state || v.ticket.category },
-    { id: "criteria", ok: n > 0, detail: String(n) },
-    { id: "kind", ok: !!kind && kinds.includes(kind), detail: kind ?? "" },
-    { id: "blockers", ok: !links.length, detail: links.map((x) => `${x.key} ${x.state || x.category}`).join(", ") },
-    { id: "line", ok: !onLine, detail: onLine },
-    { id: "epic", ok: !v.children?.length, detail: String(v.children?.length ?? 0) },
-  ];
-  return { key: v.ticket.key.toUpperCase(), title: v.ticket.title, url: v.ticket.url, kind, brief: draftOf(v), blocks: [], facts, ready: facts.every((f) => f.ok || f.id === "blockers") };
-}
-
-export function draftOf(v: Pick<TicketView, "ticket" | "body" | "comments" | "blockedBy" | "blocks" | "related">): string {
-  const cs = v.comments.slice(-5).map((c) => `${c.author} (${c.createdAt.slice(0, 10)}):\n${c.body.trim()}`);
-  const rel = (what: string, ts?: Ticket[]) => (ts?.length ? `${what}:\n${ts.map((x) => `- ${x.key} [${x.state}] ${x.title}`).join("\n")}` : "");
-  return [`${v.ticket.key}: ${v.ticket.title}`, v.ticket.url, v.body.trim(), rel("Blocked by", v.blockedBy), rel("Blocks", v.blocks), rel("Related", v.related),
-    ...(cs.length ? ["Comments:", ...cs] : [])].filter(Boolean).join("\n\n");
-}
-
-// The breakdown chat's draft (product/analysis): the epic, if any, then how to break it down. The agent creates the
-// tickets only after the user approved its plan, and ticket_create asks the user again with the exact list.
-export function decomposeDraft(v?: Pick<TicketView, "ticket" | "body" | "comments" | "children">): string {
-  const kids = v?.children?.map((x) => `- ${x.key} [${x.state}] ${x.title}`) ?? [];
-  return [
-    v ? `Break down this epic into work items.\n\n${draftOf(v)}${kids.length ? `\n\nIts tickets so far:\n${kids.join("\n")}` : ""}` : "Break down this idea into an epic and work items:\n\n",
-    [
-      "How:",
-      "1. Read the epic and its tickets (ticket_get), and the code as needed. Ask me what is unclear.",
-      "2. Propose 2-3 approaches with their cost and risk, and recommend one.",
-      "3. Break the chosen one into work items, each about one agent session; skip what exists already. Each body:",
-      "   a first line `Kind: <kind>` (code, research, analytics, experiment, plan, or a kind of the project's own), then",
-      "   Goal / Context / an `## Acceptance criteria` heading with its list of checks / Out of scope.",
-      "4. All of this is your plan. Once I approve it, create them with one ticket_create call" + (v ? ` (parent ${v.ticket.key})` : " (the epic first, epic: true)") +
-        ", each item's blockers in its blockedBy (and relates where useful), not in its body.",
-    ].join("\n"),
-  ].join("\n\n");
-}
+import { originKey, type TicketDraft, type TrackerArgs, type TrackerOp } from "./protocol.ts";
+import type { Category, Created, RepoMap, Status, Ticket, TicketList, Tracker, Trackers, TicketView } from "./tickets-shared.ts";
+import { jira as JIRA, linear as LIN, linearOk, trackerError, type Adf, type JiraIssue, type JiraLinks, type JiraType, type LinearNode, type LinearRelations } from "./external-schema.ts";
+import { parse } from "./settings-schema.ts";
+import type { z } from "zod";
+export * from "./tickets-shared.ts";
 
 // Atlassian Document Format → markdown: paragraphs, headings, lists, code, quotes, links, mentions; any other node
 // becomes its text.
-type Adf = { type?: string; text?: string; attrs?: Record<string, any>; marks?: { type: string; attrs?: Record<string, any> }[]; content?: Adf[] };
 export function adfToMd(n: Adf | null | undefined): string {
   if (!n || typeof n !== "object") return "";
   const kids = (sep = "") => (n.content ?? []).map(adfToMd).join(sep);
@@ -199,17 +28,17 @@ export function adfToMd(n: Adf | null | undefined): string {
       return s;
     }
     case "paragraph": return kids();
-    case "heading": return `${"#".repeat(Math.min(6, Math.max(1, n.attrs?.level ?? 1)))} ${kids()}`;
+    case "heading": return `${"#".repeat(Math.min(6, Math.max(1, Number(n.attrs?.level ?? 1))))} ${kids()}`;
     case "hardBreak": return "\n";
-    case "mention": return n.attrs?.text ?? "";
-    case "emoji": return n.attrs?.text ?? n.attrs?.shortName ?? "";
-    case "inlineCard": case "blockCard": return n.attrs?.url ?? "";
+    case "mention": return String(n.attrs?.text ?? "");
+    case "emoji": return String(n.attrs?.text ?? n.attrs?.shortName ?? "");
+    case "inlineCard": case "blockCard": return String(n.attrs?.url ?? "");
     case "rule": return "---";
     case "codeBlock": return `\`\`\`${n.attrs?.language ?? ""}\n${kids()}\n\`\`\``;
     case "blockquote": return blocks().replace(/^/gm, "> ");
     case "bulletList": case "orderedList":
       return (n.content ?? []).map((li, i) => {
-        const mark = n.type === "bulletList" ? "- " : `${(n.attrs?.order ?? 1) + i}. `;
+        const mark = n.type === "bulletList" ? "- " : `${Number(n.attrs?.order ?? 1) + i}. `;
         return mark + (li.content ?? []).map(adfToMd).filter(Boolean).join("\n").replace(/\n/g, `\n${" ".repeat(mark.length)}`);
       }).join("\n");
     // Jira's checklist: its items' text inline; a nested list sits beside them in the list.
@@ -220,24 +49,24 @@ export function adfToMd(n: Adf | null | undefined): string {
 }
 
 const LINEAR = "https://api.linear.app/graphql";
-const linearCat = (type?: string): Category => (type === "completed" ? "done" : type === "canceled" ? "canceled" : type === "started" ? "started" : "todo");
+const linearCat = (type?: string | null): Category => (type === "completed" ? "done" : type === "canceled" ? "canceled" : type === "started" ? "started" : "todo");
 const JIRA_CAT: Record<string, Category> = { new: "todo", indeterminate: "started", done: "done" };
 const ISSUE = "identifier title url branchName priority updatedAt state { name type } assignee { name }";
 const RELATIONS = `relations { nodes { id type relatedIssue { ${ISSUE} } } } inverseRelations { nodes { id type issue { ${ISSUE} } } }`;
 const KEY = /^[A-Za-z][A-Za-z0-9]*-\d+$/;
 
-export function linearTicket(n: any): Ticket {
+export function linearTicket(n: LinearNode): Ticket {
   return {
     key: n.identifier, title: n.title, url: n.url, tracker: "linear", state: n.state?.name ?? "", category: linearCat(n.state?.type),
     ...(n.assignee?.name && { assignee: n.assignee.name }), ...(typeof n.priority === "number" && { priority: n.priority }),
     ...(n.branchName && { branch: n.branchName }), updatedAt: n.updatedAt,
   };
 }
-export function jiraTicket(i: any, site: string): Ticket {
+export function jiraTicket(i: JiraIssue, site: string): Ticket {
   const f = i.fields ?? {};
   return {
     key: i.key, title: f.summary ?? "", url: `${site}/browse/${i.key}`, tracker: "jira", state: f.status?.name ?? "",
-    category: JIRA_CAT[f.status?.statusCategory?.key] ?? "todo", ...(f.assignee?.displayName && { assignee: f.assignee.displayName }), updatedAt: f.updated ?? "",
+    category: JIRA_CAT[f.status?.statusCategory?.key ?? ""] ?? "todo", ...(f.assignee?.displayName && { assignee: f.assignee.displayName }), updatedAt: f.updated ?? "",
   };
 }
 
@@ -246,14 +75,14 @@ export function jiraTicket(i: any, site: string): Ticket {
 // <inward> that" (this is blocked by that).
 type Kind = "blocks" | "related";
 type Rel = { id: string; kind: Kind; out: boolean; ticket: Ticket };
-const linearRels = (i: any): Rel[] => [
-  ...((i.relations?.nodes ?? []) as any[]).map((r) => ({ r, t: r.relatedIssue, out: true })),
-  ...((i.inverseRelations?.nodes ?? []) as any[]).map((r) => ({ r, t: r.issue, out: false })),
+const linearRels = (i: LinearRelations): Rel[] => [
+  ...(i.relations?.nodes ?? []).map((r) => ({ r, t: r.relatedIssue, out: true })),
+  ...(i.inverseRelations?.nodes ?? []).map((r) => ({ r, t: r.issue, out: false })),
 ].flatMap(({ r, t, out }) => (t && (r.type === "blocks" || r.type === "related") ? [{ id: r.id, kind: r.type as Kind, out, ticket: linearTicket(t) }] : []));
-const jiraRels = (i: any, site: string): Rel[] => ((i.fields?.issuelinks ?? []) as any[]).flatMap((l) => {
+const jiraRels = (i: JiraLinks, site: string): Rel[] => (i.fields?.issuelinks ?? []).flatMap((l) => {
   const kind: Kind | undefined = l.type?.name === "Blocks" || l.type?.outward === "blocks" ? "blocks" : l.type?.name === "Relates" ? "related" : undefined;
   const o = l.outwardIssue ?? l.inwardIssue;
-  return kind && o ? [{ id: String(l.id), kind, out: !!l.outwardIssue, ticket: jiraTicket(o, site) }] : [];
+  return kind && o ? [{ id: l.id, kind, out: !!l.outwardIssue, ticket: jiraTicket(o, site) }] : [];
 });
 const grouped = (rs: Rel[]) => {
   const of = (f: (r: Rel) => boolean) => rs.filter(f).map((r) => r.ticket);
@@ -278,29 +107,31 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
   };
 
   // Every failure goes through here: the token never reaches a message. absent: Linear's own GraphQL not-found.
-  async function req(c: Trackers, tracker: Tracker, url: string, init: RequestInit = {}): Promise<any> {
+  // A response not of schema's shape fails as one: "<tracker>: response.<path> must be <what>".
+  async function req<S extends z.ZodType>(c: Trackers, tracker: Tracker, url: string, schema: S, init: RequestInit = {}): Promise<z.output<S>> {
     const secrets = { LINEAR: c.linear?.apiKey ?? "", JIRA: c.jira?.token ?? "", JIRA_BASIC: c.jira ? btoa(`${c.jira.email}:${c.jira.token}`) : "" };
     try {
       const auth = tracker === "linear" ? c.linear!.apiKey : `Basic ${secrets.JIRA_BASIC}`;
       const r = await f(url, { ...init, headers: { Authorization: auth, Accept: "application/json", "Content-Type": "application/json" }, signal: AbortSignal.timeout(20_000) });
-      const j: any = await r.json().catch(() => ({}));
-      const e = j ?? {}; // Jira answers some writes with `null`; returned as is, so a caller reading fields off it still fails
-      const why = e.errors?.[0]?.message ?? e.errorMessages?.[0] ?? Object.values(e.errors ?? {})[0];
+      const j: unknown = await r.json().catch(() => ({}));
+      const e = trackerError.safeParse(j).data ?? {}; // an answer not of this shape carries no error text
+      const why = (Array.isArray(e.errors) ? e.errors[0]?.message : undefined) ?? e.errorMessages?.[0] ?? Object.values(e.errors ?? {})[0];
       if (!r.ok || why) {
-        const absent = tracker === "linear" && Array.isArray(e.errors) && /^Entity not found\b/.test(e.errors[0]?.message);
+        const absent = tracker === "linear" && Array.isArray(e.errors) && /^Entity not found\b/.test(e.errors[0]?.message ?? "");
         throw Object.assign(new Error(`${r.status}${why ? ` ${why}` : ` ${r.statusText}`}`), { absent });
       }
-      return j;
+      return parse(schema, j, "response");
     } catch (e) {
-      throw Object.assign(new Error(redact(`${tracker}: ${(e as Error)?.message ?? e}`, secrets)), { absent: !!(e as any)?.absent });
+      throw Object.assign(new Error(redact(`${tracker}: ${(e as Error)?.message ?? e}`, secrets)), { absent: !!(e as { absent?: boolean } | null)?.absent });
     }
   }
-  const gql = (c: Trackers, query: string, variables: object) =>
-    req(c, "linear", LINEAR, { method: "POST", body: JSON.stringify({ query, variables }) }).then((j) => j.data);
-  const jira = (c: Trackers, path: string, init?: RequestInit) => req(c, "jira", `${c.jira!.site}${path}`, init);
+  // data: the query's own schema.
+  const gql = <S extends z.ZodType>(c: Trackers, data: S, query: string, variables: object) =>
+    req(c, "linear", LINEAR, LIN.data(data), { method: "POST", body: JSON.stringify({ query, variables }) }).then((j) => (j as { data: z.output<S> }).data); // checked: tsc can't see it through the generic
+  const jira = <S extends z.ZodType>(c: Trackers, schema: S, path: string, init?: RequestInit) => req(c, "jira", `${c.jira!.site}${path}`, schema, init);
 
   const lid = async (c: Trackers, key: string): Promise<string> => {
-    const d = await gql(c, `query($id: String!) { issue(id: $id) { id } }`, { id: key });
+    const d = await gql(c, LIN.id, `query($id: String!) { issue(id: $id) { id } }`, { id: key });
     if (!d.issue) throw new Error(`linear: no issue ${key}`);
     return d.issue.id;
   };
@@ -309,14 +140,14 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
     const filter = { state: { type: { nin: ["completed", "canceled"] } }, ...(m?.team && { team: { key: { eq: m.team } } }),
       ...(m?.scope === "free" && { or: [{ assignee: { isMe: { eq: true } } }, { assignee: { null: true } }] }) };
     const list = `(first: 100, filter: $filter, orderBy: updatedAt) { nodes { ${ISSUE} } }`;
-    const d = await gql(c, `query($filter: IssueFilter) { ${m?.scope ? `issues${list}` : `viewer { assignedIssues${list} }`} }`, { filter });
-    return ((m?.scope ? d.issues : d.viewer.assignedIssues).nodes as any[]).map(linearTicket);
+    const q = `query($filter: IssueFilter) { ${m?.scope ? `issues${list}` : `viewer { assignedIssues${list} }`} }`;
+    return (m?.scope ? (await gql(c, LIN.issues, q, { filter })).issues : (await gql(c, LIN.assigned, q, { filter })).viewer.assignedIssues).nodes.map(linearTicket);
   }
   async function jiraList(c: Trackers, m?: RepoMap) {
     const who = m?.scope === "all" ? "" : m?.scope === "free" ? "(assignee = currentUser() OR assignee is EMPTY)" : "assignee = currentUser()";
     const jql = m?.jql ?? `${[who, "statusCategory != Done", m?.project && `project = "${m.project.replace(/"/g, "")}"`].filter(Boolean).join(" AND ")} ORDER BY updated DESC`;
-    const j = await jira(c, `/rest/api/3/search/jql?${new URLSearchParams({ jql, fields: "summary,status,assignee,updated", maxResults: "100" })}`);
-    return (j.issues as any[]).map((i) => jiraTicket(i, c.jira!.site));
+    const j = await jira(c, JIRA.search, `/rest/api/3/search/jql?${new URLSearchParams({ jql, fields: "summary,status,assignee,updated", maxResults: "100" })}`);
+    return j.issues.map((i) => jiraTicket(i, c.jira!.site));
   }
 
   // Writes. Linear: the issue's own id and its team's states first; move picks the team's first state of that type.
@@ -328,8 +159,8 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
     const path = `/rest/api/3/issue/${encodeURIComponent(key)}/comment`, raw = id?.startsWith(`${tenant} `) ? id.slice(tenant.length + 1) : undefined;
     if (raw) {
       try {
-        if (tracker === "jira") return own((await jira(c, `${path}/${encodeURIComponent(raw)}`, { method: "PUT", body: JSON.stringify({ body: adfOf(text) }) })).id ?? raw);
-        const r = await gql(c, `mutation($id: String!, $input: CommentUpdateInput!) { commentUpdate(id: $id, input: $input) { success } }`, { id: raw, input: { body: text } });
+        if (tracker === "jira") return own((await jira(c, JIRA.id, `${path}/${encodeURIComponent(raw)}`, { method: "PUT", body: JSON.stringify({ body: adfOf(text) }) })).id ?? raw);
+        const r = await gql(c, linearOk, `mutation($id: String!, $input: CommentUpdateInput!) { commentUpdate(id: $id, input: $input) { success } }`, { id: raw, input: { body: text } });
         if (!r.commentUpdate?.success) throw new Error(`linear: editing the comment on ${key} failed`);
         return own(raw);
       } catch (e) {
@@ -337,24 +168,24 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
       }
     }
     if (tracker === "linear") {
-      const d = await gql(c, `query($id: String!) { issue(id: $id) { id } }`, { id: key });
+      const d = await gql(c, LIN.id, `query($id: String!) { issue(id: $id) { id } }`, { id: key });
       if (!d.issue) throw new Error(`linear: no issue ${key}`);
-      const r = await gql(c, `mutation($input: CommentCreateInput!) { commentCreate(input: $input) { success comment { id } } }`, { input: { issueId: d.issue.id, body: text } });
+      const r = await gql(c, LIN.commentCreate, `mutation($input: CommentCreateInput!) { commentCreate(input: $input) { success comment { id } } }`, { input: { issueId: d.issue.id, body: text } });
       if (!r.commentCreate?.success) throw new Error(`linear: comment on ${key} failed`);
       return own(r.commentCreate.comment?.id);
     }
-    return own((await jira(c, path, { method: "POST", body: JSON.stringify({ body: adfOf(text) }) })).id);
+    return own((await jira(c, JIRA.id, path, { method: "POST", body: JSON.stringify({ body: adfOf(text) }) })).id);
   }
   // Where key can go: Linear, its team's states in order (id: the state's); Jira, its transitions (id: the transition's).
   async function statuses(c: Trackers, tracker: Tracker, key: string): Promise<{ issue: string; list: (Status & { type?: string })[] }> {
     if (tracker === "linear") {
-      const d = await gql(c, `query($id: String!) { issue(id: $id) { id team { states { nodes { id name type position } } } } }`, { id: key });
+      const d = await gql(c, LIN.states, `query($id: String!) { issue(id: $id) { id team { states { nodes { id name type position } } } } }`, { id: key });
       if (!d.issue) throw new Error(`linear: no issue ${key}`);
-      const list = (d.issue.team.states.nodes as any[]).sort((a, b) => a.position - b.position).map((x) => ({ id: x.id, name: x.name, category: linearCat(x.type), type: x.type }));
+      const list = d.issue.team.states.nodes.sort((a, b) => a.position - b.position).map((x) => ({ id: x.id, name: x.name, category: linearCat(x.type), type: x.type }));
       return { issue: d.issue.id, list };
     }
-    const ts = ((await jira(c, `/rest/api/3/issue/${encodeURIComponent(key)}/transitions`)).transitions as any[] ?? []);
-    return { issue: key, list: ts.map((x) => ({ id: String(x.id), name: x.to?.name ?? x.name, category: JIRA_CAT[x.to?.statusCategory?.key] ?? "todo", type: x.to?.statusCategory?.key })) };
+    const ts = (await jira(c, JIRA.transitions, `/rest/api/3/issue/${encodeURIComponent(key)}/transitions`)).transitions ?? [];
+    return { issue: key, list: ts.map((x) => ({ id: x.id, name: x.to?.name ?? x.name, category: JIRA_CAT[x.to?.statusCategory?.key ?? ""] ?? "todo", type: x.to?.statusCategory?.key ?? undefined })) };
   }
   // to: the first started or done status (the factory line's), or one of statuses' by its id.
   async function move(c: Trackers, tracker: Tracker, key: string, to: "started" | "done" | { id: string }): Promise<{ state: string }> {
@@ -363,9 +194,9 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
     const st = typeof to === "object" ? list.find((x) => x.id === to.id) : list.find((x) => x.type === want);
     if (!st) throw new Error(typeof to === "object" ? `${tracker}: ${key} can't move to that status` : tracker === "linear" ? `linear: ${key}'s team has no ${want} state` : `jira: ${key} has no transition to a ${to} status`);
     if (tracker === "linear") {
-      const r = await gql(c, `mutation($id: String!, $input: IssueUpdateInput!) { issueUpdate(id: $id, input: $input) { success } }`, { id: issue, input: { stateId: st.id } });
+      const r = await gql(c, linearOk, `mutation($id: String!, $input: IssueUpdateInput!) { issueUpdate(id: $id, input: $input) { success } }`, { id: issue, input: { stateId: st.id } });
       if (!r.issueUpdate?.success) throw new Error(`linear: moving ${key} failed`);
-    } else await jira(c, `/rest/api/3/issue/${encodeURIComponent(key)}/transitions`, { method: "POST", body: JSON.stringify({ transition: { id: st.id } }) });
+    } else await jira(c, JIRA.unread, `/rest/api/3/issue/${encodeURIComponent(key)}/transitions`, { method: "POST", body: JSON.stringify({ transition: { id: st.id } }) });
     return { state: st.name };
   }
 
@@ -374,24 +205,25 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
   // team if neither has one.
   async function release(c: Trackers, tracker: Tracker, key: string, version: string): Promise<{ version: string }> {
     if (tracker === "jira") {
-      const i = await jira(c, `/rest/api/3/issue/${encodeURIComponent(key)}?fields=project,fixVersions`);
-      if (((i.fields?.fixVersions ?? []) as any[]).some((x) => x.name === version)) return { version };
+      const i = await jira(c, JIRA.release, `/rest/api/3/issue/${encodeURIComponent(key)}?fields=project,fixVersions`);
+      if ((i.fields?.fixVersions ?? []).some((x) => x?.name === version)) return { version };
       const pid = i.fields?.project?.id;
-      if (!((await jira(c, `/rest/api/3/project/${encodeURIComponent(pid)}/versions`)) as any[]).some((x) => x.name === version))
-        await jira(c, "/rest/api/3/version", { method: "POST", body: JSON.stringify({ name: version, projectId: Number(pid) }) });
-      await jira(c, `/rest/api/3/issue/${encodeURIComponent(key)}`, { method: "PUT", body: JSON.stringify({ update: { fixVersions: [{ add: { name: version } }] } }) });
+      if (!(await jira(c, JIRA.versions, `/rest/api/3/project/${encodeURIComponent(String(pid))}/versions`)).some((x) => x.name === version))
+        await jira(c, JIRA.unread, "/rest/api/3/version", { method: "POST", body: JSON.stringify({ name: version, projectId: Number(pid) }) });
+      await jira(c, JIRA.unread, `/rest/api/3/issue/${encodeURIComponent(key)}`, { method: "PUT", body: JSON.stringify({ update: { fixVersions: [{ add: { name: version } }] } }) });
       return { version };
     }
-    const d = await gql(c, `query($id: String!, $n: String!) { issue(id: $id) { id team { id } labels { nodes { name } } } issueLabels(filter: { name: { eq: $n } }) { nodes { id team { id } } } }`, { id: key, n: version });
+    const d = await gql(c, LIN.labels, `query($id: String!, $n: String!) { issue(id: $id) { id team { id } labels { nodes { name } } } issueLabels(filter: { name: { eq: $n } }) { nodes { id team { id } } } }`, { id: key, n: version });
     if (!d.issue) throw new Error(`linear: no issue ${key}`);
-    if ((d.issue.labels.nodes as any[]).some((x) => x.name === version)) return { version };
-    let label = (d.issueLabels.nodes as any[]).find((x) => !x.team || x.team.id === d.issue.team.id)?.id;
+    const i = d.issue;
+    if (i.labels.nodes.some((x) => x.name === version)) return { version };
+    let label = d.issueLabels.nodes.find((x) => !x.team || x.team.id === i.team.id)?.id;
     if (!label) {
-      const r = await gql(c, `mutation($input: IssueLabelCreateInput!) { issueLabelCreate(input: $input) { success issueLabel { id } } }`, { input: { name: version, teamId: d.issue.team.id } });
-      if (!r.issueLabelCreate?.success) throw new Error(`linear: making label ${version} failed`);
-      label = r.issueLabelCreate.issueLabel.id;
+      const r = await gql(c, LIN.labelCreate, `mutation($input: IssueLabelCreateInput!) { issueLabelCreate(input: $input) { success issueLabel { id } } }`, { input: { name: version, teamId: i.team.id } });
+      label = r.issueLabelCreate?.success ? r.issueLabelCreate.issueLabel?.id : undefined;
+      if (!label) throw new Error(`linear: making label ${version} failed`);
     }
-    const r = await gql(c, `mutation($id: String!, $label: String!) { issueAddLabel(id: $id, labelId: $label) { success } }`, { id: d.issue.id, label });
+    const r = await gql(c, linearOk, `mutation($id: String!, $label: String!) { issueAddLabel(id: $id, labelId: $label) { success } }`, { id: i.id, label });
     if (!r.issueAddLabel?.success) throw new Error(`linear: labelling ${key} ${version} failed`);
     return { version };
   }
@@ -400,38 +232,38 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
   // create's; an empty one clears it).
   async function edit(c: Trackers, tracker: Tracker, key: string, e: { title?: string; body?: string }) {
     if (tracker === "linear") {
-      const r = await gql(c, `mutation($id: String!, $input: IssueUpdateInput!) { issueUpdate(id: $id, input: $input) { success } }`,
+      const r = await gql(c, linearOk, `mutation($id: String!, $input: IssueUpdateInput!) { issueUpdate(id: $id, input: $input) { success } }`,
         { id: await lid(c, key), input: { ...(e.title !== undefined && { title: e.title }), ...(e.body !== undefined && { description: e.body }) } });
       if (!r.issueUpdate?.success) throw new Error(`linear: editing ${key} failed`);
       return;
     }
-    await jira(c, `/rest/api/3/issue/${encodeURIComponent(key)}`, { method: "PUT", body: JSON.stringify({ fields: { ...(e.title !== undefined && { summary: e.title }), ...(e.body !== undefined && { description: e.body.trim() ? adfOf(e.body) : null }) } }) });
+    await jira(c, JIRA.unread, `/rest/api/3/issue/${encodeURIComponent(key)}`, { method: "PUT", body: JSON.stringify({ fields: { ...(e.title !== undefined && { summary: e.title }), ...(e.body !== undefined && { description: e.body.trim() ? adfOf(e.body) : null }) } }) });
   }
 
   // from blocks to (blocks), or from and to relate. Linear: issue ids, the blocker is issueId. Jira: keys.
   async function relate(c: Trackers, tracker: Tracker, kind: Kind, from: string, to: string) {
     if (tracker === "linear") {
-      const r = await gql(c, `mutation($input: IssueRelationCreateInput!) { issueRelationCreate(input: $input) { success } }`, { input: { issueId: from, relatedIssueId: to, type: kind } });
+      const r = await gql(c, linearOk, `mutation($input: IssueRelationCreateInput!) { issueRelationCreate(input: $input) { success } }`, { input: { issueId: from, relatedIssueId: to, type: kind } });
       if (!r.issueRelationCreate?.success) throw new Error(`linear: relating ${from} and ${to} failed`);
       return;
     }
     // Blocks: the inwardIssue blocks the outwardIssue (which then shows "is blocked by"). The most-cited reading of
     // Jira's inverted naming, not yet confirmed on a live site: check it there.
-    await jira(c, "/rest/api/3/issueLink", { method: "POST", body: JSON.stringify({ type: { name: kind === "blocks" ? "Blocks" : "Relates" }, inwardIssue: { key: from }, outwardIssue: { key: to } }) });
+    await jira(c, JIRA.unread, "/rest/api/3/issueLink", { method: "POST", body: JSON.stringify({ type: { name: kind === "blocks" ? "Blocks" : "Relates" }, inwardIssue: { key: from }, outwardIssue: { key: to } }) });
   }
   async function unrelate(c: Trackers, tracker: Tracker, id: string) {
-    if (tracker === "jira") return void (await jira(c, `/rest/api/3/issueLink/${encodeURIComponent(id)}`, { method: "DELETE" }));
-    const r = await gql(c, `mutation($id: String!) { issueRelationDelete(id: $id) { success } }`, { id });
+    if (tracker === "jira") return void (await jira(c, JIRA.unread, `/rest/api/3/issueLink/${encodeURIComponent(id)}`, { method: "DELETE" }));
+    const r = await gql(c, linearOk, `mutation($id: String!) { issueRelationDelete(id: $id) { success } }`, { id });
     if (!r.issueRelationDelete?.success) throw new Error(`linear: removing relation ${id} failed`);
   }
   // key's relations as they are first: one already there is skipped, so running it again is harmless.
   async function link(c: Trackers, tracker: Tracker, key: string, a: { blockedBy: string[]; relates: string[]; unlink: string[] }) {
     let id = key, rels: Rel[];
     if (tracker === "linear") {
-      const d = await gql(c, `query($id: String!) { issue(id: $id) { id ${RELATIONS} } }`, { id: key });
+      const d = await gql(c, LIN.relations, `query($id: String!) { issue(id: $id) { id ${RELATIONS} } }`, { id: key });
       if (!d.issue) throw new Error(`linear: no issue ${key}`);
       id = d.issue.id, rels = linearRels(d.issue);
-    } else rels = jiraRels(await jira(c, `/rest/api/3/issue/${encodeURIComponent(key)}?fields=issuelinks`), c.jira!.site);
+    } else rels = jiraRels(await jira(c, JIRA.links, `/rest/api/3/issue/${encodeURIComponent(key)}?fields=issuelinks`), c.jira!.site);
     const has = (kind: Kind, k: string) => rels.some((r) => r.kind === kind && r.ticket.key === k && (kind === "related" || !r.out));
     const other = (k: string) => (tracker === "linear" ? lid(c, k) : k);
     for (const k of a.blockedBy) if (!has("blocks", k)) await relate(c, tracker, "blocks", await other(k), id);
@@ -450,14 +282,14 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
     try {
       if (tracker === "linear") {
         const lookup = async (key: string) => {
-          const d = await gql(c, `query($id: String!) { issue(id: $id) { id team { id } } }`, { id: key });
+          const d = await gql(c, LIN.team, `query($id: String!) { issue(id: $id) { id team { id } } }`, { id: key });
           if (!d.issue) throw new Error(`linear: no issue ${key}`);
-          return d.issue as { id: string; team: { id: string } };
+          return d.issue;
         };
         const parents = new Map<string, string>(); // existing key -> id
         let team: string | undefined;
         if (m?.team) {
-          team = (await gql(c, `query($k: String!) { teams(filter: { key: { eq: $k } }) { nodes { id } } }`, { k: m.team.toUpperCase() })).teams.nodes[0]?.id;
+          team = (await gql(c, LIN.teams, `query($k: String!) { teams(filter: { key: { eq: $k } }) { nodes { id } } }`, { k: m.team.toUpperCase() })).teams.nodes[0]?.id;
           if (!team) throw new Error(`linear: no team ${m.team}`); // the mapped one, never the parent's instead
         }
         for (const k of new Set(items.flatMap((x) => (x.parent && !items.some((y) => y.ref === x.parent) ? [x.parent] : [])))) { // all before the first write
@@ -468,23 +300,24 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
         if (!team) throw new Error("linear: no team: set this repo's team in Settings › Trackers");
         for (const x of items) {
           const parentId = x.parent && (ids.get(x.parent) ?? parents.get(x.parent));
-          const r = await gql(c, `mutation($input: IssueCreateInput!) { issueCreate(input: $input) { success issue { id identifier url } } }`,
+          const r = await gql(c, LIN.issueCreate, `mutation($input: IssueCreateInput!) { issueCreate(input: $input) { success issue { id identifier url } } }`,
             { input: { teamId: team, title: x.title, description: x.body, ...(parentId && { parentId }) } });
-          if (!r.issueCreate?.success) throw new Error(`linear: creating "${x.title}" failed`);
-          ids.set(x.ref, r.issueCreate.issue.id);
-          created.push({ ref: x.ref, key: r.issueCreate.issue.identifier, url: r.issueCreate.issue.url });
+          const made = r.issueCreate?.success ? r.issueCreate.issue : undefined;
+          if (!made) throw new Error(`linear: creating "${x.title}" failed`);
+          ids.set(x.ref, made.id);
+          created.push({ ref: x.ref, key: made.identifier, url: made.url });
         }
       } else {
         const project = (m?.project ?? ext?.replace(/-\d+$/, ""))?.toUpperCase(); // keys are upper case, a mapping may not be
         if (!project) throw new Error("jira: no project: set this repo's project in Settings › Trackers");
-        const j = await jira(c, `/rest/api/3/issue/createmeta/${encodeURIComponent(project)}/issuetypes`);
-        const types = ((j.issueTypes ?? j.createMetaIssueType ?? []) as any[]);
-        const level = (t: any) => t.hierarchyLevel ?? (t.subtask ? -1 : /^epic$/i.test(t.name) ? 1 : 0);
-        const pick = (l: number) => types.find((t) => level(t) === l && /^(task|story|epic|sub-?task)$/i.test(t.name)) ?? types.find((t) => level(t) === l);
+        const j = await jira(c, JIRA.types, `/rest/api/3/issue/createmeta/${encodeURIComponent(project)}/issuetypes`);
+        const types = j.issueTypes ?? j.createMetaIssueType ?? [];
+        const level = (t: Partial<JiraType>) => t.hierarchyLevel ?? (t.subtask ? -1 : /^epic$/i.test(t.name ?? "") ? 1 : 0);
+        const pick = (l: number) => types.find((t) => level(t) === l && /^(task|story|epic|sub-?task)$/i.test(t.name ?? "")) ?? types.find((t) => level(t) === l);
         // Every item's type before the first write: a child sits one level under its parent, an existing one read.
         const levels = new Map<string, number>(), name = { 1: "epic", 0: "standard", [-1]: "subtask" } as Record<number, string>;
         for (const x of items) {
-          if (x.parent && !levels.has(x.parent)) levels.set(x.parent, level((await jira(c, `/rest/api/3/issue/${encodeURIComponent(x.parent)}?fields=issuetype`)).fields?.issuetype ?? {}));
+          if (x.parent && !levels.has(x.parent)) levels.set(x.parent, level((await jira(c, JIRA.issuetype, `/rest/api/3/issue/${encodeURIComponent(x.parent)}?fields=issuetype`)).fields?.issuetype ?? {}));
           const l = x.epic ? 1 : x.parent ? levels.get(x.parent)! - 1 : 0;
           if (x.parent && l >= levels.get(x.parent)!) throw new Error(`jira: ${x.ref} can't be an epic under ${x.parent}`);
           if (l === -1 && x.parent && !items.some((y) => y.ref === x.parent) && !x.parent.startsWith(`${project}-`)) throw new Error(`jira: subtask ${x.ref} must be in ${x.parent}'s project, not ${project}`);
@@ -492,9 +325,9 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
           levels.set(x.ref, l);
         }
         for (const x of items) {
-          const type = pick(levels.get(x.ref)!);
+          const type = pick(levels.get(x.ref)!)!; // every item's checked above
           const parent = x.parent && (ids.get(x.parent) ?? x.parent);
-          const r = await jira(c, "/rest/api/3/issue", { method: "POST", body: JSON.stringify({
+          const r = await jira(c, JIRA.key, "/rest/api/3/issue", { method: "POST", body: JSON.stringify({
             fields: { project: { key: project }, summary: x.title, ...(x.body.trim() && { description: adfOf(x.body) }), issuetype: { id: type.id }, ...(parent && { parent: { key: parent } }) },
           }) });
           ids.set(x.ref, r.key);
@@ -517,24 +350,24 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
 
   async function view(c: Trackers, tracker: Tracker, key: string): Promise<TicketView> {
     if (tracker === "linear") {
-      const d = await gql(c, `query($id: String!) { issue(id: $id) { ${ISSUE} description priorityLabel createdAt creator { name } labels { nodes { name } } parent { identifier } ${RELATIONS} children(first: 100) { nodes { ${ISSUE} } } comments(first: 50) { nodes { body createdAt user { name } } } } }`, { id: key });
+      const d = await gql(c, LIN.view, `query($id: String!) { issue(id: $id) { ${ISSUE} description priorityLabel createdAt creator { name } labels { nodes { name } } parent { identifier } ${RELATIONS} children(first: 100) { nodes { ${ISSUE} } } comments(first: 50) { nodes { body createdAt user { name } } } } }`, { id: key });
       if (!d.issue) throw new Error(`linear: no issue ${key}`);
-      const comments = (d.issue.comments.nodes as any[]).map((x) => ({ author: x.user?.name ?? "?", body: x.body ?? "", createdAt: x.createdAt }))
+      const comments = d.issue.comments.nodes.map((x) => ({ author: x.user?.name ?? "?", body: x.body ?? "", createdAt: x.createdAt }))
         .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-      const children = ((d.issue.children?.nodes ?? []) as any[]).map(linearTicket);
-      const i = d.issue, labels = ((i.labels?.nodes ?? []) as any[]).map((x) => x.name);
+      const children = (d.issue.children?.nodes ?? []).map(linearTicket);
+      const i = d.issue, labels = (i.labels?.nodes ?? []).map((x) => x.name);
       const meta = { ...(i.priority && i.priorityLabel && { priority: i.priorityLabel }), ...(labels.length && { labels }), ...(i.creator?.name && { reporter: i.creator.name }), ...(i.createdAt && { createdAt: i.createdAt }) };
       return { ticket: linearTicket(i), body: i.description ?? "", comments, ...meta, ...(d.issue.parent && { parent: d.issue.parent.identifier }), ...(children.length && { children }), ...grouped(linearRels(d.issue)), fetchedAt: Date.now() };
     }
     const [i, kids] = await Promise.all([
-      jira(c, `/rest/api/3/issue/${encodeURIComponent(key)}?fields=summary,status,assignee,updated,description,comment,parent,issuelinks,priority,labels,created,reporter`),
-      jira(c, `/rest/api/3/search/jql?${new URLSearchParams({ jql: `parent = "${key.replace(/["\\]/g, "")}" ORDER BY created ASC`, fields: "summary,status,assignee,updated", maxResults: "100" })}`),
+      jira(c, JIRA.view, `/rest/api/3/issue/${encodeURIComponent(key)}?fields=summary,status,assignee,updated,description,comment,parent,issuelinks,priority,labels,created,reporter`),
+      jira(c, JIRA.children, `/rest/api/3/search/jql?${new URLSearchParams({ jql: `parent = "${key.replace(/["\\]/g, "")}" ORDER BY created ASC`, fields: "summary,status,assignee,updated", maxResults: "100" })}`),
     ]);
-    const comments = ((i.fields?.comment?.comments ?? []) as any[]).map((x) => ({ author: x.author?.displayName ?? "?", body: adfToMd(x.body), createdAt: x.created ?? "" }));
-    const children = ((kids.issues ?? []) as any[]).map((x) => jiraTicket(x, c.jira!.site));
-    const f = i.fields ?? {}, labels: string[] = f.labels ?? [];
-    const meta = { ...(f.priority?.name && { priority: f.priority.name }), ...(labels.length && { labels }), ...(f.reporter?.displayName && { reporter: f.reporter.displayName }), ...(f.created && { createdAt: f.created }) };
-    return { ticket: jiraTicket(i, c.jira!.site), body: adfToMd(f.description), comments, ...meta, ...(i.fields?.parent?.key && { parent: i.fields.parent.key }), ...(children.length && { children }), ...grouped(jiraRels(i, c.jira!.site)), fetchedAt: Date.now() };
+    const comments = (i.fields?.comment?.comments ?? []).map((x) => ({ author: x.author?.displayName ?? "?", body: adfToMd(x.body), createdAt: x.created ?? "" }));
+    const children = (kids.issues ?? []).map((x) => jiraTicket(x, c.jira!.site));
+    const f = i.fields, labels = f?.labels ?? [];
+    const meta = { ...(f?.priority?.name && { priority: f.priority.name }), ...(labels.length && { labels }), ...(f?.reporter?.displayName && { reporter: f.reporter.displayName }), ...(f?.created && { createdAt: f.created }) };
+    return { ticket: jiraTicket(i, c.jira!.site), body: adfToMd(f?.description), comments, ...meta, ...(i.fields?.parent?.key && { parent: i.fields.parent.key }), ...(children.length && { children }), ...grouped(jiraRels(i, c.jira!.site)), fetchedAt: Date.now() };
   }
 
   const set = (c: Trackers) => (["linear", "jira"] as const).filter((x) => c[x]);
@@ -657,8 +490,8 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
       const c = read(), m = repo(c, origin), ext = items.map((x) => x.parent).find((x) => x && !items.some((y) => y.ref === x));
       const absent = (e: Error & { absent?: boolean }) => (e.absent || /^jira: 404\b/.test(e.message) ? false : Promise.reject(e));
       const found = (x: Tracker, k: string) => x === "linear"
-        ? gql(c, `query($id: String!) { issue(id: $id) { id } }`, { id: k }).then((d) => !!d.issue, absent)
-        : jira(c, `/rest/api/3/issue/${encodeURIComponent(k)}?fields=issuetype`).then(() => true, absent);
+        ? gql(c, LIN.id, `query($id: String!) { issue(id: $id) { id } }`, { id: k }).then((d) => !!d.issue, absent)
+        : jira(c, JIRA.unread, `/rest/api/3/issue/${encodeURIComponent(k)}?fields=issuetype`).then(() => true, absent);
       const has = async (k: string) => { for (const x of set(c)) if (await found(x, k)) return x; };
       if (mapped && !m) return { created: [] };
       const tracker = m?.tracker ?? (set(c).length === 1 ? set(c)[0] : ext ? (await ownerOf(c, ext, origin)) ?? (await has(ext)) : undefined);
@@ -674,8 +507,8 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
     async test(tracker: Tracker): Promise<{ user: string }> {
       const c = read();
       if (!c[tracker]) throw new Error(`${tracker} is not set up`);
-      if (tracker === "linear") return { user: (await gql(c, "{ viewer { name email } }", {})).viewer.name };
-      return { user: (await jira(c, "/rest/api/3/myself")).displayName };
+      if (tracker === "linear") return { user: (await gql(c, LIN.viewer, "{ viewer { name email } }", {})).viewer.name };
+      return { user: (await jira(c, JIRA.myself, "/rest/api/3/myself")).displayName };
     },
     clear: () => cache.clear(), // the config changed
     mapped: (key: string, origin?: string) => mappedFor(read(), key, origin), // the factory line's ops: key is the repo's mapped tracker's

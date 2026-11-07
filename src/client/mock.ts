@@ -12,7 +12,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { defaultNamed, DUCKS } from "../hostd/db.ts";
 import type { Client, ClientUpdate, HostState } from "./types.ts";
-import { acceptanceOf, draftOf, kindOfBody, readyRowOf, type Status, type Ticket, type Tickets, type TicketView } from "../tickets.ts";
+import { acceptanceOf, draftOf, kindOfBody, readyRowOf, type Status, type Ticket, type TicketView } from "../tickets-shared.ts";
+import type { Tickets } from "../tickets.ts";
 import type { CheckStep } from "./deploy.ts";
 import { aliasOf, blockError, extra, kv, type Resolved } from "./sshconfig.ts";
 
