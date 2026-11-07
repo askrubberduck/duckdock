@@ -20,6 +20,8 @@ test("keyId names printable keys by what they type", () => {
   expect(keyId(k("return", { sequence: "\r" }))).toBe("return");
   expect(keyId(k("", { sequence: "\x1b!" }))).toBe("meta+!"); // alt+! comes unnamed
   expect(keyId(k("", { sequence: "\x1b[" }))).toBe("meta+[");
+  expect(keyId(k("1", { meta: true, shift: true, sequence: "!" }))).toBe("meta+!"); // kitty's alt+shift+1, alternate keys on
+  expect(keyId(k("1", { meta: true, sequence: "1" }))).toBe("meta+1");
 });
 
 test("a Russian layout's letter is the Latin key it sits on: bindings and y answer there too", () => {

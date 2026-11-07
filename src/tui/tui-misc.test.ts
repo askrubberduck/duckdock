@@ -10,7 +10,7 @@ test.skipIf(!Bun.which("tmux"))("the running strip above the composer opens the 
   await until("the strip", (s) => /│ ◐ Run the slow suite · .*↓ to view\s+│\n.*│ ⧗ bun run dev --watch · \d+m \d+s\s+│\n.*│ › /.test(s));
   await until("the background agent's latest step", (s) => s.includes("◐ Run the slow suite · 4 tool uses · Bash bun test e2e"));
   await keys("C-s");
-  await until("the scripts' list", (s) => s.includes("space run/stop") && /│ › setup\s/.test(s));
+  await until("the scripts' list, loaded as it shows", (s) => s.includes("space run/stop") && /│ › setup\s/.test(s) && s.includes("Dev server"));
   await keys("Down", "Space", "Tab", "Enter"); // run dev; the workspaces, enter: the composer
   await until("the running script in the strip", (s) => /│ ▶ Dev server\s+│\n.*│ › /.test(s));
   await keys("Down");

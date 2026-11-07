@@ -26,21 +26,16 @@ test.skipIf(!Bun.which("tmux"))("/factory: the line by project; a waiting item q
     && s.includes("✗ verdict 4/5") && s.includes("✗ the export runs under 1 s for 10k rows"));
   await Bun.sleep(700); // a letter right after it opened is ignored
   await keys("q");
-  await keys("C-k");
-  tmux("send-keys", "-t", "tui", "-l", "factory");
-  await until("the palette row", (s) => s.includes("/factory"));
-  await keys("Enter");
+  await until("back to the line", (s) => s.includes("palette › Factory"));
   await until("queued", (s) => /ENG-161 .*queued · position \d\s+12t · \$3\.10/.test(s));
+  await keys("Escape", "Enter"); // the palette, then the line again from its top
   // a running item shows its question; s stops it
   await until("its ask", (s) => /› ── demo[^\n]*\n[^\n]*ENG-163 .*needs you: asks you/.test(s));
   await keys("Down", "Enter"); // the first row now
   await until("its stop", (s) => s.includes("ENG-163: ? Keep the old") && s.includes("s Stop"));
   await Bun.sleep(700);
   await keys("s");
-  await keys("C-k");
-  tmux("send-keys", "-t", "tui", "-l", "factory");
-  await until("the palette row", (s) => s.includes("/factory"));
-  await keys("Enter");
+  await until("back to the line", (s) => s.includes("palette › Factory"));
   await until("stopped", (s) => /ENG-163 .*stopped by the human/.test(s));
 }, 30_000);
 
@@ -71,7 +66,7 @@ test.skipIf(!Bun.which("tmux"))("/factory: a proposed item's row; g lets it go",
   await until("its verdicts", (s) => s.includes("FP-1: Extract the session store") && s.includes("g Go · k Kill"));
   await Bun.sleep(700); // a letter right after it opened is ignored
   await keys("g");
-  await open();
+  await until("back to the line", (s) => s.includes("palette › Factory"));
   await until("queued", (s) => /FP-1\s+●○{7} .*queued · position \d/.test(s));
 }, 30_000);
 
@@ -92,7 +87,7 @@ test.skipIf(!Bun.which("tmux"))("/factory: a delivered research item's row; a ac
   await until("its document and verdicts", (s) => s.includes("ENG-164: Document delivered") && s.includes("│ why are logins slow?") && s.includes("│ Document by the line's agent") && s.includes("Cache the lookup per request.") && s.includes("p95 login: 840 ms") && s.includes("a Accept · r Reject"));
   await Bun.sleep(700); // a letter right after it opened is ignored
   await keys("a");
-  await open();
+  await until("back to the line", (s) => s.includes("palette › Factory"));
   await until("accepted", (s) => /ENG-164\s+●{8} .*accepted\s+2t · \$0\.90/.test(s));
 }, 30_000);
 
@@ -156,7 +151,7 @@ test.skipIf(!Bun.which("tmux"))("/factory: a proposal's row with the product's d
     && s.includes("y Confirm · n No · g Go · k Kill"));
   await Bun.sleep(700); // a letter right after it opened is ignored
   await keys("y");
-  await open();
+  await until("back to the line", (s) => s.includes("palette › Factory"));
   await until("confirmed", (s) => /FP-2\s+●○{7} .*queued · position \d/.test(s)); // a go as the human's own
 }, 30_000);
 
@@ -217,8 +212,11 @@ test.skipIf(!Bun.which("tmux"))("a ticket's f: the readiness card; p puts it on 
   await keys("f");
   await until("its card, blockers waited for", (s) => s.includes("⧗ Blockers closed — waits for ENG-142") && !s.includes("Fix in the ticket") && s.includes("p put on the line")
     && s.includes("✓ Ticket read from the tracker — linear") && s.includes("✓ Line set up"));
-  await keys("Escape"); // f picked: the ticket's popups closed, the card alone
-  await until("the card closed", (s) => !s.includes("Blockers closed"));
+  await keys("Escape"); // the card nests under the ticket's page
+  await until("the page again", (s) => !s.includes("Blockers closed") && s.includes("ENG-151 · Todo"));
+  await Bun.sleep(1100); // not an esc esc
+  await keys("Escape", "Escape"); // esc esc: all closed
+  await until("all closed", (s) => !s.includes("ENG-151 · Todo") && !s.includes("ENG-151 Rate-limit"));
   await keys("T");
   await until("the tickets list", (s) => s.includes("ENG-142 Fix the login redirect loop"));
   await keys("Right");
@@ -255,10 +253,7 @@ test.skipIf(!Bun.which("tmux"))("/factory: a merged item's escaped defect, its r
   await until("typed", (s) => s.includes("logins loop again"));
   await Bun.sleep(700); // as a choice's: a key right after it opened is ignored
   await keys("Enter");
-  await until("saved", (s) => !s.includes("ENG-158: What escaped"));
-  await keys("C-k");
-  tmux("send-keys", "-t", "tui", "-l", "factory");
-  await until("the palette row", (s) => s.includes("/factory"));
-  await keys("Enter");
+  await until("saved, back to its item", (s) => !s.includes("ENG-158: What escaped") && s.includes("e Escaped defect"));
+  await keys("Escape"); // the line
   await until("escaped", (s) => /ENG-158#2\s+\S+ .*escaped/.test(s));
 }, 30_000);

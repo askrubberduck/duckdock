@@ -241,8 +241,9 @@ export function find(q: string, hosts = state.hosts): Hit[] {
       ...ss.map((s) => ({ host: h, project, ws: w, session: s, key: key(h.name, s.id), mark: chatMark(h.name, s), unread: 0, at: lastActive(h.name, s), r: rank([s.title, s.id, ...where]) })),
     ];
   }));
-  // Nothing typed: waiting for input, then unread, ahead of the rest.
-  const prio = (x: (typeof hits)[number]) => (q ? 0 : x.mark === "input" ? 2 : x.mark === "unread" || x.unread ? 1 : 0);
+  // Waiting for input, then unread, ahead of the rest (of a rank, a query's); with a query, a chat's own mark only, so
+  // a waiting chat comes before its workspace of the same name.
+  const prio = (x: (typeof hits)[number]) => (q && !("session" in x) ? 0 : x.mark === "input" ? 2 : x.mark === "unread" || x.unread ? 1 : 0);
   return hits.filter((x) => x.r).sort((a, b) => b.r - a.r || prio(b) - prio(a) || b.at - a.at).map(({ r: _, ...x }) => x);
 }
 // "project › workspace › chat"

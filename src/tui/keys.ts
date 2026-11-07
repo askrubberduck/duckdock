@@ -152,7 +152,8 @@ export function latin(c: string) {
 // "j", "J", "?", "ctrl+x", "shift+tab", "return", "space", ...: printable keys by what they type.
 export function keyId(k: KeyLike): string {
   if (k.ctrl) return `ctrl+${k.name}`;
-  if (k.meta) return `meta+${k.name}`;
+  // kitty's alternate keys: alt+shift+1 is named "1" with "!" as its text; the text is the key (M-! not M-1)
+  if (k.meta) return `meta+${k.shift && k.sequence.length === 1 && k.sequence > " " ? latin(k.sequence) : k.name}`;
   // esc then a punctuation key (alt+! M-[ in most terminals) comes unnamed
   if (!k.name && k.sequence.length === 2 && k.sequence[0] === "\x1b" && k.sequence[1]! > " ") return `meta+${latin(k.sequence[1]!)}`;
   if (k.name === "tab" && k.shift) return "shift+tab";

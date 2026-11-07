@@ -29,7 +29,7 @@ test.skipIf(!Bun.which("tmux"))("the ticket page: the needs-you bar answered in 
   await until("its page", (s) => s.includes("▌needs you  The builder asks you: Should the export keep") && s.includes("a Answer") && s.includes("EXECUTION") && s.includes("◌ Check"));
   await Bun.sleep(700); // a letter right after it opened is ignored
   await keys("a");
-  await until("the answer line", (s) => s.includes("Question"));
+  await until("the answer line", (s) => s.includes("drop `legacy_id`?─") && s.includes("enter save")); // its title: the path to it, cut from the left
   tmux("send-keys", "-t", "tui", "-l", "keep them");
   await keys("Enter");
   await until("the page without the bar", (s) => s.includes("EXECUTION") && s.includes("ENG-166") && !s.includes("▌needs you"));
