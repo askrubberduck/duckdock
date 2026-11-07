@@ -906,7 +906,7 @@ test("host [factory] without on fills in a project's own and turns no line on; h
 });
 
 test("typesafe: the host's model and url checked; watch.model and decide.model take claude:<model>, typesafe, typesafe:<model> or off only", () => {
-  expect(checkHost({ typesafe: { model: "jev-2", url: "https://jev.example/v1/" } }).typesafe).toEqual({ model: "jev-2", url: "https://jev.example/v1/" });
+  expect(checkHost({ typesafe: { model: "jev-2", url: "https://typesafe.example/v1/" } }).typesafe).toEqual({ model: "jev-2", url: "https://typesafe.example/v1/" });
   for (const [typesafe, err] of [[{ model: "" }, "a model name"], [{ url: "ftp://x" }, "an http(s) URL"], [{ url: "typesafe" }, "an http(s) URL"], [{ key: "k" }, "unknown setting"]] as const)
     expect(() => checkHost({ typesafe })).toThrow(err);
   for (const model of ["claude:sonnet", "typesafe", "typesafe:jev-2", "off"]) expect(checkProject({ factory: { watch: { model }, decide: { model } } }, "local").factory?.decide?.model).toBe(model);

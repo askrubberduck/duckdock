@@ -619,7 +619,7 @@ export function TypeSafeRow({ client, h, hs, setHost, open, toggle }: { client: 
     await reloadSecrets();
   });
   const field = (k: "model" | "url", placeholder: string) => (
-    <AutoField label={t(`agents.typesafe.${k}`)} value={hs.typesafe?.[k] ?? ""} save={(v) => s.go(() => setHost({ typesafe: { [k]: v || null } }))} placeholder={placeholder} className="mono" name={`jev-${k}`} />
+    <AutoField label={t(`agents.typesafe.${k}`)} value={hs.typesafe?.[k] ?? ""} save={(v) => s.go(() => setHost({ typesafe: { [k]: v || null } }))} placeholder={placeholder} className="mono" name={`typesafe-${k}`} />
   );
   return (
     <div className={`agent-row${open ? " open" : ""}`} data-agent="typesafe">

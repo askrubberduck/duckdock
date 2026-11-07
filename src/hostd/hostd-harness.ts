@@ -267,7 +267,7 @@ export function bridge(dir: string, env: Record<string, string | undefined>) {
 // else a PR with no reviews and no threads.
 export function fakeGh() {
   let bin = "", oldPath = "";
-  const ghCalls = () => (existsSync(join(bin, "calls")) ? readFileSync(join(bin, "calls"), "utf8").trim().split("\n").filter((l) => !l.startsWith("pr view")) : []);
+  const ghCalls = () => (existsSync(join(bin, "calls")) ? readFileSync(join(bin, "calls"), "utf8").trim().split("\n").filter((l) => !l.startsWith("pr view") && !(l.startsWith("api graphql") && l.includes("reviewThreads("))) : []); // the PR poll's reads, timing-dependent
   const prIs = (v: object | null) => (v ? writeFileSync(join(bin, "view"), JSON.stringify(v)) : rmSync(join(bin, "view"), { force: true }));
   const apiIs = (v: object | null) => (v ? writeFileSync(join(bin, "api"), JSON.stringify(v)) : rmSync(join(bin, "api"), { force: true }));
   // stderr: pr create fails with it, as gh does when the branch has an open PR already.

@@ -50,9 +50,9 @@ test.skipIf(!Bun.which("tmux"))("/factory: enter on a project's models row sets 
   await until("which", (s) => s.includes("w Watch · d Decide"));
   await Bun.sleep(700); // a letter right after it opened is ignored
   await keys("d");
-  await until("the models", (s) => s.includes("o Off · j TypeSafe (jev-latest) · 1 claude opus") && !s.includes("2 claude"));
+  await until("the models", (s) => s.includes("o Off · t TypeSafe (jev-latest) · 1 claude opus") && !s.includes("2 claude"));
   await Bun.sleep(700);
-  await keys("j");
+  await keys("t");
   await open();
   await until("set", (s) => s.includes("watch off (admitted 9/10) · decide typesafe"));
 }, 30_000);

@@ -68,11 +68,11 @@ test("typesafe: the host's url and model, typesafe:<model> over the model; each 
   const calls: any[] = [], used: unknown[][] = [];
   globalThis.fetch = (async (url: string, init: RequestInit) => (calls.push({ url, body: JSON.parse(String(init.body)) }),
     Response.json({ model: "jev-7", answers: { q: { noul: 0.9 } }, usage: { input_tokens: 1000, output_tokens: 10 } }, { headers: { "X-System-One-Credits": "12" } }))) as typeof fetch;
-  const o = { ...env, typesafe: { model: "jev-host", url: "https://jev.example/v2//" }, used: (...x: unknown[]) => void used.push(x) };
+  const o = { ...env, typesafe: { model: "jev-host", url: "https://typesafe.example/v2//" }, used: (...x: unknown[]) => void used.push(x) };
   const q: Question[] = [{ id: "q", type: "yesno", text: "Q?" }];
   expect((await ask("s", q, askerOf("typesafe", o, 5))).answers[0]).toMatchObject({ answer: "yes", p: 0.9 });
   await ask("s", q, askerOf("typesafe:jev-pinned", o, 5));
-  expect(calls.map((c) => [c.url, c.body.model])).toEqual([["https://jev.example/v2/systemone", "jev-host"], ["https://jev.example/v2/systemone", "jev-pinned"]]);
+  expect(calls.map((c) => [c.url, c.body.model])).toEqual([["https://typesafe.example/v2/systemone", "jev-host"], ["https://typesafe.example/v2/systemone", "jev-pinned"]]);
   expect(used[0]).toEqual(["jev-7", { in: 1000, out: 10 }, 12 * TYPESAFE_CREDIT_USD]);
 });
 

@@ -1549,7 +1549,7 @@ function App({ client }: { client: Client }) {
         const spec = (k: "watch" | "decide") => c?.[k]?.model ?? t("factory.modelOff").toLowerCase();
         const models = `${kn("watch").toLowerCase()} ${spec("watch")}${adm} · ${kn("decide").toLowerCase()} ${spec("decide")}`;
         const pickModel = (k: "watch" | "decide", typesafe?: string) => {
-          const opts = decisionModels(slots ?? [], c?.[k]?.model, typesafe), keyOf = (v: string, n: number) => (v === "" ? "o" : v === "typesafe" ? "j" : String(n - 1));
+          const opts = decisionModels(slots ?? [], c?.[k]?.model, typesafe), keyOf = (v: string, n: number) => (v === "" ? "o" : v === "typesafe" ? "t" : String(n - 1));
           setPop({ k: "choose", at: Date.now(), text: `${name}: ${kn(k)} ${spec(k)}`, hint: opts.map((o, n) => `${keyOf(o.value, n)} ${o.label}`).join(" · "),
             opts: Object.fromEntries(opts.map((o, n) => [keyOf(o.value, n), () => run(call(host, "settings.setLocal", { project: id, patch: { factory: { [k]: { model: o.value || "off" } } } }).then(reload))])) });
         };

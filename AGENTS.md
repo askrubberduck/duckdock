@@ -9,7 +9,8 @@ Conductor-like TUI for running Claude Code / Codex sessions on own SSH hosts. Bu
   with `bun install --os='*' --cpu='*'`.
 - One full `bun run test` per machine at a time: sessions share the machine, and each run spawns
   hostds, tmux and git by the hundred, so concurrent runs saturate the CPU. Wait while
-  `pgrep -f 'bun test --parallel'` finds one, or run only the files you touched.
+  `pgrep -f '^[^ ]*bun test --parallel'` finds one (anchored: a bare pattern matches the waiting
+  shell's own command line, so a wait loop never ends), or run only the files you touched.
 - hostd must not import `src/tui/` (headless hosts); `src/main.ts` loads modes lazily.
 - No backward compatibility: one human, always on the latest build. No migrations or shims for old
   rows, old hostd/client versions, rollback or mixed-version moves; dismiss review findings that rest

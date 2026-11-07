@@ -39,8 +39,8 @@ test("TypeSafe row: key set by secret.set, model and base URL by setHost typesaf
   await settle();
   expect(chip().chip).toBe("keySet");
   expect((await mock.call("local", "secret.list", {})).map((x) => x.name)).toContain(TYPESAFE_KEY);
-  await act(async () => void (await find((e) => e.props.name === "jev-model").props.save("jev-2")));
-  await act(async () => void (await find((e) => e.props.name === "jev-url").props.save("")));
+  await act(async () => void (await find((e) => e.props.name === "typesafe-model").props.save("jev-2")));
+  await act(async () => void (await find((e) => e.props.name === "typesafe-url").props.save("")));
   expect(patches).toEqual([{ typesafe: { model: "jev-2" } }, { typesafe: { url: null } }]);
   r.renderer.destroy();
 });
