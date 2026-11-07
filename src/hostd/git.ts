@@ -21,8 +21,8 @@ export async function git(
   return stdout
 }
 
-export const tryGit = (dir: string, args: string[]) =>
-  git(dir, args).then(
+export const tryGit = (dir: string, args: string[], env: Record<string, string> = {}, timeoutMs?: number) =>
+  git(dir, args, env, timeoutMs).then(
     (s) => s.trim(),
     () => null,
   )
@@ -84,6 +84,10 @@ export function worktreeAdd(repo: string, dir: string, branch: string, startRef?
 }
 
 export const worktreeRemove = (repo: string, dir: string) => git(repo, ['worktree', 'remove', '--force', dir])
+
+// A worktree of ref with no branch (the repo's own checkout untouched), outside worktreeAdd's queue; false: git refused.
+export const worktreeDetach = async (repo: string, dir: string, ref: string, env: Record<string, string> = {}) =>
+  (await tryGit(repo, ['worktree', 'add', '-q', '--detach', dir, ref], env, 120_000)) !== null
 
 export async function removeCheckpoints(dir: string, session: string) {
   const refs = await tryGit(dir, ['for-each-ref', '--format=%(refname)', `refs/duckdock-checkpoints/${session}-*`])

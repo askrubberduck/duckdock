@@ -17,7 +17,7 @@ import { acceptanceOf } from '../tickets.ts'
 import { type Db } from './db.ts'
 import { cell, checkCriteria, criteriaOf, data } from './factory.ts'
 import { gh } from './gh.ts'
-import { runFile } from './proc.ts'
+import { tryGit } from './git.ts'
 import type { Sessions } from './sessions.ts'
 import type { Settings } from './settings.ts'
 
@@ -83,10 +83,7 @@ export function createReview(db: Db, sessions: Sessions, settings: Settings) {
       r = running(v)
     if (v && r?.reviewer === reviewer) ((r.error = error), save(v))
   }
-  const git = async (dir: string, args: string[]) => {
-    const o = await runFile(['git', ...args], { cwd: dir, timeoutMs: 30_000 })
-    return o.code === 0 ? o.stdout.trim() : null
-  }
+  const git = (dir: string, args: string[]) => tryGit(dir, args, {}, 30_000)
   // The task the chat's work answers: the turn's prompt, else its first one.
   const taskOf = (session: string, turn?: number) => {
     const evs = db.events(session, 0) as SessionEvent[]

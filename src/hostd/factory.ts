@@ -93,6 +93,7 @@ import {
 import { type Db, type FactorySwitches, titleOf } from './db.ts'
 import { ask, askerOf, backendOf, UNCLEAR, word, type Question } from './decide.ts'
 import { checkList, gh, prOpenReview, prReviews } from './gh.ts'
+import { git, tryGit, worktreeDetach } from './git.ts'
 import { limits } from './limits.ts'
 import { priceOf } from './prices.ts'
 import { runFile } from './proc.ts'
@@ -333,6 +334,11 @@ const OUTAGE = /rate.?limit|overloaded|capacity|quota|credit|usage limit|\b(429|
 // A turn's dollars: the agent's own figure, else its tokens priced (codex reports tokens only).
 const costOf = (e: Extract<SessionEvent, { type: 'turn_end' }>) =>
   e.costUsd ?? (e.usage ?? []).reduce((n, u) => n + (u.costUsd ?? priceOf(u.model, u.tokens) ?? 0), 0)
+// A turn's dollars charged on its item: the item's and its run's.
+const paid = (r: Pick<ItemRow, 'cost_usd' | 'spent'>, usd: number) => ({
+  cost_usd: r.cost_usd + usd,
+  spent: r.spent + usd,
+})
 
 type Bind = SQLQueryBindings[]
 // The factory tables' rows (createFactory's columns), JSON columns as text: decoded where read.
@@ -530,6 +536,13 @@ type Cols = { name: string } // PRAGMA table_info's
 // factory_items' asking and dispute as written; dispute with the human's verdict on it (factory.dispute).
 type Asking = NonNullable<FactoryItem['asking']> & { by?: string }
 type Dispute = NonNullable<FactoryItem['dispute']> & { verdict?: 'keep' | 'drop'; note?: string; by?: string }
+// ItemRow's JSON columns decoded, each from its text as stored (own data: no checks).
+const rolesIn = (s: string | null | undefined) => JSON.parse(s ?? '{}') as Record<string, string> // role name: chat id
+const askingOf = (s: string | null | undefined) => (s ? (JSON.parse(s) as Asking) : null)
+const writesOf = (s: string | null | undefined) => (s ? (JSON.parse(s) as FactoryWrite[]) : null)
+const keysOf = (s: string | null | undefined) => JSON.parse(s ?? '[]') as string[] // blocked_by, gate_by
+const viewStates = (s: string | null | undefined) => JSON.parse(s ?? '[]') as ViewState[]
+const droppedOf = (s: string | null | undefined) => JSON.parse(s ?? '[]') as string[] // dropped_criteria
 const toItem = (r: ItemRow, verdict?: FactoryVerdict, result: string | null = null): FactoryItem => ({
   project: r.project,
   key: r.key,
@@ -538,7 +551,7 @@ const toItem = (r: ItemRow, verdict?: FactoryVerdict, result: string | null = nu
   result,
   prompt: r.prompt,
   url: r.url ?? null,
-  writes: r.writes ? JSON.parse(r.writes) : null,
+  writes: writesOf(r.writes),
   attempts: r.attempts,
   turns: r.turns,
   costUsd: r.cost_usd,
@@ -550,7 +563,7 @@ const toItem = (r: ItemRow, verdict?: FactoryVerdict, result: string | null = nu
   run: r.run,
   watch: r.watch ?? null,
   ask: r.ask ? JSON.parse(r.ask) : null,
-  asking: r.asking ? JSON.parse(r.asking) : null,
+  asking: askingOf(r.asking),
   dispute: r.dispute ? JSON.parse(r.dispute) : null,
   waitUntil: r.wait_until ?? null,
   heldUntil: r.held_until ?? null,
@@ -562,14 +575,14 @@ const toItem = (r: ItemRow, verdict?: FactoryVerdict, result: string | null = nu
   source: r.source,
   spawnedFrom: r.spawned_from ?? null,
   parent: r.parent ?? null,
-  blockedBy: r.blocked_by ? JSON.parse(r.blocked_by) : [],
+  blockedBy: keysOf(r.blocked_by),
   blocked: !!r.blocked,
   acceptor: r.acceptor,
   acceptedBy: r.accepted_by ?? null,
   report: !!r.report,
   maxUsd: r.max_usd ?? null,
   maxTurns: r.max_turns ?? null,
-  ...(r.views && { views: JSON.parse(r.views) }),
+  ...(r.views && { views: viewStates(r.views) }),
   createdAt: r.created_at,
   updatedAt: r.updated_at,
 })
@@ -954,7 +967,7 @@ export function createFactory(
       `SELECT project, key, views FROM factory_items WHERE views LIKE '%"building"%'`,
     )
     .all()) {
-    const vs = (JSON.parse(r.views!) as ViewState[]).map((v) =>
+    const vs = viewStates(r.views).map((v) =>
       v.state === 'building' ? { ...v, state: 'failed' as const, log: 'hostd restarted during its build' } : v,
     )
     raw
@@ -972,13 +985,17 @@ export function createFactory(
     if (!r) throw new Error(`no factory item ${key} in project ${project}`)
     return r
   }
-  const set = (r: ItemRow, f: Record<string, SQLQueryBindings>) => {
-    const ks = Object.keys(f)
+  // A row's columns f set, updated_at now; where's ? bound to keys.
+  const update = (table: string, f: Record<string, SQLQueryBindings>, where: string, ...keys: SQLQueryBindings[]) =>
     raw
       .query(
-        `UPDATE factory_items SET ${ks.map((k) => `${k} = ?`).join(', ')}, updated_at = ? WHERE project = ? AND key = ?`,
+        `UPDATE ${table} SET ${Object.keys(f)
+          .map((k) => `${k} = ?`)
+          .join(', ')}, updated_at = ? WHERE ${where}`,
       )
-      .run(...Object.values(f), Date.now(), r.project, r.key)
+      .run(...Object.values(f), Date.now(), ...keys)
+  const set = (r: ItemRow, f: Record<string, SQLQueryBindings>) => {
+    update('factory_items', f, 'project = ? AND key = ?', r.project, r.key)
     const was = r.session
     Object.assign(r, f)
     // its builder chat's row carries the open question (sessions.onAsking): sent again, after the caller's transaction;
@@ -1232,9 +1249,14 @@ export function createFactory(
     const v: FactoryReview[] = []
     for (const x of rounds) {
       const prev = v.at(-1)?.sha
-      const out =
-        prev && x.sha ? await runFile(['git', 'diff', '--name-only', `${prev}..${x.sha}`], { cwd: w.dir }) : null
-      v.push({ ...x, changed: out?.code === 0 ? out.stdout.split('\n').filter(Boolean) : null })
+      const changed =
+        prev && x.sha
+          ? await git(w.dir, ['diff', '--name-only', `${prev}..${x.sha}`]).then(
+              (s) => s.split('\n').filter(Boolean),
+              () => null,
+            )
+          : null
+      v.push({ ...x, changed })
     }
     reviewCache.set(l!.reason, { at: Date.now(), v })
     if (hit && JSON.stringify(hit.v) !== JSON.stringify(v)) status(r.project, r.key)
@@ -1322,18 +1344,10 @@ export function createFactory(
   // A landed SHA's release: the first version tag (by version order) of the project that contains it, as fetched.
   const releaseOf = async (r: ItemRow, dir: string, env: Record<string, string>) => {
     if (r.release || !/^[0-9a-f]{40}$/.test(r.reason ?? '')) return
-    const out = await runFile(['git', 'tag', '--contains', r.reason!, '--sort=version:refname'], {
-      cwd: dir,
-      env,
-      timeoutMs: 30_000,
-    })
-    const tag =
-      out.code === 0
-        ? out.stdout
-            .split('\n')
-            .map((x) => x.trim())
-            .find((x) => VERSION.test(x) && x.length <= 100)
-        : undefined
+    const tag = (await tryGit(dir, ['tag', '--contains', r.reason!, '--sort=version:refname'], env, 30_000))
+      ?.split('\n')
+      .map((x) => x.trim())
+      .find((x) => VERSION.test(x) && x.length <= 100)
     if (!tag || down) return
     const n = raw
       .query('UPDATE factory_items SET release = ? WHERE project = ? AND key = ? AND run = ? AND release IS NULL')
@@ -1450,13 +1464,7 @@ export function createFactory(
       .query('INSERT INTO factory_lesson_log (project, lesson, key, run, ts, what) VALUES (?, ?, ?, ?, ?, ?)')
       .run(l.project, l.id, r?.key ?? null, r?.run ?? null, Date.now(), what)
   const setL = (l: LessonRow, f: Record<string, SQLQueryBindings>) => {
-    raw
-      .query(
-        `UPDATE factory_lessons SET ${Object.keys(f)
-          .map((k) => `${k} = ?`)
-          .join(', ')}, updated_at = ? WHERE id = ?`,
-      )
-      .run(...Object.values(f), Date.now(), l.id)
+    update('factory_lessons', f, 'id = ?', l.id)
     Object.assign(l, f)
   }
   const lessonOf = (l: LessonRow): FactoryLesson => ({
@@ -1518,7 +1526,7 @@ export function createFactory(
       // The run's chats' own secrets too (sessions.secrets): a value rotated since they started is still one to them.
       const sec = Object.assign(
         {},
-        ...[r.session, r.inspector, ...Object.values(JSON.parse(r.roles ?? '{}') as Record<string, string>)]
+        ...[r.session, r.inspector, ...Object.values(rolesIn(r.roles))]
           .filter(Boolean)
           .map((id) => sessions.secrets(id!)),
       )
@@ -1588,7 +1596,7 @@ export function createFactory(
       return {} // a broken trusted file
     }
   }
-  const gitEnv = () => ({ ...settings.hostEnv().env, GIT_TERMINAL_PROMPT: '0' })
+  const gitEnv = (h = settings.hostEnv()) => ({ ...h.env, GIT_TERMINAL_PROMPT: '0' })
   // In flight: a gate worktree being made, by project/key/run (one an item's run, however many views ask); origin's fetch, by
   // checkout (one for builds starting together); the gate's builds, a chain a project (one at a time).
   const dirs = new Map<string, Promise<string | null>>(),
@@ -1614,18 +1622,12 @@ export function createFactory(
       ?? fetches
         .set(
           main,
-          runFile(['git', 'fetch', '-q', 'origin'], { cwd: main, env, timeoutMs: 60_000 }).finally(() =>
-            fetches.delete(main),
-          ),
+          tryGit(main, ['fetch', '-q', 'origin'], env, 60_000).finally(() => fetches.delete(main)),
         )
         .get(main)!)
     const wt = views.gateDir()
     for (const ref of [`origin/${await headOf(main, new Map(), env)}`, 'HEAD']) {
-      if (
-        (await runFile(['git', 'worktree', 'add', '-q', '--detach', wt, ref], { cwd: main, env, timeoutMs: 120_000 }))
-          .code !== 0
-      )
-        continue
+      if (!(await worktreeDetach(main, wt, ref, env))) continue
       const now = get(r.project, r.key)
       if (!now || now.run !== r.run || !GATE.has(now.state)) return (await dropDir(r.project, wt), null) // it left the gate meanwhile
       raw.query('UPDATE factory_items SET view_dir = ? WHERE project = ? AND key = ?').run(wt, r.project, r.key)
@@ -1637,8 +1639,7 @@ export function createFactory(
   const dropDir = async (project: string, dir: string) => {
     views?.stop(dir) // its builds' chats and its serves first
     const main = db.project(project)?.path
-    if (main)
-      await runFile(['git', 'worktree', 'remove', '--force', dir], { cwd: main, env: gitEnv(), timeoutMs: 60_000 })
+    if (main) await tryGit(main, ['worktree', 'remove', '--force', dir], gitEnv(), 60_000)
   }
   // One view's build for the item's run, its state stored as it goes (no updated_at: the item did not move). At the
   // gate, after the project's builds before it (a build under way in the same tree joined instead).
@@ -1649,7 +1650,7 @@ export function createFactory(
       // null: the view's entry dropped
       const now = get(r.project, r.key)
       if (!now || now.run !== run) return
-      const vs = (JSON.parse(now.views ?? '[]') as ViewState[]).filter((x) => x.name !== name)
+      const vs = viewStates(now.views).filter((x) => x.name !== name)
       raw
         .query('UPDATE factory_items SET views = ? WHERE project = ? AND key = ?')
         .run(JSON.stringify(s ? [...vs, s] : vs), r.project, r.key)
@@ -1788,11 +1789,18 @@ export function createFactory(
       await judgeNow(r) // a new chat, back from waiting-human, or a restart: its chat is idle with whatever it left
     })
 
-  // The item's chat, only while it is the one the line started: a removed chat's id can come back as another chat.
-  const chat = (r: ItemRow) => {
-    const s = r.session ? db.get(r.session) : null
-    return s && s.workspace.id === r.workspace && db.sessionOpts(s.id).factory ? s : null
+  // A chat of the line by id, only while it is in that workspace with that mark (is): a removed chat's id can come back
+  // as another chat.
+  const ownedChat = (
+    id: string | null | undefined,
+    ws: string | null,
+    is: (o: ReturnType<Db['sessionOpts']>) => unknown,
+  ) => {
+    const s = id ? db.get(id) : null
+    return s && s.workspace.id === ws && is(db.sessionOpts(s.id)) ? s : null
   }
+  // The item's chat, only while it is the one the line started.
+  const chat = (r: ItemRow) => ownedChat(r.session, r.workspace, (o) => o.factory)
 
   async function judgeNow(r: ItemRow) {
     const s = chat(r)
@@ -1924,13 +1932,12 @@ export function createFactory(
     const dir = db.workspace(r.workspace!)?.dir
     const out =
       dir && base && sha
-        ? await runFile(['git', 'diff', '--name-only', '--no-renames', '-z', `${base}...${sha}`], {
-            cwd: dir,
-            timeoutMs: 30_000,
-          })
+        ? await git(dir, ['diff', '--name-only', '--no-renames', '-z', `${base}...${sha}`], {}, 30_000).catch(
+            () => null,
+          )
         : null
-    if (out?.code !== 0) return "could not list the branch's changed paths to check the protected ones"
-    const hit = out.stdout.split('\0').filter((f) => f && globs.some((g) => new Bun.Glob(g).match(f)))
+    if (out === null) return "could not list the branch's changed paths to check the protected ones"
+    const hit = out.split('\0').filter((f) => f && globs.some((g) => new Bun.Glob(g).match(f)))
     return hit.length ? `protected paths changed: ${hit.join(', ')}` : null
   }
   const again = (r: ItemRow) => void setTimeout(() => void serial(r, () => step(r))) // once this call has let go of the item
@@ -1942,7 +1949,7 @@ export function createFactory(
     base: st.baseSha ?? st.baseBranch,
     criteria: JSON.stringify(
       criteriaOf(ownOf(r), r.kind, kindsOf(r.project, c)[r.kind]?.criteria, isDoc(r)).filter(
-        (x) => !(JSON.parse(r.dropped_criteria ?? '[]') as string[]).includes(x.text),
+        (x) => !droppedOf(r.dropped_criteria).includes(x.text),
       ),
     ),
     inspect_sent: 0,
@@ -1960,7 +1967,7 @@ export function createFactory(
       dir = db.project(r.project)?.path
     if (!w?.dir || !dir || !c || c.inspector === false || isDoc(r)) return false
     const h = settings.hostEnv(),
-      env = { ...h.env, GIT_TERMINAL_PROMPT: '0' }
+      env = gitEnv(h)
     const git = (args: string[]) => runFile(['git', ...args], { cwd: w.dir, env, timeoutMs: 60_000 })
     const k = `reinspect\n${runKey(r)}\n${head}`,
       no = (why: string) => {
@@ -2039,10 +2046,7 @@ export function createFactory(
       + `Read only: change no file, and do not commit, stash, reset or check out. ${doc === null ? 'Run the tests and checks.' : 'Check its sources and data where you can.'} Then answer with the factory_verdict tool: every criterion id exactly once, pass true or false, with evidence (what you ran or read) for each pass.`
     )
   }
-  const inspectorOf = (r: ItemRow) => {
-    const s = r.inspector ? db.get(r.inspector) : null
-    return s && s.workspace.id === r.workspace && db.sessionOpts(s.id).inspector ? s : null
-  }
+  const inspectorOf = (r: ItemRow) => ownedChat(r.inspector, r.workspace, (o) => o.inspector)
   const verdictOf = (r: ItemRow, round?: number): FactoryVerdict | undefined => {
     const v = raw
       .query<VerdictRow, Bind>(
@@ -2151,7 +2155,7 @@ export function createFactory(
     const h = settings.hostEnv()
     const push = await runFile(['git', 'push', 'origin', `${r.sha}:refs/heads/${w.branch}`], {
       cwd: w.dir,
-      env: { ...h.env, GIT_TERMINAL_PROMPT: '0' },
+      env: gitEnv(h),
       timeoutMs: 60_000,
     })
     if (push.code !== 0)
@@ -2235,31 +2239,41 @@ export function createFactory(
 
   // A role's chat of the item, only while it is the one the line made for that role there.
   const roleOf = (r: Pick<ItemRow, 'roles' | 'workspace'>, name: string) => {
-    const id: string | undefined = r.roles ? (JSON.parse(r.roles) as Record<string, string>)[name] : undefined,
-      s = id ? db.get(id) : null
-    return s && s.workspace.id === r.workspace && db.sessionOpts(s.id).role === name ? s : null
+    const m = rolesIn(r.roles) // own keys only: a role may be named constructor
+    return ownedChat(Object.hasOwn(m, name) ? m[name] : undefined, r.workspace, (o) => o.role === name)
   }
-  const byRole = (id: string) => {
-    for (const r of raw
-      .query<ItemRow, Bind>('SELECT * FROM factory_items WHERE EXISTS (SELECT 1 FROM json_each(roles) WHERE value = ?)')
-      .all(id)) {
-      const name = Object.keys(JSON.parse(r.roles!)).find((n) => roleOf(r, n)?.id === id)
-      if (name) return { r, name }
+  // The first of rows whose role's chat (roleOf) is id, with that role's name, that ok takes.
+  const roleIn = <R extends Pick<ItemRow, 'roles' | 'workspace'>>(
+    rows: R[],
+    id: string,
+    ok: (r: R, name: string) => boolean = () => true,
+  ) => {
+    for (const r of rows) {
+      const name = Object.keys(rolesIn(r.roles)).find((n) => roleOf(r, n)?.id === id)
+      if (name && ok(r, name)) return { r, name }
     }
     return null
   }
+  const byRole = (id: string) =>
+    roleIn(
+      raw
+        .query<ItemRow, Bind>(
+          'SELECT * FROM factory_items WHERE EXISTS (SELECT 1 FROM json_each(roles) WHERE value = ?)',
+        )
+        .all(id),
+      id,
+    )
   // A run its key was enqueued again over (factory_runs) that this chat, still its role's there, accepted.
-  const acceptedRun = (id: string) => {
-    for (const r of raw
-      .query<RunRow, Bind>(
-        "SELECT * FROM factory_runs WHERE state = 'accepted' AND accepted_by IS NOT NULL AND EXISTS (SELECT 1 FROM json_each(roles) WHERE value = ?) ORDER BY ts DESC",
-      )
-      .all(id)) {
-      const name = Object.keys(JSON.parse(r.roles!)).find((n) => roleOf(r, n)?.id === id)
-      if (name && r.accepted_by === `role:${name}`) return { r, name }
-    }
-    return null
-  }
+  const acceptedRun = (id: string) =>
+    roleIn(
+      raw
+        .query<RunRow, Bind>(
+          "SELECT * FROM factory_runs WHERE state = 'accepted' AND accepted_by IS NOT NULL AND EXISTS (SELECT 1 FROM json_each(roles) WHERE value = ?) ORDER BY ts DESC",
+        )
+        .all(id),
+      id,
+      (r, name) => r.accepted_by === `role:${name}`,
+    )
   // From the gated layers each time, as config.
   const rolesOf = (project: string): Record<string, FactoryRole> => {
     try {
@@ -2278,8 +2292,7 @@ export function createFactory(
     const reason = `provider: ${err.slice(0, 300)}; waiting`
     set(r, {
       ...f,
-      cost_usd: r.cost_usd + cost,
-      spent: r.spent + cost,
+      ...paid(r, cost),
       wait_until: Date.now() + Math.min(5 * 2 ** r.waits, 60) * 60_000,
       waits: r.waits + 1,
       reason,
@@ -2301,8 +2314,7 @@ export function createFactory(
       return
     set(r, {
       turns: r.turns + 1,
-      cost_usd: r.cost_usd + costOf(e),
-      spent: r.spent + costOf(e),
+      ...paid(r, costOf(e)),
       waits: 0,
       ...(r.state === 'inspecting' && { inspect_turns: r.inspect_turns + 1 }),
     })
@@ -2337,7 +2349,7 @@ export function createFactory(
   // a working item's turn counts beyond them.
   const charge = (id: string, usd: number) => {
     const r = own(id)[0]
-    if (r) return set(r, { cost_usd: r.cost_usd + usd, spent: r.spent + usd })
+    if (r) return set(r, paid(r, usd))
     raw
       .query(
         'UPDATE factory_runs SET spent = spent + ? WHERE rowid = (SELECT rowid FROM factory_runs WHERE session = ?2 OR inspector = ?2 OR EXISTS (SELECT 1 FROM json_each(roles) WHERE value = ?2) ORDER BY ts DESC LIMIT 1)',
@@ -2399,7 +2411,7 @@ export function createFactory(
     if (!r) return charge(e.session, costOf(e))
     // Asked or disputing: its turn's end waits for the answer, judged by none (as an outage's wait: no defect, stall or turn).
     if (r.asking || r.dispute) {
-      set(r, { cost_usd: r.cost_usd + costOf(e), spent: r.spent + costOf(e) })
+      set(r, paid(r, costOf(e)))
       const over = overOf(r, config(r.project))
       return void (over ? park(r, over) : setTimeout(() => void serial(r, () => roleStep(r)))) // an answer in already goes now
     }
@@ -2407,8 +2419,7 @@ export function createFactory(
     const stall = e.diffstat?.length || isDoc(r) ? 0 : r.stall + 1 // a document's turn need change no file
     set(r, {
       turns: r.turns + 1,
-      cost_usd: r.cost_usd + costOf(e),
-      spent: r.spent + costOf(e),
+      ...paid(r, costOf(e)),
       stall,
       waits: 0,
       wait_until: null,
@@ -2421,13 +2432,10 @@ export function createFactory(
   // A role's turn, counted on its item (as the inspector's); one of the open question's or acceptance's without an
   // answer counts towards the human's. Over a limit, an acceptance is the human's (the document stays delivered).
   function onRoleTurn(r: ItemRow, name: string, e: Extract<SessionEvent, { type: 'turn_end' }>) {
-    const open =
-      (r.state === 'working' && r.asking && (JSON.parse(r.asking) as Asking).to === name && r.answer == null)
-      || accepting(r) === name
+    const open = (r.state === 'working' && askingOf(r.asking)?.to === name && r.answer == null) || accepting(r) === name
     set(r, {
       turns: r.turns + 1,
-      cost_usd: r.cost_usd + costOf(e),
-      spent: r.spent + costOf(e),
+      ...paid(r, costOf(e)),
       ...(open && { role_turns: r.role_turns + 1 }),
     })
     const over = overOf(r, config(r.project))
@@ -2453,7 +2461,7 @@ export function createFactory(
     if (r && (s.status === 'error' ? !outage(r, s.id, 0) : pending.some(([, qs]) => !qs))) park(r, `chat ${s.status}`)
     // A role's chat asking for approval (it is read-only): its question goes to the human.
     const o = s.status === 'needs-approval' ? byRole(s.id) : null
-    if (o?.r.asking && (JSON.parse(o.r.asking) as Asking).to === o.name) toHuman(o.r, `role chat ${s.status}`)
+    if (o && askingOf(o.r.asking)?.to === o.name) toHuman(o.r, `role chat ${s.status}`)
     if (o && accepting(o.r) === o.name) acceptToHuman(o.r, `role chat ${s.status}`)
     const pp = s.status === 'needs-approval' ? byProduct(s.id) : null,
       d = pp ? getD(productRow(pp)?.decision ?? 0) : null
@@ -2518,7 +2526,7 @@ export function createFactory(
     const d: Dispute | null = r.dispute ? JSON.parse(r.dispute) : null
     if (d?.verdict) return disputeReply(r, { ...d, verdict: d.verdict })
     if (!r.asking) return
-    const q: Asking = JSON.parse(r.asking),
+    const q = askingOf(r.asking)!,
       over = overOf(r, config(r.project))
     if (over) return park(r, over)
     if (r.answer != null) return reply(r, q)
@@ -2555,7 +2563,7 @@ export function createFactory(
     made: (id) =>
       set(r, {
         roles: JSON.stringify({
-          ...(JSON.parse(must(r.project, r.key).roles ?? '{}') as Record<string, string>),
+          ...rolesIn(must(r.project, r.key).roles),
           [name]: id,
         }),
       }),
@@ -2709,7 +2717,7 @@ export function createFactory(
   }
   // The question now the human's (Needs you), its wait from now.
   const toHuman = (r: ItemRow, why: string) => {
-    const q: Asking = JSON.parse(r.asking!)
+    const q = askingOf(r.asking)!
     log(r, r.state, r.state, `to human: ${why}`)
     set(r, {
       asking: JSON.stringify({
@@ -2814,10 +2822,7 @@ export function createFactory(
   }
   const getD = (id: number) => raw.query<DecisionRow, Bind>('SELECT * FROM factory_decisions WHERE id = ?').get(id)
   const setD = (d: DecisionRow, f: Record<string, SQLQueryBindings>) => {
-    const ks = Object.keys(f)
-    raw
-      .query(`UPDATE factory_decisions SET ${ks.map((k) => `${k} = ?`).join(', ')}, updated_at = ? WHERE id = ?`)
-      .run(...Object.values(f), Date.now(), d.id)
+    update('factory_decisions', f, 'id = ?', d.id)
     Object.assign(d, f)
   }
   // As shown: agents' text redacted again with today's secrets.
@@ -2936,11 +2941,7 @@ export function createFactory(
       project,
       workspace: ws,
       product: true,
-      chat: () => {
-        const id = productRow(project)?.session,
-          s = id ? db.get(id) : null
-        return s && s.workspace.id === ws && db.sessionOpts(s.id).product ? s : null
-      },
+      chat: () => ownedChat(productRow(project)?.session, ws, (o) => o.product),
       made: (id) => void raw.query('UPDATE factory_product SET session = ? WHERE project = ?').run(id, project),
       sent: () => d.sent,
       turns: () => d.turns,
@@ -3020,7 +3021,7 @@ export function createFactory(
       usd = costOf(e)
     if (d) {
       const r = get(d.project, d.key)
-      if (r && r.run === d.run) set(r, { cost_usd: r.cost_usd + usd, spent: r.spent + usd })
+      if (r && r.run === d.run) set(r, paid(r, usd))
       else
         raw
           .query('UPDATE factory_runs SET spent = spent + ? WHERE project = ? AND key = ? AND run = ?')
@@ -3626,7 +3627,7 @@ export function createFactory(
     if (!took || !r) return
     if (to && roles.includes(to)) {
       log(r, r.state, r.state, `question routed to ${to} by decide`)
-      set(r, { asking: JSON.stringify({ ...(JSON.parse(r.asking!) as Asking), to }) })
+      set(r, { asking: JSON.stringify({ ...askingOf(r.asking)!, to }) })
       return void setTimeout(() => void serial(r, () => roleStep(r)))
     }
     if (to === 'human') return void log(r, r.state, r.state, 'question routed to the human by decide')
@@ -3722,9 +3723,7 @@ export function createFactory(
         "SELECT * FROM factory_items WHERE project = ? AND writes IS NOT NULL AND state IN ('proposed', 'deferred', 'queued')",
       )
       .all(project)
-      .some((x) =>
-        (JSON.parse(x.writes!) as FactoryWrite[]).some((w) => !w.done && w.was && keys.includes(w.args.key!)),
-      )
+      .some((x) => writesOf(x.writes)!.some((w) => !w.done && w.was && keys.includes(w.args.key!)))
   async function mine<T>(project: string, keys: string[], f: () => Promise<T>): Promise<T> {
     keys = [...new Set(keys.map((k) => k.toUpperCase()))]
     if (!keys.length || !pendingOn(project, keys)) return f()
@@ -3741,7 +3740,7 @@ export function createFactory(
           "SELECT * FROM factory_items WHERE project = ? AND writes IS NOT NULL AND state IN ('proposed', 'deferred', 'queued')",
         )
         .all(project)) {
-        const ws = JSON.parse(x.writes!) as FactoryWrite[],
+        const ws = writesOf(x.writes)!,
           hit = ws.filter((w) => !w.done && w.args.key === k && w.was?.at === v0.ticket.updatedAt)
         for (const w of hit) w.was = wasOf(v1)
         if (hit.length) set(x, { writes: JSON.stringify(ws) })
@@ -3811,7 +3810,7 @@ export function createFactory(
         // a write batch: its checked rows in order, the item then applied (or dropped at a tracker error)
         set(r, { file: 2 })
         const ran: string[] = [],
-          rowsOf = () => JSON.parse(get(r.project, r.key)?.writes ?? r.writes!) as FactoryWrite[]
+          rowsOf = () => writesOf(get(r.project, r.key)?.writes ?? r.writes)!
         const patch = (n: number, f: Partial<FactoryWrite>) => {
           const ws = rowsOf()
           Object.assign(ws[n]!, f)
@@ -3876,7 +3875,7 @@ export function createFactory(
         from = r.spawned_from && !FP.test(r.spawned_from) ? [r.spawned_from] : [],
         text = rest.join('\n\n')
       const body = [`Kind: ${r.kind}`, text].filter(Boolean).join('\n\n') // no criteria: no empty heading (E3 says what is missing)
-      const after = (JSON.parse(r.blocked_by ?? '[]') as string[]).filter((k) => !FP.test(k)) // an FP-<n> has no ticket to link
+      const after = keysOf(r.blocked_by).filter((k) => !FP.test(k)) // an FP-<n> has no ticket to link
       const out =
         c.tracker === false
           ? null
@@ -4066,7 +4065,7 @@ export function createFactory(
     if (!dir) return
     if (/^[0-9a-f]{40}$/.test(r.reason ?? '')) {
       const h = settings.hostEnv(),
-        env = { ...h.env, GIT_TERMINAL_PROMPT: '0' }
+        env = gitEnv(h)
       // Undecided till origin is fetched and its history read: a stale or unreadable one would keep a reverted item.
       const failed = (what: string, o: { code: number | null; stderr: string }) => {
         if (!noted.has(runKey(r)))
@@ -4114,10 +4113,10 @@ export function createFactory(
     const dir = db.project(r.project)?.path,
       why = new Map<string, string>()
     const h = settings.hostEnv(),
-      env = { ...h.env, GIT_TERMINAL_PROMPT: '0' },
+      env = gitEnv(h),
       err = (e: unknown) => settings.redact(String((e as Error)?.message ?? e), h.secrets).slice(0, 200)
     // Its ticket's blocked-by links as they are now, with the gate's (an FP-<n>'s, kept once it is filed). A tracker failure: why, and the next poll.
-    let keys: string[] = JSON.parse(r.gate_by ?? r.blocked_by ?? '[]'),
+    let keys: string[] = keysOf(r.gate_by ?? r.blocked_by),
       links: Map<string, Ticket> | null = null
     if (!FP.test(r.key)) {
       const v = await ticketOf(r.project, r.key).catch((e) => err(e))
@@ -4131,7 +4130,7 @@ export function createFactory(
         return
       }
       links = new Map((v.blockedBy ?? []).map((x) => [x.key.toUpperCase(), x]))
-      keys = [...new Set([...links.keys(), ...(JSON.parse(r.gate_by ?? '[]') as string[])])]
+      keys = [...new Set([...links.keys(), ...keysOf(r.gate_by)])]
     }
     let dead: string | undefined
     // Its ticket as the tracker has it: null when cleared, else what it waits for.
@@ -4293,7 +4292,7 @@ export function createFactory(
     const dir = db.project(project)?.path
     if (!dir || halted(project)) return
     const h = settings.hostEnv(),
-      env = { ...h.env, GIT_TERMINAL_PROMPT: '0' }
+      env = gitEnv(h)
     const git = async (args: string[], cwd = dir) =>
       (await runFile(['git', ...args], { cwd, env, timeoutMs: 60_000 })).stdout.trim()
     if ((await fetchOf(dir, fetched, env)).code !== 0) return
@@ -4363,14 +4362,9 @@ export function createFactory(
     const fresh = async <T>(f: (wt: string) => Promise<T>) => {
       const wt = mkdtempSync(join(tmpdir(), 'duckdock-release-'))
       try {
-        if (
-          (await runFile(['git', 'worktree', 'add', '-q', '--detach', wt, cand], { cwd: dir, env, timeoutMs: 120_000 }))
-            .code !== 0
-        )
-          return null
-        return await f(wt)
+        return (await worktreeDetach(dir, wt, cand, env)) ? await f(wt) : null
       } finally {
-        await runFile(['git', 'worktree', 'remove', '--force', wt], { cwd: dir, env, timeoutMs: 60_000 })
+        await tryGit(dir, ['worktree', 'remove', '--force', wt], env, 60_000)
       }
     }
     const shell = settings.effective(project).shell || process.env.SHELL || '/bin/sh',
@@ -4413,7 +4407,7 @@ export function createFactory(
     const ms = limits.factoryReleaseMs
     const out = await fresh(async (wt) => ((await clean(wt)) ? sh(rel.recipe!, wt, ms) : null))
     if (down) return
-    await runFile(['git', 'fetch', '--quiet', '--tags', 'origin'], { cwd: dir, env, timeoutMs: 60_000 })
+    await tryGit(dir, ['fetch', '--quiet', '--tags', 'origin'], env, 60_000)
     const made =
       out?.code === 0
         ? (await git(['tag', '--contains', cand, '--sort=version:refname']))
@@ -4511,7 +4505,7 @@ export function createFactory(
         k = `release\n${runKey(r)}`
       if (!dir || checking.has(k)) continue
       checking.add(k)
-      const env = { ...settings.hostEnv().env, GIT_TERMINAL_PROMPT: '0' }
+      const env = gitEnv()
       void fetchOf(dir, fetched, env)
         .then((f) => (f.code === 0 ? releaseOf(r, dir, env) : undefined))
         .catch(() => {})
@@ -4674,8 +4668,8 @@ export function createFactory(
     // A link's ticket off the line, or dropped from it: cleared (done or canceled) as read now (one reopened blocks). Any other: cleared only
     // as blocks last cleared it (a line blocker's landed SHA, a gate blocker's own ticket) and, on the line, still
     // merged or accepted; else it is left to blocks.
-    const by = [...new Set([...t.blockers, ...(JSON.parse(now.gate_by ?? '[]') as string[])])],
-      cleared: string[] = now.blocked ? [] : JSON.parse(now.blocked_by ?? '[]')
+    const by = [...new Set([...t.blockers, ...keysOf(now.gate_by)])],
+      cleared: string[] = now.blocked ? [] : keysOf(now.blocked_by)
     try {
       cycleOf(r.project, r.key, by)
     } catch (e) {
@@ -4816,7 +4810,7 @@ export function createFactory(
   // J1–J5 asked as advice.
   const toLine = (r: ItemRow, reason: string) => {
     go(r, reason)
-    const by = JSON.parse(r.blocked_by ?? '[]') as string[]
+    const by = keysOf(r.blocked_by)
     set(r, { reason: r.blocked ? `waits for ${by.join(', ')}` : null })
     advise(r)
     return view(must(r.project, r.key))
@@ -4946,7 +4940,7 @@ export function createFactory(
       if (seen.has(k)) continue
       seen.add(k)
       const r = get(project, k)
-      if (r?.blocked) for (const n of JSON.parse(r.blocked_by!) as string[]) todo.push([...path, n])
+      if (r?.blocked) for (const n of keysOf(r.blocked_by)) todo.push([...path, n])
     }
   }
   const sameAs = (project: string, prompt: string, but = '') =>
@@ -5032,11 +5026,11 @@ export function createFactory(
   function answerBy(p: { project: string; key: string; text: unknown }, by: string): FactoryItem {
     const r = must(p.project, p.key.toUpperCase())
     if (typeof p.text !== 'string' || !p.text.trim()) throw new Error('text must be a non-empty string')
-    if (r.state !== 'working' || !r.asking || (JSON.parse(r.asking) as Asking).to !== 'human' || r.answer != null)
+    if (r.state !== 'working' || askingOf(r.asking)?.to !== 'human' || r.answer != null)
       throw new Error(`${r.key} asks the human nothing now`)
     set(r, {
       answer: p.text.trim(),
-      ...(by !== 'the human' && { asking: JSON.stringify({ ...(JSON.parse(r.asking) as Asking), by }) }),
+      ...(by !== 'the human' && { asking: JSON.stringify({ ...askingOf(r.asking), by }) }),
     })
     setTimeout(() => void serial(r, () => roleStep(r)))
     return view(r)
@@ -5081,7 +5075,7 @@ export function createFactory(
       )
       if (p.verdict === 'drop') log(r, r.state, r.state, `criterion dropped: ${d.text}`)
       else if (revise) log(r, r.state, r.state, `criterion back: ${d.text}`)
-      const dropped: string[] = JSON.parse(r.dropped_criteria ?? '[]').filter((x: string) => x !== d.text)
+      const dropped: string[] = droppedOf(r.dropped_criteria).filter((x) => x !== d.text)
       set(r, {
         dispute: JSON.stringify({ ...d, verdict: p.verdict, ...(note && { note }), ...(agent && { by }) }),
         ...((p.verdict === 'drop' || revise) && {
@@ -5143,7 +5137,7 @@ export function createFactory(
     }
     if (p.verdict === 'go' && r.writes) {
       // its checked rows, each ticket as proposed: a changed one refuses the go
-      const ws = JSON.parse(r.writes) as FactoryWrite[],
+      const ws = writesOf(r.writes)!,
         rows = p.rows ?? ws.flatMap((w, n) => (w.changed ? [] : [n]))
       if (
         !Array.isArray(rows)
@@ -5220,7 +5214,7 @@ export function createFactory(
 
   sessions.onAsking((id) => {
     const r = bySession(id),
-      q = r?.asking ? (JSON.parse(r.asking) as Asking) : null
+      q = askingOf(r?.asking)
     return q
       ? {
           ...q,
@@ -5381,7 +5375,7 @@ export function createFactory(
       const r = must(p.project, p.key)
       if (!views) throw new Error('views are off')
       const gone = GATE.has(r.state) && !(r.view_dir && existsSync(r.view_dir)) // its gate worktree gone: built again
-      if (gone || (JSON.parse(r.views ?? '[]') as ViewState[]).find((x) => x.name === p.name)?.state !== 'ready') {
+      if (gone || viewStates(r.views).find((x) => x.name === p.name)?.state !== 'ready') {
         const s = await viewRun(r, p.name)
         if (s.state === 'failed') throw new Error(`${p.name} failed: ${s.log ?? ''}`)
       }
@@ -5657,8 +5651,7 @@ export function createFactory(
               ),
           )
           if (current?.ask) for (const t of asked) humanMin += within(t, now) // still asking: up to now
-          if (human !== null && current?.asking && (JSON.parse(current.asking) as Asking).to === 'human')
-            humanMin += within(human, now)
+          if (human !== null && askingOf(current?.asking)?.to === 'human') humanMin += within(human, now)
         }
         const [lo, hi] = wilson(kept.length, kept.length + escaped.length)
         // A reject: any move out of delivered but to accepted.
@@ -5777,7 +5770,7 @@ export function createFactory(
             "SELECT * FROM factory_items WHERE project = ? AND spawned_from = ? AND state = 'proposed' AND writes IS NOT NULL ORDER BY created_at DESC LIMIT 1",
           )
           .get(now.project, now.key)
-        const ws = [...(open ? (JSON.parse(open.writes!) as FactoryWrite[]) : []), w]
+        const ws = [...(open ? writesOf(open.writes)! : []), w]
         if (ws.length > MAX_WRITES)
           throw new Error(`ticket_${op}: ${open!.key} holds ${MAX_WRITES} writes already; wait for the gate`)
         if (open) return (set(open, { writes: JSON.stringify(ws), prompt: writesText(ws) }), open.key as string)
@@ -5926,7 +5919,7 @@ export function createFactory(
     roleAnswer(p: Params<'factory.role_answer'>): Result<'factory.role_answer'> {
       const id = sessions.caller(p.token),
         o = byRole(id),
-        q = o?.r.asking ? (JSON.parse(o.r.asking) as Asking) : null
+        q = askingOf(o?.r.asking)
       if (!o || o.r.state !== 'working' || q?.to !== o.name || o.r.answer != null)
         throw new Error('factory_answer: this chat has no open question to answer')
       set(o.r, { answer: settings.redact(p.text.trim(), sessions.secrets(id)) })
@@ -5948,8 +5941,7 @@ export function createFactory(
         throw new Error(
           `factory_dispute: ${String(p.criterion).slice(0, 20)} is no criterion the latest inspection failed`,
         )
-      if ((JSON.parse(r.dropped_criteria ?? '[]') as string[]).includes(c.text))
-        throw new Error(`factory_dispute: ${c.id} is dropped already`)
+      if (droppedOf(r.dropped_criteria).includes(c.text)) throw new Error(`factory_dispute: ${c.id} is dropped already`)
       if (
         criteriaOf([], r.kind, [], isDoc(r))
           .slice(-2)
@@ -6182,11 +6174,9 @@ export function createFactory(
       const r = must(p.project, p.key.toUpperCase())
       if (r.state !== 'working' && r.state !== 'claimed' && r.state !== 'inspecting')
         throw new Error(`${r.key} is ${r.state}; only a working, claimed or inspecting item is stopped`)
-      const chats = [
-        chat(r),
-        inspectorOf(r),
-        ...Object.keys(JSON.parse(r.roles ?? '{}')).map((n) => roleOf(r, n)),
-      ].filter((s) => s && (s.status === 'working' || s.status === 'needs-approval'))
+      const chats = [chat(r), inspectorOf(r), ...Object.keys(rolesIn(r.roles)).map((n) => roleOf(r, n))].filter(
+        (s) => s && (s.status === 'working' || s.status === 'needs-approval'),
+      )
       move(r, 'waiting-human', 'stopped by the human', { wait_until: null })
       for (const s of chats) await sessions.interrupt({ session: s!.id })
       return view(must(r.project, r.key))
