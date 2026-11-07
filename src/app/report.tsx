@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react'
 
 import { windowLabel } from '../client/models.ts'
+import { msg } from '../client/store.ts'
 import {
   accountKey,
   accountName,
@@ -21,7 +22,6 @@ import { t, tn } from '../i18n/index.ts'
 import type { AgentKind, AgentUsage, UsageState } from '../protocol.ts'
 import { PlanCard } from './agents.tsx'
 import type { Client } from './modals.tsx'
-import { msg } from './settings.tsx'
 import { Icon } from './ui/icons.tsx'
 import { Popover, Seg } from './ui/menu.tsx'
 import { Empty, IconButton } from './ui/ui.tsx'

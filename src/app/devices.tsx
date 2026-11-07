@@ -6,6 +6,7 @@
 // scans it. Then the paired devices, last seen, each revocable (its sockets close at once). The phone's side: pair.tsx.
 import { useEffect, useState } from 'react'
 
+import { accessText, deviceWhere } from '../client/look.ts'
 import { ago } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import type { Device } from '../serve/devices.ts'
@@ -91,7 +92,6 @@ export function DevicesPage({ api, hosts = [] }: { api: DevicesApi; hosts?: stri
         await reload()
       })
       .then((ok) => !ok && setMoving(null))
-  const where = (h: string) => (h === 'local' ? t('devices.where.mac') : h)
   return (
     <>
       <p className="dim">{t('devices.intro')}</p>
@@ -114,7 +114,7 @@ export function DevicesPage({ api, hosts = [] }: { api: DevicesApi; hosts?: stri
                   key={h}
                   value={h}
                 >
-                  {where(h)}
+                  {deviceWhere(h)}
                 </option>
               ))}
             </select>
@@ -122,7 +122,7 @@ export function DevicesPage({ api, hosts = [] }: { api: DevicesApi; hosts?: stri
           {mv.busy && moving && (
             <p className="dim small">
               <span className="spin" />
-              {moving.line ?? t('devices.where.moving', { host: where(moving.to) })}
+              {moving.line ?? t('devices.where.moving', { host: deviceWhere(moving.to) })}
             </p>
           )}
           {moving?.missing && (
@@ -130,7 +130,7 @@ export function DevicesPage({ api, hosts = [] }: { api: DevicesApi; hosts?: stri
               className="err small"
               role="alert"
             >
-              <p>{t('devices.where.missing', { host: where(moving.to) })}</p>
+              <p>{t('devices.where.missing', { host: deviceWhere(moving.to) })}</p>
               <ul>
                 {moving.missing.map((x) => (
                   <li key={x}>{x}</li>
@@ -158,17 +158,7 @@ export function DevicesPage({ api, hosts = [] }: { api: DevicesApi; hosts?: stri
           </>
         }
       >
-        {st && (
-          <p className="small">
-            {!st.on
-              ? t('devices.access.off')
-              : !st.origin
-                ? t('devices.access.onNoAddress')
-                : at === 'local'
-                  ? t('devices.access.on', { origin: st.origin })
-                  : t('devices.access.onAt', { host: at, origin: st.origin })}
-          </p>
-        )}
+        {st && <p className="small">{accessText(st)}</p>}
         {st?.on && st.why && <Err e={t('devices.access.why', { why: st.why })} />}
         {st?.on && st.login && (
           <div className="pair">

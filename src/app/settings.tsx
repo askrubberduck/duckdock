@@ -14,12 +14,23 @@ import type { LastStore } from '../client/last.ts'
 import { fmtTime, TRUST_LOOK } from '../client/look.ts'
 import type { LoginKind } from '../client/native.ts'
 import { hostProjects } from '../client/sidebar.ts'
-import { changed, getVersion, loadTickets, loadUpdates, notify, notifyAct, state, subscribe } from '../client/store.ts'
+import {
+  changed,
+  getVersion,
+  loadTickets,
+  loadUpdates,
+  notify,
+  notifyAct,
+  state,
+  subscribe,
+  msg,
+  removeProjectText,
+} from '../client/store.ts'
 import { systemRows } from '../client/system.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { lastLine } from '../client/views.ts'
 import type { createWsClient } from '../client/ws.ts'
-import { langOf, locale, setLang, t, tn } from '../i18n/index.ts'
+import { langOf, locale, setLang, t } from '../i18n/index.ts'
 import {
   AGENTS,
   FACTORY_DEFAULTS,
@@ -193,7 +204,6 @@ export function prune(v: unknown): unknown {
 export const patch = (a: unknown, b: unknown) => diffPatch(prune(a) ?? {}, prune(b) ?? {})
 export const empty = (p: unknown) => JSON.stringify(p) === '{}'
 
-export const msg = (e: unknown) => String((e as Error)?.message ?? e)
 // Fetches on deps change; reload fetches again and resolves once the new value is in. The value is
 // null until it lands only when `reset` changes; otherwise the old value (and any form built on it)
 // stays meanwhile. err: the failure's message; the value is null then.
@@ -1395,9 +1405,7 @@ function ProjectPage({
           : notify(t('view.toastFailed', { name, key: buildIn.name, line: lastLine(s.log) }), 'error'),
       (e) => notify(msg(e), 'error'),
     )
-  const removeText = workspaces
-    ? tn('confirm.removeProjectWs', workspaces, { name: p.name })
-    : t('confirm.removeProject', { name: p.name })
+  const removeText = removeProjectText(p.name, workspaces)
   return (
     <>
       <Sec
@@ -2328,7 +2336,7 @@ function SystemSec({ client, h }: { client: Client; h: HostState }) {
     const load = () =>
       client.call(h.name, 'host.system', {}).then(
         (s) => on && (setSys(s), setErr('')),
-        (e) => on && setErr(String(e?.message ?? e)),
+        (e) => on && setErr(msg(e)),
       )
     void load()
     const id = setInterval(load, 5000)

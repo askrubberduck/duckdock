@@ -42,10 +42,11 @@ import {
   short,
   standing,
   titleOf,
+  toPrOk,
 } from '../client/lane.ts'
 import { decisionModels } from '../client/models.ts'
 import { briefParts, factMark, factText, fixesOf, fixLine, judgmentText, lineTags, position } from '../client/ready.ts'
-import { ago, state } from '../client/store.ts'
+import { ago, state, msg } from '../client/store.ts'
 import { kindsFor } from '../client/ticket-edit.ts'
 import { FACTORY_FALLBACK_MS, onFactory } from '../client/ticket-lane.ts'
 import { writeEditOf, writeText } from '../client/tools.ts'
@@ -74,7 +75,6 @@ import { links } from './markdown.tsx'
 import type { Client } from './modals.tsx'
 import { lab, loadout } from './models.tsx'
 import { usePhone } from './phone.tsx'
-import { msg } from './settings.tsx'
 import { isRemote } from './tauri.ts'
 import { Icon } from './ui/icons.tsx'
 import { Chip, Menu, type Anchor, type MenuItems } from './ui/menu.tsx'
@@ -624,7 +624,7 @@ export function Factory({
                     >
                       {t('factory.requeue')}
                     </button>
-                    {i.workspace && (i.kind === 'code' || p.config?.kinds?.[i.kind]?.done === 'commits') && (
+                    {toPrOk(i, p.config) && (
                       <button
                         className="sm"
                         onClick={() => resolve(p.host, k, p.id, i.key, 'pr')}

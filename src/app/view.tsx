@@ -3,10 +3,10 @@
 // host's port is forwarded here first (url.forward); Open in browser is links.open, the old way and the TUI's.
 import { useEffect, useState } from 'react'
 
+import { msg } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { links } from './markdown.tsx'
 import type { Client } from './modals.tsx'
-import { msg } from './settings.tsx'
 import { Empty, IconButton } from './ui/ui.tsx'
 
 // Which view: at is view.open's and view.run's params besides its name; target, the item's key or the workspace's name.

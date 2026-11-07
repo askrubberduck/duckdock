@@ -1,5 +1,5 @@
 // UI state (TUI and web app): host/session rows from the client, events per session, what each chat has seen.
-import { t } from '../i18n/index.ts'
+import { t, tn } from '../i18n/index.ts'
 import type {
   AgentKind,
   BgTask,
@@ -18,6 +18,9 @@ import type {
 } from '../protocol.ts'
 import { keyOf, type Ticket, type TicketList } from '../tickets-shared.ts'
 import type { Client, HostState } from './types.ts'
+
+// A refusal's text: an Error's message, else the value itself.
+export const msg = (e: unknown) => String((e as Error)?.message ?? e)
 
 export type Key = string // "host/sessionId"
 export const key = (host: string, id: string): Key => `${host}/${id}`
@@ -280,6 +283,12 @@ export const chatMark = (host: string, s: Session) =>
   markOf(asksHuman(s) ? 'needs-approval' : s.status, isUnread(key(host, s.id)), runningTasks(s) > 0)
 
 export const wsLabel = (w: Workspace) => w.label || w.name // label: absent from older hostds
+// The confirm before project.remove (n: its workspaces) and workspace.remove (n: its chats; a worktree's dir goes too).
+export const removeProjectText = (name: string, n: number) =>
+  n ? tn('confirm.removeProjectWs', n, { name }) : t('confirm.removeProject', { name })
+export const removeWsText = (w: Workspace, n: number) =>
+  (n ? tn('confirm.removeWsChats', n, { name: wsLabel(w) }) : t('confirm.removeWs', { name: wsLabel(w) }))
+  + (w.mode === 'worktree' ? t('confirm.removeWsTree', { dir: w.dir }) : '')
 // A checker: a review's reviewer chat or the factory's inspector; checkOf names the chat it checks.
 export const checkOf = (s: Session) => s.reviewOf ?? s.inspectOf
 // Chats in their order, each one's checkers right after it (in theirs); a checker of a chat not among them keeps its place.

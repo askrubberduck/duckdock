@@ -70,6 +70,9 @@ import {
   wsLabel,
   waitingAfter,
   type Key,
+  msg,
+  removeProjectText,
+  removeWsText,
 } from '../client/store.ts'
 import { FACTORY_FALLBACK_MS, onFactory } from '../client/ticket-lane.ts'
 import { answerPlan, type PlanAct, planOf } from '../client/tools.ts'
@@ -1233,7 +1236,7 @@ function App({ client }: { client: Client }) {
     notifyAct(t('view.toastFailed', { name, key, line: lastLine(log) }), 'error', t('view.log'), () =>
       setOverlay({ k: 'viewLog', title: t('view.logTitle', { name, key }), log }),
     )
-  const errText = (e: unknown, name: string) => String((e as Error)?.message ?? e).replace(`${name} failed: `, '')
+  const errText = (e: unknown, name: string) => msg(e).replace(`${name} failed: `, '')
   const wsViewOpen = (host: string, w: Workspace, name: string) =>
     void track(host, w.id, name, call(host, 'view.open', { workspace: w.id, name })).then(
       ({ port }) => links.view({ host, port, name, target: wsLabel(w), at: { workspace: w.id } }),
@@ -2040,9 +2043,7 @@ function App({ client }: { client: Client }) {
     const wss = h.workspaces.filter((w) => w.projectId === p.id)
     setOverlay({
       k: 'confirm',
-      text: wss.length
-        ? tn('confirm.removeProjectWs', wss.length, { name: p.name })
-        : t('confirm.removeProject', { name: p.name }),
+      text: removeProjectText(p.name, wss.length),
       act: () => call(h.name, 'project.remove', { id: p.id, force: true }),
     })
   }
@@ -2290,11 +2291,7 @@ function App({ client }: { client: Client }) {
         act: () =>
           setOverlay({
             k: 'confirm',
-            text:
-              (ss.length
-                ? tn('confirm.removeWsChats', ss.length, { name: wsLabel(w) })
-                : t('confirm.removeWs', { name: wsLabel(w) }))
-              + (w.mode === 'worktree' ? t('confirm.removeWsTree', { dir: w.dir }) : ''),
+            text: removeWsText(w, ss.length),
             act: () => removeWs(h, w),
           }),
       },
@@ -3789,5 +3786,5 @@ if (isRemote) remote()
 else
   endpoint().then(
     ({ port, token }) => boot(createWsClient(`ws://127.0.0.1:${port}/?token=${token}`)),
-    (e) => root.render(<div className="pad err">{t('err.serve', { err: String(e?.message ?? e) })}</div>),
+    (e) => root.render(<div className="pad err">{t('err.serve', { err: msg(e) })}</div>),
   )

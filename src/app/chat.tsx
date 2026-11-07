@@ -19,8 +19,12 @@ import {
   CRITERION_LOOK,
   DISPUTE_GLYPH,
   FACTORY_LOOK,
+  FINDING_GLYPH,
+  findingNote,
   fmtTime,
   fullTime,
+  reviewMeta as meta,
+  reviewVerdict as verdictOf,
   type Role,
   spent,
   turnFoot,
@@ -85,7 +89,6 @@ import {
   type AskOption,
   type FactoryState,
   type Review,
-  type ReviewRound,
   type Session,
   type SessionEvent,
   type SessionStatus,
@@ -1605,8 +1608,6 @@ function MsgRow({ i, link }: { i: Extract<Item, { k: 'msg' }>; link?: Link }) {
 export const ReviewAct = createContext<
   { open: (path: string) => void; dismiss: (finding: string, reason: string) => Promise<unknown> } | undefined
 >(undefined)
-const verdictOf = (r: ReviewRound) =>
-  r.pass === null ? (r.error ?? t('review.running')) : t(r.pass ? 'review.approve' : 'review.reject')
 // The chat's review: its latest round in full (criteria, findings and their states), the rounds before as a line each.
 function ReviewCard({ v, link }: { v: Review; link?: Link }) {
   const act = useContext(ReviewAct),
@@ -1617,15 +1618,6 @@ function ReviewCard({ v, link }: { v: Review; link?: Link }) {
   if (!last) return null
   const l = link?.(last.reviewer)
   const findings = v.rounds.flatMap((r) => r.findings)
-  const meta = (r: ReviewRound) =>
-    [
-      `r${r.round}`,
-      r.sha.slice(0, 7),
-      r.since && r.round > 1 ? t('review.since', { what: r.since, n: r.round - 1 }) : null,
-      r.posted ? t('review.posted') : null,
-    ]
-      .filter(Boolean)
-      .join(' · ')
   return (
     <div className={`review-card${last.pass === false ? ' bad' : last.pass ? ' ok' : ''}`}>
       <div className="review-head">
@@ -1664,7 +1656,7 @@ function ReviewCard({ v, link }: { v: Review; link?: Link }) {
           key={f.id}
           className={`review-f small mono${f.state !== 'open' ? ' dim' : ''}`}
         >
-          {f.state === 'open' ? '●' : f.state === 'fixed' ? '✓' : '–'}{' '}
+          {FINDING_GLYPH[f.state]}{' '}
           <button
             className="link"
             onClick={() => act?.open(f.file)}
@@ -1672,8 +1664,7 @@ function ReviewCard({ v, link }: { v: Review; link?: Link }) {
             {f.file}:{f.line}
           </button>{' '}
           {f.text}
-          {f.state === 'fixed' && <span> · {t('review.fixed', { sha: (f.sha ?? '').slice(0, 7) })}</span>}
-          {f.state === 'dismissed' && <span> · {t('review.dismissed', { reason: f.reason ?? '' })}</span>}
+          {f.state !== 'open' && <span> · {findingNote(f)}</span>}
           {f.state === 'open' && act && !isRemote && asking !== f.id && (
             <>
               {' '}

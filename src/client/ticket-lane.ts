@@ -3,7 +3,16 @@
 // Built from factory.list and the ticket; nothing here calls anything.
 import { useEffect, useState } from 'react'
 
-import type { AskOption, FactoryItem, FactoryLog, FactoryReview, FactoryVerdict, Session } from '../protocol.ts'
+import { t } from '../i18n/index.ts'
+import type {
+  AskOption,
+  FactoryItem,
+  FactoryLog,
+  FactoryReview,
+  FactorySettings,
+  FactoryVerdict,
+  Session,
+} from '../protocol.ts'
 import { acceptanceOf, keyOf } from '../tickets-shared.ts'
 import { type Pip, pipsOf } from './lane.ts'
 import type { Client } from './types.ts'
@@ -21,6 +30,16 @@ export type Need =
   | { k: 'ask' } // the builder's own question in its chat (session.answer)
   | { k: 'watch'; note: string }
   | { k: 'busy' } // the user's To PR under way: nothing to answer till it lands or fails
+export const needText = (n: Need) =>
+  n.k === 'resolve'
+    ? n.paths
+      ? t('lane.need.paths', { paths: n.paths })
+      : n.why || t('factory.state.waiting-human')
+    : n.k === 'watch'
+      ? n.note
+      : n.k === 'dispute'
+        ? t('lane.need.dispute', { id: n.criterion })
+        : t(`lane.need.${n.k}`)
 export function needOf(i: FactoryItem): Need | null {
   if (i.busy) return { k: 'busy' }
   if (i.state === 'waiting-human') {
@@ -188,10 +207,11 @@ export interface LaneData {
   item?: FactoryItem
   log: FactoryLog[]
   mine: boolean
+  config?: FactorySettings // the item's project's [factory], with the defaults
 }
 export function chatLane(
   s: Pick<Session, 'id' | 'workspace'>,
-  fl: { items: FactoryItem[]; log: FactoryLog[] } | null,
+  fl: { items: FactoryItem[]; log: FactoryLog[]; configured?: Record<string, FactorySettings> } | null,
   ticket: { title: string; body: string; read: number } | null,
   title = '',
   reviews: FactoryReview[] = [],
@@ -215,6 +235,7 @@ export function chatLane(
     item,
     log,
     mine,
+    config: item && fl?.configured?.[item.project],
   }
 }
 

@@ -21,6 +21,7 @@ import {
   taskAge,
   tokens,
   windowLevel as level,
+  msg,
 } from '../client/store.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { locale, t, usd, type MsgKey } from '../i18n/index.ts'
@@ -50,7 +51,6 @@ import {
   Err,
   KV,
   Mark,
-  msg,
   objOf,
   patch,
   remember,

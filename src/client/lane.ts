@@ -89,6 +89,9 @@ export const escapable = (i: FactoryItem, now = Date.now()) =>
 // [factory.merge]: a pr item takes the human's accept on its sha (factory.accept accept, M5, M6) till it has it.
 export const acceptable = (i: FactoryItem, c?: FactorySettings) =>
   i.state === 'pr' && !!c?.merge && !!i.sha && i.signed !== i.sha
+// A waiting-human item's To PR (factory.resolve pr): a workspace's branch of code, or of a kind done by commits.
+export const toPrOk = (i: FactoryItem, c?: FactorySettings) =>
+  !!i.workspace && (i.kind === 'code' || c?.kinds?.[i.kind]?.done === 'commits')
 export const short = (sha: string) => sha.slice(0, 12)
 // The merge's, the release's wait as its ticket's status says it (hostd's text), after where it stands.
 const waits = (i: FactoryItem) =>
@@ -348,6 +351,14 @@ export interface Station {
   review?: FactoryReview
   folded?: Station[] // an earlier run's own stations
 }
+export const stationLabel = (s: Station) =>
+  s.kind === 'run'
+    ? t('page.st.run', { n: s.run ?? 1 })
+    : s.review
+      ? t('lane.card.review', { round: s.review.round })
+      : s.kind === 'ws'
+        ? (s.ws!.ws.branch ?? s.ws!.ws.name)
+        : t(`page.st.${s.kind}`)
 const KIND: Partial<Record<FactoryState, StationKind>> = {
   claimed: 'check',
   inspecting: 'inspect',

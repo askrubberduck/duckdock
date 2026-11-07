@@ -10,6 +10,7 @@ import {
   type Need,
   type Pip,
   type Station,
+  stationLabel,
 } from '../client/lane.ts'
 import { spent } from '../client/look.ts'
 import { hasPr } from '../client/ticket-lane.ts'
@@ -285,14 +286,7 @@ export function laneLines(d: LaneData, cols: number): Line[] {
   const ahead = rail.filter((s) => s.mark === 'f'),
     timed = new Set<Line>() // a station's line: its time kept, the rest cut
   for (const s of rail.filter((y) => y.mark !== 'f')) {
-    const label =
-      s.kind === 'run'
-        ? t('page.st.run', { n: s.run ?? 1 })
-        : s.review
-          ? t('lane.card.review', { round: s.review.round })
-          : s.kind === 'ws'
-            ? (s.ws!.ws.branch ?? s.ws!.ws.name)
-            : t(`page.st.${s.kind}`)
+    const label = stationLabel(s)
     const detail = s.folded
       ? s.folded.map((y) => `${y.mark === 'x' ? '✗' : '✓'} ${t(`page.st.${y.kind}`)}`).join(' · ')
       : s.kind === 'run' && s.item

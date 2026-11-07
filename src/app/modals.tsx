@@ -6,7 +6,7 @@ import { LABS } from '../client/labs.ts'
 import { prOf } from '../client/prs.ts'
 import { cloneDir } from '../client/sidebar.ts'
 import { aliasOf } from '../client/sshconfig.ts'
-import { key, loadPrs, loadTickets, notify, rows, shownDir, state, wsLabel } from '../client/store.ts'
+import { key, loadPrs, loadTickets, notify, rows, shownDir, state, wsLabel, msg } from '../client/store.ts'
 import type { createWsClient } from '../client/ws.ts'
 import { t } from '../i18n/index.ts'
 import {
@@ -27,7 +27,7 @@ import { checkState, CheckList, cmdOf, formErrors, formOf, HostForm, useCheck } 
 import { ALT, kbd, letter, MAC, MOD } from './keys.ts'
 import { fastOf, hostBrowsing, setLinks, SLOT_KEY, type Slot, slotLabel } from './models.tsx'
 import { notices } from './notices.ts'
-import { msg, prefs, useExpert, useLoad, type SettingsTab } from './settings.tsx'
+import { prefs, useExpert, useLoad, type SettingsTab } from './settings.tsx'
 import { isRemote } from './tauri.ts'
 import { Chev, Icon } from './ui/icons.tsx'
 import { Chip, PickList, Seg } from './ui/menu.tsx'
@@ -347,7 +347,7 @@ function useFolders(call: Client['call'], host: string, q: string) {
     let live = true
     call(host, 'fs.list', { path: dir }).then(
       (r) => live && (homes.set(host, r.home), setLs({ host, dir, r })),
-      (e) => live && setLs({ host, dir, err: String(e?.message ?? e) }),
+      (e) => live && setLs({ host, dir, err: msg(e) }),
     )
     return () => void (live = false)
   }, [host, dir])
@@ -501,7 +501,7 @@ export function NewWorkspace({
     if (src === 'branch' && !br)
       client
         .call(host, 'project.branches', { project: p.id, fetch: true })
-        .then(setBr, (e) => setBr({ local: [], remote: [], error: String(e?.message ?? e) }))
+        .then(setBr, (e) => setBr({ local: [], remote: [], error: msg(e) }))
     if (src === 'pr') void loadPrs(client, host, p.id)
     if (src === 'ticket') void loadTickets(client.tickets.list, p.origin ?? '')
   }, [src])
