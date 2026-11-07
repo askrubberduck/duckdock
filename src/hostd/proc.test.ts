@@ -97,34 +97,29 @@ test("exitOf: the exit code, or null once a poll finds the child (a zombie too, 
   expect(Date.now() - t).toBeGreaterThanOrEqual(250); // waited for the group's sleep, not just sh
 });
 
-test("exitOf: one ps per tick for every watcher, one watch per child; a missing or failing ps counts as running", async () => {
+test("exitOf: one watch per child, and watching spawns nothing", async () => {
   procLimits.pollMs = 20;
   procLimits.watchMs = 20;
-  const dir = temp();
-  const log = join(dir, "log");
-  writeFileSync(join(dir, "ps"), `#!/bin/sh\necho >> ${log}\nexec ps "$@"\n`, { mode: 0o755 });
-  writeFileSync(join(dir, "fail"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
   const lost = new Promise<number>(() => {});
   const kids = [1, 2, 3].map(() => Bun.spawn(["sleep", "30"]));
+  const group = Bun.spawn(["sh", "-c", "sleep 30"], { detached: true });
+  const spawn = Bun.spawn;
+  let spawned = 0;
+  Bun.spawn = ((...a: Parameters<typeof spawn>) => (spawned++, spawn(...a))) as typeof spawn;
   try {
-    for (const bad of [join(dir, "none"), join(dir, "fail")]) {
-      procLimits.ps = bad;
-      const p = { pid: kids.pop()!.pid, exited: lost };
-      const w = exitOf(p);
-      expect(exitOf(p)).toBe(w);
-      process.kill(p.pid);
-      expect(await Promise.race([w, Bun.sleep(200).then(() => "pending")])).toBe("pending");
-      procLimits.ps = "ps"; // let the watch end
-      expect(await w).toBeNull();
-    }
-    const more = [...kids, ...[1, 2].map(() => Bun.spawn(["sleep", "30"]))];
-    more.forEach((k) => k.kill());
-    await Bun.sleep(50);
-    procLimits.ps = join(dir, "ps");
-    expect(await Promise.all(more.map((k) => exitOf({ pid: k.pid, exited: lost })))).toEqual([null, null, null]);
-    expect(readFileSync(log, "utf8")).toBe("\n");
+    const p = { pid: kids[0]!.pid, exited: lost };
+    const ws = [exitOf(p), ...kids.slice(1).map((k) => exitOf({ pid: k.pid, exited: lost })), exitOf({ pid: group.pid, exited: lost }, true)];
+    expect(exitOf(p)).toBe(ws[0]!);
+    await Bun.sleep(100);
+    expect(await Promise.race([Promise.any(ws), Bun.sleep(1).then(() => "pending")])).toBe("pending"); // all running
+    kids.forEach((k) => k.kill());
+    process.kill(-group.pid); // dash forks the sleep rather than exec it
+    expect(await Promise.all(ws)).toEqual([null, null, null, null]);
+    expect(spawned).toBe(0);
   } finally {
-    for (const k of kids) k.kill();
+    Bun.spawn = spawn;
+    kids.forEach((k) => k.kill());
+    try { process.kill(-group.pid); } catch {}
   }
 });
 
