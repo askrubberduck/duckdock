@@ -1,0 +1,309 @@
+import { isAbsolute } from "node:path";
+import { z } from "zod";
+import { AGENTS, DECIDE_QUESTIONS, FACTORY_KIND, FACTORY_KINDS, FACTORY_WRITE_PARTS, MAX_KIND_CRITERIA, MAX_KIND_CRITERION, MAX_KIND_INSTRUCTION, MAX_ROLE_BRIEF, STYLES, VIEW_NAME, WATCH_MODEL, type AgentKind, type Style } from "./protocol.ts";
+
+const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+export const BRANCH_PREFIX = /^(?!-)[A-Za-z0-9._\/-]{0,100}$/;
+export const BRANCH_PREFIX_RULE = "letters, digits, . _ / - (not leading -)";
+const ROLE_NAME = /^[a-z][a-z0-9-]{0,39}$/;
+
+// A message is "<at> must be <what>"; one starting with : or . follows <at>; UNKNOWN is "unknown setting <at>".
+const UNKNOWN = "unknown setting";
+const TABLE = { error: "a table" };
+// unset: what a required key's absence says.
+const rule = <T>(what: string, ok: (v: unknown) => boolean, unset = what) => z.custom<T>(ok, { error: (i) => (i.input === undefined ? unset : what) });
+const table = <S extends z.ZodRawShape>(s: S) => z.strictObject(s, TABLE).partial();
+const isObj = (v: unknown): v is Record<PropertyKey, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const isStr = (v: unknown): v is string => typeof v === "string";
+const isNum = (v: unknown): v is number => typeof v === "number";
+const quoted = (xs: readonly string[]) => xs.map((x) => `"${x}"`).join(", ").replace(/, ([^,]*)$/, " or $1");
+const oneOf = <const T extends readonly string[]>(xs: T, unset?: string) => rule<T[number]>(quoted(xs), (v) => (xs as readonly unknown[]).includes(v), unset);
+const among = <const T extends readonly string[]>(xs: T, unset?: string) => rule<T[number][]>(`a list of ${xs.map((x) => `"${x}"`).join(", ")}`,
+  (l) => Array.isArray(l) && !!l.length && l.every((x) => xs.includes(x)), unset);
+
+const str = rule<string>("a string", isStr);
+const bool = rule<boolean>("true or false", (v) => typeof v === "boolean");
+const minutes = rule<number>("a number of minutes over 0", (v) => isNum(v) && v > 0);
+// A limit of 0 lets nothing run: refused, as a typo rather than a way to stop the line (factory.halt is).
+const limitUsd = rule<number>("a number over 0", (v) => isNum(v) && v > 0);
+const whole = (v: unknown): v is number => isNum(v) && Number.isInteger(v);
+const turns = rule<number>("a whole number, 1 or more", (v) => whole(v) && v >= 1);
+const count = rule<number>("a whole number, 0 or more", (v) => whole(v) && v >= 0);
+const fraction = rule<number>("a number over 0.5, at most 1", (v) => isNum(v) && v > 0.5 && v <= 1);
+const intRange = (lo: number, hi: number) => rule<number>(`a whole number from ${lo} to ${hi}`, (v) => whole(v) && v >= lo && v <= hi);
+// One setting: the project file drops it whole.
+const env = rule<Record<string, string>>("a table of strings", isObj).superRefine((e, ctx) => {
+  const [k] = Object.entries(e).find(([k, x]) => !ENV_NAME.test(k) || !isStr(x)) ?? [];
+  if (k !== undefined) ctx.addIssue({ code: "custom", message: `.${k} must be ${ENV_NAME.test(k) ? "a string" : "named like an environment variable"}` });
+});
+const globs = z.array(str, { error: "a list of globs" });
+const agentKind = rule<AgentKind>(AGENTS.join(", "), (v) => AGENTS.includes(v as AgentKind));
+const style = rule<Style>(STYLES.join(", "), (v) => STYLES.includes(v as Style));
+const branchPrefix = rule<string>(BRANCH_PREFIX_RULE, (v) => isStr(v) && BRANCH_PREFIX.test(v));
+const decisionModel = z.custom<string>((v) => isStr(v) && (v === "off" || WATCH_MODEL.test(v)),
+  { error: (i) => `"claude:<model>", "typesafe", "typesafe:<model>" or "off"${String(i.input).startsWith("codex:") ? " (not codex: codex exec is an agent with shell and file tools)" : ""}` });
+const upTo = (hi: number) => rule<string>(`a string of at most ${hi} characters`, (v) => isStr(v) && v.length <= hi);
+const filled = (hi: number, unset?: string) => rule<string>(`a string of 1 to ${hi} characters`, (v) => isStr(v) && !!v.trim() && v.length <= hi, unset);
+
+const agentSettings = table({
+  binary: str, // executable path; default: PATH lookup
+  model: str,
+  effort: str, // claude, antigravity: low|medium|high|xhigh|max; codex: model_reasoning_effort; opencode: variant
+  defaultPermission: oneOf(["bypass", "ask"]), // when session.create omits permission
+  env,
+});
+export type AgentSettings = z.infer<typeof agentSettings>;
+
+const factoryAuto = z.strictObject({ from: oneOf(["agent", "chat", "tracker"]), maxUsd: limitUsd.optional(), maxTurns: turns.optional() }, TABLE);
+const factoryProduct = z.strictObject({ role: rule<string>("a role's name", (v) => isStr(v) && ROLE_NAME.test(v), "set"), goal: upTo(MAX_ROLE_BRIEF).optional(), gate: bool.optional(), disputes: bool.optional(),
+  questions: bool.optional(), revise: table({ maxItems: turns, maxUsd: limitUsd }).optional() }, TABLE);
+// kinds: the owner's kinds of work, by name (FACTORY_KIND), and additions to the built-in ones (FACTORY_KINDS, their done
+// fixed): done says what ends it, commits (a PR) or a document; instruction follows the builder's standard one,
+// criteria the task's own for the inspector (before the kind's two fixed ones); agent, model: the kind's builder,
+// over the project's and the router's.
+// route: the model router (factory.route); auto: a new task of a kind without agent or model of its own gets the
+// router's best model (a run on a project's model till one has minN finished runs).
+const factoryKindSettings = table({ done: oneOf(["commits", "document"]), instruction: filled(MAX_KIND_INSTRUCTION),
+  criteria: rule<string[]>(`a list of up to ${MAX_KIND_CRITERIA} criteria, each 1 to ${MAX_KIND_CRITERION} characters`,
+    (c) => Array.isArray(c) && c.length <= MAX_KIND_CRITERIA && c.every((y) => isStr(y) && !!y.trim() && y.length <= MAX_KIND_CRITERION)),
+  agent: agentKind, model: str });
+// merge: hostd merges a pr item by itself once all its facts hold (M1–M9, factory.ts mergeWait), checked each PR poll, the first one
+// missing on its ticket's status ("Merge: waits for M3 (...)"); then gh pr ready and gh pr merge --squash
+// --match-head-commit <sha> (--admin with admin). signoff: "protected" (default; the human's accept only where a
+// protected path changed, M5), "always" (the human's accept on every one, M6: factory.accept accept on the pr item).
+// The human's accept is on a sha: a resolve to pr records it on that one. Unset: nothing merges by itself.
+// release: hostd cuts a release of the project by itself once its facts hold (R1–R5, factory.ts cut), checked each PR poll,
+// on the candidate (origin's default branch head) in a worktree of its own: test there (once a candidate), then recipe
+// (a shell command, once a candidate); the version tag that contains the candidate goes to each included ticket.
+// No recipe: the facts and "ready" alone. signoff: the human's factory.release_signoff on the candidate's sha too.
+// Each included ticket's status says "Release: waits for R<n> (...)". Unset: nothing releases by itself.
+const factoryMerge = table({ signoff: oneOf(["protected", "always"]), admin: bool });
+const factoryRelease = table({ test: str, recipe: str, signoff: bool });
+// [[factory.writes]]: the owner's rule for a line chat's write to pass without the gate. ops: which (move never: a
+// move, a close, is always the human's); parts: an edit's, all of its changed parts among them (unset: any); on: own
+// (the item's ticket and its subtasks; a create's tickets under it), any. The first that matches decides; none: the gate.
+const factoryWriteRule = z.strictObject({ ops: among(["edit", "comment", "link", "create"], "set"), parts: among(FACTORY_WRITE_PARTS).optional(), on: oneOf(["own", "any"], "set") }, TABLE);
+// human; role:<name>: that role's read-only chat accepts or rejects (factory_accept_verdict); role+report:<name>: as
+// role:, and what it accepted waits in Needs you till the human has seen it (factory.accept seen).
+export type FactoryAcceptor = "human" | `role:${string}` | `role+report:${string}`;
+const acceptor = rule<FactoryAcceptor>(`"human", "role:<name>" or "role+report:<name>"`, (v) => isStr(v) && /^(human|role(\+report)?:[a-z][a-z0-9-]{0,39})$/.test(v));
+
+// tracker: hostd moves the item's ticket (its key) to started when its chat starts and to done when its PR is merged,
+// through the repo's mapped tracker (Trackers.repos); a failure is a log note, never a stop. Default on.
+// inspector: a claimed item is inspected before its PR by a second chat in its worktree; absent: on, its agent the
+// other family of the builder's (claude <-> codex). false: no inspection, claimed goes straight to pr; code only, a
+// document kind's result is always inspected.
+// check: a shell command (the project's shell, its scripts' env) run in the worktree as a code item enters inspecting;
+// non-zero or past limits.factoryCheckMs: back to the builder with its output's tail (an attempt, as no commits);
+// zero: the inspector starts with that tail in its prompt. Unset: the inspector runs the tests itself.
+// protected: globs over the repo's paths; a claimed code item whose branch (git diff --name-only <merge-base>..HEAD) touches
+// one goes to the human (waiting-human, the paths in its reason) before any inspector or PR. [] guards none.
+// watch: the watchdog's thresholds (FACTORY_WATCH), in minutes and calls; past one an item gets a note, nothing more.
+// heldDays: a merged item's window (calendar days): kept once it passes without a revert of its landed SHA.
+// auto: the owner's rules for a proposal (factory.propose) to pass the gate by itself; the first whose from matches
+// decides, its limits capping the item's (min of both). None: every proposal waits for the human. weekUsd: the
+// spent of the items a rule passed in the last 7 days, plus the candidate's maxUsd, stays within it, else it waits;
+// false: no cap. A human's go is never capped.
+// accept: who accepts a document kind's result (FactoryAcceptor), by kind (a built-in's or one of kinds), else default,
+// else the human; a kind done by commits is always the human's (its merge). A role must be in [roles] (claude) when the document is delivered, else the human accepts.
+// product: the project's product, a role of [roles], in one read-only chat of the project (its worktree workspace
+// factory-product): what waits for the human goes to it first, by flag (each default on): gate (a proposal no auto rule
+// let go), disputes, questions (a builder's to the human). Its verdict (factory.decide) is journaled (FactoryDecision)
+// and takes effect as the human's would, only past the watch: none (watch.model unset), the human confirms each
+// (factory.confirm). goal: the project's, in the product's brief and the watch's context.
+// watch.model: the watch, a decision model apart from the product (WATCH_MODEL), each point one choice question (ok,
+// no): it sees the decision, the journal and the goal, never a transcript. pass: the probability an answer needs (all
+// "ok": in effect; any "no": blocked, to the human); blocks: blocked decisions in a row that pause the project's autopass (the human resumes it, factory.resume);
+// votes: runs whose share of answers is the probability.
+// product.revise: how heavy a product's revision of its own decision (factory.revise) may be to skip the human
+// (FACTORY_REVISE): maxItems the items it touches (its item and those spawned from it, at any depth, on the line),
+// maxUsd their maxUsd summed. Under half of both: watched as any decision; over either: the human's (factory.confirm);
+// between: the watch is asked first whether it is safe without the human, a sure "ok" watches it as any decision.
+// watch.admit, admitN: the watch decides alone only once admitted (FactoryAdmission): the project's latest eval
+// (factory.watch_eval) on this very model, of at least admitN decisions, agreeing with the human on at least admit of
+// them. Not admitted: it still answers (shadow, journaled), and every decision is the human's to confirm.
+// decide: fast decisions, typed questions (DECIDE_QUESTIONS) answered by a decision model (model: WATCH_MODEL; typesafe all in
+// one call), before the product or the human:
+// a proposal at the gate no rule let go (one_task, clear, fits, injected, duplicate), a dispute (keep), a builder's
+// question to the human (route). pass: by question, the probability an answer needs to take effect (FACTORY_DECIDE.pass);
+// unclear, a failure or less goes on to the product, then the human. A sure injected, or a dispute's sure drop, is the
+// human's alone. admit, admitN: as watch's, by question (factory.decide_eval); not admitted, the answer is journaled
+// only (shadow). votes: as watch's.
+// from: whose proposals the rule lets go: a line builder's (agent), a dispatcher chat's (chat, factory.submit) or the
+// tracker's (tracker, intake).
+// intake: status, the mapped tracker's status name (any case) whose open tickets enter the gate by themselves (source
+// tracker:<status>), polled with the PR poll from the repo's mapped listing (its scope: assigned to me by default);
+// none read, or the listing failing: nothing enters. A key the line has had never enters so: the human enqueues it.
+// on: the line runs; unset, it runs where the project's own layers (file, local) have [factory]. The host's true turns
+// it on in every project of the host; a project's false turns it off there.
+const factorySettings = table({
+  on: bool, merge: factoryMerge, release: factoryRelease,
+  auto: z.array(factoryAuto, { error: "a list of rules" }),
+  writes: z.array(factoryWriteRule, { error: "a list of rules" }),
+  protected: globs,
+  weekUsd: rule<number | false>("a number, 0 or more", (v) => v === false || (isNum(v) && v >= 0)),
+  heldDays: count, wip: count, maxTurns: turns, maxUsd: limitUsd, retries: count, stallTurns: count,
+  agent: agentKind, model: str, tracker: bool, check: str,
+  inspector: z.union([z.literal(false), table({ agent: agentKind, model: str })]),
+  watch: table({ silentMin: minutes, turnMin: minutes, repeats: count, model: decisionModel, pass: fraction, blocks: turns, votes: intRange(1, 15), admit: fraction, admitN: intRange(1, 50) }),
+  // By document kind (code is the human's: its merge; a kind done by commits never reads its own); a role's name as
+  // [roles] names one.
+  accept: z.record(rule<string>(UNKNOWN, (k) => k === "default" || (FACTORY_KIND.test(k as string) && k !== "code")), acceptor, TABLE),
+  product: factoryProduct,
+  // A built-in kind's done is fixed (code: commits, the rest a document); an owner's kind says its own.
+  kinds: z.record(rule<string>(": a kind is named in lower case letters, digits and -, 2 to 31 of them", (k) => FACTORY_KIND.test(k as string)), factoryKindSettings, { error: "a table of kinds" })
+    .superRefine((kinds, ctx) => {
+      for (const [k, x] of Object.entries(kinds)) {
+        const fixed = (FACTORY_KINDS as readonly string[]).includes(k) ? (k === "code" ? "commits" : "document") : null;
+        if (fixed && x.done !== undefined && x.done !== fixed) ctx.addIssue({ code: "custom", path: [k, "done"], message: `"${fixed}" (a built-in kind's)` });
+        if (!fixed && x.done === undefined) ctx.addIssue({ code: "custom", path: [k, "done"], message: "set" });
+      }
+    }),
+  decide: table({ model: decisionModel, pass: z.partialRecord(z.enum(DECIDE_QUESTIONS), fraction, { error: `a table by question (${DECIDE_QUESTIONS.join(", ")})` }),
+    admit: fraction, admitN: intRange(1, 50), votes: intRange(1, 15) }),
+  route: table({ auto: bool, minN: turns }),
+  intake: z.strictObject({ status: rule<string>("a tracker status's name", (v) => isStr(v) && !!v.trim() && v.length <= 100, "set") }, TABLE),
+});
+// A role's chat is read-only by claude's plan mode and denied tools (protocol.ts roles); codex's would only be told.
+const factoryRole = z.strictObject({ agent: rule<"claude">(`"claude" (a codex role could write: its plan mode is not enforced)`, (v) => v === "claude", "set"),
+  model: str.optional(), brief: filled(MAX_ROLE_BRIEF, "set") }, TABLE);
+const roles = z.record(rule<string>(`: a role is named in lower case letters, digits and -, not "human"`, (k) => ROLE_NAME.test(k as string) && k !== "human"), factoryRole, { error: "a table of roles" });
+export type FactoryAuto = z.infer<typeof factoryAuto>;
+export type FactoryProduct = z.infer<typeof factoryProduct>;
+export type FactoryKindSettings = z.infer<typeof factoryKindSettings>;
+export type FactoryMerge = z.infer<typeof factoryMerge>;
+export type FactoryRelease = z.infer<typeof factoryRelease>;
+export type FactoryWriteRule = z.infer<typeof factoryWriteRule>;
+export type FactorySettings = z.infer<typeof factorySettings>;
+export type FactoryRole = z.infer<typeof factoryRole>;
+
+export const hostSettings = table({
+  agents: z.partialRecord(z.enum(AGENTS), agentSettings, TABLE),
+  env,
+  branchPrefix, // default "duckdock/"
+  shell: str, // runs project scripts (`<shell> -lc <command>`); default $SHELL, else /bin/sh
+  // names for usage-report accounts; key: `${agent}:${id}`
+  accounts: z.record(rule<string>("keyed agent:id", (k) => /^[a-z]+:.+$/.test(k as string)), z.strictObject({ name: upTo(100) }, TABLE), TABLE),
+  plan: bool, // new chats start in plan mode (PLAN_AGENTS); default true
+  style, // the writing style before the prompt (STYLES); default "askrubberduck"
+  // Under every project's own [factory] (file, local), merged key by key; its on (FactorySettings) turns the line on everywhere.
+  factory: factorySettings,
+  // Roles for every project's line; a project role of the same name merges over the host's.
+  roles,
+  // the TypeSafe the factory's typesafe specs call (WATCH_MODEL); default TYPESAFE_MODEL, TYPESAFE_URL
+  typesafe: table({ model: rule<string>("a model name", (v) => isStr(v) && !!v.trim()),
+    url: rule<string>("an http(s) URL", (v) => isStr(v) && /^https?:\/\/\S+$/.test(v) && URL.canParse(v)) }),
+});
+export type HostSettings = z.infer<typeof hostSettings>;
+
+// Trackers a client synced here (its agents setting "sync", tracker.sync): which are set, never a token; the tokens
+// are the secrets TRACKER_SECRETS names. With both, hostd serves tracker.call itself. repos: the client's tracker per
+// repo (by originKey) and its filter, so hostd routes and filters as the client would. Kept apart from HostSettings,
+// so a rolled-back hostd never meets it there.
+export const syncedTrackers = table({
+  linear: table({}),
+  jira: z.strictObject({ site: str, email: str }, TABLE),
+  repos: z.record(z.string(), z.strictObject({ tracker: oneOf(["linear", "jira"]), team: str.optional(), project: str.optional(), jql: str.optional(), scope: oneOf(["free", "all"]).optional() }, TABLE), TABLE),
+});
+export type SyncedTrackers = z.infer<typeof syncedTrackers>;
+
+const runScript = z.strictObject({
+  command: str,
+  title: str.optional(), // shown instead of the id; blank: none
+  cwd: str.optional(),
+  default: bool.optional(),
+}, TABLE);
+export type RunScript = z.infer<typeof runScript>;
+// A view: an agent chat (agent, model; claude by default) builds files in a directory from prompt, with {ticket}, {range}
+// (base..sha; empty at the gate) and {stage} put in, after keep (a directory relative to the repo) is copied there from
+// the project's own checkout; then serve (a shell command, in that directory, with $PORT and env PORT) shows them on a
+// host port, opened through the host's tunnel. at: the factory stages it runs by itself, gate (a proposed item, in a
+// detached worktree of origin's head, removed once it leaves the gate) and accept (an item entering inspecting, in its
+// worktree). The gate's runs by itself only for an item the owner put on the line (source human or chat): its chat runs
+// with bypass on the ticket's text, untrusted till the human's go, so a tracker's or a builder's proposal gets one only
+// by the human's view.run or view.open, the click its consent. A view's failure never moves its item: only its state
+// (FactoryItem.views) says so. What it writes must be
+// gitignored: an item's worktree it leaves dirty parks the item ("worktree changed during inspection").
+const viewSettings = z.strictObject({
+  at: rule<("gate" | "accept")[]>(`a list of "gate", "accept"`, (a) => Array.isArray(a) && a.every((y) => y === "gate" || y === "accept")).optional(),
+  agent: agentKind.optional(), model: str.optional(),
+  keep: rule<string>("a directory relative to the repo, without ..", (d) => isStr(d) && !!d && !isAbsolute(d) && !d.split("/").includes("..")).optional(),
+  serve: rule<string>("a shell command with $PORT", (s) => isStr(s) && s.includes("$PORT"), "set"),
+  prompt: rule<string>("a string", (s) => isStr(s) && !!s.trim(), "set"),
+}, TABLE);
+export type ViewSettings = z.infer<typeof viewSettings>;
+export const projectSettings = table({
+  scripts: table({ setup: str, teardown: str, runMode: str,
+    run: z.record(rule<string>(`: "setup" and "teardown" are reserved names`, (k) => k !== "setup" && k !== "teardown"), runScript, TABLE) }),
+  env,
+  files: globs, // globs of gitignored files copied into new worktrees
+  branchPrefix,
+  prompt: str, // general instructions, appended to the agent's system prompt
+  // pr.list archives (workspace.archive) an idle, clean worktree workspace whose branch's PR it finds merged, with
+  // no open PR left on that branch; a busy or dirty one gets a notice instead. Off by default; branches stay.
+  autoArchiveOnMerge: bool,
+  plan: bool, // over the host's plan
+  style, // over the host's style
+  // The factory line (factory.*): absent, nothing can be enqueued. From the project file while trusted (an agent
+  // editing its limits stops the line), or local settings (outside the repo). wip: items working, claimed, inspecting or waiting for the human at once in this project (a draft PR or a delivered document frees its place); maxTurns, maxUsd and
+  // stallTurns (turns in a row that change no file) send an item to waiting-human; retries: defects (no commits,
+  // uncommitted work, no result document) sent back to the chat before that; stallTurns counts code items only.
+  factory: factorySettings,
+  // The line's roles (factory.ask): by name, who answers a builder's question to it. Read-only chats in the item's
+  // worktree: claude alone, in plan mode, asking (never bypass), without ROLE_DENIED_TOOLS. Not codex: its plan mode
+  // is only instructions to the model, and its sandbox and approvals would let a role write, commit and push in the
+  // builder's worktree. brief: who the role is and what it answers for. Gated as factory is.
+  roles,
+  // Views (view.run, view.open), by name (VIEW_NAME). Gated as factory is.
+  views: z.record(rule<string>(": a view is named in lower case letters, digits and -, 1 to 31 of them", (k) => VIEW_NAME.test(k as string)), viewSettings, { error: "a table of views" }),
+});
+export type ProjectSettings = z.infer<typeof projectSettings>;
+
+// session.create's (and a moved chat's) own layer; other params pass.
+export const sessionOpts = z.object({ env: env.optional(), model: str.optional(), effort: str.optional(), fast: bool.optional(), plan: bool.optional(),
+  options: z.record(z.string(), str, { error: "a table of strings" }).optional() });
+
+type Issue = { path: PropertyKey[]; message: string };
+// A union's failure reads as its last option's: false | {…} as the table.
+const flat = (issues: readonly z.core.$ZodIssue[], pre: PropertyKey[] = []): Issue[] => issues.flatMap((i): Issue[] => {
+  const path = [...pre, ...i.path];
+  if (i.code === "invalid_union") return flat(i.errors.at(-1) ?? [], path);
+  if (i.code === "unrecognized_keys") return i.keys.map((k) => ({ path: [...path, k], message: UNKNOWN }));
+  return [{ path, message: i.code === "invalid_key" ? i.issues[0]?.message ?? i.message : i.message }];
+});
+const say = (at: string, { path, message }: Issue) => {
+  const p = path.reduce<string>((a, k) => (typeof k === "number" ? `${a}[${k}]` : a ? `${a}.${String(k)}` : String(k)), at);
+  return message === UNKNOWN ? `${UNKNOWN} ${p}` : /^[:.]/.test(message) ? p + message : `${p} must be ${message}`;
+};
+// Returns v itself, as written. Strict: throws the first issue. dropped (the project file's lenient read): each issue's deepest table key
+// there is deleted from v (inside an array's item, else the array's field whole; a missing key's table) and its message
+// kept, until v parses.
+export function parse<S extends z.ZodType>(schema: S, v: unknown, at: string, dropped?: string[]): z.output<S> {
+  for (;;) {
+    const r = schema.safeParse(v);
+    if (r.success) return v as z.output<S>;
+    const issues = flat(r.error.issues);
+    if (!dropped) throw new Error(say(at, issues[0]!));
+    const cuts: PropertyKey[][] = [];
+    for (const i of issues) {
+      let n = 0;
+      for (let o: unknown = v, d = 0; d < i.path.length; d++) {
+        const k = i.path[d]!;
+        if (Array.isArray(o) && typeof k === "number" && k < o.length) o = o[k];
+        else if (isObj(o) && Object.hasOwn(o, k)) {
+          o = o[k];
+          n = d + 1;
+        } else break;
+      }
+      const cut = i.path.slice(0, n);
+      if (!cut.length) throw new Error(say(at, i));
+      if (cuts.some((c) => c.length <= cut.length && c.every((k, j) => k === cut[j]))) continue;
+      cuts.push(cut);
+      dropped.push(say(at, i));
+    }
+    for (const c of cuts) {
+      const o = c.slice(0, -1).reduce<unknown>((o, k) => (o as Record<PropertyKey, unknown> | undefined)?.[k], v);
+      if (isObj(o)) delete o[c.at(-1)!];
+    }
+  }
+}

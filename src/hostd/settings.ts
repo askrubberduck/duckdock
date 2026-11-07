@@ -2,14 +2,14 @@
 import { createHash } from "node:crypto";
 import { chmodSync, closeSync, constants, existsSync, fstatSync, fsyncSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, sep } from "node:path";
-import { AGENT_EXE, AGENT_HOME, AGENTS, FACTORY_KIND, FACTORY_KINDS, FACTORY_WRITE_PARTS, MAX_KIND_CRITERIA, MAX_KIND_CRITERION, MAX_KIND_INSTRUCTION, MAX_ROLE_BRIEF, TRACKER_SECRETS, VIEW_NAME, WATCH_MODEL, DECIDE_QUESTIONS, type AgentKind, type EffectiveSettings, type HostSettings, type Notifications, type Params, type Project, type ProjectSettings, type Result, type SettingsSource, type SettingsView, type SyncedTrackers, type Trust, type TrustMode, STYLES, type Style } from "../protocol.ts";
+import { AGENT_EXE, AGENT_HOME, AGENTS, TRACKER_SECRETS, type AgentKind, type EffectiveSettings, type HostSettings, type Notifications, type Params, type Project, type ProjectSettings, type Result, type SettingsSource, type SettingsView, type SyncedTrackers, type Trust, type TrustMode, type Style } from "../protocol.ts";
 import type { Db, ProjectRow } from "./db.ts";
 import { cleanOrigin } from "./git.ts";
+import { BRANCH_PREFIX, BRANCH_PREFIX_RULE, hostSettings, parse, projectSettings, sessionOpts, syncedTrackers } from "../settings-schema.ts";
 import { runFile, which } from "./proc.ts";
 import { redact, redactStored, secretLines } from "./redact.ts";
 import type { Trackers } from "../tickets.ts";
 
-const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 export const SECRET_NAME = /^[A-Z_][A-Z0-9_]*$/;
 const SECRET_REF = /\$\{secret:([^}]*)\}/g;
 export const usesSecret = (v: string) => v.includes("${secret:");
@@ -17,8 +17,6 @@ export const usesSecret = (v: string) => v.includes("${secret:");
 // session layers may set them; the local layer may still set provider config (PROVIDER_ENV).
 const EXEC_ENV = /^(PATH|HOME|SHELL|USER|NODE_OPTIONS|NODE_PATH|NODE_EXTRA_CA_CERTS|NODE_TLS_REJECT_UNAUTHORIZED|LD_.*|DYLD_.*|BASH_ENV|ENV|ZDOTDIR|PROMPT_COMMAND|GIT_.*|SSL_CERT_.*|REQUESTS_CA_BUNDLE|CURL_CA_BUNDLE|.*_PROXY|.*_proxy|TMUX.*|TERM.*|XDG_.*|PYTHON.*|PERL5OPT|PERL5LIB|RUBYOPT|RUBYLIB|JAVA_TOOL_OPTIONS|_JAVA_OPTIONS|EDITOR|VISUAL|PAGER|LESSOPEN|LESSCLOSE|.*ASKPASS|SHELLOPTS|BASHOPTS|PS4|npm_config_.*|NPM_CONFIG_.*|BUN_.*|CC|CXX|RUSTC_WRAPPER|RUSTC|TMPDIR|DOCKER_HOST|KUBECONFIG|SSH_AUTH_SOCK)$/;
 const PROVIDER_ENV = /^(ANTHROPIC_.*|CLAUDE_.*|OPENAI_.*|CODEX_.*|AWS_.*|GOOGLE_.*)$/;
-const BRANCH_PREFIX = /^(?!-)[A-Za-z0-9._\/-]{0,100}$/;
-const BRANCH_PREFIX_RULE = "letters, digits, . _ / - (not leading -)";
 const MAX_PROJECT_FILE = 256 << 10;
 
 type Obj = Record<string, any>;
@@ -37,218 +35,10 @@ export function merge(a: unknown, b: unknown): any {
   return out;
 }
 
-// Validation: unknown keys and wrong values are errors, so typos surface instead of silently doing nothing; except in
-// the project file, where they (say, a newer duckdock's format) are dropped into `dropping` and reported as a warning.
-let dropping: string[] | undefined;
-const keep = (v: Obj, k: string, f: () => void) => {
-  if (!dropping) return f();
-  try {
-    f();
-  } catch (e) {
-    dropping.push((e as Error).message);
-    delete v[k];
-  }
-};
-type Check = (v: unknown, at: string) => void;
-const bad = (at: string, what: string): never => {
-  throw new Error(`${at} must be ${what}`);
-};
-const str: Check = (v, at) => void (typeof v !== "string" && bad(at, "a string"));
-const bool: Check = (v, at) => void (typeof v !== "boolean" && bad(at, "true or false"));
-const minutes: Check = (v, at) => void ((typeof v !== "number" || !(v > 0)) && bad(at, "a number of minutes over 0"));
-const usd: Check = (v, at) => void ((typeof v !== "number" || !(v >= 0)) && bad(at, "a number, 0 or more"));
-// A limit of 0 lets nothing run: refused, as a typo rather than a way to stop the line (factory.halt is).
-const limitUsd: Check = (v, at) => void ((typeof v !== "number" || !(v > 0)) && bad(at, "a number over 0"));
-const turns: Check = (v, at) => void ((typeof v !== "number" || !Number.isInteger(v) || v < 1) && bad(at, "a whole number, 1 or more"));
-const count: Check = (v, at) => void ((typeof v !== "number" || !Number.isInteger(v) || v < 0) && bad(at, "a whole number, 0 or more"));
-const env: Check = (v, at) => {
-  if (!isObj(v)) bad(at, "a table of strings");
-  for (const [k, x] of Object.entries(v as Obj)) {
-    if (!ENV_NAME.test(k)) bad(`${at}.${k}`, "named like an environment variable");
-    str(x, `${at}.${k}`);
-  }
-};
-const shape = (fields: Record<string, Check>): Check => (v, at) => {
-  if (!isObj(v)) bad(at, "a table");
-  for (const [k, x] of Object.entries(v as Obj)) {
-    const f = Object.hasOwn(fields, k) ? fields[k] : undefined;
-    if (!f) {
-      if (!dropping) throw new Error(`unknown setting ${at}.${k}`);
-      dropping.push(`unknown setting ${at}.${k}`);
-      delete (v as Obj)[k];
-      continue;
-    }
-    keep(v as Obj, k, () => f(x, `${at}.${k}`));
-  }
-};
-const agent = shape({
-  binary: str,
-  model: str,
-  effort: str,
-  defaultPermission: (v, at) => void (v !== "bypass" && v !== "ask" && bad(at, `"bypass" or "ask"`)),
-  env,
-});
-const runScript = shape({ command: str, title: str, cwd: str, default: bool });
-const branchPrefix: Check = (v, at) => void ((typeof v !== "string" || !BRANCH_PREFIX.test(v)) && bad(at, BRANCH_PREFIX_RULE));
-const repoMap = shape({ tracker: (v, at) => void (v !== "linear" && v !== "jira" && bad(at, `"linear" or "jira"`)), team: str, project: str, jql: str,
-  scope: (v, at) => void (v !== "free" && v !== "all" && bad(at, `"free" or "all"`)) });
-const repos: Check = (v, at) => {
-  if (!isObj(v)) bad(at, "a table");
-  for (const [k, x] of Object.entries(v as Obj)) {
-    repoMap(x, `${at}.${k}`);
-    if (!(x as Obj).tracker) bad(`${at}.${k}.tracker`, `"linear" or "jira"`);
-  }
-};
-const trackers = shape({ linear: shape({}), jira: shape({ site: str, email: str }), repos });
-const accountName = shape({ name: (v, at) => void ((typeof v !== "string" || v.length > 100) && bad(at, "a string of at most 100 characters")) });
-const accounts: Check = (v, at) => {
-  if (!isObj(v)) bad(at, "a table");
-  for (const [k, x] of Object.entries(v as Obj)) {
-    if (!/^[a-z]+:.+$/.test(k)) bad(`${at}.${k}`, "keyed agent:id");
-    accountName(x, `${at}.${k}`);
-  }
-};
-const style: Check = (v, at) => void (!STYLES.includes(v as Style) && bad(at, STYLES.join(", ")));
-const typesafe = shape({ model: (v, at) => void ((typeof v !== "string" || !v.trim()) && bad(at, "a model name")),
-  url: (v, at) => void ((typeof v !== "string" || !/^https?:\/\/\S+$/.test(v) || !URL.canParse(v)) && bad(at, "an http(s) URL")) });
-// watch.model, decide.model: protocol.ts WATCH_MODEL.
-const decisionModel: Check = (v, at) => void ((typeof v !== "string" || !(v === "off" || WATCH_MODEL.test(v))) && bad(at, `"claude:<model>", "typesafe", "typesafe:<model>" or "off"${String(v).startsWith("codex:") ? " (not codex: codex exec is an agent with shell and file tools)" : ""}`));
-const globs: Check = (v, at) => {
-  if (!Array.isArray(v)) bad(at, "a list of globs");
-  (v as unknown[]).forEach((x, i) => str(x, `${at}[${i}]`));
-};
-const agentKind: Check = (v, at) => void (!AGENTS.includes(v as AgentKind) && bad(at, AGENTS.join(", ")));
-const factory = shape({
-  auto: (v, at) => {
-    if (!Array.isArray(v)) bad(at, "a list of rules");
-    (v as unknown[]).forEach((x, i) => {
-      shape({ from: (f, a) => void (f !== "agent" && f !== "chat" && f !== "tracker" && bad(a, `"agent", "chat" or "tracker"`)), maxUsd: limitUsd, maxTurns: turns })(x, `${at}[${i}]`);
-      if ((x as Obj).from === undefined) bad(`${at}[${i}].from`, `"agent", "chat" or "tracker"`);
-    });
-  },
-  // move is never a rule's: a move, a close, is always the human's.
-  writes: (v, at) => {
-    if (!Array.isArray(v)) bad(at, "a list of rules");
-    const among = (xs: readonly string[]): Check => (l, a) => void ((!Array.isArray(l) || !l.length || l.some((x) => !xs.includes(x))) && bad(a, `a list of ${xs.map((x) => `"${x}"`).join(", ")}`));
-    (v as unknown[]).forEach((x, i) => {
-      shape({ ops: among(["edit", "comment", "link", "create"]), parts: among(FACTORY_WRITE_PARTS), on: (o, a) => void (o !== "own" && o !== "any" && bad(a, `"own" or "any"`)) })(x, `${at}[${i}]`);
-      for (const f of ["ops", "on"]) if ((x as Obj)[f] === undefined) bad(`${at}[${i}].${f}`, "set");
-    });
-  },
-  on: bool,
-  weekUsd: (v, at) => void (v !== false && usd(v, at)),
-  wip: count, maxTurns: turns, retries: count, stallTurns: count, heldDays: count, model: str, tracker: bool, check: str,
-  maxUsd: limitUsd, protected: globs,
-  agent: agentKind,
-  inspector: (v, at) => void (v !== false && shape({ agent: agentKind, model: str })(v, at)),
-  watch: shape({ silentMin: minutes, turnMin: minutes, repeats: count, model: decisionModel,
-    pass: (v, at) => void ((typeof v !== "number" || !(v > 0.5 && v <= 1)) && bad(at, "a number over 0.5, at most 1")), blocks: turns,
-    votes: (v, at) => void ((typeof v !== "number" || !Number.isInteger(v) || v < 1 || v > 15) && bad(at, "a whole number from 1 to 15")),
-    admit: (v, at) => void ((typeof v !== "number" || !(v > 0.5 && v <= 1)) && bad(at, "a number over 0.5, at most 1")),
-    admitN: (v, at) => void ((typeof v !== "number" || !Number.isInteger(v) || v < 1 || v > 50) && bad(at, "a whole number from 1 to 50")) }),
-  decide: shape({ model: decisionModel,
-    pass: (v, at) => {
-      if (!isObj(v)) bad(at, `a table by question (${DECIDE_QUESTIONS.join(", ")})`);
-      for (const [k, x] of Object.entries(v as Obj)) keep(v as Obj, k, () => {
-        if (!(DECIDE_QUESTIONS as readonly string[]).includes(k)) throw new Error(`unknown setting ${at}.${k}`);
-        if (typeof x !== "number" || !(x > 0.5 && x <= 1)) bad(`${at}.${k}`, "a number over 0.5, at most 1");
-      });
-    },
-    admit: (v, at) => void ((typeof v !== "number" || !(v > 0.5 && v <= 1)) && bad(at, "a number over 0.5, at most 1")),
-    admitN: (v, at) => void ((typeof v !== "number" || !Number.isInteger(v) || v < 1 || v > 50) && bad(at, "a whole number from 1 to 50")),
-    votes: (v, at) => void ((typeof v !== "number" || !Number.isInteger(v) || v < 1 || v > 15) && bad(at, "a whole number from 1 to 15")) }),
-  // By document kind (code is the human's: its merge; a kind done by commits never reads its own); a role's name as
-  // [roles] names one.
-  accept: (v, at) => {
-    if (!isObj(v)) bad(at, "a table");
-    for (const [k, x] of Object.entries(v as Obj)) keep(v as Obj, k, () => {
-      if (k !== "default" && (!FACTORY_KIND.test(k) || k === "code")) throw new Error(`unknown setting ${at}.${k}`); // code's is its merge
-      if (typeof x !== "string" || !/^(human|role(\+report)?:[a-z][a-z0-9-]{0,39})$/.test(x)) bad(`${at}.${k}`, `"human", "role:<name>" or "role+report:<name>"`);
-    });
-  },
-  // A built-in kind's done is fixed (code: commits, the rest a document); an owner's kind says its own.
-  kinds: (v, at) => {
-    if (!isObj(v)) bad(at, "a table of kinds");
-    for (const [k, x] of Object.entries(v as Obj)) keep(v as Obj, k, () => {
-      if (!FACTORY_KIND.test(k)) throw new Error(`${at}.${k}: a kind is named in lower case letters, digits and -, 2 to 31 of them`);
-      shape({ done: (d, a) => void (d !== "commits" && d !== "document" && bad(a, `"commits" or "document"`)), agent: agentKind, model: str,
-        instruction: (s, a) => void ((typeof s !== "string" || !s.trim() || s.length > MAX_KIND_INSTRUCTION) && bad(a, `a string of 1 to ${MAX_KIND_INSTRUCTION} characters`)),
-        criteria: (c, a) => void ((!Array.isArray(c) || c.length > MAX_KIND_CRITERIA || c.some((y) => typeof y !== "string" || !y.trim() || y.length > MAX_KIND_CRITERION))
-          && bad(a, `a list of up to ${MAX_KIND_CRITERIA} criteria, each 1 to ${MAX_KIND_CRITERION} characters`)) })(x, `${at}.${k}`);
-      const done = (x as Obj).done, fixed = (FACTORY_KINDS as readonly string[]).includes(k) ? (k === "code" ? "commits" : "document") : null;
-      if (fixed && done !== undefined && done !== fixed) bad(`${at}.${k}.done`, `"${fixed}" (a built-in kind's)`);
-      if (!fixed && done === undefined) bad(`${at}.${k}.done`, "set");
-    });
-  },
-  route: shape({ auto: bool, minN: turns }),
-  merge: shape({ signoff: (v, at) => void (v !== "protected" && v !== "always" && bad(at, `"protected" or "always"`)), admin: bool }),
-  release: shape({ test: str, recipe: str, signoff: bool }),
-  intake: (v, at) => {
-    shape({ status: (x, a) => void ((typeof x !== "string" || !x.trim() || x.length > 100) && bad(a, "a tracker status's name")) })(v, at);
-    if ((v as Obj).status === undefined) bad(`${at}.status`, "set");
-  },
-  product: (v, at) => {
-    shape({ role: (r, a) => void ((typeof r !== "string" || !/^[a-z][a-z0-9-]{0,39}$/.test(r)) && bad(a, "a role's name")), gate: bool, disputes: bool, questions: bool,
-      revise: shape({ maxItems: turns, maxUsd: limitUsd }), goal: (g, a) => void ((typeof g !== "string" || g.length > MAX_ROLE_BRIEF) && bad(a, `a string of at most ${MAX_ROLE_BRIEF} characters`)) })(v, at);
-    if ((v as Obj).role === undefined) bad(`${at}.role`, "set");
-  },
-});
-// A role's chat is read-only by claude's plan mode and denied tools (protocol.ts roles); codex's would only be told.
-const roles: Check = (v, at) => {
-  if (!isObj(v)) bad(at, "a table of roles");
-  for (const [k, x] of Object.entries(v as Obj)) {
-    keep(v as Obj, k, () => {
-      if (!/^[a-z][a-z0-9-]{0,39}$/.test(k) || k === "human") throw new Error(`${at}.${k}: a role is named in lower case letters, digits and -, not "human"`);
-      shape({ agent: (a, w) => void (a !== "claude" && bad(w, `"claude" (a codex role could write: its plan mode is not enforced)`)), model: str,
-        brief: (b, w) => void ((typeof b !== "string" || !b.trim() || b.length > MAX_ROLE_BRIEF) && bad(w, `a string of 1 to ${MAX_ROLE_BRIEF} characters`)) })(x, `${at}.${k}`);
-      for (const f of ["agent", "brief"]) if ((x as Obj)[f] === undefined) bad(`${at}.${k}.${f}`, "set");
-    });
-  }
-};
-const checkHostShape = shape({ agents: shape(Object.fromEntries(AGENTS.map((a) => [a, agent]))), env, branchPrefix, shell: str, accounts, plan: bool, style, factory, roles, typesafe });
-const checkProjectShape = shape({
-  scripts: shape({
-    setup: str,
-    teardown: str,
-    runMode: str,
-    run: (v, at) => {
-      if (!isObj(v)) bad(at, "a table");
-      for (const [k, x] of Object.entries(v as Obj)) {
-        keep(v as Obj, k, () => {
-          if (k === "setup" || k === "teardown") throw new Error(`${at}.${k}: "setup" and "teardown" are reserved names`);
-          runScript(x, `${at}.${k}`);
-          str((x as Obj).command, `${at}.${k}.command`);
-        });
-      }
-    },
-  }),
-  env,
-  files: globs,
-  branchPrefix,
-  prompt: str,
-  autoArchiveOnMerge: bool,
-  plan: bool,
-  style,
-  factory,
-  roles,
-  views: (v, at) => {
-    if (!isObj(v)) bad(at, "a table of views");
-    for (const [k, x] of Object.entries(v as Obj)) keep(v as Obj, k, () => {
-      if (!VIEW_NAME.test(k)) throw new Error(`${at}.${k}: a view is named in lower case letters, digits and -, 1 to 31 of them`);
-      shape({ agent: agentKind, model: str,
-        at: (a, w) => void ((!Array.isArray(a) || a.some((y) => y !== "gate" && y !== "accept")) && bad(w, `a list of "gate", "accept"`)),
-        keep: (d, w) => void ((typeof d !== "string" || !d || isAbsolute(d) || d.split("/").includes("..")) && bad(w, "a directory relative to the repo, without ..")),
-        serve: (s, w) => void ((typeof s !== "string" || !s.includes("$PORT")) && bad(w, "a shell command with $PORT")),
-        prompt: (s, w) => void ((typeof s !== "string" || !s.trim()) && bad(w, "a string")) })(x, `${at}.${k}`);
-      for (const f of ["serve", "prompt"]) if ((x as Obj)[f] === undefined) bad(`${at}.${k}.${f}`, "set");
-    });
-  },
-});
 // An agent's home dir is passed as is to its chats, its sign-in check and its login, none of which expands
 // anything: only a literal absolute path works in all three.
 export const checkHost = (v: unknown): HostSettings => {
-  checkHostShape(v, "host");
-  const s = v as HostSettings;
+  const s = parse(hostSettings, v, "host");
   for (const a of AGENTS) {
     for (const [at, x] of [["env", s.env?.[AGENT_HOME[a]]], [`agents.${a}.env`, s.agents?.[a]?.env?.[AGENT_HOME[a]]]] as const) {
       if (x !== undefined && !/^\/[^$]*$/.test(x)) throw new Error(`host.${at}.${AGENT_HOME[a]}: an absolute path, without ~, $VAR or \${secret:…}`);
@@ -259,32 +49,18 @@ export const checkHost = (v: unknown): HostSettings => {
 // at: "project" (repo file, untrusted content) or "local" (written by the user over RPC).
 // dropped: collects the project file's unknown keys, removed from v, instead of throwing.
 export const checkProject = (v: unknown, at: "project" | "local" = "project", dropped?: string[]): ProjectSettings => {
-  dropping = dropped;
-  try {
-    checkProjectShape(v, at);
-  } finally {
-    dropping = undefined;
-  }
-  const p = v as ProjectSettings;
+  const p = parse(projectSettings, v, at, dropped);
   for (const k of Object.keys(p.env ?? {})) {
     if (EXEC_ENV.test(k) || (at === "project" && PROVIDER_ENV.test(k))) throw new Error(`${at}.env.${k} may only be set in host settings or per session`);
   }
   if (at === "project" && usesSecret(JSON.stringify(p))) throw new Error("project file may not reference secrets; set it in local settings");
   return p;
 };
-export const checkSessionOpts = (p: Obj) => {
-  if (p.env !== undefined) env(p.env, "env");
-  if (p.model !== undefined) str(p.model, "model");
-  if (p.effort !== undefined) str(p.effort, "effort");
-  if (p.fast !== undefined) bool(p.fast, "fast");
-  if (p.plan !== undefined) bool(p.plan, "plan");
-  if (p.options !== undefined) {
-    if (!isObj(p.options)) bad("options", "a table of strings");
-    for (const [k, x] of Object.entries(p.options as Obj)) str(x, `options.${k}`);
-  }
-  return { env: p.env as Record<string, string> | undefined, model: p.model as string | undefined, effort: p.effort as string | undefined, ...(p.fast && { fast: true }),
-    ...(p.options !== undefined && Object.keys(p.options).length && { options: p.options as Record<string, string> }),
-    ...(p.plan !== undefined && { plan: p.plan as boolean }) };
+export const checkSessionOpts = (p: unknown) => {
+  const o = parse(sessionOpts, p, "");
+  return { env: o.env, model: o.model, effort: o.effort, ...(o.fast && { fast: true }),
+    ...(o.options && Object.keys(o.options).length && { options: o.options }),
+    ...(o.plan !== undefined && { plan: o.plan }) };
 };
 
 // Drops undefined values and empty tables.
@@ -683,7 +459,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     exe: (a: AgentKind) => host().agents?.[a]?.binary ?? which(AGENT_EXE[a]) ?? undefined,
     syncTrackers(p: Params<"tracker.sync">) {
       if (p.trackers === null) db.deleteSettings("trackers");
-      else (trackers(p.trackers, "trackers"), db.setSettings("trackers", p.trackers));
+      else db.setSettings("trackers", parse(syncedTrackers, p.trackers, "trackers"));
       return {};
     },
     // The trackers a client synced (tracker.sync), each only with its token stored: what tracker.call serves itself.
