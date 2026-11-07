@@ -112,14 +112,14 @@ export function Factory({ client, pre, fv = "line", go, close, openChat, openTic
   // Line: a held row whose escaped defect is being told (factory.escape), its k, and the reason typed (required)
   const [escaping, setEscaping] = useState({ k: "", why: "" });
   const up = state.hosts.filter((h) => h.connected).map((h) => h.name);
-  const [typesafe, setTypesafe] = useState<Record<string, string | undefined>>({}); // each host's TypeSafe model (HostSettings.typesafe), for the pickers
-  useEffect(() => up.forEach((h) => void client.call(h, "settings.get", {}).then((r) => setTypesafe((m) => ({ ...m, [h]: r.host.typesafe?.model })), () => {})), [up.join()]);
+  const [typesafe, setTypesafe] = useState<Record<string, string | undefined>>({}); // each host's TypeSafe model (HostSettings.typesafe), for the pickers; read with each poll
   // Each host's list as it comes (a slow host holds back no other); the next poll once all answered.
   useEffect(() => {
     let live = true, timer: Timer | undefined;
     Promise.all(up.flatMap((h) => [client.call(h, "factory.list", {}).then((r) => live && (feed(h, r.items), setLists((m) => ({ ...m, [h]: r }))), () => {}),
       client.call(h, "factory.metrics", {}).then((r) => live && setMetrics((m) => ({ ...m, [h]: r })), () => {}), // an older hostd has none
-      client.call(h, "factory.route", {}).then((r) => live && setRoutes((m) => ({ ...m, [h]: r })), () => {})]))
+      client.call(h, "factory.route", {}).then((r) => live && setRoutes((m) => ({ ...m, [h]: r })), () => {}),
+      client.call(h, "settings.get", {}).then((r) => live && setTypesafe((m) => ({ ...m, [h]: r.host.typesafe?.model })), () => {})]))
       .then(() => void (live && (timer = setTimeout(() => setTick((n) => n + 1), POLL_MS))));
     return () => void ((live = false), clearTimeout(timer));
   }, [tick, up.join()]);
