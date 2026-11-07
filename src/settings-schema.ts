@@ -13,6 +13,8 @@ const UNKNOWN = "unknown setting";
 const TABLE = { error: "a table" };
 // unset: what a required key's absence says.
 export const rule = <T>(what: string, ok: (v: unknown) => boolean, unset = what) => z.custom<T>(ok, { error: (i) => (i.input === undefined ? unset : what) });
+// A rule on a zod type: z.toJSONSchema (mcp.ts's tool inputs) shows the type, a custom one has none. base fails with what too.
+export const typed = <S extends z.ZodType>(base: (e: { error: string }) => S, what: string, ok: (v: z.output<S>) => boolean = () => true) => base({ error: what }).refine(ok, { error: what });
 const table = <S extends z.ZodRawShape>(s: S) => z.strictObject(s, TABLE).partial();
 export const isObj = (v: unknown): v is Record<PropertyKey, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 export const isStr = (v: unknown): v is string => typeof v === "string";
@@ -22,8 +24,8 @@ export const oneOf = <const T extends readonly string[]>(xs: T, unset?: string) 
 const among = <const T extends readonly string[]>(xs: T, unset?: string) => rule<T[number][]>(`a list of ${xs.map((x) => `"${x}"`).join(", ")}`,
   (l) => Array.isArray(l) && !!l.length && l.every((x) => xs.includes(x)), unset);
 
-export const str = rule<string>("a string", isStr);
-export const bool = rule<boolean>("true or false", (v) => typeof v === "boolean");
+export const str = z.string({ error: "a string" });
+export const bool = z.boolean({ error: "true or false" });
 const minutes = rule<number>("a number of minutes over 0", (v) => isNum(v) && v > 0);
 // A limit of 0 lets nothing run: refused, as a typo rather than a way to stop the line (factory.halt is).
 const limitUsd = rule<number>("a number over 0", (v) => isNum(v) && v > 0);

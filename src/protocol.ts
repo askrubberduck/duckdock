@@ -464,8 +464,8 @@ export interface HostInfo {
 // Conductor file) -> project local override (hostd) -> session.create params. Env values may reference
 // ${secret:NAME}; only hostd resolves them, when it spawns an agent. No RPC returns a secret value.
 import type { FactoryAcceptor, FactorySettings, HostSettings, ProjectSettings, SyncedTrackers } from "./settings-schema.ts";
-import type { AskOption, DiffAt, ImageInput, MoveMeta, ParamsOf } from "./params-schema.ts";
-export type { AskOption, DiffAt, ImageInput, MoveMeta } from "./params-schema.ts";
+import type { AskOption, DiffAt, ImageInput, MoveMeta, ParamsOf, TrackerArgs } from "./params-schema.ts";
+export type { AskOption, DiffAt, ImageInput, MoveMeta, TicketDraft, TrackerArgs } from "./params-schema.ts";
 export type * from "./settings-schema.ts";
 // The env var naming an agent's own home dir (its login and config). hostd's sign-in check and the app's login
 // use the agent env's value too, so they see the login its chats use.
@@ -491,16 +491,6 @@ export const TRACKER_WRITES: readonly TrackerOp[] = ["comment", "move", "create"
 export interface TicketBefore { key: string; title: string; body: string }
 // The MCP server's ticket_edit as each agent names it: claude mcp__duckdock__x, codex duckdock.x, opencode duckdock_x.
 export const TICKET_EDIT = /^(mcp__duckdock__|duckdock[._])ticket_edit$/;
-// create's items, parents first: parent is an earlier item's ref or an existing ticket's key. epic: Jira's epic issue
-// type; in Linear any parent is the epic (sub-issues). blockedBy, relates: refs of this call (any position) or keys.
-export interface TicketDraft { ref: string; title: string; body: string; epic?: boolean; parent?: string; blockedBy?: string[]; relates?: string[] }
-// mapped: move and comment only through the repo's mapped tracker, else nothing (the factory line's). link: blockedBy and
-// relates add native relations to key; unlink drops every blocks/relates link between key and those, either direction.
-// comment: the id of a comment to edit (hostd's task-list mirror and the factory's status only; tracker.call never
-// passes an agent's on). version: release's (Jira's fixVersion, made if missing; Linear: a label of that name).
-// title, body: edit's new title and whole new description, either or both. was: the ticket as its question showed it
-// (hostd's, never an agent's): the edit refuses, writing nothing, if the tracker's title or description differ now.
-export interface TrackerArgs { key?: string; query?: string; text?: string; state?: "started" | "done"; origin?: string; items?: TicketDraft[]; mapped?: true; blockedBy?: string[]; relates?: string[]; unlink?: string[]; comment?: string; version?: string; title?: string; body?: string; was?: { title: string; body: string } }
 // The MCP server's tools that only read; the others write (comment, move, create, link, edit) and need the chat's approval.
 // session_message counts as one: the user approves it in the receiving chat (session.deliver), not the agent's prompt.
 // session_start, factory_enqueue and review_request are not: the chat's user approves each.

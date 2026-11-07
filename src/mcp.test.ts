@@ -227,3 +227,59 @@ test("concurrent first calls share one hostd connection; replies in chunks reach
   expect(text(2)).toStartWith("ENG-b [Todo]");
   expect(out.find((m) => m.id === 3)).toMatchObject({ result: {} });
 });
+
+// Each tool's inputSchema as it was hand-written before the zod schemas made it: what agents see must not drift.
+const TODAY: Record<string, object> = {
+  ticket_get: {"type":"object","properties":{"key":{"type":"string","description":"Ticket key like ENG-123; default: the ticket this workspace's branch names"}}},
+  ticket_search: {"type":"object","properties":{"query":{"type":"string"}}},
+  ticket_comment: {"type":"object","properties":{"key":{"type":"string","description":"Ticket key like ENG-123; default: the ticket this workspace's branch names"},"text":{"type":"string"}},"required":["text"]},
+  ticket_create: {"type":"object","required":["items"],"properties":{"items":{"type":"array","minItems":1,"maxItems":30,"items":{"type":"object","required":["ref","title","body"],"properties":{"ref":{"type":"string","description":"This call's own name for the item, for parent links"},"title":{"type":"string"},"body":{"type":"string","description":"Markdown"},"epic":{"type":"boolean"},"parent":{"type":"string"},"blockedBy":{"type":"array","maxItems":30,"items":{"type":"string"},"description":"Refs or keys of the tickets that must be done first"},"relates":{"type":"array","maxItems":30,"items":{"type":"string"},"description":"Refs or keys of related tickets"}}}}}},
+  ticket_move: {"type":"object","properties":{"key":{"type":"string","description":"Ticket key like ENG-123; default: the ticket this workspace's branch names"},"state":{"type":"string","enum":["started","done"]}},"required":["state"]},
+  ticket_link: {"type":"object","properties":{"key":{"type":"string","description":"Ticket key like ENG-123; default: the ticket this workspace's branch names"},"blockedBy":{"type":"array","maxItems":30,"items":{"type":"string"},"description":"Keys of the tickets that block it"},"relates":{"type":"array","maxItems":30,"items":{"type":"string"},"description":"Keys of related tickets"},"unlink":{"type":"array","maxItems":30,"items":{"type":"string"},"description":"Keys to unlink from it"}}},
+  ticket_edit: {"type":"object","properties":{"key":{"type":"string","description":"Ticket key like ENG-123; default: the ticket this workspace's branch names"},"title":{"type":"string"},"body":{"type":"string","description":"The whole new description, markdown"}}},
+  session_list: {"type":"object","properties":{}},
+  session_message: {"type":"object","properties":{"session":{"type":"string"},"text":{"type":"string"}},"required":["session","text"]},
+  session_read: {"type":"object","properties":{"session":{"type":"string"}},"required":["session"]},
+  session_start: {"type":"object","required":["ticket","agent","prompt"],"properties":{"ticket":{"type":"string","description":"Ticket key like ENG-123"},"agent":{"type":"string","enum":["claude","codex","opencode","antigravity"]},"prompt":{"type":"string","description":"The new chat's first message: what to do. The chat reads the ticket itself"}}},
+  factory_enqueue: {"type":"object","required":["key"],"properties":{"key":{"type":"string","description":"Ticket key like ENG-123"}}},
+  review_request: {"type":"object","properties":{}},
+  review_read: {"type":"object","properties":{}},
+  factory_verdict: {"type":"object","required":["criteria"],"properties":{"criteria":{"type":"array","items":{"type":"object","required":["id","pass","evidence"],"properties":{"id":{"type":"string"},"pass":{"type":"boolean"},"evidence":{"type":"string"}}}},"notes":{"type":"string"},"findings":{"type":"array","description":"A reviewer's: each defect at its place in the repo","items":{"type":"object","required":["file","line","text"],"properties":{"file":{"type":"string","description":"A repo path"},"line":{"type":"integer"},"text":{"type":"string"}}}}}},
+  factory_propose: {"type":"object","required":["title","prompt"],"properties":{"title":{"type":"string","description":"One line"},"prompt":{"type":"string","description":"The task, as a builder would get it: what and why, then an `## Acceptance criteria` heading with a list of checks"},"kind":{"type":"string","description":"What its result is: code (the default), a document (research, analytics, experiment, plan), or a kind of this project's own"}}},
+  factory_ask: {"type":"object","required":["to","question"],"properties":{"to":{"type":"string","description":"A role's name, or \"human\"; a role the project does not have asks the human"},"question":{"type":"string","description":"Up to 4000 characters, with what the answer needs"},"options":{"type":"array","maxItems":6,"description":"The choices, if the answer is one of a few; a pick answers with its label","items":{"type":"object","required":["label"],"properties":{"label":{"type":"string","description":"Up to 80 characters"},"description":{"type":"string","description":"Up to 300 characters"}}}}}},
+  factory_dispute: {"type":"object","required":["criterion","why"],"properties":{"criterion":{"type":"string","description":"Its id, as the inspection named it (c2, say)"},"why":{"type":"string","description":"Up to 4000 characters: why it does not belong to this task"}}},
+  factory_result: {"type":"object","required":["text"],"properties":{"text":{"type":"string","description":"The document, markdown"}}},
+  factory_answer: {"type":"object","required":["text"],"properties":{"text":{"type":"string","description":"The answer, markdown"}}},
+  factory_accept_verdict: {"type":"object","required":["accept"],"properties":{"accept":{"type":"boolean"},"note":{"type":"string","description":"Up to 4000 characters"},"revert":{"type":"boolean","description":"Revert the document you accepted (accept is then ignored)"}}},
+  factory_decide: {"type":"object","required":["subject","verdict","reason"],"properties":{"subject":{"type":"string","description":"The item's key, as the matter names it (FP-3, say)"},"verdict":{"type":"string","enum":["go","clarify","defer","kill","research","escalate","keep","drop","answer"]},"reason":{"type":"string","description":"Up to 4000 characters"},"text":{"type":"string","description":"With answer: the answer to the builder's question"}}},
+  factory_revise: {"type":"object","required":["decision","verdict","why"],"properties":{"decision":{"type":"number","description":"The decision's # in the journal"},"verdict":{"type":"string","enum":["go","kill","keep","drop"]},"why":{"type":"string","description":"Up to 4000 characters"}}},
+};
+// Ignored: additionalProperties, key and required order, and an integer's safe bounds.
+const norm = (v: unknown): unknown => Array.isArray(v) ? v.map(norm) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v)
+  .filter(([k, x]) => k !== "additionalProperties" && !((k === "minimum" || k === "maximum") && Math.abs(x as number) === Number.MAX_SAFE_INTEGER))
+  .map(([k, x]) => [k, k === "required" ? [...(x as string[])].sort() : norm(x)])) : v;
+
+test("every tool's inputSchema is made of its zod schema, as it was written by hand; arguments parse with it before hostd", async () => {
+  const got = new Map<string, any>();
+  for (const env of [{}, { DUCKDOCK_MCP_INSPECTOR: "1" }, { DUCKDOCK_MCP_BUILDER: "1", DUCKDOCK_MCP_DOC: "1" }, { DUCKDOCK_MCP_ROLE: "1" }, { DUCKDOCK_MCP_PRODUCT: "1" }] as Record<string, string>[]) {
+    const s = shim(true, true, env);
+    for (const t of (await s.req("tools/list")).result.tools) got.set(t.name, t.inputSchema);
+    await s.close();
+  }
+  expect([...got.keys()].sort()).toEqual(Object.keys(TODAY).sort());
+  for (const [name, schema] of got) expect([name, norm(schema)]).toEqual([name, norm(TODAY[name])]);
+  expect(got.get("ticket_get").$schema).toBeUndefined();
+
+  const s = shim(true, true, { DUCKDOCK_MCP_BUILDER: "1" }), n = calls.length;
+  const err = async (name: string, args: object) => (await s.req("tools/call", { name, arguments: args })).result;
+  expect(await err("ticket_comment", { key: "ENG-1" })).toEqual({ content: [{ type: "text", text: "text must be a string" }], isError: true });
+  expect((await err("ticket_move", { state: "canceled" })).content[0].text).toBe("state must be started or done");
+  expect((await err("ticket_create", { items: [] })).content[0].text).toBe("items must be 1 to 30 tickets");
+  expect((await err("ticket_link", { unlink: Array(31).fill("ENG-1") })).content[0].text).toBe("unlink must be up to 30 ticket keys");
+  expect((await err("factory_ask", { to: "human", question: "q", options: [{ label: "" }] })).content[0].text).toBe("options must be up to 6, each a label of 1 to 80 characters and a description of up to 300");
+  expect((await err("factory_propose", { title: "a\nb", prompt: "p" })).content[0].text).toBe("title must be one line of 1 to 200 characters");
+  expect(calls.length).toBe(n); // none reached hostd
+  expect((await err("ticket_comment", { key: null, text: "hi" })).content?.[0]?.text).not.toBe("key must be a string"); // null: unset
+  expect(calls.length).toBe(n + 1);
+  await s.close();
+});
