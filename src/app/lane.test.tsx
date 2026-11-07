@@ -3,9 +3,9 @@ import { expect, test } from 'bun:test'
 import { testRender } from '@opentui/react/test-utils'
 import { act, type ReactNode } from 'react'
 
+import { needOf } from '../client/lane.ts'
 import { createMockClient, mockTickets } from '../client/mock.ts'
 import { state } from '../client/store.ts'
-import { needOf } from '../client/ticket-lane.ts'
 import type { FactoryItem, FactoryReview, Session } from '../protocol.ts'
 import { LineQuestion } from './chat.tsx'
 import { all, html } from './factory-harness.tsx'
@@ -106,7 +106,7 @@ test("answering needs-you from the chat's card clears it in the chat and in the 
   q.renderer.destroy()
   expect(m.v.lane!.pin.need).toBeNull() // re-read after the answer: the pin's banner is gone
   expect(m.v.need).toBeNull()
-  // the Factory's Needs you lists by the same needOf, from the same hostd
+  // and by the same needOf the item owes the human nothing on hostd's own list
   const list = (await mock.call('local', 'factory.list', {})) as { items: FactoryItem[] }
   expect(list.items.filter((i) => needOf(i)).map((i) => i.key)).not.toContain('ENG-166')
   m.done()

@@ -9,7 +9,7 @@ import {
   blockersOf,
   checklistOf,
   critsOf,
-  needOf,
+  needKind,
   pagePips,
   railOf,
   reviewLine,
@@ -1239,7 +1239,7 @@ function Item({
   )
   const bl = blockersOf(v ?? undefined, i),
     rail = railOf(c, i, log, reviews ?? []),
-    need = i && needOf(i)
+    need = i && needKind(i)
   const checks = checklistOf(v?.body ?? ''),
     review = c.prs.find((p) => p.review)?.review
   const inspector = i && chatOf(i.inspector)

@@ -1,7 +1,8 @@
 import { expect, test } from 'bun:test'
 
 import type { FactoryItem, FactoryLog, FactoryReview, FactoryVerdict, Session } from '../protocol.ts'
-import { cardsOf, chatLane, hasPr, needOf, opens, taskOf } from './ticket-lane.ts'
+import { needOf } from './lane.ts'
+import { cardsOf, chatLane, hasPr, opens, taskOf } from './ticket-lane.ts'
 
 const item = (o: Partial<FactoryItem> = {}): FactoryItem => ({
   project: 'p1',
