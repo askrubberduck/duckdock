@@ -511,7 +511,7 @@ export interface HostSettings {
   accounts?: Record<string, { name: string }>; // names for usage-report accounts; key: `${agent}:${id}`
   plan?: boolean; // new chats start in plan mode (PLAN_AGENTS); default true
   style?: Style; // the writing style before the prompt (STYLES); default "askrubberduck"
-  // Defaults under every project's own [factory] (file or local), merged key by key; never turns a project's line on.
+  // Under every project's own [factory] (file, local), merged key by key; its on (FactorySettings) turns the line on everywhere.
   factory?: FactorySettings;
   // Roles for every project's line; a project role of the same name merges over the host's.
   roles?: Record<string, FactoryRole>;
@@ -671,7 +671,9 @@ export interface FactoryKindSettings { done?: "commits" | "document"; instructio
 // Each included ticket's status says "Release: waits for R<n> (...)". Unset: nothing releases by itself.
 export interface FactoryMerge { signoff?: "protected" | "always"; admin?: boolean }
 export interface FactoryRelease { test?: string; recipe?: string; signoff?: boolean }
-export interface FactorySettings { merge?: FactoryMerge; release?: FactoryRelease; auto?: FactoryAuto[]; writes?: FactoryWriteRule[]; protected?: string[]; weekUsd?: number | false; heldDays?: number; wip?: number; maxTurns?: number; maxUsd?: number; retries?: number; stallTurns?: number; agent?: AgentKind; model?: string; tracker?: boolean; check?: string; inspector?: false | { agent?: AgentKind; model?: string }; watch?: { silentMin?: number; turnMin?: number; repeats?: number; model?: string; pass?: number; blocks?: number; votes?: number; admit?: number; admitN?: number }; accept?: Record<string, FactoryAcceptor>; product?: FactoryProduct; kinds?: Record<string, FactoryKindSettings>; decide?: { model?: string; pass?: Partial<Record<DecideQuestion, number>>; admit?: number; admitN?: number; votes?: number }; route?: { auto?: boolean; minN?: number }; intake?: { status: string } }
+// on: the line runs; unset, it runs where the project's own layers (file, local) have [factory]. The host's true turns
+// it on in every project of the host; a project's false turns it off there.
+export interface FactorySettings { on?: boolean; merge?: FactoryMerge; release?: FactoryRelease; auto?: FactoryAuto[]; writes?: FactoryWriteRule[]; protected?: string[]; weekUsd?: number | false; heldDays?: number; wip?: number; maxTurns?: number; maxUsd?: number; retries?: number; stallTurns?: number; agent?: AgentKind; model?: string; tracker?: boolean; check?: string; inspector?: false | { agent?: AgentKind; model?: string }; watch?: { silentMin?: number; turnMin?: number; repeats?: number; model?: string; pass?: number; blocks?: number; votes?: number; admit?: number; admitN?: number }; accept?: Record<string, FactoryAcceptor>; product?: FactoryProduct; kinds?: Record<string, FactoryKindSettings>; decide?: { model?: string; pass?: Partial<Record<DecideQuestion, number>>; admit?: number; admitN?: number; votes?: number }; route?: { auto?: boolean; minN?: number }; intake?: { status: string } }
 export const FACTORY_KIND = /^[a-z][a-z0-9-]{1,30}$/;
 export const MAX_KIND_INSTRUCTION = 2000, MAX_KIND_CRITERIA = 10, MAX_KIND_CRITERION = 500;
 export const FACTORY_ROUTE = { minN: 5, days: 30 };
