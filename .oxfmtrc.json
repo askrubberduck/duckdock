@@ -7,5 +7,6 @@
   "sortPackageJson": true,
   "experimentalOperatorPosition": "start",
   "singleAttributePerLine": true,
-  "ignorePatterns": ["desktop/**", "dist/**", "spike/**", "tmp/**", "**/fixtures/**"]
+  "ignorePatterns": ["desktop/**", "dist/**", "spike/**", "tmp/**", "**/fixtures/**"],
+  "overrides": [{ "files": ["*.css", "*.html"], "options": { "singleQuote": false } }]
 }
