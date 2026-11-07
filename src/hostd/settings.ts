@@ -135,6 +135,7 @@ const factory = shape({
       for (const f of ["ops", "on"]) if ((x as Obj)[f] === undefined) bad(`${at}[${i}].${f}`, "set");
     });
   },
+  on: bool,
   weekUsd: (v, at) => void (v !== false && usd(v, at)),
   wip: count, maxTurns: turns, retries: count, stallTurns: count, heldDays: count, model: str, tracker: bool, check: str,
   maxUsd: limitUsd, protected: globs,
@@ -407,11 +408,13 @@ export const STYLE_TEXT: Record<Style, string> = {
   none: "",
 };
 
-// The host's factory only fills in a project's own: without one the project has no line.
+// The host's factory reaches every project; the line runs where factory.on says so, else where the project's own
+// layers have a [factory]. No factory in the result: no line.
 export const effective = (host: HostSettings, project?: ProjectSettings | null, local?: ProjectSettings): EffectiveSettings => {
-  const { factory, ...h } = host;
-  const e = merge(merge({ branchPrefix: "duckdock/", ...h }, project ?? {}), local ?? {});
-  return e.factory && factory ? { ...e, factory: merge(factory, e.factory) } : e;
+  const { factory: hf, ...h } = host;
+  const { factory: own, ...e } = merge(merge({ branchPrefix: "duckdock/", ...h }, project ?? {}), local ?? {});
+  const f = merge(hf ?? {}, own ?? {});
+  return (f.on ?? !!own) ? { ...e, factory: f } : e;
 };
 
 // $DUCKDOCK_HOME/secrets.json, 0600: {NAME: {value, updatedAt}}. Values only ever leave through resolve().

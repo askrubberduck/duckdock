@@ -880,12 +880,25 @@ test("an agent found through the env's PATH, not hostd's: codex by name, claude 
   }
 });
 
-test("host [factory] fills in a project's own and never turns the line on; host [roles] sit under the project's", () => {
+test("host [factory] reaches every project; its on turns the line on in all, a project's own [factory] or on in one", () => {
+  const on = checkHost({ factory: { on: true, maxUsd: 3 } });
+  expect(effective(on).factory).toEqual({ on: true, maxUsd: 3 });
+  expect(effective(on, {}).factory).toEqual({ on: true, maxUsd: 3 });
+  expect(effective(on, { factory: { on: false } }).factory).toBeUndefined();
+  expect(effective(on, { factory: { on: false } }, { factory: { on: true } }).factory).toEqual({ on: true, maxUsd: 3 });
+  expect(effective({ factory: { maxUsd: 3 } }, { factory: { on: true } }).factory).toEqual({ on: true, maxUsd: 3 });
+  expect(effective({ factory: { maxUsd: 3 } }, { factory: { on: false, wip: 2 } }).factory).toBeUndefined();
+});
+
+test("host [factory] without on fills in a project's own and turns no line on; host [roles] sit under the project's", () => {
   const host = checkHost({ factory: { maxUsd: 3, wip: 1 }, roles: { pm: { agent: "claude", brief: "host pm" }, qa: { agent: "claude", brief: "host qa" } } });
   expect(effective(host).factory).toBeUndefined();
   expect(effective(host, {}).factory).toBeUndefined();
   expect(effective(host, { factory: { wip: 2 } }).factory).toEqual({ maxUsd: 3, wip: 2 });
   expect(effective(host, null, { factory: { maxTurns: 9 } }).factory).toEqual({ maxUsd: 3, wip: 1, maxTurns: 9 });
+  // All three layers: local over project over host, key by key.
+  expect(effective(host, { factory: { wip: 2, maxTurns: 5 } }, { factory: { maxTurns: 9 } }).factory).toEqual({ maxUsd: 3, wip: 2, maxTurns: 9 });
+  expect(effective(host, { roles: { pm: { agent: "claude", brief: "project pm" } } }, { roles: { pm: { agent: "claude", brief: "local pm" } } }).roles!.pm!.brief).toBe("local pm");
   const r = effective(host, { roles: { pm: { agent: "claude", brief: "project pm" }, ux: { agent: "claude", brief: "ux" } } }).roles!;
   expect(Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v.brief]))).toEqual({ pm: "project pm", qa: "host qa", ux: "ux" });
   expect(() => checkHost({ factory: { wipp: 1 } })).toThrow("factory.wipp");
