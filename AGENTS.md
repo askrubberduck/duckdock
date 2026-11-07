@@ -7,10 +7,21 @@ Conductor-like TUI for running Claude Code / Codex sessions on own SSH hosts. Bu
   file rather than grow it (shared helpers: `src/tui/tui-harness.ts`, `src/hostd/hostd-harness.ts`).
   `bun run dist` builds all targets; it needs every platform's OpenTUI native package, so install
   with `bun install --os='*' --cpu='*'`.
-- One full `bun run test` per machine at a time: sessions share the machine, and each run spawns
-  hostds, tmux and git by the hundred, so concurrent runs saturate the CPU. Wait while
-  `pgrep -f '^[^ ]*bun test --parallel'` finds one (anchored: a bare pattern matches the waiting
-  shell's own command line, so a wait loop never ends), or run only the files you touched.
+- Run the zone you edited, not the full set:
+  - `src/app/**`, `src/i18n/**` (design, styles, copy): `bun run test:ui` and `bun run typecheck`.
+  - `src/tui/**`: `bun run test:tui`.
+  - `src/hostd/**`: `bun run test:hostd`.
+  - `src/client/**`, `src/serve/**`, `src/adapters/**`, root `src/*.ts`: `bun run test:core`.
+  - `src/protocol.ts`, `src/test-setup.ts`, a harness, `package.json` or more than one zone: full
+    `bun run test`.
+  - Before a PR: one full `bun run test`, never during edit iterations.
+  - Put a new test in its zone's directory. A `src/app` test that spawns a process (hostd, serve,
+    tmux, git) moves from `test:ui` to `test:core`: add it to the `--path-ignore-patterns` of
+    `test:ui` and to the paths of `test:core`. `test:ui` stays pure.
+- `test`, `test:tui`, `test:hostd` and `test:core` go through `scripts/test.sh`: it takes a machine
+  lock (`flock`, else macOS `lockf`) and waits for the run that holds it, because each run spawns
+  hostds, tmux and git by the hundred. Run heavy tests only through these scripts, never a bare
+  `bun test --parallel`: that one ignores the lock.
 - hostd must not import `src/tui/` (headless hosts); `src/main.ts` loads modes lazily.
 - No backward compatibility: one human, always on the latest build. No migrations or shims for old
   rows, old hostd/client versions, rollback or mixed-version moves; dismiss review findings that rest
