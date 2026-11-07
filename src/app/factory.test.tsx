@@ -19,7 +19,7 @@ test("the line on the mock: rows by state; Drop a PR; halt all, resume each; a t
   expect(html(m.v.el)).toContain("7d: held 1/2 [9–91%] · $2.10/kept · 1 in window"); // a sample of two: as wide as it is
   expect(m.stateOf("ENG-157")).toBe("kept");
 
-  await m.press("Drop", m.card("ENG-160")); // a pr item: its PR taken over outside the line
+  await m.menu("ENG-160", "Drop"); // a pr item: its PR taken over outside the line
   expect(m.stateOf("ENG-160")).toBeUndefined(); // dropped: off the queue, in the log
   expect(m.log()).toContain("pr → dropped");
 
@@ -86,6 +86,9 @@ test("the queue: one row per ticket, needs you first, then running, queued, bloc
     "ENG-165:blocked", "ENG-160:held", "ENG-158:held", "ENG-157:done", "ENG-159:done"]);
   expect(html(m.find((e) => e.props["data-week"] !== undefined)!)).toMatch(/\$\d+\.\d\d of \$20 this week/);
   expect(html(m.card("ENG-169"))).toContain("sub of ENG-150");
+  // the acts: the first one inline and ⋯; all of them in the row's menu, the ticket after them
+  expect(all(m.find((e) => e.props.className === "fac-rowacts", m.card("ENG-169"))).filter((e) => e.type === "button").map((e) => e.props.children)).toEqual(["Stop"]);
+  expect(await m.menu("ENG-169")).toEqual(["Stop", "Open ticket"]);
   // the title opens the ticket page; a proposal's, the gate
   await act(async () => all(m.card("ENG-169")).find((e) => e.type === "button")!.props.onClick());
   expect(opened).toEqual(["ENG-169"]);
@@ -315,8 +318,8 @@ test("merge and release by rule: Accept on a pr row's sha, Settle an escaped one
   await m.press("Accept 7c41d0e2a9b8", m.card("ENG-160"));
   expect(html(m.card("ENG-160"))).toContain("accepted at 7c41d0e2a9b8");
   expect(all(m.card("ENG-160")).some((e) => e.type === "button" && e.props.children === "Accept 7c41d0e2a9b8")).toBe(false);
-  await m.press("Settle", m.card("ENG-159"));
-  expect(all(m.card("ENG-159")).some((e) => e.type === "button" && e.props.children === "Settle")).toBe(false);
+  await m.menu("ENG-159", "Settle");
+  expect(await m.menu("ENG-159")).not.toContain("Settle");
   await m.press("Sign off release a81f3c9e5d2b");
   expect(m.find((e) => e.type === "button" && e.props.children === "Sign off release a81f3c9e5d2b")).toBeUndefined();
   expect(html(m.card("ENG-158"))).toContain("release ready at a81f3c9e5d2b");

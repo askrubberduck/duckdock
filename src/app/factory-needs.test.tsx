@@ -32,9 +32,9 @@ test("Needs you: a waiting and an asking item, each with why; the question is an
   expect(m.stateOf("ENG-161")).toBe("queued");
   expect(m.log().indexOf("waiting-human → queued")).toBeGreaterThan(-1);
   expect(m.log().indexOf("waiting-human → queued")).toBeLessThan(m.log().indexOf("· → pr")); // newest first
-  await m.press("Stop", m.card("ENG-163"));
+  await m.menu("ENG-163", "Stop");
   expect(sent).toEqual([["session.answer", { session: "a3f9", id: "q1", answers: [["Yes"]] }], ["factory.stop", { project: "p1", key: "ENG-163" }]]);
-  expect(all(m.card("ENG-161")).some((e) => e.type === "button" && e.props.children === "Stop")).toBe(false);
+  expect(await m.menu("ENG-161")).not.toContain("Stop");
   m.done();
 });
 
