@@ -33,6 +33,17 @@ export async function settle(rc: string, exited: Promise<unknown>, kill: () => v
   }
 }
 
+// The process groups of runFile calls still in flight. The cap is a timer in this process: when it dies, killRunning
+// is what stops them (tests call it on exit).
+export const running = new Set<number>();
+export function killRunning() {
+  for (const pid of running) {
+    try {
+      process.kill(-pid, "SIGKILL");
+    } catch {}
+  }
+}
+
 // code: the command's exit status (a signalled command is 128+N, as sh reports it); null when sh itself
 // died (the cap, or an outside kill). Detached, so a stopping hostd doesn't take these with it; they're
 // short local calls. env: layered over hostd's, undefined unsets. timeoutMs: the cap for this call. signal: kills it
@@ -55,9 +66,13 @@ export async function runFile(argv: string[], o: { cwd?: string; env?: Record<st
         process.kill(-p.pid, "SIGKILL");
       } catch {}
     };
+    running.add(p.pid);
     if (o.signal?.aborted) kill();
     o.signal?.addEventListener("abort", kill, { once: true });
-    const code = await settle(rc, p.exited, kill, o.timeoutMs).finally(() => o.signal?.removeEventListener("abort", kill));
+    const code = await settle(rc, p.exited, kill, o.timeoutMs).finally(() => {
+      running.delete(p.pid);
+      o.signal?.removeEventListener("abort", kill);
+    });
     const [stdout, stderr] = await Promise.all([readFile(out, "utf8"), readFile(err, "utf8")]);
     return { code, stdout, stderr };
   } finally {

@@ -13,7 +13,7 @@ const sh = (name: string, body: string) => (writeFileSync(join(dir, name), `#!/b
 const tunnel = sh("ssh-forward", `printf '%s\\n' "$@" > "${dir}/args"
 while [ $# -gt 0 ]; do [ "$1" = -L ] && p=\${2#127.0.0.1:} && p=\${p%%:*}; h=$1; shift; done
 echo "$$ $p $h" >> "${dir}/starts"
-exec "${process.execPath}" -e "Bun.listen({ hostname: '127.0.0.1', port: $p, socket: { data() {} } }); setInterval(() => {}, 1e9)"`);
+exec "${process.execPath}" -e "Bun.listen({ hostname: '127.0.0.1', port: $p, socket: { data() {} } }); setTimeout(() => process.exit(), 60e3)"`);
 const was = process.env.DUCKDOCK_SSH;
 process.env.DUCKDOCK_SSH = tunnel;
 afterAll(() => {
