@@ -2,7 +2,9 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve as absolute } from "node:path";
+import { claudeAuthStatus, codexAuthFile, jwtClaims, type ClaudeAuthStatus } from "../external-schema.ts";
 import { AGENT_EXE, AGENT_HOME, type Account, type AgentKind } from "../protocol.ts";
+import { parse } from "../settings-schema.ts";
 import { runFile, which } from "./proc.ts";
 
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -10,20 +12,20 @@ const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 export const keyId = (key: string) => "key:" + sha(key).slice(0, 8);
 
 type Env = Record<string, string | undefined>;
-interface Opts { claudeStatus?: (env: Env) => Promise<any>; readFile?: (p: string) => string | null; now?: () => number }
+interface Opts { claudeStatus?: (env: Env) => Promise<ClaudeAuthStatus | null>; readFile?: (p: string) => string | null; now?: () => number }
 
 const DEFAULT_HOME: Partial<Record<AgentKind, string>> = { claude: ".claude", codex: ".codex" };
 const TTL = 60_000;
 const cache = new Map<string, { at: number; p: Promise<Account> }>();
 export const resetAccounts = () => cache.clear();
 
-async function claudeStatus(env: Env): Promise<any> {
+async function claudeStatus(env: Env): Promise<ClaudeAuthStatus | null> {
   const exe = which(AGENT_EXE.claude);
   if (!exe) return null;
   // Without the key, so the status shows the login itself.
   try {
     const r = await runFile([exe, "auth", "status", "--json"], { env: { ANTHROPIC_API_KEY: undefined, ...env }, timeoutMs: 5000 });
-    return JSON.parse(r.stdout.trim());
+    return parse(claudeAuthStatus, JSON.parse(r.stdout.trim()), "claude auth status");
   } catch {
     return null;
   }
@@ -56,20 +58,20 @@ async function resolve(agent: AgentKind, env: Env, o: Opts): Promise<Account> {
   if (agent === "codex") {
     if (env.OPENAI_API_KEY) return apiKey(agent, env.OPENAI_API_KEY, "openai");
     const text = (o.readFile ?? readText)(join(env.CODEX_HOME ?? join(homedir(), ".codex"), "auth.json"));
-    let j: any;
+    let j;
     try {
-      j = text && JSON.parse(text);
+      j = text ? parse(codexAuthFile, JSON.parse(text), "codex auth.json") : null;
     } catch {
       return unknown;
     }
-    if (typeof j?.OPENAI_API_KEY === "string" && j.OPENAI_API_KEY) return apiKey(agent, j.OPENAI_API_KEY, "openai");
-    const id = j?.tokens?.account_id;
-    if (typeof id !== "string" || !id) return unknown;
-    let email: unknown;
+    if (j?.OPENAI_API_KEY) return apiKey(agent, j.OPENAI_API_KEY, "openai");
+    const t = j?.tokens;
+    if (!t?.account_id) return unknown;
+    let email;
     try {
-      email = JSON.parse(Buffer.from(String(j.tokens.id_token).split(".")[1] ?? "", "base64url").toString()).email;
+      email = parse(jwtClaims, JSON.parse(Buffer.from(String(t.id_token).split(".")[1] ?? "", "base64url").toString()), "codex id_token").email;
     } catch {}
-    return { id, agent, kind: "subscription", ...(typeof email === "string" && { email }), ...(j.auth_mode && { label: j.auth_mode }) };
+    return { id: t.account_id, agent, kind: "subscription", ...(email && { email }), ...(j?.auth_mode && { label: j.auth_mode }) };
   }
   if (agent === "opencode" && env.OPENROUTER_API_KEY) return apiKey(agent, env.OPENROUTER_API_KEY, "openrouter");
   return unknown;

@@ -3,9 +3,8 @@ import os from "node:os";
 import type { AdapterEvent, AgentEvent, AgentKind } from "../protocol.ts";
 import { mapClaudeMessage } from "./claude.ts";
 import { appServer, mapCodexNotification } from "./codex.ts";
-import type { Thread } from "./codex-protocol/v2/Thread.ts";
-import type { ThreadListResponse } from "./codex-protocol/v2/ThreadListResponse.ts";
-import type { ThreadReadResponse } from "./codex-protocol/v2/ThreadReadResponse.ts";
+import { claudeLine, codexResult as CX, OC_PARTS, oc as OC, type CodexThread, type OcMessage } from "../external-schema.ts";
+import { parse } from "../settings-schema.ts";
 import { listening, serve, toolText } from "./opencode.ts";
 import { todosOf } from "./todos.ts";
 
@@ -48,10 +47,9 @@ function claudeSteps(m: SessionMessage, cost: Parameters<typeof mapClaudeMessage
 export function agentChat(jsonl: string): string {
   const cost = { total: 0, inTurn: true }, out: string[] = [];
   for (const line of jsonl.split("\n")) {
-    let m: any;
-    try { m = JSON.parse(line); } catch { continue; }
-    if (!m || typeof m !== "object") continue;
-    for (const s of claudeSteps({ ...m, is_meta: m.isMeta } as SessionMessage, cost)) {
+    let m;
+    try { m = parse(claudeLine, JSON.parse(line), "claude line"); } catch { continue; } // parse: the whole line, as written
+    for (const s of claudeSteps({ ...m, is_meta: m.isMeta } as unknown as SessionMessage, cost)) { // the SDK's reader takes these lines too
       if (s.type === "user") out.push(`> ${s.text.trim()}`);
       else if (s.type === "assistant_text" && s.text.trim()) out.push(s.text.trim());
       else if (s.type === "tool_call") {
@@ -67,17 +65,17 @@ export function agentChat(jsonl: string): string {
 // the live mapping takes. ponytail: the thread's current model stands for every turn's.
 async function codexSession(id: string, o: { binary?: string; env?: Record<string, string> }): Promise<Found | null> {
   const { p, call } = await appServer({ ...o, cwd: os.homedir() });
-  const read = (includeTurns: boolean) => call<ThreadReadResponse>("thread/read", { threadId: id, includeTurns }).then((r) => r.thread);
+  const read = (includeTurns: boolean) => call("thread/read", { threadId: id, includeTurns }).then((r) => parse(CX.read, r, "codex thread/read").thread);
   const t = await read(false).catch(() => null);
   if (!t) return p.kill(), null;
   return { cwd: t.cwd, title: t.name ?? undefined, steps: () => read(true).then(codexSteps), close: () => p.kill() };
 }
-function codexSteps(t: Thread): Step[] {
+function codexSteps(t: CodexThread): Step[] {
   const steps: Step[] = t.model ? [{ type: "model", model: t.model }] : [];
   for (const it of t.turns.flatMap((x) => x.items)) {
     if (it.type !== "userMessage") steps.push(...mapCodexNotification("item/completed", { item: it }).filter(isStep));
     else {
-      const text = it.content.map((c) => (c.type === "text" ? c.text : "")).filter(Boolean).join("\n");
+      const text = parse(CX.userMessage, it, "codex userMessage").content.map((c) => (c.type === "text" ? c.text : "")).filter(Boolean).join("\n");
       if (text) steps.push({ type: "user", text });
     }
   }
@@ -93,28 +91,30 @@ async function opencodeSession(id: string, o: { binary?: string; env?: Record<st
   let info;
   try {
     s.url = await listening(s.p.stdout);
-    info = await s.api("GET", path).catch((e: Error) => (/: 40[04] /.test(e.message) ? null : Promise.reject(e)));
+    info = await s.api("GET", path).then((j) => parse(OC.session, j, "opencode session"), (e: Error) => (/: 40[04] /.test(e.message) ? null : Promise.reject(e)));
   } catch (e) {
     return s.failed(e);
   }
-  const cwd: string | undefined = info?.data?.location?.directory;
+  const cwd = info?.data?.location?.directory;
   if (!cwd) return s.p.kill(), null;
   const steps = async () => {
-    const all: any[] = [];
+    const all: OcMessage[] = [];
     for (let cursor = ""; ; ) {
-      const r = await s.api("GET", `${path}/message?limit=${PAGE}&${cursor ? `cursor=${encodeURIComponent(cursor)}` : "order=asc"}`);
+      const r = parse(OC.messages, await s.api("GET", `${path}/message?limit=${PAGE}&${cursor ? `cursor=${encodeURIComponent(cursor)}` : "order=asc"}`), "opencode messages");
       all.push(...r.data);
       if (r.data.length < PAGE || !r.cursor?.next) return all.flatMap(opencodeSteps);
       cursor = r.cursor.next;
     }
   };
-  return { cwd, title: info.data.title || undefined, steps, close: () => s.p.kill() };
+  return { cwd, title: info?.data?.title || undefined, steps, close: () => s.p.kill() };
 }
-function opencodeSteps(d: any): Step[] {
+function opencodeSteps(d: OcMessage): Step[] {
   if (d.type === "user") return d.text ? [{ type: "user", text: d.text }] : [];
   if (d.type !== "assistant") return [];
   const steps: Step[] = d.model?.providerID ? [{ type: "model", model: `${d.model.providerID}/${d.model.id}` }] : [];
-  for (const c of d.content ?? []) {
+  for (const part of d.content ?? []) {
+    if (!OC_PARTS.has(part.type)) continue;
+    const c = parse(OC.part, part, "opencode part");
     if (c.type === "text" && c.text) steps.push({ type: "assistant_text", text: c.text });
     else if (c.type === "reasoning" && c.text) steps.push({ type: "thinking", text: c.text });
     else if (c.type === "tool") {
@@ -153,7 +153,7 @@ export async function agentSessions(agent: AgentKind, dir: string, o: { binary?:
   if (agent !== "codex") return [];
   const { p, call } = await appServer({ ...o, cwd: os.homedir() }); // not dir: its project config stays unread
   try {
-    const r = await call<ThreadListResponse>("thread/list", { cwd: dir, limit, sourceKinds: ["cli", "vscode", "exec", "appServer"] });
+    const r = parse(CX.list, await call("thread/list", { cwd: dir, limit, sourceKinds: ["cli", "vscode", "exec", "appServer"] }), "codex thread/list");
     return r.data.map((t) => ({ id: t.id, title: t.name || t.preview, at: t.updatedAt * 1000 }));
   } finally {
     p.kill();

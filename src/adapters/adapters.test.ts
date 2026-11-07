@@ -940,8 +940,8 @@ test("codex usage: account/read then account/rateLimits/read; sparse live update
     windows: [{ label: "5h", usedPercent: 100, resetsAt: 1791999147000 }, { label: "week", usedPercent: 56, resetsAt: 1792479072000 }],
     credits: { balance: "0", unlimited: false, source: "codex" },
   });
-  expect(codexUsage({ account: { type: "apiKey" }, requiresOpenaiAuth: true }, null)).toEqual({ account: { kind: "apiKey" }, windows: [] });
-  expect(codexUsage({ account: null, requiresOpenaiAuth: true }, null)).toEqual({ windows: [], error: "not signed in" });
+  expect(codexUsage({ account: { type: "apiKey" } }, null)).toEqual({ account: { kind: "apiKey" }, windows: [] });
+  expect(codexUsage({ account: null }, null)).toEqual({ windows: [], error: "not signed in" });
   const sparse = { limitId: "codex", limitName: null, primary: { usedPercent: 12, windowDurationMins: 300, resetsAt: 10 }, secondary: null, credits: null };
   expect(mapCodexNotification("account/rateLimits/updated", { rateLimits: sparse })).toEqual([{ type: "usage", windows: [{ label: "5h", usedPercent: 12, resetsAt: 10000 }] }]);
   expect(mapCodexNotification("account/rateLimits/updated", { rateLimits: { ...sparse, primary: null } })).toEqual([]);

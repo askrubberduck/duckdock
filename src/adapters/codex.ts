@@ -2,16 +2,10 @@ import { exitOf } from "../hostd/proc.ts";
 import { todosOf } from "./todos.ts";
 import { capDiff, content, unified } from "../diff.ts";
 import { type AdapterEvent, type AdapterFactory, type AdapterImage, type AdapterStart, type AgentUsage, type ApprovalDecision, type BgTask, type FileDiff, type ListModels, type ListUsage, type ModelInfo, type Question, type TokenCounts, type TurnUsage, type UsageWindow } from "../protocol.ts";
-import type { GetAccountRateLimitsResponse } from "./codex-protocol/v2/GetAccountRateLimitsResponse.ts";
-import type { GetAccountResponse } from "./codex-protocol/v2/GetAccountResponse.ts";
-import type { Model } from "./codex-protocol/v2/Model.ts";
-import type { ModelListResponse } from "./codex-protocol/v2/ModelListResponse.ts";
 import type { TokenUsageBreakdown } from "./codex-protocol/v2/TokenUsageBreakdown.ts";
-import type { TurnStartResponse } from "./codex-protocol/v2/TurnStartResponse.ts";
 import type { UserInput } from "./codex-protocol/v2/UserInput.ts";
-import type { ThreadStartResponse } from "./codex-protocol/v2/ThreadStartResponse.ts";
 import { schemaContent, schemaQuestions } from "./questions.ts";
-import { CODEX_ITEMS, CODEX_NOTIFICATIONS, CODEX_REQUESTS, codexItemPeek, codexNotification, codexRequest, codexRpc, type CodexItem, type CodexNotification, type CodexRateLimits, type CodexRequest } from "../external-schema.ts";
+import { CODEX_ITEMS, CODEX_NOTIFICATIONS, CODEX_REQUESTS, codexItemPeek, codexNotification, codexRequest, codexResult as CX, codexRpc, type CodexAccount, type CodexItem, type CodexModel, type CodexNotification, type CodexRateLimits, type CodexRequest } from "../external-schema.ts";
 import { parse } from "../settings-schema.ts";
 
 // A notification's or request's params, parsed (a bad one throws "<method>.params.<path> must be <what>"); null: a
@@ -108,9 +102,9 @@ export const codexConfig = (opts: Pick<AdapterStart, "effort" | "mcp">, off: str
     : null;
 // The MCP servers codex would start in cwd, by name, but duckdock's own; fails when it cannot tell, or a name would not
 // make a dotted key.
-export async function userServers(call: <T>(method: string, params: unknown) => Promise<T>, cwd: string) {
-  const r = await call<{ config: Record<string, unknown> }>("config/read", { cwd });
-  const names = Object.keys((r.config.mcp_servers as Record<string, unknown> | null | undefined) ?? {}).filter((n) => n !== "duckdock");
+export async function userServers(call: (method: string, params: unknown) => Promise<unknown>, cwd: string) {
+  const r = parse(CX.config, await call("config/read", { cwd }), "codex config/read");
+  const names = Object.keys(r.config.mcp_servers ?? {}).filter((n) => n !== "duckdock");
   const bad = names.find((n) => !/^[\w-]+$/.test(n));
   if (bad) throw new Error(`codex MCP server name ${JSON.stringify(bad)} cannot be turned off for a read-only chat`);
   return names;
@@ -194,7 +188,7 @@ export const codexInput = (text: string, images?: AdapterImage[]): UserInput[] =
   ...(images ?? []).map((i) => ({ type: "localImage" as const, path: i.path })),
 ];
 
-export const codexModels = (ms: Model[]): ModelInfo[] =>
+export const codexModels = (ms: CodexModel[]): ModelInfo[] =>
   ms.map((m) => ({
     id: m.model,
     name: m.displayName,
@@ -204,11 +198,11 @@ export const codexModels = (ms: Model[]): ModelInfo[] =>
     ...(fastTier(m) && { fast: fastTier(m)! }),
   }));
 // Fast mode is a service tier other than the model's default one ("priority").
-const fastTier = (m: Model) => m.serviceTiers?.find((t) => t.id !== m.defaultServiceTier)?.id;
+const fastTier = (m: CodexModel) => m.serviceTiers?.find((t) => t.id !== m.defaultServiceTier)?.id;
 // configure's turn/start overrides. turn/start has no "back to default": a default model, effort or tier is
 // looked up in the catalog; fast off sends the model's default tier (null when it has none, which clears it).
 // ponytail: the catalog default, not a model set in the user's codex config.toml.
-export function nextTurn(ms: Model[], c: { model?: string; effort?: string; fast?: boolean }) {
+export function nextTurn(ms: CodexModel[], c: { model?: string; effort?: string; fast?: boolean }) {
   const model = c.model ?? ms.find((x) => x.isDefault)?.model;
   const m = ms.find((x) => x.model === model);
   return { model, effort: c.effort ?? m?.defaultReasoningEffort, serviceTier: (c.fast && m && fastTier(m)) || m?.defaultServiceTier || null };
@@ -222,11 +216,11 @@ export function rateLimitsOf(r: CodexRateLimits): Pick<AgentUsage, "windows" | "
   const c = r.credits;
   return { windows, ...(c && { credits: { ...(c.balance !== null && { balance: c.balance }), unlimited: c.unlimited, source: "codex" as const } }) };
 }
-export function codexUsage(a: GetAccountResponse, r: GetAccountRateLimitsResponse | null): Omit<AgentUsage, "fetchedAt"> {
+export function codexUsage(a: CodexAccount, r: { rateLimits: CodexRateLimits } | null): Omit<AgentUsage, "fetchedAt"> {
   const x = a.account;
   if (!x) return { windows: [], error: "not signed in" };
   if (x.type !== "chatgpt") return { account: { kind: x.type === "apiKey" ? "apiKey" : "other" }, windows: [] };
-  return { account: { kind: "subscription", plan: x.planType, ...(x.email && { email: x.email }) }, ...(r ? rateLimitsOf(r.rateLimits) : { windows: [] }) };
+  return { account: { kind: "subscription", ...(x.planType && { plan: x.planType }), ...(x.email && { email: x.email }) }, ...(r ? rateLimitsOf(r.rateLimits) : { windows: [] }) };
 }
 
 // The app-server's whole group when it has one (see appServer's detached), else the process.
@@ -259,9 +253,9 @@ export async function appServer(
   };
   let nextId = 0;
   let ended = false;
-  const calls = new Map<number, { ok: (r: any) => void; fail: (e: Error) => void }>();
-  const call = <T = any>(method: string, params: unknown) =>
-    new Promise<T>((ok, fail) => {
+  const calls = new Map<number, { ok: (r: unknown) => void; fail: (e: Error) => void }>();
+  const call = (method: string, params: unknown) =>
+    new Promise<unknown>((ok, fail) => {
       const id = ++nextId;
       calls.set(id, { ok, fail });
       write({ id, method, params });
@@ -310,11 +304,12 @@ export async function appServer(
   return { p, write, call };
 }
 
-async function allModels(call: <T>(method: string, params: unknown) => Promise<T>) {
-  const out: Model[] = [];
-  let cursor: string | null = null;
+async function allModels(call: (method: string, params: unknown) => Promise<unknown>) {
+  const out: CodexModel[] = [];
+  let cursor: string | null | undefined = null;
   do {
-    const r: ModelListResponse = await call("model/list", { includeHidden: false, cursor });
+    const page: unknown = await call("model/list", { includeHidden: false, cursor });
+    const r = parse(CX.models, page, "codex model/list");
     out.push(...r.data);
     cursor = r.nextCursor;
   } while (cursor);
@@ -334,8 +329,8 @@ export const listModels: ListModels = async (o) => {
 export const listUsage: ListUsage = async (o) => {
   const { p, call } = await appServer(o);
   try {
-    const a = await call<GetAccountResponse>("account/read", {});
-    return codexUsage(a, a.account?.type === "chatgpt" ? await call<GetAccountRateLimitsResponse>("account/rateLimits/read", undefined) : null);
+    const a = parse(CX.account, await call("account/read", {}), "codex account/read");
+    return codexUsage(a, a.account?.type === "chatgpt" ? parse(CX.rateLimits, await call("account/rateLimits/read", undefined), "codex account/rateLimits/read") : null);
   } finally {
     p.kill();
   }
@@ -500,13 +495,13 @@ export const codex: AdapterFactory = async (opts) => {
       approvalPolicy: opts.permission === "bypass" || opts.readOnly ? "never" : "untrusted",
       sandbox: opts.readOnly ? "read-only" : opts.permission === "bypass" ? "danger-full-access" : "workspace-write",
     } as const;
-    const r = opts.resume
-      ? await call<ThreadStartResponse>("thread/resume", { threadId: opts.resume, ...settings }).catch((e: Error) => Promise.reject(Object.assign(e, { resume: true })))
-      : await call<ThreadStartResponse>("thread/start", { ...settings, cwd: opts.cwd });
+    const r = parse(CX.thread, opts.resume
+      ? await call("thread/resume", { threadId: opts.resume, ...settings }).catch((e: Error) => Promise.reject(Object.assign(e, { resume: true })))
+      : await call("thread/start", { ...settings, cwd: opts.cwd }), opts.resume ? "codex thread/resume" : "codex thread/start");
     threadId = r.thread.id;
-    model = r.model;
-    effort = r.reasoningEffort;
-    planned = (r as { collaborationMode?: { mode: string } | null }).collaborationMode?.mode === "plan"; // a resumed thread's
+    model = r.model ?? undefined;
+    effort = r.reasoningEffort ?? null;
+    planned = r.collaborationMode?.mode === "plan"; // a resumed thread's
   } catch (e) {
     stopped = true;
     kill(p);
@@ -531,8 +526,8 @@ export const codex: AdapterFactory = async (opts) => {
         planned = plan;
         turn = opts
           .beforeTool()
-          .then(() => call<TurnStartResponse>("turn/start", { threadId, input: codexInput(text, images), ...o, ...mode }))
-          .then((r) => r.turn.id);
+          .then(() => call("turn/start", { threadId, input: codexInput(text, images), ...o, ...mode }))
+          .then((r) => parse(CX.turn, r, "codex turn/start").turn.id);
         turn.catch((e) => {
           next ??= o; // not applied: the next turn tries again
           planned = was;
