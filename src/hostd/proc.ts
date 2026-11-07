@@ -2,13 +2,14 @@
 // events: on macOS Bun can drop either (oven-sh/bun#41024, still in 1.4.4 canary), leaving the
 // promise pending with the child long gone. Revert to plain Bun.spawn pipes once that is fixed.
 // Output goes to files and sh writes the exit code to one; that file is what says "done".
-import { existsSync } from "node:fs";
+import { dlopen, FFIType, ptr } from "bun:ffi";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 
-// ps: the command psRows runs (tests swap it).
-export const procLimits = { pollMs: 1000, capMs: 10 * 60_000, watchMs: 3000, ps: "ps" };
+// pollMs: settle's first look at rc; it backs off to 8 × pollMs.
+export const procLimits = { pollMs: 1000, capMs: 10 * 60_000, watchMs: 3000 };
 // Completions noticed by the poll rather than the exit event: each is a lost (or late) event.
 // onLost: hostd and serve log it; the TUI, whose screen stderr would garble, sets it quiet.
 export const procStats = { polled: 0, onLost: (n: number) => console.error(`duckdock: exit event lost, caught by poll (#${n})`) };
@@ -18,8 +19,9 @@ export async function settle(rc: string, exited: Promise<unknown>, kill: () => v
   let gone = false;
   void exited.then(() => (gone = true));
   const deadline = Date.now() + capMs;
-  for (;;) {
-    const woke = await Promise.race([exited.then(() => "exit"), Bun.sleep(procLimits.pollMs).then(() => "poll")]);
+  for (let wait = procLimits.pollMs; ; wait = Math.min(wait * 2, procLimits.pollMs * 8)) {
+    const nap = Math.max(1, Math.min(wait, deadline - Date.now()));
+    const woke = await Promise.race([exited.then(() => "exit"), Bun.sleep(nap).then(() => "poll")]);
     const code = await readFile(rc, "utf8").catch(() => "");
     if (code.endsWith("\n")) { // sh writes it after the command, before exiting
       if (woke === "poll" && !gone) procStats.onLost(++procStats.polled);
@@ -84,7 +86,7 @@ export async function runFile(argv: string[], o: { cwd?: string; env?: Record<st
 // null when ps can't run (missing, failing). Async: a sync ps would stall hostd's event loop each tick.
 export async function psRows(last: string): Promise<{ pid: number; pgid: number; rest: string }[] | null> {
   try {
-    const r = await runFile([procLimits.ps, "-A", "-o", `pid=,pgid=,${last}=`], { timeoutMs: 30_000 });
+    const r = await runFile(["ps", "-A", "-o", `pid=,pgid=,${last}=`], { timeoutMs: 30_000 });
     if (r.code !== 0) return null;
     return r.stdout.split("\n").flatMap((l) => {
       const m = /^\s*(\d+)\s+(\d+)\s+(.*\S)/.exec(l);
@@ -95,8 +97,40 @@ export async function psRows(last: string): Promise<{ pid: number; pgid: number;
   }
 }
 
-// One ps for all watchers each watchMs, while there are any. A zombie counts as gone: an unreaped child is
-// what a lost exit event leaves, and kill(pid, 0) still succeeds on one. Without ps nothing is ever gone.
+// Whether pid runs, asked without a process: a zombie counts as gone (an unreaped child is what a lost exit event
+// leaves, and kill(pid, 0) still finds one). Linux reads /proc; macOS asks proc_pidinfo, which fails for a zombie
+// as for a gone pid.
+const mac = process.platform === "darwin"
+  ? dlopen("libc.dylib", {
+      proc_pidinfo: { args: [FFIType.i32, FFIType.i32, FFIType.u64, FFIType.ptr, FFIType.i32], returns: FFIType.i32 },
+      proc_listpids: { args: [FFIType.u32, FFIType.u32, FFIType.ptr, FFIType.i32], returns: FFIType.i32 },
+    }).symbols
+  : null;
+const BSDINFO = 136; // sizeof(struct proc_bsdinfo), PROC_PIDTBSDINFO = 3
+// Linux: the fields after the command, from the state on (state ppid pgrp ...); null when gone.
+const stat = (pid: number | string) => {
+  try {
+    return readFileSync(`/proc/${pid}/stat`, "utf8").split(") ").at(-1)!.split(" ");
+  } catch {
+    return null;
+  }
+};
+const alive = (pid: number) => (mac ? mac.proc_pidinfo(pid, 3, 0n, ptr(new Uint32Array(BSDINFO / 4)), BSDINFO) === BSDINFO : (stat(pid)?.[0] ?? "Z") !== "Z");
+// Whether a group has a running member, for this tick: Linux scans /proc once, macOS lists each group asked about.
+function groupsNow(): (pgid: number) => boolean {
+  if (mac) {
+    const buf = new Int32Array(4096);
+    return (pgid) => [...buf.subarray(0, mac.proc_listpids(2, pgid, ptr(buf), buf.byteLength) / 4)].some((p) => p > 0 && alive(p)); // PROC_PGRP_ONLY
+  }
+  const live = new Set<number>();
+  for (const d of readdirSync("/proc")) {
+    const f = /^\d+$/.test(d) ? stat(d) : null;
+    if (f && f[0] !== "Z") live.add(Number(f[2]));
+  }
+  return (pgid) => live.has(pgid);
+}
+
+// Every watcher each watchMs, while there are any.
 interface Watcher {
   pid: number;
   group: boolean;
@@ -110,17 +144,10 @@ function unwatch(w: Watcher) {
   clearInterval(ticker);
   ticker = undefined;
 }
-let ticking = false;
-async function tick() {
-  if (ticking) return; // the last ps is still out
-  ticking = true;
-  const rows = await psRows("stat").finally(() => (ticking = false));
-  if (!rows) return;
-  const live = rows.filter((r) => !r.rest.startsWith("Z"));
-  const pids = new Set(live.map((r) => r.pid));
-  const groups = new Set(live.map((r) => r.pgid));
+function tick() {
+  let groups: ((pgid: number) => boolean) | undefined;
   for (const w of watchers) {
-    if ((w.group ? groups : pids).has(w.pid)) continue;
+    if (w.group ? (groups ??= groupsNow())(w.pid) : alive(w.pid)) continue;
     unwatch(w);
     w.gone();
   }
