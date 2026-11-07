@@ -36,8 +36,6 @@
 .statusbar button.sbtn:not(.dim, .err) {
   color: var(--fg);
 }
-/* another host's waiting chats (also in Needs you): a click switches there */
-.statusbar button.sbtn.attn,
 .need-other .go {
   color: var(--accent-text);
 }
@@ -54,8 +52,7 @@
 .need-other .go {
   margin-left: auto;
 }
-.need-other .lnk,
-.sbtn.attn .lnk {
+.need-other .lnk {
   text-decoration: underline;
   text-decoration-color: var(--border-strong);
   text-underline-offset: 2px;
@@ -2883,7 +2880,8 @@ button.link.omitted {
   flex: 1;
   min-width: 0;
 }
-.secret-row {
+.secret-row,
+.key-row {
   display: flex;
   gap: var(--sp-2);
   align-items: center;
@@ -3048,13 +3046,6 @@ button.auth-card b {
 }
 .field-block > b {
   font-weight: 500;
-}
-.key-row {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: center;
-  padding: var(--sp-1) 0;
-  border-top: 1px solid var(--border);
 }
 .key-row > .mono {
   min-width: var(--label-w);
@@ -4471,7 +4462,8 @@ details.plan:not([open]) > summary::after {
   align-items: center;
   padding: 3px 0;
 }
-.wi-grid h4 {
+.wi-grid h4,
+.factory h4 {
   margin: 0;
   padding-bottom: var(--sp-1);
   border-bottom: 1px solid var(--border);
@@ -4492,14 +4484,6 @@ details.plan:not([open]) > summary::after {
 .factory .sec {
   max-width: 1080px;
   margin-bottom: var(--sp-6);
-}
-.factory h4 {
-  margin: 0;
-  padding-bottom: var(--sp-1);
-  border-bottom: 1px solid var(--border);
-  font: 500 var(--text-2xs)/var(--lh-2xs) var(--font-mono);
-  text-transform: lowercase;
-  color: var(--fg-muted);
 }
 .factory textarea {
   width: 100%;
@@ -5085,12 +5069,6 @@ details.plan:not([open]) > summary::after {
 .fac-sub .need-n {
   margin-left: auto;
 }
-.wsb {
-  display: grid;
-  gap: var(--sp-0-5);
-  padding-bottom: var(--sp-2);
-  border-bottom: 1px solid var(--border);
-}
 .wsb-h {
   display: flex;
   align-items: center;
@@ -5114,42 +5092,6 @@ details.plan:not([open]) > summary::after {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.work .stats {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--sp-3);
-  padding: var(--sp-3);
-  border-radius: var(--r-lg);
-  background: var(--surface-1);
-  box-shadow: inset 0 0 0 1px var(--border);
-}
-.work .stats > div {
-  display: grid;
-  gap: var(--sp-0-5);
-}
-.work .stats b {
-  font: 600 var(--text-lg)/var(--lh-lg) var(--font-mono);
-}
-.work .stats span {
-  color: var(--fg-muted);
-  font-size: var(--text-xs);
-}
-.wi-ticket {
-  flex: none;
-  overflow: visible;
-  padding-bottom: var(--sp-4);
-} /* the page scrolls, not the block */
-.wi-pr {
-  display: grid;
-  gap: var(--sp-1);
-  padding-bottom: var(--sp-2);
-}
-.wi-pr .chips {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sp-1);
 }
 @media (max-width: 1180px) {
   .wi-grid {

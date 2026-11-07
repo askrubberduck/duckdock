@@ -21,7 +21,7 @@ import { runFile } from './proc.ts'
 import type { Sessions } from './sessions.ts'
 import type { Settings } from './settings.ts'
 
-export const MAX_FINDINGS = 50,
+const MAX_FINDINGS = 50,
   MAX_FINDING = 2000,
   MAX_REASON = 500,
   MAX_TASK = 8000,

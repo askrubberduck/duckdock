@@ -302,8 +302,6 @@ const roles = z.record(
   factoryRole,
   { error: 'a table of roles' },
 )
-export type FactoryAuto = z.infer<typeof factoryAuto>
-export type FactoryProduct = z.infer<typeof factoryProduct>
 export type FactoryKindSettings = z.infer<typeof factoryKindSettings>
 export type FactoryMerge = z.infer<typeof factoryMerge>
 export type FactoryRelease = z.infer<typeof factoryRelease>
@@ -369,7 +367,6 @@ const runScript = z.strictObject(
   },
   TABLE,
 )
-export type RunScript = z.infer<typeof runScript>
 // A view: an agent chat (agent, model; claude by default) builds files in a directory from prompt, with {ticket}, {range}
 // (base..sha; empty at the gate) and {stage} put in, after keep (a directory relative to the repo) is copied there from
 // the project's own checkout; then serve (a shell command, in that directory, with $PORT and env PORT) shows them on a

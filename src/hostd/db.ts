@@ -393,12 +393,12 @@ export function openDb(home: string) {
 }
 
 export type Db = ReturnType<typeof openDb>
-export interface RemoteRow {
+interface RemoteRow {
   id: string
   seq: number
 }
 // sessions.opts: session.create's settings layer (checkSessionOpts) and what started the chat (sessions.ts create's link).
-export type SessionOpts = {
+type SessionOpts = {
   env?: Record<string, string>
   model?: string
   effort?: string
@@ -441,7 +441,7 @@ const one = <R, T>(r: R | null, f: (r: R) => T) => (r ? f(r) : null)
 // Project without the trust fields, which settings computes from the project file.
 export type ProjectRow = Omit<Project, 'trustMode' | 'trustColor' | 'origin'>
 // Default worktree names (sessions.ts duckName): an epithet and a duck, brave-mallard.
-export const EPITHETS = [
+const EPITHETS = [
   'brave',
   'calm',
   'bold',

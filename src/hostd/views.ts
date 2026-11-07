@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import type { AdapterFactory, AgentKind, ViewSettings, ViewState } from '../protocol.ts'
 import type { Settings } from './settings.ts'
 
-export const viewLimits = { buildMs: 30 * 60_000, listenMs: 20_000, logChars: 2000 }
+const viewLimits = { buildMs: 30 * 60_000, listenMs: 20_000, logChars: 2000 }
 type Vars = { ticket: string; range: string; stage: ViewState['stage'] }
 // child: null while it starts (its port reserved already); stopped: stopped before its child was spawned.
 type Serve = { child: ChildProcess | null; port: number; ready: Promise<number>; stopped?: boolean }

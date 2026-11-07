@@ -14,6 +14,7 @@ import {
   type CodexNotification,
   type CodexRateLimits,
   type CodexRequest,
+  type CodexUsage,
 } from '../external-schema.ts'
 import { exitOf } from '../hostd/proc.ts'
 import {
@@ -34,8 +35,6 @@ import {
   type UsageWindow,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
-import type { TokenUsageBreakdown } from './codex-protocol/v2/TokenUsageBreakdown.ts'
-import type { UserInput } from './codex-protocol/v2/UserInput.ts'
 import { schemaContent, schemaQuestions } from './questions.ts'
 import { todosOf } from './todos.ts'
 
@@ -67,8 +66,8 @@ function changesDiff(cs: { path: string; kind?: unknown; diff: string }[]) {
 }
 
 // A turn's tokens: the thread's cumulative total grew from `before` to `after`. OpenAI's input includes the cached part.
-export function codexTurnTokens(before: TokenUsageBreakdown, after: TokenUsageBreakdown): TokenCounts {
-  const d = (k: keyof TokenUsageBreakdown) => Math.max(0, after[k] - before[k])
+export function codexTurnTokens(before: CodexUsage, after: CodexUsage): TokenCounts {
+  const d = (k: keyof CodexUsage) => Math.max(0, after[k] - before[k])
   return {
     in: d('inputTokens') - d('cachedInputTokens'),
     out: d('outputTokens'),
@@ -196,7 +195,7 @@ export const codexConfig = (
     : null
 // The MCP servers codex would start in cwd, by name, but duckdock's own; fails when it cannot tell, or a name would not
 // make a dotted key.
-export async function userServers(call: (method: string, params: unknown) => Promise<unknown>, cwd: string) {
+async function userServers(call: (method: string, params: unknown) => Promise<unknown>, cwd: string) {
   const r = parse(CX.config, await call('config/read', { cwd }), 'codex config/read')
   const names = Object.keys(r.config.mcp_servers ?? {}).filter((n) => n !== 'duckdock')
   const bad = names.find((n) => !/^[\w-]+$/.test(n))
@@ -331,6 +330,8 @@ export function decisionReply(d: ApprovalDecision, legacy: boolean, mcp?: boolea
   return { decision: d === 'allow' ? 'accept' : d === 'always' ? 'acceptForSession' : 'decline' }
 }
 
+type UserInput = { type: 'text'; text: string; text_elements: never[] } | { type: 'localImage'; path: string }
+
 // A turn's input: the text, then images as hostd's stored files (codex reads them itself).
 export const codexInput = (text: string, images?: AdapterImage[]): UserInput[] => [
   ...(text || !images?.length ? [{ type: 'text' as const, text, text_elements: [] }] : []),
@@ -364,7 +365,7 @@ export function nextTurn(ms: CodexModel[], c: { model?: string; effort?: string;
 const mins = (m: number | null) =>
   m === 300 ? '5h' : m === 10080 ? 'week' : m === null ? null : m % 1440 ? `${Math.round(m / 60)}h` : `${m / 1440}d`
 // A snapshot's windows and credits; a sparse update leaves out what it lacks.
-export function rateLimitsOf(r: CodexRateLimits): Pick<AgentUsage, 'windows' | 'credits'> {
+function rateLimitsOf(r: CodexRateLimits): Pick<AgentUsage, 'windows' | 'credits'> {
   const windows = [r.primary, r.secondary].flatMap((w): UsageWindow[] =>
     w
       ? [
@@ -598,7 +599,7 @@ export const codex: AdapterFactory = async (opts) => {
 
   let model: string | undefined // what the thread runs; turn/start overrides stick for later turns
   let next: { model?: string; effort?: string; serviceTier?: string | null } | null = null // configure: overrides for the next turn/start
-  let total: TokenUsageBreakdown | undefined, before: TokenUsageBreakdown | undefined // thread's cumulative tokens; the total before this turn
+  let total: CodexUsage | undefined, before: CodexUsage | undefined // thread's cumulative tokens; the total before this turn
   let sent: string | undefined // the model override of the running turn; it sticks once the turn ran
   let effort: string | null = null // what the thread runs, as model
   // Plan mode is codex's "plan" collaboration mode: sent with each turn/start while it is or was just on (a mode
@@ -705,8 +706,8 @@ export const codex: AdapterFactory = async (opts) => {
       before ??=
         total
         ?? (Object.fromEntries(
-          Object.entries(u.total).map(([k, v]) => [k, v - u.last[k as keyof TokenUsageBreakdown]]),
-        ) as TokenUsageBreakdown)
+          Object.entries(u.total).map(([k, v]) => [k, v - u.last[k as keyof CodexUsage]]),
+        ) as CodexUsage)
       total = u.total
     }
     let usage: TurnUsage[] | undefined

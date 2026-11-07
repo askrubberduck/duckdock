@@ -42,7 +42,7 @@ import { todosOf } from './todos.ts'
 
 // Session rules come after the agent's own (build's) and the last match wins, so each set starts with `*`.
 // Subagents run under their own agent's rules, so ask denies them.
-export interface OpencodeRule {
+interface OpencodeRule {
   action: string
   resource: string
   effect: 'allow' | 'ask' | 'deny'
@@ -62,13 +62,12 @@ export function opencodeRules(p: PermissionMode): OpencodeRule[] {
 }
 // A form (form.created; its question tool's, 2.2.5) as questions, its hidden fields left out; `when` conditions are not
 // followed (every field is asked). formAnswer: the answers as its reply's answer, by field key; unanswered left out.
-type FormField = OcFormField
-const shown = (f: { fields: FormField[] }) => f.fields.filter((x) => !x.hidden)
-const YES_NO: NonNullable<FormField['options']> = [
+const shown = (f: { fields: OcFormField[] }) => f.fields.filter((x) => !x.hidden)
+const YES_NO: NonNullable<OcFormField['options']> = [
   { value: 'true', label: 'Yes' },
   { value: 'false', label: 'No' },
 ]
-export const formQuestions = (f: { fields: FormField[] }): Question[] =>
+export const formQuestions = (f: { fields: OcFormField[] }): Question[] =>
   shown(f).map((x) => {
     const options = x.type === 'boolean' ? YES_NO : (x.options ?? [])
     return {
@@ -79,7 +78,7 @@ export const formQuestions = (f: { fields: FormField[] }): Question[] =>
       ...((x.custom || !options.length) && { custom: true }),
     }
   })
-export function formAnswer(f: { fields: FormField[] }, answers: string[][]): Record<string, unknown> {
+export function formAnswer(f: { fields: OcFormField[] }, answers: string[][]): Record<string, unknown> {
   return Object.fromEntries(
     shown(f).flatMap((x, i) => {
       const a = answers[i] ?? []
@@ -131,7 +130,7 @@ export function wildcard(pattern: string, s: string) {
 }
 // An ask that "always" (or "never", deny) already answered: every resource it asks for matches a saved pattern of the
 // same action, of that kind.
-export interface Grant {
+interface Grant {
   action: string
   pattern: string
   deny?: true
@@ -140,7 +139,7 @@ export const granted = (grants: Grant[], q: { action: string; resources?: string
   !!q.resources?.length
   && q.resources.every((r) => grants.some((g) => !g.deny === !deny && g.action === q.action && wildcard(g.pattern, r)))
 
-export interface OpencodeState {
+interface OpencodeState {
   sid: string
   seen: Set<string> // tool call ids / text parts already emitted
   tools: Map<string, string> // tool call id -> tool name (session.tool.input.started)
@@ -380,7 +379,7 @@ export function opencodeModels(
 }
 // GET /api/agent: the primary agents a session can run as (subagents and hidden internal ones dropped). opencode lists
 // its default one (config default_agent, else build) first.
-export function opencodeAgentOptions(agents: OcAgent[]): AgentOption[] {
+function opencodeAgentOptions(agents: OcAgent[]): AgentOption[] {
   const values = agents
     .filter((a) => a.mode !== 'subagent' && !a.hidden)
     .map((a) => ({ id: a.id, name: a.name ?? a.id, ...(a.description && { description: a.description }) }))
@@ -623,7 +622,7 @@ async function start(opts: AdapterStart): Promise<Adapter> {
       ?.default ?? 'build'
   const reply = (q: { id: string }, decision: 'once' | 'reject') =>
     api('POST', `/api/session/${st.sid}/permission/${q.id}/reply`, { decision }).catch(fail)
-  const forms = new Map<string, { fields: FormField[] }>() // asked forms by id
+  const forms = new Map<string, { fields: OcFormField[] }>() // asked forms by id
   const cancelForm = (id: string) => api('DELETE', `/api/session/${st.sid}/form/${id}`).catch(fail)
 
   function onEvent(ev: OcEvent) {

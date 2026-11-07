@@ -18,8 +18,8 @@ import { type BlobInfo, MAX_MOVE_BYTES, type Params, type Result } from '../prot
 const TOKEN = /^[0-9a-f]{32}$/
 const CHUNK = 1 << 20
 const MAX_LIVE = 16 // blobs at once: each move holds two, read ones are gone
-// A blob untouched this long belongs to a move that died half way; the next create drops it. Mutable for tests.
-export const blobLimits = { ttlMs: 60 * 60_000 }
+// A blob untouched this long belongs to a move that died half way; the next create drops it.
+const BLOB_TTL_MS = 60 * 60_000
 
 // tmp: hostd's <home>/tmp, wiped at start.
 export function createBlobs(tmp: string) {
@@ -35,7 +35,7 @@ export function createBlobs(tmp: string) {
   }
   // An empty blob for hostd itself to fill (export).
   const create = () => {
-    const old = Date.now() - blobLimits.ttlMs
+    const old = Date.now() - BLOB_TTL_MS
     for (const f of readdirSync(tmp)) {
       if (!f.startsWith('blob-')) continue
       try {

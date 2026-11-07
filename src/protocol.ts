@@ -1828,8 +1828,6 @@ export interface Notifications {
 
 export type RpcRequest = { id: number; method: string; params: unknown }
 export type RpcResponse = { id: number; result?: unknown; error?: { code: number; message: string } }
-export type RpcNotification = { method: string; params: unknown }
-export type RpcMessage = RpcRequest | RpcResponse | RpcNotification
 
 // What adapters emit. hostd owns turn numbering, checkpoints and status, so an adapter only
 // reports that the agent finished its turn.

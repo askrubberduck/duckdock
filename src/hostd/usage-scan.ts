@@ -25,7 +25,7 @@ import type { Account, AgentKind, SessionStatus, TokenCounts, TurnUsage } from '
 import type { openDb } from './db.ts'
 import { recordUsage, type UsageInsert } from './usage.ts'
 
-export interface ParsedTurn {
+interface ParsedTurn {
   turn: number
   ts: number
   branch?: string
@@ -143,7 +143,7 @@ export function parseCodex(lines: string[]): Parsed | null {
 
 // opencode: one session's session_message rows (session_v2's; the older message table is a subset), its subagents'
 // sessions' beside. A turn is a user message; an assistant message bills its model, with opencode's own cost.
-export interface OpencodeMsg {
+interface OpencodeMsg {
   type: string
   data: string
 }
@@ -231,7 +231,7 @@ const pbStr = (m: Pb, f: number) => {
   return v instanceof Uint8Array ? new TextDecoder().decode(v) : ''
 }
 
-export interface AgyRows {
+interface AgyRows {
   trajectory?: Uint8Array
   steps: { idx: number; step_type: number; metadata: Uint8Array | null }[]
   gens: Uint8Array[]

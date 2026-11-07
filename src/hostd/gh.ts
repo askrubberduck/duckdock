@@ -5,7 +5,7 @@ import { parse } from '../settings-schema.ts'
 import { checkBranch, git, hasRef } from './git.ts'
 import { runFile } from './proc.ts'
 
-export const ghLimits = { timeoutMs: 30_000 }
+const ghLimits = { timeoutMs: 30_000 }
 
 // stdout, else an error saying what to do on this host. env: the host env layer, secrets resolved.
 export async function gh(cwd: string, args: string[], env: Record<string, string>): Promise<string> {
