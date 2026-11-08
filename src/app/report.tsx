@@ -3,6 +3,7 @@
 // account and model; filters, a stacked bar chart and a sortable table. Account names are saved in host settings.
 import { useEffect, useState } from 'react'
 
+import { AGENT_TRAITS, isAgent } from '../agents.ts'
 import { windowLabel } from '../client/models.ts'
 import { msg } from '../client/store.ts'
 import {
@@ -238,8 +239,8 @@ export function Report({ client, close }: { client: Client; close: () => void })
   const chips = (Object.keys(chip) as (keyof typeof f)[]).filter((k) => f[k])
   // Current plan limits of every host, for each agent the range used (filters aside).
   const planAgents = uniq((m?.accounts ?? []).map((a) => a.agent)).filter(
-    (a) => a !== 'antigravity' && a !== 'typesafe',
-  ) as AgentKind[]
+    (a): a is AgentKind => isAgent(a) && AGENT_TRAITS[a].usage !== null,
+  )
 
   return (
     <section

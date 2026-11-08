@@ -2,11 +2,12 @@
 // The keymap's commands (Cmd): what each key runs and when it is off; the palette and the Keymap list them too.
 import type { Dispatch, SetStateAction } from 'react'
 
+import { AGENT_TRAITS } from '../../agents.ts'
 import { placeOf } from '../../client/sidebar.ts'
 import { canInterrupt, wsLabel } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import { PLAN_AGENTS, type AgentKind, type ScriptState, type Project } from '../../protocol.ts'
+import { type AgentKind, type ScriptState, type Project } from '../../protocol.ts'
 import type { ChatActs } from '../acts/chat.ts'
 import type { LinkActs } from '../acts/links.ts'
 import type { TabActs } from '../acts/tabs.ts'
@@ -322,7 +323,7 @@ export const commandItems = (
       bare: `${SHIFT}Tab`,
       label: t('cmd.plan'),
       run: () => (composing ? setPlan(newPlan ? 'off' : 'on') : chatPlan(!cur?.session.plan)),
-      off: !(composing ? PLAN_AGENTS.includes(agent) : cur && PLAN_AGENTS.includes(cur.session.agent)),
+      off: !(composing ? AGENT_TRAITS[agent].plan : cur && AGENT_TRAITS[cur.session.agent].plan),
       keywords: 'plan mode',
     },
     { id: 'effort', key: '?', label: t('cmd.cycleEffort'), run: cycleEffort, off: !wsRow || (!composing && !cur) },

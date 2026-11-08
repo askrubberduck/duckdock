@@ -2,10 +2,19 @@
 import { realpathSync } from 'node:fs'
 import { join } from 'node:path'
 
-import type { Result, Tool, ToolStatus } from '../protocol.ts'
+import { isAgent } from '../agents.ts'
+import type { AgentKind, Result, Tool, ToolStatus } from '../protocol.ts'
 import { runFile } from './proc.ts'
 
 const BREW = /^(.*)\/(Cellar|Caskroom)\/([^/]+)\//
+// An agent's newest version when neither brew nor npm installed it: its npm package's. null: not checked (opencode's v2
+// npm versions, 0.0.0-beta-N, don't compare).
+const AGENT_LATEST: Record<AgentKind, { npm?: string } | null> = {
+  claude: { npm: '@anthropic-ai/claude-code' },
+  codex: { npm: '@openai/codex' },
+  opencode: null,
+  antigravity: {},
+}
 
 // From where the path really lives: <prefix>/Cellar/<formula>/… or <prefix>/Caskroom/<cask>/… is Homebrew's, the
 // first …/node_modules/<pkg>/… a global npm package's. Anything else (the vendors' installers): none.
@@ -69,9 +78,10 @@ export async function toolUpdates(
   const brews = new Map<string, [Tool, { pkg: string; cask: boolean }][]>() // brew binary → its tools
   const asks: Promise<void>[] = []
   for (const [t, s] of Object.entries(tools) as [Tool, ToolStatus | null][]) {
-    // ponytail: opencode (v2's npm versions, 0.0.0-beta-N, don't compare), git and tmux (the distro's) are not checked;
-    // add a source per tool when one compares.
-    if (!s || t === 'opencode' || t === 'git' || t === 'tmux') continue
+    // ponytail: an agent without a source (AGENT_LATEST), git and tmux (the distro's) are not checked; add a source per
+    // tool when one compares.
+    const source = isAgent(t) ? AGENT_LATEST[t] : undefined
+    if (!s || source === null || t === 'git' || t === 'tmux') continue
     if (s.via?.by === 'brew') {
       let real = ''
       try {
@@ -84,8 +94,7 @@ export async function toolUpdates(
         brews.set(brew, [...(brews.get(brew) ?? []), [t, s.via]])
       }
     } else if (s.via?.by === 'npm') asks.push(ask(t, dist(s.via.pkg)))
-    else if (t === 'claude') asks.push(ask(t, dist('@anthropic-ai/claude-code')))
-    else if (t === 'codex') asks.push(ask(t, dist('@openai/codex')))
+    else if (source?.npm) asks.push(ask(t, dist(source.npm)))
     else if (t === 'gh') asks.push(ask(t, ghRelease()))
   }
   for (const [brew, ts] of brews) {

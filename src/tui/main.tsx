@@ -31,6 +31,7 @@ import {
   type ReactNode,
 } from 'react'
 
+import { AGENT_TRAITS, isAgent } from '../agents.ts'
 import { builtins, slashMatches } from '../app/slash.tsx'
 import {
   changedFiles,
@@ -138,7 +139,6 @@ import {
   AGENTS,
   MAX_IMAGES,
   midTurn,
-  PLAN_AGENTS,
   type Project,
   type AgentKind,
   type SessionEvent,
@@ -897,7 +897,9 @@ function App({ client }: { client: Client }) {
           host: sysHost,
           st,
           tools: Object.keys(st.tools).filter(
-            (x) => !st.tools[x as keyof typeof st.tools] || (x === 'opencode' && isV1(st.tools.opencode?.version)),
+            (x) =>
+              !st.tools[x as keyof typeof st.tools]
+              || (isAgent(x) && AGENT_TRAITS[x].needsV2 && isV1(st.tools[x]?.version)),
           ),
         }),
       () => {},
@@ -1448,7 +1450,7 @@ function App({ client }: { client: Client }) {
             },
           ]
         : []),
-      ...(!back && cur && PLAN_AGENTS.includes(slot.agent)
+      ...(!back && cur && AGENT_TRAITS[slot.agent].plan
         ? [
             {
               left: `${t('chat.plan')}: ${cur.session.plan ? t('tui.on') : t('tui.off')}`,
@@ -1560,9 +1562,11 @@ function App({ client }: { client: Client }) {
       label: t('common.permission'),
       choices: [t('common.default'), t('perm.bypass'), t('perm.ask')],
     } // default: omitted, hostd decides
-    const plan = PLAN_AGENTS.includes(m.values.agent as AgentKind)
-      ? [{ key: 'plan', label: t('chat.plan'), choices: [t('common.default'), t('tui.on'), t('tui.off')] }]
-      : [] // as permission
+    const picked = m.values.agent
+    const plan =
+      picked !== undefined && isAgent(picked) && AGENT_TRAITS[picked].plan
+        ? [{ key: 'plan', label: t('chat.plan'), choices: [t('common.default'), t('tui.on'), t('tui.off')] }]
+        : [] // as permission
     if (m.kind === 'import') return [host, agent, { key: 'id', label: t('common.sessionId') }, permission]
     const fresh =
       m.values.workspace === NEW()
@@ -1777,7 +1781,7 @@ function App({ client }: { client: Client }) {
       ...(v('effort') && { effort: v('effort') }),
       ...(v('fast') && { fast: true }),
       ...(Object.keys(options).length && { options }),
-      ...(PLAN_AGENTS.includes(agent)
+      ...(AGENT_TRAITS[agent].plan
         && v('plan') !== t('common.default')
         && v('plan') && { plan: v('plan') === t('tui.on') }),
     }

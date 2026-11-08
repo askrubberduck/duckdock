@@ -3,10 +3,11 @@
 // and the missing-agent banner over it.
 import type { Dispatch, SetStateAction } from 'react'
 
+import { AGENT_TRAITS } from '../../agents.ts'
 import { installable } from '../../client/install.ts'
 import { canInterrupt, wsLabel, type Key } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
-import { PLAN_AGENTS, type AgentKind, type PermissionMode, type Project, type SessionEvent } from '../../protocol.ts'
+import { type AgentKind, type PermissionMode, type Project, type SessionEvent } from '../../protocol.ts'
 import type { ChatActs } from '../acts/chat.ts'
 import type { TabActs } from '../acts/tabs.ts'
 import type { useAttachments } from '../attach.tsx'
@@ -155,13 +156,13 @@ export const composerOf = (
       {...composer}
       rows={phone ? 1 : 4}
       placeholder={t(phone ? 'chat.whatToDoPhone' : 'chat.whatToDo', { name: wsLabel(wsRow!.ws) })}
-      mode={PLAN_AGENTS.includes(agent) && newPlan ? 'plan' : undefined}
+      mode={AGENT_TRAITS[agent].plan && newPlan ? 'plan' : undefined}
       // the first chat ever: say once what the default means and where it changes
       // a device keeps the project's plan default (serve --remote refuses plan: false): no badge to drop it
       plan={
-        PLAN_AGENTS.includes(agent) && !isRemote ? { on: newPlan, set: (on) => setPlan(on ? 'on' : 'off') } : undefined
+        AGENT_TRAITS[agent].plan && !isRemote ? { on: newPlan, set: (on) => setPlan(on ? 'on' : 'off') } : undefined
       }
-      onKey={(e) => PLAN_AGENTS.includes(agent) && !isRemote && planKey(e, () => setPlan(newPlan ? 'off' : 'on'))}
+      onKey={(e) => AGENT_TRAITS[agent].plan && !isRemote && planKey(e, () => setPlan(newPlan ? 'off' : 'on'))}
       note={
         !prefs().bypassNoted
         && (perm || defPerm) === 'bypass' && <div className="small bypass-note">{t('chat.bypassFirst')}</div>
@@ -224,9 +225,7 @@ export const composerOf = (
               : t('chat.placeholder')
       }
       mode={bang ? 'shell' : cur.session.plan ? 'plan' : undefined}
-      plan={
-        PLAN_AGENTS.includes(cur.session.agent) && !isRemote ? { on: !!cur.session.plan, set: chatPlan } : undefined
-      }
+      plan={AGENT_TRAITS[cur.session.agent].plan && !isRemote ? { on: !!cur.session.plan, set: chatPlan } : undefined}
       strip={
         <RunningStrip
           client={client}
@@ -237,7 +236,7 @@ export const composerOf = (
       }
       onKey={(e) => {
         if (e.key === 'Escape' && (pending || held)) return (e.currentTarget.blur(), true) // y / n / a answer from outside the text
-        if (PLAN_AGENTS.includes(cur.session.agent) && planKey(e, () => chatPlan(!cur.session.plan))) return true
+        if (AGENT_TRAITS[cur.session.agent].plan && planKey(e, () => chatPlan(!cur.session.plan))) return true
         histKey(e)
       }}
       chips={<>{bang && <span className="small hint shell-hint">{t('shell.mode')}</span>}</>}

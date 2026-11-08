@@ -13,8 +13,6 @@ export type AgentKind = (typeof AGENTS)[number]
 export type Tool = 'git' | 'tmux' | 'gh' | 'codegraph' | 'graphify' | 'floorplan' | AgentKind
 export type WorkspaceMode = 'worktree' | 'folder'
 export type PermissionMode = 'bypass' | 'ask'
-// Agents with a plan mode: they read and plan, and change nothing until it ends.
-export const PLAN_AGENTS: readonly AgentKind[] = ['claude', 'codex']
 export type SessionStatus = 'working' | 'needs-approval' | 'idle' | 'error' | 'released'
 // A turn runs (waiting on an approval included); settled: none runs and the chat is not released.
 export const midTurn = (status: SessionStatus) => status === 'working' || status === 'needs-approval'
@@ -351,7 +349,7 @@ export interface Session {
   effort?: string
   fast?: boolean // fast mode, where the model has one (ModelInfo.fast)
   options?: Record<string, string> // AgentOption id -> value id; an absent one: the agent's default
-  // Plan mode (PLAN_AGENTS only). It ends by session.configure, or by claude itself once its plan is approved.
+  // Plan mode (AGENT_TRAITS plan only). It ends by session.configure, or by claude itself once its plan is approved.
   plan?: boolean
   handoffFrom?: string // created by session.handoff from this session
   reviewOf?: string // a reviewer chat (workspace.review) of this session
@@ -634,25 +632,6 @@ import type { AskOption, BlobInfo, DiffAt, MoveMeta, ParamsOf, TrackerArgs } fro
 import type { FactoryAcceptor, FactorySettings, HostSettings, ProjectSettings } from './settings-schema.ts'
 export type { AskOption, BlobInfo, DiffAt, ImageInput, MoveMeta, TicketDraft, TrackerArgs } from './params-schema.ts'
 export type * from './settings-schema.ts'
-// The env var naming an agent's own home dir (its login and config). hostd's sign-in check and the app's login
-// use the agent env's value too, so they see the login its chats use.
-// antigravity's is read off the agy binary's strings: no Antigravity doc names a home variable, and agy 1.5.2 keeps
-// its login and conversations in ~/.gemini/antigravity-cli whatever ANTIGRAVITY_APP_DATA_DIR says (tried), so for
-// agy the setting moves nothing. Kept until a documented one exists.
-// opencode's is its config dir; its history is under $XDG_DATA_HOME/opencode (usage-scan.ts vendorData).
-export const AGENT_HOME: Record<AgentKind, string> = {
-  claude: 'CLAUDE_CONFIG_DIR',
-  codex: 'CODEX_HOME',
-  opencode: 'OPENCODE_CONFIG_DIR',
-  antigravity: 'ANTIGRAVITY_APP_DATA_DIR',
-}
-// The executable a PATH lookup finds an agent by.
-export const AGENT_EXE: Record<AgentKind, string> = {
-  claude: 'claude',
-  codex: 'codex',
-  opencode: 'opencode',
-  antigravity: 'agy',
-}
 // Writing styles: a rule hostd puts before every agent's prompt (settings.ts STYLE_TEXT); none: the agent's own.
 export const STYLES = ['askrubberduck', 'none'] as const
 export type Style = (typeof STYLES)[number]
@@ -1454,7 +1433,7 @@ export interface Methods {
   // their own, then moved. fromHost: the client's name for the source. Anything failing undoes the branch change.
   'workspace.import': [ParamsOf['workspace.import'], Workspace & { revived?: true }]
   // permission defaults to "ask" in an unsafe project, else the agent's defaultPermission setting, else "bypass". env/model/effort
-  // are the last settings layer and stay with the chat; options as session.configure checks them. plan defaults to the plan setting (PLAN_AGENTS only). Fails naming any missing secret. prompt and images: the first
+  // are the last settings layer and stay with the chat; options as session.configure checks them. plan defaults to the plan setting (AGENT_TRAITS plan only). Fails naming any missing secret. prompt and images: the first
   // session.send (images checked as there, before the chat is made).
   'session.create': [ParamsOf['session.create'], Session]
   // Changes the chat's model/effort/fast layer (null: back to the settings default), and plan mode. Persisted; a running agent

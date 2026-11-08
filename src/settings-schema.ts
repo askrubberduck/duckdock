@@ -335,7 +335,7 @@ export const hostSettings = table({
     z.strictObject({ name: upTo(100) }, TABLE),
     TABLE,
   ),
-  plan: bool, // new chats start in plan mode (PLAN_AGENTS); default true
+  plan: bool, // new chats start in plan mode (AGENT_TRAITS plan); default true
   style, // the writing style before the prompt (STYLES); default "askrubberduck"
   // Under every project's own [factory] (file, local), merged key by key; its on (FactorySettings) turns the line on everywhere.
   factory: factorySettings,

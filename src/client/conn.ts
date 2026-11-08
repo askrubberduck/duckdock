@@ -1,5 +1,6 @@
 // Real Client: one NDJSON connection per host (local socket, or ssh running `hostd --bridge`).
 // Owns reconnects; what a chat missed meanwhile its store reads again (store.ts).
+import { AGENT_TRAITS } from '../agents.ts'
 import { connectHostd } from '../hostd/bridge.ts'
 import { exitOf, runFile } from '../hostd/proc.ts'
 import { redact } from '../hostd/redact.ts'
@@ -14,7 +15,6 @@ import {
   TRACKER_SECRETS,
   TRACKER_WRITES,
   VERSION,
-  PLAN_AGENTS,
 } from '../protocol.ts'
 import { createTickets, runOp, trackerSecrets, type Trackers } from '../tickets.ts'
 import { deploy, ssh } from './deploy.ts'
@@ -106,7 +106,7 @@ export const hasPlan = (version: string) =>
 export const unplanned = <M extends Method>(version: string, method: M, p: Params<M>) => {
   if (hasPlan(version)) return false
   if (method === 'session.create')
-    return PLAN_AGENTS.includes((p as Params<'session.create'>).agent) && (p as Params<'session.create'>).plan !== false
+    return AGENT_TRAITS[(p as Params<'session.create'>).agent].plan && (p as Params<'session.create'>).plan !== false
   return method === 'session.configure' && (p as Params<'session.configure'>).plan === true
 }
 

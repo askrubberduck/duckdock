@@ -19,10 +19,9 @@ import {
 } from 'node:fs'
 import { dirname, isAbsolute, join, sep } from 'node:path'
 
+import { AGENT_TRAITS } from '../agents.ts'
 import { sessionOpts } from '../params-schema.ts'
 import {
-  AGENT_EXE,
-  AGENT_HOME,
   AGENTS,
   TRACKER_SECRETS,
   type AgentKind,
@@ -88,11 +87,11 @@ export const checkHost = (v: unknown): HostSettings => {
   const s = parse(hostSettings, v, 'host')
   for (const a of AGENTS) {
     for (const [at, x] of [
-      ['env', s.env?.[AGENT_HOME[a]]],
-      [`agents.${a}.env`, s.agents?.[a]?.env?.[AGENT_HOME[a]]],
+      ['env', s.env?.[AGENT_TRAITS[a].homeEnv]],
+      [`agents.${a}.env`, s.agents?.[a]?.env?.[AGENT_TRAITS[a].homeEnv]],
     ] as const) {
       if (x !== undefined && !/^\/[^$]*$/.test(x))
-        throw new Error(`host.${at}.${AGENT_HOME[a]}: an absolute path, without ~, $VAR or \${secret:…}`)
+        throw new Error(`host.${at}.${AGENT_TRAITS[a].homeEnv}: an absolute path, without ~, $VAR or \${secret:…}`)
     }
   }
   return s
@@ -598,7 +597,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       }
     },
     // The agent's executable: its settings path, else hostd's PATH lookup (what host.status reports).
-    exe: (a: AgentKind) => host().agents?.[a]?.binary ?? which(AGENT_EXE[a]) ?? undefined,
+    exe: (a: AgentKind) => host().agents?.[a]?.binary ?? which(AGENT_TRAITS[a].exe) ?? undefined,
     syncTrackers(p: Params<'tracker.sync'>) {
       if (p.trackers === null) db.deleteSettings('trackers')
       else db.setSettings('trackers', parse(syncedTrackers, p.trackers, 'trackers'))
