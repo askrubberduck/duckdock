@@ -11,7 +11,7 @@ import { createPortal } from 'react-dom'
 
 import type { Installable } from '../client/install.ts'
 import type { LastStore } from '../client/last.ts'
-import { fmtTime, TRUST_LOOK } from '../client/look.ts'
+import { fmtTime, restartText, TRUST_LOOK } from '../client/look.ts'
 import type { LoginKind } from '../client/native.ts'
 import { hostProjects } from '../client/sidebar.ts'
 import {
@@ -2385,10 +2385,6 @@ function AdvancedPage({
   useEffect(() => void (h.connected && loadUpdates(client, host)), [host, h.connected])
   const s = useSave(),
     rs = useSave()
-  const restartText =
-    h.outdated === 'client'
-      ? t('confirm.restartNewerHostd', { name: host })
-      : t(h.outdated ? 'confirm.restartHostd' : 'confirm.forceHostd', { name: host, v: h.version ?? '' })
   return (
     <>
       <SystemSec
@@ -2417,7 +2413,7 @@ function AdvancedPage({
         </div>
         {restart && (
           <ConfirmDialog
-            text={restartText}
+            text={restartText(h)}
             label={t('confirm.restartBtn')}
             act={() => rs.go(() => client.call(host, 'host.shutdown', { force: true }))}
             close={() => setRestart(false)}

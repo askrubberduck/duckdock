@@ -5,7 +5,7 @@
 import { Fragment, useEffect, useState, type ReactNode } from 'react'
 
 import type { ChangedFile } from '../client/changes.ts'
-import { CHECK_ROLE, prRole, prState, syncState } from '../client/look.ts'
+import { CHECK_ROLE, prRole, prState, REVIEW_ROLE, syncState } from '../client/look.ts'
 import { canSquash, duration, prOf } from '../client/prs.ts'
 import { ago, notify, wsLabel, msg } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
@@ -742,7 +742,7 @@ function PrView({
         </div>
         <div className="chips small">
           {pr.review && (
-            <span className={`badge ${pr.review === 'approved' ? 'ok' : pr.review === 'changes' ? 'err' : ''}`}>
+            <span className={`badge ${REVIEW_ROLE[pr.review]}`}>
               {pr.review === 'changes' && (
                 <Icon
                   name="circleX"

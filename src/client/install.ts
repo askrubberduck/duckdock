@@ -3,6 +3,7 @@
 // git and tmux need the package manager, and without sudo the user is told what to ask an admin for. Each script is
 // one line with no "!": a csh login shell rejects newlines and expands "!".
 import type { Tool, ToolStatus } from '../protocol.ts'
+import { loginAuth, type LoginKind } from './native.ts'
 import type { Client } from './types.ts'
 
 // $1 the installer's URL, $2 its vendor, $3 the shell it needs, then env assignments: downloads it (curl, else wget)
@@ -135,4 +136,20 @@ export async function installDone(
   const st = await client.call(host, 'host.status', { refresh: true }).catch(() => null)
   if (st?.tools[tool] && (!update || code === 0)) return 'ok'
   return code === 0 ? 'missing' : 'fail'
+}
+
+// After a login: host.status says whether it took (retried: the CLI may write its credentials late), whatever the exit.
+export async function loginDone(
+  client: Pick<Client, 'call'>,
+  host: string,
+  kind: LoginKind,
+  code: number,
+): Promise<'ok' | 'notYet' | 'fail' | 'lost'> {
+  if (code === -1) return 'lost'
+  for (const ms of [0, 500, 1000, 2000]) {
+    await new Promise((r) => setTimeout(r, ms))
+    const st = await client.call(host, 'host.status', { refresh: kind === 'gh' }).catch(() => null)
+    if (loginAuth(st, kind)?.auth === 'ok') return 'ok'
+  }
+  return code === 0 ? 'notYet' : 'fail'
 }

@@ -43,7 +43,7 @@ import {
 } from '../client/changes.ts'
 import { useCleared } from '../client/cleared.ts'
 import { endLogins, findBrowser, hostBrowse, loginLog, type Ask as LoginAsk } from '../client/hostlogin.ts'
-import { installCmd, installDone, updateCmd, type Installable } from '../client/install.ts'
+import { installCmd, installDone, loginDone, updateCmd, type Installable } from '../client/install.ts'
 import { labsTyped } from '../client/labs.ts'
 import {
   acceptable,
@@ -65,7 +65,16 @@ import {
   unownedOf,
 } from '../client/lane.ts'
 import { reopen, useLastOpen } from '../client/last.ts'
-import { accessText, CHECK_ROLE, deviceWhere, findingNote, MARK_LOOK, scriptState, spent } from '../client/look.ts'
+import {
+  accessText,
+  CHECK_ROLE,
+  deviceWhere,
+  findingNote,
+  MARK_LOOK,
+  restartText,
+  scriptState,
+  spent,
+} from '../client/look.ts'
 import {
   canSeed,
   creditsText,
@@ -82,7 +91,7 @@ import {
   type Slot,
 } from '../client/models.ts'
 import { moveWorkspace } from '../client/move.ts'
-import { loginArgv, loginAuth, loginName, LOGINS, nativeCmd, type LoginKind } from '../client/native.ts'
+import { loginArgv, loginName, LOGINS, nativeCmd, type LoginKind } from '../client/native.ts'
 import {
   LABS,
   lastFile,
@@ -1388,12 +1397,8 @@ function App({ client }: { client: Client }) {
     const agent = loginName(kind)
     let code = -1
     await suspended(async () => void (code = await client.interactive(host, argv, relay)))
-    for (const ms of [0, 500, 1000, 2000]) {
-      await Bun.sleep(ms)
-      if (loginAuth(await call(host, 'host.status', { refresh: kind === 'gh' }).catch(() => null), kind)?.auth === 'ok')
-        return notify(t('login.ok', { agent, host }))
-    }
-    notify(`✕ ${t(code === 0 ? 'login.notYet' : 'login.fail', { agent, host, code })}`)
+    const r = await loginDone(client, host, kind, code)
+    notify(r === 'ok' ? t('login.ok', { agent, host }) : `✕ ${t(`login.${r}`, { agent, host, code })}`)
   }
 
   // A row in the host popup per missing tool, and per newer version (up: the way it was installed): its install or
@@ -2259,11 +2264,7 @@ function App({ client }: { client: Client }) {
   function restartHostd() {
     const h = at?.h
     if (!h?.connected) return false
-    const text =
-      h.outdated === 'client'
-        ? t('confirm.restartNewerHostd', { name: h.name })
-        : t(h.outdated ? 'confirm.restartHostd' : 'confirm.forceHostd', { name: h.name, v: h.version ?? '' })
-          + t('tui.restartHostdApp')
+    const text = restartText(h) + (h.outdated === 'client' ? '' : t('tui.restartHostdApp'))
     setPop({ k: 'choose', at: Date.now(), text, opts: { y: () => call(h.name, 'host.shutdown', { force: true }) } })
   }
   // m (/move): the worktree to another connected host (move.ts in this process), picked by number. Only into the one project

@@ -8,12 +8,13 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, 
 import { createRoot } from 'react-dom/client'
 
 import type { ChangedFile } from '../client/changes.ts'
-import { installable, installCmd, installDone, updateCmd, type Installable } from '../client/install.ts'
+import { installable, installCmd, installDone, loginDone, updateCmd, type Installable } from '../client/install.ts'
 import type { Op } from '../client/journal.ts'
 import { labsTyped } from '../client/labs.ts'
 import { factoryCounts } from '../client/lane.ts'
 import { reopen, useLastOpen } from '../client/last.ts'
-import { loginArgv, loginAuth, loginName, LOGINS, nativeCmd, type LoginKind } from '../client/native.ts'
+import { hostLook, prRole, restartText } from '../client/look.ts'
+import { loginArgv, loginName, LOGINS, nativeCmd, type LoginKind } from '../client/native.ts'
 import { diffBases, prOf, stackOf } from '../client/prs.ts'
 import {
   addToHost,
@@ -1334,17 +1335,6 @@ function App({ client }: { client: Client }) {
     navigator.serviceWorker?.addEventListener('message', on)
     return () => navigator.serviceWorker?.removeEventListener('message', on)
   }, [])
-  // Exit 0 is confirmed by host.status (retried: the CLI may write its credentials late); a failed
-  // login keeps its tab, whose output is the only diagnostics. Closing the tab kills the login; serve still
-  // reports that exit, which is not a result (tabsRef: the closure's tabs are stale).
-  async function authOk(host: string, kind: LoginKind) {
-    for (const ms of [0, 500, 1000, 2000]) {
-      await new Promise((r) => setTimeout(r, ms))
-      if (loginAuth(await call(host, 'host.status', { refresh: kind === 'gh' }).catch(() => null), kind)?.auth === 'ok')
-        return true
-    }
-    return false
-  }
   // Run by the path hostd uses: an agent outside the ssh shell's PATH, or set in its settings, logs in too.
   // relay: its URLs come back as asks (openLink), a remote one's through the host's network; device: codex's device code.
   async function login(host: string, kind: LoginKind, device = false) {
@@ -1360,15 +1350,19 @@ function App({ client }: { client: Client }) {
       title: ['tab.login', { agent, host }],
       argv: loginArgv(kind, hs?.host, st?.tools[kind]?.path, device),
       relay: true,
+      // A failed login keeps its tab, whose output is the only diagnostics. Closing the tab kills the login; serve
+      // still reports that exit, which is not a result (tabsRef: the closure's tabs are stale).
       onExit: (code) =>
         run(
           (async () => {
             if (!tabsRef.current.some((x) => x.id === id)) return
-            if (code === -1) return notify(t('login.lost', { agent, host }), 'error')
+            const r = await loginDone(client, host, kind, code)
+            if (!tabsRef.current.some((x) => x.id === id)) return // closed while it was checked
+            if (r === 'lost') return notify(t('login.lost', { agent, host }), 'error')
             // Done: back where it was (the toast says so), not into Settings › Agents.
-            if (code === 0 && (await authOk(host, kind))) return (ok(t('login.ok', { agent, host })), closeTab(id))
+            if (r === 'ok') return (ok(t('login.ok', { agent, host })), closeTab(id))
             patchTab(id, { retry: () => (closeTab(id), login(host, kind, device)) })
-            notify(t(code === 0 ? 'login.notYet' : 'login.fail', { agent, host, code }), 'error')
+            notify(t(`login.${r}`, { agent, host, code }), 'error')
           })(),
         ),
     })
@@ -1813,35 +1807,21 @@ function App({ client }: { client: Client }) {
   const hostMenu = (h: HostState): MenuItems => [
     ...(!h.connected && h.error ? [{ label: h.error, glyph: <Icon name="alert" />, disabled: true }, null] : []),
     ...(!h.connected ? [{ label: t('menu.reconnect'), act: () => run(client.reconnectHost(h.name)) }] : []),
-    ...(h.outdated && h.connected
+    ...(h.connected
       ? [
           {
-            label: `${t(h.outdated === 'hostd' ? 'side.outdated' : 'side.clientOlder')}: ${t(h.outdated === 'hostd' ? 'side.restartHostd' : 'side.restartAnyway')}`,
+            label: h.outdated
+              ? `${hostLook(h).word}: ${t(h.outdated === 'hostd' ? 'side.restartHostd' : 'side.restartAnyway')}`
+              : t('menu.restartHostd'),
             act: () =>
               setOverlay({
                 k: 'confirm',
-                text: t(h.outdated === 'hostd' ? 'confirm.restartHostd' : 'confirm.restartNewerHostd', {
-                  name: h.name,
-                }),
+                text: restartText(h),
                 label: t('confirm.restartBtn'),
                 act: () => client.call(h.name, 'host.shutdown', { force: true }),
               }),
           },
-          null,
-        ]
-      : []),
-    ...(!h.outdated && h.connected
-      ? [
-          {
-            label: t('menu.restartHostd'),
-            act: () =>
-              setOverlay({
-                k: 'confirm',
-                text: t('confirm.forceHostd', { name: h.name, v: h.version ?? '' }),
-                label: t('confirm.restartBtn'),
-                act: () => client.call(h.name, 'host.shutdown', { force: true }),
-              }),
-          },
+          ...(h.outdated ? [null] : []),
         ]
       : []),
     { label: t('menu.addProjectHere'), disabled: !h.connected, act: () => addProject(h.name) },
@@ -2468,7 +2448,7 @@ function App({ client }: { client: Client }) {
                 group: t('pal.prs'),
                 label: `#${x.number} ${x.title}`,
                 hint: `${p.name} · ${x.head} · ${w ? t('pal.prOpen', { name: wsLabel(w) }) : sw ? t('pal.prSwitch') : t('pal.prCreate')}`,
-                glyph: <span className={`dot ${x.draft ? '' : 'ok'}`} />,
+                glyph: <span className={`dot ${prRole(x)}`} />,
                 keywords: `${h.name} ${p.name} ${x.head} ${x.author} pr`,
                 run: () =>
                   w

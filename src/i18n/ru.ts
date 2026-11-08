@@ -563,7 +563,6 @@ export const ru: Record<keyof typeof en, string> = {
   'script.running': 'выполняется',
   'script.ok': 'ok',
   'script.failed': 'ошибка ({why})',
-  'script.killed': 'убит',
   'script.exit': 'код {code}',
   'script.idle': 'ожидает',
   'script.stopped': 'остановлен',

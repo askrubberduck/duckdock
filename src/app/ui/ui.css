@@ -459,6 +459,9 @@ code {
 .dot.err {
   --c: var(--err);
 }
+.dot:is(.gh-success, .gh-danger, .gh-done, .gh-neutral, .gh-attention) {
+  --c: var(--gh-fg);
+}
 .dot.fg {
   --c: var(--fg);
 }

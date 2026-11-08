@@ -15,6 +15,7 @@ import {
   type TodoItem,
 } from '../protocol.ts'
 import { acceptanceOf, type Ticket, type TicketView } from '../tickets-shared.ts'
+import { REVIEW_ROLE } from './look.ts'
 import { ago } from './store.ts'
 import type { Card, WorkWs } from './work.ts'
 
@@ -399,6 +400,8 @@ export interface Station {
   review?: FactoryReview
   folded?: Station[] // an earlier run's own stations
 }
+// A review station's mark by its role (look.ts REVIEW_ROLE): approved done, changes asked failed, else current.
+const REVIEW_MARK = { ok: 'd', err: 'x', warn: 'c' } as const
 export const stationLabel = (s: Station) =>
   s.kind === 'run'
     ? t('page.st.run', { n: s.run ?? 1 })
@@ -489,7 +492,7 @@ export function railOf(
           run,
           ts: r.ts,
           review: r,
-          mark: r.verdict === 'approve' ? 'd' : r.verdict === 'changes' ? 'x' : 'c',
+          mark: REVIEW_MARK[REVIEW_ROLE[r.verdict]],
         }))
       : []
     const withReview = rounds.length
@@ -503,12 +506,7 @@ export function railOf(
                   run,
                   ts: s.ts,
                   pr: s.pr,
-                  mark:
-                    s.pr.review === 'approved'
-                      ? ('d' as const)
-                      : s.pr.review === 'changes'
-                        ? ('x' as const)
-                        : ('c' as const),
+                  mark: REVIEW_MARK[REVIEW_ROLE[s.pr.review]],
                 },
               ]
             : [s],
@@ -529,7 +527,7 @@ export function railOf(
       if (p.review)
         out.push({
           kind: 'review',
-          mark: p.review === 'approved' ? 'd' : p.review === 'changes' ? 'x' : 'c',
+          mark: REVIEW_MARK[REVIEW_ROLE[p.review]],
           ts: Date.parse(p.mergedAt ?? p.updatedAt),
           pr: p,
         })
