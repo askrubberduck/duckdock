@@ -1,17 +1,20 @@
 import { expect, test } from 'bun:test'
 
-import type { FactoryItem, FactoryState } from '../protocol.ts'
+import { canMove, landed, type FactoryItem, type FactoryState } from '../protocol.ts'
 import { factoryItem, item as pageItem, log, view } from './lane-fixture.ts'
 import {
   acceptable,
   blockersOf,
   checklistOf,
   critsOf,
+  escapable,
   factoryCounts,
   laneOf,
   laneOrder,
   needKind,
   needOf,
+  needsHuman,
+  openBlockers,
   pagePips,
   pipsOf,
   pipText,
@@ -293,8 +296,26 @@ test('needs you: one per item, gone once answered', () => {
   expect(needKind(pageItem())).toBe('asking')
   expect(needKind(pageItem({ asking: null }))).toBeUndefined()
   expect(needKind(pageItem({ asking: null, state: 'waiting-human' }))).toBe('waiting')
-  // an answered question owes the human nothing more (the queue's card says it was sent: needsHuman)
+  // an answered question owes the human nothing more: off Needs you and its count
   const answered = pageItem()
   answered.asking = { ...answered.asking!, answered: true }
-  expect([needKind(answered), needOf(answered)]).toEqual([undefined, null])
+  expect([needKind(answered), needOf(answered), needsHuman(answered)]).toEqual([undefined, null, false])
+  expect(factoryCounts({ items: [answered] } as never).needs).toBe(0)
+  // a To PR under way keeps the need under it in Needs you; with none under it, none
+  expect(needsHuman(pageItem({ asking: null, state: 'waiting-human', busy: 'pr' }))).toBe(true)
+  expect(needsHuman(pageItem({ asking: null, busy: 'pr' }))).toBe(false)
+})
+
+test("one state machine: deliver only from inspecting; landed by the item's done", () => {
+  expect([canMove('inspecting', 'delivered'), canMove('claimed', 'delivered')]).toEqual([true, false])
+  expect([landed('merged', false), landed('kept', false), landed('accepted', false)]).toEqual([true, true, false])
+  expect([landed('accepted', true), landed('merged', true)]).toEqual([true, false])
+  const blocked = item('B', 'queued', { blocked: true, blockedBy: ['D', 'C'] })
+  expect(openBlockers(blocked, [blocked, item('D', 'accepted', { doc: true }), item('C', 'accepted')])).toEqual(['C'])
+  expect([
+    escapable(item('M', 'merged', { heldUntil: now + 1 }), now),
+    escapable(item('A', 'accepted', { heldUntil: now + 1 }), now),
+    escapable(item('A', 'accepted', { heldUntil: now - 1 }), now),
+    escapable(item('K', 'kept', { heldUntil: now + 1 }), now),
+  ]).toEqual([true, true, false, false])
 })

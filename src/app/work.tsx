@@ -21,23 +21,14 @@ import { CRITERION_LOOK, REVIEW_ROLE, spent } from '../client/look.ts'
 import { factMark, factText } from '../client/ready.ts'
 import { groups, urgentChat, type Group } from '../client/sidebar.ts'
 import { chatMark, key, loadPrs, loadTickets, marksOf, notify, state, waits, wsLabel, msg } from '../client/store.ts'
-import {
-  bodyOf,
-  kindsFor,
-  linksOfView,
-  OFF_LINE,
-  saveTicket,
-  splitBody,
-  type Changed,
-  type Rel,
-} from '../client/ticket-edit.ts'
+import { bodyOf, kindsFor, linksOfView, saveTicket, splitBody, type Changed, type Rel } from '../client/ticket-edit.ts'
 import { hasPr, usePolled } from '../client/ticket-lane.ts'
 import type { HostState } from '../client/types.ts'
 import { feed } from '../client/views.ts'
 import { closed, COLUMNS, dropAct, matches, workCards, type Card, type Column, type WorkWs } from '../client/work.ts'
 import { kindName, locale, t, tn } from '../i18n/index.ts'
 import type { FactoryItem, Project, PullRequest, Result, Session, TodoItem, Workspace } from '../protocol.ts'
-import { readyRowOf, type RepoMap, type Ticket, type TicketView } from '../tickets-shared.ts'
+import { onLineOf, readyRowOf, type RepoMap, type Ticket, type TicketView } from '../tickets-shared.ts'
 import type { Confirm } from './changes.tsx'
 import { AskCard, Dispute, DocCard, LineQuestion, StatePip, Verdict } from './chat.tsx'
 import type { Enqueue } from './factory.tsx'
@@ -1624,7 +1615,7 @@ function Item({
                 v={v}
                 origin={origin}
                 kinds={kinds}
-                onLine={i && !OFF_LINE.includes(i.state) ? i.state : ''}
+                onLine={onLineOf(i)}
                 close={() => setEditing(false)}
                 done={() => (setEditing(false), reload())}
               />

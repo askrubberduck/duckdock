@@ -5,9 +5,6 @@
 import { FACTORY_KINDS, type FactorySettings } from '../protocol.ts'
 import { acceptanceOf, kindOfBody, type TicketView } from '../tickets-shared.ts'
 
-// A factory item's states off the line: its key free for a new run.
-export const OFF_LINE: readonly string[] = ['merged', 'kept', 'escaped', 'closed', 'dropped', 'accepted', 'applied']
-
 // The kinds to pick: the built-in ones, then the project's own.
 export const kindsFor = (c?: FactorySettings) => [
   ...FACTORY_KINDS,

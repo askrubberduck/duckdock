@@ -3,9 +3,8 @@ import { afterEach, expect, test } from 'bun:test'
 import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import type { FactoryItem, Project, Session, SettingsView } from '../protocol.ts'
+import { canMove, type FactoryItem, type Project, type Session, type SettingsView } from '../protocol.ts'
 import { openDb } from './db.ts'
-import { canMove } from './factory.ts'
 import { git } from './git.ts'
 import { agent, cleanup, client, commit, fakeGh, line, moveRig, start, temp, tracker, until } from './hostd-harness.ts'
 

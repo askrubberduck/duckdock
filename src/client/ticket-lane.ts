@@ -4,7 +4,15 @@
 import { useEffect, useState } from 'react'
 
 import { t } from '../i18n/index.ts'
-import type { FactoryItem, FactoryLog, FactoryReview, FactorySettings, FactoryVerdict, Session } from '../protocol.ts'
+import {
+  landed,
+  type FactoryItem,
+  type FactoryLog,
+  type FactoryReview,
+  type FactorySettings,
+  type FactoryVerdict,
+  type Session,
+} from '../protocol.ts'
 import { acceptanceOf, keyOf } from '../tickets-shared.ts'
 import { type Need, needOf, type Pip, pipsOf } from './lane.ts'
 import type { Client } from './types.ts'
@@ -185,7 +193,7 @@ export function chatLane(
   // an open blocker: not landed on this line (one off it is the tracker's to say; hostd keeps the item blocked)
   const live = (k: string) => {
     const b = items.find((x) => x.key === k)
-    return !b || !['merged', 'kept', 'accepted'].includes(b.state)
+    return !b || !landed(b.state, !!b.doc)
   }
   const name = (item && taskOf(key, null, item, log)?.title) || ticket?.title || title
   return {

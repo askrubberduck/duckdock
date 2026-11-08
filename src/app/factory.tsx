@@ -40,7 +40,6 @@ import {
   needsHuman,
   needWhy,
   pipsOf,
-  RUNNING,
   short,
   standing,
   titleOf,
@@ -57,7 +56,9 @@ import { writeEditOf, writeText } from '../client/tools.ts'
 import { feed } from '../client/views.ts'
 import { kindName, t, tn } from '../i18n/index.ts'
 import {
+  GATE,
   MAX_LESSON,
+  RUNNING,
   WATCH_MODEL,
   type FactoryDecision,
   type FactoryItem,
@@ -352,9 +353,7 @@ export function Factory({
     (lists[p.host]?.lessons ?? []).filter((l) => l.project === p.id).map((l) => ({ p, l })),
   )
   const gate = projects.flatMap((p) =>
-    p.items
-      .filter((i) => i.state === 'proposed' || i.state === 'deferred')
-      .map((i) => ({ p, i, k: `${p.host}/${p.id}/${i.key}` })),
+    p.items.filter((i) => GATE.includes(i.state)).map((i) => ({ p, i, k: `${p.host}/${p.id}/${i.key}` })),
   )
   const first = projects.find((p) => p.config)
 
@@ -783,7 +782,9 @@ export function Factory({
             },
           ]
         : []),
-      ...(RUNNING.has(i.state) ? [{ label: t('factory.stop'), act: call('factory.stop'), attr: {}, quiet: true }] : []),
+      ...(RUNNING.includes(i.state)
+        ? [{ label: t('factory.stop'), act: call('factory.stop'), attr: {}, quiet: true }]
+        : []),
       ...(gateK.has(k) && !i.writes
         ? [{ label: t('factory.kill'), act: call('factory.gate', { verdict: 'kill' }), danger: true }]
         : []),

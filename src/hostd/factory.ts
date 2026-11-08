@@ -31,7 +31,16 @@ import {
   DECIDE_VERDICTS,
   FACTORY_DECIDE,
   type DecideQuestion,
+  AFTER_MERGE,
+  canMove,
+  ENDS,
   FACTORY_DEFAULTS as DEFAULTS,
+  GATE,
+  HELD,
+  landed,
+  LIVE,
+  OFF_LINE,
+  RUNNING,
   FACTORY_JUDGMENTS,
   FACTORY_KINDS,
   FACTORY_PROTECTED,
@@ -87,6 +96,7 @@ import {
   draftOf,
   drafts,
   kindOfBody,
+  onLineOf,
   readyRowOf,
   type Ticket,
   type TicketList,
@@ -104,35 +114,12 @@ import type { Settings } from './settings.ts'
 import { recordUsage } from './usage.ts'
 import type { Views } from './views.ts'
 
-// Every move an item can make; anything else is refused (a bug, not an input).
-const MOVES: Record<FactoryState, FactoryState[]> = {
-  proposed: ['queued', 'deferred', 'dropped'],
-  deferred: ['queued', 'dropped', 'proposed'], // proposed: the human's go on it, its ticket not ready
-  queued: ['working', 'waiting-human', 'dropped', 'applied'], // dropped: a product's go revised to kill before it starts; applied: a write batch
-  applied: [],
-  working: ['claimed', 'waiting-human'],
-  claimed: ['inspecting', 'pr', 'delivered', 'waiting-human'],
-  inspecting: ['pr', 'delivered', 'working', 'waiting-human'],
-  delivered: ['accepted', 'working', 'waiting-human'],
-  accepted: ['escaped'], // a role's acceptance, in its held window
-  'waiting-human': ['queued', 'dropped', 'pr'], // pr: the human's, over the inspector (factory.resolve)
-  pr: ['merged', 'closed', 'dropped', 'inspecting'], // inspecting: its PR's head moved past the inspected commit (reinspect)
-  merged: ['kept', 'escaped'],
-  kept: [],
-  escaped: [],
-  closed: [],
-  dropped: ['queued'], // a product's kill revised to go (factory.revise)
-}
-// Off the line: the key is free for a new run.
-const DONE = new Set<FactoryState>(['merged', 'kept', 'escaped', 'closed', 'dropped', 'accepted', 'applied'])
-const ENDS = ['kept', 'escaped', 'closed', 'dropped', 'accepted', 'applied'] as const
-// A chat bound to an item in one of these may write to the tracker (FactoryWrite) and propose; a finished one's may not.
-const LIVE = ['working', 'claimed', 'inspecting', 'pr', 'waiting-human']
 // Off the line without landing: a blocker in one clears only by its ticket done in the tracker.
 const DEAD = new Set<string>(['escaped', 'closed', 'dropped'])
+// A constant list of states as SQL's IN list: never input.
+const sqlIn = (xs: readonly FactoryState[]) => xs.map((x) => `'${x}'`).join(', ')
 const LIMIT = /^\d+ turns$|^over \$|turns without a file change$/ // overOf's reasons
 const REVIEWS_MS = 60_000 // factory.reviews asks GitHub at most once a minute per PR
-export const canMove = (from: FactoryState, to: FactoryState) => MOVES[from].includes(to)
 
 const VERSION = /^v?\d+(\.\d+)+([\w.+-]*)$/ // a release's tag; at most 100 characters
 const FP = /^FP-\d+$/ // a proposal's own key, till its ticket names it
@@ -551,6 +538,7 @@ const toItem = (r: ItemRow, verdict?: FactoryVerdict, result: string | null = nu
   key: r.key,
   state: r.state,
   kind: r.kind,
+  ...(isDoc(r) && { doc: true as const }),
   result,
   prompt: r.prompt,
   url: r.url ?? null,
@@ -1017,7 +1005,7 @@ export function createFactory(
     if (now.asking) log(r, r.state, r.state, `ask closed (${to})`) // its answer, if one comes, moves nothing
     if (now.dispute) log(r, r.state, r.state, `dispute closed (${to})`) // a drop already made stands
     log(r, r.state, to, reason)
-    if ((ENDS as readonly string[]).includes(to)) indexEnd(r, to, reason)
+    if (ENDS.includes(to)) indexEnd(r, to, reason)
     set(r, {
       ...f,
       state: to,
@@ -1103,8 +1091,7 @@ export function createFactory(
       .all(project))
       last.set(`${l.key}\n${l.run}`, l)
     for (const [id, l] of last)
-      if ((ENDS as readonly string[]).includes(l.to_state) && l.ts >= Date.now() - FACTORY_ROUTE.days * 86_400_000)
-        ends.set(id, l.to_state)
+      if (ENDS.includes(l.to_state) && l.ts >= Date.now() - FACTORY_ROUTE.days * 86_400_000) ends.set(id, l.to_state)
     const rows = new Map(
       [
         ...raw.query<RunRow, Bind>('SELECT * FROM factory_runs WHERE project = ?').all(project),
@@ -1173,8 +1160,7 @@ export function createFactory(
       pr = at('pr'),
       sha = at('merged'),
       day = (ms: number) => new Date(ms).toISOString().slice(0, 10)
-    const why =
-      r.reason && ['waiting-human', 'escaped', 'closed', 'dropped'].includes(r.state) ? ` (${gist(r.reason)})` : ''
+    const why = r.reason && (r.state === 'waiting-human' || DEAD.has(r.state)) ? ` (${gist(r.reason)})` : ''
     const runs = raw
       .query<Pick<RunRow, 'run' | 'state'>, Bind>(
         'SELECT run, state FROM factory_runs WHERE project = ? AND key = ? ORDER BY run',
@@ -1223,7 +1209,7 @@ export function createFactory(
             : []),
       ...(r.release
         ? [`Release: ${r.release}`]
-        : r.release_wait && ['merged', 'kept', 'escaped'].includes(r.state)
+        : r.release_wait && AFTER_MERGE.includes(r.state)
           ? [`Release: ${r.release_wait}`]
           : []),
       ...fastOf(r),
@@ -1316,7 +1302,7 @@ export function createFactory(
         run = `${k}\n${r.run}` // started: its run's own read
       if (v) edits.set(run, descOf(v) !== r.desc)
       const edited = edits.get(run) ?? false
-      if (DONE.has(r.state)) edits.delete(run) // off the line: no read follows
+      if (OFF_LINE.includes(r.state)) edits.delete(run) // off the line: no read follows
       if (down) return
       const rounds = await reviewsOf(project, key).catch(() => [])
       if (down) return
@@ -1597,7 +1583,7 @@ export function createFactory(
       if (down) return
       const now = get(r.project, r.key)
       // A wait set meanwhile (a send whose agent failed to start at the provider, outage): the wait stands.
-      if (now && now.state !== 'pr' && !DONE.has(now.state) && !(now.wait_until! > Date.now()))
+      if (now && now.state !== 'pr' && !OFF_LINE.includes(now.state) && !(now.wait_until! > Date.now()))
         park(now, `factory: ${(e as Error)?.message ?? e}`)
     } finally {
       busy.delete(k)
@@ -1605,7 +1591,7 @@ export function createFactory(
   }
 
   // Views (views.ts): a view's build or serve never moves its item; only its views column says how it went.
-  const GATE = new Set(['proposed', 'deferred'])
+  const inGate = (s: string | null) => GATE.some((g) => g === s)
   const viewsOf = (project: string) => {
     try {
       return settings.effective(project).views ?? {}
@@ -1621,7 +1607,7 @@ export function createFactory(
     gateRuns = new Map<string, Promise<unknown>>()
   // At the gate its own worktree of origin's head (detached; the project's checkout is never touched), else its workspace's.
   function viewDir(r: ItemRow): Promise<string | null> {
-    if (!GATE.has(r.state)) return Promise.resolve(r.workspace ? (db.workspace(r.workspace)?.dir ?? null) : null)
+    if (!inGate(r.state)) return Promise.resolve(r.workspace ? (db.workspace(r.workspace)?.dir ?? null) : null)
     const k = `${r.project}/${r.key}/${r.run}`,
       going = dirs.get(k)
     if (going) return going
@@ -1646,7 +1632,7 @@ export function createFactory(
     for (const ref of [`origin/${await headOf(main, new Map(), env)}`, 'HEAD']) {
       if (!(await worktreeDetach(main, wt, ref, env))) continue
       const now = get(r.project, r.key)
-      if (!now || now.run !== r.run || !GATE.has(now.state)) return (await dropDir(r.project, wt), null) // it left the gate meanwhile
+      if (!now || now.run !== r.run || !inGate(now.state)) return (await dropDir(r.project, wt), null) // it left the gate meanwhile
       raw.query('UPDATE factory_items SET view_dir = ? WHERE project = ? AND key = ?').run(wt, r.project, r.key)
       return (r.view_dir = wt)
     }
@@ -1661,7 +1647,7 @@ export function createFactory(
   // One view's build for the item's run, its state stored as it goes (no updated_at: the item did not move). At the
   // gate, after the project's builds before it (a build under way in the same tree joined instead).
   function viewRun(r: ItemRow, name: string): Promise<ViewState> {
-    const stage = GATE.has(r.state) ? 'gate' : 'accept',
+    const stage = inGate(r.state) ? 'gate' : 'accept',
       run = r.run
     const put = (s: ViewState | null) => {
       // null: the view's entry dropped
@@ -1696,7 +1682,7 @@ export function createFactory(
       put({ name, state: 'building', stage })
       const p = (gateRuns.get(r.project) ?? Promise.resolve()).then(async () => {
         const now = get(r.project, r.key)
-        if (!(now && now.run === run && GATE.has(now.state) && existsSync(dir))) return (put(null), left)
+        if (!(now && now.run === run && inGate(now.state) && existsSync(dir))) return (put(null), left)
         const s = await go()
         return (put(s), s)
       })
@@ -1720,8 +1706,8 @@ export function createFactory(
     if (down) return // deferred past the move: the db may be closed by now
     const r = get(project, key)
     if (!r) return
-    if (GATE.has(to) && !GATE.has(from ?? '') && GATE.has(r.state)) viewsAt(r, 'gate')
-    else if (GATE.has(from ?? '') && !GATE.has(to) && r.view_dir && !GATE.has(r.state)) {
+    if (inGate(to) && !inGate(from) && inGate(r.state)) viewsAt(r, 'gate')
+    else if (inGate(from) && !inGate(to) && r.view_dir && !inGate(r.state)) {
       raw.query('UPDATE factory_items SET view_dir = NULL WHERE project = ? AND key = ?').run(project, key)
       void dropDir(project, r.view_dir)
     }
@@ -3292,7 +3278,7 @@ export function createFactory(
       tree: Pick<ItemRow, 'key' | 'spawned_from' | 'max_usd' | 'state'>[] = [r]
     for (let i = 0; i < tree.length; i++)
       tree.push(...all.filter((x) => x.spawned_from === tree[i]!.key && !tree.some((h) => h.key === x.key)))
-    const hit = tree.filter((x, i) => !i || !DONE.has(x.state))
+    const hit = tree.filter((x, i) => !i || !OFF_LINE.includes(x.state))
     const v = { ...FACTORY_REVISE, ...c.product?.revise },
       n = hit.length,
       usd = hit.reduce((t, x) => t + Math.min(c.maxUsd, x.max_usd ?? Infinity), 0)
@@ -3489,7 +3475,7 @@ export function createFactory(
         'SELECT key, prompt, state FROM factory_items WHERE project = ? AND key != ? ORDER BY created_at DESC',
       )
       .all(r0.project, r0.key)
-      .filter((x) => !DONE.has(x.state))
+      .filter((x) => !OFF_LINE.includes(x.state))
       .slice(0, 50)
     const qs: Question[] = [
       {
@@ -3729,10 +3715,11 @@ export function createFactory(
   // The line's own write to tickets keys: a write batch's rows on one of them waiting still (proposed, deferred, queued),
   // their version as read just before it, move on to the version just after it, so its own write is no change since.
   // ponytail: another's write landing in that window is taken for the line's; it is two reads long.
+  const PENDING = sqlIn([...GATE, 'queued'])
   const pendingOn = (project: string, keys: string[]) =>
     raw
       .query<ItemRow, Bind>(
-        "SELECT * FROM factory_items WHERE project = ? AND writes IS NOT NULL AND state IN ('proposed', 'deferred', 'queued')",
+        `SELECT * FROM factory_items WHERE project = ? AND writes IS NOT NULL AND state IN (${PENDING})`,
       )
       .all(project)
       .some((x) => writesOf(x.writes)!.some((w) => !w.done && w.was && keys.includes(w.args.key!)))
@@ -3749,7 +3736,7 @@ export function createFactory(
       if (!v0 || !v1) return
       for (const x of raw
         .query<ItemRow, Bind>(
-          "SELECT * FROM factory_items WHERE project = ? AND writes IS NOT NULL AND state IN ('proposed', 'deferred', 'queued')",
+          `SELECT * FROM factory_items WHERE project = ? AND writes IS NOT NULL AND state IN (${PENDING})`,
         )
         .all(project)) {
         const ws = writesOf(x.writes)!,
@@ -4022,7 +4009,7 @@ export function createFactory(
         sha ? { dir: db.project(r.project)?.path, args: ['show', '--shortstat', '--format=', sha] } : null,
       )
     if (now && now.run === r.run) {
-      if (now.state !== 'merged' && !(now.state === 'accepted' && to === 'escaped')) return
+      if (!canMove(now.state, to)) return
       if (now.report) log(now, now.state, now.state, 'report closed (escaped)') // nothing left to see
       raw.transaction(
         () => (
@@ -4032,6 +4019,7 @@ export function createFactory(
       )()
       return void lesson()
     }
+    if (!canMove(r.state, to)) return
     if (
       raw.transaction(() => {
         if (
@@ -4167,7 +4155,7 @@ export function createFactory(
         if (t?.startsWith('tracker: ')) why.set(k, t)
         else if (t)
           dead ??= `blocker ${k} ${b.state}: mark ${k} done or drop the link in the tracker, then queue this again`
-      } else if (isDoc(b) ? b.state !== 'accepted' : b.state !== 'merged' && b.state !== 'kept') why.set(k, b.state)
+      } else if (!landed(b.state, isDoc(b))) why.set(k, b.state)
       else if (!isDoc(b)) {
         // Its landed SHA (the merge's log row: kept has none on the item) in the branch the dependent starts from
         // (the project's, else origin's default), as origin has it now.
@@ -4485,13 +4473,13 @@ export function createFactory(
     for (const t of ['factory_items', 'factory_runs']) {
       for (const { project } of raw
         .query<{ project: string }, Bind>(
-          `SELECT DISTINCT project FROM ${t} WHERE state IN ('merged', 'accepted') AND held_days IS NOT NULL`,
+          `SELECT DISTINCT project FROM ${t} WHERE state IN (${sqlIn(HELD)}) AND held_days IS NOT NULL`,
         )
         .all()) {
         const d = heldDaysOf(project)
         raw
           .query(
-            `UPDATE ${t} SET held_until = held_until + (? - held_days) * 86400000, held_days = ? WHERE project = ? AND state IN ('merged', 'accepted') AND held_days IS NOT NULL AND held_days != ?`,
+            `UPDATE ${t} SET held_until = held_until + (? - held_days) * 86400000, held_days = ? WHERE project = ? AND state IN (${sqlIn(HELD)}) AND held_days IS NOT NULL AND held_days != ?`,
           )
           .run(d, d, project, d)
       }
@@ -4692,9 +4680,7 @@ export function createFactory(
       const b = get(r.project, k),
         l = t!.links.find((x) => x.key.toUpperCase() === k)
       if (l && (!b || DEAD.has(b.state))) return !blockerCleared(l)
-      return b
-        ? !cleared.includes(k) || !(isDoc(b) ? b.state === 'accepted' : b.state === 'merged' || b.state === 'kept')
-        : !cleared.includes(k)
+      return b ? !cleared.includes(k) || !landed(b.state, isDoc(b)) : !cleared.includes(k)
     })
     if (open.length) {
       log(now, 'queued', 'queued', `blockers at start: ${open.join(', ')}`)
@@ -4738,9 +4724,9 @@ export function createFactory(
   ): FactoryItem {
     const old = get(project, key),
       mine = { pick_agent: pick, pick_model: p.model?.trim() ?? null, lowered: p.acceptor ? 1 : 0 }
-    const gated = !!old && !FP.test(key) && (old.state === 'proposed' || old.state === 'deferred') // an FP-<n> has no ticket: the gate's
+    const gated = !!old && !FP.test(key) && GATE.includes(old.state) // an FP-<n> has no ticket: the gate's
     if (!gated) {
-      if (old && !DONE.has(old.state)) throw new Error(`${key} is already on the line (${old.state})`)
+      if (old && !OFF_LINE.includes(old.state)) throw new Error(`${key} is already on the line (${old.state})`)
       if (old?.report)
         throw new Error(
           `${key} waits for you to see its acceptance by ${String(old.accepted_by).replace(/^role:/, '')}`,
@@ -4962,7 +4948,7 @@ export function createFactory(
   const sameAs = (project: string, prompt: string, but = '') =>
     raw
       .query<Pick<ItemRow, 'key' | 'state' | 'prompt'>, Bind>(
-        `SELECT key, state, prompt FROM factory_items WHERE project = ? AND state NOT IN (${[...DONE].map((s) => `'${s}'`).join(', ')})`,
+        `SELECT key, state, prompt FROM factory_items WHERE project = ? AND state NOT IN (${sqlIn(OFF_LINE)})`,
       )
       .all(project)
       .find((r) => r.key !== but && norm(r.prompt) === norm(prompt))
@@ -5122,11 +5108,7 @@ export function createFactory(
     const note = p.note?.trim() || null,
       agent = by !== 'the human',
       said = note && (agent ? gist(note) : note)
-    if (
-      r.state !== 'proposed'
-      && r.state !== 'deferred'
-      && !(revising && r.state === (p.verdict === 'go' ? 'dropped' : 'queued'))
-    )
+    if (!GATE.includes(r.state) && !(revising && r.state === (p.verdict === 'go' ? 'dropped' : 'queued')))
       throw new Error(`${r.key} is ${r.state}; only a proposed or deferred item is at the gate`)
     const kind = p.kind === undefined ? null : kindOf(r.project, p.kind)
     if (kind && (p.verdict === 'research' || p.verdict === 'kill'))
@@ -5140,7 +5122,7 @@ export function createFactory(
         const { items, skipped } = await split(r.project, v, { project: r.project, key: r.key }, null)
         if (!items.length) throw new Error(skipped.map((x) => `${x.key}: ${x.reason}`).join('; '))
         const now = must(r.project, r.key)
-        if (now.state === 'proposed' || now.state === 'deferred')
+        if (GATE.includes(now.state))
           move(
             now,
             'dropped',
@@ -5249,7 +5231,7 @@ export function createFactory(
       raw
         .query<Pick<ItemRow, 'state'>, Bind>('SELECT state FROM factory_items WHERE workspace = ?')
         .all(workspace)
-        .some((r) => !DONE.has(r.state)),
+        .some((r) => !OFF_LINE.includes(r.state)),
     documents: (session: string) => !!bySession(session) && isDoc(bySession(session)!), // a builder whose result is a document: its MCP server lists factory_result
     onEvent,
     onSession,
@@ -5313,16 +5295,7 @@ export function createFactory(
       const rowOf = (t: TicketView | Error, k: string): FactoryReadyRow => {
         if (t instanceof Error) return unread(k, t)
         const old = get(proj.id, k),
-          r = readyRowOf(
-            t,
-            kinds,
-            old && !DONE.has(old.state) && old.state !== 'proposed' && old.state !== 'deferred'
-              ? old.state
-              : old?.report
-                ? 'report'
-                : '',
-            no,
-          ) // at the gate: the human's go is to the line
+          r = readyRowOf(t, kinds, onLineOf(old), no) // at the gate: the human's go is to the line
         const kind = r.kind && kinds.includes(r.kind) ? r.kind : 'code',
           b = blocksOf({
             project: proj.id,
@@ -5398,21 +5371,21 @@ export function createFactory(
     async viewOpen(p: { project: string; key: string; name: string }): Promise<{ port: number }> {
       const r = must(p.project, p.key)
       if (!views) throw new Error('views are off')
-      const gone = GATE.has(r.state) && !(r.view_dir && existsSync(r.view_dir)) // its gate worktree gone: built again
+      const gone = inGate(r.state) && !(r.view_dir && existsSync(r.view_dir)) // its gate worktree gone: built again
       if (gone || viewStates(r.views).find((x) => x.name === p.name)?.state !== 'ready') {
         const s = await viewRun(r, p.name)
         if (s.state === 'failed') throw new Error(`${p.name} failed: ${s.log ?? ''}`)
       }
       const now = must(p.project, p.key),
         w = now.workspace ? db.workspace(now.workspace) : null,
-        dir = GATE.has(now.state) ? now.view_dir : w?.dir
+        dir = inGate(now.state) ? now.view_dir : w?.dir
       if (!dir) throw new Error(`no directory for ${p.name}`)
       return {
         port: await views.serve(
           p.project,
           dir,
           p.name,
-          !GATE.has(now.state) && w?.port !== undefined ? w.port + 9 : undefined,
+          !inGate(now.state) && w?.port !== undefined ? w.port + 9 : undefined,
         ),
       }
     },
@@ -5555,14 +5528,14 @@ export function createFactory(
     // The key's newest held run: its item's, else one its key was enqueued again over (factory_runs). Returns the item.
     escape(p: Params<'factory.escape'>): FactoryItem {
       const it = must(p.project, p.key.toUpperCase())
-      const HELD = "(state = 'merged' OR (state = 'accepted' AND held_until IS NOT NULL))"
+      const HOLDS = "(state = 'merged' OR (state = 'accepted' AND held_until IS NOT NULL))" // HELD, an accepted one with its window
       const r =
         raw
-          .query<ItemRow, Bind>(`SELECT * FROM factory_items WHERE project = ?1 AND key = ?2 AND ${HELD}`)
+          .query<ItemRow, Bind>(`SELECT * FROM factory_items WHERE project = ?1 AND key = ?2 AND ${HOLDS}`)
           .get(it.project, it.key)
         ?? raw
           .query<RunRow, Bind>(
-            `SELECT * FROM factory_runs WHERE project = ? AND key = ? AND ${HELD} ORDER BY run DESC LIMIT 1`,
+            `SELECT * FROM factory_runs WHERE project = ? AND key = ? AND ${HOLDS} ORDER BY run DESC LIMIT 1`,
           )
           .get(it.project, it.key)
       if (!r || r.held_until! <= Date.now())
@@ -5632,7 +5605,7 @@ export function createFactory(
                   real,
                   kind: (rows.get(k)?.kind ?? 'code') as FactoryKind,
                   doc: rows.get(k)?.done === 'document',
-                  end: real.findLast((l) => (ENDS as readonly string[]).includes(l.to_state)),
+                  end: real.findLast((l) => ENDS.includes(l.to_state)),
                 },
               ]
         })
@@ -6196,7 +6169,7 @@ export function createFactory(
     // Parked first: the interrupted turns' ends find no working item to judge.
     async stopItem(p: Params<'factory.stop'>): Promise<FactoryItem> {
       const r = must(p.project, p.key.toUpperCase())
-      if (r.state !== 'working' && r.state !== 'claimed' && r.state !== 'inspecting')
+      if (!RUNNING.includes(r.state))
         throw new Error(`${r.key} is ${r.state}; only a working, claimed or inspecting item is stopped`)
       const chats = [chat(r), inspectorOf(r), ...Object.keys(rolesIn(r.roles)).map((n) => roleOf(r, n))].filter(
         (s) => s && midTurn(s.status),

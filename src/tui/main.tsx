@@ -57,7 +57,6 @@ import {
   needKind,
   needsHuman,
   pipText,
-  RUNNING,
   short,
   standing,
   titleOf,
@@ -168,7 +167,7 @@ import {
   removeWsText,
 } from '../client/store.ts'
 import { systemRows } from '../client/system.ts'
-import { fileOf, linksOfView, OFF_LINE, parseFile, saveTicket, type Changed, type Rel } from '../client/ticket-edit.ts'
+import { fileOf, linksOfView, parseFile, saveTicket, type Changed, type Rel } from '../client/ticket-edit.ts'
 import { briefOf, chatLane, FACTORY_FALLBACK_MS, hasPr, needText, onFactory, usePolled } from '../client/ticket-lane.ts'
 import { answerPlan, lineCall as lineCallOf, planOf, toolLabel, type PlanAct } from '../client/tools.ts'
 import type { Client } from '../client/types.ts'
@@ -181,10 +180,12 @@ import {
   isV1,
   VERSION,
   AGENTS,
+  GATE,
   MAX_IMAGES,
   midTurn,
   PLAN_AGENTS,
   type Project,
+  RUNNING,
   type AgentKind,
   type SessionEvent,
   type AgentUsage,
@@ -213,6 +214,7 @@ import {
   createTickets,
   decomposeDraft,
   keyOf as ticketKey,
+  onLineOf,
   slugOf,
   type Ticket,
   type Tickets,
@@ -2960,8 +2962,8 @@ function App({ client }: { client: Client }) {
               const open = chat ? () => tabTo(key(host, chat.id)) : undefined
               const waiting = i.state === 'waiting-human',
                 pr = i.state === 'pr',
-                running = RUNNING.has(i.state),
-                gate = i.state === 'proposed' || i.state === 'deferred',
+                running = RUNNING.includes(i.state),
+                gate = GATE.includes(i.state),
                 delivered = i.state === 'delivered'
               const toPr = waiting && toPrOk(i, r.configured[id]) // the human's, over the inspector
               // Its question (answered in its chat) or watchdog note first: what needs the human now.
@@ -3852,10 +3854,7 @@ function App({ client }: { client: Client }) {
     const i = f?.i,
       host = f?.h ?? '',
       again = () => showTicket(k, origin, start, line, { up })
-    const toLineKey =
-      line && readLabs().includes('factory') && (!i || OFF_LINE.includes(i.state))
-        ? () => run(toLine(line, k))
-        : undefined // off the line: free to go on
+    const toLineKey = line && readLabs().includes('factory') && !onLineOf(i) ? () => run(toLine(line, k)) : undefined // free to go on (factory.enqueue's rule)
     const lane: LaneData = {
       v,
       c,
