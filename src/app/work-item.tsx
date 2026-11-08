@@ -16,7 +16,7 @@ import {
   stationLabel as label,
 } from '../client/lane.ts'
 import { CRITERION_LOOK, REVIEW_ROLE, spent } from '../client/look.ts'
-import { chatMark, notify, state, msg } from '../client/store.ts'
+import { chatMark, state, notifyError } from '../client/store.ts'
 import { kindsFor } from '../client/ticket-edit.ts'
 import { hasPr, usePolled } from '../client/ticket-lane.ts'
 import { feed } from '../client/views.ts'
@@ -109,7 +109,7 @@ export function Item({
   const act = (p: Promise<unknown>) =>
     void p.then(
       () => setTick((n) => n + 1),
-      (e) => notify(msg(e), 'error'),
+      (e) => notifyError(e),
     )
 
   // The key's item: in one of the card's projects first, then the latest.

@@ -4,7 +4,7 @@ import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 import { exitOf, runFile } from '../hostd/proc.ts'
-import type { HostInfo } from '../protocol.ts'
+import { type HostInfo, rpcError } from '../protocol.ts'
 import { editOwn, readOwn, readSshAliases, remoteBin, SSH_CONFIG, withBlock, writeOwn } from './hosts.ts'
 import { aliasOf, DEFAULT_BIN, extra, resolved, type Resolved } from './sshconfig.ts'
 
@@ -93,7 +93,7 @@ export async function info(alias: string): Promise<HostInfo> {
       `${alias}: ${timedOut ? 'no reply from hostd in 30 s' : (await Promise.race([new Response(p.stderr).text(), Bun.sleep(1000).then(() => '')])).trim() || 'no reply from hostd'}`,
     )
   const m = JSON.parse(out.split('\n')[0]!)
-  if (m.error) throw new Error(m.error.message)
+  if (m.error) throw rpcError(m.error)
   return m.result
 }
 

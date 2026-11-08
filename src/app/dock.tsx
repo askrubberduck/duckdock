@@ -5,7 +5,7 @@
 import { memo, type ReactNode, useEffect, useRef, useState } from 'react'
 
 import { SCRIPT_ROLE, scriptPhase, scriptState } from '../client/look.ts'
-import { ago, ANSI, fmtDuration, key, notify, setupText, tail, msg } from '../client/store.ts'
+import { ago, ANSI, fmtDuration, key, setupText, tail, msg, notifyError } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import type { createWsClient } from '../client/ws.ts'
 import { t } from '../i18n/index.ts'
@@ -38,7 +38,7 @@ export function useDock(client: WsClient, ws: DockWs | null, refresh: () => void
   const [terms, setTerms] = useState<DockTerm[]>([])
   const next = useRef(1)
   const show = (x: DockTab) => (setPrefs({ sideOpen: true, dockMin: false }), setTab(x))
-  const act = (p: Promise<unknown>) => p.then(refresh, (e) => notify(msg(e), 'error'))
+  const act = (p: Promise<unknown>) => p.then(refresh, (e) => notifyError(e))
   const mine = terms.filter((x) => ws && key(x.host, x.id) === key(ws.host, ws.id))
   return {
     tab: typeof tab === 'number' && !mine.some((x) => x.tid === tab) ? 'run' : tab, // another workspace's terminal

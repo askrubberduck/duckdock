@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 
 import { detailId, detailsOf, runningOf, strip, type RunLine } from '../client/running.ts'
-import { lastLines, notify, taskAge, msg } from '../client/store.ts'
+import { lastLines, taskAge, notifyError } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import type { Session, SessionEvent } from '../protocol.ts'
@@ -78,9 +78,7 @@ export function RunningStrip({
   }, [open, host, session.id, task?.id])
   if (!all.length && !open) return null
   const stop = (id: string) =>
-    client
-      .call(host, 'session.stopTask', { session: session.id, task: id })
-      .catch((e: Error) => notify(msg(e), 'error'))
+    client.call(host, 'session.stopTask', { session: session.id, task: id }).catch((e: Error) => notifyError(e))
   const pick = (x: RunLine) => (setSel(detailId(x)), setOpen(true))
   return (
     <span

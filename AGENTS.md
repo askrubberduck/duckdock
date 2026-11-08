@@ -58,6 +58,10 @@ Conductor-like TUI for running Claude Code / Codex sessions on own SSH hosts. Bu
 - A new MCP tool's input is a zod schema (its method's params or a pick of `trackerArgs`): it makes
   the tool's `inputSchema` (`z.toJSONSchema`) and parses its arguments. A field agents see needs a
   real zod type (`typed`, not `rule`), or it drops out of the JSON Schema.
+- Shared code branches on an error's `kind` (`isKind(e, 'busy')`), never on its text. A new branch
+  needs a kind in `ErrorKind` (`src/protocol.ts`): hostd throws a `HostError` with it, the wire
+  and every transport carry it, the mock throws it too. Only an external tool's text (git, gh,
+  ssh stderr) may still be matched.
 
 ## One owner per rule
 

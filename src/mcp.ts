@@ -15,6 +15,7 @@ import {
   MAX_ASKS,
   MAX_FACTORY_RESULT,
   MCP_READ_TOOLS,
+  rpcError,
   VERSION,
   type Peer,
   type Review,
@@ -330,7 +331,7 @@ function hostd(path: string) {
           }
           const p = pending.get(m?.id)
           pending.delete(m?.id)
-          if (m?.error) p?.rej(new Error(m.error.message))
+          if (m?.error) p?.rej(rpcError(m.error))
           else p?.res(m.result)
         }
       })

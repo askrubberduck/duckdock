@@ -1,7 +1,15 @@
 import { expect, jest, test } from 'bun:test'
 
 import { setLang } from '../i18n/index.ts'
-import type { AgentEvent, Project, Session, SessionEvent, SessionStatus, Workspace } from '../protocol.ts'
+import {
+  type AgentEvent,
+  HostError,
+  type Project,
+  type Session,
+  type SessionEvent,
+  type SessionStatus,
+  type Workspace,
+} from '../protocol.ts'
 import type { TicketList } from '../tickets.ts'
 import {
   ago,
@@ -16,6 +24,7 @@ import {
   connect,
   dismiss,
   notify,
+  notifyError,
   lastActive,
   ctxLevel,
   find,
@@ -453,11 +462,12 @@ test('notices: serve down is one standing notice, gone when it is back', async (
   online = false
   hosts()
   hosts()
-  notify('✕ serve is disconnected') // a call failing meanwhile
+  const down = new HostError('disconnected', 'serve is disconnected') // ws.ts offline()
+  notifyError(down) // a call failing meanwhile
   expect(state.notices.map(({ level, count }) => [level, count])).toEqual([['error', 2]])
   dismiss(state.notices[0]!.id) // dismissed by hand while still down: repeats coalesce as usual
-  notify('✕ serve is disconnected')
-  notify('✕ serve is disconnected')
+  notifyError(down)
+  notifyError(down)
   expect(state.notices.map(({ text, count }) => [text, count])).toEqual([['serve is disconnected', 2]])
   online = true
   hosts()
@@ -471,6 +481,8 @@ test('notices: serve down is one standing notice, gone when it is back', async (
   online = true
   hosts()
   expect(state.notices).toEqual([]) // the refusal goes on reconnect too
+  notifyError(new HostError('disconnected', 'box is disconnected')) // a host's, serve up: a toast of its own
+  expect(state.notices.map(({ text, offline }) => [text, offline])).toEqual([['box is disconnected', undefined]])
 })
 
 test("seen: selecting a chat does not mark it seen; see() does, and follows that chat's live replies", async () => {

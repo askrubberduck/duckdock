@@ -1927,7 +1927,30 @@ export interface Notifications {
 }
 
 export type RpcRequest = { id: number; method: string; params: unknown }
-export type RpcResponse = { id: number; result?: unknown; error?: { code: number; message: string } }
+export type RpcResponse = { id: number; result?: unknown; error?: { code: number; message: string; kind?: ErrorKind } }
+
+// What an error is, for code that acts on it; its message is for the human only. hostd throws a HostError, the wire
+// carries its kind (RpcResponse, serve's FromServe), each transport rejects with a HostError again.
+// busy: the workspace's tree is in use (a turn, task, shell or script); force goes ahead anyway.
+// dirty: workspace.switch found uncommitted changes; force checkpoints them.
+// bundle: workspace.import's bundle builds on commits the host lacks; a full export goes through.
+// diverged: workspace.import's branch has commits the moved one lacks; onDiverged decides.
+// unknown_method: hostd has no such method (an older build).
+// disconnected: the client's connection to the host is down (set by the transport); a call may have run or not.
+// refused: serve --remote does not allow it from a paired device.
+export type ErrorKind = 'busy' | 'dirty' | 'bundle' | 'diverged' | 'unknown_method' | 'disconnected' | 'refused'
+export class HostError extends Error {
+  kind: ErrorKind
+  constructor(kind: ErrorKind, message: string) {
+    super(message)
+    this.kind = kind
+  }
+}
+// By the field, not instanceof: a second bundle's HostError is still one.
+export const isKind = (e: unknown, kind: ErrorKind) => e instanceof Error && 'kind' in e && e.kind === kind
+// A JSON-RPC reply's error as each transport rejects with it.
+export const rpcError = (e: { message: string; kind?: ErrorKind }) =>
+  e.kind ? new HostError(e.kind, e.message) : new Error(e.message)
 
 // What adapters emit. hostd owns turn numbering, checkpoints and status, so an adapter only
 // reports that the agent finished its turn.

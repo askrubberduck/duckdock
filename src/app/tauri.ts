@@ -1,5 +1,5 @@
 // The desktop shell (Tauri); absent in a browser (dev), where its calls do nothing.
-import { notify, msg } from '../client/store.ts'
+import { notify, notifyError } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 
 const g = globalThis as {
@@ -27,5 +27,5 @@ export async function endpoint(): Promise<{ port: number; token: string }> {
 export const copy = (text: string) =>
   navigator.clipboard.writeText(text).then(
     () => void notify(/^[^\n]{1,80}$/.test(text) ? t('toast.copied', { text }) : t('chat.copied'), 'ok'),
-    (e) => void notify(msg(e), 'error'),
+    (e) => void notifyError(e),
   )

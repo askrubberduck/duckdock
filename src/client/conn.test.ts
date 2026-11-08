@@ -5,7 +5,7 @@ import { join } from 'node:path'
 
 import { fake } from '../adapters/fake.ts'
 import { startServer } from '../hostd/server.ts'
-import { VERSION } from '../protocol.ts'
+import { isKind, VERSION } from '../protocol.ts'
 import { stopHostd, testHome, until } from '../test-hostd.ts'
 import { connLimits, createClient as create, unplanned, verdict } from './conn.ts'
 
@@ -202,6 +202,37 @@ test("a factory call that changes a project's line comes back as a factory updat
     await c.call('local', 'factory.halt', { project: p.id, on: true })
     await until(() => got.some((u) => (u as { project: string }).project === p.id))
     expect(got).toContainEqual({ type: 'factory', host: 'local', project: p.id })
+  } finally {
+    await c.removeHost('local')
+  }
+})
+
+test("hostd's refusal reaches the caller with its kind (busy, unknown_method), the transport's own as disconnected", async () => {
+  process.env.DUCKDOCK_HOME = home
+  const c = createClient(['local'])
+  try {
+    const early = await c.call('local', 'workspace.list', {}).catch((e: unknown) => e)
+    expect([isKind(early, 'disconnected'), (early as Error).message]).toEqual([true, 'local is disconnected'])
+    await until(() => c.hosts()[0]!.connected)
+    mkdirSync(join(home, 'kinds'), { recursive: true })
+    const p = await c.call('local', 'project.add', { path: join(home, 'kinds') })
+    const w = await c.call('local', 'workspace.create', { project: p.id, mode: 'folder' })
+    const s = await c.call('local', 'session.create', {
+      workspace: w.id,
+      agent: 'claude',
+      permission: 'ask',
+      prompt: 'x',
+    })
+    await until(() => c.hosts()[0]!.sessions.find((x) => x.id === s.id)?.status === 'needs-approval')
+    const busy = await c.call('local', 'workspace.remove', { id: w.id }).catch((e: unknown) => e)
+    expect([isKind(busy, 'busy'), (busy as Error).message]).toEqual([
+      true,
+      'workspace busy: 1 chat(s) working; pass force to remove anyway',
+    ])
+    expect(isKind(new Error((busy as Error).message), 'busy')).toBe(false) // the text alone is not the kind
+    await c.call('local', 'workspace.remove', { id: w.id, force: true })
+    const none = await c.call('local', 'no.such' as never, {} as never).catch((e: unknown) => e)
+    expect([isKind(none, 'unknown_method'), isKind(none, 'busy')]).toEqual([true, false])
   } finally {
     await c.removeHost('local')
   }

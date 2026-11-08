@@ -9,7 +9,7 @@ import { addToHost, landing, type Group, type UserGroup, type Place } from '../.
 import { chatMark, key, notify, rows, select, wsLabel, removeProjectText } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import type { Project, PullRequest, Session, Workspace } from '../../protocol.ts'
+import { isKind, type Project, type PullRequest, type Session, type Workspace } from '../../protocol.ts'
 import { decomposeDraft, type Ticket } from '../../tickets-shared.ts'
 import type { Confirm } from '../changes.tsx'
 import type { ChatState } from '../hooks/use-chat.ts'
@@ -100,7 +100,7 @@ export function workspaceActs(deps: WorkspaceDeps) {
       })
     if ((await deps.call(h.name, 'workspace.status', { id: w.id })).dirty) return ask()
     // the tree changed since: hostd's refusal asks the same question
-    await go(false).catch((e: Error) => (e?.message?.startsWith('uncommitted changes') ? ask() : Promise.reject(e)))
+    await go(false).catch((e: Error) => (isKind(e, 'dirty') ? ask() : Promise.reject(e)))
   }
   async function createWs(host: string, p: Project, v: WsParams) {
     const w = await deps.call(host, 'workspace.create', { project: p.id, ...v })
@@ -128,7 +128,7 @@ export function workspaceActs(deps: WorkspaceDeps) {
     ask: Confirm = (text, label, act) => deps.setOverlay({ k: 'confirm', text, label, act }),
   ) =>
     go(false).catch((e: Error) => {
-      if (!/busy/.test(e?.message ?? '')) throw e
+      if (!isKind(e, 'busy')) throw e
       ask(text, label, () => go(true))
     })
   // At once, Undo in its toast restores it (the branch and chats are kept); a busy one still asks.

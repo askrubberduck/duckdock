@@ -23,6 +23,7 @@ import type {
   TrackerArgs,
   Workspace,
 } from '../protocol.ts'
+import { rpcError } from '../protocol.ts'
 import { more, ownHome, stopHostd, testHome, until } from '../test-hostd.ts'
 import type { Ticket, TicketComment, TicketView } from '../tickets.ts'
 import { openDb } from './db.ts'
@@ -79,7 +80,7 @@ export async function client(path: string) {
   // A closed connection fails what it still owes, as conn.ts does: under Bun 1.4.4 an expect().rejects on a call
   // that never settles keeps the whole test process alive, past its test's timeout (a hostd stopped by cleanup).
   let closed = false
-  const gone = { error: { message: 'hostd closed the connection' } }
+  const gone = { error: { message: 'hostd closed the connection', kind: 'disconnected' as const } }
   const flush = () => (out = out.subarray(Math.max(sock.write(out), 0)))
   const sock = await Bun.connect({
     unix: path,
@@ -107,12 +108,12 @@ export async function client(path: string) {
     events: (session: string) =>
       notes.filter((n) => n.method === 'event' && n.params.session === session).map((n) => n.params as SessionEvent),
     call<T = any>(method: string, params: unknown = {}): Promise<T> {
-      if (closed) return Promise.reject(new Error(gone.error.message))
+      if (closed) return Promise.reject(rpcError(gone.error))
       const n = ++id
       out = Buffer.concat([out, Buffer.from(JSON.stringify({ id: n, method, params }) + '\n')])
       flush()
-      return new Promise((res, rej) =>
-        pending.set(n, (m) => (m.error ? rej(new Error(m.error.message)) : res(m.result))),
+      return new Promise(
+        (res, rej) => pending.set(n, (m) => (m.error ? rej(rpcError(m.error)) : res(m.result))), // as conn.ts
       )
     },
     close: () => sock.end(),

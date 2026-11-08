@@ -4,7 +4,7 @@ import { join } from 'node:path'
 
 import { fakeSends } from '../adapters/fake.ts'
 import { type Call, moveLimits, moveWorkspace } from '../client/move.ts'
-import type { Project, Session, SessionEvent, Workspace } from '../protocol.ts'
+import { HostError, type Project, type Session, type SessionEvent, type Workspace } from '../protocol.ts'
 import { git } from './git.ts'
 import {
   cleanup,
@@ -73,7 +73,7 @@ test('move: a target dropped mid-upload leaves both sides as they were; a refuse
   const drop = caller(a, b, (host, method) => {
     if (host === 'b' && method === 'blob.write' && ++writes === 2) {
       b.close()
-      throw new Error('b is disconnected')
+      throw new HostError('disconnected', 'b is disconnected')
     }
   })
   await expect(moveWorkspace(drop, 'a', 'b', { workspace: w.id, project: pb.id })).rejects.toThrow(/disconnected/)
@@ -113,7 +113,7 @@ test('move: a lost import reply never archives the source; it says whether the t
     (async (host: string, method: string, params: unknown) => {
       if (host !== 'b' || method !== 'workspace.import') return (host === 'a' ? a : b).call(method, params)
       if (after) await b.call(method, params)
-      throw new Error('b is disconnected')
+      throw new HostError('disconnected', 'b is disconnected')
     }) as Call
   const archived = async (id: string) =>
     (await a.call<Workspace[]>('workspace.list')).find((w) => w.id === id)!.archivedAt
@@ -135,7 +135,8 @@ test('move: a lost import reply never archives the source; it says whether the t
     const after = (list: () => Promise<unknown>): Call => {
       let lost = false
       return (async (host: string, method: string, params: unknown) => {
-        if (host === 'b' && method === 'workspace.import') throw ((lost = true), new Error('b is disconnected'))
+        if (host === 'b' && method === 'workspace.import')
+          throw ((lost = true), new HostError('disconnected', 'b is disconnected'))
         if (host === 'b' && method === 'workspace.list' && lost) return list()
         return (host === 'a' ? a : b).call(method, params)
       }) as Call

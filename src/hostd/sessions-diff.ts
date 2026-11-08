@@ -1,7 +1,7 @@
 import { lstatSync, rmSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 
-import { type Params, type Result, type Workspace, type DiffAt } from '../protocol.ts'
+import { HostError, type Params, type Result, type Workspace, type DiffAt } from '../protocol.ts'
 import { mergedPr } from './gh.ts'
 import {
   checkBranch,
@@ -277,7 +277,7 @@ export function createDiff(cx: Deps, mods: () => Ctx) {
         const dir = mods().dirOf(w)
         mods().holdsHome(w)
         const why = mods().busyWhy(w.id)
-        if (why) throw new Error(why)
+        if (why) throw new HostError('busy', why)
         // Reads that don't depend on each other run together (each is a git spawn); their errors keep this order.
         const busy = mods().notBusy(dir, w.dir),
           baseP = diffBase(w, p.base)

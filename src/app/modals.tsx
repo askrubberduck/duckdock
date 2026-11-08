@@ -6,7 +6,7 @@ import { LABS } from '../client/labs.ts'
 import { prOf } from '../client/prs.ts'
 import { cloneDir } from '../client/sidebar.ts'
 import { aliasOf } from '../client/sshconfig.ts'
-import { key, loadPrs, loadTickets, notify, rows, shownDir, state, wsLabel, msg } from '../client/store.ts'
+import { key, loadPrs, loadTickets, notify, rows, shownDir, state, wsLabel, msg, notifyError } from '../client/store.ts'
 import type { createWsClient } from '../client/ws.ts'
 import { t } from '../i18n/index.ts'
 import {
@@ -63,7 +63,7 @@ export type Overlay =
 // Esc in a dialog the Work board opened itself (its confirm): that dialog's to close, not the board.
 export const boardDialogEsc = (ov: Overlay | null, t: Element) => ov?.k === 'work' && !!t.closest?.('.modal')
 
-export const run = (p: Promise<unknown>) => p.catch((e) => notify(msg(e), 'error'))
+export const run = (p: Promise<unknown>) => p.catch((e) => notifyError(e))
 // Home dir per host (from fs.list), to show paths as ~/…
 export const homes = new Map<string, string>()
 export const tilde = (host: string, p: string) => {
@@ -100,7 +100,7 @@ export function FormModal({
           const v = Object.fromEntries([...new FormData(e.currentTarget)].map(([k, x]) => [k, String(x).trim()]))
           submit(v).then(
             (next) => close(next ?? null),
-            (err) => (notify(msg(err), 'error'), setBusy(false)),
+            (err) => (notifyError(err), setBusy(false)),
           )
         }}
       >
@@ -399,7 +399,7 @@ export function AddProject({
   const go = (path: string) => {
     if (busy) return
     setBusy(true)
-    add(host, path).catch((e) => (notify(msg(e), 'error'), setBusy(false)))
+    add(host, path).catch((e) => (notifyError(e), setBusy(false)))
   }
   const keepFocus = (e: React.MouseEvent) => e.preventDefault() // chips leave the caret in the path input
   return (
@@ -513,7 +513,7 @@ export function NewWorkspace({
     setBusy(true)
     create({ mode, ...v }).then(
       (w) => (close(), x && filled(w, x, breakdown)),
-      (e) => (notify(msg(e), 'error'), setBusy(false)),
+      (e) => (notifyError(e), setBusy(false)),
     )
   }
   const wss =

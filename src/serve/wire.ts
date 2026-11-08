@@ -7,7 +7,7 @@ import type { Resolved } from '../client/sshconfig.ts'
 // `duckdock serve` WebSocket messages (JSON text frames), shared by serve and the web UI.
 // Requests with an id get exactly one {id, result} | {id, error}; pty.input/resize/close have no reply.
 import type { ClientUpdate, HostState } from '../client/types.ts'
-import type { SessionEvent } from '../protocol.ts'
+import { type ErrorKind, HostError, type SessionEvent } from '../protocol.ts'
 import type { TicketAct, Tracker, TrackersPatch } from '../tickets.ts'
 
 // ssh.aliases: duckdock's own blocks (own) and ~/.ssh/config's aliases, as `ssh -G` resolves them; added: a host already.
@@ -25,10 +25,22 @@ export const BUSY = { code: 4001, reason: 'another duckdock window is connected 
 // serve --remote's socket: the device token rides in Sec-WebSocket-Protocol ("duckdock, <token>": a browser can set no
 // header); a revoked device's socket is closed with REVOKED, and ws.ts stops there.
 export const PROTOCOL = 'duckdock'
-// serve --remote's refusal, as an error's text; the app shows it in its language (ws.ts refusedWhat).
+// serve --remote's refusal; the app shows it in its language, from what (ws.ts).
 export const refusal = (what: string) => `refused: ${what} is not allowed from a paired device`
-export const refusedWhat = (error: string) =>
-  /^refused: ([\s\S]*) is not allowed from a paired device$/.exec(error)?.[1]
+export class Refused extends HostError {
+  what: string
+  constructor(what: string) {
+    super('refused', refusal(what))
+    this.what = what
+  }
+}
+// A request's failure as sent: its kind kept, a refusal's what too.
+export const errorFrame = (id: number, e: unknown): Extract<FromServe, { id: number; error: string }> => ({
+  id,
+  error: String((e as Error)?.message ?? e),
+  ...(e instanceof HostError && { kind: e.kind }),
+  ...(e instanceof Refused && { what: e.what }),
+})
 export const REVOKED = { code: 4003, reason: 'this device was revoked' }
 // devices.pair's answer: the code (shown once), when it expires, and this node's tailnet origin and owner (devices.ts node).
 export type Issued = { code: string; expires: number; origin?: string; login?: string }
@@ -132,7 +144,7 @@ export type ToServe =
 
 export type FromServe =
   | { id: number; result: unknown }
-  | { id: number; error: string }
+  | { id: number; error: string; kind?: ErrorKind; what?: string }
   | { type: 'refused'; op: string; error: string } // serve --remote: a frame without an id (pty.input/resize/close)
   | { type: 'hosts'; hosts: HostState[] } // on connect and on every change
   | { type: 'event'; host: string; event: SessionEvent }

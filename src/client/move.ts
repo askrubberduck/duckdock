@@ -1,7 +1,15 @@
 // Moving a worktree workspace to another host: export on the source, the blobs relayed chunk by chunk through
 // this process, import on the target, then archive on the source (see workspace.export/import/archive in
 // protocol.ts). Runs where the client runs (serve, the TUI); bundle bytes never cross the browser websocket.
-import { type BlobInfo, MAX_MOVE_BYTES, type Method, type Params, type Result, type Workspace } from '../protocol.ts'
+import {
+  type BlobInfo,
+  isKind,
+  MAX_MOVE_BYTES,
+  type Method,
+  type Params,
+  type Result,
+  type Workspace,
+} from '../protocol.ts'
 
 export type Call = <M extends Method>(host: string, method: M, params: Params<M>) => Promise<Result<M>>
 export interface MoveOpts {
@@ -33,7 +41,7 @@ async function landed(call: Call, to: string, x: Result<'workspace.export'>, was
     const p = live(call, to)
     p.catch(() => {}) // outlived by the deadline
     const ws = await Promise.race([p, Bun.sleep(left()).then(() => [])]).catch((e) => {
-      if (/disconnected/.test(msg(e))) return []
+      if (isKind(e, 'disconnected')) return []
       throw e
     })
     if (
@@ -103,12 +111,12 @@ export async function moveWorkspace(
         ...(o.onDiverged && { onDiverged: o.onDiverged }),
       })
     } catch (e) {
-      if (msg(e).startsWith('bundle: ') && !full) {
+      if (isKind(e, 'bundle') && !full) {
         log(`${to} lacks commits the bundle builds on; sending the whole history`)
         continue
       }
-      if (msg(e).startsWith('diverged: ')) return { diverged: x.meta.branch }
-      if (!/disconnected/.test(msg(e))) throw e
+      if (isKind(e, 'diverged')) return { diverged: x.meta.branch }
+      if (!isKind(e, 'disconnected')) throw e
       // A lost reply may hide an import that happened, or is still running: the source stays, whatever to shows.
       const name = x.meta.label || x.meta.name
       if (await landed(call, to, x, was))
@@ -126,7 +134,7 @@ export async function moveWorkspace(
       })
     } catch (e) {
       // A lost reply may hide an archive that happened: keep both copies rather than guess.
-      if (/disconnected/.test(msg(e)))
+      if (isKind(e, 'disconnected'))
         throw new Error(`moved to ${to}, but ${from} did not confirm archiving the original (${msg(e)}); check both`)
       // Refused (edited meanwhile, a chat went on): the source stays as it is and the copy goes, its branch back where
       // it was; a revived one is archived again (its branch stays: its saved work builds on it).

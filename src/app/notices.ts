@@ -6,8 +6,6 @@ import { t } from '../i18n/index.ts'
 export type Logged = Notice & { gone?: boolean }
 const SHOWN = 3
 const KEEP = 50
-// serve going away: every call in flight fails and the store keeps a standing notice; the bar's banner says it once
-const quiet = (text: string) => text === t('bar.offline') || text === t('bar.disconnected')
 
 export function sync(list: Logged[], from: Notice[]): Logged[] {
   const live = new Map(from.map((x) => [x.id, x]))
@@ -15,7 +13,9 @@ export function sync(list: Logged[], from: Notice[]): Logged[] {
   const known = new Set(list.map((x) => x.id))
   return [...kept, ...from.filter((x) => !known.has(x.id))].slice(-KEEP)
 }
-export const shown = (list: Logged[]) => list.filter((x) => !x.gone && !quiet(x.text)).slice(-SHOWN)
+// serve going away (offline): every call in flight fails and the store keeps a standing notice; the bar's banner says
+// it once
+export const shown = (list: Logged[]) => list.filter((x) => !x.gone && !x.offline).slice(-SHOWN)
 
 // Synced on read, not on the store's (per-frame) notification: a render in between would read a stale log and the
 // version it saw would then skip the re-render, leaving a new toast unshown.

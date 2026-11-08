@@ -5,11 +5,13 @@ import { connectHostd } from '../hostd/bridge.ts'
 import { exitOf, runFile } from '../hostd/proc.ts'
 import { redact } from '../hostd/redact.ts'
 import {
+  HostError,
   type HostInfo,
   type Method,
   type Notifications,
   type Params,
   type Result,
+  rpcError,
   type RpcResponse,
   TRACKER_OPS,
   TRACKER_SECRETS,
@@ -152,7 +154,7 @@ export function createClient(
     // apply: run on the reply as it is read, in order with the notifications around it.
     const rpc = <M extends Method>(method: M, params: Params<M>, apply?: (r: Result<M>) => void) =>
       new Promise<Result<M>>((res, rej) => {
-        if (!t) return rej(new Error(`${name} is disconnected`))
+        if (!t) return rej(new HostError('disconnected', `${name} is disconnected`))
         const at = Date.now(),
           slow = log && setTimeout(() => log(`${name}: ${method} unanswered for 30 s`), 30_000)
         const done = () => {
@@ -193,7 +195,7 @@ export function createClient(
         if ('id' in m) {
           const p = pending.get(m.id)
           pending.delete(m.id)
-          if ('error' in m && m.error) p?.rej(new Error(m.error.message))
+          if ('error' in m && m.error) p?.rej(rpcError(m.error))
           else p?.res('result' in m ? m.result : undefined)
         } else if (m.method === 'event') emit({ type: 'event', host: name, event: m.params })
         else if (m.method === 'session') {
@@ -319,7 +321,7 @@ export function createClient(
       skip = false
       if (delay && upAt && Date.now() - upAt > 10_000) delay = connLimits.retryMs // 0: replace() wants it back at once
       upAt = 0
-      for (const p of pending.values()) p.rej(new Error(`${name} is disconnected`))
+      for (const p of pending.values()) p.rej(new HostError('disconnected', `${name} is disconnected`))
       pending.clear()
       if (state.connected) {
         state.connected = false
@@ -458,7 +460,7 @@ export function createClient(
     return {
       state,
       async call<M extends Method>(method: M, params: Params<M>): Promise<Result<M>> {
-        if (!state.connected) throw new Error(`${name} is disconnected`)
+        if (!state.connected) throw new HostError('disconnected', `${name} is disconnected`)
         // A remote gets this build first. Resolves once reconnected to the new hostd. Asked again meanwhile (a second
         // click during a slow upload): the same restart, not a second one.
         if (method === 'host.shutdown')

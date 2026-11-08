@@ -11,6 +11,7 @@ import type {
   SessionEvent,
   Workspace,
 } from '../../protocol.ts'
+import { HostError } from '../../protocol.ts'
 import type { Client, ClientUpdate, HostState } from '../types.ts'
 import { createFactory } from './factory.ts'
 import { createHosts } from './hosts.ts'
@@ -98,7 +99,7 @@ export function createMockClient(): Client {
     },
     async call(host, method, params) {
       await Bun.sleep(30)
-      if (!hosts.find((h) => h.name === host)?.connected) throw new Error(`${host} is disconnected`)
+      if (!hosts.find((h) => h.name === host)?.connected) throw new HostError('disconnected', `${host} is disconnected`)
       const r = (handlers[method] as (h: string, p: typeof params) => Result<typeof method>)(host, params)
       // As hostd: factory {project} once a factory.* call changed the line (a read changes nothing: no read loop).
       const project = (params as { project?: string }).project

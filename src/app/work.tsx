@@ -6,7 +6,7 @@
 import { useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
 
 import { groups, urgentChat, type Group } from '../client/sidebar.ts'
-import { key, loadPrs, loadTickets, marksOf, notify, state, waits, wsLabel, msg } from '../client/store.ts'
+import { key, loadPrs, loadTickets, marksOf, notify, state, waits, wsLabel, notifyError } from '../client/store.ts'
 import type { HostState } from '../client/types.ts'
 import { closed, COLUMNS, dropAct, matches, workCards, type Card, type Column, type WorkWs } from '../client/work.ts'
 import { t, tn } from '../i18n/index.ts'
@@ -88,7 +88,7 @@ export function Work({
       .then(reload)
       .then(
         () => g.on.forEach(({ p }) => p.origin && void loadTickets(client.tickets.list, p.origin)),
-        (e: Error) => notify(msg(e), 'error'),
+        (e: Error) => notifyError(e),
       )
 
   // Start work: the item's project when settled and on one connected host (that one item), else a menu's items: its

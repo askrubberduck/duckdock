@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { DUCKS } from '../../hostd/db.ts'
-import { cleanName, midTurn, originKey, otherAgent, secretNames } from '../../protocol.ts'
+import { cleanName, HostError, midTurn, originKey, otherAgent, secretNames } from '../../protocol.ts'
 import type { BlobInfo, MovedChat, PrCheck, Review, Session, Workspace } from '../../protocol.ts'
 import type { Ctx, Deps, Handlers, Seed } from './index.ts'
 import {
@@ -171,7 +171,8 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
     'workspace.remove': (host, p) => {
       const w = ws(host, p.id)
       const busy = H(host).sessions.filter((s) => s.workspace.id === w.id && midTurn(s.status)).length
-      if (busy && !p.force) throw new Error(`workspace busy: ${busy} chat(s) working; pass force to remove anyway`)
+      if (busy && !p.force)
+        throw new HostError('busy', `workspace busy: ${busy} chat(s) working; pass force to remove anyway`)
       dropWorkspace(host, p.id)
       emit({ type: 'hosts' })
       return {}
@@ -182,7 +183,8 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       if (w.archivedAt) throw new Error(`workspace ${w.name} is archived already`)
       const chats = H(host).sessions.filter((s) => s.workspace.id === w.id)
       const busy = chats.filter((s) => midTurn(s.status)).length
-      if (busy && !p.force) throw new Error(`workspace busy: ${busy} chat(s) working; pass force to archive anyway`)
+      if (busy && !p.force)
+        throw new HostError('busy', `workspace busy: ${busy} chat(s) working; pass force to archive anyway`)
       for (const s of chats) {
         mods().halt(s.id)
         if (midTurn(s.status)) {
@@ -213,7 +215,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       if (w.archivedAt) throw new Error(`workspace ${w.name} is archived; restore it first`)
       const chats = H(host).sessions.filter((s) => s.workspace.id === w.id)
       const busy = chats.filter((s) => midTurn(s.status)).length
-      if (busy) throw new Error(`workspace busy: ${busy} chat(s) working`)
+      if (busy) throw new HostError('busy', `workspace busy: ${busy} chat(s) working`)
       let to = p.branch
       if (p.pr !== undefined) {
         const x = (w.projectId === demo.id ? DEMO_PRS : []).find((x) => x.number === p.pr)
@@ -225,7 +227,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       if (to === w.branch) return w
       const other = H(host).workspaces.find((x) => x.projectId === w.projectId && x.branch === to && !x.archivedAt)
       if (other) return { ...other, existing: true as const }
-      if (!p.force) throw new Error('uncommitted changes; commit or archive first')
+      if (!p.force) throw new HostError('dirty', 'uncommitted changes; commit or archive first')
       const from = w.branch
       w.branch = to
       for (const s of chats) mods().push(host, s.id, { type: 'branch_switch', from, to })
@@ -504,7 +506,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       if (w.archivedAt) throw new Error(`workspace ${w.name} is archived; restore it first`)
       const chats = H(host).sessions.filter((s) => s.workspace.id === w.id)
       const busy = chats.filter((s) => midTurn(s.status)).length
-      if (busy) throw new Error(`workspace busy: ${busy} chat(s) working`)
+      if (busy) throw new HostError('busy', `workspace busy: ${busy} chat(s) working`)
       const made = (text: string): BlobInfo => {
         const token = rid()
         writeFileSync(blob(token), text)
@@ -555,7 +557,8 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       rmSync(blob(p.chats.token), { force: true })
       let branch = p.meta.branch
       const there = h.workspaces.find((w) => w.projectId === x.id && w.branch === branch)
-      if (there && !p.onDiverged) throw new Error(`diverged: branch ${branch} here has commits the moved one lacks`)
+      if (there && !p.onDiverged)
+        throw new HostError('diverged', `diverged: branch ${branch} here has commits the moved one lacks`)
       if (there && p.onDiverged === 'overwrite' && !there.archivedAt)
         throw new Error(`branch ${branch} is checked out in another worktree here`)
       if (there && p.onDiverged === 'rename') branch = `${branch}-moved-1`
