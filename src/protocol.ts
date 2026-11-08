@@ -994,6 +994,7 @@ export interface FactoryItem {
   inspector: string | null // its inspector chat
   verdict?: FactoryVerdict // this run's latest
   reason: string | null // why it is where it is: a limit, a defect, the PR's URL, the landed SHA
+  notReady?: true // a fact of its ticket failed, in any state: set from reason, "not ready: <fact>: <what to fix>"
   busy?: 'pr' // the user's To PR under way (push, gh pr create): its buttons are off till it lands or fails
   // [factory.merge], [factory.release] (DD-38), absent when unset: sha, the commit its merge is on (its HEAD); signed, the
   // one the human accepted (factory.accept on a pr item, a resolve to pr); mergeWait (a pr item's), releaseWait (a landed
@@ -1710,7 +1711,10 @@ export interface Methods {
   // project's mapped tracker, read as enqueue reads it, in proposed (source chat: the human's go or an auto rule), never
   // queued by this call. Refused for a key the line has had. A fact failed: proposed all the same, reason
   // "not ready: <fact>: <what to fix>" (its ticket's status comment too), checked again when the ticket changes.
-  'factory.submit': [ParamsOf['factory.submit'], { key: string; state: FactoryState; reason: string | null }]
+  'factory.submit': [
+    ParamsOf['factory.submit'],
+    { key: string; state: FactoryState; reason: string | null; notReady?: true }, // notReady: as FactoryItem's
+  ]
   // The MCP server's factory_result, token as tracker.call's: only the builder chat of a working item of a document
   // kind; text: markdown, 1 to MAX_FACTORY_RESULT characters, untrusted, stored redacted (as the chat's events). Each
   // replaces the stint's document: that one is judged, shown and, accepted, sent to the ticket.

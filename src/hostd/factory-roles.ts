@@ -13,8 +13,8 @@ import {
 } from '../protocol.ts'
 import { COMMENT_MAX } from './factory-gate.ts'
 import { costOf, criteriaOf, paid, tableOf } from './factory-line.ts'
-import { gist, overOf } from './factory-policy.ts'
-import { askingOf, droppedOf, isDoc, rolesIn, type Dispute, type ItemRow } from './factory-store.ts'
+import { gist, isDoc, overOf } from './factory-policy.ts'
+import { askingOf, droppedOf, rolesIn, type Dispute, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { runFile } from './proc.ts'
 

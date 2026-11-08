@@ -40,7 +40,17 @@ import {
   type TicketView,
 } from '../tickets.ts'
 import { titleOf } from './db.ts'
-import { autopassOf, classIn, descOf, gist, openBlockers, readOf, unready, unreadUntil } from './factory-policy.ts'
+import {
+  autopassOf,
+  classIn,
+  descOf,
+  gist,
+  notReady,
+  openBlockers,
+  readOf,
+  unready,
+  unreadUntil,
+} from './factory-policy.ts'
 import { keysOf, writesOf, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 
@@ -642,8 +652,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     const v = await ticketOf(r.project, r.key).catch(() => null),
       now = get(r.project, r.key)
     if (cx.down || !v || !now || now.run !== r.run || !unready(now) || v.ticket.updatedAt === now.seen_at) return
-    if (!now.reason!.startsWith('not ready: ') && descOf(v) === now.desc)
-      return void set(now, { seen_at: v.ticket.updatedAt })
+    if (!notReady(now) && descOf(v) === now.desc) return void set(now, { seen_at: v.ticket.updatedAt })
     if (regate(now, v)) return
     const human = store.humanGate(now)
     if (human?.verdict === 'go') return void toLine(now, 'ready: by the human') // the human's go, waiting for the ticket
@@ -715,7 +724,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     const kind = p.kind === undefined ? null : kindOf(r.project, p.kind)
     if (kind && (p.verdict === 'research' || p.verdict === 'kill'))
       throw new Error(`kind goes with go, clarify or defer, not ${p.verdict}`)
-    if (p.verdict === 'go' && !revising && r.reason?.startsWith('not ready: ')) {
+    if (p.verdict === 'go' && !revising && notReady(r)) {
       // a fact failed: the ticket read again first
       const v = await ticketOf(r.project, r.key)
       if (!v) throw new Error(`${r.key} is no ticket of this repo's mapped tracker here`)
@@ -1043,7 +1052,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
         const r = atGate(project, key, v, 1, 'chat', `chat ${s.title}`, `from chat ${s.title}`)
         if (!regate(r, v)) autopass(r)
         const now = must(project, key)
-        return { key, state: now.state, reason: now.reason ?? null }
+        return { key, state: now.state, reason: now.reason ?? null, ...(notReady(now) && { notReady: true as const }) }
       },
       // The human's class of an item not done yet.
       setClass(p: Params<'factory.class'>): FactoryItem {
