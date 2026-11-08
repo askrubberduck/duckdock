@@ -451,13 +451,6 @@ export function createFactory(
   const helpers: Omit<Ctx, keyof Deps> = { ...l, ...o, ...g, ...pd, ...rl, ...ls, ...m }
   const cx: Ctx = Object.assign(deps, helpers)
 
-  // Rows from before spent and held_until (spent never falls below cost_usd once kept). ponytail: runs on every start;
-  // drop once no host has such rows.
-  store.fixSpent()
-  for (const r of store.mergedUnheld())
-    store.setHeld(r.project, r.key, r.updated_at + heldDaysOf(r.project) * 86_400_000, heldDaysOf(r.project))
-  // Rows from before held_days: a merged one's from its window. ponytail: drop once no host has such rows.
-  store.fixHeldDays()
   const life = lifetime()
   life.every(limits.prPollMs, prPoll, { unref: true })
   life.after(0, prPoll) // a restart: no wait of a whole interval

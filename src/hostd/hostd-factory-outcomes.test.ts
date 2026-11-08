@@ -6,7 +6,7 @@ import { AGENT_METHODS, type FactoryItem, type FactoryMetrics, type Session } fr
 import { wilson } from '../stats.ts'
 import { openDb } from './db.ts'
 import { git } from './git.ts'
-import { agent, cleanup, client, fakeGh, line, start, until } from './hostd-harness.ts'
+import { cleanup, fakeGh, line, until } from './hostd-harness.ts'
 
 afterEach(cleanup)
 
@@ -135,26 +135,6 @@ test('factory.escape on a key enqueued again over its held run escapes that run;
     'ENG-1 is queued; only a merged run',
   )
 }, 30_000)
-
-test('rows from before the window and spend columns: a merged one gets its window from its update, its dollars count', async () => {
-  const one = await line('hang')
-  one.c.close()
-  await one.s.stop()
-  const t = Date.now() - DAY
-  openDb(one.home).raw.run(`ALTER TABLE factory_items DROP COLUMN held_until`)
-  openDb(one.home).raw.run(`ALTER TABLE factory_items DROP COLUMN spent`)
-  openDb(one.home)
-    .raw.query(
-      "INSERT INTO factory_items (project, key, state, prompt, cost_usd, reason, created_at, updated_at) VALUES (?, 'OLD-1', 'merged', 'x', 4, NULL, 0, ?)",
-    )
-    .run(one.p.id, t)
-  const c = await client((await start(one.home, agent('hang').factory)).path)
-  await Bun.sleep(600) // polls past it
-  const it = (await c.call<{ items: FactoryItem[] }>('factory.list', {})).items[0]!
-  expect([it.state, it.heldUntil]).toEqual(['merged', t + 7 * DAY])
-  expect(openDb(one.home).raw.query('SELECT spent FROM factory_items').get()).toEqual({ spent: 4 })
-}, 30_000)
-
 test("factory.escape: the user's, merged to escaped with a reason; refused otherwise", async () => {
   expect(AGENT_METHODS).not.toContain('factory.escape')
   const { c, p, end, reach } = await merged({}, '')

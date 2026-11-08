@@ -746,20 +746,6 @@ export function createFactoryStore(raw: Database) {
         }
       }
     },
-    // Rows from before spent, held_until and held_days (factory.ts's start).
-    fixSpent: () => raw.run('UPDATE factory_items SET spent = cost_usd WHERE spent < cost_usd'),
-    mergedUnheld: () =>
-      raw.query<ItemRow, Bind>("SELECT * FROM factory_items WHERE state = 'merged' AND held_until IS NULL").all(),
-    setHeld: (project: string, key: string, until: number, days: number) =>
-      raw
-        .query('UPDATE factory_items SET held_until = ?, held_days = ? WHERE project = ? AND key = ?')
-        .run(until, days, project, key),
-    fixHeldDays: () => {
-      for (const t of ['factory_items', 'factory_runs'])
-        raw.run(
-          `UPDATE ${t} SET held_days = ROUND((held_until - merged_at) / 86400000.0) WHERE held_days IS NULL AND held_until IS NOT NULL AND merged_at IS NOT NULL`,
-        )
-    },
     // A new item at the gate (a ticket's, its draft; f: more columns), replacing its key's row.
     putGate: (
       project: string,
