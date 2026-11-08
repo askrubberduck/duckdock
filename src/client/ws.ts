@@ -2,7 +2,7 @@ import { t } from '../i18n/index.ts'
 // Client over `duckdock serve` (wire.ts), for the web UI and tests. Browser-safe: global WebSocket only.
 // A dropped socket rejects pending calls (never retried) and reconnects with backoff; what a chat missed
 // meanwhile its store reads again (store.ts).
-import type { Method, Params, Result } from '../protocol.ts'
+import { HostError, type Method, type Params, type Result } from '../protocol.ts'
 import type { Device } from '../serve/devices.ts'
 import type { Moved } from '../serve/panel.ts'
 import type { RemoteStatus } from '../serve/remote-cli.ts'
@@ -11,7 +11,6 @@ import {
   type FromServe,
   type Issued,
   PROTOCOL,
-  refusedWhat,
   REVOKED,
   type SshAlias,
   type SshHost,
@@ -43,8 +42,8 @@ const fromBase64 = (s: string): Uint8Array => {
   return out
 }
 
-// offline: diff.tsx skips these quietly; the store folds the notices callers make of them into its standing one.
-export const offline = () => Object.assign(new Error(t('bar.offline')), { offline: true })
+// serve is down (disconnected): changes.tsx skips these quietly; the store folds their notices into its standing one.
+export const offline = () => new HostError('disconnected', t('bar.offline'))
 
 export const wsLimits = { retryMs: 250 } // the reconnect backoff's start
 
@@ -88,7 +87,9 @@ export function createWsClient(
       pending.delete(m.id)
       if ('error' in m)
         p?.rej(
-          new Error(((w) => (w === undefined ? m.error : t('devices.refused', { what: w })))(refusedWhat(m.error))),
+          m.kind
+            ? new HostError(m.kind, m.kind === 'refused' ? t('devices.refused', { what: m.what ?? '' }) : m.error)
+            : new Error(m.error),
         )
       else p?.res(m.result)
     } else if (m.type === 'hosts') {

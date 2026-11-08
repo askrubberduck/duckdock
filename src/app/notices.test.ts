@@ -29,8 +29,10 @@ test("the newest three of the store's notices are shown; one the store dropped s
 
 test("serve going away is the banner's, not a toast", () => {
   expect(
-    shown(sync([], [n(1, 'serve is disconnected', 'error'), n(2, 'serve disconnected — reconnecting…', 'error')])),
-  ).toEqual([])
+    shown(sync([], [{ ...n(1, 'serve is disconnected', 'error'), offline: true }, n(2, 'boom', 'error')])).map(
+      (x) => x.id,
+    ),
+  ).toEqual([2])
 })
 
 test("a notice is in the log at once, not only after the store's next frame (a render in between showed no toast)", async () => {

@@ -7,7 +7,7 @@ import { type ReactNode, useState } from 'react'
 
 import { classTip, type Pip, reviewLine, STAGES, toPrOk } from '../client/lane.ts'
 import { CRITERION_LOOK, fmtTime, fullTime } from '../client/look.ts'
-import { notify, msg } from '../client/store.ts'
+import { notifyError } from '../client/store.ts'
 import {
   briefOf,
   type Card,
@@ -69,7 +69,7 @@ export function useLane(
   // the call itself, re-read after it; refused, said and thrown on (the question's card keeps its text)
   const act: Act = (method, p) =>
     client.call(host, method, { project: d.item!.project, key: d.item!.key, ...p } as never).then(bump, (e: Error) => {
-      notify(msg(e), 'error')
+      notifyError(e)
       throw e
     })
   return { ...d, act, subtasks: view?.children ?? [] }

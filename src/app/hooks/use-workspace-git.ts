@@ -55,7 +55,7 @@ export function useWorkspaceGit({
   // Workspace.branch; one diff for the panel's list and the main view (changes.tsx).
   const shownWs = !!wsRow && (rightOpen || view === 'changes')
   // Kept on screen while a refresh is asked (reset only by another workspace): a null between would blink the panel.
-  const [wst, wstErr] = useLoad<WorkspaceStatus | null>(
+  const [wst, , , wstErr] = useLoad<WorkspaceStatus | null>(
     () => (wsRow && shownWs ? call(wsRow.host.name, 'workspace.status', { id: wsRow.ws.id }) : Promise.resolve(null)),
     [wsRow?.host.name, wsRow?.ws.id, wsRow?.ws.branch, tick, seen, shownWs],
     [wsRow?.host.name, wsRow?.ws.id],

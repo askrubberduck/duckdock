@@ -40,29 +40,30 @@ export const empty = (p: unknown) => JSON.stringify(p) === '{}'
 
 // Fetches on deps change; reload fetches again and resolves once the new value is in. The value is
 // null until it lands only when `reset` changes; otherwise the old value (and any form built on it)
-// stays meanwhile. err: the failure's message; the value is null then.
+// stays meanwhile. err: the failure's message; the value is null then. failed: the failure itself (its kind, for
+// notifyError), kept while its message is the same.
 export function useLoad<T>(
   fn: () => Promise<T>,
   deps: unknown[],
   reset = deps,
-): [T | null, string, () => Promise<void>] {
+): [T | null, string, () => Promise<void>, unknown] {
   // The value with the reset it was loaded under: another reset's is never shown, not even for the frame before an
   // effect could clear it.
   const [got, setGot] = useState<{ r: unknown[]; v: T | null }>({ r: reset, v: null })
   const v = got.r.length === reset.length && got.r.every((x, i) => Object.is(x, reset[i])) ? got.v : null
   const setV = (x: T | null) => setGot({ r: reset, v: x })
-  const [err, setErr] = useState('')
+  const [err, setErr] = useState<{ text: string; e?: unknown }>({ text: '' })
   const get = (live = () => true) =>
     fn().then(
-      (r) => live() && (setErr(''), setV(r)),
-      (e) => live() && (setV(null), setErr(msg(e))),
+      (r) => live() && (setErr((was) => (was.text ? { text: '' } : was)), setV(r)),
+      (e) => live() && (setV(null), setErr((was) => (was.text === msg(e) ? was : { text: msg(e), e }))),
     )
   useEffect(() => {
     let live = true
     void get(() => live)
     return () => void (live = false)
   }, deps)
-  return [v, err, () => get().then(() => {})]
+  return [v, err.text, () => get().then(() => {}), err.e]
 }
 
 // host.status for a settings page: gh's cached answer when it opens, a fresh one when the user presses Refresh.

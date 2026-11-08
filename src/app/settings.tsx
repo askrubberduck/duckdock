@@ -11,7 +11,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { Installable } from '../client/install.ts'
 import { fmtTime } from '../client/look.ts'
 import type { LoginKind } from '../client/native.ts'
-import { getVersion, notify, state, subscribe, msg } from '../client/store.ts'
+import { getVersion, notify, state, subscribe, notifyError } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { AGENTS, type AgentKind, type ToolStatus } from '../protocol.ts'
 import { AgentsPage } from './agents.tsx'
@@ -516,7 +516,7 @@ export function Settings({
                       remove={() =>
                         client.removeHost(host).then(
                           () => (setHost(state.hosts[0]?.name ?? 'local'), setPage({ k: 'general' })),
-                          (e) => notify(msg(e), 'error'),
+                          (e) => notifyError(e),
                         )
                       }
                     />

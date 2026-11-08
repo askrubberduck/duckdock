@@ -43,7 +43,7 @@ import { parse, tracker } from '../settings-schema.ts'
 import { patchTrackers, trackersView } from '../tickets.ts'
 import { applyState, backend, checkLinks, known, loadoutMsg, saveTrackers, ticketOp } from './handlers.ts'
 import { panel } from './panel.ts'
-import { BUSY, type FromServe, type ToServe } from './wire.ts'
+import { BUSY, errorFrame, type FromServe, type ToServe } from './wire.ts'
 
 // Editor command template -> argv: whitespace-split words, placeholders replaced inside each word, so a
 // path with spaces stays one argument and nothing is ever parsed by a shell.
@@ -479,7 +479,7 @@ export async function main() {
         }
         const r: FromServe = await handle(m, ws).then(
           (result) => ({ id: m.id, result }),
-          (e) => ({ id: m.id, error: String(e?.message ?? e) }),
+          (e) => errorFrame(m.id, e),
         )
         ws.send(JSON.stringify(r))
       },

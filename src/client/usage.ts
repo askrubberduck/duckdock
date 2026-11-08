@@ -1,4 +1,4 @@
-import type { Account, Params, TokenCounts, UsageAgent, UsageRow } from '../protocol.ts'
+import { type Account, isKind, type Params, type TokenCounts, type UsageAgent, type UsageRow } from '../protocol.ts'
 import type { Client } from './types.ts'
 
 export type HostRow = UsageRow & { host: string }
@@ -32,7 +32,7 @@ export async function fetchReport(c: Pick<Client, 'call' | 'hosts'>, q: Params<'
           r: await Promise.race([c.call(h.name, 'usage.report', q), stall]).finally(() => clearTimeout(timer)),
         }
       } catch (e) {
-        ;(/unknown method/.test(String((e as Error)?.message ?? e)) ? m.outdated : m.offline).push(h.name)
+        ;(isKind(e, 'unknown_method') ? m.outdated : m.offline).push(h.name)
         return null
       }
     }),

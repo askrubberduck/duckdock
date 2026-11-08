@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import type { Installable } from '../client/install.ts'
 import { restartText } from '../client/look.ts'
-import { loadUpdates, notify, msg } from '../client/store.ts'
+import { loadUpdates, notify, msg, notifyError } from '../client/store.ts'
 import { systemRows } from '../client/system.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { locale, t } from '../i18n/index.ts'
@@ -465,7 +465,7 @@ export function ConnectionPage({ client, host }: { client: WsClient; host: strin
   const runCheck = () => {
     startCheck(
       (step, signal) => client.checkSsh(dirty ? { raw } : { alias: host }, step, signal),
-      (e) => notify(msg(e), 'error'),
+      (e) => notifyError(e),
     )
   }
   return (

@@ -15,6 +15,7 @@ import { basename, isAbsolute, join, resolve } from 'node:path'
 
 import {
   cleanName,
+  HostError,
   midTurn,
   type Params,
   type PullRequest,
@@ -572,7 +573,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
       if (branch !== undefined && (await checkedOut(w.dir)) !== branch)
         throw new Error(`${branch} is no longer checked out`)
       const why = busyWhy(w.id)
-      if (why && !p.force) throw new Error(`${why}; pass force to archive anyway`)
+      if (why && !p.force) throw new HostError('busy', `${why}; pass force to archive anyway`)
       const there = existsSync(w.dir)
       if (there) await notBusy(w.dir, w.dir)
       if (p.expectTree !== undefined || p.expectHead !== undefined) {
@@ -682,7 +683,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
       const w = opWs(p.id)
       if (w.archivedAt) throw new Error(`workspace ${w.name} is archived; restore it first`)
       const why = busyWhy(w.id)
-      if (why) throw new Error(why)
+      if (why) throw new HostError('busy', why)
       await notBusy(dirOf(w), w.dir)
       const t = await target(w.repoPath, p.pr !== undefined ? { pr: p.pr } : { branch: p.branch })
       if (t.occupied) {
@@ -693,7 +694,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
       }
       const from = await checkedOut(w.dir)
       const force = await dirty(w.dir)
-      if (force && !p.force) throw new Error('uncommitted changes; commit or archive first')
+      if (force && !p.force) throw new HostError('dirty', 'uncommitted changes; commit or archive first')
       if (force) await checkpoint(w.dir, `switch-${w.id}-${Date.now()}`, join(home, 'tmp'))
       await git(w.dir, [
         'checkout',
@@ -719,7 +720,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
         const w = mustWs(id)
         const there = w.mode === 'worktree' && !w.archivedAt && existsSync(w.dir)
         const why = !w.archivedAt && busyWhy(w.id)
-        if (why && !force) throw new Error(`${why}; pass force to remove anyway`)
+        if (why && !force) throw new HostError('busy', `${why}; pass force to remove anyway`)
         // liveWs refuses new chats from here on; the second pass is a safety net before the row goes.
         const dropChats = async () => {
           for (let s; (s = db.list().find((x) => x.workspace.id === id));) await mods().api.remove({ session: s.id })
@@ -977,7 +978,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
           const dir = dirOf(w)
           if (changes) {
             const why = busyWhy(w.id)
-            if (why) throw new Error(why)
+            if (why) throw new HostError('busy', why)
           }
           const op = await gitOp(dir)
           if (p.op === 'abort') {

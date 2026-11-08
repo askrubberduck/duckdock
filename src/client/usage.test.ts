@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import type { Account, UsageReport, UsageRow } from '../protocol.ts'
+import { type Account, HostError, type UsageReport, type UsageRow } from '../protocol.ts'
 import type { Client } from './types.ts'
 import { fetchReport, table, totals } from './usage.ts'
 
@@ -38,7 +38,7 @@ test('two hosts merge; a shared account is one; an offline host is named, the re
         missing: 0,
         scanning: true,
       },
-      old: new Error('unknown method usage.report'),
+      old: new HostError('unknown_method', 'unknown method usage.report'),
     }),
     { from: 0, to: 1, by: 'week', tz: 'UTC' },
   )

@@ -37,6 +37,7 @@ import {
   type ToolStatus,
   type UsageWindow,
   AGENT_METHODS,
+  HostError,
   VERSION,
   type Workspace,
 } from '../protocol.ts'
@@ -1061,11 +1062,22 @@ export async function startServer(
     }
     // Every stored secret redacted: a message may quote the caller's params or a tool's output.
     const fail = (e: unknown) =>
-      send(s, { id: req.id, error: { code: -32000, message: redact((e as Error)?.message ?? String(e)).trim() } })
+      send(s, {
+        id: req.id,
+        error: {
+          code: -32000,
+          message: redact((e as Error)?.message ?? String(e)).trim(),
+          ...(e instanceof HostError && { kind: e.kind }),
+        },
+      })
     const h = (
       typeof req.method === 'string' && Object.hasOwn(handlers, req.method) ? handlers[req.method as Method] : undefined
     ) as ((p: unknown, s: Sock) => unknown) | undefined
-    if (!h) return send(s, { id: req.id, error: { code: -32601, message: redact(`unknown method ${req.method}`) } })
+    if (!h)
+      return send(s, {
+        id: req.id,
+        error: { code: -32601, message: redact(`unknown method ${req.method}`), kind: 'unknown_method' },
+      })
     if (!AGENT_METHODS.includes(req.method as Method) && (s.data.ours ??= ours((s as unknown as { fd: number }).fd))) {
       return send(s, {
         id: req.id,

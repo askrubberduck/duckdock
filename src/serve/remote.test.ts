@@ -12,7 +12,7 @@ import { createWsClient } from '../client/ws.ts'
 import { setLang, t } from '../i18n/index.ts'
 import { more, until } from '../test-hostd.ts'
 import { CODE_MS, openDevices, whyNotServed } from './devices.ts'
-import { refusal, REVOKED } from './wire.ts'
+import { errorFrame, Refused, REVOKED } from './wire.ts'
 
 const MAIN = join(import.meta.dir, '../main.ts')
 const home = await mkdtemp(join(tmpdir(), 'dd-remote-'))
@@ -574,7 +574,9 @@ test('a refusal reaches the app in its language (ws.ts), any other error as sent
     websocket: {
       message: (ws, raw) => {
         const m = JSON.parse(String(raw))
-        ws.send(JSON.stringify({ id: m.id, error: m.method === 'x' ? 'boom' : refusal(m.method) }))
+        ws.send(
+          JSON.stringify(m.method === 'x' ? { id: m.id, error: 'boom' } : errorFrame(m.id, new Refused(m.method))),
+        )
       },
     },
   })
@@ -582,9 +584,10 @@ test('a refusal reaches the app in its language (ws.ts), any other error as sent
   await app.ready
   try {
     setLang('ru')
-    await expect(app.call('local', 'host.shutdown', {})).rejects.toThrow(
-      t('devices.refused', { what: 'host.shutdown' }),
-    )
+    await expect(app.call('local', 'host.shutdown', {})).rejects.toMatchObject({
+      kind: 'refused',
+      message: t('devices.refused', { what: 'host.shutdown' }),
+    })
     expect(t('devices.refused', { what: 'y' })).not.toContain('not allowed')
     await expect(app.call('local', 'x' as never, {} as never)).rejects.toThrow('boom')
   } finally {

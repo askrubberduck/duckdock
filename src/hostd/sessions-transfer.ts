@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import {
   AGENTS,
   type AgentKind,
+  HostError,
   type Params,
   type Result,
   type Session,
@@ -29,7 +30,7 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
       const w = mods().opWs(p.id)
       if (w.archivedAt) throw new Error(`workspace ${w.name} is archived; restore it first`)
       const why = mods().busyWhy(w.id)
-      if (why) throw new Error(why)
+      if (why) throw new HostError('busy', why)
       await mods().notBusy(mods().dirOf(w), w.dir)
       const branch = await mods().checkedOut(w.dir)
       if (!branch) throw new Error(`workspace ${w.name} has a detached HEAD; check out a branch first`)
@@ -173,7 +174,7 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
           })
           bad = await verify()
         }
-        if (bad) throw new Error(`bundle: ${bad}`)
+        if (bad) throw new HostError('bundle', `bundle: ${bad}`)
         await git(repo, ['fetch', '-q', file, `+refs/duckdock-checkpoints/move-${m.workspace}:${tmpRef}`])
         if (
           (await tryGit(repo, ['rev-parse', tmpRef])) !== m.checkpoint
@@ -196,7 +197,7 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
         const diverged =
           !!tip && tip !== m.headSha && (await tryGit(repo, ['merge-base', '--is-ancestor', tip, m.headSha])) === null
         if (diverged && !p.onDiverged)
-          throw new Error(`diverged: branch ${branch} here has commits the moved one lacks`)
+          throw new HostError('diverged', `diverged: branch ${branch} here has commits the moved one lacks`)
         let undo = async () => {}
         if (diverged && p.onDiverged === 'rename') {
           let n = 1

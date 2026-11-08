@@ -37,7 +37,7 @@ export type SidePaneModel = {
   curTicket: string | undefined
   lane: Lane | null
   wst: WorkspaceStatus | null
-  wstErr: string
+  wstErr: unknown
   liveBranch: string | null
   prList: { prs: PullRequest[]; error?: string; fetchedAt: number } | undefined
   thePr: PullRequest | undefined

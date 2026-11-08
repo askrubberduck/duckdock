@@ -10,7 +10,7 @@ import { fake } from '../adapters/fake.ts'
 import { journal, MAX_TEXT, type Batch, type Op } from '../client/journal.ts'
 import { openState } from '../client/state.ts'
 import { dismiss, state } from '../client/store.ts'
-import { createWsClient } from '../client/ws.ts'
+import { createWsClient, offline } from '../client/ws.ts'
 import { startServer } from '../hostd/server.ts'
 import { t } from '../i18n/index.ts'
 import { more, stopHostd, testHome } from '../test-hostd.ts'
@@ -106,7 +106,6 @@ function tui(...ops: Op[]) {
   j.ack(s.apply(j.take()!))
   s.close()
 }
-const offline = () => Object.assign(new Error('offline'), { offline: true })
 const drafts = (sent: Op[][]) => sent.flat().flatMap((o) => (o.t === 'draft' ? [[o.text, o.base]] : []))
 
 const real = await serve(REAL)

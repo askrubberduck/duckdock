@@ -6,7 +6,7 @@ import { prOf } from '../../client/prs.ts'
 import { removeProjectText, removeWsText, msg, wsLabel, notify, state, key } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import { type Result } from '../../protocol.ts'
+import { isKind, type Result } from '../../protocol.ts'
 import { SLASH } from '../keys.ts'
 import { run, wsId } from '../nav.ts'
 import { wsStack } from '../panel.tsx'
@@ -74,10 +74,10 @@ export function useWsOps(m: WsOpsModel) {
     const text = removeWsText(w, n)
     const host = at.h.name
     // A busy workspace (an agent mid-turn, a task or shell) is refused without force: a second confirm says what
-    // force does, then retries with it. ponytail: matches the refusal by "busy" in its message; a code if hostd grows one.
+    // force does, then retries with it.
     const orForce = (go: (force: boolean) => Promise<unknown>, ask: string) =>
       go(false).catch((e) => {
-        if (!/busy/i.test(msg(e))) throw e
+        if (!isKind(e, 'busy')) throw e
         setPop({ k: 'choose', text: ask, opts: { y: () => go(true) }, at: Date.now() })
       })
     const remove = () =>

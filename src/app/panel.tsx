@@ -7,7 +7,7 @@ import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import type { ChangedFile } from '../client/changes.ts'
 import { CHECK_ROLE, prRole, prState, REVIEW_ROLE, syncState } from '../client/look.ts'
 import { canSquash, duration, prOf } from '../client/prs.ts'
-import { ago, notify, state, wsLabel, msg } from '../client/store.ts'
+import { ago, notify, state, wsLabel, msg, notifyError } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { locale, t, usd } from '../i18n/index.ts'
 import type { FileContent, PrCheck, PullRequest, Result, Workspace, WorkspaceStatus } from '../protocol.ts'
@@ -140,8 +140,8 @@ function Files({
   editor: (file?: string) => void
   menu: RowMenu
 }) {
-  const [list, err] = useLoad(() => client.call(host, 'workspace.files', { id: ws.id }), [host, ws.id, tick])
-  useEffect(() => void (err && notify(err, 'error')), [err])
+  const [list, , , failed] = useLoad(() => client.call(host, 'workspace.files', { id: ws.id }), [host, ws.id, tick])
+  useEffect(() => void (failed && notifyError(failed)), [failed])
   const [path, setPath] = useState<string | null>(null)
   const [file, setFile] = useState<FileContent | null>(null)
   const [source, setSource] = useState<'preview' | 'source'>('preview')
@@ -152,7 +152,7 @@ function Files({
     setFile(null)
     client.call(host, 'workspace.read', { id: ws.id, path }).then(
       (r) => live && setFile(r),
-      (e) => live && (setPath(null), notify(msg(e), 'error')),
+      (e) => live && (setPath(null), notifyError(e)),
     )
     return () => void (live = false)
   }, [host, ws.id, path, tick])
@@ -258,7 +258,7 @@ function Sync({
     setBusy(op)
     return client
       .call(host, 'workspace.git', { id: ws.id, op })
-      .then(done, (e) => void notify(msg(e), 'error'))
+      .then(done, (e) => void notifyError(e))
       .finally(() => setBusy(null))
   }
   const s = st.sync,
@@ -380,11 +380,11 @@ function Status({
   host: string
   ws: Workspace
   st: WorkspaceStatus | null
-  err: string
+  err: unknown
   done: () => void
   confirm: Confirm
 }) {
-  useEffect(() => void (err && notify(err, 'error')), [err])
+  useEffect(() => void (err && notifyError(err)), [err])
   if (!st) return <Empty>{t('common.loading')}</Empty>
   const n = (x: number | null) => (x === null ? '—' : String(x))
   // The chats as they are now (the host's live rows, as the sidebar's); st only for their cost.
@@ -670,7 +670,7 @@ function PrView({
           notify(tail ? t('pr.fixSent') : t('pr.fixSentNoLog', { why }), 'ok'),
         ),
       )
-      .catch((e) => notify(msg(e), 'error'))
+      .catch((e) => notifyError(e))
       .finally(() => setSending(null))
   }
   const [v, err] = useLoad<Result<'pr.view'>>(
@@ -997,7 +997,7 @@ export function Panel({
   lane?: ReactNode // the chat's ticket lane (lane.tsx LaneSide), atop the Ticket tab
   confirm: Confirm
   st: WorkspaceStatus | null
-  stErr: string
+  stErr: unknown // the failure itself, for notifyError
   branch: string | null | undefined
   thePr?: PullRequest
   stack: PullRequest[] | null

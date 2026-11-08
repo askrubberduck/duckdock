@@ -3,7 +3,7 @@
 import { useState, type KeyboardEvent } from 'react'
 
 import { factMark, factText } from '../client/ready.ts'
-import { notify, msg } from '../client/store.ts'
+import { notify, notifyError } from '../client/store.ts'
 import { bodyOf, linksOfView, saveTicket, splitBody, type Changed, type Rel } from '../client/ticket-edit.ts'
 import { kindName, t } from '../i18n/index.ts'
 import { readyRowOf, type Ticket, type TicketView } from '../tickets-shared.ts'
@@ -34,7 +34,7 @@ export function TicketActs({
   const [busy, setBusy] = useState(false)
   const go = <T,>(p: Promise<T>, ok: (r: T) => void) => (
     setBusy(true),
-    void p.then(ok, (e) => notify(msg(e), 'error')).finally(() => setBusy(false))
+    void p.then(ok, (e) => notifyError(e)).finally(() => setBusy(false))
   )
   const set = (f: 'title' | 'body' | 'parent') => (e: { target: { value: string } }) =>
     setDraft((d) => d && { ...d, [f]: e.target.value })
@@ -226,7 +226,7 @@ export function TicketEdit({
           if (r.wrote.length) notify(t('ticket.saved', { key: v.ticket.key }), 'ok')
           done()
         },
-        (x) => notify(msg(x), 'error'),
+        (x) => notifyError(x),
       )
       .finally(() => setBusy(false))
   }

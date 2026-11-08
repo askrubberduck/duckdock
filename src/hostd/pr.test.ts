@@ -499,9 +499,10 @@ test("workspace.switch: checks out a PR's head in place; chats are told; refusal
     existing: true,
   })
   writeFileSync(join(other.dir, 'README.md'), 'changed\n')
-  await expect(call('workspace.switch', { id: other.id, branch: 'feat-r' })).rejects.toThrow(
-    'uncommitted changes; commit or archive first',
-  )
+  await expect(call('workspace.switch', { id: other.id, branch: 'feat-r' })).rejects.toMatchObject({
+    kind: 'dirty',
+    message: 'uncommitted changes; commit or archive first',
+  })
   expect((await git(other.dir, ['symbolic-ref', '--short', 'HEAD'])).trim()).toBe('dd-c')
   expect(readFileSync(join(other.dir, 'README.md'), 'utf8')).toBe('changed\n')
   await call('workspace.switch', { id: other.id, branch: 'feat-r', force: true })

@@ -6,9 +6,10 @@
 import { applyDelta, applyShelf, journal, MAX_TEXT, validOp, type Batch, type Op } from '../client/journal.ts'
 import type { Shelf } from '../client/sidebar.ts'
 import type { Snapshot } from '../client/state.ts'
-import { changed, notify, state, type SeenStore, msg } from '../client/store.ts'
+import { changed, notify, state, type SeenStore, notifyError } from '../client/store.ts'
 import type { ClientUpdate } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
+import { isKind } from '../protocol.ts'
 
 export interface Serve {
   on(fn: (u: ClientUpdate) => void): unknown
@@ -76,8 +77,8 @@ async function flush() {
     r = await client.stateApply(b)
   } catch (e) {
     jr.fail()
-    if ((e as { offline?: boolean })?.offline) return void flush() // its snapshot found this batch in flight: sent again, same seqs
-    return void notify(msg(e), 'error') // kept, shown; sent again on the next connection
+    if (isKind(e, 'disconnected')) return void flush() // its snapshot found this batch in flight: sent again, same seqs
+    return void notifyError(e) // kept, shown; sent again on the next connection
   }
   if ('busy' in r) return void (jr.fail(), setTimeout(flush, 250))
   jr.ack(r.hi)

@@ -3,7 +3,7 @@
 import { useContext, useEffect, useRef, useState } from 'react'
 
 import { TRUST_LOOK } from '../client/look.ts'
-import { notify, notifyAct, state, msg, removeProjectText } from '../client/store.ts'
+import { notify, notifyAct, state, removeProjectText, notifyError } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { lastLine } from '../client/views.ts'
 import { t } from '../i18n/index.ts'
@@ -435,7 +435,7 @@ export function ProjectPage({
               at: { workspace: buildIn.id },
               back: { k: 'settings', tab: 'project', host, project: `${host}/${p.id}`, sec: 'views' },
             }),
-          (e) => notify(msg(e), 'error'),
+          (e) => notifyError(e),
         ),
     )
   const buildView = (name: string) =>
@@ -450,7 +450,7 @@ export function ProjectPage({
               () => void openView(name),
             )
           : notify(t('view.toastFailed', { name, key: buildIn.name, line: lastLine(s.log) }), 'error'),
-      (e) => notify(msg(e), 'error'),
+      (e) => notifyError(e),
     )
   const removeText = removeProjectText(p.name, workspaces)
   return (

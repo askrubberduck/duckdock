@@ -29,7 +29,7 @@ import { applyState, backend, checkLinks, known, loadoutMsg, saveTrackers, ticke
 import { needsOf, PUSH_HOSTS, pusher, sendPush, SW, vapidKeys } from './push.ts'
 import { BUILT, nodeWhy } from './remote-cli.ts'
 import { nodeState, sock, startNode, tailscaledFor } from './tsnode.ts'
-import { type FromServe, PROTOCOL, refusal, REMOTE_OPS, REVOKED, type ToServe } from './wire.ts'
+import { errorFrame, type FromServe, PROTOCOL, Refused, refusal, REMOTE_OPS, REVOKED, type ToServe } from './wire.ts'
 
 const REPLACED = { code: 4002, reason: 'this device connected again' }
 // The app's own session.create keys; no env. options: outputStyle only (claude's `agent` picks a definition that can
@@ -46,7 +46,7 @@ const CREATE_KEYS = [
   'plan',
   'options',
 ]
-const refused = (what: string) => new Error(refusal(what))
+const refused = (what: string) => new Refused(what)
 type Obj = Record<string, unknown>
 const obj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v)
 const only = (v: Obj, keys: string[]) => Object.keys(v).every((k) => keys.includes(k))
@@ -459,12 +459,12 @@ export async function main() {
           const op = String((m as { op?: unknown }).op)
           devices.log(device, op, {}, true)
           if (ws.readyState === 1)
-            ws.send(JSON.stringify({ type: 'refused', op, error: refused(op).message } satisfies FromServe))
+            ws.send(JSON.stringify({ type: 'refused', op, error: refusal(op) } satisfies FromServe))
           return
         }
         const r: FromServe = await handle(m, ws).then(
           (result) => ({ id: m.id, result }),
-          (e) => ({ id: m.id, error: String(e?.message ?? e) }),
+          (e) => errorFrame(m.id, e),
         )
         // A ticket act: its key and the status it moved to (a new ticket's key), never a comment's or a ticket's text.
         const got = 'result' in r ? (r.result as { key?: unknown; state?: unknown }) : undefined
@@ -478,12 +478,7 @@ export async function main() {
                 : m.op === 'ticket.comment'
                   ? { key: m.key }
                   : m
-        devices.log(
-          device,
-          m.op === 'call' ? String(m.method) : m.op,
-          logged,
-          'error' in r && r.error.startsWith('refused:'),
-        )
+        devices.log(device, m.op === 'call' ? String(m.method) : m.op, logged, 'error' in r && r.kind === 'refused')
         if (ws.readyState === 1) ws.send(JSON.stringify(r))
       },
     },

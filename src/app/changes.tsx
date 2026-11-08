@@ -8,7 +8,7 @@ import { defaultPick, type DiffBase } from '../client/prs.ts'
 import { notify, state, type Key } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t, tn } from '../i18n/index.ts'
-import type { DiffAt, DiffCommit, DiffStat, PullRequest } from '../protocol.ts'
+import { type DiffAt, type DiffCommit, type DiffStat, isKind, type PullRequest } from '../protocol.ts'
 import { copy, isRemote } from './tauri.ts'
 import { Icon } from './ui/icons.tsx'
 import { Chip, type MenuItems } from './ui/menu.tsx'
@@ -370,9 +370,9 @@ export function useDiff(
       (r) => live && (setRes({ ...r, ...at }), onCount?.(r.stat.length)),
       // the commits listed stay: the chip still offers them
       // serve or the host down: the rerun on reconnect fetches it
-      (e: Error & { offline?: true }) =>
+      (e: Error) =>
         live
-        && !e?.offline
+        && !isKind(e, 'disconnected')
         && state.hosts.find((h) => h.name === host)?.connected
         && (setRes((x) => ({ patch: '', stat: [], commits: x?.commits, ...at })),
         notify(`diff: ${e?.message ?? e}`, 'error')),
