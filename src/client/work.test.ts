@@ -90,12 +90,15 @@ test('columns: backlog, in progress, needs you (asking, failed, or done with cha
     wDone = ws('d', duck, 'eng-5-x', { diff: { added: 3, removed: 1, ahead: 1 } })
   const wReview = ws('e', duck, 'eng-6-x', { diff: { added: 3, removed: 1, ahead: 1 } }),
     wMerged = ws('f', duck, 'eng-7-x', { archivedAt: 1 }),
-    wIdle = ws('g', duck, 'eng-8-x', { diff: { added: 3, removed: 1, ahead: 0 } })
+    wIdle = ws('g', duck, 'eng-8-x', { diff: { added: 3, removed: 1, ahead: 0 } }),
+    wBuild = ws('h', duck, 'eng-10-x')
+  // a factory builder's turn asking the human (factory_ask) waits for you as an approval does (store.ts waits)
+  const build = { ...chat('h', wBuild, 'working'), asking: { to: 'human', project: 'p1', key: 'ENG-10' } } as Session
   const hosts = [
     host(
       'local',
       [duck],
-      [wProg, wAsk, wErr, wDone, wReview, wMerged, wIdle],
+      [wProg, wAsk, wErr, wDone, wReview, wMerged, wIdle, wBuild],
       [
         chat('a', wProg, 'working'),
         chat('b', wAsk, 'needs-approval'),
@@ -103,6 +106,7 @@ test('columns: backlog, in progress, needs you (asking, failed, or done with cha
         chat('d', wDone),
         chat('e', wReview),
         chat('g', wIdle),
+        build,
       ],
     ),
   ]
@@ -119,6 +123,7 @@ test('columns: backlog, in progress, needs you (asking, failed, or done with cha
     'ENG-6': 'review',
     'ENG-7': 'merged',
     'ENG-8': 'progress',
+    'ENG-10': 'needs',
   })
 })
 

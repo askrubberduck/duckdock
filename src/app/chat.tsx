@@ -84,6 +84,7 @@ import {
 } from '../client/tools.ts'
 import { t, tn, usd } from '../i18n/index.ts'
 import {
+  midTurn,
   type AgentKind,
   type ApprovalDecision,
   type AskOption,
@@ -2250,7 +2251,7 @@ export function Chat({
     () => groupTurns(cleared.events).map((turn) => ({ turn, shown: collapse(turn, cuts) })),
     [cleared.events, cleared.events.length, cutKey],
   )
-  const busy = status === 'working' || status === 'needs-approval'
+  const busy = midTurn(status)
   // One spinner at a time: while a tool of the live turn runs, its row spins and the working line only counts.
   const toolRuns = busy && runningTool(turns.at(-1)?.turn)
   const older = useRef<{ h: number; first: number } | null>(null) // scrollHeight and first seq while older events load

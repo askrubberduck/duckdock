@@ -10,6 +10,8 @@ import { checkHost, checkProject, effective, merge, SECRET_NAME, trustColor, tru
 import { periodOf } from '../hostd/usage.ts'
 // In-memory Client for developing the TUI without hostd. Selected with DUCKDOCK_MOCK=1.
 import {
+  settled,
+  midTurn,
   factoryOf,
   FACTORY_DEFAULTS,
   FACTORY_JUDGMENTS,
@@ -600,6 +602,7 @@ export function createMockClient(): Client {
           ...session('a3f9', 'claude', 'working', 'add request logging', wa),
           createdAt: Date.now() - 37 * 60_000,
           context: { used: 693_000, window: 1_000_000, compactAt: 963_000 },
+          bg: 2, // bt1, bt2
           tasks: [
             {
               id: 'bt1',
@@ -1846,9 +1849,7 @@ export function createMockClient(): Client {
     'workspace.list': (host, p) => H(host).workspaces.filter((w) => !p.project || w.projectId === p.project),
     'workspace.remove': (host, p) => {
       const w = ws(host, p.id)
-      const busy = H(host).sessions.filter(
-        (s) => s.workspace.id === w.id && (s.status === 'working' || s.status === 'needs-approval'),
-      ).length
+      const busy = H(host).sessions.filter((s) => s.workspace.id === w.id && midTurn(s.status)).length
       if (busy && !p.force) throw new Error(`workspace busy: ${busy} chat(s) working; pass force to remove anyway`)
       dropWorkspace(host, p.id)
       emit({ type: 'hosts' })
@@ -1859,11 +1860,11 @@ export function createMockClient(): Client {
       if (w.mode !== 'worktree') throw new Error(`workspace ${w.name} is a folder workspace; this takes a worktree`)
       if (w.archivedAt) throw new Error(`workspace ${w.name} is archived already`)
       const chats = H(host).sessions.filter((s) => s.workspace.id === w.id)
-      const busy = chats.filter((s) => s.status === 'working' || s.status === 'needs-approval').length
+      const busy = chats.filter((s) => midTurn(s.status)).length
       if (busy && !p.force) throw new Error(`workspace busy: ${busy} chat(s) working; pass force to archive anyway`)
       for (const s of chats) {
         timers.get(s.id)?.forEach(clearTimeout)
-        if (s.status === 'working' || s.status === 'needs-approval') {
+        if (midTurn(s.status)) {
           push(host, s.id, { type: 'error', message: 'stopped: workspace archived' })
           push(host, s.id, { type: 'status', status: 'idle' })
         }
@@ -1890,7 +1891,7 @@ export function createMockClient(): Client {
       if (w.mode !== 'worktree') throw new Error(`workspace ${w.name} is a folder workspace; this takes a worktree`)
       if (w.archivedAt) throw new Error(`workspace ${w.name} is archived; restore it first`)
       const chats = H(host).sessions.filter((s) => s.workspace.id === w.id)
-      const busy = chats.filter((s) => s.status === 'working' || s.status === 'needs-approval').length
+      const busy = chats.filter((s) => midTurn(s.status)).length
       if (busy) throw new Error(`workspace busy: ${busy} chat(s) working`)
       let to = p.branch
       if (p.pr !== undefined) {
@@ -2090,8 +2091,7 @@ export function createMockClient(): Client {
     },
     'session.handoff': (host, p) => {
       const { s: src } = find(host, p.session)
-      if (src.status === 'working' || src.status === 'needs-approval')
-        throw new Error(`session ${src.id} is working; finish or interrupt the turn first`)
+      if (midTurn(src.status)) throw new Error(`session ${src.id} is working; finish or interrupt the turn first`)
       const text = handoffText({
         agent: src.agent,
         model: modelNow(host, src.id),
@@ -2118,8 +2118,7 @@ export function createMockClient(): Client {
     'session.rewind': (host, p) => {
       const { s } = find(host, p.session)
       if (s.status === 'released') throw new Error(`session ${s.id} is released; reclaim it first`)
-      if (s.status === 'working' || s.status === 'needs-approval')
-        throw new Error(`session ${s.id} is working; finish or interrupt the turn first`)
+      if (midTurn(s.status)) throw new Error(`session ${s.id} is working; finish or interrupt the turn first`)
       if (p.seq >= s.lastSeq || !log.get(s.id)?.some((e) => e.seq === p.seq))
         throw new Error(`seq must be an event of session ${s.id} before its last`)
       s.agentSessionId = null
@@ -2129,8 +2128,7 @@ export function createMockClient(): Client {
     },
     'session.fork': (host, p) => {
       const { s: src } = find(host, p.session)
-      if (src.status === 'working' || src.status === 'needs-approval')
-        throw new Error(`session ${src.id} is working; finish or interrupt the turn first`)
+      if (midTurn(src.status)) throw new Error(`session ${src.id} is working; finish or interrupt the turn first`)
       if (!log.get(src.id)?.some((e) => e.seq === p.seq)) throw new Error(`seq must be an event of session ${src.id}`)
       const w = p.newWorkspace
         ? handlers['workspace.create'](host, { project: src.workspace.projectId, mode: 'worktree' })
@@ -2822,8 +2820,7 @@ export function createMockClient(): Client {
     },
     'session.compact': (host, p) => {
       const { s } = find(host, p.session)
-      if (s.status !== 'idle' && s.status !== 'error')
-        throw new Error(`session ${s.id} is ${s.status}; compact it when idle`)
+      if (!settled(s.status)) throw new Error(`session ${s.id} is ${s.status}; compact it when idle`)
       if (!s.context) throw new Error(`session ${s.id} has no context to compact yet`)
       const n = (turns.get(s.id) ?? 0) + 1
       turns.set(s.id, n)
@@ -2879,9 +2876,11 @@ export function createMockClient(): Client {
     },
     'session.dump': (_, p) => ({ path: `/tmp/event-${p.session}-${p.seq}.txt` }),
     'session.stopTask': (host, p) => {
-      const x = find(host, p.session).s.tasks?.find((x) => x.id === p.task)
+      const { s } = find(host, p.session),
+        x = s.tasks?.find((x) => x.id === p.task)
       if (x?.status !== 'running') throw new Error(`no running task ${p.task} in session ${p.session}`)
       Object.assign(x, { status: 'stopped', endedAt: Date.now() })
+      s.bg = s.tasks!.filter((x) => x.status === 'running').length || undefined
       emit({ type: 'hosts' })
       return {}
     },
@@ -3177,7 +3176,7 @@ export function createMockClient(): Client {
       if (w.mode !== 'worktree') throw new Error(`workspace ${w.name} is a folder workspace; this takes a worktree`)
       if (w.archivedAt) throw new Error(`workspace ${w.name} is archived; restore it first`)
       const chats = H(host).sessions.filter((s) => s.workspace.id === w.id)
-      const busy = chats.filter((s) => s.status === 'working' || s.status === 'needs-approval').length
+      const busy = chats.filter((s) => midTurn(s.status)).length
       if (busy) throw new Error(`workspace busy: ${busy} chat(s) working`)
       const made = (text: string): BlobInfo => {
         const token = rid()

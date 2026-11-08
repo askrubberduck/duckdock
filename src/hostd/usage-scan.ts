@@ -22,7 +22,14 @@ import {
   type CodexTokens,
   type OpencodeRow,
 } from '../external-schema.ts'
-import type { Account, AgentKind, SessionStatus, TokenCounts, TurnUsage } from '../protocol.ts'
+import {
+  midTurn,
+  type Account,
+  type AgentKind,
+  type SessionStatus,
+  type TokenCounts,
+  type TurnUsage,
+} from '../protocol.ts'
 import type { openDb } from './db.ts'
 import { recordUsage, type UsageInsert } from './usage.ts'
 
@@ -408,7 +415,7 @@ export function createScanner(o: {
     const s = own.get(agent, p.agentSession)
     // A chat's turn running now has no live row yet: from its start on, the transcript is that turn's. Only this hostd's
     // own turn: one a crash cut short gets none, and its turns are taken once nothing runs.
-    const started = s && ['working', 'needs-approval'].includes(s.status) ? o.running?.(s.id) : undefined
+    const started = s && midTurn(s.status) ? o.running?.(s.id) : undefined
     const open = started ? started - 5000 : Infinity
     let all = true
     let acc = await account(),

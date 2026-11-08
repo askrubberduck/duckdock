@@ -101,7 +101,6 @@ import {
   type ReviewRound,
   type Session,
   type SessionEvent,
-  type SessionStatus,
   type SettingsView,
   type TicketBefore,
   type Workspace,
@@ -169,14 +168,6 @@ export const C = {
   selBg: mix(tok('--fg'), 0.08, tok('--bg')),
   diffAdd: mix(tok('--ok'), 0.12, tok('--bg')),
   diffDel: mix(tok('--err'), 0.12, tok('--bg')),
-}
-
-const GLYPH: Record<SessionStatus, string> = {
-  working: '●',
-  'needs-approval': MARK_LOOK.input.glyph,
-  idle: '○',
-  error: '✕',
-  released: '◌',
 }
 
 // " #N " as a chip in its state's GitHub label colours (look.ts prRole; checks running: a dim … after it in the tree);
@@ -2540,7 +2531,9 @@ export function WsInfo({
         {tn('count.chats', ss.length)}
       </text>
       {ss.map((s) => {
-        const cost = st?.sessions.find((x) => x.id === s.id)?.costUsd
+        const cost = st?.sessions.find((x) => x.id === s.id)?.costUsd,
+          m = chatMark(h.name, s),
+          [g, fg] = s.status === 'released' ? ['◌', C.dim] : m ? MARK(m) : ['○', C.dim]
         return (
           <text
             key={s.id}
@@ -2548,7 +2541,7 @@ export function WsInfo({
             flexShrink={0}
           >
             {'  '}
-            {GLYPH[s.status]} {s.id} {s.title}{' '}
+            <span fg={fg}>{g}</span> {s.id} {s.title}{' '}
             <span fg={C.dim}>
               {s.agent}
               {cost ? ` · ${usd(cost)}` : ''}

@@ -2,8 +2,7 @@
 // subagents (Agent calls running in the turn, claude's background ones, codex's sub-agents) and its workspace's
 // running run scripts (by title, else id; script: the id). Newest first; scripts last, as hostd gives no start time for them.
 import { tn } from '../i18n/index.ts'
-import type { BgTask, Session, SessionEvent } from '../protocol.ts'
-import { midTurn } from './models.ts'
+import { midTurn, type BgTask, type Session, type SessionEvent } from '../protocol.ts'
 import { agentNow, agentUses, agentWho, stepOf, withWho } from './steps.ts'
 import { isAgentTool, taskAge, taskList } from './store.ts'
 

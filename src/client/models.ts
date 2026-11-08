@@ -7,6 +7,7 @@ import {
   WATCH_MODEL,
   type AgentKind,
   type AgentUsage,
+  midTurn,
   type HostSettings,
   type SessionStatus,
 } from '../protocol.ts'
@@ -44,7 +45,6 @@ export function seedLoadout(hosts: { name: string; settings: HostSettings }[]): 
 
 // Picking s in a running chat: its own agent switches in place (session.configure); another agent continues
 // in a new chat (session.handoff), which hostd refuses mid-turn.
-export const midTurn = (status: SessionStatus) => status === 'working' || status === 'needs-approval'
 export const switchBy = (agent: AgentKind, status: SessionStatus, s: Slot): 'configure' | 'handoff' | 'busy' =>
   s.agent === agent ? 'configure' : midTurn(status) ? 'busy' : 'handoff'
 

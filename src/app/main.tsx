@@ -84,6 +84,7 @@ import { createWsClient } from '../client/ws.ts'
 import { t, tn } from '../i18n/index.ts'
 import {
   AGENTS,
+  midTurn,
   PLAN_AGENTS,
   type AgentKind,
   type ApprovalDecision,
@@ -158,7 +159,6 @@ import {
   lab,
   loadout,
   loadStatus,
-  midTurn,
   ModelMenu,
   needsSeed,
   nextEffort,
@@ -415,7 +415,7 @@ function App({ client }: { client: Client }) {
     addEventListener('focus', back)
     return () => removeEventListener('focus', back)
   }, [])
-  // The Dock icon's badge: chats that wait for an answer or have an unread reply (no-op in a browser).
+  // The Dock icon's badge: chats waiting for the human (input marks; an unread reply does not count; no-op in a browser).
   const attention = state.hosts.reduce((n, h) => n + marksOf(h.name, h.sessions).waiting, 0)
   useEffect(() => invoke('badge', { n: attention }), [attention])
   // New chat composer: shown for a workspace without chats, or after ⌘N.
@@ -1852,7 +1852,7 @@ function App({ client }: { client: Client }) {
     ...state.hosts.map((h) => {
       const { dot, word, down } = hostSt(h),
         n = waitingOf(h).length,
-        working = h.sessions.filter((s) => s.status === 'working').length
+        working = markCounts(h).find((x) => x.m === 'working')?.n ?? 0
       return {
         label: h.name,
         checked: h.name === curHost,

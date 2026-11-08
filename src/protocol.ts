@@ -15,6 +15,9 @@ export type PermissionMode = 'bypass' | 'ask'
 // Agents with a plan mode: they read and plan, and change nothing until it ends.
 export const PLAN_AGENTS: readonly AgentKind[] = ['claude', 'codex']
 export type SessionStatus = 'working' | 'needs-approval' | 'idle' | 'error' | 'released'
+// A turn runs (waiting on an approval included); settled: none runs and the chat is not released.
+export const midTurn = (status: SessionStatus) => status === 'working' || status === 'needs-approval'
+export const settled = (status: SessionStatus) => status === 'idle' || status === 'error'
 // never: deny, and deny what "always" would have granted for the rest of the agent session (offered where always is).
 export type ApprovalDecision = 'allow' | 'deny' | 'always' | 'never'
 
@@ -352,6 +355,9 @@ export interface Session {
   // Background tasks of the running agent (claude's Bash run_in_background, background Agents), held in hostd's
   // memory: a stopped agent or a hostd restart ends them. Absent from hostds older than VERSION's build id.
   tasks?: BgTask[]
+  // Background work the agent runs now: the most of its running tasks and its own count ('background' event), which
+  // covers kinds without task events. Absent: none.
+  bg?: number
   // Remote Control is on (session.remote): the claude.ai session that mirrors this chat, as its link.
   remote?: string
   // A factory builder chat's open factory_ask (its item's FactoryItem.asking, while the item works), held in hostd's

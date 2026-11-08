@@ -19,8 +19,8 @@ import {
 } from '../client/lane.ts'
 import { CRITERION_LOOK, REVIEW_ROLE, spent } from '../client/look.ts'
 import { factMark, factText } from '../client/ready.ts'
-import { groups, type Group } from '../client/sidebar.ts'
-import { chatMark, key, loadPrs, loadTickets, marksOf, notify, state, wsLabel, msg } from '../client/store.ts'
+import { groups, urgentChat, type Group } from '../client/sidebar.ts'
+import { chatMark, key, loadPrs, loadTickets, marksOf, notify, state, waits, wsLabel, msg } from '../client/store.ts'
 import {
   bodyOf,
   kindsFor,
@@ -327,7 +327,7 @@ export function Work({
   const why = (c: Card) => {
     const pr = c.prs[0],
       ss = live(c).flatMap((w) => w.sessions)
-    const ask = ss.find((x) => x.status === 'needs-approval'),
+    const ask = ss.find(waits),
       err = ss.find((x) => x.status === 'error'),
       busy = ss.find((x) => x.status === 'working')
     const ahead = Math.max(
@@ -640,7 +640,7 @@ export function Work({
                         </button>
                         {w && <p className={`wcard-why${c.column === 'needs' ? ' need' : ''}`}>{w}</p>}
                         {live(c).map(({ host: h, ws, sessions }) => {
-                          const s = sessions.find((x) => x.status !== 'idle') ?? sessions[0]
+                          const s = urgentChat(h.name, sessions)
                           return (
                             <button
                               key={`${h.name}/${ws.id}`}
