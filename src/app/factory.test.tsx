@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 
 import { createMockClient, mockTickets } from '../client/mock.ts'
 import { state } from '../client/store.ts'
+import { OFF_LINE } from '../protocol.ts'
 import { all, html, key, mount } from './factory-harness.tsx'
 import { EnqueueForm, type FactoryCounts } from './factory.tsx'
 
@@ -402,14 +403,20 @@ test("no initiative: the line's chip counts its runs with no epic and their $, a
     project: 'p1',
     patch: { factory: { product: { role: 'pm', goal: 'Fast, safe logins' } } },
   })
-  // ENG-163 serves the epic too, as its ticket would say
+  // ENG-163 serves the epic too, as its ticket would say; ENG-998, a past run with no epic, is off the line
   const list = async (h: string) => {
     const r = await mock.call(h, 'factory.list', { project: 'p1' })
+    const past = r.items
+      .filter((i) => i.key === 'ENG-169')
+      .map((i) => ({ ...i, key: 'ENG-998', state: 'kept' as const, parent: undefined, costUsd: 5 }))
     return {
       ...r,
-      items: r.items.map((i) =>
-        i.key === 'ENG-163' ? { ...i, parent: 'ENG-150', parentTitle: 'Webhooks you can trust' } : i,
-      ),
+      items: [
+        ...r.items.map((i) =>
+          i.key === 'ENG-163' ? { ...i, parent: 'ENG-150', parentTitle: 'Webhooks you can trust' } : i,
+        ),
+        ...past,
+      ],
     }
   }
   const call = (h: string, m: string, a: unknown) =>
@@ -419,7 +426,7 @@ test("no initiative: the line's chip counts its runs with no epic and their $, a
     (i) =>
       i.project === 'p1'
       && !i.parent
-      && i.state !== 'dropped'
+      && !OFF_LINE.includes(i.state)
       && !(i.key.startsWith('FP-') && (i.state === 'proposed' || i.state === 'deferred')),
   )
   const usd = bare.reduce((n, i) => n + i.costUsd, 0).toFixed(2)
@@ -433,7 +440,8 @@ test("no initiative: the line's chip counts its runs with no epic and their $, a
   expect(rows()).toContain('ENG-169')
   await act(async () => chip().props.onClick())
   await m.settle()
-  expect(rows().sort()).toEqual(bare.map((i) => i.key).sort()) // the epic's runs (ENG-163, ENG-169) and the gate's FP-<n> out
+  expect(rows().sort()).toEqual(bare.map((i) => i.key).sort()) // the epic's runs (ENG-163, ENG-169), the gate's FP-<n>, ENG-998 out
+  expect(rows()).not.toContain('ENG-998')
   expect(chip().props['aria-pressed']).toBe(true)
   await act(async () => chip().props.onClick())
   await m.settle()
