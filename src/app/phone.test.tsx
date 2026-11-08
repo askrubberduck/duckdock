@@ -320,7 +320,8 @@ test("the factory's views at 390 px: chips for Line, Gate and Decisions (the sid
   const m = await mount(client)
   const chips = () =>
     all(m.v.el)
-      .filter((e) => e.props.className === 'chip')
+      .filter((e) => e.props.className === 'work-chips')
+      .flatMap((bar) => all(bar).filter((e) => e.type === 'button'))
       .map((e) => [text(e.props.children), e.props['aria-pressed']])
   expect(chips()).toEqual([
     [t('factory.view.line'), true],
