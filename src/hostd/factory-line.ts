@@ -22,6 +22,8 @@ import {
   type ViewState,
   otherAgent,
   type Account,
+  type SessionId,
+  type ProjectId,
 } from '../protocol.ts'
 import { acceptanceOf } from '../tickets.ts'
 import { resolveAccount } from './accounts.ts'
@@ -179,7 +181,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     return { agent: c.agent ?? 'claude', ...(c.model && { model: c.model }) }
   }
   // One model in one form: the latest form a builder that asked for it so (agent and model) reported, else as asked.
-  const reportedOf = (project: string, agent: string, asked: string | null) =>
+  const reportedOf = (project: ProjectId, agent: string, asked: string | null) =>
     store.reportedModel(project, agent, asked) ?? asked
   // The kind's instruction (the owner's), after the standard one: the same for every task of the kind.
   const kindBlock = (r: Pick<ItemRow, 'project' | 'kind'>) => {
@@ -229,7 +231,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
 
   // Views (views.ts): a view's build or serve never moves its item; only its views column says how it went.
   const inGate = (s: string | null) => GATE.some((g) => g === s)
-  const viewsOf = (project: string) => {
+  const viewsOf = (project: ProjectId) => {
     try {
       return settings.effective(project).views ?? {}
     } catch {
@@ -275,7 +277,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     rmSync(wt, { recursive: true, force: true })
     return null
   }
-  const dropDir = async (project: string, dir: string) => {
+  const dropDir = async (project: ProjectId, dir: string) => {
     views?.stop(dir) // its builds' chats and its serves first
     const main = db.project(project)?.path
     if (main) await tryGit(main, ['worktree', 'remove', '--force', dir], gitEnv(), 60_000)
@@ -336,7 +338,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       if (v.at?.includes(at)) void viewRun(r, name).catch(() => {})
   }
   // A move into the gate runs its gate views; one out of it drops their worktree.
-  const gateViews = (project: string, key: string, from: string | null, to: string) => {
+  const gateViews = (project: ProjectId, key: string, from: string | null, to: string) => {
     if (cx.down) return // deferred past the move: the db may be closed by now
     const r = get(project, key)
     if (!r) return
@@ -687,7 +689,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     )
   }
   // Only a working item needs the human; any other lets go of the ref (start makes a new chat).
-  function onRemoved(id: string) {
+  function onRemoved(id: SessionId) {
     if (cx.down) return
     acts.delete(id)
     marks.delete(id) // its id may come back as another chat
@@ -716,7 +718,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
   // one's own), else a new chat's in project, as resolveAccount has it (claude cached); unknown past 10 s. known: the
   // last one per agent and project, for tick's start, which cannot wait.
   const known = new Map<string, Account>()
-  const accountOf = async (agent: AgentKind, project: string, id?: string): Promise<Account> => {
+  const accountOf = async (agent: AgentKind, project: ProjectId, id?: SessionId): Promise<Account> => {
     const unknown: Account = { id: 'unknown', agent, kind: 'other' }
     const lookup = (async () =>
       (id && (await sessions.account(id)))
@@ -728,7 +730,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     return a
   }
   // The out provider a chat (or a new one in project) of agent runs on. Throws once hostd stops: no caller goes on.
-  const outFor = async (agent: AgentKind, project: string, id?: string) => {
+  const outFor = async (agent: AgentKind, project: ProjectId, id?: SessionId) => {
     if (!store.providersOut().some((x) => x.agent === agent)) return null
     const a = await accountOf(agent, project, id)
     if (cx.down) throw new Error('hostd stopping')
@@ -736,7 +738,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
   }
   // As outFor for a new chat, at once: out, or maybe (its account not known yet: looked up for the next tick).
   const looking = new Set<string>()
-  const outNow = (agent: AgentKind, project: string) => {
+  const outNow = (agent: AgentKind, project: ProjectId) => {
     const k = `${agent}\n${project}`,
       a = known.get(k)
     if (!a && !looking.has(k)) {
@@ -749,7 +751,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
   // A chat with no live account yet is looked up once per agent and project.
   const riding = async (e: Out) => {
     const memo = new Map<string, Promise<Account>>()
-    const acc = (s: Session, project: string) => {
+    const acc = (s: Session, project: ProjectId) => {
       const k = `${s.agent}\n${project}\n${sessions.account(s.id) ? s.id : ''}`
       if (!memo.has(k)) memo.set(k, accountOf(s.agent, project, s.id))
       return memo.get(k)!
@@ -776,7 +778,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     }
   }
   // An outage puts its chat's provider out (outEntry), and its items wait with it.
-  const markOut = async (id: string, project: string, err: string) => {
+  const markOut = async (id: SessionId, project: ProjectId, err: string) => {
     const s = db.get(id)!,
       a = await accountOf(s.agent, project, id),
       key = `${s.agent}:${a.id}`,
@@ -833,7 +835,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
   // The provider's error that ended this turn (cost: its dollars) or the chat (error status, cost 0), if that is what
   // ended it: its cost counts, nothing else; its provider goes out (markOut), the item waits with it, and nothing
   // judges it meanwhile.
-  const outage = (r: ItemRow, id: string, cost: number, f: Record<string, SQLQueryBindings> = {}) => {
+  const outage = (r: ItemRow, id: SessionId, cost: number, f: Record<string, SQLQueryBindings> = {}) => {
     const err = acts.get(id)?.err
     if (!err || !OUTAGE.test(err)) return false
     const reason = `provider: ${err.slice(0, 300)}; waiting`
@@ -868,8 +870,8 @@ export function createLine(cx: Deps, mods: () => Ctx) {
   // A chat the line starts is marked in its own row (sessions.create's factory), for good: replaced or orphaned, it
   // stays a factory one. Never from factory_items.session: that id outlives its chat, and ids come back.
   // A chat's factory mark is set as it is made and never changes: looked up once, not on every event.
-  const marks = new Map<string, boolean>()
-  const ours = (id: string) => marks.get(id) ?? (marks.set(id, !!db.sessionOpts(id).factory), marks.get(id)!)
+  const marks = new Map<SessionId, boolean>()
+  const ours = (id: SessionId) => marks.get(id) ?? (marks.set(id, !!db.sessionOpts(id).factory), marks.get(id)!)
   const own = (id: string) => store.ofChat(id).filter((r) => chat(r))
 
   // A turn's dollars go to the run whose chat it is, whatever it does now (stopped, dropped, enqueued again over); only
@@ -1028,7 +1030,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
   const ownOf = (r: ItemRow): string[] => (r.acceptance ? JSON.parse(r.acceptance) : acceptanceOf(r.prompt)) // an FP-<n>'s: its own text's
   return {
     api: {
-      holds: (session: string) => db.sessionOpts(session).factory === true, // a chat the line started
+      holds: (session: SessionId) => db.sessionOpts(session).factory === true, // a chat the line started
       // A workspace an item still on the line works in: session.start never puts a user's chat there.
       busy: (workspace: string) => store.inWorkspace(workspace).some((r) => !OFF_LINE.includes(r.state)),
       documents: (session: string) => !!bySession(session) && isDoc(bySession(session)!), // a builder whose result is a document: its MCP server lists factory_result
@@ -1036,8 +1038,8 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       onSession,
       onRemoved,
       // protocol.ts view.run and view.open, on an item.
-      viewRun: (p: { project: string; key: string; name: string }) => viewRun(must(p.project, p.key), p.name),
-      async viewOpen(p: { project: string; key: string; name: string }): Promise<{ port: number }> {
+      viewRun: (p: { project: ProjectId; key: string; name: string }) => viewRun(must(p.project, p.key), p.name),
+      async viewOpen(p: { project: ProjectId; key: string; name: string }): Promise<{ port: number }> {
         const r = must(p.project, p.key)
         if (!views) throw new Error('views are off')
         const gone = inGate(r.state) && !(r.view_dir && existsSync(r.view_dir)) // its gate worktree gone: built again

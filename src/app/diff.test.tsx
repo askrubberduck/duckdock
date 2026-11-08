@@ -6,7 +6,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 
 import { state } from '../client/store.ts'
 import type { ClientUpdate } from '../client/types.ts'
-import type { DiffCommit, DiffStat } from '../protocol.ts'
+import { asSessionId, asWorkspaceId } from '../ids.ts'
+import type { DiffCommit, DiffStat, WorkspaceId } from '../protocol.ts'
 import { type Changes, ChangesList, commentBlock, fileItems, useChanges, useDiff } from './changes.tsx'
 import ChangesView from './diff.tsx'
 
@@ -20,7 +21,7 @@ test('useDiff: a branch change fetches the diff again', async () => {
   function Page() {
     const [branch, set] = useState('a')
     setBranch = set
-    useDiff(client, 'box', 'w1', branch, undefined, '', '0', () => {})
+    useDiff(client, 'box', asWorkspaceId('w1'), branch, undefined, '', '0', () => {})
     return <text>page</text>
   }
   const s = await testRender(<Page />, { width: 20, height: 2 })
@@ -47,10 +48,10 @@ test("useDiff: another workspace's diff is not shown while this one's loads", as
         ? new Promise((r) => (release = () => r({ patch: '', stat: [{ path: 'two' }] })))
         : { patch: '', stat: [{ path: 'one' }] },
   } as never
-  let setWs = (_: string) => {},
+  let setWs = (_: WorkspaceId) => {},
     got: { stat: unknown[] } | null = null
   function Page() {
-    const [ws, set] = useState('w1')
+    const [ws, set] = useState(asWorkspaceId('w1'))
     setWs = set
     got = useDiff(client, 'box', ws, 'a', undefined, '', '0', () => {})[0]
     return <text>page</text>
@@ -62,7 +63,7 @@ test("useDiff: another workspace's diff is not shown while this one's loads", as
   })
   expect(got!.stat).toEqual([{ path: 'one' }])
   await act(async () => {
-    setWs('w2')
+    setWs(asWorkspaceId('w2'))
     await s.renderOnce()
     await Bun.sleep(0)
   })
@@ -90,7 +91,7 @@ test('useDiff: a host that is down gives no toast, and the diff is asked again o
   function Page() {
     const [, set] = useState(0)
     rerender = () => set((x) => x + 1)
-    got = useDiff(client, 'local', 'w1', 'a', undefined, '', '0', () => {})[0]
+    got = useDiff(client, 'local', asWorkspaceId('w1'), 'a', undefined, '', '0', () => {})[0]
     return <text>page</text>
   }
   const s = await testRender(<Page />, { width: 20, height: 2 })
@@ -152,7 +153,7 @@ async function mount(patch: () => string, stat: DiffStat[] = [], more: object = 
   function Host() {
     c = useChanges({
       client,
-      at: { host: 'box', ws: 'w1' },
+      at: { host: 'box', ws: asWorkspaceId('w1') },
       on: true,
       branch: 'b',
       tick: 0,
@@ -313,7 +314,7 @@ test("Changes: an edit in one of the workspace's chats asks for the diff again, 
   v.emit({
     type: 'event',
     host: 'box',
-    event: { type: 'tool_result', id: 't1', output: 'ok', isError: false, session: 's1', seq: 9, ts: 0 },
+    event: { type: 'tool_result', id: 't1', output: 'ok', isError: false, session: asSessionId('s1'), seq: 9, ts: 0 },
   })
   for (let i = 0; i < 30 && v.calls() < 2; i++) await act(async () => void (await Bun.sleep(50)))
   await v.frame()

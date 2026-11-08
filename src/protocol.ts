@@ -250,7 +250,7 @@ export type AgentEvent =
     } // model: as the agent reported it
   | { type: 'status'; status: SessionStatus }
   | { type: 'error'; message: string }
-  | { type: 'handoff'; to: string; agent: AgentKind } // this chat was continued in session `to` (session.handoff)
+  | { type: 'handoff'; to: SessionId; agent: AgentKind } // this chat was continued in session `to` (session.handoff)
   | { type: 'branch_switch'; from: string | null; to: string } // workspace.switch; from: null when HEAD was detached
   | { type: 'moved'; fromHost: string } // workspace.import brought this chat here (fromHost: the client's name for the source)
   // hostd stopped the agent while it had background work, which ended with it; tasks: how many ran.
@@ -263,7 +263,7 @@ export type AgentEvent =
   // leave them out; several compose, see handoff.ts liveEvents). Files stay as they are.
   | { type: 'rewound'; to: number }
   // session.fork: this chat began as chat `from`'s events up to seq `at` (their seq and ts kept).
-  | { type: 'forked'; from: string; at: number }
+  | { type: 'forked'; from: SessionId; at: number }
   // session.shell: start, then end. output: stdout+stderr interleaved, the last 64 KB (cut: more came), secrets
   // redacted; exitCode null: killed (session.interrupt, the 10 min cap, a hostd restart) or failed to start.
   | { type: 'shell'; id: string; command: string }
@@ -271,8 +271,8 @@ export type AgentEvent =
   // session.message: another chat's agent (from, its title and workspace name then) wrote to this chat; it waits for
   // the user here (session.deliver) until a message_resolved of its id. The sender's chat logs message_sent, and
   // message_resolved of the same id once resolved.
-  | { type: 'message'; id: string; from: string; fromTitle: string; workspace: string; text: string }
-  | { type: 'message_sent'; id: string; to: string; toTitle: string; text: string } // text: as the receiver got it (redacted)
+  | { type: 'message'; id: string; from: SessionId; fromTitle: string; workspace: string; text: string }
+  | { type: 'message_sent'; id: string; to: SessionId; toTitle: string; text: string } // text: as the receiver got it (redacted)
   | { type: 'message_resolved'; id: string; delivered: boolean }
   // The chat's review card (workspace.review), whole as of now: each round and each finding's state change appends it
   // again; clients show only the latest of a chat, where it stands.
@@ -297,7 +297,7 @@ export interface ChatReviewFinding {
 export interface ReviewRound {
   round: number
   sha: string
-  reviewer: string
+  reviewer: SessionId
   agent: AgentKind
   pass: boolean | null
   criteria: FactoryCriterion[]
@@ -309,8 +309,8 @@ export interface ReviewRound {
   ts: number
 }
 export interface Review {
-  session: string
-  workspace: string
+  session: SessionId
+  workspace: WorkspaceId
   rounds: ReviewRound[]
 }
 
@@ -332,10 +332,10 @@ export type StopReason =
   | 'rewound'
 
 // omitted: what hostd left out of an event too large to send (its heavy payload: "diffstat (4.3 MB)").
-export type SessionEvent = AgentEvent & { session: string; seq: number; ts: number; omitted?: string }
+export type SessionEvent = AgentEvent & { session: SessionId; seq: number; ts: number; omitted?: string }
 
 export interface Session {
-  id: string
+  id: SessionId
   agent: AgentKind
   agentSessionId: string | null
   status: SessionStatus
@@ -351,10 +351,10 @@ export interface Session {
   options?: Record<string, string> // AgentOption id -> value id; an absent one: the agent's default
   // Plan mode (AGENT_TRAITS plan only). It ends by session.configure, or by claude itself once its plan is approved.
   plan?: boolean
-  handoffFrom?: string // created by session.handoff from this session
-  reviewOf?: string // a reviewer chat (workspace.review) of this session
-  inspectOf?: string // a factory inspector chat of this session (its item's builder)
-  movedFrom?: { host: string; session: string } // copied here by workspace.import; host: the client's name for it
+  handoffFrom?: SessionId // created by session.handoff from this session
+  reviewOf?: SessionId // a reviewer chat (workspace.review) of this session
+  inspectOf?: SessionId // a factory inspector chat of this session (its item's builder)
+  movedFrom?: { host: string; session: SessionId } // copied here by workspace.import; host: the client's name for it
   context?: ContextUsage // as the agent last reported it; absent until it did
   todos?: TodoItem[] // the agent's latest task list; absent before one and after a clear
   // Background tasks of the running agent (claude's Bash run_in_background, background Agents), held in hostd's
@@ -367,7 +367,7 @@ export interface Session {
   remote?: string
   // A factory builder chat's open factory_ask (its item's FactoryItem.asking, while the item works), held in hostd's
   // factory: project and key answer it (factory.answer).
-  asking?: NonNullable<FactoryItem['asking']> & { project: string; key: string }
+  asking?: NonNullable<FactoryItem['asking']> & { project: ProjectId; key: string }
 }
 
 // startedAt/endedAt: hostd's clock (ms). The ended ones kept are the latest 20. tool: the call that started it
@@ -417,7 +417,7 @@ export interface Account {
 export type UsageState = 'live' | 'archived' | 'removed' | 'external'
 export interface UsageRow {
   period: string // YYYY-MM-DD: the day, or the week's Monday, in the asked tz
-  project: { id: string | null; name: string; path: string | null }
+  project: { id: ProjectId | null; name: string; path: string | null }
   agent: UsageAgent
   account: string
   model: string
@@ -461,7 +461,7 @@ export interface AgentOption {
 
 // A path on one host the user added. git: the path is a git repo root (worktrees allowed).
 export interface Project {
-  id: string
+  id: ProjectId
   path: string // realpath, unique per host
   name: string
   git: boolean
@@ -483,8 +483,8 @@ export type TrustMode = 'trusted' | 'ask' | 'unsafe'
 // Where chats run. A project has any number of worktree workspaces and at most one folder
 // workspace (dir = the project path itself).
 export interface Workspace {
-  id: string
-  projectId: string
+  id: WorkspaceId
+  projectId: ProjectId
   name: string
   // workspace.rename's, else its first titled chat's while name is the default (a duck name, optionally -N, or the id on older workspaces). Absent: show name (older hostds too).
   label?: string
@@ -500,14 +500,14 @@ export interface Workspace {
   setup?: SetupState // absent: no setup script ran (folder workspace, none set, or project file not trusted)
   createdAt?: number // hostd's clock (ms); a merged PR on its branch before this is an earlier workspace's. Absent: older rows and hostds.
   archivedAt?: number // workspace.archive: worktree deleted, branch and chats kept, no port; workspace.restore undoes it
-  movedFrom?: { host: string; workspace: string } // created by workspace.import; host: the client's name for it
-  movedTo?: { host: string; workspace: string } // archived by a move to there; workspace.restore drops it
+  movedFrom?: { host: string; workspace: WorkspaceId } // created by workspace.import; host: the client's name for it
+  movedTo?: { host: string; workspace: WorkspaceId } // archived by a move to there; workspace.restore drops it
   running?: number // run scripts going now (hostd's memory, not setup or teardown); absent: none
   // Lines of workspace.diff's default view (the whole branch, uncommitted and untracked too), as of hostd's last look:
   // its start, a create, restore or switch, a chat's turn end or a workspace.status (a few seconds after), and every 2 min. Absent outside git, archived, older hostds.
   // ahead: commits since its own base (WorkspaceStatus.ahead), 0 on the base branch itself.
   diff?: { added: number; removed: number; ahead: number }
-  review?: { session: string; round: number; pass: boolean | null } // its latest review round (workspace.review): the reviewed chat's
+  review?: { session: SessionId; round: number; pass: boolean | null } // its latest review round (workspace.review): the reviewed chat's
 }
 // code: exit code; null when killed, failed to start, or interrupted by a hostd restart.
 export interface SetupState {
@@ -533,7 +533,7 @@ export interface WorkspaceStatus {
   ahead: number | null // commits since baseSha; null when it is
   behind: number | null // baseBranch's (origin's copy first) not in HEAD
   dirty: number | null // changed + untracked paths; null outside git
-  sessions: { id: string; agent: AgentKind; title: string; status: SessionStatus; costUsd: number }[]
+  sessions: { id: SessionId; agent: AgentKind; title: string; status: SessionStatus; costUsd: number }[]
   origin?: string | null // the project's origin URL, credentials stripped; null: none
   // Against the branch's upstream as of the last fetch (git's own refs; workspace.git fetch moves them). upstream: its
   // name (origin/x); null: none set (push publishes the branch). Absent outside git, detached, older hostds.
@@ -547,7 +547,7 @@ export interface WorkspaceStatus {
 
 // One carried chat in the chats blob: its row and every event as stored (seq and ts kept).
 export interface MovedChat {
-  id: string
+  id: SessionId
   agent: AgentKind
   permission: PermissionMode
   title: string
@@ -559,15 +559,15 @@ export interface MovedChat {
     options?: Record<string, string>
     plan?: boolean
     env?: Record<string, string>
-    handoffFrom?: string
+    handoffFrom?: SessionId
     factory?: boolean
     inspector?: boolean
     role?: string
     product?: boolean
-    reviewOf?: string
-    inspectOf?: string
+    reviewOf?: SessionId
+    inspectOf?: SessionId
   } // inspectOf: a factory inspector of that session; reviewOf: a reviewer chat (workspace.review) of that session; factory: started by a factory line; inspector: as its inspector; role: as its role of that name; product: as the project's product (a role's chat of the project, not of an item)
-  movedFrom?: { host: string; session: string }
+  movedFrom?: { host: string; session: SessionId }
   events: SessionEvent[]
 }
 // The ${secret:NAME} names env values of these settings use: host, every agent's, project and local layers.
@@ -625,12 +625,33 @@ export interface HostInfo {
   home?: string // the hostd user's home dir
 }
 
-import type { AskOption, BlobInfo, DiffAt, MoveMeta, ParamsOf, TrackerArgs } from './params-schema.ts'
+import type {
+  AskOption,
+  BlobInfo,
+  DiffAt,
+  MoveMeta,
+  ParamsOf,
+  ProjectId,
+  SessionId,
+  TrackerArgs,
+  WorkspaceId,
+} from './params-schema.ts'
 // Settings layers, later wins: host (hostd) -> project file (<project>/.duckdock/settings.toml, else a
 // Conductor file) -> project local override (hostd) -> session.create params. Env values may reference
 // ${secret:NAME}; only hostd resolves them, when it spawns an agent. No RPC returns a secret value.
 import type { FactoryAcceptor, FactorySettings, HostSettings, ProjectSettings } from './settings-schema.ts'
-export type { AskOption, BlobInfo, DiffAt, ImageInput, MoveMeta, TicketDraft, TrackerArgs } from './params-schema.ts'
+export type {
+  AskOption,
+  BlobInfo,
+  DiffAt,
+  ImageInput,
+  MoveMeta,
+  ProjectId,
+  SessionId,
+  TicketDraft,
+  TrackerArgs,
+  WorkspaceId,
+} from './params-schema.ts'
 export type * from './settings-schema.ts'
 // Writing styles: a rule hostd puts before every agent's prompt (settings.ts STYLE_TEXT); none: the agent's own.
 export const STYLES = ['askrubberduck', 'none'] as const
@@ -664,7 +685,7 @@ export const MCP_READ_TOOLS = [
 ] as const
 // session.peers: another chat of this host, as an agent sees it.
 export interface Peer {
-  id: string
+  id: SessionId
   title: string
   workspace: string
   branch: string | null
@@ -748,7 +769,7 @@ export type FactorySubject = keyof typeof DECIDE_VERDICTS
 // or unsure (gone on to the product or human).
 export interface FactoryDecision {
   id: number
-  project: string
+  project: ProjectId
   key: string
   run: number
   subject: FactorySubject | 'write'
@@ -977,7 +998,7 @@ export interface ProviderOut {
   reason: string
 }
 export interface FactoryItem {
-  project: string
+  project: ProjectId
   key: string // the ticket's; it names the workspace and branch
   state: FactoryState
   kind: FactoryKind
@@ -989,9 +1010,9 @@ export interface FactoryItem {
   attempts: number // defects, failed inspections and rejects sent back to the chat
   turns: number
   costUsd: number
-  workspace: string | null
-  session: string | null
-  inspector: string | null // its inspector chat
+  workspace: WorkspaceId | null
+  session: SessionId | null
+  inspector: SessionId | null // its inspector chat
   verdict?: FactoryVerdict // this run's latest
   reason: string | null // why it is where it is: a limit, a defect, the PR's URL, the landed SHA
   notReady?: true // a fact of its ticket failed, in any state: set from reason, "not ready: <fact>: <what to fix>"
@@ -1070,7 +1091,7 @@ export interface FactoryItem {
 // the runs of kinds done by commits alone; kinds (absent: none): each document kind with runs that moved then, accepted (runs accepted then), rejected (the
 // acceptor's rejects then), escaped (accepted runs escaped then) and the ended runs' dollars over accepted.
 export interface FactoryMetrics {
-  project: string
+  project: ProjectId
   days: number
   closed: { kept: number; escaped: number; closed: number; dropped: number }
   held: { k: number; n: number; lo: number; hi: number } | null
@@ -1095,7 +1116,7 @@ export interface FactoryRouteModel {
   usdPerOk: number | null
 }
 export interface FactoryRoute {
-  project: string
+  project: ProjectId
   days: number
   minN: number
   auto: boolean
@@ -1109,7 +1130,7 @@ export interface FactoryRoute {
 // retired one left the prompt: harmed > helped with harmed >= 2, the human's reject or retire. source: the run it came from.
 export interface FactoryLesson {
   id: number
-  project: string
+  project: ProjectId
   text: string
   state: 'proposed' | 'active' | 'retired'
   helped: number
@@ -1206,7 +1227,7 @@ export interface FactoryReady {
   }
 }
 export interface FactoryLog {
-  project: string
+  project: ProjectId
   key: string
   run: number
   ts: number
@@ -1615,7 +1636,7 @@ export interface Methods {
   'session.read': [
     ParamsOf['session.read'],
     {
-      id: string
+      id: SessionId
       title: string
       status: SessionStatus
       result: string | null
@@ -1627,7 +1648,7 @@ export interface Methods {
   // The MCP server's review_request and review_read, token as session.peers': review is workspace.review of the
   // caller's own chat, its task the caller's current turn (the review button's, refused as it is); review_read
   // that chat's review (null: none yet).
-  'session.review': [ParamsOf['session.review'], { reviewer: string; round: number }]
+  'session.review': [ParamsOf['session.review'], { reviewer: SessionId; round: number }]
   'session.review_read': [ParamsOf['session.review_read'], Review | null]
   // The factory line (FactoryItem). Enqueuing is the human's act of trust in a ticket (its text the user read): no agent tool reaches these (factory.verdict below is the inspector's, factory.propose the builder's and factory.submit a dispatcher's: to the gate). enqueue: refused without the project's factory settings, outside git, and
   // while the key has an item still on the line (not merged, closed or dropped). list: the items, and the newest 500 log rows. halt: on, nothing
@@ -1658,8 +1679,8 @@ export interface Methods {
     {
       items: FactoryItem[]
       log: FactoryLog[]
-      halted: string[]
-      paused: string[]
+      halted: ProjectId[]
+      paused: ProjectId[]
       decisions: FactoryDecision[]
       configured: Record<string, FactorySettings>
       admission: Record<string, FactoryAdmission>
@@ -1906,25 +1927,25 @@ export type Result<M extends Method> = Methods[M][1]
 export interface Notifications {
   event: SessionEvent
   session: Session // any change to a session row (status, title, agentSessionId)
-  removed: { session: string }
+  removed: { session: SessionId }
   project: Project // added, or its trustMode / trustColor changed
-  projectRemoved: { project: string }
+  projectRemoved: { project: ProjectId }
   workspace: Workspace // created, or its setup state changed
-  workspaceRemoved: { workspace: string }
+  workspaceRemoved: { workspace: WorkspaceId }
   // Workspace setup state changes arrive as workspace notifications.
-  script: { workspace: string; name: string; chunk: string } // output, redacted, whole lines where possible, batched ~50ms
+  script: { workspace: WorkspaceId; name: string; chunk: string } // output, redacted, whole lines where possible, batched ~50ms
   // A running session.shell's or tool call's (by id) output so far, to the session's subscribers: its tail (OUTPUT_LINES,
   // OUTPUT_TAIL; a line redrawn by \r as it shows last), redacted, whole lines where possible, at most every ~250 ms.
   // Not logged: the shell_end / tool_result is the record, and clients drop the tail with it.
-  output: { session: string; id: string; tail: string }
+  output: { session: SessionId; id: string; tail: string }
   // A tool call the agent is still writing (opencode streams its input; others send calls whole), to the session's
   // subscribers. Not logged: its tool_call follows; clients drop it then or at the turn's end.
-  pending: { session: string; id: string; name: string }
-  scriptExit: { workspace: string; name: string; code: number | null; startedAt?: number; endedAt?: number } // hostd's clock
+  pending: { session: SessionId; id: string; name: string }
+  scriptExit: { workspace: WorkspaceId; name: string; code: number | null; startedAt?: number; endedAt?: number } // hostd's clock
   usage: { agent: AgentKind; usage: AgentUsage } // the cached agent.usage after a live update
-  notice: { workspace: string; text: string } // what hostd did not do on its own, and why (autoArchiveOnMerge)
+  notice: { workspace: WorkspaceId; text: string } // what hostd did not do on its own, and why (autoArchiveOnMerge)
   // The project's part of factory.list changed (hostd compares after every factory.* call and every 2 s): read it again.
-  factory: { project: string }
+  factory: { project: ProjectId }
   // To one connection that called tracker.offer: run op with the client's trackers, answer with tracker.answer.
   // trusted: the chat's project file is trusted (writes are refused otherwise).
   'tracker.ask': { id: string; op: TrackerOp; args: TrackerArgs; trusted: boolean }

@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 
 import { createMockClient, mockTickets } from '../client/mock.ts'
 import { state } from '../client/store.ts'
+import { asProjectId } from '../ids.ts'
 import { DocCard, LineQuestion } from './chat-cards.tsx'
 import { QuestionCard } from './chat-composer.tsx'
 import { Decisions } from './factory-decisions.tsx'
@@ -547,7 +548,7 @@ test("lessons: a proposed one waits in Needs you, edited and approved or rejecte
   const client = { tickets: mockTickets(), call } as never
   const m = await mount(client, {
     fv: 'needs',
-    extra: () => Lessons({ client, host: 'local', project: 'p1', tick: 0, act: (p) => p }),
+    extra: () => Lessons({ client, host: 'local', project: asProjectId('p1'), tick: 0, act: (p) => p }),
   })
   const need = (id: number) =>
     m.find((e) => e.props['data-lesson'] === id && all(e.props.children).some((x) => x.type === 'input'))

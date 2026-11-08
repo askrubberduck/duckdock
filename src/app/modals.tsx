@@ -20,6 +20,7 @@ import {
   type Session,
   type Workspace,
   type WorkspaceMode,
+  type ProjectId,
 } from '../protocol.ts'
 import { keyOf as ticketKey, slugOf, type Ticket } from '../tickets-shared.ts'
 import type { Enqueue, FactoryView } from './factory.tsx'
@@ -171,7 +172,7 @@ export function PermChip({
 export const usePlanDefault = (
   call: Client['call'],
   host: string | undefined,
-  project: string | undefined,
+  project: ProjectId | undefined,
   reload: unknown,
 ): boolean | null =>
   useLoad(
@@ -761,7 +762,7 @@ export function MoveModal({
     null,
   )
   const [how, setHow] = useState<'match' | 'clone' | 'add'>('match')
-  const [pick, setPick] = useState('')
+  const [pick, setPick] = useState<ProjectId | ''>('')
   const [url, setUrl] = useState('')
   const [path, setPath] = useState('')
   const [chats, setChats] = useState(true)
@@ -824,6 +825,7 @@ export function MoveModal({
         setHow('match')
         setPick((project = p.id))
       }
+      if (!project) throw new Error('no project picked') // ready requires one: never thrown
       const r = await client.moveWorkspace(
         host,
         to,

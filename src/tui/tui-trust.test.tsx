@@ -7,6 +7,7 @@ import { act } from 'react'
 
 import { TRUST_LOOK } from '../client/look.ts'
 import { t } from '../i18n/index.ts'
+import { asProjectId } from '../ids.ts'
 import type { Project } from '../protocol.ts'
 import { Trust } from './popup.tsx'
 import { C } from './views.tsx'
@@ -27,7 +28,7 @@ test("Trust: each state's glyph and words in its role's colour", async () => {
     ['grey', '○', C.dim],
   ] as const) {
     const p: Project = {
-      id: 'p',
+      id: asProjectId('p'),
       path: '/x/p',
       name: 'p',
       git: true,

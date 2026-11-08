@@ -4,6 +4,7 @@
 import { classTip } from '../client/lane.ts'
 import { state } from '../client/store.ts'
 import { kindName, t } from '../i18n/index.ts'
+import { asProjectId } from '../ids.ts'
 import {
   WATCH_MODEL,
   type FactoryItem,
@@ -174,7 +175,9 @@ export const projectsOf = (
 ) =>
   shown.flatMap(([host, r]) => {
     const h = state.hosts.find((x) => x.name === host)
-    const ids = [...new Set([...Object.keys(r.configured), ...r.items.map((i) => i.project), ...r.halted])]
+    const ids = [
+      ...new Set([...Object.keys(r.configured).map(asProjectId), ...r.items.map((i) => i.project), ...r.halted]),
+    ]
     return ids.map((id) => ({
       host,
       id,

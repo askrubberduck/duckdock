@@ -1,15 +1,16 @@
 import { expect, test } from 'bun:test'
 
+import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
 import type { FactoryItem, FactoryLog, FactoryReview, FactoryVerdict, Session } from '../protocol.ts'
 import { factoryItem } from './lane-fixture.ts'
 import { needOf } from './lane.ts'
 import { cardsOf, chatLane, hasPr, opens, taskOf } from './ticket-lane.ts'
 
 const item = (o: Partial<FactoryItem> = {}): FactoryItem =>
-  factoryItem('p1', 'DD-29', 'working', 100, {
+  factoryItem(asProjectId('p1'), 'DD-29', 'working', 100, {
     prompt: 'DD-29: Flakes under load\n\nFix them.\n\n## Acceptance criteria\n- two runs green\n- no timeout above 5 s',
-    workspace: 'w1',
-    session: 's2',
+    workspace: asWorkspaceId('w1'),
+    session: asSessionId('s2'),
     run: 2,
     ...o,
   })
@@ -21,7 +22,7 @@ const log = (
   from: FactoryLog['from'],
   to: FactoryLog['to'],
   reason: string | null = null,
-): FactoryLog => ({ project: 'p1', key: 'DD-29', run, ts, from, to, reason })
+): FactoryLog => ({ project: asProjectId('p1'), key: 'DD-29', run, ts, from, to, reason })
 const verdict = (run: number, pass: boolean[]): FactoryVerdict => ({
   run,
   round: 1,

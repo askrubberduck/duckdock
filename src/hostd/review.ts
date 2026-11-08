@@ -14,6 +14,7 @@ import {
   type Session,
   type SessionEvent,
   type Workspace,
+  type SessionId,
 } from '../protocol.ts'
 import { acceptanceOf } from '../tickets.ts'
 import { type Db } from './db.ts'
@@ -57,7 +58,7 @@ export function createReview(db: Db, sessions: Sessions, settings: Settings) {
   const reminded = new Set<string>() // reviewer chats told once to answer this round
   const starting = new Set<string>() // reviewed chats whose round is being started: a second start is refused
   let down = false // hostd stopping: the db closes under a PR post in flight
-  const get = (session: string): Review | null => {
+  const get = (session: SessionId): Review | null => {
     const r = raw.query('SELECT data FROM reviews WHERE session = ?').get(session) as { data: string } | null
     return r && JSON.parse(r.data)
   }
@@ -80,14 +81,14 @@ export function createReview(db: Db, sessions: Sessions, settings: Settings) {
     const r = v?.rounds.at(-1)
     return r && r.pass === null && !r.error ? r : null
   }
-  const fail = (session: string, reviewer: string, error: string) => {
+  const fail = (session: SessionId, reviewer: SessionId, error: string) => {
     const v = get(session),
       r = running(v)
     if (v && r?.reviewer === reviewer) ((r.error = error), save(v))
   }
   const git = (dir: string, args: string[]) => tryGit(dir, args, {}, 30_000)
   // The task the chat's work answers: the turn's prompt, else its first one.
-  const taskOf = (session: string, turn?: number) => {
+  const taskOf = (session: SessionId, turn?: number) => {
     const evs = db.events(session, 0) as SessionEvent[]
     const at = turn === undefined ? -1 : evs.findIndex((e) => e.type === 'turn_start' && e.turn === turn)
     if (turn !== undefined && at < 0) throw new Error(`no turn ${turn} in session ${session}`)
@@ -231,7 +232,7 @@ export function createReview(db: Db, sessions: Sessions, settings: Settings) {
     },
 
     // factory.verdict from a reviewer chat: its round's, once, while it runs and HEAD is still its commit.
-    async verdict(id: string, p: Params<'factory.verdict'>) {
+    async verdict(id: SessionId, p: Params<'factory.verdict'>) {
       const of = db.sessionOpts(id).reviewOf!
       const v0 = get(of),
         r0 = running(v0)
@@ -317,7 +318,7 @@ export function createReview(db: Db, sessions: Sessions, settings: Settings) {
       down = true
     },
 
-    onRemoved(id: string) {
+    onRemoved(id: SessionId) {
       reminded.delete(id)
       const v = get(id)
       if (v) {
@@ -327,7 +328,7 @@ export function createReview(db: Db, sessions: Sessions, settings: Settings) {
       }
       const r = raw
         .query("SELECT session FROM reviews WHERE json_extract(data, '$.rounds[#-1].reviewer') = ?")
-        .get(id) as { session: string } | null
+        .get(id) as { session: SessionId } | null
       if (r) fail(r.session, id, 'its reviewer chat was removed')
     },
   }

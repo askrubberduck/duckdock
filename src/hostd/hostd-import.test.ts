@@ -617,7 +617,7 @@ test('migration: old one-workspace-per-session DB gets projects; idempotent', as
       ['dddd', 'folder', projects[1]!.name],
     ])
     const sessions = await c.call<Session[]>('session.list')
-    expect(sessions.map((s) => [s.id, s.workspace.id])).toEqual([
+    expect(sessions.map((s): string[] => [s.id, s.workspace.id])).toEqual([
       ['aaaa', 'aaaa'],
       ['bbbb', 'bbbb'],
       ['cccc', 'bbbb'],

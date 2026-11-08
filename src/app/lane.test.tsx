@@ -6,6 +6,7 @@ import { act, type ReactNode } from 'react'
 import { needOf } from '../client/lane.ts'
 import { createMockClient, mockTickets } from '../client/mock.ts'
 import { state } from '../client/store.ts'
+import { asProjectId } from '../ids.ts'
 import type { FactoryItem, FactoryReview, Session } from '../protocol.ts'
 import { LineQuestion } from './chat-cards.tsx'
 import { all, html } from './factory-harness.tsx'
@@ -114,7 +115,10 @@ test("answering needs-you from the chat's card clears it in the chat and in the 
 
 test("a review round card lists its findings with file:line and status, and links the reviewer's conversation", async () => {
   const mock = createMockClient()
-  const [r1, r2] = (await mock.call('local', 'factory.reviews', { project: 'p1', key: 'ENG-160' })) as FactoryReview[]
+  const [r1, r2] = (await mock.call('local', 'factory.reviews', {
+    project: asProjectId('p1'),
+    key: 'ENG-160',
+  })) as FactoryReview[]
   const h = html(<EventCard c={{ k: 'review', ts: r1!.ts, r: r1! }} />) // an open finding: opened
   expect(h).toContain('Review r1')
   expect(h).toContain('codex-reviewer')

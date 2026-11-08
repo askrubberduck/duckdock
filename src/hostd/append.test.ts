@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import { asProjectId, asWorkspaceId } from '../ids.ts'
 import { ASK_CAP, askNote, type AdapterStart, type SessionEvent } from '../protocol.ts'
 import { openDb } from './db.ts'
 import { createSessions } from './sessions.ts'
@@ -22,9 +23,18 @@ async function chat(secrets: Record<string, string>, mcp?: Parameters<typeof cre
     approved: unknown[] = []
   const settings = createSettings(db, home, () => {})
   for (const [name, value] of Object.entries(secrets)) settings.secretSet({ name, value })
-  db.insertProject({ id: 'p', path: dir, name: 'p', git: false, createdAt: Date.now() })
+  db.insertProject({ id: asProjectId('p'), path: dir, name: 'p', git: false, createdAt: Date.now() })
   db.insertWorkspace(
-    { id: 'w', projectId: 'p', repoPath: dir, dir, mode: 'folder', name: 'w', branch: null, baseBranch: null },
+    {
+      id: asWorkspaceId('w'),
+      projectId: asProjectId('p'),
+      repoPath: dir,
+      dir,
+      mode: 'folder',
+      name: 'w',
+      branch: null,
+      baseBranch: null,
+    },
     false,
   )
   let opts!: AdapterStart
@@ -41,7 +51,7 @@ async function chat(secrets: Record<string, string>, mcp?: Parameters<typeof cre
     undefined,
     mcp,
   )
-  const s = await sessions.create({ workspace: 'w', agent: 'opencode', permission: 'ask' })
+  const s = await sessions.create({ workspace: asWorkspaceId('w'), agent: 'opencode', permission: 'ask' })
   await sessions.send({ session: s.id, text: 'go' })
   const events = () => ({
     stored: db.events(s.id, 0),

@@ -21,6 +21,8 @@ import {
   type Params,
   type Session,
   type SessionEvent,
+  type SessionId,
+  type WorkspaceId,
 } from '../protocol.ts'
 import type { Db } from './db.ts'
 
@@ -79,10 +81,10 @@ interface Chat {
   configure(p: Params<'session.configure'>): Promise<unknown>
   rename(p: Params<'session.rename'>): unknown
   events(p: Params<'session.events'>): SessionEvent[]
-  pending(id: string): Extract<SessionEvent, { type: 'approval_request' }>[]
-  redactFor<T>(id: string, v: T): T
-  note(id: string, message: string): void
-  changed(id: string): Session
+  pending(id: SessionId): Extract<SessionEvent, { type: 'approval_request' }>[]
+  redactFor<T>(id: SessionId, v: T): T
+  note(id: SessionId, message: string): void
+  changed(id: SessionId): Session
 }
 interface Mirror {
   cse: string
@@ -170,9 +172,9 @@ const verdict = (p: Promise<unknown>) =>
   )
 
 export function createRemote(db: Db, chat: Chat) {
-  const mirrors = new Map<string, Mirror>()
+  const mirrors = new Map<SessionId, Mirror>()
   // Enables still creating their claude.ai session; off: hostd stops or the chat goes meanwhile, so nothing attaches.
-  const enabling = new Map<string, { off?: boolean }>()
+  const enabling = new Map<SessionId, { off?: boolean }>()
 
   // A bridge call with the login: a rejected one is read again and retried once (the CLI may have refreshed it).
   async function withLogin<T>(f: (token: string) => Promise<T>): Promise<Exclude<T, { reason: 'oauth_rejected' }>> {
@@ -200,23 +202,23 @@ export function createRemote(db: Db, chat: Chat) {
     return c
   }
 
-  function save(id: string, m: Mirror) {
+  function save(id: SessionId, m: Mirror) {
     if (db.has(id) && m.h) db.setRemote(id, { id: m.cse, seq: m.h.getSequenceNum() })
   }
   // A failure the user must see: said in the chat, and Remote goes off.
-  function fail(id: string, e: unknown) {
+  function fail(id: SessionId, e: unknown) {
     if (!db.has(id)) return
     close(id) // first: the line below is not for claude.ai
     db.setRemote(id, null)
     chat.note(id, `Remote Control: ${why(e)}`)
     chat.changed(id)
   }
-  function close(id: string) {
+  function close(id: SessionId) {
     const e = enabling.get(id)
     if (e) e.off = true
     unmirror(id)
   }
-  function unmirror(id: string) {
+  function unmirror(id: SessionId) {
     const m = mirrors.get(id)
     mirrors.delete(id)
     if (!m) return
@@ -226,7 +228,7 @@ export function createRemote(db: Db, chat: Chat) {
   }
 
   // The worker token lasts hours: a fresh one before it ends, on the same transport.
-  function renew(id: string, m: Mirror, expiresIn: number) {
+  function renew(id: SessionId, m: Mirror, expiresIn: number) {
     m.refresh = setTimeout(async () => {
       try {
         const c = await mint(m.cse)
@@ -245,7 +247,7 @@ export function createRemote(db: Db, chat: Chat) {
   }
 
   // history: the chat's so far first, as session.events gives it (redacted with today's secrets).
-  async function attach(id: string, cse: string, seq: number, again = false, history = false) {
+  async function attach(id: SessionId, cse: string, seq: number, again = false, history = false) {
     unmirror(id)
     const m: Mirror = { cse, echo: [], answered: new Set(), always: new Set(), attachedAt: Date.now(), again }
     mirrors.set(id, m) // before the awaits: an off meanwhile closes it
@@ -454,7 +456,7 @@ export function createRemote(db: Db, chat: Chat) {
     // The chat was removed.
     drop: close,
     // Its workspace was archived: its agents stopped, and Remote goes off with them.
-    archived(ws: string) {
+    archived(ws: WorkspaceId) {
       for (const r of db.remotes(true))
         if (r.workspace === ws) (close(r.session), db.setRemote(r.session, null), chat.changed(r.session))
       for (const [id] of enabling) if (db.get(id)?.workspace.id === ws) close(id)

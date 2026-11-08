@@ -9,7 +9,7 @@ import { ago, ANSI, fmtDuration, key, setupText, tail, msg, notifyError } from '
 import type { Client } from '../client/types.ts'
 import type { createWsClient } from '../client/ws.ts'
 import { t } from '../i18n/index.ts'
-import type { Result, ScriptState, SetupState, Workspace } from '../protocol.ts'
+import type { Result, ScriptState, SetupState, Workspace, WorkspaceId } from '../protocol.ts'
 import { links } from './markdown.tsx'
 import { prefs, setPrefs } from './prefs.ts'
 import { copy, isRemote } from './tauri.ts'
@@ -20,7 +20,7 @@ type WsClient = ReturnType<typeof createWsClient>
 type DockTab = 'run' | number // number: a terminal's id
 export interface DockWs {
   host: string
-  id: string
+  id: WorkspaceId
   dir: string
 }
 interface DockTerm extends DockWs {
@@ -86,7 +86,7 @@ export type Docked = ReturnType<typeof useDock>
 // here) and as hostd's count of running ones changes (one started from another client). An untrusted file etc.: none.
 export function useScripts(
   client: Pick<Client, 'call'>,
-  ws: { host: string; id: string; running?: number } | null,
+  ws: { host: string; id: WorkspaceId; running?: number } | null,
   tick: number,
 ) {
   const [scripts, setScripts] = useState<ScriptState[]>([])

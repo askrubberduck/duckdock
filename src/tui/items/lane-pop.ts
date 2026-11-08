@@ -5,7 +5,7 @@ import { linksOfView, type Rel } from '../../client/ticket-edit.ts'
 import { type Client } from '../../client/types.ts'
 import { workCards } from '../../client/work.ts'
 import { t } from '../../i18n/index.ts'
-import { type Result, type FactoryReview } from '../../protocol.ts'
+import { type Result, type FactoryReview, type ProjectId } from '../../protocol.ts'
 import { type Tickets, type TicketView, onLineOf, type Ticket } from '../../tickets.ts'
 import { askAnswer } from '../cards.tsx'
 import { type Nav } from '../hooks/use-nav.ts'
@@ -15,7 +15,7 @@ import { connectedHosts } from '../nav.ts'
 import { type SetPop, type Run, type Pop } from './pop.ts'
 
 export type Lists = { h: string; r: Result<'factory.list'> }[]
-export type Line = { host: string; project: string }
+export type Line = { host: string; project: ProjectId }
 export type LaneActions = Pick<TicketOps, 'showTicket' | 'toLine' | 'editTicket' | 'saveLinks' | 'roundsOf'> & {
   openLink: (u: string) => void
   tabTo: Nav['tabTo']

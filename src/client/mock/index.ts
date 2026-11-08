@@ -6,6 +6,7 @@ import type {
   Method,
   Params,
   Project,
+  ProjectId,
   Result,
   Session,
   SessionEvent,
@@ -102,7 +103,7 @@ export function createMockClient(): Client {
       if (!hosts.find((h) => h.name === host)?.connected) throw new HostError('disconnected', `${host} is disconnected`)
       const r = (handlers[method] as (h: string, p: typeof params) => Result<typeof method>)(host, params)
       // As hostd: factory {project} once a factory.* call changed the line (a read changes nothing: no read loop).
-      const project = (params as { project?: string }).project
+      const project = (params as { project?: ProjectId }).project
       if (method.startsWith('factory.') && project) {
         const m = JSON.stringify(handlers['factory.list'](host, {}))
         if (facMarks.get(host) !== m) (facMarks.set(host, m), cx.emit({ type: 'factory', host, project }))

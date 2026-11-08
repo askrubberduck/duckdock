@@ -8,6 +8,7 @@ import { testRender } from '@opentui/react/test-utils'
 import { act, useMemo, type ReactNode } from 'react'
 
 import { FACTORY_LOOK } from '../client/look.ts'
+import { asSessionId } from '../ids.ts'
 import type { AgentEvent, SessionEvent } from '../protocol.ts'
 import { Approval, AskBlock, Dispute, statePip, Verdict } from './cards.tsx'
 import { CardLine } from './lane.tsx'
@@ -29,7 +30,9 @@ async function draw(el: ReactNode) {
   return f
 }
 const entries = (es: AgentEvent[], pending = false) => {
-  const nodes = tree(es.map((e, i): SessionEvent => ({ ...e, session: 'x', seq: i + 1, ts: (i + 1) * 1000 })))
+  const nodes = tree(
+    es.map((e, i): SessionEvent => ({ ...e, session: asSessionId('x'), seq: i + 1, ts: (i + 1) * 1000 })),
+  )
   return function E() {
     const r = useRenderer()
     const st = useMemo(() => SyntaxStyle.fromStyles({ default: { fg: C.text } }, r.nativeScene), [r])
@@ -145,7 +148,7 @@ test("the approval: the chat's pending one is the block /factory's choices draw 
   const E = entries([ask], true)
   const chat = await draw(<E />)
   expect(chat).toMatch(/│ ! Run this command\?\n│ bun run typecheck/)
-  expect(chat).toBe(await draw(<Approval e={{ ...ask, session: 'x', seq: 1, ts: 1000 }} />))
+  expect(chat).toBe(await draw(<Approval e={{ ...ask, session: asSessionId('x'), seq: 1, ts: 1000 }} />))
   // /factory's document to accept: the same block, its title as head
   const doc = await draw(
     <AskBlock
@@ -171,7 +174,7 @@ test("a ticket_edit's approval: the title before and after, the description's di
         tool: 'duckdock.ticket_edit',
         input: { title: 'New', body: `Kind: code\n${body}` },
         before: { key: 'DD-74', title: 'Old', body },
-        session: 'x',
+        session: asSessionId('x'),
         seq: 1,
         ts: 1000,
       }}

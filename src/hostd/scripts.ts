@@ -4,7 +4,7 @@ import { type ChildProcess, spawn } from 'node:child_process'
 import { realpathSync } from 'node:fs'
 import { resolve } from 'node:path'
 
-import type { Notifications, Params, Result, ScriptState, SetupState, Workspace } from '../protocol.ts'
+import type { Notifications, Params, Result, ScriptState, SetupState, Workspace, WorkspaceId } from '../protocol.ts'
 import type { Db } from './db.ts'
 import { exitOf, killGroup, psRows } from './proc.ts'
 import { redactStream } from './redact.ts'
@@ -20,7 +20,7 @@ const NOTE_CHARS = 64 << 10
 const PORTS = 10
 
 interface Proc {
-  ws: string
+  ws: WorkspaceId
   name: string
   child: ChildProcess
   exited: Promise<number | null>
@@ -84,12 +84,12 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
   const times = new Map<string, { startedAt: number; endedAt?: number }>() // "ws/name" -> last run's
   const closing = new Set<string>() // workspaces being removed: nothing new starts
   let shutting = false // stopAll began: nothing new starts
-  const key = (ws: string, name: string) => `${ws}/${name}`
+  const key = (ws: WorkspaceId, name: string) => `${ws}/${name}`
   // Workspace.running: run scripts only (setup and teardown show as Workspace.setup and the archive).
-  const runs = (ws: string) =>
+  const runs = (ws: WorkspaceId) =>
     [...procs.values()].filter((p) => p.ws === ws && p.name !== 'setup' && p.name !== 'teardown').length
   const withRuns = (w: Workspace): Workspace => (runs(w.id) ? { ...w, running: runs(w.id) } : w)
-  const runsChanged = (ws: string) => {
+  const runsChanged = (ws: WorkspaceId) => {
     const w = db.workspace(ws)
     if (w) broadcast('workspace', withRuns(w))
   }
@@ -125,7 +125,7 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
     return p
   }
 
-  function append(ws: string, name: string, chunk: string) {
+  function append(ws: WorkspaceId, name: string, chunk: string) {
     const k = key(ws, name)
     const l = logs.get(k) ?? { chunks: [], len: 0, truncated: false }
     l.chunks.push(chunk)
@@ -243,7 +243,7 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
     await p.exited
   }
 
-  const setSetup = (id: string, s: SetupState) => {
+  const setSetup = (id: WorkspaceId, s: SetupState) => {
     db.setSetup(id, s)
     const w = db.workspace(id)
     if (w) broadcast('workspace', withRuns(w))
@@ -256,7 +256,7 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
     void p.exited.then((code) => setSetup(w.id, { state: code === 0 ? 'ok' : 'failed', code }))
   }
 
-  const mustWs = (id: string) => {
+  const mustWs = (id: WorkspaceId) => {
     const w = db.workspace(id)
     if (!w) throw new Error(`no workspace ${id}`)
     if (w.archivedAt) throw new Error(`workspace ${w.name} is archived; restore it first`)
@@ -309,7 +309,7 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
     },
 
     // The workspace row is gone (its port with it).
-    forget(ws: string) {
+    forget(ws: WorkspaceId) {
       for (const m of [logs, codes, times]) for (const k of m.keys()) if (k.startsWith(`${ws}/`)) m.delete(k)
       closing.delete(ws)
     },
@@ -399,7 +399,7 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
     },
 
     running: () => procs.size,
-    runningIn: (ws: string) => [...procs.values()].filter((p) => p.ws === ws).length,
+    runningIn: (ws: WorkspaceId) => [...procs.values()].filter((p) => p.ws === ws).length,
     withRuns,
 
     stopAll() {

@@ -5,6 +5,7 @@ import { createMockClient } from '../../client/mock.ts'
 import { seedLoadout } from '../../client/models.ts'
 import { state } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
+import { asProjectId } from '../../ids.ts'
 import type { FactoryItem, Result } from '../../protocol.ts'
 import { connectedHosts, findProject } from '../nav.ts'
 import { viewsLab } from '../views-lab.ts'
@@ -45,8 +46,8 @@ test("/factory: a project's head row, then its items; a gate item's choice goes 
   const pops: Pop[] = [],
     calls: unknown[][] = []
   const fac = {
-    box: list([factoryItem('p1', 'DD-7', 'proposed', 0)]),
-    gone: list([factoryItem('p2', 'DD-8', 'queued', 0)]),
+    box: list([factoryItem(asProjectId('p1'), 'DD-7', 'proposed', 0)]),
+    gone: list([factoryItem(asProjectId('p2'), 'DD-8', 'queued', 0)]),
   }
   const rows = factoryItems({ fac, cols: 120, slots: [], now: 0 }, acts(pops, calls))
   expect(rows.map((x) => x.id)).toEqual(['box/p1', 'box/p1/DD-7']) // a host not connected: none of its rows

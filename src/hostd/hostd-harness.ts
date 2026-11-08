@@ -16,6 +16,7 @@ import type {
   ListUsage,
   Notifications,
   Project,
+  ProjectId,
   Result,
   Session,
   SessionEvent,
@@ -596,7 +597,7 @@ export async function line(
 
 // A provider out on the host (factory_providers) as an outage leaves it, claude's of an unknown account by default, for
 // an hour; allBack: every one gone, as if a probe brought it back.
-export const putOut = (home: string, project: string, e: Partial<Out> = {}) =>
+export const putOut = (home: string, project: ProjectId, e: Partial<Out> = {}) =>
   createFactoryStore(openDb(home).raw).putOut({
     key: 'claude:unknown',
     agent: 'claude',

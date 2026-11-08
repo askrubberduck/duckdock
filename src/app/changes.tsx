@@ -8,7 +8,15 @@ import { defaultPick, type DiffBase } from '../client/prs.ts'
 import { notify, state, type Key } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t, tn } from '../i18n/index.ts'
-import { type DiffAt, type DiffCommit, type DiffStat, isKind, type PullRequest } from '../protocol.ts'
+import {
+  type DiffAt,
+  type DiffCommit,
+  type DiffStat,
+  isKind,
+  type PullRequest,
+  type SessionId,
+  type WorkspaceId,
+} from '../protocol.ts'
 import { copy, isRemote } from './tauri.ts'
 import { Icon } from './ui/icons.tsx'
 import { Chip, type MenuItems } from './ui/menu.tsx'
@@ -41,10 +49,10 @@ export function useChanges({
   pr,
 }: {
   client: Client
-  at?: { host: string; ws: string }
+  at?: { host: string; ws: WorkspaceId }
   on: boolean
   branch: string | null
-  chat?: { id: string; k: Key }
+  chat?: { id: SessionId; k: Key }
   tick: number
   bases: DiffBase[]
   confirm: Confirm
@@ -341,9 +349,9 @@ export function commentBlock(path: string, r: LineRange, text: string) {
 export function useDiff(
   client: Client,
   host: string,
-  ws: string,
+  ws: WorkspaceId | '', // '': none, with on false
   branch: string | null,
-  chatId: string | undefined,
+  chatId: SessionId | undefined,
   pick: string,
   tick: string,
   onCount: ((n: number) => void) | undefined,
@@ -356,13 +364,13 @@ export function useDiff(
     commits?: DiffCommit[]
     for: string
     host: string
-    ws: string
+    ws: WorkspaceId
     base?: string
   } | null>(null)
   const asked = `${host}\0${ws}\0${branch ?? ''}\0${chatId ?? ''}\0${pick}\0${tick}`
   const up = state.hosts.find((h) => h.name === host)?.connected
   useEffect(() => {
-    if (!on) return
+    if (!on || !ws) return
     let live = true
     const t = diffParams(pick, chatId)
     const at = { for: asked, host, ws, ...('base' in t && { base: t.base }) }

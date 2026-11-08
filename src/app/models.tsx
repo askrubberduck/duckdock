@@ -9,7 +9,15 @@ import type { BrowserProfile, Lab, Links, OpenLinks } from '../client/prefs.ts'
 import { changed, getVersion, notify, subscribe, msg, notifyError } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { optionName, t } from '../i18n/index.ts'
-import { AGENTS, type AgentKind, type AgentOption, type HostStatus, type ModelInfo, type Result } from '../protocol.ts'
+import {
+  AGENTS,
+  type AgentKind,
+  type AgentOption,
+  type HostStatus,
+  type ModelInfo,
+  type Result,
+  type ProjectId,
+} from '../protocol.ts'
 import { ALT, kbd, MAC } from './keys.ts'
 import { AgentGlyph, Icon } from './ui/icons.tsx'
 import { Menu, PickList, Popover, type MenuItems, type PickItem } from './ui/menu.tsx'
@@ -20,10 +28,10 @@ type Call = Client['call']
 export { canSeed, MAX_SLOTS, nextEffort, seedLoadout, switchBy, windowLabel, type Slot } from '../client/models.ts'
 
 const listings = new Map<string, Listing | null>() // null: in flight
-const keyOf = (host: string, agent: AgentKind, project?: string) => `${host}\0${agent}\0${project ?? ''}`
-export const peek = (host: string, agent: AgentKind, project?: string) => listings.get(keyOf(host, agent, project))
+const keyOf = (host: string, agent: AgentKind, project?: ProjectId) => `${host}\0${agent}\0${project ?? ''}`
+export const peek = (host: string, agent: AgentKind, project?: ProjectId) => listings.get(keyOf(host, agent, project))
 // Starts the listing unless it is cached or in flight.
-export function load(call: Call, host: string, agent: AgentKind, project?: string) {
+export function load(call: Call, host: string, agent: AgentKind, project?: ProjectId) {
   const k = keyOf(host, agent, project)
   if (listings.has(k)) return
   listings.set(k, null)
@@ -123,7 +131,7 @@ export function unavailable(
 }
 // Loads what availability needs on host: its status and the listings of the loadout's agents (for project:
 // the composer's workspace; Settings lists the home).
-export function useAvailability(call: Call, host: string | undefined, on = true, project?: string) {
+export function useAvailability(call: Call, host: string | undefined, on = true, project?: ProjectId) {
   useSyncExternalStore(subscribe, getVersion)
   const slots = loadout()
   useEffect(() => {
@@ -134,15 +142,15 @@ export function useAvailability(call: Call, host: string | undefined, on = true,
   return (s: Slot) => (host ? unavailable(s, host, peekStatus(host), peek(host, s.agent, project)) : null)
 }
 
-const modelOf = (host: string, s: Pick<Slot, 'agent' | 'model'>, project?: string) =>
+const modelOf = (host: string, s: Pick<Slot, 'agent' | 'model'>, project?: ProjectId) =>
   peek(host, s.agent, project)?.models.find((m) => m.id === s.model)
-const nameOf = (host: string, s: Pick<Slot, 'agent' | 'model'>, project?: string) =>
+const nameOf = (host: string, s: Pick<Slot, 'agent' | 'model'>, project?: ProjectId) =>
   modelOf(host, s, project)?.name ?? s.model
-export const slotLabel = (host: string, s: Slot, project?: string) =>
+export const slotLabel = (host: string, s: Slot, project?: ProjectId) =>
   modelLabel(s, peek(host, s.agent, project)?.models)
 // A slot's fast as sent: dropped where the host's listing says its model (no model: the default one) has none, or is
 // not loaded yet; hostd would refuse it.
-export const fastOf = (host: string, s: Slot, project?: string) =>
+export const fastOf = (host: string, s: Slot, project?: ProjectId) =>
   !!s.fast && !!peek(host, s.agent, project)?.models.find((x) => (s.model ? x.id === s.model : x.isDefault))?.fast
 
 // One line for the model menu: "5-hour 42% · Week 61%".
@@ -189,7 +197,7 @@ function ModelPicker({
   close,
 }: {
   host: string
-  project?: string
+  project?: ProjectId
   agents: AgentKind[]
   agent: AgentKind
   value?: Slot
@@ -296,7 +304,7 @@ export function ModelMenu({
 }: {
   call: Call
   host: string
-  project?: string
+  project?: ProjectId
   value: Slot
   set: (s: Slot) => void
   fixed?: AgentKind
@@ -410,7 +418,7 @@ function MenuPanel({
   close: () => void
   call: Call
   host: string
-  project?: string
+  project?: ProjectId
   value: Slot
   set: (s: Slot) => void
   fixed?: AgentKind

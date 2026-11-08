@@ -8,12 +8,15 @@ import type {
   AgentKind,
   Params,
   Project,
+  ProjectId,
   Result,
   Session,
   SessionEvent,
+  SessionId,
   StopReason,
   TicketBefore,
   Workspace,
+  WorkspaceId,
 } from '../protocol.ts'
 import type { Blobs } from './blob.ts'
 import type { Db, ProjectRow } from './db.ts'
@@ -26,15 +29,15 @@ import { createWorkspaces } from './sessions-workspaces.ts'
 import type { Broadcast, Settings } from './settings.ts'
 
 type Mcp = {
-  spec(session: string, write: boolean): AdapterStart['mcp']
-  drop(session: string): void
-  who(token: unknown): string | undefined
-  before?(session: string, input: unknown, ask: string): Promise<TicketBefore | 'busy' | null>
-  decided?(session: string, ask: string, allow: boolean): void
+  spec(session: SessionId, write: boolean): AdapterStart['mcp']
+  drop(session: SessionId): void
+  who(token: unknown): SessionId | undefined
+  before?(session: SessionId, input: unknown, ask: string): Promise<TicketBefore | 'busy' | null>
+  decided?(session: SessionId, ask: string, allow: boolean): void
 }
 type Check = (
   agent: AgentKind,
-  project: string,
+  project: ProjectId,
   model?: string,
   effort?: string,
   fast?: boolean,
@@ -50,7 +53,7 @@ export type Deps = {
   blobs: Blobs
   usage: (agent: AgentKind, e: Extract<AdapterEvent, { type: 'usage' }>) => void
   mcp?: Mcp
-  must: (id: string) => Session
+  must: (id: SessionId) => Session
   redact: <T>(v: T, extra?: Record<string, string>) => T
   broadcast: Broadcast
   down: boolean // stopAll began
@@ -63,38 +66,38 @@ export type Ctx = Deps & {
     create(
       p: Params<'session.create'>,
       check?: Check,
-      link?: { handoffFrom?: string; title?: string; factory?: boolean; startedBy?: string },
+      link?: { handoffFrom?: SessionId; title?: string; factory?: boolean; startedBy?: SessionId },
     ): Promise<Session>
     send(p: Params<'session.send'>, relay?: string, still?: () => boolean): Promise<{}>
-    changed(id: string): Session
+    changed(id: SessionId): Session
     remove(p: Params<'session.remove'>): Promise<{}>
   }
   // sessions-turns.ts: the live chats (lives), their adapters, turns, asks, tasks and shell runs.
-  liveSession(id: string): Session
-  append(id: string, e: AgentEvent): void
-  syncTodos(id: string): boolean
+  liveSession(id: SessionId): Session
+  append(id: SessionId, e: AgentEvent): void
+  syncTodos(id: SessionId): boolean
   cutShort(s: Session, why: string, quiet?: boolean): void
   notReleased(s: Session): void
   notMidTurn(s: Session): void
   adapterFor(s: Session, quiet?: boolean): Promise<Adapter>
-  stopAdapter(id: string, reason: StopReason): Promise<void>
-  stopShells(id: string): void
-  newId(): string
-  secretsOf(a: AgentKind, project: string, o: object): Record<string, string>
+  stopAdapter(id: SessionId, reason: StopReason): Promise<void>
+  stopShells(id: SessionId): void
+  newId(): SessionId
+  secretsOf(a: AgentKind, project: ProjectId, o: object): Record<string, string>
   eventAt(s: Session, seq: unknown, max: number): void
-  liveSecrets(id: string): Record<string, string> | undefined
-  bgOf(id: string): number
-  shellsOf(id: string): number
+  liveSecrets(id: SessionId): Record<string, string> | undefined
+  bgOf(id: SessionId): number
+  shellsOf(id: SessionId): number
   // sessions-workspaces.ts: projects, workspaces and their git worktrees, one op at a time per workspace (serial).
-  mustWs(id: string): Workspace
+  mustWs(id: WorkspaceId): Workspace
   mustProject(id: string): ProjectRow
   liveProject(id: string): ProjectRow
-  liveWs(id: string): Workspace
+  liveWs(id: WorkspaceId): Workspace
   dirOf(w: Workspace): string
   ownFile(real: string): boolean
   holdsHome(w: Workspace): void
   serial<T>(id: string, f: () => Promise<T>, block?: boolean): Promise<T>
-  wsRemoving(id: string): boolean
+  wsRemoving(id: WorkspaceId): boolean
   projectRemoving(id: string): boolean
   addProject(path: string): Promise<Project>
   checkedOut(dir: string): Promise<string | null>
@@ -102,18 +105,18 @@ export type Ctx = Deps & {
   wtDir(repo: string, n: string): string
   createWorkspace(p: Params<'workspace.create'>): Promise<Workspace>
   forkWorkspace(src: Workspace): Promise<Workspace>
-  chatsIn(ws: string): Session[]
-  busyWhy(ws: string): string | null
+  chatsIn(ws: WorkspaceId): Session[]
+  busyWhy(ws: WorkspaceId): string | null
   notBusy(dir: string, shown: string): Promise<void>
-  stopChats(ws: string, why: string, reason: StopReason): Promise<void>
-  wsChanged(id: string): Workspace
-  opWs(id: string): Workspace
+  stopChats(ws: WorkspaceId, why: string, reason: StopReason): Promise<void>
+  wsChanged(id: WorkspaceId): Workspace
+  opWs(id: WorkspaceId): Workspace
   restoreWorkspace(p: Params<'workspace.restore'>): Promise<Workspace>
-  removeWorkspace(id: string, undoImport?: boolean, force?: boolean): Promise<{}>
-  renameBranch(ws: string, slug: string): Promise<void>
-  markImported(id: string, x: { branch: string; tip: string | null }): void
+  removeWorkspace(id: WorkspaceId, undoImport?: boolean, force?: boolean): Promise<{}>
+  renameBranch(ws: WorkspaceId, slug: string): Promise<void>
+  markImported(id: WorkspaceId, x: { branch: string; tip: string | null }): void
   // sessions-diff.ts: Workspace.diff, workspace.diff and workspace.revert.
-  queueDiff(id: string): void
+  queueDiff(id: WorkspaceId): void
   baseOf(w: Workspace): Promise<Base | null>
   ownBase(w: Workspace, b?: string | null, base?: Base | null): Promise<string | null>
   workspaceDiff(p: Params<'workspace.diff'>): Promise<Result<'workspace.diff'>>
@@ -154,7 +157,7 @@ export function createSessions(
             ? (scripts.withRuns(p as Workspace) as typeof p)
             : p,
       ),
-    must: (id: string) => {
+    must: (id: SessionId) => {
       const s = db.get(id)
       if (!s) throw new Error(`no session ${id}`)
       return s

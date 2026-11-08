@@ -1,15 +1,16 @@
+import { asProjectId } from '../ids.ts'
 // Views (protocol.ts ViewSettings) as clients follow them, for their toasts: an item's build that ended since the
 // last list this client saw it in (building, then ready or failed), and the state of the builds this client started in
 // a workspace (hostd tells no client of those). Every factory.list a client reads goes through feed; onEnd hears the
 // ends (the views lab on).
-import type { FactoryItem, ViewState } from '../protocol.ts'
+import type { FactoryItem, ProjectId, ViewState } from '../protocol.ts'
 
 const seen = new Map<string, ViewState['state']>() // by host/project/key/name
 let onEnd: ((host: string, item: FactoryItem, v: ViewState) => void) | null = null
 export const onViewEnd = (f: typeof onEnd) => void (onEnd = f)
 // project: the list's (factory.list's own), else all of the host's: what it no longer has (an item gone, a view gone
 // from it) is forgotten, so nothing waits on it.
-export function feed(host: string, items: FactoryItem[], project?: string) {
+export function feed(host: string, items: FactoryItem[], project?: ProjectId) {
   const here = new Set<string>()
   for (const i of items)
     for (const v of i.views ?? []) {
@@ -25,7 +26,7 @@ export function feed(host: string, items: FactoryItem[], project?: string) {
 // What to read again while nothing else lists them: each host's projects with a build under way as last seen.
 export const buildingIn = () =>
   [...new Set([...seen].filter(([, s]) => s === 'building').map(([k]) => k.split('/').slice(0, 2).join('/')))].map(
-    (x) => ({ host: x.slice(0, x.indexOf('/')), project: x.slice(x.indexOf('/') + 1) }),
+    (x) => ({ host: x.slice(0, x.indexOf('/')), project: asProjectId(x.slice(x.indexOf('/') + 1)) }), // its own key's
   )
 // A workspace's view, by host/workspace/name: building while this client's call runs, then how it ended (a view.run's
 // failed state, or the call failing: failed).

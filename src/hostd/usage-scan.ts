@@ -29,6 +29,7 @@ import {
   type SessionStatus,
   type TokenCounts,
   type TurnUsage,
+  type SessionId,
 } from '../protocol.ts'
 import type { openDb } from './db.ts'
 import { recordUsage, type UsageInsert } from './usage.ts'
@@ -309,7 +310,7 @@ const under = (path: string, dir: string) => path === dir || path.startsWith(dir
 type Bind = SQLQueryBindings[]
 // A transcript's chat here (own): its session, workspace and project.
 type OwnRow = {
-  id: string
+  id: SessionId
   title: string
   status: SessionStatus
   ws: string
@@ -326,7 +327,7 @@ export function createScanner(o: {
   home: string
   roots: () => { claude: string[]; codex: string[] }
   account: (agent: AgentKind, configDir?: string) => Promise<Account>
-  running?: (sessionId: string) => number | undefined // a chat's running turn's start (sessions.turnStarted)
+  running?: (sessionId: SessionId) => number | undefined // a chat's running turn's start (sessions.turnStarted)
 }) {
   const { db, dbApi } = o
   let current: Promise<void> | null = null

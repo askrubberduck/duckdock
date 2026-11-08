@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from 'react'
 
 import { msg, tail, ANSI } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
-import { type ScriptState } from '../../protocol.ts'
+import { type ScriptState, type WorkspaceId } from '../../protocol.ts'
 import { LOAD_DELAY, run } from '../nav.ts'
 import { type Nav } from './use-nav.ts'
 
@@ -19,7 +19,7 @@ export function useScripts(m: ScriptsModel) {
   // Scripts of the selected workspace (its tab shows whether one failed). An untrusted project file etc. lists nothing;
   // the error shows instead.
   const scriptsKey = w ? `${at.h.name}/${w.id}` : ''
-  const loadScripts = (host: string, ws: string) =>
+  const loadScripts = (host: string, ws: WorkspaceId) =>
     call(host, 'script.list', { workspace: ws }).then(
       (x) => setScripts({ for: `${host}/${ws}`, list: x.run, err: '' }),
       (e) => setScripts({ for: `${host}/${ws}`, list: [], err: msg(e) }),

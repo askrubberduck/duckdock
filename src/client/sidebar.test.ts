@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 
+import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
 import type { Project, Session, Workspace } from '../protocol.ts'
 import { createMockClient } from './mock.ts'
 import {
@@ -23,7 +24,7 @@ import {
 import type { HostState } from './types.ts'
 
 const proj = (id: string, path: string, o: Partial<Project> = {}): Project => ({
-  id,
+  id: asProjectId(id),
   path,
   name: path.split('/').pop()!,
   git: true,
@@ -34,7 +35,7 @@ const proj = (id: string, path: string, o: Partial<Project> = {}): Project => ({
   ...o,
 })
 const ws = (id: string, p: Project, archivedAt?: number): Workspace => ({
-  id,
+  id: asWorkspaceId(id),
   projectId: p.id,
   name: id,
   repoPath: p.path,
@@ -45,7 +46,7 @@ const ws = (id: string, p: Project, archivedAt?: number): Workspace => ({
   ...(archivedAt && { archivedAt }),
 })
 const chat = (w: Workspace, status: Session['status']): Session => ({
-  id: `s${w.id}${status}`,
+  id: asSessionId(`s${w.id}${status}`),
   agent: 'claude',
   agentSessionId: 'x',
   status,
@@ -109,7 +110,7 @@ test('one host: only its projects', () => {
     ['web', ['box']],
     ['api', ['box']],
   ])
-  expect(groupWss(groups([a, b], 'box')[0]!).map((x) => x.w.id)).toEqual(['b1'])
+  expect(groupWss(groups([a, b], 'box')[0]!).map((x) => x.w.id)).toEqual([asWorkspaceId('b1')])
   expect(view([a, b], 'local')).toEqual([['web', ['local']]])
 })
 
@@ -151,7 +152,9 @@ test("hover card's chat: the most urgent, else the latest", () => {
     s.status === 'needs-approval' ? 'input' : s.status === 'error' ? 'error' : undefined
   const [idle, err, ask] = [chat(w, 'idle'), chat(w, 'error'), chat(w, 'needs-approval')]
   expect(urgentChat('h', [idle, err, ask], m)).toBe(ask)
-  expect(urgentChat('h', [idle, { ...idle, id: 'later' }], m, (_, s) => (s.id === 'later' ? 2 : 1))!.id).toBe('later')
+  expect(
+    urgentChat('h', [idle, { ...idle, id: asSessionId('later') }], m, (_, s) => (s.id === 'later' ? 2 : 1))!.id,
+  ).toBe(asSessionId('later'))
   expect(urgentChat('h', [], m)).toBeUndefined()
 })
 
@@ -205,7 +208,7 @@ test("a group's workspaces keep host and creation order, whatever chat was activ
   const b = host('box', [q], [ws('b1', q)], [{ ...chat(ws('b1', q), 'idle'), createdAt: Date.now() + 1 }])
   expect(
     groupWss(groups([host('local', [p], [w1!, w2!], [chat(w1!, 'idle'), late]), b])[0]!).map((x) => x.w.id),
-  ).toEqual(['w1', 'w2', 'b1'])
+  ).toEqual([asWorkspaceId('w1'), asWorkspaceId('w2'), asWorkspaceId('b1')])
 })
 
 test('groups and pins: one place per workspace; a drop moves it, a move to another host keeps it; counts per host', () => {
@@ -265,12 +268,15 @@ test('switching to a host: its first waiting chat (asking first), else its last 
   const m = (_: string, s: Session) =>
     s.status === 'needs-approval' ? 'input' : s.status === 'error' ? 'error' : undefined
   const quiet = host('box', [p], [b1, b2, b3])
-  expect(landing(quiet, 'b2', m)).toEqual({ ws: 'b2' })
-  expect(landing(quiet, 'b3', m)).toEqual({ ws: 'b1' }) // archived since
-  expect(landing(quiet, undefined, m)).toEqual({ ws: 'b1' })
+  expect(landing(quiet, 'b2', m)).toEqual({ ws: asWorkspaceId('b2') })
+  expect(landing(quiet, 'b3', m)).toEqual({ ws: asWorkspaceId('b1') }) // archived since
+  expect(landing(quiet, undefined, m)).toEqual({ ws: asWorkspaceId('b1') })
   expect(landing(host('box', [p]), 'b1', m)).toEqual({ ws: undefined })
   const asks = chat(b2, 'needs-approval')
-  expect(landing(host('box', [p], [b1, b2], [chat(b1, 'error'), asks]), 'b1', m)).toEqual({ ws: 'b2', chat: asks })
+  expect(landing(host('box', [p], [b1, b2], [chat(b1, 'error'), asks]), 'b1', m)).toEqual({
+    ws: asWorkspaceId('b2'),
+    chat: asks,
+  })
 })
 
 test('Add to host offers only hosts the project is not on, whichever host the sidebar shows', () => {

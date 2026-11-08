@@ -37,6 +37,7 @@ import {
   type Trust,
   type TrustMode,
   type Style,
+  type ProjectId,
 } from '../protocol.ts'
 import {
   BRANCH_PREFIX,
@@ -395,7 +396,7 @@ export type Broadcast = <M extends keyof Notifications>(m: M, p: Notifications[M
 export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   const secrets = secretStore(home)
   const host = () => db.settings('host')
-  const project = (id: string) => {
+  const project = (id: ProjectId) => {
     const p = db.project(id)
     if (!p) throw new Error(`no project ${id}`)
     return p
@@ -439,7 +440,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   }
   // The project file is repo content: until the user trusts this exact content (settings.trust) only
   // a valid branchPrefix applies, and nothing else in it, broken or not, affects the project.
-  const layers = (projectId: string) => {
+  const layers = (projectId: ProjectId) => {
     const p = project(projectId)
     const file = readProjectFile(p.path)
     const mode = view(p, file).trustMode
@@ -460,7 +461,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   }
   // Backstop: a trusted file that no longer validates (say, a newly denied env name, or any error
   // in trusted mode) is an error.
-  const strict = (projectId: string) => {
+  const strict = (projectId: ProjectId) => {
     const l = layers(projectId)
     if (l.mode !== 'unsafe' && l.trust.state === 'trusted' && l.file.error)
       throw new Error(`project settings: ${l.file.error}`)
@@ -471,7 +472,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   // values by name, never sent anywhere; hostd redacts them from agent output.
   function spawn(
     a: AgentKind,
-    projectId: string,
+    projectId: ProjectId,
     s: {
       env?: Record<string, string>
       model?: string
@@ -557,7 +558,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     },
     view: (p: ProjectRow) => view(p),
     // What spawn's trusted would say now: a running adapter started otherwise is restarted (sessions.ts).
-    trusted(projectId: string) {
+    trusted(projectId: ProjectId) {
       try {
         const l = layers(projectId)
         return l.mode !== 'unsafe' && l.trust.state === 'trusted'
@@ -576,7 +577,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     },
 
     // Gated by trust: what workspace setup and (later) scripts may use.
-    effective: (projectId: string) => {
+    effective: (projectId: ProjectId) => {
       const l = strict(projectId)
       return effective(l.host, l.gated, l.local)
     },
@@ -585,7 +586,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     spawn,
     // agent.models: what an agent of this project, else one from the host layers alone, starts with.
     // trusted: the project file is trusted (green); only then does a listing read the project's own config.
-    listEnv(a: AgentKind, projectId?: string) {
+    listEnv(a: AgentKind, projectId?: ProjectId) {
       if (projectId !== undefined) return spawn(a, projectId, {})
       const h = host()
       const used: Record<string, string> = {}
@@ -626,7 +627,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     // host and local layers (checkProject refuses them in the repo file), which the user wrote, and the
     // command is repo content the user approved (or trusted) and chose to run.
     // withSecrets false (setup/teardown, which run unasked): entries using a secret are left out.
-    scriptEnv(projectId: string, withSecrets: boolean) {
+    scriptEnv(projectId: ProjectId, withSecrets: boolean) {
       const l = strict(projectId)
       const all = { ...l.host.env, ...l.gated?.env, ...l.local.env }
       if (!withSecrets)

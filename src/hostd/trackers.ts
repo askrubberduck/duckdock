@@ -14,6 +14,9 @@ import {
   type TicketDraft,
   type TodoItem,
   type TrackerArgs,
+  type SessionId,
+  type WorkspaceId,
+  type ProjectId,
 } from '../protocol.ts'
 import { createTickets, keyOf, runOp, type TicketList, type TicketView } from '../tickets.ts'
 import { self } from './bridge.ts'
@@ -39,22 +42,22 @@ type Fetch = (url: string, init?: RequestInit) => Promise<Response>
 export function createTrackers<S>(o: {
   home: string
   settings: Pick<Settings, 'trackers' | 'trusted'>
-  session: (id: string) => Session | null | undefined
-  origin: (projectId: string) => string | null | undefined
-  factory?: (session: string) => boolean // a factory line's chat: bypass, no human approves its tool calls
-  write?: (session: string, op: (typeof TRACKER_OPS)[number], args: TrackerArgs) => Promise<unknown> // a line chat's write: the line's (factory.ts write)
-  inspector?: (session: string) => boolean // a factory line's inspector chat: its MCP server lists factory_verdict
-  reviewer?: (session: string) => boolean // a read-only reviewer chat (workspace.review): no ticket writes
-  builder?: (session: string) => boolean // a factory line's builder chat: its MCP server lists factory_propose
-  doc?: (session: string) => boolean // a builder of a document kind: also factory_result
-  role?: (session: string) => boolean // a factory line's role chat: factory_answer
-  product?: (session: string) => boolean // a project's product chat: factory_decide alone
+  session: (id: SessionId) => Session | null | undefined
+  origin: (projectId: ProjectId) => string | null | undefined
+  factory?: (session: SessionId) => boolean // a factory line's chat: bypass, no human approves its tool calls
+  write?: (session: SessionId, op: (typeof TRACKER_OPS)[number], args: TrackerArgs) => Promise<unknown> // a line chat's write: the line's (factory.ts write)
+  inspector?: (session: SessionId) => boolean // a factory line's inspector chat: its MCP server lists factory_verdict
+  reviewer?: (session: SessionId) => boolean // a read-only reviewer chat (workspace.review): no ticket writes
+  builder?: (session: SessionId) => boolean // a factory line's builder chat: its MCP server lists factory_propose
+  doc?: (session: SessionId) => boolean // a builder of a document kind: also factory_result
+  role?: (session: SessionId) => boolean // a factory line's role chat: factory_answer
+  product?: (session: SessionId) => boolean // a project's product chat: factory_decide alone
   ask: (s: S, p: { id: string; op: (typeof TRACKER_OPS)[number]; args: TrackerArgs; trusted: boolean }) => void
-  note: (workspace: string) => TodoNotes // the task-list comments last sent for the workspace, by key (db.ticketTodos)
-  setNote: (workspace: string, v: TodoNotes) => void
+  note: (workspace: WorkspaceId) => TodoNotes // the task-list comments last sent for the workspace, by key (db.ticketTodos)
+  setNote: (workspace: WorkspaceId, v: TodoNotes) => void
   fetch?: Fetch
 }) {
-  const tokens = new Map<string, string>() // token -> session
+  const tokens = new Map<string, SessionId>() // token -> session
   const offering = new Set<S>() // in offer order: the last one is asked (a silent one moves first, see relay)
   const asks = new Map<string, { s: S; res: (v: unknown) => void; rej: (e: Error) => void; timer: Timer }>()
   const synced = () => {
@@ -107,11 +110,11 @@ export function createTrackers<S>(o: {
   // closes them (settled), its calls all made.
   type Open = { ask: string; title?: unknown; body?: unknown; was?: { title: string; body: string }; allowed?: true }
   const open = new Map<string, Open>()
-  const seenKey = (session: string, key: unknown) => `${session}\0${String(key).toUpperCase()}`
-  const settled = (session: string) => {
+  const seenKey = (session: SessionId, key: unknown) => `${session}\0${String(key).toUpperCase()}`
+  const settled = (session: SessionId) => {
     for (const k of open.keys()) if (k.startsWith(`${session}\0`)) open.delete(k)
   }
-  const drop = (session: string) => {
+  const drop = (session: SessionId) => {
     for (const [t, s] of tokens) if (s === session) tokens.delete(t)
     settled(session)
   }
@@ -120,7 +123,7 @@ export function createTrackers<S>(o: {
   return {
     // At an agent's start: its MCP server, with a fresh token for this chat. Ticket tools only when a call could be
     // served now (synced trackers, or a client offering); write: the project is trusted, so the write tools are listed.
-    spec(session: string, write: boolean): NonNullable<AdapterStart['mcp']> {
+    spec(session: SessionId, write: boolean): NonNullable<AdapterStart['mcp']> {
       drop(session)
       const token = randomBytes(24).toString('hex')
       tokens.set(token, session)
@@ -215,7 +218,7 @@ export function createTrackers<S>(o: {
     // A chat's ticket_edit asking the user (sessions.ts): its ticket read now, kept for the edit's check and shown in the
     // question. null: no tracker, no key, or the read failed (the question shows the edit alone). busy: another question
     // on that ticket is open in this chat, so this one is refused unasked.
-    async before(session: string, input: unknown, ask: string): Promise<TicketBefore | 'busy' | null> {
+    async before(session: SessionId, input: unknown, ask: string): Promise<TicketBefore | 'busy' | null> {
       // As mcp.ts takes it: a null argument is unset. Input it refuses reads as none.
       const a =
         trackerArgs.safeParse(Object.fromEntries(Object.entries(input ?? {}).filter(([, v]) => v !== null))).data ?? {}
@@ -236,7 +239,7 @@ export function createTrackers<S>(o: {
     },
     // The user answered a chat's approval (sessions.ts): an allowed ticket_edit question waits for its call, a denied one
     // is closed.
-    decided(session: string, ask: string, allow: boolean) {
+    decided(session: SessionId, ask: string, allow: boolean) {
       for (const [k, q] of open)
         if (k.startsWith(`${session}\0`) && q.ask === ask) {
           if (allow) q.allowed = true
@@ -247,14 +250,14 @@ export function createTrackers<S>(o: {
     // The factory line's own move (factory.ts), no chat's: a write, so a trusted project's only, like an agent's.
     // Only the repo's mapped tracker (mapped); not trusted, or no tracker known here (none synced, no client offering): null.
     // ponytail: in relay mode a move made while no client is connected is skipped, not retried; sync mode has none.
-    async move(projectId: string, key: string, state: 'started' | 'done'): Promise<unknown> {
+    async move(projectId: ProjectId, key: string, state: 'started' | 'done'): Promise<unknown> {
       const origin = o.origin(projectId)
       if (!origin || !o.settings.trusted(projectId) || (!synced() && !offering.size)) return null
       return run('move', { key, state, origin, mapped: true }, true)
     },
     // The factory line's comment on its item's ticket (an accepted document, its status), as move: in the mapped tracker
     // only. comment: the one to edit (a status's); the result's id is the one made or edited.
-    async comment(projectId: string, key: string, text: string, comment?: string): Promise<{ id: string } | null> {
+    async comment(projectId: ProjectId, key: string, text: string, comment?: string): Promise<{ id: string } | null> {
       const origin = o.origin(projectId)
       if (!origin || !o.settings.trusted(projectId) || (!synced() && !offering.size)) return null
       return run('comment', { key, text, origin, mapped: true, ...(comment && { comment }) }, true) as Promise<{
@@ -262,20 +265,20 @@ export function createTrackers<S>(o: {
       } | null>
     },
     // The factory line's release version on its item's ticket, as move: in the mapped tracker only.
-    async release(projectId: string, key: string, version: string): Promise<unknown> {
+    async release(projectId: ProjectId, key: string, version: string): Promise<unknown> {
       const origin = o.origin(projectId)
       if (!origin || !o.settings.trusted(projectId) || (!synced() && !offering.size)) return null
       return run('release', { key, version, origin, mapped: true }, true)
     },
     // The factory line's read of a blocker's ticket (factory.ts blocks), as move: in the mapped tracker only; a read, so
     // any project's. null: no tracker known here, or the key is not the mapped tracker's.
-    async get(projectId: string, key: string): Promise<TicketView | null> {
+    async get(projectId: ProjectId, key: string): Promise<TicketView | null> {
       const origin = o.origin(projectId)
       if (!origin || (!synced() && !offering.size)) return null
       return run('get', { key, origin, mapped: true }, o.settings.trusted(projectId)) as Promise<TicketView | null>
     },
     // The factory line's intake listing (factory.ts intake), as get: the repo's mapped tracker's open tickets only.
-    async list(projectId: string): Promise<TicketList | null> {
+    async list(projectId: ProjectId): Promise<TicketList | null> {
       const origin = o.origin(projectId)
       if (!origin || (!synced() && !offering.size)) return null
       return run(
@@ -286,7 +289,7 @@ export function createTrackers<S>(o: {
     },
     // The factory gate's ticket for a proposal the human (or the owner's rule) let go, as move: in the mapped tracker only.
     async create(
-      projectId: string,
+      projectId: ProjectId,
       items: TicketDraft[],
     ): Promise<{ created: { key: string }[]; error?: string } | null> {
       const origin = o.origin(projectId)
@@ -297,7 +300,7 @@ export function createTrackers<S>(o: {
       }>
     },
     // A line chat's write the line let go (factory.ts write), as move: in the mapped tracker only.
-    async write(projectId: string, op: (typeof TRACKER_OPS)[number], args: TrackerArgs): Promise<unknown> {
+    async write(projectId: ProjectId, op: (typeof TRACKER_OPS)[number], args: TrackerArgs): Promise<unknown> {
       const origin = o.origin(projectId)
       if (!origin || !o.settings.trusted(projectId) || (!synced() && !offering.size)) return null
       return run(op, { ...args, origin, mapped: true }, true)
@@ -307,7 +310,7 @@ export function createTrackers<S>(o: {
     // "off", or relay with no client), checked again when its turn in the chain comes. A cleared list leaves the
     // comment; an emptied one updates it, never creates one. Chained per workspace, so two chats ending turns together
     // make one comment; a failure stores nothing, so the next turn_end retries.
-    todos(session: string): Promise<void> {
+    todos(session: SessionId): Promise<void> {
       const s = o.session(session),
         ws = s?.workspace.id,
         key = keyOf(s?.workspace.branch),

@@ -31,6 +31,14 @@ import {
 
 export const KEY = /^[A-Za-z][A-Za-z0-9]*-\d+$/ // a ticket's key: a one-letter team's X-1 too
 export const MAX_SEND = 1 << 20 // characters of one session.send text
+// Ids hostd mints (src/ids.ts) and clients send back, a brand apiece so one kind never stands in for another. brand()
+// is type-only (zod returns the schema itself): the parse and its output are str's.
+const sessionId = str.brand<'SessionId'>(),
+  workspaceId = str.brand<'WorkspaceId'>(),
+  projectId = str.brand<'ProjectId'>()
+export type SessionId = z.infer<typeof sessionId>
+export type WorkspaceId = z.infer<typeof workspaceId>
+export type ProjectId = z.infer<typeof projectId>
 
 const P = <S extends z.ZodRawShape>(s: S) => z.object(s, { error: 'params must be an object' })
 const filled = typed(
@@ -98,14 +106,14 @@ export type ImageInput = z.infer<typeof image>
 const images = z.array(image, { error: 'an array' })
 const blob = z.object({ token: str, size: num, sha256: str }) // sha256: hex
 export type BlobInfo = z.infer<typeof blob>
-const moved = z.object({ host: str, workspace: str })
+const moved = z.object({ host: str, workspace: workspaceId })
 // What workspace.export tells workspace.import besides the bundle. headSha: the branch tip (the checkpoint's
 // parent); checkpoint/tree: the saved state. origin: credentials stripped. secretNames: the ${secret:NAME}s the
 // source's settings for the project use (names only); empty when they can't be read. movedFrom: the source's own.
 // envDropped: chat env names not carried (literal values, maybe keys, stay on the source; ${secret:…} refs go).
 // lastSeqs: each chat's lastSeq at export, for workspace.archive's expectSeqs.
 const moveMeta = z.object({
-  workspace: str,
+  workspace: workspaceId,
   name: str,
   label: str.optional(),
   branch: str,
@@ -237,14 +245,15 @@ export const ticketActs = z.discriminatedUnion(
   { error: (i) => `: unknown ticket act ${String((i.input as { op?: unknown } | undefined)?.op)}` },
 )
 export type TicketAct = z.infer<typeof ticketActs>
-const id = { id: str },
-  session = { session: str },
-  project = { project: str },
-  item = { project: str, key: str },
+const id = { id: projectId },
+  ws = { id: workspaceId },
+  session = { session: sessionId },
+  project = { project: projectId },
+  item = { project: projectId, key: str },
   token = { token: str },
-  workspace = { workspace: str }
+  workspace = { workspace: workspaceId }
 const refresh = { refresh: bool.optional() }
-const view = P({ workspace: str.optional(), project: str.optional(), key: str.optional(), name: str })
+const view = P({ workspace: workspaceId.optional(), project: projectId.optional(), key: str.optional(), name: str })
 
 // session.create's (and a moved chat's) own layer; other params pass.
 export const sessionOpts = z.object({
@@ -274,45 +283,45 @@ export const PARAMS = {
     name: upTo(100).optional(),
     branch: upTo(100).optional(),
     pr: posInt.optional(),
-    from: str.optional(),
+    from: workspaceId.optional(),
     label: upTo(100).optional(),
   }),
-  'workspace.list': P({ project: str.optional() }),
-  'workspace.rename': P({ ...id, label: name100 }),
-  'workspace.remove': P({ ...id, undoImport: bool.optional(), force: bool.optional() }),
+  'workspace.list': P({ project: projectId.optional() }),
+  'workspace.rename': P({ ...ws, label: name100 }),
+  'workspace.remove': P({ ...ws, undoImport: bool.optional(), force: bool.optional() }),
   'workspace.archive': P({
-    ...id,
+    ...ws,
     force: bool.optional(),
     expectTree: str.optional(),
     expectHead: str.optional(),
     expectSeqs: z.record(z.string(), num).optional(),
     movedTo: moved.optional(),
   }),
-  'workspace.restore': P(id),
-  'workspace.switch': P({ ...id, branch: upTo(100).optional(), pr: posInt.optional(), force: bool.optional() }),
+  'workspace.restore': P(ws),
+  'workspace.switch': P({ ...ws, branch: upTo(100).optional(), pr: posInt.optional(), force: bool.optional() }),
   'workspace.diff': P({
-    ...id,
-    sessionId: str.optional(),
+    ...ws,
+    sessionId: sessionId.optional(),
     turn: int.optional(),
     base: str.optional(),
     commit: str.optional(),
     uncommitted: rule<true>('true', (v) => v === true).optional(),
     pr: posInt.optional(),
   }),
-  'workspace.revert': P({ ...id, path: str, from: str.optional(), base: str.optional(), at: diffAt }),
-  'workspace.files': P(id),
-  'workspace.review': P({ ...id, session: str.optional(), turn: int.optional() }),
+  'workspace.revert': P({ ...ws, path: str, from: str.optional(), base: str.optional(), at: diffAt }),
+  'workspace.files': P(ws),
+  'workspace.review': P({ ...ws, session: sessionId.optional(), turn: int.optional() }),
   'workspace.review_dismiss': P({ ...session, finding: str, reason: str }),
-  'workspace.read': P({ ...id, path: str }),
-  'workspace.status': P(id),
+  'workspace.read': P({ ...ws, path: str }),
+  'workspace.status': P(ws),
   'workspace.git': P({
-    ...id,
+    ...ws,
     op: rule<'fetch' | 'pull' | 'push' | 'abort'>('fetch, pull, push or abort', (v) =>
       ['fetch', 'pull', 'push', 'abort'].includes(v as string),
     ),
   }),
-  'workspace.history': P(id),
-  'workspace.export': P({ ...id, chats: bool.optional(), full: bool.optional() }),
+  'workspace.history': P(ws),
+  'workspace.export': P({ ...ws, chats: bool.optional(), full: bool.optional() }),
   'workspace.import': P({
     ...project,
     bundle: blob,
@@ -322,7 +331,7 @@ export const PARAMS = {
     onDiverged: oneOf(['overwrite', 'rename']).optional(),
   }),
   'session.create': sessionOpts.extend({
-    workspace: str,
+    workspace: workspaceId,
     agent,
     permission: permission.optional(),
     prompt: str.optional(),
@@ -353,7 +362,12 @@ export const PARAMS = {
   }),
   'session.rewind': P({ ...session, seq: num }), // the handler's eventAt says which seq
   'session.fork': P({ ...session, seq: num, newWorkspace: bool.optional() }),
-  'session.import': P({ agent, agentSessionId: str, permission: permission.optional(), workspace: str.optional() }),
+  'session.import': P({
+    agent,
+    agentSessionId: str,
+    permission: permission.optional(),
+    workspace: workspaceId.optional(),
+  }),
   'session.list': P({}),
   'session.send': P({ ...session, text: str, images: images.optional() }),
   'session.image': P({ ...session, id: str }), // images.read checks the name
@@ -392,8 +406,8 @@ export const PARAMS = {
   'tool.updates': P(refresh),
   'host.system': P({}),
   'git.signing': P({}),
-  'agent.models': P({ agent: listedAgent, project: str.optional(), ...refresh }),
-  'agent.commands': P({ agent: listedAgent, project: str.optional(), ...refresh }),
+  'agent.models': P({ agent: listedAgent, project: projectId.optional(), ...refresh }),
+  'agent.commands': P({ agent: listedAgent, project: projectId.optional(), ...refresh }),
   'agent.usage': P({ agent: listedAgent, ...refresh }),
   'usage.report': P({ from: num, to: num, by: oneOf(['day', 'week']), tz: str }),
   'usage.byBranch': P({ from: num.optional(), to: num.optional() }),
@@ -402,7 +416,7 @@ export const PARAMS = {
   'pr.ready': P({ ...project, number: posInt }),
   'pr.merge': P({ ...project, number: posInt }),
   'pr.checkLog': P({ ...project, url: str }),
-  'settings.get': P({ project: str.optional() }),
+  'settings.get': P({ project: projectId.optional() }),
   'settings.setHost': P({ patch: z.unknown() }),
   'settings.setLocal': P({ ...project, patch: z.unknown() }),
   'settings.trust': P({ ...project, hash: str }),
@@ -444,7 +458,7 @@ export const PARAMS = {
     model: chars(1, 200).optional(),
   }),
   'factory.ready': P({ ...project, key: ticketKey }),
-  'factory.list': P({ project: str.optional() }),
+  'factory.list': P({ project: projectId.optional() }),
   'factory.halt': P({ ...project, on: bool }),
   'factory.reviews': P(item),
   'factory.resolve': P({ ...item, to: oneOf(['queued', 'dropped', 'pr']) }),
@@ -455,8 +469,8 @@ export const PARAMS = {
     sha: rule<string>('7 to 40 hex digits', (v) => isStr(v) && /^[0-9a-f]{7,40}$/i.test(v.trim())),
   }),
   'factory.settle': P(item),
-  'factory.metrics': P({ project: str.optional(), days: overZero.optional() }),
-  'factory.route': P({ project: str.optional() }),
+  'factory.metrics': P({ project: projectId.optional(), days: overZero.optional() }),
+  'factory.route': P({ project: projectId.optional() }),
   'factory.gate': P({
     ...item,
     verdict: oneOf(['go', 'clarify', 'defer', 'kill', 'research']),
@@ -529,7 +543,7 @@ export const PARAMS = {
     text: str.describe("With answer: the answer to the builder's question").optional(),
   }),
   'factory.confirm': P({ ...project, decision: num, ok: bool }),
-  'factory.decisions': P({ project: str.optional(), query: str.optional(), limit: intRange(1, 1000).optional() }),
+  'factory.decisions': P({ project: projectId.optional(), query: str.optional(), limit: intRange(1, 1000).optional() }),
   'factory.resume': P(project),
   'factory.providerResume': P({ key: str }),
   'factory.revise': P({

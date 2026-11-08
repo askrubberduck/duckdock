@@ -32,9 +32,12 @@ import {
   ROLE_DENIED_TOOLS,
   type TurnUsage,
   TICKET_EDIT,
+  type SessionId,
+  type WorkspaceId,
+  type ProjectId,
 } from '../protocol.ts'
 import { resolveAccount } from './accounts.ts'
-import { defaultNamed, titleOf } from './db.ts'
+import { defaultNamed, newSessionId, titleOf } from './db.ts'
 import { checkpoint, diffRefs, git, removeCheckpoints } from './git.ts'
 import { handoffText, liveEvents } from './handoff.ts'
 import { checkImages, createImages } from './images.ts'
@@ -137,9 +140,9 @@ export const ref = (id: string, turn: number, at: 'start' | 'end') => `${id}-${t
 // The live chats (lives): their adapters and events, turns, asks, background tasks, shell runs and titles.
 export function createTurns(cx: Deps, mods: () => Ctx) {
   const { db, home, factory, event, settings, scripts, usage, mcp, must, redact, broadcast } = cx
-  const lives = new Map<string, Live>()
+  const lives = new Map<SessionId, Live>()
   const images = createImages(home)
-  let askingOf: (id: string) => Session['asking'] = () => undefined // the factory's (onAsking): a builder chat's open factory_ask
+  let askingOf: (id: SessionId) => Session['asking'] = () => undefined // the factory's (onAsking): a builder chat's open factory_ask
   // The background work an agent has: what dies with it. Its own count, where it gives one, covers kinds without
   // task events.
   const bgCount = (l?: Live) =>
@@ -157,16 +160,16 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     }
   }
 
-  const live = (id: string) => {
+  const live = (id: SessionId) => {
     let l = lives.get(id)
     if (!l) lives.set(id, (l = { turn: db.turns(id), startTaken: false, asks: new Map() }))
     return l
   }
 
-  const removingSessions = new Map<string, Promise<{}>>()
+  const removingSessions = new Map<SessionId, Promise<{}>>()
 
   // Every adapter-touching path goes through this: a removal stops the adapter and must stay last.
-  const liveSession = (id: string) => {
+  const liveSession = (id: SessionId) => {
     const s = must(id)
     if (removingSessions.has(id)) throw new Error(`session ${id} is being removed`)
     return s
@@ -177,7 +180,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
   // Each event is redacted once, then its sizes are enforced on the redacted text (adapters cut nothing): tool output,
   // thinking and errors to TEXT_CAP by capHead, which redacts only the head it keeps (the rest of the event apart from
   // them); an approval's input to ASK_CAP (fitAsk).
-  const append = (id: string, e: AgentEvent) => {
+  const append = (id: SessionId, e: AgentEvent) => {
     const secrets = lives.get(id)?.secrets,
       cap = (x: string) => capHead(x, settings.secretLines(secrets), TEXT_CAP)
     const ask = (r: Extract<AgentEvent, { type: 'approval_request' }>) => {
@@ -201,14 +204,14 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
   }
   // Session.todos from the log as it stands, for events written outside handle (rewind, fork, move, import): the last
   // list not rewound away, none after a clear. true: there is one.
-  const syncTodos = (id: string) => {
+  const syncTodos = (id: SessionId) => {
     const e = liveEvents(db.events(id, 0)).findLast((e) => e.type === 'todos' || e.type === 'cleared')
     db.setTodos(id, e?.type === 'todos' ? e.items : null)
     return e?.type === 'todos'
   }
   // A running shell's or tool call's (run) output, redacted as it streams, to the chat's subscribers as its tail at most
   // every OUTPUT_MS; its end drops it (outEnd), a send still pending too.
-  function liveOut(id: string, run: string, chunk: string, secrets?: Record<string, string>) {
+  function liveOut(id: SessionId, run: string, chunk: string, secrets?: Record<string, string>) {
     const l = lives.get(id)
     if (!l) return
     const outs = (l.outs ??= new Map())
@@ -240,7 +243,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
   const callsEnd = (l: Live) => {
     for (const run of l.outs?.keys() ?? []) if (!l.shells?.has(run)) outEnd(l, run)
   }
-  const setStatus = (id: string, status: SessionStatus) => {
+  const setStatus = (id: SessionId, status: SessionStatus) => {
     db.setStatus(id, status)
     broadcast('session', must(id))
   }
@@ -259,7 +262,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     if (midTurn(s.status)) throw new Error(`session ${s.id} is working; finish or interrupt the turn first`)
   }
 
-  async function safeCheckpoint(id: string, name: string) {
+  async function safeCheckpoint(id: SessionId, name: string) {
     try {
       return await checkpoint(must(id).workspace.dir, name, join(home, 'tmp'))
     } catch (e) {
@@ -268,7 +271,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     }
   }
 
-  function syncAgentId(id: string, a: Adapter) {
+  function syncAgentId(id: SessionId, a: Adapter) {
     const s = db.get(id)
     if (s && a.agentSessionId && a.agentSessionId !== s.agentSessionId) {
       db.setAgentSessionId(id, a.agentSessionId)
@@ -277,7 +280,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     }
   }
 
-  function onEvent(id: string, e: AdapterEvent) {
+  function onEvent(id: SessionId, e: AdapterEvent) {
     const l = lives.get(id)
     if (!l) return
     l.last = Date.now()
@@ -310,7 +313,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
   }
   // A failure is logged, never kept: the next send must not inherit it.
   // The chat then shows error rather than working forever.
-  function track(l: Live, id: string, p: Promise<void>) {
+  function track(l: Live, id: SessionId, p: Promise<void>) {
     const q: Promise<void> = p
       .catch((e) => {
         console.warn(`duckdock hostd: ${(e as Error)?.message ?? e}`)
@@ -324,7 +327,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     l.ending = q
   }
 
-  function handle(id: string, l: Live, e: AdapterEvent): Promise<void> | void {
+  function handle(id: SessionId, l: Live, e: AdapterEvent): Promise<void> | void {
     if (l.instance) syncAgentId(id, l.instance)
     if (e.type === 'turn_started') {
       const { status } = must(id)
@@ -411,7 +414,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
   // The agent could not take its stored session back. Only a session the agent says is gone is forgotten, so the next
   // send starts a new one; one it still has (a broken binary, a bad hook, OOM), or one it cannot be asked about, is an
   // ordinary failure and the id stays. Asked with the host layers' env, not a project's.
-  async function resumeFailed(id: string, agent: AgentKind, agentSessionId: string, message: string) {
+  async function resumeFailed(id: SessionId, agent: AgentKind, agentSessionId: string, message: string) {
     const kept = await import('../adapters/import.ts')
       .then((m) => m.agentSession(agent, agentSessionId, settings.listEnv(agent), false))
       .catch(() => true)
@@ -428,7 +431,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     setStatus(id, 'error')
   }
 
-  async function endTurn(id: string, costUsd?: number, model?: string, use?: TurnUsage[]) {
+  async function endTurn(id: SessionId, costUsd?: number, model?: string, use?: TurnUsage[]) {
     const l = live(id)
     const accP = l.account,
       started = l.started // this turn's: a restart during the awaits below sets the next one's
@@ -506,7 +509,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     }
   }
 
-  function startTurn(id: string) {
+  function startTurn(id: SessionId) {
     const l = live(id)
     l.turn = db.turns(id) + 1
     l.startTaken = false
@@ -609,7 +612,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
   }
 
   // reason: said in the chat when background work ends with the agent.
-  async function stopAdapter(id: string, reason: StopReason) {
+  async function stopAdapter(id: SessionId, reason: StopReason) {
     const l = lives.get(id)
     const p = l?.adapter
     if (!l || !p) return
@@ -628,14 +631,14 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
 
   function newId() {
     let id
-    do id = randomBytes(2).toString('hex')
+    do id = newSessionId()
     while (db.has(id) || lives.has(id))
     live(id) // reserve while create awaits git
     return id
   }
 
   // A spawn failure (missing secret) surfaces where the agent starts.
-  const secretsOf = (a: AgentKind, project: string, o: object) => {
+  const secretsOf = (a: AgentKind, project: ProjectId, o: object) => {
     try {
       return settings.spawn(a, project, o).secrets
     } catch {
@@ -643,7 +646,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     }
   }
   // A defaultNamed workspace without a label takes its first titled chat's title.
-  function retitle(id: string, title: string) {
+  function retitle(id: SessionId, title: string) {
     db.setTitle(id, title)
     const w = must(id).workspace
     if (w.label || !defaultNamed(w)) return broadcast('session', must(id))
@@ -654,7 +657,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
   // Asks for a short title for the chat titled was from text (redacted); applied only while the chat still has was
   // and no rename came meanwhile. A workspace label taken from was follows, and so does its branch (renameBranch).
   // Failures are only logged.
-  function autoTitle(id: string, text: string, was: string) {
+  function autoTitle(id: SessionId, text: string, was: string) {
     const l = live(id)
     const token = (l.titling = {})
     const ac = new AbortController()
@@ -691,7 +694,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
   // The agent's own name for the chat: it retitles the chat and, as autoTitle's does, the workspace label taken from the
   // old title and a fresh duck worktree's placeholder branch (its slug from the title). Ignored while a rename in
   // duckdock has not reached the agent (nameAgent); its echo is the chat's title already.
-  function agentTitle(id: string, l: Live, t: string) {
+  function agentTitle(id: SessionId, l: Live, t: string) {
     const s = must(id)
     const title = titleOf(redact(t, l.secrets))
     const o = db.sessionOpts(id) // a checker keeps hostd's title, which names what it checks
@@ -714,7 +717,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
   // A rename in duckdock names the agent's session too: through the running agent (one without rename is left alone),
   // else as import reads it. Without an agent session yet, the first one takes it (syncAgentId). Best-effort: a failure
   // is only logged, and the agent's names keep waiting (agentTitle) until a later rename gets through.
-  function nameAgent(id: string) {
+  function nameAgent(id: SessionId) {
     const l = live(id)
     l.naming = (l.naming ?? Promise.resolve()).then(async () => {
       const s = db.get(id)
@@ -736,10 +739,10 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
   }
 
   function insert(
-    id: string,
+    id: SessionId,
     agent: AgentKind,
     permission: Session['permission'],
-    workspace: string,
+    workspace: WorkspaceId,
     title: string,
     agentSessionId: string | null,
     opts?: object,
@@ -846,7 +849,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       { unref: true },
     )
 
-  const stopShells = (id: string) => lives.get(id)?.shells?.forEach((stop) => stop())
+  const stopShells = (id: SessionId) => lives.get(id)?.shells?.forEach((stop) => stop())
   // session.rewind's and session.fork's seq: one of the chat's events, at most max, not rewound away.
   const eventAt = (s: Session, seq: unknown, max: number) => {
     const n = seq as number
@@ -861,7 +864,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     p: Params<'session.configure'>,
     check: (
       agent: AgentKind,
-      project: string,
+      project: ProjectId,
       model?: string,
       effort?: string,
       fast?: boolean,
@@ -921,9 +924,9 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     return must(s.id)
   }
 
-  const liveSecrets = (id: string) => lives.get(id)?.secrets
-  const bgOf = (id: string) => bgCount(lives.get(id))
-  const shellsOf = (id: string) => lives.get(id)?.shells?.size ?? 0
+  const liveSecrets = (id: SessionId) => lives.get(id)?.secrets
+  const bgOf = (id: SessionId) => bgCount(lives.get(id))
+  const shellsOf = (id: SessionId) => lives.get(id)?.shells?.size ?? 0
   // stopAll's share: every shell and agent stopped, then the event handling under way waited for.
   async function stopTurns() {
     for (const id of lives.keys()) stopShells(id)
@@ -936,16 +939,16 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
   const api = {
     // The chat's pending asks, oldest first: a question's id and questions, or an approval's id and null (the factory's).
     // Redacted as its event was: a question may repeat an earlier secret answer.
-    secrets: (id: string) => lives.get(id)?.secrets ?? {}, // the chat's resolved ones, as its events are redacted with
-    asks: (id: string) => {
+    secrets: (id: SessionId) => lives.get(id)?.secrets ?? {}, // the chat's resolved ones, as its events are redacted with
+    asks: (id: SessionId) => {
       const l = lives.get(id)
       return [...(l?.asks ?? [])].map(([k, qs]): [string, Question[] | null] => [k, qs && redact(qs, l!.secrets)])
     },
     list: () => db.list().map(withTasks),
     // The live chat's account, as its adapter's start resolves it; none before its first start.
-    account: (id: string) => lives.get(id)?.account,
+    account: (id: SessionId) => lives.get(id)?.account,
     onAsking: (f: typeof askingOf) => void (askingOf = f),
-    touch: (id: string) => void (db.has(id) && broadcast('session', must(id))), // its row again: its asking changed
+    touch: (id: SessionId) => void (db.has(id) && broadcast('session', must(id))), // its row again: its asking changed
     // Chats a hostd replace would cut short: a turn under way, or background work.
     busy: () => db.list().filter((s) => midTurn(s.status) || bgCount(lives.get(s.id))).length,
 
@@ -955,22 +958,22 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       p: Params<'session.create'>,
       check: (
         agent: AgentKind,
-        project: string,
+        project: ProjectId,
         model?: string,
         effort?: string,
         fast?: boolean,
         options?: Record<string, string>,
       ) => void | Promise<void> = () => {},
       link?: {
-        handoffFrom?: string
+        handoffFrom?: SessionId
         title?: string
         factory?: boolean
         inspector?: boolean
         role?: string
         product?: boolean
-        startedBy?: string
-        reviewOf?: string
-        inspectOf?: string
+        startedBy?: SessionId
+        reviewOf?: SessionId
+        inspectOf?: SessionId
       },
     ) {
       const w = mods().liveWs(p.workspace)
@@ -1318,7 +1321,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       p: Params<'session.configure'>,
       check: (
         agent: AgentKind,
-        project: string,
+        project: ProjectId,
         model?: string,
         effort?: string,
         fast?: boolean,
@@ -1336,9 +1339,9 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
 
     // For Remote Control (remote.ts): what goes to claude.ai redacted with today's secrets and the chat's own, an error
     // line in the chat, and its row sent out again.
-    redactFor: <T>(id: string, v: T) => settings.redactStored(v, lives.get(id)?.secrets),
+    redactFor: <T>(id: SessionId, v: T) => settings.redactStored(v, lives.get(id)?.secrets),
     // Approvals still waiting (requests die with their adapter), as session.events gives them.
-    pending(id: string) {
+    pending(id: SessionId) {
       const ids = lives.get(id)?.asks
       if (!ids?.size) return []
       const asks = db
@@ -1349,9 +1352,9 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         )
       return settings.redactStored(asks, lives.get(id)?.secrets)
     },
-    note: (id: string, message: string) => void (db.has(id) && append(id, { type: 'error', message })),
-    post: (id: string, e: AgentEvent) => void (db.has(id) && append(id, e)), // hostd's own event in a chat (a review card)
-    changed(id: string) {
+    note: (id: SessionId, message: string) => void (db.has(id) && append(id, { type: 'error', message })),
+    post: (id: SessionId, e: AgentEvent) => void (db.has(id) && append(id, e)), // hostd's own event in a chat (a review card)
+    changed(id: SessionId) {
       const s = must(id)
       broadcast('session', s)
       return withTasks(s)
@@ -1400,11 +1403,11 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     },
     // A project's trust was set: its idle chats' agents stop, to start again with it on their next send (a working
     // one, or one with background tasks, at a later send; see retrust).
-    trustChanged(project: string) {
+    trustChanged(project: ProjectId) {
       for (const s of db.list()) if (s.workspace.projectId === project) void retrust(s)
     },
     // This hostd's latest turn start of a chat (the usage scan's, for a turn running now).
-    turnStarted: (id: string) => lives.get(id)?.started,
+    turnStarted: (id: SessionId) => lives.get(id)?.started,
   }
   return {
     withTasks,

@@ -26,6 +26,7 @@ import {
   type TrackerArgs,
   type TrackerOp,
   otherAgent,
+  type ProjectId,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import {
@@ -246,11 +247,11 @@ export function createGate(cx: Deps, mods: () => Ctx) {
   // The line's own write to tickets keys: a write batch's rows on one of them waiting still (proposed, deferred, queued),
   // their version as read just before it, move on to the version just after it, so its own write is no change since.
   // ponytail: another's write landing in that window is taken for the line's; it is two reads long.
-  const pendingOn = (project: string, keys: string[]) =>
+  const pendingOn = (project: ProjectId, keys: string[]) =>
     store
       .pendingWrites(project)
       .some((x) => writesOf(x.writes)!.some((w) => !w.done && w.was && keys.includes(w.args.key!)))
-  async function mine<T>(project: string, keys: string[], f: () => Promise<T>): Promise<T> {
+  async function mine<T>(project: ProjectId, keys: string[], f: () => Promise<T>): Promise<T> {
     keys = [...new Set(keys.map((k) => k.toUpperCase()))]
     if (!keys.length || !pendingOn(project, keys)) return f()
     const read = () => Promise.all(keys.map((k) => ticketOf(project, k).catch(() => null)))
@@ -273,7 +274,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
   // A write in the repo's mapped tracker (an edit held to its ticket as proposed): the tracker's answer, and what it did
   // ("edited DD-74"); a create's error with the keys it made first. None here: an error.
   const applyWrite = async (
-    project: string,
+    project: ProjectId,
     w: FactoryWrite,
   ): Promise<{ out: unknown; done?: string; error?: string }> => {
     const out = (await writeOf(
@@ -409,7 +410,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
       setTimeout(mods().tick)
     })
   // FP-<n>: the project's next, never one given before; within the caller's transaction.
-  const fpKey = (project: string) => {
+  const fpKey = (project: ProjectId) => {
     let n = (store.seq(project) ?? 0) + 1
     while (get(project, `FP-${n}`)) n++ // a key put on by hand
     store.setSeq(project, n)
@@ -502,7 +503,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
   // checked as any source's; ready, at once the human's go (J1–J5 asked as advice), else it waits with why till its
   // ticket changes (recheck). A key at the gate already (another source's): the human's go on it, its facts checked again.
   function put(
-    project: string,
+    project: ProjectId,
     key: string,
     v: TicketView,
     p: Params<'factory.enqueue'>,
@@ -534,7 +535,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     }
     return toLine(r, 'by the human')
   }
-  const readTicket = async (project: string, k: string) =>
+  const readTicket = async (project: ProjectId, k: string) =>
     (await ticketOf(project, k))
     ?? Promise.reject(
       new Error(
@@ -543,7 +544,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     )
   // An epic, the human's enqueue or go: each open child, one by one, as if enqueued alone.
   async function split(
-    project: string,
+    project: ProjectId,
     v: TicketView,
     p: Params<'factory.enqueue'>,
     pick: string | null,
@@ -607,7 +608,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
   }
   // A ticket's new item at the gate, as its draft: regate reads the rest.
   const atGate = (
-    project: string,
+    project: ProjectId,
     key: string,
     v: TicketView,
     run: number,
@@ -627,14 +628,14 @@ export function createGate(cx: Deps, mods: () => Ctx) {
   }
   // A ticket in the intake status, never on the line: proposed (source tracker:<status>), its facts checked as any
   // source's; ready, the gate's (autopass), else it waits with why till its ticket changes.
-  function intake(project: string, v: TicketView, status: string) {
+  function intake(project: ProjectId, v: TicketView, status: string) {
     const r = atGate(project, v.ticket.key.toUpperCase(), v, 1, `tracker:${status}`, null, `tracker status ${status}`)
     if (!regate(r, v)) autopass(r)
   }
   // [factory.intake]: the mapped listing's tickets in its status, each new key read and taken in. A listing that
   // failed (or a tracker not mapped, not reachable): nothing. ponytail: the listing's scope and its 100 newest bound
   // what intake sees; a status query of its own if a repo's intake outgrows that.
-  async function intakePoll(project: string, status: string) {
+  async function intakePoll(project: ProjectId, status: string) {
     const l = await listOf(project)
     if (!l || l.error || l.unset) return
     for (const x of l.tickets) {
@@ -664,7 +665,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
   const norm = (s: string) => s.trim().replace(/\s+/g, ' ')
   // A new item's blockers (protocol.ts factory.enqueue): ticket keys, each on the line or a ticket of the mapped tracker
   // (a tracker failure refuses: it cannot be told apart). The cycle is cycleOf's, after the awaits.
-  async function blockersOf(project: string, key: string, v: string[] | undefined): Promise<string[]> {
+  async function blockersOf(project: ProjectId, key: string, v: string[] | undefined): Promise<string[]> {
     if (v === undefined) return []
     const ks = [...new Set(v.map((x) => x.toUpperCase()))]
     if (ks.includes(key)) throw new Error(`${key} cannot wait for itself`)
@@ -682,7 +683,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
   }
   // The line's waits from ks on, at any depth (a proposal's too), of items still blocked (a cleared one waits no more):
   // one back to key is a cycle.
-  const cycleOf = (project: string, key: string, ks: string[]) => {
+  const cycleOf = (project: ProjectId, key: string, ks: string[]) => {
     const seen = new Set<string>(),
       todo = ks.map((k) => [k])
     for (let path; (path = todo.shift());) {
@@ -694,7 +695,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
       if (r?.blocked) for (const n of keysOf(r.blocked_by)) todo.push([...path, n])
     }
   }
-  const sameAs = (project: string, prompt: string, but = '') =>
+  const sameAs = (project: ProjectId, prompt: string, but = '') =>
     store.onLine(project).find((r) => r.key !== but && norm(r.prompt) === norm(prompt))
 
   // At the gate: go (the human's never capped), clarify (a note, it stays), defer, kill, research (a research item

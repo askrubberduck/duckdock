@@ -7,6 +7,7 @@ import { notifyAct } from '../../client/store.ts'
 import { FACTORY_FALLBACK_MS, onFactory } from '../../client/ticket-lane.ts'
 import { buildingIn, feed, onViewEnd } from '../../client/views.ts'
 import { t } from '../../i18n/index.ts'
+import type { ProjectId } from '../../protocol.ts'
 import type { FactoryCounts } from '../factory.tsx'
 import { links } from '../markdown.tsx'
 import type { Client, Overlay } from '../modals.tsx'
@@ -60,7 +61,7 @@ export function useWatch({
               ),
           ),
     )
-    const read = (only?: { host: string; project: string }) =>
+    const read = (only?: { host: string; project: ProjectId }) =>
       buildingIn().forEach(
         ({ host, project }) =>
           (!only || (only.host === host && only.project === project))

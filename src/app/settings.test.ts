@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { groups, inProjOrder } from '../client/sidebar.ts'
 import type { HostState } from '../client/types.ts'
 import { merge } from '../hostd/settings.ts'
+import { asProjectId } from '../ids.ts'
 import { navProjects, setPrefs } from './prefs.ts'
 import { facOf, factoryNext } from './settings-factory.tsx'
 import { diffPatch, patch, prune } from './settings-kit.tsx'
@@ -71,9 +72,19 @@ test("the settings nav lists a host's projects in the sidebar's dragged order, t
   } as unknown as HostState
   const [a, b, c, d] = groups([h]).map((g) => g.key)
   setPrefs({ projOrder: [c!, 'gone', b!] })
-  expect(navProjects(h).map((x) => x.id)).toEqual(['c', 'b', 'a', 'd'])
+  expect(navProjects(h).map((x) => x.id)).toEqual([
+    asProjectId('c'),
+    asProjectId('b'),
+    asProjectId('a'),
+    asProjectId('d'),
+  ])
   expect(inProjOrder(groups([h]), (g) => g.key, [c!, 'gone', b!]).map((g) => g.name)).toEqual(['c', 'b', 'a', 'd']) // main.tsx's sidebar
   setPrefs({ projOrder: [d!, a!] })
-  expect(navProjects(h).map((x) => x.id)).toEqual(['d', 'a', 'b', 'c'])
+  expect(navProjects(h).map((x) => x.id)).toEqual([
+    asProjectId('d'),
+    asProjectId('a'),
+    asProjectId('b'),
+    asProjectId('c'),
+  ])
   setPrefs({ projOrder: undefined })
 })

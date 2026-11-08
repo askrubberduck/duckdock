@@ -15,6 +15,7 @@ import {
   type FactoryState,
   type Params,
   type FactoryReview,
+  type ProjectId,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import { acceptanceOf, blockerCleared, kindOfBody, type Ticket } from '../tickets.ts'
@@ -105,7 +106,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
   // The review rounds on the PR of the item's current run (its log's move to pr names the URL): GitHub's reviews, each
   // round's changed paths since the previous round's sha by git in its worktree. Cached REVIEWS_MS by URL; GitHub
   // failing, the last rounds read, if any. Rounds changed since the last read: the status comment says them.
-  const reviewsOf = async (project: string, key: string): Promise<FactoryReview[]> => {
+  const reviewsOf = async (project: ProjectId, key: string): Promise<FactoryReview[]> => {
     const r = must(project, key)
     const url = store.prOf(r)
     const n = Number(/\/pull\/(\d+)$/.exec(url ?? '')?.[1]),
@@ -141,7 +142,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
   const statuses = new Map<string, Promise<void>>(),
     failing = new Set<string>(),
     edits = new Map<string, boolean>() // edits: by run, as last read
-  const status = (project: string, key: string) => {
+  const status = (project: ProjectId, key: string) => {
     const k = `${project}\n${key}`
     if (cx.down || FP.test(key)) return // a proposal's own key: no ticket yet
     const p = (statuses.get(k) ?? Promise.resolve()).then(async () => {
@@ -560,7 +561,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
   // once a candidate (recorded before it runs: a restart never runs it twice), and the version tag that contains the
   // candidate on each included item (status writes it to its ticket); no recipe: "ready". Each included item's ticket
   // shows the first missing fact. A git failure decides nothing: the next poll looks again.
-  async function cut(project: string, rel: FactoryRelease, heads: Map<string, Promise<string>>, fetched: Fetched) {
+  async function cut(project: ProjectId, rel: FactoryRelease, heads: Map<string, Promise<string>>, fetched: Fetched) {
     const dir = db.project(project)?.path
     if (!dir || halted(project)) return
     const h = settings.hostEnv(),

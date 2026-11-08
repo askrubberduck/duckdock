@@ -5,6 +5,7 @@ import { act, isValidElement, type ReactElement, type ReactNode, useState } from
 import { renderToStaticMarkup } from 'react-dom/server'
 
 import { t } from '../i18n/index.ts'
+import { asProjectId, asWorkspaceId } from '../ids.ts'
 import type { Workspace } from '../protocol.ts'
 import { Dock, type DockWs, type Docked, runRow, ScriptRow, scriptDone, Side, useDock, useScripts } from './dock.tsx'
 import { Panel } from './panel.tsx'
@@ -20,8 +21,17 @@ const client = {
   on: () => () => {},
   openPty: async (_h: string, argv: string[]) => (ptys.push(argv), { write() {}, resize() {}, close() {} }),
 } as never
-const w1: DockWs = { host: 'local', id: 'w1', dir: '/src/w1' }
-const ws = (x: DockWs) => ({ id: x.id, dir: x.dir, projectId: 'p', name: x.id, mode: 'worktree' }) as Workspace
+const w1: DockWs = { host: 'local', id: asWorkspaceId('w1'), dir: '/src/w1' }
+const ws = (x: DockWs): Workspace => ({
+  id: x.id,
+  dir: x.dir,
+  projectId: asProjectId('p'),
+  name: x.id,
+  mode: 'worktree',
+  repoPath: x.dir,
+  branch: null,
+  baseBranch: null,
+})
 
 async function mount(at: DockWs) {
   let d!: Docked,
@@ -129,7 +139,7 @@ test("another workspace shows its own tabs; the first one's terminals stay mount
   const m = await mount(w1)
   await act(async () => m.d.add())
   await m.frame()
-  const w2 = { host: 'local', id: 'w2', dir: '/src/w2' }
+  const w2 = { host: 'local', id: asWorkspaceId('w2'), dir: '/src/w2' }
   await m.move(w2)
   expect(m.d.tab).toBe('run')
   expect(labels(m.tree(w2))).toEqual(['Run'])
@@ -253,7 +263,7 @@ test("the workspace's run scripts are re-listed when its count of running ones c
   function Host() {
     const [running, set] = useState<number | undefined>()
     setRunning = set
-    list = useScripts(lister, { host: 'local', id: 'w1', running }, 0)
+    list = useScripts(lister, { host: 'local', id: asWorkspaceId('w1'), running }, 0)
     return <text>scripts</text>
   }
   calls.length = 0

@@ -41,6 +41,8 @@ import {
   HostError,
   VERSION,
   type Workspace,
+  type WorkspaceId,
+  type ProjectId,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import type { TicketView } from '../tickets.ts'
@@ -395,9 +397,9 @@ export async function startServer(
       )
     conns.forEach((s) => send(s, { method, params }))
     if (method === 'removed') {
-      remote?.drop((params as { session: string }).session)
-      line?.onRemoved((params as { session: string }).session)
-      review?.onRemoved((params as { session: string }).session)
+      remote?.drop((params as Notifications['removed']).session)
+      line?.onRemoved((params as Notifications['removed']).session)
+      review?.onRemoved((params as Notifications['removed']).session)
     }
     if (method === 'workspace' && (params as Workspace).archivedAt) remote?.archived((params as Workspace).id)
     // a view's build and serve in a workspace archived (a folder one's dir stays) or removed: stopped with it
@@ -523,7 +525,7 @@ export async function startServer(
     },
   )
   // A workspace's view: in its dir, stage manual; port its last.
-  const wsView = (id: string) => {
+  const wsView = (id: WorkspaceId) => {
     const w = db.workspace(id),
       main = w && db.project(w.projectId)?.path
     if (!w || !main || w.archivedAt) throw new Error(`no workspace ${id}`)
@@ -557,8 +559,8 @@ export async function startServer(
   const modelCache = new Map<string, Models>()
   const modelRuns = new Map<string, Promise<Models>>()
   // A trust change stops the project's idle agents, to restart with it (sessions.trustChanged).
-  const trusted = <T>(project: string, r: T) => (sessions.trustChanged(project), r)
-  const listing = (agent: AgentKind, project?: string) => {
+  const trusted = <T>(project: ProjectId, r: T) => (sessions.trustChanged(project), r)
+  const listing = (agent: AgentKind, project?: ProjectId) => {
     // Not the user's home: an agent started there may look into its Music, Documents… (macOS consent prompts).
     const path = project === undefined ? home : db.project(project)?.path
     if (!path) throw new Error(`no project ${project}`)
@@ -573,7 +575,7 @@ export async function startServer(
   // So is an option id or value the listing lacks; options are always checked, listing first when nothing is cached.
   async function checkModel(
     agent: AgentKind,
-    project: string,
+    project: ProjectId,
     model?: string,
     effort?: string,
     fast?: boolean,
@@ -698,7 +700,7 @@ export async function startServer(
   const prRuns = new Map<string, Promise<Prs>>()
   // Bumped by pr.ready and pr.merge: a listing or view begun before it is not cached (it may predate the change).
   const prGen = new Map<string, number>()
-  const gen = (id: string) => prGen.get(id) ?? 0
+  const gen = (id: ProjectId) => prGen.get(id) ?? 0
   function prList(p: Params<'pr.list'>): Prs | Promise<Prs> {
     const proj = db.project(p.project)
     if (!proj) throw new Error(`no project ${p.project}`)
@@ -783,7 +785,7 @@ export async function startServer(
 
   // autoArchiveOnMerge with no client listing PRs: the same cached listing every prPollMs. gh missing or
   // logged out ends the tick; an error is logged when it changes, not on every tick.
-  const pollErrs = new Map<string, string>()
+  const pollErrs = new Map<ProjectId, string>()
   const life = lifetime()
   life.every(
     limits.prPollMs,

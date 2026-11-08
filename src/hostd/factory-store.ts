@@ -21,6 +21,9 @@ import {
   type FactoryWrite,
   type ProviderOut,
   type ViewState,
+  type SessionId,
+  type WorkspaceId,
+  type ProjectId,
 } from '../protocol.ts'
 import { isDoc, notReady } from './factory-policy.ts'
 
@@ -30,7 +33,7 @@ const sqlIn = (xs: readonly FactoryState[]) => xs.map((x) => `'${x}'`).join(', '
 export type Bind = SQLQueryBindings[]
 // The factory tables' rows (createFactoryStore's columns), JSON columns as text: decoded where read.
 export type ItemRow = {
-  project: string
+  project: ProjectId
   key: string
   state: FactoryState
   prompt: string
@@ -38,14 +41,14 @@ export type ItemRow = {
   turns: number
   cost_usd: number
   stall: number
-  workspace: string | null
-  session: string | null
+  workspace: WorkspaceId | null
+  session: SessionId | null
   reason: string | null
   run: number
   created_at: number
   updated_at: number
   sha: string | null
-  inspector: string | null
+  inspector: SessionId | null
   round: number
   dirty: number | null
   base: string | null
@@ -140,7 +143,7 @@ export type RunRow = Pick<
   | 'held_days'
 > & { ts: number; prompt: string | null; writes?: undefined; ask?: undefined; asking?: undefined } // read off either row: a run has none
 export type LogRow = {
-  project: string
+  project: ProjectId
   key: string
   ts: number
   from_state: FactoryState | null
@@ -149,7 +152,7 @@ export type LogRow = {
   run: number
 }
 type VerdictRow = {
-  project: string
+  project: ProjectId
   key: string
   run: number
   round: number
@@ -161,7 +164,7 @@ type VerdictRow = {
 }
 export type DecisionRow = {
   id: number
-  project: string
+  project: ProjectId
   key: string
   run: number
   subject: FactoryDecision['subject']
@@ -187,7 +190,7 @@ export type DecisionRow = {
   hash: string | null
 }
 export type WatchEvalRow = {
-  project: string
+  project: ProjectId
   model: string
   n: number
   agree: number
@@ -197,10 +200,15 @@ export type WatchEvalRow = {
   done: number
   question: DecideQuestion | ''
 }
-type ProductRow = { project: string; workspace: string | null; session: string | null; decision: number | null }
+type ProductRow = {
+  project: ProjectId
+  workspace: WorkspaceId | null
+  session: SessionId | null
+  decision: number | null
+}
 export type LessonRow = {
   id: number
-  project: string
+  project: ProjectId
   text: string
   state: FactoryLesson['state']
   helped: number
@@ -211,15 +219,15 @@ export type LessonRow = {
   updated_at: number
 }
 export type TicketRow = {
-  project: string
+  project: ProjectId
   key: string
   comment: string | null
   text: string | null
   version: string | null
 }
-type ResultRow = { project: string; key: string; run: number; round: number; text: string; ts: number }
+type ResultRow = { project: ProjectId; key: string; run: number; round: number; text: string; ts: number }
 type SearchRow = {
-  project: string
+  project: ProjectId
   key: string
   run: number
   outcome: string
@@ -227,11 +235,11 @@ type SearchRow = {
   why: string
   more: string
 }
-type SeqRow = { project: string; n: number }
+type SeqRow = { project: ProjectId; n: number }
 type Cols = { name: string } // PRAGMA table_info's
 // A provider out for the host (ProviderOut; waits: outages and failed probes in a row; project: the one it went out
 // in, whose env the probe reads).
-export type Out = ProviderOut & { waits: number; project: string }
+export type Out = ProviderOut & { waits: number; project: ProjectId }
 // Its row, kept once back (until null, back_at then): one out again soon backs off from its waits.
 type ProviderRow = Omit<Out, 'label' | 'until'> & { label: string | null; until: number | null; back_at: number | null }
 export type ProviderWas = Pick<ProviderRow, 'until' | 'waits' | 'back_at'>
@@ -244,7 +252,7 @@ const outOf = ({ label, until, back_at: _, ...r }: ProviderRow): Out => ({
 export type Asking = NonNullable<FactoryItem['asking']> & { by?: string }
 export type Dispute = NonNullable<FactoryItem['dispute']> & { verdict?: 'keep' | 'drop'; note?: string; by?: string }
 // ItemRow's JSON columns decoded, each from its text as stored (own data: no checks).
-export const rolesIn = (s: string | null | undefined) => JSON.parse(s ?? '{}') as Record<string, string> // role name: chat id
+export const rolesIn = (s: string | null | undefined) => JSON.parse(s ?? '{}') as Record<string, SessionId> // role name: chat id
 export const askingOf = (s: string | null | undefined) => (s ? (JSON.parse(s) as Asking) : null)
 export const writesOf = (s: string | null | undefined) => (s ? (JSON.parse(s) as FactoryWrite[]) : null)
 export const keysOf = (s: string | null | undefined) => JSON.parse(s ?? '[]') as string[] // blocked_by, gate_by
@@ -730,10 +738,10 @@ export function createFactoryStore(raw: Database) {
     workingChats: () =>
       raw.query<ItemRow, Bind>("SELECT * FROM factory_items WHERE state = 'working' AND session IS NOT NULL").all(),
     // A held window's end moved by heldDays' change (prPoll's): daysOf, each project's heldDays now.
-    reholdAll: (daysOf: (project: string) => number) => {
+    reholdAll: (daysOf: (project: ProjectId) => number) => {
       for (const t of ['factory_items', 'factory_runs']) {
         for (const { project } of raw
-          .query<{ project: string }, Bind>(
+          .query<{ project: ProjectId }, Bind>(
             `SELECT DISTINCT project FROM ${t} WHERE state IN (${sqlIn(HELD)}) AND held_days IS NOT NULL`,
           )
           .all()) {
@@ -1135,7 +1143,7 @@ export function createFactoryStore(raw: Database) {
       raw.query<ProductRow, Bind>('SELECT * FROM factory_product WHERE project = ?').get(project),
     productOfChat: (id: string) =>
       raw.query<Pick<ProductRow, 'project'>, Bind>('SELECT project FROM factory_product WHERE session = ?').get(id)
-        ?.project as string | undefined,
+        ?.project,
     setProductWorkspace: (project: string, ws: string) =>
       raw
         .query(

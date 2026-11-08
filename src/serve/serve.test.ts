@@ -10,6 +10,7 @@ import { loginCmd } from '../client/native.ts'
 import { readHostBrowser, readLabs, readLoadout, readOpenLinks, writeLoadout } from '../client/prefs.ts'
 import type { ClientUpdate } from '../client/types.ts'
 import { createWsClient, wsLimits } from '../client/ws.ts'
+import { asProjectId, asSessionId } from '../ids.ts'
 import { type SessionEvent, VERSION } from '../protocol.ts'
 import { more, until } from '../test-hostd.ts'
 import { CODE_MS, openDevices } from './devices.ts'
@@ -195,7 +196,7 @@ test('hosts, calls, live events, alias validation', async () => {
   await until(() => c.hosts().length > 0)
   expect(c.hosts().map((h) => h.name)).toContain('local')
   const list = await c.call('local', 'session.list', {})
-  expect(list.map((x) => x.id)).toContain('b004')
+  expect(list.map((x) => x.id)).toContain(asSessionId('b004'))
   await expect(c.call('nope', 'session.list', {})).rejects.toThrow('unknown host nope')
   await expect(c.addHost('-oProxyCommand=x')).rejects.toThrow('invalid host alias')
   await expect(
@@ -211,8 +212,8 @@ test('hosts, calls, live events, alias validation', async () => {
 
   const got: SessionEvent[] = []
   c.on((u) => u.type === 'event' && got.push(u.event))
-  await c.call('local', 'session.events', { session: 'b004', since: 0 })
-  await c.call('local', 'session.send', { session: 'b004', text: 'ping' })
+  await c.call('local', 'session.events', { session: asSessionId('b004'), since: 0 })
+  await c.call('local', 'session.send', { session: asSessionId('b004'), text: 'ping' })
   await until(() => got.some((e) => e.type === 'user' && e.text === 'ping'))
   c.disconnect()
 })
@@ -709,13 +710,15 @@ test('workspace.move: runs in serve, progress as log frames, diverged as a resul
   const c = await connect(s.url)
   await until(() => c.hosts().length > 1)
   const w = await c.call('local', 'workspace.create', {
-    project: 'p1',
+    project: asProjectId('p1'),
     mode: 'worktree',
     name: 'mv',
     branch: 'feat/mv',
   })
   const log: string[] = []
-  const r = await c.moveWorkspace('local', 'server-1', { workspace: w.id, project: 'p2' }, (l) => log.push(l))
+  const r = await c.moveWorkspace('local', 'server-1', { workspace: w.id, project: asProjectId('p2') }, (l) =>
+    log.push(l),
+  )
   expect(r).toMatchObject({
     workspace: { branch: 'feat/mv', movedFrom: { host: 'local', workspace: w.id } },
     missingSecrets: ['GITHUB_TOKEN', 'OPENAI_API_KEY'],
@@ -729,17 +732,21 @@ test('workspace.move: runs in serve, progress as log frames, diverged as a resul
         ?.workspaces.find((x) => x.id === w.id)?.movedTo,
   )
   await c.call('local', 'workspace.remove', { id: w.id })
-  const again = await c.call('local', 'workspace.create', { project: 'p1', mode: 'worktree', branch: 'feat/mv' })
-  expect(await c.moveWorkspace('local', 'server-1', { workspace: again.id, project: 'p2' })).toEqual({
+  const again = await c.call('local', 'workspace.create', {
+    project: asProjectId('p1'),
+    mode: 'worktree',
+    branch: 'feat/mv',
+  })
+  expect(await c.moveWorkspace('local', 'server-1', { workspace: again.id, project: asProjectId('p2') })).toEqual({
     diverged: 'feat/mv',
   })
   const renamed = await c.moveWorkspace('local', 'server-1', {
     workspace: again.id,
-    project: 'p2',
+    project: asProjectId('p2'),
     onDiverged: 'rename',
   })
   expect(renamed).toMatchObject({ workspace: { branch: 'feat/mv-moved-1' } })
-  await expect(c.moveWorkspace('local', 'nope', { workspace: again.id, project: 'p2' })).rejects.toThrow(
+  await expect(c.moveWorkspace('local', 'nope', { workspace: again.id, project: asProjectId('p2') })).rejects.toThrow(
     'unknown host nope',
   )
   c.disconnect()

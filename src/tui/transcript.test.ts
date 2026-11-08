@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 
+import { asSessionId, asWorkspaceId } from '../ids.ts'
 import type { AgentEvent, SessionEvent } from '../protocol.ts'
 import { tree } from './transcript.tsx'
 
@@ -24,13 +25,13 @@ test("the transcript keeps only a chat's latest review card", () => {
   const card = (n: number): AgentEvent => ({
     type: 'review',
     review: {
-      session: 's',
-      workspace: 'w',
+      session: asSessionId('s'),
+      workspace: asWorkspaceId('w'),
       rounds: [
         {
           round: n,
           sha: 'abc',
-          reviewer: 'r',
+          reviewer: asSessionId('r'),
           agent: 'codex',
           pass: true,
           criteria: [],

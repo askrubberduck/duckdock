@@ -8,7 +8,7 @@ import { join } from 'node:path'
 
 import { fake } from '../adapters/fake.ts'
 import { limits, startServer } from '../hostd/server.ts'
-import type { SessionEvent } from '../protocol.ts'
+import type { SessionEvent, SessionId } from '../protocol.ts'
 import { stopHostd, testHome, until } from '../test-hostd.ts'
 import { createClient } from './conn.ts'
 import { connect, hasOlder, loadOlder, state } from './store.ts'
@@ -53,7 +53,7 @@ export async function syncCases(make: (home: string) => Promise<Under>) {
   })
 
   // before: not subscribed, so the driver gets no live events
-  const newest = async (s: string) =>
+  const newest = async (s: SessionId) =>
     (
       await driver.call('local', 'session.events', { session: s, since: 0, limit: 1, before: Number.MAX_SAFE_INTEGER })
     )[0]!
@@ -67,7 +67,7 @@ export async function syncCases(make: (home: string) => Promise<Under>) {
       .id
   }
   const turns = new Map<string, number>()
-  async function send(s: string, text: string) {
+  async function send(s: SessionId, text: string) {
     const n = (turns.get(s) ?? 0) + 1
     turns.set(s, n)
     await driver.call('local', 'session.send', { session: s, text })
@@ -173,7 +173,7 @@ export async function syncCases(make: (home: string) => Promise<Under>) {
     }, 30000)
 
     test("chats that each gained a reply's worth while the client was away all load once it is back: reading them does not cut its connection", async () => {
-      const ss: string[] = []
+      const ss: SessionId[] = []
       for (let i = 0; i < 6; i++) ss.push(await chat())
       await until(() => ss.every((s) => state.events.has(`${K.host}/${s}`)))
       await K.down()

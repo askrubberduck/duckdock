@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 
 import { t } from '../i18n/index.ts'
-import { MAX_LESSON, type FactoryLesson } from '../protocol.ts'
+import { MAX_LESSON, type FactoryLesson, type ProjectId } from '../protocol.ts'
 import type { Client } from './modals.tsx'
 import { Empty } from './ui/ui.tsx'
 
@@ -66,7 +66,7 @@ export function Lessons({
 }: {
   client: Client
   host: string
-  project: string
+  project: ProjectId
   tick: number
   act: Act
 }) {

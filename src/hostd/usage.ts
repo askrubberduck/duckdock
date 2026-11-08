@@ -4,6 +4,7 @@ import { zeroTokens } from '../adapters/turn-usage.ts'
 import type {
   Account,
   AgentKind,
+  ProjectId,
   Result,
   TokenCounts,
   TurnUsage,
@@ -173,7 +174,7 @@ type UsageDbRow = {
   turn: number
   ts: number
   session_id: string | null
-  project_id: string | null
+  project_id: ProjectId | null
   project_name: string
   project_path: string | null
   workspace_name: string | null

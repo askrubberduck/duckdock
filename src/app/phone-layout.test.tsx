@@ -6,6 +6,7 @@ import { createElement } from 'react'
 
 import { createMockClient, mockTickets } from '../client/mock.ts'
 import { state } from '../client/store.ts'
+import { asSessionId } from '../ids.ts'
 import type { AgentEvent, SessionEvent } from '../protocol.ts'
 import { ApprovalStrip, QuestionCard } from './chat-composer.tsx'
 import { Chat } from './chat.tsx'
@@ -49,7 +50,7 @@ const SELECTORS = [
 afterAll(() => (asRemote(false), width(1280)))
 
 const evs = (...es: AgentEvent[]) =>
-  es.map((e, i) => ({ ...e, session: 's', seq: i + 1, ts: 1000 * (i + 1) }) as SessionEvent)
+  es.map((e, i) => ({ ...e, session: asSessionId('s'), seq: i + 1, ts: 1000 * (i + 1) }) as SessionEvent)
 const tabs = (on: 'needs' | 'factory' | 'work' | 'chats') => html(PhoneTabs({ on, go() {}, needs: 3, factory: true }))
 const shell = (cls: string, side: string, main: string, over = '') =>
   `<div class="app phone ${cls}">${side || '<aside class="side"></aside>'}<main class="main">${main}</main>${over}</div>`
@@ -96,7 +97,7 @@ test("every screen group at 390×844: one column, nothing wider than the phone, 
     tool: 'Bash',
     input: { command: 'rm -rf build && make all' },
     always: 'Bash commands starting with rm',
-    session: 's',
+    session: asSessionId('s'),
     seq: 9,
     ts: 0,
   } as const
@@ -133,7 +134,7 @@ test("every screen group at 390×844: one column, nothing wider than the phone, 
       q: {
         type: 'question',
         id: 'q',
-        session: 's',
+        session: asSessionId('s'),
         seq: 3,
         ts: 0,
         questions: [

@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react'
 
 import { type Client } from '../../client/types.ts'
-import { type SettingsView } from '../../protocol.ts'
+import { asProjectId } from '../../ids.ts'
+import { type SettingsView, type ProjectId } from '../../protocol.ts'
 import { run } from '../nav.ts'
 import { type Nav } from './use-nav.ts'
 
@@ -18,12 +19,12 @@ export function useTrust(m: TrustModel) {
       : view === 'ws' && at && !w
         ? `${at.h.name}/${at.p.id}`
         : ''
-  const loadTrust = (host: string, project: string) =>
+  const loadTrust = (host: string, project: ProjectId) =>
     call(host, 'settings.get', { project }).then((v) => setTrust({ for: `${host}/${project}`, v }))
   useEffect(() => {
     if (!trustKey) return
     const i = trustKey.lastIndexOf('/')
-    void run(loadTrust(trustKey.slice(0, i), trustKey.slice(i + 1)))
+    void run(loadTrust(trustKey.slice(0, i), asProjectId(trustKey.slice(i + 1)))) // its own key's
   }, [trustKey])
   const trustV = trust?.for === trustKey ? trust.v : null
 

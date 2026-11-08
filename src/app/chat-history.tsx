@@ -5,7 +5,7 @@ import { useState } from 'react'
 
 import { ago } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
-import type { Result, Session } from '../protocol.ts'
+import type { Result, Session, WorkspaceId } from '../protocol.ts'
 import { type Client, run } from './modals.tsx'
 import { Icon } from './ui/icons.tsx'
 import { Menu, type MenuItems } from './ui/menu.tsx'
@@ -20,7 +20,7 @@ export function ChatHistory({
 }: {
   call: Client['call']
   host: string
-  ws: string
+  ws: WorkspaceId
   done: (s: Session) => void
 }) {
   const [at, setAt] = useState<DOMRect | null>(null)

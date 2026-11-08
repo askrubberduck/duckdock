@@ -3,7 +3,7 @@ import { changed } from '../client/store.ts'
 // too). A failure lists what it had (nothing at first) and asks again only after LIST_RETRY: a render that asks
 // must never become a call loop when the host refuses.
 import type { Client } from '../client/types.ts'
-import type { AgentKind, AgentOption, ModelInfo } from '../protocol.ts'
+import type { AgentKind, AgentOption, ModelInfo, ProjectId } from '../protocol.ts'
 
 export const LIST_TTL = 10 * 60_000,
   LIST_RETRY = 30_000
@@ -13,7 +13,7 @@ export function listing(
   call: Client['call'],
   host: string,
   agent: AgentKind,
-  project?: string,
+  project?: ProjectId,
   now = Date.now(),
 ): ModelInfo[] {
   const k = `${host}/${agent}/${project ?? ''}`
@@ -32,7 +32,12 @@ export function listing(
   return x?.models ?? []
 }
 // The agent's advertised options, from the same listing.
-export function listingOptions(call: Client['call'], host: string, agent: AgentKind, project?: string): AgentOption[] {
+export function listingOptions(
+  call: Client['call'],
+  host: string,
+  agent: AgentKind,
+  project?: ProjectId,
+): AgentOption[] {
   listing(call, host, agent, project)
   return listings.get(`${host}/${agent}/${project ?? ''}`)?.options ?? []
 }

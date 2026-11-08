@@ -2,7 +2,7 @@ import { lstatSync, rmSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 
 import type { Lifetime } from '../lifetime.ts'
-import { HostError, type Params, type Result, type Workspace, type DiffAt } from '../protocol.ts'
+import { HostError, type Params, type Result, type Workspace, type DiffAt, type WorkspaceId } from '../protocol.ts'
 import { mergedPr } from './gh.ts'
 import {
   checkBranch,
@@ -85,7 +85,7 @@ export function createDiff(cx: Deps, mods: () => Ctx) {
   // Workspace.diff: workspace.diff's default view in lines, one workspace at a time (one git snapshot + numstat each).
   const diffAsked = new Set<string>()
   let diffs = Promise.resolve()
-  function queueDiff(id: string) {
+  function queueDiff(id: WorkspaceId) {
     if (diffAsked.has(id)) return
     diffAsked.add(id)
     setTimeout(() => {
@@ -94,7 +94,7 @@ export function createDiff(cx: Deps, mods: () => Ctx) {
       diffs = diffs.then(() => (cx.down ? undefined : lookDiff(id))).catch(() => {})
     }, diffLimits.delayMs).unref()
   }
-  async function lookDiff(id: string) {
+  async function lookDiff(id: WorkspaceId) {
     const w = db.workspace(id)
     if (!w || w.archivedAt) return
     mods().holdsHome(w) // its snapshot would take duckdock's own files into the repo

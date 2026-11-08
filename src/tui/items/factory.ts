@@ -22,7 +22,16 @@ import { decisionModels, type Slot } from '../../client/models.ts'
 import { key, notify, state, type Key } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import { GATE, RUNNING, type Params, type Project, type Result, type ViewState } from '../../protocol.ts'
+import { asProjectId } from '../../ids.ts'
+import {
+  GATE,
+  RUNNING,
+  type Params,
+  type Project,
+  type Result,
+  type ViewState,
+  type ProjectId,
+} from '../../protocol.ts'
 import { statePip } from '../cards.tsx'
 import { cut, width } from '../keys.ts'
 import { writesDoc } from '../lane.ts'
@@ -41,14 +50,14 @@ export type FactoryActions = {
   run: Run
   tabTo: (k: Key | undefined) => unknown
   connectedHosts: () => string[]
-  findProject: (host: string, id: string) => Project | undefined
+  findProject: (host: string, id: ProjectId) => Project | undefined
   showTicket: (
     k: string,
     origin?: string,
     start?: () => unknown,
-    line?: { host: string; project: string },
+    line?: { host: string; project: ProjectId },
   ) => Promise<unknown>
-  viewsOf: (host: string, project: string) => string[]
+  viewsOf: (host: string, project: ProjectId) => string[]
   openView: (host: string, p: Params<'view.open'>) => unknown
   viewsPop: (
     title: string,
@@ -79,7 +88,9 @@ export function factoryItems(
   const rows = Object.entries(fac)
     .filter(([h]) => connectedHosts().includes(h))
     .flatMap(([host, r]) => {
-      const ids = [...new Set([...Object.keys(r.configured), ...r.items.map((i) => i.project), ...r.halted])]
+      const ids = [
+        ...new Set([...Object.keys(r.configured).map(asProjectId), ...r.items.map((i) => i.project), ...r.halted]),
+      ]
       return ids.flatMap((id): Item[] => {
         const halted = r.halted.includes(id),
           paused = (r.paused ?? []).includes(id),

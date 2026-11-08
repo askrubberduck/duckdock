@@ -1,12 +1,13 @@
 import { expect, test } from 'bun:test'
 
+import { asProjectId, asWorkspaceId } from '../ids.ts'
 import type { Project, PullRequest, Session, SessionStatus, Workspace } from '../protocol.ts'
 import type { Ticket, TicketList } from '../tickets.ts'
 import type { HostState } from './types.ts'
 import { closed, dropAct, workCards, type Card, type Column } from './work.ts'
 
 const proj = (id: string, name: string, origin: string | null = `git@github.com:me/${name}.git`): Project => ({
-  id,
+  id: asProjectId(id),
   path: `/code/${name}`,
   name,
   git: true,
@@ -16,7 +17,7 @@ const proj = (id: string, name: string, origin: string | null = `git@github.com:
   origin,
 })
 const ws = (id: string, p: Project, branch: string, o: Partial<Workspace> = {}): Workspace => ({
-  id,
+  id: asWorkspaceId(id),
   projectId: p.id,
   name: id,
   repoPath: p.path,

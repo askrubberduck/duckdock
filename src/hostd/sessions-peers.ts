@@ -11,6 +11,8 @@ import {
   MAX_STARTS,
   MAX_PENDING,
   type Workspace,
+  type SessionId,
+  type ProjectId,
 } from '../protocol.ts'
 import { keyOf, slugOf as ticketSlug, type TicketView } from '../tickets.ts'
 import { liveEvents } from './handoff.ts'
@@ -53,7 +55,7 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
   }
   // The chat's messages waiting for its user: no message_resolved of their id, and not rewound away. A relaying user
   // event is no proof of delivery (send stores it before the agent starts), so it does not count.
-  const pendingMessages = (id: string) => {
+  const pendingMessages = (id: SessionId) => {
     const evs = db.events(id, 0),
       done = new Set(evs.flatMap((e) => (e.type === 'message_resolved' ? [e.id] : [])))
     return liveEvents(evs).filter(
@@ -61,7 +63,7 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
     )
   }
   // A chat an agent may see and write to: one outside an archived workspace.
-  const peer = (id: unknown) => {
+  const peer = (id: SessionId) => {
     const s = typeof id === 'string' ? db.get(id) : undefined
     if (!s || s.workspace.archivedAt) throw new Error(`no session ${id}`)
     return s
@@ -76,7 +78,7 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
     busy: (workspace: string) => boolean,
     check?: (
       agent: AgentKind,
-      project: string,
+      project: ProjectId,
       model?: string,
       effort?: string,
       fast?: boolean,
@@ -142,7 +144,7 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
       busy: (workspace: string) => boolean = () => false,
       check?: (
         agent: AgentKind,
-        project: string,
+        project: ProjectId,
         model?: string,
         effort?: string,
         fast?: boolean,

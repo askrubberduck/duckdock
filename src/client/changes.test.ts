@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 
+import { asSessionId } from '../ids.ts'
 import { changedFiles, changeTree, diffParams, fileOrder, watchEdits } from './changes.ts'
 import { state } from './store.ts'
 import type { ClientUpdate } from './types.ts'
@@ -137,6 +138,6 @@ test('diffParams: each pick as workspace.diff params', () => {
   expect(diffParams('b:main')).toEqual({ base: 'main' })
   expect(diffParams('u')).toEqual({ uncommitted: true })
   expect(diffParams('c:abc')).toEqual({ commit: 'abc' })
-  expect(diffParams('t:2', 's1')).toEqual({ sessionId: 's1', turn: 2 })
+  expect(diffParams('t:2', asSessionId('s1'))).toEqual({ sessionId: asSessionId('s1'), turn: 2 })
   expect(diffParams('p:23')).toEqual({ pr: 23 })
 })

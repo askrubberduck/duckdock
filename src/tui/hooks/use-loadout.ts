@@ -5,7 +5,7 @@ import { readLoadout, PREFS, watchLoadout, readBell, readLabs, writeLoadout } fr
 import { state, notify, key } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import { type AgentKind } from '../../protocol.ts'
+import { type AgentKind, type ProjectId } from '../../protocol.ts'
 import { type Pop, type FormPop } from '../items/pop.ts'
 import { listing, listings } from '../listing.ts'
 import { connectedHosts, wsChoices, run } from '../nav.ts'
@@ -51,7 +51,7 @@ export function useLoadout(m: LoadoutModel) {
     return () => void (live = false)
   }, [online, !slots])
   // What m edits: the new-chat form's loadout (back), else the selected chat's.
-  function modelTarget(back?: FormPop): { host: string; project?: string; slot: Slot } | undefined {
+  function modelTarget(back?: FormPop): { host: string; project?: ProjectId; slot: Slot } | undefined {
     if (back) {
       const v = back.values
       const agent = v.agent as AgentKind
@@ -74,7 +74,7 @@ export function useLoadout(m: LoadoutModel) {
       },
     }
   }
-  const slotLabel = (host: string, s: Slot, project?: string) => modelLabel(s, listing(call, host, s.agent, project))
+  const slotLabel = (host: string, s: Slot, project?: ProjectId) => modelLabel(s, listing(call, host, s.agent, project))
   // A pick: into the form; for a chat, its own agent's in place (session.configure), another agent's in a new
   // chat (session.handoff) after a y.
   function setModel(s: Slot, back: FormPop | undefined, keep: boolean) {

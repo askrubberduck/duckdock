@@ -1,14 +1,14 @@
 import { notify } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import { type TrustMode } from '../../protocol.ts'
+import { type TrustMode, type ProjectId } from '../../protocol.ts'
 import { type ProjectTrust } from '../hooks/use-trust.ts'
 import { findProject } from '../nav.ts'
 import { type Run, type SetPop, type Item } from './pop.ts'
 
 // The trust popup's rows: the three modes (trusted and unsafe ask a y first), then approving the exact file.
 export function trustItems(
-  { host, project, trustV, now }: { host: string; project: string; trustV: ProjectTrust['trustV']; now: number },
+  { host, project, trustV, now }: { host: string; project: ProjectId; trustV: ProjectTrust['trustV']; now: number },
   {
     call,
     run,

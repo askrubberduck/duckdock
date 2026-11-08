@@ -42,6 +42,7 @@ import {
   type FactoryRoute,
   type Result,
   type Session,
+  type ProjectId,
 } from '../protocol.ts'
 import { Decisions } from './factory-decisions.tsx'
 import { factoryGate, type GateModel, type GateActions } from './factory-gate.tsx'
@@ -154,7 +155,7 @@ export function Factory({
   // A waiting item's To PR (a push and gh pr create): its buttons give way to a progress line till the call is back;
   // hostd's busy says the same to every other client.
   const [going, setGoing] = useState('')
-  const resolve = (host: string, k: string, project: string, key: string, to: 'queued' | 'pr' | 'dropped') => {
+  const resolve = (host: string, k: string, project: ProjectId, key: string, to: 'queued' | 'pr' | 'dropped') => {
     if (to === 'pr') setGoing(k) // requeue and drop are quick; their refusal while a PR is made is said
     return act(client.call(host, 'factory.resolve', { project, key, to })).finally(() =>
       setGoing((g) => (g === k ? '' : g)),

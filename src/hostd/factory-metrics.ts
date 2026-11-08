@@ -5,6 +5,7 @@ import {
   type FactoryMetrics,
   type Params,
   type Result,
+  type ProjectId,
 } from '../protocol.ts'
 import { wilson } from '../stats.ts'
 import { byKind, routeFrom } from './factory-policy.ts'
@@ -17,7 +18,7 @@ const LIMIT = /^\d+ turns$|^over \$|turns without a file change$/ // overOf's re
 export function createMetrics(cx: Deps, mods: () => Ctx) {
   const { config, db, halted, paused, settings, store, switches } = cx
   // The router (protocol.ts FactoryRoute), from the project's moves, runs and items as stored now.
-  const routeOf = (project: string): FactoryRoute =>
+  const routeOf = (project: ProjectId): FactoryRoute =>
     routeFrom(
       project,
       config(project),

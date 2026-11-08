@@ -19,7 +19,7 @@ import type { Card } from '../client/work.ts'
 // The TUI's ticket page (main.tsx showTicket): the app's blocks in its order (work.tsx Item) as coloured lines. Header,
 // needs-you bar, blockers; then task | execution side by side, or under 100 columns one column, execution first.
 import { kindName, locale, t } from '../i18n/index.ts'
-import type { AskOption, FactoryItem, FactoryLog, FactoryReview, FactoryWrite } from '../protocol.ts'
+import type { AskOption, FactoryItem, FactoryLog, FactoryReview, FactoryWrite, ProjectId } from '../protocol.ts'
 import type { TicketView } from '../tickets.ts'
 
 // A write batch at the gate, as its popup's text: each row [x] checked, [ ] unchecked (off) or [-] changed in the tracker
@@ -75,7 +75,7 @@ export const itemOf = (lists: Lists, k: string) =>
 export const roundsFor = (
   lists: Lists,
   k: string,
-  get: (host: string, p: { project: string; key: string }) => Promise<FactoryReview[]>,
+  get: (host: string, p: { project: ProjectId; key: string }) => Promise<FactoryReview[]>,
 ): Promise<FactoryReview[]> => {
   const f = itemOf(lists, k)
   return f && hasPr(f.i, f.log) ? get(f.h, { project: f.i.project, key: k }).catch(() => []) : Promise.resolve([])

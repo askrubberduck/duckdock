@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync } from 'node:fs'
 import { cp, lstat } from 'node:fs/promises'
 import { join } from 'node:path'
 
-import type { AdapterFactory, AgentKind, ViewSettings, ViewState } from '../protocol.ts'
+import type { AdapterFactory, AgentKind, ProjectId, ViewSettings, ViewState } from '../protocol.ts'
 import { killGroup } from './proc.ts'
 import type { Settings } from './settings.ts'
 
@@ -22,7 +22,7 @@ export function createViews(settings: Settings, adapters: (a: AgentKind) => Adap
   const builds = new Map<string, { p: Promise<ViewState>; stop: () => void }>()
   const last = new Map<string, ViewState>() // this hostd run's last build in a dir
   const serves = new Map<string, Serve>()
-  const of = (project: string, name: string): ViewSettings => {
+  const of = (project: ProjectId, name: string): ViewSettings => {
     const v = settings.effective(project).views?.[name]
     if (!v) throw new Error(`no view ${name} in this project's settings`)
     return v
@@ -30,7 +30,7 @@ export function createViews(settings: Settings, adapters: (a: AgentKind) => Adap
 
   // keep from main (the project's checkout) first, never through a link in dir; then one turn of the view's chat in
   // dir. Never throws.
-  function build(project: string, main: string, dir: string, name: string, vars: Vars) {
+  function build(project: ProjectId, main: string, dir: string, name: string, vars: Vars) {
     const done = (state: 'ready' | 'failed', log?: string): ViewState => ({
       name,
       state,
@@ -135,7 +135,7 @@ export function createViews(settings: Settings, adapters: (a: AgentKind) => Adap
     gateDir: () => (mkdirSync(join(home, 'views'), { recursive: true }), mkdtempSync(join(home, 'views', 'gate-'))),
     // A build under way in dir is joined. onStart: it started (not joined).
     run(
-      project: string,
+      project: ProjectId,
       main: string,
       dir: string,
       name: string,
@@ -155,7 +155,7 @@ export function createViews(settings: Settings, adapters: (a: AgentKind) => Adap
     // Its serve in dir, started unless its own runs or starts (that one is joined); answers once it listens. Its port
     // is reserved before any await, so serves started together never share one. want: a port asked for (a workspace's
     // last), taken only while no other serve of ours holds it and nothing else listens there.
-    serve(project: string, dir: string, name: string, want?: number): Promise<number> {
+    serve(project: ProjectId, dir: string, name: string, want?: number): Promise<number> {
       const at = k(dir, name),
         was = serves.get(at)
       if (was && (!was.child || alive(was.child))) return was.ready

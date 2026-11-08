@@ -1,0 +1,9 @@
+// The one place each id takes its brand without a parse: hostd's minting (db.ts newSessionId, newWorkspaceId,
+// newProjectId), the mock's, a client's decode of a key it built itself (host/project), and tests' literals. Every other
+// id comes branded: params-schema.ts parses it, a row type or a result type carries it. Zod- and node-free: the app
+// bundles it.
+import type { ProjectId, SessionId, WorkspaceId } from './protocol.ts'
+
+export const asSessionId = (s: string) => s as SessionId // a fresh id, or one this side stored itself
+export const asWorkspaceId = (s: string) => s as WorkspaceId // a fresh id, or one this side stored itself
+export const asProjectId = (s: string) => s as ProjectId // a fresh id, or one this side stored itself
