@@ -559,7 +559,6 @@ export const en = {
   'script.running': 'running',
   'script.ok': 'ok',
   'script.failed': 'failed ({why})',
-  'script.killed': 'killed',
   'script.exit': 'exit {code}',
   'script.idle': 'idle',
   'script.stopped': 'stopped',

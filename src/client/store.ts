@@ -115,7 +115,7 @@ export const setupText = (s?: SetupState | null) =>
   !s
     ? t('script.notRun')
     : s.state === 'failed'
-      ? t('script.failed', { why: s.code == null ? t('script.killed') : t('script.exit', { code: s.code }) })
+      ? t('script.failed', { why: s.code == null ? t('script.stopped') : t('script.exit', { code: s.code }) })
       : t(`script.${s.state}`)
 
 // An image chip's parts: "png", "340 KB".

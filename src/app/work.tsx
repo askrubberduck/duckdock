@@ -17,7 +17,7 @@ import {
   type Station,
   stationLabel as label,
 } from '../client/lane.ts'
-import { CRITERION_LOOK, spent } from '../client/look.ts'
+import { CRITERION_LOOK, REVIEW_ROLE, spent } from '../client/look.ts'
 import { factMark, factText } from '../client/ready.ts'
 import { groups, type Group } from '../client/sidebar.ts'
 import { chatMark, key, loadPrs, loadTickets, marksOf, notify, state, wsLabel, msg } from '../client/store.ts'
@@ -1419,7 +1419,7 @@ function Item({
             </span>
             {review && (
               <span>
-                {t('page.review')} <b>{t(`pr.review.${review}`)}</b>
+                {t('page.review')} <b className={REVIEW_ROLE[review]}>{t(`pr.review.${review}`)}</b>
               </span>
             )}
           </div>

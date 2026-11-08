@@ -4,12 +4,12 @@
 // (⌘J toggles).
 import { memo, type ReactNode, useEffect, useRef, useState } from 'react'
 
-import { scriptState } from '../client/look.ts'
+import { SCRIPT_ROLE, scriptPhase, scriptState } from '../client/look.ts'
 import { ago, ANSI, fmtDuration, key, notify, setupText, tail, msg } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import type { createWsClient } from '../client/ws.ts'
 import { t } from '../i18n/index.ts'
-import type { Result, ScriptState, Workspace } from '../protocol.ts'
+import type { Result, ScriptState, SetupState, Workspace } from '../protocol.ts'
 import { links } from './markdown.tsx'
 import { prefs, setPrefs } from './settings.tsx'
 import { copy, isRemote } from './tauri.ts'
@@ -221,7 +221,8 @@ export function Dock({ client, d, host, ws, tick, acts }: DockProps) {
   )
 }
 
-const SETUP: Record<string, string> = { running: 'ok pulse', ok: 'ok', failed: 'err' }
+// A script's dot: its phase's role, pulsing while it runs.
+const dotOf = (p?: SetupState['state']) => (p ? `${SCRIPT_ROLE[p]}${p === 'running' ? ' pulse' : ''}` : '')
 const LINK = /https?:\/\/[^\s<>"'`]*[^\s<>"'`.,;:!?)\]}]/g
 // The log's http(s) URLs as links, opened as a chat's are (markdown.tsx); host: a remote dev server's goes through it.
 function linked(text: string, host: string) {
@@ -365,7 +366,7 @@ export function scriptDone(
 export const runRow = (s: ScriptState, now: number) => ({
   name: s.title ?? s.name,
   command: s.command,
-  dot: s.running ? 'ok pulse' : s.code == null ? '' : s.code === 0 ? 'ok' : 'err',
+  dot: dotOf(scriptPhase(s)),
   code: s.running ? undefined : s.code,
   state: scriptState(s),
   time: !s.startedAt
@@ -445,7 +446,7 @@ function Scripts({
       <ScriptRow
         {...row('setup')}
         name="setup"
-        dot={SETUP[setup?.state ?? ''] ?? ''}
+        dot={dotOf(setup?.state)}
         state={setupText(setup)}
         actions={
           <>

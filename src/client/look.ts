@@ -4,6 +4,7 @@
 import { locale, t, tn } from '../i18n/index.ts'
 import type {
   ChatReviewFinding,
+  FactoryReview,
   FactoryState,
   PrCheck,
   Project,
@@ -11,6 +12,7 @@ import type {
   ReviewRound,
   ScriptState,
   SessionEvent,
+  SetupState,
   WorkspaceStatus,
 } from '../protocol.ts'
 import type { RemoteStatus } from '../serve/remote-cli.ts'
@@ -87,6 +89,15 @@ export const CHECK_ROLE: Record<PrCheck['state'], GhRole> = {
   pending: 'gh-attention',
   skipped: 'gh-neutral',
 }
+// A PR's review state (PullRequest.review) or a review round's verdict (FactoryReview.verdict): approved ok, changes
+// asked err, else still to come.
+export const REVIEW_ROLE = {
+  approved: 'ok',
+  approve: 'ok',
+  changes: 'err',
+  required: 'warn',
+  comment: 'warn',
+} as const satisfies Record<NonNullable<PullRequest['review']> | FactoryReview['verdict'], Role>
 
 // A host: its dot's role (connecting pulses), its state in a word, and down: since when it is quiet (else the word).
 export function hostLook(h: HostState) {
@@ -100,8 +111,13 @@ export function hostLook(h: HostState) {
     down: h.downSince ? t('side.quietAt', { at: fmtTime(h.downSince) }) : word,
   }
 }
+// A host's restart-hostd confirm: an outdated one restarted, a newer one replaced by this client's build, a current
+// one put there again.
+export const restartText = (h: HostState) =>
+  h.outdated === 'client'
+    ? t('confirm.restartNewerHostd', { name: h.name })
+    : t(h.outdated ? 'confirm.restartHostd' : 'confirm.forceHostd', { name: h.name, v: h.version ?? '' })
 
-// A run script's state in words.
 // The branch against its upstream (WorkspaceStatus.upstream, sync), in words.
 export function syncState(st: WorkspaceStatus) {
   const s = st.sync
@@ -118,6 +134,11 @@ export function syncState(st: WorkspaceStatus) {
             : t('git.upToDate')
 }
 
+// A script's run, setup or run script alike: its phase (none while it never ran or was stopped) and the phase's role
+// (running pulses); a run script's state in words.
+export const SCRIPT_ROLE: Record<SetupState['state'], Role> = { running: 'ok', ok: 'ok', failed: 'err' }
+export const scriptPhase = (s: ScriptState): SetupState['state'] | undefined =>
+  s.running ? 'running' : s.code == null ? undefined : s.code === 0 ? 'ok' : 'failed'
 export const scriptState = (s: ScriptState) =>
   s.running
     ? t('script.running')

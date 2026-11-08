@@ -12,7 +12,7 @@ import {
   type Station,
   stationLabel,
 } from '../client/lane.ts'
-import { spent } from '../client/look.ts'
+import { REVIEW_ROLE, spent } from '../client/look.ts'
 import { hasPr } from '../client/ticket-lane.ts'
 import { writeEditOf, writeText } from '../client/tools.ts'
 import type { Card } from '../client/work.ts'
@@ -165,12 +165,7 @@ export function laneLines(d: LaneData, cols: number): Line[] {
           .filter(Boolean)
           .join(' · ')}`,
       ],
-      ...(review
-        ? [
-            [` · ${t('page.review')} `] as Seg,
-            [t(`pr.review.${review}`), review === 'approved' ? 'ok' : review === 'changes' ? 'err' : 'warn'] as Seg,
-          ]
-        : []),
+      ...(review ? [[` · ${t('page.review')} `] as Seg, [t(`pr.review.${review}`), REVIEW_ROLE[review]] as Seg] : []),
     ],
   ]
   if (i && need) {
