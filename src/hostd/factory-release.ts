@@ -496,9 +496,10 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
   async function mergeWait(r: ItemRow, m: FactoryMerge, v: GhMerged, dir: string, env: Record<string, string>) {
     const at = r.sha?.slice(0, 12) ?? '?',
       c = config(r.project)
-    // M1's pass is the last seat's: an earlier seat's pass is not every reviewer's (a human resolve past a later seat)
+    // M1's pass is this round's last seat's: an earlier seat's pass is not every reviewer's (a human resolve past a
+    // later seat), nor is an earlier round's
     const last = Math.max(0, seatsOf(r, c!, false) - 1)
-    const head = mergeFirstWait(r.sha, verdictOf(r, undefined, last), v.headRefOid, checkList(v.statusCheckRollup))
+    const head = mergeFirstWait(r.sha, verdictOf(r, r.round, last), v.headRefOid, checkList(v.statusCheckRollup))
     if (head) return head
     const sha = r.sha!
     const o = await prOpenReview(dir, Number(/\/pull\/(\d+)$/.exec(r.reason!)?.[1]), env).catch(

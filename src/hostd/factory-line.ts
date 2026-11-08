@@ -572,7 +572,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     const hit = out.split('\0').filter((f) => f && globs.some((g) => new Bun.Glob(g).match(f)))
     return hit.length ? `protected paths changed: ${hit.join(', ')}` : null
   }
-  // The pool entry the item's current seat takes, its builder's family last; null: every entry off or out.
+  // The pool entry the item's current seat takes, its builder's family last; null: every entry not off is out.
   const seat = async (r: ItemRow, c: NonNullable<ReturnType<typeof config>>) => {
     const order = reviewerOrder(c, chat(r)?.agent ?? r.builder_agent ?? c.agent ?? 'claude')
     return seatOf(order, r.seat, (await Promise.all(order.map((e) => outFor(e.agent, r.project)))).map(Boolean))
