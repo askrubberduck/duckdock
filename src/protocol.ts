@@ -856,6 +856,46 @@ export type FactoryState =
   | 'delivered'
   | 'accepted'
   | 'applied'
+// Every move an item can make (hostd's move refuses any other: a bug, not an input).
+const FACTORY_MOVES: Record<FactoryState, readonly FactoryState[]> = {
+  proposed: ['queued', 'deferred', 'dropped'],
+  deferred: ['queued', 'dropped', 'proposed'], // proposed: the human's go on it, its ticket not ready
+  queued: ['working', 'waiting-human', 'dropped', 'applied'], // dropped: a product's go revised to kill before it starts; applied: a write batch
+  applied: [],
+  working: ['claimed', 'waiting-human'],
+  claimed: ['inspecting', 'pr', 'waiting-human'],
+  inspecting: ['pr', 'delivered', 'working', 'waiting-human'],
+  delivered: ['accepted', 'working', 'waiting-human'],
+  accepted: ['escaped'], // a role's acceptance, in its held window
+  'waiting-human': ['queued', 'dropped', 'pr'], // pr: the human's, over the inspector (factory.resolve)
+  pr: ['merged', 'closed', 'dropped', 'inspecting'], // inspecting: its PR's head moved past the inspected commit (reinspect)
+  merged: ['kept', 'escaped'],
+  kept: [],
+  escaped: [],
+  closed: [],
+  dropped: ['queued'], // a product's kill revised to go (factory.revise)
+}
+export const canMove = (from: FactoryState, to: FactoryState) => FACTORY_MOVES[from].includes(to)
+// The states by group. OFF_LINE: the key is free for a new run; ENDS: a run's end (merged still waits on its window).
+export const OFF_LINE: readonly FactoryState[] = [
+  'merged',
+  'kept',
+  'escaped',
+  'closed',
+  'dropped',
+  'accepted',
+  'applied',
+]
+export const ENDS: readonly FactoryState[] = ['kept', 'escaped', 'closed', 'dropped', 'accepted', 'applied']
+export const GATE: readonly FactoryState[] = ['proposed', 'deferred'] // at the gate: no wip place, never starts
+export const RUNNING: readonly FactoryState[] = ['working', 'claimed', 'inspecting']
+// A chat bound to an item in one of these may write to the tracker (FactoryWrite) and propose.
+export const LIVE: readonly FactoryState[] = ['working', 'claimed', 'inspecting', 'pr', 'waiting-human']
+export const STARTED: readonly FactoryState[] = [...LIVE, 'delivered'] // a blocker then holds its merge, not its start
+export const HELD: readonly FactoryState[] = ['merged', 'accepted'] // its held window may be open (factory.escape)
+export const AFTER_MERGE: readonly FactoryState[] = ['merged', 'kept', 'escaped'] // a landed run's release may wait
+// Landed: a document accepted, code merged (or kept past its window); doc: its kind is done by a document.
+export const landed = (s: FactoryState, doc: boolean) => (doc ? s === 'accepted' : s === 'merged' || s === 'kept')
 // A line chat's tracker write (tracker.call from the chat of an item in working, claimed, inspecting, pr or
 // waiting-human): applied at once when a [[factory.writes]] rule (FactoryWriteRule) covers it, else a row of its item's
 // open write batch, one FP-<n> in proposed (a new one when none waits). args: as tracker.call passed them (key resolved,
@@ -904,6 +944,7 @@ export interface FactoryItem {
   key: string // the ticket's; it names the workspace and branch
   state: FactoryState
   kind: FactoryKind
+  doc?: true // its kind is done by a document, fixed as it was put on the line; absent: by commits
   result: string | null // a document kind's: the document handed in and not failed or rejected (null once it is) (markdown; the agent's, untrusted: render, never run)
   prompt: string // the ticket's text (draftOf) as the run's first start read it and sent it; before that, as enqueue read it
   url: string | null // its ticket's, in the tracker; null: an FP-<n> proposal's own key

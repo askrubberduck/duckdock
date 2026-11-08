@@ -1,6 +1,13 @@
 // The tickets' types and pure helpers, apart from tickets.ts so the app bundles them without the trackers' clients and
 // their response schemas (zod).
-import type { FactoryFact, FactoryReadyRow, SyncedTrackers } from './protocol.ts'
+import {
+  GATE,
+  OFF_LINE,
+  type FactoryFact,
+  type FactoryReadyRow,
+  type FactoryState,
+  type SyncedTrackers,
+} from './protocol.ts'
 
 export type Tracker = 'linear' | 'jira'
 export type Category = 'todo' | 'started' | 'done' | 'canceled'
@@ -181,6 +188,11 @@ export const kindOfBody = (body: string) => /^Kind:[ \t]*(\S+)[ \t]*$/m.exec(unf
 
 // A blocker's ticket no longer holds its dependent back: done or canceled.
 export const blockerCleared = (t: Pick<Ticket, 'category'>) => t.category === 'done' || t.category === 'canceled'
+
+// readyRowOf's onLine for the key's item: its state while on the line and not at the gate (the human's go there takes
+// it on); "report" for one a role accepted the human has yet to see (factory.enqueue refuses both); "" free.
+export const onLineOf = (i?: { state: FactoryState; report: boolean | number } | null) =>
+  i && !OFF_LINE.includes(i.state) && !GATE.includes(i.state) ? i.state : i?.report ? 'report' : ''
 
 // A ticket's readiness for the factory line (protocol.ts FactoryReadyRow), the factory's blocks left to hostd: kinds,
 // the project's; onLine: its key's state on the line, "report", or "" (free); factory: why E8 fails, "" it holds.

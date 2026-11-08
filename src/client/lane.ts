@@ -2,7 +2,9 @@
 // in the queue (lanes in order: needs you, running, queued, blocked, held, done) and one sentence of where it stands.
 import { t } from '../i18n/index.ts'
 import {
+  AFTER_MERGE,
   type AskOption,
+  ENDS,
   FACTORY_DEFAULTS,
   type FactoryItem,
   type FactoryLog,
@@ -10,7 +12,12 @@ import {
   type FactorySettings,
   type FactoryState,
   type FactoryVerdict,
+  GATE,
+  HELD,
+  landed,
   type PullRequest,
+  RUNNING,
+  STARTED,
   type Result,
   type TodoItem,
 } from '../protocol.ts'
@@ -59,17 +66,8 @@ export const titleOf = (i: FactoryItem) => {
   return l.startsWith(`${i.key}: `) ? l.slice(i.key.length + 2) : l
 }
 
-export const RUNNING = new Set<FactoryItem['state']>(['working', 'claimed', 'inspecting'])
-// Waits for the human: parked, a document to accept, a report to see, a dispute, a question (in its chat or to the
-// human) or a watchdog note; the product's own matters are not yet the human's.
-export const needsHuman = (i: FactoryItem) =>
-  i.state === 'waiting-human'
-  || (i.state === 'delivered' && i.acceptor === 'human')
-  || i.report
-  || (!!i.dispute && !i.dispute.product)
-  || !!i.ask
-  || (i.asking?.to === 'human' && !i.asking.product)
-  || !!i.watch
+// Waits for the human: what needOf says it owes (an answered question no more), a To PR under way or not.
+export const needsHuman = (i: FactoryItem) => !!needOf({ ...i, busy: undefined })
 // A host's Factory counts, as its screen lists them: Needs you (lost admissions, proposed lessons, pending decisions,
 // items waiting) and the Gate; the sidebar's while the screen is closed.
 export const factoryCounts = (r: Result<'factory.list'>) => ({
@@ -78,7 +76,7 @@ export const factoryCounts = (r: Result<'factory.list'>) => ({
     + (r.lessons ?? []).length
     + (r.decisions ?? []).filter((d) => d.pending).length
     + r.items.filter(needsHuman).length,
-  gate: r.items.filter((i) => i.state === 'proposed' || i.state === 'deferred').length,
+  gate: r.items.filter((i) => GATE.includes(i.state)).length,
 })
 
 export const LANES = ['needs', 'running', 'queued', 'blocked', 'held', 'done'] as const
@@ -86,7 +84,7 @@ export type Lane = (typeof LANES)[number]
 // An escaped defect can be told (factory.escape) of a run still held: merged, or a document a role accepted, in its
 // window; a kept one is past it (hostd factory.ts escape).
 export const escapable = (i: FactoryItem, now = Date.now()) =>
-  (i.state === 'merged' || i.state === 'accepted') && !!i.heldUntil && i.heldUntil > now
+  HELD.includes(i.state) && !!i.heldUntil && i.heldUntil > now
 
 // [factory.merge]: a pr item takes the human's accept on its sha (factory.accept accept, M5, M6) till it has it.
 export const acceptable = (i: FactoryItem, c?: FactorySettings) =>
@@ -100,16 +98,14 @@ const waits = (i: FactoryItem) =>
   [
     i.state === 'pr' && i.mergeWait && t('factory.lane.mergeWait', { wait: i.mergeWait }),
     i.state === 'pr' && i.sha && i.signed === i.sha && t('factory.acceptedAt', { sha: short(i.sha) }),
-    ['merged', 'kept', 'escaped'].includes(i.state)
-      && i.releaseWait
-      && t('factory.lane.releaseWait', { wait: i.releaseWait }),
+    AFTER_MERGE.includes(i.state) && i.releaseWait && t('factory.lane.releaseWait', { wait: i.releaseWait }),
   ].filter(Boolean)
 
 export function laneOf(i: FactoryItem): Lane {
   if (needsHuman(i)) return 'needs'
-  if (RUNNING.has(i.state)) return 'running'
+  if (RUNNING.includes(i.state)) return 'running'
   if (i.state === 'queued') return i.blocked ? 'blocked' : 'queued'
-  if (i.state === 'proposed' || i.state === 'deferred') return 'queued'
+  if (GATE.includes(i.state)) return 'queued'
   if (i.state === 'pr' || i.state === 'delivered' || i.state === 'merged') return 'held'
   return 'done'
 }
@@ -121,10 +117,12 @@ export const laneOrder = (items: FactoryItem[]) =>
     .sort((a, b) => a.n - b.n || a.i.createdAt - b.i.createdAt)
     .map((x) => x.i)
 
-const CLEARED = new Set<FactoryItem['state']>(['merged', 'kept', 'accepted'])
-// A blocked item's open blockers: those on the line not landed or accepted, and those off it (the tracker's to say).
+// A blocked item's open blockers: those on the line not landed, and those off it (the tracker's to say).
 export const openBlockers = (i: FactoryItem, items: FactoryItem[]) => {
-  const open = i.blockedBy.filter((k) => !CLEARED.has(items.find((x) => x.key === k)?.state ?? 'queued'))
+  const open = i.blockedBy.filter((k) => {
+    const b = items.find((x) => x.key === k)
+    return !b || !landed(b.state, !!b.doc)
+  })
   return open.length ? open : i.blockedBy
 }
 const askee = (i: FactoryItem) => (i.asking?.to === 'human' ? t('factory.human') : (i.asking?.to ?? ''))
@@ -175,7 +173,7 @@ export function standing(
                   (x) => x.project === i.project && x.state === 'queued' && !x.blocked && x.createdAt <= i.createdAt,
                 ).length,
               })
-            : i.state === 'proposed' || i.state === 'deferred'
+            : i.state === 'proposed' || i.state === 'deferred' // GATE, narrowed for its words
               ? [t(`factory.lane.${i.state}`), i.reason].filter(Boolean).join(' · ')
               : i.state === 'pr'
                 ? t('factory.lane.pr')
@@ -200,7 +198,7 @@ export function standing(
 
 // Its wip places taken (hostd's tick): one waiting for the human holds its place too, while it has a chat.
 export const wipUsed = (items: FactoryItem[]) =>
-  items.filter((i) => RUNNING.has(i.state) || (i.state === 'waiting-human' && i.session)).length
+  items.filter((i) => RUNNING.includes(i.state) || (i.state === 'waiting-human' && i.session)).length
 // The queue's header: wip used of its limit, this week's $ against the cap.
 export function headOf(items: FactoryItem[], c: FactorySettings, now = Date.now()) {
   const w = weekSpend(items, c, now),
@@ -224,7 +222,7 @@ export const chainOf = (i: FactoryItem, goal?: string) =>
 // A run on the line serving no epic (its ticket has no parent): dropped ones and an agent's proposal at the gate (FP-<n>,
 // no ticket yet) aside. The line's "no initiative" chip counts them with their spend.
 export const unowned = (i: FactoryItem) =>
-  !i.parent && i.state !== 'dropped' && !(/^FP-\d+$/.test(i.key) && (i.state === 'proposed' || i.state === 'deferred'))
+  !i.parent && i.state !== 'dropped' && !(/^FP-\d+$/.test(i.key) && GATE.includes(i.state))
 export const unownedOf = (items: FactoryItem[]) => {
   const xs = items.filter(unowned)
   return { n: xs.length, usd: `$${xs.reduce((n, i) => n + i.costUsd, 0).toFixed(2)}` }
@@ -361,7 +359,6 @@ export interface Blocker {
   ticket?: Ticket
   open: boolean
 }
-const STARTED = new Set<FactoryState>(['working', 'claimed', 'inspecting', 'waiting-human', 'pr', 'delivered'])
 export function blockersOf(
   v?: Pick<TicketView, 'blockedBy'>,
   i?: Pick<FactoryItem, 'blockedBy' | 'blocked' | 'state'>,
@@ -377,7 +374,9 @@ export function blockersOf(
   })
   return {
     list,
-    ...(list.some((b) => b.open) && { holds: i && STARTED.has(i.state) ? ('merge' as const) : ('start' as const) }),
+    ...(list.some((b) => b.open) && {
+      holds: i && STARTED.includes(i.state) ? ('merge' as const) : ('start' as const),
+    }),
   }
 }
 
@@ -422,7 +421,6 @@ const KIND: Partial<Record<FactoryState, StationKind>> = {
   applied: 'release',
   'waiting-human': 'human',
 }
-const OFF = new Set<FactoryState>(['kept', 'accepted', 'applied', 'escaped', 'closed', 'dropped'])
 
 export function railOf(
   c: Pick<Card, 'key' | 'workspaces' | 'prs'>,
@@ -470,7 +468,7 @@ export function railOf(
     if (cur) {
       // the item as it stands: its latest station is the current one; its run's chat, its plan, its inspection
       const last = st.at(-1)
-      if (last && i.state !== 'working' && !OFF.has(i.state)) last.mark = i.state === 'merged' ? 'h' : 'c'
+      if (last && i.state !== 'working' && !ENDS.includes(i.state)) last.mark = i.state === 'merged' ? 'h' : 'c'
       else if (i.state === 'working') head.mark = 'c'
       const insp = st.filter((s) => s.kind === 'inspect').at(-1)
       if (insp && i.verdict) insp.verdict = i.verdict
@@ -549,7 +547,7 @@ function aheadOf(c: Pick<Card, 'prs'>, i?: FactoryItem): StationKind[] {
       : c.prs.some((p) => p.state === 'open')
         ? ['merge']
         : ['pr', 'merge']
-  if (OFF.has(i.state) || i.state === 'proposed' || i.state === 'deferred') return []
+  if (ENDS.includes(i.state) || GATE.includes(i.state)) return []
   const doc = i.kind !== 'code' // ponytail: a configured kind done by commits shows no PR ahead; pass its settings if that matters
   const n = at(STAGE_OF[i.state])
   return (['check', 'inspect', 'review', 'pr', 'merge', 'release'] as const).filter(

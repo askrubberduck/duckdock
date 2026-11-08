@@ -295,7 +295,7 @@ test("a refused answer: the card's send fails (its text stays), the error shown"
   m.done()
 })
 
-test('answered, not yet with the builder (its turn still runs): Needs you shows the answer sent, no field', async () => {
+test('answered, not yet with the builder (its turn still runs): off Needs you and its count', async () => {
   const mock = createMockClient()
   state.hosts = mock.hosts()
   const call = (h: string, m: string, a: any) =>
@@ -306,11 +306,9 @@ test('answered, not yet with the builder (its turn still runs): Needs you shows 
         }))
       : mock.call(h, m as never, a as never)
   const m = await mount({ tickets: mockTickets(), call } as never, { fv: 'needs' })
-  await m.pick('need:ENG-166')
-  const card = all(m.find((e) => e.props['data-need'] === 'ENG-166')!).find((e) => e.type === LineQuestion)!
-  expect(card.props).toMatchObject({ sent: true, live: false, answer: undefined })
-  expect(html(card)).toContain('answer sent')
-  expect(html(card)).not.toContain('<input')
+  expect(m.find((e) => String(e.props['data-row']).startsWith('need:'))).toBeDefined() // the other needs stay
+  expect(m.find((e) => e.props['data-row'] === 'need:ENG-166')).toBeUndefined()
+  expect(html(m.v.el)).not.toContain('answer sent')
   m.done()
 })
 

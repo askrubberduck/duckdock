@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { mockTickets } from './client/mock.ts'
 import { readTrackers, writeTrackers } from './client/prefs.ts'
 import { KEY } from './params-schema.ts'
-import { originKey } from './protocol.ts'
+import { originKey, type FactoryState } from './protocol.ts'
 import {
   acceptanceOf,
   adfOf,
@@ -17,6 +17,7 @@ import {
   draftOf,
   keyOf,
   kindOfBody,
+  onLineOf,
   patchTrackers,
   runOp,
   slugOf,
@@ -24,6 +25,26 @@ import {
   trackersView,
   type Trackers,
 } from './tickets.ts'
+
+test("onLineOf: a key's item on the line as factory.enqueue refuses it, the gate's and a finished one's free", () => {
+  const of = (state: FactoryState, report = false) => onLineOf({ state, report })
+  expect([of('working'), of('pr'), of('delivered'), of('waiting-human'), of('queued')]).toEqual([
+    'working',
+    'pr',
+    'delivered',
+    'waiting-human',
+    'queued',
+  ])
+  expect([onLineOf(null), of('proposed'), of('deferred'), of('merged'), of('kept'), of('dropped')]).toEqual([
+    '',
+    '',
+    '',
+    '',
+    '',
+    '',
+  ])
+  expect(of('accepted', true)).toBe('report') // a role's acceptance the human has yet to see
+})
 
 const dir = await mkdtemp(join(tmpdir(), 'dd-tickets-'))
 afterAll(() => rm(dir, { recursive: true, force: true }))

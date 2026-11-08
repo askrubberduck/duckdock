@@ -12,13 +12,18 @@ import { periodOf } from '../hostd/usage.ts'
 import {
   settled,
   midTurn,
+  canMove,
   factoryOf,
   FACTORY_DEFAULTS,
   FACTORY_JUDGMENTS,
   FACTORY_PROTECTED,
   FACTORY_KINDS,
+  GATE,
+  HELD,
+  OFF_LINE,
   originKey,
   PLAN_AGENTS,
+  RUNNING,
   secretNames,
   VERSION,
 } from '../protocol.ts'
@@ -64,6 +69,7 @@ import {
   acceptanceOf,
   draftOf,
   kindOfBody,
+  onLineOf,
   readyRowOf,
   type Status,
   type Ticket,
@@ -72,6 +78,7 @@ import {
 import type { Tickets } from '../tickets.ts'
 import type { CheckStep } from './deploy.ts'
 import { factoryItem } from './lane-fixture.ts'
+import { escapable } from './lane.ts'
 import { aliasOf, blockError, extra, kv, type Resolved } from './sshconfig.ts'
 import type { Client, ClientUpdate, HostState } from './types.ts'
 
@@ -693,6 +700,7 @@ export function createMockClient(): Client {
   const fCandidate = 'a81f3c9e5d2b7046c1e8f9a3d5b7c2e40f6a8d19'
   let fSigned = false
   const fMove = (i: FactoryItem, to: FactoryState, reason: string | null) => {
+    if (!canMove(i.state, to)) throw new Error(`factory item ${i.key} cannot go from ${i.state} to ${to}`)
     fLog.push({ project: i.project, key: i.key, run: i.run, ts: Date.now(), from: i.state, to, reason })
     Object.assign(i, { state: to, reason, updatedAt: Date.now() })
   }
@@ -801,6 +809,7 @@ export function createMockClient(): Client {
       // a research item's document, waiting for the human's acceptance
       item('ENG-164', 'delivered', {
         kind: 'research',
+        doc: true,
         turns: 2,
         costUsd: 0.9,
         prompt: 'ENG-164: why are logins slow?',
@@ -844,6 +853,7 @@ export function createMockClient(): Client {
       // a document a role accepted under role+report: the human sees it
       item('ENG-168', 'accepted', {
         kind: 'plan',
+        doc: true,
         turns: 3,
         costUsd: 0.7,
         acceptor: 'role+report:architect',
@@ -2328,17 +2338,7 @@ export function createMockClient(): Client {
       const v = mockView(p.key),
         kinds = [...FACTORY_KINDS, ...Object.keys(f.kinds ?? {})]
       const rowOf = (key: string) => ({
-        ...readyRowOf(
-          mockView(key),
-          kinds,
-          fItems.find(
-            (i) =>
-              i.project === p.project
-              && i.key === key
-              && !['merged', 'kept', 'escaped', 'closed', 'dropped', 'accepted', 'applied'].includes(i.state),
-          )?.state ?? '',
-          no,
-        ),
+        ...readyRowOf(mockView(key), kinds, onLineOf(fItems.find((i) => i.project === p.project && i.key === key)), no),
         blocks: [
           {
             id: 'instruction' as const,
@@ -2394,8 +2394,13 @@ export function createMockClient(): Client {
       }
       const old = fItems.find((i) => i.key === p.key),
         kind = kindOfBody(v.body)
-      if (old && !['merged', 'kept', 'escaped', 'closed', 'dropped', 'accepted', 'applied'].includes(old.state))
-        throw new Error(`${p.key} is on the line already`)
+      // at the gate: the human's go (hostd's put, gated)
+      if (old && GATE.includes(old.state)) return (fMove(old, 'queued', 'by the human'), { items: [old], skipped: [] })
+      if (old && !OFF_LINE.includes(old.state)) throw new Error(`${p.key} is on the line already`)
+      if (old?.report)
+        throw new Error(
+          `${p.key} waits for you to see its acceptance by ${String(old.acceptedBy).replace(/^role:/, '')}`,
+        )
       if (v.ticket.category !== 'todo' && v.ticket.category !== 'started')
         throw new Error(`${p.key} is ${v.ticket.state} in the tracker: only an open ticket goes on the line`)
       if (!kind) throw new Error(`${p.key} has no "Kind: <name>" line in its description: add one`)
@@ -2404,8 +2409,14 @@ export function createMockClient(): Client {
           `${p.key} has no list under an "Acceptance criteria" heading in its description: add its criteria`,
         )
       const blockedBy = (v.blockedBy ?? []).map((x) => x.key)
+      const done = handlers['settings.get'](host, { project: p.project }).effective.factory?.kinds?.[kind]?.done
       const i = factoryItem(p.project, p.key, 'queued', Date.now(), {
         kind,
+        // a built-in kind's done is fixed (hostd kindsOf): code commits, the rest documents
+        ...(kind !== 'code'
+          && ((FACTORY_KINDS as readonly string[]).includes(kind) || done !== 'commits') && {
+            doc: true as const,
+          }),
         prompt: draftOf(v),
         url: v.ticket.url,
         run: (old?.run ?? 0) + 1,
@@ -2427,7 +2438,7 @@ export function createMockClient(): Client {
     },
     'factory.stop': (host, p) => {
       const i = fItems.find((x) => x.project === p.project && x.key === p.key)
-      if (!i || !['working', 'claimed', 'inspecting'].includes(i.state)) throw new Error(`${p.key} is not running`)
+      if (!i || !RUNNING.includes(i.state)) throw new Error(`${p.key} is not running`)
       fMove(i, 'waiting-human', 'stopped by the human')
       return Object.assign(i, { ask: null })
     },
@@ -2468,7 +2479,10 @@ export function createMockClient(): Client {
           ],
     'factory.escape': (host, p) => {
       const i = fItems.find((x) => x.project === p.project && x.key === p.key)
-      if (i?.state !== 'merged') throw new Error(`${p.key} is not merged`)
+      if (!i || !escapable(i))
+        throw new Error(
+          `${p.key} is ${!i ? 'not on the line' : HELD.includes(i.state) ? 'past its held window' : i.state}; only a merged run or a document a role accepted, in its held window, escapes`,
+        )
       fMove(i, 'escaped', p.reason)
       return i
     },
@@ -2580,7 +2594,7 @@ export function createMockClient(): Client {
       const d = fDecisions.find((x) => x.id === p.decision && x.project === p.project && x.pending)
       if (!d) throw new Error(`decision ${p.decision} waits for no confirmation`)
       const i = fItems.find((x) => x.project === d.project && x.key === d.key)
-      if (p.ok && i && d.subject === 'gate' && d.verdict === 'go')
+      if (p.ok && i && d.subject === 'gate' && d.verdict === 'go' && GATE.includes(i.state))
         fMove(i, 'queued', `by the human (${d.by}): ${d.reason}`)
       return Object.assign(d, { outcome: p.ok ? 'confirmed' : 'rejected', pending: false, updatedAt: Date.now() })
     },
@@ -2685,7 +2699,7 @@ export function createMockClient(): Client {
     },
     'factory.gate': (host, p) => {
       const i = fItems.find((x) => x.project === p.project && x.key === p.key)
-      if (!i || (i.state !== 'proposed' && i.state !== 'deferred')) throw new Error(`${p.key} is not at the gate`)
+      if (!i || !GATE.includes(i.state)) throw new Error(`${p.key} is not at the gate`)
       const note = p.note?.trim()
       if (p.verdict === 'clarify') {
         if (!note) throw new Error('clarify needs a note: what to clarify')
@@ -2710,6 +2724,7 @@ export function createMockClient(): Client {
           key,
           state: 'queued',
           kind: 'research',
+          doc: true,
           source: 'human',
           spawnedFrom: i.key,
           reason: null,
