@@ -1,0 +1,863 @@
+import { SyntaxStyle } from '@opentui/core'
+import { useRenderer, useTerminalDimensions } from '@opentui/react'
+import pierreDark from '@pierre/theme/themes/pierre-dark.json'
+import { useSyncExternalStore, useMemo, useEffect } from 'react'
+
+import { useLastOpen, type LastStore } from '../client/last.ts'
+import { readLabs } from '../client/prefs.ts'
+import { subscribe, getVersion, fuzzy } from '../client/store.ts'
+import { type Client } from '../client/types.ts'
+import { t } from '../i18n/index.ts'
+import { type panel } from '../serve/panel.ts'
+import { type Tickets } from '../tickets.ts'
+import { chatActs } from './acts-chat.ts'
+import { navActs } from './acts-nav.ts'
+import { wsActs } from './acts-ws.ts'
+import { acts } from './acts.ts'
+import { useAddProject } from './hooks/use-add-project.ts'
+import { useAway } from './hooks/use-away.ts'
+import { useChanges } from './hooks/use-changes.ts'
+import { useChat } from './hooks/use-chat.ts'
+import { useComposer } from './hooks/use-composer.ts'
+import { useDevices } from './hooks/use-devices.ts'
+import { useFactory } from './hooks/use-factory.ts'
+import { useForm } from './hooks/use-form.tsx'
+import { useHostInfo } from './hooks/use-host-info.ts'
+import { useKeys } from './hooks/use-keys.ts'
+import { useLastChat } from './hooks/use-last-chat.ts'
+import { useLinks } from './hooks/use-links.ts'
+import { useLoadout } from './hooks/use-loadout.ts'
+import { useNav } from './hooks/use-nav.ts'
+import { usePopsGone } from './hooks/use-pops-gone.ts'
+import { usePrompts } from './hooks/use-prompts.ts'
+import { useRunning } from './hooks/use-running.ts'
+import { useScripts } from './hooks/use-scripts.ts'
+import { useScroll } from './hooks/use-scroll.ts'
+import { useSeen } from './hooks/use-seen.ts'
+import { useSlash } from './hooks/use-slash.ts'
+import { useTickets } from './hooks/use-tickets.ts'
+import { useTitle } from './hooks/use-title.ts'
+import { useTrust } from './hooks/use-trust.ts'
+import { useWsOps } from './hooks/use-ws-ops.ts'
+import { todoItems, findingItems, turnItems } from './items/chat.ts'
+import { checkItems } from './items/checks.ts'
+import { devicesItems } from './items/devices.ts'
+import { dirItems } from './items/dirs.ts'
+import { factoryItems } from './items/factory.ts'
+import { labsItems } from './items/labs.ts'
+import { modelItems } from './items/models.ts'
+import { paletteItems } from './items/palette.ts'
+import { type Pop, type Item } from './items/pop.ts'
+import { ticketItems } from './items/tickets.ts'
+import { trustItems } from './items/trust.ts'
+import { usageItems } from './items/usage.ts'
+import { sideCols, footBorder } from './keys.ts'
+import { wsId, run, connectedHosts, findProject } from './nav.ts'
+import { pasteActs } from './paste.ts'
+import { popKeys } from './pop-keys.ts'
+import { composerView, transcriptView } from './screen/chat.tsx'
+import { frameView } from './screen/frame.tsx'
+import { wsView, changesView, scriptsView } from './screen/lists.tsx'
+import { popupView } from './screen/popups.tsx'
+import { slashRows } from './screen/slash.tsx'
+import { statusView } from './screen/status.tsx'
+import { type synced } from './synced.ts'
+import { viewsLab } from './views-lab.ts'
+import { C } from './views.tsx'
+
+// Code colors: the desktop's Shiki theme (pierre-dark), the first tokenColors rule naming the scope.
+const shiki = (scope: string) => {
+  const fg = pierreDark.tokenColors.find((r) => ([] as string[]).concat(r.scope ?? []).includes(scope))?.settings
+    .foreground
+  if (!fg) throw new Error(`pierre-dark: no color for ${scope}`)
+  return fg
+}
+const CODE = {
+  keyword: shiki('keyword'),
+  string: shiki('string'),
+  comment: shiki('comment'),
+  number: shiki('constant.numeric'),
+  constant: shiki('constant'),
+  function: shiki('entity.name.function'),
+  type: shiki('entity.name.type'),
+  operator: shiki('keyword.operator'),
+}
+
+// What App reads from its boot (main.tsx; app-harness.tsx in tests): the client, the trackers, the shared seen marks and
+// drafts, the last-open store, the /log activity and its logger, the /devices panel, the clipboard.
+export type AppDeps = {
+  client: Client
+  tickets: Tickets
+  shared: ReturnType<typeof synced>
+  lastStore: LastStore
+  activity: string[]
+  logActivity: (line: string) => void
+  remotePanel: ReturnType<typeof panel>
+  copyOut: (s: string) => void
+}
+
+// The TUI: App composes the hooks (src/tui/hooks/), each one concern's state, effects and actions, in the order their
+// effects run; the menus' rows come from the builders (src/tui/items/), the screen from src/tui/screen/.
+export function App({ deps }: { deps: AppDeps }) {
+  const { client, tickets, shared, lastStore, activity, logActivity, remotePanel, copyOut } = deps,
+    savedDrafts = shared.drafts
+  useSyncExternalStore(subscribe, getVersion)
+  const r = useRenderer()
+  const { width: cols, height: lines } = useTerminalDimensions()
+  const call: Client['call'] = (host, m, p) => client.call(host, m, p)
+  const nav = useNav()
+  const links = useLinks({ cur: nav.cur, setPop: nav.setPop })
+  useLastChat({ chats: nav.chats, cur: nav.cur, lastChat: nav.lastChat, pickWs: nav.pickWs, wsCur: nav.wsCur })
+  const views = viewsLab({ call, cur: nav.cur, setPop: nav.setPop })
+  // Diff highlighting: OpenTUI's bundled tree-sitter grammars (js/ts/tsx/markdown/zig); other files get +/- colors and plain C.text.
+  const syntax = useMemo(
+    () =>
+      SyntaxStyle.fromStyles(
+        {
+          default: { fg: C.text },
+          keyword: { fg: CODE.keyword },
+          string: { fg: CODE.string },
+          comment: { fg: CODE.comment, italic: true },
+          number: { fg: CODE.number },
+          boolean: { fg: CODE.number },
+          constant: { fg: CODE.constant },
+          function: { fg: CODE.function },
+          type: { fg: CODE.type },
+          operator: { fg: CODE.operator },
+          // Markdown: a scope falls back only to its first segment ("markup"), so the dotted ones are spelled out.
+          ...Object.fromEntries([1, 2, 3, 4, 5, 6].map((n) => [`markup.heading.${n}`, { fg: C.bright, bold: true }])),
+          'markup.heading': { bold: true }, // a table's header row
+          'markup.strong': { bold: true },
+          'markup.italic': { italic: true },
+          'markup.raw': { fg: C.ok },
+          'markup.raw.block': { fg: C.ok },
+          'markup.link': { fg: C.link, underline: true },
+          'markup.link.url': { fg: C.link, underline: true },
+          'markup.list': { fg: C.dim },
+          'markup.quote': { fg: C.dim, italic: true },
+        },
+        r.nativeScene,
+      ),
+    [r],
+  )
+  const chat = useChat({ call, client, tickets, cur: nav.cur })
+  const away = useAway({
+    r,
+    call,
+    client,
+    cur: nav.cur,
+    setPop: nav.setPop,
+    linkWays: links.linkWays,
+    late: { leaveTick: () => title.leave() },
+  })
+  const seen = useSeen({ cur: nav.cur, focus: nav.focus, pop: nav.pop, view: nav.view, away: away.away })
+  const title = useTitle({ r, away: away.away, cur: nav.cur, view: nav.view })
+  const scroll = useScroll({
+    cols,
+    lines,
+    r,
+    cur: nav.cur,
+    mainRef: nav.mainRef,
+    view: nav.view,
+    shownChat: seen.shownChat,
+    cleared: chat.cleared,
+    nodes: chat.nodes,
+    away: away.away,
+  })
+  const comp = useComposer({
+    savedDrafts,
+    shared,
+    call,
+    cur: nav.cur,
+    focus: nav.focus,
+    focusOn: nav.focusOn,
+    pop: nav.pop,
+    late: { reslash: () => slash.reslash(), slashRun: (name) => wsOps.slashRun(name) },
+  })
+  const host = useHostInfo({ call, client, cur: nav.cur, pop: nav.pop })
+  const running = useRunning({ call, at: nav.at, cur: nav.cur, pop: nav.pop, setPop: nav.setPop, evs: chat.evs })
+  const prompts = usePrompts({
+    call,
+    pending: chat.pending,
+    quest: chat.quest,
+    thePlan: chat.thePlan,
+    at: nav.at,
+    cur: nav.cur,
+    focus: nav.focus,
+    focusOn: nav.focusOn,
+    focusRef: nav.focusRef,
+    pickChat: nav.pickChat,
+    pop: nav.pop,
+    popRef: nav.popRef,
+    setPop: nav.setPop,
+    view: nav.view,
+  })
+  const changes = useChanges({
+    call,
+    client,
+    at: nav.at,
+    cur: nav.cur,
+    mainRef: nav.mainRef,
+    mode: nav.mode,
+    view: nav.view,
+    away: away.away,
+  })
+  const scripts = useScripts({ call, client, at: nav.at, view: nav.view })
+  const trust = useTrust({ call, at: nav.at, pop: nav.pop, view: nav.view })
+  usePopsGone({
+    cur: nav.cur,
+    pop: nav.pop,
+    setPop: nav.setPop,
+    approveAt: prompts.approveAt,
+    pendList: prompts.pendList,
+  })
+  const loadout = useLoadout({
+    logActivity,
+    call,
+    bell: title.bell,
+    cur: nav.cur,
+    pickChat: nav.pickChat,
+    popRef: nav.popRef,
+    setPop: nav.setPop,
+  })
+  const addp = useAddProject({ call, focusOn: nav.focusOn, pop: nav.pop, setPop: nav.setPop, setWsPick: nav.setWsPick })
+  const form = useForm({
+    call,
+    client,
+    at: nav.at,
+    cur: nav.cur,
+    focusOn: nav.focusOn,
+    popRef: nav.popRef,
+    setFilter: nav.setFilter,
+    setPop: nav.setPop,
+    setWsPick: nav.setWsPick,
+    modelTarget: loadout.modelTarget,
+    slotLabel: loadout.slotLabel,
+    formRef: comp.formRef,
+    formRows: comp.formRows,
+    setFormRows: comp.setFormRows,
+    late: { reslash: () => slash.reslash() },
+  })
+  const slash = useSlash({
+    call,
+    formPrompt: form.formPrompt,
+    cur: nav.cur,
+    focus: nav.focus,
+    pop: nav.pop,
+    popRef: nav.popRef,
+    cmds: comp.cmds,
+    drafts: comp.drafts,
+    formRef: comp.formRef,
+    inputRef: comp.inputRef,
+    setCmds: comp.setCmds,
+    setSlash: comp.setSlash,
+    setSlashErr: comp.setSlashErr,
+    setSlashIdx: comp.setSlashIdx,
+    setSlashShut: comp.setSlashShut,
+    slashIdx: comp.slashIdx,
+    slashMid: comp.slashMid,
+    slashQ: comp.slashQ,
+    slashShut: comp.slashShut,
+    viewsOn: views.viewsOn,
+    asking: prompts.asking,
+    questing: prompts.questing,
+  })
+  const { at, cur, pop, setPop, pickChat, setWsPick, ctx, also, view, focus } = nav
+  useLastOpen(
+    lastStore,
+    at?.w ? { host: at.h.name, ws: at.w.id, ...(cur && { chat: cur.session.id }) } : null,
+    (host, ws, chat) => (chat ? pickChat(chat) : setWsPick(wsId(host, ws))),
+  )
+  const wsOps = useWsOps({
+    call,
+    shared,
+    offLab: slash.offLab,
+    at: nav.at,
+    focusRef: nav.focusRef,
+    pickWs: nav.pickWs,
+    setPop: nav.setPop,
+    setWsPick: nav.setWsPick,
+    view: nav.view,
+    gitBusy: changes.gitBusy,
+    setDiffTick: changes.setDiffTick,
+    setGitBusy: changes.setGitBusy,
+    setWsStatus: changes.setWsStatus,
+    st: changes.st,
+    late: { act: () => act.ACT },
+  })
+  const factory = useFactory({ call, client, pop: nav.pop, viewSaid: views.viewSaid, viewsOn: views.viewsOn })
+  const devices = useDevices({ remotePanel })
+  const tk = useTickets({
+    call,
+    tickets,
+    client,
+    focusOn: nav.focusOn,
+    opener: nav.opener,
+    pickWs: nav.pickWs,
+    pop: nav.pop,
+    popRef: nav.popRef,
+    setPop: nav.setPop,
+    setWsPick: nav.setWsPick,
+    tabTo: nav.tabTo,
+    openLink: links.openLink,
+    suspended: away.suspended,
+    openForm: form.openForm,
+  })
+  const actsNav = navActs({
+    r,
+    lines,
+    activity,
+    at: nav.at,
+    chats: nav.chats,
+    cur: nav.cur,
+    cycle: nav.cycle,
+    filter: nav.filter,
+    focusOn: nav.focusOn,
+    focusRef: nav.focusRef,
+    mainRef: nav.mainRef,
+    pickWs: nav.pickWs,
+    setFilter: nav.setFilter,
+    setFocus: nav.setFocus,
+    setPop: nav.setPop,
+    side: nav.side,
+    tabStep: nav.tabStep,
+    tabTo: nav.tabTo,
+    wsCur: nav.wsCur,
+    wsIds: nav.wsIds,
+    wsPickRef: nav.wsPickRef,
+    scrolled: scroll.scrolled,
+    toBottom: scroll.toBottom,
+    filePathRef: changes.filePathRef,
+    files: changes.files,
+    order: changes.order,
+    setFilePath: changes.setFilePath,
+    list: scripts.list,
+    setScriptIdx: scripts.setScriptIdx,
+    atts: comp.atts,
+    drafts: comp.drafts,
+  })
+  const actsChat = chatActs({
+    call,
+    shared,
+    client,
+    copyOut,
+    chats: nav.chats,
+    cur: nav.cur,
+    focusOn: nav.focusOn,
+    focusRef: nav.focusRef,
+    pickChat: nav.pickChat,
+    setPop: nav.setPop,
+    setOpen: chat.setOpen,
+    unsent: chat.unsent,
+    native: away.native,
+    suspended: away.suspended,
+    openRun: running.openRun,
+    wsViews: views.wsViews,
+    approveAt: prompts.approveAt,
+    pendList: prompts.pendList,
+    compose: comp.compose,
+    inputRef: comp.inputRef,
+  })
+  const actsWs = wsActs({
+    call,
+    client,
+    tickets,
+    alsoOf: nav.alsoOf,
+    at: nav.at,
+    cur: nav.cur,
+    focusRef: nav.focusRef,
+    setPop: nav.setPop,
+    setWsPick: nav.setWsPick,
+    openForm: form.openForm,
+    baseStep: changes.baseStep,
+    file: changes.file,
+    filePathRef: changes.filePathRef,
+    files: changes.files,
+    order: changes.order,
+    setAsTree: changes.setAsTree,
+    setDiffTick: changes.setDiffTick,
+    toggleFold: changes.toggleFold,
+    turnStep: changes.turnStep,
+    suspended: away.suspended,
+    refreshDevices: devices.refreshDevices,
+    showTicket: tk.showTicket,
+    gitOp: wsOps.gitOp,
+    moveWs: wsOps.moveWs,
+    openChecks: wsOps.openChecks,
+    removeWs: wsOps.removeWs,
+    restartHostd: wsOps.restartHostd,
+    restoreWs: wsOps.restoreWs,
+    stackStep: wsOps.stackStep,
+    script: scripts.script,
+  })
+  const act = acts({
+    chatACT: actsChat.ACT,
+    wsACT: actsWs.ACT,
+    navACT: actsNav.ACT,
+    call,
+    also: nav.also,
+    at: nav.at,
+    ctx: nav.ctx,
+    cur: nav.cur,
+    setPop: nav.setPop,
+    st: changes.st,
+    pendList: prompts.pendList,
+    details: running.details,
+    lostHere: actsChat.lostHere,
+    missing: host.missing,
+    setStyle: host.setStyle,
+    style: host.style,
+    sys: host.sys,
+    install: away.install,
+    login: away.login,
+  })
+  const { hostRows, helpRows } = act
+  // A menu's rows, from its builder, filtered by its query.
+  const menuItems = (m: Extract<Pop, { k: 'menu' }>): Item[] =>
+    m.kind === 'add'
+      ? dirItems({ m, dirs: addp.dirs }, { setPop, addProject: addp.addProject })
+      : m.kind === 'palette'
+        ? paletteItems(
+            { q: m.q, ctx, also, evs: chat.evs, cur, now: Date.now(), live: act.live },
+            {
+              ACT: act.ACT,
+              setFilter: nav.setFilter,
+              tabTo: nav.tabTo,
+              pickWs: nav.pickWs,
+              focusOn: nav.focusOn,
+              dump: actsChat.dump,
+              viewsOf: views.viewsOf,
+              openP: views.openP,
+              rebuildP: views.rebuildP,
+              unlisted: slash.unlisted,
+              desc: slash.desc,
+              slashRun: wsOps.slashRun,
+            },
+          )
+        : (m.kind === 'help'
+            ? helpRows()
+            : m.kind === 'models'
+              ? modelItems(
+                  { back: m.back, cur, slots: loadout.slots },
+                  {
+                    call,
+                    run,
+                    modelTarget: loadout.modelTarget,
+                    slotLabel: loadout.slotLabel,
+                    setModel: loadout.setModel,
+                    setOptionInForm: loadout.setOptionInForm,
+                  },
+                )
+              : m.kind === 'checks'
+                ? checkItems({ prView: wsOps.prView }, { openLink: links.openLink })
+                : m.kind === 'host'
+                  ? hostRows(m.host!)
+                  : m.kind === 'usage'
+                    ? usageItems(
+                        { cur, usage: host.usage, uKey: host.uKey, now: Date.now() },
+                        { setPop, call, run, setUsage: host.setUsage },
+                      )
+                    : m.kind === 'todos'
+                      ? todoItems({ cur })
+                      : m.kind === 'findings'
+                        ? findingItems({ evs: chat.evs }, { setFilePath: changes.setFilePath, focusOn: nav.focusOn })
+                        : m.kind === 'turns'
+                          ? turnItems(
+                              { how: m.how!, cur, evs: chat.evs, now: Date.now() },
+                              { review: actsChat.review, setPop, call, run, pickChat },
+                            )
+                          : m.kind === 'trust'
+                            ? trustItems(
+                                { host: m.host!, project: m.project!, trustV: trust.trustV, now: Date.now() },
+                                { call, run, setPop, loadTrust: trust.loadTrust },
+                              )
+                            : m.kind === 'tickets'
+                              ? ticketItems(
+                                  { host: m.host!, id: m.project! },
+                                  { run, setPop, fromTicket: tk.fromTicket, showTicket: tk.showTicket },
+                                )
+                              : m.kind === 'factory'
+                                ? factoryItems(
+                                    { fac: factory.fac, cols, slots: loadout.slots, now: Date.now() },
+                                    {
+                                      clock: Date.now,
+                                      setFac: factory.setFac,
+                                      setPop,
+                                      call,
+                                      run,
+                                      tabTo: nav.tabTo,
+                                      connectedHosts,
+                                      findProject,
+                                      showTicket: tk.showTicket,
+                                      viewsOf: views.viewsOf,
+                                      openView: views.openView,
+                                      viewsPop: views.viewsPop,
+                                      rebuildView: views.rebuildView,
+                                    },
+                                  )
+                                : m.kind === 'labs'
+                                  ? labsItems({ on: readLabs() }, { setPop })
+                                  : m.kind === 'devices'
+                                    ? devicesItems(
+                                        {
+                                          devList: devices.devList,
+                                          access: devices.access,
+                                          moving: devices.moving,
+                                          remotePanel,
+                                          now: Date.now(),
+                                        },
+                                        {
+                                          clock: Date.now,
+                                          setPop,
+                                          setAccess: devices.setAccess,
+                                          setMoving: devices.setMoving,
+                                          refreshDevices: devices.refreshDevices,
+                                          connectedHosts,
+                                        },
+                                      )
+                                    : m.kind === 'statuses' || m.kind === 'views'
+                                      ? (m.rows ?? [])
+                                      : activity.map((a) => ({ left: a, right: '' }))
+          ).filter((x) => fuzzy(m.q.toLowerCase(), `${x.left} ${x.right}`.toLowerCase()))
+  // /factory: the row shown selected is held by its id from the first render it appears in (opened, filtered, loaded).
+  useEffect(() => {
+    if (pop?.k !== 'menu' || pop.kind !== 'factory' || pop.sel !== undefined) return
+    const id = menuItems(pop)[pop.idx]?.id
+    if (id) setPop((m) => (m === pop ? { ...m, sel: id } : m)) // a key in the same burst wins
+  })
+
+  // The workspaces column.
+  const sideW = sideCols(cols)
+  // Main view: follows the side panel.
+  const mainW = cols - sideW
+  const popk = popKeys({
+    menuItems,
+    call,
+    lines,
+    cur: nav.cur,
+    docRef: nav.docRef,
+    focusOn: nav.focusOn,
+    mode: nav.mode,
+    opener: nav.opener,
+    pickWs: nav.pickWs,
+    popRef: nav.popRef,
+    setPop: nav.setPop,
+    compose: comp.compose,
+    approveKey: prompts.approveKey,
+    addProject: addp.addProject,
+    listed: addp.listed,
+    details: running.details,
+    runScript: running.runScript,
+    task: running.task,
+    setWantScript: scripts.setWantScript,
+    defaultWs: form.defaultWs,
+    formFields: form.formFields,
+    formPrompt: form.formPrompt,
+    submitForm: form.submitForm,
+    slashKey: slash.slashKey,
+  })
+  const paste = pasteActs({
+    cur: nav.cur,
+    filter: nav.filter,
+    focusRef: nav.focusRef,
+    mode: nav.mode,
+    popRef: nav.popRef,
+    prompt: prompts.prompt,
+    qRef: prompts.qRef,
+    setQ: prompts.setQ,
+    attach: comp.attach,
+    attachPath: comp.attachPath,
+    compose: comp.compose,
+    inputRef: comp.inputRef,
+  })
+  const keys = useKeys({
+    mainW,
+    call,
+    r,
+    alsoOf: nav.alsoOf,
+    cur: nav.cur,
+    filter: nav.filter,
+    focus: nav.focus,
+    focusOn: nav.focusOn,
+    focusRef: nav.focusRef,
+    mode: nav.mode,
+    pickWs: nav.pickWs,
+    pop: nav.pop,
+    popRef: nav.popRef,
+    selection: nav.selection,
+    setFilter: nav.setFilter,
+    setPop: nav.setPop,
+    wsCur: nav.wsCur,
+    asking: prompts.asking,
+    promptKey: prompts.promptKey,
+    qRef: prompts.qRef,
+    questing: prompts.questing,
+    questionKey: prompts.questionKey,
+    setQ: prompts.setQ,
+    onPaste: paste.onPaste,
+    pasteClip: paste.pasteClip,
+    atts: comp.atts,
+    attsRef: comp.attsRef,
+    compose: comp.compose,
+    drafts: comp.drafts,
+    histKey: comp.histKey,
+    inputRef: comp.inputRef,
+    setAtts: comp.setAtts,
+    setBang: comp.setBang,
+    ACT: act.ACT,
+    slashKey: slash.slashKey,
+    lane: chat.lane,
+    laneBump: chat.laneBump,
+    pending: chat.pending,
+    quest: chat.quest,
+    exit: actsNav.exit,
+    move: actsNav.move,
+    popKey: popk.popKey,
+    openRun: running.openRun,
+    runLines: running.runLines,
+    suspended: away.suspended,
+    setScriptIdx: scripts.setScriptIdx,
+  })
+  const slashMenu = (max: number, w: number) =>
+    slashRows(
+      {
+        slashList: slash.slashList,
+        slashIdx: comp.slashIdx,
+        slashQ: comp.slashQ,
+        slashErr: comp.slashErr,
+        setSlashIdx: comp.setSlashIdx,
+        press: keys.press,
+      },
+      max,
+      w,
+    )
+  const w = at?.w
+  const port = w?.port === undefined ? '' : ` · ${t('tui.port', { port: w.port })}`
+  const shown =
+    view === 'chats' || !at
+      ? ((tv) => ({
+          ...tv,
+          ...composerView({
+            mainW,
+            lines,
+            model: tv.model,
+            effort: tv.effort,
+            slashRows: slashMenu,
+            cur: nav.cur,
+            focus: nav.focus,
+            pop: nav.pop,
+            asking: prompts.asking,
+            otherAnswer: prompts.otherAnswer,
+            pick: prompts.pick,
+            qRef: prompts.qRef,
+            questing: prompts.questing,
+            scopeOf: prompts.scopeOf,
+            setQ: prompts.setQ,
+            pending: chat.pending,
+            quest: chat.quest,
+            thePlan: chat.thePlan,
+            openRun: running.openRun,
+            runLines: running.runLines,
+            atts: comp.atts,
+            bang: comp.bang,
+            drafts: comp.drafts,
+            inRows: comp.inRows,
+            inputRef: comp.inputRef,
+            onText: comp.onText,
+            plan: comp.plan,
+            slashErr: comp.slashErr,
+            submit: comp.submit,
+            lostHere: actsChat.lostHere,
+            uKey: host.uKey,
+            usage: host.usage,
+            reslash: slash.reslash,
+            slashList: slash.slashList,
+          }),
+        }))(
+          transcriptView({
+            port,
+            mainW,
+            syntax,
+            at: nav.at,
+            cur: nav.cur,
+            briefSeq: chat.briefSeq,
+            cleared: chat.cleared,
+            evs: chat.evs,
+            lane: chat.lane,
+            nodes: chat.nodes,
+            open: chat.open,
+            opened: chat.opened,
+            pending: chat.pending,
+            quest: chat.quest,
+            started: chat.started,
+            toggleStep: chat.toggleStep,
+            unsent: chat.unsent,
+            scrolled: scroll.scrolled,
+            transcriptRef: scroll.transcriptRef,
+            links: links.links,
+            openLink: links.openLink,
+            dump: actsChat.dump,
+          }),
+        )
+      : {
+          composer: undefined,
+          slash: undefined,
+          typed: false,
+          segs: [],
+          ...(view === 'ws'
+            ? wsView({
+                at,
+                port,
+                mainRef: nav.mainRef,
+                wsCur: nav.wsCur,
+                gitBusy: changes.gitBusy,
+                st: changes.st,
+                statusKey: changes.statusKey,
+                trustV: trust.trustV,
+              })
+            : view === 'changes'
+              ? changesView({
+                  mainW,
+                  lines,
+                  syntax,
+                  at,
+                  asTree: changes.asTree,
+                  commits: changes.commits,
+                  diffKey: changes.diffKey,
+                  diffPick: changes.diffPick,
+                  fileIdx: changes.fileIdx,
+                  files: changes.files,
+                  fold: changes.fold,
+                  order: changes.order,
+                  setFilePath: changes.setFilePath,
+                  st: changes.st,
+                  toggleFold: changes.toggleFold,
+                  vs: changes.vs,
+                  lift: prompts.lift,
+                  focus: nav.focus,
+                  focusOn: nav.focusOn,
+                  mainRef: nav.mainRef,
+                })
+              : scriptsView({
+                  at,
+                  port,
+                  lines,
+                  mainW,
+                  list: scripts.list,
+                  logs: scripts.logs,
+                  scriptIdx: scripts.scriptIdx,
+                  scriptName: scripts.scriptName,
+                  scripts: scripts.scripts,
+                  scriptsKey: scripts.scriptsKey,
+                  lift: prompts.lift,
+                  focus: nav.focus,
+                  mainRef: nav.mainRef,
+                  pickScript: keys.pickScript,
+                })),
+        }
+  const { bang, plan } = comp,
+    { pct, below, lineRef } = scroll
+  const mainOn = focus !== 'ws'
+  const line = (lineRef.current = mainOn ? C.accent : C.dim)
+  const glow = bang ? C.shell : plan ? C.plan : C.accent // the composer's frame while typing
+  const foot = footBorder(
+    pct === undefined || view !== 'chats' ? '' : pct ? `${pct}%` : t('tui.scrollTop'),
+    below && view === 'chats' ? t('tui.newBelow', { n: below }) : '',
+    mainW,
+  )
+  const head = mainOn ? '» ' : '',
+    info = shown.title
+  const { popup, keysHint } = popupView({
+    cols,
+    menuItems,
+    lines,
+    syntax,
+    slashRows: slashMenu,
+    modelTarget: loadout.modelTarget,
+    slotLabel: loadout.slotLabel,
+    ctx: nav.ctx,
+    cur: nav.cur,
+    docRef: nav.docRef,
+    pop: nav.pop,
+    setPop: nav.setPop,
+    prView: wsOps.prView,
+    press: keys.press,
+    details: running.details,
+    task: running.task,
+    taskKey: running.taskKey,
+    taskOut: running.taskOut,
+    apReq: prompts.apReq,
+    pendList: prompts.pendList,
+    scopeOf: prompts.scopeOf,
+    formFields: form.formFields,
+    formPrompt: form.formPrompt,
+    submitForm: form.submitForm,
+    slashList: slash.slashList,
+    slashErr: comp.slashErr,
+  })
+  const { approval, status } = statusView({
+    keysHint,
+    slashList: slash.slashList,
+    cols,
+    apMore: prompts.apMore,
+    apReq: prompts.apReq,
+    apRow: prompts.apRow,
+    asking: prompts.asking,
+    qRef: prompts.qRef,
+    questing: prompts.questing,
+    waiting: prompts.waiting,
+    also: nav.also,
+    ctx: nav.ctx,
+    cur: nav.cur,
+    filter: nav.filter,
+    focus: nav.focus,
+    pop: nav.pop,
+    setFilter: nav.setFilter,
+    view: nav.view,
+    pending: chat.pending,
+    quest: chat.quest,
+    thePlan: chat.thePlan,
+    live: act.live,
+    onFilter: keys.onFilter,
+  })
+  return frameView({
+    sideW,
+    lines,
+    tabbed: shown.tabbed,
+    mainW,
+    head,
+    info,
+    mainOn,
+    line,
+    body: shown.body,
+    composer: shown.composer,
+    typed: shown.typed,
+    glow,
+    foot,
+    segs: shown.segs,
+    slash: shown.slash,
+    title: `${head}${info}`,
+    approval,
+    status,
+    popup,
+    at: nav.at,
+    chats: nav.chats,
+    cur: nav.cur,
+    filter: nav.filter,
+    focus: nav.focus,
+    popRef: nav.popRef,
+    tabTo: nav.tabTo,
+    view: nav.view,
+    wsCur: nav.wsCur,
+    wsList: nav.wsList,
+    list: scripts.list,
+    files: changes.files,
+    ACT: act.ACT,
+    lift: prompts.lift,
+    pickRow: keys.pickRow,
+    openForm: form.openForm,
+    frameRef: scroll.frameRef,
+    onEdge: scroll.onEdge,
+    toBottom: scroll.toBottom,
+  })
+}
