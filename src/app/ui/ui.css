@@ -12,6 +12,10 @@ html,
 body {
   overscroll-behavior: none;
 } /* no rubber-band; the page still scrolls when a small window cuts off the composer */
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+} /* iOS inflates text on landscape and keeps it after rotating back */
 body {
   background: var(--bg);
   color: var(--fg);
