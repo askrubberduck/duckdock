@@ -116,39 +116,6 @@ test.skipIf(!Bun.which('tmux'))(
   30_000,
 )
 
-// N1: the oldest approval waiting anywhere, answered on the notice line; its chat never opens.
-test.skipIf(!Bun.which('tmux'))(
-  '! answers the approval on the notice line without opening its chat, then gives the focus back',
-  async () => {
-    await fresh()
-    await keys('Tab', '!') // from the workspaces list
-    const s = await until(
-      'the approval on the notice line',
-      (s) =>
-        s.includes(' ! clean build dir · Claude wants to run: rm -rf build')
-        && s.includes(
-          'y allow  a always: Bash commands starting with rm -rf  n deny  N never (this session)  enter open chat  esc back',
-        ),
-    )
-    expect(s).toMatch(/ 1 \S? ?add request logging │/) // the chat on screen stays
-    await Bun.sleep(400) // CONFIRM_DELAY
-    await keys('y')
-    await until(
-      'answered, the list focused again',
-      (s) =>
-        !s.includes('clean build dir · Claude')
-        && !s.includes('answers it')
-        && s.includes('» workspaces')
-        && / 1 \S? ?add request logging │/.test(s),
-    )
-    await keys('C-k')
-    tmux('send-keys', '-t', 'tui', '-l', 'clean build dir')
-    await keys('Enter')
-    await until('allowed in its chat', (s) => s.includes('⎿  allowed') && !s.includes('1 yes'))
-  },
-  30_000,
-)
-
 // A held y (a terminal without repeat flags sends plain keys) keeps restarting the wait, so it never answers.
 test.skipIf(!Bun.which('tmux'))(
   '! ignores a held y on the notice line; a lone y after the pause answers',
@@ -163,23 +130,6 @@ test.skipIf(!Bun.which('tmux'))(
     await Bun.sleep(400)
     await keys('y')
     await until('answered', (s) => !s.includes('clean build dir · Claude') && !s.includes('answers it'))
-  },
-  30_000,
-)
-
-test.skipIf(!Bun.which('tmux'))(
-  'M-! from the composer: esc leaves it waiting; enter opens the chat at its prompt',
-  async () => {
-    await fresh()
-    await keys('M-!')
-    await until('the approval on the notice line', (s) => s.includes(' ! clean build dir · '))
-    await keys('Escape')
-    await until(
-      'still waiting',
-      (s) => s.includes('rm -rf build — M-! answers it') && s.includes('› message (enter to send)'),
-    )
-    await keys('M-!', 'Enter')
-    await until("the chat's prompt", (s) => / 1 ! clean build dir │/.test(s) && s.includes('1 yes'))
   },
   30_000,
 )

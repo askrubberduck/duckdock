@@ -19,24 +19,6 @@ test.skipIf(!Bun.which('tmux'))(
 )
 
 test.skipIf(!Bun.which('tmux'))(
-  '2: a on the approval confirms always with its scope named, as the app; y grants it',
-  async () => {
-    await toApproval()
-    await keys('a')
-    await until(
-      'the confirm',
-      (s) => s.includes('Always allow Bash commands starting with rm -rf?') && s.includes('covers run without asking.'),
-    )
-    expect(screen()).not.toContain('⎿  always allowed')
-    await Bun.sleep(400) // CONFIRM_DELAY
-    await keys('y')
-    await until('always allowed', (s) => s.includes('⎿  always allowed'))
-    await until('the turn on', (s) => s.includes('Build dir removed and rebuilt.'))
-  },
-  30_000,
-)
-
-test.skipIf(!Bun.which('tmux'))(
   "3: duckdock's own commands in the / menu run from the composer",
   async () => {
     await fresh()

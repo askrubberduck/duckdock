@@ -1,20 +1,22 @@
-import { setSystemTime } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { afterEach, setSystemTime } from 'bun:test'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import type { MockInput } from '@opentui/core/testing'
 import { useState } from 'react'
 
+import type { LastOpen } from '../client/last.ts'
 import type { Client } from '../client/types.ts'
 
 // The TUI's App in-process: OpenTUI's test renderer on the mock client, the boot main.tsx does without its terminal
 // (no watchdog, no process handlers, no clipboard). Faster than tui-harness.ts's tmux, and keys are bytes on its stdin.
-// One home per test file for the prefs (XDG_CONFIG_HOME, read when prefs.ts loads: so every app module below is
-// imported only after it is set) and the mock tracker (DUCKDOCK_HOME); each mount opens its own state.db there.
-const home = mkdtempSync(join(tmpdir(), 'dd-app-'))
-process.env.XDG_CONFIG_HOME = home
-process.env.DUCKDOCK_HOME = home
+// One home per test file, as tui-harness.ts's: the mock's (DUCKDOCK_MOCK) prefs in TMPDIR's duckdock-mock (PREFS_DIR), its
+// tracker in DUCKDOCK_HOME, the client config (hosts) in XDG_CONFIG_HOME. prefs.ts reads them when it loads, so every app
+// module below is imported only after they are set. Each mount opens its own state.db there.
+export const home = mkdtempSync(join(tmpdir(), 'dd-app-'))
+export const PREFS_DIR = join(home, 'duckdock-mock')
+Object.assign(process.env, { DUCKDOCK_MOCK: '1', TMPDIR: home, DUCKDOCK_HOME: home, XDG_CONFIG_HOME: home })
 process.on('exit', () => rmSync(home, { recursive: true, force: true }))
 
 // tmux's key names (tui-harness.ts keys) as mockInput presses: C-x, M-x, the named keys, else the key itself.
@@ -37,7 +39,14 @@ const press = (k: MockInput, name: string) =>
       : k.pressKey(name)
 
 let mounts = 0
-export async function appHarness(o: { width?: number; height?: number; speed?: number } = {}) {
+const live = new Set<() => Promise<void>>()
+afterEach(async () => {
+  for (const done of live) await done()
+})
+// prefs: the mock's prefs.json for this mount (labs, remote); last: the chat the last-open store remembers.
+export async function appHarness(
+  o: { width?: number; height?: number; speed?: number; prefs?: object; last?: LastOpen } = {},
+) {
   const [{ testRender }, { setLang }, mock, store, { openState }, { panel }, { synced }, { App }] = await Promise.all([
     import('@opentui/react/test-utils'),
     import('../i18n/index.ts'),
@@ -49,6 +58,8 @@ export async function appHarness(o: { width?: number; height?: number; speed?: n
     import('./app.tsx'),
   ])
   setLang('en')
+  mkdirSync(PREFS_DIR, { recursive: true })
+  if (o.prefs) writeFileSync(join(PREFS_DIR, 'prefs.json'), JSON.stringify(o.prefs))
   mock.mockLimits.speed = o.speed ?? 10
   const base = mock.createMockClient(),
     rpc = base.call.bind(base),
@@ -61,12 +72,15 @@ export async function appHarness(o: { width?: number; height?: number; speed?: n
     store.changed()
   }
   const calls: [host: string, method: string, params: unknown][] = []
+  const inflight = new Set<Promise<unknown>>()
   const client: Client = {
     ...base,
     on: (fn) => (offs.push(base.on(fn)), offs.at(-1)!),
     call: ((host, m, p) => {
       calls.push([host, m, p])
       const x = rpc(host, m, p)
+      inflight.add(x)
+      void x.catch(() => {}).finally(() => inflight.delete(x))
       x.then(
         () => logActivity(`${host} ${m}`),
         (e) => logActivity(`${host} ${m} ✕ ${e?.message ?? e}`),
@@ -74,14 +88,16 @@ export async function appHarness(o: { width?: number; height?: number; speed?: n
       return x
     }) as Client['call'],
   }
-  const stateDb = openState(join(home, `state-${++mounts}`)),
+  const stateDir = join(home, `state-${++mounts}`),
+    stateDb = openState(stateDir),
     shared = synced(stateDb, logActivity)
   store.connect(client, shared.seen)
+  const unwatch = stateDb.watch(shared.remote)
   const deps = {
     client,
     tickets: mock.mockTickets(),
     shared,
-    lastStore: { load: () => undefined, save() {} },
+    lastStore: { load: () => o.last, save() {} },
     activity,
     logActivity,
     remotePanel: panel(),
@@ -100,6 +116,7 @@ export async function appHarness(o: { width?: number; height?: number; speed?: n
   // The app runs on its own timers (the mock's events, OpenTUI's input), not inside act().
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = false
   mount()
+  live.add(done)
   let clock: number | undefined
 
   const frame = async () => (await t.renderOnce(), t.captureCharFrame())
@@ -127,13 +144,48 @@ export async function appHarness(o: { width?: number; height?: number; speed?: n
     // Date.now() ms on (CONFIRM_DELAY, ESC_AGAIN, QUIT_AGAIN), and held there until done().
     later: (ms: number) => setSystemTime(new Date((clock = (clock ?? Date.now()) + ms))),
     calls,
-    async done() {
-      offs.forEach((off) => off())
-      await t.dispose()
-      setSystemTime()
-      shared.exit()
-      stateDb.close()
-      store.resetStore()
-    },
+    // This mount's state.db directory (another client's writes to it reach the TUI) and the client store.
+    stateDir,
+    store,
+    done,
   }
+  // Each mount is undone after its test (afterEach), passed or not.
+  async function done() {
+    if (!live.delete(done)) return
+    offs.forEach((off) => off())
+    unwatch()
+    await t.dispose()
+    // The store's reads still under way land before the reset, not in the next mount's store (the mock's ids repeat).
+    while (inflight.size) await Promise.allSettled(inflight)
+    setSystemTime()
+    shared.exit()
+    stateDb.close()
+    store.resetStore()
+    rmSync(join(PREFS_DIR, 'prefs.json'), { force: true })
+  }
+}
+
+// A fresh TUI on the demo (tui-harness.ts fresh): its server-1 chat "clean build dir" asks to run rm -rf build; the TUI
+// opens on another chat.
+export async function fresh(o?: Parameters<typeof appHarness>[0]) {
+  const h = await appHarness(o)
+  await h.until("the other chat's approval", (s) =>
+    s.includes('clean build dir: Claude wants to run: rm -rf build — M-! answers it'),
+  )
+  return h
+}
+// The demo's workspace of #42 (a stack's middle PR), the workspaces panel focused, then key (tui-harness.ts onPr42).
+export async function onPr42(key: string) {
+  const h = await appHarness()
+  await h.until('the workspaces', (s) => s.includes('Request logging'))
+  await h.keys('Tab', key)
+  return h
+}
+// The waiting chat, opened as its ask line says; its prompt then takes the keys (tui-harness.ts toApproval).
+export async function toApproval() {
+  const h = await fresh()
+  await h.keys('C-k', 'Enter')
+  await h.until('the approval prompt', (s) => / 1 ! clean build dir │/.test(s) && s.includes('1 yes'))
+  h.later(400) // a key right after the prompt shows is ignored (CONFIRM_DELAY)
+  return h
 }

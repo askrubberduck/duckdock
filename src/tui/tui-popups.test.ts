@@ -4,23 +4,6 @@ import { tuiHarness } from './tui-harness.ts'
 
 const { tmux, until, keys, fresh, launch } = tuiHarness()
 
-// Kitty's keyboard protocol (alternate keys on) sends alt+shift+1 as codepoint 1 with ! as its shifted key: M-!,
-// never M-1 (chat tab 1): the approval waiting elsewhere, and with none waiting shell mode.
-test.skipIf(!Bun.which('tmux'))(
-  "kitty's M-! answers the approval waiting elsewhere, then is shell mode; never chat tab 1",
-  async () => {
-    await fresh()
-    tmux('send-keys', '-t', 'tui', '-l', '\x1b[49:33;4u')
-    await until('the approval on the notice line', (s) => s.includes('enter open chat') && s.includes('esc back'))
-    await Bun.sleep(450) // CONFIRM_DELAY
-    await keys('y')
-    await until('answered, none waiting', (s) => !s.includes('enter open chat') && !s.includes('M-! answers it'))
-    tmux('send-keys', '-t', 'tui', '-l', '\x1b[49:33;4u') // none waiting, the composer empty: shell mode
-    await until('shell mode', (s) => s.includes('command (enter to run)'))
-  },
-  30_000,
-)
-
 // The ticket page loads (tickets.view, factory.list) after its row in ? ran and closed the keys' list: it still opens
 // under that list; esc goes back to it. A pick on the page (m: a comment) goes back to it too, and the page reloads there.
 test.skipIf(!Bun.which('tmux'))(
