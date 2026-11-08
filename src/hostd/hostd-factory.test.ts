@@ -60,12 +60,6 @@ test('an empty diff never becomes a PR: sent back, then waiting-human', async ()
   expect(ghCalls()).toEqual([])
 })
 
-test('files written but not committed are no claim', async () => {
-  const { c, p, reach } = await line('dirty', { retries: 0 })
-  await c.call('factory.enqueue', { project: p.id, key: 'ENG-3' })
-  expect((await reach('ENG-3', 'waiting-human')).reason).toBe('defect: no commits on the branch')
-})
-
 test('limit: turns in a row without a file change', async () => {
   const { c, p, reach } = await line('noop', { retries: 9, stallTurns: 2 })
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-4' })

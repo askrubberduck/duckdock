@@ -114,6 +114,7 @@ describe('wip room', () => {
     reads = 0
     expect(autopassOf(auto(false), 'agent:FP-1', false, spent(1e9))).toMatchObject({ rule: 1 })
     expect(reads).toBe(0) // no cap: the week is not read
+    expect(autopassOf(auto(0), 'tracker:Todo', false, spent(0))).toEqual({ why: 'week cap ($0 of $0)' }) // 0: a cap, not none
   })
 })
 
@@ -231,6 +232,7 @@ describe('claim and inspection', () => {
     expect(defectOf({ done: 'commits', doc: null }, { ahead: 2, dirty: 0 })).toBeNull()
     expect(defectOf({ done: 'commits', doc: null }, { ahead: 0, dirty: 0 })).toBe('no commits on the branch')
     expect(defectOf({ done: 'commits', doc: null }, { ahead: 1, dirty: 3 })).toBe('3 uncommitted change(s)')
+    expect(defectOf({ done: 'commits', doc: null }, { ahead: 0, dirty: 2 })).toBe('no commits on the branch') // written, not committed
     expect(defectOf({ done: 'document', doc: 4 }, { ahead: 0, dirty: 9 })).toBeNull()
     expect(defectOf({ done: 'document', doc: null }, { ahead: 3, dirty: 0 })).toBe('no result document')
   })
@@ -278,6 +280,12 @@ describe('held window', () => {
       to: 'kept',
     }) // after the window
     expect(heldOf(r, commit('r5', merged / 1000 + 1, `Revert "This reverts commit ${SHA}."`), until, merged)).toBeNull() // a quote
+    const quoted = commit(
+      'r6',
+      merged / 1000 + 1,
+      `Revert "This reverts commit ${SHA}."\n\nThis reverts commit ${SHA2}.`,
+    )
+    expect(heldOf(r, quoted, until, merged)).toBeNull() // its trailer names another SHA
     expect(heldOf(r, '', until, until - 1)).toBeNull()
     expect(heldOf(r, '', until, until)).toEqual({ to: 'kept' })
     expect(heldOf({ reason: null, merged_at: null }, null, until, until)).toEqual({ to: 'kept' }) // no landed SHA

@@ -79,15 +79,6 @@ test("the PR's own base is searched, not its workspace's", async () => {
   expect((await reach('ENG-1', 'escaped')).reason).toBe(`revert ${sha}`)
 }, 30_000)
 
-test('a commit only quoting the revert line in its subject is no revert: the trailer must name the landed SHA', async () => {
-  const { revert, end, reach, item, sha } = await merged()
-  await revert(new Date(), 'main', `Revert "This reverts commit ${sha}."\n\nThis reverts commit ${'b'.repeat(40)}.`)
-  await Bun.sleep(1000) // polls past it
-  expect((await item('ENG-1')).state).toBe('merged')
-  end(Date.now() - 1000)
-  await reach('ENG-1', 'kept')
-}, 30_000)
-
 test('an origin it cannot fetch decides nothing: merged past its window, noted once; escape refused past it', async () => {
   const { c, p, src, end, item, list, reach } = await merged()
   const url = (await git(src, ['remote', 'get-url', 'origin'])).trim()
@@ -145,28 +136,6 @@ test('factory.escape on a key enqueued again over its held run escapes that run;
   )
 }, 30_000)
 
-test('a merge\'s revert (git revert -m: "…, reversing") escapes too', async () => {
-  const { reach, revert, sha } = await merged()
-  const at = await revert(
-    new Date(),
-    'main',
-    `Revert "Merge x"\n\nThis reverts commit ${sha}, reversing\nchanges made to ${'c'.repeat(40)}.`,
-  )
-  expect((await reach('ENG-1', 'escaped')).reason).toBe(`revert ${at}`)
-}, 30_000)
-
-test("a revert committed before the merge is not this merge's revert", async () => {
-  const { revert, end, reach, item } = await merged({}, undefined, {
-    baseRefName: 'main',
-    mergedAt: new Date().toISOString(),
-  })
-  await revert(new Date(Date.now() - DAY))
-  await Bun.sleep(1000) // polls past it
-  expect((await item('ENG-1')).state).toBe('merged')
-  end(Date.now() - 1000)
-  await reach('ENG-1', 'kept')
-}, 30_000)
-
 test('rows from before the window and spend columns: a merged one gets its window from its update, its dollars count', async () => {
   const one = await line('hang')
   one.c.close()
@@ -184,17 +153,6 @@ test('rows from before the window and spend columns: a merged one gets its windo
   const it = (await c.call<{ items: FactoryItem[] }>('factory.list', {})).items[0]!
   expect([it.state, it.heldUntil]).toEqual(['merged', t + 7 * DAY])
   expect(openDb(one.home).raw.query('SELECT spent FROM factory_items').get()).toEqual({ spent: 4 })
-}, 30_000)
-
-test('a revert committed after the window changes nothing: the item is kept', async () => {
-  const { reach, revert, end, item } = await merged()
-  await revert(new Date(Date.now() + 8 * DAY)) // past the 7-day window
-  await Bun.sleep(1000) // polls past it
-  expect((await item('ENG-1')).state).toBe('merged')
-  end(Date.now() + 1000)
-  await reach('ENG-1', 'kept')
-  await Bun.sleep(600)
-  expect((await item('ENG-1')).state).toBe('kept')
 }, 30_000)
 
 test("factory.escape: the user's, merged to escaped with a reason; refused otherwise", async () => {
@@ -331,7 +289,7 @@ test('human minutes are those within the period: a long wait clipped, a question
   expect(x!.humanMin).toBe(7 * 24 * 60 + 30)
 })
 
-test('the history is walked whole: a revert in the window is found under later commits dated before the merge', async () => {
+test("the history is walked whole: a merge's revert in the window is found under later commits dated before the merge; a revert dated before it is not its", async () => {
   const {
     reach,
     src,
@@ -343,8 +301,13 @@ test('the history is walked whole: a revert in the window is found under later c
     })
     return (await git(src, ['rev-parse', 'HEAD'])).trim()
   }
-  const sha = await at(`Revert "x"\n\nThis reverts commit ${landed}.`, new Date())
+  // a merge's revert (git revert -m: "…, reversing")
+  const sha = await at(
+    `Revert "Merge x"\n\nThis reverts commit ${landed}, reversing\nchanges made to ${'c'.repeat(40)}.`,
+    new Date(),
+  )
   for (let i = 0; i < 8; i++) await at(`rebased in ${i}`, new Date(Date.now() - 2 * DAY)) // past the slop git's --since walks
+  await at(`Revert "x"\n\nThis reverts commit ${landed}.`, new Date(Date.now() - 2 * DAY)) // on top, before the merge: not its revert
   await git(src, ['push', '-q', 'origin', 'HEAD:refs/heads/main']) // at once: no poll sees the revert alone on top
   expect((await reach('ENG-1', 'escaped')).reason).toBe(`revert ${sha}`)
 }, 30_000)
