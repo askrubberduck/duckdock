@@ -1,0 +1,555 @@
+// The factory's pure decisions (factory-policy.ts), each on its inputs alone: no hostd, no git, no clock.
+import { describe, expect, test } from 'bun:test'
+
+import { FACTORY_DEFAULTS, FACTORY_WATCH, type FactoryState, type FactoryVerdict } from '../protocol.ts'
+import type { Ticket, TicketView } from '../tickets.ts'
+import {
+  admissionFrom,
+  autopassOf,
+  defectOf,
+  fastLines,
+  heldOf,
+  heldUntil,
+  limitsOf,
+  mergeFirstWait,
+  openBlockers,
+  overOf,
+  readOf,
+  releaseHeldOf,
+  releaseNext,
+  roomFor,
+  routeFrom,
+  settleOf,
+  statusText,
+  unready,
+  unreadUntil,
+  watchNote,
+  zoneOf,
+  type FactoryConfig,
+  type Kinds,
+} from './factory-policy.ts'
+import type { WatchEvalRow } from './factory-store.ts'
+
+const DAY = 86_400_000
+const c: FactoryConfig = { ...FACTORY_DEFAULTS }
+const SHA = 'a'.repeat(40),
+  SHA2 = 'b'.repeat(40)
+const lim = { class: null, max_usd: null, max_turns: null, turns: 0, cost_usd: 0 }
+const verdict = (pass: boolean, sha: string | null = SHA): FactoryVerdict => ({
+  run: 1,
+  round: 1,
+  sha,
+  pass,
+  criteria: [
+    { id: 'c1', text: 'one', pass: true, evidence: 'ran it' },
+    { id: 'c2', text: 'two', pass, evidence: '' },
+    { id: 'c3', text: 'three', pass, evidence: '' },
+  ],
+  notes: '',
+  ts: 0,
+})
+
+describe('limits', () => {
+  test("the class's limits under an auto rule's own", () => {
+    expect(limitsOf({ class: null, max_usd: null, max_turns: null }, c)).toMatchObject({ maxUsd: 10, maxTurns: 30 })
+    expect(limitsOf({ class: 'light', max_usd: null, max_turns: null }, c)).toMatchObject({ maxUsd: 3, maxTurns: 10 })
+    expect(limitsOf({ class: 'deep', max_usd: 4, max_turns: 100 }, c)).toMatchObject({ maxUsd: 4, maxTurns: 60 })
+  })
+  test('over: turns first, then dollars (strictly over), then the stall', () => {
+    expect(overOf(lim, null)).toBe('no factory settings (is the project file still trusted?)')
+    expect(overOf(lim, c)).toBeNull()
+    expect(overOf({ ...lim, turns: 30, cost_usd: 99 }, c)).toBe('30 turns')
+    expect(overOf({ ...lim, cost_usd: 10 }, c)).toBeNull()
+    expect(overOf({ ...lim, cost_usd: 10.01 }, c)).toBe('over $10')
+    expect(overOf(lim, c, 2)).toBeNull()
+    expect(overOf(lim, c, 3)).toBe('3 turns without a file change')
+    expect(overOf({ ...lim, max_turns: 0 }, c)).toBe('0 turns') // a limit of 0 turns allows none
+  })
+})
+
+describe('wip room', () => {
+  const at = (key: string, state: FactoryState, session: string | null = null) => ({
+    project: 'p',
+    key,
+    state,
+    session,
+  })
+  test('queued ones hold a place only while starting; waiting-human only with a chat', () => {
+    const items = [
+      at('A', 'working'),
+      at('B', 'queued'),
+      at('C', 'waiting-human'),
+      { ...at('D', 'working'), project: 'q' },
+    ]
+    expect(roomFor(items, 'p', new Set(), 1)).toBe(false)
+    expect(roomFor(items, 'p', new Set(), 2)).toBe(true)
+    expect(roomFor(items, 'p', new Set(['p\nB']), 2)).toBe(false)
+    expect(roomFor([at('C', 'waiting-human', 's1')], 'p', new Set(), 1)).toBe(false)
+    expect(roomFor([], 'p', new Set(), 0)).toBe(false)
+  })
+  const auto = (weekUsd: number | false = 20): FactoryConfig => ({
+    ...c,
+    weekUsd,
+    auto: [{ from: 'agent' }, { from: 'tracker', maxUsd: 2, maxTurns: 5 }],
+  })
+  test('the first matching rule, under the week cap', () => {
+    let reads = 0
+    const spent = (n: number) => () => (reads++, n)
+    expect(autopassOf(null, 'tracker:Todo', false, spent(0))).toEqual({ why: 'no auto rule matches' })
+    expect(autopassOf(auto(), 'human', false, spent(0))).toEqual({ why: 'no auto rule matches' })
+    expect(reads).toBe(0) // no rule: the week is not read
+    expect(autopassOf(auto(), 'tracker:Todo', false, spent(18))).toEqual({
+      rule: 2,
+      auto: { from: 'tracker', maxUsd: 2, maxTurns: 5 },
+    })
+    expect(autopassOf(auto(), 'tracker:Todo', false, spent(18.004))).toEqual({ why: 'week cap ($18 of $20)' })
+    expect(autopassOf(auto(), 'agent:FP-1', false, spent(10.5))).toEqual({ why: 'week cap ($10.5 of $20)' }) // the project's $10
+    expect(autopassOf(auto(), 'agent:FP-1', true, spent(0))).toEqual({ why: 'autopass paused' })
+    reads = 0
+    expect(autopassOf(auto(false), 'agent:FP-1', false, spent(1e9))).toMatchObject({ rule: 1 })
+    expect(reads).toBe(0) // no cap: the week is not read
+  })
+})
+
+describe('watchdog', () => {
+  const w = FACTORY_WATCH,
+    now = 10 * 3_600_000
+  test('repeats, then silence, then a long turn', () => {
+    expect(watchNote({ at: now, turn: now, tool: 'Bash', n: 5 }, w, now)).toBe('repeats Bash ×5')
+    expect(watchNote({ at: now - 15 * 60_000, turn: null, tool: 'Bash', n: 4 }, w, now)).toBe('silent 15m')
+    expect(watchNote({ at: now - 15 * 60_000 + 1, turn: null, tool: 'Bash', n: 1 }, w, now)).toBeNull()
+    expect(watchNote({ at: now, turn: now - 61.5 * 60_000, tool: 'Bash', n: 1 }, w, now)).toBe('turn 61m')
+    expect(watchNote({ at: now, turn: now - 59 * 60_000, tool: 'Bash', n: 1 }, w, now)).toBeNull()
+    expect(watchNote({ at: now, turn: 0, tool: 'Bash', n: 1 }, w, now)).toBeNull() // 0: no turn start known
+  })
+})
+
+describe('watch admission', () => {
+  const ev = (n: number, agree: number, weekly = 0, model = 'claude:m'): WatchEvalRow => ({
+    project: 'p',
+    model,
+    n,
+    agree,
+    at: 5,
+    weekly,
+    watch_usd: 0,
+    done: 1,
+    question: '',
+  })
+  test('admitted on enough agreement with the pinned model; lost by a weekly run', () => {
+    expect(admissionFrom('claude:m', 'claude:m', w(), undefined, undefined)).toEqual({
+      model: 'claude:m',
+      eval: null,
+      admitted: false,
+      lost: false,
+    })
+    expect(admissionFrom('claude:m', 'claude:m', w(), ev(10, 9), undefined)).toMatchObject({ admitted: true })
+    expect(admissionFrom('claude:m', 'claude:m', w(), ev(9, 9), undefined)).toMatchObject({ admitted: false })
+    expect(admissionFrom('claude:m', 'claude:x', w(), ev(10, 10), undefined)).toMatchObject({ admitted: false })
+    expect(admissionFrom('claude:m', 'claude:m', w(), ev(10, 8, 1), ev(10, 10))).toEqual({
+      model: 'claude:m',
+      eval: { model: 'claude:m', n: 10, agree: 8, at: 5, weekly: true },
+      admitted: false,
+      lost: true,
+    })
+  })
+  function w() {
+    return FACTORY_WATCH
+  }
+})
+
+describe('revise zone', () => {
+  const x = (
+    key: string,
+    spawned_from: string | null,
+    state: FactoryState = 'working',
+    max_usd: number | null = null,
+  ) => ({ key, spawned_from, state, max_usd })
+  test('the spawn tree on the line, by count and dollars', () => {
+    const r = x('A', null, 'merged', 1)
+    expect(zoneOf(r, [r], c)).toEqual({ n: 1, usd: 1, zone: 'simple' })
+    expect(zoneOf(r, [r, x('B', 'A', 'working', 1)], c)).toEqual({ n: 2, usd: 2, zone: 'grey' })
+    // ended ones carry the tree on, but do not count
+    expect(zoneOf(r, [r, x('B', 'A', 'dropped'), x('C', 'B', 'queued', 1), x('D', 'C')], c)).toEqual({
+      n: 3,
+      usd: 12,
+      zone: 'complex',
+    })
+    expect(zoneOf(x('A', null), [], c).zone).toBe('complex') // the project's $10 alone is over $5
+  })
+})
+
+describe('route', () => {
+  const now = 100 * DAY
+  const row = (key: string, kind: string, agent: 'claude' | 'codex' | null, spent = 1, done = 'commits') => ({
+    key,
+    run: 1,
+    kind,
+    builder_agent: agent,
+    builder_model: null,
+    spent,
+    done,
+  })
+  test('ends in the window by kind and builder; the best has enough runs and one ok', () => {
+    const moves = [
+      { key: 'A', run: 1, to_state: 'kept' as const, ts: now - DAY },
+      { key: 'B', run: 1, to_state: 'escaped' as const, ts: now - DAY },
+      { key: 'C', run: 1, to_state: 'kept' as const, ts: now - 31 * DAY }, // outside the 30 days
+      { key: 'D', run: 1, to_state: 'kept' as const, ts: now },
+      { key: 'D', run: 1, to_state: 'queued' as const, ts: now }, // moved on past its end: unfinished
+      { key: 'E', run: 1, to_state: 'accepted' as const, ts: now },
+      { key: 'F', run: 1, to_state: 'dropped' as const, ts: now }, // never built
+    ]
+    const rows = [
+      row('A', 'code', 'claude', 2),
+      row('B', 'code', 'claude', 4),
+      row('C', 'code', 'claude'),
+      row('D', 'code', 'claude'),
+      row('E', 'research', 'codex', 3, 'document'),
+      row('F', 'code', null),
+    ]
+    const r = routeFrom('p', { ...c, route: { minN: 2 } }, moves, rows, now)
+    expect(r).toMatchObject({ project: 'p', days: 30, minN: 2, auto: false })
+    expect(r.kinds.map((k) => k.kind)).toEqual(['code', 'research'])
+    expect(r.kinds[0]!.models).toEqual([
+      expect.objectContaining({ agent: 'claude', model: null, k: 1, n: 2, usdPerOk: 6 }),
+    ])
+    expect(r.kinds[0]!.best).toMatchObject({ agent: 'claude', n: 2 })
+    expect(r.kinds[1]!.best).toBeNull() // one run, under minN
+    expect(routeFrom('p', null, moves, rows, now).minN).toBe(5)
+  })
+})
+
+describe('claim and inspection', () => {
+  test("a claim's defect", () => {
+    expect(defectOf({ done: 'commits', doc: null }, { ahead: 2, dirty: 0 })).toBeNull()
+    expect(defectOf({ done: 'commits', doc: null }, { ahead: 0, dirty: 0 })).toBe('no commits on the branch')
+    expect(defectOf({ done: 'commits', doc: null }, { ahead: 1, dirty: 3 })).toBe('3 uncommitted change(s)')
+    expect(defectOf({ done: 'document', doc: 4 }, { ahead: 0, dirty: 9 })).toBeNull()
+    expect(defectOf({ done: 'document', doc: null }, { ahead: 3, dirty: 0 })).toBe('no result document')
+  })
+  test('a verdict settled on the worktree as it is', () => {
+    const code = { done: 'commits' },
+      doc = { done: 'document' },
+      clean = { head: { sha: SHA, subject: '', at: 0 }, dirty: 0 }
+    expect(settleOf(code, verdict(true), { head: { sha: SHA2, subject: '', at: 0 }, dirty: 0 })).toEqual({
+      to: 'park',
+      reason: 'worktree changed during inspection',
+    })
+    expect(settleOf(code, verdict(true), { head: { sha: SHA, subject: '', at: 0 }, dirty: 1 })).toMatchObject({
+      to: 'park',
+    })
+    expect(settleOf(code, verdict(true), clean)).toEqual({ to: 'pr' })
+    expect(settleOf(doc, verdict(true, null), { head: { sha: SHA2, subject: '', at: 0 }, dirty: 5 })).toEqual({
+      to: 'deliver',
+    })
+    expect(settleOf(doc, verdict(false, null), { dirty: 0 })).toMatchObject({
+      to: 'fail',
+      what: 'inspection failed: c2, c3',
+    })
+    const f = settleOf(code, verdict(false), clean)
+    expect(f.to === 'fail' && f.failed.map((x) => x.id)).toEqual(['c2', 'c3'])
+  })
+})
+
+describe('held window', () => {
+  test('its end follows heldDays by the change', () => {
+    expect(heldUntil({ held_until: 10 * DAY, held_days: null }, 3)).toBe(10 * DAY)
+    expect(heldUntil({ held_until: 10 * DAY, held_days: 7 }, 9)).toBe(12 * DAY)
+    expect(heldUntil({ held_until: 10 * DAY, held_days: 7 }, 2)).toBe(5 * DAY)
+  })
+  const merged = 1_000_000_000_000,
+    until = merged + 7 * DAY,
+    r = { reason: SHA, merged_at: merged }
+  const commit = (hash: string, s: number, body: string) => `${hash} ${s}\n${body}\n\0`
+  test('escaped by a revert inside the window, kept once it is over', () => {
+    const inside = commit('r1', merged / 1000 + 60, `This reverts commit ${SHA}.`)
+    expect(heldOf(r, inside, until, merged)).toEqual({ to: 'escaped', reason: 'revert r1' })
+    const merge = commit('r2', until / 1000, `This reverts commit ${SHA}, reversing\nchanges made to x.`)
+    expect(heldOf(r, merge, until, merged)).toEqual({ to: 'escaped', reason: 'revert r2' }) // its last second counts
+    expect(heldOf(r, commit('r3', merged / 1000 - 1, `This reverts commit ${SHA}.`), until, merged)).toBeNull() // before the merge
+    expect(heldOf(r, commit('r4', until / 1000 + 1, `This reverts commit ${SHA}.`), until, until + 1)).toEqual({
+      to: 'kept',
+    }) // after the window
+    expect(heldOf(r, commit('r5', merged / 1000 + 1, `Revert "This reverts commit ${SHA}."`), until, merged)).toBeNull() // a quote
+    expect(heldOf(r, '', until, until - 1)).toBeNull()
+    expect(heldOf(r, '', until, until)).toEqual({ to: 'kept' })
+    expect(heldOf({ reason: null, merged_at: null }, null, until, until)).toEqual({ to: 'kept' }) // no landed SHA
+  })
+})
+
+describe('release', () => {
+  const cand = SHA,
+    rel = { test: 'bun test', signoff: true, recipe: 'release.sh' }
+  test('R2, then a recorded cut', () => {
+    const cut = { sha: cand, out: 'recipe running on x' }
+    expect(releaseHeldOf({}, cand, ['ENG-1', 'ENG-2'])).toBe('waits for R2 (ENG-1 escaped, ENG-2 escaped: settle it)')
+    expect(releaseHeldOf({ cut }, cand, ['ENG-1'])).toBe('waits for R2 (ENG-1 escaped: settle it)') // R2 wins
+    expect(releaseHeldOf({ cut }, cand, [])).toBe('recipe running on x')
+    expect(releaseHeldOf({ cut: { ...cut, sha: SHA2 } }, cand, [])).toBeNull() // another candidate's
+  })
+  test('R4, the test, R5, ready, the recipe', () => {
+    expect(releaseNext({ ...rel, test: undefined }, {}, cand)).toEqual({
+      wait: 'waits for R4 (no test in [factory.release])',
+    })
+    expect(releaseNext(rel, { tested: { sha: SHA2, why: null } }, cand)).toEqual({ act: 'test' }) // another candidate's
+    expect(releaseNext(rel, { tested: { sha: cand, why: 'R4 (test failed)' } }, cand)).toEqual({
+      wait: 'waits for R4 (test failed)',
+    })
+    const tested = { sha: cand, why: null }
+    expect(releaseNext(rel, { tested }, cand)).toEqual({
+      wait: "waits for R5 (the human's sign-off on aaaaaaaaaaaa)",
+    })
+    expect(releaseNext(rel, { tested, signed: 'aaaaaaa' }, cand)).toEqual({ act: 'recipe' }) // a prefix signs
+    expect(releaseNext(rel, { tested, signed: 'b' }, cand)).toMatchObject({
+      wait: expect.stringMatching(/^waits for R5/),
+    })
+    expect(releaseNext({ ...rel, signoff: false, recipe: undefined }, { tested }, cand)).toEqual({
+      wait: 'ready at aaaaaaaaaaaa',
+    })
+  })
+})
+
+describe('merge facts', () => {
+  const pass = { pass: true, sha: SHA },
+    ok = [{ state: 'pass' }]
+  test('M1, M2, M3 in order', () => {
+    expect(mergeFirstWait(null, pass, SHA, ok)).toBe('M1 (no inspector pass on every criterion at ?)')
+    expect(mergeFirstWait(SHA, { pass: true, sha: SHA2 }, SHA, ok)).toBe(
+      'M1 (no inspector pass on every criterion at aaaaaaaaaaaa)',
+    )
+    expect(mergeFirstWait(SHA, pass, SHA2, ok)).toBe('M2 (the PR head is bbbbbbbbbbbb, not aaaaaaaaaaaa)')
+    expect(mergeFirstWait(SHA, pass, undefined, ok)).toBe('M2 (the PR head is unknown, not aaaaaaaaaaaa)')
+    expect(mergeFirstWait(SHA, pass, SHA, [])).toBe('M3 (CI: no checks on aaaaaaaaaaaa yet)')
+    expect(mergeFirstWait(SHA, pass, SHA, [{ state: 'fail' }, { state: 'pending' }, { state: 'pending' }])).toBe(
+      'M3 (CI: 1 failing, 2 pending on aaaaaaaaaaaa)',
+    )
+    expect(mergeFirstWait(SHA, pass, SHA, [{ state: 'pending' }])).toBe('M3 (CI: 1 pending on aaaaaaaaaaaa)')
+    expect(mergeFirstWait(SHA, pass, SHA, ok)).toBeNull()
+  })
+})
+
+describe('the gate read', () => {
+  const kinds: Kinds = { code: { done: 'commits' }, research: { done: 'document' } }
+  const ticket = (over: Partial<Ticket> = {}): Ticket => ({
+    key: 'ENG-1',
+    title: 'Do it',
+    url: 'https://x/ENG-1',
+    tracker: 'linear',
+    state: 'Todo',
+    category: 'todo',
+    updatedAt: '2026-01-01T00:00:00Z',
+    ...over,
+  })
+  const view = (body: string, over: Partial<TicketView> = {}): TicketView => ({
+    ticket: ticket(),
+    body,
+    comments: [],
+    fetchedAt: 0,
+    ...over,
+  })
+  const body = 'Kind: code\n\nthe text\n\n## Acceptance criteria\n- one\n- two'
+  const fact = (f: () => unknown) => {
+    try {
+      f()
+    } catch (e) {
+      return [(e as { fact?: string }).fact, (e as Error).message]
+    }
+    return null
+  }
+  test('each fact with what to fix', () => {
+    expect(fact(() => readOf(kinds, view(body, { ticket: ticket({ category: 'done', state: 'Done' }) })))).toEqual([
+      'open',
+      'ENG-1 is Done in the tracker: only an open ticket goes on the line',
+    ])
+    expect(fact(() => readOf(kinds, view(body, { children: [ticket({ key: 'ENG-2' })] })))).toEqual([
+      'epic',
+      'ENG-1 is an epic: go puts its open tickets on, each on its own',
+    ])
+    expect(fact(() => readOf(kinds, view('no kind\n\n## Acceptance criteria\n- one')))).toEqual([
+      'kind',
+      'ENG-1 has no "Kind: <name>" line in its description: add one',
+    ])
+    expect(fact(() => readOf(kinds, view('Kind: poem\n\n## Acceptance criteria\n- one')))).toEqual([
+      'kind',
+      "ENG-1's Kind must be one of code, research",
+    ])
+    expect(fact(() => readOf(kinds, view('Kind: code\n\nno list')))).toEqual([
+      'criteria',
+      'ENG-1 has no list under an "Acceptance criteria" heading in its description: add its criteria',
+    ])
+  })
+  test('a ready ticket as the line keeps it', () => {
+    const blocked = [ticket({ key: 'eng-7' }), ticket({ key: 'ENG-7' }), ticket({ key: 'ENG-8' })]
+    const t = readOf(kinds, view(body, { parent: 'eng-0', parentTitle: 'Epic', blockedBy: blocked }))
+    expect(t).toMatchObject({
+      kind: 'code',
+      done: 'commits',
+      acceptance: '["one","two"]',
+      parent: 'ENG-0',
+      parent_title: 'Epic',
+      blockers: ['ENG-7', 'ENG-8'],
+    })
+    expect(t.spec).toBe(readOf(kinds, view(`${body}\n`)).spec) // the same kind and criteria
+    expect(t.desc).not.toBe(readOf(kinds, view(`${body}\n`)).desc) // another text
+    expect(readOf(kinds, view(body, { parentTitle: 'orphan' })).parent_title).toBeNull()
+  })
+  test('blockers open at the start', () => {
+    const l = (key: string, category: Ticket['category']) => ticket({ key, category })
+    const rows = new Map<string, { state: 'merged' | 'dropped' | 'working'; done: string } | null>([
+      ['A', null],
+      ['B', { state: 'dropped', done: 'commits' }],
+      ['C', { state: 'merged', done: 'commits' }],
+      ['D', { state: 'working', done: 'commits' }],
+    ])
+    // A, B: links off the line or dropped, by their tickets; C landed and cleared; D not landed; E unknown, uncleared
+    expect(openBlockers(['A', 'B', 'C', 'D', 'E'], rows, [l('a', 'done'), l('B', 'started')], ['C', 'D'])).toEqual([
+      'B',
+      'D',
+      'E',
+    ])
+    expect(openBlockers(['C'], rows, [], [])).toEqual(['C']) // landed, never cleared by blocks
+    expect(openBlockers(['E'], rows, [], ['E'])).toEqual([])
+  })
+  test("an unreadable ticket's wait doubles to 15 minutes", () => {
+    expect([null, 0, 1, 3, 4, 9].map((n) => unreadUntil(n, 1000) - 1000)).toEqual(
+      [1, 1, 2, 8, 15, 15].map((m) => m * 60_000),
+    )
+  })
+})
+
+describe('status', () => {
+  const base: Parameters<typeof statusText>[0]['r'] = {
+    key: 'ENG-1',
+    state: 'working',
+    reason: null,
+    run: 2,
+    turns: 3,
+    spent: 1.5,
+    round: 1,
+    sha: null,
+    merge_wait: null,
+    held_until: null,
+    release: null,
+    release_wait: null,
+  }
+  const text = (f: Partial<Omit<Parameters<typeof statusText>[0], 'r'>> & { r?: Partial<typeof base> }) =>
+    statusText({
+      edited: false,
+      rounds: [],
+      verdict: undefined,
+      pr: null,
+      merged: null,
+      runs: [],
+      fast: [],
+      ...f,
+      r: { ...base, ...f.r },
+    })
+  test('fast decisions: typed answers with their outcome', () => {
+    const d = (outcome: 'applied' | 'shadow' | 'unsure', criterion = '') => ({
+      subject: 'gate' as const,
+      criterion,
+      question: 'clear' as const,
+      verdict: 'yes',
+      p: 0.956,
+      outcome,
+      by: 'decide:claude:m',
+      hash: 'h1',
+      watch_usd: 0.00125,
+    })
+    expect(fastLines([])).toEqual([])
+    expect(fastLines([d('applied'), d('shadow', 'c2'), d('unsure')])).toEqual([
+      '',
+      'Fast decisions:',
+      'gate clear: yes p=0.96 in effect (decide:claude:m, state h1, $0.0013)',
+      'gate c2 clear: yes p=0.96 shadow (decide:claude:m, state h1, $0.0013)',
+      'gate clear: yes p=0.96 passed on (decide:claude:m, state h1, $0.0013)',
+    ])
+  })
+  test('unready only for a proposal', () => {
+    expect(unready({ state: 'proposed', reason: 'not ready: kind: add one' })).toBe('not ready: kind: add one')
+    expect(unready({ state: 'proposed', reason: 'clarify: J2' })).toBe('not ready: clarify: J2')
+    expect(unready({ state: 'proposed', reason: 'tracker status Todo' })).toBeNull()
+    expect(unready({ state: 'queued', reason: 'not ready: x' })).toBeNull()
+  })
+  test('the plain lines', () => {
+    expect(text({})).toBe(
+      [
+        "duckdock factory: ENG-1's status (this comment is edited as it goes)",
+        '',
+        'State: working',
+        'Run 2: 3 turns, $1.50, 1 inspection round',
+      ].join('\n'),
+    )
+    expect(
+      text({ r: { round: 2 }, edited: true })
+        .split('\n')
+        .slice(3),
+    ).toEqual([
+      'Run 2: 3 turns, $1.50, 2 inspection rounds',
+      'Ticket edited after run 2 started: this run goes on with the text it read then',
+    ])
+  })
+  test("why, only for the human's and the dead ends", () => {
+    expect(text({ r: { state: 'waiting-human', reason: 'a\n  b' } })).toContain('State: waiting-human (a b)')
+    expect(text({ r: { state: 'dropped', reason: 'x'.repeat(400) } })).toContain(`(${'x'.repeat(299)}…)`)
+    expect(text({ r: { state: 'queued', reason: 'waits for ENG-2' } })).toContain('State: queued\n')
+  })
+  test('the inspection, PR, merge, held window and release', () => {
+    const t = text({
+      r: { state: 'merged', held_until: Date.UTC(2026, 0, 9), release_wait: 'waits for R5 (x)' },
+      verdict: verdict(false),
+      pr: 'https://github.com/o/r/pull/7',
+      merged: SHA,
+      runs: [{ run: 1, state: 'dropped' }],
+      rounds: [
+        {
+          round: 1,
+          reviewer: 'bob',
+          sha: SHA2,
+          verdict: 'changes',
+          findings: (['open', 'open', 'fixed'] as const).map((status) => ({
+            path: 'a.ts',
+            line: 1,
+            text: '',
+            status,
+            url: null,
+          })),
+          changed: null,
+          ts: 0,
+          url: null,
+        },
+      ],
+      fast: ['', 'Fast decisions:', 'gate J1: yes'],
+    })
+    expect(t.split('\n').slice(4)).toEqual([
+      '',
+      'Inspection, round 1 at aaaaaaaaaaaa: failed',
+      'pass c1: one',
+      'FAIL c2: two',
+      'FAIL c3: three',
+      '',
+      'PR: https://github.com/o/r/pull/7',
+      'Review rounds: 1',
+      '- round 1 by bob at bbbbbbbbbbbb: changes, 1 fixed, 2 open',
+      `Merged: ${SHA}`,
+      'Held till 2026-01-09: escapes if reverted before',
+      'Release: waits for R5 (x)',
+      '',
+      'Fast decisions:',
+      'gate J1: yes',
+      '',
+      'Earlier runs: run 1 dropped',
+    ])
+    expect(text({ r: { state: 'kept', release: 'v1.2.3' }, pr: 'a note' })).toContain(
+      'Kept: not reverted in its held window\nRelease: v1.2.3',
+    )
+    expect(text({ r: { state: 'escaped', reason: 'revert r1' } })).toContain(
+      'State: escaped (revert r1)\nRun 2: 3 turns, $1.50, 1 inspection round\nEscaped: reverted in its held window',
+    )
+    expect(text({ r: { state: 'pr', merge_wait: 'waits for M3 (x)' } })).toContain('Merge: waits for M3 (x)')
+    expect(text({ r: { state: 'inspecting', sha: SHA, round: 2 }, verdict: verdict(true) })).toContain(
+      '\nInspecting: round 2 at aaaaaaaaaaaa\n',
+    )
+  })
+})

@@ -1,0 +1,508 @@
+// The factory's decisions that need no I/O (factory.ts createFactory reads their inputs and performs what they decide):
+// each takes what it decides on, the time too, and returns the decision; none reads the store, git, gh or the clock.
+import { createHash } from 'node:crypto'
+
+import {
+  AFTER_MERGE,
+  classLimits,
+  ENDS,
+  FACTORY_CLASS,
+  FACTORY_DEFAULTS as DEFAULTS,
+  FACTORY_KINDS,
+  FACTORY_REVISE,
+  FACTORY_ROUTE,
+  landed,
+  OFF_LINE,
+  type AgentKind,
+  type FactoryAdmission,
+  type FactoryKindSettings,
+  type FactoryReview,
+  type FactoryRoute,
+  type FactorySettings,
+  type FactoryVerdict,
+  type Result,
+} from '../protocol.ts'
+import { wilson } from '../stats.ts'
+import { blockerCleared, acceptanceOf, draftOf, kindOfBody, type Ticket, type TicketView } from '../tickets.ts'
+import type { FactorySwitches } from './db.ts'
+import { isDoc, type DecisionRow, type ItemRow, type LogRow, type RunRow, type WatchEvalRow } from './factory-store.ts'
+
+const DAY = 86_400_000
+export type FactoryConfig = typeof DEFAULTS & FactorySettings
+export type Kinds = Record<string, FactoryKindSettings & { done: 'commits' | 'document' }>
+
+// Off the line without landing: a blocker in one clears only by its ticket done in the tracker.
+export const DEAD: ReadonlySet<string> = new Set(['escaped', 'closed', 'dropped'])
+export const gist = (s: string) => ((s = s.replace(/\s+/g, ' ').trim()).length > 300 ? `${s.slice(0, 299)}…` : s) // a log row's share of a text
+// Built-in kinds first, in their order, then the owner's by name.
+const rank = (k: string) => (FACTORY_KINDS as readonly string[]).indexOf(k) + 1 || 99
+export const byKind = (a: string, b: string) => rank(a) - rank(b) || a.localeCompare(b)
+
+// A run's kind and criteria, hashed (its spec): what [factory.merge]'s M7 compares with the ticket's at merge.
+export const specOf = (kind: string | null | undefined, own: string[]) =>
+  createHash('sha256')
+    .update(JSON.stringify([kind, own]))
+    .digest('hex')
+    .slice(0, 16)
+// A ticket's title and description, hashed: what an edit of it changes (its comments, its updatedAt aside).
+export const descOf = (v: Pick<TicketView, 'ticket' | 'body'>) =>
+  createHash('sha256')
+    .update(JSON.stringify([v.ticket.title, v.body]))
+    .digest('hex')
+    .slice(0, 16)
+
+// An item's limits by its class (none yet: the default's), each under an auto rule's own (max_usd, max_turns).
+export const limitsOf = (r: Pick<ItemRow, 'class' | 'max_usd' | 'max_turns'>, c: FactoryConfig) => {
+  const k = classLimits(r.class ?? c.class ?? FACTORY_CLASS, c)
+  return {
+    ...k,
+    maxUsd: Math.min(k.maxUsd, r.max_usd ?? Infinity),
+    maxTurns: Math.min(k.maxTurns, r.max_turns ?? Infinity),
+  }
+}
+// The item's limits as counted so far (its class's, under a rule's): a park reason, else null; stall only for the
+// builder's turns.
+export const overOf = (
+  r: Pick<ItemRow, 'class' | 'max_usd' | 'max_turns' | 'turns' | 'cost_usd'>,
+  c: FactoryConfig | null,
+  stall?: number,
+) => {
+  if (!c) return 'no factory settings (is the project file still trusted?)'
+  const { maxTurns: turns, maxUsd: usd } = limitsOf(r, c)
+  return r.turns >= turns
+    ? `${turns} turns`
+    : r.cost_usd > usd
+      ? `over $${usd}`
+      : stall !== undefined && stall >= c.stallTurns
+        ? `${stall} turns without a file change`
+        : null
+}
+
+// A queued item's start (tick): its project has room while fewer than wip hold a place. Finished before started: one
+// waiting for the human holds its place too, while it has a chat. One starting (reading its ticket, still queued, its
+// project/key in busy) counts too.
+export const roomFor = (
+  items: Pick<ItemRow, 'project' | 'key' | 'state' | 'session'>[],
+  project: string,
+  busy: Set<string>,
+  wip: number,
+) =>
+  items.filter(
+    (x) =>
+      x.project === project
+      && (x.state === 'queued' ? busy.has(`${x.project}\n${x.key}`) : x.state !== 'waiting-human' || x.session),
+  ).length < wip
+
+// The owner's rule for a proposal from source: the first whose from matches lets it go (rule: its 1-based number),
+// within the week's cap (weekSpent: the week's spent of the runs let go, read only when the cap counts), unless the
+// autopass is paused; else why it waits.
+export const autopassOf = (
+  c: FactoryConfig | null,
+  source: string,
+  paused: boolean,
+  weekSpent: () => number,
+): { rule: number; auto: NonNullable<FactorySettings['auto']>[number] } | { why: string } => {
+  const i = c?.auto?.findIndex((a) => a.from === source.split(':')[0]) ?? -1,
+    a = c && i >= 0 ? c.auto![i]! : null
+  const maxUsd = Math.min(c?.maxUsd ?? Infinity, a?.maxUsd ?? Infinity),
+    spent = !a || c!.weekUsd === false ? 0 : weekSpent()
+  const why = !a
+    ? 'no auto rule matches'
+    : paused
+      ? 'autopass paused'
+      : c!.weekUsd !== false && spent + maxUsd > c!.weekUsd
+        ? `week cap ($${+spent.toFixed(2)} of $${c!.weekUsd})`
+        : null
+  return why ? { why } : { rule: i + 1, auto: a! }
+}
+
+// The watchdog's note on a working chat (its last activity a, its turn's start, its run of one tool call), at now.
+export const watchNote = (
+  a: { at: number; turn: number | null; tool: string; n: number },
+  w: { repeats: number; silentMin: number; turnMin: number },
+  now: number,
+) => {
+  const min = (t: number) => `${Math.floor((now - t) / 60_000)}m`
+  return a.n >= w.repeats
+    ? `repeats ${a.tool} ×${a.n}`
+    : now - a.at >= w.silentMin * 60_000
+      ? `silent ${min(a.at)}`
+      : a.turn && now - a.turn >= w.turnMin * 60_000
+        ? `turn ${min(a.turn)}`
+        : null
+}
+
+// The watch's admission (protocol.ts FactoryAdmission) from its latest two evals, of the project's watch model (spec);
+// pinned: the spec as its evals name it.
+export const admissionFrom = (
+  spec: string,
+  pinned: string,
+  w: { admitN: number; admit: number },
+  e: WatchEvalRow | undefined,
+  before: WatchEvalRow | undefined,
+): FactoryAdmission => {
+  const ok = (x?: WatchEvalRow) => !!x && x.model === pinned && x.n >= w.admitN && x.agree / x.n >= w.admit
+  return {
+    model: spec,
+    eval: e ? { model: e.model, n: e.n, agree: e.agree, at: e.at, weekly: !!e.weekly } : null,
+    admitted: ok(e),
+    lost: !!e?.weekly && !ok(e) && ok(before),
+  }
+}
+
+// A revision's weight (FactorySettings.product.revise): its item and those spawned from it at any depth (through
+// ended ones too, all: the project's) still on the line, their maxUsd summed (an item's own under the project's).
+export const zoneOf = (
+  r: Pick<ItemRow, 'key' | 'spawned_from' | 'max_usd' | 'state'>,
+  all: Pick<ItemRow, 'key' | 'spawned_from' | 'max_usd' | 'state'>[],
+  c: FactoryConfig,
+) => {
+  const tree: Pick<ItemRow, 'key' | 'spawned_from' | 'max_usd' | 'state'>[] = [r]
+  for (let i = 0; i < tree.length; i++)
+    tree.push(...all.filter((x) => x.spawned_from === tree[i]!.key && !tree.some((h) => h.key === x.key)))
+  const hit = tree.filter((x, i) => !i || !OFF_LINE.includes(x.state))
+  const v = { ...FACTORY_REVISE, ...c.product?.revise },
+    n = hit.length,
+    usd = hit.reduce((t, x) => t + Math.min(c.maxUsd, x.max_usd ?? Infinity), 0)
+  return {
+    n,
+    usd,
+    zone: n > v.maxItems || usd > v.maxUsd ? 'complex' : n <= v.maxItems / 2 && usd <= v.maxUsd / 2 ? 'simple' : 'grey',
+  }
+}
+
+// The router (protocol.ts FactoryRoute): the runs whose last move (moves, in order) is an end in the days before now
+// (one moved on past an end, a kill revised to go, is unfinished), by kind and builder; rows: the project's runs and
+// items.
+export const routeFrom = (
+  project: string,
+  c: FactoryConfig | null,
+  moves: Pick<LogRow, 'key' | 'run' | 'to_state' | 'ts'>[],
+  rows: Pick<RunRow, 'key' | 'run' | 'kind' | 'builder_agent' | 'builder_model' | 'spent' | 'done'>[],
+  now: number,
+): FactoryRoute => {
+  const minN = c?.route?.minN ?? FACTORY_ROUTE.minN,
+    last = new Map<string, Pick<LogRow, 'key' | 'run' | 'to_state' | 'ts'>>(),
+    ends = new Map<string, string>()
+  for (const l of moves) last.set(`${l.key}\n${l.run}`, l)
+  for (const [id, l] of last)
+    if (ENDS.includes(l.to_state) && l.ts >= now - FACTORY_ROUTE.days * DAY) ends.set(id, l.to_state)
+  const byId = new Map(rows.map((r) => [`${r.key}\n${r.run}`, r]))
+  const by = new Map<
+    string,
+    { kind: string; agent: AgentKind; model: string | null; k: number; n: number; usd: number }
+  >()
+  for (const [id, to] of ends) {
+    const r = byId.get(id)
+    if (!r?.builder_agent) continue // never built (a proposal dropped at the gate)
+    const g = JSON.stringify([r.kind, r.builder_agent, r.builder_model]),
+      m =
+        by.get(g)
+        ?? by
+          .set(g, { kind: r.kind, agent: r.builder_agent, model: r.builder_model ?? null, k: 0, n: 0, usd: 0 })
+          .get(g)!
+    Object.assign(m, {
+      n: m.n + 1,
+      usd: m.usd + r.spent,
+      k: m.k + (to === (r.done === 'document' ? 'accepted' : 'kept') ? 1 : 0),
+    })
+  }
+  const cost = (m: { usdPerOk: number | null }) => m.usdPerOk ?? Number.MAX_VALUE
+  return {
+    project,
+    days: FACTORY_ROUTE.days,
+    minN,
+    auto: !!c?.route?.auto,
+    kinds: [...new Set([...by.values()].map((m) => m.kind))].sort(byKind).map((kind) => {
+      const models = [...by.values()]
+        .filter((m) => m.kind === kind)
+        .map(({ kind: _, usd, ...m }) => {
+          const [lo, hi] = wilson(m.k, m.n)
+          return { ...m, lo, hi, usdPerOk: m.k ? usd / m.k : null }
+        })
+        .sort((a, b) => b.lo - a.lo || cost(a) - cost(b))
+      return { kind, models, best: models.find((m) => m.n >= minN && m.k > 0) ?? null } // none ok: no best
+    }),
+  }
+}
+
+// A working item's claim of done, as its worktree has it (st): null when it is the candidate (a document handed in;
+// commits ahead and a clean tree), else the defect it is sent back with.
+export const defectOf = (
+  r: Pick<ItemRow, 'done' | 'doc'>,
+  st: Pick<Result<'workspace.status'>, 'ahead' | 'dirty'>,
+): string | null =>
+  (isDoc(r) ? r.doc : st.ahead && st.dirty === 0)
+    ? null
+    : isDoc(r)
+      ? 'no result document'
+      : !st.ahead
+        ? 'no commits on the branch'
+        : `${st.dirty} uncommitted change(s)`
+
+// The round's verdict against the worktree now (st): void if it moved since the inspection began (a document's cannot
+// change); a pass gets the PR (pr: its protected check first) or, a document, is delivered; a fail goes back to the
+// builder with what failed.
+export const settleOf = (
+  r: Pick<ItemRow, 'done'>,
+  v: FactoryVerdict,
+  st: Pick<Result<'workspace.status'>, 'head' | 'dirty'>,
+):
+  | { to: 'park'; reason: string }
+  | { to: 'deliver' }
+  | { to: 'pr' }
+  | { to: 'fail'; failed: FactoryVerdict['criteria']; what: string } => {
+  if (!isDoc(r) && ((st.head?.sha ?? null) !== v.sha || st.dirty))
+    return { to: 'park', reason: 'worktree changed during inspection' }
+  if (v.pass) return { to: isDoc(r) ? 'deliver' : 'pr' }
+  const failed = v.criteria.filter((x) => !x.pass)
+  return { to: 'fail', failed, what: `inspection failed: ${failed.map((x) => x.id).join(', ')}` }
+}
+
+// A held run's window end as heldDays is now: a change moves it by the difference (held_days: the length it has).
+export const heldUntil = (r: Pick<ItemRow, 'held_until' | 'held_days'>, heldDays: number) =>
+  r.held_days == null ? r.held_until! : r.held_until! + (heldDays - r.held_days) * DAY
+// git revert's trailer, a line of the body naming the landed SHA itself (a merge's: "…, reversing"): not a subject
+// quoting it.
+const reverts = (body: string[], sha: string) =>
+  body.some(
+    (l) => l.trim() === `This reverts commit ${sha}.` || l.trim().startsWith(`This reverts commit ${sha}, reversing`),
+  )
+// A held run's outcome at now: escaped by a revert of its landed SHA (reason) committed within its window (log: git
+// log's "%H %ct%n%b%x00" of the base branch's candidates; null, no landed SHA to look for), else kept once the window
+// (until) is over, else none yet.
+export const heldOf = (
+  r: Pick<ItemRow, 'reason' | 'merged_at'>,
+  log: string | null,
+  until: number,
+  now: number,
+): { to: 'escaped'; reason: string } | { to: 'kept' } | null => {
+  if (log !== null) {
+    const inside = (t: number) => t >= Math.floor((r.merged_at ?? 0) / 1000) && t <= until / 1000 // %ct: whole seconds
+    const hit = log
+      .split('\0')
+      .map((c) => c.trim().split('\n'))
+      .find(([head = '', ...body]) => inside(Number(head.split(' ')[1])) && reverts(body, r.reason!))?.[0]
+      ?.split(' ')[0]
+    if (hit) return { to: 'escaped', reason: `revert ${hit}` }
+  }
+  return until <= now ? { to: 'kept' } : null
+}
+
+// [factory.release]'s facts on the candidate cand (protocol.ts FactoryRelease) past R1, before the rule's own: bad,
+// the escaped runs not settled (R2), then a recorded cut of cand (sw.cut, its outcome). The wait each included item's
+// ticket shows, else null.
+export const releaseHeldOf = (sw: Pick<FactorySwitches, 'cut'>, cand: string, bad: string[]): string | null =>
+  bad.length
+    ? `waits for R2 (${bad.map((k) => `${k} escaped`).join(', ')}: settle it)`
+    : sw.cut?.sha === cand
+      ? sw.cut.out
+      : null
+// Then the rule's facts, in order, as the project's switches (sw) recorded them: R4 (no test, or its recorded
+// failure), R3 (its tree), R5 the human's sign-off; then ready (no recipe). wait: what each included item's ticket
+// shows; test: cand is not tested yet; recipe: all met, the recipe runs.
+export const releaseNext = (
+  rel: Pick<NonNullable<FactorySettings['release']>, 'test' | 'signoff' | 'recipe'>,
+  sw: Pick<FactorySwitches, 'tested' | 'signed'>,
+  cand: string,
+): { wait: string } | { act: 'test' | 'recipe' } => {
+  const at = cand.slice(0, 12)
+  if (!rel.test) return { wait: 'waits for R4 (no test in [factory.release])' }
+  const tested = sw.tested?.sha === cand ? sw.tested : null
+  if (!tested) return { act: 'test' }
+  if (tested.why) return { wait: `waits for ${tested.why}` }
+  if (rel.signoff && !(sw.signed && cand.startsWith(sw.signed)))
+    return { wait: `waits for R5 (the human's sign-off on ${at})` }
+  if (!rel.recipe) return { wait: `ready at ${at}` }
+  return { act: 'recipe' }
+}
+
+// [factory.merge]'s first facts on a pr item (protocol.ts FactoryMerge), from its candidate sha, the inspection's
+// verdict (iv) and GitHub's PR head and checks: the first missing one of M1–M3, else null.
+export const mergeFirstWait = (
+  sha: string | null,
+  iv: Pick<FactoryVerdict, 'pass' | 'sha'> | undefined,
+  head: unknown,
+  checks: { state: string }[],
+): string | null => {
+  const at = sha?.slice(0, 12) ?? '?'
+  if (!sha || !iv?.pass || iv.sha !== sha) return `M1 (no inspector pass on every criterion at ${at})`
+  if (head !== sha) return `M2 (the PR head is ${typeof head === 'string' ? head.slice(0, 12) : 'unknown'}, not ${at})`
+  const fail = checks.filter((x) => x.state === 'fail').length,
+    pending = checks.filter((x) => x.state === 'pending').length
+  if (!checks.length) return `M3 (CI: no checks on ${at} yet)` // just pushed: GitHub has not registered them
+  if (fail || pending)
+    return `M3 (CI: ${[fail && `${fail} failing`, pending && `${pending} pending`].filter(Boolean).join(', ')} on ${at})`
+  return null
+}
+
+// A kind name checked against the project's kinds: its kind and done, else what it must be.
+export const kindIn = (ks: Kinds, v: unknown, what = 'kind') => {
+  if (typeof v !== 'string' || !Object.hasOwn(ks, v))
+    throw new Error(`${what} must be one of ${Object.keys(ks).join(', ')}`)
+  return { kind: v, done: ks[v]!.done }
+}
+// A ticket as the line reads it (protocol.ts factory.enqueue): what the item, and its run, keep of it. Throws when it
+// is not open, an epic, its kind none of the project's (ks), or it has no criteria: each with what to fix in the
+// ticket and its fact (FactoryFact's id).
+export const readOf = (ks: Kinds, v: TicketView) => {
+  const key = v.ticket.key,
+    name = kindOfBody(v.body),
+    own = acceptanceOf(v.body)
+  const no = (fact: string, why: string) => Object.assign(new Error(why), { fact })
+  if (v.ticket.category !== 'todo' && v.ticket.category !== 'started')
+    throw no(
+      'open',
+      `${key} is ${v.ticket.state || v.ticket.category} in the tracker: only an open ticket goes on the line`,
+    )
+  if (v.children?.length) throw no('epic', `${key} is an epic: go puts its open tickets on, each on its own`)
+  if (!name) throw no('kind', `${key} has no "Kind: <name>" line in its description: add one`)
+  let k: ReturnType<typeof kindIn>
+  try {
+    k = kindIn(ks, name, `${key}'s Kind`)
+  } catch (e) {
+    throw no('kind', (e as Error).message)
+  }
+  if (!own.length)
+    throw no(
+      'criteria',
+      `${key} has no list under an "Acceptance criteria" heading in its description: add its criteria`,
+    )
+  return {
+    prompt: draftOf(v),
+    kind: k.kind,
+    done: k.done,
+    acceptance: JSON.stringify(own),
+    url: v.ticket.url,
+    parent: v.parent?.toUpperCase() ?? null,
+    parent_title: (v.parent && v.parentTitle) || null,
+    at: v.ticket.updatedAt,
+    desc: descOf(v),
+    spec: specOf(k.kind, own),
+    links: v.blockedBy ?? [],
+    blockers: [...new Set((v.blockedBy ?? []).map((x) => x.key.toUpperCase()))],
+  }
+}
+// A run's first start whose ticket was unreadable: when it is tried again, a minute doubling with each wait (waits) to
+// 15.
+export const unreadUntil = (waits: number | null, now: number) => now + Math.min(2 ** (waits ?? 0), 15) * 60_000
+// A run's blockers at its first start (by), each still open: a link's ticket (links) off the line, or dropped from it
+// (rows: the line's item of each key), clears by the tracker as read now (one reopened blocks); any other only as
+// blocks last cleared it (cleared) and, on the line, still landed.
+export const openBlockers = (
+  by: string[],
+  rows: Map<string, Pick<ItemRow, 'state' | 'done'> | null | undefined>,
+  links: Ticket[],
+  cleared: string[],
+) =>
+  by.filter((k) => {
+    const b = rows.get(k),
+      l = links.find((x) => x.key.toUpperCase() === k)
+    if (l && (!b || DEAD.has(b.state))) return !blockerCleared(l)
+    return b ? !cleared.includes(k) || !landed(b.state, isDoc(b)) : !cleared.includes(k)
+  })
+
+// A proposed ticket's fact failed, or its gate said clarify: "not ready: <fact>: <what to fix>" on its status.
+export const unready = (r: Pick<ItemRow, 'state' | 'reason'>) =>
+  r.state === 'proposed' && /^(not ready: |clarify)/.test(r.reason ?? '')
+    ? ((r.reason!.startsWith('not ready: ') ? r.reason : `not ready: ${r.reason}`) as string)
+    : null
+// The run's fast decisions (decide:<model>), oldest first: the questions' typed answers, never agents' text.
+export const fastLines = (
+  ds: Pick<
+    DecisionRow,
+    'subject' | 'criterion' | 'question' | 'verdict' | 'p' | 'outcome' | 'by' | 'hash' | 'watch_usd'
+  >[],
+) =>
+  ds.length
+    ? [
+        '',
+        'Fast decisions:',
+        ...ds.map(
+          (d) =>
+            `${d.subject}${d.criterion ? ` ${d.criterion}` : ''} ${d.question}: ${d.verdict} p=${(d.p as number).toFixed(2)} ${d.outcome === 'applied' ? 'in effect' : d.outcome === 'shadow' ? 'shadow' : 'passed on'} (${d.by}, state ${d.hash}, $${(d.watch_usd as number).toFixed(4)})`,
+        ),
+      ]
+    : []
+// The ticket's whole life in one comment, edited in place: the item as stored (its run, turns and dollars, the last
+// inspection's verdict per criterion, its PR, merge, held window, release) and its earlier runs' ends. Only the
+// journal's own facts: the criteria's text (the ticket's), no evidence or notes (agents' text); unredacted (the caller
+// redacts it whole). edited: the ticket's description changed since the run's first start read it (the run goes on with
+// what it read). pr, merged: its log's last moves there; fast: fastLines.
+export const statusText = (f: {
+  r: Pick<
+    ItemRow,
+    | 'key'
+    | 'state'
+    | 'reason'
+    | 'run'
+    | 'turns'
+    | 'spent'
+    | 'round'
+    | 'sha'
+    | 'merge_wait'
+    | 'held_until'
+    | 'release'
+    | 'release_wait'
+  >
+  edited: boolean
+  rounds: FactoryReview[]
+  verdict: FactoryVerdict | undefined
+  pr: string | null | undefined
+  merged: string | null | undefined
+  runs: Pick<RunRow, 'run' | 'state'>[]
+  fast: string[]
+}) => {
+  const { r, edited, rounds, verdict: v, pr, merged: sha, runs } = f,
+    day = (ms: number) => new Date(ms).toISOString().slice(0, 10)
+  const why = r.reason && (r.state === 'waiting-human' || DEAD.has(r.state)) ? ` (${gist(r.reason)})` : ''
+  return [
+    `duckdock factory: ${r.key}'s status (this comment is edited as it goes)`,
+    '',
+    `State: ${r.state}${why}`,
+    `Run ${r.run}: ${r.turns} turns, $${(r.spent ?? 0).toFixed(2)}, ${r.round} inspection round${r.round === 1 ? '' : 's'}`,
+    ...(edited ? [`Ticket edited after run ${r.run} started: this run goes on with the text it read then`] : []),
+    ...(unready(r) ? [unready(r)!] : []),
+    ...(r.state === 'inspecting' && r.sha && v?.round !== r.round
+      ? ['', `Inspecting: round ${r.round} at ${r.sha.slice(0, 12)}`]
+      : []),
+    ...(v
+      ? [
+          '',
+          `Inspection, round ${v.round}${v.sha ? ` at ${v.sha.slice(0, 12)}` : ''}: ${v.pass ? 'all criteria pass' : 'failed'}`,
+          ...v.criteria.map((c) => `${c.pass ? 'pass' : 'FAIL'} ${c.id}: ${gist(c.text)}`),
+        ]
+      : []),
+    ...(/^https:\/\/\S+$/.test(pr ?? '') ? ['', `PR: ${pr}`] : []),
+    ...(rounds.length
+      ? [
+          `Review rounds: ${rounds.length}`,
+          ...rounds.map(
+            (x) =>
+              `- round ${x.round} by ${x.reviewer}${x.sha ? ` at ${x.sha.slice(0, 12)}` : ''}: ${x.verdict}`
+              + (['fixed', 'open', 'declined'] as const)
+                .map((st) => [st, x.findings.filter((f) => f.status === st).length] as const)
+                .filter(([, n]) => n)
+                .map(([st, n]) => `, ${n} ${st}`)
+                .join(''),
+          ),
+        ]
+      : []),
+    ...(r.state === 'pr' && r.merge_wait ? [`Merge: ${r.merge_wait}`] : []),
+    ...(sha && /^[0-9a-f]{40}$/.test(sha) ? [`Merged: ${sha}`] : []),
+    ...(r.state === 'merged' && r.held_until
+      ? [`Held till ${day(r.held_until)}: escapes if reverted before`]
+      : r.state === 'kept'
+        ? ['Kept: not reverted in its held window']
+        : r.state === 'escaped'
+          ? ['Escaped: reverted in its held window']
+          : []),
+    ...(r.release
+      ? [`Release: ${r.release}`]
+      : r.release_wait && AFTER_MERGE.includes(r.state)
+        ? [`Release: ${r.release_wait}`]
+        : []),
+    ...f.fast,
+    ...(runs.length ? ['', `Earlier runs: ${runs.map((x) => `run ${x.run} ${x.state}`).join(', ')}`] : []),
+  ].join('\n')
+}
