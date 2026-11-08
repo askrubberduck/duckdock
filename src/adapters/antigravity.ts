@@ -11,6 +11,7 @@ import {
   type ModelInfo,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
+import type { AgentImport } from './import.ts'
 
 // Google Antigravity's CLI (agy) in print mode over stream-json: one long-lived process runs a turn per stdin line.
 // It cannot ask for approval headless: an "ask" chat runs without --dangerously-skip-permissions, so agy denies on its
@@ -270,3 +271,6 @@ export const antigravity: AdapterFactory = async (opts) => {
     },
   }
 }
+
+// agy has no API for its conversations (import.ts): none to read or list, and no way to name one.
+export const importer: AgentImport = { session: null, rename: null }

@@ -2,6 +2,7 @@ import type { SQLQueryBindings } from 'bun:sqlite'
 import { createHash, randomUUID } from 'node:crypto'
 import { tmpdir } from 'node:os'
 
+import { AGENT_TRAITS } from '../agents.ts'
 import {
   TYPESAFE_MODEL,
   DECIDE_QUESTIONS,
@@ -85,7 +86,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
   const productOf = (project: string) => {
     const p = config(project)?.product,
       role = p && rolesOf(project)[p.role]
-    return p && role?.agent === 'claude' ? { ...p, brief: role.brief } : null
+    return p && role && AGENT_TRAITS[role.agent].roles ? { ...p, brief: role.brief } : null
   }
   const FLAG = { gate: 'gate', dispute: 'disputes', question: 'questions' } as const
   const wants = (project: string, subject: FactorySubject) => {

@@ -8,6 +8,7 @@ import type { Socket } from 'bun'
 
 import { adapters, commanders, listers, usages } from '../adapters/index.ts'
 import { opencodeAuthOf } from '../adapters/opencode.ts'
+import { AGENT_TRAITS } from '../agents.ts'
 import { claudeAuthStatus, claudePlugins } from '../external-schema.ts'
 import { PARAMS } from '../params-schema.ts'
 import {
@@ -456,9 +457,7 @@ export async function startServer(
     ]
       .map((e) => e?.[AGENT_HOME[a]])
       .filter((v): v is string => !!v && !usesSecret(v))
-    return process.env[AGENT_HOME[a]]
-      ? set
-      : [...set, join(process.env.HOME || homedir(), a === 'claude' ? '.claude' : '.codex')]
+    return process.env[AGENT_HOME[a]] ? set : [...set, join(process.env.HOME || homedir(), AGENT_TRAITS[a].home)]
   }
   // As an agent of the host layers would run (a key in host settings is its account), in that config dir.
   const hostAccount = (a: AgentKind, dir?: string) => {

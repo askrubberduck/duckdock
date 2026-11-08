@@ -42,7 +42,7 @@ interface ParsedTurn {
 export interface Parsed {
   agentSession: string
   cwd: string
-  account?: string
+  account?: string // the transcript's own (codex's): it wins over the config dir's
   turns: ParsedTurn[]
 }
 
@@ -420,7 +420,7 @@ export function createScanner(o: {
     let all = true
     let acc = await account(),
       assumed = true
-    if (agent === 'codex' && p.account) {
+    if (p.account) {
       if (acc.id !== p.account) acc = { id: p.account, agent, kind: 'subscription' }
       assumed = false
     }
@@ -534,6 +534,18 @@ export function createScanner(o: {
     }
   }
 
+  // The JSONL transcripts under roots: claude's <dir>/<project>/<session>.jsonl (its subagents beside, in
+  // <session>/subagents); codex's YYYY/MM/DD/rollout-*.jsonl.
+  const JSONL: {
+    agent: 'claude' | 'codex'
+    file: (f: string) => boolean
+    subagents: boolean
+    parse: (lines: string[], subagents: string[][]) => Parsed | null
+  }[] = [
+    { agent: 'claude', file: (f) => f.split('/').length === 2, subagents: true, parse: parseClaude },
+    { agent: 'codex', file: (f) => basename(f).startsWith('rollout-'), subagents: false, parse: parseCodex },
+  ]
+
   async function scan() {
     adopt()
     try {
@@ -546,7 +558,7 @@ export function createScanner(o: {
     if (stopped) return
     const roots = o.roots()
     let n = 0
-    for (const agent of ['claude', 'codex'] as const) {
+    for (const { agent, file, subagents, parse: read } of JSONL) {
       for (const dir of new Set(roots[agent])) {
         let names: string[]
         try {
@@ -554,12 +566,7 @@ export function createScanner(o: {
         } catch {
           continue // no such dir
         }
-        // claude: <dir>/<project>/<session>.jsonl (its subagents beside, in <session>/subagents); codex: YYYY/MM/DD/rollout-*.jsonl.
-        const files = names.filter(
-          (f) =>
-            f.endsWith('.jsonl')
-            && (agent === 'claude' ? f.split('/').length === 2 : basename(f).startsWith('rollout-')),
-        )
+        const files = names.filter((f) => f.endsWith('.jsonl') && file(f))
         let acc: Promise<Account> | undefined // the config dir's account, resolved once it is needed
         const account = () => (acc ??= o.account(agent, join(dir, '..')))
         for (const f of files) {
@@ -571,7 +578,7 @@ export function createScanner(o: {
             // A claude session's subagents write their own files: one changed is a change of the session.
             const subDir = join(path.slice(0, -'.jsonl'.length), 'subagents')
             const subs =
-              agent === 'claude' && existsSync(subDir)
+              subagents && existsSync(subDir)
                 ? readdirSync(subDir)
                     .filter((s) => s.endsWith('.jsonl'))
                     .map((s) => ({ path: join(subDir, s), mtime: statSync(join(subDir, s)).mtimeMs }))
@@ -580,13 +587,10 @@ export function createScanner(o: {
             // ponytail: whole-file re-parse on change; parse from the offset if big transcripts make scans slow.
             const r = readNew(path, cur && { mtime: subChanged ? -1 : cur.mtime, offset: 0 })
             if (!r) continue
-            const p =
-              agent === 'claude'
-                ? parseClaude(
-                    r.lines,
-                    subs.map((x) => lines(x.path)),
-                  )
-                : parseCodex(r.lines)
+            const p = read(
+              r.lines,
+              subs.map((x) => lines(x.path)),
+            )
             const done = !p || (await store(agent, p, account))
             if (stopped) return // the DB may be closed
             if (!done) continue // its cursor stays: read again

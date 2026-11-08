@@ -1,6 +1,7 @@
 // Wire contract between client and hostd, and between hostd and agent adapters.
 // Change this file first; every user follows in the same change.
 import pkg from '../package.json'
+import { AGENT_TRAITS } from './agents.ts'
 
 // "<package version>+<build id>". Compiled builds get the id via --define (scripts/build-id.sh);
 // from source, DUCKDOCK_BUILD as main.ts stamps it from git (tests fake an older hostd with it), else "dev".
@@ -984,7 +985,7 @@ export interface FactoryVerdict {
 }
 export type FactoryClassBy = 'decide' | 'default' | 'kind' | 'protected' | 'human'
 // The other agent family: a reviewer's or inspector's by default, and the factory's fallback while one is out.
-export const otherAgent = (a: AgentKind): AgentKind => (a === 'claude' ? 'codex' : 'claude')
+export const otherAgent = (a: AgentKind): AgentKind => (AGENT_TRAITS[a].anthropic ? 'codex' : 'claude')
 // A provider (agent + account, key "agent:account") out for the whole host after an outage: its items wait till a
 // probe or the human (factory.providerResume) brings it back. until: the next probe (a backoff, or
 // the full usage window's reset); account: the account's id.

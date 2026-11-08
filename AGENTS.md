@@ -98,6 +98,13 @@ Conductor-like TUI for running Claude Code / Codex sessions on own SSH hosts. Bu
   `src/adapters/`. Shared code (requests, redaction, cache, errors) stays in the module that owns the
   port. A new operation is a port method in each implementation, never a `tracker === '…'` or
   `agent === '…'` branch in shared code.
+- Per-agent facts live in `AGENT_TRAITS` (`src/agents.ts`, zod- and node-free: hostd and the clients
+  read it), in the agent's adapter module, or in a per-agent table in the module that owns the
+  operation; never in an `agent === '…'` branch. A new agent is an entry in `AGENTS`, `AGENT_HOME`
+  and `AGENT_EXE` (`src/protocol.ts`), `AGENT_TRAITS`, the four tables of `src/adapters/index.ts`,
+  `importers` (`src/adapters/import.ts`, with its module's `importer`), `RESOLVE`
+  (`src/hostd/accounts.ts`) and, with transcripts, the scanner in `src/hostd/usage-scan.ts`. A role's
+  agent stays `claude` in `src/settings-schema.ts` (`factoryRole`): its type is that literal.
 - Factory persistence lives in `src/hostd/factory-store.ts` (`createFactoryStore`). It owns the
   schema, the row types, the decoders and every query, named by what it means (`itemsIn`,
   `setItem`, `reholdAll`). The factory modules hold no SQL and no table names. They keep the
