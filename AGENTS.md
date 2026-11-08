@@ -163,11 +163,18 @@ Conductor-like TUI for running Claude Code / Codex sessions on own SSH hosts. Bu
 - Each step is its own PR, gets an independent review, and runs one `bun run test:all` on the
   rebased branch before the merge. Fix the review's findings, or say in the PR why one waits.
 - A test that fails under `bun run test:all` and passes alone, twice, is a load flake: say so in the PR.
-  Do not fix it in an unrelated change. Known: `tui-tickets`, `tui-popups`, `hostlogin`,
-  `hosts-lock`, `proc.test` (`killRunning`), `hostd-factory-roles` (`costUsd`),
-  `hostd-factory-merge` (M5).
+  Do not fix it in an unrelated change. Known: `tui-tickets`, `tui-popups`, `tui-factory`,
+  `tui-misc` (watchdog), `tui.test` (pointer highlight), `hostlogin`, `hosts-lock`, `proc.test`
+  (`killRunning`), `hostd-factory-roles` (`costUsd`), `hostd-factory-merge` (M5). When you suspect
+  your change, run the file alone on your branch and on `main` in turns, five times each, and
+  compare the failure rates.
 - Agents that work in parallel get disjoint files. Merge their work one at a time, and rebase each
-  onto the new `main` before its test run.
+  onto the new `main` before its test run. Merge only a branch whose test run was on the current
+  `main`; if `main` moved, rebase and run again, or show that no file overlaps.
+- Stop only a test run you started, by its PID. Never `pkill` or `killall` a shared pattern such as
+  `scripts/test.sh`: it kills every other agent's run on the machine.
+- The TUI's stderr is its screen. Code that the TUI runs never writes to `console` or stderr: a
+  logger it takes defaults to a no-op, and serve and hostd pass `console.error` themselves.
 
 ## The human's shorthand
 
