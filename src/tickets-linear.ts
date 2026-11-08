@@ -63,6 +63,10 @@ export function linearTracker(req: Req): TrackerPort {
   return {
     name: 'linear',
     tenant: 'linear',
+    auth: (c) => c.linear!.apiKey,
+    // GraphQL's own not-found
+    absent: (_, e) => Array.isArray(e.errors) && /^Entity not found\b/.test(e.errors[0]?.message ?? ''),
+    prefix: (m) => m.team,
     async list(m) {
       const filter = {
         state: { type: { nin: ['completed', 'canceled'] } },
