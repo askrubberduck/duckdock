@@ -205,5 +205,9 @@ test('the remembered chat removed: the usual start, no error', async () => {
   const h = await appHarness({ last: { host: 'local', ws: 'e441', chat: 'gone' } })
   const s = await h.until('the usual start', (s) => s.includes('add request logging') && s.includes('Request logging'))
   expect(s).toMatch(/»\s+1 \S? ?add request logging │/)
-  expect(s.split('\n').at(-3)).not.toContain('✕') // the notice line: the mock's own rows show ✕ (legacy, a failed setup)
+  // The notice line (the mock's own rows show ✕: legacy, a failed setup): the demo's ask, no error.
+  const rows = (await h.until('the ask', (s) => s.includes('M-! answers it'))).split('\n'),
+    notice = rows[rows.findLastIndex((l) => l.startsWith('└')) + 1] // the line under the panels
+  expect(notice).toContain('M-! answers it')
+  expect(notice).not.toContain('✕')
 })

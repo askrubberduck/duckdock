@@ -47,7 +47,18 @@ afterEach(async () => {
 export async function appHarness(
   o: { width?: number; height?: number; speed?: number; prefs?: object; last?: LastOpen } = {},
 ) {
-  const [{ testRender }, { setLang }, mock, store, { openState }, { panel }, { synced }, { App }] = await Promise.all([
+  const [
+    { testRender },
+    { setLang },
+    mock,
+    store,
+    { openState },
+    { panel },
+    { synced },
+    { App },
+    { PREFS },
+    { CONFIG },
+  ] = await Promise.all([
     import('@opentui/react/test-utils'),
     import('../i18n/index.ts'),
     import('../client/mock.ts'),
@@ -56,7 +67,16 @@ export async function appHarness(
     import('../serve/panel.ts'),
     import('./synced.ts'),
     import('./app.tsx'),
+    import('../client/prefs.ts'),
+    import('../client/hosts.ts'),
   ])
+  // A static import of a module that reads them, loaded before this file set the env, would read the human's config.
+  for (const [name, path] of [
+    ['PREFS', PREFS],
+    ['CONFIG', CONFIG],
+  ] as const)
+    if (!path.startsWith(home))
+      throw new Error(`app-harness: ${name} is ${path}, not under ${home}: import it after app-harness.tsx`)
   setLang('en')
   mkdirSync(PREFS_DIR, { recursive: true })
   if (o.prefs) writeFileSync(join(PREFS_DIR, 'prefs.json'), JSON.stringify(o.prefs))
@@ -88,11 +108,14 @@ export async function appHarness(
       return x
     }) as Client['call'],
   }
+  // Undone after its test whatever got set up: a failure past this point still resets the store.
+  let t: Awaited<ReturnType<typeof testRender>> | undefined, unwatch: (() => void) | undefined
   const stateDir = join(home, `state-${++mounts}`),
     stateDb = openState(stateDir),
     shared = synced(stateDb, logActivity)
+  live.add(done)
   store.connect(client, shared.seen)
-  const unwatch = stateDb.watch(shared.remote)
+  unwatch = stateDb.watch(shared.remote)
   const deps = {
     client,
     tickets: mock.mockTickets(),
@@ -111,15 +134,14 @@ export async function appHarness(
     mount = () => setOn(true)
     return on ? <App deps={deps} /> : null
   }
-  const t = await testRender(<Later />, { width: o.width ?? 160, height: o.height ?? 40, kittyKeyboard: true })
-  t.renderer.setTerminalTitle = () => {}
+  const r = (t = await testRender(<Later />, { width: o.width ?? 160, height: o.height ?? 40, kittyKeyboard: true }))
+  r.renderer.setTerminalTitle = () => {}
   // The app runs on its own timers (the mock's events, OpenTUI's input), not inside act().
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = false
   mount()
-  live.add(done)
   let clock: number | undefined
 
-  const frame = async () => (await t.renderOnce(), t.captureCharFrame())
+  const frame = async () => (await r.renderOnce(), r.captureCharFrame())
   // By the clock, as tui-harness.ts's until: a miss throws with the frame rather than as the runner's timeout.
   async function until(what: string, ok: (s: string) => boolean, ms = 5000) {
     let s = ''
@@ -129,18 +151,18 @@ export async function appHarness(
   }
   // Each key its own stdin chunk, rendered before the next (as tmux's keys, apart).
   async function keys(...names: string[]) {
-    for (const n of names) (press(t.mockInput, n), await Bun.sleep(1), await frame())
+    for (const n of names) (press(r.mockInput, n), await Bun.sleep(1), await frame())
   }
   return {
     frame,
     until,
     keys,
     // Typed as tmux send-keys -l: a chunk per character.
-    type: async (s: string) => (await t.mockInput.typeText(s), await frame()),
+    type: async (s: string) => (await r.mockInput.typeText(s), await frame()),
     // One stdin chunk: its keys run before the next render.
-    burst: async (bytes: string) => (t.renderer.stdin.emit('data', Buffer.from(bytes)), await Bun.sleep(1), frame()),
-    paste: async (s: string) => (await t.mockInput.pasteBracketedText(s), await frame()),
-    mouse: t.mockMouse,
+    burst: async (bytes: string) => (r.renderer.stdin.emit('data', Buffer.from(bytes)), await Bun.sleep(1), frame()),
+    paste: async (s: string) => (await r.mockInput.pasteBracketedText(s), await frame()),
+    mouse: r.mockMouse,
     // Date.now() ms on (CONFIRM_DELAY, ESC_AGAIN, QUIT_AGAIN), and held there until done().
     later: (ms: number) => setSystemTime(new Date((clock = (clock ?? Date.now()) + ms))),
     calls,
@@ -149,12 +171,13 @@ export async function appHarness(
     store,
     done,
   }
-  // Each mount is undone after its test (afterEach), passed or not.
+  // Each mount is undone after its test (afterEach), passed or not. Module caches outlive it: use-slash's slashCache,
+  // listing.ts's listings, client/views.ts's seen and mine.
   async function done() {
     if (!live.delete(done)) return
     offs.forEach((off) => off())
-    unwatch()
-    await t.dispose()
+    unwatch?.()
+    await t?.dispose()
     // The store's reads still under way land before the reset, not in the next mount's store (the mock's ids repeat).
     while (inflight.size) await Promise.allSettled(inflight)
     setSystemTime()
