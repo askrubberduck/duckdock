@@ -23,17 +23,6 @@ const held = async (o: object = {}, key = 'ENG-1') => {
 const watched = (item: (k: string) => Promise<FactoryItem>, f: (w: string | null) => boolean) =>
   until(async () => ((x) => (f(x.watch) ? x : null))(await item('ENG-1')), 10_000, 'the watch note')
 
-test('a silent chat gets a note, logged once, cleared by its next event; the item stays working', async () => {
-  const { a, item, list } = await held({ watch: { silentMin: 0.05, repeats: 99 } }) // 3 s
-  const it = await watched(item, (w) => !!w?.startsWith('silent '))
-  expect(it.state).toBe('working')
-  await aTick() // a tick past it: no second log row
-  const notes = () => list().then((x) => x.log.filter((l) => l.reason?.startsWith('watch: ')))
-  expect((await notes()).map((l) => [l.from, l.to, l.reason])).toEqual([['working', 'working', 'watch: silent 0m']])
-  a.emits[0]!({ type: 'assistant_text', text: 'still here' })
-  expect((await watched(item, (w) => w === null)).state).toBe('working')
-}, 20_000)
-
 test('the same tool call again and again gets a repeats note', async () => {
   const { a, item, list } = await held({ watch: { repeats: 3 } })
   for (let i = 0; i < 3; i++) a.emits[0]!({ type: 'tool_call', id: `t${i}`, name: 'Bash', input: { command: 'ls' } })

@@ -29,12 +29,14 @@ import { titleOf } from './db.ts'
 import { FP, INTERRUPTED } from './factory-gate.ts'
 import { lessonIds } from './factory-lessons.ts'
 import {
+  actAfter,
   defectOf,
   gist,
   limitsOf,
   overOf,
   roomFor,
   settleOf,
+  watchLog,
   watchNote,
   backoff,
   covers,
@@ -43,6 +45,7 @@ import {
   probed,
   stillProbed,
   isDoc,
+  type Act,
 } from './factory-policy.ts'
 import { droppedOf, rolesIn, toItem, viewStates, type ItemRow, type Out } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
@@ -862,18 +865,6 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     again(r) // after the turn's own end: hostd sets the chat idle right after this event
   }
 
-  // Each line chat's last activity, its turn's start, and its run of identical tool calls (the watchdog's; in memory:
-  // a restart starts them over). err: the turn's last error, till the agent goes on past it (outage). asked: when
-  // each of the turn's questions was asked.
-  type Act = {
-    at: number
-    turn: number | null
-    call: string
-    tool: string
-    n: number
-    err?: string
-    asked: Map<string, number>
-  }
   const acts = new Map<string, Act>()
   // A chat the line starts is marked in its own row (sessions.create's factory), for good: replaced or orphaned, it
   // stays a factory one. Never from factory_items.session: that id outlives its chat, and ids come back.
@@ -896,14 +887,8 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     const now = Date.now(),
       a: Act = acts.get(e.session) ?? { at: now, turn: null, call: '', tool: '', n: 0, asked: new Map() }
     acts.set(e.session, a)
-    a.at = now
-    if (e.type === 'turn_start') Object.assign(a, { turn: now, call: '', n: 0, err: undefined, asked: new Map() })
-    else if (e.type === 'error') a.err = e.message
-    else if (e.type === 'assistant_text') a.err = undefined
-    else if (e.type === 'tool_call') {
-      const k = `${e.name}\n${JSON.stringify(e.input)}`
-      Object.assign(a, k === a.call ? { n: a.n + 1 } : { call: k, tool: e.name, n: 1 }, { err: undefined })
-    } else if (e.type === 'question') {
+    Object.assign(a, actAfter(a, e, now))
+    if (e.type === 'question') {
       a.asked.set(e.id, now)
       for (const r of own(e.session)) if (r.state === 'working') log(r, r.state, r.state, 'question asked') // the wait's start, for metrics
     } else if (e.type === 'answered' && a.asked.has(e.id)) {
@@ -1017,11 +1002,10 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     for (const r of store.roleAccepts()) void serial(r, () => mods().roleStep(r)) // a role accepts: no wip place
     mods().productTick()
     for (const r of items) {
-      // Only a new kind of note is logged: a growing count or minutes just rewrite it.
       const note = watchOf(r),
-        kind = (x: string | null) => x?.split(' ')[0]
-      if (note !== r.watch) {
-        if (note && kind(note) !== kind(r.watch)) log(r, r.state, r.state, `watch: ${note}`)
+        w = watchLog(note, r.watch)
+      if (w.set) {
+        if (w.log) log(r, r.state, r.state, w.log)
         store.setWatch(r.project, r.key, note) // no updated_at: the item did not move
       }
       if (r.state === 'claimed' || r.state === 'inspecting') void serial(r, () => step(r))

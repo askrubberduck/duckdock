@@ -4,6 +4,7 @@ import { describe, expect, test } from 'bun:test'
 import { FACTORY_DEFAULTS, FACTORY_WATCH, type FactoryState, type FactoryVerdict } from '../protocol.ts'
 import type { Ticket, TicketView } from '../tickets.ts'
 import {
+  actAfter,
   admissionFrom,
   backoff,
   covers,
@@ -29,6 +30,7 @@ import {
   statusText,
   unready,
   unreadUntil,
+  watchLog,
   watchNote,
   zoneOf,
   type FactoryConfig,
@@ -119,6 +121,7 @@ describe('wip room', () => {
 })
 
 describe('watchdog', () => {
+  const E = { session: 's', seq: 0, ts: 0 } // an event's envelope
   const w = FACTORY_WATCH,
     now = 10 * 3_600_000
   test('repeats, then silence, then a long turn', () => {
@@ -128,6 +131,47 @@ describe('watchdog', () => {
     expect(watchNote({ at: now, turn: now - 61.5 * 60_000, tool: 'Bash', n: 1 }, w, now)).toBe('turn 61m')
     expect(watchNote({ at: now, turn: now - 59 * 60_000, tool: 'Bash', n: 1 }, w, now)).toBeNull()
     expect(watchNote({ at: now, turn: 0, tool: 'Bash', n: 1 }, w, now)).toBeNull() // 0: no turn start known
+  })
+  test('a note stored when it changes, logged once per kind; cleared by the next event', () => {
+    expect(watchLog(null, null)).toEqual({ set: false, log: null })
+    expect(watchLog('silent 0m', null)).toEqual({ set: true, log: 'watch: silent 0m' })
+    expect(watchLog('silent 0m', 'silent 0m')).toEqual({ set: false, log: null }) // a tick past it: no second row
+    expect(watchLog('silent 1m', 'silent 0m')).toEqual({ set: true, log: null }) // minutes rewrite it
+    expect(watchLog('repeats Bash ×4', 'silent 1m')).toEqual({ set: true, log: 'watch: repeats Bash ×4' })
+    expect(watchLog(null, 'silent 1m')).toEqual({ set: true, log: null })
+    // any event is activity: a silent chat's next one leaves no note
+    const a = { at: now - 15 * 60_000, turn: null, call: '', tool: '', n: 0 }
+    expect(watchNote(a, w, now)).toBe('silent 15m')
+    expect(watchNote({ ...a, ...actAfter(a, { type: 'assistant_text', ...E, text: 'hi' }, now) }, w, now)).toBeNull()
+  })
+  test("a chat's act after each event", () => {
+    const a = { call: 'Bash\n{"command":"ls"}', n: 2 },
+      call = (command: string) => ({
+        type: 'tool_call' as const,
+        ...E,
+        id: 't',
+        name: 'Bash',
+        input: { command },
+      })
+    expect(actAfter(a, call('ls'), 5)).toEqual({ at: 5, n: 3, err: undefined }) // the same call counts on
+    expect(actAfter(a, call('pwd'), 5)).toEqual({
+      at: 5,
+      call: 'Bash\n{"command":"pwd"}',
+      tool: 'Bash',
+      n: 1,
+      err: undefined,
+    })
+    expect(actAfter(a, { type: 'error', ...E, message: '529' }, 5)).toEqual({ at: 5, err: '529' })
+    expect(actAfter(a, { type: 'assistant_text', ...E, text: 'x' }, 5)).toEqual({ at: 5, err: undefined })
+    expect(actAfter(a, { type: 'turn_start', ...E, turn: 1 }, 5)).toEqual({
+      at: 5,
+      turn: 5,
+      call: '',
+      n: 0,
+      err: undefined,
+      asked: new Map(),
+    })
+    expect(actAfter(a, { type: 'turn_end', ...E, turn: 1 }, 5)).toEqual({ at: 5 })
   })
 })
 

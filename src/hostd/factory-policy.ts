@@ -23,6 +23,7 @@ import {
   type FactorySettings,
   type FactoryVerdict,
   type Result,
+  type SessionEvent,
 } from '../protocol.ts'
 import { wilson } from '../stats.ts'
 import { blockerCleared, acceptanceOf, draftOf, kindOfBody, type Ticket, type TicketView } from '../tickets.ts'
@@ -132,6 +133,37 @@ export const watchNote = (
       : a.turn && now - a.turn >= w.turnMin * 60_000
         ? `turn ${min(a.turn)}`
         : null
+}
+
+// Each line chat's last activity, its turn's start, and its run of identical tool calls (the watchdog's; in memory:
+// a restart starts them over). err: the turn's last error, till the agent goes on past it (outage). asked: when
+// each of the turn's questions was asked.
+export type Act = {
+  at: number
+  turn: number | null
+  call: string
+  tool: string
+  n: number
+  err?: string
+  asked: Map<string, number>
+}
+// A chat's act after its event e at now (what changes of it; asked's entries are the caller's): any event is activity,
+// a turn's start begins it afresh, the same tool call again counts on.
+export const actAfter = (a: Pick<Act, 'call' | 'n'>, e: SessionEvent, now: number): Partial<Act> => {
+  if (e.type === 'turn_start') return { at: now, turn: now, call: '', n: 0, err: undefined, asked: new Map() }
+  if (e.type === 'error') return { at: now, err: e.message }
+  if (e.type === 'assistant_text') return { at: now, err: undefined }
+  if (e.type === 'tool_call') {
+    const k = `${e.name}\n${JSON.stringify(e.input)}`
+    return { at: now, ...(k === a.call ? { n: a.n + 1 } : { call: k, tool: e.name, n: 1 }), err: undefined }
+  }
+  return { at: now }
+}
+// A watch note against the one stored (was): set when it changed, logged only as a new kind (a growing count or
+// minutes just rewrite it).
+export const watchLog = (note: string | null, was: string | null) => {
+  const kind = (x: string | null) => x?.split(' ')[0]
+  return { set: note !== was, log: note !== was && note && kind(note) !== kind(was) ? `watch: ${note}` : null }
 }
 
 // The watch's admission (protocol.ts FactoryAdmission) from its latest two evals, of the project's watch model (spec);
