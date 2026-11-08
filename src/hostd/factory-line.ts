@@ -32,6 +32,7 @@ import {
   actAfter,
   defectOf,
   gist,
+  inspectNext,
   limitsOf,
   overOf,
   roomFor,
@@ -534,14 +535,11 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     // A turn runs: its turn_end calls again. Failed at the provider (wait_until): sent to again (its agent restarts);
     // one with its verdict waits for nothing.
     if (!settled(s.status) || (!v && r.wait_until! > Date.now())) return
-    if (r.inspect_turns < r.inspect_sent) {
-      // a turn a restart cut short: no turn_end, its cost unknown
-      if (v) return park(r, "hostd restarted before the inspector's verdict turn ended")
-      set(r, { inspect_turns: r.inspect_sent }) // it counts as one
-    }
-    if (v) return (r.wait_until && set(r, { wait_until: null }), settle(r, v))
-    if (r.inspect_sent && r.inspect_turns >= 2) return park(r, 'the inspector gave no verdict')
-    const text = r.inspect_sent && db.lastEvent(s.id, 'user') ? REMIND : briefOf(r) // a new chat (a fallback's) gets the brief
+    const n = inspectNext(r, !!v, () => !!db.lastEvent(s.id, 'user')) // a new chat (a fallback's) gets the brief
+    if ('cut' in n) set(r, { inspect_turns: r.inspect_sent })
+    if (n.to === 'park') return park(r, n.reason)
+    if (n.to === 'settle') return (r.wait_until && set(r, { wait_until: null }), settle(r, v!))
+    const text = n.text === 'remind' ? REMIND : briefOf(r)
     set(r, { inspect_sent: r.inspect_sent + 1, wait_until: null }) // first: a verdict is taken only while a sent turn is unfinished
     await send(r, s.id, text)
   }

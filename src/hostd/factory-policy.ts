@@ -293,6 +293,27 @@ export const settleOf = (
   return { to: 'fail', failed, what: `inspection failed: ${failed.map((x) => x.id).join(', ')}` }
 }
 
+// The inspector's next on its settled chat (v: its round's verdict is in). A turn a restart cut short (no turn_end)
+// counts as one (cut: inspect_turns to inspect_sent first), but its verdict's cost is unknown; a verdict settles; two
+// turns without one go to the human; else a turn is sent: the brief, or a reminder to a chat sent one (sent: it has a
+// user message, read only then).
+export const inspectNext = (
+  r: Pick<ItemRow, 'inspect_sent' | 'inspect_turns'>,
+  v: boolean,
+  sent: () => boolean,
+):
+  | { to: 'park'; reason: string; cut?: true }
+  | { to: 'settle' }
+  | { to: 'send'; text: 'brief' | 'remind'; cut?: true } => {
+  const cut = r.inspect_turns < r.inspect_sent
+  if (cut && v) return { to: 'park', reason: "hostd restarted before the inspector's verdict turn ended" }
+  if (v) return { to: 'settle' }
+  const c = cut ? { cut: true as const } : {}
+  if (r.inspect_sent && (cut ? r.inspect_sent : r.inspect_turns) >= 2)
+    return { to: 'park', reason: 'the inspector gave no verdict', ...c }
+  return { to: 'send', text: r.inspect_sent && sent() ? 'remind' : 'brief', ...c }
+}
+
 // A held run's window end as heldDays is now: a change moves it by the difference (held_days: the length it has).
 export const heldUntil = (r: Pick<ItemRow, 'held_until' | 'held_days'>, heldDays: number) =>
   r.held_days == null ? r.held_until! : r.held_until! + (heldDays - r.held_days) * DAY

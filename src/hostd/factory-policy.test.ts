@@ -17,6 +17,7 @@ import {
   fastLines,
   heldOf,
   heldUntil,
+  inspectNext,
   limitsOf,
   mergeFirstWait,
   openBlockers,
@@ -301,6 +302,29 @@ describe('claim and inspection', () => {
     })
     const f = settleOf(code, verdict(false), clean)
     expect(f.to === 'fail' && f.failed.map((x) => x.id)).toEqual(['c2', 'c3'])
+  })
+  test("the inspector's next turn: the brief, a reminder, then the human; a turn a restart cut short counts", () => {
+    let reads = 0
+    const sent = (y: boolean) => () => (reads++, y)
+    const at = (inspect_sent: number, inspect_turns: number) => ({ inspect_sent, inspect_turns })
+    expect(inspectNext(at(0, 0), false, sent(true))).toEqual({ to: 'send', text: 'brief' })
+    expect(reads).toBe(0) // none sent: the chat is not read
+    expect(inspectNext(at(1, 1), false, sent(true))).toEqual({ to: 'send', text: 'remind' })
+    expect(inspectNext(at(1, 1), false, sent(false))).toEqual({ to: 'send', text: 'brief' }) // a new chat (a fallback's)
+    expect(inspectNext(at(1, 1), true, sent(true))).toEqual({ to: 'settle' })
+    expect(inspectNext(at(2, 2), false, sent(true))).toEqual({ to: 'park', reason: 'the inspector gave no verdict' })
+    expect(inspectNext(at(1, 2), false, sent(true))).toEqual({ to: 'park', reason: 'the inspector gave no verdict' }) // its second turn ended, then a restart
+    // a restart cut its turn short: with its verdict, the cost is unknown; without, it counts as one
+    expect(inspectNext(at(1, 0), true, sent(true))).toEqual({
+      to: 'park',
+      reason: "hostd restarted before the inspector's verdict turn ended",
+    })
+    expect(inspectNext(at(1, 0), false, sent(true))).toEqual({ to: 'send', text: 'remind', cut: true })
+    expect(inspectNext(at(2, 1), false, sent(true))).toEqual({
+      to: 'park',
+      reason: 'the inspector gave no verdict',
+      cut: true,
+    })
   })
 })
 
