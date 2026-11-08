@@ -171,11 +171,12 @@ Conductor-like TUI for running Claude Code / Codex sessions on own SSH hosts. Bu
   its own commit, says so in its message, and needs the human's decision.
 - Each step is its own PR, gets an independent review, and runs one `bun run test:all` on the
   rebased branch before the merge. If `main` moves after that and its new commits touch none of
-  the PR's files or what they use, merge as is: no second gate, no second run. Fix the review's
+  the PR's files or what they use, merge as is: no second gate, no second run. A harness,
+  `src/test-setup.ts`, `package.json` or `scripts/test.sh` always counts as used. Fix the review's
   findings, or say in the PR why one waits.
 - A test that fails under `bun run test:all` and passes alone, twice, is a load flake: say so in the PR.
-  Do not fix it in an unrelated change. Known: `tui-popups`, `tui-factory`,
-  `tui-misc` (watchdog), `tui.test` (pointer highlight), `hostlogin`, `hosts-lock`, `proc.test`
+  Do not fix it in an unrelated change. Known: `tui-misc`
+  (watchdog), `hostlogin`, `hosts-lock`, `proc.test`
   (`killRunning`), `hostd-factory-roles` (`costUsd`), `hostd-factory-merge` (M5). When you suspect
   your change, run the file alone on your branch and on `main` in turns, five times each, and
   compare the failure rates.

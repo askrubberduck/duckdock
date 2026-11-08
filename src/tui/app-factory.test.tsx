@@ -23,10 +23,16 @@ async function to(h: H, re: RegExp) {
   await h.until('its row picked', (s) => re.test(s))
   await h.keys('Enter')
 }
-// A choice's letter right after it opened is ignored (CONFIRM_DELAY): pressed then, nothing changes; then it counts.
+// A choice's letter right after it opened is ignored (CONFIRM_DELAY): pressed then, nothing changes and no factory
+// action is called; then it counts. Only factory.* writes: the live demo's reads go on (pr.list after a turn's end,
+// session.events for a new chat), so the whole call list moves under any press.
+const acts = (h: H) => h.calls.filter(([, m]) => m.startsWith('factory.') && m !== 'factory.list')
 async function pick(h: H, key: string, still: string) {
+  await h.idle()
+  const n = acts(h).length
   await h.keys(key)
-  expect(await h.frame()).toContain(still)
+  expect(await h.settled()).toContain(still)
+  expect(acts(h).slice(n)).toEqual([])
   h.later(400)
   await h.keys(key)
 }
@@ -62,6 +68,7 @@ test("/factory: a disputing item's row and a role-accepted one's", async () => {
 // Its lab turned off elsewhere (the app writes the same prefs file): the open line, and a popup it opened, close.
 test('/factory closes once its lab is turned off elsewhere', async () => {
   const h = await line()
+  await h.until('the line, whole', (s) => /── demo · local[^─]* ──\s+Halt/.test(s))
   await h.keys('Down', 'Enter')
   await h.until('its question', (s) => s.includes('q Queue again · p To PR · d Drop'))
   writeFileSync(join(PREFS_DIR, 'prefs.json'), JSON.stringify({ labs: [] }))

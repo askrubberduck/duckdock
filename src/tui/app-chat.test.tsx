@@ -170,7 +170,7 @@ test('the ticket pin in a chat; ^a answers its needs-you', async () => {
   )
 })
 
-// ^a on a dispute (mock: f00f builds ENG-167) opens /factory's dispute block; its contents are tui-factory.test.ts's.
+// ^a on a dispute (mock: f00f builds ENG-167) opens /factory's dispute block; its contents are app-factory.test.tsx's.
 test("^a on a builder's dispute opens /factory's dispute block", async () => {
   const h = await fresh()
   await h.keys('C-k')
@@ -237,7 +237,7 @@ async function burstFrom(action: string) {
 }
 
 test("no command mode: the composer types the old verbs, one esc interrupts, esc esc clears, tab to a list's letters", async () => {
-  const h = await fresh() // mid-turn: the open chat's turn runs on past the ask line
+  const h = await fresh({ speed: 1 }) // mid-turn: at 10x the open chat's turn ends about 1.6 s in
   await h.type('mudcovt?')
   await h.until('all typed', (s) => s.includes('› mudcovt?') && !s.includes('keys · ')) // u: no usage, ?: a draft
   await h.keys('Escape') // one esc: the turn, the draft and the focus stay
@@ -259,14 +259,14 @@ test("no command mode: the composer types the old verbs, one esc interrupts, esc
 })
 
 test('esc, typing, esc keeps the draft; only two esc in a row clear it', async () => {
-  const h = await fresh() // mid-turn: the open chat's turn runs on past the ask line
+  const h = await fresh({ speed: 1 }) // mid-turn: at 10x the open chat's turn ends about 1.6 s in
   await h.keys('Escape') // the running turn
   await h.until('interrupted', (s) => s.includes('interrupted by user'))
   await h.type('draft')
   await h.keys('Escape')
   await h.type('NEW')
   await h.keys('Escape')
-  expect(await h.frame()).toContain('› draftNEW')
+  expect(await h.settled()).toContain('› draftNEW')
   await h.keys('Escape')
   await h.until('cleared by esc esc', (s) => s.includes('› message (enter to send)'))
 })
@@ -326,7 +326,7 @@ test("a command typed and sent in one burst runs: not the menu's pick for its fi
 })
 
 test("during a turn the lists' hint says esc interrupts", async () => {
-  const h = await fresh() // mid-turn: the open chat's turn runs on past the ask line
+  const h = await fresh({ speed: 1 }) // mid-turn: at 10x the open chat's turn ends about 1.6 s in
   await h.keys('Tab')
   await h.until('the hint', (s) =>
     s.trimEnd().split('\n').at(-1)!.startsWith('esc interrupt  ! approve  R restart hostd  enter open'),
@@ -588,7 +588,7 @@ test('a click behind the new-chat form leaves the form and the selection alone',
   const s0 = await h.until('its host choice focused', (s) => /›\s+host\s/.test(s))
   const y = s0.split('\n').findIndex((l) => l.includes('Fix the login redirect loop'))
   await h.mouse.click(s0.split('\n')[y]!.indexOf('Fix') + 2, y)
-  const s = await h.frame()
+  const s = await h.settled()
   expect(s).toContain('─new chat─') // not sent
   expect(s).not.toMatch(/│›\s+Fix the login redirect loop/) // not selected
   expect(h.calls.some(([, m]) => m === 'session.create')).toBe(false)

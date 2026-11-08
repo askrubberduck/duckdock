@@ -176,6 +176,12 @@ export async function appHarness(
     // Date.now() ms on (CONFIRM_DELAY, ESC_AGAIN, QUIT_AGAIN), and held there until done().
     later: (ms: number) => setSystemTime(new Date((clock = (clock ?? Date.now()) + ms))),
     calls,
+    // The frame after a few more, the client's calls settled: what a key would have changed by now (a negative check).
+    settled: async () => {
+      while (inflight.size) await Promise.allSettled(inflight)
+      for (let i = 0; i < 3; i++) (await Bun.sleep(10), await frame())
+      return frame()
+    },
     // The frame once the client calls under way settled (a page of older events, say).
     idle: async () => {
       while (inflight.size) await Promise.allSettled(inflight)

@@ -235,7 +235,7 @@ test("a line question's options: listed numbered; a bare number answers with tha
 
 // Only a deliberate key answers: neither a bare or held enter nor a paste. The answer's call would be made at once.
 const unanswered = async (h: Awaited<ReturnType<typeof appHarness>>) => {
-  const s = await h.frame()
+  const s = await h.settled()
   expect(s).toContain('1 yes')
   expect(s).not.toMatch(/⎿  (always allowed|allowed|denied)/)
   expect(approvals(h)).toEqual([])
@@ -317,7 +317,7 @@ test("another chat opened from the finder in the same burst as y gets no answer,
   await h.burst('\ry')
   await h.until('the other chat open', (s) => / 1 \S? ?add request logging │/.test(s))
   h.later(1000)
-  expect(await h.frame()).toContain('clean build dir: Claude wants to run: rm -rf build — M-! answers it') // still waiting
+  expect(await h.settled()).toContain('clean build dir: Claude wants to run: rm -rf build — M-! answers it') // still waiting
   expect(approvals(h)).toEqual([])
 })
 
@@ -325,7 +325,7 @@ test('tab tab y in one burst leaves the prompt; the y answers nothing', async ()
   const h = await toApproval()
   await h.burst('\t\ty')
   // Still waiting: its prompt (the y typed into the composer brings it back) or, from a list, the ask line.
-  expect(await h.frame()).toMatch(/1 yes|clean build dir: Claude wants to run: rm -rf build/)
+  expect(await h.settled()).toMatch(/1 yes|clean build dir: Claude wants to run: rm -rf build/)
   expect(approvals(h)).toEqual([])
 })
 
@@ -366,7 +366,7 @@ test("/checks lists the open chat's workspace PR checks", async () => {
 })
 
 test('/fork, /fork-ws, /reset are in the / menu; on a working chat they refuse with the busy hint', async () => {
-  const h = await fresh() // mid-turn: the open chat's turn runs on past the ask line
+  const h = await fresh({ speed: 1 }) // mid-turn: at 10x the open chat's turn ends about 1.6 s in
   await h.type('/fork')
   await h.until(
     'the fork commands',
