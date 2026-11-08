@@ -15,7 +15,7 @@ import {
 } from '../protocol.ts'
 import { acceptanceOf } from '../tickets.ts'
 import { openDb } from './db.ts'
-import { criteriaOf } from './factory.ts'
+import { criteriaOf } from './factory-line.ts'
 import { agent, cleanup, client, fakeGh, line, start, tracker, until } from './hostd-harness.ts'
 
 afterEach(cleanup)

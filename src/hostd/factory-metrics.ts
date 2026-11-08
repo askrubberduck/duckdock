@@ -1,0 +1,191 @@
+import {
+  ENDS,
+  type FactoryRoute,
+  type FactoryKind,
+  type FactoryMetrics,
+  type Params,
+  type Result,
+} from '../protocol.ts'
+import { wilson } from '../stats.ts'
+import { byKind, routeFrom } from './factory-policy.ts'
+import { askingOf, type LogRow } from './factory-store.ts'
+import type { Ctx } from './factory.ts'
+
+const LIMIT = /^\d+ turns$|^over \$|turns without a file change$/ // overOf's reasons
+
+// What the line shows: its list, metrics and router.
+export function createMetrics(cx: Ctx) {
+  const { config, db, halted, paused, settings, store, switches } = cx
+  // The router (protocol.ts FactoryRoute), from the project's moves, runs and items as stored now.
+  const routeOf = (project: string): FactoryRoute =>
+    routeFrom(
+      project,
+      config(project),
+      store.movesIn(project),
+      [...store.runsIn(project), ...store.itemsIn(project)],
+      Date.now(),
+    )
+  return {
+    api: {
+      list(p: Params<'factory.list'>): Result<'factory.list'> {
+        const items = store.listItems(p.project).map(cx.view)
+        const log = store.listLog(p.project).map((r) => ({
+          project: r.project,
+          key: r.key,
+          ts: r.ts,
+          from: r.from_state,
+          to: r.to_state,
+          reason: r.reason && settings.redactStored(r.reason),
+          run: r.run,
+        })) // a question's or answer's gist: an agent's
+        const ps = db.projects()
+        const decisions = store.listDecisions(p.project).filter(cx.openOf).map(cx.decisionOf)
+        const lessons = store.listLessons(p.project).map(cx.lessonOf)
+        return {
+          items,
+          log,
+          halted: ps.filter((x) => halted(x.id)).map((x) => x.id),
+          paused: ps.filter((x) => paused(x.id)).map((x) => x.id),
+          decisions,
+          configured: Object.fromEntries(ps.map((x) => [x.id, config(x.id)]).filter(([, c]) => c)),
+          admission: Object.fromEntries(ps.map((x) => [x.id, cx.admissionOf(x.id)]).filter(([, a]) => a)),
+          lessons,
+          signoff: Object.fromEntries(
+            ps.flatMap((x) =>
+              ((a) => (a && config(x.id)?.release?.signoff ? [[x.id, a]] : []))(switches(x.id).awaiting),
+            ),
+          ),
+          providers: store.providersOut().map(({ waits: _, project: __, ...x }) => x),
+        }
+      },
+      // From the log, by each run's moves; a run's dollars from its row, or its snapshot once its key ran again.
+      metrics(p: Params<'factory.metrics'>): FactoryMetrics[] {
+        const days = p.days ?? 7
+        const now = Date.now(),
+          since = now - days * 86_400_000,
+          within = (a: number, b: number) => Math.max(0, Math.min(b, now) - Math.max(a, since)) / 60_000
+        return (p.project === undefined ? db.projects().map((x) => x.id) : [p.project]).map((project) => {
+          const runs = new Map<string, LogRow[]>()
+          for (const l of store.logOf(project)) {
+            const k = `${l.key}\n${l.run}`
+            runs.set(k, [...(runs.get(k) ?? []), l])
+          }
+          const rows = new Map(
+            [...store.runsIn(project), ...store.itemsIn(project)].map((r) => [`${r.key}\n${r.run}`, r]),
+          )
+          // Moves only, for what a state count says: a note (from = to: a watch, a provider wait, a held check) is none.
+          // A proposal is a run from its go on (queued): before it, it never was on the line.
+          // A run's outcomes by its kind: code's below, a document kind's in kinds. A batch of tracker writes is no run.
+          const runsOf = [...runs].flatMap(([k, ls]) => {
+            const moves = ls.filter((l) => l.from_state !== l.to_state),
+              go = moves[0]?.to_state === 'proposed' ? moves.findIndex((l) => l.to_state === 'queued') : 0
+            const real = moves.slice(go)
+            return go < 0 || rows.get(k)?.writes
+              ? []
+              : [
+                  {
+                    k,
+                    ls,
+                    real,
+                    kind: (rows.get(k)?.kind ?? 'code') as FactoryKind,
+                    doc: rows.get(k)?.done === 'document',
+                    end: real.findLast((l) => ENDS.includes(l.to_state)),
+                  },
+                ]
+          })
+          const all = runsOf.filter((x) => !x.doc)
+          const ended = all.filter((x) => x.end && x.end.ts >= since),
+            n = (s: string) => ended.filter((x) => x.end!.to_state === s)
+          const kept = n('kept'),
+            escaped = n('escaped')
+          const clean = (x: (typeof all)[number]) =>
+            !x.ls.some((l) => l.reason?.startsWith('retry:')) // a defect sent back: a note
+            && !x.real.some(
+              (l) =>
+                l.to_state === 'waiting-human'
+                || l.to_state === 'escaped'
+                || (l.from_state === 'inspecting' && l.to_state === 'working'),
+            )
+            && x.real.filter((l) => l.to_state === 'inspecting').length <= 1
+          const merged = all.filter((x) => x.real.some((l) => l.to_state === 'merged' && l.ts >= since)),
+            moved = all.filter((x) => x.real.some((l) => l.ts >= since))
+          let humanMin = 0
+          for (const { k, ls, real } of all) {
+            const asked: number[] = [],
+              current = rows.get(k)
+            let human: number | null = null // a factory.ask's wait for the human, as a question's
+            for (const l of ls) {
+              if (/^asked human\b|^to human: /.test(l.reason ?? '')) human = l.ts
+              else if (/^answered by human |^ask closed /.test(l.reason ?? '') && human !== null)
+                ((humanMin += within(human, l.ts)), (human = null))
+              else if (l.reason === 'question asked') asked.push(l.ts)
+              else if (/^question (?:answered|declined) after/.test(l.reason ?? '') && asked.length)
+                humanMin += within(asked.shift()!, l.ts)
+              else if (l.reason?.startsWith('question dropped'))
+                for (const t of asked.splice(0)) humanMin += within(t, l.ts)
+            }
+            real.forEach(
+              (l, i) =>
+                void (
+                  l.to_state === 'waiting-human'
+                  && (humanMin += within(l.ts, real[i + 1]?.ts ?? (current?.state === 'waiting-human' ? now : l.ts)))
+                ),
+            )
+            if (current?.ask) for (const t of asked) humanMin += within(t, now) // still asking: up to now
+            if (human !== null && askingOf(current?.asking)?.to === 'human') humanMin += within(human, now)
+          }
+          const [lo, hi] = wilson(kept.length, kept.length + escaped.length)
+          // A reject: any move out of delivered but to accepted.
+          const kinds = [...new Set(runsOf.filter((x) => x.doc).map((x) => x.kind))].sort(byKind).flatMap((kind) => {
+            const of = runsOf.filter((x) => x.doc && x.kind === kind),
+              done = of.filter((x) => x.end && x.end.ts >= since)
+            if (!of.some((x) => x.real.some((l) => l.ts >= since))) return []
+            const accepted = done.filter((x) => x.end!.to_state === 'accepted').length,
+              escaped = done.filter((x) => x.end!.to_state === 'escaped').length
+            return [
+              {
+                kind,
+                accepted,
+                escaped,
+                rejected: of.reduce(
+                  (t, x) =>
+                    t
+                    + x.real.filter((l) => l.from_state === 'delivered' && l.to_state !== 'accepted' && l.ts >= since)
+                      .length,
+                  0,
+                ),
+                usdPerAccepted: accepted ? done.reduce((t, x) => t + (rows.get(x.k)?.spent ?? 0), 0) / accepted : null,
+              },
+            ]
+          })
+          const watchUsd = store.watchUsd(project, since)
+          return {
+            project,
+            days,
+            closed: {
+              kept: kept.length,
+              escaped: escaped.length,
+              closed: n('closed').length,
+              dropped: n('dropped').length,
+            },
+            held: kept.length + escaped.length ? { k: kept.length, n: kept.length + escaped.length, lo, hi } : null,
+            usdPerKept: kept.length ? ended.reduce((t, x) => t + (rows.get(x.k)?.spent ?? 0), 0) / kept.length : null,
+            fpy: { k: merged.filter((x) => x.end?.to_state === 'kept' && clean(x)).length, n: merged.length },
+            limited: {
+              k: moved.filter((x) => x.real.some((l) => l.to_state === 'waiting-human' && LIMIT.test(l.reason ?? '')))
+                .length,
+              n: moved.length,
+            },
+            humanMin: Math.round(humanMin),
+            inWindow: [...rows.values()].filter((r) => r.state === 'merged').length,
+            ...(kinds.length && { kinds }),
+            ...(watchUsd > 0 && { watchUsd }),
+          }
+        })
+      },
+      route: (p: Params<'factory.route'>): FactoryRoute[] =>
+        (p.project === undefined ? db.projects().map((x) => x.id) : [p.project]).map(routeOf),
+    },
+    routeOf,
+  }
+}

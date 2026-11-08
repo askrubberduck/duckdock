@@ -1,0 +1,827 @@
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+import { gh as GH, type GhMerged } from '../external-schema.ts'
+import {
+  canMove,
+  landed,
+  OFF_LINE,
+  FACTORY_PROTECTED,
+  type FactoryMerge,
+  type FactoryRelease,
+  type FactoryItem,
+  type FactoryVerdict,
+  type FactoryState,
+  type Params,
+  type FactoryReview,
+} from '../protocol.ts'
+import { parse } from '../settings-schema.ts'
+import { acceptanceOf, blockerCleared, kindOfBody, type Ticket } from '../tickets.ts'
+import { COMMENT_MAX, FP } from './factory-gate.ts'
+import { tableOf } from './factory-line.ts'
+import {
+  DEAD,
+  descOf,
+  fastLines,
+  heldOf,
+  heldUntil,
+  mergeFirstWait,
+  releaseHeldOf,
+  releaseNext,
+  specOf,
+  statusText,
+  unready,
+} from './factory-policy.ts'
+import { isDoc, keysOf, type ItemRow, type RunRow, type TicketRow } from './factory-store.ts'
+import type { Ctx } from './factory.ts'
+import { checkList, gh, prOpenReview, prReviews } from './gh.ts'
+import { git, tryGit, worktreeDetach } from './git.ts'
+import { limits } from './limits.ts'
+import { runFile } from './proc.ts'
+
+const REVIEWS_MS = 60_000 // factory.reviews asks GitHub at most once a minute per PR
+const VERSION = /^v?\d+(\.\d+)+([\w.+-]*)$/ // a release's tag; at most 100 characters
+
+// After the inspection: the PR, its reviews and its ticket's status comment, the merge, held windows, escapes, and
+// the release cut.
+export function createRelease(cx: Ctx) {
+  const {
+    config,
+    db,
+    flip,
+    get,
+    gitEnv,
+    halted,
+    heldDaysOf,
+    log,
+    move,
+    must,
+    park,
+    raw,
+    released,
+    sessions,
+    set,
+    settings,
+    still,
+    store,
+    switches,
+    tell,
+    ticketOf,
+    track,
+    verdictOf,
+  } = cx
+  const reviewCache = new Map<string, { at: number; v: FactoryReview[] }>() // factory.reviews, by PR URL
+  // The item's ticket follows it, on the side: a tracker failure is a log note, the item goes on.
+  // ponytail: not persisted; a hostd stopped mid-call loses that move. A pending-moves table if that bites.
+  const ticket = (r: ItemRow, state: 'started' | 'done') => {
+    const c = config(r.project)
+    if (!c || c.tracker === false) return // factory settings gone: the line no longer acts on the tracker
+    const at = { ...r }
+    void track(r.project, r.key, state).catch(
+      (e) => void (!cx.down && log(at, at.state, at.state, `tracker: ${(e as Error)?.message ?? e}`)),
+    )
+  }
+  // The ticket's whole life in one comment, edited in place: the item as stored (its run, turns and dollars, the last
+  // inspection's verdict per criterion, its PR, merge, held window, release) and its earlier runs' ends. Only the
+  // journal's own facts: the criteria's text (the ticket's), no evidence or notes (agents' text); redacted whole. edited:
+  // the ticket's description changed since the run's first start read it (the run goes on with what it read).
+  const statusOf = (r: ItemRow, edited = false, rounds: FactoryReview[] = []) =>
+    settings
+      .redactStored(
+        statusText({
+          r,
+          edited,
+          rounds,
+          verdict: verdictOf(r),
+          pr: store.movedTo(r, 'pr'),
+          merged: store.movedTo(r, 'merged'),
+          runs: store.runStates(r.project, r.key),
+          fast: fastOf(r),
+        }),
+      )
+      .slice(0, COMMENT_MAX)
+  // The review rounds on the PR of the item's current run (its log's move to pr names the URL): GitHub's reviews, each
+  // round's changed paths since the previous round's sha by git in its worktree. Cached REVIEWS_MS by URL; GitHub
+  // failing, the last rounds read, if any. Rounds changed since the last read: the status comment says them.
+  const reviewsOf = async (project: string, key: string): Promise<FactoryReview[]> => {
+    const r = must(project, key)
+    const url = store.prOf(r)
+    const n = Number(/\/pull\/(\d+)$/.exec(url ?? '')?.[1]),
+      w = r.workspace ? db.workspace(r.workspace) : null
+    if (!n || !w) return []
+    const hit = reviewCache.get(url!)
+    if (hit && Date.now() - hit.at < REVIEWS_MS) return hit.v
+    const h = settings.hostEnv()
+    const rounds = await prReviews(w.dir, n, h.env).catch((e) =>
+      hit ? null : Promise.reject(new Error(settings.redact(String(e?.message ?? e), h.secrets))),
+    )
+    if (!rounds) return hit!.v
+    const v: FactoryReview[] = []
+    for (const x of rounds) {
+      const prev = v.at(-1)?.sha
+      const changed =
+        prev && x.sha
+          ? await git(w.dir, ['diff', '--name-only', `${prev}..${x.sha}`]).then(
+              (s) => s.split('\n').filter(Boolean),
+              () => null,
+            )
+          : null
+      v.push({ ...x, changed })
+    }
+    reviewCache.set(url!, { at: Date.now(), v })
+    if (hit && JSON.stringify(hit.v) !== JSON.stringify(v)) status(r.project, r.key)
+    return v
+  }
+  const fastOf = (r: ItemRow) => fastLines(store.fastOf(r))
+  // Chained per key, each link reading the item as stored then: events in a burst send what the last one left, once. A
+  // tracker failure is a log note (once till one goes through); the next move sends it all again.
+  const statuses = new Map<string, Promise<void>>(),
+    failing = new Set<string>(),
+    edits = new Map<string, boolean>() // edits: by run, as last read
+  const status = (project: string, key: string) => {
+    const k = `${project}\n${key}`
+    if (cx.down || FP.test(key)) return // a proposal's own key: no ticket yet
+    const p = (statuses.get(k) ?? Promise.resolve()).then(async () => {
+      const r = get(project, key),
+        c = config(project)
+      if (
+        cx.down
+        || !r
+        || !c
+        || c.tracker === false
+        || (r.state === 'proposed' && !unready(r) && !fastOf(r).length)
+        || r.state === 'deferred'
+      )
+        return
+      // Its own comments move the ticket's updatedAt too: only a changed title or description is an edit. A failed read
+      // keeps what the last one found.
+      const v = r.ticket_at ? await ticketOf(project, key).catch(() => null) : null,
+        run = `${k}\n${r.run}` // started: its run's own read
+      if (v) edits.set(run, descOf(v) !== r.desc)
+      const edited = edits.get(run) ?? false
+      if (OFF_LINE.includes(r.state)) edits.delete(run) // off the line: no read follows
+      if (cx.down) return
+      const rounds = await reviewsOf(project, key).catch(() => [])
+      if (cx.down) return
+      const t = store.ticket(project, key),
+        text = statusOf(get(project, key) ?? r, edited, rounds)
+      const keep = (f: Partial<Pick<TicketRow, 'comment' | 'text' | 'version'>>) =>
+        store.keepTicket(
+          project,
+          key,
+          (['comment', 'text', 'version'] as const).map((x) => (x in f ? f[x] : t?.[x]) ?? null),
+        )
+      try {
+        if (t?.text !== text) {
+          const out = (await tell(project, key, text, t?.comment ?? undefined)) as { id?: string } | null
+          if (!cx.down && out?.id) keep({ comment: out.id, text })
+        }
+        if (r.release && t?.version !== r.release && (await released(project, key, r.release)) && !cx.down)
+          keep({ version: r.release })
+        failing.delete(k)
+      } catch (e) {
+        if (!cx.down && !failing.has(k))
+          (failing.add(k), log(r, r.state, r.state, `tracker: ${(e as Error)?.message ?? e}`))
+      }
+    })
+    statuses.set(k, p)
+    void p.then(() => statuses.get(k) === p && statuses.delete(k))
+  }
+  // A landed SHA's release: the first version tag (by version order) of the project that contains it, as fetched.
+  const releaseOf = async (r: ItemRow, dir: string, env: Record<string, string>) => {
+    if (r.release || !/^[0-9a-f]{40}$/.test(r.reason ?? '')) return
+    const tag = (await tryGit(dir, ['tag', '--contains', r.reason!, '--sort=version:refname'], env, 30_000))
+      ?.split('\n')
+      .map((x) => x.trim())
+      .find((x) => VERSION.test(x) && x.length <= 100)
+    if (!tag || cx.down) return
+    const n = store.setRelease(r, tag)
+    if (n) (log(r, r.state, r.state, `released in ${tag}`), status(r.project, r.key))
+  }
+  // An open PR whose head is no longer the inspected commit (a push after review, a force-push): the worktree is moved
+  // to that head, and a new round inspects it (settle: a pass back to pr on the same PR, a fail to the builder). Moved
+  // only from a clean tree whose HEAD is the inspected commit or behind the head: no local work is lost. Else, and
+  // uninspected lines (no round to run again), it waits on M2 with why logged once a head.
+  async function reinspect(r: ItemRow, head: string, fetched: Fetched) {
+    const w = db.workspace(r.workspace!),
+      c = config(r.project),
+      dir = db.project(r.project)?.path
+    if (!w?.dir || !dir || !c || c.inspector === false || isDoc(r)) return false
+    const h = settings.hostEnv(),
+      env = gitEnv(h)
+    const git = (args: string[]) => runFile(['git', ...args], { cwd: w.dir, env, timeoutMs: 60_000 })
+    const k = `reinspect\n${runKey(r)}\n${head}`,
+      no = (why: string) => {
+        if (!noted.has(k))
+          log(
+            r,
+            'pr',
+            'pr',
+            `PR head ${head.slice(0, 12)} not inspected: ${settings.redact(why, h.secrets).slice(0, 300)}`,
+          )
+        noted.add(k)
+        return false
+      }
+    let st = await sessions.workspaceStatus({ id: r.workspace! })
+    if (st.dirty) return no(`${st.dirty} uncommitted change(s) in the worktree`)
+    const here = st.head?.sha ?? null
+    if (here !== head) {
+      const f = await fetchOf(dir, fetched, env)
+      if (f.code !== 0) return no(`git fetch: ${f.stderr.trim() || `exit ${f.code}`}`)
+      if ((await git(['cat-file', '-e', `${head}^{commit}`])).code !== 0) return no('not in origin')
+      if (here !== r.sha && (!here || (await git(['merge-base', '--is-ancestor', here, head])).code !== 0))
+        return no(`the worktree's HEAD ${here?.slice(0, 12) ?? '?'} has commits the PR head lacks`)
+      if (must(r.project, r.key).state !== 'pr' || halted(r.project)) return false
+      const o = await git(['reset', '--quiet', '--keep', head])
+      if (o.code !== 0) return no(`git reset: ${o.stderr.trim() || `exit ${o.code}`}`)
+      st = await sessions.workspaceStatus({ id: r.workspace! })
+    }
+    const now = must(r.project, r.key)
+    if (cx.down || now.state !== 'pr' || now.run !== r.run || halted(r.project) || st.head?.sha !== head || st.dirty)
+      return false
+    move(now, 'inspecting', `PR head moved to ${head}`, { ...cx.roundOf(now, c, st), merge_wait: null, comment: null })
+    cx.viewsAt(now, 'accept')
+    cx.again(now)
+    return true
+  }
+  // The candidate SHA itself is pushed, never HEAD: a commit made since it was judged stays out of the PR. A halt or
+  // park during the push stops it short of the PR; step tries again once the item is back.
+  async function pr(r: ItemRow, v?: FactoryVerdict) {
+    const from: FactoryState = r.state
+    const w = db.workspace(r.workspace!)
+    if (!w?.branch) return park(r, 'the workspace has no branch')
+    if (!r.sha) return park(r, 'no candidate SHA')
+    const h = settings.hostEnv()
+    const push = await runFile(['git', 'push', 'origin', `${r.sha}:refs/heads/${w.branch}`], {
+      cwd: w.dir,
+      env: gitEnv(h),
+      timeoutMs: 60_000,
+    })
+    if (push.code !== 0)
+      throw new Error(`git push: ${settings.redact(push.stderr.trim() || `exit ${push.code}`, h.secrets)}`)
+    if (from === 'waiting-human' ? must(r.project, r.key).state !== from : !still(r, from)) return // the human's: no limit holds it
+    // The run's own PR already (reinspect: its head moved, inspected again): the same PR, no gh pr create.
+    const had = store.prMade(r)
+    // An open PR of the branch already (made outside the line, or by an earlier run): the push above is on it, adopted.
+    // Its URL is the one gh names after "already exists:", never looked up: a lookup by branch name can find a fork's or
+    // another base's.
+    const out: string =
+      had
+      ?? (await gh(w.dir, ['pr', 'create', '--draft', '--fill', '--head', w.branch], h.env)
+        .catch((e) => {
+          const url = /already exists:\s*\n\s*(https:\/\/\S+)/.exec(e?.stderr ?? '')?.[1]
+          if (!url) throw e
+          return url
+        })
+        .catch((e) => Promise.reject(new Error(settings.redact(String(e?.message ?? e), h.secrets)))))
+    move(r, 'pr', out.trim().split('\n').findLast(Boolean) ?? null, { comment: v ? tableOf(v) : null })
+    if (v) cx.again(r) // a new act: the halt is looked at again first
+  }
+  // A gh failure is a log note; the PR stands without its table.
+  async function comment(r: ItemRow) {
+    const h = settings.hostEnv(),
+      body: string = r.comment!
+    set(r, { comment: null }) // once: a failure is not retried
+    await gh(db.workspace(r.workspace!)!.dir, ['pr', 'comment', r.reason!, '--body', body], h.env).catch((e) =>
+      log(r, 'pr', 'pr', `pr comment: ${settings.redact(String(e?.message ?? e), h.secrets)}`),
+    )
+  }
+  // An item in pr follows its PR, as GitHub has it: merged (with the landed SHA) or closed unmerged. reason: its URL.
+  // gh failing (missing, logged out, offline) leaves it in pr till a later poll. A merged one is held: a revert of its
+  // landed SHA (reason) on the base branch, committed within the window, escapes it; none once the window is over
+  // keeps it. A fetch failing (offline) only means a later poll sees the revert.
+  const noted = new Set<string>() // a run whose held check failed: logged once
+  const checking = new Set<string>() // a run whose held check runs
+  const runKey = (r: Pick<ItemRow, 'project' | 'key' | 'run'>) => `${r.project}\n${r.key}\n${r.run}`
+  // A held run's outcome, on its item while the item is that run, else on its row in factory_runs. A role-accepted
+  // document's held run only escapes.
+  // Its lessons credited with it (credit); an escape proposes one (lessonFrom).
+  const decide = (r: ItemRow | RunRow, to: 'kept' | 'escaped', reason: string | null) => {
+    const now = get(r.project, r.key),
+      sha = /^[0-9a-f]{40}$/.test(r.reason ?? '') ? r.reason : null // merged's: the landed SHA
+    const lesson = () =>
+      to === 'escaped'
+      && void cx.lessonFrom(
+        r,
+        'escaped',
+        `escaped: ${reason ?? 'reverted'}`,
+        sha ? { dir: db.project(r.project)?.path, args: ['show', '--shortstat', '--format=', sha] } : null,
+      )
+    if (now && now.run === r.run) {
+      if (!canMove(now.state, to)) return
+      if (now.report) log(now, now.state, now.state, 'report closed (escaped)') // nothing left to see
+      raw.transaction(
+        () => (
+          move(now, to, reason, now.report ? { report: 0 } : {}),
+          cx.credit(now, to === 'kept' ? 'helped' : 'harmed')
+        ),
+      )()
+      return void lesson()
+    }
+    if (!canMove(r.state, to)) return
+    if (
+      raw.transaction(() => {
+        if (!store.setRunState(r, to)) return false
+        log(r, r.state, to, reason)
+        cx.indexEnd(r, to, reason)
+        cx.credit(r, to === 'kept' ? 'helped' : 'harmed')
+        return true
+      })()
+    )
+      lesson()
+  }
+  type Fetched = Map<string, Promise<{ code: number | null; stderr: string }>>
+  // A project's origin fetched, and its default branch read, once a poll (fetched, heads: by dir).
+  const fetchOf = (dir: string, fetched: Fetched, env: Record<string, string>) =>
+    fetched.get(dir)
+    ?? fetched.set(dir, runFile(['git', 'fetch', '--quiet', 'origin'], { cwd: dir, env, timeoutMs: 60_000 })).get(dir)!
+  const headOf = (dir: string, heads: Map<string, Promise<string>>, env: Record<string, string>) =>
+    heads.get(dir)
+    ?? heads
+      .set(
+        dir,
+        runFile(['git', 'ls-remote', '--symref', 'origin', 'HEAD'], { cwd: dir, env, timeoutMs: 60_000 }).then(
+          (o) => /^ref: refs\/heads\/(\S+)\s+HEAD/m.exec(o.stdout)?.[1] ?? 'HEAD',
+        ),
+      )
+      .get(dir)!
+  async function held(r: ItemRow | RunRow, heads: Map<string, Promise<string>>, fetched: Fetched) {
+    const dir = db.project(r.project)?.path
+    if (!dir) return
+    let reverts: string | null = null
+    if (/^[0-9a-f]{40}$/.test(r.reason ?? '')) {
+      const h = settings.hostEnv(),
+        env = gitEnv(h)
+      // Undecided till origin is fetched and its history read: a stale or unreadable one would keep a reverted item.
+      const failed = (what: string, o: { code: number | null; stderr: string }) => {
+        if (!noted.has(runKey(r)))
+          log(
+            r,
+            'merged',
+            'merged',
+            `held check: ${what}: ${settings.redact(o.stderr.trim() || `exit ${o.code}`, h.secrets).slice(0, 300)}`,
+          )
+        noted.add(runKey(r))
+      }
+      const f = await fetchOf(dir, fetched, env)
+      if (f.code !== 0) return failed('git fetch', f)
+      if ('release' in r) await releaseOf(r, dir, env) // the item's row, not factory_runs'
+      // The PR's own base; else (merged before it was kept) its workspace's, else origin's default branch.
+      const base = r.pr_base ?? db.workspace(r.workspace!)?.baseBranch ?? (await headOf(dir, heads, env))
+      // Committed within the window: from the merge (a revert of it cannot come before) to its end.
+      // Dates filtered here: git's --since stops the walk at the first older commit, and dates need not be in order.
+      const out = await runFile(
+        [
+          'git',
+          'log',
+          `origin/${base}`,
+          '--format=%H %ct%n%b%x00',
+          '--fixed-strings',
+          `--grep=This reverts commit ${r.reason}`,
+        ],
+        { cwd: dir, env, timeoutMs: 60_000 },
+      )
+      if (out.code !== 0) return failed('git log', out)
+      reverts = out.stdout
+    }
+    // Its end as heldDays is now, after the git calls above: a change during them moves the row's held_until only.
+    const d = heldOf(r, reverts, heldUntil(r, heldDaysOf(r.project)), Date.now()) // held_until: never null once migrated
+    if (d) decide(r, d.to, d.to === 'escaped' ? d.reason : null)
+  }
+  // A queued item's blockers as they are now (protocol.ts FactoryItem.blockedBy): all cleared, it may start; one that
+  // never will, it needs the human; else reason says what it waits for. A git or tracker failure: not cleared, the next
+  // poll looks again.
+  async function blocks(r: ItemRow, heads: Map<string, Promise<string>>, fetched: Fetched) {
+    const dir = db.project(r.project)?.path,
+      why = new Map<string, string>()
+    const h = settings.hostEnv(),
+      env = gitEnv(h),
+      err = (e: unknown) => settings.redact(String((e as Error)?.message ?? e), h.secrets).slice(0, 200)
+    // Its ticket's blocked-by links as they are now, with the gate's (an FP-<n>'s, kept once it is filed). A tracker failure: why, and the next poll.
+    let keys: string[] = keysOf(r.gate_by ?? r.blocked_by),
+      links: Map<string, Ticket> | null = null
+    if (!FP.test(r.key)) {
+      const v = await ticketOf(r.project, r.key).catch((e) => err(e))
+      if (!v || typeof v === 'string') {
+        const now = get(r.project, r.key),
+          reason = `ticket unreadable: ${v ?? "not in the repo's mapped tracker here"}`
+        if (now && now.reason !== reason) store.setReason(now.project, now.key, reason)
+        return
+      }
+      links = new Map((v.blockedBy ?? []).map((x) => [x.key.toUpperCase(), x]))
+      keys = [...new Set([...links.keys(), ...keysOf(r.gate_by)])]
+    }
+    let dead: string | undefined
+    // Its ticket as the tracker has it: null when cleared, else what it waits for.
+    const cat = (x: Ticket) => (blockerCleared(x) ? null : `${x.state || x.category} in the tracker`)
+    const tracked = async (k: string) => {
+      const l = links?.get(k)
+      return l
+        ? cat(l)
+        : await ticketOf(r.project, k).then(
+            (v) => (!v ? 'not in the tracker' : cat(v.ticket)),
+            (e) => `tracker: ${err(e)}`,
+          )
+    }
+    for (const k of keys) {
+      const b = get(r.project, k)
+      if (!b) {
+        const t = await tracked(k)
+        if (t) why.set(k, t)
+      } else if (DEAD.has(b.state)) {
+        // Off the line by hand, its ticket cleared in the tracker (done or canceled): cleared, by that fact.
+        const t = await tracked(k)
+        if (t?.startsWith('tracker: ')) why.set(k, t)
+        else if (t)
+          dead ??= `blocker ${k} ${b.state}: mark ${k} done or drop the link in the tracker, then queue this again`
+      } else if (!landed(b.state, isDoc(b))) why.set(k, b.state)
+      else if (!isDoc(b)) {
+        // Its landed SHA (the merge's log row: kept has none on the item) in the branch the dependent starts from
+        // (the project's, else origin's default), as origin has it now.
+        const sha = store.landedOf(b)
+        if (!dir || !/^[0-9a-f]{40}$/.test(sha ?? '')) {
+          why.set(k, `${b.state}, no landed SHA`)
+          continue
+        }
+        if ((await fetchOf(dir, fetched, env)).code !== 0) {
+          why.set(k, `${b.state}, origin not fetched`)
+          continue
+        }
+        const git = (args: string[]) => runFile(['git', ...args], { cwd: dir, env, timeoutMs: 60_000 })
+        const here = (await git(['symbolic-ref', '--short', '-q', 'HEAD'])).stdout.trim()
+        const base =
+          here && (await git(['rev-parse', '-q', '--verify', `refs/remotes/origin/${here}`])).code === 0
+            ? here
+            : await headOf(dir, heads, env)
+        if ((await git(['merge-base', '--is-ancestor', sha!, `origin/${base}`])).code !== 0)
+          why.set(k, `${b.state}, not in origin/${base}`)
+      }
+    }
+    const now = get(r.project, r.key)
+    if (
+      cx.down
+      || !now
+      || now.run !== r.run
+      || now.state !== 'queued'
+      || !now.blocked
+      || now.blocked_by !== r.blocked_by
+    )
+      return
+    if (dead) return park(now, dead)
+    try {
+      cx.cycleOf(r.project, r.key, keys)
+    } catch (e) {
+      return park(now, (e as Error).message)
+    } // made later, through the tickets' links
+    const by = keys.length ? JSON.stringify(keys) : null // as read: what it is shown waiting for
+    if (!why.size)
+      return (
+        log(
+          now,
+          'queued',
+          'queued',
+          keys.length ? `blockers cleared: ${keys.join(', ')}` : 'blockers cleared: none left',
+        ),
+        set(now, { blocked: 0, reason: null, blocked_by: by }),
+        void setTimeout(cx.tick)
+      )
+    const reason = `waits for ${[...why].map(([k, w]) => `${k} (${w})`).join(', ')}`
+    if (reason !== now.reason || by !== now.blocked_by) store.setBlockers(now.project, now.key, reason, by) // no updated_at: the item did not move
+  }
+  // [factory.merge]'s facts on a pr item, in order (protocol.ts FactoryMerge): the first missing one, as its ticket
+  // shows it, else null. v: GitHub's view of its PR now. None is read from an agent's text.
+  async function mergeWait(r: ItemRow, m: FactoryMerge, v: GhMerged, dir: string, env: Record<string, string>) {
+    const at = r.sha?.slice(0, 12) ?? '?',
+      c = config(r.project)
+    const head = mergeFirstWait(r.sha, verdictOf(r), v.headRefOid, checkList(v.statusCheckRollup))
+    if (head) return head
+    const sha = r.sha!
+    const o = await prOpenReview(dir, Number(/\/pull\/(\d+)$/.exec(r.reason!)?.[1]), env).catch(
+      (e) => `review unreadable: ${(e as Error)?.message ?? e}`,
+    )
+    if (typeof o === 'string') return `M4 (${o})`
+    if (o.unresolved) return `M4 (${o.unresolved} unresolved review thread${o.unresolved === 1 ? '' : 's'})`
+    if (o.changes.includes(sha)) return `M4 (changes requested on ${at})`
+    if (r.signed !== sha) {
+      const hit = await cx.touched(
+        r,
+        r.base ?? db.workspace(r.workspace!)?.baseBranch,
+        sha,
+        c?.protected ?? FACTORY_PROTECTED,
+      )
+      if (hit) return `M5 (${hit}: the human's accept on ${at})`
+      if (m.signoff === 'always') return `M6 (the human's accept on ${at})`
+    }
+    if (!FP.test(r.key)) {
+      // an FP-<n> has no ticket: its run's text is all there is
+      const t = await ticketOf(r.project, r.key).catch((e) => `${(e as Error)?.message ?? e}`)
+      if (!t || typeof t === 'string') return `M7 (ticket unreadable: ${t ?? "not in the repo's mapped tracker here"})`
+      if (specOf(kindOfBody(t.body), acceptanceOf(t.body)) !== r.spec)
+        return "M7 (the ticket's kind or criteria changed since the run read them)"
+      if (t.ticket.category === 'canceled') return 'M8 (the ticket is canceled)'
+    }
+    if (v.mergeable !== 'MERGEABLE') return `M9 (GitHub: ${String(v.mergeable ?? 'unknown').toLowerCase()})`
+    return null
+  }
+  // Its rule's facts all met: ready, then merged at its sha alone; GitHub's merge then comes in as any (prPoll). Not met:
+  // its ticket says which fact it waits for. A gh failure: said so, tried again at the next poll.
+  async function mergeStep(r: ItemRow, m: FactoryMerge, v: GhMerged, dir: string) {
+    const h = settings.hostEnv(),
+      err = (e: unknown) => settings.redact(String((e as Error)?.message ?? e), h.secrets).slice(0, 300)
+    let wait = await mergeWait(r, m, v, dir, h.env).then(
+      (w) => (w ? `waits for ${settings.redact(w, h.secrets)}` : null),
+      (e) => `waits: ${err(e)}`,
+    )
+    if (!wait && must(r.project, r.key).state === 'pr' && !halted(r.project)) {
+      try {
+        if (v.isDraft !== false) await gh(dir, ['pr', 'ready', r.reason!], h.env)
+        await gh(
+          dir,
+          ['pr', 'merge', r.reason!, '--squash', '--match-head-commit', r.sha!, ...(m.admin ? ['--admin'] : [])],
+          h.env,
+        )
+        log(r, 'pr', 'pr', `merged by rule at ${r.sha}`)
+      } catch (e) {
+        wait = `failed: ${err(e)}`
+      }
+    }
+    const now = get(r.project, r.key)
+    if (!cx.down && now?.state === 'pr' && now.run === r.run && now.merge_wait !== wait) {
+      store.setMergeWait(r.project, r.key, wait) // no updated_at: the item did not move
+      status(r.project, r.key)
+    }
+  }
+
+  // [factory.release]'s facts on the project's candidate, origin's default branch head (protocol.ts FactoryRelease), in
+  // order: R1 a line run landed since the last version tag; R2 none of them escaped, nor any since the tag, unless
+  // settled (factory.settle, or a later run of its key merged); R3 the candidate still origin's head, its worktree clean;
+  // R4 the rule's test passed there (once a candidate, recorded); R5 the human's sign-off on it. All met: the recipe,
+  // once a candidate (recorded before it runs: a restart never runs it twice), and the version tag that contains the
+  // candidate on each included item (status writes it to its ticket); no recipe: "ready". Each included item's ticket
+  // shows the first missing fact. A git failure decides nothing: the next poll looks again.
+  async function cut(project: string, rel: FactoryRelease, heads: Map<string, Promise<string>>, fetched: Fetched) {
+    const dir = db.project(project)?.path
+    if (!dir || halted(project)) return
+    const h = settings.hostEnv(),
+      env = gitEnv(h)
+    const git = async (args: string[], cwd = dir) =>
+      (await runFile(['git', ...args], { cwd, env, timeoutMs: 60_000 })).stdout.trim()
+    if ((await fetchOf(dir, fetched, env)).code !== 0) return
+    const base = await headOf(dir, heads, env),
+      cand = await git(['rev-parse', '-q', '--verify', `refs/remotes/origin/${base}^{commit}`])
+    if (!/^[0-9a-f]{40}$/.test(cand)) return
+    const tag =
+      (await git(['tag', '--merged', cand, '--sort=-version:refname']))
+        .split('\n')
+        .find((x) => VERSION.test(x) && x.length <= 100) ?? null
+    const range = new Set((await git(['rev-list', tag ? `${tag}..${cand}` : cand])).split('\n'))
+    const since = tag ? Number(await git(['log', '-1', '--format=%ct', tag])) * 1000 : 0,
+      at = cand.slice(0, 12)
+    const runOf = (key: string, run: number) =>
+      ((x) => (x?.run === run ? x : store.runOf(project, key, run)))(get(project, key))
+    const included = store
+      .merges(project)
+      .filter((l) => range.has(l.reason!))
+      .map((l) => runOf(l.key, l.run))
+      .filter((x) => !!x)
+    const cleared = (x: Pick<ItemRow, 'key' | 'run'>) => store.settledRun(project, x.key, x.run)
+    const escaped = store.escapesSince(project, since).map((l) => runOf(l.key, l.run))
+    const shown = included.filter((x) => 'release' in x && !x.release) // items, not earlier runs: a ticket each
+    const say = (wait: string) => {
+      const r5 = wait.startsWith('waits for R5') ? cand : undefined
+      if (switches(project).awaiting !== r5) flip(project, { awaiting: r5 })
+      for (const x of shown) {
+        const now = get(project, x.key)
+        if (cx.down || !now || now.run !== x.run || now.release_wait === wait) continue
+        store.setReleaseWait(project, x.key, wait)
+        status(project, x.key)
+      }
+    }
+    const bad = included.length
+      ? [
+          ...new Map(
+            [...included, ...escaped]
+              .filter((x): x is ItemRow | RunRow => !!x && x.state === 'escaped' && !cleared(x))
+              .map((x) => [x.key, x]),
+          ).keys(),
+        ]
+      : []
+    if (String(switches(project).blocking ?? []) !== String(bad)) flip(project, { blocking: bad })
+    if (!included.length) return switches(project).awaiting ? flip(project, { awaiting: undefined }) : undefined // R1: nothing to show it on
+    const sw = switches(project),
+      held = releaseHeldOf(sw, cand, bad)
+    if (held !== null) return say(held)
+    // The candidate checked out on its own, detached: the project's own checkout is never touched.
+    const fresh = async <T>(f: (wt: string) => Promise<T>) => {
+      const wt = mkdtempSync(join(tmpdir(), 'duckdock-release-'))
+      try {
+        return (await worktreeDetach(dir, wt, cand, env)) ? await f(wt) : null
+      } finally {
+        await tryGit(dir, ['worktree', 'remove', '--force', wt], env, 60_000)
+      }
+    }
+    const shell = settings.effective(project).shell || process.env.SHELL || '/bin/sh',
+      se = settings.scriptEnv(project, true)
+    const sh = (command: string, wt: string, ms: number) =>
+      runFile([shell, '-lc', command], { cwd: wt, env: se.env, timeoutMs: ms })
+    const clean = async (wt: string) =>
+      (await runFile(['git', 'status', '--porcelain'], { cwd: wt, env, timeoutMs: 60_000 })).stdout.trim() === ''
+    const how = (o: { code: number | null }, ms: number) =>
+      o.code === null ? `timed out after ${ms / 1000} s` : `exit ${o.code}`
+    let next = releaseNext(rel, sw, cand)
+    if ('wait' in next) return say(next.wait)
+    if (next.act === 'test') {
+      const ms = limits.factoryCheckMs
+      const tested = await fresh(async (wt) => {
+        if (!(await clean(wt))) return { sha: cand, why: `R3 (the candidate's tree at ${at} is not clean)` }
+        const o = await sh(rel.test!, wt, ms)
+        if (o.code !== 0) return { sha: cand, why: `R4 (test failed on ${at}: ${how(o, ms)})` }
+        return { sha: cand, why: (await clean(wt)) ? null : `R3 (the test left the candidate's tree at ${at} dirty)` }
+      })
+      if (!tested || cx.down || halted(project)) return
+      flip(project, { tested })
+      next = releaseNext(rel, { ...sw, tested }, cand)
+      if ('wait' in next) return say(next.wait)
+    }
+    if (
+      (
+        await runFile(['git', 'ls-remote', '--exit-code', 'origin', `refs/heads/${base}`], {
+          cwd: dir,
+          env,
+          timeoutMs: 60_000,
+        })
+      ).stdout.split(/\s/)[0] !== cand
+    )
+      return // moved on: the next poll's candidate
+    flip(project, { cut: { sha: cand, out: `recipe running on ${at}` } })
+    say(`recipe running on ${at}`)
+    const ms = limits.factoryReleaseMs
+    const out = await fresh(async (wt) => ((await clean(wt)) ? sh(rel.recipe!, wt, ms) : null))
+    if (cx.down) return
+    await tryGit(dir, ['fetch', '--quiet', '--tags', 'origin'], env, 60_000)
+    const made =
+      out?.code === 0
+        ? (await git(['tag', '--contains', cand, '--sort=version:refname']))
+            .split('\n')
+            .find((x) => VERSION.test(x) && x.length <= 100 && x !== tag)
+        : undefined
+    const result = !out
+      ? `waits for R3 (the candidate's tree at ${at} is not clean)`
+      : out.code !== 0
+        ? `recipe failed on ${at}: ${how(out, ms)}`
+        : made
+          ? `released in ${made}`
+          : `recipe ran on ${at}, but no version tag contains it`
+    flip(project, { cut: { sha: cand, out: result } })
+    if (!made) return say(result)
+    for (const x of shown) {
+      if (store.setReleased(project, x.key, x.run, made))
+        (log(x, x.state, x.state, `released in ${made} by rule`), status(project, x.key))
+    }
+  }
+  function prPoll() {
+    if (cx.down) return
+    for (const x of db.projects()) {
+      const st = x.git && config(x.id)?.intake?.status,
+        k = `intake\n${x.id}`
+      if (!st || checking.has(k)) continue
+      checking.add(k)
+      void cx
+        .intakePoll(x.id, st)
+        .catch(() => {})
+        .finally(() => checking.delete(k)) // a tracker outage: nothing enters
+    }
+    for (const r of store.unready()) {
+      const k = `regate\n${runKey(r)}`
+      if (FP.test(r.key) || checking.has(k)) continue
+      checking.add(k)
+      void cx
+        .recheck(r)
+        .catch(() => {})
+        .finally(() => checking.delete(k))
+    }
+    const fetched: Fetched = new Map(),
+      heads = new Map<string, Promise<string>>() // a project's origin, once a poll
+    for (const r of store.queuedBlocked()) {
+      const k = `blocks\n${runKey(r)}`
+      if (checking.has(k)) continue
+      checking.add(k)
+      void blocks(r, heads, fetched)
+        .catch(() => {})
+        .finally(() => checking.delete(k)) // a failure: the next poll
+    }
+    // A held window follows heldDays as it is now: its end moves by the change (held_days: the length it has).
+    store.reholdAll(heldDaysOf)
+    for (const r of store.held()) {
+      if (checking.has(runKey(r))) continue
+      checking.add(runKey(r))
+      void held(r, heads, fetched)
+        .catch(() => {})
+        .finally(() => checking.delete(runKey(r))) // a failure: the next poll
+    }
+    // Kept, its release still to come: looked for while it is recent.
+    // ponytail: a release more than 30 days after the merge is never set; a release rule (DD-38) sets it itself.
+    for (const r of store.keptSince(Date.now() - 30 * 86_400_000)) {
+      const dir = db.project(r.project)?.path,
+        k = `release\n${runKey(r)}`
+      if (!dir || checking.has(k)) continue
+      checking.add(k)
+      const env = gitEnv()
+      void fetchOf(dir, fetched, env)
+        .then((f) => (f.code === 0 ? releaseOf(r, dir, env) : undefined))
+        .catch(() => {})
+        .finally(() => checking.delete(k))
+    }
+    for (const r of store.inPr()) {
+      const dir = db.project(r.project)?.path
+      if (!dir || !r.reason) continue
+      void reviewsOf(r.project, r.key).catch(() => {}) // new rounds: its status says them
+      void cx.serial(r, async () => {
+        const h = settings.hostEnv(),
+          m = config(r.project)?.merge // a rule: what its facts read too
+        const out = await gh(
+          dir,
+          [
+            'pr',
+            'view',
+            r.reason!,
+            '--json',
+            `state,mergeCommit,mergedAt,baseRefName,headRefOid${m ? ',isDraft,mergeable,statusCheckRollup' : ''}`,
+          ],
+          h.env,
+        ).catch(() => null)
+        if (out === null) return // gh failed: the next poll
+        const v = parse(GH.merged, JSON.parse(out), 'gh pr view') // unreadable: serial's error path, as a bad JSON
+        const moved =
+          v.state === 'OPEN'
+          && typeof v.headRefOid === 'string'
+          && /^[0-9a-f]{40}$/.test(v.headRefOid)
+          && v.headRefOid !== r.sha
+          && !halted(r.project)
+        // From the merge itself, not from when hostd saw it (a hostd down for days).
+        const at = Date.parse(v.mergedAt ?? '') || Date.now()
+        if (v.state === 'MERGED')
+          (move(r, 'merged', typeof v.mergeCommit?.oid === 'string' ? v.mergeCommit.oid : null, {
+            merged_at: at,
+            held_until: at + heldDaysOf(r.project) * 86_400_000,
+            held_days: heldDaysOf(r.project),
+            pr_base: typeof v.baseRefName === 'string' && v.baseRefName ? v.baseRefName : null,
+          }),
+            ticket(r, 'done'))
+        else if (v.state === 'CLOSED') move(r, 'closed', r.reason)
+        else if (moved && (await reinspect(r, String(v.headRefOid), fetched))) return // moved: a sha
+        else if (v.state === 'OPEN' && m && !halted(r.project)) await mergeStep(r, m, v, dir)
+      })
+    }
+    for (const x of db.projects()) {
+      const rel = x.git && config(x.id)?.release,
+        k = `cut\n${x.id}`
+      if (!rel || checking.has(k)) continue
+      checking.add(k)
+      void cut(x.id, rel, heads, fetched)
+        .catch(() => {})
+        .finally(() => checking.delete(k)) // a failure: the next poll
+    }
+  }
+  return {
+    api: {
+      reviews: (p: Params<'factory.reviews'>): Promise<FactoryReview[]> => reviewsOf(p.project, p.key.toUpperCase()),
+      // The key's newest held run: its item's, else one its key was enqueued again over (factory_runs). Returns the item.
+      escape(p: Params<'factory.escape'>): FactoryItem {
+        const it = must(p.project, p.key.toUpperCase())
+        const r = store.heldOf(it.project, it.key)
+        if (!r || r.held_until! <= Date.now())
+          throw new Error(
+            `${it.key} is ${r ? 'past its held window' : it.state}; only a merged run or a document a role accepted, in its held window, escapes`,
+          )
+        decide(r, 'escaped', p.reason.trim())
+        return cx.view(must(it.project, it.key))
+      },
+      // [factory.release]'s human facts (cut): a sign-off on the candidate, an escaped run settled.
+      release_signoff(p: Params<'factory.release_signoff'>) {
+        if (!db.project(p.project)) throw new Error(`no project ${p.project}`)
+        const signed = p.sha.trim().toLowerCase()
+        flip(p.project, { signed, ...(switches(p.project).awaiting?.startsWith(signed) && { awaiting: undefined }) })
+        setTimeout(prPoll)
+        return {}
+      },
+      settle(p: Params<'factory.settle'>): FactoryItem {
+        const it = must(p.project, p.key.toUpperCase())
+        const r = it.state === 'escaped' ? it : store.escapedRun(it.project, it.key)
+        if (!r) throw new Error(`${it.key} has no escaped run to settle`)
+        log(r, 'escaped', 'escaped', 'settled by the human')
+        flip(it.project, { blocking: (switches(it.project).blocking ?? []).filter((k) => k !== it.key) })
+        setTimeout(prPoll)
+        return cx.view(must(it.project, it.key))
+      },
+    },
+    comment,
+    headOf,
+    pr,
+    ticket,
+    decide,
+    status,
+    prPoll,
+  }
+}
