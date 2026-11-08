@@ -6,7 +6,7 @@ import type { AgentUsage, ListUsage, ProviderOut, Session } from '../protocol.ts
 import { accountProbe, resetAccounts } from './accounts.ts'
 import { openDb } from './db.ts'
 import { createFactoryStore } from './factory-store.ts'
-import { aTick, cleanup, fakeGh, line, putOut, until } from './hostd-harness.ts'
+import { aTick, cleanup, fakeGh, line, putOut, until, seats } from './hostd-harness.ts'
 
 const status = accountProbe.claudeStatus
 afterEach(() => ((accountProbe.claudeStatus = status), resetAccounts()))
@@ -141,7 +141,13 @@ test("a provider out before its account was known stands for the agent's account
 }, 20_000)
 
 test("a reviewer out with the other family free: its round's prompt goes to a new chat on that one, without the other's model", async () => {
-  const l = await line('commit', { reviewer: { model: 'gpt-5' } }, undefined, undefined, probe().usage)
+  const l = await line(
+    'commit',
+    { ...seats(1), reviewers: { pool: [{ agent: 'codex', model: 'gpt-5' }, { agent: 'claude' }] } },
+    undefined,
+    undefined,
+    probe().usage,
+  )
   await l.c.call('factory.enqueue', { project: l.p.id, key: 'ENG-1' })
   const i = await until(() => (l.a.revs[0]?.sends.length ? l.a.revs[0] : null), 10_000, "the reviewer's prompt")
   const was = (await l.item('ENG-1')).reviewer

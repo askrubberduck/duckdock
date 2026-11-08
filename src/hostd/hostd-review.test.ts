@@ -153,7 +153,7 @@ test('a finding given again stays open; HEAD moved during the review voids its v
   const { a, c, w, chat, card } = await rig()
   await c.call('settings.setLocal', {
     project: chat.workspace.projectId,
-    patch: { factory: { reviewer: { agent: 'claude' } } },
+    patch: { factory: { reviewers: { pool: [{ agent: 'claude' }] } } },
   }) // claude reviewing claude: not taken
   const [r1, again] = await Promise.allSettled([
     c.call<Session>('workspace.review', { id: w.id }),

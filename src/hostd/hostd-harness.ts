@@ -32,6 +32,10 @@ import { createFactoryStore, type Out } from './factory-store.ts'
 import { git } from './git.ts'
 import { limits } from './limits.ts'
 import { startServer } from './server.ts'
+// Every built-in class's reviewers: n (0: no review, claimed goes straight to pr).
+export const seats = (n: number) => ({
+  classes: { light: { reviewers: n }, standard: { reviewers: n }, deep: { reviewers: n } },
+})
 export { until } from '../test-hostd.ts'
 
 const temps: string[] = []
@@ -576,8 +580,8 @@ export async function line(
   const p = await c.call<Project>('project.add', { path: src })
   await c.call('settings.setLocal', {
     project: p.id,
-    patch: { factory: { stallTurns: 10, reviewer: false, ...factory } },
-  }) // review: the test's to turn on
+    patch: { factory: { stallTurns: 10, ...seats(0), ...factory } },
+  }) // review: the test's to turn on (seats)
   const list = () => c.call<Result<'factory.list'>>('factory.list', { project: p.id })
   const item = async (key: string) => (await list()).items.find((x) => x.key === key)!
   const reach = (key: string, state: string) =>

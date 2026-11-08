@@ -18,7 +18,19 @@ import {
 } from '../protocol.ts'
 import { openDb } from './db.ts'
 import { git } from './git.ts'
-import { agent, cleanup, client, commit, line, moveRig, start, temp, until, type Reviewer } from './hostd-harness.ts'
+import {
+  agent,
+  cleanup,
+  client,
+  commit,
+  line,
+  moveRig,
+  start,
+  temp,
+  until,
+  type Reviewer,
+  seats,
+} from './hostd-harness.ts'
 
 afterEach(cleanup)
 
@@ -260,7 +272,7 @@ test("3: three blocks in a row pause the project's autopass (rules and the produ
     patch: {
       factory: {
         stallTurns: 10,
-        reviewer: false,
+        ...seats(0),
         wip: 3,
         product: { role: 'pm' },
         watch: { model: WATCH },
@@ -361,7 +373,7 @@ test("5: a builder's question to the human goes to the product first: its answer
 
 test('5b: a dispute goes to the product first; its drop, past the watch, leaves the criterion out; a fixed criterion is never dropped, whoever says so', async () => {
   const { c, p, a, home, pm, decide, item, reasons, turn, sent, token, decisions } = await product({
-    reviewer: {},
+    ...seats(1),
     retries: 5,
   })
   const ws = (await item('ENG-1')).workspace,

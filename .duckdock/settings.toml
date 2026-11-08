@@ -65,7 +65,6 @@ maxUsd = 5
 weekUsd = false
 check = "bun run check"
 protected = ["src/protocol.ts", "AGENTS.md", "package.json", "scripts/**", ".github/**", ".duckdock/**"]
-reviewer = { agent = "codex" }
 
 # Merged by hostd once M1–M9 hold; protected paths wait for the human's accept. The org ruleset admits only admins.
 [factory.merge]

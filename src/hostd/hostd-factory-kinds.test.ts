@@ -16,7 +16,7 @@ import {
 import { acceptanceOf } from '../tickets.ts'
 import { openDb } from './db.ts'
 import { criteriaOf } from './factory-line.ts'
-import { agent, cleanup, client, fakeGh, line, start, tracker, until } from './hostd-harness.ts'
+import { agent, cleanup, client, fakeGh, line, start, tracker, until, seats } from './hostd-harness.ts'
 
 afterEach(cleanup)
 const { ghCalls, ghReset } = fakeGh()
@@ -105,7 +105,7 @@ async function doc(factory: object = {}, kind = 'research') {
 
 test("1: a research item's factory_result is reviewed and delivered (no PR, no wip place, kept over a restart), then accepted", async () => {
   ghReset()
-  const { c, p, a, reach, hand, end, home, s } = await doc({ reviewer: {} })
+  const { c, p, a, reach, hand, end, home, s } = await doc({ ...seats(1) })
   expect(a.sends[0]).toContain('hand it in with the factory_result tool')
   expect(a.sends[0]).not.toContain('Commit your work')
   await hand(DOC)
@@ -168,7 +168,7 @@ test("2: a turn's end without a document is the defect no result document, not n
 }, 20_000)
 
 test('3: factory_result is refused to a chat off the line, the reviewer, an item not working and a code item; its size is capped', async () => {
-  const { c, p, a, reach, item, hand, end, envs, token } = await doc({ reviewer: {}, wip: 2 })
+  const { c, p, a, reach, item, hand, end, envs, token } = await doc({ ...seats(1), wip: 2 })
   await expect(hand('x'.repeat(100_001))).rejects.toThrow('text must be 1 to 100000 characters')
   await expect(hand('  ')).rejects.toThrow('text must be 1 to 100000 characters')
   await until(() => a.emits[0] ?? null, 10_000, "ENG-1's turn")
@@ -356,7 +356,7 @@ test("the document is stored redacted, and shown and sent redacted with today's 
 }, 30_000)
 
 test('reviewer = false is for code: a document is still reviewed', async () => {
-  const { hand, end, reach, judge } = await doc({ reviewer: false })
+  const { hand, end, reach, judge } = await doc({ ...seats(0) })
   await hand(DOC)
   await end(0)
   await reach('ENG-1', 'reviewing')

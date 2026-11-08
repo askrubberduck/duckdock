@@ -6,7 +6,7 @@ import { afterEach, expect, test } from 'bun:test'
 import type { AdapterFactory, AdapterStart, FactoryMetrics, Session, Workspace } from '../protocol.ts'
 import { openDb } from './db.ts'
 import { git } from './git.ts'
-import { agent, aTick, cleanup, client, commit, line, start, until } from './hostd-harness.ts'
+import { agent, aTick, cleanup, client, commit, line, start, until, seats } from './hostd-harness.ts'
 
 afterEach(cleanup)
 
@@ -151,7 +151,7 @@ test("3: a role that ends two turns without an answer: reminded once, then its q
 }, 20_000)
 
 test("4: four questions an attempt, one open at a time; factory_ask from a role, a reviewer or another chat, and factory_answer off the role's chat, are refused", async () => {
-  const { c, p, a, item, end, ask, role, sent, token, reasons } = await asking({ reviewer: {} })
+  const { c, p, a, item, end, ask, role, sent, token, reasons } = await asking({ ...seats(1) })
   await ask('architect', 'q1')
   await expect(ask('human', 'q1 again')).rejects.toThrow('a question is open already')
   const r = await role()
@@ -277,7 +277,7 @@ test('[roles]: a plan-mode agent and a brief of at most 4000 characters, under a
 test('a role row naming codex past the settings check gets no chat: its question goes to the human', async () => {
   const { c, p, a, home, item, ask, reasons } = await asking()
   openDb(home).setSettings(`local:${p.id}`, {
-    factory: { stallTurns: 10, reviewer: false },
+    factory: { stallTurns: 10, ...seats(0) },
     roles: { architect: { agent: 'codex', brief: 'b' } },
   })
   await ask('architect', 'Which store?')

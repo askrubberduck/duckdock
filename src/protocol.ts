@@ -835,9 +835,21 @@ export const FACTORY_PROTECTED = ['.github/**', '.duckdock/**'] // FactorySettin
 // FactorySettings.classes under the settings' own, key by key; standard has the project's maxUsd and maxTurns.
 export const FACTORY_CLASSES: Record<string, { maxUsd?: number; maxTurns?: number; reviewers?: number }> = {
   light: { maxUsd: 3, maxTurns: 10, reviewers: 1 },
-  standard: { reviewers: 1 },
-  deep: { maxUsd: 25, maxTurns: 60, reviewers: 2 },
+  standard: { reviewers: 2 },
+  deep: { maxUsd: 25, maxTurns: 60, reviewers: 3 },
 }
+// FactorySettings.reviewers.pool when unset.
+export const FACTORY_REVIEWERS: ReviewerEntry[] = [{ agent: 'codex' }, { agent: 'claude' }]
+export type ReviewerEntry = NonNullable<NonNullable<FactorySettings['reviewers']>['pool']>[number]
+// The pool's entries a reviewer may come from, in the order seats take them: not off, the builder's other family first
+// (each family in the pool's order).
+export const reviewerOrder = (c: Pick<FactorySettings, 'reviewers'> | null | undefined, builder: AgentKind) => {
+  const on = (c?.reviewers?.pool ?? FACTORY_REVIEWERS).filter((e) => !e.off),
+    same = (e: ReviewerEntry) => AGENT_TRAITS[e.agent].anthropic === AGENT_TRAITS[builder].anthropic
+  return [...on.filter((e) => !same(e)), ...on.filter(same)]
+}
+export const reviewerNames = (c: Pick<FactorySettings, 'reviewers'> | null | undefined, builder: AgentKind) =>
+  reviewerOrder(c, builder).map((e) => [e.agent, e.model].filter(Boolean).join(' '))
 // A project's classes: FACTORY_CLASSES under its own (FactorySettings.classes), key by key, in that order (a raise
 // goes up it); hostd's limits and both clients' choices.
 export const factoryClasses = (c?: Pick<FactorySettings, 'classes'> | null) => {
@@ -1203,7 +1215,7 @@ export interface FactoryReadyRow {
   ready: boolean
 }
 // line: the factory's settings, not the ticket's: the builder a new chat of the first row's kind gets (route: the
-// router picks), the reviewer (false: none), limits, wip and the items queued now, gate: the product role that decides
+// router picks), the reviewers' pool in the order seats take it (reviewerOrder; []: every entry off), limits, wip and the items queued now, gate: the product role that decides
 // first at the gate (null: the human), halted, protected (the globs whose paths a change touches need the human's
 // accept). judgments: the gate's on the first row.
 export interface FactoryReady {
@@ -1216,7 +1228,7 @@ export interface FactoryReady {
     agent: AgentKind
     model: string | null
     route: boolean
-    reviewer: AgentKind | false
+    reviewers: string[] // each "agent" or "agent model"
     maxTurns: number
     maxUsd: number
     wip: number
@@ -1414,7 +1426,7 @@ export interface Methods {
   'workspace.files': [ParamsOf['workspace.files'], { files: string[]; truncated: boolean }]
   // A review round of chat session's work (default: the workspace's latest chat not a reviewer; turn: the turn it was
   // asked from, its prompt the task): a read-only reviewer chat of the other agent family (claude for any but claude,
-  // codex for claude; the project's [factory] reviewer model when its agent is that one) on HEAD as it is now (its
+  // codex for claude; the model of the project's first [factory.reviewers] pool entry of that agent) on HEAD as it is now (its
   // verdict void if HEAD moves or the tree gets dirty before it), linked to that chat (Session.reviewOf). It
   // answers with factory_verdict; its round goes on the chat's review card and the workspace, its table to the branch's
   // PR. Refused while a round of that chat is running, the tree is dirty or there is no HEAD. The reviewer chat.

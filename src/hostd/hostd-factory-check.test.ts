@@ -2,7 +2,7 @@
 // before the reviewer. Scripted agents (the reviewer held) and a fake gh.
 import { afterEach, expect, test } from 'bun:test'
 
-import { cleanup, fakeGh, line, until } from './hostd-harness.ts'
+import { cleanup, fakeGh, line, until, seats } from './hostd-harness.ts'
 import { limits } from './limits.ts'
 
 afterEach(cleanup)
@@ -10,7 +10,7 @@ fakeGh()
 
 test("a failing check goes back to the builder with its output's tail, no reviewer; past the retries the human's", async () => {
   const { c, p, a, reach, list } = await line('commit', {
-    reviewer: {},
+    ...seats(1),
     retries: 1,
     check: 'echo early; echo boom-tail >&2; exit 3',
   })
@@ -35,7 +35,7 @@ test("a failing check goes back to the builder with its output's tail, no review
 })
 
 test("a passing check starts the reviewer with its output's tail in the prompt", async () => {
-  const { c, p, a } = await line('commit', { reviewer: {}, check: 'echo all-green-42' })
+  const { c, p, a } = await line('commit', { ...seats(1), check: 'echo all-green-42' })
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-2' })
   const i = await until(() => (a.revs[0]?.sends.length ? a.revs[0]! : null), 10_000, "the reviewer's prompt")
   expect(i.sends[0]).toContain("The project's check passed; its output's end:\n\n---\nall-green-42\n---")
@@ -46,7 +46,7 @@ test('a check past its cap counts as a failure', async () => {
   const was = limits.factoryCheckMs
   limits.factoryCheckMs = 300
   try {
-    const { c, p, a, reach } = await line('commit', { reviewer: {}, retries: 0, check: 'sleep 5' })
+    const { c, p, a, reach } = await line('commit', { ...seats(1), retries: 0, check: 'sleep 5' })
     await c.call('factory.enqueue', { project: p.id, key: 'ENG-3' })
     expect((await reach('ENG-3', 'waiting-human')).reason).toBe('check failed: timed out after 0.3 s')
     expect(a.revs).toEqual([])

@@ -2028,7 +2028,7 @@ export const en = {
   'factory.ready.settings': 'from [factory], not the ticket',
   'factory.ready.builder': 'builder {agent}',
   'factory.ready.router': 'builder by router',
-  'factory.ready.reviewer': 'reviewer {agent}',
+  'factory.ready.reviewers': 'reviewers in turn from {agents}',
   'factory.ready.noReviewer': 'no reviewer',
   'factory.ready.limits': '≤ {turns} turns · ≤ ${usd}',
   'factory.ready.protected': 'protected {globs} → your accept',

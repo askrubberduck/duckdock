@@ -6,7 +6,20 @@ import { join } from 'node:path'
 import type { FactoryItem, Session } from '../protocol.ts'
 import { openDb } from './db.ts'
 import { git } from './git.ts'
-import { agent, allBack, aTick, cleanup, client, commit, fakeGh, line, putOut, start, until } from './hostd-harness.ts'
+import {
+  agent,
+  allBack,
+  aTick,
+  cleanup,
+  client,
+  commit,
+  fakeGh,
+  line,
+  putOut,
+  start,
+  until,
+  seats,
+} from './hostd-harness.ts'
 
 afterEach(cleanup)
 
@@ -110,7 +123,7 @@ test('a carry-on whose agent fails to resume its session at the provider (resume
 }, 30_000)
 
 test("a reviewer chat that fails at the provider (error status, no turn end), the other family out too, waits, then its round's prompt goes again to it", async () => {
-  const { c, p, a, item, home } = await line('commit', { reviewer: {} })
+  const { c, p, a, item, home } = await line('commit', { ...seats(1) })
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-1' })
   const i = await until(() => (a.revs[0]?.sends.length ? a.revs[0] : null), 10_000, "the reviewer's prompt")
   putOut(home, p.id) // no fallback

@@ -664,6 +664,6 @@ test("a row's class: its chip with its limits as the tip; the row's menu sets an
   expect(chip()).toContain('title="standard (default): up to $10 and 30 turns, 1 reviewer(s)">standard</span>')
   expect(await m.menu('ENG-162')).toEqual(expect.arrayContaining(['Class: light', 'Class: deep']))
   await m.menu('ENG-162', 'Class: deep')
-  expect(chip()).toContain('title="deep (yours): up to $25 and 60 turns, 2 reviewer(s)">deep</span>')
+  expect(chip()).toContain('title="deep (yours): up to $25 and 60 turns, 3 reviewer(s)">deep</span>')
   m.done()
 })

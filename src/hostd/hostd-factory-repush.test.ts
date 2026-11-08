@@ -7,7 +7,7 @@ import { join } from 'node:path'
 
 import { openDb } from './db.ts'
 import { git } from './git.ts'
-import { cleanup, commit, fakeGh, line, temp, until } from './hostd-harness.ts'
+import { cleanup, commit, fakeGh, line, temp, until, seats } from './hostd-harness.ts'
 
 afterEach(cleanup)
 
@@ -19,7 +19,7 @@ const ids = (prompt: string) => [...prompt.matchAll(/^- (c\d+): /gm)].map((m) =>
 
 async function atPr() {
   ghReset()
-  const l = await line('commit', { reviewer: {}, merge: {} })
+  const l = await line('commit', { ...seats(1), merge: {} })
   await l.c.call('project.setTrust', { project: l.p.id, mode: 'trusted' })
   await l.enqueue('ENG-1')
   const i = await until(() => (l.a.revs[0]?.sends.length ? l.a.revs[0]! : null), 10_000, "the reviewer's prompt")

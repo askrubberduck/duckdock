@@ -20,7 +20,7 @@ import {
   type Session,
   type SessionEvent,
   type ViewState,
-  otherAgent,
+  reviewerOrder,
   type Account,
   type SessionId,
   type ProjectId,
@@ -35,6 +35,8 @@ import {
   defectOf,
   gist,
   reviewNext,
+  seatOf,
+  seatsOf,
   retryLeft,
   limitsOf,
   overOf,
@@ -477,7 +479,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     if (over) return park(r, over)
     if (halted(r.project)) return // claimed and reviewing wait for the halt to end
     if (r.state === 'claimed') {
-      const direct = c!.reviewer === false && !isDoc(r) // a document is always reviewed
+      const direct = !seatsOf(r, c!, isDoc(r))
       const st = await sessions.workspaceStatus({ id: r.workspace! })
       if (!still(r, 'claimed')) return
       // the protected check on the claimed SHA: its class raised before any reviewer; unreviewed, it goes to the
@@ -497,40 +499,36 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     }
     if (c!.check && !isDoc(r) && r.check_out === null) return check(r, c!.check)
     const s = reviewerOf(r),
-      v = verdictOf(r, r.round)
-    // On an out provider with the other family free: its round's prompt goes to a new chat there (the old one idles
-    // out by itself); with both out, it waits. The round's turns stay counted: both chats share its budget, so families
-    // out by turns never make a round endless.
+      v = verdictOf(r, r.round, r.seat)
+    // On an out provider with another pool entry in: the seat's prompt goes to a new chat there (the old one idles
+    // out by itself); with none in, it waits. The seat's turns stay counted: both chats share its budget, so
+    // providers out by turns never make a round endless.
     if (s && settled(s.status) && !v && (await outFor(s.agent, r.project, s.id))) {
-      const free = !(await outFor(otherAgent(s.agent), r.project))
-      if (!free || !still(r, 'reviewing')) return
+      const e = await seat(r, c!)
+      if (!e || !still(r, 'reviewing')) return
       set(r, { reviewer: null, wait_until: null, review_sent: r.review_turns })
-      log(r, r.state, r.state, `reviewer: ${s.agent} out, to ${otherAgent(s.agent)}`)
+      log(r, r.state, r.state, `reviewer ${r.seat + 1}: ${s.agent} out, to ${e.agent}`)
       return again(r)
     }
     if (!s || (s.status === 'error' && !r.wait_until)) {
-      // its first round, or the one before failed: a new chat, the other agent family by default (and while the one
-      // asked for is out)
+      // the seat's first chat, or the one before failed: a new one, of the pool entry the seat takes now
       const b = chat(r),
-        builder: AgentKind = b?.agent ?? r.builder_agent ?? c!.agent ?? 'claude'
-      const i = c!.reviewer || {},
-        want = i.agent ?? otherAgent(builder)
-      let agent = want
-      if (await outFor(agent, r.project)) {
-        if (await outFor(otherAgent(agent), r.project)) return
-        agent = otherAgent(agent)
-      }
-      if (!still(r, 'reviewing')) return
+        e = await seat(r, c!)
+      if (!e || !still(r, 'reviewing')) return
       const n = await sessions.create(
         {
           workspace: r.workspace!,
-          agent,
+          agent: e.agent,
           permission: 'bypass',
           plan: false,
-          ...(agent === want && i.model && { model: i.model }), // the model is its agent's
+          ...(e.model && { model: e.model }),
         },
         undefined,
-        { factory: true, reviewer: true, ...(b && { itemReviewOf: b.id, title: `reviewer: ${b.title}` }) },
+        {
+          factory: true,
+          reviewer: true,
+          ...(b && { itemReviewOf: b.id, title: `reviewer${r.seat ? ` ${r.seat + 1}` : ''}: ${b.title}` }),
+        },
       )
       set(r, { reviewer: n.id })
       return again(r)
@@ -541,7 +539,15 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     const n = reviewNext(r, !!v, () => !!db.lastEvent(s.id, 'user')) // a new chat (a fallback's) gets the brief
     if ('cut' in n) set(r, { review_turns: r.review_sent })
     if (n.to === 'park') return park(r, n.reason)
-    if (n.to === 'settle') return (r.wait_until && set(r, { wait_until: null }), settle(r, v!))
+    if (n.to === 'settle') {
+      if (r.wait_until) set(r, { wait_until: null })
+      if (!v!.pass || r.seat + 1 >= seatsOf(r, c!, isDoc(r))) return settle(r, v!)
+      // passed with a seat left: the next reviewer, the same round
+      const k = r.seat + 1
+      set(r, { seat: k, reviewer: null, review_sent: 0, review_turns: 0 })
+      log(r, r.state, r.state, `reviewer ${k} passed, reviewer ${k + 1} next`)
+      return again(r)
+    }
     const text = n.text === 'remind' ? REMIND : briefOf(r)
     set(r, { review_sent: r.review_sent + 1, wait_until: null }) // first: a verdict is taken only while a sent turn is unfinished
     await send(r, s.id, text)
@@ -565,6 +571,11 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     const hit = out.split('\0').filter((f) => f && globs.some((g) => new Bun.Glob(g).match(f)))
     return hit.length ? `protected paths changed: ${hit.join(', ')}` : null
   }
+  // The pool entry the item's current seat takes, its builder's family last; null: every entry off or out.
+  const seat = async (r: ItemRow, c: NonNullable<ReturnType<typeof config>>) => {
+    const order = reviewerOrder(c, chat(r)?.agent ?? r.builder_agent ?? c.agent ?? 'claude')
+    return seatOf(order, r.seat, (await Promise.all(order.map((e) => outFor(e.agent, r.project)))).map(Boolean))
+  }
   const again = (r: ItemRow) => void setTimeout(() => void serial(r, () => step(r))) // once this call has let go of the item
   // A new review round's fields, on the worktree as st has it.
   const roundOf = (r: ItemRow, c: ReturnType<typeof config>, st: Result<'workspace.status'>) => ({
@@ -579,6 +590,8 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     ),
     review_sent: 0,
     review_turns: 0,
+    seat: 0,
+    ...(r.seat && { reviewer: null }), // seat 0 again: a new chat, not the last seat's (ponytail: one chat an item; a chat a seat if reuse matters)
     check_out: null,
   }) // the human's drops out
   // The project's check, in the worktree as its scripts run (scripts.ts): a pass goes to the reviewer (its tail in the
@@ -759,7 +772,11 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     const hit = await Promise.all(
       store.running().map(async (r) => {
         const s =
-          r.state === 'working' ? chat(r) : r.state === 'reviewing' && !verdictOf(r, r.round) ? reviewerOf(r) : null
+          r.state === 'working'
+            ? chat(r)
+            : r.state === 'reviewing' && !verdictOf(r, r.round, r.seat)
+              ? reviewerOf(r)
+              : null
         return s && covers(e, s.agent, (await acc(s, r.project)).id) ? { r, s } : null
       }),
     )
@@ -852,7 +869,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
   function onReviewerTurn(r: ItemRow, e: Extract<SessionEvent, { type: 'turn_end' }>) {
     if (
       r.state === 'reviewing'
-      && !verdictOf(r, r.round)
+      && !verdictOf(r, r.round, r.seat)
       && outage(r, e.session, costOf(e), { review_sent: Math.max(r.review_sent - 1, r.review_turns) })
     )
       return
@@ -1157,7 +1174,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
         const id = sessions.caller(p.token)
         const r = byReviewer(id)
         if (!r) throw new Error('factory_verdict: this chat reviews no item now')
-        if (verdictOf(r, r.round)) throw new Error('factory_verdict: this round already has its verdict')
+        if (verdictOf(r, r.round, r.seat)) throw new Error('factory_verdict: this round already has its verdict')
         // Only within a turn this round sent it: a call held from an earlier round, or after its turn, judges nothing.
         if (r.review_turns >= r.review_sent)
           throw new Error('factory_verdict: no review turn of this round is under way')

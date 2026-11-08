@@ -6,7 +6,20 @@ import { join } from 'node:path'
 import { AGENT_METHODS, type FactoryItem, type FactoryMetrics, type Session } from '../protocol.ts'
 import { openDb } from './db.ts'
 import { git } from './git.ts'
-import { agent, allBack, aTick, cleanup, client, commit, fakeGh, line, putOut, start, until } from './hostd-harness.ts'
+import {
+  agent,
+  allBack,
+  aTick,
+  cleanup,
+  client,
+  commit,
+  fakeGh,
+  line,
+  putOut,
+  start,
+  until,
+  seats,
+} from './hostd-harness.ts'
 
 afterEach(cleanup)
 
@@ -187,7 +200,7 @@ test("factory.stop parks a working item and interrupts its chat; the interrupted
 }, 20_000)
 
 test("a reviewer turn failed at the provider: not counted, the round's prompt sent again once the wait is over", async () => {
-  const { c, p, a, item, home } = await line('commit', { reviewer: {} })
+  const { c, p, a, item, home } = await line('commit', { ...seats(1) })
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-1' })
   const i = await until(() => (a.revs[0]?.sends.length ? a.revs[0] : null), 10_000, "the reviewer's prompt")
   const turns = (await item('ENG-1')).turns

@@ -20,6 +20,7 @@ import {
   tracker,
   until,
   type Mode,
+  seats,
 } from './hostd-harness.ts'
 import { startServer } from './server.ts'
 
@@ -211,7 +212,7 @@ test("8: duckdock factory enqueue <project> <KEY>: the ticket's blockers, no --a
   ) // the CLI is this process's child
   const c = await client(join(home, 'hostd.sock'))
   const p = await c.call<Project>('project.add', { path: (await moveRig()).src })
-  await c.call('settings.setLocal', { project: p.id, patch: { factory: { reviewer: false } } })
+  await c.call('settings.setLocal', { project: p.id, patch: { factory: { ...seats(0) } } })
   const tk = await tracker(c)
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-1' })
   tk.put('ENG-2', 'do it', { blockedBy: ['ENG-1'] })

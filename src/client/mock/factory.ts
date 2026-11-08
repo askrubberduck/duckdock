@@ -13,7 +13,7 @@ import {
   GATE,
   HELD,
   OFF_LINE,
-  otherAgent,
+  reviewerNames,
   RUNNING,
 } from '../../protocol.ts'
 import type {
@@ -449,7 +449,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           agent,
           model: f.model ?? null,
           route: false,
-          reviewer: f.reviewer === false ? false : (f.reviewer?.agent ?? otherAgent(agent)),
+          reviewers: reviewerNames(f, agent),
           maxTurns: f.maxTurns ?? FACTORY_DEFAULTS.maxTurns,
           maxUsd: f.maxUsd ?? FACTORY_DEFAULTS.maxUsd,
           wip: f.wip ?? FACTORY_DEFAULTS.wip,

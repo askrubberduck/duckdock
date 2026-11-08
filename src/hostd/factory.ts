@@ -119,7 +119,7 @@ export type Deps = {
   ): Session | null
   chat(r: ItemRow): Session | null
   reviewerOf(r: ItemRow): Session | null
-  verdictOf(r: ItemRow, round?: number): FactoryVerdict | undefined
+  verdictOf(r: ItemRow, round?: number, seat?: number): FactoryVerdict | undefined
 }
 type DecideModel = { spec: string; admit: number; admitN: number; votes: number; pass: (q: string) => number }
 type TurnEnd = Extract<SessionEvent, { type: 'turn_end' }>
@@ -362,8 +362,8 @@ export function createFactory(
   // The item's chat, only while it is the one the line started.
   const chat = (r: ItemRow) => ownedChat(r.session, r.workspace, (o) => o.factory)
   const reviewerOf = (r: ItemRow) => ownedChat(r.reviewer, r.workspace, (o) => o.reviewer)
-  const verdictOf = (r: ItemRow, round?: number): FactoryVerdict | undefined => {
-    const v = store.verdict(r, round)
+  const verdictOf = (r: ItemRow, round?: number, seat?: number): FactoryVerdict | undefined => {
+    const v = store.verdict(r, round, seat)
     return v
       ? {
           run: v.run,

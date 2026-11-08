@@ -118,9 +118,10 @@ export function createReview(db: Db, sessions: Sessions, settings: Settings) {
     if (!sha) throw new Error('no commit to review')
     const task = taskOf(target.id, turn)
     const ran = (db.events(target.id, 0) as SessionEvent[]).findLast((e) => e.type === 'turn_end' && !!e.model)
-    const f = settings.effective(w.projectId).factory?.reviewer,
-      agent = otherOf(target.agent, (ran?.type === 'turn_end' && ran.model) || target.model)
-    const model = f && f.agent === agent ? f.model : undefined // the project's reviewer model, when it is this family's
+    const agent = otherOf(target.agent, (ran?.type === 'turn_end' && ran.model) || target.model)
+    const model = settings
+      .effective(w.projectId)
+      .factory?.reviewers?.pool?.find((e) => e.agent === agent && !e.off)?.model // the project's reviewer model of this agent
     // What changed since the last round, and the commit touching each open finding's file (its candidate fix, settled by
     // this round's verdict). Read first; the review is changed only past the last await, as stored then.
     const prev = prior?.rounds.findLast((r) => r.sha)

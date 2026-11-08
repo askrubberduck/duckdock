@@ -15,7 +15,7 @@ import {
 } from '../protocol.ts'
 import { openDb } from './db.ts'
 import { git } from './git.ts'
-import { agent, cleanup, client, commit, line, start, until } from './hostd-harness.ts'
+import { agent, cleanup, client, commit, line, start, until, seats } from './hostd-harness.ts'
 
 afterEach(cleanup)
 
@@ -34,7 +34,7 @@ async function on(
     starts: AdapterStart[] = []
   const l = await line(
     'held',
-    { reviewer: {}, retries: 5, ...factory },
+    { ...seats(1), retries: 5, ...factory },
     undefined,
     (f): AdapterFactory =>
       async (x) => (envs.push(x.mcp?.env ?? {}), starts.push(x), f(x)),

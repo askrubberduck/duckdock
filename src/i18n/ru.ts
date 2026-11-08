@@ -2041,7 +2041,7 @@ export const ru: Record<keyof typeof en, string> = {
   'factory.ready.settings': 'из [factory], не из тикета',
   'factory.ready.builder': 'билдер {agent}',
   'factory.ready.router': 'билдер по роутеру',
-  'factory.ready.reviewer': 'ревьювер {agent}',
+  'factory.ready.reviewers': 'ревьюверы по очереди из {agents}',
   'factory.ready.noReviewer': 'без ревьювера',
   'factory.ready.limits': '≤ {turns} ходов · ≤ ${usd}',
   'factory.ready.protected': 'защищено {globs} → примете вы',

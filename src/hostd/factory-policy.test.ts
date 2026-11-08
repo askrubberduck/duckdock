@@ -2,7 +2,14 @@
 import { describe, expect, test } from 'bun:test'
 
 import { asProjectId, asSessionId } from '../ids.ts'
-import { FACTORY_DEFAULTS, FACTORY_WATCH, type FactoryState, type FactoryVerdict, type SessionId } from '../protocol.ts'
+import {
+  FACTORY_DEFAULTS,
+  FACTORY_WATCH,
+  reviewerOrder,
+  type FactoryState,
+  type FactoryVerdict,
+  type SessionId,
+} from '../protocol.ts'
 import type { Ticket, TicketView } from '../tickets.ts'
 import {
   acceptorFor,
@@ -34,6 +41,8 @@ import {
   roleAcceptor,
   roomFor,
   routeFrom,
+  seatOf,
+  seatsOf,
   settleOf,
   statusText,
   unready,
@@ -70,6 +79,30 @@ describe('limits', () => {
     expect(limitsOf({ class: null, max_usd: null, max_turns: null }, c)).toMatchObject({ maxUsd: 10, maxTurns: 30 })
     expect(limitsOf({ class: 'light', max_usd: null, max_turns: null }, c)).toMatchObject({ maxUsd: 3, maxTurns: 10 })
     expect(limitsOf({ class: 'deep', max_usd: 4, max_turns: 100 }, c)).toMatchObject({ maxUsd: 4, maxTurns: 60 })
+  })
+  test("DD-104: reviewers by class (1, 2, 3; a document at least one); the pool's other family first, off left out", () => {
+    const k = (cls: string) => ({ class: cls, max_usd: null, max_turns: null })
+    expect(['light', 'standard', 'deep'].map((x) => seatsOf(k(x), c, false))).toEqual([1, 2, 3])
+    const none = { ...c, classes: { light: { reviewers: 0 } } }
+    expect([seatsOf(k('light'), none, false), seatsOf(k('light'), none, true)]).toEqual([0, 1])
+    expect(reviewerOrder(c, 'claude')).toEqual([{ agent: 'codex' }, { agent: 'claude' }])
+    expect(reviewerOrder(c, 'codex')).toEqual([{ agent: 'claude' }, { agent: 'codex' }])
+    const pool = [
+      { agent: 'claude' as const, model: 'opus' },
+      { agent: 'codex' as const, off: true },
+      { agent: 'opencode' as const },
+    ]
+    expect(reviewerOrder({ reviewers: { pool } }, 'claude')).toEqual([
+      { agent: 'opencode' },
+      { agent: 'claude', model: 'opus' },
+    ])
+  })
+  test('DD-104: a seat takes the entries not out in turn, starting over past them; none in: null, the item waits', () => {
+    const o = ['a', 'b', 'c']
+    expect([0, 1, 2, 3].map((n) => seatOf(o, n, [false, false, false]))).toEqual(['a', 'b', 'c', 'a'])
+    expect([0, 1].map((n) => seatOf(o, n, [true, false, false]))).toEqual(['b', 'c']) // a out: the next takes its seat
+    expect(seatOf(o, 0, [true, true, true])).toBeNull()
+    expect(seatOf([], 0, [])).toBeNull()
   })
   test('over: turns first, then dollars (strictly over), then the stall', () => {
     expect(overOf(lim, null)).toBe('no factory settings (is the project file still trusted?)')

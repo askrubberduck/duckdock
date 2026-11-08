@@ -48,7 +48,8 @@ test('strict: the first issue, as <at> must be <what>', () => {
   expect(strict({ factory: { kinds: { code: { done: 'document' } } } })).toThrow(
     `host.factory.kinds.code.done must be "commits" (a built-in kind's)`,
   )
-  expect(strict({ factory: { reviewer: { agent: 'x' } } })).toThrow(
-    'host.factory.reviewer.agent must be claude, codex, opencode, antigravity',
+  expect(strict({ factory: { reviewers: { pool: [{ agent: 'x' }] } } })).toThrow(
+    'host.factory.reviewers.pool[0].agent must be claude, codex, opencode, antigravity',
   )
+  expect(strict({ factory: { reviewer: false } })).toThrow('unknown setting host.factory.reviewer') // DD-104: the pool's
 })

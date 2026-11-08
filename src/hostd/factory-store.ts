@@ -55,6 +55,7 @@ export type ItemRow = {
   criteria: string | null
   review_sent: number
   review_turns: number
+  seat: number
   comment: string | null
   watch: string | null
   ask: string | null
@@ -156,6 +157,7 @@ type VerdictRow = {
   key: string
   run: number
   round: number
+  seat: number
   sha: string | null
   pass: number
   criteria: string
@@ -321,10 +323,17 @@ export function createFactoryStore(raw: Database) {
     reason TEXT, run INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (project, key))`)
   raw.run(`CREATE TABLE IF NOT EXISTS factory_log (
     project TEXT NOT NULL, key TEXT NOT NULL, ts INTEGER NOT NULL, from_state TEXT, to_state TEXT NOT NULL, reason TEXT, run INTEGER NOT NULL DEFAULT 1)`)
-  // Append-only: each round's accepted verdict. sha: the HEAD it reviewed.
+  // Append-only: each round's accepted verdicts, one a seat (its reviewers in turn, from 0). sha: the HEAD it reviewed.
   raw.run(`CREATE TABLE IF NOT EXISTS factory_verdicts (
     project TEXT NOT NULL, key TEXT NOT NULL, run INTEGER NOT NULL, round INTEGER NOT NULL, sha TEXT, pass INTEGER NOT NULL,
-    criteria TEXT NOT NULL, notes TEXT NOT NULL DEFAULT '', ts INTEGER NOT NULL)`)
+    criteria TEXT NOT NULL, notes TEXT NOT NULL DEFAULT '', ts INTEGER NOT NULL, seat INTEGER NOT NULL DEFAULT 0)`)
+  if (
+    !raw
+      .query<Cols, Bind>('PRAGMA table_info(factory_verdicts)')
+      .all()
+      .some((c) => c.name === 'seat')
+  )
+    raw.run('ALTER TABLE factory_verdicts ADD COLUMN seat INTEGER NOT NULL DEFAULT 0')
   for (const t of ['factory_items', 'factory_log']) {
     if (
       !raw
@@ -378,6 +387,7 @@ export function createFactoryStore(raw: Database) {
     ['criteria', 'TEXT'],
     ['review_sent', 'INTEGER NOT NULL DEFAULT 0'],
     ['review_turns', 'INTEGER NOT NULL DEFAULT 0'],
+    ['seat', 'INTEGER NOT NULL DEFAULT 0'],
     ['comment', 'TEXT'],
     ['watch', 'TEXT'],
     ['ask', 'TEXT'],
@@ -1018,12 +1028,15 @@ export function createFactoryStore(raw: Database) {
     },
 
     // factory_verdicts, factory_results: the reviews' verdicts, the documents handed in.
-    verdict: (r: Run, round?: number) =>
+    // The run's latest verdict; round and seat: that round's, that seat's.
+    verdict: (r: Run, round?: number, seat?: number) =>
       raw
         .query<VerdictRow, Bind>(
-          `SELECT * FROM factory_verdicts WHERE project = ? AND key = ? AND run = ? ${round === undefined ? '' : 'AND round = ?'} ORDER BY rowid DESC LIMIT 1`,
+          `SELECT * FROM factory_verdicts WHERE project = ? AND key = ? AND run = ? ${round === undefined ? '' : 'AND round = ?'} ${seat === undefined ? '' : 'AND seat = ?'} ORDER BY rowid DESC LIMIT 1`,
         )
-        .get(...[r.project, r.key, r.run, ...(round === undefined ? [] : [round])]),
+        .get(
+          ...[r.project, r.key, r.run, ...(round === undefined ? [] : [round]), ...(seat === undefined ? [] : [seat])],
+        ),
     failedVerdicts: (r: Run) =>
       raw
         .query<Pick<VerdictRow, 'criteria' | 'notes'>, Bind>(
@@ -1031,16 +1044,16 @@ export function createFactoryStore(raw: Database) {
         )
         .all(r.project, r.key, r.run),
     putVerdict: (
-      r: Pick<ItemRow, 'project' | 'key' | 'run' | 'round' | 'sha'>,
+      r: Pick<ItemRow, 'project' | 'key' | 'run' | 'round' | 'seat' | 'sha'>,
       pass: number,
       criteria: string,
       notes: string,
     ) =>
       raw
         .query(
-          'INSERT INTO factory_verdicts (project, key, run, round, sha, pass, criteria, notes, ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          'INSERT INTO factory_verdicts (project, key, run, round, seat, sha, pass, criteria, notes, ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         )
-        .run(r.project, r.key, r.run, r.round, r.sha, pass, criteria, notes, Date.now()),
+        .run(r.project, r.key, r.run, r.round, r.seat, r.sha, pass, criteria, notes, Date.now()),
     resultText: (rowid: number) =>
       raw.query<Pick<ResultRow, 'text'>, Bind>('SELECT text FROM factory_results WHERE rowid = ?').get(rowid)?.text
       ?? null,

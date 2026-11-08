@@ -24,6 +24,7 @@ import { tableOf } from './factory-line.ts'
 import {
   blockerWhy,
   descOf,
+  limitsOf,
   fastLines,
   heldOf,
   heldUntil,
@@ -210,7 +211,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     const w = db.workspace(r.workspace!),
       c = config(r.project),
       dir = db.project(r.project)?.path
-    if (!w?.dir || !dir || !c || c.reviewer === false || isDoc(r)) return false
+    if (!w?.dir || !dir || !c || !limitsOf(r, c).reviewers || isDoc(r)) return false
     const h = settings.hostEnv(),
       env = gitEnv(h)
     const git = (args: string[]) => runFile(['git', ...args], { cwd: w.dir, env, timeoutMs: 60_000 })

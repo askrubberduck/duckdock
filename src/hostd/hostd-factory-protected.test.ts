@@ -6,7 +6,7 @@ import { join } from 'node:path'
 
 import type { AdapterFactory } from '../protocol.ts'
 import { git } from './git.ts'
-import { cleanup, commit, fakeGh, line, until, type Reviewer } from './hostd-harness.ts'
+import { cleanup, commit, fakeGh, line, until, type Reviewer, seats } from './hostd-harness.ts'
 type Client = Awaited<ReturnType<typeof line>>['c']
 
 afterEach(cleanup)
@@ -53,7 +53,7 @@ test('not reviewed: a commit under .github/ waits for the human at its claim, no
 
 test('reviewed: a protected change gets its reviewer; the pass waits for the human, whose PR carries the table and merges past M1', async () => {
   ghReset()
-  const { c, p, a, reach, item } = await line('commit', { reviewer: {}, protected: ['f*.txt'], merge: {} })
+  const { c, p, a, reach, item } = await line('commit', { ...seats(1), protected: ['f*.txt'], merge: {} })
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-2' })
   const i = await reviewer(a.revs)
   expect((await item('ENG-2')).state).toBe('reviewing')
@@ -79,7 +79,7 @@ test('reviewed: a protected change gets its reviewer; the pass waits for the hum
 }, 30_000)
 
 test('reviewed: a failing review of a protected change goes back to the builder, not to the human', async () => {
-  const { c, p, a, list } = await line('commit', { reviewer: {}, protected: ['f*.txt'] })
+  const { c, p, a, list } = await line('commit', { ...seats(1), protected: ['f*.txt'] })
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-3' })
   await answer(c, await reviewer(a.revs), ['c1'])
   await until(
@@ -91,7 +91,7 @@ test('reviewed: a failing review of a protected change goes back to the builder,
 })
 
 test('a commit outside protected paths: the reviewer starts', async () => {
-  const { c, p, a, item } = await line('commit', { reviewer: {} })
+  const { c, p, a, item } = await line('commit', { ...seats(1) })
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-4' })
   await until(() => (a.revs[0]?.sends.length ? true : null), 10_000, "the reviewer's prompt")
   expect((await item('ENG-4')).state).toBe('reviewing')

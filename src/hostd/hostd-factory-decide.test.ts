@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import type { FactoryDecision, FactoryReady, FactoryWatchEval, Workspace } from '../protocol.ts'
 import { openDb } from './db.ts'
 import { git } from './git.ts'
-import { cleanup, commit, line, until } from './hostd-harness.ts'
+import { cleanup, commit, line, until, seats } from './hostd-harness.ts'
 import { limits } from './limits.ts'
 
 afterEach(cleanup)
@@ -268,7 +268,7 @@ test('gate, not admitted: shadow, journaled; the decision goes on to the product
   await c.call('settings.setLocal', {
     project: p.id,
     patch: {
-      factory: { stallTurns: 10, reviewer: false, product: { role: 'pm' }, decide: { model: 'typesafe:jev-2' } },
+      factory: { stallTurns: 10, ...seats(0), product: { role: 'pm' }, decide: { model: 'typesafe:jev-2' } },
     },
   })
   a.products[0]!.emits.at(-1)?.({ type: 'turn_complete' })
@@ -314,7 +314,7 @@ test("gate, a sure injected is the human's alone: no product, no clarify", async
 
 // ENG-1 claimed, reviewed (all fail), its builder told: a dispute of c1 open.
 async function disputed(admit: string[]) {
-  const l = await fastLine(admit, { factory: { reviewer: {}, retries: 5 } })
+  const l = await fastLine(admit, { factory: { ...seats(1), retries: 5 } })
   const ws = (await l.item('ENG-1')).workspace,
     dir = (await l.c.call<Workspace[]>('workspace.list', { project: l.p.id })).find((x) => x.id === ws)!.dir
   writeFileSync(join(dir, 'f.txt'), 'x\n')

@@ -22,13 +22,14 @@ import {
   type Reviewer,
   until,
   waitStatus,
+  seats,
 } from './hostd-harness.ts'
 type Client = Awaited<ReturnType<typeof client>>
 
 afterEach(cleanup)
 
 const { ghCalls, ghReset } = fakeGh()
-const ON = { reviewer: {} }
+const ON = { ...seats(1) }
 const BODY =
   '## Goal\nfix\n\n## Acceptance criteria\n- the login works\n- a test covers it\n\n## Out of scope\nthe rest' // a ticket's description
 
@@ -159,6 +160,38 @@ test('a verdict missing a criterion is a tool error; a turn without a verdict ge
   expect([it.reason, it.turns]).toEqual(['the reviewer gave no verdict', 3]) // the builder's one and the reviewer's two
 })
 
+const agentOf2 = (chats: Session[], id: string | null) => chats.find((s) => s.id === id)?.agent
+test('DD-104: two reviewers in turn, the other family first: a pass needs both; a fail of the second goes back to the builder, the next round from the first seat in a new chat', async () => {
+  const { c, a, reach, list, item, enqueue } = await line('commit', { ...seats(2), retries: 1 })
+  await enqueue('ENG-9', BODY)
+  const first = await reviewing(item, 'ENG-9')
+  const i1 = await reviewer(a.revs)
+  await answer(c, i1)
+  end(i1)
+  const i2 = await reviewer(a.revs, 1)
+  const second = await reviewing(item, 'ENG-9')
+  const chats = await c.call<Session[]>('session.list')
+  expect([agentOf2(chats, first.reviewer), agentOf2(chats, second.reviewer)]).toEqual(['codex', 'claude'])
+  expect(chats.find((s) => s.id === second.reviewer)?.title).toStartWith('reviewer 2: ')
+  await answer(c, i2, ['c2'])
+  end(i2)
+  await until(async () => ((await item('ENG-9')).attempts === 1 ? true : null), 10_000, 'the fail')
+  const i3 = await reviewer(a.revs, 2) // round 2 from seat 1: a new chat of its entry, not the last seat's
+  const again = await reviewing(item, 'ENG-9')
+  expect([again.attempts, agentOf2(await c.call<Session[]>('session.list'), again.reviewer)]).toEqual([1, 'codex'])
+  await answer(c, i3)
+  end(i3)
+  const i4 = await reviewer(a.revs, 3)
+  await answer(c, i4)
+  end(i4)
+  await reach('ENG-9', 'pr')
+  expect(a.revs).toHaveLength(4)
+  expect((await list()).log.map((l) => l.reason).filter((x) => x?.includes('next'))).toEqual([
+    'reviewer 1 passed, reviewer 2 next',
+    'reviewer 1 passed, reviewer 2 next',
+  ])
+}, 30_000)
+
 test('a fail goes back to the builder chat with what failed; the next round reuses the reviewer; past retries, the human', async () => {
   const { c, a, reach, list, item, enqueue } = await line('commit', { ...ON, retries: 1 })
   await enqueue('ENG-6', BODY)
@@ -229,9 +262,9 @@ test('a pass while halted is kept; the PR comes only once the halt ends', async 
   await until(() => (prs().length === 2 ? true : null), 10_000, 'the comment') // not left to land in the next test's gh calls
 }, 20_000)
 
-test('reviewer = false: claimed goes straight to pr, no reviewer chat', async () => {
+test('reviewers = 0: claimed goes straight to pr, no reviewer chat', async () => {
   ghReset()
-  const { c, p, a, reach, list } = await line('commit', { reviewer: false })
+  const { c, p, a, reach, list } = await line('commit', { ...seats(0) })
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-9' })
   const it = await reach('ENG-9', 'pr')
   expect((await list()).log.map((l) => l.to)).toEqual(['proposed', 'queued', 'working', 'claimed', 'pr'])

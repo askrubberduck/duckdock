@@ -168,9 +168,10 @@ const acceptor = rule<FactoryAcceptor>(
 
 // tracker: hostd moves the item's ticket (its key) to started when its chat starts and to done when its PR is merged,
 // through the repo's mapped tracker (Trackers.repos); a failure is a log note, never a stop. Default on.
-// reviewer: a claimed item is reviewed before its PR by a second chat in its worktree; absent: on, its agent the
-// other family of the builder's (claude <-> codex). false: no review, claimed goes straight to pr; code only, a
-// document kind's result is always reviewed.
+// reviewers.pool: the agents (and models) a claimed item's reviewers come from, by preference; off: one left out.
+// Each of its class's reviewers in turn is a chat in its worktree, a pool entry of the builder's other family first;
+// one out (DD-103) gives its seat to the next entry, none left: the item waits in reviewing. A project's pool replaces
+// the host's whole. Default FACTORY_DEFAULTS'.
 // check: a shell command (the project's shell, its scripts' env) run in the worktree as a code item enters reviewing;
 // non-zero or past limits.factoryCheckMs: back to the builder with its output's tail (an attempt, as no commits);
 // zero: the reviewer starts with that tail in its prompt. Unset: the reviewer runs the tests itself.
@@ -213,7 +214,8 @@ const acceptor = rule<FactoryAcceptor>(
 // tracker:<status>), polled with the PR poll from the repo's mapped listing (its scope: assigned to me by default);
 // none read, or the listing failing: nothing enters. A key the line has had never enters so: the human enqueues it.
 // classes: an item's class by name (FACTORY_KIND's form), under FACTORY_CLASSES key by key: its budget (maxUsd,
-// maxTurns, over the project's) and its reviewers. The gate sets an item's class once (decide's class question, else its
+// maxTurns, over the project's) and its reviewers: how many pass it in turn (0: none, claimed goes straight to pr;
+// a document kind's result always gets one). The gate sets an item's class once (decide's class question, else its
 // kind's class, else class: the default, FACTORY_CLASS); a branch touching a protected path raises it to protectedClass
 // (FACTORY_PROTECTED_CLASS). A class the classes lack has the project's limits and one reviewer.
 // on: the line runs; unset, it runs where the project's own layers (file, local) have [factory]. The host's true turns
@@ -245,7 +247,11 @@ const factorySettings = table({
   model: str,
   tracker: bool,
   check: str,
-  reviewer: z.union([z.literal(false), table({ agent: agentKind, model: str })]),
+  reviewers: table({
+    pool: z.array(z.strictObject({ agent: agentKind, model: str.optional(), off: bool.optional() }, TABLE), {
+      error: 'a list of { agent, model, off }',
+    }),
+  }),
   watch: table({
     silentMin: minutes,
     turnMin: minutes,

@@ -12,7 +12,7 @@ import { lessonIds } from './factory-lessons.ts'
 import { CLOSE, closeness, wordsOf } from './factory-policy.ts'
 import { createFactoryStore } from './factory-store.ts'
 import { git } from './git.ts'
-import { cleanup, commit, fakeGh, line, until, type Reviewer } from './hostd-harness.ts'
+import { cleanup, commit, fakeGh, line, until, type Reviewer, seats } from './hostd-harness.ts'
 type Line = Awaited<ReturnType<typeof line>>
 
 afterEach(cleanup)
@@ -66,7 +66,7 @@ const first = (l: Line, text: string) =>
   until(() => l.a.sends.find((s) => s.includes(text)) ?? null, 10_000, `the first message of "${text}"`)
 // Two rounds of fail through the reviewer chat, the same criterion (commit: the builder commits each time it is told).
 async function failing(factory: object, prompt = PROMPT) {
-  const l = await line('commit', { reviewer: {}, retries: 2, ...factory })
+  const l = await line('commit', { ...seats(1), retries: 2, ...factory })
   await l.c.call('secret.set', { name: 'API_TOKEN', value: SECRET })
   await l.enqueueText('ENG-1', prompt)
   const i = await until(() => (l.a.revs[0]?.sends.length ? l.a.revs[0]! : null), 10_000, "the reviewer's brief")
@@ -304,7 +304,7 @@ test("8: a past task is found by its journal's reasons and by its failed review'
     '- ENG-1 (ENG-1: repair the sign-in) — dropped — by the human',
   )
   // the reviewer's evidence and notes
-  const f = await line('commit', { reviewer: {}, retries: 0, wip: 3 })
+  const f = await line('commit', { ...seats(1), retries: 0, wip: 3 })
   await f.enqueue('ENG-1', 'x', { title: 'repair the sign-in' })
   const i = await until(() => (f.a.revs[0]?.sends.length ? f.a.revs[0]! : null), 10_000, "the reviewer's brief")
   await f.c.call('factory.verdict', {
@@ -335,7 +335,7 @@ test("8: a past task is found by its journal's reasons and by its failed review'
 test("10: a secret rotated while the reviewer runs: its old value, in the evidence or the model's answer, is redacted with the chat's own secrets (the lesson, its request, the search)", async () => {
   const OLD = 'old-r0tated-7713'
   says = () => `Never print the token ${OLD} in a test.`
-  const l = await line('commit', { reviewer: {}, retries: 0, watch: { model: WATCH } })
+  const l = await line('commit', { ...seats(1), retries: 0, watch: { model: WATCH } })
   await l.c.call('settings.setLocal', { project: l.p.id, patch: { env: { API_TOKEN: '${secret:API_TOKEN}' } } })
   await l.c.call('secret.set', { name: 'API_TOKEN', value: OLD })
   await l.enqueueText('ENG-1', PROMPT)

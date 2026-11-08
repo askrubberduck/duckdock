@@ -11,7 +11,7 @@ import {
   type Workspace,
 } from '../protocol.ts'
 import { openDb } from './db.ts'
-import { aTick, cleanup, fakeGh, line, type Mode, until } from './hostd-harness.ts'
+import { aTick, cleanup, fakeGh, line, type Mode, until, seats } from './hostd-harness.ts'
 
 afterEach(cleanup)
 fakeGh()
@@ -127,7 +127,7 @@ test("a builder's proposals wait in the gate: no wip place, no chat; a fourth fr
 }, 30_000)
 
 test('the reviewer cannot propose; the builder still can while its item is reviewed', async () => {
-  const { c, p, reach, a, list } = await line('commit', { reviewer: {} })
+  const { c, p, reach, a, list } = await line('commit', { ...seats(1) })
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-1' })
   await reach('ENG-1', 'reviewing')
   const i = await until(() => a.revs[0]?.token ?? null, 10_000, 'the reviewer')
