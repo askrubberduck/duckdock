@@ -29,6 +29,7 @@ export interface TicketView {
   body: string /* markdown */
   comments: TicketComment[]
   parent?: string
+  parentTitle?: string
   children?: Ticket[]
   blockedBy?: Ticket[]
   blocks?: Ticket[]

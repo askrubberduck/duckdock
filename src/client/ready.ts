@@ -47,7 +47,7 @@ export function factText(f: FactoryFact): { label: string; text: string } {
 }
 // A fact's mark: held, failed, or (open blockers) waited for.
 export const factMark = (f: FactoryFact) => (f.ok ? '✓' : f.id === 'blockers' ? '⧗' : '✗')
-// The prompt the builder gets, in its order: the factory's blocks, the ticket's brief after instruction and kind.
+// The prompt the builder gets, in its order: the factory's blocks, the ticket's brief after instruction, kind and why.
 export const briefParts = (
   r: FactoryReadyRow,
 ): { id: FactoryReadyRow['blocks'][number]['id'] | 'brief'; factory: boolean; label: string; text: string }[] => {
@@ -64,6 +64,7 @@ export const briefParts = (
     ...b('lessons'),
     ...b('instruction'),
     ...b('kind'),
+    ...b('why'),
     ...(r.brief
       ? [{ id: 'brief' as const, factory: false, label: t('factory.ready.fromTracker'), text: r.brief }]
       : []),

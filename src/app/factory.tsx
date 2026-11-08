@@ -31,6 +31,8 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 
 import {
   acceptable,
+  chainOf,
+  epicOf,
   escapable,
   headOf,
   laneOf,
@@ -43,6 +45,8 @@ import {
   standing,
   titleOf,
   toPrOk,
+  unowned,
+  unownedOf,
 } from '../client/lane.ts'
 import { decisionModels } from '../client/models.ts'
 import { briefParts, factMark, factText, fixesOf, fixLine, judgmentText, lineTags, position } from '../client/ready.ts'
@@ -261,6 +265,7 @@ export function Factory({
   const [sel, setSel] = useState('') // Needs you: the picked entry's k
   const [gsel, setGsel] = useState('') // the Gate: the picked proposal's k
   const [answering, setAnswering] = useState('') // Line: the row whose Needs you entry is open under it, its k
+  const [bare, setBare] = useState('') // Line: the project (host/id) showing only its runs with no initiative
   const phone = usePhone() // the sidebar's view rows are not there: chips under the bar (Needs you is a tab of its own)
   // Line: a held row whose escaped defect is being told (factory.escape), its k, and the reason typed (required)
   const [escaping, setEscaping] = useState({ k: '', why: '' })
@@ -474,6 +479,12 @@ export function Factory({
         const chat = chatOf(p.host, i)
         return (
           <>
+            <div
+              className="dim small"
+              data-chain
+            >
+              {t('factory.chain', { chain: chainOf(i, p.config?.product?.goal) })}
+            </div>
             {i.state === 'delivered' && (
               <DocCard
                 head={titleOf(i)}
@@ -841,7 +852,7 @@ export function Factory({
             ) : (
               titleOf(i)
             )}
-            {i.parent && <span className="dim"> · {t('factory.lane.sub', { key: i.parent })}</span>}
+            {i.parent && <span className="dim"> · {epicOf(i)}</span>}
           </td>
           <td>
             <Pips ps={pipsOf(i)} />
@@ -1015,7 +1026,9 @@ export function Factory({
         {projects.length > 0 && (
           <>
             {projects.map((p) => {
-              const rows = laneOrder(p.items),
+              const pk = `${p.host}/${p.id}`,
+                un = unownedOf(p.items),
+                rows = laneOrder(p.items).filter((i) => bare !== pk || unowned(i)),
                 hd = p.config && headOf(p.items, p.config)
               return (
                 <div
@@ -1038,6 +1051,17 @@ export function Factory({
                       </>
                     ) : (
                       <span className="badge fac-halted">{t('factory.notSetUp')}</span>
+                    )}
+                    {un.n > 0 && (
+                      <button
+                        className="chip"
+                        data-unowned
+                        aria-pressed={bare === pk}
+                        title={t('factory.unownedWhy')}
+                        onClick={() => setBare(bare === pk ? '' : pk)}
+                      >
+                        {t('factory.unowned', un)}
+                      </button>
                     )}
                     {p.metrics?.usdPerKept != null && (
                       <span className="dim small">

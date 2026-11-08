@@ -163,7 +163,7 @@ test('the queue: one row per ticket, needs you first, then running, queued, bloc
     'ENG-159:done',
   ])
   expect(html(m.find((e) => e.props['data-week'] !== undefined)!)).toMatch(/\$\d+\.\d\d of \$20 this week/)
-  expect(html(m.card('ENG-169'))).toContain('sub of ENG-150')
+  expect(html(m.card('ENG-169'))).toContain(' · ENG-150 Webhooks you can trust') // its epic, key and title
   // the acts: the first one inline and ⋯; all of them in the row's menu, the ticket after them
   expect(
     all(m.find((e) => e.props.className === 'fac-rowacts', m.card('ENG-169')))
@@ -391,7 +391,58 @@ test('links: a ticket put on from its epic keeps the epic as parent; a blocked r
       .join(' ')
   expect(why('ENG-165')).toBe('blocked ⛔ waits on ENG-160')
   expect(why('ENG-142')).toBe(' queued · position 2') // behind ENG-162 alone (the gate's are not queued yet)
-  expect(renderToStaticMarkup(m.card('ENG-142'))).toContain('sub of ENG-150')
+  expect(renderToStaticMarkup(m.card('ENG-142'))).toContain('ENG-150 Webhooks you can trust')
+  m.done()
+})
+
+test("no initiative: the line's chip counts its runs with no epic and their $, a click shows only them; Needs you says why each runs", async () => {
+  const mock = createMockClient()
+  state.hosts = mock.hosts()
+  await mock.call('local', 'settings.setLocal', {
+    project: 'p1',
+    patch: { factory: { product: { role: 'pm', goal: 'Fast, safe logins' } } },
+  })
+  // ENG-163 serves the epic too, as its ticket would say
+  const list = async (h: string) => {
+    const r = await mock.call(h, 'factory.list', { project: 'p1' })
+    return {
+      ...r,
+      items: r.items.map((i) =>
+        i.key === 'ENG-163' ? { ...i, parent: 'ENG-150', parentTitle: 'Webhooks you can trust' } : i,
+      ),
+    }
+  }
+  const call = (h: string, m: string, a: unknown) =>
+    m === 'factory.list' ? list(h) : mock.call(h, m as never, a as never)
+  const m = await mount({ tickets: mockTickets(), call } as never)
+  const bare = (await list('local')).items.filter(
+    (i) =>
+      i.project === 'p1'
+      && !i.parent
+      && i.state !== 'dropped'
+      && !(i.key.startsWith('FP-') && (i.state === 'proposed' || i.state === 'deferred')),
+  )
+  const usd = bare.reduce((n, i) => n + i.costUsd, 0).toFixed(2)
+  const chip = () => m.find((e) => e.props['data-unowned'] !== undefined)!
+  expect(bare.length).toBeGreaterThan(0)
+  expect(html(chip())).toContain(`No initiative: ${bare.length} · $${usd}`)
+  const rows = () =>
+    all(m.find((e) => e.props['data-project'] === 'p1'))
+      .filter((e) => e.type === 'tr' && e.props['data-lane'])
+      .map((e) => e.props['data-key'])
+  expect(rows()).toContain('ENG-169')
+  await act(async () => chip().props.onClick())
+  await m.settle()
+  expect(rows().sort()).toEqual(bare.map((i) => i.key).sort()) // the epic's runs (ENG-163, ENG-169) and the gate's FP-<n> out
+  expect(chip().props['aria-pressed']).toBe(true)
+  await act(async () => chip().props.onClick())
+  await m.settle()
+  expect(rows()).toContain('ENG-169')
+  await m.view('needs')
+  await m.pick('need:ENG-163')
+  expect(html(m.v.el)).toContain('Why: ENG-163 → ENG-150: Webhooks you can trust → Fast, safe logins')
+  await m.pick('need:ENG-161')
+  expect(html(m.v.el)).toContain('Why: ENG-161 → no initiative → Fast, safe logins')
   m.done()
 })
 

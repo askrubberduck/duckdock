@@ -141,6 +141,7 @@ test("Linear: list normalized, filtered by the repo's team, cached 60 s; view wi
           data: {
             issue: {
               ...LIN_NODE,
+              parent: { identifier: 'ENG-0', title: 'Logins' },
               description: 'Body **md**',
               priorityLabel: 'High',
               createdAt: '2026-09-30',
@@ -188,7 +189,14 @@ test("Linear: list normalized, filtered by the repo's team, cached 60 s; view wi
   expect(calls.length).toBe(2)
   const v = await tk.view('ENG-1')
   expect([v.body, v.comments.map((x) => x.author)]).toEqual(['Body **md**', ['A', 'B']])
-  expect([v.priority, v.labels, v.reporter, v.createdAt]).toEqual(['High', ['bug'], 'Ann', '2026-09-30'])
+  expect([v.priority, v.labels, v.reporter, v.createdAt, v.parent, v.parentTitle]).toEqual([
+    'High',
+    ['bug'],
+    'Ann',
+    '2026-09-30',
+    'ENG-0',
+    'Logins',
+  ])
   expect(draftOf(v)).toBe(
     `ENG-1: Fix login\n\n${LIN_NODE.url}\n\nBody **md**\n\nComments:\n\nA (2026-10-01):\nfirst\n\nB (2026-10-03):\nlater`,
   )
@@ -204,6 +212,7 @@ test('Jira: list by JQL, Basic auth, ADF view; both trackers merge by update tim
             ...JIRA_ISSUE,
             fields: {
               ...JIRA_ISSUE.fields,
+              parent: { key: 'API-1', fields: { summary: 'Ops' } },
               priority: { name: 'Major' },
               labels: ['ops'],
               created: '2026-09-29T09:00:00.000+0000',
@@ -240,11 +249,13 @@ test('Jira: list by JQL, Basic auth, ADF view; both trackers merge by update tim
         === 'https://acme.atlassian.net/rest/api/3/issue/API-7?fields=summary,status,assignee,updated,description,comment,parent,issuelinks,priority,labels,created,reporter',
     ),
   ).toBe(true)
-  expect([v.priority, v.labels, v.reporter, v.createdAt]).toEqual([
+  expect([v.priority, v.labels, v.reporter, v.createdAt, v.parent, v.parentTitle]).toEqual([
     'Major',
     ['ops'],
     'Lee',
     '2026-09-29T09:00:00.000+0000',
+    'API-1',
+    'Ops',
   ])
   expect(new URL(calls.at(-1)!.url).searchParams.get('jql')).toBe('parent = "API-7" ORDER BY created ASC')
   expect(v.children?.map((x) => x.key)).toEqual(['API-7'])

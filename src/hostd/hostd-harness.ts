@@ -448,6 +448,7 @@ export function agent(mode: Mode) {
 type TicketOpts = {
   title?: string
   parent?: string
+  parentTitle?: string
   kind?: string | null
   criteria?: null
   category?: Ticket['category']
@@ -492,6 +493,7 @@ export async function tracker(c: Client) {
         body: `${/^Kind:/m.test(body) || o.kind === null ? '' : `Kind: ${o.kind ?? 'code'}\n\n`}${body}${/acceptance criteria/i.test(body) || o.criteria === null ? '' : '\n\n## Acceptance criteria\n- ok'}`,
         comments: o.comments ?? [],
         ...(o.parent && { parent: o.parent }),
+        ...(o.parentTitle && { parentTitle: o.parentTitle }),
         ...(o.blockedBy && { blockedBy: rel(o.blockedBy) }),
         ...(o.children && { children: rel(o.children) }),
         fetchedAt: Date.now(),

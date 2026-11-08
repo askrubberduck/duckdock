@@ -23,12 +23,13 @@ test.skipIf(!Bun.which('tmux'))(
     await keys('Enter')
     await until(
       'the line',
+      // the head's runs with no epic, and their $; a row under an epic names it, key and title
       (s) =>
-        /── demo · local[^─]* ──\s+Halt/.test(s)
+        /── demo · local[^─]* · No initiative: \d+ · \$\d+\.\d\d ──\s+Halt/.test(s)
         && /› ── demo[^\n]*\n[^\n]*! ENG-161\s+●◉○✕○○○○ fix.*needs you: no commits after 2 retries\s+12t · \$3\.10/.test(
           s,
         )
-        && /ENG-169\s+●●●◉○○○○ .*inspector reading/.test(s)
+        && /ENG-169\s+●●●◉○○○○ fix it · ENG-150 Webhooks you can trust .*inspector reading/.test(s)
         && /ENG-160\s+●●●●●◉○○ .*PR open/.test(s)
         && /ENG-158#2\s+●●●●●●●◐ .*held · /.test(s)
         && /ENG-157\s+●{8} .*held ✓/.test(s),
@@ -39,6 +40,7 @@ test.skipIf(!Bun.which('tmux'))(
       'its question',
       (s) =>
         s.includes('ENG-161: no commits after 2 retries')
+        && s.includes('Why: ENG-161 → no initiative')
         && s.includes('q Queue again · p To PR · d Drop')
         && s.includes('✗ verdict 4/5')
         && s.includes('✗ the export runs under 1 s for 10k rows'),
@@ -255,8 +257,9 @@ test.skipIf(!Bun.which('tmux'))(
     await until(
       'the admission',
       (s) =>
-        /── demo · local · wip 4 \/ 1 · \$\d+\.\d\d of \$\d+ this week ──\s+Halt/.test(s)
-        && s.includes('watch off (admitted 9/10) · decide off'),
+        /── demo · local · wip 4 \/ 1 · \$\d+\.\d\d of \$\d+ this week · No initiative: \d+ · \$\d+\.\d\d ──\s+Halt/.test(
+          s,
+        ) && s.includes('watch off (admitted 9/10) · decide off'),
     )
   },
   30_000,

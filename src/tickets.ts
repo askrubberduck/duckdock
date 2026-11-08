@@ -667,7 +667,7 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
       const d = await gql(
         c,
         LIN.view,
-        `query($id: String!) { issue(id: $id) { ${ISSUE} description priorityLabel createdAt creator { name } labels { nodes { name } } parent { identifier } ${RELATIONS} children(first: 100) { nodes { ${ISSUE} } } comments(first: 50) { nodes { body createdAt user { name } } } } }`,
+        `query($id: String!) { issue(id: $id) { ${ISSUE} description priorityLabel createdAt creator { name } labels { nodes { name } } parent { identifier title } ${RELATIONS} children(first: 100) { nodes { ${ISSUE} } } comments(first: 50) { nodes { body createdAt user { name } } } } }`,
         { id: key },
       )
       if (!d.issue) throw new Error(`linear: no issue ${key}`)
@@ -688,7 +688,10 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
         body: i.description ?? '',
         comments,
         ...meta,
-        ...(d.issue.parent && { parent: d.issue.parent.identifier }),
+        ...(d.issue.parent && {
+          parent: d.issue.parent.identifier,
+          ...(d.issue.parent.title && { parentTitle: d.issue.parent.title }),
+        }),
         ...(children.length && { children }),
         ...grouped(linearRels(d.issue)),
         fetchedAt: Date.now(),
@@ -725,7 +728,10 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
       body: adfToMd(f?.description),
       comments,
       ...meta,
-      ...(i.fields?.parent?.key && { parent: i.fields.parent.key }),
+      ...(i.fields?.parent?.key && {
+        parent: i.fields.parent.key,
+        ...(i.fields.parent.fields?.summary && { parentTitle: i.fields.parent.fields.summary }),
+      }),
       ...(children.length && { children }),
       ...grouped(jiraRels(i, c.jira!.site)),
       fetchedAt: Date.now(),

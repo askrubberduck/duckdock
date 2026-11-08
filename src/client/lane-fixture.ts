@@ -98,6 +98,7 @@ export const factoryItem = (
   source: 'human',
   spawnedFrom: null,
   parent: null,
+  parentTitle: null,
   url: null,
   blockedBy: [],
   blocked: false,

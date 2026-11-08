@@ -384,7 +384,7 @@ const baseView = (key: string): TicketView => {
       { author: 'Me', body: 'Looks like the `next` param is dropped.', createdAt: ago(3) },
     ],
     ...(key === 'ENG-151' && { blockedBy: [MOCK_TICKETS[0]!] }),
-    ...(MOCK_TICKETS.slice(0, 2).includes(x) && { parent: 'ENG-150' }),
+    ...(MOCK_TICKETS.slice(0, 2).includes(x) && { parent: 'ENG-150', parentTitle: 'Webhooks you can trust' }),
     fetchedAt: Date.now(),
   }
 }
@@ -875,6 +875,7 @@ export function createMockClient(): Client {
           },
         ],
         parent: 'ENG-150',
+        parentTitle: 'Webhooks you can trust',
         turns: 7,
         costUsd: 1.6,
         attempts: 1,
@@ -2411,6 +2412,7 @@ export function createMockClient(): Client {
         url: v.ticket.url,
         run: (old?.run ?? 0) + 1,
         parent: v.parent ?? null,
+        parentTitle: v.parentTitle ?? null,
         blockedBy,
         blocked: !!blockedBy.length,
       })
