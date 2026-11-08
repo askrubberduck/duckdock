@@ -221,10 +221,10 @@ export const chainOf = (i: FactoryItem, goal?: string) =>
   ]
     .filter(Boolean)
     .join(' → ')
-// A run on the line serving no epic (its ticket has no parent): dropped ones and an agent's proposal at the gate (FP-<n>,
-// no ticket yet) aside. The line's "no initiative" chip counts them with their spend.
+// A run on the line serving no epic (its ticket has no parent): runs off the line (OFF_LINE: closed or dropped) and an
+// agent's proposal at the gate (FP-<n>, no ticket yet) aside. The line's "no initiative" chip counts them with their spend.
 export const unowned = (i: FactoryItem) =>
-  !i.parent && i.state !== 'dropped' && !(/^FP-\d+$/.test(i.key) && GATE.includes(i.state))
+  !i.parent && !OFF_LINE.includes(i.state) && !(/^FP-\d+$/.test(i.key) && GATE.includes(i.state))
 export const unownedOf = (items: FactoryItem[]) => {
   const xs = items.filter(unowned)
   return { n: xs.length, usd: `$${xs.reduce((n, i) => n + i.costUsd, 0).toFixed(2)}` }
