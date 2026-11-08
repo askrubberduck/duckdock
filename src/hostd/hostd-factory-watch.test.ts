@@ -107,7 +107,7 @@ test("a secret answer repeated in a later question is redacted in the item's ask
 }, 20_000)
 
 test('stopped while its worktree is made: no chat, no prompt; queued again, it gets both', async () => {
-  const { a, c, p, item } = await line('held')
+  const { a, c, p, item, src } = await line('held')
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-1' })
   // as soon as start has moved it: it is then in workspaceCreate
   const it = await until(
@@ -119,6 +119,9 @@ test('stopped while its worktree is made: no chat, no prompt; queued again, it g
     'working',
   )
   expect([it.state, it.workspace, it.session]).toEqual(['waiting-human', null, null])
+  const made = () =>
+    git(src, ['worktree', 'list', '--porcelain']).then((x) => (x.split('\n\n').length > 1 ? true : null))
+  await until(made, 10_000, 'the worktree') // start goes on past it, to its stop check
   await aTick()
   expect([a.sends.length, (await c.call<Session[]>('session.list')).length, (await item('ENG-1')).state]).toEqual([
     0,

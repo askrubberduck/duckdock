@@ -336,7 +336,7 @@ function holdPush(cmd = 'git', sub = 'push') {
 
 test('a halt during the push stops short of the PR; it comes once the halt ends', async () => {
   ghReset()
-  const { c, p, a, reach, item } = await line('commit', ON)
+  const { c, p, a, reach, item, src } = await line('commit', ON)
   const hold = holdPush()
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-13' })
   await inspecting(item, 'ENG-13')
@@ -346,7 +346,9 @@ test('a halt during the push stops short of the PR; it comes once the halt ends'
   await hold.pushing()
   await c.call('factory.halt', { project: p.id, on: true })
   hold.release()
-  await aTick() // the push done, a tick past it
+  const pushed = () => git(src, ['ls-remote', 'origin', 'refs/heads/duckdock/eng-13']).then((x) => x.trim() || null)
+  await until(pushed, 10_000, 'the push')
+  await aTick() // a tick past it
   expect([(await item('ENG-13')).state, prs()]).toEqual(['inspecting', []])
   await c.call('factory.halt', { project: p.id, on: false })
   await reach('ENG-13', 'pr')
