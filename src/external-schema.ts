@@ -15,6 +15,7 @@ export const trackerError = obj({
   errors: z.union([list(obj({ message: s.optional() })), z.record(z.string(), z.unknown())]).optional(),
   errorMessages: list(z.unknown()).optional(),
 })
+export type TrackerError = z.infer<typeof trackerError>
 const linearNode = obj({
   identifier: s,
   title: s,

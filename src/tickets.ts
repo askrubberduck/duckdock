@@ -1,6 +1,6 @@
 import type { z } from 'zod'
 
-import { trackerError } from './external-schema.ts'
+import { trackerError, type TrackerError } from './external-schema.ts'
 // Linear and Jira Cloud tickets for the client (serve, TUI), and for hostd serving agents with trackers a client synced
 // to it (agents "sync"; otherwise hosts never see a tracker token). Config is the client's trackers.json
 // (client/prefs.ts). No UI imports: hostd uses it too.
@@ -36,10 +36,15 @@ export type Req = <S extends z.ZodType>(url: string, schema: S, init?: RequestIn
 // tenant: comment ids' prefix, "linear" or the Jira site. statuses: where key can go, issue the id setStatus takes.
 // want: the status type move('started' | 'done') picks; lacks: the refusal when there is none. relations: key's, id
 // the one relate takes for it; issueId: another key's. create: the items in order onto ids and created, before the
-// relations. found: the tracker has key. user: who the credentials are.
+// relations. found: the tracker has key. user: who the credentials are. auth: the Authorization header (s: c's secrets,
+// as req redacts them). absent: a refusal (its status, e: its error fields) is the tracker's own not-found. prefix: a
+// mapped repo's key prefix (its team or project); a key of another is hand-made.
 export interface TrackerPort {
   readonly name: Tracker
   readonly tenant: string
+  auth(c: Trackers, s: ReturnType<typeof trackerSecrets>): string
+  absent(status: number, e: TrackerError): boolean
+  prefix(m: RepoMap): string | undefined
   list(m?: RepoMap): Promise<Ticket[]>
   view(key: string): Promise<Omit<TicketView, 'blockedBy' | 'blocks' | 'related' | 'fetchedAt'> & { rels: Rel[] }>
   editComment(key: string, raw: string, text: string): Promise<unknown>
@@ -88,21 +93,20 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
     return p
   }
 
-  // Every failure goes through here: the token never reaches a message. absent: Linear's own GraphQL not-found.
+  // Every failure goes through here: the token never reaches a message. absent: the port's own not-found.
   // A response not of schema's shape fails as one: "<tracker>: response.<path> must be <what>".
   async function req<S extends z.ZodType>(
     c: Trackers,
-    tracker: Tracker,
+    p: TrackerPort,
     url: string,
     schema: S,
     init: RequestInit = {},
   ): Promise<z.output<S>> {
     const secrets = trackerSecrets(c)
     try {
-      const auth = tracker === 'linear' ? c.linear!.apiKey : `Basic ${secrets.JIRA_BASIC}`
       const r = await f(url, {
         ...init,
-        headers: { Authorization: auth, Accept: 'application/json', 'Content-Type': 'application/json' },
+        headers: { Authorization: p.auth(c, secrets), Accept: 'application/json', 'Content-Type': 'application/json' },
         signal: AbortSignal.timeout(20_000),
       })
       const j: unknown = await r.json().catch(() => ({}))
@@ -111,22 +115,22 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
         (Array.isArray(e.errors) ? e.errors[0]?.message : undefined)
         ?? e.errorMessages?.[0]
         ?? Object.values(e.errors ?? {})[0]
-      if (!r.ok || why) {
-        const absent =
-          tracker === 'linear' && Array.isArray(e.errors) && /^Entity not found\b/.test(e.errors[0]?.message ?? '')
-        throw Object.assign(new Error(`${r.status}${why ? ` ${why}` : ` ${r.statusText}`}`), { absent })
-      }
+      if (!r.ok || why)
+        throw Object.assign(new Error(`${r.status}${why ? ` ${why}` : ` ${r.statusText}`}`), {
+          absent: p.absent(r.status, e),
+        })
       return parse(schema, j, 'response')
     } catch (e) {
-      throw Object.assign(new Error(redact(`${tracker}: ${(e as Error)?.message ?? e}`, secrets)), {
+      throw Object.assign(new Error(redact(`${p.name}: ${(e as Error)?.message ?? e}`, secrets)), {
         absent: !!(e as { absent?: boolean } | null)?.absent,
       })
     }
   }
 
   const port = (c: Trackers, x: Tracker): TrackerPort => {
-    const r: Req = (url, schema, init) => req(c, x, url, schema, init)
-    return x === 'linear' ? linearTracker(r) : jiraTracker(c, r)
+    const r: Req = (url, schema, init) => req(c, p, url, schema, init)
+    const p = x === 'linear' ? linearTracker(r) : jiraTracker(c, r)
+    return p
   }
 
   // Writes. Ids are "<tenant> <raw id>", so an id from another Jira site is never edited there; it, or one someone
@@ -212,7 +216,7 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
   // either can't tell a hand-made key). false: unmapped or a hand-made key, nothing to send.
   const mappedFor = (c: Trackers, key: string, origin?: string) => {
     const m = repo(c, origin),
-      own = m && (m.tracker === 'linear' ? m.team : m.project)
+      own = m && port(c, m.tracker).prefix(m)
     if (!m || (own && !key.startsWith(`${own.toUpperCase()}-`))) return false
     if (!c[m.tracker]) throw new Error(`${m.tracker} is mapped for this repo but not set up`)
     return true

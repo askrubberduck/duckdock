@@ -127,6 +127,9 @@ export function jiraTracker(c: Trackers, req: Req): TrackerPort {
     get tenant() {
       return c.jira!.site
     },
+    auth: (_, s) => `Basic ${s.JIRA_BASIC}`,
+    absent: () => false,
+    prefix: (m) => m.project,
     async list(m) {
       const who =
         m?.scope === 'all'
