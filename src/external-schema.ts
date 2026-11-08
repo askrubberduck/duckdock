@@ -70,7 +70,7 @@ export const linear = {
   labelCreate: obj({ issueLabelCreate: obj({ success: b.nullish(), issueLabel: obj({ id: s }).nullish() }).nullish() }),
 }
 
-// Atlassian Document Format: a node's attrs are read per node type (tickets.ts adfToMd).
+// Atlassian Document Format: a node's attrs are read per node type (tickets-jira.ts adfToMd).
 const adf = z.object(
   {
     type: s.optional(),
