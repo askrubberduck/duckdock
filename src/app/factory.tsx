@@ -27,7 +27,7 @@
 // Merge and release by rule: a pr row's Accept <sha> (factory.accept, M5, M6), an escaped row's Settle while it blocks a
 // release (factory.settle), the queue head's Sign off release <sha> while R5 waits (factory.release_signoff); the waits
 // themselves in where the row stands (lane.ts standing).
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useState, type ReactNode } from 'react'
 
 import {
   acceptable,
@@ -39,7 +39,6 @@ import {
   laneOrder,
   classable,
   classNames,
-  classTip,
   needsHuman,
   needWhy,
   pipsOf,
@@ -52,37 +51,45 @@ import {
 } from '../client/lane.ts'
 import { providerOut } from '../client/look.ts'
 import { decisionModels } from '../client/models.ts'
-import { briefParts, factMark, factText, fixesOf, fixLine, judgmentText, lineTags, position } from '../client/ready.ts'
 import { ago, state, msg } from '../client/store.ts'
 import { kindsFor } from '../client/ticket-edit.ts'
 import { FACTORY_FALLBACK_MS, onFactory } from '../client/ticket-lane.ts'
-import { writeEditOf, writeText } from '../client/tools.ts'
 import { feed } from '../client/views.ts'
-import { kindName, t, tn } from '../i18n/index.ts'
+import { kindName, t } from '../i18n/index.ts'
 import {
   GATE,
-  MAX_LESSON,
   RUNNING,
-  WATCH_MODEL,
-  type FactoryDecision,
   type FactoryItem,
-  type FactoryReady,
-  type FactoryReadyRow,
-  type FactoryLesson,
   type FactoryKind,
   type FactoryMetrics,
   type FactoryRoute,
-  type FactoryRouteModel,
-  type FactorySettings,
   type Result,
   type Session,
 } from '../protocol.ts'
-import { AskCard, DiffLines, Dispute, DocCard, LineQuestion, QuestionCard, Spent, StatePip, Verdict } from './chat.tsx'
+import { AskCard, Dispute, DocCard, LineQuestion, QuestionCard, Spent, StatePip } from './chat.tsx'
+import { Decisions, watchLine } from './factory-decisions.tsx'
+import { EnqueueForm, WriteRows } from './factory-enqueue.tsx'
+import { lessonActs, Lessons } from './factory-lessons.tsx'
+import {
+  ItemVerdict,
+  ViewButtons,
+  viewTip,
+  openView,
+  Kind,
+  Cls,
+  sameFamily,
+  summary,
+  outcomes,
+  kindsLine,
+  routeLine,
+  projectsOf,
+  type FactoryProject,
+} from './factory-parts.tsx'
 import { kbd, letter } from './keys.ts'
 import { Pips } from './lane.tsx'
 import { links } from './markdown.tsx'
 import type { Client } from './modals.tsx'
-import { lab, loadout } from './models.tsx'
+import { loadout } from './models.tsx'
 import { usePhone } from './phone.tsx'
 import { isRemote } from './tauri.ts'
 import { Icon } from './ui/icons.tsx'
@@ -94,145 +101,11 @@ export interface Enqueue {
   project: string
   key: string
 } // host, project: "" when not settled
-type Lists = Record<string, Result<'factory.list'>> // by host
+export type Lists = Record<string, Result<'factory.list'>> // by host
 
 const url = (s: string | null) => (s && /^https:\/\/\S+$/.test(s) ? s : undefined)
 
-type SetUp = (host: string, project: string) => void
-const summary = (c: FactorySettings) =>
-  t('factory.summary', {
-    wip: c.wip!,
-    turns: c.maxTurns!,
-    usd: c.maxUsd!,
-    agent: [c.agent ?? 'claude', c.model].filter(Boolean).join(' '),
-  })
-
-const pct = (x: number) => Math.round(x * 100)
-const outcomes = (m: FactoryMetrics) =>
-  m.held
-    ? t('factory.metrics', {
-        days: m.days,
-        k: m.held.k,
-        n: m.held.n,
-        lo: pct(m.held.lo),
-        hi: pct(m.held.hi),
-        usd: m.usdPerKept === null ? '—' : `$${m.usdPerKept.toFixed(2)}`,
-        win: m.inWindow,
-      })
-    : t('factory.metricsNone', { days: m.days, win: m.inWindow })
-const kindsLine = (m: FactoryMetrics) =>
-  (m.kinds ?? [])
-    .map((k) =>
-      t('factory.kindMetrics', {
-        kind: kindName(k.kind),
-        a: k.accepted,
-        r: k.rejected,
-        e: k.escaped,
-        usd: k.usdPerAccepted === null ? '—' : `$${k.usdPerAccepted.toFixed(2)}`,
-      }),
-    )
-    .join(' · ')
-// The router's line: by kind, each builder model's share, interval and $, then the best (none: n < minN for all).
-const modelName = (m: FactoryRouteModel) => `${m.agent} ${m.model ?? t('common.default')}`
-const routeLine = (r: FactoryRoute) =>
-  t('factory.routeLine', {
-    days: r.days,
-    auto: r.auto ? t('factory.routeAuto') : '',
-    kinds: r.kinds
-      .map(
-        (k) =>
-          `${kindName(k.kind)}: ${k.models
-            .map((m) =>
-              t('factory.routeModel', {
-                model: modelName(m),
-                k: m.k,
-                n: m.n,
-                lo: pct(m.lo),
-                hi: pct(m.hi),
-                usd: m.usdPerOk === null ? '—' : `$${m.usdPerOk.toFixed(2)}`,
-              }),
-            )
-            .join(', ')} → ${k.best ? modelName(k.best) : t('factory.routeNoBest', { minN: r.minN })}`,
-      )
-      .join(' · '),
-  })
-// An item's kind, as a chip.
-const Kind = ({ i }: { i: FactoryItem }) => <span className="fac-kind">{kindName(i.kind)}</span>
-// An item's class, as a chip; its limits the tip.
-const Cls = ({ i }: { i: FactoryItem }) =>
-  i.class && (
-    <span
-      className="fac-kind"
-      data-class={i.class}
-      title={classTip(i)}
-    >
-      {i.class}
-    </span>
-  )
-// The run's latest inspection, with its inspector chat's agent and model.
-const ItemVerdict = ({ v, by, open }: { v: NonNullable<FactoryItem['verdict']>; by?: Session; open?: boolean }) => (
-  <Verdict
-    criteria={v.criteria}
-    notes={v.notes}
-    by={by && `${by.agent} ${by.model ?? t('common.default')}`}
-    open={open}
-  />
-)
-// An item's views (ViewSettings), a button each by name: open (built first unless ready), spinning while it builds,
-// red with its log's tail when it failed (a click builds it again).
-const openView = (client: Client, host: string, i: FactoryItem, name: string) =>
-  client
-    .call(host, 'view.open', { project: i.project, key: i.key, name })
-    .then(({ port }) => links.view({ host, port, name, target: i.key, at: { project: i.project, key: i.key } }))
-const viewTip = (v: NonNullable<FactoryItem['views']>[number] | undefined, name: string) =>
-  v?.state === 'failed'
-    ? t('view.failedTip', { log: v.log ?? '' })
-    : t(v?.state === 'ready' ? 'view.openTip' : 'view.buildTip', { name })
-const ViewButtons = ({
-  host,
-  i,
-  names,
-  act,
-  client,
-}: {
-  host: string
-  i: FactoryItem
-  names: string[]
-  act: (p: Promise<unknown>) => unknown
-  client: Client
-}) => (
-  <>
-    {names.map((name) => {
-      const v = i.views?.find((x) => x.name === name)
-      return (
-        <button
-          key={name}
-          className={`sm fac-view${v?.state === 'failed' ? ' failed' : ''}`}
-          data-view={name}
-          disabled={v?.state === 'building'}
-          title={viewTip(v, name)}
-          onClick={() => act(openView(client, host, i, name))}
-        >
-          {v?.state === 'building' && <span className="spin" />}
-          {name}
-          {v && v.state !== 'building' && (
-            <span className={`fac-vtag ${v.state === 'ready' ? 'ok' : 'err'}`}>{t(`view.${v.state}`)}</span>
-          )}
-        </button>
-      )
-    })}
-  </>
-)
-// The watch of the same family as the product (claude, its only agent): no independent check.
-const sameFamily = (c?: FactorySettings) => !!c?.product && WATCH_MODEL.exec(c.watch?.model ?? '')?.[1] === 'claude'
-const watchLine = (d: FactoryDecision) =>
-  d.watch
-  && t('factory.watchSaid', {
-    answer: d.watch.answer,
-    p: pct(d.watch.p),
-    point: t(`factory.point.${d.watch.point as 'journal' | 'goal' | 'limits' | 'loop'}`),
-    reason: d.watch.reason,
-  })
+export type SetUp = (host: string, project: string) => void
 
 export type FactoryView = 'line' | 'needs' | 'gate' | 'decisions'
 // What the sidebar shows under Factory: the counts and the first set-up project (its settings).
@@ -334,27 +207,7 @@ export function Factory({
 
   // A project shows while its line is set up, has items or is halted; its name from the host's list.
   const shown = Object.entries(lists).filter(([host]) => up.includes(host))
-  const projects = shown.flatMap(([host, r]) => {
-    const h = state.hosts.find((x) => x.name === host)
-    const ids = [...new Set([...Object.keys(r.configured), ...r.items.map((i) => i.project), ...r.halted])]
-    return ids.map((id) => ({
-      host,
-      id,
-      metrics: metrics[host]?.find((m) => m.project === id),
-      route: routes[host]?.find((x) => x.project === id),
-      name: h?.projects.find((p) => p.id === id)?.name ?? id,
-      views: (lab('views') && !isRemote && h?.projects.find((p) => p.id === id)?.views) || [],
-      halted: r.halted.includes(id),
-      paused: (r.paused ?? []).includes(id),
-      config: r.configured[id],
-      items: r.items.filter((i) => i.project === id),
-      log: r.log.filter((l) => l.project === id),
-      decisions: (r.decisions ?? []).filter((d) => d.project === id),
-      admission: r.admission?.[id],
-      signoff: r.signoff?.[id],
-    }))
-  })
-  type P = (typeof projects)[number]
+  const projects = projectsOf(shown, metrics, routes)
   const candidates = state.hosts
     .filter((h) => h.connected)
     .flatMap((h) => h.projects.filter((p) => p.git).map((p) => ({ host: h.name, p })))
@@ -383,7 +236,7 @@ export function Factory({
   const clear = (k: string) => () => setNotes((n) => ({ ...n, [k]: '' }))
 
   // Needs you: one entry per lost admission, proposed lesson, pending decision and waiting item; why it is here, its body.
-  const where = (p: P) => `${p.name} · ${p.host}`
+  const where = (p: FactoryProject) => `${p.name} · ${p.host}`
   const inbox: {
     k: string
     item?: FactoryItem
@@ -753,7 +606,7 @@ export function Factory({
 
   // A row of the queue: its title opens the ticket page (a proposal, no ticket yet: the Gate); Answer opens its Needs
   // you entry under it, answered in place (the same call: gone everywhere).
-  const row = (p: P, i: FactoryItem) => {
+  const row = (p: FactoryProject, i: FactoryItem) => {
     const k = `${p.host}/${p.id}/${i.key}`,
       s = standing(i, p.items, p.config),
       link = url(i.reason),
@@ -1627,567 +1480,5 @@ export function Factory({
         />
       )}
     </section>
-  )
-}
-
-type Act = (p: Promise<unknown>) => Promise<unknown>
-// A proposed lesson's text to edit, then Approve (the edit with it) or Reject (factory.lesson).
-function lessonActs(
-  client: Client,
-  host: string,
-  l: FactoryLesson,
-  act: Act,
-  text: string,
-  setText: (v: string) => void,
-  prim = (f: () => unknown) => f,
-) {
-  const edited = text.trim() !== l.text && text.trim()
-  return (
-    <div className="fac-acts">
-      <input
-        aria-label={t('factory.lessonText')}
-        value={text}
-        maxLength={MAX_LESSON}
-        onChange={(e) => setText(e.target.value)}
-      />
-      <button
-        className="sm primary"
-        disabled={!text.trim()}
-        onClick={prim(
-          () =>
-            text.trim()
-            && act(
-              client.call(host, 'factory.lesson', {
-                project: l.project,
-                id: l.id,
-                verdict: 'approve',
-                ...(edited && { text: text.trim() }),
-              }),
-            ),
-        )}
-      >
-        {t('factory.approve')}
-      </button>
-      <button
-        className="sm"
-        onClick={() => act(client.call(host, 'factory.lesson', { project: l.project, id: l.id, verdict: 'reject' }))}
-      >
-        {t('factory.reject')}
-      </button>
-    </div>
-  )
-}
-
-// A project's lessons (factory.lessons), read while open: by state, each with its number and counts.
-export function Lessons({
-  client,
-  host,
-  project,
-  tick,
-  act,
-}: {
-  client: Client
-  host: string
-  project: string
-  tick: number
-  act: Act
-}) {
-  const [open, setOpen] = useState(false)
-  const [ls, setLs] = useState<FactoryLesson[]>([])
-  const [texts, setTexts] = useState<Record<number, string>>({})
-  useEffect(() => {
-    if (!open) return
-    let live = true
-    void client.call(host, 'factory.lessons', { project }).then(
-      (r) => live && setLs(r),
-      () => {},
-    )
-    return () => void (live = false)
-  }, [open, tick, host, project])
-  return (
-    <details
-      className="fac-lessons"
-      onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}
-    >
-      <summary className="dim small">{t('factory.lessons')}</summary>
-      {open && !ls.length && <Empty>{t('factory.noLessons')}</Empty>}
-      {(['active', 'proposed', 'retired'] as const).map(
-        (st) =>
-          ls.some((l) => l.state === st) && (
-            <div
-              key={st}
-              data-lessons={st}
-            >
-              <div className="dim small">{t(`factory.lessonState.${st}`)}</div>
-              {ls
-                .filter((l) => l.state === st)
-                .map((l) => (
-                  <div
-                    key={l.id}
-                    data-lesson={l.id}
-                    className={st === 'retired' ? 'dim small' : 'small'}
-                  >
-                    <b className="mono">L{l.id}</b> {st !== 'proposed' && l.text}{' '}
-                    <span className="dim">{t('factory.lessonCounts', { helped: l.helped, harmed: l.harmed })}</span>
-                    {st === 'active' && (
-                      <button
-                        className="sm"
-                        onClick={() =>
-                          act(client.call(host, 'factory.lesson', { project, id: l.id, verdict: 'retire' }))
-                        }
-                      >
-                        {t('factory.retire')}
-                      </button>
-                    )}
-                    {st === 'proposed'
-                      && lessonActs(client, host, l, act, texts[l.id] ?? l.text, (v) =>
-                        setTexts((m) => ({ ...m, [l.id]: v })),
-                      )}
-                  </div>
-                ))}
-            </div>
-          ),
-      )}
-    </details>
-  )
-}
-
-// The journal (factory.decisions) of the shown projects' hosts, newest first: searched (key, verdict, reason, the
-// matter) and by project; each with who decided, why, the watch's answer and what came of it. Read while shown.
-export function Decisions({
-  client,
-  projects,
-  tick,
-}: {
-  client: Client
-  projects: { host: string; id: string; name: string }[]
-  tick: number
-}) {
-  const [q, setQ] = useState('')
-  const [proj, setProj] = useState('') // host/project, "": all
-  const [rows, setRows] = useState<{ host: string; d: FactoryDecision }[] | null>(null) // null: not read yet
-  const hosts = [...new Set(projects.map((p) => p.host))].filter((h) => !proj || proj.startsWith(`${h}/`))
-  useEffect(() => {
-    let live = true
-    const timer = setTimeout(
-      () =>
-        void Promise.all(
-          hosts.map((h) =>
-            client
-              .call(h, 'factory.decisions', {
-                ...(q.trim() && { query: q.trim() }),
-                ...(proj && { project: proj.slice(h.length + 1) }),
-              })
-              .then(
-                (ds) => ds.map((d) => ({ host: h, d })),
-                () => [],
-              ),
-          ),
-        ).then((r) => live && setRows(r.flat().sort((a, b) => b.d.ts - a.d.ts))),
-      200,
-    ) // typing: one call once it stops
-    return () => void ((live = false), clearTimeout(timer))
-  }, [q, proj, tick, hosts.join()])
-  const nameOf = (host: string, id: string) => projects.find((p) => p.host === host && p.id === id)?.name ?? id
-  return (
-    <>
-      <div className="fac-jsearch">
-        <input
-          aria-label={t('factory.searchDecisions')}
-          placeholder={t('factory.searchDecisions')}
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-        />
-        <select
-          aria-label={t('work.project')}
-          value={proj}
-          onChange={(e) => setProj(e.target.value)}
-        >
-          <option value="">{t('factory.allProjects')}</option>
-          {projects.map((p) => (
-            <option
-              key={`${p.host}/${p.id}`}
-              value={`${p.host}/${p.id}`}
-            >
-              {p.name} · {p.host}
-            </option>
-          ))}
-        </select>
-      </div>
-      <div className="fac-body fac-journal">
-        {rows && !rows.length && <Empty>{t('factory.noDecisions')}</Empty>}
-        {rows?.map(({ host, d }) => (
-          <div
-            key={`${host}/${d.id}`}
-            id={`fac-dec-${host}-${d.id}`}
-            data-journal={d.id}
-            className="fac-jr"
-          >
-            <div>
-              <span className="fac-lab">
-                {nameOf(host, d.project)} #{d.id}
-              </span>
-              <div className="dim small">
-                {new Date(d.ts).toLocaleString()} · {t(`factory.subject.${d.subject}`)}
-              </div>
-            </div>
-            <div>
-              <div>
-                <b className="mono">{d.key}</b>: <b>{d.verdict ?? '…'}</b>{' '}
-                <span className="dim">{d.by === 'human' ? t('factory.human') : d.by.replace(/^product:/, '')}</span>
-                {d.revises && (
-                  <>
-                    {' '}
-                    <a
-                      className="link small"
-                      href={`#fac-dec-${host}-${d.revises}`}
-                    >
-                      {t('factory.revises', { id: d.revises })}
-                    </a>
-                  </>
-                )}
-              </div>
-              {d.reason && <div className="dim">{d.reason}</div>}
-              {d.text && <pre className="small">{d.text}</pre>}
-            </div>
-            <div className="w">
-              <span className={`badge fac-out-${d.outcome}`}>{t(`factory.outcome.${d.outcome}`)}</span>
-              {d.watch && <div className="dim small">{watchLine(d)}</div>}
-            </div>
-          </div>
-        ))}
-      </div>
-    </>
-  )
-}
-
-// project: "host/projectId" of a connected host's git project. The readiness card (factory.ready): a key read from the
-// tracker by its host, its facts green or red with what to fix in the ticket (open blockers: what it waits for, the
-// button on), the gate's judgment, the prompt the builder gets (the factory's blocks, labeled so, around the ticket's
-// text, untrusted, read again as the run starts) and the line's settings. Put on the line sends the key alone
-// (factory.enqueue by key), disabled while a fact is red. An epic: a row per open ticket with its facts,
-// one button for the ready ones. A project whose line is not set up (by its host's list) offers its setup instead.
-export function EnqueueForm({
-  client,
-  pre,
-  lists,
-  setUp,
-  done,
-}: {
-  client: Client
-  pre?: Enqueue
-  lists: Lists
-  setUp: SetUp
-  done: () => void
-}) {
-  const opts = state.hosts
-    .filter((h) => h.connected)
-    .flatMap((h) => h.projects.filter((p) => p.git).map((p) => ({ v: `${h.name}/${p.id}`, h: h.name, p })))
-  const [proj, setProj] = useState(opts.find((x) => x.v === `${pre?.host}/${pre?.project}`)?.v ?? opts[0]?.v ?? '')
-  const [key, setKey] = useState(pre?.key ?? '')
-  const [card, setCard] = useState<FactoryReady | null>(null)
-  const [model, setModel] = useState('') // the human's builder model for it; blank: the kind's, the router's or the project's
-  const [busy, setBusy] = useState(false)
-  const [err, setErr] = useState('')
-  // The project stays as picked: its host gone, nothing can be enqueued (never another project in its place). None
-  // picked yet (no host was up when the form opened): the first that comes.
-  const o = opts.find((x) => x.v === proj)
-  const bare = (x: (typeof opts)[number]) => !!lists[x.h] && !lists[x.h]!.configured[x.p.id]
-  useEffect(() => void (!proj && opts[0] && setProj(opts[0].v)), [proj, opts[0]?.v])
-  const asked = useRef('') // the project and key on screen: a card arriving for others is dropped
-  asked.current = `${o?.v} ${key.trim().toUpperCase()}`
-  // Cleared on a change at once: an answer landing before React renders it is dropped too.
-  const changed = () => ((asked.current = ''), setCard(null))
-  const run = (f: () => Promise<unknown>) => (
-    setBusy(true),
-    f()
-      .then(
-        () => setErr(''),
-        (e) => setErr(msg(e)),
-      )
-      .finally(() => setBusy(false))
-  )
-  const check = () =>
-    run(async () => {
-      const at = asked.current,
-        r = await client.call(o!.h, 'factory.ready', { project: o!.p.id, key: key.trim().toUpperCase() })
-      if (asked.current === at) setCard(r)
-    })
-  // The ready rows, one by one, by key alone; one refused, or left at the gate not ready (a fact only enqueue checks,
-  // a blocker cycle), keeps the card, with why, the rest go.
-  const put = () =>
-    run(async () => {
-      const at = asked.current,
-        failed: string[] = []
-      for (const r of card!.rows.filter((x) => x.ready))
-        await client
-          .call(o!.h, 'factory.enqueue', { project: o!.p.id, key: r.key, ...(model.trim() && { model: model.trim() }) })
-          .then(
-            (x) => x.items.forEach((i) => i.reason?.startsWith('not ready: ') && failed.push(`${i.key}: ${i.reason}`)),
-            (e) => failed.push(`${r.key}: ${msg(e)}`),
-          )
-      if (asked.current === at) await check()
-      if (failed.length) throw new Error(failed.join('; '))
-      done()
-    })
-  useEffect(() => void (pre?.key && o && check()), [])
-  const ready = card?.rows.filter((x) => x.ready) ?? []
-  const facts = (r: FactoryReadyRow) => (
-    <ul className="fac-dor">
-      {r.facts.map((f) => {
-        const x = factText(f)
-        return (
-          <li
-            key={f.id}
-            data-fact={f.id}
-            data-ok={f.ok}
-            data-wait={factMark(f) === '⧗' || undefined}
-          >
-            <b>{factMark(f)}</b>
-            <span>{x.label}</span>
-            <span className="dim">{x.text}</span>
-          </li>
-        )
-      })}
-    </ul>
-  )
-  const brief = (r: FactoryReadyRow) =>
-    briefParts(r).map((b) => (
-      <div
-        key={b.id}
-        className={`fac-quote${b.factory ? ' own' : ''}`}
-        data-block={b.id}
-      >
-        <span className={b.factory ? 'fac-own' : 'fac-untrusted'}>{b.label}</span>
-        <pre>{b.text}</pre>
-      </div>
-    ))
-  return (
-    <form
-      className="sec fac-enqueue"
-      onSubmit={(e) => (e.preventDefault(), o && key.trim() && check())}
-    >
-      <h4>{t('factory.enqueue')}</h4>
-      <div className="work-filters">
-        <select
-          aria-label={t('work.project')}
-          value={proj}
-          onChange={(e) => (setProj(e.target.value), changed())}
-        >
-          {!o && proj && <option value={proj}>{t('factory.gone', { project: proj })}</option>}
-          {opts.map((x) => (
-            <option
-              key={x.v}
-              value={x.v}
-            >
-              {x.p.name} · {x.h}
-              {bare(x) ? ` ${t('factory.notSetUpNote')}` : ''}
-            </option>
-          ))}
-        </select>
-        <input
-          className="mono"
-          aria-label={t('factory.key')}
-          placeholder="ENG-123"
-          value={key}
-          onChange={(e) => (setKey(e.target.value), changed())}
-        />
-        <input
-          className="mono"
-          aria-label={t('factory.modelField')}
-          placeholder={t('factory.modelHint')}
-          value={model}
-          onChange={(e) => setModel(e.target.value)}
-        />
-        {o && bare(o) ? (
-          <button
-            type="button"
-            className="link"
-            onClick={() => setUp(o.h, o.p.id)}
-          >
-            {t('factory.setUpLine')}
-          </button>
-        ) : (
-          <button
-            type="submit"
-            className="sm"
-            disabled={busy || !o || !key.trim()}
-          >
-            {t('factory.check')}
-          </button>
-        )}
-      </div>
-      {card && (
-        <div
-          className="fac-ready"
-          data-ready={card.key}
-        >
-          <div>
-            <b className="mono">{card.key}</b> {card.title}
-            {card.rows[0] && !card.epic && (
-              <>
-                {' '}
-                <a
-                  className="link small"
-                  href={card.rows[0].url}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  {t('factory.openTicket')}
-                </a>
-              </>
-            )}
-          </div>
-          <div className="fac-lab">{t('factory.ready.title')}</div>
-          {card.epic ? (
-            <div className="fac-kids">
-              <div className="small">
-                {card.rows.length ? t('factory.ready.epic', { n: card.rows.length }) : t('factory.ready.noKids')}
-              </div>
-              {card.rows.map((r) => (
-                <details
-                  key={r.key}
-                  data-row={r.key}
-                  data-ready={r.ready}
-                >
-                  <summary>
-                    <b className="mono">{r.key}</b> {r.title}{' '}
-                    {r.kind && <span className="fac-kind">{kindName(r.kind)}</span>}
-                    {!r.ready && <span className="err small"> · {fixesOf(r)}</span>}
-                  </summary>
-                  {facts(r)}
-                  {brief(r)}
-                </details>
-              ))}
-            </div>
-          ) : (
-            card.rows[0] && (
-              <>
-                {facts(card.rows[0])}
-                <div className="fac-lab">{t('factory.ready.brief')}</div>
-                <div data-brief>{brief(card.rows[0])}</div>
-              </>
-            )
-          )}
-          <ul className="fac-dor">
-            {card.judgments.map((j) => {
-              const x = judgmentText(card, j)
-              return (
-                <li
-                  key={j.id}
-                  data-judgment={j.id}
-                >
-                  <b>?</b>
-                  <span>{x.label}</span>
-                  <span className="dim">{x.text}</span>
-                </li>
-              )
-            })}
-          </ul>
-          <div className="fac-lab">{t('factory.ready.lineTitle')}</div>
-          <div className="chips">
-            {lineTags(card, `${o?.p.name ?? ''} · ${o?.h ?? ''}`).map((x) => (
-              <span
-                key={x.text}
-                className={`fac-tag${x.warn ? ' need' : ''}`}
-              >
-                {x.text}
-              </span>
-            ))}
-            <span className="dim small">{t('factory.ready.settings')}</span>
-          </div>
-          {!card.epic && card.rows[0] && !card.rows[0].ready && (
-            <div
-              className="err small"
-              role="status"
-            >
-              {fixLine(card.rows[0])}
-            </div>
-          )}
-          <div className="fac-acts">
-            <span className="dim small">{position(card)}</span>
-            <button
-              type="button"
-              className="primary sm"
-              disabled={busy || !o || bare(o) || !ready.length}
-              onClick={put}
-            >
-              {card.epic ? t('factory.ready.putAll', { n: ready.length }) : t('factory.enqueue')}
-            </button>
-          </div>
-        </div>
-      )}
-      {err && (
-        <div
-          className="err small"
-          role="alert"
-        >
-          {err}
-        </div>
-      )}
-    </form>
-  )
-}
-
-// A write batch at the gate (FactoryWrite rows), as the design's tab 3: each row its op, its ticket and parts, an edit's
-// diff against the ticket as proposed, any other agent text quoted as untrusted; checked unless the human unchecked it,
-// a row changed in the tracker since its proposal never.
-export function WriteRows({
-  ws,
-  off,
-  toggle,
-}: {
-  ws: NonNullable<FactoryItem['writes']>
-  off: number[]
-  toggle: (n: number) => void
-}) {
-  return (
-    <div
-      className="fac-ops"
-      data-writes
-    >
-      {ws.map((w, n) => {
-        const ed = writeEditOf(w),
-          x = writeText(w)
-        return (
-          <div
-            key={n}
-            className="fac-op"
-            data-row={n}
-            data-changed={w.changed ? '' : undefined}
-          >
-            <span className="fac-lab">{n + 1}</span>
-            <b className="mono small">{w.op}</b>
-            <div>
-              <span className="mono">{x.target}</span>
-              {ed ? (
-                <>
-                  {ed.title !== undefined && (
-                    <div className="small">{t('ap.ticketTitle', { was: ed.was, now: ed.title })}</div>
-                  )}
-                  {ed.body && <DiffLines ch={ed.body} />}
-                  {ed.folded > 0 && <div className="dim small">{tn('ap.ticketFolded', ed.folded)}</div>}
-                </>
-              ) : (
-                x.text && (
-                  <div className="fac-quote">
-                    <span className="fac-untrusted">{t('factory.writes.untrusted')}</span>
-                    <pre>{x.text}</pre>
-                  </div>
-                )
-              )}
-              <div className="dim small">{w.changed ? t('factory.writes.changed') : w.why}</div>
-            </div>
-            <input
-              type="checkbox"
-              aria-label={t('factory.writes.row', { n: n + 1 })}
-              checked={!w.changed && !off.includes(n)}
-              disabled={!!w.changed}
-              onChange={() => toggle(n)}
-            />
-          </div>
-        )
-      })}
-    </div>
   )
 }

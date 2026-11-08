@@ -1,0 +1,195 @@
+/** @jsxImportSource react */
+// The Factory screen's small pieces: its lines (summary, outcomes, kinds, router), item chips, view buttons and the
+// projects it shows.
+import { classTip } from '../client/lane.ts'
+import { state } from '../client/store.ts'
+import { kindName, t } from '../i18n/index.ts'
+import {
+  WATCH_MODEL,
+  type FactoryItem,
+  type FactoryMetrics,
+  type FactoryRoute,
+  type FactoryRouteModel,
+  type FactorySettings,
+  type Result,
+  type Session,
+} from '../protocol.ts'
+import { Verdict } from './chat.tsx'
+import { links } from './markdown.tsx'
+import type { Client } from './modals.tsx'
+import { lab } from './models.tsx'
+import { isRemote } from './tauri.ts'
+
+export const summary = (c: FactorySettings) =>
+  t('factory.summary', {
+    wip: c.wip!,
+    turns: c.maxTurns!,
+    usd: c.maxUsd!,
+    agent: [c.agent ?? 'claude', c.model].filter(Boolean).join(' '),
+  })
+
+export const pct = (x: number) => Math.round(x * 100)
+
+export const outcomes = (m: FactoryMetrics) =>
+  m.held
+    ? t('factory.metrics', {
+        days: m.days,
+        k: m.held.k,
+        n: m.held.n,
+        lo: pct(m.held.lo),
+        hi: pct(m.held.hi),
+        usd: m.usdPerKept === null ? '—' : `$${m.usdPerKept.toFixed(2)}`,
+        win: m.inWindow,
+      })
+    : t('factory.metricsNone', { days: m.days, win: m.inWindow })
+
+export const kindsLine = (m: FactoryMetrics) =>
+  (m.kinds ?? [])
+    .map((k) =>
+      t('factory.kindMetrics', {
+        kind: kindName(k.kind),
+        a: k.accepted,
+        r: k.rejected,
+        e: k.escaped,
+        usd: k.usdPerAccepted === null ? '—' : `$${k.usdPerAccepted.toFixed(2)}`,
+      }),
+    )
+    .join(' · ')
+
+// The router's line: by kind, each builder model's share, interval and $, then the best (none: n < minN for all).
+const modelName = (m: FactoryRouteModel) => `${m.agent} ${m.model ?? t('common.default')}`
+
+export const routeLine = (r: FactoryRoute) =>
+  t('factory.routeLine', {
+    days: r.days,
+    auto: r.auto ? t('factory.routeAuto') : '',
+    kinds: r.kinds
+      .map(
+        (k) =>
+          `${kindName(k.kind)}: ${k.models
+            .map((m) =>
+              t('factory.routeModel', {
+                model: modelName(m),
+                k: m.k,
+                n: m.n,
+                lo: pct(m.lo),
+                hi: pct(m.hi),
+                usd: m.usdPerOk === null ? '—' : `$${m.usdPerOk.toFixed(2)}`,
+              }),
+            )
+            .join(', ')} → ${k.best ? modelName(k.best) : t('factory.routeNoBest', { minN: r.minN })}`,
+      )
+      .join(' · '),
+  })
+
+// An item's kind, as a chip.
+export const Kind = ({ i }: { i: FactoryItem }) => <span className="fac-kind">{kindName(i.kind)}</span>
+
+// An item's class, as a chip; its limits the tip.
+export const Cls = ({ i }: { i: FactoryItem }) =>
+  i.class && (
+    <span
+      className="fac-kind"
+      data-class={i.class}
+      title={classTip(i)}
+    >
+      {i.class}
+    </span>
+  )
+
+// The run's latest inspection, with its inspector chat's agent and model.
+export const ItemVerdict = ({
+  v,
+  by,
+  open,
+}: {
+  v: NonNullable<FactoryItem['verdict']>
+  by?: Session
+  open?: boolean
+}) => (
+  <Verdict
+    criteria={v.criteria}
+    notes={v.notes}
+    by={by && `${by.agent} ${by.model ?? t('common.default')}`}
+    open={open}
+  />
+)
+
+// An item's views (ViewSettings), a button each by name: open (built first unless ready), spinning while it builds,
+// red with its log's tail when it failed (a click builds it again).
+export const openView = (client: Client, host: string, i: FactoryItem, name: string) =>
+  client
+    .call(host, 'view.open', { project: i.project, key: i.key, name })
+    .then(({ port }) => links.view({ host, port, name, target: i.key, at: { project: i.project, key: i.key } }))
+
+export const viewTip = (v: NonNullable<FactoryItem['views']>[number] | undefined, name: string) =>
+  v?.state === 'failed'
+    ? t('view.failedTip', { log: v.log ?? '' })
+    : t(v?.state === 'ready' ? 'view.openTip' : 'view.buildTip', { name })
+
+export const ViewButtons = ({
+  host,
+  i,
+  names,
+  act,
+  client,
+}: {
+  host: string
+  i: FactoryItem
+  names: string[]
+  act: (p: Promise<unknown>) => unknown
+  client: Client
+}) => (
+  <>
+    {names.map((name) => {
+      const v = i.views?.find((x) => x.name === name)
+      return (
+        <button
+          key={name}
+          className={`sm fac-view${v?.state === 'failed' ? ' failed' : ''}`}
+          data-view={name}
+          disabled={v?.state === 'building'}
+          title={viewTip(v, name)}
+          onClick={() => act(openView(client, host, i, name))}
+        >
+          {v?.state === 'building' && <span className="spin" />}
+          {name}
+          {v && v.state !== 'building' && (
+            <span className={`fac-vtag ${v.state === 'ready' ? 'ok' : 'err'}`}>{t(`view.${v.state}`)}</span>
+          )}
+        </button>
+      )
+    })}
+  </>
+)
+
+// The watch of the same family as the product (claude, its only agent): no independent check.
+export const sameFamily = (c?: FactorySettings) =>
+  !!c?.product && WATCH_MODEL.exec(c.watch?.model ?? '')?.[1] === 'claude'
+// A project shows while its line is set up, has items or is halted; its name from the host's list.
+export const projectsOf = (
+  shown: [string, Result<'factory.list'>][],
+  metrics: Record<string, FactoryMetrics[]>,
+  routes: Record<string, FactoryRoute[]>,
+) =>
+  shown.flatMap(([host, r]) => {
+    const h = state.hosts.find((x) => x.name === host)
+    const ids = [...new Set([...Object.keys(r.configured), ...r.items.map((i) => i.project), ...r.halted])]
+    return ids.map((id) => ({
+      host,
+      id,
+      metrics: metrics[host]?.find((m) => m.project === id),
+      route: routes[host]?.find((x) => x.project === id),
+      name: h?.projects.find((p) => p.id === id)?.name ?? id,
+      views: (lab('views') && !isRemote && h?.projects.find((p) => p.id === id)?.views) || [],
+      halted: r.halted.includes(id),
+      paused: (r.paused ?? []).includes(id),
+      config: r.configured[id],
+      items: r.items.filter((i) => i.project === id),
+      log: r.log.filter((l) => l.project === id),
+      decisions: (r.decisions ?? []).filter((d) => d.project === id),
+      admission: r.admission?.[id],
+      signoff: r.signoff?.[id],
+    }))
+  })
+export type FactoryProject = ReturnType<typeof projectsOf>[number]
