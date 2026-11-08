@@ -209,6 +209,25 @@ export function headOf(items: FactoryItem[], c: FactorySettings, now = Date.now(
     week: w.cap === false ? t('factory.lane.weekNoCap', { usd }) : t('factory.lane.week', { usd, cap: `$${w.cap}` }),
   }
 }
+// Its epic as the row names it: key and title.
+export const epicOf = (i: FactoryItem) => [i.parent, i.parentTitle].filter(Boolean).join(' ')
+// Why it runs: its key, its epic, the project's goal; no epic, "no initiative" in its place.
+export const chainOf = (i: FactoryItem, goal?: string) =>
+  [
+    i.key,
+    i.parent ? `${i.parent}${i.parentTitle ? `: ${i.parentTitle}` : ''}` : t('factory.noInitiative'),
+    goal?.trim(),
+  ]
+    .filter(Boolean)
+    .join(' → ')
+// A run on the line serving no epic (its ticket has no parent): dropped ones and an agent's proposal at the gate (FP-<n>,
+// no ticket yet) aside. The line's "no initiative" chip counts them with their spend.
+export const unowned = (i: FactoryItem) =>
+  !i.parent && i.state !== 'dropped' && !(/^FP-\d+$/.test(i.key) && (i.state === 'proposed' || i.state === 'deferred'))
+export const unownedOf = (items: FactoryItem[]) => {
+  const xs = items.filter(unowned)
+  return { n: xs.length, usd: `$${xs.reduce((n, i) => n + i.costUsd, 0).toFixed(2)}` }
+}
 // A project's spend this week (its items' runs touched in the last 7 days) and its weekly cap (none: false).
 const WEEK = 7 * 86_400_000
 export const weekSpend = (items: FactoryItem[], c?: FactorySettings, now = Date.now()) => ({

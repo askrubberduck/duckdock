@@ -48,17 +48,21 @@ import { labsTyped } from '../client/labs.ts'
 import {
   acceptable,
   blockersOf,
+  chainOf,
+  epicOf,
   escapable,
   headOf,
   laneOf,
   laneOrder,
   needKind,
+  needsHuman,
   pipText,
   RUNNING,
   short,
   standing,
   titleOf,
   toPrOk,
+  unownedOf,
 } from '../client/lane.ts'
 import { reopen, useLastOpen } from '../client/last.ts'
 import { accessText, CHECK_ROLE, deviceWhere, findingNote, MARK_LOOK, scriptState, spent } from '../client/look.ts'
@@ -2870,7 +2874,8 @@ function App({ client }: { client: Client }) {
             : ` (${a.admitted ? t('factory.admitted', { agree: a.eval!.agree, n: a.eval!.n }) : `${t('factory.shadow')}${a.lost ? `, ${t('factory.lost')}` : ''}`})`
           const items = r.items.filter((i) => i.project === id),
             c = r.configured[id],
-            hd = c && headOf(items, c)
+            hd = c && headOf(items, c),
+            un = unownedOf(items)
           const reload = () => call(host, 'factory.list', {}).then((x) => setFac((m) => ({ ...m, [host]: x })))
           // Its watch and decide models (the app's pickers), a row of their own under its items (the project's row has no
           // room left): enter on it picks one, then the model; a local setting.
@@ -2901,7 +2906,7 @@ function App({ client }: { client: Client }) {
           }
           const head: Item = {
             id: `${host}/${id}`,
-            left: `── ${name} · ${host}${hd ? ` · ${hd.wip} · ${hd.week}` : ''}${halted ? ` · ${t('factory.halted')}` : ''}${paused ? ` · ${t('factory.paused')}` : ''} ──`,
+            left: `── ${name} · ${host}${hd ? ` · ${hd.wip} · ${hd.week}` : ''}${un.n ? ` · ${t('factory.unowned', un)}` : ''}${halted ? ` · ${t('factory.halted')}` : ''}${paused ? ` · ${t('factory.paused')}` : ''} ──`,
             right: t(halted ? 'factory.resume' : 'factory.halt'),
             fg: halted ? C.warn : C.text,
             keep: true,
@@ -3038,7 +3043,7 @@ function App({ client }: { client: Client }) {
                 verdictBy: insp && `${insp.agent} ${insp.model ?? t('common.default')}`,
               }
               const scroll = i.verdict || i.dispute ? `↑↓ ${t('factory.scroll')} · ` : ''
-              // The app's queue row: key, pips, title (sub of its parent), where it stands with its state pip, its spend (short);
+              // The app's queue row: key, pips, title (its epic's key and title), where it stands with its state pip, its spend (short);
               // the needs-you accent, the blocked red. Where it stands takes what the row leaves past the key and pips (the
               // popup's inner width less the mark and pip): those are never cut away behind it, the title may be.
               const st = standing(i, items, c),
@@ -3064,13 +3069,18 @@ function App({ client }: { client: Client }) {
                         rebuild: () => rebuildView(host, { project: id, key: i.key, name }, i.key),
                       })),
                     )
-              const pop = (x: Extract<Pop, { k: 'choose' }>) =>
+              // needs you: why it runs (its epic, the goal) under what it asks, as the app's entry
+              const pop = (y: Extract<Pop, { k: 'choose' }>) => {
+                const x = needsHuman(i)
+                  ? { ...y, text: `${y.text}\n${t('factory.chain', { chain: chainOf(i, c?.product?.goal) })}` }
+                  : y
                 setPop(
                   vns.length
                     ? { ...x, hint: `${x.hint ? `${x.hint} · ` : ''}v ${t('view.key')}`, opts: { ...x.opts, v } }
                     : x,
                 )
-              const left = `${(i.run > 1 ? `${i.key}#${i.run}` : i.key).padEnd(9)} ${pipText(i)} ${titleOf(i)}${i.parent ? ` · ${t('factory.lane.sub', { key: i.parent })}` : ''}`
+              }
+              const left = `${(i.run > 1 ? `${i.key}#${i.run}` : i.key).padEnd(9)} ${pipText(i)} ${titleOf(i)}${i.parent ? ` · ${epicOf(i)}` : ''}`
               return {
                 id: `${host}/${id}/${i.key}`,
                 view: () =>

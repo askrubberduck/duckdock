@@ -954,6 +954,7 @@ export interface FactoryItem {
   source: 'human' | 'agent' | 'chat' | `tracker:${string}`
   spawnedFrom: string | null
   parent: string | null // its ticket's parent in the tracker (a subtask's, an epic child's), as read with the ticket
+  parentTitle: string | null // that parent's title as the tracker gave it (untrusted text), null: none read
   // blockedBy: keys it waits for, its ticket's blocked-by links as last read (each check reads them again; an FP-<n>'s,
   // the gate's), each cleared by fact: a code item's landed SHA in origin/<the base it starts from>, a
   // document's accepted, a key off the line its ticket done in the repo's mapped tracker; an escaped, closed or dropped
@@ -1075,9 +1076,10 @@ export interface FactoryJudgment {
 }
 // brief: the ticket's part of the prompt the builder gets (tickets.ts draftOf; tracker text, untrusted; read again at
 // the run's first start). blocks: the factory's own parts of it, in the prompt's order, the brief between instruction
-// (with kind) and similar: lessons (the project's active ones), instruction (the line's), kind (the kind's own
-// instruction, the owner's), similar (past tasks like it); an empty one left out. ready: every fact ok but blockers.
-export const READY_BLOCKS = ['lessons', 'instruction', 'kind', 'similar'] as const
+// (with why) and similar: lessons (the project's active ones), instruction (the line's), kind (the kind's own
+// instruction, the owner's), why (the epic it serves and the project's goal), similar (past tasks like it); an empty
+// one left out. ready: every fact ok but blockers.
+export const READY_BLOCKS = ['lessons', 'instruction', 'kind', 'why', 'similar'] as const
 export interface FactoryReadyRow {
   key: string
   title: string
