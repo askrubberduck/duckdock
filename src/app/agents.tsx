@@ -4,6 +4,7 @@
 // paths, and the agent's own env. Everything here is the switched host's; the loadout is app-wide (models.tsx).
 import { type ReactNode, useEffect, useState, useSyncExternalStore } from 'react'
 
+import { AGENT_TRAITS, isAgent } from '../agents.ts'
 import type { Installable } from '../client/install.ts'
 import type { Slot } from '../client/models.ts'
 import { loginCmd, type LoginKind } from '../client/native.ts'
@@ -12,7 +13,6 @@ import type { Client, HostState } from '../client/types.ts'
 import { locale, t, type MsgKey } from '../i18n/index.ts'
 import {
   isV1,
-  AGENT_HOME,
   AGENTS,
   TYPESAFE_KEY,
   TYPESAFE_MODEL,
@@ -206,9 +206,9 @@ export function UpdateButton({
     </button>
   ) : null
 }
-// A tool to (re)install: missing, or opencode still on v1.
+// A tool to (re)install: missing, or still on a v1 where only v2 works (opencode).
 export const toInstall = (tool: string, x: { version?: string | null } | null | undefined) =>
-  !x || (tool === 'opencode' && isV1(x.version))
+  !x || (isAgent(tool) && AGENT_TRAITS[tool].needsV2 && isV1(x.version))
 
 // Advanced: proxy & paths, typed fields over the agent's own env (the raw editor below lists them too): its home
 // dir, proxy base URL and write-only keys (a hostd secret <AGENT>_<VAR> behind a ${secret:…} reference). opencode
@@ -405,7 +405,7 @@ function AgentBody({
           </>
         }
       >
-        {a !== 'opencode' && a !== 'antigravity' && (
+        {AGENT_TRAITS[a].apiChoice && (
           <div
             className="auth-cards"
             role="radiogroup"
@@ -436,7 +436,7 @@ function AgentBody({
               aria-checked={mode === 'api'}
               className={`auth-card${mode === 'api' ? ' on' : ''}`}
               disabled={!API_KEY[a] || sign.busy}
-              title={API_KEY[a] ? undefined : t('agents.apiCodex')}
+              title={API_KEY[a] ? undefined : t('agents.apiNoKey')}
               onClick={() => setWant('api')}
             >
               <Icon
@@ -452,7 +452,7 @@ function AgentBody({
             </button>
           </div>
         )}
-        {a === 'codex' && <small className="dim">{t('agents.apiCodex')}</small>}
+        {AGENT_TRAITS[a].apiChoice && !API_KEY[a] && <small className="dim">{t('agents.apiNoKey')}</small>}
         {mode === 'api' && API_KEY[a] ? (
           <KeyField
             name={API_KEY[a]!.secret}
@@ -473,7 +473,7 @@ function AgentBody({
               recheck={recheck}
             />
             {auth?.info && auth.info.length > 0 && <Info info={auth.info} />}
-            {a === 'opencode' && (
+            {AGENT_TRAITS[a].providers && (
               <div className="field-block">
                 <b>{t('agents.providerKeys')}</b>
                 <small className="dim">{t('agents.providerKeysNote')}</small>
@@ -490,7 +490,7 @@ function AgentBody({
               </div>
             )}
             <div className="row-actions">
-              {a === 'codex' && host !== 'local' ? ( // a remote codex can log in with a device code too
+              {AGENT_TRAITS[a].deviceLogin && host !== 'local' ? ( // a remote one can log in with a device code too
                 <span className="split">
                   {run}
                   <MenuButton
@@ -513,7 +513,7 @@ function AgentBody({
               ) : (
                 run
               )}
-              {a === 'opencode' && <span className="dim small">{t('agents.opencodeLogin')}</span>}
+              {AGENT_TRAITS[a].providers && <span className="dim small">{t('agents.providersLogin')}</span>}
             </div>
             {auth?.warning && <div className="banner warn">{auth.warning}</div>}
           </>
@@ -562,9 +562,9 @@ function AgentBody({
         </summary>
         <small className="dim">{t('agents.advNote')}</small>
         <AutoField
-          label={t('agents.home', { v: AGENT_HOME[a] })}
-          value={cur.env?.[AGENT_HOME[a]] ?? ''}
-          save={envSet(AGENT_HOME[a], homeS)}
+          label={t('agents.home', { v: AGENT_TRAITS[a].homeEnv })}
+          value={cur.env?.[AGENT_TRAITS[a].homeEnv] ?? ''}
+          save={envSet(AGENT_TRAITS[a].homeEnv, homeS)}
           hint={homeS.err || undefined}
           placeholder={t('agents.homePlaceholder')}
           className="mono"

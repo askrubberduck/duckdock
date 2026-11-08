@@ -1,10 +1,11 @@
 // The demo's chats: their events, scripted turns and timers, and the session.* calls.
 import { createHash } from 'node:crypto'
 
+import { AGENT_TRAITS } from '../../agents.ts'
 import { defaultNamed } from '../../hostd/db.ts'
 import { handoffText, handoffTitle } from '../../hostd/handoff.ts'
 import { checkImages } from '../../hostd/images.ts'
-import { cleanName, midTurn, PLAN_AGENTS, settled } from '../../protocol.ts'
+import { cleanName, midTurn, settled } from '../../protocol.ts'
 import type { AgentEvent, ImageMime, ImageRef, Session, SessionEvent } from '../../protocol.ts'
 import type { Ctx, Deps, Handlers, Seed } from './index.ts'
 import {
@@ -256,7 +257,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
       if (p.effort) s.effort = p.effort
       if (p.fast) s.fast = true
       if (
-        PLAN_AGENTS.includes(p.agent)
+        AGENT_TRAITS[p.agent].plan
         && (p.plan ?? cx.call(host, 'settings.get', { project: w.projectId }).effective.plan ?? true)
       )
         s.plan = true

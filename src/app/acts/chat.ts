@@ -1,10 +1,11 @@
 // App's chat acts: the model and effort, approvals and plans, sending and the sent history, forks, remove, Remote.
 import type { Dispatch, SetStateAction, RefObject } from 'react'
 
+import { AGENT_TRAITS } from '../../agents.ts'
 import { key, notify, recall, rows, type Key, waitingAfter, state } from '../../client/store.ts'
 import { answerPlan, type PlanAct } from '../../client/tools.ts'
 import { t } from '../../i18n/index.ts'
-import { PLAN_AGENTS, type ApprovalDecision, type PermissionMode, midTurn } from '../../protocol.ts'
+import { type ApprovalDecision, type PermissionMode, midTurn } from '../../protocol.ts'
 import type { ForkAt } from '../chat.tsx'
 import type { ChatState } from '../hooks/use-chat.ts'
 import type { WorkspaceState } from '../hooks/use-workspace.ts'
@@ -221,7 +222,7 @@ export function chatActs(deps: ChatDeps) {
             ...(m.effort && { effort: m.effort }),
             ...(fast && { fast: true }),
             ...(Object.keys(deps.pickOpts).length && { options: deps.pickOpts }),
-            ...(deps.plan && PLAN_AGENTS.includes(m.agent) && { plan: deps.plan === 'on' }),
+            ...(deps.plan && AGENT_TRAITS[m.agent].plan && { plan: deps.plan === 'on' }),
             prompt: deps.text,
             ...(images.length && { images }),
           })

@@ -1,4 +1,5 @@
-import { AGENT_EXE, AGENT_HOME, AGENTS, type AgentKind, type HostSettings, type HostStatus } from '../protocol.ts'
+import { AGENT_TRAITS } from '../agents.ts'
+import { AGENTS, type AgentKind, type HostSettings, type HostStatus } from '../protocol.ts'
 
 // argv run with its executable's dir first in PATH when that is a path: a terminal over `ssh host cmd` has no login
 // shell's PATH, and an agent installed as a node script (nvm, bun) finds its node next to it.
@@ -18,10 +19,10 @@ const LOGIN_ARGS: Record<LoginKind, string[]> = {
   antigravity: [],
   gh: ['auth', 'login', '--web', '--git-protocol', 'https', '--hostname', 'github.com'],
 }
-export const loginCmd = (a: LoginKind, exe: string = a === 'gh' ? a : AGENT_EXE[a], device = false) => [
+export const loginCmd = (a: LoginKind, exe: string = a === 'gh' ? a : AGENT_TRAITS[a].exe, device = false) => [
   exe,
   ...LOGIN_ARGS[a],
-  ...(device && a === 'codex' ? ['--device-auth'] : []),
+  ...(device && a !== 'gh' && AGENT_TRAITS[a].deviceLogin ? ['--device-auth'] : []),
 ]
 // loginCmd with the agent's home-dir override from the host's settings (settings.get), as its chats get it
 // (hostd server.ts): the login lands where they look. Never a ${secret:…} one.
@@ -30,7 +31,7 @@ export function loginArgv(a: LoginKind, s: HostSettings | null | undefined, exe?
 }
 // `env VAR=home`, the agent's home-dir override from the host's settings, or nothing.
 export function homeEnv(a: AgentKind, s: HostSettings | null | undefined): string[] {
-  const v = AGENT_HOME[a],
+  const v = AGENT_TRAITS[a].homeEnv,
     home = { ...s?.env, ...s?.agents?.[a]?.env }[v]
   return home && !home.includes('${secret:') ? ['env', `${v}=${home}`] : []
 }
@@ -43,7 +44,7 @@ export const loginAuth = (st: HostStatus | null | undefined, k: LoginKind) => (k
 
 // The agent's own TUI resuming a released session; runs in the session's dir. exe: session.release's, which knows
 // the host's settings path; the bare name (a PATH lookup) from an older hostd.
-export const nativeCmd = (agent: AgentKind, id: string, exe: string = AGENT_EXE[agent]): string[] =>
+export const nativeCmd = (agent: AgentKind, id: string, exe: string = AGENT_TRAITS[agent].exe): string[] =>
   withDir(
     {
       claude: [exe, '--resume', id],

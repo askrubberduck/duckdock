@@ -263,7 +263,7 @@ export function parseAgy(id: string, r: AgyRows): Parsed {
 
 // Where opencode and agy keep their history: hostd's env decides, as for the scan's other roots. Tests point them away.
 export const vendorData = {
-  // xdg-basedir's data dir, ~/.local/share on macOS too. OPENCODE_CONFIG_DIR (AGENT_HOME) is its config, not this.
+  // xdg-basedir's data dir, ~/.local/share on macOS too. OPENCODE_CONFIG_DIR (AGENT_TRAITS homeEnv) is its config, not this.
   opencode: () =>
     join(process.env.XDG_DATA_HOME || join(process.env.HOME || homedir(), '.local/share'), 'opencode/opencode.db'),
   // agy 1.5.2 writes here whatever ANTIGRAVITY_APP_DATA_DIR or ANTIGRAVITY_GEMINI_DIR say (tried), and no doc names one.

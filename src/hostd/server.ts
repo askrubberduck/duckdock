@@ -8,14 +8,12 @@ import type { Socket } from 'bun'
 
 import { adapters, commanders, listers, usages } from '../adapters/index.ts'
 import { opencodeAuthOf } from '../adapters/opencode.ts'
-import { AGENT_TRAITS } from '../agents.ts'
+import { AGENT_TRAITS, isAgent } from '../agents.ts'
 import { claudeAuthStatus, claudePlugins } from '../external-schema.ts'
 import { PARAMS } from '../params-schema.ts'
 import {
   isV1,
   NEEDS_V2,
-  AGENT_EXE,
-  AGENT_HOME,
   AGENTS,
   type AdapterEvent,
   type AdapterFactory,
@@ -93,7 +91,7 @@ async function run(
 }
 const firstLine = (s: string) => s.split('\n')[0] ?? ''
 
-async function toolVersion(tool: string, path = AGENT_EXE[tool as AgentKind] ?? tool): Promise<string | null> {
+async function toolVersion(tool: string, path = isAgent(tool) ? AGENT_TRAITS[tool].exe : tool): Promise<string | null> {
   const r = await run([path, tool === 'tmux' ? '-V' : '--version'])
   return r?.code === 0 ? firstLine(r.out) || null : null
 }
@@ -210,13 +208,13 @@ const TOOLS: Tool[] = ['git', 'tmux', 'gh', 'codegraph', 'graphify', 'floorplan'
 
 // The home-dir override as the agent's chats get it (host env, then its own); a ${secret:…} one is skipped.
 const homeEnv = (s: HostSettings, a: AgentKind): Record<string, string> => {
-  const v = { ...s.env, ...s.agents?.[a]?.env }[AGENT_HOME[a]]
-  return v && !usesSecret(v) ? { [AGENT_HOME[a]]: v } : {}
+  const v = { ...s.env, ...s.agents?.[a]?.env }[AGENT_TRAITS[a].homeEnv]
+  return v && !usesSecret(v) ? { [AGENT_TRAITS[a].homeEnv]: v } : {}
 }
 
 // A Claude Code plugin as a tool: its install in the plugins file of the claude home its chats get.
 async function claudePlugin(id: string, s: HostSettings): Promise<ToolStatus | null> {
-  const home = homeEnv(s, 'claude')[AGENT_HOME.claude] ?? join(homedir(), '.claude')
+  const home = homeEnv(s, 'claude')[AGENT_TRAITS.claude.homeEnv] ?? join(homedir(), AGENT_TRAITS.claude.homeDir)
   const f = join(home, 'plugins', 'installed_plugins.json')
   try {
     const i = parse(claudePlugins, JSON.parse(await readFile(f, 'utf8')), f).plugins?.[id]?.[0]
@@ -247,8 +245,7 @@ async function findTools(s: HostSettings): Promise<HostStatus['tools']> {
     TOOLS.map(async (name) => {
       if (name === 'floorplan') return claudePlugin('floorplan@floorplan', s)
       const path =
-        ((AGENTS as readonly Tool[]).includes(name) ? s.agents?.[name as AgentKind]?.binary : undefined)
-        ?? which(AGENT_EXE[name as AgentKind] ?? name)
+        (isAgent(name) ? s.agents?.[name]?.binary : undefined) ?? which(isAgent(name) ? AGENT_TRAITS[name].exe : name)
       if (!path) return null
       const via = viaOf(path)
       return { path, version: await toolVersion(name, path), ...(via && { via }) }
@@ -455,9 +452,11 @@ export async function startServer(
       ...db.projects().map((p) => db.settings(`local:${p.id}`).env),
       ...chats,
     ]
-      .map((e) => e?.[AGENT_HOME[a]])
+      .map((e) => e?.[AGENT_TRAITS[a].homeEnv])
       .filter((v): v is string => !!v && !usesSecret(v))
-    return process.env[AGENT_HOME[a]] ? set : [...set, join(process.env.HOME || homedir(), AGENT_TRAITS[a].home)]
+    return process.env[AGENT_TRAITS[a].homeEnv]
+      ? set
+      : [...set, join(process.env.HOME || homedir(), AGENT_TRAITS[a].homeDir)]
   }
   // As an agent of the host layers would run (a key in host settings is its account), in that config dir.
   const hostAccount = (a: AgentKind, dir?: string) => {
@@ -468,7 +467,7 @@ export async function startServer(
     return resolveAccount(a, {
       ...(process.env as Record<string, string>),
       ...env,
-      ...(dir && { [AGENT_HOME[a]]: dir }),
+      ...(dir && { [AGENT_TRAITS[a].homeEnv]: dir }),
     })
   }
   const scanner = createScanner({

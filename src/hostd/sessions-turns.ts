@@ -28,7 +28,6 @@ import {
   type SessionEvent,
   type SessionStatus,
   type StopReason,
-  PLAN_AGENTS,
   ROLE_DENIED_TOOLS,
   type TurnUsage,
   TICKET_EDIT,
@@ -880,7 +879,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       else if (p.fast) opts.fast = true
       if (p.plan === null || p.plan === false) delete opts.plan
       else if (p.plan) {
-        if (!PLAN_AGENTS.includes(s.agent)) throw new Error(`${s.agent} has no plan mode`)
+        if (!AGENT_TRAITS[s.agent].plan) throw new Error(`${s.agent} has no plan mode`)
         opts.plan = true
       }
       if (p.options !== undefined) {
@@ -895,7 +894,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     }
     const opts = db.sessionOpts(s.id)
     change(opts)
-    if (AGENT_TRAITS[s.agent].providerModel && opts.model !== undefined && !/^[^/]+\/.+$/.test(opts.model))
+    if (AGENT_TRAITS[s.agent].providers && opts.model !== undefined && !/^[^/]+\/.+$/.test(opts.model))
       throw new Error(`${s.agent} model must be provider/model, got ${opts.model}`)
     const v = settings.spawn(s.agent, s.workspace.projectId, opts)
     await check(s.agent, s.workspace.projectId, v.model, v.effort, v.fast, v.options)
@@ -974,8 +973,8 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     ) {
       const w = mods().liveWs(p.workspace)
       const { plan, ...opts } = checkSessionOpts(p)
-      if (plan && !PLAN_AGENTS.includes(p.agent)) throw new Error(`${p.agent} has no plan mode`)
-      if (PLAN_AGENTS.includes(p.agent) && (plan ?? settings.effective(w.projectId).plan ?? true))
+      if (plan && !AGENT_TRAITS[p.agent].plan) throw new Error(`${p.agent} has no plan mode`)
+      if (AGENT_TRAITS[p.agent].plan && (plan ?? settings.effective(w.projectId).plan ?? true))
         Object.assign(opts, { plan: true })
       const { model, effort, fast, options } = settings.spawn(p.agent, w.projectId, opts) // fail now, naming a missing secret, rather than on first send
       await check(p.agent, w.projectId, model, effort, fast, options)

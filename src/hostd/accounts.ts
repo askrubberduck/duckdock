@@ -5,7 +5,7 @@ import { join, resolve as absolute } from 'node:path'
 
 import { AGENT_TRAITS } from '../agents.ts'
 import { claudeAuthStatus, codexAuthFile, jwtClaims, type ClaudeAuthStatus } from '../external-schema.ts'
-import { AGENT_EXE, AGENT_HOME, type Account, type AgentKind } from '../protocol.ts'
+import { type Account, type AgentKind } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import { runFile, which } from './proc.ts'
 
@@ -25,7 +25,7 @@ const cache = new Map<string, { at: number; p: Promise<Account> }>()
 export const resetAccounts = () => cache.clear()
 
 async function claudeStatus(env: Env): Promise<ClaudeAuthStatus | null> {
-  const exe = which(AGENT_EXE.claude)
+  const exe = which(AGENT_TRAITS.claude.exe)
   if (!exe) return null
   // Without the key, so the status shows the login itself.
   try {
@@ -125,9 +125,9 @@ const resolve = (agent: AgentKind, env: Env, o: Opts) =>
 export function resolveAccount(agent: AgentKind, env: Env, o: Opts = {}): Promise<Account> {
   // The agent's default home is the var unset: claude keys its keychain login on whether CLAUDE_CONFIG_DIR is set,
   // so set to ~/.claude it reports no login.
-  const v = AGENT_HOME[agent],
+  const v = AGENT_TRAITS[agent].homeEnv,
     dir = env[v],
-    def = AGENT_TRAITS[agent].home
+    def = AGENT_TRAITS[agent].homeDir
   if (dir && def && absolute(dir) === join(env.HOME || homedir(), def)) env = { ...env, [v]: undefined }
   if (!RESOLVE[agent].cached) return resolve(agent, env, o)
   const k = sha(JSON.stringify(Object.entries(env).sort(([a], [b]) => (a < b ? -1 : 1))))

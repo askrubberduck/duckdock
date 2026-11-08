@@ -1087,7 +1087,7 @@ export const ru: Record<keyof typeof en, string> = {
   'agents.signin': 'Вход',
   'agents.cli': 'Вход через CLI',
   'agents.api': 'API-ключ',
-  'agents.apiCodex':
+  'agents.apiNoKey':
     'API-ключ: для codex пока не поддерживается. codex app-server не читает ключи из окружения, а вход по ключу заменил бы вход через ChatGPT на этом хосте.',
   'agents.status.ok': 'Вход выполнен',
   'agents.status.missing': 'Вход не выполнен',
@@ -1096,7 +1096,7 @@ export const ru: Record<keyof typeof en, string> = {
   'agents.notInstalled': '{agent} не установлен на этом хосте',
   'agents.run': 'Запустить {command}',
   'agents.loginMenu': 'Другие способы входа',
-  'agents.opencodeLogin': 'Ключи, сохранённые через opencode auth login, duckdock не видит.',
+  'agents.providersLogin': 'Ключи, сохранённые через opencode auth login, duckdock не видит.',
   'agents.providerKeys': 'Ключи провайдеров',
   'agents.providerKeysNote': 'Хранятся на этом хосте как секреты и передаются opencode через окружение; только запись.',
   'agents.keySet': 'ключ задан · обновлён {date}',

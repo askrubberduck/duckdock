@@ -1,6 +1,7 @@
 // App's terminal tabs: open and close, the agent's native TUI, an event's pager, a login, an install.
 import type { RefObject, Dispatch, SetStateAction } from 'react'
 
+import { isAgent } from '../../agents.ts'
 import { installArgv, installDone, loginDone, type Installable } from '../../client/install.ts'
 import { loginArgv, loginName, nativeCmd, type LoginKind } from '../../client/native.ts'
 import { pagerCmd } from '../../client/steps.ts'
@@ -144,9 +145,9 @@ export function tabActs(deps: TabDeps) {
             ok(t(`${k}.ok`, { tool, host }))
             if (up) void loadUpdates(deps.client, host, true) // before the page below asks: hostd hands it this check
             closeTab(id)
-            deps.settings(tool === 'claude' || tool === 'codex' ? 'agents' : 'advanced', {
+            deps.settings(isAgent(tool) ? 'agents' : 'advanced', {
               host,
-              ...((tool === 'claude' || tool === 'codex') && { agent: tool }),
+              ...(isAgent(tool) && { agent: tool }),
             })
           })(),
         ),

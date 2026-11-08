@@ -2,6 +2,7 @@
 // An agent's plan usage: its meters, the context chip and the plan card (settings, report, the chat).
 import { useEffect, useState } from 'react'
 
+import { AGENT_TRAITS } from '../agents.ts'
 import { creditsText, resetText, usageNote, windowLabel } from '../client/models.ts'
 import { ctxLevel, ctxPct, span, tokens, windowLevel as level, msg } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
@@ -271,7 +272,7 @@ export function ContextChip({
 }
 
 const consoleOf = (a: AgentKind) => {
-  const host = a === 'codex' ? 'platform.openai.com' : 'console.anthropic.com'
+  const host = AGENT_TRAITS[a].console
   return (
     <a
       href={`https://${host}`}
@@ -285,7 +286,7 @@ const consoleOf = (a: AgentKind) => {
 
 // agy has no usage API; opencode none without an OpenRouter key
 const noUsage = (a: AgentKind, u: AgentUsage | null) =>
-  a === 'antigravity' || (a === 'opencode' && (!u || (!!u.error && !u.credits)))
+  AGENT_TRAITS[a].usage === null || (AGENT_TRAITS[a].usage === 'key' && (!u || (!!u.error && !u.credits)))
 
 // off: why none is fetched (host offline, agent not installed), shown in place of "loading".
 function UsageBody({ u, a, off, api }: { u: AgentUsage | null; a: AgentKind; off?: string; api?: boolean }) {

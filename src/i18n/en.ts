@@ -1081,7 +1081,7 @@ export const en = {
   'agents.signin': 'Sign-in',
   'agents.cli': 'CLI login',
   'agents.api': 'API key',
-  'agents.apiCodex':
+  'agents.apiNoKey':
     "API key: not supported for codex yet. codex app-server ignores keys in its environment, and logging in with a key would replace this host's ChatGPT login.",
   'agents.status.ok': 'Signed in',
   'agents.status.missing': 'Not signed in',
@@ -1090,7 +1090,7 @@ export const en = {
   'agents.notInstalled': '{agent} is not installed on this host',
   'agents.run': 'Run {command}',
   'agents.loginMenu': 'Other ways to log in',
-  'agents.opencodeLogin': 'Keys stored by opencode auth login stay invisible to duckdock.',
+  'agents.providersLogin': 'Keys stored by opencode auth login stay invisible to duckdock.',
   'agents.providerKeys': 'Provider keys',
   'agents.providerKeysNote': 'Stored on this host as secrets and given to opencode as env; write-only.',
   'agents.keySet': 'key set · updated {date}',

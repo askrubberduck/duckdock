@@ -2,7 +2,8 @@
 // prompts work). It finds the platform and package manager itself. Agents and gh go into the user's home without sudo;
 // git and tmux need the package manager, and without sudo the user is told what to ask an admin for. Each script is
 // one line with no "!": a csh login shell rejects newlines and expands "!".
-import type { Tool, ToolStatus } from '../protocol.ts'
+import { isAgent } from '../agents.ts'
+import type { AgentKind, Tool, ToolStatus } from '../protocol.ts'
 import { homeEnv, loginAuth, type LoginKind } from './native.ts'
 import type { Client } from './types.ts'
 
@@ -89,10 +90,10 @@ export const INSTALLABLE: Installable[] = [
 ]
 export const installable = (t: string): t is Installable => (INSTALLABLE as string[]).includes(t)
 
-// The argv the terminal tab runs on the host.
-export function installCmd(t: Installable): string[] {
-  if (t === 'claude')
-    return [
+// Each agent's install and, where its installer was not brew's or npm's, its update (null: none).
+const AGENT_INSTALL: Record<AgentKind, { install: () => string[]; update: string[] | null }> = {
+  claude: {
+    install: () => [
       'sh',
       '-c',
       `${viaBrew('--cask claude-code', true)}; ${RUN_URL}`,
@@ -100,9 +101,11 @@ export function installCmd(t: Installable): string[] {
       'https://claude.ai/install.sh',
       'Anthropic',
       'bash',
-    ]
-  if (t === 'codex')
-    return [
+    ],
+    update: ['sh', '-c', 'PATH=$HOME/.local/bin:$PATH; exec claude update'],
+  },
+  codex: {
+    install: () => [
       'sh',
       '-c',
       `${viaBrew('--cask codex', true)}; ${RUN_URL}`,
@@ -111,21 +114,49 @@ export function installCmd(t: Installable): string[] {
       'OpenAI',
       'sh',
       'CODEX_NON_INTERACTIVE=1',
-    ]
+    ],
+    update: [
+      'sh',
+      '-c',
+      RUN_URL,
+      'sh',
+      'https://chatgpt.com/codex/install.sh',
+      'OpenAI',
+      'sh',
+      'CODEX_NON_INTERACTIVE=1',
+    ],
+  },
   // ponytail: no brew for opencode, Homebrew has no v2 yet (beta); add viaBrew when a v2 formula ships.
-  if (t === 'opencode')
-    return ['sh', '-c', `${OPENCODE_V1}; ${RUN_URL}`, 'sh', 'https://opencode.ai/v2/install', 'opencode', 'bash']
+  opencode: {
+    install: () => [
+      'sh',
+      '-c',
+      `${OPENCODE_V1}; ${RUN_URL}`,
+      'sh',
+      'https://opencode.ai/v2/install',
+      'opencode',
+      'bash',
+    ],
+    update: null,
+  },
+  // ponytail: no vendor script for agy, only the cask; elsewhere it points to its page.
+  antigravity: {
+    install: () => [
+      'sh',
+      '-c',
+      `${viaBrew('--cask antigravity-cli', true)}; echo "duckdock: install the Antigravity CLI (agy) from https://antigravity.google/product/antigravity-cli, then check again"; exit 1`,
+    ],
+    update: null,
+  },
+}
+
+// The argv the terminal tab runs on the host.
+export function installCmd(t: Installable): string[] {
+  if (isAgent(t)) return AGENT_INSTALL[t].install()
   if (t === 'gh') return ['sh', '-c', `${viaBrew('gh')}; ${GH}`]
   if (t === 'codegraph') return ['sh', '-c', CODEGRAPH]
   if (t === 'graphify') return ['sh', '-c', GRAPHIFY]
   if (t === 'floorplan') return ['sh', '-c', FLOORPLAN]
-  // ponytail: no vendor script for agy, only the cask; elsewhere it points to its page.
-  if (t === 'antigravity')
-    return [
-      'sh',
-      '-c',
-      `${viaBrew('--cask antigravity-cli', true)}; echo "duckdock: install the Antigravity CLI (agy) from https://antigravity.google/product/antigravity-cli, then check again"; exit 1`,
-    ]
   return ['sh', '-c', PKG, 'sh', t]
 }
 
@@ -135,18 +166,7 @@ export function updateCmd(t: Installable, via?: ToolStatus['via']): string[] | n
   if (via?.by === 'brew')
     return ['sh', '-c', `${BREW_PATH}; exec brew upgrade "$@"`, 'sh', ...(via.cask ? ['--cask'] : []), via.pkg]
   if (via?.by === 'npm') return ['sh', '-c', `${BREW_PATH}; exec npm i -g "$1@latest"`, 'sh', via.pkg] // npm may be brew's node
-  if (t === 'claude') return ['sh', '-c', 'PATH=$HOME/.local/bin:$PATH; exec claude update']
-  if (t === 'codex')
-    return [
-      'sh',
-      '-c',
-      RUN_URL,
-      'sh',
-      'https://chatgpt.com/codex/install.sh',
-      'OpenAI',
-      'sh',
-      'CODEX_NON_INTERACTIVE=1',
-    ]
+  if (isAgent(t)) return AGENT_INSTALL[t].update && [...AGENT_INSTALL[t].update]
   if (t === 'gh') return ['sh', '-c', GH]
   return null
 }
