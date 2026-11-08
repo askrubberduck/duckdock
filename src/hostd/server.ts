@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
@@ -7,7 +8,7 @@ import type { Socket } from 'bun'
 
 import { adapters, commanders, listers, usages } from '../adapters/index.ts'
 import { opencodeAuthOf } from '../adapters/opencode.ts'
-import { claudeAuthStatus } from '../external-schema.ts'
+import { claudeAuthStatus, claudePlugins } from '../external-schema.ts'
 import { PARAMS } from '../params-schema.ts'
 import {
   isV1,
@@ -34,6 +35,7 @@ import {
   type Session,
   type SessionEvent,
   type Tool,
+  type ToolStatus,
   type UsageWindow,
   AGENT_METHODS,
   VERSION,
@@ -203,7 +205,25 @@ let ghLast: { at: number; v: Promise<AgentAuth> } | null = null
 const GH_TTL_MS = 60_000
 const UPDATES_TTL_MS = 6 * 3600_000
 
-const TOOLS: Tool[] = ['git', 'tmux', 'gh', ...AGENTS]
+const TOOLS: Tool[] = ['git', 'tmux', 'gh', 'codegraph', 'graphify', 'floorplan', ...AGENTS]
+
+// The home-dir override as the agent's chats get it (host env, then its own); a ${secret:…} one is skipped.
+const homeEnv = (s: HostSettings, a: AgentKind): Record<string, string> => {
+  const v = { ...s.env, ...s.agents?.[a]?.env }[AGENT_HOME[a]]
+  return v && !usesSecret(v) ? { [AGENT_HOME[a]]: v } : {}
+}
+
+// A Claude Code plugin as a tool: its install in the plugins file of the claude home its chats get.
+async function claudePlugin(id: string, s: HostSettings): Promise<ToolStatus | null> {
+  const home = homeEnv(s, 'claude')[AGENT_HOME.claude] ?? join(homedir(), '.claude')
+  const f = join(home, 'plugins', 'installed_plugins.json')
+  try {
+    const i = parse(claudePlugins, JSON.parse(await readFile(f, 'utf8')), f).plugins?.[id]?.[0]
+    return i ? { path: i.installPath, version: i.version ?? null } : null
+  } catch {
+    return null // no file: no plugins
+  }
+}
 
 // Paths only: neither file is read. env: the host env layers over hostd's (secret refs left as they are);
 // a path built from a ${secret:…} value is no path.
@@ -224,8 +244,9 @@ export function configFiles(env: Record<string, string | undefined>): Record<Age
 async function findTools(s: HostSettings): Promise<HostStatus['tools']> {
   const found = await Promise.all(
     TOOLS.map(async (name) => {
+      if (name === 'floorplan') return claudePlugin('floorplan@floorplan', s)
       const path =
-        (name === 'git' || name === 'tmux' || name === 'gh' ? undefined : s.agents?.[name]?.binary)
+        ((AGENTS as readonly Tool[]).includes(name) ? s.agents?.[name as AgentKind]?.binary : undefined)
         ?? which(AGENT_EXE[name as AgentKind] ?? name)
       if (!path) return null
       const via = viaOf(path)
@@ -245,16 +266,11 @@ async function hostStatus(s: HostSettings, env: () => Record<string, string>, re
   if (refresh || !ghLast || Date.now() - ghLast.at > GH_TTL_MS)
     ghLast = { at: Date.now(), v: ghAuth(tools.gh?.path ?? null, ghEnv) }
   const ghP = ghLast.v
-  // The home-dir override as the agent's chats get it (host env, then its own); a ${secret:…} one is skipped.
-  const homeEnv = (a: AgentKind): Record<string, string> => {
-    const v = { ...s.env, ...s.agents?.[a]?.env }[AGENT_HOME[a]]
-    return v && !usesSecret(v) ? { [AGENT_HOME[a]]: v } : {}
-  }
   const auths = await Promise.all([
-    claudeAuth(tools.claude?.path ?? null, keySet, homeEnv('claude')),
-    codexAuth(tools.codex?.path ?? null, homeEnv('codex')),
-    opencodeAuth(tools.opencode?.path ?? null, tools.opencode?.version, homeEnv('opencode')),
-    antigravityAuth(tools.antigravity?.path ?? null, homeEnv('antigravity')),
+    claudeAuth(tools.claude?.path ?? null, keySet, homeEnv(s, 'claude')),
+    codexAuth(tools.codex?.path ?? null, homeEnv(s, 'codex')),
+    opencodeAuth(tools.opencode?.path ?? null, tools.opencode?.version, homeEnv(s, 'opencode')),
+    antigravityAuth(tools.antigravity?.path ?? null, homeEnv(s, 'antigravity')),
   ])
   const gh = await ghP
   const agents = Object.fromEntries(
@@ -283,7 +299,8 @@ async function hostStatus(s: HostSettings, env: () => Record<string, string>, re
 }
 
 async function hostInfo(busy: HostInfo['busy']): Promise<HostInfo> {
-  const v = await Promise.all(TOOLS.map((t) => toolVersion(t)))
+  // floorplan is a plugin, no binary: host.status reads its install.
+  const v = await Promise.all(TOOLS.map(async (t) => (t === 'floorplan' ? null : toolVersion(t))))
   return {
     version: VERSION,
     platform: `${process.platform}-${process.arch}`,

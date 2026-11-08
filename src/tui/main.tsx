@@ -43,7 +43,7 @@ import {
 } from '../client/changes.ts'
 import { useCleared } from '../client/cleared.ts'
 import { endLogins, findBrowser, hostBrowse, loginLog, type Ask as LoginAsk } from '../client/hostlogin.ts'
-import { installCmd, installDone, loginDone, updateCmd, type Installable } from '../client/install.ts'
+import { installArgv, installDone, loginDone, type Installable } from '../client/install.ts'
 import { labsTyped } from '../client/labs.ts'
 import { blockersOf, needKind } from '../client/lane.ts'
 import { reopen, useLastOpen } from '../client/last.ts'
@@ -1280,7 +1280,7 @@ function App({ client }: { client: Client }) {
   // A row in the host popup per missing tool, and per newer version (up: the way it was installed): its install or
   // update in this terminal (sudo prompts work); then hostd re-reads its login PATH and says whether the tool is there.
   async function install(host: string, tool: Installable, up?: { via?: ToolStatus['via'] }) {
-    const argv = up ? updateCmd(tool, up.via) : installCmd(tool),
+    const argv = await installArgv(client, host, tool, up),
       k = up ? 'update' : 'install'
     if (!argv) return
     let code = -1

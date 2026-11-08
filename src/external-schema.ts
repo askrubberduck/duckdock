@@ -573,6 +573,10 @@ export const claudeAuthStatus = obj({
   configDirectory: s.nullish(),
 })
 export type ClaudeAuthStatus = z.infer<typeof claudeAuthStatus>
+// Claude Code's plugins/installed_plugins.json (server.ts findTools): each plugin's installs, by "name@marketplace".
+export const claudePlugins = obj({
+  plugins: z.record(z.string(), list(obj({ installPath: s, version: s.nullish() }))).nullish(),
+})
 export const codexAuthFile = obj({
   OPENAI_API_KEY: s.nullish(),
   auth_mode: s.nullish(),

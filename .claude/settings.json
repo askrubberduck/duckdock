@@ -1,4 +1,5 @@
 {
+  "enabledMcpjsonServers": ["codegraph"],
   "hooks": {
     "PostToolUse": [
       {
