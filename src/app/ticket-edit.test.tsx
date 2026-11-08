@@ -9,7 +9,7 @@ import { mockTickets } from '../client/mock.ts'
 import { t } from '../i18n/index.ts'
 import type { TicketView } from '../tickets.ts'
 import { board, host, text } from './phone-harness.tsx'
-import { TicketEdit } from './work.tsx'
+import { TicketEdit } from './work-ticket.tsx'
 
 const BODY = 'Kind: code\n\nUsers land on `/login` again.\n\n## Acceptance criteria\n- a deep link lands back'
 const read = (over: Partial<TicketView> = {}): TicketView => ({

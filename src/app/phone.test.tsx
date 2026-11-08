@@ -22,7 +22,7 @@ import { Settings } from './settings.tsx'
 import { Sidebar } from './side.tsx'
 import { asRemote } from './tauri.ts'
 import { ctrled } from './term.tsx'
-import { TicketActs } from './work.tsx'
+import { TicketActs } from './work-ticket.tsx'
 
 afterEach(() => (width(1280), asRemote(false)))
 
