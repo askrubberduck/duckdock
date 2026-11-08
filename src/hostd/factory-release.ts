@@ -2,6 +2,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import { ttlCache } from '../cache.ts'
 import { gh as GH, type GhMerged } from '../external-schema.ts'
 import {
   canMove,
@@ -71,7 +72,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     track,
     verdictOf,
   } = cx
-  const reviewCache = new Map<string, { at: number; v: FactoryReview[] }>() // factory.reviews, by PR URL
+  const reviewCache = ttlCache<FactoryReview[]>(REVIEWS_MS) // factory.reviews, by PR URL
   // The item's ticket follows it, on the side: a tracker failure is a log note, the item goes on.
   // ponytail: not persisted; a hostd stopped mid-call loses that move. A pending-moves table if that bites.
   const ticket = (r: ItemRow, state: 'started' | 'done') => {
@@ -110,13 +111,14 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     const n = Number(/\/pull\/(\d+)$/.exec(url ?? '')?.[1]),
       w = r.workspace ? db.workspace(r.workspace) : null
     if (!n || !w) return []
-    const hit = reviewCache.get(url!)
-    if (hit && Date.now() - hit.at < REVIEWS_MS) return hit.v
+    const live = reviewCache.get(url!)
+    if (live) return live
+    const hit = reviewCache.peek(url!)
     const h = settings.hostEnv()
     const rounds = await prReviews(w.dir, n, h.env).catch((e) =>
       hit ? null : Promise.reject(new Error(settings.redact(String(e?.message ?? e), h.secrets))),
     )
-    if (!rounds) return hit!.v
+    if (!rounds) return hit!
     const v: FactoryReview[] = []
     for (const x of rounds) {
       const prev = v.at(-1)?.sha
@@ -129,8 +131,8 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
           : null
       v.push({ ...x, changed })
     }
-    reviewCache.set(url!, { at: Date.now(), v })
-    if (hit && JSON.stringify(hit.v) !== JSON.stringify(v)) status(r.project, r.key)
+    reviewCache.set(url!, v)
+    if (hit && JSON.stringify(hit) !== JSON.stringify(v)) status(r.project, r.key)
     return v
   }
   const fastOf = (r: ItemRow) => fastLines(store.fastOf(r))

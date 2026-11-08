@@ -4,6 +4,7 @@ import { homedir } from 'node:os'
 import { join, resolve as absolute } from 'node:path'
 
 import { AGENT_TRAITS } from '../agents.ts'
+import { ttlCache } from '../cache.ts'
 import { claudeAuthStatus, codexAuthFile, jwtClaims, type ClaudeAuthStatus } from '../external-schema.ts'
 import { type Account, type AgentKind } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
@@ -20,8 +21,7 @@ interface Opts {
   now?: () => number
 }
 
-const TTL = 60_000
-const cache = new Map<string, { at: number; p: Promise<Account> }>()
+const cache = ttlCache<Promise<Account>>(60_000)
 export const resetAccounts = () => cache.clear()
 
 async function claudeStatus(env: Env): Promise<ClaudeAuthStatus | null> {
@@ -131,15 +131,13 @@ export function resolveAccount(agent: AgentKind, env: Env, o: Opts = {}): Promis
   if (dir && def && absolute(dir) === join(env.HOME || homedir(), def)) env = { ...env, [v]: undefined }
   if (!RESOLVE[agent].cached) return resolve(agent, env, o)
   const k = sha(JSON.stringify(Object.entries(env).sort(([a], [b]) => (a < b ? -1 : 1))))
-  const now = (o.now ?? Date.now)()
-  const hit = cache.get(k)
-  if (hit && now - hit.at < TTL) return hit.p
-  const p = resolve(agent, env, o)
-  const e = { at: now, p }
-  cache.set(k, e)
-  void p.then(
-    (a) => a.id === 'unknown' && cache.get(k) === e && cache.delete(k),
-    () => cache.delete(k),
-  )
-  return p
+  const run = () => {
+    const p = resolve(agent, env, o)
+    void p.then(
+      (a) => a.id === 'unknown' && cache.peek(k) === p && cache.delete(k),
+      () => {},
+    )
+    return p
+  }
+  return cache.once(k, false, run, (o.now ?? Date.now)())
 }
