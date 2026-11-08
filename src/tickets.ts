@@ -1,5 +1,6 @@
 import type { z } from 'zod'
 
+import { ttlCache } from './cache.ts'
 import { trackerError, type TrackerError } from './external-schema.ts'
 // Linear and Jira Cloud tickets for the client (serve, TUI), and for hostd serving agents with trackers a client synced
 // to it (agents "sync"; otherwise hosts never see a tracker token). Config is the client's trackers.json
@@ -70,7 +71,6 @@ export interface TrackerPort {
   user(): Promise<string>
 }
 
-const TTL = 60_000
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>
 
 // The trackers' credentials as redact() takes them: a tracker's refusal or a sync's warning never prints one.
@@ -121,15 +121,7 @@ export function patchTrackers(c: Trackers, raw: unknown): Trackers {
 // read: the saved config, read on every call (Settings edits it). Listings and views are cached 60 s (refresh skips
 // that), one request per key at a time.
 export function createTickets(read: () => Trackers, f: Fetch = fetch) {
-  const cache = new Map<string, { at: number; p: Promise<any> }>()
-  const once = <T>(k: string, refresh: boolean | undefined, run: () => Promise<T>): Promise<T> => {
-    const hit = cache.get(k)
-    if (hit && !refresh && Date.now() - hit.at < TTL) return hit.p
-    const p = run()
-    cache.set(k, { at: Date.now(), p })
-    p.catch(() => cache.get(k)?.p === p && cache.delete(k))
-    return p
-  }
+  const cache = ttlCache<Promise<any>>(60_000)
 
   // Every failure goes through here: the token never reaches a message. absent: the port's own not-found.
   // A response not of schema's shape fails as one: "<tracker>: response.<path> must be <what>".
@@ -266,7 +258,7 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
     mapped && e.absent ? null : Promise.reject(e)
   async function ownerOf(c: Trackers, key: string, origin: string | undefined): Promise<Tracker | undefined> {
     const listed: (TicketList | null)[] = await Promise.all(
-      [...cache].filter(([k]) => k.startsWith('l:')).map(([, v]) => v.p.catch(() => null)),
+      [...cache.keys()].filter((k) => k.startsWith('l:')).map((k) => cache.peek(k)!.catch(() => null)),
     )
     return repo(c, origin)?.tracker ?? listed.flatMap((l) => l?.tickets ?? []).find((x) => x.key === key)?.tracker
   }
@@ -294,7 +286,7 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
       if (m && !which.length)
         return { tickets: [], error: `${m.tracker} is mapped for this repo but not set up`, fetchedAt: Date.now() }
       if (!which.length) return { tickets: [], unset: true, fetchedAt: Date.now() }
-      const r: TicketList = await once(`l:${m ? originKey(origin!) : '*'}`, refresh, async () => {
+      const r: TicketList = await cache.once(`l:${m ? originKey(origin!) : '*'}`, refresh, async () => {
         const got = await Promise.allSettled(which.map((x) => port(c, x).list(m)))
         const errs = got.flatMap((g) => (g.status === 'rejected' ? [String(g.reason?.message ?? g.reason)] : []))
         const tickets = got
@@ -310,7 +302,7 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
     async view(key: string, origin?: string, refresh?: boolean): Promise<TicketView> {
       const c = read(),
         owner = await ownerOf(c, key, origin)
-      return once(`v:${owner ?? '*'}:${(origin && originKey(origin)) ?? ''}:${key}`, refresh, () =>
+      return cache.once(`v:${owner ?? '*'}:${(origin && originKey(origin)) ?? ''}:${key}`, refresh, () =>
         each(c, owner, (x) => view(port(c, x), key)),
       )
     },
@@ -327,7 +319,7 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
       const r = await each(c, await ownerOf(c, key, origin), (x) => comment(port(c, x), key, text, id)).catch(
         absentNull(mapped),
       )
-      for (const k of cache.keys()) if (k.startsWith('v:') && k.endsWith(`:${key}`)) cache.delete(k)
+      cache.clear((k) => k.startsWith('v:') && k.endsWith(`:${key}`))
       return r
     },
     // was: the ticket as the edit's question showed it, read again first: its title or description changed since, the
@@ -361,7 +353,7 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
     ): Promise<{}> {
       const c = read()
       await each(c, await ownerOf(c, key, origin), (x) => link(port(c, x), key, a))
-      for (const k of cache.keys()) if (k.startsWith('v:')) cache.delete(k)
+      cache.clear((k) => k.startsWith('v:'))
       return {}
     },
     // mapped (the factory line's move): only the repo's tracker, and a key of its team or project; else null, nothing
@@ -400,7 +392,7 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
         await ownerOf(c, key, origin),
         async (x) => (await port(c, x).release(key, version), { version }),
       ).catch(absentNull(true))
-      for (const k of cache.keys()) if (k.startsWith('v:') && k.endsWith(`:${key}`)) cache.delete(k)
+      cache.clear((k) => k.startsWith('v:') && k.endsWith(`:${key}`))
       return r
     },
     // To the repo's tracker, else the only one set up, else the one that owns the existing parent: listed, else the

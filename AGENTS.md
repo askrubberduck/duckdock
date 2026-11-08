@@ -80,6 +80,8 @@ Conductor-like TUI for running Claude Code / Codex sessions on own SSH hosts. Bu
 - Tests build data with the shared fixtures (`factoryItem` in `src/client/lane-fixture.ts`) and the
   harness helpers (`client`, `readBlob`, `sha256`, `commit`, `waitStatus` in
   `src/hostd/hostd-harness.ts`). Do not write a local copy of them.
+- A value kept for a while is a `ttlCache` (`src/cache.ts`, zod- and node-free): `get`/`peek`, the
+  single-flight `once` that drops a rejected promise, `clear` by key. Never a `Map` of `{ at, … }`.
 - When you find two copies that disagree, do not choose one yourself. Ask the human which
   behaviour is right, then pin it with a test.
 - Delete what nothing uses: an export without an importer loses `export`, then goes if its file
