@@ -57,7 +57,7 @@ test.skipIf(!Bun.which('tmux'))(
 test.skipIf(!Bun.which('tmux'))(
   '/fork, /fork-ws, /reset are in the / menu; on a working chat they refuse with the busy hint',
   async () => {
-    await fresh()
+    await fresh('DUCKDOCK_MOCK_SPEED=1') // mid-turn: at 10× the open chat's turn ends 2 s in
     tmux('send-keys', '-t', 'tui', '-l', '/fork')
     await until(
       'the fork commands',

@@ -193,12 +193,16 @@ export const answered = (...content: object[]) => ({
 export const commit = (d: string, m: string, ...extra: string[]) =>
   git(d, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', ...extra, '-m', m])
 
-// Built once per test process (13 git calls, ~0.5 s), then copied: git's objects never name their directory, only
-// src's origin URL does.
+// Built once per test file (10 git calls, ~0.5 s), then copied: git's objects never name their directory, only src's
+// origin URL does. Removed after the file: bun test never fires process 'exit'.
 let rig: Promise<{ src: string; origin: string }> | undefined
+afterAll(async () => {
+  const t = await rig?.catch(() => undefined)
+  rig = undefined
+  for (const d of t ? [t.src, t.origin] : []) rmSync(d, { recursive: true, force: true })
+})
 async function buildRig() {
   const [src, origin] = [mkdtempSync(join(tmpdir(), 'dd-rig-')), mkdtempSync(join(tmpdir(), 'dd-rig-'))]
-  process.on('exit', () => [src, origin].forEach((d) => rmSync(d, { recursive: true, force: true })))
   await repo({}, src)
   writeFileSync(join(src, '.gitignore'), '.env\n')
   writeFileSync(join(src, 'gone.txt'), 'bye\n')
@@ -212,7 +216,10 @@ async function buildRig() {
   return { src, origin }
 }
 export async function moveRig() {
-  const t = await (rig ??= buildRig())
+  const t = await (rig ??= buildRig().catch((e) => {
+    rig = undefined // a failed build fails its own test only
+    throw e
+  }))
   const [src, origin] = [await temp(), await temp()]
   cpSync(t.src, src, { recursive: true })
   cpSync(t.origin, origin, { recursive: true })
