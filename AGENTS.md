@@ -20,6 +20,9 @@ Conductor-like TUI for running Claude Code / Codex sessions on own SSH hosts. Bu
   - Put a new test in its zone's directory. A `src/app` test that spawns a process (hostd, serve,
     tmux, git) moves from `test:ui` to `test:core`: add it to the `--path-ignore-patterns` of
     `test:ui` and to the paths of `test:core`. `test:ui` stays pure.
+  - Commit only tests that pin a contract or a regression. Keep TDD steps and tests of
+    implementation details in a `__scratch__/` directory beside the code: git ignores it, bun
+    runs it. Delete it when the work lands.
 - Before you finish: `bun run check` (oxfmt, oxlint type-aware, tsc); `bun run fix` formats and applies safe fixes.
   Claude Code runs both on each edited file through `.claude/settings.json`.
 - oxfmt collapses runs of spaces in JSX text, as HTML would; the TUI prints them. Write padded text as a string:

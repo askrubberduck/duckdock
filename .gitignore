@@ -45,3 +45,6 @@ floorplan/
 graphify-out/
 # codegraph's index (.mcp.json, scripts.setup)
 .codegraph/
+
+# an agent's TDD steps (AGENTS.md): bun runs them, git never sees them
+**/__scratch__/
