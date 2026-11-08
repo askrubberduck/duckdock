@@ -649,7 +649,7 @@ export function claudeOptions(
     canUseTool: async (
       tool,
       toolInput,
-      { suggestions, suppressAlwaysAllowRule, toolUseID, signal, blockedPath },
+      { suggestions, suppressAlwaysAllowRule, toolUseID, signal, blockedPath, decisionReason },
     ): Promise<PermissionResult> => {
       // duckdock's ticket reads, unasked (not allowedTools: the SDK warns that it shadows this callback)
       // and a factory role's answer and acceptance verdict, a product's decision and revision (its chat asks: plan mode, never bypass; hostd takes it from that chat alone)
@@ -695,7 +695,11 @@ export function claudeOptions(
         pending.set(id, (d, m) => r({ d, m }))
         signal.addEventListener('abort', () => (pending.delete(id), r({ d: 'deny' })), { once: true })
       })
-      opts.emit({ type: 'approval_request', id, tool, input: toolInput, ...(always && { always }) })
+      // reason: why the CLI asks (a bypass chat asks rarely), shown as codex's input.reason, unless the tool has its own
+      // (factory_decide's); the tool gets toolInput alone
+      const input =
+        decisionReason && toolInput.reason === undefined ? { ...toolInput, reason: decisionReason } : toolInput
+      opts.emit({ type: 'approval_request', id, tool, input, ...(always && { always }) })
       const { d, m } = await decision
       if (d === 'never') {
         const rules = neverRules(grant ?? []),
