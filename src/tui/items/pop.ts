@@ -1,5 +1,5 @@
 import type { Key, selectedRow } from '../../client/store.ts'
-import type { FactoryItem, Result } from '../../protocol.ts'
+import type { FactoryItem, ProjectId, Result } from '../../protocol.ts'
 import type { LaneData } from '../lane.ts'
 
 // What the menus' builders (items/*.ts) take from App: the open chat, and App's popup setter and RPC runner.
@@ -41,7 +41,7 @@ export type Pop = { up?: Pop } & (
       sel?: string
       back?: FormPop
       host?: string
-      project?: string
+      project?: ProjectId
       how?: 'tab' | 'workspace' | 'reset' | 'review'
       rows?: Item[]
       title?: string

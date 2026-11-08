@@ -1,12 +1,13 @@
 import { expect, test } from 'bun:test'
 
+import { asProjectId } from '../ids.ts'
 import { type Account, HostError, type UsageReport, type UsageRow } from '../protocol.ts'
 import type { Client } from './types.ts'
 import { fetchReport, table, totals } from './usage.ts'
 
 const row = (o: Partial<UsageRow> = {}): UsageRow => ({
   period: '2026-10-26',
-  project: { id: 'p', name: 'duck', path: '/r' },
+  project: { id: asProjectId('p'), name: 'duck', path: '/r' },
   agent: 'claude',
   account: 'a@x',
   model: 'claude-opus-5-5',

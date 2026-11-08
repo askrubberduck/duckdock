@@ -6,7 +6,7 @@ import type { ReactNode, Dispatch, SetStateAction } from 'react'
 import { chainOf, needWhy, titleOf, toPrOk } from '../client/lane.ts'
 import { ago } from '../client/store.ts'
 import { kindName, t } from '../i18n/index.ts'
-import type { FactoryDecision, FactoryItem, FactoryLesson, Session } from '../protocol.ts'
+import type { FactoryDecision, FactoryItem, FactoryLesson, ProjectId, Session, SessionId } from '../protocol.ts'
 import { AskCard, Dispute, DocCard, LineQuestion, Spent, StatePip } from './chat-cards.tsx'
 import { QuestionCard } from './chat-composer.tsx'
 import { watchLine } from './factory-decisions.tsx'
@@ -46,8 +46,8 @@ export type NeedsActions = {
   setNotes: Dispatch<SetStateAction<Record<string, string>>>
   setSel: Dispatch<SetStateAction<string>>
   act: (p: Promise<unknown>) => Promise<void>
-  resolve: (host: string, k: string, project: string, key: string, to: 'queued' | 'pr' | 'dropped') => Promise<void>
-  chatOf: (host: string, i: FactoryItem, id?: string | null) => Session | undefined
+  resolve: (host: string, k: string, project: ProjectId, key: string, to: 'queued' | 'pr' | 'dropped') => Promise<void>
+  chatOf: (host: string, i: FactoryItem, id?: SessionId | null) => Session | undefined
   prim: (f: () => unknown) => () => unknown
   note: (k: string) => { value: string; onChange: (e: { target: { value: string } }) => void }
   clear: (k: string) => () => void

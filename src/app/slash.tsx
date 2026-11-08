@@ -5,7 +5,7 @@ import { useEffect, useState, type KeyboardEvent } from 'react'
 import { msg } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
-import type { AgentKind, SlashCommand } from '../protocol.ts'
+import type { AgentKind, ProjectId, SessionId, SlashCommand } from '../protocol.ts'
 import { imeKey } from './keys.ts'
 import { Popover } from './ui/menu.tsx'
 
@@ -25,7 +25,7 @@ const cache = new Map<string, SlashCommand[]>() // by host/session or host/agent
 
 // src: a chat's own commands (session.commands), or a new chat's (agent.commands: the new-chat composer, before
 // there is a session). duckdock's own act on a chat, so only a chat lists them.
-type SlashSrc = { session: string } | { agent: AgentKind; project?: string }
+type SlashSrc = { session: SessionId } | { agent: AgentKind; project?: ProjectId }
 export function useSlash(
   call: Client['call'],
   host: string | undefined,

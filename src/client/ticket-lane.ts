@@ -12,6 +12,7 @@ import {
   type FactorySettings,
   type FactoryVerdict,
   type Session,
+  type ProjectId,
 } from '../protocol.ts'
 import { acceptanceOf, keyOf } from '../tickets-shared.ts'
 import { type Need, needOf, type Pip, pipsOf } from './lane.ts'
@@ -210,7 +211,7 @@ export function chatLane(
 // A factory.list is read again on hostd's factory notification, and every FACTORY_FALLBACK_MS besides (one missed over
 // a reconnect). onFactory: fn on that notification from host about project (any when unset); returns the unsubscribe.
 export const FACTORY_FALLBACK_MS = 30_000
-export const onFactory = (c: Pick<Client, 'on'>, fn: () => void, host?: string, project?: string) =>
+export const onFactory = (c: Pick<Client, 'on'>, fn: () => void, host?: string, project?: ProjectId) =>
   c.on((u) => void (u.type === 'factory' && (!host || u.host === host) && (!project || u.project === project) && fn()))
 
 // What get gives, every LANE_POLL_MS while get is set (its run's reviews, hostd caching them a minute), and again on

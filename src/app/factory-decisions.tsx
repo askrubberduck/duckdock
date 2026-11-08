@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 
 import { t } from '../i18n/index.ts'
+import { asProjectId } from '../ids.ts'
 import type { FactoryDecision } from '../protocol.ts'
 import { pct } from './factory-parts.tsx'
 import type { Client } from './modals.tsx'
@@ -32,7 +33,7 @@ export function Decisions({
             client
               .call(h, 'factory.decisions', {
                 ...(q.trim() && { query: q.trim() }),
-                ...(proj && { project: proj.slice(h.length + 1) }),
+                ...(proj && { project: asProjectId(proj.slice(h.length + 1)) }), // its own host/project key's
               })
               .then(
                 (ds) => ds.map((d) => ({ host: h, d })),

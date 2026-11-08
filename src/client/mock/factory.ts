@@ -1,6 +1,7 @@
 // local's factory line on demo (p1): no agents run, so items move only by the human's calls.
 
 import { classIn, gist, kindsFrom, readOf } from '../../hostd/factory-policy.ts'
+import { asProjectId, asSessionId, asWorkspaceId } from '../../ids.ts'
 import {
   canMove,
   classLimits,
@@ -23,7 +24,9 @@ import type {
   FactoryLog,
   FactoryState,
   FactoryVerdict,
+  ProjectId,
   Session,
+  SessionId,
 } from '../../protocol.ts'
 import { wilson } from '../../stats.ts'
 import { onLineOf, readyRowOf } from '../../tickets-shared.ts'
@@ -36,8 +39,8 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
   const { H } = cx
   const fItems: FactoryItem[] = [],
     fLog: FactoryLog[] = [],
-    fHalted = new Set<string>(),
-    fPaused = new Set<string>(),
+    fHalted = new Set<ProjectId>(),
+    fPaused = new Set<ProjectId>(),
     fDecisions: FactoryDecision[] = [],
     fAdmission: Record<string, FactoryAdmission> = {},
     fLessons: FactoryLesson[] = []
@@ -52,7 +55,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
   {
     const at = Date.now() - 40 * 60_000,
       item = (key: string, state: FactoryState, o: Partial<FactoryItem> = {}): FactoryItem =>
-        factoryItem('p1', key, state, at, {
+        factoryItem(asProjectId('p1'), key, state, at, {
           url: key.startsWith('FP-') ? null : `https://linear.app/acme/issue/${key.toLowerCase()}`,
           ...o,
         })
@@ -106,12 +109,12 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         mergeWait: "waits for M6 (the human's accept on 7c41d0e2a9b8)",
       }),
       item('ENG-161', 'waiting-human', {
-        workspace: 'w-eng-161',
+        workspace: asWorkspaceId('w-eng-161'),
         turns: 12,
         costUsd: 3.1,
         attempts: 2,
         reason: 'no commits after 2 retries',
-        inspector: 'b004',
+        inspector: asSessionId('b004'),
         verdict: verdict(2, false),
       }),
       item('ENG-162', 'queued', { blockedBy: ['ENG-157'], class: 'standard', classBy: 'default' }),
@@ -126,7 +129,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       item('ENG-163', 'working', {
         turns: 3,
         costUsd: 0.6,
-        session: 'a3f9',
+        session: asSessionId('a3f9'),
         ask: {
           id: 'q1',
           ts: at,
@@ -168,7 +171,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       item('ENG-166', 'working', {
         turns: 4,
         costUsd: 0.8,
-        session: 'f00e',
+        session: asSessionId('f00e'),
         asking: {
           to: 'human',
           question: 'Should the export keep the v1 CSV columns, or may it drop `legacy_id`?',
@@ -182,7 +185,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         turns: 5,
         costUsd: 1.1,
         attempts: 1,
-        session: 'f00f',
+        session: asSessionId('f00f'),
         dispute: {
           criterion: 'c2',
           text: 'the export runs under 1 s for 10k rows',
@@ -237,17 +240,17 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         turns: 7,
         costUsd: 1.6,
         attempts: 1,
-        inspector: 'b004',
+        inspector: asSessionId('b004'),
         verdict: verdict(1, false),
       }),
     )
     for (const i of fItems)
-      fLog.push({ project: 'p1', key: i.key, run: 1, ts: at, from: null, to: i.state, reason: i.reason })
+      fLog.push({ project: asProjectId('p1'), key: i.key, run: 1, ts: at, from: null, to: i.state, reason: i.reason })
     const dec = (
       o: Partial<FactoryDecision> & Pick<FactoryDecision, 'key' | 'subject' | 'outcome'>,
     ): FactoryDecision => ({
       id: 0,
-      project: 'p1',
+      project: asProjectId('p1'),
       run: 1,
       matter: '',
       verdict: null,
@@ -335,7 +338,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       harmed = 0,
     ): FactoryLesson => ({
       id,
-      project: 'p1',
+      project: asProjectId('p1'),
       text,
       state,
       helped,
@@ -366,7 +369,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         'asked architect: Keep the old /login route as a redirect, or drop it?',
         'answered by architect after 3m: Keep it one release as a 301; clients cache the old URL.',
       ].map((reason, n) => ({
-        project: 'p1',
+        project: asProjectId('p1'),
         key: 'ENG-163',
         run: 1,
         ts: at + (n + 1) * 3 * 60_000,
@@ -376,7 +379,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       })),
       ...['asked architect: Should the export keep the v1 CSV columns?', 'to human: role gave no answer'].map(
         (reason, n) => ({
-          project: 'p1',
+          project: asProjectId('p1'),
           key: 'ENG-166',
           run: 1,
           ts: at + (n + 1) * 15 * 60_000,
@@ -396,16 +399,17 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       const ids = H(host)
         .projects.map((x) => x.id)
         .filter((id) => !p.project || id === p.project) // ids are unique across hosts
+      const named: readonly string[] = ids // fAdmission's keys
       return {
         items: fItems.filter((i) => ids.includes(i.project)),
         log: fLog.filter((l) => ids.includes(l.project)),
         halted: [...fHalted].filter((id) => ids.includes(id)),
         paused: [...fPaused].filter((id) => ids.includes(id)),
         decisions: fDecisions.filter((d) => ids.includes(d.project) && d.pending),
-        admission: Object.fromEntries(Object.entries(fAdmission).filter(([id]) => ids.includes(id))),
+        admission: Object.fromEntries(Object.entries(fAdmission).filter(([id]) => named.includes(id))),
         lessons: fLessons.filter((l) => ids.includes(l.project) && l.state === 'proposed'),
         providers: [], // no agent runs here: none goes out
-        ...(!fSigned && ids.includes('p1') && { signoff: { p1: fCandidate } }),
+        ...(!fSigned && ids.includes(asProjectId('p1')) && { signoff: { p1: fCandidate } }),
         configured: Object.fromEntries(
           ids
             .map((id) => [id, cx.call(host, 'settings.get', { project: id }).effective.factory])
@@ -856,7 +860,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
   return {
     api,
     // hostd's factory.ask: the item asks, its chat's row says so (one open at a time)
-    lineAsk: (s: Session, id: string, input: unknown) => {
+    lineAsk: (s: Session, id: SessionId, input: unknown) => {
       const { question, options } = input as {
           question: string
           options?: { label: string; description?: string }[]

@@ -12,8 +12,10 @@ import {
   type MovedChat,
   secretNames,
   type Workspace,
+  type WorkspaceId,
+  type ProjectId,
 } from '../protocol.ts'
-import { newId as newRowId } from './db.ts'
+import { newWorkspaceId } from './db.ts'
 import { checkBranch, checkpoint, cleanOrigin, diffWorking, git, hasRef, head, tryGit } from './git.ts'
 import { handoffText, handoffTitle, MAX_HANDOFF_PROMPT } from './handoff.ts'
 import { runFile } from './proc.ts'
@@ -232,7 +234,7 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
             w = old
             if (old.branch !== branch) db.setBranch(old.id, branch, old.baseBranch)
           } else {
-            const id = newRowId()
+            const id = newWorkspaceId()
             const baseBranch = m.baseBranch == null ? null : await checkBranch(repo, m.baseBranch).catch(() => null) // older metas' baseSha: the default
             w = {
               id,
@@ -331,7 +333,7 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
       p: Params<'session.handoff'>,
       check?: (
         agent: AgentKind,
-        project: string,
+        project: ProjectId,
         model?: string,
         effort?: string,
         fast?: boolean,
@@ -404,7 +406,7 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
       p: Params<'session.fork'>,
       check?: (
         agent: AgentKind,
-        project: string,
+        project: ProjectId,
         model?: string,
         effort?: string,
         fast?: boolean,
@@ -416,7 +418,7 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
       mods().notDelivering(src)
       mods().eventAt(src, p.seq, src.lastSeq)
       const { handoffFrom: _, ...opts } = db.sessionOpts(src.id)
-      const make = (workspace: string) =>
+      const make = (workspace: WorkspaceId) =>
         mods().api.create(
           { workspace, agent: src.agent, permission: src.permission, ...opts, plan: !!opts.plan },
           check,

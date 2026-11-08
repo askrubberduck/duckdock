@@ -5,6 +5,7 @@ import { testRender } from '@opentui/react/test-utils'
 import { act, useState, type ReactNode } from 'react'
 
 import { t } from '../i18n/index.ts'
+import { asProjectId, asWorkspaceId } from '../ids.ts'
 import { all, key } from './factory-harness.tsx'
 import { links } from './markdown.tsx'
 import { ViewPane, viewKey, type ShownView } from './view.tsx'
@@ -17,7 +18,7 @@ const v: ShownView = {
   port: 4100,
   name: 'floorplan',
   target: 'DD-81',
-  at: { project: 'p1', key: 'DD-81' },
+  at: { project: asProjectId('p1'), key: 'DD-81' },
 }
 const mount = async (client: object, close = () => {}) => {
   let el: ReactNode = null,
@@ -130,7 +131,7 @@ test('another view opened over one: its own pane, port and forward; each forward
   })
   expect(m.frame()?.props.src).toBe('http://127.0.0.1:4101/')
   await m.press(t('view.reload')) // the next forward taken before the last is given back: the tunnel stays up
-  await m.show({ host: 'box', port: 4300, name: 'coverage', target: 'DD-90', at: { workspace: 'w1' } })
+  await m.show({ host: 'box', port: 4300, name: 'coverage', target: 'DD-90', at: { workspace: asWorkspaceId('w1') } })
   expect(m.frame()?.props.src).toBe('http://127.0.0.1:4301/')
   expect(m.find((e) => e.type === 'b')[0]!.props.children).toBe('coverage')
   await m.show(null)

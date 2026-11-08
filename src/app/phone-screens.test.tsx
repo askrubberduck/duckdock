@@ -7,6 +7,7 @@ import { createElement } from 'react'
 import { createMockClient, mockTickets } from '../client/mock.ts'
 import { state } from '../client/store.ts'
 import { setLang } from '../i18n/index.ts'
+import { asWorkspaceId } from '../ids.ts'
 import { useChanges } from './changes.tsx'
 import { Composer } from './composer.tsx'
 import ChangesView from './diff.tsx'
@@ -48,7 +49,7 @@ test("the usage report, the diff view, a device's new-chat composer and Settings
     await host(() => {
       const c = useChanges({
         client: mock as never,
-        at: { host: 'local', ws: 'a3f9' },
+        at: { host: 'local', ws: asWorkspaceId('a3f9') },
         on: true,
         branch: 'main',
         tick: 0,

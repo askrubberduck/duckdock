@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 
 import { createMockClient, mockTickets } from '../client/mock.ts'
 import { state } from '../client/store.ts'
+import { asProjectId } from '../ids.ts'
 import { OFF_LINE } from '../protocol.ts'
 import { EnqueueForm } from './factory-enqueue.tsx'
 import { all, html, key, mount } from './factory-harness.tsx'
@@ -73,7 +74,9 @@ test('the line on the mock: rows by state; Drop a PR; halt all, resume each; a t
   expect(put().props.disabled).toBe(false)
   await act(async () => put().props.onClick())
   await m.settle()
-  const on = (await mock.call('local', 'factory.list', { project: 'p1' })).items.find((i) => i.key === 'ENG-142')
+  const on = (await mock.call('local', 'factory.list', { project: asProjectId('p1') })).items.find(
+    (i) => i.key === 'ENG-142',
+  )
   expect(facts()).toContain('line false') // read again: on the line now
   const type = async (value: string) => {
     await act(async () =>
@@ -247,8 +250,8 @@ test('set up or not: a set-up line with nothing on it shows, a bare project offe
   // nothing set up: the screen says so and lists the git projects to set up
   m.done()
   for (const [h, p] of [
-    ['local', 'p1'],
-    ['server-1', 'p2'],
+    ['local', asProjectId('p1')],
+    ['server-1', asProjectId('p2')],
   ] as const)
     await mock.call(h, 'settings.setLocal', { project: p, patch: { factory: null } })
   const none = await mount(client, { setUp, extra })
@@ -308,7 +311,7 @@ test('an epic lists its open tickets, each with its facts; one button puts the r
     { project: 'p1', key: 'ENG-142' },
     { project: 'p1', key: 'ENG-151' },
   ]) // the key alone: no prompt, no blockedBy
-  const items = (await mock.call('local', 'factory.list', { project: 'p1' })).items
+  const items = (await mock.call('local', 'factory.list', { project: asProjectId('p1') })).items
   expect([
     items.find((i) => i.key === 'ENG-142')?.parent,
     items.find((i) => i.key === 'ENG-151')?.blocked,
@@ -322,7 +325,7 @@ test('an epic lists its open tickets, each with its facts; one button puts the r
 test("a ticket the tracker can't read, a line not set up: red rows of the card, never a refused card", async () => {
   const mock = createMockClient()
   state.hosts = mock.hosts()
-  const card = await mock.call('local', 'factory.ready', { project: 'p1', key: 'ENG-142' })
+  const card = await mock.call('local', 'factory.ready', { project: asProjectId('p1'), key: 'ENG-142' })
   const unread = {
     ...card,
     title: '',
@@ -384,7 +387,7 @@ test('links: a ticket put on from its epic keeps the epic as parent; a blocked r
   const mock = createMockClient()
   state.hosts = mock.hosts()
   const client = { tickets: mockTickets(), call: mock.call } as never
-  await mock.call('local', 'factory.enqueue', { project: 'p1', key: 'ENG-142' })
+  await mock.call('local', 'factory.enqueue', { project: asProjectId('p1'), key: 'ENG-142' })
   const m = await mount(client)
   const why = (k: string) =>
     renderToStaticMarkup(m.card(k))
@@ -401,12 +404,12 @@ test("no initiative: the line's chip counts its runs with no epic and their $, a
   const mock = createMockClient()
   state.hosts = mock.hosts()
   await mock.call('local', 'settings.setLocal', {
-    project: 'p1',
+    project: asProjectId('p1'),
     patch: { factory: { product: { role: 'pm', goal: 'Fast, safe logins' } } },
   })
   // ENG-163 serves the epic too, as its ticket would say; ENG-998, a past run with no epic, is off the line
   const list = async (h: string) => {
-    const r = await mock.call(h, 'factory.list', { project: 'p1' })
+    const r = await mock.call(h, 'factory.list', { project: asProjectId('p1') })
     const past = r.items
       .filter((i) => i.key === 'ENG-169')
       .map((i) => ({ ...i, key: 'ENG-998', state: 'kept' as const, parent: undefined, costUsd: 5 }))
@@ -576,7 +579,8 @@ test('an inspecting item shows its latest verdict: the score, its inspector, eac
   expect(html(m.v.el)).toContain('<details class="fac-verdict" data-verdict="4/5" data-pass="false" open=""><summary>') // open in its detail
   await m.press('To PR')
   expect(
-    (await mock.call('local', 'factory.list', { project: 'p1' })).items.find((i) => i.key === 'ENG-161')?.state,
+    (await mock.call('local', 'factory.list', { project: asProjectId('p1') })).items.find((i) => i.key === 'ENG-161')
+      ?.state,
   ).toBe('pr')
   m.done()
 })

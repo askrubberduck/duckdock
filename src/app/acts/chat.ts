@@ -5,7 +5,13 @@ import { AGENT_TRAITS } from '../../agents.ts'
 import { key, notify, recall, rows, type Key, waitingAfter, state } from '../../client/store.ts'
 import { answerPlan, type PlanAct } from '../../client/tools.ts'
 import { t } from '../../i18n/index.ts'
-import { type ApprovalDecision, type PermissionMode, midTurn } from '../../protocol.ts'
+import {
+  type ApprovalDecision,
+  type PermissionMode,
+  midTurn,
+  type SessionId,
+  type WorkspaceId,
+} from '../../protocol.ts'
 import type { ForkAt } from '../chat.tsx'
 import type { ChatState } from '../hooks/use-chat.ts'
 import type { WorkspaceState } from '../hooks/use-workspace.ts'
@@ -273,7 +279,7 @@ export function chatActs(deps: ChatDeps) {
   const interrupt = (r = deps.cur) => r && run(deps.call(r.host.name, 'session.interrupt', { session: r.session.id }))
   // A turn's ⋯: a fork opens in its chat (in its new workspace), a reset asks first.
   // workspace.review of a chat (or the workspace's latest), at a turn; its card comes as the chat's event.
-  const review = (h: string, ws: string, session?: string, turn?: number) =>
+  const review = (h: string, ws: WorkspaceId, session?: SessionId, turn?: number) =>
     void run(
       deps.call(h, 'workspace.review', { id: ws, ...(session && { session }), ...(turn !== undefined && { turn }) }),
     )

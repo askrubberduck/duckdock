@@ -25,6 +25,7 @@ import {
   type FactorySettings,
   type FactoryVerdict,
   type Result,
+  type ProjectId,
   type SessionEvent,
 } from '../protocol.ts'
 import { wilson } from '../stats.ts'
@@ -92,7 +93,7 @@ export const retryLeft = (r: Pick<ItemRow, 'attempts'>, c: Pick<FactoryConfig, '
 // project/key in busy) counts too.
 export const roomFor = (
   items: Pick<ItemRow, 'project' | 'key' | 'state' | 'session'>[],
-  project: string,
+  project: ProjectId,
   busy: Set<string>,
   wip: number,
 ) =>
@@ -215,7 +216,7 @@ export const zoneOf = (
 // (one moved on past an end, a kill revised to go, is unfinished), by kind and builder; rows: the project's runs and
 // items.
 export const routeFrom = (
-  project: string,
+  project: ProjectId,
   c: FactoryConfig | null,
   moves: Pick<LogRow, 'key' | 'run' | 'to_state' | 'ts'>[],
   rows: Pick<RunRow, 'key' | 'run' | 'kind' | 'builder_agent' | 'builder_model' | 'spent' | 'done'>[],

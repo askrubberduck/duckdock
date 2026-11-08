@@ -5,6 +5,7 @@ import { AGENT_TRAITS } from '../../agents.ts'
 import { defaultNamed } from '../../hostd/db.ts'
 import { handoffText, handoffTitle } from '../../hostd/handoff.ts'
 import { checkImages } from '../../hostd/images.ts'
+import { asSessionId } from '../../ids.ts'
 import { cleanName, midTurn, settled } from '../../protocol.ts'
 import type { AgentEvent, ImageMime, ImageRef, Session, SessionEvent } from '../../protocol.ts'
 import type { Ctx, Deps, Handlers, Seed } from './index.ts'
@@ -249,7 +250,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
 
   const api = {
     'session.create': (host, p) => {
-      const id = rid()
+      const id = asSessionId(rid())
       const w = ws(host, p.workspace)
       if (w.archivedAt) throw new Error(`workspace ${w.name} is archived; restore it first`)
       const s = session(id, p.agent, 'idle', w.name, w)

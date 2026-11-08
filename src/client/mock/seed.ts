@@ -1,5 +1,6 @@
 // The demo's data: its hosts, projects, workspaces and chats, the chats' scripted turns, PRs, models and usage.
 import { periodOf } from '../../hostd/usage.ts'
+import { asProjectId, asSessionId, asWorkspaceId } from '../../ids.ts'
 import { VERSION } from '../../protocol.ts'
 import type {
   Account,
@@ -247,7 +248,7 @@ export const project = (id: string, path: string): Project => {
   const name = path.split('/').pop()!,
     git = !path.includes('/notes')
   return {
-    id,
+    id: asProjectId(id),
     path,
     name,
     git,
@@ -289,7 +290,7 @@ export const FILES = [
 // branch null: a folder workspace, on main in a git project.
 export function workspace(id: string, p: Project, branch: string | null): Workspace {
   return {
-    id,
+    id: asWorkspaceId(id),
     projectId: p.id,
     name: branch ? id : p.name,
     repoPath: p.path,
@@ -308,7 +309,7 @@ export function session(
   workspace: Workspace,
 ): Session {
   return {
-    id,
+    id: asSessionId(id),
     agent,
     agentSessionId: `${agent}-${id}-0000`,
     status,
@@ -517,7 +518,7 @@ export function h1stEvents(t0: number): SessionEvent[] {
     {
       type: 'message_sent',
       id: 'msg0',
-      to: '7c21',
+      to: asSessionId('7c21'),
       toTitle: 'clean build dir',
       text: "Is build/ still needed? I'm moving the router.",
     },
@@ -538,7 +539,7 @@ export function h1stEvents(t0: number): SessionEvent[] {
     {
       type: 'message',
       id: 'msg1',
-      from: '7c21',
+      from: asSessionId('7c21'),
       fromTitle: 'clean build dir',
       workspace: 'app',
       text: 'build/ is gone; rebase on main before the next push.',

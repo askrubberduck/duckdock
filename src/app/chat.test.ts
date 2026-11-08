@@ -7,6 +7,7 @@ import { fmtTime } from '../client/look.ts'
 import { fmtDuration, state } from '../client/store.ts'
 import { askChanges, askNetwork, ticketEditOf } from '../client/tools.ts'
 import { setLang } from '../i18n/index.ts'
+import { asSessionId, asWorkspaceId } from '../ids.ts'
 import type { AgentEvent, SessionEvent } from '../protocol.ts'
 import { ApprovalStrip } from './chat-composer.tsx'
 import { OpenEvent, Deliver, Omitted } from './chat-rows.tsx'
@@ -17,7 +18,7 @@ afterEach(() => setLang('en'))
 
 // Events one second apart from ts 1000.
 const evs = (...es: AgentEvent[]) =>
-  es.map((e, i) => ({ ...e, session: 's', seq: i + 1, ts: 1000 * (i + 1) }) as SessionEvent)
+  es.map((e, i) => ({ ...e, session: asSessionId('s'), seq: i + 1, ts: 1000 * (i + 1) }) as SessionEvent)
 const call = (id: string, name = 'Bash'): AgentEvent => ({ type: 'tool_call', id, name, input: { command: id } })
 const res = (id: string, isError = false): AgentEvent => ({ type: 'tool_result', id, output: 'ok', isError })
 const kinds = (xs: { k: string }[]) => xs.map((x) => x.k)
@@ -207,7 +208,7 @@ test('a handoff after a turn is a row of its own; the next message opens a new t
       { type: 'turn_start', turn: 1 },
       { type: 'assistant_text', text: 'done' },
       { type: 'turn_end', turn: 1 },
-      { type: 'handoff', to: 's2', agent: 'codex' },
+      { type: 'handoff', to: asSessionId('s2'), agent: 'codex' },
       { type: 'user', text: 'more' },
       { type: 'turn_start', turn: 2 },
     ),
@@ -332,7 +333,7 @@ test("a ticket_edit's approval: the question, the title before and after, the de
     tool: 'mcp__duckdock__ticket_edit',
     input: { title: 'New', body: `Kind: code\n${body}` },
     before: { key: 'DD-74', title: 'Old', body },
-    session: 's',
+    session: asSessionId('s'),
     seq: 1,
     ts: 0,
   } as const
@@ -398,7 +399,7 @@ test("an approval's change with no diff still shows its path", () => {
         { path: 'keys', kind: 'add', diff: '' },
       ],
     },
-    session: 's',
+    session: asSessionId('s'),
     seq: 1,
     ts: 0,
   } as const
@@ -417,7 +418,7 @@ test('an approval cut for transport says how much is hidden', () => {
           tool: 'Bash',
           input: { command: 'ls' },
           hidden,
-          session: 's',
+          session: asSessionId('s'),
           seq: 1,
           ts: 0,
         },
@@ -460,7 +461,11 @@ test("a plan's approval is a message, not JSON; its strip has approve, deny and 
     /<details class="plan"><summary>◇ Plan approved · 1 step</,
   )
   const html = renderToString(
-    createElement(ApprovalStrip, { ask: { ...ask, session: 's', seq: 1, ts: 0 }, approve: () => {}, plan: () => {} }),
+    createElement(ApprovalStrip, {
+      ask: { ...ask, session: asSessionId('s'), seq: 1, ts: 0 },
+      approve: () => {},
+      plan: () => {},
+    }),
   )
   expect(html).toContain('Approve the plan?')
   for (const b of ['>Approve<', '>Deny<', '>Hand off<svg']) expect(html).toContain(b) // Hand off's chevron is an icon
@@ -731,7 +736,7 @@ test('held messages: only the one y / n answer shows the keys', () => {
   const msg = (id: string): AgentEvent => ({
     type: 'message',
     id,
-    from: 'o',
+    from: asSessionId('o'),
     fromTitle: 'Other',
     workspace: 'w',
     text: id,
@@ -814,7 +819,7 @@ test("review: only the chat's latest card shows, its latest round in full and th
   const round = (n: number, pass: boolean | null, state: 'open' | 'fixed' = 'open') => ({
     round: n,
     sha: `${n}234567890`,
-    reviewer: `r${n}`,
+    reviewer: asSessionId(`r${n}`),
     agent: 'codex' as const,
     pass,
     notes: '',
@@ -834,7 +839,7 @@ test("review: only the chat's latest card shows, its latest round in full and th
   })
   const card = (...rounds: ReturnType<typeof round>[]): AgentEvent => ({
     type: 'review',
-    review: { session: 's', workspace: 'w', rounds },
+    review: { session: asSessionId('s'), workspace: asWorkspaceId('w'), rounds },
   })
   const events = evs(
     { type: 'user', text: 'go' },

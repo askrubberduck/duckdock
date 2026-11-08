@@ -56,6 +56,11 @@ Conductor-like TUI for running Claude Code / Codex sessions on own SSH hosts. Bu
 - Past the boundary, trust the type: no `any`, no `as` to skip a check, no shape re-checks in
   handlers. Semantic checks (the project exists, the branch is valid) stay in handlers.
 - Own data (DB rows, hostd results on the client) gets typed decoders, never runtime checks.
+- Ids are branded (`SessionId`, `WorkspaceId`, `ProjectId`): `params-schema.ts` brands them where
+  it parses them, a row type or a result type carries them, and only `src/ids.ts` applies a brand
+  without a parse (hostd's minting in `db.ts`, the mock's, a client's own composite key, a test's
+  literal). Type an id field or parameter with its brand, never `string`, and never `as` one into
+  place.
 - A new RPC method gets a params schema in `PARAMS` (`src/params-schema.ts`); `server.ts` dispatch
   parses it before the handler, and the method's `Methods` entry is `ParamsOf` of it.
 - A new MCP tool's input is a zod schema (its method's params or a pick of `trackerArgs`): it makes

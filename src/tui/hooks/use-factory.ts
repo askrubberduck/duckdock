@@ -3,7 +3,7 @@ import { useState, useEffect } from 'react'
 import { FACTORY_FALLBACK_MS } from '../../client/ticket-lane.ts'
 import { type Client } from '../../client/types.ts'
 import { feed, onViewEnd, buildingIn } from '../../client/views.ts'
-import { type Result } from '../../protocol.ts'
+import { type Result, type ProjectId } from '../../protocol.ts'
 import { connectedHosts } from '../nav.ts'
 import { type ViewsLab } from '../views-lab.ts'
 import { type Nav } from './use-nav.ts'
@@ -43,7 +43,7 @@ export function useFactory(m: FactoryModel) {
   useEffect(() => {
     if (!viewsOn()) return
     onViewEnd((_, item, v) => viewSaid(v.name, item.key, v))
-    const read = (only?: { host: string; project: string }) =>
+    const read = (only?: { host: string; project: ProjectId }) =>
       facOpen
       || buildingIn().forEach(
         ({ host, project }) =>

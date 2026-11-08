@@ -6,6 +6,7 @@ import { expect, test } from 'bun:test'
 import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
 
+import { asSessionId } from '../ids.ts'
 import type { AgentEvent, SessionEvent } from '../protocol.ts'
 import { Chat } from './chat.tsx'
 
@@ -46,7 +47,7 @@ test('a delivered message: one card with its words, no frame and no resolved lin
   const msg: AgentEvent = {
     type: 'message',
     id: 'm1',
-    from: 'o',
+    from: asSessionId('o'),
     fromTitle: 'Other',
     workspace: 'app',
     text: 'rebase on main',
@@ -79,7 +80,7 @@ test('sent to another chat: its words and state on one card; the session_message
       name: 'mcp__duckdock__session_message',
       input: { session: 'o', text: 'is build/ needed?' },
     },
-    { type: 'message_sent', id: 'm1', to: 'o', toTitle: 'Other', text: 'is build/ needed?' },
+    { type: 'message_sent', id: 'm1', to: asSessionId('o'), toTitle: 'Other', text: 'is build/ needed?' },
     { type: 'tool_result', id: 'c1', output: 'Queued', isError: false },
   ]
   const h = chat(...sent)

@@ -1,4 +1,14 @@
-import type { Method, Notifications, Params, Result, Project, Session, SessionEvent, Workspace } from '../protocol.ts'
+import type {
+  Method,
+  Notifications,
+  Params,
+  Project,
+  Result,
+  Session,
+  SessionEvent,
+  Workspace,
+  WorkspaceId,
+} from '../protocol.ts'
 import type { Ask } from './hostlogin.ts'
 import type { StateMsg } from './journal.ts'
 import type { Slot } from './models.ts'
@@ -27,7 +37,7 @@ export type ClientUpdate =
   | ({ type: 'output'; host: string } & Notifications['output']) // a running command's output so far
   | ({ type: 'pending'; host: string } & Notifications['pending']) // a tool call whose input is still coming
   | ({ type: 'usage'; host: string } & Notifications['usage']) // agent.usage after a live update
-  | ({ type: 'notice'; host: string } & Notifications['notice'])
+  | ({ type: 'notice'; host: string; workspace: WorkspaceId | '' } & Omit<Notifications['notice'], 'workspace'>) // '': the client's own, of no workspace
   | ({ type: 'factory'; host: string } & Notifications['factory']) // read factory.list of the project again
   // ws.ts only: serve's prefs file (prefs.ts) on connect and on change; browsers: those installed on serve's machine.
   | {

@@ -23,8 +23,10 @@ import {
   type StopReason,
   type Workspace,
   type WorkspaceStatus,
+  type WorkspaceId,
+  type ProjectId,
 } from '../protocol.ts'
-import { defaultNamed, DUCK_NAMES, newId as newRowId, type ProjectRow } from './db.ts'
+import { defaultNamed, DUCK_NAMES, newProjectId, newWorkspaceId, type ProjectRow } from './db.ts'
 import { resolveTarget } from './gh.ts'
 import {
   checkBranch,
@@ -126,19 +128,19 @@ export const once = (m: Map<string, Promise<{}>>, id: string, f: () => Promise<u
 // Projects and workspaces: git worktrees, archive, restore, switch and removal, one op at a time per workspace.
 export function createWorkspaces(cx: Deps, mods: () => Ctx) {
   const { db, home, settings, scripts, redact, broadcast } = cx
-  const mustWs = (id: string) => {
+  const mustWs = (id: WorkspaceId) => {
     const w = db.workspace(id)
     if (!w) throw new Error(`no workspace ${id}`)
     return w
   }
-  const mustProject = (id: string) => {
+  const mustProject = (id: ProjectId) => {
     const p = db.project(id)
     if (!p) throw new Error(`no project ${id}`)
     return p
   }
 
   const removingProjects = new Map<string, Promise<{}>>()
-  const removingWorkspaces = new Map<string, Promise<{}>>()
+  const removingWorkspaces = new Map<WorkspaceId, Promise<{}>>()
 
   // Archive, restore, switch and remove of one workspace run one at a time, in call order; liveWs refuses chat
   // starts meanwhile. A branch rename (block false) queues the same way but leaves chats free.
@@ -160,13 +162,13 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
     })
     return p
   }
-  const liveProject = (id: string) => {
+  const liveProject = (id: ProjectId) => {
     const p = mustProject(id)
     if (removingProjects.has(id)) throw new Error(`project ${p.name} is being removed`)
     return p
   }
 
-  const liveWs = (id: string) => {
+  const liveWs = (id: WorkspaceId) => {
     const w = mustWs(id)
     if (removingWorkspaces.has(id)) throw new Error(`workspace ${w.name} is being removed`)
     if (w.archivedAt) throw new Error(`workspace ${w.name} is archived; restore it first`)
@@ -189,7 +191,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
   // A duck worktree's first auto-titled chat renames its placeholder branch (prefix + duck name) to prefix + slug,
   // then -2, -3… if taken; only while that branch is still checked out there, its own, and never pushed. The name
   // and dir stay: agents run in the dir.
-  function renameBranch(ws: string, slug: string) {
+  function renameBranch(ws: WorkspaceId, slug: string) {
     return serial(
       ws,
       async () => {
@@ -235,7 +237,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
     const known = db.projectByPath(real) // after the await: a concurrent add may have won
     if (known) return settings.view(known)
     const row: ProjectRow = {
-      id: newRowId(),
+      id: newProjectId(),
       path: real,
       name: basename(real) || real,
       git: gitRoot,
@@ -293,7 +295,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
   }
 
   // workspace.status, see protocol.ts.
-  async function wsStatus(id: string): Promise<WorkspaceStatus> {
+  async function wsStatus(id: WorkspaceId): Promise<WorkspaceStatus> {
     const w = mustWs(id)
     const dir = dirOf(w)
     // Full refs: --short turns a branch that shares its name with a tag into "heads/<name>".
@@ -375,7 +377,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
     ).catch(() => {})
     return w
   }
-  const wsAt = (project: string, dir: string) =>
+  const wsAt = (project: ProjectId, dir: string) =>
     db.workspaces(project).find((x) => x.mode === 'worktree' && real(x.dir) === real(dir))
 
   // A new worktree's default name (also its branch's and dir's): from a random point in DUCK_NAMES, the first free in the
@@ -431,7 +433,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
       throw new Error('pr takes a worktree workspace and no branch')
     const label = p.label === undefined ? undefined : cleanName(redact(p.label), 'label') // redacted first: cleanName joins whitespace
     const proj = liveProject(p.project)
-    const id = newRowId()
+    const id = newWorkspaceId()
     let w: Workspace
     let ownsBranch = false
     let unfiled: string | undefined // why the project's files were not copied
@@ -528,10 +530,10 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
     }
   }
 
-  const chatsIn = (ws: string) => db.list().filter((s) => s.workspace.id === ws)
+  const chatsIn = (ws: WorkspaceId) => db.list().filter((s) => s.workspace.id === ws)
   // Why the workspace's tree can't change under it now, or null.
   // Background tasks and shell runs count too: they write to the tree after the turn.
-  function busyWhy(ws: string) {
+  function busyWhy(ws: WorkspaceId) {
     const ids = chatsIn(ws)
     const chats = ids.filter((s) => midTurn(s.status)).length
     const tasks = ids.reduce((n, s) => n + mods().bgOf(s.id), 0)
@@ -542,7 +544,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
   }
   const dirty = async (dir: string) => (await git(dir, ['status', '--porcelain'])).trim() !== ''
   // The next send starts each chat's agent afresh, in the tree as it is then.
-  async function stopChats(ws: string, why: string, reason: StopReason) {
+  async function stopChats(ws: WorkspaceId, why: string, reason: StopReason) {
     for (const s of chatsIn(ws)) {
       mods().stopShells(s.id)
       await mods().stopAdapter(s.id, reason)
@@ -550,7 +552,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
     }
   }
   // Its chats carry a copy of the row, so they go out too.
-  function wsChanged(id: string) {
+  function wsChanged(id: WorkspaceId) {
     const w = db.workspace(id)!
     broadcast('workspace', w)
     for (const s of chatsIn(id)) broadcast('session', s)
@@ -558,7 +560,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
   }
   // For archive/restore/switch, inside serial: a removal queued before them is done (row gone), one queued
   // after waits.
-  const opWs = (id: string) => {
+  const opWs = (id: WorkspaceId) => {
     const w = mustWs(id)
     if (w.mode !== 'worktree') throw new Error(`workspace ${w.name} is a folder workspace; this takes a worktree`)
     return w
@@ -646,7 +648,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
 
   const noticed = new Set<string>() // "<workspace>#<pr>": each skip is told once per hostd run
   // After a pr.list fetch. Branch names are compared; a workspace created after the merge reuses the name, not the PR.
-  async function autoArchive(project: string, prs: PullRequest[]) {
+  async function autoArchive(project: ProjectId, prs: PullRequest[]) {
     try {
       if (!settings.effective(project).autoArchiveOnMerge) return
     } catch {
@@ -714,7 +716,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
   // Branch tips before each import here (null: it made the branch), for workspace.remove's undoImport.
   // ponytail: in memory, so a hostd restart between import and rollback leaves the branch moved.
   const imported = new Map<string, { branch: string; tip: string | null }>()
-  function removeWorkspace(id: string, undoImport = false, force = false) {
+  function removeWorkspace(id: WorkspaceId, undoImport = false, force = false) {
     return once(removingWorkspaces, id, () =>
       serial(id, async () => {
         const w = mustWs(id)
@@ -753,9 +755,9 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
     )
   }
 
-  const wsRemoving = (id: string) => removingWorkspaces.has(id)
+  const wsRemoving = (id: WorkspaceId) => removingWorkspaces.has(id)
   const projectRemoving = (id: string) => removingProjects.has(id)
-  const markImported = (id: string, x: { branch: string; tip: string | null }) => void imported.set(id, x)
+  const markImported = (id: WorkspaceId, x: { branch: string; tip: string | null }) => void imported.set(id, x)
 
   const api = {
     wsChanged,

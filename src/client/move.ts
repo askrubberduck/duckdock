@@ -9,12 +9,14 @@ import {
   type Params,
   type Result,
   type Workspace,
+  type WorkspaceId,
+  type ProjectId,
 } from '../protocol.ts'
 
 export type Call = <M extends Method>(host: string, method: M, params: Params<M>) => Promise<Result<M>>
 export interface MoveOpts {
-  workspace: string // on from
-  project: string // on to
+  workspace: WorkspaceId // on from
+  project: ProjectId // on to
   chats?: boolean // default true
   onDiverged?: 'overwrite' | 'rename'
 }

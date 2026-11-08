@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from 'bun:test'
 
 import { fake } from '../adapters/fake.ts'
+import { asSessionId } from '../ids.ts'
 import type { AdapterStart, Project, Session, TodoItem, Workspace } from '../protocol.ts'
 import { openDb, type TodoNotes } from './db.ts'
 import { git } from './git.ts'
@@ -42,9 +43,9 @@ function unit(
 
 test('spec: no ticket tools while nothing can serve a call; a per-chat token, dropped with the agent', async () => {
   const { t } = unit()
-  expect(t.spec('s1', true).env.DUCKDOCK_MCP_TICKETS).toBeUndefined()
+  expect(t.spec(asSessionId('s1'), true).env.DUCKDOCK_MCP_TICKETS).toBeUndefined()
   t.offer({ on: true }, 'app')
-  const m = t.spec('s1', true)!
+  const m = t.spec(asSessionId('s1'), true)!
   expect(m.args.at(-1)).toBe('mcp')
   expect(m.env).toMatchObject({
     DUCKDOCK_HOME: '/h',
@@ -52,10 +53,10 @@ test('spec: no ticket tools while nothing can serve a call; a per-chat token, dr
     DUCKDOCK_MCP_WRITE: '1',
     DUCKDOCK_MCP_TOKEN: expect.stringMatching(/^[0-9a-f]{48}$/),
   })
-  expect(t.spec('s1', false)!.env.DUCKDOCK_MCP_WRITE).toBeUndefined() // untrusted: read tools only
-  const token = t.spec('s1', true)!.env.DUCKDOCK_MCP_TOKEN!
+  expect(t.spec(asSessionId('s1'), false)!.env.DUCKDOCK_MCP_WRITE).toBeUndefined() // untrusted: read tools only
+  const token = t.spec(asSessionId('s1'), true)!.env.DUCKDOCK_MCP_TOKEN!
   await expect(t.call({ token: m.env.DUCKDOCK_MCP_TOKEN!, op: 'get' })).rejects.toThrow('tracker.call: invalid token') // replaced by the restart's
-  t.drop('s1')
+  t.drop(asSessionId('s1'))
   await expect(t.call({ token, op: 'get' })).rejects.toThrow('tracker.call: invalid token')
 })
 
@@ -64,7 +65,7 @@ test('relay: the ask goes only to the last connection that offered; answer, time
   t.offer({ on: true }, 'a')
   t.offer({ on: true }, 'b')
   t.offer({ on: false }, 'b')
-  const token = t.spec('s1', true)!.env.DUCKDOCK_MCP_TOKEN!
+  const token = t.spec(asSessionId('s1'), true)!.env.DUCKDOCK_MCP_TOKEN!
   const r = t.call({ token, op: 'comment', args: { text: 'hi' } })
   expect(asked).toEqual([
     {
@@ -102,7 +103,7 @@ test('relay: the newest offerer silent: a read goes on to the other, the next as
   const { t, asked } = unit()
   t.offer({ on: true }, 'app')
   t.offer({ on: true }, 'panel') // the newest: asked first, never answers
-  const token = t.spec('s1', true)!.env.DUCKDOCK_MCP_TOKEN!
+  const token = t.spec(asSessionId('s1'), true)!.env.DUCKDOCK_MCP_TOKEN!
   const was = trackerLimits.askMs
   trackerLimits.askMs = 50
   try {
@@ -135,7 +136,7 @@ test('relay: the newest offerer silent: a read goes on to the other, the next as
 test('checks: unknown op, untrusted writes, no key', async () => {
   const u = unit({ trusted: false, branch: 'main' })
   u.t.offer({ on: true }, 'a')
-  const token = u.t.spec('s1', false)!.env.DUCKDOCK_MCP_TOKEN!
+  const token = u.t.spec(asSessionId('s1'), false)!.env.DUCKDOCK_MCP_TOKEN!
   await expect(u.t.call({ token, op: 'delete' as never })).rejects.toThrow('unknown tracker op delete')
   await expect(u.t.call({ token, op: 'move', args: { key: 'ENG-1', state: 'done' } })).rejects.toThrow(
     "ticket move is off: this project's settings file is not trusted",
@@ -179,7 +180,7 @@ test('sync: synced trackers are served here, no client asked; the token is not i
     )
   }
   const { t, asked } = unit({ synced: { linear: { apiKey: TOKEN } }, fetch: f })
-  const token = t.spec('s1', true)!.env.DUCKDOCK_MCP_TOKEN! // served here: a spec with no client offering
+  const token = t.spec(asSessionId('s1'), true)!.env.DUCKDOCK_MCP_TOKEN! // served here: a spec with no client offering
   expect(await t.call({ token, op: 'get' })).toMatchObject({ ticket: { key: 'ENG-7', category: 'todo' }, body: 'd' })
   const e = await (t.call({ token, op: 'comment', args: { text: 'x' } }) as Promise<unknown>).catch(
     (x: Error) => x.message,
@@ -208,7 +209,7 @@ test('sync: the synced repos route as the client would: a key both trackers have
     new Response(JSON.stringify({ data: { issue: { id: 'u1' }, commentCreate: { success: true } } }))
   )
   const { t } = unit({ synced: settings.trackers(), fetch: f })
-  const token = t.spec('s1', true)!.env.DUCKDOCK_MCP_TOKEN!
+  const token = t.spec(asSessionId('s1'), true)!.env.DUCKDOCK_MCP_TOKEN!
   await t.call({ token, op: 'comment', args: { text: 'x' } })
   expect(urls).toEqual(['https://acme.atlassian.net/rest/api/3/issue/ENG-7/comment'])
 })
@@ -390,7 +391,7 @@ test('a trackers key an unreleased build left in host settings is dropped at sta
 test("create needs no key and passes its items, not the branch's key", async () => {
   const { t, asked } = unit()
   t.offer({ on: true }, 'a')
-  const token = t.spec('s1', true)!.env.DUCKDOCK_MCP_TOKEN!
+  const token = t.spec(asSessionId('s1'), true)!.env.DUCKDOCK_MCP_TOKEN!
   const items = [{ ref: 'a', title: 'A', body: '' }]
   void t.call({ token, op: 'create', args: { key: 'ENG-1', items } }).catch(() => {})
   expect(asked[0]!.p.args).toEqual({ origin: 'git@github.com:acme/web.git', items })
@@ -400,7 +401,7 @@ test("create needs no key and passes its items, not the branch's key", async () 
 test("link passes its keys, the branch's key by default", async () => {
   const { t, asked } = unit()
   t.offer({ on: true }, 'a')
-  const token = t.spec('s1', true)!.env.DUCKDOCK_MCP_TOKEN!
+  const token = t.spec(asSessionId('s1'), true)!.env.DUCKDOCK_MCP_TOKEN!
   void t
     .call({ token, op: 'link', args: { blockedBy: ['ENG-2'], relates: ['ENG-3'], unlink: ['ENG-4'] } })
     .catch(() => {})
@@ -439,21 +440,21 @@ function mirror(todos: TodoItem[]) {
 test("todos: one comment in the branch's ticket, sent when the list changed, edited in place; an agent can't name the comment", async () => {
   const todos: TodoItem[] = [{ text: 'Read', status: 'active' }]
   const u = mirror(todos)
-  await u.t.todos('s1')
+  await u.t.todos(asSessionId('s1'))
   expect(u.sent).toEqual(['POST ENG-7/comment'])
   expect(u.notes.get('w1')).toEqual({
     'ENG-7': { comment: `${SITE} 10001`, text: 'duckdock: agent task list (0/1 done)\n◐ Read' },
   })
-  await Promise.all([u.t.todos('s1'), u.t.todos('s1')])
+  await Promise.all([u.t.todos(asSessionId('s1')), u.t.todos(asSessionId('s1'))])
   expect(u.sent.length).toBe(1) // unchanged: nothing sent
   todos[0]!.status = 'done'
-  await u.t.todos('s1')
+  await u.t.todos(asSessionId('s1'))
   expect(u.sent.at(-1)).toBe('PUT ENG-7/comment/10001')
   expect(u.notes.get('w1')!['ENG-7']!.text).toBe('duckdock: agent task list (1/1 done)\n☑ Read')
 
   const r = unit({ todos })
   r.t.offer({ on: true }, 'a')
-  const token = r.t.spec('s1', true)!.env.DUCKDOCK_MCP_TOKEN!
+  const token = r.t.spec(asSessionId('s1'), true)!.env.DUCKDOCK_MCP_TOKEN!
   void r.t.call({ token, op: 'comment', args: { text: 'x', comment: '10001' } as never }).catch(() => {})
   expect(r.asked[0]!.p.args).toEqual({ key: 'ENG-7', origin: 'git@github.com:acme/web.git', text: 'x' })
   r.t.closed('a')
@@ -462,14 +463,14 @@ test("todos: one comment in the branch's ticket, sent when the list changed, edi
 test('todos: a note per ticket, so back on ENG-7 its comment is edited; an emptied list edits, never creates', async () => {
   const todos: TodoItem[] = [{ text: 'Read', status: 'active' }]
   const u = mirror(todos)
-  await u.t.todos('s1')
+  await u.t.todos(asSessionId('s1'))
   u.o.branch = 'duckdock/eng-8-next'
-  await u.t.todos('s1')
+  await u.t.todos(asSessionId('s1'))
   u.o.branch = 'duckdock/eng-7-fix'
   todos[0]!.status = 'done'
-  await u.t.todos('s1')
+  await u.t.todos(asSessionId('s1'))
   todos.length = 0
-  await u.t.todos('s1')
+  await u.t.todos(asSessionId('s1'))
   expect(u.sent).toEqual([
     'POST ENG-7/comment',
     'POST ENG-8/comment',
@@ -478,13 +479,13 @@ test('todos: a note per ticket, so back on ENG-7 its comment is edited; an empti
   ])
   expect(u.notes.get('w1')!['ENG-7']!.text).toBe('duckdock: agent task list (0/0 done)')
   u.o.branch = 'duckdock/eng-9-new'
-  await u.t.todos('s1')
+  await u.t.todos(asSessionId('s1'))
   expect(u.sent.length).toBe(4) // no note for ENG-9: an empty list makes no comment
 })
 
 test('todos: trust revoked while queued sends nothing', async () => {
   const u = mirror([{ text: 'Read', status: 'active' }])
-  const queued = u.t.todos('s1') // trusted when asked; its turn in the chain comes after this
+  const queued = u.t.todos(asSessionId('s1')) // trusted when asked; its turn in the chain comes after this
   ;(u.o as { trusted?: boolean }).trusted = false
   await queued
   expect([u.sent, [...u.notes]]).toEqual([[], []])
@@ -493,7 +494,7 @@ test('todos: trust revoked while queued sends nothing', async () => {
 test('a factory chat reads tickets but never writes: no one approves its calls', async () => {
   const { t, asked } = unit({ factory: true })
   t.offer({ on: true }, 'a')
-  const token = t.spec('s1', true)!.env.DUCKDOCK_MCP_TOKEN!
+  const token = t.spec(asSessionId('s1'), true)!.env.DUCKDOCK_MCP_TOKEN!
   for (const op of ['comment', 'move', 'create'] as const)
     await expect(t.call({ token, op, args: { text: 'x', state: 'done', items: [] } })).rejects.toThrow(
       `ticket ${op} is off in a factory chat`,
@@ -506,12 +507,12 @@ test('a factory chat reads tickets but never writes: no one approves its calls',
 test("edit: the ticket read for its question goes with the edit once, as was; an agent's own was never does", async () => {
   const { t, asked } = unit()
   t.offer({ on: true }, 'a')
-  const token = t.spec('s1', true)!.env.DUCKDOCK_MCP_TOKEN!
-  const before = t.before('s1', { body: 'new' }, 'q1') // no key: the branch's
+  const token = t.spec(asSessionId('s1'), true)!.env.DUCKDOCK_MCP_TOKEN!
+  const before = t.before(asSessionId('s1'), { body: 'new' }, 'q1') // no key: the branch's
   expect(asked[0]!.p).toMatchObject({ op: 'get', args: { key: 'ENG-7' } })
   t.answer({ id: asked[0]!.p.id, result: { ticket: { title: 'Fix' }, body: 'old' } }, 'a')
   expect(await before).toEqual({ key: 'ENG-7', title: 'Fix', body: 'old' })
-  t.decided('s1', 'q1', true)
+  t.decided(asSessionId('s1'), 'q1', true)
   const edit = (args: object) => {
     const r = t.call({ token, op: 'edit', args: args as never })
     t.answer({ id: asked.at(-1)!.p.id, result: {} }, 'a')
@@ -528,7 +529,7 @@ test("edit: the ticket read for its question goes with the edit once, as was; an
     origin: 'git@github.com:acme/web.git',
     title: 'T',
   }) // used up
-  const failed = t.before('s1', { key: 'ENG-9' }, 'q2')
+  const failed = t.before(asSessionId('s1'), { key: 'ENG-9' }, 'q2')
   t.answer({ id: asked.at(-1)!.p.id, error: 'linear: no issue ENG-9' }, 'a')
   expect(await failed).toBeNull()
 })
@@ -562,40 +563,40 @@ function linearRig() {
     return Response.json({ data: { issue: { id: 'uuid-7' } } })
   }
   const { t } = unit({ synced: { linear: { apiKey: 'k' } }, fetch })
-  return { r, t, token: t.spec('s1', true)!.env.DUCKDOCK_MCP_TOKEN! }
+  return { r, t, token: t.spec(asSessionId('s1'), true)!.env.DUCKDOCK_MCP_TOKEN! }
 }
 
 test('edit: allowed after the tracker changed, it refuses and writes nothing; a second question while one is open is refused unasked', async () => {
   const { r, t, token } = linearRig()
-  expect(await t.before('s1', { body: 'same' }, 'A')).toMatchObject({ body: 'old' })
+  expect(await t.before(asSessionId('s1'), { body: 'same' }, 'A')).toMatchObject({ body: 'old' })
   r.body = 'external change'
-  expect(await t.before('s1', { body: 'same' }, 'B')).toBe('busy') // A's call must be the one that comes
-  t.decided('s1', 'B', true) // never asked: nothing
-  t.decided('s1', 'A', true)
+  expect(await t.before(asSessionId('s1'), { body: 'same' }, 'B')).toBe('busy') // A's call must be the one that comes
+  t.decided(asSessionId('s1'), 'B', true) // never asked: nothing
+  t.decided(asSessionId('s1'), 'A', true)
   await expect(t.call({ token, op: 'edit', args: { body: 'same' } })).rejects.toThrow(
     'ENG-7 changed in the tracker since',
   )
   expect([r.writes, r.body]).toEqual([0, 'external change'])
-  expect(await t.before('s1', { body: 'same' }, 'C')).toMatchObject({ body: 'external change' }) // A's call done: asked anew
-  t.decided('s1', 'C', true)
+  expect(await t.before(asSessionId('s1'), { body: 'same' }, 'C')).toMatchObject({ body: 'external change' }) // A's call done: asked anew
+  t.decided(asSessionId('s1'), 'C', true)
   await t.call({ token, op: 'edit', args: { body: 'same' } })
   expect([r.writes, r.body]).toEqual([1, 'same'])
 })
 
 test("edit: a denied question, or a turn's end, closes it; another ticket is its own question", async () => {
   const { r, t, token } = linearRig()
-  await t.before('s1', { body: 'x' }, 'A')
-  expect(await t.before('s1', { key: 'ENG-8', body: 'x' }, 'B')).not.toBe('busy')
-  t.decided('s1', 'A', false)
-  expect(await t.before('s1', { body: 'x' }, 'C')).not.toBe('busy')
-  t.decided('s1', 'C', true)
-  t.settled('s1') // its call never came
+  await t.before(asSessionId('s1'), { body: 'x' }, 'A')
+  expect(await t.before(asSessionId('s1'), { key: 'ENG-8', body: 'x' }, 'B')).not.toBe('busy')
+  t.decided(asSessionId('s1'), 'A', false)
+  expect(await t.before(asSessionId('s1'), { body: 'x' }, 'C')).not.toBe('busy')
+  t.decided(asSessionId('s1'), 'C', true)
+  t.settled(asSessionId('s1')) // its call never came
   r.body = 'later'
-  expect(await t.before('s1', { body: 'y' }, 'D')).toMatchObject({ body: 'later' })
+  expect(await t.before(asSessionId('s1'), { body: 'y' }, 'D')).toMatchObject({ body: 'later' })
   await expect(t.call({ token, op: 'edit', args: { body: 'y' } })).rejects.toThrow(
     'another ticket_edit of ENG-7 is open',
   ) // D not answered yet
-  t.decided('s1', 'D', true)
+  t.decided(asSessionId('s1'), 'D', true)
   await expect(t.call({ token, op: 'edit', args: { body: 'x' } })).rejects.toThrow(
     'another ticket_edit of ENG-7 is open',
   ) // not D's edit

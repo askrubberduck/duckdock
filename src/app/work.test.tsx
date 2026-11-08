@@ -7,6 +7,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { item, log, view } from '../client/lane-fixture.ts'
 import { createMockClient, mockTickets } from '../client/mock.ts'
 import { key, select, state } from '../client/store.ts'
+import { asProjectId, asWorkspaceId } from '../ids.ts'
 import { LineQuestion } from './chat-cards.tsx'
 import { all } from './factory-harness.tsx'
 import { boardDialogEsc } from './modals.tsx'
@@ -40,7 +41,7 @@ const page = (w: ReactNode, keep: (x: ReactNode) => void) =>
 test("the board on the mock: cards land in their columns; an item's chat row opens that chat", async () => {
   const mock = createMockClient()
   state.hosts = mock.hosts()
-  state.prs.set('local/p1', await mock.call('local', 'pr.list', { project: 'p1' }))
+  state.prs.set('local/p1', await mock.call('local', 'pr.list', { project: asProjectId('p1') }))
   const listed = await mockTickets().list()
   for (const h of state.hosts) for (const p of h.projects) if (p.origin) state.tickets.set(p.origin, listed)
   const client = {
@@ -401,7 +402,7 @@ test("a card's right-click menu by what it has; a drop is its column's action: m
   const mock = createMockClient()
   state.hosts = mock.hosts()
   ;(state.prs.clear(), state.tickets.clear())
-  state.prs.set('local/p1', await mock.call('local', 'pr.list', { project: 'p1' }))
+  state.prs.set('local/p1', await mock.call('local', 'pr.list', { project: asProjectId('p1') }))
   const listed = await mockTickets().list()
   for (const h of state.hosts) for (const p of h.projects) if (p.origin) state.tickets.set(p.origin, listed)
   const calls: [string, unknown][] = []
@@ -471,12 +472,12 @@ test("the board's keys, folded columns, the ws line, a pending merge and a busy 
   const mock = createMockClient()
   state.hosts = mock.hosts()
   ;(state.prs.clear(), state.tickets.clear())
-  state.prs.set('local/p1', await mock.call('local', 'pr.list', { project: 'p1' }))
+  state.prs.set('local/p1', await mock.call('local', 'pr.list', { project: asProjectId('p1') }))
   const listed = await mockTickets().list()
   for (const h of state.hosts) for (const p of h.projects) if (p.origin) state.tickets.set(p.origin, listed)
   const loc = state.hosts.find((h) => h.name === 'local')!,
     f = loc.workspaces.find((w) => w.id === 'f00d')!
-  loc.workspaces.push({ ...f, id: 'f00d2', name: 'f00d2', branch: 'eng-142-again' }) // ENG-142: two live workspaces
+  loc.workspaces.push({ ...f, id: asWorkspaceId('f00d2'), name: 'f00d2', branch: 'eng-142-again' }) // ENG-142: two live workspaces
   let merged = () => {}
   const client = {
     tickets: { config: async () => ({ repos: {} }) },

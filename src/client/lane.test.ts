@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 
+import { asProjectId, asWorkspaceId } from '../ids.ts'
 import { canMove, landed, type FactoryItem, type FactoryState } from '../protocol.ts'
 import { factoryItem, item as pageItem, log, view } from './lane-fixture.ts'
 import {
@@ -26,7 +27,7 @@ import {
 
 const now = 1_000_000_000
 const item = (key: string, state: FactoryState, o: Partial<FactoryItem> = {}): FactoryItem =>
-  factoryItem('p', key, state, now, { prompt: `${key}: do ${key}`, updatedAt: now - 5 * 60_000, ...o })
+  factoryItem(asProjectId('p'), key, state, now, { prompt: `${key}: do ${key}`, updatedAt: now - 5 * 60_000, ...o })
 
 test("a host's Factory counts: Needs you (lost admission, lesson, pending decision, waiting item) and the Gate", () => {
   const r = {
@@ -125,7 +126,7 @@ test("the human's accept on a pr item's sha: only under [factory.merge], till it
 })
 
 test("To PR: a workspace's code, or a kind its project's [factory] does by commits", () => {
-  const w = item('W', 'waiting-human', { workspace: 'ws1' })
+  const w = item('W', 'waiting-human', { workspace: asWorkspaceId('ws1') })
   const commits = { kinds: { doc: { done: 'commits' } } } as const
   expect([
     toPrOk(w),

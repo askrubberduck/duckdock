@@ -11,6 +11,7 @@ import { fmtTime } from '../client/look.ts'
 import { report, state } from '../client/store.ts'
 import { capDiff } from '../diff.ts'
 import { tn } from '../i18n/index.ts'
+import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
 import {
   VERSION,
   type AdapterEvent,
@@ -46,7 +47,7 @@ test('transcript tree: results under their own call, subagent steps under their 
       { type: 'tool_result', id: 'ag', output: 'finished', isError: false }, // a background agent's end: an entry of its own
       { type: 'tool_result', id: 'gone', output: '?', isError: false },
     ] as AgentEvent[]
-  ).map((e, i): SessionEvent => ({ ...e, session: 'x', seq: i + 1, ts: 0 }))
+  ).map((e, i): SessionEvent => ({ ...e, session: asSessionId('x'), seq: i + 1, ts: 0 }))
   const top = tree(es)
   expect(top.map((n) => [n.e.seq, n.res?.output, n.size, n.of?.e.seq])).toEqual([
     [1, 'A', 2, undefined],
@@ -141,7 +142,9 @@ test('codex approval extras: a rename shows both paths, a network ask its URL', 
 })
 
 async function frame(es: AgentEvent[], open = false, width = 70, toggle?: (seq: number) => void, pending = false) {
-  const nodes = tree(es.map((e, i): SessionEvent => ({ ...e, session: 'x', seq: i + 1, ts: (i + 1) * 1000 })))
+  const nodes = tree(
+    es.map((e, i): SessionEvent => ({ ...e, session: asSessionId('x'), seq: i + 1, ts: (i + 1) * 1000 })),
+  )
   const E = () => {
     const r = useRenderer()
     const st = useMemo(() => SyntaxStyle.fromStyles({ default: { fg: C.text } }, r.nativeScene), [r])
@@ -320,7 +323,7 @@ test('a step opened in place lays out at its full height (no row left at one lin
         { type: 'tool_call', id: 'b', name: 'Bash', input: { command: 'ls' } },
         { type: 'tool_result', id: 'b', output: 'a\nb\nc', isError: false },
       ] as AgentEvent[]
-    ).map((e, i): SessionEvent => ({ ...e, session: 'x', seq: i + 1, ts: 0 })),
+    ).map((e, i): SessionEvent => ({ ...e, session: asSessionId('x'), seq: i + 1, ts: 0 })),
   )
   let flip = () => {}
   const E = () => {
@@ -434,7 +437,7 @@ test("a click on a link opens its whole URL: a bare one wrapped over two rows, a
     {
       type: 'assistant_text',
       text: `Outline is up: ${url}. See [the docs](https://example.com/a_b) now.`,
-      session: 'x',
+      session: asSessionId('x'),
       seq: 1,
       ts: 0,
     },
@@ -492,7 +495,7 @@ async function linkFixture() {
     const st = useMemo(() => SyntaxStyle.fromStyles({ default: { fg: C.text } }, r.nativeScene), [r])
     const [url, setUrl] = useState('https://example.com/old')
     change = setUrl
-    const [n] = tree([{ type: 'assistant_text', text: `[the docs](${url})`, session: 'x', seq: 1, ts: 0 }])
+    const [n] = tree([{ type: 'assistant_text', text: `[the docs](${url})`, session: asSessionId('x'), seq: 1, ts: 0 }])
     return (
       <scrollbox
         height={8}
@@ -598,7 +601,7 @@ test("the chat's Remote Control line shows the claude.ai link, and a click opens
 
 test("workspace rows show only the label: no branch (a folder workspace's, a worktree's) and no folder word", async () => {
   const proj = (id: string, git: boolean): Project => ({
-    id,
+    id: asProjectId(id),
     path: `/x/${id}`,
     name: id,
     git,
@@ -608,7 +611,7 @@ test("workspace rows show only the label: no branch (a folder workspace's, a wor
     origin: null,
   })
   const folder = (id: string, p: Project, branch: string | null): Workspace => ({
-    id,
+    id: asWorkspaceId(id),
     projectId: p.id,
     name: `${p.name}-ws`,
     repoPath: p.path,
@@ -659,7 +662,7 @@ test("workspace rows show only the label: no branch (a folder workspace's, a wor
 
 test('a workspace row is bold only while one of its chats has an unread reply, a working one too', async () => {
   const p: Project = {
-    id: 'p',
+    id: asProjectId('p'),
     path: '/x/p',
     name: 'proj',
     git: true,
@@ -669,8 +672,8 @@ test('a workspace row is bold only while one of its chats has an unread reply, a
     origin: null,
   }
   const ws = (id: string): Workspace => ({
-    id,
-    projectId: 'p',
+    id: asWorkspaceId(id),
+    projectId: asProjectId('p'),
     name: id,
     repoPath: '/x/p',
     dir: `/x/p/${id}`,
@@ -713,7 +716,7 @@ test('a workspace row is bold only while one of its chats has an unread reply, a
 
 test("host rows: hostd's version dim, a warn badge when it differs (* if only the build does); ! an accent badge; no trust dot", async () => {
   const p: Project = {
-    id: 'p',
+    id: asProjectId('p'),
     path: '/x/p',
     name: 'proj',
     git: true,
@@ -723,8 +726,8 @@ test("host rows: hostd's version dim, a warn badge when it differs (* if only th
     origin: null,
   }
   const w: Workspace = {
-    id: 'w',
-    projectId: 'p',
+    id: asWorkspaceId('w'),
+    projectId: asProjectId('p'),
     name: 'wsx',
     repoPath: '/x/p',
     dir: '/x/p',
@@ -799,7 +802,7 @@ test('a step with a part not shown has a line under it; a click on the line open
         { type: 'tool_result', id: 'e', output: 'ok', isError: false, omitted: 'patch (6.0 MB)' },
         { type: 'assistant_text', text: 'done' },
       ] as SessionEvent[]
-    ).map((e, i) => ({ ...e, session: 'x', seq: i + 1, ts: 0 })),
+    ).map((e, i) => ({ ...e, session: asSessionId('x'), seq: i + 1, ts: 0 })),
   )
   const opened: number[] = []
   const E = () => {
@@ -856,7 +859,7 @@ test('/clear: what came before the last cleared marker folds into one line; a cl
       { type: 'turn_end', turn: 2 },
       { type: 'user', text: 'new ask' },
     ] as AgentEvent[]
-  ).map((e, i): SessionEvent => ({ ...e, session: 'x', seq: i + 1, ts: (i + 1) * 1000 }))
+  ).map((e, i): SessionEvent => ({ ...e, session: asSessionId('x'), seq: i + 1, ts: (i + 1) * 1000 }))
   // As main.tsx's transcript.
   const E = () => {
     const r = useRenderer()
@@ -914,7 +917,7 @@ test("not the user's words: the factory's message, a delivered one by its sender
   const msg: AgentEvent = {
     type: 'message',
     id: 'm1',
-    from: 'o',
+    from: asSessionId('o'),
     fromTitle: 'Other',
     workspace: 'app',
     text: 'rebase on main',
@@ -930,7 +933,7 @@ test("not the user's words: the factory's message, a delivered one by its sender
       name: 'mcp__duckdock__session_message',
       input: { session: 'o', text: 'is build/ needed?' },
     },
-    { type: 'message_sent', id: 'm2', to: 'o', toTitle: 'Other', text: 'is build/ needed?' },
+    { type: 'message_sent', id: 'm2', to: asSessionId('o'), toTitle: 'Other', text: 'is build/ needed?' },
     { type: 'tool_result', id: 'c1', output: 'Queued', isError: false },
   ])
   s.renderer.destroy()

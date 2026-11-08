@@ -22,7 +22,7 @@ import {
 import { providerOut } from '../client/look.ts'
 import { decisionModels } from '../client/models.ts'
 import { t } from '../i18n/index.ts'
-import { RUNNING, type FactoryItem, type Project, type Result, type Session } from '../protocol.ts'
+import { RUNNING, type FactoryItem, type Project, type Result, type Session, type SessionId } from '../protocol.ts'
 import { Spent, StatePip } from './chat-cards.tsx'
 import { EnqueueForm } from './factory-enqueue.tsx'
 import { Lessons } from './factory-lessons.tsx'
@@ -81,7 +81,7 @@ export type LineActions = {
   setEscaping: Dispatch<SetStateAction<{ k: string; why: string }>>
   setCtx: Dispatch<SetStateAction<{ at: Anchor; items: MenuItems } | null>>
   act: (p: Promise<unknown>) => Promise<void>
-  chatOf: (host: string, i: FactoryItem, id?: string | null) => Session | undefined
+  chatOf: (host: string, i: FactoryItem, id?: SessionId | null) => Session | undefined
   row: (p: FactoryProject, i: FactoryItem) => JSX.Element
 }
 

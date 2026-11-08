@@ -9,6 +9,7 @@ import { renderToString } from 'react-dom/server'
 
 import { chatMark } from '../client/store.ts'
 import { lineCall } from '../client/tools.ts'
+import { asProjectId } from '../ids.ts'
 import type { AgentEvent, Session, SessionEvent } from '../protocol.ts'
 import { LineQuestion } from './chat-cards.tsx'
 import { Chat } from './chat.tsx'
@@ -36,7 +37,7 @@ const reply = (text: string, by = 'human'): AgentEvent[] => [
   { type: 'turn_end', turn: 2 },
 ]
 const open = (to = 'human', o: object = {}): NonNullable<Session['asking']> => ({
-  project: 'p1',
+  project: asProjectId('p1'),
   key: 'ENG-1',
   to,
   question: 'Keep the v1 columns?',

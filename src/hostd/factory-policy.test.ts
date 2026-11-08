@@ -1,7 +1,8 @@
 // The factory's pure decisions (factory-policy.ts), each on its inputs alone: no hostd, no git, no clock.
 import { describe, expect, test } from 'bun:test'
 
-import { FACTORY_DEFAULTS, FACTORY_WATCH, type FactoryState, type FactoryVerdict } from '../protocol.ts'
+import { asProjectId, asSessionId } from '../ids.ts'
+import { FACTORY_DEFAULTS, FACTORY_WATCH, type FactoryState, type FactoryVerdict, type SessionId } from '../protocol.ts'
 import type { Ticket, TicketView } from '../tickets.ts'
 import {
   acceptorFor,
@@ -88,8 +89,8 @@ test('a retry left while attempts are under retries', () => {
 })
 
 describe('wip room', () => {
-  const at = (key: string, state: FactoryState, session: string | null = null) => ({
-    project: 'p',
+  const at = (key: string, state: FactoryState, session: SessionId | null = null) => ({
+    project: asProjectId('p'),
     key,
     state,
     session,
@@ -99,13 +100,13 @@ describe('wip room', () => {
       at('A', 'working'),
       at('B', 'queued'),
       at('C', 'waiting-human'),
-      { ...at('D', 'working'), project: 'q' },
+      { ...at('D', 'working'), project: asProjectId('q') },
     ]
-    expect(roomFor(items, 'p', new Set(), 1)).toBe(false)
-    expect(roomFor(items, 'p', new Set(), 2)).toBe(true)
-    expect(roomFor(items, 'p', new Set(['p\nB']), 2)).toBe(false)
-    expect(roomFor([at('C', 'waiting-human', 's1')], 'p', new Set(), 1)).toBe(false)
-    expect(roomFor([], 'p', new Set(), 0)).toBe(false)
+    expect(roomFor(items, asProjectId('p'), new Set(), 1)).toBe(false)
+    expect(roomFor(items, asProjectId('p'), new Set(), 2)).toBe(true)
+    expect(roomFor(items, asProjectId('p'), new Set(['p\nB']), 2)).toBe(false)
+    expect(roomFor([at('C', 'waiting-human', asSessionId('s1'))], asProjectId('p'), new Set(), 1)).toBe(false)
+    expect(roomFor([], asProjectId('p'), new Set(), 0)).toBe(false)
   })
   const auto = (weekUsd: number | false = 20): FactoryConfig => ({
     ...c,
@@ -133,7 +134,7 @@ describe('wip room', () => {
 })
 
 describe('watchdog', () => {
-  const E = { session: 's', seq: 0, ts: 0 } // an event's envelope
+  const E = { session: asSessionId('s'), seq: 0, ts: 0 } // an event's envelope
   const w = FACTORY_WATCH,
     now = 10 * 3_600_000
   test('repeats, then silence, then a long turn', () => {
@@ -189,7 +190,7 @@ describe('watchdog', () => {
 
 describe('watch admission', () => {
   const ev = (n: number, agree: number, weekly = 0, model = 'claude:m'): WatchEvalRow => ({
-    project: 'p',
+    project: asProjectId('p'),
     model,
     n,
     agree,
@@ -271,7 +272,7 @@ describe('route', () => {
       row('E', 'research', 'codex', 3, 'document'),
       row('F', 'code', null),
     ]
-    const r = routeFrom('p', { ...c, route: { minN: 2 } }, moves, rows, now)
+    const r = routeFrom(asProjectId('p'), { ...c, route: { minN: 2 } }, moves, rows, now)
     expect(r).toMatchObject({ project: 'p', days: 30, minN: 2, auto: false })
     expect(r.kinds.map((k) => k.kind)).toEqual(['code', 'research'])
     expect(r.kinds[0]!.models).toEqual([
@@ -279,7 +280,7 @@ describe('route', () => {
     ])
     expect(r.kinds[0]!.best).toMatchObject({ agent: 'claude', n: 2 })
     expect(r.kinds[1]!.best).toBeNull() // one run, under minN
-    expect(routeFrom('p', null, moves, rows, now).minN).toBe(5)
+    expect(routeFrom(asProjectId('p'), null, moves, rows, now).minN).toBe(5)
   })
 })
 
@@ -735,7 +736,7 @@ const out = (o: Partial<Out> = {}): Out => ({
   until: NOW,
   reason: 'x',
   waits: 1,
-  project: 'p1',
+  project: asProjectId('p1'),
   ...o,
 })
 
@@ -759,7 +760,13 @@ test("maybeOut: none of the agent's out, no; its account not known yet, maybe; k
 })
 
 test('outEntry: afresh for 5 minutes; none while out; on from its waits while its probe is due or back within the hour', () => {
-  const e = { key: 'claude:me', agent: 'claude' as const, account: 'me', project: 'p1', err: '529 overloaded' }
+  const e = {
+    key: 'claude:me',
+    agent: 'claude' as const,
+    account: 'me',
+    project: asProjectId('p1'),
+    err: '529 overloaded',
+  }
   expect(outEntry(e, null, NOW)).toMatchObject({ until: NOW + 5 * MIN, waits: 1, reason: '529 overloaded' })
   expect(outEntry(e, { until: NOW + MIN, waits: 1, back_at: null }, NOW)).toBeNull()
   expect(outEntry(e, { until: NOW - MIN, waits: 2, back_at: null }, NOW)).toMatchObject({

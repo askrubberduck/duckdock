@@ -10,7 +10,7 @@ import { canSquash, duration, prOf } from '../client/prs.ts'
 import { ago, notify, state, wsLabel, msg, notifyError } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { locale, t, usd } from '../i18n/index.ts'
-import type { FileContent, PrCheck, PullRequest, Result, Workspace, WorkspaceStatus } from '../protocol.ts'
+import type { FileContent, PrCheck, ProjectId, PullRequest, Result, Workspace, WorkspaceStatus } from '../protocol.ts'
 import type { Category, Ticket, TicketView as TicketData } from '../tickets.ts'
 import { type Changes, ChangesList, type Confirm } from './changes.tsx'
 import { links, Markdown } from './markdown.tsx'
@@ -934,7 +934,7 @@ export const prAct = (
   call: Client['call'],
   confirm: Confirm,
   host: string,
-  project: string,
+  project: ProjectId,
   pr: PullRequest,
   done: () => unknown,
 ) =>

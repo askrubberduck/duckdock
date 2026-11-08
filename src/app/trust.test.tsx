@@ -4,11 +4,12 @@ import type { ReactElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 
 import { t } from '../i18n/index.ts'
+import { asProjectId } from '../ids.ts'
 import type { Project } from '../protocol.ts'
 import { TrustIcon } from './settings-project.tsx'
 
 const proj = (trustColor: Project['trustColor'], trustMode: Project['trustMode'] = 'ask'): Project => ({
-  id: 'p',
+  id: asProjectId('p'),
   path: '/x/p',
   name: 'p',
   git: true,

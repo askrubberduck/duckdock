@@ -1,6 +1,7 @@
 import { expect, jest, test } from 'bun:test'
 
 import { setLang } from '../i18n/index.ts'
+import { asProjectId, asSessionId } from '../ids.ts'
 import {
   type AgentEvent,
   HostError,
@@ -114,7 +115,7 @@ test('waits: an approval or a builder asking the human; chatMark and waitingAfte
   expect(ss.map(waits)).toEqual([true, true, false, false, false])
   expect(ss.map((s) => chatMark('wh', s))).toEqual(['input', 'input', 'working', 'bg', undefined])
   state.hosts = [{ name: 'wh', connected: true, projects: [], workspaces: [], sessions: ss }]
-  expect(waitingAfter('wh/w0').map((r) => r.session.id)).toEqual(['w1', 'w0'])
+  expect(waitingAfter('wh/w0').map((r) => r.session.id)).toEqual([asSessionId('w1'), asSessionId('w0')])
   state.hosts = []
 })
 
@@ -211,7 +212,7 @@ test('finder: exact, then prefix (also of a word), substring, fuzzy; ties by las
     ...h,
     sessions: h.sessions.map((x) => (x.id === 'd3' ? { ...x, status: 'needs-approval' as const } : x)),
   }
-  state.events.set('local/a0bf', [{ type: 'assistant_text', text: 'hi', session: 'a0bf', seq: 1, ts: 0 }]) // unread
+  state.events.set('local/a0bf', [{ type: 'assistant_text', text: 'hi', session: asSessionId('a0bf'), seq: 1, ts: 0 }]) // unread
   expect(find('', [waiting]).map((x) => x.session?.id ?? `w:${x.ws.id}`)).toEqual([
     'w:25436d0c',
     'd3',
@@ -221,7 +222,7 @@ test('finder: exact, then prefix (also of a word), substring, fuzzy; ties by las
     'w:feature',
     'c2',
   ])
-  expect(find('login', [waiting])[0]!.session?.id).toBe('d3')
+  expect(find('login', [waiting])[0]!.session?.id).toBe(asSessionId('d3'))
   expect(
     find('25436d0c', [
       { ...waiting, sessions: waiting.sessions.map((x) => (x.id === 'd3' ? { ...x, title: '25436d0c' } : x)) },
@@ -514,8 +515,8 @@ test('loadPrs: a listing answering after a newer request is dropped, so a refres
   const replies: ((r: unknown) => void)[] = []
   const client = { call: () => new Promise((r) => replies.push(r)) } as unknown as Client
   const list = (draft: boolean) => ({ prs: [{ number: 1, draft }], fetchedAt: 0 })
-  const old = loadPrs(client, 'h', 'p')
-  const fresh = loadPrs(client, 'h', 'p', true)
+  const old = loadPrs(client, 'h', asProjectId('p'))
+  const fresh = loadPrs(client, 'h', asProjectId('p'), true)
   replies[1]!(list(false)) // the refresh after pr.ready answers first
   await fresh
   replies[0]!(list(true)) // the poll begun before it, late
@@ -571,12 +572,19 @@ test("a host's drop time: set when it goes down after being up, kept while down,
 test("withChecks: a chat's checkers right after it, in their order; an orphan checker keeps its place; checkTitle cuts the checked title", () => {
   const S = (id: string, x: Partial<Session> = {}) => ({ id, title: id, ...x }) as Session
   const a = S('a', { title: 'fix it' }),
-    r1 = S('r1', { reviewOf: 'a', title: 'review r1: fix it' }),
+    r1 = S('r1', { reviewOf: asSessionId('a'), title: 'review r1: fix it' }),
     b = S('b'),
-    i = S('i', { inspectOf: 'b' }),
-    o = S('o', { reviewOf: 'gone' }),
-    r2 = S('r2', { reviewOf: 'a' })
-  expect(withChecks([r1, b, o, a, i, r2], (x) => x).map((x) => x.id)).toEqual(['b', 'i', 'o', 'a', 'r1', 'r2'])
+    i = S('i', { inspectOf: asSessionId('b') }),
+    o = S('o', { reviewOf: asSessionId('gone') }),
+    r2 = S('r2', { reviewOf: asSessionId('a') })
+  expect(withChecks([r1, b, o, a, i, r2], (x) => x).map((x) => x.id)).toEqual([
+    asSessionId('b'),
+    asSessionId('i'),
+    asSessionId('o'),
+    asSessionId('a'),
+    asSessionId('r1'),
+    asSessionId('r2'),
+  ])
   expect(checkTitle(r1, a)).toBe('review r1')
   expect(checkTitle(r1)).toBe('review r1: fix it')
 })

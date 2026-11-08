@@ -5,7 +5,7 @@ import { join } from 'node:path'
 
 import { DUCKS } from '../../hostd/db.ts'
 import { cleanName, HostError, midTurn, originKey, otherAgent, secretNames } from '../../protocol.ts'
-import type { BlobInfo, MovedChat, PrCheck, Review, Session, Workspace } from '../../protocol.ts'
+import type { BlobInfo, MovedChat, PrCheck, Review, Session, Workspace, WorkspaceId } from '../../protocol.ts'
 import type { Ctx, Deps, Handlers, Seed } from './index.ts'
 import {
   DEMO_PRS,
@@ -44,21 +44,21 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
     { name: 'dev', title: 'Dev server', command: 'bun run dev', default: true },
     { name: 'test', command: 'bun test', default: false },
   ]
-  const scriptOut = (host: string, workspace: string, name: string, chunk: string, delay = 0) =>
+  const scriptOut = (host: string, workspace: WorkspaceId, name: string, chunk: string, delay = 0) =>
     setTimeout(() => {
       const k = `${host}/${workspace}/${name}`
       scriptLogs.set(k, (scriptLogs.get(k) ?? '') + chunk)
       emit({ type: 'script', host, workspace, name, chunk })
     }, delay)
   // Workspace.running, as hostd keeps it
-  const counted = (host: string, workspace: string) => {
+  const counted = (host: string, workspace: WorkspaceId) => {
     const w = ws(host, workspace),
       n = [...running.keys()].filter((k) => k.startsWith(`${host}/${workspace}/`)).length
     if (n) w.running = n
     else delete w.running
     emit({ type: 'hosts' })
   }
-  const stopScript = (host: string, workspace: string, name: string) => {
+  const stopScript = (host: string, workspace: WorkspaceId, name: string) => {
     const k = `${host}/${workspace}/${name}`
     if (!running.has(k)) return
     clearInterval(running.get(k))

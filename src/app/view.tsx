@@ -5,12 +5,13 @@ import { useEffect, useState } from 'react'
 
 import { msg } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
+import type { ProjectId, WorkspaceId } from '../protocol.ts'
 import { links } from './markdown.tsx'
 import type { Client } from './modals.tsx'
 import { Empty, IconButton } from './ui/ui.tsx'
 
 // Which view: at is view.open's and view.run's params besides its name; target, the item's key or the workspace's name.
-export type ViewAt = { workspace: string } | { project: string; key: string }
+export type ViewAt = { workspace: WorkspaceId } | { project: ProjectId; key: string }
 export type ShownView = { host: string; port: number; name: string; target: string; at: ViewAt }
 // The overlay's key: another view opened over one starts its pane anew (its port, its forward).
 export const viewKey = (v: ShownView) => `view ${v.host} ${v.port} ${v.name} ${v.target}`

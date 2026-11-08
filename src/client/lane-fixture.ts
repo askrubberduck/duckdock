@@ -1,6 +1,7 @@
+import { asProjectId } from '../ids.ts'
 // A ticket on the line for the lane tests (client, app, TUI), and factoryItem, the mock's and the tests' items: DD-29, run 1 dropped after a failed inspection, run 2
 // working after another, its builder asking the human; blocked by DD-27 (open) and DD-28 (done).
-import type { FactoryItem, FactoryLog, FactoryState } from '../protocol.ts'
+import type { FactoryItem, FactoryLog, FactoryState, ProjectId } from '../protocol.ts'
 import type { Category, Ticket, TicketView } from '../tickets.ts'
 
 const T0 = Date.UTC(2026, 10, 3, 11, 0)
@@ -50,7 +51,7 @@ const row = (
   from: FactoryState | null,
   to: FactoryState,
   reason: string | null = null,
-): FactoryLog => ({ project: 'p1', key: 'DD-29', run, ts: T0 + m * 60_000, from, to, reason })
+): FactoryLog => ({ project: asProjectId('p1'), key: 'DD-29', run, ts: T0 + m * 60_000, from, to, reason })
 export const log: FactoryLog[] = [
   row(1, 0, null, 'queued'),
   row(1, 2, 'queued', 'working'),
@@ -68,7 +69,7 @@ export const log: FactoryLog[] = [
 
 // A fresh run's item, nothing spent or asked (the mock's, the lane tests'); o sets the rest.
 export const factoryItem = (
-  project: string,
+  project: ProjectId,
   key: string,
   state: FactoryState,
   at: number,
@@ -116,7 +117,7 @@ export const factoryItem = (
 })
 
 export const item = (o: Partial<FactoryItem> = {}): FactoryItem =>
-  factoryItem('p1', 'DD-29', 'working', T0, {
+  factoryItem(asProjectId('p1'), 'DD-29', 'working', T0, {
     prompt: `DD-29: Flakes under load\n\n${view.body}`,
     attempts: 1,
     turns: 12,

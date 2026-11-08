@@ -10,6 +10,9 @@ import {
   type Session,
   type SessionEvent,
   type AskOption,
+  type SessionId,
+  type WorkspaceId,
+  type ProjectId,
 } from '../protocol.ts'
 import { COMMENT_MAX } from './factory-gate.ts'
 import { costOf, criteriaOf, paid, tableOf } from './factory-line.ts'
@@ -33,15 +36,15 @@ const askText = (q: { question: string; options?: AskOption[] }) =>
 // Whose role chat it is: an item's (in its worktree, its counters role_sent, role_turns) or the project's product's
 // (productSide). sent, turns: read anew each time.
 export type Side = {
-  project: string
-  workspace: string
+  project: ProjectId
+  workspace: WorkspaceId
   chat: () => Session | null
-  made: (id: string) => void
+  made: (id: SessionId) => void
   product?: true
   sent: () => number
   turns: () => number
   count: (f: { sent?: number; turns?: number }) => void
-  send: (id: string, text: string) => Promise<unknown>
+  send: (id: SessionId, text: string) => Promise<unknown>
 }
 
 // A role's read-only chats: the builder's questions and disputes answered, a delivered document accepted.
@@ -429,7 +432,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
   // user (product:<role>) confirming it): one path for both. A product's note is an agent's: shown as its gist, never
   // put into a prompt as the human's.
   // An answer to a question asked of the human; sent as a role's is, once the builder's turn is over.
-  function answerBy(p: { project: string; key: string; text: unknown }, by: string): FactoryItem {
+  function answerBy(p: { project: ProjectId; key: string; text: unknown }, by: string): FactoryItem {
     const r = must(p.project, p.key.toUpperCase())
     if (typeof p.text !== 'string' || !p.text.trim()) throw new Error('text must be a non-empty string')
     if (r.state !== 'working' || askingOf(r.asking)?.to !== 'human' || r.answer != null)
@@ -445,7 +448,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
   // inspections from the next round on, by its text; a kind's two fixed criteria never (6b), whoever says so. revise: a
   // product's revision of its verdict on that criterion (no dispute open): keep puts a dropped one back.
   function disputeBy(
-    p: { project: string; key: string; verdict: unknown; note?: unknown },
+    p: { project: ProjectId; key: string; verdict: unknown; note?: unknown },
     by: string,
     revise?: { criterion: string; text: string },
   ): FactoryItem {

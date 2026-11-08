@@ -43,6 +43,9 @@ import {
   type SessionEvent,
   type TicketDraft,
   type TrackerArgs,
+  type SessionId,
+  type WorkspaceId,
+  type ProjectId,
 } from '../protocol.ts'
 import type { TicketList, TicketView } from '../tickets.ts'
 import type { Db, FactorySwitches } from './db.ts'
@@ -76,39 +79,42 @@ export type Deps = {
   sessions: Sessions
   views: Views | null
   // createFactory's tracker callbacks; track, fileTicket, tell and released as the gate's mine wraps them.
-  track: (project: string, key: string, state: 'started' | 'done') => Promise<unknown>
-  fileTicket: (project: string, items: TicketDraft[]) => Promise<{ created: { key: string }[]; error?: string } | null>
-  tell: (project: string, key: string, text: string, comment?: string) => Promise<{ id: string } | null | unknown>
-  ticketOf: (project: string, key: string) => Promise<TicketView | null>
-  released: (project: string, key: string, version: string) => Promise<unknown>
-  listOf: (project: string) => Promise<TicketList | null>
-  writeOf: (project: string, op: FactoryWriteOp, args: TrackerArgs) => Promise<unknown>
-  probe: (agent: AgentKind, project: string) => Promise<Omit<AgentUsage, 'fetchedAt'>>
+  track: (project: ProjectId, key: string, state: 'started' | 'done') => Promise<unknown>
+  fileTicket: (
+    project: ProjectId,
+    items: TicketDraft[],
+  ) => Promise<{ created: { key: string }[]; error?: string } | null>
+  tell: (project: ProjectId, key: string, text: string, comment?: string) => Promise<{ id: string } | null | unknown>
+  ticketOf: (project: ProjectId, key: string) => Promise<TicketView | null>
+  released: (project: ProjectId, key: string, version: string) => Promise<unknown>
+  listOf: (project: ProjectId) => Promise<TicketList | null>
+  writeOf: (project: ProjectId, op: FactoryWriteOp, args: TrackerArgs) => Promise<unknown>
+  probe: (agent: AgentKind, project: ProjectId) => Promise<Omit<AgentUsage, 'fetchedAt'>>
   down: boolean // hostd stopping: the db closes under work in flight
   // The item as stored, its one write (set) and its one state change (move), the log, and what every module reads.
-  get(project: string, key: string): ItemRow | null
-  must(project: string, key: string): ItemRow
+  get(project: ProjectId, key: string): ItemRow | null
+  must(project: ProjectId, key: string): ItemRow
   resultOf(r: ItemRow): string | null
   log(r: Pick<ItemRow, 'project' | 'key' | 'run'>, from: string | null, to: string, reason: string | null): void
   set(r: ItemRow, f: Record<string, SQLQueryBindings>): void
   move(r: ItemRow, to: FactoryState, reason: string | null, f?: Record<string, SQLQueryBindings>): void
-  heldDaysOf(project: string): number
-  switches(project: string): FactorySwitches
-  flip(project: string, f: FactorySwitches): Changes
-  halted(project: string): boolean
-  paused(project: string): boolean
-  config(project: string): FactoryConfig | null
-  kindsOf(project: string, c?: FactoryConfig | null): Kinds
-  kindOf(project: string, v: unknown, what?: string): { kind: string; done: 'commits' | 'document' }
-  rolesOf(project: string): Record<string, FactoryRole>
+  heldDaysOf(project: ProjectId): number
+  switches(project: ProjectId): FactorySwitches
+  flip(project: ProjectId, f: FactorySwitches): Changes
+  halted(project: ProjectId): boolean
+  paused(project: ProjectId): boolean
+  config(project: ProjectId): FactoryConfig | null
+  kindsOf(project: ProjectId, c?: FactoryConfig | null): Kinds
+  kindOf(project: ProjectId, v: unknown, what?: string): { kind: string; done: 'commits' | 'document' }
+  rolesOf(project: ProjectId): Record<string, FactoryRole>
   still(r: ItemRow, state: FactoryState): boolean
   park(r: ItemRow, reason: string): undefined
   gone(r: ItemRow): void
   gitEnv(h?: ReturnType<Settings['hostEnv']>): { GIT_TERMINAL_PROMPT: string }
-  send(r: ItemRow, session: string, text: string): Promise<{}>
+  send(r: ItemRow, session: SessionId, text: string): Promise<{}>
   ownedChat(
-    id: string | null | undefined,
-    ws: string | null,
+    id: SessionId | null | undefined,
+    ws: WorkspaceId | null,
     is: (o: ReturnType<Db['sessionOpts']>) => unknown,
   ): Session | null
   chat(r: ItemRow): Session | null
@@ -143,7 +149,7 @@ export type Ctx = Deps & {
     globs: string[],
   ): Promise<string | null>
   viewsAt(r: ItemRow, at: 'gate' | 'accept'): void
-  dropDir(project: string, dir: string): Promise<void>
+  dropDir(project: ProjectId, dir: string): Promise<void>
   // factory-roles.ts: a role's chats, the builder's questions and disputes answered, a document's acceptance.
   roleOf(r: Pick<ItemRow, 'roles' | 'workspace'>, name: string): Session | null
   byRole(id: string): { r: ItemRow; name: string } | null
@@ -161,9 +167,9 @@ export type Ctx = Deps & {
   ): Promise<void>
   deliver(r: ItemRow): void
   acceptorOf(r: ItemRow): FactoryAcceptor
-  answerBy(p: { project: string; key: string; text: unknown }, by: string): FactoryItem
+  answerBy(p: { project: ProjectId; key: string; text: unknown }, by: string): FactoryItem
   disputeBy(
-    p: { project: string; key: string; verdict: unknown; note?: unknown },
+    p: { project: ProjectId; key: string; verdict: unknown; note?: unknown },
     by: string,
     revise?: { criterion: string; text: string },
   ): FactoryItem
@@ -174,13 +180,13 @@ export type Ctx = Deps & {
   file(r: ItemRow): Promise<void>
   fixClass(r: ItemRow, answer?: string): void
   raiseClass(r: ItemRow): void
-  cycleOf(project: string, key: string, ks: string[]): void
-  sameAs(project: string, prompt: string, but?: string): Pick<ItemRow, 'key' | 'prompt' | 'state'> | undefined
-  intakePoll(project: string, status: string): Promise<void>
+  cycleOf(project: ProjectId, key: string, ks: string[]): void
+  sameAs(project: ProjectId, prompt: string, but?: string): Pick<ItemRow, 'key' | 'prompt' | 'state'> | undefined
+  intakePoll(project: ProjectId, status: string): Promise<void>
   recheck(r: ItemRow): Promise<void>
   // factory-product.ts: the product's decisions and its journal, the watch on them, the decide model's fast answers.
-  productOf(project: string): (NonNullable<FactoryConfig['product']> & { brief: string }) | null
-  wants(project: string, subject: FactorySubject): boolean
+  productOf(project: ProjectId): (NonNullable<FactoryConfig['product']> & { brief: string }) | null
+  wants(project: ProjectId, subject: FactorySubject): boolean
   escalate(r: ItemRow, subject: FactorySubject, at: number, matter: string, criterion?: string, product?: boolean): void
   journal(
     r: ItemRow,
@@ -191,29 +197,29 @@ export type Ctx = Deps & {
     text?: string | null,
     criterion?: string,
   ): void
-  weekSpent(project: string): number
+  weekSpent(project: ProjectId): number
   openOf(
     d: Pick<DecisionRow, 'project' | 'key' | 'run' | 'subject' | 'at'>
       & Partial<Pick<DecisionRow, 'revises' | 'verdict'>>,
   ): ItemRow | null
   decisionOf(d: DecisionRow): FactoryDecision
-  byProduct(id: string): string | null
-  onProductTurn(project: string, e: TurnEnd): void
+  byProduct(id: SessionId): ProjectId | null
+  onProductTurn(project: ProjectId, e: TurnEnd): void
   onProductSession(s: Session): void
-  admissionOf(project: string): FactoryAdmission | null
-  decideOf(project: string): DecideModel | null
-  admitted(project: string, q: string, dc: DecideModel): boolean
+  admissionOf(project: ProjectId): FactoryAdmission | null
+  decideOf(project: ProjectId): DecideModel | null
+  admitted(project: ProjectId, q: string, dc: DecideModel): boolean
   advise(r: ItemRow): void
   productTick(): void
   // factory-release.ts: the PR, its ticket's status, merge, held windows, escape, release and cut.
   pr(r: ItemRow, v?: FactoryVerdict): Promise<void>
   comment(r: ItemRow): Promise<void>
   ticket(r: ItemRow, state: 'started' | 'done'): void
-  status(project: string, key: string): void
+  status(project: ProjectId, key: string): void
   decide(r: ItemRow | RunRow, to: 'kept' | 'escaped', reason: string | null): void
   headOf(dir: string, heads: Map<string, Promise<string>>, env: Record<string, string>): Promise<string>
   // factory-lessons.ts: lessons, and the search of past tasks.
-  lessonsBlock(project: string): string
+  lessonsBlock(project: ProjectId): string
   similarOf(r: Pick<ItemRow, 'project' | 'key' | 'prompt'>): string
   indexEnd(r: ItemRow | RunRow, to: string, reason: string | null): void
   lessonFrom(
@@ -225,7 +231,7 @@ export type Ctx = Deps & {
   credit(r: ItemRow | RunRow, k: 'helped' | 'harmed'): void
   lessonOf(l: LessonRow): FactoryLesson
   // factory-metrics.ts: what the line shows (list, metrics) and the router.
-  routeOf(project: string): FactoryRoute
+  routeOf(project: ProjectId): FactoryRoute
 }
 
 // track: moves the ticket, through the trackers (trackers.ts move); null when nothing was sent. fileTicket: creates one
@@ -238,23 +244,23 @@ export function createFactory(
   db: Db,
   sessions: Sessions,
   settings: Settings,
-  track: (project: string, key: string, state: 'started' | 'done') => Promise<unknown>,
+  track: (project: ProjectId, key: string, state: 'started' | 'done') => Promise<unknown>,
   fileTicket: (
-    project: string,
+    project: ProjectId,
     items: TicketDraft[],
   ) => Promise<{ created: { key: string }[]; error?: string } | null> = async () => null,
   tell: (
-    project: string,
+    project: ProjectId,
     key: string,
     text: string,
     comment?: string,
   ) => Promise<{ id: string } | null | unknown> = async () => null,
-  ticketOf: (project: string, key: string) => Promise<TicketView | null> = async () => null,
-  released: (project: string, key: string, version: string) => Promise<unknown> = async () => null,
-  listOf: (project: string) => Promise<TicketList | null> = async () => null,
+  ticketOf: (project: ProjectId, key: string) => Promise<TicketView | null> = async () => null,
+  released: (project: ProjectId, key: string, version: string) => Promise<unknown> = async () => null,
+  listOf: (project: ProjectId) => Promise<TicketList | null> = async () => null,
   views: Views | null = null,
-  writeOf: (project: string, op: FactoryWriteOp, args: TrackerArgs) => Promise<unknown> = async () => null,
-  probe: (agent: AgentKind, project: string) => Promise<Omit<AgentUsage, 'fetchedAt'>> = async () => ({
+  writeOf: (project: ProjectId, op: FactoryWriteOp, args: TrackerArgs) => Promise<unknown> = async () => null,
+  probe: (agent: AgentKind, project: ProjectId) => Promise<Omit<AgentUsage, 'fetchedAt'>> = async () => ({
     windows: [],
     error: 'no probe',
   }),
@@ -307,15 +313,15 @@ export function createFactory(
       ...(now.dispute && { dispute: null }),
     })
   }
-  const heldDaysOf = (project: string) => config(project)?.heldDays ?? DEFAULTS.heldDays
+  const heldDaysOf = (project: ProjectId) => config(project)?.heldDays ?? DEFAULTS.heldDays
   // The project's switches (db.ts FactorySwitches).
-  const switches = (project: string) => db.settings(`factory:${project}`)
-  const flip = (project: string, f: FactorySwitches) =>
+  const switches = (project: ProjectId) => db.settings(`factory:${project}`)
+  const flip = (project: ProjectId, f: FactorySwitches) =>
     db.setSettings(`factory:${project}`, { ...switches(project), ...f })
-  const halted = (project: string) => !!switches(project).halted
-  const paused = (project: string) => !!switches(project).paused
+  const halted = (project: ProjectId) => !!switches(project).halted
+  const paused = (project: ProjectId) => !!switches(project).paused
   // From the gated layers each time: a project file edited since trust (an agent raising its limits) drops them.
-  const config = (project: string): (typeof DEFAULTS & FactorySettings) | null => {
+  const config = (project: ProjectId): (typeof DEFAULTS & FactorySettings) | null => {
     try {
       const f = settings.effective(project).factory
       return f ? factoryOf({ ...DEFAULTS, ...f }) : null
@@ -323,8 +329,8 @@ export function createFactory(
       return null // a broken trusted file
     }
   }
-  const kindsOf = (project: string, c = config(project)) => kindsFrom(c)
-  const kindOf = (project: string, v: unknown, what = 'kind') => kindIn(kindsOf(project), v, what)
+  const kindsOf = (project: ProjectId, c = config(project)) => kindsFrom(c)
+  const kindOf = (project: ProjectId, v: unknown, what = 'kind') => kindIn(kindsOf(project), v, what)
   // After an await, before the act that follows it: the item as step would judge it now. Moved or halted: no act (a
   // later step sees it); over a limit: parked. An act already under way is not called back (protocol.ts factory.halt).
   const still = (r: ItemRow, state: FactoryState) => {
@@ -339,15 +345,15 @@ export function createFactory(
   // Every send of the line: dropped if the item moved (a stop, a park) while sessions.send prepared it (a trust
   // restart, say); the chat may be idle all along, so a stop interrupts nothing.
   const moved = (r: ItemRow) => store.lastMove(r)
-  const send = (r: ItemRow, session: string, text: string) => {
+  const send = (r: ItemRow, session: SessionId, text: string) => {
     const m = moved(r)
     return sessions.send({ session, text }, undefined, () => moved(r) === m)
   }
   // A chat of the line by id, only while it is in that workspace with that mark (is): a removed chat's id can come back
   // as another chat.
   const ownedChat = (
-    id: string | null | undefined,
-    ws: string | null,
+    id: SessionId | null | undefined,
+    ws: WorkspaceId | null,
     is: (o: ReturnType<Db['sessionOpts']>) => unknown,
   ) => {
     const s = id ? db.get(id) : null
@@ -376,7 +382,7 @@ export function createFactory(
     park(r, 'its chat was removed')
   }
   // From the gated layers each time, as config.
-  const rolesOf = (project: string): Record<string, FactoryRole> => {
+  const rolesOf = (project: ProjectId): Record<string, FactoryRole> => {
     try {
       return settings.effective(project).roles ?? {}
     } catch {

@@ -8,6 +8,7 @@ import { act, createElement, type ReactElement, type ReactNode } from 'react'
 import { createMockClient, mockTickets } from '../client/mock.ts'
 import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
+import { asSessionId } from '../ids.ts'
 import { fileItems } from './changes.tsx'
 import { ApprovalStrip, QuestionCard } from './chat-composer.tsx'
 import { Omitted } from './chat-rows.tsx'
@@ -379,7 +380,7 @@ test("a chat's approval, plan and question at 390 px on a paired phone: their an
     id: 'p',
     tool: 'ExitPlanMode',
     input: { plan: '1. edit' },
-    session: 's',
+    session: asSessionId('s'),
     seq: 1,
     ts: 0,
   } as const
@@ -396,7 +397,7 @@ test("a chat's approval, plan and question at 390 px on a paired phone: their an
         tool: 'Bash',
         input: { command: 'ls' },
         always: 'Bash',
-        session: 's',
+        session: asSessionId('s'),
         seq: 1,
         ts: 0,
       },
@@ -409,7 +410,7 @@ test("a chat's approval, plan and question at 390 px on a paired phone: their an
       q: {
         type: 'question',
         id: 'q',
-        session: 's',
+        session: asSessionId('s'),
         seq: 2,
         ts: 0,
         questions: [{ header: 'Target', text: 'Which build?', options: [{ label: 'debug' }, { label: 'release' }] }],
@@ -421,7 +422,14 @@ test("a chat's approval, plan and question at 390 px on a paired phone: their an
 })
 
 test("a paired device: an event's part not shown says so, with no open (session.dump, a terminal); a file has no editor or discard", () => {
-  const e = { type: 'assistant_text', text: 'x', omitted: 'text (2 MB)', session: 's', seq: 4, ts: 0 } as never
+  const e = {
+    type: 'assistant_text',
+    text: 'x',
+    omitted: 'text (2 MB)',
+    session: asSessionId('s'),
+    seq: 4,
+    ts: 0,
+  } as never
   expect(html(createElement(Omitted, { evs: [e], open: () => {} }))).toContain('<button')
   asRemote(true)
   const remote = html(createElement(Omitted, { evs: [e] }))

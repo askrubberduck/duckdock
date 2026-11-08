@@ -5,7 +5,8 @@ import { join } from 'node:path'
 
 import { fake } from '../adapters/fake.ts'
 import { startServer } from '../hostd/server.ts'
-import { isKind, VERSION } from '../protocol.ts'
+import { asSessionId, asWorkspaceId } from '../ids.ts'
+import { isKind, VERSION, type WorkspaceId } from '../protocol.ts'
 import { stopHostd, testHome, until } from '../test-hostd.ts'
 import { connLimits, createClient as create, unplanned, verdict } from './conn.ts'
 
@@ -169,7 +170,7 @@ test("a workspace's update keeps its place in the host's list (creation order: t
   const c = createClient(['local'])
   try {
     await until(() => c.hosts()[0]!.connected)
-    const ids: string[] = []
+    const ids: WorkspaceId[] = []
     for (const d of ['order-a', 'order-b']) {
       mkdirSync(join(home, d), { recursive: true })
       const p = await c.call('local', 'project.add', { path: join(home, d) })
@@ -467,12 +468,12 @@ test('verdict: replace only an older build; leave a newer one; from source too',
 test('a plan chat on a hostd without plan mode fails rather than runs in bypass', () => {
   const old = '0.2.67+1793341944.3944c3c',
     now = '0.2.68+dev'
-  expect(unplanned(old, 'session.create', { workspace: 'w', agent: 'claude' })).toBe(true) // plan by default
-  expect(unplanned(old, 'session.create', { workspace: 'w', agent: 'codex', plan: true })).toBe(true)
-  expect(unplanned(old, 'session.create', { workspace: 'w', agent: 'claude', plan: false })).toBe(false)
-  expect(unplanned(old, 'session.create', { workspace: 'w', agent: 'opencode' })).toBe(false)
-  expect(unplanned(old, 'session.configure', { session: 's', plan: true })).toBe(true)
-  expect(unplanned(old, 'session.configure', { session: 's', plan: false })).toBe(false)
-  expect(unplanned(now, 'session.create', { workspace: 'w', agent: 'claude' })).toBe(false)
-  expect(unplanned('0.3.0+1', 'session.configure', { session: 's', plan: true })).toBe(false)
+  expect(unplanned(old, 'session.create', { workspace: asWorkspaceId('w'), agent: 'claude' })).toBe(true) // plan by default
+  expect(unplanned(old, 'session.create', { workspace: asWorkspaceId('w'), agent: 'codex', plan: true })).toBe(true)
+  expect(unplanned(old, 'session.create', { workspace: asWorkspaceId('w'), agent: 'claude', plan: false })).toBe(false)
+  expect(unplanned(old, 'session.create', { workspace: asWorkspaceId('w'), agent: 'opencode' })).toBe(false)
+  expect(unplanned(old, 'session.configure', { session: asSessionId('s'), plan: true })).toBe(true)
+  expect(unplanned(old, 'session.configure', { session: asSessionId('s'), plan: false })).toBe(false)
+  expect(unplanned(now, 'session.create', { workspace: asWorkspaceId('w'), agent: 'claude' })).toBe(false)
+  expect(unplanned('0.3.0+1', 'session.configure', { session: asSessionId('s'), plan: true })).toBe(false)
 })

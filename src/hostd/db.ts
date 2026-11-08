@@ -4,6 +4,7 @@ import { chmodSync, existsSync, mkdirSync, realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
 
+import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
 import type {
   AgentEvent,
   AgentKind,
@@ -11,15 +12,18 @@ import type {
   HostSettings,
   PermissionMode,
   Project,
+  ProjectId,
   ProjectSettings,
   Session,
   SessionEvent,
+  SessionId,
   SessionStatus,
   SetupState,
   SyncedTrackers,
   TodoItem,
   TrustMode,
   Workspace,
+  WorkspaceId,
   WorkspaceMode,
 } from '../protocol.ts'
 import { usageTables } from './usage.ts'
@@ -33,15 +37,15 @@ export function ensureHome(home: string) {
 
 type Bind = SQLQueryBindings[]
 // The tables' rows as the queries select them; JSON columns as text, decoded by toSession, toWorkspace, toEvent.
-type ProjectDbRow = { id: string; path: string; name: string; git: number; created_at: number }
+type ProjectDbRow = { id: ProjectId; path: string; name: string; git: number; created_at: number }
 // Without the columns sessionSql leaves out.
 type WorkspaceCols = {
-  id: string
+  id: WorkspaceId
   repo_path: string
   dir: string
   mode: WorkspaceMode
   branch: string | null
-  project_id: string
+  project_id: ProjectId
   name: string
   label: string | null
   base_branch: string | null
@@ -60,8 +64,8 @@ type WorkspaceRow = WorkspaceCols & {
   ticket_todos: string | null
 }
 type SessionRow = {
-  id: string
-  workspace_id: string
+  id: SessionId
+  workspace_id: WorkspaceId
   agent: AgentKind
   agent_session_id: string | null
   status: SessionStatus
@@ -84,7 +88,7 @@ type SessionJoinRow = SessionRow
     ws_created_at: number | null
     last_seq: number
   }
-type EventRow = { session_id: string; seq: number; ts: number; type: string; payload: string }
+type EventRow = { session_id: SessionId; seq: number; ts: number; type: string; payload: string }
 
 export function openDb(home: string) {
   ensureHome(home)
@@ -157,7 +161,7 @@ export function openDb(home: string) {
     return { ...e, session: r.session_id, seq: r.seq, ts: r.ts }
   }
 
-  const append = db.transaction((session: string, e: AgentEvent): SessionEvent => {
+  const append = db.transaction((session: SessionId, e: AgentEvent): SessionEvent => {
     const { seq } = db
       .query<{ seq: number }, Bind>('SELECT coalesce(max(seq), 0) + 1 AS seq FROM events WHERE session_id = ?')
       .get(session)!
@@ -169,13 +173,13 @@ export function openDb(home: string) {
   return {
     raw: db, // usage.ts takes the Database itself
     close: () => db.close(),
-    has: (id: string) => db.query('SELECT 1 FROM sessions WHERE id = ?').get(id) !== null,
-    get: (id: string) => {
+    has: (id: SessionId) => db.query('SELECT 1 FROM sessions WHERE id = ?').get(id) !== null,
+    get: (id: SessionId) => {
       const r = db.query<SessionJoinRow, Bind>(`${sessionSql} WHERE s.id = ?`).get(id)
       return r ? toSession(r) : null
     },
     list: () => db.query<SessionJoinRow, Bind>(`${sessionSql} ORDER BY s.created_at`).all().map(toSession),
-    insert(s: Omit<Session, 'lastSeq' | 'workspace'>, workspaceId: string, opts: SessionOpts = {}) {
+    insert(s: Omit<Session, 'lastSeq' | 'workspace'>, workspaceId: WorkspaceId, opts: SessionOpts = {}) {
       db.query(
         'INSERT INTO sessions (id, workspace_id, agent, agent_session_id, status, permission, title, created_at, opts, moved_from) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       ).run(
@@ -192,34 +196,34 @@ export function openDb(home: string) {
       )
     },
     // Set only for chats merged into another folder workspace by migrate: their diff base.
-    sessionBase: (id: string) =>
+    sessionBase: (id: SessionId) =>
       db.query<Pick<SessionRow, 'base_sha'>, Bind>('SELECT base_sha FROM sessions WHERE id = ?').get(id)?.base_sha
       ?? null,
-    setStatus: (id: string, status: SessionStatus) =>
+    setStatus: (id: SessionId, status: SessionStatus) =>
       db.query('UPDATE sessions SET status = ? WHERE id = ?').run(status, id),
-    setTitle: (id: string, title: string) => db.query('UPDATE sessions SET title = ? WHERE id = ?').run(title, id),
-    setContext: (id: string, c: ContextUsage) =>
+    setTitle: (id: SessionId, title: string) => db.query('UPDATE sessions SET title = ? WHERE id = ?').run(title, id),
+    setContext: (id: SessionId, c: ContextUsage) =>
       db.query('UPDATE sessions SET context = ? WHERE id = ?').run(JSON.stringify(c), id),
-    setTodos: (id: string, items: TodoItem[] | null) =>
+    setTodos: (id: SessionId, items: TodoItem[] | null) =>
       db.query('UPDATE sessions SET todos = ? WHERE id = ?').run(items && JSON.stringify(items), id),
-    setAgentSessionId: (id: string, a: string) =>
+    setAgentSessionId: (id: SessionId, a: string) =>
       db.query('UPDATE sessions SET agent_session_id = ? WHERE id = ?').run(a, id),
     // Renamed in duckdock and not yet on the agent's side: its own names wait until it has this one (sessions.ts).
-    renamed: (id: string) =>
+    renamed: (id: SessionId) =>
       !!db.query<Pick<SessionRow, 'renamed'>, Bind>('SELECT renamed FROM sessions WHERE id = ?').get(id)?.renamed,
-    setRenamed: (id: string, on: boolean) =>
+    setRenamed: (id: SessionId, on: boolean) =>
       db.query('UPDATE sessions SET renamed = ? WHERE id = ?').run(on ? 1 : null, id),
     // A chat moved back here: its agent session and context stayed on the other host.
-    resetAgent: (id: string) =>
+    resetAgent: (id: SessionId) =>
       db.query("UPDATE sessions SET agent_session_id = NULL, context = NULL, status = 'idle' WHERE id = ?").run(id),
-    remove(id: string) {
+    remove(id: SessionId) {
       db.transaction(() => {
         db.query('DELETE FROM events WHERE session_id = ?').run(id)
         db.query('DELETE FROM sessions WHERE id = ?').run(id)
       })()
     },
     // Remote Control (remote.ts): the claude.ai session id and the last inbound sequence number, for a re-attach.
-    remote: (id: string): RemoteRow | null =>
+    remote: (id: SessionId): RemoteRow | null =>
       one(
         db.query<{ remote: string }, Bind>('SELECT remote FROM sessions WHERE id = ? AND remote IS NOT NULL').get(id),
         (r) => JSON.parse(r.remote),
@@ -228,7 +232,7 @@ export function openDb(home: string) {
     remotes: (archived = false) =>
       db
         .query<
-          { id: string; workspace_id: string; remote: string },
+          { id: SessionId; workspace_id: WorkspaceId; remote: string },
           Bind
         >(`SELECT s.id, s.workspace_id, s.remote FROM sessions s JOIN workspaces w ON w.id = s.workspace_id
       WHERE s.remote IS NOT NULL${archived ? '' : ' AND w.archived_at IS NULL'}`)
@@ -237,9 +241,9 @@ export function openDb(home: string) {
           const remote: RemoteRow = JSON.parse(r.remote)
           return { session: r.id, workspace: r.workspace_id, ...remote }
         }),
-    setRemote: (id: string, r: RemoteRow | null) =>
+    setRemote: (id: SessionId, r: RemoteRow | null) =>
       db.query('UPDATE sessions SET remote = ? WHERE id = ?').run(r && JSON.stringify(r), id),
-    cost: (session: string) =>
+    cost: (session: SessionId) =>
       db
         .query<{ c: number }, Bind>(
           "SELECT coalesce(sum(json_extract(payload, '$.costUsd')), 0) AS c FROM events WHERE session_id = ? AND type = 'turn_end'",
@@ -247,14 +251,15 @@ export function openDb(home: string) {
         .get(session)!.c,
 
     projects: () => db.query<ProjectDbRow, Bind>('SELECT * FROM projects ORDER BY created_at').all().map(toProject),
-    project: (id: string) =>
+    project: (id: ProjectId) =>
       one(db.query<ProjectDbRow, Bind>('SELECT * FROM projects WHERE id = ?').get(id), toProject),
     projectByPath: (path: string) =>
       one(db.query<ProjectDbRow, Bind>('SELECT * FROM projects WHERE path = ?').get(path), toProject),
     insertProject: (p: ProjectRow) =>
       db.query('INSERT INTO projects VALUES (?, ?, ?, ?, ?)').run(p.id, p.path, p.name, p.git ? 1 : 0, p.createdAt),
-    setProjectName: (id: string, name: string) => db.query('UPDATE projects SET name = ? WHERE id = ?').run(name, id),
-    removeProject: (id: string) => {
+    setProjectName: (id: ProjectId, name: string) =>
+      db.query('UPDATE projects SET name = ? WHERE id = ?').run(name, id),
+    removeProject: (id: ProjectId) => {
       db.query('DELETE FROM settings WHERE scope IN (?, ?, ?)').run(`local:${id}`, `trust:${id}`, `mode:${id}`)
       db.query('DELETE FROM projects WHERE id = ?').run(id)
     },
@@ -268,19 +273,19 @@ export function openDb(home: string) {
         .query('INSERT INTO settings VALUES (?, ?) ON CONFLICT (scope) DO UPDATE SET json = excluded.json')
         .run(scope, JSON.stringify(v)),
     // session.create's settings layer (env/model/effort), kept for every later adapter start.
-    sessionOpts: (id: string): SessionOpts =>
+    sessionOpts: (id: SessionId): SessionOpts =>
       JSON.parse(
         db.query<Pick<SessionRow, 'opts'>, Bind>('SELECT opts FROM sessions WHERE id = ?').get(id)?.opts ?? '{}',
       ),
-    setSessionOpts: (id: string, opts: SessionOpts) =>
+    setSessionOpts: (id: SessionId, opts: SessionOpts) =>
       db.query('UPDATE sessions SET opts = ? WHERE id = ?').run(JSON.stringify(opts), id),
 
-    workspaces: (project?: string) =>
+    workspaces: (project?: ProjectId) =>
       (project === undefined
         ? db.query<WorkspaceRow, Bind>('SELECT * FROM workspaces ORDER BY rowid').all()
         : db.query<WorkspaceRow, Bind>('SELECT * FROM workspaces WHERE project_id = ? ORDER BY rowid').all(project)
       ).map(toWorkspace),
-    workspace: (id: string) =>
+    workspace: (id: WorkspaceId) =>
       one(db.query<WorkspaceRow, Bind>('SELECT * FROM workspaces WHERE id = ?').get(id), toWorkspace),
     insertWorkspace: (w: Workspace, ownsBranch: boolean) =>
       db
@@ -306,51 +311,53 @@ export function openDb(home: string) {
         .query<{ port: number }, Bind>('SELECT port FROM workspaces WHERE port IS NOT NULL')
         .all()
         .map((r) => r.port),
-    setPort: (id: string, port: number | null) => db.query('UPDATE workspaces SET port = ? WHERE id = ?').run(port, id),
-    setSetup: (id: string, s: SetupState) =>
+    setPort: (id: WorkspaceId, port: number | null) =>
+      db.query('UPDATE workspaces SET port = ? WHERE id = ?').run(port, id),
+    setSetup: (id: WorkspaceId, s: SetupState) =>
       db.query('UPDATE workspaces SET setup = ? WHERE id = ?').run(JSON.stringify(s), id),
-    setReview: (id: string, r: Workspace['review'] | undefined) =>
+    setReview: (id: WorkspaceId, r: Workspace['review'] | undefined) =>
       db.query('UPDATE workspaces SET review = ? WHERE id = ?').run(r ? JSON.stringify(r) : null, id),
-    setDiff: (id: string, d: Workspace['diff'] | null) =>
+    setDiff: (id: WorkspaceId, d: Workspace['diff'] | null) =>
       db.query('UPDATE workspaces SET diff = ? WHERE id = ?').run(d ? JSON.stringify(d) : null, id),
     // The task-list comments trackers.ts mirrors into the workspace's tickets, by key: the comment's id, the text last sent.
-    ticketTodos: (id: string): TodoNotes =>
+    ticketTodos: (id: WorkspaceId): TodoNotes =>
       JSON.parse(
         db.query<Pick<WorkspaceRow, 'ticket_todos'>, Bind>('SELECT ticket_todos FROM workspaces WHERE id = ?').get(id)
           ?.ticket_todos ?? '{}',
       ),
-    setTicketTodos: (id: string, v: TodoNotes) =>
+    setTicketTodos: (id: WorkspaceId, v: TodoNotes) =>
       db.query('UPDATE workspaces SET ticket_todos = ? WHERE id = ?').run(JSON.stringify(v), id),
     // The branch was created by workspace.create (not adopted), so workspace.remove may delete it.
-    ownsBranch: (id: string) =>
+    ownsBranch: (id: WorkspaceId) =>
       !!db.query<Pick<WorkspaceRow, 'owns_branch'>, Bind>('SELECT owns_branch FROM workspaces WHERE id = ?').get(id)
         ?.owns_branch,
     // workspace.switch: the branch it adopted is not its own to delete, nor the one it left.
     // The auto-title's rename of its own placeholder branch: still its own to delete.
-    renameBranch: (id: string, branch: string | null) =>
+    renameBranch: (id: WorkspaceId, branch: string | null) =>
       db.query('UPDATE workspaces SET branch = ? WHERE id = ?').run(branch, id),
-    setBranch: (id: string, branch: string, baseBranch: string | null) =>
+    setBranch: (id: WorkspaceId, branch: string, baseBranch: string | null) =>
       db
         .query('UPDATE workspaces SET branch = ?, base_branch = ?, owns_branch = 0 WHERE id = ?')
         .run(branch, baseBranch, id),
-    setLabel: (id: string, label: string) => db.query('UPDATE workspaces SET label = ? WHERE id = ?').run(label, id),
-    setArchived: (id: string, at: number | null) =>
+    setLabel: (id: WorkspaceId, label: string) =>
+      db.query('UPDATE workspaces SET label = ? WHERE id = ?').run(label, id),
+    setArchived: (id: WorkspaceId, at: number | null) =>
       db.query('UPDATE workspaces SET archived_at = ? WHERE id = ?').run(at, id),
-    setMovedTo: (id: string, to: Workspace['movedTo'] | null) =>
+    setMovedTo: (id: WorkspaceId, to: Workspace['movedTo'] | null) =>
       db.query('UPDATE workspaces SET moved_to = ? WHERE id = ?').run(to ? JSON.stringify(to) : null, id),
-    removeWorkspace: (id: string) => db.query('DELETE FROM workspaces WHERE id = ?').run(id),
+    removeWorkspace: (id: WorkspaceId) => db.query('DELETE FROM workspaces WHERE id = ?').run(id),
     scriptProcs: () => db.query<{ pgid: number; started: string }, Bind>('SELECT * FROM script_procs').all(),
     addScriptProc: (pgid: number, started: string) =>
       db.query('INSERT OR REPLACE INTO script_procs VALUES (?, ?)').run(pgid, started),
     removeScriptProc: (pgid: number) => db.query('DELETE FROM script_procs WHERE pgid = ?').run(pgid),
     appendEvent: append,
     // A moved chat's event, its seq and ts kept.
-    insertEvent: (session: string, e: SessionEvent) => {
+    insertEvent: (session: SessionId, e: SessionEvent) => {
       const { session: _, seq, ts, ...rest } = e
       db.query('INSERT INTO events VALUES (?, ?, ?, ?, ?)').run(session, seq, ts, rest.type, JSON.stringify(rest))
     },
     // limit: the newest that many; before: only seqs below it; bytes: the newest that fit in about that many, at least one.
-    events: (session: string, since: number, limit?: number, before?: number, bytes = Infinity) => {
+    events: (session: SessionId, since: number, limit?: number, before?: number, bytes = Infinity) => {
       const out: SessionEvent[] = []
       let n = 0
       // Its own statement: a cached one left mid-iteration by the break fails its next run (Bun 1.4).
@@ -368,7 +375,7 @@ export function openDb(home: string) {
       }
       return out.reverse()
     },
-    lastEvent: <T extends AgentEvent['type']>(session: string, type: T) =>
+    lastEvent: <T extends AgentEvent['type']>(session: SessionId, type: T) =>
       one(
         db
           .query<EventRow, Bind>('SELECT * FROM events WHERE session_id = ? AND type = ? ORDER BY seq DESC LIMIT 1')
@@ -376,7 +383,7 @@ export function openDb(home: string) {
         toEvent,
       ) as Extract<SessionEvent, { type: T }> | null,
     // shell events of the session with no shell_end of the same id.
-    openShells: (session: string) =>
+    openShells: (session: SessionId) =>
       db
         .query<
           EventRow,
@@ -385,7 +392,7 @@ export function openDb(home: string) {
         AND e.type = 'shell_end' AND json_extract(e.payload, '$.id') = json_extract(s.payload, '$.id')) ORDER BY s.seq`)
         .all(session)
         .map(toEvent) as Extract<SessionEvent, { type: 'shell' }>[],
-    turns: (session: string) =>
+    turns: (session: SessionId) =>
       db
         .query<{ n: number }, Bind>("SELECT count(*) AS n FROM events WHERE session_id = ? AND type = 'turn_start'")
         .get(session)!.n,
@@ -405,14 +412,14 @@ type SessionOpts = {
   fast?: boolean
   options?: Record<string, string>
   plan?: boolean
-  handoffFrom?: string
+  handoffFrom?: SessionId
   factory?: boolean
   inspector?: boolean
   role?: string
   product?: boolean
-  startedBy?: string
-  reviewOf?: string
-  inspectOf?: string
+  startedBy?: SessionId
+  reviewOf?: SessionId
+  inspectOf?: SessionId
 }
 // The project's factory switches (factory.ts switches): halted (factory.halt); paused: its autopass (rules and the
 // product's verdicts taking effect by themselves), after blocks blocked decisions in a row (factory.resume).
@@ -436,7 +443,10 @@ type Scopes = { host: HostSettings; trackers: SyncedTrackers } & Record<`local:$
   & Record<`factory:${string}`, FactorySwitches>
 export type TodoNotes = Record<string, { comment: string; text: string }>
 
-export const newId = () => randomBytes(4).toString('hex')
+const hex = (bytes: number) => randomBytes(bytes).toString('hex')
+export const newProjectId = () => asProjectId(hex(4))
+export const newWorkspaceId = () => asWorkspaceId(hex(4))
+export const newSessionId = () => asSessionId(hex(2)) // short: sessions-turns.ts newId draws again on a clash
 const one = <R, T>(r: R | null, f: (r: R) => T) => (r ? f(r) : null)
 // Project without the trust fields, which settings computes from the project file.
 export type ProjectRow = Omit<Project, 'trustMode' | 'trustColor' | 'origin'>
@@ -650,7 +660,7 @@ function migrate(db: Database) {
       let p = db.query<ProjectDbRow, Bind>('SELECT * FROM projects WHERE path = ?').get(path)
       if (!p) {
         p = {
-          id: newId(),
+          id: newProjectId(),
           path,
           name: basename(path) || path,
           git: w.mode === 'worktree' || existsSync(join(path, '.git')) ? 1 : 0,

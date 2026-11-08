@@ -17,6 +17,7 @@ import {
   type UsageWindow,
   type Workspace,
   type WorkspaceMode,
+  type ProjectId,
 } from '../protocol.ts'
 import { keyOf, type Ticket, type TicketList } from '../tickets-shared.ts'
 import type { Client, HostState } from './types.ts'
@@ -302,7 +303,7 @@ export const removeWsText = (w: Workspace, n: number) =>
 export const checkOf = (s: Session) => s.reviewOf ?? s.inspectOf
 // Chats in their order, each one's checkers right after it (in theirs); a checker of a chat not among them keeps its place.
 export function withChecks<T>(xs: T[], s: (x: T) => Session): T[] {
-  const ids = new Set(xs.map((x) => s(x).id))
+  const ids = new Set<string>(xs.map((x) => s(x).id))
   return xs
     .filter((x) => !ids.has(checkOf(s(x)) ?? ''))
     .flatMap((x) => [x, ...xs.filter((y) => checkOf(s(y)) === s(x).id)])
@@ -570,7 +571,7 @@ export function pendingQuestion(k: Key) {
 // Only the latest request per host/project lands: an older listing answering later (a poll begun before a
 // refresh after pr.ready) must not put the old state back.
 const prAsk = new Map<Key, number>()
-export async function loadPrs(client: Client, host: string, project: string, refresh = false) {
+export async function loadPrs(client: Client, host: string, project: ProjectId, refresh = false) {
   const k = key(host, project),
     n = (prAsk.get(k) ?? 0) + 1
   prAsk.set(k, n)

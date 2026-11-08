@@ -3,6 +3,7 @@ import { afterEach, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
+import { asWorkspaceId } from '../ids.ts'
 import type { Project, Session, SessionEvent, Workspace, WorkspaceStatus } from '../protocol.ts'
 import { cleanOrigin, git, originKey } from './git.ts'
 import {
@@ -314,7 +315,11 @@ test('workspace.archive with expectTree/expectHead refuses a changed tree; moved
   const w = s.workspace
   await dirtyTree(w.dir)
   const { meta } = await c.call('workspace.export', { id: w.id })
-  const expect_ = { expectTree: meta.tree, expectHead: meta.headSha, movedTo: { host: 'b', workspace: 'beef0001' } }
+  const expect_ = {
+    expectTree: meta.tree,
+    expectHead: meta.headSha,
+    movedTo: { host: 'b', workspace: asWorkspaceId('beef0001') },
+  }
   writeFileSync(join(w.dir, 'new.txt'), 'edited during the transfer\n')
   await expect(c.call('workspace.archive', { id: w.id, ...expect_ })).rejects.toThrow(/changed since it was exported/)
   writeFileSync(join(w.dir, 'new.txt'), 'untracked\n')

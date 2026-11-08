@@ -1,11 +1,12 @@
 import { afterEach, expect, test } from 'bun:test'
 
 import { state } from '../../client/store.ts'
+import { asProjectId } from '../../ids.ts'
 import type { Project } from '../../protocol.ts'
 import { paletteItems, type PaletteActions } from './palette.tsx'
 
 const p: Project = {
-  id: 'p1',
+  id: asProjectId('p1'),
   path: '/src/app',
   name: 'app',
   git: true,

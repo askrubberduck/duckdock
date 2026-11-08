@@ -3,7 +3,7 @@ import { appendFileSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import type { UsageReport } from '../protocol.ts'
+import type { ProjectId, SessionId, UsageReport } from '../protocol.ts'
 import { keyId } from './accounts.ts'
 import { openDb } from './db.ts'
 import {
@@ -343,7 +343,7 @@ async function oldChat(
   home: string,
   m: ReturnType<typeof manual>,
   agent: string,
-  edit: (db: ReturnType<typeof openDb>, session: string) => void = () => {},
+  edit: (db: ReturnType<typeof openDb>, session: SessionId) => void = () => {},
 ) {
   const server = await start(home, m.factory)
   const c = await client(server.path)
@@ -545,7 +545,7 @@ test("an outside folder beside a project or in a claude scratchpad of its sessio
     claudeTranscript(home, 'e0000000-0000-4000-8000-000000000003', `${src}-race/sub`, [said1, replied('a', 10, 1)])
     const c = await client((await start(home)).path)
     expect((await report(c)).rows.map((x) => [x.project.id, x.project.name])).toEqual([[null, 'sub']])
-    const p = await c.call<{ id: string; name: string }>('project.add', { path: src })
+    const p = await c.call<{ id: ProjectId; name: string }>('project.add', { path: src })
     claudeTranscript(
       home,
       'e0000000-0000-4000-8000-000000000004',
