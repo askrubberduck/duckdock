@@ -163,6 +163,17 @@ test.skipIf(!Bun.which('tmux'))(
 )
 
 test.skipIf(!Bun.which('tmux'))(
+  "3: /checks lists the open chat's workspace PR checks",
+  async () => {
+    await fresh()
+    tmux('send-keys', '-t', 'tui', '-l', '/checks')
+    await keys('Enter')
+    await until('the checks list', (s) => s.includes('Checks · #42'))
+  },
+  30_000,
+)
+
+test.skipIf(!Bun.which('tmux'))(
   '7: a bare enter on the prompt answers nothing',
   async () => {
     await toApproval()

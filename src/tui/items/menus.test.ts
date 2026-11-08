@@ -1,5 +1,5 @@
 // The TUI's menus on the demo's data (mock): the rows each builder gives and what their runs call or open.
-import { expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 
 import { createMockClient, mockLimits } from '../../client/mock.ts'
 import { key, state } from '../../client/store.ts'
@@ -17,7 +17,9 @@ import { usageItems } from './usage.ts'
 
 const none = () => {}
 // The demo, its hosts the store's as the TUI's; its open chat (local's "add request logging"); the calls made, the
-// last call a row ran (ran) and the popup it opened (top).
+// last call a row ran (ran) and the popup it opened (top). The store's hosts and notices are put back after each test.
+const was = { hosts: state.hosts, notices: state.notices }
+afterEach(() => void Object.assign(state, was))
 function demo() {
   const mock = createMockClient()
   state.hosts = mock.hosts()
@@ -95,9 +97,13 @@ test("the model menu cycles the chat's agent options in place: values, then back
 
 // "clean build dir" is a workspace and its chat, which waits for an approval: the chat, the one that needs you, first.
 test('a query ranks a waiting chat above its workspace of the same name', async () => {
+  const speed = mockLimits.speed
   mockLimits.speed = 10 // the harness's while the demo's turns are scheduled: the chat asks within 0.2 s
-  demo()
-  mockLimits.speed = 1
+  try {
+    demo()
+  } finally {
+    mockLimits.speed = speed
+  }
   const chat = state.hosts.flatMap((h) => h.sessions).find((s) => s.title === 'clean build dir')!
   while (chat.status !== 'needs-approval') await Bun.sleep(20)
   const rows = paletteItems(

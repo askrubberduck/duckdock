@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test'
+import { afterEach, expect, test } from 'bun:test'
 
 import { factoryItem } from '../../client/lane-fixture.ts'
 import { createMockClient } from '../../client/mock.ts'
@@ -88,7 +88,9 @@ test('/factory: an out provider first, with till when; enter brings it back (fac
 
 // The demo's line (mock: local's demo project) as /factory reads it, the TUI's loadout seeded from its hosts:
 // its rows at cols (a row as the menu shows it: glyph, left, right), the popup a run opens, the calls made.
-// again: the line read again, as /factory does every 3 s.
+// again: the line read again, as /factory does every 3 s. The store's hosts and notices are put back after each test.
+const was = { hosts: state.hosts, notices: state.notices }
+afterEach(() => void Object.assign(state, was))
 async function demo(cols = 160, viewsOf: FactoryActions['viewsOf'] = () => []) {
   const mock = createMockClient()
   state.hosts = mock.hosts()
@@ -183,12 +185,16 @@ test('/factory on 90 columns: key, pips and spend whole, where it stands cut', a
   expect(r.right).toMatch(/^needs you: Document deli[^│]*…  2t · \$0\.90$/)
 })
 
-test("/factory: a proposed item's row says why it waits; enter offers g and k", async () => {
+test("/factory: a proposed item's row says why it waits; g lets it go", async () => {
   const d = await demo()
   expect(d.shown(d.row('FP-1'))).toMatch(/FP-1\s+◉○{7} .*at the gate · no auto rule matches/)
   const c = await d.open('FP-1')
   expect(c.text).toContain('FP-1: Extract the session store')
   expect(c.hint).toContain('g Go · k Kill')
+  await c.opts.g!()
+  expect(d.calls.at(-1)).toEqual(['local', 'factory.gate', { project: 'p1', key: 'FP-1', verdict: 'go' }])
+  await d.again()
+  expect(d.shown(d.row('FP-1'))).toMatch(/FP-1\s+●○{7} .*queued · position \d/)
 })
 
 test("/factory: a delivered research item's popup holds its document; a accepts it", async () => {
