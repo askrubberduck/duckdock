@@ -7,7 +7,7 @@ import { ctxLevel, ctxPct, span, tokens, windowLevel as level, msg } from '../cl
 import type { Client } from '../client/types.ts'
 import { locale, t, usd } from '../i18n/index.ts'
 import type { AgentKind, AgentUsage, Session, UsageWindow } from '../protocol.ts'
-import { Sec } from './settings.tsx'
+import { Sec } from './settings-kit.tsx'
 import { Icon } from './ui/icons.tsx'
 import { Popover } from './ui/menu.tsx'
 import { Confirm, IconButton } from './ui/ui.tsx'

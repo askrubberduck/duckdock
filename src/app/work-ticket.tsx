@@ -8,7 +8,7 @@ import { bodyOf, linksOfView, saveTicket, splitBody, type Changed, type Rel } fr
 import { kindName, t } from '../i18n/index.ts'
 import { readyRowOf, type Ticket, type TicketView } from '../tickets-shared.ts'
 import type { Client } from './modals.tsx'
-import { useLoad } from './settings.tsx'
+import { useLoad } from './settings-kit.tsx'
 import { IconButton } from './ui/ui.tsx'
 
 // The ticket's own acts, the phone's too (serve --remote allows these): a move to one of its tracker's statuses, a

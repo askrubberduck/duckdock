@@ -14,7 +14,7 @@ import type { Moved } from '../serve/panel.ts'
 import type { RemoteStatus } from '../serve/remote-cli.ts'
 import type { Issued } from '../serve/wire.ts'
 import { qr } from './qr.ts'
-import { Err, Sec, useLoad, useSave } from './settings.tsx'
+import { Err, Sec, useLoad, useSave } from './settings-kit.tsx'
 import { ConfirmDialog, Empty, Switch } from './ui/ui.tsx'
 
 export type DevicesApi = {

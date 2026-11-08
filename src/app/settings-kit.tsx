@@ -1,0 +1,407 @@
+/** @jsxImportSource react */
+// The settings form's parts: loading and saving (merge patches, the saved mark, the dirty footer), fields, key-value
+// tables and sections.
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+
+import { notify, msg } from '../client/store.ts'
+import type { Client } from '../client/types.ts'
+import type { createWsClient } from '../client/ws.ts'
+import { t } from '../i18n/index.ts'
+import { kbd } from './keys.ts'
+import { Icon } from './ui/icons.tsx'
+import { Empty, IconButton } from './ui/ui.tsx'
+
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
+
+// Merge patch turning a into b: keys gone from b become null; arrays and scalars replace.
+export function diffPatch(a: unknown, b: unknown): unknown {
+  if (!isObj(a) || !isObj(b)) return b
+  const out: Record<string, unknown> = {}
+  for (const k of Object.keys(a)) if (!(k in b)) out[k] = null
+  for (const [k, v] of Object.entries(b)) if (JSON.stringify(a[k]) !== JSON.stringify(v)) out[k] = diffPatch(a[k], v)
+  return out
+}
+
+// Drops empty strings and the objects they leave empty, so a cleared field deletes its setting.
+export function prune(v: unknown): unknown {
+  if (!isObj(v)) return v === '' ? undefined : v
+  const o = Object.fromEntries(
+    Object.entries(v)
+      .map(([k, x]) => [k, prune(x)])
+      .filter(([, x]) => x !== undefined),
+  )
+  return Object.keys(o).length ? o : undefined
+}
+
+export const patch = (a: unknown, b: unknown) => diffPatch(prune(a) ?? {}, prune(b) ?? {})
+
+export const empty = (p: unknown) => JSON.stringify(p) === '{}'
+
+// Fetches on deps change; reload fetches again and resolves once the new value is in. The value is
+// null until it lands only when `reset` changes; otherwise the old value (and any form built on it)
+// stays meanwhile. err: the failure's message; the value is null then.
+export function useLoad<T>(
+  fn: () => Promise<T>,
+  deps: unknown[],
+  reset = deps,
+): [T | null, string, () => Promise<void>] {
+  // The value with the reset it was loaded under: another reset's is never shown, not even for the frame before an
+  // effect could clear it.
+  const [got, setGot] = useState<{ r: unknown[]; v: T | null }>({ r: reset, v: null })
+  const v = got.r.length === reset.length && got.r.every((x, i) => Object.is(x, reset[i])) ? got.v : null
+  const setV = (x: T | null) => setGot({ r: reset, v: x })
+  const [err, setErr] = useState('')
+  const get = (live = () => true) =>
+    fn().then(
+      (r) => live() && (setErr(''), setV(r)),
+      (e) => live() && (setV(null), setErr(msg(e))),
+    )
+  useEffect(() => {
+    let live = true
+    void get(() => live)
+    return () => void (live = false)
+  }, deps)
+  return [v, err, () => get().then(() => {})]
+}
+
+// host.status for a settings page: gh's cached answer when it opens, a fresh one when the user presses Refresh.
+export function useStatus(client: Pick<Client, 'call'>, host: string, connected: boolean) {
+  const fresh = useRef(false)
+  const [st, err, reload] = useLoad(
+    () => remember(`${host}/status`, client.call(host, 'host.status', fresh.current ? { refresh: true } : {})),
+    [host, connected],
+    [host],
+  )
+  const refresh = () => ((fresh.current = true), reload().finally(() => void (fresh.current = false)))
+  return [st, err, refresh] as const
+}
+
+// Runs a save or an action: "saving…", then "saved ✓" for a moment, or hostd's error inline.
+export function useSave() {
+  const [st, setSt] = useState<'' | 'busy' | 'ok'>('')
+  const [err, setErr] = useState('')
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const go = (p: () => Promise<unknown>) => {
+    clearTimeout(timer.current)
+    setSt('busy')
+    setErr('')
+    return p().then(
+      () => (setSt('ok'), (timer.current = setTimeout(() => setSt(''), 2000)), true),
+      (e) => (setSt(''), setErr(msg(e)), false),
+    )
+  }
+  return { st, err, busy: st === 'busy', go, reset: () => (clearTimeout(timer.current), setSt(''), setErr('')) }
+}
+
+export type Save = ReturnType<typeof useSave>
+
+export const Mark = ({ s }: { s: Save }) =>
+  s.st === 'busy' ? (
+    <span className="mark dim">{t('settings.saving')}</span>
+  ) : s.st === 'ok' ? (
+    <span className="mark ok">
+      <Icon
+        name="check"
+        size={12}
+      />{' '}
+      {t('settings.saved')}
+    </span>
+  ) : s.err ? (
+    <span className="mark err">{t('settings.failed')}</span>
+  ) : null
+
+export const Field = ({
+  label,
+  value,
+  set,
+  hint,
+  area,
+  ...rest
+}: {
+  label: string
+  value: string
+  set: (v: string) => void
+  hint?: string
+  area?: boolean
+} & React.InputHTMLAttributes<HTMLInputElement>) => (
+  <label className="field">
+    <span>{label}</span>
+    {area ? (
+      <textarea
+        rows={3}
+        value={value}
+        onChange={(e) => set(e.target.value)}
+        placeholder={rest.placeholder}
+      />
+    ) : (
+      <input
+        value={value}
+        onChange={(e) => set(e.target.value)}
+        {...rest}
+      />
+    )}
+    {hint && <small className="dim">{hint}</small>}
+  </label>
+)
+
+// One-line field saved on blur or Enter when its trimmed text differs from the saved value. A failed
+// save leaves the text unsaved (marked; blur, Enter or unmount try again); an edit still pending when
+// the screen closes or the page changes is saved on unmount, with a toast if that fails too.
+export function AutoField({
+  label,
+  value,
+  save,
+  hint,
+  className = '',
+  ...rest
+}: {
+  label: string
+  value: string
+  save: (v: string) => Promise<boolean>
+  hint?: string
+} & React.InputHTMLAttributes<HTMLInputElement>) {
+  const [v, setV] = useState(value)
+  const [bad, setBad] = useState(false)
+  useEffect(() => setV(value), [value])
+  const sent = useRef<string | null>(null) // in flight or saved, so blur and unmount do not send it twice
+  const commit = () => {
+    const x = v.trim()
+    if (x === value || x === sent.current) return
+    sent.current = x
+    void save(x).then((ok) => (setBad(!ok), ok || (sent.current = null)))
+  }
+  const flush = useRef(() => {})
+  flush.current = () => {
+    const x = v.trim()
+    if (x !== value && x !== sent.current)
+      void save(x).then((ok) => ok || notify(`${label}: ${t('settings.failed')}`, 'error'))
+  }
+  useEffect(() => () => flush.current(), [])
+  return (
+    <Field
+      label={label}
+      value={v}
+      set={setV}
+      hint={hint}
+      className={`${className}${bad ? ' bad' : ''}`}
+      onBlur={commit}
+      onKeyDown={(e) => e.key === 'Enter' && commit()}
+      {...rest}
+    />
+  )
+}
+
+export type Rows = [string, string][]
+
+export const rowsOf = (o?: Record<string, string>): Rows => Object.entries(o ?? {})
+
+export const objOf = (r: Rows) => Object.fromEntries(r.filter(([k]) => k.trim()).map(([k, v]) => [k.trim(), v]))
+
+// at: where hostd's errors put this table ("local.env"), so a row its error names is marked.
+export function KV({
+  rows,
+  set,
+  err = '',
+  at = '',
+}: {
+  rows: Rows
+  set: (r: Rows) => void
+  err?: string
+  at?: string
+}) {
+  const edit = (i: number, j: 0 | 1, v: string) => set(rows.map((r, n) => (n === i ? (j ? [r[0], v] : [v, r[1]]) : r)))
+  const added = useRef(false) // a row "+ variable" adds takes the focus (autoFocus acts on mount only)
+  return (
+    <div className="kv">
+      {rows.map(([k, v], i) => (
+        <div
+          key={i}
+          className={`kv-row${at && k.trim() && err.includes(`${at}.${k.trim()} `) ? ' bad' : ''}`}
+        >
+          <input
+            className="mono"
+            value={k}
+            placeholder={t('settings.kvName')}
+            spellCheck={false}
+            autoFocus={added.current && i === rows.length - 1}
+            onChange={(e) => edit(i, 0, e.target.value)}
+          />
+          <input
+            className="mono"
+            value={v}
+            placeholder={t('settings.kvValue')}
+            spellCheck={false}
+            onChange={(e) => edit(i, 1, e.target.value)}
+          />
+          <IconButton
+            icon="x"
+            className="rm"
+            label={t('common.remove')}
+            onClick={() => set(rows.filter((_, n) => n !== i))}
+          />
+        </div>
+      ))}
+      <button
+        className="sm"
+        onClick={() => ((added.current = true), set([...rows, ['', '']]))}
+      >
+        <Icon
+          name="plus"
+          size={12}
+        />{' '}
+        {t('settings.addVar')}
+      </button>
+    </div>
+  )
+}
+
+// Text with a "\0" where ${secret:NAME} goes, shown as code.
+export const withRef = (s: string) =>
+  s.split('\0').flatMap((x, i) => (i ? [<code key={i}>${'{secret:NAME}'}</code>, x] : [x]))
+
+// retry: a failed load's, next to its message
+export const Err = ({ e, retry }: { e: string; retry?: () => unknown }) =>
+  e ? (
+    <div className="banner err">
+      <span className="grow">{e}</span>
+      {retry && <button onClick={() => void retry()}>{t('tab.retry')}</button>}
+    </div>
+  ) : null
+
+export const Loading = ({ on }: { on: boolean }) => (on ? <Empty>{t('common.loading')}</Empty> : null)
+
+// Last values a host answered with: a disconnected host's pages show them, read-only.
+const known = new Map<string, unknown>()
+
+export const remember = <T,>(k: string, p: Promise<T>): Promise<T> =>
+  p.then(
+    (v) => (known.set(k, v), v),
+    (e) => (known.has(k) ? (known.get(k) as T) : Promise.reject(e)),
+  )
+
+// The dirty-draft hookup between a page and the screen. foot: the screen's footer slot, below the scrolling body; save:
+// the open draft's save, for the screen's ⌘S; sec: the section the screen opened on, scrolled to once it shows; guard: go
+// once a dirty draft is discarded (asked), else at once.
+export const Ctx = createContext<{
+  foot: HTMLElement | null
+  setDirty: (on: boolean) => void
+  save: { current: (() => void) | null }
+  leaving: boolean
+  stay: () => void
+  leave: () => void
+  guard: (go: () => void) => void
+  sec: { current?: string }
+}>(null!)
+
+export function Sec({
+  id,
+  title,
+  note,
+  head,
+  children,
+  className = '',
+}: {
+  id: string
+  title: string
+  note?: string
+  head?: ReactNode
+  children: ReactNode
+  className?: string
+}) {
+  const c = useContext(Ctx),
+    ref = useRef<HTMLElement>(null)
+  useEffect(() => void (c?.sec.current === id && (ref.current?.scrollIntoView?.(), (c.sec.current = undefined))), [])
+  return (
+    <section
+      ref={ref}
+      id={`sec-${id}`}
+      className={`card ${className}`}
+    >
+      <header>
+        <b>{title}</b>
+        {note && <span className="dim">{note}</span>}
+        {head}
+      </header>
+      {children}
+    </section>
+  )
+}
+
+// Sticky footer while a page's draft differs from the saved settings; ⌘S saves it. When the user
+// leaves the page meanwhile, it asks to discard first.
+// label: the save button's; blocked: why the draft can't be saved yet (save disabled).
+export function Dirty({
+  on,
+  save,
+  discard,
+  s,
+  label = t('common.save'),
+  blocked,
+}: {
+  on: boolean
+  save: () => void
+  discard: () => void
+  s: Save
+  label?: string
+  blocked?: string
+}) {
+  const c = useContext(Ctx)
+  const ref = useRef(save)
+  ref.current = s.busy || blocked ? () => {} : save
+  useEffect(() => (c.setDirty(on), () => c.setDirty(false)), [on])
+  useEffect(() => {
+    if (!on) return
+    c.save.current = () => ref.current()
+    return () => void (c.save.current = null)
+  }, [on])
+  if (!on || !c.foot) return null
+  return createPortal(
+    <>
+      {s.err && <div className="banner err">{s.err}</div>}
+      {c.leaving ? (
+        <div className="dirty">
+          <span className="grow">{t('settings.leaveQ')}</span>
+          <button
+            className="danger"
+            onClick={() => (discard(), c.leave())}
+          >
+            {t('settings.discardLeave')}
+          </button>
+          <button
+            autoFocus
+            onClick={c.stay}
+          >
+            {t('settings.stay')}
+          </button>
+        </div>
+      ) : (
+        <div className="dirty">
+          <span className="grow">
+            {t('settings.unsaved')}
+            {blocked && ` · ${blocked}`}
+          </span>
+          <button
+            onClick={() => (s.reset(), discard())}
+            disabled={s.busy}
+          >
+            {t('settings.discard')}
+          </button>
+          <button
+            className="primary"
+            onClick={save}
+            disabled={s.busy || !!blocked}
+          >
+            {s.busy && <span className="spin" />}
+            {label} <kbd>{kbd('s')}</kbd>
+          </button>
+        </div>
+      )}
+    </>,
+    c.foot,
+  )
+}
+
+// Linear and Jira, in trackers.json on serve's machine: one place for every host. A saved token is never shown again;
+// Test signs in with the saved one.
+export type WsClient = ReturnType<typeof createWsClient>

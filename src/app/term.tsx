@@ -9,7 +9,7 @@ import type { createWsClient, Pty } from '../client/ws.ts'
 import { t } from '../i18n/index.ts'
 import { MAC } from './keys.ts'
 import { usePhone } from './phone.tsx'
-import { prefs } from './settings.tsx'
+import { prefs } from './prefs.ts'
 
 // serve has no pause op, so output is never dropped; pending bytes are only watched.
 // ponytail: no backpressure; a flood past 16 MB in xterm's queue just logs. Add pty.pause in wire.ts if it bites.

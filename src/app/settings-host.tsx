@@ -1,0 +1,580 @@
+/** @jsxImportSource react */
+// Settings › a host's pages: Connection, Environment (with its secrets), Git, Advanced.
+import { useEffect, useRef, useState } from 'react'
+
+import type { Installable } from '../client/install.ts'
+import { restartText } from '../client/look.ts'
+import { loadUpdates, notify, msg } from '../client/store.ts'
+import { systemRows } from '../client/system.ts'
+import type { Client, HostState } from '../client/types.ts'
+import { locale, t } from '../i18n/index.ts'
+import type { HostSystem, ToolStatus } from '../protocol.ts'
+import { InstallButton, toInstall, UpdateButton } from './agents.tsx'
+import { checkState, CheckList, cmdOf, formErrors, formOf, HostForm, useCheck } from './hostform.tsx'
+import { prefs, setPrefs } from './prefs.ts'
+import {
+  useLoad,
+  remember,
+  useSave,
+  Sec,
+  Mark,
+  withRef,
+  Err,
+  rowsOf,
+  objOf,
+  patch,
+  KV,
+  empty,
+  Dirty,
+  type Rows,
+  Loading,
+  AutoField,
+  useStatus,
+  type WsClient,
+} from './settings-kit.tsx'
+import { Icon } from './ui/icons.tsx'
+import { ConfirmDialog, IconButton } from './ui/ui.tsx'
+
+function Secrets({ client, host }: { client: Client; host: string }) {
+  const [list, err, reload] = useLoad(() => remember(`${host}/secrets`, client.call(host, 'secret.list', {})), [host])
+  const [name, setName] = useState('')
+  const [value, setValue] = useState('')
+  const [del, setDel] = useState<string | null>(null)
+  const valueField = useRef<HTMLInputElement>(null)
+  const s = useSave()
+  const set = (n: string, v: string) => s.go(() => client.call(host, 'secret.set', { name: n, value: v }).then(reload))
+  // One form adds and replaces (secret.set upserts): a known name turns Save into Replace; a row's Replace fills it in.
+  const known = !!list?.some((x) => x.name === name.trim())
+  return (
+    <Sec
+      id="secrets"
+      title={t('settings.tab.secrets')}
+      head={
+        <>
+          <span className="grow" />
+          <Mark s={s} />
+        </>
+      }
+    >
+      <p className="dim">{withRef(t('settings.secrets.intro', { host, ref: '\0' }))}</p>
+      <form
+        className="secret-add"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void set(name.trim(), value).then((ok) => ok && (setName(''), setValue('')))
+        }}
+      >
+        <input
+          className="mono"
+          name="secret-name"
+          placeholder={t('settings.kvName')}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          required
+          spellCheck={false}
+        />
+        <input
+          ref={valueField}
+          type="password"
+          name="secret-value"
+          autoComplete="new-password"
+          placeholder={t(known ? 'settings.secrets.newValue' : 'settings.secrets.value')}
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          required
+        />
+        <button
+          className="primary"
+          disabled={s.busy}
+        >
+          {t(known ? 'settings.secrets.replace' : 'settings.secrets.save')}
+        </button>
+      </form>
+      <Err
+        e={s.err || err}
+        retry={!s.err && err ? reload : undefined}
+      />
+      {list && !list.length && <div className="dim">{t('settings.secrets.none')}</div>}
+      {list?.map((x) => (
+        <div
+          key={x.name}
+          className="secret-row"
+        >
+          <span className="mono">{x.name}</span>
+          <span className="dim small grow">
+            {t('settings.secrets.updated', { date: new Date(x.updatedAt).toLocaleString(locale()) })}
+          </span>
+          <button onClick={() => (setName(x.name), setValue(''), valueField.current?.focus())}>
+            {t('settings.secrets.replace')}
+          </button>
+          <button onClick={() => setDel(x.name)}>{t('common.remove')}</button>
+        </div>
+      ))}
+      {del && (
+        <ConfirmDialog
+          text={t('confirm.removeSecret', { name: del })}
+          close={() => setDel(null)}
+          act={() => s.go(() => client.call(host, 'secret.delete', { name: del }).then(reload))}
+        />
+      )}
+    </Sec>
+  )
+}
+
+// HOST pages. A disconnected host shows its last known values; its form controls are disabled.
+export function useHostSettings(client: Pick<Client, 'call'>, h: HostState) {
+  const [v, err, reload] = useLoad(
+    () => remember(`${h.name}/settings`, client.call(h.name, 'settings.get', {})),
+    [h.name, h.connected],
+    [h.name],
+  )
+  const setHost = (p: unknown) => client.call(h.name, 'settings.setHost', { patch: p }).then(reload)
+  return { hs: v?.host, err, setHost, reload, loading: !v && !err }
+}
+
+export function EnvPage({ client, h }: { client: Client; h: HostState }) {
+  const host = h.name
+  const { hs, err, setHost, reload, loading } = useHostSettings(client, h)
+  const [draft, setDraft] = useState<Rows | null>(null)
+  const save = useSave()
+  const rows = draft ?? rowsOf(hs?.env)
+  const p = patch(hs?.env, objOf(rows))
+  return (
+    <>
+      <Sec
+        id="env"
+        title={t('settings.env.title')}
+        head={
+          <>
+            <span className="grow" />
+            <Mark s={save} />
+          </>
+        }
+      >
+        <p className="dim">{withRef(t('settings.env.intro', { host, ref: '\0' }))}</p>
+        <Err
+          e={err}
+          retry={reload}
+        />
+        <Loading on={loading} />
+        {hs && (
+          <KV
+            rows={rows}
+            set={setDraft}
+            err={save.err}
+            at="host.env"
+          />
+        )}
+        <small className="dim">{t('settings.env.agentsNote')}</small>
+      </Sec>
+      <Secrets
+        client={client}
+        host={host}
+      />
+      <Dirty
+        on={!empty(p)}
+        s={save}
+        discard={() => setDraft(null)}
+        save={() => save.go(() => setHost({ env: p })).then((ok) => ok && setDraft(null))}
+      />
+    </>
+  )
+}
+
+export function GitPage({ client, h }: { client: Client; h: HostState }) {
+  const { hs, err, setHost, reload, loading } = useHostSettings(client, h)
+  const s = useSave()
+  // Commit signing: read-only, the host's git config decides.
+  const [sign, signErr] = useLoad(() => client.call(h.name, 'git.signing', {}), [h.name, h.connected])
+  const how =
+    sign
+    && [t('settings.git.signingKey', { format: SIGN_FORMAT[sign.format] ?? sign.format }), sign.key]
+      .filter(Boolean)
+      .join(' ')
+  return (
+    <>
+      <Sec
+        id="git"
+        title={t('settings.git.title')}
+        head={
+          <>
+            <span className="grow" />
+            <Mark s={s} />
+          </>
+        }
+      >
+        <Err
+          e={err || s.err}
+          retry={err ? reload : undefined}
+        />
+        <Loading on={loading} />
+        {hs && (
+          <AutoField
+            label={t('settings.project.branchPrefix')}
+            value={hs.branchPrefix ?? ''}
+            placeholder="duckdock/"
+            className="mono"
+            name="branchPrefix"
+            hint={t('settings.git.hint')}
+            save={(v) => s.go(() => setHost({ branchPrefix: v || null }))}
+          />
+        )}
+      </Sec>
+      {(sign || signErr) && (
+        <Sec
+          id="signing"
+          title={sign?.on ? t('settings.git.signingOn', { how: how! }) : t('settings.git.signingOff')}
+          note={t('settings.git.signingHint')}
+          className="row"
+        >
+          <Err e={h.connected ? signErr : ''} />
+        </Sec>
+      )}
+    </>
+  )
+}
+
+const SIGN_FORMAT: Record<string, string> = { ssh: 'SSH', openpgp: 'GPG', x509: 'X.509' }
+
+// The machine, refreshed every 5 s while the page is open.
+function SystemSec({ client, h }: { client: Client; h: HostState }) {
+  const [sys, setSys] = useState<HostSystem | null>(null)
+  const [err, setErr] = useState('')
+  useEffect(() => {
+    if (!h.connected) return
+    let on = true
+    const load = () =>
+      client.call(h.name, 'host.system', {}).then(
+        (s) => on && (setSys(s), setErr('')),
+        (e) => on && setErr(msg(e)),
+      )
+    void load()
+    const id = setInterval(load, 5000)
+    return () => ((on = false), clearInterval(id))
+  }, [h.name, h.connected])
+  const rows = sys ? systemRows(sys) : []
+  return (
+    <Sec
+      id="system"
+      title={t('settings.sys.title')}
+    >
+      <Err e={err} />
+      <Loading on={!sys && !err && h.connected} />
+      {sys && (
+        <table className="table tools">
+          <tbody>
+            {rows.map(([k, v], i) => (
+              <tr key={i}>
+                <td>{k}</td>
+                <td className="mono">{v}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </Sec>
+  )
+}
+
+export function AdvancedPage({
+  client,
+  h,
+  install,
+  remove,
+}: {
+  client: Client
+  h: HostState
+  install: (t: Installable, up?: { via?: ToolStatus['via'] }) => void
+  remove: () => void
+}) {
+  const host = h.name
+  const { hs, err, setHost, reload, loading } = useHostSettings(client, h)
+  const [st, stErr, recheck] = useStatus(client, host, h.connected)
+  const [ask, setAsk] = useState(false)
+  const [restart, setRestart] = useState(false)
+  useEffect(() => void (h.connected && loadUpdates(client, host)), [host, h.connected])
+  const s = useSave(),
+    rs = useSave()
+  return (
+    <>
+      <SystemSec
+        client={client}
+        h={h}
+      />
+      <Sec
+        id="hostd"
+        title="hostd"
+        head={
+          <>
+            <span className="grow" />
+            <Mark s={rs} />
+          </>
+        }
+      >
+        <Err e={rs.err} />
+        <div className="danger-row">
+          <span className="grow mono">{h.version ?? '?'}</span>
+          <button
+            disabled={!h.connected || rs.busy}
+            onClick={() => setRestart(true)}
+          >
+            {t('menu.restartHostd')}
+          </button>
+        </div>
+        {restart && (
+          <ConfirmDialog
+            text={restartText(h)}
+            label={t('confirm.restartBtn')}
+            act={() => rs.go(() => client.call(host, 'host.shutdown', { force: true }))}
+            close={() => setRestart(false)}
+          />
+        )}
+      </Sec>
+      <Sec
+        id="shell"
+        title={t('settings.adv.shell')}
+        head={
+          <>
+            <span className="grow" />
+            <Mark s={s} />
+          </>
+        }
+      >
+        <Err
+          e={err || s.err}
+          retry={err ? reload : undefined}
+        />
+        <Loading on={loading} />
+        {hs && (
+          <AutoField
+            label={t('settings.adv.shellLabel')}
+            value={hs.shell ?? ''}
+            placeholder="$SHELL"
+            className="mono"
+            name="shell"
+            hint={t('settings.adv.shellHint')}
+            save={(v) => s.go(() => setHost({ shell: v || null }))}
+          />
+        )}
+      </Sec>
+      <Sec
+        id="tools"
+        title={t('settings.adv.tools')}
+        head={
+          <>
+            <span className="grow" />
+            <IconButton
+              icon="refresh"
+              label={t('common.refresh')}
+              onClick={recheck}
+            />
+          </>
+        }
+      >
+        <Err
+          e={stErr}
+          retry={recheck}
+        />
+        <Loading on={!st && !stErr && h.connected} />
+        {st && (
+          <table className="table tools">
+            <tbody>
+              {Object.entries(st.tools).map(([tool, x]) => (
+                <tr key={tool}>
+                  <td>{tool}</td>
+                  <td className="mono">
+                    {x ? (x.version ?? '?') : <span className="err">{t('settings.hosts.missing')}</span>}
+                  </td>
+                  <td className="mono dim">
+                    {x?.path}{' '}
+                    {toInstall(tool, x) ? (
+                      <InstallButton
+                        tool={tool as Installable}
+                        host={h.name}
+                        install={install}
+                        upgrade={!!x}
+                      />
+                    ) : (
+                      <UpdateButton
+                        tool={tool as Installable}
+                        host={h.name}
+                        x={x}
+                        install={install}
+                      />
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Sec>
+      {host !== 'local' && (
+        <Sec
+          id="danger"
+          title={t('settings.danger')}
+          className="danger-zone"
+        >
+          <div className="danger-row">
+            <span className="grow">{t('settings.removeHostNote')}</span>
+            <button
+              className="danger"
+              onClick={() => setAsk(true)}
+            >
+              {t('settings.hosts.remove')}
+            </button>
+          </div>
+          {ask && (
+            <ConfirmDialog
+              text={t('confirm.removeHost', { name: host })}
+              act={remove}
+              close={() => setAsk(false)}
+            />
+          )}
+        </Sec>
+      )}
+    </>
+  )
+}
+
+// The Expert switch, remembered.
+export function useExpert() {
+  const [on, setOn] = useState(!!prefs().hostExpert)
+  return [on, (x: boolean) => (setOn(x), setPrefs({ hostExpert: x }))] as const
+}
+
+// The host's ssh setup: its block in duckdock's ssh_config, editable while the host is offline (no hostd involved). An
+// alias only in ~/.ssh/config shows read-only until copied in. Saving reconnects the host with it.
+export function ConnectionPage({ client, host }: { client: WsClient; host: string }) {
+  const [got, err, reload] = useLoad(() => client.sshHost(host), [host])
+  const [aliases] = useLoad(() => client.sshAliases(), [])
+  const [keys] = useLoad(() => client.sshKeys(), [])
+  const [draft, setDraft] = useState<string | null>(null)
+  const [expert, setExpert] = useExpert()
+  const [check, startCheck, resetCheck] = useCheck()
+  const s = useSave()
+  const raw = draft ?? got?.raw ?? '',
+    ro = !!got && !got.own
+  const dirty = !ro && draft !== null && draft !== got?.raw,
+    bad = !!got && Object.keys(formErrors(raw, { alias: host })).length > 0
+  const running = !!check && checkState(check) === 'run'
+  const save = (r: string, done: string) =>
+    s
+      .go(() => client.setSshHost(host, r).then(reload))
+      .then((ok) => ok && (setDraft((d) => (d === r ? null : d)), notify(done, 'ok'))) // edits made while it saved stay a draft
+  const runCheck = () => {
+    startCheck(
+      (step, signal) => client.checkSsh(dirty ? { raw } : { alias: host }, step, signal),
+      (e) => notify(msg(e), 'error'),
+    )
+  }
+  return (
+    <>
+      <Err
+        e={err}
+        retry={reload}
+      />
+      {got
+        && (ro ? (
+          <div
+            className="banner"
+            role="note"
+          >
+            <Icon name="info" />
+            <span className="grow">{t('host.ro')}</span>
+            <button
+              className="sm"
+              disabled={s.busy}
+              onClick={() => void save(raw, t('host.adopted', { host }))}
+            >
+              <Icon
+                name="copy"
+                size={12}
+              />
+              {t('host.adopt')}
+            </button>
+          </div>
+        ) : (
+          <div className="s-file">
+            <Icon
+              name="file"
+              size={12}
+            />
+            {t('host.file', { host })}
+          </div>
+        ))}
+      {got && (
+        <HostForm
+          raw={raw}
+          set={(r) => (setDraft(r), resetCheck())}
+          aliases={aliases ?? []}
+          keys={keys ?? []}
+          alias={host}
+          readOnly={ro}
+          expert={expert}
+          setExpert={setExpert}
+          wrap={(id, title, body, head) => (
+            <Sec
+              key={id}
+              id={id}
+              title={title}
+              head={head}
+            >
+              {body}
+            </Sec>
+          )}
+        />
+      )}
+      {got && (
+        <Sec
+          id="check"
+          title={t('host.check.title')}
+          head={
+            <>
+              <span className="grow" />
+              <button
+                className="sm"
+                disabled={running || bad}
+                onClick={runCheck}
+              >
+                {running ? (
+                  <>
+                    <span className="spin" />
+                    {t('host.checking')}
+                  </>
+                ) : (
+                  <>
+                    <Icon
+                      name="refresh"
+                      size={12}
+                    />
+                    {t('host.check')}
+                  </>
+                )}
+              </button>
+            </>
+          }
+        >
+          {check ? (
+            <CheckList
+              c={check}
+              alias={host}
+              term={ro ? `ssh ${host}` : cmdOf(raw)}
+              identity={formOf(raw).key}
+            />
+          ) : (
+            <small className="dim">{t('host.check.idle')}</small>
+          )}
+        </Sec>
+      )}
+      <Dirty
+        on={dirty}
+        s={s}
+        discard={() => setDraft(null)}
+        save={() => void save(raw, t('host.saved', { host }))}
+        label={t('host.saveReconnect')}
+        blocked={bad ? t('host.fixToSave') : undefined}
+      />
+    </>
+  )
+}

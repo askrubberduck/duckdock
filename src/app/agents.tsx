@@ -26,6 +26,7 @@ import {
   type ToolStatus,
 } from '../protocol.ts'
 import { load, peek, slotsFor } from './models.tsx'
+import { useHostSettings } from './settings-host.tsx'
 import {
   AutoField,
   Dirty,
@@ -37,13 +38,12 @@ import {
   remember,
   rowsOf,
   Sec,
-  useHostSettings,
   useLoad,
   useSave,
   useStatus,
   empty,
   type Rows,
-} from './settings.tsx'
+} from './settings-kit.tsx'
 import { AgentGlyph, Chev, Icon } from './ui/icons.tsx'
 import { MenuButton, Seg, type MenuItems } from './ui/menu.tsx'
 import { ConfirmDialog, IconButton, Switch } from './ui/ui.tsx'

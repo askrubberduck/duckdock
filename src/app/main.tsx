@@ -162,19 +162,13 @@ import { notices, shown as shownNotices } from './notices.ts'
 import { remoteBoot, stillPairs } from './pair.tsx'
 import { Panel, type PanelTab } from './panel.tsx'
 import { type PhoneTab, phoneDoc, PhoneTabs, usePhone } from './phone.tsx'
+import { lastPref, prefs, setPrefs, type Prefs } from './prefs.ts'
 import { Report } from './report.tsx'
 import { RunningStrip } from './running.tsx'
-import {
-  lastPref,
-  prefs,
-  pushLang,
-  setPrefs,
-  Settings,
-  type Prefs,
-  type SettingsTab,
-  TrustIcon,
-  useLoad,
-} from './settings.tsx'
+import { pushLang } from './settings-app.tsx'
+import { useLoad } from './settings-kit.tsx'
+import { TrustIcon } from './settings-project.tsx'
+import { Settings, type SettingsTab } from './settings.tsx'
 import { dismissLost, lostOf, shelf, shelfOp, startShared } from './shared.ts'
 import { hostSt, MarkGlyph, Rename, type SideActions, Sidebar, WsPeek } from './side.tsx'
 import { useSlash } from './slash.tsx'

@@ -1,11 +1,13 @@
 import { expect, test } from 'bun:test'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { groups, inProjOrder } from '../client/sidebar.ts'
 import type { HostState } from '../client/types.ts'
 import { merge } from '../hostd/settings.ts'
-import { diffPatch, facOf, factoryNext, navProjects, patch, prune, setPrefs } from './settings.tsx'
+import { navProjects, setPrefs } from './prefs.ts'
+import { facOf, factoryNext } from './settings-factory.tsx'
+import { diffPatch, patch, prune } from './settings-kit.tsx'
 
 test('diffPatch + prune: the patch merges the old settings into the edited ones', () => {
   const old = {
@@ -54,7 +56,8 @@ test('the factory section: on writes the whole table with the defaults, off writ
 test('every Settings section title is in sentence case, en and ru', async () => {
   const { en } = await import('../i18n/en.ts')
   const { ru } = await import('../i18n/ru.ts')
-  const src = ['settings.tsx', 'agents.tsx'].map((f) => readFileSync(join(import.meta.dir, f), 'utf8')).join('\n')
+  const files = readdirSync(import.meta.dir).filter((f) => /^settings(-\w+)?\.tsx$/.test(f))
+  const src = [...files, 'agents.tsx'].map((f) => readFileSync(join(import.meta.dir, f), 'utf8')).join('\n')
   const keys = [...src.matchAll(/<Sec\s+id="\w+"\s+title=\{t\('([\w.]+)'/g)].map((m) => m[1] as keyof typeof en)
   expect(keys.length).toBeGreaterThan(15)
   for (const k of keys) for (const s of [en[k], ru[k]]) expect([k, s[0]]).toEqual([k, s[0]!.toUpperCase()])

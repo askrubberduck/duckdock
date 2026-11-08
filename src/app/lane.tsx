@@ -27,7 +27,7 @@ import { keyOf, type Ticket } from '../tickets-shared.ts'
 import { AskCard, Dispute, DocCard, LineQuestion, Verdict } from './chat-cards.tsx'
 import { Markdown } from './markdown.tsx'
 import type { Client } from './modals.tsx'
-import { useLoad } from './settings.tsx'
+import { useLoad } from './settings-kit.tsx'
 import { Icon } from './ui/icons.tsx'
 
 type Act = (

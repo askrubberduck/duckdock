@@ -5,7 +5,9 @@ import { act, isValidElement, useState, type ReactElement, type ReactNode } from
 
 import { t } from '../i18n/index.ts'
 import { setLinks } from './models.tsx'
-import { ConnectionPage, LocalForm, VIEW_PRESETS } from './settings.tsx'
+import { VIEW_PRESETS } from './settings-factory.tsx'
+import { ConnectionPage } from './settings-host.tsx'
+import { LocalForm } from './settings-project.tsx'
 
 function all(n: ReactNode, out: ReactElement<any>[] = []): ReactElement<any>[] {
   if (Array.isArray(n)) n.forEach((x) => all(x, out))

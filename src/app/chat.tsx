@@ -36,7 +36,7 @@ import {
   since,
 } from './chat-rows.tsx'
 import { type Turn, duration, groupTurns, collapse, runningTool, fromOf, tsOf } from './chat-turns.ts'
-import { prefs } from './settings.tsx'
+import { prefs } from './prefs.ts'
 import { Icon } from './ui/icons.tsx'
 import { MenuButton } from './ui/menu.tsx'
 import { Stat } from './ui/ui.tsx'
