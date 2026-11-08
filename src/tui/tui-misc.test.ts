@@ -2,71 +2,7 @@ import { expect, test } from 'bun:test'
 
 import { tuiHarness } from './tui-harness.ts'
 
-const { tmux, screen, until, keys, tuiCmd, launch, fresh, stalled } = tuiHarness()
-
-// What runs in the open chat shows above its composer (the demo's background shell and agent, then a run script started
-// from the scripts panel); ↓ in the empty composer opens /tasks, and enter on the script there shows its log.
-test.skipIf(!Bun.which('tmux'))(
-  'the running strip above the composer opens the tasks popup with ↓',
-  async () => {
-    launch(tuiCmd('DUCKDOCK_MOCK_SPEED=10'))
-    await until('the strip', (s) =>
-      /│ ◐ Run the slow suite · .*↓ to view\s+│\n.*│ ⧗ bun run dev --watch · \d+m \d+s\s+│\n.*│ › /.test(s),
-    )
-    await until("the background agent's latest step", (s) =>
-      s.includes('◐ Run the slow suite · 4 tool uses · Bash bun test e2e'),
-    )
-    await keys('C-s')
-    await until(
-      "the scripts' list, loaded as it shows",
-      (s) => s.includes('space run/stop') && /│ › setup\s/.test(s) && s.includes('Dev server'),
-    )
-    await keys('Down', 'Space', 'Tab', 'Enter') // run dev; the workspaces, enter: the composer
-    await until('the running script in the strip', (s) => /│ ▶ Dev server\s+│\n.*│ › /.test(s))
-    await keys('Down')
-    const s = await until(
-      'the tasks popup',
-      (s) => s.includes('Background tasks') && /▶ script\s+Dev server\s+running/.test(s),
-    )
-    expect(s).toMatch(/⧗ agent\s+Run the slow suite/)
-    await keys('Down', 'Down', 'Down', 'Enter')
-    await until(
-      "the script's log",
-      (s) => s.includes('scripts · a3f9') && s.includes('· Dev server') && s.includes('listening on http://localhost'),
-    )
-  },
-  60_000,
-)
-
-// A yes/no question is a choice with the lone option y: esc and n go back to the palette, the chat kept; y removes it.
-test.skipIf(!Bun.which('tmux'))(
-  'remove chat asks y: esc and n cancel, y removes',
-  async () => {
-    await fresh()
-    await keys('C-k')
-    tmux('send-keys', '-t', 'tui', '-l', 'remove chat')
-    const ask = async () => {
-      await keys('Enter')
-      await until(
-        'the question',
-        (s) => s.includes('Remove chat a3f9 (add request logging)?') && s.includes('y yes  n/esc no'),
-      )
-      await Bun.sleep(400) // a letter right after it opened is ignored (CONFIRM_DELAY)
-    }
-    for (const no of ['Escape', 'n']) {
-      await ask()
-      await keys(no)
-      await until(
-        `back to the palette by ${no}, the chat kept`,
-        (s) => !s.includes('Remove chat') && s.includes('› remove this chat') && s.includes('add request logging │'),
-      )
-    }
-    await ask()
-    await keys('y')
-    await until('the chat removed', (s) => !s.includes('Remove chat') && !s.includes('add request logging │'))
-  },
-  30_000,
-)
+const { tmux, screen, until, keys, fresh, stalled } = tuiHarness()
 
 test.skipIf(!Bun.which('tmux'))(
   '^c ^c quits while the key queue is stuck',

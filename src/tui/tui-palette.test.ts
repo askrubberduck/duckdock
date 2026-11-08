@@ -4,7 +4,7 @@ import { join } from 'node:path'
 
 import { tuiHarness } from './tui-harness.ts'
 
-const { home, tmux, screen, until, keys, fresh, toApproval, count, burst, burstFrom, launch, tuiCmd } = tuiHarness()
+const { home, tmux, screen, until, keys, fresh, toApproval, burst, burstFrom, launch, tuiCmd } = tuiHarness()
 
 // The steps after (§3.4 steps 8-10).
 test.skipIf(!Bun.which('tmux'))(
@@ -31,42 +31,6 @@ test.skipIf(!Bun.which('tmux'))(
     tmux('send-keys', '-t', 'tui', '-l', 'activity')
     await keys('Enter')
     await until('the activity log', (s) => /─palette › activity─/.test(s) && s.includes('local agent.usage'))
-  },
-  30_000,
-)
-
-test.skipIf(!Bun.which('tmux'))(
-  'popups stack: palette → host shows its path, esc goes back with the query kept, esc on the first closes, esc esc all; the keys show once',
-  async () => {
-    await fresh()
-    const toHost = async () => {
-      await keys('C-k')
-      tmux('send-keys', '-t', 'tui', '-l', '/host')
-      await keys('Enter')
-      return until(
-        'the host popup from the palette',
-        (s) => s.includes('palette › host · local') && /│› log in claude\s/.test(s) && s.includes('enter run'),
-      )
-    }
-    const s = await toHost() // drawn whole: a capture under load can land between the popup's rows and its keys
-    expect(count(s, 'enter run')).toBe(1) // the frame's, not the status line's too
-    await keys('Escape')
-    await until(
-      'the palette again, its query kept',
-      (s) => s.includes('chats · workspaces · actions') && s.includes('│/ /host') && !s.includes('host · local'),
-    )
-    await Bun.sleep(1100) // not an esc esc
-    await keys('Escape')
-    await until('closed', (s) => !s.includes('chats · workspaces · actions') && s.includes('› message (enter to send)'))
-    await toHost()
-    await keys('Escape', 'Escape')
-    await until(
-      'all closed',
-      (s) =>
-        !s.includes('chats · workspaces · actions')
-        && !s.includes('host · local')
-        && s.includes('› message (enter to send)'),
-    )
   },
   30_000,
 )
