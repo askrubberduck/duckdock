@@ -14,7 +14,7 @@ import {
 } from '../protocol.ts'
 import { keyOf, slugOf as ticketSlug, type TicketView } from '../tickets.ts'
 import { liveEvents } from './handoff.ts'
-import type { Ctx } from './sessions.ts'
+import type { Ctx, Deps } from './sessions.ts'
 
 // What a delivered session.message's receiving agent gets: the text fenced, with no fence marker left inside it or in
 // the title and workspace (those also lose quotes, line breaks and >), so it can neither close the fence nor fake a frame.
@@ -31,7 +31,7 @@ const framed = (fromTitle: string, workspace: string, text: string, task = false
   + `<duckdock-message from="${attr(fromTitle)}" workspace="${attr(workspace)}">\n${unfence(text)}\n</duckdock-message>`
 
 // Chats talking to chats: session.peers, read, message, deliver and start.
-export function createPeers(cx: Ctx) {
+export function createPeers(cx: Deps, mods: () => Ctx) {
   const { db, mcp, must, redact } = cx
   // The chat whose running agent holds an MCP token (session.peers, session.message).
   const caller = (token: unknown) => {
@@ -93,7 +93,7 @@ export function createPeers(cx: Ctx) {
     const named = db.workspaces(project).filter((w) => !w.archivedAt && keyOf(w.branch) === x.key)
     const w =
       named.filter((w) => !line(w)).sort((a, b) => +(b.mode === 'worktree') - +(a.mode === 'worktree'))[0]
-      ?? (await cx.createWorkspace({
+      ?? (await mods().createWorkspace({
         project,
         mode: 'worktree',
         ...(x.branch && !named.some((w) => w.branch === x.branch) ? { branch: x.branch } : { name: ticketSlug(x) }),
@@ -101,7 +101,7 @@ export function createPeers(cx: Ctx) {
       }))
     // Nothing is sent as the user's: the prompt waits in the new chat as the caller's message (deliver). Made first,
     // the chat is returned even if that fails, as handoff's (queued false): a retry makes no second one for the same ask.
-    const s = await cx.api.create({ workspace: w.id, agent: p.agent, permission: from.permission }, check, {
+    const s = await mods().api.create({ workspace: w.id, agent: p.agent, permission: from.permission }, check, {
       startedBy: from.id,
     })
     let queued = true
@@ -177,10 +177,12 @@ export function createPeers(cx: Ctx) {
         s = peer(p.session)
       if (s.workspace.projectId !== me.workspace.projectId)
         throw new Error(`no session ${p.session} in this chat's project`)
-      const stat = await cx.workspaceDiff({ id: s.workspace.id }).then(
-        (d) => d.stat.map(({ path, added, removed, from }) => ({ path, added, removed, ...(from && { from }) })),
-        () => null,
-      )
+      const stat = await mods()
+        .workspaceDiff({ id: s.workspace.id })
+        .then(
+          (d) => d.stat.map(({ path, added, removed, from }) => ({ path, added, removed, ...(from && { from }) })),
+          () => null,
+        )
       return {
         id: s.id,
         title: s.title,
@@ -202,9 +204,9 @@ export function createPeers(cx: Ctx) {
         throw new Error(`chat ${to.title} already has ${MAX_PENDING} messages waiting for the human`)
       const workspace = from.workspace.label ?? from.workspace.name
       const id = randomUUID()
-      const text = redact(p.text, cx.liveSecrets(from.id))
-      cx.append(to.id, { type: 'message', id, from: from.id, fromTitle: from.title, workspace, text })
-      cx.append(from.id, { type: 'message_sent', id, to: to.id, toTitle: to.title, text })
+      const text = redact(p.text, mods().liveSecrets(from.id))
+      mods().append(to.id, { type: 'message', id, from: from.id, fromTitle: from.title, workspace, text })
+      mods().append(from.id, { type: 'message_sent', id, to: to.id, toTitle: to.title, text })
       return { id, toTitle: to.title }
     },
     async deliver(p: Params<'session.deliver'>): Promise<{}> {
@@ -220,9 +222,9 @@ export function createPeers(cx: Ctx) {
       try {
         if (p.deliver === true) {
           // The agent started first, quietly: a failure leaves no user event and the message pending, for a retry.
-          cx.notReleased(s)
-          await cx.adapterFor(s, true)
-          await cx.api.send(
+          mods().notReleased(s)
+          await mods().adapterFor(s, true)
+          await mods().api.send(
             {
               session: s.id,
               text: framed(m.fromTitle, m.workspace, m.text, db.sessionOpts(s.id).startedBy === m.from),
@@ -231,8 +233,8 @@ export function createPeers(cx: Ctx) {
           )
         }
         const r = { type: 'message_resolved', id: m.id, delivered: p.deliver === true } as const
-        cx.append(p.session, r)
-        if (db.has(m.from)) cx.append(m.from, r)
+        mods().append(p.session, r)
+        if (db.has(m.from)) mods().append(m.from, r)
       } finally {
         delivering.delete(m.id)
       }

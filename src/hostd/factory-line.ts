@@ -44,7 +44,7 @@ import {
   stillProbed,
 } from './factory-policy.ts'
 import { droppedOf, isDoc, rolesIn, toItem, viewStates, type ItemRow, type Out } from './factory-store.ts'
-import type { Ctx } from './factory.ts'
+import type { Ctx, Deps } from './factory.ts'
 import { git, tryGit, worktreeDetach } from './git.ts'
 import { limits } from './limits.ts'
 import { priceOf } from './prices.ts'
@@ -122,7 +122,7 @@ export const tableOf = (v: FactoryVerdict) =>
 
 // The line: the queue's tick and its admission, a run's start, its builder and inspector chats judged, the inspection
 // settled, and the views of an item's worktree.
-export function createLine(cx: Ctx) {
+export function createLine(cx: Deps, mods: () => Ctx) {
   const {
     chat,
     config,
@@ -159,7 +159,11 @@ export function createLine(cx: Ctx) {
   ): { agent: AgentKind; model?: string; why?: string } => {
     const k = kindsOf(r.project, c)[r.kind]
     if (k?.agent || k?.model) return { agent: k.agent ?? c.agent ?? 'claude', ...(k.model && { model: k.model }) }
-    const b = c.route?.auto ? cx.routeOf(r.project).kinds.find((x) => x.kind === r.kind)?.best : null
+    const b = c.route?.auto
+      ? mods()
+          .routeOf(r.project)
+          .kinds.find((x) => x.kind === r.kind)?.best
+      : null
     if (b)
       return {
         agent: b.agent,
@@ -192,11 +196,11 @@ export function createLine(cx: Ctx) {
   // The factory's parts of a run's first prompt, around the ticket's (r.prompt): lessons, instruction, kind and why
   // before it, similar after. The readiness card shows them as they would go (protocol.ts FactoryReadyRow.blocks).
   const blocksOf = (r: Pick<ItemRow, 'project' | 'key' | 'kind' | 'done' | 'prompt' | 'parent' | 'parent_title'>) => ({
-    lessons: cx.lessonsBlock(r.project),
+    lessons: mods().lessonsBlock(r.project),
     instruction: isDoc(r) ? DOC_INSTRUCTION : INSTRUCTION,
     kind: kindBlock(r),
     why: whyBlock(r),
-    similar: cx.similarOf(r),
+    similar: mods().similarOf(r),
   })
   // One judgment or start per item at a time; a trigger meanwhile is dropped (the next turn_end judges again).
   const busy = new Set<string>()
@@ -255,7 +259,7 @@ export function createLine(cx: Ctx) {
         )
         .get(main)!)
     const wt = views.gateDir()
-    for (const ref of [`origin/${await cx.headOf(main, new Map(), env)}`, 'HEAD']) {
+    for (const ref of [`origin/${await mods().headOf(main, new Map(), env)}`, 'HEAD']) {
       if (!(await worktreeDetach(main, wt, ref, env))) continue
       const now = get(r.project, r.key)
       if (!now || now.run !== r.run || !inGate(now.state)) return (await dropDir(r.project, wt), null) // it left the gate meanwhile
@@ -353,9 +357,9 @@ export function createLine(cx: Ctx) {
       if (r.state === 'queued') {
         // Started once a run: back from waiting-human, its ticket already is (and Jira may have no transition to it).
         const again = store.startedRun(r)
-        if (!again && !FP.test(r.key) && !(await cx.fresh(r))) return // its retries and resumes keep the text it read
+        if (!again && !FP.test(r.key) && !(await mods().fresh(r))) return // its retries and resumes keep the text it read
         move(r, 'working', r.reason === INTERRUPTED ? INTERRUPTED : null)
-        if (!again) cx.ticket(r, 'started')
+        if (!again) mods().ticket(r, 'started')
       }
       const over = overOf(must(r.project, r.key), c) // before its prompt goes: a limit of 0 turns allows none
       if (over) return park(r, over)
@@ -458,7 +462,7 @@ export function createLine(cx: Ctx) {
   // by still(). What changed meanwhile is the next call's to see.
   async function step(at: ItemRow) {
     const r = get(at.project, at.key)
-    if (r?.state === 'pr' && r.comment && !halted(r.project)) return cx.comment(r)
+    if (r?.state === 'pr' && r.comment && !halted(r.project)) return mods().comment(r)
     if (!r || (r.state !== 'claimed' && r.state !== 'inspecting')) return
     const c = config(r.project)
     const over = overOf(r, c)
@@ -474,8 +478,8 @@ export function createLine(cx: Ctx) {
         ? null
         : await touched(r, st.baseSha ?? st.baseBranch, r.sha, c!.protected ?? FACTORY_PROTECTED)
       if (!still(r, 'claimed')) return
-      if (hit) cx.raiseClass(r)
-      if (direct) return hit ? park(r, hit) : cx.pr(r)
+      if (hit) mods().raiseClass(r)
+      if (direct) return hit ? park(r, hit) : mods().pr(r)
       // Only a clean tree is inspected: HEAD then names its content, which a count of dirty paths never would. A
       // document is its own content: its tree may be anything.
       if (st.dirty && !isDoc(r)) return park(r, `${st.dirty} uncommitted change(s) after the claim`)
@@ -619,7 +623,7 @@ export function createLine(cx: Ctx) {
   const toPr = new Map<string, Promise<FactoryItem>>()
   const view = (r: ItemRow): FactoryItem => {
     const i = toItem(
-      { ...r, acceptor: r.state === 'delivered' || r.state === 'accepted' ? r.acceptor : cx.acceptorOf(r) },
+      { ...r, acceptor: r.state === 'delivered' || r.state === 'accepted' ? r.acceptor : mods().acceptorOf(r) },
       verdictOf(r),
       isDoc(r) ? resultOf(r) : null,
     )
@@ -654,15 +658,15 @@ export function createLine(cx: Ctx) {
     if (!still(r, 'inspecting')) return
     const o = settleOf(r, v, st)
     if (o.to === 'park') return park(r, o.reason)
-    if (o.to === 'deliver') return cx.deliver(r)
+    if (o.to === 'deliver') return mods().deliver(r)
     if (o.to === 'pr') {
       // a protected path: inspected, then the human's (resolve to pr carries this verdict)
       const hit = await touched(r, r.base, v.sha, config(r.project)?.protected ?? FACTORY_PROTECTED)
       if (!still(r, 'inspecting')) return
-      return hit ? park(r, hit) : cx.pr(r, v)
+      return hit ? park(r, hit) : mods().pr(r, v)
     }
     const { failed, what } = o
-    void cx.lessonFrom(
+    void mods().lessonFrom(
       r,
       what,
       `${failed.map((x) => `${x.id} ${x.text}: ${x.evidence || '(no evidence given)'}`).join('\n')}${v.notes.trim() ? `\nthe inspector's notes: ${v.notes.trim()}` : ''}`,
@@ -923,17 +927,17 @@ export function createLine(cx: Ctx) {
     const q = byInspector(e.session, true)
     if (q) return onInspectorTurn(q, e)
     if (store.inspectedRun(e.session)) return charge(e.session, costOf(e)) // an inspector its key was enqueued again over
-    const pp = cx.byProduct(e.session)
-    if (pp) return cx.onProductTurn(pp, e)
-    const o = cx.byRole(e.session)
-    if (o) return cx.onRoleTurn(o.r, o.name, e)
+    const pp = mods().byProduct(e.session)
+    if (pp) return mods().onProductTurn(pp, e)
+    const o = mods().byRole(e.session)
+    if (o) return mods().onRoleTurn(o.r, o.name, e)
     const r = bySession(e.session)
     if (!r) return charge(e.session, costOf(e))
     // Asked or disputing: its turn's end waits for the answer, judged by none (as an outage's wait: no defect, stall or turn).
     if (r.asking || r.dispute) {
       set(r, paid(r, costOf(e)))
       const over = overOf(r, config(r.project))
-      return void (over ? park(r, over) : setTimeout(() => void serial(r, () => cx.roleStep(r)))) // an answer in already goes now
+      return void (over ? park(r, over) : setTimeout(() => void serial(r, () => mods().roleStep(r)))) // an answer in already goes now
     }
     if (outage(r, e.session, costOf(e))) return
     const stall = e.diffstat?.length || isDoc(r) ? 0 : r.stall + 1 // a document's turn need change no file
@@ -965,8 +969,8 @@ export function createLine(cx: Ctx) {
     if (s.status !== 'error' && s.status !== 'needs-approval') return
     const r = bySession(s.id)
     if (r && (s.status === 'error' ? !outage(r, s.id, 0) : pending.some(([, qs]) => !qs))) park(r, `chat ${s.status}`)
-    cx.onRoleSession(s)
-    cx.onProductSession(s)
+    mods().onRoleSession(s)
+    mods().onProductSession(s)
     // An inspector failed at the provider: its unfinished turn is sent again to the same chat, once the wait is over.
     const q = byInspector(s.id)
     if (
@@ -1009,8 +1013,8 @@ export function createLine(cx: Ctx) {
     probeOuts()
     const items = store.toTick()
     for (const r of store.owingComment()) void serial(r, () => step(r))
-    for (const r of store.roleAccepts()) void serial(r, () => cx.roleStep(r)) // a role accepts: no wip place
-    cx.productTick()
+    for (const r of store.roleAccepts()) void serial(r, () => mods().roleStep(r)) // a role accepts: no wip place
+    mods().productTick()
     for (const r of items) {
       // Only a new kind of note is logged: a growing count or minutes just rewrite it.
       const note = watchOf(r),
@@ -1021,9 +1025,9 @@ export function createLine(cx: Ctx) {
       }
       if (r.state === 'claimed' || r.state === 'inspecting') void serial(r, () => step(r))
       else if (r.state === 'working' && !r.session) void start(r) // a restart between worktree and chat
-      else if (r.state === 'working' && (r.asking || r.dispute)) void serial(r, () => cx.roleStep(r))
+      else if (r.state === 'working' && (r.asking || r.dispute)) void serial(r, () => mods().roleStep(r))
       else if (r.state === 'working' && r.wait_until && r.wait_until <= Date.now()) void resume(r)
-      else if (r.state === 'queued' && r.file) void cx.file(r)
+      else if (r.state === 'queued' && r.file) void mods().file(r)
       else if (r.state === 'queued' && !r.blocked && !(r.wait_until! > Date.now())) {
         // a blocked one waits for prPoll's blocks, one whose ticket was unreadable for its wait: neither holds a place
         const c = config(r.project)
@@ -1102,7 +1106,7 @@ export function createLine(cx: Ctx) {
             set(r, { sha: st.head?.sha ?? null, signed: st.head?.sha ?? null }) // the human's accept on this sha ([factory.merge] M5, M6)
             log(r, r.state, r.state, 'to PR by the human')
             const verdict = verdictOf(r)
-            await cx.pr(r, verdict?.sha === r.sha ? verdict : undefined) // the inspector's table goes on the PR when it judged this HEAD
+            await mods().pr(r, verdict?.sha === r.sha ? verdict : undefined) // the inspector's table goes on the PR when it judged this HEAD
             toPr.delete(k) // done: the answer is not busy
             return view(must(r.project, r.key))
           })().finally(() => toPr.delete(k))
@@ -1154,9 +1158,11 @@ export function createLine(cx: Ctx) {
         const r = must(p.project, p.key.toUpperCase())
         if (!RUNNING.includes(r.state))
           throw new Error(`${r.key} is ${r.state}; only a working, claimed or inspecting item is stopped`)
-        const chats = [chat(r), inspectorOf(r), ...Object.keys(rolesIn(r.roles)).map((n) => cx.roleOf(r, n))].filter(
-          (s) => s && midTurn(s.status),
-        )
+        const chats = [
+          chat(r),
+          inspectorOf(r),
+          ...Object.keys(rolesIn(r.roles)).map((n) => mods().roleOf(r, n)),
+        ].filter((s) => s && midTurn(s.status))
         move(r, 'waiting-human', 'stopped by the human', { wait_until: null })
         for (const s of chats) await sessions.interrupt({ session: s!.id })
         return view(must(r.project, r.key))

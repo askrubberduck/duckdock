@@ -31,7 +31,7 @@ import { acceptanceOf, draftOf, drafts, kindOfBody, onLineOf, readyRowOf, type T
 import { titleOf } from './db.ts'
 import { autopassOf, descOf, gist, openBlockers, readOf, unready, unreadUntil } from './factory-policy.ts'
 import { keysOf, writesOf, type ItemRow } from './factory-store.ts'
-import type { Ctx } from './factory.ts'
+import type { Ctx, Deps } from './factory.ts'
 
 export const FP = /^FP-\d+$/ // a proposal's own key, till its ticket names it
 const PROPOSALS = 3 // a run's at most
@@ -181,7 +181,7 @@ const wasOf = (v: TicketView) => ({ at: v.ticket.updatedAt, title: v.ticket.titl
 
 // What goes on the line: enqueue, intake, proposals and the gate's verdicts, a ticket's facts read again, an item's
 // class, and a line chat's tracker writes.
-export function createGate(cx: Ctx) {
+export function createGate(cx: Deps, mods: () => Ctx) {
   const {
     chat,
     config,
@@ -240,17 +240,17 @@ export function createGate(cx: Ctx) {
   const go = (r: ItemRow, reason: string, f: Record<string, SQLQueryBindings> = {}) => (
     move(r, 'queued', reason, { ...f, file: FP.test(r.key) ? 1 : 0 }),
     fixClass(r),
-    setTimeout(cx.tick)
+    setTimeout(mods().tick)
   )
   // The owner's rule: the first whose from matches lets a proposal go, its limits the item's, within the week's cap,
   // unless the autopass is paused; else reason says why it waits, for the product first if the project has one.
   const autopass = (r: ItemRow) => {
     if (r.writes) return // a write batch is the human's: [[factory.writes]] rules took what they cover already
-    const p = autopassOf(config(r.project), r.source, paused(r.project), () => cx.weekSpent(r.project))
+    const p = autopassOf(config(r.project), r.source, paused(r.project), () => mods().weekSpent(r.project))
     if ('rule' in p)
       return go(r, `go by rule ${p.rule}`, { max_usd: p.auto.maxUsd ?? null, max_turns: p.auto.maxTurns ?? null }) // under its class's
     set(r, { reason: p.why })
-    cx.escalate(r, 'gate', 0, r.prompt)
+    mods().escalate(r, 'gate', 0, r.prompt)
   }
   // The line's own write to tickets keys: a write batch's rows on one of them waiting still (proposed, deferred, queued),
   // their version as read just before it, move on to the version just after it, so its own write is no change since.
@@ -315,13 +315,13 @@ export function createGate(cx: Ctx) {
   // note): as FP-<n>. file = 2 while the create is out: found so here (serial: never this hostd's own call), a restart
   // cut it short, and it is not made again blind: it goes on as FP-<n>, the human told to look for a duplicate.
   const file = (r: ItemRow) =>
-    cx.serial(r, async () => {
+    mods().serial(r, async () => {
       const c = config(r.project)
       if (!c || halted(r.project)) return
       if (must(r.project, r.key).file === 2) {
-        if (r.writes) return (move(r, 'dropped', WRITES_CUT, { file: 0 }), setTimeout(cx.tick))
+        if (r.writes) return (move(r, 'dropped', WRITES_CUT, { file: 0 }), setTimeout(mods().tick))
         log(r, r.state, r.state, INTERRUPTED)
-        return (set(r, { file: 0, reason: INTERRUPTED }), setTimeout(cx.tick))
+        return (set(r, { file: 0, reason: INTERRUPTED }), setTimeout(mods().tick))
       }
       if (r.writes) {
         // a write batch: its checked rows in order, the item then applied (or dropped at a tracker error)
@@ -384,7 +384,7 @@ export function createGate(cx: Ctx) {
               ? `duckdock factory: ${now.key}, your tracker writes, stopped at a tracker error (${error}); ran: ${did}.`
               : `duckdock factory: ${now.key}, your tracker writes, applied: ${did}.`,
           )
-        return void setTimeout(cx.tick)
+        return void setTimeout(mods().tick)
       }
       if (c.tracker !== false) set(r, { file: 2 })
       // The ticket is its spec from now on (fresh): its kind's line and its text as proposed, its blockers its links.
@@ -415,7 +415,7 @@ export function createGate(cx: Ctx) {
           log({ ...now, key }, 'queued', 'queued', `ticket for ${r.key}`)
         })()
       } else set(now, { file: 0 })
-      setTimeout(cx.tick)
+      setTimeout(mods().tick)
     })
   // FP-<n>: the project's next, never one given before; within the caller's transaction.
   const fpKey = (project: string) => {
@@ -536,10 +536,10 @@ export function createGate(cx: Ctx) {
     const r = must(project, key)
     if (gated) set(r, mine)
     const why = regate(r, v)
-    if (why || gated) cx.journal(r, 'gate', 'go', why && 'waits for its ticket', titleOf(r.prompt)) // the product's matter on it, if any, void
+    if (why || gated) mods().journal(r, 'gate', 'go', why && 'waits for its ticket', titleOf(r.prompt)) // the product's matter on it, if any, void
     if (why) {
-      if (r.state === 'deferred') (move(r, 'proposed', why), cx.status(project, key)) // its wait: recheck's
-      return cx.view(must(project, key))
+      if (r.state === 'deferred') (move(r, 'proposed', why), mods().status(project, key)) // its wait: recheck's
+      return mods().view(must(project, key))
     }
     return toLine(r, 'by the human')
   }
@@ -580,8 +580,8 @@ export function createGate(cx: Ctx) {
     go(r, reason)
     const by = keysOf(r.blocked_by)
     set(r, { reason: r.blocked ? `waits for ${by.join(', ')}` : null })
-    cx.advise(r)
-    return cx.view(must(r.project, r.key))
+    mods().advise(r)
+    return mods().view(must(r.project, r.key))
   }
   // A ticket at the gate read again (protocol.ts FactoryFact): what it keeps of it as read; a fact failed: its reason
   // "not ready: <fact>: <what to fix>", logged and on its ticket's status once a change, else null.
@@ -610,7 +610,8 @@ export function createGate(cx: Ctx) {
       why = `not ready: ${(e as { fact?: string }).fact ?? 'ticket'}: ${(e as Error).message}`
     }
     set(r, { seen_at: v.ticket.updatedAt })
-    if (why && why !== r.reason) (log(r, r.state, r.state, why), set(r, { reason: why }), cx.status(r.project, r.key))
+    if (why && why !== r.reason)
+      (log(r, r.state, r.state, why), set(r, { reason: why }), mods().status(r.project, r.key))
     return why
   }
   // A ticket's new item at the gate, as its draft: regate reads the rest.
@@ -626,7 +627,7 @@ export function createGate(cx: Ctx) {
   ) => {
     const now = Date.now(),
       old = get(project, key)?.view_dir
-    if (old) void cx.dropDir(project, old) // the row replaced: its gate worktree with it
+    if (old) void mods().dropDir(project, old) // the row replaced: its gate worktree with it
     raw.transaction(() => {
       store.putGate(project, key, draftOf(v), v.ticket.url, run, source, spawned, now, f)
       log({ project, key, run }, null, 'proposed', why)
@@ -748,7 +749,7 @@ export function createGate(cx: Ctx) {
             'dropped',
             `split into its tickets: ${items.map((i) => i.key).join(', ')}${skipped.length ? `; not put on: ${skipped.map((x) => `${x.key} (${x.reason})`).join(', ')}` : ''}`,
           )
-        return cx.view(must(r.project, r.key))
+        return mods().view(must(r.project, r.key))
       }
       const why = must(r.project, r.key).state === r.state ? regate(r, v) : `${r.key} moved meanwhile`
       if (why) throw new Error(why)
@@ -809,7 +810,7 @@ export function createGate(cx: Ctx) {
         if (r.state === 'proposed') move(r, 'deferred', `after ${key}`)
         else (log(r, r.state, r.state, `after ${key}`), set(r, { reason: `after ${key}` }))
       })()
-      setTimeout(cx.tick)
+      setTimeout(mods().tick)
     } else if (p.verdict === 'defer')
       move(r, 'deferred', agent ? `deferred by ${by}${said ? `: ${said}` : ''}` : (note ?? 'deferred by the human'))
     else if (p.verdict === 'kill')
@@ -820,11 +821,11 @@ export function createGate(cx: Ctx) {
       const what = agent ? `clarify (${by}): ${said}` : `clarify: ${note}`
       log(r, r.state, r.state, what)
       set(r, { reason: what })
-      cx.status(r.project, r.key)
+      mods().status(r.project, r.key)
     } else throw new Error(`verdict must be "go", "clarify", "defer", "kill" or "research"`)
     if (kind) set(r, kind) // queued or at the gate still: before any start (tick runs after this call)
     if (p.class !== undefined) setClass(r, p.class, 'human')
-    return cx.view(must(r.project, r.key))
+    return mods().view(must(r.project, r.key))
   }
   return {
     api: {
@@ -885,7 +886,7 @@ export function createGate(cx: Ctx) {
           const old = get(proj.id, k),
             r = readyRowOf(t, kinds, onLineOf(old), no) // at the gate: the human's go is to the line
           const kind = r.kind && kinds.includes(r.kind) ? r.kind : 'code',
-            b = cx.blocksOf({
+            b = mods().blocksOf({
               project: proj.id,
               key: k,
               kind,
@@ -907,12 +908,12 @@ export function createGate(cx: Ctx) {
           ? await Promise.all(open.map(async (x) => rowOf(await read(x.key.toUpperCase()), x.key.toUpperCase())))
           : [rowOf(v, key)]
         const kind = rows.find((r) => r.kind && kinds.includes(r.kind))?.kind ?? 'code',
-          b = cx.builderOf({ project: proj.id, kind }, c),
+          b = mods().builderOf({ project: proj.id, kind }, c),
           k = ks[kind]
         const queued = store.queuedCount(proj.id)
         // The decide model's latest answer on the key's run at the gate, each question's (null: none asked yet); shadow
         // while its question is not admitted (no decide model: every one).
-        const dc = cx.decideOf(proj.id),
+        const dc = mods().decideOf(proj.id),
           run = get(proj.id, key)?.run
         const judgments = FACTORY_JUDGMENTS.map((id) => {
           const d = run == null ? null : store.gateAnswer(proj.id, key, run, id)
@@ -920,7 +921,7 @@ export function createGate(cx: Ctx) {
             id,
             answer: d?.verdict ?? null,
             reason: d ? `p ${(d.p as number).toFixed(2)}` : null,
-            shadow: !dc || !cx.admitted(proj.id, id, dc),
+            shadow: !dc || !mods().admitted(proj.id, id, dc),
           }
         })
         return {
@@ -949,7 +950,7 @@ export function createGate(cx: Ctx) {
       // chat's write batch waiting at the gate, a new FP-<n> when none does. Its ticket is read first (was: its edit's diff,
       // the go's changed-since check). Its text is untrusted: shown at the gate, never acted on before a go.
       async write(session: string, op: TrackerOp, args: TrackerArgs): Promise<unknown> {
-        const from = cx.byChat(session)
+        const from = mods().byChat(session)
         if (!from) throw new Error(`ticket_${op}: this chat builds no item now`)
         if (!(FACTORY_WRITE_OPS as readonly string[]).includes(op))
           throw new Error(`ticket_${op} is off in a factory chat`)
@@ -1020,7 +1021,7 @@ export function createGate(cx: Ctx) {
       // A builder's task for the gate: only its item's own chat in a live state (LIVE), at most PROPOSALS a run (counted
       // from the log). The text is untrusted: stored to be read, never acted on before a go. Then the owner's rules (autopass).
       propose(p: Params<'factory.propose'>): Result<'factory.propose'> {
-        const from = cx.byChat(sessions.caller(p.token))
+        const from = mods().byChat(sessions.caller(p.token))
         if (!from) throw new Error('factory_propose: this chat builds no item now')
         const by = `from ${from.key} run ${from.run}`
         if (store.proposals(from.project, by) >= PROPOSALS) {
@@ -1068,12 +1069,12 @@ export function createGate(cx: Ctx) {
         const r = must(p.project, p.key.toUpperCase())
         if (OFF_LINE.includes(r.state)) throw new Error(`${r.key} is ${r.state}: its class is settled`)
         setClass(r, classIn(r.project, p.class), 'human')
-        return cx.view(must(r.project, r.key))
+        return mods().view(must(r.project, r.key))
       },
       // The human's verdict at the gate (gateBy), journaled.
       async gate(p: Params<'factory.gate'>): Promise<FactoryItem> {
         const i = await gateBy(p, 'the human')
-        cx.journal(must(i.project, i.key), 'gate', p.verdict, p.note?.trim() || null, titleOf(i.prompt))
+        mods().journal(must(i.project, i.key), 'gate', p.verdict, p.note?.trim() || null, titleOf(i.prompt))
         return i
       },
     },

@@ -39,12 +39,11 @@ type Check = (
   fast?: boolean,
   options?: Record<string, string>,
 ) => void | Promise<void>
-type Deps = {
+export type Deps = {
   db: Db
   home: string
   factory: (a: AgentKind) => AdapterFactory
   event: (e: SessionEvent) => void
-  notify: Broadcast
   settings: Settings
   scripts: Scripts
   blobs: Blobs
@@ -54,6 +53,10 @@ type Deps = {
   redact: <T>(v: T, extra?: Record<string, string>) => T
   broadcast: Broadcast
   down: boolean // stopAll began
+}
+// What the session modules share: createSessions' arguments and helpers (Deps), then each module's API to the others.
+// A module reads Deps as it is created and the rest through mods(), once createSessions has built it.
+export type Ctx = Deps & {
   // The handlers one module calls of another's.
   api: {
     create(
@@ -65,12 +68,7 @@ type Deps = {
     changed(id: string): Session
     remove(p: Params<'session.remove'>): Promise<{}>
   }
-}
-// What the session modules share: createSessions' arguments and helpers (Deps), then each module's API to the others.
-// Filled once, before any is called.
-export type Ctx = Deps & {
   // sessions-turns.ts: the live chats (lives), their adapters, turns, asks, tasks and shell runs.
-  withTasks(s: Session): Session
   liveSession(id: string): Session
   append(id: string, e: AgentEvent): void
   syncTodos(id: string): boolean
@@ -140,7 +138,6 @@ export function createSessions(
     home,
     factory,
     event,
-    notify,
     settings,
     scripts,
     blobs,
@@ -151,7 +148,7 @@ export function createSessions(
       notify(
         m,
         m === 'session'
-          ? (cx.withTasks(p as Session) as typeof p)
+          ? (withTasks(p as Session) as typeof p)
           : m === 'workspace'
             ? (scripts.withRuns(p as Workspace) as typeof p)
             : p,
@@ -163,27 +160,14 @@ export function createSessions(
     },
     // Every stored secret and the chat's own resolved ones.
     redact: <T>(v: T, extra?: Record<string, string>) => settings.redact(v, extra),
-  } satisfies Omit<Deps, 'api'>
-  const cx = deps as Ctx // api and the module helpers are set below (checked there), before any module is called
-  const { api: workspaces, ...w } = createWorkspaces(cx) // first: a missing home throws before any timer starts
-  const { api: turns, sweep, stopTurns, ...t } = createTurns(cx)
-  const { api: diff, diffSweep, diffsDone, ...d } = createDiff(cx)
-  const { api: transfer } = createTransfer(cx)
-  const { api: peers, ...p } = createPeers(cx)
-  const helpers: Omit<Ctx, keyof Deps> = { ...t, ...w, ...d, ...p }
-  Object.assign(cx, helpers)
-
-  // hostd restarted: nothing is running any more.
-  for (const s of db.list()) {
-    cx.cutShort(s, 'hostd restarted', true)
-    // Shells left without an end died with the old hostd (its stop kills them; scripts' reap kills a crashed one's).
-    for (const e of db.openShells(s.id))
-      cx.append(s.id, { type: 'shell_end', id: e.id, output: 'hostd restarted', exitCode: null })
-  }
-  for (const w of db.workspaces()) if (!w.archivedAt) cx.queueDiff(w.id) // its branch too: a renameBranch cut between git and the db
-  const idle = sweep(),
-    diffs = diffSweep()
-
+  } satisfies Deps
+  // Called only once cx is built below (a call before it throws: cx not yet initialised).
+  const mods = (): Ctx => cx
+  const { api: workspaces, ...w } = createWorkspaces(deps, mods) // first: a missing home throws before any timer starts
+  const { api: turns, sweep, stopTurns, withTasks, ...t } = createTurns(deps, mods)
+  const { api: diff, diffSweep, diffsDone, ...d } = createDiff(deps, mods)
+  const { api: transfer } = createTransfer(deps, mods)
+  const { api: peers, ...p } = createPeers(deps, mods)
   const api = {
     ...peers,
     ...turns,
@@ -198,7 +182,19 @@ export function createSessions(
       await diffsDone() // one under way still reads the DB
     },
   }
-  cx.api = api
+  const helpers: Omit<Ctx, keyof Deps> = { api, ...t, ...w, ...d, ...p }
+  const cx: Ctx = Object.assign(deps, helpers)
+
+  // hostd restarted: nothing is running any more.
+  for (const s of db.list()) {
+    cx.cutShort(s, 'hostd restarted', true)
+    // Shells left without an end died with the old hostd (its stop kills them; scripts' reap kills a crashed one's).
+    for (const e of db.openShells(s.id))
+      cx.append(s.id, { type: 'shell_end', id: e.id, output: 'hostd restarted', exitCode: null })
+  }
+  for (const w of db.workspaces()) if (!w.archivedAt) cx.queueDiff(w.id) // its branch too: a renameBranch cut between git and the db
+  const idle = sweep(),
+    diffs = diffSweep()
   return api
 }
 

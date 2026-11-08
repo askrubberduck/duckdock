@@ -69,7 +69,7 @@ import type { Sessions } from './sessions.ts'
 import type { Settings } from './settings.ts'
 import type { Views } from './views.ts'
 
-type Deps = {
+export type Deps = {
   db: Db
   raw: Db['raw']
   store: ReturnType<typeof createFactoryStore>
@@ -119,7 +119,7 @@ type Deps = {
 type DecideModel = { spec: string; admit: number; admitN: number; votes: number; pass: (q: string) => number }
 type TurnEnd = Extract<SessionEvent, { type: 'turn_end' }>
 // What the factory modules share: createFactory's arguments and the item's core (Deps), then each module's API to the
-// others. Filled once, before any is called.
+// others. A module reads Deps as it is created and the rest through mods(), once createFactory has built it.
 export type Ctx = Deps & {
   // factory-line.ts: the queue's tick, a run's start, its builder and inspector chats, settle, and the views.
   serial(r: Pick<ItemRow, 'project' | 'key'>, f: () => Promise<unknown>): Promise<void>
@@ -144,7 +144,6 @@ export type Ctx = Deps & {
     globs: string[],
   ): Promise<string | null>
   viewsAt(r: ItemRow, at: 'gate' | 'accept'): void
-  gateViews(project: string, key: string, from: string | null, to: string): void
   dropDir(project: string, dir: string): Promise<void>
   // factory-roles.ts: a role's chats, the builder's questions and disputes answered, a document's acceptance.
   roleOf(r: Pick<ItemRow, 'roles' | 'workspace'>, name: string): Session | null
@@ -180,7 +179,6 @@ export type Ctx = Deps & {
   sameAs(project: string, prompt: string, but?: string): Pick<ItemRow, 'key' | 'prompt' | 'state'> | undefined
   intakePoll(project: string, status: string): Promise<void>
   recheck(r: ItemRow): Promise<void>
-  mine<T>(project: string, keys: string[], f: () => Promise<T>): Promise<T>
   // factory-product.ts: the product's decisions and its journal, the watch on them, the decide model's fast answers.
   productOf(project: string): (NonNullable<FactoryConfig['product']> & { brief: string }) | null
   wants(project: string, subject: FactorySubject): boolean
@@ -270,7 +268,7 @@ export function createFactory(
   // A move (from is not to) rewrites the ticket's status, once the move is stored (status).
   const log = (r: Pick<ItemRow, 'project' | 'key' | 'run'>, from: string | null, to: string, reason: string | null) => {
     store.log(r, from, to, reason)
-    if (from !== to) setTimeout(() => (cx.status(r.project, r.key), cx.gateViews(r.project, r.key, from, to)))
+    if (from !== to) setTimeout(() => (cx.status(r.project, r.key), gateViews(r.project, r.key, from, to)))
   }
   // A pending question dies with its adapter, hostd starting: its wait ends now (metrics' human minutes).
   for (const r of store.withAsk()) log(r, r.state, r.state, 'question dropped (restart)')
@@ -403,11 +401,11 @@ export function createFactory(
   }
   {
     const [t0, f0, c0, r0] = [track, fileTicket, tell, released]
-    track = (project, key, state) => cx.mine(project, [key], () => t0(project, key, state))
-    tell = (project, key, text, comment) => cx.mine(project, [key], () => c0(project, key, text, comment))
-    released = (project, key, version) => cx.mine(project, [key], () => r0(project, key, version))
+    track = (project, key, state) => mine(project, [key], () => t0(project, key, state))
+    tell = (project, key, text, comment) => mine(project, [key], () => c0(project, key, text, comment))
+    released = (project, key, version) => mine(project, [key], () => r0(project, key, version))
     fileTicket = (project, items) =>
-      cx.mine(
+      mine(
         project,
         items.flatMap((x) =>
           [...(x.relates ?? []), ...(x.blockedBy ?? []), ...(x.parent ? [x.parent] : [])].filter((k) => KEY.test(k)),
@@ -457,16 +455,17 @@ export function createFactory(
     inspectorOf,
     verdictOf,
   } satisfies Deps
-  const cx = deps as Ctx // the module helpers are set below (checked there), before any is called
-  const { api: line, judgeNow, ...l } = createLine(cx)
-  const { api: roles, ...o } = createRoles(cx)
-  const { api: gate, ...g } = createGate(cx)
-  const { api: product, ...pd } = createProduct(cx)
-  const { api: release, prPoll, ...rl } = createRelease(cx)
-  const { api: lessons, ...ls } = createLessons(cx)
-  const { api: metrics, ...m } = createMetrics(cx)
+  // Called only once cx is built below (a call before it throws: cx not yet initialised).
+  const mods = (): Ctx => cx
+  const { api: line, judgeNow, gateViews, ...l } = createLine(deps, mods)
+  const { api: roles, ...o } = createRoles(deps, mods)
+  const { api: gate, mine, ...g } = createGate(deps, mods)
+  const { api: product, ...pd } = createProduct(deps, mods)
+  const { api: release, prPoll, ...rl } = createRelease(deps, mods)
+  const { api: lessons, ...ls } = createLessons(deps, mods)
+  const { api: metrics, ...m } = createMetrics(deps, mods)
   const helpers: Omit<Ctx, keyof Deps> = { ...l, ...o, ...g, ...pd, ...rl, ...ls, ...m }
-  Object.assign(cx, helpers)
+  const cx: Ctx = Object.assign(deps, helpers)
 
   // Rows from before spent and held_until (spent never falls below cost_usd once kept). ponytail: runs on every start;
   // drop once no host has such rows.
