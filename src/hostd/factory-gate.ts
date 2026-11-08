@@ -1,0 +1,1092 @@
+import type { SQLQueryBindings } from 'bun:sqlite'
+
+import { KEY } from '../params-schema.ts'
+import {
+  FACTORY_DEFAULTS as DEFAULTS,
+  GATE,
+  LIVE,
+  OFF_LINE,
+  FACTORY_JUDGMENTS,
+  FACTORY_PROTECTED,
+  factoryClasses,
+  FACTORY_CLASS,
+  FACTORY_PROTECTED_CLASS,
+  type FactoryClassBy,
+  type FactoryReady,
+  type FactoryReadyRow,
+  READY_BLOCKS,
+  type FactoryItem,
+  type Params,
+  type Result,
+  type TicketDraft,
+  FACTORY_WRITE_OPS,
+  type FactoryWrite,
+  type FactoryWriteOp,
+  type FactoryWritePart,
+  type TrackerArgs,
+  type TrackerOp,
+  otherAgent,
+} from '../protocol.ts'
+import { acceptanceOf, draftOf, drafts, kindOfBody, onLineOf, readyRowOf, type TicketView } from '../tickets.ts'
+import { titleOf } from './db.ts'
+import { autopassOf, descOf, gist, openBlockers, readOf, unready, unreadUntil } from './factory-policy.ts'
+import { keysOf, writesOf, type ItemRow } from './factory-store.ts'
+import type { Ctx } from './factory.ts'
+
+export const FP = /^FP-\d+$/ // a proposal's own key, till its ticket names it
+const PROPOSALS = 3 // a run's at most
+export const COMMENT_MAX = 30_000 // a tracker comment's characters (tickets.ts runOp)
+export const INTERRUPTED = 'ticket create interrupted: check the tracker for a duplicate'
+const WRITES_CUT = 'tracker writes interrupted: check the tracker for what ran'
+const MAX_WRITES = 30 // a write batch's rows
+// A line chat's write as tracker.call passed it, checked as tracker.ts runOp checks it, its args the op's own.
+function checkWrite(op: FactoryWriteOp, a: TrackerArgs): FactoryWrite {
+  const no = (what: string) => new Error(`ticket_${op}: ${what}`)
+  if (op === 'create') return { op, args: { items: drafts(a.items) }, why: '' }
+  if (typeof a.key !== 'string' || !KEY.test(a.key)) throw no('key must be a ticket key, like ENG-123')
+  const key = a.key.toUpperCase()
+  if (op === 'comment') {
+    if (typeof a.text !== 'string' || !a.text.trim() || a.text.length > 30_000)
+      throw no('text must be 1 to 30000 characters')
+    return { op, args: { key, text: a.text }, why: '' }
+  }
+  if (op === 'move') {
+    if (a.state !== 'started' && a.state !== 'done') throw no('state must be started or done')
+    return { op, args: { key, state: a.state }, why: '' }
+  }
+  if (op === 'link') {
+    const keys = (v: unknown, what: string) => {
+      if (
+        v !== undefined
+        && (!Array.isArray(v) || v.length > 30 || v.some((x) => typeof x !== 'string' || !KEY.test(x)))
+      )
+        throw no(`${what} must be up to 30 ticket keys`)
+      return ((v ?? []) as string[]).map((x) => x.toUpperCase())
+    }
+    const l = {
+      blockedBy: keys(a.blockedBy, 'blockedBy'),
+      relates: keys(a.relates, 'relates'),
+      unlink: keys(a.unlink, 'unlink'),
+    }
+    if (!l.blockedBy.length && !l.relates.length && !l.unlink.length) throw no('give blockedBy, relates or unlink')
+    if ([...l.blockedBy, ...l.relates].includes(key)) throw no(`${key} can't relate to itself`)
+    return { op, args: { key, ...l }, why: '' }
+  }
+  if (a.title !== undefined && (typeof a.title !== 'string' || !a.title.trim() || a.title.length > 255))
+    throw no('title must be 1 to 255 characters')
+  if (a.body !== undefined && (typeof a.body !== 'string' || a.body.length > 30_000))
+    throw no('body must be up to 30000 characters')
+  if (a.title === undefined && a.body === undefined) throw no('give title, body or both')
+  return {
+    op,
+    args: {
+      key,
+      ...(a.title !== undefined && { title: a.title.trim() }),
+      ...(a.body !== undefined && { body: a.body }),
+    },
+    why: '',
+  }
+}
+// A description without its Kind line and its acceptance criteria (the heading, its list), whitespace folded: what an
+// edit's body part is. ponytail: a list's end as acceptanceOf finds it, less its bold-label case.
+function restOf(body: string) {
+  const ls = body.split('\n').filter((l) => !/^Kind:[ \t]*\S+[ \t]*$/.test(l))
+  const at = ls.findIndex((l) => /^\s*(#+\s*)?(\*\*|__)?acceptance criteria\s*:?\s*(\*\*|__)?\s*:?\s*$/i.test(l))
+  let end = at + 1,
+    list = false
+  for (; at >= 0 && end < ls.length; end++) {
+    const l = ls[end]!
+    if (/^\s*#/.test(l)) break
+    if (/^\s*(?:[-*+]|\d+[.)])\s+/.test(l)) list = true
+    else if (list && l.trim() && !/^\s/.test(l)) break
+  }
+  return (at < 0 ? ls : [...ls.slice(0, at), ...ls.slice(end)]).join('\n').replace(/\s+/g, ' ').trim()
+}
+// What an edit changes of its ticket as read (was): its title, its description's Kind line, criteria, the rest.
+function partsOf(was: { title: string; body: string }, a: TrackerArgs): FactoryWritePart[] {
+  const ps: FactoryWritePart[] = [],
+    b = a.body
+  if (a.title !== undefined && a.title !== was.title) ps.push('title')
+  if (b === undefined || b === was.body) return ps
+  if (kindOfBody(b) !== kindOfBody(was.body)) ps.push('kind')
+  if (JSON.stringify(acceptanceOf(b)) !== JSON.stringify(acceptanceOf(was.body))) ps.push('criteria')
+  if (restOf(b) !== restOf(was.body)) ps.push('body')
+  return ps
+}
+// A write in a few words ("edit DD-74", "create Writer (+2)"), and a batch as the gate's text (its prompt): untrusted.
+const writeHead = (w: FactoryWrite) =>
+  w.op === 'create'
+    ? `create ${w.args.items![0]!.title.replace(/\s+/g, ' ')}${w.args.items!.length > 1 ? ` (+${w.args.items!.length - 1})` : ''}`
+    : w.op === 'move'
+      ? `move ${w.args.key} to ${w.args.state}`
+      : `${w.op} ${w.args.key}`
+const draftsText = (items: TicketDraft[]) =>
+  items
+    .map((x) => {
+      const meta = [
+        x.epic && 'epic',
+        x.parent && `parent ${x.parent}`,
+        x.blockedBy?.length && `blocked by ${x.blockedBy.join(', ')}`,
+        x.relates?.length && `relates to ${x.relates.join(', ')}`,
+      ]
+        .filter(Boolean)
+        .join('; ')
+      return `- ${x.ref}: ${x.title}${meta ? ` (${meta})` : ''}${
+        x.body.trim()
+          ? `\n${x.body
+              .trim()
+              .split('\n')
+              .map((l) => `  ${l}`)
+              .join('\n')}`
+          : ''
+      }`
+    })
+    .join('\n')
+const writesText = (ws: FactoryWrite[]) =>
+  `Tracker: ${writeHead(ws[0]!)}${ws.length > 1 ? ` (+${ws.length - 1})` : ''}`.slice(0, 200)
+  + '\n\n'
+  + ws
+    .map((w, i) => {
+      const a = w.args,
+        more =
+          w.op === 'create'
+            ? draftsText(a.items!)
+            : w.op === 'comment'
+              ? a.text!
+              : w.op === 'link'
+                ? [
+                    a.blockedBy?.length && `blocked by ${a.blockedBy.join(', ')}`,
+                    a.relates?.length && `relates to ${a.relates.join(', ')}`,
+                    a.unlink?.length && `unlink ${a.unlink.join(', ')}`,
+                  ]
+                    .filter(Boolean)
+                    .join('; ')
+                : w.op === 'edit'
+                  ? [a.title !== undefined && `title: ${a.title}`, a.body !== undefined && a.body]
+                      .filter(Boolean)
+                      .join('\n')
+                  : ''
+      return `${i + 1}. ${writeHead(w)}${
+        more
+          ? `\n${more
+              .split('\n')
+              .map((l) => `   ${l}`)
+              .join('\n')}`
+          : ''
+      }`
+    })
+    .join('\n')
+// A ticket as a write batch row holds it (FactoryWrite.was): its version (updatedAt) and its text.
+const wasOf = (v: TicketView) => ({ at: v.ticket.updatedAt, title: v.ticket.title, body: v.body })
+
+// What goes on the line: enqueue, intake, proposals and the gate's verdicts, a ticket's facts read again, an item's
+// class, and a line chat's tracker writes.
+export function createGate(cx: Ctx) {
+  const {
+    chat,
+    config,
+    db,
+    fileTicket,
+    get,
+    halted,
+    kindOf,
+    kindsOf,
+    listOf,
+    log,
+    move,
+    must,
+    park,
+    paused,
+    raw,
+    send,
+    sessions,
+    set,
+    settings,
+    store,
+    ticketOf,
+    writeOf,
+  } = cx
+  const classesOf = factoryClasses
+  // The one write of an item's class: the human's is never changed by the line.
+  const setClass = (r: ItemRow, cls: string, by: FactoryClassBy) => {
+    if (by !== 'human' && must(r.project, r.key).class_by === 'human') return
+    set(r, { class: cls, class_by: by })
+    if (by !== 'default') log(r, r.state, r.state, `class ${cls} (${by})`) // the default's: no news
+  }
+  // An item's class, set once: decide's answer (one of the project's classes), else its kind's, else the default.
+  const fixClass = (r: ItemRow, answer?: string) => {
+    if (must(r.project, r.key).class != null) return
+    const c = config(r.project),
+      kind = kindsOf(r.project, c)[r.kind]?.class
+    if (answer && Object.hasOwn(classesOf(c), answer)) return setClass(r, answer, 'decide')
+    if (kind) return setClass(r, kind, 'kind')
+    setClass(r, c?.class ?? FACTORY_CLASS, 'default')
+  }
+  const classIn = (project: string, v: string) => {
+    const ks = Object.keys(classesOf(config(project)))
+    if (!ks.includes(v)) throw new Error(`class must be one of ${ks.join(', ')}`)
+    return v
+  }
+  // A branch touching a protected path: its class raised to protectedClass, never lowered, the human's kept.
+  const raiseClass = (r: ItemRow) => {
+    const c = config(r.project),
+      to = c?.protectedClass ?? FACTORY_PROTECTED_CLASS,
+      order = Object.keys(classesOf(c)),
+      now = must(r.project, r.key)
+    if (now.class_by === 'human' || now.class === to) return
+    if (now.class == null || order.indexOf(to) > order.indexOf(now.class)) setClass(r, to, 'protected')
+  }
+  // The gate's go, the human's or a rule's: queued, its ticket owed first if it is still FP-<n>.
+  const go = (r: ItemRow, reason: string, f: Record<string, SQLQueryBindings> = {}) => (
+    move(r, 'queued', reason, { ...f, file: FP.test(r.key) ? 1 : 0 }),
+    fixClass(r),
+    setTimeout(cx.tick)
+  )
+  // The owner's rule: the first whose from matches lets a proposal go, its limits the item's, within the week's cap,
+  // unless the autopass is paused; else reason says why it waits, for the product first if the project has one.
+  const autopass = (r: ItemRow) => {
+    if (r.writes) return // a write batch is the human's: [[factory.writes]] rules took what they cover already
+    const p = autopassOf(config(r.project), r.source, paused(r.project), () => cx.weekSpent(r.project))
+    if ('rule' in p)
+      return go(r, `go by rule ${p.rule}`, { max_usd: p.auto.maxUsd ?? null, max_turns: p.auto.maxTurns ?? null }) // under its class's
+    set(r, { reason: p.why })
+    if (cx.decideOf(r.project)) return void cx.gateFast(r)
+    if (cx.wants(r.project, 'gate')) cx.toProduct(r, 'gate', 0, r.prompt)
+  }
+  // The line's own write to tickets keys: a write batch's rows on one of them waiting still (proposed, deferred, queued),
+  // their version as read just before it, move on to the version just after it, so its own write is no change since.
+  // ponytail: another's write landing in that window is taken for the line's; it is two reads long.
+  const pendingOn = (project: string, keys: string[]) =>
+    store
+      .pendingWrites(project)
+      .some((x) => writesOf(x.writes)!.some((w) => !w.done && w.was && keys.includes(w.args.key!)))
+  async function mine<T>(project: string, keys: string[], f: () => Promise<T>): Promise<T> {
+    keys = [...new Set(keys.map((k) => k.toUpperCase()))]
+    if (!keys.length || !pendingOn(project, keys)) return f()
+    const read = () => Promise.all(keys.map((k) => ticketOf(project, k).catch(() => null)))
+    const before = await read(),
+      out = await f(),
+      after = await read()
+    keys.forEach((k, n) => {
+      const v0 = before[n],
+        v1 = after[n]
+      if (!v0 || !v1) return
+      for (const x of store.pendingWrites(project)) {
+        const ws = writesOf(x.writes)!,
+          hit = ws.filter((w) => !w.done && w.args.key === k && w.was?.at === v0.ticket.updatedAt)
+        for (const w of hit) w.was = wasOf(v1)
+        if (hit.length) set(x, { writes: JSON.stringify(ws) })
+      }
+    })
+    return out
+  }
+  // A write in the repo's mapped tracker (an edit held to its ticket as proposed): the tracker's answer, and what it did
+  // ("edited DD-74"); a create's error with the keys it made first. None here: an error.
+  const applyWrite = async (
+    project: string,
+    w: FactoryWrite,
+  ): Promise<{ out: unknown; done?: string; error?: string }> => {
+    const out = (await writeOf(
+      project,
+      w.op,
+      w.op === 'edit' && w.was ? { ...w.args, was: { title: w.was.title, body: w.was.body } } : w.args,
+    )) as { created?: { key: string }[]; error?: string } | null
+    if (out == null) return { out, error: 'no tracker of this repo here' }
+    const k = w.args.key,
+      made = out.created?.map((x) => x.key).join(', ')
+    const done =
+      w.op === 'create'
+        ? made
+          ? `created ${made}`
+          : undefined
+        : {
+            edit: `edited ${k}`,
+            comment: `commented ${k}`,
+            link: `linked ${k}`,
+            move: `moved ${k} to ${w.args.state}`,
+          }[w.op]
+    const short =
+      w.op === 'create' && (out.created?.length ?? 0) < w.args.items!.length
+        ? `created ${out.created?.length ?? 0} of ${w.args.items!.length}`
+        : null // no mapping: none made, no error
+    return { out, ...(done && { done }), ...((out.error || short) && { error: out.error ?? short! }) }
+  }
+  // A proposal let go: its ticket in the repo's mapped tracker (relates to its source's, a ticket's key), and the item
+  // goes on under its key, its log rows along (one transaction: the week cap's rows follow it); none, a failure (a log
+  // note): as FP-<n>. file = 2 while the create is out: found so here (serial: never this hostd's own call), a restart
+  // cut it short, and it is not made again blind: it goes on as FP-<n>, the human told to look for a duplicate.
+  const file = (r: ItemRow) =>
+    cx.serial(r, async () => {
+      const c = config(r.project)
+      if (!c || halted(r.project)) return
+      if (must(r.project, r.key).file === 2) {
+        if (r.writes) return (move(r, 'dropped', WRITES_CUT, { file: 0 }), setTimeout(cx.tick))
+        log(r, r.state, r.state, INTERRUPTED)
+        return (set(r, { file: 0, reason: INTERRUPTED }), setTimeout(cx.tick))
+      }
+      if (r.writes) {
+        // a write batch: its checked rows in order, the item then applied (or dropped at a tracker error)
+        set(r, { file: 2 })
+        const ran: string[] = [],
+          rowsOf = () => writesOf(get(r.project, r.key)?.writes ?? r.writes)!
+        const patch = (n: number, f: Partial<FactoryWrite>) => {
+          const ws = rowsOf()
+          Object.assign(ws[n]!, f)
+          set(r, { writes: JSON.stringify(ws) })
+        }
+        let error: string | null = null,
+          stale = false
+        // Each keyed row against its ticket's version as stored now (the proposal's, moved on by the line's own writes,
+        // this go's among them: advance), read before it runs: any other change since, the batch stops there.
+        for (const n of JSON.parse(r.rows ?? '[]') as number[]) {
+          const w = rowsOf()[n]!,
+            k = w.args.key,
+            base = w.was
+          const v = base ? await ticketOf(r.project, k!).catch(() => null) : null
+          if (base && v?.ticket.updatedAt !== base.at) {
+            patch(n, { changed: true })
+            ;((error = `row ${n + 1} (${k}) changed in the tracker since the proposal`), (stale = true))
+            break
+          }
+          const a = w.args,
+            touched = [
+              ...(k ? [k] : []),
+              ...(a.blockedBy ?? []),
+              ...(a.relates ?? []),
+              ...(a.unlink ?? []),
+              ...(a.items ?? []).flatMap((x) => [
+                ...(x.relates ?? []),
+                ...(x.blockedBy ?? []),
+                ...(x.parent ? [x.parent] : []),
+              ]),
+            ].filter((x) => KEY.test(x))
+          const out: { done?: string; error?: string } = await mine(r.project, touched, () =>
+            applyWrite(r.project, w),
+          ).catch((e) => ({ error: String((e as Error)?.message ?? e) }))
+          if (out.done) (ran.push(out.done), patch(n, { done: out.done }))
+          if (out.error) {
+            error = out.error
+            break
+          }
+        }
+        const now = get(r.project, r.key)
+        if (cx.down || !now || now.run !== r.run || now.state !== 'queued') return
+        const did = ran.join(', ') || 'nothing'
+        move(now, error ? 'dropped' : 'applied', error ? `${stale ? '' : 'tracker: '}${error}; ran: ${did}` : did, {
+          file: 0,
+        })
+        const from = now.spawned_from && get(now.project, now.spawned_from),
+          s = from && LIVE.includes(from.state) ? chat(from) : null
+        if (s && from)
+          void send(
+            from,
+            s.id,
+            error
+              ? `duckdock factory: ${now.key}, your tracker writes, stopped at a tracker error (${error}); ran: ${did}.`
+              : `duckdock factory: ${now.key}, your tracker writes, applied: ${did}.`,
+          )
+        return void setTimeout(cx.tick)
+      }
+      if (c.tracker !== false) set(r, { file: 2 })
+      // The ticket is its spec from now on (fresh): its kind's line and its text as proposed, its blockers its links.
+      const [title = '', ...rest] = r.prompt.split('\n\n'),
+        from = r.spawned_from && !FP.test(r.spawned_from) ? [r.spawned_from] : [],
+        text = rest.join('\n\n')
+      const body = [`Kind: ${r.kind}`, text].filter(Boolean).join('\n\n') // no criteria: no empty heading (E3 says what is missing)
+      const after = keysOf(r.blocked_by).filter((k) => !FP.test(k)) // an FP-<n> has no ticket to link
+      const out =
+        c.tracker === false
+          ? null
+          : await fileTicket(r.project, [
+              {
+                ref: 'p',
+                title,
+                body,
+                ...(from.length && { relates: from }),
+                ...(after.length && { blockedBy: after }),
+              },
+            ]).catch((e) => ({ created: [], error: String((e as Error)?.message ?? e) }))
+      const now = get(r.project, r.key)
+      if (cx.down || !now || now.run !== r.run || now.state !== 'queued') return
+      if (out?.error) log(now, now.state, now.state, `tracker: ${out.error}`)
+      const key = out?.created[0]?.key?.toUpperCase()
+      if (key && !get(r.project, key)) {
+        raw.transaction(() => {
+          store.rename(r, key)
+          log({ ...now, key }, 'queued', 'queued', `ticket for ${r.key}`)
+        })()
+      } else set(now, { file: 0 })
+      setTimeout(cx.tick)
+    })
+  // FP-<n>: the project's next, never one given before; within the caller's transaction.
+  const fpKey = (project: string) => {
+    let n = (store.seq(project) ?? 0) + 1
+    while (get(project, `FP-${n}`)) n++ // a key put on by hand
+    store.setSeq(project, n)
+    return `FP-${n}`
+  }
+  // A run's first start (start): its ticket read again, its text, kind and criteria the run's from now on, with the
+  // ticket's updatedAt, spec and desc; never run on an older or empty text. Unreadable (a tracker failure, relay with no
+  // client, the key gone): it stays queued with why, no attempt spent, skipped by tick for a wait (1 minute, doubling
+  // to 15), holding no place. Not ready (read but unfit), or its kind changed since it was put on the line: to the
+  // human, with what to fix in the ticket (a retry cannot). A blocker not cleared now (a new link, one reopened): it
+  // waits for it (blocks). true: it starts.
+  async function fresh(r: ItemRow) {
+    let t: ReturnType<typeof readOf> | null = null,
+      unread: string | null = null,
+      unfit: string | null = null
+    try {
+      const v = await ticketOf(r.project, r.key)
+      if (!v) unread = "not in the repo's mapped tracker here"
+      else
+        try {
+          t = readOf(kindsOf(r.project), v)
+        } catch (e) {
+          unfit = (e as Error).message
+        }
+    } catch (e) {
+      unread = settings.redact(String((e as Error)?.message ?? e)).slice(0, 200)
+    }
+    const now = get(r.project, r.key)
+    if (cx.down || !now || now.run !== r.run || now.state !== 'queued' || halted(r.project)) return false
+    if (unread !== null) {
+      const why = `ticket unreadable: ${unread}`
+      if (why !== now.reason) log(now, 'queued', 'queued', why)
+      return (
+        set(now, { reason: why, wait_until: unreadUntil(now.waits, Date.now()), waits: (now.waits ?? 0) + 1 }), false
+      )
+    }
+    if (!t) return (park(now, `ticket not ready: ${unfit}`), false)
+    if (t.kind !== now.kind || t.done !== now.done)
+      return (
+        park(
+          now,
+          `ticket not ready: the ticket changed its kind from ${now.kind} to ${t.kind} since it was put on the line: drop it and enqueue again, or put the Kind line back and resolve it to queued`,
+        ),
+        false
+      )
+    if (now.desc && t.desc !== now.desc)
+      log(now, 'queued', 'queued', 'ticket edited since it was put on the line: the run reads it as it is now')
+    // A link's ticket off the line, or dropped from it: cleared (done or canceled) as read now (one reopened blocks). Any other: cleared only
+    // as blocks last cleared it (a line blocker's landed SHA, a gate blocker's own ticket) and, on the line, still
+    // merged or accepted; else it is left to blocks.
+    const by = [...new Set([...t.blockers, ...keysOf(now.gate_by)])],
+      cleared: string[] = now.blocked ? [] : keysOf(now.blocked_by)
+    try {
+      cycleOf(r.project, r.key, by)
+    } catch (e) {
+      return (park(now, (e as Error).message), false)
+    } // made later, through the tickets' links
+    const open = openBlockers(by, new Map(by.map((k) => [k, get(r.project, k)])), t.links, cleared)
+    if (open.length) {
+      log(now, 'queued', 'queued', `blockers at start: ${open.join(', ')}`)
+      return (
+        set(now, {
+          blocked: 1,
+          blocked_by: JSON.stringify(by),
+          reason: `waits for ${open.join(', ')}`,
+          wait_until: null,
+          waits: 0,
+        }),
+        false
+      )
+    }
+    set(now, {
+      prompt: t.prompt,
+      kind: t.kind,
+      done: t.done,
+      acceptance: t.acceptance,
+      url: t.url,
+      ticket_at: t.at,
+      spec: t.spec,
+      desc: t.desc,
+      parent: t.parent,
+      parent_title: t.parent_title,
+      wait_until: null,
+      waits: 0,
+    })
+    Object.assign(r, now)
+    return true
+  }
+  // A human's enqueue of one ticket: proposed, a new run of its key (the earlier one's row in factory_runs), its facts
+  // checked as any source's; ready, at once the human's go (J1–J5 asked as advice), else it waits with why till its
+  // ticket changes (recheck). A key at the gate already (another source's): the human's go on it, its facts checked again.
+  function put(
+    project: string,
+    key: string,
+    v: TicketView,
+    p: Params<'factory.enqueue'>,
+    pick: string | null,
+  ): FactoryItem {
+    const old = get(project, key),
+      mine = { pick_agent: pick, pick_model: p.model?.trim() ?? null, lowered: p.acceptor ? 1 : 0 }
+    const gated = !!old && !FP.test(key) && GATE.includes(old.state) // an FP-<n> has no ticket: the gate's
+    if (!gated) {
+      if (old && !OFF_LINE.includes(old.state)) throw new Error(`${key} is already on the line (${old.state})`)
+      if (old?.report)
+        throw new Error(
+          `${key} waits for you to see its acceptance by ${String(old.accepted_by).replace(/^role:/, '')}`,
+        ) // its report is on the item alone
+      const run = (old?.run ?? 0) + 1 // the earlier runs' log rows stay, under their run
+      if (old) store.keepRun(old)
+      atGate(project, key, v, run, 'human', null, null, {
+        ...mine,
+        ...(old?.class && { class: old.class, class_by: old.class_by }), // one class an item, across its runs
+      })
+    }
+    const r = must(project, key)
+    if (gated) set(r, mine)
+    const why = regate(r, v)
+    if (why || gated) cx.journal(r, 'gate', 'go', why && 'waits for its ticket', titleOf(r.prompt)) // the product's matter on it, if any, void
+    if (why) {
+      if (r.state === 'deferred') (move(r, 'proposed', why), cx.status(project, key)) // its wait: recheck's
+      return cx.view(must(project, key))
+    }
+    return toLine(r, 'by the human')
+  }
+  const readTicket = async (project: string, k: string) =>
+    (await ticketOf(project, k))
+    ?? Promise.reject(
+      new Error(
+        `${k} is no ticket of this repo's mapped tracker here (is the repo mapped, and in relay a duckdock client connected?)`,
+      ),
+    )
+  // An epic, the human's enqueue or go: each open child, one by one, as if enqueued alone.
+  async function split(
+    project: string,
+    v: TicketView,
+    p: Params<'factory.enqueue'>,
+    pick: string | null,
+  ): Promise<Result<'factory.enqueue'>> {
+    const key = v.ticket.key.toUpperCase(),
+      open = (v.children ?? []).filter((x) => x.category === 'todo' || x.category === 'started'),
+      items: FactoryItem[] = [],
+      skipped: { key: string; reason: string }[] = []
+    if (!open.length) throw new Error(`${key} is an epic with no open tickets`)
+    for (const x of open) {
+      const k = x.key.toUpperCase()
+      try {
+        const c = await readTicket(project, k)
+        if (c.children?.length) throw new Error(`${k} is an epic itself: enqueue it on its own`)
+        items.push(put(project, k, c, p, pick))
+      } catch (e) {
+        skipped.push({ key: k, reason: (e as Error)?.message ?? String(e) })
+      }
+    }
+    return { items, skipped }
+  }
+  // The human's go on a proposed ticket: queued (one with open blockers waits for them, checked again before it starts).
+  // J1–J5 asked as advice.
+  const toLine = (r: ItemRow, reason: string) => {
+    go(r, reason)
+    const by = keysOf(r.blocked_by)
+    set(r, { reason: r.blocked ? `waits for ${by.join(', ')}` : null })
+    cx.advise(r)
+    return cx.view(must(r.project, r.key))
+  }
+  // A ticket at the gate read again (protocol.ts FactoryFact): what it keeps of it as read; a fact failed: its reason
+  // "not ready: <fact>: <what to fix>", logged and on its ticket's status once a change, else null.
+  function regate(r: ItemRow, v: TicketView): string | null {
+    let why: string | null = null
+    try {
+      const t = readOf(kindsOf(r.project), v)
+      try {
+        cycleOf(r.project, r.key, t.blockers)
+      } catch (e) {
+        throw Object.assign(e as Error, { fact: 'blockers' })
+      }
+      set(r, {
+        prompt: t.prompt,
+        kind: t.kind,
+        done: t.done,
+        acceptance: t.acceptance,
+        url: t.url,
+        desc: t.desc,
+        parent: t.parent,
+        parent_title: t.parent_title,
+        blocked_by: t.blockers.length ? JSON.stringify(t.blockers) : null,
+        blocked: t.blockers.length ? 1 : 0,
+      })
+    } catch (e) {
+      why = `not ready: ${(e as { fact?: string }).fact ?? 'ticket'}: ${(e as Error).message}`
+    }
+    set(r, { seen_at: v.ticket.updatedAt })
+    if (why && why !== r.reason) (log(r, r.state, r.state, why), set(r, { reason: why }), cx.status(r.project, r.key))
+    return why
+  }
+  // A ticket's new item at the gate, as its draft: regate reads the rest.
+  const atGate = (
+    project: string,
+    key: string,
+    v: TicketView,
+    run: number,
+    source: string,
+    spawned: string | null,
+    why: string | null,
+    f: Record<string, SQLQueryBindings> = {},
+  ) => {
+    const now = Date.now(),
+      old = get(project, key)?.view_dir
+    if (old) void cx.dropDir(project, old) // the row replaced: its gate worktree with it
+    raw.transaction(() => {
+      store.putGate(project, key, draftOf(v), v.ticket.url, run, source, spawned, now, f)
+      log({ project, key, run }, null, 'proposed', why)
+    })()
+    return must(project, key)
+  }
+  // A ticket in the intake status, never on the line: proposed (source tracker:<status>), its facts checked as any
+  // source's; ready, the gate's (autopass), else it waits with why till its ticket changes.
+  function intake(project: string, v: TicketView, status: string) {
+    const r = atGate(project, v.ticket.key.toUpperCase(), v, 1, `tracker:${status}`, null, `tracker status ${status}`)
+    if (!regate(r, v)) autopass(r)
+  }
+  // [factory.intake]: the mapped listing's tickets in its status, each new key read and taken in. A listing that
+  // failed (or a tracker not mapped, not reachable): nothing. ponytail: the listing's scope and its 100 newest bound
+  // what intake sees; a status query of its own if a repo's intake outgrows that.
+  async function intakePoll(project: string, status: string) {
+    const l = await listOf(project)
+    if (!l || l.error || l.unset) return
+    for (const x of l.tickets) {
+      if (cx.down) return
+      const key = x.key.toUpperCase()
+      if (x.state.toLowerCase() !== status.toLowerCase() || get(project, key)) continue // a key the line has had: the human's
+      const v = await ticketOf(project, key).catch(() => null)
+      if (v && !get(project, key) && !cx.down && config(project)?.intake?.status === status) intake(project, v, status)
+    }
+  }
+  // A proposed ticket not ready (a fact, or the gate's clarify) whose ticket changed since the gate read it: its facts
+  // again; ready now, to the line if the human's last verdict on it was go (an enqueue), else back to the gate. A
+  // clarify returns only for an edit of its title or description (the line's own status comment moves updatedAt too).
+  async function recheck(r: ItemRow) {
+    const v = await ticketOf(r.project, r.key).catch(() => null),
+      now = get(r.project, r.key)
+    if (cx.down || !v || !now || now.run !== r.run || !unready(now) || v.ticket.updatedAt === now.seen_at) return
+    if (!now.reason!.startsWith('not ready: ') && descOf(v) === now.desc)
+      return void set(now, { seen_at: v.ticket.updatedAt })
+    if (regate(now, v)) return
+    const human = store.humanGate(now)
+    if (human?.verdict === 'go') return void toLine(now, 'ready: by the human') // the human's go, waiting for the ticket
+    log(now, now.state, now.state, 'ready: back to the gate')
+    autopass(now)
+  }
+
+  // Lines only tell an FP-<n> apart by its text: one task proposed twice would run twice. A ticket's duplicate is by key.
+  const norm = (s: string) => s.trim().replace(/\s+/g, ' ')
+  // A new item's blockers (protocol.ts factory.enqueue): ticket keys, each on the line or a ticket of the mapped tracker
+  // (a tracker failure refuses: it cannot be told apart). The cycle is cycleOf's, after the awaits.
+  async function blockersOf(project: string, key: string, v: string[] | undefined): Promise<string[]> {
+    if (v === undefined) return []
+    const ks = [...new Set(v.map((x) => x.toUpperCase()))]
+    if (ks.includes(key)) throw new Error(`${key} cannot wait for itself`)
+    for (const k of ks) {
+      const b = get(project, k)
+      if (b?.writes)
+        throw new Error(`blocker ${k} is a batch of tracker writes: it never lands, so nothing can wait for it`)
+      if (b) continue
+      const t = await ticketOf(project, k).catch((e) =>
+        Promise.reject(new Error(`blocker ${k}: ${(e as Error)?.message ?? e}`)),
+      )
+      if (!t) throw new Error(`blocker ${k} is neither on the line nor in the tracker`)
+    }
+    return ks
+  }
+  // The line's waits from ks on, at any depth (a proposal's too), of items still blocked (a cleared one waits no more):
+  // one back to key is a cycle.
+  const cycleOf = (project: string, key: string, ks: string[]) => {
+    const seen = new Set<string>(),
+      todo = ks.map((k) => [k])
+    for (let path; (path = todo.shift());) {
+      const k = path.at(-1)!
+      if (k === key) throw new Error(`blockedBy makes a cycle: ${[key, ...path].join(' → ')}`)
+      if (seen.has(k)) continue
+      seen.add(k)
+      const r = get(project, k)
+      if (r?.blocked) for (const n of keysOf(r.blocked_by)) todo.push([...path, n])
+    }
+  }
+  const sameAs = (project: string, prompt: string, but = '') =>
+    store.onLine(project).find((r) => r.key !== but && norm(r.prompt) === norm(prompt))
+
+  // At the gate: go (the human's never capped), clarify (a note, it stays), defer, kill, research (a research item
+  // first, queued: the human's go; this one deferred after it). kind: the human's, set with the verdict. revising: a
+  // product's revision (reviseOf): a go of a dropped item, a kill of a queued one.
+  async function gateBy(p: Params<'factory.gate'>, by: string, revising = false): Promise<FactoryItem> {
+    if ((p.kind !== undefined || p.blockedBy !== undefined) && !FP.test(p.key.toUpperCase()))
+      throw new Error(
+        `${p.key}'s kind and blockers are its ticket's (its Kind line and blocked-by links): edit the ticket`,
+      )
+    if (p.blockedBy !== undefined && p.verdict !== 'go') throw new Error(`blockedBy goes with go, not ${p.verdict}`)
+    const blockers = await blockersOf(p.project, p.key.toUpperCase(), p.blockedBy)
+    const r = must(p.project, p.key.toUpperCase())
+    if (r.writes && (p.kind !== undefined || p.blockedBy !== undefined || p.verdict === 'research'))
+      throw new Error(
+        `${r.key} is a batch of tracker writes, applied on go and never run: no kind, blockers or research`,
+      )
+    if (p.rows !== undefined && (!r.writes || p.verdict !== 'go'))
+      throw new Error('rows go with go on a batch of tracker writes')
+    const note = p.note?.trim() || null,
+      agent = by !== 'the human',
+      said = note && (agent ? gist(note) : note)
+    if (!GATE.includes(r.state) && !(revising && r.state === (p.verdict === 'go' ? 'dropped' : 'queued')))
+      throw new Error(`${r.key} is ${r.state}; only a proposed or deferred item is at the gate`)
+    if (p.class !== undefined && p.verdict !== 'go') throw new Error(`class goes with go, not ${p.verdict}`)
+    if (p.class !== undefined) classIn(r.project, p.class)
+    const kind = p.kind === undefined ? null : kindOf(r.project, p.kind)
+    if (kind && (p.verdict === 'research' || p.verdict === 'kill'))
+      throw new Error(`kind goes with go, clarify or defer, not ${p.verdict}`)
+    if (p.verdict === 'go' && !revising && r.reason?.startsWith('not ready: ')) {
+      // a fact failed: the ticket read again first
+      const v = await ticketOf(r.project, r.key)
+      if (!v) throw new Error(`${r.key} is no ticket of this repo's mapped tracker here`)
+      if (v.children?.length && by === 'the human' && must(r.project, r.key).state === r.state) {
+        // an epic at the gate: its open tickets go on, it leaves
+        const { items, skipped } = await split(r.project, v, { project: r.project, key: r.key }, null)
+        if (!items.length) throw new Error(skipped.map((x) => `${x.key}: ${x.reason}`).join('; '))
+        const now = must(r.project, r.key)
+        if (GATE.includes(now.state))
+          move(
+            now,
+            'dropped',
+            `split into its tickets: ${items.map((i) => i.key).join(', ')}${skipped.length ? `; not put on: ${skipped.map((x) => `${x.key} (${x.reason})`).join(', ')}` : ''}`,
+          )
+        return cx.view(must(r.project, r.key))
+      }
+      const why = must(r.project, r.key).state === r.state ? regate(r, v) : `${r.key} moved meanwhile`
+      if (why) throw new Error(why)
+    }
+    if (p.verdict === 'go' && r.writes) {
+      // its checked rows, each ticket as proposed: a changed one refuses the go
+      const ws = writesOf(r.writes)!,
+        rows = p.rows ?? ws.flatMap((w, n) => (w.changed ? [] : [n]))
+      if (
+        !Array.isArray(rows)
+        || !rows.length
+        || rows.some((n) => !Number.isInteger(n) || n < 0 || n >= ws.length)
+        || new Set(rows).size !== rows.length
+      )
+        throw new Error(`rows must be distinct rows of ${r.key}, 0 to ${ws.length - 1}`)
+      const changed: number[] = []
+      for (const n of rows) {
+        const w = ws[n]!,
+          v = w.was ? await ticketOf(r.project, w.args.key!).catch(() => null) : null
+        if (w.was && (!v || wasOf(v).at !== w.was.at)) ((w.changed = true), changed.push(n))
+      }
+      const now = must(r.project, r.key)
+      if (now.state !== r.state || now.writes !== r.writes)
+        throw new Error(`${r.key} changed meanwhile: look at it again`)
+      if (changed.length) {
+        set(now, { writes: JSON.stringify(ws) })
+        throw new Error(
+          `${changed.map((n) => `row ${n + 1} (${ws[n]!.args.key})`).join(', ')}: changed in the tracker since the proposal, so it can't be applied; uncheck it`,
+        )
+      }
+      set(now, { rows: JSON.stringify([...rows].sort((a, b) => a - b)) })
+    }
+    if (p.verdict === 'go') {
+      cycleOf(r.project, r.key, blockers)
+      const who = /^(product|decide):/.test(by) ? `go by ${by}` : `by ${by}` // go by product or decide: the week cap's, as a rule's
+      go(
+        r,
+        said ? `${who}: ${said}` : who,
+        blockers.length ? { blocked_by: JSON.stringify(blockers), gate_by: JSON.stringify(blockers), blocked: 1 } : {},
+      )
+    } else if (p.verdict === 'research') {
+      // Its own criteria (criteriaOf reads the first list); the task, quoted, is context: its criteria are not this one's.
+      const prompt =
+        `Research: ${titleOf(r.prompt)}\n\nLook into the task quoted below before it is done: what doing it takes, not doing it.${note && !agent ? `\n\n${note}` : ''}\n\n`
+        + '## Acceptance criteria\n- the questions the task leaves open are named and each answered, or marked as unknown with what would answer it\n'
+        + '- the options for doing it are compared, each with its cost and its risk\n- one option is recommended, with why\n\n'
+        + `## The task\n\n${r.prompt
+          .split('\n')
+          .map((l: string) => `> ${l}`)
+          .join('\n')}`
+      const same = sameAs(r.project, prompt)
+      if (same) throw new Error(`the same task is ${same.key} (${same.state})`)
+      raw.transaction(() => {
+        const key = fpKey(r.project),
+          now = Date.now()
+        store.putResearch(r.project, key, prompt, r.key, now)
+        log({ project: r.project, key, run: 1 }, null, 'queued', `research for ${r.key}${agent ? ` by ${by}` : ''}`)
+        if (r.state === 'proposed') move(r, 'deferred', `after ${key}`)
+        else (log(r, r.state, r.state, `after ${key}`), set(r, { reason: `after ${key}` }))
+      })()
+      setTimeout(cx.tick)
+    } else if (p.verdict === 'defer')
+      move(r, 'deferred', agent ? `deferred by ${by}${said ? `: ${said}` : ''}` : (note ?? 'deferred by the human'))
+    else if (p.verdict === 'kill')
+      move(r, 'dropped', agent ? `killed by ${by}${said ? `: ${said}` : ''}` : (note ?? 'killed by the human'))
+    else if (p.verdict === 'clarify') {
+      if (r.state !== 'proposed') throw new Error(`${r.key} is deferred; go it first`)
+      if (!note) throw new Error('clarify needs a note: what to clarify')
+      const what = agent ? `clarify (${by}): ${said}` : `clarify: ${note}`
+      log(r, r.state, r.state, what)
+      set(r, { reason: what })
+      cx.status(r.project, r.key)
+    } else throw new Error(`verdict must be "go", "clarify", "defer", "kill" or "research"`)
+    if (kind) set(r, kind) // queued or at the gate still: before any start (tick runs after this call)
+    if (p.class !== undefined) setClass(r, p.class, 'human')
+    return cx.view(must(r.project, r.key))
+  }
+  return {
+    api: {
+      async enqueue(p: Params<'factory.enqueue'>): Promise<Result<'factory.enqueue'>> {
+        const proj = db.project(p.project)
+        if (!proj) throw new Error(`no project ${p.project}`)
+        if (!proj.git) throw new Error(`project ${proj.name} is not a git repo`)
+        if (!config(proj.id))
+          throw new Error(`project ${proj.name} has no factory settings ([factory] in its settings)`)
+        const pick = p.agent ?? (p.model !== undefined ? (config(proj.id)!.agent ?? 'claude') : null) // the human's builder: over the kind's and the router's
+        const key = p.key.toUpperCase()
+        const v = await readTicket(proj.id, key)
+        return v.children?.length ? split(proj.id, v, p, pick) : { items: [put(proj.id, key, v, p, pick)], skipped: [] }
+      },
+      // The readiness card (protocol.ts factory.ready): each row's facts as readOf and put check them, from the ticket now.
+      // E1 and E8 are facts too: an unread ticket is a row with them alone; no [factory]: the line shows the defaults.
+      async ready(p: Params<'factory.ready'>): Promise<FactoryReady> {
+        const proj = db.project(p.project)
+        if (!proj) throw new Error(`no project ${p.project}`)
+        const conf = proj.git ? config(proj.id) : null,
+          c = conf ?? ({ ...DEFAULTS } as NonNullable<typeof conf>)
+        const no = !proj.git
+          ? `project ${proj.name} is not a git repo`
+          : !conf
+            ? `project ${proj.name} has no factory settings ([factory] in its settings)`
+            : ''
+        const read = (k: string) =>
+          ticketOf(proj.id, k)
+            .then(
+              (v) =>
+                v
+                ?? Promise.reject(
+                  new Error(
+                    `${k} is no ticket of this repo's mapped tracker here (is the repo mapped, and in relay a duckdock client connected?)`,
+                  ),
+                ),
+            )
+            .catch((e: unknown) => (e instanceof Error ? e : new Error(String(e))))
+        const unread = (k: string, e: Error): FactoryReadyRow => ({
+          key: k,
+          title: '',
+          url: '',
+          kind: null,
+          brief: '',
+          blocks: [],
+          ready: false,
+          facts: [
+            { id: 'tracker', ok: false, detail: e.message },
+            { id: 'factory', ok: !no, detail: no },
+          ],
+        })
+        const key = p.key.toUpperCase(),
+          v = await read(key),
+          ks = kindsOf(proj.id, c),
+          kinds = Object.keys(ks)
+        const rowOf = (t: TicketView | Error, k: string): FactoryReadyRow => {
+          if (t instanceof Error) return unread(k, t)
+          const old = get(proj.id, k),
+            r = readyRowOf(t, kinds, onLineOf(old), no) // at the gate: the human's go is to the line
+          const kind = r.kind && kinds.includes(r.kind) ? r.kind : 'code',
+            b = cx.blocksOf({
+              project: proj.id,
+              key: k,
+              kind,
+              done: ks[kind]!.done,
+              prompt: r.brief,
+              parent: t.parent?.toUpperCase() ?? null,
+              parent_title: (t.parent && t.parentTitle) || null,
+            })
+          return {
+            ...r,
+            blocks: READY_BLOCKS.map((id) => ({ id, text: b[id].trim().replace(/^-{3}\s*|\s*-{3}$/g, '') })).filter(
+              (x) => x.text,
+            ),
+          }
+        }
+        const kids = v instanceof Error ? [] : (v.children ?? []),
+          open = kids.filter((x) => x.category === 'todo' || x.category === 'started')
+        const rows = kids.length
+          ? await Promise.all(open.map(async (x) => rowOf(await read(x.key.toUpperCase()), x.key.toUpperCase())))
+          : [rowOf(v, key)]
+        const kind = rows.find((r) => r.kind && kinds.includes(r.kind))?.kind ?? 'code',
+          b = cx.builderOf({ project: proj.id, kind }, c),
+          k = ks[kind]
+        const queued = store.queuedCount(proj.id)
+        // The decide model's latest answer on the key's run at the gate, each question's (null: none asked yet); shadow
+        // while its question is not admitted (no decide model: every one).
+        const dc = cx.decideOf(proj.id),
+          run = get(proj.id, key)?.run
+        const judgments = FACTORY_JUDGMENTS.map((id) => {
+          const d = run == null ? null : store.gateAnswer(proj.id, key, run, id)
+          return {
+            id,
+            answer: d?.verdict ?? null,
+            reason: d ? `p ${(d.p as number).toFixed(2)}` : null,
+            shadow: !dc || !cx.admitted(proj.id, id, dc),
+          }
+        })
+        return {
+          key,
+          title: v instanceof Error ? '' : v.ticket.title,
+          epic: kids.length > 0,
+          rows,
+          judgments,
+          line: {
+            agent: b.agent,
+            model: b.model ?? null,
+            route: !!b.why || (!k?.agent && !k?.model && !!c.route?.auto),
+            inspector: c.inspector === false ? false : (c.inspector?.agent ?? otherAgent(b.agent)),
+            maxTurns: c.maxTurns,
+            maxUsd: c.maxUsd,
+            wip: c.wip,
+            queued,
+            gate: c.product && c.product.gate !== false ? c.product.role : null,
+            halted: halted(proj.id),
+            protected: c.protected ?? FACTORY_PROTECTED,
+          },
+        }
+      },
+      // A line chat's tracker write (trackers.ts call): only its item's chat in a live state (LIVE). The first
+      // [[factory.writes]] rule that covers it (never a move) applies it now, journaled (subject write); none: a row of the
+      // chat's write batch waiting at the gate, a new FP-<n> when none does. Its ticket is read first (was: its edit's diff,
+      // the go's changed-since check). Its text is untrusted: shown at the gate, never acted on before a go.
+      async write(session: string, op: TrackerOp, args: TrackerArgs): Promise<unknown> {
+        const from = cx.byChat(session)
+        if (!from) throw new Error(`ticket_${op}: this chat builds no item now`)
+        if (!(FACTORY_WRITE_OPS as readonly string[]).includes(op))
+          throw new Error(`ticket_${op} is off in a factory chat`)
+        const c = config(from.project)
+        if (!c || c.tracker === false)
+          throw new Error(`ticket_${op}: this project's line writes no tickets (tracker = false)`)
+        const w = checkWrite(op as FactoryWriteOp, args),
+          key = w.args.key
+        const v = key ? await ticketOf(from.project, key) : null
+        if (key && !v) throw new Error(`ticket_${op}: ${key} is no ticket of this repo's mapped tracker here`)
+        if (v) w.was = wasOf(v)
+        if (op === 'edit' && !(w.parts = partsOf(w.was!, w.args)).length)
+          throw new Error(`ticket_edit: it changes nothing in ${key}`)
+        const mine = new Set([from.key]) // a create's own: each under the item's ticket or an earlier own one
+        const own = v
+          ? key === from.key || v.parent?.toUpperCase() === from.key
+          : w.args.items!.every(
+              (x) => !!x.parent && mine.has(x.parent.toUpperCase()) && !!mine.add(x.ref.toUpperCase()),
+            )
+        const rules = c.writes ?? []
+        const i =
+          op === 'move'
+            ? -1
+            : rules.findIndex(
+                (x) =>
+                  (x.ops as string[]).includes(op)
+                  && (op !== 'edit' || !x.parts || w.parts!.every((y) => x.parts!.includes(y)))
+                  && (x.on === 'any' || own),
+              )
+        const now = get(from.project, from.key)
+        if (!now || now.run !== from.run || !LIVE.includes(now.state))
+          throw new Error(`ticket_${op}: this chat builds no item now`)
+        if (i >= 0) {
+          const r = await applyWrite(from.project, w),
+            t = Date.now()
+          if (r.done) {
+            store.putWrite(now, r.done, `[[factory.writes]] rule ${i + 1}`, `rule ${i + 1}`, t)
+            log(now, now.state, now.state, `${r.done} by write rule ${i + 1}`)
+          }
+          if (r.error && w.op !== 'create') throw new Error(r.error) // a create's answer names its error and what it made
+          return r.out
+        }
+        w.why =
+          op === 'move'
+            ? 'a move is never auto'
+            : !rules.length
+              ? 'no [[factory.writes]] rule'
+              : `no rule covers ${op}${w.parts ? ` of ${w.parts.join(', ')}` : ''} on ${key ?? 'new tickets'}${own ? '' : ` (not ${now.key}'s own)`}`
+        const fp = raw.transaction(() => {
+          const open = store.openBatch(now.project, now.key)
+          const ws = [...(open ? writesOf(open.writes)! : []), w]
+          if (ws.length > MAX_WRITES)
+            throw new Error(`ticket_${op}: ${open!.key} holds ${MAX_WRITES} writes already; wait for the gate`)
+          if (open) return (set(open, { writes: JSON.stringify(ws), prompt: writesText(ws) }), open.key as string)
+          const k = fpKey(now.project),
+            t = Date.now()
+          store.putBatch(now.project, k, writesText(ws), now.key, ws, t)
+          log(
+            { project: now.project, key: k, run: 1 },
+            null,
+            'proposed',
+            `from ${now.key} run ${now.run}: tracker writes`,
+          ) // not one of the run's PROPOSALS
+          return k
+        })()
+        return { proposed: fp, why: w.why }
+      },
+      // A builder's task for the gate: only its item's own chat in a live state (LIVE), at most PROPOSALS a run (counted
+      // from the log). The text is untrusted: stored to be read, never acted on before a go. Then the owner's rules (autopass).
+      propose(p: Params<'factory.propose'>): Result<'factory.propose'> {
+        const from = cx.byChat(sessions.caller(p.token))
+        if (!from) throw new Error('factory_propose: this chat builds no item now')
+        const by = `from ${from.key} run ${from.run}`
+        if (store.proposals(from.project, by) >= PROPOSALS) {
+          throw new Error(`factory_propose: this run has proposed ${PROPOSALS} tasks already`)
+        }
+        const kind = kindOf(from.project, p.kind ?? 'code', 'factory_propose: kind')
+        const prompt = `${p.title.trim()}\n\n${p.prompt.trim()}`,
+          same = sameAs(from.project, prompt)
+        if (same) throw new Error(`factory_propose: the same task is ${same.key} (${same.state})`)
+        const key = raw.transaction(() => {
+          // one write: the run's count of proposals (the log row) never misses an item
+          const key = fpKey(from.project),
+            now = Date.now()
+          store.putProposal(from.project, key, prompt, from.key, kind.kind, kind.done, now)
+          log({ project: from.project, key, run: 1 }, null, 'proposed', by)
+          return key
+        })()
+        autopass(must(from.project, key))
+        return { key }
+      },
+      // A dispatcher chat's ticket for the gate (protocol.ts factory.submit): proposed as a builder's proposal is, under
+      // the ticket's own key, read as enqueue reads it; then the owner's rules (autopass). Never queued here by the agent's word.
+      // ponytail: a key the line has had is refused, not run again (enqueue's factory_runs move); the human enqueues it.
+      async submit(p: Params<'factory.submit'>): Promise<Result<'factory.submit'>> {
+        const s = db.get(sessions.chatCaller(p.token))!
+        const project = s.workspace.projectId,
+          proj = db.project(project)!
+        if (!proj.git) throw new Error(`factory_enqueue: project ${proj.name} is not a git repo`)
+        if (!config(project))
+          throw new Error(`factory_enqueue: project ${proj.name} has no factory settings ([factory] in its settings)`)
+        const key = p.key.toUpperCase(),
+          v = await ticketOf(project, key)
+        if (!v) throw new Error(`factory_enqueue: ${key} is no ticket of this repo's tracker`)
+        if (v.children?.length) throw new Error(`factory_enqueue: ${key} is an epic: the human enqueues it`)
+        const old = get(project, key)
+        if (old)
+          throw new Error(`factory_enqueue: ${key} has been on the line (${old.state}); the human enqueues it again`)
+        const r = atGate(project, key, v, 1, 'chat', `chat ${s.title}`, `from chat ${s.title}`)
+        if (!regate(r, v)) autopass(r)
+        const now = must(project, key)
+        return { key, state: now.state, reason: now.reason ?? null }
+      },
+      // The human's class of an item not done yet.
+      setClass(p: Params<'factory.class'>): FactoryItem {
+        const r = must(p.project, p.key.toUpperCase())
+        if (OFF_LINE.includes(r.state)) throw new Error(`${r.key} is ${r.state}: its class is settled`)
+        setClass(r, classIn(r.project, p.class), 'human')
+        return cx.view(must(r.project, r.key))
+      },
+      // The human's verdict at the gate (gateBy), journaled.
+      async gate(p: Params<'factory.gate'>): Promise<FactoryItem> {
+        const i = await gateBy(p, 'the human')
+        cx.journal(must(i.project, i.key), 'gate', p.verdict, p.note?.trim() || null, titleOf(i.prompt))
+        return i
+      },
+    },
+    fresh,
+    file,
+    raiseClass,
+    fixClass,
+    gateBy,
+    sameAs,
+    cycleOf,
+    intakePoll,
+    recheck,
+    mine,
+  }
+}

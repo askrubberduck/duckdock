@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import * as claude from '../adapters/claude.ts'
 import { AGENT_METHODS, type FactoryLesson, type Session } from '../protocol.ts'
 import { openDb } from './db.ts'
-import { CLOSE, closeness, lessonIds, wordsOf } from './factory.ts'
+import { CLOSE, closeness, lessonIds, wordsOf } from './factory-lessons.ts'
 import { git } from './git.ts'
 import { cleanup, commit, fakeGh, line, until, type Inspector } from './hostd-harness.ts'
 type Line = Awaited<ReturnType<typeof line>>

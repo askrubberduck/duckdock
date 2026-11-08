@@ -94,12 +94,20 @@ Conductor-like TUI for running Claude Code / Codex sessions on own SSH hosts. Bu
   `agent === '…'` branch in shared code.
 - Factory persistence lives in `src/hostd/factory-store.ts` (`createFactoryStore`). It owns the
   schema, the row types, the decoders and every query, named by what it means (`itemsIn`,
-  `setItem`, `reholdAll`). `src/hostd/factory.ts` holds no SQL and no table names. It keeps the
-  decisions, `move()` and the `raw.transaction` boundaries.
+  `setItem`, `reholdAll`). The factory modules hold no SQL and no table names. They keep the
+  decisions and the `raw.transaction` boundaries; `move()` stays in `factory.ts`.
 - A factory decision that needs no I/O is a pure function in `src/hostd/factory-policy.ts`. It takes
   `now` and its other inputs as parameters, never calls `Date.now()` itself, and returns the
   decision. The closure performs the effects. Test the policy in `factory-policy.test.ts`, without a
   hostd.
+- The hostd factory is seven context modules that `createFactory` (`src/hostd/factory.ts`) composes:
+  `factory-line.ts` (tick, admission, builder and inspector chats, settle, views), `factory-roles.ts`
+  (role chats, questions, disputes, acceptance), `factory-gate.ts` (enqueue, intake, the gate's
+  verdicts, class, tracker writes), `factory-product.ts` (product, watch, decide model),
+  `factory-release.ts` (PR, status comment, merge, held windows, cut), `factory-lessons.ts`,
+  `factory-metrics.ts`. `factory.ts` keeps the item's core (`set`, `move()`, `log`, config) and the
+  startup. Each module owns its state. The others reach it only through the typed `Ctx`, by a call,
+  never by reading its maps. A new `Ctx` member needs a second module that uses it.
 - hostd sessions are five context modules that `createSessions` (`src/hostd/sessions.ts`) composes:
   `sessions-turns.ts` (live chats, turns, asks, tasks), `sessions-workspaces.ts` (projects,
   worktrees), `sessions-diff.ts`, `sessions-transfer.ts`, `sessions-peers.ts`. Each owns its state.

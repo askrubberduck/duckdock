@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import type { FactoryItem, Session } from '../protocol.ts'
 import { acceptanceOf } from '../tickets.ts'
 import { openDb } from './db.ts'
-import { criteriaOf } from './factory.ts'
+import { criteriaOf } from './factory-line.ts'
 import { git } from './git.ts'
 import {
   agent,
