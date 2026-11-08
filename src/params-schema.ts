@@ -398,9 +398,11 @@ export const PARAMS = {
     verdict: oneOf(['go', 'clarify', 'defer', 'kill', 'research']),
     note: str.optional(),
     kind: str.optional(),
+    class: str.optional(),
     blockedBy: keys30.optional(),
     rows: z.array(int, { error: 'a list of rows' }).optional(),
   }),
+  'factory.class': P({ ...item, class: str }),
   'factory.accept': P({ ...item, verdict: oneOf(['accept', 'reject', 'seen']), note: str.optional() }),
   'factory.verdict': P({
     ...token,

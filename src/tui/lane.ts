@@ -149,7 +149,7 @@ export function laneLines(d: LaneData, cols: number): Line[] {
       [`‹ ${t('work.title')} › ${x.key} `, 'text'],
       [x.title, 'text'],
       [
-        `   ${[i && kindName(i.kind), x.tracker, x.assignee ?? t('ticket.unassigned'), v.priority && `${t('ticket.priority')} ${v.priority}`, v.parent && `${t('ticket.parent')} ${v.parent}`].filter(Boolean).join(' · ')}`,
+        `   ${[i && kindName(i.kind), i?.class, x.tracker, x.assignee ?? t('ticket.unassigned'), v.priority && `${t('ticket.priority')} ${v.priority}`, v.parent && `${t('ticket.parent')} ${v.parent}`].filter(Boolean).join(' · ')}`,
         'dim',
       ],
     ],

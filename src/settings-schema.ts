@@ -116,11 +116,13 @@ const factoryProduct = z.strictObject(
 // kinds: the owner's kinds of work, by name (FACTORY_KIND), and additions to the built-in ones (FACTORY_KINDS, their done
 // fixed): done says what ends it, commits (a PR) or a document; instruction follows the builder's standard one,
 // criteria the task's own for the inspector (before the kind's two fixed ones); agent, model: the kind's builder,
-// over the project's and the router's.
+// over the project's and the router's; class: its items' class (FactorySettings.classes), decide not asked.
 // route: the model router (factory.route); auto: a new task of a kind without agent or model of its own gets the
 // router's best model (a run on a project's model till one has minN finished runs).
+const className = rule<string>("a class's name (FactorySettings.classes)", (v) => isStr(v) && FACTORY_KIND.test(v))
 const factoryKindSettings = table({
   done: oneOf(['commits', 'document']),
+  class: className,
   instruction: filled(MAX_KIND_INSTRUCTION),
   criteria: rule<string[]>(
     `a list of up to ${MAX_KIND_CRITERIA} criteria, each 1 to ${MAX_KIND_CRITERION} characters`,
@@ -209,6 +211,10 @@ const acceptor = rule<FactoryAcceptor>(
 // intake: status, the mapped tracker's status name (any case) whose open tickets enter the gate by themselves (source
 // tracker:<status>), polled with the PR poll from the repo's mapped listing (its scope: assigned to me by default);
 // none read, or the listing failing: nothing enters. A key the line has had never enters so: the human enqueues it.
+// classes: an item's class by name (FACTORY_KIND's form), under FACTORY_CLASSES key by key: its budget (maxUsd,
+// maxTurns, over the project's) and its reviewers. The gate sets an item's class once (decide's class question, else its
+// kind's class, else class: the default, FACTORY_CLASS); a branch touching a protected path raises it to protectedClass
+// (FACTORY_PROTECTED_CLASS). A class the classes lack has the project's limits and one reviewer.
 // on: the line runs; unset, it runs where the project's own layers (file, local) have [factory]. The host's true turns
 // it on in every project of the host; a project's false turns it off there.
 const factorySettings = table({
@@ -223,6 +229,15 @@ const factorySettings = table({
   wip: count,
   maxTurns: turns,
   maxUsd: limitUsd,
+  classes: z.record(
+    rule<string>(': a class is named in lower case letters, digits and -, 2 to 31 of them', (k) =>
+      FACTORY_KIND.test(k as string),
+    ),
+    table({ maxUsd: limitUsd, maxTurns: turns, reviewers: count }),
+    { error: 'a table of classes' },
+  ),
+  class: className,
+  protectedClass: className,
   retries: count,
   stallTurns: count,
   agent: agentKind,

@@ -5,7 +5,7 @@
 // to the same hostd call the Factory screen makes, so it clears there too.
 import { type ReactNode, useState } from 'react'
 
-import { type Pip, reviewLine, STAGES, toPrOk } from '../client/lane.ts'
+import { classTip, type Pip, reviewLine, STAGES, toPrOk } from '../client/lane.ts'
 import { CRITERION_LOOK, fmtTime, fullTime } from '../client/look.ts'
 import { notify, msg } from '../client/store.ts'
 import {
@@ -542,6 +542,15 @@ export function LaneSide({ lane, page }: { lane: Lane; page?: () => void }) {
       <div className="hd">
         <b className="mono">{lane.pin.key}</b>
         {i && <span className="fac-kind">{i.kind}</span>}
+        {i?.class && (
+          <span
+            className="fac-kind"
+            data-class={i.class}
+            title={classTip(i)}
+          >
+            {i.class}
+          </span>
+        )}
         {lane.pin.pips && <Pips ps={lane.pin.pips} />}
       </div>
       {lane.pin.title && <h3>{lane.pin.title}</h3>}

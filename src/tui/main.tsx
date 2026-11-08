@@ -52,6 +52,9 @@ import {
   epicOf,
   escapable,
   headOf,
+  classable,
+  classNames,
+  classTip,
   laneOf,
   laneOrder,
   needKind,
@@ -3071,18 +3074,41 @@ function App({ client }: { client: Client }) {
                         rebuild: () => rebuildView(host, { project: id, key: i.key, name }, i.key),
                       })),
                     )
+              // its class (c in its popup, not a write batch's): a digit picks one, factory.class
+              const names = classNames(c)
+              const classPop = () =>
+                setPop({
+                  k: 'choose',
+                  at: Date.now(),
+                  text: `${i.key}: ${i.class ? classTip(i) : t('factory.class')}`,
+                  hint: names.map((x, n) => `${n + 1} ${x}`).join(' · '),
+                  opts: Object.fromEntries(
+                    names.map((x, n) => [
+                      String(n + 1),
+                      () => run(call(host, 'factory.class', { project: id, key: i.key, class: x })),
+                    ]),
+                  ),
+                })
               // needs you: why it runs (its epic, the goal) under what it asks, as the app's entry
               const pop = (y: Extract<Pop, { k: 'choose' }>) => {
-                const x = needsHuman(i)
+                const x0 = needsHuman(i)
                   ? { ...y, text: `${y.text}\n${t('factory.chain', { chain: chainOf(i, c?.product?.goal) })}` }
                   : y
+                const x =
+                  classable(i) && !i.writes
+                    ? {
+                        ...x0,
+                        hint: `${x0.hint ? `${x0.hint} · ` : ''}c ${t('factory.classSet', { cls: i.class ?? '—' })}`,
+                        opts: { ...x0.opts, c: classPop },
+                      }
+                    : x0
                 setPop(
                   vns.length
                     ? { ...x, hint: `${x.hint ? `${x.hint} · ` : ''}v ${t('view.key')}`, opts: { ...x.opts, v } }
                     : x,
                 )
               }
-              const left = `${(i.run > 1 ? `${i.key}#${i.run}` : i.key).padEnd(9)} ${pipText(i)} ${titleOf(i)}${i.parent ? ` · ${epicOf(i)}` : ''}`
+              const left = `${(i.run > 1 ? `${i.key}#${i.run}` : i.key).padEnd(9)} ${pipText(i)} ${i.class ? `${i.class} · ` : ''}${titleOf(i)}${i.parent ? ` · ${epicOf(i)}` : ''}`
               return {
                 id: `${host}/${id}/${i.key}`,
                 view: () =>

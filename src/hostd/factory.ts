@@ -44,6 +44,11 @@ import {
   FACTORY_JUDGMENTS,
   FACTORY_KINDS,
   FACTORY_PROTECTED,
+  classLimits,
+  factoryClasses,
+  FACTORY_CLASS,
+  FACTORY_PROTECTED_CLASS,
+  type FactoryClassBy,
   FACTORY_REVISE,
   FACTORY_ROUTE,
   FACTORY_WATCH,
@@ -412,6 +417,8 @@ type ItemRow = {
   rows: string | null
   views: string | null
   view_dir: string | null
+  class: string | null
+  class_by: FactoryClassBy | null
 }
 type RunRow = Pick<
   ItemRow,
@@ -533,7 +540,7 @@ const writesOf = (s: string | null | undefined) => (s ? (JSON.parse(s) as Factor
 const keysOf = (s: string | null | undefined) => JSON.parse(s ?? '[]') as string[] // blocked_by, gate_by
 const viewStates = (s: string | null | undefined) => JSON.parse(s ?? '[]') as ViewState[]
 const droppedOf = (s: string | null | undefined) => JSON.parse(s ?? '[]') as string[] // dropped_criteria
-const toItem = (r: ItemRow, verdict?: FactoryVerdict, result: string | null = null): FactoryItem => ({
+const toItem = (r: ItemRow, verdict?: FactoryVerdict, result: string | null = null): Omit<FactoryItem, 'limits'> => ({
   project: r.project,
   key: r.key,
   state: r.state,
@@ -574,6 +581,8 @@ const toItem = (r: ItemRow, verdict?: FactoryVerdict, result: string | null = nu
   report: !!r.report,
   maxUsd: r.max_usd ?? null,
   maxTurns: r.max_turns ?? null,
+  class: r.class ?? null,
+  classBy: r.class_by ?? null,
   ...(r.views && { views: viewStates(r.views) }),
   createdAt: r.created_at,
   updatedAt: r.updated_at,
@@ -773,6 +782,7 @@ export function createFactory(
   // writes: a line chat's batch of tracker writes (FactoryWrite[], JSON), its checked rows (rows, JSON) written on its go
   // (file), never run.
   // views: FactoryItem.views, JSON; view_dir: its gate views' detached worktree, removed as it leaves the gate.
+  // class, class_by: FactoryItem's class, classBy; kept when the key is enqueued again (one class an item).
   const cols = raw
     .query<Cols, Bind>('PRAGMA table_info(factory_items)')
     .all()
@@ -844,6 +854,8 @@ export function createFactory(
     ['rows', 'TEXT'],
     ['views', 'TEXT'],
     ['view_dir', 'TEXT'],
+    ['class', 'TEXT'],
+    ['class_by', 'TEXT'],
   ] as const)
     if (!cols.includes(c)) raw.run(`ALTER TABLE factory_items ADD COLUMN ${c} ${d}`)
   // A key enqueued again replaces its row: the run it held is kept here, for metrics, and one still merged is held
@@ -1052,6 +1064,45 @@ export function createFactory(
     if (typeof v !== 'string' || !Object.hasOwn(ks, v))
       throw new Error(`${what} must be one of ${Object.keys(ks).join(', ')}`)
     return { kind: v, done: ks[v]!.done }
+  }
+  const classesOf = factoryClasses
+  // An item's limits by its class (none yet: the default's), each under an auto rule's own (max_usd, max_turns).
+  const limitsOf = (r: Pick<ItemRow, 'class' | 'max_usd' | 'max_turns'>, c: NonNullable<ReturnType<typeof config>>) => {
+    const k = classLimits(r.class ?? c.class ?? FACTORY_CLASS, c)
+    return {
+      ...k,
+      maxUsd: Math.min(k.maxUsd, r.max_usd ?? Infinity),
+      maxTurns: Math.min(k.maxTurns, r.max_turns ?? Infinity),
+    }
+  }
+  // The one write of an item's class: the human's is never changed by the line.
+  const setClass = (r: ItemRow, cls: string, by: FactoryClassBy) => {
+    if (by !== 'human' && must(r.project, r.key).class_by === 'human') return
+    set(r, { class: cls, class_by: by })
+    if (by !== 'default') log(r, r.state, r.state, `class ${cls} (${by})`) // the default's: no news
+  }
+  // An item's class, set once: decide's answer (one of the project's classes), else its kind's, else the default.
+  const fixClass = (r: ItemRow, answer?: string) => {
+    if (must(r.project, r.key).class != null) return
+    const c = config(r.project),
+      kind = kindsOf(r.project, c)[r.kind]?.class
+    if (answer && Object.hasOwn(classesOf(c), answer)) return setClass(r, answer, 'decide')
+    if (kind) return setClass(r, kind, 'kind')
+    setClass(r, c?.class ?? FACTORY_CLASS, 'default')
+  }
+  const classIn = (project: string, v: string) => {
+    const ks = Object.keys(classesOf(config(project)))
+    if (!ks.includes(v)) throw new Error(`class must be one of ${ks.join(', ')}`)
+    return v
+  }
+  // A branch touching a protected path: its class raised to protectedClass, never lowered, the human's kept.
+  const raiseClass = (r: ItemRow) => {
+    const c = config(r.project),
+      to = c?.protectedClass ?? FACTORY_PROTECTED_CLASS,
+      order = Object.keys(classesOf(c)),
+      now = must(r.project, r.key)
+    if (now.class_by === 'human' || now.class === to) return
+    if (now.class == null || order.indexOf(to) > order.indexOf(now.class)) setClass(r, to, 'protected')
   }
   // A new builder chat's: the kind's own agent or model; else, with route.auto, the router's best for the kind (why: its
   // log note); else the project's.
@@ -1353,11 +1404,10 @@ export function createFactory(
     const over = overOf(now, config(r.project))
     return over ? (park(r, over), false) : true
   }
-  // The item's limits as counted so far (its own, a rule's, under the project's); stall only for the builder's turns.
+  // The item's limits as counted so far (its class's, under a rule's); stall only for the builder's turns.
   const overOf = (r: ItemRow, c: ReturnType<typeof config>, stall?: number) => {
     if (!c) return 'no factory settings (is the project file still trusted?)'
-    const turns = Math.min(c.maxTurns, r.max_turns ?? Infinity),
-      usd = Math.min(c.maxUsd, r.max_usd ?? Infinity)
+    const { maxTurns: turns, maxUsd: usd } = limitsOf(r, c)
     return r.turns >= turns
       ? `${turns} turns`
       : r.cost_usd > usd
@@ -1876,12 +1926,14 @@ export function createFactory(
       const direct = c!.inspector === false && !isDoc(r) // a document is always inspected
       const st = await sessions.workspaceStatus({ id: r.workspace! })
       if (!still(r, 'claimed')) return
-      if (direct) {
-        // uninspected: the protected check here, on the claimed SHA; an inspected item's comes after its pass (settle)
-        const hit = await touched(r, st.baseSha ?? st.baseBranch, r.sha, c!.protected ?? FACTORY_PROTECTED)
-        if (!still(r, 'claimed')) return
-        return hit ? park(r, hit) : pr(r)
-      }
+      // the protected check on the claimed SHA: its class raised before any inspector; uninspected, it goes to the
+      // human here, an inspected item after its pass (settle)
+      const hit = isDoc(r)
+        ? null
+        : await touched(r, st.baseSha ?? st.baseBranch, r.sha, c!.protected ?? FACTORY_PROTECTED)
+      if (!still(r, 'claimed')) return
+      if (hit) raiseClass(r)
+      if (direct) return hit ? park(r, hit) : pr(r)
       // Only a clean tree is inspected: HEAD then names its content, which a count of dirty paths never would. A
       // document is its own content: its tree may be anything.
       if (st.dirty && !isDoc(r)) return park(r, `${st.dirty} uncommitted change(s) after the claim`)
@@ -2079,6 +2131,7 @@ export function createFactory(
     )
     return {
       ...i,
+      limits: limitsOf(r, config(r.project) ?? DEFAULTS),
       ...(switches(r.project).blocking?.includes(r.key) && { unsettled: true }),
       ...(toPr.has(`${r.project}/${r.key}`) && { busy: 'pr' as const }),
       ...(i.asking && {
@@ -2761,6 +2814,7 @@ export function createFactory(
   // The gate's go, the human's or a rule's: queued, its ticket owed first if it is still FP-<n>.
   const go = (r: ItemRow, reason: string, f: Record<string, SQLQueryBindings> = {}) => (
     move(r, 'queued', reason, { ...f, file: FP.test(r.key) ? 1 : 0 }),
+    fixClass(r),
     setTimeout(tick)
   )
   // The spent of the runs a rule or the product let go in the last 7 days (the log's go by rule and go by product rows,
@@ -2797,11 +2851,7 @@ export function createFactory(
         : c!.weekUsd !== false && spent + maxUsd > c!.weekUsd
           ? `week cap ($${+spent.toFixed(2)} of $${c!.weekUsd})`
           : null
-    if (!why)
-      return go(r, `go by rule ${i + 1}`, {
-        max_usd: maxUsd,
-        max_turns: Math.min(c!.maxTurns, a!.maxTurns ?? Infinity),
-      })
+    if (!why) return go(r, `go by rule ${i + 1}`, { max_usd: a!.maxUsd ?? null, max_turns: a!.maxTurns ?? null }) // under its class's
     set(r, { reason: why })
     if (decideOf(r.project)) return void gateFast(r)
     if (wants(r.project, 'gate')) toProduct(r, 'gate', 0, r.prompt)
@@ -3505,6 +3555,17 @@ export function createFactory(
         options: ['none', ...open.map((x) => x.key as string)],
       },
     ]
+    // class: asked once an item, while it has none and its kind sets none
+    const ks = classesOf(c)
+    if (r0.class == null && !kindsOf(r0.project, c)[r0.kind]?.class)
+      qs.push({
+        id: 'class',
+        type: 'choice',
+        text: `Which class of task is it, by the work and the risk it takes? ${Object.entries(ks)
+          .map(([k, x]) => `${k}: up to ${x.maxTurns ?? c.maxTurns} agent turns and $${x.maxUsd ?? c.maxUsd}`)
+          .join('; ')}.`,
+        options: Object.keys(ks),
+      })
     return {
       qs,
       state: `A ticket proposed at a software factory's gate, to be built by an agent:\n${data(r0.prompt)}\n\nThe open tasks on the line (key: title):\n${data(open.map((x) => `${x.key}: ${titleOf(x.prompt)}`).join('\n') || '(none)')}`,
@@ -3536,6 +3597,7 @@ export function createFactory(
     const took = await fast(r0, 'gate', 0, '', state, qs)
     const r = took && get(r0.project, r0.key)
     if (!took || !r) return
+    fixClass(r, took.class) // asked once: set now, sure or not
     const by = `decide:${dc.spec}`,
       dup = took.duplicate && took.duplicate !== 'none' ? took.duplicate : null
     if (took.injected === 'yes')
@@ -3640,7 +3702,8 @@ export function createFactory(
     toProduct(r, subject, at, matter, criterion)
   }
   // The recorded set of a question: its fast decisions the human then answered in kind on the same matter, the latest
-  // 50; label: the human's answer ("!none": a duplicate of some open task). Each asked again on its state.
+  // 50; label: the human's answer ("!none": a duplicate of some open task; class: the item's class the human set,
+  // factory.class or on go). Each asked again on its state.
   const LABEL = /^\s*(?:J([1-5])\b|(one_task|clear|fits|injected|duplicate)\b)/i,
     JS = ['one_task', 'clear', 'fits', 'injected', 'duplicate']
   const labelOf = (q: string, h: Pick<DecisionRow, 'subject' | 'verdict' | 'reason'>) => {
@@ -3663,6 +3726,14 @@ export function createFactory(
       )
       .all(project, q)
       .flatMap((d) => {
+        if (q === 'class') {
+          const label = raw
+            .query<Pick<ItemRow, 'class'>, Bind>(
+              "SELECT class FROM factory_items WHERE project = ? AND key = ? AND class_by = 'human'",
+            )
+            .get(d.project, d.key)?.class
+          return label ? [{ d, label }] : []
+        }
         const h = raw
             .query<Pick<DecisionRow, 'subject' | 'verdict' | 'reason'>, Bind>(
               "SELECT subject, verdict, reason FROM factory_decisions WHERE project = ? AND key = ? AND run = ? AND subject = ? AND criterion = ? AND by = 'human' AND id > ? ORDER BY id LIMIT 1",
@@ -4764,7 +4835,10 @@ export function createFactory(
             old.spec,
             old.held_days,
           )
-      atGate(project, key, v, run, 'human', null, null, mine)
+      atGate(project, key, v, run, 'human', null, null, {
+        ...mine,
+        ...(old?.class && { class: old.class, class_by: old.class_by }), // one class an item, across its runs
+      })
     }
     const r = must(project, key)
     if (gated) set(r, mine)
@@ -5110,6 +5184,8 @@ export function createFactory(
       said = note && (agent ? gist(note) : note)
     if (!GATE.includes(r.state) && !(revising && r.state === (p.verdict === 'go' ? 'dropped' : 'queued')))
       throw new Error(`${r.key} is ${r.state}; only a proposed or deferred item is at the gate`)
+    if (p.class !== undefined && p.verdict !== 'go') throw new Error(`class goes with go, not ${p.verdict}`)
+    if (p.class !== undefined) classIn(r.project, p.class)
     const kind = p.kind === undefined ? null : kindOf(r.project, p.kind)
     if (kind && (p.verdict === 'research' || p.verdict === 'kill'))
       throw new Error(`kind goes with go, clarify or defer, not ${p.verdict}`)
@@ -5207,6 +5283,7 @@ export function createFactory(
       status(r.project, r.key)
     } else throw new Error(`verdict must be "go", "clarify", "defer", "kill" or "research"`)
     if (kind) set(r, kind) // queued or at the gate still: before any start (tick runs after this call)
+    if (p.class !== undefined) setClass(r, p.class, 'human')
     return view(must(r.project, r.key))
   }
 
@@ -6030,6 +6107,13 @@ export function createFactory(
         i.dispute!.criterion,
       )
       return i
+    },
+    // The human's class of an item not done yet.
+    setClass(p: Params<'factory.class'>): FactoryItem {
+      const r = must(p.project, p.key.toUpperCase())
+      if (OFF_LINE.includes(r.state)) throw new Error(`${r.key} is ${r.state}: its class is settled`)
+      setClass(r, classIn(r.project, p.class), 'human')
+      return view(must(r.project, r.key))
     },
     // The human's verdict at the gate (gateBy), journaled.
     async gate(p: Params<'factory.gate'>): Promise<FactoryItem> {

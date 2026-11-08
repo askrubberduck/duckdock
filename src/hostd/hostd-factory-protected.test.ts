@@ -46,6 +46,7 @@ test('not inspected: a commit under .github/ waits for the human at its claim, n
   emit({ type: 'turn_complete', costUsd: 0.1 })
   const it = await reach('ENG-1', 'waiting-human')
   expect(it.reason).toBe('protected paths changed: .github/workflows/ci.yml')
+  expect([it.class, it.classBy]).toEqual(['deep', 'protected']) // raised before any inspector
   await Bun.sleep(300)
   expect([it.inspector, a.insp.length, prs()]).toEqual([null, 0, []])
 })
@@ -59,6 +60,7 @@ test('inspected: a protected change gets its inspector; the pass waits for the h
   await answer(c, i)
   const it = await reach('ENG-2', 'waiting-human')
   expect(it.reason).toBe('protected paths changed: f1.txt')
+  expect([it.class, it.classBy]).toEqual(['deep', 'protected'])
   await Bun.sleep(300)
   expect(prs()).toEqual([])
   await c.call('factory.resolve', { project: p.id, key: 'ENG-2', to: 'pr' })
@@ -93,4 +95,13 @@ test('a commit outside protected paths: the inspector starts', async () => {
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-4' })
   await until(() => (a.insp[0]?.sends.length ? true : null), 10_000, "the inspector's prompt")
   expect((await item('ENG-4')).state).toBe('inspecting')
+})
+
+test("a protected change never raises the human's class", async () => {
+  ghReset()
+  const { c, p, reach } = await line('commit', { protected: ['f*.txt'] })
+  await c.call('factory.enqueue', { project: p.id, key: 'ENG-9' })
+  await c.call('factory.class', { project: p.id, key: 'ENG-9', class: 'light' })
+  const it = await reach('ENG-9', 'waiting-human')
+  expect([it.reason, it.class, it.classBy]).toEqual(['protected paths changed: f1.txt', 'light', 'human'])
 })

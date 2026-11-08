@@ -170,7 +170,7 @@ test('the queue: one row per ticket, needs you first, then running, queued, bloc
       .filter((e) => e.type === 'button')
       .map((e) => e.props.children),
   ).toEqual(['Stop'])
-  expect(await m.menu('ENG-169')).toEqual(['Stop', 'Open ticket'])
+  expect(await m.menu('ENG-169')).toEqual(['Stop', 'Class: light', 'Class: standard', 'Class: deep', 'Open ticket'])
   // the title opens the ticket page; a proposal's, the gate
   await act(async () =>
     all(m.card('ENG-169'))
@@ -640,5 +640,17 @@ test('Watch and Decide pickers write factory.<k>.model to the local settings', a
   await act(async () => watch().props.onChange('typesafe'))
   await m.settle()
   expect(watch().props.options[1]).toEqual({ value: 'typesafe', label: 'TypeSafe (jev-10)' })
+  m.done()
+})
+
+test("a row's class: its chip with its limits as the tip; the row's menu sets another (factory.class)", async () => {
+  const mock = createMockClient()
+  state.hosts = mock.hosts()
+  const m = await mount({ tickets: mockTickets(), call: mock.call } as never)
+  const chip = () => html(m.card('ENG-162'))
+  expect(chip()).toContain('title="standard (default): up to $10 and 30 turns, 1 reviewer(s)">standard</span>')
+  expect(await m.menu('ENG-162')).toEqual(expect.arrayContaining(['Class: light', 'Class: deep']))
+  await m.menu('ENG-162', 'Class: deep')
+  expect(chip()).toContain('title="deep (yours): up to $25 and 60 turns, 2 reviewer(s)">deep</span>')
   m.done()
 })

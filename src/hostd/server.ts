@@ -986,6 +986,7 @@ export async function startServer(
     },
     'factory.propose': line.propose,
     'factory.gate': line.gate,
+    'factory.class': line.setClass,
     'factory.result': line.result,
     'factory.accept': line.accept,
     'factory.ask': line.ask,

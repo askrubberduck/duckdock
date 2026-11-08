@@ -21,6 +21,8 @@ import {
   GATE,
   HELD,
   OFF_LINE,
+  classLimits,
+  factoryClasses,
   originKey,
   PLAN_AGENTS,
   RUNNING,
@@ -769,7 +771,7 @@ export function createMockClient(): Client {
         inspector: 'b004',
         verdict: verdict(2, false),
       }),
-      item('ENG-162', 'queued', { blockedBy: ['ENG-157'] }),
+      item('ENG-162', 'queued', { blockedBy: ['ENG-157'], class: 'standard', classBy: 'default' }),
       item('ENG-158', 'merged', {
         turns: 9,
         costUsd: 2.4,
@@ -2697,6 +2699,14 @@ export function createMockClient(): Client {
       }
       return i
     },
+    'factory.class': (host, p) => {
+      const i = fItems.find((x) => x.project === p.project && x.key === p.key)
+      if (!i) throw new Error(`${p.key} is not on the line`)
+      if (OFF_LINE.includes(i.state)) throw new Error(`${i.key} is ${i.state}: its class is settled`)
+      const ks = Object.keys(factoryClasses())
+      if (!ks.includes(p.class)) throw new Error(`class must be one of ${ks.join(', ')}`)
+      return Object.assign(i, { class: p.class, classBy: 'human' as const, limits: classLimits(p.class) })
+    },
     'factory.gate': (host, p) => {
       const i = fItems.find((x) => x.project === p.project && x.key === p.key)
       if (!i || !GATE.includes(i.state)) throw new Error(`${p.key} is not at the gate`)
@@ -2717,6 +2727,10 @@ export function createMockClient(): Client {
       if ((p.kind || p.blockedBy) && !i.key.startsWith('FP-'))
         throw new Error(`${i.key}'s kind and blockers are its ticket's: edit the ticket`)
       if (p.kind) i.kind = p.kind
+      if (p.class !== undefined && p.verdict !== 'go') throw new Error(`class goes with go, not ${p.verdict}`)
+      if (p.class !== undefined && !Object.hasOwn(factoryClasses(), p.class))
+        throw new Error(`class must be one of ${Object.keys(factoryClasses()).join(', ')}`)
+      if (p.class) Object.assign(i, { class: p.class, classBy: 'human', limits: classLimits(p.class) })
       if (p.verdict === 'research') {
         const key = `FP-${fItems.filter((x) => x.key.startsWith('FP-')).length + 1}`
         fItems.push({
