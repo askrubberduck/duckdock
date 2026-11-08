@@ -261,6 +261,8 @@ test.skipIf(!Bun.which('tmux'))(
   async () => {
     launch()
     await until('the workspaces', (s) => s.includes('Fix the login redirect loop'))
+    // The other chat's ask line first: arriving between a point and its click, it moves the rows under the pointer.
+    await until("the other chat's approval", (s) => s.includes('clean build dir: Claude wants to run'))
     const at = (s: string, what: string) => {
       const y = s.split('\n').findIndex((l) => l.includes(what))
       return [s.split('\n')[y]!.indexOf(what) + 2, y] as const
