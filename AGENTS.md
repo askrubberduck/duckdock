@@ -6,9 +6,10 @@ Conductor-like TUI for running Claude Code / Codex sessions on own SSH hosts. Bu
   (below) changes in its schema; `protocol.ts` re-exports it.
 - `bun run test` runs tests, files in parallel on half the cores (a worker per core flakes timing
   tests), all but the TUI's tmux tests (`tuiHarness`): `bun run test:slow` runs those, `bun run
-  test:all` both in one run. A new `tuiHarness` file goes into both patterns in `package.json`. The
-  wall time is the files' summed time over the workers, so a test's own cost is what to cut: share
-  its setup through the harnesses (`src/tui/tui-harness.ts`, `src/hostd/hostd-harness.ts`).
+  test:all` both in one run. The two patterns in `package.json` select by name: a new `tuiHarness`
+  test is `src/tui/tui-*.test.ts`, and no other test is named so. The wall time is the files'
+  summed time over the workers, so a test's own cost is what to cut: share its setup through the
+  harnesses (`src/tui/tui-harness.ts`, `src/hostd/hostd-harness.ts`).
   `bun run dist` builds all targets; it needs every platform's OpenTUI native package, so install
   with `bun install --os='*' --cpu='*'`.
 - Run the zone you edited, not the full set:
@@ -16,8 +17,8 @@ Conductor-like TUI for running Claude Code / Codex sessions on own SSH hosts. Bu
   - `src/tui/**`: `bun run test:tui`.
   - `src/hostd/**`: `bun run test:hostd`.
   - `src/client/**`, `src/serve/**`, `src/adapters/**`, root `src/*.ts`: `bun run test:core`.
-  - `src/protocol.ts`, `src/test-setup.ts`, a harness, `package.json` or more than one zone:
-    `bun run test`.
+  - More than one zone: `bun run test`. `src/protocol.ts`, `src/test-setup.ts`, a harness or
+    `package.json`: `bun run test:all`.
   - Before a PR: one `bun run test:all`, never during edit iterations.
   - Put a new test in its zone's directory. A `src/app` test that spawns a process (hostd, serve,
     tmux, git) moves from `test:ui` to `test:core`: add it to the `--path-ignore-patterns` of
@@ -135,7 +136,7 @@ Conductor-like TUI for running Claude Code / Codex sessions on own SSH hosts. Bu
   its own commit, says so in its message, and needs the human's decision.
 - Each step is its own PR, gets an independent review, and runs one `bun run test:all` on the
   rebased branch before the merge. Fix the review's findings, or say in the PR why one waits.
-- A test that fails under the full run and passes alone, twice, is a load flake: say so in the PR.
+- A test that fails under `bun run test:all` and passes alone, twice, is a load flake: say so in the PR.
   Do not fix it in an unrelated change. Known: `tui-tickets`, `tui-popups`, `hostlogin`,
   `hosts-lock`, `proc.test` (`killRunning`), `hostd-factory-roles` (`costUsd`),
   `hostd-factory-merge` (M5).
