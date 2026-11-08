@@ -981,7 +981,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       q
       && !(
         s.status === 'error'
-        && !verdictOf(q, q.round)
+        && !verdictOf(q, q.round, q.seat)
         && (q.wait_until || outage(q, s.id, 0, { review_sent: Math.max(q.review_sent - 1, q.review_turns) }))
       )
     )

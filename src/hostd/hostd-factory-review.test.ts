@@ -192,6 +192,18 @@ test('DD-104: two reviewers in turn, the other family first: a pass needs both; 
   ])
 }, 30_000)
 
+test("DD-104: the second reviewer failing at the provider waits, as the first would: the first seat's verdict is not its", async () => {
+  const { c, a, item, enqueue } = await line('commit', seats(2))
+  await enqueue('ENG-8', BODY)
+  const i1 = await reviewer(a.revs)
+  await answer(c, i1)
+  end(i1)
+  const i2 = await reviewer(a.revs, 1)
+  i2.emits[0]!({ type: 'exit', message: 'claude: 529 overloaded' })
+  const w = await until(async () => ((x) => (x.waitUntil ? x : null))(await item('ENG-8')), 10_000, 'the wait')
+  expect([w.state, w.reason]).toEqual(['reviewing', 'provider: claude: 529 overloaded; waiting'])
+}, 20_000)
+
 test('a fail goes back to the builder chat with what failed; the next round reuses the reviewer; past retries, the human', async () => {
   const { c, a, reach, list, item, enqueue } = await line('commit', { ...ON, retries: 1 })
   await enqueue('ENG-6', BODY)
