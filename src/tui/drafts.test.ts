@@ -51,7 +51,6 @@ const quit = async () => {
   expect(gone()).toBe(true)
 }
 const file = join(cfg, 'duckdock', 'state.db')
-let chat = '' // its key
 const drafts = () => {
   const s = openState(join(cfg, 'duckdock')),
     d = Object.fromEntries(Object.entries(s.snapshot().drafts).filter(([, x]) => x.text))
@@ -66,7 +65,12 @@ beforeAll(async () => {
   mkdirSync(dir)
   const p = await client.call('local', 'project.add', { path: dir })
   const w = await client.call('local', 'workspace.create', { project: p.id, mode: 'folder' })
-  chat = `local/${(await client.call('local', 'session.create', { workspace: w.id, agent: 'claude', permission: 'bypass', prompt: 'alpha' })).id}`
+  await client.call('local', 'session.create', {
+    workspace: w.id,
+    agent: 'claude',
+    permission: 'bypass',
+    prompt: 'alpha',
+  })
 })
 
 it('a draft typed and not sent is in the composer again after quitting and a new start', async () => {
@@ -89,17 +93,4 @@ it('the terminal killed under it keeps the draft too; sending it removes it', as
   await until('the composer emptied', (s) => !s.includes('› half a thought more'))
   await quit()
   expect(drafts()).toEqual({})
-}, 30_000)
-
-it("a draft written elsewhere shows in the open composer; typing on is the TUI's, not a conflict", async () => {
-  start()
-  await until('the chat', (s) => s.includes('echo: alpha'))
-  const s = openState(join(cfg, 'duckdock'))
-  s.apply({ client: 'other', from: 1, ops: [{ t: 'draft', key: chat, text: 'from the app', base: 0 }] })
-  await until("the other's draft", (x) => x.includes('from the app'))
-  tmux('send-keys', '-t', 'tui', '-l', ' and more')
-  await until('typed on', (x) => x.includes('from the app and more'))
-  await quit()
-  expect(s.snapshot()).toMatchObject({ drafts: { [chat]: { text: 'from the app and more' } }, lost: [] })
-  s.close()
 }, 30_000)

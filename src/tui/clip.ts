@@ -60,10 +60,11 @@ export async function copyText(s: string) {
 }
 
 // A link in the browser of the machine running the TUI (open, xdg-open): http(s) only, no shell. False when no
-// opener ran or it failed.
+// opener ran or it failed. opener.argv: a test's stand-in (app-chat.test.tsx), never the real browser.
+export const opener = { argv: urlArgv }
 export async function openUrl(url: string) {
   try {
-    return (await Bun.spawn(urlArgv(url), { env: process.env, stdio: ['ignore', 'ignore', 'ignore'] }).exited) === 0
+    return (await Bun.spawn(opener.argv(url), { env: process.env, stdio: ['ignore', 'ignore', 'ignore'] }).exited) === 0
   } catch {
     return false
   }

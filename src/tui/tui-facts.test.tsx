@@ -1,5 +1,5 @@
 // One renderer per fact in the TUI's chat and /factory (DD-55): the approval, verdict and dispute blocks in the
-// transcript (their calls); /factory's popups draw the same blocks (tui-factory.test) and its rows the state pip of look.ts.
+// transcript (their calls); /factory's popups draw the same blocks (app-factory.test.tsx) and its rows the state pip of look.ts.
 import { expect, test } from 'bun:test'
 
 import { SyntaxStyle } from '@opentui/core'

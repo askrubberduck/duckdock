@@ -73,12 +73,3 @@ it('the chat open on quitting is open on the next start', async () => {
   await until('the bravo chat after a quit', (s) => open(s) === 'echo: bravo')
   await quit()
 }, 30_000)
-
-it('the remembered chat removed: the usual start, no error', async () => {
-  const s = (await client.call('local', 'session.list', {})).find((x) => x.title === 'bravo')!
-  await client.call('local', 'session.remove', { session: s.id })
-  start()
-  const again = await until('the usual start', (s) => open(s) === 'echo: alpha')
-  expect(again).not.toContain('✕')
-  await quit()
-}, 30_000)
