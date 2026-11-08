@@ -29,6 +29,7 @@ import {
   readOf,
   releaseHeldOf,
   releaseNext,
+  retryLeft,
   roleAcceptor,
   roomFor,
   routeFrom,
@@ -79,6 +80,11 @@ describe('limits', () => {
     expect(overOf(lim, c, 3)).toBe('3 turns without a file change')
     expect(overOf({ ...lim, max_turns: 0 }, c)).toBe('0 turns') // a limit of 0 turns allows none
   })
+})
+
+test('a retry left while attempts are under retries', () => {
+  expect([0, 1, 2].map((attempts) => retryLeft({ attempts }, { retries: 2 }))).toEqual([true, true, false])
+  expect(retryLeft({ attempts: 0 }, { retries: 0 })).toBe(false) // none: the first defect is the human's
 })
 
 describe('wip room', () => {

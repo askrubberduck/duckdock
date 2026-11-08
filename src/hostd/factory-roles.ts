@@ -13,7 +13,7 @@ import {
 } from '../protocol.ts'
 import { COMMENT_MAX } from './factory-gate.ts'
 import { costOf, criteriaOf, paid, tableOf } from './factory-line.ts'
-import { acceptorFor, gist, isDoc, overOf, roleAcceptor } from './factory-policy.ts'
+import { acceptorFor, gist, isDoc, overOf, retryLeft, roleAcceptor } from './factory-policy.ts'
 import { askingOf, droppedOf, rolesIn, type Dispute, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { runFile } from './proc.ts'
@@ -405,13 +405,13 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
         : 'rejected by the human'
       : `rejected by ${by}${note ? `: ${gist(note)}` : ''}`
     const s = chat(r),
-      back = !!c && r.attempts < c.retries && !!s
+      back = !!c && retryLeft(r, c) && !!s
     // The document dropped (never delivered again unrevised) and the move, as one: a crash between them would
     // leave it delivered with no document.
     raw.transaction(() => {
       set(r, { doc: null })
       if (!c) park(r, 'no factory settings (is the project file still trusted?)')
-      else if (r.attempts >= c.retries) move(r, 'waiting-human', what)
+      else if (!retryLeft(r, c)) move(r, 'waiting-human', what)
       else if (!s) gone(r)
       else move(r, 'working', what, { attempts: r.attempts + 1, stall: 0 })
     })()

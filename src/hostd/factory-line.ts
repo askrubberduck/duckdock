@@ -33,6 +33,7 @@ import {
   defectOf,
   gist,
   inspectNext,
+  retryLeft,
   limitsOf,
   overOf,
   roomFor,
@@ -451,7 +452,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       })
       return step(r)
     }
-    if (r.attempts >= c.retries || halted(r.project)) return park(r, `defect: ${defect}`)
+    if (!retryLeft(r, c) || halted(r.project)) return park(r, `defect: ${defect}`)
     if (await gated(r, s)) return
     set(r, { attempts: r.attempts + 1, reason: `retry: ${defect}` })
     log(r, r.state, r.state, `retry: ${defect}`)
@@ -594,7 +595,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     }
     const how = out.code === null ? `timed out after ${limits.factoryCheckMs / 1000} s` : `exit ${out.code}`,
       what = `check failed: ${how}`
-    if (r.attempts >= config(r.project)!.retries) return park(r, what)
+    if (!retryLeft(r, config(r.project)!)) return park(r, what)
     const s = chat(r)
     if (!s) return gone(r)
     move(r, 'working', what, { attempts: r.attempts + 1, stall: 0 })
@@ -675,7 +676,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       isDoc(r) ? null : { dir: db.workspace(r.workspace!)?.dir, args: ['diff', '--shortstat', `${r.base}...${v.sha}`] },
     )
     set(r, { doc: null }) // failed: never judged again, parked and queued again or not
-    if (r.attempts >= config(r.project)!.retries) return park(r, what)
+    if (!retryLeft(r, config(r.project)!)) return park(r, what)
     const s = chat(r)
     if (!s) return gone(r)
     move(r, 'working', what, { attempts: r.attempts + 1, stall: 0 })

@@ -83,6 +83,10 @@ export const overOf = (
         : null
 }
 
+// A defect, a failed check, inspection or acceptance goes back to the builder while the item has a retry left; past
+// them, to the human.
+export const retryLeft = (r: Pick<ItemRow, 'attempts'>, c: Pick<FactoryConfig, 'retries'>) => r.attempts < c.retries
+
 // A queued item's start (tick): its project has room while fewer than wip hold a place. Finished before started: one
 // waiting for the human holds its place too, while it has a chat. One starting (reading its ticket, still queued, its
 // project/key in busy) counts too.
