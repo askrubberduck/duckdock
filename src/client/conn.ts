@@ -4,6 +4,7 @@ import { AGENT_TRAITS } from '../agents.ts'
 import { connectHostd } from '../hostd/bridge.ts'
 import { exitOf, runFile } from '../hostd/proc.ts'
 import { redact } from '../hostd/redact.ts'
+import { lifetime } from '../lifetime.ts'
 import {
   HostError,
   type HostInfo,
@@ -138,10 +139,12 @@ export function createClient(
     const state: HostState = { name, connected: false, projects: [], workspaces: [], sessions: [] }
     const notice = (text: string) => emit({ type: 'notice', host: name, workspace: '', text })
     let t: Transport | null = null
+    const life = lifetime() // stop: the pending reconnect cancelled, then the connection closed
+    life.add(() => t?.close())
     let id = 0
     let delay = connLimits.retryMs
     let upAt = 0 // when it last came up; a connection that drops sooner keeps the backoff growing
-    let timer: ReturnType<typeof setTimeout> | undefined // the pending reconnect
+    let timer: (() => void) | undefined // the pending reconnect's cancel
     let waiting = false // timer is armed: no connect under way
     let skip = false // a bad line closed this connection: ignore the rest of its data
     let info: HostInfo | null = null
@@ -331,9 +334,9 @@ export function createClient(
     }
     const retry = () => {
       if (removed) return
-      clearTimeout(timer)
+      timer?.()
       waiting = true
-      timer = setTimeout(() => ((waiting = false), connect()), delay)
+      timer = life.after(delay, () => ((waiting = false), connect()))
       delay = Math.min(Math.max(delay * 2, connLimits.retryMs), 30000)
     }
 
@@ -479,7 +482,7 @@ export function createClient(
       // Asked for (Reconnect now): the pending retry runs at once, its backoff starts over, and a failure is noticed again.
       retryNow() {
         if (!waiting || removed) return
-        clearTimeout(timer)
+        timer?.()
         waiting = false
         delay = connLimits.retryMs
         said = ''
@@ -493,15 +496,14 @@ export function createClient(
         // skip: closed on purpose, no failure to report and nothing more to read from it
         if (t) return ((delay = 0), (skip = true), t.close()) // -> onClose -> connect
         if (!waiting) return void (stale = true) // its ssh is starting on the old config: closed once open
-        clearTimeout(timer)
+        timer?.()
         waiting = false
         delay = connLimits.retryMs
         void connect()
       },
       stop() {
         removed = true
-        clearTimeout(timer)
-        t?.close()
+        life.stop()
       },
     }
   }

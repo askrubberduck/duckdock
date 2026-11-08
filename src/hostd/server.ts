@@ -10,6 +10,7 @@ import { adapters, commanders, listers, usages } from '../adapters/index.ts'
 import { opencodeAuthOf } from '../adapters/opencode.ts'
 import { AGENT_TRAITS, isAgent } from '../agents.ts'
 import { claudeAuthStatus, claudePlugins } from '../external-schema.ts'
+import { lifetime } from '../lifetime.ts'
 import { PARAMS } from '../params-schema.ts'
 import {
   isV1,
@@ -783,27 +784,32 @@ export async function startServer(
   // autoArchiveOnMerge with no client listing PRs: the same cached listing every prPollMs. gh missing or
   // logged out ends the tick; an error is logged when it changes, not on every tick.
   const pollErrs = new Map<string, string>()
-  const prPoll = setInterval(async () => {
-    try {
-      const projects = db.projects()
-      const ids = new Set(projects.map((p) => p.id))
-      for (const id of pollErrs.keys()) if (!ids.has(id)) pollErrs.delete(id)
-      for (const proj of projects) {
-        try {
-          if (!settings.effective(proj.id).autoArchiveOnMerge) continue
-        } catch {
-          continue // a broken trusted file: off
+  const life = lifetime()
+  life.every(
+    limits.prPollMs,
+    async () => {
+      try {
+        const projects = db.projects()
+        const ids = new Set(projects.map((p) => p.id))
+        for (const id of pollErrs.keys()) if (!ids.has(id)) pollErrs.delete(id)
+        for (const proj of projects) {
+          try {
+            if (!settings.effective(proj.id).autoArchiveOnMerge) continue
+          } catch {
+            continue // a broken trusted file: off
+          }
+          const { error = '' } = await prList({ project: proj.id })
+          if (error && pollErrs.get(proj.id) !== error)
+            console.warn(`duckdock hostd: PR poll of ${proj.name}: ${error}`)
+          pollErrs.set(proj.id, error)
+          if (/^gh (not found|is not logged in)/.test(error)) return
         }
-        const { error = '' } = await prList({ project: proj.id })
-        if (error && pollErrs.get(proj.id) !== error) console.warn(`duckdock hostd: PR poll of ${proj.name}: ${error}`)
-        pollErrs.set(proj.id, error)
-        if (/^gh (not found|is not logged in)/.test(error)) return
+      } catch (e) {
+        console.warn('duckdock hostd: pr poll failed:', e instanceof Error ? e.message : e)
       }
-    } catch (e) {
-      console.warn('duckdock hostd: pr poll failed:', e instanceof Error ? e.message : e)
-    }
-  }, limits.prPollMs)
-  prPoll.unref()
+    },
+    { unref: true },
+  )
 
   // factory {project} when a project's part of factory.list changed: whatever wrote it (a call, the line's own tick, a
   // settings file), the list says so. Compared only while a client is connected.
@@ -831,8 +837,7 @@ export async function startServer(
       factoryMarks.set(id, m)
     }
   }
-  const factoryPoll = setInterval(factorySeen, 2000)
-  factoryPoll.unref()
+  life.every(2000, factorySeen, { unref: true })
 
   // tool.updates: one check at a time; an ask while one runs (the app's, as an update's refresh is under way) gets it.
   type Updates = Result<'tool.updates'>
@@ -1128,21 +1133,24 @@ export async function startServer(
     },
   })
 
+  // One ordered add, last: these stop in this order, before the two polls (all at once, nothing runs between).
+  life.add(() => {
+    line!.stop()
+    review!.stop()
+    views.stop()
+    listener.stop(true)
+    // Now, not after stopAll: a successor hostd may bind the path while this one winds down.
+    if (existsSync(path)) unlinkSync(path)
+    conns.clear()
+  })
+
   let stopped: Promise<void> | undefined
   const server = {
     path,
     // Idempotent: host.shutdown and a signal may both stop it.
     stop: () =>
       (stopped ??= (async () => {
-        clearInterval(prPoll)
-        clearInterval(factoryPoll)
-        line!.stop()
-        review!.stop()
-        views.stop()
-        listener.stop(true)
-        // Now, not after stopAll: a successor hostd may bind the path while this one winds down.
-        if (existsSync(path)) unlinkSync(path)
-        conns.clear()
+        life.stop()
         // An agent that will not stop must not keep this hostd (and its DB) alive beside a successor.
         const done = Promise.all([sessions.stopAll(), scripts.stopAll(), remote.stopAll()]).then(() => true)
         if (!(await Promise.race([done, Bun.sleep(limits.stopMs).then(() => false)])))

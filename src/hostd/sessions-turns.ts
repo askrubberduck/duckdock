@@ -5,6 +5,7 @@ import { basename, join } from 'node:path'
 
 import { zeroTokens } from '../adapters/turn-usage.ts'
 import { AGENT_TRAITS } from '../agents.ts'
+import type { Lifetime } from '../lifetime.ts'
 import { MAX_SEND } from '../params-schema.ts'
 import {
   cleanName,
@@ -825,24 +826,25 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       .join('\n')
 
   // The idle stop, started by createSessions once the startup cleanup ran.
-  const sweep = () => {
-    const t = setInterval(() => {
-      const now = Date.now()
-      for (const [id, l] of lives) {
-        if (!l.instance || l.ending || l.asks.size || l.shells?.size || now - (l.last ?? now) < idleLimits.idleMs)
-          continue
-        if (bgCount(l)) continue
-        const s = db.get(id)
-        if (!s || !settled(s.status)) continue
-        // A restart retrust deferred for background tasks: this stop is it.
-        const deferred = l.retrustSaid && l.trusted !== settings.trusted(s.workspace.projectId)
-        l.retrustSaid = false
-        void stopAdapter(id, 'idle').then(() => deferred && append(id, { type: 'error', message: RESTARTS }))
-      }
-    }, idleLimits.sweepMs)
-    t.unref()
-    return t
-  }
+  const sweep = (life: Lifetime) =>
+    life.every(
+      idleLimits.sweepMs,
+      () => {
+        const now = Date.now()
+        for (const [id, l] of lives) {
+          if (!l.instance || l.ending || l.asks.size || l.shells?.size || now - (l.last ?? now) < idleLimits.idleMs)
+            continue
+          if (bgCount(l)) continue
+          const s = db.get(id)
+          if (!s || !settled(s.status)) continue
+          // A restart retrust deferred for background tasks: this stop is it.
+          const deferred = l.retrustSaid && l.trusted !== settings.trusted(s.workspace.projectId)
+          l.retrustSaid = false
+          void stopAdapter(id, 'idle').then(() => deferred && append(id, { type: 'error', message: RESTARTS }))
+        }
+      },
+      { unref: true },
+    )
 
   const stopShells = (id: string) => lives.get(id)?.shells?.forEach((stop) => stop())
   // session.rewind's and session.fork's seq: one of the chat's events, at most max, not rewound away.

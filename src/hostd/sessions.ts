@@ -1,3 +1,4 @@
+import { lifetime } from '../lifetime.ts'
 import type {
   Adapter,
   AdapterEvent,
@@ -176,8 +177,7 @@ export function createSessions(
     ...diff,
     async stopAll() {
       cx.down = true
-      clearInterval(idle)
-      clearInterval(diffs)
+      life.stop()
       await stopTurns()
       await diffsDone() // one under way still reads the DB
     },
@@ -193,8 +193,9 @@ export function createSessions(
       cx.append(s.id, { type: 'shell_end', id: e.id, output: 'hostd restarted', exitCode: null })
   }
   for (const w of db.workspaces()) if (!w.archivedAt) cx.queueDiff(w.id) // its branch too: a renameBranch cut between git and the db
-  const idle = sweep(),
-    diffs = diffSweep()
+  const life = lifetime()
+  sweep(life)
+  diffSweep(life)
   return api
 }
 

@@ -22,6 +22,7 @@ import icon512 from '../../assets/icon-512.png' with { type: 'file' }
 import { delta } from '../client/journal.ts'
 import { PREFS, readRemote, readTrackers, watchLoadout, writeLinks } from '../client/prefs.ts'
 import { openState, type Snapshot } from '../client/state.ts'
+import { lifetime } from '../lifetime.ts'
 import { type AgentKind, type Method, REMOTE_METHODS, VERSION } from '../protocol.ts'
 import { patchTrackers, trackersView, type TrackersPatch } from '../tickets.ts'
 import { node, openDevices, proxies, tailscale, whyNotServed } from './devices.ts'
@@ -127,25 +128,30 @@ const HEAD =
 export async function main() {
   const trace = (s: string) => console.error(`serve --remote: ${new Date().toISOString()} ${s}`)
   const { client, tickets } = backend(trace)
+  const life = lifetime() // its timers and subscriptions, stopped as it exits
   // Diagnostic: the chats kept here against hostd's own list every 5 min, logged when they differ (a chat made or removed
   // between the two reads may show once). Remove once the stale-state cause is found.
-  setInterval(() => {
-    for (const h of client.hosts())
-      if (h.connected)
-        void client.call(h.name, 'session.list', {}).then(
-          (list) => {
-            const there = new Set(list.map((s) => s.id)),
-              here = new Set(h.sessions.map((s) => s.id))
-            const gone = [...here].filter((x) => !there.has(x)),
-              missing = [...there].filter((x) => !here.has(x))
-            if (gone.length || missing.length)
-              trace(
-                `${h.name}: chats drifted from hostd: kept but removed ${gone.join(',') || '-'}; not kept ${missing.join(',') || '-'}`,
-              )
-          },
-          (e: Error) => trace(`${h.name}: session.list for the drift check failed: ${e.message}`),
-        )
-  }, 5 * 60_000).unref()
+  life.every(
+    5 * 60_000,
+    () => {
+      for (const h of client.hosts())
+        if (h.connected)
+          void client.call(h.name, 'session.list', {}).then(
+            (list) => {
+              const there = new Set(list.map((s) => s.id)),
+                here = new Set(h.sessions.map((s) => s.id))
+              const gone = [...here].filter((x) => !there.has(x)),
+                missing = [...there].filter((x) => !here.has(x))
+              if (gone.length || missing.length)
+                trace(
+                  `${h.name}: chats drifted from hostd: kept but removed ${gone.join(',') || '-'}; not kept ${missing.join(',') || '-'}`,
+                )
+            },
+            (e: Error) => trace(`${h.name}: session.list for the drift check failed: ${e.message}`),
+          )
+    },
+    { unref: true },
+  )
   try {
     writeFileSync(BUILT(), VERSION)
   } catch {} // which build runs: setRemote(true) restarts any other (panel.ts follow)
@@ -189,9 +195,11 @@ export async function main() {
   const send = (ws: Sock, m: FromServe) => void ws.send(JSON.stringify(m))
   const all = (m: FromServe) => each((ws) => send(ws, m))
 
-  client.on((u) => u.type !== 'ptyExit' && all(u.type === 'hosts' ? { type: 'hosts', hosts: client.hosts() } : u))
+  life.add(
+    client.on((u) => u.type !== 'ptyExit' && all(u.type === 'hosts' ? { type: 'hosts', hosts: client.hosts() } : u)),
+  )
   const loadout = (ws: Sock) => send(ws, loadoutMsg())
-  watchLoadout(() => each(loadout))
+  life.add(watchLoadout(() => each(loadout)))
 
   // A device gets the drafts (shared: one started on the Mac is finished on the phone), the seen marks and the shelf;
   // not the lost list (nor state.lost: off REMOTE_OPS).
@@ -215,10 +223,12 @@ export async function main() {
     sent.delete(ws)
     stateTo(ws, s)
   }
-  store.watch((s) => each((ws) => sent.has(ws) && stateTo(ws, s)))
+  life.add(store.watch((s) => each((ws) => sent.has(ws) && stateTo(ws, s))))
 
   // Revoked (`duckdock remote revoke`, another process): its socket closes now, not at its next message.
-  setInterval(() => each((ws) => !devices.valid(ws.data.device) && ws.close(REVOKED.code, REVOKED.reason)), 250).unref()
+  life.every(250, () => each((ws) => !devices.valid(ws.data.device) && ws.close(REVOKED.code, REVOKED.reason)), {
+    unref: true,
+  })
   const seenAt = new Map<string, number>()
   const seen = (device: string) => {
     const now = Date.now()
@@ -230,23 +240,27 @@ export async function main() {
   const vapid = () => (vapidKeys_ ??= vapidKeys())
   const tick = pusher(devices.subs, (sub, n) => sendPush(sub, n, vapid()), devices.unsubscribe)
   let polling = false
-  setInterval(async () => {
-    if (polling || !devices.subs().length) return
-    polling = true
-    const answered = new Map<string, number>()
-    await Promise.all(
-      client
-        .hosts()
-        .filter((h) => h.connected)
-        .map((h) =>
-          client.call(h.name, 'factory.list', {}).then(
-            (r) => void answered.set(h.name, needsOf(r, h)),
-            () => {},
+  life.every(
+    10_000,
+    async () => {
+      if (polling || !devices.subs().length) return
+      polling = true
+      const answered = new Map<string, number>()
+      await Promise.all(
+        client
+          .hosts()
+          .filter((h) => h.connected)
+          .map((h) =>
+            client.call(h.name, 'factory.list', {}).then(
+              (r) => void answered.set(h.name, needsOf(r, h)),
+              () => {},
+            ),
           ),
-        ),
-    )
-    await tick(answered).finally(() => (polling = false))
-  }, 10_000).unref()
+      )
+      await tick(answered).finally(() => (polling = false))
+    },
+    { unref: true },
+  )
 
   // A chat's rights are the project's: bypass only where its default is bypass, as the host resolves it (sessions.ts).
   async function raises(host: string, p: { workspace?: unknown; agent?: unknown; permission?: unknown }) {
@@ -518,7 +532,7 @@ export async function main() {
       if (why !== said) (said = why) && console.error(`serve --remote: ${why}`)
     }
     keep()
-    setInterval(keep, 5000).unref()
+    life.every(5000, keep, { unref: true })
   }
   const shutdown = async () => {
     socks.clear()
@@ -526,6 +540,7 @@ export async function main() {
     tsd?.kill() // its state stays: the same node next start
     await Promise.all([...client.hosts()].map((h) => client.removeHost(h.name)))
     void server.stop(true)
+    life.stop()
     process.exit(0)
   }
   process.on('SIGTERM', shutdown)

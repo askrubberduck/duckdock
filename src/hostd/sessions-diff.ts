@@ -1,6 +1,7 @@
 import { lstatSync, rmSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 
+import type { Lifetime } from '../lifetime.ts'
 import { HostError, type Params, type Result, type Workspace, type DiffAt } from '../protocol.ts'
 import { mergedPr } from './gh.ts'
 import {
@@ -252,13 +253,14 @@ export function createDiff(cx: Deps, mods: () => Ctx) {
   }
 
   // Started by createSessions once the startup cleanup ran.
-  const diffSweep = () => {
-    const t = setInterval(() => {
-      for (const w of db.workspaces()) if (!w.archivedAt) queueDiff(w.id)
-    }, diffLimits.sweepMs)
-    t.unref()
-    return t
-  }
+  const diffSweep = (life: Lifetime) =>
+    life.every(
+      diffLimits.sweepMs,
+      () => {
+        for (const w of db.workspaces()) if (!w.archivedAt) queueDiff(w.id)
+      },
+      { unref: true },
+    )
 
   const api = {
     workspaceDiff,

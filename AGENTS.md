@@ -140,6 +140,13 @@ Conductor-like TUI for running Claude Code / Codex sessions on own SSH hosts. Bu
   `Deps` with `satisfies`, types the helpers as `Omit<Ctx, keyof Deps>` and builds
   `const cx: Ctx = Object.assign(deps, helpers)`. A handle that only the root uses (timers, stop
   functions) stays out of `Ctx`.
+- A composition root that stops (hostd's `createFactory`, `createSessions`, `server.ts`; serve's
+  `main.ts` and `remote.ts`; `conn.ts` per host) registers its timers and subscriptions in one
+  `lifetime()` (`src/lifetime.ts`) where it starts them; its `stop()` is that lifetime's stop, which
+  runs them newest first. No bare `setInterval` in such a root. A stop that must run in another order
+  is one ordered `add`; an async teardown (sessions, scripts, remote `stopAll`) stays outside it. The
+  mock and the frontends have no stop and live as long as their process: they keep bare timers.
+  React hooks keep their `useEffect` cleanups.
 - A frontend `App` composes. It does not build lists. A menu or palette builder is a function
   `(model, actions) => Item[]` in `src/tui/items/` or `src/app/items/`, tested with fake actions. It
   calls no hooks. Pass the values the callbacks need; do not capture `App` state.

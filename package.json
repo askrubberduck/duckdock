@@ -10,7 +10,7 @@
     "test:ui": "bun test --parallel --timeout 15000 src/app src/i18n --path-ignore-patterns='src/app/shared.test.ts'",
     "test:tui": "sh scripts/test.sh src/tui",
     "test:hostd": "sh scripts/test.sh src/hostd",
-    "test:core": "sh scripts/test.sh src/client src/serve src/adapters src/cache src/mcp src/tickets src/stats src/settings-schema src/test-hostd src/app/shared",
+    "test:core": "sh scripts/test.sh src/client src/serve src/adapters src/cache src/mcp src/tickets src/stats src/settings-schema src/lifetime src/test-hostd src/app/shared",
     "typecheck": "tsc --noEmit",
     "check": "oxfmt --check src scripts package.json && oxlint --type-aware src scripts && tsc --noEmit",
     "fix": "oxfmt src scripts package.json && oxlint --type-aware --fix src scripts",
