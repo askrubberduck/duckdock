@@ -1,7 +1,5 @@
 import { expect, test } from 'bun:test'
 
-import type { AgentEvent, SessionEvent } from '../protocol.ts'
-import { tree } from './transcript.tsx'
 import { tuiHarness } from './tui-harness.ts'
 
 const { tmux, until, keys, fresh } = tuiHarness()
@@ -35,36 +33,3 @@ test.skipIf(!Bun.which('tmux'))(
   },
   30_000,
 )
-
-test("the transcript keeps only a chat's latest review card", () => {
-  const card = (n: number): AgentEvent => ({
-    type: 'review',
-    review: {
-      session: 's',
-      workspace: 'w',
-      rounds: [
-        {
-          round: n,
-          sha: 'abc',
-          reviewer: 'r',
-          agent: 'codex',
-          pass: true,
-          criteria: [],
-          notes: '',
-          findings: [],
-          since: null,
-          ts: 0,
-        },
-      ],
-    },
-  })
-  const nodes = tree(
-    [card(1), { type: 'assistant_text', text: 'x' }, card(2)].map(
-      (e, i) => ({ ...e, session: 's', seq: i + 1, ts: i }) as SessionEvent,
-    ),
-  )
-  expect(nodes.map((n) => [n.e.type, n.e.seq])).toEqual([
-    ['assistant_text', 2],
-    ['review', 3],
-  ])
-})

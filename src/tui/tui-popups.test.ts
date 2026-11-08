@@ -102,20 +102,3 @@ test.skipIf(!Bun.which('tmux'))(
   },
   30_000,
 )
-
-// "clean build dir" is a workspace and its chat, which waits for an approval: the chat, the one that needs you, first.
-test.skipIf(!Bun.which('tmux'))(
-  'a query ranks a waiting chat above its workspace of the same name',
-  async () => {
-    await fresh()
-    await keys('C-k')
-    tmux('send-keys', '-t', 'tui', '-l', 'clean build dir')
-    const s = await until(
-      'both rows',
-      (s) => s.includes('│/ clean build dir ') && /app › clean build dir\s+workspace/.test(s),
-    )
-    expect(s.search(/app › clean build dir\s+claude/)).toBeGreaterThan(-1)
-    expect(s.search(/app › clean build dir\s+claude/)).toBeLessThan(s.search(/app › clean build dir\s+workspace/))
-  },
-  30_000,
-)

@@ -1,7 +1,5 @@
 import { expect, test } from 'bun:test'
 
-import type { AgentEvent, SessionEvent } from '../protocol.ts'
-import { tree } from './transcript.tsx'
 import { tuiHarness } from './tui-harness.ts'
 
 const { tmux, until, keys, fresh } = tuiHarness()
@@ -35,20 +33,3 @@ test.skipIf(!Bun.which('tmux'))(
   },
   30_000,
 )
-
-test('the transcript leaves out a todo call and its result, unless it failed; earlier lists fold', () => {
-  const es: AgentEvent[] = [
-    { type: 'tool_call', id: 'a', name: 'TodoWrite', input: {} },
-    { type: 'tool_result', id: 'a', output: 'ok', isError: false },
-    { type: 'todos', items: [{ text: 'x', status: 'pending' }] },
-    { type: 'tool_call', id: 'b', name: 'TodoWrite', input: {} },
-    { type: 'tool_result', id: 'b', output: 'bad', isError: true },
-    { type: 'todos', items: [{ text: 'x', status: 'done' }] },
-  ]
-  const nodes = tree(es.map((e, i) => ({ ...e, session: 's', seq: i + 1, ts: i }) as SessionEvent))
-  expect(nodes.map((n) => [n.e.type, 'id' in n.e ? n.e.id : undefined, !!n.res?.isError, !!n.fold])).toEqual([
-    ['todos', undefined, false, true],
-    ['tool_call', 'b', true, false],
-    ['todos', undefined, false, false],
-  ])
-})

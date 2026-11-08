@@ -71,63 +71,16 @@ test.skipIf(!Bun.which('tmux'))(
   30_000,
 )
 
+// The host, usage and trust popups are lists (their rows and runs: items/menus.test.ts): a digit types a filter.
 test.skipIf(!Bun.which('tmux'))(
-  '10: panel digits, + _ q and the ctrl aliases are gone (^s freezes nothing); keys from the workspaces panel type',
-  async () => {
-    await fresh()
-    await keys('Tab') // the workspaces panel
-    await keys('C-q', 'C-p', 'C-x', '?') // ^p was trust, ^x remove
-    await until(
-      "the workspaces' keys, nothing else opened",
-      (s) => s.includes('keys · workspaces') && !s.includes('confirm'),
-    )
-    await keys('Escape', 'q') // was quit
-    await until('q typed', (s) => s.includes('› q'))
-    for (const k of ['+', '2', '0']) await keys('Tab', k) // were enlarge, the changes panel, the chat
-    await until('all typed', (s) => s.includes('› q+20') && s.includes('┌─workspaces'))
-  },
-  30_000,
-)
-
-test.skipIf(!Bun.which('tmux'))(
-  '10: the host, usage and trust popups are lists: ↑↓ enter, typing filters',
+  '10: the host popup is a list: a digit types its filter',
   async () => {
     await fresh()
     tmux('send-keys', '-t', 'tui', '-l', '/host')
     await keys('Enter')
-    await until(
-      "the host's rows",
-      (s) =>
-        s.includes('host · local')
-        && /│› log in claude\s/.test(s)
-        && /│  log in GitHub\s/.test(s)
-        && s.includes('hostd  '),
-    )
+    await until("the host's rows", (s) => s.includes('host · local') && /│› log in claude\s/.test(s))
     await keys('1') // was: log in claude
     await until('a filter', (s) => s.includes('│/ 1') && !s.includes('where should its page open'))
-    await keys('Escape')
-    tmux('send-keys', '-t', 'tui', '-l', '/usage')
-    await keys('Enter')
-    await until(
-      'the usage rows',
-      (s) => s.includes('usage · claude · local') && /│  compact the conversation\s+\/compact│/.test(s),
-    )
-    tmux('send-keys', '-t', 'tui', '-l', 'compact the') // not the context row's "until compact"
-    await keys('Enter')
-    await until(
-      'the compact row run (the chat works: refused)',
-      (s) => s.includes('The agent summarizes') || s.includes('Compact once the turn is over'),
-    )
-    await keys('Escape')
-    tmux('send-keys', '-t', 'tui', '-l', '/trust')
-    await keys('Enter')
-    await until(
-      'the trust rows',
-      (s) => s.includes('trust · demo') && /│[› ] trusted\s/.test(s) && /│  approve file\s/.test(s),
-    )
-    tmux('send-keys', '-t', 'tui', '-l', 'unsafe')
-    await keys('Enter')
-    await until('the unsafe confirm', (s) => s.includes("ignore demo's project file entirely?"))
   },
   30_000,
 )

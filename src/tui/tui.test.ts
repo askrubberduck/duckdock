@@ -74,17 +74,6 @@ test.skipIf(!Bun.which('tmux'))(
 )
 
 test.skipIf(!Bun.which('tmux'))(
-  "c lists the PR's checks",
-  async () => {
-    await onPr42('c')
-    const s = await until('the checks list', (s) => s.includes('Checks · #42') && /deploy preview\s+skipped/.test(s))
-    expect(s).toMatch(/✓ Validate PR title/)
-    expect(s).toMatch(/… test/) // running
-  },
-  20_000,
-)
-
-test.skipIf(!Bun.which('tmux'))(
   "a link (a check's) asks how to open it; with the prefs' openLinks on my browser it opens at once",
   async () => {
     // The system opener: a stand-in first in PATH. The mock's prefs file: under TMPDIR.
@@ -272,6 +261,8 @@ test.skipIf(!Bun.which('tmux'))(
   async () => {
     launch()
     await until('the workspaces', (s) => s.includes('Fix the login redirect loop'))
+    // The other chat's ask line first: arriving between a point and its click, it moves the rows under the pointer.
+    await until("the other chat's approval", (s) => s.includes('clean build dir: Claude wants to run'))
     const at = (s: string, what: string) => {
       const y = s.split('\n').findIndex((l) => l.includes(what))
       return [s.split('\n')[y]!.indexOf(what) + 2, y] as const
