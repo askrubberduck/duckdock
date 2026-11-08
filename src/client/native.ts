@@ -26,9 +26,13 @@ export const loginCmd = (a: LoginKind, exe: string = a === 'gh' ? a : AGENT_EXE[
 // loginCmd with the agent's home-dir override from the host's settings (settings.get), as its chats get it
 // (hostd server.ts): the login lands where they look. Never a ${secret:…} one.
 export function loginArgv(a: LoginKind, s: HostSettings | null | undefined, exe?: string, device = false): string[] {
-  const v = a === 'gh' ? '' : AGENT_HOME[a],
-    home = v && { ...s?.env, ...s?.agents?.[a as AgentKind]?.env }[v]
-  return [...(home && !home.includes('${secret:') ? ['env', `${v}=${home}`] : []), ...loginCmd(a, exe, device)]
+  return [...(a === 'gh' ? [] : homeEnv(a, s)), ...loginCmd(a, exe, device)]
+}
+// `env VAR=home`, the agent's home-dir override from the host's settings, or nothing.
+export function homeEnv(a: AgentKind, s: HostSettings | null | undefined): string[] {
+  const v = AGENT_HOME[a],
+    home = { ...s?.env, ...s?.agents?.[a]?.env }[v]
+  return home && !home.includes('${secret:') ? ['env', `${v}=${home}`] : []
 }
 
 // What can be logged in on a host: the agents, and gh (GitHub: git over HTTPS, PRs).

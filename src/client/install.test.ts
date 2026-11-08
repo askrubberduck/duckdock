@@ -297,3 +297,30 @@ test("updates go the way the tool was installed: brew upgrade, npm, claude updat
   expect(up('gh').map((c) => c.split(' ')[0])).toEqual(['curl']) // GitHub's release, not brew
   expect([updateCmd('opencode'), updateCmd('git'), updateCmd('tmux')]).toEqual([null, null, null])
 })
+
+test('codegraph: npm; graphify: uv, else pipx, then its skill; floorplan: the claude plugin; each names what it lacks', () => {
+  expect(host('cg', { npm: '' }).run('codegraph').calls).toEqual(['npm i -g @colbymchenry/codegraph'])
+  expect(host('gf-uv', { uv: '', pipx: '', graphify: '' }).run('graphify').calls).toEqual([
+    'uv tool install --upgrade graphifyy',
+    'graphify install',
+  ])
+  expect(host('gf-pipx', { pipx: '', graphify: '' }).run('graphify').calls).toEqual([
+    'pipx install graphifyy',
+    'graphify install',
+  ])
+  const failed = host('gf-fail', { uv: 'exit 2', graphify: '' }).run('graphify')
+  expect([failed.code, failed.calls]).toEqual([1, ['uv tool install --upgrade graphifyy']])
+  // A marketplace already added fails; the install still runs.
+  expect(host('fp', { claude: '[ "$2" = marketplace ] && exit 1; exit 0' }).run('floorplan').calls).toEqual([
+    'claude plugin marketplace add haydenschmitty/floorplan',
+    'claude plugin install floorplan@floorplan',
+  ])
+  const lacks = host('bare-extras', {})
+  expect(
+    [lacks.run('codegraph'), lacks.run('graphify'), lacks.run('floorplan')].map((r) => [r.code, r.out.trim()]),
+  ).toEqual([
+    [1, 'duckdock: installing codegraph needs npm (Node.js)'],
+    [1, 'duckdock: installing graphify needs uv or pipx'],
+    [1, 'duckdock: floorplan is a Claude Code plugin: install claude first'],
+  ])
+})

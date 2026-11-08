@@ -8,7 +8,7 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, 
 import { createRoot } from 'react-dom/client'
 
 import type { ChangedFile } from '../client/changes.ts'
-import { installable, installCmd, installDone, loginDone, updateCmd, type Installable } from '../client/install.ts'
+import { installable, installArgv, installDone, loginDone, type Installable } from '../client/install.ts'
 import type { Op } from '../client/journal.ts'
 import { factoryCounts } from '../client/lane.ts'
 import { reopen, useLastOpen } from '../client/last.ts'
@@ -1352,8 +1352,8 @@ function App({ client }: { client: Client }) {
   // A missing tool installed, or one updated (up: the way it was installed), on the host in a terminal tab (sudo and
   // installer prompts work there). Then hostd re-reads its login PATH and says whether the tool is there; a failed
   // run keeps its tab, which says why. After an update, hostd checks for updates again.
-  function install(host: string, tool: Installable, up?: { via?: ToolStatus['via'] }) {
-    const argv = up ? updateCmd(tool, up.via) : installCmd(tool),
+  async function install(host: string, tool: Installable, up?: { via?: ToolStatus['via'] }) {
+    const argv = await installArgv(client, host, tool, up),
       k = up ? 'update' : 'install'
     if (!argv) return
     setOverlay(null)

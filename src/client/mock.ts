@@ -1736,6 +1736,9 @@ export function createMockClient(): Client {
         git: '2',
         tmux: '3',
         gh: '2.102.0',
+        codegraph: '0.9.9',
+        graphify: null,
+        floorplan: '0.6.3',
         claude: '2',
         codex: '0.1',
         opencode: 'opencode v2.0.32',
@@ -2995,6 +2998,13 @@ export function createMockClient(): Client {
       const tools: HostStatus['tools'] = {
         git: { path: '/usr/bin/git', version: 'git version 2.47.0' },
         tmux: { path: '/usr/bin/tmux', version: 'tmux 3.5a' },
+        codegraph: {
+          path: '/usr/local/bin/codegraph',
+          version: '0.9.9',
+          via: { by: 'npm', pkg: '@colbymchenry/codegraph' },
+        },
+        graphify: null,
+        floorplan: { path: '/Users/me/.claude/plugins/cache/floorplan/floorplan/0.6.3', version: '0.6.3' },
         gh:
           host === 'local'
             ? {

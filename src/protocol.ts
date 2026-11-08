@@ -9,7 +9,7 @@ export const VERSION = `${pkg.version}+${typeof DUCKDOCK_BUILD === 'string' ? DU
 
 export const AGENTS = ['claude', 'codex', 'opencode', 'antigravity'] as const
 export type AgentKind = (typeof AGENTS)[number]
-export type Tool = 'git' | 'tmux' | 'gh' | AgentKind
+export type Tool = 'git' | 'tmux' | 'gh' | 'codegraph' | 'graphify' | 'floorplan' | AgentKind
 export type WorkspaceMode = 'worktree' | 'folder'
 export type PermissionMode = 'bypass' | 'ask'
 // Agents with a plan mode: they read and plan, and change nothing until it ends.

@@ -42,3 +42,6 @@ tmp/
 
 # views.floorplan's map (.duckdock/settings.toml): a view writes only ignored files, or an inspected worktree turns dirty
 floorplan/
+graphify-out/
+# codegraph's index (.mcp.json, scripts.setup)
+.codegraph/

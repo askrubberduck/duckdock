@@ -3,7 +3,7 @@
 // git and tmux need the package manager, and without sudo the user is told what to ask an admin for. Each script is
 // one line with no "!": a csh login shell rejects newlines and expands "!".
 import type { Tool, ToolStatus } from '../protocol.ts'
-import { loginAuth, type LoginKind } from './native.ts'
+import { homeEnv, loginAuth, type LoginKind } from './native.ts'
 import type { Client } from './types.ts'
 
 // $1 the installer's URL, $2 its vendor, $3 the shell it needs, then env assignments: downloads it (curl, else wget)
@@ -61,8 +61,32 @@ const viaBrew = (pkg: string, cask = false) =>
 // migrates opencode's data on its first start, and v1 can't open it after that.
 const OPENCODE_V1 = `for o in opencode "$HOME/.opencode/bin/opencode"; do v=$("$o" --version 2>/dev/null) && break; done; case $v in 1.*|v1.*|"opencode 1."*|"opencode v1."*) echo "duckdock: this replaces opencode $v with v2. Once v2 has run, v1 can't open its sessions any more (v2 migrates them). If opencode --version still says 1.x afterwards, remove the old one (npm uninstall -g opencode-ai, or brew uninstall opencode)." ;; esac`
 
+// codegraph: its npm package (npm may be brew's node). graphify: the graphifyy Python package (uv, else pipx: pip
+// --user lands off PATH on macOS and is refused by PEP 668 distros), then `graphify install`, which puts its skill
+// into ~/.claude/skills.
+const CODEGRAPH = `${BREW_PATH}; command -v npm >/dev/null || { echo "duckdock: installing codegraph needs npm (Node.js)"; exit 1; }; exec npm i -g @colbymchenry/codegraph`
+const GRAPHIFY = [
+  `${BREW_PATH}; PATH=$HOME/.local/bin:$PATH`,
+  'if command -v uv >/dev/null; then uv tool install --upgrade graphifyy; elif command -v pipx >/dev/null; then pipx install graphifyy; else echo "duckdock: installing graphify needs uv or pipx"; exit 1; fi || exit 1',
+  'exec graphify install',
+].join('; ')
+// floorplan: a Claude Code plugin from its GitHub marketplace (adding a known one fails; the install still runs).
+const FLOORPLAN =
+  'PATH=$HOME/.local/bin:$PATH; command -v claude >/dev/null || { echo "duckdock: floorplan is a Claude Code plugin: install claude first"; exit 1; }; claude plugin marketplace add haydenschmitty/floorplan; exec claude plugin install floorplan@floorplan'
+
 export type Installable = Tool
-export const INSTALLABLE: Installable[] = ['claude', 'codex', 'opencode', 'antigravity', 'gh', 'git', 'tmux']
+export const INSTALLABLE: Installable[] = [
+  'claude',
+  'codex',
+  'opencode',
+  'antigravity',
+  'gh',
+  'git',
+  'tmux',
+  'codegraph',
+  'graphify',
+  'floorplan',
+]
 export const installable = (t: string): t is Installable => (INSTALLABLE as string[]).includes(t)
 
 // The argv the terminal tab runs on the host.
@@ -92,6 +116,9 @@ export function installCmd(t: Installable): string[] {
   if (t === 'opencode')
     return ['sh', '-c', `${OPENCODE_V1}; ${RUN_URL}`, 'sh', 'https://opencode.ai/v2/install', 'opencode', 'bash']
   if (t === 'gh') return ['sh', '-c', `${viaBrew('gh')}; ${GH}`]
+  if (t === 'codegraph') return ['sh', '-c', CODEGRAPH]
+  if (t === 'graphify') return ['sh', '-c', GRAPHIFY]
+  if (t === 'floorplan') return ['sh', '-c', FLOORPLAN]
   // ponytail: no vendor script for agy, only the cask; elsewhere it points to its page.
   if (t === 'antigravity')
     return [
@@ -122,6 +149,20 @@ export function updateCmd(t: Installable, via?: ToolStatus['via']): string[] | n
     ]
   if (t === 'gh') return ['sh', '-c', GH]
   return null
+}
+
+// The install or update tab's argv, null where there is no update. floorplan installs into the claude home its chats
+// get (homeEnv, as a login), where hostd looks for it.
+export async function installArgv(
+  client: Pick<Client, 'call'>,
+  host: string,
+  t: Installable,
+  up?: { via?: ToolStatus['via'] },
+): Promise<string[] | null> {
+  if (up) return updateCmd(t, up.via)
+  if (t !== 'floorplan') return installCmd(t)
+  const hs = await client.call(host, 'settings.get', {}).catch(() => null)
+  return [...homeEnv('claude', hs?.host), ...installCmd(t)]
 }
 
 // After the install tab: hostd re-reads its login-shell PATH (refresh), then says whether the tool is there now (an update that failed is still a fail).

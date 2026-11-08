@@ -1,7 +1,11 @@
 # Dev copies run against their own DUCKDOCK_HOME (tmp/ is ignored), never the hostd that runs these scripts.
 # Cross-compiling (dist, desktop) needs every platform's OpenTUI native package, which plain `bun install` skips.
+# A new worktree gets its own codegraph index (.mcp.json's server reads it), where codegraph is installed.
 [scripts.setup]
-command = "bun install --os='*' --cpu='*'"
+command = '''
+bun install --os='*' --cpu='*' || exit 1
+if command -v codegraph >/dev/null; then codegraph init .; fi
+'''
 
 # A dev hostd starts detached, in its own session, so Stop's group kill misses it: the EXIT trap kills it by its pidfile.
 [scripts.run.app]
@@ -94,4 +98,15 @@ prompt = """
 Run /floorplan:floorplan --refresh in this directory (a full map if none exists).
 {stage}-specific: gate: write floorplan/recent-work.json with the cards this ticket will touch, planned.
 accept: mark recent work from {range}. Ticket: {ticket}
+"""
+
+# A knowledge graph of the repo, built by the graphify skill (Claude Code on the host) at acceptance.
+[views.graphify]
+at = ["accept"]
+agent = "claude"
+keep = "graphify-out"
+serve = "python3 -m http.server $PORT -b 127.0.0.1 -d graphify-out"
+prompt = """
+Run /graphify . --update.
+Stage: {stage}. Ticket: {ticket}. Changes: {range}.
 """
