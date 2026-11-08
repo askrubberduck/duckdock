@@ -27,7 +27,7 @@ import {
   manual,
 } from './hostd-harness.ts'
 import { limits } from './server.ts'
-import { idleLimits } from './sessions.ts'
+import { idleLimits } from './sessions-turns.ts'
 
 afterEach(cleanup)
 

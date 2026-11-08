@@ -1,0 +1,1424 @@
+import { spawn } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
+import { closeSync, constants, fstatSync, openSync, readSync, realpathSync, statSync } from 'node:fs'
+import { basename, join } from 'node:path'
+
+import { zeroTokens } from '../adapters/turn-usage.ts'
+import { MAX_SEND } from '../params-schema.ts'
+import {
+  settled,
+  midTurn,
+  fitAsk,
+  OUTPUT_LINES,
+  OUTPUT_TAIL,
+  TASK_CMD,
+  TEXT_CAP,
+  type Account,
+  type Adapter,
+  type AdapterEvent,
+  type AgentEvent,
+  type AgentKind,
+  type BgTask,
+  type Params,
+  type Question,
+  type Result,
+  type Session,
+  type SessionEvent,
+  type SessionStatus,
+  type StopReason,
+  PLAN_AGENTS,
+  ROLE_DENIED_TOOLS,
+  type TurnUsage,
+  TICKET_EDIT,
+} from '../protocol.ts'
+import { resolveAccount } from './accounts.ts'
+import { defaultNamed, titleOf } from './db.ts'
+import { checkpoint, diffRefs, git, removeCheckpoints } from './git.ts'
+import { handoffText, liveEvents } from './handoff.ts'
+import { checkImages, createImages } from './images.ts'
+import { eventBytes } from './limits.ts'
+import { exitOf, killGroup } from './proc.ts'
+import { capHead, capRedacted, maskAnswers, redactStream, safeAt } from './redact.ts'
+import { cleanName, once } from './sessions-workspaces.ts'
+import type { Ctx } from './sessions.ts'
+import { checkSessionOpts } from './settings.ts'
+import { PENDING, recordUsage, settleAccount } from './usage.ts'
+
+const BUSY_EDIT =
+  'another ticket_edit of this ticket waits for the user or for its call; edit it again once that one is done'
+
+interface Live {
+  adapter?: Promise<Adapter>
+  instance?: Adapter
+  gen?: object // identifies the current adapter; events from stopped ones are dropped
+  turn: number
+  startTaken: boolean
+  asks: Map<string, Question[] | null> // pending approval_request (null) and question ids of the current adapter
+  edits?: Set<string> // those of them that are ticket_edit's: never granted "always"
+  // Events still being handled, in order: a turn's end (its checkpoint and diff) and whatever came after it.
+  // Cleared once done; a send waits for it, so its turn starts after the last one ended.
+  ending?: Promise<void>
+  last?: number // when the adapter last started, heard or was asked something, for the idle stop
+  secrets?: Record<string, string> // resolved secret values the adapter was started with, by name, and answers
+  answers?: Record<string, string> // secret answers given in this chat: kept in secrets across adapter restarts
+  trusted?: boolean // the project's trust the adapter was started with (its own settings, hooks and plugins loaded)
+  account?: Promise<Account> // whose account the adapter runs on, resolved from its env at start
+  started?: number // the current turn's start
+  retrustSaid?: boolean // the transcript says its restart for a trust change waits for background tasks
+  restart?: boolean // configure set options the running adapter can't take live: it restarts before the next turn
+  ctxSince?: number // context held back from an opencode command turn: the turn_start seq the next send checks from
+  quietFailed?: boolean // a quiet start failed: the command list does not retry until a send starts the agent
+  tasks?: Map<string, { task: BgTask; out?: string }> // Session.tasks, with the output file the agent named
+  bgLive?: number // background tasks the agent process says it runs (AdapterEvent background), task events or not
+  shells?: Map<string, () => void> // running session.shell runs: what stops each
+  ran?: { command: string; output: string; exitCode: number | null }[] // ended since the last send, for its text
+  outs?: Map<string, Out> // running shells' and tool calls' live output (liveOut), by their id
+  titling?: object // the pending auto-title call; a rename clears it, so its answer is dropped
+  naming?: Promise<void> // the agent-side renames, one at a time (nameAgent)
+}
+// Mutable for tests. A codex chat's first message of more than `words` words gets a short title from claude's Haiku
+// within timeoutMs; until then, and when that fails, the chat keeps its first line. claude and opencode name their
+// sessions themselves (AdapterEvent title); codex's app-server leaves that to its TUI.
+export const titling = {
+  timeoutMs: 20_000,
+  words: 5,
+  title: async (o: Parameters<typeof import('../adapters/claude.ts').shortTitle>[0]) =>
+    (await import('../adapters/claude.ts')).shortTitle(o),
+}
+interface Out {
+  buf: string
+  take: (d: string) => void
+  timer?: ReturnType<typeof setTimeout>
+}
+// A running command's output notifications (Notifications.output) go at most this often.
+const OUTPUT_MS = 250
+// What Notifications.output carries of a command's output: its last lines, a line redrawn by \r as it shows last.
+export function outputTail(text: string) {
+  const s = text
+    .replace(/\r*\n$/, '')
+    .split('\n')
+    .slice(-OUTPUT_LINES)
+    .map((l) => l.replace(/\r+$/, '').replace(/^.*\r/s, ''))
+    .join('\n')
+  const at = s.length - OUTPUT_TAIL
+  return at > 0 ? s.slice(at + +/[\uDC00-\uDFFF]/.test(s[at]!)) : s
+}
+// Mutable for tests. keep: output kept per run (tail); prompt: of that, what the next send gives the agent.
+export const shellLimits = { timeoutMs: 10 * 60_000, keep: 64 << 10, prompt: 16 << 10, killMs: 5_000 }
+// An agent with no turn, approval, background task or shell run this long is stopped; the next send resumes it.
+// Mutable for tests; read at start.
+export const idleLimits = { idleMs: 10 * 60_000, sweepMs: 60_000 }
+
+// Accounts already resolved, by their promise: a turn's end tells its account only once known, never waits for it.
+const knownAccounts = new WeakMap<Promise<Account>, Account>()
+const KEEP_TASKS = 20
+const TASK_TAIL = 16 << 10,
+  AGENT_TAIL = 1 << 20
+const autoTitled = (a: AgentKind) => a === 'codex'
+// A branch slug from a title: its ascii words, at most 5 and 40 characters; "" when it has no ascii letter.
+const slugOf = (t: string) =>
+  t
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+    .split(' ')
+    .slice(0, 5)
+    .join('-')
+    .slice(0, 40)
+    .replace(/-+$/, '')
+    .replace(/^[^a-z]*$/, '')
+
+// A turn's checkpoint refs.
+export const ref = (id: string, turn: number, at: 'start' | 'end') => `${id}-${turn}-${at}`
+
+// The live chats (lives): their adapters and events, turns, asks, background tasks, shell runs and titles.
+export function createTurns(cx: Ctx) {
+  const { db, home, factory, event, settings, scripts, usage, mcp, must, redact, broadcast } = cx
+  const lives = new Map<string, Live>()
+  const images = createImages(home)
+  let askingOf: (id: string) => Session['asking'] = () => undefined // the factory's (onAsking): a builder chat's open factory_ask
+  // The background work an agent has: what dies with it. Its own count, where it gives one, covers kinds without
+  // task events.
+  const bgCount = (l?: Live) =>
+    Math.max([...(l?.tasks?.values() ?? [])].filter((x) => x.task.status === 'running').length, l?.bgLive ?? 0)
+  const withTasks = (s: Session): Session => {
+    const l = lives.get(s.id),
+      ts = l?.tasks,
+      bg = bgCount(l),
+      asking = askingOf(s.id)
+    return {
+      ...s,
+      ...(ts?.size && { tasks: [...ts.values()].map((x) => x.task) }),
+      ...(bg && { bg }),
+      ...(asking && { asking }),
+    }
+  }
+
+  const live = (id: string) => {
+    let l = lives.get(id)
+    if (!l) lives.set(id, (l = { turn: db.turns(id), startTaken: false, asks: new Map() }))
+    return l
+  }
+
+  const removingSessions = new Map<string, Promise<{}>>()
+
+  // Every adapter-touching path goes through this: a removal stops the adapter and must stay last.
+  const liveSession = (id: string) => {
+    const s = must(id)
+    if (removingSessions.has(id)) throw new Error(`session ${id} is being removed`)
+    return s
+  }
+
+  // append and notify stay synchronous together: session.events reads the backlog and subscribes
+  // in one tick, so a subscriber can neither miss nor double-see an event.
+  // Each event is redacted once, then its sizes are enforced on the redacted text (adapters cut nothing): tool output,
+  // thinking and errors to TEXT_CAP by capHead, which redacts only the head it keeps (the rest of the event apart from
+  // them); an approval's input to ASK_CAP (fitAsk).
+  const append = (id: string, e: AgentEvent) => {
+    const secrets = lives.get(id)?.secrets,
+      cap = (x: string) => capHead(x, settings.secretLines(secrets), TEXT_CAP)
+    const ask = (r: Extract<AgentEvent, { type: 'approval_request' }>) => {
+      const { hidden: _, ...rest } = r // hostd's count, not the agent's
+      return { ...rest, ...fitAsk(r.input) }
+    }
+    event(
+      db.appendEvent(
+        id,
+        e.type === 'tool_result'
+          ? { ...redact({ ...e, output: '' }, secrets), output: cap(e.output) }
+          : e.type === 'thinking'
+            ? { ...redact({ ...e, text: '' }, secrets), text: cap(e.text) }
+            : e.type === 'error'
+              ? { ...redact({ ...e, message: '' }, secrets), message: cap(e.message) }
+              : e.type === 'approval_request'
+                ? ask(redact(e, secrets))
+                : redact(e, secrets),
+      ),
+    )
+  }
+  // Session.todos from the log as it stands, for events written outside handle (rewind, fork, move, import): the last
+  // list not rewound away, none after a clear. true: there is one.
+  const syncTodos = (id: string) => {
+    const e = liveEvents(db.events(id, 0)).findLast((e) => e.type === 'todos' || e.type === 'cleared')
+    db.setTodos(id, e?.type === 'todos' ? e.items : null)
+    return e?.type === 'todos'
+  }
+  // A running shell's or tool call's (run) output, redacted as it streams, to the chat's subscribers as its tail at most
+  // every OUTPUT_MS; its end drops it (outEnd), a send still pending too.
+  function liveOut(id: string, run: string, chunk: string, secrets?: Record<string, string>) {
+    const l = lives.get(id)
+    if (!l) return
+    const outs = (l.outs ??= new Map())
+    let o = outs.get(run)
+    if (!o) {
+      const x: Out = { buf: '', take: () => {} }
+      x.take = redactStream(
+        () => settings.secretLines({ ...secrets, ...l.secrets }),
+        (d) => {
+          // l.secrets: as it grows (a secret answer)
+          x.buf = (x.buf + d).slice(-2 * OUTPUT_TAIL)
+          x.timer ??= setTimeout(() => {
+            x.timer = undefined
+            if (lives.get(id) === l && outs.get(run) === x)
+              broadcast('output', { session: id, id: run, tail: outputTail(x.buf) })
+          }, OUTPUT_MS)
+        },
+        256,
+      ) // a long line without a newline yet (a progress bar) shows too
+      outs.set(run, (o = x))
+    }
+    o.take(chunk)
+  }
+  const outEnd = (l: Live | undefined, run: string) => {
+    clearTimeout(l?.outs?.get(run)?.timer)
+    l?.outs?.delete(run)
+  }
+  // The agent's calls end with its turn or its process (one interrupted gets no result); shells run on.
+  const callsEnd = (l: Live) => {
+    for (const run of l.outs?.keys() ?? []) if (!l.shells?.has(run)) outEnd(l, run)
+  }
+  const setStatus = (id: string, status: SessionStatus) => {
+    db.setStatus(id, status)
+    broadcast('session', must(id))
+  }
+  // A turn still waiting on an approval or question of the chat's, else just running.
+  const turnStatus = (l: Live): SessionStatus => (l.asks.size ? 'needs-approval' : 'working')
+  // A turn cut short (a stop, hostd's restart) leaves its chat idle, saying why; quiet: no broadcast (startup, no client yet).
+  const cutShort = (s: Session, why: string, quiet = false) => {
+    if (!midTurn(s.status)) return
+    append(s.id, { type: 'error', message: why })
+    ;(quiet ? db.setStatus : setStatus)(s.id, 'idle')
+  }
+  const notReleased = (s: Session) => {
+    if (s.status === 'released') throw new Error(`session ${s.id} is released; reclaim it first`)
+  }
+  const notMidTurn = (s: Session) => {
+    if (midTurn(s.status)) throw new Error(`session ${s.id} is working; finish or interrupt the turn first`)
+  }
+
+  async function safeCheckpoint(id: string, name: string) {
+    try {
+      return await checkpoint(must(id).workspace.dir, name, join(home, 'tmp'))
+    } catch (e) {
+      append(id, { type: 'error', message: `checkpoint ${name} failed: ${(e as Error).message}` })
+      return null
+    }
+  }
+
+  function syncAgentId(id: string, a: Adapter) {
+    const s = db.get(id)
+    if (s && a.agentSessionId && a.agentSessionId !== s.agentSessionId) {
+      db.setAgentSessionId(id, a.agentSessionId)
+      broadcast('session', must(id))
+      nameAgent(id) // a chat renamed before its agent had a session
+    }
+  }
+
+  function onEvent(id: string, e: AdapterEvent) {
+    const l = lives.get(id)
+    if (!l) return
+    l.last = Date.now()
+    const run = () => (db.has(id) ? handle(id, l, e) : undefined)
+    // A ticket_edit's question waits for its ticket's read (trackers.ts before), the events after it queued behind. It
+    // offers no "always": every edit is asked, so each call is its open question's (trackers.ts).
+    if (e.type === 'approval_request' && mcp?.before && TICKET_EDIT.test(e.tool)) {
+      const read = mcp.before.bind(mcp),
+        { always: _, ...ask } = e
+      ;(l.edits ??= new Set()).add(e.id)
+      return track(
+        l,
+        id,
+        (l.ending ?? Promise.resolve())
+          .then(() => read(id, e.input, e.id).catch(() => null))
+          .then((before) => {
+            if (!db.has(id)) return
+            if (before !== 'busy') return handle(id, l, before ? { ...ask, before } : ask)
+            // another edit of that ticket is open here: its call must be the one that comes, so this one is refused unasked
+            void l.adapter?.then((a) => a.approve(e.id, 'deny', BUSY_EDIT))
+            append(id, { type: 'error', message: `ticket_edit refused: ${BUSY_EDIT}` })
+          }),
+      )
+    }
+    if (l.ending) track(l, id, l.ending.then(run))
+    else {
+      const r = run()
+      if (r) track(l, id, r)
+    }
+  }
+  // A failure is logged, never kept: the next send must not inherit it.
+  // The chat then shows error rather than working forever.
+  function track(l: Live, id: string, p: Promise<void>) {
+    const q: Promise<void> = p
+      .catch((e) => {
+        console.warn(`duckdock hostd: ${(e as Error)?.message ?? e}`)
+        try {
+          if (db.has(id)) setStatus(id, 'error')
+        } catch {} // the db closed meanwhile
+      })
+      .then(() => {
+        if (l.ending === q) l.ending = undefined
+      })
+    l.ending = q
+  }
+
+  function handle(id: string, l: Live, e: AdapterEvent): Promise<void> | void {
+    if (l.instance) syncAgentId(id, l.instance)
+    if (e.type === 'turn_started') {
+      const { status } = must(id)
+      if (!midTurn(status)) startTurn(id)
+      return
+    }
+    if (e.type === 'turn_complete') return endTurn(id, e.costUsd, e.model, e.usage)
+    if (e.type === 'usage') return usage(must(id).agent, e)
+    if (e.type === 'context') {
+      const { type: _, ...c } = e
+      db.setContext(id, c)
+      return broadcast('session', must(id))
+    }
+    if (e.type === 'task') {
+      const ts = (l.tasks ??= new Map())
+      const task = redact(e.task, l.secrets)
+      if (task.command) task.command = capRedacted(task.command, (x) => x, TASK_CMD, 'head')
+      ts.set(e.task.id, { task, out: e.outputFile ?? ts.get(e.task.id)?.out })
+      const ended = [...ts.values()].filter((x) => x.task.status !== 'running')
+      for (const x of ended.slice(0, Math.max(0, ended.length - KEEP_TASKS))) ts.delete(x.task.id)
+      return broadcast('session', must(id))
+    }
+    if (e.type === 'background') {
+      if (l.bgLive === e.live) return
+      l.bgLive = e.live
+      return broadcast('session', must(id)) // Session.bg
+    }
+    if (e.type === 'title') return agentTitle(id, l, e.title)
+    if (e.type === 'plan') {
+      const opts = db.sessionOpts(id)
+      if (!!opts.plan === e.on) return
+      if (e.on) opts.plan = true
+      else delete opts.plan
+      db.setSessionOpts(id, opts)
+      return broadcast('session', must(id))
+    }
+    if (e.type === 'exit') {
+      append(id, { type: 'error', message: e.message })
+      setStatus(id, 'error')
+      void stopAdapter(id, 'exited') // next send resumes a fresh process
+      return
+    }
+    if (e.type === 'approval_request') {
+      // Its patterns and paths are what allowing grants, never cut (fitAsk): one too large to show whole is refused.
+      const n = Buffer.byteLength(JSON.stringify({ ...e, ...fitAsk(redact(e, l.secrets).input) })) + 100 // 100: session, seq, ts
+      if (n > eventBytes()) {
+        void l.adapter?.then((a) => a.approve(e.id, 'deny'))
+        return append(id, {
+          type: 'error',
+          message: `${e.tool} asked for approval with a scope too large to show (${(n / (1 << 20)).toFixed(1)} MB): denied`,
+        })
+      }
+    }
+    if (e.type === 'question') {
+      // One no client could answer (an all-hidden form, no options and no typed answer) is declined, not shown.
+      if (!e.questions.length || e.questions.some((q) => !q.options.length && !q.custom)) {
+        void l.adapter?.then((a) => a.answer?.(e.id, null))
+        return append(id, { type: 'error', message: 'the agent asked a question with nothing to answer: declined' })
+      }
+      const n = Buffer.byteLength(JSON.stringify(redact(e, l.secrets))) + 100
+      if (n > eventBytes()) {
+        void l.adapter?.then((a) => a.answer?.(e.id, null))
+        return append(id, {
+          type: 'error',
+          message: `the agent asked a question too large to show (${(n / (1 << 20)).toFixed(1)} MB): declined`,
+        })
+      }
+    }
+    if (e.type === 'output') return liveOut(id, e.id, e.chunk, l.secrets)
+    if (e.type === 'pending') return broadcast('pending', { session: id, id: e.id, name: e.name })
+    if (e.type === 'tool_result') outEnd(l, e.id)
+    append(id, e)
+    if (e.type === 'todos' || e.type === 'cleared') {
+      // Session.todos: the latest list, none after a clear
+      db.setTodos(id, e.type === 'todos' ? redact(e, l.secrets).items : null)
+      return broadcast('session', must(id))
+    }
+    if (e.type === 'approval_request' || e.type === 'question') {
+      l.asks.set(e.id, e.type === 'question' ? e.questions : null)
+      setStatus(id, turnStatus(l))
+    }
+  }
+
+  // The agent could not take its stored session back. Only a session the agent says is gone is forgotten, so the next
+  // send starts a new one; one it still has (a broken binary, a bad hook, OOM), or one it cannot be asked about, is an
+  // ordinary failure and the id stays. Asked with the host layers' env, not a project's.
+  async function resumeFailed(id: string, agent: AgentKind, agentSessionId: string, message: string) {
+    const kept = await import('../adapters/import.ts')
+      .then((m) => m.agentSession(agent, agentSessionId, settings.listEnv(agent), false))
+      .catch(() => true)
+    if (!db.has(id)) return
+    if (kept) {
+      append(id, { type: 'error', message })
+      return setStatus(id, 'error')
+    }
+    db.resetAgent(id)
+    append(id, {
+      type: 'error',
+      message: `cannot resume agent session ${agentSessionId}: ${message}; the next message starts a new one, without this chat's earlier context`,
+    })
+    setStatus(id, 'error')
+  }
+
+  async function endTurn(id: string, costUsd?: number, model?: string, use?: TurnUsage[]) {
+    const l = live(id)
+    const accP = l.account,
+      started = l.started // this turn's: a restart during the awaits below sets the next one's
+    l.asks.clear()
+    callsEnd(l)
+    const {
+      agent,
+      workspace: { dir },
+    } = must(id)
+    // Written first, before any await: a chat removed during the end checkpoint must keep its usage.
+    // Every turn gets a row, so its session and message count; one without usage (antigravity) has no tokens.
+    const s = db.get(id)!
+    const rows = use?.length ? use : [{ model: model ?? 'unknown', tokens: zeroTokens(), costUsd }]
+    const ws = s.workspace,
+      p = db.project(ws.projectId),
+      turn = l.turn,
+      agentSession = s.agentSessionId ?? id
+    // The row is written with the turn's end; an account still resolving (claude's status runs a process) is PENDING
+    // there until it is known (a hostd stopped first: its next start resolves it).
+    const unknown: Account = { id: 'unknown', agent, kind: 'other' }
+    const known = accP && knownAccounts.get(accP)
+    try {
+      recordUsage(db.raw, {
+        agent,
+        agentSession,
+        turn,
+        ts: Date.now(),
+        started,
+        sessionId: id,
+        project: p
+          ? { id: p.id, name: p.name, path: p.path }
+          : { id: null, name: basename(ws.repoPath), path: ws.repoPath },
+        workspaceName: ws.name,
+        title: s.title,
+        cwd: ws.dir,
+        branch: ws.branch,
+        account: known || (accP ? { id: PENDING, agent, kind: 'other' } : unknown),
+        assumed: false,
+        source: 'live',
+        usage: rows,
+      })
+    } catch (e) {
+      console.warn(`duckdock hostd: usage not recorded: ${(e as Error)?.message ?? e}`) // the turn ends regardless
+    }
+    const end = await safeCheckpoint(id, ref(id, l.turn, 'end'))
+    let diffstat
+    if (end && l.startTaken) {
+      diffstat = await diffRefs(dir, ref(id, l.turn, 'start'), ref(id, l.turn, 'end')).then(
+        (d) => d.stat,
+        () => undefined,
+      )
+    }
+    if (!db.get(id)) return
+    append(id, {
+      type: 'turn_end',
+      turn,
+      costUsd,
+      diffstat,
+      model,
+      ...(use?.length && { usage: use }),
+      ...(known && { account: known.id }),
+    })
+    setStatus(id, 'idle')
+    cx.queueDiff(must(id).workspace.id)
+    if (accP && !known) {
+      void accP
+        .catch(() => unknown)
+        .then((a) => {
+          try {
+            settleAccount(db.raw, a, { agentSession, turn })
+          } catch (e) {
+            console.warn(`duckdock hostd: usage account not set: ${(e as Error)?.message ?? e}`) // stays pending: the next start
+          }
+        })
+    }
+  }
+
+  function startTurn(id: string) {
+    const l = live(id)
+    l.turn = db.turns(id) + 1
+    l.startTaken = false
+    l.started = Date.now()
+    append(id, { type: 'turn_start', turn: l.turn })
+    setStatus(id, 'working')
+  }
+
+  // quiet: a failed start is recorded only if a turn began meanwhile (session.commands starts one unasked).
+  function adapterFor(s: Session, quiet = false): Promise<Adapter> {
+    cx.liveWs(liveSession(s.id).workspace.id)
+    const l = live(s.id)
+    l.last = Date.now()
+    if (l.adapter) return l.adapter
+    const gen = (l.gen = {})
+    const resumed = s.agentSessionId
+    // async: a settings failure (missing secret, broken project file) takes the start-failed path.
+    const p = (async () => {
+      const { secrets, ...start } = settings.spawn(s.agent, s.workspace.projectId, db.sessionOpts(s.id))
+      l.secrets = { ...secrets, ...l.answers } // before the factory runs: its errors are redacted too
+      l.trusted = start.trusted
+      // The env the agent process gets (the adapters spread hostd's own under it).
+      const acc = (l.account = resolveAccount(s.agent, { ...process.env, ...start.env } as Record<string, string>))
+      acc.then(
+        (a) => knownAccounts.set(acc, a),
+        () => {},
+      )
+      const server = mcp?.spec(s.id, start.trusted)
+      return factory(s.agent)({
+        ...(server && { mcp: server }),
+        ...((db.sessionOpts(s.id).role || db.sessionOpts(s.id).reviewOf) && { disallowedTools: ROLE_DENIED_TOOLS }), // a factory role, a reviewer: read-only
+        ...(db.sessionOpts(s.id).reviewOf && { readOnly: true }),
+        cwd: s.workspace.dir,
+        permission: s.permission,
+        resume: resumed ?? undefined,
+        ...(resumed && { costUsd: db.cost(s.id) }),
+        ...start,
+        spawned: scripts.track,
+        emit: (e) => {
+          if (l.gen !== gen) return
+          // An agent that resumes lazily (claude) exits saying so.
+          if (e.type === 'exit' && e.resume && resumed)
+            return void (stopAdapter(s.id, 'exited'), resumeFailed(s.id, s.agent, resumed, e.message))
+          onEvent(s.id, e)
+        },
+        beforeTool: async () => {
+          await l.ending // a turn begun behind the last one's end: its turn_start first, so this is its checkpoint
+          if (l.gen !== gen || l.startTaken) return
+          l.startTaken = true
+          await safeCheckpoint(s.id, ref(s.id, l.turn, 'start'))
+        },
+      })
+    })().then(
+      (a) => {
+        l.instance = a
+        l.quietFailed = false
+        syncAgentId(s.id, a)
+        return a
+      },
+      async (e) => {
+        l.adapter = l.gen = undefined
+        mcp?.drop(s.id)
+        const message = redact((e as Error).message, l.secrets)
+        // Reported before the rejection: a caller (the factory's outage) reads the chat's error as it catches it.
+        if (resumed && (e as { resume?: unknown }).resume === true)
+          await resumeFailed(s.id, s.agent, resumed, `agent start failed: ${message}`)
+        else if (!quiet || must(s.id).status !== 'idle') {
+          append(s.id, { type: 'error', message: `agent start failed: ${message}` })
+          setStatus(s.id, 'error')
+        }
+        throw new Error(message)
+      },
+    )
+    return (l.adapter = p)
+  }
+
+  const RESTARTS = 'project trust changed: the agent restarts with it'
+  // The project's trust moved since this idle chat's agent started, or configure set options it can't take live
+  // (l.restart): it stops, to start with them as now, unless background tasks run (they would die with it, a dev
+  // server say); then it waits for them, said once.
+  async function retrust(s: Session) {
+    const l = lives.get(s.id)
+    if (!l?.adapter || midTurn(s.status)) return
+    const trust = l.trusted !== settings.trusted(s.workspace.projectId)
+    if (!trust && !l.restart) return void (l.retrustSaid = false) // changed back
+    if (bgCount(l)) {
+      if (!l.retrustSaid)
+        append(s.id, {
+          type: 'error',
+          message: trust
+            ? 'project trust changed: the agent keeps the old trust until its background tasks end'
+            : "agent options changed: they apply once the agent's background tasks end",
+        })
+      l.retrustSaid = true
+      return
+    }
+    l.retrustSaid = false
+    await stopAdapter(s.id, 'trust')
+    append(s.id, { type: 'error', message: trust ? RESTARTS : 'agent options changed: the agent restarts with them' })
+  }
+
+  // reason: said in the chat when background work ends with the agent.
+  async function stopAdapter(id: string, reason: StopReason) {
+    const l = lives.get(id)
+    const p = l?.adapter
+    if (!l || !p) return
+    const n = bgCount(l)
+    l.adapter = l.instance = l.gen = l.bgLive = l.restart = undefined
+    l.asks.clear()
+    callsEnd(l)
+    mcp?.drop(id)
+    // Its background tasks die with the agent process.
+    const running = [...(l.tasks?.values() ?? [])].filter((x) => x.task.status === 'running')
+    for (const x of running) x.task = { ...x.task, status: 'stopped', endedAt: Date.now() }
+    if (n && db.has(id)) append(id, { type: 'agent_stopped', reason, tasks: n })
+    if (n && db.has(id)) broadcast('session', must(id)) // its tasks stopped, Session.bg gone
+    await (await p.catch(() => null))?.stop()
+  }
+
+  function newId() {
+    let id
+    do id = randomBytes(2).toString('hex')
+    while (db.has(id) || lives.has(id))
+    live(id) // reserve while create awaits git
+    return id
+  }
+
+  // A spawn failure (missing secret) surfaces where the agent starts.
+  const secretsOf = (a: AgentKind, project: string, o: object) => {
+    try {
+      return settings.spawn(a, project, o).secrets
+    } catch {
+      return {}
+    }
+  }
+  // A defaultNamed workspace without a label takes its first titled chat's title.
+  function retitle(id: string, title: string) {
+    db.setTitle(id, title)
+    const w = must(id).workspace
+    if (w.label || !defaultNamed(w)) return broadcast('session', must(id))
+    db.setLabel(w.id, title)
+    cx.wsChanged(w.id)
+  }
+
+  // Asks for a short title for the chat titled was from text (redacted); applied only while the chat still has was
+  // and no rename came meanwhile. A workspace label taken from was follows, and so does its branch (renameBranch).
+  // Failures are only logged.
+  function autoTitle(id: string, text: string, was: string) {
+    const l = live(id)
+    const token = (l.titling = {})
+    const ac = new AbortController()
+    const timer = setTimeout(() => ac.abort(), titling.timeoutMs)
+    let secrets: Record<string, string> = {}
+    void (async () => {
+      const o = settings.listEnv('claude') // host layers only: no repo-controlled config
+      secrets = o.secrets
+      const t = await titling.title({ text, env: o.env, binary: o.binary, cwd: home, signal: ac.signal })
+      const [line, second] = redact(t, secrets)
+        .split('\n')
+        .filter((x) => x.trim())
+      const title = (line ?? '')
+        .replace(/\s+/g, ' ')
+        .replace(/^[\s"'`*«»“”„]+|[\s"'`*«»“”„.!?:;,…]+$/g, '')
+        .slice(0, 60)
+      const slug = second?.replace(/^[\s"'`*]+|[\s"'`*.]+$/g, '')
+      const s = db.get(id)
+      if (!title || l.titling !== token || s?.title !== was) return
+      db.setTitle(id, title)
+      if (s.workspace.label !== was) return broadcast('session', must(id))
+      db.setLabel(s.workspace.id, title)
+      cx.wsChanged(s.workspace.id)
+      if (slug && slug.length <= 40 && /^[a-z0-9]+(-[a-z0-9]+){1,4}$/.test(slug))
+        await cx.renameBranch(s.workspace.id, slug)
+    })()
+      .catch((e) =>
+        console.warn(
+          `duckdock hostd: auto title for ${id}: ${capRedacted(String((e as Error)?.message ?? e), (x) => redact(x, secrets), 2000, 'head')}`,
+        ),
+      )
+      .finally(() => (clearTimeout(timer), l.titling === token && (l.titling = undefined)))
+  }
+  // The agent's own name for the chat: it retitles the chat and, as autoTitle's does, the workspace label taken from the
+  // old title and a fresh duck worktree's placeholder branch (its slug from the title). Ignored while a rename in
+  // duckdock has not reached the agent (nameAgent); its echo is the chat's title already.
+  function agentTitle(id: string, l: Live, t: string) {
+    const s = must(id)
+    const title = titleOf(redact(t, l.secrets))
+    const o = db.sessionOpts(id) // a checker keeps hostd's title, which names what it checks
+    if (db.renamed(id) || o.reviewOf || o.inspectOf || !title || title === titleOf(s.title)) return // titleOf: the echo of a rename's longer name
+    l.titling = undefined
+    db.setTitle(id, title)
+    if (s.workspace.label !== s.title) return broadcast('session', must(id))
+    db.setLabel(s.workspace.id, title)
+    cx.wsChanged(s.workspace.id)
+    const slug = slugOf(title)
+    if (slug)
+      cx.renameBranch(s.workspace.id, slug).catch((e) =>
+        console.warn(
+          `duckdock hostd: branch rename for ${id}: ${redact(String((e as Error)?.message ?? e), l.secrets)}`,
+        ),
+      )
+  }
+  // A rename in duckdock names the agent's session too: through the running agent (one without rename is left alone),
+  // else as import reads it. Without an agent session yet, the first one takes it (syncAgentId). Best-effort: a failure
+  // is only logged, and the agent's names keep waiting (agentTitle) until a later rename gets through.
+  function nameAgent(id: string) {
+    const l = live(id)
+    l.naming = (l.naming ?? Promise.resolve()).then(async () => {
+      const s = db.get(id)
+      if (!s?.agentSessionId || !db.renamed(id)) return
+      const o = settings.listEnv(s.agent) // host layers only, as import
+      try {
+        const a = l.instance
+        if (a?.agentSessionId === s.agentSessionId) {
+          if (!a.rename) return
+          await a.rename(s.title)
+        } else await (await import('../adapters/import.ts')).renameAgentSession(s.agent, s.agentSessionId, s.title, o)
+        if (db.get(id)?.title === s.title) db.setRenamed(id, false)
+      } catch (e) {
+        console.warn(
+          `duckdock hostd: agent rename for ${id}: ${capRedacted(String((e as Error)?.message ?? e), (x) => redact(x, { ...o.secrets, ...l.secrets }), 2000, 'head')}`,
+        )
+      }
+    })
+  }
+
+  function insert(
+    id: string,
+    agent: AgentKind,
+    permission: Session['permission'],
+    workspace: string,
+    title: string,
+    agentSessionId: string | null,
+    opts?: object,
+  ) {
+    db.insert({ id, agent, agentSessionId, status: 'idle', permission, title, createdAt: Date.now() }, workspace, opts)
+    const s = must(id)
+    broadcast('session', s)
+    return s
+  }
+
+  // session.shell, see protocol.ts.
+  function runShell(p: Params<'session.shell'>): Result<'session.shell'> {
+    const s = liveSession(p.session)
+    notReleased(s)
+    const w = cx.liveWs(s.workspace.id)
+    const cwd = cx.dirOf(w)
+    // The client reads the output, so no secret goes in: the project env less entries using one (as setup gets).
+    // The agent's secrets are still redacted, in case one reached the output another way.
+    const { env } = settings.scriptEnv(w.projectId, false)
+    const secrets = secretsOf(s.agent, w.projectId, db.sessionOpts(s.id))
+    const shell = settings.effective(w.projectId).shell || process.env.SHELL || '/bin/sh'
+    const l = live(s.id)
+    const id = randomBytes(4).toString('hex')
+    const command = redact(p.command, secrets)
+    append(s.id, { type: 'shell', id, command })
+    const child = spawn(shell, ['-lc', p.command], {
+      cwd,
+      detached: true,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env: { ...process.env, ...env },
+    })
+    const { keep } = shellLimits
+    // Redacted as it streams (redact.ts), so only redacted text is ever cut.
+    let out = '',
+      cut = false,
+      failed = ''
+    const take = redactStream(
+      () => settings.secretLines(secrets),
+      (d) => {
+        out += d
+        if (out.length > 2 * keep) ((out = capRedacted(out, (x) => x, keep, 'tail', '')), (cut = true))
+      },
+    )
+    for (const st of [child.stdout!, child.stderr!])
+      st.setEncoding('utf8')
+        .on('data', take)
+        .on('data', (d: string) => liveOut(s.id, id, d, secrets))
+    child.on('error', (e) => (failed = e.message))
+    const kill = (sig: NodeJS.Signals) => killGroup(child.pid!, sig)
+    const stop = () => {
+      kill('SIGTERM')
+      setTimeout(() => kill('SIGKILL'), shellLimits.killMs).unref()
+    }
+    const timer = setTimeout(
+      () => (take(`\n[stopped after ${shellLimits.timeoutMs / 60_000} min]\n`), stop()),
+      shellLimits.timeoutMs,
+    )
+    ;(l.shells ??= new Map()).set(id, stop)
+    // Recorded as a script's group is: the next start kills it if this hostd dies first (scripts.ts reap).
+    const release = child.pid ? scripts.track(child.pid) : () => {}
+    const closed = new Promise<number | null>((res) => child.on('close', (code) => res(code)))
+    void (child.pid ? exitOf({ pid: child.pid, exited: closed }, true) : closed).then((code) => {
+      clearTimeout(timer)
+      outEnd(l, id)
+      l.shells?.delete(id)
+      take(failed && `${failed}\n`, true)
+      if (out.length > keep) ((out = capRedacted(out, (x) => x, keep, 'tail', '')), (cut = true))
+      if (cx.down) return // a stopping hostd: the next start ends it (and reaps the group, if it outlived the stop)
+      release()
+      if (!db.has(s.id)) return
+      const exitCode = failed ? null : code
+      append(s.id, { type: 'shell_end', id, output: out, exitCode, ...(cut && { cut }) })
+      ;(l.ran ??= []).push({ command, output: out, exitCode })
+    })
+    return { id }
+  }
+  // The shell runs for a send's text, as Claude Code's bash mode gives them.
+  const bashText = (ran: NonNullable<Live['ran']>) =>
+    ran
+      .map((r) => {
+        const o = r.output.length > shellLimits.prompt ? `…${r.output.slice(-shellLimits.prompt)}` : r.output
+        return `<bash-input>${r.command}</bash-input>\n<bash-stdout>${o}</bash-stdout>${r.exitCode === 0 ? '' : `\n<bash-exit-code>${r.exitCode ?? 'killed'}</bash-exit-code>`}`
+      })
+      .join('\n')
+
+  // The idle stop, started by createSessions once the startup cleanup ran.
+  const sweep = () => {
+    const t = setInterval(() => {
+      const now = Date.now()
+      for (const [id, l] of lives) {
+        if (!l.instance || l.ending || l.asks.size || l.shells?.size || now - (l.last ?? now) < idleLimits.idleMs)
+          continue
+        if (bgCount(l)) continue
+        const s = db.get(id)
+        if (!s || !settled(s.status)) continue
+        // A restart retrust deferred for background tasks: this stop is it.
+        const deferred = l.retrustSaid && l.trusted !== settings.trusted(s.workspace.projectId)
+        l.retrustSaid = false
+        void stopAdapter(id, 'idle').then(() => deferred && append(id, { type: 'error', message: RESTARTS }))
+      }
+    }, idleLimits.sweepMs)
+    t.unref()
+    return t
+  }
+
+  const stopShells = (id: string) => lives.get(id)?.shells?.forEach((stop) => stop())
+  // session.rewind's and session.fork's seq: one of the chat's events, at most max, not rewound away.
+  const eventAt = (s: Session, seq: unknown, max: number) => {
+    const n = seq as number
+    if (!Number.isSafeInteger(n) || n < 1 || n > max)
+      throw new Error(`seq must be an event of session ${s.id}${max < s.lastSeq ? ' before its last' : ''}`)
+    if (!liveEvents(db.events(s.id, 0)).some((e) => e.seq === n))
+      throw new Error(`event ${n} of session ${s.id} was rewound away`)
+  }
+
+  const configuring = new Map<string, Promise<Session>>() // session.configure calls in flight, by chat
+  async function configureNow(
+    p: Params<'session.configure'>,
+    check: (
+      agent: AgentKind,
+      project: string,
+      model?: string,
+      effort?: string,
+      fast?: boolean,
+      options?: Record<string, string>,
+    ) => void | Promise<void>,
+  ) {
+    const s = liveSession(p.session)
+    // p's changes, applied to the opts as read now and again, at the end, to the opts as they are then (the agent may
+    // have ended plan mode meanwhile)
+    const change = (opts: ReturnType<typeof db.sessionOpts>) => {
+      for (const k of ['model', 'effort'] as const) {
+        const v = p[k]
+        if (v === null) delete opts[k]
+        else if (v !== undefined) opts[k] = v
+      }
+      if (p.fast === null || p.fast === false) delete opts.fast
+      else if (p.fast) opts.fast = true
+      if (p.plan === null || p.plan === false) delete opts.plan
+      else if (p.plan) {
+        if (!PLAN_AGENTS.includes(s.agent)) throw new Error(`${s.agent} has no plan mode`)
+        opts.plan = true
+      }
+      if (p.options !== undefined) {
+        const o: Record<string, string> = { ...opts.options }
+        for (const [k, v] of Object.entries(p.options)) {
+          if (v === null) delete o[k]
+          else o[k] = v
+        }
+        if (Object.keys(o).length) opts.options = o
+        else delete opts.options
+      }
+    }
+    const opts = db.sessionOpts(s.id)
+    change(opts)
+    if (s.agent === 'opencode' && opts.model !== undefined && !/^[^/]+\/.+$/.test(opts.model))
+      throw new Error(`opencode model must be provider/model, got ${opts.model}`)
+    const v = settings.spawn(s.agent, s.workspace.projectId, opts)
+    await check(s.agent, s.workspace.projectId, v.model, v.effort, v.fast, v.options)
+    // after the awaited check: the opts as they are now (plan may have ended), with p's changes
+    let now = db.sessionOpts(s.id)
+    change(now)
+    const { model, effort, fast, options, plan } = settings.spawn(s.agent, s.workspace.projectId, now)
+    const l = lives.get(s.id),
+      started = l?.adapter
+    const a = await started?.catch(() => null)
+    const r = await a
+      ?.configure?.({ model, effort, ...(fast && { fast }), ...(options && { options }), ...(plan && { plan }) })
+      .catch((e: Error) => {
+        throw new Error(redact(e.message, l?.secrets))
+      })
+    const after = lives.get(s.id)
+    // An adapter started meanwhile took the opts stored before this: it restarts with these before the next turn.
+    if (after?.adapter && (r === 'restart' || after.adapter !== started)) after.restart = true
+    change((now = db.sessionOpts(s.id)))
+    db.setSessionOpts(s.id, now)
+    broadcast('session', must(s.id))
+    return must(s.id)
+  }
+
+  const liveSecrets = (id: string) => lives.get(id)?.secrets
+  const bgOf = (id: string) => bgCount(lives.get(id))
+  const shellsOf = (id: string) => lives.get(id)?.shells?.size ?? 0
+  // stopAll's share: every shell and agent stopped, then the event handling under way waited for.
+  async function stopTurns() {
+    for (const id of lives.keys()) stopShells(id)
+    await Promise.all([...lives.keys()].map((id) => stopAdapter(id, 'hostd')))
+    // An event's handling under way (a turn's end awaits its checkpoint) still writes the DB, and may queue a diff.
+    // oxlint-disable-next-line typescript/await-thenable -- `ending` is optional; Promise.all takes undefined
+    await Promise.all([...lives.values()].map((l) => l.ending))
+  }
+
+  const api = {
+    // The chat's pending asks, oldest first: a question's id and questions, or an approval's id and null (the factory's).
+    // Redacted as its event was: a question may repeat an earlier secret answer.
+    secrets: (id: string) => lives.get(id)?.secrets ?? {}, // the chat's resolved ones, as its events are redacted with
+    asks: (id: string) => {
+      const l = lives.get(id)
+      return [...(l?.asks ?? [])].map(([k, qs]): [string, Question[] | null] => [k, qs && redact(qs, l!.secrets)])
+    },
+    list: () => db.list().map(withTasks),
+    onAsking: (f: typeof askingOf) => void (askingOf = f),
+    touch: (id: string) => void (db.has(id) && broadcast('session', must(id))), // its row again: its asking changed
+    // Chats a hostd replace would cut short: a turn under way, or background work.
+    busy: () => db.list().filter((s) => midTurn(s.status) || bgCount(lives.get(s.id))).length,
+
+    // check: as configure's. link: session.handoff's and fork's; factory: the line's, kept in the chat's own row (its
+    // tracker writes are refused, trackers.ts), so it goes with the chat and its id reused later is a new chat.
+    async create(
+      p: Params<'session.create'>,
+      check: (
+        agent: AgentKind,
+        project: string,
+        model?: string,
+        effort?: string,
+        fast?: boolean,
+        options?: Record<string, string>,
+      ) => void | Promise<void> = () => {},
+      link?: {
+        handoffFrom?: string
+        title?: string
+        factory?: boolean
+        inspector?: boolean
+        role?: string
+        product?: boolean
+        startedBy?: string
+        reviewOf?: string
+        inspectOf?: string
+      },
+    ) {
+      const w = cx.liveWs(p.workspace)
+      const { plan, ...opts } = checkSessionOpts(p)
+      if (plan && !PLAN_AGENTS.includes(p.agent)) throw new Error(`${p.agent} has no plan mode`)
+      if (PLAN_AGENTS.includes(p.agent) && (plan ?? settings.effective(w.projectId).plan ?? true))
+        Object.assign(opts, { plan: true })
+      const { model, effort, fast, options } = settings.spawn(p.agent, w.projectId, opts) // fail now, naming a missing secret, rather than on first send
+      await check(p.agent, w.projectId, model, effort, fast, options)
+      cx.liveWs(p.workspace) // still there after a check that listed the agent's models
+      if (checkImages(p.images).length && p.prompt?.startsWith('/')) throw new Error('a slash command takes no images') // as send would, after the chat was made
+      const id = newId()
+      const permission = p.permission ?? settings.defaultPermission(p.agent, w.projectId) ?? 'bypass'
+      insert(id, p.agent, permission, w.id, link?.title ?? w.name, null, {
+        ...opts,
+        ...(link?.handoffFrom && { handoffFrom: link.handoffFrom }),
+        ...(link?.factory && { factory: true }),
+        ...(link?.inspector && { inspector: true }),
+        ...(link?.role && { role: link.role }),
+        ...(link?.product && { product: true }),
+        ...(link?.startedBy && { startedBy: link.startedBy }),
+        ...(link?.reviewOf && { reviewOf: link.reviewOf }),
+        ...(link?.inspectOf && { inspectOf: link.inspectOf }),
+      }) // send titles it
+      // A fork's or handoff's chat comes titled, so send's retitle skips it: it labels the workspace as retitle would,
+      // unless its source was untitled (still named as its workspace).
+      const from = link?.handoffFrom ? db.get(link.handoffFrom) : undefined
+      if (link?.title && from && from.title !== from.workspace.name && !w.label && defaultNamed(w))
+        (db.setLabel(w.id, link.title), cx.wsChanged(w.id))
+      if (p.prompt || p.images?.length)
+        await api.send({ session: id, text: p.prompt ?? '', ...(p.images?.length && { images: p.images }) })
+      return must(id)
+    },
+    // session.rewind, see protocol.ts.
+    async rewind(p: Params<'session.rewind'>) {
+      await lives.get(p.session)?.ending
+      const s = liveSession(p.session)
+      notReleased(s)
+      notMidTurn(s)
+      cx.notDelivering(s)
+      eventAt(s, p.seq, s.lastSeq - 1)
+      const stopped = stopAdapter(s.id, 'rewound') // drops the adapter before its first await: a send from here on starts afresh
+      db.resetAgent(s.id)
+      append(s.id, { type: 'rewound', to: p.seq })
+      syncTodos(s.id)
+      await stopped
+      return api.changed(s.id)
+    },
+    async import(p: Params<'session.import'>) {
+      const { agentSession } = await import('../adapters/import.ts')
+      const o = settings.listEnv(p.agent) // the host layers: there is no project yet
+      const found = await agentSession(p.agent, p.agentSessionId, o).catch((e: Error) => {
+        throw new Error(redact(e.message, o.secrets))
+      })
+      if (!found) throw new Error(`${p.agent} session ${p.agentSessionId} not found`)
+      const history = found.events
+      const into = p.workspace === undefined ? null : cx.liveWs(p.workspace)
+      const proj = into ? cx.mustProject(into.projectId) : await cx.addProject(found.cwd)
+      const folder = () => db.workspaces(proj.id).find((x) => x.mode === 'folder')
+      // A concurrent import may create the folder workspace first: use theirs.
+      const created =
+        into
+        ?? folder()
+        ?? (await cx.createWorkspace({ project: proj.id, mode: 'folder' }).catch((e) => {
+          const w = folder()
+          if (!w || cx.projectRemoving(proj.id)) throw e
+          return w
+        }))
+      const w = cx.liveWs(created.id)
+      const id = newId()
+      const s = insert(
+        id,
+        p.agent,
+        p.permission ?? settings.defaultPermission(p.agent, proj.id) ?? 'bypass',
+        w.id,
+        `${p.agent} ${p.agentSessionId.slice(0, 8)}`,
+        p.agentSessionId,
+      )
+      // Stored as the agent's live output is (append redacts and caps), with the secrets it will start with; a
+      // failing lookup fails adapterFor below, as for any chat, and the stored secrets still apply.
+      try {
+        live(id).secrets = settings.spawn(p.agent, proj.id, {}).secrets
+      } catch {}
+      if (history instanceof Error)
+        append(id, {
+          type: 'error',
+          message: `could not read the ${p.agent} session's history: ${redact(history.message, o.secrets)}`,
+        })
+      else for (const e of history) append(id, e)
+      if (syncTodos(id)) broadcast('session', must(id))
+      // The agent's own name for it; else titled as a send would title it, from its first message.
+      const named = found.title && titleOf(redact(found.title, live(id).secrets))
+      const first =
+        history instanceof Error ? undefined : history.find((e) => e.type === 'user' && !e.text.startsWith('/'))
+      const text = first?.type === 'user' ? redact(first.text, live(id).secrets) : ''
+      const was = named || titleOf(text)
+      if (was) {
+        db.setTitle(id, was)
+        broadcast('session', must(id)) // insert told the clients its placeholder
+        if (!named && autoTitled(p.agent) && text.trim().split(/\s+/).length > titling.words) autoTitle(id, text, was)
+      }
+      await adapterFor(s)
+      return must(id)
+    },
+    // relay: hostd's own delivery of a message event (deliver), never a client's. still: the factory's fence, asked
+    // after the awaits below, right before the message is stored; false drops it.
+    async send(p: Params<'session.send'>, relay?: string, still?: () => boolean) {
+      await lives.get(p.session)?.ending // lives.get: no entry for an id liveSession has not checked
+      const s = liveSession(p.session)
+      cx.liveWs(s.workspace.id)
+      notReleased(s)
+      if (p.text.length > MAX_SEND)
+        throw new Error(`message too long (${p.text.length} characters, at most ${MAX_SEND})`)
+      const pics = checkImages(p.images)
+      // A slash command is sent alone: context in its text would become its arguments (a template may run them).
+      const cmd = p.text.startsWith('/')
+      if (cmd && pics.length) throw new Error('a slash command takes no images')
+      const l = live(s.id)
+      // The first send after a workspace.switch tells the agent its files changed under it.
+      const sw = db.lastEvent(s.id, 'branch_switch')
+      const lastTurn = l.ctxSince ?? db.lastEvent(s.id, 'turn_start')?.seq ?? 0
+      const note =
+        sw && sw.seq > lastTurn
+          ? `[duckdock: the workspace was switched from branch ${sw.from ?? '(detached HEAD)'} to ${sw.to}; files changed]`
+          : ''
+      // The first send after a move, rewind or fork: the agent starts without the chat's context, so it gets the transcript.
+      const fresh = (['moved', 'rewound', 'forked'] as const)
+        .map((k) => db.lastEvent(s.id, k))
+        .filter((e) => e && e.seq > lastTurn)
+      const moved = fresh.length > 0
+      // Shell runs ended since the last send; ones ending while this awaits wait for the next.
+      const ran = (l.ran ??= []),
+        took = ran.length,
+        bash = bashText(ran)
+      const ctx = moved
+        ? handoffText({
+            agent: s.agent,
+            model: s.model,
+            events: settings.redactStored(db.events(s.id, 0), l.secrets),
+            status: await git(cx.dirOf(s.workspace), ['status', '--short']).catch(() => null),
+            diff: null,
+            prompt: [bash, cmd ? '(context for the command above)' : p.text].filter(Boolean).join('\n\n'),
+            earlier: fresh.some((e) => e!.type !== 'moved'),
+          })
+        : [note, bash].filter(Boolean).join('\n\n')
+      // A running agent's secrets are those in its env; else the ones it will start with, resolved before the message
+      // is stored (one that can't be fails the send here, as adapterFor would).
+      await retrust(s) // trust changed since the agent started (revoked, or the file edited)
+      if (!l.adapter)
+        l.secrets = { ...settings.spawn(s.agent, s.workspace.projectId, db.sessionOpts(s.id)).secrets, ...l.answers }
+      if (still && !still()) return {}
+      // Images are kept as sent (not redacted); the text is, by append.
+      const { refs, images: imgs } = images.store(s.id, pics)
+      append(s.id, { type: 'user', text: p.text, ...(refs.length && { images: refs }), ...(relay && { relay }) })
+      const title = !relay && s.title === s.workspace.name && titleOf(redact(p.text, l.secrets))
+      if (title) retitle(s.id, title)
+      if (title && !cmd && autoTitled(s.agent) && p.text.trim().split(/\s+/).length > titling.words)
+        autoTitle(s.id, redact(p.text, l.secrets), title)
+      if (!midTurn(s.status)) startTurn(s.id)
+      const a = await adapterFor(s)
+      l.ctxSince = undefined
+      if (!(cmd && ctx && s.agent !== 'codex')) l.ran = l.ran!.slice(took) // that one holds the context for the next send
+      if (!cmd || !ctx) a.send(!ctx ? p.text : moved ? ctx : `${ctx}\n\n${p.text}`, imgs.length ? imgs : undefined)
+      // codex steers it into the command's turn. opencode runs a command fire-and-forget (a steer could overtake it
+      // and open the turn itself) and claude would queue it as a turn of its own, with no user message: the
+      // context waits for the next plain send. ponytail: held in memory; a hostd restart drops it.
+      else if (s.agent !== 'codex') ((l.ctxSince = lastTurn), a.send(p.text))
+      else (a.send(p.text), a.send(ctx))
+      return {}
+    },
+
+    async compact(p: Params<'session.compact'>) {
+      await lives.get(p.session)?.ending
+      let s = liveSession(p.session)
+      if (!settled(s.status)) throw new Error(`session ${s.id} is ${s.status}; compact it when idle`)
+      if (!s.context) throw new Error(`session ${s.id} has no context to compact yet`)
+      const a = await adapterFor(s)
+      if (!a.compact) throw new Error(`${s.agent} cannot compact a session`)
+      s = liveSession(p.session) // re-read after the start: a send may have begun a turn meanwhile
+      if (!settled(s.status)) throw new Error(`session ${s.id} is ${s.status}; compact it when idle`)
+      append(s.id, { type: 'user', text: '/compact' })
+      startTurn(s.id)
+      a.compact()
+      return {}
+    },
+
+    // Asks a running agent; starts one only for an idle chat, and quietly. codex and antigravity have no commands: nothing spawned.
+    async commands(p: Params<'session.commands'>) {
+      const s = liveSession(p.session)
+      const running = lives.get(s.id)?.adapter
+      if (
+        s.agent === 'codex'
+        || s.agent === 'antigravity'
+        || (!running && (s.status !== 'idle' || lives.get(s.id)?.quietFailed))
+      )
+        return { commands: [] }
+      const a = await (running ?? adapterFor(s, true)).catch(() => ((live(s.id).quietFailed = true), null))
+      return { commands: (await a?.commands?.()) ?? [] }
+    },
+
+    shell: runShell,
+
+    async interrupt(p: Params<'session.interrupt'>) {
+      must(p.session)
+      stopShells(p.session)
+      await (await lives.get(p.session)?.adapter)?.interrupt()
+      return {}
+    },
+
+    async taskOutput(p: Params<'session.taskOutput'>) {
+      must(p.session)
+      const l = lives.get(p.session)
+      const x = l?.tasks?.get(p.task)
+      if (!x) throw new Error(`no task ${p.task} in session ${p.session}`)
+      if (!x.out) return { text: '', truncated: false }
+      // The path is the agent's: never duckdock's own files, also not through a link or a parent swapped for one.
+      const own = new Error(`task ${p.task} output is one of duckdock's own files`)
+      let fd: number, real: string
+      try {
+        real = realpathSync(x.out)
+        if (cx.ownFile(real)) throw own
+        fd = openSync(real, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK) // a FIFO can't block us
+      } catch (e) {
+        if (e === own) throw e
+        return { text: '', truncated: false } // not written yet, or cleaned up
+      }
+      try {
+        const st = fstatSync(fd)
+        let again: string, st2
+        try {
+          again = realpathSync(x.out)
+          st2 = statSync(again)
+        } catch {
+          return { text: '', truncated: false }
+        }
+        if (cx.ownFile(again) || st2.dev !== st.dev || st2.ino !== st.ino) throw own
+        if (!st.isFile()) throw new Error(`task ${p.task} output is not a file`)
+        // A secret's length more is read before the tail, and the tail starts where no secret runs (redact.ts): a
+        // secret its start falls in is dropped whole, and the part of one begun before the read is in what is dropped.
+        // An agent's is its transcript: a longer tail, shown as a chat (whole lines only, redacted once parsed). ponytail:
+        // parsed again on every read; keep the chat by offset if a poll of a long transcript shows.
+        const agent = x.task.kind === 'agent',
+          tail = agent ? AGENT_TAIL : TASK_TAIL
+        const lines = settings.secretLines(l!.secrets)
+        const more = Math.max(0, Math.min(Math.max(0, ...lines.map(([, v]) => Buffer.byteLength(v))), st.size - tail))
+        const buf = Buffer.alloc(Math.min(st.size, tail + more))
+        let n = 0
+        for (let r; n < buf.length && (r = readSync(fd, buf, n, buf.length - n, st.size - buf.length + n));) n += r
+        // A cut tail may start mid-character: drop its continuation bytes.
+        let i = 0
+        if (st.size > buf.length) while (i < 3 && i < n && (buf[i]! & 0xc0) === 0x80) i++
+        const raw = buf.subarray(i, n).toString('utf8')
+        if (agent) {
+          const chat = (await import('../adapters/import.ts')).agentChat(raw)
+          return {
+            text: capRedacted(chat, (s) => redact(s, l!.secrets), TASK_TAIL, 'tail'),
+            truncated: st.size > tail || chat.length > TASK_TAIL,
+          }
+        }
+        const at = safeAt(raw, lines, more > i ? buf.subarray(i, more).toString('utf8').length : 0, 'forward')
+        return { text: redact(raw.slice(at), l!.secrets), truncated: st.size > TASK_TAIL }
+      } finally {
+        closeSync(fd)
+      }
+    },
+
+    async stopTask(p: Params<'session.stopTask'>) {
+      liveSession(p.session)
+      const l = lives.get(p.session)
+      if (l?.tasks?.get(p.task)?.task.status !== 'running')
+        throw new Error(`no running task ${p.task} in session ${p.session}`)
+      const a = await l.adapter
+      if (!a?.stopTask) throw new Error(`session ${p.session} cannot stop a task`)
+      await a.stopTask(p.task)
+      return {}
+    },
+
+    async approve(p: Params<'session.approve'>) {
+      liveSession(p.session)
+      const l = lives.get(p.session)
+      // Pending requests die with their adapter (stop, exit, hostd restart).
+      if (!l?.adapter || l.asks.get(p.id) !== null)
+        throw new Error(`no pending approval ${p.id} in session ${p.session}`)
+      l.asks.delete(p.id)
+      const edit = !!l.edits?.delete(p.id),
+        decision = edit && p.decision === 'always' ? 'allow' : p.decision // an edit: this one only
+      append(p.session, { type: 'approval_resolved', id: p.id, decision })
+      mcp?.decided?.(p.session, p.id, decision === 'allow')
+      if (p.message) append(p.session, { type: 'user', text: p.message })
+      setStatus(p.session, turnStatus(l)) // others still wait
+      ;(await l.adapter).approve(p.id, decision, p.message)
+      return {}
+    },
+
+    async answer(p: Params<'session.answer'>) {
+      liveSession(p.session)
+      const l = lives.get(p.session),
+        qs = l?.asks.get(p.id)
+      if (!l?.adapter || !qs) throw new Error(`no pending question ${p.id} in session ${p.session}`)
+      const bad = (m: string) => new Error(`answers ${m}`)
+      if (p.answers !== null) {
+        if (!Array.isArray(p.answers) || p.answers.length !== qs.length)
+          throw bad(`must be null or one array per question (${qs.length})`)
+        qs.forEach((q, i) => {
+          // over the questions, not the answers: a sparse array's holes are checked too
+          const a = p.answers![i]
+          if (!Array.isArray(a) || !a.every((x) => typeof x === 'string' && x.length > 0 && x.length <= MAX_SEND))
+            throw bad(`[${i}] must be an array of non-empty strings of at most ${MAX_SEND} characters`)
+          if (!a.length || (!q.multi && a.length > 1))
+            throw bad(`[${i}] must hold ${q.multi ? 'one answer at least' : 'one answer'}`)
+          const typed = a.filter((x) => !q.options.some((o) => o.label === x)).length // multi: its options and one typed answer
+          if (typed > (q.custom ? 1 : 0) || new Set(a).size < a.length)
+            throw bad(
+              `[${i}] must be among the question's options${q.custom ? ', or one typed answer' : ''}, each once`,
+            )
+        })
+        // A secret answer the agent repeats (its text, a command's output) is redacted like a configured secret, for as
+        // long as hostd keeps the chat live: an adapter's idle stop and resume keep it.
+        // ponytail: in memory only; a hostd restart forgets it.
+        for (const x of qs.flatMap((q, i) => (q.secret ? p.answers![i]! : []))) {
+          l.answers = { ...l.answers, [`ANSWER_${Object.keys(l.answers ?? {}).length}`]: x }
+          l.secrets = { ...l.secrets, ...l.answers }
+        }
+      }
+      l.asks.delete(p.id)
+      append(p.session, { type: 'answered', id: p.id, answers: p.answers && maskAnswers(qs, p.answers) })
+      setStatus(p.session, turnStatus(l))
+      ;(await l.adapter).answer?.(p.id, p.answers)
+      return {}
+    },
+    // check: refuses a model/effort pair (resolved: undefined is the agent's default). A running adapter
+    // takes it before it is persisted, so a refusal there changes nothing.
+    rename(p: Params<'session.rename'>) {
+      const s = liveSession(p.session)
+      const l = live(s.id)
+      l.titling = undefined
+      retitle(s.id, cleanName(redact(p.title, l.secrets), 'title')) // redacted first: cleanName joins whitespace
+      db.setRenamed(s.id, true)
+      nameAgent(s.id)
+      return must(s.id)
+    },
+
+    // One at a time per chat: each reads, checks, applies and stores the opts the last one left (options merge per id).
+    async configure(
+      p: Params<'session.configure'>,
+      check: (
+        agent: AgentKind,
+        project: string,
+        model?: string,
+        effort?: string,
+        fast?: boolean,
+        options?: Record<string, string>,
+      ) => void | Promise<void> = () => {},
+    ) {
+      const run = (configuring.get(p.session) ?? Promise.resolve()).catch(() => {}).then(() => configureNow(p, check))
+      configuring.set(p.session, run)
+      try {
+        return await run
+      } finally {
+        if (configuring.get(p.session) === run) configuring.delete(p.session)
+      }
+    },
+
+    // For Remote Control (remote.ts): what goes to claude.ai redacted with today's secrets and the chat's own, an error
+    // line in the chat, and its row sent out again.
+    redactFor: <T>(id: string, v: T) => settings.redactStored(v, lives.get(id)?.secrets),
+    // Approvals still waiting (requests die with their adapter), as session.events gives them.
+    pending(id: string) {
+      const ids = lives.get(id)?.asks
+      if (!ids?.size) return []
+      const asks = db
+        .events(id, 0)
+        .filter(
+          (e): e is Extract<SessionEvent, { type: 'approval_request' }> =>
+            e.type === 'approval_request' && ids.has(e.id),
+        )
+      return settings.redactStored(asks, lives.get(id)?.secrets)
+    },
+    note: (id: string, message: string) => void (db.has(id) && append(id, { type: 'error', message })),
+    post: (id: string, e: AgentEvent) => void (db.has(id) && append(id, e)), // hostd's own event in a chat (a review card)
+    changed(id: string) {
+      const s = must(id)
+      broadcast('session', s)
+      return withTasks(s)
+    },
+
+    image: (p: Params<'session.image'>) => images.read(must(p.session).id, p.id),
+
+    // Synchronous on purpose, see append. limit/before: see protocol.ts; bytes: what the reply may carry.
+    events(p: Params<'session.events'>, bytes?: number) {
+      must(p.session)
+      // Again with today's secrets: an event stored before one existed must not reach a client either.
+      return settings.redactStored(
+        db.events(p.session, p.since, p.limit, p.before, bytes),
+        lives.get(p.session)?.secrets,
+      )
+    },
+
+    async release(p: Params<'session.release'>) {
+      await stopAdapter(must(p.session).id, 'released')
+      setStatus(p.session, 'released')
+      const s = must(p.session)
+      const exe = settings.exe(s.agent)
+      return { agentSessionId: s.agentSessionId, dir: s.workspace.dir, ...(exe && { exe }) }
+    },
+
+    async reclaim(p: Params<'session.reclaim'>) {
+      const s = liveSession(p.session)
+      await stopAdapter(s.id, 'released')
+      setStatus(s.id, 'idle')
+      await adapterFor(s)
+      return {}
+    },
+
+    remove(p: Params<'session.remove'>) {
+      return once(removingSessions, p.session, async () => {
+        const s = must(p.session)
+        stopShells(s.id)
+        await stopAdapter(s.id, 'released') // the chat goes, and its line with it
+        await removeCheckpoints(s.workspace.repoPath, s.id).catch(() => {}) // outside git: nothing to drop
+        await stopAdapter(s.id, 'released') // belt: liveSession should have kept any new one from starting
+        db.remove(s.id)
+        lives.delete(s.id)
+        images.drop(s.id)
+        broadcast('removed', { session: s.id })
+      })
+    },
+    // A project's trust was set: its idle chats' agents stop, to start again with it on their next send (a working
+    // one, or one with background tasks, at a later send; see retrust).
+    trustChanged(project: string) {
+      for (const s of db.list()) if (s.workspace.projectId === project) void retrust(s)
+    },
+    // This hostd's latest turn start of a chat (the usage scan's, for a turn running now).
+    turnStarted: (id: string) => lives.get(id)?.started,
+  }
+  return {
+    withTasks,
+    liveSession,
+    append,
+    syncTodos,
+    cutShort,
+    notReleased,
+    notMidTurn,
+    stopAdapter,
+    stopShells,
+    newId,
+    secretsOf,
+    adapterFor,
+    eventAt,
+    liveSecrets,
+    bgOf,
+    shellsOf,
+    sweep,
+    stopTurns,
+    api,
+  }
+}

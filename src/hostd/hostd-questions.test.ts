@@ -3,7 +3,7 @@ import { afterEach, expect, test } from 'bun:test'
 import type { SessionEvent } from '../protocol.ts'
 import { transcript } from './handoff.ts'
 import { cleanup, temp, start, client, waitStatus, chat, types, manual, until } from './hostd-harness.ts'
-import { idleLimits } from './sessions.ts'
+import { idleLimits } from './sessions-turns.ts'
 
 afterEach(cleanup)
 

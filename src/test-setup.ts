@@ -24,7 +24,7 @@ vendorData.opencode = () => `${tmp}/dd-test-no-opencode/opencode.db`
 vendorData.antigravity = () => `${tmp}/dd-test-no-agy/conversations`
 
 // No real auto-title calls (claude's Haiku) from in-process hostds; a test stubs its own.
-const { titling } = await import('./hostd/sessions.ts')
+const { titling } = await import('./hostd/sessions-turns.ts')
 titling.title = async () => {
   throw new Error('auto titles are off in tests')
 }

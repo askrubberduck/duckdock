@@ -10,7 +10,8 @@ import { DUCK_NAMES } from './db.ts'
 import { checkpoint, git } from './git.ts'
 import { cleanup, commit, temp, repo, start, client, waitStatus, types, chat, until } from './hostd-harness.ts'
 import { startServer } from './server.ts'
-import { diffLimits, shellLimits, titling } from './sessions.ts'
+import { diffLimits } from './sessions-diff.ts'
+import { shellLimits, titling } from './sessions-turns.ts'
 
 afterEach(cleanup)
 

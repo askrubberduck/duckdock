@@ -29,7 +29,7 @@ import {
   commit,
 } from './hostd-harness.ts'
 import { startServer } from './server.ts'
-import { titling } from './sessions.ts'
+import { titling } from './sessions-turns.ts'
 
 afterEach(cleanup)
 
