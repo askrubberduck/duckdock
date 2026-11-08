@@ -42,8 +42,9 @@ import {
   outEntry,
   probed,
   stillProbed,
+  isDoc,
 } from './factory-policy.ts'
-import { droppedOf, isDoc, rolesIn, toItem, viewStates, type ItemRow, type Out } from './factory-store.ts'
+import { droppedOf, rolesIn, toItem, viewStates, type ItemRow, type Out } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { git, tryGit, worktreeDetach } from './git.ts'
 import { limits } from './limits.ts'

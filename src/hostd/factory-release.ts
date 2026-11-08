@@ -33,8 +33,9 @@ import {
   specOf,
   statusText,
   unready,
+  isDoc,
 } from './factory-policy.ts'
-import { isDoc, keysOf, type ItemRow, type RunRow, type TicketRow } from './factory-store.ts'
+import { keysOf, type ItemRow, type RunRow, type TicketRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { checkList, gh, prOpenReview, prReviews } from './gh.ts'
 import { git, tryGit, worktreeDetach } from './git.ts'

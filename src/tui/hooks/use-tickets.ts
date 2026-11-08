@@ -85,7 +85,7 @@ export function useTickets(m: TicketsModel) {
         const unready: string[] = [] // left at the gate by a fact only enqueue checks (a blocker cycle)
         for (const x of ready)
           (await call(line.host, 'factory.enqueue', { project: line.project, key: x.key })).items.forEach(
-            (i) => i.reason?.startsWith('not ready: ') && unready.push(`${i.key}: ${i.reason}`),
+            (i) => i.notReady && unready.push(`${i.key}: ${i.reason}`),
           )
         notify(
           unready.length

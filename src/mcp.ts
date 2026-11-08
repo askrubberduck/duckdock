@@ -446,7 +446,7 @@ export async function main() {
               content: [
                 {
                   type: 'text',
-                  text: r.reason?.startsWith('not ready: ')
+                  text: r.notReady
                     ? `${r.key} is proposed, ${r.reason}. Fix the ticket: it is checked again when it changes.`
                     : r.state === 'proposed'
                       ? `${r.key} is proposed: it waits at the gate for the human's go.`

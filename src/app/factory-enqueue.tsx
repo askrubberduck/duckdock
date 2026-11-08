@@ -73,7 +73,7 @@ export function EnqueueForm({
         await client
           .call(o!.h, 'factory.enqueue', { project: o!.p.id, key: r.key, ...(model.trim() && { model: model.trim() }) })
           .then(
-            (x) => x.items.forEach((i) => i.reason?.startsWith('not ready: ') && failed.push(`${i.key}: ${i.reason}`)),
+            (x) => x.items.forEach((i) => i.notReady && failed.push(`${i.key}: ${i.reason}`)),
             (e) => failed.push(`${r.key}: ${msg(e)}`),
           )
       if (asked.current === at) await check()

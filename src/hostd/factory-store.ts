@@ -22,6 +22,7 @@ import {
   type ProviderOut,
   type ViewState,
 } from '../protocol.ts'
+import { isDoc, notReady } from './factory-policy.ts'
 
 // A constant list of states as SQL's IN list: never input.
 const sqlIn = (xs: readonly FactoryState[]) => xs.map((x) => `'${x}'`).join(', ')
@@ -249,7 +250,6 @@ export const writesOf = (s: string | null | undefined) => (s ? (JSON.parse(s) as
 export const keysOf = (s: string | null | undefined) => JSON.parse(s ?? '[]') as string[] // blocked_by, gate_by
 export const viewStates = (s: string | null | undefined) => JSON.parse(s ?? '[]') as ViewState[]
 export const droppedOf = (s: string | null | undefined) => JSON.parse(s ?? '[]') as string[] // dropped_criteria
-export const isDoc = (r: Pick<ItemRow, 'done'>) => r.done === 'document' // its kind's done, fixed as it was put on the line
 export const toItem = (
   r: ItemRow,
   verdict?: FactoryVerdict,
@@ -272,6 +272,7 @@ export const toItem = (
   inspector: r.inspector ?? null,
   ...(verdict && { verdict }),
   reason: r.reason,
+  ...(notReady(r) && { notReady: true as const }),
   run: r.run,
   watch: r.watch ?? null,
   ask: r.ask ? JSON.parse(r.ask) : null,

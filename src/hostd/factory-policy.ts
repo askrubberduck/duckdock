@@ -27,16 +27,7 @@ import {
 import { wilson } from '../stats.ts'
 import { blockerCleared, acceptanceOf, draftOf, kindOfBody, type Ticket, type TicketView } from '../tickets.ts'
 import type { FactorySwitches } from './db.ts'
-import {
-  isDoc,
-  type DecisionRow,
-  type ItemRow,
-  type LogRow,
-  type Out,
-  type ProviderWas,
-  type RunRow,
-  type WatchEvalRow,
-} from './factory-store.ts'
+import type { DecisionRow, ItemRow, LogRow, Out, ProviderWas, RunRow, WatchEvalRow } from './factory-store.ts'
 
 const DAY = 86_400_000
 export type FactoryConfig = typeof DEFAULTS & FactorySettings
@@ -433,10 +424,13 @@ export const openBlockers = (
     return b ? !cleared.includes(k) || !landed(b.state, isDoc(b)) : !cleared.includes(k)
   })
 
+export const isDoc = (r: Pick<ItemRow, 'done'>) => r.done === 'document' // its kind's done, fixed as it was put on the line
+// A fact of its ticket failed: regate (factory-gate.ts) set its reason so, in any state.
+export const notReady = (r: Pick<ItemRow, 'reason'>) => !!r.reason?.startsWith('not ready: ')
 // A proposed ticket's fact failed, or its gate said clarify: "not ready: <fact>: <what to fix>" on its status.
 export const unready = (r: Pick<ItemRow, 'state' | 'reason'>) =>
-  r.state === 'proposed' && /^(not ready: |clarify)/.test(r.reason ?? '')
-    ? ((r.reason!.startsWith('not ready: ') ? r.reason : `not ready: ${r.reason}`) as string)
+  r.state === 'proposed' && (notReady(r) || !!r.reason?.startsWith('clarify'))
+    ? ((notReady(r) ? r.reason : `not ready: ${r.reason}`) as string)
     : null
 // The run's fast decisions (decide:<model>), oldest first: the questions' typed answers, never agents' text.
 export const fastLines = (

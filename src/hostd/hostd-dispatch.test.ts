@@ -353,6 +353,7 @@ test('factory_enqueue: blockers that make a cycle, a failed fact: proposed, not 
     key: 'ENG-1',
     state: 'proposed',
     reason: 'not ready: blockers: blockedBy makes a cycle: ENG-1 → ENG-7 → ENG-1',
+    notReady: true,
   })
   expect(await c.call('factory.submit', { token, key: 'ENG-1' }).catch((e) => String(e))).toContain(
     'ENG-1 has been on the line (proposed)',

@@ -137,11 +137,14 @@ test("6: a cycle at any depth is not ready (or refused), through the tickets' li
   expect(await enqueue('ENG-2', ['ENG-3'])).toMatchObject({
     state: 'proposed',
     reason: 'not ready: blockers: blockedBy makes a cycle: ENG-2 → ENG-3 → ENG-2',
+    notReady: true,
   })
   expect(await enqueue('ENG-4', ['ENG-4'])).toMatchObject({
     state: 'proposed',
     reason: 'not ready: blockers: blockedBy makes a cycle: ENG-4 → ENG-4',
+    notReady: true,
   })
+  expect((await item('ENG-3')).notReady).toBeUndefined()
   await enqueue('ENG-1')
   await reach('ENG-1', 'working')
   const token = await until(() => a.tokens[0] ?? null, 10_000, "the builder's agent")
