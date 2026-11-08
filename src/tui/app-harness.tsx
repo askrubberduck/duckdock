@@ -19,24 +19,25 @@ export const PREFS_DIR = join(home, 'duckdock-mock')
 Object.assign(process.env, { DUCKDOCK_MOCK: '1', TMPDIR: home, DUCKDOCK_HOME: home, XDG_CONFIG_HOME: home })
 process.on('exit', () => rmSync(home, { recursive: true, force: true }))
 
-// tmux's key names (tui-harness.ts keys) as mockInput presses: C-x, M-x, the named keys, else the key itself.
-const NAMED: Record<string, (k: MockInput) => void> = {
-  Enter: (k) => k.pressEnter(),
-  Escape: (k) => k.pressEscape(),
-  Tab: (k) => k.pressTab(),
-  BSpace: (k) => k.pressBackspace(),
-  Space: (k) => k.pressKey(' '),
-  Up: (k) => k.pressArrow('up'),
-  Down: (k) => k.pressArrow('down'),
-  Left: (k) => k.pressArrow('left'),
-  Right: (k) => k.pressArrow('right'),
+// tmux's key names (tui-harness.ts keys) as mockInput presses: C-, M- and S- prefixes on a named key or a character.
+const NAMED: Record<string, string> = {
+  Enter: '\r',
+  Escape: '\x1b',
+  Tab: '\t',
+  BTab: '\t',
+  BSpace: '\b',
+  Space: ' ',
+  Up: '\x1b[A',
+  Down: '\x1b[B',
+  Left: '\x1b[D',
+  Right: '\x1b[C',
 }
-const press = (k: MockInput, name: string) =>
-  NAMED[name]
-    ? NAMED[name](k)
-    : /^[CM]-./u.test(name)
-      ? k.pressKey(name.slice(2), name[0] === 'C' ? { ctrl: true } : { meta: true })
-      : k.pressKey(name)
+function press(k: MockInput, name: string) {
+  const mods: { ctrl?: boolean; meta?: boolean; shift?: boolean } = { shift: name === 'BTab' || undefined }
+  for (; /^[CMS]-./u.test(name); name = name.slice(2))
+    mods[name[0] === 'C' ? 'ctrl' : name[0] === 'M' ? 'meta' : 'shift'] = true
+  k.pressKey(NAMED[name] ?? name, mods)
+}
 
 let mounts = 0
 const live = new Set<() => Promise<void>>()
@@ -163,6 +164,8 @@ export async function appHarness(
     burst: async (bytes: string) => (r.renderer.stdin.emit('data', Buffer.from(bytes)), await Bun.sleep(1), frame()),
     paste: async (s: string) => (await r.mockInput.pasteBracketedText(s), await frame()),
     mouse: r.mockMouse,
+    // The frame's cells with their colours (a hover's highlight).
+    spans: async () => (await r.renderOnce(), r.captureSpans()),
     // Date.now() ms on (CONFIRM_DELAY, ESC_AGAIN, QUIT_AGAIN), and held there until done().
     later: (ms: number) => setSystemTime(new Date((clock = (clock ?? Date.now()) + ms))),
     calls,

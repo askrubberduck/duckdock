@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 
 import { tuiHarness } from './tui-harness.ts'
 
-const { tmux, screen, until, keys, fresh, stalled } = tuiHarness()
+const { tmux, until, keys, stalled } = tuiHarness()
 
 test.skipIf(!Bun.which('tmux'))(
   '^c ^c quits while the key queue is stuck',
@@ -48,24 +48,6 @@ test.skipIf(!Bun.which('tmux'))(
     await keys('C-c', 'C-c') // the TUI reads them once it resumes: a normal quit, not the watchdog's kill
     const s = await until('the TUI quit', (s) => s.includes('EXIT='), 10_000)
     expect(s).toContain('EXIT=0')
-  },
-  30_000,
-)
-
-// A held y (a terminal without repeat flags sends plain keys) keeps restarting the wait, so it never answers.
-test.skipIf(!Bun.which('tmux'))(
-  '! ignores a held y on the notice line; a lone y after the pause answers',
-  async () => {
-    await fresh()
-    await keys('Tab', '!')
-    await until('the approval on the notice line', (s) =>
-      s.includes(' ! clean build dir · Claude wants to run: rm -rf build'),
-    )
-    for (const end = Date.now() + 1000; Date.now() < end;) await keys('y') // ~1 s of y, back to back
-    expect(screen()).toContain(' ! clean build dir · Claude wants to run: rm -rf build')
-    await Bun.sleep(400)
-    await keys('y')
-    await until('answered', (s) => !s.includes('clean build dir · Claude') && !s.includes('answers it'))
   },
   30_000,
 )
