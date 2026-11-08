@@ -76,6 +76,52 @@ Conductor-like TUI for running Claude Code / Codex sessions on own SSH hosts. Bu
   `src/hostd/hostd-harness.ts`). Do not write a local copy of them.
 - When you find two copies that disagree, do not choose one yourself. Ask the human which
   behaviour is right, then pin it with a test.
+- Delete what nothing uses: an export without an importer loses `export`, then goes if its file
+  does not use it either; an i18n key without a `t()` goes from both `en.ts` and `ru.ts`; a CSS
+  class without a `className` goes. Grep for dynamic use (`` t(`prefix.${x}`) ``) first.
+  Generated code you import one type from does not belong in the repo: write that type.
+
+## Architecture
+
+- A module has one context. Above ~1.5k lines or with several unrelated state owners, split it by
+  context; do not grow it. New code goes into the module that owns its context, not into the
+  composition root.
+- An external system sits behind a port: an interface with one implementation per system. Trackers:
+  `TrackerPort` in `src/tickets.ts`, implemented in `src/tickets-linear.ts` and
+  `src/tickets-jira.ts`. Agents: `AdapterFactory` in `src/protocol.ts`, implemented in
+  `src/adapters/`. Shared code (requests, redaction, cache, errors) stays in the module that owns the
+  port. A new operation is a port method in each implementation, never a `tracker === '…'` or
+  `agent === '…'` branch in shared code.
+- Factory persistence lives in `src/hostd/factory-store.ts` (`createFactoryStore`). It owns the
+  schema, the row types, the decoders and every query, named by what it means (`itemsIn`,
+  `setItem`, `reholdAll`). `src/hostd/factory.ts` holds no SQL and no table names. It keeps the
+  decisions, `move()` and the `raw.transaction` boundaries.
+- A factory decision that needs no I/O is a pure function in `src/hostd/factory-policy.ts`. It takes
+  `now` and its other inputs as parameters, never calls `Date.now()` itself, and returns the
+  decision. The closure performs the effects. Test the policy in `factory-policy.test.ts`, without a
+  hostd.
+- hostd sessions are five context modules that `createSessions` (`src/hostd/sessions.ts`) composes:
+  `sessions-turns.ts` (live chats, turns, asks, tasks), `sessions-workspaces.ts` (projects,
+  worktrees), `sessions-diff.ts`, `sessions-transfer.ts`, `sessions-peers.ts`. Each owns its state.
+  The others reach it only through the typed `Ctx`, by a call, never by reading its maps. A new
+  `Ctx` member needs a second module that uses it.
+- A frontend `App` composes. It does not build lists. A menu or palette builder is a function
+  `(model, actions) => Item[]` in `src/tui/items/` or `src/app/items/`, tested with fake actions. It
+  calls no hooks. Pass the values the callbacks need; do not capture `App` state.
+
+## Refactors
+
+- A refactor changes no output: the same messages, request order, SQL text, bound values, broadcast
+  order and timers. Existing tests pass with their expectations unchanged. A behaviour change goes in
+  its own commit, says so in its message, and needs the human's decision.
+- Each step is its own PR, gets an independent review, and runs one full `bun run test` on the
+  rebased branch before the merge. Fix the review's findings, or say in the PR why one waits.
+- A test that fails under the full run and passes alone, twice, is a load flake: say so in the PR.
+  Do not fix it in an unrelated change. Known: `tui-tickets`, `tui-popups`, `hostlogin`,
+  `hosts-lock`, `proc.test` (`killRunning`), `hostd-factory-roles` (`costUsd`),
+  `hostd-factory-merge` (M5).
+- Agents that work in parallel get disjoint files. Merge their work one at a time, and rebase each
+  onto the new `main` before its test run.
 
 ## The human's shorthand
 
