@@ -22,7 +22,6 @@ import {
   ENDS,
   factoryOf,
   FACTORY_DEFAULTS as DEFAULTS,
-  FACTORY_KINDS,
   type AgentKind,
   type AgentUsage,
   type FactoryAcceptor,
@@ -31,7 +30,6 @@ import {
   type FactoryItem,
   type FactoryLesson,
   type FactoryRole,
-  type FactoryKindSettings,
   type FactoryRoute,
   type FactorySettings,
   type FactoryState,
@@ -51,7 +49,7 @@ import { createGate } from './factory-gate.ts'
 import { createLessons } from './factory-lessons.ts'
 import { createLine } from './factory-line.ts'
 import { createMetrics } from './factory-metrics.ts'
-import { kindIn, overOf, type FactoryConfig, type Kinds } from './factory-policy.ts'
+import { kindIn, kindsFrom, overOf, type FactoryConfig, type Kinds } from './factory-policy.ts'
 import { createProduct } from './factory-product.ts'
 import { createRelease } from './factory-release.ts'
 import { createRoles, type Side } from './factory-roles.ts'
@@ -324,22 +322,7 @@ export function createFactory(
       return null // a broken trusted file
     }
   }
-  // The project's kinds: the built-in ones (their done fixed) with the owner's additions, and the owner's own.
-  const kindsOf = (
-    project: string,
-    c = config(project),
-  ): Record<string, FactoryKindSettings & { done: 'commits' | 'document' }> => ({
-    ...Object.fromEntries(FACTORY_KINDS.map((k) => [k, { done: k === 'code' ? 'commits' : 'document' }])),
-    ...Object.fromEntries(
-      Object.entries(c?.kinds ?? {}).map(([k, v]) => [
-        k,
-        {
-          ...v,
-          done: (FACTORY_KINDS as readonly string[]).includes(k) ? (k === 'code' ? 'commits' : 'document') : v.done!,
-        },
-      ]),
-    ),
-  })
+  const kindsOf = (project: string, c = config(project)) => kindsFrom(c)
   const kindOf = (project: string, v: unknown, what = 'kind') => kindIn(kindsOf(project), v, what)
   // After an await, before the act that follows it: the item as step would judge it now. Moved or halted: no act (a
   // later step sees it); over a limit: parked. An act already under way is not called back (protocol.ts factory.halt).

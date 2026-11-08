@@ -29,7 +29,7 @@ import {
 } from '../protocol.ts'
 import { acceptanceOf, draftOf, drafts, kindOfBody, onLineOf, readyRowOf, type TicketView } from '../tickets.ts'
 import { titleOf } from './db.ts'
-import { autopassOf, descOf, gist, openBlockers, readOf, unready, unreadUntil } from './factory-policy.ts'
+import { autopassOf, classIn, descOf, gist, openBlockers, readOf, unready, unreadUntil } from './factory-policy.ts'
 import { keysOf, writesOf, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 
@@ -221,11 +221,6 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     if (answer && Object.hasOwn(classesOf(c), answer)) return setClass(r, answer, 'decide')
     if (kind) return setClass(r, kind, 'kind')
     setClass(r, c?.class ?? FACTORY_CLASS, 'default')
-  }
-  const classIn = (project: string, v: string) => {
-    const ks = Object.keys(classesOf(config(project)))
-    if (!ks.includes(v)) throw new Error(`class must be one of ${ks.join(', ')}`)
-    return v
   }
   // A branch touching a protected path: its class raised to protectedClass, never lowered, the human's kept.
   const raiseClass = (r: ItemRow) => {
@@ -730,7 +725,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     if (!GATE.includes(r.state) && !(revising && r.state === (p.verdict === 'go' ? 'dropped' : 'queued')))
       throw new Error(`${r.key} is ${r.state}; only a proposed or deferred item is at the gate`)
     if (p.class !== undefined && p.verdict !== 'go') throw new Error(`class goes with go, not ${p.verdict}`)
-    if (p.class !== undefined) classIn(r.project, p.class)
+    if (p.class !== undefined) classIn(config(r.project), p.class)
     const kind = p.kind === undefined ? null : kindOf(r.project, p.kind)
     if (kind && (p.verdict === 'research' || p.verdict === 'kill'))
       throw new Error(`kind goes with go, clarify or defer, not ${p.verdict}`)
@@ -1068,7 +1063,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
       setClass(p: Params<'factory.class'>): FactoryItem {
         const r = must(p.project, p.key.toUpperCase())
         if (OFF_LINE.includes(r.state)) throw new Error(`${r.key} is ${r.state}: its class is settled`)
-        setClass(r, classIn(r.project, p.class), 'human')
+        setClass(r, classIn(config(r.project), p.class), 'human')
         return mods().view(must(r.project, r.key))
       },
       // The human's verdict at the gate (gateBy), journaled.
