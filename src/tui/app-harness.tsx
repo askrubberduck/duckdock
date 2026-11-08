@@ -135,11 +135,18 @@ export async function appHarness(
     mount = () => setOn(true)
     return on ? <App deps={deps} /> : null
   }
-  const r = (t = await testRender(<Later />, { width: o.width ?? 160, height: o.height ?? 40, kittyKeyboard: true }))
+  // exitOnCtrlC off, as main.tsx: ^c is the app's (clear, then quit on a second).
+  const r = (t = await testRender(<Later />, {
+    width: o.width ?? 160,
+    height: o.height ?? 40,
+    kittyKeyboard: true,
+    exitOnCtrlC: false,
+  }))
   r.renderer.setTerminalTitle = () => {}
   // The app runs on its own timers (the mock's events, OpenTUI's input), not inside act().
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = false
   mount()
+  r.renderer.start() // its frame loop live, as the real TUI: a layout (a scroll to the end) settles between keys
   let clock: number | undefined
 
   const frame = async () => (await r.renderOnce(), r.captureCharFrame())
@@ -169,6 +176,11 @@ export async function appHarness(
     // Date.now() ms on (CONFIRM_DELAY, ESC_AGAIN, QUIT_AGAIN), and held there until done().
     later: (ms: number) => setSystemTime(new Date((clock = (clock ?? Date.now()) + ms))),
     calls,
+    // The frame once the client calls under way settled (a page of older events, say).
+    idle: async () => {
+      while (inflight.size) await Promise.allSettled(inflight)
+      return frame()
+    },
     // This mount's state.db directory (another client's writes to it reach the TUI) and the client store.
     stateDir,
     store,
@@ -204,6 +216,7 @@ export async function fresh(o?: Parameters<typeof appHarness>[0]) {
 export async function onPr42(key: string) {
   const h = await appHarness()
   await h.until('the workspaces', (s) => s.includes('Request logging'))
+  await h.idle() // its PRs listed: tmux's keys came later than this
   await h.keys('Tab', key)
   return h
 }

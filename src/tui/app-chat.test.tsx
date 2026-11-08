@@ -1,6 +1,8 @@
 import { expect, test } from 'bun:test'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 
-import { appHarness, fresh, onPr42 } from './app-harness.tsx'
+import { appHarness, fresh, home, onPr42, PREFS_DIR } from './app-harness.tsx'
 
 // The TUI's chat and workspace views in-process (app-harness.tsx): panels and tabs, the transcript's rows, the chat
 // commands, the ticket pin, drafts and the last-open chat. The demo's TUI opens on the chat "add request logging".
@@ -210,4 +212,384 @@ test('the remembered chat removed: the usual start, no error', async () => {
     notice = rows[rows.findLastIndex((l) => l.startsWith('└')) + 1] // the line under the panels
   expect(notice).toContain('M-! answers it')
   expect(notice).not.toContain('✕')
+})
+
+// A row of the frame by its colours: whether a cell on it has bg (C.selBg) or fg (C.link halfway to white).
+const SEL = [45, 45, 47],
+  LIT = [247, 181, 149]
+type H = Awaited<ReturnType<typeof appHarness>>
+const tinted = async (h: H, y: number, what: 'bg' | 'fg', rgb: number[]) =>
+  (await h.spans()).lines[y]!.spans.some((c) => c[what].toInts().slice(0, 3).join() === rgb.join())
+// Waits (by frames, as until) for row y to take the tint or lose it.
+async function tint(h: H, y: number, what: 'bg' | 'fg', rgb: number[], on = true) {
+  for (const end = performance.now() + 2000; performance.now() < end; await Bun.sleep(10))
+    if ((await tinted(h, y, what, rgb)) === on) return
+  throw new Error(`row ${y} never ${on ? 'took' : 'lost'} ${what} ${rgb}:\n${await h.frame()}`)
+}
+// One burst: open another chat from the palette, then run a chat action from it at once (tui-harness.ts burstFrom).
+async function burstFrom(action: string) {
+  const h = await fresh()
+  await h.keys('C-k')
+  await h.type('clean build dir')
+  await h.until('the waiting chat in the palette', (s) => /│› ! app › clean build dir/.test(s))
+  await h.burst(`\r\x0b${action}\r`)
+  return h
+}
+
+test("no command mode: the composer types the old verbs, one esc interrupts, esc esc clears, tab to a list's letters", async () => {
+  const h = await fresh() // mid-turn: the open chat's turn runs on past the ask line
+  await h.type('mudcovt?')
+  await h.until('all typed', (s) => s.includes('› mudcovt?') && !s.includes('keys · ')) // u: no usage, ?: a draft
+  await h.keys('Escape') // one esc: the turn, the draft and the focus stay
+  await h.until('interrupted', (s) => s.includes('interrupted by user') && s.includes('› mudcovt?'))
+  await h.keys('Escape', 'Escape')
+  await h.until('the draft cleared', (s) => s.includes('› message (enter to send)'))
+  await h.keys('?')
+  await h.until(
+    "the composer's keys",
+    (s) => s.includes('keys · chat view') && /│[› ] \^k {6}palette/.test(s) && /│[› ] esc esc clear the draft/.test(s),
+  )
+  await h.keys('Escape', 'Tab', 'n') // the workspaces list: n is a new workspace
+  await h.until('its new-chat form', (s) => s.includes('─new chat─'))
+  await h.keys('Escape', 'Up', 'Enter') // the form (the workspace left without a chat), then the chat's row: its composer
+  await h.until(
+    'the composer focused',
+    (s) => s.includes('› message (enter to send)') && !s.includes('»workspaces') && !s.includes('» workspaces'),
+  )
+})
+
+test('esc, typing, esc keeps the draft; only two esc in a row clear it', async () => {
+  const h = await fresh() // mid-turn: the open chat's turn runs on past the ask line
+  await h.keys('Escape') // the running turn
+  await h.until('interrupted', (s) => s.includes('interrupted by user'))
+  await h.type('draft')
+  await h.keys('Escape')
+  await h.type('NEW')
+  await h.keys('Escape')
+  expect(await h.frame()).toContain('› draftNEW')
+  await h.keys('Escape')
+  await h.until('cleared by esc esc', (s) => s.includes('› message (enter to send)'))
+})
+
+test("the palette's top / latest move the transcript; it lists no composer key it cannot run", async () => {
+  const h = await fresh()
+  await h.keys('C-k')
+  await h.type('send')
+  const s = await h.until(
+    'the filtered palette, its last row drawn',
+    (s) => s.includes('│/ send') && /│[› ] reset \(rewind\).*\/reset│/.test(s),
+  )
+  expect(s).not.toMatch(/│[› ] send\s+enter│/)
+  await h.keys('Escape', 'C-k')
+  await h.type('many turns')
+  await h.keys('Enter')
+  await h.until('the long chat', (s) => / 1\s+Long refactor, many turns │/.test(s))
+  await h.keys('C-k')
+  await h.type('/top')
+  await h.keys('Enter')
+  await h.until('its top', (s) => /─ top ─┤/.test(s))
+  await h.idle() // the older page its top asked for: in tmux it lands while /latest is typed
+  await h.keys('C-k')
+  await h.type('/latest')
+  await h.keys('Enter')
+  await h.until('its end again', (s) => !/─ top ─┤/.test(s) && !/─ \d+% ─┤/.test(s))
+})
+
+test('a burst opening a chat, then /remote from the palette, turns on the chat it opened', async () => {
+  const h = await burstFrom('remote')
+  await h.until(
+    'Remote Control on the opened chat',
+    (s) => / 1 \S? ?clean build dir │/.test(s) && s.includes('Remote Control:'),
+  )
+  await h.keys('C-k') // back to the chat the TUI opened on: its remote stayed off
+  await h.type('add request logging')
+  await h.keys('Enter')
+  expect(await h.until('the first chat', (s) => / 1 \S? ?add request logging │/.test(s))).not.toContain(
+    'Remote Control:',
+  )
+})
+
+test('the same burst with remove asks to remove the chat it opened', async () => {
+  const h = await burstFrom('remove chat')
+  const s = await h.until('the remove confirm', (s) => s.includes('confirm') && /Remove chat \w+ \(/.test(s))
+  expect(s).toMatch(/Remove chat \w+ \(clean build dir\)\?/)
+})
+
+// Each key of a burst acts on the text the keys before it typed: OpenTUI reports an edit only on a microtask.
+test("a command typed and sent in one burst runs: not the menu's pick for its first character", async () => {
+  const h = await appHarness()
+  await h.until('the workspaces', (s) => s.includes('Fix the login redirect loop'))
+  await h.type('/')
+  await h.until('the menu', (s) => s.includes('/compact'))
+  await h.burst('new\r')
+  await h.until('the new-chat form', (s) => s.includes('─new chat─'))
+})
+
+test("during a turn the lists' hint says esc interrupts", async () => {
+  const h = await fresh() // mid-turn: the open chat's turn runs on past the ask line
+  await h.keys('Tab')
+  await h.until('the hint', (s) =>
+    s.trimEnd().split('\n').at(-1)!.startsWith('esc interrupt  ! approve  R restart hostd  enter open'),
+  )
+})
+
+test('n opens the new-chat form on the new workspace: esc leaves it chatless; the message field has the slash menu and keeps lines', async () => {
+  const h = await appHarness()
+  await h.until('the workspaces', (s) => s.includes('Request logging'))
+  await h.keys('Tab') // the workspaces panel's keys
+  await h.until("the workspaces panel's keys", (s) => s.includes('n new workspace') && s.includes('I import chat'))
+  await h.keys('n')
+  await h.until(
+    'the new-chat form on the new workspace',
+    (s) => s.includes('─new chat─') && s.includes('mallard · local') && s.includes('open the workspace without a chat'),
+  )
+  await h.keys('Escape') // no chat: the workspace alone
+  await h.until(
+    'the workspace without a chat',
+    (s) => !s.includes('─new chat─') && /›\s+· mallard\s+│/.test(s) && s.includes('0 chats'),
+  )
+  await h.keys('n')
+  await h.until("the second workspace's form", (s) => s.includes('─new chat─') && s.includes('teal · local'))
+  await h.keys('/', 'r')
+  await h.until(
+    'the slash menu in the message field',
+    (s) => /│─+ 1\/\d+│/.test(s) && /│› \/review \[pr\]\s+Review the current changes/.test(s),
+  )
+  await h.keys('Escape', 'BSpace', 'BSpace') // esc closes the menu only
+  expect(await h.frame()).toContain('─new chat─')
+  // ↑ goes up a line in the message (not to the field above); tab to the "or" row and shift-tab come back to it.
+  await h.keys('Space', 'Space', 'o', 'n', 'e', 'M-Enter', 't', 'w', 'o', 'Up', 'X')
+  await h.until("the edit on the message's first line", (s) => /› prompt\s+  oXne\s+│[^\n]*\n[^\n]*│\s+two\s/.test(s))
+  await h.keys('Tab')
+  await h.until('the "or" row focused', (s) => /│› or\s+open the workspace without a chat/.test(s))
+  await h.keys('BTab')
+  await h.until('the message focused again', (s) => /│› prompt\s+  oXne/.test(s))
+  await h.keys('Enter')
+  // Sent as typed: the leading spaces stay.
+  const s = await h.until(
+    'the chat started with both lines',
+    (s) => !s.includes('─new chat─') && /❯   oXne\s+│\n│.*││\s+two\s/.test(s),
+  )
+  expect(s).toMatch(/ 1 \S? ?oXne │/) // one chat, in the new workspace (teal)
+  expect(s).toMatch(/· mallard\s+│/) // the first still has none (rows show no branch)
+  expect(h.calls.filter(([, m]) => m === 'session.create')).toEqual([
+    ['local', 'session.create', expect.objectContaining({ prompt: '  oXne\ntwo' })],
+  ])
+})
+
+test('w: the PR header with its checks summary and link', async () => {
+  const h = await onPr42('w')
+  await h.until(
+    'the PR header',
+    (s) =>
+      /PR: #42 Log every request open · checks running/.test(s) && s.includes('https://github.com/me/demo/pull/42'),
+  )
+})
+
+// The system opener: a stand-in (clip.ts opener), never the real browser; it notes the URL it was given.
+test("a link (a check's) asks how to open it; with the prefs' openLinks on my browser it opens at once", async () => {
+  const { opener } = await import('./clip.ts') // after app-harness.tsx set the mock's dirs
+  const stub = join(home, 'open'),
+    opened = join(home, 'opened'),
+    was = opener.argv
+  writeFileSync(stub, `#!/bin/sh\necho "$1" >> "${opened}"\n`, { mode: 0o755 })
+  opener.argv = (u) => [stub, String(u)]
+  try {
+    const url = 'https://github.com/me/demo/pull/42/checks'
+    let h = await onPr42('c')
+    await h.until('the checks list', (s) => s.includes('Checks · #42'))
+    await h.type('test')
+    await h.until('its row', (s) => /│› … test /.test(s))
+    await h.keys('Enter')
+    await h.until('the ask', (s) => s.includes(`open ${url}`) && s.includes('b my browser  c copy link  esc cancel'))
+    expect(existsSync(opened)).toBe(false)
+    h.later(400) // a letter right after a choice opens is a typo, not the pick (CONFIRM_DELAY)
+    await h.keys('b')
+    await h.until('the link opened', () => existsSync(opened))
+    expect(readFileSync(opened, 'utf8')).toBe(`${url}\n`)
+    await h.done()
+
+    rmSync(opened)
+    h = await onPr42('c')
+    writeFileSync(join(PREFS_DIR, 'prefs.json'), JSON.stringify({ openLinks: 'system' }))
+    await h.until('the checks list', (s) => s.includes('Checks · #42'))
+    await h.type('test')
+    await h.until('its row', (s) => /│› … test /.test(s))
+    await h.keys('Enter')
+    await h.until('the link opened at once', () => existsSync(opened))
+    expect(readFileSync(opened, 'utf8')).toBe(`${url}\n`)
+    expect(await h.frame()).not.toContain(`open ${url}`)
+  } finally {
+    opener.argv = was
+  }
+})
+
+test("b in changes switches the diff's base among the app's, asking hostd for that diff", async () => {
+  const h = await onPr42('C-d') // the changes tab
+  await h.until('the branch diff', (s) => s.includes('2 files changed +8 −1 · diff · branch · ↑1'))
+  await h.keys('b')
+  await h.until('the diff against the trunk', (s) => s.includes('2 files changed +8 −1 · diff · branch · vs main'))
+  await h.keys('b') // this PR's own branch: only what is not pushed, another diff asked
+  await h.until(
+    "the diff against the PR's head",
+    (s) => s.includes('1 file changed +2 −1 · diff · branch · vs #42') && /M README\.md\s+\+2 −1 │/.test(s),
+  )
+  await h.keys('b')
+  await h.until("the workspace's own base again", (s) => s.includes('2 files changed +8 −1 · diff · branch · ↑1'))
+})
+
+test("] in changes steps to what is not committed, then each of the branch's commits, newest first", async () => {
+  const h = await onPr42('C-d')
+  await h.until('the branch diff', (s) => s.includes('· diff · branch · ↑1'))
+  await h.keys(']')
+  await h.until('the uncommitted diff', (s) => s.includes('· diff · uncommitted'))
+  await h.keys(']')
+  await h.until('the newest commit', (s) => s.includes('· diff · commit c200000 wire the p')) // the info cut beside the tabs
+  await h.keys(']')
+  await h.until('the one before', (s) => s.includes('· diff · commit c100000 start'))
+  await h.keys('[')
+  await h.until('the newest commit again', (s) => s.includes('· diff · commit c200000'))
+  await h.keys('[')
+  await h.until('the uncommitted diff again', (s) => s.includes('· diff · uncommitted'))
+  await h.keys('[')
+  await h.until('the whole branch again', (s) => s.includes('· diff · branch · ↑1'))
+})
+
+// The changes are a tab beside the chat's: the file list on the left (status, name, dir, +/-), every file's diff on
+// the right under its header. An edit mid-turn shows without leaving it.
+test('changes: a main-view tab with the file list and the stacked diff; t tree, enter folds; a mid-turn edit refreshes it', async () => {
+  const h = await fresh({ speed: 1 }) // the turn's write lands after the keys below: at 10x it would come first
+  const left = (s: string) =>
+    s
+      .split('\n')
+      .map((l) => l.slice(0, 44))
+      .join('\n')
+  expect(left(await h.frame())).not.toMatch(/changes|scripts/) // the left column: the workspaces only
+  await h.type('write notes.md')
+  await h.keys('Enter', 'C-d') // sent: ^d (nothing to delete) is the changes tab
+  let s = await h.until(
+    'the changes tab',
+    (s) =>
+      /│ \+ │ changes \d+ │ scripts/.test(s)
+      && /│ M app\.ts src\s+\+5 −1 │ ▾ M app\.ts src\s+\+5 −1 │/.test(s)
+      && /│ A log\.ts src\s+\+3 −0 │/.test(s),
+  )
+  expect(s).toMatch(/▾ A log\.ts src\s+\+3 −0 │\n.*1 \+ export function log/)
+  expect(s).toContain('enter fold/unfold  t tree/flat')
+  await h.keys('j') // log.ts, before the turn writes
+  s = await h.until(
+    'the file the turn wrote, while it still runs',
+    (s) => /│ A notes\.md\s+\+1 −0 │/.test(s) && s.includes('3 files changed +9 −1'),
+    8000,
+  )
+  expect(s).not.toContain('echo: write notes.md') // the turn has not ended (nor is its chat on screen)
+  expect(s.indexOf('A notes.md')).toBeLessThan(s.indexOf('M app.ts')) // listed before the file picked
+  await h.keys('Enter') // still log.ts, by its path
+  await h.until('log.ts folded', (s) => /│ ▸ A log\.ts/.test(s) && /│ ▾ M app\.ts/.test(s) && /│ ▾ A notes\.md/.test(s))
+  await h.keys('t')
+  await h.until(
+    'the tree',
+    (s) => /│ src\/\s+│/.test(s) && /│   M app\.ts\s+\+5 −1 │/.test(s) && /│ A notes\.md\s+\+1 −0 │/.test(s),
+  )
+  await h.keys('k', 'Enter') // app.ts: above log.ts in the tree
+  await h.until('app.ts folded', (s) => /│ ▸ M app\.ts src\s+\+5 −1 │/.test(s) && /│ ▸ A log\.ts/.test(s))
+  await h.keys('j', 'j', 'Space') // notes.md, after the src folder
+  await h.until('all folded', (s) => /│ ▸ M app\.ts/.test(s) && /│ ▸ A log\.ts/.test(s) && /│ ▸ A notes\.md/.test(s))
+  await h.keys('Left') // the chat's tab again (esc would interrupt the turn)
+  await h.until('the chat again', (s) => s.includes('› message (enter to send)') && !/│ ▸ M app\.ts/.test(s))
+})
+
+// The input grows with its wrapped rows, not only its newlines, and shrinks back.
+test("the composer and the form's message grow with a wrapping line and shrink when it goes", async () => {
+  const h = await appHarness({ width: 100 })
+  await h.until('the chat', (s) => s.includes('› message (enter to send)'))
+  const long = 'w'.repeat(150) // wider than the input: three rows
+  await h.type('a')
+  await h.keys('M-Enter')
+  await h.type(long)
+  // every row shows: the first line was not scrolled away
+  await h.until('the composer grown to four rows', (s) =>
+    /│ › a\s+│\n.*│   w{20,}\s*│\n.*│   w{20,}\s*│\n.*│   w+\s*│\n.*└/.test(s),
+  )
+  await h.keys('C-c') // clear: back to one row
+  await h.until('the composer shrunk to one row', (s) => /├─+┤\n(.*│ [◐⧗▶] .*\n)*.*│ › \S/.test(s)) // under the running strip
+  await h.keys('Tab', 'n')
+  await h.until('the new-chat form', (s) => s.includes('─new chat─'))
+  for (let i = 0; i < 12 && !/│› prompt/.test(await h.frame()); i++) await h.keys('Tab')
+  await h.type('a')
+  await h.keys('M-Enter')
+  await h.type(long)
+  await h.until("the form's message grown to its wrapped rows", (s) =>
+    /› prompt\s+a\s+│.*\n.*│\s+w{20,}\s*│.*\n.*│\s+w{20,}\s*│.*\n.*│  or /.test(s),
+  )
+})
+
+// Hover: the pointer over a button gives it the selection tone, over a link brightens it; leaving takes both back.
+test('the pointer over a button or a link highlights it until it leaves', async () => {
+  const h = await appHarness()
+  const s = await h.until(
+    'the whole demo chat',
+    (s) => s.includes('docs/api/http') && s.includes('e2e suite: 48 passed'),
+  )
+  const lines = s.split('\n')
+  expect(await tinted(h, 0, 'bg', SEL)).toBe(false)
+  await h.mouse.moveTo(lines[0]!.indexOf('│ + ') + 2, 0) // the tabs' +
+  await tint(h, 0, 'bg', SEL)
+  await h.mouse.moveTo(70, 3)
+  await tint(h, 0, 'bg', SEL, false)
+
+  const y = lines.findIndex((l) => l.includes('docs/api/http'))
+  expect(await tinted(h, y, 'fg', LIT)).toBe(false)
+  await h.mouse.moveTo(lines[y]!.indexOf('https') + 3, y)
+  await tint(h, y, 'fg', LIT)
+  await h.mouse.moveTo(70, 3)
+  await tint(h, y, 'fg', LIT, false)
+})
+
+// Menus and lists by mouse: hovered rows take the selection tone; a click is selecting the row and its key (a slash
+// command: tab, inserting it; a workspace row: enter, opening its chat).
+test('a slash command and a workspace row highlight under the pointer and act on a click', async () => {
+  const h = await fresh() // the other chat's ask line first: arriving between a point and its click, it moves the rows
+  const at = (s: string, what: string) => {
+    const y = s.split('\n').findIndex((l) => l.includes(what))
+    return [s.split('\n')[y]!.indexOf(what) + 2, y] as const
+  }
+  await h.type('/i') // /import first: the agent's commands come after duckdock's own
+  const [sx, sy] = at(await h.until('the slash menu', (s) => /\/init\s+Write/.test(s)), '/init')
+  expect(await tinted(h, sy, 'bg', SEL)).toBe(false) // the first command is the picked one
+  await h.mouse.moveTo(sx, sy)
+  await tint(h, sy, 'bg', SEL)
+  await h.mouse.click(sx, sy)
+  await h.until('/init in the composer', (s) => /› \/init\s/.test(s) && !/\/init\s+Write/.test(s))
+
+  const [wx, wy] = at(await h.frame(), 'Fix the login redirect loop')
+  expect(await tinted(h, wy, 'bg', SEL)).toBe(false)
+  await h.mouse.moveTo(wx, wy)
+  await tint(h, wy, 'bg', SEL)
+  await h.mouse.click(wx, wy)
+  await h.until(
+    'its chat open',
+    (s) => /»\s+1\s+\S?\s*Fix the login redirect loop │/.test(s) && /│›\s+Fix the login redirect loop/.test(s),
+  )
+})
+
+// A popup owns the mouse: a click on a row behind it neither selects that row nor presses the popup's enter
+// (the new-chat form, its host choice focused, would send itself).
+test('a click behind the new-chat form leaves the form and the selection alone', async () => {
+  const h = await appHarness()
+  await h.until('the workspaces', (s) => s.includes('Fix the login redirect loop'))
+  await h.type('/new')
+  await h.keys('Enter')
+  const f = await h.until('the new-chat form', (s) => s.includes('─new chat─') && /│\s+host\s/.test(s))
+  await h.mouse.click(
+    65,
+    f.split('\n').findIndex((l) => /│\s+host\s/.test(l)),
+  )
+  const s0 = await h.until('its host choice focused', (s) => /›\s+host\s/.test(s))
+  const y = s0.split('\n').findIndex((l) => l.includes('Fix the login redirect loop'))
+  await h.mouse.click(s0.split('\n')[y]!.indexOf('Fix') + 2, y)
+  const s = await h.frame()
+  expect(s).toContain('─new chat─') // not sent
+  expect(s).not.toMatch(/│›\s+Fix the login redirect loop/) // not selected
+  expect(h.calls.some(([, m]) => m === 'session.create')).toBe(false)
 })
