@@ -30,7 +30,7 @@ import type {
 import { git } from './git.ts'
 import { cleanup, client, commit, readBlob, repo, start, temp, until, waitStatus } from './hostd-harness.ts'
 import { redact } from './redact.ts'
-import { idleLimits } from './sessions.ts'
+import { idleLimits } from './sessions-turns.ts'
 import {
   STYLE_TEXT,
   checkHost,

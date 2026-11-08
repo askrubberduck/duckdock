@@ -26,7 +26,7 @@ import {
   PNG,
   sha256,
 } from './hostd-harness.ts'
-import { shellLimits } from './sessions.ts'
+import { shellLimits } from './sessions-turns.ts'
 
 afterEach(cleanup)
 

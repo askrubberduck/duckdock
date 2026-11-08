@@ -1,0 +1,334 @@
+import { lstatSync, rmSync } from 'node:fs'
+import { isAbsolute, join } from 'node:path'
+
+import { type Params, type Result, type Workspace, type DiffAt } from '../protocol.ts'
+import { mergedPr } from './gh.ts'
+import {
+  checkBranch,
+  checkpoint,
+  commitsOf,
+  diffCommit,
+  diffRange,
+  diffRefs,
+  diffSize,
+  diffWorking,
+  git,
+  hasRef,
+  head,
+  tryGit,
+} from './git.ts'
+import { capRedacted } from './redact.ts'
+import { ref } from './sessions-turns.ts'
+import type { Ctx } from './sessions.ts'
+
+// Workspace.diff is taken this long after an ask for it; asks meanwhile ride along (a burst of turn ends: one look).
+// sweepMs: every live workspace is looked at again this often, for edits and commits made outside a chat. Mutable for
+// tests; read at start.
+// ponytail: a sweep snapshots each live worktree (git add -A to a temp index); watch it on hosts with many big trees.
+export const diffLimits = { delayMs: 2_000, sweepMs: 2 * 60_000 }
+export type Base = { name: string; local: string | null; origin: string | null }
+
+// Workspace.diff, workspace.diff and workspace.revert.
+export function createDiff(cx: Ctx) {
+  const { db, home, settings, must, redact } = cx
+  // A workspace's base branch and its full refs that exist here (a tag named like it would win a short name): its
+  // baseBranch; else (null, or gone) the repo's default: origin/HEAD's, else main or master, else the project path's.
+  async function baseOf(w: Workspace): Promise<Base | null> {
+    const [def, here] = await Promise.all([
+      tryGit(w.dir, ['symbolic-ref', '-q', 'refs/remotes/origin/HEAD']).then((r) =>
+        r?.replace(/^refs\/remotes\/origin\//, ''),
+      ),
+      cx.checkedOut(w.repoPath),
+    ])
+    const names = [w.baseBranch, def, 'main', 'master', here].filter((n): n is string => !!n)
+    // One git for every candidate (a spawn each is what a busy host feels); a pattern also matches refs under it, so
+    // only exact names count.
+    const refs = names.flatMap((n) => [`refs/heads/${n}`, `refs/remotes/origin/${n}`])
+    const out = await tryGit(w.dir, ['for-each-ref', '--format=%(refname)', ...refs])
+    if (out === null) return null
+    const have = new Set(out.split('\n'))
+    const ref = (r: string) => (have.has(r) ? r : null)
+    for (const name of names) {
+      const local = ref(`refs/heads/${name}`),
+        origin = ref(`refs/remotes/origin/${name}`)
+      if (local || origin) return { name, local, origin }
+    }
+    return null
+  }
+  // A workspace's own base (protocol.ts workspace.diff), never stored: where HEAD (on branch b, else detached) left its
+  // base branch, the nearer of its local and origin copies (a local main's unpushed commits are not the workspace's);
+  // null on the base branch itself or outside git.
+  async function ownBase(w: Workspace, b?: string | null, base?: Base | null) {
+    ;[b, base] = await Promise.all([b === undefined ? cx.checkedOut(w.dir) : b, base === undefined ? baseOf(w) : base])
+    if (!base || b === base.name) return null
+    return tryGit(w.dir, ['merge-base', 'HEAD', ...[base.local, base.origin].filter((r) => r !== null)])
+  }
+
+  // workspace.diff's base: a branch is where HEAD left it (origin's copy first: what its PR shows), else the own base.
+  // own: ownBase(w) when the caller has it already.
+  async function diffBase(w: Workspace, base: unknown, own?: string | null) {
+    if (base === undefined) return (own === undefined ? await ownBase(w) : own) ?? head(w.dir)
+    const b = await checkBranch(w.repoPath, base)
+    for (const r of [`refs/remotes/origin/${b}`, `refs/heads/${b}`]) {
+      if (await hasRef(w.dir, r)) {
+        const mb = await tryGit(w.dir, ['merge-base', 'HEAD', r])
+        if (mb) return mb
+      }
+    }
+    throw new Error(`no branch ${b} here or on origin`)
+  }
+
+  // Workspace.diff: workspace.diff's default view in lines, one workspace at a time (one git snapshot + numstat each).
+  const diffAsked = new Set<string>()
+  let diffs = Promise.resolve()
+  function queueDiff(id: string) {
+    if (diffAsked.has(id)) return
+    diffAsked.add(id)
+    setTimeout(() => {
+      diffAsked.delete(id)
+      // Checked when its turn comes, not when queued: stopAll waits for the chain, and the DB closes after it.
+      diffs = diffs.then(() => (cx.down ? undefined : lookDiff(id))).catch(() => {})
+    }, diffLimits.delayMs).unref()
+  }
+  async function lookDiff(id: string) {
+    const w = db.workspace(id)
+    if (!w || w.archivedAt) return
+    cx.holdsHome(w) // its snapshot would take duckdock's own files into the repo
+    const b = await cx.checkedOut(w.dir)
+    cx.syncBranch(w, b)
+    const own = await ownBase(w, b),
+      base = own ?? (await head(w.dir))
+    const size = base ? await diffSize(w.dir, base, join(home, 'tmp')) : undefined
+    if (size === null) return // mid merge/rebase: the last one stays
+    const d = size && {
+      ...size,
+      ahead: own ? Number((await tryGit(w.dir, ['rev-list', '--count', `${own}..HEAD`])) ?? 0) : 0,
+    }
+    const now = db.workspace(id)
+    if (!now || now.archivedAt || JSON.stringify(now.diff) === JSON.stringify(d)) return
+    db.setDiff(id, d ?? null)
+    cx.wsChanged(id)
+  }
+
+  // A path workspace.revert may take: relative, no empty, . or .. segment, none that is .git in any case or with
+  // characters a filesystem ignores (HFS+; NTFS's trailing dots and spaces).
+  const dotGit = (x: string) =>
+    x
+      .normalize('NFC')
+      .replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g, '')
+      .replace(/[. ]+$/, '')
+      .toLowerCase() === '.git'
+  const revertPath = (x: unknown): x is string =>
+    typeof x === 'string'
+    && !!x
+    && x.length <= 4096
+    && !x.includes('\0')
+    && !isAbsolute(x)
+    && !x.split('/').some((y) => !y || y === '.' || y === '..' || dotGit(y))
+  const NOT_TRACKED = (x: string) => `${x} is not tracked by git; only tracked files can be reverted`
+
+  // Why each path can't go back to base through git restore, or null. Anything on disk at the path must be in the
+  // index (an untracked or ignored file there would be overwritten, and no checkpoint holds it); with nothing on
+  // disk, the index or the base must have it. Never a directory or submodule on either side, and every parent must
+  // be a real directory or absent (restore unlinks a file or link in the way to mkdir). These lstats and the restore
+  // are not atomic against writers outside hostd's lock (a user's own shell); git's verify_path refuses .git
+  // aliases too, the check here is defence in depth.
+  async function revertBlock(dir: string, base: string, paths: string[]) {
+    const out = new Map<string, string | null>()
+    const ok = paths.filter((x) =>
+      revertPath(x) ? true : (out.set(x, 'path must be relative to the workspace, outside .git'), false),
+    )
+    const inBase = new Map<string, string>(),
+      inIndex = new Map<string, string>() // path -> object type / mode
+    for (let i = 0; i < ok.length; i += 200) {
+      const specs = ok.slice(i, i + 200).map((x) => `:(literal)${x}`)
+      // "<mode> <type> <object>\t<path>" and "<mode> <object> <stage>\t<path>": exact paths only (a directory is
+      // one tree entry, unrecursed; -t keeps it when a path under it is asked too; a case alias does not match).
+      const [tree, index] = await Promise.all([
+        git(dir, ['ls-tree', '-t', '-z', base, '--', ...specs]),
+        git(dir, ['ls-files', '-z', '-s', '--', ...specs]),
+      ])
+      for (const l of tree.split('\0')) if (l) inBase.set(l.slice(l.indexOf('\t') + 1), l.split(' ')[1]!)
+      for (const l of index.split('\0')) if (l) inIndex.set(l.slice(l.indexOf('\t') + 1), l.split(' ')[0]!)
+    }
+    for (const x of ok) {
+      const b = inBase.get(x),
+        m = inIndex.get(x)
+      let st: ReturnType<typeof lstatSync> | null = null
+      try {
+        st = lstatSync(join(dir, x))
+      } catch {}
+      const parts = x.split('/')
+      const blocked = parts
+        .slice(1)
+        .map((_, i) => parts.slice(0, i + 1).join('/'))
+        .find((pre) => {
+          try {
+            return !lstatSync(join(dir, pre)).isDirectory()
+          } catch {
+            return false
+          }
+        })
+      out.set(
+        x,
+        blocked
+          ? `${blocked} is a file or link here; move it first`
+          : b === 'commit' || m === '160000'
+            ? "submodules can't be reverted here; use git inside the submodule"
+            : st?.isDirectory()
+              ? `${x} is a directory here; revert its files one by one`
+              : b && b !== 'blob'
+                ? `${x} is a directory at the base; revert its files one by one`
+                : st && m === undefined
+                  ? NOT_TRACKED(x)
+                  : !st && m === undefined && !b
+                    ? NOT_TRACKED(x)
+                    : null,
+      )
+    }
+    return out
+  }
+  const diffAt = async (dir: string, base: string): Promise<DiffAt> => {
+    const [h, branch] = await Promise.all([head(dir), cx.checkedOut(dir)])
+    return { base, head: h, branch }
+  }
+
+  // A branch view: the diff, what it was taken against, and per file whether workspace.revert takes it.
+  async function branchDiff(dir: string, base: string | null) {
+    const [at, d] = await Promise.all([base ? diffAt(dir, base) : null, diffWorking(dir, base, join(home, 'tmp'))])
+    if (!at) return d
+    const why = await revertBlock(
+      dir,
+      at.base,
+      d.stat.flatMap((x) => (x.from ? [x.path, x.from] : [x.path])),
+    )
+    return {
+      ...d,
+      at,
+      stat: d.stat.map((x) => ({ ...x, revertable: !why.get(x.path) && (!x.from || !why.get(x.from)) })),
+    }
+  }
+
+  async function workspaceDiff(p: Params<'workspace.diff'>): Promise<Result<'workspace.diff'>> {
+    const w = cx.mustWs(p.id)
+    cx.holdsHome(w)
+    if ([p.base, p.commit, p.uncommitted, p.turn, p.pr].filter((x) => x !== undefined).length > 1)
+      throw new Error('one of base, commit, uncommitted, turn and pr at most')
+    if (p.sessionId !== undefined && must(p.sessionId).workspace.id !== w.id)
+      throw new Error(`session ${p.sessionId} is not in workspace ${w.id}`)
+    const dir = cx.dirOf(w),
+      own = await ownBase(w)
+    const commitsP = commitsOf(dir, own, own ? 50 : 20) // never rejects (tryGit); runs alongside the diff
+    if (p.uncommitted !== undefined) {
+      return { ...(await diffWorking(dir, await head(dir), join(home, 'tmp'))), commits: await commitsP }
+    }
+    if (p.commit !== undefined) {
+      const c = /^[0-9a-f]{4,64}$/.test(p.commit)
+        ? await tryGit(dir, ['rev-parse', '-q', '--verify', `${p.commit}^{commit}`])
+        : null
+      if (!c || (await tryGit(dir, ['merge-base', '--is-ancestor', c, 'HEAD'])) === null)
+        throw new Error(`no commit ${JSON.stringify(p.commit)} on this branch`)
+      return { ...(await diffCommit(dir, c)), commits: await commitsP }
+    }
+    if (p.pr !== undefined) {
+      const h = settings.hostEnv()
+      const m = await mergedPr(w.repoPath, p.pr, h.env).catch((e: Error) => {
+        throw new Error(capRedacted(String(e?.message ?? e), (x) => redact(x, h.secrets), 2000, 'head', '').trim())
+      })
+      const from = await tryGit(dir, ['merge-base', m.head, `${m.merge}^1`])
+      if (!from) throw new Error(`PR #${p.pr}: its head and merge commit share no history here`)
+      return { ...(await diffRange(dir, from, m.head)), commits: await commitsP }
+    }
+    if (p.turn === undefined)
+      return { ...(await branchDiff(dir, await diffBase(w, p.base, own))), commits: await commitsP }
+    if (!p.sessionId) throw new Error(`a turn diff needs a session of workspace ${w.id}`)
+    return {
+      ...(await diffRefs(dir, ref(p.sessionId, p.turn, 'start'), ref(p.sessionId, p.turn, 'end'))),
+      commits: await commitsP,
+    }
+  }
+
+  // Started by createSessions once the startup cleanup ran.
+  const diffSweep = () => {
+    const t = setInterval(() => {
+      for (const w of db.workspaces()) if (!w.archivedAt) queueDiff(w.id)
+    }, diffLimits.sweepMs)
+    t.unref()
+    return t
+  }
+
+  const api = {
+    workspaceDiff,
+    // Only through git restore from the base: it writes or (no-overlay) removes the path and never goes through a
+    // symlinked parent. git rm does (2.56 unlinks through a parent swapped for a link), so it is not used. What it
+    // may take: revertBlock. The repo's own git filter drivers run in the checkpoint and the restore whatever the
+    // project's trust in duckdock (they come from its git config), as they do for any git command there.
+    workspaceRevert(p: Params<'workspace.revert'>) {
+      if (!revertPath(p.path) || (p.from !== undefined && !revertPath(p.from)))
+        throw new Error('path must be relative to the workspace, outside .git')
+      const paths = [...new Set([p.path, p.from ?? p.path])],
+        at = p.at
+      return cx.serial(p.id, async () => {
+        const w = cx.opWs(p.id)
+        if (w.archivedAt) throw new Error(`workspace ${w.name} is archived; restore it first`)
+        const dir = cx.dirOf(w)
+        cx.holdsHome(w)
+        const why = cx.busyWhy(w.id)
+        if (why) throw new Error(why)
+        // Reads that don't depend on each other run together (each is a git spawn); their errors keep this order.
+        const busy = cx.notBusy(dir, w.dir),
+          baseP = diffBase(w, p.base)
+        baseP.catch(() => {})
+        await busy
+        const base = await baseP
+        if (!base) throw new Error(`workspace ${w.name} has no base to revert to`)
+        const [now, blocks] = await Promise.all([diffAt(dir, base), revertBlock(dir, base, paths)])
+        if (now.base !== at.base || now.head !== at.head || now.branch !== at.branch)
+          throw new Error('the changes list is out of date; refresh')
+        const no = paths.map((x) => blocks.get(x)).find(Boolean)
+        if (no) throw new Error(no)
+        const name = `revert-${w.id}-${Date.now()}`,
+          specs = paths.map((x) => `:(literal)${x}`)
+        const [cp, ls] = await Promise.all([
+          checkpoint(dir, name, join(home, 'tmp')),
+          git(dir, ['ls-files', '-z', '-s', '--', ...specs]),
+        ])
+        if (!cp) throw new Error('could not save a checkpoint first; nothing reverted')
+        const staged = ls.split('\0').filter(Boolean)
+        try {
+          await git(dir, ['restore', `--source=${base}`, '--staged', '--worktree', '--', ...specs])
+        } catch (e) {
+          // A restore that fails midway (a filter erroring) can leave one path gone and the other not back: put
+          // both back as they were, files from the checkpoint and index entries as listed just before.
+          const err = (e instanceof Error ? e.message : String(e)).trimEnd()
+          try {
+            const inCp = new Set(
+              (await git(dir, ['ls-tree', '-z', '--name-only', cp, '--', ...specs])).split('\0').filter(Boolean),
+            )
+            if (inCp.size)
+              await git(dir, [
+                'restore',
+                `--source=${cp}`,
+                '--worktree',
+                '--',
+                ...[...inCp].map((x) => `:(literal)${x}`),
+              ])
+            for (const x of paths) if (!inCp.has(x)) rmSync(join(dir, x), { force: true })
+            for (const x of paths) await git(dir, ['update-index', '--force-remove', '--', x])
+            for (const l of staged) {
+              const [mode, sha] = l.split(' ')
+              await git(dir, ['update-index', '--add', '--cacheinfo', `${mode},${sha},${l.slice(l.indexOf('\t') + 1)}`])
+            }
+          } catch (e2) {
+            throw new Error(
+              `${err}; putting ${paths.join(' and ')} back failed too (${e2 instanceof Error ? e2.message : e2}): they are in refs/duckdock-checkpoints/${name}`,
+            )
+          }
+          throw new Error(`${err}; nothing reverted`)
+        }
+        return {}
+      })
+    },
+  }
+  return { queueDiff, ownBase, baseOf, workspaceDiff, diffSweep, diffsDone: () => diffs, api }
+}
