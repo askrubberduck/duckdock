@@ -14,7 +14,7 @@ import { COMMENT_MAX } from './factory-gate.ts'
 import { costOf, criteriaOf, paid, tableOf } from './factory-line.ts'
 import { gist, overOf } from './factory-policy.ts'
 import { askingOf, droppedOf, isDoc, rolesIn, type Dispute, type ItemRow } from './factory-store.ts'
-import type { Ctx } from './factory.ts'
+import type { Ctx, Deps } from './factory.ts'
 import { runFile } from './proc.ts'
 
 // role:<name> or role+report:<name>: the role; else (the human) null.
@@ -49,7 +49,7 @@ export type Side = {
 }
 
 // A role's read-only chats: the builder's questions and disputes answered, a delivered document accepted.
-export function createRoles(cx: Ctx) {
+export function createRoles(cx: Deps, mods: () => Ctx) {
   const {
     chat,
     config,
@@ -79,7 +79,7 @@ export function createRoles(cx: Ctx) {
   // place; nothing is pushed.
   const deliver = (r: ItemRow) => {
     move(r, 'delivered', null, { acceptor: acceptorOf(r), role_sent: 0, role_turns: 0 })
-    if (roleAcceptor(r.acceptor)) setTimeout(() => void cx.serial(r, () => roleStep(r)))
+    if (roleAcceptor(r.acceptor)) setTimeout(() => void mods().serial(r, () => roleStep(r)))
   }
   // The level for its kind ([factory.accept]), unless the item was lowered to the human; a role not in [roles] (or not
   // claude's): the human.
@@ -126,7 +126,7 @@ export function createRoles(cx: Ctx) {
     })
     const over = overOf(r, config(r.project))
     if (over) return accepting(r) ? acceptToHuman(r, over) : park(r, over)
-    setTimeout(() => void cx.serial(r, () => roleStep(r)))
+    setTimeout(() => void mods().serial(r, () => roleStep(r)))
   }
   // The open question's way to its answer, from the item as stored (tick, the ask, each turn's end): a role's chat
   // made (or the item's own kept) and asked, reminded once, then the human's; an answer in goes to the builder once
@@ -385,7 +385,7 @@ export function createRoles(cx: Ctx) {
               report: roleAcceptor(r.acceptor)?.report ? 1 : 0,
             }),
           }),
-          cx.credit(r, 'helped')
+          mods().credit(r, 'helped')
         ),
       )() // its log row, its state and its lessons' credit, as one
       // The ticket goes to done only once it has the document: a failed comment is a log note, the ticket stays.
@@ -397,7 +397,7 @@ export function createRoles(cx: Ctx) {
         ) // the note too, before the cap
         const body = full.length > COMMENT_MAX ? full.slice(0, COMMENT_MAX - cut.length) + cut : full
         void tell(r.project, r.key, body).then(
-          () => !cx.down && cx.ticket(at, 'done'),
+          () => !cx.down && mods().ticket(at, 'done'),
           (e) => void (!cx.down && log(at, at.state, at.state, `tracker: ${(e as Error)?.message ?? e}`)),
         )
       }
@@ -442,8 +442,8 @@ export function createRoles(cx: Ctx) {
       answer: p.text.trim(),
       ...(by !== 'the human' && { asking: JSON.stringify({ ...askingOf(r.asking), by }) }),
     })
-    setTimeout(() => void cx.serial(r, () => roleStep(r)))
-    return cx.view(r)
+    setTimeout(() => void mods().serial(r, () => roleStep(r)))
+    return mods().view(r)
   }
   // On the open dispute; the builder is told once its turn is over (roleStep). drop: the criterion out of this run's
   // inspections from the next round on, by its text; a kind's two fixed criteria never (6b), whoever says so. revise: a
@@ -493,8 +493,8 @@ export function createRoles(cx: Ctx) {
         }),
       })
     })()
-    setTimeout(() => void cx.serial(r, () => roleStep(r)))
-    return cx.view(r)
+    setTimeout(() => void mods().serial(r, () => roleStep(r)))
+    return mods().view(r)
   }
   return {
     api: {
@@ -502,7 +502,7 @@ export function createRoles(cx: Ctx) {
       // untrusted: stored redacted, shown, and put to the role as data. A name no role has asks the human.
       ask(p: Params<'factory.ask'>): Result<'factory.ask'> {
         const id = sessions.caller(p.token),
-          r = cx.bySession(id)
+          r = mods().bySession(id)
         if (!r) throw new Error('factory_ask: this chat builds no item now')
         if (r.asking) throw new Error('factory_ask: a question is open already: end your turn, its answer comes next')
         const n = r.asks_attempt === r.attempts ? r.asks : 0,
@@ -520,7 +520,7 @@ export function createRoles(cx: Ctx) {
                 sessions.secrets(id),
               )
             : undefined,
-          product = !role && cx.wants(r.project, 'question') && !cx.decideOf(r.project) // the human's: the product's first (decide's first, then onward)
+          product = !role && mods().wants(r.project, 'question') && !mods().decideOf(r.project) // the human's: the product's first (decide's first, then onward)
         log(
           r,
           r.state,
@@ -541,8 +541,8 @@ export function createRoles(cx: Ctx) {
           asks: n + 1,
           asks_attempt: r.attempts,
         })
-        if (role) setTimeout(() => void cx.serial(r, () => roleStep(r)))
-        else cx.escalate(r, 'question', ts, askText({ question, options }), '', product)
+        if (role) setTimeout(() => void mods().serial(r, () => roleStep(r)))
+        else mods().escalate(r, 'question', ts, askText({ question, options }), '', product)
         return {}
       },
       // A role's answer: only the asked role's chat of that item, while its question is open and unanswered. Untrusted:
@@ -554,14 +554,14 @@ export function createRoles(cx: Ctx) {
         if (!o || o.r.state !== 'working' || q?.to !== o.name || o.r.answer != null)
           throw new Error('factory_answer: this chat has no open question to answer')
         set(o.r, { answer: settings.redact(p.text.trim(), sessions.secrets(id)) })
-        setTimeout(() => void cx.serial(o.r, () => roleStep(o.r)))
+        setTimeout(() => void mods().serial(o.r, () => roleStep(o.r)))
         return {}
       },
       // The builder's dispute of a criterion its run's latest verdict failed: only a working item's own chat, never one of
       // its kind's two fixed criteria, one open at a time, DISPUTES a run. why: untrusted, stored redacted, shown.
       disputeOpen(p: Params<'factory.dispute_open'>): Result<'factory.dispute_open'> {
         const id = sessions.caller(p.token),
-          r = cx.bySession(id)
+          r = mods().bySession(id)
         if (!r) throw new Error('factory_dispute: this chat builds no item now')
         if (r.dispute)
           throw new Error("factory_dispute: a dispute is open already: end your turn, the human's verdict comes next")
@@ -583,7 +583,7 @@ export function createRoles(cx: Ctx) {
           throw new Error(`factory_dispute: ${c.id} always holds for this kind of task: it cannot be disputed`)
         const why = settings.redact(p.why.trim(), sessions.secrets(id))
         const ts = Date.now(),
-          product = cx.wants(r.project, 'dispute') && !cx.decideOf(r.project) // the product's first (decide's first, then onward)
+          product = mods().wants(r.project, 'dispute') && !mods().decideOf(r.project) // the product's first (decide's first, then onward)
         log(r, r.state, r.state, `dispute ${c.id}: ${gist(why)}`)
         set(r, {
           dispute: JSON.stringify({
@@ -597,7 +597,7 @@ export function createRoles(cx: Ctx) {
           disputes: r.disputes + 1,
         })
         const matter = `criterion ${c.id}: ${c.text}\n\nwhy (the builder's): ${why}\n\nevidence (the inspector's): ${c.evidence || '(none given)'}`
-        cx.escalate(r, 'dispute', ts, matter, c.id, product)
+        mods().escalate(r, 'dispute', ts, matter, c.id, product)
         return {}
       },
       // A role's verdict as the acceptor: only that role's chat of the delivered item. revert: the document it accepted,
@@ -611,7 +611,7 @@ export function createRoles(cx: Ctx) {
           if (!h) throw new Error('factory_accept_verdict: this chat accepted nothing to revert')
           if (!(h.r.held_until! > Date.now()))
             throw new Error(`factory_accept_verdict: ${h.r.key} is past its held window`)
-          cx.decide(h.r, 'escaped', `reverted by role:${h.name}${note ? `: ${gist(note)}` : ''}`)
+          mods().decide(h.r, 'escaped', `reverted by role:${h.name}${note ? `: ${gist(note)}` : ''}`)
           return {}
         }
         if (!o || accepting(o.r) !== o.name)
@@ -630,14 +630,14 @@ export function createRoles(cx: Ctx) {
           if (r.state !== 'accepted' || !r.report) throw new Error(`${r.key} has no acceptance by a role to see`)
           log(r, r.state, r.state, note ? `seen by the human: ${note}` : 'seen by the human')
           set(r, { report: 0 })
-          return cx.view(r)
+          return mods().view(r)
         }
         // A pr item's, under [factory.merge]: the human's accept on its sha, a fact of its merge by rule (M5, M6).
         if (r.state === 'pr' && p.verdict === 'accept' && config(r.project)?.merge) {
           if (!r.sha) throw new Error(`${r.key} has no candidate sha to accept`)
           set(r, { signed: r.sha })
           log(r, r.state, r.state, `accepted by the human at ${r.sha.slice(0, 12)}${note ? `: ${note}` : ''}`)
-          return cx.view(r)
+          return mods().view(r)
         }
         if (r.state !== 'delivered')
           throw new Error(
@@ -645,18 +645,18 @@ export function createRoles(cx: Ctx) {
           )
         if (halted(r.project)) throw new Error(`the line is halted: ${r.key} waits for it to run again`)
         await acceptance(r, 'human', p.verdict === 'accept', note)
-        return cx.view(must(r.project, r.key))
+        return mods().view(must(r.project, r.key))
       },
       // The human's answer to a question asked of the human (answerBy), journaled.
       answer(p: Params<'factory.answer'>): FactoryItem {
         const i = answerBy(p, 'the human')
-        cx.journal(must(i.project, i.key), 'question', 'answer', null, askText(i.asking!), p.text.trim())
+        mods().journal(must(i.project, i.key), 'question', 'answer', null, askText(i.asking!), p.text.trim())
         return i
       },
       // The human's verdict on the open dispute (disputeBy), journaled.
       dispute(p: Params<'factory.dispute'>): FactoryItem {
         const i = disputeBy(p, 'the human')
-        cx.journal(
+        mods().journal(
           must(i.project, i.key),
           'dispute',
           p.verdict,

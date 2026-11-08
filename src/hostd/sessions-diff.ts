@@ -19,7 +19,7 @@ import {
 } from './git.ts'
 import { capRedacted } from './redact.ts'
 import { ref } from './sessions-turns.ts'
-import type { Ctx } from './sessions.ts'
+import type { Ctx, Deps } from './sessions.ts'
 
 // Workspace.diff is taken this long after an ask for it; asks meanwhile ride along (a burst of turn ends: one look).
 // sweepMs: every live workspace is looked at again this often, for edits and commits made outside a chat. Mutable for
@@ -29,7 +29,7 @@ export const diffLimits = { delayMs: 2_000, sweepMs: 2 * 60_000 }
 export type Base = { name: string; local: string | null; origin: string | null }
 
 // Workspace.diff, workspace.diff and workspace.revert.
-export function createDiff(cx: Ctx) {
+export function createDiff(cx: Deps, mods: () => Ctx) {
   const { db, home, settings, must, redact } = cx
   // A workspace's base branch and its full refs that exist here (a tag named like it would win a short name): its
   // baseBranch; else (null, or gone) the repo's default: origin/HEAD's, else main or master, else the project path's.
@@ -38,7 +38,7 @@ export function createDiff(cx: Ctx) {
       tryGit(w.dir, ['symbolic-ref', '-q', 'refs/remotes/origin/HEAD']).then((r) =>
         r?.replace(/^refs\/remotes\/origin\//, ''),
       ),
-      cx.checkedOut(w.repoPath),
+      mods().checkedOut(w.repoPath),
     ])
     const names = [w.baseBranch, def, 'main', 'master', here].filter((n): n is string => !!n)
     // One git for every candidate (a spawn each is what a busy host feels); a pattern also matches refs under it, so
@@ -59,7 +59,10 @@ export function createDiff(cx: Ctx) {
   // base branch, the nearer of its local and origin copies (a local main's unpushed commits are not the workspace's);
   // null on the base branch itself or outside git.
   async function ownBase(w: Workspace, b?: string | null, base?: Base | null) {
-    ;[b, base] = await Promise.all([b === undefined ? cx.checkedOut(w.dir) : b, base === undefined ? baseOf(w) : base])
+    ;[b, base] = await Promise.all([
+      b === undefined ? mods().checkedOut(w.dir) : b,
+      base === undefined ? baseOf(w) : base,
+    ])
     if (!base || b === base.name) return null
     return tryGit(w.dir, ['merge-base', 'HEAD', ...[base.local, base.origin].filter((r) => r !== null)])
   }
@@ -93,9 +96,9 @@ export function createDiff(cx: Ctx) {
   async function lookDiff(id: string) {
     const w = db.workspace(id)
     if (!w || w.archivedAt) return
-    cx.holdsHome(w) // its snapshot would take duckdock's own files into the repo
-    const b = await cx.checkedOut(w.dir)
-    cx.syncBranch(w, b)
+    mods().holdsHome(w) // its snapshot would take duckdock's own files into the repo
+    const b = await mods().checkedOut(w.dir)
+    mods().syncBranch(w, b)
     const own = await ownBase(w, b),
       base = own ?? (await head(w.dir))
     const size = base ? await diffSize(w.dir, base, join(home, 'tmp')) : undefined
@@ -107,7 +110,7 @@ export function createDiff(cx: Ctx) {
     const now = db.workspace(id)
     if (!now || now.archivedAt || JSON.stringify(now.diff) === JSON.stringify(d)) return
     db.setDiff(id, d ?? null)
-    cx.wsChanged(id)
+    mods().wsChanged(id)
   }
 
   // A path workspace.revert may take: relative, no empty, . or .. segment, none that is .git in any case or with
@@ -189,7 +192,7 @@ export function createDiff(cx: Ctx) {
     return out
   }
   const diffAt = async (dir: string, base: string): Promise<DiffAt> => {
-    const [h, branch] = await Promise.all([head(dir), cx.checkedOut(dir)])
+    const [h, branch] = await Promise.all([head(dir), mods().checkedOut(dir)])
     return { base, head: h, branch }
   }
 
@@ -210,13 +213,13 @@ export function createDiff(cx: Ctx) {
   }
 
   async function workspaceDiff(p: Params<'workspace.diff'>): Promise<Result<'workspace.diff'>> {
-    const w = cx.mustWs(p.id)
-    cx.holdsHome(w)
+    const w = mods().mustWs(p.id)
+    mods().holdsHome(w)
     if ([p.base, p.commit, p.uncommitted, p.turn, p.pr].filter((x) => x !== undefined).length > 1)
       throw new Error('one of base, commit, uncommitted, turn and pr at most')
     if (p.sessionId !== undefined && must(p.sessionId).workspace.id !== w.id)
       throw new Error(`session ${p.sessionId} is not in workspace ${w.id}`)
-    const dir = cx.dirOf(w),
+    const dir = mods().dirOf(w),
       own = await ownBase(w)
     const commitsP = commitsOf(dir, own, own ? 50 : 20) // never rejects (tryGit); runs alongside the diff
     if (p.uncommitted !== undefined) {
@@ -268,15 +271,15 @@ export function createDiff(cx: Ctx) {
         throw new Error('path must be relative to the workspace, outside .git')
       const paths = [...new Set([p.path, p.from ?? p.path])],
         at = p.at
-      return cx.serial(p.id, async () => {
-        const w = cx.opWs(p.id)
+      return mods().serial(p.id, async () => {
+        const w = mods().opWs(p.id)
         if (w.archivedAt) throw new Error(`workspace ${w.name} is archived; restore it first`)
-        const dir = cx.dirOf(w)
-        cx.holdsHome(w)
-        const why = cx.busyWhy(w.id)
+        const dir = mods().dirOf(w)
+        mods().holdsHome(w)
+        const why = mods().busyWhy(w.id)
         if (why) throw new Error(why)
         // Reads that don't depend on each other run together (each is a git spawn); their errors keep this order.
-        const busy = cx.notBusy(dir, w.dir),
+        const busy = mods().notBusy(dir, w.dir),
           baseP = diffBase(w, p.base)
         baseP.catch(() => {})
         await busy

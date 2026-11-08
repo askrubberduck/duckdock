@@ -42,7 +42,7 @@ import {
 } from './git.ts'
 import { runFile } from './proc.ts'
 import { capRedacted } from './redact.ts'
-import type { Ctx } from './sessions.ts'
+import type { Ctx, Deps } from './sessions.ts'
 import { copyIgnored, inside } from './settings.ts'
 
 const MAX_FILES = 20000
@@ -127,7 +127,7 @@ export const cleanName = (v: unknown, k: string) => {
 }
 
 // Projects and workspaces: git worktrees, archive, restore, switch and removal, one op at a time per workspace.
-export function createWorkspaces(cx: Ctx) {
+export function createWorkspaces(cx: Deps, mods: () => Ctx) {
   const { db, home, settings, scripts, redact, broadcast } = cx
   const mustWs = (id: string) => {
     const w = db.workspace(id)
@@ -312,9 +312,9 @@ export function createWorkspaces(cx: Ctx) {
     const short = (r: string | null) => r?.replace(/^refs\/heads\//, '') || null
     const branch = short(branchRef)
     syncBranch(w, branch)
-    if (!w.archivedAt) cx.queueDiff(w.id) // a client looking: its sidebar count follows edits made outside a chat
-    const base = await cx.baseOf(w)
-    const baseSha = await cx.ownBase(w, branch, base)
+    if (!w.archivedAt) mods().queueDiff(w.id) // a client looking: its sidebar count follows edits made outside a chat
+    const base = await mods().baseOf(w)
+    const baseSha = await mods().ownBase(w, branch, base)
     const count = async (range: string) => {
       const n = await tryGit(dir, ['rev-list', '--count', range])
       return n === null ? null : Number(n)
@@ -372,7 +372,7 @@ export function createWorkspaces(cx: Ctx) {
           db.renameBranch(now.id, b)
         else db.setBranch(now.id, b, null)
         wsChanged(now.id)
-        cx.queueDiff(now.id) // against the new base
+        mods().queueDiff(now.id) // against the new base
       },
       false,
     ).catch(() => {})
@@ -514,7 +514,7 @@ export function createWorkspaces(cx: Ctx) {
     broadcast('workspace', w)
     if (unfiled) broadcast('notice', { workspace: id, text: `✕ ${w.name}: files not copied: ${unfiled}` })
     scripts.setup(w)
-    cx.queueDiff(id)
+    mods().queueDiff(id)
     return db.workspace(id)!
   }
 
@@ -537,8 +537,8 @@ export function createWorkspaces(cx: Ctx) {
   function busyWhy(ws: string) {
     const ids = chatsIn(ws)
     const chats = ids.filter((s) => midTurn(s.status)).length
-    const tasks = ids.reduce((n, s) => n + cx.bgOf(s.id), 0)
-    const shells = ids.reduce((n, s) => n + cx.shellsOf(s.id), 0)
+    const tasks = ids.reduce((n, s) => n + mods().bgOf(s.id), 0)
+    const shells = ids.reduce((n, s) => n + mods().shellsOf(s.id), 0)
     const runs = scripts.runningIn(ws)
     if (!chats && !tasks && !shells && !runs) return null
     return `workspace busy: ${[chats && `${chats} chat(s) working`, tasks && `${tasks} background task(s) running`, shells && `${shells} shell run(s) going`, runs && `${runs} script(s) running`].filter(Boolean).join(', ')}`
@@ -547,9 +547,9 @@ export function createWorkspaces(cx: Ctx) {
   // The next send starts each chat's agent afresh, in the tree as it is then.
   async function stopChats(ws: string, why: string, reason: StopReason) {
     for (const s of chatsIn(ws)) {
-      cx.stopShells(s.id)
-      await cx.stopAdapter(s.id, reason)
-      cx.cutShort(s, `stopped: ${why}`)
+      mods().stopShells(s.id)
+      await mods().stopAdapter(s.id, reason)
+      mods().cutShort(s, `stopped: ${why}`)
     }
   }
   // Its chats carry a copy of the row, so they go out too.
@@ -642,7 +642,7 @@ export function createWorkspaces(cx: Ctx) {
       db.setArchived(w.id, null)
       db.setMovedTo(w.id, null)
       scripts.setup(wsChanged(w.id))
-      cx.queueDiff(w.id)
+      mods().queueDiff(w.id)
       return db.workspace(w.id)!
     })
   }
@@ -708,8 +708,8 @@ export function createWorkspaces(cx: Ctx) {
       ])
       await stopChats(w.id, 'branch switched', 'switched')
       db.setBranch(w.id, t.branch, t.prBase ?? null)
-      for (const s of chatsIn(w.id)) cx.append(s.id, { type: 'branch_switch', from, to: t.branch })
-      cx.queueDiff(w.id)
+      for (const s of chatsIn(w.id)) mods().append(s.id, { type: 'branch_switch', from, to: t.branch })
+      mods().queueDiff(w.id)
       return wsChanged(w.id)
     })
   }
@@ -726,7 +726,7 @@ export function createWorkspaces(cx: Ctx) {
         if (why && !force) throw new Error(`${why}; pass force to remove anyway`)
         // liveWs refuses new chats from here on; the second pass is a safety net before the row goes.
         const dropChats = async () => {
-          for (let s; (s = db.list().find((x) => x.workspace.id === id));) await cx.api.remove({ session: s.id })
+          for (let s; (s = db.list().find((x) => x.workspace.id === id));) await mods().api.remove({ session: s.id })
         }
         await dropChats()
         // The work as the user left it, as archive saves it; kept after the workspace is gone. A move's rollback
@@ -999,7 +999,7 @@ export function createWorkspaces(cx: Ctx) {
               if (!(await gitOp(dir))) throw e // a conflict stops it mid merge/rebase: the status shows it
             })
           }
-          if (changes) cx.queueDiff(w.id)
+          if (changes) mods().queueDiff(w.id)
           return wsStatus(w.id)
         },
         changes,

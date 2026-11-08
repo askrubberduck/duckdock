@@ -40,7 +40,7 @@ import { eventBytes } from './limits.ts'
 import { exitOf, killGroup } from './proc.ts'
 import { capHead, capRedacted, maskAnswers, redactStream, safeAt } from './redact.ts'
 import { cleanName, once } from './sessions-workspaces.ts'
-import type { Ctx } from './sessions.ts'
+import type { Ctx, Deps } from './sessions.ts'
 import { checkSessionOpts } from './settings.ts'
 import { PENDING, recordUsage, settleAccount } from './usage.ts'
 
@@ -134,7 +134,7 @@ const slugOf = (t: string) =>
 export const ref = (id: string, turn: number, at: 'start' | 'end') => `${id}-${turn}-${at}`
 
 // The live chats (lives): their adapters and events, turns, asks, background tasks, shell runs and titles.
-export function createTurns(cx: Ctx) {
+export function createTurns(cx: Deps, mods: () => Ctx) {
   const { db, home, factory, event, settings, scripts, usage, mcp, must, redact, broadcast } = cx
   const lives = new Map<string, Live>()
   const images = createImages(home)
@@ -491,7 +491,7 @@ export function createTurns(cx: Ctx) {
       ...(known && { account: known.id }),
     })
     setStatus(id, 'idle')
-    cx.queueDiff(must(id).workspace.id)
+    mods().queueDiff(must(id).workspace.id)
     if (accP && !known) {
       void accP
         .catch(() => unknown)
@@ -516,7 +516,7 @@ export function createTurns(cx: Ctx) {
 
   // quiet: a failed start is recorded only if a turn began meanwhile (session.commands starts one unasked).
   function adapterFor(s: Session, quiet = false): Promise<Adapter> {
-    cx.liveWs(liveSession(s.id).workspace.id)
+    mods().liveWs(liveSession(s.id).workspace.id)
     const l = live(s.id)
     l.last = Date.now()
     if (l.adapter) return l.adapter
@@ -647,7 +647,7 @@ export function createTurns(cx: Ctx) {
     const w = must(id).workspace
     if (w.label || !defaultNamed(w)) return broadcast('session', must(id))
     db.setLabel(w.id, title)
-    cx.wsChanged(w.id)
+    mods().wsChanged(w.id)
   }
 
   // Asks for a short title for the chat titled was from text (redacted); applied only while the chat still has was
@@ -676,9 +676,9 @@ export function createTurns(cx: Ctx) {
       db.setTitle(id, title)
       if (s.workspace.label !== was) return broadcast('session', must(id))
       db.setLabel(s.workspace.id, title)
-      cx.wsChanged(s.workspace.id)
+      mods().wsChanged(s.workspace.id)
       if (slug && slug.length <= 40 && /^[a-z0-9]+(-[a-z0-9]+){1,4}$/.test(slug))
-        await cx.renameBranch(s.workspace.id, slug)
+        await mods().renameBranch(s.workspace.id, slug)
     })()
       .catch((e) =>
         console.warn(
@@ -699,14 +699,16 @@ export function createTurns(cx: Ctx) {
     db.setTitle(id, title)
     if (s.workspace.label !== s.title) return broadcast('session', must(id))
     db.setLabel(s.workspace.id, title)
-    cx.wsChanged(s.workspace.id)
+    mods().wsChanged(s.workspace.id)
     const slug = slugOf(title)
     if (slug)
-      cx.renameBranch(s.workspace.id, slug).catch((e) =>
-        console.warn(
-          `duckdock hostd: branch rename for ${id}: ${redact(String((e as Error)?.message ?? e), l.secrets)}`,
-        ),
-      )
+      mods()
+        .renameBranch(s.workspace.id, slug)
+        .catch((e) =>
+          console.warn(
+            `duckdock hostd: branch rename for ${id}: ${redact(String((e as Error)?.message ?? e), l.secrets)}`,
+          ),
+        )
   }
   // A rename in duckdock names the agent's session too: through the running agent (one without rename is left alone),
   // else as import reads it. Without an agent session yet, the first one takes it (syncAgentId). Best-effort: a failure
@@ -751,8 +753,8 @@ export function createTurns(cx: Ctx) {
   function runShell(p: Params<'session.shell'>): Result<'session.shell'> {
     const s = liveSession(p.session)
     notReleased(s)
-    const w = cx.liveWs(s.workspace.id)
-    const cwd = cx.dirOf(w)
+    const w = mods().liveWs(s.workspace.id)
+    const cwd = mods().dirOf(w)
     // The client reads the output, so no secret goes in: the project env less entries using one (as setup gets).
     // The agent's secrets are still redacted, in case one reached the output another way.
     const { env } = settings.scriptEnv(w.projectId, false)
@@ -969,14 +971,14 @@ export function createTurns(cx: Ctx) {
         inspectOf?: string
       },
     ) {
-      const w = cx.liveWs(p.workspace)
+      const w = mods().liveWs(p.workspace)
       const { plan, ...opts } = checkSessionOpts(p)
       if (plan && !PLAN_AGENTS.includes(p.agent)) throw new Error(`${p.agent} has no plan mode`)
       if (PLAN_AGENTS.includes(p.agent) && (plan ?? settings.effective(w.projectId).plan ?? true))
         Object.assign(opts, { plan: true })
       const { model, effort, fast, options } = settings.spawn(p.agent, w.projectId, opts) // fail now, naming a missing secret, rather than on first send
       await check(p.agent, w.projectId, model, effort, fast, options)
-      cx.liveWs(p.workspace) // still there after a check that listed the agent's models
+      mods().liveWs(p.workspace) // still there after a check that listed the agent's models
       if (checkImages(p.images).length && p.prompt?.startsWith('/')) throw new Error('a slash command takes no images') // as send would, after the chat was made
       const id = newId()
       const permission = p.permission ?? settings.defaultPermission(p.agent, w.projectId) ?? 'bypass'
@@ -995,7 +997,7 @@ export function createTurns(cx: Ctx) {
       // unless its source was untitled (still named as its workspace).
       const from = link?.handoffFrom ? db.get(link.handoffFrom) : undefined
       if (link?.title && from && from.title !== from.workspace.name && !w.label && defaultNamed(w))
-        (db.setLabel(w.id, link.title), cx.wsChanged(w.id))
+        (db.setLabel(w.id, link.title), mods().wsChanged(w.id))
       if (p.prompt || p.images?.length)
         await api.send({ session: id, text: p.prompt ?? '', ...(p.images?.length && { images: p.images }) })
       return must(id)
@@ -1006,7 +1008,7 @@ export function createTurns(cx: Ctx) {
       const s = liveSession(p.session)
       notReleased(s)
       notMidTurn(s)
-      cx.notDelivering(s)
+      mods().notDelivering(s)
       eventAt(s, p.seq, s.lastSeq - 1)
       const stopped = stopAdapter(s.id, 'rewound') // drops the adapter before its first await: a send from here on starts afresh
       db.resetAgent(s.id)
@@ -1023,19 +1025,21 @@ export function createTurns(cx: Ctx) {
       })
       if (!found) throw new Error(`${p.agent} session ${p.agentSessionId} not found`)
       const history = found.events
-      const into = p.workspace === undefined ? null : cx.liveWs(p.workspace)
-      const proj = into ? cx.mustProject(into.projectId) : await cx.addProject(found.cwd)
+      const into = p.workspace === undefined ? null : mods().liveWs(p.workspace)
+      const proj = into ? mods().mustProject(into.projectId) : await mods().addProject(found.cwd)
       const folder = () => db.workspaces(proj.id).find((x) => x.mode === 'folder')
       // A concurrent import may create the folder workspace first: use theirs.
       const created =
         into
         ?? folder()
-        ?? (await cx.createWorkspace({ project: proj.id, mode: 'folder' }).catch((e) => {
-          const w = folder()
-          if (!w || cx.projectRemoving(proj.id)) throw e
-          return w
-        }))
-      const w = cx.liveWs(created.id)
+        ?? (await mods()
+          .createWorkspace({ project: proj.id, mode: 'folder' })
+          .catch((e) => {
+            const w = folder()
+            if (!w || mods().projectRemoving(proj.id)) throw e
+            return w
+          }))
+      const w = mods().liveWs(created.id)
       const id = newId()
       const s = insert(
         id,
@@ -1076,7 +1080,7 @@ export function createTurns(cx: Ctx) {
     async send(p: Params<'session.send'>, relay?: string, still?: () => boolean) {
       await lives.get(p.session)?.ending // lives.get: no entry for an id liveSession has not checked
       const s = liveSession(p.session)
-      cx.liveWs(s.workspace.id)
+      mods().liveWs(s.workspace.id)
       notReleased(s)
       if (p.text.length > MAX_SEND)
         throw new Error(`message too long (${p.text.length} characters, at most ${MAX_SEND})`)
@@ -1106,7 +1110,7 @@ export function createTurns(cx: Ctx) {
             agent: s.agent,
             model: s.model,
             events: settings.redactStored(db.events(s.id, 0), l.secrets),
-            status: await git(cx.dirOf(s.workspace), ['status', '--short']).catch(() => null),
+            status: await git(mods().dirOf(s.workspace), ['status', '--short']).catch(() => null),
             diff: null,
             prompt: [bash, cmd ? '(context for the command above)' : p.text].filter(Boolean).join('\n\n'),
             earlier: fresh.some((e) => e!.type !== 'moved'),
@@ -1187,7 +1191,7 @@ export function createTurns(cx: Ctx) {
       let fd: number, real: string
       try {
         real = realpathSync(x.out)
-        if (cx.ownFile(real)) throw own
+        if (mods().ownFile(real)) throw own
         fd = openSync(real, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK) // a FIFO can't block us
       } catch (e) {
         if (e === own) throw e
@@ -1202,7 +1206,7 @@ export function createTurns(cx: Ctx) {
         } catch {
           return { text: '', truncated: false }
         }
-        if (cx.ownFile(again) || st2.dev !== st.dev || st2.ino !== st.ino) throw own
+        if (mods().ownFile(again) || st2.dev !== st.dev || st2.ino !== st.ino) throw own
         if (!st.isFile()) throw new Error(`task ${p.task} output is not a file`)
         // A secret's length more is read before the tail, and the tail starts where no secret runs (redact.ts): a
         // secret its start falls in is dropped whole, and the part of one begun before the read is in what is dropped.

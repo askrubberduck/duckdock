@@ -7,7 +7,7 @@ import { backendOf, word } from './decide.ts'
 import { data } from './factory-line.ts'
 import { gist } from './factory-policy.ts'
 import { rolesIn, type ItemRow, type LessonRow, type RunRow } from './factory-store.ts'
-import type { Ctx } from './factory.ts'
+import type { Ctx, Deps } from './factory.ts'
 import { runFile } from './proc.ts'
 
 const LESSON_ASK = `Word one lesson for the builder agents of this repo's later tasks, from what happened above: what to do, or not to do, so that it does not happen again. One or two sentences, at most ${MAX_LESSON} characters, about the repo and its work, not about this one task.`
@@ -63,7 +63,7 @@ const anyOf = (ws: Set<string>) =>
     .join(' OR ') // an FTS5 query; words: letters and digits only
 
 // Lessons from failed runs, and the search of past tasks.
-export function createLessons(cx: Ctx) {
+export function createLessons(cx: Deps, mods: () => Ctx) {
   const { config, raw, rolesOf, sessions, settings, store } = cx
   // A run's end in the search of past tasks, once a run: its task, its outcome, why (the end's reason, the criteria its
   // inspections failed: shown), and, searched only, the run's journal reasons and its failed inspections' evidence and notes.
@@ -152,7 +152,7 @@ export function createLessons(cx: Ctx) {
     stat: { dir?: string; args: string[] } | null,
   ) {
     const c = config(r.project),
-      pd = cx.productOf(r.project),
+      pd = mods().productOf(r.project),
       wm = c?.watch?.model,
       spec = wm?.startsWith('claude:') ? wm : pd && `claude:${rolesOf(r.project)[pd.role]?.model ?? 'default'}`
     if (!spec || cx.down) return

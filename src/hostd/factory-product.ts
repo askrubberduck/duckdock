@@ -29,7 +29,7 @@ import { costOf, criteriaOf, data, paid } from './factory-line.ts'
 import { admissionFrom, gist, overOf, zoneOf } from './factory-policy.ts'
 import type { Side } from './factory-roles.ts'
 import { askingOf, isDoc, type Asking, type DecisionRow, type Dispute, type ItemRow } from './factory-store.ts'
-import type { Ctx } from './factory.ts'
+import type { Ctx, Deps } from './factory.ts'
 import { recordUsage } from './usage.ts'
 
 const MAKES = new Set(['go', 'research']) // gate verdicts that put work on the line: a product's are under the week cap
@@ -55,7 +55,7 @@ const REVISE_POINT = [
 ] as const
 
 // The product's decisions and their journal, the watch on them, and the decide model's fast answers.
-export function createProduct(cx: Ctx) {
+export function createProduct(cx: Deps, mods: () => Ctx) {
   const {
     config,
     db,
@@ -203,7 +203,7 @@ export function createProduct(cx: Ctx) {
   // The project's oldest matter asked of the product, put to its chat as toRole puts a role's; one settled meanwhile
   // is void. One at a time, in order.
   const productStep = (project: string) =>
-    cx.serial({ project, key: '\0product' }, async () => {
+    mods().serial({ project, key: '\0product' }, async () => {
       if (halted(project)) return
       for (const d of store.askedOf(project)) {
         if (!openOf(d)) {
@@ -216,7 +216,7 @@ export function createProduct(cx: Ctx) {
           continue
         }
         const open = () => getD(d.id)?.outcome === 'asked' && !!openOf(d) && !halted(project)
-        return void (await cx.toRole(
+        return void (await mods().toRole(
           await productSide(project, d),
           pd.role,
           open,
@@ -296,14 +296,18 @@ export function createProduct(cx: Ctx) {
   async function apply(d: DecisionRow, by: string) {
     const p = { project: d.project, key: d.key, ...(d.reason && { note: d.reason as string }) }
     if (d.subject === 'gate')
-      return void (await cx.gateBy({ ...p, verdict: d.verdict as Params<'factory.gate'>['verdict'] }, by, !!d.revises)) // the product's, checked as it decided
+      return void (await mods().gateBy(
+        { ...p, verdict: d.verdict as Params<'factory.gate'>['verdict'] },
+        by,
+        !!d.revises,
+      )) // the product's, checked as it decided
     if (d.subject === 'dispute')
-      return void cx.disputeBy(
+      return void mods().disputeBy(
         { ...p, verdict: d.verdict },
         by,
         d.revises ? (critOf(getD(d.revises)!) ?? undefined) : undefined,
       )
-    cx.answerBy({ project: d.project, key: d.key, text: d.text }, by)
+    mods().answerBy({ project: d.project, key: d.key, text: d.text }, by)
   }
   // A product's decision made: the human's (no watch, or the autopass paused), else the watch's.
   const take = (d: DecisionRow, project: string) =>
@@ -489,7 +493,7 @@ export function createProduct(cx: Ctx) {
         v === 'go'
         && ((d0.verdict === 'kill' && r.state === 'dropped') || (d0.verdict === 'defer' && r.state === 'deferred'))
       ) {
-        const same = FP.test(r.key) && cx.sameAs(r.project, r.prompt, r.key) // a ticket's duplicate is by key
+        const same = FP.test(r.key) && mods().sameAs(r.project, r.prompt, r.key) // a ticket's duplicate is by key
         return same ? `the same task is ${same.key} (${same.state})` : r
       }
       if (v === 'kill' && d0.verdict === 'go' && r.state === 'queued' && r.file !== 2 && !since('working')) return r
@@ -646,7 +650,7 @@ export function createProduct(cx: Ctx) {
       r.state,
       `${by}: ${out.answers.map((a) => `${a.id} ${a.answer} ${a.p.toFixed(2)}${a.id in took ? '' : a.answer !== UNCLEAR && a.p >= dc.pass(a.id) ? ' (shadow)' : ''}`).join(', ')}`,
     )
-    setTimeout(() => cx.status(r.project, r.key)) // its status comment shows them, at the gate too
+    setTimeout(() => mods().status(r.project, r.key)) // its status comment shows them, at the gate too
     return took
   }
   const NOTE: Record<string, string> = {
@@ -721,7 +725,7 @@ export function createProduct(cx: Ctx) {
     const took = await fast(r0, 'gate', 0, '', state, qs)
     const r = took && get(r0.project, r0.key)
     if (!took || !r) return
-    cx.fixClass(r, took.class) // asked once: set now, sure or not
+    mods().fixClass(r, took.class) // asked once: set now, sure or not
     const by = `decide:${dc.spec}`,
       dup = took.duplicate && took.duplicate !== 'none' ? took.duplicate : null
     if (took.injected === 'yes')
@@ -747,7 +751,7 @@ export function createProduct(cx: Ctx) {
     if (
       verdict
       && !capped
-      && (await cx
+      && (await mods()
         .gateBy(
           {
             project: r.project,
@@ -785,7 +789,7 @@ export function createProduct(cx: Ctx) {
       took.keep === 'keep'
       && (() => {
         try {
-          return (cx.disputeBy({ project: r.project, key: r.key, verdict: 'keep' }, `decide:${dc.spec}`), true)
+          return (mods().disputeBy({ project: r.project, key: r.key, verdict: 'keep' }, `decide:${dc.spec}`), true)
         } catch {
           return false
         }
@@ -814,7 +818,7 @@ export function createProduct(cx: Ctx) {
     if (to && roles.includes(to)) {
       log(r, r.state, r.state, `question routed to ${to} by decide`)
       set(r, { asking: JSON.stringify({ ...askingOf(r.asking)!, to }) })
-      return void setTimeout(() => void cx.serial(r, () => cx.roleStep(r)))
+      return void setTimeout(() => void mods().serial(r, () => mods().roleStep(r)))
     }
     if (to === 'human') return void log(r, r.state, r.state, 'question routed to the human by decide')
     onward(r, 'question', at, question)

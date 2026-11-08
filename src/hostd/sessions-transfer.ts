@@ -17,23 +17,23 @@ import { checkBranch, checkpoint, cleanOrigin, diffWorking, git, hasRef, head, t
 import { handoffText, handoffTitle, MAX_HANDOFF_PROMPT } from './handoff.ts'
 import { runFile } from './proc.ts'
 import { capRedacted } from './redact.ts'
-import type { Ctx } from './sessions.ts'
+import type { Ctx, Deps } from './sessions.ts'
 import { checkSessionOpts, usesSecret } from './settings.ts'
 
 // A workspace's move to another host (export, import) and a chat's handoff and fork.
-export function createTransfer(cx: Ctx) {
+export function createTransfer(cx: Deps, mods: () => Ctx) {
   const { db, home, settings, blobs, must, redact, broadcast } = cx
   // workspace.export, see protocol.ts.
   function exportWorkspace(p: Params<'workspace.export'>) {
-    return cx.serial(p.id, async (): Promise<Result<'workspace.export'>> => {
-      const w = cx.opWs(p.id)
+    return mods().serial(p.id, async (): Promise<Result<'workspace.export'>> => {
+      const w = mods().opWs(p.id)
       if (w.archivedAt) throw new Error(`workspace ${w.name} is archived; restore it first`)
-      const why = cx.busyWhy(w.id)
+      const why = mods().busyWhy(w.id)
       if (why) throw new Error(why)
-      await cx.notBusy(cx.dirOf(w), w.dir)
-      const branch = await cx.checkedOut(w.dir)
+      await mods().notBusy(mods().dirOf(w), w.dir)
+      const branch = await mods().checkedOut(w.dir)
       if (!branch) throw new Error(`workspace ${w.name} has a detached HEAD; check out a branch first`)
-      await cx.stopChats(w.id, 'workspace moving', 'moving')
+      await mods().stopChats(w.id, 'workspace moving', 'moving')
       const checkpointSha = await checkpoint(w.dir, `move-${w.id}`, join(home, 'tmp'))
       if (!checkpointSha) throw new Error(`cannot save the tree of ${w.dir}`)
       const [headSha, tree, origin] = await Promise.all([
@@ -57,26 +57,28 @@ export function createTransfer(cx: Ctx) {
       const chats: MovedChat[] =
         p.chats === false
           ? []
-          : cx.chatsIn(w.id).map((s) => {
-              const { env, ...opts } = db.sessionOpts(s.id)
-              const refs = Object.entries((env ?? {}) as Record<string, string>).filter(
-                ([k, v]) => usesSecret(v) || (envDropped.add(k), false),
-              )
-              // Stored events (and the title) were redacted with the secrets of their time: again with today's.
-              return settings.redactStored(
-                {
-                  id: s.id,
-                  agent: s.agent,
-                  permission: s.permission,
-                  title: s.title,
-                  createdAt: s.createdAt,
-                  opts: { ...opts, ...(refs.length && { env: Object.fromEntries(refs) }) },
-                  events: db.events(s.id, 0),
-                  ...(s.movedFrom && { movedFrom: s.movedFrom }),
-                },
-                cx.secretsOf(s.agent, w.projectId, db.sessionOpts(s.id)),
-              )
-            })
+          : mods()
+              .chatsIn(w.id)
+              .map((s) => {
+                const { env, ...opts } = db.sessionOpts(s.id)
+                const refs = Object.entries((env ?? {}) as Record<string, string>).filter(
+                  ([k, v]) => usesSecret(v) || (envDropped.add(k), false),
+                )
+                // Stored events (and the title) were redacted with the secrets of their time: again with today's.
+                return settings.redactStored(
+                  {
+                    id: s.id,
+                    agent: s.agent,
+                    permission: s.permission,
+                    title: s.title,
+                    createdAt: s.createdAt,
+                    opts: { ...opts, ...(refs.length && { env: Object.fromEntries(refs) }) },
+                    events: db.events(s.id, 0),
+                    ...(s.movedFrom && { movedFrom: s.movedFrom }),
+                  },
+                  mods().secretsOf(s.agent, w.projectId, db.sessionOpts(s.id)),
+                )
+              })
       const chatsBlob = blobs.create()
       writeFileSync(blobs.path(chatsBlob), JSON.stringify(chats))
       let secrets = chats.flatMap((c) => secretNames({ env: c.opts.env }))
@@ -99,7 +101,11 @@ export function createTransfer(cx: Ctx) {
           origin: origin && cleanOrigin(origin),
           secretNames: secrets,
           envDropped: [...envDropped].sort(),
-          lastSeqs: Object.fromEntries(cx.chatsIn(w.id).map((s) => [s.id, s.lastSeq])),
+          lastSeqs: Object.fromEntries(
+            mods()
+              .chatsIn(w.id)
+              .map((s) => [s.id, s.lastSeq]),
+          ),
           ...(w.movedFrom && { movedFrom: w.movedFrom }),
         },
       }
@@ -135,7 +141,7 @@ export function createTransfer(cx: Ctx) {
 
   // workspace.import, see protocol.ts.
   async function importWorkspace(p: Params<'workspace.import'>): Promise<Result<'workspace.import'>> {
-    const proj = cx.liveProject(p.project)
+    const proj = mods().liveProject(p.project)
     if (!proj.git) throw new Error(`not a git repo root: ${proj.path}`)
     const { meta: m } = p
     const sha = (x: string) => /^[0-9a-f]{40,64}$/.test(x)
@@ -144,7 +150,7 @@ export function createTransfer(cx: Ctx) {
     const repo = proj.path
     const tmpRef = `refs/duckdock-move/${p.bundle?.token}`
     // One import of a branch into a project at a time: the branch checks below hold until it is done.
-    return cx.serial(`import:${proj.id}:${m.branch}`, async () => {
+    return mods().serial(`import:${proj.id}:${m.branch}`, async () => {
       try {
         await checkBranch(repo, m.branch)
         for (const b of [p.bundle, p.chats])
@@ -178,7 +184,11 @@ export function createTransfer(cx: Ctx) {
 
         const prev = m.movedFrom && db.workspace(m.movedFrom.workspace)
         const old =
-          prev && prev.archivedAt && prev.mode === 'worktree' && prev.projectId === proj.id && !cx.wsRemoving(prev.id)
+          prev
+          && prev.archivedAt
+          && prev.mode === 'worktree'
+          && prev.projectId === proj.id
+          && !mods().wsRemoving(prev.id)
             ? prev
             : null
         let branch = m.branch
@@ -228,13 +238,13 @@ export function createTransfer(cx: Ctx) {
               projectId: proj.id,
               name: capRedacted(m.name, redact, 100, 'head', ''),
               repoPath: repo,
-              dir: cx.wtDir(repo, id),
+              dir: mods().wtDir(repo, id),
               mode: 'worktree',
               branch,
               baseBranch,
               movedFrom: { host: p.fromHost, workspace: m.workspace },
             }
-            cx.liveProject(proj.id)
+            mods().liveProject(proj.id)
             db.insertWorkspace(w, m.ownsBranch && created)
             db.setArchived(id, Date.now())
           }
@@ -242,7 +252,7 @@ export function createTransfer(cx: Ctx) {
           const label = typeof m.label === 'string' ? redact(m.label).replace(/\s+/g, ' ').trim().slice(0, 100) : ''
           if (label) db.setLabel(w.id, label)
           await git(repo, ['update-ref', `refs/duckdock-checkpoints/archive-${w.id}`, m.checkpoint])
-          await cx.restoreWorkspace({ id: w.id })
+          await mods().restoreWorkspace({ id: w.id })
         } catch (e) {
           if (!old && w!) {
             db.removeWorkspace(w.id)
@@ -264,7 +274,7 @@ export function createTransfer(cx: Ctx) {
           chats.map((c) => [
             c.id,
             (old && c.movedFrom && db.get(c.movedFrom.session)?.workspace.id === w.id ? c.movedFrom.session : null)
-              ?? cx.newId(),
+              ?? mods().newId(),
           ]),
         )
         const remap = (e: SessionEvent): SessionEvent =>
@@ -297,11 +307,11 @@ export function createTransfer(cx: Ctx) {
             )
             for (const e of c.events) db.insertEvent(id, remap(e))
           }
-          cx.append(id, { type: 'moved', fromHost: p.fromHost })
-          cx.syncTodos(id)
+          mods().append(id, { type: 'moved', fromHost: p.fromHost })
+          mods().syncTodos(id)
           broadcast('session', must(id))
         }
-        if (!old) cx.markImported(w.id, { branch, tip: created ? null : tip })
+        if (!old) mods().markImported(w.id, { branch, tip: created ? null : tip })
         const out = db.workspace(w.id)!
         return old ? { ...out, revived: true as const } : out
       } finally {
@@ -331,10 +341,10 @@ export function createTransfer(cx: Ctx) {
         throw new Error(
           `handoff instruction is too long (${p.prompt.length} characters, at most ${MAX_HANDOFF_PROMPT})`,
         )
-      const { workspace: w } = cx.liveSession(p.session)
-      const base = db.sessionBase(p.session) ?? (await cx.ownBase(w)) ?? (await head(w.dir))
+      const { workspace: w } = mods().liveSession(p.session)
+      const base = db.sessionBase(p.session) ?? (await mods().ownBase(w)) ?? (await head(w.dir))
       const [status, diff] = await Promise.all([
-        git(cx.dirOf(w), ['status', '--short']).catch(() => null), // untrimmed: the leading status column matters
+        git(mods().dirOf(w), ['status', '--short']).catch(() => null), // untrimmed: the leading status column matters
         base
           ? diffWorking(w.dir, base, join(home, 'tmp')).then(
               (d) => d.stat,
@@ -342,8 +352,8 @@ export function createTransfer(cx: Ctx) {
             )
           : null,
       ])
-      const src = cx.liveSession(p.session) // re-read after git: a turn may have started meanwhile
-      cx.notMidTurn(src)
+      const src = mods().liveSession(p.session) // re-read after git: a turn may have started meanwhile
+      mods().notMidTurn(src)
       const events = db.events(src.id, 0)
       const model =
         src.model
@@ -352,9 +362,9 @@ export function createTransfer(cx: Ctx) {
         ?? settings.spawn(src.agent, w.projectId, {}).model
       // Stored events were redacted with the secrets of their time; redact again with today's, both agents'.
       const secrets = {
-        ...cx.secretsOf(src.agent, w.projectId, db.sessionOpts(src.id)),
-        ...cx.liveSecrets(src.id),
-        ...cx.secretsOf(p.agent, w.projectId, checkSessionOpts(p)),
+        ...mods().secretsOf(src.agent, w.projectId, db.sessionOpts(src.id)),
+        ...mods().liveSecrets(src.id),
+        ...mods().secretsOf(p.agent, w.projectId, checkSessionOpts(p)),
       }
       // redacted before handoffText cuts its entries (redact.ts)
       const text = redact(
@@ -368,7 +378,7 @@ export function createTransfer(cx: Ctx) {
         }),
         secrets,
       )
-      const s = await cx.api.create(
+      const s = await mods().api.create(
         {
           workspace: w.id,
           agent: p.agent,
@@ -381,9 +391,11 @@ export function createTransfer(cx: Ctx) {
         check,
         { handoffFrom: src.id, title: handoffTitle(src, p.agent), factory: db.sessionOpts(src.id).factory },
       )
-      cx.append(src.id, { type: 'handoff', to: s.id, agent: s.agent })
+      mods().append(src.id, { type: 'handoff', to: s.id, agent: s.agent })
       // A failed agent start is recorded in the new chat (error event and status); the caller still gets its id.
-      await cx.api.send({ session: s.id, text }).catch(() => {})
+      await mods()
+        .api.send({ session: s.id, text })
+        .catch(() => {})
       return must(s.id)
     },
     // session.fork, see protocol.ts. check: as create's.
@@ -398,39 +410,43 @@ export function createTransfer(cx: Ctx) {
         options?: Record<string, string>,
       ) => void | Promise<void>,
     ) {
-      const src = cx.liveSession(p.session)
-      cx.notMidTurn(src)
-      cx.notDelivering(src)
-      cx.eventAt(src, p.seq, src.lastSeq)
+      const src = mods().liveSession(p.session)
+      mods().notMidTurn(src)
+      mods().notDelivering(src)
+      mods().eventAt(src, p.seq, src.lastSeq)
       const { handoffFrom: _, ...opts } = db.sessionOpts(src.id)
       const make = (workspace: string) =>
-        cx.api.create({ workspace, agent: src.agent, permission: src.permission, ...opts, plan: !!opts.plan }, check, {
-          handoffFrom: src.id,
-          title: src.title.endsWith(' · fork') ? src.title : `${src.title} · fork`,
-          factory: opts.factory,
-        })
+        mods().api.create(
+          { workspace, agent: src.agent, permission: src.permission, ...opts, plan: !!opts.plan },
+          check,
+          {
+            handoffFrom: src.id,
+            title: src.title.endsWith(' · fork') ? src.title : `${src.title} · fork`,
+            factory: opts.factory,
+          },
+        )
       let s: Session
       if (!p.newWorkspace) s = await make(src.workspace.id)
       else {
-        const w = await cx.forkWorkspace(cx.liveWs(src.workspace.id))
+        const w = await mods().forkWorkspace(mods().liveWs(src.workspace.id))
         try {
           s = await make(w.id)
         } catch (e) {
-          await cx.removeWorkspace(w.id, true, true) // undoImport: a rollback, nothing of the user's to checkpoint
+          await mods().removeWorkspace(w.id, true, true) // undoImport: a rollback, nothing of the user's to checkpoint
           throw e
         }
       }
       const copied = db.events(src.id, 0, undefined, p.seq + 1)
       for (const e of copied) db.insertEvent(s.id, redact(e))
-      cx.syncTodos(s.id)
+      mods().syncTodos(s.id)
       // A message unresolved at the fork point stays the source's to resolve: the copy is closed, never a second chance.
       const closed = new Set(copied.flatMap((e) => (e.type === 'message_resolved' ? [e.id] : [])))
       for (const e of copied)
         if (e.type === 'message' && !closed.has(e.id))
-          cx.append(s.id, { type: 'message_resolved', id: e.id, delivered: false })
-      cx.append(s.id, { type: 'forked', from: src.id, at: p.seq })
-      cx.append(src.id, { type: 'handoff', to: s.id, agent: s.agent })
-      return cx.api.changed(s.id)
+          mods().append(s.id, { type: 'message_resolved', id: e.id, delivered: false })
+      mods().append(s.id, { type: 'forked', from: src.id, at: p.seq })
+      mods().append(src.id, { type: 'handoff', to: s.id, agent: s.agent })
+      return mods().api.changed(s.id)
     },
     workspaceExport: exportWorkspace,
     workspaceImport: importWorkspace,

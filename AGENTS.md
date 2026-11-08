@@ -116,6 +116,12 @@ Conductor-like TUI for running Claude Code / Codex sessions on own SSH hosts. Bu
   worktrees), `sessions-diff.ts`, `sessions-transfer.ts`, `sessions-peers.ts`. Each owns its state.
   The others reach it only through the typed `Ctx`, by a call, never by reading its maps. A new
   `Ctx` member needs a second module that uses it.
+- A composition root (`createFactory`, `createSessions`, the mock's `createMockClient`) builds
+  without a cast. Each module is `createX(cx: Deps, mods: () => Ctx)`: it reads `Deps` at
+  construction and calls other modules only through `mods()`, inside a function body. The root checks
+  `Deps` with `satisfies`, types the helpers as `Omit<Ctx, keyof Deps>` and builds
+  `const cx: Ctx = Object.assign(deps, helpers)`. A handle that only the root uses (timers, stop
+  functions) stays out of `Ctx`.
 - A frontend `App` composes. It does not build lists. A menu or palette builder is a function
   `(model, actions) => Item[]` in `src/tui/items/` or `src/app/items/`, tested with fake actions. It
   calls no hooks. Pass the values the callbacks need; do not capture `App` state.

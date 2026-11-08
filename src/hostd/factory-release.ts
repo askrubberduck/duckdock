@@ -34,7 +34,7 @@ import {
   unready,
 } from './factory-policy.ts'
 import { isDoc, keysOf, type ItemRow, type RunRow, type TicketRow } from './factory-store.ts'
-import type { Ctx } from './factory.ts'
+import type { Ctx, Deps } from './factory.ts'
 import { checkList, gh, prOpenReview, prReviews } from './gh.ts'
 import { git, tryGit, worktreeDetach } from './git.ts'
 import { limits } from './limits.ts'
@@ -45,7 +45,7 @@ const VERSION = /^v?\d+(\.\d+)+([\w.+-]*)$/ // a release's tag; at most 100 char
 
 // After the inspection: the PR, its reviews and its ticket's status comment, the merge, held windows, escapes, and
 // the release cut.
-export function createRelease(cx: Ctx) {
+export function createRelease(cx: Deps, mods: () => Ctx) {
   const {
     config,
     db,
@@ -240,9 +240,13 @@ export function createRelease(cx: Ctx) {
     const now = must(r.project, r.key)
     if (cx.down || now.state !== 'pr' || now.run !== r.run || halted(r.project) || st.head?.sha !== head || st.dirty)
       return false
-    move(now, 'inspecting', `PR head moved to ${head}`, { ...cx.roundOf(now, c, st), merge_wait: null, comment: null })
-    cx.viewsAt(now, 'accept')
-    cx.again(now)
+    move(now, 'inspecting', `PR head moved to ${head}`, {
+      ...mods().roundOf(now, c, st),
+      merge_wait: null,
+      comment: null,
+    })
+    mods().viewsAt(now, 'accept')
+    mods().again(now)
     return true
   }
   // The candidate SHA itself is pushed, never HEAD: a commit made since it was judged stays out of the PR. A halt or
@@ -276,7 +280,7 @@ export function createRelease(cx: Ctx) {
         })
         .catch((e) => Promise.reject(new Error(settings.redact(String(e?.message ?? e), h.secrets)))))
     move(r, 'pr', out.trim().split('\n').findLast(Boolean) ?? null, { comment: v ? tableOf(v) : null })
-    if (v) cx.again(r) // a new act: the halt is looked at again first
+    if (v) mods().again(r) // a new act: the halt is looked at again first
   }
   // A gh failure is a log note; the PR stands without its table.
   async function comment(r: ItemRow) {
@@ -302,7 +306,7 @@ export function createRelease(cx: Ctx) {
       sha = /^[0-9a-f]{40}$/.test(r.reason ?? '') ? r.reason : null // merged's: the landed SHA
     const lesson = () =>
       to === 'escaped'
-      && void cx.lessonFrom(
+      && void mods().lessonFrom(
         r,
         'escaped',
         `escaped: ${reason ?? 'reverted'}`,
@@ -314,7 +318,7 @@ export function createRelease(cx: Ctx) {
       raw.transaction(
         () => (
           move(now, to, reason, now.report ? { report: 0 } : {}),
-          cx.credit(now, to === 'kept' ? 'helped' : 'harmed')
+          mods().credit(now, to === 'kept' ? 'helped' : 'harmed')
         ),
       )()
       return void lesson()
@@ -324,8 +328,8 @@ export function createRelease(cx: Ctx) {
       raw.transaction(() => {
         if (!store.setRunState(r, to)) return false
         log(r, r.state, to, reason)
-        cx.indexEnd(r, to, reason)
-        cx.credit(r, to === 'kept' ? 'helped' : 'harmed')
+        mods().indexEnd(r, to, reason)
+        mods().credit(r, to === 'kept' ? 'helped' : 'harmed')
         return true
       })()
     )
@@ -470,7 +474,7 @@ export function createRelease(cx: Ctx) {
       return
     if (dead) return park(now, dead)
     try {
-      cx.cycleOf(r.project, r.key, keys)
+      mods().cycleOf(r.project, r.key, keys)
     } catch (e) {
       return park(now, (e as Error).message)
     } // made later, through the tickets' links
@@ -484,7 +488,7 @@ export function createRelease(cx: Ctx) {
           keys.length ? `blockers cleared: ${keys.join(', ')}` : 'blockers cleared: none left',
         ),
         set(now, { blocked: 0, reason: null, blocked_by: by }),
-        void setTimeout(cx.tick)
+        void setTimeout(mods().tick)
       )
     const reason = `waits for ${[...why].map(([k, w]) => `${k} (${w})`).join(', ')}`
     if (reason !== now.reason || by !== now.blocked_by) store.setBlockers(now.project, now.key, reason, by) // no updated_at: the item did not move
@@ -504,7 +508,7 @@ export function createRelease(cx: Ctx) {
     if (o.unresolved) return `M4 (${o.unresolved} unresolved review thread${o.unresolved === 1 ? '' : 's'})`
     if (o.changes.includes(sha)) return `M4 (changes requested on ${at})`
     if (r.signed !== sha) {
-      const hit = await cx.touched(
+      const hit = await mods().touched(
         r,
         r.base ?? db.workspace(r.workspace!)?.baseBranch,
         sha,
@@ -687,7 +691,7 @@ export function createRelease(cx: Ctx) {
         k = `intake\n${x.id}`
       if (!st || checking.has(k)) continue
       checking.add(k)
-      void cx
+      void mods()
         .intakePoll(x.id, st)
         .catch(() => {})
         .finally(() => checking.delete(k)) // a tracker outage: nothing enters
@@ -696,7 +700,7 @@ export function createRelease(cx: Ctx) {
       const k = `regate\n${runKey(r)}`
       if (FP.test(r.key) || checking.has(k)) continue
       checking.add(k)
-      void cx
+      void mods()
         .recheck(r)
         .catch(() => {})
         .finally(() => checking.delete(k))
@@ -737,7 +741,7 @@ export function createRelease(cx: Ctx) {
       const dir = db.project(r.project)?.path
       if (!dir || !r.reason) continue
       void reviewsOf(r.project, r.key).catch(() => {}) // new rounds: its status says them
-      void cx.serial(r, async () => {
+      void mods().serial(r, async () => {
         const h = settings.hostEnv(),
           m = config(r.project)?.merge // a rule: what its facts read too
         const out = await gh(
@@ -796,7 +800,7 @@ export function createRelease(cx: Ctx) {
             `${it.key} is ${r ? 'past its held window' : it.state}; only a merged run or a document a role accepted, in its held window, escapes`,
           )
         decide(r, 'escaped', p.reason.trim())
-        return cx.view(must(it.project, it.key))
+        return mods().view(must(it.project, it.key))
       },
       // [factory.release]'s human facts (cut): a sign-off on the candidate, an escaped run settled.
       release_signoff(p: Params<'factory.release_signoff'>) {
@@ -813,7 +817,7 @@ export function createRelease(cx: Ctx) {
         log(r, 'escaped', 'escaped', 'settled by the human')
         flip(it.project, { blocking: (switches(it.project).blocking ?? []).filter((k) => k !== it.key) })
         setTimeout(prPoll)
-        return cx.view(must(it.project, it.key))
+        return mods().view(must(it.project, it.key))
       },
     },
     comment,

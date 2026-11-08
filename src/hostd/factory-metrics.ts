@@ -9,12 +9,12 @@ import {
 import { wilson } from '../stats.ts'
 import { byKind, routeFrom } from './factory-policy.ts'
 import { askingOf, type LogRow } from './factory-store.ts'
-import type { Ctx } from './factory.ts'
+import type { Ctx, Deps } from './factory.ts'
 
 const LIMIT = /^\d+ turns$|^over \$|turns without a file change$/ // overOf's reasons
 
 // What the line shows: its list, metrics and router.
-export function createMetrics(cx: Ctx) {
+export function createMetrics(cx: Deps, mods: () => Ctx) {
   const { config, db, halted, paused, settings, store, switches } = cx
   // The router (protocol.ts FactoryRoute), from the project's moves, runs and items as stored now.
   const routeOf = (project: string): FactoryRoute =>
@@ -28,7 +28,7 @@ export function createMetrics(cx: Ctx) {
   return {
     api: {
       list(p: Params<'factory.list'>): Result<'factory.list'> {
-        const items = store.listItems(p.project).map(cx.view)
+        const items = store.listItems(p.project).map(mods().view)
         const log = store.listLog(p.project).map((r) => ({
           project: r.project,
           key: r.key,
@@ -39,8 +39,8 @@ export function createMetrics(cx: Ctx) {
           run: r.run,
         })) // a question's or answer's gist: an agent's
         const ps = db.projects()
-        const decisions = store.listDecisions(p.project).filter(cx.openOf).map(cx.decisionOf)
-        const lessons = store.listLessons(p.project).map(cx.lessonOf)
+        const decisions = store.listDecisions(p.project).filter(mods().openOf).map(mods().decisionOf)
+        const lessons = store.listLessons(p.project).map(mods().lessonOf)
         return {
           items,
           log,
@@ -48,7 +48,7 @@ export function createMetrics(cx: Ctx) {
           paused: ps.filter((x) => paused(x.id)).map((x) => x.id),
           decisions,
           configured: Object.fromEntries(ps.map((x) => [x.id, config(x.id)]).filter(([, c]) => c)),
-          admission: Object.fromEntries(ps.map((x) => [x.id, cx.admissionOf(x.id)]).filter(([, a]) => a)),
+          admission: Object.fromEntries(ps.map((x) => [x.id, mods().admissionOf(x.id)]).filter(([, a]) => a)),
           lessons,
           signoff: Object.fromEntries(
             ps.flatMap((x) =>
