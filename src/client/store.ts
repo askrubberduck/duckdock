@@ -473,7 +473,10 @@ let current: Client | undefined // connect()'s
 // answers holds the host's others; the connection's close rejects it.
 const lanes = new Map<string, Promise<unknown>>()
 function readEvents(client: Client, host: string, p: Params<'session.events'>, go = () => true) {
-  const r = (lanes.get(host) ?? Promise.resolve()).then(() => (go() ? client.call(host, 'session.events', p) : []))
+  // current !== client: a later connect() (a test's next mount) took the store; this one's reads stop.
+  const r = (lanes.get(host) ?? Promise.resolve()).then(() =>
+    current === client && go() ? client.call(host, 'session.events', p) : [],
+  )
   lanes.set(
     host,
     r.catch(() => {}),
@@ -699,7 +702,7 @@ export function connect(client: Client, seen?: SeenStore) {
     subscribed.add(k)
     readEvents(client, r.host.name, { session: r.session.id, since, limit: TAIL }, () => reading.get(k) === mine).then(
       (evs) => {
-        if (reading.get(k) !== mine) return
+        if (current !== client || reading.get(k) !== mine) return
         reading.delete(k)
         wait = 1000
         const last = evs.at(-1)?.seq ?? 0
@@ -713,12 +716,12 @@ export function connect(client: Client, seen?: SeenStore) {
         changed()
       },
       (err: Error) => {
-        if (reading.get(k) !== mine) return // its host went down: read again once it is back
+        if (current !== client || reading.get(k) !== mine) return // its host went down: read again once it is back
         reading.delete(k)
         subscribed.delete(k)
         notifyError(err, 'info')
         if (retry) return
-        retry = setTimeout(() => ((retry = undefined), sync()), wait)
+        retry = setTimeout(() => ((retry = undefined), current === client && sync()), wait)
         wait = Math.min(wait * 2, 30_000)
       },
     )
@@ -830,5 +833,5 @@ export function resetStore() {
   flushing = saving = evicting = undefined
   seenStore = current = undefined
   shown = bottom = null
-  noticeId = offline = 0
+  offline = 0 // noticeId runs on: tui/notices.ts's logged keeps the ids it took
 }
