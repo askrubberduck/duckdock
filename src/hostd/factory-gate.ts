@@ -1,6 +1,6 @@
 import type { SQLQueryBindings } from 'bun:sqlite'
 
-import { KEY } from '../params-schema.ts'
+import { KEY, OP_ARGS } from '../params-schema.ts'
 import {
   FACTORY_DEFAULTS as DEFAULTS,
   GATE,
@@ -27,7 +27,18 @@ import {
   type TrackerOp,
   otherAgent,
 } from '../protocol.ts'
-import { acceptanceOf, draftOf, drafts, kindOfBody, onLineOf, readyRowOf, type TicketView } from '../tickets.ts'
+import { parse } from '../settings-schema.ts'
+import {
+  acceptanceOf,
+  draftOf,
+  drafts,
+  editOf,
+  kindOfBody,
+  linkOf,
+  onLineOf,
+  readyRowOf,
+  type TicketView,
+} from '../tickets.ts'
 import { titleOf } from './db.ts'
 import { autopassOf, classIn, descOf, gist, openBlockers, readOf, unready, unreadUntil } from './factory-policy.ts'
 import { keysOf, writesOf, type ItemRow } from './factory-store.ts'
@@ -39,52 +50,27 @@ export const COMMENT_MAX = 30_000 // a tracker comment's characters (tickets.ts 
 export const INTERRUPTED = 'ticket create interrupted: check the tracker for a duplicate'
 const WRITES_CUT = 'tracker writes interrupted: check the tracker for what ran'
 const MAX_WRITES = 30 // a write batch's rows
-// A line chat's write as tracker.call passed it, checked as tracker.ts runOp checks it, its args the op's own.
+// A line chat's write as tracker.call passed it, checked by runOp's own schema and checks (tickets.ts), its args the
+// op's own; a refusal is runOp's, after ticket_<op>:.
 function checkWrite(op: FactoryWriteOp, a: TrackerArgs): FactoryWrite {
-  const no = (what: string) => new Error(`ticket_${op}: ${what}`)
   if (op === 'create') return { op, args: { items: drafts(a.items) }, why: '' }
-  if (typeof a.key !== 'string' || !KEY.test(a.key)) throw no('key must be a ticket key, like ENG-123')
-  const key = a.key.toUpperCase()
-  if (op === 'comment') {
-    if (typeof a.text !== 'string' || !a.text.trim() || a.text.length > 30_000)
-      throw no('text must be 1 to 30000 characters')
-    return { op, args: { key, text: a.text }, why: '' }
-  }
-  if (op === 'move') {
-    if (a.state !== 'started' && a.state !== 'done') throw no('state must be started or done')
-    return { op, args: { key, state: a.state }, why: '' }
-  }
-  if (op === 'link') {
-    const keys = (v: unknown, what: string) => {
-      if (
-        v !== undefined
-        && (!Array.isArray(v) || v.length > 30 || v.some((x) => typeof x !== 'string' || !KEY.test(x)))
-      )
-        throw no(`${what} must be up to 30 ticket keys`)
-      return ((v ?? []) as string[]).map((x) => x.toUpperCase())
+  try {
+    if (op === 'comment') {
+      const x = parse(OP_ARGS.comment, a, '')
+      return { op, args: { key: x.key.toUpperCase(), text: x.text }, why: '' }
     }
-    const l = {
-      blockedBy: keys(a.blockedBy, 'blockedBy'),
-      relates: keys(a.relates, 'relates'),
-      unlink: keys(a.unlink, 'unlink'),
+    if (op === 'move') {
+      const x = parse(OP_ARGS.move, a, '')
+      return { op, args: { key: x.key.toUpperCase(), state: x.state }, why: '' }
     }
-    if (!l.blockedBy.length && !l.relates.length && !l.unlink.length) throw no('give blockedBy, relates or unlink')
-    if ([...l.blockedBy, ...l.relates].includes(key)) throw no(`${key} can't relate to itself`)
-    return { op, args: { key, ...l }, why: '' }
-  }
-  if (a.title !== undefined && (typeof a.title !== 'string' || !a.title.trim() || a.title.length > 255))
-    throw no('title must be 1 to 255 characters')
-  if (a.body !== undefined && (typeof a.body !== 'string' || a.body.length > 30_000))
-    throw no('body must be up to 30000 characters')
-  if (a.title === undefined && a.body === undefined) throw no('give title, body or both')
-  return {
-    op,
-    args: {
-      key,
-      ...(a.title !== undefined && { title: a.title.trim() }),
-      ...(a.body !== undefined && { body: a.body }),
-    },
-    why: '',
+    if (op === 'link') {
+      const x = parse(OP_ARGS.link, a, '')
+      return { op, args: { key: x.key.toUpperCase(), ...linkOf(x) }, why: '' }
+    }
+    const x = parse(OP_ARGS.edit, a, '')
+    return { op, args: { key: x.key.toUpperCase(), ...editOf(x) }, why: '' }
+  } catch (e) {
+    throw new Error(`ticket_${op}: ${(e as Error).message}`)
   }
 }
 // A description without its Kind line and its acceptance criteria (the heading, its list), whitespace folded: what an

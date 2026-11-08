@@ -448,6 +448,20 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
 }
 export type Tickets = ReturnType<typeof createTickets>
 
+// edit's and link's args past their parse, as runOp and hostd's factory writes (factory-gate.ts) both take them.
+export function editOf(a: z.output<typeof OP_ARGS.edit>) {
+  if (a.title === undefined && a.body === undefined) throw new Error('give title, body or both')
+  return { ...(a.title !== undefined && { title: a.title.trim() }), ...(a.body !== undefined && { body: a.body }) }
+}
+export function linkOf(a: z.output<typeof OP_ARGS.link>) {
+  const k = a.key.toUpperCase(),
+    up = (v?: string[]) => (v ?? []).map((x) => x.toUpperCase()),
+    l = { blockedBy: up(a.blockedBy), relates: up(a.relates), unlink: up(a.unlink) }
+  if (!l.blockedBy.length && !l.relates.length && !l.unlink.length) throw new Error('give blockedBy, relates or unlink')
+  if ([...l.blockedBy, ...l.relates].includes(k)) throw new Error(`${k} can't relate to itself`)
+  return l
+}
+
 // One tracker op for an agent (hostd's synced trackers, or a client answering tracker.ask). args come from hostd,
 // which filled key and origin; parsed again here, by the op's own schema (OP_ARGS).
 export async function runOp(t: Tickets, op: TrackerOp, raw: TrackerArgs): Promise<unknown> {
@@ -483,23 +497,11 @@ export async function runOp(t: Tickets, op: TrackerOp, raw: TrackerArgs): Promis
     }
     case 'edit': {
       const a = parse(OP_ARGS.edit, raw, '')
-      if (a.title === undefined && a.body === undefined) throw new Error('give title, body or both')
-      return t.edit(
-        a.key.toUpperCase(),
-        { ...(a.title !== undefined && { title: a.title.trim() }), ...(a.body !== undefined && { body: a.body }) },
-        a.origin,
-        a.was && { title: a.was.title, body: a.was.body },
-      )
+      return t.edit(a.key.toUpperCase(), editOf(a), a.origin, a.was && { title: a.was.title, body: a.was.body })
     }
     case 'link': {
-      const a = parse(OP_ARGS.link, raw, ''),
-        k = a.key.toUpperCase(),
-        up = (v?: string[]) => (v ?? []).map((x) => x.toUpperCase()),
-        l = { blockedBy: up(a.blockedBy), relates: up(a.relates), unlink: up(a.unlink) }
-      if (!l.blockedBy.length && !l.relates.length && !l.unlink.length)
-        throw new Error('give blockedBy, relates or unlink')
-      if ([...l.blockedBy, ...l.relates].includes(k)) throw new Error(`${k} can't relate to itself`)
-      return t.link(k, l, a.origin)
+      const a = parse(OP_ARGS.link, raw, '')
+      return t.link(a.key.toUpperCase(), linkOf(a), a.origin)
     }
   }
   throw new Error(`unknown tracker op ${op}`)
