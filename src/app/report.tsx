@@ -20,11 +20,11 @@ import {
 import { periodOf } from '../hostd/usage.ts'
 import { t, tn } from '../i18n/index.ts'
 import type { AgentKind, AgentUsage, UsageState } from '../protocol.ts'
-import { PlanCard } from './agents.tsx'
 import type { Client } from './modals.tsx'
 import { Icon } from './ui/icons.tsx'
 import { Popover, Seg } from './ui/menu.tsx'
 import { Empty, IconButton } from './ui/ui.tsx'
+import { PlanCard } from './usage.tsx'
 
 type Metric = 'cost' | 'tokens' | 'messages'
 

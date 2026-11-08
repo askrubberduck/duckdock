@@ -94,7 +94,6 @@ import {
   type WorkspaceStatus,
 } from '../protocol.ts'
 import { decomposeDraft, keyOf as ticketKey, type Ticket } from '../tickets-shared.ts'
-import { ContextChip, RunningStrip } from './agents.tsx'
 import { useAttachments } from './attach.tsx'
 import { commentBlock, type Confirm, fileItems, type LineRange, useChanges } from './changes.tsx'
 import {
@@ -171,6 +170,7 @@ import { remoteBoot, stillPairs } from './pair.tsx'
 import { Panel, type PanelTab } from './panel.tsx'
 import { type PhoneTab, phoneDoc, PhoneTabs, usePhone } from './phone.tsx'
 import { Report } from './report.tsx'
+import { RunningStrip } from './running.tsx'
 import {
   lastPref,
   prefs,
@@ -190,6 +190,7 @@ import { Term } from './term.tsx'
 import { Icon } from './ui/icons.tsx'
 import { type Anchor, Menu, MenuButton, type MenuItems, PickList } from './ui/menu.tsx'
 import { Boundary, ConfirmDialog, Dialog, Empty, IconButton, Tab, Tabs } from './ui/ui.tsx'
+import { ContextChip } from './usage.tsx'
 import { ViewPane, viewKey } from './view.tsx'
 import { Work } from './work.tsx'
 
