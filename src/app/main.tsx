@@ -10,11 +10,9 @@ import { createRoot } from 'react-dom/client'
 import type { ChangedFile } from '../client/changes.ts'
 import { installable, installCmd, installDone, loginDone, updateCmd, type Installable } from '../client/install.ts'
 import type { Op } from '../client/journal.ts'
-import { labsTyped } from '../client/labs.ts'
 import { factoryCounts } from '../client/lane.ts'
 import { reopen, useLastOpen } from '../client/last.ts'
-import { hostLook, prRole, restartText } from '../client/look.ts'
-import { loginArgv, loginName, LOGINS, nativeCmd, type LoginKind } from '../client/native.ts'
+import { loginArgv, loginName, nativeCmd, type LoginKind } from '../client/native.ts'
 import { diffBases, prOf, stackOf } from '../client/prs.ts'
 import {
   addToHost,
@@ -28,7 +26,6 @@ import {
   needsYou,
   prune,
   placeOf,
-  urgentChat,
   waitingOf,
   type Group,
   type Place,
@@ -37,7 +34,6 @@ import {
 import { openTodos, pagerCmd } from '../client/steps.ts'
 import {
   ago,
-  byActivity,
   canInterrupt,
   chatMark,
   checkOf,
@@ -45,17 +41,14 @@ import {
   withChecks,
   connect,
   dismiss,
-  find,
   flushSeen,
   getVersion,
-  hitPath,
   isUnread,
   key,
   lastActive,
   loadPrs,
   loadTickets,
   loadUpdates,
-  MARKS,
   marksOf,
   notify,
   noticeActs,
@@ -120,6 +113,8 @@ import { Composer } from './composer.tsx'
 import { scriptDone, Side, useDock, useScripts } from './dock.tsx'
 import { putDraft, useDrafts } from './drafts.ts'
 import { type Enqueue, Factory, type FactoryCounts, type FactoryView } from './factory.tsx'
+import { markCounts, summaryItems, switcherItems } from './items/host.tsx'
+import { canAddWs, type Cmd, paletteItems } from './items/palette.tsx'
 import { approvalKey, imeKey, isMod, kbd, keyOf, MAC, SHIFT } from './keys.ts'
 import { laneFeed, LanePin, LaneSide, useLane } from './lane.tsx'
 import { LinkHost, links } from './markdown.tsx'
@@ -147,7 +142,6 @@ import {
   type PlanPick,
   type Row,
   run,
-  sshReason,
   tilde,
   useHostSettings,
   usePlanDefault,
@@ -194,7 +188,7 @@ import { useSlash } from './slash.tsx'
 import { copy, endpoint, invoke, isRemote, tauri } from './tauri.ts'
 import { Term } from './term.tsx'
 import { Icon } from './ui/icons.tsx'
-import { type Anchor, Menu, MenuButton, type MenuItems, PickList, type PickItem } from './ui/menu.tsx'
+import { type Anchor, Menu, MenuButton, type MenuItems, PickList } from './ui/menu.tsx'
 import { Boundary, ConfirmDialog, Dialog, Empty, IconButton, Tab, Tabs } from './ui/ui.tsx'
 import { ViewPane, viewKey } from './view.tsx'
 import { Work } from './work.tsx'
@@ -262,18 +256,6 @@ interface Tab {
   note?: Msg
   onExit?: (code: number) => void
   retry?: () => void
-}
-
-// A keyboard command: key is e.key with ⌘ (an upper-case letter means ⌘⇧). bare: a key without ⌘, shown as is (its
-// own handler takes it). off: not applicable now. The palette's actions and the keymap both list this table.
-interface Cmd {
-  id: string
-  key?: string
-  bare?: string
-  label: string
-  run: () => void
-  off?: boolean
-  keywords?: string
 }
 // On a paired device (serve --remote, REMOTE_METHODS) what it may not do is never offered: terminals and the agent's own
 // CLI, hosts and projects, installs, removal, the editor, forks, handoffs, review, model and plan switches.
@@ -1441,8 +1423,6 @@ function App({ client }: { client: Client }) {
     resetComposer()
     toChat()
   }
-  const canAddWs = (h: HostState, p: Project) =>
-    p.git || !h.workspaces.some((w) => w.projectId === p.id && w.mode === 'folder')
   // One click: a worktree (or the folder workspace) named by its id, then the composer.
   const quickWs = (host: string, p: Project) =>
     run(
@@ -1799,167 +1779,9 @@ function App({ client }: { client: Client }) {
       onClick={(e) => (e.stopPropagation(), setCtx({ at: e.currentTarget.getBoundingClientRect(), items: items() }))}
     />
   )
-  // A host's logins: each LOGINS kind, and on a remote host codex's device code.
-  const loginsOf = (h: HostState) => [
-    ...LOGINS.map((a) => ({ a, device: false })),
-    ...(h.name === 'local' ? [] : [{ a: 'codex' as const, device: true }]),
-  ]
-  const hostMenu = (h: HostState): MenuItems => [
-    ...(!h.connected && h.error ? [{ label: h.error, glyph: <Icon name="alert" />, disabled: true }, null] : []),
-    ...(!h.connected ? [{ label: t('menu.reconnect'), act: () => run(client.reconnectHost(h.name)) }] : []),
-    ...(h.connected
-      ? [
-          {
-            label: h.outdated
-              ? `${hostLook(h).word}: ${t(h.outdated === 'hostd' ? 'side.restartHostd' : 'side.restartAnyway')}`
-              : t('menu.restartHostd'),
-            act: () =>
-              setOverlay({
-                k: 'confirm',
-                text: restartText(h),
-                label: t('confirm.restartBtn'),
-                act: () => client.call(h.name, 'host.shutdown', { force: true }),
-              }),
-          },
-          ...(h.outdated ? [null] : []),
-        ]
-      : []),
-    { label: t('menu.addProjectHere'), disabled: !h.connected, act: () => addProject(h.name) },
-    { label: t('menu.hostSettings'), act: () => settings('agents', { host: h.name }) },
-    ...loginsOf(h).map(({ a, device }) => ({
-      label: device ? t('menu.loginDevice') : t('menu.login', { agent: loginName(a) }),
-      disabled: !h.connected,
-      act: () => login(h.name, a, device),
-    })),
-    ...(h.name === 'local'
-      ? []
-      : [
-          null,
-          {
-            label: t('side.removeHost'),
-            danger: true,
-            act: () =>
-              setOverlay({
-                k: 'confirm',
-                text: t('confirm.removeHost', { name: h.name }),
-                act: () => client.removeHost(h.name),
-              }),
-          },
-        ]),
-  ]
-  // The switcher: a row per host (picking one switches), the current host's menu, Add host.
-  const hostItems = (): MenuItems => [
-    ...state.hosts.map((h) => {
-      const { dot, word, down } = hostSt(h),
-        n = waitingOf(h).length,
-        working = markCounts(h).find((x) => x.m === 'working')?.n ?? 0
-      return {
-        label: h.name,
-        checked: h.name === curHost,
-        title: h.error,
-        act: () => h.name !== curHost && switchHost(h),
-        glyph: <span className={`dot ${dot}`} />,
-        note: !h.connected ? (
-          [down, ...(h.error ? [sshReason(h.error)] : [])].join(' · ')
-        ) : (
-          <>
-            {[word, ...(working ? [tn('side.working', working)] : [])].join(' · ')}
-            {n > 0 && (
-              <>
-                {' '}
-                · <span className="badge solid">{n}</span> {tn('side.needYou', n)}
-              </>
-            )}
-          </>
-        ),
-        end: !h.connected && (
-          <button
-            className="sm"
-            onClick={() => run(client.reconnectHost(h.name))}
-          >
-            {t('menu.reconnect')}
-          </button>
-        ),
-      }
-    }),
-    ...(isRemote
-      ? []
-      : [
-          null,
-          ...(curH ? [{ label: t('side.hostActions', { host: curHost }), sub: hostMenu(curH) }] : []),
-          { label: t('cmd.addHost'), glyph: <Icon name="plus" />, act: addHost },
-        ]),
-  ]
-  // The status bar's summary: every host › project › workspace with its most urgent chat's mark. A host switches there
-  // (a down one's Reconnect), a project opens, a workspace opens that chat (none: the workspace).
-  const statusItems = (): MenuItems =>
-    state.hosts.flatMap((h, i) => {
-      const { dot, word } = hostSt(h),
-        wss = h.workspaces.filter((w) => !w.archivedAt)
-      return [
-        ...(i ? [null] : []),
-        {
-          label: h.name,
-          hint: word,
-          title: h.error,
-          act: () => h.name !== curHost && switchHost(h),
-          glyph: <span className={`dot ${dot}`} />,
-          end: !h.connected && (
-            <button
-              className="sm"
-              onClick={() => run(client.reconnectHost(h.name))}
-            >
-              {t('menu.reconnect')}
-            </button>
-          ),
-        },
-        ...h.projects.flatMap((p) => [
-          {
-            label: p.name,
-            act: () => pickProject(h.name, p.id),
-            glyph: (
-              <span className="mi-ind">
-                <Icon
-                  name="folder"
-                  size={12}
-                />
-              </span>
-            ),
-          },
-          ...byActivity(
-            h,
-            wss.filter((w) => w.projectId === p.id),
-          ).map((w) => {
-            const ss = h.sessions.filter((s) => s.workspace.id === w.id),
-              s = urgentChat(h.name, ss),
-              m = s && chatMark(h.name, s)
-            return {
-              label: wsLabel(w),
-              hint: m && t(`mark.${m}`),
-              act: () => (m ? pickChat(h.name, s!) : pickWs(h.name, w.id)),
-              glyph: (
-                <span className="mi-ind2">
-                  <MarkGlyph m={m} />
-                </span>
-              ),
-            }
-          }),
-        ]),
-      ]
-    })
-  // A host's chats outside archived workspaces (the summary menu's) by mark, most urgent first: the status bar's counts.
-  // bg counts as working: MarkGlyph draws both as the same spinner, so two counts would read as one state split in two.
-  const markCounts = (h: HostState) =>
-    MARKS.flatMap((m) => {
-      if (m === 'bg') return []
-      const n = h.sessions.filter((s) => {
-        const c = chatMark(h.name, s)
-        return (
-          !h.workspaces.find((w) => w.id === s.workspace.id)?.archivedAt && (c === m || (m === 'working' && c === 'bg'))
-        )
-      }).length
-      return n ? [{ m, n }] : []
-    })
+  const hostActs = { client, setOverlay, addProject, settings, login }
+  const hostItems = () => switcherItems({ curHost, curH }, { ...hostActs, switchHost, addHost })
+  const statusItems = () => summaryItems(curHost, { client, switchHost, pickProject, pickChat, pickWs })
   // One line per other host with chats waiting: a click switches there and opens the first (an asking one first).
   const waitingLine = ({ h, w }: (typeof others)[number], cls: string) => {
     const failed = w.every((x) => x.m === 'error')
@@ -2349,177 +2171,6 @@ function App({ client }: { client: Client }) {
           null,
           { label: t('cmd.removeChat'), kbd: kbd('Backspace'), danger: true, act: () => remove(r) },
         ]
-
-  // Palette: everything findable, in group order; recent workspaces first.
-  function paletteItems(q: string): (PickItem & { run: () => void })[] {
-    const wss = state.hosts.flatMap((h) =>
-      h.workspaces.map((w) => ({ h, w, p: h.projects.find((p) => p.id === w.projectId) })),
-    )
-    const wsItem =
-      (group: string) =>
-      ({ h, w, p }: (typeof wss)[number]) => ({
-        id: `${group}${key(h.name, w.id)}`,
-        group,
-        label: `${p?.name ?? '?'} › ${wsLabel(w)}`,
-        hint: `${h.name}${w.branch ? ` · ${w.branch}` : ''}`,
-        keywords: `${h.name} ${w.name}`,
-        run: () => pickWs(h.name, w.id),
-        glyph: (
-          <MarkGlyph
-            m={
-              marksOf(
-                h.name,
-                h.sessions.filter((s) => s.workspace.id === w.id),
-              ).mark
-            }
-          />
-        ),
-      })
-    const found = find(q),
-      now = Date.now()
-    return [
-      ...(!isRemote && (q.startsWith('/') || q.startsWith('~'))
-        ? [
-            {
-              id: 'addAt',
-              group: t('pal.actions'),
-              label: t('pal.addAt', { path: q, host: curHost }),
-              keywords: '',
-              run: () => addProject(curHost, q),
-            },
-          ]
-        : []),
-      ...prefs()
-        .recent.flatMap((k) => wss.filter((x) => key(x.h.name, x.w.id) === k))
-        .map(wsItem(t('pal.recent'))),
-      // find's order: best match, then most recent.
-      ...found.flatMap((x) =>
-        x.session
-          ? [
-              {
-                id: `c${x.key}`,
-                group: t('pal.chats'),
-                label: hitPath(x),
-                hint: `${x.host.name} · ${x.session.agent} · ${ago(now - x.at)}`,
-                glyph: (
-                  <MarkGlyph
-                    m={x.mark}
-                    released={x.session.status === 'released'}
-                  />
-                ),
-                cls: `st-${x.session.status}`,
-                keywords: `${x.host.name} ${x.ws.name} ${x.ws.branch ?? ''} ${x.session.id} ${x.session.agent}`,
-                run: (
-                  (s) => () =>
-                    pickChat(x.host.name, s)
-                )(x.session),
-              },
-            ]
-          : [],
-      ),
-      ...found
-        .filter((x) => !x.session && !x.ws.archivedAt)
-        .map((x) => ({
-          id: `${t('pal.workspaces')}${x.key}`,
-          group: t('pal.workspaces'),
-          label: hitPath(x),
-          hint: `${x.host.name}${x.ws.branch ? ` · ${x.ws.branch}` : ''}${x.at ? ` · ${ago(now - x.at)}` : ''}`,
-          glyph: (
-            <MarkGlyph
-              m={x.mark}
-              n={x.unread}
-            />
-          ),
-          keywords: `${x.host.name} ${x.ws.name}`,
-          run: () => pickWs(x.host.name, x.ws.id),
-        })),
-      // Open PRs: one in this workspace's stack switches here, one some workspace has opens it, else a new one.
-      ...state.hosts.flatMap((h) =>
-        (h.connected ? h.projects : []).flatMap((p) =>
-          prsOf(h.name, p.id)
-            .filter((x) => x.state === 'open')
-            .map((x) => {
-              const w = h.workspaces.find(
-                (w) => w.projectId === p.id && !w.archivedAt && prOf([x], w.branch, w.createdAt),
-              )
-              const sw = !w && !isRemote && wsRow?.host.name === h.name && curStack?.includes(x) // workspace.switch: not from a paired device
-              return {
-                id: `pr${h.name}/${p.id}#${x.number}`,
-                group: t('pal.prs'),
-                label: `#${x.number} ${x.title}`,
-                hint: `${p.name} · ${x.head} · ${w ? t('pal.prOpen', { name: wsLabel(w) }) : sw ? t('pal.prSwitch') : t('pal.prCreate')}`,
-                glyph: <span className={`dot ${prRole(x)}`} />,
-                keywords: `${h.name} ${p.name} ${x.head} ${x.author} pr`,
-                run: () =>
-                  w
-                    ? pickWs(h.name, w.id)
-                    : sw
-                      ? run(switchPr(h, wsRow!.ws, x))
-                      : run(createWs(h.name, p, { mode: 'worktree', pr: x.number })),
-              }
-            }),
-        ),
-      ),
-      ...cmds
-        .filter((c) => !c.off && c.id !== 'palette' && (c.id !== 'labs' || labsTyped(q)))
-        .map((c) => ({
-          id: c.id,
-          group: t('pal.actions'),
-          label: c.label,
-          kbd: kbd(c.key) ?? c.bare,
-          keywords: c.keywords,
-          run: c.run,
-        })),
-      ...state.hosts.flatMap((h) =>
-        h.projects
-          .flatMap((p) => [
-            ...(canAddWs(h, p) && h.connected
-              ? [
-                  {
-                    id: `nw${h.name}/${p.id}`,
-                    label: t('pal.newWsIn', { name: p.name }),
-                    hint: h.name,
-                    run: () => quickWs(h.name, p),
-                  },
-                ]
-              : []),
-            ...(isRemote
-              ? []
-              : [
-                  {
-                    id: `ps${h.name}/${p.id}`,
-                    label: t('pal.projectSettings', { name: p.name }),
-                    hint: h.name,
-                    run: () => projectSettings(h.name, p),
-                  },
-                ]),
-          ])
-          .map((x) => ({ ...x, group: t('pal.projects'), keywords: h.name })),
-      ),
-      // a paired device: no hosts' actions (projects, settings, logins: a terminal)
-      ...(isRemote ? [] : state.hosts).flatMap((h) =>
-        [
-          ...(h.connected
-            ? [{ id: `ap${h.name}`, label: t('pal.addProjectOn', { host: h.name }), run: () => addProject(h.name) }]
-            : []),
-          {
-            id: `hs${h.name}`,
-            label: t('pal.hostSettings', { host: h.name }),
-            run: () => settings('agents', { host: h.name }),
-          },
-          ...(h.connected
-            ? loginsOf(h).map(({ a, device }) => ({
-                id: `${device ? 'ld' : 'li'}${h.name}${a}`,
-                label: device
-                  ? t('pal.loginDevice', { host: h.name })
-                  : t('pal.login', { agent: loginName(a), host: h.name }),
-                run: () => login(h.name, a, device),
-              }))
-            : []),
-        ].map((x) => ({ ...x, group: t('pal.hosts') })),
-      ),
-    ]
-  }
 
   const chatKeys = new Set(chats.map((c) => c.key))
   const wsTabs = tabs.filter((t) => !t.k || chatKeys.has(t.k))
@@ -3549,7 +3200,11 @@ function App({ client }: { client: Client }) {
           onClose={() => setOverlay(null)}
         >
           <PickList
-            items={paletteItems(overlay.q)}
+            items={paletteItems(
+              overlay.q,
+              { curHost, wsRow, curStack, cmds },
+              { addProject, pickWs, pickChat, switchPr, createWs, quickWs, projectSettings, settings, login, prsOf },
+            )}
             q={overlay.q}
             setQ={(q) => setOverlay({ k: 'palette', q })}
             placeholder={t('pal.placeholder')}
