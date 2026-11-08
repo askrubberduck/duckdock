@@ -1,0 +1,186 @@
+// The TUI's menus on the demo's data (mock): the rows each builder gives and what their runs call or open.
+import { expect, test } from 'bun:test'
+
+import { createMockClient, mockLimits } from '../../client/mock.ts'
+import { key, state } from '../../client/store.ts'
+import type { Client } from '../../client/types.ts'
+import type { Style } from '../../protocol.ts'
+import type { HostInfo } from '../hooks/use-host-info.ts'
+import { listing } from '../listing.ts'
+import { checkItems } from './checks.ts'
+import { hostItems } from './host.ts'
+import { modelItems } from './models.ts'
+import { paletteItems } from './palette.ts'
+import type { Item, Pop } from './pop.ts'
+import { trustItems } from './trust.ts'
+import { usageItems } from './usage.ts'
+
+const none = () => {}
+// The demo, its hosts the store's as the TUI's; its open chat (local's "add request logging"); the calls made, the
+// last call a row ran (ran) and the popup it opened (top).
+function demo() {
+  const mock = createMockClient()
+  state.hosts = mock.hosts()
+  const calls: unknown[][] = []
+  const call: Client['call'] = (...x) => (calls.push(x), mock.call(...x))
+  const h = state.hosts.find((x) => x.name === 'local')!,
+    session = h.sessions.find((s) => s.id === 'a3f9')!
+  let top: Pop | null = null,
+    ran: Promise<unknown> = Promise.resolve()
+  const setPop = (p: Pop | null | ((m: Pop | null) => Pop | null)) => void (top = typeof p === 'function' ? p(top) : p)
+  const run = (p: Promise<unknown>) => (ran = p)
+  const cur = { host: h, session, key: key('local', session.id) }
+  return { mock, call, calls, cur, setPop, top: () => top, run, ran: () => ran }
+}
+const by = (rows: Item[], left: string) => rows.find((r) => r.left.startsWith(left))!
+
+test("the host popup's writing style: askrubberduck by default, enter turns it to none, read back from the host", async () => {
+  const d = demo()
+  const style = async () => ({
+    host: 'local',
+    v: (await d.mock.call('local', 'settings.get', {})).host.style ?? 'askrubberduck',
+  })
+  const rows = (s: { host: string; v: Style }, setStyle: HostInfo['setStyle'] = none) =>
+    hostItems(
+      { host: 'local', sys: null, style: s, missing: null },
+      { call: d.call, run: d.run, login: async () => {}, install: async () => {}, setStyle },
+    )
+  const set: unknown[] = []
+  const r = by(
+    rows(await style(), (s) => void set.push(s)),
+    'Writing style',
+  )
+  expect(r.left).toStartWith('Writing style: askrubberduck · Short, plain sentences')
+  r.run!()
+  await d.ran()
+  expect(d.calls).toEqual([['local', 'settings.setHost', { patch: { style: 'none' } }]])
+  expect(set).toEqual([{ host: 'local', v: 'none' }])
+  expect(by(rows(await style()), 'Writing style').left).toStartWith("Writing style: None · The agent's own style")
+})
+
+test("the model menu cycles the chat's agent options in place: values, then back to the default", async () => {
+  const d = demo()
+  const { session } = d.cur
+  const rows = () =>
+    modelItems(
+      { cur: d.cur, slots: [] },
+      {
+        call: d.call,
+        run: d.run,
+        modelTarget: () => ({
+          host: 'local',
+          project: session.workspace.projectId,
+          slot: { agent: session.agent, model: session.model ?? '' },
+        }),
+        slotLabel: () => '',
+        setModel: none,
+        setOptionInForm: none,
+      },
+    )
+  listing(d.call, 'local', session.agent, session.workspace.projectId)
+  await Bun.sleep(60) // the listing loaded (agent.models)
+  expect(rows().map((r) => r.left)).toEqual(
+    expect.arrayContaining(['Agent: default', 'Output style: default (default)']),
+  )
+  for (const [next, shows] of [
+    ['code-reviewer', 'Agent: code-reviewer'],
+    ['Explore', 'Agent: Explore'],
+    [null, 'Agent: default'],
+  ] as const) {
+    await by(rows(), 'Agent: ').run!()
+    expect(d.calls.at(-1)).toEqual(['local', 'session.configure', { session: session.id, options: { agent: next } }])
+    expect(by(rows(), 'Agent: ').left).toBe(shows)
+  }
+})
+
+// "clean build dir" is a workspace and its chat, which waits for an approval: the chat, the one that needs you, first.
+test('a query ranks a waiting chat above its workspace of the same name', async () => {
+  mockLimits.speed = 10 // the harness's while the demo's turns are scheduled: the chat asks within 0.2 s
+  demo()
+  mockLimits.speed = 1
+  const chat = state.hosts.flatMap((h) => h.sessions).find((s) => s.title === 'clean build dir')!
+  while (chat.status !== 'needs-approval') await Bun.sleep(20)
+  const rows = paletteItems(
+    {
+      q: 'clean build dir',
+      ctx: 'chats',
+      also: undefined,
+      evs: undefined,
+      cur: undefined,
+      now: Date.now(),
+      live: () => false,
+    },
+    {
+      ACT: {},
+      setFilter: none,
+      tabTo: none,
+      pickWs: none,
+      focusOn: none,
+      dump: none,
+      viewsOf: () => [],
+      openP: async () => {},
+      rebuildP: () => new Promise(none),
+      unlisted: () => true,
+      desc: String,
+      slashRun: none,
+    },
+  ).map((r) => `${r.left} ${r.right}`)
+  const at = (re: RegExp) => rows.findIndex((r) => re.test(r))
+  expect(at(/app › clean build dir claude/)).toBeGreaterThan(-1)
+  expect(at(/app › clean build dir claude/)).toBeLessThan(at(/app › clean build dir workspace/))
+})
+
+test('the host, usage and trust popups: their rows, and what a row runs', async () => {
+  const d = demo()
+  const host = hostItems(
+    {
+      host: 'local',
+      sys: { host: 'local', s: await d.mock.call('local', 'host.system', {}) },
+      style: null,
+      missing: null,
+    },
+    { call: d.call, run: d.run, login: async () => {}, install: async () => {}, setStyle: none },
+  )
+  const runs = host.filter((r) => r.run).map((r) => r.left)
+  expect(runs[0]).toBe('log in claude') // the first a row selects
+  expect(runs).toContain('log in GitHub')
+  expect(host.some((r) => r.left.startsWith('hostd  '))).toBe(true)
+  const u = await d.mock.call('local', 'agent.usage', { agent: d.cur.session.agent })
+  const usage = usageItems(
+    {
+      cur: d.cur,
+      usage: { [`local/${d.cur.session.agent}`]: u },
+      uKey: `local/${d.cur.session.agent}`,
+      now: Date.now(),
+    },
+    { setPop: d.setPop, call: d.call, run: d.run, setUsage: none },
+  )
+  const compact = by(usage, 'compact the conversation')
+  expect(compact.right).toBe('/compact')
+  compact.run!() // the chat works: refused
+  const top = d.top()
+  expect(top?.k === 'choose' ? top.text : state.notices.at(-1)?.text).toMatch(
+    /The agent summarizes|Compact once the turn is over/,
+  )
+  const project = d.cur.session.workspace.projectId
+  const trust = trustItems(
+    { host: 'local', project, trustV: await d.mock.call('local', 'settings.get', { project }), now: 0 },
+    { call: d.call, run: d.run, setPop: d.setPop, loadTrust: async () => {} },
+  )
+  expect(trust.map((r) => r.left)).toEqual(expect.arrayContaining(['trusted', 'approve file']))
+  by(trust, 'unsafe').run!()
+  const c = d.top()
+  if (c?.k !== 'choose') throw new Error(`a confirm, not ${c?.k}`)
+  expect(c.text).toContain("ignore demo's project file entirely?")
+})
+
+test("the PR's checks (pr.view): a row each, its glyph and its time or skipped", async () => {
+  const d = demo()
+  const v = await d.mock.call('local', 'pr.view', { project: d.cur.session.workspace.projectId, number: 42 })
+  const rows = checkItems({ prView: { for: 'local/p1#42', n: 42, v } }, { openLink: none }).map(
+    (r) => `${r.glyph![0]} ${r.left} ${r.right}`,
+  )
+  expect(rows).toContain('✓ Validate PR title 6s')
+  expect(rows.find((r) => r.startsWith('… test'))).toBeDefined() // running
+  expect(rows).toContain('– deploy preview skipped')
+})

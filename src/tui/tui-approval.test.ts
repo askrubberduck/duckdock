@@ -97,35 +97,6 @@ test.skipIf(!Bun.which('tmux'))(
 )
 
 test.skipIf(!Bun.which('tmux'))(
-  "5: a Russian layout's punctuation keys act as their US keys",
-  async () => {
-    await fresh()
-    await keys('Tab') // the workspaces panel
-    tmux('send-keys', '-t', 'tui', '-l', ',') // ? on that key
-    await until('the keys', (s) => s.includes('keys · workspaces'))
-    await keys('Escape')
-    tmux('send-keys', '-t', 'tui', '-l', '.') // /
-    await until('the workspaces filter', (s) => s.includes('filter · workspaces / '))
-  },
-  30_000,
-)
-
-test.skipIf(!Bun.which('tmux'))(
-  '6: ^c clears a draft on screen from the workspaces panel before it arms quit',
-  async () => {
-    await fresh()
-    tmux('send-keys', '-t', 'tui', '-l', 'hello')
-    await until('the draft', (s) => s.includes('› hello'))
-    await keys('Tab', 'C-c')
-    const s = await until('the draft cleared', (s) => s.includes('› type a message'))
-    expect(s).not.toContain('press ^c again to quit')
-    await keys('C-c')
-    await until('quit armed', (s) => s.includes('press ^c again to quit'))
-  },
-  30_000,
-)
-
-test.skipIf(!Bun.which('tmux'))(
   "7: the approval is a prompt in the composer's place: ↑↓ enter answer, then the composer is back",
   async () => {
     await toApproval()
@@ -187,17 +158,6 @@ test.skipIf(!Bun.which('tmux'))(
     await until('the approval prompt', (s) => s.includes('1 yes'))
     for (const c of 'data') (tmux('send-keys', '-t', 'tui', '-l', c), await Bun.sleep(250))
     await unanswered()
-  },
-  30_000,
-)
-
-test.skipIf(!Bun.which('tmux'))(
-  "3: /checks lists the open chat's workspace PR checks",
-  async () => {
-    await fresh()
-    tmux('send-keys', '-t', 'tui', '-l', '/checks')
-    await keys('Enter')
-    await until('the checks list', (s) => s.includes('Checks · #42'))
   },
   30_000,
 )

@@ -74,17 +74,6 @@ test.skipIf(!Bun.which('tmux'))(
 )
 
 test.skipIf(!Bun.which('tmux'))(
-  "c lists the PR's checks",
-  async () => {
-    await onPr42('c')
-    const s = await until('the checks list', (s) => s.includes('Checks · #42') && /deploy preview\s+skipped/.test(s))
-    expect(s).toMatch(/✓ Validate PR title/)
-    expect(s).toMatch(/… test/) // running
-  },
-  20_000,
-)
-
-test.skipIf(!Bun.which('tmux'))(
   "a link (a check's) asks how to open it; with the prefs' openLinks on my browser it opens at once",
   async () => {
     // The system opener: a stand-in first in PATH. The mock's prefs file: under TMPDIR.

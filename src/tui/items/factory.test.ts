@@ -1,10 +1,15 @@
 import { expect, test } from 'bun:test'
 
 import { factoryItem } from '../../client/lane-fixture.ts'
+import { createMockClient } from '../../client/mock.ts'
+import { seedLoadout } from '../../client/models.ts'
+import { state } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import type { FactoryItem, Result } from '../../protocol.ts'
+import { connectedHosts, findProject } from '../nav.ts'
+import { viewsLab } from '../views-lab.ts'
 import { factoryItems, type FactoryActions } from './factory.ts'
-import type { Pop } from './pop.ts'
+import type { Item, Pop } from './pop.ts'
 
 const list = (items: FactoryItem[]): Result<'factory.list'> => ({
   items,
@@ -79,4 +84,238 @@ test('/factory: an out provider first, with till when; enter brings it back (fac
   expect(rows[1]!.left).toBe(t('factory.empty'))
   rows[0]!.run!()
   expect(calls).toEqual([['box', 'factory.providerResume', { key: 'claude:me@x.io' }]])
+})
+
+// The demo's line (mock: local's demo project) as /factory reads it, the TUI's loadout seeded from its hosts:
+// its rows at cols (a row as the menu shows it: glyph, left, right), the popup a run opens, the calls made.
+// again: the line read again, as /factory does every 3 s.
+async function demo(cols = 160, viewsOf: FactoryActions['viewsOf'] = () => []) {
+  const mock = createMockClient()
+  state.hosts = mock.hosts()
+  const lists = async () =>
+    Object.fromEntries(
+      await Promise.all(connectedHosts().map(async (h) => [h, await mock.call(h, 'factory.list', {})] as const)),
+    )
+  let fac = await lists(),
+    top: Pop | null = null
+  const slots = seedLoadout(
+    await Promise.all(
+      connectedHosts().map(async (name) => ({ name, settings: (await mock.call(name, 'settings.get', {})).host })),
+    ),
+  )
+  const calls: unknown[][] = []
+  const a: FactoryActions = {
+    ...acts([], []),
+    setFac: (f) => void (fac = f(fac)),
+    setPop: (p) => void (top = typeof p === 'function' ? p(top) : p),
+    call: (...x) => (calls.push(x), mock.call(...x)),
+    run: (p) => p,
+    connectedHosts,
+    findProject,
+    viewsOf,
+    viewsPop: viewsLab({ call: mock.call, cur: undefined, setPop: (p) => void (top = p as Pop) }).viewsPop,
+  }
+  const rows = () => factoryItems({ fac, cols, slots, now: Date.now() }, a)
+  const row = (k: string) => rows().find((r) => r.id === `local/p1/${k}`)!
+  const shown = (r: Item) => [r.glyph?.[0], r.left, r.right].filter(Boolean).join(' ')
+  const text = () => rows().map(shown).join('\n')
+  // enter on k's row: its popup, a choice
+  const open = async (k: string) => {
+    await row(k).run!()
+    return choice()
+  }
+  const choice = () => {
+    const c = top
+    if (c?.k !== 'choose') throw new Error(`a choice, not ${c?.k}`)
+    return c
+  }
+  return { rows, row, shown, text, open, choice, top: () => top, calls, again: async () => void (fac = await lists()) }
+}
+
+test('/factory: the line by project, the head and models rows; a waiting item queued again, a running one stopped', async () => {
+  const d = await demo()
+  const s = d.text()
+  // the head's runs with no epic, and their $; the watch's admission; a row under an epic names it, key and title
+  expect(s).toMatch(
+    /── demo · local · wip 4 \/ 1 · \$\d+\.\d\d of \$\d+ this week · No initiative: \d+ · \$\d+\.\d\d ── Halt/,
+  )
+  expect(s).toMatch(/── demo[^\n]*\n! ENG-161\s+●◉○✕○○○○ fix.*needs you: no commits after 2 retries\s+12t · \$3\.10/)
+  expect(s).toMatch(/ENG-169\s+●●●◉○○○○ fix it · ENG-150 Webhooks you can trust .*inspector reading/)
+  expect(s).toMatch(/ENG-160\s+●●●●●◉○○ .*PR open/)
+  expect(s).toMatch(/ENG-158#2\s+●●●●●●●◐ .*held · /)
+  expect(s).toMatch(/ENG-157\s+●{8} .*held ✓/)
+  // links: a blocked item names its open blockers, one whose blockers cleared is queued; a builder's question whom it asks
+  expect(s).toMatch(/ENG-162\s+●○{7} .*queued · position 1/)
+  expect(s).toMatch(/ENG-165\s+○{8} .*⛔ waits on ENG-160/)
+  expect(s).toMatch(/ENG-166\s+●◉○{6} .*needs you: asks you/)
+  expect(d.row('models').left).toBe('  watch off (admitted 9/10) · decide off')
+  // its latest verdict in the choice, the block its inspector's chat shows (tui-facts.test: Verdict)
+  const q = await d.open('ENG-161')
+  expect(q.text).toContain('ENG-161: no commits after 2 retries')
+  expect(q.text).toContain('Why: ENG-161 → no initiative')
+  expect(q.hint).toContain('q Queue again · p To PR · d Drop')
+  expect([q.verdict!.pass, q.verdict!.criteria.filter((c) => c.pass).length, q.verdict!.criteria.length]).toEqual([
+    false,
+    4,
+    5,
+  ])
+  expect(q.verdict!.criteria.find((c) => !c.pass)!.text).toContain('the export runs under 1 s for 10k rows')
+  await q.opts.q!()
+  expect(d.calls.at(-1)).toEqual(['local', 'factory.resolve', { project: 'p1', key: 'ENG-161', to: 'queued' }])
+  await d.again()
+  expect(d.shown(d.row('ENG-161'))).toMatch(/ENG-161 .*queued · position \d\s+12t · \$3\.10/)
+  // a running item shows its question; s stops it
+  expect(d.rows()[1]!.id).toBe('local/p1/ENG-163')
+  expect(d.shown(d.rows()[1]!)).toMatch(/ENG-163 .*needs you: asks you/)
+  const st = await d.open('ENG-163')
+  expect(st.text).toContain('ENG-163: ? Keep the old')
+  expect(st.hint).toContain('s Stop')
+  await st.opts.s!()
+  expect(d.calls.at(-1)).toEqual(['local', 'factory.stop', { project: 'p1', key: 'ENG-163' }])
+  await d.again()
+  expect(d.shown(d.row('ENG-163'))).toMatch(/ENG-163 .*stopped by the human/)
+})
+
+test('/factory on 90 columns: key, pips and spend whole, where it stands cut', async () => {
+  const r = (await demo(90)).row('ENG-164')
+  expect(r.glyph![0]).toBe('▣')
+  expect(r.left).toStartWith('ENG-164   ●●●●◉○○○ why')
+  expect(r.right).toMatch(/^needs you: Document deli[^│]*…  2t · \$0\.90$/)
+})
+
+test("/factory: a proposed item's row says why it waits; enter offers g and k", async () => {
+  const d = await demo()
+  expect(d.shown(d.row('FP-1'))).toMatch(/FP-1\s+◉○{7} .*at the gate · no auto rule matches/)
+  const c = await d.open('FP-1')
+  expect(c.text).toContain('FP-1: Extract the session store')
+  expect(c.hint).toContain('g Go · k Kill')
+})
+
+test("/factory: a delivered research item's popup holds its document; a accepts it", async () => {
+  const d = await demo()
+  expect(d.text()).toContain('needs you: Document delivered')
+  const c = await d.open('ENG-164')
+  // the approval block (popups.tsx AskBlock, tui-facts.test): its title, the untrusted note (factory.doc), the text
+  expect(c.text).toContain('ENG-164: Document delivered')
+  expect([c.card, c.note]).toEqual(['why are logins slow?', undefined])
+  expect(c.doc).toContain('Cache the lookup per request.')
+  expect(c.doc).toContain('p95 login: 840 ms')
+  expect(c.hint).toContain('a Accept · r Reject')
+  await c.opts.a!()
+  expect(d.calls.at(-1)).toEqual(['local', 'factory.accept', { project: 'p1', key: 'ENG-164', verdict: 'accept' }])
+  await d.again()
+  expect(d.shown(d.row('ENG-164'))).toMatch(/ENG-164\s+●{8} .*accepted\s+2t · \$0\.90/)
+})
+
+test("/factory: a proposal's row with the product's decision; y confirms it (factory.confirm)", async () => {
+  const d = await demo()
+  expect(d.shown(d.row('FP-2'))).toMatch(/FP-2 .*at the gate · product suggests go/)
+  expect(d.text()).toContain('product go blocked by the watch (journal)')
+  const c = await d.open('FP-2')
+  // the decision in the approval block: its matter, the product's reason
+  expect(c.text).toContain('FP-2: Extract the cookie parser')
+  expect(c.card).toBe('Extract the cookie parser')
+  expect(c.doc).toContain('the store needs it; small and in scope of the goal')
+  expect(c.hint).toContain('y Confirm · n No · g Go · k Kill')
+  await c.opts.y!()
+  expect(d.calls.at(-1)).toMatchObject(['local', 'factory.confirm', { project: 'p1', ok: true }])
+  await d.again()
+  expect(d.shown(d.row('FP-2'))).toMatch(/FP-2\s+●○{7} .*queued · position \d/) // a go as the human's own
+})
+
+test("/factory: a queued item shows its ticket's text and link; c sets its class", async () => {
+  const d = await demo()
+  const c = await d.open('ENG-162')
+  expect(c.text).toBe('ENG-162: https://linear.app/acme/issue/eng-162')
+  expect(c.doc).toContain('ENG-162: fix it')
+  expect(c.hint).toContain('scroll')
+  expect(c.hint).toContain('c Class: standard')
+  await c.opts.c!()
+  const k = d.choice()
+  expect(k.text).toContain('standard (default): up to $10 and 30 turns')
+  expect(k.hint).toBe('1 light · 2 standard · 3 deep')
+  await k.opts['3']!()
+  expect(d.calls.at(-1)).toEqual(['local', 'factory.class', { project: 'p1', key: 'ENG-162', class: 'deep' }])
+  await d.again()
+  expect(d.shown(d.row('ENG-162'))).toMatch(/ENG-162\s+\S+ deep · fix it/)
+})
+
+test("/factory: a merged item's escaped defect, its reason typed (factory.escape)", async () => {
+  const d = await demo()
+  expect(d.shown(d.row('ENG-158'))).toMatch(/ENG-158#2\s+●●●●●●●◐ .*held · /)
+  const c = await d.open('ENG-158')
+  expect(c.hint).toContain('e Escaped defect')
+  await c.opts.e!()
+  const why = d.top()
+  if (why?.k !== 'rename') throw new Error(`its reason, not ${why?.k}`)
+  expect(why.text).toContain('ENG-158: What escaped')
+  await why.save('logins loop again')
+  expect(d.calls.slice(-2)).toEqual([
+    ['local', 'factory.escape', { project: 'p1', key: 'ENG-158', reason: 'logins loop again' }],
+    ['local', 'factory.list', {}],
+  ])
+  expect(d.shown(d.row('ENG-158'))).toMatch(/ENG-158#2\s+\S+ .*escaped/)
+})
+
+// [factory.merge] and [factory.release]: a pr row's a accepts its sha, an escaped one blocking the release settles,
+// the project's Sign off release row signs the candidate; the waits in the rows.
+test("/factory: Accept a pr row's sha, Settle an escaped one, Sign off the release", async () => {
+  const d = await demo()
+  expect(d.shown(d.row('ENG-160'))).toMatch(/ENG-160\s+\S+ .*merge waits for M6/)
+  expect(d.row('signoff').left).toBe('  Sign off release a81f3c9e5d2b')
+  const a = await d.open('ENG-160')
+  expect(a.hint).toContain('a Accept 7c41d0e2a9b8')
+  await a.opts.a!()
+  expect(d.calls.at(-1)).toEqual(['local', 'factory.accept', { project: 'p1', key: 'ENG-160', verdict: 'accept' }])
+  await d.again()
+  expect(d.shown(d.row('ENG-160'))).toMatch(/ENG-160\s+\S+ .*accepted at 7c41d0e2a9b8/)
+  const s = await d.open('ENG-159')
+  expect(s.hint).toContain('s Settle')
+  await s.opts.s!()
+  expect(d.calls.slice(-2)).toEqual([
+    ['local', 'factory.settle', { project: 'p1', key: 'ENG-159' }],
+    ['local', 'factory.list', {}],
+  ])
+  await d.row('signoff').run!()
+  expect(d.calls.slice(-2)).toEqual([
+    ['local', 'factory.release_signoff', { project: 'p1', sha: expect.stringMatching(/^a81f3c9e5d2b/) }],
+    ['local', 'factory.list', {}],
+  ])
+  expect(d.text()).not.toContain('Sign off release')
+  expect(d.shown(d.row('ENG-158'))).toMatch(/ENG-158#2\s+\S+ .*release ready at a81f3c9e5d2b/)
+})
+
+// The project's watch and decide, a row under its items; enter on it picks one, then its model (Off, TypeSafe, the
+// loadout's claude), as the app's pickers (settings.setLocal).
+test("/factory: enter on a project's models row sets its decide model", async () => {
+  const d = await demo()
+  await d.row('models').run!()
+  const w = d.choice()
+  expect(w.hint).toBe('w Watch · d Decide')
+  w.opts.d!()
+  const m = d.choice()
+  expect(m.hint).toContain('o Off · t TypeSafe (jev-latest) · 1 claude opus')
+  expect(m.hint).not.toContain('2 claude')
+  await m.opts.t!()
+  expect(d.calls.slice(-2)).toEqual([
+    ['local', 'settings.setLocal', { project: 'p1', patch: { factory: { decide: { model: 'typesafe' } } } }],
+    ['local', 'factory.list', {}],
+  ])
+  expect(d.row('models').left).toBe('  watch off (admitted 9/10) · decide typesafe')
+})
+
+// Views on (the lab): ENG-160's row shows its views' builds; v in a row's popup chooses between them.
+test("views: a row's glyphs; v with several views a chooser, its rows", async () => {
+  const d = await demo(160, (h, id) => findProject(h, id)?.views ?? [])
+  expect(d.shown(d.row('ENG-160'))).toMatch(/ENG-160 .*◆ floorplan  ◌ graphify/)
+  const c = await d.open('ENG-161') // no view built yet
+  expect(c.hint).toContain('v view')
+  c.opts.v!()
+  const v = d.top()
+  if (v?.k !== 'menu') throw new Error(`the chooser, not ${v?.k}`)
+  expect(v.title).toBe('ENG-161 · views')
+  expect(v.rows!.map((r) => [r.left, r.right, !!r.add])).toEqual([
+    ['floorplan', 'no build', true],
+    ['graphify', 'no build', true],
+  ])
 })
