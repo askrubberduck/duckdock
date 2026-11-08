@@ -4,7 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import type { AdapterEvent, AdapterStart } from '../protocol.ts'
+import type { AdapterEvent, AdapterStart, ApprovalDecision } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
 import { claudeOptions } from './claude.ts'
 import { codex } from './codex.ts'
@@ -99,6 +99,41 @@ test('claude: AskUserQuestion is a question, also in bypass; the answer goes bac
   ac.abort()
   expect(await r).toMatchObject({ behavior: 'deny' })
   expect(asked.size).toBe(0)
+})
+
+test('claude: an approval shows why the CLI asks; the tool runs with its own input', async () => {
+  const events: AdapterEvent[] = []
+  const pending = new Map<string, (d: ApprovalDecision) => void>()
+  const o = claudeOptions(
+    { cwd: '/x', permission: 'bypass', emit: (e) => events.push(e), beforeTool: async () => {} },
+    'claude',
+    pending,
+    new Map(),
+  )
+  const input = { command: 'python3 - <<EOF' }
+  const r = o.canUseTool!('Bash', input, {
+    signal: new AbortController().signal,
+    toolUseID: 'toolu_1',
+    requestId: 'r',
+    decisionReason: 'unparsable command',
+  })
+  expect(events).toEqual([
+    { type: 'approval_request', id: 'toolu_1', tool: 'Bash', input: { ...input, reason: 'unparsable command' } },
+  ])
+  pending.get('toolu_1')!('allow')
+  expect(await r).toEqual({ behavior: 'allow', updatedInput: input })
+  // a tool's own reason stays
+  void o.canUseTool!(
+    'mcp__duckdock__factory_decide',
+    { reason: 'mine' },
+    {
+      signal: new AbortController().signal,
+      toolUseID: 'toolu_2',
+      requestId: 'r',
+      decisionReason: 'cli',
+    },
+  )
+  expect(events[1]).toMatchObject({ id: 'toolu_2', input: { reason: 'mine' } })
 })
 
 test('claude: an MCP form elicitation is asked and accepted with its content, or declined; a url one is declined', async () => {
