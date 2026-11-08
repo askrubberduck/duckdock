@@ -173,6 +173,70 @@ export const trackerArgs = z.object(
   { error: 'a table' },
 )
 export type TrackerArgs = z.infer<typeof trackerArgs>
+
+// Each tracker op's own args (tickets.ts runOp, ticketAct, drafts), parsed where the op runs. Semantic checks (refs
+// unique, a parent earlier, a key not its own relation) stay in drafts and runOp.
+const T = { error: 'a table' }
+const text = chars(1, 30_000),
+  title = chars(1, 255),
+  body = chars(0, 30_000, 'up to 30000 characters')
+// draft, refined: TicketDraft is its shape.
+const checkedDraft = draft.superRefine((x, ctx) => {
+  const bad = (k: string, message: string) => ctx.addIssue({ code: 'custom', path: [k], message })
+  if (!x.ref.trim() || x.ref.length > 100) bad('ref', 'a unique non-empty string')
+  if (!x.title.trim() || x.title.length > 255) bad('title', '1 to 255 characters')
+  if (x.body.length > 30_000) bad('body', 'up to 30000 characters')
+})
+export const ticketDrafts = z.array(checkedDraft, tickets).min(1, tickets).max(30, tickets)
+const at = { key: ticketKey, origin: str.optional() },
+  edit = {
+    ...at,
+    title: title.optional(),
+    body: body.optional(),
+    was: z.object({ title: str, body: str }, T).optional(),
+  },
+  link = { ...at, blockedBy: keys30.optional(), relates: keys30.optional(), unlink: keys30.optional() },
+  mapped = trackerArgs.shape.mapped
+export const OP_ARGS = {
+  get: z.object({ ...at, mapped }, T),
+  search: z.object({ origin: str.optional(), query: str.optional(), mapped }, T),
+  comment: z.object({ ...at, text, comment: str.optional(), mapped }, T),
+  move: z.object({ ...at, state: trackerArgs.shape.state.unwrap(), mapped }, T),
+  create: z.object({ origin: str.optional(), mapped }, T), // items: drafts' own parse
+  release: z.object(
+    {
+      ...at,
+      version: rule<string>('a release name like v1.2.3', (v) => isStr(v) && /^[\w.+-]{1,100}$/.test(v)),
+      mapped,
+    },
+    T,
+  ),
+  edit: z.object({ ...edit, mapped }, T),
+  link: z.object({ ...link, mapped }, T),
+} satisfies Record<TrackerOp, z.ZodType>
+// The app's ticket acts (serve's wire, tickets.ts ticketAct). create's title, body and parent: drafts'.
+export const ticketActs = z.discriminatedUnion(
+  'op',
+  [
+    z.object({ op: z.literal('ticket.statuses'), ...at }, T),
+    z.object({ op: z.literal('ticket.comment'), ...at, text }, T),
+    z.object({ op: z.literal('ticket.move'), ...at, status: rule<string>('a status id', nonEmpty200) }, T),
+    z.object(
+      {
+        op: z.literal('ticket.create'),
+        origin: str.optional(),
+        title: str,
+        body: str.optional(),
+        parent: str.optional(),
+      },
+      T,
+    ),
+    z.object({ op: z.literal('ticket.edit'), ...edit }, T),
+    z.object({ op: z.literal('ticket.link'), ...link }, T),
+  ],
+  { error: (i) => `: unknown ticket act ${String((i.input as { op?: unknown } | undefined)?.op)}` },
+)
+export type TicketAct = z.infer<typeof ticketActs>
 const id = { id: str },
   session = { session: str },
   project = { project: str },

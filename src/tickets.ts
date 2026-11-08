@@ -5,9 +5,9 @@ import { trackerError, type TrackerError } from './external-schema.ts'
 // to it (agents "sync"; otherwise hosts never see a tracker token). Config is the client's trackers.json
 // (client/prefs.ts). No UI imports: hostd uses it too.
 import { redact } from './hostd/redact.ts'
-import { KEY } from './params-schema.ts'
+import { KEY, OP_ARGS, ticketActs, ticketDrafts, type TicketAct } from './params-schema.ts'
 import { originKey, type TicketDraft, type TrackerArgs, type TrackerOp } from './protocol.ts'
-import { parse } from './settings-schema.ts'
+import { parse, trackersPatch } from './settings-schema.ts'
 import { jiraTracker } from './tickets-jira.ts'
 import { linearTracker } from './tickets-linear.ts'
 import type { Created, RepoMap, Status, Ticket, TicketList, Tracker, Trackers, TicketView } from './tickets-shared.ts'
@@ -80,6 +80,44 @@ export const trackerSecrets = (c: Trackers) => ({
   JIRA_BASIC: c.jira ? btoa(`${c.jira.email}:${c.jira.token}`) : '',
 })
 
+const str = (v: string | undefined, what: string) => {
+  if (!v?.trim() || v.length > 2000) throw new Error(`${what} must be a non-empty string`)
+  return v.trim()
+}
+// trackers.set's patch, as serve got it: parsed here, its door.
+export function patchTrackers(c: Trackers, raw: unknown): Trackers {
+  const p = parse(trackersPatch, raw, '')
+  const out: Trackers = { ...c }
+  if (p.linear === null) delete out.linear
+  else if (p.linear) out.linear = { apiKey: p.linear.apiKey.trim() }
+  if (p.jira === null) delete out.jira
+  else if (p.jira) {
+    const j = { ...c.jira, ...Object.fromEntries(Object.entries(p.jira).filter(([, v]) => v !== undefined)) }
+    const site = new URL(str(j.site, 'Jira site').replace(/^(?!https?:\/\/)/, 'https://'))
+    if (site.protocol !== 'https:') throw new Error('Jira site must be https')
+    out.jira = { site: site.origin, email: str(j.email, 'Jira email'), token: str(j.token, 'Jira API token') }
+  }
+  if (p.repos) {
+    const repos = { ...c.repos }
+    // Keys are originKeys as the caller computed them, used as is: originKey is not idempotent (foo.git.git keys to
+    // foo.git, whose own key is foo), so keying a key again can name another repository.
+    for (const [k, v] of Object.entries(p.repos)) {
+      if (v === null) delete repos[k]
+      else
+        repos[k] = {
+          tracker: v.tracker,
+          ...(v.scope && { scope: v.scope }),
+          ...Object.fromEntries(
+            (['team', 'project', 'jql'] as const).flatMap((x) => (v[x] === undefined ? [] : [[x, v[x].trim()]])),
+          ),
+        }
+    }
+    out.repos = repos
+  }
+  if (p.agents !== undefined) out.agents = p.agents
+  return out
+}
+
 // read: the saved config, read on every call (Settings edits it). Listings and views are cached 60 s (refresh skips
 // that), one request per key at a time.
 export function createTickets(read: () => Trackers, f: Fetch = fetch) {
@@ -143,7 +181,7 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
       try {
         return own(await p.editComment(key, raw, text))
       } catch (e) {
-        if (!(e as { absent?: boolean }).absent && !/^jira: 404\b/.test((e as Error).message)) throw e
+        if (!(e as { absent?: boolean }).absent) throw e
       }
     }
     return own(await p.addComment(key, text))
@@ -225,7 +263,7 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
   // The factory line's ops (mapped) on a key the tracker has no issue for: null, nothing to do (a mapping without team
   // or project can't tell a hand-made key).
   const absentNull = (mapped?: boolean) => (e: Error & { absent?: boolean }) =>
-    mapped && (e.absent || /^(linear: no issue|jira: 404\b)/.test(e.message)) ? null : Promise.reject(e)
+    mapped && e.absent ? null : Promise.reject(e)
   async function ownerOf(c: Trackers, key: string, origin: string | undefined): Promise<Tracker | undefined> {
     const listed: (TicketList | null)[] = await Promise.all(
       [...cache].filter(([k]) => k.startsWith('l:')).map(([, v]) => v.p.catch(() => null)),
@@ -377,8 +415,7 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
       const c = read(),
         m = repo(c, origin),
         ext = items.map((x) => x.parent).find((x) => x && !items.some((y) => y.ref === x))
-      const absent = (e: Error & { absent?: boolean }) =>
-        e.absent || /^jira: 404\b/.test(e.message) ? false : Promise.reject(e)
+      const absent = (e: Error & { absent?: boolean }) => (e.absent ? false : Promise.reject(e))
       const found = (x: Tracker, k: string) => port(c, x).found(k).catch(absent)
       const has = async (k: string) => {
         for (const x of set(c)) if (await found(x, k)) return x
@@ -412,154 +449,116 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
 export type Tickets = ReturnType<typeof createTickets>
 
 // One tracker op for an agent (hostd's synced trackers, or a client answering tracker.ask). args come from hostd,
-// which filled key and origin; checked again here.
-export async function runOp(t: Tickets, op: TrackerOp, a: TrackerArgs): Promise<unknown> {
-  const key = () => {
-    if (typeof a.key !== 'string' || !KEY.test(a.key)) throw new Error('key must be a ticket key like ENG-123')
-    return a.key.toUpperCase()
-  }
-  const origin = typeof a.origin === 'string' ? a.origin : undefined
+// which filled key and origin; parsed again here, by the op's own schema (OP_ARGS).
+export async function runOp(t: Tickets, op: TrackerOp, raw: TrackerArgs): Promise<unknown> {
   switch (op) {
-    case 'get':
-      return a.mapped === true && !t.mapped(key(), origin) ? null : t.view(key(), origin, true) // mapped: as move's
+    case 'get': {
+      const a = parse(OP_ARGS.get, raw, ''),
+        key = a.key.toUpperCase()
+      return a.mapped && !t.mapped(key, a.origin) ? null : t.view(key, a.origin, true) // mapped: as move's
+    }
     case 'search': {
       // mapped (the factory line's intake): the repo's mapped tracker's tickets only, none unmapped
-      if (a.mapped === true && !t.mappedRepo(origin)) return null
-      const l = await t.list(origin, typeof a.query === 'string' ? a.query : '', true)
-      return a.mapped === true ? { ...l, tickets: l.tickets.filter((x) => t.mapped(x.key, origin)) } : l
+      const a = parse(OP_ARGS.search, raw, '')
+      if (a.mapped && !t.mappedRepo(a.origin)) return null
+      const l = await t.list(a.origin, a.query ?? '', true)
+      return a.mapped ? { ...l, tickets: l.tickets.filter((x) => t.mapped(x.key, a.origin)) } : l
     }
-    case 'comment':
-      if (typeof a.text !== 'string' || !a.text.trim() || a.text.length > 30_000)
-        throw new Error('text must be 1 to 30000 characters')
-      return t.comment(key(), a.text, origin, a.mapped === true, typeof a.comment === 'string' ? a.comment : undefined)
-    case 'move':
-      if (a.state !== 'started' && a.state !== 'done') throw new Error('state must be started or done')
-      return t.move(key(), a.state, origin, a.mapped === true)
-    case 'create':
-      return t.create(drafts(a.items), origin, a.mapped === true)
-    case 'release':
-      if (typeof a.version !== 'string' || !/^[\w.+-]{1,100}$/.test(a.version))
-        throw new Error('version must be a release name like v1.2.3')
-      if (a.mapped !== true) throw new Error("release is the factory line's own")
-      return t.release(key(), a.version, origin)
+    case 'comment': {
+      const a = parse(OP_ARGS.comment, raw, '')
+      return t.comment(a.key.toUpperCase(), a.text, a.origin, a.mapped === true, a.comment)
+    }
+    case 'move': {
+      const a = parse(OP_ARGS.move, raw, '')
+      return t.move(a.key.toUpperCase(), a.state, a.origin, a.mapped === true)
+    }
+    case 'create': {
+      const a = parse(OP_ARGS.create, raw, '')
+      return t.create(drafts(raw.items), a.origin, a.mapped === true)
+    }
+    case 'release': {
+      const a = parse(OP_ARGS.release, raw, '')
+      if (!a.mapped) throw new Error("release is the factory line's own")
+      return t.release(a.key.toUpperCase(), a.version, a.origin)
+    }
     case 'edit': {
-      if (a.title !== undefined && (typeof a.title !== 'string' || !a.title.trim() || a.title.length > 255))
-        throw new Error('title must be 1 to 255 characters')
-      if (a.body !== undefined && (typeof a.body !== 'string' || a.body.length > 30_000))
-        throw new Error('body must be up to 30000 characters')
+      const a = parse(OP_ARGS.edit, raw, '')
       if (a.title === undefined && a.body === undefined) throw new Error('give title, body or both')
-      const w = a.was,
-        was =
-          w && typeof w.title === 'string' && typeof w.body === 'string' ? { title: w.title, body: w.body } : undefined
       return t.edit(
-        key(),
+        a.key.toUpperCase(),
         { ...(a.title !== undefined && { title: a.title.trim() }), ...(a.body !== undefined && { body: a.body }) },
-        origin,
-        was,
+        a.origin,
+        a.was && { title: a.was.title, body: a.was.body },
       )
     }
     case 'link': {
-      const keys = (v: unknown, what: string) => {
-        if (
-          v !== undefined
-          && (!Array.isArray(v) || v.length > 30 || v.some((x) => typeof x !== 'string' || !KEY.test(x)))
-        )
-          throw new Error(`${what} must be up to 30 ticket keys`)
-        return ((v ?? []) as string[]).map((x) => x.toUpperCase())
-      }
-      const k = key(),
-        l = {
-          blockedBy: keys(a.blockedBy, 'blockedBy'),
-          relates: keys(a.relates, 'relates'),
-          unlink: keys(a.unlink, 'unlink'),
-        }
+      const a = parse(OP_ARGS.link, raw, ''),
+        k = a.key.toUpperCase(),
+        up = (v?: string[]) => (v ?? []).map((x) => x.toUpperCase()),
+        l = { blockedBy: up(a.blockedBy), relates: up(a.relates), unlink: up(a.unlink) }
       if (!l.blockedBy.length && !l.relates.length && !l.unlink.length)
         throw new Error('give blockedBy, relates or unlink')
       if ([...l.blockedBy, ...l.relates].includes(k)) throw new Error(`${k} can't relate to itself`)
-      return t.link(k, l, origin)
+      return t.link(k, l, a.origin)
     }
   }
   throw new Error(`unknown tracker op ${op}`)
 }
 
-// The app's ticket acts (serve; serve --remote, a paired device's too), each param checked here: where a ticket can
-// move, a comment on it, a move to one of those, a new ticket (title, body, an existing parent), the owner's edit of its
-// title and description and of its links. No other tracker write.
-export type TicketAct =
-  | { op: 'ticket.statuses'; key: string; origin?: string } // Status[]
-  | { op: 'ticket.comment'; key: string; origin?: string; text: string } // {id}
-  | { op: 'ticket.move'; key: string; origin?: string; status: string } // {state}
-  | { op: 'ticket.create'; origin?: string; title: string; body: string; parent?: string } // Created
-  // the owner's edit (client/ticket-edit.ts), as an agent's ticket_edit and ticket_link without the question; was: as edit's
-  | {
-      op: 'ticket.edit'
-      key: string
-      origin?: string
-      title?: string
-      body?: string
-      was?: { title: string; body: string }
-    } // {}
-  | { op: 'ticket.link'; key: string; origin?: string; blockedBy?: string[]; relates?: string[]; unlink?: string[] } // {}
-export async function ticketAct(t: Tickets, a: TicketAct): Promise<unknown> {
-  const origin = typeof a.origin === 'string' ? a.origin : undefined
-  const key = () => {
-    if (!('key' in a) || typeof a.key !== 'string' || !KEY.test(a.key))
-      throw new Error('key must be a ticket key like ENG-123')
-    return a.key.toUpperCase()
-  }
+// The app's ticket acts (serve; serve --remote, a paired device's too), each parsed here (ticketActs): where a ticket
+// can move, a comment on it, a move to one of those, a new ticket (title, body, an existing parent), the owner's edit
+// of its title and description and of its links (client/ticket-edit.ts, as an agent's ticket_edit and ticket_link
+// without the question). No other tracker write.
+export type { TicketAct }
+export async function ticketAct(t: Tickets, raw: TicketAct): Promise<unknown> {
+  const a = parse(ticketActs, raw, '')
   switch (a.op) {
     case 'ticket.statuses':
-      return t.statuses(key(), origin)
+      return t.statuses(a.key.toUpperCase(), a.origin)
     case 'ticket.comment':
-      if (typeof a.text !== 'string' || !a.text.trim() || a.text.length > 30_000)
-        throw new Error('text must be 1 to 30000 characters')
-      return t.comment(key(), a.text, origin)
+      return t.comment(a.key.toUpperCase(), a.text, a.origin)
     case 'ticket.move':
-      if (typeof a.status !== 'string' || !a.status || a.status.length > 200)
-        throw new Error('status must be a status id')
-      return t.moveTo(key(), a.status, origin)
+      return t.moveTo(a.key.toUpperCase(), a.status, a.origin)
     case 'ticket.create': {
       const [item] = drafts([
         { ref: 'new', title: a.title, body: a.body ?? '', ...(a.parent !== undefined && { parent: a.parent }) },
       ])
-      const r = await t.create([item!], origin)
+      const r = await t.create([item!], a.origin)
       if (!r.created[0]) throw new Error(r.error ?? 'the ticket was not created')
       return r.created[0]
     }
     case 'ticket.edit':
-      return runOp(t, 'edit', { key: a.key, origin, title: a.title, body: a.body, was: a.was })
+      return runOp(t, 'edit', { key: a.key, origin: a.origin, title: a.title, body: a.body, was: a.was })
     case 'ticket.link':
-      return runOp(t, 'link', { key: a.key, origin, blockedBy: a.blockedBy, relates: a.relates, unlink: a.unlink })
+      return runOp(t, 'link', {
+        key: a.key,
+        origin: a.origin,
+        blockedBy: a.blockedBy,
+        relates: a.relates,
+        unlink: a.unlink,
+      })
   }
-  throw new Error(`unknown ticket act ${String((a as { op: unknown }).op)}`)
 }
 
-// create's items, checked, refs and keys in any case: refs unique, a parent an earlier ref or a ticket key no item
-// names as its ref; blockedBy and relates any other item's ref or such a key.
+// create's items, parsed (ticketDrafts), refs and keys in any case: refs unique, a parent an earlier ref or a ticket
+// key no item names as its ref; blockedBy and relates any other item's ref or such a key.
 export function drafts(v: unknown): TicketDraft[] {
-  if (!Array.isArray(v) || !v.length || v.length > 30) throw new Error('items must be 1 to 30 tickets')
+  const items = parse(ticketDrafts, v, 'items')
   const refs = new Map<string, string>(),
-    all = new Map<string, string>(
-      v.flatMap((x: any) => (typeof x?.ref === 'string' ? [[x.ref.toUpperCase(), x.ref]] : [])),
-    ) // upper case -> the ref
-  return v.map((x: any, i) => {
+    all = new Map(items.map((x) => [x.ref.toUpperCase(), x.ref])) // upper case -> the ref
+  return items.map((x, i) => {
     const at = `items[${i}]`
-    if (typeof x?.ref !== 'string' || !x.ref.trim() || x.ref.length > 100 || refs.has(x.ref.toUpperCase()))
-      throw new Error(`${at}.ref must be a unique non-empty string`)
-    if (typeof x.title !== 'string' || !x.title.trim() || x.title.length > 255)
-      throw new Error(`${at}.title must be 1 to 255 characters`)
-    if (typeof x.body !== 'string' || x.body.length > 30_000)
-      throw new Error(`${at}.body must be up to 30000 characters`)
-    const up = typeof x.parent === 'string' ? x.parent.toUpperCase() : undefined,
+    if (refs.has(x.ref.toUpperCase())) throw new Error(`${at}.ref must be a unique non-empty string`)
+    const up = x.parent?.toUpperCase(),
       own = up && refs.get(up)
-    if (x.parent !== undefined && !own && (up === undefined || all.has(up) || !KEY.test(up)))
+    if (up !== undefined && !own && (all.has(up) || !KEY.test(up)))
       throw new Error(`${at}.parent must be an earlier item's ref or a ticket key`)
     const rel = (f: 'blockedBy' | 'relates') => {
-      if (x[f] === undefined) return {}
-      if (!Array.isArray(x[f]) || x[f].length > 30) throw new Error(`${at}.${f} must be up to 30 refs or ticket keys`)
+      const ns = x[f]
+      if (ns === undefined) return {}
       return {
-        [f]: (x[f] as unknown[]).map((n) => {
-          const up = typeof n === 'string' ? n.toUpperCase() : '',
+        [f]: ns.map((n) => {
+          const up = n.toUpperCase(),
             to = all.get(up) ?? (KEY.test(up) ? up : undefined)
           if (!to || up === x.ref.toUpperCase())
             throw new Error(`${at}.${f} must name other items' refs or ticket keys`)
@@ -573,7 +572,7 @@ export function drafts(v: unknown): TicketDraft[] {
       title: x.title.trim(),
       body: x.body,
       ...(x.epic === true && { epic: true }),
-      ...(x.parent !== undefined && { parent: own || up }),
+      ...(up !== undefined && { parent: own || up }),
       ...rel('blockedBy'),
       ...rel('relates'),
     }

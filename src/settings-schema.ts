@@ -18,6 +18,7 @@ import {
   type AgentKind,
   type Style,
 } from './protocol.ts'
+import { AGENTS_MODES } from './tickets-shared.ts'
 
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/
 export const BRANCH_PREFIX = /^(?!-)[A-Za-z0-9._/-]{0,100}$/
@@ -349,6 +350,15 @@ export const hostSettings = table({
 })
 export type HostSettings = z.infer<typeof hostSettings>
 
+export const tracker = oneOf(['linear', 'jira'])
+const repoMap = {
+  tracker,
+  team: str.optional(),
+  project: str.optional(),
+  jql: str.optional(),
+  scope: oneOf(['free', 'all']).optional(),
+}
+const repos = z.record(z.string(), z.strictObject(repoMap, TABLE), TABLE)
 // Trackers a client synced here (its agents setting "sync", tracker.sync): which are set, never a token; the tokens
 // are the secrets TRACKER_SECRETS names. With both, hostd serves tracker.call itself. repos: the client's tracker per
 // repo (by originKey) and its filter, so hostd routes and filters as the client would. Kept apart from HostSettings,
@@ -356,22 +366,45 @@ export type HostSettings = z.infer<typeof hostSettings>
 export const syncedTrackers = table({
   linear: table({}),
   jira: z.strictObject({ site: str, email: str }, TABLE),
-  repos: z.record(
-    z.string(),
-    z.strictObject(
-      {
-        tracker: oneOf(['linear', 'jira']),
-        team: str.optional(),
-        project: str.optional(),
-        jql: str.optional(),
-        scope: oneOf(['free', 'all']).optional(),
-      },
-      TABLE,
-    ),
-    TABLE,
-  ),
+  repos,
 })
 export type SyncedTrackers = z.infer<typeof syncedTrackers>
+
+// The client's own trackers.json (client/prefs.ts): the tokens, the repos' maps, the agents' mode (tickets-shared.ts).
+const agentsMode = oneOf(AGENTS_MODES)
+export const trackersFile = table({
+  linear: z.strictObject({ apiKey: str }, TABLE),
+  jira: z.strictObject({ site: str, email: str, token: str }, TABLE),
+  repos,
+  agents: agentsMode,
+})
+export type Trackers = z.infer<typeof trackersFile>
+// trackers.set's patch, whatever the UI sent (tickets.ts patchTrackers): null clears an entry; a jira patch merges into
+// the saved one (a new email keeps the token), checked whole once merged.
+const nonEmpty = rule<string>('a non-empty string', (v) => isStr(v) && !!v.trim() && v.length <= 2000)
+export const trackersPatch = z
+  .object(
+    {
+      linear: z.object({ apiKey: nonEmpty }, TABLE).nullable(),
+      jira: z.object({ site: str, email: str, token: str }, TABLE).partial().nullable(),
+      repos: z
+        .record(
+          z.string(),
+          z
+            .object(
+              { ...repoMap, team: nonEmpty.optional(), project: nonEmpty.optional(), jql: nonEmpty.optional() },
+              TABLE,
+            )
+            .nullable(),
+          TABLE,
+        )
+        .refine((r) => !Object.hasOwn(r, ''), { error: ': a repo key must be non-empty' }),
+      agents: agentsMode,
+    },
+    TABLE,
+  )
+  .partial()
+export type TrackersPatch = z.infer<typeof trackersPatch>
 
 const runScript = z.strictObject(
   {
@@ -452,11 +485,12 @@ export const projectSettings = table({
 export type ProjectSettings = z.infer<typeof projectSettings>
 
 type Issue = { path: PropertyKey[]; message: string }
-// A union's failure reads as its last option's: false | {…} as the table.
+// A union's failure reads as its last option's: false | {…} as the table. One with no option tried (a discriminated
+// union's unknown tag) reads as its own message.
 const flat = (issues: readonly z.core.$ZodIssue[], pre: PropertyKey[] = []): Issue[] =>
   issues.flatMap((i): Issue[] => {
     const path = [...pre, ...i.path]
-    if (i.code === 'invalid_union') return flat(i.errors.at(-1) ?? [], path)
+    if (i.code === 'invalid_union' && i.errors.length) return flat(i.errors.at(-1)!, path)
     if (i.code === 'unrecognized_keys') return i.keys.map((k) => ({ path: [...path, k], message: UNKNOWN }))
     return [{ path, message: i.code === 'invalid_key' ? (i.issues[0]?.message ?? i.message) : i.message }]
   })

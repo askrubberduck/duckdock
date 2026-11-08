@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from 'bun:test'
-import { statSync } from 'node:fs'
+import { statSync, writeFileSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -417,6 +417,24 @@ test('trackers.json: patched, validated, shown without secrets, written 0600', (
   writeTrackers(c, f)
   expect(statSync(f).mode & 0o777).toBe(0o600)
   expect(readTrackers(f)).toEqual(c)
+})
+
+test('trackers.json off its shape: a stray key or a bad repo map drops alone, tokens and repos survive a trackers.set', () => {
+  const f = join(dir, 'odd', 'trackers.json'),
+    logs: string[] = []
+  const good = {
+    linear: { apiKey: LIN },
+    jira: { site: 'https://acme.atlassian.net', email: 'me@acme.com', token: JT },
+    repos: { 'github.com/acme/web': { tracker: 'jira' as const, project: 'API' } },
+  }
+  writeTrackers({ ...good, stray: 1, repos: { ...good.repos, bad: { tracker: 'jira', project: false } } } as never, f)
+  expect(readTrackers(f, false, (s) => logs.push(s))).toEqual(good)
+  expect(logs.join()).toContain('repos.bad')
+  writeTrackers(patchTrackers(readTrackers(f, true), { agents: 'off' }), f) // trackers.set's read and save
+  expect(readTrackers(f)).toEqual({ ...good, agents: 'off' })
+  writeFileSync(f, '{"linear":')
+  expect(readTrackers(f, false, () => {})).toEqual({})
+  expect(() => readTrackers(f, true)).toThrow('fix or remove it before saving trackers')
 })
 
 test("Linear comment and move: the issue's id, then commentCreate / issueUpdate to the team's first state of that type", async () => {

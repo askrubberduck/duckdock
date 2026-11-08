@@ -36,6 +36,8 @@ const linearRels = (i: LinearRelations): Rel[] =>
   )
 
 const WANT = { started: 'started', done: 'completed' } as const
+// A query's issue null: the tracker's not-found, as req's absent.
+const none = (key: string) => Object.assign(new Error(`linear: no issue ${key}`), { absent: true })
 
 export function linearTracker(req: Req): TrackerPort {
   // data: the query's own schema.
@@ -50,7 +52,7 @@ export function linearTracker(req: Req): TrackerPort {
   }
   const lid = async (key: string): Promise<string> => {
     const d = await gql(LIN.id, `query($id: String!) { issue(id: $id) { id } }`, { id: key })
-    if (!d.issue) throw new Error(`linear: no issue ${key}`)
+    if (!d.issue) throw none(key)
     return d.issue.id
   }
   const relate = (kind: Kind, from: string, to: string) =>
@@ -88,7 +90,7 @@ export function linearTracker(req: Req): TrackerPort {
         `query($id: String!) { issue(id: $id) { ${ISSUE} description priorityLabel createdAt creator { name } labels { nodes { name } } parent { identifier title } ${RELATIONS} children(first: 100) { nodes { ${ISSUE} } } comments(first: 50) { nodes { body createdAt user { name } } } } }`,
         { id: key },
       )
-      if (!d.issue) throw new Error(`linear: no issue ${key}`)
+      if (!d.issue) throw none(key)
       const comments = d.issue.comments.nodes
         .map((x) => ({ author: x.user?.name ?? '?', body: x.body ?? '', createdAt: x.createdAt }))
         .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
@@ -140,7 +142,7 @@ export function linearTracker(req: Req): TrackerPort {
         `query($id: String!) { issue(id: $id) { id team { states { nodes { id name type position } } } } }`,
         { id: key },
       )
-      if (!d.issue) throw new Error(`linear: no issue ${key}`)
+      if (!d.issue) throw none(key)
       const list = d.issue.team.states.nodes
         .sort((a, b) => a.position - b.position)
         .map((x) => ({ id: x.id, name: x.name, category: linearCat(x.type), type: x.type }))
@@ -162,7 +164,7 @@ export function linearTracker(req: Req): TrackerPort {
         `query($id: String!, $n: String!) { issue(id: $id) { id team { id } labels { nodes { name } } } issueLabels(filter: { name: { eq: $n } }) { nodes { id team { id } } } }`,
         { id: key, n: version },
       )
-      if (!d.issue) throw new Error(`linear: no issue ${key}`)
+      if (!d.issue) throw none(key)
       const i = d.issue
       if (i.labels.nodes.some((x) => x.name === version)) return
       let label = d.issueLabels.nodes.find((x) => !x.team || x.team.id === i.team.id)?.id
@@ -198,7 +200,7 @@ export function linearTracker(req: Req): TrackerPort {
 
     async relations(key) {
       const d = await gql(LIN.relations, `query($id: String!) { issue(id: $id) { id ${RELATIONS} } }`, { id: key })
-      if (!d.issue) throw new Error(`linear: no issue ${key}`)
+      if (!d.issue) throw none(key)
       return { id: d.issue.id, rels: linearRels(d.issue) }
     },
     issueId: lid,
@@ -215,7 +217,7 @@ export function linearTracker(req: Req): TrackerPort {
     async create(items, m, _ext, ids, created) {
       const lookup = async (key: string) => {
         const d = await gql(LIN.team, `query($id: String!) { issue(id: $id) { id team { id } } }`, { id: key })
-        if (!d.issue) throw new Error(`linear: no issue ${key}`)
+        if (!d.issue) throw none(key)
         return d.issue
       }
       const parents = new Map<string, string>() // existing key -> id
