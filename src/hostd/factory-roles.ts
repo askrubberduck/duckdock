@@ -13,16 +13,11 @@ import {
 } from '../protocol.ts'
 import { COMMENT_MAX } from './factory-gate.ts'
 import { costOf, criteriaOf, paid, tableOf } from './factory-line.ts'
-import { gist, isDoc, overOf } from './factory-policy.ts'
+import { acceptorFor, gist, isDoc, overOf, roleAcceptor } from './factory-policy.ts'
 import { askingOf, droppedOf, rolesIn, type Dispute, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { runFile } from './proc.ts'
 
-// role:<name> or role+report:<name>: the role; else (the human) null.
-const roleAcceptor = (a: string | null | undefined) => {
-  const m = /^role(\+report)?:(.+)$/.exec(a ?? '')
-  return m ? { name: m[2]!, report: !!m[1] } : null
-}
 const REMIND_ROLE =
   "duckdock factory: no answer yet. Answer the builder's question with the factory_answer tool now, then stop."
 const REMIND_ACCEPT =
@@ -84,13 +79,12 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
   }
   // The level for its kind ([factory.accept]), unless the item was lowered to the human; a role not in [roles] (or not
   // claude's): the human.
-  const acceptorOf = (r: ItemRow): FactoryAcceptor => {
-    if (!isDoc(r) || r.lowered) return 'human'
-    const a = config(r.project)?.accept,
-      v = (Object.hasOwn(a ?? {}, r.kind) ? a![r.kind] : undefined) ?? a?.default ?? 'human'
-    const role = v !== 'human' ? rolesOf(r.project)[roleAcceptor(v)!.name] : undefined
-    return role && AGENT_TRAITS[role.agent].roles ? v : 'human'
-  }
+  const acceptorOf = (r: ItemRow): FactoryAcceptor =>
+    acceptorFor(
+      r,
+      () => config(r.project)?.accept,
+      () => rolesOf(r.project),
+    )
   // A role's chat of the item, only while it is the one the line made for that role there.
   const roleOf = (r: Pick<ItemRow, 'roles' | 'workspace'>, name: string) => {
     const m = rolesIn(r.roles) // own keys only: a role may be named constructor

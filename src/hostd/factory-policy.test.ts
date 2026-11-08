@@ -4,6 +4,7 @@ import { describe, expect, test } from 'bun:test'
 import { FACTORY_DEFAULTS, FACTORY_WATCH, type FactoryState, type FactoryVerdict } from '../protocol.ts'
 import type { Ticket, TicketView } from '../tickets.ts'
 import {
+  acceptorFor,
   actAfter,
   admissionFrom,
   backoff,
@@ -28,6 +29,7 @@ import {
   readOf,
   releaseHeldOf,
   releaseNext,
+  roleAcceptor,
   roomFor,
   routeFrom,
   settleOf,
@@ -659,6 +661,34 @@ describe('status', () => {
     expect(text({ r: { state: 'inspecting', sha: SHA, round: 2 }, verdict: verdict(true) })).toContain(
       '\nInspecting: round 2 at aaaaaaaaaaaa\n',
     )
+  })
+})
+
+describe('acceptor', () => {
+  test("a document's level by its kind, else default; code, lowered and a role [roles] lacks or not claude's: the human", () => {
+    let reads = 0
+    const doc = { done: 'document', lowered: 0, kind: 'research' },
+      accept = (a: FactoryConfig['accept']) => () => (reads++, a),
+      roles = () => ({ architect: { agent: 'claude' as const }, coder: { agent: 'codex' as const } })
+    expect(acceptorFor({ ...doc, done: 'commits', kind: 'code' }, accept({ default: 'role:architect' }), roles)).toBe(
+      'human',
+    )
+    expect(acceptorFor({ ...doc, lowered: 1 }, accept({ default: 'role:architect' }), roles)).toBe('human')
+    expect(reads).toBe(0) // code or lowered: the settings are not read
+    expect(acceptorFor(doc, accept(undefined), roles)).toBe('human')
+    expect(acceptorFor(doc, accept({ research: 'role:architect' }), roles)).toBe('role:architect')
+    expect(acceptorFor(doc, accept({ default: 'role+report:architect' }), roles)).toBe('role+report:architect')
+    expect(acceptorFor(doc, accept({ research: 'human', default: 'role:architect' }), roles)).toBe('human') // its kind's wins
+    expect(acceptorFor(doc, accept({ research: 'role:reviewer' }), roles)).toBe('human') // [roles] lacks it
+    expect(acceptorFor(doc, accept({ research: 'role:coder' }), roles)).toBe('human') // not claude's: not read-only
+    expect(acceptorFor({ ...doc, kind: 'constructor' }, accept({ default: 'role:architect' }), roles)).toBe(
+      'role:architect',
+    ) // own keys only
+  })
+  test('role:<name> and role+report:<name>; else the human', () => {
+    expect(roleAcceptor('role:architect')).toEqual({ name: 'architect', report: false })
+    expect(roleAcceptor('role+report:pm')).toEqual({ name: 'pm', report: true })
+    expect([roleAcceptor('human'), roleAcceptor(null), roleAcceptor('role:')]).toEqual([null, null, null])
   })
 })
 
