@@ -8,7 +8,8 @@ import { join } from 'node:path'
 import * as claude from '../adapters/claude.ts'
 import { AGENT_METHODS, type FactoryLesson, type Session } from '../protocol.ts'
 import { openDb } from './db.ts'
-import { CLOSE, closeness, lessonIds, wordsOf } from './factory-lessons.ts'
+import { lessonIds } from './factory-lessons.ts'
+import { CLOSE, closeness, wordsOf } from './factory-policy.ts'
 import { git } from './git.ts'
 import { cleanup, commit, fakeGh, line, until, type Inspector } from './hostd-harness.ts'
 type Line = Awaited<ReturnType<typeof line>>
@@ -241,28 +242,12 @@ test("5: the builder's first message has up to 3 similar past tasks of the proje
   await l.reach('ENG-9', 'pr') // its builder's commit done before the repo goes
 }, 40_000)
 
-test("6: no agent approves a lesson (factory.lesson is the human's); with neither a watch nor a product no lesson is proposed", async () => {
+// Which model words a lesson (none with neither a watch nor a product; a typesafe watch's goes to the product's
+// claude model): factory-policy.test.ts's lessonSpec.
+test("6: no agent approves a lesson (factory.lesson is the human's)", () => {
   expect(AGENT_METHODS).not.toContain('factory.lesson')
   expect(AGENT_METHODS).not.toContain('factory.lessons')
-  says = () => 'Run the login e2e test.'
-  const l = await failing({})
-  await until(() => (l.i.sends.length > 1 ? true : null), 10_000, 'the second round') // the fail settled, the builder told
-  await Bun.sleep(500)
-  expect([await lessons(l), bodies]).toEqual([[], []])
-}, 30_000)
-
-test("6b: a typesafe watch words no lesson (free text is claude's): the product's claude model does", async () => {
-  says = () => 'Run the login e2e suite before a router change.'
-  const l = await line('held', { watch: { model: 'typesafe' }, product: { role: 'pm' } })
-  await l.c.call('settings.setLocal', {
-    project: l.p.id,
-    patch: { roles: { pm: { agent: 'claude', model: 'opus-pm', brief: 'You own the roadmap.' } } },
-  })
-  await merged(l, 'ENG-1', 'fix 1')
-  await l.c.call('factory.escape', { project: l.p.id, key: 'ENG-1', reason: 'broke logins' })
-  await until(async () => ((await lessons(l)).length ? true : null), 10_000, "the escape's lesson")
-  expect(bodies.map((b) => b.model)).toEqual(['opus-pm'])
-}, 30_000)
+})
 
 test("7: a secret on a cut's edge leaves no part of it: in the model's lesson, the task's title it is given, a similar past task's title", async () => {
   says = () => `Run the e2e suite. ${'y'.repeat(475)} ${SECRET}` // the secret from character 495: the cut at 500 halves it
@@ -322,17 +307,8 @@ test("8: a past task is found by its journal's reasons and by its failed inspect
   }
 }, 40_000)
 
-test('9: the same lesson normalized (case, whitespace, punctuation) is always a duplicate, even with no word long enough to compare', async () => {
-  says = () => 'Use Bun, not npm.'
-  const l = await failing({ watch: { model: WATCH }, retries: 1 })
-  await until(async () => ((await lessons(l)).length ? true : null), 10_000, 'a proposed lesson')
-  says = () => 'use  BUN — not npm!'
-  await until(() => (l.i.sends.length > 1 ? true : null), 10_000, 'the second round')
-  await verdict(l, l.i, 'c1', 'npm again')
-  await until(() => (lessonLog(l).length > 1 ? true : null), 10_000, "the duplicate's log row")
-  expect(lessonLog(l)).toEqual(['#1 proposed from inspection failed: c1', '#1 duplicate of #1: use BUN — not npm!'])
-  expect((await lessons(l)).map((x) => x.text)).toEqual(['Use Bun, not npm.'])
-}, 30_000)
+// The same lesson normalized is always a duplicate, even with no word long enough to compare: factory-policy.test.ts's
+// closestLesson.
 
 test("10: a secret rotated while the inspector runs: its old value, in the evidence or the model's answer, is redacted with the chat's own secrets (the lesson, its request, the search)", async () => {
   const OLD = 'old-r0tated-7713'

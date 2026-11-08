@@ -604,6 +604,72 @@ export const statusText = (f: {
   ].join('\n')
 }
 
+// Lessons (factory-lessons.ts).
+
+// A text's words for closeness: distinct, lower case, of 4 letters or digits or more, but a few that say nothing.
+const STOP = new Set([
+  'with',
+  'that',
+  'this',
+  'when',
+  'from',
+  'into',
+  'then',
+  'than',
+  'each',
+  'what',
+  'they',
+  'them',
+  'their',
+  'there',
+  'have',
+  'been',
+  'does',
+  'must',
+  'should',
+  'will',
+  'also',
+  'only',
+])
+export const wordsOf = (s: string) =>
+  new Set((s.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? []).filter((w) => !STOP.has(w)))
+// Two lessons are close at a Dice coefficient of their words (twice the shared ones over both counts) of CLOSE or more:
+// the same rule worded again, not a lesson on the same file. FTS5 finds the candidates, this decides.
+export const CLOSE = 0.6
+const normText = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+export const closeness = (a: Set<string>, b: Set<string>) =>
+  a.size + b.size ? (2 * [...a].filter((w) => b.has(w)).length) / (a.size + b.size) : 0
+// The open (active or proposed) lesson a new text repeats: the same text as normalized (case, whitespace,
+// punctuation) always is, whatever its words; else the closest of matching's (by its words; asked only then) at CLOSE.
+export const closestLesson = <L extends { text: string }>(
+  text: string,
+  open: L[],
+  matching: (ws: Set<string>) => L[],
+): L | null => {
+  const ws = wordsOf(text),
+    n = normText(text)
+  return (
+    open.find((l) => normText(l.text) === n)
+    ?? (!ws.size
+      ? null
+      : (matching(ws)
+          .map((l) => ({ l, c: closeness(ws, wordsOf(l.text)) }))
+          .filter((x) => x.c >= CLOSE)
+          .sort((a, b) => b.c - a.c)[0]?.l ?? null))
+  )
+}
+// The model that words a failure's lesson: the watch's if claude's (free text is claude's), else the product role's
+// (role; roles: the project's, read only then) on claude; neither, none.
+export const lessonSpec = (
+  watch: string | undefined,
+  role: string | undefined,
+  roles: () => Record<string, { model?: string }>,
+) => (watch?.startsWith('claude:') ? watch : role !== undefined ? `claude:${roles()[role]?.model ?? 'default'}` : null)
+
 // Provider outages (DD-103).
 
 const HOUR = 3_600_000

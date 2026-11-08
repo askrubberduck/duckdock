@@ -7,6 +7,7 @@ import {
   actAfter,
   admissionFrom,
   backoff,
+  closestLesson,
   covers,
   maybeOut,
   outEntry,
@@ -19,6 +20,7 @@ import {
   heldOf,
   heldUntil,
   inspectNext,
+  lessonSpec,
   limitsOf,
   mergeFirstWait,
   openBlockers,
@@ -657,6 +659,34 @@ describe('status', () => {
     expect(text({ r: { state: 'inspecting', sha: SHA, round: 2 }, verdict: verdict(true) })).toContain(
       '\nInspecting: round 2 at aaaaaaaaaaaa\n',
     )
+  })
+})
+
+describe('lessons', () => {
+  test("the model that words one: the watch's on claude, else the product role's on claude; neither, none", () => {
+    let reads = 0
+    const roles = () => (reads++, { pm: { model: 'opus-pm' }, ux: {} })
+    expect(lessonSpec('claude:sonnet', 'pm', roles)).toBe('claude:sonnet')
+    expect(reads).toBe(0) // the watch's: the roles are not read
+    expect(lessonSpec('typesafe', 'pm', roles)).toBe('claude:opus-pm') // free text is claude's
+    expect(lessonSpec(undefined, 'ux', roles)).toBe('claude:default')
+    expect(lessonSpec(undefined, undefined, roles)).toBeNull()
+    expect(lessonSpec('codex:x', undefined, roles)).toBeNull()
+  })
+  test('a repeat: the same text as normalized, whatever its words; else the closest at CLOSE', () => {
+    const one = { id: 1, text: 'Use Bun, not npm.' },
+      two = { id: 2, text: 'Run the login e2e test before you commit a router change; never skip it.' }
+    let asked = 0
+    const none = () => (asked++, [])
+    expect(closestLesson('use  BUN — not npm!', [one, two], none)).toBe(one) // no word long enough to compare
+    expect(asked).toBe(0) // the same: no search
+    expect(closestLesson('Use npm.', [one], none)).toBeNull()
+    expect(asked).toBe(0) // no word of 4 letters: no search either
+    const near = 'Before committing a router change, run the login e2e test; never skip it.'
+    expect(closestLesson(near, [], () => [one, two])).toBe(two)
+    expect(closestLesson("Keep the router's cookie parsing in its own module.", [], () => [two])).toBeNull()
+    const nearer = { id: 3, text: near }
+    expect(closestLesson(near, [], () => [two, nearer])).toBe(nearer) // the closest first
   })
 })
 
