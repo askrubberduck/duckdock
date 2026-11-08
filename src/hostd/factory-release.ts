@@ -392,7 +392,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       reverts = out.stdout
     }
     // Its end as heldDays is now, after the git calls above: a change during them moves the row's held_until only.
-    const d = heldOf(r, reverts, heldUntil(r, heldDaysOf(r.project)), Date.now()) // held_until: never null once migrated
+    const d = heldOf(r, reverts, heldUntil(r, heldDaysOf(r.project)), Date.now()) // held_until: never null on a merged row
     if (d) decide(r, d.to, d.to === 'escaped' ? d.reason : null)
   }
   // A queued item's blockers as they are now (protocol.ts FactoryItem.blockedBy): all cleared, it may start; one that
