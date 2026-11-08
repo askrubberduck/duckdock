@@ -6,6 +6,7 @@ import { basename, join } from 'node:path'
 import { zeroTokens } from '../adapters/turn-usage.ts'
 import { MAX_SEND } from '../params-schema.ts'
 import {
+  cleanName,
   settled,
   midTurn,
   fitAsk,
@@ -39,7 +40,7 @@ import { checkImages, createImages } from './images.ts'
 import { eventBytes } from './limits.ts'
 import { exitOf, killGroup } from './proc.ts'
 import { capHead, capRedacted, maskAnswers, redactStream, safeAt } from './redact.ts'
-import { cleanName, once } from './sessions-workspaces.ts'
+import { once } from './sessions-workspaces.ts'
 import type { Ctx, Deps } from './sessions.ts'
 import { checkSessionOpts } from './settings.ts'
 import { PENDING, recordUsage, settleAccount } from './usage.ts'
