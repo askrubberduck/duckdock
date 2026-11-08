@@ -812,3 +812,23 @@ export function connect(client: Client, seen?: SeenStore) {
   })
   sync()
 }
+
+// Tests only (app-harness.tsx): the store as before the first connect(), its timers stopped. Subscribers stay theirs.
+// The client connect() was given keeps its listener: the caller drops that client's updates itself.
+export function resetStore() {
+  state.hosts = []
+  state.selected = null
+  state.notices = []
+  for (const m of [state.events, state.seen, state.prs, state.tickets, state.updates, state.outputs, state.pending])
+    m.clear()
+  for (const timer of expiry.values()) clearTimeout(timer)
+  clearTimeout(flushing)
+  clearTimeout(saving)
+  clearInterval(evicting)
+  for (const m of [expiry, noticeActs, received, replies, active, toSeed, loading, lanes, viewed, prAsk, ticketAsk])
+    m.clear()
+  flushing = saving = evicting = undefined
+  seenStore = current = undefined
+  shown = bottom = null
+  noticeId = offline = 0
+}
