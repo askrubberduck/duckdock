@@ -1,4 +1,5 @@
 // The hosts' own: their tools, agents and usage, settings, project trust and secrets.
+import { AGENT_TRAITS } from '../../agents.ts'
 import { checkHost, checkProject, effective, merge, SECRET_NAME, trustColor, trustState } from '../../hostd/settings.ts'
 import type {
   AgentKind,
@@ -149,13 +150,12 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
           ]
         : [{ branch: 'api-91-retry-failed-payouts', costUsd: 2.07, turns: 11, estimated: true, unpriced: false }], // codex: from the price table
     'agent.commands': (_, p) => ({
-      commands:
-        p.agent === 'codex'
-          ? []
-          : [
-              { name: 'review', description: 'Review the current changes', argumentHint: '[pr]' },
-              { name: 'init', description: 'Write an AGENTS.md for this repository' },
-            ],
+      commands: AGENT_TRAITS[p.agent].commands
+        ? [
+            { name: 'review', description: 'Review the current changes', argumentHint: '[pr]' },
+            { name: 'init', description: 'Write an AGENTS.md for this repository' },
+          ]
+        : [],
       fetchedAt: Date.now(),
     }),
     'host.status': (host): HostStatus => {

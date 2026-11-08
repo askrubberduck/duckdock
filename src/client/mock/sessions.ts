@@ -62,7 +62,8 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
     if (e.type === 'turn_end' && s.context)
       s.context = { ...s.context, used: Math.min(s.context.window, s.context.used + 8_000) }
     emit({ type: 'event', host, event: ev })
-    if (e.type === 'turn_end' && host === 'local' && s.agent !== 'opencode') mods().liveUsage(host, s.agent)
+    if (e.type === 'turn_end' && host === 'local' && AGENT_TRAITS[s.agent].usage === 'plan')
+      mods().liveUsage(host, s.agent)
     emit({ type: 'hosts' })
   }
   const timers = new Map<string, Timer[]>()
@@ -508,7 +509,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
     },
     'session.commands': (host, p) => {
       const { s } = find(host, p.session)
-      if (s.agent === 'codex' || s.status === 'released') return { commands: [] }
+      if (!AGENT_TRAITS[s.agent].commands || s.status === 'released') return { commands: [] }
       return {
         commands: [
           { name: 'review', description: 'Review the current changes', argumentHint: '[pr]' },
