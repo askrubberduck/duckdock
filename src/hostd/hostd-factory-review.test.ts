@@ -204,6 +204,12 @@ test("DD-104: the second reviewer failing at the provider waits, as the first wo
   expect([w.state, w.reason]).toEqual(['reviewing', 'provider: claude: 529 overloaded; waiting'])
 }, 20_000)
 
+test('DD-104: a pool with every entry off goes to the human: no reviewer would ever come', async () => {
+  const { reach, enqueue } = await line('commit', { ...seats(1), reviewers: { pool: [{ agent: 'codex', off: true }] } })
+  await enqueue('ENG-7', BODY)
+  expect((await reach('ENG-7', 'waiting-human')).reason).toBe('every [factory.reviewers] pool entry is off')
+})
+
 test('a fail goes back to the builder chat with what failed; the next round reuses the reviewer; past retries, the human', async () => {
   const { c, a, reach, list, item, enqueue } = await line('commit', { ...ON, retries: 1 })
   await enqueue('ENG-6', BODY)

@@ -57,7 +57,6 @@ export const descOf = (v: Pick<TicketView, 'ticket' | 'body'>) =>
     .digest('hex')
     .slice(0, 16)
 
-// An item's limits by its class (none yet: the default's), each under an auto rule's own (max_usd, max_turns).
 // How many reviewers pass the item in turn: its class's; a document always gets one.
 export const seatsOf = (r: Pick<ItemRow, 'class' | 'max_usd' | 'max_turns'>, c: FactoryConfig, doc: boolean) =>
   Math.max(doc ? 1 : 0, limitsOf(r, c).reviewers)
@@ -67,6 +66,7 @@ export const seatOf = <E>(order: E[], n: number, out: boolean[]) => {
   const free = order.filter((_, i) => !out[i])
   return free.length ? free[n % free.length]! : null
 }
+// An item's limits by its class (none yet: the default's), each under an auto rule's own (max_usd, max_turns).
 export const limitsOf = (r: Pick<ItemRow, 'class' | 'max_usd' | 'max_turns'>, c: FactoryConfig) => {
   const k = classLimits(r.class ?? c.class ?? FACTORY_CLASS, c)
   return {

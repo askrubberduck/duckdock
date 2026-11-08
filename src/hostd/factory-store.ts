@@ -455,6 +455,7 @@ export function createFactoryStore(raw: Database) {
   raw.run(`CREATE TABLE IF NOT EXISTS factory_runs (project TEXT NOT NULL, key TEXT NOT NULL, run INTEGER NOT NULL, state TEXT NOT NULL, spent REAL NOT NULL,
     ts INTEGER NOT NULL, reason TEXT, workspace TEXT, pr_base TEXT, merged_at INTEGER, held_until INTEGER, session TEXT, reviewer TEXT, kind TEXT NOT NULL DEFAULT 'code')`)
   for (const [c, d] of [
+    ['reviewer', 'TEXT'],
     ['kind', "TEXT NOT NULL DEFAULT 'code'"],
     ['roles', 'TEXT'],
     ['accepted_by', 'TEXT'],

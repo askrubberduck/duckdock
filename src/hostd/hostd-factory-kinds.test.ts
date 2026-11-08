@@ -355,7 +355,7 @@ test("the document is stored redacted, and shown and sent redacted with today's 
   expect([body.includes('old-s3cr3t-4417'), body.includes('new-s3cr3t-9921')]).toEqual([false, false])
 }, 30_000)
 
-test('reviewer = false is for code: a document is still reviewed', async () => {
+test('reviewers = 0 is for code: a document is still reviewed', async () => {
   const { hand, end, reach, judge } = await doc({ ...seats(0) })
   await hand(DOC)
   await end(0)

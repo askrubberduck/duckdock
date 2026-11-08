@@ -24,7 +24,7 @@ import { tableOf } from './factory-line.ts'
 import {
   blockerWhy,
   descOf,
-  limitsOf,
+  seatsOf,
   fastLines,
   heldOf,
   heldUntil,
@@ -211,7 +211,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     const w = db.workspace(r.workspace!),
       c = config(r.project),
       dir = db.project(r.project)?.path
-    if (!w?.dir || !dir || !c || !limitsOf(r, c).reviewers || isDoc(r)) return false
+    if (!w?.dir || !dir || !c || isDoc(r) || !seatsOf(r, c, false)) return false
     const h = settings.hostEnv(),
       env = gitEnv(h)
     const git = (args: string[]) => runFile(['git', ...args], { cwd: w.dir, env, timeoutMs: 60_000 })
@@ -496,7 +496,9 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
   async function mergeWait(r: ItemRow, m: FactoryMerge, v: GhMerged, dir: string, env: Record<string, string>) {
     const at = r.sha?.slice(0, 12) ?? '?',
       c = config(r.project)
-    const head = mergeFirstWait(r.sha, verdictOf(r), v.headRefOid, checkList(v.statusCheckRollup))
+    // M1's pass is the last seat's: an earlier seat's pass is not every reviewer's (a human resolve past a later seat)
+    const last = Math.max(0, seatsOf(r, c!, false) - 1)
+    const head = mergeFirstWait(r.sha, verdictOf(r, undefined, last), v.headRefOid, checkList(v.statusCheckRollup))
     if (head) return head
     const sha = r.sha!
     const o = await prOpenReview(dir, Number(/\/pull\/(\d+)$/.exec(r.reason!)?.[1]), env).catch(

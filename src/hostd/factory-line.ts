@@ -498,6 +498,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       return again(r)
     }
     if (c!.check && !isDoc(r) && r.check_out === null) return check(r, c!.check)
+    if (!reviewerOrder(c, 'claude').length) return park(r, 'every [factory.reviewers] pool entry is off') // out ones wait; off ones never come back
     const s = reviewerOf(r),
       v = verdictOf(r, r.round, r.seat)
     // On an out provider with another pool entry in: the seat's prompt goes to a new chat there (the old one idles
