@@ -1,6 +1,6 @@
 // What the hostd test files share: a fresh home per call, cleaned up after each test.
 import { afterAll, afterEach, beforeAll } from 'bun:test'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -49,8 +49,8 @@ export async function temp() {
   return d
 }
 
-export async function repo(files: Record<string, string> = {}) {
-  const d = await temp()
+export async function repo(files: Record<string, string> = {}, d?: string) {
+  d ??= await temp()
   await git(d, ['init', '-q'])
   for (const [f, text] of Object.entries({ 'README.md': 'hi\n', ...files })) {
     mkdirSync(join(d, f, '..'), { recursive: true })
@@ -193,18 +193,37 @@ export const answered = (...content: object[]) => ({
 export const commit = (d: string, m: string, ...extra: string[]) =>
   git(d, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', ...extra, '-m', m])
 
-export async function moveRig() {
-  const src = await repo()
+// Built once per test file (10 git calls, ~0.5 s), then copied: git's objects never name their directory, only src's
+// origin URL does. Removed after the file: bun test never fires process 'exit'.
+let rig: Promise<{ src: string; origin: string }> | undefined
+afterAll(async () => {
+  const t = await rig?.catch(() => undefined)
+  rig = undefined
+  for (const d of t ? [t.src, t.origin] : []) rmSync(d, { recursive: true, force: true })
+})
+async function buildRig() {
+  const [src, origin] = [mkdtempSync(join(tmpdir(), 'dd-rig-')), mkdtempSync(join(tmpdir(), 'dd-rig-'))]
+  await repo({}, src)
   writeFileSync(join(src, '.gitignore'), '.env\n')
   writeFileSync(join(src, 'gone.txt'), 'bye\n')
   await git(src, ['add', '.'])
   await commit(src, 'base')
-  const origin = await temp()
   await git(origin, ['init', '-q', '--bare'])
   await git(origin, ['symbolic-ref', 'HEAD', 'refs/heads/main'])
   await git(src, ['remote', 'add', 'origin', origin])
   await git(src, ['push', '-q', 'origin', 'HEAD:refs/heads/main'])
   await git(src, ['fetch', '-q', 'origin'])
+  return { src, origin }
+}
+export async function moveRig() {
+  const t = await (rig ??= buildRig().catch((e) => {
+    rig = undefined // a failed build fails its own test only
+    throw e
+  }))
+  const [src, origin] = [await temp(), await temp()]
+  cpSync(t.src, src, { recursive: true })
+  cpSync(t.origin, origin, { recursive: true })
+  await git(src, ['remote', 'set-url', 'origin', origin])
   return { src, origin }
 }
 

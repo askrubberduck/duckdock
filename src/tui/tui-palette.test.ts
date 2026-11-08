@@ -135,7 +135,7 @@ test.skipIf(!Bun.which('tmux'))(
 test.skipIf(!Bun.which('tmux'))(
   "9: no command mode: the composer types the old verbs, one esc interrupts, esc esc clears, tab to a list's letters",
   async () => {
-    await fresh() // the open chat is mid-turn
+    await fresh('DUCKDOCK_MOCK_SPEED=1') // mid-turn: at 10× the open chat's turn ends 2 s in
     tmux('send-keys', '-t', 'tui', '-l', 'mudcovt?')
     await until('all typed', (s) => s.includes('› mudcovt?') && !s.includes('keys · ')) // u: no usage, ?: a draft
     await keys('Escape') // one esc: the turn, the draft and the focus stay
@@ -174,7 +174,7 @@ test.skipIf(!Bun.which('tmux'))(
 test.skipIf(!Bun.which('tmux'))(
   'review: esc, typing, esc keeps the draft; only two esc in a row clear it',
   async () => {
-    await fresh()
+    await fresh('DUCKDOCK_MOCK_SPEED=1') // mid-turn: at 10× the open chat's turn ends 2 s in
     await keys('Escape') // the running turn
     await until('interrupted', (s) => s.includes('interrupted by user'))
     tmux('send-keys', '-t', 'tui', '-l', 'draft')
@@ -261,7 +261,7 @@ test.skipIf(!Bun.which('tmux'))(
 test.skipIf(!Bun.which('tmux'))(
   "review: during a turn the lists' hint says esc interrupts",
   async () => {
-    await fresh() // mid-turn
+    await fresh('DUCKDOCK_MOCK_SPEED=1') // mid-turn: at 10× the open chat's turn ends 2 s in
     await keys('Tab')
     await until('the hint', (s) =>
       s.trimEnd().split('\n').at(-1)!.startsWith('esc interrupt  ! approve  R restart hostd  enter open'),

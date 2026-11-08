@@ -30,9 +30,10 @@ export function tuiHarness() {
     for (const x of k) (tmux('send-keys', '-t', 'tui', x), await Bun.sleep(x === 'Escape' ? 300 : 50)) // apart: an Esc and the next key are not one alt-key
   }
 
-  // The mock TUI's command line; env: more of its environment, as VAR=value words.
+  // The mock TUI's command line; env: more of its environment, as VAR=value words (a later one wins). The demo's
+  // script at 10× its pace: paced for a human, its approval alone came 2 s in.
   const tuiCmd = (env = '') =>
-    `${env} DUCKDOCK_MOCK=1 DUCKDOCK_HOME=${home} DUCKDOCK_LANG=en ${process.execPath} ${join(import.meta.dir, 'main.tsx')}`
+    `DUCKDOCK_MOCK_SPEED=10 ${env} DUCKDOCK_MOCK=1 DUCKDOCK_HOME=${home} DUCKDOCK_LANG=en ${process.execPath} ${join(import.meta.dir, 'main.tsx')}`
   // cmd in a fresh tmux session, in place of the last one.
   const launch = (cmd = tuiCmd(), width = 160) => (
     tmux('kill-session', '-t', 'tui'),
@@ -47,8 +48,8 @@ export function tuiHarness() {
   }
 
   // A fresh TUI on the demo: its server-1 chat "clean build dir" asks to run rm -rf build; the TUI opens on another chat.
-  async function fresh() {
-    launch()
+  async function fresh(env = '') {
+    launch(tuiCmd(env))
     return until("the other chat's approval", (s) =>
       s.includes('clean build dir: Claude wants to run: rm -rf build — M-! answers it'),
     )

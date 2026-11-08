@@ -6,7 +6,7 @@ const { tmux, until, keys, fresh } = tuiHarness()
 
 // The demo's "plan …" message: claude's plan (ExitPlanMode), asked for approval.
 async function plan() {
-  await fresh()
+  await fresh('DUCKDOCK_MOCK_SPEED=1') // at 10× this flow fails: it needs the demo at its own pace
   tmux('send-keys', '-t', 'tui', '-l', 'plan logging')
   await keys('Enter')
   const s = await until(

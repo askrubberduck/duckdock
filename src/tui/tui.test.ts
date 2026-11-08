@@ -164,7 +164,7 @@ test.skipIf(!Bun.which('tmux'))(
 test.skipIf(!Bun.which('tmux'))(
   'changes: a main-view tab with the file list and the stacked diff; t tree, enter folds; a mid-turn edit refreshes it',
   async () => {
-    await fresh()
+    await fresh('DUCKDOCK_MOCK_SPEED=1') // mid-turn: at 10× the open chat's turn ends 2 s in
     const left = (s: string) =>
       s
         .split('\n')

@@ -6,7 +6,7 @@ const { tmux, until, keys, fresh } = tuiHarness()
 
 // The demo's "ask …" message: three questions (one choice, several, one with a typed answer), one at a time.
 async function ask() {
-  await fresh()
+  await fresh('DUCKDOCK_MOCK_SPEED=1') // at 10× this flow fails: it needs the demo at its own pace
   tmux('send-keys', '-t', 'tui', '-l', 'ask away')
   await keys('Enter')
   await until(
