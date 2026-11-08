@@ -1,5 +1,5 @@
 // A provider out for the whole host (factory.ts markOut, probeOuts, clearOut): its items wait, new starts on it wait,
-// the inspector goes to the other family; a probe or the human brings it back, and the items carry on.
+// the reviewer goes to the other family; a probe or the human brings it back, and the items carry on.
 import { afterEach, expect, test } from 'bun:test'
 
 import type { AgentUsage, ListUsage, ProviderOut, Session } from '../protocol.ts'
@@ -140,19 +140,19 @@ test("a provider out before its account was known stands for the agent's account
   expect((await l.item('ENG-1')).waitUntil).toBe(p!.until)
 }, 20_000)
 
-test("an inspector out with the other family free: its round's prompt goes to a new chat on that one, without the other's model", async () => {
-  const l = await line('commit', { inspector: { model: 'gpt-5' } }, undefined, undefined, probe().usage)
+test("a reviewer out with the other family free: its round's prompt goes to a new chat on that one, without the other's model", async () => {
+  const l = await line('commit', { reviewer: { model: 'gpt-5' } }, undefined, undefined, probe().usage)
   await l.c.call('factory.enqueue', { project: l.p.id, key: 'ENG-1' })
-  const i = await until(() => (l.a.insp[0]?.sends.length ? l.a.insp[0] : null), 10_000, "the inspector's prompt")
-  const was = (await l.item('ENG-1')).inspector
+  const i = await until(() => (l.a.revs[0]?.sends.length ? l.a.revs[0] : null), 10_000, "the reviewer's prompt")
+  const was = (await l.item('ENG-1')).reviewer
   i.emits[0]!({ type: 'exit', message: 'codex: 503 overloaded' })
-  const j = await until(() => (l.a.insp[1]?.sends.length ? l.a.insp[1] : null), 10_000, 'the fallback')
+  const j = await until(() => (l.a.revs[1]?.sends.length ? l.a.revs[1] : null), 10_000, 'the fallback')
   expect(j.sends[0]).toBe(i.sends[0]!)
   const now = await l.item('ENG-1')
-  expect([now.state, now.inspector === was]).toEqual(['inspecting', false])
+  expect([now.state, now.reviewer === was]).toEqual(['reviewing', false])
   const chats = await l.c.call<Session[]>('session.list')
   expect(chats.find((s) => s.id === was)?.model).toBe('gpt-5')
-  expect(chats.find((s) => s.id === now.inspector)).toMatchObject({ agent: 'claude' })
-  expect(chats.find((s) => s.id === now.inspector)?.model).not.toBe('gpt-5')
+  expect(chats.find((s) => s.id === now.reviewer)).toMatchObject({ agent: 'claude' })
+  expect(chats.find((s) => s.id === now.reviewer)?.model).not.toBe('gpt-5')
   expect((await l.list()).providers.map((x: ProviderOut) => x.key)).toEqual(['codex:unknown'])
 }, 20_000)

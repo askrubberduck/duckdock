@@ -552,20 +552,20 @@ test('the router: each project shows its router line', async () => {
   m.done()
 })
 
-test('an inspecting item shows its latest verdict: the score, its inspector, each criterion with its evidence; To PR overrides it', async () => {
+test('a reviewing item shows its latest verdict: the score, its reviewer, each criterion with its evidence; To PR overrides it', async () => {
   const mock = createMockClient()
   state.hosts = mock.hosts()
   const client = { tickets: mockTickets(), call: mock.call } as never
   const m = await mount(client)
-  expect(m.stateOf('ENG-169')).toBe('inspecting')
+  expect(m.stateOf('ENG-169')).toBe('reviewing')
   expect(m.card('ENG-169')!.props['data-lane']).toBe('running')
-  expect(html(m.card('ENG-169'))).toContain('data-pips="dddc----"') // its second inspection under way
+  expect(html(m.card('ENG-169'))).toContain('data-pips="dddc----"') // its second review under way
 
   await m.view('needs')
   await m.pick('need:ENG-161')
   const h = html(m.v.el)
   expect(h).toContain('verdict 4/5')
-  expect(h).toMatch(/inspector codex \S/)
+  expect(h).toMatch(/reviewer codex \S/)
   expect(h).toContain(
     '<li data-pass="false"><b class="err">✗</b> the export runs under 1 s for 10k rows<pre>timed 1.8 s on the fixture</pre></li>',
   )

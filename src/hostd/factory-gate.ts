@@ -925,7 +925,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
             agent: b.agent,
             model: b.model ?? null,
             route: !!b.why || (!k?.agent && !k?.model && !!c.route?.auto),
-            inspector: c.inspector === false ? false : (c.inspector?.agent ?? otherAgent(b.agent)),
+            reviewer: c.reviewer === false ? false : (c.reviewer?.agent ?? otherAgent(b.agent)),
             maxTurns: c.maxTurns,
             maxUsd: c.maxUsd,
             wip: c.wip,

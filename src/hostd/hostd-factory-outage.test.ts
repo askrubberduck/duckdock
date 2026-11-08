@@ -109,21 +109,21 @@ test('a carry-on whose agent fails to resume its session at the provider (resume
   expect((await item()).reason).toContain('a1: 503 overloaded')
 }, 30_000)
 
-test("an inspector chat that fails at the provider (error status, no turn end), the other family out too, waits, then its round's prompt goes again to it", async () => {
-  const { c, p, a, item, home } = await line('commit', { inspector: {} })
+test("a reviewer chat that fails at the provider (error status, no turn end), the other family out too, waits, then its round's prompt goes again to it", async () => {
+  const { c, p, a, item, home } = await line('commit', { reviewer: {} })
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-1' })
-  const i = await until(() => (a.insp[0]?.sends.length ? a.insp[0] : null), 10_000, "the inspector's prompt")
+  const i = await until(() => (a.revs[0]?.sends.length ? a.revs[0] : null), 10_000, "the reviewer's prompt")
   putOut(home, p.id) // no fallback
-  const id = (await item('ENG-1')).inspector
+  const id = (await item('ENG-1')).reviewer
   i.emits[0]!({ type: 'exit', message: 'codex: 503 overloaded' })
   const w = await waiting(item)
-  expect([w.state, w.inspector, w.reason]).toEqual(['inspecting', id, 'provider: codex: 503 overloaded; waiting'])
+  expect([w.state, w.reviewer, w.reason]).toEqual(['reviewing', id, 'provider: codex: 503 overloaded; waiting'])
   await aTick()
-  expect([a.insp.length, (await item('ENG-1')).state]).toEqual([1, 'inspecting'])
+  expect([a.revs.length, (await item('ENG-1')).state]).toEqual([1, 'reviewing'])
   over(home)
-  const j = await until(() => (a.insp[1]?.sends.length ? a.insp[1] : null), 10_000, 'the prompt again')
+  const j = await until(() => (a.revs[1]?.sends.length ? a.revs[1] : null), 10_000, 'the prompt again')
   expect(j.sends[0]).toBe(i.sends[0]!)
-  expect(await item('ENG-1')).toMatchObject({ state: 'inspecting', inspector: id, waitUntil: null })
+  expect(await item('ENG-1')).toMatchObject({ state: 'reviewing', reviewer: id, waitUntil: null })
 }, 20_000)
 
 test('a provider error the agent went on past is no outage: the turn is judged', async () => {

@@ -59,7 +59,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           url: key.startsWith('FP-') ? null : `https://linear.app/acme/issue/${key.toLowerCase()}`,
           ...o,
         })
-    // An inspection: the task's criteria and the two fixed ones, one failed.
+    // A review: the task's criteria and the two fixed ones, one failed.
     const verdict = (round: number, pass: boolean): FactoryVerdict => ({
       run: 1,
       round,
@@ -114,7 +114,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         costUsd: 3.1,
         attempts: 2,
         reason: 'no commits after 2 retries',
-        inspector: asSessionId('b004'),
+        reviewer: asSessionId('b004'),
         verdict: verdict(2, false),
       }),
       item('ENG-162', 'queued', { blockedBy: ['ENG-157'], class: 'standard', classBy: 'default' }),
@@ -179,7 +179,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           unanswered: 'architect',
         },
       }),
-      // a builder's dispute of a criterion its inspection failed (factory_dispute), for the human's keep or drop; its
+      // a builder's dispute of a criterion its review failed (factory_dispute), for the human's keep or drop; its
       // builder: chat f00f (the chat's ^a gives /factory's dispute block)
       item('ENG-167', 'working', {
         turns: 5,
@@ -225,8 +225,8 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         reason: 'product go blocked by the watch (journal): a dupe',
         prompt: 'Cache the session lookup\n\nLogins look up the session twice.',
       }),
-      // its second inspection under way; the first one's verdict stands meanwhile
-      item('ENG-169', 'inspecting', {
+      // its second review under way; the first one's verdict stands meanwhile
+      item('ENG-169', 'reviewing', {
         views: [
           {
             name: 'floorplan',
@@ -240,7 +240,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         turns: 7,
         costUsd: 1.6,
         attempts: 1,
-        inspector: asSessionId('b004'),
+        reviewer: asSessionId('b004'),
         verdict: verdict(1, false),
       }),
     )
@@ -449,7 +449,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           agent,
           model: f.model ?? null,
           route: false,
-          inspector: f.inspector === false ? false : (f.inspector?.agent ?? otherAgent(agent)),
+          reviewer: f.reviewer === false ? false : (f.reviewer?.agent ?? otherAgent(agent)),
           maxTurns: f.maxTurns ?? FACTORY_DEFAULTS.maxTurns,
           maxUsd: f.maxUsd ?? FACTORY_DEFAULTS.maxUsd,
           wip: f.wip ?? FACTORY_DEFAULTS.wip,
@@ -616,7 +616,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         kinds: [],
       })), // no history
     'factory.verdict': () => {
-      throw new Error('no inspector chats in the demo')
+      throw new Error('no reviewer chats in the demo')
     },
     'factory.propose': () => {
       throw new Error('no line agents in the demo')

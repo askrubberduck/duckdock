@@ -298,7 +298,7 @@ export const inboxOf = (
           {i.verdict && (
             <ItemVerdict
               v={i.verdict}
-              by={chatOf(p.host, i, i.inspector)}
+              by={chatOf(p.host, i, i.reviewer)}
               open
             />
           )}

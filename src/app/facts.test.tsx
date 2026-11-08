@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-// One component per fact, the same markup in the chat timeline and on the Factory's screens (DD-55): the inspector's
+// One component per fact, the same markup in the chat timeline and on the Factory's screens (DD-55): the reviewer's
 // verdict, a dispute, an approval request (AskCard), the state pip and cost and turns. The question is line-ask.test's.
 import { expect, test } from 'bun:test'
 
@@ -43,7 +43,7 @@ const factory = async () => {
   return mount({ tickets: mockTickets(), call: mock.call } as never)
 }
 
-test("the verdict: in the inspector's chat (its factory_verdict) and in Needs you, one component, criteria marked alike", async () => {
+test("the verdict: in the reviewer's chat (its factory_verdict) and in Needs you, one component, criteria marked alike", async () => {
   const c = chat(
     evs(
       ...call('v1', 'mcp__duckdock__factory_verdict', {

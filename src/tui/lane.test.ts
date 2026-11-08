@@ -28,7 +28,7 @@ test('criteria carry the latest verdict: ✓, ✗ with its reason, ○', () => {
   expect(ls).toContain(' ✓ Two consecutive full runs green')
   expect(ls).toContain(' ✗ A regression test reproduces the leak')
   expect(ls).toContain('   no test fails on the old code')
-  expect(ls).toContain(' ○ CI green on the inspected sha')
+  expect(ls).toContain(' ○ CI green on the reviewed sha')
   expect(ls).toContain(' checklist 2/3')
 })
 
@@ -63,16 +63,16 @@ test('under 100 columns the rail comes first, then the task; at 100 and over, si
     'Run 1',
     'Run 2',
     'Check',
-    'Inspector',
+    'Reviewers',
     'Check',
-    'Inspector',
+    'Reviewers',
     'Review',
     'PR · CI',
     'Merge',
     'Release ·',
   ])
   expect(rail.slice(5).every((l) => l.startsWith('◌ '))).toBe(true) // ahead: dashed
-  expect(rail[1]).toContain('✓ Check · ✗ Inspector') // run 1, folded
+  expect(rail[1]).toContain('✓ Check · ✗ Reviewer') // run 1, folded
   const wide = laneLines(data(), 140).map(text),
     row = wide.find((l) => l.startsWith('TASK'))!
   expect(row).toContain('EXECUTION')
@@ -125,7 +125,7 @@ test("DD-68: the run's review rounds on the rail, each with its sha, its finding
       ...log[0]!,
       run: 2,
       ts: at + 60_000,
-      from: 'inspecting' as const,
+      from: 'reviewing' as const,
       to: 'pr' as const,
       reason: 'https://github.com/me/x/pull/7',
     }
@@ -165,7 +165,7 @@ test("DD-68: the page's rounds read again with each list: new ones show, a new r
     ...log[0]!,
     run: 2,
     ts: log.at(-1)!.ts + 60_000,
-    from: 'inspecting' as const,
+    from: 'reviewing' as const,
     to: 'pr' as const,
     reason: 'https://github.com/me/x/pull/7',
   }

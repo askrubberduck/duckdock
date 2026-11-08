@@ -84,7 +84,7 @@ export const overOf = (
         : null
 }
 
-// A defect, a failed check, inspection or acceptance goes back to the builder while the item has a retry left; past
+// A defect, a failed check, review or acceptance goes back to the builder while the item has a retry left; past
 // them, to the human.
 export const retryLeft = (r: Pick<ItemRow, 'attempts'>, c: Pick<FactoryConfig, 'retries'>) => r.attempts < c.retries
 
@@ -281,7 +281,7 @@ export const defectOf = (
         ? 'no commits on the branch'
         : `${st.dirty} uncommitted change(s)`
 
-// The round's verdict against the worktree now (st): void if it moved since the inspection began (a document's cannot
+// The round's verdict against the worktree now (st): void if it moved since the review began (a document's cannot
 // change); a pass gets the PR (pr: its protected check first) or, a document, is delivered; a fail goes back to the
 // builder with what failed.
 export const settleOf = (
@@ -294,31 +294,31 @@ export const settleOf = (
   | { to: 'pr' }
   | { to: 'fail'; failed: FactoryVerdict['criteria']; what: string } => {
   if (!isDoc(r) && ((st.head?.sha ?? null) !== v.sha || st.dirty))
-    return { to: 'park', reason: 'worktree changed during inspection' }
+    return { to: 'park', reason: 'worktree changed during review' }
   if (v.pass) return { to: isDoc(r) ? 'deliver' : 'pr' }
   const failed = v.criteria.filter((x) => !x.pass)
-  return { to: 'fail', failed, what: `inspection failed: ${failed.map((x) => x.id).join(', ')}` }
+  return { to: 'fail', failed, what: `review failed: ${failed.map((x) => x.id).join(', ')}` }
 }
 
-// The inspector's next on its settled chat (v: its round's verdict is in). A turn a restart cut short (no turn_end)
-// counts as one (cut: inspect_turns to inspect_sent first), but its verdict's cost is unknown; a verdict settles; two
+// The reviewer's next on its settled chat (v: its round's verdict is in). A turn a restart cut short (no turn_end)
+// counts as one (cut: review_turns to review_sent first), but its verdict's cost is unknown; a verdict settles; two
 // turns without one go to the human; else a turn is sent: the brief, or a reminder to a chat sent one (sent: it has a
 // user message, read only then).
-export const inspectNext = (
-  r: Pick<ItemRow, 'inspect_sent' | 'inspect_turns'>,
+export const reviewNext = (
+  r: Pick<ItemRow, 'review_sent' | 'review_turns'>,
   v: boolean,
   sent: () => boolean,
 ):
   | { to: 'park'; reason: string; cut?: true }
   | { to: 'settle' }
   | { to: 'send'; text: 'brief' | 'remind'; cut?: true } => {
-  const cut = r.inspect_turns < r.inspect_sent
-  if (cut && v) return { to: 'park', reason: "hostd restarted before the inspector's verdict turn ended" }
+  const cut = r.review_turns < r.review_sent
+  if (cut && v) return { to: 'park', reason: "hostd restarted before the reviewer's verdict turn ended" }
   if (v) return { to: 'settle' }
   const c = cut ? { cut: true as const } : {}
-  if (r.inspect_sent && (cut ? r.inspect_sent : r.inspect_turns) >= 2)
-    return { to: 'park', reason: 'the inspector gave no verdict', ...c }
-  return { to: 'send', text: r.inspect_sent && sent() ? 'remind' : 'brief', ...c }
+  if (r.review_sent && (cut ? r.review_sent : r.review_turns) >= 2)
+    return { to: 'park', reason: 'the reviewer gave no verdict', ...c }
+  return { to: 'send', text: r.review_sent && sent() ? 'remind' : 'brief', ...c }
 }
 
 // A held run's window end as heldDays is now: a change moves it by the difference (held_days: the length it has).
@@ -379,7 +379,7 @@ export const releaseNext = (
   return { act: 'recipe' }
 }
 
-// [factory.merge]'s first facts on a pr item (protocol.ts FactoryMerge), from its candidate sha, the inspection's
+// [factory.merge]'s first facts on a pr item (protocol.ts FactoryMerge), from its candidate sha, the review's
 // verdict (iv) and GitHub's PR head and checks: the first missing one of M1–M3, else null.
 export const mergeFirstWait = (
   sha: string | null,
@@ -388,7 +388,7 @@ export const mergeFirstWait = (
   checks: { state: string }[],
 ): string | null => {
   const at = sha?.slice(0, 12) ?? '?'
-  if (!sha || !iv?.pass || iv.sha !== sha) return `M1 (no inspector pass on every criterion at ${at})`
+  if (!sha || !iv?.pass || iv.sha !== sha) return `M1 (no reviewer pass on every criterion at ${at})`
   if (head !== sha) return `M2 (the PR head is ${typeof head === 'string' ? head.slice(0, 12) : 'unknown'}, not ${at})`
   const fail = checks.filter((x) => x.state === 'fail').length,
     pending = checks.filter((x) => x.state === 'pending').length
@@ -548,7 +548,7 @@ export const fastLines = (
       ]
     : []
 // The ticket's whole life in one comment, edited in place: the item as stored (its run, turns and dollars, the last
-// inspection's verdict per criterion, its PR, merge, held window, release) and its earlier runs' ends. Only the
+// review's verdict per criterion, its PR, merge, held window, release) and its earlier runs' ends. Only the
 // journal's own facts: the criteria's text (the ticket's), no evidence or notes (agents' text); unredacted (the caller
 // redacts it whole). edited: the ticket's description changed since the run's first start read it (the run goes on with
 // what it read). pr, merged: its log's last moves there; fast: fastLines.
@@ -583,16 +583,16 @@ export const statusText = (f: {
     `duckdock factory: ${r.key}'s status (this comment is edited as it goes)`,
     '',
     `State: ${r.state}${why}`,
-    `Run ${r.run}: ${r.turns} turns, $${(r.spent ?? 0).toFixed(2)}, ${r.round} inspection round${r.round === 1 ? '' : 's'}`,
+    `Run ${r.run}: ${r.turns} turns, $${(r.spent ?? 0).toFixed(2)}, ${r.round} review round${r.round === 1 ? '' : 's'}`,
     ...(edited ? [`Ticket edited after run ${r.run} started: this run goes on with the text it read then`] : []),
     ...(unready(r) ? [unready(r)!] : []),
-    ...(r.state === 'inspecting' && r.sha && v?.round !== r.round
-      ? ['', `Inspecting: round ${r.round} at ${r.sha.slice(0, 12)}`]
+    ...(r.state === 'reviewing' && r.sha && v?.round !== r.round
+      ? ['', `Reviewing: round ${r.round} at ${r.sha.slice(0, 12)}`]
       : []),
     ...(v
       ? [
           '',
-          `Inspection, round ${v.round}${v.sha ? ` at ${v.sha.slice(0, 12)}` : ''}: ${v.pass ? 'all criteria pass' : 'failed'}`,
+          `Review, round ${v.round}${v.sha ? ` at ${v.sha.slice(0, 12)}` : ''}: ${v.pass ? 'all criteria pass' : 'failed'}`,
           ...v.criteria.map((c) => `${c.pass ? 'pass' : 'FAIL'} ${c.id}: ${gist(c.text)}`),
         ]
       : []),

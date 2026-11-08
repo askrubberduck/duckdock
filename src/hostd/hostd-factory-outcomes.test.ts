@@ -189,8 +189,8 @@ test("metrics from the line's tables: held rate with its interval, $/kept, first
     ['queued', 'working', null, at + 8 * m],
     ...extra,
     ['working', 'claimed', 's', at + 5 * m],
-    ['claimed', 'inspecting', null, at + 4 * m],
-    ['inspecting', 'pr', 'u', at + 3 * m],
+    ['claimed', 'reviewing', null, at + 4 * m],
+    ['reviewing', 'pr', 'u', at + 3 * m],
     ['pr', 'merged', 's', at + 2 * m],
     ['merged', end, null, at],
   ]
@@ -205,8 +205,8 @@ test("metrics from the line's tables: held rate with its interval, $/kept, first
       'B-1',
       path('kept', m, [
         ['working', 'claimed', 's', 7.5 * m],
-        ['claimed', 'inspecting', null, 7 * m],
-        ['inspecting', 'working', 'inspection failed: c1', 6 * m],
+        ['claimed', 'reviewing', null, 7 * m],
+        ['reviewing', 'working', 'review failed: c1', 6 * m],
       ]),
     ))
   ;(item('C-1', 'escaped', 1), log('C-1', path('escaped', m)))
@@ -227,7 +227,7 @@ test("metrics from the line's tables: held rate with its interval, $/kept, first
     ])) // parked now
   const [x] = await c.call<FactoryMetrics[]>('factory.metrics', { project: p.id })
   const [lo, hi] = wilson(2, 3)
-  // fpy: of A, B, C, E merged then, A kept clean (B sent back by its inspection, C escaped, E still held); limited: D and G of the six that moved
+  // fpy: of A, B, C, E merged then, A kept clean (B sent back by its review, C escaped, E still held); limited: D and G of the six that moved
   expect(x).toEqual({
     project: p.id,
     days: 7,
@@ -292,7 +292,7 @@ test("the history is walked whole: a merge's revert in the window is found under
   expect((await reach('ENG-1', 'escaped')).reason).toBe(`revert ${sha}`)
 }, 30_000)
 
-test('metrics count moves, not notes: a provider wait in inspection is no second round, a held check no merge', async () => {
+test('metrics count moves, not notes: a provider wait in review is no second round, a held check no merge', async () => {
   const { c, p, home } = await line('hang')
   const db = openDb(home).raw,
     now = Date.now(),
@@ -310,9 +310,9 @@ test('metrics count moves, not notes: a provider wait in inspection is no second
     [null, 'queued', null, 9 * m],
     ['queued', 'working', null, 8 * m],
     ['working', 'claimed', 's', 7 * m],
-    ['claimed', 'inspecting', null, 6 * m],
-    ['inspecting', 'inspecting', 'provider: overloaded; waiting', 5 * m],
-    ['inspecting', 'pr', 'u', 4 * m],
+    ['claimed', 'reviewing', null, 6 * m],
+    ['reviewing', 'reviewing', 'provider: overloaded; waiting', 5 * m],
+    ['reviewing', 'pr', 'u', 4 * m],
     ['pr', 'merged', 's', 3 * m],
     ['merged', 'merged', 'held check: git fetch: offline', 2 * m],
     ['merged', 'kept', null, m],

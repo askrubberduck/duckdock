@@ -30,7 +30,7 @@ test("session.review: the caller's chat reviewed on its current turn's task, onc
 
   const r = await c.call<Result<'session.review'>>('session.review', { token })
   expect(r.round).toBe(1)
-  const i = await until(() => (a.insp[0]?.sends.length ? a.insp[0]! : null), 10_000, "the reviewer's prompt")
+  const i = await until(() => (a.revs[0]?.sends.length ? a.revs[0]! : null), 10_000, "the reviewer's prompt")
   expect(i.sends[0]).toContain('now the signup')
   expect(i.sends[0]).not.toContain('fix the login')
   await expect(c.call('session.review', { token })).rejects.toThrow('review r1 of this chat is running')

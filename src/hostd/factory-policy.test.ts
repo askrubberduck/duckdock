@@ -21,7 +21,7 @@ import {
   fastLines,
   heldOf,
   heldUntil,
-  inspectNext,
+  reviewNext,
   lessonSpec,
   limitsOf,
   mergeFirstWait,
@@ -284,7 +284,7 @@ describe('route', () => {
   })
 })
 
-describe('claim and inspection', () => {
+describe('claim and review', () => {
   test("a claim's defect", () => {
     expect(defectOf({ done: 'commits', doc: null }, { ahead: 2, dirty: 0 })).toBeNull()
     expect(defectOf({ done: 'commits', doc: null }, { ahead: 0, dirty: 0 })).toBe('no commits on the branch')
@@ -299,7 +299,7 @@ describe('claim and inspection', () => {
       clean = { head: { sha: SHA, subject: '', at: 0 }, dirty: 0 }
     expect(settleOf(code, verdict(true), { head: { sha: SHA2, subject: '', at: 0 }, dirty: 0 })).toEqual({
       to: 'park',
-      reason: 'worktree changed during inspection',
+      reason: 'worktree changed during review',
     })
     expect(settleOf(code, verdict(true), { head: { sha: SHA, subject: '', at: 0 }, dirty: 1 })).toMatchObject({
       to: 'park',
@@ -310,31 +310,31 @@ describe('claim and inspection', () => {
     })
     expect(settleOf(doc, verdict(false, null), { dirty: 0 })).toMatchObject({
       to: 'fail',
-      what: 'inspection failed: c2, c3',
+      what: 'review failed: c2, c3',
     })
     const f = settleOf(code, verdict(false), clean)
     expect(f.to === 'fail' && f.failed.map((x) => x.id)).toEqual(['c2', 'c3'])
   })
-  test("the inspector's next turn: the brief, a reminder, then the human; a turn a restart cut short counts", () => {
+  test("the reviewer's next turn: the brief, a reminder, then the human; a turn a restart cut short counts", () => {
     let reads = 0
     const sent = (y: boolean) => () => (reads++, y)
-    const at = (inspect_sent: number, inspect_turns: number) => ({ inspect_sent, inspect_turns })
-    expect(inspectNext(at(0, 0), false, sent(true))).toEqual({ to: 'send', text: 'brief' })
+    const at = (review_sent: number, review_turns: number) => ({ review_sent, review_turns })
+    expect(reviewNext(at(0, 0), false, sent(true))).toEqual({ to: 'send', text: 'brief' })
     expect(reads).toBe(0) // none sent: the chat is not read
-    expect(inspectNext(at(1, 1), false, sent(true))).toEqual({ to: 'send', text: 'remind' })
-    expect(inspectNext(at(1, 1), false, sent(false))).toEqual({ to: 'send', text: 'brief' }) // a new chat (a fallback's)
-    expect(inspectNext(at(1, 1), true, sent(true))).toEqual({ to: 'settle' })
-    expect(inspectNext(at(2, 2), false, sent(true))).toEqual({ to: 'park', reason: 'the inspector gave no verdict' })
-    expect(inspectNext(at(1, 2), false, sent(true))).toEqual({ to: 'park', reason: 'the inspector gave no verdict' }) // its second turn ended, then a restart
+    expect(reviewNext(at(1, 1), false, sent(true))).toEqual({ to: 'send', text: 'remind' })
+    expect(reviewNext(at(1, 1), false, sent(false))).toEqual({ to: 'send', text: 'brief' }) // a new chat (a fallback's)
+    expect(reviewNext(at(1, 1), true, sent(true))).toEqual({ to: 'settle' })
+    expect(reviewNext(at(2, 2), false, sent(true))).toEqual({ to: 'park', reason: 'the reviewer gave no verdict' })
+    expect(reviewNext(at(1, 2), false, sent(true))).toEqual({ to: 'park', reason: 'the reviewer gave no verdict' }) // its second turn ended, then a restart
     // a restart cut its turn short: with its verdict, the cost is unknown; without, it counts as one
-    expect(inspectNext(at(1, 0), true, sent(true))).toEqual({
+    expect(reviewNext(at(1, 0), true, sent(true))).toEqual({
       to: 'park',
-      reason: "hostd restarted before the inspector's verdict turn ended",
+      reason: "hostd restarted before the reviewer's verdict turn ended",
     })
-    expect(inspectNext(at(1, 0), false, sent(true))).toEqual({ to: 'send', text: 'remind', cut: true })
-    expect(inspectNext(at(2, 1), false, sent(true))).toEqual({
+    expect(reviewNext(at(1, 0), false, sent(true))).toEqual({ to: 'send', text: 'remind', cut: true })
+    expect(reviewNext(at(2, 1), false, sent(true))).toEqual({
       to: 'park',
-      reason: 'the inspector gave no verdict',
+      reason: 'the reviewer gave no verdict',
       cut: true,
     })
   })
@@ -408,9 +408,9 @@ describe('merge facts', () => {
   const pass = { pass: true, sha: SHA },
     ok = [{ state: 'pass' }]
   test('M1, M2, M3 in order', () => {
-    expect(mergeFirstWait(null, pass, SHA, ok)).toBe('M1 (no inspector pass on every criterion at ?)')
+    expect(mergeFirstWait(null, pass, SHA, ok)).toBe('M1 (no reviewer pass on every criterion at ?)')
     expect(mergeFirstWait(SHA, { pass: true, sha: SHA2 }, SHA, ok)).toBe(
-      'M1 (no inspector pass on every criterion at aaaaaaaaaaaa)',
+      'M1 (no reviewer pass on every criterion at aaaaaaaaaaaa)',
     )
     expect(mergeFirstWait(SHA, pass, SHA2, ok)).toBe('M2 (the PR head is bbbbbbbbbbbb, not aaaaaaaaaaaa)')
     expect(mergeFirstWait(SHA, pass, undefined, ok)).toBe('M2 (the PR head is unknown, not aaaaaaaaaaaa)')
@@ -595,7 +595,7 @@ describe('status', () => {
         "duckdock factory: ENG-1's status (this comment is edited as it goes)",
         '',
         'State: working',
-        'Run 2: 3 turns, $1.50, 1 inspection round',
+        'Run 2: 3 turns, $1.50, 1 review round',
       ].join('\n'),
     )
     expect(
@@ -603,7 +603,7 @@ describe('status', () => {
         .split('\n')
         .slice(3),
     ).toEqual([
-      'Run 2: 3 turns, $1.50, 2 inspection rounds',
+      'Run 2: 3 turns, $1.50, 2 review rounds',
       'Ticket edited after run 2 started: this run goes on with the text it read then',
     ])
   })
@@ -612,7 +612,7 @@ describe('status', () => {
     expect(text({ r: { state: 'dropped', reason: 'x'.repeat(400) } })).toContain(`(${'x'.repeat(299)}…)`)
     expect(text({ r: { state: 'queued', reason: 'waits for ENG-2' } })).toContain('State: queued\n')
   })
-  test('the inspection, PR, merge, held window and release', () => {
+  test('the review, PR, merge, held window and release', () => {
     const t = text({
       r: { state: 'merged', held_until: Date.UTC(2026, 0, 9), release_wait: 'waits for R5 (x)' },
       verdict: verdict(false),
@@ -641,7 +641,7 @@ describe('status', () => {
     })
     expect(t.split('\n').slice(4)).toEqual([
       '',
-      'Inspection, round 1 at aaaaaaaaaaaa: failed',
+      'Review, round 1 at aaaaaaaaaaaa: failed',
       'pass c1: one',
       'FAIL c2: two',
       'FAIL c3: three',
@@ -662,11 +662,11 @@ describe('status', () => {
       'Kept: not reverted in its held window\nRelease: v1.2.3',
     )
     expect(text({ r: { state: 'escaped', reason: 'revert r1' } })).toContain(
-      'State: escaped (revert r1)\nRun 2: 3 turns, $1.50, 1 inspection round\nEscaped: reverted in its held window',
+      'State: escaped (revert r1)\nRun 2: 3 turns, $1.50, 1 review round\nEscaped: reverted in its held window',
     )
     expect(text({ r: { state: 'pr', merge_wait: 'waits for M3 (x)' } })).toContain('Merge: waits for M3 (x)')
-    expect(text({ r: { state: 'inspecting', sha: SHA, round: 2 }, verdict: verdict(true) })).toContain(
-      '\nInspecting: round 2 at aaaaaaaaaaaa\n',
+    expect(text({ r: { state: 'reviewing', sha: SHA, round: 2 }, verdict: verdict(true) })).toContain(
+      '\nReviewing: round 2 at aaaaaaaaaaaa\n',
     )
   })
 })

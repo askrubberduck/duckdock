@@ -736,7 +736,7 @@ input.rename {
 }
 .chat-tab.check {
   color: var(--fg-muted);
-} /* a reviewer or inspector, after the chat it checks */
+} /* a reviewer (review or factory), after the chat it checks */
 /* working: a bar sweeping the tab's bottom edge (reduced motion: a still one) */
 .chat-tab.mk-working::after {
   content: "";

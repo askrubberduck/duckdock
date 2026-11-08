@@ -123,7 +123,7 @@ export function transcriptView(m: TranscriptViewModel) {
         {from && <text fg={C.dim}>↩ {t('handoff.from', { title: src?.title || from, agent: src?.agent ?? '?' })}</text>}
         {of && (
           <text fg={C.dim}>
-            ↩ {t(cur!.session.reviewOf ? 'check.reviews' : 'check.inspects', { title: ofS?.title || of })}
+            ↩ {t(cur!.session.reviewOf ? 'check.reviews' : 'check.factoryReviews', { title: ofS?.title || of })}
           </text>
         )}
         {by.length > 0 && (

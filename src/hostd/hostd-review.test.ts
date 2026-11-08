@@ -14,7 +14,7 @@ import {
   temp,
   until,
   waitStatus,
-  type Inspector,
+  type Reviewer,
 } from './hostd-harness.ts'
 
 afterEach(cleanup)
@@ -40,8 +40,8 @@ async function rig() {
     ) as Extract<SessionEvent, { type: 'review' }> | undefined
   return { a, c, w, chat, card }
 }
-const reviewer = (insp: Inspector[], n: number) =>
-  until(() => (insp[n]?.sends.length ? insp[n]! : null), 10_000, "the reviewer's prompt")
+const reviewer = (revs: Reviewer[], n: number) =>
+  until(() => (revs[n]?.sends.length ? revs[n]! : null), 10_000, "the reviewer's prompt")
 const ids = (prompt: string) => [...prompt.matchAll(/^- (c\d+): /gm)].map((m) => m[1]!)
 const pass = (prompt: string, fail: string[] = []) =>
   ids(prompt).map((id) => ({ id, pass: !fail.includes(id), evidence: `read ${id}` }))
@@ -51,7 +51,7 @@ test('a review: the other family, read-only, on HEAD; its verdict a card in the 
   const { a, c, w, chat, card } = await rig()
   const r1 = await c.call<Session>('workspace.review', { id: w.id })
   expect([r1.agent, r1.reviewOf, r1.permission]).toEqual(['codex', chat.id, 'bypass'])
-  const i1 = await reviewer(a.insp, 0)
+  const i1 = await reviewer(a.revs, 0)
   const head = (await git(i1.cwd, ['rev-parse', 'HEAD'])).trim()
   expect(i1.sends[0]).toContain(`at commit ${head}`)
   expect(i1.sends[0]).toContain('fix the login')
@@ -59,7 +59,7 @@ test('a review: the other family, read-only, on HEAD; its verdict a card in the 
   expect((await card())!.review.rounds[0]!.pass).toBeNull()
   await expect(c.call('workspace.review', { id: w.id })).rejects.toThrow('review r1 of this chat is running')
   await expect(c.call('factory.verdict', { token: a.tokens[0], criteria: pass(i1.sends[0]!) })).rejects.toThrow(
-    'inspects no item now',
+    'reviews no item now',
   ) // the reviewed chat's own token
   await expect(
     c.call('factory.verdict', {
@@ -119,7 +119,7 @@ test('a review: the other family, read-only, on HEAD; its verdict a card in the 
   i1.emits.at(-1)!({ type: 'turn_complete' })
   await waitStatus(c, r1.id, 'idle')
   await c.call('workspace.review', { id: w.id, session: chat.id })
-  const i2 = await reviewer(a.insp, 1)
+  const i2 = await reviewer(a.revs, 1)
   expect(i2.sends[0]).toContain('f2.txt:1 wrong') // r1f1: f2.txt touched, a candidate fix; r1f2 dismissed
   expect(i2.sends[0]).not.toContain('README.md:1 typo')
   v = (await card())!.review
@@ -135,7 +135,7 @@ test('a review: the other family, read-only, on HEAD; its verdict a card in the 
 test("a reviewer's turn without a verdict is reminded once, then its round has none; a dirty tree is not reviewed", async () => {
   const { a, c, w, card } = await rig()
   await c.call('workspace.review', { id: w.id })
-  const i = await reviewer(a.insp, 0)
+  const i = await reviewer(a.revs, 0)
   i.emits.at(-1)!({ type: 'turn_complete' })
   await until(() => (i.sends.length === 2 ? true : null), 10_000, 'the reminder')
   expect(i.sends[1]).toContain('no verdict yet')
@@ -149,11 +149,11 @@ test("a reviewer's turn without a verdict is reminded once, then its round has n
   await expect(c.call('workspace.review', { id: w.id })).rejects.toThrow('uncommitted change')
 })
 
-test('a finding given again stays open; HEAD moved during the review voids its verdict; a second start at once is refused; the reviewer is the other family whatever the inspector setting', async () => {
+test('a finding given again stays open; HEAD moved during the review voids its verdict; a second start at once is refused; the reviewer is the other family whatever the reviewer setting', async () => {
   const { a, c, w, chat, card } = await rig()
   await c.call('settings.setLocal', {
     project: chat.workspace.projectId,
-    patch: { factory: { inspector: { agent: 'claude' } } },
+    patch: { factory: { reviewer: { agent: 'claude' } } },
   }) // claude reviewing claude: not taken
   const [r1, again] = await Promise.allSettled([
     c.call<Session>('workspace.review', { id: w.id }),
@@ -161,7 +161,7 @@ test('a finding given again stays open; HEAD moved during the review voids its v
   ])
   expect(r1.status === 'fulfilled' && r1.value.agent).toBe('codex')
   expect(again.status === 'rejected' && String(again.reason)).toContain('is starting')
-  const i1 = await reviewer(a.insp, 0)
+  const i1 = await reviewer(a.revs, 0)
   await c.call('factory.verdict', {
     token: i1.token,
     criteria: pass(i1.sends[0]!),
@@ -172,7 +172,7 @@ test('a finding given again stays open; HEAD moved during the review voids its v
   await waitStatus(c, chat.id, 'idle')
   await waitStatus(c, (r1 as PromiseFulfilledResult<Session>).value.id, 'idle')
   const r2 = await c.call<Session>('workspace.review', { id: w.id })
-  const i2 = await reviewer(a.insp, 1)
+  const i2 = await reviewer(a.revs, 1)
   await c.call('factory.verdict', {
     token: i2.token,
     criteria: pass(i2.sends[0]!),
@@ -183,7 +183,7 @@ test('a finding given again stays open; HEAD moved during the review voids its v
   i2.emits.at(-1)!({ type: 'turn_complete' })
   await waitStatus(c, r2.id, 'idle')
   await c.call('workspace.review', { id: w.id })
-  const i3 = await reviewer(a.insp, 2)
+  const i3 = await reviewer(a.revs, 2)
   await c.call('session.send', { session: chat.id, text: 'even more' })
   await waitStatus(c, chat.id, 'idle')
   await expect(c.call('factory.verdict', { token: i3.token, criteria: pass(i3.sends[0]!) })).rejects.toThrow(
@@ -195,7 +195,7 @@ test('a finding given again stays open; HEAD moved during the review voids its v
 test("an older review's dismissal leaves the workspace showing the newer review of another chat", async () => {
   const { a, c, w, chat } = await rig()
   await c.call('workspace.review', { id: w.id, session: chat.id })
-  const i1 = await reviewer(a.insp, 0)
+  const i1 = await reviewer(a.revs, 0)
   await c.call('factory.verdict', {
     token: i1.token,
     criteria: pass(i1.sends[0]!),
@@ -215,7 +215,7 @@ test("an older review's dismissal leaves the workspace showing the newer review 
 test("a reviewer's ticket writes are refused, even in a trusted project", async () => {
   const { a, c, w } = await rig()
   await c.call('workspace.review', { id: w.id })
-  const i = await reviewer(a.insp, 0)
+  const i = await reviewer(a.revs, 0)
   await expect(
     c.call('tracker.call', { token: i.token, op: 'move', args: { key: 'DD-1', state: 'done' } }),
   ).rejects.toThrow('reviewer chat')

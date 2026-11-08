@@ -191,7 +191,7 @@ export function factoryItems(
               running = RUNNING.includes(i.state),
               gate = GATE.includes(i.state),
               delivered = i.state === 'delivered'
-            const toPr = waiting && toPrOk(i, r.configured[id]) // the human's, over the inspector
+            const toPr = waiting && toPrOk(i, r.configured[id]) // the human's, over the reviewer
             // Its question (answered in its chat) or watchdog note first: what needs the human now.
             // Its links (blocked: its reason names what it waits for); who waits for it is the app's card alone (a PR's URL fills the row).
             const role = (a: string) => a.replace(/^role(\+report)?:/, '')
@@ -262,13 +262,13 @@ export function factoryItems(
               run(call(host, 'factory.accept', { project: id, key: i.key, verdict: v }))
             const dispute = (v: 'keep' | 'drop') => () =>
               run(call(host, 'factory.dispute', { project: id, key: i.key, verdict: v }))
-            // its popup's: the latest verdict and its inspector chat's agent and model, as the app's card
-            const insp = i.inspector
-              ? state.hosts.find((h) => h.name === host)?.sessions.find((x) => x.id === i.inspector)
+            // its popup's: the latest verdict and its reviewer chat's agent and model, as the app's card
+            const revs = i.reviewer
+              ? state.hosts.find((h) => h.name === host)?.sessions.find((x) => x.id === i.reviewer)
               : undefined
             const facts = {
               verdict: i.verdict,
-              verdictBy: insp && `${insp.agent} ${insp.model ?? t('common.default')}`,
+              verdictBy: revs && `${revs.agent} ${revs.model ?? t('common.default')}`,
             }
             const scroll = i.verdict || i.dispute ? `↑↓ ${t('factory.scroll')} · ` : ''
             // The app's queue row: key, pips, title (its epic's key and title), where it stands with its state pip, its spend (short);

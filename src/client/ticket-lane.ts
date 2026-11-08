@@ -32,17 +32,17 @@ export const needText = (n: Need) =>
         ? t('lane.need.dispute', { id: n.criterion })
         : t(`lane.need.${n.k}`)
 
-// The chat's item: the one it builds or inspects, else the newest run of the key its workspace branch names.
+// The chat's item: the one it builds or reviews, else the newest run of the key its workspace branch names.
 export function itemOf(items: FactoryItem[], s: Pick<Session, 'id' | 'workspace'>): FactoryItem | undefined {
-  const own = items.find((i) => i.session === s.id || i.inspector === s.id)
+  const own = items.find((i) => i.session === s.id || i.reviewer === s.id)
   if (own) return own
   const k = keyOf(s.workspace.branch)
   return k
     ? items.filter((i) => i.key === k && i.project === s.workspace.projectId).sort((a, b) => b.run - a.run)[0]
     : undefined
 }
-// The chat runs the item's current run (its builder or inspector); a chat merely on the ticket's branch runs none.
-export const runsIt = (i: FactoryItem, s: Pick<Session, 'id'>) => i.session === s.id || i.inspector === s.id
+// The chat runs the item's current run (its builder or reviewer); a chat merely on the ticket's branch runs none.
+export const runsIt = (i: FactoryItem, s: Pick<Session, 'id'>) => i.session === s.id || i.reviewer === s.id
 
 // The task card: the ticket as the run read it. criteria: each with the latest verdict on it (pass undefined: none
 // yet); left: what the previous run's last verdict failed.
@@ -93,10 +93,10 @@ export function taskOf(
 }
 
 // This run's events as cards, oldest first (by the item's log; only entries of its run). verdict: the run's latest
-// inspection, on the last inspector card when it is that one's.
+// review, on the last reviewer card when it is that one's.
 export type Card =
   | { k: 'check'; ts: number; why: string } // the project's check failed
-  | { k: 'inspect'; ts: number; pass: boolean; why: string | null; v?: FactoryVerdict }
+  | { k: 'reviewers'; ts: number; pass: boolean; why: string | null; v?: FactoryVerdict }
   | { k: 'parked'; ts: number; why: string; paths?: string }
   | { k: 'pr'; ts: number; url: string | null }
   | { k: 'merged' | 'closed'; ts: number; sha: string | null; url: string | null } // url: the run's PR
@@ -107,11 +107,11 @@ export function cardsOf(i: FactoryItem, log: FactoryLog[], reviews: FactoryRevie
   const out: Card[] = []
   let pr: string | null = null
   for (const l of runLog(i, log)) {
-    if (l.from === 'inspecting' && l.to === 'working' && l.reason?.startsWith('check failed'))
+    if (l.from === 'reviewing' && l.to === 'working' && l.reason?.startsWith('check failed'))
       out.push({ k: 'check', ts: l.ts, why: l.reason })
-    else if (l.from === 'inspecting' && l.to !== 'inspecting')
+    else if (l.from === 'reviewing' && l.to !== 'reviewing')
       out.push({
-        k: 'inspect',
+        k: 'reviewers',
         ts: l.ts,
         pass: l.to === 'pr' || l.to === 'delivered',
         why: l.to === 'pr' ? null : l.reason,
@@ -128,13 +128,13 @@ export function cardsOf(i: FactoryItem, log: FactoryLog[], reviews: FactoryRevie
     if (l.to === 'delivered' || l.to === 'accepted') out.push({ k: l.to, ts: l.ts })
   }
   const v = i.verdict?.run === i.run ? i.verdict : undefined,
-    last = out.findLast((c) => c.k === 'inspect')
-  if (v && last?.k === 'inspect' && last.pass === v.pass) last.v = v
+    last = out.findLast((c) => c.k === 'reviewers')
+  if (v && last?.k === 'reviewers' && last.pass === v.pass) last.v = v
   return [...out, ...reviews.map((r): Card => ({ k: 'review', ts: r.ts, r }))].sort((a, b) => a.ts - b.ts)
 }
 // A card opens by itself on a failed criterion (or a fail with no verdict to show), a review round on an open finding.
 export const opens = (c: Card) =>
-  (c.k === 'inspect' && !c.pass)
+  (c.k === 'reviewers' && !c.pass)
   || c.k === 'check'
   || c.k === 'parked'
   || (c.k === 'review' && c.r.findings.some((f) => f.status === 'open'))

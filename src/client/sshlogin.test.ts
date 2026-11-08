@@ -38,7 +38,7 @@ const was = process.env.DUCKDOCK_SSH
 
 beforeAll(() => {
   if (!ok) return
-  if (docker('image', 'inspect', IMAGE).exitCode !== 0) {
+  if (docker('image', 'reviewers', IMAGE).exitCode !== 0) {
     const b = Bun.spawnSync(['docker', 'build', '-q', '-t', IMAGE, '-'], {
       stdin: Buffer.from(DOCKERFILE),
       stdout: 'pipe',

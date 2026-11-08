@@ -279,7 +279,7 @@ export const chatBody = (
                       from={cur.session.handoffFrom}
                       checks={{
                         of: checkOf(cur.session)
-                          ? { id: checkOf(cur.session)!, how: cur.session.reviewOf ? 'reviews' : 'inspects' }
+                          ? { id: checkOf(cur.session)!, how: cur.session.reviewOf ? 'reviews' : 'factoryReviews' }
                           : undefined,
                         by: chats
                           .filter((c) => checkOf(c.session) === cur.session.id)

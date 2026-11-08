@@ -11,7 +11,7 @@ const { ghCalls, ghReset, prIs, apiIs } = fakeGh()
 const URL = 'https://github.com/o/r/pull/7'
 const GREEN = [{ name: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' }]
 
-// An item at pr under the rule (none: no [factory.merge]); pass: the inspector's pass on its sha recorded (M1); view: GitHub's PR.
+// An item at pr under the rule (none: no [factory.merge]); pass: the reviewer's pass on its sha recorded (M1); view: GitHub's PR.
 async function atPr(merge: object | null, more: object = {}, pass = true) {
   ghReset()
   const l = await line('commit', { ...(merge && { merge }), ...more })
@@ -44,7 +44,7 @@ test("each missing fact holds the merge with its reason, in order; all met: read
   const { view, waits, merges, sha, db, tk, reach } = await atPr({}, {}, false)
   const at = sha.slice(0, 12)
   view()
-  await waits(`M1 (no inspector pass on every criterion at ${at})`)
+  await waits(`M1 (no reviewer pass on every criterion at ${at})`)
   db.query(
     "INSERT INTO factory_verdicts (project, key, run, round, sha, pass, criteria, ts) SELECT project, key, 1, 1, sha, 1, '[]', 0 FROM factory_items",
   ).run()

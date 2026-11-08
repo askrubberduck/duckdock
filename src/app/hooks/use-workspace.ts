@@ -24,7 +24,7 @@ export function useWorkspace({ wsSel, projSel }: { wsSel: string | null; projSel
   const pinnedChat = (k: string) => shelf().chatPins.includes(k)
   const pinChat = (k: string) => shelfOp({ t: 'chat.pin', key: k, on: !pinnedChat(k) })
   const orderAt = (k: string) => (order.indexOf(k) + 1 || order.length + 1) - (pinnedChat(k) ? 1e6 : 0) // stable sort: pinned first, unordered chats keep theirs, last
-  // a reviewer's or inspector's tab right after the chat it checks (store.ts withChecks)
+  // a reviewer's (review or factory) tab right after the chat it checks (store.ts withChecks)
   const chats = withChecks(
     rows()
       .filter((r) => wsRow && r.host.name === wsRow.host.name && r.session.workspace.id === wsRow.ws.id)

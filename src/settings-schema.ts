@@ -116,7 +116,7 @@ const factoryProduct = z.strictObject(
 )
 // kinds: the owner's kinds of work, by name (FACTORY_KIND), and additions to the built-in ones (FACTORY_KINDS, their done
 // fixed): done says what ends it, commits (a PR) or a document; instruction follows the builder's standard one,
-// criteria the task's own for the inspector (before the kind's two fixed ones); agent, model: the kind's builder,
+// criteria the task's own for the reviewer (before the kind's two fixed ones); agent, model: the kind's builder,
 // over the project's and the router's; class: its items' class (FactorySettings.classes), decide not asked.
 // route: the model router (factory.route); auto: a new task of a kind without agent or model of its own gets the
 // router's best model (a run on a project's model till one has minN finished runs).
@@ -168,14 +168,14 @@ const acceptor = rule<FactoryAcceptor>(
 
 // tracker: hostd moves the item's ticket (its key) to started when its chat starts and to done when its PR is merged,
 // through the repo's mapped tracker (Trackers.repos); a failure is a log note, never a stop. Default on.
-// inspector: a claimed item is inspected before its PR by a second chat in its worktree; absent: on, its agent the
-// other family of the builder's (claude <-> codex). false: no inspection, claimed goes straight to pr; code only, a
-// document kind's result is always inspected.
-// check: a shell command (the project's shell, its scripts' env) run in the worktree as a code item enters inspecting;
+// reviewer: a claimed item is reviewed before its PR by a second chat in its worktree; absent: on, its agent the
+// other family of the builder's (claude <-> codex). false: no review, claimed goes straight to pr; code only, a
+// document kind's result is always reviewed.
+// check: a shell command (the project's shell, its scripts' env) run in the worktree as a code item enters reviewing;
 // non-zero or past limits.factoryCheckMs: back to the builder with its output's tail (an attempt, as no commits);
-// zero: the inspector starts with that tail in its prompt. Unset: the inspector runs the tests itself.
+// zero: the reviewer starts with that tail in its prompt. Unset: the reviewer runs the tests itself.
 // protected: globs over the repo's paths; a claimed code item whose branch (git diff --name-only <merge-base>..HEAD) touches
-// one goes to the human (waiting-human, the paths in its reason) before any inspector or PR. [] guards none.
+// one goes to the human (waiting-human, the paths in its reason) before any reviewer or PR. [] guards none.
 // watch: the watchdog's thresholds (FACTORY_WATCH), in minutes and calls; past one an item gets a note, nothing more.
 // heldDays: a merged item's window (calendar days): kept once it passes without a revert of its landed SHA.
 // auto: the owner's rules for a proposal (factory.propose) to pass the gate by itself; the first whose from matches
@@ -245,7 +245,7 @@ const factorySettings = table({
   model: str,
   tracker: bool,
   check: str,
-  inspector: z.union([z.literal(false), table({ agent: agentKind, model: str })]),
+  reviewer: z.union([z.literal(false), table({ agent: agentKind, model: str })]),
   watch: table({
     silentMin: minutes,
     turnMin: minutes,
@@ -419,12 +419,12 @@ const runScript = z.strictObject(
 // (base..sha; empty at the gate) and {stage} put in, after keep (a directory relative to the repo) is copied there from
 // the project's own checkout; then serve (a shell command, in that directory, with $PORT and env PORT) shows them on a
 // host port, opened through the host's tunnel. at: the factory stages it runs by itself, gate (a proposed item, in a
-// detached worktree of origin's head, removed once it leaves the gate) and accept (an item entering inspecting, in its
+// detached worktree of origin's head, removed once it leaves the gate) and accept (an item entering reviewing, in its
 // worktree). The gate's runs by itself only for an item the owner put on the line (source human or chat): its chat runs
 // with bypass on the ticket's text, untrusted till the human's go, so a tracker's or a builder's proposal gets one only
 // by the human's view.run or view.open, the click its consent. A view's failure never moves its item: only its state
 // (FactoryItem.views) says so. What it writes must be
-// gitignored: an item's worktree it leaves dirty parks the item ("worktree changed during inspection").
+// gitignored: an item's worktree it leaves dirty parks the item ("worktree changed during review").
 const viewSettings = z.strictObject(
   {
     at: rule<('gate' | 'accept')[]>(
@@ -464,7 +464,7 @@ export const projectSettings = table({
   plan: bool, // over the host's plan
   style, // over the host's style
   // The factory line (factory.*): absent, nothing can be enqueued. From the project file while trusted (an agent
-  // editing its limits stops the line), or local settings (outside the repo). wip: items working, claimed, inspecting or waiting for the human at once in this project (a draft PR or a delivered document frees its place); maxTurns, maxUsd and
+  // editing its limits stops the line), or local settings (outside the repo). wip: items working, claimed, reviewing or waiting for the human at once in this project (a draft PR or a delivered document frees its place); maxTurns, maxUsd and
   // stallTurns (turns in a row that change no file) send an item to waiting-human; retries: defects (no commits,
   // uncommitted work, no result document) sent back to the chat before that; stallTurns counts code items only.
   factory: factorySettings,

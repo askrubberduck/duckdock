@@ -46,7 +46,7 @@ export function createTrackers<S>(o: {
   origin: (projectId: ProjectId) => string | null | undefined
   factory?: (session: SessionId) => boolean // a factory line's chat: bypass, no human approves its tool calls
   write?: (session: SessionId, op: (typeof TRACKER_OPS)[number], args: TrackerArgs) => Promise<unknown> // a line chat's write: the line's (factory.ts write)
-  inspector?: (session: SessionId) => boolean // a factory line's inspector chat: its MCP server lists factory_verdict
+  verdict?: (session: SessionId) => boolean // a factory line's reviewer chat: its MCP server lists factory_verdict
   reviewer?: (session: SessionId) => boolean // a read-only reviewer chat (workspace.review): no ticket writes
   builder?: (session: SessionId) => boolean // a factory line's builder chat: its MCP server lists factory_propose
   doc?: (session: SessionId) => boolean // a builder of a document kind: also factory_result
@@ -138,7 +138,7 @@ export function createTrackers<S>(o: {
           DUCKDOCK_MCP_TOKEN: token,
           ...(tickets && { DUCKDOCK_MCP_TICKETS: '1' }),
           ...(write && !o.reviewer?.(session) && { DUCKDOCK_MCP_WRITE: '1' }),
-          ...(o.inspector?.(session) && { DUCKDOCK_MCP_INSPECTOR: '1' }),
+          ...(o.verdict?.(session) && { DUCKDOCK_MCP_REVIEWER: '1' }),
           ...(o.builder?.(session) && { DUCKDOCK_MCP_BUILDER: '1' }),
           ...(o.doc?.(session) && { DUCKDOCK_MCP_DOC: '1' }),
           ...(o.role?.(session) && { DUCKDOCK_MCP_ROLE: '1' }),

@@ -38,7 +38,7 @@ test('1: facts from the ticket: tracker, criteria, kind, blockers, the line; eac
     epic: false,
     line: {
       agent: 'claude',
-      inspector: false,
+      reviewer: false,
       maxTurns: 30,
       maxUsd: 10,
       wip: 1,

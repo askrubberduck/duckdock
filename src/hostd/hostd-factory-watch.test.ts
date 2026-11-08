@@ -182,20 +182,20 @@ test("factory.stop parks a working item and interrupts its chat; the interrupted
   })
   expect((await list()).log.map((l) => l.to)).toEqual(['proposed', 'queued', 'working', 'waiting-human'])
   await expect(c.call('factory.stop', { project: p.id, key: 'ENG-1' })).rejects.toThrow(
-    'only a working, claimed or inspecting item is stopped',
+    'only a working, claimed or reviewing item is stopped',
   )
 }, 20_000)
 
-test("an inspector turn failed at the provider: not counted, the round's prompt sent again once the wait is over", async () => {
-  const { c, p, a, item, home } = await line('commit', { inspector: {} })
+test("a reviewer turn failed at the provider: not counted, the round's prompt sent again once the wait is over", async () => {
+  const { c, p, a, item, home } = await line('commit', { reviewer: {} })
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-1' })
-  const i = await until(() => (a.insp[0]?.sends.length ? a.insp[0] : null), 10_000, "the inspector's prompt")
+  const i = await until(() => (a.revs[0]?.sends.length ? a.revs[0] : null), 10_000, "the reviewer's prompt")
   const turns = (await item('ENG-1')).turns
   putOut(home, p.id) // no fallback
   i.emits[0]!({ type: 'error', message: 'codex: rate limit reached' })
   i.emits[0]!({ type: 'turn_complete', costUsd: 0.25 })
   const w = await until(async () => ((x) => (x.waitUntil ? x : null))(await item('ENG-1')), 10_000, 'the wait')
-  expect([w.state, w.turns]).toEqual(['inspecting', turns])
+  expect([w.state, w.turns]).toEqual(['reviewing', turns])
   await aTick()
   expect(i.sends).toHaveLength(1)
   openDb(home).raw.run('UPDATE factory_items SET wait_until = 1')

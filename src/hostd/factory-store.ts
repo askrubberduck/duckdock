@@ -48,13 +48,13 @@ export type ItemRow = {
   created_at: number
   updated_at: number
   sha: string | null
-  inspector: SessionId | null
+  reviewer: SessionId | null
   round: number
   dirty: number | null
   base: string | null
   criteria: string | null
-  inspect_sent: number
-  inspect_turns: number
+  review_sent: number
+  review_turns: number
   comment: string | null
   watch: string | null
   ask: string | null
@@ -129,7 +129,7 @@ export type RunRow = Pick<
   | 'merged_at'
   | 'held_until'
   | 'session'
-  | 'inspector'
+  | 'reviewer'
   | 'kind'
   | 'roles'
   | 'accepted_by'
@@ -277,7 +277,7 @@ export const toItem = (
   costUsd: r.cost_usd,
   workspace: r.workspace,
   session: r.session,
-  inspector: r.inspector ?? null,
+  reviewer: r.reviewer ?? null,
   ...(verdict && { verdict }),
   reason: r.reason,
   ...(notReady(r) && { notReady: true as const }),
@@ -321,7 +321,7 @@ export function createFactoryStore(raw: Database) {
     reason TEXT, run INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (project, key))`)
   raw.run(`CREATE TABLE IF NOT EXISTS factory_log (
     project TEXT NOT NULL, key TEXT NOT NULL, ts INTEGER NOT NULL, from_state TEXT, to_state TEXT NOT NULL, reason TEXT, run INTEGER NOT NULL DEFAULT 1)`)
-  // Append-only: each round's accepted verdict. sha: the HEAD it inspected.
+  // Append-only: each round's accepted verdict. sha: the HEAD it reviewed.
   raw.run(`CREATE TABLE IF NOT EXISTS factory_verdicts (
     project TEXT NOT NULL, key TEXT NOT NULL, run INTEGER NOT NULL, round INTEGER NOT NULL, sha TEXT, pass INTEGER NOT NULL,
     criteria TEXT NOT NULL, notes TEXT NOT NULL DEFAULT '', ts INTEGER NOT NULL)`)
@@ -334,9 +334,9 @@ export function createFactoryStore(raw: Database) {
     )
       raw.run(`ALTER TABLE ${t} ADD COLUMN run INTEGER NOT NULL DEFAULT 1`)
   }
-  // sha: the candidate, claimed and then inspected; it is what gets pushed. The inspection's facts: its chat, the
-  // round (one per claimed → inspecting), dirty and base at its start, the criteria, and this round's messages sent
-  // to the inspector and turns of it counted (fewer turns than messages on an idle chat: a turn a restart cut short).
+  // sha: the candidate, claimed and then reviewed; it is what gets pushed. The review's facts: its chat, the
+  // round (one per claimed → reviewing), dirty and base at its start, the criteria, and this round's messages sent
+  // to the reviewer and turns of it counted (fewer turns than messages on an idle chat: a turn a restart cut short).
   // comment: the verdict table its PR is still owed (posted by step, never under a halt). watch, ask, wait_until:
   // FactoryItem's; waits: a queued one's unreadable ticket reads in a row (fresh's wait). held_until: heldUntil. spent: the run's
   // dollars, as cost_usd but never reset by a resolve. pr_base: the base branch its PR merged into (GitHub's); merged_at:
@@ -344,7 +344,7 @@ export function createFactoryStore(raw: Database) {
   // (source, spawnedFrom, ...). file: a proposal let go, its ticket still to be made before it starts. kind: FactoryItem's;
   // doc: a document kind's factory_results row handed in this working stint (none: not done yet). blocked_by: blockedBy,
   // a JSON list; blocked: blocked. asking: FactoryItem's, JSON; answer: its answer in, not yet sent to the builder
-  // (redacted); roles: the item's role chats, JSON by role name; role_sent, role_turns: as inspect_*, for the open
+  // (redacted); roles: the item's role chats, JSON by role name; role_sent, role_turns: as review_*, for the open
   // question, or for the acceptance a role holds; asks: questions asked in the attempt asks_attempt (attempts then).
   // dispute: FactoryItem's, JSON, and the human's verdict on it (verdict, note) till the builder is told; disputes: the
   // run's; dropped_criteria: the texts the human dropped for the run, JSON. lowered: enqueued with acceptor human.
@@ -371,13 +371,13 @@ export function createFactoryStore(raw: Database) {
     .map((c) => c.name)
   for (const [c, d] of [
     ['sha', 'TEXT'],
-    ['inspector', 'TEXT'],
+    ['reviewer', 'TEXT'],
     ['round', 'INTEGER NOT NULL DEFAULT 0'],
     ['dirty', 'INTEGER'],
     ['base', 'TEXT'],
     ['criteria', 'TEXT'],
-    ['inspect_sent', 'INTEGER NOT NULL DEFAULT 0'],
-    ['inspect_turns', 'INTEGER NOT NULL DEFAULT 0'],
+    ['review_sent', 'INTEGER NOT NULL DEFAULT 0'],
+    ['review_turns', 'INTEGER NOT NULL DEFAULT 0'],
     ['comment', 'TEXT'],
     ['watch', 'TEXT'],
     ['ask', 'TEXT'],
@@ -443,7 +443,7 @@ export function createFactoryStore(raw: Database) {
   // A key enqueued again replaces its row: the run it held is kept here, for metrics, and one still merged is held
   // here (state, reason: its landed SHA, and the window's columns, as factory_items').
   raw.run(`CREATE TABLE IF NOT EXISTS factory_runs (project TEXT NOT NULL, key TEXT NOT NULL, run INTEGER NOT NULL, state TEXT NOT NULL, spent REAL NOT NULL,
-    ts INTEGER NOT NULL, reason TEXT, workspace TEXT, pr_base TEXT, merged_at INTEGER, held_until INTEGER, session TEXT, inspector TEXT, kind TEXT NOT NULL DEFAULT 'code')`)
+    ts INTEGER NOT NULL, reason TEXT, workspace TEXT, pr_base TEXT, merged_at INTEGER, held_until INTEGER, session TEXT, reviewer TEXT, kind TEXT NOT NULL DEFAULT 'code')`)
   for (const [c, d] of [
     ['kind', "TEXT NOT NULL DEFAULT 'code'"],
     ['roles', 'TEXT'],
@@ -465,7 +465,7 @@ export function createFactoryStore(raw: Database) {
         .some((x) => x.name === c)
     )
       raw.run(`ALTER TABLE factory_runs ADD COLUMN ${c} ${d}`)
-  // Append-only: each document a builder handed in (factory_result); round: the inspection rounds before it.
+  // Append-only: each document a builder handed in (factory_result); round: the review rounds before it.
   raw.run(
     'CREATE TABLE IF NOT EXISTS factory_results (project TEXT NOT NULL, key TEXT NOT NULL, run INTEGER NOT NULL, round INTEGER NOT NULL, text TEXT NOT NULL, ts INTEGER NOT NULL)',
   )
@@ -633,7 +633,7 @@ export function createFactoryStore(raw: Database) {
       raw.query('UPDATE factory_providers SET until = NULL, back_at = ? WHERE key = ?').run(at, key),
     // The running items (RUNNING): those a provider outage holds.
     running: () => raw.query<ItemRow, Bind>(`SELECT * FROM factory_items WHERE state IN (${sqlIn(RUNNING)})`).all(),
-    // An item's chats: its builder's (any state), a working one's, a live one's, its inspector's, its roles'.
+    // An item's chats: its builder's (any state), a working one's, a live one's, its reviewer's, its roles'.
     ofChat: (id: string) => raw.query<ItemRow, Bind>('SELECT * FROM factory_items WHERE session = ?').all(id),
     workingOn: (id: string) =>
       raw.query<ItemRow, Bind>("SELECT * FROM factory_items WHERE session = ? AND state = 'working'").all(id),
@@ -643,9 +643,9 @@ export function createFactoryStore(raw: Database) {
           `SELECT * FROM factory_items WHERE session = ? AND state IN (${LIVE.map(() => '?').join(', ')})`,
         )
         .all(id, ...LIVE),
-    ofInspector: (id: string) => raw.query<ItemRow, Bind>('SELECT * FROM factory_items WHERE inspector = ?').all(id),
-    inspectingWith: (id: string) =>
-      raw.query<ItemRow, Bind>("SELECT * FROM factory_items WHERE inspector = ? AND state = 'inspecting'").all(id),
+    ofReviewer: (id: string) => raw.query<ItemRow, Bind>('SELECT * FROM factory_items WHERE reviewer = ?').all(id),
+    reviewingWith: (id: string) =>
+      raw.query<ItemRow, Bind>("SELECT * FROM factory_items WHERE reviewer = ? AND state = 'reviewing'").all(id),
     withRole: (id: string) =>
       raw
         .query<ItemRow, Bind>(
@@ -707,7 +707,7 @@ export function createFactoryStore(raw: Database) {
     toTick: () =>
       raw
         .query<ItemRow, Bind>(
-          "SELECT * FROM factory_items WHERE state IN ('queued', 'working', 'claimed', 'inspecting', 'waiting-human') ORDER BY created_at",
+          "SELECT * FROM factory_items WHERE state IN ('queued', 'working', 'claimed', 'reviewing', 'waiting-human') ORDER BY created_at",
         )
         .all(),
     owingComment: () =>
@@ -855,12 +855,12 @@ export function createFactoryStore(raw: Database) {
           "SELECT * FROM factory_runs WHERE state = 'accepted' AND accepted_by IS NOT NULL AND EXISTS (SELECT 1 FROM json_each(roles) WHERE value = ?) ORDER BY ts DESC",
         )
         .all(id),
-    inspectedRun: (id: string) => raw.query('SELECT 1 FROM factory_runs WHERE inspector = ?').get(id),
-    // A turn's dollars on the newest run whose chat (builder, inspector, role) it is.
+    reviewedRun: (id: string) => raw.query('SELECT 1 FROM factory_runs WHERE reviewer = ?').get(id),
+    // A turn's dollars on the newest run whose chat (builder, reviewer, role) it is.
     chargeRun: (id: string, usd: number) =>
       raw
         .query(
-          'UPDATE factory_runs SET spent = spent + ? WHERE rowid = (SELECT rowid FROM factory_runs WHERE session = ?2 OR inspector = ?2 OR EXISTS (SELECT 1 FROM json_each(roles) WHERE value = ?2) ORDER BY ts DESC LIMIT 1)',
+          'UPDATE factory_runs SET spent = spent + ? WHERE rowid = (SELECT rowid FROM factory_runs WHERE session = ?2 OR reviewer = ?2 OR EXISTS (SELECT 1 FROM json_each(roles) WHERE value = ?2) ORDER BY ts DESC LIMIT 1)',
         )
         .run(usd, id),
     chargeRunOf: (r: Run, usd: number) =>
@@ -882,7 +882,7 @@ export function createFactoryStore(raw: Database) {
     keepRun: (old: ItemRow) =>
       raw
         .query(
-          'INSERT INTO factory_runs (project, key, run, state, spent, ts, reason, workspace, pr_base, merged_at, held_until, session, inspector, kind, roles, accepted_by, lessons, prompt, done, builder_agent, builder_model, builder_asked, ticket_at, spec, held_days) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          'INSERT INTO factory_runs (project, key, run, state, spent, ts, reason, workspace, pr_base, merged_at, held_until, session, reviewer, kind, roles, accepted_by, lessons, prompt, done, builder_agent, builder_model, builder_asked, ticket_at, spec, held_days) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         )
         .run(
           old.project,
@@ -897,7 +897,7 @@ export function createFactoryStore(raw: Database) {
           old.merged_at,
           old.held_until,
           old.session,
-          old.inspector,
+          old.reviewer,
           old.kind,
           old.roles,
           old.accepted_by,
@@ -1017,7 +1017,7 @@ export function createFactoryStore(raw: Database) {
         .all(...w[1])
     },
 
-    // factory_verdicts, factory_results: the inspections' verdicts, the documents handed in.
+    // factory_verdicts, factory_results: the reviews' verdicts, the documents handed in.
     verdict: (r: Run, round?: number) =>
       raw
         .query<VerdictRow, Bind>(

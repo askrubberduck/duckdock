@@ -130,7 +130,7 @@ Conductor-like TUI for running Claude Code / Codex sessions on own SSH hosts. Bu
   decision. The closure performs the effects. Test the policy in `factory-policy.test.ts`, without a
   hostd.
 - The hostd factory is seven context modules that `createFactory` (`src/hostd/factory.ts`) composes:
-  `factory-line.ts` (tick, admission, builder and inspector chats, settle, views), `factory-roles.ts`
+  `factory-line.ts` (tick, admission, builder and reviewer chats, settle, views), `factory-roles.ts`
   (role chats, questions, disputes, acceptance), `factory-gate.ts` (enqueue, intake, the gate's
   verdicts, class, tracker writes), `factory-product.ts` (product, watch, decide model),
   `factory-release.ts` (PR, status comment, merge, held windows, cut), `factory-lessons.ts`,

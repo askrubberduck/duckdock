@@ -37,7 +37,7 @@ async function pick(h: H, key: string, still: string) {
   await h.keys(key)
 }
 
-// A builder's dispute: its criterion, the builder's why and the inspector's evidence, before keep or drop.
+// A builder's dispute: its criterion, the builder's why and the reviewer's evidence, before keep or drop.
 test("/factory: a disputing item's row and a role-accepted one's", async () => {
   const h = await line()
   await h.until(

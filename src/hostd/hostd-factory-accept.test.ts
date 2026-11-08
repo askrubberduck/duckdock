@@ -1,7 +1,7 @@
 // A criterion disputed, a document accepted by a role (factory.ts disputeOpen, dispute, acceptStep, acceptVerdict,
-// acceptance): the builder disputes a criterion its inspection failed and the human keeps or drops it; a document kind's
+// acceptance): the builder disputes a criterion its review failed and the human keeps or drops it; a document kind's
 // acceptor may be a role's read-only chat, its acceptance held, reported or reverted. Scripted agents (held: the test
-// ends each turn; inspector and role chats apart).
+// ends each turn; reviewer and role chats apart).
 import { afterEach, expect, test } from 'bun:test'
 
 import { claudeOptions } from '../adapters/claude.ts'
@@ -34,7 +34,7 @@ async function on(
     starts: AdapterStart[] = []
   const l = await line(
     'held',
-    { inspector: {}, retries: 5, ...factory },
+    { reviewer: {}, retries: 5, ...factory },
     undefined,
     (f): AdapterFactory =>
       async (x) => (envs.push(x.mcp?.env ?? {}), starts.push(x), f(x)),
@@ -63,12 +63,12 @@ async function on(
     await commit(d, `work ${n}`)
     await end(n)
   }
-  // The inspector's round-th brief (one chat across rounds): its verdict, failing fails, then its turn's end.
+  // The reviewer's round-th brief (one chat across rounds): its verdict, failing fails, then its turn's end.
   const judge = async (round: number, fails: string[] = []) => {
     const i = await until(
-      () => ((l.a.insp[0]?.sends.length ?? 0) >= round ? l.a.insp[0]! : null),
+      () => ((l.a.revs[0]?.sends.length ?? 0) >= round ? l.a.revs[0]! : null),
       10_000,
-      `inspection ${round}`,
+      `review ${round}`,
     )
     await l.c.call('factory.verdict', {
       token: i.token,
@@ -85,7 +85,7 @@ async function on(
     until(() => ((l.a.roles[n]?.sends.length ?? 0) >= sends ? l.a.roles[n]! : null), 10_000, `role message ${sends}`)
   const verdict = (t: string, p: object) => l.c.call('factory.accept_verdict', { token: t, ...p })
   const reasons = async () => (await l.list()).log.map((x) => x.reason ?? '')
-  // A document kind's result handed in at turn n and passed by inspection round.
+  // A document kind's result handed in at turn n and passed by review round.
   const deliver = async (n: number, round: number) => {
     await l.c.call('factory.result', { token, text: DOC })
     await end(n)
@@ -101,7 +101,7 @@ test("1: a failed criterion disputed waits for the human, the builder's turn unj
   await work(0)
   await judge(1, ['c2', 'c3'])
   expect(await sent(1)).toContain('factory_dispute')
-  await expect(dispute('c1', 'it passed')).rejects.toThrow('c1 is no criterion the latest inspection failed')
+  await expect(dispute('c1', 'it passed')).rejects.toThrow('c1 is no criterion the latest review failed')
   await expect(dispute('c3', 'tests are fine')).rejects.toThrow('c3 always holds for this kind of task')
   await dispute('c2', "speed is ENG-150's, not this task's (tok-s3cr3t-8812)")
   await expect(dispute('c2', 'again')).rejects.toThrow('a dispute is open already')
@@ -318,7 +318,7 @@ test("6: factory_dispute and factory_accept_verdict only from their own chats an
     { accept: { research: 'role:architect' } },
     { kind: 'research', prompt: 'ENG-1: why are logins slow?\n\n## Acceptance criteria\n- names the slow call' },
   )
-  await expect(dispute('c1', 'no verdict yet')).rejects.toThrow('no criterion the latest inspection failed')
+  await expect(dispute('c1', 'no verdict yet')).rejects.toThrow('no criterion the latest review failed')
   await expect(verdict(token, { accept: true })).rejects.toThrow('no document to accept')
   // a role asked a question, not accepting: no verdict from it
   await c.call('factory.ask', { token, to: 'architect', question: 'Which logs?' })
@@ -333,7 +333,7 @@ test("6: factory_dispute and factory_accept_verdict only from their own chats an
   await end(1)
   const i = await judge(1, ['c1'])
   await sent(2)
-  await expect(dispute('c1', 'from the inspector', i.token)).rejects.toThrow('this chat builds no item now')
+  await expect(dispute('c1', 'from the reviewer', i.token)).rejects.toThrow('this chat builds no item now')
   await expect(verdict(i.token, { accept: true })).rejects.toThrow('no document to accept')
   await expect(verdict(r.token, { revert: true })).rejects.toThrow('accepted nothing to revert')
   await c.call('factory.result', { token, text: DOC })

@@ -574,7 +574,7 @@ test("withChecks: a chat's checkers right after it, in their order; an orphan ch
   const a = S('a', { title: 'fix it' }),
     r1 = S('r1', { reviewOf: asSessionId('a'), title: 'review r1: fix it' }),
     b = S('b'),
-    i = S('i', { inspectOf: asSessionId('b') }),
+    i = S('i', { itemReviewOf: asSessionId('b') }),
     o = S('o', { reviewOf: asSessionId('gone') }),
     r2 = S('r2', { reviewOf: asSessionId('a') })
   expect(withChecks([r1, b, o, a, i, r2], (x) => x).map((x) => x.id)).toEqual([

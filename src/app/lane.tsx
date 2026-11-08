@@ -205,12 +205,12 @@ const head = (c: Card): [string, string, ReactNode] => {
   switch (c.k) {
     case 'check':
       return ['no', '✗', t('lane.card.check')]
-    case 'inspect':
+    case 'reviewers':
       return [
         c.pass ? 'ok' : 'no',
         c.pass ? '✓' : '✗',
         <>
-          {t('lane.card.inspect')}
+          {t('lane.card.reviewers')}
           {c.v && (
             <span className="dim">
               {' '}
@@ -286,7 +286,7 @@ export function EventCard({ c }: { c: Card }) {
   const [open, setOpen] = useState(opens(c))
   const [cls, ic, what] = head(c)
   const body =
-    c.k === 'inspect' ? (
+    c.k === 'reviewers' ? (
       c.v ? (
         <Verdict
           criteria={c.v.criteria}

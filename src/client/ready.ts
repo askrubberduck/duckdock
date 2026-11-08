@@ -102,7 +102,7 @@ export function lineTags(r: FactoryReady, where: string): { text: string; warn?:
         ? t('factory.ready.router')
         : t('factory.ready.builder', { agent: [l.agent, l.model].filter(Boolean).join(' ') }),
     },
-    { text: l.inspector ? t('factory.ready.inspector', { agent: l.inspector }) : t('factory.ready.noInspector') },
+    { text: l.reviewer ? t('factory.ready.reviewer', { agent: l.reviewer }) : t('factory.ready.noReviewer') },
     { text: t('factory.ready.limits', { turns: l.maxTurns, usd: l.maxUsd }) },
     ...(l.protected.length
       ? [{ text: t('factory.ready.protected', { globs: l.protected.join(', ') }), warn: true as const }]

@@ -61,25 +61,25 @@ test("pin: a chat on a ticket's branch has one, with its item's pips; a chat on 
 })
 
 test("cards: only this chat's run; another run's events are not shown", () => {
-  const i = item({ state: 'inspecting', verdict: verdict(2, [true, false]) })
+  const i = item({ state: 'reviewing', verdict: verdict(2, [true, false]) })
   const l = [
-    log(1, 1, 'inspecting', 'working', 'check failed: exit 1'),
-    log(1, 2, 'inspecting', 'pr', 'https://github.com/me/x/pull/1'),
+    log(1, 1, 'reviewing', 'working', 'check failed: exit 1'),
+    log(1, 2, 'reviewing', 'pr', 'https://github.com/me/x/pull/1'),
     log(1, 3, 'pr', 'closed'),
     log(2, 10, 'queued', 'working'),
-    log(2, 11, 'inspecting', 'working', 'check failed: exit 2'),
-    log(2, 12, 'inspecting', 'working', 'inspection failed: c2'),
+    log(2, 11, 'reviewing', 'working', 'check failed: exit 2'),
+    log(2, 12, 'reviewing', 'working', 'review failed: c2'),
     log(2, 13, 'claimed', 'waiting-human', 'protected paths changed: src/protocol.ts'),
     log(2, 14, 'waiting-human', 'waiting-human', 'to PR by the human'),
     log(2, 15, 'waiting-human', 'waiting-human', 'to PR by the human'), // notes, no new park
-    { ...log(2, 16, 'inspecting', 'pr', 'https://github.com/me/x/pull/9'), key: 'DD-30' }, // another key
+    { ...log(2, 16, 'reviewing', 'pr', 'https://github.com/me/x/pull/9'), key: 'DD-30' }, // another key
   ]
   const cs = cardsOf(i, l)
-  expect(cs.map((c) => c.k)).toEqual(['check', 'inspect', 'parked'])
+  expect(cs.map((c) => c.k)).toEqual(['check', 'reviewers', 'parked'])
   expect(cs[0]).toMatchObject({ why: 'check failed: exit 2' })
   expect(cs[1]).toMatchObject({ pass: false, v: { run: 2 } })
   expect(cs[2]).toMatchObject({ paths: 'src/protocol.ts' })
-  // a chat on the branch that runs neither builder nor inspector: no cards
+  // a chat on the branch that runs neither builder nor reviewer: no cards
   expect(chatLane(chat('other', 'dd-29'), { items: [i], log: l }, null)!.cards).toEqual([])
   expect(chatLane(chat('s2', 'dd-29'), { items: [i], log: l }, null)!.cards.length).toBe(3)
 })
@@ -127,22 +127,22 @@ test("cards: the run's review rounds by time, one with an open finding opened", 
   })
   const cs = cardsOf(
     item({ state: 'pr' }),
-    [log(2, 10, 'inspecting', 'pr', 'https://github.com/me/x/pull/9')],
+    [log(2, 10, 'reviewing', 'pr', 'https://github.com/me/x/pull/9')],
     [r(2, 30, 'fixed'), r(1, 20, 'open')],
   )
   expect(cs.map((c) => [c.k, c.ts])).toEqual([
-    ['inspect', 10],
+    ['reviewers', 10],
     ['pr', 10],
     ['review', 20],
     ['review', 30],
   ])
   expect(cs.filter((c) => c.k === 'review').map(opens)).toEqual([true, false])
-  expect(hasPr(item(), [log(2, 10, 'inspecting', 'pr', 'https://github.com/me/x/pull/9')])).toBe(true)
-  expect(hasPr(item(), [log(1, 10, 'inspecting', 'pr', 'https://github.com/me/x/pull/1')])).toBe(false) // another run's
+  expect(hasPr(item(), [log(2, 10, 'reviewing', 'pr', 'https://github.com/me/x/pull/9')])).toBe(true)
+  expect(hasPr(item(), [log(1, 10, 'reviewing', 'pr', 'https://github.com/me/x/pull/1')])).toBe(false) // another run's
 })
 
 test("a merged or closed card keeps its run's PR", () => {
-  const l = [log(2, 10, 'inspecting', 'pr', 'https://github.com/me/x/pull/9'), log(2, 20, 'pr', 'merged', 'dfd0f10aa')]
+  const l = [log(2, 10, 'reviewing', 'pr', 'https://github.com/me/x/pull/9'), log(2, 20, 'pr', 'merged', 'dfd0f10aa')]
   expect(cardsOf(item({ state: 'merged' }), l).find((c) => c.k === 'merged')).toMatchObject({
     sha: 'dfd0f10aa',
     url: 'https://github.com/me/x/pull/9',

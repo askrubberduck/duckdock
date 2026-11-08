@@ -1303,7 +1303,7 @@ test('criteria: an intro line before the list, a bold label; fenced code is no c
 })
 
 const EDITED =
-  'Kind: code\n\nWhen a PR opens, the item moves to pr.\n\n## Acceptance criteria\n- a moved head starts a new inspection\n- a hostd test covers it'
+  'Kind: code\n\nWhen a PR opens, the item moves to pr.\n\n## Acceptance criteria\n- a moved head starts a new review\n- a hostd test covers it'
 
 test("edit, Linear: issueUpdate on the issue's id with title and description; one of them alone sends only it", async () => {
   let desc = 'old',
@@ -1326,7 +1326,7 @@ test("edit, Linear: issueUpdate on the issue's id with title and description; on
   expect([v.ticket.title, kindOfBody(v.body), acceptanceOf(v.body)]).toEqual([
     'New',
     'code',
-    ['a moved head starts a new inspection', 'a hostd test covers it'],
+    ['a moved head starts a new review', 'a hostd test covers it'],
   ])
   await runOp(t, 'edit', { key: 'ENG-1', body: 'x' })
   expect(calls.at(-1)!.body.variables.input).toEqual({ description: 'x' })

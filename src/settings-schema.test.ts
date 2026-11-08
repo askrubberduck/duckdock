@@ -48,7 +48,7 @@ test('strict: the first issue, as <at> must be <what>', () => {
   expect(strict({ factory: { kinds: { code: { done: 'document' } } } })).toThrow(
     `host.factory.kinds.code.done must be "commits" (a built-in kind's)`,
   )
-  expect(strict({ factory: { inspector: { agent: 'x' } } })).toThrow(
-    'host.factory.inspector.agent must be claude, codex, opencode, antigravity',
+  expect(strict({ factory: { reviewer: { agent: 'x' } } })).toThrow(
+    'host.factory.reviewer.agent must be claude, codex, opencode, antigravity',
   )
 })

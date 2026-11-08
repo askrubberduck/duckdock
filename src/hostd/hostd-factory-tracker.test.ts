@@ -323,7 +323,7 @@ test('Jira: one status comment, made once then edited, through review rounds, me
   expect(last).toContain('State: merged')
   expect(last).toContain(`Merged: ${sha}`)
   expect(last).toContain('Held till ')
-  expect(last).toMatch(/Run 1: \d+ turns, \$\d+\.\d\d, 0 inspection rounds/)
+  expect(last).toMatch(/Run 1: \d+ turns, \$\d+\.\d\d, 0 review rounds/)
   expect(made().length).toBe(1) // still the one comment
   expect(calls.find((x) => x.method === 'POST' && x.url.endsWith('/rest/api/3/version'))!.body).toEqual({
     name: 'v1.2.3',

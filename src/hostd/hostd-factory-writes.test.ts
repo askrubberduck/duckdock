@@ -66,9 +66,9 @@ test("from working and waiting-human a chat's writes are rows of one FP-<n>; a f
   )
 }, 30_000)
 
-test("from inspecting and from pr a chat's write goes to the gate, and so does its proposal", async () => {
-  const i = await builder('commit', { inspector: {} })
-  await i.reach('ENG-1', 'inspecting')
+test("from reviewing and from pr a chat's write goes to the gate, and so does its proposal", async () => {
+  const i = await builder('commit', { reviewer: {} })
+  await i.reach('ENG-1', 'reviewing')
   expect((await i.write('move', { key: 'ENG-1', state: 'done' })).why).toBe('a move is never auto')
   expect(
     (await i.c.call<{ key: string }>('factory.propose', { token: i.token, title: 'after', prompt: 'do after' })).key,

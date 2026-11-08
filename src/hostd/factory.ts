@@ -3,10 +3,10 @@ import type { Changes, SQLQueryBindings } from 'bun:sqlite'
 // The factory line (protocol.ts factory.*): a human enqueues a ticket by key (or its tracker status brings it in,
 // [factory.intake]), each source's checked by the same facts at the gate; hostd reads it and runs it in its own worktree
 // chat and judges the chat's claim of done by artifacts (commits ahead, a clean tree), never by what the agent says.
-// Only this file moves an item; its agent tools, the inspector's factory_verdict, the builder's factory_propose and
+// Only this file moves an item; its agent tools, the reviewer's factory_verdict, the builder's factory_propose and
 // factory_ask, and a role's factory_answer, are checked like any input. A proposal waits in the gate (proposed) for the
 // human's go, or the owner's rule's. A document kind's done is its builder's factory_result (stored, judged by the
-// inspector, accepted by the human). A builder's question goes to a role's read-only chat or to the human; the
+// reviewer, accepted by the human). A builder's question goes to a role's read-only chat or to the human; the
 // builder waits, unjudged, for the answer as its next message; so it does for the human's verdict on a criterion it
 // disputes (factory_dispute). A document's acceptor may be a role: the same read-only role chat, its verdict
 // factory_accept_verdict. The project's product (a role, in one read-only chat of the project) decides first what
@@ -118,7 +118,7 @@ export type Deps = {
     is: (o: ReturnType<Db['sessionOpts']>) => unknown,
   ): Session | null
   chat(r: ItemRow): Session | null
-  inspectorOf(r: ItemRow): Session | null
+  reviewerOf(r: ItemRow): Session | null
   verdictOf(r: ItemRow, round?: number): FactoryVerdict | undefined
 }
 type DecideModel = { spec: string; admit: number; admitN: number; votes: number; pass: (q: string) => number }
@@ -126,7 +126,7 @@ type TurnEnd = Extract<SessionEvent, { type: 'turn_end' }>
 // What the factory modules share: createFactory's arguments and the item's core (Deps), then each module's API to the
 // others. A module reads Deps as it is created and the rest through mods(), once createFactory has built it.
 export type Ctx = Deps & {
-  // factory-line.ts: the queue's tick, a run's start, its builder and inspector chats, settle, and the views.
+  // factory-line.ts: the queue's tick, a run's start, its builder and reviewer chats, settle, and the views.
   serial(r: Pick<ItemRow, 'project' | 'key'>, f: () => Promise<unknown>): Promise<void>
   tick(): void
   again(r: ItemRow): void
@@ -361,7 +361,7 @@ export function createFactory(
   }
   // The item's chat, only while it is the one the line started.
   const chat = (r: ItemRow) => ownedChat(r.session, r.workspace, (o) => o.factory)
-  const inspectorOf = (r: ItemRow) => ownedChat(r.inspector, r.workspace, (o) => o.inspector)
+  const reviewerOf = (r: ItemRow) => ownedChat(r.reviewer, r.workspace, (o) => o.reviewer)
   const verdictOf = (r: ItemRow, round?: number): FactoryVerdict | undefined => {
     const v = store.verdict(r, round)
     return v
@@ -442,7 +442,7 @@ export function createFactory(
     send,
     ownedChat,
     chat,
-    inspectorOf,
+    reviewerOf,
     verdictOf,
   } satisfies Deps
   // Called only once cx is built below (a call before it throws: cx not yet initialised).
@@ -461,7 +461,7 @@ export function createFactory(
   life.every(limits.prPollMs, prPoll, { unref: true })
   life.after(0, prPoll) // a restart: no wait of a whole interval
 
-  // A restart left working chats idle (sessions marks them so): judged as they are. Inspections: tick's step.
+  // A restart left working chats idle (sessions marks them so): judged as they are. Reviews: tick's step.
   for (const r of store.workingChats()) void cx.serial(r, () => judgeNow(r))
   life.every(limits.factoryTickMs, cx.tick, { unref: true })
   life.after(0, cx.tick)

@@ -15,10 +15,10 @@ afterEach(cleanup)
 const ids = (prompt: string) => [...prompt.matchAll(/^- (c\d+): /gm)].map((m) => m[1]!)
 const DAY = 86_400_000
 
-test("1: a configured document kind takes the document path, its criteria in the inspection; an unknown kind is refused; a built-in kind's done is fixed", async () => {
+test("1: a configured document kind takes the document path, its criteria in the review; an unknown kind is refused; a built-in kind's done is fixed", async () => {
   const kinds = { 'security-review': { done: 'document', criteria: ['no secret is logged'] } }
   const { c, p, a, reach, enqueue, enqueueText } = await line('held', {
-    inspector: {},
+    reviewer: {},
     kinds,
     accept: { 'security-review': 'human' },
   })
@@ -41,7 +41,7 @@ test("1: a configured document kind takes the document path, its criteria in the
   )
   await c.call('factory.result', { token, text: '# Review\n\nNo secret is logged.' })
   ;(await until(() => a.emits[0] ?? null, 10_000, 'its turn'))({ type: 'turn_complete', costUsd: 0.5 })
-  const i = await until(() => (a.insp[0]?.sends.length ? a.insp[0] : null), 10_000, 'the inspector')
+  const i = await until(() => (a.revs[0]?.sends.length ? a.revs[0] : null), 10_000, 'the reviewer')
   expect(i.sends[0]).toContain(
     '- c1: every endpoint is listed\n- c2: no secret is logged\n- c3: its conclusions rest on sources or data',
   )

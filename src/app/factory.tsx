@@ -12,7 +12,7 @@
 // document kind's delivered item waits in Needs you with its document (the agent's markdown, rendered as a chat's, never
 // run) for the human's accept or reject (factory.accept). A builder's question to the human (factory.ask, untrusted
 // text) waits there too, for the human's answer (factory.answer); one to a role shows in its row and the log. So does a
-// builder's dispute of a criterion (untrusted why, the inspector's evidence) for keep or drop (factory.dispute), and a
+// builder's dispute of a criterion (untrusted why, the reviewer's evidence) for keep or drop (factory.dispute), and a
 // document a role accepted under role+report, till the human has seen it (factory.accept seen); one a role accepts
 // waits for the role, not the human. A project's product decides first what would wait for the human: its decision
 // pending the human (no watch: to confirm; blocked or doubted by the watch, with its reason; escalated) waits in Needs

@@ -46,7 +46,7 @@ test("the queue's order: needs you, running, queued, blocked, held, done; droppe
     item('B1', 'queued', { blocked: true, blockedBy: ['X-1'] }),
     item('Q2', 'queued', { createdAt: now + 1 }),
     item('Q1', 'queued'),
-    item('R1', 'inspecting'),
+    item('R1', 'reviewing'),
     item('N1', 'waiting-human', { reason: 'no commits' }),
     item('DR', 'dropped'),
     item('N2', 'working', { asking: { to: 'human', question: '?', ts: now } }),
@@ -93,7 +93,7 @@ test("where it stands, one sentence per state; the human's in accent, a blocked 
   })
   expect(s(item('R', 'working', { turns: 12 })).text).toBe('building · turn 12 · 5m')
   expect(s(item('C', 'claimed')).text).toBe('check running · 5m')
-  expect(s(item('I', 'inspecting')).text).toBe('inspector reading · 5m')
+  expect(s(item('I', 'reviewing')).text).toBe('reviewers reading · 5m')
   expect(s(items[3]!)).toEqual({ text: 'queued · position 2', tone: '' })
   expect(s(item('G', 'proposed', { reason: 'no auto rule matches' })).text).toBe('at the gate · no auto rule matches')
   expect(s(item('P', 'pr')).text).toBe('PR open, waits for its merge')
@@ -145,8 +145,8 @@ test('the stage pips: done up to its station, current there, failed in red, held
   expect(p(item('a', 'queued', { blocked: true }))).toBe('--------')
   expect(p(item('a', 'working'))).toBe('dc------')
   const failed = { run: 1, round: 1, sha: 'x', pass: false, notes: '', ts: 0, criteria: [] }
-  expect(p(item('a', 'working', { verdict: failed }))).toBe('dc-x----') // built again after a failed inspection
-  expect(p(item('a', 'inspecting', { verdict: failed }))).toBe('dddc----') // the next round under way
+  expect(p(item('a', 'working', { verdict: failed }))).toBe('dc-x----') // built again after a failed review
+  expect(p(item('a', 'reviewing', { verdict: failed }))).toBe('dddc----') // the next round under way
   expect(p(item('a', 'claimed'))).toBe('ddc-----')
   expect(p(item('a', 'pr'))).toBe('dddddc--')
   expect(p(item('a', 'closed'))).toBe('dddddx--')
@@ -178,7 +178,7 @@ test("criteria: the ticket's with the latest verdict (✓, ✗ with its evidence
     ['Two consecutive full runs green', 'pass', undefined],
     ['No timeout raised above 5 s', 'pass', undefined],
     ['A regression test reproduces the leak', 'fail', 'no test fails on the old code'],
-    ['CI green on the inspected sha', 'none', undefined],
+    ['CI green on the reviewed sha', 'none', undefined],
     ['tests and checks are not weakened (no stubs, skips, return true)', 'pass', undefined],
   ])
   expect(critsOf(view.body).every((c) => c.mark === 'none')).toBe(true)
@@ -188,7 +188,7 @@ test("the description's checklist leaves its criteria out", () => {
   expect(checklistOf(view.body)).toEqual([
     { text: 'tui-palette esc hint', done: true },
     { text: 'new-chat form click', done: true },
-    { text: 'factory inspect', done: false },
+    { text: 'factory review', done: false },
   ])
 })
 
@@ -198,22 +198,22 @@ test('a ticket off the line: its pips by its category', () => {
   expect(pagePips(pageItem()).join(',')).toBe('d,c,,x,,,,') // on the line: the item's
 })
 
-test('the rail in time order: in, the earlier run folded, the current run open, its check and failed inspection, then what is ahead dashed', () => {
+test('the rail in time order: in, the earlier run folded, the current run open, its check and failed review, then what is ahead dashed', () => {
   const r = railOf(card, pageItem(), log)
   expect(r.map((s) => `${s.kind}${s.run ?? ''}:${s.mark}`)).toEqual([
     'in1:d',
     'run1:x',
     'run2:c',
     'check2:d',
-    'inspect2:x',
+    'reviewers2:x',
     'check:f',
-    'inspect:f',
+    'reviewers:f',
     'review:f',
     'pr:f',
     'merge:f',
     'release:f',
   ])
-  expect(r[1]!.folded!.map((s) => `${s.kind}:${s.mark}`)).toEqual(['check:d', 'inspect:x'])
+  expect(r[1]!.folded!.map((s) => `${s.kind}:${s.mark}`)).toEqual(['check:d', 'reviewers:x'])
   expect(r[4]!.verdict?.round).toBe(1)
   expect(r.filter((s) => s.ts).map((s) => s.ts)).toEqual(
     r
@@ -244,7 +244,7 @@ test('the rail in time order: in, the earlier run folded, the current run open, 
       ...log[0]!,
       run: 2,
       ts: log.at(-1)!.ts + 1,
-      from: 'inspecting',
+      from: 'reviewing',
       to: 'pr',
       reason: 'https://github.com/me/x/pull/7',
     },
@@ -257,7 +257,7 @@ test('the rail in time order: in, the earlier run folded, the current run open, 
       ...log[0]!,
       run: 2,
       ts: log.at(-1)!.ts + 1,
-      from: 'inspecting' as const,
+      from: 'reviewing' as const,
       to: 'pr' as const,
       reason: 'https://github.com/me/x/pull/7',
     },
@@ -307,8 +307,8 @@ test('needs you: one per item, gone once answered', () => {
   expect(needsHuman(pageItem({ asking: null, busy: 'pr' }))).toBe(false)
 })
 
-test("one state machine: deliver only from inspecting; landed by the item's done", () => {
-  expect([canMove('inspecting', 'delivered'), canMove('claimed', 'delivered')]).toEqual([true, false])
+test("one state machine: deliver only from reviewing; landed by the item's done", () => {
+  expect([canMove('reviewing', 'delivered'), canMove('claimed', 'delivered')]).toEqual([true, false])
   expect([landed('merged', false), landed('kept', false), landed('accepted', false)]).toEqual([true, true, false])
   expect([landed('accepted', true), landed('merged', true)]).toEqual([true, false])
   const blocked = item('B', 'queued', { blocked: true, blockedBy: ['D', 'C'] })

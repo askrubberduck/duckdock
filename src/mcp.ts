@@ -1,7 +1,7 @@
 // `duckdock mcp`: the stdio MCP server hostd gives each agent it starts (AdapterStart.mcp). Ticket tools (when
 // DUCKDOCK_MCP_TICKETS), forwarded as tracker.call over $DUCKDOCK_HOME/hostd.sock with the chat's DUCKDOCK_MCP_TOKEN;
 // hostd knows the chat, its workspace branch (the default key) and where the call goes. Chat tools, outside the
-// factory line's chats: session.peers, session.message, session.read, session.start and factory.submit (a dispatcher's, to the gate), session.review and session.review_read (its own chat's review) with the same token; factory_verdict in an inspector chat (DUCKDOCK_MCP_INSPECTOR), factory_propose, factory_ask and factory_dispute in a line's builder chat (DUCKDOCK_MCP_BUILDER; its ticket writes, tracker.call still, go to the line's rules or gate), factory_result in one of a document kind (DUCKDOCK_MCP_DOC), factory_answer and factory_accept_verdict in a role's chat (DUCKDOCK_MCP_ROLE), factory_decide and factory_revise alone in a project's product chat (DUCKDOCK_MCP_PRODUCT). MCP's legacy stdio framing (initialize handshake,
+// factory line's chats: session.peers, session.message, session.read, session.start and factory.submit (a dispatcher's, to the gate), session.review and session.review_read (its own chat's review) with the same token; factory_verdict in a reviewer chat (DUCKDOCK_MCP_REVIEWER), factory_propose, factory_ask and factory_dispute in a line's builder chat (DUCKDOCK_MCP_BUILDER; its ticket writes, tracker.call still, go to the line's rules or gate), factory_result in one of a document kind (DUCKDOCK_MCP_DOC), factory_answer and factory_accept_verdict in a role's chat (DUCKDOCK_MCP_ROLE), factory_decide and factory_revise alone in a project's product chat (DUCKDOCK_MCP_PRODUCT). MCP's legacy stdio framing (initialize handshake,
 // newline-delimited JSON-RPC 2.0): a dual-era client probing with server/discover gets "method not found" and falls
 // back to it. Never starts hostd.
 import { connect, type Socket } from 'node:net'
@@ -123,11 +123,11 @@ const CHAT_TOOLS = [
 const verdict = PARAMS['factory.verdict'].omit(noToken),
   revisions = ['go', 'kill', 'keep', 'drop'] as const,
   decisions = [...new Set(Object.values(DECIDE_VERDICTS).flat())]
-// Only in a factory line's inspector chat (DUCKDOCK_MCP_INSPECTOR): its answer, as factory.verdict. Each criterion's evidence is the tool's to ask.
+// Only in a factory line's reviewer chat (DUCKDOCK_MCP_REVIEWER): its answer, as factory.verdict. Each criterion's evidence is the tool's to ask.
 const VERDICT_TOOL = {
   name: 'factory_verdict',
   description:
-    "Give the inspection's verdict: every criterion id from the prompt exactly once, pass true or false, with evidence (what you ran or read) for each pass. An error says what to fix; call again.",
+    "Give the review's verdict: every criterion id from the prompt exactly once, pass true or false, with evidence (what you ran or read) for each pass. An error says what to fix; call again.",
   args: verdict.extend({
     criteria: z.array(verdict.shape.criteria.element.extend({ evidence: str }), { error: 'a list' }),
   }),
@@ -157,10 +157,10 @@ const ANSWER_TOOL = {
   description: "Answer the builder's question you were asked: the answer goes to it as its next message. Then stop.",
   args: PARAMS['factory.role_answer'].omit(noToken),
 } as const
-// Only in a builder chat (DUCKDOCK_MCP_BUILDER): a criterion its inspection failed, disputed, as factory.dispute_open.
+// Only in a builder chat (DUCKDOCK_MCP_BUILDER): a criterion its review failed, disputed, as factory.dispute_open.
 const DISPUTE_TOOL = {
   name: 'factory_dispute',
-  description: `Dispute one criterion your last inspection failed, if it is wrong for this task: the human keeps or drops it, and the verdict comes as your next message: end your turn after disputing. Never the two criteria every task of its kind has. Up to 2 per run, one at a time.`,
+  description: `Dispute one criterion your last review failed, if it is wrong for this task: the human keeps or drops it, and the verdict comes as your next message: end your turn after disputing. Never the two criteria every task of its kind has. Up to 2 per run, one at a time.`,
   args: PARAMS['factory.dispute_open'].omit(noToken),
 } as const
 // Only in a role's chat (DUCKDOCK_MCP_ROLE): its verdict as a document's acceptor, as factory.accept_verdict; accept is the tool's to ask.
@@ -185,7 +185,7 @@ const DECIDE_TOOL = {
 const REVISE_TOOL = {
   name: 'factory_revise',
   description:
-    "Revise a decision of yours in effect, as the project's product: decision is its # in the journal. A gate's kill or defer goes to go, its go to kill before the task starts; a dispute's keep to drop, or drop to keep, before the next inspection. Say why. A light revision is watched as a decision is; a heavy one waits for the human.",
+    "Revise a decision of yours in effect, as the project's product: decision is its # in the journal. A gate's kill or defer goes to go, its go to kill before the task starts; a dispute's keep to drop, or drop to keep, before the next review. Say why. A light revision is watched as a decision is; a heavy one waits for the human.",
   args: PARAMS['factory.revise']
     .omit(noToken)
     .extend({ verdict: z.enum(revisions, { error: `one of ${revisions.join(', ')}` }) }),
@@ -197,7 +197,7 @@ const BUILDER_WRITE =
 export const listed = (
   write: boolean,
   tickets: boolean,
-  inspector = false,
+  reviewer = false,
   builder = false,
   doc = false,
   role = false,
@@ -216,11 +216,11 @@ export const listed = (
         : { readOnlyHint: false, openWorldHint: true },
     })),
   // session_message: the receiving chat's user approves it; session_start and factory_enqueue: this chat's user
-  ...(inspector || builder || role || product ? [] : CHAT_TOOLS).map((t) => ({
+  ...(reviewer || builder || role || product ? [] : CHAT_TOOLS).map((t) => ({
     ...t,
     annotations: { readOnlyHint: (MCP_READ_TOOLS as readonly string[]).includes(t.name), openWorldHint: false },
   })),
-  ...(inspector ? [{ ...VERDICT_TOOL, annotations: { readOnlyHint: false, openWorldHint: false } }] : []),
+  ...(reviewer ? [{ ...VERDICT_TOOL, annotations: { readOnlyHint: false, openWorldHint: false } }] : []),
   ...(builder ? [{ ...PROPOSE_TOOL, annotations: { readOnlyHint: false, openWorldHint: false } }] : []),
   ...(builder
     ? [ASK_TOOL, DISPUTE_TOOL].map((t) => ({ ...t, annotations: { readOnlyHint: false, openWorldHint: false } }))
@@ -352,7 +352,7 @@ export async function main() {
   const token = process.env.DUCKDOCK_MCP_TOKEN ?? ''
   const write = process.env.DUCKDOCK_MCP_WRITE === '1',
     tickets = process.env.DUCKDOCK_MCP_TICKETS === '1',
-    inspector = process.env.DUCKDOCK_MCP_INSPECTOR === '1',
+    reviewer = process.env.DUCKDOCK_MCP_REVIEWER === '1',
     builder = process.env.DUCKDOCK_MCP_BUILDER === '1',
     doc = process.env.DUCKDOCK_MCP_DOC === '1',
     role = process.env.DUCKDOCK_MCP_ROLE === '1',
@@ -377,13 +377,13 @@ export async function main() {
         return ok({})
       case 'tools/list': // io input: no additionalProperties false, other keys pass as at hostd
         return ok({
-          tools: listed(write, tickets, inspector, builder, doc, role, product).map(({ args, ...t }) => ({
+          tools: listed(write, tickets, reviewer, builder, doc, role, product).map(({ args, ...t }) => ({
             ...t,
             inputSchema: (({ $schema: _, ...j }) => j)(z.toJSONSchema(args, { io: 'input' })),
           })),
         })
       case 'tools/call': {
-        const t = listed(write, tickets, inspector, builder, doc, role, product).find((x) => x.name === m.params?.name)
+        const t = listed(write, tickets, reviewer, builder, doc, role, product).find((x) => x.name === m.params?.name)
         if (!t) return out({ id: m.id, error: { code: -32602, message: `unknown tool ${m.params?.name}` } })
         // Some agents (codex, opencode) send null for an optional argument: it means unset.
         const raw = Object.fromEntries(Object.entries(m.params?.arguments ?? {}).filter(([, v]) => v !== null))

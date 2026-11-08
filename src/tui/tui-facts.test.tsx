@@ -61,7 +61,7 @@ const criteria = [
   { id: 'c2', pass: false, evidence: '1.8 s' },
 ]
 
-test("the verdict: its block in the inspector's chat is /factory's, criteria marked ✓ and ✗ with their evidence", async () => {
+test("the verdict: its block in the reviewer's chat is /factory's, criteria marked ✓ and ✗ with their evidence", async () => {
   const E = entries(call('v', 'mcp__duckdock__factory_verdict', { criteria, notes: 'slow' }))
   const chat = await draw(<E />)
   expect(chat).toContain('✗ verdict 1/2')
@@ -100,7 +100,7 @@ test("the dispute: its block in the builder's chat is /factory's, which adds the
     />,
   )
   expect(fac).toContain('⚖ The builder disputes c2: “runs under 1 s”')
-  expect(fac).toContain("The inspector's evidence")
+  expect(fac).toContain("The reviewer's evidence")
 })
 
 test("the state pip: look.ts's glyph in the palette's colour of its role", () => {
@@ -110,7 +110,7 @@ test("the state pip: look.ts's glyph in the palette's colour of its role", () =>
     expect(statePip(s as keyof typeof FACTORY_LOOK)).toEqual([l.glyph, C[l.role]])
 })
 
-test("the chat's inspect card (DD-41's lane): a failed one opens on the same verdict block", async () => {
+test("the chat's review card (DD-41's lane): a failed one opens on the same verdict block", async () => {
   const v = {
     run: 1,
     round: 1,
@@ -125,7 +125,7 @@ test("the chat's inspect card (DD-41's lane): a failed one opens on the same ver
   }
   const card = await draw(
     <CardLine
-      c={{ k: 'inspect', ts: 1, pass: false, why: null, v }}
+      c={{ k: 'reviewers', ts: 1, pass: false, why: null, v }}
       width={70}
     />,
   )

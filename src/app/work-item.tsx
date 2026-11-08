@@ -144,7 +144,7 @@ export function Item({
     need = i && needKind(i)
   const checks = checklistOf(v?.body ?? ''),
     review = c.prs.find((p) => p.review)?.review
-  const inspector = i && chatOf(i.inspector)
+  const reviewer = i && chatOf(i.reviewer)
   const firstChat = c.workspaces.flatMap((w) => w.sessions.map((s) => ({ w, s })))[0]
   const when = (ms?: number) =>
     ms
@@ -205,7 +205,7 @@ export function Item({
       return [s.ws && s.ws.sessions.find((x) => x.id === s.item!.session)?.agent, spent(s.item.turns, s.item.costUsd)]
         .filter(Boolean)
         .join(' · ')
-    if (s.kind === 'inspect' && s.verdict)
+    if (s.kind === 'reviewers' && s.verdict)
       return t('page.verdict', { k: s.verdict.criteria.filter((x) => x.pass).length, n: s.verdict.criteria.length })
     if (s.review) return `${t(`lane.verdict.${s.review.verdict}`)} · ${reviewLine(s.review)}`
     if (s.kind === 'review' && s.pr?.review) return t(`pr.review.${s.pr.review}`)
@@ -587,11 +587,11 @@ export function Item({
                             {x.text}
                             {x.mark === 'fail' && x.evidence && <span className="why">{x.evidence}</span>}
                           </span>
-                          {x.mark !== 'none' && inspector ? (
+                          {x.mark !== 'none' && reviewer ? (
                             <button
                               className="link small"
                               title={x.evidence}
-                              onClick={() => openChat(host, inspector)}
+                              onClick={() => openChat(host, reviewer)}
                             >
                               {t('page.evidence')}{' '}
                               <Icon
