@@ -53,6 +53,30 @@ Conductor-like TUI for running Claude Code / Codex sessions on own SSH hosts. Bu
   the tool's `inputSchema` (`z.toJSONSchema`) and parses its arguments. A field agents see needs a
   real zod type (`typed`, not `rule`), or it drops out of the JSON Schema.
 
+## One owner per rule
+
+- A rule lives in one place; every side imports it. Before you write a helper, a state list or a
+  status word, grep for the one that exists. Two copies drift: one gets a fix, the other does not.
+- A rule hostd and the clients share goes to `src/protocol.ts`: the factory move table
+  (`canMove`), the state sets (`GATE`, `RUNNING`, `OFF_LINE`, `HELD`…), `landed`, and the session
+  predicates `midTurn` and `settled`. Keep `protocol.ts` free of zod and node imports: the app
+  bundles it.
+- A factory item changes state only through hostd's `move()`, which checks `canMove`. A new state
+  or edge goes into the table first. Never write a state list inline, in TypeScript or SQL: use the
+  exported set (`sqlIn` builds an SQL `IN` from a constant).
+- A rule the app and the TUI share goes to `src/client`. Status words and colours go to `look.ts`,
+  chat state (`chatMark`, `waits`, `msg`) to `store.ts`, the factory lane and its needs (`needOf`) to
+  `lane.ts`. The two frontends only render.
+- Status that hostd derives goes on the wire as a field (`Session.bg`, `FactoryItem.doc`). A client
+  reads the field. It does not compute the status again from raw rows.
+- The mock (`src/client/mock.ts`) follows hostd's rules: it imports the shared tables and sets and
+  refuses what hostd refuses.
+- Tests build data with the shared fixtures (`factoryItem` in `src/client/lane-fixture.ts`) and the
+  harness helpers (`client`, `readBlob`, `sha256`, `commit`, `waitStatus` in
+  `src/hostd/hostd-harness.ts`). Do not write a local copy of them.
+- When you find two copies that disagree, do not choose one yourself. Ask the human which
+  behaviour is right, then pin it with a test.
+
 ## The human's shorthand
 
 Answer in the human's language (usually Russian).
