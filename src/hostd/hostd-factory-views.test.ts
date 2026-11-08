@@ -1,17 +1,17 @@
-// A factory item's views (factory.ts viewsAt): accept's in its worktree as it enters inspecting, gate's in a detached
+// A factory item's views (factory.ts viewsAt): accept's in its worktree as it enters reviewing, gate's in a detached
 // worktree of origin's head; a failed view never moves the item. Scripted agents, the view's own beside them.
 import { afterEach, expect, test } from 'bun:test'
 import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 
 import type { AdapterFactory, AdapterStart, FactoryItem, Workspace } from '../protocol.ts'
-import { cleanup, fakeGh, line, until } from './hostd-harness.ts'
+import { cleanup, fakeGh, line, until, seats } from './hostd-harness.ts'
 
 afterEach(cleanup)
 fakeGh()
 
 const SERVE = 'python3 -m http.server $PORT --bind 127.0.0.1'
-// Builder and inspector chats have duckdock's MCP server; a view's has none: its turn ends, or "!exit" fails it.
+// Builder and reviewer chats have duckdock's MCP server; a view's has none: its turn ends, or "!exit" fails it.
 // "hold": its turn ends once the test calls held's.
 const held: (() => void)[] = []
 const viewing =
@@ -38,9 +38,9 @@ const viewing =
         ))({ ...o } as AdapterStart & { text?: string })
 const ids = (prompt: string) => [...prompt.matchAll(/^- (c\d+): /gm)].map((m) => m[1]!)
 
-test('accept: views run as the item enters inspecting; a failed one leaves its path as it was', async () => {
+test('accept: views run as the item enters reviewing; a failed one leaves its path as it was', async () => {
   const seen: (AdapterStart & { text?: string })[] = []
-  const { c, p, a, enqueue, item, list, reach } = await line('commit', { inspector: {} }, undefined, viewing(seen))
+  const { c, p, a, enqueue, item, list, reach } = await line('commit', { ...seats(1) }, undefined, viewing(seen))
   await c.call('settings.setLocal', {
     project: p.id,
     patch: {
@@ -73,7 +73,7 @@ test('accept: views run as the item enters inspecting; a failed one leaves its p
   ])
   expect(seen.find((o) => o.text !== '!exit')!.text).toMatch(/^accept [0-9a-f]{40}\.\.[0-9a-f]{40} ENG-1: do it$/)
 
-  const i = await until(() => (a.insp[0]?.sends.length ? a.insp[0]! : null), 10_000, "the inspector's prompt")
+  const i = await until(() => (a.revs[0]?.sends.length ? a.revs[0]! : null), 10_000, "the reviewer's prompt")
   await c.call('factory.verdict', {
     token: i.token,
     criteria: ids(i.sends[0]!).map((id) => ({ id, pass: true, evidence: 'ok' })),
@@ -86,7 +86,7 @@ test('accept: views run as the item enters inspecting; a failed one leaves its p
     'queued',
     'working',
     'claimed',
-    'inspecting',
+    'reviewing',
     'pr',
   ])
   await expect(c.call('view.open', { project: p.id, key: 'ENG-1', name: 'bad' })).rejects.toThrow(

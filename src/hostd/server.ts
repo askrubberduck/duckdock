@@ -432,10 +432,10 @@ export async function startServer(
     setNote: (ws, v) => db.setTicketTodos(ws, v),
     factory: (id) => !!line?.holds(id),
     write: (id, op, args) => line!.write(id, op, args),
-    inspector: (id) => db.sessionOpts(id).inspector === true || !!db.sessionOpts(id).reviewOf, // a reviewer answers as the inspector
+    verdict: (id) => db.sessionOpts(id).reviewer === true || !!db.sessionOpts(id).reviewOf, // a review's reviewer answers as the factory's
     reviewer: (id) => !!db.sessionOpts(id).reviewOf,
 
-    builder: (id) => db.sessionOpts(id).factory === true && !db.sessionOpts(id).inspector && !db.sessionOpts(id).role,
+    builder: (id) => db.sessionOpts(id).factory === true && !db.sessionOpts(id).reviewer && !db.sessionOpts(id).role,
     doc: (id) => !!line?.documents(id),
     role: (id) => db.sessionOpts(id).factory === true && !!db.sessionOpts(id).role && !db.sessionOpts(id).product,
     product: (id) => db.sessionOpts(id).factory === true && db.sessionOpts(id).product === true,

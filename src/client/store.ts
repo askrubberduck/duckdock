@@ -299,8 +299,8 @@ export const removeProjectText = (name: string, n: number) =>
 export const removeWsText = (w: Workspace, n: number) =>
   (n ? tn('confirm.removeWsChats', n, { name: wsLabel(w) }) : t('confirm.removeWs', { name: wsLabel(w) }))
   + (w.mode === 'worktree' ? t('confirm.removeWsTree', { dir: w.dir }) : '')
-// A checker: a review's reviewer chat or the factory's inspector; checkOf names the chat it checks.
-export const checkOf = (s: Session) => s.reviewOf ?? s.inspectOf
+// A checker: a review's reviewer chat or the factory's reviewer; checkOf names the chat it checks.
+export const checkOf = (s: Session) => s.reviewOf ?? s.itemReviewOf
 // Chats in their order, each one's checkers right after it (in theirs); a checker of a chat not among them keeps its place.
 export function withChecks<T>(xs: T[], s: (x: T) => Session): T[] {
   const ids = new Set<string>(xs.map((x) => s(x).id))

@@ -118,7 +118,7 @@ export function needsOf(r: Result<'factory.list'>, h?: HostState) {
   const theirs = new Set(
     items
       .filter(needsHuman)
-      .flatMap((i) => [i.session, i.inspector])
+      .flatMap((i) => [i.session, i.reviewer])
       .filter(Boolean),
   )
   return (

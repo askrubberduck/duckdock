@@ -98,7 +98,7 @@ export const Cls = ({ i }: { i: FactoryItem }) =>
     </span>
   )
 
-// The run's latest inspection, with its inspector chat's agent and model.
+// The run's latest review, with its reviewer chat's agent and model.
 export const ItemVerdict = ({
   v,
   by,

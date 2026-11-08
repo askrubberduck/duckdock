@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-// The cards a chat, the Factory and the Work page share: an ask, a document, an inspector's verdict, a dispute, a
+// The cards a chat, the Factory and the Work page share: an ask, a document, a reviewer's verdict, a dispute, a
 // line agent's question, a state pip, the spend, and an edit's diff lines.
 import { Fragment, type ReactNode, useContext, useRef, useState, createContext } from 'react'
 
@@ -123,8 +123,8 @@ export const Spent = ({ turns, cost }: { turns: number; cost: number }) => (
   <span className="spent">{spent(turns, cost)}</span>
 )
 
-// An inspection's verdict: its score, who inspected, each criterion (its text when known) with its evidence, and the
-// notes (the inspector's text, untrusted: shown, never run). In the inspector's chat (its factory_verdict) and on the
+// A review's verdict: its score, who reviewed, each criterion (its text when known) with its evidence, and the
+// notes (the reviewer's text, untrusted: shown, never run). In the reviewer's chat (its factory_verdict) and on the
 // Factory's card and Needs you alike; open: unfolded.
 export function Verdict({
   criteria,
@@ -149,7 +149,7 @@ export function Verdict({
     >
       <summary>
         <b className={mark.role}>{mark.glyph}</b> {t('factory.verdict', { k, n: criteria.length })}
-        {by && <span className="dim"> · {t('factory.inspectedBy', { who: by })}</span>}
+        {by && <span className="dim"> · {t('factory.reviewedBy', { who: by })}</span>}
       </summary>
       <ul>
         {criteria.map((c) => {
@@ -170,7 +170,7 @@ export function Verdict({
   )
 }
 
-// A builder's dispute of a criterion: which (its text when known), its why and the inspector's evidence (agents'
+// A builder's dispute of a criterion: which (its text when known), its why and the reviewer's evidence (agents'
 // text, untrusted). In the builder's chat (its factory_dispute) and in Needs you, where foot is the human's keep or drop;
 // live: it waits for the human.
 export function Dispute({

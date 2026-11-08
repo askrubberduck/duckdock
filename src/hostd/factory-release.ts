@@ -24,6 +24,7 @@ import { tableOf } from './factory-line.ts'
 import {
   blockerWhy,
   descOf,
+  seatsOf,
   fastLines,
   heldOf,
   heldUntil,
@@ -45,7 +46,7 @@ import { runFile } from './proc.ts'
 const REVIEWS_MS = 60_000 // factory.reviews asks GitHub at most once a minute per PR
 const VERSION = /^v?\d+(\.\d+)+([\w.+-]*)$/ // a release's tag; at most 100 characters
 
-// After the inspection: the PR, its reviews and its ticket's status comment, the merge, held windows, escapes, and
+// After the review: the PR, its reviews and its ticket's status comment, the merge, held windows, escapes, and
 // the release cut.
 export function createRelease(cx: Deps, mods: () => Ctx) {
   const {
@@ -85,7 +86,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     )
   }
   // The ticket's whole life in one comment, edited in place: the item as stored (its run, turns and dollars, the last
-  // inspection's verdict per criterion, its PR, merge, held window, release) and its earlier runs' ends. Only the
+  // review's verdict per criterion, its PR, merge, held window, release) and its earlier runs' ends. Only the
   // journal's own facts: the criteria's text (the ticket's), no evidence or notes (agents' text); redacted whole. edited:
   // the ticket's description changed since the run's first start read it (the run goes on with what it read).
   const statusOf = (r: ItemRow, edited = false, rounds: FactoryReview[] = []) =>
@@ -202,26 +203,26 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     const n = store.setRelease(r, tag)
     if (n) (log(r, r.state, r.state, `released in ${tag}`), status(r.project, r.key))
   }
-  // An open PR whose head is no longer the inspected commit (a push after review, a force-push): the worktree is moved
-  // to that head, and a new round inspects it (settle: a pass back to pr on the same PR, a fail to the builder). Moved
-  // only from a clean tree whose HEAD is the inspected commit or behind the head: no local work is lost. Else, and
-  // uninspected lines (no round to run again), it waits on M2 with why logged once a head.
-  async function reinspect(r: ItemRow, head: string, fetched: Fetched) {
+  // An open PR whose head is no longer the reviewed commit (a push after review, a force-push): the worktree is moved
+  // to that head, and a new round reviews it (settle: a pass back to pr on the same PR, a fail to the builder). Moved
+  // only from a clean tree whose HEAD is the reviewed commit or behind the head: no local work is lost. Else, and
+  // unreviewed lines (no round to run again), it waits on M2 with why logged once a head.
+  async function rereview(r: ItemRow, head: string, fetched: Fetched) {
     const w = db.workspace(r.workspace!),
       c = config(r.project),
       dir = db.project(r.project)?.path
-    if (!w?.dir || !dir || !c || c.inspector === false || isDoc(r)) return false
+    if (!w?.dir || !dir || !c || isDoc(r) || !seatsOf(r, c, false)) return false
     const h = settings.hostEnv(),
       env = gitEnv(h)
     const git = (args: string[]) => runFile(['git', ...args], { cwd: w.dir, env, timeoutMs: 60_000 })
-    const k = `reinspect\n${runKey(r)}\n${head}`,
+    const k = `rereview\n${runKey(r)}\n${head}`,
       no = (why: string) => {
         if (!noted.has(k))
           log(
             r,
             'pr',
             'pr',
-            `PR head ${head.slice(0, 12)} not inspected: ${settings.redact(why, h.secrets).slice(0, 300)}`,
+            `PR head ${head.slice(0, 12)} not reviewed: ${settings.redact(why, h.secrets).slice(0, 300)}`,
           )
         noted.add(k)
         return false
@@ -243,7 +244,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     const now = must(r.project, r.key)
     if (cx.down || now.state !== 'pr' || now.run !== r.run || halted(r.project) || st.head?.sha !== head || st.dirty)
       return false
-    move(now, 'inspecting', `PR head moved to ${head}`, {
+    move(now, 'reviewing', `PR head moved to ${head}`, {
       ...mods().roundOf(now, c, st),
       merge_wait: null,
       comment: null,
@@ -268,7 +269,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     if (push.code !== 0)
       throw new Error(`git push: ${settings.redact(push.stderr.trim() || `exit ${push.code}`, h.secrets)}`)
     if (from === 'waiting-human' ? must(r.project, r.key).state !== from : !still(r, from)) return // the human's: no limit holds it
-    // The run's own PR already (reinspect: its head moved, inspected again): the same PR, no gh pr create.
+    // The run's own PR already (rereview: its head moved, reviewed again): the same PR, no gh pr create.
     const had = store.prMade(r)
     // An open PR of the branch already (made outside the line, or by an earlier run): the push above is on it, adopted.
     // Its URL is the one gh names after "already exists:", never looked up: a lookup by branch name can find a fork's or
@@ -495,7 +496,10 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
   async function mergeWait(r: ItemRow, m: FactoryMerge, v: GhMerged, dir: string, env: Record<string, string>) {
     const at = r.sha?.slice(0, 12) ?? '?',
       c = config(r.project)
-    const head = mergeFirstWait(r.sha, verdictOf(r), v.headRefOid, checkList(v.statusCheckRollup))
+    // M1's pass is this round's last seat's: an earlier seat's pass is not every reviewer's (a human resolve past a
+    // later seat), nor is an earlier round's
+    const last = Math.max(0, seatsOf(r, c!, false) - 1)
+    const head = mergeFirstWait(r.sha, verdictOf(r, r.round, last), v.headRefOid, checkList(v.statusCheckRollup))
     if (head) return head
     const sha = r.sha!
     const o = await prOpenReview(dir, Number(/\/pull\/(\d+)$/.exec(r.reason!)?.[1]), env).catch(
@@ -771,7 +775,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
           }),
             ticket(r, 'done'))
         else if (v.state === 'CLOSED') move(r, 'closed', r.reason)
-        else if (moved && (await reinspect(r, String(v.headRefOid), fetched))) return // moved: a sha
+        else if (moved && (await rereview(r, String(v.headRefOid), fetched))) return // moved: a sha
         else if (v.state === 'OPEN' && m && !halted(r.project)) await mergeStep(r, m, v, dir)
       })
     }

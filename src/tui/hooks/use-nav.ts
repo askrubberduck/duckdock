@@ -42,7 +42,7 @@ export function useNav() {
   const mode = useRef<Mode>({ escAt: 0, quitAt: 0 })
 
   // Selection: the workspaces row (picked, else the selected chat's workspace, else the first row) scopes the
-  // chat tabs, in creation order (stable: a tab never moves), a reviewer's or inspector's right after the chat it checks.
+  // chat tabs, in creation order (stable: a tab never moves), a reviewer's (review or factory) right after the chat it checks.
   const q = filter?.q.toLowerCase() ?? ''
   const wsList = wsRows(q)
   const chatsOf = (k: string | undefined) => {

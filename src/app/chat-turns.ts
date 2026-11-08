@@ -235,7 +235,7 @@ export const planItem = (i: Item) =>
 export const lineAsk = (i: Item) =>
   i.k === 'tool' && i.call && !i.result?.isError ? lineAskOf(i.call.name, i.call.input) : undefined
 
-// An inspector's verdict or a builder's dispute, as the Factory shows them (a refused call: its tool row).
+// A reviewer's verdict or a builder's dispute, as the Factory shows them (a refused call: its tool row).
 export const verdictCall = (i: Item) =>
   i.k === 'tool' && i.call && !i.result?.isError ? verdictCallOf(i.call.name, i.call.input) : undefined
 

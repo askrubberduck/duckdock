@@ -189,8 +189,8 @@ export function Chat({
   hidden?: boolean // under a modal dialog: not on screen, so nothing is marked seen
   changes: () => void // open the Changes panel
   from?: string // the chat this one continues (Session.handoffFrom)
-  // of: the chat this one checks (Session.reviewOf, inspectOf); by: the chats that check this one, as their tabs name them
-  checks?: { of?: { id: string; how: 'reviews' | 'inspects' }; by: { title: string; open: () => void }[] }
+  // of: the chat this one checks (Session.reviewOf, itemReviewOf); by: the chats that check this one, as their tabs name them
+  checks?: { of?: { id: string; how: 'reviews' | 'factoryReviews' }; by: { title: string; open: () => void }[] }
   link: Link
   image: LoadImage // a user message's image by id (session.image)
   fork?: ForkAt

@@ -48,7 +48,7 @@ export const FACTORY_LOOK: Record<FactoryState, { glyph: string; role: Role }> =
   queued: { glyph: '○', role: 'dim' },
   claimed: { glyph: '◔', role: 'accent' },
   working: { glyph: '●', role: 'accent' },
-  inspecting: { glyph: '◐', role: 'accent' },
+  reviewing: { glyph: '◐', role: 'accent' },
   'waiting-human': { glyph: '!', role: 'warn' },
   delivered: { glyph: '▣', role: 'warn' },
   accepted: { glyph: '✓', role: 'ok' },
@@ -60,7 +60,7 @@ export const FACTORY_LOOK: Record<FactoryState, { glyph: string; role: Role }> =
   closed: { glyph: '✕', role: 'gh-danger' },
   dropped: { glyph: '–', role: 'dim' },
 }
-// An inspector's criterion, passed or not.
+// A reviewer's criterion, passed or not.
 export const CRITERION_LOOK = {
   pass: { glyph: '✓', role: 'ok' },
   fail: { glyph: '✗', role: 'err' },

@@ -687,7 +687,7 @@ const TODAY: Record<string, object> = {
     type: 'object',
     required: ['criterion', 'why'],
     properties: {
-      criterion: { type: 'string', description: 'Its id, as the inspection named it (c2, say)' },
+      criterion: { type: 'string', description: 'Its id, as the review named it (c2, say)' },
       why: { type: 'string', description: 'Up to 4000 characters: why it does not belong to this task' },
     },
   },
@@ -753,7 +753,7 @@ test("every tool's inputSchema is made of its zod schema, as it was written by h
   const got = new Map<string, any>()
   for (const env of [
     {},
-    { DUCKDOCK_MCP_INSPECTOR: '1' },
+    { DUCKDOCK_MCP_REVIEWER: '1' },
     { DUCKDOCK_MCP_BUILDER: '1', DUCKDOCK_MCP_DOC: '1' },
     { DUCKDOCK_MCP_ROLE: '1' },
     { DUCKDOCK_MCP_PRODUCT: '1' },

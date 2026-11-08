@@ -698,7 +698,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     const s = must(id)
     const title = titleOf(redact(t, l.secrets))
     const o = db.sessionOpts(id) // a checker keeps hostd's title, which names what it checks
-    if (db.renamed(id) || o.reviewOf || o.inspectOf || !title || title === titleOf(s.title)) return // titleOf: the echo of a rename's longer name
+    if (db.renamed(id) || o.reviewOf || o.itemReviewOf || !title || title === titleOf(s.title)) return // titleOf: the echo of a rename's longer name
     l.titling = undefined
     db.setTitle(id, title)
     if (s.workspace.label !== s.title) return broadcast('session', must(id))
@@ -968,12 +968,12 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         handoffFrom?: SessionId
         title?: string
         factory?: boolean
-        inspector?: boolean
+        reviewer?: boolean
         role?: string
         product?: boolean
         startedBy?: SessionId
         reviewOf?: SessionId
-        inspectOf?: SessionId
+        itemReviewOf?: SessionId
       },
     ) {
       const w = mods().liveWs(p.workspace)
@@ -991,12 +991,12 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         ...opts,
         ...(link?.handoffFrom && { handoffFrom: link.handoffFrom }),
         ...(link?.factory && { factory: true }),
-        ...(link?.inspector && { inspector: true }),
+        ...(link?.reviewer && { reviewer: true }),
         ...(link?.role && { role: link.role }),
         ...(link?.product && { product: true }),
         ...(link?.startedBy && { startedBy: link.startedBy }),
         ...(link?.reviewOf && { reviewOf: link.reviewOf }),
-        ...(link?.inspectOf && { inspectOf: link.inspectOf }),
+        ...(link?.itemReviewOf && { itemReviewOf: link.itemReviewOf }),
       }) // send titles it
       // A fork's or handoff's chat comes titled, so send's retitle skips it: it labels the workspace as retitle would,
       // unless its source was untitled (still named as its workspace).

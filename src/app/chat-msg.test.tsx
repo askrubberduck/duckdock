@@ -223,7 +223,9 @@ test('checks: a checker names the chat it checks, a checked chat its checkers, e
         checks,
       } as never),
     )
-  expect(at({ of: { id: 'a', how: 'inspects' }, by: [] })).toMatch(/<button class="link">Inspects «fix it»<\/button>/)
+  expect(at({ of: { id: 'a', how: 'factoryReviews' }, by: [] })).toMatch(
+    /<button class="link">Reviews «fix it»<\/button>/,
+  )
   const h = at({
     by: [
       { title: 'review r1', open: () => {} },

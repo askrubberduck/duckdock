@@ -18,7 +18,19 @@ import {
 } from '../protocol.ts'
 import { openDb } from './db.ts'
 import { git } from './git.ts'
-import { agent, cleanup, client, commit, line, moveRig, start, temp, until, type Inspector } from './hostd-harness.ts'
+import {
+  agent,
+  cleanup,
+  client,
+  commit,
+  line,
+  moveRig,
+  start,
+  temp,
+  until,
+  type Reviewer,
+  seats,
+} from './hostd-harness.ts'
 
 afterEach(cleanup)
 
@@ -89,7 +101,7 @@ async function product(factory: object = {}, watch: object | null = {}) {
       10_000,
       `product message ${sends}`,
     )
-  const decide = (p: Inspector, subject: string, verdict: string, reason: string, text?: string) =>
+  const decide = (p: Reviewer, subject: string, verdict: string, reason: string, text?: string) =>
     l.c.call('factory.decide', { token: p.token, subject, verdict, reason, ...(text && { text }) })
   const decisions = (query?: string) =>
     l.c.call<FactoryDecision[]>('factory.decisions', { project: l.p.id, ...(query && { query }) })
@@ -260,7 +272,7 @@ test("3: three blocks in a row pause the project's autopass (rules and the produ
     patch: {
       factory: {
         stallTurns: 10,
-        inspector: false,
+        ...seats(0),
         wip: 3,
         product: { role: 'pm' },
         watch: { model: WATCH },
@@ -361,7 +373,7 @@ test("5: a builder's question to the human goes to the product first: its answer
 
 test('5b: a dispute goes to the product first; its drop, past the watch, leaves the criterion out; a fixed criterion is never dropped, whoever says so', async () => {
   const { c, p, a, home, pm, decide, item, reasons, turn, sent, token, decisions } = await product({
-    inspector: {},
+    ...seats(1),
     retries: 5,
   })
   const ws = (await item('ENG-1')).workspace,
@@ -370,7 +382,7 @@ test('5b: a dispute goes to the product first; its drop, past the watch, leaves 
   await git(dir, ['add', '.'])
   await commit(dir, 'work')
   ;(await turn(0))({ type: 'turn_complete' })
-  const i = await until(() => (a.insp[0]?.sends.length ? a.insp[0] : null), 10_000, 'inspection 1')
+  const i = await until(() => (a.revs[0]?.sends.length ? a.revs[0] : null), 10_000, 'review 1')
   await c.call('factory.verdict', {
     token: i.token,
     criteria: ['c1', 'c2', 'c3'].map((id) => ({ id, pass: false, evidence: `checked ${id}` })),

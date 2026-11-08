@@ -1,22 +1,22 @@
-// Protected paths (factory.ts touched): an inspected item whose branch touches one is inspected first, and a pass goes
-// to the human instead of a PR; an uninspected one goes to the human at its claim. Scripted agents and a fake gh.
+// Protected paths (factory.ts touched): a reviewed item whose branch touches one is reviewed first, and a pass goes
+// to the human instead of a PR; an unreviewed one goes to the human at its claim. Scripted agents and a fake gh.
 import { afterEach, expect, test } from 'bun:test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import type { AdapterFactory } from '../protocol.ts'
 import { git } from './git.ts'
-import { cleanup, commit, fakeGh, line, until, type Inspector } from './hostd-harness.ts'
+import { cleanup, commit, fakeGh, line, until, type Reviewer, seats } from './hostd-harness.ts'
 type Client = Awaited<ReturnType<typeof line>>['c']
 
 afterEach(cleanup)
 
 const { ghCalls, ghReset, prIs } = fakeGh()
 const prs = () => ghCalls().filter((l) => l.startsWith('pr '))
-const inspector = (insp: Inspector[]) =>
-  until(() => (insp[0]?.sends.length ? insp[0]! : null), 10_000, "the inspector's prompt")
-// The inspector's verdict on its latest prompt, failing those in fail, and the end of its turn.
-const answer = async (c: Client, i: Inspector, fail: string[] = []) => {
+const reviewer = (revs: Reviewer[]) =>
+  until(() => (revs[0]?.sends.length ? revs[0]! : null), 10_000, "the reviewer's prompt")
+// The reviewer's verdict on its latest prompt, failing those in fail, and the end of its turn.
+const answer = async (c: Client, i: Reviewer, fail: string[] = []) => {
   const ids = [...i.sends.at(-1)!.matchAll(/^- (c\d+): /gm)].map((m) => m[1]!)
   await c.call('factory.verdict', {
     token: i.token,
@@ -26,7 +26,7 @@ const answer = async (c: Client, i: Inspector, fail: string[] = []) => {
   i.emits.at(-1)!({ type: 'turn_complete' })
 }
 
-test('not inspected: a commit under .github/ waits for the human at its claim, no PR', async () => {
+test('not reviewed: a commit under .github/ waits for the human at its claim, no PR', async () => {
   ghReset()
   const cwds: string[] = []
   const { c, p, a, reach } = await line(
@@ -46,17 +46,17 @@ test('not inspected: a commit under .github/ waits for the human at its claim, n
   emit({ type: 'turn_complete', costUsd: 0.1 })
   const it = await reach('ENG-1', 'waiting-human')
   expect(it.reason).toBe('protected paths changed: .github/workflows/ci.yml')
-  expect([it.class, it.classBy]).toEqual(['deep', 'protected']) // raised before any inspector
+  expect([it.class, it.classBy]).toEqual(['deep', 'protected']) // raised before any reviewer
   await Bun.sleep(300)
-  expect([it.inspector, a.insp.length, prs()]).toEqual([null, 0, []])
+  expect([it.reviewer, a.revs.length, prs()]).toEqual([null, 0, []])
 })
 
-test('inspected: a protected change gets its inspector; the pass waits for the human, whose PR carries the table and merges past M1', async () => {
+test('reviewed: a protected change gets its reviewer; the pass waits for the human, whose PR carries the table and merges past M1', async () => {
   ghReset()
-  const { c, p, a, reach, item } = await line('commit', { inspector: {}, protected: ['f*.txt'], merge: {} })
+  const { c, p, a, reach, item } = await line('commit', { ...seats(1), protected: ['f*.txt'], merge: {} })
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-2' })
-  const i = await inspector(a.insp)
-  expect((await item('ENG-2')).state).toBe('inspecting')
+  const i = await reviewer(a.revs)
+  expect((await item('ENG-2')).state).toBe('reviewing')
   await answer(c, i)
   const it = await reach('ENG-2', 'waiting-human')
   expect(it.reason).toBe('protected paths changed: f1.txt')
@@ -78,23 +78,23 @@ test('inspected: a protected change gets its inspector; the pass waits for the h
   await until(() => (prs().some((l) => l.startsWith('pr merge')) ? true : null), 10_000, 'the merge') // M1 met: the verdict is on its sha, M5 by the resolve
 }, 30_000)
 
-test('inspected: a failing inspection of a protected change goes back to the builder, not to the human', async () => {
-  const { c, p, a, list } = await line('commit', { inspector: {}, protected: ['f*.txt'] })
+test('reviewed: a failing review of a protected change goes back to the builder, not to the human', async () => {
+  const { c, p, a, list } = await line('commit', { ...seats(1), protected: ['f*.txt'] })
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-3' })
-  await answer(c, await inspector(a.insp), ['c1'])
+  await answer(c, await reviewer(a.revs), ['c1'])
   await until(
-    async () => ((await list()).log.some((l) => l.from === 'inspecting' && l.to === 'working') ? true : null),
+    async () => ((await list()).log.some((l) => l.from === 'reviewing' && l.to === 'working') ? true : null),
     10_000,
     'back to working',
   )
   expect((await list()).log.map((l) => l.to)).not.toContain('waiting-human')
 })
 
-test('a commit outside protected paths: the inspector starts', async () => {
-  const { c, p, a, item } = await line('commit', { inspector: {} })
+test('a commit outside protected paths: the reviewer starts', async () => {
+  const { c, p, a, item } = await line('commit', { ...seats(1) })
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-4' })
-  await until(() => (a.insp[0]?.sends.length ? true : null), 10_000, "the inspector's prompt")
-  expect((await item('ENG-4')).state).toBe('inspecting')
+  await until(() => (a.revs[0]?.sends.length ? true : null), 10_000, "the reviewer's prompt")
+  expect((await item('ENG-4')).state).toBe('reviewing')
 })
 
 test("a protected change never raises the human's class", async () => {

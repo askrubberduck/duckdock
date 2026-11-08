@@ -12,7 +12,7 @@ import { lessonIds } from './factory-lessons.ts'
 import { CLOSE, closeness, wordsOf } from './factory-policy.ts'
 import { createFactoryStore } from './factory-store.ts'
 import { git } from './git.ts'
-import { cleanup, commit, fakeGh, line, until, type Inspector } from './hostd-harness.ts'
+import { cleanup, commit, fakeGh, line, until, type Reviewer, seats } from './hostd-harness.ts'
 type Line = Awaited<ReturnType<typeof line>>
 
 afterEach(cleanup)
@@ -35,8 +35,8 @@ void mock.module('../adapters/claude.ts', () => ({
 afterEach(() => void ((says = () => ''), (bodies = [])))
 
 const ids = (prompt: string) => [...prompt.matchAll(/^- (c\d+): /gm)].map((m) => m[1]!)
-// The inspector's latest brief answered, fail failing, and its turn ended.
-const verdict = async (l: Line, i: Inspector, fail: string, evidence: string) => {
+// The reviewer's latest brief answered, fail failing, and its turn ended.
+const verdict = async (l: Line, i: Reviewer, fail: string, evidence: string) => {
   await l.c.call('factory.verdict', {
     token: i.token,
     criteria: ids(i.sends.at(-1)!).map((id) => ({
@@ -64,17 +64,17 @@ const seed = (l: Line, id: number, state: string, text: string) =>
 // The builder's first message of the item whose task contains text.
 const first = (l: Line, text: string) =>
   until(() => l.a.sends.find((s) => s.includes(text)) ?? null, 10_000, `the first message of "${text}"`)
-// Two rounds of fail through the inspector chat, the same criterion (commit: the builder commits each time it is told).
+// Two rounds of fail through the reviewer chat, the same criterion (commit: the builder commits each time it is told).
 async function failing(factory: object, prompt = PROMPT) {
-  const l = await line('commit', { inspector: {}, retries: 2, ...factory })
+  const l = await line('commit', { ...seats(1), retries: 2, ...factory })
   await l.c.call('secret.set', { name: 'API_TOKEN', value: SECRET })
   await l.enqueueText('ENG-1', prompt)
-  const i = await until(() => (l.a.insp[0]?.sends.length ? l.a.insp[0]! : null), 10_000, "the inspector's brief")
+  const i = await until(() => (l.a.revs[0]?.sends.length ? l.a.revs[0]! : null), 10_000, "the reviewer's brief")
   await verdict(l, i, 'c1', `the redirect test fails, token ${SECRET}`)
   return { ...l, i }
 }
 
-test("1: an inspection's fail proposes one lesson, proposed and not active, from hostd's facts framed as data; the same cause again is a duplicate, not a new one", async () => {
+test("1: a review's fail proposes one lesson, proposed and not active, from hostd's facts framed as data; the same cause again is a duplicate, not a new one", async () => {
   says = () => `Run the login e2e test before you commit a router change; never skip it (${SECRET}).`
   const l = await failing({ watch: { model: WATCH }, retries: 1 }) // the second fail parks: no builder at work as the test ends
   const [one] = await until(async () => ((x) => (x.length ? x : null))(await lessons(l)), 10_000, 'a proposed lesson')
@@ -86,7 +86,7 @@ test("1: an inspection's fail proposes one lesson, proposed and not active, from
   const u = bodies[0]!.text
   expect(bodies[0]!.model).toBe('sonnet')
   for (const s of [
-    'inspection failed: c1',
+    'review failed: c1',
     'c1 the login works: the redirect test fails',
     '<data>',
     'diffstat: 1 file changed',
@@ -99,7 +99,7 @@ test("1: an inspection's fail proposes one lesson, proposed and not active, from
   await verdict(l, l.i, 'c1', 'the redirect test still fails')
   await until(() => (lessonLog(l).length > 1 ? true : null), 10_000, "the duplicate's log row")
   expect(lessonLog(l)).toEqual([
-    '#1 proposed from inspection failed: c1',
+    '#1 proposed from review failed: c1',
     '#1 duplicate of #1: Before committing a router change, run the login e2e test; never skip it.',
   ])
   expect((await lessons(l)).map((x) => [x.id, x.state])).toEqual([[1, 'proposed']])
@@ -288,10 +288,10 @@ test("7: a secret on a cut's edge leaves no part of it: in the model's lesson, t
   const m = await first(l, 'ENG-3: fix the login redirect again')
   expect(m).toContain('- ENG-1 (ENG-1: fix the login redirect zzz')
   expect(m.slice(m.indexOf('similar past tasks'))).not.toContain('tok-')
-  await l.reach('ENG-3', 'inspecting') // its builder's commit done before the repo goes
+  await l.reach('ENG-3', 'reviewing') // its builder's commit done before the repo goes
 }, 40_000)
 
-test("8: a past task is found by its journal's reasons and by its failed inspection's evidence and notes", async () => {
+test("8: a past task is found by its journal's reasons and by its failed review's evidence and notes", async () => {
   // a reason only the journal has: the builder's question to the human
   const l = await line('held')
   await l.enqueue('ENG-1', 'x', { title: 'repair the sign-in' })
@@ -303,10 +303,10 @@ test("8: a past task is found by its journal's reasons and by its failed inspect
   expect(await first(l, 'ENG-2: keycloak setup')).toContain(
     '- ENG-1 (ENG-1: repair the sign-in) — dropped — by the human',
   )
-  // the inspector's evidence and notes
-  const f = await line('commit', { inspector: {}, retries: 0, wip: 3 })
+  // the reviewer's evidence and notes
+  const f = await line('commit', { ...seats(1), retries: 0, wip: 3 })
   await f.enqueue('ENG-1', 'x', { title: 'repair the sign-in' })
-  const i = await until(() => (f.a.insp[0]?.sends.length ? f.a.insp[0]! : null), 10_000, "the inspector's brief")
+  const i = await until(() => (f.a.revs[0]?.sends.length ? f.a.revs[0]! : null), 10_000, "the reviewer's brief")
   await f.c.call('factory.verdict', {
     token: i.token,
     criteria: ids(i.sends[0]!).map((id) => ({
@@ -325,21 +325,21 @@ test("8: a past task is found by its journal's reasons and by its failed inspect
   ]) {
     await f.enqueueText(key!, prompt!)
     expect(await first(f, prompt!)).toContain('- ENG-1 (ENG-1: repair the sign-in) — dropped — by the human')
-    await f.reach(key!, 'inspecting')
+    await f.reach(key!, 'reviewing')
   }
 }, 40_000)
 
 // The same lesson normalized is always a duplicate, even with no word long enough to compare: factory-policy.test.ts's
 // closestLesson.
 
-test("10: a secret rotated while the inspector runs: its old value, in the evidence or the model's answer, is redacted with the chat's own secrets (the lesson, its request, the search)", async () => {
+test("10: a secret rotated while the reviewer runs: its old value, in the evidence or the model's answer, is redacted with the chat's own secrets (the lesson, its request, the search)", async () => {
   const OLD = 'old-r0tated-7713'
   says = () => `Never print the token ${OLD} in a test.`
-  const l = await line('commit', { inspector: {}, retries: 0, watch: { model: WATCH } })
+  const l = await line('commit', { ...seats(1), retries: 0, watch: { model: WATCH } })
   await l.c.call('settings.setLocal', { project: l.p.id, patch: { env: { API_TOKEN: '${secret:API_TOKEN}' } } })
   await l.c.call('secret.set', { name: 'API_TOKEN', value: OLD })
   await l.enqueueText('ENG-1', PROMPT)
-  const i = await until(() => (l.a.insp[0]?.sends.length ? l.a.insp[0]! : null), 10_000, "the inspector's brief")
+  const i = await until(() => (l.a.revs[0]?.sends.length ? l.a.revs[0]! : null), 10_000, "the reviewer's brief")
   await l.c.call('secret.set', { name: 'API_TOKEN', value: 'new-r0tated-2291' }) // the chat still holds the old one
   await l.c.call('factory.verdict', {
     token: i.token,

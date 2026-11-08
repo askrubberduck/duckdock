@@ -11,7 +11,7 @@ import {
   type Workspace,
 } from '../protocol.ts'
 import { openDb } from './db.ts'
-import { aTick, cleanup, fakeGh, line, type Mode, until } from './hostd-harness.ts'
+import { aTick, cleanup, fakeGh, line, type Mode, until, seats } from './hostd-harness.ts'
 
 afterEach(cleanup)
 fakeGh()
@@ -77,7 +77,7 @@ async function builder(factory: object = {}, mode: Mode = 'hang') {
   return { ...l, token, propose }
 }
 
-test("a builder's proposals wait in the gate: no wip place, no chat; a fourth from the run, another chat or the inspector is refused", async () => {
+test("a builder's proposals wait in the gate: no wip place, no chat; a fourth from the run, another chat or the reviewer is refused", async () => {
   const { c, p, propose, list, reach, a } = await builder({ wip: 2 })
   expect([(await propose('a')).key, (await propose('b')).key, (await propose('c')).key]).toEqual([
     'FP-1',
@@ -126,11 +126,11 @@ test("a builder's proposals wait in the gate: no wip place, no chat; a fourth fr
   expect(listed(true, true, true).some((t) => t.name === 'factory_propose')).toBe(false)
 }, 30_000)
 
-test('the inspector cannot propose; the builder still can while its item is inspected', async () => {
-  const { c, p, reach, a, list } = await line('commit', { inspector: {} })
+test('the reviewer cannot propose; the builder still can while its item is reviewed', async () => {
+  const { c, p, reach, a, list } = await line('commit', { ...seats(1) })
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-1' })
-  await reach('ENG-1', 'inspecting')
-  const i = await until(() => a.insp[0]?.token ?? null, 10_000, 'the inspector')
+  await reach('ENG-1', 'reviewing')
+  const i = await until(() => a.revs[0]?.token ?? null, 10_000, 'the reviewer')
   await expect(c.call('factory.propose', { token: i, title: 'x', prompt: 'y' })).rejects.toThrow(
     'this chat builds no item now',
   )

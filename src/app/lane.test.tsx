@@ -136,9 +136,9 @@ test("a review round card lists its findings with file:line and status, and link
   expect(h2).not.toContain('class="eb"')
 })
 
-// DD-55: the lane's cards are the Factory's: a failed inspection's card opens on the Verdict, a dispute's need is the
+// DD-55: the lane's cards are the Factory's: a failed review's card opens on the Verdict, a dispute's need is the
 // Dispute card (its evidence too), the criterion marks look.ts's.
-test("the lane's inspect card and dispute need are the Factory's Verdict and Dispute", async () => {
+test("the lane's review card and dispute need are the Factory's Verdict and Dispute", async () => {
   const v = {
     run: 1,
     round: 1,
@@ -151,7 +151,7 @@ test("the lane's inspect card and dispute need are the Factory's Verdict and Dis
       { id: 'c2', text: 'under 1 s', pass: false, evidence: '1.8 s' },
     ],
   }
-  const h = html(<EventCard c={{ k: 'inspect', ts: 1, pass: false, why: null, v }} />)
+  const h = html(<EventCard c={{ k: 'reviewers', ts: 1, pass: false, why: null, v }} />)
   expect(h).toContain('class="fac-verdict" data-verdict="1/2" data-pass="false" open=""')
   expect(h).toContain('<b class="err">✗</b> under 1 s<pre>1.8 s</pre>')
   const mock = createMockClient()

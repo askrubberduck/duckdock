@@ -149,7 +149,7 @@ export function openDb(home: string) {
       ...(o.plan && { plan: true }),
       ...(o.handoffFrom && { handoffFrom: o.handoffFrom }),
       ...(o.reviewOf && { reviewOf: o.reviewOf }),
-      ...(o.inspectOf && { inspectOf: o.inspectOf }),
+      ...(o.itemReviewOf && { itemReviewOf: o.itemReviewOf }),
       ...(r.context && { context: JSON.parse(r.context) }),
       ...(r.todos && { todos: JSON.parse(r.todos) }),
       ...(r.moved_from && { movedFrom: JSON.parse(r.moved_from) }),
@@ -414,12 +414,12 @@ type SessionOpts = {
   plan?: boolean
   handoffFrom?: SessionId
   factory?: boolean
-  inspector?: boolean
+  reviewer?: boolean
   role?: string
   product?: boolean
   startedBy?: SessionId
   reviewOf?: SessionId
-  inspectOf?: SessionId
+  itemReviewOf?: SessionId
 }
 // The project's factory switches (factory.ts switches): halted (factory.halt); paused: its autopass (rules and the
 // product's verdicts taking effect by themselves), after blocks blocked decisions in a row (factory.resume).

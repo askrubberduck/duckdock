@@ -74,7 +74,7 @@ export const lineAskOf = (name: string, input: unknown) => {
     ? { to: typeof x.to === 'string' ? x.to : 'human', question: x.question, ...(options.length && { options }) }
     : undefined
 }
-// An inspector's factory_verdict call: each criterion's id, pass and evidence, and its notes (the agent's: untrusted).
+// A reviewer's factory_verdict call: each criterion's id, pass and evidence, and its notes (the agent's: untrusted).
 export const verdictCallOf = (name: string, input: unknown) => {
   const x =
     /^(mcp__duckdock__|duckdock\.)factory_verdict$/.test(name) && input && typeof input === 'object'
@@ -130,7 +130,7 @@ export const factoryOf = (text: string): { text: string; bad: boolean } | undefi
   const s = text.slice(18)
   return {
     text: s,
-    bad: /^(not done yet|the project's check|an inspection of your work|your last turn failed)/.test(s),
+    bad: /^(not done yet|the project's check|a review of your work|your last turn failed)/.test(s),
   }
 }
 // A chat's session_message call: the sent message's card (message_sent) stands for it.

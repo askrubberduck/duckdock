@@ -1,12 +1,12 @@
 // Roles and factory_ask (factory.ts ask, roleStep, roleAnswer, answer): a builder's question goes to a role's read-only
 // chat in its worktree, or to the human; the answer comes as its next message, its turn's end meanwhile unjudged.
-// Scripted agents (held: the test ends each turn; a role chat is apart, as an inspector).
+// Scripted agents (held: the test ends each turn; a role chat is apart, as a reviewer).
 import { afterEach, expect, test } from 'bun:test'
 
 import type { AdapterFactory, AdapterStart, FactoryMetrics, Session, Workspace } from '../protocol.ts'
 import { openDb } from './db.ts'
 import { git } from './git.ts'
-import { agent, aTick, cleanup, client, commit, line, start, until } from './hostd-harness.ts'
+import { agent, aTick, cleanup, client, commit, line, start, until, seats } from './hostd-harness.ts'
 
 afterEach(cleanup)
 
@@ -150,8 +150,8 @@ test("3: a role that ends two turns without an answer: reminded once, then its q
   expect(r.sends).toHaveLength(2)
 }, 20_000)
 
-test("4: four questions an attempt, one open at a time; factory_ask from a role, an inspector or another chat, and factory_answer off the role's chat, are refused", async () => {
-  const { c, p, a, item, end, ask, role, sent, token, reasons } = await asking({ inspector: {} })
+test("4: four questions an attempt, one open at a time; factory_ask from a role, a reviewer or another chat, and factory_answer off the role's chat, are refused", async () => {
+  const { c, p, a, item, end, ask, role, sent, token, reasons } = await asking({ ...seats(1) })
   await ask('architect', 'q1')
   await expect(ask('human', 'q1 again')).rejects.toThrow('a question is open already')
   const r = await role()
@@ -174,15 +174,15 @@ test("4: four questions an attempt, one open at a time; factory_ask from a role,
   const other = await until(() => a.tokens[1] ?? null, 10_000, 'the side chat')
   await expect(ask('human', 'from aside', other)).rejects.toThrow('this chat builds no item now')
   await expect(c.call('factory.role_answer', { token: other, text: 'x' })).rejects.toThrow('no open question')
-  // the inspector: the builder's work committed, its turn over
+  // the reviewer: the builder's work committed, its turn over
   const ws = (await item('ENG-1')).workspace,
     dir = (await c.call<Workspace[]>('workspace.list', { project: p.id })).find((x) => x.id === ws)!.dir
   await Bun.write(`${dir}/done.txt`, 'x\n')
   await git(dir, ['add', '.'])
   await commit(dir, 'work')
   await end(3)
-  const i = await until(() => a.insp[0]?.token ?? null, 10_000, 'the inspector')
-  await expect(ask('human', 'from the inspector', i)).rejects.toThrow('this chat builds no item now')
+  const i = await until(() => a.revs[0]?.token ?? null, 10_000, 'the reviewer')
+  await expect(ask('human', 'from the reviewer', i)).rejects.toThrow('this chat builds no item now')
   await expect(c.call('factory.role_answer', { token: i, text: 'x' })).rejects.toThrow('no open question')
   // the tools: factory_ask in a builder's chat, factory_answer in a role's, and neither lists the chat tools
   const { listed } = await import('../mcp.ts')
@@ -216,7 +216,7 @@ test("5: the role's chat is read-only (plan mode) in the item's worktree, briefe
   expect(starts.find((x) => x.mcp?.env.DUCKDOCK_MCP_TOKEN === a.tokens[0])!.disallowedTools).toBeUndefined()
   expect(r.cwd).toBe((await c.call<Session[]>('session.list')).find((x) => x.id === it.session)!.workspace.dir)
   const env = envs.find((e) => e.DUCKDOCK_MCP_TOKEN === r.token)!
-  expect([env.DUCKDOCK_MCP_ROLE, env.DUCKDOCK_MCP_BUILDER, env.DUCKDOCK_MCP_INSPECTOR]).toEqual([
+  expect([env.DUCKDOCK_MCP_ROLE, env.DUCKDOCK_MCP_BUILDER, env.DUCKDOCK_MCP_REVIEWER]).toEqual([
     '1',
     undefined,
     undefined,
@@ -277,7 +277,7 @@ test('[roles]: a plan-mode agent and a brief of at most 4000 characters, under a
 test('a role row naming codex past the settings check gets no chat: its question goes to the human', async () => {
   const { c, p, a, home, item, ask, reasons } = await asking()
   openDb(home).setSettings(`local:${p.id}`, {
-    factory: { stallTurns: 10, inspector: false },
+    factory: { stallTurns: 10, ...seats(0) },
     roles: { architect: { agent: 'codex', brief: 'b' } },
   })
   await ask('architect', 'Which store?')

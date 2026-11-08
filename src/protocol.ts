@@ -279,7 +279,7 @@ export type AgentEvent =
   | { type: 'review'; review: Review }
 
 // A review of one chat's work by a read-only chat of another agent family (its reviewer), answered with the
-// inspector's factory_verdict on the workspace's HEAD at the round's start (sha). pass: APPROVE when every criterion
+// reviewer's factory_verdict on the workspace's HEAD at the round's start (sha). pass: APPROVE when every criterion
 // passes, null while the reviewer works (error: why it gave none). since: what changed from the round before
 // ("2 commits, 3 files"). posted: its table was commented on the branch's PR. error: the round has no verdict (the
 // worktree moved during it, the reviewer gave none, hostd restarted...). A finding is the reviewer's (text untrusted);
@@ -353,7 +353,7 @@ export interface Session {
   plan?: boolean
   handoffFrom?: SessionId // created by session.handoff from this session
   reviewOf?: SessionId // a reviewer chat (workspace.review) of this session
-  inspectOf?: SessionId // a factory inspector chat of this session (its item's builder)
+  itemReviewOf?: SessionId // a factory reviewer chat of this session (its item's builder)
   movedFrom?: { host: string; session: SessionId } // copied here by workspace.import; host: the client's name for it
   context?: ContextUsage // as the agent last reported it; absent until it did
   todos?: TodoItem[] // the agent's latest task list; absent before one and after a clear
@@ -561,12 +561,12 @@ export interface MovedChat {
     env?: Record<string, string>
     handoffFrom?: SessionId
     factory?: boolean
-    inspector?: boolean
+    reviewer?: boolean
     role?: string
     product?: boolean
     reviewOf?: SessionId
-    inspectOf?: SessionId
-  } // inspectOf: a factory inspector of that session; reviewOf: a reviewer chat (workspace.review) of that session; factory: started by a factory line; inspector: as its inspector; role: as its role of that name; product: as the project's product (a role's chat of the project, not of an item)
+    itemReviewOf?: SessionId
+  } // itemReviewOf: a factory reviewer of that session; reviewOf: a reviewer chat (workspace.review) of that session; factory: started by a factory line; reviewer: as its reviewer; role: as its role of that name; product: as the project's product (a role's chat of the project, not of an item)
   movedFrom?: { host: string; session: SessionId }
   events: SessionEvent[]
 }
@@ -835,9 +835,21 @@ export const FACTORY_PROTECTED = ['.github/**', '.duckdock/**'] // FactorySettin
 // FactorySettings.classes under the settings' own, key by key; standard has the project's maxUsd and maxTurns.
 export const FACTORY_CLASSES: Record<string, { maxUsd?: number; maxTurns?: number; reviewers?: number }> = {
   light: { maxUsd: 3, maxTurns: 10, reviewers: 1 },
-  standard: { reviewers: 1 },
-  deep: { maxUsd: 25, maxTurns: 60, reviewers: 2 },
+  standard: { reviewers: 2 },
+  deep: { maxUsd: 25, maxTurns: 60, reviewers: 3 },
 }
+// FactorySettings.reviewers.pool when unset.
+export const FACTORY_REVIEWERS: ReviewerEntry[] = [{ agent: 'codex' }, { agent: 'claude' }]
+export type ReviewerEntry = NonNullable<NonNullable<FactorySettings['reviewers']>['pool']>[number]
+// The pool's entries a reviewer may come from, in the order seats take them: not off, the builder's other family first
+// (each family in the pool's order).
+export const reviewerOrder = (c: Pick<FactorySettings, 'reviewers'> | null | undefined, builder: AgentKind) => {
+  const on = (c?.reviewers?.pool ?? FACTORY_REVIEWERS).filter((e) => !e.off),
+    same = (e: ReviewerEntry) => AGENT_TRAITS[e.agent].anthropic === AGENT_TRAITS[builder].anthropic
+  return [...on.filter((e) => !same(e)), ...on.filter(same)]
+}
+export const reviewerNames = (c: Pick<FactorySettings, 'reviewers'> | null | undefined, builder: AgentKind) =>
+  reviewerOrder(c, builder).map((e) => [e.agent, e.model].filter(Boolean).join(' '))
 // A project's classes: FACTORY_CLASSES under its own (FactorySettings.classes), key by key, in that order (a raise
 // goes up it); hostd's limits and both clients' choices.
 export const factoryClasses = (c?: Pick<FactorySettings, 'classes'> | null) => {
@@ -871,14 +883,14 @@ export const FACTORY_WATCH = {
   admitN: 10,
 }
 export const FACTORY_REVISE = { maxItems: 2, maxUsd: 5 }
-// queued → working → claimed (commits, clean tree) → inspecting (the inspector chat's factory_verdict; a fail goes
+// queued → working → claimed (commits, clean tree) → reviewing (the reviewer chat's factory_verdict; a fail goes
 // back to working) → pr (a draft PR) → merged | closed (the PR's outcome, from GitHub) → (merged, in its held window)
 // kept | escaped (a revert of its landed SHA on the base branch within the window, or factory.escape). Only hostd
 // moves an item, by its artifacts; waiting-human leaves only by factory.resolve (to queued, dropped or pr), and a pr item may be dropped by it.
 // merged and after it, closed and dropped are off the line: the key can be enqueued again, as a new run. proposed (a
 // line agent's factory.propose) waits in the gate: factory.gate's go (or an auto rule) queues it, defer parks it in
 // deferred (go later), kill drops it; neither proposed nor deferred holds a wip place or starts. A kind other than
-// code (FactoryKind) ends in a document, not a PR: working → claimed (its factory.result) → inspecting → delivered
+// code (FactoryKind) ends in a document, not a PR: working → claimed (its factory.result) → reviewing → delivered
 // (waits for its acceptor: factory.accept, or a role's factory_accept_verdict) → accepted (off the line). delivered
 // holds no wip place (the work is done). Accepted by a role, it is held heldDays: escaped by factory.escape, or by the
 // role's own revert, within them. applied: a batch of tracker writes (FactoryItem.writes) let go, its checked rows
@@ -889,7 +901,7 @@ export type FactoryState =
   | 'queued'
   | 'working'
   | 'claimed'
-  | 'inspecting'
+  | 'reviewing'
   | 'pr'
   | 'merged'
   | 'kept'
@@ -907,12 +919,12 @@ const FACTORY_MOVES: Record<FactoryState, readonly FactoryState[]> = {
   queued: ['working', 'waiting-human', 'dropped', 'applied'], // dropped: a product's go revised to kill before it starts; applied: a write batch
   applied: [],
   working: ['claimed', 'waiting-human'],
-  claimed: ['inspecting', 'pr', 'waiting-human'],
-  inspecting: ['pr', 'delivered', 'working', 'waiting-human'],
+  claimed: ['reviewing', 'pr', 'waiting-human'],
+  reviewing: ['pr', 'delivered', 'working', 'waiting-human'],
   delivered: ['accepted', 'working', 'waiting-human'],
   accepted: ['escaped'], // a role's acceptance, in its held window
-  'waiting-human': ['queued', 'dropped', 'pr'], // pr: the human's, over the inspector (factory.resolve)
-  pr: ['merged', 'closed', 'dropped', 'inspecting'], // inspecting: its PR's head moved past the inspected commit (reinspect)
+  'waiting-human': ['queued', 'dropped', 'pr'], // pr: the human's, over the reviewer (factory.resolve)
+  pr: ['merged', 'closed', 'dropped', 'reviewing'], // reviewing: its PR's head moved past the reviewed commit (rereview)
   merged: ['kept', 'escaped'],
   kept: [],
   escaped: [],
@@ -932,15 +944,15 @@ export const OFF_LINE: readonly FactoryState[] = [
 ]
 export const ENDS: readonly FactoryState[] = ['kept', 'escaped', 'closed', 'dropped', 'accepted', 'applied']
 export const GATE: readonly FactoryState[] = ['proposed', 'deferred'] // at the gate: no wip place, never starts
-export const RUNNING: readonly FactoryState[] = ['working', 'claimed', 'inspecting']
+export const RUNNING: readonly FactoryState[] = ['working', 'claimed', 'reviewing']
 // A chat bound to an item in one of these may write to the tracker (FactoryWrite) and propose.
-export const LIVE: readonly FactoryState[] = ['working', 'claimed', 'inspecting', 'pr', 'waiting-human']
+export const LIVE: readonly FactoryState[] = ['working', 'claimed', 'reviewing', 'pr', 'waiting-human']
 export const STARTED: readonly FactoryState[] = [...LIVE, 'delivered'] // a blocker then holds its merge, not its start
 export const HELD: readonly FactoryState[] = ['merged', 'accepted'] // its held window may be open (factory.escape)
 export const AFTER_MERGE: readonly FactoryState[] = ['merged', 'kept', 'escaped'] // a landed run's release may wait
 // Landed: a document accepted, code merged (or kept past its window); doc: its kind is done by a document.
 export const landed = (s: FactoryState, doc: boolean) => (doc ? s === 'accepted' : s === 'merged' || s === 'kept')
-// A line chat's tracker write (tracker.call from the chat of an item in working, claimed, inspecting, pr or
+// A line chat's tracker write (tracker.call from the chat of an item in working, claimed, reviewing, pr or
 // waiting-human): applied at once when a [[factory.writes]] rule (FactoryWriteRule) covers it, else a row of its item's
 // open write batch, one FP-<n> in proposed (a new one when none waits). args: as tracker.call passed them (key resolved,
 // no origin). was: its ticket as read at the proposal (a keyed op's): at its updatedAt, title and body (an edit's
@@ -966,14 +978,14 @@ export interface FactoryWrite {
 export type FactoryKind = string
 export const FACTORY_KINDS = ['code', 'research', 'analytics', 'experiment', 'plan'] as const // built in: code by commits, the rest documents
 export const MAX_FACTORY_RESULT = 100_000 // a document's characters
-// One criterion's answer; text: the criterion, as hostd put it to the inspector.
+// One criterion's answer; text: the criterion, as hostd put it to the reviewer.
 export interface FactoryCriterion {
   id: string
   text: string
   pass: boolean
   evidence: string
 }
-// An inspection's answer for one round (each claimed → inspecting is one); sha: the HEAD it inspected.
+// A review's answer for one round (each claimed → reviewing is one); sha: the HEAD it reviewed.
 export interface FactoryVerdict {
   run: number
   round: number
@@ -984,7 +996,7 @@ export interface FactoryVerdict {
   ts: number
 }
 export type FactoryClassBy = 'decide' | 'default' | 'kind' | 'protected' | 'human'
-// The other agent family: a reviewer's or inspector's by default, and the factory's fallback while one is out.
+// The other agent family: a reviewer's (review or factory) by default, and the factory's fallback while one is out.
 export const otherAgent = (a: AgentKind): AgentKind => (AGENT_TRAITS[a].anthropic ? 'codex' : 'claude')
 // A provider (agent + account, key "agent:account") out for the whole host after an outage: its items wait till a
 // probe or the human (factory.providerResume) brings it back. until: the next probe (a backoff, or
@@ -1007,12 +1019,12 @@ export interface FactoryItem {
   prompt: string // the ticket's text (draftOf) as the run's first start read it and sent it; before that, as enqueue read it
   url: string | null // its ticket's, in the tracker; null: an FP-<n> proposal's own key
   writes: FactoryWrite[] | null // a line chat's batch of tracker writes: its checked rows written on go, never run; no kind, blockers or research at the gate
-  attempts: number // defects, failed inspections and rejects sent back to the chat
+  attempts: number // defects, failed reviews and rejects sent back to the chat
   turns: number
   costUsd: number
   workspace: WorkspaceId | null
   session: SessionId | null
-  inspector: SessionId | null // its inspector chat
+  reviewer: SessionId | null // its reviewer chat
   verdict?: FactoryVerdict // this run's latest
   reason: string | null // why it is where it is: a limit, a defect, the PR's URL, the landed SHA
   notReady?: true // a fact of its ticket failed, in any state: set from reason, "not ready: <fact>: <what to fix>"
@@ -1085,7 +1097,7 @@ export interface FactoryItem {
 }
 // A project's outcomes over the last days (factory.metrics), by run (each enqueue of a key is one). closed: runs that
 // reached their end then; held: kept of kept + escaped, its Wilson 95% interval (null with none); fpy: of the runs
-// merged then, those kept with no defect sent back, no wait for the human and one inspection round; limited: of
+// merged then, those kept with no defect sent back, no wait for the human and one review round; limited: of
 // the runs that moved then, those parked on a limit; humanMin: minutes within the period that runs waited in
 // waiting-human or on their builder's questions, pending ones up to now; inWindow: merged now. All of these count
 // the runs of kinds done by commits alone; kinds (absent: none): each document kind with runs that moved then, accepted (runs accepted then), rejected (the
@@ -1123,7 +1135,7 @@ export interface FactoryRoute {
   kinds: { kind: FactoryKind; models: FactoryRouteModel[]; best: FactoryRouteModel | null }[]
 }
 // A lesson of a project's line (factory.lessons): worded by a decision model (the watch's, else the product's) from
-// hostd's facts of an inspection's fail or an escape; numbered, deduped, counted and retired by hostd alone; active only
+// hostd's facts of a review's fail or an escape; numbered, deduped, counted and retired by hostd alone; active only
 // once the human approves it (factory.lesson). id: never given again (L<id> in a builder's prompt). text: up to
 // MAX_LESSON characters, a model's from agents' evidence (the human may edit it): untrusted. helped, harmed: the kept or
 // accepted, the escaped runs whose builder named it ("lessons: L3, L7" in a commit, or a document's last message). A
@@ -1203,7 +1215,7 @@ export interface FactoryReadyRow {
   ready: boolean
 }
 // line: the factory's settings, not the ticket's: the builder a new chat of the first row's kind gets (route: the
-// router picks), the inspector (false: none), limits, wip and the items queued now, gate: the product role that decides
+// router picks), the reviewers' pool in the order seats take it (reviewerOrder; []: every entry off), limits, wip and the items queued now, gate: the product role that decides
 // first at the gate (null: the human), halted, protected (the globs whose paths a change touches need the human's
 // accept). judgments: the gate's on the first row.
 export interface FactoryReady {
@@ -1216,7 +1228,7 @@ export interface FactoryReady {
     agent: AgentKind
     model: string | null
     route: boolean
-    inspector: AgentKind | false
+    reviewers: string[] // each "agent" or "agent model"
     maxTurns: number
     maxUsd: number
     wip: number
@@ -1414,7 +1426,7 @@ export interface Methods {
   'workspace.files': [ParamsOf['workspace.files'], { files: string[]; truncated: boolean }]
   // A review round of chat session's work (default: the workspace's latest chat not a reviewer; turn: the turn it was
   // asked from, its prompt the task): a read-only reviewer chat of the other agent family (claude for any but claude,
-  // codex for claude; the project's [factory] inspector model when its agent is that one) on HEAD as it is now (its
+  // codex for claude; the model of the project's first [factory.reviewers] pool entry of that agent) on HEAD as it is now (its
   // verdict void if HEAD moves or the tree gets dirty before it), linked to that chat (Session.reviewOf). It
   // answers with factory_verdict; its round goes on the chat's review card and the workspace, its table to the branch's
   // PR. Refused while a round of that chat is running, the tree is dirty or there is no HEAD. The reviewer chat.
@@ -1650,14 +1662,14 @@ export interface Methods {
   // that chat's review (null: none yet).
   'session.review': [ParamsOf['session.review'], { reviewer: SessionId; round: number }]
   'session.review_read': [ParamsOf['session.review_read'], Review | null]
-  // The factory line (FactoryItem). Enqueuing is the human's act of trust in a ticket (its text the user read): no agent tool reaches these (factory.verdict below is the inspector's, factory.propose the builder's and factory.submit a dispatcher's: to the gate). enqueue: refused without the project's factory settings, outside git, and
+  // The factory line (FactoryItem). Enqueuing is the human's act of trust in a ticket (its text the user read): no agent tool reaches these (factory.verdict below is the reviewer's, factory.propose the builder's and factory.submit a dispatcher's: to the gate). enqueue: refused without the project's factory settings, outside git, and
   // while the key has an item still on the line (not merged, closed or dropped). list: the items, and the newest 500 log rows. halt: on, nothing
   // starts and no PR is made: no act is begun once it holds; one already under way (a turn, a message being
   // delivered, a push, a gh call) finishes. resolve: a waiting-human item to queued (it is judged
   // again, in the same chat, with fresh limits), dropped, or pr (a code item only, its branch with commits ahead and a
-  // clean tree, the line not halted: its HEAD pushed and a draft PR opened as the line does, over the inspector's
+  // clean tree, the line not halted: its HEAD pushed and a draft PR opened as the line does, over the reviewer's
   // verdict; else an error naming why); a pr item to dropped. stop: a working, claimed or
-  // inspecting item to waiting-human, its chats interrupted. escape: the key's newest run still in its held window to
+  // reviewing item to waiting-human, its chats interrupted. escape: the key's newest run still in its held window to
   // escaped (the human saw it reverted or broken; it may be one the key was enqueued again over), reason required. metrics: by project, days default 7, from the line's own tables.
   // The ticket says what and when it is done, the line how and by whom: hostd reads key's ticket through the repo's
   // mapped tracker (none, or unreadable: refused): its text the prompt, its kind the description's "Kind: <name>" line (a
@@ -1720,12 +1732,12 @@ export interface Methods {
   // seen. Under [factory.merge], accept on a pr item: the human's accept on its sha (FactoryMerge M5, M6), nothing moves.
   // The human's; never an agent's: a role's is factory.accept_verdict.
   'factory.accept': [ParamsOf['factory.accept'], FactoryItem]
-  // The MCP server's factory_verdict, token as tracker.call's: accepted only from the inspector chat of an item in
-  // inspecting, or a reviewer chat (workspace.review) with its round running, once per round, naming each of its
+  // The MCP server's factory_verdict, token as tracker.call's: accepted only from the reviewer chat of an item in
+  // reviewing, or a reviewer chat (workspace.review) with its round running, once per round, naming each of its
   // criteria once, with evidence on a pass; else an error (retry). findings: a reviewer's, each file:line in the repo.
   'factory.verdict': [ParamsOf['factory.verdict'], {}]
   // The MCP server's factory_propose, token as tracker.call's: only the builder chat of an item in a live state
-  // (working, claimed, inspecting, pr, waiting-human), at most 3 a run; a new item FP-<n> in proposed (or queued by an
+  // (working, claimed, reviewing, pr, waiting-human), at most 3 a run; a new item FP-<n> in proposed (or queued by an
   // auto rule), its text untrusted. key: the new item's. kind: a suggestion, the human's to change at the gate; default code.
   'factory.propose': [ParamsOf['factory.propose'], { key: string }]
   // The MCP server's factory_enqueue, token as tracker.call's: any chat but a line's. The ticket key of the caller's
@@ -1755,7 +1767,7 @@ export interface Methods {
   // 1 to MAX_ASK characters, untrusted, stored redacted (FactoryItem.dispute).
   'factory.dispute_open': [ParamsOf['factory.dispute_open'], {}]
   // The human's verdict on an open dispute: keep (the builder told, with the note) or drop (the criterion is out of
-  // this run's inspections from the next round on). Never an agent's.
+  // this run's reviews from the next round on). Never an agent's.
   'factory.dispute': [ParamsOf['factory.dispute'], FactoryItem]
   // The MCP server's factory_accept_verdict, token as tracker.call's: only the acceptor role's chat of a delivered item
   // (accept: as factory.accept's accept or reject, by role:<name>); revert: the item it accepted, in its held window,
@@ -1778,7 +1790,7 @@ export interface Methods {
   // The MCP server's factory_revise, token as tracker.call's: only a project's product chat, on a decision of the
   // product's in effect in that project's journal, still the latest on its matter: a gate's kill or defer to go (its
   // proposal back on the line), its go to kill before the task started; a dispute's keep to drop or back, before the
-  // next inspection round began. why: 1 to MAX_ASK characters, untrusted, stored redacted. Journaled with revises; how
+  // next review round began. why: 1 to MAX_ASK characters, untrusted, stored redacted. Journaled with revises; how
   // heavy it is (FactorySettings.product.revise) says whether the watch or the human decides.
   'factory.revise': [ParamsOf['factory.revise'], {}]
   // The human runs the project's watch over the recorded set (FactoryWatchEval), its dollars the project's watch spend.

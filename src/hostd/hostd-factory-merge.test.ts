@@ -11,7 +11,7 @@ const { ghCalls, ghReset, prIs, apiIs } = fakeGh()
 const URL = 'https://github.com/o/r/pull/7'
 const GREEN = [{ name: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' }]
 
-// An item at pr under the rule (none: no [factory.merge]); pass: the inspector's pass on its sha recorded (M1); view: GitHub's PR.
+// An item at pr under the rule (none: no [factory.merge]); pass: the reviewer's pass on its sha recorded (M1); view: GitHub's PR.
 async function atPr(merge: object | null, more: object = {}, pass = true) {
   ghReset()
   const l = await line('commit', { ...(merge && { merge }), ...more })
@@ -22,7 +22,7 @@ async function atPr(merge: object | null, more: object = {}, pass = true) {
     sha = (db.query('SELECT sha FROM factory_items').get() as { sha: string }).sha
   if (pass)
     db.query(
-      "INSERT INTO factory_verdicts (project, key, run, round, sha, pass, criteria, ts) VALUES (?, 'ENG-1', 1, 1, ?, 1, '[]', 0)",
+      "INSERT INTO factory_verdicts (project, key, run, round, sha, pass, criteria, ts) SELECT ?, 'ENG-1', 1, round, ?, 1, '[]', 0 FROM factory_items",
     ).run(l.p.id, sha)
   const view = (o: object = {}) =>
     prIs({ state: 'OPEN', headRefOid: sha, isDraft: true, mergeable: 'MERGEABLE', statusCheckRollup: GREEN, ...o })
@@ -40,13 +40,32 @@ test('no [factory.merge]: a PR with every fact met stays a draft, never merged',
   expect([merges(), (await item('ENG-1')).state]).toEqual([[], 'pr'])
 })
 
+test("DD-104: M1 is this round's last reviewer's pass: an earlier seat's, or an earlier round's, is not enough", async () => {
+  const { c, p, view, waits, sha, db } = await atPr({}, {}, false)
+  const at = sha.slice(0, 12)
+  await c.call('settings.setLocal', { project: p.id, patch: { factory: { classes: { standard: { reviewers: 2 } } } } })
+  const put = (seat: number, round: string) =>
+    db
+      .query(
+        `INSERT INTO factory_verdicts (project, key, run, round, seat, sha, pass, criteria, ts) SELECT project, key, 1, ${round}, ?, sha, 1, '[]', 0 FROM factory_items`,
+      )
+      .run(seat)
+  put(0, 'round')
+  put(1, 'round + 1')
+  view()
+  await waits(`M1 (no reviewer pass on every criterion at ${at})`)
+  put(1, 'round')
+  view({ headRefOid: 'b'.repeat(40) })
+  await waits(`M2 (the PR head is bbbbbbbbbbbb, not ${at})`)
+})
+
 test("each missing fact holds the merge with its reason, in order; all met: ready, then squash at the run's sha", async () => {
   const { view, waits, merges, sha, db, tk, reach } = await atPr({}, {}, false)
   const at = sha.slice(0, 12)
   view()
-  await waits(`M1 (no inspector pass on every criterion at ${at})`)
+  await waits(`M1 (no reviewer pass on every criterion at ${at})`)
   db.query(
-    "INSERT INTO factory_verdicts (project, key, run, round, sha, pass, criteria, ts) SELECT project, key, 1, 1, sha, 1, '[]', 0 FROM factory_items",
+    "INSERT INTO factory_verdicts (project, key, run, round, sha, pass, criteria, ts) SELECT project, key, 1, round, sha, 1, '[]', 0 FROM factory_items",
   ).run()
   view({ headRefOid: 'b'.repeat(40) })
   await waits(`M2 (the PR head is bbbbbbbbbbbb, not ${at})`)

@@ -552,20 +552,20 @@ test('the router: each project shows its router line', async () => {
   m.done()
 })
 
-test('an inspecting item shows its latest verdict: the score, its inspector, each criterion with its evidence; To PR overrides it', async () => {
+test('a reviewing item shows its latest verdict: the score, its reviewer, each criterion with its evidence; To PR overrides it', async () => {
   const mock = createMockClient()
   state.hosts = mock.hosts()
   const client = { tickets: mockTickets(), call: mock.call } as never
   const m = await mount(client)
-  expect(m.stateOf('ENG-169')).toBe('inspecting')
+  expect(m.stateOf('ENG-169')).toBe('reviewing')
   expect(m.card('ENG-169')!.props['data-lane']).toBe('running')
-  expect(html(m.card('ENG-169'))).toContain('data-pips="dddc----"') // its second inspection under way
+  expect(html(m.card('ENG-169'))).toContain('data-pips="dddc----"') // its second review under way
 
   await m.view('needs')
   await m.pick('need:ENG-161')
   const h = html(m.v.el)
   expect(h).toContain('verdict 4/5')
-  expect(h).toMatch(/inspector codex \S/)
+  expect(h).toMatch(/reviewer codex \S/)
   expect(h).toContain(
     '<li data-pass="false"><b class="err">✗</b> the export runs under 1 s for 10k rows<pre>timed 1.8 s on the fixture</pre></li>',
   )
@@ -664,6 +664,6 @@ test("a row's class: its chip with its limits as the tip; the row's menu sets an
   expect(chip()).toContain('title="standard (default): up to $10 and 30 turns, 1 reviewer(s)">standard</span>')
   expect(await m.menu('ENG-162')).toEqual(expect.arrayContaining(['Class: light', 'Class: deep']))
   await m.menu('ENG-162', 'Class: deep')
-  expect(chip()).toContain('title="deep (yours): up to $25 and 60 turns, 2 reviewer(s)">deep</span>')
+  expect(chip()).toContain('title="deep (yours): up to $25 and 60 turns, 3 reviewer(s)">deep</span>')
   m.done()
 })

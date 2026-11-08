@@ -143,7 +143,7 @@ test('/factory: the line by project, the head and models rows; a waiting item qu
     /── demo · local · wip 4 \/ 1 · \$\d+\.\d\d of \$\d+ this week · No initiative: \d+ · \$\d+\.\d\d ── Halt/,
   )
   expect(s).toMatch(/── demo[^\n]*\n! ENG-161\s+●◉○✕○○○○ fix.*needs you: no commits after 2 retries\s+12t · \$3\.10/)
-  expect(s).toMatch(/ENG-169\s+●●●◉○○○○ fix it · ENG-150 Webhooks you can trust .*inspector reading/)
+  expect(s).toMatch(/ENG-169\s+●●●◉○○○○ fix it · ENG-150 Webhooks you can trust .*reviewers reading/)
   expect(s).toMatch(/ENG-160\s+●●●●●◉○○ .*PR open/)
   expect(s).toMatch(/ENG-158#2\s+●●●●●●●◐ .*held · /)
   expect(s).toMatch(/ENG-157\s+●{8} .*held ✓/)
@@ -152,7 +152,7 @@ test('/factory: the line by project, the head and models rows; a waiting item qu
   expect(s).toMatch(/ENG-165\s+○{8} .*⛔ waits on ENG-160/)
   expect(s).toMatch(/ENG-166\s+●◉○{6} .*needs you: asks you/)
   expect(d.row('models').left).toBe('  watch off (admitted 9/10) · decide off')
-  // its latest verdict in the choice, the block its inspector's chat shows (tui-facts.test: Verdict)
+  // its latest verdict in the choice, the block its reviewer's chat shows (tui-facts.test: Verdict)
   const q = await d.open('ENG-161')
   expect(q.text).toContain('ENG-161: no commits after 2 retries')
   expect(q.text).toContain('Why: ENG-161 → no initiative')

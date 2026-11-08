@@ -108,7 +108,7 @@ export const slugOf = (t: Pick<Ticket, 'key' | 'title'>) =>
     .replace(/-$/, '')
 
 // The new chat's draft: never sent by itself (ticket text is untrusted: the user reads it first).
-// The items of the list under a text's "Acceptance criteria" heading: what the factory's inspector checks one by one.
+// The items of the list under a text's "Acceptance criteria" heading: what the factory's reviewer checks one by one.
 // The heading may be a bold label ("**Acceptance criteria:**"), as the next one may be; a line before the list (its intro) is passed over, and the
 // section ends at the next heading or, once the list began, the first line that is neither an item, blank nor indented
 // (an item's own continuation). A task list's box ([ ], [x]) is no part of the item. A ticket's are its description's

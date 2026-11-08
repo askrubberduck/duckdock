@@ -295,8 +295,8 @@ export const askAnswer = (text: string, options?: AskOption[]) =>
   (/^\d+$/.test(text.trim()) && options?.[+text.trim() - 1]?.label) || text.trim()
 // A factory item's state as its pip (look.ts FACTORY_LOOK, as the app's badge): its glyph and colour.
 export const statePip = (s: FactoryState): [string, string] => [FACTORY_LOOK[s].glyph, C[FACTORY_LOOK[s].role]]
-// An inspection's verdict, in the inspector's chat (its factory_verdict) and in /factory alike, as the app's: its score
-// and inspector, each criterion (its text when known) with its evidence dim under it, then the notes (agents' text).
+// A review's verdict, in the reviewer's chat (its factory_verdict) and in /factory alike, as the app's: its score
+// and reviewer, each criterion (its text when known) with its evidence dim under it, then the notes (agents' text).
 export function Verdict({
   criteria,
   notes,
@@ -319,7 +319,7 @@ export function Verdict({
         wrapMode="none"
       >
         <span fg={C[m.role]}>{m.glyph}</span> <b>{t('factory.verdict', { k, n: criteria.length })}</b>
-        {by && <span fg={C.dim}>{`  ${t('factory.inspectedBy', { who: by })}`}</span>}
+        {by && <span fg={C.dim}>{`  ${t('factory.reviewedBy', { who: by })}`}</span>}
       </text>
       {criteria.map((c) => {
         const x = CRITERION_LOOK[c.pass ? 'pass' : 'fail']
@@ -356,7 +356,7 @@ export function Verdict({
   )
 }
 // A builder's dispute of a criterion, in its chat (its factory_dispute) and in /factory alike, as the app's card: which
-// (its text when known), the builder's why and the inspector's evidence (agents' text, untrusted). live: it waits for the
+// (its text when known), the builder's why and the reviewer's evidence (agents' text, untrusted). live: it waits for the
 // human.
 export function Dispute({
   criterion,

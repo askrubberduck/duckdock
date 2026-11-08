@@ -1,5 +1,5 @@
 import { asProjectId } from '../ids.ts'
-// A ticket on the line for the lane tests (client, app, TUI), and factoryItem, the mock's and the tests' items: DD-29, run 1 dropped after a failed inspection, run 2
+// A ticket on the line for the lane tests (client, app, TUI), and factoryItem, the mock's and the tests' items: DD-29, run 1 dropped after a failed review, run 2
 // working after another, its builder asking the human; blocked by DD-27 (open) and DD-28 (done).
 import type { FactoryItem, FactoryLog, FactoryState, ProjectId } from '../protocol.ts'
 import type { Category, Ticket, TicketView } from '../tickets.ts'
@@ -22,13 +22,13 @@ export const view: TicketView = {
     '',
     '- [x] tui-palette esc hint',
     '- [x] new-chat form click',
-    '- [ ] factory inspect',
+    '- [ ] factory review',
     '',
     '## Acceptance criteria',
     '- [ ] Two consecutive full runs green',
     '- [ ] No timeout raised above 5 s',
     '- [ ] A regression test reproduces the leak',
-    '- [ ] CI green on the inspected sha',
+    '- [ ] CI green on the reviewed sha',
   ].join('\n'),
   comments: [],
   parent: 'DD-25',
@@ -56,14 +56,14 @@ export const log: FactoryLog[] = [
   row(1, 0, null, 'queued'),
   row(1, 2, 'queued', 'working'),
   row(1, 30, 'working', 'claimed'),
-  row(1, 31, 'claimed', 'inspecting'),
-  row(1, 40, 'inspecting', 'working', 'inspection failed c3'),
+  row(1, 31, 'claimed', 'reviewing'),
+  row(1, 40, 'reviewing', 'working', 'review failed c3'),
   row(1, 45, 'working', 'dropped', 'by the human'),
   row(2, 60, null, 'queued'),
   row(2, 62, 'queued', 'working'),
   row(2, 80, 'working', 'claimed'),
-  row(2, 81, 'claimed', 'inspecting'),
-  row(2, 90, 'inspecting', 'working', 'inspection failed c3'),
+  row(2, 81, 'claimed', 'reviewing'),
+  row(2, 90, 'reviewing', 'working', 'review failed c3'),
   row(2, 91, 'working', 'working', 'asks human'),
 ]
 
@@ -87,7 +87,7 @@ export const factoryItem = (
   costUsd: 0,
   workspace: null,
   session: null,
-  inspector: null,
+  reviewer: null,
   reason: null,
   run: 1,
   watch: null,

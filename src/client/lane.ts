@@ -29,7 +29,7 @@ import { ago } from './store.ts'
 import type { Card, WorkWs } from './work.ts'
 
 // The line's stations in order; a pip each: d done, c current, x failed, h held (its window open), "" ahead.
-export const STAGES = ['in', 'build', 'check', 'inspect', 'review', 'pr', 'merge', 'release'] as const
+export const STAGES = ['in', 'build', 'check', 'reviewers', 'review', 'pr', 'merge', 'release'] as const
 export type Pip = 'd' | 'c' | 'x' | 'h' | ''
 // Where each state stands: the station it is at (c), the ones before it done; null: all done.
 const AT: Partial<Record<FactoryItem['state'], number>> = {
@@ -39,7 +39,7 @@ const AT: Partial<Record<FactoryItem['state'], number>> = {
   working: 1,
   'waiting-human': 1,
   claimed: 2,
-  inspecting: 3,
+  reviewing: 3,
   delivered: 4,
   pr: 5,
   closed: 5,
@@ -52,7 +52,7 @@ export function pipsOf(i: FactoryItem): Pip[] {
   const ps = STAGES.map((_, n): Pip => (n < at ? 'd' : n === at && i.state !== 'queued' ? 'c' : ''))
   if (i.state === 'merged') ps[at] = 'h'
   if (i.state === 'closed' || i.state === 'escaped') ps[at] = 'x'
-  if (i.verdict && !i.verdict.pass && at < 3) ps[3] = 'x' // its latest inspection failed: built again, or waiting
+  if (i.verdict && !i.verdict.pass && at < 3) ps[3] = 'x' // its latest review failed: built again, or waiting
   return ps
 }
 // The TUI's glyphs for them (its palette has one colour per row).
@@ -167,8 +167,8 @@ export function standing(
       ? t('factory.lane.building', { turns: i.turns, ago: since })
       : i.state === 'claimed'
         ? t('factory.lane.checking', { ago: since })
-        : i.state === 'inspecting'
-          ? t('factory.lane.inspecting', { ago: since })
+        : i.state === 'reviewing'
+          ? t('factory.lane.reviewing', { ago: since })
           : i.state === 'queued'
             ? t('factory.lane.queued', {
                 n: items.filter(
@@ -253,7 +253,7 @@ const STAGE_OF: Record<FactoryState, Stage> = {
   working: 'build',
   'waiting-human': 'build',
   claimed: 'check',
-  inspecting: 'inspect',
+  reviewing: 'reviewers',
   delivered: 'review',
   pr: 'pr',
   closed: 'pr',
@@ -314,8 +314,8 @@ export const needKind = (i: FactoryItem): NeedKind | undefined => {
   return n ? NEED_KIND[n.k] : undefined
 }
 
-// A criterion of the ticket (its Acceptance criteria) with the latest inspection's answer; then the line's own (its
-// kind's and the two fixed ones) as that inspection put them. evidence: the inspector's, untrusted.
+// A criterion of the ticket (its Acceptance criteria) with the latest review's answer; then the line's own (its
+// kind's and the two fixed ones) as that review put them. evidence: the reviewer's, untrusted.
 export interface Crit {
   id?: string
   text: string
@@ -385,7 +385,7 @@ export function blockersOf(
 // The rail, oldest first: the item's journal as stations (a run before the current one folded into its run's), then
 // the workspaces and PRs no run holds, then (dashed, mark f) the stations still ahead. reviews: the current run's PR's
 // rounds (factory.reviews), a review station each in place of the PR's one review state; its release: the version.
-export type StationKind = 'in' | 'run' | 'check' | 'inspect' | 'review' | 'pr' | 'merge' | 'release' | 'human' | 'ws'
+export type StationKind = 'in' | 'run' | 'check' | 'reviewers' | 'review' | 'pr' | 'merge' | 'release' | 'human' | 'ws'
 export interface Station {
   kind: StationKind
   mark: 'd' | 'c' | 'x' | 'h' | 'f'
@@ -413,7 +413,7 @@ export const stationLabel = (s: Station) =>
         : t(`page.st.${s.kind}`)
 const KIND: Partial<Record<FactoryState, StationKind>> = {
   claimed: 'check',
-  inspecting: 'inspect',
+  reviewing: 'reviewers',
   delivered: 'review',
   pr: 'pr',
   merged: 'merge',
@@ -472,7 +472,7 @@ export function railOf(
       const kind = KIND[r.to]
       if (!kind) return
       const s: Station = { kind, run, ts: r.ts, reason: r.reason, mark: r.to === 'escaped' ? 'x' : 'd' }
-      if (kind === 'inspect' && (next?.to === 'working' || next?.to === 'waiting-human'))
+      if (kind === 'reviewers' && (next?.to === 'working' || next?.to === 'waiting-human'))
         ((s.mark = 'x'), (s.reason = next.reason))
       if (kind === 'pr' || kind === 'merge') {
         const p = prOf(kind === 'pr' ? r.reason : moves.find((x) => x.to === 'pr')?.reason)
@@ -481,12 +481,12 @@ export function railOf(
       st.push(s)
     })
     if (cur) {
-      // the item as it stands: its latest station is the current one; its run's chat, its plan, its inspection
+      // the item as it stands: its latest station is the current one; its run's chat, its plan, its review
       const last = st.at(-1)
       if (last && i.state !== 'working' && !ENDS.includes(i.state)) last.mark = i.state === 'merged' ? 'h' : 'c'
       else if (i.state === 'working') head.mark = 'c'
-      const insp = st.filter((s) => s.kind === 'inspect').at(-1)
-      if (insp && i.verdict) insp.verdict = i.verdict
+      const revs = st.filter((s) => s.kind === 'reviewers').at(-1)
+      if (revs && i.verdict) revs.verdict = i.verdict
       const w = wsOf(i.workspace)
       if (w) ((head.ws = w), usedWs.add(w))
       const plan = w?.sessions.find((s) => s.id === i.session)?.todos
@@ -565,7 +565,7 @@ function aheadOf(c: Pick<Card, 'prs'>, i?: FactoryItem): StationKind[] {
   if (ENDS.includes(i.state) || GATE.includes(i.state)) return []
   const doc = i.kind !== 'code' // ponytail: a configured kind done by commits shows no PR ahead; pass its settings if that matters
   const n = at(STAGE_OF[i.state])
-  return (['check', 'inspect', 'review', 'pr', 'merge', 'release'] as const).filter(
+  return (['check', 'reviewers', 'review', 'pr', 'merge', 'release'] as const).filter(
     (k) =>
       at(k) > n
       && !(doc && (k === 'pr' || k === 'merge'))

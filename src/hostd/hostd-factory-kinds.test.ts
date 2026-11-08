@@ -1,5 +1,5 @@
 // Task kinds (factory.ts result, accept, the gate's research): a document kind's done is its builder's factory_result,
-// inspected, then accepted or rejected by the human; never a PR. Scripted agents (held: the test ends each turn), a
+// reviewed, then accepted or rejected by the human; never a PR. Scripted agents (held: the test ends each turn), a
 // fake gh, Linear's HTTP as recorded.
 import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
 
@@ -16,7 +16,7 @@ import {
 import { acceptanceOf } from '../tickets.ts'
 import { openDb } from './db.ts'
 import { criteriaOf } from './factory-line.ts'
-import { agent, cleanup, client, fakeGh, line, start, tracker, until } from './hostd-harness.ts'
+import { agent, cleanup, client, fakeGh, line, start, tracker, until, seats } from './hostd-harness.ts'
 
 afterEach(cleanup)
 const { ghCalls, ghReset } = fakeGh()
@@ -78,12 +78,12 @@ async function doc(factory: object = {}, kind = 'research') {
   const hand = (text: string, t = token) => l.c.call('factory.result', { token: t, text })
   const accept = (verdict: string, note?: string) =>
     l.c.call<FactoryItem>('factory.accept', { project: l.p.id, key: 'ENG-1', verdict, ...(note && { note }) })
-  // The inspector's verdict on its round-th brief (one inspector chat, kept across rounds), its turn then ended.
+  // The reviewer's verdict on its round-th brief (one reviewer chat, kept across rounds), its turn then ended.
   const judge = async (round: number, pass = true) => {
     const i = await until(
-      () => ((l.a.insp[0]?.sends.length ?? 0) >= round ? l.a.insp[0]! : null),
+      () => ((l.a.revs[0]?.sends.length ?? 0) >= round ? l.a.revs[0]! : null),
       10_000,
-      `inspection ${round}`,
+      `review ${round}`,
     )
     await l.c.call('factory.verdict', {
       token: i.token,
@@ -103,14 +103,14 @@ async function doc(factory: object = {}, kind = 'research') {
   return { ...l, envs, token, turn, end, hand, accept, judge, mapped }
 }
 
-test("1: a research item's factory_result is inspected and delivered (no PR, no wip place, kept over a restart), then accepted", async () => {
+test("1: a research item's factory_result is reviewed and delivered (no PR, no wip place, kept over a restart), then accepted", async () => {
   ghReset()
-  const { c, p, a, reach, hand, end, home, s } = await doc({ inspector: {} })
+  const { c, p, a, reach, hand, end, home, s } = await doc({ ...seats(1) })
   expect(a.sends[0]).toContain('hand it in with the factory_result tool')
   expect(a.sends[0]).not.toContain('Commit your work')
   await hand(DOC)
   await end(0)
-  const i = await until(() => (a.insp[0]?.sends.length ? a.insp[0] : null), 10_000, "the inspector's prompt")
+  const i = await until(() => (a.revs[0]?.sends.length ? a.revs[0] : null), 10_000, "the reviewer's prompt")
   expect(i.sends[0]).toContain(DOC)
   expect(i.sends[0]).toContain('its conclusions rest on sources or data, not on assumptions')
   expect(i.sends[0]).not.toContain('git diff')
@@ -147,7 +147,7 @@ test("1: a research item's factory_result is inspected and delivered (no PR, no 
     'queued',
     'working',
     'claimed',
-    'inspecting',
+    'reviewing',
     'delivered',
     'accepted',
   ])
@@ -167,8 +167,8 @@ test("2: a turn's end without a document is the defect no result document, not n
   expect((await reach('ENG-1', 'waiting-human')).reason).toBe('defect: no result document')
 }, 20_000)
 
-test('3: factory_result is refused to a chat off the line, the inspector, an item not working and a code item; its size is capped', async () => {
-  const { c, p, a, reach, item, hand, end, envs, token } = await doc({ inspector: {}, wip: 2 })
+test('3: factory_result is refused to a chat off the line, the reviewer, an item not working and a code item; its size is capped', async () => {
+  const { c, p, a, reach, item, hand, end, envs, token } = await doc({ ...seats(1), wip: 2 })
   await expect(hand('x'.repeat(100_001))).rejects.toThrow('text must be 1 to 100000 characters')
   await expect(hand('  ')).rejects.toThrow('text must be 1 to 100000 characters')
   await until(() => a.emits[0] ?? null, 10_000, "ENG-1's turn")
@@ -183,10 +183,10 @@ test('3: factory_result is refused to a chat off the line, the inspector, an ite
   )
   await hand(DOC)
   await end(0)
-  await reach('ENG-1', 'inspecting')
-  const i = await until(() => a.insp[0]?.token ?? null, 10_000, 'the inspector')
+  await reach('ENG-1', 'reviewing')
+  const i = await until(() => a.revs[0]?.token ?? null, 10_000, 'the reviewer')
   await expect(hand(DOC, i)).rejects.toThrow('this chat builds no item now')
-  await expect(hand(DOC)).rejects.toThrow('this chat builds no item now') // its own builder, the item inspecting
+  await expect(hand(DOC)).rejects.toThrow('this chat builds no item now') // its own builder, the item reviewing
   expect((await item('ENG-1')).result).toBe(DOC)
   // the tool: listed in a document kind's builder chat alone
   const env = (t: string) => envs.find((e) => e.DUCKDOCK_MCP_TOKEN === t)!
@@ -229,7 +229,7 @@ test('4: reject sends it back to the same chat with the note, as an attempt; pas
   })
   await until(() => (a.sends.length > 1 ? true : null), 10_000, 'the note')
   expect(a.sends[1]).toContain('your document was not accepted: cite the profile')
-  expect(await c.call<Session[]>('session.list')).toHaveLength(2) // the same builder chat, and its inspector
+  expect(await c.call<Session[]>('session.list')).toHaveLength(2) // the same builder chat, and its reviewer
   await end(1) // no new document: the stint's old one is not judged again
   await until(
     async () => ((await item('ENG-1')).reason === 'retry: no result document' ? true : null),
@@ -355,25 +355,25 @@ test("the document is stored redacted, and shown and sent redacted with today's 
   expect([body.includes('old-s3cr3t-4417'), body.includes('new-s3cr3t-9921')]).toEqual([false, false])
 }, 30_000)
 
-test('inspector = false is for code: a document is still inspected', async () => {
-  const { hand, end, reach, judge } = await doc({ inspector: false })
+test('reviewers = 0 is for code: a document is still reviewed', async () => {
+  const { hand, end, reach, judge } = await doc({ ...seats(0) })
   await hand(DOC)
   await end(0)
-  await reach('ENG-1', 'inspecting')
+  await reach('ENG-1', 'reviewing')
   await judge(1)
   await reach('ENG-1', 'delivered')
 }, 20_000)
 
-test('an inspection fail parked past retries drops the document: queued again, it is not judged again unrevised', async () => {
+test('a review fail parked past retries drops the document: queued again, it is not judged again unrevised', async () => {
   const { c, p, hand, end, judge, reach, a } = await doc({ retries: 0 })
   await hand(DOC)
   await end(0)
   await judge(1, false)
-  expect(await reach('ENG-1', 'waiting-human')).toMatchObject({ reason: 'inspection failed: c1', result: null })
+  expect(await reach('ENG-1', 'waiting-human')).toMatchObject({ reason: 'review failed: c1', result: null })
   await c.call('factory.resolve', { project: p.id, key: 'ENG-1', to: 'queued' })
   // judged as its chat stands: no document of this stint
   expect((await reach('ENG-1', 'waiting-human')).reason).toBe('defect: no result document')
-  expect(a.insp[0]!.sends).toHaveLength(1)
+  expect(a.revs[0]!.sends).toHaveLength(1)
 }, 30_000)
 
 test('the document is the one doc names: a row written after it (a crash between the two writes) is never shown nor judged', async () => {

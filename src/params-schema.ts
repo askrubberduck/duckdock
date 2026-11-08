@@ -525,7 +525,7 @@ export const PARAMS = {
   'factory.answer': P({ ...item, text: filled }),
   'factory.dispute_open': P({
     ...token,
-    criterion: str.describe('Its id, as the inspection named it (c2, say)'),
+    criterion: str.describe('Its id, as the review named it (c2, say)'),
     why: ask.describe(`Up to ${MAX_ASK} characters: why it does not belong to this task`),
   }),
   'factory.dispute': P({ ...item, verdict: oneOf(['keep', 'drop']), note: str.optional() }),

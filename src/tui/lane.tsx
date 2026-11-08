@@ -112,13 +112,13 @@ const cardText = (c: Card): [ReactNode, string] => {
   switch (c.k) {
     case 'check':
       return [<span fg={C.err}>✗</span>, `${t('lane.card.check')} · ${c.why}`]
-    case 'inspect': {
+    case 'reviewers': {
       const v = c.v,
         failed = v?.criteria.filter((x) => !x.pass).map((x) => x.text) ?? []
       return [
         mark(c.pass),
         [
-          t('lane.card.inspect'),
+          t('lane.card.reviewers'),
           v && t('lane.criteria', { pass: v.criteria.length - failed.length, n: v.criteria.length }),
           v?.sha?.slice(0, 7),
           !failed.length && c.why,
@@ -160,14 +160,14 @@ const cardText = (c: Card): [ReactNode, string] => {
       return [<span fg={C.ok}>✓</span>, t(`lane.card.${c.k}`)]
   }
 }
-// One line; a failed inspection or a review round's open finding opens it: its verdict (views.tsx Verdict, as the
-// inspector's chat and /factory show it) or each finding under it (lane.ts opens). A click on a
+// One line; a failed review or a review round's open finding opens it: its verdict (views.tsx Verdict, as the
+// reviewer's chat and /factory show it) or each finding under it (lane.ts opens). A click on a
 // review round opens the reviewer's conversation (open: the review's URL).
 const FIND_FG = { open: C.accentText, fixed: C.ok, declined: C.dim } as const
 export function CardLine({ c, width, open }: { c: Card; width: number; open?: (url: string) => void }) {
   const [glyph, text] = cardText(c),
     at = fmtTime(c.ts)
-  const v = c.k === 'inspect' && !c.pass ? c.v : undefined
+  const v = c.k === 'reviewers' && !c.pass ? c.v : undefined
   const finds = c.k === 'review' && opens(c) ? c.r.findings : []
   const url = c.k === 'review' ? c.r.url : null
   return (

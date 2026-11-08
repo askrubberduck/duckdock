@@ -288,7 +288,7 @@ export function laneLines(d: LaneData, cols: number): Line[] {
         ? spent(s.item.turns, s.item.costUsd, true)
         : s.review
           ? `${t(`lane.verdict.${s.review.verdict}`)} · ${reviewLine(s.review)}`
-          : s.kind === 'inspect' && s.verdict
+          : s.kind === 'reviewers' && s.verdict
             ? t('page.verdict', { k: s.verdict.criteria.filter((y) => y.pass).length, n: s.verdict.criteria.length })
             : (s.kind === 'pr' || s.kind === 'review') && s.pr
               ? `#${s.pr.number}${s.pr.review ? ` ${t(`pr.review.${s.pr.review}`)}` : ''}${s.kind === 'pr' && s.pr.checks ? ` · ${t(`pr.checks.${s.pr.checks}`)}` : ''}`

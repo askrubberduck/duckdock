@@ -36,7 +36,7 @@ const anyOf = (ws: Set<string>) =>
 export function createLessons(cx: Deps, mods: () => Ctx) {
   const { config, raw, rolesOf, sessions, settings, store } = cx
   // A run's end in the search of past tasks, once a run: its task, its outcome, why (the end's reason, the criteria its
-  // inspections failed: shown), and, searched only, the run's journal reasons and its failed inspections' evidence and notes.
+  // reviews failed: shown), and, searched only, the run's journal reasons and its failed reviews' evidence and notes.
   const indexEnd = (r: ItemRow | RunRow, to: string, reason: string | null) => {
     const vs = store.failedVerdicts(r).map((v) => ({
       notes: v.notes as string,
@@ -44,7 +44,7 @@ export function createLessons(cx: Deps, mods: () => Ctx) {
     }))
     const why = [
       ...new Set(
-        [reason, ...vs.flatMap((v) => v.failed.map((x) => `inspection failed ${x.id}: ${x.text}`))].filter(Boolean),
+        [reason, ...vs.flatMap((v) => v.failed.map((x) => `review failed ${x.id}: ${x.text}`))].filter(Boolean),
       ),
     ].join('; ')
     const more = [
@@ -97,7 +97,7 @@ export function createLessons(cx: Deps, mods: () => Ctx) {
   // The project's active or proposed lesson closest to text, if close (factory-policy.ts closestLesson).
   const closest = (project: ProjectId, text: string) =>
     closestLesson(text, store.openLessons(project), (ws) => store.lessonsMatching(anyOf(ws), project))
-  // A run's failure (its inspection's fail, its escape) worded as one proposed lesson by the watch's model if
+  // A run's failure (its review's fail, its escape) worded as one proposed lesson by the watch's model if
   // claude's, else the product's; neither, none. The model words it from hostd's facts (agents' text among them: framed as data, redacted);
   // its text redacted too. A close one active or proposed already: none made, the log says so. A failure: none.
   // ponytail: a call cut short by a restart proposes nothing; the next failure does.
@@ -119,7 +119,7 @@ export function createLessons(cx: Deps, mods: () => Ctx) {
       // The run's chats' own secrets too (sessions.secrets): a value rotated since they started is still one to them.
       const sec = Object.assign(
         {},
-        ...[r.session, r.inspector, ...Object.values(rolesIn(r.roles))]
+        ...[r.session, r.reviewer, ...Object.values(rolesIn(r.roles))]
           .filter(Boolean)
           .map((id) => sessions.secrets(id!)),
       )

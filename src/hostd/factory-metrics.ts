@@ -105,9 +105,9 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
               (l) =>
                 l.to_state === 'waiting-human'
                 || l.to_state === 'escaped'
-                || (l.from_state === 'inspecting' && l.to_state === 'working'),
+                || (l.from_state === 'reviewing' && l.to_state === 'working'),
             )
-            && x.real.filter((l) => l.to_state === 'inspecting').length <= 1
+            && x.real.filter((l) => l.to_state === 'reviewing').length <= 1
           const merged = all.filter((x) => x.real.some((l) => l.to_state === 'merged' && l.ts >= since)),
             moved = all.filter((x) => x.real.some((l) => l.ts >= since))
           let humanMin = 0

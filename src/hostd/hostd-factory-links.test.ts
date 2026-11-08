@@ -20,6 +20,7 @@ import {
   tracker,
   until,
   type Mode,
+  seats,
 } from './hostd-harness.ts'
 import { startServer } from './server.ts'
 
@@ -68,7 +69,7 @@ test('2: a document blocker delivered holds its dependent; accepted, it starts',
   const { c, p, enqueue, home, why, left, cleared, reach } = await rig('hang')
   await enqueue('ENG-1', undefined, 'research')
   await reach('ENG-1', 'working')
-  openDb(home).raw.run("UPDATE factory_items SET state = 'delivered' WHERE key = 'ENG-1'") // its inspection passed
+  openDb(home).raw.run("UPDATE factory_items SET state = 'delivered' WHERE key = 'ENG-1'") // its review passed
   await enqueue('ENG-2', ['ENG-1'])
   await why('ENG-2', 'waits for ENG-1 (delivered)')
   await c.call('factory.accept', { project: p.id, key: 'ENG-1', verdict: 'accept' })
@@ -211,7 +212,7 @@ test("8: duckdock factory enqueue <project> <KEY>: the ticket's blockers, no --a
   ) // the CLI is this process's child
   const c = await client(join(home, 'hostd.sock'))
   const p = await c.call<Project>('project.add', { path: (await moveRig()).src })
-  await c.call('settings.setLocal', { project: p.id, patch: { factory: { inspector: false } } })
+  await c.call('settings.setLocal', { project: p.id, patch: { factory: { ...seats(0) } } })
   const tk = await tracker(c)
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-1' })
   tk.put('ENG-2', 'do it', { blockedBy: ['ENG-1'] })

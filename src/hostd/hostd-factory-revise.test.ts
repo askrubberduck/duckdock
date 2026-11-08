@@ -7,7 +7,7 @@ import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
 import { claudeOptions } from '../adapters/claude.ts'
 import { AGENT_METHODS, type FactoryDecision, type FactoryWatchEval, type FactoryMetrics } from '../protocol.ts'
 import { openDb } from './db.ts'
-import { agent, aTick, cleanup, client, line, start, type Inspector, until } from './hostd-harness.ts'
+import { agent, aTick, cleanup, client, line, start, type Reviewer, until } from './hostd-harness.ts'
 
 afterEach(cleanup)
 
@@ -79,9 +79,9 @@ async function product(factory: object = {}, admitted = true) {
       10_000,
       `product message ${sends}`,
     )
-  const decide = (p: Inspector, subject: string, verdict: string, reason: string) =>
+  const decide = (p: Reviewer, subject: string, verdict: string, reason: string) =>
     l.c.call('factory.decide', { token: p.token, subject, verdict, reason })
-  const revise = (p: Inspector, decision: number, verdict: string, why: string) =>
+  const revise = (p: Reviewer, decision: number, verdict: string, why: string) =>
     l.c.call('factory.revise', { token: p.token, decision, verdict, why })
   const decisions = () => l.c.call<FactoryDecision[]>('factory.decisions', { project: l.p.id })
   const latest = async () => (await decisions())[0]!
@@ -480,7 +480,7 @@ test("r1-6: an eval's dollars count as each answer comes: a run a stop cuts shor
 
 // Gate round 2 (GPT-6.1).
 const C1 =
-  "criterion c1: the task in the prompt is done\n\nwhy (the builder's): done in the proxy\n\nevidence (the inspector's): none"
+  "criterion c1: the task in the prompt is done\n\nwhy (the builder's): done in the proxy\n\nevidence (the reviewer's): none"
 test("r2-1: the human's verdict on one criterion's dispute is no other criterion's: it clears and labels only decisions on its own", async () => {
   const { c, p, db } = await product()
   const ts = Date.now(),
