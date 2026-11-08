@@ -6,9 +6,12 @@ import { renderToStaticMarkup } from 'react-dom/server'
 
 import { createMockClient, mockTickets } from '../client/mock.ts'
 import { state } from '../client/store.ts'
-import { DocCard, LineQuestion, QuestionCard } from './chat.tsx'
+import { DocCard, LineQuestion } from './chat-cards.tsx'
+import { QuestionCard } from './chat-composer.tsx'
+import { Decisions } from './factory-decisions.tsx'
+import { EnqueueForm, WriteRows } from './factory-enqueue.tsx'
 import { all, html, key, label, mount } from './factory-harness.tsx'
-import { Decisions, EnqueueForm, Lessons, WriteRows } from './factory.tsx'
+import { Lessons } from './factory-lessons.tsx'
 
 test('Needs you: a waiting and an asking item, each with why; the question is answered through session.answer; Queue again; Stop on a running one', async () => {
   const mock = createMockClient()

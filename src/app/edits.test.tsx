@@ -7,7 +7,8 @@ import { recordedEdits } from '../adapters/recorded-edits.ts'
 import { stepOf } from '../client/steps.ts'
 import { capDiff } from '../diff.ts'
 import type { AdapterEvent, FileDiff, SessionEvent } from '../protocol.ts'
-import { Chat, FileDiffs } from './chat.tsx'
+import { FileDiffs } from './chat-cards.tsx'
+import { Chat } from './chat.tsx'
 
 // One edit call over files whose diff an adapter capped (capDiff), as codex would send it.
 const mapCodexLike = (files: FileDiff[]): AdapterEvent[] => [

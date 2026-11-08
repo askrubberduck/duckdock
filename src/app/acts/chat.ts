@@ -1,0 +1,301 @@
+// App's chat acts: the model and effort, approvals and plans, sending and the sent history, forks, remove, Remote.
+import type { Dispatch, SetStateAction, RefObject } from 'react'
+
+import { key, notify, recall, rows, type Key, waitingAfter, state } from '../../client/store.ts'
+import { answerPlan, type PlanAct } from '../../client/tools.ts'
+import { t } from '../../i18n/index.ts'
+import { PLAN_AGENTS, type ApprovalDecision, type PermissionMode, midTurn } from '../../protocol.ts'
+import type { ForkAt } from '../chat.tsx'
+import type { ChatState } from '../hooks/use-chat.ts'
+import type { WorkspaceState } from '../hooks/use-workspace.ts'
+import { imeKey } from '../keys.ts'
+import { type Row, run, type Client, type Overlay, type PlanPick } from '../modals.tsx'
+import { fastOf, loadout, nextEffort, peek, type Slot, switchBy } from '../models.tsx'
+import { setPrefs } from '../prefs.ts'
+import type { WorkspaceActs } from './workspace.ts'
+
+// What chatActs reads from App.
+export type ChatDeps = Pick<WorkspaceState, 'wsRow' | 'cur' | 'project'>
+  & Pick<
+    ChatState,
+    | 'composing'
+    | 'why'
+    | 'pickSel'
+    | 'text'
+    | 'pending'
+    | 'events'
+    | 'setText'
+    | 'att'
+    | 'bang'
+    | 'pickOpts'
+    | 'missing'
+    | 'offline'
+    | 'hostDown'
+    | 'draftFor'
+    | 'setDraft'
+  > & {
+    setNoted: Dispatch<SetStateAction<Key | null>>
+    call: Client['call']
+    setOverlay: Dispatch<SetStateAction<Overlay | null>>
+    setHandoffReq: Dispatch<SetStateAction<{ k: Key; n: number } | null>>
+    pickChat: WorkspaceActs['pickChat']
+    setSel: Dispatch<SetStateAction<Slot | null>>
+    sending: RefObject<boolean>
+    thePlan: string | undefined
+    remoteBusy: Set<string>
+    setRemoteBusy: Dispatch<SetStateAction<Set<string>>>
+    hist: RefObject<{ k?: Key; i: number; draft: string; shown: string }>
+    perm: '' | PermissionMode
+    plan: PlanPick
+  }
+
+export function chatActs(deps: ChatDeps) {
+  const configure = (r: Row, m: Slot) =>
+    run(
+      deps
+        .call(r.host.name, 'session.configure', {
+          session: r.session.id,
+          model: m.model || null,
+          effort: m.effort || null,
+          fast: m.fast || null,
+        })
+        .then(() => deps.setNoted(r.key)),
+    )
+  // A model picked for a running chat: its own agent's in place, another agent's after the handoff confirm.
+  function switchModel(r: Row, s: Slot) {
+    const how = switchBy(r.session.agent, r.session.status, s)
+    if (how === 'busy') notify(t('handoff.busy'), 'error')
+    else if (how === 'handoff') deps.setOverlay({ k: 'handoff', r, slot: s })
+    else void configure(r, s)
+  }
+  // "Continue with…": the chat's model menu, other agents only.
+  const continueWith = (r: Row) => (
+    deps.pickChat(r.host.name, r.session),
+    deps.setHandoffReq((x) => ({ k: r.key, n: (x?.n ?? 0) + 1 }))
+  )
+  // ^⌘1…8: a loadout slot this host can run.
+  function pickSlot(i: number) {
+    const s = loadout()[i]
+    if (!s || deps.why(s) || !deps.wsRow) return
+    if (deps.composing) return deps.setSel(s)
+    if (deps.cur) switchModel(deps.cur, s)
+  }
+  function cycleEffort() {
+    const r = deps.composing ? null : deps.cur
+    const m = r ? chatSel(r) : deps.pickSel
+    const host = r?.host.name ?? deps.wsRow?.host.name
+    if (!host) return
+    const list = peek(host, m.agent, deps.project?.id)?.models
+    const info = list?.find((x) => (m.model ? x.id === m.model : x.isDefault))
+    if (!info?.efforts.length) return
+    const next = { ...m, effort: nextEffort(info.efforts, m.effort ?? '') || undefined }
+    if (r) void configure(r, next)
+    else deps.setSel(next)
+  }
+  // A chat of cur's host by id (a handoff's other end); the id once it is gone.
+  const chatLink = (id: string) => {
+    const { cur } = deps
+    const r = cur && rows().find((x) => x.key === key(cur.host.name, id))
+    return r
+      ? { title: r.session.title || id, agent: r.session.agent, open: () => deps.pickChat(r.host.name, r.session) }
+      : { title: id }
+  }
+  const approve = (d: ApprovalDecision, id = deps.pending?.id) =>
+    deps.cur
+    && id
+    && deps.cur.host.connected
+    && run(deps.call(deps.cur.host.name, 'session.approve', { session: deps.cur.session.id, id, decision: d }))
+  // "Always" grants more than this one call: the key and the buttons ask first, naming what it grants.
+  const askAlways = (a: { id: string; always?: string }) =>
+    deps.setOverlay({
+      k: 'confirm',
+      text: t('ap.alwaysConfirm', { scope: a.always ?? '' }),
+      label: t('ap.alwaysScope', { scope: a.always ?? '' }),
+      danger: false,
+      act: async () => approve('always', a.id),
+    })
+  const planAct = (a: PlanAct) => {
+    if (!deps.cur || !deps.pending || deps.thePlan === undefined || !deps.cur.host.connected || deps.sending.current)
+      return
+    const host = deps.cur.host.name
+    sent(
+      answerPlan(deps.call, host, deps.cur.session, deps.pending.id, deps.thePlan, a, deps.text.trim()).then(
+        (s) => s && deps.pickChat(host, s),
+      ),
+    )
+  }
+  function remove(r = deps.cur) {
+    if (!r) return
+    const { host, session: s } = r
+    deps.setOverlay({
+      k: 'confirm',
+      text: t('confirm.removeChat', { id: s.id, title: s.title }),
+      act: () => deps.call(host.name, 'session.remove', { session: s.id }),
+    })
+  }
+  function remote(r: Row) {
+    if (deps.remoteBusy.has(r.key)) return // one switch at a time: hostd refuses a second while the first runs
+    deps.setRemoteBusy((s) => new Set(s).add(r.key))
+    void run(deps.call(r.host.name, 'session.remote', { session: r.session.id, on: !r.session.remote })).finally(() =>
+      deps.setRemoteBusy((s) => (s.delete(r.key), new Set(s))),
+    )
+  }
+  const forkAt =
+    (r: Row): ForkAt =>
+    (how, seq) =>
+      how === 'review'
+        ? review(r.host.name, r.session.workspace.id, r.session.id, seq)
+        : how === 'reset'
+          ? deps.setOverlay({
+              k: 'confirm',
+              text: t('fork.resetConfirm'),
+              label: t('fork.resetBtn'),
+              act: () => deps.call(r.host.name, 'session.rewind', { session: r.session.id, seq }),
+            })
+          : void run(
+              deps
+                .call(r.host.name, 'session.fork', {
+                  session: r.session.id,
+                  seq,
+                  ...(how === 'workspace' && { newWorkspace: true }),
+                })
+                .then((s) => deps.pickChat(r.host.name, s)),
+            )
+  // ↑/↓ on the first/last line recall this chat's sent messages, back to the draft; an edit makes the recalled
+  // text the draft.
+  function histKey(e: React.KeyboardEvent<HTMLTextAreaElement>) {
+    if (
+      !deps.cur
+      || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')
+      || e.altKey
+      || e.metaKey
+      || e.ctrlKey
+      || e.shiftKey
+      || imeKey(e.nativeEvent)
+    )
+      return
+    const ta = e.currentTarget,
+      up = e.key === 'ArrowUp'
+    const h =
+      deps.hist.current.k === deps.cur.key
+        ? deps.hist.current
+        : (deps.hist.current = { k: deps.cur.key, i: -1, draft: '', shown: '' })
+    if (h.i >= 0 && ta.value !== h.shown) h.i = -1
+    const sent = deps.events.flatMap((x) => (x.type === 'user' ? [x.text] : [])).reverse()
+    const i = recall(
+      sent.length,
+      h.i,
+      up,
+      ta.value.slice(0, ta.selectionStart).split('\n').length - 1,
+      ta.value.split('\n').length,
+    )
+    if (i === null) return
+    e.preventDefault()
+    if (h.i < 0) h.draft = ta.value
+    h.i = i
+    deps.setText((h.shown = i < 0 ? h.draft : sent[i]!))
+  }
+  function send() {
+    if (
+      deps.sending.current
+      || !deps.wsRow
+      || (deps.missing && !deps.bang)
+      || deps.offline
+      || deps.hostDown
+      || (!deps.text.trim() && !deps.att.atts.length)
+    )
+      return
+    if (deps.composing) {
+      const host = deps.wsRow.host.name
+      const m = deps.pickSel
+      const images = deps.att.atts.map(({ mime, data }) => ({ mime, data })),
+        clear = deps.att.clear
+      const fast = fastOf(host, m, deps.project?.id)
+      sent(
+        deps
+          .call(host, 'session.create', {
+            workspace: deps.wsRow.ws.id,
+            agent: m.agent,
+            ...(deps.perm && { permission: deps.perm }),
+            ...(m.model && { model: m.model }),
+            ...(m.effort && { effort: m.effort }),
+            ...(fast && { fast: true }),
+            ...(Object.keys(deps.pickOpts).length && { options: deps.pickOpts }),
+            ...(deps.plan && PLAN_AGENTS.includes(m.agent) && { plan: deps.plan === 'on' }),
+            prompt: deps.text,
+            ...(images.length && { images }),
+          })
+          .then((s) => (clear(), setPrefs({ bypassNoted: true }), deps.pickChat(host, s))),
+      )
+    } else if (deps.cur && deps.text.trim() === '/compact')
+      sent(deps.call(deps.cur.host.name, 'session.compact', { session: deps.cur.session.id }))
+    else if (deps.cur && deps.bang)
+      sent(
+        deps.call(deps.cur.host.name, 'session.shell', { session: deps.cur.session.id, command: deps.text.slice(1) }),
+      )
+    else if (deps.cur) {
+      const images = deps.att.atts.map(({ mime, data }) => ({ mime, data }))
+      const clear = deps.att.clear // this chat's, even if another is open by the time it resolves
+      sent(
+        deps
+          .call(deps.cur.host.name, 'session.send', {
+            session: deps.cur.session.id,
+            text: deps.text,
+            ...(images.length && { images }),
+          })
+          .then(clear),
+      )
+    }
+  }
+  // The text (and images) go once hostd took them; refused, they stay. One send at a time; text typed meanwhile stays.
+  function sent(p: Promise<unknown>) {
+    deps.sending.current = true
+    const was = deps.text,
+      k = deps.draftFor // that chat's, even if another is open by the time it resolves
+    void run(p.then(() => deps.setDraft(k, (x) => (x === was ? '' : x)))).finally(() => (deps.sending.current = false))
+  }
+  // A running chat's model as a slot; configure changes it from the next turn.
+  const chatSel = (r: Row): Slot => ({
+    agent: r.session.agent,
+    model: r.session.model ?? '',
+    ...(r.session.effort && { effort: r.session.effort }),
+    ...(r.session.fast && { fast: true }),
+  })
+  const busy = (r: Row) => midTurn(r.session.status)
+  function nextWaiting() {
+    const r = waitingAfter(state.selected).find((x) => x.key !== state.selected)
+    if (r) deps.pickChat(r.host.name, r.session)
+  }
+  // The transcript's and the strip's buttons: Always asks first there too.
+  const answer = (d: ApprovalDecision, id: string, scope?: string) =>
+    d === 'always' ? askAlways({ id, always: scope }) : approve(d, id)
+  const interrupt = (r = deps.cur) => r && run(deps.call(r.host.name, 'session.interrupt', { session: r.session.id }))
+  // A turn's ⋯: a fork opens in its chat (in its new workspace), a reset asks first.
+  // workspace.review of a chat (or the workspace's latest), at a turn; its card comes as the chat's event.
+  const review = (h: string, ws: string, session?: string, turn?: number) =>
+    void run(
+      deps.call(h, 'workspace.review', { id: ws, ...(session && { session }), ...(turn !== undefined && { turn }) }),
+    )
+  return {
+    switchModel,
+    continueWith,
+    pickSlot,
+    cycleEffort,
+    chatLink,
+    approve,
+    askAlways,
+    planAct,
+    remove,
+    remote,
+    forkAt,
+    histKey,
+    send,
+    chatSel,
+    busy,
+    nextWaiting,
+    answer,
+    interrupt,
+    review,
+  }
+}
+export type ChatActs = ReturnType<typeof chatActs>

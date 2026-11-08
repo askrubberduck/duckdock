@@ -3,8 +3,8 @@
 // code block). Nothing scrolls sideways; the ticket page's columns neither overlap nor leave their tracks.
 import { afterAll, expect, test } from 'bun:test'
 
+import { Decisions } from './factory-decisions.tsx'
 import { mount } from './factory-harness.tsx'
-import { Decisions } from './factory.tsx'
 import { setLinks } from './models.tsx'
 import { board, host, html, layout, misfits, mockClient, width } from './phone-harness.tsx'
 

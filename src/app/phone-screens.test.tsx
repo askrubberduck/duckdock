@@ -12,7 +12,8 @@ import { Composer } from './composer.tsx'
 import ChangesView from './diff.tsx'
 import { host, html, layout, width } from './phone-harness.tsx'
 import { Report } from './report.tsx'
-import { pushLang, Settings } from './settings.tsx'
+import { pushLang } from './settings-app.tsx'
+import { Settings } from './settings.tsx'
 import { asRemote } from './tauri.ts'
 
 afterAll(() => (asRemote(false), width(1280)))

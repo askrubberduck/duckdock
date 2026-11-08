@@ -13,10 +13,10 @@ globalThis.localStorage = {
   getItem: (k: string) => stored.get(k) ?? null,
   setItem: (k: string, v: string) => void stored.set(k, v),
 } as Storage
-// settings.tsx run again, as another window (or the next start) would: its own prefs cache.
-const fresh = (as: string): Promise<typeof import('./settings.tsx')> => import(`./settings.tsx?${as}`)
+// prefs.ts run again, as another window (or the next start) would: its own prefs cache.
+const fresh = (as: string): Promise<typeof import('./prefs.ts')> => import(`./prefs.ts?${as}`)
 const other = await fresh('other-window') // a second window, open from the start
-const { lastPref, prefs, setPrefs } = await import('./settings.tsx')
+const { lastPref, prefs, setPrefs } = await import('./prefs.ts')
 const remember = (l: object) => lastPref.save(l as never)
 
 const host = {

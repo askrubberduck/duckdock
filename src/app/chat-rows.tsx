@@ -1,0 +1,982 @@
+/** @jsxImportSource react */
+// A turn's rows in the chat feed: tool, agent, shell, thinking, message and review rows, folded groups, the omitted
+// marker, and the contexts the feed's provider sets (delivery, review acts, open event).
+import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from 'react'
+
+import {
+  FINDING_GLYPH,
+  findingNote,
+  fmtTime,
+  fullTime,
+  reviewMeta as meta,
+  reviewVerdict as verdictOf,
+} from '../client/look.ts'
+import {
+  agentNow,
+  agentUses,
+  agentWho,
+  exitCode,
+  liveLines,
+  omittedOf,
+  runEnd,
+  type StepKind,
+  stepOf,
+  thinkStep,
+  todoCount,
+  withWho,
+} from '../client/steps.ts'
+import { fmtDuration, isAgentTool, outputOf, report, summary, type Key } from '../client/store.ts'
+import { factoryOf, isSendCall, planHead, readLines } from '../client/tools.ts'
+import { t, tn } from '../i18n/index.ts'
+import type { AgentKind, Review, Session, SessionEvent } from '../protocol.ts'
+import { type LoadImage, Thumbs } from './attach.tsx'
+import { LineQuestion, FileDiffs, Verdict, Dispute, HostDown } from './chat-cards.tsx'
+import { str, type Approve, TodoList, Approval } from './chat-composer.tsx'
+import {
+  clock,
+  type Item,
+  type Ev,
+  type Tool,
+  lineAsk,
+  toolName,
+  callOf,
+  verdictCall,
+  disputeCall,
+  planItem,
+  type Group,
+} from './chat-turns.ts'
+import { Markdown } from './markdown.tsx'
+import { copy, isRemote } from './tauri.ts'
+import { Icon, type IconName } from './ui/icons.tsx'
+import { IconButton, Stat } from './ui/ui.tsx'
+
+export function Elapsed({ from, fmt = clock }: { from: number; fmt?: (ms: number) => string }) {
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    const i = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(i)
+  }, [])
+  return <span className="clock">{fmt(now - from)}</span>
+}
+
+// hostd's clock may be ahead of ours: a start never counts as later than now
+export const since = (ts: number) => Math.min(Date.now(), ts)
+
+// The open chat (its live command output, store.ts outputOf).
+export const ChatKey = createContext<Key | undefined>(undefined)
+
+const LIVE = 10 // a running command's last output lines shown under its row
+
+// A running command's row's right side and the lines under it: its age, then as its output comes, its last lines.
+function liveOf(k: Key | undefined, id: string, from: number | undefined, on: boolean) {
+  const tail = on && k ? outputOf(k, id) : undefined
+  return {
+    age:
+      on && from !== undefined ? (
+        <span className="hint run-age">
+          <Elapsed
+            from={since(from)}
+            fmt={fmtDuration}
+          />
+        </span>
+      ) : null,
+    lines: tail ? <pre className="log live">{liveLines(tail, LIVE).join('\n')}</pre> : null,
+  }
+}
+
+const RunEnd = ({ ms, ok, code }: { ms?: number; ok: boolean; code?: number | null }) =>
+  ms === undefined ? null : <span className={`run-end${ok ? ' ok' : ' err'}`}>{runEnd(ms, ok, code)}</span>
+
+export const CopyBtn = ({ text }: { text: string }) => (
+  <IconButton
+    icon="copy"
+    className="copy reveal"
+    label={t('chat.copy')}
+    onClick={() => copy(text)}
+  />
+)
+
+const ICON: Record<StepKind, IconName> = {
+  think: 'brain',
+  shell: 'terminal',
+  read: 'file',
+  edit: 'pencil',
+  search: 'search',
+  web: 'globe',
+  skill: 'zap',
+  agent: 'sparkles',
+  mcp: 'plug',
+  todo: 'listChecks',
+  tool: 'wrench',
+}
+
+// A meta line's own icon; chevronRight is only the disclosure.
+const SWITCH_ICON: Record<Extract<Item, { k: 'switch' }>['e']['type'], IconName> = {
+  cleared: 'refresh',
+  rewound: 'undo',
+  agent_stopped: 'stop',
+  moved: 'server',
+  branch_switch: 'refresh',
+}
+
+// The agent's questions in the feed: each under its header chip and, once answered, its answer (a rule at the left, as
+// a plan's; accent while it waits).
+function QuestionBlock({ e, end }: { e: Ev<'question'>; end?: Ev<'answered'> }) {
+  const ans = end?.answers
+  return (
+    <div className={`qa${end ? ' done' : ''}`}>
+      <div className="qa-h">
+        {!end ? (
+          <>
+            {tn('q.asked', e.questions.length)}
+            <span className="dim small">{t('q.below')}</span>
+          </>
+        ) : (
+          <>
+            <Icon
+              name={ans ? 'check' : 'x'}
+              size={12}
+            />
+            {t(ans ? 'q.answered' : 'q.declined')}
+          </>
+        )}
+      </div>
+      <dl>
+        {e.questions.map((x, j) => (
+          <div key={j}>
+            <dt>
+              {x.header && <span className="q-chip">{x.header}</span>}
+              <span>{x.text}</span>
+            </dt>
+            {ans && <dd>{x.secret ? '••••••' : ans[j]?.join(', ')}</dd>}
+          </div>
+        ))}
+      </dl>
+    </div>
+  )
+}
+
+// The chat's open factory_ask (Session.asking) and how the human answers it (factory.answer); last: the chat's latest
+// factory_ask call, the one it is.
+export const LineAsk = createContext<{ asking?: Session['asking']; answer?: (text: string) => unknown; last?: string }>(
+  {},
+)
+
+function LineAskRow({ x, q }: { x: Tool; q: NonNullable<ReturnType<typeof lineAsk>> }) {
+  const { asking, answer, last } = useContext(LineAsk)
+  const open = !x.reply && x.id === last ? asking : undefined
+  const human = open?.to === 'human' && !open.product
+  // answered by the product: it was the human's question (the product answers no other), the product on the answer
+  return (
+    <LineQuestion
+      to={open?.to ?? (x.reply ? (x.reply.product ? 'human' : x.reply.by) : q.to)}
+      question={q.question}
+      options={q.options}
+      unanswered={open?.unanswered}
+      product={open?.product}
+      live={!!open && !open.answered}
+      answer={human && !open.answered ? answer : undefined}
+      sent={human && open.answered}
+      reply={x.reply}
+    />
+  )
+}
+
+// An Agent call: one line with its step count and state; open, its steps and the report (hand-back frame dropped).
+function AgentRow({ x, running }: { x: Tool; running: boolean }) {
+  const r = x.result,
+    sub = x.sub ?? [],
+    last = sub.findLast((i): i is Tool => i.k === 'tool' && !!i.call)?.call
+  const now = agentNow(x.step, last),
+    uses = agentUses(sub.filter((i) => i.k === 'tool').length, x.step)
+  const out = r ? report(r.output).trim() : ''
+  return (
+    <details className={`tool${r?.isError ? ' bad' : ''}`}>
+      <summary>
+        {!r && running ? (
+          <span
+            className="spin"
+            title={t('chat.running')}
+          />
+        ) : (
+          <Icon name={r?.isError ? 'circleX' : 'sparkles'} />
+        )}
+        <b>{toolName(x)}</b>
+        <span className="sum">
+          {agentWho(x.call?.input) && <span className="agent-name">{agentWho(x.call?.input)} · </span>}
+          {summary(x.call?.input)}
+        </span>
+        <span className="hint">
+          {tn('count.toolUses', uses)} · {t(!r ? 'ev.running' : r.isError ? 'ev.failed' : 'ev.done')}
+          {!r && now && ` · ${now}`}
+          {out && ` · ${out.split('\n')[0]!.replace(/^#+\s*/, '')}`}
+        </span>
+      </summary>
+      <div className="group-body">
+        {sub.map((i) => (
+          <ItemView
+            key={i.seq}
+            i={i}
+            running={running}
+          />
+        ))}
+        {out && (r!.isError ? <pre className="log">{out}</pre> : <Markdown text={out} />)}
+      </div>
+    </details>
+  )
+}
+
+// One step, one line: [kind icon or state] title preview … hint, and a file edit's +/- at the right. Open: its input
+// in full, then its diff or output. Its step (an edit's diff) worked out once per event, the body only while open:
+// a hundred closed edits would otherwise hold tens of thousands of diff lines in the page.
+function ToolRow({ x, running }: { x: Tool; running: boolean }) {
+  const [open, setOpen] = useState(false)
+  const k = useContext(ChatKey)
+  const input = x.call?.input ?? x.ask?.input
+  const s = useMemo(() => stepOf(callOf(x), x.result, x.call?.ts), [x.call, x.ask, x.result])
+  if (x.sub || isAgentTool(x.call?.name ?? ''))
+    return (
+      <AgentRow
+        x={x}
+        running={running}
+      />
+    )
+  const bad = s.isError || x.decision === 'deny' || x.decision === 'never'
+  const asking = !x.call && !!x.ask && !x.decision
+  const spin = !x.result && running && !asking
+  const out = x.result?.output ?? ''
+  const [first, ...rest] = out.split('\n')
+  const ch = s.change
+  const read = s.kind === 'read' && !!x.result && !bad
+  const cmd = str((input as { command?: unknown } | null)?.command)
+  const shell = s.kind === 'shell',
+    live = liveOf(k, x.id, x.call?.ts, spin && shell)
+  return (
+    <>
+      <details
+        className={`tool${bad ? ' bad' : ''}`}
+        onToggle={(e) => setOpen(e.currentTarget.open)}
+      >
+        <summary title={s.ms === undefined ? undefined : fmtDuration(s.ms)}>
+          {spin ? (
+            <span
+              className="spin"
+              title={t('chat.running')}
+            />
+          ) : asking ? (
+            <b className="mk-bang">!</b>
+          ) : (
+            <Icon name={bad ? 'circleX' : ICON[s.kind]} />
+          )}
+          <b>{s.title}</b>
+          <span className="sum">{s.preview}</span>
+          {x.decision && (
+            <span className={x.decision === 'deny' || x.decision === 'never' ? 'err' : 'dim'}>
+              {t(`decision.${x.decision}`)}
+            </span>
+          )}
+          {live.age
+            ?? (!ch && (
+              <span className="hint">
+                {s.error ? (
+                  <span className="err">{s.error}</span>
+                ) : read ? (
+                  tn('tool.read', readLines(out))
+                ) : (
+                  <>
+                    {first}
+                    {rest.length ? ` ${tn('count.lines', rest.length)}` : ''}
+                  </>
+                )}
+              </span>
+            ))}
+          {shell && x.result && (
+            <RunEnd
+              ms={s.ms}
+              ok={!s.isError}
+              code={exitCode(out)}
+            />
+          )}
+          {ch && (
+            <Stat
+              className="stat"
+              title={ch.path}
+              add={ch.add}
+              del={ch.del}
+            />
+          )}
+        </summary>
+        {open && !ch && input !== undefined && (
+          <pre className="log input">{cmd ?? (typeof input === 'string' ? input : JSON.stringify(input, null, 2))}</pre>
+        )}
+        {open && (ch ? <FileDiffs ch={ch} /> : out && <pre className="log">{out}</pre>)}
+      </details>
+      {live.lines}
+    </>
+  )
+}
+
+// The model's reasoning: its first line, all of it open.
+const ThinkRow = ({ e }: { e: Ev<'thinking'> }) => (
+  <details className="tool think">
+    <summary>
+      <Icon name="brain" />
+      <b>{t('step.thinking')}</b>
+      <span className="sum">{thinkStep(e.text).preview}</span>
+    </summary>
+    <div className="think-body">
+      <Markdown text={e.text} />
+    </div>
+  </details>
+)
+
+// A session.shell run, as a Bash row: ! command, the exit code when not 0, the output inside.
+function ShellRow({ i }: { i: Extract<Item, { k: 'shell' }> }) {
+  const end = i.end,
+    out = end?.output.trimEnd() ?? '',
+    bad = !!end && end.exitCode !== 0
+  const [first, ...rest] = out.split('\n')
+  const live = liveOf(useContext(ChatKey), i.e.id, i.e.ts, !end)
+  const head = (
+    <>
+      {!end ? (
+        <span
+          className="spin"
+          title={t('chat.running')}
+        />
+      ) : (
+        <Icon name={bad ? 'circleX' : 'terminal'} />
+      )}
+      <b>!</b>
+      <span className="sum mono">{i.e.command}</span>
+      {live.age ?? (
+        <span className="hint">
+          {first || t('panel.noOutput')}
+          {rest.length ? ` ${tn('count.lines', rest.length)}` : ''}
+        </span>
+      )}
+      {end && (
+        <RunEnd
+          ms={end.ts - i.e.ts}
+          ok={!bad}
+          code={end.exitCode}
+        />
+      )}
+    </>
+  )
+  return rest.length ? (
+    <details className={`tool${bad ? ' bad' : ''}`}>
+      <summary>{head}</summary>
+      <pre className="log">
+        {end!.cut && `… ${t('shell.cut')}\n`}
+        {out}
+      </pre>
+    </details>
+  ) : (
+    <>
+      <div className={`tool${bad ? ' bad' : ''}`}>{head}</div>
+      {live.lines}
+    </>
+  )
+}
+
+// The other chat of a handoff: its title (the id once it is gone), agent and how to open it.
+export type Link = (id: string) => { title: string; agent?: AgentKind; open?: () => void }
+
+export const LinkRow = ({ text, open }: { text: string; open?: () => void }) => (
+  <div className="handoff-row dim small">
+    <Icon
+      name="arrowUpRight"
+      size={12}
+    />
+    {open ? (
+      <button
+        className="link"
+        onClick={open}
+      >
+        {text}
+      </button>
+    ) : (
+      text
+    )}
+  </div>
+)
+
+// A message the agent got that is not the user's words: the factory's, or another chat's once delivered.
+function SysMsg({
+  i,
+  head,
+  text,
+  bad,
+}: {
+  i: Extract<Item, { k: 'user' }>
+  head: ReactNode
+  text: string
+  bad?: boolean
+}) {
+  return (
+    <div className={`msg-sys${bad ? ' bad' : ''}`}>
+      <div className="msg-head">
+        {head}
+        <span
+          className="t"
+          title={fullTime(i.e.ts)}
+        >
+          {fmtTime(i.e.ts)}
+        </span>
+        <CopyBtn text={text} />
+      </div>
+      <Markdown text={text} />
+    </div>
+  )
+}
+
+// How the open chat resolves a pending message (session.deliver); absent: its buttons are off. keyed: the one y / n answer.
+export const Deliver = createContext<{ keyed?: string; act: (id: string, deliver: boolean) => void } | undefined>(
+  undefined,
+)
+
+// A message from another chat, held for the user: its text and Deliver / Discard; once resolved, one line. Sent from
+// here: one line that follows its resolution.
+function MsgRow({ i, link }: { i: Extract<Item, { k: 'msg' }>; link?: Link }) {
+  const deliver = useContext(Deliver),
+    off = useContext(HostDown),
+    keys = deliver?.keyed === i.e.id
+  const e = i.e,
+    said = i.end ? t(i.end.delivered ? 'msg.delivered' : 'msg.discarded') : t('msg.waiting')
+  if (e.type === 'message_sent') {
+    const go = link?.(e.to).open,
+      tone = !i.end ? ' warn' : i.end.delivered ? ' ok' : ''
+    return (
+      <div className="msg-out">
+        <div className="msg-head">
+          <Icon
+            name="arrowUpRight"
+            size={12}
+          />
+          <span>
+            {t('msg.to')}{' '}
+            {go ? (
+              <button
+                className="link"
+                onClick={go}
+              >
+                {e.toTitle}
+              </button>
+            ) : (
+              e.toTitle
+            )}
+          </span>
+          <span className={`pill${tone}`}>{said}</span>
+        </div>
+        <div className="msg-body">{e.text}</div>
+      </div>
+    )
+  }
+  if (i.end?.delivered) return null // its relay, the user event the agent got, shows it (SysMsg)
+  const head = t('msg.from', { title: e.fromTitle, workspace: e.workspace })
+  if (i.end)
+    return (
+      <LinkRow
+        text={`${head} · ${said}`}
+        open={link?.(e.from).open}
+      />
+    )
+  return (
+    <div className="ask">
+      <div className="ask-q">{head}</div>
+      <pre className="log ask-what">{e.text}</pre>
+      <div className="actions">
+        <button
+          className="primary sm"
+          disabled={off || !deliver}
+          onClick={() => deliver?.act(e.id, true)}
+        >
+          {t('msg.deliver')}
+          {keys && <kbd>y</kbd>}
+        </button>
+        <button
+          className="sm"
+          disabled={off || !deliver}
+          onClick={() => deliver?.act(e.id, false)}
+        >
+          {t('msg.discard')}
+          {keys && <kbd>n</kbd>}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+// What a review card does (main.tsx): a finding's file opens the diff there; dismiss asks workspace.review_dismiss.
+export const ReviewAct = createContext<
+  { open: (path: string) => void; dismiss: (finding: string, reason: string) => Promise<unknown> } | undefined
+>(undefined)
+
+// The chat's review: its latest round in full (criteria, findings and their states), the rounds before as a line each.
+function ReviewCard({ v, link }: { v: Review; link?: Link }) {
+  const act = useContext(ReviewAct),
+    off = useContext(HostDown)
+  const [asking, setAsking] = useState<string | null>(null),
+    [reason, setReason] = useState('')
+  const last = v.rounds.at(-1)
+  if (!last) return null
+  const l = link?.(last.reviewer)
+  const findings = v.rounds.flatMap((r) => r.findings)
+  return (
+    <div className={`review-card${last.pass === false ? ' bad' : last.pass ? ' ok' : ''}`}>
+      <div className="review-head">
+        <b>{verdictOf(last)}</b> · {t('review.by', { agent: last.agent })}
+        {l?.open && (
+          <>
+            {' '}
+            ·{' '}
+            <button
+              className="link"
+              onClick={l.open}
+            >
+              {t('review.open')}
+            </button>
+          </>
+        )}
+      </div>
+      <div className="review-meta dim small mono">{meta(last)}</div>
+      {last.pass !== null
+        && last.criteria.map((c) => (
+          <div
+            key={c.id}
+            className={`review-c small${c.pass ? ' dim' : ' err'}`}
+          >
+            <Icon
+              name={c.pass ? 'check' : 'circleX'}
+              size={12}
+            />{' '}
+            {c.id} {c.text}
+            {c.evidence && <span className="dim"> — {c.evidence}</span>}
+          </div>
+        ))}
+      {last.notes && <div className="small dim">{last.notes}</div>}
+      {findings.map((f) => (
+        <div
+          key={f.id}
+          className={`review-f small mono${f.state !== 'open' ? ' dim' : ''}`}
+        >
+          {FINDING_GLYPH[f.state]}{' '}
+          <button
+            className="link"
+            onClick={() => act?.open(f.file)}
+          >
+            {f.file}:{f.line}
+          </button>{' '}
+          {f.text}
+          {f.state !== 'open' && <span> · {findingNote(f)}</span>}
+          {f.state === 'open' && act && !isRemote && asking !== f.id && (
+            <>
+              {' '}
+              <button
+                className="sm"
+                disabled={off}
+                onClick={() => (setAsking(f.id), setReason(''))}
+              >
+                {t('review.dismiss')}
+              </button>
+            </>
+          )}
+          {asking === f.id && act && (
+            <form
+              className="review-why"
+              onSubmit={(e) => (
+                e.preventDefault(),
+                reason.trim() && void act.dismiss(f.id, reason.trim()).then(() => setAsking(null))
+              )}
+            >
+              <input
+                autoFocus
+                value={reason}
+                aria-label={t('review.reason')}
+                placeholder={t('review.reason')}
+                onChange={(e) => setReason(e.target.value)}
+                onKeyDown={(e) => e.key === 'Escape' && setAsking(null)}
+              />
+              <button
+                className="sm primary"
+                disabled={off || !reason.trim()}
+              >
+                {t('review.dismiss')}
+              </button>
+            </form>
+          )}
+        </div>
+      ))}
+      {last.pass !== null && !findings.length && <div className="small dim">{t('review.none')}</div>}
+      {v.rounds
+        .slice(0, -1)
+        .reverse()
+        .map((r) => (
+          <div
+            key={r.round}
+            className="review-meta dim small mono"
+          >
+            {meta(r)} · {verdictOf(r)} · {tn('review.findings', r.findings.length)}
+          </div>
+        ))}
+    </div>
+  )
+}
+
+// How an event's part not shown opens (main.tsx: session.dump, then the host's pager in a terminal tab).
+export const OpenEvent = createContext<((seq: number) => void) | undefined>(undefined)
+
+// open: in the host's pager, a terminal tab (none on a paired device: only that the part is not shown).
+export const Omitted = ({ evs, open }: { evs: SessionEvent[]; open?: (seq: number) => void }) =>
+  evs.map((e) =>
+    open ? (
+      <button
+        key={e.seq}
+        className="link small omitted"
+        onClick={() => open(e.seq)}
+      >
+        {t('ev.omitted', { what: e.omitted! })}
+      </button>
+    ) : (
+      <span
+        key={e.seq}
+        className="dim small omitted"
+      >
+        {t('ev.notShown', { what: e.omitted! })}
+      </span>
+    ),
+  )
+
+// An item, then a line for each of its events with a part not shown. pending, approve, link: a turn's own items only
+// (a group's or an agent's steps are never asked about, nor a handoff).
+export function ItemView(p: Parameters<typeof ItemBody>[0]) {
+  const i = p.i,
+    open = useContext(OpenEvent)
+  const evs = omittedOf(...(i.k === 'tool' ? [i.call, i.result] : [i.e, i.k === 'shell' ? i.end : undefined]))
+  return evs.length ? (
+    <>
+      <ItemBody {...p} />
+      <Omitted
+        evs={evs}
+        open={open}
+      />
+    </>
+  ) : (
+    <ItemBody {...p} />
+  )
+}
+
+function ItemBody({
+  i,
+  running,
+  pending,
+  strip,
+  approve,
+  link,
+  k,
+  image,
+}: {
+  i: Item
+  running: boolean
+  pending?: boolean
+  strip?: string
+  approve?: Approve
+  link?: Link
+  k?: Key
+  image?: LoadImage
+}) {
+  switch (i.k) {
+    case 'user':
+      if (i.from)
+        return (
+          <SysMsg
+            i={i}
+            head={
+              <>
+                <Icon
+                  name="mail"
+                  size={12}
+                />
+                <span>
+                  {t(i.e.text.startsWith('The human delivered this task') ? 'msg.taskFrom' : 'msg.fromChat')}{' '}
+                  {(() => {
+                    const go = link?.(i.from.from).open
+                    return go ? (
+                      <button
+                        className="link"
+                        onClick={go}
+                      >
+                        {i.from.fromTitle}
+                      </button>
+                    ) : (
+                      i.from.fromTitle
+                    )
+                  })()}{' '}
+                  · <span className="mono">{i.from.workspace}</span>
+                </span>
+              </>
+            }
+            text={i.from.text}
+          />
+        )
+      const f = factoryOf(i.e.text)
+      if (f)
+        return (
+          <SysMsg
+            i={i}
+            head={
+              <>
+                <Icon
+                  name="zap"
+                  size={12}
+                />
+                <b>{t('msg.factory')}</b>
+              </>
+            }
+            text={f.text}
+            bad={f.bad}
+          />
+        )
+      if (i.e.relay)
+        return (
+          // a delivered message whose message event is not loaded: the framed text the agent got
+          <details className="tool">
+            <summary title={fullTime(i.e.ts)}>
+              <Icon name="chevronRight" />
+              <b>{t('msg.relayed')}</b>
+              <span className="sum">{i.e.text.split('\n', 1)[0]}</span>
+            </summary>
+            <pre className="log">{i.e.text}</pre>
+          </details>
+        )
+      return (
+        <div className={`msg-user${i.steer ? ' steer' : ''}`}>
+          {k && image && (
+            <Thumbs
+              k={k}
+              images={i.e.images}
+              f={image}
+            />
+          )}
+          {(i.e.text || !i.e.images?.length) && <div className="bubble">{i.e.text}</div>}
+          <div className="who reveal">
+            {i.steer && <span>{t('chat.steer')} ·</span>}
+            <span title={fullTime(i.e.ts)}>{fmtTime(i.e.ts)}</span>
+            <CopyBtn text={i.e.text} />
+          </div>
+        </div>
+      )
+    case 'text':
+      return <Markdown text={i.e.text} />
+    case 'think':
+      return <ThinkRow e={i.e} />
+    case 'error':
+      return (
+        <div className="banner err">
+          <pre>{i.e.message}</pre>
+          <CopyBtn text={i.e.message} />
+        </div>
+      )
+    case 'handoff': {
+      const l = link?.(i.e.type === 'forked' ? i.e.from : i.e.to) ?? { title: '' }
+      return (
+        <LinkRow
+          text={
+            i.e.type === 'forked'
+              ? t('fork.from', { title: l.title })
+              : t('handoff.to', { title: l.title, agent: i.e.agent })
+          }
+          open={l.open}
+        />
+      )
+    }
+    case 'switch':
+      return (
+        <div className="handoff-row dim small">
+          <Icon
+            name={SWITCH_ICON[i.e.type]}
+            size={12}
+          />
+          {i.e.type === 'cleared'
+            ? t('chat.cleared')
+            : i.e.type === 'rewound'
+              ? t('fork.line')
+              : i.e.type === 'agent_stopped'
+                ? tn('stop.line', i.e.tasks, { why: t(`stop.${i.e.reason}`) })
+                : i.e.type === 'moved'
+                  ? t('move.line', { host: i.e.fromHost })
+                  : i.e.from
+                    ? t('pr.switchLine', { from: i.e.from, to: i.e.to })
+                    : t('pr.switchLineDetached', { to: i.e.to })}
+        </div>
+      )
+    case 'done': {
+      const out = report(i.e.output).trim()
+      return (
+        <details className={`tool done${i.e.isError ? ' bad' : ''}`}>
+          <summary>
+            <Icon name={i.e.isError ? 'circleX' : isAgentTool(i.call.name) ? 'sparkles' : 'terminal'} />
+            <b>{i.call.name}</b>
+            <span className="who-name">{withWho(agentWho(i.call.input), `"${summary(i.call.input)}"`)}</span>
+            <span className={i.e.isError ? 'err' : 'dim'}>{t(i.e.isError ? 'ev.failed' : 'ev.done')}</span>
+            <span className="hint">{out.split('\n')[0]}</span>
+          </summary>
+          <div className="group-body">{i.e.isError ? <pre className="log">{out}</pre> : <Markdown text={out} />}</div>
+        </details>
+      )
+    }
+    case 'review':
+      return (
+        <ReviewCard
+          v={i.e.review}
+          link={link}
+        />
+      )
+    case 'shell':
+      return <ShellRow i={i} />
+    case 'msg':
+      return (
+        <MsgRow
+          i={i}
+          link={link}
+        />
+      )
+    case 'q': // pending: QuestionCard answers it
+      return (
+        <QuestionBlock
+          e={i.e}
+          end={i.end}
+        />
+      )
+    case 'todos':
+      return i.fold ? (
+        <div className="tool">
+          <Icon name="listChecks" />
+          <b>{t('todos.updated')}</b>
+          <span className="hint">{`${todoCount(i.e.items).done}/${i.e.items.length}`}</span>
+        </div>
+      ) : (
+        <TodoList items={i.e.items} />
+      )
+    case 'tool': {
+      if (i.call && isSendCall(i.call.name) && i.result && !i.result.isError) return null // its message_sent card shows it
+      const q = lineAsk(i)
+      if (q)
+        return (
+          <LineAskRow
+            x={i}
+            q={q}
+          />
+        )
+      const asking = !!i.ask && !i.decision // a call awaiting its approval shows as one
+      const v = asking ? undefined : verdictCall(i),
+        d = asking ? undefined : disputeCall(i)
+      if (v)
+        return (
+          <Verdict
+            criteria={v.criteria}
+            notes={v.notes}
+            open
+          />
+        )
+      if (d)
+        return (
+          <Dispute
+            criterion={d.criterion}
+            why={d.why}
+          />
+        )
+      const plan = planItem(i)
+      if (plan)
+        return (
+          <details
+            className={`plan${i.decision === 'deny' ? ' denied' : ''}`}
+            open={!i.decision}
+          >
+            <summary>{planHead(plan, i.decision)}</summary>
+            <Markdown text={plan} />
+            <div className="who dim small">
+              <CopyBtn text={plan} />
+            </div>
+          </details>
+        )
+      return pending && approve && i.ask && !i.decision && i.ask.id !== strip ? (
+        <Approval
+          x={i}
+          approve={approve}
+        />
+      ) : (
+        <ToolRow
+          x={i}
+          running={running}
+        />
+      )
+    }
+  }
+}
+
+export function GroupRow({
+  g,
+  open,
+  toggle,
+  running,
+}: {
+  g: Group
+  open: boolean
+  toggle: () => void
+  running: boolean
+}) {
+  const names = g.names.length > 4 ? `${g.names.slice(0, 4).join(', ')} +${g.names.length - 4}` : g.names.join(', ')
+  return (
+    <div className="group">
+      <button
+        className="group-head ghost"
+        aria-expanded={open}
+        onClick={toggle}
+      >
+        <Icon
+          name={open ? 'chevronDown' : 'chevronRight'}
+          size={12}
+        />
+        <span
+          className="sum"
+          title={names}
+        >
+          {tn('chat.tools', g.tools)} · {names}
+        </span>
+        {g.failed ? (
+          <span
+            className="err"
+            title={t('chat.failed', { n: g.failed })}
+          >
+            <Icon
+              name="circleX"
+              size={12}
+            />
+            {g.failed}
+          </span>
+        ) : null}
+        {g.msgs ? <span>· {tn('chat.msgs', g.msgs)}</span> : null}
+        {g.add || g.del ? (
+          <Stat
+            className="stat"
+            add={g.add}
+            del={g.del}
+          />
+        ) : null}
+      </button>
+      {open && (
+        <div className="group-body">
+          {g.items.map((i) => (
+            <ItemView
+              key={i.seq}
+              i={i}
+              running={running}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}

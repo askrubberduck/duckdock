@@ -10,7 +10,8 @@ import { renderToString } from 'react-dom/server'
 import { chatMark } from '../client/store.ts'
 import { lineCall } from '../client/tools.ts'
 import type { AgentEvent, Session, SessionEvent } from '../protocol.ts'
-import { Chat, LineQuestion } from './chat.tsx'
+import { LineQuestion } from './chat-cards.tsx'
+import { Chat } from './chat.tsx'
 import { all } from './factory-harness.tsx'
 
 const evs = (...es: AgentEvent[]) =>

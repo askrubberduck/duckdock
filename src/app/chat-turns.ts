@@ -1,0 +1,335 @@
+// The transcript's model: a session's events as turns, a tool's call, result and approval as one item, steps
+// collapsed into groups, and a turn's duration.
+import { lastTodos, stepOf, todoIds } from '../client/steps.ts'
+import { isAgentTool } from '../client/store.ts'
+import { disputeCallOf, lineAskOf, lineReplyOf, planOf, toolLabel, verdictCallOf } from '../client/tools.ts'
+import type { ApprovalDecision, SessionEvent } from '../protocol.ts'
+
+export type Ev<T extends SessionEvent['type']> = Extract<SessionEvent, { type: T }>
+
+// A tool_call, its tool_result and its approval share an id (claude: approval id = toolUseID); codex
+// approvals have their own id and stay a row of their own.
+// sub: an Agent call's subagent steps (events whose parent is its id); step: its latest progress event. reply: a
+// factory_ask's answer, the line's next message to the builder (lineReplyOf), shown on its card, not as a bubble.
+export interface Tool {
+  k: 'tool'
+  seq: number
+  id: string
+  call?: Ev<'tool_call'>
+  result?: Ev<'tool_result'>
+  ask?: Ev<'approval_request'>
+  decision?: ApprovalDecision
+  sub?: Item[]
+  step?: Ev<'progress'>
+  reply?: ReturnType<typeof lineReplyOf>
+}
+
+export type Item =
+  | { k: 'user'; seq: number; e: Ev<'user'>; steer: boolean; from?: Ev<'message'> } // from: a relay's message, its words
+  | { k: 'text'; seq: number; e: Ev<'assistant_text'> }
+  | { k: 'think'; seq: number; e: Ev<'thinking'> }
+  | { k: 'error'; seq: number; e: Ev<'error'> }
+  | { k: 'handoff'; seq: number; e: Ev<'handoff'> | Ev<'forked'> }
+  | {
+      k: 'switch'
+      seq: number
+      e: Ev<'branch_switch'> | Ev<'moved'> | Ev<'agent_stopped'> | Ev<'cleared'> | Ev<'rewound'>
+    }
+  | { k: 'done'; seq: number; e: Ev<'tool_result'>; call: Ev<'tool_call'> } // a background agent's or command's end
+  | { k: 'shell'; seq: number; e: Ev<'shell'>; end?: Ev<'shell_end'> } // session.shell, with its end once it came
+  | { k: 'msg'; seq: number; e: Ev<'message'> | Ev<'message_sent'>; end?: Ev<'message_resolved'> } // another chat's message, with its resolution once it came
+  | { k: 'q'; seq: number; e: Ev<'question'>; end?: Ev<'answered'> } // the agent's questions, with their answers once they came
+  | { k: 'todos'; seq: number; e: Ev<'todos'>; fold: boolean } // fold: not the last list (steps.ts lastTodos), one row
+  | { k: 'review'; seq: number; e: Ev<'review'> } // the chat's review card: only its latest event, where it stands
+  | Tool
+
+export interface Group {
+  k: 'group'
+  seq: number
+  items: Item[]
+  tools: number
+  msgs: number
+  failed: number
+  names: string[]
+  add: number
+  del: number
+}
+
+export interface Turn {
+  seq: number
+  n?: number
+  start: number
+  last: number
+  started: boolean
+  end?: Ev<'turn_end'>
+  cut?: boolean
+  items: Item[]
+}
+
+// A turn runs turn_start..turn_end; a user message right before turn_start opens it, one inside it is
+// steering. Events outside any turn_start (imports) make a turn of their own without a footer. A turn_start
+// while a started turn lacks its turn_end (adapter exit, hostd restart) cuts that turn; its trailing user
+// messages open the new one. Tool and approval ids are per turn (codex reuses rpc ids per process). A subagent's
+// steps go under its Agent call; an approval for one of them stays a row of its own, so it is never folded away.
+export function groupTurns(events: SessionEvent[]): Turn[] {
+  const turns: Turn[] = []
+  const tools = new Map<string, Tool>()
+  const inner = new Set<string>()
+  const calls = new Map<string, Ev<'tool_call'>>() // every turn's calls: a background Agent or Bash ends later, maybe turns later
+  const shells = new Map<string, Extract<Item, { k: 'shell' }>>() // by id: an end may come turns later
+  const msgs = new Map<string, Extract<Item, { k: 'msg' }>>() // as shells
+  const qs = new Map<string, Extract<Item, { k: 'q' }>>() // as shells
+  // A subagent outlives the turn that started it (a background one, a codex child): its steps go under its call by
+  // these, kept across turns, and never open a turn. rows: Agent calls; subs: the calls made inside them.
+  const rows = new Map<string, Tool>(),
+    subs = new Map<string, Tool>()
+  const todo = todoIds(events),
+    last = lastTodos(events) // calls a todos event shows instead
+  const card = events.findLast((e) => e.type === 'review')
+  let cur: Turn | undefined, asked: Tool | undefined // asked: the latest factory_ask, till its answer came
+  const open = (e: SessionEvent) => {
+    cur = { seq: e.seq, start: e.ts, last: e.ts, started: false, items: [] }
+    turns.push(cur)
+    tools.clear()
+    return cur
+  }
+  const tool = (list: Item[], id: string, seq: number, k = id) => {
+    let x = tools.get(k)
+    if (!x) (tools.set(k, (x = { k: 'tool', seq, id })), list.push(x))
+    return x
+  }
+  for (const e of events) {
+    if (e.type === 'status') continue
+    if ((e.type === 'tool_call' || e.type === 'tool_result') && todo.has(e.id)) continue
+    const row = 'parent' in e && e.parent ? rows.get(e.parent) : undefined
+    if (row) {
+      const list = (row.sub ??= [])
+      if (e.type === 'progress') row.step = e
+      else if (e.type === 'assistant_text') list.push({ k: 'text', seq: e.seq, e })
+      else if (e.type === 'thinking') list.push({ k: 'think', seq: e.seq, e })
+      else if (e.type === 'tool_call') {
+        const x: Tool = { k: 'tool', seq: e.seq, id: e.id, call: e }
+        ;(list.push(x), subs.set(e.id, x), inner.add(e.id))
+        if (isAgentTool(e.name)) rows.set(e.id, x)
+      } else if (e.type === 'tool_result') {
+        const x = subs.get(e.id)
+        if (x) x.result = e
+        else list.push({ k: 'tool', seq: e.seq, id: e.id, result: e })
+      }
+      if (cur && !cur.end) cur.last = e.ts
+      continue
+    }
+    if (e.type === 'progress') continue // its call is not loaded
+    if (e.type === 'shell_end') {
+      const x = shells.get(e.id)
+      if (x) x.end = e
+      continue
+    }
+    if (e.type === 'message_resolved') {
+      const x = msgs.get(e.id)
+      if (x) x.end = e
+      continue
+    }
+    if (e.type === 'answered') {
+      const x = qs.get(e.id)
+      if (x) x.end = e
+      continue
+    }
+    const reply = asked && e.type === 'user' ? lineReplyOf(e.text) : undefined
+    if (reply) {
+      ;((asked!.reply = reply), (asked = undefined))
+      continue
+    }
+    const live = cur && !cur.end
+    if (e.type === 'turn_start') {
+      if (live && !cur!.started && cur!.items.every((i) => i.k === 'user'))
+        Object.assign(cur!, { started: true, n: e.turn, start: e.ts })
+      else {
+        const dead = live && cur!.started ? cur! : undefined
+        const tail = dead ? dead.items.splice(dead.items.findLastIndex((i) => i.k !== 'user') + 1) : []
+        if (dead) dead.cut = true
+        Object.assign(open(e), { started: true, n: e.turn }).items.push(...tail.map((i) => ({ ...i, steer: false })))
+      }
+    } else if (e.type === 'user') {
+      const m = e.relay ? msgs.get(e.relay)?.e : undefined
+      ;(live && cur!.started ? cur! : open(e)).items.push({
+        k: 'user',
+        seq: e.seq,
+        e,
+        steer: !!(live && cur!.started),
+        ...(m?.type === 'message' && { from: m }),
+      })
+    } else {
+      const c = live ? cur! : open(e)
+      const up = 'parent' in e && e.parent ? tools.get(e.parent) : undefined
+      const list = up ? (up.sub ??= []) : c.items
+      const ask = (id: string) => tool(c.items, id, e.seq, inner.has(id) ? `ask:${id}` : id)
+      if (up && e.type === 'tool_call') inner.add(e.id)
+      if (e.type === 'turn_end') c.end = e
+      else if (e.type === 'assistant_text') list.push({ k: 'text', seq: e.seq, e })
+      else if (e.type === 'thinking') list.push({ k: 'think', seq: e.seq, e })
+      else if (e.type === 'error') c.items.push({ k: 'error', seq: e.seq, e })
+      else if (e.type === 'handoff' || e.type === 'forked') c.items.push({ k: 'handoff', seq: e.seq, e })
+      else if (
+        e.type === 'branch_switch'
+        || e.type === 'moved'
+        || e.type === 'agent_stopped'
+        || e.type === 'cleared'
+        || e.type === 'rewound'
+      )
+        c.items.push({ k: 'switch', seq: e.seq, e })
+      else if (e.type === 'shell') {
+        const x = { k: 'shell' as const, seq: e.seq, e }
+        shells.set(e.id, x)
+        c.items.push(x)
+      } else if (e.type === 'question') {
+        const x = { k: 'q' as const, seq: e.seq, e }
+        qs.set(e.id, x)
+        c.items.push(x)
+      } else if (e.type === 'todos') c.items.push({ k: 'todos', seq: e.seq, e, fold: e !== last })
+      else if (e.type === 'review') {
+        if (e === card) c.items.push({ k: 'review', seq: e.seq, e })
+      } else if (e.type === 'message' || e.type === 'message_sent') {
+        const x = { k: 'msg' as const, seq: e.seq, e }
+        msgs.set(e.id, x)
+        c.items.push(x)
+      } else if (e.type === 'tool_call') {
+        const x = tool(list, e.id, e.seq)
+        x.call = e
+        calls.set(e.id, e)
+        if (isAgentTool(e.name)) rows.set(e.id, x)
+      } else if (e.type === 'tool_result') {
+        const a = calls.get(e.id),
+          x = tools.get(e.id)
+        if (a && (!x || x.result)) c.items.push({ k: 'done', seq: e.seq, e, call: a }) // after its placeholder result
+        else {
+          const y = tool(list, e.id, e.seq)
+          y.result = e
+          if (!e.isError && y.call && lineAskOf(y.call.name, y.call.input)) asked = y // a refused ask (one open already) asks nothing
+        }
+      } else if (e.type === 'approval_request') ask(e.id).ask = e
+      else if (e.type === 'approval_resolved' && inner.has(e.id)) {
+        // answered: the row goes, the decision joins the step
+        const a = tools.get(`ask:${e.id}`),
+          x = tools.get(e.id) ?? subs.get(e.id)
+        if (a) (c.items.splice(c.items.indexOf(a), 1), tools.delete(`ask:${e.id}`))
+        if (x) Object.assign(x, { ask: a?.ask ?? x.ask, decision: e.decision })
+      } else if (e.type === 'approval_resolved') ask(e.id).decision = e.decision
+    }
+    cur!.last = e.ts
+  }
+  return turns
+}
+
+// Always shown: user messages, errors, a pending approval, the turn's last text and, while it runs, its
+// last tool. What lies between folds into a group once it holds ≥3 tools.
+// A tool or ! shell of an unfinished turn still running (not one waiting for approval).
+export const runningTool = (turn?: Turn) =>
+  !!turn
+  && !turn.end
+  && turn.items.some((i) => (i.k === 'tool' && !i.result && !(i.ask && !i.decision)) || (i.k === 'shell' && !i.end))
+
+export const planItem = (i: Item) =>
+  i.k === 'tool' ? planOf(i.ask ?? (i.call && { tool: i.call.name, input: i.call.input })) : undefined
+
+export const lineAsk = (i: Item) =>
+  i.k === 'tool' && i.call && !i.result?.isError ? lineAskOf(i.call.name, i.call.input) : undefined
+
+// An inspector's verdict or a builder's dispute, as the Factory shows them (a refused call: its tool row).
+export const verdictCall = (i: Item) =>
+  i.k === 'tool' && i.call && !i.result?.isError ? verdictCallOf(i.call.name, i.call.input) : undefined
+
+export const disputeCall = (i: Item) =>
+  i.k === 'tool' && i.call && !i.result?.isError ? disputeCallOf(i.call.name, i.call.input) : undefined
+
+// When an item happened: a group's first item, a tool row's earliest event (its approval may precede its call).
+export const tsOf = (i: Item | Group): number =>
+  i.k === 'group'
+    ? tsOf(i.items[0]!)
+    : i.k === 'tool'
+      ? Math.min(...[i.call, i.ask, i.result].flatMap((e) => (e ? [e.ts] : [])))
+      : i.e.ts
+
+// Where a turn's lane cards begin: its earliest item, as the user message that opens it precedes its turn_start.
+export const fromOf = (turn: Turn) => Math.min(turn.start, ...turn.items.map(tsOf))
+
+// cuts: when lane cards came; a fold never spans one, so the card keeps its place among the tools.
+export function collapse(turn: Turn, cuts: number[] = []): (Item | Group)[] {
+  const lastText = turn.items.findLast((i) => i.k === 'text')
+  const lastTool = turn.end ? undefined : turn.items.findLast((i) => i.k === 'tool')
+  const keep = (i: Item) =>
+    i.k === 'user'
+    || i.k === 'shell'
+    || i.k === 'msg'
+    || i.k === 'q'
+    || i.k === 'done'
+    || i.k === 'error'
+    || i.k === 'handoff'
+    || i.k === 'switch'
+    || i.k === 'todos'
+    || i.k === 'review'
+    || i === lastText
+    || i === lastTool
+    || !!planItem(i)
+    || !!lineAsk(i)
+    || !!verdictCall(i)
+    || !!disputeCall(i)
+    || (i.k === 'tool' && !!i.ask && !i.decision && !turn.end)
+  const out: (Item | Group)[] = []
+  let run: Item[] = []
+  const flush = () => {
+    const tools = run.filter((i): i is Tool => i.k === 'tool')
+    if (tools.length < 3) out.push(...run)
+    else
+      out.push({
+        k: 'group',
+        seq: run[0]!.seq,
+        items: run,
+        tools: tools.length,
+        msgs: run.filter((i) => i.k === 'text').length,
+        failed: tools.filter((x) => x.result?.isError).length,
+        names: [...new Set(tools.map((x) => toolLabel(toolName(x))))],
+        ...tools.reduce(
+          (n, x) => {
+            const c = stepOf(callOf(x), x.result).change
+            return { add: n.add + (c?.add ?? 0), del: n.del + (c?.del ?? 0) }
+          },
+          { add: 0, del: 0 },
+        ),
+      })
+    run = []
+  }
+  for (const i of turn.items) {
+    if (run.length && cuts.some((c) => c >= tsOf(run.at(-1)!) && c < tsOf(i))) flush()
+    keep(i) ? (flush(), out.push(i)) : run.push(i)
+  }
+  flush()
+  return out
+}
+
+export const toolName = (x: Tool) => x.call?.name ?? x.ask?.tool ?? '?'
+
+// The call as stepOf takes it: an approval's tool and input before the call comes.
+export const callOf = (x: Tool) => x.call ?? { name: toolName(x), input: x.ask?.input }
+
+export const duration = (turn: Turn) => (turn.end?.ts ?? turn.last) - turn.start
+
+// 0:07, 12:03, 1:02:03
+export function clock(ms: number) {
+  const s = Math.max(0, Math.floor(ms / 1000))
+  const mm = Math.floor(s / 60) % 60,
+    ss = String(s % 60).padStart(2, '0')
+  return s < 3600 ? `${mm}:${ss}` : `${Math.floor(s / 3600)}:${String(mm).padStart(2, '0')}:${ss}`
+}
+
+// The last turn failed (an error after its user message, no turn_end since): that message, for Retry to send again.
+// A delivered message (relay) is not the user's to resend.
+export function retryOf(events: SessionEvent[]): Ev<'user'> | undefined {
+  let failed = false
+  for (let i = events.length - 1; i >= 0; i--) {
+    const e = events[i]!
+    if (e.type === 'turn_end') return
+    if (e.type === 'error') failed = true
+    else if (e.type === 'user') return failed && !e.relay ? e : undefined
+  }
+}

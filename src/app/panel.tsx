@@ -14,7 +14,8 @@ import type { FileContent, PrCheck, PullRequest, Result, Workspace, WorkspaceSta
 import type { Category, Ticket, TicketView as TicketData } from '../tickets.ts'
 import { type Changes, ChangesList, type Confirm } from './changes.tsx'
 import { links, Markdown } from './markdown.tsx'
-import { Err, prefs, useLoad } from './settings.tsx'
+import { prefs } from './prefs.ts'
+import { Err, useLoad } from './settings-kit.tsx'
 import { Icon, type IconName } from './ui/icons.tsx'
 import { type MenuItems, Seg } from './ui/menu.tsx'
 import { Empty, IconButton, Stat, Tab, Tabs } from './ui/ui.tsx'
@@ -530,7 +531,7 @@ function TicketView({ ticket, tick }: { ticket: { key: string; view: () => Promi
 }
 
 // A ticket's priority, labels, reporter and dates, its epic, children and relations, description and comments
-// (markdown): the Ticket tab's and the work item page's (work.tsx), inside a .pr-view.
+// (markdown): the Ticket tab's and the work item page's (work-item.tsx), inside a .pr-view.
 const day = (iso: string) => new Date(iso).toLocaleDateString(locale())
 export function TicketDetails({ v }: { v: TicketData }) {
   const meta = [

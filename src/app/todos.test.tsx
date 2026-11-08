@@ -4,7 +4,8 @@ import { createElement, isValidElement } from 'react'
 import { renderToString } from 'react-dom/server'
 
 import type { AgentEvent, SessionEvent, TodoItem } from '../protocol.ts'
-import { Chat, TodoStrip } from './chat.tsx'
+import { TodoStrip } from './chat-composer.tsx'
+import { Chat } from './chat.tsx'
 
 const evs = (...es: AgentEvent[]) =>
   es.map((e, i) => ({ ...e, session: 's', seq: i + 1, ts: 1000 * (i + 1) }) as SessionEvent)

@@ -8,7 +8,7 @@ import { t } from '../i18n/index.ts'
 import type { Workspace } from '../protocol.ts'
 import { Dock, type DockWs, type Docked, runRow, ScriptRow, scriptDone, Side, useDock, useScripts } from './dock.tsx'
 import { Panel } from './panel.tsx'
-import { prefs, setPrefs } from './settings.tsx'
+import { prefs, setPrefs } from './prefs.ts'
 import { Tab } from './ui/ui.tsx'
 
 // The dock's state runs in OpenTUI's test renderer (its hook is renderer-agnostic); Dock itself is a plain function of

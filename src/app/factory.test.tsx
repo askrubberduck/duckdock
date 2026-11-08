@@ -7,8 +7,9 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { createMockClient, mockTickets } from '../client/mock.ts'
 import { state } from '../client/store.ts'
 import { OFF_LINE } from '../protocol.ts'
+import { EnqueueForm } from './factory-enqueue.tsx'
 import { all, html, key, mount } from './factory-harness.tsx'
-import { EnqueueForm, type FactoryCounts } from './factory.tsx'
+import type { FactoryCounts } from './factory.tsx'
 
 test('the line on the mock: rows by state; Drop a PR; halt all, resume each; a ticket put on the line from its key', async () => {
   const mock = createMockClient()

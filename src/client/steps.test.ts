@@ -4,8 +4,8 @@ import { join } from 'node:path'
 import { mapClaudeMessage } from '../adapters/claude.ts'
 import { mapCodexNotification } from '../adapters/codex.ts'
 import { mapOpencodeEvent, newState } from '../adapters/opencode.ts'
-import { groupTurns, type Item } from '../app/chat.tsx'
-import { type AdapterEvent, type SessionEvent } from '../protocol.ts'
+import { groupTurns, type Item } from '../app/chat-turns.ts'
+import type { AdapterEvent, SessionEvent } from '../protocol.ts'
 import { exitCode, liveLines, nowStep, runEnd, type Step, stepOf, thinkStep } from './steps.ts'
 
 // A log's steps as the app's rows make them: its turns' items (subagent steps after their Agent call), each tool

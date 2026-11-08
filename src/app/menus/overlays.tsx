@@ -1,0 +1,381 @@
+/** @jsxImportSource react */
+// App's overlays: the full-screen boards (Work, Factory, a view, the usage report) and the dialogs, menus and asks
+// over them.
+import type { JSX, Dispatch, SetStateAction } from 'react'
+
+import { key, wsLabel } from '../../client/store.ts'
+import type { HostState } from '../../client/types.ts'
+import { t } from '../../i18n/index.ts'
+import type { Workspace, Project, HostSettings, PullRequest } from '../../protocol.ts'
+import type { LinkActs } from '../acts/links.ts'
+import type { TabActs } from '../acts/tabs.ts'
+import type { WorkspaceActs } from '../acts/workspace.ts'
+import { Factory, type FactoryCounts } from '../factory.tsx'
+import type { WsRow } from '../hooks/use-workspace.ts'
+import type { FileMenus } from '../items/files.tsx'
+import { paletteItems, type Cmd } from '../items/palette.tsx'
+import type { AddProject as AddProjectAct, MenuOn, OpenFactory, OpenSettings } from '../main.tsx'
+import {
+  AddHost,
+  AddProject,
+  defaultPerm,
+  HandoffModal,
+  ImportModal,
+  Keymap,
+  Labs,
+  MoveModal,
+  NewWorkspace,
+  Notices,
+  OpenAsk,
+  ViewLog,
+  run,
+  type Client,
+  type Overlay,
+  parent,
+} from '../modals.tsx'
+import { lab } from '../models.tsx'
+import { ok } from '../notices.ts'
+import { Report } from '../report.tsx'
+import { Settings } from '../settings.tsx'
+import { shelfOp } from '../shared.ts'
+import { WsPeek } from '../side.tsx'
+import { copy, tauri } from '../tauri.ts'
+import { Menu, PickList, type Anchor, type MenuItems } from '../ui/menu.tsx'
+import { Boundary, ConfirmDialog, Dialog } from '../ui/ui.tsx'
+import { ViewPane, viewKey } from '../view.tsx'
+import { Work } from '../work.tsx'
+export type BoardsModel = {
+  client: Client
+  overlay: Overlay | null
+}
+export type BoardsActions = {
+  setOverlay: Dispatch<SetStateAction<Overlay | null>>
+  setFacN: Dispatch<SetStateAction<FactoryCounts>>
+  setCtx: Dispatch<SetStateAction<{ at: Anchor; items: MenuItems } | null>>
+  pickChat: WorkspaceActs['pickChat']
+  archiveWs: WorkspaceActs['archiveWs']
+  facSetUp: (host: string, id: string) => void
+  openFactory: OpenFactory
+  menuOn: MenuOn
+  dots: (items: () => MenuItems) => JSX.Element
+}
+export type DialogsModel = {
+  client: Client
+  overlay: Overlay | null
+  ctx: { at: Anchor; items: MenuItems } | null
+  card: { k: string; at: DOMRect } | null
+  wsRow: WsRow | undefined
+  project: Project | undefined
+  hostSettings: HostSettings | null
+  curStack: PullRequest[] | null
+  asks: { url: string; host?: string; pty?: number }[]
+  hostNames: string[]
+  curHost: string
+  cmds: Cmd[]
+  peekAt: { h: HostState; w: Workspace } | null | undefined
+}
+export type DialogsActions = {
+  setOverlay: Dispatch<SetStateAction<Overlay | null>>
+  setCtx: Dispatch<SetStateAction<{ at: Anchor; items: MenuItems } | null>>
+  call: Client['call']
+  pickWs: WorkspaceActs['pickWs']
+  pickChat: WorkspaceActs['pickChat']
+  prsOf: (host: string, projectId: string) => PullRequest[]
+  prFor: (host: string, w: Workspace) => PullRequest | undefined
+  switchPr: WorkspaceActs['switchPr']
+  createWs: WorkspaceActs['createWs']
+  fillTicket: WorkspaceActs['fillTicket']
+  openEditor: LinkActs['openEditor']
+  editorItems: FileMenus['editorItems']
+  setAsks: Dispatch<SetStateAction<{ url: string; host?: string; pty?: number }[]>>
+  settings: OpenSettings
+  projectSettings: (host: string, p: Project) => void
+  login: TabActs['login']
+  install: TabActs['install']
+  addProject: AddProjectAct
+  addProjectAt: WorkspaceActs['addProjectAt']
+  quickWs: WorkspaceActs['quickWs']
+  addHost: () => void
+  unpeek: () => void
+}
+
+export const boards = (
+  { client, overlay }: BoardsModel,
+  { setOverlay, setFacN, setCtx, pickChat, archiveWs, facSetUp, openFactory, menuOn, dots }: BoardsActions,
+) => (
+  <>
+    {overlay?.k === 'work' && (
+      <Boundary
+        key="work"
+        className="work"
+        close={() => setOverlay(null)}
+      >
+        <Work
+          client={client}
+          item={overlay.item}
+          setItem={(item) => setOverlay({ k: 'work', item })}
+          close={() => setOverlay(null)}
+          openChat={pickChat}
+          start={(host, project, ticket) => setOverlay({ k: 'workspace', host, project, ticket })}
+          factory={(pre) => openFactory(undefined, pre)}
+          archive={archiveWs}
+          menu={{ on: menuOn, dots, at: (at, items) => setCtx({ at, items }) }}
+        />
+      </Boundary>
+    )}
+    {overlay?.k === 'factory' && lab('factory') && (
+      <Boundary
+        key="factory"
+        className="work"
+        close={() => setOverlay(null)}
+      >
+        <Factory
+          client={client}
+          pre={overlay.pre}
+          fv={overlay.fv}
+          go={(fv) => openFactory(fv)}
+          close={() => setOverlay(null)}
+          openChat={pickChat}
+          openTicket={(item) => setOverlay({ k: 'work', item })}
+          setUp={facSetUp}
+          onCounts={setFacN}
+        />
+      </Boundary>
+    )}
+    {overlay?.k === 'view' && (
+      <Boundary
+        key={viewKey(overlay)}
+        className="work"
+        close={() => setOverlay(null)}
+      >
+        <ViewPane
+          client={client}
+          v={overlay}
+          close={() => setOverlay(overlay.back ?? null)}
+        />
+      </Boundary>
+    )}
+    {overlay?.k === 'report' && (
+      <Boundary
+        key="report"
+        className="work"
+        close={() => setOverlay(null)}
+      >
+        <Report
+          client={client}
+          close={() => setOverlay(null)}
+        />
+      </Boundary>
+    )}
+  </>
+)
+
+export const dialogs = (
+  {
+    client,
+    overlay,
+    ctx,
+    card,
+    wsRow,
+    project,
+    hostSettings,
+    curStack,
+    asks,
+    hostNames,
+    curHost,
+    cmds,
+    peekAt,
+  }: DialogsModel,
+  {
+    setOverlay,
+    setCtx,
+    call,
+    pickWs,
+    pickChat,
+    prsOf,
+    prFor,
+    switchPr,
+    createWs,
+    fillTicket,
+    openEditor,
+    editorItems,
+    setAsks,
+    settings,
+    projectSettings,
+    login,
+    install,
+    addProject,
+    addProjectAt,
+    quickWs,
+    addHost,
+    unpeek,
+  }: DialogsActions,
+) => (
+  <>
+    {ctx && (
+      <Menu
+        anchor={ctx.at}
+        items={ctx.items}
+        close={() => setCtx(null)}
+      />
+    )}
+    {card && peekAt && (
+      <WsPeek
+        h={peekAt.h}
+        w={peekAt.w}
+        pr={prFor(peekAt.h.name, peekAt.w)}
+        at={card.at}
+        close={unpeek}
+      />
+    )}
+    {overlay?.k === 'palette' && (
+      <Dialog
+        className="palette"
+        onClose={() => setOverlay(null)}
+      >
+        <PickList
+          items={paletteItems(
+            overlay.q,
+            { curHost, wsRow, curStack, cmds },
+            { addProject, pickWs, pickChat, switchPr, createWs, quickWs, projectSettings, settings, login, prsOf },
+          )}
+          q={overlay.q}
+          setQ={(q) => setOverlay({ k: 'palette', q })}
+          placeholder={t('pal.placeholder')}
+          empty={t('pal.empty')}
+          onPick={(x) => (setOverlay(null), x.run())}
+        />
+      </Dialog>
+    )}
+    {overlay?.k === 'keys' && (
+      <Keymap
+        cmds={cmds}
+        close={() => setOverlay(null)}
+      />
+    )}
+    {overlay?.k === 'notices' && <Notices close={() => setOverlay(null)} />}
+    {overlay?.k === 'labs' && <Labs close={() => setOverlay(null)} />}
+    {overlay?.k === 'viewLog' && (
+      <ViewLog
+        title={overlay.title}
+        log={overlay.log}
+        close={() => setOverlay(null)}
+      />
+    )}
+    {overlay?.k === 'settings' && (
+      <Boundary
+        key="settings"
+        className="settings-screen"
+        close={() => setOverlay(null)}
+      >
+        <Settings
+          client={client}
+          tickets={client.tickets}
+          init={overlay}
+          close={() => setOverlay(null)}
+          login={login}
+          install={install}
+          addHost={addHost}
+          reconnect={(h) => run(client.reconnectHost(h))}
+          openFile={(host, path) => openEditor(host, ...split(path))}
+          fileItems={(host, path) => editorItems(host, ...split(path))}
+        />
+      </Boundary>
+    )}
+    {overlay?.k === 'confirm' && (
+      <ConfirmDialog
+        text={overlay.text}
+        label={overlay.label}
+        danger={overlay.danger}
+        act={() => run(overlay.act())}
+        close={() => setOverlay(null)}
+      />
+    )}
+    {overlay?.k === 'project' && (
+      <AddProject
+        call={call}
+        host={overlay.host}
+        q={overlay.q}
+        set={(host, q) => setOverlay({ k: 'project', host, q })}
+        add={addProjectAt}
+        close={() => setOverlay(null)}
+      />
+    )}
+    {overlay?.k === 'workspace' && (
+      <NewWorkspace
+        client={client}
+        host={overlay.host}
+        p={overlay.project}
+        ticket={overlay.ticket}
+        close={() => setOverlay(null)}
+        create={(v) => createWs(overlay.host, overlay.project, v)}
+        jump={(w) => pickWs(overlay.host, w.id)}
+        filled={(w, x, b) => void fillTicket(overlay.host, overlay.project, w, x, b)}
+      />
+    )}
+    {overlay?.k === 'handoff' && (
+      <HandoffModal
+        call={call}
+        r={overlay.r}
+        slot={overlay.slot}
+        close={() => setOverlay(null)}
+        done={(s) => pickChat(overlay.r.host.name, s)}
+        def={defaultPerm(hostSettings, overlay.slot.agent, project?.trustMode === 'unsafe')}
+      />
+    )}
+    {overlay?.k === 'move' && (
+      <MoveModal
+        client={client}
+        host={overlay.host}
+        w={overlay.ws}
+        to={overlay.to}
+        close={() => setOverlay(null)}
+        done={(to, w, warn) => (
+          shelfOp({ t: 'rekey', from: key(overlay.host, overlay.ws.id), to: key(to, w.id) }),
+          setOverlay(null),
+          ok([t('move.done', { name: wsLabel(overlay.ws), host: to }), ...warn].join(' · ')),
+          pickWs(to, w.id)
+        )}
+      />
+    )}
+    {overlay?.k === 'import' && (
+      <ImportModal
+        call={call}
+        hosts={hostNames}
+        host={curHost}
+        close={() => setOverlay(null)}
+        done={(h, s) => pickChat(h, s)}
+      />
+    )}
+    {overlay?.k === 'host' && (
+      <AddHost
+        client={client}
+        close={() => setOverlay(null)}
+      />
+    )}
+    {asks[0]
+      && (() => {
+        const a = asks[0]
+        return (
+          <OpenAsk
+            key={`${a.pty}:${a.url}`}
+            {...a}
+            close={() => setAsks((x) => x.slice(1))}
+            go={(how) =>
+              how === 'copy'
+                ? copy(a.url)
+                : how === 'host'
+                  ? run(client.openUrl(a.url, { host: a.host, pty: a.pty }))
+                  : sysOpen(client, a.url)
+            }
+          />
+        )
+      })()}
+  </>
+)
+
+// A path as the editor items take it: its folder and its name.
+const split = (path: string) => [parent(path), path.slice(path.lastIndexOf('/') + 1)] as const
+// Tauri ignores target=_blank: serve opens links in the system browser.
+export const sysOpen = (client: Client, url: string) =>
+  tauri ? void run(client.openUrl(url)) : void window.open(url, '_blank', 'noopener')

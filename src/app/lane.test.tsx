@@ -7,7 +7,7 @@ import { needOf } from '../client/lane.ts'
 import { createMockClient, mockTickets } from '../client/mock.ts'
 import { state } from '../client/store.ts'
 import type { FactoryItem, FactoryReview, Session } from '../protocol.ts'
-import { LineQuestion } from './chat.tsx'
+import { LineQuestion } from './chat-cards.tsx'
 import { all, html } from './factory-harness.tsx'
 import { EventCard, laneFeed, LanePin, NeedCard, TaskCard, useLane, type Lane } from './lane.tsx'
 
@@ -77,7 +77,7 @@ test("answering needs-you from the chat's card clears it in the chat and in the 
   const s = state.hosts.find((h) => h.name === 'local')!.sessions.find((x) => x.id === 'f00e')!
   const m = await mount(client, s)
   expect(m.v.lane!.pin.need?.k).toBe('answer')
-  // the question's own card (chat.tsx LineQuestion, as Needs you's), its field and button: refused, the text stays
+  // the question's own card (chat-cards.tsx LineQuestion, as Needs you's), its field and button: refused, the text stays
   const card = all(m.v.need).find((e) => e.type === LineQuestion)!
   let qel: ReactNode
   function Q() {

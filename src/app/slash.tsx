@@ -9,7 +9,7 @@ import type { AgentKind, SlashCommand } from '../protocol.ts'
 import { imeKey } from './keys.ts'
 import { Popover } from './ui/menu.tsx'
 
-// duckdock's own, run by main.tsx's send instead of being sent as text; they shadow an agent's same name.
+// duckdock's own, run by App's send (acts/chat.ts) instead of being sent as text; they shadow an agent's same name.
 export const builtins = (): SlashCommand[] => [{ name: 'compact', description: t('chat.slashCompact') }]
 
 // Prefix matches first, then substring ones, each in list order (first of a name wins). null: not a name being typed.

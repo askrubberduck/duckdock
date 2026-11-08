@@ -128,6 +128,14 @@ Conductor-like TUI for running Claude Code / Codex sessions on own SSH hosts. Bu
 - A frontend `App` composes. It does not build lists. A menu or palette builder is a function
   `(model, actions) => Item[]` in `src/tui/items/` or `src/app/items/`, tested with fake actions. It
   calls no hooks. Pass the values the callbacks need; do not capture `App` state.
+- No shared model bag. Each app module (pane, menu, act group, render function) owns its `Model`/
+  `Actions` (or `Deps`) type. App derives its state in hooks per concern (`src/app/hooks/`:
+  `useWorkspace`, `useChat`, `useWorkspaceGit`, `useSidebar`…) and passes each module a literal of
+  just what it reads, built once per render; a factory takes the hooks' results spread in, typed
+  as `Pick<ReturnType<typeof useX>, …>`. Act groups (`src/app/acts/`) and menu sets whose builders
+  call each other (`sidebarMenus`) are factories of their deps. App keeps no wrapper that only
+  forwards: its state, the effects that must keep their place, short derivations and the
+  composition stay in it.
 
 ## Refactors
 

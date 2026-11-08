@@ -1,0 +1,625 @@
+/** @jsxImportSource react */
+// Factory › Line: each project's queue, one row per ticket (lane.ts) with its acts, the strips over it and the
+// project's outcomes, lessons and log.
+import { Fragment, type Dispatch, type SetStateAction, type JSX } from 'react'
+
+import {
+  acceptable,
+  epicOf,
+  escapable,
+  headOf,
+  laneOf,
+  laneOrder,
+  classable,
+  classNames,
+  pipsOf,
+  short,
+  standing,
+  titleOf,
+  unowned,
+  unownedOf,
+} from '../client/lane.ts'
+import { providerOut } from '../client/look.ts'
+import { decisionModels } from '../client/models.ts'
+import { t } from '../i18n/index.ts'
+import { RUNNING, type FactoryItem, type Project, type Result, type Session } from '../protocol.ts'
+import { Spent, StatePip } from './chat-cards.tsx'
+import { EnqueueForm } from './factory-enqueue.tsx'
+import { Lessons } from './factory-lessons.tsx'
+import type { NeedEntry } from './factory-needs.tsx'
+import {
+  viewTip,
+  openView,
+  Kind,
+  Cls,
+  sameFamily,
+  summary,
+  outcomes,
+  kindsLine,
+  routeLine,
+  type FactoryProject,
+} from './factory-parts.tsx'
+import type { Enqueue, FactoryView, Lists, SetUp } from './factory.tsx'
+import { Pips } from './lane.tsx'
+import { links } from './markdown.tsx'
+import type { Client } from './modals.tsx'
+import { loadout } from './models.tsx'
+import { isRemote } from './tauri.ts'
+import { Icon } from './ui/icons.tsx'
+import { Chip, Menu, type Anchor, type MenuItems } from './ui/menu.tsx'
+import { Empty, IconButton } from './ui/ui.tsx'
+
+export type LineModel = {
+  client: Client
+  pre: Enqueue | undefined
+  lists: Lists
+  err: string
+  tick: number
+  form: boolean
+  answering: string
+  bare: string
+  escaping: { k: string; why: string }
+  ctx: { at: Anchor; items: MenuItems } | null
+  typesafe: Record<string, string | undefined>
+  shown: [string, Result<'factory.list'>][]
+  projects: FactoryProject[]
+  candidates: { host: string; p: Project }[]
+  first: FactoryProject | undefined
+  inbox: NeedEntry[]
+  needK: Set<string>
+  gateK: Set<string>
+}
+export type LineActions = {
+  go: (fv: FactoryView) => void
+  openChat: (host: string, s: Session) => void
+  openTicket: ((key: string) => void) | undefined
+  setUp: SetUp
+  setTick: Dispatch<SetStateAction<number>>
+  setGsel: Dispatch<SetStateAction<string>>
+  setAnswering: Dispatch<SetStateAction<string>>
+  setBare: Dispatch<SetStateAction<string>>
+  setEscaping: Dispatch<SetStateAction<{ k: string; why: string }>>
+  setCtx: Dispatch<SetStateAction<{ at: Anchor; items: MenuItems } | null>>
+  act: (p: Promise<unknown>) => Promise<void>
+  chatOf: (host: string, i: FactoryItem, id?: string | null) => Session | undefined
+  row: (p: FactoryProject, i: FactoryItem) => JSX.Element
+}
+
+// A row of the queue: its title opens the ticket page (a proposal, no ticket yet: the Gate); Answer opens its Needs
+// you entry under it, answered in place (the same call: gone everywhere).
+export const lineRow = (
+  p: FactoryProject,
+  i: FactoryItem,
+  { client, answering, escaping, inbox, needK, gateK }: LineModel,
+  { go, openChat, openTicket, setGsel, setAnswering, setEscaping, setCtx, act, chatOf }: LineActions,
+) => {
+  const k = `${p.host}/${p.id}/${i.key}`,
+    s = standing(i, p.items, p.config),
+    link = url(i.reason),
+    open = answering === k && inbox.find((x) => x.k === k)
+  const opens = gateK.has(k) ? () => (setGsel(k), go('gate')) : openTicket && (() => openTicket(i.key))
+  const call =
+    (
+      m: 'factory.gate' | 'factory.stop' | 'factory.accept' | 'factory.resolve' | 'factory.settle' | 'factory.class',
+      rest: object = {},
+    ) =>
+    () =>
+      act(client.call(p.host, m, { project: p.id, key: i.key, ...rest } as never))
+  const chat = chatOf(p.host, i)
+  // The row's acts, all in its menu (right-click or ⋯); the first one with attr is its button too, primary unless quiet.
+  const acts: {
+    label: string
+    act: () => unknown
+    attr?: Record<string, string | boolean>
+    quiet?: boolean
+    title?: string
+    danger?: boolean
+    disabled?: boolean
+  }[] = [
+    ...(needK.has(k)
+      ? [
+          {
+            label: t('factory.lane.answer'),
+            act: () => setAnswering(open ? '' : k),
+            attr: { 'aria-expanded': !!open },
+          },
+        ]
+      : []),
+    ...(gateK.has(k) && !i.writes
+      ? [{ label: t('factory.enqueue'), act: call('factory.gate', { verdict: 'go' }), attr: { 'data-go': i.key } }]
+      : []), // a write batch: its rows are the Gate's
+    ...(acceptable(i, p.config)
+      ? [
+          {
+            label: t('factory.accept.sha', { sha: short(i.sha!) }),
+            title: i.sha!,
+            act: call('factory.accept', { verdict: 'accept' }),
+            attr: {},
+          },
+        ]
+      : []),
+    ...(RUNNING.includes(i.state)
+      ? [{ label: t('factory.stop'), act: call('factory.stop'), attr: {}, quiet: true }]
+      : []),
+    ...(gateK.has(k) && !i.writes
+      ? [{ label: t('factory.kill'), act: call('factory.gate', { verdict: 'kill' }), danger: true }]
+      : []),
+    ...(i.state === 'pr'
+      ? [{ label: t('factory.drop'), act: call('factory.resolve', { to: 'dropped' }), danger: true }]
+      : []),
+    ...(i.unsettled
+      ? [{ label: t('factory.settle'), title: t('factory.settleWhy'), act: call('factory.settle') }]
+      : []),
+    ...p.views.map((name) => {
+      const v = i.views?.find((x) => x.name === name)
+      return {
+        label: name,
+        title: viewTip(v, name),
+        disabled: v?.state === 'building',
+        act: () => act(openView(client, p.host, i, name)),
+      }
+    }),
+    ...(classable(i)
+      ? classNames(p.config)
+          .filter((x) => x !== i.class)
+          .map((x) => ({ label: t('factory.classSet', { cls: x }), act: call('factory.class', { class: x }) }))
+      : []),
+    ...(escapable(i)
+      ? [
+          {
+            label: t('factory.escape'),
+            act: () => setEscaping(escaping.k === k ? { k: '', why: '' } : { k, why: '' }),
+          },
+        ]
+      : []),
+  ]
+  const inline = acts[0]?.attr ? acts[0] : undefined
+  const goes = [
+    ...(opens ? [{ label: t('work.menu.openTicket'), act: opens }] : []),
+    ...(chat ? [{ label: t('work.openChat'), act: () => openChat(p.host, chat) }] : []),
+  ]
+  const items = (): MenuItems => [
+    ...acts.map(({ label, title, danger, disabled, act }) => ({ label, title, danger, disabled, act })),
+    ...(acts.length && goes.length ? [null] : []),
+    ...goes,
+  ]
+  const more = acts.length + goes.length > (inline ? 1 : 0)
+  return (
+    <Fragment key={i.key}>
+      <tr
+        className={s.tone}
+        data-key={i.key}
+        data-state={i.state}
+        data-lane={laneOf(i)}
+        onMouseDown={(e) => e.button === 2 && e.preventDefault()}
+        onContextMenu={(e) => (e.preventDefault(), setCtx({ at: { x: e.clientX, y: e.clientY }, items: items() }))}
+      >
+        <td className="mono">
+          {i.key}
+          {i.run > 1 ? <span className="dim">#{i.run}</span> : null}
+        </td>
+        <td>
+          {i.kind !== 'code' && (
+            <>
+              <Kind i={i} />{' '}
+            </>
+          )}
+          {i.class && (
+            <>
+              <Cls i={i} />{' '}
+            </>
+          )}
+          {opens ? (
+            <button
+              className="fac-open"
+              onClick={opens}
+            >
+              {titleOf(i)}
+            </button>
+          ) : (
+            titleOf(i)
+          )}
+          {i.parent && <span className="dim"> · {epicOf(i)}</span>}
+        </td>
+        <td>
+          <Pips ps={pipsOf(i)} />
+        </td>
+        <td title={s.text}>
+          <StatePip state={i.state} /> <span className={`fac-why ${s.tone}`}>{s.text}</span>
+          {link && (
+            <button
+              className="link small"
+              title={link}
+              onClick={() => links.open(link)}
+            >
+              {' '}
+              <Icon
+                name="arrowUpRight"
+                size={12}
+              />
+            </button>
+          )}
+        </td>
+        <td>
+          {i.turns || i.costUsd ? (
+            <Spent
+              turns={i.turns}
+              cost={i.costUsd}
+            />
+          ) : (
+            <span className="spent">—</span>
+          )}
+        </td>
+        <td className="fac-rowacts">
+          {inline && (
+            <button
+              className={inline.quiet ? 'sm' : 'sm primary'}
+              title={inline.title}
+              {...inline.attr}
+              onClick={inline.act}
+            >
+              {inline.label}
+            </button>
+          )}
+          {more && (
+            <IconButton
+              icon="more"
+              className="dots reveal"
+              label={t('menu.more')}
+              onClick={(e) => setCtx({ at: e.currentTarget.getBoundingClientRect(), items: items() })}
+            />
+          )}
+        </td>
+      </tr>
+      {open && (
+        <tr data-answer={i.key}>
+          <td
+            className="fac-ans"
+            colSpan={6}
+            {...open.attr}
+          >
+            {open.body()}
+          </td>
+        </tr>
+      )}
+      {escaping.k === k && (
+        <tr data-escape={i.key}>
+          <td
+            className="fac-ans"
+            colSpan={6}
+          >
+            <div className="fac-acts">
+              <input
+                aria-label={t('factory.escapeWhy')}
+                placeholder={t('factory.escapeWhy')}
+                value={escaping.why}
+                onChange={(e) => setEscaping({ k, why: e.target.value })}
+              />
+              <button
+                className="sm primary"
+                disabled={!escaping.why.trim()}
+                onClick={() =>
+                  act(
+                    client
+                      .call(p.host, 'factory.escape', { project: p.id, key: i.key, reason: escaping.why.trim() })
+                      .then(() => setEscaping({ k: '', why: '' })),
+                  )
+                }
+              >
+                {t('factory.escapeSend')}
+              </button>
+            </div>
+          </td>
+        </tr>
+      )}
+    </Fragment>
+  )
+}
+
+export const factoryLine = (
+  { client, pre, lists, err, tick, form, bare, ctx, typesafe, shown, projects, candidates, first }: LineModel,
+  { setUp, setTick, setBare, setCtx, act, row }: LineActions,
+) => (
+  <>
+    {shown.flatMap(([host, r]) =>
+      r.providers.map((x) => (
+        <div
+          key={`${host}/${x.key}`}
+          className="fac-strip"
+          data-provider={x.key}
+        >
+          <span className={`mark ${providerOut(x).role}`} />
+          <span>{providerOut(x).text}</span>
+          <span className="grow" />
+          <button
+            className="sm"
+            onClick={() => act(client.call(host, 'factory.providerResume', { key: x.key }))}
+          >
+            {t('factory.providerResume')}
+          </button>
+        </div>
+      )),
+    )}
+    {projects
+      .filter((p) => p.halted || p.paused)
+      .map((p) => (
+        <div
+          key={`${p.host}/${p.id}`}
+          className="fac-strip"
+        >
+          <span className="mark" />
+          <span>
+            <b>{p.name}:</b>{' '}
+            {[p.halted && t('factory.halted'), p.paused && t('factory.paused')].filter(Boolean).join(' · ')}
+          </span>
+          <span className="grow" />
+          {p.paused && (
+            <button
+              className="sm"
+              onClick={() => act(client.call(p.host, 'factory.resume', { project: p.id }))}
+            >
+              {t('factory.resumeAuto')}
+            </button>
+          )}
+          {p.halted && (
+            <button
+              className="sm"
+              onClick={() => act(client.call(p.host, 'factory.halt', { project: p.id, on: false }))}
+            >
+              {t('factory.resume')}
+            </button>
+          )}
+        </div>
+      ))}
+    <div className="fac-body">
+      {form && (
+        <EnqueueForm
+          client={client}
+          pre={pre}
+          lists={lists}
+          setUp={setUp}
+          done={() => setTick((n) => n + 1)}
+        />
+      )}
+      {err && (
+        <div
+          className="err small"
+          role="alert"
+        >
+          {err}
+        </div>
+      )}
+      {shown.length > 0 && !first && (
+        <div className="sec fac-setup">
+          <Empty>{t('factory.empty')}</Empty>
+          {candidates.map(({ host, p }) => (
+            <div
+              key={`${host}/${p.id}`}
+              className="wsb-h"
+            >
+              <b>{p.name}</b>
+              <span className="dim">{host}</span>
+              <span className="grow" />
+              {!isRemote && (
+                <button
+                  className="sm"
+                  onClick={() => setUp(host, p.id)}
+                >
+                  {t('factory.setUp')}
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+      {projects.length > 0 && (
+        <>
+          {projects.map((p) => {
+            const pk = `${p.host}/${p.id}`,
+              un = unownedOf(p.items),
+              rows = laneOrder(p.items).filter((i) => bare !== pk || unowned(i)),
+              hd = p.config && headOf(p.items, p.config)
+            return (
+              <div
+                key={`${p.host}/${p.id}`}
+                className="fac-queue"
+                data-project={p.id}
+              >
+                <div className={`fac-qh${p.halted || p.paused ? ' stopped' : ''}`}>
+                  <b>{p.name}</b>
+                  <span className="dim small">{p.host}</span>
+                  {hd ? (
+                    <>
+                      <span className="dim small">{hd.wip}</span>
+                      <span
+                        className="dim small"
+                        data-week
+                      >
+                        {hd.week}
+                      </span>
+                    </>
+                  ) : (
+                    <span className="badge fac-halted">{t('factory.notSetUp')}</span>
+                  )}
+                  {un.n > 0 && (
+                    <button
+                      className="chip"
+                      data-unowned
+                      aria-pressed={bare === pk}
+                      title={t('factory.unownedWhy')}
+                      onClick={() => setBare(bare === pk ? '' : pk)}
+                    >
+                      {t('factory.unowned', un)}
+                    </button>
+                  )}
+                  {p.metrics?.usdPerKept != null && (
+                    <span className="dim small">
+                      {t('factory.usdPerKept', { usd: `$${p.metrics.usdPerKept.toFixed(2)}` })}
+                    </span>
+                  )}
+                  {p.halted && <span className="badge fac-halted">{t('factory.halted')}</span>}
+                  {p.paused && <span className="badge fac-halted">{t('factory.paused')}</span>}
+                  {p.config
+                    && (['watch', 'decide'] as const).map((k) => (
+                      <Fragment key={k}>
+                        {isRemote ? ( // a paired device may not write settings (REMOTE_METHODS): the model shown, not picked
+                          <span className="dim small">
+                            {t(k === 'watch' ? 'factory.watchModel' : 'factory.decideModel')}{' '}
+                            {
+                              decisionModels(loadout(), p.config![k]?.model, typesafe[p.host]).find(
+                                (o) => o.value === (p.config![k]?.model ?? ''),
+                              )?.label
+                            }
+                          </span>
+                        ) : (
+                          <Chip
+                            prefix={`${t(k === 'watch' ? 'factory.watchModel' : 'factory.decideModel')} `}
+                            title={t(k === 'watch' ? 'factory.watchModel' : 'factory.decideModel')}
+                            value={p.config![k]?.model ?? ''}
+                            options={decisionModels(loadout(), p.config![k]?.model, typesafe[p.host])}
+                            onChange={(model) =>
+                              act(
+                                client.call(p.host, 'settings.setLocal', {
+                                  project: p.id,
+                                  patch: { factory: { [k]: { model: model || 'off' } } },
+                                }),
+                              )
+                            }
+                          />
+                        )}
+                        {k === 'watch' && p.admission && (
+                          <span
+                            className={`badge${p.admission.admitted ? '' : ' fac-halted'}`}
+                            data-admitted={p.admission.admitted}
+                          >
+                            {p.admission.admitted
+                              ? t('factory.admitted', { agree: p.admission.eval!.agree, n: p.admission.eval!.n })
+                              : t('factory.shadow')}
+                          </span>
+                        )}
+                      </Fragment>
+                    ))}
+                  {sameFamily(p.config) && <span className="badge fac-halted">{t('factory.sameFamily')}</span>}
+                  <span className="grow" />
+                  {p.signoff && (
+                    <button
+                      className="sm primary"
+                      title={p.signoff}
+                      onClick={() =>
+                        act(client.call(p.host, 'factory.release_signoff', { project: p.id, sha: p.signoff! }))
+                      }
+                    >
+                      {t('factory.signoff', { sha: short(p.signoff) })}
+                    </button>
+                  )}
+                  {!p.halted && (
+                    <button
+                      className="sm"
+                      onClick={() => act(client.call(p.host, 'factory.halt', { project: p.id, on: true }))}
+                    >
+                      {t('factory.halt')}
+                    </button>
+                  )}
+                  {!isRemote && (
+                    <IconButton
+                      icon="settings"
+                      label={t('factory.settings')}
+                      onClick={() => setUp(p.host, p.id)}
+                    />
+                  )}
+                </div>
+                {rows.length > 0 && (
+                  <table className="fac-q">
+                    <colgroup>
+                      <col style={{ width: 96 }} />
+                      <col />
+                      <col style={{ width: 110 }} />
+                      <col />
+                      <col style={{ width: 120 }} />
+                      <col style={{ width: 196 }} />
+                    </colgroup>
+                    <thead>
+                      <tr>
+                        <th>{t('factory.lane.ticket')}</th>
+                        <th>{t('factory.lane.task')}</th>
+                        <th title={t('factory.lane.stages')}>{t('factory.lane.stage')}</th>
+                        <th>{t('factory.lane.where')}</th>
+                        <th>$</th>
+                        <th />
+                      </tr>
+                    </thead>
+                    <tbody>{rows.map((i) => row(p, i))}</tbody>
+                  </table>
+                )}
+              </div>
+            )
+          })}
+          {projects.map((p) => (
+            <div
+              key={`${p.host}/${p.id}`}
+              className="sec fac-proj"
+            >
+              <h4>
+                {p.name} · {p.host}
+              </h4>
+              {p.config && <div className="dim small fac-metrics">{summary(p.config)}</div>}
+              {p.metrics && <div className="dim small fac-metrics">{outcomes(p.metrics)}</div>}
+              {p.metrics?.kinds?.length ? <div className="dim small fac-metrics">{kindsLine(p.metrics)}</div> : null}
+              {p.route?.kinds.length ? (
+                <div
+                  className="dim small fac-metrics"
+                  data-route
+                >
+                  {routeLine(p.route)}
+                </div>
+              ) : null}
+              {p.metrics?.watchUsd ? (
+                <div className="dim small fac-metrics">
+                  {t('factory.watchUsd', { usd: `$${p.metrics.watchUsd.toFixed(3)}` })}
+                </div>
+              ) : null}
+              {p.config && !p.items.length && <Empty>{t('factory.lineEmpty')}</Empty>}
+              {p.config && (
+                <Lessons
+                  client={client}
+                  host={p.host}
+                  project={p.id}
+                  tick={tick}
+                  act={act}
+                />
+              )}
+              {p.log.length > 0 && (
+                <details className="fac-log">
+                  <summary className="dim small">{t('factory.log')}</summary>
+                  {p.log
+                    .slice(-50)
+                    .reverse()
+                    .map((l) => (
+                      // oldest first from hostd: the newest 50, newest first
+                      <div
+                        key={`${l.key}/${l.run}/${l.ts}/${l.to}`}
+                        className="small mono"
+                      >
+                        <span className="dim">{new Date(l.ts).toLocaleString()}</span> {l.key}
+                        {l.run > 1 ? `#${l.run}` : ''} {l.from ?? '·'} → {l.to}
+                        {l.reason ? <span className="dim"> {l.reason}</span> : null}
+                      </div>
+                    ))}
+                </details>
+              )}
+            </div>
+          ))}
+        </>
+      )}
+    </div>
+    {ctx && (
+      <Menu
+        anchor={ctx.at}
+        items={ctx.items}
+        close={() => setCtx(null)}
+      />
+    )}
+  </>
+)
+
+const url = (s: string | null) => (s && /^https:\/\/\S+$/.test(s) ? s : undefined)

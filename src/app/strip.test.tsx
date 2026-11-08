@@ -5,7 +5,7 @@ import { act, isValidElement, type ReactElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 
 import type { AgentEvent, Session, SessionEvent } from '../protocol.ts'
-import { RunningStrip } from './agents.tsx'
+import { RunningStrip } from './running.tsx'
 
 // The strip's hooks run in OpenTUI's test renderer (as dock.test's); its tree is read, and its lines pressed, without
 // a DOM. document: the popover's outside-press listener only.

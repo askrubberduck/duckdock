@@ -8,20 +8,10 @@ import { fmtDuration, state } from '../client/store.ts'
 import { askChanges, askNetwork, ticketEditOf } from '../client/tools.ts'
 import { setLang } from '../i18n/index.ts'
 import type { AgentEvent, SessionEvent } from '../protocol.ts'
-import {
-  ApprovalStrip,
-  Chat,
-  clock,
-  OpenEvent,
-  Deliver,
-  collapse,
-  duration,
-  groupTurns,
-  Omitted,
-  retryOf,
-  runningTool,
-  type Tool,
-} from './chat.tsx'
+import { ApprovalStrip } from './chat-composer.tsx'
+import { OpenEvent, Deliver, Omitted } from './chat-rows.tsx'
+import { clock, collapse, duration, groupTurns, retryOf, runningTool, type Tool } from './chat-turns.ts'
+import { Chat } from './chat.tsx'
 
 afterEach(() => setLang('en'))
 

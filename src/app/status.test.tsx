@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test'
 import { testRender } from '@opentui/react/test-utils'
 import { act } from 'react'
 
-import { useStatus } from './settings.tsx'
+import { useStatus } from './settings-kit.tsx'
 
 // The settings pages' host.status: cached gh when a page opens, refresh only on the user's Refresh. The hook is
 // renderer-agnostic; OpenTUI's test renderer runs its effects.

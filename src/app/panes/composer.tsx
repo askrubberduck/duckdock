@@ -1,0 +1,303 @@
+/** @jsxImportSource react */
+// The composer under the chat (or All changes): a new chat's with its agent, model and permission, or the chat's;
+// and the missing-agent banner over it.
+import type { Dispatch, SetStateAction } from 'react'
+
+import { installable } from '../../client/install.ts'
+import { canInterrupt, wsLabel, type Key } from '../../client/store.ts'
+import { t } from '../../i18n/index.ts'
+import { PLAN_AGENTS, type AgentKind, type PermissionMode, type Project, type SessionEvent } from '../../protocol.ts'
+import type { ChatActs } from '../acts/chat.ts'
+import type { TabActs } from '../acts/tabs.ts'
+import type { useAttachments } from '../attach.tsx'
+import type { Ev } from '../chat-turns.ts'
+import { Composer } from '../composer.tsx'
+import type { WsRow } from '../hooks/use-workspace.ts'
+import { kbd } from '../keys.ts'
+import type { OpenSettings } from '../main.tsx'
+import { PermChip, planKey, run, type Client, type Overlay, type Row, type PlanPick } from '../modals.tsx'
+import { ModelMenu, type Slot } from '../models.tsx'
+import { prefs } from '../prefs.ts'
+import { RunningStrip } from '../running.tsx'
+import { isRemote } from '../tauri.ts'
+import { Icon } from '../ui/icons.tsx'
+import { ContextChip } from '../usage.tsx'
+export type AgentMissingModel = {
+  wsRow: WsRow | undefined
+  bang: boolean
+  sendAgent: AgentKind | undefined
+  missing: boolean
+}
+export type AgentMissingActions = {
+  settings: OpenSettings
+  install: TabActs['install']
+}
+export type ComposerPaneModel = {
+  client: Client
+  overlay: Overlay | null
+  phone: boolean
+  perm: '' | PermissionMode
+  noted: Key | null
+  handoffReq: { k: Key; n: number } | null
+  wsRow: WsRow | undefined
+  project: Project | undefined
+  cur: Row | undefined
+  composing: boolean
+  text: string
+  pending: Ev<'approval_request'> | undefined
+  events: SessionEvent[]
+  held: Ev<'message'> | undefined
+  cost: number | undefined
+  att: ReturnType<typeof useAttachments>
+  bang: boolean
+  pickSel: Slot
+  optsKey: string
+  pickOpts: Record<string, string>
+  agent: AgentKind
+  defPerm: PermissionMode | null
+  newPlan: boolean
+  composer: Pick<
+    Parameters<typeof Composer>[0],
+    'warn' | 'slash' | 'att' | 'input' | 'text' | 'setText' | 'send' | 'sendOff' | 'sendTip' | 'why'
+  >
+}
+export type ComposerPaneActions = {
+  setOverlay: Dispatch<SetStateAction<Overlay | null>>
+  setPerm: Dispatch<SetStateAction<'' | PermissionMode>>
+  setPlan: Dispatch<SetStateAction<PlanPick>>
+  setSel: Dispatch<SetStateAction<Slot | null>>
+  setNoted: Dispatch<SetStateAction<Key | null>>
+  call: Client['call']
+  setNewOpts: Dispatch<SetStateAction<{ key: string; v: Record<string, string> } | null>>
+  chatPlan: (on: boolean) => Promise<unknown> | undefined
+  chatSel: ChatActs['chatSel']
+  switchModel: ChatActs['switchModel']
+  busy: ChatActs['busy']
+  interrupt: ChatActs['interrupt']
+  histKey: ChatActs['histKey']
+  settings: OpenSettings
+}
+
+export const agentMissing = (
+  { wsRow, bang, sendAgent, missing }: AgentMissingModel,
+  { settings, install }: AgentMissingActions,
+) =>
+  missing
+  && !bang
+  && wsRow
+  && sendAgent && (
+    <div
+      className="banner warn agent-missing"
+      role="alert"
+    >
+      <span className="grow">{t('chat.agentMissing', { agent: sendAgent, host: wsRow.host.name })}</span>
+      {installable(sendAgent) && !isRemote && (
+        <button onClick={() => install(wsRow.host.name, sendAgent)}>{t('install.button')}</button>
+      )}
+      {!isRemote && (
+        <button
+          className="link"
+          onClick={() => settings('agents', { host: wsRow.host.name, agent: sendAgent })}
+        >
+          {t('chat.agentSettings')}
+        </button>
+      )}
+    </div>
+  )
+
+// The composer: a new chat's or the chat's, under the chat or All changes.
+export const composerOf = (
+  {
+    client,
+    overlay,
+    phone,
+    perm,
+    noted,
+    handoffReq,
+    wsRow,
+    project,
+    cur,
+    composing,
+    text,
+    pending,
+    events,
+    held,
+    cost,
+    att,
+    bang,
+    pickSel,
+    optsKey,
+    pickOpts,
+    agent,
+    defPerm,
+    newPlan,
+    composer,
+  }: ComposerPaneModel,
+  {
+    setOverlay,
+    setPerm,
+    setPlan,
+    setSel,
+    setNoted,
+    call,
+    setNewOpts,
+    chatPlan,
+    chatSel,
+    switchModel,
+    busy,
+    interrupt,
+    histKey,
+    settings,
+  }: ComposerPaneActions,
+) =>
+  composing ? (
+    <Composer
+      {...composer}
+      rows={phone ? 1 : 4}
+      placeholder={t(phone ? 'chat.whatToDoPhone' : 'chat.whatToDo', { name: wsLabel(wsRow!.ws) })}
+      mode={PLAN_AGENTS.includes(agent) && newPlan ? 'plan' : undefined}
+      // the first chat ever: say once what the default means and where it changes
+      // a device keeps the project's plan default (serve --remote refuses plan: false): no badge to drop it
+      plan={
+        PLAN_AGENTS.includes(agent) && !isRemote ? { on: newPlan, set: (on) => setPlan(on ? 'on' : 'off') } : undefined
+      }
+      onKey={(e) => PLAN_AGENTS.includes(agent) && !isRemote && planKey(e, () => setPlan(newPlan ? 'off' : 'on'))}
+      note={
+        !prefs().bypassNoted
+        && (perm || defPerm) === 'bypass' && <div className="small bypass-note">{t('chat.bypassFirst')}</div>
+      }
+      chips={
+        <>
+          {!isRemote && (
+            <PermChip
+              value={perm}
+              set={setPerm}
+              def={defPerm}
+              prefix={t('common.permission')}
+            />
+          )}
+          <span className="dim small hint">{t(cur ? 'chat.composeHintBack' : 'chat.composeHint')}</span>
+        </>
+      }
+      // a paired device: the project's agent, model and permission, no agent options (serve --remote refuses them)
+      model={
+        isRemote ? undefined : (
+          <>
+            <ModelMenu
+              call={call}
+              host={wsRow!.host.name}
+              project={project?.id}
+              value={pickSel}
+              set={setSel}
+              editLoadout={() => settings('models')}
+              options={pickOpts}
+              setOption={(id, v) => {
+                const { [id]: _, ...rest } = pickOpts
+                setNewOpts({ key: optsKey, v: v === null ? rest : { ...rest, [id]: v } })
+              }}
+              openAgent={(a) => settings('agents', { host: wsRow!.host.name, agent: a })}
+            />
+            <ContextChip
+              client={client}
+              host={wsRow!.host.name}
+              agent={pickSel.agent}
+              open={overlay?.k === 'usage'}
+              setOpen={(o) => setOverlay(o ? { k: 'usage' } : null)}
+              keyHint={kbd('u')!}
+              details={() => settings('agents', { host: wsRow!.host.name, agent: pickSel.agent })}
+            />
+          </>
+        )
+      }
+    />
+  ) : cur ? (
+    <Composer
+      {...composer}
+      rows={phone ? 1 : 3}
+      placeholder={
+        phone
+          ? t('chat.placeholderPhone')
+          : pending
+            ? t('chat.approvalPlaceholder')
+            : cur.session.plan
+              ? t('chat.planPlaceholder', { agent: cur.session.agent })
+              : t('chat.placeholder')
+      }
+      mode={bang ? 'shell' : cur.session.plan ? 'plan' : undefined}
+      plan={
+        PLAN_AGENTS.includes(cur.session.agent) && !isRemote ? { on: !!cur.session.plan, set: chatPlan } : undefined
+      }
+      strip={
+        <RunningStrip
+          client={client}
+          host={cur.host.name}
+          session={cur.session}
+          events={events}
+        />
+      }
+      onKey={(e) => {
+        if (e.key === 'Escape' && (pending || held)) return (e.currentTarget.blur(), true) // y / n / a answer from outside the text
+        if (PLAN_AGENTS.includes(cur.session.agent) && planKey(e, () => chatPlan(!cur.session.plan))) return true
+        histKey(e)
+      }}
+      chips={<>{bang && <span className="small hint shell-hint">{t('shell.mode')}</span>}</>}
+      model={
+        isRemote ? undefined : (
+          <>
+            <ModelMenu
+              call={call}
+              host={cur.host.name}
+              project={project?.id}
+              fixed={cur.session.agent}
+              value={chatSel(cur)}
+              set={(m) => switchModel(cur, m)}
+              busy={busy(cur) ? t('handoff.busy') : undefined}
+              handoff={handoffReq?.k === cur.key ? handoffReq.n : undefined}
+              editLoadout={() => settings('models')}
+              openAgent={(a) => settings('agents', { host: cur.host.name, agent: a })}
+              note={noted === cur.key ? t('models.nextTurn') : undefined}
+              options={cur.session.options}
+              setOption={(id, v) =>
+                run(
+                  call(cur.host.name, 'session.configure', { session: cur.session.id, options: { [id]: v } }).then(() =>
+                    setNoted(cur.key),
+                  ),
+                )
+              }
+            />
+            <ContextChip
+              client={client}
+              host={cur.host.name}
+              agent={cur.session.agent}
+              session={cur.session}
+              cost={prefs().showCost ? cost : undefined}
+              open={overlay?.k === 'usage'}
+              setOpen={(o) => setOverlay(o ? { k: 'usage' } : null)}
+              keyHint={kbd('u')!}
+              compact={
+                busy(cur) ? undefined : () => run(call(cur.host.name, 'session.compact', { session: cur.session.id }))
+              }
+              details={() => settings('agents', { host: cur.host.name, agent: cur.session.agent })}
+            />
+          </>
+        )
+      }
+      stop={
+        canInterrupt(cur.key, cur.session.status)
+        && !text.trim()
+        && !att.atts.length && (
+          <button
+            className="sm icon-only"
+            title={`${t('cmd.interrupt')} (${kbd('.')})`}
+            aria-label={t('cmd.interrupt')}
+            onClick={() => interrupt()}
+          >
+            <Icon
+              name="stop"
+              size={12}
+            />
+          </button>
+        )
+      }
+    />
+  ) : null
