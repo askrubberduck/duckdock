@@ -1,0 +1,255 @@
+import { blockersOf, needKind } from '../../client/lane.ts'
+import { readLabs } from '../../client/prefs.ts'
+import { state, notify, key } from '../../client/store.ts'
+import { linksOfView, type Rel } from '../../client/ticket-edit.ts'
+import { type Client } from '../../client/types.ts'
+import { workCards } from '../../client/work.ts'
+import { t } from '../../i18n/index.ts'
+import { type Result, type FactoryReview } from '../../protocol.ts'
+import { type Tickets, type TicketView, onLineOf, type Ticket } from '../../tickets.ts'
+import { askAnswer } from '../cards.tsx'
+import { type Nav } from '../hooks/use-nav.ts'
+import { type TicketOps } from '../hooks/use-tickets.ts'
+import { itemOf, type LaneData } from '../lane.ts'
+import { connectedHosts } from '../nav.ts'
+import { type SetPop, type Run, type Pop } from './pop.ts'
+
+export type Lists = { h: string; r: Result<'factory.list'> }[]
+export type Line = { host: string; project: string }
+export type LaneActions = Pick<TicketOps, 'showTicket' | 'toLine' | 'editTicket' | 'saveLinks' | 'roundsOf'> & {
+  openLink: (u: string) => void
+  tabTo: Nav['tabTo']
+  setPop: SetPop
+  call: Client['call']
+  run: Run
+  popRef: Nav['popRef']
+  tickets: Tickets
+}
+// The page over these lists; relist: the same page over newer ones (read again every 3 s while it is open).
+export function lanePop(
+  {
+    k,
+    origin,
+    start,
+    up,
+    v,
+    lists,
+    at,
+    line,
+    reviews = [],
+  }: {
+    k: string
+    origin: string | undefined
+    start: (() => unknown) | undefined
+    up: Pop | undefined
+    v: TicketView
+    lists: Lists
+    at: number
+    line?: Line
+    reviews?: FactoryReview[]
+  },
+  a: LaneActions,
+): Pop {
+  const { showTicket, toLine, editTicket, saveLinks, roundsOf, openLink, tabTo, setPop, call, run, popRef, tickets } = a
+  const c = workCards(state.hosts, state.prs, state.tickets).find((x) => x.key === k) ?? {
+    key: k,
+    workspaces: [],
+    prs: [],
+  }
+  const f = itemOf(lists, k)
+  const i = f?.i,
+    host = f?.h ?? '',
+    again = () => showTicket(k, origin, start, line, { up })
+  const toLineKey = line && readLabs().includes('factory') && !onLineOf(i) ? () => run(toLine(line, k)) : undefined // free to go on (factory.enqueue's rule)
+  const lane: LaneData = {
+    v,
+    c,
+    i,
+    log: f?.log ?? [],
+    reviews,
+    kids: (key) => lists.flatMap((x) => x.r.items).find((y) => y.key === key),
+    cost: 'costUsd' in c && c.costUsd !== undefined ? c.costUsd : i?.costUsd,
+  }
+  const chat = i && state.hosts.find((h) => h.name === host)?.sessions.find((x) => x.id === i.session)
+  const blocker = blockersOf(v, i).list.find((b) => b.open)
+  const go = (p: Promise<unknown>) => p.then(again)
+  const need = i && needKind(i),
+    q = i && { project: i.project, key: i.key }
+  const answers: Record<string, () => unknown> =
+    !q || !need
+      ? {}
+      : {
+          // the answer typed in a line; the page read again once it is in
+          ...(need === 'asking' && {
+            a: () =>
+              setPop({
+                k: 'rename',
+                text: `${t('factory.question')} ${i!.asking!.question.replace(/\s+/g, ' ')}${i!.asking!.options ? ` ${i!.asking!.options.map((o, k) => `${k + 1}. ${o.label}`).join(' · ')}` : ''}`,
+                q: '',
+                save: (text) =>
+                  text.trim()
+                    ? call(host, 'factory.answer', { ...q, text: askAnswer(text, i!.asking!.options) }).then(
+                        () => void setTimeout(again),
+                      )
+                    : Promise.resolve(),
+              }),
+          }),
+          ...(need === 'dispute' && {
+            k: () => go(call(host, 'factory.dispute', { ...q, verdict: 'keep' })),
+            x: () => go(call(host, 'factory.dispute', { ...q, verdict: 'drop' })),
+          }),
+          ...(need === 'delivered' && {
+            a: () => go(call(host, 'factory.accept', { ...q, verdict: 'accept' })),
+            r: () => go(call(host, 'factory.accept', { ...q, verdict: 'reject' })),
+          }),
+          ...(need === 'report' && { n: () => go(call(host, 'factory.accept', { ...q, verdict: 'seen' })) }),
+          ...(need === 'waiting' && {
+            q: () => go(call(host, 'factory.resolve', { ...q, to: 'queued' })),
+            d: () => go(call(host, 'factory.resolve', { ...q, to: 'dropped' })),
+          }),
+        }
+  // The ticket's own acts (the app's TicketActs): m a comment, v a move to one of its tracker's statuses, t a new
+  // ticket (title, description, epic: this one unless changed); the page read again after each.
+  const tk = v.ticket.key,
+    ask = (text: string, q: string, save: (x: string) => Promise<unknown>) => setPop({ k: 'rename', text, q, save })
+  const acts: Record<string, () => unknown> = {
+    m: () =>
+      ask(t('tui.commentOn', { key: tk }), '', (x) =>
+        x.trim()
+          ? tickets
+              .comment(tk, x, origin)
+              .then(() => (notify(`✓ ${t('ticket.commented', { key: tk })}`), void setTimeout(again)))
+          : Promise.resolve(),
+      ),
+    // every status the tracker offers, as a menu: type to filter, enter moves
+    v: async () => {
+      const page = popRef.current ?? undefined,
+        sts = (await tickets.statuses(tk, origin)).filter((x) => x.name !== v.ticket.state)
+      if (popRef.current !== (page ?? null)) return
+      setPop({
+        k: 'menu',
+        kind: 'statuses',
+        up: page,
+        q: '',
+        idx: 0,
+        title: t('tui.moveTitle', { key: tk }),
+        rows: sts.map((x) => ({
+          left: x.name,
+          right: t(`ticket.cat.${x.category}`),
+          run: () =>
+            run(
+              tickets
+                .moveTo(tk, x.id, origin)
+                .then((r) => (notify(`✓ ${t('ticket.moved', { key: tk, state: r.state })}`), again())),
+            ),
+        })),
+      })
+    },
+    // $VISUAL on a host (the item's, else the line's, else the first connected) on the ticket as one file
+    e: () => editTicket(host || line?.host || connectedHosts()[0], v, origin).then(again),
+    // its links as a menu: enter on one removes it; the last two rows add one, asking for its key
+    l: () => {
+      const has = linksOfView(v),
+        as = (r: Rel, ks: (l: string[]) => string[]) =>
+          run(saveLinks(v, { ...has, [r]: ks(has[r]) }, origin).then(again))
+      const addRow = (rel: 'blockedBy' | 'related', label: string) => ({
+        left: label,
+        right: '',
+        run: () =>
+          ask(
+            t('tui.linkKeyAsk', { key: tk, rel: t(rel === 'blockedBy' ? 'ticket.blockedBy' : 'ticket.related') }),
+            '',
+            (x) => (x.trim() ? (as(rel, (l) => [...l, x.trim().toUpperCase()]), Promise.resolve()) : Promise.resolve()),
+          ),
+      })
+      // that relation alone: another one to the same ticket stays (saveTicket)
+      const row = (rel: Rel, label: string, x: Ticket) => ({
+        left: `${label} ${x.key} ${x.title}`,
+        right: t('tui.linkRemove'),
+        run: () => as(rel, (l) => l.filter((k) => k !== x.key)),
+      })
+      setPop({
+        k: 'menu',
+        kind: 'statuses',
+        q: '',
+        idx: 0,
+        title: t('tui.linksTitle', { key: tk }),
+        rows: [
+          ...(v.blockedBy ?? []).map((x) => row('blockedBy', t('ticket.blockedBy'), x)),
+          ...(v.blocks ?? []).map((x) => row('blocks', t('ticket.blocks'), x)),
+          ...(v.related ?? []).map((x) => row('related', t('ticket.related'), x)),
+          addRow('blockedBy', t('tui.linkAddBlocked')),
+          addRow('related', t('tui.linkAddRelated')),
+        ],
+      })
+    },
+    t: () =>
+      ask(t('tui.newTicketTitle'), '', (title) =>
+        !title.trim()
+          ? Promise.resolve()
+          : (ask(
+              t('tui.newTicketBody'),
+              '',
+              (body) => (
+                ask(t('tui.newTicketParent'), tk, (parent) =>
+                  tickets
+                    .create(
+                      [
+                        {
+                          ref: 'new',
+                          title: title.trim(),
+                          body,
+                          ...(parent.trim() && { parent: parent.trim().toUpperCase() }),
+                        },
+                      ],
+                      origin,
+                    )
+                    .then((r) => {
+                      if (!r.created[0]) throw new Error(r.error ?? 'the ticket was not created')
+                      notify(`✓ ${t('ticket.made', { key: r.created[0].key })}`)
+                      void setTimeout(again)
+                    }),
+                ),
+                Promise.resolve()
+              ),
+            ),
+            Promise.resolve()),
+      ),
+  }
+  return {
+    k: 'choose',
+    at,
+    up,
+    title: k,
+    text: t('tui.ticketTitle', { key: k, state: v.ticket.state }),
+    note: t('tui.ticketNote'),
+    doc: '',
+    lane,
+    relist: async (ls: Lists) =>
+      lanePop({ k, origin, start, up, v, lists: ls, at, line, reviews: await roundsOf(ls, k) }, a), // its rounds read again, the run's as it is now
+    hint: [
+      `↑↓ ${t('factory.scroll')}`,
+      `o ${t('tui.k.open')}`,
+      `e ${t('tui.k.edit')}`,
+      `m ${t('tui.k.comment')}`,
+      `v ${t('tui.k.move')}`,
+      `l ${t('tui.k.link')}`,
+      `t ${t('tui.k.newTicket')}`,
+      start && `s ${t('tui.ticketStart')}`,
+      blocker && `b ${blocker.key}`,
+      chat && `c ${t('work.openChat')}`,
+      toLineKey && `f ${t('factory.toLine')}`,
+    ]
+      .filter(Boolean)
+      .join(' · '),
+    opts: {
+      o: () => openLink(v.ticket.url),
+      ...acts,
+      ...(start && { s: start }),
+      ...(blocker && { b: () => showTicket(blocker.key, origin, undefined, line) }),
+      ...(toLineKey && { f: toLineKey }),
+      ...(chat && { c: () => tabTo(key(host, chat.id)) }),
+      ...answers,
+    },
+  }
+}

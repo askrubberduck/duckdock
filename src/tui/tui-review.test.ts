@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test'
 
 import type { AgentEvent, SessionEvent } from '../protocol.ts'
+import { tree } from './transcript.tsx'
 import { tuiHarness } from './tui-harness.ts'
-import { tree } from './views.tsx'
 
 const { tmux, until, keys, fresh } = tuiHarness()
 

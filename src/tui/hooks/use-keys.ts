@@ -1,0 +1,275 @@
+import { writeSync } from 'node:fs'
+
+import { type KeyEvent, type PasteEvent } from '@opentui/core'
+import { type useRenderer, useKeyboard, usePaste } from '@opentui/react'
+import { useRef, useState, useEffect } from 'react'
+
+import { canInterrupt, notify } from '../../client/store.ts'
+import { type Client } from '../../client/types.ts'
+import { t } from '../../i18n/index.ts'
+import { type NavActs } from '../acts-nav.ts'
+import { type Acts } from '../acts.ts'
+import { tagBefore } from '../clip.ts'
+import { laneAnswer } from '../items/lane-answer.ts'
+import { type Pop } from '../items/pop.ts'
+import { route, dispatch, KEYS, keyId } from '../keys.ts'
+import { run, ctxOf, isShell } from '../nav.ts'
+import { wsRows } from '../panel.tsx'
+import { type Paste } from '../paste.ts'
+import { type PopKeys } from '../pop-keys.ts'
+import { type Away } from './use-away.ts'
+import { type Chat } from './use-chat.ts'
+import { type Composer } from './use-composer.ts'
+import { type Nav } from './use-nav.ts'
+import { type Prompts } from './use-prompts.ts'
+import { type Running } from './use-running.ts'
+import { type Scripts } from './use-scripts.ts'
+import { type Slash } from './use-slash.ts'
+
+// Keys and pastes: the popups', the prompts' and the bindings' (keys.ts route), queued while a burst goes stale.
+// tui.test only: F12 stalls the key queue (queue), blocks the JS loop for 10 s (loop) or for 5 s while suspended with the tty raw, as a pager has it (away).
+const STALL = process.env.DUCKDOCK_TEST_STALL
+type KeysModel = Pick<
+  Nav,
+  | 'alsoOf'
+  | 'cur'
+  | 'filter'
+  | 'focus'
+  | 'focusOn'
+  | 'focusRef'
+  | 'mode'
+  | 'pickWs'
+  | 'pop'
+  | 'popRef'
+  | 'selection'
+  | 'setFilter'
+  | 'setPop'
+  | 'wsCur'
+>
+  & Pick<Prompts, 'asking' | 'promptKey' | 'qRef' | 'questing' | 'questionKey' | 'setQ'>
+  & Pick<Paste, 'onPaste' | 'pasteClip'>
+  & Pick<Composer, 'atts' | 'attsRef' | 'compose' | 'drafts' | 'histKey' | 'inputRef' | 'setAtts' | 'setBang'>
+  & Pick<Acts, 'ACT'>
+  & Pick<Slash, 'slashKey'>
+  & Pick<Chat, 'lane' | 'laneBump' | 'pending' | 'quest'>
+  & Pick<NavActs, 'exit' | 'move'>
+  & Pick<PopKeys, 'popKey'>
+  & Pick<Running, 'openRun' | 'runLines'>
+  & Pick<Away, 'suspended'>
+  & Pick<Scripts, 'setScriptIdx'> & { call: Client['call']; mainW: number; r: ReturnType<typeof useRenderer> }
+export function useKeys(m: KeysModel) {
+  const {
+    ACT,
+    alsoOf,
+    asking,
+    atts,
+    attsRef,
+    call,
+    compose,
+    cur,
+    drafts,
+    exit,
+    filter,
+    focus,
+    focusOn,
+    focusRef,
+    histKey,
+    inputRef,
+    lane,
+    laneBump,
+    mainW,
+    mode,
+    move,
+    onPaste,
+    openRun,
+    pasteClip,
+    pending,
+    pickWs,
+    pop,
+    popKey,
+    popRef,
+    promptKey,
+    qRef,
+    quest,
+    questing,
+    questionKey,
+    r,
+    runLines,
+    selection,
+    setAtts,
+    setBang,
+    setFilter,
+    setPop,
+    setQ,
+    setScriptIdx,
+    slashKey,
+    suspended,
+    wsCur,
+  } = m
+  const printable = (k: KeyEvent) =>
+    !k.ctrl && !k.meta && k.sequence.length === 1 && k.sequence >= ' ' && k.sequence !== '\x7f' ? k.sequence : ''
+
+  function handle(id: string, k: KeyEvent): boolean {
+    const c = printable(k),
+      focus = focusRef.current
+    if (id !== 'escape') mode.current.escAt = 0 // esc esc: two in a row, nothing between
+    // "Other…" is modal: its field takes every key (no verb, no draft) but esc (back to the options), ^v and quitting.
+    if (questing && qRef.current.other && !popRef.current) {
+      if (id === 'escape') return (setQ({ other: false, typed: '', at: Date.now() }), true)
+      if (id === 'ctrl+v') return (pasteClip(), true)
+      if (id !== 'ctrl+c' && id !== 'ctrl+q') return false
+    }
+    if (!popRef.current && !filter?.typing) {
+      // The prompt's keys only while its composer has focus (live: tab may have left it earlier in this burst).
+      if (asking && focus === 'composer' && promptKey(id, c, !!k.repeated || k.eventType === 'repeat')) return true
+      if (questing && focus === 'composer' && questionKey(id, c, !!k.repeated || k.eventType === 'repeat')) return true
+      // ? on an empty composer: the keys (as in Claude Code); a list's ? is its binding's.
+      if (
+        c === '?'
+        && focus === 'composer'
+        && !questing
+        && !inputRef.current?.plainText
+        && !(cur && drafts.current.get(cur.key))
+      )
+        return (ACT.help!(), true)
+    }
+    // esc and tab in the composer are its slash popup's first (close, complete).
+    if ((id === 'escape' || id === 'tab') && focus === 'composer' && !popRef.current && slashKey(id)) return true
+    if (
+      id === 'ctrl+a'
+      && !popRef.current
+      && laneAnswer({ cur, lane, mainW, now: Date.now() }, { setPop, call, run, focusOn, laneBump })
+    )
+      return true
+    const pics = !!cur && !!atts.get(cur.key)?.length
+    const r =
+      id === 'ctrl+c' || id === 'ctrl+q' || (!popRef.current && !filter?.typing)
+        ? route(mode.current, {
+            focus: focus === 'composer' ? 'composer' : ctxOf(focus),
+            id,
+            ch: c,
+            text: !popRef.current && !!inputRef.current && (!!inputRef.current.plainText || pics),
+            working: !!cur && canInterrupt(cur.key, cur.session.status),
+            now: Date.now(),
+            also: alsoOf(focus),
+          })
+        : null
+    if (r === 'quit') return (exit(), true)
+    if (r === 'quitArm') return (notify(t('tui.quitAgain')), true)
+    if (r === 'clearArm') return (notify(t('tui.escAgain')), true)
+    if (r === 'clear') {
+      inputRef.current?.setText('')
+      if (pics) setAtts(cur!.key, [])
+      return true
+    }
+    if (popRef.current) return popKey(id, k, c)
+    if (filter?.typing) {
+      if (id === 'escape') setFilter(null)
+      else if (id === 'return') setFilter({ ...filter, typing: false })
+      else if (id === 'down' || id === 'up') move(id === 'up' ? -1 : 1)
+      else return false
+      return true
+    }
+    if (r === 'paste') return (pasteClip(), true)
+    if (r === 'interrupt') return (ACT.interrupt!(), true)
+    if (r === 'compose') return (pending || (quest && !qRef.current.other) ? focusOn('composer') : compose(c), true) // its prompt: typing is not an answer
+    if (r === 'input') {
+      // ⌫ right after a placeholder takes it whole, and so its image
+      const ta = inputRef.current,
+        o = ta?.cursorOffset ?? 0
+      // ⌫ in an empty composer leaves shell mode
+      if (id === 'backspace' && cur && ta && !ta.plainText && isShell(drafts.current.get(cur.key)))
+        return (drafts.current.set(cur.key, ''), setBang(false), true)
+      const n =
+        id === 'backspace' && cur && ta && !ta.hasSelection()
+          ? tagBefore(ta.getTextRange(Math.max(0, o - 16), o), attsRef.current.get(cur.key) ?? [])
+          : 0
+      if (n) {
+        for (let i = 0; i < n; i++) ta!.deleteCharBackward()
+        return true
+      }
+      if (slashKey(id)) return true
+      if (id === 'down' && !ta?.plainText && runLines.length) return (openRun(), true)
+      return (id === 'up' || id === 'down') && histKey(id === 'up')
+    }
+    const ctx = ctxOf(focusRef.current),
+      before = popRef.current
+    const done = dispatch(KEYS, ctx, id, (b) => ACT[b.id]?.(id) as boolean, alsoOf(focusRef.current))
+    // A choice a letter opened remembers it: cancelled by a letter, the two were typing (see letter).
+    const p = popRef.current as Pop | null // ACT may have opened one
+    if (c && p !== before && p?.k === 'choose') setPop({ ...p, by: c })
+    return done || !!c
+  }
+  // Keys and pastes run against this render's state (cur, at, the palette's rows, ACT's closures). One that arrives
+  // after an earlier one in its burst changed the chat, workspace, focus or popup waits for the next render and runs
+  // then, against the new state, as do those after it (in order); so a burst never acts on the chat it left.
+  const stuck = useRef(false) // DUCKDOCK_TEST_STALL=queue
+  const stale = () => {
+    const x = selection()
+    return (
+      stuck.current
+      || x.cur?.key !== cur?.key
+      || x.wsCur !== wsCur
+      || focusRef.current !== focus
+      || popRef.current !== pop
+    )
+  }
+  const queue = useRef<({ k: KeyEvent } | { paste: PasteEvent })[]>([])
+  const [, rerender] = useState(0)
+  const deferred = (e: { k: KeyEvent } | { paste: PasteEvent }) => {
+    if (!queue.current.length && !stale()) return false
+    queue.current.push(e)
+    rerender((n) => n + 1)
+    return true
+  }
+  // A replayed key or paste nobody took goes where OpenTUI would have sent it: the focused input.
+  const replay = (e: { k: KeyEvent } | { paste: PasteEvent }) => {
+    const f = r.currentFocusedRenderable
+    if ('k' in e) return void (handle(keyId(e.k), e.k) || f?.handleKeyPress?.(e.k))
+    if (!onPaste(e.paste)) f?.handlePaste?.(e.paste)
+  }
+  useEffect(() => {
+    // The first right after a render (as fresh as it gets), then on while nothing went stale again.
+    for (let first = true; !stuck.current && queue.current.length && (first || !stale()); first = false)
+      replay(queue.current.shift()!)
+  })
+  useKeyboard((k) => {
+    const block = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
+    // loop: the title says when the block began (a write that can't wait for the loop), for the test to time from.
+    if (STALL && k.name === 'f12')
+      return void (STALL === 'loop'
+        ? (writeSync(1, '\x1b]2;stalled\x07'), block(10_000))
+        : STALL === 'away'
+          ? run(suspended(async () => (Bun.spawnSync(['sh', '-c', 'stty raw < /dev/tty']), block(5000))))
+          : (stuck.current = true))
+    const id = keyId(k)
+    // ^c past the queue: a stuck one must not keep the TUI from quitting.
+    if ((id !== 'ctrl+c' && deferred({ k })) || handle(id, k)) k.preventDefault()
+  })
+  // A click on a row selects it as ↑/↓ would, then presses its key (enter; tab for a slash command) once that
+  // selection has rendered, so the key sees it.
+  const [clicked, setClicked] = useState<{ id: string } | null>(null)
+  useEffect(() => {
+    if (clicked) (setClicked(null), handle(clicked.id, { sequence: '' } as KeyEvent))
+  }, [clicked])
+  const press = (id: string) => setClicked({ id })
+  const pickRow = (id: string) => {
+    if (popRef.current) return // behind a popup: the popup owns the keys
+    focusOn('ws')
+    pickWs(id)
+    press('return')
+  }
+  const pickScript = (id: string) => void (popRef.current || (focusOn('scripts'), setScriptIdx(Number(id))))
+  // Bracketed paste while no input has focus opens the composer with it; a focused input takes its own.
+  usePaste((e) => void ((deferred({ paste: e }) || onPaste(e)) && e.preventDefault()))
+
+  function onFilter(v: string) {
+    if (!filter?.typing) return
+    setFilter({ ...filter, q: v })
+    const ids = wsRows(v.toLowerCase()).flatMap((x) => (x.id ? [x.id] : []))
+    pickWs(ids.find((id) => id.startsWith('w:')) ?? ids[0]) // a workspace, not its project's row
+  }
+
+  return { press, pickRow, pickScript, onFilter }
+}
+export type Keys = ReturnType<typeof useKeys>

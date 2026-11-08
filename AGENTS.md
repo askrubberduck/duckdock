@@ -144,6 +144,15 @@ Conductor-like TUI for running Claude Code / Codex sessions on own SSH hosts. Bu
   call each other (`sidebarMenus`) are factories of their deps. App keeps no wrapper that only
   forwards: its state, the effects that must keep their place, short derivations and the
   composition stay in it.
+- The TUI's `App` (`src/tui/main.tsx`) calls its hooks in the order their effects run, composes and
+  renders. `src/tui/hooks/` holds one concern per hook (`useNav`, `useChat`, `useComposer`,
+  `useKeys`…); a hook returns only what its callers read. The key bindings' acts are factories by
+  context (`acts-nav.ts`, `acts-ws.ts`, `acts-chat.ts`, joined in `acts.ts`); the screen is plain
+  render functions in `src/tui/screen/`; the shared components are `views.tsx` (palette, marks,
+  `Click`), `panel.tsx`, `transcript.tsx`, `cards.tsx` and `popup.tsx`. No shared model bag, as in
+  the app: each module owns its `Model` type, picks of the hook results it reads (`Pick<Nav, …>`),
+  and `App` passes it literals of just those (a builder: model and actions). A hook that calls
+  something composed further down (a cycle the effects' order fixes) takes it as a `late` arrow.
 
 ## Refactors
 

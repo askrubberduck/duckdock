@@ -1,0 +1,734 @@
+import type { ChangedFile } from '../client/changes.ts'
+import { hostLook, prState, syncState } from '../client/look.ts'
+import { prOf, stackOf } from '../client/prs.ts'
+import {
+  ago,
+  byActivity,
+  chatMark,
+  checkOf,
+  checkTitle,
+  fuzzy,
+  isUnread,
+  key,
+  marksOf,
+  setupText,
+  state,
+  wsActive,
+  wsLabel,
+  type Key,
+} from '../client/store.ts'
+import type { HostState } from '../client/types.ts'
+import { t, tn, usd } from '../i18n/index.ts'
+import { VERSION, type PullRequest, type Session, type Workspace, type WorkspaceStatus } from '../protocol.ts'
+import { cut, cutStart, shortVer, tabBorder, width as cols, windowStart } from './keys.ts'
+import { MarkText, C, type Row, bg, mark, prsOf, prChip, Click, MARK } from './views.tsx'
+
+// Project and host rows: their chats' most urgent mark after the name, and how many are unread.
+const marksTail = (h: HostState, ss: HostState['sessions'], sel = false) => {
+  const { mark: m, unread } = marksOf(h.name, ss)
+  return (
+    <>
+      {m && m !== 'unread' && (
+        <MarkText
+          m={m}
+          on={h.connected}
+          pre=" "
+        />
+      )}
+      {unread ? (
+        <text
+          fg={sel && h.connected ? C.text : C.dim}
+          flexShrink={0}
+        >
+          {' '}
+          ●{unread}
+        </text>
+      ) : null}
+    </>
+  )
+}
+// A host row's hostd version: dim; a warn badge (R restarts it) when it and this client differ, * when only the
+// build ids do.
+function HostVer({ h }: { h: HostState }) {
+  if (!h.version) return null
+  const v = shortVer(h.version),
+    star = h.outdated && v === shortVer(VERSION) ? '*' : ''
+  if (!h.outdated) return <span fg={C.dim}> {v}</span>
+  return (
+    <>
+      {' '}
+      <span
+        fg={C.bg}
+        bg={C.warn}
+      >
+        {' '}
+        {t(h.outdated === 'hostd' ? 'side.hostdOld' : 'side.hostdNewer', { v: v + star })}
+        {h.connected && ' R'}{' '}
+      </span>
+    </>
+  )
+}
+
+// Workspaces panel: host > project (p:host/id) > workspace (w:host/id). A filter keeps matching workspaces
+// and their project.
+export function wsRows(q: string): Row[] {
+  return state.hosts.flatMap((h) => {
+    const on = h.connected
+    const projects = h.projects
+      .map((p) => ({
+        p,
+        wss: byActivity(
+          h,
+          h.workspaces.filter(
+            (w) =>
+              w.projectId === p.id && (!q || fuzzy(q, `${h.name} ${p.name} ${wsLabel(w)} ${w.name} ${w.branch ?? ''}`)),
+          ),
+        ),
+      }))
+      .filter(({ p, wss }) => !q || wss.length || fuzzy(q, `${h.name} ${p.name}`))
+    if (q && !projects.length) return []
+    const host: Row = {
+      node: () => (
+        <box
+          key={h.name}
+          flexDirection="row"
+          height={1}
+          flexShrink={0}
+        >
+          <text
+            fg={on ? C.text : C.dim}
+            wrapMode="none"
+            flexShrink={0}
+          >
+            <b>{h.name}</b>
+            <HostVer h={h} />
+            {on ? '' : ` (${hostLook(h).down})`}
+            {!on && h.error && <span fg={C.err}> · {h.error}</span>}
+          </text>
+          {marksTail(h, h.sessions)}
+        </box>
+      ),
+    }
+    return [
+      host,
+      ...projects.flatMap(({ p, wss }): Row[] => [
+        {
+          id: `p:${h.name}/${p.id}`,
+          node: (sel, f) => (
+            <box
+              key={p.id}
+              backgroundColor={bg(sel, f)}
+              flexDirection="row"
+              height={1}
+              flexShrink={0}
+            >
+              <text
+                fg={on ? C.text : C.dim}
+                wrapMode="none"
+                flexShrink={0}
+              >
+                {mark(sel)} {p.name}
+              </text>
+              {marksTail(
+                h,
+                h.sessions.filter((s) => s.workspace.projectId === p.id),
+                sel,
+              )}
+            </box>
+          ),
+        },
+        ...wss.map((w): Row => ({
+          id: `w:${h.name}/${w.id}`,
+          node: (sel, f) => {
+            const ss = h.sessions.filter((s) => s.workspace.id === w.id)
+            const { mark: m, unread } = marksOf(h.name, ss)
+            const pr = prOf(prsOf(h.name, p.id)?.prs ?? [], w.branch, w.createdAt)
+            const label = wsLabel(w),
+              at = wsActive(h, w)
+            return (
+              <box
+                key={w.id}
+                backgroundColor={bg(sel, f)}
+                flexDirection="row"
+                height={1}
+                flexShrink={0}
+              >
+                <MarkText
+                  m={m}
+                  on={on}
+                  none={ss.length ? ' ' : '·'}
+                  pre={`${mark(sel)} `}
+                  post=" "
+                />
+                <text
+                  fg={on && !w.archivedAt ? C.text : C.dim}
+                  flexGrow={1}
+                  wrapMode="none"
+                >
+                  {unread ? <b>{label}</b> : label}
+                </text>
+                {w.archivedAt ? (
+                  <text
+                    fg={C.dim}
+                    flexShrink={0}
+                  >
+                    {' '}
+                    {w.movedTo ? t('move.movedTo', { host: w.movedTo.host }) : t('tui.archived')}
+                  </text>
+                ) : pr ? (
+                  <text
+                    fg={C.dim}
+                    flexShrink={0}
+                  >
+                    {on ? prChip(pr) : ` #${pr.number}`}
+                    {pr.state === 'open' && pr.checks === 'pending' && <span fg={C.dim}>…</span>}
+                  </text>
+                ) : null}
+                {w.setup?.state === 'failed' ? (
+                  <text
+                    fg={C.err}
+                    flexShrink={0}
+                  >
+                    {' '}
+                    {t('side.setupFailed')} ✕
+                  </text>
+                ) : null}
+                {w.running ? (
+                  <text
+                    fg={on ? C.ok : C.dim}
+                    flexShrink={0}
+                  >
+                    {' '}
+                    ▶{w.running}
+                  </text>
+                ) : null}
+                {unread ? (
+                  <text
+                    fg={sel && on ? C.text : C.dim}
+                    flexShrink={0}
+                  >
+                    {' '}
+                    {unread}
+                  </text>
+                ) : null}
+                {at ? (
+                  <text
+                    fg={C.dim}
+                    flexShrink={0}
+                  >
+                    {' '}
+                    {ago(Date.now() - at)}
+                  </text>
+                ) : null}
+              </box>
+            )
+          },
+        })),
+      ]),
+    ]
+  })
+}
+
+// The open workspace's chats as tabs in the chat view's top border (keys.ts tabBorder), the chat's info dim at its
+// right: ` n m title │`, n the digit alt opens it with. The open one is dark on the accent, which reads on dark and light
+// terminals alike (selBg barely shows); the hidden ones are counted, then +. A click picks a tab (a count: the
+// nearest hidden one); + starts a new chat. Then the workspace's other tabs (changes, scripts), each with a note in
+// its colour (a count, a state).
+export interface Extra {
+  on: boolean
+  label: string
+  note?: string
+  noteFg?: string
+  click: () => void
+}
+export const extraText = (x: Extra) => ` ${x.label}${x.note ? ` ${x.note}` : ''} `
+export function Tabs({
+  h,
+  keys,
+  open,
+  width,
+  head,
+  info,
+  focused,
+  pick,
+  add,
+  extra,
+}: {
+  h: HostState
+  keys: Key[]
+  open: Key | undefined
+  width: number
+  head: string
+  info: string
+  focused: boolean
+  pick: (k: Key) => void
+  add: () => void
+  extra: Extra[] // after the chats' (on: shown instead of the chat)
+}) {
+  const ss = keys.map((k) => h.sessions.find((s) => key(h.name, s.id) === k)!)
+  const ms = ss.map((s) => chatMark(h.name, s))
+  const at = keys.indexOf(open ?? '')
+  const xw = extra.reduce((n, x) => n + cols(extraText(x)) + 1, 0) // each after a │
+  // a checker (store.ts checkOf) follows its chat: ↳ and its title less that chat's
+  const name = (s: Session) => {
+    const of = checkOf(s)
+    return of
+      ? `↳ ${checkTitle(
+          s,
+          h.sessions.find((x) => x.id === of),
+        )}`
+      : s.title || s.id
+  }
+  const {
+    b,
+    info: shown,
+    fill,
+  } = tabBorder(
+    ss.map((s, i) => ({ title: name(s), mark: ms[i] })),
+    at,
+    head,
+    info,
+    width - xw,
+  )
+  const on = h.connected,
+    line = focused ? C.accent : C.dim
+  return (
+    <box
+      flexDirection="row"
+      height={1}
+      flexShrink={0}
+    >
+      <text
+        fg={line}
+        flexShrink={0}
+        wrapMode="none"
+      >
+        ┌─<span fg={focused ? C.accentText : C.text}>{head}</span>
+      </text>
+      {b.left ? (
+        <Click click={() => pick(keys[b.left - 1]!)}>
+          <text
+            fg={C.dim}
+            wrapMode="none"
+          >
+            {' '}
+            ‹ {b.left}
+            {b.leftMark && <span fg={MARK(b.leftMark)[1]}> {MARK(b.leftMark)[0]}</span>}{' '}
+          </text>
+        </Click>
+      ) : null}
+      {b.shown.map(({ i, title }) => {
+        const sel = i === at,
+          fg = sel ? C.bg : undefined
+        return (
+          <box
+            key={keys[i]}
+            flexDirection="row"
+            flexShrink={0}
+          >
+            <Click
+              click={() => pick(keys[i]!)}
+              backgroundColor={sel ? (on ? C.accent : C.dim) : undefined}
+            >
+              <text
+                fg={fg ?? C.dim}
+                flexShrink={0}
+                wrapMode="none"
+              >
+                {' '}
+                {i < 9 ? i + 1 : ' '}
+              </text>
+              <MarkText
+                m={ms[i]}
+                on={on}
+                fg={fg}
+                none={ss[i]!.status === 'released' ? '◌' : ' '}
+                pre=" "
+                post=" "
+              />
+              <text
+                fg={fg ?? (!on ? C.dim : ms[i] === 'input' ? C.warn : C.text)}
+                flexShrink={0}
+                wrapMode="none"
+              >
+                {sel || isUnread(keys[i]!) ? <b>{title}</b> : title}{' '}
+              </text>
+            </Click>
+            <text
+              fg={C.dim}
+              flexShrink={0}
+              wrapMode="none"
+            >
+              │
+            </text>
+          </box>
+        )
+      })}
+      {b.right ? (
+        <Click click={() => pick(keys[keys.length - b.right]!)}>
+          <text
+            fg={C.dim}
+            wrapMode="none"
+          >
+            {' '}
+            {b.rightMark && <span fg={MARK(b.rightMark)[1]}>{MARK(b.rightMark)[0]} </span>}
+            {b.right} ›{' '}
+          </text>
+        </Click>
+      ) : null}
+      <Click click={add}>
+        <text
+          fg={C.dim}
+          wrapMode="none"
+        >
+          {' '}
+          +{' '}
+        </text>
+      </Click>
+      {extra.map((x) => (
+        <box
+          key={x.label}
+          flexDirection="row"
+          flexShrink={0}
+        >
+          <text
+            fg={C.dim}
+            flexShrink={0}
+            wrapMode="none"
+          >
+            │
+          </text>
+          <Click
+            click={x.click}
+            backgroundColor={x.on ? (on ? C.accent : C.dim) : undefined}
+          >
+            <text
+              fg={x.on ? C.bg : C.text}
+              flexShrink={0}
+              wrapMode="none"
+            >
+              {' '}
+              {x.on ? <b>{x.label}</b> : x.label}
+              {x.note && <span fg={x.on ? C.bg : (x.noteFg ?? C.dim)}> {x.note}</span>}{' '}
+            </text>
+          </Click>
+        </box>
+      ))}
+      <text
+        fg={line}
+        flexShrink={0}
+        wrapMode="none"
+      >
+        {'─'.repeat(fill)}
+        {shown && <span fg={C.dim}> {shown} </span>}─┐
+      </text>
+    </box>
+  )
+}
+
+// A changed file's line, width columns: its status (coloured), name, dir (dim, its start cut), +N -M at the right.
+const STATUS_FG = { A: C.ok, M: C.warn, D: C.err, R: C.text }
+export function FileLine({
+  f,
+  width: w,
+  indent = '',
+  dir,
+  sel,
+}: {
+  f: ChangedFile
+  width: number
+  indent?: string
+  dir: boolean
+  sel: boolean
+}) {
+  const stat = `+${f.added} −${f.removed}`,
+    room = Math.max(1, w - cols(indent) - 2 - cols(stat) - 1)
+  const name = cut(f.name, room),
+    left = room - cols(name) - 1
+  const d = dir && f.dir && left > 2 ? cutStart(f.dir, left) : ''
+  return (
+    <text
+      height={1}
+      flexShrink={0}
+      wrapMode="none"
+    >
+      {indent}
+      <span fg={STATUS_FG[f.status]}>{f.status}</span>{' '}
+      <span fg={sel ? C.bright : C.text}>
+        <b>{name}</b>
+      </span>
+      {d && <span fg={C.dim}> {d}</span>}
+      {' '.repeat(Math.max(0, room - cols(name) - (d ? cols(d) + 1 : 0)))} <span fg={C.ok}>+{f.added}</span>{' '}
+      <span fg={C.err}>−{f.removed}</span>
+    </text>
+  )
+}
+
+// A side panel: a bordered list with an "N of M" footer at the bottom border's right, a faint note at its left (this
+// client's version) while both fit.
+export function Panel({
+  title,
+  focused,
+  height,
+  width,
+  rows,
+  sel,
+  pick,
+  note = '',
+}: {
+  title: string
+  focused: boolean
+  height: number
+  width: number
+  rows: Row[]
+  sel: string | undefined
+  pick: (id: string) => void
+  note?: string
+}) {
+  const head = `${focused ? '» ' : ''}${title}`
+  const inner = Math.max(1, height - 2)
+  const i = rows.findIndex((r) => r.id !== undefined && r.id === sel)
+  const ids = rows.filter((r) => r.id !== undefined)
+  const start = windowStart(Math.max(i, 0), rows.length, inner)
+  const at = ids.findIndex((r) => r.id === sel)
+  // The bottom border is drawn here: a box's bottomTitle takes its title's colour, and the counter is dim.
+  const line = focused ? C.accent : C.dim,
+    n = ids.length ? cut(` ${at + 1}/${ids.length} `, width - 4) : ''
+  const fits = (s: string) => !!s && cols(s) + 7 + cols(n) <= width // its spaces and a ─ each side
+  const v = fits(note) ? ` ${note} ` : ''
+  return (
+    <box
+      height={height}
+      flexShrink={0}
+      flexDirection="column"
+    >
+      <box
+        border={['top', 'left', 'right']}
+        borderColor={line}
+        title={cut(head, width - 4)}
+        titleColor={focused ? C.accentText : C.text}
+        flexGrow={1}
+        flexDirection="column"
+      >
+        {rows.slice(start, start + inner).map((r) =>
+          r.id === undefined ? (
+            r.node(false, focused)
+          ) : (
+            <Click
+              key={r.id}
+              flexDirection="column"
+              click={() => pick(r.id!)}
+            >
+              {r.node(r.id === sel, focused)}
+            </Click>
+          ),
+        )}
+      </box>
+      <text
+        fg={line}
+        height={1}
+        flexShrink={0}
+        wrapMode="none"
+      >
+        └
+        {v && (
+          <>
+            ─<span fg={C.faint}>{v}</span>
+          </>
+        )}
+        {'─'.repeat(Math.max(0, width - 3 - cols(n) - (v ? cols(v) + 1 : 0)))}
+        <span fg={C.dim}>{n}</span>─┘
+      </text>
+    </box>
+  )
+}
+
+// The workspace's PR (by its live branch) and the open stack around it, bottom to top; [ and ] step through it.
+export function wsStack(h: HostState, w: Workspace, st: WorkspaceStatus | null) {
+  const list = prsOf(h.name, w.projectId)
+  const pr = prOf(list?.prs ?? [], st?.branch ?? w.branch, w.createdAt)
+  return { list, pr, stack: pr ? stackOf(list!.prs, pr) : null }
+}
+
+// Main view on a workspace row: what the tree knows about it, then workspace.status once loaded. busy: the
+// workspace.git op running (f P U).
+export function WsInfo({
+  h,
+  w,
+  st,
+  busy,
+}: {
+  h: HostState
+  w: Workspace
+  st: WorkspaceStatus | null
+  busy?: 'fetch' | 'pull' | 'push'
+}) {
+  const ss = h.sessions.filter((s) => s.workspace.id === w.id)
+  const line = (k: string, v: string) => (
+    <text
+      key={k}
+      fg={C.text}
+      flexShrink={0}
+    >
+      <span fg={C.dim}>{k}: </span>
+      {v}
+    </text>
+  )
+  const { list, pr, stack } = wsStack(h, w, st)
+  const holder = (p: PullRequest) =>
+    h.workspaces.find(
+      (x) => x.id !== w.id && x.projectId === w.projectId && !x.archivedAt && prOf([p], x.branch, x.createdAt),
+    )
+  return (
+    <box flexDirection="column">
+      {line(t('common.host'), h.name)}
+      {w.branch ? line(t('common.branch'), w.branch + (st?.upstream ? ` → ${st.upstream}` : '')) : null}
+      {st && st.branch !== null && st.upstream !== undefined ? (
+        <text
+          fg={st.sync && !(st.sync.ahead && st.sync.behind) ? C.text : C.warn}
+          flexShrink={0}
+        >
+          <span fg={C.dim}>{t('git.sync')}: </span>
+          {st.sync ? `↑${st.sync.ahead} ↓${st.sync.behind} ` : ''}
+          {syncState(st)}
+          {st.origin ? (
+            <span fg={C.dim}>
+              {' '}
+              · {t('git.fetched')} {st.fetchedAt ? ago(Date.now() - st.fetchedAt) : t('git.never')}
+            </span>
+          ) : null}
+        </text>
+      ) : null}
+      {busy ? (
+        <text
+          fg={C.accentText}
+          flexShrink={0}
+        >
+          {t(`git.${busy === 'fetch' ? 'fetching' : busy === 'pull' ? 'pulling' : 'pushing'}`)}
+        </text>
+      ) : null}
+      {st?.op ? (
+        <text
+          fg={C.warn}
+          flexShrink={0}
+        >
+          {t(st.conflicts?.length ? 'git.opConflicts' : 'git.op', { op: st.op, n: st.conflicts?.length ?? 0 })}
+        </text>
+      ) : null}
+      {line(t('common.path'), w.dir)}
+      {w.port === undefined ? null : line(t('tui.portLabel'), String(w.port))}
+      {line(t('dock.setup'), setupText(w.setup))}
+      {st && (st.baseBranch ?? st.baseSha)
+        ? line(
+            t('tui.base'),
+            `${st.baseBranch ?? st.baseSha!.slice(0, 8)}${st.ahead === null ? '' : ` ↑${st.ahead} ↓${st.behind ?? 0}`}`,
+          )
+        : null}
+      {st?.dirty ? (
+        <text
+          fg={C.warn}
+          flexShrink={0}
+        >
+          {t('tui.dirty', { n: st.dirty })}
+        </text>
+      ) : null}
+      {w.archivedAt ? (
+        <text
+          fg={C.warn}
+          flexShrink={0}
+        >
+          {t('side.archivedNote')}
+        </text>
+      ) : null}
+      {list?.error && w.branch ? (
+        <text
+          fg={C.err}
+          flexShrink={0}
+        >
+          {t('panel.tab.pr')}: {list.error}
+        </text>
+      ) : null}
+      {pr ? (
+        <text
+          fg={C.text}
+          flexShrink={0}
+          wrapMode="none"
+        >
+          <span fg={C.dim}>{t('panel.tab.pr')}:</span>
+          {prChip(pr)}
+          {pr.title}{' '}
+          <span fg={C.dim}>
+            {[
+              t(`pr.state.${prState(pr)}`),
+              pr.checks && t(`pr.checks.${pr.checks}`),
+              pr.review && t(`pr.review.${pr.review}`),
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </span>
+        </text>
+      ) : null}
+      {pr ? (
+        <text
+          fg={C.dim}
+          flexShrink={0}
+          wrapMode="none"
+        >
+          {'    '}
+          {pr.url}
+        </text>
+      ) : null}
+      {stack ? (
+        <text
+          fg={C.dim}
+          marginTop={1}
+          flexShrink={0}
+        >
+          {t('pr.stack')} · [ ] · {stack[0]!.base}
+        </text>
+      ) : null}
+      {stack?.map((p) => {
+        const other = p === pr ? undefined : holder(p)
+        return (
+          <text
+            key={p.number}
+            fg={p === pr ? C.accentText : C.text}
+            flexShrink={0}
+            wrapMode="none"
+          >
+            {p === pr ? '›' : ' '}
+            {prChip(p)}
+            {p.title}{' '}
+            <span fg={C.dim}>{p === pr ? t('pr.here') : other ? t('pr.inWs', { name: other.name }) : p.head}</span>
+          </text>
+        )
+      })}
+      <text
+        fg={C.dim}
+        marginTop={1}
+        flexShrink={0}
+      >
+        {tn('count.chats', ss.length)}
+      </text>
+      {ss.map((s) => {
+        const cost = st?.sessions.find((x) => x.id === s.id)?.costUsd,
+          m = chatMark(h.name, s),
+          [g, fg] = s.status === 'released' ? ['◌', C.dim] : m ? MARK(m) : ['○', C.dim]
+        return (
+          <text
+            key={s.id}
+            fg={C.text}
+            flexShrink={0}
+          >
+            {'  '}
+            <span fg={fg}>{g}</span> {s.id} {s.title}{' '}
+            <span fg={C.dim}>
+              {s.agent}
+              {cost ? ` · ${usd(cost)}` : ''}
+            </span>
+          </text>
+        )
+      })}
+    </box>
+  )
+}

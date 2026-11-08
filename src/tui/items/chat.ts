@@ -1,0 +1,93 @@
+import { findingNote } from '../../client/look.ts'
+import { TODO_GLYPH } from '../../client/steps.ts'
+import { key } from '../../client/store.ts'
+import { type Client } from '../../client/types.ts'
+import { liveEvents } from '../../hostd/handoff.ts'
+import { t } from '../../i18n/index.ts'
+import { type Chat } from '../hooks/use-chat.ts'
+import { type Nav } from '../hooks/use-nav.ts'
+import { TODO_FG } from '../transcript.tsx'
+import { C } from '../views.tsx'
+import { type Item, type Cur, type SetPop, type Run } from './pop.ts'
+
+// The open chat's menus: its review findings, its tasks, its turns to fork or rewind at.
+// /findings: the chat's review findings (its latest card); enter opens the changes at the file, /dismiss takes the id.
+export function findingItems(
+  { evs }: { evs: Chat['evs'] },
+  { setFilePath, focusOn }: { setFilePath: (p: string | undefined) => void; focusOn: Nav['focusOn'] },
+): Item[] {
+  const v = evs?.findLast((e) => e.type === 'review')
+  const fs = v?.type === 'review' ? v.review.rounds.flatMap((r) => r.findings) : []
+  return fs.length
+    ? fs.map((f) => ({
+        left: `${f.file}:${f.line} ${f.text}`,
+        right: f.state === 'open' ? f.id : findingNote(f),
+        fg: f.state === 'open' ? C.text : C.dim,
+        run: () => (setFilePath(f.file), focusOn('changes')),
+      }))
+    : [{ left: t('review.none'), right: '', keep: true, fg: C.dim }]
+}
+
+// /todos: the chat's latest task list, done ones too.
+export function todoItems({ cur }: { cur: Cur | undefined }): Item[] {
+  const xs = cur?.session.todos ?? []
+  return xs.length
+    ? xs.map((x) => ({
+        left: x.text,
+        right: '',
+        keep: true,
+        fg: TODO_FG[x.status][1],
+        glyph: [TODO_GLYPH[x.status], TODO_FG[x.status][0]],
+      }))
+    : [{ left: t('todos.none'), right: '', keep: true, fg: C.dim }]
+}
+
+// A row per turn_end: its number and its user message's first line; acting at its seq as the app's ⋯ does. Reset
+// skips the latest: nothing after it to rewind.
+export function turnItems(
+  {
+    how,
+    cur,
+    evs,
+    now,
+  }: { how: 'tab' | 'workspace' | 'reset' | 'review'; cur: Cur | undefined; evs: Chat['evs']; now: number },
+  {
+    review,
+    setPop,
+    call,
+    run,
+    pickChat,
+  }: { review: (turn?: number) => unknown; setPop: SetPop; call: Client['call']; run: Run; pickChat: Nav['pickChat'] },
+): Item[] {
+  if (!cur) return []
+  const host = cur.host.name,
+    session = cur.session.id,
+    rows: Item[] = []
+  let ask = ''
+  for (const e of liveEvents(evs ?? [])) {
+    if (e.type === 'user') ask = e.text.trim().split('\n', 1)[0] ?? ''
+    if (e.type !== 'turn_end') continue
+    const seq = e.seq
+    const turn = e.turn
+    rows.unshift({
+      left: t('tui.turnRow', { n: e.turn, text: ask }),
+      right: '',
+      run: () =>
+        how === 'review'
+          ? void review(turn)
+          : how === 'reset'
+            ? setPop({
+                k: 'choose',
+                at: now,
+                text: t('fork.resetConfirm'),
+                opts: { y: () => call(host, 'session.rewind', { session, seq }) },
+              })
+            : run(
+                call(host, 'session.fork', { session, seq, ...(how === 'workspace' && { newWorkspace: true }) }).then(
+                  (n) => pickChat(key(host, n.id)),
+                ),
+              ),
+    })
+  }
+  return how === 'reset' ? rows.slice(1) : rows
+}

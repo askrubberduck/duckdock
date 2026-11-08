@@ -10,8 +10,9 @@ import { TODO_GLYPH, todoCount } from '../client/steps.ts'
 import { type Card, type LaneData, needText, opens } from '../client/ticket-lane.ts'
 import { t } from '../i18n/index.ts'
 import type { TodoItem } from '../protocol.ts'
+import { Verdict } from './cards.tsx'
 import { cut } from './keys.ts'
-import { C, Click, Verdict } from './views.tsx'
+import { C, Click } from './views.tsx'
 
 const PIP_FG: Record<Pip, string> = { d: C.ok, c: C.accent, x: C.err, h: C.accent, '': C.dim }
 

@@ -14,8 +14,10 @@ export type DevicesModel = {
   access: RemoteStatus | string | null
   moving: Moving | null
   remotePanel: ReturnType<typeof panel>
+  now: number // the time the rows are built
 }
 export type DevicesActions = {
+  clock: () => number // the time a popup opens once a pairing is made
   setPop: SetPop
   setAccess: (s: RemoteStatus | string) => void
   setMoving: (m: Moving | null) => void
@@ -24,8 +26,8 @@ export type DevicesActions = {
 }
 
 export function devicesItems(
-  { devList, access, moving, remotePanel }: DevicesModel,
-  { setPop, setAccess, setMoving, refreshDevices, connectedHosts }: DevicesActions,
+  { devList, access, moving, remotePanel, now }: DevicesModel,
+  { clock, setPop, setAccess, setMoving, refreshDevices, connectedHosts }: DevicesActions,
 ): Item[] {
   if (typeof devList === 'string') return [{ left: devList, right: '', fg: C.err }] // remote.db unreadable: say so, not crash the render
   const list = devList ?? []
@@ -34,7 +36,7 @@ export function devicesItems(
       ({ code, origin, login }) =>
         setPop({
           k: 'choose',
-          at: Date.now(),
+          at: clock(),
           title: t('devices.add'),
           hint: t('tui.devicesClose'),
           opts: {},
@@ -89,7 +91,7 @@ export function devicesItems(
         && !(moving && !moving.missing)
         && setPop((m) => ({
           k: 'choose',
-          at: Date.now(),
+          at: now,
           up: m ?? undefined,
           text: t('tui.whereQ', { host: where(h) }),
           opts: { y: () => (move(h), setPop({ k: 'menu', kind: 'devices', q: '', idx: 0 })) },
@@ -125,12 +127,12 @@ export function devicesItems(
     ...(list.length
       ? list.map((d): Item => ({
           left: `${d.name}  ${d.login}${d.push ? `  ${t('devices.push')}` : ''}`,
-          right: d.seen ? t('devices.seen', { ago: ago(Date.now() - d.seen) }) : t('devices.never'),
+          right: d.seen ? t('devices.seen', { ago: ago(now - d.seen) }) : t('devices.never'),
           keep: true,
           run: () =>
             setPop((m) => ({
               k: 'choose',
-              at: Date.now(),
+              at: now,
               up: m ?? undefined,
               text: t('devices.revokeQ', { name: d.name }),
               opts: {

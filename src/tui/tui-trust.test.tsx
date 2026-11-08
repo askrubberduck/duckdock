@@ -8,7 +8,8 @@ import { act } from 'react'
 import { TRUST_LOOK } from '../client/look.ts'
 import { t } from '../i18n/index.ts'
 import type { Project } from '../protocol.ts'
-import { C, Trust } from './views.tsx'
+import { Trust } from './popup.tsx'
+import { C } from './views.tsx'
 
 const hex = (c: RGBA) =>
   `#${c

@@ -1,0 +1,1194 @@
+import {
+  getLinkId,
+  MouseButton,
+  TargetChannel,
+  type MouseEvent,
+  type OptimizedBuffer,
+  type SyntaxStyle,
+} from '@opentui/core'
+import { useRenderer } from '@opentui/react'
+import { memo, useEffect, useRef, type ReactNode } from 'react'
+
+import { MARK_LOOK, turnFoot } from '../client/look.ts'
+import {
+  agentNow,
+  agentUses,
+  agentWho,
+  exitCode,
+  lastTodos,
+  liveLines,
+  nowStep,
+  omittedOf,
+  runEnd,
+  stepOf,
+  thinkStep,
+  TODO_GLYPH,
+  todoCount,
+  todoIds,
+  withWho,
+  type StepKind,
+} from '../client/steps.ts'
+import { fmtDuration, imgExt, isAgentTool, kb, report, state, summary } from '../client/store.ts'
+import {
+  changeAt,
+  disputeCallOf,
+  factoryOf,
+  isSendCall,
+  lineAskOf,
+  lineReplyOf,
+  planHead,
+  planOf,
+  readLines,
+  toolArg,
+  toolLabel,
+  verdictCallOf,
+} from '../client/tools.ts'
+import { t, tn, usd } from '../i18n/index.ts'
+import { type Session, type SessionEvent } from '../protocol.ts'
+import { LineQuestion, Verdict, Dispute, Diff, Approval, QChip, ReviewCard } from './cards.tsx'
+import { cut, SPIN, width as cols } from './keys.ts'
+import { endsCustom, mdNode } from './md.ts'
+import { C, useTick, Click } from './views.tsx'
+
+// A handoff's other end: that chat on the host of chat `near`, or undefined once it is gone.
+export const chatNear = (near: string, id: string) =>
+  state.hosts.find((h) => h.sessions.some((s) => s.id === near))?.sessions.find((s) => s.id === id)
+
+// A transcript entry: an event, or a tool call with its result and (an Agent's) subagent steps. size counts the
+// events in it, so a memo'd entry redraws only when one joined it; the tree is rebuilt per events change.
+// of: on a background Agent's second result (its end, after the placeholder), the call; it is an entry of its own.
+// end: a shell's shell_end. ms: on a turn_end, the turn's duration since its turn_start.
+// step: an Agent call's latest progress event. ans: a plan's answer (its block folds; no ⎿ line of its own); qa: a
+// question's answers, shown under each question. fold: a todos event before the last one (steps.ts lastTodos).
+// reply: a factory_ask's answer, the line's next message to the builder (lineReplyOf), shown on its card.
+// from: a relay's message (its words, its sender).
+export interface Node {
+  from?: Extract<SessionEvent, { type: 'message' }>
+  fold?: boolean
+  ans?: Extract<SessionEvent, { type: 'approval_resolved' }>
+  qa?: Extract<SessionEvent, { type: 'answered' }>
+  reply?: ReturnType<typeof lineReplyOf>
+  e: SessionEvent
+  res?: Extract<SessionEvent, { type: 'tool_result' }>
+  end?: Extract<SessionEvent, { type: 'shell_end' }>
+  kids: Node[]
+  size: number
+  up?: Node
+  of?: Node
+  ms?: number
+  step?: Extract<SessionEvent, { type: 'progress' }>
+}
+export function tree(es: SessionEvent[]): Node[] {
+  const top: Node[] = [],
+    calls = new Map<string, Node>(),
+    shells = new Map<string, Node>(),
+    plans = new Map<string, Node>(),
+    asked = new Map<string, Node>()
+  const msgs = new Map<string, Extract<SessionEvent, { type: 'message' }>>()
+  const bump = (n?: Node) => {
+    for (; n; n = n.up) n.size++
+  }
+  const todo = todoIds(es),
+    live = lastTodos(es),
+    card = es.findLast((e) => e.type === 'review') // a chat's review: its latest card alone
+  let start: number | undefined, line: Node | undefined // line: the latest factory_ask, till its answer came
+  for (const e of es) {
+    if (e.type === 'review' && e !== card) continue
+    if (e.type === 'turn_start') start = e.ts
+    const reply = line && e.type === 'user' ? lineReplyOf(e.text) : undefined
+    if (reply) {
+      ;((line!.reply = reply), bump(line), (line = undefined))
+      continue
+    }
+    if ((e.type === 'tool_call' || e.type === 'tool_result') && todo.has(e.id)) continue
+    if (e.type === 'shell_end') {
+      const sh = shells.get(e.id)
+      if (sh) ((sh.end = e), sh.size++)
+      continue
+    }
+    if (e.type === 'approval_resolved' && plans.has(e.id)) {
+      const p = plans.get(e.id)!
+      ;((p.ans = e), bump(p))
+      continue
+    }
+    if (e.type === 'answered' && asked.has(e.id)) {
+      const q = asked.get(e.id)!
+      ;((q.qa = e), bump(q))
+      continue
+    }
+    if (e.type === 'progress') {
+      const c = calls.get(e.parent)
+      if (c) ((c.step = e), bump(c))
+      continue
+    }
+    const c = e.type === 'tool_result' ? calls.get(e.id) : undefined
+    const end = c?.res && c.e.type === 'tool_call' && isAgentTool(c.e.name)
+    if (c && !end) {
+      ;((c.res = e as Node['res']), bump(c))
+      if (!c.res!.isError && c.e.type === 'tool_call' && lineAskOf(c.e.name, c.e.input)) line = c // a refused ask (one open already) asks nothing
+      continue
+    }
+    const up = 'parent' in e && e.parent ? calls.get(e.parent) : undefined
+    if (e.type === 'message') msgs.set(e.id, e)
+    const from = e.type === 'user' && e.relay ? msgs.get(e.relay) : undefined
+    const n: Node = {
+      e,
+      kids: [],
+      size: 1,
+      up,
+      ...(from && { from }),
+      ...(end && { of: c }),
+      ...(e.type === 'turn_end' && start !== undefined && { ms: e.ts - start }),
+      ...(e.type === 'todos' && e !== live && { fold: true }),
+    }
+    if (e.type === 'tool_call') calls.set(e.id, n)
+    if (e.type === 'shell') shells.set(e.id, n)
+    if (e.type === 'approval_request' && planOf(e) !== undefined) plans.set(e.id, n)
+    if (e.type === 'question') asked.set(e.id, n)
+    ;(up ? up.kids : top).push(n)
+    bump(up)
+  }
+  return top
+}
+// The lane cards shown before top node j (j = nodes.length: after the last), by time: a card between a turn's
+// opening message and its turn_start goes after the message, as the message is a node of its own.
+export const cardsBefore = <T extends { ts: number }>(cards: T[], nodes: Node[], j: number) =>
+  cards.filter((c) => (j === nodes.length || c.ts < nodes[j]!.e.ts) && (!j || c.ts >= nodes[j - 1]!.e.ts))
+// A plain left click on a link (OpenTUI's markdown marks bare URLs and [label](url)) hands go its whole URL, even
+// wrapped or cut: the press notes the cell and its link, any drag (it selects) forgets them, and the release on
+// that cell opens the link only if it is still the one pressed. The link under the pointer is drawn bright.
+const BRIGHTEN = new Float32Array([0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1]) // halfway to white
+export function useLinkClick(go: (url: string) => void) {
+  const r = useRenderer()
+  const press = useRef<{ x: number; y: number; url: string } | null>(null)
+  // The pointer's cell; its link is read off the frame being drawn, so text moving under a still pointer counts.
+  // ponytail: a render per pointer move over the transcript.
+  const over = useRef<{ x: number; y: number } | null>(null)
+  useEffect(() => {
+    const draw = (buf: OptimizedBuffer) => {
+      const p = over.current
+      if (!p) return
+      const at = buf.buffers.attributes,
+        id = getLinkId(at[p.y * buf.width + p.x] ?? 0),
+        m: number[] = []
+      if (!id) return
+      for (let i = 0; i < at.length; i++)
+        if (getLinkId(at[i]!) === id) m.push(i % buf.width, Math.floor(i / buf.width), 1)
+      buf.colorMatrix(BRIGHTEN, new Float32Array(m), 1, TargetChannel.FG)
+    }
+    r.addPostProcessFn(draw)
+    return () => r.removePostProcessFn(draw)
+  }, [])
+  const hover = (m: MouseEvent | null) => ((over.current = m && { x: m.x, y: m.y }), r.requestRender())
+  return {
+    onMouseMove: hover,
+    onMouseOver: hover, // also after a render puts another renderable under the pointer
+    onMouseOut: () => hover(null),
+    onMouseDown: (m: MouseEvent) => {
+      const url = m.button === MouseButton.LEFT && r.getLinkAt(m.x, m.y)
+      press.current = url ? { x: m.x, y: m.y, url } : null
+    },
+    onMouseDrag: () => void (press.current = null),
+    onMouseUp: (m: MouseEvent) => {
+      const p = press.current
+      press.current = null
+      if (p && p.x === m.x && p.y === m.y && r.getLinkAt(m.x, m.y) === p.url) go(p.url)
+    },
+  }
+}
+const MD = mdNode(C)
+// A last block of mdNode's leaves a blank row below; the negative margin takes it back.
+const Md = ({ text, syntax }: { text: string; syntax: SyntaxStyle }) => (
+  <markdown
+    content={text}
+    syntaxStyle={syntax}
+    fg={C.text}
+    renderNode={MD}
+    marginBottom={endsCustom(text) ? -1 : 0}
+  />
+)
+const Gutter = ({ g, fg, top = 0, children }: { g: string; fg: string; top?: number; children: ReactNode }) => (
+  <box
+    flexDirection="row"
+    flexShrink={0}
+    marginTop={top}
+  >
+    <text
+      fg={fg}
+      width={g.length}
+      flexShrink={0}
+    >
+      {g}
+    </text>
+    <box
+      flexGrow={1}
+      flexShrink={1}
+    >
+      {children}
+    </box>
+  </box>
+)
+const SHELL = 20 // a shell's output lines shown while not open
+const LIVE = 5 // a running command's last output lines shown under its row
+// A running command's spinner and age, at its row's right (hostd's clock may be ahead: never later than now).
+function RunAge({ from }: { from: number }) {
+  useTick(true)
+  const now = Date.now()
+  return (
+    <text
+      fg={C.dim}
+      wrapMode="none"
+      flexShrink={0}
+    >
+      {' '}
+      {SPIN[Math.floor(now / 120) % SPIN.length]} {fmtDuration(now - Math.min(now, from))}
+    </text>
+  )
+}
+const RunEndText = ({ ms, ok, code }: { ms?: number; ok: boolean; code?: number | null }) =>
+  ms === undefined ? null : (
+    <text
+      fg={ok ? C.ok : C.err}
+      wrapMode="none"
+      flexShrink={0}
+    >
+      {' '}
+      {runEnd(ms, ok, code)}
+    </text>
+  )
+// A running command's output so far (store.ts outputOf): its last lines.
+const Live = ({ tail }: { tail?: string }) =>
+  tail ? (
+    <Gutter
+      g="  ⎿  "
+      fg={C.dim}
+    >
+      <text fg={C.dim}>{liveLines(tail, LIVE).join('\n')}</text>
+    </Gutter>
+  ) : null
+// A collapsed output in one row: its first line, clipped by the row, then how many lines follow.
+function FirstLine({ out, fg }: { out: string; fg: string }) {
+  const ls = out.split('\n')
+  return (
+    <box
+      flexDirection="row"
+      height={1}
+      flexShrink={0}
+    >
+      <text
+        fg={fg}
+        wrapMode="none"
+        flexShrink={1}
+      >
+        {ls[0] || t('panel.noOutput')}
+      </text>
+      {ls.length > 1 && (
+        <text
+          fg={fg}
+          wrapMode="none"
+          flexShrink={0}
+        >
+          {' '}
+          ({tn('count.lines', ls.length - 1)})
+        </text>
+      )}
+    </box>
+  )
+}
+// A task's glyph and text colours: done dim, the active one bright.
+export const TODO_FG = { done: [C.ok, C.faint], active: [C.accent, C.bright], pending: [C.faint, C.dim] } as const
+const KIND: Record<StepKind, string> = {
+  think: '✻',
+  shell: '$',
+  read: '≡',
+  edit: '✎',
+  search: '⌕',
+  web: '◍',
+  skill: '✦',
+  agent: '◆',
+  mcp: '⊞',
+  todo: '☐',
+  tool: '•',
+}
+// Claude Code's look: ● text as markdown, ● Tool(arg) with ⎿ its result, a blank row between entries. open: results
+// in full and subagent steps nested, else first lines and a count.
+// width: the transcript's, for the one-line tool headers. A step is one row until open: its kind, title, preview and,
+// at the right, an edit's +/- or a failure's line; a click on it (toggle) opens that one alone.
+// live: a running shell's or call's output so far. ask: the chat's open factory_ask (Session.asking), on its call.
+export const Entry = memo(
+  function Entry({
+    n,
+    pending,
+    open,
+    syntax,
+    width,
+    toggle,
+    live,
+    ask,
+  }: {
+    n: Node
+    pending: boolean
+    open: boolean
+    syntax: SyntaxStyle
+    width: number
+    toggle?: (seq: number) => void
+    live?: string
+    ask?: Session['asking']
+  }): ReactNode {
+    const e = n.e
+    const line = e.type === 'tool_call' && !n.res?.isError ? lineAskOf(e.name, e.input) : undefined
+    if (line) {
+      const o = n.reply ? undefined : ask,
+        human = o?.to === 'human' && !o.product
+      // answered by the product: it was the human's question (the product answers no other), the product on the answer
+      return (
+        <LineQuestion
+          to={o?.to ?? (n.reply ? (n.reply.product ? 'human' : n.reply.by) : line.to)}
+          question={line.question}
+          options={line.options}
+          unanswered={o?.unanswered}
+          product={o?.product}
+          live={!!o && !o.answered}
+          prompt={human && !o.answered}
+          sent={human && !!o.answered}
+          reply={n.reply}
+        />
+      )
+    }
+    const verdict = e.type === 'tool_call' && !n.res?.isError ? verdictCallOf(e.name, e.input) : undefined
+    if (verdict)
+      return (
+        <Verdict
+          criteria={verdict.criteria}
+          notes={verdict.notes}
+        />
+      )
+    const dispute = e.type === 'tool_call' && !n.res?.isError ? disputeCallOf(e.name, e.input) : undefined
+    if (dispute)
+      return (
+        <Dispute
+          criterion={dispute.criterion}
+          why={dispute.why}
+        />
+      )
+    if (e.type === 'tool_call' && isSendCall(e.name) && n.res && !n.res.isError) return null // its message_sent shows it
+    switch (e.type) {
+      case 'user':
+        if (n.from)
+          return (
+            <box
+              flexDirection="column"
+              marginTop={1}
+              flexShrink={0}
+            >
+              <text fg={C.accentText}>
+                ✉ {t(e.text.startsWith('The human delivered this task') ? 'msg.taskFrom' : 'msg.fromChat')}{' '}
+                {n.from.fromTitle} · {n.from.workspace} · {t('msg.delivered')}
+              </text>
+              <Gutter
+                g="  ⎿  "
+                fg={C.dim}
+              >
+                <text fg={C.text}>{n.from.text}</text>
+              </Gutter>
+            </box>
+          )
+        if (e.relay)
+          return (
+            <text
+              fg={C.dim}
+              marginTop={1}
+            >
+              ✉ {t('msg.relayed')}
+            </text>
+          ) // a delivered message whose message event is not loaded
+        const f = factoryOf(e.text)
+        if (f)
+          return (
+            <box
+              flexDirection="column"
+              marginTop={1}
+              flexShrink={0}
+            >
+              <text fg={f.bad ? C.err : C.accentText}>◆ {t('msg.factory')}</text>
+              <Gutter
+                g="  ⎿  "
+                fg={f.bad ? C.err : C.dim}
+              >
+                <text fg={C.text}>{f.text}</text>
+              </Gutter>
+            </box>
+          )
+        return (
+          <box
+            flexDirection="column"
+            marginTop={1}
+            flexShrink={0}
+          >
+            <box
+              backgroundColor={C.userBg}
+              flexShrink={0}
+            >
+              <text fg={C.bright}>❯ {e.text}</text>
+            </box>
+            {e.images?.map((x) => (
+              <text
+                key={x.id}
+                fg={C.dim}
+              >
+                {'  '}
+                {t('attach.sent', { ext: imgExt(x.mime), size: kb(x.bytes) })}
+              </text>
+            ))}
+          </box>
+        )
+      case 'assistant_text':
+        return (
+          <Gutter
+            g="● "
+            fg={C.text}
+            top={1}
+          >
+            <Md
+              text={e.text}
+              syntax={syntax}
+            />
+          </Gutter>
+        )
+      case 'thinking': {
+        const first = thinkStep(e.text).preview
+        return (
+          <Click
+            flexDirection="column"
+            marginTop={1}
+            click={(m) => m.button === MouseButton.LEFT && toggle?.(e.seq)}
+          >
+            <text
+              fg={C.dim}
+              wrapMode="none"
+            >
+              <span fg={C.dim}>{KIND.think}</span> <b>{t('step.thinking')}</b>
+              {!open && cut(`  ${first}`, width - 3 - t('step.thinking').length)}
+            </text>
+            {open && (
+              <Gutter
+                g="  ⎿  "
+                fg={C.dim}
+              >
+                <text fg={C.dim}>{e.text.trim()}</text>
+              </Gutter>
+            )}
+          </Click>
+        )
+      }
+      case 'tool_call': {
+        const r = n.res,
+          arg = toolArg(e.name, e.input)
+        const agent = n.kids.length > 0 || isAgentTool(e.name),
+          calls = n.kids.flatMap((k) => (k.e.type === 'tool_call' ? [k.e] : []))
+        const now = agentNow(n.step, calls.at(-1)),
+          uses = agentUses(calls.length, n.step)
+        const shell = !agent && stepOf(e).kind === 'shell'
+        if (!open && !agent) {
+          const s = stepOf(e, r, e.ts),
+            ch = s.change
+          const end = shell && r && s.ms !== undefined ? ` ${runEnd(s.ms, !s.isError, exitCode(r.output))}` : ''
+          const right =
+            end
+            || (s.error
+              ? ` ${s.error}`
+              : ch
+                ? ` +${ch.add} −${ch.del}`
+                : e.name === 'Read' && r
+                  ? ` ${tn('tool.read', readLines(r.output))}`
+                  : shell && !r
+                    ? ' ⠋ 0:00:00'
+                    : '')
+          const rw = Math.min(right.length, Math.floor(width / 3)),
+            title = cut(s.title, width - 2 - rw)
+          return (
+            <box
+              flexDirection="column"
+              marginTop={1}
+              flexShrink={0}
+            >
+              <Click click={(m) => m.button === MouseButton.LEFT && toggle?.(e.seq)}>
+                <text
+                  fg={s.isError ? C.err : C.text}
+                  wrapMode="none"
+                  flexShrink={0}
+                >
+                  <span fg={!r ? C.dim : s.isError ? C.err : C.ok}>{KIND[s.kind]}</span> <b>{title}</b>
+                </text>
+                <text
+                  fg={C.dim}
+                  wrapMode="none"
+                  flexGrow={1}
+                  flexShrink={1}
+                >
+                  {cut(`  ${s.preview}`, Math.max(0, width - 2 - title.length - rw))}
+                </text>
+                {shell && !r ? (
+                  <RunAge from={e.ts} />
+                ) : (
+                  right && (
+                    <text
+                      fg={s.isError ? C.err : end ? C.ok : C.dim}
+                      wrapMode="none"
+                      flexShrink={0}
+                    >
+                      {ch ? (
+                        <>
+                          {' '}
+                          <span fg={C.ok}>+{ch.add}</span> <span fg={C.dim}>−{ch.del}</span>
+                        </>
+                      ) : (
+                        cut(right, rw)
+                      )}
+                    </text>
+                  )
+                )}
+              </Click>
+              {!r && <Live tail={live} />}
+            </box>
+          )
+        }
+        const out = r ? report(r.output).trimEnd() : ''
+        const ch = r && !agent ? stepOf(e, r).change : null
+        const read = e.name === 'Read' && r && !r.isError
+        const name = ch && !ch.write ? 'Update' : toolLabel(e.name),
+          what = ch ? stepOf(e, r).preview || changeAt(ch) : arg,
+          who = agent ? agentWho(e.input) : undefined,
+          room = width - 2 - name.length
+        return (
+          <box
+            flexDirection="column"
+            marginTop={1}
+            flexShrink={0}
+          >
+            <Click click={(m) => m.button === MouseButton.LEFT && toggle?.(e.seq)}>
+              <text
+                fg={C.text}
+                wrapMode="none"
+                flexGrow={1}
+                flexShrink={1}
+              >
+                <span fg={!r ? C.dim : r.isError ? C.err : C.ok}>●</span> <b>{cut(name, width - 2)}</b>
+                {who ? (
+                  <>
+                    {cut('(', room)}
+                    <span fg={C.text}>{cut(who, room - 1)}</span>
+                    {cut(` · ${what})`, room - 1 - who.length)}
+                  </>
+                ) : (
+                  cut(what ? `(${what})` : '', room)
+                )}
+              </text>
+              {shell
+                && (r ? (
+                  <RunEndText
+                    ms={r.ts - e.ts}
+                    ok={!r.isError}
+                    code={exitCode(r.output)}
+                  />
+                ) : (
+                  <RunAge from={e.ts} />
+                ))}
+            </Click>
+            {!r && <Live tail={live} />}
+            {agent
+              && (open ? (
+                <box
+                  flexDirection="column"
+                  paddingLeft={2}
+                  flexShrink={0}
+                >
+                  {n.kids.map((k) => (
+                    <Entry
+                      key={k.e.seq}
+                      n={k}
+                      pending={false}
+                      open
+                      syntax={syntax}
+                      width={width - 2}
+                    />
+                  ))}
+                </box>
+              ) : (
+                <text
+                  fg={C.dim}
+                  wrapMode="none"
+                >
+                  {cut(
+                    `  ⎿  ${tn('count.toolUses', uses)} · ${t(!r ? 'ev.running' : r.isError ? 'ev.failed' : 'ev.done')}${!r && now ? ` · ${now}` : ''}`,
+                    width,
+                  )}
+                </text>
+              ))}
+            {r && (
+              <Gutter
+                g="  ⎿  "
+                fg={r.isError ? C.err : C.dim}
+                top={open && n.kids.length ? 1 : 0}
+              >
+                {ch ? (
+                  <Diff
+                    ch={ch}
+                    open={open}
+                  />
+                ) : open && agent && !r.isError ? (
+                  <Md
+                    text={out}
+                    syntax={syntax}
+                  />
+                ) : open || read ? (
+                  <text fg={r.isError ? C.err : C.dim}>
+                    {open ? out || t('panel.noOutput') : tn('tool.read', readLines(out))}
+                  </text>
+                ) : (
+                  <FirstLine
+                    out={out}
+                    fg={r.isError ? C.err : C.dim}
+                  />
+                )}
+              </Gutter>
+            )}
+          </box>
+        )
+      }
+      case 'tool_result': {
+        // a background agent's end, else one whose call is not in the log
+        const call = n.of?.e
+        if (call?.type !== 'tool_call')
+          return (
+            <Gutter
+              g="  ⎿  "
+              fg={e.isError ? C.err : C.dim}
+            >
+              <FirstLine
+                out={report(e.output)}
+                fg={e.isError ? C.err : C.dim}
+              />
+            </Gutter>
+          )
+        const out = report(e.output).trim(),
+          done = t(e.isError ? 'ev.failed' : 'ev.done'),
+          lead = withWho(agentWho(call.input), '')
+        return (
+          <box
+            flexDirection="column"
+            marginTop={1}
+            flexShrink={0}
+          >
+            <text
+              fg={C.text}
+              wrapMode="none"
+            >
+              <span fg={e.isError ? C.err : C.ok}>●</span> {call.name}{' '}
+              <b fg={C.text}>
+                {lead}"{cut(summary(call.input), width - 6 - call.name.length - done.length - lead.length)}"
+              </b>{' '}
+              {done}
+            </text>
+            <Gutter
+              g="  ⎿  "
+              fg={C.dim}
+            >
+              {open ? (
+                <Md
+                  text={out}
+                  syntax={syntax}
+                />
+              ) : (
+                <FirstLine
+                  out={out}
+                  fg={C.dim}
+                />
+              )}
+            </Gutter>
+          </box>
+        )
+      }
+      case 'shell': {
+        // ! command, then its output (dim, the first SHELL lines unless open) and a failed exit
+        const end = n.end,
+          lines = end?.output.trimEnd().split('\n') ?? [],
+          shown = open ? lines : lines.slice(0, SHELL)
+        const bad = !!end && end.exitCode !== 0
+        return (
+          <box
+            flexDirection="column"
+            marginTop={1}
+            flexShrink={0}
+          >
+            <box
+              flexDirection="row"
+              height={1}
+              flexShrink={0}
+            >
+              <text
+                fg={C.text}
+                wrapMode="none"
+                flexGrow={1}
+                flexShrink={1}
+              >
+                <span fg={!end ? C.dim : bad ? C.err : C.ok}>!</span>{' '}
+                <b>{cut(e.command.split('\n')[0]!, width - 14)}</b>
+              </text>
+              {end ? (
+                <RunEndText
+                  ms={end.ts - e.ts}
+                  ok={!bad}
+                  code={end.exitCode}
+                />
+              ) : (
+                <RunAge from={e.ts} />
+              )}
+            </box>
+            {!end ? (
+              <Live tail={live} />
+            ) : (
+              <Gutter
+                g="  ⎿  "
+                fg={bad ? C.err : C.dim}
+              >
+                <text
+                  fg={C.dim}
+                >{`${end.cut ? `… ${t('shell.cut')}\n` : ''}${shown.join('\n') || t('panel.noOutput')}${shown.length < lines.length ? `\n… ${tn('count.lines', lines.length - shown.length)}` : ''}`}</text>
+              </Gutter>
+            )}
+          </box>
+        )
+      }
+      case 'shell_end':
+        return null
+      case 'approval_request': {
+        const plan = planOf(e)
+        if (plan !== undefined) {
+          // a block with an accent rule; answered, its head alone (▸) until opened
+          const d = n.ans?.decision,
+            shut = !!d && !open
+          return (
+            <box
+              flexDirection="column"
+              marginTop={1}
+              flexShrink={0}
+            >
+              <Click click={(m) => m.button === MouseButton.LEFT && !!d && toggle?.(e.seq)}>
+                <text
+                  fg={!d ? C.accentText : C.dim}
+                  wrapMode="none"
+                >
+                  <b>{cut(planHead(plan, d), width - 2)}</b>
+                  {d && (shut ? ' ▸' : ' ▾')}
+                </text>
+              </Click>
+              {!shut && (
+                <box
+                  border={['left']}
+                  borderColor={d === 'deny' ? C.dim : C.accent}
+                  paddingLeft={1}
+                  flexShrink={0}
+                >
+                  <Md
+                    text={plan}
+                    syntax={syntax}
+                  />
+                </box>
+              )}
+            </box>
+          )
+        }
+        return pending ? (
+          <Approval e={e} />
+        ) : (
+          <text
+            fg={C.dim}
+            marginTop={1}
+          >
+            {MARK_LOOK.input.glyph} {t('ev.approval')}: {toolLabel(e.tool)} {summary(e.input)}
+          </text>
+        )
+      }
+      case 'approval_resolved':
+        return (
+          <text fg={C.dim}>
+            {'  ⎿  '}
+            {t(`decision.${e.decision}`)}
+          </text>
+        )
+      case 'question': {
+        // a block with a rule, as a plan's: each question under its header chip, then its answer; its options are in the prompt
+        const a = n.qa,
+          done = !!a || !pending,
+          ans = a?.answers
+        return (
+          <box
+            flexDirection="column"
+            marginTop={1}
+            flexShrink={0}
+            border={['left']}
+            borderColor={done ? C.dim : C.accent}
+            paddingLeft={1}
+          >
+            <text
+              fg={done ? C.dim : C.accentText}
+              wrapMode="none"
+            >
+              {!done ? (
+                <b>? {tn('q.asked', e.questions.length)}</b>
+              ) : a && !ans ? (
+                `✕ ${t('q.declined')}`
+              ) : a ? (
+                <>
+                  <span fg={C.ok}>✓</span> {t('q.answered')}
+                </>
+              ) : (
+                `? ${tn('q.asked', e.questions.length)}`
+              )}
+              {!done && <span fg={C.dim}>{`  ${t('q.below')}`}</span>}
+            </text>
+            {e.questions.map((q, i) => (
+              <box
+                key={i}
+                flexDirection="column"
+                flexShrink={0}
+              >
+                <text fg={done ? C.dim : C.text}>
+                  <QChip
+                    q={q}
+                    dim={done}
+                  />
+                  {q.text}
+                </text>
+                {ans && (
+                  <text fg={C.dim}>
+                    {'  ⎿  '}
+                    <span fg={C.bright}>{q.secret ? '••••••' : ans[i]?.join(', ')}</span>
+                  </text>
+                )}
+              </box>
+            ))}
+          </box>
+        )
+      }
+      case 'answered': // its question's gone from the log; else it shows under the question
+        return (
+          <text fg={C.dim}>
+            {'  ⎿  '}
+            {e.answers ? e.answers.map((a) => a.join(', ')).join(' · ') : t('q.declined')}
+          </text>
+        )
+      case 'turn_start':
+        return null
+      case 'turn_end': {
+        const f = turnFoot(e, n.ms)
+        const parts = [
+          t('ev.turnDone', { n: e.turn }),
+          f.took,
+          f.at,
+          f.model,
+          f.cost !== undefined && usd(f.cost),
+          f.files && `${tn('count.files', f.files)} +${f.add} −${f.del}`,
+        ]
+        return (
+          <text
+            fg={C.dim}
+            marginTop={1}
+          >
+            ── {parts.filter(Boolean).join(' · ')}
+          </text>
+        )
+      }
+      case 'status':
+        return null
+      case 'error':
+        return (
+          <text
+            fg={C.err}
+            marginTop={1}
+          >
+            ✕ {e.message}
+          </text>
+        )
+      case 'handoff':
+        return (
+          <text
+            fg={C.dim}
+            marginTop={1}
+          >
+            ↪ {t('handoff.to', { title: chatNear(e.session, e.to)?.title || e.to, agent: e.agent })}
+          </text>
+        )
+      case 'branch_switch':
+        return (
+          <text
+            fg={C.dim}
+            marginTop={1}
+            wrapMode="none"
+          >
+            ⎇ {e.from ? t('pr.switchLine', { from: e.from, to: e.to }) : t('pr.switchLineDetached', { to: e.to })}
+          </text>
+        )
+      case 'moved':
+        return (
+          <text
+            fg={C.dim}
+            marginTop={1}
+            wrapMode="none"
+          >
+            ⇄ {t('move.line', { host: e.fromHost })}
+          </text>
+        )
+      case 'cleared':
+        return (
+          <text
+            fg={C.dim}
+            marginTop={1}
+          >
+            ○ {t('chat.cleared')}
+          </text>
+        )
+      case 'todos': {
+        // the last list as a checklist, an earlier one as a line
+        const c = todoCount(e.items),
+          count = `${c.done}/${c.total}`
+        if (n.fold)
+          return (
+            <text
+              fg={C.dim}
+              marginTop={1}
+              wrapMode="none"
+            >
+              {KIND.todo} {t('todos.updated')} {count}
+            </text>
+          )
+        return (
+          <box
+            flexDirection="column"
+            marginTop={1}
+            flexShrink={0}
+          >
+            <text fg={C.dim}>
+              <b fg={C.bright}>{t('todos.title')}</b> {count}
+            </text>
+            <box
+              flexDirection="column"
+              paddingLeft={2}
+              flexShrink={0}
+            >
+              {e.items.map((x, i) => (
+                <text
+                  key={i}
+                  fg={TODO_FG[x.status][1]}
+                >
+                  <span fg={TODO_FG[x.status][0]}>{TODO_GLYPH[x.status]}</span>{' '}
+                  {x.status === 'active' ? <b>{x.text}</b> : x.text}
+                </text>
+              ))}
+            </box>
+          </box>
+        )
+      }
+      case 'rewound':
+        return (
+          <text
+            fg={C.dim}
+            marginTop={1}
+          >
+            ○ {t('fork.line')}
+          </text>
+        )
+      case 'forked':
+        return (
+          <text
+            fg={C.dim}
+            marginTop={1}
+          >
+            ↪ {t('fork.from', { title: chatNear(e.session, e.from)?.title || e.from })}
+          </text>
+        )
+      case 'agent_stopped':
+        return (
+          <text
+            fg={C.warn}
+            marginTop={1}
+          >
+            ■ {tn('stop.line', e.tasks, { why: t(`stop.${e.reason}`) })}
+          </text>
+        )
+      case 'message': // pending: still waiting for the user (/deliver, /discard); resolved: a line, its relay shows the words
+        if (!pending)
+          return (
+            <text
+              fg={C.dim}
+              marginTop={1}
+            >
+              ✉ {t('msg.from', { title: e.fromTitle, workspace: e.workspace })}
+            </text>
+          )
+        return (
+          <box
+            flexDirection="column"
+            marginTop={1}
+            flexShrink={0}
+          >
+            <text fg={C.accentText}>✉ {t('msg.from', { title: e.fromTitle, workspace: e.workspace })}</text>
+            <Gutter
+              g="  ⎿  "
+              fg={C.dim}
+            >
+              <text fg={C.dim}>{e.text}</text>
+            </Gutter>
+            {pending && (
+              <text fg={C.warn}>
+                {'  ⎿  '}
+                {t('msg.tuiWaiting')}
+              </text>
+            )}
+          </box>
+        )
+      case 'review':
+        return <ReviewCard v={e.review} />
+      case 'message_sent':
+        return (
+          <box
+            flexDirection="column"
+            marginTop={1}
+            flexShrink={0}
+          >
+            <text fg={C.dim}>
+              ↗ {t('msg.to')} {e.toTitle}
+            </text>
+            <Gutter
+              g="  ⎿  "
+              fg={C.dim}
+            >
+              <text fg={C.dim}>{e.text}</text>
+            </Gutter>
+          </box>
+        )
+      case 'message_resolved':
+        return (
+          <text fg={C.dim}>
+            {'  ⎿  '}
+            {t(e.delivered ? 'msg.delivered' : 'msg.discarded')}
+          </text>
+        )
+    }
+  },
+  (a, b) =>
+    a.n.e === b.n.e
+    && a.n.size === b.n.size
+    && a.n.fold === b.n.fold
+    && a.pending === b.pending
+    && a.open === b.open
+    && a.syntax === b.syntax
+    && a.width === b.width
+    && a.live === b.live,
+)
+
+// Under an entry, a line for each of its events with a part not shown; a click opens it (dump).
+export const Omitted = ({ n, dump }: { n: Node; dump: (seq: number) => void }) =>
+  omittedOf(n.e, n.res, n.end).map((e) => (
+    <Click
+      key={e.seq}
+      click={(m) => m.button === MouseButton.LEFT && dump(e.seq)}
+    >
+      <text
+        fg={C.dim}
+        wrapMode="none"
+      >
+        {'  ⎿  '}
+        {t('ev.omitted', { what: e.omitted! })}
+      </text>
+    </Click>
+  ))
+
+// Under a running turn: a rippling glyph, the turn's verb and age, and a tip; mounted only while it runs, so it
+// leaves the tick with it. No token count: the events carry none mid-turn.
+const RIPPLE = ['·', '∘', '○', '◯', '○', '∘']
+// The chat's Remote Control link (session.remote), opened by a click as the transcript's links are (useLinkClick).
+export const RemoteLine = ({ url }: { url: string }) => (
+  <text
+    fg={C.dim}
+    flexShrink={0}
+  >
+    ⇄ {t('remote.title')}:{' '}
+    <a href={url}>
+      <span fg={C.link}>
+        <u>{url}</u>
+      </span>
+    </a>
+  </text>
+)
+
+// step: the turn's current one (steps.ts nowStep), named in place of the verb, with its own age.
+export function Working({
+  from,
+  turn,
+  step,
+  width,
+}: {
+  from: number
+  turn: number
+  step?: ReturnType<typeof nowStep>
+  width: number
+}) {
+  useTick(true)
+  const now = Date.now()
+  const verbs = t('work.verbs').split('\n'),
+    tips = t('work.tipsTui').split('\n')
+  return (
+    <box
+      flexDirection="column"
+      marginTop={1}
+      flexShrink={0}
+    >
+      <text
+        fg={C.text}
+        wrapMode="none"
+      >
+        <span fg={C.dim}>{RIPPLE[Math.floor(now / 120) % RIPPLE.length]}</span>{' '}
+        {step ? cut(step.text, width - 16) : verbs[turn % verbs.length]}…{' '}
+        <span fg={C.dim}>({fmtDuration(now - Math.min(now, step?.at ?? from))})</span>
+      </text>
+      <text fg={C.dim}>
+        {'  ⎿  '}
+        {t('work.tip')}: {tips[turn % tips.length]}
+      </text>
+    </box>
+  )
+}
+
+// An empty chat view's one duck (as the app's empty chat), its beak in the accent, and a line under it.
+const DUCK = ['    __', '___( o)', '\\ <_. )', " `---'"]
+export function Duck({ line }: { line: string }) {
+  const pad = ' '.repeat(Math.max(0, Math.floor((cols(line) - 8) / 2))) // the duck over the line's middle
+  return (
+    <box
+      flexGrow={1}
+      justifyContent="center"
+      alignItems="center"
+    >
+      <box
+        flexDirection="column"
+        flexShrink={0}
+      >
+        {[...DUCK, '', line].map((l, i) => (
+          <text
+            key={i}
+            height={1}
+            fg={C.dim}
+            flexShrink={0}
+            wrapMode="none"
+          >
+            {i < DUCK.length ? pad : ''}
+            {l}
+            {i === 1 && <span fg={C.accent}>{'>'}</span>}
+          </text>
+        ))}
+      </box>
+    </box>
+  )
+}

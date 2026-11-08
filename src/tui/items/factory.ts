@@ -23,15 +23,18 @@ import { key, notify, state, type Key } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { GATE, RUNNING, type Params, type Project, type Result, type ViewState } from '../../protocol.ts'
+import { statePip } from '../cards.tsx'
 import { cut, width } from '../keys.ts'
 import { writesDoc } from '../lane.ts'
-import { C, statePip } from '../views.tsx'
+import { C } from '../views.tsx'
 import type { Item, Pop, Run, SetPop } from './pop.ts'
 
 type Lists = Record<string, Result<'factory.list'>>
 // fac: each connected host's factory.list, as /factory last read it.
-export type FactoryModel = { fac: Lists; cols: number; slots: Slot[] | undefined }
+// now: the time the rows are built (a row's run opens its choice then); clock: the time a later popup opens.
+export type FactoryModel = { fac: Lists; cols: number; slots: Slot[] | undefined; now: number }
 export type FactoryActions = {
+  clock: () => number
   setFac: (f: (m: Lists) => Lists) => void
   setPop: SetPop
   call: Client['call']
@@ -56,8 +59,9 @@ export type FactoryActions = {
 
 // /factory's rows (see App's fac): each connected host's line by project, its head row, its items and their choices.
 export function factoryItems(
-  { fac, cols, slots }: FactoryModel,
+  { fac, cols, slots, now }: FactoryModel,
   {
+    clock,
     setFac,
     setPop,
     call,
@@ -100,7 +104,7 @@ export function factoryItems(
             keyOf = (v: string, n: number) => (v === '' ? 'o' : v === 'typesafe' ? 't' : String(n - 1))
           setPop({
             k: 'choose',
-            at: Date.now(),
+            at: clock(),
             text: `${name}: ${kn(k)} ${spec(k)}`,
             hint: opts.map((o, n) => `${keyOf(o.value, n)} ${o.label}`).join(' · '),
             opts: Object.fromEntries(
@@ -138,7 +142,7 @@ export function factoryItems(
                     call(host, 'settings.get', {}).then((v) =>
                       setPop((m) => ({
                         k: 'choose',
-                        at: Date.now(),
+                        at: clock(),
                         up: m ?? undefined,
                         text: `${name}: ${models}`,
                         hint: `w ${kn('watch')} · d ${kn('decide')}`,
@@ -204,7 +208,7 @@ export function factoryItems(
               run(call(host, 'factory.gate', { project: id, key: i.key, verdict: v }))
             // A write batch: its rows, checked unless unchecked here (a digit toggles one) or changed in the tracker since;
             // an edit's diff, the rest the agent's text fenced (shown, never rendered). g applies the checked ones in order.
-            const writesPop = (off: number[], at = Date.now()): void => {
+            const writesPop = (off: number[], at = now): void => {
               const ws = i.writes!,
                 rows = ws.flatMap((w, n) => (w.changed || off.includes(n) ? [] : [n]))
               const doc = writesDoc(ws, off)
@@ -287,7 +291,7 @@ export function factoryItems(
             const classPop = () =>
               setPop({
                 k: 'choose',
-                at: Date.now(),
+                at: clock(),
                 text: `${i.key}: ${i.class ? classTip(i) : t('factory.class')}`,
                 hint: names.map((x, n) => `${n + 1} ${x}`).join(' · '),
                 opts: Object.fromEntries(
@@ -336,7 +340,7 @@ export function factoryItems(
                 ? () =>
                     pop({
                       k: 'choose',
-                      at: Date.now(),
+                      at: now,
                       text: `${i.key}: ${t('factory.delivered')}`,
                       card: titleOf(i),
                       doc: i.result ?? '',
@@ -347,7 +351,7 @@ export function factoryItems(
                   ? () =>
                       pop({
                         k: 'choose',
-                        at: Date.now(),
+                        at: now,
                         text: `${i.key}: ${t('factory.report', { role: role(i.acceptedBy ?? '') })}${i.reason ? ` (${i.reason})` : ''}`,
                         card: titleOf(i),
                         doc: i.result ?? '',
@@ -360,7 +364,7 @@ export function factoryItems(
                       ? () =>
                           pop({
                             k: 'choose',
-                            at: Date.now(),
+                            at: now,
                             text: `${i.key}: ${i.prompt.split('\n')[0]} (${why})`,
                             // the product's reason and its text (a model's), fenced: shown, never rendered
                             ...(ruling && {
@@ -379,7 +383,7 @@ export function factoryItems(
                         ? () =>
                             pop({
                               k: 'choose',
-                              at: Date.now(),
+                              at: now,
                               text: `${i.key}: ${why || t(`factory.state.${i.state}`)}`,
                               ...(i.asking && !i.dispute && { ask: i.asking }),
                               ...facts,
@@ -396,7 +400,7 @@ export function factoryItems(
                           ? () =>
                               pop({
                                 k: 'choose',
-                                at: Date.now(),
+                                at: now,
                                 text: `${i.key}: ${i.url ?? t(`factory.state.${i.state}`)}`,
                                 doc: i.prompt,
                                 hint: `↑↓ ${t('factory.scroll')}${open ? ` · o ${t('tui.k.open')}` : ''}`,
@@ -407,7 +411,7 @@ export function factoryItems(
                             ? () =>
                                 pop({
                                   k: 'choose',
-                                  at: Date.now(),
+                                  at: now,
                                   text: `${i.key}: ${st.text}`,
                                   ...facts,
                                   hint: `${scroll}s ${t('factory.settle')}${open ? ` · o ${t('tui.k.open')}` : ''}`,
@@ -422,7 +426,7 @@ export function factoryItems(
                               ? () =>
                                   pop({
                                     k: 'choose',
-                                    at: Date.now(),
+                                    at: now,
                                     text: `${i.key}: ${st.text}`,
                                     ...facts,
                                     hint: `${scroll}e ${t('factory.escape')}${open ? ` · o ${t('tui.k.open')}` : ''}`,
@@ -451,7 +455,7 @@ export function factoryItems(
                                 : () =>
                                     pop({
                                       k: 'choose',
-                                      at: Date.now(),
+                                      at: now,
                                       text: `${i.key}: ${i.reason ?? t(`factory.state.${i.state}`)}`,
                                       ...facts,
                                       hint: `${scroll}${waiting ? `q ${t('factory.requeue')} · ` : ''}${toPr ? `p ${t('factory.toPr')} · ` : ''}${acceptable(i, c) ? `a ${t('factory.accept.sha', { sha: short(i.sha!) })} · ` : ''}d ${t('factory.drop')}${open ? ` · o ${t('tui.k.open')}` : ''}`,

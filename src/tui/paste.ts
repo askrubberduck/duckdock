@@ -1,0 +1,49 @@
+import { type PasteEvent, stripAnsiSequences, decodePasteBytes } from '@opentui/core'
+
+import { selectedRow } from '../client/store.ts'
+import { clipText, clipImage } from './clip.ts'
+import { type Composer } from './hooks/use-composer.ts'
+import { type Nav } from './hooks/use-nav.ts'
+import { type Prompts } from './hooks/use-prompts.ts'
+import { run } from './nav.ts'
+
+type PasteActsModel = Pick<Nav, 'cur' | 'filter' | 'focusRef' | 'mode' | 'popRef'>
+  & Pick<Prompts, 'prompt' | 'qRef' | 'setQ'>
+  & Pick<Composer, 'attach' | 'attachPath' | 'compose' | 'inputRef'>
+// Pastes: ^v's clipboard image or text, and a bracketed paste: to the prompt (dropped), "Other…"'s field, the
+// composer (image paths attach) or, with no input focused, into the composer.
+export function pasteActs(m: PasteActsModel) {
+  const { attach, attachPath, compose, cur, filter, focusRef, inputRef, mode, popRef, prompt, qRef, setQ } = m
+  // ctrl+v: the clipboard's image, else its text (a terminal's own paste is a bracketed one, below).
+  function pasteClip() {
+    const k = cur?.key,
+      q = qRef.current
+    if (!k) return
+    // "Other…": text only, into its field while it is still open (the paste may land after the question went)
+    if (q.other)
+      return void run(
+        clipText().then((s) => s && qRef.current === q && q.other && !q.done && setQ({ typed: q.typed + s })),
+      )
+    void run(
+      clipImage().then(async (img) => {
+        if (img) return attach(k, img)
+        const s = await clipText()
+        if (s && selectedRow()?.key === k) inputRef.current?.insertText(s)
+      }),
+    )
+  }
+  // true: taken (else the focused input's).
+  function onPaste(e: PasteEvent) {
+    mode.current.escAt = 0
+    // A paste on the approval prompt is not an answer, nor a draft: dropped, and the prompt waits again.
+    if (prompt.current.id && !popRef.current) return ((prompt.current.at = Date.now()), true)
+    if (qRef.current.id && !popRef.current) return qRef.current.other ? false : ((qRef.current.at = Date.now()), true) // "Other…": its field's
+    if (focusRef.current === 'composer' && !popRef.current && attachPath(stripAnsiSequences(decodePasteBytes(e.bytes))))
+      return true
+    if (popRef.current || filter?.typing || focusRef.current === 'composer') return false
+    compose(stripAnsiSequences(decodePasteBytes(e.bytes)))
+    return true
+  }
+  return { pasteClip, onPaste }
+}
+export type Paste = ReturnType<typeof pasteActs>

@@ -3,14 +3,14 @@ import { notify } from '../../client/store.ts'
 import { needText, type LaneData } from '../../client/ticket-lane.ts'
 import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
+import { askAnswer } from '../cards.tsx'
 import { cut } from '../keys.ts'
-import { askAnswer } from '../views.tsx'
 import type { Cur, Run, SetPop } from './pop.ts'
 
 // ^a: the chat's needs-you answer (client/lane.ts needOf), as /factory gives it; the builder's own question is the
 // composer's already. false: nothing to answer (^a stays the composer's line start).
 export function laneAnswer(
-  { cur, lane, mainW }: { cur: Cur | undefined; lane: LaneData | null | undefined; mainW: number },
+  { cur, lane, mainW, now }: { cur: Cur | undefined; lane: LaneData | null | undefined; mainW: number; now: number },
   {
     setPop,
     call,
@@ -43,7 +43,7 @@ export function laneAnswer(
     const code = toPrOk(i, lane?.config) // never started: no branch to PR
     setPop({
       k: 'choose',
-      at: Date.now(),
+      at: now,
       text: `${i.key}: ${needText(n)}`,
       hint: `${code ? `p ${t('factory.toPr')} · ` : ''}q ${t('factory.requeue')} · d ${t('factory.drop')}`,
       opts: {
@@ -60,7 +60,7 @@ export function laneAnswer(
   } else if (n.k === 'dispute')
     setPop({
       k: 'choose',
-      at: Date.now(),
+      at: now,
       text: `${i.key}: ${needText(n)}`,
       ...(i.dispute && { dispute: i.dispute }), // /factory's block, its evidence too
       hint: `↑↓ ${t('factory.scroll')} · k ${t('factory.keep')} · d ${t('factory.dropCriterion')}`,
@@ -72,7 +72,7 @@ export function laneAnswer(
   else
     setPop({
       k: 'choose',
-      at: Date.now(),
+      at: now,
       text: `${i.key}: ${needText(n)}`,
       card: titleOf(i),
       doc: i.result ?? '',

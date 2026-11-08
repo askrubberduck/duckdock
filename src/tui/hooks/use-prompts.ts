@@ -1,0 +1,289 @@
+import { type KeyEvent } from '@opentui/core'
+import { useRef, useState, useEffect } from 'react'
+
+import {
+  rows,
+  pendingApproval,
+  selectedRow,
+  key,
+  pendingQuestion,
+  waitingAfter,
+  state,
+  type Key,
+} from '../../client/store.ts'
+import { toolLabel, planOf, type PlanAct, answerPlan } from '../../client/tools.ts'
+import { type Client } from '../../client/types.ts'
+import { t } from '../../i18n/index.ts'
+import { type ApprovalDecision, type Question } from '../../protocol.ts'
+import { type Pop } from '../items/pop.ts'
+import { askDetail, CONFIRM_DELAY, latin } from '../keys.ts'
+import { run } from '../nav.ts'
+import { type Chat } from './use-chat.ts'
+import { type Nav } from './use-nav.ts'
+
+type PromptsModel = Pick<Chat, 'pending' | 'quest' | 'thePlan'>
+  & Pick<Nav, 'at' | 'cur' | 'focus' | 'focusOn' | 'focusRef' | 'pickChat' | 'pop' | 'popRef' | 'setPop' | 'view'> & {
+    call: Client['call']
+  }
+// The approval and question prompts: which one shows, its state, and the keys that answer it.
+export function usePrompts(m: PromptsModel) {
+  const { at, call, cur, focus, focusOn, focusRef, pending, pickChat, pop, popRef, quest, setPop, thePlan, view } = m
+  // Its prompt answers it only while the main view shows the chat it waits in, not under the workspaces panel (a: add project).
+  const asking = !!pending && ((view === 'chats' && focus !== 'ws') || !at)
+  // Chats waiting for approval, less the one whose prompt is on screen: the approval line over the status line.
+  const questing = !!quest && ((view === 'chats' && focus !== 'ws') || !at) // its question, the same way
+  const waiting = rows().filter(
+    (x) => x.session.status === 'needs-approval' && !((asking || questing) && x.key === cur?.key),
+  )
+  // !: the approval on the notice line, in full: its line, and one with what the question leaves out.
+  const apRow = pop?.k === 'approve' ? rows().find((x) => x.key === pop.key) : undefined
+  const apReq = apRow && pendingApproval(apRow.key)
+  const apMore = apReq ? askDetail(apReq.tool, apReq.input) : ''
+  const lift = apReq ? (apMore ? 2 : 1) : waiting.length ? 1 : 0 // the approval line's rows
+  // The approval prompt, in the composer's place while the chat asks: its request and chat, the last key or paste it
+  // took (an answer needs CONFIRM_DELAY of quiet before it: typing meant for the composer is not one), whether ↑↓
+  // moved in it (enter answers only then: a stray enter does not), answered yet, and the highlighted answer (a ref
+  // too: keys in one burst run before the next render).
+  const promptId = asking ? pending.id : ''
+  const prompt = useRef({ id: '', key: '', at: 0, moved: false, done: false })
+  const pickRef = useRef(0)
+  if (prompt.current.id !== promptId)
+    ((prompt.current = { id: promptId, key: cur?.key ?? '', at: Date.now(), moved: false, done: false }),
+      (pickRef.current = 0))
+  const [pick, setPick] = useState(0)
+  useEffect(() => setPick(0), [promptId])
+  // The question prompt, one question at a time: i its index, the answers so far, the highlight, what multi toggled,
+  // other: this one's answer is typed ("Other…", typed: it so far) in a field of its own, never the composer, whose
+  // draft is stored and shared and must not hold a secret; moved, at and done as the approval's. Rendered from the
+  // ref (keys in one burst), set re-renders.
+  const qId = questing ? quest.id : ''
+  const qRef = useRef({
+    id: '',
+    key: '',
+    i: 0,
+    answers: [] as string[][],
+    pick: 0,
+    sel: [] as number[],
+    other: false,
+    typed: '',
+    moved: false,
+    at: 0,
+    done: false,
+  })
+  if (qRef.current.id !== qId || (!!qId && qRef.current.key !== cur?.key))
+    // one question's id may recur in another chat
+    qRef.current = {
+      id: qId,
+      key: cur?.key ?? '',
+      i: 0,
+      answers: [],
+      pick: 0,
+      sel: [],
+      other: false,
+      typed: '',
+      moved: false,
+      at: Date.now(),
+      done: false,
+    }
+  const [, setQTick] = useState(0)
+  const setQ = (o: Partial<typeof qRef.current>) => (Object.assign(qRef.current, o), setQTick((n) => n + 1))
+  // What "always" grants, in words: hostd's (approval_request.always), else the tool.
+  const scopeOf = (p: { tool: string; always?: string }) => p.always ?? t('tui.alwaysTool', { tool: toolLabel(p.tool) })
+  // "Always" asks first with its scope named, as the app's (ap.alwaysConfirm): y grants it, any other key goes back.
+  const askAlways = (scope: string, act: () => Promise<unknown>, up?: Pop) =>
+    setPop({
+      k: 'choose',
+      text: t('ap.alwaysConfirm', { scope }),
+      opts: { y: act },
+      at: Date.now(),
+      ...(up && { up }),
+    })
+  // Only a deliberate key answers: y a n (N: never, where hostd names always's scope) or 1 2 3 4 (always then
+  // confirms, askAlways; a plan's 3 hands off, then c or w), or enter after ↑↓. Other typing, a held (repeat) key and
+  // a bare enter are dropped. false: not the prompt's key (esc, tab, ctrl keys go on as anywhere). ponytail: a
+  // terminal that sends no repeat flag cannot mark a held y; the quiet wait covers it.
+  const ANSWERS: ApprovalDecision[] = ['allow', 'always', 'deny', 'never']
+  const answerKeys = (p?: { always?: string }) => (p?.always ? 'yanN' : 'yan')
+  function promptKey(id: string, c: string, repeat: boolean): boolean {
+    const p = prompt.current,
+      plain = thePlan === undefined,
+      keys = plain ? answerKeys(pending) : 'yn',
+      n = Math.max(3, keys.length)
+    if (id === 'up' || id === 'down')
+      return ((p.moved = true), setPick((pickRef.current = (pickRef.current + (id === 'up' ? n - 1 : 1)) % n)), true)
+    if (!c && id !== 'return') return false
+    const now = Date.now(),
+      quiet = now - p.at >= CONFIRM_DELAY
+    p.at = now // every key it takes restarts the wait, so slow typing ("data") never answers
+    const i = repeat
+      ? -1
+      : c
+        ? Math.max(keys.indexOf(latin(c)), '1234'.slice(0, n).indexOf(c))
+        : p.moved
+          ? pickRef.current
+          : -1
+    if (i < 0 || !quiet || p.done) return true
+    // This render's chat and request may be stale within a burst (the finder opened another chat, esc left): live state.
+    const r = selectedRow()
+    if (focusRef.current !== 'composer' || popRef.current || r?.key !== p.key || pendingApproval(r.key)?.id !== p.id)
+      return true
+    const plan = planOf(pendingApproval(r.key))
+    if (plan !== undefined) {
+      // A failed hand-off leaves the approval waiting: the prompt answers again.
+      const act = (a: PlanAct) => (
+        (p.done = true),
+        run(
+          answerPlan(call, r.host.name, r.session, p.id, plan, a, '').then(
+            (s) => s && pickChat(key(r.host.name, s.id)),
+            (e) => ((p.done = false), Promise.reject(e)),
+          ),
+        )
+      )
+      if (i < 2) return (act(i ? 'deny' : 'approve'), true)
+      return (
+        setPop({
+          k: 'choose',
+          at: Date.now(),
+          text: t('tui.handoffAsk'),
+          hint: t('tui.handoffKeys'),
+          opts: { c: () => act('toChat'), w: () => act('toWorkspace') },
+        }),
+        true
+      )
+    }
+    const go = () => (
+      (p.done = true),
+      call(r.host.name, 'session.approve', { session: r.session.id, id: p.id, decision: ANSWERS[i]! })
+    )
+    if (ANSWERS[i] === 'always') askAlways(scopeOf(pendingApproval(r.key)!), go)
+    else void run(go()) // the prompt stays until hostd resolves it (done): a second key does nothing
+    return true
+  }
+  // The question prompt's keys: ↑↓ move, space toggles (multi), enter after ↑↓ (or space) picks and goes on, the last
+  // one sending them all; a digit is its row's ↑↓ and enter at once (a toggle when multi); esc declines (not an
+  // interrupt). As the approval's, only CONFIRM_DELAY after the last key.
+  function questionKey(id: string, c: string, repeat: boolean): boolean {
+    const q = qRef.current,
+      qq = quest!.questions[q.i]!,
+      n = qq.options.length + (qq.custom ? 1 : 0)
+    if (id === 'up' || id === 'down')
+      return (setQ({ moved: true, pick: (q.pick + (id === 'up' ? n - 1 : 1)) % n }), true)
+    if (!c && id !== 'return' && id !== 'escape') return false
+    const now = Date.now(),
+      quiet = now - q.at >= CONFIRM_DELAY
+    if (c !== ' ' && !(qq.multi && /^[1-9]$/.test(c))) q.at = now // a toggle needs the wait but restarts none: enter right after it confirms
+    if (repeat || !quiet || q.done) return true
+    if (id === 'escape') return (answerQ(null), true)
+    const toggle = (j: number) =>
+      setQ({ moved: true, pick: j, sel: q.sel.includes(j) ? q.sel.filter((x) => x !== j) : [...q.sel, j] })
+    if (c === ' ' && qq.multi && q.pick < qq.options.length) return (toggle(q.pick), true)
+    const d = /^[1-9]$/.test(c) && +c <= n ? +c - 1 : -1
+    if (d >= 0 && qq.multi && d < qq.options.length) return (toggle(d), true)
+    if (d < 0 && (id !== 'return' || !q.moved)) return true
+    const pick = d < 0 ? q.pick : d
+    if (pick === qq.options.length) return (setQ({ other: true, typed: '', pick }), focusOn('composer'), true)
+    if (qq.multi && !q.sel.length) return true // nothing ticked: no answer yet
+    nextQ(qq.multi ? ticked(qq, q.sel) : [qq.options[pick]!.label])
+    return true
+  }
+  const ticked = (qq: Question, sel: number[]) => qq.options.filter((_, j) => sel.includes(j)).map((o) => o.label)
+  // "Other…"'s enter: the typed answer (a multi one keeps its ticks); again before it is through, nothing.
+  function otherAnswer() {
+    const q = qRef.current,
+      qq = quest?.questions[q.i],
+      value = q.typed.trim()
+    if (!qq || !q.other || !value || q.done) return
+    nextQ(qq.multi ? [...ticked(qq, q.sel), value] : [value])
+  }
+  function nextQ(a: string[]) {
+    const q = qRef.current,
+      answers = [...q.answers, a]
+    if (answers.length < quest!.questions.length)
+      return void setQ({
+        answers,
+        i: q.i + 1,
+        pick: 0,
+        sel: [],
+        other: false,
+        typed: '',
+        moved: false,
+        at: Date.now(),
+      })
+    answerQ(answers)
+  }
+  function answerQ(answers: string[][] | null) {
+    // Live state, as the approval's: the burst may have left the chat.
+    const q = qRef.current,
+      r = selectedRow()
+    if (focusRef.current !== 'composer' || popRef.current || r?.key !== q.key || pendingQuestion(r.key)?.id !== q.id)
+      return
+    q.done = true
+    void run(
+      call(r.host.name, 'session.answer', { session: r.session.id, id: q.id, answers }).catch(
+        (e) => ((q.done = false), Promise.reject(e)),
+      ),
+    )
+  }
+  // !: the approvals waiting anywhere, round from the selected chat (store.ts waitingAfter), less those answered here
+  // (hostd's resolve is on its way).
+  const answered = useRef(new Set<string>())
+  const pendList = () =>
+    waitingAfter(state.selected).flatMap((x) => {
+      const p = pendingApproval(x.key)
+      return p && !answered.current.has(p.id) ? [{ key: x.key, p }] : []
+    })
+  const approveAt = (y?: { key: Key; p: { id: string } }) =>
+    setPop(y ? { k: 'approve', key: y.key, id: y.p.id, at: Date.now() } : null)
+  // The notice line's keys, as the prompt's (y a n, 1 2 3: a deliberate one, CONFIRM_DELAY after it showed); then the
+  // next one waiting, or back where the focus was. enter opens the chat, ! the next one, esc leaves.
+  function approveKey(pop: Extract<Pop, { k: 'approve' }>, id: string, k: KeyEvent, c: string) {
+    const l = pendList(),
+      i = l.findIndex((y) => y.p.id === pop.id)
+    if (id === 'escape') return setPop(null)
+    if (id === '!' || id === 'meta+!') return l.length > 1 && approveAt(l[(i + 1) % l.length])
+    if (id === 'return') return (setPop(null), pickChat(pop.key), focusOn('composer'))
+    const now = Date.now(),
+      quiet = now - pop.at >= CONFIRM_DELAY
+    if (c) pop.at = now // every key restarts the wait, as the prompt's: a held y (no repeat flag) never reaches the next one
+    const r = rows().find((x) => x.key === pop.key)
+    const p = r && pendingApproval(r.key),
+      keys = answerKeys(p)
+    const n =
+      c && !k.repeated && k.eventType !== 'repeat'
+        ? Math.max(keys.indexOf(latin(c)), '1234'.slice(0, keys.length).indexOf(c))
+        : -1
+    if (n < 0 || !quiet || !r || !p || p.id !== pop.id) return
+    const ap = pop.id
+    const go = () => (
+      answered.current.add(ap),
+      call(r.host.name, 'session.approve', { session: r.session.id, id: ap, decision: ANSWERS[n]! }).catch(
+        (e) => (answered.current.delete(ap), Promise.reject(e)),
+      )
+    )
+    if (ANSWERS[n] === 'always') return askAlways(scopeOf(p), () => go().then(() => approveAt(pendList()[0])), pop)
+    void run(go())
+    approveAt(l.filter((y) => y.p.id !== ap)[0])
+  }
+
+  return {
+    asking,
+    questing,
+    waiting,
+    apRow,
+    apReq,
+    apMore,
+    lift,
+    prompt,
+    pick,
+    qRef,
+    setQ,
+    scopeOf,
+    promptKey,
+    questionKey,
+    otherAnswer,
+    pendList,
+    approveAt,
+    approveKey,
+  }
+}
+export type Prompts = ReturnType<typeof usePrompts>
