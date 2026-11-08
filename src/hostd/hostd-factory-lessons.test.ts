@@ -10,6 +10,7 @@ import { AGENT_METHODS, type FactoryLesson, type Session } from '../protocol.ts'
 import { openDb } from './db.ts'
 import { lessonIds } from './factory-lessons.ts'
 import { CLOSE, closeness, wordsOf } from './factory-policy.ts'
+import { createFactoryStore } from './factory-store.ts'
 import { git } from './git.ts'
 import { cleanup, commit, fakeGh, line, until, type Inspector } from './hostd-harness.ts'
 type Line = Awaited<ReturnType<typeof line>>
@@ -226,8 +227,12 @@ test("5: the builder's first message has up to 3 similar past tasks of the proje
   }
   await drop('ENG-1', 'ENG-1: fix the login redirect once more on page 1') // its own earlier run: the likest of all
   expect(await first(l, 'ENG-1: fix the login redirect once more on page 1')).not.toContain('similar past tasks') // nothing ended before it
-  for (const n of [2, 3, 4, 6]) await drop(`ENG-${n}`, `ENG-${n}: fix the login redirect on page ${n}`)
-  await drop('ENG-5', 'ENG-5: update the readme badge colour')
+  // the other ended runs straight into the search, as a drop indexes them
+  const store = createFactoryStore(openDb(l.home).raw),
+    ended = (key: string, prompt: string) =>
+      store.indexRun({ project: l.p.id, key, run: 1, prompt }, 'dropped', 'by the human', '')
+  for (const n of [2, 3, 4, 6]) ended(`ENG-${n}`, `ENG-${n}: fix the login redirect on page ${n}`)
+  ended('ENG-5', 'ENG-5: update the readme badge colour')
   await l.enqueue('ENG-1', 'x', { title: 'again, fix the login redirect once more' })
   const m = await first(l, 'ENG-1: again, fix the login redirect once more')
   const block = m.slice(m.indexOf('similar past tasks'))
