@@ -38,6 +38,7 @@ import {
 } from '../client/prefs.ts'
 import { openState, type Snapshot } from '../client/state.ts'
 import { exitOf } from '../hostd/proc.ts'
+import { lifetime } from '../lifetime.ts'
 import type { Method } from '../protocol.ts'
 import { parse, tracker } from '../settings-schema.ts'
 import { patchTrackers, trackersView } from '../tickets.ts'
@@ -101,7 +102,10 @@ export async function main() {
   let ui: ServerWebSocket | null = null
   const send = (m: FromServe) => void ui?.send(JSON.stringify(m))
 
-  client.on((u) => u.type !== 'ptyExit' && send(u.type === 'hosts' ? { type: 'hosts', hosts: client.hosts() } : u)) // ptyExit: ws.ts's own
+  const life = lifetime() // its subscriptions, stopped as it exits
+  life.add(
+    client.on((u) => u.type !== 'ptyExit' && send(u.type === 'hosts' ? { type: 'hosts', hosts: client.hosts() } : u)),
+  ) // ptyExit: ws.ts's own
   // The loadout file is shared with the TUI: its edits reach the UI; the UI's own writes are not echoed.
   // ponytail: last writer wins. Within one poll (250ms) of a UI write, a TUI write can land unseen by the
   // UI until the next change; a revision number on loadout.set if both ever edit at once.
@@ -113,7 +117,7 @@ export async function main() {
     if (force || s !== sent) send({ ...msg, prefsFile: PREFS })
     sent = s
   }
-  watchLoadout(() => sendLoadout())
+  life.add(watchLoadout(() => sendLoadout()))
   // Seen marks, drafts and the shelf in state.db (client/state.ts; mock: a fresh one per run), shared with the TUIs:
   // a socket gets the snapshot once, then what changed since what it was sent (a full one is up to ~100 MB). The app
   // needs it: one that does not open stops serve.
@@ -133,7 +137,7 @@ export async function main() {
     } // BUSY
     send({ type: 'state', state: 1, dbId: store.dbId, snapshot: stateSent })
   }
-  store.watch((s) => void (ui && stateSent && stateTo(s)))
+  life.add(store.watch((s) => void (ui && stateSent && stateTo(s))))
 
   const kill = (p: Subprocess) => {
     p.terminal?.close() // SIGHUP to the pty's foreground group
@@ -146,7 +150,7 @@ export async function main() {
     ptys.clear()
   }
   const remotePanel = panel() // serve --remote's, wherever it runs
-  client.on((u) => u.type === 'hosts' && remotePanel.follow(client.hosts(), (text) => console.error(text)))
+  life.add(client.on((u) => u.type === 'hosts' && remotePanel.follow(client.hosts(), (text) => console.error(text))))
   const alias = (a: string) => {
     if (!validAlias(a)) throw new Error(`invalid host alias ${JSON.stringify(a)}`)
   }
@@ -492,6 +496,7 @@ export async function main() {
     await endLogins() // their browsers would outlive serve
     await Promise.all([...client.hosts()].map((h) => client.removeHost(h.name))) // kills ssh bridges; hostd/tmux stay
     void server.stop(true)
+    life.stop()
     process.exit(0)
   }
   process.on('SIGTERM', shutdown)

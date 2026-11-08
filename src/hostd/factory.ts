@@ -16,6 +16,7 @@ import type { Changes, SQLQueryBindings } from 'bun:sqlite'
 // alone only once admitted on the recorded set (factory_watch_evals), else it answers in shadow and the human confirms.
 // Before the product, typed questions go to a decide model (fast decisions, decide.ts ask): the gate's J1–J5, a
 // dispute's keep, a question's route; an answer counts only sure and admitted on that question, else it is shadow.
+import { lifetime } from '../lifetime.ts'
 import { KEY } from '../params-schema.ts'
 import {
   canMove,
@@ -457,15 +458,14 @@ export function createFactory(
     store.setHeld(r.project, r.key, r.updated_at + heldDaysOf(r.project) * 86_400_000, heldDaysOf(r.project))
   // Rows from before held_days: a merged one's from its window. ponytail: drop once no host has such rows.
   store.fixHeldDays()
-  const prTimer = setInterval(prPoll, limits.prPollMs)
-  prTimer.unref()
-  setTimeout(prPoll) // a restart: no wait of a whole interval
+  const life = lifetime()
+  life.every(limits.prPollMs, prPoll, { unref: true })
+  life.after(0, prPoll) // a restart: no wait of a whole interval
 
   // A restart left working chats idle (sessions marks them so): judged as they are. Inspections: tick's step.
   for (const r of store.workingChats()) void cx.serial(r, () => judgeNow(r))
-  const timer = setInterval(cx.tick, limits.factoryTickMs)
-  timer.unref()
-  setTimeout(cx.tick)
+  life.every(limits.factoryTickMs, cx.tick, { unref: true })
+  life.after(0, cx.tick)
 
   sessions.onAsking((id) => {
     const r = cx.bySession(id),
@@ -491,8 +491,7 @@ export function createFactory(
     ...metrics,
     stop() {
       cx.down = true
-      clearInterval(timer)
-      clearInterval(prTimer)
+      life.stop()
     },
   }
 }
