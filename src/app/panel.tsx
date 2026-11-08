@@ -7,7 +7,7 @@ import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import type { ChangedFile } from '../client/changes.ts'
 import { CHECK_ROLE, prRole, prState, REVIEW_ROLE, syncState } from '../client/look.ts'
 import { canSquash, duration, prOf } from '../client/prs.ts'
-import { ago, notify, wsLabel, msg } from '../client/store.ts'
+import { ago, notify, state, wsLabel, msg } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { locale, t, usd } from '../i18n/index.ts'
 import type { FileContent, PrCheck, PullRequest, Result, Workspace, WorkspaceStatus } from '../protocol.ts'
@@ -386,6 +386,8 @@ function Status({
   useEffect(() => void (err && notify(err, 'error')), [err])
   if (!st) return <Empty>{t('common.loading')}</Empty>
   const n = (x: number | null) => (x === null ? '—' : String(x))
+  // The chats as they are now (the host's live rows, as the sidebar's); st only for their cost.
+  const ss = state.hosts.find((h) => h.name === host)?.sessions.filter((s) => s.workspace.id === ws.id) ?? []
   return (
     <div className="status pad">
       <Sync
@@ -428,8 +430,8 @@ function Status({
         </dd>
       </dl>
       <h4>{t('panel.chats')}</h4>
-      {!st.sessions.length && <div className="dim">{t('panel.none')}</div>}
-      {st.sessions.map((s) => (
+      {!ss.length && <div className="dim">{t('panel.none')}</div>}
+      {ss.map((s) => (
         <div
           key={s.id}
           className={`row st-${s.status}`}
@@ -439,7 +441,7 @@ function Status({
           </span>
           <span className="dim small">
             {s.agent} · {t(`status.${s.status}`)}
-            {prefs().showCost ? ` · ${usd(s.costUsd)}` : ''}
+            {prefs().showCost ? ` · ${usd(st.sessions.find((x) => x.id === s.id)?.costUsd ?? 0)}` : ''}
           </span>
         </div>
       ))}

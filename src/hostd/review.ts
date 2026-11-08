@@ -3,15 +3,16 @@
 // file:line findings). A verdict counts only while HEAD is still that commit and the tree clean, as the inspector's.
 // Each chat has one review, its rounds stacked; every change posts the whole of it as the chat's review event (the
 // card), the latest round's verdict goes on the workspace and, as a table, on the branch's PR.
-import type {
-  AgentKind,
-  Params,
-  Review,
-  ChatReviewFinding,
-  ReviewRound,
-  Session,
-  SessionEvent,
-  Workspace,
+import {
+  midTurn,
+  type AgentKind,
+  type Params,
+  type Review,
+  type ChatReviewFinding,
+  type ReviewRound,
+  type Session,
+  type SessionEvent,
+  type Workspace,
 } from '../protocol.ts'
 import { acceptanceOf } from '../tickets.ts'
 import { type Db } from './db.ts'
@@ -107,8 +108,7 @@ export function createReview(db: Db, sessions: Sessions, settings: Settings) {
       run = running(prior)
     if (run) {
       const s = db.get(run.reviewer)
-      if (s && (s.status === 'working' || s.status === 'needs-approval'))
-        throw new Error(`review r${run.round} of this chat is running`)
+      if (s && midTurn(s.status)) throw new Error(`review r${run.round} of this chat is running`)
     }
     const st = await sessions.workspaceStatus({ id: w.id })
     if (st.dirty) throw new Error(`${st.dirty} uncommitted change(s): commit them first, a review is of a commit`)

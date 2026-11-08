@@ -17,16 +17,7 @@ import { Dialog, Switch } from './ui/ui.tsx'
 
 type Listing = Result<'agent.models'>
 type Call = Client['call']
-export {
-  canSeed,
-  MAX_SLOTS,
-  midTurn,
-  nextEffort,
-  seedLoadout,
-  switchBy,
-  windowLabel,
-  type Slot,
-} from '../client/models.ts'
+export { canSeed, MAX_SLOTS, nextEffort, seedLoadout, switchBy, windowLabel, type Slot } from '../client/models.ts'
 
 const listings = new Map<string, Listing | null>() // null: in flight
 const keyOf = (host: string, agent: AgentKind, project?: string) => `${host}\0${agent}\0${project ?? ''}`

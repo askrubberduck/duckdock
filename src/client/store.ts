@@ -1,20 +1,21 @@
 // UI state (TUI and web app): host/session rows from the client, events per session, what each chat has seen.
 import { t, tn } from '../i18n/index.ts'
-import type {
-  AgentKind,
-  BgTask,
-  ContextUsage,
-  Params,
-  PermissionMode,
-  Project,
-  Result,
-  Session,
-  SessionEvent,
-  SessionStatus,
-  SetupState,
-  UsageWindow,
-  Workspace,
-  WorkspaceMode,
+import {
+  midTurn,
+  type AgentKind,
+  type BgTask,
+  type ContextUsage,
+  type Params,
+  type PermissionMode,
+  type Project,
+  type Result,
+  type Session,
+  type SessionEvent,
+  type SessionStatus,
+  type SetupState,
+  type UsageWindow,
+  type Workspace,
+  type WorkspaceMode,
 } from '../protocol.ts'
 import { keyOf, type Ticket, type TicketList } from '../tickets-shared.ts'
 import type { Client, HostState } from './types.ts'
@@ -160,8 +161,7 @@ export function ago(ms: number) {
         ? t('dur.h', { n: h })
         : t('dur.d', { n: Math.floor(h / 24) })
 }
-// Background tasks (Session.tasks; absent from older hostds): the running count, and the list running first, newest first.
-export const runningTasks = (s: Session) => s.tasks?.filter((x) => x.status === 'running').length ?? 0
+// Background tasks (Session.tasks): the list, running first, newest first (the count: Session.bg).
 export const taskList = (s: Session) =>
   [...(s.tasks ?? [])].sort(
     (a, b) => Number(b.status === 'running') - Number(a.status === 'running') || b.startedAt - a.startedAt,
@@ -279,8 +279,10 @@ export const isUnread = (k: Key) => lastReply(k) > (state.seen.get(k) ?? 0)
 // A factory builder's open question to the human (Session.asking, not the product's first, not answered yet) asks as
 // an approval does.
 export const asksHuman = (s: Session) => s.asking?.to === 'human' && !s.asking.product && !s.asking.answered
+// Waiting for the human (chatMark's input): an approval or question of its own, or a builder's question to the human.
+export const waits = (s: Session) => s.status === 'needs-approval' || asksHuman(s)
 export const chatMark = (host: string, s: Session) =>
-  markOf(asksHuman(s) ? 'needs-approval' : s.status, isUnread(key(host, s.id)), runningTasks(s) > 0)
+  markOf(waits(s) ? 'needs-approval' : s.status, isUnread(key(host, s.id)), !!s.bg)
 
 export const wsLabel = (w: Workspace) => w.label || w.name // label: absent from older hostds
 // The confirm before project.remove (n: its workspaces) and workspace.remove (n: its chats; a worktree's dir goes too).
@@ -520,16 +522,16 @@ function evict() {
 
 // What interrupt stops (app Stop and ., TUI esc): a turn under way, one asking too, or a shell the chat runs (session.shell).
 export function canInterrupt(k: Key, status: SessionStatus) {
-  if (status === 'working' || status === 'needs-approval') return true
+  if (midTurn(status)) return true
   const evs = state.events.get(k) ?? [],
     ended = new Set(evs.flatMap((e) => (e.type === 'shell_end' ? [e.id] : [])))
   return evs.some((e) => e.type === 'shell' && !ended.has(e.id))
 }
-// The chats waiting for an approval, in row order round from the one after from, from itself last (app ⌥⌘↓, TUI !).
+// The chats waiting for the human (waits), in row order round from the one after from, from itself last (app ⌥⌘↓, TUI !).
 export function waitingAfter(from: Key | null | undefined) {
   const all = rows(),
     i = all.findIndex((x) => x.key === from)
-  return [...all.slice(i + 1), ...all.slice(0, i + 1)].filter((x) => x.session.status === 'needs-approval')
+  return [...all.slice(i + 1), ...all.slice(0, i + 1)].filter((x) => waits(x.session))
 }
 
 export function pendingApproval(k: Key) {

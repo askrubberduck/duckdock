@@ -22,6 +22,8 @@ import { basename, isAbsolute, join, resolve } from 'node:path'
 import { zeroTokens } from '../adapters/turn-usage.ts'
 import { MAX_SEND } from '../params-schema.ts'
 import {
+  settled,
+  midTurn,
   AGENTS,
   fitAsk,
   OUTPUT_LINES,
@@ -240,7 +242,7 @@ export const idleLimits = { idleMs: 10 * 60_000, sweepMs: 60_000 }
 // ponytail: a sweep snapshots each live worktree (git add -A to a temp index); watch it on hosts with many big trees.
 export const diffLimits = { delayMs: 2_000, sweepMs: 2 * 60_000 }
 // Accounts already resolved, by their promise: a turn's end tells its account only once known, never waits for it.
-const settled = new WeakMap<Promise<Account>, Account>()
+const knownAccounts = new WeakMap<Promise<Account>, Account>()
 const KEEP_TASKS = 20
 const TASK_TAIL = 16 << 10,
   AGENT_TAIL = 1 << 20
@@ -282,10 +284,21 @@ export function createSessions(
   const lives = new Map<string, Live>()
   const images = createImages(home)
   let askingOf: (id: string) => Session['asking'] = () => undefined // the factory's (onAsking): a builder chat's open factory_ask
+  // The background work an agent has: what dies with it. Its own count, where it gives one, covers kinds without
+  // task events.
+  const bgCount = (l?: Live) =>
+    Math.max([...(l?.tasks?.values() ?? [])].filter((x) => x.task.status === 'running').length, l?.bgLive ?? 0)
   const withTasks = (s: Session): Session => {
-    const ts = lives.get(s.id)?.tasks,
+    const l = lives.get(s.id),
+      ts = l?.tasks,
+      bg = bgCount(l),
       asking = askingOf(s.id)
-    return { ...s, ...(ts?.size && { tasks: [...ts.values()].map((x) => x.task) }), ...(asking && { asking }) }
+    return {
+      ...s,
+      ...(ts?.size && { tasks: [...ts.values()].map((x) => x.task) }),
+      ...(bg && { bg }),
+      ...(asking && { asking }),
+    }
   }
   const broadcast: Broadcast = (m, p) =>
     notify(
@@ -456,6 +469,20 @@ export function createSessions(
     db.setStatus(id, status)
     broadcast('session', must(id))
   }
+  // A turn still waiting on an approval or question of the chat's, else just running.
+  const turnStatus = (l: Live): SessionStatus => (l.asks.size ? 'needs-approval' : 'working')
+  // A turn cut short (a stop, hostd's restart) leaves its chat idle, saying why; quiet: no broadcast (startup, no client yet).
+  const cutShort = (s: Session, why: string, quiet = false) => {
+    if (!midTurn(s.status)) return
+    append(s.id, { type: 'error', message: why })
+    ;(quiet ? db.setStatus : setStatus)(s.id, 'idle')
+  }
+  const notReleased = (s: Session) => {
+    if (s.status === 'released') throw new Error(`session ${s.id} is released; reclaim it first`)
+  }
+  const notMidTurn = (s: Session) => {
+    if (midTurn(s.status)) throw new Error(`session ${s.id} is working; finish or interrupt the turn first`)
+  }
 
   const ref = (id: string, turn: number, at: 'start' | 'end') => `${id}-${turn}-${at}`
   async function safeCheckpoint(id: string, name: string) {
@@ -527,7 +554,7 @@ export function createSessions(
     if (l.instance) syncAgentId(id, l.instance)
     if (e.type === 'turn_started') {
       const { status } = must(id)
-      if (status !== 'working' && status !== 'needs-approval') startTurn(id)
+      if (!midTurn(status)) startTurn(id)
       return
     }
     if (e.type === 'turn_complete') return endTurn(id, e.costUsd, e.model, e.usage)
@@ -546,7 +573,11 @@ export function createSessions(
       for (const x of ended.slice(0, Math.max(0, ended.length - KEEP_TASKS))) ts.delete(x.task.id)
       return broadcast('session', must(id))
     }
-    if (e.type === 'background') return void (l.bgLive = e.live)
+    if (e.type === 'background') {
+      if (l.bgLive === e.live) return
+      l.bgLive = e.live
+      return broadcast('session', must(id)) // Session.bg
+    }
     if (e.type === 'title') return agentTitle(id, l, e.title)
     if (e.type === 'plan') {
       const opts = db.sessionOpts(id)
@@ -599,7 +630,7 @@ export function createSessions(
     }
     if (e.type === 'approval_request' || e.type === 'question') {
       l.asks.set(e.id, e.type === 'question' ? e.questions : null)
-      setStatus(id, 'needs-approval')
+      setStatus(id, turnStatus(l))
     }
   }
 
@@ -644,7 +675,7 @@ export function createSessions(
     // The row is written with the turn's end; an account still resolving (claude's status runs a process) is PENDING
     // there until it is known (a hostd stopped first: its next start resolves it).
     const unknown: Account = { id: 'unknown', agent, kind: 'other' }
-    const known = accP && settled.get(accP)
+    const known = accP && knownAccounts.get(accP)
     try {
       recordUsage(db.raw, {
         agent,
@@ -726,7 +757,7 @@ export function createSessions(
       // The env the agent process gets (the adapters spread hostd's own under it).
       const acc = (l.account = resolveAccount(s.agent, { ...process.env, ...start.env } as Record<string, string>))
       acc.then(
-        (a) => settled.set(acc, a),
+        (a) => knownAccounts.set(acc, a),
         () => {},
       )
       const server = mcp?.spec(s.id, start.trusted)
@@ -778,17 +809,13 @@ export function createSessions(
     return (l.adapter = p)
   }
 
-  // The background work an agent has: what dies with it. Its own count, where it gives one, covers kinds without
-  // task events.
-  const bgCount = (l?: Live) =>
-    Math.max([...(l?.tasks?.values() ?? [])].filter((x) => x.task.status === 'running').length, l?.bgLive ?? 0)
   const RESTARTS = 'project trust changed: the agent restarts with it'
   // The project's trust moved since this idle chat's agent started, or configure set options it can't take live
   // (l.restart): it stops, to start with them as now, unless background tasks run (they would die with it, a dev
   // server say); then it waits for them, said once.
   async function retrust(s: Session) {
     const l = lives.get(s.id)
-    if (!l?.adapter || s.status === 'working' || s.status === 'needs-approval') return
+    if (!l?.adapter || midTurn(s.status)) return
     const trust = l.trusted !== settings.trusted(s.workspace.projectId)
     if (!trust && !l.restart) return void (l.retrustSaid = false) // changed back
     if (bgCount(l)) {
@@ -821,7 +848,7 @@ export function createSessions(
     const running = [...(l.tasks?.values() ?? [])].filter((x) => x.task.status === 'running')
     for (const x of running) x.task = { ...x.task, status: 'stopped', endedAt: Date.now() }
     if (n && db.has(id)) append(id, { type: 'agent_stopped', reason, tasks: n })
-    if (running.length && db.has(id)) broadcast('session', must(id))
+    if (n && db.has(id)) broadcast('session', must(id)) // its tasks stopped, Session.bg gone
     await (await p.catch(() => null))?.stop()
   }
 
@@ -1297,7 +1324,7 @@ export function createSessions(
   // Background tasks and shell runs count too: they write to the tree after the turn.
   function busyWhy(ws: string) {
     const ids = chatsIn(ws)
-    const chats = ids.filter((s) => s.status === 'working' || s.status === 'needs-approval').length
+    const chats = ids.filter((s) => midTurn(s.status)).length
     const tasks = ids.reduce((n, s) => n + bgCount(lives.get(s.id)), 0)
     const shells = ids.reduce((n, s) => n + (lives.get(s.id)?.shells?.size ?? 0), 0)
     const runs = scripts.runningIn(ws)
@@ -1310,10 +1337,7 @@ export function createSessions(
     for (const s of chatsIn(ws)) {
       stopShells(s.id)
       await stopAdapter(s.id, reason)
-      if (s.status === 'working' || s.status === 'needs-approval') {
-        append(s.id, { type: 'error', message: `stopped: ${why}` })
-        setStatus(s.id, 'idle')
-      }
+      cutShort(s, `stopped: ${why}`)
     }
   }
   // Its chats carry a copy of the row, so they go out too.
@@ -2036,10 +2060,7 @@ export function createSessions(
 
   // hostd restarted: nothing is running any more.
   for (const s of db.list()) {
-    if (s.status === 'working' || s.status === 'needs-approval') {
-      append(s.id, { type: 'error', message: 'hostd restarted' })
-      db.setStatus(s.id, 'idle')
-    }
+    cutShort(s, 'hostd restarted', true)
     // Shells left without an end died with the old hostd (its stop kills them; scripts' reap kills a crashed one's).
     for (const e of db.openShells(s.id))
       append(s.id, { type: 'shell_end', id: e.id, output: 'hostd restarted', exitCode: null })
@@ -2049,7 +2070,7 @@ export function createSessions(
   // session.shell, see protocol.ts.
   function runShell(p: Params<'session.shell'>): Result<'session.shell'> {
     const s = liveSession(p.session)
-    if (s.status === 'released') throw new Error(`session ${s.id} is released; reclaim it first`)
+    notReleased(s)
     const w = liveWs(s.workspace.id)
     const cwd = dirOf(w)
     // The client reads the output, so no secret goes in: the project env less entries using one (as setup gets).
@@ -2128,7 +2149,7 @@ export function createSessions(
         continue
       if (bgCount(l)) continue
       const s = db.get(id)
-      if (s?.status !== 'idle' && s?.status !== 'error') continue
+      if (!s || !settled(s.status)) continue
       // A restart retrust deferred for background tasks: this stop is it.
       const deferred = l.retrustSaid && l.trusted !== settings.trusted(s.workspace.projectId)
       l.retrustSaid = false
@@ -2313,9 +2334,7 @@ export function createSessions(
     onAsking: (f: typeof askingOf) => void (askingOf = f),
     touch: (id: string) => void (db.has(id) && broadcast('session', must(id))), // its row again: its asking changed
     // Chats a hostd replace would cut short: a turn under way, or background work.
-    busy: () =>
-      db.list().filter((s) => s.status === 'working' || s.status === 'needs-approval' || bgCount(lives.get(s.id)))
-        .length,
+    busy: () => db.list().filter((s) => midTurn(s.status) || bgCount(lives.get(s.id))).length,
 
     // check: as configure's. link: session.handoff's and fork's; factory: the line's, kept in the chat's own row (its
     // tracker writes are refused, trackers.ts), so it goes with the chat and its id reused later is a new chat.
@@ -2400,8 +2419,7 @@ export function createSessions(
           : null,
       ])
       const src = liveSession(p.session) // re-read after git: a turn may have started meanwhile
-      if (src.status === 'working' || src.status === 'needs-approval')
-        throw new Error(`session ${src.id} is working; finish or interrupt the turn first`)
+      notMidTurn(src)
       const events = db.events(src.id, 0)
       const model =
         src.model
@@ -2449,9 +2467,8 @@ export function createSessions(
     async rewind(p: Params<'session.rewind'>) {
       await lives.get(p.session)?.ending
       const s = liveSession(p.session)
-      if (s.status === 'released') throw new Error(`session ${s.id} is released; reclaim it first`)
-      if (s.status === 'working' || s.status === 'needs-approval')
-        throw new Error(`session ${s.id} is working; finish or interrupt the turn first`)
+      notReleased(s)
+      notMidTurn(s)
       notDelivering(s)
       eventAt(s, p.seq, s.lastSeq - 1)
       const stopped = stopAdapter(s.id, 'rewound') // drops the adapter before its first await: a send from here on starts afresh
@@ -2475,8 +2492,7 @@ export function createSessions(
       ) => void | Promise<void>,
     ) {
       const src = liveSession(p.session)
-      if (src.status === 'working' || src.status === 'needs-approval')
-        throw new Error(`session ${src.id} is working; finish or interrupt the turn first`)
+      notMidTurn(src)
       notDelivering(src)
       eventAt(src, p.seq, src.lastSeq)
       const { handoffFrom: _, ...opts } = db.sessionOpts(src.id)
@@ -2573,7 +2589,7 @@ export function createSessions(
       await lives.get(p.session)?.ending // lives.get: no entry for an id liveSession has not checked
       const s = liveSession(p.session)
       liveWs(s.workspace.id)
-      if (s.status === 'released') throw new Error(`session ${s.id} is released; reclaim it first`)
+      notReleased(s)
       if (p.text.length > MAX_SEND)
         throw new Error(`message too long (${p.text.length} characters, at most ${MAX_SEND})`)
       const pics = checkImages(p.images)
@@ -2621,7 +2637,7 @@ export function createSessions(
       if (title) retitle(s.id, title)
       if (title && !cmd && autoTitled(s.agent) && p.text.trim().split(/\s+/).length > titling.words)
         autoTitle(s.id, redact(p.text, l.secrets), title)
-      if (s.status !== 'working' && s.status !== 'needs-approval') startTurn(s.id)
+      if (!midTurn(s.status)) startTurn(s.id)
       const a = await adapterFor(s)
       l.ctxSince = undefined
       if (!(cmd && ctx && s.agent !== 'codex')) l.ran = l.ran!.slice(took) // that one holds the context for the next send
@@ -2637,14 +2653,12 @@ export function createSessions(
     async compact(p: Params<'session.compact'>) {
       await lives.get(p.session)?.ending
       let s = liveSession(p.session)
-      if (s.status !== 'idle' && s.status !== 'error')
-        throw new Error(`session ${s.id} is ${s.status}; compact it when idle`)
+      if (!settled(s.status)) throw new Error(`session ${s.id} is ${s.status}; compact it when idle`)
       if (!s.context) throw new Error(`session ${s.id} has no context to compact yet`)
       const a = await adapterFor(s)
       if (!a.compact) throw new Error(`${s.agent} cannot compact a session`)
       s = liveSession(p.session) // re-read after the start: a send may have begun a turn meanwhile
-      if (s.status !== 'idle' && s.status !== 'error')
-        throw new Error(`session ${s.id} is ${s.status}; compact it when idle`)
+      if (!settled(s.status)) throw new Error(`session ${s.id} is ${s.status}; compact it when idle`)
       append(s.id, { type: 'user', text: '/compact' })
       startTurn(s.id)
       a.compact()
@@ -2754,7 +2768,7 @@ export function createSessions(
       append(p.session, { type: 'approval_resolved', id: p.id, decision })
       mcp?.decided?.(p.session, p.id, decision === 'allow')
       if (p.message) append(p.session, { type: 'user', text: p.message })
-      setStatus(p.session, l.asks.size ? 'needs-approval' : 'working') // others still wait
+      setStatus(p.session, turnStatus(l)) // others still wait
       ;(await l.adapter).approve(p.id, decision, p.message)
       return {}
     },
@@ -2791,7 +2805,7 @@ export function createSessions(
       }
       l.asks.delete(p.id)
       append(p.session, { type: 'answered', id: p.id, answers: p.answers && maskAnswers(qs, p.answers) })
-      setStatus(p.session, l.asks.size ? 'needs-approval' : 'working')
+      setStatus(p.session, turnStatus(l))
       ;(await l.adapter).answer?.(p.id, p.answers)
       return {}
     },
@@ -2895,7 +2909,7 @@ export function createSessions(
       try {
         if (p.deliver === true) {
           // The agent started first, quietly: a failure leaves no user event and the message pending, for a retry.
-          if (s.status === 'released') throw new Error(`session ${s.id} is released; reclaim it first`)
+          notReleased(s)
           await adapterFor(s, true)
           await api.send(
             {

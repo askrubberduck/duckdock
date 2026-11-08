@@ -6,6 +6,7 @@ import { originKey, type PullRequest, type Result, type Session, type Workspace 
 import { keyOf, type RepoMap, type Ticket, type TicketList } from '../tickets-shared.ts'
 import { prOf } from './prs.ts'
 import { groups, type Group } from './sidebar.ts'
+import { waits } from './store.ts'
 import type { HostState } from './types.ts'
 
 // In order: a card stands in the furthest one any of its workspaces or PRs reached.
@@ -37,11 +38,11 @@ export interface Card {
 export type ByBranch = Result<'usage.byBranch'>
 
 const rank = (c: Column) => COLUMNS.indexOf(c)
-// A live workspace without its PR in review: a chat asking or failed, or every chat done with commits on the branch
+// A live workspace without its PR in review: a chat waiting for the human (waits) or failed, or every chat done with commits on the branch
 // (uncommitted edits alone are not done) → needs you; else in progress. Archived: none.
 function wsColumn(w: WorkWs): Column | undefined {
   if (w.ws.archivedAt) return undefined
-  if (w.sessions.some((s) => s.status === 'needs-approval' || s.status === 'error')) return 'needs'
+  if (w.sessions.some((s) => waits(s) || s.status === 'error')) return 'needs'
   return !w.pr && (w.ws.diff?.ahead ?? 0) > 0 && w.sessions.every((s) => s.status === 'idle') ? 'needs' : 'progress'
 }
 

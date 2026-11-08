@@ -23,6 +23,8 @@ import { join } from 'node:path'
 import { gh as GH, type GhMerged } from '../external-schema.ts'
 import { KEY } from '../params-schema.ts'
 import {
+  settled,
+  midTurn,
   factoryOf,
   TYPESAFE_MODEL,
   DECIDE_QUESTIONS,
@@ -1923,7 +1925,7 @@ export function createFactory(
       return again(r)
     }
     // A turn runs: its turn_end calls again. Failed at the provider (wait_until): sent to again (its agent restarts).
-    if ((s.status !== 'idle' && s.status !== 'error') || r.wait_until! > Date.now()) return
+    if (!settled(s.status) || r.wait_until! > Date.now()) return
     const v = verdictOf(r, r.round)
     if (r.inspect_turns < r.inspect_sent) {
       // a turn a restart cut short: no turn_end, its cost unknown
@@ -2517,12 +2519,7 @@ export function createFactory(
     serial(r, async () => {
       const s = chat(r)
       if (!s) return gone(r)
-      if (
-        (s.status !== 'idle' && s.status !== 'error')
-        || must(r.project, r.key).state !== 'working'
-        || halted(r.project)
-      )
-        return
+      if (!settled(s.status) || must(r.project, r.key).state !== 'working' || halted(r.project)) return
       const why = String(r.reason ?? '').replace(/^provider: |; waiting$/g, '')
       set(r, { wait_until: null })
       await send(r, s.id, `duckdock factory: your last turn failed at the provider (${why}). Carry on with the task.`)
@@ -2606,7 +2603,7 @@ export function createFactory(
     if (!role) return human('the role is gone from [roles]')
     if (role.agent !== 'claude') return human("the role's agent is not claude (only claude's is read-only)") // settings refuse it; a row past them still gets no chat
     let s = o.chat()
-    if (s && s.status !== 'idle' && s.status !== 'error') return // its turn's end comes back here
+    if (s && !settled(s.status)) return // its turn's end comes back here
     if (!s || s.status === 'error') {
       s = await sessions.create(
         {
@@ -2677,7 +2674,7 @@ export function createFactory(
   ) {
     const s = chat(r)
     if (!s) return gone(r)
-    if (s.status !== 'idle' && s.status !== 'error') return // its turn's end comes back here
+    if (!settled(s.status)) return // its turn's end comes back here
     set(r, { dispute: null })
     if (d.by)
       return void (await send(
@@ -2751,7 +2748,7 @@ export function createFactory(
   async function reply(r: ItemRow, q: { to: string; ts: number; by?: string }) {
     const s = chat(r)
     if (!s) return gone(r)
-    if (s.status !== 'idle' && s.status !== 'error') return // its turn's end comes back here
+    if (!settled(s.status)) return // its turn's end comes back here
     const text = settings.redactStored(r.answer as string)
     log(
       r,
@@ -4336,7 +4333,7 @@ export function createFactory(
       .filter((l) => range.has(l.reason!))
       .map((l) => runOf(l.key, l.run))
       .filter((x) => !!x)
-    const settled = (x: Pick<ItemRow, 'key' | 'run'>) =>
+    const cleared = (x: Pick<ItemRow, 'key' | 'run'>) =>
       !!raw
         .query(
           "SELECT 1 FROM factory_log WHERE project = ? AND key = ? AND ((run > ? AND from_state = 'pr' AND to_state = 'merged') OR (run = ? AND reason = 'settled by the human'))",
@@ -4363,7 +4360,7 @@ export function createFactory(
       ? [
           ...new Map(
             [...included, ...escaped]
-              .filter((x): x is ItemRow | RunRow => !!x && x.state === 'escaped' && !settled(x))
+              .filter((x): x is ItemRow | RunRow => !!x && x.state === 'escaped' && !cleared(x))
               .map((x) => [x.key, x]),
           ).keys(),
         ]
@@ -6202,7 +6199,7 @@ export function createFactory(
       if (r.state !== 'working' && r.state !== 'claimed' && r.state !== 'inspecting')
         throw new Error(`${r.key} is ${r.state}; only a working, claimed or inspecting item is stopped`)
       const chats = [chat(r), inspectorOf(r), ...Object.keys(rolesIn(r.roles)).map((n) => roleOf(r, n))].filter(
-        (s) => s && (s.status === 'working' || s.status === 'needs-approval'),
+        (s) => s && midTurn(s.status),
       )
       move(r, 'waiting-human', 'stopped by the human', { wait_until: null })
       for (const s of chats) await sessions.interrupt({ session: s!.id })

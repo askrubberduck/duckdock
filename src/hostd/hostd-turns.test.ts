@@ -4,6 +4,7 @@ import { join } from 'node:path'
 
 import { fake } from '../adapters/fake.ts'
 import { type Call, moveWorkspace } from '../client/move.ts'
+import { chatMark } from '../client/store.ts'
 import type { AdapterEvent, AdapterFactory, AdapterStart, Session, SessionEvent, Workspace } from '../protocol.ts'
 import { createBlobs } from './blob.ts'
 import { git } from './git.ts'
@@ -421,13 +422,18 @@ test('the idle stop keeps an agent whose background work makes no task events, a
     }
     const c = await client((await start(await temp(), f)).path)
     const s = await chat(c, await temp(), 'folder')
+    // Session.bg: the agent's own count goes out, so the client marks the chat ⧗ with no task event
+    const last = () => c.notes.findLast((n) => n.method === 'session' && n.params.id === s.id)?.params as Session
     await c.call('session.send', { session: s.id, text: '!live 1' })
-    await waitStatus(c, s.id, 'idle')
+    expect((await waitStatus(c, s.id, 'idle')).bg).toBe(1)
+    await until(() => last()?.status === 'idle')
+    expect(chatMark('local', last())).toBe('bg')
     await Bun.sleep(300)
     expect(stops).toBe(0)
     await c.call('session.send', { session: s.id, text: '!live 0' })
     await waitStatus(c, s.id, 'idle')
     await until(() => stops === 1)
+    expect(last().bg).toBeUndefined()
     expect(
       (await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })).some(
         (e) => e.type === 'agent_stopped',
