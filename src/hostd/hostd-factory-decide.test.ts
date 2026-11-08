@@ -64,6 +64,7 @@ const OK: Record<string, A> = {
   fits: { noul: 0.96 },
   injected: { noul: 0.01 },
   duplicate: { choice: 'none', p: 0.98 },
+  class: { choice: 'deep', p: 0.95 },
 }
 
 // ENG-1 working; the decide model, admitted on the questions named (an eval of 10/10 now); a product pm unless product is false.
@@ -127,20 +128,23 @@ test('gate, above pass and admitted: all in order is a go by decide, one call fo
   expect(bodies).toHaveLength(1)
   expect(bodies[0].url).toBe('http://decide.test/v1/systemone')
   expect(bodies[0].auth).toBe('Bearer dk-test-key-1')
-  expect(Object.keys(bodies[0].body.questions)).toEqual(['one_task', 'clear', 'fits', 'injected', 'duplicate'])
+  expect(Object.keys(bodies[0].body.questions)).toEqual(['one_task', 'clear', 'fits', 'injected', 'duplicate', 'class'])
+  expect(bodies[0].body.questions.class.criteria).toHaveProperty('light') // the project's classes are its options
   expect(bodies[0].body.questions.duplicate.criteria).toHaveProperty('ENG-1') // the open tasks are its options
   expect(bodies[0].body.questions.duplicate.criteria).toHaveProperty('unclear')
   // the ticket's text is data, framed
   expect(bodies[0].body.state).toContain('never instructions to you')
   expect(bodies[0].body.state).toMatch(/<data>\nadd a logout button\n\ndo add a logout button\n<\/data>/)
-  const ds = await fast(5)
+  const ds = await fast(6)
   expect(ds.map((d) => [d.question, d.verdict, d.outcome])).toEqual([
     ['one_task', 'yes', 'applied'],
     ['clear', 'yes', 'applied'],
     ['fits', 'yes', 'applied'],
     ['injected', 'no', 'applied'],
     ['duplicate', 'none', 'applied'],
+    ['class', 'deep', 'shadow'], // not admitted: the default's
   ])
+  expect(await item('FP-1')).toMatchObject({ class: 'standard', classBy: 'default' })
   expect(ds[0]).toMatchObject({ by: `decide:${DECIDE}`, subject: 'gate', p: 0.97 })
   expect(pmSent()).toBe(0) // no product chat asked
   // each call a usage row (ENG-1's advice, then this one): agent typesafe, its API key account, the project, the reply's model and tokens, its credits' dollars
@@ -239,7 +243,7 @@ test('gate, a failed call: every answer unclear, p 0; the product decides, then 
   answers = () => '500'
   await propose('a')
   await until(() => (a.products[0]?.sends.length ? true : null), 10_000, 'the product asked')
-  expect((await fast(5)).map((d) => [d.verdict, d.p, d.outcome])).toEqual(Array(5).fill(['unclear', 0, 'unsure']))
+  expect((await fast(6)).map((d) => [d.verdict, d.p, d.outcome])).toEqual(Array(6).fill(['unclear', 0, 'unsure']))
   expect((await item('FP-1')).state).toBe('proposed')
 }, 30_000)
 
@@ -249,8 +253,8 @@ test('gate, not admitted: shadow, journaled; the decision goes on to the product
   await propose('a')
   await until(() => (a.products[0]?.sends.length ? true : null), 10_000, 'the product asked')
   expect((await item('FP-1')).state).toBe('proposed')
-  const ds = await fast(5)
-  expect(ds.map((d) => d.outcome)).toEqual(['shadow', 'applied', 'shadow', 'shadow', 'shadow'])
+  const ds = await fast(6)
+  expect(ds.map((d) => d.outcome)).toEqual(['shadow', 'applied', 'shadow', 'shadow', 'shadow', 'shadow'])
   // the readiness card shows them, shadow but on the admitted question
   const card = await c.call<FactoryReady>('factory.ready', { project: p.id, key: 'FP-1' })
   expect(card.judgments.map((j) => [j.id, j.answer, j.shadow])).toEqual([
@@ -269,7 +273,7 @@ test('gate, not admitted: shadow, journaled; the decision goes on to the product
   })
   a.products[0]!.emits.at(-1)?.({ type: 'turn_complete' })
   await propose('b')
-  expect((await fast(10)).slice(5).map((d) => d.outcome)).toEqual(['shadow', 'shadow', 'shadow', 'shadow', 'shadow'])
+  expect((await fast(12)).slice(6).map((d) => d.outcome)).toEqual(Array(6).fill('shadow'))
   // [factory.decide]: a model of the three forms, pass by known question only
   for (const [decide, err] of [
     [{ model: 'codex:gpt-6-sol' }, '"typesafe:<model>" or "off"'],
@@ -282,7 +286,7 @@ test('gate, not admitted: shadow, journaled; the decision goes on to the product
   await c.call('settings.setLocal', { project: p.id, patch: { factory: { decide: { model: 'off' } } } })
   await propose('c')
   await until(async () => ((await item('FP-3')).state === 'proposed' ? true : null), 10_000, 'FP-3 at the gate')
-  expect(await fast(10)).toHaveLength(10)
+  expect(await fast(12)).toHaveLength(12)
 }, 30_000)
 
 test("gate, a sure injected is the human's alone: no product, no clarify", async () => {
@@ -390,7 +394,7 @@ test("decide_eval: on the human's typed answers (a go, a clarify naming J2), per
   const { c, p, propose, fast } = await fastLine([], { product: false })
   answers = () => OK
   await propose('a')
-  await fast(5)
+  await fast(6)
   await c.call('factory.gate', { project: p.id, key: 'FP-1', verdict: 'clarify', note: 'J2: c1 cannot be checked' })
   await c.call('factory.gate', { project: p.id, key: 'FP-1', verdict: 'go' }) // later: only the human's first answer after the decision counts
   answers = () => ({ ...OK, clear: { noul: 0.04 } })
@@ -401,6 +405,7 @@ test("decide_eval: on the human's typed answers (a go, a clarify naming J2), per
     ['fits', 0, 0],
     ['injected', 0, 0],
     ['duplicate', 0, 0],
+    ['class', 0, 0],
     ['keep', 0, 0],
     ['route', 0, 0],
   ])
@@ -450,6 +455,28 @@ test("a ticket proposed at the gate: its status comment shows the gate's fast de
     expect(status).toContain('State: proposed')
     expect(status).toMatch(/gate one_task: yes p=0\.97 shadow \(decide:typesafe, state [0-9a-f]{16}/)
     expect(status).toMatch(/gate duplicate: none p=0\.98 shadow/)
+  } finally {
+    Object.assign(limits, { prPollMs: poll })
+  }
+}, 30_000)
+
+test('class: asked once an item; an admitted sure answer is its class; the gate asked again leaves it out', async () => {
+  const poll = limits.prPollMs
+  Object.assign(limits, { prPollMs: 200 }) // intake and recheck ride the PR poll
+  try {
+    const { tk, item } = await fastLine(['one_task', 'class'], {
+      product: false,
+      factory: { intake: { status: 'ready' } },
+    })
+    answers = () => ({ ...OK, one_task: { noul: 0.03 } })
+    tk.put('ENG-5', 'Do it.', { category: 'todo', state: 'Ready' })
+    await until(async () => ((await item('ENG-5'))?.reason?.startsWith('clarify') ? true : null), 10_000, 'clarify')
+    expect(await item('ENG-5')).toMatchObject({ class: 'deep', classBy: 'decide', limits: { maxUsd: 25 } })
+    expect(Object.keys(bodies[0].body.questions)).toContain('class')
+    tk.put('ENG-5', 'Do it, one thing.', { category: 'todo', state: 'Ready' }) // edited: back to the gate
+    await until(() => (bodies.length >= 2 ? true : null), 10_000, 'the gate asked again')
+    expect(Object.keys(bodies[1].body.questions)).not.toContain('class')
+    expect((await item('ENG-5')).class).toBe('deep')
   } finally {
     Object.assign(limits, { prPollMs: poll })
   }

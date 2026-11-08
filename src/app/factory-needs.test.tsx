@@ -592,3 +592,26 @@ test("lessons: a proposed one waits in Needs you, edited and approved or rejecte
   expect(group('retired')).toContain('L4</b> Never touch the CSV export&#x27;s columns.')
   m.done()
 })
+
+test("the Gate: the proposal's class picked goes with its go (factory.gate class)", async () => {
+  const mock = createMockClient()
+  state.hosts = mock.hosts()
+  const sent: any[] = []
+  const call = (h: string, m: string, p: any) =>
+    m === 'factory.gate'
+      ? (sent.push(p), Promise.resolve({}))
+      : (mock.call as (h: string, m: string, p: unknown) => Promise<any>)(h, m, p)
+  const m = await mount({ tickets: mockTickets(), call } as never, { fv: 'gate' })
+  const row = () => m.find((e) => e.props['data-gate'] === 'FP-1')
+  const deep = () => all(row()).find((e) => e.props['data-class'] === 'deep')!
+  await act(async () => deep().props.onClick())
+  await m.settle()
+  expect(deep().props['aria-pressed']).toBe(true)
+  await act(async () =>
+    all(row())
+      .find((e) => e.type === 'button' && label(e) === 'Put on the line')!
+      .props.onClick({ stopPropagation() {} }),
+  )
+  expect(sent[0]).toMatchObject({ key: 'FP-1', verdict: 'go', class: 'deep' })
+  m.done()
+})

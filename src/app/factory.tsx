@@ -37,6 +37,9 @@ import {
   headOf,
   laneOf,
   laneOrder,
+  classable,
+  classNames,
+  classTip,
   needsHuman,
   needWhy,
   pipsOf,
@@ -154,6 +157,17 @@ const routeLine = (r: FactoryRoute) =>
   })
 // An item's kind, as a chip.
 const Kind = ({ i }: { i: FactoryItem }) => <span className="fac-kind">{kindName(i.kind)}</span>
+// An item's class, as a chip; its limits the tip.
+const Cls = ({ i }: { i: FactoryItem }) =>
+  i.class && (
+    <span
+      className="fac-kind"
+      data-class={i.class}
+      title={classTip(i)}
+    >
+      {i.class}
+    </span>
+  )
 // The run's latest inspection, with its inspector chat's agent and model.
 const ItemVerdict = ({ v, by, open }: { v: NonNullable<FactoryItem['verdict']>; by?: Session; open?: boolean }) => (
   <Verdict
@@ -261,6 +275,7 @@ export function Factory({
   const [tick, setTick] = useState(0)
   const [notes, setNotes] = useState<Record<string, string>>({}) // a gate or delivered item's note, by host/project/key
   const [kinds, setKinds] = useState<Record<string, FactoryKind>>({}) // a gate item's kind as the human set it, by host/project/key
+  const [classes, setClasses] = useState<Record<string, string>>({}) // a gate item's class as the human set it, likewise
   const [off, setOff] = useState<Record<string, number[]>>({}) // a write batch's rows the human unchecked, by host/project/key
   const [form, setForm] = useState(!!pre) // Put a ticket on the gate: the enqueue form under the bar
   const [sel, setSel] = useState('') // Needs you: the picked entry's k
@@ -687,6 +702,7 @@ export function Factory({
           verdict: v,
           ...(notes[x.k]?.trim() && { note: notes[x.k] }),
           ...(v !== 'research' && v !== 'kill' && kinds[x.k] && kinds[x.k] !== x.i.kind && { kind: kinds[x.k] }),
+          ...(v === 'go' && classes[x.k] && classes[x.k] !== x.i.class && { class: classes[x.k] }),
           ...(v === 'go' && x.i.writes && { rows: checked(x) }),
         })
         .then(clear(x.k)),
@@ -744,7 +760,7 @@ export function Factory({
     const opens = gateK.has(k) ? () => (setGsel(k), go('gate')) : openTicket && (() => openTicket(i.key))
     const call =
       (
-        m: 'factory.gate' | 'factory.stop' | 'factory.accept' | 'factory.resolve' | 'factory.settle',
+        m: 'factory.gate' | 'factory.stop' | 'factory.accept' | 'factory.resolve' | 'factory.settle' | 'factory.class',
         rest: object = {},
       ) =>
       () =>
@@ -803,6 +819,11 @@ export function Factory({
           act: () => act(openView(client, p.host, i, name)),
         }
       }),
+      ...(classable(i)
+        ? classNames(p.config)
+            .filter((x) => x !== i.class)
+            .map((x) => ({ label: t('factory.classSet', { cls: x }), act: call('factory.class', { class: x }) }))
+        : []),
       ...(escapable(i)
         ? [
             {
@@ -841,6 +862,11 @@ export function Factory({
             {i.kind !== 'code' && (
               <>
                 <Kind i={i} />{' '}
+              </>
+            )}
+            {i.class && (
+              <>
+                <Cls i={i} />{' '}
               </>
             )}
             {opens ? (
@@ -1271,7 +1297,7 @@ export function Factory({
             {cur.item && (
               <>
                 {' '}
-                <StatePip state={cur.item.state} />{' '}
+                <Cls i={cur.item} /> <StatePip state={cur.item.state} />{' '}
                 <Spent
                   turns={cur.item.turns}
                   cost={cur.item.costUsd}
@@ -1396,6 +1422,24 @@ export function Factory({
                   ))}
                 </div>
               )}
+            </div>
+          )}
+          {!g.i.writes && (
+            <div>
+              <span className="fac-lab">{t('factory.class')}</span>
+              <div className="fac-choices">
+                {classNames(g.p.config).map((x) => (
+                  <button
+                    key={x}
+                    className="fac-choice"
+                    data-class={x}
+                    aria-pressed={(classes[g.k] ?? g.i.class) === x}
+                    onClick={() => setClasses({ ...classes, [g.k]: x })}
+                  >
+                    {x}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
           <input

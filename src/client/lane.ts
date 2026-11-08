@@ -5,6 +5,7 @@ import {
   AFTER_MERGE,
   type AskOption,
   ENDS,
+  factoryClasses,
   FACTORY_DEFAULTS,
   type FactoryItem,
   type FactoryLog,
@@ -15,6 +16,7 @@ import {
   GATE,
   HELD,
   landed,
+  OFF_LINE,
   type PullRequest,
   RUNNING,
   STARTED,
@@ -421,6 +423,19 @@ const KIND: Partial<Record<FactoryState, StationKind>> = {
   applied: 'release',
   'waiting-human': 'human',
 }
+
+// A project's classes in order (factoryClasses); the human's class change: an item on the line (hostd refuses the rest);
+// an item's class with its limits, as a tip.
+export const classNames = (c?: FactorySettings) => Object.keys(factoryClasses(c))
+export const classable = (i: FactoryItem) => !OFF_LINE.includes(i.state)
+export const classTip = (i: FactoryItem) =>
+  t('factory.classTip', {
+    cls: i.class ?? '',
+    by: i.classBy ? t(`factory.classBy.${i.classBy}`) : '',
+    usd: i.limits.maxUsd,
+    turns: i.limits.maxTurns,
+    n: i.limits.reviewers,
+  })
 
 export function railOf(
   c: Pick<Card, 'key' | 'workspaces' | 'prs'>,

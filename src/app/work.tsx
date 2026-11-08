@@ -8,6 +8,7 @@ import { useEffect, useState, type DragEvent, type KeyboardEvent, type ReactNode
 import {
   blockersOf,
   checklistOf,
+  classTip,
   critsOf,
   needKind,
   pagePips,
@@ -1369,6 +1370,15 @@ function Item({
           <div className="wi-key">
             {head}
             {i && <span className="fac-kind">{kindName(i.kind)}</span>}
+            {i?.class && (
+              <span
+                className="fac-kind"
+                data-class={i.class}
+                title={classTip(i)}
+              >
+                {i.class}
+              </span>
+            )}
             {chip}
             {v?.parent && (
               <span>

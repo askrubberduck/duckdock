@@ -727,7 +727,16 @@ export const TYPESAFE_MODEL = 'jev-latest',
   TYPESAFE_KEY = 'TYPESAFE_API_KEY'
 // ponytail: the Builder pack's rate ($19.99 / 20,000 credits); another pack prices a credit apart.
 export const TYPESAFE_CREDIT_USD = 0.001
-export const DECIDE_QUESTIONS = ['one_task', 'clear', 'fits', 'injected', 'duplicate', 'keep', 'route'] as const
+export const DECIDE_QUESTIONS = [
+  'one_task',
+  'clear',
+  'fits',
+  'injected',
+  'duplicate',
+  'class',
+  'keep',
+  'route',
+] as const
 export type DecideQuestion = (typeof DECIDE_QUESTIONS)[number]
 export const FACTORY_DECIDE = { pass: 0.9, admit: 0.9, admitN: 10, votes: 5 }
 // A product's verdicts, by what it decides on; escalate leaves the matter to the human.
@@ -816,6 +825,34 @@ export const FACTORY_DEFAULTS = {
   weekUsd: 20 as number | false,
 }
 export const FACTORY_PROTECTED = ['.github/**', '.duckdock/**'] // FactorySettings.protected when unset
+// FactorySettings.classes under the settings' own, key by key; standard has the project's maxUsd and maxTurns.
+export const FACTORY_CLASSES: Record<string, { maxUsd?: number; maxTurns?: number; reviewers?: number }> = {
+  light: { maxUsd: 3, maxTurns: 10, reviewers: 1 },
+  standard: { reviewers: 1 },
+  deep: { maxUsd: 25, maxTurns: 60, reviewers: 2 },
+}
+// A project's classes: FACTORY_CLASSES under its own (FactorySettings.classes), key by key, in that order (a raise
+// goes up it); hostd's limits and both clients' choices.
+export const factoryClasses = (c?: Pick<FactorySettings, 'classes'> | null) => {
+  const own = c?.classes ?? {}
+  return Object.fromEntries(
+    [...new Set([...Object.keys(FACTORY_CLASSES), ...Object.keys(own)])].map((k) => [
+      k,
+      { ...FACTORY_CLASSES[k], ...own[k] },
+    ]),
+  )
+}
+// A class's limits: its own, else the project's (FACTORY_DEFAULTS under its settings); an unknown class: the project's.
+export const classLimits = (cls: string, c: Pick<FactorySettings, 'classes' | 'maxUsd' | 'maxTurns'> | null = null) => {
+  const k = factoryClasses(c)[cls] ?? {}
+  return {
+    maxUsd: k.maxUsd ?? c?.maxUsd ?? FACTORY_DEFAULTS.maxUsd,
+    maxTurns: k.maxTurns ?? c?.maxTurns ?? FACTORY_DEFAULTS.maxTurns,
+    reviewers: k.reviewers ?? 1,
+  }
+}
+export const FACTORY_CLASS = 'standard', // FactorySettings.class when unset
+  FACTORY_PROTECTED_CLASS = 'deep' // FactorySettings.protectedClass when unset
 export const FACTORY_WATCH = {
   silentMin: 15,
   turnMin: 60,
@@ -939,6 +976,7 @@ export interface FactoryVerdict {
   notes: string
   ts: number
 }
+export type FactoryClassBy = 'decide' | 'default' | 'kind' | 'protected' | 'human'
 export interface FactoryItem {
   project: string
   key: string // the ticket's; it names the workspace and branch
@@ -997,7 +1035,10 @@ export interface FactoryItem {
   // (tracker:<status>, [factory.intake]); all but the human's untrusted text, read, never run, till go. spawnedFrom: the proposing item's key, or "chat <its title>". acceptor: who accepts its result (code: the human, the PR's merge), fixed
   // once delivered, else as the settings say now. acceptedBy: who did ("human", "role:<name>"). report: accepted by a
   // role+report acceptor, not yet seen by the human.
-  // maxUsd, maxTurns: its own limits under the project's (an auto rule's), null: the project's.
+  // maxUsd, maxTurns: its own limits under its class's (an auto rule's), null: its class's.
+  // class: its class (FactorySettings.classes), set once: by decide at the gate, else its kind's or the default, and
+  // raised to protectedClass when its branch touches a protected path; classBy says which. The human's (go, factory.class)
+  // is never changed by the line. null: not set yet. maxUsd, maxTurns and reviewers: its class's limits as in effect.
   source: 'human' | 'agent' | 'chat' | `tracker:${string}`
   spawnedFrom: string | null
   parent: string | null // its ticket's parent in the tracker (a subtask's, an epic child's), as read with the ticket
@@ -1014,6 +1055,9 @@ export interface FactoryItem {
   report: boolean
   maxUsd: number | null
   maxTurns: number | null
+  class: string | null
+  classBy: FactoryClassBy | null
+  limits: { maxUsd: number; maxTurns: number; reviewers: number }
   views?: ViewState[] // its views' last builds, this run's; absent: none ran
   createdAt: number
   updatedAt: number
@@ -1640,11 +1684,14 @@ export interface Methods {
   // note (required), defer to deferred, kill to dropped. research: a new research item FP-<n> (spawnedFrom: this one;
   // its prompt asks to look into this one's text first) queued at once, this one deferred (reason "after FP-<n>").
   // A clarify whose note starts with J1–J5 or a question's name (one_task, clear, fits, injected, duplicate) is the
-  // human's no to that question (FactoryWatchEval.question). kind: an FP-<n>'s kind from now on (not with research or kill). blockedBy: an FP-<n>'s, with go only: each on the
+  // human's no to that question (FactoryWatchEval.question). kind: an FP-<n>'s kind from now on (not with research or kill). class: the human's
+  // class (FactoryItem.class), with go only. blockedBy: an FP-<n>'s, with go only: each on the
   // line or a ticket of the mapped tracker, no cycle. A ticket's kind and blockers are its own: refused. The human's;
   // never an agent's. rows: a write batch's checked rows (indexes of writes; default every one), with go only, written
   // in order; a checked row whose ticket changed in the tracker since its proposal refuses the go (marked changed).
   'factory.gate': [ParamsOf['factory.gate'], FactoryItem]
+  // The human's class of an item not done (FactoryItem.class); its limits from the next check. The human's; never an agent's.
+  'factory.class': [ParamsOf['factory.class'], FactoryItem]
   // The acceptor's verdict on a delivered document: accept → accepted (its ticket, with the tracker on, gets the
   // document as a comment and goes to done); reject → back to working in the same chat with the note, an attempt (past
   // retries: waiting-human). Refused while the line is halted. seen: an accepted item's report (FactoryItem.report)
@@ -1830,6 +1877,7 @@ export const REMOTE_METHODS: readonly Method[] = [
   'pr.merge',
   'factory.enqueue',
   'factory.gate',
+  'factory.class',
   'factory.accept',
   'factory.answer',
   'factory.dispute',

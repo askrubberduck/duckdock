@@ -288,9 +288,9 @@ test.skipIf(!Bun.which('tmux'))(
   30_000,
 )
 
-// A queued item: its ticket's text as the line read it, read only, with its link (DD-35).
+// A queued item: its ticket's text as the line read it, read only, with its link (DD-35); c sets its class.
 test.skipIf(!Bun.which('tmux'))(
-  "/factory: a queued item shows its ticket's text and link",
+  "/factory: a queued item shows its ticket's text and link; c sets its class",
   async () => {
     launch()
     await until('the workspaces', (s) => s.includes('Request logging'))
@@ -305,8 +305,20 @@ test.skipIf(!Bun.which('tmux'))(
       (s) =>
         s.includes('ENG-162: https://linear.app/acme/issue/eng-162')
         && s.includes('ENG-162: fix it')
-        && s.includes('scroll'),
+        && s.includes('scroll')
+        && s.includes('c Class: standard'),
     )
+    await Bun.sleep(700) // a letter right after it opened is ignored
+    await keys('c')
+    await until(
+      'its classes',
+      (s) => s.includes('standard (default): up to $10 and 30 turns') && s.includes('1 light · 2 standard · 3 deep'),
+    )
+    await Bun.sleep(700)
+    await keys('3')
+    await until('back to its item', (s) => !s.includes('1 light · 2 standard') && s.includes('ENG-162: fix it'))
+    await keys('Escape') // the line
+    await until('its class', (s) => /ENG-162\s+\S+ deep · fix it/.test(s))
   },
   30_000,
 )
