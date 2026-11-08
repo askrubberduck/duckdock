@@ -1,0 +1,458 @@
+/** @jsxImportSource react */
+// The main area under the bar: the banners, the chat or the new-chat composer, All changes, and the terminal tabs.
+import { type JSX, Suspense, lazy, type Dispatch, type SetStateAction, type ReactNode } from 'react'
+
+import { openTodos } from '../../client/steps.ts'
+import { checkOf, checkTitle, wsLabel } from '../../client/store.ts'
+import type { HostState } from '../../client/types.ts'
+import { t } from '../../i18n/index.ts'
+import { AGENTS, type Project, type SessionEvent, type HostStatus } from '../../protocol.ts'
+import type { ChatActs } from '../acts/chat.ts'
+import type { TermTab, TabActs } from '../acts/tabs.ts'
+import type { WorkspaceActs } from '../acts/workspace.ts'
+import { loadDiff, type useChanges, type LineRange } from '../changes.tsx'
+import { HostDown } from '../chat-cards.tsx'
+import { ApprovalStrip, QuestionCard, TodoStrip } from '../chat-composer.tsx'
+import { Deliver, OpenEvent, ReviewAct } from '../chat-rows.tsx'
+import type { Ev } from '../chat-turns.ts'
+import { Chat } from '../chat.tsx'
+import type { WsRow } from '../hooks/use-workspace.ts'
+import type { FileMenus } from '../items/files.tsx'
+import { canAddWs } from '../items/palette.tsx'
+import { kbd } from '../keys.ts'
+import { laneFeed, LanePin, type Lane } from '../lane.tsx'
+import type { AddProject, OpenSettings, ShowChanges } from '../main.tsx'
+import { LinkHost } from '../markdown.tsx'
+import { run, tilde, type Client, type Overlay, type Row } from '../modals.tsx'
+import type { PanelTab } from '../panel.tsx'
+import { dismissLost, lostOf } from '../shared.ts'
+import { copy, isRemote } from '../tauri.ts'
+import { Term } from '../term.tsx'
+import { Icon } from '../ui/icons.tsx'
+import type { MenuItems } from '../ui/menu.tsx'
+import { Boundary, Empty } from '../ui/ui.tsx'
+export type ChatBannersModel = {
+  client: Client
+  view: string
+  phone: boolean
+  wsRow: WsRow | undefined
+  cur: Row | undefined
+  composing: boolean
+  draftFor: string | undefined
+  hostDown: boolean
+  lane: Lane | null
+}
+export type ChatBannersActions = {
+  setPane: Dispatch<SetStateAction<'list' | 'main' | 'side'>>
+  restoreWs: WorkspaceActs['restoreWs']
+  showPanel: (x: PanelTab) => void
+}
+export type ChatBodyModel = {
+  view: string
+  overlay: Overlay | null
+  bare: { h: HostState; p: Project } | undefined
+  wsRow: WsRow | undefined
+  chats: Row[]
+  cur: Row | undefined
+  composing: boolean
+  pending: Ev<'approval_request'> | undefined
+  quest: Ev<'question'> | undefined
+  events: SessionEvent[]
+  held: Ev<'message'> | undefined
+  hostDown: boolean
+  lane: Lane | null
+  waiting: Row[]
+  curHost: string
+  noProjects: boolean
+  connecting: boolean
+  localSt: HostStatus | null | undefined
+  composerEl: ReactNode
+}
+export type ChatBodyActions = {
+  call: Client['call']
+  retry: (() => void) | undefined
+  pickChat: WorkspaceActs['pickChat']
+  showChanges: ShowChanges
+  chatLink: ChatActs['chatLink']
+  nextWaiting: ChatActs['nextWaiting']
+  answer: ChatActs['answer']
+  planAct: ChatActs['planAct']
+  openEvent: TabActs['openEvent']
+  forkAt: ChatActs['forkAt']
+  settings: OpenSettings
+  addProject: AddProject
+  quickWs: WorkspaceActs['quickWs']
+  createFrom: (host: string, p: Project) => void
+  addHost: () => void
+}
+export type ChangesAndTermsModel = {
+  client: Client
+  view: string
+  tabs: TermTab[]
+  phone: boolean
+  wsKey: string | null
+  wsRow: WsRow | undefined
+  changes: ReturnType<typeof useChanges>
+  activeTab: TermTab | undefined
+  composerEl: ReactNode
+}
+export type ChangesAndTermsActions = {
+  comment: (path: string, r: LineRange, text: string) => void
+  patchTab: TabActs['patchTab']
+  closeTab: TabActs['closeTab']
+  fileMenu: FileMenus['fileMenu']
+  dots: (items: () => MenuItems) => JSX.Element
+}
+
+export const chatBanners = (
+  { client, view, phone, wsRow, cur, composing, draftFor, hostDown, lane }: ChatBannersModel,
+  { setPane, restoreWs, showPanel }: ChatBannersActions,
+) => (
+  <>
+    {!client.connected() && (
+      <div
+        className="banner warn flat"
+        role="status"
+      >
+        <span className="grow">{t('bar.disconnected')}</span>
+        {isRemote && (
+          <button
+            className="sm"
+            onClick={() => void client.reconnect()}
+          >
+            {t('menu.reconnect')}
+          </button>
+        )}
+      </div>
+    )}
+    {client.connected() && hostDown && (
+      <div
+        className="banner warn flat"
+        role="status"
+      >
+        <span className="grow">{t('chat.hostDown', { host: wsRow!.host.name })}</span>
+        <button
+          className="sm"
+          onClick={() => run(client.reconnectHost(wsRow!.host.name))}
+        >
+          {t('menu.reconnect')}
+        </button>
+      </div>
+    )}
+    {wsRow?.ws.archivedAt && (
+      <div className="banner warn flat">
+        {wsRow.ws.movedTo ? t('move.archivedNote', { host: wsRow.ws.movedTo.host }) : t('side.archivedNote')}{' '}
+        <button
+          className="link"
+          disabled={!wsRow.host.connected}
+          onClick={() => restoreWs(wsRow.host, wsRow.ws)}
+        >
+          {t('side.restore')}
+        </button>
+      </div>
+    )}
+    {view === 'chat'
+      && lostOf(draftFor)
+        .slice(0, 1)
+        .map((x) => (
+          <div
+            key={x.id}
+            className="banner warn flat"
+            role="status"
+          >
+            <span className="grow">{t('lost.notice')}</span>
+            <button
+              className="sm"
+              onClick={() => run(client.lostText(x.id).then((r) => r.text !== null && copy(r.text)))}
+            >
+              {t('lost.copy')}
+            </button>
+            <button
+              className="sm"
+              onClick={() => dismissLost(x.id)}
+            >
+              {t('lost.dismiss')}
+            </button>
+          </div>
+        ))}
+    {view === 'chat' && !composing && cur && lane && (
+      <LanePin
+        pin={lane.pin}
+        mine={lane.mine}
+        open={() => (showPanel('ticket'), phone && setPane('side'))}
+      />
+    )}
+  </>
+)
+
+export const chatBody = (
+  {
+    view,
+    overlay,
+    bare,
+    wsRow,
+    chats,
+    cur,
+    composing,
+    pending,
+    quest,
+    events,
+    held,
+    hostDown,
+    lane,
+    waiting,
+    curHost,
+    noProjects,
+    connecting,
+    localSt,
+    composerEl,
+  }: ChatBodyModel,
+  {
+    call,
+    retry,
+    pickChat,
+    showChanges,
+    chatLink,
+    nextWaiting,
+    answer,
+    planAct,
+    openEvent,
+    forkAt,
+    settings,
+    addProject,
+    quickWs,
+    createFrom,
+    addHost,
+  }: ChatBodyActions,
+) => (
+  <>
+    {view === 'chat'
+      && (composing ? (
+        <div className="compose">
+          <div className="empty-chat">
+            <span
+              className="logo"
+              role="img"
+              aria-label="duckdock"
+            />
+            <p>{t('chat.listening')}</p>
+          </div>
+          {composerEl}
+        </div>
+      ) : cur ? (
+        <Boundary key={cur.key}>
+          <HostDown.Provider value={hostDown}>
+            <LinkHost.Provider value={cur.host.name}>
+              <OpenEvent.Provider value={isRemote ? undefined : (seq) => void run(openEvent(seq))}>
+                <ReviewAct.Provider
+                  value={{
+                    open: (path) => showChanges(path),
+                    dismiss: (finding, reason) =>
+                      run(
+                        call(cur.host.name, 'workspace.review_dismiss', {
+                          session: cur.session.id,
+                          finding,
+                          reason,
+                        }),
+                      ),
+                  }}
+                >
+                  <Deliver.Provider
+                    value={{
+                      keyed: held?.id,
+                      act: (id, deliver) =>
+                        void run(call(cur.host.name, 'session.deliver', { session: cur.session.id, id, deliver })),
+                    }}
+                  >
+                    <Chat
+                      key={cur.key}
+                      k={cur.key}
+                      lane={lane ? laneFeed(lane, events) : undefined}
+                      events={events}
+                      agent={cur.session.agent}
+                      status={cur.session.status}
+                      ws={wsLabel(wsRow!.ws)}
+                      dir={tilde(cur.host.name, cur.session.workspace.dir)}
+                      approve={answer}
+                      changes={() => showChanges()}
+                      link={chatLink}
+                      from={cur.session.handoffFrom}
+                      checks={{
+                        of: checkOf(cur.session)
+                          ? { id: checkOf(cur.session)!, how: cur.session.reviewOf ? 'reviews' : 'inspects' }
+                          : undefined,
+                        by: chats
+                          .filter((c) => checkOf(c.session) === cur.session.id)
+                          .map((c) => ({
+                            title: checkTitle(c.session, cur.session),
+                            open: () => pickChat(c.host.name, c.session),
+                          })),
+                      }}
+                      fork={isRemote ? undefined : forkAt(cur)}
+                      retry={retry || undefined}
+                      image={(id) => call(cur.host.name, 'session.image', { session: cur.session.id, id })}
+                      strip={pending?.id}
+                      hidden={!!overlay && overlay.k !== 'usage'}
+                      asking={cur.session.asking}
+                      answerAsk={(text) => {
+                        // the card's the call itself (refused: its text stays), the error shown aside
+                        const a = cur.session.asking
+                          ? call(cur.host.name, 'factory.answer', {
+                              project: cur.session.asking.project,
+                              key: cur.session.asking.key,
+                              text,
+                            })
+                          : Promise.reject(new Error(t('factory.answerGone')))
+                        void run(a)
+                        return a
+                      }}
+                    />
+                  </Deliver.Provider>
+                </ReviewAct.Provider>
+              </OpenEvent.Provider>
+            </LinkHost.Provider>
+            {pending && (
+              <ApprovalStrip
+                key={pending.id}
+                ask={pending}
+                approve={answer}
+                plan={planAct}
+                waiting={waiting.length ? { n: waiting.length, jump: nextWaiting } : undefined}
+              />
+            )}
+            {quest && (
+              <QuestionCard
+                key={`${cur.key}/${quest.id}`}
+                q={quest}
+                answer={(answers) =>
+                  cur.host.connected
+                  && run(call(cur.host.name, 'session.answer', { session: cur.session.id, id: quest.id, answers }))
+                }
+              />
+            )}
+          </HostDown.Provider>
+          {openTodos(cur.session) && (
+            <TodoStrip
+              key={cur.key}
+              items={cur.session.todos!}
+            />
+          )}
+          {composerEl}
+        </Boundary>
+      ) : (
+        <div className="empty">
+          {bare ? (
+            <>
+              <p>
+                <b>{bare.p.name}</b>{' '}
+                <span className="dim">
+                  {bare.h.name}:{bare.p.path}
+                </span>
+              </p>
+              <p className="dim">{t('empty.noWs')}</p>
+              <div className="actions">
+                <button
+                  className="primary"
+                  disabled={!bare.h.connected || !canAddWs(bare.h, bare.p)}
+                  onClick={() => quickWs(bare.h.name, bare.p)}
+                >
+                  <Icon
+                    name="plus"
+                    size={12}
+                  />{' '}
+                  {t('empty.newWs')} <kbd>{kbd('N')}</kbd>
+                </button>
+                <button
+                  disabled={!bare.h.connected || !canAddWs(bare.h, bare.p)}
+                  onClick={() => createFrom(bare.h.name, bare.p)}
+                >
+                  {t('menu.newWsDetails')}
+                </button>
+              </div>
+            </>
+          ) : connecting ? (
+            <p className="dim">{t('side.connectingTo', { host: curHost })}</p>
+          ) : noProjects ? (
+            <p>{t('empty.noProjects')}</p>
+          ) : (
+            <p className="dim">{t('chat.pick')}</p>
+          )}
+          {!bare && !isRemote && (
+            <div className="actions">
+              <button
+                className="primary"
+                autoFocus={noProjects}
+                onClick={() => addProject('local')}
+              >
+                {t('empty.addLocal')} <kbd>{kbd('O')}</kbd>
+              </button>
+              <button onClick={addHost}>{t('cmd.addHost')}</button>
+            </div>
+          )}
+          {noProjects && localSt && !isRemote && !AGENTS.some((a) => localSt.tools[a]) && (
+            <p className="dim agents-none">
+              {t('empty.noAgents')}{' '}
+              <button
+                className="link"
+                onClick={() => settings('agents', { host: 'local' })}
+              >
+                {t('chat.agentSettings')}
+              </button>
+            </p>
+          )}
+          <p className="dim">{t('empty.paletteHint')}</p>
+        </div>
+      ))}
+  </>
+)
+
+export const changesAndTerms = (
+  { client, view, tabs, phone, wsKey, wsRow, changes, activeTab, composerEl }: ChangesAndTermsModel,
+  { comment, patchTab, closeTab, fileMenu, dots }: ChangesAndTermsActions,
+) => (
+  <>
+    {view === 'changes' && wsRow && (
+      <>
+        <Boundary key={wsKey}>
+          <Suspense fallback={<Empty>{t('panel.loadingDiff')}</Empty>}>
+            <ChangesView
+              c={changes}
+              menu={{ dots, items: (f) => fileMenu(f.path, () => changes.show(f.path), f) }}
+              comment={comment}
+            />
+          </Suspense>
+        </Boundary>
+        {!phone && composerEl /* a phone's screen is the diff's */}
+      </>
+    )}
+    <div
+      className="terms"
+      style={{ display: activeTab ? 'flex' : 'none' }}
+    >
+      {tabs.map((x) => (
+        <Boundary
+          key={x.id}
+          close={() => closeTab(x.id)}
+          hidden={x !== activeTab}
+        >
+          <Term
+            client={client}
+            host={x.host}
+            argv={x.argv}
+            relay={x.relay}
+            active={x === activeTab}
+            onExit={(code) => (patchTab(x.id, { note: x.note ?? ['tab.exited', { code }] }), x.onExit?.(code))}
+          />
+        </Boundary>
+      ))}
+      {activeTab?.note && (
+        <div className="banner warn flat">
+          <span className="grow">{t(...activeTab.note)}</span>
+          {activeTab.retry && <button onClick={activeTab.retry}>{t('tab.retry')}</button>}
+        </div>
+      )}
+    </div>
+  </>
+)
+
+const ChangesView = lazy(loadDiff)

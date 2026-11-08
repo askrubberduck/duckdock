@@ -351,7 +351,7 @@ export function EventCard({ c }: { c: Card }) {
   )
 }
 
-// The needs-you card: the item's answer, as on the Factory screen's Needs you and with its cards (chat.tsx): the
+// The needs-you card: the item's answer, as on the Factory screen's Needs you and with its cards (chat-cards.tsx): the
 // question's, the dispute's, else the asking card with the document or the park's why. compact (the Ticket tab): the
 // asking card alone, its head and answer.
 export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
@@ -672,7 +672,7 @@ export function laneFeed(lane: Lane, events: SessionEvent[]) {
       />
     ) : undefined,
     cards: [
-      ...lane.cards.map((c, n) => ({ ts: c.ts, key: `lane-${n}-${c.k}`, node: <EventCard c={c} /> })), // the builder's own chat answers its question in the question's card (chat.tsx LineQuestion): no second one
+      ...lane.cards.map((c, n) => ({ ts: c.ts, key: `lane-${n}-${c.k}`, node: <EventCard c={c} /> })), // the builder's own chat answers its question in the question's card (chat-cards.tsx LineQuestion): no second one
       ...(!lane.mine || lane.pin.need?.k === 'answer'
         ? []
         : [
@@ -692,7 +692,7 @@ export function laneFeed(lane: Lane, events: SessionEvent[]) {
   }
 }
 
-// The ticket page's needs-you banner (work.tsx): the same card, by one of the ticket's chats (its item by the key).
+// The ticket page's needs-you banner (work-item.tsx): the same card, by one of the ticket's chats (its item by the key).
 export function TicketNeed({ client, host, s }: { client: Client; host: string; s: Session }) {
   const lane = useLane(client, host, s, { tracker: false })
   return lane ? <NeedCard lane={lane} /> : null

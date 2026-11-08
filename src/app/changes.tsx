@@ -17,6 +17,10 @@ import { Empty, IconButton } from './ui/ui.tsx'
 export type Confirm = (text: string, label: string, act: () => Promise<unknown>, danger?: false) => void
 const CT: Record<ChangedFile['status'], string> = { A: 'ok', D: 'err', M: 'warn', R: 'fg' }
 
+// @pierre/diffs + shiki: their own chunk, fetched once a workspace's changes are shown so the first open does not
+// wait on it
+export const loadDiff = () => import('./diff.tsx')
+
 // at: what the diff is of; undefined (no workspace) or on false (neither the panel's Changes nor the main view shown):
 // nothing fetched. chat: the selected chat; what is not committed, one of the branch's commits (hostd lists them) or
 // one of its turns can be picked instead of the whole branch. bases: what else the branch can be compared with
@@ -280,7 +284,7 @@ export const FileName = ({ f, dir }: { f: ChangedFile; dir: boolean }) => (
 )
 
 // A file's menu (the changes list's, the main view's headers, the Files tab's). discard: a changed file's, on where
-// revertable. editors: main.tsx editorItems' choices.
+// revertable. editors: items/files.tsx editorMenuItems' choices.
 export const fileItems = ({
   path,
   abs,

@@ -275,7 +275,7 @@ test('the ticket page: blockers, criteria verdicts, the rail in time order; the 
   expect(html().indexOf('wi-rail')).toBeLessThan(html().indexOf('wi-task'))
   // needs you: the builder's question, answered in place; gone on the next read
   expect(by('data-need').map((e) => e.props['data-need'])).toEqual(['asking'])
-  // the question's own card (chat.tsx LineQuestion, as Needs you's), its field and button: refused, the text stays
+  // the question's own card (chat-cards.tsx LineQuestion, as Needs you's), its field and button: refused, the text stays
   let qel: ReactNode
   const q = await testRender(
     <Probe

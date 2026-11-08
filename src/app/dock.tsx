@@ -501,3 +501,5 @@ function Scripts({
     </div>
   )
 }
+
+export const scriptTitle = (s: ScriptState) => s.title ?? s.name

@@ -531,7 +531,7 @@ function TicketView({ ticket, tick }: { ticket: { key: string; view: () => Promi
 }
 
 // A ticket's priority, labels, reporter and dates, its epic, children and relations, description and comments
-// (markdown): the Ticket tab's and the work item page's (work.tsx), inside a .pr-view.
+// (markdown): the Ticket tab's and the work item page's (work-item.tsx), inside a .pr-view.
 const day = (iso: string) => new Date(iso).toLocaleDateString(locale())
 export function TicketDetails({ v }: { v: TicketData }) {
   const meta = [

@@ -1,0 +1,176 @@
+// App's terminal tabs: open and close, the agent's native TUI, an event's pager, a login, an install.
+import type { RefObject, Dispatch, SetStateAction } from 'react'
+
+import { installArgv, installDone, loginDone, type Installable } from '../../client/install.ts'
+import { loginArgv, loginName, nativeCmd, type LoginKind } from '../../client/native.ts'
+import { pagerCmd } from '../../client/steps.ts'
+import { loadUpdates, notify, type Key } from '../../client/store.ts'
+import { t } from '../../i18n/index.ts'
+import type { ToolStatus } from '../../protocol.ts'
+import type { WorkspaceState } from '../hooks/use-workspace.ts'
+import type { OpenSettings } from '../main.tsx'
+import { run, type Client, type Overlay } from '../modals.tsx'
+import { ok } from '../notices.ts'
+
+// What tabActs reads from App.
+export type TabDeps = Pick<WorkspaceState, 'cur'> & {
+  nextTab: RefObject<number>
+  setView: Dispatch<SetStateAction<string>>
+  setTabs: Dispatch<SetStateAction<TermTab[]>>
+  client: Client
+  call: Client['call']
+  tabsRef: RefObject<TermTab[]>
+  setOverlay: Dispatch<SetStateAction<Overlay | null>>
+  settings: OpenSettings
+}
+
+export function tabActs(deps: TabDeps) {
+  function openTab(t: Omit<TermTab, 'id'>) {
+    const id = deps.nextTab.current++
+    deps.setTabs((ts) => [...ts, { ...t, id }])
+    deps.setView(`t${id}`)
+    return id
+  }
+  function closeTab(id: number) {
+    deps.setTabs((ts) => ts.filter((t) => t.id !== id))
+    deps.setView((v) => (v === `t${id}` ? 'chat' : v)) // functional: login's onExit holds an old closure
+  }
+  // Native agent TUI in tmux `dd-<id>-native`. Reclaim only when that tmux session is gone; a detach
+  // (or closing the tab) leaves the session released and reopening reattaches.
+  async function native(r = deps.cur) {
+    if (!r) return
+    const {
+      host: { name: host },
+      session: s,
+      key: k,
+    } = r
+    const rel = await deps.call(host, 'session.release', { session: s.id })
+    if (!rel.agentSessionId) {
+      await deps.call(host, 'session.reclaim', { session: s.id })
+      throw new Error(t('err.noAgentSession'))
+    }
+    const name = `dd-${s.id}-native`
+    const cmd = nativeCmd(s.agent, rel.agentSessionId, rel.exe)
+    const id = openTab({
+      k,
+      host,
+      title: ['tab.native', { id: s.id }],
+      argv: ['tmux', 'new', '-A', '-s', name, '-c', rel.dir, ...cmd],
+      onExit: () =>
+        run(
+          (async () => {
+            const code = await new Promise<number>((res, rej) =>
+              deps.client.openPty(host, ['tmux', 'has-session', '-t', name], 80, 24, () => {}, res).catch(rej),
+            )
+            if (code === 1) {
+              await deps.call(host, 'session.reclaim', { session: s.id })
+              patchTab(id, { note: ['tab.nativeExited'] })
+            } else {
+              patchTab(id, { note: ['tab.nativeDetached'] })
+              notify(t('toast.nativeDetached', { id: s.id }))
+            }
+          })(),
+        ),
+    })
+  }
+  // An event's part not shown (session.dump), in the host's pager in a terminal tab; closed when the pager quits.
+  async function openEvent(seq: number, r = deps.cur) {
+    if (!r) return
+    const host = r.host.name,
+      { path } = await deps.call(host, 'session.dump', { session: r.session.id, seq })
+    const id = openTab({
+      k: r.key,
+      host,
+      title: ['tab.event', { seq }],
+      argv: pagerCmd(path),
+      onExit: (code) => code === 0 && closeTab(id),
+    })
+  }
+  // Run by the path hostd uses: an agent outside the ssh shell's PATH, or set in its settings, logs in too.
+  // relay: its URLs come back as asks (openLink), a remote one's through the host's network; device: codex's device code.
+  async function login(host: string, kind: LoginKind, device = false) {
+    deps.setOverlay(null)
+    const [st, hs] = await Promise.all([
+      deps.call(host, 'host.status', {}).catch(() => null),
+      kind === 'gh' ? null : deps.call(host, 'settings.get', {}).catch(() => null),
+    ])
+    const agent = loginName(kind)
+    const id = openTab({
+      k: null,
+      host,
+      title: ['tab.login', { agent, host }],
+      argv: loginArgv(kind, hs?.host, st?.tools[kind]?.path, device),
+      relay: true,
+      // A failed login keeps its tab, whose output is the only diagnostics. Closing the tab kills the login; serve
+      // still reports that exit, which is not a result (tabsRef: the closure's tabs are stale).
+      onExit: (code) =>
+        run(
+          (async () => {
+            if (!deps.tabsRef.current.some((x) => x.id === id)) return
+            const r = await loginDone(deps.client, host, kind, code)
+            if (!deps.tabsRef.current.some((x) => x.id === id)) return // closed while it was checked
+            if (r === 'lost') return notify(t('login.lost', { agent, host }), 'error')
+            // Done: back where it was (the toast says so), not into Settings › Agents.
+            if (r === 'ok') return (ok(t('login.ok', { agent, host })), closeTab(id))
+            patchTab(id, { retry: () => (closeTab(id), login(host, kind, device)) })
+            notify(t(`login.${r}`, { agent, host, code }), 'error')
+          })(),
+        ),
+    })
+  }
+  // A missing tool installed, or one updated (up: the way it was installed), on the host in a terminal tab (sudo and
+  // installer prompts work there). Then hostd re-reads its login PATH and says whether the tool is there; a failed
+  // run keeps its tab, which says why. After an update, hostd checks for updates again.
+  async function install(host: string, tool: Installable, up?: { via?: ToolStatus['via'] }) {
+    const argv = await installArgv(deps.client, host, tool, up),
+      k = up ? 'update' : 'install'
+    if (!argv) return
+    deps.setOverlay(null)
+    const id = openTab({
+      k: null,
+      host,
+      title: [`tab.${k}`, { tool, host }],
+      argv,
+      onExit: (code) =>
+        run(
+          (async () => {
+            if (!deps.tabsRef.current.some((x) => x.id === id)) return
+            const r = await installDone(deps.client, host, tool, code, !!up)
+            if (r !== 'ok')
+              return (
+                patchTab(id, { retry: () => (closeTab(id), install(host, tool, up)) }),
+                notify(t(`${k}.${r}`, { tool, host, code }), 'error')
+              )
+            ok(t(`${k}.ok`, { tool, host }))
+            if (up) void loadUpdates(deps.client, host, true) // before the page below asks: hostd hands it this check
+            closeTab(id)
+            deps.settings(tool === 'claude' || tool === 'codex' ? 'agents' : 'advanced', {
+              host,
+              ...((tool === 'claude' || tool === 'codex') && { agent: tool }),
+            })
+          })(),
+        ),
+    })
+  }
+  const patchTab = (id: number, p: Partial<TermTab>) =>
+    deps.setTabs((ts) => ts.map((t) => (t.id === id ? { ...t, ...p } : t)))
+  return { closeTab, native, openEvent, login, install, patchTab }
+}
+export type TabActs = ReturnType<typeof tabActs>
+
+// k null: not tied to a chat (agent login), shown in every workspace.
+// title/note as t() arguments, rendered with the current language
+type Msg = Parameters<typeof t>
+
+// retry: offered next to the exit note (a failed login or install).
+export interface TermTab {
+  id: number
+  k: Key | null
+  host: string
+  title: Msg
+  argv: string[]
+  relay?: boolean
+  note?: Msg
+  onExit?: (code: number) => void
+  retry?: () => void
+}

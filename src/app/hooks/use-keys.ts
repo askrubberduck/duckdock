@@ -1,0 +1,150 @@
+/** @jsxImportSource react */
+// App's window keys: the keymap's commands, ⌘1…9, the loadout's slots, Esc, ⌥↑/↓ and the approval keys.
+import { useEffect, type RefObject, type Dispatch, type SetStateAction } from 'react'
+
+import { rows, state } from '../../client/store.ts'
+import type { HostState } from '../../client/types.ts'
+import type { Project, Workspace } from '../../protocol.ts'
+import type { ChatActs } from '../acts/chat.ts'
+import type { WorkspaceActs } from '../acts/workspace.ts'
+import type { Ev } from '../chat-turns.ts'
+import type { Cmd } from '../items/palette.tsx'
+import { approvalKey, imeKey, isMod, keyOf, MAC } from '../keys.ts'
+import { boardDialogEsc, run, type Overlay, type Row, type Client } from '../modals.tsx'
+export type KeysModel = {
+  view: string
+  overlay: Overlay | null
+  compose: boolean
+  input: RefObject<HTMLTextAreaElement | null>
+  cur: Row | undefined
+  composing: boolean
+  text: string
+  pending: Ev<'approval_request'> | undefined
+  held: Ev<'message'> | undefined
+  hostDown: boolean
+  thePlan: string | undefined
+  wsOrder: { h: HostState; p: Project; w: Workspace }[]
+  cmds: Cmd[]
+}
+export type KeysActions = {
+  setOverlay: Dispatch<SetStateAction<Overlay | null>>
+  setCompose: Dispatch<SetStateAction<boolean>>
+  call: Client['call']
+  retry: (() => void) | undefined
+  toChat: () => void
+  pickWs: WorkspaceActs['pickWs']
+  pickChat: WorkspaceActs['pickChat']
+  pickSlot: ChatActs['pickSlot']
+  nextWaiting: ChatActs['nextWaiting']
+  approve: ChatActs['approve']
+  askAlways: ChatActs['askAlways']
+  planAct: ChatActs['planAct']
+  cmd: (id: string) => Cmd
+}
+
+export function useAppKeys(
+  { view, overlay, compose, input, cur, composing, text, pending, held, hostDown, thePlan, wsOrder, cmds }: KeysModel,
+  {
+    setOverlay,
+    setCompose,
+    call,
+    retry,
+    toChat,
+    pickWs,
+    pickChat,
+    pickSlot,
+    nextWaiting,
+    approve,
+    askAlways,
+    planAct,
+    cmd,
+  }: KeysActions,
+) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (imeKey(e)) return // Enter/Escape confirm or cancel the IME, wherever its field sits
+      const t = e.target as HTMLElement
+      if (t.closest?.('.menu, .open-ask')) return // the open menu (an ask) has the keys
+      const inTerm = !!t.closest?.('.xterm')
+      const mod = isMod(e, MAC, inTerm)
+      const editable = t.isContentEditable || !!t.matches?.('input, textarea, select')
+      const typing = t !== input.current && editable
+      if (e.key === 'Backspace' && (typing || (t === input.current && text))) return // ⌘⌫ edits text there
+      const k = keyOf(e)
+      // The usage popover is no modal: Esc closes it, other shortcuts close it and act (⌘U toggles it).
+      const usage = overlay?.k === 'usage'
+      const ov = usage ? null : overlay
+      if (usage && e.key === 'Escape') return setOverlay(null)
+      if (usage && (mod || e.altKey) && !['Meta', 'Control', 'Alt', 'Shift'].includes(e.key)) {
+        setOverlay(null)
+        if (mod && !e.altKey && k === 'u') return e.preventDefault()
+      }
+      // ^⌘1…8 (Ctrl+Alt off Mac): a loadout slot, while the composer or a chat is in view.
+      if ((MAC ? e.ctrlKey && e.metaKey : e.ctrlKey && e.altKey) && /^Digit[1-8]$/.test(e.code)) {
+        e.preventDefault()
+        if (!ov && !inTerm && view === 'chat') pickSlot(Number(e.code.slice(5)) - 1)
+        return
+      }
+      const c = mod && !e.altKey ? cmds.find((x) => x.key === k) : undefined
+      if (c && !(c.id === 'settings' && ov?.k === 'settings')) {
+        // open settings take ⌘, (to close)
+        e.preventDefault()
+        e.stopPropagation()
+        if (!ov && !c.off) c.run()
+        return
+      }
+      if (mod && !e.altKey && !(e.ctrlKey && e.metaKey) && !ov && /^[1-9]$/.test(k)) {
+        const x = wsOrder[Number(k) - 1]
+        if (x) pickWs(x.h.name, x.w.id)
+        return e.preventDefault()
+      }
+      // settings guards its draft; a form waits for its submit; the report's rename field cancels only itself
+      if (e.key === 'Escape' && boardDialogEsc(ov, t)) return
+      if (e.key === 'Escape' && ov?.k === 'work' && ov.item) return setOverlay({ k: 'work' }) // an item: back to the board
+      if (
+        e.key === 'Escape'
+        && ov
+        && ov.k !== 'settings'
+        && ov.k !== 'view'
+        && !document.querySelector('.modal[aria-busy=true]')
+        && !t.closest?.('.report-table input, .q-card')
+      )
+        return setOverlay(null) // a question card's Esc declines it
+      if (ov || inTerm) return
+      if (e.key === 'F2' && !editable && !cmd('rename').off) return (e.preventDefault(), cmd('rename').run())
+      if (e.key === 'Escape' && view !== 'chat' && !(view === 'changes' && editable)) return toChat() // a comment box's Esc is its own
+      if (e.key === 'Escape' && compose && cur) return setCompose(false)
+      if (mod && e.altKey && e.key === 'ArrowDown') return (nextWaiting(), e.preventDefault())
+      if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+        if (editable && (t as HTMLTextAreaElement).value) return // typing there: the text's own ⌥↑ / ⌥↓ (macOS paragraphs)
+        const all = rows()
+        const i = all.findIndex((x) => x.key === state.selected) + (e.key === 'ArrowUp' ? -1 : 1)
+        const r = all[(i + all.length) % all.length]
+        if (r) pickChat(r.host.name, r.session)
+        return e.preventDefault()
+      }
+      const answer =
+        view === 'chat' && !composing && (pending || held) && !hostDown
+          ? approvalKey(e, editable, !!pending?.always)
+          : null
+      if (answer) {
+        e.preventDefault()
+        if (answer === 'askAlways') return askAlways(pending!)
+        if (held)
+          void run(
+            call(cur!.host.name, 'session.deliver', {
+              session: cur!.session.id,
+              id: held.id,
+              deliver: answer === 'allow',
+            }),
+          )
+        else if (thePlan !== undefined) planAct(answer === 'allow' ? 'approve' : 'deny')
+        else void approve(answer)
+        input.current?.focus()
+      } else if (view === 'chat' && !composing && retry && !hostDown && approvalKey(e, editable, false) === 'allow')
+        (e.preventDefault(), retry())
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  })
+}

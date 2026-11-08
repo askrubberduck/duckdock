@@ -7,6 +7,7 @@ import { ago, find, hitPath, key, marksOf, state, wsLabel } from '../../client/s
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import type { Project, PullRequest, Session, Workspace } from '../../protocol.ts'
+import type { WsRow } from '../hooks/use-workspace.ts'
 import { kbd } from '../keys.ts'
 import { run, type WsParams } from '../modals.tsx'
 import { prefs } from '../prefs.ts'
@@ -19,7 +20,7 @@ import { loginsOf } from './host.tsx'
 // cmds: the keymap's commands; wsRow: the open workspace; curStack: its PR's stack.
 export type PaletteModel = {
   curHost: string
-  wsRow: { host: HostState; ws: Workspace } | undefined
+  wsRow: WsRow | undefined
   curStack: PullRequest[] | null
   cmds: Cmd[]
 }

@@ -1,6 +1,6 @@
 // Toasts: the store's notices (errors until dismissed, the rest gone after 6 s, repeats counted), the newest three
 // shown. The store drops what expires or is dismissed; this copy by id keeps it for the notices history (⋯ menu).
-import { type Notice, state } from '../client/store.ts'
+import { type Notice, state, notify, notifyAct } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 
 export type Logged = Notice & { gone?: boolean }
@@ -22,3 +22,8 @@ export const shown = (list: Logged[]) => list.filter((x) => !x.gone && !quiet(x.
 let log: Logged[] = [],
   last: Notice[] | undefined
 export const notices = () => (state.notices !== last && ((last = state.notices), (log = sync(log, last))), log)
+
+export const ok = (text: string) => notify(text, 'ok') // a success toast (green)
+
+// A done-at-once action's toast with Undo, in place of a confirm: notice id -> its undo.
+export const undoable = (text: string, undo: () => void) => notifyAct(text, 'ok', t('toast.undo'), undo)

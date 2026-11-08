@@ -1,0 +1,309 @@
+/** @jsxImportSource react */
+// The main area's bar: the crumb with the workspace's menu, the chat tab row and the panel toggles.
+import type { Dispatch, SetStateAction } from 'react'
+
+import { ago, chatMark, checkOf, checkTitle, isUnread, lastActive, rows, wsLabel } from '../../client/store.ts'
+import { t } from '../../i18n/index.ts'
+import type { Project, Session } from '../../protocol.ts'
+import type { ChatActs } from '../acts/chat.ts'
+import type { TermTab, TabActs } from '../acts/tabs.ts'
+import type { WorkspaceActs } from '../acts/workspace.ts'
+import type { useChanges } from '../changes.tsx'
+import { ChatHistory } from '../chat-history.tsx'
+import type { WsRow } from '../hooks/use-workspace.ts'
+import type { Cmd } from '../items/palette.tsx'
+import type { SidebarMenus } from '../items/sidebar.tsx'
+import { kbd } from '../keys.ts'
+import type { MenuOn } from '../main.tsx'
+import type { Row, Client } from '../modals.tsx'
+import { TrustIcon } from '../settings-project.tsx'
+import { MarkGlyph, Rename } from '../side.tsx'
+import { isRemote } from '../tauri.ts'
+import { Icon } from '../ui/icons.tsx'
+import { MenuButton, type MenuItems } from '../ui/menu.tsx'
+import { IconButton, Tab, Tabs } from '../ui/ui.tsx'
+export type BarModel = {
+  view: string
+  allOpen: boolean
+  renaming: string | null
+  phone: boolean
+  leftOpen: boolean
+  rightOpen: boolean
+  wsKey: string | null
+  wsRow: WsRow | undefined
+  project: Project | undefined
+  chats: Row[]
+  dragChat: { k: string; to?: string; after?: boolean } | null
+  cur: Row | undefined
+  composing: boolean
+  changes: ReturnType<typeof useChanges>
+  wsTabs: TermTab[]
+  activeTab: TermTab | undefined
+}
+export type BarActions = {
+  setView: Dispatch<SetStateAction<string>>
+  setAllOpen: Dispatch<SetStateAction<boolean>>
+  setRenaming: Dispatch<SetStateAction<string | null>>
+  setPane: Dispatch<SetStateAction<'list' | 'main' | 'side'>>
+  toggleSide: () => void
+  pinnedChat: (k: string) => boolean
+  checked: (s: Session) => Session | undefined
+  setDragChat: Dispatch<SetStateAction<{ k: string; to?: string; after?: boolean } | null>>
+  dropChat: () => void
+  call: Client['call']
+  pickChat: WorkspaceActs['pickChat']
+  closeTab: TabActs['closeTab']
+  remove: ChatActs['remove']
+  projectSettings: (host: string, p: Project) => void
+  newChat: () => void
+  cmd: (id: string) => Cmd
+  menuOn: MenuOn
+  wsMenu: SidebarMenus['wsMenu']
+  chatMenu: (r: Row) => MenuItems
+}
+
+export const mainBar = (
+  {
+    view,
+    allOpen,
+    renaming,
+    phone,
+    leftOpen,
+    rightOpen,
+    wsKey,
+    wsRow,
+    project,
+    chats,
+    dragChat,
+    cur,
+    composing,
+    changes,
+    wsTabs,
+    activeTab,
+  }: BarModel,
+  {
+    setView,
+    setAllOpen,
+    setRenaming,
+    setPane,
+    toggleSide,
+    pinnedChat,
+    checked,
+    setDragChat,
+    dropChat,
+    call,
+    pickChat,
+    closeTab,
+    remove,
+    projectSettings,
+    newChat,
+    cmd,
+    menuOn,
+    wsMenu,
+    chatMenu,
+  }: BarActions,
+) => (
+  <>
+    <div
+      className="bar"
+      data-tauri-drag-region
+    >
+      {phone ? (
+        <IconButton
+          icon="arrowLeft"
+          className="phone-back"
+          label={t('phone.back')}
+          onClick={() => setPane('list')}
+        />
+      ) : (
+        <IconButton
+          icon="panelLeft"
+          className={`side-toggle${leftOpen ? ' on' : ''}`}
+          aria-pressed={leftOpen}
+          label={t('bar.left')}
+          onClick={cmd('sidebar').run}
+        />
+      )}
+      {wsRow
+        && !(activeTab && !activeTab.k) && ( // a host's tab (login, install) is no workspace's
+          // the crumb names the workspace; its ⋯ (and a right-click on it) is the workspace's menu, the sidebar row's
+          <>
+            <span
+              className="crumb"
+              title={`${wsRow.host.name} · ${wsRow.ws.dir}`}
+              {...menuOn(() => wsMenu(wsRow.host, wsRow.ws))}
+            >
+              {project && (
+                <TrustIcon
+                  p={project}
+                  open={isRemote ? undefined : () => projectSettings(wsRow.host.name, project)}
+                />
+              )}
+              <span className="tt">
+                {wsLabel(wsRow.ws) === project?.name ? project.name : `${project?.name ?? '?'} / ${wsLabel(wsRow.ws)}`}
+              </span>
+              {wsRow.ws.review
+                && (() => {
+                  const v = wsRow.ws.review,
+                    s = rows().find((r) => r.host.name === wsRow.host.name && r.session.id === v.session)
+                  return (
+                    <button
+                      className={`review-chip ${v.pass === null ? 'dim' : v.pass ? 'ok' : 'err'}`}
+                      title={t('review.tip')}
+                      onClick={() => s && pickChat(s.host.name, s.session)}
+                    >
+                      {t('review.chip', { mark: v.pass === null ? '…' : v.pass ? '✓' : '✗', n: v.round })}
+                    </button>
+                  )
+                })()}
+            </span>
+            <MenuButton
+              className="x ws-menu"
+              label={t('bar.wsActions')}
+              items={() => wsMenu(wsRow.host, wsRow.ws)}
+            >
+              <Icon name="more" />
+            </MenuButton>
+          </>
+        )}
+      <div className="tabrow">
+        <Tabs>
+          {/* first, before the chats; an icon and the file count, named by its tooltip */}
+          {allOpen && wsRow && (
+            <Tab
+              on={view === 'changes'}
+              onClick={() => setView('changes')}
+              close={() => (setAllOpen(false), setView((v) => (v === 'changes' ? 'chat' : v)))}
+              aria-label={t('diff.allChanges')}
+              title={t('diff.allChanges')}
+            >
+              <Icon
+                name="diff"
+                size={14}
+              />
+              {changes.count !== null && <span className="count">{changes.count}</span>}
+            </Tab>
+          )}
+          {chats.map((c) => {
+            const m = chatMark(c.host.name, c.session)
+            const title = c.session.title.replace(/\s+/g, ' ').trim() || c.session.id // one line, also for titles made before hostd kept only the first
+            const of = checkOf(c.session),
+              ofS = checked(c.session) // a checker: named less its chat's title, the tab before
+            if (renaming === `c${c.key}`)
+              return (
+                <Rename
+                  key={c.key}
+                  value={c.session.title}
+                  label={t('rename.chat')}
+                  done={() => setRenaming(null)}
+                  save={(v) => call(c.host.name, 'session.rename', { session: c.session.id, title: v })}
+                />
+              )
+            const on = view === 'chat' && !composing && c === cur,
+              pin = pinnedChat(c.key)
+            return (
+              // a mark's glyph only when there is one (an idle tab keeps no slot); working is the underline's sweep instead.
+              // close: remove() asks first; Delete on the tab does the same. A pinned tab has neither, only its menu's.
+              <Tab
+                key={c.key}
+                on={on}
+                close={c.host.connected && !pin && !isRemote ? () => remove(c) : undefined}
+                closeLabel={t('cmd.removeChat')}
+                extra={
+                  <MenuButton
+                    className="x more"
+                    label={`${t('menu.more')}: ${title}`}
+                    items={() => chatMenu(c)}
+                  >
+                    <Icon name="more" />
+                  </MenuButton>
+                }
+                onDoubleClick={() => c.host.connected && setRenaming(`c${c.key}`)}
+                className={`chat-tab st-${c.session.status}${of ? ' check' : ''}${m ? ` mk-${m}` : ''}${isUnread(c.key) ? ' unread' : ''}${dragChat?.to === c.key && dragChat.k !== c.key ? (dragChat.after ? ' drop-r' : ' drop-l') : ''}`}
+                title={`${of ? t(c.session.reviewOf ? 'check.reviews' : 'check.inspects', { title: ofS?.title ?? of }) : title}\n${c.session.agent} · ${t(`status.${c.session.status}`)} ·${ago(Date.now() - lastActive(c.host.name, c.session))}\n${t('rename.tip')}`}
+                draggable
+                onDragStart={(e) => (
+                  (e.dataTransfer.effectAllowed = 'move'),
+                  e.dataTransfer.setData('text/x-dd-chat', c.key),
+                  setDragChat({ k: c.key })
+                )}
+                onDragOver={(e) => {
+                  if (!dragChat) return
+                  e.preventDefault()
+                  const r = e.currentTarget.getBoundingClientRect(),
+                    after = e.clientX > r.left + r.width / 2
+                  if (dragChat.to !== c.key || dragChat.after !== after) setDragChat({ ...dragChat, to: c.key, after })
+                }}
+                onDrop={(e) => (e.preventDefault(), dropChat())}
+                onDragEnd={() => setDragChat(null)}
+                onClick={() => pickChat(c.host.name, c.session)}
+                {...menuOn(() => chatMenu(c))}
+                onKeyDown={(e) =>
+                  c.host.connected
+                  && !pin
+                  && !isRemote
+                  && (e.key === 'Delete' || e.key === 'Backspace')
+                  && (e.preventDefault(), remove(c))
+                }
+              >
+                {pin && (
+                  <Icon
+                    name="pin"
+                    size={12}
+                  />
+                )}
+                {of && (
+                  <Icon
+                    name="eye"
+                    size={12}
+                  />
+                )}
+                {m && m !== 'working' && <MarkGlyph m={m} />}
+                <span className="tt">{of ? checkTitle(c.session, ofS) : title}</span>
+              </Tab>
+            )
+          })}
+          {wsTabs.map((x) => (
+            <Tab
+              key={x.id}
+              on={view === `t${x.id}`}
+              onClick={() => setView(`t${x.id}`)}
+              close={() => closeTab(x.id)}
+            >
+              {t(...x.title)}
+            </Tab>
+          ))}
+        </Tabs>
+        <button
+          className={`new-chat${composing && view === 'chat' ? ' on' : ''}`}
+          disabled={!wsRow}
+          aria-label={t('cmd.newChat')}
+          title={`${t('cmd.newChat')} (${kbd('n')})`}
+          onClick={newChat}
+        >
+          <Icon name="plus" />
+        </button>
+        {wsRow && !isRemote && (
+          <ChatHistory
+            key={wsKey}
+            call={call}
+            host={wsRow.host.name}
+            ws={wsRow.ws.id}
+            done={(s) => pickChat(wsRow.host.name, s)}
+          />
+        )}
+      </div>
+      <div className="acts">
+        {/* the right column (panel over dock) as one, ⌘D; ⌘J folds the dock. A phone's: its own pane */}
+        <IconButton
+          icon="panelRight"
+          className={rightOpen && !phone ? 'on' : ''}
+          aria-pressed={phone ? undefined : rightOpen}
+          disabled={!wsRow}
+          label={t('bar.side')}
+          onClick={phone ? () => setPane('side') : toggleSide}
+        />
+      </div>
+    </div>
+  </>
+)

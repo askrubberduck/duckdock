@@ -18,7 +18,7 @@ export interface Prefs {
   showCost: boolean // turn cost in chat and the Status panel (an API-equivalent estimate)
   recent: string[] // "host/workspaceId", last picked first (palette)
   host?: string // the host the sidebar shows (main.tsx); absent or no longer configured: local
-  lastWs: Record<string, string> // host -> the workspace open there last (main.tsx switchHost)
+  lastWs: Record<string, string> // host -> the workspace open there last (acts/workspace.ts switchHost)
   recentDirs: Record<string, string[]> // host -> parents of the last added project paths (folder picker)
   sideWidth?: number // px, dragged; absent: the stylesheet's default
   panelWidth?: number

@@ -1,0 +1,354 @@
+/** @jsxImportSource react */
+// The keymap's commands (Cmd): what each key runs and when it is off; the palette and the Keymap list them too.
+import type { Dispatch, SetStateAction } from 'react'
+
+import { placeOf } from '../../client/sidebar.ts'
+import { canInterrupt, wsLabel } from '../../client/store.ts'
+import type { HostState } from '../../client/types.ts'
+import { t } from '../../i18n/index.ts'
+import { PLAN_AGENTS, type AgentKind, type ScriptState, type Project } from '../../protocol.ts'
+import type { ChatActs } from '../acts/chat.ts'
+import type { LinkActs } from '../acts/links.ts'
+import type { TabActs } from '../acts/tabs.ts'
+import type { WorkspaceActs } from '../acts/workspace.ts'
+import type { Ev } from '../chat-turns.ts'
+import { scriptTitle, type useDock } from '../dock.tsx'
+import type { WsRow } from '../hooks/use-workspace.ts'
+import { SHIFT } from '../keys.ts'
+import type { AddProject, OpenFactory, OpenSettings, ShowChanges } from '../main.tsx'
+import { run, type Row, type Overlay, type PlanPick } from '../modals.tsx'
+import { lab } from '../models.tsx'
+import { prefs, setPrefs } from '../prefs.ts'
+import { shelf } from '../shared.ts'
+import { isRemote } from '../tauri.ts'
+import type { Anchor, MenuItems } from '../ui/menu.tsx'
+import { EDITORS } from './files.tsx'
+import { canAddWs, type Cmd } from './palette.tsx'
+export type CommandItemsModel = {
+  view: string
+  remoteBusy: Set<string>
+  phone: boolean
+  rightOpen: boolean
+  wsKey: string | null
+  wsRow: WsRow | undefined
+  cur: Row | undefined
+  composing: boolean
+  lastEnd: Ev<'turn_end'> | undefined
+  agent: AgentKind
+  newPlan: boolean
+  dock: ReturnType<typeof useDock>
+  defScript: ScriptState | undefined
+  here: { h: HostState; p: Project } | undefined
+}
+export type CommandItemsActions = {
+  setOverlay: Dispatch<SetStateAction<Overlay | null>>
+  setRenaming: Dispatch<SetStateAction<string | null>>
+  setCtx: Dispatch<SetStateAction<{ at: Anchor; items: MenuItems } | null>>
+  setUnfold: Dispatch<SetStateAction<boolean>>
+  toggleSide: () => void
+  setPlan: Dispatch<SetStateAction<PlanPick>>
+  chatPlan: (on: boolean) => Promise<unknown> | undefined
+  archiveWs: WorkspaceActs['archiveWs']
+  showChanges: ShowChanges
+  busy: ChatActs['busy']
+  continueWith: ChatActs['continueWith']
+  cycleEffort: ChatActs['cycleEffort']
+  native: TabActs['native']
+  remove: ChatActs['remove']
+  interrupt: ChatActs['interrupt']
+  remote: ChatActs['remote']
+  review: ChatActs['review']
+  forkAt: ChatActs['forkAt']
+  openEditor: LinkActs['openEditor']
+  settings: OpenSettings
+  openFactory: OpenFactory
+  wsViewOpen: LinkActs['wsViewOpen']
+  wsViewRun: LinkActs['wsViewRun']
+  viewsOf: (h: HostState, projectId: string) => string[]
+  addProject: AddProject
+  quickWs: WorkspaceActs['quickWs']
+  newChat: () => void
+  createFrom: (host: string, p: Project) => void
+  addHost: () => void
+  hostItems: () => MenuItems
+  statusItems: () => MenuItems
+  putWs: WorkspaceActs['putWs']
+}
+
+export const commandItems = (
+  {
+    view,
+    remoteBusy,
+    phone,
+    rightOpen,
+    wsKey,
+    wsRow,
+    cur,
+    composing,
+    lastEnd,
+    agent,
+    newPlan,
+    dock,
+    defScript,
+    here,
+  }: CommandItemsModel,
+  {
+    setOverlay,
+    setRenaming,
+    setCtx,
+    setUnfold,
+    toggleSide,
+    setPlan,
+    chatPlan,
+    archiveWs,
+    showChanges,
+    busy,
+    continueWith,
+    cycleEffort,
+    native,
+    remove,
+    interrupt,
+    remote,
+    review,
+    forkAt,
+    openEditor,
+    settings,
+    openFactory,
+    wsViewOpen,
+    wsViewRun,
+    viewsOf,
+    addProject,
+    quickWs,
+    newChat,
+    createFrom,
+    addHost,
+    hostItems,
+    statusItems,
+    putWs,
+  }: CommandItemsActions,
+): Cmd[] =>
+  remoteCut([
+    { id: 'palette', key: 'k', label: t('cmd.palette'), run: () => setOverlay({ k: 'palette', q: '' }) },
+    { id: 'newChat', key: 'n', label: t('cmd.newChat'), run: newChat, off: !wsRow },
+    {
+      id: 'newWs',
+      key: 'N',
+      label: t('cmd.newWs'),
+      run: () => here && quickWs(here.h.name, here.p),
+      off: !here || !canAddWs(here.h, here.p),
+    },
+    {
+      id: 'createFrom',
+      label: t('cmd.createFrom'),
+      run: () => here && createFrom(here.h.name, here.p),
+      off: !here || !canAddWs(here.h, here.p),
+      keywords: 'branch pull request pr',
+    },
+    {
+      id: 'archive',
+      key: 'A',
+      label: t('cmd.archive'),
+      run: () => wsRow && archiveWs(wsRow.host, wsRow.ws),
+      off: !wsRow || wsRow.ws.mode !== 'worktree' || !!wsRow.ws.archivedAt,
+    },
+    {
+      id: 'pin',
+      key: 'P',
+      label: t(wsKey && placeOf(shelf(), wsKey) === 'pin' ? 'cmd.unpin' : 'cmd.pin'),
+      run: () => wsKey && putWs(wsKey, placeOf(shelf(), wsKey) === 'pin' ? null : 'pin'),
+      off: !wsRow || !!wsRow.ws.archivedAt,
+    },
+    {
+      id: 'rename',
+      bare: 'F2',
+      label: t('cmd.renameWs'),
+      run: () => wsKey && setRenaming(`w${wsKey}`),
+      off: !wsRow?.host.connected || !!wsRow.ws.archivedAt,
+    },
+    {
+      id: 'hosts',
+      key: 'H',
+      label: t('cmd.hosts'),
+      run: () => {
+        const b = document.querySelector('.host-sw')
+        if (b) setCtx({ at: b.getBoundingClientRect(), items: hostItems() })
+      },
+    },
+    { id: 'addProject', key: 'O', label: t('cmd.addProject'), run: () => addProject(), keywords: 'repo folder open' },
+    {
+      id: 'editor',
+      key: 'e',
+      label: t('cmd.editor', { editor: EDITORS[prefs().editor]() }),
+      run: () => wsRow && openEditor(wsRow.host.name, wsRow.ws.dir),
+      off: !wsRow,
+    },
+    { id: 'native', key: 'o', label: t('cmd.native'), run: () => run(native()), off: !cur },
+    { id: 'shell', key: 't', label: t('cmd.shell'), run: () => dock.add(), off: !wsRow },
+    {
+      id: 'run',
+      key: 'r',
+      label: t('cmd.run', { name: defScript ? scriptTitle(defScript) : '' }),
+      off: !defScript,
+      run: () => defScript && (defScript.running ? dock.stop([defScript.name]) : dock.run(defScript.name)),
+    },
+    {
+      id: 'review',
+      label: t('review.action'),
+      run: () => cur && review(cur.host.name, cur.session.workspace.id, cur.session.reviewOf ?? cur.session.id),
+      off: !cur,
+      keywords: 'review verdict approve reject codex claude',
+    },
+    {
+      id: 'changes',
+      label: t('menu.showChanges'),
+      run: () => showChanges(),
+      off: !wsRow,
+      keywords: 'diff review all changes',
+    },
+    { id: 'sidebar', key: 'b', label: t('bar.left'), run: () => setPrefs({ leftOpen: !prefs().leftOpen }), off: phone },
+    { id: 'panel', key: 'd', label: t('bar.side'), run: toggleSide, off: !wsRow },
+    {
+      id: 'dock',
+      key: 'j',
+      label: t('cmd.dock'),
+      run: () =>
+        rightOpen
+          ? setPrefs({ dockMin: !prefs().dockMin })
+          : (setUnfold(true), setPrefs({ sideOpen: true, dockMin: false })),
+      off: !wsRow,
+      keywords: 'terminal setup run scripts fold',
+    },
+    {
+      id: 'interrupt',
+      key: '.',
+      label: t('cmd.interrupt'),
+      run: () => interrupt(),
+      off: !cur || !canInterrupt(cur.key, cur.session.status),
+    },
+    { id: 'remove', key: 'Backspace', label: t('cmd.removeChat'), run: () => remove(), off: !cur || composing }, // the composer hides the chat
+    {
+      id: 'remote',
+      label: t('cmd.remote'),
+      run: () => cur && remote(cur),
+      off: !cur || composing || remoteBusy.has(cur.key),
+      keywords: 'claude.ai mirror',
+    },
+    { id: 'import', key: 'i', label: t('cmd.import'), run: () => setOverlay({ k: 'import' }) },
+    { id: 'addHost', label: t('cmd.addHost'), run: addHost, keywords: 'ssh' },
+    { id: 'settings', key: ',', label: t('cmd.settings'), run: () => settings() },
+    {
+      id: 'notices',
+      label: t('cmd.notices'),
+      run: () => setOverlay({ k: 'notices' }),
+      keywords: 'toasts errors log history',
+    },
+    {
+      id: 'status',
+      key: 'S',
+      label: t('cmd.status'),
+      run: () => {
+        const b = document.querySelector('.statusbar')
+        b && setCtx({ at: b.getBoundingClientRect(), items: statusItems() })
+      },
+      keywords: 'hosts projects workspaces summary',
+    },
+    { id: 'keys', key: '/', label: t('cmd.keys'), run: () => setOverlay({ k: 'keys' }), keywords: 'shortcuts hotkeys' },
+    {
+      id: 'usage',
+      key: 'u',
+      label: t('cmd.usage'),
+      run: () => setOverlay({ k: 'usage' }),
+      off: !wsRow || view !== 'chat' || (!cur && !composing),
+      keywords: 'limits plan quota credits context compact',
+    },
+    {
+      id: 'work',
+      label: t('work.cmd'),
+      run: () => setOverlay({ k: 'work' }),
+      keywords: 'board tickets issues kanban factory',
+    },
+    {
+      id: 'factory',
+      label: t('factory.cmd'),
+      run: () => openFactory(),
+      keywords: 'line queue andon agents',
+      off: !lab('factory'),
+    },
+    ...(wsRow
+      ? viewsOf(wsRow.host, wsRow.ws.projectId).flatMap((name) => [
+          {
+            id: `view:${name}`,
+            label: t('view.cmd', { name }),
+            run: () => wsViewOpen(wsRow.host.name, wsRow.ws, name),
+            keywords: `views map ${wsLabel(wsRow.ws)}`,
+          },
+          {
+            id: `viewRun:${name}`,
+            label: t('view.cmdRebuild', { name }),
+            run: () => wsViewRun(wsRow.host.name, wsRow.ws, name),
+            keywords: 'views map build',
+          },
+        ])
+      : []),
+    {
+      id: 'labs',
+      label: t('labs.title'),
+      run: () => setOverlay({ k: 'labs' }),
+      keywords: 'labs experiments эксперименты',
+    }, // the palette lists it only once "labs" is typed whole
+    {
+      id: 'report',
+      label: t('cmd.report'),
+      run: () => setOverlay({ k: 'report' }),
+      keywords: 'usage cost tokens spend accounts',
+    },
+    {
+      id: 'handoff',
+      label: t('cmd.handoff'),
+      run: () => cur && continueWith(cur),
+      off: !cur || composing || busy(cur),
+      keywords: 'handoff agent claude codex opencode',
+    },
+    {
+      id: 'fork',
+      label: t('fork.tab'),
+      run: () => cur && lastEnd && forkAt(cur)('tab', lastEnd.seq),
+      off: !cur || composing || busy(cur) || !lastEnd,
+      keywords: 'fork branch copy',
+    },
+    // ⇧Tab: the composer's key
+    {
+      id: 'plan',
+      bare: `${SHIFT}Tab`,
+      label: t('cmd.plan'),
+      run: () => (composing ? setPlan(newPlan ? 'off' : 'on') : chatPlan(!cur?.session.plan)),
+      off: !(composing ? PLAN_AGENTS.includes(agent) : cur && PLAN_AGENTS.includes(cur.session.agent)),
+      keywords: 'plan mode',
+    },
+    { id: 'effort', key: '?', label: t('cmd.cycleEffort'), run: cycleEffort, off: !wsRow || (!composing && !cur) },
+  ])
+
+// On a paired device (serve --remote, REMOTE_METHODS) what it may not do is never offered: terminals and the agent's own
+// CLI, hosts and projects, installs, removal, the editor, forks, handoffs, review, model and plan switches.
+const REMOTE_OFF = new Set([
+  'createFrom',
+  'hosts',
+  'addProject',
+  'editor',
+  'native',
+  'shell',
+  'run',
+  'review',
+  'dock',
+  'remove',
+  'remote',
+  'import',
+  'addHost',
+  'handoff',
+  'fork',
+  'plan',
+  'effort',
+  'labs',
+])
+
+const remoteCut = (cs: Cmd[]) => (isRemote ? cs.map((c) => (REMOTE_OFF.has(c.id) ? { ...c, off: true } : c)) : cs)
