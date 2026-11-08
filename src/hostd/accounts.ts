@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve as absolute } from 'node:path'
 
+import { AGENT_TRAITS } from '../agents.ts'
 import { claudeAuthStatus, codexAuthFile, jwtClaims, type ClaudeAuthStatus } from '../external-schema.ts'
 import { AGENT_EXE, AGENT_HOME, type Account, type AgentKind } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
@@ -19,7 +20,6 @@ interface Opts {
   now?: () => number
 }
 
-const DEFAULT_HOME: Partial<Record<AgentKind, string>> = { claude: '.claude', codex: '.codex' }
 const TTL = 60_000
 const cache = new Map<string, { at: number; p: Promise<Account> }>()
 export const resetAccounts = () => cache.clear()
@@ -56,66 +56,80 @@ const apiKey = (agent: AgentKind, key: string, label: string): Account => ({
   label,
 })
 
-async function resolve(agent: AgentKind, env: Env, o: Opts): Promise<Account> {
-  const unknown: Account = { id: 'unknown', agent, kind: 'other' }
-  if (agent === 'claude') {
-    if (env.ANTHROPIC_API_KEY) return apiKey(agent, env.ANTHROPIC_API_KEY, 'anthropic')
-    const j = await (o.claudeStatus ?? accountProbe.claudeStatus)(env)
-    if (!j?.loggedIn) return unknown
-    if (j.authMethod === 'claude.ai' && j.email) {
+// Each agent's login, from its env or files. cached: kept 60 s (claude's status spawns a process; codex reads a file).
+const RESOLVE: Record<
+  AgentKind,
+  { cached: boolean; resolve: (agent: AgentKind, env: Env, o: Opts, unknown: Account) => Promise<Account> }
+> = {
+  claude: {
+    cached: true,
+    async resolve(agent, env, o, unknown) {
+      if (env.ANTHROPIC_API_KEY) return apiKey(agent, env.ANTHROPIC_API_KEY, 'anthropic')
+      const j = await (o.claudeStatus ?? accountProbe.claudeStatus)(env)
+      if (!j?.loggedIn) return unknown
+      if (j.authMethod === 'claude.ai' && j.email) {
+        return {
+          id: j.email,
+          agent,
+          kind: 'subscription',
+          ...(j.subscriptionType && { label: j.subscriptionType }),
+          email: j.email,
+        }
+      }
+      const who = j.email ?? j.orgName
+      return who ? { id: 'console:' + who, agent, kind: 'other' } : unknown
+    },
+  },
+  codex: {
+    cached: false,
+    async resolve(agent, env, o, unknown) {
+      if (env.OPENAI_API_KEY) return apiKey(agent, env.OPENAI_API_KEY, 'openai')
+      const text = (o.readFile ?? readText)(join(env.CODEX_HOME ?? join(homedir(), '.codex'), 'auth.json'))
+      let j
+      try {
+        j = text ? parse(codexAuthFile, JSON.parse(text), 'codex auth.json') : null
+      } catch {
+        return unknown
+      }
+      if (j?.OPENAI_API_KEY) return apiKey(agent, j.OPENAI_API_KEY, 'openai')
+      const t = j?.tokens
+      if (!t?.account_id) return unknown
+      let email
+      try {
+        email = parse(
+          jwtClaims,
+          JSON.parse(Buffer.from(String(t.id_token).split('.')[1] ?? '', 'base64url').toString()),
+          'codex id_token',
+        ).email
+      } catch {}
       return {
-        id: j.email,
+        id: t.account_id,
         agent,
         kind: 'subscription',
-        ...(j.subscriptionType && { label: j.subscriptionType }),
-        email: j.email,
+        ...(email && { email }),
+        ...(j?.auth_mode && { label: j.auth_mode }),
       }
-    }
-    const who = j.email ?? j.orgName
-    return who ? { id: 'console:' + who, agent, kind: 'other' } : unknown
-  }
-  if (agent === 'codex') {
-    if (env.OPENAI_API_KEY) return apiKey(agent, env.OPENAI_API_KEY, 'openai')
-    const text = (o.readFile ?? readText)(join(env.CODEX_HOME ?? join(homedir(), '.codex'), 'auth.json'))
-    let j
-    try {
-      j = text ? parse(codexAuthFile, JSON.parse(text), 'codex auth.json') : null
-    } catch {
-      return unknown
-    }
-    if (j?.OPENAI_API_KEY) return apiKey(agent, j.OPENAI_API_KEY, 'openai')
-    const t = j?.tokens
-    if (!t?.account_id) return unknown
-    let email
-    try {
-      email = parse(
-        jwtClaims,
-        JSON.parse(Buffer.from(String(t.id_token).split('.')[1] ?? '', 'base64url').toString()),
-        'codex id_token',
-      ).email
-    } catch {}
-    return {
-      id: t.account_id,
-      agent,
-      kind: 'subscription',
-      ...(email && { email }),
-      ...(j?.auth_mode && { label: j.auth_mode }),
-    }
-  }
-  if (agent === 'opencode' && env.OPENROUTER_API_KEY) return apiKey(agent, env.OPENROUTER_API_KEY, 'openrouter')
-  return unknown
+    },
+  },
+  opencode: {
+    cached: false,
+    resolve: async (agent, env, _o, unknown) =>
+      env.OPENROUTER_API_KEY ? apiKey(agent, env.OPENROUTER_API_KEY, 'openrouter') : unknown,
+  },
+  antigravity: { cached: false, resolve: async (_agent, _env, _o, unknown) => unknown },
 }
+const resolve = (agent: AgentKind, env: Env, o: Opts) =>
+  RESOLVE[agent].resolve(agent, env, o, { id: 'unknown', agent, kind: 'other' })
 
-// Only claude is cached, 60 s: its status spawns a process; codex reads a file. A failure (unknown) is never
-// kept, so a transient error doesn't pin the account; a re-login shows within the TTL.
+// Only a cached agent's account (RESOLVE) is kept, 60 s. A failure (unknown) is never kept, so a transient error doesn't pin the account; a re-login shows within the TTL.
 export function resolveAccount(agent: AgentKind, env: Env, o: Opts = {}): Promise<Account> {
   // The agent's default home is the var unset: claude keys its keychain login on whether CLAUDE_CONFIG_DIR is set,
   // so set to ~/.claude it reports no login.
   const v = AGENT_HOME[agent],
     dir = env[v],
-    def = DEFAULT_HOME[agent]
+    def = AGENT_TRAITS[agent].home
   if (dir && def && absolute(dir) === join(env.HOME || homedir(), def)) env = { ...env, [v]: undefined }
-  if (agent !== 'claude') return resolve(agent, env, o)
+  if (!RESOLVE[agent].cached) return resolve(agent, env, o)
   const k = sha(JSON.stringify(Object.entries(env).sort(([a], [b]) => (a < b ? -1 : 1))))
   const now = (o.now ?? Date.now)()
   const hit = cache.get(k)

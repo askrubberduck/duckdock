@@ -1,3 +1,5 @@
+import os from 'node:os'
+
 import { capDiff, content, unified } from '../diff.ts'
 import {
   CODEX_ITEMS,
@@ -14,6 +16,7 @@ import {
   type CodexNotification,
   type CodexRateLimits,
   type CodexRequest,
+  type CodexThread,
   type CodexUsage,
 } from '../external-schema.ts'
 import { exitOf, killGroup, lines } from '../hostd/proc.ts'
@@ -35,6 +38,7 @@ import {
   type UsageWindow,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
+import { isStep, type AgentImport, type Found, type Step } from './import.ts'
 import { schemaContent, schemaQuestions } from './questions.ts'
 import { todosOf } from './todos.ts'
 
@@ -401,7 +405,7 @@ function kill(p: { pid: number; kill(): void }) {
 }
 
 // `codex app-server` over stdio, handshake done. onExit runs once stdout ends (or the process is gone); pending calls fail then.
-export async function appServer(
+async function appServer(
   o: {
     binary?: string
     cwd: string
@@ -496,7 +500,7 @@ async function allModels(call: (method: string, params: unknown) => Promise<unkn
 }
 
 // f with a short-lived app-server, killed once f settles.
-export async function withAppServer<T>(
+async function withAppServer<T>(
   o: Parameters<typeof appServer>[0],
   f: (call: (method: string, params: unknown) => Promise<unknown>) => Promise<T>,
 ) {
@@ -843,4 +847,47 @@ export const codex: AdapterFactory = async (opts) => {
     },
   }
   return adapter
+}
+
+// codex's app-server, as the adapter runs it: thread/read finds the thread (an error: none), its turns hold the items
+// the live mapping takes. ponytail: the thread's current model stands for every turn's.
+async function codexSession(id: string, o: { binary?: string; env?: Record<string, string> }): Promise<Found | null> {
+  const { p, call } = await appServer({ ...o, cwd: os.homedir() })
+  const read = (includeTurns: boolean) =>
+    call('thread/read', { threadId: id, includeTurns }).then((r) => parse(CX.read, r, 'codex thread/read').thread)
+  const t = await read(false).catch(() => null)
+  if (!t) return (p.kill(), null)
+  return { cwd: t.cwd, title: t.name ?? undefined, steps: () => read(true).then(codexSteps), close: () => p.kill() }
+}
+function codexSteps(t: CodexThread): Step[] {
+  const steps: Step[] = t.model ? [{ type: 'model', model: t.model }] : []
+  for (const it of t.turns.flatMap((x) => x.items)) {
+    if (it.type !== 'userMessage') steps.push(...mapCodexNotification('item/completed', { item: it }).filter(isStep))
+    else {
+      const text = parse(CX.userMessage, it, 'codex userMessage')
+        .content.map((c) => (c.type === 'text' ? c.text : ''))
+        .filter(Boolean)
+        .join('\n')
+      if (text) steps.push({ type: 'user', text })
+    }
+  }
+  return steps
+}
+
+// codex's stored threads (import.ts): its interactive and app-server threads whose cwd is dir (not sub-agents'),
+// through a short-lived app-server, not in dir: its project config stays unread.
+export const importer: AgentImport = {
+  session: codexSession,
+  list: (dir, o, limit) =>
+    withAppServer({ ...o, cwd: os.homedir() }, async (call) => {
+      const r = parse(
+        CX.list,
+        await call('thread/list', { cwd: dir, limit, sourceKinds: ['cli', 'vscode', 'exec', 'appServer'] }),
+        'codex thread/list',
+      )
+      return r.data.map((t) => ({ id: t.id, title: t.name || t.preview, at: t.updatedAt * 1000 }))
+    }),
+  rename: async (id, title, o) => {
+    await withAppServer({ ...o, cwd: os.homedir() }, (call) => call('thread/name/set', { threadId: id, name: title }))
+  },
 }

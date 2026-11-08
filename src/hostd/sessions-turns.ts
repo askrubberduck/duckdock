@@ -4,6 +4,7 @@ import { closeSync, constants, fstatSync, openSync, readSync, realpathSync, stat
 import { basename, join } from 'node:path'
 
 import { zeroTokens } from '../adapters/turn-usage.ts'
+import { AGENT_TRAITS } from '../agents.ts'
 import { MAX_SEND } from '../params-schema.ts'
 import {
   cleanName,
@@ -115,7 +116,6 @@ const knownAccounts = new WeakMap<Promise<Account>, Account>()
 const KEEP_TASKS = 20
 const TASK_TAIL = 16 << 10,
   AGENT_TAIL = 1 << 20
-const autoTitled = (a: AgentKind) => a === 'codex'
 // A branch slug from a title: its ascii words, at most 5 and 40 characters; "" when it has no ascii letter.
 const slugOf = (t: string) =>
   t
@@ -895,8 +895,8 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     }
     const opts = db.sessionOpts(s.id)
     change(opts)
-    if (s.agent === 'opencode' && opts.model !== undefined && !/^[^/]+\/.+$/.test(opts.model))
-      throw new Error(`opencode model must be provider/model, got ${opts.model}`)
+    if (AGENT_TRAITS[s.agent].providerModel && opts.model !== undefined && !/^[^/]+\/.+$/.test(opts.model))
+      throw new Error(`${s.agent} model must be provider/model, got ${opts.model}`)
     const v = settings.spawn(s.agent, s.workspace.projectId, opts)
     await check(s.agent, s.workspace.projectId, v.model, v.effort, v.fast, v.options)
     // after the awaited check: the opts as they are now (plan may have ended), with p's changes
@@ -1071,7 +1071,8 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       if (was) {
         db.setTitle(id, was)
         broadcast('session', must(id)) // insert told the clients its placeholder
-        if (!named && autoTitled(p.agent) && text.trim().split(/\s+/).length > titling.words) autoTitle(id, text, was)
+        if (!named && AGENT_TRAITS[p.agent].autoTitle && text.trim().split(/\s+/).length > titling.words)
+          autoTitle(id, text, was)
       }
       await adapterFor(s)
       return must(id)
@@ -1128,17 +1129,18 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       append(s.id, { type: 'user', text: p.text, ...(refs.length && { images: refs }), ...(relay && { relay }) })
       const title = !relay && s.title === s.workspace.name && titleOf(redact(p.text, l.secrets))
       if (title) retitle(s.id, title)
-      if (title && !cmd && autoTitled(s.agent) && p.text.trim().split(/\s+/).length > titling.words)
+      if (title && !cmd && AGENT_TRAITS[s.agent].autoTitle && p.text.trim().split(/\s+/).length > titling.words)
         autoTitle(s.id, redact(p.text, l.secrets), title)
       if (!midTurn(s.status)) startTurn(s.id)
       const a = await adapterFor(s)
       l.ctxSince = undefined
-      if (!(cmd && ctx && s.agent !== 'codex')) l.ran = l.ran!.slice(took) // that one holds the context for the next send
+      const steers = AGENT_TRAITS[s.agent].steersCommand
+      if (!(cmd && ctx && !steers)) l.ran = l.ran!.slice(took) // that one holds the context for the next send
       if (!cmd || !ctx) a.send(!ctx ? p.text : moved ? ctx : `${ctx}\n\n${p.text}`, imgs.length ? imgs : undefined)
       // codex steers it into the command's turn. opencode runs a command fire-and-forget (a steer could overtake it
       // and open the turn itself) and claude would queue it as a turn of its own, with no user message: the
       // context waits for the next plain send. ponytail: held in memory; a hostd restart drops it.
-      else if (s.agent !== 'codex') ((l.ctxSince = lastTurn), a.send(p.text))
+      else if (!steers) ((l.ctxSince = lastTurn), a.send(p.text))
       else (a.send(p.text), a.send(ctx))
       return {}
     },
@@ -1158,15 +1160,11 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       return {}
     },
 
-    // Asks a running agent; starts one only for an idle chat, and quietly. codex and antigravity have no commands: nothing spawned.
+    // Asks a running agent; starts one only for an idle chat, and quietly. One without commands (AGENT_TRAITS): nothing spawned.
     async commands(p: Params<'session.commands'>) {
       const s = liveSession(p.session)
       const running = lives.get(s.id)?.adapter
-      if (
-        s.agent === 'codex'
-        || s.agent === 'antigravity'
-        || (!running && (s.status !== 'idle' || lives.get(s.id)?.quietFailed))
-      )
+      if (!AGENT_TRAITS[s.agent].commands || (!running && (s.status !== 'idle' || lives.get(s.id)?.quietFailed)))
         return { commands: [] }
       const a = await (running ?? adapterFor(s, true)).catch(() => ((live(s.id).quietFailed = true), null))
       return { commands: (await a?.commands?.()) ?? [] }
@@ -1225,7 +1223,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         if (st.size > buf.length) while (i < 3 && i < n && (buf[i]! & 0xc0) === 0x80) i++
         const raw = buf.subarray(i, n).toString('utf8')
         if (agent) {
-          const chat = (await import('../adapters/import.ts')).agentChat(raw)
+          const chat = (await import('../adapters/claude.ts')).agentChat(raw)
           return {
             text: capRedacted(chat, (s) => redact(s, l!.secrets), TASK_TAIL, 'tail'),
             truncated: st.size > tail || chat.length > TASK_TAIL,

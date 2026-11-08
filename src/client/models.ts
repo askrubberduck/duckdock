@@ -1,3 +1,4 @@
+import { AGENT_TRAITS } from '../agents.ts'
 import type { Slot } from '../client-schema.ts'
 // Loadout and usage display shared by the web app (app/models.tsx, app/agents.tsx) and the TUI.
 import { locale, t } from '../i18n/index.ts'
@@ -119,7 +120,7 @@ export const specLabel = (v: string, typesafe = TYPESAFE_MODEL) => {
   return !m ? v || t('factory.modelOff') : m[1] ? `claude ${m[2]}` : `TypeSafe (${m[4] ?? typesafe})`
 }
 export function decisionModels(slots: Slot[], cur = '', typesafe?: string): { value: string; label: string }[] {
-  const claude = [...new Set(slots.filter((s) => s.agent === 'claude').map((s) => s.model))]
+  const claude = [...new Set(slots.filter((s) => AGENT_TRAITS[s.agent].decides).map((s) => s.model))]
   const specs = ['', 'typesafe', ...(claude.length ? claude : ['opus', 'sonnet', 'haiku']).map((m) => `claude:${m}`)]
   if (cur && !specs.includes(cur)) specs.push(cur)
   return specs.map((value) => ({ value, label: specLabel(value, typesafe) }))

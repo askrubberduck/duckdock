@@ -1,13 +1,17 @@
+import os from 'node:os'
+
 import { applyPatch, capDiff, content, hunk, unified } from '../diff.ts'
 import {
   oc as OC,
   OC_EVENTS,
+  OC_PARTS,
   ocEvent,
   ocPeek,
   type OcAgent,
   type OcCommand,
   type OcEvent,
   type OcFormField,
+  type OcMessage,
   type OcModelInfo,
   type OpenrouterKey,
 } from '../external-schema.ts'
@@ -38,6 +42,7 @@ import {
   type TokenCounts,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
+import { type AgentImport, type Found, type Step } from './import.ts'
 import { todosOf } from './todos.ts'
 import { addTokens, ocTokens, zeroTokens } from './turn-usage.ts'
 
@@ -166,7 +171,7 @@ export const newState = (sid = '', limits: Record<string, number> = {}): Opencod
   limits,
 })
 const once = (st: OpencodeState, key: string) => !st.seen.has(key) && !!st.seen.add(key)
-export const toolText = (content: unknown) =>
+const toolText = (content: unknown) =>
   Array.isArray(content)
     ? content
         .map((c: any) => (c?.type === 'text' ? c.text : ''))
@@ -174,8 +179,7 @@ export const toolText = (content: unknown) =>
         .join('\n')
     : ''
 // A tool call that failed by its metadata: a shell's exit status, codemode's execute's metadata.error.
-export const toolFailed = (meta: Record<string, unknown> | null | undefined) =>
-  (meta?.exit ?? 0) !== 0 || meta?.error === true
+const toolFailed = (meta: Record<string, unknown> | null | undefined) => (meta?.exit ?? 0) !== 0 || meta?.error === true
 
 // To the model that event billed: a turn may switch models (a compaction runs its own).
 function spent(
@@ -425,7 +429,7 @@ export const listUsage: ListUsage = async (o) => {
   return openrouterUsage(parse(OC.openrouter, await r.json(), 'openrouter key'))
 }
 
-export async function listening(stdout: ReadableStream<Uint8Array>): Promise<string> {
+async function listening(stdout: ReadableStream<Uint8Array>): Promise<string> {
   const dec = new TextDecoder()
   let buf = ''
   const reader = stdout.getReader()
@@ -481,7 +485,7 @@ async function versionOf(o: { binary?: string; env?: Record<string, string> }) {
 // no stdin to notice). untrusted: OPENCODE_DISABLE_PROJECT_CONFIG skips the repo's opencode.json(c), .opencode,
 // .claude and .agents and its AGENTS.md (checked in 2.0.32's source and against a real serve); the user's own config
 // still loads.
-export async function serve(o: {
+async function serve(o: {
   binary?: string
   cwd: string
   env?: Record<string, string>
@@ -555,10 +559,7 @@ export async function serve(o: {
 }
 
 // f with a short-lived serve, once it listens; killed once f settles, a failure with stderr's tail.
-export async function withServe<T>(
-  o: Parameters<typeof serve>[0],
-  f: (s: Awaited<ReturnType<typeof serve>>) => Promise<T>,
-) {
+async function withServe<T>(o: Parameters<typeof serve>[0], f: (s: Awaited<ReturnType<typeof serve>>) => Promise<T>) {
   const s = await serve(o)
   try {
     s.url = await listening(s.p.stdout)
@@ -862,4 +863,79 @@ async function start(opts: AdapterStart): Promise<Adapter> {
       await exitOf(p)
     },
   }
+}
+
+// opencode's serve, as the adapter runs it: the session (404: none) and its messages, oldest first, a page at a time.
+// Shell runs, synthetic and system messages are skipped.
+const PAGE = 200 // the most the endpoint gives at once
+async function opencodeSession(
+  id: string,
+  o: { binary?: string; env?: Record<string, string> },
+): Promise<Found | null> {
+  const s = await serve({ ...o, cwd: os.homedir(), untrusted: true })
+  const path = `/api/session/${encodeURIComponent(id)}`
+  let info
+  try {
+    s.url = await listening(s.p.stdout)
+    info = await s.api('GET', path).then(
+      (j) => parse(OC.session, j, 'opencode session'),
+      (e: Error) => (/: 40[04] /.test(e.message) ? null : Promise.reject(e)),
+    )
+  } catch (e) {
+    return s.failed(e)
+  }
+  const cwd = info?.data?.location?.directory
+  if (!cwd) return (s.p.kill(), null)
+  const steps = async () => {
+    const all: OcMessage[] = []
+    for (let cursor = ''; ;) {
+      const r = parse(
+        OC.messages,
+        await s.api(
+          'GET',
+          `${path}/message?limit=${PAGE}&${cursor ? `cursor=${encodeURIComponent(cursor)}` : 'order=asc'}`,
+        ),
+        'opencode messages',
+      )
+      all.push(...r.data)
+      if (r.data.length < PAGE || !r.cursor?.next) return all.flatMap(opencodeSteps)
+      cursor = r.cursor.next
+    }
+  }
+  return { cwd, title: info?.data?.title || undefined, steps, close: () => s.p.kill() }
+}
+function opencodeSteps(d: OcMessage): Step[] {
+  if (d.type === 'user') return d.text ? [{ type: 'user', text: d.text }] : []
+  if (d.type !== 'assistant') return []
+  const steps: Step[] = d.model?.providerID ? [{ type: 'model', model: ocModelId(d.model) }] : []
+  for (const part of d.content ?? []) {
+    if (!OC_PARTS.has(part.type)) continue
+    const c = parse(OC.part, part, 'opencode part')
+    if (c.type === 'text' && c.text) steps.push({ type: 'assistant_text', text: c.text })
+    else if (c.type === 'reasoning' && c.text) steps.push({ type: 'thinking', text: c.text })
+    else if (c.type === 'tool') {
+      const st = c.state ?? {}
+      steps.push({ type: 'tool_call', id: c.id, name: c.name, input: st.input })
+      // As the live mapping's ends: a shell's exit status, codemode's metadata.error.
+      if (st.status === 'completed' || st.status === 'error')
+        steps.push({
+          type: 'tool_result',
+          id: c.id,
+          output: toolText(st.content) || st.error?.message || '',
+          isError: st.status === 'error' || toolFailed(st.metadata),
+        })
+      if (c.name === 'todowrite' && st.status === 'completed' && !st.metadata?.error)
+        steps.push(...(todosOf(st.input?.todos) as Step[])) // as the live mapping: once it applied
+    }
+  }
+  return steps
+}
+
+// opencode's stored sessions (import.ts): none to list; a rename is a session update through a short-lived server.
+export const importer: AgentImport = {
+  session: opencodeSession,
+  rename: (id, title, o) =>
+    withServe({ ...o, cwd: os.homedir(), untrusted: true }, (s) =>
+      s.api('PATCH', `/api/session/${encodeURIComponent(id)}`, { title }),
+    ),
 }

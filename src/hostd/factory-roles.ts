@@ -1,3 +1,4 @@
+import { AGENT_TRAITS } from '../agents.ts'
 import {
   settled,
   MAX_ASKS,
@@ -87,7 +88,8 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
     if (!isDoc(r) || r.lowered) return 'human'
     const a = config(r.project)?.accept,
       v = (Object.hasOwn(a ?? {}, r.kind) ? a![r.kind] : undefined) ?? a?.default ?? 'human'
-    return v !== 'human' && rolesOf(r.project)[roleAcceptor(v)!.name]?.agent === 'claude' ? v : 'human'
+    const role = v !== 'human' ? rolesOf(r.project)[roleAcceptor(v)!.name] : undefined
+    return role && AGENT_TRAITS[role.agent].roles ? v : 'human'
   }
   // A role's chat of the item, only while it is the one the line made for that role there.
   const roleOf = (r: Pick<ItemRow, 'roles' | 'workspace'>, name: string) => {
@@ -191,7 +193,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
   ) {
     const role = rolesOf(o.project)[name]
     if (!role) return human('the role is gone from [roles]')
-    if (role.agent !== 'claude') return human("the role's agent is not claude (only claude's is read-only)") // settings refuse it; a row past them still gets no chat
+    if (!AGENT_TRAITS[role.agent].roles) return human("the role's agent is not claude (only claude's is read-only)") // settings refuse it; a row past them still gets no chat
     let s = o.chat()
     if (s && !settled(s.status)) return // its turn's end comes back here
     if (!s || s.status === 'error') {

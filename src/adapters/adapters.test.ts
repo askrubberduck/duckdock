@@ -18,6 +18,7 @@ import {
 import { until } from '../test-hostd.ts'
 import { agyArgs, antigravity, listModels as listAgyModels, mapAgyEvent, newAgyState } from './antigravity.ts'
 import {
+  agentChat,
   claude,
   claudeAgentOptions,
   neverRules,
@@ -42,7 +43,6 @@ import {
   mapCodexNotification,
   nextTurn,
 } from './codex.ts'
-import { agentChat } from './import.ts'
 import {
   commandLimits,
   COMPACTION_LOOP,
