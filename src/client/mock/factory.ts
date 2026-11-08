@@ -1,8 +1,9 @@
 // local's factory line on demo (p1): no agents run, so items move only by the human's calls.
+
+import { classIn, gist, kindsFrom, readOf } from '../../hostd/factory-policy.ts'
 import {
   canMove,
   classLimits,
-  factoryClasses,
   factoryOf,
   FACTORY_DEFAULTS,
   FACTORY_JUDGMENTS,
@@ -25,7 +26,7 @@ import type {
   Session,
 } from '../../protocol.ts'
 import { wilson } from '../../stats.ts'
-import { acceptanceOf, draftOf, kindOfBody, onLineOf, readyRowOf } from '../../tickets-shared.ts'
+import { onLineOf, readyRowOf } from '../../tickets-shared.ts'
 import { factoryItem } from '../lane-fixture.ts'
 import { escapable } from '../lane.ts'
 import type { Ctx, Deps, Handlers } from './index.ts'
@@ -476,8 +477,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           }
         return { items, skipped }
       }
-      const old = fItems.find((i) => i.key === p.key),
-        kind = kindOfBody(v.body)
+      const old = fItems.find((i) => i.key === p.key)
       // at the gate: the human's go (hostd's put, gated)
       if (old && GATE.includes(old.state)) return (fMove(old, 'queued', 'by the human'), { items: [old], skipped: [] })
       if (old && !OFF_LINE.includes(old.state)) throw new Error(`${p.key} is on the line already`)
@@ -485,29 +485,18 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         throw new Error(
           `${p.key} waits for you to see its acceptance by ${String(old.acceptedBy).replace(/^role:/, '')}`,
         )
-      if (v.ticket.category !== 'todo' && v.ticket.category !== 'started')
-        throw new Error(`${p.key} is ${v.ticket.state} in the tracker: only an open ticket goes on the line`)
-      if (!kind) throw new Error(`${p.key} has no "Kind: <name>" line in its description: add one`)
-      if (!acceptanceOf(v.body).length)
-        throw new Error(
-          `${p.key} has no list under an "Acceptance criteria" heading in its description: add its criteria`,
-        )
-      const blockedBy = (v.blockedBy ?? []).map((x) => x.key)
-      const done = cx.call(host, 'settings.get', { project: p.project }).effective.factory?.kinds?.[kind]?.done
+      // hostd's read of the ticket: open, its kind one of the project's, its criteria
+      const t = readOf(kindsFrom(cx.call(host, 'settings.get', { project: p.project }).effective.factory), v)
       const i = factoryItem(p.project, p.key, 'queued', Date.now(), {
-        kind,
-        // a built-in kind's done is fixed (hostd kindsOf): code commits, the rest documents
-        ...(kind !== 'code'
-          && ((FACTORY_KINDS as readonly string[]).includes(kind) || done !== 'commits') && {
-            doc: true as const,
-          }),
-        prompt: draftOf(v),
-        url: v.ticket.url,
+        kind: t.kind,
+        ...(t.done === 'document' && { doc: true as const }),
+        prompt: t.prompt,
+        url: t.url,
         run: (old?.run ?? 0) + 1,
-        parent: v.parent ?? null,
-        parentTitle: v.parentTitle ?? null,
-        blockedBy,
-        blocked: !!blockedBy.length,
+        parent: t.parent,
+        parentTitle: t.parent_title,
+        blockedBy: t.blockers,
+        blocked: !!t.blockers.length,
       })
       fItems.splice(0, fItems.length, ...fItems.filter((x) => x.key !== p.key), i)
       fLog.push({ project: p.project, key: p.key, run: i.run, ts: Date.now(), from: null, to: 'queued', reason: null })
@@ -647,7 +636,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         ts: Date.now(),
         from: i.state,
         to: i.state,
-        reason: `answered by human after ${Math.round((Date.now() - i.asking.ts) / 60_000)}m: ${p.text.trim().slice(0, 300)}`,
+        reason: `answered by human after ${Math.round((Date.now() - i.asking.ts) / 60_000)}m: ${gist(p.text)}`,
       })
       const s = H(host).sessions.find((x) => x.id === i.session && x.asking?.key === i.key)
       if (s) {
@@ -788,9 +777,9 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       const i = fItems.find((x) => x.project === p.project && x.key === p.key)
       if (!i) throw new Error(`${p.key} is not on the line`)
       if (OFF_LINE.includes(i.state)) throw new Error(`${i.key} is ${i.state}: its class is settled`)
-      const ks = Object.keys(factoryClasses())
-      if (!ks.includes(p.class)) throw new Error(`class must be one of ${ks.join(', ')}`)
-      return Object.assign(i, { class: p.class, classBy: 'human' as const, limits: classLimits(p.class) })
+      const f = cx.call(host, 'settings.get', { project: p.project }).effective.factory
+      classIn(f, p.class)
+      return Object.assign(i, { class: p.class, classBy: 'human' as const, limits: classLimits(p.class, f) })
     },
     'factory.gate': (host, p) => {
       const i = fItems.find((x) => x.project === p.project && x.key === p.key)
@@ -813,9 +802,9 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         throw new Error(`${i.key}'s kind and blockers are its ticket's: edit the ticket`)
       if (p.kind) i.kind = p.kind
       if (p.class !== undefined && p.verdict !== 'go') throw new Error(`class goes with go, not ${p.verdict}`)
-      if (p.class !== undefined && !Object.hasOwn(factoryClasses(), p.class))
-        throw new Error(`class must be one of ${Object.keys(factoryClasses()).join(', ')}`)
-      if (p.class) Object.assign(i, { class: p.class, classBy: 'human', limits: classLimits(p.class) })
+      const f = cx.call(host, 'settings.get', { project: p.project }).effective.factory
+      if (p.class !== undefined) classIn(f, p.class)
+      if (p.class) Object.assign(i, { class: p.class, classBy: 'human', limits: classLimits(p.class, f) })
       if (p.verdict === 'research') {
         const key = `FP-${fItems.filter((x) => x.key.startsWith('FP-')).length + 1}`
         fItems.push({

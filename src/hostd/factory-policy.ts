@@ -6,6 +6,7 @@ import {
   AFTER_MERGE,
   classLimits,
   ENDS,
+  factoryClasses,
   FACTORY_CLASS,
   FACTORY_DEFAULTS as DEFAULTS,
   FACTORY_KINDS,
@@ -346,6 +347,26 @@ export const mergeFirstWait = (
   return null
 }
 
+// The project's kinds (c: its factory settings): the built-in ones (their done fixed) with the owner's additions, and
+// the owner's own.
+export const kindsFrom = (c: Pick<FactorySettings, 'kinds'> | null | undefined): Kinds => ({
+  ...Object.fromEntries(FACTORY_KINDS.map((k) => [k, { done: k === 'code' ? 'commits' : 'document' }])),
+  ...Object.fromEntries(
+    Object.entries(c?.kinds ?? {}).map(([k, v]) => [
+      k,
+      {
+        ...v,
+        done: (FACTORY_KINDS as readonly string[]).includes(k) ? (k === 'code' ? 'commits' : 'document') : v.done!,
+      },
+    ]),
+  ),
+})
+// A class name checked against the project's classes (c: its factory settings).
+export const classIn = (c: Pick<FactorySettings, 'classes'> | null | undefined, v: string) => {
+  const ks = Object.keys(factoryClasses(c))
+  if (!ks.includes(v)) throw new Error(`class must be one of ${ks.join(', ')}`)
+  return v
+}
 // A kind name checked against the project's kinds: its kind and done, else what it must be.
 export const kindIn = (ks: Kinds, v: unknown, what = 'kind') => {
   if (typeof v !== 'string' || !Object.hasOwn(ks, v))
