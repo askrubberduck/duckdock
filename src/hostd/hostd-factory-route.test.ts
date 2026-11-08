@@ -112,6 +112,22 @@ test('3: factory.route over seeded runs gives shares, intervals and the best mod
     ['C-1', 'code', 'commits', 'opus', 'kept', 2],
     ['C-2', 'code', 'commits', 'opus', 'closed', 2],
   ])
+  // A run moved on past an end (a kill revised to go, working again) is unfinished: the router counts it nowhere.
+  const db = openDb(home).raw,
+    now = Date.now()
+  db.query(
+    "INSERT INTO factory_items (project, key, state, prompt, kind, done, builder_agent, builder_model, spent, created_at, updated_at) VALUES (?, 'R-6', 'working', 'R-6', 'research', 'document', 'claude', 'opus', 1, 0, 0)",
+  ).run(p.id)
+  for (const [from, to, ago] of [
+    [null, 'proposed', 4],
+    ['proposed', 'queued', 3],
+    ['queued', 'dropped', 2],
+    ['dropped', 'queued', 1],
+    ['queued', 'working', 0.5],
+  ] as const)
+    db.query(
+      "INSERT INTO factory_log (project, key, ts, from_state, to_state, reason, run) VALUES (?, 'R-6', ?, ?, ?, NULL, 1)",
+    ).run(p.id, now - ago * DAY, from, to)
   const [r] = await c.call<FactoryRoute[]>('factory.route', { project: p.id })
   const [lo4, hi4] = wilson(4, 5),
     [lo3, hi3] = wilson(3, 3),
@@ -230,33 +246,6 @@ test("6: the builder's model as resolved (the agent settings' default, then as i
   await l.c.call('factory.resolve', { project: l.p.id, key: 'ENG-1', to: 'queued' })
   await until(() => (models.length > 1 ? true : null), 10_000, 'the new chat')
   expect(models[1]).toBe('claude-opus-h-1')
-}, 30_000)
-
-test('7: a run moved on past an end (a kill revised to go, working again) is unfinished: the router counts it nowhere', async () => {
-  const { c, p, home } = await line('hang')
-  seed(
-    home,
-    p.id,
-    [1, 2, 3, 4].map((n) => [`R-${n}`, 'research', 'document', 'opus', 'accepted', 1]),
-  )
-  const db = openDb(home).raw,
-    now = Date.now()
-  db.query(
-    "INSERT INTO factory_items (project, key, state, prompt, kind, done, builder_agent, builder_model, spent, created_at, updated_at) VALUES (?, 'R-5', 'working', 'R-5', 'research', 'document', 'claude', 'opus', 1, 0, 0)",
-  ).run(p.id)
-  for (const [from, to, ago] of [
-    [null, 'proposed', 4],
-    ['proposed', 'queued', 3],
-    ['queued', 'dropped', 2],
-    ['dropped', 'queued', 1],
-    ['queued', 'working', 0.5],
-  ] as const) {
-    db.query(
-      "INSERT INTO factory_log (project, key, ts, from_state, to_state, reason, run) VALUES (?, 'R-5', ?, ?, ?, NULL, 1)",
-    ).run(p.id, now - ago * DAY, from, to)
-  }
-  const [r] = await c.call<FactoryRoute[]>('factory.route', { project: p.id })
-  expect(r!.kinds[0]).toMatchObject({ kind: 'research', models: [{ model: 'opus', k: 4, n: 4 }], best: null })
 }, 30_000)
 
 test("8: the human's model at enqueue wins over the kind's and the router's; stored on the run", async () => {

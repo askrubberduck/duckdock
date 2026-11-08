@@ -4,18 +4,24 @@ import { describe, expect, test } from 'bun:test'
 import { FACTORY_DEFAULTS, FACTORY_WATCH, type FactoryState, type FactoryVerdict } from '../protocol.ts'
 import type { Ticket, TicketView } from '../tickets.ts'
 import {
+  acceptorFor,
+  actAfter,
   admissionFrom,
   backoff,
+  closestLesson,
   covers,
   maybeOut,
   outEntry,
   probed,
   stillProbed,
   autopassOf,
+  blockerWhy,
   defectOf,
   fastLines,
   heldOf,
   heldUntil,
+  inspectNext,
+  lessonSpec,
   limitsOf,
   mergeFirstWait,
   openBlockers,
@@ -23,12 +29,15 @@ import {
   readOf,
   releaseHeldOf,
   releaseNext,
+  retryLeft,
+  roleAcceptor,
   roomFor,
   routeFrom,
   settleOf,
   statusText,
   unready,
   unreadUntil,
+  watchLog,
   watchNote,
   zoneOf,
   type FactoryConfig,
@@ -73,6 +82,11 @@ describe('limits', () => {
   })
 })
 
+test('a retry left while attempts are under retries', () => {
+  expect([0, 1, 2].map((attempts) => retryLeft({ attempts }, { retries: 2 }))).toEqual([true, true, false])
+  expect(retryLeft({ attempts: 0 }, { retries: 0 })).toBe(false) // none: the first defect is the human's
+})
+
 describe('wip room', () => {
   const at = (key: string, state: FactoryState, session: string | null = null) => ({
     project: 'p',
@@ -114,10 +128,12 @@ describe('wip room', () => {
     reads = 0
     expect(autopassOf(auto(false), 'agent:FP-1', false, spent(1e9))).toMatchObject({ rule: 1 })
     expect(reads).toBe(0) // no cap: the week is not read
+    expect(autopassOf(auto(0), 'tracker:Todo', false, spent(0))).toEqual({ why: 'week cap ($0 of $0)' }) // 0: a cap, not none
   })
 })
 
 describe('watchdog', () => {
+  const E = { session: 's', seq: 0, ts: 0 } // an event's envelope
   const w = FACTORY_WATCH,
     now = 10 * 3_600_000
   test('repeats, then silence, then a long turn', () => {
@@ -127,6 +143,47 @@ describe('watchdog', () => {
     expect(watchNote({ at: now, turn: now - 61.5 * 60_000, tool: 'Bash', n: 1 }, w, now)).toBe('turn 61m')
     expect(watchNote({ at: now, turn: now - 59 * 60_000, tool: 'Bash', n: 1 }, w, now)).toBeNull()
     expect(watchNote({ at: now, turn: 0, tool: 'Bash', n: 1 }, w, now)).toBeNull() // 0: no turn start known
+  })
+  test('a note stored when it changes, logged once per kind; cleared by the next event', () => {
+    expect(watchLog(null, null)).toEqual({ set: false, log: null })
+    expect(watchLog('silent 0m', null)).toEqual({ set: true, log: 'watch: silent 0m' })
+    expect(watchLog('silent 0m', 'silent 0m')).toEqual({ set: false, log: null }) // a tick past it: no second row
+    expect(watchLog('silent 1m', 'silent 0m')).toEqual({ set: true, log: null }) // minutes rewrite it
+    expect(watchLog('repeats Bash ×4', 'silent 1m')).toEqual({ set: true, log: 'watch: repeats Bash ×4' })
+    expect(watchLog(null, 'silent 1m')).toEqual({ set: true, log: null })
+    // any event is activity: a silent chat's next one leaves no note
+    const a = { at: now - 15 * 60_000, turn: null, call: '', tool: '', n: 0 }
+    expect(watchNote(a, w, now)).toBe('silent 15m')
+    expect(watchNote({ ...a, ...actAfter(a, { type: 'assistant_text', ...E, text: 'hi' }, now) }, w, now)).toBeNull()
+  })
+  test("a chat's act after each event", () => {
+    const a = { call: 'Bash\n{"command":"ls"}', n: 2 },
+      call = (command: string) => ({
+        type: 'tool_call' as const,
+        ...E,
+        id: 't',
+        name: 'Bash',
+        input: { command },
+      })
+    expect(actAfter(a, call('ls'), 5)).toEqual({ at: 5, n: 3, err: undefined }) // the same call counts on
+    expect(actAfter(a, call('pwd'), 5)).toEqual({
+      at: 5,
+      call: 'Bash\n{"command":"pwd"}',
+      tool: 'Bash',
+      n: 1,
+      err: undefined,
+    })
+    expect(actAfter(a, { type: 'error', ...E, message: '529' }, 5)).toEqual({ at: 5, err: '529' })
+    expect(actAfter(a, { type: 'assistant_text', ...E, text: 'x' }, 5)).toEqual({ at: 5, err: undefined })
+    expect(actAfter(a, { type: 'turn_start', ...E, turn: 1 }, 5)).toEqual({
+      at: 5,
+      turn: 5,
+      call: '',
+      n: 0,
+      err: undefined,
+      asked: new Map(),
+    })
+    expect(actAfter(a, { type: 'turn_end', ...E, turn: 1 }, 5)).toEqual({ at: 5 })
   })
 })
 
@@ -231,6 +288,7 @@ describe('claim and inspection', () => {
     expect(defectOf({ done: 'commits', doc: null }, { ahead: 2, dirty: 0 })).toBeNull()
     expect(defectOf({ done: 'commits', doc: null }, { ahead: 0, dirty: 0 })).toBe('no commits on the branch')
     expect(defectOf({ done: 'commits', doc: null }, { ahead: 1, dirty: 3 })).toBe('3 uncommitted change(s)')
+    expect(defectOf({ done: 'commits', doc: null }, { ahead: 0, dirty: 2 })).toBe('no commits on the branch') // written, not committed
     expect(defectOf({ done: 'document', doc: 4 }, { ahead: 0, dirty: 9 })).toBeNull()
     expect(defectOf({ done: 'document', doc: null }, { ahead: 3, dirty: 0 })).toBe('no result document')
   })
@@ -256,6 +314,29 @@ describe('claim and inspection', () => {
     const f = settleOf(code, verdict(false), clean)
     expect(f.to === 'fail' && f.failed.map((x) => x.id)).toEqual(['c2', 'c3'])
   })
+  test("the inspector's next turn: the brief, a reminder, then the human; a turn a restart cut short counts", () => {
+    let reads = 0
+    const sent = (y: boolean) => () => (reads++, y)
+    const at = (inspect_sent: number, inspect_turns: number) => ({ inspect_sent, inspect_turns })
+    expect(inspectNext(at(0, 0), false, sent(true))).toEqual({ to: 'send', text: 'brief' })
+    expect(reads).toBe(0) // none sent: the chat is not read
+    expect(inspectNext(at(1, 1), false, sent(true))).toEqual({ to: 'send', text: 'remind' })
+    expect(inspectNext(at(1, 1), false, sent(false))).toEqual({ to: 'send', text: 'brief' }) // a new chat (a fallback's)
+    expect(inspectNext(at(1, 1), true, sent(true))).toEqual({ to: 'settle' })
+    expect(inspectNext(at(2, 2), false, sent(true))).toEqual({ to: 'park', reason: 'the inspector gave no verdict' })
+    expect(inspectNext(at(1, 2), false, sent(true))).toEqual({ to: 'park', reason: 'the inspector gave no verdict' }) // its second turn ended, then a restart
+    // a restart cut its turn short: with its verdict, the cost is unknown; without, it counts as one
+    expect(inspectNext(at(1, 0), true, sent(true))).toEqual({
+      to: 'park',
+      reason: "hostd restarted before the inspector's verdict turn ended",
+    })
+    expect(inspectNext(at(1, 0), false, sent(true))).toEqual({ to: 'send', text: 'remind', cut: true })
+    expect(inspectNext(at(2, 1), false, sent(true))).toEqual({
+      to: 'park',
+      reason: 'the inspector gave no verdict',
+      cut: true,
+    })
+  })
 })
 
 describe('held window', () => {
@@ -278,6 +359,12 @@ describe('held window', () => {
       to: 'kept',
     }) // after the window
     expect(heldOf(r, commit('r5', merged / 1000 + 1, `Revert "This reverts commit ${SHA}."`), until, merged)).toBeNull() // a quote
+    const quoted = commit(
+      'r6',
+      merged / 1000 + 1,
+      `Revert "This reverts commit ${SHA}."\n\nThis reverts commit ${SHA2}.`,
+    )
+    expect(heldOf(r, quoted, until, merged)).toBeNull() // its trailer names another SHA
     expect(heldOf(r, '', until, until - 1)).toBeNull()
     expect(heldOf(r, '', until, until)).toEqual({ to: 'kept' })
     expect(heldOf({ reason: null, merged_at: null }, null, until, until)).toEqual({ to: 'kept' }) // no landed SHA
@@ -416,6 +503,29 @@ describe('the gate read', () => {
     ])
     expect(openBlockers(['C'], rows, [], [])).toEqual(['C']) // landed, never cleared by blocks
     expect(openBlockers(['E'], rows, [], ['E'])).toEqual([])
+  })
+  test("a blocker's hold at a check: its ticket's off the line or dead, its state on it", () => {
+    const b = (state: FactoryState, done = 'commits') => ({ state, done })
+    // off the line: its ticket says
+    expect(blockerWhy('ENG-9', null)).toBe('ticket')
+    expect(blockerWhy('ENG-9', null, 'In Progress in the tracker')).toEqual({ wait: 'In Progress in the tracker' })
+    expect(blockerWhy('ENG-9', undefined, null)).toBeNull() // done or canceled
+    // closed or dropped by hand: its ticket done clears it, open needs the human, a tracker failure waits
+    for (const s of ['closed', 'dropped', 'escaped'] as const) expect(blockerWhy('ENG-1', b(s))).toBe('ticket')
+    expect(blockerWhy('ENG-1', b('closed'), 'Todo in the tracker')).toEqual({
+      dead: 'blocker ENG-1 closed: mark ENG-1 done or drop the link in the tracker, then queue this again',
+    })
+    expect(blockerWhy('ENG-2', b('dropped'), 'Todo in the tracker')).toEqual({
+      dead: 'blocker ENG-2 dropped: mark ENG-2 done or drop the link in the tracker, then queue this again',
+    })
+    expect(blockerWhy('ENG-2', b('dropped'), null)).toBeNull()
+    expect(blockerWhy('ENG-2', b('dropped'), 'tracker: linear: 503')).toEqual({ wait: 'tracker: linear: 503' })
+    // on the line: not landed waits by its state; a landed document clears; landed code by its SHA in the base
+    expect(blockerWhy('ENG-1', b('pr'))).toEqual({ wait: 'pr' })
+    expect(blockerWhy('ENG-1', b('delivered', 'document'))).toEqual({ wait: 'delivered' })
+    expect(blockerWhy('ENG-1', b('accepted', 'document'))).toBeNull()
+    expect(blockerWhy('ENG-1', b('merged'))).toBe('landed')
+    expect(blockerWhy('ENG-1', b('kept'))).toBe('landed')
   })
   test("an unreadable ticket's wait doubles to 15 minutes", () => {
     expect([null, 0, 1, 3, 4, 9].map((n) => unreadUntil(n, 1000) - 1000)).toEqual(
@@ -557,6 +667,62 @@ describe('status', () => {
     expect(text({ r: { state: 'inspecting', sha: SHA, round: 2 }, verdict: verdict(true) })).toContain(
       '\nInspecting: round 2 at aaaaaaaaaaaa\n',
     )
+  })
+})
+
+describe('acceptor', () => {
+  test("a document's level by its kind, else default; code, lowered and a role [roles] lacks or not claude's: the human", () => {
+    let reads = 0
+    const doc = { done: 'document', lowered: 0, kind: 'research' },
+      accept = (a: FactoryConfig['accept']) => () => (reads++, a),
+      roles = () => ({ architect: { agent: 'claude' as const }, coder: { agent: 'codex' as const } })
+    expect(acceptorFor({ ...doc, done: 'commits', kind: 'code' }, accept({ default: 'role:architect' }), roles)).toBe(
+      'human',
+    )
+    expect(acceptorFor({ ...doc, lowered: 1 }, accept({ default: 'role:architect' }), roles)).toBe('human')
+    expect(reads).toBe(0) // code or lowered: the settings are not read
+    expect(acceptorFor(doc, accept(undefined), roles)).toBe('human')
+    expect(acceptorFor(doc, accept({ research: 'role:architect' }), roles)).toBe('role:architect')
+    expect(acceptorFor(doc, accept({ default: 'role+report:architect' }), roles)).toBe('role+report:architect')
+    expect(acceptorFor(doc, accept({ research: 'human', default: 'role:architect' }), roles)).toBe('human') // its kind's wins
+    expect(acceptorFor(doc, accept({ research: 'role:reviewer' }), roles)).toBe('human') // [roles] lacks it
+    expect(acceptorFor(doc, accept({ research: 'role:coder' }), roles)).toBe('human') // not claude's: not read-only
+    expect(acceptorFor({ ...doc, kind: 'constructor' }, accept({ default: 'role:architect' }), roles)).toBe(
+      'role:architect',
+    ) // own keys only
+  })
+  test('role:<name> and role+report:<name>; else the human', () => {
+    expect(roleAcceptor('role:architect')).toEqual({ name: 'architect', report: false })
+    expect(roleAcceptor('role+report:pm')).toEqual({ name: 'pm', report: true })
+    expect([roleAcceptor('human'), roleAcceptor(null), roleAcceptor('role:')]).toEqual([null, null, null])
+  })
+})
+
+describe('lessons', () => {
+  test("the model that words one: the watch's on claude, else the product role's on claude; neither, none", () => {
+    let reads = 0
+    const roles = () => (reads++, { pm: { model: 'opus-pm' }, ux: {} })
+    expect(lessonSpec('claude:sonnet', 'pm', roles)).toBe('claude:sonnet')
+    expect(reads).toBe(0) // the watch's: the roles are not read
+    expect(lessonSpec('typesafe', 'pm', roles)).toBe('claude:opus-pm') // free text is claude's
+    expect(lessonSpec(undefined, 'ux', roles)).toBe('claude:default')
+    expect(lessonSpec(undefined, undefined, roles)).toBeNull()
+    expect(lessonSpec('codex:x', undefined, roles)).toBeNull()
+  })
+  test('a repeat: the same text as normalized, whatever its words; else the closest at CLOSE', () => {
+    const one = { id: 1, text: 'Use Bun, not npm.' },
+      two = { id: 2, text: 'Run the login e2e test before you commit a router change; never skip it.' }
+    let asked = 0
+    const none = () => (asked++, [])
+    expect(closestLesson('use  BUN — not npm!', [one, two], none)).toBe(one) // no word long enough to compare
+    expect(asked).toBe(0) // the same: no search
+    expect(closestLesson('Use npm.', [one], none)).toBeNull()
+    expect(asked).toBe(0) // no word of 4 letters: no search either
+    const near = 'Before committing a router change, run the login e2e test; never skip it.'
+    expect(closestLesson(near, [], () => [one, two])).toBe(two)
+    expect(closestLesson("Keep the router's cookie parsing in its own module.", [], () => [two])).toBeNull()
+    const nearer = { id: 3, text: near }
+    expect(closestLesson(near, [], () => [two, nearer])).toBe(nearer) // the closest first
   })
 })
 

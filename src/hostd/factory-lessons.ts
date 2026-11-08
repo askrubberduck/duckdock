@@ -5,7 +5,7 @@ import { MAX_LESSON, MAX_LESSONS, type FactoryLesson, type FactoryCriterion, typ
 import { titleOf } from './db.ts'
 import { backendOf, word } from './decide.ts'
 import { data } from './factory-line.ts'
-import { gist } from './factory-policy.ts'
+import { closestLesson, gist, lessonSpec, wordsOf } from './factory-policy.ts'
 import { rolesIn, type ItemRow, type LessonRow, type RunRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { runFile } from './proc.ts'
@@ -19,43 +19,6 @@ export const lessonIds = (text: string) => [
     ),
   ),
 ]
-// A text's words for closeness: distinct, lower case, of 4 letters or digits or more, but a few that say nothing.
-const STOP = new Set([
-  'with',
-  'that',
-  'this',
-  'when',
-  'from',
-  'into',
-  'then',
-  'than',
-  'each',
-  'what',
-  'they',
-  'them',
-  'their',
-  'there',
-  'have',
-  'been',
-  'does',
-  'must',
-  'should',
-  'will',
-  'also',
-  'only',
-])
-export const wordsOf = (s: string) =>
-  new Set((s.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? []).filter((w) => !STOP.has(w)))
-// Two lessons are close at a Dice coefficient of their words (twice the shared ones over both counts) of CLOSE or more:
-// the same rule worded again, not a lesson on the same file. FTS5 finds the candidates, this decides.
-export const CLOSE = 0.6
-const normText = (s: string) =>
-  s
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
-    .trim()
-export const closeness = (a: Set<string>, b: Set<string>) =>
-  a.size + b.size ? (2 * [...a].filter((w) => b.has(w)).length) / (a.size + b.size) : 0
 const anyOf = (ws: Set<string>) =>
   [...ws]
     .slice(0, 40)
@@ -124,23 +87,9 @@ export function createLessons(cx: Deps, mods: () => Ctx) {
     ts: l.ts,
     updatedAt: l.updated_at,
   })
-  // The project's active or proposed lesson closest to text, if close: the same text as normalized (case, whitespace,
-  // punctuation) always is, whatever its words; else CLOSE.
-  const closest = (project: string, text: string) => {
-    const ws = wordsOf(text),
-      n = normText(text)
-    const same = store.openLessons(project).find((l) => normText(l.text) === n)
-    return (
-      same
-      ?? (!ws.size
-        ? null
-        : (store
-            .lessonsMatching(anyOf(ws), project)
-            .map((l) => ({ l, c: closeness(ws, wordsOf(l.text)) }))
-            .filter((x) => x.c >= CLOSE)
-            .sort((a, b) => b.c - a.c)[0]?.l ?? null))
-    )
-  }
+  // The project's active or proposed lesson closest to text, if close (factory-policy.ts closestLesson).
+  const closest = (project: string, text: string) =>
+    closestLesson(text, store.openLessons(project), (ws) => store.lessonsMatching(anyOf(ws), project))
   // A run's failure (its inspection's fail, its escape) worded as one proposed lesson by the watch's model if
   // claude's, else the product's; neither, none. The model words it from hostd's facts (agents' text among them: framed as data, redacted);
   // its text redacted too. A close one active or proposed already: none made, the log says so. A failure: none.
@@ -153,8 +102,7 @@ export function createLessons(cx: Deps, mods: () => Ctx) {
   ) {
     const c = config(r.project),
       pd = mods().productOf(r.project),
-      wm = c?.watch?.model,
-      spec = wm?.startsWith('claude:') ? wm : pd && `claude:${rolesOf(r.project)[pd.role]?.model ?? 'default'}`
+      spec = lessonSpec(c?.watch?.model, pd?.role, () => rolesOf(r.project))
     if (!spec || cx.down) return
     try {
       const diff = stat?.dir

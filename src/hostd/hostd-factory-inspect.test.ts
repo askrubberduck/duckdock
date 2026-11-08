@@ -276,17 +276,6 @@ async function restart(
   return { a, c, reach }
 }
 
-test("a restart cuts the inspector's verdict turn short: its cost is unknown, so no PR; the human decides", async () => {
-  ghReset()
-  const one = await line('commit', ON)
-  await one.c.call('factory.enqueue', { project: one.p.id, key: 'ENG-11' })
-  await inspecting(one.item, 'ENG-11')
-  await answer(one.c, await inspector(one.a.insp)) // its turn never ends
-  const two = await restart(one)
-  expect((await two.reach('waiting-human')).reason).toBe("hostd restarted before the inspector's verdict turn ended")
-  expect(prs()).toEqual([])
-}, 30_000)
-
 test('a claimed tree that is dirty is never inspected: its HEAD would not name what the inspector read', async () => {
   ghReset()
   const one = await line('commit', ON)
@@ -299,17 +288,6 @@ test('a claimed tree that is dirty is never inspected: its HEAD would not name w
   })
   expect((await two.reach('waiting-human')).reason).toBe('1 uncommitted change(s) after the claim')
   expect([two.a.insp.flatMap((x) => x.sends), prs()]).toEqual([[], []])
-}, 30_000)
-
-test("a restart after the inspector's second turn without a verdict: the human, never a third turn", async () => {
-  const one = await line('commit', ON)
-  await one.c.call('factory.enqueue', { project: one.p.id, key: 'ENG-12' })
-  await inspecting(one.item, 'ENG-12')
-  await inspector(one.a.insp)
-  const two = await restart(one, (db) => db.raw.run('UPDATE factory_items SET inspect_turns = 2')) // stopped before it was parked
-  expect((await two.reach('waiting-human')).reason).toBe('the inspector gave no verdict')
-  await Bun.sleep(300)
-  expect(two.a.insp.flatMap((i) => i.sends)).toEqual([])
 }, 30_000)
 
 let unhold = () => {}

@@ -8,7 +8,9 @@ import { join } from 'node:path'
 import * as claude from '../adapters/claude.ts'
 import { AGENT_METHODS, type FactoryLesson, type Session } from '../protocol.ts'
 import { openDb } from './db.ts'
-import { CLOSE, closeness, lessonIds, wordsOf } from './factory-lessons.ts'
+import { lessonIds } from './factory-lessons.ts'
+import { CLOSE, closeness, wordsOf } from './factory-policy.ts'
+import { createFactoryStore } from './factory-store.ts'
 import { git } from './git.ts'
 import { cleanup, commit, fakeGh, line, until, type Inspector } from './hostd-harness.ts'
 type Line = Awaited<ReturnType<typeof line>>
@@ -225,8 +227,14 @@ test("5: the builder's first message has up to 3 similar past tasks of the proje
   }
   await drop('ENG-1', 'ENG-1: fix the login redirect once more on page 1') // its own earlier run: the likest of all
   expect(await first(l, 'ENG-1: fix the login redirect once more on page 1')).not.toContain('similar past tasks') // nothing ended before it
-  for (const n of [2, 3, 4, 6]) await drop(`ENG-${n}`, `ENG-${n}: fix the login redirect on page ${n}`)
-  await drop('ENG-5', 'ENG-5: update the readme badge colour')
+  // one more through the line ("once": the likest left, so shown), the others straight into the search, as a drop
+  // indexes them
+  await drop('ENG-2', 'ENG-2: fix the login redirect once on page 2')
+  const store = createFactoryStore(openDb(l.home).raw),
+    ended = (key: string, prompt: string) =>
+      store.indexRun({ project: l.p.id, key, run: 1, prompt }, 'dropped', 'by the human', '')
+  for (const n of [3, 4, 6]) ended(`ENG-${n}`, `ENG-${n}: fix the login redirect on page ${n}`)
+  ended('ENG-5', 'ENG-5: update the readme badge colour')
   await l.enqueue('ENG-1', 'x', { title: 'again, fix the login redirect once more' })
   const m = await first(l, 'ENG-1: again, fix the login redirect once more')
   const block = m.slice(m.indexOf('similar past tasks'))
@@ -234,22 +242,21 @@ test("5: the builder's first message has up to 3 similar past tasks of the proje
   const rows = block.split('\n').filter((x) => x.startsWith('- '))
   expect(rows).toHaveLength(3)
   for (const r of rows)
-    expect(r).toMatch(/^- ENG-[2-46] \(ENG-[2-46]: fix the login redirect on page [2-46]\) — dropped — by the human$/)
+    expect(r).toMatch(
+      /^- ENG-[2-46] \(ENG-[2-46]: fix the login redirect (once )?on page [2-46]\) — dropped — by the human$/,
+    )
+  expect(rows).toContain('- ENG-2 (ENG-2: fix the login redirect once on page 2) — dropped — by the human') // the line's own row
   expect(m.indexOf('similar past tasks')).toBeGreaterThan(m.indexOf('ENG-1: again, fix the login redirect once more')) // after the task: the start stays the same
   await l.enqueue('ENG-9', 'x', { title: 'bump the version number' })
   expect(await first(l, 'ENG-9: bump the version number')).not.toContain('similar past tasks')
   await l.reach('ENG-9', 'pr') // its builder's commit done before the repo goes
 }, 40_000)
 
-test("6: no agent approves a lesson (factory.lesson is the human's); with neither a watch nor a product no lesson is proposed", async () => {
+// Which model words a lesson (none with neither a watch nor a product): factory-policy.test.ts's lessonSpec.
+test("6: no agent approves a lesson (factory.lesson is the human's)", () => {
   expect(AGENT_METHODS).not.toContain('factory.lesson')
   expect(AGENT_METHODS).not.toContain('factory.lessons')
-  says = () => 'Run the login e2e test.'
-  const l = await failing({})
-  await until(() => (l.i.sends.length > 1 ? true : null), 10_000, 'the second round') // the fail settled, the builder told
-  await Bun.sleep(500)
-  expect([await lessons(l), bodies]).toEqual([[], []])
-}, 30_000)
+})
 
 test("6b: a typesafe watch words no lesson (free text is claude's): the product's claude model does", async () => {
   says = () => 'Run the login e2e suite before a router change.'
@@ -322,17 +329,8 @@ test("8: a past task is found by its journal's reasons and by its failed inspect
   }
 }, 40_000)
 
-test('9: the same lesson normalized (case, whitespace, punctuation) is always a duplicate, even with no word long enough to compare', async () => {
-  says = () => 'Use Bun, not npm.'
-  const l = await failing({ watch: { model: WATCH }, retries: 1 })
-  await until(async () => ((await lessons(l)).length ? true : null), 10_000, 'a proposed lesson')
-  says = () => 'use  BUN — not npm!'
-  await until(() => (l.i.sends.length > 1 ? true : null), 10_000, 'the second round')
-  await verdict(l, l.i, 'c1', 'npm again')
-  await until(() => (lessonLog(l).length > 1 ? true : null), 10_000, "the duplicate's log row")
-  expect(lessonLog(l)).toEqual(['#1 proposed from inspection failed: c1', '#1 duplicate of #1: use BUN — not npm!'])
-  expect((await lessons(l)).map((x) => x.text)).toEqual(['Use Bun, not npm.'])
-}, 30_000)
+// The same lesson normalized is always a duplicate, even with no word long enough to compare: factory-policy.test.ts's
+// closestLesson.
 
 test("10: a secret rotated while the inspector runs: its old value, in the evidence or the model's answer, is redacted with the chat's own secrets (the lesson, its request, the search)", async () => {
   const OLD = 'old-r0tated-7713'

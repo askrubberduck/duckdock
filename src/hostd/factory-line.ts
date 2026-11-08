@@ -29,12 +29,16 @@ import { titleOf } from './db.ts'
 import { FP, INTERRUPTED } from './factory-gate.ts'
 import { lessonIds } from './factory-lessons.ts'
 import {
+  actAfter,
   defectOf,
   gist,
+  inspectNext,
+  retryLeft,
   limitsOf,
   overOf,
   roomFor,
   settleOf,
+  watchLog,
   watchNote,
   backoff,
   covers,
@@ -43,6 +47,7 @@ import {
   probed,
   stillProbed,
   isDoc,
+  type Act,
 } from './factory-policy.ts'
 import { droppedOf, rolesIn, toItem, viewStates, type ItemRow, type Out } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
@@ -447,7 +452,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       })
       return step(r)
     }
-    if (r.attempts >= c.retries || halted(r.project)) return park(r, `defect: ${defect}`)
+    if (!retryLeft(r, c) || halted(r.project)) return park(r, `defect: ${defect}`)
     if (await gated(r, s)) return
     set(r, { attempts: r.attempts + 1, reason: `retry: ${defect}` })
     log(r, r.state, r.state, `retry: ${defect}`)
@@ -531,14 +536,11 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     // A turn runs: its turn_end calls again. Failed at the provider (wait_until): sent to again (its agent restarts);
     // one with its verdict waits for nothing.
     if (!settled(s.status) || (!v && r.wait_until! > Date.now())) return
-    if (r.inspect_turns < r.inspect_sent) {
-      // a turn a restart cut short: no turn_end, its cost unknown
-      if (v) return park(r, "hostd restarted before the inspector's verdict turn ended")
-      set(r, { inspect_turns: r.inspect_sent }) // it counts as one
-    }
-    if (v) return (r.wait_until && set(r, { wait_until: null }), settle(r, v))
-    if (r.inspect_sent && r.inspect_turns >= 2) return park(r, 'the inspector gave no verdict')
-    const text = r.inspect_sent && db.lastEvent(s.id, 'user') ? REMIND : briefOf(r) // a new chat (a fallback's) gets the brief
+    const n = inspectNext(r, !!v, () => !!db.lastEvent(s.id, 'user')) // a new chat (a fallback's) gets the brief
+    if ('cut' in n) set(r, { inspect_turns: r.inspect_sent })
+    if (n.to === 'park') return park(r, n.reason)
+    if (n.to === 'settle') return (r.wait_until && set(r, { wait_until: null }), settle(r, v!))
+    const text = n.text === 'remind' ? REMIND : briefOf(r)
     set(r, { inspect_sent: r.inspect_sent + 1, wait_until: null }) // first: a verdict is taken only while a sent turn is unfinished
     await send(r, s.id, text)
   }
@@ -593,7 +595,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     }
     const how = out.code === null ? `timed out after ${limits.factoryCheckMs / 1000} s` : `exit ${out.code}`,
       what = `check failed: ${how}`
-    if (r.attempts >= config(r.project)!.retries) return park(r, what)
+    if (!retryLeft(r, config(r.project)!)) return park(r, what)
     const s = chat(r)
     if (!s) return gone(r)
     move(r, 'working', what, { attempts: r.attempts + 1, stall: 0 })
@@ -674,7 +676,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       isDoc(r) ? null : { dir: db.workspace(r.workspace!)?.dir, args: ['diff', '--shortstat', `${r.base}...${v.sha}`] },
     )
     set(r, { doc: null }) // failed: never judged again, parked and queued again or not
-    if (r.attempts >= config(r.project)!.retries) return park(r, what)
+    if (!retryLeft(r, config(r.project)!)) return park(r, what)
     const s = chat(r)
     if (!s) return gone(r)
     move(r, 'working', what, { attempts: r.attempts + 1, stall: 0 })
@@ -862,18 +864,6 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     again(r) // after the turn's own end: hostd sets the chat idle right after this event
   }
 
-  // Each line chat's last activity, its turn's start, and its run of identical tool calls (the watchdog's; in memory:
-  // a restart starts them over). err: the turn's last error, till the agent goes on past it (outage). asked: when
-  // each of the turn's questions was asked.
-  type Act = {
-    at: number
-    turn: number | null
-    call: string
-    tool: string
-    n: number
-    err?: string
-    asked: Map<string, number>
-  }
   const acts = new Map<string, Act>()
   // A chat the line starts is marked in its own row (sessions.create's factory), for good: replaced or orphaned, it
   // stays a factory one. Never from factory_items.session: that id outlives its chat, and ids come back.
@@ -896,14 +886,8 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     const now = Date.now(),
       a: Act = acts.get(e.session) ?? { at: now, turn: null, call: '', tool: '', n: 0, asked: new Map() }
     acts.set(e.session, a)
-    a.at = now
-    if (e.type === 'turn_start') Object.assign(a, { turn: now, call: '', n: 0, err: undefined, asked: new Map() })
-    else if (e.type === 'error') a.err = e.message
-    else if (e.type === 'assistant_text') a.err = undefined
-    else if (e.type === 'tool_call') {
-      const k = `${e.name}\n${JSON.stringify(e.input)}`
-      Object.assign(a, k === a.call ? { n: a.n + 1 } : { call: k, tool: e.name, n: 1 }, { err: undefined })
-    } else if (e.type === 'question') {
+    Object.assign(a, actAfter(a, e, now))
+    if (e.type === 'question') {
       a.asked.set(e.id, now)
       for (const r of own(e.session)) if (r.state === 'working') log(r, r.state, r.state, 'question asked') // the wait's start, for metrics
     } else if (e.type === 'answered' && a.asked.has(e.id)) {
@@ -1017,11 +1001,10 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     for (const r of store.roleAccepts()) void serial(r, () => mods().roleStep(r)) // a role accepts: no wip place
     mods().productTick()
     for (const r of items) {
-      // Only a new kind of note is logged: a growing count or minutes just rewrite it.
       const note = watchOf(r),
-        kind = (x: string | null) => x?.split(' ')[0]
-      if (note !== r.watch) {
-        if (note && kind(note) !== kind(r.watch)) log(r, r.state, r.state, `watch: ${note}`)
+        w = watchLog(note, r.watch)
+      if (w.set) {
+        if (w.log) log(r, r.state, r.state, w.log)
         store.setWatch(r.project, r.key, note) // no updated_at: the item did not move
       }
       if (r.state === 'claimed' || r.state === 'inspecting') void serial(r, () => step(r))

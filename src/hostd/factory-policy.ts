@@ -2,6 +2,7 @@
 // each takes what it decides on, the time too, and returns the decision; none reads the store, git, gh or the clock.
 import { createHash } from 'node:crypto'
 
+import { AGENT_TRAITS } from '../agents.ts'
 import {
   AFTER_MERGE,
   classLimits,
@@ -16,6 +17,7 @@ import {
   OFF_LINE,
   type AgentKind,
   type AgentUsage,
+  type FactoryAcceptor,
   type FactoryAdmission,
   type FactoryKindSettings,
   type FactoryReview,
@@ -23,6 +25,7 @@ import {
   type FactorySettings,
   type FactoryVerdict,
   type Result,
+  type SessionEvent,
 } from '../protocol.ts'
 import { wilson } from '../stats.ts'
 import { blockerCleared, acceptanceOf, draftOf, kindOfBody, type Ticket, type TicketView } from '../tickets.ts'
@@ -80,6 +83,10 @@ export const overOf = (
         : null
 }
 
+// A defect, a failed check, inspection or acceptance goes back to the builder while the item has a retry left; past
+// them, to the human.
+export const retryLeft = (r: Pick<ItemRow, 'attempts'>, c: Pick<FactoryConfig, 'retries'>) => r.attempts < c.retries
+
 // A queued item's start (tick): its project has room while fewer than wip hold a place. Finished before started: one
 // waiting for the human holds its place too, while it has a chat. One starting (reading its ticket, still queued, its
 // project/key in busy) counts too.
@@ -132,6 +139,37 @@ export const watchNote = (
       : a.turn && now - a.turn >= w.turnMin * 60_000
         ? `turn ${min(a.turn)}`
         : null
+}
+
+// Each line chat's last activity, its turn's start, and its run of identical tool calls (the watchdog's; in memory:
+// a restart starts them over). err: the turn's last error, till the agent goes on past it (outage). asked: when
+// each of the turn's questions was asked.
+export type Act = {
+  at: number
+  turn: number | null
+  call: string
+  tool: string
+  n: number
+  err?: string
+  asked: Map<string, number>
+}
+// A chat's act after its event e at now (what changes of it; asked's entries are the caller's): any event is activity,
+// a turn's start begins it afresh, the same tool call again counts on.
+export const actAfter = (a: Pick<Act, 'call' | 'n'>, e: SessionEvent, now: number): Partial<Act> => {
+  if (e.type === 'turn_start') return { at: now, turn: now, call: '', n: 0, err: undefined, asked: new Map() }
+  if (e.type === 'error') return { at: now, err: e.message }
+  if (e.type === 'assistant_text') return { at: now, err: undefined }
+  if (e.type === 'tool_call') {
+    const k = `${e.name}\n${JSON.stringify(e.input)}`
+    return { at: now, ...(k === a.call ? { n: a.n + 1 } : { call: k, tool: e.name, n: 1 }), err: undefined }
+  }
+  return { at: now }
+}
+// A watch note against the one stored (was): set when it changed, logged only as a new kind (a growing count or
+// minutes just rewrite it).
+export const watchLog = (note: string | null, was: string | null) => {
+  const kind = (x: string | null) => x?.split(' ')[0]
+  return { set: note !== was, log: note !== was && note && kind(note) !== kind(was) ? `watch: ${note}` : null }
 }
 
 // The watch's admission (protocol.ts FactoryAdmission) from its latest two evals, of the project's watch model (spec);
@@ -259,6 +297,27 @@ export const settleOf = (
   if (v.pass) return { to: isDoc(r) ? 'deliver' : 'pr' }
   const failed = v.criteria.filter((x) => !x.pass)
   return { to: 'fail', failed, what: `inspection failed: ${failed.map((x) => x.id).join(', ')}` }
+}
+
+// The inspector's next on its settled chat (v: its round's verdict is in). A turn a restart cut short (no turn_end)
+// counts as one (cut: inspect_turns to inspect_sent first), but its verdict's cost is unknown; a verdict settles; two
+// turns without one go to the human; else a turn is sent: the brief, or a reminder to a chat sent one (sent: it has a
+// user message, read only then).
+export const inspectNext = (
+  r: Pick<ItemRow, 'inspect_sent' | 'inspect_turns'>,
+  v: boolean,
+  sent: () => boolean,
+):
+  | { to: 'park'; reason: string; cut?: true }
+  | { to: 'settle' }
+  | { to: 'send'; text: 'brief' | 'remind'; cut?: true } => {
+  const cut = r.inspect_turns < r.inspect_sent
+  if (cut && v) return { to: 'park', reason: "hostd restarted before the inspector's verdict turn ended" }
+  if (v) return { to: 'settle' }
+  const c = cut ? { cut: true as const } : {}
+  if (r.inspect_sent && (cut ? r.inspect_sent : r.inspect_turns) >= 2)
+    return { to: 'park', reason: 'the inspector gave no verdict', ...c }
+  return { to: 'send', text: r.inspect_sent && sent() ? 'remind' : 'brief', ...c }
 }
 
 // A held run's window end as heldDays is now: a change moves it by the difference (held_days: the length it has).
@@ -427,6 +486,44 @@ export const openBlockers = (
 export const isDoc = (r: Pick<ItemRow, 'done'>) => r.done === 'document' // its kind's done, fixed as it was put on the line
 // A fact of its ticket failed: regate (factory-gate.ts) set its reason so, in any state.
 export const notReady = (r: Pick<ItemRow, 'reason'>) => !!r.reason?.startsWith('not ready: ')
+// What a queued item's blocker k (b: its line's item) holds it for, at a check: 'ticket' when that is for its ticket
+// to say (t: what it waits for, as tracked: null, cleared); one off the line by hand clears by its ticket alone, else
+// the human must act (dead). A landed document clears; landed code ('landed') only once its SHA is in the base.
+export const blockerWhy = (
+  k: string,
+  b: Pick<ItemRow, 'state' | 'done'> | null | undefined,
+  t?: string | null,
+): 'ticket' | 'landed' | { wait: string } | { dead: string } | null => {
+  if (!b || DEAD.has(b.state)) {
+    if (t === undefined) return 'ticket'
+    if (!b || t?.startsWith('tracker: ')) return t ? { wait: t } : null
+    return t
+      ? { dead: `blocker ${k} ${b.state}: mark ${k} done or drop the link in the tracker, then queue this again` }
+      : null
+  }
+  if (!landed(b.state, isDoc(b))) return { wait: b.state }
+  return isDoc(b) ? null : 'landed'
+}
+
+// role:<name> or role+report:<name>: the role; else (the human) null.
+export const roleAcceptor = (a: string | null | undefined) => {
+  const m = /^role(\+report)?:(.+)$/.exec(a ?? '')
+  return m ? { name: m[2]!, report: !!m[1] } : null
+}
+// An item's acceptor: the level for its kind ([factory.accept]: accept, read only for a document), unless it was
+// lowered to the human; code, and a role not in [roles] (roles, read only then) or not claude's: the human.
+export const acceptorFor = (
+  r: Pick<ItemRow, 'done' | 'lowered' | 'kind'>,
+  accept: () => FactorySettings['accept'],
+  roles: () => Record<string, { agent: AgentKind }>, // a row past the settings may name another agent
+): FactoryAcceptor => {
+  if (!isDoc(r) || r.lowered) return 'human'
+  const a = accept(),
+    v = (Object.hasOwn(a ?? {}, r.kind) ? a![r.kind] : undefined) ?? a?.default ?? 'human'
+  const role = v !== 'human' ? roles()[roleAcceptor(v)!.name] : undefined
+  return role && AGENT_TRAITS[role.agent].roles ? v : 'human'
+}
+
 // A proposed ticket's fact failed, or its gate said clarify: "not ready: <fact>: <what to fix>" on its status.
 export const unready = (r: Pick<ItemRow, 'state' | 'reason'>) =>
   r.state === 'proposed' && (notReady(r) || !!r.reason?.startsWith('clarify'))
@@ -531,6 +628,72 @@ export const statusText = (f: {
     ...(runs.length ? ['', `Earlier runs: ${runs.map((x) => `run ${x.run} ${x.state}`).join(', ')}`] : []),
   ].join('\n')
 }
+
+// Lessons (factory-lessons.ts).
+
+// A text's words for closeness: distinct, lower case, of 4 letters or digits or more, but a few that say nothing.
+const STOP = new Set([
+  'with',
+  'that',
+  'this',
+  'when',
+  'from',
+  'into',
+  'then',
+  'than',
+  'each',
+  'what',
+  'they',
+  'them',
+  'their',
+  'there',
+  'have',
+  'been',
+  'does',
+  'must',
+  'should',
+  'will',
+  'also',
+  'only',
+])
+export const wordsOf = (s: string) =>
+  new Set((s.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? []).filter((w) => !STOP.has(w)))
+// Two lessons are close at a Dice coefficient of their words (twice the shared ones over both counts) of CLOSE or more:
+// the same rule worded again, not a lesson on the same file. FTS5 finds the candidates, this decides.
+export const CLOSE = 0.6
+const normText = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+export const closeness = (a: Set<string>, b: Set<string>) =>
+  a.size + b.size ? (2 * [...a].filter((w) => b.has(w)).length) / (a.size + b.size) : 0
+// The open (active or proposed) lesson a new text repeats: the same text as normalized (case, whitespace,
+// punctuation) always is, whatever its words; else the closest of matching's (by its words; asked only then) at CLOSE.
+export const closestLesson = <L extends { text: string }>(
+  text: string,
+  open: L[],
+  matching: (ws: Set<string>) => L[],
+): L | null => {
+  const ws = wordsOf(text),
+    n = normText(text)
+  return (
+    open.find((l) => normText(l.text) === n)
+    ?? (!ws.size
+      ? null
+      : (matching(ws)
+          .map((l) => ({ l, c: closeness(ws, wordsOf(l.text)) }))
+          .filter((x) => x.c >= CLOSE)
+          .sort((a, b) => b.c - a.c)[0]?.l ?? null))
+  )
+}
+// The model that words a failure's lesson: the watch's if claude's (free text is claude's), else the product role's
+// (role; roles: the project's, read only then) on claude; neither, none.
+export const lessonSpec = (
+  watch: string | undefined,
+  role: string | undefined,
+  roles: () => Record<string, { model?: string }>,
+) => (watch?.startsWith('claude:') ? watch : role !== undefined ? `claude:${roles()[role]?.model ?? 'default'}` : null)
 
 // Provider outages (DD-103).
 

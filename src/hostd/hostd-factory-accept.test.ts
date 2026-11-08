@@ -310,16 +310,8 @@ test("5: enqueued with acceptor human under a role's level, the human accepts; c
   )
 }, 40_000)
 
-test('5b: a delivered document whose level names a role [roles] lacks is accepted by the human', async () => {
-  const { a, deliver, reasons } = await on(
-    { accept: { research: 'role:reviewer' } },
-    { kind: 'research', prompt: 'ENG-1: why are logins slow?' },
-  )
-  expect((await deliver(0, 1)).acceptor).toBe('human')
-  await Bun.sleep(300)
-  expect(a.roles).toHaveLength(0)
-  expect((await reasons()).some((x) => x.startsWith('acceptance to human'))).toBe(false) // the human's from delivery on
-}, 30_000)
+// A delivered document whose level names a role [roles] lacks is the human's from delivery on: factory-policy.test.ts's
+// acceptorFor; 5 delivers one the human accepts.
 
 test("6: factory_dispute and factory_accept_verdict only from their own chats and states; the human's methods are no agent's", async () => {
   const { c, token, role, dispute, verdict, sent, judge, end } = await on(
