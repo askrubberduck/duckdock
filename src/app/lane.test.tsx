@@ -7,7 +7,7 @@ import { needOf } from '../client/lane.ts'
 import { createMockClient, mockTickets } from '../client/mock.ts'
 import { state } from '../client/store.ts'
 import type { FactoryItem, FactoryReview, Session } from '../protocol.ts'
-import { LineQuestion } from './chat.tsx'
+import { LineQuestion } from './chat-cards.tsx'
 import { all, html } from './factory-harness.tsx'
 import { EventCard, laneFeed, LanePin, NeedCard, TaskCard, useLane, type Lane } from './lane.tsx'
 

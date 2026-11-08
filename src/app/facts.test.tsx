@@ -9,7 +9,8 @@ import { renderToString } from 'react-dom/server'
 import { createMockClient, mockTickets } from '../client/mock.ts'
 import { state } from '../client/store.ts'
 import type { AgentEvent, SessionEvent } from '../protocol.ts'
-import { ApprovalStrip, Chat } from './chat.tsx'
+import { ApprovalStrip } from './chat-composer.tsx'
+import { Chat } from './chat.tsx'
 import { html, mount } from './factory-harness.tsx'
 
 const evs = (...es: AgentEvent[]) =>

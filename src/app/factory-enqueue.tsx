@@ -7,7 +7,7 @@ import { state, msg } from '../client/store.ts'
 import { writeEditOf, writeText } from '../client/tools.ts'
 import { kindName, t, tn } from '../i18n/index.ts'
 import type { FactoryItem, FactoryReady, FactoryReadyRow } from '../protocol.ts'
-import { DiffLines } from './chat.tsx'
+import { DiffLines } from './chat-cards.tsx'
 import type { Enqueue, Lists, SetUp } from './factory.tsx'
 import type { Client } from './modals.tsx'
 

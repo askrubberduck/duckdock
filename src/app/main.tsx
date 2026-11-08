@@ -96,18 +96,11 @@ import {
 import { decomposeDraft, keyOf as ticketKey, type Ticket } from '../tickets-shared.ts'
 import { useAttachments } from './attach.tsx'
 import { commentBlock, type Confirm, fileItems, type LineRange, useChanges } from './changes.tsx'
-import {
-  ApprovalStrip,
-  Chat,
-  QuestionCard,
-  Deliver,
-  type ForkAt,
-  HostDown,
-  OpenEvent,
-  retryOf,
-  ReviewAct,
-  TodoStrip,
-} from './chat.tsx'
+import { HostDown } from './chat-cards.tsx'
+import { ApprovalStrip, QuestionCard, TodoStrip } from './chat-composer.tsx'
+import { Deliver, OpenEvent, ReviewAct } from './chat-rows.tsx'
+import { retryOf } from './chat-turns.ts'
+import { Chat, type ForkAt } from './chat.tsx'
 import { Composer } from './composer.tsx'
 import { scriptDone, Side, useDock, useScripts } from './dock.tsx'
 import { putDraft, useDrafts } from './drafts.ts'

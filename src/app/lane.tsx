@@ -24,7 +24,7 @@ import {
 import { t } from '../i18n/index.ts'
 import type { FactoryItem, FactoryReview, Session, SessionEvent } from '../protocol.ts'
 import { keyOf, type Ticket } from '../tickets-shared.ts'
-import { AskCard, Dispute, DocCard, LineQuestion, Verdict } from './chat.tsx'
+import { AskCard, Dispute, DocCard, LineQuestion, Verdict } from './chat-cards.tsx'
 import { Markdown } from './markdown.tsx'
 import type { Client } from './modals.tsx'
 import { useLoad } from './settings.tsx'

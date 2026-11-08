@@ -14,7 +14,7 @@ import {
   type Result,
   type Session,
 } from '../protocol.ts'
-import { Verdict } from './chat.tsx'
+import { Verdict } from './chat-cards.tsx'
 import { links } from './markdown.tsx'
 import type { Client } from './modals.tsx'
 import { lab } from './models.tsx'
