@@ -29,6 +29,10 @@ titling.title = async () => {
   throw new Error('auto titles are off in tests')
 }
 
+// The factory line ticks 8× as often: tests wait for its ticks (hostd-harness.ts aTick).
+const { limits } = await import('./hostd/limits.ts')
+limits.factoryTickMs = 250
+
 // Nor the real claude for its login (hostd resolves the account at every adapter start); a test passes its own.
 const { accountProbe } = await import('./hostd/accounts.ts')
 accountProbe.claudeStatus = async () => null

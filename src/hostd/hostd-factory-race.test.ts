@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import type { AdapterFactory, FactoryItem, Session } from '../protocol.ts'
-import { cleanup, fakeGh, line, until } from './hostd-harness.ts'
+import { aTick, cleanup, fakeGh, line, until } from './hostd-harness.ts'
 
 afterEach(cleanup)
 fakeGh()
@@ -38,7 +38,7 @@ test('a judgment whose chat went on during its look at the worktree (a turn, a q
   a.emits[1]!({ type: 'question', id: 'q1', questions: [{ text: '?', options: [{ label: 'y' }] }] })
   await until(async () => ((await item('ENG-1')).ask ? true : null), 10_000, 'the ask')
   rmSync(join(bin, 'block'))
-  await Bun.sleep(2500)
+  await aTick()
   expect(await item('ENG-1')).toMatchObject({ state: 'working', attempts: 0, ask: { id: 'q1' } })
 }, 20_000)
 

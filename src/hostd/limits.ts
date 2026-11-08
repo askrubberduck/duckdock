@@ -2,7 +2,7 @@ import type { SessionEvent } from '../protocol.ts'
 
 // Mutable for tests. A client this far behind is dropped; it reconnects and resyncs (a session.image answer is ~7 MB). agent.models: cache
 // lifetime and how long one listing may take (a cold `opencode serve` alone took 17-30 s on a dev Mac).
-// prPollMs: read at start. factoryCheckMs: a factory check's cap ([factory] check); factoryReleaseMs: a release recipe's.
+// prPollMs, factoryTickMs (the line's tick): read at start. factoryCheckMs: a factory check's cap ([factory] check); factoryReleaseMs: a release recipe's.
 // inBytes: the longest request line taken (a send with images is ~28 MB of base64). stopMs: how long a stop may take.
 // diffFileBytes, diffBytes: one file's part of a workspace.diff patch, and all of it; a file past either is sent
 // as its header alone (DiffStat.cut), so a generated file or a lockfile neither stalls a client nor nears outBytes.
@@ -10,6 +10,7 @@ export const limits = {
   outBytes: 16 << 20,
   inBytes: 64 << 20,
   stopMs: 15_000,
+  factoryTickMs: 2000,
   modelsTtl: 10 * 60_000,
   modelsTimeout: 60_000,
   usageTtl: 60_000,

@@ -11,7 +11,7 @@ import {
   type Workspace,
 } from '../protocol.ts'
 import { openDb } from './db.ts'
-import { cleanup, fakeGh, line, until, type Mode } from './hostd-harness.ts'
+import { aTick, cleanup, fakeGh, line, type Mode, until } from './hostd-harness.ts'
 
 afterEach(cleanup)
 fakeGh()
@@ -76,7 +76,6 @@ async function builder(factory: object = {}, mode: Mode = 'hang') {
     l.c.call<{ key: string }>('factory.propose', { token: t, title, prompt: `do ${title}` })
   return { ...l, token, propose }
 }
-const tick = () => Bun.sleep(2500)
 
 test("a builder's proposals wait in the gate: no wip place, no chat; a fourth from the run, another chat or the inspector is refused", async () => {
   const { c, p, propose, list, reach, a } = await builder({ wip: 2 })
@@ -103,7 +102,7 @@ test("a builder's proposals wait in the gate: no wip place, no chat; a fourth fr
   // wip 2: ENG-2 starts beside ENG-1, the three proposals hold no place
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-2' })
   await reach('ENG-2', 'working')
-  await tick()
+  await aTick()
   expect((await list()).items.map((i) => `${i.key} ${i.state}`).sort()).toEqual([
     'ENG-1 working',
     'ENG-2 working',
@@ -173,7 +172,7 @@ test("factory.gate: go queues, clarify keeps it with the note, defer parks it, k
     'FP-3 deferred dropped',
   ])
   // no tracker for this repo: it goes on as FP-1, waiting for ENG-1's wip place
-  await tick()
+  await aTick()
   expect(await item('FP-1')).toMatchObject({ state: 'queued' })
   // runs from their go on: FP-3, killed at the gate, never was one; FP-1 is
   const [m] = await c.call<FactoryMetrics[]>('factory.metrics', { project: p.id })
@@ -267,7 +266,7 @@ test("go with the repo's tracker: a ticket (relates to its source's), the item o
     10_000,
     'the tracker note',
   )
-  await tick()
+  await aTick()
   expect(await item('FP-2')).toMatchObject({ state: 'queued' })
 }, 30_000)
 
@@ -339,7 +338,7 @@ test('limits hold before the first send: 0 is refused in [factory] and in a rule
   openDb(home).raw.run('UPDATE factory_items SET max_turns = 0') // a row from before the check
   await c.call('factory.halt', { project: p.id, on: false })
   expect((await reach('ENG-1', 'waiting-human')).reason).toBe('0 turns')
-  await tick()
+  await aTick()
   expect(a.sends).toEqual([])
 }, 30_000)
 

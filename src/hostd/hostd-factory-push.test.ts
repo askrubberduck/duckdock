@@ -2,7 +2,7 @@
 // line says nothing.
 import { afterEach, expect, test } from 'bun:test'
 
-import { cleanup, fakeGh, line, until } from './hostd-harness.ts'
+import { aTick, cleanup, fakeGh, line, until } from './hostd-harness.ts'
 
 afterEach(cleanup)
 fakeGh()
@@ -19,6 +19,6 @@ test("a factory call and the line's own moves each say factory {project}; a stil
   await until(() => (said().length > n ? true : null), 5_000, 'the ask said')
   await Bun.sleep(300)
   const m = said().length
-  await Bun.sleep(2500)
+  await aTick()
   expect(said().length).toBe(m)
 })

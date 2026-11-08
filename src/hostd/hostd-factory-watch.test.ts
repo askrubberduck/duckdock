@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { AGENT_METHODS, type FactoryItem, type FactoryMetrics, type Session } from '../protocol.ts'
 import { openDb } from './db.ts'
 import { git } from './git.ts'
-import { agent, allBack, cleanup, client, commit, fakeGh, line, putOut, start, until } from './hostd-harness.ts'
+import { agent, allBack, aTick, cleanup, client, commit, fakeGh, line, putOut, start, until } from './hostd-harness.ts'
 
 afterEach(cleanup)
 
@@ -27,7 +27,7 @@ test('a silent chat gets a note, logged once, cleared by its next event; the ite
   const { a, item, list } = await held({ watch: { silentMin: 0.05, repeats: 99 } }) // 3 s
   const it = await watched(item, (w) => !!w?.startsWith('silent '))
   expect(it.state).toBe('working')
-  await Bun.sleep(2500) // a tick past it: no second log row
+  await aTick() // a tick past it: no second log row
   const notes = () => list().then((x) => x.log.filter((l) => l.reason?.startsWith('watch: ')))
   expect((await notes()).map((l) => [l.from, l.to, l.reason])).toEqual([['working', 'working', 'watch: silent 0m']])
   a.emits[0]!({ type: 'assistant_text', text: 'still here' })
@@ -48,7 +48,7 @@ test("the builder's question keeps the item working, shows as ask; the answer cl
   a.emits[0]!({ type: 'question', id: 'q1', questions })
   const asked = await until(async () => ((x) => (x.ask ? x : null))(await item('ENG-1')), 10_000, 'the ask')
   expect(asked.ask).toMatchObject({ id: 'q1', questions })
-  await Bun.sleep(2500) // a tick past it
+  await aTick() // a tick past it
   expect((await item('ENG-1')).state).toBe('working')
   await c.call('session.answer', { session: it.session, id: 'q1', answers: [['sqlite']] })
   expect(a.answers).toEqual([['q1', [['sqlite']]]])
@@ -74,7 +74,7 @@ test('two pending questions: ask shows the oldest; answering the newer keeps it 
   a.emits[0]!(q('q2'))
   await until(async () => ((await item('ENG-1')).ask?.id === 'q1' ? true : null), 10_000, 'the oldest ask')
   await c.call('session.answer', { session: it.session, id: 'q2', answers: [['y']] })
-  await Bun.sleep(2500)
+  await aTick()
   expect(await item('ENG-1')).toMatchObject({ state: 'working', ask: { id: 'q1' } })
   await c.call('session.answer', { session: it.session, id: 'q1', answers: null })
   await until(async () => ((await item('ENG-1')).ask === null ? true : null), 10_000, 'no ask')
@@ -107,7 +107,7 @@ test("a secret answer repeated in a later question is redacted in the item's ask
 }, 20_000)
 
 test('stopped while its worktree is made: no chat, no prompt; queued again, it gets both', async () => {
-  const { a, c, p, item } = await line('held')
+  const { a, c, p, item, src } = await line('held')
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-1' })
   // as soon as start has moved it: it is then in workspaceCreate
   const it = await until(
@@ -119,7 +119,10 @@ test('stopped while its worktree is made: no chat, no prompt; queued again, it g
     'working',
   )
   expect([it.state, it.workspace, it.session]).toEqual(['waiting-human', null, null])
-  await Bun.sleep(2500)
+  const made = () =>
+    git(src, ['worktree', 'list', '--porcelain']).then((x) => (x.split('\n\n').length > 1 ? true : null))
+  await until(made, 10_000, 'the worktree') // start goes on past it, to its stop check
+  await aTick()
   expect([a.sends.length, (await c.call<Session[]>('session.list')).length, (await item('ENG-1')).state]).toEqual([
     0,
     0,
@@ -154,7 +157,7 @@ test('a turn failed at the provider: only its cost counts, the item waits (a res
   ])
   expect(w.waitUntil! - Date.now()).toBeGreaterThan(4 * 60_000)
   expect(openDb(one.home).raw.query('SELECT stall FROM factory_items').get()).toEqual({ stall: 0 })
-  await Bun.sleep(2500) // a tick past it: not judged (retries 0 would park it), nothing sent
+  await aTick() // a tick past it: not judged (retries 0 would park it), nothing sent
   expect([(await one.item('ENG-1')).state, one.a.sends.length]).toEqual(['working', 1])
   one.c.close()
   await one.s.stop()
@@ -162,7 +165,7 @@ test('a turn failed at the provider: only its cost counts, the item waits (a res
   const a = agent('held')
   const c = await client((await start(one.home, a.factory)).path)
   const item = async () => (await c.call<{ items: FactoryItem[] }>('factory.list', {})).items[0]!
-  await Bun.sleep(2500)
+  await aTick()
   expect([(await item()).state, (await item()).waitUntil, a.sends.length]).toEqual(['working', w.waitUntil, 0])
   openDb(one.home).raw.run('UPDATE factory_items SET wait_until = 1') // the wait over, the provider back
   allBack(one.home)
@@ -178,7 +181,7 @@ test("factory.stop parks a working item and interrupts its chat; the interrupted
   const it = await c.call<FactoryItem>('factory.stop', { project: p.id, key: 'eng-1' })
   expect([it.state, it.reason, a.interrupts()]).toEqual(['waiting-human', 'stopped by the human', 1])
   a.emits[0]!({ type: 'turn_complete' })
-  await Bun.sleep(2500)
+  await aTick()
   expect(await item('ENG-1')).toMatchObject({
     state: 'waiting-human',
     reason: 'stopped by the human',
@@ -201,7 +204,7 @@ test("an inspector turn failed at the provider: not counted, the round's prompt 
   i.emits[0]!({ type: 'turn_complete', costUsd: 0.25 })
   const w = await until(async () => ((x) => (x.waitUntil ? x : null))(await item('ENG-1')), 10_000, 'the wait')
   expect([w.state, w.turns]).toEqual(['inspecting', turns])
-  await Bun.sleep(2500)
+  await aTick()
   expect(i.sends).toHaveLength(1)
   openDb(home).raw.run('UPDATE factory_items SET wait_until = 1')
   allBack(home)

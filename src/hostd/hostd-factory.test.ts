@@ -6,7 +6,20 @@ import { join } from 'node:path'
 import { canMove, type FactoryItem, type Project, type Session, type SettingsView } from '../protocol.ts'
 import { openDb } from './db.ts'
 import { git } from './git.ts'
-import { agent, cleanup, client, commit, fakeGh, line, moveRig, start, temp, tracker, until } from './hostd-harness.ts'
+import {
+  agent,
+  aTick,
+  cleanup,
+  client,
+  commit,
+  fakeGh,
+  line,
+  moveRig,
+  start,
+  temp,
+  tracker,
+  until,
+} from './hostd-harness.ts'
 
 afterEach(cleanup)
 
@@ -76,7 +89,7 @@ test('wip: one chat at a time; halt holds the queue', async () => {
   const { c, p, list, reach } = await line('hang', { wip: 1 })
   for (const k of ['ENG-7', 'ENG-8', 'ENG-9']) await c.call('factory.enqueue', { project: p.id, key: k })
   await reach('ENG-7', 'working')
-  await Bun.sleep(2500) // a tick past it
+  await aTick() // a tick past it
   expect((await list()).items.map((x) => x.state)).toEqual(['working', 'queued', 'queued'])
   expect(await c.call<Session[]>('session.list')).toHaveLength(1)
 
@@ -89,7 +102,7 @@ test('an item waiting for the human holds its wip place', async () => {
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-16' })
   await reach('ENG-16', 'waiting-human')
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-17' })
-  await Bun.sleep(2500) // a tick past it
+  await aTick() // a tick past it
   expect((await list()).items.map((x) => x.state)).toEqual(['waiting-human', 'queued'])
   await c.call('factory.resolve', { project: p.id, key: 'ENG-16', to: 'dropped' })
   await reach('ENG-17', 'waiting-human') // its place freed: it ran

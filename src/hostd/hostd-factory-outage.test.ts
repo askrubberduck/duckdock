@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import type { FactoryItem, Session } from '../protocol.ts'
 import { openDb } from './db.ts'
 import { git } from './git.ts'
-import { agent, allBack, cleanup, client, commit, fakeGh, line, putOut, start, until } from './hostd-harness.ts'
+import { agent, allBack, aTick, cleanup, client, commit, fakeGh, line, putOut, start, until } from './hostd-harness.ts'
 
 afterEach(cleanup)
 
@@ -118,7 +118,7 @@ test("an inspector chat that fails at the provider (error status, no turn end), 
   i.emits[0]!({ type: 'exit', message: 'codex: 503 overloaded' })
   const w = await waiting(item)
   expect([w.state, w.inspector, w.reason]).toEqual(['inspecting', id, 'provider: codex: 503 overloaded; waiting'])
-  await Bun.sleep(2500)
+  await aTick()
   expect([a.insp.length, (await item('ENG-1')).state]).toEqual([1, 'inspecting'])
   over(home)
   const j = await until(() => (a.insp[1]?.sends.length ? a.insp[1] : null), 10_000, 'the prompt again')
