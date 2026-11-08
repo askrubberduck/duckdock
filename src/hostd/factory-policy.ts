@@ -14,6 +14,7 @@ import {
   landed,
   OFF_LINE,
   type AgentKind,
+  type AgentUsage,
   type FactoryAdmission,
   type FactoryKindSettings,
   type FactoryReview,
@@ -25,7 +26,16 @@ import {
 import { wilson } from '../stats.ts'
 import { blockerCleared, acceptanceOf, draftOf, kindOfBody, type Ticket, type TicketView } from '../tickets.ts'
 import type { FactorySwitches } from './db.ts'
-import { isDoc, type DecisionRow, type ItemRow, type LogRow, type RunRow, type WatchEvalRow } from './factory-store.ts'
+import {
+  isDoc,
+  type DecisionRow,
+  type ItemRow,
+  type LogRow,
+  type Out,
+  type ProviderWas,
+  type RunRow,
+  type WatchEvalRow,
+} from './factory-store.ts'
 
 const DAY = 86_400_000
 export type FactoryConfig = typeof DEFAULTS & FactorySettings
@@ -506,3 +516,45 @@ export const statusText = (f: {
     ...(runs.length ? ['', `Earlier runs: ${runs.map((x) => `run ${x.run} ${x.state}`).join(', ')}`] : []),
   ].join('\n')
 }
+
+// Provider outages (DD-103).
+
+const HOUR = 3_600_000
+// A provider's next probe after waits outages (and failed probes) in a row: 5, 10, ... 60 minutes on.
+export const backoff = (waits: number, now: number) => now + Math.min(5 * 2 ** waits, 60) * 60_000
+
+// An out provider stands for a chat of agent on account: its own, or either one not known (unknown) when read.
+export const covers = (e: Pick<Out, 'agent' | 'account'>, agent: AgentKind, account: string) =>
+  e.agent === agent && (e.account === account || e.account === 'unknown' || account === 'unknown')
+// Whether a new chat of agent may be on an out one, at once: its account as last known (none yet: maybe).
+export const maybeOut = (outs: Out[], agent: AgentKind, account: string | undefined) =>
+  outs.some((x) => x.agent === agent && (account === undefined || covers(x, agent, account)))
+
+// An outage's entry for its provider (was: its row, out or back): none while it is out already (it stays as it is);
+// else out for the backoff, from its waits while out (its probe due) or back within the hour, else afresh.
+export function outEntry(
+  e: Omit<Out, 'until' | 'waits' | 'reason'> & { err: string },
+  was: ProviderWas | null,
+  now: number,
+): Out | null {
+  if (was?.until != null && was.until > now) return null
+  const waits = was && (was.until != null || (was.back_at != null && now - was.back_at < HOUR)) ? was.waits : 0
+  const { err, ...rest } = e
+  return { ...rest, until: backoff(waits, now), reason: err.slice(0, 300), waits: waits + 1 }
+}
+
+// What a probe's usage reading says of an out provider: back (null), else its next until and waits. Out: an
+// account-wide window used up (5h, week: till its reset; a model's own week is no sign) or the credits spent. An error
+// beside a reading is no sign (claude's plan limits are often unavailable); a reading with nothing in it (unread)
+// keeps it out a few times, then it is back: its work is the probe.
+export function probed(e: Pick<Out, 'waits'>, u: Omit<AgentUsage, 'fetchedAt'>, now: number) {
+  const full = u.windows.filter((w) => (w.label === '5h' || w.label === 'week') && (w.usedPercent ?? 0) >= 100),
+    c = u.credits,
+    spent = !!c && !c.unlimited && c.limit != null && (c.used ?? 0) >= c.limit,
+    unread = !!u.error && !u.account && !u.windows.length && !c
+  if (!full.length && !spent && !(unread && e.waits < 3)) return null
+  const reset = Math.max(0, ...full.map((w) => w.resetsAt ?? 0))
+  return { until: reset > now ? reset : backoff(e.waits, now), waits: e.waits + 1 }
+}
+// A probe's answer applies only to the entry it probed (until then): a resume or a new outage meanwhile wins.
+export const stillProbed = (now: Pick<Out, 'until'> | null, until: number) => !!now && now.until === until

@@ -7,6 +7,7 @@ import {
   HELD,
   LIVE,
   OFF_LINE,
+  RUNNING,
   type AgentKind,
   type DecideQuestion,
   type FactoryAcceptor,
@@ -18,6 +19,7 @@ import {
   type FactoryState,
   type FactoryVerdict,
   type FactoryWrite,
+  type ProviderOut,
   type ViewState,
 } from '../protocol.ts'
 
@@ -226,6 +228,17 @@ type SearchRow = {
 }
 type SeqRow = { project: string; n: number }
 type Cols = { name: string } // PRAGMA table_info's
+// A provider out for the host (ProviderOut; waits: outages and failed probes in a row; project: the one it went out
+// in, whose env the probe reads).
+export type Out = ProviderOut & { waits: number; project: string }
+// Its row, kept once back (until null, back_at then): one out again soon backs off from its waits.
+type ProviderRow = Omit<Out, 'label' | 'until'> & { label: string | null; until: number | null; back_at: number | null }
+export type ProviderWas = Pick<ProviderRow, 'until' | 'waits' | 'back_at'>
+const outOf = ({ label, until, back_at: _, ...r }: ProviderRow): Out => ({
+  ...r,
+  ...(label && { label }),
+  until: until!,
+})
 // factory_items' asking and dispute as written; dispute with the human's verdict on it (factory.dispute).
 export type Asking = NonNullable<FactoryItem['asking']> & { by?: string }
 export type Dispute = NonNullable<FactoryItem['dispute']> & { verdict?: 'keep' | 'drop'; note?: string; by?: string }
@@ -316,7 +329,7 @@ export function createFactoryStore(raw: Database) {
   // round (one per claimed → inspecting), dirty and base at its start, the criteria, and this round's messages sent
   // to the inspector and turns of it counted (fewer turns than messages on an idle chat: a turn a restart cut short).
   // comment: the verdict table its PR is still owed (posted by step, never under a halt). watch, ask, wait_until:
-  // FactoryItem's; waits: provider outages in a row (the next wait's backoff). held_until: heldUntil. spent: the run's
+  // FactoryItem's; waits: a queued one's unreadable ticket reads in a row (fresh's wait). held_until: heldUntil. spent: the run's
   // dollars, as cost_usd but never reset by a resolve. pr_base: the base branch its PR merged into (GitHub's); merged_at:
   // GitHub's merge time, the held window's start. source, spawned_from, acceptor, max_usd, max_turns: FactoryItem's
   // (source, spawnedFrom, ...). file: a proposal let go, its ticket still to be made before it starts. kind: FactoryItem's;
@@ -505,6 +518,10 @@ export function createFactoryStore(raw: Database) {
   raw.run(
     'CREATE TABLE IF NOT EXISTS factory_tickets (project TEXT NOT NULL, key TEXT NOT NULL, comment TEXT, text TEXT, version TEXT, PRIMARY KEY (project, key))',
   )
+  // The host's providers out (Out), and back (until null): a restart keeps both.
+  raw.run(
+    'CREATE TABLE IF NOT EXISTS factory_providers (key TEXT PRIMARY KEY, agent TEXT NOT NULL, account TEXT NOT NULL, label TEXT, until INTEGER, reason TEXT NOT NULL, waits INTEGER NOT NULL, project TEXT NOT NULL, back_at INTEGER)',
+  )
 
   const get = (project: string, key: string) =>
     raw.query<ItemRow, Bind>('SELECT * FROM factory_items WHERE project = ? AND key = ?').get(project, key)
@@ -584,6 +601,29 @@ export function createFactoryStore(raw: Database) {
           'UPDATE factory_items SET release = ?, release_wait = NULL WHERE project = ? AND key = ? AND run = ? AND release IS NULL',
         )
         .run(made, project, key, run).changes,
+    // factory_providers: the out ones (by until), one's row out or back, put out, back at a time.
+    providersOut: () =>
+      raw
+        .query<ProviderRow, Bind>('SELECT * FROM factory_providers WHERE until IS NOT NULL ORDER BY key')
+        .all()
+        .map(outOf),
+    providerOut: (key: string) =>
+      ((r) => (r && r.until !== null ? outOf(r) : null))(
+        raw.query<ProviderRow, Bind>('SELECT * FROM factory_providers WHERE key = ?').get(key),
+      ),
+    providerWas: (key: string) =>
+      raw.query<ProviderWas, Bind>('SELECT until, waits, back_at FROM factory_providers WHERE key = ?').get(key)
+      ?? null,
+    putOut: (e: Out) =>
+      raw
+        .query(
+          'INSERT OR REPLACE INTO factory_providers (key, agent, account, label, until, reason, waits, project, back_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)',
+        )
+        .run(e.key, e.agent, e.account, e.label ?? null, e.until, e.reason, e.waits, e.project),
+    providerBack: (key: string, at: number) =>
+      raw.query('UPDATE factory_providers SET until = NULL, back_at = ? WHERE key = ?').run(at, key),
+    // The running items (RUNNING): those a provider outage holds.
+    running: () => raw.query<ItemRow, Bind>(`SELECT * FROM factory_items WHERE state IN (${sqlIn(RUNNING)})`).all(),
     // An item's chats: its builder's (any state), a working one's, a live one's, its inspector's, its roles'.
     ofChat: (id: string) => raw.query<ItemRow, Bind>('SELECT * FROM factory_items WHERE session = ?').all(id),
     workingOn: (id: string) =>

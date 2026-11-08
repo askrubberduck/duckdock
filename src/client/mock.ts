@@ -10,6 +10,7 @@ import { checkHost, checkProject, effective, merge, SECRET_NAME, trustColor, tru
 import { periodOf } from '../hostd/usage.ts'
 // In-memory Client for developing the TUI without hostd. Selected with DUCKDOCK_MOCK=1.
 import {
+  otherAgent,
   settled,
   midTurn,
   canMove,
@@ -2022,7 +2023,7 @@ export function createMockClient(): Client {
       if (!target) throw new Error(`workspace ${w.name} has no chat to review`)
       const r = handlers['session.create'](host, {
         workspace: w.id,
-        agent: target.agent === 'claude' ? 'codex' : 'claude',
+        agent: otherAgent(target.agent),
         permission: 'bypass',
         plan: false,
       })
@@ -2322,6 +2323,7 @@ export function createMockClient(): Client {
         decisions: fDecisions.filter((d) => ids.includes(d.project) && d.pending),
         admission: Object.fromEntries(Object.entries(fAdmission).filter(([id]) => ids.includes(id))),
         lessons: fLessons.filter((l) => ids.includes(l.project) && l.state === 'proposed'),
+        providers: [], // no agent runs here: none goes out
         ...(!fSigned && ids.includes('p1') && { signoff: { p1: fCandidate } }),
         configured: Object.fromEntries(
           ids
@@ -2362,7 +2364,7 @@ export function createMockClient(): Client {
           agent,
           model: f.model ?? null,
           route: false,
-          inspector: f.inspector === false ? false : (f.inspector?.agent ?? (agent === 'claude' ? 'codex' : 'claude')),
+          inspector: f.inspector === false ? false : (f.inspector?.agent ?? otherAgent(agent)),
           maxTurns: f.maxTurns ?? FACTORY_DEFAULTS.maxTurns,
           maxUsd: f.maxUsd ?? FACTORY_DEFAULTS.maxUsd,
           wip: f.wip ?? FACTORY_DEFAULTS.wip,
@@ -2614,6 +2616,9 @@ export function createMockClient(): Client {
         .reverse()
     },
     'factory.resume': (host, p) => (fPaused.delete(p.project), {}),
+    'factory.providerResume': (host, p) => {
+      throw new Error(`no provider ${p.key.slice(0, 100)} out`) // none is (factory.list)
+    },
     'factory.revise': () => {
       throw new Error('no line agents in the demo')
     },

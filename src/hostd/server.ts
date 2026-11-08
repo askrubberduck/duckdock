@@ -495,6 +495,15 @@ export async function startServer(
     trackers.list,
     views,
     trackers.write,
+    // An out provider's probe: its usage read now with the project's env (uncached: agent.usage's is the host's), as
+    // it comes; factory-policy's probed judges it.
+    async (agent, project) => {
+      const { env, binary, secrets } = settings.listEnv(agent, project)
+      return timed(agent, (signal) => usager(agent)({ binary, env, cwd: home, signal })).catch((e) => ({
+        windows: [],
+        error: failure(e, secrets),
+      }))
+    },
   )
   // A workspace's view: in its dir, stage manual; port its last.
   const wsView = (id: string) => {
@@ -799,6 +808,7 @@ export async function startServer(
           l.signoff?.[id],
           l.halted.includes(id),
           l.paused.includes(id),
+          l.providers,
         ]),
       )
       if (factoryMarks.get(id) !== m) broadcast('factory', { project: id })
@@ -1000,6 +1010,7 @@ export async function startServer(
     'factory.confirm': line.confirm,
     'factory.decisions': line.decisions,
     'factory.resume': line.resume,
+    'factory.providerResume': line.providerResume,
     'factory.revise': line.revise,
     'factory.watch_eval': line.watchEval,
     'factory.decide_eval': line.decideEval,

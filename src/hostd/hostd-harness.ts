@@ -13,6 +13,7 @@ import type {
   AdapterStart,
   ApprovalDecision,
   FactoryItem,
+  ListUsage,
   Notifications,
   Project,
   Result,
@@ -24,6 +25,8 @@ import type {
 } from '../protocol.ts'
 import { more, ownHome, stopHostd, testHome, until } from '../test-hostd.ts'
 import type { Ticket, TicketComment, TicketView } from '../tickets.ts'
+import { openDb } from './db.ts'
+import { createFactoryStore, type Out } from './factory-store.ts'
 import { git } from './git.ts'
 import { limits } from './limits.ts'
 import { startServer } from './server.ts'
@@ -58,8 +61,9 @@ export async function repo(files: Record<string, string> = {}) {
   return d
 }
 
-export async function start(home: string, factory: AdapterFactory = fake) {
-  const s = (await startServer(home, () => factory))!
+// usage: every agent's agent.usage (the factory's provider probe), else the real one's.
+export async function start(home: string, factory: AdapterFactory = fake, usage?: ListUsage) {
+  const s = (await startServer(home, () => factory, undefined, undefined, usage && (() => usage)))!
   servers.push(s)
   return s
 }
@@ -529,13 +533,19 @@ export async function tracker(c: Client) {
   return tk
 }
 
-// wrap: the test's hand on the agent (a slow stop, a failing start). tk: its tracker (tracker); enqueue puts key's
+// wrap: the test's hand on the agent (a slow stop, a failing start); usage: as start's. tk: its tracker (tracker); enqueue puts key's
 // ticket (as tk.put) and enqueues it, its item the result; enqueueText likewise, the ticket written as one text: its
 // first paragraph "KEY: title", the rest its description.
-export async function line(mode: Mode, factory: object = {}, home?: string, wrap = (f: AdapterFactory) => f) {
+export async function line(
+  mode: Mode,
+  factory: object = {},
+  home?: string,
+  wrap = (f: AdapterFactory) => f,
+  usage?: ListUsage,
+) {
   home ??= await temp()
   const a = agent(mode)
-  const s = await start(home, wrap(a.factory))
+  const s = await start(home, wrap(a.factory), usage)
   const c = await client(s.path)
   const { src } = await moveRig()
   const p = await c.call<Project>('project.add', { path: src })
@@ -559,3 +569,18 @@ export async function line(mode: Mode, factory: object = {}, home?: string, wrap
   }
   return { home, c, p, s, a, list, item, reach, src, tk, enqueue, enqueueText }
 }
+
+// A provider out on the host (factory_providers) as an outage leaves it, claude's of an unknown account by default, for
+// an hour; allBack: every one gone, as if a probe brought it back.
+export const putOut = (home: string, project: string, e: Partial<Out> = {}) =>
+  createFactoryStore(openDb(home).raw).putOut({
+    key: 'claude:unknown',
+    agent: 'claude',
+    account: 'unknown',
+    until: Date.now() + 3_600_000,
+    reason: 'x',
+    waits: 1,
+    project,
+    ...e,
+  })
+export const allBack = (home: string) => openDb(home).raw.run('DELETE FROM factory_providers')

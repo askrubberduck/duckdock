@@ -977,6 +977,19 @@ export interface FactoryVerdict {
   ts: number
 }
 export type FactoryClassBy = 'decide' | 'default' | 'kind' | 'protected' | 'human'
+// The other agent family: a reviewer's or inspector's by default, and the factory's fallback while one is out.
+export const otherAgent = (a: AgentKind): AgentKind => (a === 'claude' ? 'codex' : 'claude')
+// A provider (agent + account, key "agent:account") out for the whole host after an outage: its items wait till a
+// probe or the human (factory.providerResume) brings it back. until: the next probe (a backoff, or
+// the full usage window's reset); account: the account's id.
+export interface ProviderOut {
+  key: string
+  agent: AgentKind
+  account: string
+  label?: string // the account's email, else its plan or key provider
+  until: number
+  reason: string
+}
 export interface FactoryItem {
   project: string
   key: string // the ticket's; it names the workspace and branch
@@ -1665,8 +1678,9 @@ export interface Methods {
       admission: Record<string, FactoryAdmission>
       lessons: FactoryLesson[]
       signoff?: Record<string, string>
+      providers: ProviderOut[]
     },
-  ] // signoff: by project, the release candidate's sha waiting for the human's factory.release_signoff (R5); configured: by project, its settings with the defaults; lessons: those proposed (the human's to approve); paused: projects whose autopass is paused (factory.resume); decisions: those pending (the human's) or under way; admission: by project with a watch model
+  ] // providers: the host's out ones; signoff: by project, the release candidate's sha waiting for the human's factory.release_signoff (R5); configured: by project, its settings with the defaults; lessons: those proposed (the human's to approve); paused: projects whose autopass is paused (factory.resume); decisions: those pending (the human's) or under way; admission: by project with a watch model
   'factory.halt': [ParamsOf['factory.halt'], {}]
   // The review rounds on the PR of the item's current run (FactoryReview), from GitHub (cached a minute); none: no PR.
   'factory.reviews': [ParamsOf['factory.reviews'], FactoryReview[]]
@@ -1748,6 +1762,8 @@ export interface Methods {
   'factory.decisions': [ParamsOf['factory.decisions'], FactoryDecision[]]
   // The human resumes a project's autopass paused after watch.blocks blocked decisions in a row.
   'factory.resume': [ParamsOf['factory.resume'], {}]
+  // The human brings an out provider back (ProviderOut.key) at once: its waiting items carry on.
+  'factory.providerResume': [ParamsOf['factory.providerResume'], {}]
   // The MCP server's factory_revise, token as tracker.call's: only a project's product chat, on a decision of the
   // product's in effect in that project's journal, still the latest on its matter: a gate's kill or defer to go (its
   // proposal back on the line), its go to kill before the task started; a dispute's keep to drop or back, before the
@@ -1886,6 +1902,7 @@ export const REMOTE_METHODS: readonly Method[] = [
   'factory.halt',
   'factory.stop',
   'factory.resume',
+  'factory.providerResume',
   'factory.escape',
   'factory.lesson',
   'factory.release_signoff',

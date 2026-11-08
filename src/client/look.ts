@@ -8,6 +8,7 @@ import type {
   FactoryState,
   PrCheck,
   Project,
+  ProviderOut,
   PullRequest,
   ReviewRound,
   ScriptState,
@@ -160,6 +161,11 @@ export function fmtTime(ts: number, now = Date.now()) {
   const year = new Date(ts).getFullYear() !== new Date(now).getFullYear()
   return `${fmt({ day: 'numeric', month: 'short', ...(year && { year: 'numeric' }) }, ts)}, ${time}`
 }
+// An out provider on the factory page (ProviderOut): who, till its next probe; in warn.
+export const providerOut = (p: ProviderOut) => ({
+  text: t('factory.providerOut', { who: `${p.agent} ${p.label ?? p.account}`, at: fmtTime(p.until) }),
+  role: 'warn' as Role,
+})
 export const fullTime = (ts: number) => fmt({ dateStyle: 'full', timeStyle: 'medium' }, ts)
 
 // A finished turn's footer: how long it took (ms, when known), when it ended, the model, its cost, the files it changed.

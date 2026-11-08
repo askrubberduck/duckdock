@@ -467,6 +467,7 @@ export const PARAMS = {
   'factory.confirm': P({ ...project, decision: num, ok: bool }),
   'factory.decisions': P({ project: str.optional(), query: str.optional(), limit: intRange(1, 1000).optional() }),
   'factory.resume': P(project),
+  'factory.providerResume': P({ key: str }),
   'factory.revise': P({
     ...token,
     decision: num.describe("The decision's # in the journal"),

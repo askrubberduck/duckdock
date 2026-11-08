@@ -615,3 +615,30 @@ test("the Gate: the proposal's class picked goes with its go (factory.gate class
   expect(sent[0]).toMatchObject({ key: 'FP-1', verdict: 'go', class: 'deep' })
   m.done()
 })
+
+test("an out provider shows in the line's strip, till when; Resume brings it back (factory.providerResume)", async () => {
+  const mock = createMockClient()
+  state.hosts = mock.hosts()
+  const calls: [string, any][] = []
+  const until = new Date(2026, 0, 1, 14, 5).getTime()
+  const call = (h: string, m: string, p: any) => (
+    calls.push([m, p]),
+    m === 'factory.list'
+      ? mock.call(h, m as never, p as never).then((r: any) => ({
+          ...r,
+          providers:
+            h === 'local' && !calls.some(([x]) => x === 'factory.providerResume')
+              ? [{ key: 'claude:me@x.io', agent: 'claude', account: 'me@x.io', until, reason: '529 overloaded' }]
+              : [],
+        }))
+      : m === 'factory.providerResume'
+        ? Promise.resolve({})
+        : (mock.call as (h: string, m: string, p: unknown) => Promise<unknown>)(h, m, p)
+  )
+  const m = await mount({ tickets: mockTickets(), call } as never, { fv: 'line' })
+  const strip = () => m.find((e) => e.props['data-provider'] === 'claude:me@x.io')
+  expect(html(strip()!)).toContain('claude me@x.io out until')
+  await m.press('Resume', strip())
+  expect(calls.find(([x]) => x === 'factory.providerResume')![1]).toEqual({ key: 'claude:me@x.io' })
+  m.done()
+})

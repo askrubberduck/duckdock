@@ -87,6 +87,9 @@ import {
   type FactoryReview,
   type ViewState,
   type AskOption,
+  type Account,
+  type AgentUsage,
+  otherAgent,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import { wilson } from '../stats.ts'
@@ -102,8 +105,10 @@ import {
   type TicketList,
   type TicketView,
 } from '../tickets.ts'
+import { resolveAccount } from './accounts.ts'
 import { type Db, type FactorySwitches, titleOf } from './db.ts'
 import { ask, askerOf, backendOf, UNCLEAR, word, type Question } from './decide.ts'
+import { backoff, covers, maybeOut, outEntry, probed, stillProbed } from './factory-policy.ts'
 import {
   admissionFrom,
   autopassOf,
@@ -148,6 +153,7 @@ import {
   type Dispute,
   type ItemRow,
   type LessonRow,
+  type Out,
   type LogRow,
   type RunRow,
   type TicketRow,
@@ -477,7 +483,8 @@ const anyOf = (ws: Set<string>) =>
 // (trackers.ts create), null when the repo has no tracker here. tell: comments on it (trackers.ts comment), as track;
 // comment: the one to edit, the result's id the one made or edited. ticketOf: a blocker's ticket off the line (trackers.ts
 // get), null when no mapped tracker has it here. released: sets its release version (trackers.ts release), as track.
-// writeOf: a line chat's tracker write (trackers.ts write), as track.
+// writeOf: a line chat's tracker write (trackers.ts write), as track. probe: whether an out provider's agent (with the
+// project's env) is back, else till when its usage says; no model call (server.ts).
 export function createFactory(
   db: Db,
   sessions: Sessions,
@@ -498,6 +505,10 @@ export function createFactory(
   listOf: (project: string) => Promise<TicketList | null> = async () => null,
   views: Views | null = null,
   writeOf: (project: string, op: FactoryWriteOp, args: TrackerArgs) => Promise<unknown> = async () => null,
+  probe: (agent: AgentKind, project: string) => Promise<Omit<AgentUsage, 'fetchedAt'>> = async () => ({
+    windows: [],
+    error: 'no probe',
+  }),
 ) {
   const raw = db.raw
   const store = createFactoryStore(raw),
@@ -1089,10 +1100,19 @@ export function createFactory(
   }
 
   // Its worktree, then its chat; each saved as made, so a restart between them makes neither twice.
+  // A run keeps its builder (the human's pick at enqueue, or the first chat's): a new chat (the last one failed or
+  // gone) is made as the first was, its model as resolved (the chat's, else the agent settings' default).
+  const builderAgentOf = (r: ItemRow, c: NonNullable<ReturnType<typeof config>>) =>
+    r.builder_agent
+      ? { agent: r.builder_agent, ...(r.builder_model && { model: r.builder_model }), why: undefined }
+      : r.pick_agent
+        ? { agent: r.pick_agent, ...(r.pick_model && { model: r.pick_model }), why: undefined }
+        : builderOf(r, c)
   const start = (r: ItemRow) =>
     serial(r, async () => {
       const c = config(r.project)
       if (!c || halted(r.project)) return
+      if (await outFor(builderAgentOf(r, c).agent, r.project)) return // its provider out: it starts once back
       if (r.state === 'queued') {
         // Started once a run: back from waiting-human, its ticket already is (and Jira may have no transition to it).
         const again = store.startedRun(r)
@@ -1118,16 +1138,7 @@ export function createFactory(
         if (!on()) return
       }
       if (!r.session) {
-        // A run keeps its builder (the human's pick at enqueue, or the first chat's): a new chat (the last one failed or
-        // gone) is made as the first was. Its model as resolved (the chat's, else the agent settings' default).
-        const was = r.builder_agent
-          ? { agent: r.builder_agent, model: r.builder_model }
-          : r.pick_agent
-            ? { agent: r.pick_agent, model: r.pick_model }
-            : null
-        const b = was
-          ? { agent: was.agent as AgentKind, ...(was.model && { model: was.model as string }), why: undefined }
-          : builderOf(r, c)
+        const b = builderAgentOf(r, c)
         const s = await sessions.create(
           {
             workspace: r.workspace!,
@@ -1172,6 +1183,7 @@ export function createFactory(
     if (s.status !== 'idle' || r.wait_until || must(r.project, r.key).asking || must(r.project, r.key).dispute) return
     // Its prompt not sent yet (a new chat; one kept from a stop or a restart before it went): nothing to judge.
     if (!db.lastEvent(s.id, 'user')) {
+      if (await gated(r, s)) return
       const b = blocksOf(r)
       return void (await send(r, s.id, b.lessons + b.instruction + b.kind + b.why + r.prompt + b.similar))
     }
@@ -1208,6 +1220,7 @@ export function createFactory(
       return step(r)
     }
     if (r.attempts >= c.retries || halted(r.project)) return park(r, `defect: ${defect}`)
+    if (await gated(r, s)) return
     set(r, { attempts: r.attempts + 1, reason: `retry: ${defect}` })
     log(r, r.state, r.state, `retry: ${defect}`)
     await send(
@@ -1248,19 +1261,38 @@ export function createFactory(
       return again(r)
     }
     if (c!.check && !isDoc(r) && r.check_out === null) return check(r, c!.check)
-    const s = inspectorOf(r)
+    const s = inspectorOf(r),
+      v = verdictOf(r, r.round)
+    // On an out provider with the other family free: its round's prompt goes to a new chat there (the old one idles
+    // out by itself); with both out, it waits. The round's turns stay counted: both chats share its budget, so families
+    // out by turns never make a round endless.
+    if (s && settled(s.status) && !v && (await outFor(s.agent, r.project, s.id))) {
+      const free = !(await outFor(otherAgent(s.agent), r.project))
+      if (!free || !still(r, 'inspecting')) return
+      set(r, { inspector: null, wait_until: null, inspect_sent: r.inspect_turns })
+      log(r, r.state, r.state, `inspector: ${s.agent} out, to ${otherAgent(s.agent)}`)
+      return again(r)
+    }
     if (!s || (s.status === 'error' && !r.wait_until)) {
-      // its first round, or the one before failed: a new chat, the other agent family by default
+      // its first round, or the one before failed: a new chat, the other agent family by default (and while the one
+      // asked for is out)
       const b = chat(r),
         builder: AgentKind = b?.agent ?? r.builder_agent ?? c!.agent ?? 'claude'
-      const i = c!.inspector || {}
+      const i = c!.inspector || {},
+        want = i.agent ?? otherAgent(builder)
+      let agent = want
+      if (await outFor(agent, r.project)) {
+        if (await outFor(otherAgent(agent), r.project)) return
+        agent = otherAgent(agent)
+      }
+      if (!still(r, 'inspecting')) return
       const n = await sessions.create(
         {
           workspace: r.workspace!,
-          agent: i.agent ?? (builder === 'claude' ? 'codex' : 'claude'),
+          agent,
           permission: 'bypass',
           plan: false,
-          ...(i.model && { model: i.model }),
+          ...(agent === want && i.model && { model: i.model }), // the model is its agent's
         },
         undefined,
         { factory: true, inspector: true, ...(b && { inspectOf: b.id, title: `inspector: ${b.title}` }) },
@@ -1268,17 +1300,17 @@ export function createFactory(
       set(r, { inspector: n.id })
       return again(r)
     }
-    // A turn runs: its turn_end calls again. Failed at the provider (wait_until): sent to again (its agent restarts).
-    if (!settled(s.status) || r.wait_until! > Date.now()) return
-    const v = verdictOf(r, r.round)
+    // A turn runs: its turn_end calls again. Failed at the provider (wait_until): sent to again (its agent restarts);
+    // one with its verdict waits for nothing.
+    if (!settled(s.status) || (!v && r.wait_until! > Date.now())) return
     if (r.inspect_turns < r.inspect_sent) {
       // a turn a restart cut short: no turn_end, its cost unknown
       if (v) return park(r, "hostd restarted before the inspector's verdict turn ended")
       set(r, { inspect_turns: r.inspect_sent }) // it counts as one
     }
-    if (v) return settle(r, v)
+    if (v) return (r.wait_until && set(r, { wait_until: null }), settle(r, v))
     if (r.inspect_sent && r.inspect_turns >= 2) return park(r, 'the inspector gave no verdict')
-    const text = r.inspect_sent ? REMIND : briefOf(r)
+    const text = r.inspect_sent && db.lastEvent(s.id, 'user') ? REMIND : briefOf(r) // a new chat (a fallback's) gets the brief
     set(r, { inspect_sent: r.inspect_sent + 1, wait_until: null }) // first: a verdict is taken only while a sent turn is unfinished
     await send(r, s.id, text)
   }
@@ -1606,21 +1638,134 @@ export function createFactory(
     }
   }
 
+  // The host's out providers (kept in factory-store): a restart keeps them. A chat's account (id: a live
+  // one's own), else a new chat's in project, as resolveAccount has it (claude cached); unknown past 10 s. known: the
+  // last one per agent and project, for tick's start, which cannot wait.
+  const known = new Map<string, Account>()
+  const accountOf = async (agent: AgentKind, project: string, id?: string): Promise<Account> => {
+    const unknown: Account = { id: 'unknown', agent, kind: 'other' }
+    const lookup = (async () =>
+      (id && (await sessions.account(id)))
+      || (await resolveAccount(agent, { ...process.env, ...settings.spawn(agent, project, {}).env })))().catch(
+      () => unknown, // a missing secret: the chat would not start either
+    )
+    const a = await Promise.race([lookup, new Promise<Account>((f) => setTimeout(() => f(unknown), 10_000).unref())])
+    if (a.id !== 'unknown') known.set(`${agent}\n${project}`, a) // a slow or failed lookup is asked again
+    return a
+  }
+  // The out provider a chat (or a new one in project) of agent runs on. Throws once hostd stops: no caller goes on.
+  const outFor = async (agent: AgentKind, project: string, id?: string) => {
+    if (!store.providersOut().some((x) => x.agent === agent)) return null
+    const a = await accountOf(agent, project, id)
+    if (down) throw new Error('hostd stopping')
+    return store.providersOut().find((x) => covers(x, agent, a.id)) ?? null
+  }
+  // As outFor for a new chat, at once: out, or maybe (its account not known yet: looked up for the next tick).
+  const looking = new Set<string>()
+  const outNow = (agent: AgentKind, project: string) => {
+    const k = `${agent}\n${project}`,
+      a = known.get(k)
+    if (!a && !looking.has(k)) {
+      looking.add(k)
+      void accountOf(agent, project).finally(() => looking.delete(k))
+    }
+    return maybeOut(store.providersOut(), agent, a?.id)
+  }
+  // Items whose chat runs on the provider: a working one's builder, an inspecting one's inspector till its verdict.
+  // A chat with no live account yet is looked up once per agent and project.
+  const riding = async (e: Out) => {
+    const memo = new Map<string, Promise<Account>>()
+    const acc = (s: Session, project: string) => {
+      const k = `${s.agent}\n${project}\n${sessions.account(s.id) ? s.id : ''}`
+      if (!memo.has(k)) memo.set(k, accountOf(s.agent, project, s.id))
+      return memo.get(k)!
+    }
+    const hit = await Promise.all(
+      store.running().map(async (r) => {
+        const s =
+          r.state === 'working' ? chat(r) : r.state === 'inspecting' && !verdictOf(r, r.round) ? inspectorOf(r) : null
+        return s && covers(e, s.agent, (await acc(s, r.project)).id) ? { r, s } : null
+      }),
+    )
+    return hit.filter((x) => x !== null)
+  }
+  // Its items wait till until: those waiting already and those mid-turn (a turn that fails waits by itself, one that
+  // ends well goes on); an idle one waits only once it would send (gated).
+  const hold = async (e: Out) => {
+    for (const { r, s } of await riding(e)) {
+      // As it is now: riding's lookups took a while (its turn may have ended, the item moved on).
+      const now = !down && get(r.project, r.key),
+        c = now && now.state === r.state && (now.state === 'working' ? chat(now) : inspectorOf(now))
+      if (!now || !c || c.id !== s.id || !(now.wait_until || midTurn(c.status))) continue
+      if (!now.wait_until) log(now, now.state, now.state, `provider ${e.key} out`)
+      set(now, { wait_until: e.until })
+    }
+  }
+  // An outage puts its chat's provider out (outEntry), and its items wait with it.
+  const markOut = async (id: string, project: string, err: string) => {
+    const s = db.get(id)!,
+      a = await accountOf(s.agent, project, id),
+      key = `${s.agent}:${a.id}`,
+      who = a.email ?? a.label
+    if (down) return
+    const fresh = outEntry(
+      { key, agent: s.agent, account: a.id, ...(who && { label: who }), project, err },
+      store.providerWas(key),
+      Date.now(),
+    )
+    if (fresh) store.putOut(fresh)
+    const e = store.providerOut(key)
+    if (e) await hold(e)
+  }
+  // Back (a probe, the human): at once; its waiting items carry on (resume, step), unless it is out again meanwhile.
+  const clearOut = async (key: string) => {
+    const e = store.providerOut(key)
+    if (!e) return
+    store.providerBack(key, Date.now())
+    for (const { r } of await riding(e)) {
+      const now = !down && !store.providerOut(key) && get(r.project, r.key)
+      if (now && now.wait_until) set(now, { wait_until: 1 })
+    }
+    setTimeout(tick)
+  }
+  // One probe at a time per provider whose until is over (no model call): its reading judged (probed), applied only to
+  // the entry it probed (stillProbed).
+  const probing = new Set<string>()
+  const probeOuts = () => {
+    for (const p of store.providersOut())
+      if (p.until <= Date.now() && !probing.has(p.key)) {
+        probing.add(p.key)
+        void probe(p.agent, p.project)
+          .catch((e: unknown) => ({ windows: [], error: String((e as Error)?.message ?? e) }))
+          .then((u) => {
+            const now = down ? null : store.providerOut(p.key)
+            if (!now || !stillProbed(now, p.until)) return
+            const next = probed(now, u, Date.now())
+            if (!next) return clearOut(p.key)
+            store.putOut({ ...now, ...next })
+            return hold({ ...now, ...next })
+          })
+          .catch(() => {})
+          .finally(() => probing.delete(p.key))
+      }
+  }
+  // A send to the builder waits while its provider is out: resume takes it up again once back.
+  const gated = async (r: ItemRow, s: Session) => {
+    const o = await outFor(s.agent, r.project, s.id)
+    if (o) set(r, { wait_until: o.until })
+    return !!o
+  }
+
   // The provider's error that ended this turn (cost: its dollars) or the chat (error status, cost 0), if that is what
-  // ended it: its cost counts, nothing else; the item waits 5, 10, ... 60 minutes (waits: in a row), and nothing
+  // ended it: its cost counts, nothing else; its provider goes out (markOut), the item waits with it, and nothing
   // judges it meanwhile.
   const outage = (r: ItemRow, id: string, cost: number, f: Record<string, SQLQueryBindings> = {}) => {
     const err = acts.get(id)?.err
     if (!err || !OUTAGE.test(err)) return false
     const reason = `provider: ${err.slice(0, 300)}; waiting`
-    set(r, {
-      ...f,
-      ...paid(r, cost),
-      wait_until: Date.now() + Math.min(5 * 2 ** r.waits, 60) * 60_000,
-      waits: r.waits + 1,
-      reason,
-    })
+    set(r, { ...f, ...paid(r, cost), wait_until: backoff(0, Date.now()), reason }) // till markOut sets the provider's
     log(r, r.state, r.state, reason)
+    void markOut(id, r.project, err).catch(() => {})
     const over = overOf(r, config(r.project))
     if (over) park(r, over)
     return true
@@ -1638,7 +1783,6 @@ export function createFactory(
     set(r, {
       turns: r.turns + 1,
       ...paid(r, costOf(e)),
-      waits: 0,
       ...(r.state === 'inspecting' && { inspect_turns: r.inspect_turns + 1 }),
     })
     const over = overOf(r, config(r.project))
@@ -1728,7 +1872,6 @@ export function createFactory(
       turns: r.turns + 1,
       ...paid(r, costOf(e)),
       stall,
-      waits: 0,
       wait_until: null,
     })
     const over = overOf(r, config(r.project), stall)
@@ -1794,16 +1937,20 @@ export function createFactory(
     if (!s || s.status !== 'working' || !a || !c) return null
     return watchNote(a, { ...FACTORY_WATCH, ...c.watch }, Date.now())
   }
-  // Its waiting builder told to carry on, once the wait is over and its chat idle or failed (a send to a failed chat
-  // starts its agent again); a turn still running ends and is judged as usual.
+  // Its waiting builder told to carry on, once the wait is over, its provider back and its chat idle or failed (a send
+  // to a failed chat starts its agent again); a turn still running ends and is judged as usual.
   const resume = (r: ItemRow) =>
     serial(r, async () => {
       const s = chat(r)
       if (!s) return gone(r)
       if (!settled(s.status) || must(r.project, r.key).state !== 'working' || halted(r.project)) return
-      const why = String(r.reason ?? '').replace(/^provider: |; waiting$/g, '')
-      set(r, { wait_until: null })
-      await send(r, s.id, `duckdock factory: your last turn failed at the provider (${why}). Carry on with the task.`)
+      const o = await outFor(s.agent, r.project, s.id)
+      if (o) return void set(r, { wait_until: Math.max(o.until, Date.now() + 60_000) }) // not again each tick
+      // Its own turn failed (outage's reason): told to carry on; one held before a send: judged as it would have been.
+      const why = /^provider: ([\s\S]*); waiting$/.exec(r.reason ?? '')?.[1]
+      set(r, { wait_until: null, ...(why !== undefined && { reason: null }) })
+      if (why === undefined) return judgeNow(r)
+      await send(r, s.id, `duckdock factory: the provider was out (${why}). Carry on with the task.`)
     })
 
   // The open question's way to its answer, from the item as stored (tick, the ask, each turn's end): a role's chat
@@ -3063,6 +3210,7 @@ export function createFactory(
   // Queued items start while their project has room (wip); claimed and inspecting ones step (after a halt, a restart).
   function tick() {
     if (down) return
+    probeOuts()
     const items = store.toTick()
     for (const r of store.owingComment()) void serial(r, () => step(r))
     for (const r of store.roleAccepts()) void serial(r, () => roleStep(r)) // a role accepts: no wip place
@@ -3098,7 +3246,13 @@ export function createFactory(
       else if (r.state === 'queued' && !r.blocked && !(r.wait_until! > Date.now())) {
         // a blocked one waits for prPoll's blocks, one whose ticket was unreadable for its wait: neither holds a place
         const c = config(r.project)
-        if (c && roomFor(items, r.project, busy, c.wip)) void start(r) // busy before start's first await: counted for the next one
+        // One whose builder's provider is (maybe) out holds no place: busy would count it.
+        if (
+          c
+          && roomFor(items, r.project, busy, c.wip)
+          && !(store.providersOut().length && outNow(builderAgentOf(r, c).agent, r.project))
+        )
+          void start(r) // busy before start's first await: counted for the next one
       }
     }
   }
@@ -4285,8 +4439,7 @@ export function createFactory(
           agent: b.agent,
           model: b.model ?? null,
           route: !!b.why || (!k?.agent && !k?.model && !!c.route?.auto),
-          inspector:
-            c.inspector === false ? false : (c.inspector?.agent ?? (b.agent === 'claude' ? 'codex' : 'claude')),
+          inspector: c.inspector === false ? false : (c.inspector?.agent ?? otherAgent(b.agent)),
           maxTurns: c.maxTurns,
           maxUsd: c.maxUsd,
           wip: c.wip,
@@ -4346,6 +4499,7 @@ export function createFactory(
         signoff: Object.fromEntries(
           ps.flatMap((x) => ((a) => (a && config(x.id)?.release?.signoff ? [[x.id, a]] : []))(switches(x.id).awaiting)),
         ),
+        providers: store.providersOut().map(({ waits: _, project: __, ...x }) => x),
       }
     },
     lessons: (p: Params<'factory.lessons'>): FactoryLesson[] => store.lessonsOf(p.project).map(lessonOf),
@@ -4995,6 +5149,11 @@ export function createFactory(
     resume(p: Params<'factory.resume'>) {
       if (!db.project(p.project)) throw new Error(`no project ${p.project}`)
       flip(p.project, { paused: false, blocks: 0 })
+      return {}
+    },
+    async providerResume(p: Params<'factory.providerResume'>) {
+      if (!store.providerOut(p.key)) throw new Error(`no provider ${p.key.slice(0, 100)} out`)
+      await clearOut(p.key)
       return {}
     },
     // Parked first: the interrupted turns' ends find no working item to judge.

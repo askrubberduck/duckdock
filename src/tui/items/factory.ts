@@ -17,7 +17,7 @@ import {
   toPrOk,
   unownedOf,
 } from '../../client/lane.ts'
-import { spent } from '../../client/look.ts'
+import { providerOut, spent } from '../../client/look.ts'
 import { decisionModels, type Slot } from '../../client/models.ts'
 import { key, notify, state, type Key } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'
@@ -487,7 +487,28 @@ export function factoryItems(
         ]
       })
     })
-  return rows.length
-    ? rows
-    : [{ left: Object.keys(fac).length ? t('factory.empty') : t('common.loading'), right: '', fg: C.dim }]
+  // Each host's out providers first: enter brings one back (factory.providerResume).
+  const outs = Object.entries(fac)
+    .filter(([h]) => connectedHosts().includes(h))
+    .flatMap(([host, r]) =>
+      r.providers.map((x): Item => ({
+        id: `${host}/provider/${x.key}`,
+        left: `${providerOut(x).text} · ${host}`,
+        right: t('factory.providerResume'),
+        fg: C[providerOut(x).role],
+        keep: true,
+        run: () =>
+          run(
+            call(host, 'factory.providerResume', { key: x.key }).then(() =>
+              call(host, 'factory.list', {}).then((y) => setFac((m) => ({ ...m, [host]: y }))),
+            ),
+          ),
+      })),
+    )
+  return [
+    ...outs,
+    ...(rows.length
+      ? rows
+      : [{ left: Object.keys(fac).length ? t('factory.empty') : t('common.loading'), right: '', fg: C.dim }]),
+  ]
 }
