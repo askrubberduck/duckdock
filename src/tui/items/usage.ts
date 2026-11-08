@@ -11,7 +11,7 @@ type Usage = Record<string, AgentUsage> // by "host/agent" (uKey)
 
 // The usage popup's rows: the chat's context and its agent's plan limits, then compact and refresh.
 export function usageItems(
-  { cur, usage, uKey }: { cur: Cur | undefined; usage: Usage; uKey: string | undefined },
+  { cur, usage, uKey, now }: { cur: Cur | undefined; usage: Usage; uKey: string | undefined; now: number },
   {
     setPop,
     call,
@@ -22,8 +22,7 @@ export function usageItems(
   if (!cur) return []
   const u = usage[uKey!],
     c = cur.session.context,
-    pct = c ? ctxPct(c) : 0,
-    now = Date.now()
+    pct = c ? ctxPct(c) : 0
   const lvl = (l: string) => (l === 'err' ? C.err : l === 'warn' ? C.warn : C.text)
   const L = (left: string, fg: string = C.text): Item => ({ left, right: '', fg, keep: true })
   const host = cur.host.name,
@@ -73,7 +72,7 @@ export function usageItems(
                 k: 'choose',
                 text: t('tui.compactAsk', { id: sid }),
                 opts: { y: () => call(host, 'session.compact', { session: sid }) },
-                at: Date.now(),
+                at: now,
               }),
     },
     {

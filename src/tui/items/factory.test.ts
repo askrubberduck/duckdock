@@ -20,6 +20,7 @@ const list = (items: FactoryItem[]): Result<'factory.list'> => ({
 const none = () => {}
 function acts(pops: Pop[], calls: unknown[][]): FactoryActions {
   return {
+    clock: () => 0,
     setFac: none,
     setPop: (p) => void (p && typeof p !== 'function' && pops.push(p)),
     call: (...a) => (calls.push(a), Promise.reject(new Error('offline'))),
@@ -42,7 +43,7 @@ test("/factory: a project's head row, then its items; a gate item's choice goes 
     box: list([factoryItem('p1', 'DD-7', 'proposed', 0)]),
     gone: list([factoryItem('p2', 'DD-8', 'queued', 0)]),
   }
-  const rows = factoryItems({ fac, cols: 120, slots: [] }, acts(pops, calls))
+  const rows = factoryItems({ fac, cols: 120, slots: [], now: 0 }, acts(pops, calls))
   expect(rows.map((x) => x.id)).toEqual(['box/p1', 'box/p1/DD-7']) // a host not connected: none of its rows
   rows[1]!.run!()
   const c = pops[0]!
@@ -53,8 +54,10 @@ test("/factory: a project's head row, then its items; a gate item's choice goes 
 })
 
 test('/factory with no line read yet says loading; read and empty, empty', () => {
-  expect(factoryItems({ fac: {}, cols: 120, slots: [] }, acts([], []))[0]!.left).toBe(t('common.loading'))
-  expect(factoryItems({ fac: { box: list([]) }, cols: 120, slots: [] }, acts([], []))[0]!.left).toBe(t('factory.empty'))
+  expect(factoryItems({ fac: {}, cols: 120, slots: [], now: 0 }, acts([], []))[0]!.left).toBe(t('common.loading'))
+  expect(factoryItems({ fac: { box: list([]) }, cols: 120, slots: [], now: 0 }, acts([], []))[0]!.left).toBe(
+    t('factory.empty'),
+  )
 })
 
 test('/factory: an out provider first, with till when; enter brings it back (factory.providerResume)', () => {
@@ -67,7 +70,10 @@ test('/factory: an out provider first, with till when; enter brings it back (fac
     until: 0,
     reason: '529',
   }
-  const rows = factoryItems({ fac: { box: { ...list([]), providers: [p] } }, cols: 120, slots: [] }, acts([], calls))
+  const rows = factoryItems(
+    { fac: { box: { ...list([]), providers: [p] } }, cols: 120, slots: [], now: 0 },
+    acts([], calls),
+  )
   expect(rows[0]).toMatchObject({ id: 'box/provider/claude:me@x.io', right: t('factory.providerResume') })
   expect(rows[0]!.left).toStartWith('claude me@x.io out until ')
   expect(rows[1]!.left).toBe(t('factory.empty'))

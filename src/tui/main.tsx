@@ -3297,7 +3297,7 @@ function App({ client }: { client: Client }) {
                 : m.kind === 'host'
                   ? hostItems(m.host!)
                   : m.kind === 'usage'
-                    ? usageItems({ cur, usage, uKey }, { setPop, call, run, setUsage })
+                    ? usageItems({ cur, usage, uKey, now: Date.now() }, { setPop, call, run, setUsage })
                     : m.kind === 'todos'
                       ? todoItems()
                       : m.kind === 'findings'
@@ -3310,8 +3310,9 @@ function App({ client }: { client: Client }) {
                               ? ticketItems(m.host!, m.project!)
                               : m.kind === 'factory'
                                 ? factoryItems(
-                                    { fac, cols, slots },
+                                    { fac, cols, slots, now: Date.now() },
                                     {
+                                      clock: Date.now,
                                       setFac,
                                       setPop,
                                       call,
@@ -3330,8 +3331,15 @@ function App({ client }: { client: Client }) {
                                   ? labsItems()
                                   : m.kind === 'devices'
                                     ? devicesItems(
-                                        { devList, access, moving, remotePanel },
-                                        { setPop, setAccess, setMoving, refreshDevices, connectedHosts },
+                                        { devList, access, moving, remotePanel, now: Date.now() },
+                                        {
+                                          clock: Date.now,
+                                          setPop,
+                                          setAccess,
+                                          setMoving,
+                                          refreshDevices,
+                                          connectedHosts,
+                                        },
                                       )
                                     : m.kind === 'statuses' || m.kind === 'views'
                                       ? (m.rows ?? [])
@@ -3526,7 +3534,7 @@ function App({ client }: { client: Client }) {
     if (
       id === 'ctrl+a'
       && !popRef.current
-      && laneAnswer({ cur, lane, mainW }, { setPop, call, run, focusOn, laneBump })
+      && laneAnswer({ cur, lane, mainW, now: Date.now() }, { setPop, call, run, focusOn, laneBump })
     )
       return true
     const pics = !!cur && !!atts.get(cur.key)?.length
