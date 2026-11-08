@@ -13,6 +13,7 @@ import {
   probed,
   stillProbed,
   autopassOf,
+  blockerWhy,
   defectOf,
   fastLines,
   heldOf,
@@ -492,6 +493,29 @@ describe('the gate read', () => {
     ])
     expect(openBlockers(['C'], rows, [], [])).toEqual(['C']) // landed, never cleared by blocks
     expect(openBlockers(['E'], rows, [], ['E'])).toEqual([])
+  })
+  test("a blocker's hold at a check: its ticket's off the line or dead, its state on it", () => {
+    const b = (state: FactoryState, done = 'commits') => ({ state, done })
+    // off the line: its ticket says
+    expect(blockerWhy('ENG-9', null)).toBe('ticket')
+    expect(blockerWhy('ENG-9', null, 'In Progress in the tracker')).toEqual({ wait: 'In Progress in the tracker' })
+    expect(blockerWhy('ENG-9', undefined, null)).toBeNull() // done or canceled
+    // closed or dropped by hand: its ticket done clears it, open needs the human, a tracker failure waits
+    for (const s of ['closed', 'dropped', 'escaped'] as const) expect(blockerWhy('ENG-1', b(s))).toBe('ticket')
+    expect(blockerWhy('ENG-1', b('closed'), 'Todo in the tracker')).toEqual({
+      dead: 'blocker ENG-1 closed: mark ENG-1 done or drop the link in the tracker, then queue this again',
+    })
+    expect(blockerWhy('ENG-2', b('dropped'), 'Todo in the tracker')).toEqual({
+      dead: 'blocker ENG-2 dropped: mark ENG-2 done or drop the link in the tracker, then queue this again',
+    })
+    expect(blockerWhy('ENG-2', b('dropped'), null)).toBeNull()
+    expect(blockerWhy('ENG-2', b('dropped'), 'tracker: linear: 503')).toEqual({ wait: 'tracker: linear: 503' })
+    // on the line: not landed waits by its state; a landed document clears; landed code by its SHA in the base
+    expect(blockerWhy('ENG-1', b('pr'))).toEqual({ wait: 'pr' })
+    expect(blockerWhy('ENG-1', b('delivered', 'document'))).toEqual({ wait: 'delivered' })
+    expect(blockerWhy('ENG-1', b('accepted', 'document'))).toBeNull()
+    expect(blockerWhy('ENG-1', b('merged'))).toBe('landed')
+    expect(blockerWhy('ENG-1', b('kept'))).toBe('landed')
   })
   test("an unreadable ticket's wait doubles to 15 minutes", () => {
     expect([null, 0, 1, 3, 4, 9].map((n) => unreadUntil(n, 1000) - 1000)).toEqual(

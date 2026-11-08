@@ -6,7 +6,6 @@ import { ttlCache } from '../cache.ts'
 import { gh as GH, type GhMerged } from '../external-schema.ts'
 import {
   canMove,
-  landed,
   OFF_LINE,
   FACTORY_PROTECTED,
   type FactoryMerge,
@@ -22,7 +21,7 @@ import { acceptanceOf, blockerCleared, kindOfBody, type Ticket } from '../ticket
 import { COMMENT_MAX, FP } from './factory-gate.ts'
 import { tableOf } from './factory-line.ts'
 import {
-  DEAD,
+  blockerWhy,
   descOf,
   fastLines,
   heldOf,
@@ -433,17 +432,11 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     }
     for (const k of keys) {
       const b = get(r.project, k)
-      if (!b) {
-        const t = await tracked(k)
-        if (t) why.set(k, t)
-      } else if (DEAD.has(b.state)) {
-        // Off the line by hand, its ticket cleared in the tracker (done or canceled): cleared, by that fact.
-        const t = await tracked(k)
-        if (t?.startsWith('tracker: ')) why.set(k, t)
-        else if (t)
-          dead ??= `blocker ${k} ${b.state}: mark ${k} done or drop the link in the tracker, then queue this again`
-      } else if (!landed(b.state, isDoc(b))) why.set(k, b.state)
-      else if (!isDoc(b)) {
+      let w = blockerWhy(k, b)
+      if (w === 'ticket') w = blockerWhy(k, b, await tracked(k))
+      if (w && typeof w === 'object' && 'dead' in w) dead ??= w.dead
+      else if (w && typeof w === 'object') why.set(k, w.wait)
+      else if (w === 'landed' && b) {
         // Its landed SHA (the merge's log row: kept has none on the item) in the branch the dependent starts from
         // (the project's, else origin's default), as origin has it now.
         const sha = store.landedOf(b)

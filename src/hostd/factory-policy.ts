@@ -480,6 +480,25 @@ export const openBlockers = (
 export const isDoc = (r: Pick<ItemRow, 'done'>) => r.done === 'document' // its kind's done, fixed as it was put on the line
 // A fact of its ticket failed: regate (factory-gate.ts) set its reason so, in any state.
 export const notReady = (r: Pick<ItemRow, 'reason'>) => !!r.reason?.startsWith('not ready: ')
+// What a queued item's blocker k (b: its line's item) holds it for, at a check: 'ticket' when that is for its ticket
+// to say (t: what it waits for, as tracked: null, cleared); one off the line by hand clears by its ticket alone, else
+// the human must act (dead). A landed document clears; landed code ('landed') only once its SHA is in the base.
+export const blockerWhy = (
+  k: string,
+  b: Pick<ItemRow, 'state' | 'done'> | null | undefined,
+  t?: string | null,
+): 'ticket' | 'landed' | { wait: string } | { dead: string } | null => {
+  if (!b || DEAD.has(b.state)) {
+    if (t === undefined) return 'ticket'
+    if (!b || t?.startsWith('tracker: ')) return t ? { wait: t } : null
+    return t
+      ? { dead: `blocker ${k} ${b.state}: mark ${k} done or drop the link in the tracker, then queue this again` }
+      : null
+  }
+  if (!landed(b.state, isDoc(b))) return { wait: b.state }
+  return isDoc(b) ? null : 'landed'
+}
+
 // A proposed ticket's fact failed, or its gate said clarify: "not ready: <fact>: <what to fix>" on its status.
 export const unready = (r: Pick<ItemRow, 'state' | 'reason'>) =>
   r.state === 'proposed' && (notReady(r) || !!r.reason?.startsWith('clarify'))
