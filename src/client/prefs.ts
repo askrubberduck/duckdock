@@ -5,8 +5,7 @@ import { tmpdir, userInfo } from 'node:os'
 import { dirname, join } from 'node:path'
 
 import { loadout } from '../client-schema.ts'
-import { parse } from '../settings-schema.ts'
-import type { Trackers } from '../tickets.ts'
+import { isObj, parse, trackersFile, type Trackers } from '../settings-schema.ts'
 import { CONFIG } from './hosts.ts'
 import { LABS, type Lab } from './labs.ts'
 import type { LastStore } from './last.ts'
@@ -132,14 +131,29 @@ export const lastFile = (file = join(dirname(PREFS), 'last.json')): LastStore =>
   },
   save: (l) => write(file, JSON.stringify(l)),
 })
-// Linear and Jira credentials (tickets.ts), beside the prefs: tokens, so only the user's to read. Unreadable counts as
-// none set.
+// Linear and Jira credentials (tickets.ts), beside the prefs: tokens, so only the user's to read. Read leniently: a repo
+// map not of its shape drops whole (a field of it dropped could widen its listing), any other key off trackersFile's
+// shape drops alone, each logged once. Missing counts as none set; unparseable too, but for trackers.set (refuse), whose
+// save would erase it. log: none by default, the TUI's stderr is its screen; serve passes console.error.
 export const TRACKERS = join(dirname(PREFS), 'trackers.json')
-export const readTrackers = (file = TRACKERS): Trackers => {
+const logged = new Set<string>()
+const repoMap = trackersFile.shape.repos.unwrap().valueType
+export function readTrackers(file = TRACKERS, refuse = false, log: (s: string) => void = () => {}): Trackers {
+  const say = (s: string) => !logged.has(s) && (logged.add(s), log(s))
   try {
-    const c = JSON.parse(readFileSync(file, 'utf8'))
-    return c?.constructor === Object ? c : {}
-  } catch {
+    const raw: unknown = JSON.parse(readFileSync(file, 'utf8'))
+    const dropped: string[] = []
+    const repos = isObj(raw) && isObj(raw.repos) ? raw.repos : {}
+    for (const [k, v] of Object.entries(repos))
+      if (!repoMap.safeParse(v).success) (delete repos[k], dropped.push(`${file}.repos.${k}`))
+    const c = parse(trackersFile, raw, file, dropped)
+    if (dropped.length) say(`${file}: dropped ${dropped.join('; ')}`)
+    return c
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException)?.code === 'ENOENT') return {}
+    const why = `${file}: ${(e as Error)?.message ?? e}`
+    if (refuse) throw new Error(`${why}: fix or remove it before saving trackers`)
+    say(`${why}; read as no trackers set`)
     return {}
   }
 }

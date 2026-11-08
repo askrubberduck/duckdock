@@ -128,7 +128,7 @@ export function jiraTracker(c: Trackers, req: Req): TrackerPort {
       return c.jira!.site
     },
     auth: (_, s) => `Basic ${s.JIRA_BASIC}`,
-    absent: () => false,
+    absent: (status) => status === 404,
     prefix: (m) => m.project,
     async list(m) {
       const who =

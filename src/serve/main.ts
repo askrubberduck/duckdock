@@ -39,6 +39,7 @@ import {
 import { openState, type Snapshot } from '../client/state.ts'
 import { exitOf } from '../hostd/proc.ts'
 import type { Method } from '../protocol.ts'
+import { parse, tracker } from '../settings-schema.ts'
 import { patchTrackers, trackersView } from '../tickets.ts'
 import { applyState, backend, checkLinks, known, loadoutMsg, saveTrackers, ticketOp } from './handlers.ts'
 import { panel } from './panel.ts'
@@ -359,12 +360,11 @@ export async function main() {
         sendLoadout()
         return {}
       case 'trackers.get':
-        return trackersView(readTrackers())
+        return trackersView(readTrackers(undefined, false, console.error))
       case 'trackers.set':
-        return saveTrackers(patchTrackers(readTrackers(), m.patch ?? {}), client, tickets)
+        return saveTrackers(patchTrackers(readTrackers(undefined, true, console.error), m.patch ?? {}), client, tickets)
       case 'trackers.test':
-        if (m.tracker !== 'linear' && m.tracker !== 'jira') throw new Error('tracker must be linear or jira')
-        return tickets.test(m.tracker)
+        return tickets.test(parse(tracker, m.tracker, 'tracker'))
       case 'state.apply':
         return applyState(store, m, stateTo)
       case 'state.lost':

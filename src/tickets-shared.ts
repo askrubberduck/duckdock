@@ -7,6 +7,8 @@ import {
   type FactoryReadyRow,
   type FactoryState,
   type SyncedTrackers,
+  type Trackers,
+  type TrackersPatch,
 } from './protocol.ts'
 
 export type Tracker = 'linear' | 'jira'
@@ -69,28 +71,17 @@ export interface TicketList {
 // repos: optional filters keyed by originKey(Project.origin). agents: how the hosts' agents reach the
 // trackers (conn.ts): not at all, relayed through this client, or with the tokens synced to each host.
 // scope: whose tickets list; absent: mine only, free: mine and unassigned, all: anyone's. jql overrides it.
+// Trackers (the file) and TrackersPatch (trackers.set's) are settings-schema.ts's.
 export type RepoMap = NonNullable<SyncedTrackers['repos']>[string]
-export type AgentsMode = 'off' | 'relay' | 'sync'
-export const AGENTS_MODES: AgentsMode[] = ['off', 'relay', 'sync']
-export interface Trackers {
-  linear?: { apiKey: string }
-  jira?: { site: string; email: string; token: string }
-  repos?: Record<string, RepoMap>
-  agents?: AgentsMode
-}
+export const AGENTS_MODES = ['off', 'relay', 'sync'] as const
+export type AgentsMode = (typeof AGENTS_MODES)[number]
+export type { Trackers, TrackersPatch }
 // What leaves serve: no secret value, only whether it is set.
 export type TrackersView = {
   linear?: { set: true }
   jira?: { site: string; email: string; set: true }
   repos: Record<string, RepoMap>
   agents: AgentsMode
-}
-// null clears an entry; a jira patch merges into the saved one (a new email keeps the token).
-export type TrackersPatch = {
-  linear?: { apiKey: string } | null
-  jira?: Partial<Trackers['jira'] & {}> | null
-  repos?: Record<string, RepoMap | null>
-  agents?: AgentsMode
 }
 
 export const trackersView = (c: Trackers): TrackersView => ({
@@ -99,51 +90,6 @@ export const trackersView = (c: Trackers): TrackersView => ({
   repos: c.repos ?? {},
   agents: c.agents ?? 'relay',
 })
-
-const str = (v: unknown, what: string) => {
-  if (typeof v !== 'string' || !v.trim() || v.length > 2000) throw new Error(`${what} must be a non-empty string`)
-  return v.trim()
-}
-// Validated at serve's door: whatever the UI sends.
-export function patchTrackers(c: Trackers, p: TrackersPatch): Trackers {
-  const out: Trackers = { ...c }
-  if (p.linear === null) delete out.linear
-  else if (p.linear) out.linear = { apiKey: str(p.linear.apiKey, 'Linear API key') }
-  if (p.jira === null) delete out.jira
-  else if (p.jira) {
-    const j = { ...c.jira, ...Object.fromEntries(Object.entries(p.jira).filter(([, v]) => v !== undefined)) }
-    const site = new URL(str(j.site, 'Jira site').replace(/^(?!https?:\/\/)/, 'https://'))
-    if (site.protocol !== 'https:') throw new Error('Jira site must be https')
-    out.jira = { site: site.origin, email: str(j.email, 'Jira email'), token: str(j.token, 'Jira API token') }
-  }
-  if (p.repos) {
-    const repos = { ...c.repos }
-    // Keys are originKeys as the caller computed them, used as is: originKey is not idempotent (foo.git.git keys to
-    // foo.git, whose own key is foo), so keying a key again can name another repository.
-    for (const [k, v] of Object.entries(p.repos)) {
-      if (!k) throw new Error('repo key must be non-empty')
-      if (v === null) delete repos[k]
-      else if (v.tracker !== 'linear' && v.tracker !== 'jira')
-        throw new Error(`repo ${k}: tracker must be linear or jira`)
-      else if (v.scope !== undefined && v.scope !== 'free' && v.scope !== 'all')
-        throw new Error(`repo ${k}: scope must be free or all`)
-      else
-        repos[k] = {
-          tracker: v.tracker,
-          ...(v.scope && { scope: v.scope }),
-          ...Object.fromEntries(
-            (['team', 'project', 'jql'] as const).filter((x) => v[x] !== undefined).map((x) => [x, str(v[x], x)]),
-          ),
-        }
-    }
-    out.repos = repos
-  }
-  if (p.agents !== undefined) {
-    if (!AGENTS_MODES.includes(p.agents)) throw new Error('agents must be off, relay or sync')
-    out.agents = p.agents
-  }
-  return out
-}
 
 // The ticket key in a branch name: eng-123-fix-login, feature/ENG-123 → ENG-123.
 export function keyOf(branch: string | null | undefined): string | undefined {

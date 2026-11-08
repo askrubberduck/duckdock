@@ -30,8 +30,10 @@ import type { FromServe, ToServe } from './wire.ts'
 export function backend(log?: (s: string) => void) {
   const client = process.env.DUCKDOCK_MOCK
     ? createMockClient()
-    : createClient(['local', ...readHosts()], { read: () => readTrackers() }, log)
-  const tickets = process.env.DUCKDOCK_MOCK ? mockTickets() : createTickets(() => readTrackers())
+    : createClient(['local', ...readHosts()], { read: () => readTrackers(undefined, false, console.error) }, log)
+  const tickets = process.env.DUCKDOCK_MOCK
+    ? mockTickets()
+    : createTickets(() => readTrackers(undefined, false, console.error))
   watchLoadout(() => (tickets.clear(), client.trackersChanged?.()), TRACKERS)
   return { client, tickets }
 }

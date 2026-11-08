@@ -301,9 +301,9 @@ export async function main() {
         await client.addHost(m.alias)
         return {}
       case 'trackers.get':
-        return trackersView(readTrackers())
+        return trackersView(readTrackers(undefined, false, console.error))
       case 'trackers.set': {
-        const c = readTrackers()
+        const c = readTrackers(undefined, true, console.error)
         if (!scopeOnly(c.repos ?? {}, m.patch)) throw refused("trackers.set other than a mapped repo's scope")
         return saveTrackers(patchTrackers(c, { repos: m.patch.repos }), client, tickets)
       }
