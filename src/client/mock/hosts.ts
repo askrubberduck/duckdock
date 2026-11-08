@@ -1,0 +1,334 @@
+// The hosts' own: their tools, agents and usage, settings, project trust and secrets.
+import { checkHost, checkProject, effective, merge, SECRET_NAME, trustColor, trustState } from '../../hostd/settings.ts'
+import type {
+  AgentKind,
+  AgentUsage,
+  HostSettings,
+  HostStatus,
+  Project,
+  ProjectSettings,
+  SettingsSource,
+  Trust,
+} from '../../protocol.ts'
+import type { Ctx, Deps, Handlers, Seed } from './index.ts'
+import { HOME, modelsOf, usageOf, usageReportOf } from './seed.ts'
+
+export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legacy }: Seed) {
+  const { proj, emit } = cx
+  const usage = new Map<string, AgentUsage>() // "host/agent", once a live update came
+  // Project files (no parsing): demo asks for approval, app is approved, legacy is unsafe, notes has none.
+  const files = new Map<
+    string,
+    { source: SettingsSource; text: string; settings: ProjectSettings | null; error?: string; warning?: string }
+  >([
+    [
+      'p1',
+      {
+        source: 'duckdock',
+        text: '[scripts]\nsetup = "bun install"\nrun.dev = { command = "bun run dev", default = true }\nrun.test = { command = "bun test" }\n\n[env]\nLOG_LEVEL = "debug"\n',
+        settings: {
+          scripts: {
+            setup: 'bun install',
+            run: { dev: { command: 'bun run dev', default: true }, test: { command: 'bun test' } },
+          },
+          env: { LOG_LEVEL: 'debug' },
+        },
+      },
+    ],
+    [
+      'p2',
+      {
+        source: 'conductor.json',
+        text: '{ "scripts": { "setup": "make deps" } }\n',
+        settings: { scripts: { setup: 'make deps' } },
+      },
+    ],
+    [
+      'p4',
+      {
+        source: 'duckdock',
+        text: '[scripts]\nbogus = "rm -rf /"\n',
+        settings: { scripts: {} },
+        warning: 'ignored unknown setting project.scripts.bogus',
+      },
+    ],
+  ])
+  const approved = new Map<string, string>() // project -> approved hash
+  const hashOf = (id: string) => {
+    const f = files.get(id)
+    return f ? Bun.hash(`${f.source}\0${f.text}`).toString(16) : null
+  }
+  const trustOf = (p: Project): Trust => {
+    const source = files.get(p.id)?.source ?? null
+    const hash = hashOf(p.id)
+    return { state: trustState(p.trustMode, source, hash, approved.get(p.id)), hash, source }
+  }
+  const recolor = (p: Project) => {
+    const t = trustOf(p)
+    p.trustColor = trustColor(p.trustMode, t.source, t.state)
+    emit({ type: 'hosts' })
+    return p
+  }
+  approved.set('p2', hashOf('p2')!)
+  legacy.trustMode = 'unsafe'
+  ;[demo, app, notes, legacy].forEach(recolor)
+
+  // local: models per agent, so the app seeds its loadout from them once.
+  const hostSettings = new Map<string, HostSettings>([
+    [
+      'local',
+      {
+        env: { GITHUB_TOKEN: '${secret:GITHUB_TOKEN}' },
+        agents: {
+          claude: { model: 'opus' },
+          codex: { model: 'gpt-6.1-sol', env: { OPENAI_API_KEY: '${secret:OPENAI_API_KEY}' } },
+        },
+      },
+    ],
+  ])
+  // The factory line: local's demo runs one, server-1's app is set up with nothing on it, legacy is not set up.
+  const localSettings = new Map<string, ProjectSettings>([
+    ['local/p1', { factory: { wip: 1, merge: { signoff: 'always' }, release: { test: 'bun test', signoff: true } } }],
+    ['server-1/p2', { factory: { wip: 2, agent: 'codex' } }],
+  ]) // "host/project"
+  const secrets = new Map<string, Map<string, number>>() // host -> name -> updatedAt; values are dropped
+  const secretsOf = (host: string) => secrets.get(host) ?? secrets.set(host, new Map()).get(host)!
+
+  const api = {
+    'host.info': () => ({
+      version: 'mock',
+      platform: process.platform,
+      tools: {
+        git: '2',
+        tmux: '3',
+        gh: '2.102.0',
+        codegraph: '0.9.9',
+        graphify: null,
+        floorplan: '0.6.3',
+        claude: '2',
+        codex: '0.1',
+        opencode: 'opencode v2.0.32',
+        antigravity: '1.4.8',
+      },
+    }),
+    'host.shutdown': () => ({}),
+    'host.system': (host) => ({
+      hostname: `${host}.mock`,
+      os: 'Mock OS 1.0',
+      kernel: '1.0.0',
+      arch: 'arm64',
+      cpus: 8,
+      cpuModel: 'Mock CPU',
+      load: [0.42, 0.3, 0.2],
+      memTotal: 16 * 2 ** 30,
+      memAvailable: 6 * 2 ** 30,
+      uptimeS: 86400,
+      ips: [{ iface: 'en0', address: '192.168.1.42' }],
+      hostd: { version: 'mock', pid: 4242, startedAt: Date.now() - 3600_000 },
+    }),
+    'git.signing': () => ({ on: true, format: 'ssh', key: '~/.ssh/id_ed25519.pub' }),
+    'project.setTrust': (host, p) => {
+      const x = proj(host, p.project)
+      if (!['trusted', 'ask', 'unsafe'].includes(p.mode)) throw new Error(`mode must be "trusted", "ask" or "unsafe"`)
+      x.trustMode = p.mode
+      return recolor(x)
+    },
+    'agent.models': (host, p) => modelsOf(host, p.agent),
+    'agent.usage': (host, p) => (
+      p.refresh && usage.delete(`${host}/${p.agent}`),
+      usage.get(`${host}/${p.agent}`) ?? usageOf(host, p.agent)
+    ),
+    'usage.report': (host, p) => usageReportOf(host, p, hostSettings.get(host)?.accounts),
+    // the Work board's $: ENG-142 over two branches, API-91 on server-1, one branch naming no ticket
+    'usage.byBranch': (host) =>
+      host === 'local'
+        ? [
+            { branch: 'eng-142-fix-login-redirect', costUsd: 3.42, turns: 18, estimated: false, unpriced: false },
+            { branch: 'eng-142-first-try', costUsd: 0.58, turns: 4, estimated: false, unpriced: false },
+            { branch: 'dd/a3f9', costUsd: 1.1, turns: 6, estimated: false, unpriced: false },
+          ]
+        : [{ branch: 'api-91-retry-failed-payouts', costUsd: 2.07, turns: 11, estimated: true, unpriced: false }], // codex: from the price table
+    'agent.commands': (_, p) => ({
+      commands:
+        p.agent === 'codex'
+          ? []
+          : [
+              { name: 'review', description: 'Review the current changes', argumentHint: '[pr]' },
+              { name: 'init', description: 'Write an AGENTS.md for this repository' },
+            ],
+      fetchedAt: Date.now(),
+    }),
+    'host.status': (host): HostStatus => {
+      const tools: HostStatus['tools'] = {
+        git: { path: '/usr/bin/git', version: 'git version 2.47.0' },
+        tmux: { path: '/usr/bin/tmux', version: 'tmux 3.5a' },
+        codegraph: {
+          path: '/usr/local/bin/codegraph',
+          version: '0.9.9',
+          via: { by: 'npm', pkg: '@colbymchenry/codegraph' },
+        },
+        graphify: null,
+        floorplan: { path: '/Users/me/.claude/plugins/cache/floorplan/floorplan/0.6.3', version: '0.6.3' },
+        gh:
+          host === 'local'
+            ? {
+                path: '/opt/homebrew/bin/gh',
+                version: 'gh version 2.102.0 (2026-09-30)',
+                via: { by: 'brew', pkg: 'gh', cask: false },
+              }
+            : null,
+        claude: { path: '/usr/local/bin/claude', version: '2.1.0 (Claude Code)' },
+        codex:
+          host === 'local'
+            ? {
+                path: '/opt/homebrew/bin/codex',
+                version: 'codex-cli 0.50.0',
+                via: { by: 'brew', pkg: 'codex', cask: true },
+              }
+            : null,
+        opencode: host === 'local' ? { path: '/opt/homebrew/bin/opencode', version: 'opencode v2.0.32' } : null,
+        antigravity: host === 'local' ? { path: '/opt/homebrew/bin/agy', version: '1.4.8' } : null,
+      }
+      const home = HOME(host)
+      const files = {
+        claude: `${home}/.claude/settings.json`,
+        codex: `${home}/.codex/config.toml`,
+        opencode: `${home}/.config/opencode/opencode.json`,
+      }
+      const v = (a: AgentKind): [string, string][] => (tools[a] ? [['version', tools[a]!.version!]] : [])
+      return host === 'local'
+        ? {
+            tools,
+            agents: {
+              claude: {
+                auth: 'ok',
+                detail: 'claude.ai (max)',
+                warning: "ANTHROPIC_API_KEY is set in hostd's environment; it overrides the subscription login",
+                info: [
+                  ...v('claude'),
+                  ['provider', 'firstParty'],
+                  ['login', 'claude.ai (max)'],
+                  ['org', 'Example Org'],
+                  ['email', 'me@example.com'],
+                ],
+                configFile: files.claude,
+              },
+              codex: {
+                auth: 'ok',
+                detail: 'Logged in using ChatGPT',
+                info: [...v('codex'), ['login', 'Logged in using ChatGPT']],
+                configFile: files.codex,
+              },
+              opencode: {
+                auth: 'missing',
+                detail:
+                  'no integrations (duckdock env and secrets are not seen here); run `opencode auth login` on this host',
+                info: [...v('opencode'), ['credentials', '0'], ['envKeys', '0']],
+                configFile: files.opencode,
+              },
+              antigravity: { auth: 'ok', detail: 'signed in', info: v('antigravity') },
+            },
+            gh: {
+              auth: 'ok',
+              detail: 'octocat',
+              info: [
+                ['version', tools.gh!.version!],
+                ['account', 'octocat'],
+                ['credentials', 'keyring'],
+              ],
+            },
+          }
+        : {
+            tools,
+            agents: {
+              claude: {
+                auth: 'missing',
+                detail: 'not logged in; run `claude auth login` on this host',
+                info: v('claude'),
+                configFile: files.claude,
+              },
+              codex: { auth: 'unknown', detail: 'codex not found' },
+              opencode: { auth: 'unknown', detail: 'opencode not found' },
+              antigravity: { auth: 'unknown', detail: 'agy not found' },
+            },
+            gh: { auth: 'unknown', detail: 'gh not found' },
+          }
+    },
+    'tool.updates': (host) => ({
+      latest: host === 'local' ? { claude: '2.1.5', codex: '0.52.0' } : { claude: '2.1.5' },
+      fetchedAt: Date.now(),
+    }),
+    'settings.get': (host, p) => {
+      const h = hostSettings.get(host) ?? {}
+      if (!p.project) return { host: h, effective: effective(h), source: null }
+      const x = proj(host, p.project)
+      const f = files.get(x.id)
+      const trust = trustOf(x)
+      const local = localSettings.get(`${host}/${p.project}`) ?? {}
+      const gated = x.trustMode !== 'unsafe' && trust.state === 'trusted' ? f?.settings : null
+      return {
+        host: h,
+        local,
+        effective: effective(h, gated, local),
+        source: f?.source ?? null,
+        trust,
+        ...(f && { fileText: f.text }),
+        ...(f?.error && { error: f.error }),
+        ...(gated?.factory && { fileFactory: true as const }),
+        ...(f?.warning && { warning: f.warning }),
+        ...(x.id === 'p1'
+          && trust.state !== 'trusted' && { warning: 'branchPrefix ignored: must be a valid git ref prefix' }),
+      }
+    },
+    'settings.setHost': (host, p) => {
+      const v = checkHost(merge(hostSettings.get(host) ?? {}, p.patch))
+      hostSettings.set(host, v)
+      return v
+    },
+    'settings.setLocal': (host, p) => {
+      const v = checkProject(merge(localSettings.get(`${host}/${proj(host, p.project).id}`) ?? {}, p.patch), 'local')
+      localSettings.set(`${host}/${p.project}`, v)
+      return v
+    },
+    'settings.trust': (host, p) => {
+      const x = proj(host, p.project)
+      if (files.get(x.id)?.error) throw new Error('fix the project settings file before trusting it')
+      if (!hashOf(x.id)) throw new Error('project has no settings file to trust')
+      if (p.hash !== hashOf(x.id)) throw new Error('project settings file changed since it was shown; review it again')
+      approved.set(x.id, p.hash)
+      return trustOf(recolor(x))
+    },
+    'settings.untrust': (host, p) => {
+      const x = proj(host, p.project)
+      approved.delete(x.id)
+      return trustOf(recolor(x))
+    },
+    'secret.set': (host, p) => {
+      if (!SECRET_NAME.test(p.name)) throw new Error(`secret name must match ${SECRET_NAME.source}`)
+      return (secretsOf(host).set(p.name, Date.now()), {})
+    },
+    'secret.delete': (host, p) => (secretsOf(host).delete(p.name), {}),
+    'secret.list': (host) => [...secretsOf(host)].map(([name, updatedAt]) => ({ name, updatedAt })),
+    // No agents run here to call trackers.
+    'tracker.offer': () => ({}),
+    'tracker.sync': () => ({}),
+    'tracker.answer': () => ({}),
+    'tracker.call': () => {
+      throw new Error('no trackers in mock mode')
+    },
+  } satisfies Partial<Handlers>
+  return {
+    api,
+    hostOf: (host: string) => hostSettings.get(host),
+    // a running chat's rate-limit update
+    liveUsage: (host: string, agent: AgentKind) => {
+      const u = usage.get(`${host}/${agent}`) ?? usageOf(host, agent)
+      const windows = u.windows.map((w) =>
+        w.label === '5h' ? { ...w, usedPercent: Math.min(100, (w.usedPercent ?? 0) + 3) } : w,
+      )
+      const next = { ...u, windows, fetchedAt: Date.now(), live: true }
+      usage.set(`${host}/${agent}`, next)
+      emit({ type: 'usage', host, agent, usage: next })
+    },
+  }
+}

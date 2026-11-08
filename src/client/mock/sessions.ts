@@ -1,0 +1,630 @@
+// The demo's chats: their events, scripted turns and timers, and the session.* calls.
+import { createHash } from 'node:crypto'
+
+import { defaultNamed } from '../../hostd/db.ts'
+import { handoffText, handoffTitle } from '../../hostd/handoff.ts'
+import { checkImages } from '../../hostd/images.ts'
+import { cleanName, midTurn, PLAN_AGENTS, settled } from '../../protocol.ts'
+import type { AgentEvent, ImageMime, ImageRef, Session, SessionEvent } from '../../protocol.ts'
+import type { Ctx, Deps, Handlers, Seed } from './index.ts'
+import {
+  demoPlays,
+  h1stEvents,
+  mockLimits,
+  MODELS,
+  PATCH_BRANCH,
+  PATCH_TURN,
+  rid,
+  session,
+  stat,
+  todoList,
+  type Step,
+} from './seed.ts'
+
+export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
+  const { hosts, H, ws, proj, emit } = cx
+  const log = new Map<string, SessionEvent[]>()
+  const gone: Session[] = [] // removed chats: workspace.history offers them back
+  const turns = new Map<string, number>()
+  {
+    const h1st = hosts[1]!.sessions.find((x) => x.id === 'h1st')!,
+      evs = h1stEvents(h1st.createdAt)
+    log.set('h1st', evs)
+    h1st.lastSeq = evs.length
+    turns.set('h1st', 141)
+  }
+
+  const find = (host: string, id: string) => {
+    const h = hosts.find((x) => x.name === host)
+    const s = h?.sessions.find((x) => x.id === id)
+    if (!h || !s) throw new Error(`no session ${host}/${id}`)
+    return { h, s }
+  }
+  // hostd's rules (sessions.ts retitle, cleanName); chats share their workspace's object.
+  const retitle = (s: Session, title: string) => {
+    s.title = title
+    if (!s.workspace.label && defaultNamed(s.workspace)) s.workspace.label = title
+    emit({ type: 'hosts' })
+  }
+  const push = (host: string, id: string, e: AgentEvent) => {
+    const h = hosts.find((x) => x.name === host)
+    const s = h?.sessions.find((x) => x.id === id)
+    if (!h || !s) return // removed meanwhile
+    const ev = { ...e, session: id, seq: ++s.lastSeq, ts: Date.now() } as SessionEvent
+    const arr = log.get(id) ?? []
+    arr.push(ev)
+    log.set(id, arr)
+    if (e.type === 'status') s.status = e.status
+    if (e.type === 'todos') s.todos = e.items
+    if (e.type === 'tool_call' && e.name === 'mcp__duckdock__factory_ask' && !s.asking) mods().lineAsk(s, id, e.input)
+    if (e.type === 'cleared') delete s.todos
+    if (e.type === 'turn_end' && s.context)
+      s.context = { ...s.context, used: Math.min(s.context.window, s.context.used + 8_000) }
+    emit({ type: 'event', host, event: ev })
+    if (e.type === 'turn_end' && host === 'local' && s.agent !== 'opencode') mods().liveUsage(host, s.agent)
+    emit({ type: 'hosts' })
+  }
+  const timers = new Map<string, Timer[]>()
+  const play = (host: string, id: string, steps: Step[]) => {
+    let t = 0
+    const arr = timers.get(id) ?? []
+    for (const [d, e] of steps) arr.push(setTimeout(() => push(host, id, e), (t += d / mockLimits.speed)))
+    timers.set(id, arr)
+  }
+  const modelNow = (host: string, id: string) => {
+    const s = H(host).sessions.find((x) => x.id === id)
+    return s && (s.model ?? MODELS[s.agent].find((m) => m.isDefault)?.id)
+  }
+  const shells = new Map<string, (() => void)[]>() // session -> running "sleep" shells' ends
+  const pics = new Map<string, { mime: ImageMime; data: string }>() // "session/id" -> a sent image
+  // "write <path>": the turn writes that file (workspace.diff then lists it) and runs on a while after.
+  const turn = (host: string, id: string, text: string, prompt = true, images?: ImageRef[]): Step[] => {
+    const n = (turns.get(id) ?? 0) + 1
+    turns.set(id, n)
+    const wrote = /^write (\S+)$/.exec(text)?.[1]
+    return [
+      ...(prompt ? ([[0, { type: 'user', text, ...(images?.length && { images }) }]] as Step[]) : []),
+      [0, { type: 'status', status: 'working' }],
+      [0, { type: 'turn_start', turn: n }],
+      [400, { type: 'tool_call', id: `r${n}`, name: 'Read', input: { file_path: 'src/app.ts' } }],
+      [
+        300,
+        { type: 'tool_result', id: `r${n}`, output: 'import { serve } from "bun";\n\nserve({ ... })', isError: false },
+      ],
+      // "plan …": claude's plan, asking for approval
+      ...(text.startsWith('plan ')
+        ? ([
+            [
+              300,
+              {
+                type: 'approval_request',
+                id: `pl${n}`,
+                tool: 'ExitPlanMode',
+                input: { plan: '## Plan\n\n1. **Wrap** fetch in src/app.ts' },
+              },
+            ],
+            [0, { type: 'status', status: 'needs-approval' }],
+          ] as Step[])
+        : text.startsWith('ask ')
+          ? ([
+              // "ask …": the agent's questions (one choice, several, a typed one)
+              [
+                300,
+                {
+                  type: 'question',
+                  id: `q${n}`,
+                  questions: [
+                    {
+                      header: 'Target',
+                      text: 'Which build to clean?',
+                      options: [{ label: 'debug' }, { label: 'release', description: 'the shipped one' }],
+                    },
+                    {
+                      text: 'What runs after?',
+                      options: [{ label: 'lint' }, { label: 'test' }, { label: 'bench' }],
+                      multi: true,
+                    },
+                    { text: 'Output dir?', options: [{ label: 'dist' }, { label: 'build' }], custom: true },
+                  ],
+                },
+              ],
+              [0, { type: 'status', status: 'needs-approval' }],
+            ] as Step[])
+          : ([
+              // "todos …": the agent's task list, one item done and the next in progress ("todos done": all done)
+              ...(text.startsWith('todos ')
+                ? ([
+                    [300, { type: 'tool_call', id: `td${n}`, name: 'TodoWrite', input: { todos: [] } }],
+                    [
+                      0,
+                      {
+                        type: 'tool_result',
+                        id: `td${n}`,
+                        output: 'Todos have been modified successfully.',
+                        isError: false,
+                      },
+                    ],
+                    [0, todoList(0)],
+                    [300, todoList(text === 'todos done' ? 3 : 1)],
+                  ] as Step[])
+                : []),
+              // "line …": the chat as a factory line's builder asks the human (factory_ask; push puts its item on the line);
+              // "line twice": then asks again, refused (one is open already); "line pick": with options
+              ...(text.startsWith('line ')
+                ? ([
+                    [
+                      300,
+                      {
+                        type: 'tool_call',
+                        id: `fa${n}`,
+                        name: 'mcp__duckdock__factory_ask',
+                        input: {
+                          to: 'human',
+                          question: 'Keep the v1 CSV columns?',
+                          ...(text === 'line pick' && {
+                            options: [
+                              { label: 'Keep them', description: 'v1 readers go on' },
+                              { label: 'Drop legacy_id' },
+                            ],
+                          }),
+                        },
+                      },
+                    ],
+                    [200, { type: 'tool_result', id: `fa${n}`, output: '{}', isError: false }],
+                    ...(text === 'line twice'
+                      ? [
+                          [
+                            200,
+                            {
+                              type: 'tool_call',
+                              id: `fb${n}`,
+                              name: 'mcp__duckdock__factory_ask',
+                              input: { to: 'human', question: 'Or drop them?' },
+                            },
+                          ],
+                          [
+                            200,
+                            {
+                              type: 'tool_result',
+                              id: `fb${n}`,
+                              output: 'factory_ask: a question is open already: end your turn, its answer comes next',
+                              isError: true,
+                            },
+                          ],
+                        ]
+                      : []),
+                  ] as Step[])
+                : []),
+              ...(wrote
+                ? ([
+                    [
+                      2500,
+                      {
+                        type: 'tool_call',
+                        id: `mw${n}`,
+                        name: 'Write',
+                        input: { file_path: wrote, content: 'written\n' },
+                        kind: 'edit',
+                        locations: [{ path: wrote }],
+                      },
+                    ],
+                    [
+                      300,
+                      {
+                        type: 'tool_result',
+                        id: `mw${n}`,
+                        output: `File created successfully at: ${wrote}`,
+                        isError: false,
+                        diff: [
+                          { path: wrote, write: true, hunks: [{ oldStart: 0, newStart: 1, lines: ['+written'] }] },
+                        ],
+                      },
+                    ],
+                    [8000, { type: 'assistant_text', text: 'Still working.' }],
+                  ] as Step[])
+                : []),
+              [400, { type: 'assistant_text', text: `echo: ${text}` }],
+              [
+                200,
+                {
+                  type: 'turn_end',
+                  turn: n,
+                  costUsd: 0.0123 * n,
+                  diffstat: stat(PATCH_TURN),
+                  model: modelNow(host, id),
+                },
+              ],
+              [0, { type: 'status', status: 'idle' }],
+            ] as Step[])),
+    ]
+  }
+
+  // Scripted history and live activity.
+  play('local', 'b004', [...turn('local', 'b004', 'how does the build work?')])
+  for (const [host, id, steps] of demoPlays()) play(host, id, steps)
+  turns.set('a3f9', 1)
+  turns.set('7c21', 1)
+
+  const api = {
+    'session.create': (host, p) => {
+      const id = rid()
+      const w = ws(host, p.workspace)
+      if (w.archivedAt) throw new Error(`workspace ${w.name} is archived; restore it first`)
+      const s = session(id, p.agent, 'idle', w.name, w)
+      s.agentSessionId = null
+      if (p.model) s.model = p.model
+      if (p.effort) s.effort = p.effort
+      if (p.fast) s.fast = true
+      if (
+        PLAN_AGENTS.includes(p.agent)
+        && (p.plan ?? cx.call(host, 'settings.get', { project: w.projectId }).effective.plan ?? true)
+      )
+        s.plan = true
+      // hostd's default: ask in an unsafe project, else the agent's defaultPermission, else bypass
+      s.permission =
+        p.permission
+        ?? (proj(host, w.projectId).trustMode === 'unsafe'
+          ? 'ask'
+          : (mods().hostOf(host)?.agents?.[p.agent]?.defaultPermission ?? 'bypass'))
+      H(host).sessions.push(s)
+      emit({ type: 'hosts' })
+      if (p.prompt || p.images?.length)
+        cx.call(host, 'session.send', {
+          session: id,
+          text: p.prompt ?? '',
+          ...(p.images?.length && { images: p.images }),
+        })
+      return s
+    },
+    'session.handoff': (host, p) => {
+      const { s: src } = find(host, p.session)
+      if (midTurn(src.status)) throw new Error(`session ${src.id} is working; finish or interrupt the turn first`)
+      const text = handoffText({
+        agent: src.agent,
+        model: modelNow(host, src.id),
+        events: log.get(src.id) ?? [],
+        status: ' M src/app.ts\n?? src/log.ts\n',
+        diff: src.workspace.branch ? stat(PATCH_BRANCH) : null,
+        prompt: p.prompt,
+      })
+      const s = cx.call(host, 'session.create', {
+        workspace: src.workspace.id,
+        agent: p.agent,
+        permission: p.permission,
+        model: p.model,
+        effort: p.effort,
+        fast: p.fast,
+      })
+      s.title = handoffTitle(src, p.agent)
+      s.handoffFrom = src.id
+      push(host, src.id, { type: 'handoff', to: s.id, agent: s.agent })
+      play(host, s.id, turn(host, s.id, text))
+      return s
+    },
+    // Files are not modeled: a new workspace is workspace.create's.
+    'session.rewind': (host, p) => {
+      const { s } = find(host, p.session)
+      if (s.status === 'released') throw new Error(`session ${s.id} is released; reclaim it first`)
+      if (midTurn(s.status)) throw new Error(`session ${s.id} is working; finish or interrupt the turn first`)
+      if (p.seq >= s.lastSeq || !log.get(s.id)?.some((e) => e.seq === p.seq))
+        throw new Error(`seq must be an event of session ${s.id} before its last`)
+      s.agentSessionId = null
+      delete s.context
+      push(host, s.id, { type: 'rewound', to: p.seq })
+      return s
+    },
+    'session.fork': (host, p) => {
+      const { s: src } = find(host, p.session)
+      if (midTurn(src.status)) throw new Error(`session ${src.id} is working; finish or interrupt the turn first`)
+      if (!log.get(src.id)?.some((e) => e.seq === p.seq)) throw new Error(`seq must be an event of session ${src.id}`)
+      const w = p.newWorkspace
+        ? cx.call(host, 'workspace.create', { project: src.workspace.projectId, mode: 'worktree' })
+        : src.workspace
+      const s = cx.call(host, 'session.create', {
+        workspace: w.id,
+        agent: src.agent,
+        permission: src.permission,
+        model: src.model,
+        effort: src.effort,
+        fast: src.fast,
+      })
+      s.title = src.title.endsWith(' · fork') ? src.title : `${src.title} · fork`
+      s.handoffFrom = src.id
+      log.set(
+        s.id,
+        log
+          .get(src.id)!
+          .filter((e) => e.seq <= p.seq)
+          .map((e) => ({ ...e, session: s.id })),
+      )
+      s.lastSeq = p.seq
+      push(host, s.id, { type: 'forked', from: src.id, at: p.seq })
+      push(host, src.id, { type: 'handoff', to: s.id, agent: s.agent })
+      return s
+    },
+    'workspace.history': (host, p) => {
+      const w = ws(host, p.id)
+      return gone
+        .filter((s) => s.workspace.id === w.id && s.agentSessionId)
+        .map((s) => ({ agent: s.agent, agentSessionId: s.agentSessionId!, title: s.title, at: s.createdAt }))
+    },
+    'session.import': (host, p) => {
+      const was = gone.findIndex((x) => x.agentSessionId === p.agentSessionId)
+      const s = session(
+        rid(),
+        p.agent,
+        'idle',
+        was >= 0 ? gone[was]!.title : `imported ${p.agentSessionId.slice(0, 8)}`,
+        p.workspace ? ws(host, p.workspace) : wb,
+      )
+      if (was >= 0) gone.splice(was, 1)
+      s.agentSessionId = p.agentSessionId
+      s.permission = p.permission ?? mods().hostOf(host)?.agents?.[p.agent]?.defaultPermission ?? 'bypass'
+      hosts.find((h) => h.name === host)!.sessions.push(s)
+      emit({ type: 'hosts' })
+      setTimeout(
+        () => push(host, s.id, { type: 'assistant_text', text: '(imported transcript tail) Done refactoring.' }),
+        100,
+      )
+      return s
+    },
+    'session.configure': (host, p) => {
+      const { s } = find(host, p.session)
+      for (const k of ['model', 'effort'] as const) {
+        if (p[k] === null) delete s[k]
+        else if (p[k] !== undefined) s[k] = p[k]
+      }
+      if (p.fast) s.fast = true
+      else if (p.fast !== undefined) delete s.fast
+      if (p.plan) s.plan = true
+      else if (p.plan !== undefined) delete s.plan
+      if (p.options) {
+        const o = { ...s.options }
+        for (const [k, v] of Object.entries(p.options)) v === null ? delete o[k] : (o[k] = v)
+        if (Object.keys(o).length) s.options = o
+        else delete s.options
+      }
+      emit({ type: 'hosts' })
+      return s
+    },
+    'session.deliver': (host, p) => {
+      // the relayed text is logged, no agent runs
+      find(host, p.session)
+      const evs = log.get(p.session) ?? [],
+        done = new Set(evs.flatMap((e) => (e.type === 'message_resolved' ? [e.id] : [])))
+      const m = evs.find((e) => e.type === 'message' && !done.has(e.id) && (p.id === undefined || e.id === p.id))
+      if (m?.type !== 'message')
+        throw new Error(
+          p.id === undefined ? `no message waiting in session ${p.session}` : `no pending message ${p.id}`,
+        )
+      if (p.deliver) push(host, p.session, { type: 'user', text: m.text, relay: m.id })
+      push(host, p.session, { type: 'message_resolved', id: m.id, delivered: p.deliver })
+      return {}
+    },
+    'session.peers': () => [],
+    'session.message': () => {
+      throw new Error('no agents in mock mode')
+    }, // chat messages: no agents here
+    'session.start': () => {
+      throw new Error('no agents in mock mode')
+    },
+    'session.read': () => {
+      throw new Error('no agents in mock mode')
+    },
+    'session.review': () => {
+      throw new Error('no agents in mock mode')
+    },
+    'session.review_read': () => {
+      throw new Error('no agents in mock mode')
+    },
+    'session.list': (host) => hosts.find((h) => h.name === host)!.sessions,
+    'session.send': (host, p) => {
+      const { s } = find(host, p.session)
+      if (s.status === 'released') throw new Error('session is released')
+      if (s.workspace.archivedAt) throw new Error(`workspace ${s.workspace.name} is archived; restore it first`)
+      const title =
+        s.title === s.workspace.name && p.text.trim().split('\n')[0]!.replace(/\s+/g, ' ').trim().slice(0, 60)
+      if (title) retitle(s, title)
+      const refs = checkImages(p.images).map(({ mime, buf }) => {
+        const ref = { id: createHash('sha256').update(buf).digest('hex'), mime, bytes: buf.length }
+        pics.set(`${s.id}/${ref.id}`, { mime, data: buf.toString('base64') })
+        return ref
+      })
+      play(host, p.session, turn(host, p.session, p.text, true, refs))
+      return {}
+    },
+    // Echoes the command; "false…" fails, "sleep…" runs until session.interrupt, printing "tick n" every 300 ms.
+    'session.shell': (host, p) => {
+      const { s } = find(host, p.session)
+      if (s.status === 'released') throw new Error(`session ${s.id} is released; reclaim it first`)
+      if (!p.command.trim()) throw new Error('command must be a non-empty string')
+      const id = Math.random().toString(16).slice(2, 10)
+      push(host, s.id, { type: 'shell', id, command: p.command })
+      const end = () =>
+        push(host, s.id, {
+          type: 'shell_end',
+          id,
+          output: `[mock] ${p.command}\nline 2\nline 3`,
+          exitCode: p.command.startsWith('false') ? 1 : 0,
+        })
+      if (p.command.startsWith('sleep')) {
+        let n = 0
+        const tick = setInterval(
+          () =>
+            emit({
+              type: 'output',
+              host,
+              session: s.id,
+              id,
+              tail: Array.from({ length: ++n }, (_, i) => `tick ${i + 1}`)
+                .slice(-10)
+                .join('\n'),
+            }),
+          300,
+        )
+        shells.set(s.id, [
+          ...(shells.get(s.id) ?? []),
+          () => (clearInterval(tick), push(host, s.id, { type: 'shell_end', id, output: '', exitCode: null })),
+        ])
+      } else setTimeout(end, 500)
+      return { id }
+    },
+    'session.image': (host, p) => {
+      const x = pics.get(`${find(host, p.session).s.id}/${p.id}`)
+      if (!x) throw new Error(`no image ${p.id} in session ${p.session}`)
+      return x
+    },
+    'session.rename': (host, p) => {
+      const { s } = find(host, p.session)
+      retitle(s, cleanName(p.title, 'title'))
+      return s
+    },
+    'session.remote': (host, p) => {
+      const { s } = find(host, p.session)
+      if (p.on) s.remote = `https://claude.ai/code/cse_mock${s.id}`
+      else delete s.remote
+      emit({ type: 'hosts' })
+      return s
+    },
+    'session.compact': (host, p) => {
+      const { s } = find(host, p.session)
+      if (!settled(s.status)) throw new Error(`session ${s.id} is ${s.status}; compact it when idle`)
+      if (!s.context) throw new Error(`session ${s.id} has no context to compact yet`)
+      const n = (turns.get(s.id) ?? 0) + 1
+      turns.set(s.id, n)
+      play(host, s.id, [
+        [0, { type: 'user', text: '/compact' }],
+        [0, { type: 'status', status: 'working' }],
+        [0, { type: 'turn_start', turn: n }],
+        [1200, { type: 'turn_end', turn: n, costUsd: 0.05, model: modelNow(host, s.id) }],
+        [0, { type: 'status', status: 'idle' }],
+      ])
+      setTimeout(
+        () => ((s.context = { ...s.context!, used: Math.round(s.context!.window * 0.04) }), emit({ type: 'hosts' })),
+        1250,
+      )
+      return {}
+    },
+    'session.commands': (host, p) => {
+      const { s } = find(host, p.session)
+      if (s.agent === 'codex' || s.status === 'released') return { commands: [] }
+      return {
+        commands: [
+          { name: 'review', description: 'Review the current changes', argumentHint: '[pr]' },
+          { name: 'init', description: 'Write an AGENTS.md for this repository' },
+          { name: 'compact', description: 'Clear history but keep a summary in context' },
+        ],
+      }
+    },
+    'session.taskOutput': (host, p) => {
+      const x = find(host, p.session).s.tasks?.find((x) => x.id === p.task)
+      if (!x) throw new Error(`no task ${p.task} in session ${p.session}`)
+      const n = Math.floor((Date.now() - x.startedAt) / 1000)
+      const text =
+        x.kind === 'agent'
+          ? 'Reading src/log.ts\nGrep: "email" in src/\n3 matches; checking each'
+          : x.status === 'running'
+            ? Array.from(
+                { length: 30 },
+                (_, i) =>
+                  `[dev] ${new Date(Date.now() - (30 - i) * 1000).toISOString().slice(11, 19)} GET /health 200 ${(n % 7) + (i % 5)}ms`,
+              ).join('\n')
+            : 'bun test v1.3.0\n\n 42 pass\n 0 fail\nRan 42 tests across 9 files. [1.2s]'
+      return { text, truncated: x.status === 'running' }
+    },
+    'session.dump': (_, p) => ({ path: `/tmp/event-${p.session}-${p.seq}.txt` }),
+    'session.stopTask': (host, p) => {
+      const { s } = find(host, p.session),
+        x = s.tasks?.find((x) => x.id === p.task)
+      if (x?.status !== 'running') throw new Error(`no running task ${p.task} in session ${p.session}`)
+      Object.assign(x, { status: 'stopped', endedAt: Date.now() })
+      s.bg = s.tasks!.filter((x) => x.status === 'running').length || undefined
+      emit({ type: 'hosts' })
+      return {}
+    },
+    'session.interrupt': (host, p) => {
+      const { s } = find(host, p.session)
+      shells.get(s.id)?.forEach((f) => f())
+      shells.delete(s.id)
+      if (s.status === 'working') {
+        timers.get(p.session)?.forEach(clearTimeout)
+        push(host, p.session, { type: 'error', message: 'interrupted by user' })
+        push(host, p.session, { type: 'turn_end', turn: turns.get(p.session) ?? 0 })
+        push(host, p.session, { type: 'status', status: 'idle' })
+      }
+      return {}
+    },
+    'session.approve': (host, p) => {
+      find(host, p.session)
+      play(host, p.session, [
+        [0, { type: 'approval_resolved', id: p.id, decision: p.decision }],
+        ...(p.message ? ([[0, { type: 'user', text: p.message }]] as Step[]) : []),
+        [0, { type: 'status', status: 'working' }],
+        ...(p.decision === 'deny' || p.decision === 'never'
+          ? ([[300, { type: 'assistant_text', text: 'OK, leaving the build dir alone.' }]] as Step[])
+          : ([
+              [300, { type: 'tool_call', id: p.id, name: 'Bash', input: { command: 'rm -rf build' } }],
+              [300, { type: 'tool_result', id: p.id, output: '', isError: false }],
+              [300, { type: 'assistant_text', text: 'Build dir removed and rebuilt.' }],
+            ] as Step[])),
+        [200, { type: 'turn_end', turn: 1, costUsd: 0.02, diffstat: [] }],
+        [0, { type: 'status', status: 'idle' }],
+      ])
+      return {}
+    },
+    'session.answer': (host, p) => {
+      find(host, p.session)
+      mods().answered(p.session, p.id) // the line's question, answered
+      play(host, p.session, [
+        [0, { type: 'answered', id: p.id, answers: p.answers }],
+        [0, { type: 'status', status: 'working' }],
+        [
+          300,
+          {
+            type: 'assistant_text',
+            text: p.answers
+              ? `Going with ${p.answers.map((a) => a.join(', ') || 'none').join('; ')}.`
+              : "OK, I won't ask.",
+          },
+        ],
+        [200, { type: 'turn_end', turn: turns.get(p.session) ?? 1, costUsd: 0.01, diffstat: [] }],
+        [0, { type: 'status', status: 'idle' }],
+      ])
+      return {}
+    },
+    'session.events': (host, p) => {
+      find(host, p.session)
+      const evs = (log.get(p.session) ?? []).filter((e) => e.seq > p.since && (p.before == null || e.seq < p.before))
+      return p.limit ? evs.slice(-p.limit) : evs
+    },
+    'session.release': (host, p) => {
+      const { s } = find(host, p.session)
+      push(host, p.session, { type: 'status', status: 'released' })
+      return { agentSessionId: s.agentSessionId, dir: s.workspace.dir }
+    },
+    'session.reclaim': (host, p) => {
+      find(host, p.session)
+      push(host, p.session, { type: 'status', status: 'idle' })
+      return {}
+    },
+    'session.remove': (host, p) => {
+      const { h, s } = find(host, p.session)
+      gone.push(s) // workspace.history lists it again
+      h.sessions = h.sessions.filter((s) => s.id !== p.session)
+      log.delete(p.session)
+      emit({ type: 'hosts' })
+      return {}
+    },
+  } satisfies Partial<Handlers>
+  return {
+    api,
+    find,
+    push,
+    play,
+    turn,
+    events: (id: string) => log.get(id) ?? [],
+    setEvents: (id: string, evs: SessionEvent[]) => void log.set(id, evs),
+    forget: (id: string) => void log.delete(id),
+    halt: (id: string) => timers.get(id)?.forEach(clearTimeout),
+  }
+}

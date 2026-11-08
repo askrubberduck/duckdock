@@ -1,0 +1,603 @@
+// The hosts' projects and workspaces: folders, worktrees, scripts, reviews, PRs and moves between hosts.
+import { appendFileSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+import { DUCKS } from '../../hostd/db.ts'
+import { cleanName, midTurn, originKey, otherAgent, secretNames } from '../../protocol.ts'
+import type { BlobInfo, MovedChat, PrCheck, Review, Session, Workspace } from '../../protocol.ts'
+import type { Ctx, Deps, Handlers, Seed } from './index.ts'
+import {
+  DEMO_PRS,
+  entry,
+  expand,
+  FILES,
+  HOME,
+  isGit,
+  newPort,
+  PATCH_BRANCH,
+  PATCH_TURN,
+  project,
+  rid,
+  session,
+  stat,
+  TREE,
+  workspace,
+} from './seed.ts'
+
+export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
+  const { H, ws, proj, emit } = cx
+  const dropWorkspace = (host: string, id: string) => {
+    const h = H(host)
+    for (const s of h.sessions) if (s.workspace.id === id) mods().forget(s.id)
+    h.sessions = h.sessions.filter((s) => s.workspace.id !== id)
+    h.workspaces = h.workspaces.filter((w) => w.id !== id)
+  }
+  const blob = (token: string) => join(tmpdir(), `dd-mock-blob-${token.replace(/[^\w-]/g, '')}`) // a file: the TUI's ticket edit opens it in $VISUAL
+  const reviews = new Map<string, Review>() // by the reviewed chat
+  // Scripts: one "dev" run script per workspace that prints a line a second while running.
+  const scriptLogs = new Map<string, string>() // "host/workspace/name"
+  const running = new Map<string, Timer>()
+  const exits = new Map<string, number | null>()
+  const times = new Map<string, { startedAt: number; endedAt?: number }>()
+  const RUN = [
+    { name: 'dev', title: 'Dev server', command: 'bun run dev', default: true },
+    { name: 'test', command: 'bun test', default: false },
+  ]
+  const scriptOut = (host: string, workspace: string, name: string, chunk: string, delay = 0) =>
+    setTimeout(() => {
+      const k = `${host}/${workspace}/${name}`
+      scriptLogs.set(k, (scriptLogs.get(k) ?? '') + chunk)
+      emit({ type: 'script', host, workspace, name, chunk })
+    }, delay)
+  // Workspace.running, as hostd keeps it
+  const counted = (host: string, workspace: string) => {
+    const w = ws(host, workspace),
+      n = [...running.keys()].filter((k) => k.startsWith(`${host}/${workspace}/`)).length
+    if (n) w.running = n
+    else delete w.running
+    emit({ type: 'hosts' })
+  }
+  const stopScript = (host: string, workspace: string, name: string) => {
+    const k = `${host}/${workspace}/${name}`
+    if (!running.has(k)) return
+    clearInterval(running.get(k))
+    running.delete(k)
+    exits.set(k, null)
+    times.get(k)!.endedAt = Date.now()
+    counted(host, workspace)
+    emit({ type: 'scriptExit', host, workspace, name, code: null, ...times.get(k) })
+  }
+
+  const syncs = new Map<string, { ahead: number; behind: number }>() // workspace.git's moves, by host/workspace
+
+  const api = {
+    'project.add': (host, p) => {
+      const h = H(host)
+      const path = expand(host, p.path)
+      if (!path.startsWith('/')) throw new Error(`path must be absolute or start with ~: ${p.path}`)
+      let x = h.projects.find((x) => x.path === path)
+      if (!x) h.projects.push((x = { ...project(rid(), path), ...(entry(path) && { git: isGit(path) }) }))
+      emit({ type: 'hosts' })
+      return x
+    },
+    'project.list': (host) => H(host).projects,
+    'project.match': (host, p) =>
+      H(host).projects.filter((x) => x.origin && originKey(x.origin) === originKey(p.origin)),
+    'project.clone': (host, p) => {
+      if (!p.url) throw new Error('url must be a git URL')
+      const h = H(host)
+      const path = expand(host, p.path)
+      if (h.projects.some((x) => x.path === path) || entry(path)) throw new Error(`${p.path} exists already`)
+      const x = { ...project(rid(), path), origin: p.url }
+      h.projects.push(x)
+      emit({ type: 'hosts' })
+      return x
+    },
+    'fs.list': (host, p) => {
+      const path = expand(host, p.path ?? '~')
+      const kids = TREE[path] ?? (entry(path) ? [] : null)
+      if (!kids) throw new Error(`no such directory: ${p.path}`)
+      const dirs = kids.map((k) => ({ name: k.replace('*', ''), git: k.endsWith('*') }))
+      return {
+        path,
+        home: HOME(host),
+        git: isGit(path),
+        truncated: false,
+        dirs: dirs.sort((a, b) => Number(b.git) - Number(a.git)),
+      }
+    },
+    'project.remove': (host, p) => {
+      const h = H(host)
+      const inside = h.workspaces.filter((w) => w.projectId === p.id)
+      if (inside.length && !p.force) throw new Error('project has workspaces; pass force')
+      inside.forEach((w) => dropWorkspace(host, w.id))
+      h.projects = h.projects.filter((x) => x.id !== p.id)
+      emit({ type: 'hosts' })
+      return {}
+    },
+    'project.branches': (host, p) => {
+      const x = proj(host, p.project)
+      if (!x.git) throw new Error(`not a git repo root: ${x.path}`)
+      if (x.id !== demo.id) return { local: ['main'], remote: ['main'] }
+      return {
+        local: ['dd/a3f9', 'main', 'feat/logger'],
+        remote: ['feat/log-rotate', 'dd/a3f9', 'feat/logger', 'fix/readme', 'main'],
+      }
+    },
+    'project.rename': (host, p) => {
+      const x = proj(host, p.id)
+      x.name = cleanName(p.name, 'name')
+      emit({ type: 'hosts' })
+      return x
+    },
+    'workspace.create': (host, p) => {
+      const h = H(host)
+      const proj = h.projects.find((x) => x.id === p.project)
+      if (!proj) throw new Error(`no project ${p.project}`)
+      if (p.mode === 'worktree' && !proj.git) throw new Error(`not a git repo root: ${proj.path}`)
+      if (p.mode === 'folder' && h.workspaces.some((w) => w.projectId === proj.id && w.mode === 'folder'))
+        throw new Error('already has a folder workspace')
+      const id = rid()
+      const duck = DUCKS.find((d) => !h.workspaces.some((w) => w.projectId === proj.id && w.name === d)) ?? id // hostd's duckName, roughly
+      let branch = p.mode === 'worktree' ? (p.branch ?? `dd/${p.name ?? duck}`) : null
+      if (p.pr !== undefined) {
+        const x = (proj.id === demo.id ? DEMO_PRS : []).find((x) => x.number === p.pr)
+        if (!x) throw new Error(`no pull requests found for ${p.pr}`)
+        if (x.state !== 'open') throw new Error(`PR #${p.pr} is ${x.state}`)
+        branch = x.crossRepo ? `pr/${x.number}` : x.head
+      }
+      const taken = branch && h.workspaces.find((w) => w.projectId === proj.id && w.branch === branch)
+      if (taken) return { ...taken, existing: true as const }
+      const w: Workspace = {
+        ...workspace(id, proj, branch),
+        ...(p.mode === 'worktree' && { name: p.name || (p.pr ? `pr-${p.pr}` : duck) }),
+      }
+      h.workspaces.push(w)
+      if (w.mode === 'worktree') {
+        w.setup = { state: 'running' }
+        scriptOut(host, w.id, 'setup', '$ bun install\n', 300)
+        scriptOut(host, w.id, 'setup', 'installed 42 packages\n', 1200)
+        setTimeout(() => {
+          w.setup = { state: 'ok', code: 0 }
+          emit({ type: 'scriptExit', host, workspace: w.id, name: 'setup', code: 0 })
+          emit({ type: 'hosts' })
+        }, 1500)
+      }
+      emit({ type: 'hosts' })
+      return w
+    },
+    'workspace.list': (host, p) => H(host).workspaces.filter((w) => !p.project || w.projectId === p.project),
+    'workspace.remove': (host, p) => {
+      const w = ws(host, p.id)
+      const busy = H(host).sessions.filter((s) => s.workspace.id === w.id && midTurn(s.status)).length
+      if (busy && !p.force) throw new Error(`workspace busy: ${busy} chat(s) working; pass force to remove anyway`)
+      dropWorkspace(host, p.id)
+      emit({ type: 'hosts' })
+      return {}
+    },
+    'workspace.archive': (host, p) => {
+      const w = ws(host, p.id)
+      if (w.mode !== 'worktree') throw new Error(`workspace ${w.name} is a folder workspace; this takes a worktree`)
+      if (w.archivedAt) throw new Error(`workspace ${w.name} is archived already`)
+      const chats = H(host).sessions.filter((s) => s.workspace.id === w.id)
+      const busy = chats.filter((s) => midTurn(s.status)).length
+      if (busy && !p.force) throw new Error(`workspace busy: ${busy} chat(s) working; pass force to archive anyway`)
+      for (const s of chats) {
+        mods().halt(s.id)
+        if (midTurn(s.status)) {
+          mods().push(host, s.id, { type: 'error', message: 'stopped: workspace archived' })
+          mods().push(host, s.id, { type: 'status', status: 'idle' })
+        }
+      }
+      RUN.forEach((r) => stopScript(host, w.id, r.name))
+      w.archivedAt = Date.now()
+      delete w.port
+      if (p.movedTo) w.movedTo = p.movedTo
+      emit({ type: 'hosts' })
+      return w
+    },
+    'workspace.restore': (host, p) => {
+      const w = ws(host, p.id)
+      if (!w.archivedAt) throw new Error(`workspace ${w.name} is not archived`)
+      delete w.archivedAt
+      delete w.movedTo
+      w.port = newPort()
+      emit({ type: 'hosts' })
+      return w
+    },
+    // The mock tree is always dirty (workspace.status), so a switch needs force.
+    'workspace.switch': (host, p) => {
+      const w = ws(host, p.id)
+      if (w.mode !== 'worktree') throw new Error(`workspace ${w.name} is a folder workspace; this takes a worktree`)
+      if (w.archivedAt) throw new Error(`workspace ${w.name} is archived; restore it first`)
+      const chats = H(host).sessions.filter((s) => s.workspace.id === w.id)
+      const busy = chats.filter((s) => midTurn(s.status)).length
+      if (busy) throw new Error(`workspace busy: ${busy} chat(s) working`)
+      let to = p.branch
+      if (p.pr !== undefined) {
+        const x = (w.projectId === demo.id ? DEMO_PRS : []).find((x) => x.number === p.pr)
+        if (!x) throw new Error(`no pull requests found for ${p.pr}`)
+        if (x.state !== 'open') throw new Error(`PR #${p.pr} is ${x.state}`)
+        to = x.crossRepo ? `pr/${x.number}` : x.head
+      }
+      if (!to) throw new Error('pass branch or pr')
+      if (to === w.branch) return w
+      const other = H(host).workspaces.find((x) => x.projectId === w.projectId && x.branch === to && !x.archivedAt)
+      if (other) return { ...other, existing: true as const }
+      if (!p.force) throw new Error('uncommitted changes; commit or archive first')
+      const from = w.branch
+      w.branch = to
+      for (const s of chats) mods().push(host, s.id, { type: 'branch_switch', from, to })
+      emit({ type: 'hosts' })
+      return w
+    },
+    'workspace.diff': (host, p) => {
+      ws(host, p.id)
+      // A stack's lower PR as base: only this PR's own part.
+      const written = H(host)
+        .sessions.filter((s) => s.workspace.id === p.id)
+        .flatMap((s) =>
+          mods()
+            .events(s.id)
+            .flatMap((e) =>
+              e.type === 'tool_call'
+              && e.id.startsWith('mw')
+              && mods()
+                .events(s.id)
+                .some((r) => r.type === 'tool_result' && r.id === e.id)
+                ? [(e.input as { file_path: string }).file_path]
+                : [],
+            ),
+        )
+      // first: a refresh lists them before the file picked
+      const patch =
+        written
+          .map(
+            (f) =>
+              `diff --git a/${f} b/${f}\nnew file mode 100644\n--- /dev/null\n+++ b/${f}\n@@ -0,0 +1 @@\n+written\n`,
+          )
+          .join('')
+        + (p.turn === undefined && p.commit === undefined && !p.uncommitted && (!p.base || p.base === 'main')
+          ? PATCH_BRANCH
+          : PATCH_TURN)
+      const commits = [
+        { sha: 'c2'.padEnd(40, '0'), subject: 'wire the panel', at: Date.now() - 60_000 },
+        { sha: 'c1'.padEnd(40, '0'), subject: 'start', at: Date.now() - 3_600_000 },
+      ]
+      if (p.turn !== undefined || p.commit !== undefined || p.uncommitted || p.pr !== undefined)
+        return { patch, stat: stat(patch), commits }
+      return {
+        patch,
+        stat: stat(patch).map((x) => ({ ...x, revertable: true })),
+        at: { base: '0000000', head: '1111111', branch: ws(host, p.id).branch },
+        commits,
+      }
+    },
+    'workspace.revert': (host, p) => (ws(host, p.id), {}),
+    'workspace.files': (host, p) => (ws(host, p.id), { files: FILES, truncated: false }),
+    'workspace.read': (host, p) => {
+      ws(host, p.id)
+      if (!FILES.includes(p.path)) throw new Error(`no such file: ${p.path}`)
+      if (p.path.endsWith('.png')) return { path: p.path, size: 4096, binary: true, truncated: false, text: null }
+      const big = p.path.endsWith('.log')
+      const text = big ? 'line\n'.repeat(2000) : `// mock contents of ${p.path}\nexport const x = 1;\n`
+      return { path: p.path, size: big ? 3 << 20 : text.length, binary: false, truncated: big, text }
+    },
+    'workspace.status': (host, p) => {
+      const w = ws(host, p.id)
+      return {
+        branch: w.branch,
+        baseBranch: w.branch && 'main',
+        baseSha: w.mode === 'worktree' ? 'abc1234' : null,
+        ahead: w.mode === 'worktree' ? 1 : null,
+        behind: w.mode === 'worktree' ? 0 : null,
+        dirty: 2,
+        sessions: H(host)
+          .sessions.filter((s) => s.workspace.id === w.id)
+          .map((s) => ({
+            id: s.id,
+            agent: s.agent,
+            title: s.title,
+            status: s.status,
+            costUsd: mods()
+              .events(s.id)
+              .reduce((n, e) => n + (e.type === 'turn_end' ? (e.costUsd ?? 0) : 0), 0),
+          })),
+        origin: proj(host, w.projectId).origin ?? null,
+        upstream: w.branch && `origin/${w.branch}`,
+        sync: w.branch ? { ...(syncs.get(`${host}/${w.id}`) ?? { ahead: 0, behind: 2 }) } : null,
+        fetchedAt: Date.now() - 5 * 60_000,
+        head: {
+          sha: '4f2c1d0e9b8a7f6e5d4c3b2a1908f7e6d5c4b3a2',
+          subject: 'mock: the last commit',
+          at: Date.now() - 3600_000,
+        },
+        op: null,
+        conflicts: [],
+      }
+    },
+    // pull takes what is behind, push sends what is ahead.
+    'workspace.git': (host, p) => {
+      const k = `${host}/${ws(host, p.id).id}`,
+        sync = syncs.get(k) ?? { ahead: 0, behind: 2 }
+      if (p.op === 'pull') sync.behind = 0
+      if (p.op === 'push') sync.ahead = 0
+      syncs.set(k, sync)
+      return cx.call(host, 'workspace.status', p)
+    },
+    // A round answered at once: a REJECT with two findings, the first of the round before fixed.
+    'workspace.review': (host, p) => {
+      const w = ws(host, p.id)
+      const target = p.session
+        ? mods().find(host, p.session).s
+        : H(host)
+            .sessions.filter((s) => s.workspace.id === w.id && !s.reviewOf)
+            .at(-1)
+      if (!target) throw new Error(`workspace ${w.name} has no chat to review`)
+      const r = cx.call(host, 'session.create', {
+        workspace: w.id,
+        agent: otherAgent(target.agent),
+        permission: 'bypass',
+        plan: false,
+      })
+      r.reviewOf = target.id
+      const v: Review = reviews.get(target.id) ?? { session: target.id, workspace: w.id, rounds: [] }
+      r.title = `review r${v.rounds.length + 1}: ${target.title}` // as hostd titles it
+      for (const f of v.rounds.flatMap((x) => x.findings))
+        if (f.state === 'open') Object.assign(f, { state: 'fixed', sha: '9a0e3b1c' })
+      const n = v.rounds.length + 1
+      v.rounds.push({
+        round: n,
+        sha: `4f1c2a${n}0e9b8a7f6e5d4c3b2a1908f7e6d5c4b3a2`,
+        reviewer: r.id,
+        agent: r.agent,
+        pass: false,
+        notes: '',
+        since: n > 1 ? '2 commit(s), 3 file(s)' : null,
+        posted: true,
+        ts: Date.now(),
+        criteria: [
+          { id: 'c1', text: 'the task in the prompt is done', pass: false, evidence: 'the retry loop never ends' },
+          {
+            id: 'c2',
+            text: 'tests and checks are not weakened (no stubs, skips, return true)',
+            pass: true,
+            evidence: 'bun test: 12 pass',
+          },
+        ],
+        findings: [
+          { id: `r${n}f1`, file: 'src/app.ts', line: 3, text: 'retries without a cap', state: 'open' },
+          { id: `r${n}f2`, file: 'src/log.ts', line: 1, text: 'console.log left in', state: 'open' },
+        ],
+      })
+      reviews.set(target.id, v)
+      w.review = { session: target.id, round: n, pass: false }
+      mods().push(host, target.id, { type: 'review', review: structuredClone(v) })
+      emit({ type: 'hosts' })
+      return r
+    },
+    'workspace.review_dismiss': (host, p) => {
+      const v = reviews.get(p.session),
+        f = v?.rounds.flatMap((x) => x.findings).find((x) => x.id === p.finding)
+      if (!v || !f || f.state !== 'open') throw new Error(`no open finding ${p.finding}`)
+      if (!p.reason.trim()) throw new Error('a dismissal needs a reason')
+      Object.assign(f, { state: 'dismissed', reason: p.reason.trim() })
+      mods().push(host, p.session, { type: 'review', review: structuredClone(v) })
+      return v
+    },
+    'pr.list': (host, p) => {
+      if (host !== 'local')
+        return { prs: [], error: 'gh is not logged in; run `gh auth login` on this host', fetchedAt: Date.now() }
+      const x = proj(host, p.project)
+      if (!x.git)
+        return {
+          prs: [],
+          error: 'fatal: not a git repository (or any of the parent directories): .git',
+          fetchedAt: Date.now(),
+        }
+      return { prs: x.id === demo.id ? DEMO_PRS : [], fetchedAt: Date.now() }
+    },
+    'pr.view': (host, p) => {
+      proj(host, p.project)
+      const x = DEMO_PRS.find((x) => x.number === p.number)
+      if (!x) return { body: '', checks: [], error: `no pull requests found for ${p.number}`, fetchedAt: Date.now() }
+      const at = (min: number) => new Date(Date.now() - min * 60_000).toISOString()
+      const checks: PrCheck[] =
+        x.checks === null
+          ? []
+          : [
+              {
+                name: 'test',
+                state: x.checks === 'pending' ? 'pending' : x.checks,
+                startedAt: at(3),
+                ...(x.checks !== 'pending' && { completedAt: at(1) }),
+                url: `${x.url}/checks`,
+              },
+              { name: 'Validate PR title', state: 'pass', startedAt: at(5), completedAt: at(4.9) },
+              { name: 'lint', state: 'pass', startedAt: at(5), completedAt: at(4) },
+              { name: 'deploy preview', state: 'skipped' },
+            ]
+      return {
+        body: `${x.title}.\n\n- **Why:** the logs had no request ids.\n- **How:** a \`requestId\` field on every line.\n\nRefs #${x.number - 1}.`,
+        checks,
+        fetchedAt: Date.now(),
+      }
+    },
+    'pr.ready': (host, p) => {
+      proj(host, p.project)
+      const x = DEMO_PRS.find((x) => x.number === p.number)
+      if (!x?.draft) throw new Error(`PR #${p.number} is not a draft`)
+      x.draft = false
+      return {}
+    },
+    'pr.merge': (host, p) => {
+      proj(host, p.project)
+      const x = DEMO_PRS.find((x) => x.number === p.number)
+      if (x?.state !== 'open' || x.draft) throw new Error(`PR #${p.number} is not open and ready`)
+      Object.assign(x, { state: 'merged', mergedAt: new Date().toISOString() })
+      return {}
+    },
+    'pr.checkLog': (host, p) => (
+      proj(host, p.project),
+      {
+        tail: "test\tRun tests\t  FAIL  src/log.test.ts > adds a requestId to every line\ntest\tRun tests\t  AssertionError: expected undefined to be 'r-1'\ntest\tRun tests\t##[error]Process completed with exit code 1.",
+      }
+    ),
+    'workspace.rename': (host, p) => {
+      const w = ws(host, p.id)
+      w.label = cleanName(p.label, 'label')
+      emit({ type: 'hosts' })
+      return w
+    },
+    'script.run': (host, p) => {
+      const w = ws(host, p.workspace)
+      if (w.archivedAt) throw new Error(`workspace ${w.name} is archived; restore it first`)
+      const name = p.name ?? 'dev'
+      const s = RUN.find((r) => r.name === name)
+      if (!s) throw new Error(`no run script ${name}`)
+      stopScript(host, w.id, name)
+      const k = `${host}/${w.id}/${name}`
+      scriptLogs.set(k, '')
+      times.set(k, { startedAt: Date.now() })
+      let n = 0
+      scriptOut(host, w.id, name, `$ ${s.command}\n`)
+      running.set(
+        k,
+        setInterval(() => {
+          if (name === 'dev')
+            return scriptOut(host, w.id, name, `\x1b[32mlistening\x1b[0m on http://localhost:${w.port} (tick ${++n})\n`)
+          scriptOut(host, w.id, name, '\x1b[1m3 pass\x1b[0m, 0 fail\n')
+          clearInterval(running.get(k))
+          running.delete(k)
+          exits.set(k, 0)
+          times.get(k)!.endedAt = Date.now()
+          counted(host, w.id)
+          emit({ type: 'scriptExit', host, workspace: w.id, name, code: 0, ...times.get(k) })
+        }, 1000),
+      )
+      counted(host, w.id)
+      return { ...s, running: true, ...times.get(k) }
+    },
+    'script.stop': (host, p) => (ws(host, p.workspace), stopScript(host, p.workspace, p.name), {}),
+    'script.list': (host, p) => {
+      const w = ws(host, p.workspace)
+      return {
+        run: RUN.map((s) => {
+          const k = `${host}/${w.id}/${s.name}`
+          return { ...s, running: running.has(k), ...(exits.has(k) && { code: exits.get(k) }), ...times.get(k) }
+        }),
+      }
+    },
+    'script.log': (host, p) => {
+      const w = ws(host, p.workspace)
+      const name = p.name ?? 'setup'
+      const fallback =
+        name === 'setup' && w.setup?.state === 'failed' ? '$ bun install\nerror: lockfile out of date\n' : ''
+      return { text: scriptLogs.get(`${host}/${w.id}/${name}`) ?? fallback, truncated: false }
+    },
+    // Mock blobs are a single chunk each: read returns all of it.
+    // A fake bundle; the chats blob is real.
+    'workspace.export': (host, p) => {
+      const w = ws(host, p.id)
+      if (w.mode !== 'worktree') throw new Error(`workspace ${w.name} is a folder workspace; this takes a worktree`)
+      if (w.archivedAt) throw new Error(`workspace ${w.name} is archived; restore it first`)
+      const chats = H(host).sessions.filter((s) => s.workspace.id === w.id)
+      const busy = chats.filter((s) => midTurn(s.status)).length
+      if (busy) throw new Error(`workspace busy: ${busy} chat(s) working`)
+      const made = (text: string): BlobInfo => {
+        const token = rid()
+        writeFileSync(blob(token), text)
+        return { token, size: text.length, sha256: 'mock' }
+      }
+      const moved: MovedChat[] =
+        p.chats === false
+          ? []
+          : chats.map((s) => ({
+              id: s.id,
+              agent: s.agent,
+              permission: s.permission,
+              title: s.title,
+              createdAt: s.createdAt,
+              opts: {},
+              events: mods().events(s.id),
+            }))
+      return {
+        bundle: made('bundle'),
+        chats: made(JSON.stringify(moved)),
+        meta: {
+          workspace: w.id,
+          name: w.name,
+          ...(w.label && { label: w.label }),
+          branch: w.branch!,
+          baseBranch: w.baseBranch,
+          headSha: 'abc1234',
+          checkpoint: 'def5678',
+          tree: '0123abc',
+          ownsBranch: true,
+          origin: proj(host, w.projectId).origin ?? null,
+          secretNames: secretNames(mods().hostOf(host) ?? {}),
+          envDropped: [],
+          lastSeqs: Object.fromEntries(chats.map((s) => [s.id, s.lastSeq])),
+        },
+      }
+    },
+    // Diverged: the project here has a workspace on that branch (live: overwrite is refused as checked out). No revive.
+    'workspace.import': (host, p) => {
+      const h = H(host)
+      const x = proj(host, p.project)
+      let text = ''
+      try {
+        text = readFileSync(blob(p.chats.token), 'utf8')
+      } catch {}
+      const chats = JSON.parse(text || '[]') as MovedChat[]
+      rmSync(blob(p.bundle.token), { force: true })
+      rmSync(blob(p.chats.token), { force: true })
+      let branch = p.meta.branch
+      const there = h.workspaces.find((w) => w.projectId === x.id && w.branch === branch)
+      if (there && !p.onDiverged) throw new Error(`diverged: branch ${branch} here has commits the moved one lacks`)
+      if (there && p.onDiverged === 'overwrite' && !there.archivedAt)
+        throw new Error(`branch ${branch} is checked out in another worktree here`)
+      if (there && p.onDiverged === 'rename') branch = `${branch}-moved-1`
+      const w: Workspace = {
+        ...workspace(rid(), x, branch),
+        name: p.meta.name,
+        ...(p.meta.label && { label: p.meta.label }),
+        movedFrom: { host: p.fromHost, workspace: p.meta.workspace },
+      }
+      h.workspaces.push(w)
+      for (const c of chats) {
+        const s: Session = {
+          ...session(rid(), c.agent, 'idle', c.title, w),
+          agentSessionId: null,
+          movedFrom: { host: p.fromHost, session: c.id },
+        }
+        h.sessions.push(s)
+        // Not push: a live event for a chat no one subscribed to yet would make the app subscribe past its history.
+        s.lastSeq = (c.events.at(-1)?.seq ?? 0) + 1
+        mods().setEvents(s.id, [
+          ...c.events.map((e) => ({ ...e, session: s.id })),
+          { type: 'moved', fromHost: p.fromHost, session: s.id, seq: s.lastSeq, ts: Date.now() },
+        ])
+      }
+      emit({ type: 'hosts' })
+      return w
+    },
+    'blob.read': (_, p) => {
+      let data: string
+      try {
+        data = readFileSync(blob(p.token)).toString('base64')
+      } catch {
+        throw new Error('no such blob')
+      }
+      rmSync(blob(p.token), { force: true })
+      return { data, eof: true }
+    },
+    'blob.write': (_, p) => {
+      const token = p.token ?? rid()
+      appendFileSync(blob(token), Buffer.from(p.data, 'base64'))
+      return { token, path: blob(token) }
+    },
+  } satisfies Partial<Handlers>
+  return { api }
+}

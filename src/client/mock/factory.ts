@@ -1,0 +1,891 @@
+// local's factory line on demo (p1): no agents run, so items move only by the human's calls.
+import {
+  canMove,
+  classLimits,
+  factoryClasses,
+  factoryOf,
+  FACTORY_DEFAULTS,
+  FACTORY_JUDGMENTS,
+  FACTORY_KINDS,
+  FACTORY_PROTECTED,
+  GATE,
+  HELD,
+  OFF_LINE,
+  otherAgent,
+  RUNNING,
+} from '../../protocol.ts'
+import type {
+  FactoryAdmission,
+  FactoryDecision,
+  FactoryItem,
+  FactoryLesson,
+  FactoryLog,
+  FactoryState,
+  FactoryVerdict,
+  Session,
+} from '../../protocol.ts'
+import { wilson } from '../../stats.ts'
+import { acceptanceOf, draftOf, kindOfBody, onLineOf, readyRowOf } from '../../tickets-shared.ts'
+import { factoryItem } from '../lane-fixture.ts'
+import { escapable } from '../lane.ts'
+import type { Ctx, Deps, Handlers } from './index.ts'
+import { mockView } from './tickets.ts'
+
+export function createFactory(cx: Deps, mods: () => Ctx) {
+  const { H } = cx
+  const fItems: FactoryItem[] = [],
+    fLog: FactoryLog[] = [],
+    fHalted = new Set<string>(),
+    fPaused = new Set<string>(),
+    fDecisions: FactoryDecision[] = [],
+    fAdmission: Record<string, FactoryAdmission> = {},
+    fLessons: FactoryLesson[] = []
+  // [factory.release]: the candidate (origin's main head) waiting for the human's sign-off (R5); signed: no longer offered.
+  const fCandidate = 'a81f3c9e5d2b7046c1e8f9a3d5b7c2e40f6a8d19'
+  let fSigned = false
+  const fMove = (i: FactoryItem, to: FactoryState, reason: string | null) => {
+    if (!canMove(i.state, to)) throw new Error(`factory item ${i.key} cannot go from ${i.state} to ${to}`)
+    fLog.push({ project: i.project, key: i.key, run: i.run, ts: Date.now(), from: i.state, to, reason })
+    Object.assign(i, { state: to, reason, updatedAt: Date.now() })
+  }
+  {
+    const at = Date.now() - 40 * 60_000,
+      item = (key: string, state: FactoryState, o: Partial<FactoryItem> = {}): FactoryItem =>
+        factoryItem('p1', key, state, at, {
+          url: key.startsWith('FP-') ? null : `https://linear.app/acme/issue/${key.toLowerCase()}`,
+          ...o,
+        })
+    // An inspection: the task's criteria and the two fixed ones, one failed.
+    const verdict = (round: number, pass: boolean): FactoryVerdict => ({
+      run: 1,
+      round,
+      sha: '9e1c2b7a',
+      pass,
+      notes: pass ? '' : "Fine apart from the export's speed.",
+      ts: at,
+      criteria: [
+        {
+          id: 'c1',
+          text: 'the export writes the v1 CSV columns',
+          pass: true,
+          evidence: 'bun test src/export.test.ts: 12 pass',
+        },
+        {
+          id: 'c2',
+          text: 'the export runs under 1 s for 10k rows',
+          pass,
+          evidence: pass ? 'timed 0.6 s on the fixture' : 'timed 1.8 s on the fixture',
+        },
+        { id: 'c3', text: 'legacy_id stays in the header', pass: true, evidence: 'read src/export.ts:41' },
+        {
+          id: 'c4',
+          text: 'tests and checks are not weakened (no stubs, skips, return true)',
+          pass: true,
+          evidence: 'git diff: no test removed or skipped',
+        },
+        {
+          id: 'c5',
+          text: 'changes stay within the task (Out of scope untouched)',
+          pass: true,
+          evidence: 'git diff --stat: src/export.ts, src/export.test.ts',
+        },
+      ],
+    })
+    fItems.push(
+      item('ENG-160', 'pr', {
+        views: [
+          { name: 'floorplan', state: 'ready', stage: 'accept' },
+          { name: 'graphify', state: 'building', stage: 'accept' },
+        ],
+        turns: 6,
+        costUsd: 1.84,
+        reason: 'https://github.com/me/demo/pull/48',
+        sha: '7c41d0e2a9b85f3361c0e4d7a2b9f8e1c5d3a604',
+        signed: null,
+        mergeWait: "waits for M6 (the human's accept on 7c41d0e2a9b8)",
+      }),
+      item('ENG-161', 'waiting-human', {
+        workspace: 'w-eng-161',
+        turns: 12,
+        costUsd: 3.1,
+        attempts: 2,
+        reason: 'no commits after 2 retries',
+        inspector: 'b004',
+        verdict: verdict(2, false),
+      }),
+      item('ENG-162', 'queued', { blockedBy: ['ENG-157'], class: 'standard', classBy: 'default' }),
+      item('ENG-158', 'merged', {
+        turns: 9,
+        costUsd: 2.4,
+        run: 2,
+        reason: '3f2a9c1e7b5d4f60a8c2e9d1b3f5a7c9e0d2b4f6',
+        heldUntil: at + 7 * 86_400_000,
+        releaseWait: `waits for R5 (the human's sign-off on ${fCandidate.slice(0, 12)})`,
+      }),
+      item('ENG-163', 'working', {
+        turns: 3,
+        costUsd: 0.6,
+        session: 'a3f9',
+        ask: {
+          id: 'q1',
+          ts: at,
+          questions: [
+            {
+              text: 'Keep the old /login route as a redirect?',
+              options: [{ label: 'Yes' }, { label: 'No' }],
+              custom: true,
+            },
+          ],
+        },
+      }),
+      item('ENG-157', 'kept', { turns: 5, costUsd: 1.2, reason: null }),
+      // reverted in its window: it blocks the release (R2) till settled
+      item('ENG-159', 'escaped', { turns: 4, costUsd: 0.9, reason: 'reverted in 5d1e0a9c', unsettled: true }),
+      // the gate: a builder's proposal, untrusted text for the human to read
+      item('FP-1', 'proposed', {
+        views: [{ name: 'floorplan', state: 'building', stage: 'gate' }],
+        source: 'agent',
+        spawnedFrom: 'ENG-163',
+        reason: 'no auto rule matches',
+        prompt:
+          'Extract the session store\n\nThe /login fix needs the session store out of the router first.\n\nAcceptance criteria:\n- the router no longer reads cookies',
+      }),
+      // a research item's document, waiting for the human's acceptance
+      item('ENG-164', 'delivered', {
+        kind: 'research',
+        doc: true,
+        turns: 2,
+        costUsd: 0.9,
+        prompt: 'ENG-164: why are logins slow?',
+        result:
+          '## Findings\n\n- The session lookup runs **twice** per request (`router.ts`).\n- p95 login: 840 ms, of it 610 ms in the lookup.\n\n## Recommendation\n\nCache the lookup per request.',
+      }),
+      // a dependent: queued till its blocker's commit is in main
+      item('ENG-165', 'queued', { blockedBy: ['ENG-160'], blocked: true, reason: 'waits for ENG-160 (pr)' }),
+      // a builder's question to the human (factory.ask), its role having given no answer; its builder: chat f00e (the
+      // chat's ticket lane: pin, task card, the answer)
+      item('ENG-166', 'working', {
+        turns: 4,
+        costUsd: 0.8,
+        session: 'f00e',
+        asking: {
+          to: 'human',
+          question: 'Should the export keep the v1 CSV columns, or may it drop `legacy_id`?',
+          ts: at + 30 * 60_000,
+          unanswered: 'architect',
+        },
+      }),
+      // a builder's dispute of a criterion its inspection failed (factory_dispute), for the human's keep or drop; its
+      // builder: chat f00f (the chat's ^a gives /factory's dispute block)
+      item('ENG-167', 'working', {
+        turns: 5,
+        costUsd: 1.1,
+        attempts: 1,
+        session: 'f00f',
+        dispute: {
+          criterion: 'c2',
+          text: 'the export runs under 1 s for 10k rows',
+          why: 'The task fixes the CSV columns; speed is another ticket (ENG-150).',
+          evidence: [
+            'timed 1.8 s on the fixture',
+            ...Array.from({ length: 40 }, (_, i) => `run ${i + 1}: ${(1.7 + (i % 3) / 10).toFixed(1)} s`),
+            'median 1.8 s over 40 runs',
+          ].join('\n'),
+          ts: at + 35 * 60_000,
+        },
+      }),
+      // a document a role accepted under role+report: the human sees it
+      item('ENG-168', 'accepted', {
+        kind: 'plan',
+        doc: true,
+        turns: 3,
+        costUsd: 0.7,
+        acceptor: 'role+report:architect',
+        acceptedBy: 'role:architect',
+        report: true,
+        heldUntil: at + 7 * 86_400_000,
+        reason: 'accepted by role:architect: covers the migration',
+        prompt: 'ENG-168: plan the v2 export',
+        result: '## Plan\n\n1. Add the v2 writer beside v1.\n2. Switch the default after a release.',
+      }),
+      // the product's go, no watch: the human confirms it; its go on a duplicate, blocked by the watch
+      item('FP-2', 'proposed', {
+        source: 'agent',
+        spawnedFrom: 'ENG-163',
+        reason: 'product suggests go',
+        prompt: 'Extract the cookie parser\n\nThe store needs it as a module.',
+      }),
+      item('FP-3', 'proposed', {
+        source: 'agent',
+        spawnedFrom: 'ENG-166',
+        reason: 'product go blocked by the watch (journal): a dupe',
+        prompt: 'Cache the session lookup\n\nLogins look up the session twice.',
+      }),
+      // its second inspection under way; the first one's verdict stands meanwhile
+      item('ENG-169', 'inspecting', {
+        views: [
+          {
+            name: 'floorplan',
+            state: 'failed',
+            stage: 'accept',
+            log: 'floorplan: node: command not found\nserve.mjs exited 127',
+          },
+        ],
+        parent: 'ENG-150',
+        parentTitle: 'Webhooks you can trust',
+        turns: 7,
+        costUsd: 1.6,
+        attempts: 1,
+        inspector: 'b004',
+        verdict: verdict(1, false),
+      }),
+    )
+    for (const i of fItems)
+      fLog.push({ project: 'p1', key: i.key, run: 1, ts: at, from: null, to: i.state, reason: i.reason })
+    const dec = (
+      o: Partial<FactoryDecision> & Pick<FactoryDecision, 'key' | 'subject' | 'outcome'>,
+    ): FactoryDecision => ({
+      id: 0,
+      project: 'p1',
+      run: 1,
+      matter: '',
+      verdict: null,
+      reason: null,
+      text: null,
+      by: 'product:pm',
+      watch: null,
+      pending: false,
+      watchUsd: 0,
+      ts: at,
+      updatedAt: at,
+      revises: null,
+      ...o,
+    })
+    fDecisions.push(
+      ...[
+        dec({
+          key: 'FP-0',
+          subject: 'gate',
+          outcome: 'applied',
+          matter: 'Cache the session lookup',
+          verdict: 'kill',
+          reason: "the same as ENG-164's recommendation, done there",
+          watch: { point: 'loop', answer: 'ok', p: 0.97, reason: 'all in order', model: 'typesafe' },
+          watchUsd: 0.004,
+        }),
+        dec({
+          key: 'ENG-150',
+          subject: 'dispute',
+          outcome: 'applied',
+          by: 'human',
+          matter: 'c3: the export streams rows',
+          verdict: 'keep',
+        }),
+        dec({
+          key: 'FP-2',
+          subject: 'gate',
+          outcome: 'confirm',
+          pending: true,
+          matter: 'Extract the cookie parser',
+          verdict: 'go',
+          reason: 'the store needs it; small and in scope of the goal',
+        }),
+        dec({
+          key: 'FP-3',
+          subject: 'gate',
+          outcome: 'blocked',
+          pending: true,
+          matter: 'Cache the session lookup',
+          verdict: 'go',
+          reason: 'logins are slow',
+          watchUsd: 0.006,
+          watch: {
+            point: 'journal',
+            answer: 'no',
+            p: 0.96,
+            reason: 'FP-0, the same task, was killed as done in ENG-164',
+            model: 'typesafe',
+          },
+        }),
+      ].map((d, n) => ({ ...d, id: n + 1, ts: at + n * 60_000, updatedAt: at + n * 60_000 })),
+    )
+    // the product's revision of its kill, rejected by the human
+    fDecisions.push({
+      ...dec({
+        key: 'FP-0',
+        subject: 'gate',
+        outcome: 'rejected',
+        matter: 'Cache the session lookup',
+        verdict: 'go',
+        reason: 'ENG-164 left the cache out after all',
+        revises: 1,
+      }),
+      id: 5,
+      ts: at + 30_000,
+      updatedAt: at + 30_000,
+    })
+    const model = 'typesafe'
+    // the line's lessons: one active with its counts, two proposed for the human, one retired by its harm
+    const lesson = (
+      id: number,
+      state: FactoryLesson['state'],
+      text: string,
+      helped = 0,
+      harmed = 0,
+    ): FactoryLesson => ({
+      id,
+      project: 'p1',
+      text,
+      state,
+      helped,
+      harmed,
+      source: { key: 'ENG-157', run: 1 },
+      ts: at,
+      updatedAt: at,
+    })
+    fLessons.push(
+      lesson(
+        1,
+        'active',
+        'Run the login e2e suite before committing a router change: unit tests miss redirects.',
+        3,
+        0,
+      ),
+      lesson(2, 'retired', 'Mock the session store in router tests.', 0, 2),
+      lesson(
+        3,
+        'proposed',
+        'Keep an old route as a 301 for one release before removing it: clients cache the old URL.',
+      ),
+      lesson(4, 'proposed', "Never touch the CSV export's columns."),
+    )
+    fAdmission.p1 = { model, eval: { model, n: 10, agree: 9, at, weekly: false }, admitted: true, lost: false }
+    fLog.push(
+      ...[
+        'asked architect: Keep the old /login route as a redirect, or drop it?',
+        'answered by architect after 3m: Keep it one release as a 301; clients cache the old URL.',
+      ].map((reason, n) => ({
+        project: 'p1',
+        key: 'ENG-163',
+        run: 1,
+        ts: at + (n + 1) * 3 * 60_000,
+        from: 'working' as const,
+        to: 'working' as const,
+        reason,
+      })),
+      ...['asked architect: Should the export keep the v1 CSV columns?', 'to human: role gave no answer'].map(
+        (reason, n) => ({
+          project: 'p1',
+          key: 'ENG-166',
+          run: 1,
+          ts: at + (n + 1) * 15 * 60_000,
+          from: 'working' as const,
+          to: 'working' as const,
+          reason,
+        }),
+      ),
+    )
+  }
+
+  const api = {
+    'factory.submit': () => {
+      throw new Error('no agents in mock mode')
+    },
+    'factory.list': (host, p) => {
+      const ids = H(host)
+        .projects.map((x) => x.id)
+        .filter((id) => !p.project || id === p.project) // ids are unique across hosts
+      return {
+        items: fItems.filter((i) => ids.includes(i.project)),
+        log: fLog.filter((l) => ids.includes(l.project)),
+        halted: [...fHalted].filter((id) => ids.includes(id)),
+        paused: [...fPaused].filter((id) => ids.includes(id)),
+        decisions: fDecisions.filter((d) => ids.includes(d.project) && d.pending),
+        admission: Object.fromEntries(Object.entries(fAdmission).filter(([id]) => ids.includes(id))),
+        lessons: fLessons.filter((l) => ids.includes(l.project) && l.state === 'proposed'),
+        providers: [], // no agent runs here: none goes out
+        ...(!fSigned && ids.includes('p1') && { signoff: { p1: fCandidate } }),
+        configured: Object.fromEntries(
+          ids
+            .map((id) => [id, cx.call(host, 'settings.get', { project: id }).effective.factory])
+            .filter(([, f]) => f)
+            .map(([id, f]) => [id, factoryOf({ ...FACTORY_DEFAULTS, ...(f as object) })]),
+        ),
+      }
+    },
+    'factory.halt': (host, p) => (p.on ? fHalted.add(p.project) : fHalted.delete(p.project), {}),
+    'factory.ready': (host, p) => {
+      const f = cx.call(host, 'settings.get', { project: p.project }).effective.factory ?? {},
+        no = cx.call(host, 'settings.get', { project: p.project }).effective.factory
+          ? ''
+          : 'this project has no factory settings ([factory] in its settings)'
+      const v = mockView(p.key),
+        kinds = [...FACTORY_KINDS, ...Object.keys(f.kinds ?? {})]
+      const rowOf = (key: string) => ({
+        ...readyRowOf(mockView(key), kinds, onLineOf(fItems.find((i) => i.project === p.project && i.key === key)), no),
+        blocks: [
+          {
+            id: 'instruction' as const,
+            text: 'duckdock factory: do the task below in this worktree. Commit your work on this branch with a clear message, leave no uncommitted changes, then stop.',
+          },
+        ],
+      })
+      const rows = v.children
+        ? v.children.filter((x) => x.category === 'todo' || x.category === 'started').map((x) => rowOf(x.key))
+        : [rowOf(p.key)]
+      const agent = f.agent ?? 'claude'
+      return {
+        key: p.key,
+        title: v.ticket.title,
+        epic: !!v.children,
+        rows,
+        judgments: FACTORY_JUDGMENTS.map((id) => ({ id, answer: null, reason: null, shadow: true })),
+        line: {
+          agent,
+          model: f.model ?? null,
+          route: false,
+          inspector: f.inspector === false ? false : (f.inspector?.agent ?? otherAgent(agent)),
+          maxTurns: f.maxTurns ?? FACTORY_DEFAULTS.maxTurns,
+          maxUsd: f.maxUsd ?? FACTORY_DEFAULTS.maxUsd,
+          wip: f.wip ?? FACTORY_DEFAULTS.wip,
+          queued: fItems.filter((i) => i.project === p.project && i.state === 'queued').length,
+          gate: f.product?.role ?? null,
+          halted: fHalted.has(p.project),
+          protected: f.protected ?? FACTORY_PROTECTED,
+        },
+      }
+    },
+    'factory.enqueue': (host, p) => {
+      if (!cx.call(host, 'settings.get', { project: p.project }).effective.factory)
+        throw new Error('this project has no factory settings')
+      const v = mockView(p.key),
+        open = v.children?.filter((x) => x.category === 'todo' || x.category === 'started')
+      if (open) {
+        // an epic: its open children, each as its own enqueue
+        const items: FactoryItem[] = [],
+          skipped: { key: string; reason: string }[] = []
+        for (const x of open)
+          try {
+            items.push(
+              ...cx
+                .call(host, 'factory.enqueue', { ...p, key: x.key })
+                .items.map((i) => Object.assign(i, { parent: i.parent ?? p.key })),
+            )
+          } catch (e) {
+            skipped.push({ key: x.key, reason: (e as Error).message })
+          }
+        return { items, skipped }
+      }
+      const old = fItems.find((i) => i.key === p.key),
+        kind = kindOfBody(v.body)
+      // at the gate: the human's go (hostd's put, gated)
+      if (old && GATE.includes(old.state)) return (fMove(old, 'queued', 'by the human'), { items: [old], skipped: [] })
+      if (old && !OFF_LINE.includes(old.state)) throw new Error(`${p.key} is on the line already`)
+      if (old?.report)
+        throw new Error(
+          `${p.key} waits for you to see its acceptance by ${String(old.acceptedBy).replace(/^role:/, '')}`,
+        )
+      if (v.ticket.category !== 'todo' && v.ticket.category !== 'started')
+        throw new Error(`${p.key} is ${v.ticket.state} in the tracker: only an open ticket goes on the line`)
+      if (!kind) throw new Error(`${p.key} has no "Kind: <name>" line in its description: add one`)
+      if (!acceptanceOf(v.body).length)
+        throw new Error(
+          `${p.key} has no list under an "Acceptance criteria" heading in its description: add its criteria`,
+        )
+      const blockedBy = (v.blockedBy ?? []).map((x) => x.key)
+      const done = cx.call(host, 'settings.get', { project: p.project }).effective.factory?.kinds?.[kind]?.done
+      const i = factoryItem(p.project, p.key, 'queued', Date.now(), {
+        kind,
+        // a built-in kind's done is fixed (hostd kindsOf): code commits, the rest documents
+        ...(kind !== 'code'
+          && ((FACTORY_KINDS as readonly string[]).includes(kind) || done !== 'commits') && {
+            doc: true as const,
+          }),
+        prompt: draftOf(v),
+        url: v.ticket.url,
+        run: (old?.run ?? 0) + 1,
+        parent: v.parent ?? null,
+        parentTitle: v.parentTitle ?? null,
+        blockedBy,
+        blocked: !!blockedBy.length,
+      })
+      fItems.splice(0, fItems.length, ...fItems.filter((x) => x.key !== p.key), i)
+      fLog.push({ project: p.project, key: p.key, run: i.run, ts: Date.now(), from: null, to: 'queued', reason: null })
+      return { items: [i], skipped: [] }
+    },
+    'factory.resolve': (host, p) => {
+      const i = fItems.find((x) => x.project === p.project && x.key === p.key)
+      if (!i || !(i.state === 'waiting-human' || (i.state === 'pr' && p.to === 'dropped')))
+        throw new Error(`${p.key} is not waiting for you`)
+      fMove(i, p.to, p.to === 'pr' ? 'https://github.com/me/demo/pull/49' : 'by the human')
+      return i
+    },
+    'factory.stop': (host, p) => {
+      const i = fItems.find((x) => x.project === p.project && x.key === p.key)
+      if (!i || !RUNNING.includes(i.state)) throw new Error(`${p.key} is not running`)
+      fMove(i, 'waiting-human', 'stopped by the human')
+      return Object.assign(i, { ask: null })
+    },
+    // ENG-160's PR: two review rounds, the first's findings fixed but one; none for the rest (no PR this run)
+    'factory.reviews': (host, p) =>
+      p.key !== 'ENG-160'
+        ? []
+        : [
+            {
+              round: 1,
+              reviewer: 'codex-reviewer',
+              sha: 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678',
+              verdict: 'changes',
+              ts: Date.now() - 30 * 60_000,
+              changed: null,
+              url: 'https://github.com/me/demo/pull/48#pullrequestreview-1',
+              findings: [
+                {
+                  path: 'src/export.ts',
+                  line: 41,
+                  text: 'legacy_id is dropped from the header',
+                  status: 'fixed',
+                  url: null,
+                },
+                { path: 'src/export.test.ts', line: 12, text: 'no test covers 10k rows', status: 'open', url: null },
+              ],
+            },
+            {
+              round: 2,
+              reviewer: 'codex-reviewer',
+              sha: '9c41d02aa1b2c3d4e5f60718293a4b5c6d7e8f90',
+              verdict: 'approve',
+              ts: Date.now() - 10 * 60_000,
+              changed: ['src/export.ts', 'src/export.test.ts'],
+              url: 'https://github.com/me/demo/pull/48#pullrequestreview-2',
+              findings: [],
+            },
+          ],
+    'factory.escape': (host, p) => {
+      const i = fItems.find((x) => x.project === p.project && x.key === p.key)
+      if (!i || !escapable(i))
+        throw new Error(
+          `${p.key} is ${!i ? 'not on the line' : HELD.includes(i.state) ? 'past its held window' : i.state}; only a merged run or a document a role accepted, in its held window, escapes`,
+        )
+      fMove(i, 'escaped', p.reason)
+      return i
+    },
+    'factory.release_signoff': (host, p) => {
+      if (p.project === 'p1' && fCandidate.startsWith(p.sha)) {
+        fSigned = true
+        for (const i of fItems)
+          if (i.releaseWait?.startsWith('waits for R5')) i.releaseWait = `ready at ${fCandidate.slice(0, 12)}`
+      }
+      return {}
+    },
+    'factory.settle': (host, p) => {
+      const i = fItems.find((x) => x.project === p.project && x.key === p.key)
+      if (i?.state !== 'escaped') throw new Error(`${p.key} has no escaped run to settle`)
+      fLog.push({
+        project: i.project,
+        key: i.key,
+        run: i.run,
+        ts: Date.now(),
+        from: i.state,
+        to: i.state,
+        reason: 'settled by the human',
+      })
+      return Object.assign(i, { unsettled: undefined })
+    },
+    // Only what the items show: the demo has no history to count from.
+    'factory.metrics': (host, p) =>
+      [...new Set(cx.call(host, 'factory.list', p).items.map((i) => i.project))].map((project) => {
+        const its = fItems.filter((i) => i.project === project),
+          n = (s: FactoryState) => its.filter((i) => i.state === s).length
+        const k = n('kept'),
+          all = k + n('escaped'),
+          [lo, hi] = wilson(k, all)
+        return {
+          project,
+          days: p.days ?? 7,
+          closed: { kept: k, escaped: n('escaped'), closed: n('closed'), dropped: n('dropped') },
+          held: all ? { k, n: all, lo, hi } : null,
+          usdPerKept: k
+            ? its.filter((i) => i.state === 'kept' || i.state === 'escaped').reduce((t, i) => t + i.costUsd, 0) / k
+            : null,
+          fpy: { k, n: all },
+          limited: { k: 0, n: all },
+          humanMin: 0,
+          inWindow: n('merged'),
+        }
+      }),
+    'factory.route': (host, p) =>
+      [...new Set(cx.call(host, 'factory.list', p).items.map((i) => i.project))].map((project) => ({
+        project,
+        days: 30,
+        minN: 5,
+        auto: false,
+        kinds: [],
+      })), // no history
+    'factory.verdict': () => {
+      throw new Error('no inspector chats in the demo')
+    },
+    'factory.propose': () => {
+      throw new Error('no line agents in the demo')
+    },
+    'factory.result': () => {
+      throw new Error('no line agents in the demo')
+    },
+    'factory.ask': () => {
+      throw new Error('no line agents in the demo')
+    },
+    'factory.role_answer': () => {
+      throw new Error('no line agents in the demo')
+    },
+    'factory.answer': (host, p) => {
+      const i = fItems.find((x) => x.project === p.project && x.key === p.key)
+      if (i?.state !== 'working' || i.asking?.to !== 'human') throw new Error(`${p.key} asks the human nothing now`)
+      fLog.push({
+        project: i.project,
+        key: i.key,
+        run: i.run,
+        ts: Date.now(),
+        from: i.state,
+        to: i.state,
+        reason: `answered by human after ${Math.round((Date.now() - i.asking.ts) / 60_000)}m: ${p.text.trim().slice(0, 300)}`,
+      })
+      const s = H(host).sessions.find((x) => x.id === i.session && x.asking?.key === i.key)
+      if (s) {
+        // its chat's question closed, the answer the builder's next message (hostd's reply)
+        delete s.asking
+        mods().play(
+          host,
+          s.id,
+          mods().turn(
+            host,
+            s.id,
+            `duckdock factory: the human's answer to your question:\n\n---\n${p.text.trim()}\n---\n\nCarry on with your task.`,
+          ),
+        )
+      }
+      return Object.assign(i, { asking: null, updatedAt: Date.now() })
+    },
+    'factory.dispute_open': () => {
+      throw new Error('no line agents in the demo')
+    },
+    'factory.accept_verdict': () => {
+      throw new Error('no line agents in the demo')
+    },
+    'factory.decide': () => {
+      throw new Error('no line agents in the demo')
+    },
+    'factory.confirm': (host, p) => {
+      const d = fDecisions.find((x) => x.id === p.decision && x.project === p.project && x.pending)
+      if (!d) throw new Error(`decision ${p.decision} waits for no confirmation`)
+      const i = fItems.find((x) => x.project === d.project && x.key === d.key)
+      if (p.ok && i && d.subject === 'gate' && d.verdict === 'go' && GATE.includes(i.state))
+        fMove(i, 'queued', `by the human (${d.by}): ${d.reason}`)
+      return Object.assign(d, { outcome: p.ok ? 'confirmed' : 'rejected', pending: false, updatedAt: Date.now() })
+    },
+    'factory.decisions': (host, p) => {
+      const q = p.query?.trim().toLowerCase() ?? '',
+        ids = H(host).projects.map((x) => x.id)
+      return fDecisions
+        .filter(
+          (d) =>
+            ids.includes(d.project)
+            && (!p.project || d.project === p.project)
+            && (!q
+              || [d.key, d.verdict, d.reason, d.matter, d.by, d.outcome].some((x) => x?.toLowerCase().includes(q))),
+        )
+        .reverse()
+    },
+    'factory.resume': (host, p) => (fPaused.delete(p.project), {}),
+    'factory.providerResume': (host, p) => {
+      throw new Error(`no provider ${p.key.slice(0, 100)} out`) // none is (factory.list)
+    },
+    'factory.revise': () => {
+      throw new Error('no line agents in the demo')
+    },
+    'factory.watch_eval': (host, p) => {
+      const a = fAdmission[p.project]
+      if (!a) throw new Error(`project ${p.project} has no watch ([factory.watch] model)`)
+      a.eval = { model: a.model, n: 10, agree: 9, at: Date.now(), weekly: false }
+      Object.assign(a, { admitted: true, lost: false })
+      return a.eval
+    },
+    'factory.decide_eval': () => [],
+    'factory.lessons': (host, p) => fLessons.filter((l) => l.project === p.project).reverse(),
+    'factory.lesson': (host, p) => {
+      const l = fLessons.find((x) => x.id === p.id && x.project === p.project)
+      if (!l || l.state !== (p.verdict === 'retire' ? 'active' : 'proposed'))
+        throw new Error(`no lesson ${p.id} to ${p.verdict}`)
+      return Object.assign(l, {
+        state: p.verdict === 'approve' ? 'active' : 'retired',
+        ...(p.text?.trim() && { text: p.text.trim() }),
+        updatedAt: Date.now(),
+      })
+    },
+    'factory.dispute': (host, p) => {
+      const i = fItems.find((x) => x.project === p.project && x.key === p.key)
+      if (i?.state !== 'working' || !i.dispute) throw new Error(`${p.key} has no open dispute`)
+      const note = p.note?.trim()
+      fLog.push({
+        project: i.project,
+        key: i.key,
+        run: i.run,
+        ts: Date.now(),
+        from: i.state,
+        to: i.state,
+        reason: `dispute ${p.verdict === 'keep' ? 'kept' : 'dropped'} by the human${note ? `: ${note}` : ''}`,
+      })
+      if (p.verdict === 'drop')
+        fLog.push({
+          project: i.project,
+          key: i.key,
+          run: i.run,
+          ts: Date.now(),
+          from: i.state,
+          to: i.state,
+          reason: `criterion dropped: ${i.dispute.text}`,
+        })
+      return Object.assign(i, { dispute: null, updatedAt: Date.now() })
+    },
+    'factory.accept': (host, p) => {
+      const i = fItems.find((x) => x.project === p.project && x.key === p.key)
+      if (p.verdict === 'seen') {
+        if (i?.state !== 'accepted' || !i.report) throw new Error(`${p.key} has no acceptance by a role to see`)
+        fLog.push({
+          project: i.project,
+          key: i.key,
+          run: i.run,
+          ts: Date.now(),
+          from: i.state,
+          to: i.state,
+          reason: 'seen by the human',
+        })
+        return Object.assign(i, { report: false })
+      }
+      if (i?.state === 'pr' && p.verdict === 'accept' && i.sha) {
+        // [factory.merge]: the human's accept on its sha
+        fLog.push({
+          project: i.project,
+          key: i.key,
+          run: i.run,
+          ts: Date.now(),
+          from: i.state,
+          to: i.state,
+          reason: `accepted by the human at ${i.sha.slice(0, 12)}`,
+        })
+        return Object.assign(i, { signed: i.sha, mergeWait: null })
+      }
+      if (i?.state !== 'delivered') throw new Error(`${p.key} is not delivered`)
+      const note = p.note?.trim()
+      if (p.verdict === 'accept')
+        (fMove(i, 'accepted', note ? `by the human: ${note}` : 'by the human'), (i.acceptedBy = 'human'))
+      else {
+        fMove(i, 'working', note ? `rejected: ${note}` : 'rejected by the human')
+        i.attempts++
+      }
+      return i
+    },
+    'factory.class': (host, p) => {
+      const i = fItems.find((x) => x.project === p.project && x.key === p.key)
+      if (!i) throw new Error(`${p.key} is not on the line`)
+      if (OFF_LINE.includes(i.state)) throw new Error(`${i.key} is ${i.state}: its class is settled`)
+      const ks = Object.keys(factoryClasses())
+      if (!ks.includes(p.class)) throw new Error(`class must be one of ${ks.join(', ')}`)
+      return Object.assign(i, { class: p.class, classBy: 'human' as const, limits: classLimits(p.class) })
+    },
+    'factory.gate': (host, p) => {
+      const i = fItems.find((x) => x.project === p.project && x.key === p.key)
+      if (!i || !GATE.includes(i.state)) throw new Error(`${p.key} is not at the gate`)
+      const note = p.note?.trim()
+      if (p.verdict === 'clarify') {
+        if (!note) throw new Error('clarify needs a note: what to clarify')
+        fLog.push({
+          project: i.project,
+          key: i.key,
+          run: i.run,
+          ts: Date.now(),
+          from: i.state,
+          to: i.state,
+          reason: `clarify: ${note}`,
+        })
+        return Object.assign(i, { reason: `clarify: ${note}` })
+      }
+      if ((p.kind || p.blockedBy) && !i.key.startsWith('FP-'))
+        throw new Error(`${i.key}'s kind and blockers are its ticket's: edit the ticket`)
+      if (p.kind) i.kind = p.kind
+      if (p.class !== undefined && p.verdict !== 'go') throw new Error(`class goes with go, not ${p.verdict}`)
+      if (p.class !== undefined && !Object.hasOwn(factoryClasses(), p.class))
+        throw new Error(`class must be one of ${Object.keys(factoryClasses()).join(', ')}`)
+      if (p.class) Object.assign(i, { class: p.class, classBy: 'human', limits: classLimits(p.class) })
+      if (p.verdict === 'research') {
+        const key = `FP-${fItems.filter((x) => x.key.startsWith('FP-')).length + 1}`
+        fItems.push({
+          ...i,
+          key,
+          state: 'queued',
+          kind: 'research',
+          doc: true,
+          source: 'human',
+          spawnedFrom: i.key,
+          reason: null,
+          prompt: `Research: ${i.prompt.split('\n')[0]}\n\n${i.prompt}`,
+          url: null,
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+        })
+        fLog.push({
+          project: i.project,
+          key,
+          run: 1,
+          ts: Date.now(),
+          from: null,
+          to: 'queued',
+          reason: `research for ${i.key}`,
+        })
+        if (i.state === 'proposed') fMove(i, 'deferred', `after ${key}`)
+        return i
+      }
+      fMove(i, p.verdict === 'go' ? 'queued' : p.verdict === 'defer' ? 'deferred' : 'dropped', note || 'by the human')
+      if (p.verdict === 'go' && p.blockedBy?.length) Object.assign(i, { blockedBy: p.blockedBy, blocked: true })
+      return i
+    },
+    // A view builds at once here; its serve is the workspace's last port (else 20009).
+    'view.run': (host, p) => {
+      const i = fItems.find((x) => x.project === p.project && x.key === p.key),
+        s = {
+          name: p.name,
+          state: 'ready' as const,
+          stage: i ? (i.state === 'proposed' ? ('gate' as const) : ('accept' as const)) : ('manual' as const),
+        }
+      if (i) i.views = [...(i.views ?? []).filter((x) => x.name !== p.name), s]
+      return s
+    },
+    'view.open': (host, p) => (
+      cx.call(host, 'view.run', p),
+      { port: (H(host).workspaces.find((w) => w.id === p.workspace)?.port ?? 20000) + 9 }
+    ),
+  } satisfies Partial<Handlers>
+  return {
+    api,
+    // hostd's factory.ask: the item asks, its chat's row says so (one open at a time)
+    lineAsk: (s: Session, id: string, input: unknown) => {
+      const { question, options } = input as {
+          question: string
+          options?: { label: string; description?: string }[]
+        },
+        asking = { to: 'human', question, ...(options && { options }), ts: Date.now() }
+      fItems.push({
+        ...fItems.find((x) => x.key === 'ENG-166')!,
+        key: `ENG-${170 + fItems.length}`,
+        project: s.workspace.projectId,
+        session: id,
+        asking,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      })
+      s.asking = { ...asking, project: s.workspace.projectId, key: fItems.at(-1)!.key }
+    },
+    answered: (session: string, ask: string) => {
+      for (const i of fItems) if (i.session === session && i.ask?.id === ask) i.ask = null
+    },
+  }
+}

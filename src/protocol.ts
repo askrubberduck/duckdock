@@ -18,6 +18,12 @@ export type SessionStatus = 'working' | 'needs-approval' | 'idle' | 'error' | 'r
 // A turn runs (waiting on an approval included); settled: none runs and the chat is not released.
 export const midTurn = (status: SessionStatus) => status === 'working' || status === 'needs-approval'
 export const settled = (status: SessionStatus) => status === 'idle' || status === 'error'
+// A project's name, a workspace's label, a chat's title (k): whitespace joined, 1 to 100 characters.
+export const cleanName = (v: unknown, k: string) => {
+  const s = typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : ''
+  if (!s || s.length > 100) throw new Error(`${k} must be 1 to 100 characters`)
+  return s
+}
 // never: deny, and deny what "always" would have granted for the rest of the agent session (offered where always is).
 export type ApprovalDecision = 'allow' | 'deny' | 'always' | 'never'
 

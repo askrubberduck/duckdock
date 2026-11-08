@@ -14,6 +14,7 @@ import { homedir } from 'node:os'
 import { basename, isAbsolute, join, resolve } from 'node:path'
 
 import {
+  cleanName,
   midTurn,
   type Params,
   type PullRequest,
@@ -119,11 +120,6 @@ export const once = (m: Map<string, Promise<{}>>, id: string, f: () => Promise<u
         .finally(() => m.delete(id))),
     )
   return p
-}
-export const cleanName = (v: unknown, k: string) => {
-  const s = typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : ''
-  if (!s || s.length > 100) throw new Error(`${k} must be 1 to 100 characters`)
-  return s
 }
 
 // Projects and workspaces: git worktrees, archive, restore, switch and removal, one op at a time per workspace.
