@@ -4690,6 +4690,9 @@ details.plan:not([open]) > summary::after {
   border-radius: 2px;
   background: var(--accent);
 }
+.fac-strip .mark.warn {
+  background: var(--warn);
+}
 .fac-body {
   flex: 1;
   min-height: 0;

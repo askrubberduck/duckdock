@@ -1841,6 +1841,8 @@ export const ru: Record<keyof typeof en, string> = {
   'factory.halted': 'остановлена',
   'factory.halt': 'Остановить',
   'factory.resume': 'Запустить',
+  'factory.providerOut': '{who} недоступен до {at}',
+  'factory.providerResume': 'Возобновить',
   'factory.state.queued': 'в очереди',
   'factory.state.working': 'в работе',
   'factory.state.claimed': 'заявлено',

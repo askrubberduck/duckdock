@@ -5,6 +5,12 @@ import { FACTORY_DEFAULTS, FACTORY_WATCH, type FactoryState, type FactoryVerdict
 import type { Ticket, TicketView } from '../tickets.ts'
 import {
   admissionFrom,
+  backoff,
+  covers,
+  maybeOut,
+  outEntry,
+  probed,
+  stillProbed,
   autopassOf,
   defectOf,
   fastLines,
@@ -28,7 +34,7 @@ import {
   type FactoryConfig,
   type Kinds,
 } from './factory-policy.ts'
-import type { WatchEvalRow } from './factory-store.ts'
+import type { Out, WatchEvalRow } from './factory-store.ts'
 
 const DAY = 86_400_000
 const c: FactoryConfig = { ...FACTORY_DEFAULTS }
@@ -552,4 +558,75 @@ describe('status', () => {
       '\nInspecting: round 2 at aaaaaaaaaaaa\n',
     )
   })
+})
+
+const NOW = 1_800_000_000_000,
+  MIN = 60_000
+const out = (o: Partial<Out> = {}): Out => ({
+  key: 'claude:me',
+  agent: 'claude',
+  account: 'me',
+  until: NOW,
+  reason: 'x',
+  waits: 1,
+  project: 'p1',
+  ...o,
+})
+
+test('backoff: 5, 10, 20, 40, then 60 minutes', () => {
+  expect([0, 1, 2, 3, 4, 9].map((w) => (backoff(w, NOW) - NOW) / MIN)).toEqual([5, 10, 20, 40, 60, 60])
+})
+
+test("covers: its own account, and either side's unknown; another account or agent, no", () => {
+  expect(covers(out(), 'claude', 'me')).toBe(true)
+  expect(covers(out(), 'claude', 'you')).toBe(false)
+  expect(covers(out(), 'codex', 'me')).toBe(false)
+  expect(covers(out({ account: 'unknown' }), 'claude', 'you')).toBe(true)
+  expect(covers(out(), 'claude', 'unknown')).toBe(true)
+})
+
+test("maybeOut: none of the agent's out, no; its account not known yet, maybe; known, as covers", () => {
+  expect(maybeOut([out()], 'codex', undefined)).toBe(false)
+  expect(maybeOut([out()], 'claude', undefined)).toBe(true)
+  expect(maybeOut([out()], 'claude', 'you')).toBe(false)
+  expect(maybeOut([out()], 'claude', 'me')).toBe(true)
+})
+
+test('outEntry: afresh for 5 minutes; none while out; on from its waits while its probe is due or back within the hour', () => {
+  const e = { key: 'claude:me', agent: 'claude' as const, account: 'me', project: 'p1', err: '529 overloaded' }
+  expect(outEntry(e, null, NOW)).toMatchObject({ until: NOW + 5 * MIN, waits: 1, reason: '529 overloaded' })
+  expect(outEntry(e, { until: NOW + MIN, waits: 1, back_at: null }, NOW)).toBeNull()
+  expect(outEntry(e, { until: NOW - MIN, waits: 2, back_at: null }, NOW)).toMatchObject({
+    until: NOW + 20 * MIN,
+    waits: 3,
+  })
+  expect(outEntry(e, { until: null, waits: 2, back_at: NOW - 30 * MIN }, NOW)).toMatchObject({ waits: 3 })
+  expect(outEntry(e, { until: null, waits: 2, back_at: NOW - 61 * MIN }, NOW)).toMatchObject({
+    until: NOW + 5 * MIN,
+    waits: 1,
+  })
+})
+
+test("probed: a full 5h or week window keeps it out till its reset; a model's week, an error beside a reading, no", () => {
+  const w = (label: string, usedPercent: number, resetsAt = NOW + 120 * MIN) => ({ label, usedPercent, resetsAt })
+  expect(probed(out(), { windows: [w('5h', 100), w('week', 30)] }, NOW)).toEqual({ until: NOW + 120 * MIN, waits: 2 })
+  expect(probed(out(), { windows: [w('week:Opus', 100)], error: 'plan limits unavailable' }, NOW)).toBeNull()
+  expect(probed(out(), { windows: [w('5h', 100, NOW - MIN)] }, NOW)).toEqual({ until: NOW + 10 * MIN, waits: 2 }) // reset past: the backoff
+  expect(probed(out(), { windows: [], credits: { used: 5, limit: 5, source: 'codex' } }, NOW)).toEqual({
+    until: NOW + 10 * MIN,
+    waits: 2,
+  })
+})
+
+test('probed: an unread reading keeps it out a few times, then it is back', () => {
+  const unread = { windows: [], error: 'no answer from claude within 30 s' }
+  expect(probed(out({ waits: 2 }), unread, NOW)).toEqual({ until: NOW + 20 * MIN, waits: 3 })
+  expect(probed(out({ waits: 3 }), unread, NOW)).toBeNull()
+  expect(probed(out(), { ...unread, account: { kind: 'subscription' } }, NOW)).toBeNull() // an account read: not unread
+})
+
+test('stillProbed: only the entry as it was probed', () => {
+  expect(stillProbed(out({ until: 1 }), 1)).toBe(true)
+  expect(stillProbed(null, 1)).toBe(false) // resumed meanwhile
+  expect(stillProbed(out({ until: NOW + 5 * MIN }), 1)).toBe(false) // out again meanwhile
 })

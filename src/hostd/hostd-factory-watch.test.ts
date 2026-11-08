@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { AGENT_METHODS, type FactoryItem, type FactoryMetrics, type Session } from '../protocol.ts'
 import { openDb } from './db.ts'
 import { git } from './git.ts'
-import { agent, cleanup, client, commit, fakeGh, line, start, until } from './hostd-harness.ts'
+import { agent, allBack, cleanup, client, commit, fakeGh, line, putOut, start, until } from './hostd-harness.ts'
 
 afterEach(cleanup)
 
@@ -153,7 +153,7 @@ test('a turn failed at the provider: only its cost counts, the item waits (a res
     `provider: ${OVERLOADED}; waiting`,
   ])
   expect(w.waitUntil! - Date.now()).toBeGreaterThan(4 * 60_000)
-  expect(openDb(one.home).raw.query('SELECT stall, waits FROM factory_items').get()).toEqual({ stall: 0, waits: 1 })
+  expect(openDb(one.home).raw.query('SELECT stall FROM factory_items').get()).toEqual({ stall: 0 })
   await Bun.sleep(2500) // a tick past it: not judged (retries 0 would park it), nothing sent
   expect([(await one.item('ENG-1')).state, one.a.sends.length]).toEqual(['working', 1])
   one.c.close()
@@ -164,11 +164,10 @@ test('a turn failed at the provider: only its cost counts, the item waits (a res
   const item = async () => (await c.call<{ items: FactoryItem[] }>('factory.list', {})).items[0]!
   await Bun.sleep(2500)
   expect([(await item()).state, (await item()).waitUntil, a.sends.length]).toEqual(['working', w.waitUntil, 0])
-  openDb(one.home).raw.run('UPDATE factory_items SET wait_until = 1') // the wait over
+  openDb(one.home).raw.run('UPDATE factory_items SET wait_until = 1') // the wait over, the provider back
+  allBack(one.home)
   await until(() => (a.sends.length ? true : null), 10_000, 'the carry-on')
-  expect(a.sends[0]).toBe(
-    `duckdock factory: your last turn failed at the provider (${OVERLOADED}). Carry on with the task.`,
-  )
+  expect(a.sends[0]).toBe(`duckdock factory: the provider was out (${OVERLOADED}). Carry on with the task.`)
   expect([(await item()).state, (await item()).waitUntil]).toEqual(['working', null])
 }, 30_000)
 
@@ -197,6 +196,7 @@ test("an inspector turn failed at the provider: not counted, the round's prompt 
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-1' })
   const i = await until(() => (a.insp[0]?.sends.length ? a.insp[0] : null), 10_000, "the inspector's prompt")
   const turns = (await item('ENG-1')).turns
+  putOut(home, p.id) // no fallback
   i.emits[0]!({ type: 'error', message: 'codex: rate limit reached' })
   i.emits[0]!({ type: 'turn_complete', costUsd: 0.25 })
   const w = await until(async () => ((x) => (x.waitUntil ? x : null))(await item('ENG-1')), 10_000, 'the wait')
@@ -204,6 +204,7 @@ test("an inspector turn failed at the provider: not counted, the round's prompt 
   await Bun.sleep(2500)
   expect(i.sends).toHaveLength(1)
   openDb(home).raw.run('UPDATE factory_items SET wait_until = 1')
+  allBack(home)
   await until(() => (i.sends.length > 1 ? true : null), 10_000, 'the prompt again')
   expect(i.sends[1]).toBe(i.sends[0]!)
   expect((await item('ENG-1')).waitUntil).toBeNull()

@@ -50,6 +50,7 @@ import {
   unowned,
   unownedOf,
 } from '../client/lane.ts'
+import { providerOut } from '../client/look.ts'
 import { decisionModels } from '../client/models.ts'
 import { briefParts, factMark, factText, fixesOf, fixLine, judgmentText, lineTags, position } from '../client/ready.ts'
 import { ago, state, msg } from '../client/store.ts'
@@ -978,6 +979,25 @@ export function Factory({
 
   const line = () => (
     <>
+      {shown.flatMap(([host, r]) =>
+        r.providers.map((x) => (
+          <div
+            key={`${host}/${x.key}`}
+            className="fac-strip"
+            data-provider={x.key}
+          >
+            <span className={`mark ${providerOut(x).role}`} />
+            <span>{providerOut(x).text}</span>
+            <span className="grow" />
+            <button
+              className="sm"
+              onClick={() => act(client.call(host, 'factory.providerResume', { key: x.key }))}
+            >
+              {t('factory.providerResume')}
+            </button>
+          </div>
+        )),
+      )}
       {projects
         .filter((p) => p.halted || p.paused)
         .map((p) => (

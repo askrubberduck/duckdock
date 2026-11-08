@@ -1828,6 +1828,8 @@ export const en = {
   'factory.halted': 'halted',
   'factory.halt': 'Halt',
   'factory.resume': 'Resume',
+  'factory.providerOut': '{who} out until {at}',
+  'factory.providerResume': 'Resume',
   'factory.state.queued': 'queued',
   'factory.state.working': 'working',
   'factory.state.claimed': 'claimed',

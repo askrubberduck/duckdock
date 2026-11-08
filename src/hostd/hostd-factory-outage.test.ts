@@ -6,13 +6,19 @@ import { join } from 'node:path'
 import type { FactoryItem, Session } from '../protocol.ts'
 import { openDb } from './db.ts'
 import { git } from './git.ts'
-import { agent, cleanup, client, commit, fakeGh, line, start, until } from './hostd-harness.ts'
+import { agent, allBack, cleanup, client, commit, fakeGh, line, putOut, start, until } from './hostd-harness.ts'
 
 afterEach(cleanup)
 
 fakeGh()
 const OVERLOADED = 'claude: API Error: 529 overloaded'
-const CARRY_ON = `duckdock factory: your last turn failed at the provider (${OVERLOADED}). Carry on with the task.`
+const CARRY_ON = `duckdock factory: the provider was out (${OVERLOADED}). Carry on with the task.`
+// The wait over and the provider back (as a probe would bring it).
+const over = (home: string) => {
+  const db = openDb(home)
+  db.raw.run('UPDATE factory_items SET wait_until = 1')
+  allBack(home)
+}
 
 const held = async (o: object = {}) => {
   const l = await line('held', o)
@@ -30,7 +36,7 @@ test('a wait that ran out while hostd was down is carried on at its start, never
   await waiting(one.item)
   one.c.close()
   await one.s.stop()
-  openDb(one.home).raw.run('UPDATE factory_items SET wait_until = 1') // over while down
+  over(one.home) // while down
   const a = agent('held')
   const c = await client((await start(one.home, a.factory)).path)
   await until(() => (a.sends.length ? true : null), 10_000, 'the carry-on')
@@ -47,7 +53,7 @@ test('a chat that fails at the provider (error status, no turn end) waits, then 
   a.emits[0]!({ type: 'exit', message: OVERLOADED })
   const w = await waiting(item)
   expect([w.state, w.turns, w.costUsd, w.reason]).toEqual(['working', 0, 0, `provider: ${OVERLOADED}; waiting`])
-  openDb(home).raw.run('UPDATE factory_items SET wait_until = 1')
+  over(home)
   await until(() => (a.sends.length > 1 ? true : null), 10_000, 'the carry-on')
   expect(a.sends[1]).toBe(CARRY_ON)
   expect((await c.call<Session[]>('session.list')).map((s) => s.id)).toEqual([w.session!])
@@ -60,7 +66,7 @@ test('a carry-on whose agent fails to start at the provider waits again, not par
   await waiting(one.item)
   one.c.close()
   await one.s.stop()
-  openDb(one.home).raw.run('UPDATE factory_items SET wait_until = 1')
+  over(one.home)
   const c = await client(
     (
       await start(one.home, async () => {
@@ -80,7 +86,6 @@ test('a carry-on whose agent fails to start at the provider waits again, not par
     waitUntil: w.waitUntil,
     reason: `provider: agent start failed: ${OVERLOADED}; waiting`,
   })
-  expect(openDb(one.home).raw.query('SELECT waits FROM factory_items').get()).toEqual({ waits: 2 })
 }, 30_000)
 
 test('a carry-on whose agent fails to resume its session at the provider (resume: true) waits again, not parked', async () => {
@@ -89,7 +94,7 @@ test('a carry-on whose agent fails to resume its session at the provider (resume
   await waiting(one.item)
   one.c.close()
   await one.s.stop()
-  openDb(one.home).raw.run('UPDATE factory_items SET wait_until = 1')
+  over(one.home)
   const c = await client(
     (
       await start(one.home, async (o) => {
@@ -104,17 +109,18 @@ test('a carry-on whose agent fails to resume its session at the provider (resume
   expect((await item()).reason).toContain('a1: 503 overloaded')
 }, 30_000)
 
-test("an inspector chat that fails at the provider (error status, no turn end) waits, then its round's prompt goes again to it", async () => {
+test("an inspector chat that fails at the provider (error status, no turn end), the other family out too, waits, then its round's prompt goes again to it", async () => {
   const { c, p, a, item, home } = await line('commit', { inspector: {} })
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-1' })
   const i = await until(() => (a.insp[0]?.sends.length ? a.insp[0] : null), 10_000, "the inspector's prompt")
+  putOut(home, p.id) // no fallback
   const id = (await item('ENG-1')).inspector
   i.emits[0]!({ type: 'exit', message: 'codex: 503 overloaded' })
   const w = await waiting(item)
   expect([w.state, w.inspector, w.reason]).toEqual(['inspecting', id, 'provider: codex: 503 overloaded; waiting'])
   await Bun.sleep(2500)
   expect([a.insp.length, (await item('ENG-1')).state]).toEqual([1, 'inspecting'])
-  openDb(home).raw.run('UPDATE factory_items SET wait_until = 1')
+  over(home)
   const j = await until(() => (a.insp[1]?.sends.length ? a.insp[1] : null), 10_000, 'the prompt again')
   expect(j.sends[0]).toBe(i.sends[0]!)
   expect(await item('ENG-1')).toMatchObject({ state: 'inspecting', inspector: id, waitUntil: null })

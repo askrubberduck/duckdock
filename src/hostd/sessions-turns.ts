@@ -938,6 +938,8 @@ export function createTurns(cx: Ctx) {
       return [...(l?.asks ?? [])].map(([k, qs]): [string, Question[] | null] => [k, qs && redact(qs, l!.secrets)])
     },
     list: () => db.list().map(withTasks),
+    // The live chat's account, as its adapter's start resolves it; none before its first start.
+    account: (id: string) => lives.get(id)?.account,
     onAsking: (f: typeof askingOf) => void (askingOf = f),
     touch: (id: string) => void (db.has(id) && broadcast('session', must(id))), // its row again: its asking changed
     // Chats a hostd replace would cut short: a turn under way, or background work.

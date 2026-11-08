@@ -15,6 +15,7 @@ const list = (items: FactoryItem[]): Result<'factory.list'> => ({
   configured: {},
   admission: {},
   lessons: [],
+  providers: [],
 })
 const none = () => {}
 function acts(pops: Pop[], calls: unknown[][]): FactoryActions {
@@ -54,4 +55,22 @@ test("/factory: a project's head row, then its items; a gate item's choice goes 
 test('/factory with no line read yet says loading; read and empty, empty', () => {
   expect(factoryItems({ fac: {}, cols: 120, slots: [] }, acts([], []))[0]!.left).toBe(t('common.loading'))
   expect(factoryItems({ fac: { box: list([]) }, cols: 120, slots: [] }, acts([], []))[0]!.left).toBe(t('factory.empty'))
+})
+
+test('/factory: an out provider first, with till when; enter brings it back (factory.providerResume)', () => {
+  const calls: unknown[][] = []
+  const p = {
+    key: 'claude:me@x.io',
+    agent: 'claude' as const,
+    account: 'me',
+    label: 'me@x.io',
+    until: 0,
+    reason: '529',
+  }
+  const rows = factoryItems({ fac: { box: { ...list([]), providers: [p] } }, cols: 120, slots: [] }, acts([], calls))
+  expect(rows[0]).toMatchObject({ id: 'box/provider/claude:me@x.io', right: t('factory.providerResume') })
+  expect(rows[0]!.left).toStartWith('claude me@x.io out until ')
+  expect(rows[1]!.left).toBe(t('factory.empty'))
+  rows[0]!.run!()
+  expect(calls).toEqual([['box', 'factory.providerResume', { key: 'claude:me@x.io' }]])
 })
