@@ -23,11 +23,14 @@ const held = async (o: object = {}, key = 'ENG-1') => {
 const watched = (item: (k: string) => Promise<FactoryItem>, f: (w: string | null) => boolean) =>
   until(async () => ((x) => (f(x.watch) ? x : null))(await item('ENG-1')), 10_000, 'the watch note')
 
-test('the same tool call again and again gets a repeats note', async () => {
+test('the same tool call again and again gets a repeats note; another call clears it', async () => {
   const { a, item, list } = await held({ watch: { repeats: 3 } })
   for (let i = 0; i < 3; i++) a.emits[0]!({ type: 'tool_call', id: `t${i}`, name: 'Bash', input: { command: 'ls' } })
   expect((await watched(item, (w) => w !== null)).watch).toBe('repeats Bash ×3')
   expect((await list()).log.at(-1)!.reason).toBe('watch: repeats Bash ×3')
+  // text leaves the run of calls as it is (actAfter): only another call ends it
+  a.emits[0]!({ type: 'tool_call', id: 't3', name: 'Bash', input: { command: 'pwd' } })
+  expect((await watched(item, (w) => w === null)).state).toBe('working')
 })
 
 test("the builder's question keeps the item working, shows as ask; the answer clears it, is logged, and the item goes on", async () => {

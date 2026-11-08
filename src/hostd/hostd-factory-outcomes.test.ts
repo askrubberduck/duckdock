@@ -294,20 +294,20 @@ test("the history is walked whole: a merge's revert in the window is found under
     reach,
     src,
     sha: landed,
-  } = await merged({}, undefined, { baseRefName: 'main', mergedAt: new Date(Date.now() - 60 * 60_000).toISOString() })
+  } = await merged({}, undefined, { baseRefName: 'main', mergedAt: new Date(Date.now() - 2 * DAY).toISOString() }) // GitHub's time, not hostd's
   const at = async (msg: string, date: Date) => {
     await git(src, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', msg], {
       GIT_COMMITTER_DATE: date.toISOString(),
     })
     return (await git(src, ['rev-parse', 'HEAD'])).trim()
   }
-  // a merge's revert (git revert -m: "…, reversing")
+  // a merge's revert (git revert -m: "…, reversing"), a day after the merge: before hostd saw it
   const sha = await at(
     `Revert "Merge x"\n\nThis reverts commit ${landed}, reversing\nchanges made to ${'c'.repeat(40)}.`,
-    new Date(),
+    new Date(Date.now() - DAY),
   )
-  for (let i = 0; i < 8; i++) await at(`rebased in ${i}`, new Date(Date.now() - 2 * DAY)) // past the slop git's --since walks
-  await at(`Revert "x"\n\nThis reverts commit ${landed}.`, new Date(Date.now() - 2 * DAY)) // on top, before the merge: not its revert
+  for (let i = 0; i < 8; i++) await at(`rebased in ${i}`, new Date(Date.now() - 3 * DAY)) // past the slop git's --since walks
+  await at(`Revert "x"\n\nThis reverts commit ${landed}.`, new Date(Date.now() - 3 * DAY)) // on top, before the merge: not its revert
   await git(src, ['push', '-q', 'origin', 'HEAD:refs/heads/main']) // at once: no poll sees the revert alone on top
   expect((await reach('ENG-1', 'escaped')).reason).toBe(`revert ${sha}`)
 }, 30_000)
