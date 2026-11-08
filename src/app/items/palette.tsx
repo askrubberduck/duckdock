@@ -1,0 +1,238 @@
+/** @jsxImportSource react */
+import { labsTyped } from '../../client/labs.ts'
+import { prRole } from '../../client/look.ts'
+import { loginName, type LoginKind } from '../../client/native.ts'
+import { prOf } from '../../client/prs.ts'
+import { ago, find, hitPath, key, marksOf, state, wsLabel } from '../../client/store.ts'
+import type { HostState } from '../../client/types.ts'
+import { t } from '../../i18n/index.ts'
+import type { Project, PullRequest, Session, Workspace } from '../../protocol.ts'
+import { kbd } from '../keys.ts'
+import { run, type WsParams } from '../modals.tsx'
+import { prefs, type SettingsTab } from '../settings.tsx'
+import { MarkGlyph } from '../side.tsx'
+import { isRemote } from '../tauri.ts'
+import type { PickItem } from '../ui/menu.tsx'
+import { loginsOf } from './host.tsx'
+
+// cmds: the keymap's commands; wsRow: the open workspace; curStack: its PR's stack.
+export type PaletteModel = {
+  curHost: string
+  wsRow: { host: HostState; ws: Workspace } | undefined
+  curStack: PullRequest[] | null
+  cmds: Cmd[]
+}
+export type PaletteActions = {
+  addProject: (host: string, q?: string) => void
+  pickWs: (host: string, wsId: string) => void
+  pickChat: (host: string, s: Session) => void
+  switchPr: (h: HostState, w: Workspace, pr: PullRequest) => Promise<unknown>
+  createWs: (host: string, p: Project, v: WsParams) => Promise<unknown>
+  quickWs: (host: string, p: Project) => unknown
+  projectSettings: (host: string, p: Project) => void
+  settings: (tab: SettingsTab, extra: { host: string }) => void
+  login: (host: string, kind: LoginKind, device: boolean) => unknown
+  prsOf: (host: string, projectId: string) => PullRequest[]
+}
+
+// A keyboard command: key is e.key with ⌘ (an upper-case letter means ⌘⇧). bare: a key without ⌘, shown as is (its
+// own handler takes it). off: not applicable now. The palette's actions and the keymap both list this table.
+export interface Cmd {
+  id: string
+  key?: string
+  bare?: string
+  label: string
+  run: () => void
+  off?: boolean
+  keywords?: string
+}
+
+// A new workspace in the project: any in a git one; in a folder, only while it has no folder workspace.
+export const canAddWs = (h: HostState, p: Project) =>
+  p.git || !h.workspaces.some((w) => w.projectId === p.id && w.mode === 'folder')
+
+// Palette: everything findable, in group order; recent workspaces first.
+export function paletteItems(
+  q: string,
+  { curHost, wsRow, curStack, cmds }: PaletteModel,
+  {
+    addProject,
+    pickWs,
+    pickChat,
+    switchPr,
+    createWs,
+    quickWs,
+    projectSettings,
+    settings,
+    login,
+    prsOf,
+  }: PaletteActions,
+): (PickItem & { run: () => void })[] {
+  const wss = state.hosts.flatMap((h) =>
+    h.workspaces.map((w) => ({ h, w, p: h.projects.find((p) => p.id === w.projectId) })),
+  )
+  const wsItem =
+    (group: string) =>
+    ({ h, w, p }: (typeof wss)[number]) => ({
+      id: `${group}${key(h.name, w.id)}`,
+      group,
+      label: `${p?.name ?? '?'} › ${wsLabel(w)}`,
+      hint: `${h.name}${w.branch ? ` · ${w.branch}` : ''}`,
+      keywords: `${h.name} ${w.name}`,
+      run: () => pickWs(h.name, w.id),
+      glyph: (
+        <MarkGlyph
+          m={
+            marksOf(
+              h.name,
+              h.sessions.filter((s) => s.workspace.id === w.id),
+            ).mark
+          }
+        />
+      ),
+    })
+  const found = find(q),
+    now = Date.now()
+  return [
+    ...(!isRemote && (q.startsWith('/') || q.startsWith('~'))
+      ? [
+          {
+            id: 'addAt',
+            group: t('pal.actions'),
+            label: t('pal.addAt', { path: q, host: curHost }),
+            keywords: '',
+            run: () => addProject(curHost, q),
+          },
+        ]
+      : []),
+    ...prefs()
+      .recent.flatMap((k) => wss.filter((x) => key(x.h.name, x.w.id) === k))
+      .map(wsItem(t('pal.recent'))),
+    // find's order: best match, then most recent.
+    ...found.flatMap((x) =>
+      x.session
+        ? [
+            {
+              id: `c${x.key}`,
+              group: t('pal.chats'),
+              label: hitPath(x),
+              hint: `${x.host.name} · ${x.session.agent} · ${ago(now - x.at)}`,
+              glyph: (
+                <MarkGlyph
+                  m={x.mark}
+                  released={x.session.status === 'released'}
+                />
+              ),
+              cls: `st-${x.session.status}`,
+              keywords: `${x.host.name} ${x.ws.name} ${x.ws.branch ?? ''} ${x.session.id} ${x.session.agent}`,
+              run: (
+                (s) => () =>
+                  pickChat(x.host.name, s)
+              )(x.session),
+            },
+          ]
+        : [],
+    ),
+    ...found
+      .filter((x) => !x.session && !x.ws.archivedAt)
+      .map((x) => ({
+        id: `${t('pal.workspaces')}${x.key}`,
+        group: t('pal.workspaces'),
+        label: hitPath(x),
+        hint: `${x.host.name}${x.ws.branch ? ` · ${x.ws.branch}` : ''}${x.at ? ` · ${ago(now - x.at)}` : ''}`,
+        glyph: (
+          <MarkGlyph
+            m={x.mark}
+            n={x.unread}
+          />
+        ),
+        keywords: `${x.host.name} ${x.ws.name}`,
+        run: () => pickWs(x.host.name, x.ws.id),
+      })),
+    // Open PRs: one in this workspace's stack switches here, one some workspace has opens it, else a new one.
+    ...state.hosts.flatMap((h) =>
+      (h.connected ? h.projects : []).flatMap((p) =>
+        prsOf(h.name, p.id)
+          .filter((x) => x.state === 'open')
+          .map((x) => {
+            const w = h.workspaces.find(
+              (w) => w.projectId === p.id && !w.archivedAt && prOf([x], w.branch, w.createdAt),
+            )
+            const sw = !w && !isRemote && wsRow?.host.name === h.name && curStack?.includes(x) // workspace.switch: not from a paired device
+            return {
+              id: `pr${h.name}/${p.id}#${x.number}`,
+              group: t('pal.prs'),
+              label: `#${x.number} ${x.title}`,
+              hint: `${p.name} · ${x.head} · ${w ? t('pal.prOpen', { name: wsLabel(w) }) : sw ? t('pal.prSwitch') : t('pal.prCreate')}`,
+              glyph: <span className={`dot ${prRole(x)}`} />,
+              keywords: `${h.name} ${p.name} ${x.head} ${x.author} pr`,
+              run: () =>
+                w
+                  ? pickWs(h.name, w.id)
+                  : sw
+                    ? run(switchPr(h, wsRow!.ws, x))
+                    : run(createWs(h.name, p, { mode: 'worktree', pr: x.number })),
+            }
+          }),
+      ),
+    ),
+    ...cmds
+      .filter((c) => !c.off && c.id !== 'palette' && (c.id !== 'labs' || labsTyped(q)))
+      .map((c) => ({
+        id: c.id,
+        group: t('pal.actions'),
+        label: c.label,
+        kbd: kbd(c.key) ?? c.bare,
+        keywords: c.keywords,
+        run: c.run,
+      })),
+    ...state.hosts.flatMap((h) =>
+      h.projects
+        .flatMap((p) => [
+          ...(canAddWs(h, p) && h.connected
+            ? [
+                {
+                  id: `nw${h.name}/${p.id}`,
+                  label: t('pal.newWsIn', { name: p.name }),
+                  hint: h.name,
+                  run: () => quickWs(h.name, p),
+                },
+              ]
+            : []),
+          ...(isRemote
+            ? []
+            : [
+                {
+                  id: `ps${h.name}/${p.id}`,
+                  label: t('pal.projectSettings', { name: p.name }),
+                  hint: h.name,
+                  run: () => projectSettings(h.name, p),
+                },
+              ]),
+        ])
+        .map((x) => ({ ...x, group: t('pal.projects'), keywords: h.name })),
+    ),
+    // a paired device: no hosts' actions (projects, settings, logins: a terminal)
+    ...(isRemote ? [] : state.hosts).flatMap((h) =>
+      [
+        ...(h.connected
+          ? [{ id: `ap${h.name}`, label: t('pal.addProjectOn', { host: h.name }), run: () => addProject(h.name) }]
+          : []),
+        {
+          id: `hs${h.name}`,
+          label: t('pal.hostSettings', { host: h.name }),
+          run: () => settings('agents', { host: h.name }),
+        },
+        ...(h.connected
+          ? loginsOf(h).map(({ a, device }) => ({
+              id: `${device ? 'ld' : 'li'}${h.name}${a}`,
+              label: device
+                ? t('pal.loginDevice', { host: h.name })
+                : t('pal.login', { agent: loginName(a), host: h.name }),
+              run: () => login(h.name, a, device),
+            }))
+          : []),
+      ].map((x) => ({ ...x, group: t('pal.hosts') })),
+    ),
+  ]
+}

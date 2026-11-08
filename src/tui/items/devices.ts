@@ -1,0 +1,148 @@
+import { accessText, deviceWhere } from '../../client/look.ts'
+import { ago, msg } from '../../client/store.ts'
+import { t } from '../../i18n/index.ts'
+import type { Device } from '../../serve/devices.ts'
+import type { panel } from '../../serve/panel.ts'
+import type { RemoteStatus } from '../../serve/remote-cli.ts'
+import { C } from '../views.tsx'
+import type { Item, SetPop } from './pop.ts'
+
+export type Moving = { to: string; line?: string; missing?: string[] }
+// access, devList: a string is its error.
+export type DevicesModel = {
+  devList: Device[] | string | null
+  access: RemoteStatus | string | null
+  moving: Moving | null
+  remotePanel: ReturnType<typeof panel>
+}
+export type DevicesActions = {
+  setPop: SetPop
+  setAccess: (s: RemoteStatus | string) => void
+  setMoving: (m: Moving | null) => void
+  refreshDevices: () => Promise<unknown>
+  connectedHosts: () => string[]
+}
+
+export function devicesItems(
+  { devList, access, moving, remotePanel }: DevicesModel,
+  { setPop, setAccess, setMoving, refreshDevices, connectedHosts }: DevicesActions,
+): Item[] {
+  if (typeof devList === 'string') return [{ left: devList, right: '', fg: C.err }] // remote.db unreadable: say so, not crash the render
+  const list = devList ?? []
+  const pair = (name: string) =>
+    remotePanel.pair(name).then(
+      ({ code, origin, login }) =>
+        setPop({
+          k: 'choose',
+          at: Date.now(),
+          title: t('devices.add'),
+          hint: t('tui.devicesClose'),
+          opts: {},
+          text: [
+            t('tui.pairCode', { code: `${code.slice(0, 4)}-${code.slice(4)}` }),
+            origin ? t('tui.pairAt', { origin, login: login ?? '' }) : t('devices.noAddress'),
+          ].join('\n'),
+        }),
+      (e) => setAccess(msg(e)),
+    )
+  const st = typeof access === 'object' ? access : null,
+    at = st?.at ?? 'local'
+  const toggle = () => void remotePanel.setOn(!st?.on).then(setAccess, (e) => setAccess(msg(e)))
+  const where = deviceWhere
+  const move = (to: string) => {
+    setMoving({ to })
+    void remotePanel
+      .move(to, (line) => setMoving({ to, line }))
+      .then(
+        (r) => (r.missing.length ? setMoving({ to, missing: r.missing }) : (setMoving(null), void refreshDevices())),
+        (e) => setMoving({ to, missing: [msg(e)] }),
+      )
+  }
+  const head: Item[] = [
+    { left: t('devices.access'), right: t(st?.on ? 'tui.on' : 'tui.off'), keep: true, run: toggle },
+    ...(typeof access === 'string' ? [{ left: access, right: '', fg: C.err }] : []),
+    ...(st
+      ? [
+          {
+            left: accessText(st),
+            right: '',
+            fg: C.dim,
+          },
+        ]
+      : []),
+    ...(st?.on && st.why ? [{ left: t('devices.access.why', { why: st.why }), right: '', fg: C.err }] : []),
+    ...(st?.on && st.login
+      ? [
+          { left: t('devices.access.login'), right: '', fg: C.warn },
+          { left: `  ${st.login}`, right: '', fg: C.text },
+        ]
+      : []),
+  ]
+  const machines: Item[] = [
+    { left: `── ${t('devices.where')} ──`, right: '', fg: C.dim },
+    ...[...new Set(['local', ...connectedHosts().filter((h) => h !== 'local'), at])].map((h): Item => ({
+      left: where(h),
+      right: h === at ? '✓' : '',
+      keep: true,
+      run: () =>
+        h !== at
+        && !(moving && !moving.missing)
+        && setPop((m) => ({
+          k: 'choose',
+          at: Date.now(),
+          up: m ?? undefined,
+          text: t('tui.whereQ', { host: where(h) }),
+          opts: { y: () => (move(h), setPop({ k: 'menu', kind: 'devices', q: '', idx: 0 })) },
+        })),
+    })),
+    ...(moving && !moving.missing
+      ? [{ left: moving.line ?? t('devices.where.moving', { host: where(moving.to) }), right: '', fg: C.dim }]
+      : []),
+    ...(moving?.missing
+      ? [
+          { left: t('devices.where.missing', { host: where(moving.to) }), right: '', fg: C.err },
+          ...moving.missing.map((x): Item => ({ left: `  ${x}`, right: '', fg: C.err })),
+        ]
+      : []),
+  ]
+  return [
+    ...head,
+    st?.on
+      ? {
+          left: `+ ${t('devices.add')}`,
+          right: '',
+          keep: true,
+          run: () =>
+            setPop((m) => ({
+              k: 'rename',
+              text: t('devices.name'),
+              q: 'iPhone',
+              up: m ?? undefined,
+              save: async (v) => void (await pair(v)),
+            })),
+        }
+      : { left: t('devices.access.pairOff'), right: '', fg: C.dim },
+    ...(list.length
+      ? list.map((d): Item => ({
+          left: `${d.name}  ${d.login}${d.push ? `  ${t('devices.push')}` : ''}`,
+          right: d.seen ? t('devices.seen', { ago: ago(Date.now() - d.seen) }) : t('devices.never'),
+          keep: true,
+          run: () =>
+            setPop((m) => ({
+              k: 'choose',
+              at: Date.now(),
+              up: m ?? undefined,
+              text: t('devices.revokeQ', { name: d.name }),
+              opts: {
+                y: () =>
+                  void remotePanel
+                    .revoke(d.id)
+                    .then(refreshDevices, (e) => setAccess(msg(e)))
+                    .then(() => setPop({ k: 'menu', kind: 'devices', q: '', idx: 0 })),
+              },
+            })),
+        }))
+      : [{ left: t('devices.none'), right: '', fg: C.dim }]),
+    ...machines,
+  ]
+}

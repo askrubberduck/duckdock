@@ -1,0 +1,90 @@
+import type { Key, selectedRow } from '../../client/store.ts'
+import type { FactoryItem, Result } from '../../protocol.ts'
+import type { LaneData } from '../lane.ts'
+
+// What the menus' builders (items/*.ts) take from App: the open chat, and App's popup setter and RPC runner.
+export type Cur = NonNullable<ReturnType<typeof selectedRow>>
+export type SetPop = (p: Pop | null | ((m: Pop | null) => Pop | null)) => void
+export type Run = (p: Promise<unknown>) => unknown
+
+// ws: the workspace n just made ("host/id"): esc, or its "no chat" row, leaves it without one.
+export type FormPop = { k: 'form'; kind: 'new' | 'import'; values: Record<string, string>; focus: number; ws?: string }
+// Menus: the palette (^k: chats, workspaces, actions) and its views help (?) and activity (/log), models (/model;
+// back: the new-chat form it fills), add (add project; q is the path), checks (c: the workspace PR's CI checks; enter
+// opens one), host (H: the machine and its hostd, logins, installs), usage (/usage: context and plan limits), trust
+// (p: the project's trust mode), tickets (T: a new workspace from one).
+// up: the popup this one was opened from (a menu's row, a tasks' x): esc goes back to it, its query and row kept.
+export type Pop = { up?: Pop } & (
+  | {
+      k: 'menu'
+      kind:
+        | 'palette'
+        | 'help'
+        | 'log'
+        | 'models'
+        | 'add'
+        | 'checks'
+        | 'host'
+        | 'usage'
+        | 'todos'
+        | 'trust'
+        | 'turns'
+        | 'tickets'
+        | 'factory'
+        | 'labs'
+        | 'devices'
+        | 'findings'
+        | 'statuses'
+        | 'views'
+      q: string
+      idx: number
+      sel?: string
+      back?: FormPop
+      host?: string
+      project?: string
+      how?: 'tab' | 'workspace' | 'reset' | 'review'
+      rows?: Item[]
+      title?: string
+    }
+  // One letter picks (see letter); a yes/no question is the lone option y, with no hint. by: the letter that opened it.
+  // doc: markdown shown above it (a delivered factory document, a ticket), ↑/↓ scroll it; note: the line over it
+  // (default: the factory's). title: the popup's, in place of confirm. ask, dispute, verdict: a line item's open
+  // question, open dispute and latest verdict, as its chat shows them (views.tsx); a dispute or verdict scrolls as a doc.
+  // card: the head of the approval block (views.tsx AskBlock) the doc is shown in, as the app's: a document to accept,
+  // a report to see, the product's decision to confirm.
+  | {
+      k: 'choose'
+      text: string
+      opts: Record<string, () => unknown>
+      at: number
+      hint?: string
+      by?: string
+      doc?: string
+      note?: string
+      title?: string
+      card?: string
+      ask?: FactoryItem['asking']
+      dispute?: FactoryItem['dispute']
+      verdict?: FactoryItem['verdict']
+      verdictBy?: string
+      lane?: LaneData
+      relist?: (ls: { h: string; r: Result<'factory.list'> }[]) => Promise<Pop>
+    }
+  | FormPop
+  | { k: 'tasks'; idx: number } // /tasks: the chat's background tasks
+  | { k: 'rename'; text: string; q: string; save: (v: string) => Promise<unknown> } // l: a workspace label or chat title
+  | { k: 'approve'; key: Key; id: string; at: number }
+) // !: a chat's approval on the notice line (no popup)
+// A menu row; keep: running it leaves the menu open (effort, fast). id: a live list's row, which the selection
+// follows (the menu's sel) as rows come and go; a selected row gone selects nothing.
+export type Item = {
+  left: string
+  right: string
+  run?: () => unknown
+  keep?: boolean
+  fg?: string
+  glyph?: [string, string]
+  add?: () => unknown
+  view?: () => unknown
+  id?: string
+}
