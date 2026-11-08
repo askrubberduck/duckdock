@@ -25,7 +25,7 @@ import {
 } from '../protocol.ts'
 import { keyOf } from '../tickets.ts'
 import { openDb } from './db.ts'
-import { cleanup, line, repo, temp, until, waitStatus } from './hostd-harness.ts'
+import { aTick, cleanup, line, repo, temp, until, waitStatus } from './hostd-harness.ts'
 
 afterEach(cleanup)
 
@@ -293,7 +293,7 @@ test("factory_enqueue: proposed with its ticket's text, kind and blockers, from 
     reason: 'no auto rule matches',
   })
   expect((await item('ENG-1')).prompt).toContain('the login form drops the password')
-  await Bun.sleep(2500) // a tick past it: still at the gate
+  await aTick() // a tick past it: still at the gate
   expect((await item('ENG-1')).state).toBe('proposed')
   expect(await c.call<FactoryItem>('factory.gate', { project: p.id, key: 'ENG-1', verdict: 'go' })).toMatchObject({
     state: 'queued',

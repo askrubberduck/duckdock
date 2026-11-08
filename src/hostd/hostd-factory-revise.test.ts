@@ -7,7 +7,7 @@ import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
 import { claudeOptions } from '../adapters/claude.ts'
 import { AGENT_METHODS, type FactoryDecision, type FactoryWatchEval, type FactoryMetrics } from '../protocol.ts'
 import { openDb } from './db.ts'
-import { agent, cleanup, client, line, start, until, type Inspector } from './hostd-harness.ts'
+import { agent, aTick, cleanup, client, line, start, type Inspector, until } from './hostd-harness.ts'
 
 afterEach(cleanup)
 
@@ -281,7 +281,7 @@ test("5: watch_eval on the recorded set: 9/10 agreeing admits, 8/10 does not; an
 test('6: the weekly run, once a week from the persisted last one (a restart repeats none); falling below the bar takes the admission, to Needs you', async () => {
   const { p, db, s, home, record, admission } = await product()
   record(['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta', 'eta', 'theta', 'iota', 'kappa'])
-  await Bun.sleep(2500) // a tick: the eval of now is not due
+  await aTick() // a tick: the eval of now is not due
   expect(bodies).toHaveLength(0)
   db.run('UPDATE factory_watch_evals SET at = ?', [Date.now() - 8 * 86_400_000])
   await until(async () => ((await admission()).eval?.weekly ? true : null), 10_000, 'the weekly run')
@@ -289,7 +289,7 @@ test('6: the weekly run, once a week from the persisted last one (a restart repe
   expect(bodies).toHaveLength(40)
   await s.stop()
   const c2 = await client((await start(home, agent('held').factory)).path)
-  await Bun.sleep(2500)
+  await aTick()
   expect(bodies).toHaveLength(40)
   says = (u) => (/(alpha|beta|gamma) task/.test(u) ? { answer: 'no' } : { answer: 'ok' })
   db.run('UPDATE factory_watch_evals SET at = at - ?', [8 * 86_400_000])
@@ -299,7 +299,7 @@ test('6: the weekly run, once a week from the persisted last one (a restart repe
     'the admission lost',
   )
   expect(a).toMatchObject({ admitted: false, lost: true, eval: { n: 10, agree: 7, weekly: true } })
-  await Bun.sleep(2500) // not admitted: no weekly run again
+  await aTick() // not admitted: no weekly run again
   expect(bodies).toHaveLength(71) // 7 decisions of four points, 3 stopped at the first
 }, 40_000)
 

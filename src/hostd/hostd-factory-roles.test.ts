@@ -6,7 +6,7 @@ import { afterEach, expect, test } from 'bun:test'
 import type { AdapterFactory, AdapterStart, FactoryMetrics, Session, Workspace } from '../protocol.ts'
 import { openDb } from './db.ts'
 import { git } from './git.ts'
-import { agent, cleanup, client, commit, line, start, until } from './hostd-harness.ts'
+import { agent, aTick, cleanup, client, commit, line, start, until } from './hostd-harness.ts'
 
 afterEach(cleanup)
 
@@ -113,7 +113,7 @@ test('2: no such role: the question goes to the human; factory.answer reaches th
   await ask('architect', 'Keep the v1 columns?')
   expect((await item('ENG-1')).asking).toMatchObject({ to: 'human', question: 'Keep the v1 columns?' })
   expect((await reasons()).some((x) => x.startsWith('asked human (no role architect): Keep'))).toBe(true)
-  await Bun.sleep(2500) // the builder's turn still runs, silent: asking, it is the wait
+  await aTick() // the builder's turn still runs, silent: asking, it is the wait
   expect((await item('ENG-1')).watch).toBeNull()
   await end(0)
   openDb(home).raw.run("UPDATE factory_log SET ts = ts - 600000 WHERE reason LIKE 'asked human%'")

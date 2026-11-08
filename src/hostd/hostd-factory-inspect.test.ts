@@ -12,15 +12,16 @@ import { criteriaOf } from './factory-line.ts'
 import { git } from './git.ts'
 import {
   agent,
+  aTick,
   cleanup,
   client,
   commit,
   fakeGh,
   line,
   start,
+  type Inspector,
   until,
   waitStatus,
-  type Inspector,
 } from './hostd-harness.ts'
 type Client = Awaited<ReturnType<typeof client>>
 
@@ -218,7 +219,7 @@ test('a pass while halted is kept; the PR comes only once the halt ends', async 
   await c.call('factory.halt', { project: p.id, on: true })
   await answer(c, i)
   end(i)
-  await Bun.sleep(2500) // a tick past it
+  await aTick() // a tick past it
   const held = await item('ENG-8')
   expect([held.state, held.verdict?.pass, prs()]).toEqual(['inspecting', true, []])
   await expect(answer(c, i)).rejects.toThrow('this round already has its verdict')
@@ -345,7 +346,7 @@ test('a halt during the push stops short of the PR; it comes once the halt ends'
   await hold.pushing()
   await c.call('factory.halt', { project: p.id, on: true })
   hold.release()
-  await Bun.sleep(2500) // the push done, a tick past it
+  await aTick() // the push done, a tick past it
   expect([(await item('ENG-13')).state, prs()]).toEqual(['inspecting', []])
   await c.call('factory.halt', { project: p.id, on: false })
   await reach('ENG-13', 'pr')
@@ -406,7 +407,7 @@ test('a halt holds an inspection across a restart: no reminder, no turn', async 
   await inspector(one.a.insp)
   await one.c.call('factory.halt', { project: one.p.id, on: true })
   const two = await restart(one)
-  await Bun.sleep(2500) // a tick past it
+  await aTick() // a tick past it
   expect(two.a.insp.flatMap((x) => x.sends)).toEqual([])
   await two.c.call('factory.halt', { project: one.p.id, on: false })
   const i = await inspector(two.a.insp)
@@ -443,7 +444,7 @@ test('a halt while the PR is made holds its comment: posted only once the halt e
   await c.call('factory.halt', { project: p.id, on: true })
   hold.release()
   await reach('ENG-19', 'pr')
-  await Bun.sleep(2500) // a tick past it
+  await aTick() // a tick past it
   expect(prs().filter((l) => l.startsWith('pr comment'))).toEqual([])
   await c.call('factory.halt', { project: p.id, on: false })
   await until(() => (prs().some((l) => l.startsWith('pr comment')) ? true : null), 10_000, 'the comment')

@@ -6,7 +6,7 @@ import type { AgentUsage, ListUsage, ProviderOut, Session } from '../protocol.ts
 import { accountProbe, resetAccounts } from './accounts.ts'
 import { openDb } from './db.ts'
 import { createFactoryStore } from './factory-store.ts'
-import { cleanup, fakeGh, line, putOut, until } from './hostd-harness.ts'
+import { aTick, cleanup, fakeGh, line, putOut, until } from './hostd-harness.ts'
 
 const status = accountProbe.claudeStatus
 afterEach(() => ((accountProbe.claudeStatus = status), resetAccounts()))
@@ -49,7 +49,7 @@ test('an outage puts the provider out for the host: its items and new starts wai
   // the other's turn ends well, with no commits: its retry would go to the provider out, so it waits unsent
   l.a.emits[1]!({ type: 'turn_complete' })
   await l.enqueue('ENG-3')
-  await Bun.sleep(2500)
+  await aTick()
   expect(await l.item('ENG-2')).toMatchObject({ state: 'working', turns: 1, attempts: 0, waitUntil: p!.until })
   expect([(await l.item('ENG-3')).state, l.a.sends.length]).toEqual(['queued', 2])
 
@@ -116,7 +116,7 @@ test('a queued item on an out provider holds no wip place: a newer one on a free
   await l.enqueue('ENG-1')
   await l.enqueue('ENG-2', undefined, undefined, { agent: 'codex' })
   await until(() => (l.a.sends.length ? true : null), 10_000, "the free one's prompt")
-  await Bun.sleep(2500)
+  await aTick()
   expect([(await l.item('ENG-1')).state, (await l.item('ENG-2')).state, l.a.sends.length]).toEqual([
     'queued',
     'working',
@@ -130,7 +130,7 @@ test("a provider out before its account was known stands for the agent's account
   const l = await line('held', { retries: 0 }, undefined, undefined, probe().usage)
   putOut(l.home, l.p.id) // as if out before its account was known
   await l.enqueue('ENG-1')
-  await Bun.sleep(2500)
+  await aTick()
   expect([(await l.item('ENG-1')).state, l.a.sends.length]).toEqual(['queued', 0])
   await l.c.call('factory.providerResume', { key: 'claude:unknown' })
   await until(() => (l.a.emits.length ? true : null), 10_000, 'its prompt')

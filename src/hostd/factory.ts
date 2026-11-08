@@ -463,7 +463,7 @@ export function createFactory(
 
   // A restart left working chats idle (sessions marks them so): judged as they are. Inspections: tick's step.
   for (const r of store.workingChats()) void cx.serial(r, () => judgeNow(r))
-  const timer = setInterval(cx.tick, 2000)
+  const timer = setInterval(cx.tick, limits.factoryTickMs)
   timer.unref()
   setTimeout(cx.tick)
 

@@ -129,6 +129,9 @@ export async function waitStatus(c: Client, id: string, status: string, ms = 300
   throw new Error(`session ${id} never became ${status}`)
 }
 
+// Past the factory line's next tick and the one after (one may be under way): what it would do is done.
+export const aTick = () => Bun.sleep(limits.factoryTickMs * 2 + 100)
+
 export const types = (es: SessionEvent[]) => es.map((e) => e.type)
 
 // project.add + a fresh workspace + one chat in it.
