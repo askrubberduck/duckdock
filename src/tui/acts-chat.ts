@@ -1,0 +1,158 @@
+import { pagerCmd } from '../client/steps.ts'
+import { notify, hasOlder, canInterrupt, waitingAfter, state, pendingQuestion } from '../client/store.ts'
+import { type Client } from '../client/types.ts'
+import { t } from '../i18n/index.ts'
+import { midTurn } from '../protocol.ts'
+import { type Away } from './hooks/use-away.ts'
+import { type Chat } from './hooks/use-chat.ts'
+import { type Composer } from './hooks/use-composer.ts'
+import { type Nav } from './hooks/use-nav.ts'
+import { type Prompts } from './hooks/use-prompts.ts'
+import { type Running } from './hooks/use-running.ts'
+import { neighbour } from './keys.ts'
+import { run } from './nav.ts'
+import { type synced } from './synced.ts'
+import { type ViewsLab } from './views-lab.ts'
+
+type ChatActsModel = Pick<Nav, 'chats' | 'cur' | 'focusOn' | 'focusRef' | 'pickChat' | 'setPop'>
+  & Pick<Chat, 'setOpen' | 'unsent'>
+  & Pick<Away, 'native' | 'suspended'>
+  & Pick<Running, 'openRun'>
+  & Pick<ViewsLab, 'wsViews'>
+  & Pick<Prompts, 'approveAt' | 'pendList'>
+  & Pick<Composer, 'compose' | 'inputRef'> & {
+    call: Client['call']
+    client: Client
+    copyOut: (s: string) => void
+    shared: ReturnType<typeof synced>
+  }
+// The open chat's bindings: its model, fork and rewind, review, messages waiting, tasks, its native session and
+// shell, interrupt, remove; the approvals waiting anywhere.
+export function chatActs(m: ChatActsModel) {
+  const {
+    approveAt,
+    call,
+    chats,
+    client,
+    compose,
+    copyOut,
+    cur,
+    focusOn,
+    focusRef,
+    inputRef,
+    native,
+    openRun,
+    pendList,
+    pickChat,
+    setOpen,
+    setPop,
+    shared,
+    suspended,
+    unsent,
+    wsViews,
+  } = m
+  // Fork or reset: a picker of the open chat's finished turns (what is not rewound away), newest first.
+  const turnsPick = (how: 'tab' | 'workspace' | 'reset' | 'review') =>
+    !cur
+      ? false
+      : midTurn(cur.session.status) && how !== 'review'
+        ? notify(`✕ ${t('handoff.busy')}`)
+        : setPop({ k: 'menu', kind: 'turns', q: '', idx: 0, how })
+  // A row per turn_end: its number and its user message's first line; acting at its seq as the app's ⋯ does. Reset
+  // skips the latest: nothing after it to rewind.
+  // workspace.review of the open chat (a reviewer's: the chat it reviews), at a turn; the card comes as its event.
+  const review = (turn?: number) =>
+    !!cur
+    && (run(
+      call(cur.host.name, 'workspace.review', {
+        id: cur.session.workspace.id,
+        session: cur.session.reviewOf ?? cur.session.id,
+        ...(turn !== undefined && { turn }),
+      }).then(() => notify(t('review.running'))),
+    ),
+    true)
+  // hostd takes the chat's oldest waiting message: it may be older than the loaded events.
+  const resolveMsg = (deliver: boolean) => {
+    if (!cur || (!unsent.length && !hasOlder(cur.key))) return notify(`✕ ${t('msg.noneWaiting')}`)
+    void run(call(cur.host.name, 'session.deliver', { session: cur.session.id, deliver }))
+  }
+  const lostHere = cur ? shared.lost.filter((x) => x.key === cur.key) : []
+  // An event's part not shown (session.dump) in the host's pager, the TUI suspended.
+  const dump = (seq: number) => {
+    if (!cur) return
+    const host = cur.host.name
+    void run(
+      call(host, 'session.dump', { session: cur.session.id, seq }).then(({ path }) =>
+        suspended(() => client.interactive(host, pagerCmd(path))),
+      ),
+    )
+  }
+  const ACT: Record<string, (id?: string) => unknown> = {
+    lostCopy: () => {
+      const s = lostHere[0] && shared.lostText(lostHere[0].id)
+      return s ? copyOut(s) : false
+    },
+    lostDismiss: () => (lostHere[0] ? shared.dismiss(lostHere[0].id) : false),
+    model: () => (cur ? setPop({ k: 'menu', kind: 'models', q: '', idx: 0 }) : false),
+    forkTab: () => turnsPick('tab'),
+    forkWs: () => turnsPick('workspace'),
+    rewind: () => turnsPick('reset'),
+    review: () => review(),
+    reviewTurn: () => turnsPick('review'),
+    findings: () => (cur ? setPop({ k: 'menu', kind: 'findings', q: '', idx: 0 }) : false),
+    deliver: () => resolveMsg(true),
+    discard: () => resolveMsg(false),
+    usage: () => (cur ? setPop({ k: 'menu', kind: 'usage', q: '', idx: 0 }) : false),
+    todos: () => (cur ? setPop({ k: 'menu', kind: 'todos', q: '', idx: 0 }) : false),
+    tasks: () => (cur ? openRun() : false),
+    expand: () => (cur ? setOpen((o) => !o) : false),
+    remote: () =>
+      cur && void run(call(cur.host.name, 'session.remote', { session: cur.session.id, on: !cur.session.remote })),
+    removeChat: () => {
+      if (!cur) return false
+      const { host, session: s } = cur,
+        next = neighbour(chats, cur.key)
+      // The neighbour tab opens at once; a refused remove leaves the chat's tab where it was.
+      setPop({
+        k: 'choose',
+        text: t('confirm.removeChat', { id: s.id, title: s.title }),
+        opts: { y: () => (next && pickChat(next), call(host.name, 'session.remove', { session: s.id })) },
+        at: Date.now(),
+      })
+    },
+    interrupt: () =>
+      cur && canInterrupt(cur.key, cur.session.status)
+        ? void run(call(cur.host.name, 'session.interrupt', { session: cur.session.id }))
+        : false,
+    native: () => void run(native()),
+    views: () => wsViews(),
+    shell: () =>
+      cur
+      && void run(
+        suspended(() =>
+          client.interactive(cur.host.name, [
+            'tmux',
+            'new',
+            '-A',
+            '-s',
+            `dd-${cur.session.id}`,
+            '-c',
+            cur.session.workspace.dir,
+          ]),
+        ),
+      ),
+    // None waiting: a list's ! is the composer's shell mode, as any letter no verb takes.
+    approvals: (id) => {
+      const l = pendList()
+      if (l.length) return approveAt(l[0])
+      const qw = waitingAfter(state.selected).find((x) => pendingQuestion(x.key)) // a question is answered in its chat
+      if (qw) return (pickChat(qw.key), focusOn('composer'))
+      // M-! in an empty composer too: shell mode
+      return id === '!' || (id === 'meta+!' && focusRef.current === 'composer' && !inputRef.current?.plainText)
+        ? compose('!')
+        : notify(t('tui.ap.none'))
+    },
+  }
+  return { review, lostHere, dump, ACT }
+}
+export type ChatActs = ReturnType<typeof chatActs>

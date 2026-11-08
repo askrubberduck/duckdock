@@ -1,0 +1,126 @@
+import { canInterrupt } from '../client/store.ts'
+import { type Client } from '../client/types.ts'
+import { midTurn } from '../protocol.ts'
+import { type ChatActs } from './acts-chat.ts'
+import { type NavActs } from './acts-nav.ts'
+import { type WsActs } from './acts-ws.ts'
+import { type Away } from './hooks/use-away.ts'
+import { type Changes } from './hooks/use-changes.ts'
+import { type HostInfo } from './hooks/use-host-info.ts'
+import { type Nav } from './hooks/use-nav.ts'
+import { type Prompts } from './hooks/use-prompts.ts'
+import { type Running } from './hooks/use-running.ts'
+import { hostItems } from './items/host.ts'
+import { helpItems } from './items/palette.ts'
+import { type Binding } from './keys.ts'
+import { connectedHosts, run } from './nav.ts'
+import { wsStack } from './panel.tsx'
+
+type ActsModel = Pick<Nav, 'also' | 'at' | 'ctx' | 'cur' | 'setPop'>
+  & Pick<Changes, 'st'>
+  & Pick<Prompts, 'pendList'>
+  & Pick<Running, 'details'>
+  & Pick<ChatActs, 'lostHere'>
+  & Pick<HostInfo, 'missing' | 'setStyle' | 'style' | 'sys'>
+  & Pick<Away, 'install' | 'login'> & {
+    call: Client['call']
+    chatACT: ChatActs['ACT']
+    navACT: NavActs['ACT']
+    wsACT: WsActs['ACT']
+  }
+// Actions by binding id, given the key; returning false passes the key on (to the next binding, or the input).
+// The table joins the contexts' (acts-nav, acts-ws, acts-chat) and the help and host popups', which list it.
+// live: the bindings that act now.
+export function acts(m: ActsModel) {
+  const {
+    also,
+    at,
+    call,
+    chatACT,
+    ctx,
+    cur,
+    details,
+    install,
+    login,
+    lostHere,
+    missing,
+    navACT,
+    pendList,
+    setPop,
+    setStyle,
+    st,
+    style,
+    sys,
+    wsACT,
+  } = m
+  const w = at?.w
+  const ACT: Record<string, (id?: string) => unknown> = {
+    ...chatACT,
+    ...wsACT,
+    ...navACT,
+    hostInfo: () => {
+      const host = cur?.host.name ?? at?.h.name ?? connectedHosts()[0]
+      return host
+        ? setPop({
+            k: 'menu',
+            kind: 'host',
+            q: '',
+            idx: Math.max(
+              0,
+              hostRows(host).findIndex((x) => x.run),
+            ),
+            host,
+          })
+        : false
+    },
+    help: () =>
+      setPop({
+        k: 'menu',
+        kind: 'help',
+        q: '',
+        idx: Math.max(
+          0,
+          helpRows().findIndex((x) => x.run),
+        ),
+      }),
+  }
+
+  // Keys that do something here: no chat open, no chat verbs but new chat and import; a row's own by the row.
+  const stack = w ? wsStack(at.h, w, st) : undefined
+  const live = (b: Binding) =>
+    (cur
+      || (ctx !== 'chats' && ctx !== 'main')
+      || !b.ctx.includes('chats')
+      || b.id === 'newChat'
+      || b.id === 'approvals')
+    && (b.id === 'approvals'
+      ? pendList().length > 0
+      : b.id === 'changesTab' || b.id === 'scriptsTab'
+        ? !!w
+        : b.id === 'interrupt'
+          ? !!cur && canInterrupt(cur.key, cur.session.status)
+          : b.id === 'forkTab' || b.id === 'forkWs' || b.id === 'rewind'
+            ? !!cur && !midTurn(cur.session.status)
+            : b.id === 'restoreWs'
+              ? !!w?.archivedAt
+              : b.id === 'restartHostd'
+                ? !!at?.h.connected
+                : b.id === 'tasks'
+                  ? details.length > 0
+                  : b.id === 'lostCopy' || b.id === 'lostDismiss'
+                    ? lostHere.length > 0
+                    : b.id === 'moveWs'
+                      ? w?.mode === 'worktree' && !w.archivedAt
+                      : b.id === 'gitFetch' || b.id === 'gitPull' || b.id === 'gitPush'
+                        ? !!st?.branch && !!st.origin && !w?.archivedAt
+                        : b.id === 'checks'
+                          ? !!stack?.pr
+                          : b.id === 'stackDown' || b.id === 'stackUp'
+                            ? !!stack?.stack
+                            : true)
+  // the host and help popups' rows (their first selectable one is where they open)
+  const hostRows = (h: string) => hostItems({ host: h, sys, style, missing }, { call, run, login, install, setStyle })
+  const helpRows = () => helpItems({ ctx, also, host: cur?.host.name ?? at?.h.name, live }, { ACT })
+  return { ACT, live, hostRows, helpRows }
+}
+export type Acts = ReturnType<typeof acts>

@@ -1,0 +1,32 @@
+import { useState, useEffect } from 'react'
+
+import { type Client } from '../../client/types.ts'
+import { type SettingsView } from '../../protocol.ts'
+import { run } from '../nav.ts'
+import { type Nav } from './use-nav.ts'
+
+type TrustModel = Pick<Nav, 'at' | 'pop' | 'view'> & { call: Client['call'] }
+// Trust: the project's trust page, for its popup or the main view on a project row.
+export function useTrust(m: TrustModel) {
+  const { at, call, pop, view } = m
+  const w = at?.w
+  const [trust, setTrust] = useState<{ for: string; v: SettingsView } | null>(null)
+  // Trust: for the popup, or the main view on a project row.
+  const trustKey =
+    pop?.k === 'menu' && pop.kind === 'trust'
+      ? `${pop.host}/${pop.project}`
+      : view === 'ws' && at && !w
+        ? `${at.h.name}/${at.p.id}`
+        : ''
+  const loadTrust = (host: string, project: string) =>
+    call(host, 'settings.get', { project }).then((v) => setTrust({ for: `${host}/${project}`, v }))
+  useEffect(() => {
+    if (!trustKey) return
+    const i = trustKey.lastIndexOf('/')
+    void run(loadTrust(trustKey.slice(0, i), trustKey.slice(i + 1)))
+  }, [trustKey])
+  const trustV = trust?.for === trustKey ? trust.v : null
+
+  return { loadTrust, trustV }
+}
+export type ProjectTrust = ReturnType<typeof useTrust>

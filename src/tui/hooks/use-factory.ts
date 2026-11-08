@@ -1,0 +1,63 @@
+import { useState, useEffect } from 'react'
+
+import { FACTORY_FALLBACK_MS } from '../../client/ticket-lane.ts'
+import { type Client } from '../../client/types.ts'
+import { feed, onViewEnd, buildingIn } from '../../client/views.ts'
+import { type Result } from '../../protocol.ts'
+import { connectedHosts } from '../nav.ts'
+import { type ViewsLab } from '../views-lab.ts'
+import { type Nav } from './use-nav.ts'
+
+type FactoryModel = Pick<Nav, 'pop'> & Pick<ViewsLab, 'viewSaid' | 'viewsOn'> & { call: Client['call']; client: Client }
+
+export function useFactory(m: FactoryModel) {
+  const { call, client, pop, viewSaid, viewsOn } = m
+
+  // /factory: every connected host's line (factory.list, again every 3 s while open), by project: its andon, then its
+  // items. A waiting item asks the human: queue again or drop; a running one: stop; a proposed or deferred one (the gate;
+  // its text an agent's, shown to read): go or kill; a delivered document: accept or reject (the document is read in
+  // its chat, or the app); a queued one shows its ticket's text read only, with its link; any with a chat opens it. A
+  // document kind shows after the $. Enqueueing goes through the readiness card: f on a ticket's page (toLine), the
+  // app's, or `duckdock factory enqueue <project> <KEY>`. A builder's open question shows as
+  // "asks <to>", its choice showing it as its chat does; one to the human is answered from its chat's prompt (o), in the
+  // app or by `duckdock factory answer`. A builder's dispute of a
+  // criterion: keep or drop it, in the running item's choice; a document a role accepted under role+report: seen.
+  const [fac, setFac] = useState<Record<string, Result<'factory.list'>>>({})
+  const facOpen = pop?.k === 'menu' && pop.kind === 'factory'
+  useEffect(() => {
+    if (!facOpen) return
+    let live = true
+    const one = (h: string) =>
+      void call(h, 'factory.list', {}).then(
+        (r) => live && (feed(h, r.items), setFac((m) => ({ ...m, [h]: r }))),
+        () => {},
+      )
+    const load = () => connectedHosts().forEach(one)
+    load()
+    const timer = setInterval(load, FACTORY_FALLBACK_MS),
+      off = client.on((u) => void (u.type === 'factory' && one(u.host)))
+    return () => void ((live = false), clearInterval(timer), off())
+  }, [facOpen])
+  // The views lab: a build's end said (as the app's toast), from every list read; while one is under way as last seen
+  // and /factory is closed, its project's line read again as it changes till it ends.
+  useEffect(() => {
+    if (!viewsOn()) return
+    onViewEnd((_, item, v) => viewSaid(v.name, item.key, v))
+    const read = (only?: { host: string; project: string }) =>
+      facOpen
+      || buildingIn().forEach(
+        ({ host, project }) =>
+          (!only || (only.host === host && only.project === project))
+          && void call(host, 'factory.list', { project }).then(
+            (r) => feed(host, r.items, project),
+            () => {},
+          ),
+      )
+    const timer = setInterval(read, FACTORY_FALLBACK_MS),
+      off = client.on((u) => void (u.type === 'factory' && read(u)))
+    return () => void (onViewEnd(null), clearInterval(timer), off())
+  }, [facOpen, viewsOn()])
+
+  return { fac, setFac }
+}
+export type Factory = ReturnType<typeof useFactory>

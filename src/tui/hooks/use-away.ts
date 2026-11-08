@@ -1,0 +1,120 @@
+import { type useRenderer } from '@opentui/react'
+import { useState } from 'react'
+
+import { findBrowser, type Ask as LoginAsk } from '../../client/hostlogin.ts'
+import { loginDone, type Installable, installArgv, installDone } from '../../client/install.ts'
+import { nativeCmd, type LoginKind, loginArgv, loginName } from '../../client/native.ts'
+import { readOpenLinks } from '../../client/prefs.ts'
+import { notify, loadUpdates } from '../../client/store.ts'
+import { type Client } from '../../client/types.ts'
+import { t } from '../../i18n/index.ts'
+import { type ToolStatus } from '../../protocol.ts'
+import { run } from '../nav.ts'
+import { watchdogAway } from '../watchdog.ts'
+import { type Links } from './use-links.ts'
+import { type Nav } from './use-nav.ts'
+
+// Away: the TUI suspended for a native session, a login, an install, a shell or an editor.
+// xterm's title stack (Terminal.app, iTerm2; ignored elsewhere): the TUI's title is undone on exit.
+export const PUSH_TITLE = '\x1b[22;0t',
+  POP_TITLE = '\x1b[23;0t'
+type AwayModel = Pick<Nav, 'cur' | 'setPop'>
+  & Pick<Links, 'linkWays'> & {
+    call: Client['call']
+    client: Client
+    r: ReturnType<typeof useRenderer>
+    late: { leaveTick: () => void }
+  }
+export function useAway(m: AwayModel) {
+  const { call, client, cur, linkWays, r, setPop } = m
+  const { leaveTick } = m.late
+  const [away, setAway] = useState(false) // suspended for a native session, shell or editor
+  async function suspended(fn: () => Promise<unknown>) {
+    setAway(true)
+    leaveTick() // before the effect sees away: no frame into the child's terminal
+    watchdogAway(true)
+    await r.suspend() // its teardown clears the title: then the one from before the TUI, kept for the next exit
+    process.stdout.write(`${POP_TITLE}${PUSH_TITLE}`)
+    try {
+      await fn()
+    } finally {
+      await r.resume()
+      watchdogAway(false)
+      setAway(false)
+    }
+  }
+
+  async function native() {
+    if (!cur) return
+    const {
+      host: { name: host },
+      session: s,
+    } = cur
+    const rel = await call(host, 'session.release', { session: s.id })
+    // Reclaim only once the native tmux session is gone; a detach keeps it released (/native reattaches).
+    let gone = true
+    try {
+      if (!rel.agentSessionId) throw new Error(t('err.noAgentSession'))
+      const cmd = nativeCmd(s.agent, rel.agentSessionId, rel.exe)
+      const name = `dd-${s.id}-native`
+      await suspended(async () => {
+        await client.interactive(host, ['tmux', 'new', '-A', '-s', name, '-c', rel.dir, ...cmd])
+        gone = (await client.interactive(host, ['tmux', 'has-session', '-t', name])) === 1
+      })
+    } finally {
+      if (gone) await call(host, 'session.reclaim', { session: s.id })
+      else notify(t('tui.nativeDetached', { id: s.id }))
+    }
+  }
+
+  // A login row in the host popup (the agents, GitHub; codex's device code, remote), as the app's login tab: in this
+  // terminal, relayed (hostlogin.ts). The terminal is the login's while it runs, so it asks how its page opens first
+  // (unless the prefs say); through the host only for a remote one.
+  // host.status then says whether it took (retried: the CLI may write its credentials late).
+  async function login(host: string, kind: LoginKind, device = false) {
+    const [st, hs] = await Promise.all([
+      call(host, 'host.status', {}).catch(() => null),
+      kind === 'gh' ? null : call(host, 'settings.get', {}).catch(() => null),
+    ])
+    const cmd = loginArgv(kind, hs?.host, st?.tools[kind]?.path, device),
+      m = readOpenLinks(),
+      remote = host !== 'local',
+      h = remote && !!findBrowser()
+    const via =
+      (how: 'h' | 'b' | 'c'): LoginAsk =>
+      (u, viaHost) =>
+        void linkWays(u, () => viaHost().catch((e) => notify(`✕ ${(e as Error)?.message ?? e}`)))[how]?.()
+    if (m !== 'ask') return loggedIn(host, kind, cmd, via(m === 'host' && remote ? 'h' : 'b'))
+    const go = (how: 'h' | 'b' | 'c') => () => run(loggedIn(host, kind, cmd, via(how)))
+    setPop({
+      k: 'choose',
+      at: Date.now(),
+      text: t('tui.loginAsk', { agent: loginName(kind), host }),
+      hint: t(h ? 'tui.openKeys' : 'tui.openKeysLocal', { host }),
+      opts: { ...(h && { h: go('h') }), b: go('b'), c: go('c') },
+    })
+  }
+  async function loggedIn(host: string, kind: LoginKind, argv: string[], relay?: LoginAsk) {
+    const agent = loginName(kind)
+    let code = -1
+    await suspended(async () => void (code = await client.interactive(host, argv, relay)))
+    const r = await loginDone(client, host, kind, code)
+    notify(r === 'ok' ? t('login.ok', { agent, host }) : `✕ ${t(`login.${r}`, { agent, host, code })}`)
+  }
+
+  // A row in the host popup per missing tool, and per newer version (up: the way it was installed): its install or
+  // update in this terminal (sudo prompts work); then hostd re-reads its login PATH and says whether the tool is there.
+  async function install(host: string, tool: Installable, up?: { via?: ToolStatus['via'] }) {
+    const argv = await installArgv(client, host, tool, up),
+      k = up ? 'update' : 'install'
+    if (!argv) return
+    let code = -1
+    await suspended(async () => void (code = await client.interactive(host, argv)))
+    const r = await installDone(client, host, tool, code, !!up)
+    notify(r === 'ok' ? t(`${k}.ok`, { tool, host }) : `✕ ${t(`${k}.${r}`, { tool, host, code })}`)
+    if (up) await loadUpdates(client, host, true)
+  }
+
+  return { away, suspended, native, login, install }
+}
+export type Away = ReturnType<typeof useAway>

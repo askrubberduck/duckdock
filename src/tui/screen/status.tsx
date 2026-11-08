@@ -1,0 +1,171 @@
+import { MARK_LOOK } from '../../client/look.ts'
+import { pendingApproval, pendingQuestion, state } from '../../client/store.ts'
+import { t } from '../../i18n/index.ts'
+import { type Acts } from '../acts.ts'
+import { type Chat } from '../hooks/use-chat.ts'
+import { type Keys } from '../hooks/use-keys.ts'
+import { type Nav } from '../hooks/use-nav.ts'
+import { type Prompts } from '../hooks/use-prompts.ts'
+import { type Slash } from '../hooks/use-slash.ts'
+import { asks, type Binding, fit, KEYS, keyText, width, cut, question } from '../keys.ts'
+import { shown as noticeShown, label } from '../notices.ts'
+import { C } from '../views.tsx'
+
+type StatusViewModel = Pick<Prompts, 'apMore' | 'apReq' | 'apRow' | 'asking' | 'qRef' | 'questing' | 'waiting'>
+  & Pick<Nav, 'also' | 'ctx' | 'cur' | 'filter' | 'focus' | 'pop' | 'setFilter' | 'view'>
+  & Pick<Chat, 'pending' | 'quest' | 'thePlan'>
+  & Pick<Acts, 'live'>
+  & Pick<Keys, 'onFilter'> & { cols: number; keysHint: string | null; slashList: Slash['slashList'] }
+// The lines under the main view: a chat's approval or question waiting, then the notice and the keys (or the
+// typed filter).
+export function statusView(m: StatusViewModel) {
+  const {
+    also,
+    apMore,
+    apReq,
+    apRow,
+    asking,
+    cols,
+    ctx,
+    cur,
+    filter,
+    focus,
+    keysHint,
+    live,
+    onFilter,
+    pending,
+    pop,
+    qRef,
+    quest,
+    questing,
+    setFilter,
+    slashList,
+    thePlan,
+    view,
+    waiting,
+  } = m
+  // Approval line over the status line: the chat on screen under the workspaces panel (enter answers it), else the
+  // first chat waiting, the selected one too when the main view shows something else; the open chat's own is its prompt.
+  const here = !asking && !questing && view === 'chats' && !!(pending || quest) && !!cur
+  const other = here ? cur : waiting[0]
+  const otherAsk = other && pendingApproval(other.key),
+    otherQ = other && !otherAsk ? pendingQuestion(other.key) : undefined
+  const askLine = other
+    ? asks({
+        agent: other.session.agent,
+        tool: otherAsk?.tool ?? '',
+        input: otherAsk?.input,
+        text: otherQ?.questions[0]?.text.split('\n')[0],
+        chat: other.session.title || other.session.id,
+        more: waiting.length - 1,
+        here,
+        key: focus === 'composer' ? 'M-!' : '!',
+      })
+    : ''
+  // Status line: the notice, then the focused context's keys (in command mode, its verbs), cut to fit.
+  const note = noticeShown(state.notices)
+  const left = note.n ? `${label(note.n)}${note.more ? ` +${note.more}` : ''}` : ''
+  const shown = (b: Binding) => b.footer && live(b)
+  // An open popup's keys are in its frame; the approval's (no popup) here.
+  const keys =
+    pop && pop.k !== 'approve'
+      ? ''
+      : (keysHint
+        ?? (filter?.typing
+          ? t('tui.filterKeys')
+          : asking
+            ? t(thePlan !== undefined ? 'tui.planKeys' : pending?.always ? 'tui.promptKeysNever' : 'tui.promptKeys')
+            : questing && quest
+              ? t(
+                  qRef.current.other
+                    ? 'q.otherKeys'
+                    : quest.questions[qRef.current.i]?.multi
+                      ? 'q.multiKeys'
+                      : 'q.keys',
+                )
+              : focus === 'composer' && slashList.length
+                ? t('tui.slashKeys')
+                : fit(
+                    [
+                      ...KEYS.filter((b) => b.ctx.includes(ctx) && shown(b)),
+                      ...KEYS.filter((b) => !!also && !b.ctx.includes(ctx) && b.ctx.includes(also) && shown(b)),
+                    ].map((b) => `${keyText(b)} ${t(b.label)}`),
+                    cols - width(left) - 3,
+                    `? ${t('tui.k.help')}`,
+                  )))
+
+  // A panel filter is typed on the status line.
+  const filterLine =
+    filter?.typing && !pop ? (
+      <box
+        flexDirection="row"
+        height={1}
+        flexShrink={0}
+      >
+        <text
+          fg={C.accentText}
+          flexShrink={0}
+        >{`${t('tui.filterTitle', { panel: t(`tui.p.${filter.side}`) })} / `}</text>
+        <input
+          focused
+          value={filter.q}
+          onInput={onFilter}
+          onSubmit={() => setFilter({ ...filter, typing: false })}
+          placeholder={t('tui.filterPlaceholder')}
+          flexGrow={1}
+        />
+      </box>
+    ) : null
+  return {
+    approval:
+      apRow && apReq ? (
+        <>
+          <text
+            height={1}
+            flexShrink={0}
+            wrapMode="none"
+          >
+            <span
+              fg={C.bg}
+              bg={C.accent}
+            >
+              {cut(
+                ` ${MARK_LOOK.input.glyph} ${apRow.session.title || apRow.session.id} · ${question({ agent: apRow.session.agent, tool: apReq.tool, input: apReq.input })} `,
+                cols,
+              )}
+            </span>
+          </text>
+          {apMore && (
+            <text
+              height={1}
+              flexShrink={0}
+              wrapMode="none"
+              fg={C.text}
+            >
+              {cut(`   ${apMore}`, cols)}
+            </text>
+          )}
+        </>
+      ) : askLine ? (
+        <text
+          fg={C.accentText}
+          bg={C.selBg}
+          height={1}
+          flexShrink={0}
+          wrapMode="none"
+        >
+          {cut(askLine, cols)}
+        </text>
+      ) : null,
+    status: filterLine ?? (
+      <text
+        height={1}
+        flexShrink={0}
+        wrapMode="none"
+      >
+        <span fg={note.n?.level === 'error' ? C.err : note.n?.level === 'ok' ? C.ok : C.text}>{cut(left, cols)}</span>
+        <span fg={C.dim}>{left ? cut(keys && ` │ ${keys}`, cols - width(left)) : cut(keys, cols)}</span>
+      </text>
+    ),
+  }
+}

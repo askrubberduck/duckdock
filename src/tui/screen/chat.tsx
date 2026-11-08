@@ -1,0 +1,574 @@
+import { type SyntaxStyle } from '@opentui/core'
+import { type ReactNode, Fragment } from 'react'
+
+import { strip } from '../../client/running.ts'
+import { nowStep, openTodos } from '../../client/steps.ts'
+import { state, checkOf, checkTitle, outputOf, received, imgExt, kb, asksHuman } from '../../client/store.ts'
+import { needText } from '../../client/ticket-lane.ts'
+import { lineCall as lineCallOf } from '../../client/tools.ts'
+import { t, tn } from '../../i18n/index.ts'
+import { type ChatActs } from '../acts-chat.ts'
+import { QChip } from '../cards.tsx'
+import { tag } from '../clip.ts'
+import { type Chat } from '../hooks/use-chat.ts'
+import { type Composer } from '../hooks/use-composer.ts'
+import { type HostInfo } from '../hooks/use-host-info.ts'
+import { type Links } from '../hooks/use-links.ts'
+import { type Nav } from '../hooks/use-nav.ts'
+import { type Prompts } from '../hooks/use-prompts.ts'
+import { type Running } from '../hooks/use-running.ts'
+import { type Scroll } from '../hooks/use-scroll.ts'
+import { type Slash } from '../hooks/use-slash.ts'
+import { shortModel, cut, type Seg, statusSegs, asks } from '../keys.ts'
+import { TaskBox, CardLine, PinLine, PlanLine } from '../lane.tsx'
+import { SLASH_MAX, unbang, COMPOSER_KEYS } from '../nav.ts'
+import { chatNear, Duck, RemoteLine, cardsBefore, Entry, Omitted, Working } from '../transcript.tsx'
+import { C, Click } from '../views.tsx'
+
+type TranscriptViewModel = Pick<Nav, 'at' | 'cur'>
+  & Pick<
+    Chat,
+    | 'briefSeq'
+    | 'cleared'
+    | 'evs'
+    | 'lane'
+    | 'nodes'
+    | 'open'
+    | 'opened'
+    | 'pending'
+    | 'quest'
+    | 'started'
+    | 'toggleStep'
+    | 'unsent'
+  >
+  & Pick<Scroll, 'scrolled' | 'transcriptRef'>
+  & Pick<Links, 'links' | 'openLink'>
+  & Pick<ChatActs, 'dump'> & { mainW: number; port: string; syntax: SyntaxStyle }
+// The chat view: the transcript with its lane; under it the composer (or the open prompt) and its status line.
+export function transcriptView(m: TranscriptViewModel) {
+  const {
+    at,
+    briefSeq,
+    cleared,
+    cur,
+    dump,
+    evs,
+    lane,
+    links,
+    mainW,
+    nodes,
+    open,
+    openLink,
+    opened,
+    pending,
+    port,
+    quest,
+    scrolled,
+    started,
+    syntax,
+    toggleStep,
+    transcriptRef,
+    unsent,
+  } = m
+  const w = at?.w
+  let title = '',
+    body: ReactNode,
+    tabbed = false
+  const ws = cur?.session.workspace
+  // what its last turn ran (the exact version), else the chat's own choice until a turn ends
+  const ran =
+    cur
+    && state.events
+      .get(cur.key)
+      ?.flatMap((e) => (e.type === 'turn_end' && e.model ? [e.model] : []))
+      .at(-1)
+  const id = ran ?? cur?.session.model,
+    model = id && shortModel(id)
+  const from = cur?.session.handoffFrom // this chat continues that one (session.handoff)
+  const src = from ? chatNear(cur!.session.id, from) : undefined
+  const of = cur && checkOf(cur.session),
+    ofS = of ? chatNear(cur.session.id, of) : undefined // the chat this one checks
+  const by = cur ? cur.host.sessions.filter((s) => checkOf(s) === cur.session.id) : [] // the chats that check this one
+  const effort = [cur?.session.effort, cur?.session.fast && t('models.fast')].filter(Boolean).join(' · ')
+  const lineCall = cur?.session.asking && evs && lineCallOf(evs) // its open factory_ask
+  // no chat title: the open tab shows it; model, limits, cost and age are on the status line
+  const rv = ws?.review,
+    verdict = rv ? `${t('review.chip', { mark: rv.pass === null ? '…' : rv.pass ? '✓' : '✗', n: rv.round })} · ` : '' // first: the title is cut at its end
+  title = cur
+    ? `${verdict}${cur.session.id} · ${cur.host.name} · ${ws?.branch ?? ws?.dir}${port}`
+    : w
+      ? `${w.name} · ${t('tui.noChats')}`
+      : t('tui.noSession')
+  body =
+    !cur
+    || (!nodes.length
+      && !cleared.hidden
+      && cur.session.status !== 'working'
+      && !from
+      && !of
+      && !by.length
+      && !cur.session.remote) ? (
+      <Duck line={t(cur ? 'chat.listening' : 'tui.noChatHere')} />
+    ) : (
+      <scrollbox
+        ref={transcriptRef}
+        key={cur?.key ?? ''}
+        stickyScroll
+        stickyStart="bottom"
+        flexGrow={1}
+        verticalScrollbarOptions={{ visible: false }}
+        onMouseScroll={scrolled}
+        {...links}
+      >
+        {from && <text fg={C.dim}>↩ {t('handoff.from', { title: src?.title || from, agent: src?.agent ?? '?' })}</text>}
+        {of && (
+          <text fg={C.dim}>
+            ↩ {t(cur!.session.reviewOf ? 'check.reviews' : 'check.inspects', { title: ofS?.title || of })}
+          </text>
+        )}
+        {by.length > 0 && (
+          <text fg={C.dim}>
+            ◆ {t('check.by')} {by.map((s) => checkTitle(s, cur!.session)).join(' · ')}
+          </text>
+        )}
+        {cur?.session.remote && <RemoteLine url={cur.session.remote} />}
+        {cleared.hidden > 0 && (
+          <Click
+            flexShrink={0}
+            click={cleared.show}
+          >
+            <text
+              fg={C.dim}
+              wrapMode="none"
+            >
+              ▸ {tn('chat.earlier', cleared.hidden)}
+            </text>
+          </Click>
+        )}
+        {lane?.task && (
+          <TaskBox
+            lane={lane}
+            width={mainW - 5}
+          />
+        )}
+        {nodes.map((n, j) => (
+          <Fragment key={n.e.seq}>
+            {lane
+              && cardsBefore(lane.cards, nodes, j).map((c, m) => (
+                <CardLine
+                  key={`c${m}`}
+                  c={c}
+                  width={mainW - 5}
+                  open={openLink}
+                />
+              ))}
+            <box
+              key={n.e.seq}
+              id={`ev-${n.e.seq}`}
+              flexShrink={0}
+            >
+              {n.e.seq === briefSeq && !open && !(opened.k === cur?.key && opened.seqs.has(n.e.seq)) ? (
+                <Click click={() => toggleStep(n.e.seq)}>
+                  <text
+                    height={1}
+                    wrapMode="none"
+                    fg={C.dim}
+                  >
+                    ▸ {t('lane.brief')}
+                  </text>
+                </Click>
+              ) : (
+                <Entry
+                  n={n}
+                  pending={n.e === pending || n.e === quest || unsent.includes(n.e)}
+                  open={open || (opened.k === cur?.key && opened.seqs.has(n.e.seq))}
+                  syntax={syntax}
+                  width={mainW - 5}
+                  toggle={toggleStep}
+                  live={
+                    cur && (n.e.type === 'tool_call' || n.e.type === 'shell') ? outputOf(cur.key, n.e.id) : undefined
+                  }
+                  ask={n.e === lineCall ? cur?.session.asking : undefined}
+                />
+              )}
+              <Omitted
+                n={n}
+                dump={dump}
+              />
+            </box>
+          </Fragment>
+        ))}
+        {lane
+          && cardsBefore(lane.cards, nodes, nodes.length).map((c, m) => (
+            <CardLine
+              key={`c${m}`}
+              c={c}
+              width={mainW - 5}
+              open={openLink}
+            />
+          ))}
+        {lane?.pin.need && lane.pin.need.k !== 'ask' && (
+          <text
+            height={1}
+            flexShrink={0}
+            wrapMode="none"
+            fg={C.accentText}
+          >
+            {cut(`▌${needText(lane.pin.need)}`, mainW - 14)}
+            <span fg={C.dim}>
+              {lane.pin.need.k === 'watch' || lane.pin.need.k === 'busy' ? '' : `  ^a ${t('lane.answer')}`}
+            </span>
+          </text>
+        )}
+        {cur?.session.status === 'working' && started && (
+          <Working
+            from={received.get(`${cur.key}#${started.seq}`) ?? Math.min(Date.now(), started.ts)}
+            turn={started.turn}
+            step={evs && nowStep(evs, state.pending.get(cur.key))}
+            width={mainW - 5}
+          />
+        )}
+      </scrollbox>
+    )
+  if (lane)
+    body = (
+      <box
+        flexDirection="column"
+        flexGrow={1}
+      >
+        <PinLine
+          lane={lane}
+          width={mainW - 4}
+        />
+        {body}
+      </box>
+    )
+  if (at) tabbed = true
+  return { title, body, tabbed, model, effort }
+}
+
+type ComposerViewModel = Pick<Nav, 'cur' | 'focus' | 'pop'>
+  & Pick<Prompts, 'asking' | 'otherAnswer' | 'pick' | 'qRef' | 'questing' | 'scopeOf' | 'setQ'>
+  & Pick<Chat, 'pending' | 'quest' | 'thePlan'>
+  & Pick<Running, 'openRun' | 'runLines'>
+  & Pick<Composer, 'atts' | 'bang' | 'drafts' | 'inRows' | 'inputRef' | 'onText' | 'plan' | 'slashErr' | 'submit'>
+  & Pick<ChatActs, 'lostHere'>
+  & Pick<HostInfo, 'uKey' | 'usage'>
+  & Pick<Slash, 'reslash' | 'slashList'> & {
+    effort: string
+    lines: number
+    mainW: number
+    model: string | undefined
+    slashRows: (max: number, w: number) => ReactNode
+  }
+// model, effort: what the chat runs, for its status line (transcriptView's).
+export function composerView(m: ComposerViewModel) {
+  const {
+    asking,
+    atts,
+    bang,
+    cur,
+    drafts,
+    effort,
+    focus,
+    inRows,
+    inputRef,
+    lines,
+    lostHere,
+    mainW,
+    model,
+    onText,
+    openRun,
+    otherAnswer,
+    pending,
+    pick,
+    plan,
+    pop,
+    qRef,
+    quest,
+    questing,
+    reslash,
+    runLines,
+    scopeOf,
+    setQ,
+    slashErr,
+    slashList,
+    slashRows,
+    submit,
+    thePlan,
+    uKey,
+    usage,
+  } = m
+  let composer: ReactNode,
+    slash: ReactNode,
+    typed = false,
+    segs: Seg[] = [] // the chat's, under the transcript's frame
+  // Under the transcript, as in agent CLIs: the composer between the frame's line (keys.ts footBorder) and its
+  // bottom border, which carries the chat's model · effort │ context │ limits │ cost │ age (both light up while
+  // typing). Slash commands overlay the transcript's bottom, so it does not jump.
+  if (cur) {
+    const typing = !pop && focus === 'composer'
+    const cost = (state.events.get(cur.key) ?? []).reduce(
+      (n, e) => n + (e.type === 'turn_end' ? (e.costUsd ?? 0) : 0),
+      0,
+    )
+    const qq = questing && quest ? quest.questions[qRef.current.i] : undefined,
+      q = qRef.current
+    // a question's head: its header chip, its text, then where it stands among them (✓ answered, ● this one, ○ to come)
+    const steps =
+      quest && quest.questions.length > 1 ? quest.questions.map((_, j) => (j < q.i ? '✓' : j === q.i ? '●' : '○')) : []
+    const qHead = qq && (
+      <text
+        height={1}
+        flexShrink={0}
+        wrapMode="none"
+        fg={C.bright}
+      >
+        <QChip q={qq} />
+        <b>{cut(qq.text, mainW - 6 - (qq.header ? qq.header.length + 3 : 0) - steps.length * 2 - 2)}</b>
+        {qq.secret && q.other && <span fg={C.dim}>{`  ${t('q.secret')}`}</span>}
+        {steps.length > 0 && '  '}
+        {steps.map((x, j) => (
+          <span
+            key={j}
+            fg={x === '✓' ? C.ok : x === '●' ? C.accent : C.dim}
+          >{` ${x}`}</span>
+        ))}
+      </text>
+    )
+    const run = strip(asking || questing ? [] : runLines),
+      hint = `  ${t('run.openKey')}`,
+      aw = mainW - 4
+    const todos = openTodos(cur.session) // the plan line above the prompt
+    const pics = atts.get(cur.key) ?? [],
+      picRows =
+        (pics.length ? 1 : 0) + (lostHere.length ? 1 : 0) + (todos ? 1 : 0) + run.lines.length + (run.more ? 1 : 0) // and the running strip's, the lost and plan lines
+    // rows left above the composer (its bottom border) less the notes under the list
+    const slashMax = Math.max(0, Math.min(SLASH_MAX, lines - 5 - (inRows + 1 + picRows) - (slashErr ? 1 : 0)))
+    segs = statusSegs(
+      {
+        model: model ?? cur.session.agent,
+        effort: effort || undefined,
+        windows: usage[uKey!]?.windows ?? [],
+        createdAt: cur.session.createdAt,
+        context: cur.session.context,
+        cost,
+        now: Date.now(),
+        bg: cur.session.bg ?? 0,
+        plan,
+        todos: openTodos(cur.session),
+      },
+      mainW - 6,
+    )
+    // shell mode: its note in their place// `└─… ─┘`, right-aligned
+    if (bang) segs = [{ text: cut(t('shell.mode'), mainW - 6), level: 'shell' }]
+    typed = typing
+    // The approval prompt in its place: the question, then the answers (the draft waits).
+    composer =
+      asking && pending ? (
+        <>
+          <text
+            height={1}
+            flexShrink={0}
+            wrapMode="none"
+            fg={C.accentText}
+          >
+            {cut(
+              thePlan === undefined
+                ? asks({ agent: cur.session.agent, tool: pending.tool, input: pending.input })
+                : t('ap.plan'),
+              mainW - 4,
+            )}
+          </text>
+          <text
+            height={1}
+            flexShrink={0}
+            wrapMode="none"
+          >
+            <span fg={C.accent}>› </span>
+            {(thePlan === undefined
+              ? [
+                  t('tui.ask.yes'),
+                  t('tui.ask.always', { scope: scopeOf(pending) }),
+                  t('tui.ask.no'),
+                  ...(pending.always ? [t('tui.ask.never')] : []),
+                ]
+              : [t('ap.approve'), t('ap.deny'), t('ap.handoff')]
+            ).map((x, i) => (
+              <span
+                key={i}
+                fg={i === pick ? C.text : C.dim}
+                bg={i === pick ? C.selBg : undefined}
+              >{` ${i + 1} ${x} `}</span>
+            ))}
+          </text>
+        </>
+      ) : qq && q.other ? (
+        <>
+          {qHead}
+          <box
+            flexDirection="row"
+            height={1}
+            flexShrink={0}
+          >
+            <text
+              fg={C.accent}
+              flexShrink={0}
+            >
+              {'› '}
+            </text>
+            <input
+              focused={!pop}
+              value={q.typed}
+              onInput={(v: string) => q.other && !q.done && setQ({ typed: v })}
+              onSubmit={otherAnswer}
+              placeholder={t('q.otherPlaceholder')}
+              flexGrow={1}
+            />
+          </box>
+        </>
+      ) : qq ? (
+        <>
+          {qHead}
+          {[...qq.options, ...(qq.custom ? [{ label: t('q.other'), description: t('q.otherHint') }] : [])].map(
+            (o, j) => {
+              const on = j === q.pick,
+                mark = qq.multi && j < qq.options.length ? (q.sel.includes(j) ? '☑' : '☐') : `${j + 1}`,
+                room = mainW - 8 - o.label.length
+              return (
+                <text
+                  key={j}
+                  height={1}
+                  flexShrink={0}
+                  wrapMode="none"
+                >
+                  <span fg={C.accent}>{on ? '› ' : '  '}</span>
+                  <span fg={mark === '☑' ? C.accent : C.dim}>{mark} </span>
+                  <span
+                    fg={on ? C.bright : C.text}
+                    bg={on ? C.selBg : undefined}
+                  >
+                    {on ? <b>{` ${o.label} `}</b> : o.label}
+                  </span>
+                  {o.description && room > 3 && <span fg={C.dim}>{cut(`  ${o.description}`, room)}</span>}
+                </text>
+              )
+            },
+          )}
+        </>
+      ) : (
+        <>
+          {run.lines.map((x, i) => (
+            <Click
+              key={i}
+              click={() => openRun(x)}
+            >
+              <text
+                height={1}
+                flexShrink={0}
+                wrapMode="none"
+              >
+                <span fg={x.kind === 'script' ? C.ok : C.dim}>{x.text.slice(0, 2)}</span>
+                <span fg={C.text}>{cut(x.text.slice(2), aw - 2 - (i ? 0 : hint.length))}</span>
+                {!i && <span fg={C.dim}>{hint}</span>}
+              </text>
+            </Click>
+          ))}
+          {run.more > 0 && (
+            <Click click={() => openRun(runLines[3])}>
+              <text
+                height={1}
+                flexShrink={0}
+                wrapMode="none"
+                fg={C.dim}
+              >
+                {'  '}
+                {t('run.more', { n: run.more })}
+              </text>
+            </Click>
+          )}
+          {lostHere.length > 0 && (
+            <text
+              height={1}
+              flexShrink={0}
+              wrapMode="none"
+              fg={C.warn}
+            >
+              {cut(`⚠ ${t('lost.notice')}`, aw - 30)}
+              <span fg={C.dim}>{`  M-c ${t('lost.copy')} · M-x ${t('lost.dismiss')}`}</span>
+            </text>
+          )}
+          {pics.length > 0 && (
+            <text
+              height={1}
+              flexShrink={0}
+              wrapMode="none"
+              fg={C.text}
+            >
+              {pics.map((x) => t('attach.chip', { tag: tag(x.n), ext: imgExt(x.mime), size: kb(x.bytes) })).join('  ')}
+              <span fg={C.dim}>
+                {'  '}
+                {t('attach.tuiHint')}
+              </span>
+            </text>
+          )}
+          {todos && (
+            <PlanLine
+              items={todos}
+              width={aw}
+            />
+          )}
+          <box
+            flexDirection="row"
+            height={inRows}
+            flexShrink={0}
+          >
+            <text
+              fg={bang ? C.shell : plan ? C.plan : typing ? C.accent : C.dim}
+              flexShrink={0}
+            >
+              {bang ? '! ' : asksHuman(cur.session) ? '? ' : plan ? '◇ ' : '› '}
+            </text>
+            <textarea
+              key={cur.key}
+              ref={inputRef}
+              focused={typing}
+              initialValue={unbang(drafts.current.get(cur.key) ?? '')}
+              onContentChange={onText}
+              onCursorChange={reslash}
+              onSubmit={submit}
+              flexGrow={1}
+              wrapMode="char"
+              keyBindings={COMPOSER_KEYS}
+              placeholder={
+                bang
+                  ? t('tui.shellPlaceholder')
+                  : asksHuman(cur.session)
+                    ? t('factory.answerPrompt')
+                    : typing
+                      ? t(plan ? 'tui.planPlaceholder' : 'tui.messagePlaceholder', { agent: cur.session.agent })
+                      : t('tui.composeHint')
+              }
+              placeholderColor={C.dim}
+              textColor={C.text}
+              focusedTextColor={C.text}
+            />
+          </box>
+        </>
+      )
+    slash = slashList.length > 0 && (
+      <box
+        position="absolute"
+        left={2}
+        right={2}
+        bottom={inRows + 2 + picRows}
+        zIndex={5}
+        backgroundColor={C.bg}
+        flexDirection="column"
+      >
+        {slashRows(slashMax, mainW - 4)}
+      </box>
+    )
+  }
+  return { composer, slash, typed, segs }
+}

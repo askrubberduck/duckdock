@@ -1,0 +1,270 @@
+import { type TextareaRenderable } from '@opentui/core'
+import { useRef, useState, useEffect } from 'react'
+
+import { type Key, notify, selectedRow, state, recall, asksHuman } from '../../client/store.ts'
+import { type Client } from '../../client/types.ts'
+import { t } from '../../i18n/index.ts'
+import { MAX_IMAGES, type SlashCommand } from '../../protocol.ts'
+import { askAnswer } from '../cards.tsx'
+import { type Pic, type TuiImage, freeN, tag, imagePaths, fileImage, kept } from '../clip.ts'
+import { slashAt, SLASH } from '../keys.ts'
+import { isShell, unbang, COMPOSER_MAX, textRows, run } from '../nav.ts'
+import { type synced } from '../synced.ts'
+import { type Nav } from './use-nav.ts'
+
+// The composer: each chat's draft and images, the slash query's state, history recall and sending.
+type Shared = ReturnType<typeof synced>
+type ComposerModel = Pick<Nav, 'cur' | 'focus' | 'focusOn' | 'pop'> & {
+  call: Client['call']
+  savedDrafts: Shared['drafts']
+  shared: Shared
+  late: { reslash: () => void; slashRun: (name: string) => void }
+}
+export function useComposer(m: ComposerModel) {
+  const { call, cur, focus, focusOn, pop, savedDrafts, shared } = m
+  const { reslash, slashRun } = m.late
+  // Composer drafts, per chat, live outside React state: typing must not re-render the transcript.
+  const drafts = useRef(savedDrafts)
+  const inputRef = useRef<TextareaRenderable>(null)
+  const formRef = useRef<TextareaRenderable>(null) // the new-chat form's first message
+  const [formRows, setFormRows] = useState(1)
+  const hist = useRef<{ k?: Key; i: number; draft: string; shown: string }>({ i: -1, draft: '', shown: '' }) // see histKey
+  // Images waiting to go with each chat's next message, each named by its placeholder in the draft (clip.ts tag);
+  // numbered per chat for the session.
+  const [atts, setAttsState] = useState(new Map<Key, Pic[]>())
+  const attsRef = useRef(atts)
+  const setAtts = (k: Key, xs: Pic[]) => setAttsState((attsRef.current = new Map(attsRef.current).set(k, xs)))
+  const picN = useRef(new Map<Key, number>())
+  // The placeholder goes at the cursor, or at the end of a draft not in the composer (a paste that landed late).
+  const attach = (k: Key, img: TuiImage) => {
+    const xs = attsRef.current.get(k) ?? []
+    if (xs.length >= MAX_IMAGES) return notify(t('attach.many', { n: MAX_IMAGES }))
+    if (isShell(drafts.current.get(k))) return notify(t('attach.shell'))
+    const ta = selectedRow()?.key === k ? inputRef.current : null
+    const text = ta?.plainText ?? drafts.current.get(k) ?? ''
+    const n = freeN((picN.current.get(k) ?? 0) + 1, text)
+    picN.current.set(k, n)
+    setAtts(k, [...xs, { ...img, n }])
+    if (ta) ta.insertText(tag(n))
+    else drafts.current.set(k, text + tag(n))
+  }
+  // Rows the composer's text takes (it grows with it, up to COMPOSER_MAX).
+  const [inRows, setInRows] = useState(1)
+  // Only the slash query is state: plain typing re-renders nothing, "/…" typing the popup.
+  const [slashQ, setSlashQ] = useState<string | null>(null)
+  const [slashMid, setSlashMid] = useState(false) // the "/" word is not at the start: no duckdock builtins
+  const setSlash = (x: ReturnType<typeof slashAt>) => (setSlashQ(x?.q ?? null), setSlashMid(!!x?.from))
+  const [bang, setBang] = useState(false) // mirrors isShell(the draft), for the render
+  const plan = !!cur?.session.plan && !bang // plan mode tints the composer; a ! line goes to the shell
+  // A clean draft changed elsewhere, open in the composer: shown (onText then finds the draft unchanged, no op). cur, not
+  // the selection: until the next render the mounted textarea is still this render's chat's.
+  shared.hides = (k) => hist.current.k === k && hist.current.i >= 0
+  shared.onDraft = (k, text) => {
+    const ta = inputRef.current
+    if (!ta || cur?.key !== k) return
+    if (hist.current.k === k && hist.current.i >= 0) return void (hist.current.draft = text) // back from recall to it
+    ta.setText(unbang(text))
+    ta.gotoBufferEnd()
+    setBang(isShell(text)) // only a "!" changed: setText of the same text fires no change
+    setSlash(isShell(text) ? null : slashAt(text, text.length))
+  }
+  // Another chat: the composer takes that chat's draft and its height.
+  useEffect(() => {
+    const d = (cur && drafts.current.get(cur.key)) ?? ''
+    setInRows(Math.min(COMPOSER_MAX, d.split('\n').length))
+    setSlash(isShell(d) ? null : slashAt(d, d.length))
+    setBang(isShell(d))
+    setSlashShut(null)
+    hist.current = { i: -1, draft: '', shown: '' }
+  }, [cur?.key])
+  // The composer mounts (another view, another chat, the first) with its draft and the cursor at 0: it goes after the text.
+  const composing = !pop && focus === 'composer'
+  useEffect(() => void (composing && inputRef.current?.gotoBufferEnd()), [composing, cur?.key])
+  const [cmds, setCmds] = useState<SlashCommand[]>([])
+  const [slashErr, setSlashErr] = useState('') // why the agent's list is missing
+  const [slashIdx, setSlashIdx] = useState(0)
+  const [slashShut, setSlashShut] = useState<string | null>(null) // the query esc closed it at
+  // Typed or pasted while no input had focus: into the composer of the selected chat. Focused at once, so the
+  // rest of a burst (before the next render) lands in it.
+  function compose(s: string) {
+    if (!cur) return void notify(t('tui.noChatToType'))
+    const text = (drafts.current.get(cur.key) ?? '') + s
+    drafts.current.set(cur.key, text)
+    if (inputRef.current)
+      (inputRef.current.setText(unbang(text)), inputRef.current.gotoBufferEnd(), inputRef.current.focus())
+    setBang(isShell(text)) // setText of the same text fires no change
+    focusOn('composer')
+  }
+  // Text the composer would take whole that is only image paths (dragged files) attaches them instead. true: it did.
+  function attachPath(s: string) {
+    const ps = cur && !isShell(drafts.current.get(cur.key)) && imagePaths(s) // in a shell command a path is text
+    if (!ps) return false
+    for (const p of ps) {
+      try {
+        attach(cur.key, fileImage(p)) // past MAX_IMAGES: refused with a notice
+      } catch (e) {
+        notify(`✕ ${(e as Error).message}`)
+      }
+    }
+    return true
+  }
+  // ↑/↓ recall this chat's sent messages; an edit makes the recalled text the draft.
+  function histKey(up: boolean) {
+    const ta = inputRef.current
+    if (!ta || !cur || isShell(drafts.current.get(cur.key))) return false
+    const h = hist.current.k === cur.key ? hist.current : (hist.current = { k: cur.key, i: -1, draft: '', shown: '' })
+    const sent = (state.events.get(cur.key) ?? []).flatMap((e) => (e.type === 'user' ? [e.text] : [])).reverse()
+    const i = recall(sent.length, h.i, up, ta.logicalCursor.row, ta.lineCount)
+    if (i === null) return false
+    if (h.i < 0) h.draft = ta.plainText
+    h.i = i
+    h.shown = i < 0 ? h.draft : sent[i]!
+    ta.setText(h.shown)
+    ta.gotoBufferEnd()
+    return true
+  }
+  function onText() {
+    const ta = inputRef.current
+    if (!ta || !cur) return
+    // a recalled message is not the draft: switching chats mid-recall keeps the draft
+    const h = hist.current,
+      recalling = h.k === cur.key && h.i >= 0 && ta.plainText === h.shown
+    if (h.i >= 0 && !recalling) h.i = -1
+    const shell = isShell(drafts.current.get(cur.key))
+    // a leading "!" turns shell mode on and goes from the text (this runs again for the setText)
+    if (!recalling && !shell && isShell(ta.plainText))
+      return void (drafts.current.set(cur.key, ta.plainText), ta.setText(unbang(ta.plainText)), ta.gotoBufferEnd())
+    const d = recalling ? h.draft : (shell ? '!' : '') + ta.plainText,
+      xs = attsRef.current.get(cur.key) ?? []
+    drafts.current.set(cur.key, d)
+    if (kept(d, xs).length < xs.length) setAtts(cur.key, kept(d, xs)) // a placeholder edited away drops its image
+    reslash()
+    setBang(isShell(d))
+    setInRows(textRows(ta))
+  }
+  const answering = useRef(new Set<Key>()) // chats whose factory.answer is under way (submit)
+  function submit() {
+    if (!cur) return
+    if (hist.current.i >= 0 && inputRef.current)
+      ((hist.current.i = -1), drafts.current.set(cur.key, inputRef.current.plainText)) // sending a recalled one
+    else onText() // OpenTUI reports an edit on a microtask: keys typed in this enter's burst are not in the draft yet
+    const value = drafts.current.get(cur.key) ?? ''
+    const k = cur.key,
+      imgs = kept(value, attsRef.current.get(k) ?? [])
+    if (!value.trim() && !imgs.length) return
+    if (isShell(value)) {
+      const command = value.slice(1).trim()
+      if (command)
+        void run(
+          call(cur.host.name, 'session.shell', { session: cur.session.id, command }).then(() => {
+            if (drafts.current.get(k) !== value) return // typed on meanwhile
+            drafts.current.delete(k)
+            if (selectedRow()?.key === k) (inputRef.current?.setText(''), setBang(false))
+          }),
+        )
+      return
+    }
+    // A typed path to an image: attached (its placeholder replacing the path), not sent.
+    if (imagePaths(value)) return void (drafts.current.delete(k), inputRef.current?.setText(''), attachPath(value))
+    // duckdock's own: a binding's action, the draft gone.
+    const name = value.trim().slice(1)
+    if (value.trim().startsWith('/') && Object.hasOwn(SLASH, name)) {
+      drafts.current.delete(k)
+      inputRef.current?.setText('')
+      return slashRun(name)
+    }
+    // /dismiss <finding> <reason>: a finding of the chat's review (the one a reviewer chat reviews); refused: the text stays.
+    const dm = /^\/dismiss\s+(\S+)\s+([\s\S]+)$/.exec(value.trim())
+    if (dm)
+      return void run(
+        call(cur.host.name, 'workspace.review_dismiss', {
+          session: cur.session.reviewOf ?? cur.session.id,
+          finding: dm[1]!,
+          reason: dm[2]!.trim(),
+        }).then(() => {
+          if (drafts.current.get(k) !== value) return
+          drafts.current.delete(k)
+          if (selectedRow()?.key === k) inputRef.current?.setText('')
+        }),
+      )
+    // As in the app; refused: the text stays.
+    if (value.trim() === '/compact')
+      return void run(
+        call(cur.host.name, 'session.compact', { session: cur.session.id }).then(() => {
+          if (drafts.current.get(k) !== value) return // typed on meanwhile
+          drafts.current.delete(k)
+          if (selectedRow()?.key === k) inputRef.current?.setText('')
+        }),
+      )
+    // A line builder asking the human: the prompt (its ? mark) answers it (factory.answer), as the app's card does, one
+    // send at a time; refused, the text stays. A /command goes the usual way; images are no part of an answer.
+    const a = asksHuman(cur.session) && !value.trim().startsWith('/') ? cur.session.asking! : undefined
+    if (a && imgs.length) return void notify(`✕ ${t('factory.answerNoImages')}`)
+    if (a) {
+      if (answering.current.has(k)) return
+      answering.current.add(k)
+      return void run(
+        call(cur.host.name, 'factory.answer', { project: a.project, key: a.key, text: askAnswer(value, a.options) })
+          .then(() => {
+            if (drafts.current.get(k) !== value) return // typed on meanwhile
+            drafts.current.delete(k)
+            if (selectedRow()?.key === k) inputRef.current?.setText('')
+          })
+          .finally(() => answering.current.delete(k)),
+      )
+    }
+    const pics = attsRef.current.get(k) ?? []
+    drafts.current.delete(k)
+    inputRef.current?.setText('')
+    if (pics.length) setAtts(k, [])
+    // Refused: the text and its images come back, unless the chat got a new draft meanwhile.
+    void run(
+      call(cur.host.name, 'session.send', {
+        session: cur.session.id,
+        text: value,
+        ...(imgs.length && { images: imgs.map(({ mime, data }) => ({ mime, data })) }),
+      }).catch((e) => {
+        if (!drafts.current.get(k) && !attsRef.current.get(k)?.length) {
+          if (hist.current.k === k) hist.current.i = -1 // a recalled message showing meanwhile gives way
+          drafts.current.set(k, value)
+          setAtts(k, pics)
+          if (selectedRow()?.key === k) (inputRef.current?.setText(value), inputRef.current?.gotoBufferEnd())
+        }
+        throw e
+      }),
+    )
+  }
+
+  return {
+    drafts,
+    inputRef,
+    formRef,
+    formRows,
+    setFormRows,
+    atts,
+    attsRef,
+    setAtts,
+    attach,
+    inRows,
+    slashQ,
+    slashMid,
+    setSlash,
+    bang,
+    setBang,
+    plan,
+    cmds,
+    setCmds,
+    slashErr,
+    setSlashErr,
+    slashIdx,
+    setSlashIdx,
+    slashShut,
+    setSlashShut,
+    compose,
+    attachPath,
+    histKey,
+    onText,
+    submit,
+  }
+}
+export type Composer = ReturnType<typeof useComposer>
