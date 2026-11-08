@@ -20,7 +20,9 @@ import {
   type SessionEvent,
   type Workspace,
 } from '../protocol.ts'
-import { C, cardsBefore, Click, Entry, Omitted, RemoteLine, tree, useLinkClick, wsRows } from './views.tsx'
+import { wsRows } from './panel.tsx'
+import { cardsBefore, Entry, Omitted, RemoteLine, tree, useLinkClick } from './transcript.tsx'
+import { C, Click } from './views.tsx'
 
 import tokensCss from '../app/ui/tokens.css' with { type: 'text' }
 

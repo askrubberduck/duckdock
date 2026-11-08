@@ -9,8 +9,10 @@ import { act, useMemo, type ReactNode } from 'react'
 
 import { FACTORY_LOOK } from '../client/look.ts'
 import type { AgentEvent, SessionEvent } from '../protocol.ts'
+import { Approval, AskBlock, Dispute, statePip, Verdict } from './cards.tsx'
 import { CardLine } from './lane.tsx'
-import { Approval, AskBlock, C, Dispute, Entry, statePip, tree, Verdict } from './views.tsx'
+import { Entry, tree } from './transcript.tsx'
+import { C } from './views.tsx'
 
 async function draw(el: ReactNode) {
   const s = await testRender(<box flexDirection="column">{el}</box>, { width: 70, height: 20 })

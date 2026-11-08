@@ -3,8 +3,8 @@ import { notify } from '../../client/store.ts'
 import { needText, type LaneData } from '../../client/ticket-lane.ts'
 import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
+import { askAnswer } from '../cards.tsx'
 import { cut } from '../keys.ts'
-import { askAnswer } from '../views.tsx'
 import type { Cur, Run, SetPop } from './pop.ts'
 
 // ^a: the chat's needs-you answer (client/lane.ts needOf), as /factory gives it; the builder's own question is the

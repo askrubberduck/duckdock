@@ -23,9 +23,10 @@ import { key, notify, state, type Key } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { GATE, RUNNING, type Params, type Project, type Result, type ViewState } from '../../protocol.ts'
+import { statePip } from '../cards.tsx'
 import { cut, width } from '../keys.ts'
 import { writesDoc } from '../lane.ts'
-import { C, statePip } from '../views.tsx'
+import { C } from '../views.tsx'
 import type { Item, Pop, Run, SetPop } from './pop.ts'
 
 type Lists = Record<string, Result<'factory.list'>>

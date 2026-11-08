@@ -1,0 +1,275 @@
+import { type ReactNode } from 'react'
+
+import { TRUST_LOOK } from '../client/look.ts'
+import { t } from '../i18n/index.ts'
+import { type Project, type SettingsView } from '../protocol.ts'
+import { choiceLine, cut, cutStart, windowStart } from './keys.ts'
+import { Click, C, textRow } from './views.tsx'
+
+export interface Field {
+  key: string
+  label: string
+  choices?: string[] // cycled with left/right
+  shown?: string // read-only text; enter opens a menu for it
+  node?: (focused: boolean) => ReactNode // its own editor in place of the one-line input (rows tall)
+  rows?: number
+}
+
+// width: the popup's inside; a choices row too wide for it shows a window around the pick (keys.ts choiceLine).
+export function Form({
+  fields,
+  values,
+  focus,
+  width,
+  onInput,
+  onSubmit,
+  pick,
+}: {
+  fields: Field[]
+  width: number
+  values: Record<string, string>
+  focus: number
+  onInput: (k: string, v: string) => void
+  onSubmit: (k: string, v: string) => void
+  pick: (i: number) => void
+}) {
+  const lw = Math.max(...fields.map((f) => f.label.length)) + 3
+  return (
+    <box
+      flexDirection="column"
+      flexGrow={1}
+    >
+      {fields.map((f, i) => (
+        <Click
+          key={f.key}
+          height={f.rows ?? 1}
+          flexShrink={1}
+          click={() => pick(i)}
+        >
+          <text
+            fg={i === focus ? C.accentText : C.dim}
+            width={lw}
+            flexShrink={0}
+            wrapMode="none"
+          >
+            {i === focus ? '›' : ' '} {f.label}
+          </text>
+          {f.node ? (
+            f.node(i === focus)
+          ) : f.shown !== undefined ? (
+            <text
+              fg={C.text}
+              wrapMode="none"
+            >
+              {f.shown}
+              {i === focus ? (
+                <span fg={C.dim}>
+                  {'  '}
+                  {t('tui.enterOpen')}
+                </span>
+              ) : null}
+            </text>
+          ) : f.choices ? (
+            <text
+              fg={C.text}
+              wrapMode="none"
+            >
+              {choiceLine(f.choices, values[f.key], width - lw)}
+            </text>
+          ) : (
+            <input
+              focused={i === focus}
+              value={values[f.key] ?? ''}
+              flexGrow={1}
+              onInput={(v) => onInput(f.key, v)}
+              onSubmit={(v: unknown) => onSubmit(f.key, v as string)}
+            />
+          )}
+        </Click>
+      ))}
+    </box>
+  )
+}
+
+export function Trust({ p, v }: { p: Project; v: SettingsView | null }) {
+  const tr = v?.trust
+  return (
+    <box
+      flexDirection="column"
+      flexGrow={1}
+    >
+      <text
+        flexShrink={0}
+        fg={C[TRUST_LOOK[p.trustColor].role]}
+      >
+        {TRUST_LOOK[p.trustColor].glyph} {t(`trust.${p.trustColor}`)}
+      </text>
+      {(['trusted', 'ask', 'unsafe'] as const).map((m) => (
+        <text
+          key={m}
+          flexShrink={0}
+          fg={m === p.trustMode ? C.accentText : C.dim}
+        >
+          {m === p.trustMode ? '›' : ' '} {t(`trust.mode.${m}`)} <span fg={C.dim}>{t(`settings.project.${m}`)}</span>
+        </text>
+      ))}
+      {v ? (
+        <>
+          <text
+            flexShrink={0}
+            marginTop={1}
+            fg={C.text}
+          >
+            {v.source ?? t('settings.project.none')}
+            {tr ? ` · ${t(`settings.project.state.${tr.state}`)}` : ''}
+            {tr?.hash ? ` · ${tr.hash.slice(0, 12)}` : ''}
+          </text>
+          {v.error ? (
+            <text
+              flexShrink={0}
+              fg={C.err}
+            >
+              {v.error}
+            </text>
+          ) : null}
+          {v.warning ? (
+            <text
+              flexShrink={0}
+              fg={C.warn}
+            >
+              {v.warning}
+            </text>
+          ) : null}
+          {p.trustMode === 'unsafe' && v.fileText !== undefined ? (
+            <text
+              flexShrink={0}
+              fg={C.err}
+            >
+              {t('settings.project.unsafeIgnored')}
+            </text>
+          ) : null}
+          <box
+            border
+            borderColor={C.dim}
+            flexGrow={1}
+          >
+            <scrollbox flexGrow={1}>
+              <text
+                flexShrink={0}
+                fg={v.fileText === undefined ? C.dim : C.text}
+              >
+                {v.fileText ?? t('settings.project.noFile')}
+              </text>
+            </scrollbox>
+          </box>
+        </>
+      ) : (
+        <text
+          flexShrink={0}
+          fg={C.dim}
+        >
+          …
+        </text>
+      )}
+    </box>
+  )
+}
+
+// The one popup frame (menu, confirm, form, tasks): centred over everything, esc closes.
+export function Popup({
+  title,
+  cols,
+  rows,
+  height,
+  width = 100,
+  hint,
+  children,
+}: {
+  title: string
+  cols: number
+  rows: number
+  height: number
+  width?: number
+  hint: string
+  children: ReactNode
+}) {
+  const w = Math.max(3, Math.min(cols - 4, width))
+  const h = Math.max(3, Math.min(rows - 2, height))
+  return (
+    <box
+      position="absolute"
+      left={Math.max(0, Math.floor((cols - w) / 2))}
+      top={Math.max(0, Math.floor((rows - h) / 2))}
+      width={w}
+      height={h}
+      zIndex={10}
+      border
+      borderColor={C.accent}
+      backgroundColor={C.bg}
+      title={title.includes(' › ') ? cutStart(title, w - 4) : cut(title, w - 4)}
+      flexDirection="column"
+    >
+      <box
+        flexDirection="column"
+        flexGrow={1}
+      >
+        {children}
+      </box>
+      <text
+        fg={C.dim}
+        flexShrink={0}
+        wrapMode="none"
+      >
+        {cut(hint, w - 2)}
+      </text>
+    </box>
+  )
+}
+
+// Menu body: a filter (or path) line, then the matching items with the selection in view.
+export function MenuList({
+  q,
+  items,
+  idx,
+  height,
+  prompt = '/',
+  pick,
+}: {
+  q: string
+  items: { left: string; right: string; fg?: string; glyph?: [string, string] }[]
+  idx: number
+  height: number
+  prompt?: string
+  pick: (i: number) => void
+}) {
+  const start = windowStart(idx, items.length, height)
+  return (
+    <>
+      <text
+        fg={q ? C.text : C.dim}
+        flexShrink={0}
+        wrapMode="none"
+      >
+        {prompt} {q}
+      </text>
+      {items.length ? (
+        items.slice(start, start + height).map((it, i) => (
+          <Click
+            key={start + i}
+            flexDirection="column"
+            click={() => pick(start + i)}
+          >
+            {textRow(String(start + i), it.left, it.right, it.fg, it.glyph).node(start + i === idx, true)}
+          </Click>
+        ))
+      ) : (
+        <text
+          fg={C.dim}
+          flexShrink={0}
+        >
+          {t('tui.nothing')}
+        </text>
+      )}
+    </>
+  )
+}

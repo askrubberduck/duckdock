@@ -173,6 +173,7 @@ import {
   type Tickets,
   type TicketView,
 } from '../tickets.ts'
+import { AskBlock, askAnswer, QChip, Dispute, LineQuestion, Verdict } from './cards.tsx'
 import {
   clipImage,
   clipText,
@@ -240,41 +241,22 @@ import { itemOf, laneLines, optionLine, roundsFor, type LaneData } from './lane.
 import { CardLine, PinLine, PlanLine, TaskBox } from './lane.tsx'
 import { listing, listingOptions, listings } from './listing.ts'
 import { dismissShown, label, shown as noticeShown, take } from './notices.ts'
+import { FileLine, Panel, Tabs, WsInfo, wsRows, wsStack } from './panel.tsx'
+import { Form, MenuList, Popup, Trust, type Field } from './popup.tsx'
 import { synced } from './synced.ts'
 import {
-  AskBlock,
-  askAnswer,
-  C,
   cardsBefore,
   chatNear,
-  Click,
-  QChip,
-  Dispute,
   Duck,
   Entry,
-  FileLine,
-  LineQuestion,
   Omitted,
-  Verdict,
-  onTick,
   RemoteLine,
   TODO_FG,
   useLinkClick,
   Working,
-  Form,
-  MenuList,
-  Panel,
-  Popup,
-  Tabs,
-  textRow,
   tree,
-  Trust,
-  WsInfo,
-  wsRows,
-  wsStack,
-  type Field,
-  type Row,
-} from './views.tsx'
+} from './transcript.tsx'
+import { C, Click, onTick, textRow, type Row } from './views.tsx'
 import { watchdog, watchdogAway } from './watchdog.ts'
 
 // Code colors: the desktop's Shiki theme (pierre-dark), the first tokenColors rule naming the scope.
