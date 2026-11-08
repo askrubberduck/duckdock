@@ -256,3 +256,144 @@ test('the ticket page: the needs-you bar answered in place, gone after the answe
     (s) => s.includes('EXECUTION') && s.includes('ENG-166') && !s.includes('▌needs you'),
   )
 })
+
+// §3.4 step 8: ^k is one palette, from the composer too.
+test('^k is one palette, from the composer too: a chat, a workspace, an action, the activity log', async () => {
+  const h = await fresh()
+  await h.type('hi')
+  await h.keys('C-k') // not the composer's kill-line
+  await h.until(
+    'the palette, the waiting chat first',
+    (s) => s.includes('chats · workspaces · actions') && /│› ! app › clean build dir\s/.test(s),
+  )
+  await h.keys('Escape')
+  await h.until('the draft kept', (s) => s.includes('› hi'))
+  await h.keys('C-k')
+  await h.type('usage')
+  await h.until('the usage action first', (s) => /│› context window and plan limits\s+\/usage│/.test(s))
+  await h.keys('Enter')
+  await h.until('the usage popup', (s) => s.includes('usage · claude · local'))
+  h.later(1100) // not an esc esc
+  await h.keys('Escape')
+  h.later(1100)
+  await h.keys('Escape', 'C-k') // back to the palette, then closed
+  await h.type('long refactor')
+  await h.until('the workspace row', (s) => /│› +app › Long refactor\s+workspace/.test(s))
+  await h.keys('Escape', 'C-k')
+  await h.type('activity')
+  await h.keys('Enter')
+  await h.until('the activity log', (s) => /─palette › activity─/.test(s) && s.includes('local agent.usage'))
+  expect(h.calls).toContainEqual(['local', 'agent.usage', expect.anything()])
+})
+
+// The host, usage and trust popups are lists (their rows and runs: items/menus.test.ts): a digit types a filter; each
+// popup's title names what it lists.
+test('the host popup is a list: a digit types its filter; usage and trust name theirs', async () => {
+  const h = await fresh()
+  await h.type('/host')
+  await h.keys('Enter')
+  await h.until("the host's rows", (s) => s.includes('host · local') && /│› log in claude\s/.test(s))
+  await h.keys('1') // was: log in claude
+  await h.until('a filter', (s) => s.includes('│/ 1') && !s.includes('where should its page open'))
+  await h.keys('Escape')
+  await h.type('/usage')
+  await h.keys('Enter')
+  await h.until('the usage popup', (s) => s.includes('usage · claude · local'))
+  await h.keys('Escape')
+  await h.type('/trust')
+  await h.keys('Enter')
+  await h.until('the trust popup', (s) => s.includes('trust · demo') && /│[› ] trusted\s/.test(s))
+})
+
+// Labs: /labs only once typed; /factory nowhere until its lab is on, then in the palette.
+test('/labs turns Factory on: /factory absent before, listed after', async () => {
+  const h = await appHarness() // no prefs file: no lab on
+  await h.until('the workspaces', (s) => s.includes('Request logging'))
+  await h.keys('C-k')
+  await h.type('factory')
+  await h.until('the palette without it', (s) => s.includes('│/ factory') && !s.includes('/factory'))
+  await h.keys('Escape', 'C-k')
+  await h.type('devices') // the remote lab's, off too
+  await h.until('the palette without /devices', (s) => s.includes('│/ devices') && !s.includes('/devices'))
+  await h.keys('Escape', 'C-k')
+  await h.type('lab')
+  await h.until('the palette without /labs', (s) => s.includes('│/ lab') && !s.includes('/labs'))
+  await h.type('s')
+  await h.until('the labs row', (s) => /│› Labs: features in testing\s+\/labs│/.test(s))
+  await h.keys('Enter')
+  await h.until('the lab, off', (s) => /Factory\s+off/.test(s))
+  await h.keys('Enter')
+  await h.until('the lab, on', (s) => /Factory\s+on/.test(s))
+  h.later(1100)
+  await h.keys('Escape')
+  h.later(1100)
+  await h.keys('Escape', 'C-k') // back to the palette, then closed
+  await h.type('factory')
+  await h.until('the palette row', (s) => s.includes('/factory'))
+})
+
+// The ticket page loads (tickets.view, factory.list) after its row in ? ran and closed the keys' list: it still opens
+// under that list; esc goes back to it. A pick on the page (m: a comment) goes back to it too, and the page reloads there.
+test('a popup opened after its load keeps its parent; a pick in it goes back one', async () => {
+  const h = await appHarness()
+  await h.until('the workspaces', (s) => s.includes('Fix the login redirect loop'))
+  await h.keys('C-k')
+  await h.type('Fix the login redirect loop')
+  await h.until('the workspace row', (s) => /│› +demo › Fix the login redirect loop\s+workspace/.test(s))
+  await h.keys('Enter', '?')
+  await h.until("the workspaces' keys", (s) => s.includes('keys · workspaces'))
+  await h.type('description, comments')
+  await h.keys('Enter')
+  await h.until(
+    'the ticket page, under the keys',
+    (s) => s.includes('keys · workspaces › ENG-142') && s.includes('ENG-142 · In Progress'),
+  )
+  await h.keys('Escape')
+  await h.until(
+    'the keys again, not closed',
+    (s) => s.includes('keys · workspaces') && !s.includes('ENG-142 · In Progress'),
+  )
+  h.later(1100) // not an esc esc
+  await h.keys('Enter')
+  await h.until('the page again', (s) => s.includes('ENG-142 · In Progress'))
+  h.later(450) // CONFIRM_DELAY
+  await h.keys('m')
+  await h.until(
+    'the comment prompt, under the page',
+    (s) => s.includes('Comment on ENG-142') && s.includes('keys · workspaces › ENG-142 ›'),
+  )
+  await h.keys('Escape')
+  await h.until(
+    'the page, the prompt canceled',
+    (s) => s.includes('ENG-142 · In Progress') && !s.includes('Comment on ENG-142'),
+  )
+  h.later(1100) // not an esc esc
+  await h.keys('m')
+  await h.until('the comment prompt again', (s) => s.includes('Comment on ENG-142'))
+  await h.type('on it')
+  await h.keys('Enter')
+  await h.until(
+    'the page again, under the keys',
+    (s) => s.includes('Commented on ENG-142') && s.includes('keys · workspaces › ENG-142'),
+  )
+  await h.keys('Escape')
+  await h.until('back to the keys', (s) => s.includes('keys · workspaces') && !s.includes('ENG-142 · In Progress'))
+})
+
+// workspace.diff and script.list run when their tab shows, not for each workspace picked.
+test('diff and scripts load when their tab shows', async () => {
+  const h = await appHarness()
+  await h.until('the workspaces', (s) => s.includes('Request logging'))
+  await h.keys('Tab', 'j', 'j', 'k') // through rows
+  // LOAD_DELAY (nav.ts) is a timer, not the clock: past it on the real one.
+  const past = performance.now() + 300
+  await h.until('past LOAD_DELAY', () => performance.now() > past)
+  const ran = (m: string) => h.calls.some(([, x]) => x === m)
+  expect(ran('workspace.diff')).toBe(false)
+  expect(ran('script.list')).toBe(false)
+  await h.keys('C-d')
+  await h.until('the changes tab', (s) => /│ changes \d+ │/.test(s) || s.includes('no changes'))
+  expect(ran('workspace.diff')).toBe(true)
+  await h.keys('C-s')
+  await h.until('script.list asked', () => ran('script.list'))
+})
