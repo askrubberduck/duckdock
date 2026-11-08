@@ -250,8 +250,7 @@ export function createGate(cx: Ctx) {
     if ('rule' in p)
       return go(r, `go by rule ${p.rule}`, { max_usd: p.auto.maxUsd ?? null, max_turns: p.auto.maxTurns ?? null }) // under its class's
     set(r, { reason: p.why })
-    if (cx.decideOf(r.project)) return void cx.gateFast(r)
-    if (cx.wants(r.project, 'gate')) cx.toProduct(r, 'gate', 0, r.prompt)
+    cx.escalate(r, 'gate', 0, r.prompt)
   }
   // The line's own write to tickets keys: a write batch's rows on one of them waiting still (proposed, deferred, queued),
   // their version as read just before it, move on to the version just after it, so its own write is no change since.

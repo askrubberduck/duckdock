@@ -184,7 +184,7 @@ export type Ctx = Deps & {
   // factory-product.ts: the product's decisions and its journal, the watch on them, the decide model's fast answers.
   productOf(project: string): (NonNullable<FactoryConfig['product']> & { brief: string }) | null
   wants(project: string, subject: FactorySubject): boolean
-  toProduct(r: ItemRow, subject: FactorySubject, at: number, matter: string, criterion?: string): void
+  escalate(r: ItemRow, subject: FactorySubject, at: number, matter: string, criterion?: string, product?: boolean): void
   journal(
     r: ItemRow,
     subject: FactorySubject,
@@ -207,9 +207,6 @@ export type Ctx = Deps & {
   decideOf(project: string): DecideModel | null
   admitted(project: string, q: string, dc: DecideModel): boolean
   advise(r: ItemRow): void
-  gateFast(r0: ItemRow): Promise<void>
-  disputeFast(r0: ItemRow, at: number, criterion: string, matter: string): Promise<void>
-  routeFast(r0: ItemRow, at: number, question: string): Promise<void>
   productTick(): void
   // factory-release.ts: the PR, its ticket's status, merge, held windows, escape, release and cut.
   pr(r: ItemRow, v?: FactoryVerdict): Promise<void>

@@ -819,6 +819,25 @@ export function createProduct(cx: Ctx) {
     if (to === 'human') return void log(r, r.state, r.state, 'question routed to the human by decide')
     onward(r, 'question', at, question)
   }
+  // A matter that waits for the human (a proposal no rule let go, a dispute, a question to the human): the decide model
+  // asked first, else the product if it wants the matter (product: the caller's read of wants; unread, read here), else
+  // it stays the human's.
+  const escalate = (
+    r: ItemRow,
+    subject: FactorySubject,
+    at: number,
+    matter: string,
+    criterion = '',
+    product?: boolean,
+  ) => {
+    if (decideOf(r.project))
+      return void (subject === 'gate'
+        ? gateFast(r)
+        : subject === 'dispute'
+          ? disputeFast(r, at, criterion, matter)
+          : routeFast(r, at, matter))
+    if (product ?? wants(r.project, subject)) toProduct(r, subject, at, matter, criterion)
+  }
   // With a decide model the open dispute or question is the human's (no product flag) till it goes on to the product
   // here: a restart or a settings change mid-ask never hides it from the human.
   const onward = (r: ItemRow, subject: 'dispute' | 'question', at: number, matter: string, criterion = '') => {
@@ -1016,16 +1035,13 @@ export function createProduct(cx: Ctx) {
     admitted,
     advise,
     decideOf,
-    gateFast,
     journal,
-    toProduct,
+    escalate,
     wants,
     weekSpent,
     byProduct,
     onProductTurn,
     onProductSession,
-    disputeFast,
-    routeFast,
     admissionOf,
     decisionOf,
     openOf,
