@@ -542,8 +542,7 @@ export function createRoles(cx: Ctx) {
           asks_attempt: r.attempts,
         })
         if (role) setTimeout(() => void cx.serial(r, () => roleStep(r)))
-        else if (cx.decideOf(r.project)) void cx.routeFast(r, ts, askText({ question, options }))
-        else if (product) cx.toProduct(r, 'question', ts, askText({ question, options }))
+        else cx.escalate(r, 'question', ts, askText({ question, options }), '', product)
         return {}
       },
       // A role's answer: only the asked role's chat of that item, while its question is open and unanswered. Untrusted:
@@ -598,8 +597,7 @@ export function createRoles(cx: Ctx) {
           disputes: r.disputes + 1,
         })
         const matter = `criterion ${c.id}: ${c.text}\n\nwhy (the builder's): ${why}\n\nevidence (the inspector's): ${c.evidence || '(none given)'}`
-        if (cx.decideOf(r.project)) void cx.disputeFast(r, ts, c.id, matter)
-        else if (product) cx.toProduct(r, 'dispute', ts, matter, c.id)
+        cx.escalate(r, 'dispute', ts, matter, c.id, product)
         return {}
       },
       // A role's verdict as the acceptor: only that role's chat of the delivered item. revert: the document it accepted,
