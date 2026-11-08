@@ -5,8 +5,10 @@ Conductor-like TUI for running Claude Code / Codex sessions on own SSH hosts. Bu
 - `src/protocol.ts` is the wire contract; change it first, then all users. A type with a schema
   (below) changes in its schema; `protocol.ts` re-exports it.
 - `bun run test` runs tests, files in parallel on half the cores (a worker per core flakes timing
-  tests): the slowest file is the wall time, so split a slow
-  file rather than grow it (shared helpers: `src/tui/tui-harness.ts`, `src/hostd/hostd-harness.ts`).
+  tests), all but the TUI's tmux tests (`tuiHarness`): `bun run test:slow` runs those, `bun run
+  test:all` both in one run. A new `tuiHarness` file goes into both patterns in `package.json`. The
+  wall time is the files' summed time over the workers, so a test's own cost is what to cut: share
+  its setup through the harnesses (`src/tui/tui-harness.ts`, `src/hostd/hostd-harness.ts`).
   `bun run dist` builds all targets; it needs every platform's OpenTUI native package, so install
   with `bun install --os='*' --cpu='*'`.
 - Run the zone you edited, not the full set:
@@ -14,9 +16,9 @@ Conductor-like TUI for running Claude Code / Codex sessions on own SSH hosts. Bu
   - `src/tui/**`: `bun run test:tui`.
   - `src/hostd/**`: `bun run test:hostd`.
   - `src/client/**`, `src/serve/**`, `src/adapters/**`, root `src/*.ts`: `bun run test:core`.
-  - `src/protocol.ts`, `src/test-setup.ts`, a harness, `package.json` or more than one zone: full
+  - `src/protocol.ts`, `src/test-setup.ts`, a harness, `package.json` or more than one zone:
     `bun run test`.
-  - Before a PR: one full `bun run test`, never during edit iterations.
+  - Before a PR: one `bun run test:all`, never during edit iterations.
   - Put a new test in its zone's directory. A `src/app` test that spawns a process (hostd, serve,
     tmux, git) moves from `test:ui` to `test:core`: add it to the `--path-ignore-patterns` of
     `test:ui` and to the paths of `test:core`. `test:ui` stays pure.
@@ -27,8 +29,8 @@ Conductor-like TUI for running Claude Code / Codex sessions on own SSH hosts. Bu
   Claude Code runs both on each edited file through `.claude/settings.json`.
 - oxfmt collapses runs of spaces in JSX text, as HTML would; the TUI prints them. Write padded text as a string:
   `<text>{'  ⎿  '}{x}</text>`, never `<text>  ⎿  {x}</text>`.
-- `test`, `test:tui`, `test:hostd` and `test:core` go through `scripts/test.sh`: it takes a machine
-  lock (`flock`, else macOS `lockf`) and waits for the run that holds it, because each run spawns
+- `test`, `test:slow`, `test:all`, `test:tui`, `test:hostd` and `test:core` go through
+  `scripts/test.sh`: it takes a machine lock (`flock`, else macOS `lockf`) and waits for the run that holds it, because each run spawns
   hostds, tmux and git by the hundred. Run heavy tests only through these scripts, never a bare
   `bun test --parallel`: that one ignores the lock.
 - hostd must not import `src/tui/` (headless hosts); `src/main.ts` loads modes lazily.
@@ -131,7 +133,7 @@ Conductor-like TUI for running Claude Code / Codex sessions on own SSH hosts. Bu
 - A refactor changes no output: the same messages, request order, SQL text, bound values, broadcast
   order and timers. Existing tests pass with their expectations unchanged. A behaviour change goes in
   its own commit, says so in its message, and needs the human's decision.
-- Each step is its own PR, gets an independent review, and runs one full `bun run test` on the
+- Each step is its own PR, gets an independent review, and runs one `bun run test:all` on the
   rebased branch before the merge. Fix the review's findings, or say in the PR why one waits.
 - A test that fails under the full run and passes alone, twice, is a load flake: say so in the PR.
   Do not fix it in an unrelated change. Known: `tui-tickets`, `tui-popups`, `hostlogin`,
