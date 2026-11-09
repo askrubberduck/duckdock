@@ -2,11 +2,12 @@ import { expect, test } from 'bun:test'
 
 import { t } from '../i18n/index.ts'
 import { asProjectId, asWorkspaceId } from '../ids.ts'
-import { canMove, landed, type FactoryItem, type FactoryState } from '../protocol.ts'
+import { canMove, landed, type FactoryItem, type FactoryLog, type FactoryState } from '../protocol.ts'
 import { factoryItem, item as pageItem, log, view } from './lane-fixture.ts'
 import {
   acceptable,
   blockersOf,
+  byText,
   checklistOf,
   critsOf,
   escapable,
@@ -18,6 +19,8 @@ import {
   needsHuman,
   openBlockers,
   pagePips,
+  pathOf,
+  pathText,
   pipsOf,
   pipText,
   railOf,
@@ -341,4 +344,81 @@ test("one state machine: deliver only from reviewing; landed by the item's done"
     escapable(item('A', 'accepted', { heldUntil: now - 1 }), now),
     escapable(item('K', 'kept', { heldUntil: now + 1 }), now),
   ]).toEqual([true, true, false, false])
+})
+
+// A queue row's path (pathOf): journal rows of one item, m minutes in.
+const step = (m: number, from: FactoryState | null, to: FactoryState, o: Partial<FactoryLog> = {}): FactoryLog => ({
+  project: asProjectId('p'),
+  key: 'Q1',
+  run: 1,
+  ts: now + m * 60_000,
+  from,
+  to,
+  reason: null,
+  by: null,
+  p: null,
+  ...o,
+})
+const path = (i: FactoryItem, l: FactoryLog[]) =>
+  pathOf(i, l).map((s) => [`${s.kind}:${s.mark}`, s.gate, s.by].filter(Boolean).join(' '))
+
+test("a queue row's path: clarify, deferred and back at the gate, then go by a rule; queued now", () => {
+  const l = [
+    step(0, null, 'proposed'),
+    step(1, 'proposed', 'proposed', { reason: 'clarify: which flag?', by: 'the human' }),
+    step(2, 'proposed', 'deferred', { by: 'decide:typesafe', p: 0.9 }),
+    step(3, 'deferred', 'proposed', { by: 'the human' }),
+    step(4, 'proposed', 'queued', { reason: 'by rule 2', by: 'rule 2' }),
+  ]
+  expect(path(item('Q1', 'queued'), l)).toEqual([
+    'in:d',
+    'gate:x clarify you',
+    'gate:d defer decide .90',
+    'gate:d go rule 2',
+    'queue:c',
+  ])
+  // still at the gate: its current step is the gate, no verdict
+  expect(path(item('Q1', 'proposed'), l.slice(0, 2)).at(-1)).toBe('gate:c')
+})
+
+test("a queue row's path: built again after a failed check, its reviewers current; nothing ahead", () => {
+  const l = [
+    step(0, null, 'proposed'),
+    step(1, 'proposed', 'queued', { by: 'decide:typesafe', p: 0.96 }),
+    step(2, 'queued', 'working'),
+    step(10, 'working', 'claimed'),
+    step(11, 'claimed', 'reviewing'),
+    step(12, 'reviewing', 'working', { reason: 'check failed: exit 1' }),
+    step(20, 'working', 'claimed'),
+    step(21, 'claimed', 'reviewing'),
+  ]
+  const i = item('Q1', 'reviewing')
+  expect(path(i, l)).toEqual([
+    'in:d',
+    'gate:d go decide .96',
+    'run:d',
+    'check:d',
+    'reviewers:x',
+    'check:d',
+    'reviewers:c',
+  ])
+  expect(pathText(pathOf(i, l)[1]!)).toBe('Gate · go · decide .96')
+})
+
+test("a queue row's path: the human's go and the line's own moves; by worded in src/client", () => {
+  const l = [step(0, null, 'proposed'), step(1, 'proposed', 'queued', { by: 'the human' })]
+  expect(path(item('Q1', 'queued'), l)).toEqual(['in:d', 'gate:d go you', 'queue:c'])
+  // the line's own (null by): no by on its step
+  expect(path(item('Q1', 'queued', { blocked: true }), [l[0]!, { ...l[1]!, by: null }])).toEqual([
+    'in:d',
+    'gate:d go',
+    'queue:x',
+  ])
+  expect([
+    byText('product:pm', null),
+    byText('role:architect', null),
+    byText('rule merge', null),
+    byText('decide:x', 1),
+    byText(null, 0.5),
+  ]).toEqual(['product + watch', 'architect', 'rule merge', 'decide 1.0', ''])
 })

@@ -400,10 +400,25 @@ export function blockersOf(
 // The rail, oldest first: the item's journal as stations (a run before the current one folded into its run's), then
 // the workspaces and PRs no run holds, then (dashed, mark f) the stations still ahead. reviews: the current run's PR's
 // rounds (factory.reviews), a review station each in place of the PR's one review state; its release: the version.
-export type StationKind = 'in' | 'run' | 'check' | 'reviewers' | 'review' | 'pr' | 'merge' | 'release' | 'human' | 'ws'
+export type StationKind =
+  | 'in'
+  | 'gate'
+  | 'queue'
+  | 'run'
+  | 'check'
+  | 'reviewers'
+  | 'review'
+  | 'pr'
+  | 'merge'
+  | 'release'
+  | 'human'
+  | 'ws'
+export type GateVerdict = 'go' | 'clarify' | 'defer' | 'kill'
 export interface Station {
   kind: StationKind
   mark: 'd' | 'c' | 'x' | 'h' | 'f'
+  gate?: GateVerdict // a gate step's verdict (pathOf)
+  by?: string // who decided its move, worded (byText); absent: the line's own
   ts?: number
   end?: number
   run?: number
@@ -606,3 +621,63 @@ export const reviewLine = (r: FactoryReview) =>
 // The runs the item had: its journal's, else its own number.
 export const runsOf = (i?: FactoryItem, log: FactoryLog[] = []) =>
   new Set(log.filter((l) => l.key === i?.key && l.project === i?.project).map((l) => l.run)).size || (i?.run ?? 0)
+
+// A journal move's by as the screens say it: the human → you, decide:<spec> → decide, product:<role> → product +
+// watch (a product's decision takes effect only past its watch), role:<name> → the name, a rule as is; then its p
+// (.96). null, the line's own move: ''.
+const fp = (p: number) => (p >= 1 ? '1.0' : `.${String(Math.round(p * 100)).padStart(2, '0')}`)
+export function byText(by: string | null, p: number | null): string {
+  if (!by) return ''
+  const [k, name] = by.split(/:(.*)/)
+  const who =
+    by === 'the human'
+      ? t('factory.by.human')
+      : k === 'decide'
+        ? t('factory.by.decide')
+        : k === 'product'
+          ? t('factory.by.product')
+          : k === 'role'
+            ? name!
+            : by
+  return p == null ? who : `${who} ${fp(p)}`
+}
+
+// The gate's verdict a journal row says: a move out of the gate, or a clarify (it stays proposed).
+const VERDICT: Partial<Record<FactoryState, GateVerdict>> = { queued: 'go', deferred: 'defer', dropped: 'kill' }
+const verdictOf = (r: FactoryLog): GateVerdict | undefined =>
+  r.from && GATE.includes(r.from)
+    ? r.from === r.to
+      ? r.to === 'proposed' && r.reason?.startsWith('clarify')
+        ? 'clarify'
+        : undefined
+      : VERDICT[r.to]
+    : undefined
+
+// A queue row's path, oldest first: its entry, each gate verdict (one step: who decided, its p), the rail's stations
+// passed (railOf, none ahead, no run not started), then where it stands: at the gate, in the queue, or railOf's current.
+export function pathOf(i: FactoryItem, log: FactoryLog[] = []): Station[] {
+  const rows = log.filter((l) => l.key === i.key && l.project === i.project).sort((a, b) => a.ts - b.ts)
+  const started = new Set(rows.filter((r) => r.to === 'working').map((r) => r.run))
+  const gate = rows.flatMap((r): Station[] => {
+    const verdict = verdictOf(r),
+      by = byText(r.by, r.p)
+    if (!verdict) return []
+    const mark = verdict === 'clarify' || verdict === 'kill' ? 'x' : 'd'
+    return [{ kind: 'gate', mark, gate: verdict, run: r.run, ts: r.ts, reason: r.reason, ...(by && { by }) }]
+  })
+  const rail = railOf({ key: i.key, workspaces: [], prs: [] }, i, log).filter(
+    (s) => s.mark !== 'f' && !(s.kind === 'run' && !started.has(s.run!)),
+  )
+  const entry = rail[0]?.kind === 'in' ? rail[0] : undefined,
+    by = rows[0] && byText(rows[0].by, rows[0].p)
+  if (entry && by) entry.by = by
+  const now: Station[] = GATE.includes(i.state)
+    ? [{ kind: 'gate', mark: 'c', run: i.run }]
+    : i.state === 'queued'
+      ? [{ kind: 'queue', mark: i.blocked ? 'x' : 'c', run: i.run }]
+      : []
+  return [...[...rail, ...gate].sort((a, b) => (a.ts ?? 0) - (b.ts ?? 0)), ...now]
+}
+// A gate step as one line: gate · go · decide .96.
+export const pathText = (s: Station) =>
+  [t('page.st.gate'), s.gate && t(`factory.path.${s.gate}`), s.by].filter(Boolean).join(' · ')
