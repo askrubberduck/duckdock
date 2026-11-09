@@ -158,11 +158,11 @@ export const composerOf = (
       placeholder={t(phone ? 'chat.whatToDoPhone' : 'chat.whatToDo', { name: wsLabel(wsRow!.ws) })}
       mode={AGENT_TRAITS[agent].plan && newPlan ? 'plan' : undefined}
       // the first chat ever: say once what the default means and where it changes
-      // a device keeps the project's plan default (serve --remote refuses plan: false): no badge to drop it
+      // a device keeps the project's plan default (serve --remote refuses plan: false): off drops its own pick only
       plan={
-        AGENT_TRAITS[agent].plan && !isRemote ? { on: newPlan, set: (on) => setPlan(on ? 'on' : 'off') } : undefined
+        AGENT_TRAITS[agent].plan ? { on: newPlan, set: (on) => setPlan(on ? 'on' : isRemote ? '' : 'off') } : undefined
       }
-      onKey={(e) => AGENT_TRAITS[agent].plan && !isRemote && planKey(e, () => setPlan(newPlan ? 'off' : 'on'))}
+      onKey={(e) => AGENT_TRAITS[agent].plan && planKey(e, () => setPlan(newPlan ? (isRemote ? '' : 'off') : 'on'))}
       note={
         !prefs().bypassNoted
         && (perm || defPerm) === 'bypass' && <div className="small bypass-note">{t('chat.bypassFirst')}</div>
@@ -225,7 +225,9 @@ export const composerOf = (
               : t('chat.placeholder')
       }
       mode={bang ? 'shell' : cur.session.plan ? 'plan' : undefined}
-      plan={AGENT_TRAITS[cur.session.agent].plan && !isRemote ? { on: !!cur.session.plan, set: chatPlan } : undefined}
+      plan={
+        AGENT_TRAITS[cur.session.agent].plan ? { on: !!cur.session.plan, set: chatPlan, lock: isRemote } : undefined
+      }
       strip={
         <RunningStrip
           client={client}
@@ -236,7 +238,11 @@ export const composerOf = (
       }
       onKey={(e) => {
         if (e.key === 'Escape' && (pending || held)) return (e.currentTarget.blur(), true) // y / n / a answer from outside the text
-        if (AGENT_TRAITS[cur.session.agent].plan && planKey(e, () => chatPlan(!cur.session.plan))) return true
+        if (
+          AGENT_TRAITS[cur.session.agent].plan
+          && planKey(e, () => (isRemote && cur.session.plan) || chatPlan(!cur.session.plan))
+        )
+          return true
         histKey(e)
       }}
       chips={<>{bang && <span className="small hint shell-hint">{t('shell.mode')}</span>}</>}

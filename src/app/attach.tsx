@@ -12,6 +12,7 @@ import {
   MAX_IMAGE_BYTES,
   MAX_IMAGES,
 } from '../protocol.ts'
+import type { PlanToggle } from './modals.tsx'
 import { Icon } from './ui/icons.tsx'
 import { MenuButton } from './ui/menu.tsx'
 import { IconButton } from './ui/ui.tsx'
@@ -89,13 +90,7 @@ export function useAttachments(k: string | undefined) {
 }
 
 // The composer's + menu: attach images, plan mode (where the agent has one; ⇧Tab in the composer flips it too).
-export function AddMenu({
-  add,
-  plan,
-}: {
-  add: (fs: Iterable<File>) => unknown
-  plan?: { on: boolean; set: (on: boolean) => void }
-}) {
+export function AddMenu({ add, plan }: { add: (fs: Iterable<File>) => unknown; plan?: PlanToggle }) {
   const el = useRef<HTMLInputElement>(null)
   return (
     <>
@@ -116,6 +111,7 @@ export function AddMenu({
                   ),
                   kbd: '⇧Tab',
                   checked: plan.on,
+                  disabled: plan.lock && plan.on,
                   act: () => plan.set(!plan.on),
                 },
               ]
