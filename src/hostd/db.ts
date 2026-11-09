@@ -26,6 +26,7 @@ import type {
   WorkspaceId,
   WorkspaceMode,
 } from '../protocol.ts'
+import { table } from './schema.ts'
 import { usageTables } from './usage.ts'
 
 export const duckdockHome = () => process.env.DUCKDOCK_HOME ?? join(homedir(), '.duckdock')
@@ -95,29 +96,41 @@ export function openDb(home: string) {
   const db = new Database(file, { create: true, strict: true })
   db.run('PRAGMA journal_mode = WAL')
   for (const f of [file, `${file}-wal`, `${file}-shm`]) if (existsSync(f)) chmodSync(f, 0o600)
-  db.run(`CREATE TABLE IF NOT EXISTS projects (
+  table(
+    db,
+    `CREATE TABLE IF NOT EXISTS projects (
     id TEXT PRIMARY KEY, path TEXT NOT NULL UNIQUE, name TEXT NOT NULL, git INTEGER NOT NULL,
-    created_at INTEGER NOT NULL)`)
-  db.run(`CREATE TABLE IF NOT EXISTS workspaces (
+    created_at INTEGER NOT NULL)`,
+  )
+  table(
+    db,
+    `CREATE TABLE IF NOT EXISTS workspaces (
     id TEXT PRIMARY KEY, repo_path TEXT NOT NULL, dir TEXT NOT NULL, mode TEXT NOT NULL,
     branch TEXT, project_id TEXT REFERENCES projects(id), name TEXT, owns_branch INTEGER NOT NULL DEFAULT 0,
     port INTEGER, setup TEXT, archived_at INTEGER, moved_from TEXT, moved_to TEXT, label TEXT, diff TEXT, review TEXT,
-    ticket_todos TEXT, base_branch TEXT, created_at INTEGER)`) // base_branch: null, the default
-  db.run(`CREATE TABLE IF NOT EXISTS sessions (
+    ticket_todos TEXT, base_branch TEXT, created_at INTEGER)`,
+  ) // base_branch: null, the default
+  table(
+    db,
+    `CREATE TABLE IF NOT EXISTS sessions (
     id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL REFERENCES workspaces(id), agent TEXT NOT NULL,
     agent_session_id TEXT, status TEXT NOT NULL, permission TEXT NOT NULL, title TEXT NOT NULL,
     created_at INTEGER NOT NULL, base_sha TEXT, opts TEXT, context TEXT, todos TEXT, moved_from TEXT, remote TEXT,
-    renamed INTEGER)`)
-  db.run(`CREATE TABLE IF NOT EXISTS events (
+    renamed INTEGER)`,
+  )
+  table(
+    db,
+    `CREATE TABLE IF NOT EXISTS events (
     session_id TEXT NOT NULL, seq INTEGER NOT NULL, ts INTEGER NOT NULL, type TEXT NOT NULL,
-    payload TEXT NOT NULL, PRIMARY KEY (session_id, seq))`)
+    payload TEXT NOT NULL, PRIMARY KEY (session_id, seq))`,
+  )
   // scope: "host", "trackers", "local:<project id>", "trust:<project id>" or "mode:<project id>"; json: HostSettings /
   // SyncedTrackers / ProjectSettings / {hash} / {mode: TrustMode} (absent: "ask").
-  db.run('CREATE TABLE IF NOT EXISTS settings (scope TEXT PRIMARY KEY, json TEXT NOT NULL)')
+  table(db, 'CREATE TABLE IF NOT EXISTS settings (scope TEXT PRIMARY KEY, json TEXT NOT NULL)')
 
   // Running script process groups (pgid = leader pid) and the leader's `ps -o lstart=`, so a hostd
   // that died without stopping them can kill them on its next start.
-  db.run('CREATE TABLE IF NOT EXISTS script_procs (pgid INTEGER PRIMARY KEY, started TEXT NOT NULL)')
+  table(db, 'CREATE TABLE IF NOT EXISTS script_procs (pgid INTEGER PRIMARY KEY, started TEXT NOT NULL)')
 
   usageTables(db)
   db.run('CREATE UNIQUE INDEX IF NOT EXISTS workspaces_port ON workspaces(port)')

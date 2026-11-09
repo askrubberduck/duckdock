@@ -41,6 +41,10 @@ Conductor-like TUI for running Claude Code / Codex sessions on own SSH hosts. Bu
 - No backward compatibility: one human, always on the latest build. No migrations or shims for old
   rows, old hostd/client versions, rollback or mixed-version moves; dismiss review findings that rest
   only on them.
+- A table's schema is its `CREATE TABLE` in a `table()` call (`src/hostd/schema.ts`). A new column
+  goes there: `table()` adds it to a database the installed build made. Such a column is a type, at
+  most `NOT NULL` with a literal `DEFAULT`: `table()` cannot add a constraint (`UNIQUE`, `REFERENCES`,
+  `CHECK`) or a generated column. No `ALTER TABLE` or backfill by hand.
 
 ## Type contracts
 

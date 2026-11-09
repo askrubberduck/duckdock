@@ -26,6 +26,7 @@ import {
   type ProjectId,
 } from '../protocol.ts'
 import { isDoc, notReady } from './factory-policy.ts'
+import { table } from './schema.ts'
 
 // A constant list of states as SQL's IN list: never input.
 const sqlIn = (xs: readonly FactoryState[]) => xs.map((x) => `'${x}'`).join(', ')
@@ -316,7 +317,9 @@ type Run = Pick<ItemRow, 'project' | 'key' | 'run'>
 
 // The tables made, then their statements: each the line's one way to read or write that fact.
 export function createFactoryStore(raw: Database) {
-  raw.run(`CREATE TABLE IF NOT EXISTS factory_items (
+  table(
+    raw,
+    `CREATE TABLE IF NOT EXISTS factory_items (
     project TEXT NOT NULL, key TEXT NOT NULL, state TEXT NOT NULL, prompt TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
     turns INTEGER NOT NULL DEFAULT 0, cost_usd REAL NOT NULL DEFAULT 0, stall INTEGER NOT NULL DEFAULT 0, workspace TEXT, session TEXT,
     reason TEXT, run INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
@@ -332,13 +335,20 @@ export function createFactoryStore(raw: Database) {
     spec TEXT, desc TEXT, gate_by TEXT, parent TEXT, parent_title TEXT, seen_at TEXT,
     signed TEXT, merge_wait TEXT, release_wait TEXT, writes TEXT, rows TEXT, views TEXT,
     view_dir TEXT, class TEXT, class_by TEXT,
-    PRIMARY KEY (project, key))`)
-  raw.run(`CREATE TABLE IF NOT EXISTS factory_log (
-    project TEXT NOT NULL, key TEXT NOT NULL, ts INTEGER NOT NULL, from_state TEXT, to_state TEXT NOT NULL, reason TEXT, run INTEGER NOT NULL DEFAULT 1)`)
+    PRIMARY KEY (project, key))`,
+  )
+  table(
+    raw,
+    `CREATE TABLE IF NOT EXISTS factory_log (
+    project TEXT NOT NULL, key TEXT NOT NULL, ts INTEGER NOT NULL, from_state TEXT, to_state TEXT NOT NULL, reason TEXT, run INTEGER NOT NULL DEFAULT 1)`,
+  )
   // Append-only: each round's accepted verdicts, one a seat (its reviewers in turn, from 0). sha: the HEAD it reviewed.
-  raw.run(`CREATE TABLE IF NOT EXISTS factory_verdicts (
+  table(
+    raw,
+    `CREATE TABLE IF NOT EXISTS factory_verdicts (
     project TEXT NOT NULL, key TEXT NOT NULL, run INTEGER NOT NULL, round INTEGER NOT NULL, sha TEXT, pass INTEGER NOT NULL,
-    criteria TEXT NOT NULL, notes TEXT NOT NULL DEFAULT '', ts INTEGER NOT NULL, seat INTEGER NOT NULL DEFAULT 0)`)
+    criteria TEXT NOT NULL, notes TEXT NOT NULL DEFAULT '', ts INTEGER NOT NULL, seat INTEGER NOT NULL DEFAULT 0)`,
+  )
   // sha: the candidate, claimed and then reviewed; it is what gets pushed. The review's facts: its chat, the
   // round (one per claimed → reviewing), dirty and base at its start, the criteria, and this round's messages sent
   // to the reviewer and turns of it counted (fewer turns than messages on an idle chat: a turn a restart cut short).
@@ -372,39 +382,52 @@ export function createFactoryStore(raw: Database) {
   // class, class_by: FactoryItem's class, classBy; kept when the key is enqueued again (one class an item).
   // A key enqueued again replaces its row: the run it held is kept here, for metrics, and one still merged is held
   // here (state, reason: its landed SHA, and the window's columns, as factory_items').
-  raw.run(`CREATE TABLE IF NOT EXISTS factory_runs (project TEXT NOT NULL, key TEXT NOT NULL, run INTEGER NOT NULL, state TEXT NOT NULL, spent REAL NOT NULL,
+  table(
+    raw,
+    `CREATE TABLE IF NOT EXISTS factory_runs (project TEXT NOT NULL, key TEXT NOT NULL, run INTEGER NOT NULL, state TEXT NOT NULL, spent REAL NOT NULL,
     ts INTEGER NOT NULL, reason TEXT, workspace TEXT, pr_base TEXT, merged_at INTEGER, held_until INTEGER, session TEXT, reviewer TEXT, kind TEXT NOT NULL DEFAULT 'code',
-    roles TEXT, accepted_by TEXT, lessons TEXT, prompt TEXT, done TEXT NOT NULL DEFAULT 'commits', builder_agent TEXT, builder_model TEXT, builder_asked TEXT, ticket_at TEXT, spec TEXT, held_days INTEGER)`)
+    roles TEXT, accepted_by TEXT, lessons TEXT, prompt TEXT, done TEXT NOT NULL DEFAULT 'commits', builder_agent TEXT, builder_model TEXT, builder_asked TEXT, ticket_at TEXT, spec TEXT, held_days INTEGER)`,
+  )
   // Append-only: each document a builder handed in (factory_result); round: the review rounds before it.
-  raw.run(
+  table(
+    raw,
     'CREATE TABLE IF NOT EXISTS factory_results (project TEXT NOT NULL, key TEXT NOT NULL, run INTEGER NOT NULL, round INTEGER NOT NULL, text TEXT NOT NULL, ts INTEGER NOT NULL)',
   )
-  raw.run('CREATE TABLE IF NOT EXISTS factory_seq (project TEXT PRIMARY KEY, n INTEGER NOT NULL)') // FP-<n>'s last n: a key renamed by its ticket is never given again
+  table(raw, 'CREATE TABLE IF NOT EXISTS factory_seq (project TEXT PRIMARY KEY, n INTEGER NOT NULL)') // FP-<n>'s last n: a key renamed by its ticket is never given again
   // The journal (FactoryDecision): the product's decisions and the human's verdicts on the same matters. at: the
   // matter's own ts (its asking's or dispute's; 0: a proposal), what tells it from a later one on the same item; sent,
   // turns: as role_sent, role_turns, for the product's open matter.
-  raw.run(`CREATE TABLE IF NOT EXISTS factory_decisions (id INTEGER PRIMARY KEY, project TEXT NOT NULL, key TEXT NOT NULL, run INTEGER NOT NULL, subject TEXT NOT NULL,
+  table(
+    raw,
+    `CREATE TABLE IF NOT EXISTS factory_decisions (id INTEGER PRIMARY KEY, project TEXT NOT NULL, key TEXT NOT NULL, run INTEGER NOT NULL, subject TEXT NOT NULL,
     at INTEGER NOT NULL, matter TEXT NOT NULL, verdict TEXT, reason TEXT, text TEXT, by TEXT NOT NULL, watch TEXT, outcome TEXT NOT NULL, pending INTEGER NOT NULL DEFAULT 0,
     sent INTEGER NOT NULL DEFAULT 0, turns INTEGER NOT NULL DEFAULT 0, watch_usd REAL NOT NULL DEFAULT 0, ts INTEGER NOT NULL, updated_at INTEGER NOT NULL, revises INTEGER,
-    journal TEXT, criterion TEXT NOT NULL DEFAULT '', question TEXT, p REAL, hash TEXT)`)
+    journal TEXT, criterion TEXT NOT NULL DEFAULT '', question TEXT, p REAL, hash TEXT)`,
+  )
   // journal: the journal as the watch saw it when the decision was made (journalOf, redacted): an eval asks it so.
   // criterion: a dispute decision's (its id), "" else: a matter is its item's run and subject, and a dispute's criterion.
   // A fast decision's (by decide:<model>): question, p, hash (of its state, the matter); journal: its question (an eval asks it so).
   // Each run of the watch over the recorded set (FactoryWatchEval), made as it starts, its dollars added as they come;
   // done: run through. The latest done is the admission's, and the weekly's last time.
-  raw.run(
+  table(
+    raw,
     "CREATE TABLE IF NOT EXISTS factory_watch_evals (project TEXT NOT NULL, model TEXT NOT NULL, n INTEGER NOT NULL, agree INTEGER NOT NULL, at INTEGER NOT NULL, weekly INTEGER NOT NULL DEFAULT 0, watch_usd REAL NOT NULL DEFAULT 0, done INTEGER NOT NULL DEFAULT 0, question TEXT NOT NULL DEFAULT '')",
   )
   // The project's product chat and its workspace; decision: the one last put to it (its turns' dollars go to its item).
-  raw.run(
+  table(
+    raw,
     'CREATE TABLE IF NOT EXISTS factory_product (project TEXT PRIMARY KEY, workspace TEXT, session TEXT, decision INTEGER)',
   )
   // Lessons (FactoryLesson; key, run: its source), ids never given again; their text searched (factory_lessons_fts, its
   // rowid the id) for a close one. factory_lesson_log: append-only, each change, and each lesson not made as a duplicate.
-  raw.run(`CREATE TABLE IF NOT EXISTS factory_lessons (id INTEGER PRIMARY KEY AUTOINCREMENT, project TEXT NOT NULL, text TEXT NOT NULL, state TEXT NOT NULL,
-    helped INTEGER NOT NULL DEFAULT 0, harmed INTEGER NOT NULL DEFAULT 0, key TEXT NOT NULL, run INTEGER NOT NULL, ts INTEGER NOT NULL, updated_at INTEGER NOT NULL)`)
+  table(
+    raw,
+    `CREATE TABLE IF NOT EXISTS factory_lessons (id INTEGER PRIMARY KEY AUTOINCREMENT, project TEXT NOT NULL, text TEXT NOT NULL, state TEXT NOT NULL,
+    helped INTEGER NOT NULL DEFAULT 0, harmed INTEGER NOT NULL DEFAULT 0, key TEXT NOT NULL, run INTEGER NOT NULL, ts INTEGER NOT NULL, updated_at INTEGER NOT NULL)`,
+  )
   raw.run("CREATE VIRTUAL TABLE IF NOT EXISTS factory_lessons_fts USING fts5(text, tokenize = 'porter unicode61')")
-  raw.run(
+  table(
+    raw,
     'CREATE TABLE IF NOT EXISTS factory_lesson_log (project TEXT NOT NULL, lesson INTEGER NOT NULL, key TEXT, run INTEGER, ts INTEGER NOT NULL, what TEXT NOT NULL)',
   )
   // The past tasks (one row a run that ended): its task, its outcome and why, for a builder's first message.
@@ -412,11 +435,13 @@ export function createFactoryStore(raw: Database) {
     "CREATE VIRTUAL TABLE IF NOT EXISTS factory_search USING fts5(project UNINDEXED, key UNINDEXED, run UNINDEXED, outcome UNINDEXED, text, why, more, tokenize = 'porter unicode61')",
   )
   // The ticket's status comment (statusOf), one a key across its runs: its id, the text and release version last sent.
-  raw.run(
+  table(
+    raw,
     'CREATE TABLE IF NOT EXISTS factory_tickets (project TEXT NOT NULL, key TEXT NOT NULL, comment TEXT, text TEXT, version TEXT, PRIMARY KEY (project, key))',
   )
   // The host's providers out (Out), and back (until null): a restart keeps both.
-  raw.run(
+  table(
+    raw,
     'CREATE TABLE IF NOT EXISTS factory_providers (key TEXT PRIMARY KEY, agent TEXT NOT NULL, account TEXT NOT NULL, label TEXT, until INTEGER, reason TEXT NOT NULL, waits INTEGER NOT NULL, project TEXT NOT NULL, back_at INTEGER)',
   )
 
