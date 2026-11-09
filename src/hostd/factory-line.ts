@@ -10,6 +10,8 @@ import {
   OFF_LINE,
   RUNNING,
   FACTORY_PROTECTED,
+  queueOf,
+  rerank,
   type AgentKind,
   type FactoryKind,
   type FactoryCriterion,
@@ -40,7 +42,7 @@ import {
   retryLeft,
   limitsOf,
   overOf,
-  roomFor,
+  picks,
   settleOf,
   watchLog,
   watchNote,
@@ -1012,7 +1014,9 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       if (why === undefined) return judgeNow(r)
       await send(r, s.id, `duckdock factory: the provider was out (${why}). Carry on with the task.`)
     })
-  // Queued items start while their project has room (wip); claimed and reviewing ones step (after a halt, a restart).
+  // Queued items start while the host (its factory.wip) and their project (wip) have room, the projects in turn (after:
+  // the last to get a place); claimed and reviewing ones step (after a halt, a restart).
+  let after: ProjectId | null = null
   function tick() {
     if (cx.down) return
     probeOuts()
@@ -1032,18 +1036,23 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       else if (r.state === 'working' && (r.asking || r.dispute)) void serial(r, () => mods().roleStep(r))
       else if (r.state === 'working' && r.wait_until && r.wait_until <= Date.now()) void resume(r)
       else if (r.state === 'queued' && r.file) void mods().file(r)
-      else if (r.state === 'queued' && !r.blocked && !(r.wait_until! > Date.now())) {
-        // a blocked one waits for prPoll's blocks, one whose ticket was unreadable for its wait: neither holds a place
-        const c = config(r.project)
-        // One whose builder's provider is (maybe) out holds no place: busy would count it.
-        if (
-          c
-          && roomFor(items, r.project, busy, c.wip)
-          && !(store.providersOut().length && outNow(builderAgentOf(r, c).agent, r.project))
-        )
-          void start(r) // busy before start's first await: counted for the next one
-      }
     }
+    // A blocked one waits for prPoll's blocks, one whose ticket was unreadable for its wait: neither holds a place. One
+    // whose builder's provider is (maybe) out holds none either: busy would count it; nor one of a halted project.
+    const outs = store.providersOut().length
+    const can = (r: ItemRow) => {
+      const c = config(r.project)
+      return (
+        !r.file
+        && !halted(r.project)
+        && !(r.wait_until! > Date.now())
+        && !!c
+        && !(outs && outNow(builderAgentOf(r, c).agent, r.project))
+      )
+    }
+    // after moves on with each pick, even one whose start bails (its provider out after all): the next project's turn.
+    for (const r of picks(items, busy, can, (p) => config(p)?.wip ?? 0, db.settings('host').factory?.wip, after))
+      ((after = r.project), void start(r))
   }
   const ownOf = (r: ItemRow): string[] => (r.acceptance ? JSON.parse(r.acceptance) : acceptanceOf(r.prompt)) // an FP-<n>'s: its own text's
   return {
@@ -1077,6 +1086,17 @@ export function createLine(cx: Deps, mods: () => Ctx) {
             !inGate(now.state) && w?.port !== undefined ? w.port + 9 : undefined,
           ),
         }
+      },
+      // The human's order of a queued item in its project's queue (protocol.ts rerank).
+      rank(p: Params<'factory.rank'>): FactoryItem {
+        const r = must(p.project, p.key.toUpperCase())
+        if (r.state !== 'queued' || r.blocked)
+          throw new Error(`${r.key} is ${r.blocked ? 'blocked' : r.state}: only a queued item is ordered`)
+        const queue = queueOf(store.queuedRanks(r.project), (x) => x.created_at),
+          ranks = rerank(queue, r.key, p.before?.toUpperCase() ?? null)
+        if (!ranks) throw new Error(`${p.before} is not queued in this project`)
+        raw.transaction(() => ranks.forEach((x) => store.setRank(r.project, x.key, x.rank)))()
+        return mods().view(must(r.project, r.key))
       },
       halt(p: Params<'factory.halt'>) {
         if (!db.project(p.project)) throw new Error(`no project ${p.project}`)

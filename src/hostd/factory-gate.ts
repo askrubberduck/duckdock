@@ -37,6 +37,7 @@ import {
   kindOfBody,
   linkOf,
   onLineOf,
+  rankOf,
   readyRowOf,
   type TicketView,
 } from '../tickets.ts'
@@ -606,7 +607,8 @@ export function createGate(cx: Deps, mods: () => Ctx) {
       (log(r, r.state, r.state, why), set(r, { reason: why }), mods().status(r.project, r.key))
     return why
   }
-  // A ticket's new item at the gate, as its draft: regate reads the rest.
+  // A ticket's new item at the gate, as its draft: regate reads the rest. Its rank: the row's it replaces (the human's
+  // order outlives a run), else its ticket's (rankOf).
   const atGate = (
     project: ProjectId,
     key: string,
@@ -618,10 +620,13 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     f: Record<string, SQLQueryBindings> = {},
   ) => {
     const now = Date.now(),
-      old = get(project, key)?.view_dir
-    if (old) void mods().dropDir(project, old) // the row replaced: its gate worktree with it
+      old = get(project, key)
+    if (old?.view_dir) void mods().dropDir(project, old.view_dir) // the row replaced: its gate worktree with it
     raw.transaction(() => {
-      store.putGate(project, key, draftOf(v), v.ticket.url, run, source, spawned, now, f)
+      store.putGate(project, key, draftOf(v), v.ticket.url, run, source, spawned, now, {
+        rank: old?.rank ?? rankOf(v.ticket),
+        ...f,
+      })
       log({ project, key, run }, null, 'proposed', why)
     })()
     return must(project, key)

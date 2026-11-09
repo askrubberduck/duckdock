@@ -345,6 +345,7 @@ export const hostSettings = table({
   plan: bool, // new chats start in plan mode (AGENT_TRAITS plan); default true
   style, // the writing style before the prompt (STYLES); default "askrubberduck"
   // Under every project's own [factory] (file, local), merged key by key; its on (FactorySettings) turns the line on everywhere.
+  // Its wip is no project's: the places all projects' items share on this host (none: no host limit, each project's own).
   factory: factorySettings,
   // Roles for every project's line; a project role of the same name merges over the host's.
   roles,
@@ -470,7 +471,7 @@ export const projectSettings = table({
   plan: bool, // over the host's plan
   style, // over the host's style
   // The factory line (factory.*): absent, nothing can be enqueued. From the project file while trusted (an agent
-  // editing its limits stops the line), or local settings (outside the repo). wip: items working, claimed, reviewing or waiting for the human at once in this project (a draft PR or a delivered document frees its place); maxTurns, maxUsd and
+  // editing its limits stops the line), or local settings (outside the repo). wip: items working, claimed, reviewing or waiting for the human at once in this project, its ceiling under the host's shared wip (a draft PR or a delivered document frees its place); maxTurns, maxUsd and
   // stallTurns (turns in a row that change no file) send an item to waiting-human; retries: defects (no commits,
   // uncommitted work, no result document) sent back to the chat before that; stallTurns counts code items only.
   factory: factorySettings,

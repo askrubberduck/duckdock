@@ -111,6 +111,7 @@ export const factoryItem = (
   class: null,
   classBy: null,
   limits: { maxUsd: 10, maxTurns: 30, reviewers: 1 },
+  rank: 5,
   createdAt: at,
   updatedAt: at,
   ...o,

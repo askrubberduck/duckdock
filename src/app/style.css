@@ -4749,6 +4749,15 @@ details.plan:not([open]) > summary::after {
 .fac-q tr.need td:first-child {
   box-shadow: inset 3px 0 0 var(--accent);
 }
+.fac-q tr[draggable="true"] {
+  cursor: grab;
+}
+.fac-q tr.dragging {
+  opacity: 0.35;
+}
+.fac-q tr.drop-ok td {
+  box-shadow: inset 0 1px 0 var(--accent);
+}
 .fac-q tr.blocked td {
   color: var(--fg-muted);
 }

@@ -13,6 +13,7 @@ import {
   classable,
   classNames,
   pipsOf,
+  queueIn,
   short,
   standing,
   titleOf,
@@ -59,6 +60,7 @@ export type LineModel = {
   answering: string
   bare: string
   escaping: { k: string; why: string }
+  drag: string // the queued row being dragged to a new place in its project's queue, its k
   ctx: { at: Anchor; items: MenuItems } | null
   typesafe: Record<string, string | undefined>
   shown: [string, Result<'factory.list'>][]
@@ -79,6 +81,7 @@ export type LineActions = {
   setAnswering: Dispatch<SetStateAction<string>>
   setBare: Dispatch<SetStateAction<string>>
   setEscaping: Dispatch<SetStateAction<{ k: string; why: string }>>
+  setDrag: Dispatch<SetStateAction<string>>
   setCtx: Dispatch<SetStateAction<{ at: Anchor; items: MenuItems } | null>>
   act: (p: Promise<unknown>) => Promise<void>
   chatOf: (host: string, i: FactoryItem, id?: SessionId | null) => Session | undefined
@@ -86,14 +89,19 @@ export type LineActions = {
 }
 
 // A row of the queue: its title opens the ticket page (a proposal, no ticket yet: the Gate); Answer opens its Needs
-// you entry under it, answered in place (the same call: gone everywhere).
+// you entry under it, answered in place (the same call: gone everywhere). A queued row drags to a new place in its
+// project's queue (factory.rank): dropped on another's top half, before it; on its bottom half, before the next one.
 export const lineRow = (
   p: FactoryProject,
   i: FactoryItem,
-  { client, answering, escaping, inbox, needK, gateK }: LineModel,
-  { go, openChat, openTicket, setGsel, setAnswering, setEscaping, setCtx, act, chatOf }: LineActions,
+  { client, answering, escaping, drag, inbox, needK, gateK }: LineModel,
+  { go, openChat, openTicket, setGsel, setAnswering, setEscaping, setDrag, setCtx, act, chatOf }: LineActions,
 ) => {
   const k = `${p.host}/${p.id}/${i.key}`,
+    pk = `${p.host}/${p.id}/`,
+    queued = i.state === 'queued' && !i.blocked,
+    dragged = drag.startsWith(pk) ? drag.slice(pk.length) : '',
+    target = queued && !!dragged && dragged !== i.key,
     s = standing(i, p.items, p.config),
     link = url(i.reason),
     open = answering === k && inbox.find((x) => x.k === k)
@@ -187,14 +195,36 @@ export const lineRow = (
   return (
     <Fragment key={i.key}>
       <tr
-        className={s.tone}
+        className={[s.tone, drag === k && 'dragging', target && 'drop-ok'].filter(Boolean).join(' ')}
         data-key={i.key}
         data-state={i.state}
         data-lane={laneOf(i)}
+        draggable={queued}
+        // setDrag after dragstart, as work.tsx's: rendering the drop targets in it would end the drag at once
+        onDragStart={(e) =>
+          queued
+          && ((e.dataTransfer.effectAllowed = 'move'),
+          e.dataTransfer.setData('text/x-dd-rank', k),
+          setTimeout(() => setDrag(k)))
+        }
+        onDragEnd={() => setDrag('')}
+        onDragOver={(e) => target && e.preventDefault()}
+        onDrop={(e) => {
+          if (!target) return
+          e.preventDefault()
+          setDrag('')
+          const r = e.currentTarget.getBoundingClientRect(),
+            qs = queueIn(p.items, p.id).filter((x) => x.key !== dragged),
+            before = e.clientY < r.top + r.height / 2 ? i.key : (qs[qs.indexOf(i) + 1]?.key ?? null)
+          void act(client.call(p.host, 'factory.rank', { project: p.id, key: dragged, before }))
+        }}
         onMouseDown={(e) => e.button === 2 && e.preventDefault()}
         onContextMenu={(e) => (e.preventDefault(), setCtx({ at: { x: e.clientX, y: e.clientY }, items: items() }))}
       >
-        <td className="mono">
+        <td
+          className="mono"
+          title={queued ? t('factory.dragHint') : undefined}
+        >
           {i.key}
           {i.run > 1 ? <span className="dim">#{i.run}</span> : null}
         </td>

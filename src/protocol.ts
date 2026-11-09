@@ -952,6 +952,47 @@ export const HELD: readonly FactoryState[] = ['merged', 'accepted'] // its held 
 export const AFTER_MERGE: readonly FactoryState[] = ['merged', 'kept', 'escaped'] // a landed run's release may wait
 // Landed: a document accepted, code merged (or kept past its window); doc: its kind is done by a document.
 export const landed = (s: FactoryState, doc: boolean) => (doc ? s === 'accepted' : s === 'merged' || s === 'kept')
+// A project's queue (tick's starts, factory.rank, its position): its queued items not blocked, by rank, then as put
+// on (at: an item's put-on time, a row's created_at or a FactoryItem's createdAt).
+export const rankThen =
+  <T extends { rank: number }>(at: (x: T) => number) =>
+  (a: T, b: T) =>
+    a.rank - b.rank || at(a) - at(b)
+export const queueOf = <T extends { state: FactoryState; blocked: unknown; rank: number }>(
+  items: readonly T[],
+  at: (x: T) => number,
+) => items.filter((x) => x.state === 'queued' && !x.blocked).sort(rankThen(at))
+// factory.rank's new ranks: queue, a project's (queueOf); key goes before the one keyed before (null: last). Between
+// two ranks: the middle; two of one rank: those of it from there on go halfway to the next rank, key halfway to them.
+// Ranks too close to split (a float's end): the whole queue renumbered 1..n. null: before is not in the queue.
+export const rerank = (queue: readonly { key: string; rank: number }[], key: string, before: string | null) => {
+  if (before === key) return []
+  const q = queue.filter((x) => x.key !== key),
+    i = before === null ? q.length : q.findIndex((x) => x.key === before)
+  if (i < 0) return null
+  const lo = q[i - 1]?.rank,
+    hi = q[i]?.rank
+  if (lo === undefined && hi === undefined) return []
+  const up =
+    lo === undefined || hi === undefined || lo < hi
+      ? hi
+      : (hi + (q.slice(i).find((x) => x.rank > hi)?.rank ?? hi + 2)) / 2
+  const out = [
+    { key, rank: lo === undefined ? hi! - 1 : up === undefined ? lo + 1 : (lo + up) / 2 },
+    ...(up === hi ? [] : q.slice(i).flatMap((x) => (x.rank === hi ? [{ key: x.key, rank: up! }] : []))),
+  ]
+  // In order after it: each rank over the one before, or equal to it where both were equal and neither is key.
+  const to = new Map(out.map((x) => [x.key, x.rank])),
+    line = [...q.slice(0, i), { key, rank: NaN }, ...q.slice(i)],
+    rs = line.map((x) => to.get(x.key) ?? x.rank)
+  const fine = rs.every(
+    (r, j) =>
+      j === 0
+      || r > rs[j - 1]!
+      || (r === rs[j - 1] && line[j]!.key !== key && line[j - 1]!.key !== key && line[j]!.rank === line[j - 1]!.rank),
+  )
+  return fine ? out : line.map((x, j) => ({ key: x.key, rank: j + 1 }))
+}
 // A line chat's tracker write (tracker.call from the chat of an item in working, claimed, reviewing, pr or
 // waiting-human): applied at once when a [[factory.writes]] rule (FactoryWriteRule) covers it, else a row of its item's
 // open write batch, one FP-<n> in proposed (a new one when none waits). args: as tracker.call passed them (key resolved,
@@ -1090,6 +1131,7 @@ export interface FactoryItem {
   maxTurns: number | null
   class: string | null
   classBy: FactoryClassBy | null
+  rank: number // its place among its project's queued items: lower starts first, then createdAt (factory.rank)
   limits: { maxUsd: number; maxTurns: number; reviewers: number }
   views?: ViewState[] // its views' last builds, this run's; absent: none ran
   createdAt: number
@@ -1726,6 +1768,8 @@ export interface Methods {
   'factory.gate': [ParamsOf['factory.gate'], FactoryItem]
   // The human's class of an item not done (FactoryItem.class); its limits from the next check. The human's; never an agent's.
   'factory.class': [ParamsOf['factory.class'], FactoryItem]
+  // The human's order of a queued item within its project's queue (rerank): before another queued key, null: last.
+  'factory.rank': [ParamsOf['factory.rank'], FactoryItem]
   // The acceptor's verdict on a delivered document: accept → accepted (its ticket, with the tracker on, gets the
   // document as a comment and goes to done); reject → back to working in the same chat with the note, an attempt (past
   // retries: waiting-human). Refused while the line is halted. seen: an accepted item's report (FactoryItem.report)
@@ -1917,6 +1961,7 @@ export const REMOTE_METHODS: readonly Method[] = [
   'factory.enqueue',
   'factory.gate',
   'factory.class',
+  'factory.rank',
   'factory.accept',
   'factory.answer',
   'factory.dispute',

@@ -17,7 +17,10 @@ import {
   HELD,
   landed,
   OFF_LINE,
+  type ProjectId,
   type PullRequest,
+  queueOf,
+  rankThen,
   RUNNING,
   STARTED,
   type Result,
@@ -111,12 +114,28 @@ export function laneOf(i: FactoryItem): Lane {
   if (i.state === 'pr' || i.state === 'delivered' || i.state === 'merged') return 'held'
   return 'done'
 }
-// The queue's rows: one per ticket on the line (a dropped one is off it, in the log), by lane, then as put on.
+const byRank = rankThen((i: FactoryItem) => i.createdAt)
+// A project's queue (protocol.ts queueOf), as hostd starts and ranks it: where its rows move to (factory.rank).
+export const queueIn = (items: FactoryItem[], project: ProjectId) =>
+  queueOf(
+    items.filter((x) => x.project === project),
+    (x) => x.createdAt,
+  )
+// The place a queued item moves to, d rows up (-1) or down (1) its project's queue: the key it goes before (null:
+// last); undefined: nowhere (an end, or not in the queue).
+export const rankBefore = (items: FactoryItem[], i: FactoryItem, d: -1 | 1) => {
+  const q = queueIn(items, i.project),
+    j = q.indexOf(i)
+  if (j < 0 || j + d < 0 || j + d >= q.length) return undefined
+  return q[j + (d < 0 ? -1 : 2)]?.key ?? null
+}
+// The queue's rows: one per ticket on the line (a dropped one is off it, in the log), by lane, then rank (the order
+// hostd starts them in), then as put on.
 export const laneOrder = (items: FactoryItem[]) =>
   items
     .filter((i) => i.state !== 'dropped')
     .map((i) => ({ i, n: LANES.indexOf(laneOf(i)) }))
-    .sort((a, b) => a.n - b.n || a.i.createdAt - b.i.createdAt)
+    .sort((a, b) => a.n - b.n || byRank(a.i, b.i))
     .map((x) => x.i)
 
 // A blocked item's open blockers: those on the line not landed, and those off it (the tracker's to say).
@@ -170,11 +189,7 @@ export function standing(
         : i.state === 'reviewing'
           ? t('factory.lane.reviewing', { ago: since })
           : i.state === 'queued'
-            ? t('factory.lane.queued', {
-                n: items.filter(
-                  (x) => x.project === i.project && x.state === 'queued' && !x.blocked && x.createdAt <= i.createdAt,
-                ).length,
-              })
+            ? t('factory.lane.queued', { n: queueIn(items, i.project).indexOf(i) + 1 })
             : i.state === 'proposed' || i.state === 'deferred' // GATE, narrowed for its words
               ? [t(`factory.lane.${i.state}`), i.reason].filter(Boolean).join(' · ')
               : i.state === 'pr'

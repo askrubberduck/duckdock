@@ -88,6 +88,8 @@ export const adfOf = (text: string) => ({
     })),
 })
 
+// Jira's default priorities on Ticket.priority's scale; another name is the middle one.
+const JIRA_PRIORITY: Record<string, number> = { Highest: 1, High: 2, Medium: 3, Low: 4, Lowest: 5 }
 export function jiraTicket(i: JiraIssue, site: string): Ticket {
   const f = i.fields ?? {}
   return {
@@ -98,6 +100,7 @@ export function jiraTicket(i: JiraIssue, site: string): Ticket {
     state: f.status?.name ?? '',
     category: JIRA_CAT[f.status?.statusCategory?.key ?? ''] ?? 'todo',
     ...(f.assignee?.displayName && { assignee: f.assignee.displayName }),
+    ...(f.priority?.name && { priority: JIRA_PRIORITY[f.priority.name] ?? 3 }),
     updatedAt: f.updated ?? '',
   }
 }

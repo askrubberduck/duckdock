@@ -5,6 +5,7 @@ import { asProjectId, asSessionId } from '../ids.ts'
 import {
   FACTORY_DEFAULTS,
   FACTORY_WATCH,
+  rerank,
   reviewerOrder,
   type FactoryState,
   type FactoryVerdict,
@@ -39,7 +40,8 @@ import {
   releaseNext,
   retryLeft,
   roleAcceptor,
-  roomFor,
+  holds,
+  picks,
   routeFrom,
   seatOf,
   seatsOf,
@@ -122,24 +124,114 @@ test('a retry left while attempts are under retries', () => {
 })
 
 describe('wip room', () => {
-  const at = (key: string, state: FactoryState, session: SessionId | null = null) => ({
-    project: asProjectId('p'),
+  const at = (key: string, state: FactoryState, session: SessionId | null = null, project = 'p', rank = 5) => ({
+    project: asProjectId(project),
     key,
     state,
     session,
+    blocked: 0,
+    rank,
+    created_at: key.charCodeAt(0),
   })
   test('queued ones hold a place only while starting; waiting-human only with a chat', () => {
+    expect(holds(at('A', 'working'), new Set())).toBe(true)
+    expect(holds(at('B', 'queued'), new Set())).toBe(false)
+    expect(holds(at('B', 'queued'), new Set(['p\nB'])), 'starting').toBe(true)
+    expect(holds(at('C', 'waiting-human'), new Set())).toBe(false)
+    expect(holds(at('C', 'waiting-human', asSessionId('s1')), new Set())).toBe(true)
+  })
+  const keys = (rs: { key: string }[]) => rs.map((r) => r.key)
+  const pick = (
+    items: ReturnType<typeof at>[],
+    wip: Record<string, number>,
+    host?: number,
+    after: string | null = null,
+  ) =>
+    keys(
+      picks(
+        items,
+        new Set(),
+        () => true,
+        (p) => wip[p] ?? 0,
+        host,
+        after === null ? null : asProjectId(after),
+      ),
+    )
+  test('no host wip: each project fills its own wip, as before', () => {
+    const items = [at('A', 'working'), at('B', 'queued'), at('C', 'queued'), at('D', 'queued', null, 'q')]
+    expect(pick(items, { p: 2, q: 1 })).toEqual(['B', 'D'])
+    expect(pick(items, { p: 1, q: 1 })).toEqual(['D'])
+  })
+  test("the host's places are shared by its projects, each under its own wip", () => {
     const items = [
-      at('A', 'working'),
+      at('A', 'working', null, 'q'),
       at('B', 'queued'),
-      at('C', 'waiting-human'),
-      { ...at('D', 'working'), project: asProjectId('q') },
+      at('C', 'queued'),
+      at('D', 'queued'),
+      at('E', 'queued', null, 'q'),
+      at('F', 'queued', null, 'q'),
     ]
-    expect(roomFor(items, asProjectId('p'), new Set(), 1)).toBe(false)
-    expect(roomFor(items, asProjectId('p'), new Set(), 2)).toBe(true)
-    expect(roomFor(items, asProjectId('p'), new Set(['p\nB']), 2)).toBe(false)
-    expect(roomFor([at('C', 'waiting-human', asSessionId('s1'))], asProjectId('p'), new Set(), 1)).toBe(false)
-    expect(roomFor([], asProjectId('p'), new Set(), 0)).toBe(false)
+    expect(pick(items, { p: 5, q: 5 }, 1)).toEqual([]) // q's working one holds the host's one place
+    expect(pick(items, { p: 5, q: 5 }, 3)).toEqual(['B', 'E'])
+    expect(pick(items, { p: 1, q: 5 }, 6)).toEqual(['B', 'E', 'F']) // p's ceiling 1, q takes the rest
+  })
+  test('the projects take places in turn, starting after the last to get one', () => {
+    const items = [at('B', 'queued'), at('C', 'queued'), at('E', 'queued', null, 'q'), at('F', 'queued', null, 'r')]
+    expect(pick(items, { p: 5, q: 5, r: 5 }, 2)).toEqual(['B', 'E'])
+    expect(pick(items, { p: 5, q: 5, r: 5 }, 2, 'p')).toEqual(['E', 'F'])
+    expect(pick(items, { p: 5, q: 5, r: 5 }, 2, 'r')).toEqual(['B', 'E']) // past the last: the first again
+    expect(pick(items, { p: 5, q: 5, r: 5 }, 9, 'q')).toEqual(['F', 'B', 'E', 'C'])
+  })
+  test("within a project by rank, then as put on; a rank orders only its own project's", () => {
+    const items = [
+      at('B', 'queued'),
+      at('C', 'queued', null, 'p', 1),
+      at('E', 'queued', null, 'q', 9),
+      at('F', 'queued', null, 'q', 9),
+    ]
+    expect(pick(items, { p: 1, q: 1 }, 2)).toEqual(['C', 'E'])
+    expect(pick(items, { p: 1, q: 1 }, 1, 'p')).toEqual(['E']) // q's rank 9 still has its turn
+    expect(
+      keys(
+        picks(
+          items,
+          new Set(),
+          (r) => r.key !== 'C',
+          () => 1,
+          undefined,
+          null,
+        ),
+      ),
+    ).toEqual(['B', 'E']) // can: C may not start
+    expect(pick([{ ...at('A', 'queued', null, 'p', 1), blocked: 1 }, at('B', 'queued')], { p: 1 })).toEqual(['B']) // blocked: off the queue
+  })
+  test('rerank: the middle of its new neighbours; ties make room', () => {
+    const q = [
+      { key: 'A', rank: 1 },
+      { key: 'B', rank: 3 },
+      { key: 'C', rank: 5 },
+      { key: 'D', rank: 5 },
+    ]
+    expect(rerank(q, 'C', 'B')).toEqual([{ key: 'C', rank: 2 }])
+    expect(rerank(q, 'B', 'A')).toEqual([{ key: 'B', rank: 0 }])
+    expect(rerank(q, 'A', null)).toEqual([{ key: 'A', rank: 6 }])
+    expect(rerank(q, 'A', 'D')).toEqual([
+      { key: 'A', rank: 5.5 },
+      { key: 'D', rank: 6 },
+    ]) // C and D tie at 5: D goes halfway to 7, A between
+    expect(rerank(q, 'A', 'A')).toEqual([])
+    // too close to split: the queue renumbered 1..n, key in its new place
+    const tight = [
+      { key: 'A', rank: 1 },
+      { key: 'B', rank: 1 + Number.EPSILON },
+      { key: 'C', rank: 5 },
+    ]
+    expect(rerank(tight, 'C', 'B')).toEqual([
+      { key: 'A', rank: 1 },
+      { key: 'C', rank: 2 },
+      { key: 'B', rank: 3 },
+    ])
+    expect(rerank(q, 'A', 'X')).toBeNull()
   })
   const auto = (weekUsd: number | false = 20): FactoryConfig => ({
     ...c,

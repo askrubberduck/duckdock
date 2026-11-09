@@ -95,6 +95,7 @@ export function popKeys(m: PopKeysModel) {
       const r = pop.kind === 'add' ? listed(pop) : undefined,
         up = r && parentDir(r.path, r.home)
       if (id === 'escape') popBack(pop)
+      else if (k.shift && it?.shift && (id === 'down' || id === 'up')) it.shift(id === 'up' ? -1 : 1)
       else if (id === 'down' || id === 'up') {
         const idx = Math.max(0, Math.min(items.length - 1, at + (id === 'up' ? -1 : 1)))
         setPop({ ...pop, idx, sel: items[idx]?.id })

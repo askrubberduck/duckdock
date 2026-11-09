@@ -11,6 +11,7 @@ import {
   laneOrder,
   needsHuman,
   pipText,
+  rankBefore,
   short,
   standing,
   titleOf,
@@ -26,6 +27,7 @@ import { asProjectId } from '../../ids.ts'
 import {
   GATE,
   RUNNING,
+  type FactoryItem,
   type Params,
   type Project,
   type Result,
@@ -181,6 +183,11 @@ export function factoryItems(
                 },
               ]
             : []
+        // shift+↑↓ on a queued row: past its neighbour in the project's queue (factory.rank).
+        const shift = (i: FactoryItem, d: -1 | 1) => {
+          const before = rankBefore(items, i, d)
+          if (before !== undefined) run(call(host, 'factory.rank', { project: id, key: i.key, before }).then(reload))
+        }
         return [
           head,
           ...laneOrder(items).map((i): Item => {
@@ -334,6 +341,7 @@ export function factoryItems(
             const left = `${(i.run > 1 ? `${i.key}#${i.run}` : i.key).padEnd(9)} ${pipText(i)} ${i.class ? `${i.class} · ` : ''}${titleOf(i)}${i.parent ? ` · ${epicOf(i)}` : ''}`
             return {
               id: `${host}/${id}/${i.key}`,
+              ...(i.state === 'queued' && !i.blocked && { shift: (d: -1 | 1) => shift(i, d) }),
               view: () =>
                 run(showTicket(i.key, findProject(host, id)?.origin ?? undefined, undefined, { host, project: id })),
               glyph: statePip(i.state),

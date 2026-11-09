@@ -481,6 +481,7 @@ export const PARAMS = {
     rows: z.array(int, { error: 'a list of rows' }).optional(),
   }),
   'factory.class': P({ ...item, class: str }),
+  'factory.rank': P({ ...item, before: str.nullable() }),
   'factory.accept': P({ ...item, verdict: oneOf(['accept', 'reject', 'seen']), note: str.optional() }),
   'factory.verdict': P({
     ...token,

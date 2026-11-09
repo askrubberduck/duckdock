@@ -4,6 +4,8 @@ import { classIn, gist, kindsFrom, readOf } from '../../hostd/factory-policy.ts'
 import { asProjectId, asSessionId, asWorkspaceId } from '../../ids.ts'
 import {
   canMove,
+  queueOf,
+  rerank,
   classLimits,
   factoryOf,
   FACTORY_DEFAULTS,
@@ -29,7 +31,7 @@ import type {
   SessionId,
 } from '../../protocol.ts'
 import { wilson } from '../../stats.ts'
-import { onLineOf, readyRowOf } from '../../tickets-shared.ts'
+import { onLineOf, rankOf, readyRowOf } from '../../tickets-shared.ts'
 import { factoryItem } from '../lane-fixture.ts'
 import { escapable } from '../lane.ts'
 import type { Ctx, Deps, Handlers } from './index.ts'
@@ -501,6 +503,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         parentTitle: t.parent_title,
         blockedBy: t.blockers,
         blocked: !!t.blockers.length,
+        rank: old?.rank ?? rankOf(v.ticket), // hostd's atGate
       })
       fItems.splice(0, fItems.length, ...fItems.filter((x) => x.key !== p.key), i)
       fLog.push({ project: p.project, key: p.key, run: i.run, ts: Date.now(), from: null, to: 'queued', reason: null })
@@ -784,6 +787,21 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       const f = cx.call(host, 'settings.get', { project: p.project }).effective.factory
       classIn(f, p.class)
       return Object.assign(i, { class: p.class, classBy: 'human' as const, limits: classLimits(p.class, f) })
+    },
+    'factory.rank': (host, p) => {
+      const key = p.key.toUpperCase(),
+        i = fItems.find((x) => x.project === p.project && x.key === key)
+      if (!i) throw new Error(`no factory item ${key} in project ${p.project}`)
+      if (i.state !== 'queued' || i.blocked)
+        throw new Error(`${i.key} is ${i.blocked ? 'blocked' : i.state}: only a queued item is ordered`)
+      const queue = queueOf(
+        fItems.filter((x) => x.project === p.project),
+        (x) => x.createdAt,
+      )
+      const ranks = rerank(queue, i.key, p.before?.toUpperCase() ?? null)
+      if (!ranks) throw new Error(`${p.before} is not queued in this project`)
+      for (const x of ranks) queue.find((y) => y.key === x.key)!.rank = x.rank
+      return i
     },
     'factory.gate': (host, p) => {
       const i = fItems.find((x) => x.project === p.project && x.key === p.key)

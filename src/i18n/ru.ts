@@ -1619,6 +1619,7 @@ export const ru: Record<keyof typeof en, string> = {
   'tui.d.ticket': 'новый воркспейс из задачи',
   'modal.breakdown':
     'Разобрать на задачи: черновик просит варианты и рабочие единицы, они создаются после вашего утверждения',
+  'tui.factoryKeys': 'ввод — фильтр  ↑↓ выбор  shift+↑↓ порядок очереди  enter выполнить  → читать  esc назад',
   'tui.ticketKeys': 'ввод — фильтр  ↑↓ выбор  enter начать  → читать  tab разобрать на задачи  esc назад',
   'tui.ticketsTitle': 'Новый воркспейс из задачи',
   'report.period': 'Шаг',
@@ -1828,6 +1829,7 @@ export const ru: Record<keyof typeof en, string> = {
   'factory.lane.weekNoCap': '{usd} за неделю',
   'factory.lane.answer': 'Ответить',
   'factory.haltAll': 'Остановить все',
+  'factory.dragHint': 'Перетащите, чтобы изменить порядок очереди',
   'factory.researchHint':
     'Сначала исследование: исследовательская задача из {key} встаёт на линию, а {key} откладывается, пока вы снова не решите её на гейте.',
   'factory.whyHere': 'почему здесь',

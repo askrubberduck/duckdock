@@ -90,6 +90,7 @@ const jiraFields = obj({
   updated: s.nullish(),
   assignee: obj({ displayName: s.nullish() }).nullish(),
   status: obj({ name: s.nullish(), statusCategory: obj({ key: s.nullish() }).nullish() }).nullish(),
+  priority: named,
 })
 const jiraIssue = obj({ key: s, fields: jiraFields.nullish() })
 export type JiraIssue = z.infer<typeof jiraIssue>
@@ -139,7 +140,6 @@ export const jira = {
           ).nullish(),
         }).nullish(),
         parent: obj({ key: s.nullish(), fields: obj({ summary: s.nullish() }).nullish() }).nullish(),
-        priority: named,
         labels: list(s).nullish(),
         created: s.nullish(),
         reporter: obj({ displayName: s.nullish() }).nullish(),

@@ -76,7 +76,8 @@ export type Pop = { up?: Pop } & (
   | { k: 'approve'; key: Key; id: string; at: number }
 ) // !: a chat's approval on the notice line (no popup)
 // A menu row; keep: running it leaves the menu open (effort, fast). id: a live list's row, which the selection
-// follows (the menu's sel) as rows come and go; a selected row gone selects nothing.
+// follows (the menu's sel) as rows come and go; a selected row gone selects nothing. shift: shift+↑↓ moves the row
+// (d: up -1, down 1), as /factory's queued ones in their queue.
 export type Item = {
   left: string
   right: string
@@ -86,5 +87,6 @@ export type Item = {
   glyph?: [string, string]
   add?: () => unknown
   view?: () => unknown
+  shift?: (d: -1 | 1) => unknown
   id?: string
 }
