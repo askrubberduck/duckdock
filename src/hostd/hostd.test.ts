@@ -1171,34 +1171,6 @@ test('new worktrees take a free epithet-duck for name, branch and dir from a ran
   c.close()
 })
 
-test("open: chats still titled with their workspace's name take their first message; default-named workspaces a label", async () => {
-  const src = await repo()
-  const home = await temp()
-  let server = await start(home)
-  let c = await client(server.path)
-  const s = await chat(c, src, 'worktree', { prompt: 'port the build to bun' })
-  await waitStatus(c, s.id, 'idle')
-  c.close()
-  await server.stop()
-  const { Database } = await import('bun:sqlite')
-  const db = new Database(join(home, 'state.db'))
-  db.run('UPDATE sessions SET title = ? WHERE id = ?', [s.workspace.name, s.id]) // as made before auto-titles
-  db.run('ALTER TABLE workspaces DROP COLUMN label')
-  db.close()
-  server = await start(home)
-  c = await client(server.path)
-  const [x] = await c.call<Session[]>('session.list')
-  expect([x!.title, x!.workspace.label]).toEqual(['port the build to bun', 'port the build to bun'])
-  // Once: a chat renamed to its workspace's name keeps it over a restart.
-  await c.call('session.rename', { session: s.id, title: s.workspace.name })
-  c.close()
-  await server.stop()
-  server = await start(home)
-  c = await client(server.path)
-  expect((await c.call<Session[]>('session.list'))[0]!.title).toBe(s.workspace.name)
-  c.close()
-})
-
 test('Workspace.diff: committed + uncommitted lines vs the base, fresh after a turn end; none once archived', async () => {
   const saved = { ...diffLimits }
   diffLimits.delayMs = 0

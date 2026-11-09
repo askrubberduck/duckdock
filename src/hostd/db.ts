@@ -1,8 +1,8 @@
 import { Database, type SQLQueryBindings } from 'bun:sqlite'
 import { randomBytes } from 'node:crypto'
-import { chmodSync, existsSync, mkdirSync, realpathSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { basename, join } from 'node:path'
+import { join } from 'node:path'
 
 import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
 import type {
@@ -56,7 +56,6 @@ type WorkspaceCols = {
   review: string | null
 }
 type WorkspaceRow = WorkspaceCols & {
-  base_sha: string | null
   owns_branch: number
   port: number | null
   setup: string | null
@@ -101,11 +100,14 @@ export function openDb(home: string) {
     created_at INTEGER NOT NULL)`)
   db.run(`CREATE TABLE IF NOT EXISTS workspaces (
     id TEXT PRIMARY KEY, repo_path TEXT NOT NULL, dir TEXT NOT NULL, mode TEXT NOT NULL,
-    branch TEXT, base_sha TEXT, project_id TEXT REFERENCES projects(id), name TEXT, owns_branch INTEGER NOT NULL DEFAULT 0)`) // base_sha: unused since base_branch, read by migrate
+    branch TEXT, project_id TEXT REFERENCES projects(id), name TEXT, owns_branch INTEGER NOT NULL DEFAULT 0,
+    port INTEGER, setup TEXT, archived_at INTEGER, moved_from TEXT, moved_to TEXT, label TEXT, diff TEXT, review TEXT,
+    ticket_todos TEXT, base_branch TEXT, created_at INTEGER)`) // base_branch: null, the default
   db.run(`CREATE TABLE IF NOT EXISTS sessions (
     id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL REFERENCES workspaces(id), agent TEXT NOT NULL,
     agent_session_id TEXT, status TEXT NOT NULL, permission TEXT NOT NULL, title TEXT NOT NULL,
-    created_at INTEGER NOT NULL, base_sha TEXT)`)
+    created_at INTEGER NOT NULL, base_sha TEXT, opts TEXT, context TEXT, todos TEXT, moved_from TEXT, remote TEXT,
+    renamed INTEGER)`)
   db.run(`CREATE TABLE IF NOT EXISTS events (
     session_id TEXT NOT NULL, seq INTEGER NOT NULL, ts INTEGER NOT NULL, type TEXT NOT NULL,
     payload TEXT NOT NULL, PRIMARY KEY (session_id, seq))`)
@@ -117,7 +119,12 @@ export function openDb(home: string) {
   // that died without stopping them can kill them on its next start.
   db.run('CREATE TABLE IF NOT EXISTS script_procs (pgid INTEGER PRIMARY KEY, started TEXT NOT NULL)')
 
-  migrate(db)
+  usageTables(db)
+  db.run('CREATE UNIQUE INDEX IF NOT EXISTS workspaces_port ON workspaces(port)')
+  // A setup still running when hostd stopped was killed with it.
+  db.run(
+    `UPDATE workspaces SET setup = '{"state":"failed","code":null}' WHERE json_extract(setup, '$.state') = 'running'`,
+  )
 
   const sessionSql = `SELECT s.*, w.repo_path, w.dir, w.mode, w.branch, w.base_branch AS ws_base_branch, w.project_id, w.name AS workspace_name, w.label, w.archived_at,
     w.moved_from AS ws_moved_from, w.moved_to, w.created_at AS ws_created_at, w.review,
@@ -567,128 +574,3 @@ const toWorkspace = (r: WorkspaceCols & Partial<WorkspaceRow>): Workspace => ({
   ...(r.diff && r.archived_at == null && { diff: JSON.parse(r.diff) }),
   ...(r.review && { review: JSON.parse(r.review) }),
 })
-
-// Pre-project databases: workspaces had no project (one workspace per session). Give each distinct
-// repo_path a project and link its workspaces; folder workspaces of one project merge into the first,
-// its chats moving along. Only touches unlinked rows, so it runs on every open.
-function migrate(db: Database) {
-  const cols = db
-    .query<{ name: string }, Bind>('PRAGMA table_info(workspaces)')
-    .all()
-    .map((c) => c.name)
-  if (!cols.includes('project_id')) db.run('ALTER TABLE workspaces ADD COLUMN project_id TEXT REFERENCES projects(id)')
-  if (!cols.includes('name')) db.run('ALTER TABLE workspaces ADD COLUMN name TEXT')
-  if (!cols.includes('owns_branch')) {
-    db.run('ALTER TABLE workspaces ADD COLUMN owns_branch INTEGER NOT NULL DEFAULT 0')
-    // Keeps the previous rule: only duckdock/<name> was deleted (<name> = the old session id = workspace id).
-    db.run(
-      "UPDATE workspaces SET owns_branch = 1 WHERE mode = 'worktree' AND branch = 'duckdock/' || coalesce(name, id)",
-    )
-  }
-  if (!cols.includes('port')) db.run('ALTER TABLE workspaces ADD COLUMN port INTEGER')
-  if (!cols.includes('setup')) db.run('ALTER TABLE workspaces ADD COLUMN setup TEXT')
-  if (!cols.includes('archived_at')) db.run('ALTER TABLE workspaces ADD COLUMN archived_at INTEGER')
-  if (!cols.includes('moved_from')) db.run('ALTER TABLE workspaces ADD COLUMN moved_from TEXT')
-  if (!cols.includes('moved_to')) db.run('ALTER TABLE workspaces ADD COLUMN moved_to TEXT')
-  if (!cols.includes('label')) db.run('ALTER TABLE workspaces ADD COLUMN label TEXT')
-  if (!cols.includes('diff')) db.run('ALTER TABLE workspaces ADD COLUMN diff TEXT')
-  if (!cols.includes('review')) db.run('ALTER TABLE workspaces ADD COLUMN review TEXT')
-  if (!cols.includes('ticket_todos')) db.run('ALTER TABLE workspaces ADD COLUMN ticket_todos TEXT')
-  if (!cols.includes('base_branch')) db.run('ALTER TABLE workspaces ADD COLUMN base_branch TEXT') // null (older rows too): the default
-  if (!cols.includes('created_at')) {
-    // Older rows: their first chat's time, else none (any merged PR on the branch still counts).
-    db.run('ALTER TABLE workspaces ADD COLUMN created_at INTEGER')
-    db.run(
-      'UPDATE workspaces SET created_at = (SELECT min(created_at) FROM sessions WHERE workspace_id = workspaces.id)',
-    )
-  }
-  usageTables(db)
-  db.run('CREATE UNIQUE INDEX IF NOT EXISTS workspaces_port ON workspaces(port)')
-  // Where an unreleased 0.2.45 build kept synced trackers (a rolled-back hostd refuses it): the client syncs again.
-  db.run("UPDATE settings SET json = json_remove(json, '$.trackers') WHERE scope = 'host'")
-  // A setup still running when hostd stopped was killed with it.
-  db.run(
-    `UPDATE workspaces SET setup = '{"state":"failed","code":null}' WHERE json_extract(setup, '$.state') = 'running'`,
-  )
-  const scols = db
-    .query<{ name: string }, Bind>('PRAGMA table_info(sessions)')
-    .all()
-    .map((c) => c.name)
-  if (!scols.includes('base_sha')) db.run('ALTER TABLE sessions ADD COLUMN base_sha TEXT')
-  if (!scols.includes('opts')) db.run('ALTER TABLE sessions ADD COLUMN opts TEXT')
-  if (!scols.includes('context')) db.run('ALTER TABLE sessions ADD COLUMN context TEXT')
-  if (!scols.includes('todos')) db.run('ALTER TABLE sessions ADD COLUMN todos TEXT')
-  if (!scols.includes('moved_from')) db.run('ALTER TABLE sessions ADD COLUMN moved_from TEXT')
-  if (!scols.includes('remote')) db.run('ALTER TABLE sessions ADD COLUMN remote TEXT')
-  if (!scols.includes('renamed')) db.run('ALTER TABLE sessions ADD COLUMN renamed INTEGER')
-  // Chats made before auto-titles: still titled with the workspace name, they take their first (stored, so redacted)
-  // message's line; a default-named workspace then takes its first titled chat's. Once, as label arrives with them
-  // (0.2.1): later, a chat at its workspace's name was renamed so.
-  if (!cols.includes('label'))
-    db.transaction(() => {
-      const untitled = db
-        .query<
-          { id: string; p: string | null },
-          Bind
-        >(`SELECT s.id, (SELECT payload FROM events e WHERE e.session_id = s.id AND e.type = 'user' ORDER BY seq LIMIT 1) AS p
-      FROM sessions s JOIN workspaces w ON w.id = s.workspace_id WHERE s.title = w.name`)
-        .all()
-      for (const r of untitled) {
-        const t = r.p && titleOf((JSON.parse(r.p) as { text?: string }).text ?? '')
-        if (t) db.query('UPDATE sessions SET title = ? WHERE id = ?').run(t, r.id)
-      }
-      for (const w of db
-        .query<Pick<Workspace, 'id' | 'name'>, Bind>('SELECT id, name FROM workspaces WHERE label IS NULL')
-        .all()) {
-        if (!defaultNamed(w)) continue
-        const first = db
-          .query<{ title: string }, Bind>(
-            'SELECT title FROM sessions WHERE workspace_id = ? AND title != ? ORDER BY created_at LIMIT 1',
-          )
-          .get(w.id, w.name)
-        if (first) db.query('UPDATE workspaces SET label = ? WHERE id = ?').run(first.title, w.id)
-      }
-    })()
-  db.transaction(() => {
-    for (const w of db
-      .query<WorkspaceRow, Bind>('SELECT * FROM workspaces WHERE project_id IS NULL ORDER BY rowid')
-      .all()) {
-      let path = w.repo_path
-      try {
-        path = realpathSync(path)
-      } catch {} // gone: keep the recorded path
-      let p = db.query<ProjectDbRow, Bind>('SELECT * FROM projects WHERE path = ?').get(path)
-      if (!p) {
-        p = {
-          id: newProjectId(),
-          path,
-          name: basename(path) || path,
-          git: w.mode === 'worktree' || existsSync(join(path, '.git')) ? 1 : 0,
-          created_at: Date.now(),
-        }
-        db.query('INSERT INTO projects VALUES (?, ?, ?, ?, ?)').run(p.id, p.path, p.name, p.git, p.created_at)
-      }
-      const folder =
-        w.mode === 'folder'
-        && db
-          .query<{ id: string }, Bind>("SELECT id FROM workspaces WHERE project_id = ? AND mode = 'folder'")
-          .get(p.id)
-      if (folder) {
-        // Each old folder chat had its own base; keep it so workspace.diff with its sessionId still shows that chat's changes.
-        db.query('UPDATE sessions SET workspace_id = ?, base_sha = coalesce(base_sha, ?) WHERE workspace_id = ?').run(
-          folder.id,
-          w.base_sha,
-          w.id,
-        )
-        db.query('DELETE FROM workspaces WHERE id = ?').run(w.id)
-      } else {
-        // Worktree name = old session id keeps the duckdock/<name> branch cleanup rule intact.
-        db.query('UPDATE workspaces SET project_id = ?, name = ? WHERE id = ?').run(
-          p.id,
-          w.mode === 'folder' ? p.name : w.id,
-          w.id,
-        )
-      }
-    }
-  })()
-}

@@ -382,12 +382,6 @@ test('hostd: synced trackers (tracker.sync + their secret) give agents the serve
   ws.close()
 })
 
-test('a trackers key an unreleased build left in host settings is dropped at start', async () => {
-  const home = await temp()
-  openDb(home).setSettings('host', { shell: '/bin/sh', trackers: { linear: {} } })
-  expect(openDb(home).settings('host')).toEqual({ shell: '/bin/sh' })
-})
-
 test("create needs no key and passes its items, not the branch's key", async () => {
   const { t, asked } = unit()
   t.offer({ on: true }, 'a')
