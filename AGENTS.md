@@ -45,8 +45,9 @@ Conductor-like TUI for running Claude Code / Codex sessions on own SSH hosts. Bu
   line. A new column goes there: `table()` adds it to a database the installed build made. Such a
   column is a type, at most `NOT NULL` with a literal `DEFAULT`: `table()` cannot add a constraint
   (`UNIQUE`, `REFERENCES`, `CHECK`) or a generated column. No `ALTER TABLE` or backfill by hand.
-- SQL that does not fit on its code line is a template literal, one clause a line; `SELECT … FROM t`
-  of one table stays on one line.
+- SQL that fits on its code line, or on a line of its own, is one string. Longer SQL is a template
+  literal, one clause a line: `SELECT … FROM t` of one table stays one line, a `WHERE` too while it
+  fits in 120 columns. A fragment that takes more than a line of code is a named `const`.
 
 ## Type contracts
 

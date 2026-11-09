@@ -323,8 +323,7 @@ export function openDb(home: string) {
     cost: (session: SessionId) =>
       db
         .query<{ c: number }, Bind>(`
-          SELECT coalesce(sum(json_extract(payload, '$.costUsd')), 0) AS c
-          FROM events
+          SELECT coalesce(sum(json_extract(payload, '$.costUsd')), 0) AS c FROM events
           WHERE session_id = ? AND type = 'turn_end'
         `)
         .get(session)!.c,
@@ -468,13 +467,11 @@ export function openDb(home: string) {
     openShells: (session: SessionId) =>
       db
         .query<EventRow, Bind>(`
-          SELECT *
-          FROM events s
+          SELECT * FROM events s
           WHERE s.session_id = ?1
             AND s.type = 'shell'
             AND NOT EXISTS (
-              SELECT 1
-              FROM events e
+              SELECT 1 FROM events e
               WHERE e.session_id = ?1
                 AND e.type = 'shell_end'
                 AND json_extract(e.payload, '$.id') = json_extract(s.payload, '$.id')

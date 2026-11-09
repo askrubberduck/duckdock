@@ -148,6 +148,14 @@ export function recordUsage(db: Database, u: UsageInsert): void {
   // Live rows are final; a transcript's turn may have been read half-written, so a re-parse updates its accounting (its
   // negative turn numbers never meet a live row's). Provenance and context stay the first read's: a removed chat's
   // backfilled rows stay its own.
+  const onConflict =
+    u.source === 'live'
+      ? 'NOTHING'
+      : `
+        UPDATE
+        SET tokens_in = excluded.tokens_in, tokens_out = excluded.tokens_out, cache_read = excluded.cache_read,
+          cache_write = excluded.cache_write, cost_usd = excluded.cost_usd, cost_estimated = excluded.cost_estimated
+      `
   const ins = db.query(`
     INSERT INTO usage (
       agent, agent_session, turn, ts, session_id, project_id, project_name, project_path, workspace_name, title, cwd,
@@ -155,15 +163,7 @@ export function recordUsage(db: Database, u: UsageInsert): void {
       account_assumed, started
     )
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT (agent, agent_session, turn, model) DO ${
-      u.source === 'live'
-        ? 'NOTHING'
-        : `
-          UPDATE
-          SET tokens_in = excluded.tokens_in, tokens_out = excluded.tokens_out, cache_read = excluded.cache_read,
-            cache_write = excluded.cache_write, cost_usd = excluded.cost_usd, cost_estimated = excluded.cost_estimated
-        `
-    }
+    ON CONFLICT (agent, agent_session, turn, model) DO ${onConflict}
   `)
   for (const m of u.usage) {
     const t = m.tokens
