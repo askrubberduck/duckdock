@@ -471,18 +471,36 @@ let current: Client | undefined // connect()'s
 // One session.events read per host at a time: hostd drops a connection whose unsent output passes limits.outBytes and
 // a reply may be a quarter of that, so reading every chat at once (connect, a host back) cut the connection, failing
 // every call on it, and again on each reconnect. go: still wanted when its turn comes. ponytail: a read that never
-// answers holds the host's others; the connection's close rejects it.
-const lanes = new Map<string, Promise<unknown>>()
+// answers holds the host's others; the connection's close rejects it. The open chat's read goes next, ahead of the
+// others queued: on connect every chat queues, and over a phone's link the last one waited for all of them.
+type Lane = { busy: boolean; q: { session: string; run: () => Promise<unknown> }[] }
+const lanes = new Map<string, Lane>()
+function nextRead(host: string, l: Lane) {
+  if (l.busy || !l.q.length) return
+  const i = Math.max(
+    0,
+    l.q.findIndex((j) => key(host, j.session) === state.selected),
+  )
+  l.busy = true
+  void l.q
+    .splice(i, 1)[0]!
+    .run()
+    .finally(() => ((l.busy = false), nextRead(host, l)))
+}
 function readEvents(client: Client, host: string, p: Params<'session.events'>, go = () => true) {
-  // current !== client: a later connect() (a test's next mount) took the store; this one's reads stop.
-  const r = (lanes.get(host) ?? Promise.resolve()).then(() =>
-    current === client && go() ? client.call(host, 'session.events', p) : [],
-  )
-  lanes.set(
-    host,
-    r.catch(() => {}),
-  )
-  return r
+  const l = lanes.get(host) ?? { busy: false, q: [] }
+  lanes.set(host, l)
+  return new Promise<SessionEvent[]>((done, fail) => {
+    l.q.push({
+      session: p.session,
+      // current !== client: a later connect() (a test's next mount) took the store; this one's reads stop.
+      run: () =>
+        Promise.resolve()
+          .then(() => (current === client && go() ? client.call(host, 'session.events', p) : []))
+          .then(done, fail),
+    })
+    nextRead(host, l)
+  })
 }
 export function loadOlder(k: Key): Promise<void> {
   const first = state.events.get(k)?.[0],

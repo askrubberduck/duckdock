@@ -2,7 +2,7 @@
 import { t } from '../i18n/index.ts'
 import { AddMenu, Pending, type useAttachments } from './attach.tsx'
 import { imeKey } from './keys.ts'
-import { PlanBadge } from './modals.tsx'
+import { PlanBadge, type PlanToggle } from './modals.tsx'
 import type { useSlash } from './slash.tsx'
 import { Icon } from './ui/icons.tsx'
 
@@ -49,7 +49,7 @@ export function Composer({
   chips: React.ReactNode
   model: React.ReactNode
   stop?: React.ReactNode
-  plan?: { on: boolean; set: (on: boolean) => void } // the agent has a plan mode
+  plan?: PlanToggle // the agent has a plan mode
   mode?: 'plan' | 'shell' // tints the frame
 }) {
   return (

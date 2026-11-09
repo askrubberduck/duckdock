@@ -257,3 +257,23 @@ test("lane cards: one between a turn's opening message and its turn_start goes a
   expect(two.indexOf('MERGED-CARD')).toBeGreaterThan(two.indexOf('second'))
   expect(two.indexOf('MERGED-CARD')).toBeLessThan(two.indexOf('reply'))
 })
+
+test('a chat with events not read yet: a spinner, not the new chat hero; a new chat: the hero', () => {
+  const base = {
+    k: 'h/s',
+    agent: 'claude' as const,
+    status: 'needs-approval' as const,
+    ws: 'w',
+    dir: '/w',
+    approve: () => {},
+    changes: () => {},
+    link: () => ({ title: '' }),
+    image: () => new Promise<never>(() => {}),
+    events: [] as SessionEvent[],
+  }
+  const loading = renderToString(createElement(Chat, { ...base, loading: true }))
+  expect(loading).toContain('chat-loading')
+  expect(loading).not.toContain('empty-chat')
+  expect(loading).not.toContain('waiting for approval')
+  expect(renderToString(createElement(Chat, { ...base, status: 'idle' }))).toContain('empty-chat')
+})

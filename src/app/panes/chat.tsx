@@ -270,6 +270,7 @@ export const chatBody = (
                       k={cur.key}
                       lane={lane ? laneFeed(lane, events) : undefined}
                       events={events}
+                      loading={!events.length && cur.session.lastSeq > 0}
                       agent={cur.session.agent}
                       status={cur.session.status}
                       ws={wsLabel(wsRow!.ws)}

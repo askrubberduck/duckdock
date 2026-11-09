@@ -1924,8 +1924,8 @@ export const AGENT_METHODS: readonly Method[] = [
 // All a paired device (`duckdock serve --remote`, a phone over the tailnet) may call; serve refuses the rest before
 // hostd sees it. Also refused there: workspace.git other than fetch/pull/push, session.create with env, options or any
 // key but the app's plain ones, and with permission "bypass" where the project's default is "ask" (a phone never
-// raises an agent's rights; session.configure is out), and settings.setHost with anything but accounts' names. No
-// tracker.*: tracker.sync can repoint a stored token.
+// raises an agent's rights), session.configure with anything but plan: true, and settings.setHost with anything but
+// accounts' names. No tracker.*: tracker.sync can repoint a stored token.
 export const REMOTE_METHODS: readonly Method[] = [
   'host.info',
   'host.status',
@@ -1968,6 +1968,7 @@ export const REMOTE_METHODS: readonly Method[] = [
   'session.deliver',
   'session.rename',
   'session.compact',
+  'session.configure',
   'session.stopTask',
   'settings.setHost',
   'workspace.create',

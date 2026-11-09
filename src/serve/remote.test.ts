@@ -200,6 +200,18 @@ test('allowlist: hostd methods and serve ops off it are refused, rights never ra
   await refused({ op: 'remote.set', on: false })
   expect(devices.list().length).toBe(before)
   await refused({ op: 'call', host: 'local', method: 'session.configure', params: { session: 's1', model: 'opus' } })
+  // Plan mode on only: off, or with anything else, would raise the chat's rights.
+  await refused({ op: 'call', host: 'local', method: 'session.configure', params: { session: 's1', plan: false } })
+  await refused({
+    op: 'call',
+    host: 'local',
+    method: 'session.configure',
+    params: { session: 's1', plan: true, permission: 'bypass' },
+  })
+  expect(
+    (await c.rpc({ op: 'call', host: 'local', method: 'session.configure', params: { session: 's1', plan: true } }))
+      .error ?? '',
+  ).not.toStartWith('refused:')
   await refused({ op: 'call', host: 'local', method: 'workspace.git', params: { id: 'a3f9', op: 'abort' } })
   await refused({ op: 'call', host: 'local', method: 'tracker.sync', params: {} })
   // Rights raised another way than permission: env, options, anything the app does not send.

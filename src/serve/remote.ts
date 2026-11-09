@@ -287,6 +287,12 @@ export async function main() {
           throw refused(`workspace.git ${p.op}`)
         if (m.method === 'settings.setHost' && !namesOnly(p.patch))
           throw refused("settings.setHost other than accounts' names")
+        // plan mode on only: a chat's model, permission or options, or plan off, would raise its rights
+        if (
+          m.method === 'session.configure'
+          && (Object.keys(p).some((k) => k !== 'session' && k !== 'plan') || p.plan !== true)
+        )
+          throw refused('session.configure other than plan on')
         known(client, m.host)
         if (m.method === 'session.create') {
           // env, options and the rest could raise an agent's rights another way (GIT_CONFIG_*, NODE_OPTIONS, a base URL,

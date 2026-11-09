@@ -195,6 +195,7 @@ export const ru: Record<keyof typeof en, string> = {
   'chat.copy': 'Копировать',
   'chat.copied': 'Скопировано',
   'chat.waiting': 'ждёт подтверждения',
+  'chat.loading': 'Загружаю чат…',
   'work.verbs': 'Гребёт\nПлещется\nЧистит перья\nКовыляет\nНыряет\nКрякает',
   'work.duck': 'утка {verb}',
   'work.tip': 'Совет',
