@@ -3,6 +3,7 @@ import { useRenderer, useTerminalDimensions } from '@opentui/react'
 import pierreDark from '@pierre/theme/themes/pierre-dark.json'
 import { useSyncExternalStore, useMemo, useEffect } from 'react'
 
+import { lineStats } from '../client/lane.ts'
 import { useLastOpen, type LastStore } from '../client/last.ts'
 import { readLabs } from '../client/prefs.ts'
 import { subscribe, getVersion, fuzzy } from '../client/store.ts'
@@ -45,7 +46,7 @@ import { checkItems } from './items/checks.ts'
 import { devicesItems } from './items/devices.ts'
 import { dirItems } from './items/dirs.ts'
 import { factorySettingsItems } from './items/factory-settings.ts'
-import { factoryHosts } from './items/factory-term.ts'
+import { factoryHosts, factoryStats } from './items/factory-term.ts'
 import { factoryItems } from './items/factory.ts'
 import { labsItems } from './items/labs.ts'
 import { modelItems } from './items/models.ts'
@@ -798,6 +799,14 @@ export function App({ deps }: { deps: AppDeps }) {
     cols,
     menuItems,
     facHosts: () => factoryHosts({ fac: factory.fac, loads: factory.loads, cols }, { connectedHosts, findProject }),
+    facStats: (max: number) =>
+      factoryStats(
+        lineStats(
+          connectedHosts().flatMap((h) => factory.fac[h] ?? []),
+          connectedHosts().flatMap((h) => factory.metrics[h] ?? []),
+        ),
+        max,
+      ),
     lines,
     syntax,
     slashRows: slashMenu,

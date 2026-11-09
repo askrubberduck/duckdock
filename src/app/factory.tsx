@@ -29,7 +29,7 @@
 // themselves in where the row stands (lane.ts standing).
 import { useEffect, useState } from 'react'
 
-import { needsHuman } from '../client/lane.ts'
+import { lineStats, needsHuman } from '../client/lane.ts'
 import { state, msg } from '../client/store.ts'
 import { pollLoads, type Loads } from '../client/system.ts'
 import { FACTORY_FALLBACK_MS, onFactory } from '../client/ticket-lane.ts'
@@ -49,7 +49,7 @@ import { Decisions } from './factory-decisions.tsx'
 import { factoryGate, type GateModel, type GateActions } from './factory-gate.tsx'
 import { lineRow, factoryLine, type LineModel, type LineActions } from './factory-line.tsx'
 import { inboxOf, factoryNeeds, type NeedsModel, type NeedsActions } from './factory-needs.tsx'
-import { projectsOf, type FactoryProject } from './factory-parts.tsx'
+import { LineStats, projectsOf, type FactoryProject } from './factory-parts.tsx'
 import { letter } from './keys.ts'
 import type { Client } from './modals.tsx'
 import { usePhone } from './phone.tsx'
@@ -412,6 +412,14 @@ export function Factory({
             </button>
           ))}
         </div>
+      )}
+      {fv === 'line' && (
+        <LineStats
+          s={lineStats(
+            shown.map(([, r]) => r),
+            shown.flatMap(([h]) => metrics[h] ?? []),
+          )}
+        />
       )}
       {fv === 'line' ? (
         line()

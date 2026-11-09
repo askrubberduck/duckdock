@@ -9,6 +9,7 @@ import {
   FACTORY_DEFAULTS,
   type FactoryItem,
   type FactoryLog,
+  type FactoryMetrics,
   type FactoryReview,
   type FactorySettings,
   type FactoryState,
@@ -82,6 +83,48 @@ export const factoryCounts = (r: Result<'factory.list'>) => ({
     + (r.decisions ?? []).filter((d) => d.pending).length
     + r.items.filter(needsHuman).length,
   gate: r.items.filter((i) => GATE.includes(i.state)).length,
+})
+
+// The line's numbers over every project shown (the app's Line header, the TUI's status line). usdPerKept: the closed
+// runs' dollars over kept; by: the moves in the metrics' days decided by the decide model, the product, the human.
+// ponytail: a project's dollars with none kept (usdPerKept null) drop out; a dollars field in FactoryMetrics if it matters.
+export function lineStats(lists: Result<'factory.list'>[], metrics: FactoryMetrics[], now = Date.now()) {
+  const sum = (f: (m: FactoryMetrics) => number) => metrics.reduce((n, m) => n + f(m), 0)
+  const kept = sum((m) => m.closed.kept),
+    usd = sum((m) => (m.usdPerKept ?? 0) * m.closed.kept),
+    fpy = { k: sum((m) => m.fpy.k), n: sum((m) => m.fpy.n) }
+  const since = now - (metrics[0]?.days ?? 7) * 86_400_000,
+    by = { decide: 0, product: 0, human: 0 }
+  for (const l of lists.flatMap((r) => r.log))
+    if (l.ts >= since && l.by)
+      if (l.by.startsWith('decide:')) by.decide++
+      else if (l.by.startsWith('product:')) by.product++
+      else if (l.by === 'the human') by.human++
+  return {
+    usdPerKept: kept ? usd / kept : null,
+    fpy: fpy.n ? fpy.k / fpy.n : null,
+    humanMin: sum((m) => m.humanMin),
+    by,
+    merged: sum((m) => m.inWindow),
+    kept,
+    escaped: sum((m) => m.closed.escaped),
+    blocked: lists.reduce((n, r) => n + r.items.filter((i) => i.blocked).length, 0),
+    needs: lists.reduce((n, r) => n + factoryCounts(r).needs, 0),
+    halted: lists.reduce((n, r) => n + r.halted.length, 0),
+    projects: lists.reduce((n, r) => n + new Set([...Object.keys(r.configured), ...r.halted]).size, 0),
+  }
+}
+export type LineStats = ReturnType<typeof lineStats>
+
+// The line's andon over every project: running, stopped (all halted), or running with some halted.
+export const andon = (s: LineStats) => ({
+  stopped: s.halted > 0 && s.halted >= s.projects,
+  text:
+    s.halted === 0
+      ? t('factory.stats.running')
+      : s.halted >= s.projects
+        ? t('factory.stats.stopped')
+        : t('factory.stats.partStopped', { n: s.halted }),
 })
 
 export const LANES = ['needs', 'running', 'queued', 'blocked', 'held', 'done'] as const

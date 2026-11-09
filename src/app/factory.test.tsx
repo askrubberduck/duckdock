@@ -508,7 +508,7 @@ test('the project switched while a card loads: the late card for the old one nev
   s.renderer.destroy()
 })
 
-test('the outcomes line: no kept yet, no dollars per kept (never $0.00)', async () => {
+test("the outcomes line and the line's numbers: no kept yet, no dollars per kept (never $0.00)", async () => {
   const mock = createMockClient()
   state.hosts = mock.hosts()
   const call = (h: string, m: string, a: any) =>
@@ -529,6 +529,8 @@ test('the outcomes line: no kept yet, no dollars per kept (never $0.00)', async 
       : mock.call(h, m as never, a as never)
   const m = await mount({ tickets: mockTickets(), call } as never)
   expect(html(m.v.el)).toContain('7d: held 0/1 [0–79%] · —/kept · 0 in window')
+  // the line's numbers under the bar: none kept, no $; fpy 0 of 1
+  expect(html(m.v.el)).toMatch(/fac-stats[^]*\$\/result <b>—<\/b>[^]*fpy <b>0%<\/b>/)
   m.done()
 })
 
