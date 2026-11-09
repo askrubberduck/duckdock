@@ -333,19 +333,30 @@ export function createScanner(o: {
   let current: Promise<void> | null = null
   let stopped = false
 
-  const covered = db.query(`SELECT 1 FROM usage WHERE agent = ?1 AND agent_session = ?2 AND source = 'live'
-    AND ?3 BETWEEN started - 5000 AND ts + 5000 LIMIT 1`)
-  const own = db.query<
-    OwnRow,
-    Bind
-  >(`SELECT s.id, s.title, s.status, w.name AS ws, w.dir, w.repo_path, p.id AS pid, p.name AS pname, p.path AS ppath,
+  const covered = db.query(`
+    SELECT 1
+    FROM usage
+    WHERE agent = ?1
+      AND agent_session = ?2
+      AND source = 'live'
+      AND ?3 BETWEEN started - 5000 AND ts + 5000
+    LIMIT 1
+  `)
+  const own = db.query<OwnRow, Bind>(`
+    SELECT
+      s.id, s.title, s.status, w.name AS ws, w.dir, w.repo_path, p.id AS pid, p.name AS pname, p.path AS ppath,
       (SELECT max(ts) FROM events e WHERE e.session_id = s.id AND e.type = 'moved') AS moved
-    FROM sessions s JOIN workspaces w ON w.id = s.workspace_id LEFT JOIN projects p ON p.id = w.project_id
-    WHERE s.agent = ? AND s.agent_session_id = ?`)
+    FROM sessions s
+    JOIN workspaces w ON w.id = s.workspace_id
+    LEFT JOIN projects p ON p.id = w.project_id
+    WHERE s.agent = ? AND s.agent_session_id = ?
+  `)
   const getCursor = db.query('SELECT mtime, offset FROM usage_cursor WHERE path = ?')
-  const setCursor = db.query(
-    'INSERT INTO usage_cursor VALUES (?, ?, ?) ON CONFLICT (path) DO UPDATE SET mtime = excluded.mtime, offset = excluded.offset',
-  )
+  const setCursor = db.query(`
+    INSERT INTO usage_cursor VALUES (?, ?, ?)
+    ON CONFLICT (path) DO UPDATE
+    SET mtime = excluded.mtime, offset = excluded.offset
+  `)
 
   const ctx = (r: OwnRow): Pick<UsageInsert, 'sessionId' | 'project' | 'workspaceName' | 'title' | 'cwd'> => ({
     sessionId: r.id,
@@ -363,9 +374,11 @@ export function createScanner(o: {
     const longest = <T>(xs: T[], k: (x: T) => string) => xs.sort((a, b) => k(b).length - k(a).length)[0]
     const ws = longest(
       db
-        .query<{ dir: string; id: string; name: string; path: string }, Bind>(
-          'SELECT w.dir, p.id, p.name, p.path FROM workspaces w JOIN projects p ON p.id = w.project_id',
-        )
+        .query<{ dir: string; id: string; name: string; path: string }, Bind>(`
+          SELECT w.dir, p.id, p.name, p.path
+          FROM workspaces w
+          JOIN projects p ON p.id = w.project_id
+        `)
         .all()
         .filter((w) => under(cwd, w.dir)),
       (w) => w.dir,
@@ -397,12 +410,16 @@ export function createScanner(o: {
     if (q) return { id: q.id, name: q.name, path: q.path }
     return { id: null, name: basename(cwd), path: cwd }
   }
-  const unowned = db.query<{ cwd: string }, Bind>(
-    "SELECT DISTINCT cwd FROM usage WHERE project_id IS NULL AND source = 'transcript' AND cwd IS NOT NULL",
-  )
-  const adoptRows = db.query(
-    "UPDATE usage SET project_id = ?, project_name = ?, project_path = ? WHERE project_id IS NULL AND source = 'transcript' AND cwd = ?",
-  )
+  const unowned = db.query<{ cwd: string }, Bind>(`
+    SELECT DISTINCT cwd
+    FROM usage
+    WHERE project_id IS NULL AND source = 'transcript' AND cwd IS NOT NULL
+  `)
+  const adoptRows = db.query(`
+    UPDATE usage
+    SET project_id = ?, project_name = ?, project_path = ?
+    WHERE project_id IS NULL AND source = 'transcript' AND cwd = ?
+  `)
   // Rows taken under no project, again: a project added, or a rule above, since may own their folder.
   function adopt() {
     for (const { cwd } of unowned.all()) {
@@ -618,14 +635,21 @@ export function createScanner(o: {
     // transcript found for their agent session (cursor paths end in <agent session>.jsonl).
     missing: () =>
       db
-        .query<
-          { n: number },
-          Bind
-        >(`SELECT count(*) AS n FROM sessions s WHERE s.agent IN ('claude', 'codex') AND s.agent_session_id IS NOT NULL
-        AND EXISTS (SELECT 1 FROM events e WHERE e.session_id = s.id AND e.type = 'turn_end'
-          AND e.ts >= coalesce((SELECT max(ts) FROM events m WHERE m.session_id = s.id AND m.type = 'moved'), 0))
-        AND NOT EXISTS (SELECT 1 FROM usage u WHERE u.agent = s.agent AND u.agent_session = s.agent_session_id)
-        AND NOT EXISTS (SELECT 1 FROM usage_cursor c WHERE c.path LIKE '%' || s.agent_session_id || '.jsonl')`)
+        .query<{ n: number }, Bind>(`
+          SELECT count(*) AS n
+          FROM sessions s
+          WHERE s.agent IN ('claude', 'codex')
+            AND s.agent_session_id IS NOT NULL
+            AND EXISTS (
+              SELECT 1
+              FROM events e
+              WHERE e.session_id = s.id
+                AND e.type = 'turn_end'
+                AND e.ts >= coalesce((SELECT max(ts) FROM events m WHERE m.session_id = s.id AND m.type = 'moved'), 0)
+            )
+            AND NOT EXISTS (SELECT 1 FROM usage u WHERE u.agent = s.agent AND u.agent_session = s.agent_session_id)
+            AND NOT EXISTS (SELECT 1 FROM usage_cursor c WHERE c.path LIKE '%' || s.agent_session_id || '.jsonl')
+        `)
         .get()!.n,
   }
 }

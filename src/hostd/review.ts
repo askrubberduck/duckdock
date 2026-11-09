@@ -54,7 +54,13 @@ export const tableOf = (r: ReviewRound, agent: AgentKind) =>
 
 export function createReview(db: Db, sessions: Sessions, settings: Settings) {
   const raw = db.raw
-  raw.run('CREATE TABLE IF NOT EXISTS reviews (session TEXT PRIMARY KEY, workspace TEXT NOT NULL, data TEXT NOT NULL)')
+  raw.run(`
+    CREATE TABLE IF NOT EXISTS reviews (
+      session TEXT PRIMARY KEY,
+      workspace TEXT NOT NULL,
+      data TEXT NOT NULL
+    )
+  `)
   const reminded = new Set<string>() // reviewer chats told once to answer this round
   const starting = new Set<string>() // reviewed chats whose round is being started: a second start is refused
   let down = false // hostd stopping: the db closes under a PR post in flight
@@ -66,7 +72,10 @@ export function createReview(db: Db, sessions: Sessions, settings: Settings) {
   // a later round (a dismissal or a late PR post of an older review leaves the newer one shown).
   const save = (v: Review) => {
     raw
-      .query('INSERT INTO reviews VALUES (?, ?, ?) ON CONFLICT (session) DO UPDATE SET data = excluded.data')
+      .query(`
+        INSERT INTO reviews VALUES (?, ?, ?)
+        ON CONFLICT (session) DO UPDATE SET data = excluded.data
+      `)
       .run(v.session, v.workspace, JSON.stringify(v))
     sessions.post(v.session, { type: 'review', review: v })
     const last = v.rounds.at(-1)!,
@@ -328,7 +337,10 @@ export function createReview(db: Db, sessions: Sessions, settings: Settings) {
         if (w?.review?.session === id) (db.setReview(w.id, undefined), sessions.wsChanged(w.id))
       }
       const r = raw
-        .query("SELECT session FROM reviews WHERE json_extract(data, '$.rounds[#-1].reviewer') = ?")
+        .query(`
+          SELECT session FROM reviews
+          WHERE json_extract(data, '$.rounds[#-1].reviewer') = ?
+        `)
         .get(id) as { session: SessionId } | null
       if (r) fail(r.session, id, 'its reviewer chat was removed')
     },

@@ -73,19 +73,43 @@ export function openState(dir = process.env.DUCKDOCK_MOCK ? mkdtempSync(join(tmp
         db.run('CREATE TABLE IF NOT EXISTS clients (id TEXT PRIMARY KEY, hi INTEGER NOT NULL, at INTEGER NOT NULL)')
         db.run('CREATE TABLE IF NOT EXISTS seen (key TEXT PRIMARY KEY, seq INTEGER NOT NULL)')
         // Never deleted: "" is a tombstone keeping rev. by: the client that wrote it.
-        db.run(
-          'CREATE TABLE IF NOT EXISTS drafts (key TEXT PRIMARY KEY, text TEXT NOT NULL, rev INTEGER NOT NULL, by TEXT NOT NULL, at INTEGER NOT NULL)',
-        )
+        db.run(`
+          CREATE TABLE IF NOT EXISTS drafts (
+            key TEXT PRIMARY KEY,
+            text TEXT NOT NULL,
+            rev INTEGER NOT NULL,
+            by TEXT NOT NULL,
+            at INTEGER NOT NULL
+          )
+        `)
         // Texts a draft write replaced unseen by its writer, until dismissed. Ids never reused.
-        db.run(
-          'CREATE TABLE IF NOT EXISTS lost (id INTEGER PRIMARY KEY AUTOINCREMENT, key TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL)',
-        )
-        db.run(
-          'CREATE TABLE IF NOT EXISTS groups (id TEXT PRIMARY KEY, name TEXT NOT NULL, color INTEGER NOT NULL, ord INTEGER NOT NULL, collapsed INTEGER NOT NULL DEFAULT 0)',
-        )
+        db.run(`
+          CREATE TABLE IF NOT EXISTS lost (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            key TEXT NOT NULL,
+            text TEXT NOT NULL,
+            at INTEGER NOT NULL
+          )
+        `)
+        db.run(`
+          CREATE TABLE IF NOT EXISTS groups (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            color INTEGER NOT NULL,
+            ord INTEGER NOT NULL,
+            collapsed INTEGER NOT NULL DEFAULT 0
+          )
+        `)
         // One place per workspace by its key.
-        db.run(`CREATE TABLE IF NOT EXISTS placement (key TEXT PRIMARY KEY, kind TEXT NOT NULL CHECK (kind IN ('pin', 'group')),
-      group_id TEXT REFERENCES groups (id), ord INTEGER NOT NULL, CHECK ((kind = 'pin') = (group_id IS NULL)))`)
+        db.run(`
+          CREATE TABLE IF NOT EXISTS placement (
+            key TEXT PRIMARY KEY,
+            kind TEXT NOT NULL CHECK (kind IN ('pin', 'group')),
+            group_id TEXT REFERENCES groups (id),
+            ord INTEGER NOT NULL,
+            CHECK ((kind = 'pin') = (group_id IS NULL))
+          )
+        `)
         db.run('CREATE TABLE IF NOT EXISTS chat_order (ws TEXT PRIMARY KEY, keys TEXT NOT NULL)') // keys: a JSON array
         db.run('CREATE TABLE IF NOT EXISTS chat_pins (key TEXT PRIMARY KEY)')
         if (!v) (setMeta('schema', String(SCHEMA)), setMeta('db_id', newId()))
@@ -95,18 +119,20 @@ export function openState(dir = process.env.DUCKDOCK_MOCK ? mkdtempSync(join(tmp
   )
   const dbId = meta('db_id') ?? ''
 
-  const draftRow = db.query<{ text: string; rev: number; by: string }, [string]>(
-    'SELECT text, rev, by FROM drafts WHERE key = ?',
-  )
+  const draftRow = db.query<{ text: string; rev: number; by: string }, [string]>(`
+    SELECT text, rev, by FROM drafts
+    WHERE key = ?
+  `)
   const putDraft = (key: string, text: string, rev: number, by: string, now: number) =>
     db.run('INSERT OR REPLACE INTO drafts VALUES (?, ?, ?, ?, ?)', [key, text, rev, by, now])
   const toLost = (key: string, text: string, now: number) =>
     db.run('INSERT INTO lost (key, text, at) VALUES (?, ?, ?)', [key, text, now])
   const seen = (key: string, seq: number) =>
     db.run('INSERT INTO seen VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET seq = max(seq, excluded.seq)', [key, seq])
-  const placeOf = db.query<{ kind: string; group_id: string | null }, [string]>(
-    'SELECT kind, group_id FROM placement WHERE key = ?',
-  )
+  const placeOf = db.query<{ kind: string; group_id: string | null }, [string]>(`
+    SELECT kind, group_id FROM placement
+    WHERE key = ?
+  `)
   const hasGroup = (id: string) => !!db.query('SELECT 1 FROM groups WHERE id = ?').get(id)
   // The ord for the at-th place among rows (in order; the end when at is absent or past them), the ones from there
   // moved down one.
@@ -175,9 +201,10 @@ export function openState(dir = process.env.DUCKDOCK_MOCK ? mkdtempSync(join(tmp
         return createGroup(op.id, op.name, op.color, op.collapsed, op.at)
       case 'group.edit': {
         const r = db
-          .query<{ name: string; color: number; collapsed: number }, [string]>(
-            'SELECT name, color, collapsed FROM groups WHERE id = ?',
-          )
+          .query<{ name: string; color: number; collapsed: number }, [string]>(`
+            SELECT name, color, collapsed FROM groups
+            WHERE id = ?
+          `)
           .get(op.id)
         if (r)
           db.run('UPDATE groups SET name = ?, color = ?, collapsed = ? WHERE id = ?', [
@@ -238,9 +265,10 @@ export function openState(dir = process.env.DUCKDOCK_MOCK ? mkdtempSync(join(tmp
       .transaction(() => {
         if (Number(meta('schema')) > SCHEMA) readonly = true // upgraded by a newer duckdock meanwhile
         const groups = db
-          .query<{ id: string; name: string; color: number; ord: number; collapsed: number }, []>(
-            'SELECT * FROM groups ORDER BY ord, id',
-          )
+          .query<{ id: string; name: string; color: number; ord: number; collapsed: number }, []>(`
+            SELECT * FROM groups
+            ORDER BY ord, id
+          `)
           .all()
           .map(({ ord: _, collapsed, ...g }): UserGroup => ({
             ...g,
