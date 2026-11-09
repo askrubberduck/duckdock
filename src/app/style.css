@@ -4838,7 +4838,7 @@ details.plan:not([open]) > summary::after {
   border-bottom: 1px solid var(--border);
 }
 .fac-qh.stopped {
-  box-shadow: inset 3px 0 0 var(--accent);
+  box-shadow: inset 3px 0 0 var(--fg-muted);
 }
 .fac-qh .grow {
   flex: 1;
@@ -4919,6 +4919,174 @@ details.plan:not([open]) > summary::after {
 }
 .fac-why.blocked {
   color: var(--err);
+}
+/* a row's path (factory-line.tsx Path): the steps it passed, the newest at the right edge, the older cut at the left */
+.fac-sts {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--sp-1);
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 24px);
+  mask-image: linear-gradient(90deg, transparent, #000 24px);
+}
+.fac-st {
+  flex: none;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  font: var(--text-2xs)/18px var(--font-mono);
+  color: var(--fg-muted);
+  transition:
+    color var(--dur) var(--ease),
+    border-color var(--dur) var(--ease),
+    background var(--dur) var(--ease);
+}
+.fac-st.bad {
+  color: var(--err);
+  border-color: color-mix(in srgb, var(--err) 50%, var(--border));
+}
+.fac-st.cur {
+  color: var(--fg);
+  border-color: var(--border-strong);
+}
+.fac-st.hu,
+.fac-rel.hu {
+  color: var(--accent-text);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.fac-crit,
+.fac-fact {
+  margin-left: 2px;
+  color: var(--fg-faint);
+  transition: color var(--dur) var(--ease);
+}
+.fac-crit.pass,
+.fac-fact.d {
+  color: var(--ok);
+}
+.fac-crit.fail {
+  color: var(--err);
+}
+.fac-fact.c {
+  color: inherit;
+  font-weight: 600;
+}
+/* the host board: a light per host, its wip slots by project, cpu and memory; hot yellow, needs you orange */
+.fac-board {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  border-bottom: 1px solid var(--border);
+}
+.fac-light {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr);
+  column-gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border-right: 1px solid var(--border);
+  font: var(--text-2xs)/16px var(--font-mono);
+  color: var(--fg-muted);
+  min-width: 0;
+}
+.fac-light > :not(.bulb) {
+  grid-column: 2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fac-light .bulb {
+  grid-row: 1 / 5;
+  margin-top: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--surface-3);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+  transition:
+    background var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease);
+}
+.fac-light .h b {
+  color: var(--fg);
+}
+.fac-light[data-s="run"] .bulb {
+  background: var(--ok);
+  box-shadow: none;
+}
+.fac-light[data-s="needs"] .bulb {
+  background: var(--accent);
+  box-shadow: none;
+}
+.fac-light[data-s="needs"] .s {
+  color: var(--accent-text);
+}
+.fac-light[data-s="stop"] .bulb {
+  background: var(--fg-muted);
+  box-shadow: none;
+}
+.fac-light[data-s="out"] .bulb {
+  box-shadow: inset 0 0 0 2px var(--warn);
+}
+.fac-light[data-s="out"] .s,
+.fac-light.hot .s {
+  color: var(--warn);
+}
+.fac-ldr {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) 64px;
+  gap: var(--sp-1);
+  align-items: center;
+}
+.fac-lb {
+  position: relative;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.fac-lb i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 3px;
+  background: var(--fg-muted);
+  transition:
+    width 500ms var(--ease),
+    background var(--dur) var(--ease);
+}
+.fac-ldr .v {
+  text-align: right;
+}
+.fac-ldr.hot .fac-lb i {
+  background: var(--warn);
+}
+.fac-ldr.hot .v {
+  color: var(--warn);
+}
+/* a project's release candidate: its runs joined and R1–R5; R5 (the human's sign-off) orange */
+.fac-rel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: var(--sp-2) var(--sp-3);
+  padding: var(--sp-1) var(--sp-3);
+  border: 1px solid var(--fg-muted);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  font: var(--text-xs) var(--font-mono);
+  transition:
+    color var(--dur) var(--ease),
+    border-color var(--dur) var(--ease),
+    background var(--dur) var(--ease);
+}
+.fac-rel .grow {
+  flex: 1;
+}
+/* Andon: a halted project's line goes grey; what needs you and the row's acts keep their colour (decisions go on) */
+.fac-queue.andon .fac-q tr:not(.need) td:not(.fac-rowacts) {
+  filter: grayscale(1);
+  transition: filter var(--dur) var(--ease);
 }
 /* the stage pips, the ticket page's: done, current, failed, held, ahead */
 .pips {

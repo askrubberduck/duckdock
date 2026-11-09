@@ -36,8 +36,15 @@ test('the line on the mock: rows by state; Drop a PR; halt all, resume each; a t
   expect(m.stateOf('ENG-160')).toBeUndefined() // dropped: off the queue, in the log
   expect(m.log()).toContain('pr → dropped')
 
+  // the host board: its wip slots by project
+  expect(html(m.find((e) => e.props['data-host'] === 'local'))).toMatch(/data-slots="true">host <b>\d+\/–<\/b>/)
   await m.press('Halt all')
   expect(html(m.v.el)).toContain('>halted<')
+  // Andon: the line grey, the host's light stopped; what needs you stays answerable
+  expect(m.find((e) => e.props['data-project'] === 'p1')!.props.className).toBe('fac-queue andon')
+  expect(m.find((e) => e.props['data-host'] === 'local')!.props['data-s']).toBe('stop')
+  const answer = all(m.card('ENG-161')).find((e) => e.type === 'button' && e.props.children === 'Answer')!
+  expect(answer.props.disabled).toBeFalsy()
   while (m.find((e) => e.type === 'button' && e.props.children === 'Resume')) await m.press('Resume') // each halted project's strip
   expect(html(m.v.el)).not.toContain('>halted<')
 
@@ -559,7 +566,11 @@ test('a reviewing item shows its latest verdict: the score, its reviewer, each c
   const m = await mount(client)
   expect(m.stateOf('ENG-169')).toBe('reviewing')
   expect(m.card('ENG-169')!.props['data-lane']).toBe('running')
-  expect(html(m.card('ENG-169'))).toContain('data-pips="dddc----"') // its second review under way
+  // its path passed, then the current inspection's criteria one by one
+  expect(html(m.card('ENG-169'))).toContain(
+    '<span class="fac-st cur" data-crits="true">Review <span class="fac-crit pass" title="the export writes the v1 CSV columns">✓</span><span class="fac-crit fail" title="the export runs under 1 s for 10k rows">✗</span>',
+  )
+  expect(html(m.card('ENG-169'))).not.toContain('data-pips')
 
   await m.view('needs')
   await m.pick('need:ENG-161')
@@ -606,7 +617,12 @@ test("merge and release by rule: Accept on a pr row's sha, Settle an escaped one
   )
   await m.menu('ENG-159', 'Settle')
   expect(await m.menu('ENG-159')).not.toContain('Settle')
+  // the release row: the candidate's runs joined, R5 (the human's sign-off) orange till signed
+  const rel = () => m.find((e) => e.props['data-release'] !== undefined)!
+  expect(rel().props.className).toBe('fac-rel hu')
+  expect(html(rel())).toContain('ENG-158')
   await m.press('Sign off release a81f3c9e5d2b')
+  expect(rel().props.className).toBe('fac-rel')
   expect(m.find((e) => e.type === 'button' && e.props.children === 'Sign off release a81f3c9e5d2b')).toBeUndefined()
   expect(html(m.card('ENG-158'))).toContain('release ready at a81f3c9e5d2b')
   expect(sent.filter(([k]) => k !== 'factory.metrics' && k !== 'factory.route')).toEqual([
