@@ -1288,6 +1288,11 @@ export interface FactoryLog {
   from: FactoryState | null
   to: FactoryState
   reason: string | null
+  // who decided the move: "the human", "rule <n>" (an autopass or write rule; "rule merge": [factory.merge];
+  // "rule release": [factory.release]), "decide:<spec>", "product:<name>", "role:<name>"; null: the line's own.
+  // p: the decide model's confidence (the lowest of the answers it applied), else null.
+  by: string | null
+  p: number | null
 }
 export type EffectiveSettings = HostSettings & ProjectSettings & { branchPrefix: string }
 export type SettingsSource = 'duckdock' | 'conductor' | 'conductor.json' | null
@@ -1745,8 +1750,9 @@ export interface Methods {
       lessons: FactoryLesson[]
       signoff?: Record<string, string>
       providers: ProviderOut[]
+      slots: { wip: number | null; held: Record<ProjectId, number> }
     },
-  ] // providers: the host's out ones; signoff: by project, the release candidate's sha waiting for the human's factory.release_signoff (R5); configured: by project, its settings with the defaults; lessons: those proposed (the human's to approve); paused: projects whose autopass is paused (factory.resume); decisions: those pending (the human's) or under way; admission: by project with a watch model
+  ] // slots: the host's wip places (wip: its cap, null none) and those held by project, over all its projects; providers: the host's out ones; signoff: by project, the release candidate's sha waiting for the human's factory.release_signoff (R5); configured: by project, its settings with the defaults; lessons: those proposed (the human's to approve); paused: projects whose autopass is paused (factory.resume); decisions: those pending (the human's) or under way; admission: by project with a watch model
   'factory.halt': [ParamsOf['factory.halt'], {}]
   // The review rounds on the PR of the item's current run (FactoryReview), from GitHub (cached a minute); none: no PR.
   'factory.reviews': [ParamsOf['factory.reviews'], FactoryReview[]]

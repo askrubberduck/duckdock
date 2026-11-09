@@ -125,6 +125,11 @@ test('gate, above pass and admitted: all in order is a go by decide, one call fo
   await propose('add a logout button')
   await reach('FP-1', 'queued')
   expect((await item('FP-1')).reason).toBe(`go by decide:${DECIDE}`)
+  const go = db
+    .query<{ by: string; p: number }, []>("SELECT by, p FROM factory_log WHERE key = 'FP-1' AND to_state = 'queued'")
+    .get()!
+  expect(go.by).toBe(`decide:${DECIDE}`)
+  expect(go.p).toBeCloseTo(0.95) // the lowest applied: clear's (class unadmitted: shadow)
   expect(bodies).toHaveLength(1)
   expect(bodies[0].url).toBe('http://decide.test/v1/systemone')
   expect(bodies[0].auth).toBe('Bearer dk-test-key-1')

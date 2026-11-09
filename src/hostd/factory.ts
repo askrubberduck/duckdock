@@ -62,6 +62,7 @@ import {
   createFactoryStore,
   viewStates,
   type DecisionRow,
+  type By,
   type ItemRow,
   type LessonRow,
   type RunRow,
@@ -95,9 +96,9 @@ export type Deps = {
   get(project: ProjectId, key: string): ItemRow | null
   must(project: ProjectId, key: string): ItemRow
   resultOf(r: ItemRow): string | null
-  log(r: Pick<ItemRow, 'project' | 'key' | 'run'>, from: string | null, to: string, reason: string | null): void
+  log(r: Pick<ItemRow, 'project' | 'key' | 'run'>, from: string | null, to: string, reason: string | null, w?: By): void
   set(r: ItemRow, f: Record<string, SQLQueryBindings>): void
-  move(r: ItemRow, to: FactoryState, reason: string | null, f?: Record<string, SQLQueryBindings>): void
+  move(r: ItemRow, to: FactoryState, reason: string | null, f?: Record<string, SQLQueryBindings>, w?: By): void
   heldDaysOf(project: ProjectId): number
   switches(project: ProjectId): FactorySwitches
   flip(project: ProjectId, f: FactorySwitches): Changes
@@ -129,6 +130,7 @@ export type Ctx = Deps & {
   // factory-line.ts: the queue's tick, a run's start, its builder and reviewer chats, settle, and the views.
   serial(r: Pick<ItemRow, 'project' | 'key'>, f: () => Promise<unknown>): Promise<void>
   tick(): void
+  held(): Record<ProjectId, number>
   again(r: ItemRow): void
   view(r: ItemRow): FactoryItem
   bySession(id: string): ItemRow | null
@@ -172,10 +174,11 @@ export type Ctx = Deps & {
     p: { project: ProjectId; key: string; verdict: unknown; note?: unknown },
     by: string,
     revise?: { criterion: string; text: string },
+    conf?: number | null,
   ): FactoryItem
   // factory-gate.ts: what goes on the line (enqueue, intake, proposals, the gate's verdicts), a run's ticket read, its
   // class, and the line's tracker writes.
-  gateBy(p: Params<'factory.gate'>, by: string, revising?: boolean): Promise<FactoryItem>
+  gateBy(p: Params<'factory.gate'>, by: string, revising?: boolean, conf?: number | null): Promise<FactoryItem>
   fresh(r: ItemRow): Promise<boolean>
   file(r: ItemRow): Promise<void>
   fixClass(r: ItemRow, answer?: string): void
@@ -216,7 +219,7 @@ export type Ctx = Deps & {
   comment(r: ItemRow): Promise<void>
   ticket(r: ItemRow, state: 'started' | 'done'): void
   status(project: ProjectId, key: string): void
-  decide(r: ItemRow | RunRow, to: 'kept' | 'escaped', reason: string | null): void
+  decide(r: ItemRow | RunRow, to: 'kept' | 'escaped', reason: string | null, w?: By): void
   headOf(dir: string, heads: Map<string, Promise<string>>, env: Record<string, string>): Promise<string>
   // factory-lessons.ts: lessons, and the search of past tasks.
   lessonsBlock(project: ProjectId): string
@@ -271,8 +274,14 @@ export function createFactory(
   // doc's, never a later row; redacted again with today's secrets (a value stored before it was one).
   const resultOf = (r: ItemRow): string | null => (r.doc ? settings.redactStored(store.resultText(r.doc)) : null)
   // A move (from is not to) rewrites the ticket's status, once the move is stored (status).
-  const log = (r: Pick<ItemRow, 'project' | 'key' | 'run'>, from: string | null, to: string, reason: string | null) => {
-    store.log(r, from, to, reason)
+  const log = (
+    r: Pick<ItemRow, 'project' | 'key' | 'run'>,
+    from: string | null,
+    to: string,
+    reason: string | null,
+    w?: By,
+  ) => {
+    store.log(r, from, to, reason, w)
     if (from !== to) setTimeout(() => (cx.status(r.project, r.key), gateViews(r.project, r.key, from, to)))
   }
   // A pending question dies with its adapter, hostd starting: its wait ends now (metrics' human minutes).
@@ -294,7 +303,13 @@ export function createFactory(
     if ('asking' in f || 'answer' in f || 'session' in f)
       queueMicrotask(() => new Set([was, r.session]).forEach((id) => id && sessions.touch(id)))
   }
-  const move = (r: ItemRow, to: FactoryState, reason: string | null, f: Record<string, SQLQueryBindings> = {}) => {
+  const move = (
+    r: ItemRow,
+    to: FactoryState,
+    reason: string | null,
+    f: Record<string, SQLQueryBindings> = {},
+    w?: By,
+  ) => {
     const now = must(r.project, r.key)
     r.state = now.state // as stored: a turn_end may have parked it while r's holder awaited
     if (!canMove(r.state, to)) throw new Error(`factory item ${r.key} cannot go from ${r.state} to ${to}`)
@@ -302,7 +317,7 @@ export function createFactory(
     if (now.ask) log(r, r.state, r.state, `question dropped (${to})`)
     if (now.asking) log(r, r.state, r.state, `ask closed (${to})`) // its answer, if one comes, moves nothing
     if (now.dispute) log(r, r.state, r.state, `dispute closed (${to})`) // a drop already made stands
-    log(r, r.state, to, reason)
+    log(r, r.state, to, reason, w)
     if (ENDS.includes(to)) cx.indexEnd(r, to, reason)
     set(r, {
       ...f,

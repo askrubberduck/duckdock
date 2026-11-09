@@ -153,7 +153,11 @@ export type LogRow = {
   to_state: FactoryState
   reason: string | null
   run: number
+  by: string | null
+  p: number | null
 }
+// Who decided a move, and the decide model's confidence (protocol.ts FactoryLog).
+export type By = { by?: string | null; p?: number | null }
 type VerdictRow = {
   project: ProjectId
   key: string
@@ -453,7 +457,9 @@ export function createFactoryStore(raw: Database) {
       from_state TEXT,
       to_state TEXT NOT NULL,
       reason TEXT,
-      run INTEGER NOT NULL DEFAULT 1
+      run INTEGER NOT NULL DEFAULT 1,
+      by TEXT,
+      p REAL
     )
   `,
   )
@@ -1140,13 +1146,13 @@ export function createFactoryStore(raw: Database) {
         ),
 
     // factory_log: each move and note of an item's run.
-    log: (r: Run, from: string | null, to: string, reason: string | null) =>
+    log: (r: Run, from: string | null, to: string, reason: string | null, w: By = {}) =>
       raw
         .query(`
-          INSERT INTO factory_log (project, key, ts, from_state, to_state, reason, run)
-          VALUES (?, ?, ?, ?, ?, ?, ?)
+          INSERT INTO factory_log (project, key, ts, from_state, to_state, reason, run, by, p)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         `)
-        .run(r.project, r.key, Date.now(), from, to, reason, r.run),
+        .run(r.project, r.key, Date.now(), from, to, reason, r.run, w.by ?? null, w.p ?? null),
     logOf: (project: string) =>
       raw.query<LogRow, Bind>('SELECT * FROM factory_log WHERE project = ? ORDER BY rowid').all(project),
     movesIn: (project: string) =>

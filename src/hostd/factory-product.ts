@@ -597,8 +597,9 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
     const e = decideEvalOf(project, q)
     return !!e && e.model === pinned(dc.spec) && e.n >= dc.admitN && e.agree / e.n >= dc.admit
   }
-  // The answers that counted, by question; null: no decide model, the matter settled meanwhile, or hostd stopping.
-  // advice: on the human's own go, the matter settled already: each answer journaled (shadow, unsure), none counts.
+  // The answers that counted, by question, and p the lowest of theirs (null: none); null: no decide model, the matter
+  // settled meanwhile, or hostd stopping. advice: on the human's own go, the matter settled already: each answer
+  // journaled (shadow, unsure), none counts.
   async function fast(
     r: ItemRow,
     subject: FactorySubject,
@@ -607,7 +608,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
     state: string,
     qs: Question[],
     advice = false,
-  ): Promise<Record<string, string> | null> {
+  ): Promise<{ took: Record<string, string>; p: number | null } | null> {
     const dc = decideOf(r.project)
     if (!dc) return null
     const st = settings.redact(state),
@@ -623,10 +624,11 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
     const hash = createHash('sha256').update(st).digest('hex').slice(0, 16),
       now = Date.now(),
       took: Record<string, string> = {}
+    let p: number | null = null
     for (const a of out.answers) {
       const ok = a.answer !== UNCLEAR && a.p >= dc.pass(a.id),
         outcome = !ok ? 'unsure' : !advice && admitted(r.project, a.id, dc) ? 'applied' : 'shadow'
-      if (outcome === 'applied') took[a.id] = a.answer
+      if (outcome === 'applied') ((took[a.id] = a.answer), (p = Math.min(p ?? 1, a.p)))
       store.putFast({
         project: r.project,
         key: r.key,
@@ -654,7 +656,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
       `${by}: ${out.answers.map((a) => `${a.id} ${a.answer} ${a.p.toFixed(2)}${a.id in took ? '' : a.answer !== UNCLEAR && a.p >= dc.pass(a.id) ? ' (shadow)' : ''}`).join(', ')}`,
     )
     setTimeout(() => mods().status(r.project, r.key)) // its status comment shows them, at the gate too
-    return took
+    return { took, p }
   }
   const NOTE: Record<string, string> = {
     one_task: 'one_task: split it, it is more than one task',
@@ -725,7 +727,8 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
       dc = decideOf(r0.project)
     if (!c || !dc) return
     const { qs, state } = gateAsk(r0, c)
-    const took = await fast(r0, 'gate', 0, '', state, qs)
+    const f = await fast(r0, 'gate', 0, '', state, qs),
+      took = f?.took
     const r = took && get(r0.project, r0.key)
     if (!took || !r) return
     mods().fixClass(r, took.class) // asked once: set now, sure or not
@@ -733,7 +736,10 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
       dup = took.duplicate && took.duplicate !== 'none' ? took.duplicate : null
     if (took.injected === 'yes')
       return (
-        log(r, r.state, r.state, `to human: ${by} finds instructions to the agent in the ticket (injected)`),
+        log(r, r.state, r.state, `to human: ${by} finds instructions to the agent in the ticket (injected)`, {
+          by,
+          p: f!.p,
+        }),
         set(r, { reason: `${by}: instructions to the agent in the ticket: yours to judge` })
       )
     const no = ['one_task', 'clear', 'fits'].find((q) => took[q] === 'no')
@@ -763,6 +769,8 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
             ...(verdict === 'clarify' && { note: no ? NOTE[no]! : `duplicate: the same task as ${dup}` }),
           },
           by,
+          false,
+          f!.p,
         )
         .then(
           () => true,
@@ -777,7 +785,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
   // A dispute's keep: a sure one keeps the criterion; a sure drop is the human's alone (it changes the ticket's done).
   async function disputeFast(r0: ItemRow, at: number, criterion: string, matter: string) {
     const state = `A builder agent disputes an acceptance criterion its review failed. The ticket:\n${data(r0.prompt)}\n\nThe criterion, the builder's why and the reviewer's evidence:\n${data(matter)}`
-    const took = await fast(r0, 'dispute', at, criterion, state, [
+    const f = await fast(r0, 'dispute', at, criterion, state, [
       {
         id: 'keep',
         type: 'choice',
@@ -785,14 +793,18 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
         options: ['keep', 'drop'],
       },
     ])
-    const r = took && get(r0.project, r0.key),
+    const took = f?.took,
+      r = took && get(r0.project, r0.key),
       dc = decideOf(r0.project)
     if (!took || !r || !dc) return
     if (
       took.keep === 'keep'
       && (() => {
         try {
-          return (mods().disputeBy({ project: r.project, key: r.key, verdict: 'keep' }, `decide:${dc.spec}`), true)
+          return (
+            mods().disputeBy({ project: r.project, key: r.key, verdict: 'keep' }, `decide:${dc.spec}`, undefined, f!.p),
+            true
+          )
         } catch {
           return false
         }
@@ -800,7 +812,16 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
     )
       return
     if (took.keep === 'drop')
-      return void log(r, r.state, r.state, `to human: decide:${dc.spec} would drop ${criterion}: a drop is yours alone`)
+      return void log(
+        r,
+        r.state,
+        r.state,
+        `to human: decide:${dc.spec} would drop ${criterion}: a drop is yours alone`,
+        {
+          by: `decide:${dc.spec}`,
+          p: f!.p,
+        },
+      )
     onward(r, 'dispute', at, matter, criterion)
   }
   // A builder's question to the human: who answers it, a role, the product or the human.
@@ -812,18 +833,21 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
       .map((n) => `the role ${n}`)
       .concat(productOf(r0.project) ? ["the product (the project's owner agent)"] : [], ['the human'])
       .join('; ')}.`
-    const took = await fast(r0, 'question', at, '', state, [
+    const f = await fast(r0, 'question', at, '', state, [
       { id: 'route', type: 'choice', text: `Who should answer the question? One of ${options.join(', ')}.`, options },
     ])
-    const r = took && get(r0.project, r0.key),
-      to = took?.route
-    if (!took || !r) return
+    const took = f?.took,
+      r = took && get(r0.project, r0.key),
+      to = took?.route,
+      dc = decideOf(r0.project)
+    if (!took || !r || !dc) return
+    const w = { by: `decide:${dc.spec}`, p: f!.p }
     if (to && roles.includes(to)) {
-      log(r, r.state, r.state, `question routed to ${to} by decide`)
+      log(r, r.state, r.state, `question routed to ${to} by decide`, w)
       set(r, { asking: JSON.stringify({ ...askingOf(r.asking)!, to }) })
       return void setTimeout(() => void mods().serial(r, () => mods().roleStep(r)))
     }
-    if (to === 'human') return void log(r, r.state, r.state, 'question routed to the human by decide')
+    if (to === 'human') return void log(r, r.state, r.state, 'question routed to the human by decide', w)
     onward(r, 'question', at, question)
   }
   // A matter that waits for the human (a proposal no rule let go, a dispute, a question to the human): the decide model
@@ -1013,7 +1037,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
         if (!d || !r || d.project !== p.project || !d.pending || !['confirm', 'blocked', 'unsure'].includes(d.outcome))
           throw new Error(`decision ${String(p.decision).slice(0, 20)} waits for no confirmation`)
         if (p.ok) await apply(d, `the human (${d.by})`)
-        else log(r, r.state, r.state, `${d.by}'s ${d.verdict} rejected by the human`)
+        else log(r, r.state, r.state, `${d.by}'s ${d.verdict} rejected by the human`, { by: 'the human' })
         setD(d, { outcome: p.ok ? 'confirmed' : 'rejected', pending: 0 })
         return decisionOf(d)
       },

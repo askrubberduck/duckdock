@@ -42,6 +42,7 @@ import {
   retryLeft,
   limitsOf,
   overOf,
+  holds,
   picks,
   settleOf,
   watchLog,
@@ -1054,6 +1055,12 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     for (const r of picks(items, busy, can, (p) => config(p)?.wip ?? 0, db.settings('host').factory?.wip, after))
       ((after = r.project), void start(r))
   }
+  // The wip places held now, by project, as picks counts them.
+  const held = () => {
+    const n: Record<ProjectId, number> = {}
+    for (const x of store.toTick()) if (holds(x, busy)) n[x.project] = (n[x.project] ?? 0) + 1
+    return n
+  }
   const ownOf = (r: ItemRow): string[] => (r.acceptance ? JSON.parse(r.acceptance) : acceptanceOf(r.prompt)) // an FP-<n>'s: its own text's
   return {
     api: {
@@ -1128,7 +1135,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
             if (st.dirty) throw new Error(`${r.key} has ${st.dirty} uncommitted change(s)`)
             if (must(r.project, r.key).state !== 'waiting-human') throw new Error(`${r.key} moved meanwhile`)
             set(r, { sha: st.head?.sha ?? null, signed: st.head?.sha ?? null }) // the human's accept on this sha ([factory.merge] M5, M6)
-            log(r, r.state, r.state, 'to PR by the human')
+            log(r, r.state, r.state, 'to PR by the human', { by: 'the human' })
             const verdict = verdictOf(r)
             await mods().pr(r, verdict?.sha === r.sha ? verdict : undefined) // the reviewer's table goes on the PR when it judged this HEAD
             toPr.delete(k) // done: the answer is not busy
@@ -1153,6 +1160,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
                 ...(!chat(r) && { session: null }),
               }
             : {},
+          { by: 'the human' },
         )
         if (p.to === 'queued') setTimeout(tick)
         return view(r)
@@ -1185,7 +1193,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
         const chats = [chat(r), reviewerOf(r), ...Object.keys(rolesIn(r.roles)).map((n) => mods().roleOf(r, n))].filter(
           (s) => s && midTurn(s.status),
         )
-        move(r, 'waiting-human', 'stopped by the human', { wait_until: null })
+        move(r, 'waiting-human', 'stopped by the human', { wait_until: null }, { by: 'the human' })
         for (const s of chats) await sessions.interrupt({ session: s!.id })
         return view(must(r.project, r.key))
       },
@@ -1217,6 +1225,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     bySession,
     view,
     tick,
+    held,
     serial,
     dropDir,
     again,

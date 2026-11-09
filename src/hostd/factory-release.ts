@@ -36,7 +36,7 @@ import {
   unready,
   isDoc,
 } from './factory-policy.ts'
-import { keysOf, type ItemRow, type RunRow, type TicketRow } from './factory-store.ts'
+import { keysOf, type By, type ItemRow, type RunRow, type TicketRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { checkList, gh, prOpenReview, prReviews } from './gh.ts'
 import { git, tryGit, worktreeDetach } from './git.ts'
@@ -305,7 +305,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
   // A held run's outcome, on its item while the item is that run, else on its row in factory_runs. A role-accepted
   // document's held run only escapes.
   // Its lessons credited with it (credit); an escape proposes one (lessonFrom).
-  const decide = (r: ItemRow | RunRow, to: 'kept' | 'escaped', reason: string | null) => {
+  const decide = (r: ItemRow | RunRow, to: 'kept' | 'escaped', reason: string | null, w?: By) => {
     const now = get(r.project, r.key),
       sha = /^[0-9a-f]{40}$/.test(r.reason ?? '') ? r.reason : null // merged's: the landed SHA
     const lesson = () =>
@@ -321,7 +321,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       if (now.report) log(now, now.state, now.state, 'report closed (escaped)') // nothing left to see
       raw.transaction(
         () => (
-          move(now, to, reason, now.report ? { report: 0 } : {}),
+          move(now, to, reason, now.report ? { report: 0 } : {}, w),
           mods().credit(now, to === 'kept' ? 'helped' : 'harmed')
         ),
       )()
@@ -331,7 +331,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     if (
       raw.transaction(() => {
         if (!store.setRunState(r, to)) return false
-        log(r, r.state, to, reason)
+        log(r, r.state, to, reason, w)
         mods().indexEnd(r, to, reason)
         mods().credit(r, to === 'kept' ? 'helped' : 'harmed')
         return true
@@ -546,7 +546,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
           ['pr', 'merge', r.reason!, '--squash', '--match-head-commit', r.sha!, ...(m.admin ? ['--admin'] : [])],
           h.env,
         )
-        log(r, 'pr', 'pr', `merged by rule at ${r.sha}`)
+        log(r, 'pr', 'pr', `merged by rule at ${r.sha}`, { by: 'rule merge' })
       } catch (e) {
         wait = `failed: ${err(e)}`
       }
@@ -682,7 +682,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     if (!made) return say(result)
     for (const x of shown) {
       if (store.setReleased(project, x.key, x.run, made))
-        (log(x, x.state, x.state, `released in ${made} by rule`), status(project, x.key))
+        (log(x, x.state, x.state, `released in ${made} by rule`, { by: 'rule release' }), status(project, x.key))
     }
   }
   function prPoll() {
@@ -800,7 +800,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
           throw new Error(
             `${it.key} is ${r ? 'past its held window' : it.state}; only a merged run or a document a role accepted, in its held window, escapes`,
           )
-        decide(r, 'escaped', p.reason.trim())
+        decide(r, 'escaped', p.reason.trim(), { by: 'the human' })
         return mods().view(must(it.project, it.key))
       },
       // [factory.release]'s human facts (cut): a sign-off on the candidate, an escaped run settled.
@@ -815,7 +815,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         const it = must(p.project, p.key.toUpperCase())
         const r = it.state === 'escaped' ? it : store.escapedRun(it.project, it.key)
         if (!r) throw new Error(`${it.key} has no escaped run to settle`)
-        log(r, 'escaped', 'escaped', 'settled by the human')
+        log(r, 'escaped', 'escaped', 'settled by the human', { by: 'the human' })
         flip(it.project, { blocking: (switches(it.project).blocking ?? []).filter((k) => k !== it.key) })
         setTimeout(prPoll)
         return mods().view(must(it.project, it.key))

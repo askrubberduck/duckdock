@@ -51,7 +51,17 @@ const row = (
   from: FactoryState | null,
   to: FactoryState,
   reason: string | null = null,
-): FactoryLog => ({ project: asProjectId('p1'), key: 'DD-29', run, ts: T0 + m * 60_000, from, to, reason })
+): FactoryLog => ({
+  project: asProjectId('p1'),
+  key: 'DD-29',
+  run,
+  ts: T0 + m * 60_000,
+  from,
+  to,
+  reason,
+  by: null,
+  p: null,
+})
 export const log: FactoryLog[] = [
   row(1, 0, null, 'queued'),
   row(1, 2, 'queued', 'working'),

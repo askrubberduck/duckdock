@@ -22,7 +22,17 @@ const log = (
   from: FactoryLog['from'],
   to: FactoryLog['to'],
   reason: string | null = null,
-): FactoryLog => ({ project: asProjectId('p1'), key: 'DD-29', run, ts, from, to, reason })
+): FactoryLog => ({
+  project: asProjectId('p1'),
+  key: 'DD-29',
+  run,
+  ts,
+  from,
+  to,
+  reason,
+  by: null,
+  p: null,
+})
 const verdict = (run: number, pass: boolean[]): FactoryVerdict => ({
   run,
   round: 1,
