@@ -1448,7 +1448,7 @@ export const en = {
   'factorySettings.pool.down': 'Move down',
   'factorySettings.pool.remove': 'Remove',
   'factorySettings.pool.add': 'Add reviewer',
-  'factorySettings.pool.model': 'model (blank: default)',
+  'factorySettings.pool.model': 'model',
   'factorySettings.role.add': 'Add role',
   'factorySettings.role.name': 'name',
   'factorySettings.role.model': 'model',

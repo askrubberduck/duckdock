@@ -3,6 +3,7 @@ import type { MsgKey } from '../i18n/index.ts'
 // from settings.get (SettingsView.host, local, file, from); nothing here merges the layers again.
 import {
   AGENTS,
+  type AgentKind,
   FACTORY_CLASS,
   FACTORY_CLASSES,
   FACTORY_DEFAULTS,
@@ -132,6 +133,13 @@ export function rowOf(v: Pick<SettingsView, 'host' | 'local' | 'file' | 'from' |
 }
 // The host column's shown value: its own, else the default.
 export const hostShown = (r: FacRow, k: FacKey) => r.host ?? (k.path === 'on' ? false : k.def)
+const AGENT_KEY = FACTORY_KEYS.find((k) => k.path === 'agent')!
+// The builder's agent in a layer (the host's column, else the project's effective one): its model key lists its models.
+export function builderAgent(v: Parameters<typeof rowOf>[0], onHost: boolean): AgentKind {
+  const r = rowOf(v, AGENT_KEY),
+    x = onHost ? hostShown(r, AGENT_KEY) : r.eff
+  return AGENTS.find((a) => a === x) ?? 'claude'
+}
 
 // A typed value from what the human typed; undefined: not a value for this key. Empty is undefined too: reset clears.
 export function valueOf(k: FacKey, s: string): unknown {

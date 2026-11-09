@@ -1,5 +1,5 @@
 import type { Key, selectedRow } from '../../client/store.ts'
-import type { FactoryItem, ProjectId, Result } from '../../protocol.ts'
+import type { AgentKind, FactoryItem, ProjectId, Result } from '../../protocol.ts'
 import type { LaneData } from '../lane.ts'
 
 // What the menus' builders (items/*.ts) take from App: the open chat, and App's popup setter and RPC runner.
@@ -12,7 +12,8 @@ export type FormPop = { k: 'form'; kind: 'new' | 'import'; values: Record<string
 // Menus: the palette (^k: chats, workspaces, actions) and its views help (?) and activity (/log), models (/model;
 // back: the new-chat form it fills), add (add project; q is the path), checks (c: the workspace PR's CI checks; enter
 // opens one), host (H: the machine and its hostd, logins, installs), usage (/usage: context and plan limits), trust
-// (p: the project's trust mode), tickets (T: a new workspace from one), facSettings (the host popup's factory settings).
+// (p: the project's trust mode), tickets (T: a new workspace from one), facSettings (the host popup's factory settings),
+// modelPick (a factory setting's model: pick's agents' listed models on host and project, set writes the one picked).
 // up: the popup this one was opened from (a menu's row, a tasks' x): esc goes back to it, its query and row kept.
 export type Pop = { up?: Pop } & (
   | {
@@ -32,6 +33,7 @@ export type Pop = { up?: Pop } & (
         | 'tickets'
         | 'factory'
         | 'facSettings'
+        | 'modelPick'
         | 'labs'
         | 'devices'
         | 'findings'
@@ -46,6 +48,7 @@ export type Pop = { up?: Pop } & (
       how?: 'tab' | 'workspace' | 'reset' | 'review'
       rows?: Item[]
       title?: string
+      pick?: { agents: AgentKind[]; set: (agent: AgentKind, model: string) => Promise<unknown> }
     }
   // One letter picks (see letter); a yes/no question is the lone option y, with no hint. by: the letter that opened it.
   // doc: markdown shown above it (a delivered factory document, a ticket), ↑/↓ scroll it; note: the line over it

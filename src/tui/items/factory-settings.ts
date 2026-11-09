@@ -1,4 +1,5 @@
 import {
+  builderAgent,
   FACTORY_GROUPS,
   FACTORY_KEYS,
   hostShown,
@@ -28,8 +29,9 @@ import {
   type SettingsView,
 } from '../../protocol.ts'
 import { cut, width } from '../keys.ts'
+import { listing } from '../listing.ts'
 import { C } from '../views.tsx'
-import type { Item, Run, SetPop } from './pop.ts'
+import type { Item, Pop, Run, SetPop } from './pop.ts'
 
 // view: settings.get of the host (and project), undefined while it loads; providers: factory.list's out ones.
 export type FacSettingsModel = {
@@ -95,6 +97,19 @@ export function factorySettingsItems(
       hint: opts.map(([k, label]) => `${k} ${label}`).join(' · '),
       opts: Object.fromEntries(opts.map(([k, , f]) => [k, f])),
     })
+  // A model from the host's list (modelPick); set writes it ('' the agent's default).
+  const pickModel = (title: string, agents: AgentKind[], set: (agent: AgentKind, model: string) => Promise<unknown>) =>
+    setPop((m) => ({
+      k: 'menu',
+      kind: 'modelPick',
+      q: '',
+      idx: 0,
+      host,
+      project,
+      title,
+      pick: { agents, set },
+      up: m?.up,
+    }))
   const header = (g: FacGroup | 'pool' | 'roles'): Item => ({
     id: `group/${g}`,
     left: `── ${t(`factorySettings.group.${g}`)} ──`,
@@ -123,14 +138,18 @@ export function factorySettingsItems(
             : '·'
     const name = label(k)
     const set = (onHost: boolean) => () =>
-      k.kind === 'bool'
-        ? put(patchAt(k.path, !(onHost ? hostShown(r, k) : r.eff)), onHost)
-        : prompt(`${name} · ${layerName(onHost)}`, shown(onHost ? r.host : r.local), (s) => {
-            const x = valueOf(k, s)
-            return s.trim() && x === undefined
-              ? Promise.reject(new Error(t('factorySettings.bad', { key: name })))
-              : put(patchAt(k.path, x ?? null), onHost)
-          })
+      k.path === 'model'
+        ? pickModel(`${name} · ${layerName(onHost)}`, [builderAgent(view, onHost)], (_, m) =>
+            put(patchAt(k.path, m || null), onHost),
+          )
+        : k.kind === 'bool'
+          ? put(patchAt(k.path, !(onHost ? hostShown(r, k) : r.eff)), onHost)
+          : prompt(`${name} · ${layerName(onHost)}`, shown(onHost ? r.host : r.local), (s) => {
+              const x = valueOf(k, s)
+              return s.trim() && x === undefined
+                ? Promise.reject(new Error(t('factorySettings.bad', { key: name })))
+                : put(patchAt(k.path, x ?? null), onHost)
+            })
     const opts: Opt[] = [
       ...(project && k.scope !== 'host' && f !== 'file'
         ? [['p', t('factorySettings.tui.editProject'), set(false)] as Opt]
@@ -190,6 +209,15 @@ export function factorySettingsItems(
                 ),
               ),
           ],
+          [
+            'm',
+            t('factorySettings.pool.model'),
+            () =>
+              pickModel(`${i + 1}. ${e.agent}`, [e.agent], (_, m) => {
+                const { model: _m, ...rest } = e
+                return putPool(list.map((x, j) => (j === i ? { ...rest, ...(m && { model: m }) } : x)))
+              }),
+          ],
           ['d', t('factorySettings.pool.remove'), () => putPool(list.filter((_, j) => j !== i))],
           ...(project && pool.local ? [['r', t('factorySettings.resetTip'), () => putPool(null)] as Opt] : []),
         ]),
@@ -199,17 +227,9 @@ export function factorySettingsItems(
       left: `+ ${t('factorySettings.pool.add')}`,
       right: '',
       run: () =>
-        setPop({
-          k: 'rename',
-          text: `${t('factorySettings.pool.agent')} (${AGENTS.join(', ')}) · ${t('factorySettings.pool.model')}`,
-          q: '',
-          save: (s) => {
-            const [agent, model] = s.trim().split(/\s+/)
-            return AGENTS.includes(agent as AgentKind)
-              ? putPool([...list, { agent: agent as AgentKind, ...(model && { model }) }])
-              : Promise.reject(new Error(t('factorySettings.bad', { key: t('factorySettings.pool.agent') })))
-          },
-        }),
+        pickModel(t('factorySettings.pool.add'), [...AGENTS], (agent, model) =>
+          putPool([...list, { agent, ...(model && { model }) }]),
+        ),
     },
   ]
 
@@ -240,8 +260,8 @@ export function factorySettingsItems(
               'm',
               t('factorySettings.role.model'),
               () =>
-                prompt(`${r.name} · ${t('factorySettings.role.model')}`, role?.model ?? '', (s) =>
-                  putRole(r.name, { model: s.trim() || undefined }),
+                pickModel(`${r.name} · ${t('factorySettings.role.model')}`, ['claude'], (_, m) =>
+                  putRole(r.name, { model: m || undefined }),
                 ),
             ],
             ['d', t('factorySettings.role.remove'), () => putRole(r.name, null)],
@@ -261,9 +281,9 @@ export function factorySettingsItems(
           q: '',
           save: async (name) => {
             const n = name.trim()
-            prompt(`${n} · ${t('factorySettings.role.model')}`, '', async (model) =>
+            pickModel(`${n} · ${t('factorySettings.role.model')}`, ['claude'], async (_, model) =>
               prompt(`${n} · ${t('factorySettings.role.brief')}`, '', (brief) =>
-                putRole(n, { brief: brief.trim(), ...(model.trim() && { model: model.trim() }) }),
+                putRole(n, { brief: brief.trim(), ...(model && { model }) }),
               ),
             )
           },
@@ -283,4 +303,35 @@ export function factorySettingsItems(
     ...poolRows,
     ...roleRows,
   ]
+}
+
+// The modelPick menu: per agent its default, its listed models, and the typed id as is; a pick writes it, then back to
+// the factory settings it came from (unless set opened another popup: a new role's brief).
+export function modelPickItems(
+  { host, project, q, pop }: { host: string; project?: ProjectId; q: string; pop: Extract<Pop, { k: 'menu' }> },
+  { call, run, setPop }: { call: Client['call']; run: Run; setPop: SetPop },
+): Item[] {
+  const { agents, set } = pop.pick!
+  const typed = q.trim()
+  const done = (m: Pop | null): Pop | null => {
+    if (m !== pop) return m
+    for (let p = m.up; p; p = p.up) if (p.k === 'menu' && p.kind === 'facSettings') return p
+    return null
+  }
+  const row = (agent: AgentKind, model: string, left: string): Item => ({
+    left,
+    right: '',
+    keep: true,
+    run: () => run(set(agent, model).then(() => setPop(done))),
+  })
+  return agents.flatMap((a) => {
+    const models = listing(call, host, a, project)
+    return [
+      row(a, '', `${a} · ${t('common.default')}`),
+      ...models.map((m) => ({ ...row(a, m.id, `${a} · ${m.name}`), right: m.name !== m.id ? m.id : '' })),
+      ...(typed && !models.some((m) => m.id === typed)
+        ? [row(a, typed, `${a} · ${t('models.use', { id: typed })}`)]
+        : []),
+    ]
+  })
 }

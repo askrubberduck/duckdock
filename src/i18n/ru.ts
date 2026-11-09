@@ -1458,7 +1458,7 @@ export const ru: Record<keyof typeof en, string> = {
   'factorySettings.pool.down': 'Ниже',
   'factorySettings.pool.remove': 'Убрать',
   'factorySettings.pool.add': 'Добавить ревьюера',
-  'factorySettings.pool.model': 'модель (пусто — по умолчанию)',
+  'factorySettings.pool.model': 'модель',
   'factorySettings.role.add': 'Добавить роль',
   'factorySettings.role.name': 'имя',
   'factorySettings.role.model': 'модель',

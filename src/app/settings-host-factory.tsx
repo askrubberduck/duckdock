@@ -6,6 +6,7 @@
 import { useState } from 'react'
 
 import {
+  builderAgent,
   FACTORY_GROUPS,
   FACTORY_KEYS,
   type FacKey,
@@ -25,6 +26,7 @@ import { fmtTime, providerOut } from '../client/look.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import { AGENTS, FACTORY_REVIEWERS, type AgentKind, type ProjectId, type ReviewerEntry } from '../protocol.ts'
+import { ModelField } from './models.tsx'
 import { navProjects } from './prefs.ts'
 import { Err, Mark, Sec, remember, useLoad, useSave } from './settings-kit.tsx'
 import { IconButton, Switch } from './ui/ui.tsx'
@@ -74,6 +76,20 @@ export function FactoryPage({ client, h, init }: { client: Pick<Client, 'call'>;
   }
   const edited: Layer = pid ? 'local' : 'host'
   const providers = list?.providers ?? []
+  const model = (
+    agent: AgentKind,
+    value: string,
+    set: (m: string) => void,
+    label: string,
+    blank = t('common.default'),
+  ) => (
+    <ModelField
+      call={client.call}
+      host={host}
+      project={pid || undefined}
+      {...{ agent, value, set, label, blank }}
+    />
+  )
   const resume = (key: string) => s.go(() => client.call(host, 'factory.providerResume', { key }).then(reloadList))
 
   // One key's editor in a layer: own is that layer's value (undefined: unset), inh what shows through it.
@@ -91,6 +107,16 @@ export function FactoryPage({ client, h, init }: { client: Pick<Client, 'call'>;
           {own === undefined && <span className="ovr">{t('factorySettings.inherits')}</span>}
         </>
       )
+    if (k.path === 'model') {
+      const agent = builderAgent(v!, layer === 'host')
+      return model(
+        agent,
+        shown(own),
+        (m) => set(m || null),
+        aria,
+        `${t('factorySettings.inherits')} · ${shown(inh) || t('common.default')}`,
+      )
+    }
     if (k.kind === 'pick')
       return (
         <select
@@ -236,7 +262,17 @@ export function FactoryPage({ client, h, init }: { client: Pick<Client, 'call'>;
         data-entry={entryText(e)}
       >
         <td className="mono">{i + 1}</td>
-        <td className="mono">{entryText(e)}</td>
+        <td>
+          {model(
+            e.agent,
+            e.model ?? '',
+            (m) => {
+              const { model: _, ...rest } = e
+              setPool(xs.map((x, j) => (j === i ? { ...rest, ...(m && { model: m }) } : x)))
+            },
+            `${i + 1} · ${t('factorySettings.pool.model')}`,
+          )}
+        </td>
         <td>
           <Switch
             aria-label={`${entryText(e)} ${t('factorySettings.pool.on')}`}
@@ -308,21 +344,25 @@ export function FactoryPage({ client, h, init }: { client: Pick<Client, 'call'>;
       const base = own ?? inh
       void write(layer, rolePatch(r.name, f === 'model' ? { ...base, model: x } : { ...base, brief: x }))
     }
-    const field = (f: 'model' | 'brief') => (
-      <input
-        key={`${f}:${own?.[f] ?? ''}`}
-        className={`fac-in${f === 'model' ? ' mono' : ' brief'}${own ? '' : ' inh'}`}
-        aria-label={`${r.name} · ${t(`factorySettings.role.${f}`)} · ${t(layer === 'host' ? 'factorySettings.from.host' : 'factorySettings.project')}`}
-        defaultValue={own?.[f] ?? ''}
-        placeholder={inh?.[f] ?? t(`factorySettings.role.${f}`)}
-        onBlur={(e) => commit(f, e.currentTarget.value)}
-        onKeyDown={(e) => e.key === 'Enter' && commit(f, e.currentTarget.value)}
-      />
-    )
+    const lay = t(layer === 'host' ? 'factorySettings.from.host' : 'factorySettings.project')
     return (
       <span className="role-cell">
-        {field('model')}
-        {field('brief')}
+        {model(
+          'claude',
+          own?.model ?? '',
+          (m) => commit('model', m),
+          `${r.name} · ${t('factorySettings.role.model')} · ${lay}`,
+          inh?.model ?? t('common.default'),
+        )}
+        <input
+          key={`brief:${own?.brief ?? ''}`}
+          className={`fac-in brief${own ? '' : ' inh'}`}
+          aria-label={`${r.name} · ${t('factorySettings.role.brief')} · ${lay}`}
+          defaultValue={own?.brief ?? ''}
+          placeholder={inh?.brief ?? t('factorySettings.role.brief')}
+          onBlur={(e) => commit('brief', e.currentTarget.value)}
+          onKeyDown={(e) => e.key === 'Enter' && commit('brief', e.currentTarget.value)}
+        />
         {own && (
           <IconButton
             icon="x"
@@ -448,19 +488,13 @@ export function FactoryPage({ client, h, init }: { client: Pick<Client, 'call'>;
             <select
               aria-label={t('factorySettings.pool.agent')}
               value={add.agent}
-              onChange={(e) => setAdd({ ...add, agent: AGENTS.find((a) => a === e.target.value) ?? 'claude' })}
+              onChange={(e) => setAdd({ agent: AGENTS.find((a) => a === e.target.value) ?? 'claude', model: '' })}
             >
               {AGENTS.map((a) => (
                 <option key={a}>{a}</option>
               ))}
             </select>
-            <input
-              className="mono"
-              value={add.model}
-              placeholder={t('factorySettings.pool.model')}
-              aria-label={t('factorySettings.pool.model')}
-              onChange={(e) => setAdd({ ...add, model: e.target.value })}
-            />
+            {model(add.agent, add.model, (m) => setAdd({ ...add, model: m }), t('factorySettings.pool.model'))}
             <button
               type="button"
               className="sm"
@@ -527,13 +561,7 @@ export function FactoryPage({ client, h, init }: { client: Pick<Client, 'call'>;
               aria-label={t('factorySettings.role.name')}
               onChange={(e) => setRole({ ...role, name: e.target.value.toLowerCase() })}
             />
-            <input
-              className="mono"
-              value={role.model}
-              placeholder={t('factorySettings.role.model')}
-              aria-label={t('factorySettings.role.model')}
-              onChange={(e) => setRole({ ...role, model: e.target.value })}
-            />
+            {model('claude', role.model, (m) => setRole({ ...role, model: m }), t('factorySettings.role.model'))}
             <input
               className="grow"
               value={role.brief}

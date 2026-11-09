@@ -1,9 +1,11 @@
 import { expect, test } from 'bun:test'
 
 import { FACTORY_KEYS } from '../../client/factory-keys.ts'
+import { t } from '../../i18n/index.ts'
 import { asProjectId } from '../../ids.ts'
-import type { SettingsView } from '../../protocol.ts'
-import { factorySettingsItems, type FacSettingsActions } from './factory-settings.ts'
+import { AGENTS, type SettingsView } from '../../protocol.ts'
+import { listings } from '../listing.ts'
+import { factorySettingsItems, modelPickItems, type FacSettingsActions } from './factory-settings.ts'
 import type { Pop } from './pop.ts'
 
 const p1 = asProjectId('p1')
@@ -73,4 +75,38 @@ test("a pool entry's move writes the whole list to the edited layer", async () =
       { patch: { factory: { reviewers: { pool: [{ agent: 'claude', model: 'opus' }, { agent: 'codex' }] } } } },
     ],
   ])
+})
+
+test('add reviewer picks from the listed models (default, listed, typed) and appends the entry', async () => {
+  for (const a of AGENTS) listings.set(`box/${a}/p1`, { models: [], until: Infinity })
+  listings.set('box/claude/p1', { models: [{ id: 'sonnet-5', name: 'Sonnet 5' } as never], until: Infinity })
+  const pops: Pop[] = [],
+    calls: unknown[][] = []
+  items(pops, calls).find((x) => x.id === 'pool/add')!.run!()
+  const m = pops.at(-1)!
+  if (m.k !== 'menu' || m.kind !== 'modelPick') throw new Error('the model menu')
+  const rows = (q: string) =>
+    modelPickItems({ host: 'box', project: p1, q, pop: { ...m, q } }, { ...acts(pops, calls) })
+  const claude = rows('').filter((x) => x.left.startsWith('claude'))
+  expect(claude.map((x) => x.left)).toEqual([`claude · ${t('common.default')}`, 'claude · Sonnet 5'])
+  calls.length = 0
+  await claude[1]!.run!()
+  expect(calls).toEqual([
+    [
+      'box',
+      'settings.setLocal',
+      {
+        project: p1,
+        patch: {
+          factory: {
+            reviewers: {
+              pool: [{ agent: 'codex' }, { agent: 'claude', model: 'opus' }, { agent: 'claude', model: 'sonnet-5' }],
+            },
+          },
+        },
+      },
+    ],
+  ])
+  expect(rows('gpt-x').some((x) => x.left === `codex · ${t('models.use', { id: 'gpt-x' })}`)).toBe(true)
+  listings.clear()
 })

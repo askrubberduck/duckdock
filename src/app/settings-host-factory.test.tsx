@@ -6,6 +6,7 @@ import { act, type ReactElement, type ReactNode } from 'react'
 
 import { t } from '../i18n/index.ts'
 import { all, html, label } from './factory-harness.tsx'
+import { ModelField } from './models.tsx'
 import { FactoryPage } from './settings-host-factory.tsx'
 import { IconButton, Switch } from './ui/ui.tsx'
 
@@ -107,6 +108,38 @@ test('host Factory page: chips per layer; edits, ↺, the pool, roles and Resume
   ])
   expect(await sent(() => btn(codex, t('factory.providerResume')).props.onClick())).toEqual([
     ['factory.providerResume', { key: 'codex:a' }],
+  ])
+
+  // Models come from the host's list (ModelField): a pool entry's, the add row's, the builder key's.
+  const field = (name: string, scope: ReactNode = el) =>
+    find((e) => e.type === ModelField && e.props.label === name, scope)
+  expect(await sent(() => field(`2 · ${t('factorySettings.pool.model')}`).props.set(''))).toEqual([
+    [
+      'settings.setLocal',
+      { project: 'p1', patch: { factory: { reviewers: { pool: [{ agent: 'codex' }, { agent: 'claude' }] } } } },
+    ],
+  ])
+  await act(async () => field(t('factorySettings.pool.model')).props.set('gpt-5'))
+  await settle()
+  expect(await sent(() => btn(el, t('factorySettings.pool.add')).props.onClick())).toEqual([
+    [
+      'settings.setLocal',
+      {
+        project: 'p1',
+        patch: {
+          factory: {
+            reviewers: {
+              pool: [{ agent: 'codex' }, { agent: 'claude', model: 'opus' }, { agent: 'claude', model: 'gpt-5' }],
+            },
+          },
+        },
+      },
+    ],
+  ])
+  const builder = find((e) => e.type === ModelField, row('model'))
+  expect(builder.props.agent).toBe('claude')
+  expect(await sent(() => builder.props.set('sonnet'))).toEqual([
+    ['settings.setHost', { patch: { factory: { model: 'sonnet' } } }],
   ])
 
   const input = (name: string) => find((e) => e.type === 'input' && e.props['aria-label'] === name)
