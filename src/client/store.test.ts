@@ -588,3 +588,32 @@ test("withChecks: a chat's checkers right after it, in their order; an orphan ch
   expect(checkTitle(r1, a)).toBe('review r1')
   expect(checkTitle(r1)).toBe('review r1: fix it')
 })
+
+test('event reads: one per host at a time, the open chat next whatever its place in the queue', async () => {
+  const read: string[] = []
+  let release = () => {}
+  const client = {
+    hosts: () => [
+      {
+        name: 'q',
+        connected: true,
+        projects: [],
+        workspaces: [],
+        sessions: ['a', 'b', 'c'].map((id) => ({ id, status: 'idle', workspace: { id: 'w' } }) as Session),
+      },
+    ],
+    on: () => () => {},
+    call: async (_h: string, _m: string, p: { session: string }) => {
+      read.push(p.session)
+      if (read.length === 1) await new Promise<void>((r) => (release = r))
+      return []
+    },
+  } as unknown as Client
+  connect(client)
+  await Bun.sleep(10)
+  expect(read.length).toBe(1) // the others wait for it
+  select('q/c')
+  release()
+  await Bun.sleep(10)
+  expect(read.slice(1)).toEqual(['c', read[0] === 'a' ? 'b' : 'a'])
+})
