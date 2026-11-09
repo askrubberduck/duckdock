@@ -5,7 +5,7 @@ import { recall, state } from '../client/store.ts'
 import { en } from '../i18n/en.ts'
 import { usd } from '../i18n/index.ts'
 import { ru } from '../i18n/ru.ts'
-import { VERSION, type SessionEvent } from '../protocol.ts'
+import { VERSION, type Session } from '../protocol.ts'
 import {
   anchorOf,
   askDetail,
@@ -601,9 +601,12 @@ test('reopen: a waiting chat, else one with an unread reply (a working one too),
   expect(reopen(ks, 'h/gone', () => undefined, no)).toBe('h/a')
   expect(reopen([], 'h/a', () => undefined, no)).toBeUndefined()
   // by default, unread is the store's: a working chat's new reply counts
-  state.events.set('h/reo', [{ type: 'assistant_text', text: 'hi', session: 'reo', seq: 1, ts: 1 } as SessionEvent])
+  const was = state.hosts
+  state.hosts = [
+    { name: 'h', connected: true, projects: [], workspaces: [], sessions: [{ id: 'reo', replySeq: 1 } as Session] },
+  ]
   expect(reopen(['h/a', 'h/reo'], 'h/a', () => 'working')).toBe('h/reo')
-  state.events.delete('h/reo')
+  state.hosts = was
 })
 
 test('removing the open chat opens the next tab, else the previous; none when it was the last', () => {

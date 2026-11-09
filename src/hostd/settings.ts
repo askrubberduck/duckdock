@@ -421,8 +421,9 @@ export function secretStore(home: string) {
   }
 }
 
-// A notification to every client.
-export type Broadcast = <M extends keyof Notifications>(m: M, p: Notifications[M]) => void
+// A notification to every client. clients: for them only, not hostd's own listeners (the factory's onSession reads a
+// session's as its status changing): a row whose derived fields alone moved (Session.replySeq, activeAt, said).
+export type Broadcast = <M extends keyof Notifications>(m: M, p: Notifications[M], clients?: boolean) => void
 
 export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   const secrets = secretStore(home)

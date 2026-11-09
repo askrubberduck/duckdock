@@ -53,6 +53,7 @@ const chat = (w: Workspace, status: Session['status']): Session => ({
   permission: 'ask',
   title: '',
   lastSeq: 0,
+  replySeq: 0,
   createdAt: 0,
   workspace: w,
 })

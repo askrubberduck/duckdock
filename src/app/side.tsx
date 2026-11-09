@@ -27,7 +27,6 @@ import {
   pendingApproval,
   pendingQuestion,
   setupText,
-  state,
   summary,
   ticketOf,
   wsActive,
@@ -145,8 +144,7 @@ export function WsPeek({
     branch = w.branch ?? w.dir,
     label = wsLabel(w)
   const tk = ticketOf(h.projects.find((p) => p.id === w.projectId)?.origin, w.branch)
-  const said = s && state.events.get(key(h.name, s.id))?.findLast((e) => e.type === 'assistant_text')
-  const line = said?.type === 'assistant_text' ? said.text.trim().split('\n').at(-1) : undefined
+  const line = s?.said // its last line
   return (
     <Popover
       id="ws-peek"

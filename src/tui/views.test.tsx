@@ -690,10 +690,9 @@ test('a workspace row is bold only while one of its chats has an unread reply, a
       connected: true,
       projects: [p],
       workspaces: [ws('readw'), ws('newsw')],
-      sessions: [chat('bold-r', 'readw', 'idle'), chat('bold-n', 'newsw', 'working')],
+      sessions: [chat('bold-r', 'readw', 'idle'), { ...chat('bold-n', 'newsw', 'working'), replySeq: 1 }],
     },
   ]
-  state.events.set('local/bold-n', [{ type: 'assistant_text', text: 'hi', seq: 1 } as SessionEvent])
   const rows = wsRows('')
   const s = await testRender(
     <box flexDirection="column">
@@ -709,7 +708,6 @@ test('a workspace row is bold only while one of its chats has an unread reply, a
   const lines = s.captureSpans().lines.map((l) => l.spans)
   s.renderer.destroy()
   state.hosts = was
-  state.events.delete('local/bold-n')
   const bold = (name: string) => lines.flat().find((x) => x.text.includes(name))!.attributes & 1 // TextAttributes.BOLD
   expect([bold('readw'), bold('newsw')]).toEqual([0, 1])
 })

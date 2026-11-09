@@ -390,12 +390,13 @@ export async function startServer(
   let line: ReturnType<typeof createFactory> | undefined // the factory, as remote
   let viewsAt: ReturnType<typeof createViews> | undefined // views, as remote
   let review: ReturnType<typeof createReview> | undefined // as remote
-  const broadcast: Broadcast = (method, params) => {
+  const broadcast: Broadcast = (method, params, clients) => {
     if (method === 'output' || method === 'pending')
       return conns.forEach(
         (s) => s.data.subs.has((params as Notifications['output']).session) && send(s, { method, params }),
       )
     conns.forEach((s) => send(s, { method, params }))
+    if (clients) return
     if (method === 'removed') {
       remote?.drop((params as Notifications['removed']).session)
       line?.onRemoved((params as Notifications['removed']).session)

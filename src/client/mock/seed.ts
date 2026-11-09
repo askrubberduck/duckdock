@@ -316,6 +316,7 @@ export function session(
     permission: 'ask',
     title,
     lastSeq: 0,
+    replySeq: 0,
     createdAt: Date.now(),
     workspace,
   }

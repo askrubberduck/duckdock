@@ -3,8 +3,10 @@ import { expect, jest, test } from 'bun:test'
 import { setLang } from '../i18n/index.ts'
 import { asProjectId, asSessionId } from '../ids.ts'
 import {
+  ACTIVITY,
   type AgentEvent,
   HostError,
+  REPLY,
   type Project,
   type Session,
   type SessionEvent,
@@ -27,6 +29,8 @@ import {
   notify,
   notifyError,
   lastActive,
+  pendingApproval,
+  pendingQuestion,
   ctxLevel,
   find,
   hitPath,
@@ -119,26 +123,45 @@ test('waits: an approval or a builder asking the human; chatMark and waitingAfte
   state.hosts = []
 })
 
-// A client whose chats have a backlog; emit() delivers a live event as conn.ts would.
+// A client whose chats have a backlog; emit() delivers a live event as conn.ts would, then the chat's row as hostd
+// derives it (Session.replySeq, activeAt). reads: the chats session.events was called for.
 function fake(host: string, logs: Record<string, AgentEvent[]>) {
-  const fns = new Set<(u: ClientUpdate) => void>()
+  const fns = new Set<(u: ClientUpdate) => void>(),
+    reads: string[] = []
   const ev = (session: string, e: AgentEvent, seq: number) => ({ ...e, session, seq, ts: seq * 10 }) as SessionEvent
-  const sessions = Object.keys(logs).map((id) => ({ id, status: 'idle', workspace: { id: 'w' } }) as Session)
+  const derive = (s: Session, e: SessionEvent) => {
+    if (REPLY.has(e.type)) s.replySeq = e.seq
+    if (ACTIVITY.has(e.type)) s.activeAt = e.ts
+  }
+  const row = (id: string) => {
+    const s = { id, status: 'idle', workspace: { id: 'w' }, replySeq: 0 } as Session
+    logs[id]!.forEach((e, i) => derive(s, ev(id, e, i + 1)))
+    return s
+  }
+  const sessions = Object.keys(logs).map(row)
   const client = {
     hosts: () => [{ name: host, connected: true, projects: [], workspaces: [], sessions }],
     on: (fn: (u: ClientUpdate) => void) => (fns.add(fn), () => void fns.delete(fn)),
-    call: async (_h: string, _m: string, p: { session: string }) =>
-      logs[p.session]!.map((e, i) => ev(p.session, e, i + 1)),
+    call: async (_h: string, _m: string, p: { session: string }) => (
+      reads.push(p.session),
+      logs[p.session]!.map((e, i) => ev(p.session, e, i + 1))
+    ),
   } as unknown as Client
-  const emit = (session: string, e: AgentEvent, seq: number) =>
+  const emit = (session: string, e: AgentEvent, seq: number) => {
     fns.forEach((fn) => fn({ type: 'event', host, event: ev(session, e, seq) }))
+    derive(
+      sessions.find((s) => s.id === session)!,
+      ev(session, e, seq),
+    )
+    fns.forEach((fn) => fn({ type: 'hosts' }))
+  }
   // A chat made after the host first connected (another client's, say), and the hosts update announcing it.
   const add = (id: string, log: AgentEvent[]) => (
     (logs[id] = log),
-    sessions.push({ id, status: 'idle', workspace: { id: 'w' } } as Session),
+    sessions.push(row(id)),
     fns.forEach((fn) => fn({ type: 'hosts' }))
   )
-  return { client, emit, add }
+  return { client, emit, add, reads, sessions }
 }
 const store = (saved?: Record<string, number>) => {
   const saves: Record<string, number>[] = []
@@ -212,8 +235,11 @@ test('finder: exact, then prefix (also of a word), substring, fuzzy; ties by las
     ...h,
     sessions: h.sessions.map((x) => (x.id === 'd3' ? { ...x, status: 'needs-approval' as const } : x)),
   }
-  state.events.set('local/a0bf', [{ type: 'assistant_text', text: 'hi', session: asSessionId('a0bf'), seq: 1, ts: 0 }]) // unread
-  expect(find('', [waiting]).map((x) => x.session?.id ?? `w:${x.ws.id}`)).toEqual([
+  const unread = {
+    ...waiting,
+    sessions: waiting.sessions.map((x) => (x.id === 'a0bf' ? { ...x, replySeq: 1 } : x)),
+  }
+  expect(find('', [unread]).map((x) => x.session?.id ?? `w:${x.ws.id}`)).toEqual([
     'w:25436d0c',
     'd3',
     'w:e441d159',
@@ -230,35 +256,66 @@ test('finder: exact, then prefix (also of a word), substring, fuzzy; ties by las
       .map((x) => x.session?.id ?? `w:${x.ws.id}`)
       .slice(0, 2),
   ).toEqual(['d3', 'w:25436d0c']) // a waiting chat before its same-named workspace
-  state.events.delete('local/a0bf')
   expect(find('25436', [h]).map((x) => x.key)).toEqual(['local/25436d0c', 'local/b1', 'local/d3']) // a workspace by its id
   expect(hitPath(find('a0bf', [h])[0]!)).toBe('duckdock › Login redirect › Fix the login loop')
   const hit = find('a0bf', [h])[0]!
   expect(hitPath({ ...hit, session: { ...hit.session!, title: 'Login redirect' } })).toBe('duckdock › Login redirect') // titled as its workspace
 })
 
-test("activity: a chat's last send or turn end, not events mid-turn; else its creation", async () => {
-  const { client, emit } = fake('act', {
-    a: [
-      { type: 'user', text: 'go' },
-      { type: 'assistant_text', text: '…' },
-    ],
-  })
+test("activity: a chat's last send or turn end (hostd's Session.activeAt), else its creation", () => {
   expect(lastActive('act', { id: 'a', createdAt: 5 } as Session)).toBe(5)
-  connect(client)
-  await Bun.sleep(10)
-  expect(lastActive('act', { id: 'a', createdAt: 5 } as Session)).toBe(10) // the backlog's user event (seq 1)
-  emit('a', { type: 'assistant_text', text: 'more' }, 3)
-  expect(lastActive('act', { id: 'a', createdAt: 5 } as Session)).toBe(10)
-  emit('a', { type: 'turn_end', turn: 1 }, 4)
-  expect(lastActive('act', { id: 'a', createdAt: 5 } as Session)).toBe(40)
+  expect(lastActive('act', { id: 'a', createdAt: 5, activeAt: 40 } as Session)).toBe(40)
 })
 
-test('a live turn_end in a git project lists its PRs fresh (an agent may have merged one); none elsewhere', async () => {
+// The phone's case: a host with many chats reads only the open one's events; the rest show from their rows.
+test("lazy chats: only the selected chat's events are read, another when selected; marks of the unread ones from their rows", async () => {
+  const { client, emit, reads, sessions } = fake('lz', { a: reply, b: reply, c: reply })
+  sessions[2]!.status = 'needs-approval'
+  sessions[2]!.approval = {
+    type: 'approval_request',
+    id: 'p1',
+    tool: 'Bash',
+    input: { command: 'rm -rf build' },
+    session: asSessionId('c'),
+    seq: 4,
+    ts: 40,
+  }
+  sessions[2]!.question = {
+    type: 'question',
+    id: 'q1',
+    questions: [{ text: 'which?', options: [{ label: 'x' }] }],
+    session: asSessionId('c'),
+    seq: 5,
+    ts: 50,
+  }
+  connect(client)
+  await Bun.sleep(10)
+  expect(state.selected).toBe('lz/a')
+  expect(reads).toEqual(['a'])
+  expect([...state.events.keys()].filter((k) => k.startsWith('lz/'))).toEqual(['lz/a'])
+  emit('b', { type: 'assistant_text', text: 'more' }, 4) // another client's subscription (serve shares hostd's): not kept
+  expect(state.events.has('lz/b')).toBe(false)
+  expect(['lz/a', 'lz/b', 'lz/c'].map(isUnread)).toEqual([true, true, true]) // nothing seen: no SeenStore
+  expect(lastActive('lz', sessions[1]!)).toBe(30) // b's turn_end (seq 3), from its row
+  expect(pendingApproval('lz/c')).toMatchObject({ id: 'p1', tool: 'Bash', input: { command: 'rm -rf build' } })
+  expect(pendingQuestion('lz/c')?.id).toBe('q1')
+  expect(pendingApproval('lz/b')).toBeUndefined()
+  select('lz/c')
+  await Bun.sleep(10)
+  expect(reads).toEqual(['a', 'c'])
+  select('lz/a') // read before: subscribed, not read again
+  await Bun.sleep(10)
+  expect(reads).toEqual(['a', 'c'])
+  emit('c', { type: 'approval_resolved', id: 'p1', decision: 'allow' }, 4) // c stays subscribed
+  expect(state.events.get('lz/c')?.at(-1)?.seq).toBe(4)
+})
+
+test("a turn's end in a git project lists its PRs fresh (an agent may have merged one), open chat or not; none elsewhere", async () => {
   const fns = new Set<(u: ClientUpdate) => void>(),
     asked: unknown[] = []
   const s = (id: string, projectId: string) =>
-    ({ id, status: 'idle', workspace: { id: `w${id}`, projectId } }) as Session
+    ({ id, status: 'working', workspace: { id: `w${id}`, projectId } }) as Session
+  const ss = [s('a', 'g'), s('b', 'n'), s('c', 'g')]
   const client = {
     hosts: () => [
       {
@@ -269,7 +326,7 @@ test('a live turn_end in a git project lists its PRs fresh (an agent may have me
           { id: 'n', git: false },
         ],
         workspaces: [],
-        sessions: [s('a', 'g'), s('b', 'n')],
+        sessions: ss,
       },
     ],
     on: (fn: (u: ClientUpdate) => void) => (fns.add(fn), () => void fns.delete(fn)),
@@ -278,13 +335,20 @@ test('a live turn_end in a git project lists its PRs fresh (an agent may have me
   } as unknown as Client
   connect(client)
   await Bun.sleep(10)
-  const emit = (session: string, e: AgentEvent) =>
-    fns.forEach((fn) => fn({ type: 'event', host: 'pr', event: { ...e, session, seq: 1, ts: 1 } as SessionEvent }))
-  emit('a', { type: 'assistant_text', text: 'merged' })
-  emit('b', { type: 'turn_end', turn: 1 })
+  const status = (i: number, st: SessionStatus) => (
+    (ss[i] = { ...ss[i]!, status: st }),
+    fns.forEach((fn) => fn({ type: 'hosts' }))
+  )
+  status(0, 'needs-approval') // still mid-turn
+  status(1, 'idle')
   expect(asked).toEqual([])
-  emit('a', { type: 'turn_end', turn: 1 })
+  status(0, 'idle')
   expect(asked).toEqual([{ project: 'g', refresh: true }])
+  status(2, 'error') // not the open chat: its row says so
+  expect(asked).toEqual([
+    { project: 'g', refresh: true },
+    { project: 'g', refresh: true },
+  ])
 })
 
 test('ages read in one unit', () => {
@@ -611,9 +675,10 @@ test('event reads: one per host at a time, the open chat next whatever its place
   } as unknown as Client
   connect(client)
   await Bun.sleep(10)
-  expect(read.length).toBe(1) // the others wait for it
-  select('q/c')
+  expect(read).toEqual(['a']) // the open one only
+  select('q/b')
+  select('q/c') // both wait for a's read
   release()
   await Bun.sleep(10)
-  expect(read.slice(1)).toEqual(['c', read[0] === 'a' ? 'b' : 'a'])
+  expect(read).toEqual(['a', 'c', 'b'])
 })

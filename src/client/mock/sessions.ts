@@ -6,7 +6,7 @@ import { defaultNamed } from '../../hostd/db.ts'
 import { handoffText, handoffTitle } from '../../hostd/handoff.ts'
 import { checkImages } from '../../hostd/images.ts'
 import { asSessionId } from '../../ids.ts'
-import { cleanName, midTurn, settled } from '../../protocol.ts'
+import { ACTIVITY, cleanName, midTurn, REPLY, saidOf, settled } from '../../protocol.ts'
 import type { AgentEvent, ImageMime, ImageRef, Session, SessionEvent } from '../../protocol.ts'
 import type { Ctx, Deps, Handlers, Seed } from './index.ts'
 import {
@@ -23,6 +23,28 @@ import {
   type Step,
 } from './seed.ts'
 
+// hostd's derived fields (db.ts toSession, sessions-turns.ts withTasks), from the chat's log: an ask dies with its
+// turn, a question once the chat stopped waiting.
+function derive(s: Session, evs: SessionEvent[]) {
+  s.replySeq = evs.findLast((e) => REPLY.has(e.type))?.seq ?? 0
+  const active = evs.findLast((e) => ACTIVITY.has(e.type))?.ts,
+    said = evs.findLast((e) => e.type === 'assistant_text')
+  const turn = evs.slice(evs.findLastIndex((e) => e.type === 'turn_end') + 1),
+    done = new Set(turn.flatMap((e) => (e.type === 'approval_resolved' || e.type === 'answered' ? [e.id] : [])))
+  const approval = turn.flatMap((e) => (e.type === 'approval_request' && !done.has(e.id) ? [e] : [])).at(-1),
+    question =
+      s.status === 'needs-approval'
+        ? turn.flatMap((e) => (e.type === 'question' && !done.has(e.id) ? [e] : [])).at(-1)
+        : undefined
+  for (const k of ['activeAt', 'said', 'approval', 'question'] as const) delete s[k]
+  Object.assign(s, {
+    ...(active !== undefined && { activeAt: active }),
+    ...(said?.type === 'assistant_text' && { said: saidOf(said.text) }),
+    ...(approval && { approval }),
+    ...(question && { question }),
+  })
+}
+
 export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
   const { hosts, H, ws, proj, emit } = cx
   const log = new Map<string, SessionEvent[]>()
@@ -33,6 +55,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
       evs = h1stEvents(h1st.createdAt)
     log.set('h1st', evs)
     h1st.lastSeq = evs.length
+    derive(h1st, evs)
     turns.set('h1st', 141)
   }
 
@@ -62,6 +85,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
     if (e.type === 'cleared') delete s.todos
     if (e.type === 'turn_end' && s.context)
       s.context = { ...s.context, used: Math.min(s.context.window, s.context.used + 8_000) }
+    derive(s, arr)
     emit({ type: 'event', host, event: ev })
     if (e.type === 'turn_end' && host === 'local' && AGENT_TRAITS[s.agent].usage === 'plan')
       mods().liveUsage(host, s.agent)
@@ -626,7 +650,11 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
     play,
     turn,
     events: (id: string) => log.get(id) ?? [],
-    setEvents: (id: string, evs: SessionEvent[]) => void log.set(id, evs),
+    setEvents(id: string, evs: SessionEvent[]) {
+      log.set(id, evs)
+      const s = hosts.flatMap((h) => h.sessions).find((x) => x.id === id)
+      if (s) derive(s, evs)
+    },
     forget: (id: string) => void log.delete(id),
     halt: (id: string) => timers.get(id)?.forEach(clearTimeout),
   }
