@@ -6,6 +6,7 @@
 import { useState } from 'react'
 
 import {
+  builderAgent,
   FACTORY_GROUPS,
   FACTORY_KEYS,
   type FacKey,
@@ -43,7 +44,6 @@ const chip = (f: From, struck = false) => (
 )
 const rowId = (k: FacKey) => (k.scope ? `${k.path}@${k.scope}` : k.path)
 const entryText = (e: ReviewerEntry) => [e.agent, e.model].filter(Boolean).join(' ')
-const AGENT_KEY = FACTORY_KEYS.find((k) => k.path === 'agent')!
 
 // init: the project picked when the page opens (a project page's Factory button, the Factory screen's set-up).
 export function FactoryPage({ client, h, init }: { client: Pick<Client, 'call'>; h: HostState; init?: string }) {
@@ -108,8 +108,7 @@ export function FactoryPage({ client, h, init }: { client: Pick<Client, 'call'>;
         </>
       )
     if (k.path === 'model') {
-      const a = rowOf(v!, AGENT_KEY),
-        agent = (layer === 'host' ? hostShown(a, AGENT_KEY) : a.eff) as AgentKind
+      const agent = builderAgent(v!, layer === 'host')
       return model(
         agent,
         shown(own),

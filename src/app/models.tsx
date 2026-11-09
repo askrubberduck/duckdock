@@ -186,7 +186,8 @@ export function optionItems(o: AgentOption, v: string, set: (v: string | null) =
 
 // The full picker: every listed model of every agent on the host, grouped by agent then provider. Picking
 // uses a model once; "+" adds it to the loadout. A typed id that is not listed can be used as is (agent:
-// the current selection's). blank: a first item of that label that picks no model (the agent's default).
+// the current selection's). blank: a first item of that label that picks no model (the agent's default); a settings
+// field's picker, so no "+" to the loadout.
 function ModelPicker({
   host,
   project,
@@ -235,7 +236,7 @@ function ModelPicker({
                 size={12}
               />
             )}
-            {!inLoadout && slots.length < MAX_SLOTS && (
+            {blank === undefined && !inLoadout && slots.length < MAX_SLOTS && (
               <button
                 type="button"
                 className="ghost add-slot"

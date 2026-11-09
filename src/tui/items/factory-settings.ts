@@ -1,4 +1,5 @@
 import {
+  builderAgent,
   FACTORY_GROUPS,
   FACTORY_KEYS,
   hostShown,
@@ -48,7 +49,6 @@ export type FacSettingsActions = {
   load: (project?: ProjectId) => Promise<unknown> // reads the view again, of this project (undefined: the host only)
 }
 type Opt = [key: string, label: string, pick: () => unknown]
-const AGENT_KEY = FACTORY_KEYS.find((k) => k.path === 'agent')!
 const LAYER: Record<From, string> = { default: C.faint, host: C.link, file: C.warn, local: C.ok }
 
 // The host's factory settings: a project row (enter picks one, or the host only), then each group's keys, one row a
@@ -99,7 +99,17 @@ export function factorySettingsItems(
     })
   // A model from the host's list (modelPick); set writes it ('' the agent's default).
   const pickModel = (title: string, agents: AgentKind[], set: (agent: AgentKind, model: string) => Promise<unknown>) =>
-    setPop({ k: 'menu', kind: 'modelPick', q: '', idx: 0, host, project, title, pick: { agents, set } })
+    setPop((m) => ({
+      k: 'menu',
+      kind: 'modelPick',
+      q: '',
+      idx: 0,
+      host,
+      project,
+      title,
+      pick: { agents, set },
+      up: m?.up,
+    }))
   const header = (g: FacGroup | 'pool' | 'roles'): Item => ({
     id: `group/${g}`,
     left: `── ${t(`factorySettings.group.${g}`)} ──`,
@@ -127,13 +137,10 @@ export function factorySettingsItems(
             ? `${shown(r.file)}${r.struck ? '✕' : ''}`
             : '·'
     const name = label(k)
-    const agentRow = rowOf(view, AGENT_KEY)
     const set = (onHost: boolean) => () =>
       k.path === 'model'
-        ? pickModel(
-            `${name} · ${layerName(onHost)}`,
-            [(onHost ? hostShown(agentRow, AGENT_KEY) : agentRow.eff) as AgentKind],
-            (_, m) => put(patchAt(k.path, m || null), onHost),
+        ? pickModel(`${name} · ${layerName(onHost)}`, [builderAgent(view, onHost)], (_, m) =>
+            put(patchAt(k.path, m || null), onHost),
           )
         : k.kind === 'bool'
           ? put(patchAt(k.path, !(onHost ? hostShown(r, k) : r.eff)), onHost)
