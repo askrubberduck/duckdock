@@ -238,6 +238,11 @@ test("metrics from the line's tables: held rate with its interval, $/kept, first
     limited: { k: 2, n: 6 },
     humanMin: 5 + 10 + 20,
     inWindow: 1,
+    // all within the last day: its spark's point; the six before it empty
+    daily: [
+      ...Array.from({ length: 6 }, () => ({ kept: 0, usd: 0, fpy: { k: 0, n: 0 }, humanMin: 0 })),
+      { kept: 2, usd: 10, fpy: { k: 1, n: 4 }, humanMin: 35 },
+    ],
   })
   expect((await c.call<FactoryMetrics[]>('factory.metrics', { project: p.id, days: 60 }))[0]!.closed.kept).toBe(3)
   await expect(c.call('factory.metrics', { days: 0 })).rejects.toThrow('days must be a number over 0')

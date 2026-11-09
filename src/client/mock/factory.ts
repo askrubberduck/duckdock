@@ -646,19 +646,25 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           n = (s: FactoryState) => its.filter((i) => i.state === s).length
         const k = n('kept'),
           all = k + n('escaped'),
-          [lo, hi] = wilson(k, all)
+          [lo, hi] = wilson(k, all),
+          usd = its.filter((i) => i.state === 'kept' || i.state === 'escaped').reduce((t, i) => t + i.costUsd, 0),
+          days = p.days ?? 7
         return {
           project,
-          days: p.days ?? 7,
+          days,
           closed: { kept: k, escaped: n('escaped'), closed: n('closed'), dropped: n('dropped') },
           held: all ? { k, n: all, lo, hi } : null,
-          usdPerKept: k
-            ? its.filter((i) => i.state === 'kept' || i.state === 'escaped').reduce((t, i) => t + i.costUsd, 0) / k
-            : null,
+          usdPerKept: k ? usd / k : null,
           fpy: { k, n: all },
           limited: { k: 0, n: all },
           humanMin: 0,
           inWindow: n('merged'),
+          // all of it today, the days before empty
+          daily: Array.from({ length: Math.ceil(days) }, (_, d) =>
+            d === Math.ceil(days) - 1
+              ? { kept: k, usd, fpy: { k, n: all }, humanMin: 0 }
+              : { kept: 0, usd: 0, fpy: { k: 0, n: 0 }, humanMin: 0 },
+          ),
         }
       }),
     'factory.route': (host, p) =>

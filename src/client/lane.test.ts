@@ -37,6 +37,7 @@ import {
   rankBefore,
   RELEASE_FACTS,
   runsOf,
+  spark,
   standing,
   toPrOk,
 } from './lane.ts'
@@ -55,7 +56,7 @@ test("a host's Factory counts: Needs you (lost admission, lesson, pending decisi
   expect(factoryCounts(r)).toEqual({ needs: 4, gate: 2 })
 })
 
-test("the line's numbers: summed over hosts, $ weighted by kept, decisions within the metrics' days", () => {
+test("the line's numbers: summed over hosts, $ of the days over kept, decisions within the metrics' days, by day aligned on today", () => {
   const m = (o: Partial<FactoryMetrics>): FactoryMetrics => ({
     project: asProjectId('p'),
     days: 7,
@@ -66,6 +67,7 @@ test("the line's numbers: summed over hosts, $ weighted by kept, decisions withi
     limited: { k: 0, n: 0 },
     humanMin: 0,
     inWindow: 0,
+    daily: [],
     ...o,
   })
   const by = (b: string | null, ts = now): FactoryLog => ({
@@ -102,6 +104,10 @@ test("the line's numbers: summed over hosts, $ weighted by kept, decisions withi
       fpy: { k: 1, n: 2 },
       humanMin: 5,
       inWindow: 2,
+      daily: [
+        { kept: 0, usd: 1, fpy: { k: 0, n: 1 }, humanMin: 2 },
+        { kept: 1, usd: 3, fpy: { k: 1, n: 1 }, humanMin: 3 },
+      ],
     }),
     m({
       closed: { kept: 3, escaped: 0, closed: 3, dropped: 0 },
@@ -109,6 +115,11 @@ test("the line's numbers: summed over hosts, $ weighted by kept, decisions withi
       fpy: { k: 2, n: 2 },
       humanMin: 10,
       inWindow: 1,
+      daily: [
+        { kept: 1, usd: 2, fpy: { k: 1, n: 1 }, humanMin: 4 },
+        { kept: 0, usd: 0, fpy: { k: 0, n: 0 }, humanMin: 0 },
+        { kept: 2, usd: 4, fpy: { k: 1, n: 1 }, humanMin: 6 },
+      ],
     }),
   ]
   expect(lineStats(lists, metrics, now)).toEqual({
@@ -123,9 +134,18 @@ test("the line's numbers: summed over hosts, $ weighted by kept, decisions withi
     needs: 1,
     halted: 1,
     projects: 3,
+    trend: { usd: [2, null, 7 / 3], fpy: [1, 0, 1], human: [4, 2, 9] },
   })
   // nothing kept, nothing judged: no $ and no fpy
   expect(lineStats([], [m({})], now)).toMatchObject({ usdPerKept: null, fpy: null, projects: 0 })
+})
+
+test('a spark: a block a value, lowest to highest; all equal the lowest; null a blank', () => {
+  expect(spark([2, null, 7 / 3])).toBe('▁ █')
+  expect(spark([4, 2, 9])).toBe('▃▁█')
+  expect(spark([5, 5])).toBe('▁▁')
+  expect(spark([null])).toBe(' ')
+  expect(spark([])).toBe('')
 })
 
 test("the queue's order: needs you, running, queued, blocked, held, done; dropped off it; as put on within a lane", () => {

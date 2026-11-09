@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // The Factory screen's small pieces: its lines (summary, outcomes, kinds, router), item chips, view buttons and the
 // projects it shows.
-import { andon, classTip, type LineStats as Stats } from '../client/lane.ts'
+import { andon, classTip, type LineStats as Stats, spark } from '../client/lane.ts'
 import { state } from '../client/store.ts'
 import { kindName, t } from '../i18n/index.ts'
 import { asProjectId } from '../ids.ts'
@@ -83,16 +83,32 @@ export const routeLine = (r: FactoryRoute) =>
   })
 
 // The line's numbers (lineStats) over every project shown, under the Line's bar.
+// A day a block, oldest first (lineStats' trend); one day or none: no spark.
+const Spark = ({ v, ok }: { v: (number | null)[]; ok?: boolean }) =>
+  v.length > 1 && (
+    <span
+      className={`spark${ok ? ' ok' : ''}`}
+      aria-hidden
+    >
+      {spark(v)}
+    </span>
+  )
 export const LineStats = ({ s }: { s: Stats }) => (
   <div className="fac-stats">
     <span>
       {t('factory.stats.usd')} <b>{s.usdPerKept === null ? '—' : `$${s.usdPerKept.toFixed(2)}`}</b>
+      <Spark v={s.trend.usd} />
     </span>
     <span>
       {t('factory.stats.fpy')} <b>{s.fpy === null ? '—' : `${pct(s.fpy)}%`}</b>
+      <Spark
+        v={s.trend.fpy}
+        ok
+      />
     </span>
     <span>
       {t('factory.stats.human')} <b>{t('factory.stats.min', { n: Math.round(s.humanMin) })}</b>
+      <Spark v={s.trend.human} />
     </span>
     <span>
       {t('factory.stats.by')} <b>{t('factory.stats.byValue', { d: s.by.decide, p: s.by.product, h: s.by.human })}</b>

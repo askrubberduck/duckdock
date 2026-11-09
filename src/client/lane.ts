@@ -86,13 +86,26 @@ export const factoryCounts = (r: Result<'factory.list'>) => ({
 })
 
 // The line's numbers over every project shown (the app's Line header, the TUI's status line). usdPerKept: the closed
-// runs' dollars over kept; by: the moves in the metrics' days decided by the decide model, the product, the human.
-// ponytail: a project's dollars with none kept (usdPerKept null) drop out; a dollars field in FactoryMetrics if it matters.
+// runs' dollars over kept; by: the moves in the metrics' days decided by the decide model, the product, the human;
+// trend: by day, oldest first, the line's $/result, fpy and the human's minutes (null: no runs kept, none merged).
 export function lineStats(lists: Result<'factory.list'>[], metrics: FactoryMetrics[], now = Date.now()) {
   const sum = (f: (m: FactoryMetrics) => number) => metrics.reduce((n, m) => n + f(m), 0)
   const kept = sum((m) => m.closed.kept),
-    usd = sum((m) => (m.usdPerKept ?? 0) * m.closed.kept),
+    usd = sum((m) => m.daily.reduce((t, d) => t + d.usd, 0)),
     fpy = { k: sum((m) => m.fpy.k), n: sum((m) => m.fpy.n) }
+  // A day's sums over the projects, their series aligned on today.
+  const len = Math.max(0, ...metrics.map((m) => m.daily.length))
+  const days = Array.from({ length: len }, (_, d) =>
+    metrics.reduce(
+      (t, m) => {
+        const x = m.daily[d - len + m.daily.length]
+        return x
+          ? { kept: t.kept + x.kept, usd: t.usd + x.usd, k: t.k + x.fpy.k, n: t.n + x.fpy.n, min: t.min + x.humanMin }
+          : t
+      },
+      { kept: 0, usd: 0, k: 0, n: 0, min: 0 },
+    ),
+  )
   const since = now - (metrics[0]?.days ?? 7) * 86_400_000,
     by = { decide: 0, product: 0, human: 0 }
   for (const l of lists.flatMap((r) => r.log))
@@ -112,9 +125,25 @@ export function lineStats(lists: Result<'factory.list'>[], metrics: FactoryMetri
     needs: lists.reduce((n, r) => n + factoryCounts(r).needs, 0),
     halted: lists.reduce((n, r) => n + r.halted.length, 0),
     projects: lists.reduce((n, r) => n + new Set([...Object.keys(r.configured), ...r.halted]).size, 0),
+    trend: {
+      usd: days.map((d) => (d.kept ? d.usd / d.kept : null)),
+      fpy: days.map((d) => (d.n ? d.k / d.n : null)),
+      human: days.map((d) => d.min),
+    },
   }
 }
 export type LineStats = ReturnType<typeof lineStats>
+
+// A series as a spark, a block a value from its lowest to its highest (all equal: the lowest); null a blank.
+const SPARK = '▁▂▃▄▅▆▇█'
+export const spark = (v: (number | null)[]) => {
+  const xs = v.filter((x) => x !== null)
+  const lo = Math.min(...xs),
+    span = Math.max(...xs) - lo
+  return v
+    .map((x) => (x === null ? ' ' : SPARK[span ? Math.round(((x - lo) / span) * (SPARK.length - 1)) : 0]))
+    .join('')
+}
 
 // The line's andon over every project: running, stopped (all halted), or running with some halted.
 export const andon = (s: LineStats) => ({

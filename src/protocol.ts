@@ -1144,6 +1144,14 @@ export interface FactoryItem {
 // waiting-human or on their builder's questions, pending ones up to now; inWindow: merged now. All of these count
 // the runs of kinds done by commits alone; kinds (absent: none): each document kind with runs that moved then, accepted (runs accepted then), rejected (the
 // acceptor's rejects then), escaped (accepted runs escaped then) and the ended runs' dollars over accepted.
+// daily: a day each of the period, oldest first, the last up to now (the sparks): kept, the runs that ended then and
+// their dollars, fpy of the runs merged then, humanMin within it.
+export interface FactoryDay {
+  kept: number
+  usd: number
+  fpy: { k: number; n: number }
+  humanMin: number
+}
 export interface FactoryMetrics {
   project: ProjectId
   days: number
@@ -1154,6 +1162,7 @@ export interface FactoryMetrics {
   limited: { k: number; n: number }
   humanMin: number
   inWindow: number
+  daily: FactoryDay[]
   kinds?: { kind: FactoryKind; accepted: number; rejected: number; escaped: number; usdPerAccepted: number | null }[]
   watchUsd?: number // the watch's dollars on decisions made then (absent: none)
 }

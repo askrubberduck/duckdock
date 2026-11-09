@@ -66,8 +66,7 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
       metrics(p: Params<'factory.metrics'>): FactoryMetrics[] {
         const days = p.days ?? 7
         const now = Date.now(),
-          since = now - days * 86_400_000,
-          within = (a: number, b: number) => Math.max(0, Math.min(b, now) - Math.max(a, since)) / 60_000
+          since = now - days * 86_400_000
         return (p.project === undefined ? db.projects().map((x) => x.id) : [p.project]).map((project) => {
           const runs = new Map<string, LogRow[]>()
           for (const l of store.logOf(project)) {
@@ -113,31 +112,53 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
             && x.real.filter((l) => l.to_state === 'reviewing').length <= 1
           const merged = all.filter((x) => x.real.some((l) => l.to_state === 'merged' && l.ts >= since)),
             moved = all.filter((x) => x.real.some((l) => l.ts >= since))
-          let humanMin = 0
-          for (const { k, ls, real } of all) {
-            const asked: number[] = [],
-              current = rows.get(k)
-            let human: number | null = null // a factory.ask's wait for the human, as a question's
-            for (const l of ls) {
-              if (/^asked human\b|^to human: /.test(l.reason ?? '')) human = l.ts
-              else if (/^answered by human |^ask closed /.test(l.reason ?? '') && human !== null)
-                ((humanMin += within(human, l.ts)), (human = null))
-              else if (l.reason === 'question asked') asked.push(l.ts)
-              else if (/^question (?:answered|declined) after/.test(l.reason ?? '') && asked.length)
-                humanMin += within(asked.shift()!, l.ts)
-              else if (l.reason?.startsWith('question dropped'))
-                for (const t of asked.splice(0)) humanMin += within(t, l.ts)
+          // The minutes runs waited for the human within [from, until), pending ones up to now.
+          const humanIn = (from: number, until: number) => {
+            const within = (a: number, b: number) => Math.max(0, Math.min(b, until) - Math.max(a, from)) / 60_000
+            let humanMin = 0
+            for (const { k, ls, real } of all) {
+              const asked: number[] = [],
+                current = rows.get(k)
+              let human: number | null = null // a factory.ask's wait for the human, as a question's
+              for (const l of ls) {
+                if (/^asked human\b|^to human: /.test(l.reason ?? '')) human = l.ts
+                else if (/^answered by human |^ask closed /.test(l.reason ?? '') && human !== null)
+                  ((humanMin += within(human, l.ts)), (human = null))
+                else if (l.reason === 'question asked') asked.push(l.ts)
+                else if (/^question (?:answered|declined) after/.test(l.reason ?? '') && asked.length)
+                  humanMin += within(asked.shift()!, l.ts)
+                else if (l.reason?.startsWith('question dropped'))
+                  for (const t of asked.splice(0)) humanMin += within(t, l.ts)
+              }
+              real.forEach(
+                (l, i) =>
+                  void (
+                    l.to_state === 'waiting-human'
+                    && (humanMin += within(l.ts, real[i + 1]?.ts ?? (current?.state === 'waiting-human' ? now : l.ts)))
+                  ),
+              )
+              if (current?.ask) for (const t of asked) humanMin += within(t, now) // still asking: up to now
+              if (human !== null && askingOf(current?.asking)?.to === 'human') humanMin += within(human, now)
             }
-            real.forEach(
-              (l, i) =>
-                void (
-                  l.to_state === 'waiting-human'
-                  && (humanMin += within(l.ts, real[i + 1]?.ts ?? (current?.state === 'waiting-human' ? now : l.ts)))
-                ),
-            )
-            if (current?.ask) for (const t of asked) humanMin += within(t, now) // still asking: up to now
-            if (human !== null && askingOf(current?.asking)?.to === 'human') humanMin += within(human, now)
+            return humanMin
           }
+          const humanMin = humanIn(since, now)
+          const spent = (x: (typeof all)[number]) => rows.get(x.k)?.spent ?? 0
+          // A day each of the period, oldest first (the sparks): runs that ended then, their dollars, first pass of
+          // the runs merged then, the human's minutes then.
+          const daily = Array.from({ length: Math.ceil(days) }, (_, d) => {
+            const a = since + d * 86_400_000,
+              b = d === Math.ceil(days) - 1 ? Infinity : a + 86_400_000,
+              at = (ts: number) => ts >= a && ts < b
+            const end = all.filter((x) => x.end && at(x.end.ts)),
+              merged = all.filter((x) => x.real.some((l) => l.to_state === 'merged' && at(l.ts)))
+            return {
+              kept: end.filter((x) => x.end!.to_state === 'kept').length,
+              usd: end.reduce((t, x) => t + spent(x), 0),
+              fpy: { k: merged.filter((x) => x.end?.to_state === 'kept' && clean(x)).length, n: merged.length },
+              humanMin: Math.round(humanIn(a, b)),
+            }
+          })
           const [lo, hi] = wilson(kept.length, kept.length + escaped.length)
           // A reject: any move out of delivered but to accepted.
           const kinds = [...new Set(runsOf.filter((x) => x.doc).map((x) => x.kind))].sort(byKind).flatMap((kind) => {
@@ -182,6 +203,7 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
             },
             humanMin: Math.round(humanMin),
             inWindow: [...rows.values()].filter((r) => r.state === 'merged').length,
+            daily,
             ...(kinds.length && { kinds }),
             ...(watchUsd > 0 && { watchUsd }),
           }

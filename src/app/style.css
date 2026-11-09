@@ -4704,6 +4704,15 @@ details.plan:not([open]) > summary::after {
   font-family: var(--font-mono);
   color: var(--fg);
 }
+.fac-stats .spark {
+  margin-left: var(--sp-1);
+  font-family: var(--font-mono);
+  white-space: pre;
+  color: var(--fg-muted);
+}
+.fac-stats .spark.ok {
+  color: var(--ok);
+}
 .fac-stats .blk.on b {
   color: var(--warn);
 }
