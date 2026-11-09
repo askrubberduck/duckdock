@@ -14,24 +14,30 @@ import type {
   UsageState,
 } from '../protocol.ts'
 import { priceOf } from './prices.ts'
+import { table } from './schema.ts'
 
 export function usageTables(db: Database): void {
-  db.run(
+  table(
+    db,
     'CREATE TABLE IF NOT EXISTS accounts (id TEXT, agent TEXT, kind TEXT NOT NULL, label TEXT, email TEXT, PRIMARY KEY (id, agent))',
   )
   // Append-only, one row per turn x model (claude's subagents run other models). Context is copied into the row so a
   // report needs no JOIN and survives session, workspace and project removal. branch: the workspace's at that turn.
-  db.run(`CREATE TABLE IF NOT EXISTS usage (
+  table(
+    db,
+    `CREATE TABLE IF NOT EXISTS usage (
     agent TEXT NOT NULL, agent_session TEXT NOT NULL, turn INTEGER NOT NULL, ts INTEGER NOT NULL,
     session_id TEXT, project_id TEXT, project_name TEXT, project_path TEXT,
     workspace_name TEXT, title TEXT, cwd TEXT, branch TEXT,
     account TEXT NOT NULL, model TEXT NOT NULL, tokens_in INTEGER, tokens_out INTEGER, cache_read INTEGER, cache_write INTEGER,
     cost_usd REAL, cost_estimated INTEGER NOT NULL DEFAULT 0,
     source TEXT NOT NULL, account_assumed INTEGER NOT NULL DEFAULT 0, started INTEGER,
-    PRIMARY KEY (agent, agent_session, turn, model))`)
+    PRIMARY KEY (agent, agent_session, turn, model))`,
+  )
   // started: a live turn's turn_start; its span tells the transcript turns it covers (usage-scan).
   db.run('CREATE INDEX IF NOT EXISTS usage_ts ON usage (ts)')
-  db.run(
+  table(
+    db,
     'CREATE TABLE IF NOT EXISTS usage_cursor (path TEXT PRIMARY KEY, mtime INTEGER NOT NULL, offset INTEGER NOT NULL)',
   )
 }
