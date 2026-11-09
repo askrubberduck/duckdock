@@ -10,6 +10,7 @@ import {
   fmtDuration,
   hasOlder as olderOf,
   loadOlder as loadOlderOf,
+  pendingApproval,
   pinned,
   received,
   see,
@@ -158,6 +159,7 @@ const AgentMark = ({ agent }: { agent: AgentKind }) => <i className={`agent-mark
 export function Chat({
   k,
   events,
+  loading,
   agent,
   status,
   ws,
@@ -180,6 +182,7 @@ export function Chat({
   answerAsk?: (text: string) => unknown
   k: Key
   events: SessionEvent[]
+  loading?: boolean // the session has events, none read yet: a spinner, not the new chat's hero
   agent: AgentKind
   status: SessionStatus
   ws: string
@@ -346,7 +349,16 @@ export function Chat({
                   ))}
                 </div>
               )}
-              {!events.length && (
+              {!events.length && loading && (
+                <div
+                  className="chat-loading"
+                  role="status"
+                  aria-label={t('chat.loading')}
+                >
+                  <span className="spin" />
+                </div>
+              )}
+              {!events.length && !loading && (
                 <div className="empty-chat">
                   <span
                     className="logo"
@@ -451,7 +463,7 @@ export function Chat({
                 .map((c) => (
                   <Fragment key={c.key}>{c.node}</Fragment>
                 ))}
-              {busy && (
+              {busy && !loading && (
                 <div className="working">
                   {status !== 'working' ? <b className="mk-bang">!</b> : !toolRuns && <span className="spin" />}
                   {step ? (
@@ -475,7 +487,8 @@ export function Chat({
                       ) : (
                         t('chat.waiting')
                       )}{' '}
-                      <Elapsed from={lastStart} />
+                      {/* waiting: since the request it waits on, not since the turn began */}
+                      <Elapsed from={status === 'working' ? lastStart : since(pendingApproval(k)?.ts ?? lastStart)} />
                     </>
                   )}
                   {status === 'working' && (

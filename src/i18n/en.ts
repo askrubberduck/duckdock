@@ -192,6 +192,7 @@ export const en = {
   'chat.copy': 'Copy',
   'chat.copied': 'Copied',
   'chat.waiting': 'waiting for approval',
+  'chat.loading': 'Loading chat…',
   'work.verbs': 'Paddling\nDabbling\nPreening\nWaddling\nDiving\nQuacking',
   'work.duck': 'the duck is {verb}',
   'work.tip': 'Tip',

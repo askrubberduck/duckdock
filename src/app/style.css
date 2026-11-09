@@ -1693,9 +1693,15 @@ button.link.omitted {
   text-align: center;
   color: var(--fg-muted);
 }
-.chat-col > .empty-chat {
+.chat-col > .empty-chat,
+.chat-col > .chat-loading {
   margin: 18vh auto 0;
   padding: 0;
+}
+/* an existing chat whose events have not come yet */
+.chat-loading .spin {
+  width: 24px;
+  height: 24px;
 }
 .empty-chat p {
   margin: 0;
