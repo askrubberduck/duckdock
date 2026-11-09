@@ -3399,6 +3399,9 @@ button.setup {
 button.model-chip {
   gap: var(--sp-1);
 }
+button.model-chip.inh .chip-val {
+  color: var(--fg-faint);
+}
 .model-menu {
   width: 360px;
   max-width: 92vw;

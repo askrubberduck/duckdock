@@ -45,7 +45,7 @@ import { todoItems, findingItems, turnItems } from './items/chat.ts'
 import { checkItems } from './items/checks.ts'
 import { devicesItems } from './items/devices.ts'
 import { dirItems } from './items/dirs.ts'
-import { factorySettingsItems } from './items/factory-settings.ts'
+import { factorySettingsItems, modelPickItems } from './items/factory-settings.ts'
 import { factoryHosts, factoryStats } from './items/factory-term.ts'
 import { factoryItems } from './items/factory.ts'
 import { labsItems } from './items/labs.ts'
@@ -523,29 +523,34 @@ export function App({ deps }: { deps: AppDeps }) {
                                         load: (p) => facSettings.load(m.host!, p),
                                       },
                                     )
-                                  : m.kind === 'labs'
-                                    ? labsItems({ on: readLabs() }, { setPop })
-                                    : m.kind === 'devices'
-                                      ? devicesItems(
-                                          {
-                                            devList: devices.devList,
-                                            access: devices.access,
-                                            moving: devices.moving,
-                                            remotePanel,
-                                            now: Date.now(),
-                                          },
-                                          {
-                                            clock: Date.now,
-                                            setPop,
-                                            setAccess: devices.setAccess,
-                                            setMoving: devices.setMoving,
-                                            refreshDevices: devices.refreshDevices,
-                                            connectedHosts,
-                                          },
-                                        )
-                                      : m.kind === 'statuses' || m.kind === 'views'
-                                        ? (m.rows ?? [])
-                                        : activity.map((a) => ({ left: a, right: '' }))
+                                  : m.kind === 'modelPick'
+                                    ? modelPickItems(
+                                        { host: m.host!, project: m.project, q: m.q, pop: m },
+                                        { call, run, setPop },
+                                      )
+                                    : m.kind === 'labs'
+                                      ? labsItems({ on: readLabs() }, { setPop })
+                                      : m.kind === 'devices'
+                                        ? devicesItems(
+                                            {
+                                              devList: devices.devList,
+                                              access: devices.access,
+                                              moving: devices.moving,
+                                              remotePanel,
+                                              now: Date.now(),
+                                            },
+                                            {
+                                              clock: Date.now,
+                                              setPop,
+                                              setAccess: devices.setAccess,
+                                              setMoving: devices.setMoving,
+                                              refreshDevices: devices.refreshDevices,
+                                              connectedHosts,
+                                            },
+                                          )
+                                        : m.kind === 'statuses' || m.kind === 'views'
+                                          ? (m.rows ?? [])
+                                          : activity.map((a) => ({ left: a, right: '' }))
           ).filter((x) => fuzzy(m.q.toLowerCase(), `${x.left} ${x.right}`.toLowerCase()))
   // /factory: the row shown selected is held by its id from the first render it appears in (opened, filtered, loaded).
   useEffect(() => {

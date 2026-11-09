@@ -186,13 +186,14 @@ export function optionItems(o: AgentOption, v: string, set: (v: string | null) =
 
 // The full picker: every listed model of every agent on the host, grouped by agent then provider. Picking
 // uses a model once; "+" adds it to the loadout. A typed id that is not listed can be used as is (agent:
-// the current selection's).
+// the current selection's). blank: a first item of that label that picks no model (the agent's default).
 function ModelPicker({
   host,
   project,
   agents,
   agent,
   value,
+  blank,
   pick,
   close,
 }: {
@@ -201,6 +202,7 @@ function ModelPicker({
   agents: AgentKind[]
   agent: AgentKind
   value?: Slot
+  blank?: string
   pick: (s: Slot) => void
   close: () => void
 }) {
@@ -252,6 +254,7 @@ function ModelPicker({
       }
     })
   })
+  if (blank !== undefined) items.unshift({ id: 'blank', label: blank, slot: { agent, model: '' } })
   const typed = q.trim()
   if (typed && !items.some((x) => x.slot.model === typed))
     items.push({
@@ -280,6 +283,62 @@ function ModelPicker({
         empty={loading ? t('common.loading') : errors || undefined}
       />
     </Dialog>
+  )
+}
+
+// A settings field of one agent's model: a chip that opens the picker of the host's models of that agent. value '':
+// none set, shown (and picked again) as blank.
+export function ModelField({
+  call,
+  host,
+  project,
+  agent,
+  value,
+  set,
+  blank,
+  label,
+}: {
+  call: Call
+  host: string
+  project?: ProjectId
+  agent: AgentKind
+  value: string
+  set: (model: string) => void
+  blank: string
+  label: string
+}) {
+  useSyncExternalStore(subscribe, getVersion)
+  const [open, setOpen] = useState(false)
+  useEffect(() => load(call, host, agent, project), [host, agent, project])
+  return (
+    <>
+      <button
+        type="button"
+        className={`chip model-chip${value ? '' : ' inh'}`}
+        title={label}
+        aria-label={label}
+        onClick={() => setOpen(true)}
+      >
+        <AgentGlyph agent={agent} />
+        <span className="chip-val">{value ? nameOf(host, { agent, model: value }, project) : blank}</span>
+        <Icon
+          name="chevronDown"
+          size={12}
+        />
+      </button>
+      {open && (
+        <ModelPicker
+          host={host}
+          project={project}
+          agents={[agent]}
+          agent={agent}
+          value={{ agent, model: value }}
+          blank={blank}
+          pick={(s) => s.model !== value && set(s.model)}
+          close={() => setOpen(false)}
+        />
+      )}
+    </>
   )
 }
 
