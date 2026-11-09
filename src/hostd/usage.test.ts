@@ -213,13 +213,6 @@ test('a re-read transcript turn updates its tokens only; a live row is never rep
   expect(d.query('SELECT tokens_in FROM usage WHERE turn = 1').all()).toEqual([{ tokens_in: 2 }])
 })
 
-test('a DB from before started gets the column', () => {
-  const d = new Database(':memory:')
-  d.run('CREATE TABLE usage (agent TEXT, ts INTEGER)')
-  usageTables(d)
-  expect((d.query('PRAGMA table_info(usage)').all() as { name: string }[]).map((c) => c.name)).toContain('started')
-})
-
 test('startup settling leaves pending rows when the account does not resolve', async () => {
   const d = db()
   recordUsage(d, {

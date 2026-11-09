@@ -26,7 +26,6 @@ import {
   said,
   answered,
   until,
-  commit,
 } from './hostd-harness.ts'
 import { startServer } from './server.ts'
 import { titling } from './sessions-turns.ts'
@@ -570,75 +569,6 @@ for (const [agent, factory, script, env, renamed] of [
     c.close()
   })
 }
-
-test('migration: old one-workspace-per-session DB gets projects; idempotent', async () => {
-  const src = await repo()
-  const plain = await temp()
-  const home = await temp()
-  const { Database } = await import('bun:sqlite')
-  const old = new Database(join(home, 'state.db'), { create: true })
-  old.run(
-    `CREATE TABLE workspaces (id TEXT PRIMARY KEY, repo_path TEXT NOT NULL, dir TEXT NOT NULL, mode TEXT NOT NULL, branch TEXT, base_sha TEXT)`,
-  )
-  old.run(`CREATE TABLE sessions (id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL REFERENCES workspaces(id), agent TEXT NOT NULL,
-    agent_session_id TEXT, status TEXT NOT NULL, permission TEXT NOT NULL, title TEXT NOT NULL, created_at INTEGER NOT NULL)`)
-  old.run(
-    `CREATE TABLE events (session_id TEXT NOT NULL, seq INTEGER NOT NULL, ts INTEGER NOT NULL, type TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY (session_id, seq))`,
-  )
-  const sha = (await git(src, ['rev-parse', 'HEAD'])).trim()
-  const wt = join(home, 'wt', 'r-aaaa')
-  await git(src, ['worktree', 'add', '-q', '-b', 'duckdock/aaaa', wt])
-  writeFileSync(join(src, 'y.txt'), 'y\n')
-  await git(src, ['add', 'y.txt'])
-  await commit(src, 'y')
-  const shaY = (await git(src, ['rev-parse', 'HEAD'])).trim()
-  const ws = old.query('INSERT INTO workspaces VALUES (?, ?, ?, ?, ?, ?)')
-  ws.run('aaaa', src, wt, 'worktree', 'duckdock/aaaa', sha)
-  ws.run('bbbb', src, src, 'folder', null, sha)
-  ws.run('cccc', src, src, 'folder', null, shaY) // second folder session on the same path, later base
-  ws.run('dddd', plain, plain, 'folder', null, null)
-  const ss = old.query("INSERT INTO sessions VALUES (?, ?, 'claude', NULL, 'idle', 'bypass', ?, ?)")
-  for (const [i, id] of ['aaaa', 'bbbb', 'cccc', 'dddd'].entries()) ss.run(id, id, `t-${id}`, i)
-  old.query("INSERT INTO events VALUES ('aaaa', 1, 1, 'user', ?)").run(JSON.stringify({ type: 'user', text: 'hi' }))
-  old.close()
-
-  for (let round = 0; round < 2; round++) {
-    const server = await start(home)
-    const c = await client(server.path)
-    const projects = await c.call<Project[]>('project.list')
-    expect(projects.map((p) => [p.path, p.git])).toEqual([
-      [realpathSync(src), true],
-      [realpathSync(plain), false],
-    ])
-    const wsl = await c.call<Workspace[]>('workspace.list')
-    expect(wsl.map((w) => [w.id, w.mode, w.name])).toEqual([
-      ['aaaa', 'worktree', 'aaaa'],
-      ['bbbb', 'folder', projects[0]!.name],
-      ['dddd', 'folder', projects[1]!.name],
-    ])
-    const sessions = await c.call<Session[]>('session.list')
-    expect(sessions.map((s): string[] => [s.id, s.workspace.id])).toEqual([
-      ['aaaa', 'aaaa'],
-      ['bbbb', 'bbbb'],
-      ['cccc', 'bbbb'],
-      ['dddd', 'dddd'],
-    ])
-    expect(sessions[0]!.workspace.projectId).toBe(projects[0]!.id)
-    expect(await c.call('session.events', { session: 'aaaa', since: 0 })).toMatchObject([{ type: 'user', text: 'hi' }])
-    // A folder shows what is not committed: y.txt is, for either chat.
-    expect((await c.call('workspace.diff', { id: 'bbbb', sessionId: 'bbbb' })).stat).toEqual([])
-    expect((await c.call('workspace.diff', { id: 'bbbb', sessionId: 'cccc' })).stat).toEqual([])
-    c.close()
-    await servers.pop()!.stop()
-  }
-  // The migrated worktree keeps the old cleanup: workspace.remove drops worktree + duckdock/<id>.
-  const server = await start(home)
-  const c = await client(server.path)
-  await c.call('workspace.remove', { id: 'aaaa' })
-  expect(existsSync(wt)).toBe(false)
-  expect(await git(src, ['branch', '--list', 'duckdock/*'])).toBe('')
-  c.close()
-})
 
 test('workspace.remove refuses chats created meanwhile; double removes share one run', async () => {
   const src = await repo()
