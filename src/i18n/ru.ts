@@ -1973,6 +1973,7 @@ export const ru: Record<keyof typeof en, string> = {
   'factory.path.clarify': 'clarify',
   'factory.path.defer': 'отложить',
   'factory.path.kill': 'снять',
+  'factory.path.research': 'исследовать',
   'factory.question': 'Вопрос агента линии: недоверенный текст.',
   'factory.unanswered': 'роль {role} не ответила',
   'factory.answerField': 'Ваш ответ',

@@ -422,3 +422,50 @@ test("a queue row's path: the human's go and the line's own moves; by worded in 
     byText(null, 0.5),
   ]).toEqual(['product + watch', 'architect', 'rule merge', 'decide 1.0', ''])
 })
+
+test("a queue row's path: a product's revision, research, an epic's split, a requeue, a second run", () => {
+  const P = { by: 'product:pm' }
+  // killed, then the product's revision goes it again
+  expect(
+    path(item('Q1', 'queued'), [
+      step(0, null, 'proposed'),
+      step(1, 'proposed', 'dropped', P),
+      step(2, 'dropped', 'queued', P),
+    ]),
+  ).toEqual(['in:d', 'gate:x kill product + watch', 'gate:d go product + watch', 'queue:c'])
+  // research, from the gate and again while deferred
+  expect(
+    path(item('Q1', 'deferred'), [
+      step(0, null, 'proposed'),
+      step(1, 'proposed', 'deferred', { reason: 'after FP-1', by: 'the human' }),
+      step(2, 'deferred', 'deferred', { reason: 'after FP-2', by: 'the human' }),
+    ]),
+  ).toEqual(['in:d', 'gate:d research you', 'gate:d research you', 'gate:c'])
+  // an epic's go: split into its tickets
+  expect(
+    path(item('Q1', 'dropped'), [
+      step(0, null, 'proposed'),
+      step(1, 'proposed', 'dropped', { reason: 'split into its tickets: Q2', by: 'the human' }),
+    ]),
+  ).toEqual(['in:d', 'gate:d go you'])
+  // requeued by the human: its wait passed, the queue current
+  expect(
+    path(item('Q1', 'queued'), [
+      step(0, null, 'proposed'),
+      step(1, 'proposed', 'queued', { by: 'the human' }),
+      step(2, 'queued', 'working'),
+      step(5, 'working', 'waiting-human', { reason: 'no commits' }),
+      step(6, 'waiting-human', 'queued', { by: 'the human' }),
+    ]),
+  ).toEqual(['in:d', 'gate:d go you', 'run:d', 'human:d', 'queue:c'])
+  // run 1 killed, run 2 put on again: an entry each
+  expect(
+    path(item('Q1', 'queued', { run: 2 }), [
+      step(0, null, 'proposed'),
+      step(1, 'proposed', 'dropped', { by: 'the human' }),
+      step(2, null, 'proposed', { run: 2 }),
+      step(3, 'proposed', 'queued', { run: 2, by: 'the human' }),
+    ]),
+  ).toEqual(['in:d', 'gate:x kill you', 'in:d', 'gate:d go you', 'queue:c'])
+  expect([byText('decide:x', 0.996), byText('decide:x', 0.994)]).toEqual(['decide 1.0', 'decide .99'])
+})

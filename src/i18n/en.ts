@@ -1959,6 +1959,7 @@ export const en = {
   'factory.path.clarify': 'clarify',
   'factory.path.defer': 'defer',
   'factory.path.kill': 'kill',
+  'factory.path.research': 'research',
   'factory.question': "Question by the line's agent: untrusted text.",
   'factory.unanswered': '{role} gave no answer',
   'factory.answerField': 'Your answer',
