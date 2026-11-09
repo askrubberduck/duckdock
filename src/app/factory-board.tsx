@@ -1,8 +1,8 @@
 /** @jsxImportSource react */
 // Factory › Line: the host board (each host's wip slots by project, its CPU and memory) and a project's release row
 // (its candidate's runs and the R1–R5 facts).
-import { candidateOf, factsOf, needsHuman, RELEASE_FACTS, short } from '../client/lane.ts'
-import { hot, hotLine, type Loads } from '../client/system.ts'
+import { candidateFacts, candidateOf, type factsOf, needsHuman, short } from '../client/lane.ts'
+import { heldOf, hot, hotLine, loadOf, type Loads } from '../client/system.ts'
 import { t } from '../i18n/index.ts'
 import type { Result } from '../protocol.ts'
 import type { FactoryProject } from './factory-parts.tsx'
@@ -42,7 +42,7 @@ export function hostBoard(shown: [string, Result<'factory.list'>][], projects: F
     <div className="fac-board">
       {shown.map(([host, r]) => {
         const ps = projects.filter((p) => p.host === host),
-          held = Object.values(r.slots.held).reduce((a, b) => a + b, 0),
+          held = heldOf(r.slots),
           s = loads[host]?.at(-1)
         const state =
           ps.length && ps.every((p) => p.halted)
@@ -54,7 +54,7 @@ export function hostBoard(shown: [string, Result<'factory.list'>][], projects: F
                 : held
                   ? 'run'
                   : 'idle'
-        const used = s ? s.memTotal - s.memAvailable : 0
+        const l = s && loadOf(s)
         return (
           <div
             key={host}
@@ -79,19 +79,15 @@ export function hostBoard(shown: [string, Result<'factory.list'>][], projects: F
                 </span>
               ))}
             </div>
-            {s && (
+            {l && (
               <>
                 <Bar
                   label={t('factory.board.cpu')}
-                  v={s.cpus ? s.load[0] / s.cpus : 0}
-                  text={`${s.load[0].toFixed(1)}/${s.cpus}`}
-                  hot={s.load[0] > s.cpus}
+                  {...l.cpu}
                 />
                 <Bar
                   label={t('factory.board.mem')}
-                  v={s.memTotal ? used / s.memTotal : 0}
-                  text={`${(used / 2 ** 30).toFixed(1)}/${Math.round(s.memTotal / 2 ** 30)}G`}
-                  hot={used > 0.9 * s.memTotal}
+                  {...l.mem}
                 />
               </>
             )}
@@ -107,7 +103,7 @@ export function hostBoard(shown: [string, Result<'factory.list'>][], projects: F
 export function releaseRow(p: FactoryProject, client: Client, act: (p: Promise<unknown>) => Promise<void>) {
   const runs = candidateOf(p.items)
   if (!runs.length && !p.signoff) return null
-  const facts = factsOf(runs[0]?.releaseWait ?? (p.signoff ? 'waits for R5' : null), RELEASE_FACTS),
+  const facts = candidateFacts(runs, p.signoff),
     hu = facts.some((f) => f.id === 'R5' && f.mark === 'c')
   return (
     <div

@@ -1858,6 +1858,8 @@ export const en = {
   'factory.board.needs': 'needs you',
   'factory.board.stop': 'stopped',
   'factory.board.out': 'provider out',
+  'factory.term.hosts': 'Hosts · slots and load',
+  'factory.term.more': '+{n} more host|+{n} more hosts',
   'factory.rel.release': 'Release',
   'factory.rel.candidate': 'Release candidate',
   'factory.rel.joined': 'joined ({n}):',

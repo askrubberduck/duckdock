@@ -1,5 +1,7 @@
 import {
   acceptable,
+  candidateFacts,
+  candidateOf,
   chainOf,
   classable,
   classNames,
@@ -39,7 +41,8 @@ import { statePip } from '../cards.tsx'
 import { cut, width } from '../keys.ts'
 import { writesDoc } from '../lane.ts'
 import { C } from '../views.tsx'
-import type { Item, Pop, Run, SetPop } from './pop.ts'
+import { factCells, pathSegs, segW, termPanel } from './factory-term.ts'
+import type { Item, Pop, Run, Cell, SetPop } from './pop.ts'
 
 type Lists = Record<string, Result<'factory.list'>>
 // fac: each connected host's factory.list, as /factory last read it.
@@ -184,6 +187,61 @@ export function factoryItems(
                 },
               ]
             : []
+        // From 100 columns: the release candidate's runs out of the lanes, under the project's rows as git log --graph
+        // joins them; a follow-up (spawnedFrom) right under its parent on the line, unless it needs you or is queued (its
+        // place there is its rank, which shift+↑↓ moves).
+        const mid = cols >= 100,
+          wide = cols >= 172,
+          rel = mid ? candidateOf(items) : [],
+          lane = laneOrder(items).filter((i) => !rel.includes(i))
+        const parentOf = (i: FactoryItem) =>
+          mid && laneOf(i) !== 'needs' && i.state !== 'queued'
+            ? lane.find((p) => p !== i && p.key === i.spawnedFrom)
+            : undefined
+        const seen = new Set<FactoryItem>()
+        const under = (i: FactoryItem, depth: number): { i: FactoryItem; depth: number; join?: number }[] =>
+          seen.has(i)
+            ? []
+            : (seen.add(i),
+              [{ i, depth }, ...lane.filter((k) => parentOf(k) === i).flatMap((k) => under(k, depth + 1))])
+        const order = [
+          ...lane.filter((i) => !parentOf(i)).flatMap((i) => under(i, 0)),
+          ...lane.filter((i) => !seen.has(i)).flatMap((i) => under(i, 0)), // a cycle of follow-ups
+          ...rel.map((i, join) => ({ i, depth: 0, join })),
+        ]
+        const room = cols - 6 - (termPanel(cols) && termPanel(cols) + 1) - 4 // the list's width (less the panel and its gap) less the mark and the glyph
+        // The candidate's line (R1–R5 from its runs' wait), under the rails it closes; enter signs off as the row below 100.
+        const candidate: Item[] =
+          mid && (rel.length || so)
+            ? [
+                {
+                  id: `${host}/${id}/signoff`,
+                  left: `  ${so ? t('factory.signoff', { sha: short(so) }) : t('factory.rel.candidate')}`,
+                  right: '',
+                  keep: true,
+                  ...(so && { run: signoff[0]!.run }),
+                  lines: [
+                    ...(rel.length
+                      ? [[[rel.length > 1 ? `├${'─┴'.repeat(rel.length - 2)}─┘` : '│', C.text] satisfies Cell]]
+                      : []),
+                    [
+                      ['◉ ', so ? C.accentText : C.text, 'b'],
+                      [`${t('factory.rel.candidate')} `, C.text, 'b'],
+                      ...(so ? [[`${short(so)} `, C.dim] satisfies Cell] : []),
+                      ...factCells(candidateFacts(rel, so)),
+                      ...(so
+                        ? [
+                            ['  ', C.text] satisfies Cell,
+                            [t('factory.signoff', { sha: short(so) }), C.accentText, 'b'] satisfies Cell,
+                          ]
+                        : rel[0]?.releaseWait
+                          ? [[`  ${rel[0].releaseWait}`, C.dim] satisfies Cell]
+                          : []),
+                    ],
+                  ],
+                },
+              ]
+            : signoff
         // shift+↑↓ on a queued row: past its neighbour in the project's queue (factory.rank).
         const shift = (i: FactoryItem, d: -1 | 1) => {
           const before = rankBefore(items, i, d)
@@ -191,7 +249,7 @@ export function factoryItems(
         }
         return [
           head,
-          ...laneOrder(items).map((i): Item => {
+          ...order.map(({ i, depth, join }): Item => {
             const chat = state.hosts.find((h) => h.name === host)?.sessions.find((x) => x.id === i.session)
             const open = chat ? () => tabTo(key(host, chat.id)) : undefined
             const waiting = i.state === 'waiting-human',
@@ -339,23 +397,57 @@ export function factoryItems(
                   : x,
               )
             }
-            const left = `${(i.run > 1 ? `${i.key}#${i.run}` : i.key).padEnd(9)} ${pipText(i)} ${i.class ? `${i.class} · ` : ''}${titleOf(i)}${i.parent ? ` · ${epicOf(i)}` : ''}`
+            const kp = `${(i.run > 1 ? `${i.key}#${i.run}` : i.key).padEnd(9)} ${pipText(i)} `
+            const left = `${kp}${i.class ? `${i.class} · ` : ''}${titleOf(i)}${i.parent ? ` · ${epicOf(i)}` : ''}`
+            const fg =
+              st.tone === 'need'
+                ? C.accentText
+                : st.tone === 'blocked'
+                  ? C.err
+                  : laneOf(i) === 'done'
+                    ? C.dim
+                    : undefined
+            // 100+: a candidate's run one line on its rail (its last steps); another ticket its path, then where it stands
+            // (a running one's spinner first) with its views and spend.
+            const lead: Cell[] =
+              join !== undefined
+                ? [
+                    ...rel.map((_, k): Cell => [
+                      `${k < join ? '│' : k === join ? '●' : ' '} `,
+                      k === join ? C.ok : C.faint,
+                    ]),
+                    [kp, C.text],
+                  ]
+                : [
+                    [depth ? `${'   '.repeat(depth - 1)}└─ ` : '', C.faint],
+                    [kp, fg ?? C.text],
+                  ]
+            const lines: Cell[][] | undefined = !mid
+              ? undefined
+              : join !== undefined
+                ? [[...lead, ...pathSegs(i, r.log, true, room - segW(lead), false)]]
+                : [
+                    [...lead, ...pathSegs(i, r.log, !wide, room - segW(lead))],
+                    [
+                      [' '.repeat(segW(lead)), C.text],
+                      ...(running ? (['spin', [' ', C.text]] satisfies Cell[]) : []),
+                      [
+                        cut(st.text, Math.max(8, room - segW(lead) - (running ? 2 : 0) - width(vtag) - width(sp) - 2)),
+                        fg ?? C.text,
+                      ],
+                      [`  ${vtag}${sp}`, C.dim],
+                    ],
+                  ]
             return {
+              ...(lines && { lines }),
               id: `${host}/${id}/${i.key}`,
               ...(i.state === 'queued' && !i.blocked && { shift: (d: -1 | 1) => shift(i, d) }),
               view: () =>
                 run(showTicket(i.key, findProject(host, id)?.origin ?? undefined, undefined, { host, project: id })),
-              glyph: statePip(i.state),
+              ...(join === undefined && { glyph: statePip(i.state) }), // a run's rail leads its row
               left,
               right: `${vtag}${cut(st.text, Math.max(8, Math.min(cols - 4, 100) - 4 - 5 - Math.min(width(left), 20) - width(sp) - width(vtag) - 2))}  ${sp}`,
-              fg:
-                st.tone === 'need'
-                  ? C.accentText
-                  : st.tone === 'blocked'
-                    ? C.err
-                    : laneOf(i) === 'done'
-                      ? C.dim
-                      : undefined,
+              fg,
               run: delivered
                 ? () =>
                     pop({
@@ -506,7 +598,7 @@ export function factoryItems(
                                     }),
             }
           }),
-          ...signoff,
+          ...candidate,
           ...decision,
         ]
       })

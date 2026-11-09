@@ -78,8 +78,11 @@ export type Pop = { up?: Pop } & (
 ) // !: a chat's approval on the notice line (no popup)
 // A menu row; keep: running it leaves the menu open (effort, fast). id: a live list's row, which the selection
 // follows (the menu's sel) as rows come and go; a selected row gone selects nothing. shift: shift+↑↓ moves the row
-// (d: up -1, down 1), as /factory's queued ones in their queue.
+// (d: up -1, down 1), as /factory's queued ones in their queue. lines: the row drawn as these coloured lines in place of
+// left and right (still its filter text); a Cell is text, its colour and bold, or 'spin', the shared ticker's frame.
+export type Cell = [string, string] | [string, string, 'b'] | 'spin'
 export type Item = {
+  lines?: Cell[][]
   left: string
   right: string
   run?: () => unknown

@@ -5,7 +5,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { MARK_LOOK, prRole } from '../client/look.ts'
 import { key, state, type Mark } from '../client/store.ts'
 import { type PullRequest } from '../protocol.ts'
-import { SPIN } from './keys.ts'
+import { spinFrame } from './keys.ts'
 
 import tokensCss from '../app/ui/tokens.css' with { type: 'text' }
 
@@ -143,7 +143,7 @@ export function MarkText({
       flexShrink={0}
     >
       {pre}
-      {spin ? SPIN[Math.floor(Date.now() / 120) % SPIN.length] : g}
+      {spin ? spinFrame() : g}
       {post}
     </text>
   )

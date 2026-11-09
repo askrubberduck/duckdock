@@ -520,6 +520,8 @@ export function statusSegs(
 // change. A chat off screen rings when it starts waiting for input or its turn ends. No before: the first look.
 // Chats working lead the title, after the spinner's frame-th step.
 export const SPIN = '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'
+// The spinners' frame at now: one 120 ms step of the shared ticker (views.tsx onTick).
+export const spinFrame = (now = Date.now()) => SPIN[Math.floor(now / 120) % SPIN.length]
 export const shortVer = (v: string) => v.split('+')[0]! // VERSION less its build id
 export const VER = `duckdock ${shortVer(VERSION)}`
 export function attention(

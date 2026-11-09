@@ -27,8 +27,26 @@ export function systemRows(s: HostSystem, now = Date.now()): [string, string][] 
   ]
 }
 
-// A host is hot when its 1 min load passes its cores or more than 90% of its memory is taken.
-export const hot = (s: HostSystem) => s.load[0] > s.cpus || s.memTotal - s.memAvailable > 0.9 * s.memTotal
+// A host's cpu and memory as the factory's host boards draw them: each a share (1 full), its text and whether it is
+// hot: the 1 min load past its cores, more than 90% of its memory taken.
+export function loadOf(s: HostSystem) {
+  const used = s.memTotal - s.memAvailable
+  return {
+    cpu: { v: s.cpus ? s.load[0] / s.cpus : 0, text: `${s.load[0].toFixed(1)}/${s.cpus}`, hot: s.load[0] > s.cpus },
+    mem: {
+      v: s.memTotal ? used / s.memTotal : 0,
+      text: `${(used / 2 ** 30).toFixed(1)}/${Math.round(s.memTotal / 2 ** 30)}G`,
+      hot: used > 0.9 * s.memTotal,
+    },
+  }
+}
+// A host is hot when its cpu or its memory is.
+export const hot = (s: HostSystem) => {
+  const l = loadOf(s)
+  return l.cpu.hot || l.mem.hot
+}
+// The slots a host's factory holds, over all its projects.
+export const heldOf = (slots: { held: Record<string, number> }) => Object.values(slots.held).reduce((a, b) => a + b, 0)
 export const hotLine = (host: string, s: HostSystem) =>
   t('factory.hot', {
     host,

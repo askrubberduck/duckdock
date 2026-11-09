@@ -20,7 +20,6 @@ import {
   pathText,
   queueIn,
   RELEASE_FACTS,
-  stationLabel,
   short,
   standing,
   titleOf,
@@ -670,7 +669,7 @@ function Path({ p, i }: { p: FactoryProject; i: FactoryItem }) {
           className={`fac-st${s.mark === 'x' ? ' bad' : ''}`}
           title={s.reason ?? undefined}
         >
-          {s.kind === 'gate' ? pathText(s) : [stationLabel(s), s.by].filter(Boolean).join(' · ')}
+          {pathText(s)}
         </span>
       ))}
       {i.state === 'reviewing' && (
