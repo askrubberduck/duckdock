@@ -4415,13 +4415,13 @@ details.plan:not([open]) > summary::after {
   border-color: var(--ok);
 }
 .lane > li.c > .n {
-  background: var(--accent);
-  border-color: var(--accent);
-  box-shadow: 0 0 0 4px var(--accent-soft);
+  background: var(--ok);
+  border-color: var(--ok);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--ok) 25%, transparent);
 }
 .lane > li.h > .n {
-  background: var(--accent-soft);
-  border-color: var(--accent);
+  background: transparent;
+  border-color: var(--ok);
 }
 .lane > li.x > .n {
   background: var(--err);
@@ -4691,7 +4691,7 @@ details.plan:not([open]) > summary::after {
   width: 8px;
   height: 8px;
   border-radius: 2px;
-  background: var(--accent);
+  background: var(--err);
 }
 .fac-strip .mark.warn {
   background: var(--warn);
@@ -4888,7 +4888,7 @@ details.plan:not([open]) > summary::after {
   border-bottom: 1px solid var(--border);
 }
 .fac-qh.stopped {
-  box-shadow: inset 3px 0 0 var(--fg-muted);
+  box-shadow: inset 3px 0 0 var(--err);
 }
 .fac-qh .grow {
   flex: 1;
@@ -4928,7 +4928,7 @@ details.plan:not([open]) > summary::after {
   opacity: 0.35;
 }
 .fac-q tr.drop-ok td {
-  box-shadow: inset 0 1px 0 var(--accent);
+  box-shadow: inset 0 1px 0 var(--border-strong);
 }
 .fac-q tr.blocked td {
   color: var(--fg-muted);
@@ -5072,7 +5072,7 @@ details.plan:not([open]) > summary::after {
   color: var(--accent-text);
 }
 .fac-light[data-s="stop"] .bulb {
-  background: var(--fg-muted);
+  background: var(--err);
   box-shadow: none;
 }
 .fac-light[data-s="out"] .bulb {
@@ -5156,17 +5156,17 @@ details.plan:not([open]) > summary::after {
   border-color: var(--ok);
 }
 .pips i.c {
-  background: var(--accent);
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft);
+  background: var(--ok);
+  border-color: var(--ok);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 25%, transparent);
 }
 .pips i.x {
   background: var(--err);
   border-color: var(--err);
 }
 .pips i.h {
-  background: var(--accent-soft);
-  border-color: var(--accent);
+  background: transparent;
+  border-color: var(--ok);
 }
 .fac-ii .h {
   display: flex;
@@ -6115,8 +6115,8 @@ button.alias[aria-selected="true"] {
   border-color: var(--ok);
 }
 .lane-side .rail li.c::before {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--ok);
+  border-color: var(--ok);
 }
 .lane-side .rail li.x::before {
   background: var(--err);
