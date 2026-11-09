@@ -172,7 +172,7 @@ export const lineRow = (
         label: name,
         title: viewTip(v, name),
         disabled: v?.state === 'building',
-        act: () => act(openView(client, p.host, i, name)),
+        act: () => openView(p.host, i, name),
       }
     }),
     ...(classable(i)

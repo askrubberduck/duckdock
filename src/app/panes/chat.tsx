@@ -31,6 +31,7 @@ import { Term } from '../term.tsx'
 import { Icon } from '../ui/icons.tsx'
 import type { MenuItems } from '../ui/menu.tsx'
 import { Boundary, Empty } from '../ui/ui.tsx'
+import { ViewPane } from '../view.tsx'
 export type ChatBannersModel = {
   client: Client
   view: string
@@ -435,14 +436,22 @@ export const changesAndTerms = (
           close={() => closeTab(x.id)}
           hidden={x !== activeTab}
         >
-          <Term
-            client={client}
-            host={x.host}
-            argv={x.argv}
-            relay={x.relay}
-            active={x === activeTab}
-            onExit={(code) => (patchTab(x.id, { note: x.note ?? ['tab.exited', { code }] }), x.onExit?.(code))}
-          />
+          {x.view ? (
+            <ViewPane
+              client={client}
+              v={x.view}
+              active={x === activeTab}
+            />
+          ) : (
+            <Term
+              client={client}
+              host={x.host}
+              argv={x.argv}
+              relay={x.relay}
+              active={x === activeTab}
+              onExit={(code) => (patchTab(x.id, { note: x.note ?? ['tab.exited', { code }] }), x.onExit?.(code))}
+            />
+          )}
         </Boundary>
       ))}
       {activeTab?.note && (

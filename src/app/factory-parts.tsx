@@ -17,7 +17,6 @@ import {
 } from '../protocol.ts'
 import { Verdict } from './chat-cards.tsx'
 import { links } from './markdown.tsx'
-import type { Client } from './modals.tsx'
 import { lab } from './models.tsx'
 import { isRemote } from './tauri.ts'
 
@@ -116,31 +115,17 @@ export const ItemVerdict = ({
   />
 )
 
-// An item's views (ViewSettings), a button each by name: open (built first unless ready), spinning while it builds,
-// red with its log's tail when it failed (a click builds it again).
-export const openView = (client: Client, host: string, i: FactoryItem, name: string) =>
-  client
-    .call(host, 'view.open', { project: i.project, key: i.key, name })
-    .then(({ port }) => links.view({ host, port, name, target: i.key, at: { project: i.project, key: i.key } }))
+// An item's views (ViewSettings), a button each by name: open in a tab at once (it builds there unless ready),
+// spinning while it builds, red with its log's tail when it failed (a click builds it again).
+export const openView = (host: string, i: FactoryItem, name: string) =>
+  links.view({ host, name, target: i.key, at: { project: i.project, key: i.key }, ws: i.workspace })
 
 export const viewTip = (v: NonNullable<FactoryItem['views']>[number] | undefined, name: string) =>
   v?.state === 'failed'
     ? t('view.failedTip', { log: v.log ?? '' })
     : t(v?.state === 'ready' ? 'view.openTip' : 'view.buildTip', { name })
 
-export const ViewButtons = ({
-  host,
-  i,
-  names,
-  act,
-  client,
-}: {
-  host: string
-  i: FactoryItem
-  names: string[]
-  act: (p: Promise<unknown>) => unknown
-  client: Client
-}) => (
+export const ViewButtons = ({ host, i, names }: { host: string; i: FactoryItem; names: string[] }) => (
   <>
     {names.map((name) => {
       const v = i.views?.find((x) => x.name === name)
@@ -151,7 +136,7 @@ export const ViewButtons = ({
           data-view={name}
           disabled={v?.state === 'building'}
           title={viewTip(v, name)}
-          onClick={() => act(openView(client, host, i, name))}
+          onClick={() => openView(host, i, name)}
         >
           {v?.state === 'building' && <span className="spin" />}
           {name}

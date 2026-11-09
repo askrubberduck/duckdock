@@ -358,8 +358,6 @@ export const inboxOf = (
               host={p.host}
               i={i}
               names={p.views}
-              act={act}
-              client={client}
             />
           </div>
         </>

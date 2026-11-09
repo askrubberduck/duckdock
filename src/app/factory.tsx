@@ -314,13 +314,12 @@ export function Factory({
   const needsActs = (): NeedsActions => ({ openChat, setNotes, setSel, act, resolve, chatOf, prim, note, clear, where })
   const needsView = () => factoryNeeds(needsModel(), needsActs())
 
-  const gateModel = (): GateModel => ({ client, err, kinds, classes, off, gate, g })
+  const gateModel = (): GateModel => ({ err, kinds, classes, off, gate, g })
   const gateActs = (): GateActions => ({
     setKinds,
     setClasses,
     setOff,
     setGsel,
-    act,
     prim,
     note,
     where,

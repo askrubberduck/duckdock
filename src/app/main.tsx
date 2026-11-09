@@ -405,9 +405,6 @@ function App({ client }: { client: Client }) {
   // Views (the "views" lab): a workspace's from its menu and the palette; their builds' ends as toasts. Not on a
   // paired device: no view.*.
   const viewsOn = lab('views') && !isRemote
-  // Shown over whatever is open (the Factory, Settings), which its close returns to.
-  links.view = ({ back, ...v }) =>
-    setOverlay((o) => ({ k: 'view', ...v, back: back ?? (o?.k === 'view' ? o.back : (o ?? undefined)) }))
   const viewFailed = (host: string, name: string, key: string, log: string) =>
     notifyAct(t('view.toastFailed', { name, key, line: lastLine(log) }), 'error', t('view.log'), () =>
       setOverlay({ k: 'viewLog', title: t('view.logTitle', { name, key }), log }),
@@ -415,7 +412,7 @@ function App({ client }: { client: Client }) {
   const errText = (e: unknown, name: string) => msg(e).replace(`${name} failed: `, '')
   const viewsOf = (h: HostState, projectId: string) =>
     viewsOn ? (h.projects.find((p) => p.id === projectId)?.views ?? []) : []
-  useWatch({ client, overlay, setOverlay, setFacN, call, connected, facLab, viewsOn, viewFailed, errText })
+  useWatch({ client, overlay, setOverlay, setFacN, call, connected, facLab, viewsOn, viewFailed })
   const dock = useDock(
     client,
     wsRow ? { host: wsRow.host.name, id: wsRow.ws.id, dir: wsRow.ws.dir } : null,
@@ -438,7 +435,7 @@ function App({ client }: { client: Client }) {
   const addHost = () => setOverlay({ k: 'host' })
 
   const { openEditor, wsViewRun, wsViewOpen } = linkActs({ client, call, viewFailed, errText })
-  const { closeTab, native, openEvent, login, install, patchTab } = tabActs({
+  const { closeTab, openView, native, openEvent, login, install, patchTab } = tabActs({
     ...workspace,
     nextTab,
     setView,
@@ -485,6 +482,16 @@ function App({ client }: { client: Client }) {
     addProject,
     setRenaming,
   })
+  // A tab in its workspace's row, opened at once (it builds there), whatever it was opened from. An item's workspace
+  // gone (archived, removed): the open one's row.
+  links.view = (v) => {
+    const ws = state.hosts.find((h) => h.name === v.host)?.workspaces.some((w) => w.id === v.ws && !w.archivedAt)
+      ? v.ws
+      : null
+    setOverlay(null)
+    if (ws) pickWs(v.host, ws)
+    openView({ ...v, ws })
+  }
   const {
     switchModel,
     continueWith,
@@ -586,7 +593,7 @@ function App({ client }: { client: Client }) {
   }
   const setTrust = (h: string, p: Project, mode: TrustMode) => call(h, 'project.setTrust', { project: p.id, mode })
   const chatKeys = new Set(chats.map((c) => c.key))
-  const wsTabs = tabs.filter((t) => !t.k || chatKeys.has(t.k))
+  const wsTabs = tabs.filter((t) => (t.ws ? t.ws === wsKey : !t.k || chatKeys.has(t.k)))
   const activeTab = wsTabs.find((t) => view === `t${t.id}`)
   const noProjects = state.hosts.every((h) => !h.projects.length)
   const connecting = !curH || (!curH.connected && !curH.error && !curH.projects.length) // nothing to list until it answers
@@ -1017,7 +1024,7 @@ function App({ client }: { client: Client }) {
   useAppKeys(keysModel, keysActs)
   return (
     <div
-      className={`app${working || overlay?.k === 'report' || overlay?.k === 'factory' || overlay?.k === 'view' ? ' on-work' : ''}${phone ? ` phone pane-${pane === 'side' && !wsRow ? 'list' : pane}` : leftOpen ? '' : ' left-off'}`}
+      className={`app${working || overlay?.k === 'report' || overlay?.k === 'factory' ? ' on-work' : ''}${phone ? ` phone pane-${pane === 'side' && !wsRow ? 'list' : pane}` : leftOpen ? '' : ' left-off'}`}
     >
       <Sidebar
         behind={behind}
