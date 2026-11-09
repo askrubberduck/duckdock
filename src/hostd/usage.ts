@@ -19,26 +19,61 @@ import { table } from './schema.ts'
 export function usageTables(db: Database): void {
   table(
     db,
-    'CREATE TABLE IF NOT EXISTS accounts (id TEXT, agent TEXT, kind TEXT NOT NULL, label TEXT, email TEXT, PRIMARY KEY (id, agent))',
+    `
+    CREATE TABLE IF NOT EXISTS accounts (
+      id TEXT,
+      agent TEXT,
+      kind TEXT NOT NULL,
+      label TEXT,
+      email TEXT,
+      PRIMARY KEY (id, agent)
+    )
+  `,
   )
   // Append-only, one row per turn x model (claude's subagents run other models). Context is copied into the row so a
   // report needs no JOIN and survives session, workspace and project removal. branch: the workspace's at that turn.
+  // started: a live turn's turn_start; its span tells the transcript turns it covers (usage-scan).
   table(
     db,
-    `CREATE TABLE IF NOT EXISTS usage (
-    agent TEXT NOT NULL, agent_session TEXT NOT NULL, turn INTEGER NOT NULL, ts INTEGER NOT NULL,
-    session_id TEXT, project_id TEXT, project_name TEXT, project_path TEXT,
-    workspace_name TEXT, title TEXT, cwd TEXT, branch TEXT,
-    account TEXT NOT NULL, model TEXT NOT NULL, tokens_in INTEGER, tokens_out INTEGER, cache_read INTEGER, cache_write INTEGER,
-    cost_usd REAL, cost_estimated INTEGER NOT NULL DEFAULT 0,
-    source TEXT NOT NULL, account_assumed INTEGER NOT NULL DEFAULT 0, started INTEGER,
-    PRIMARY KEY (agent, agent_session, turn, model))`,
+    `
+    CREATE TABLE IF NOT EXISTS usage (
+      agent TEXT NOT NULL,
+      agent_session TEXT NOT NULL,
+      turn INTEGER NOT NULL,
+      ts INTEGER NOT NULL,
+      session_id TEXT,
+      project_id TEXT,
+      project_name TEXT,
+      project_path TEXT,
+      workspace_name TEXT,
+      title TEXT,
+      cwd TEXT,
+      branch TEXT,
+      account TEXT NOT NULL,
+      model TEXT NOT NULL,
+      tokens_in INTEGER,
+      tokens_out INTEGER,
+      cache_read INTEGER,
+      cache_write INTEGER,
+      cost_usd REAL,
+      cost_estimated INTEGER NOT NULL DEFAULT 0,
+      source TEXT NOT NULL,
+      account_assumed INTEGER NOT NULL DEFAULT 0,
+      started INTEGER,
+      PRIMARY KEY (agent, agent_session, turn, model)
+    )
+  `,
   )
-  // started: a live turn's turn_start; its span tells the transcript turns it covers (usage-scan).
   db.run('CREATE INDEX IF NOT EXISTS usage_ts ON usage (ts)')
   table(
     db,
-    'CREATE TABLE IF NOT EXISTS usage_cursor (path TEXT PRIMARY KEY, mtime INTEGER NOT NULL, offset INTEGER NOT NULL)',
+    `
+    CREATE TABLE IF NOT EXISTS usage_cursor (
+      path TEXT PRIMARY KEY,
+      mtime INTEGER NOT NULL,
+      offset INTEGER NOT NULL
+    )
+  `,
   )
 }
 
@@ -62,9 +97,11 @@ export interface UsageInsert {
 
 const saveAccount = (db: Database, a: Account) =>
   db
-    .query(
-      'INSERT INTO accounts VALUES (?, ?, ?, ?, ?) ON CONFLICT (id, agent) DO UPDATE SET kind = excluded.kind, label = coalesce(excluded.label, label), email = coalesce(excluded.email, email)',
-    )
+    .query(`
+      INSERT INTO accounts VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT (id, agent) DO UPDATE
+      SET kind = excluded.kind, label = coalesce(excluded.label, label), email = coalesce(excluded.email, email)
+    `)
     .run(a.id, a.agent, a.kind, a.label ?? null, a.email ?? null)
 
 // A live row's account while its adapter's is still resolving; settleAccount sets it.
@@ -85,9 +122,11 @@ export function settleAccount(
       which.before,
     )
   else
-    db.query(
-      "UPDATE usage SET account = ? WHERE agent = ? AND account = ? AND source = 'live' AND agent_session = ? AND turn = ?",
-    ).run(a.id, a.agent, PENDING, which.agentSession, which.turn)
+    db.query(`
+      UPDATE usage
+      SET account = ?
+      WHERE agent = ? AND account = ? AND source = 'live' AND agent_session = ? AND turn = ?
+    `).run(a.id, a.agent, PENDING, which.agentSession, which.turn)
 }
 
 // Each agent's PENDING live rows from before now, with the account resolve gives (best effort: a failure leaves them).
@@ -109,17 +148,23 @@ export function recordUsage(db: Database, u: UsageInsert): void {
   // Live rows are final; a transcript's turn may have been read half-written, so a re-parse updates its accounting (its
   // negative turn numbers never meet a live row's). Provenance and context stay the first read's: a removed chat's
   // backfilled rows stay its own.
-  const ins =
-    db.query(`INSERT INTO usage (agent, agent_session, turn, ts, session_id, project_id, project_name, project_path,
-      workspace_name, title, cwd, branch, account, model, tokens_in, tokens_out, cache_read, cache_write, cost_usd, cost_estimated,
-      source, account_assumed, started) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  const ins = db.query(`
+    INSERT INTO usage (
+      agent, agent_session, turn, ts, session_id, project_id, project_name, project_path, workspace_name, title, cwd,
+      branch, account, model, tokens_in, tokens_out, cache_read, cache_write, cost_usd, cost_estimated, source,
+      account_assumed, started
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT (agent, agent_session, turn, model) DO ${
       u.source === 'live'
         ? 'NOTHING'
-        : `UPDATE SET tokens_in = excluded.tokens_in,
-      tokens_out = excluded.tokens_out, cache_read = excluded.cache_read, cache_write = excluded.cache_write,
-      cost_usd = excluded.cost_usd, cost_estimated = excluded.cost_estimated`
-    }`)
+        : `
+          UPDATE
+          SET tokens_in = excluded.tokens_in, tokens_out = excluded.tokens_out, cache_read = excluded.cache_read,
+            cache_write = excluded.cache_write, cost_usd = excluded.cost_usd, cost_estimated = excluded.cost_estimated
+        `
+    }
+  `)
   for (const m of u.usage) {
     const t = m.tokens
     const priced = m.costUsd === undefined
@@ -206,13 +251,21 @@ export function usageReport(
 ): Omit<UsageReport, 'missing' | 'scanning'> {
   // State is read now: session gone → removed, its workspace archived → archived.
   const rows = db
-    .query<
-      UsageDbRow,
-      Bind
-    >(`SELECT u.*, CASE WHEN u.session_id IS NULL THEN 'external' WHEN s.id IS NULL THEN 'removed'
-      WHEN w.archived_at IS NOT NULL THEN 'archived' ELSE 'live' END AS state
-    FROM usage u LEFT JOIN sessions s ON s.id = u.session_id LEFT JOIN workspaces w ON w.id = s.workspace_id
-    WHERE u.ts >= ? AND u.ts < ? ORDER BY u.ts`)
+    .query<UsageDbRow, Bind>(`
+      SELECT
+        u.*,
+        CASE
+          WHEN u.session_id IS NULL THEN 'external'
+          WHEN s.id IS NULL THEN 'removed'
+          WHEN w.archived_at IS NOT NULL THEN 'archived'
+          ELSE 'live'
+        END AS state
+      FROM usage u
+      LEFT JOIN sessions s ON s.id = u.session_id
+      LEFT JOIN workspaces w ON w.id = s.workspace_id
+      WHERE u.ts >= ? AND u.ts < ?
+      ORDER BY u.ts
+    `)
     .all(p.from, p.to)
   // A turn's message goes to its primary model's row: most output tokens, a tie to the first name.
   const primary = new Map<string, UsageDbRow>()
@@ -292,9 +345,16 @@ export function usageByBranch(db: Database, p: { from?: number; to?: number }): 
     .query<
       Omit<Result<'usage.byBranch'>[number], 'estimated' | 'unpriced'> & { estimated: number; unpriced: number },
       Bind
-    >(`SELECT branch, coalesce(sum(cost_usd), 0) AS costUsd, count(DISTINCT agent || ' ' || agent_session || ':' || turn) AS turns,
-    max(cost_estimated) AS estimated, max(cost_usd IS NULL) AS unpriced
-    FROM usage WHERE branch IS NOT NULL AND ts >= ? AND ts < ? GROUP BY branch ORDER BY costUsd DESC, branch`)
+    >(`
+      SELECT
+        branch, coalesce(sum(cost_usd), 0) AS costUsd,
+        count(DISTINCT agent || ' ' || agent_session || ':' || turn) AS turns,
+        max(cost_estimated) AS estimated, max(cost_usd IS NULL) AS unpriced
+      FROM usage
+      WHERE branch IS NOT NULL AND ts >= ? AND ts < ?
+      GROUP BY branch
+      ORDER BY costUsd DESC, branch
+    `)
     .all(p.from ?? 0, p.to ?? Number.MAX_SAFE_INTEGER)
     .map((r) => ({ ...r, estimated: !!r.estimated, unpriced: !!r.unpriced }))
 }

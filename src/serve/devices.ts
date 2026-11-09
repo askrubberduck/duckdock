@@ -31,8 +31,11 @@ export interface PushSub {
   auth: string
   lang: string
 }
-const DEVICE =
-  'SELECT id, name, login, created, seen, EXISTS (SELECT 1 FROM push WHERE push.device = devices.id) AS push FROM devices'
+const DEVICE = `
+  SELECT id, name, login, created, seen,
+    EXISTS (SELECT 1 FROM push WHERE push.device = devices.id) AS push
+  FROM devices
+`
 const asDevice = (d: Omit<Device, 'push'> & { push: number }): Device => ({ ...d, push: !!d.push })
 // The params a journal row keeps: ids and modes, never a message's text, an image or a secret.
 const KEPT = [
@@ -70,16 +73,36 @@ export function openDevices(dir = dirname(PREFS)) {
   db.run('PRAGMA busy_timeout = 2000')
   db.transaction(() => {
     db.run('CREATE TABLE IF NOT EXISTS codes (hash TEXT PRIMARY KEY, name TEXT NOT NULL, expires INTEGER NOT NULL)')
-    db.run(
-      'CREATE TABLE IF NOT EXISTS devices (id TEXT PRIMARY KEY, name TEXT NOT NULL, login TEXT NOT NULL, token TEXT NOT NULL UNIQUE, created INTEGER NOT NULL, seen INTEGER)',
-    )
-    db.run(
-      'CREATE TABLE IF NOT EXISTS actions (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, device TEXT NOT NULL, op TEXT NOT NULL, params TEXT NOT NULL, refused INTEGER NOT NULL)',
-    )
+    db.run(`
+      CREATE TABLE IF NOT EXISTS devices (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        login TEXT NOT NULL,
+        token TEXT NOT NULL UNIQUE,
+        created INTEGER NOT NULL,
+        seen INTEGER
+      )
+    `)
+    db.run(`
+      CREATE TABLE IF NOT EXISTS actions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        at INTEGER NOT NULL,
+        device TEXT NOT NULL,
+        op TEXT NOT NULL,
+        params TEXT NOT NULL,
+        refused INTEGER NOT NULL
+      )
+    `)
     db.run('CREATE INDEX IF NOT EXISTS actions_at ON actions (at)')
-    db.run(
-      'CREATE TABLE IF NOT EXISTS push (device TEXT PRIMARY KEY, endpoint TEXT NOT NULL, p256dh TEXT NOT NULL, auth TEXT NOT NULL, lang TEXT NOT NULL)',
-    )
+    db.run(`
+      CREATE TABLE IF NOT EXISTS push (
+        device TEXT PRIMARY KEY,
+        endpoint TEXT NOT NULL,
+        p256dh TEXT NOT NULL,
+        auth TEXT NOT NULL,
+        lang TEXT NOT NULL
+      )
+    `)
   }).immediate()
 
   return {
@@ -128,7 +151,11 @@ export function openDevices(dir = dirname(PREFS)) {
     // A device's one subscription, replacing its earlier one; none for a device that is gone.
     subscribe: (s: PushSub) =>
       db.run(
-        'INSERT OR REPLACE INTO push SELECT ?1, ?2, ?3, ?4, ?5 WHERE EXISTS (SELECT 1 FROM devices WHERE id = ?1)',
+        `
+          INSERT OR REPLACE INTO push
+          SELECT ?1, ?2, ?3, ?4, ?5
+          WHERE EXISTS (SELECT 1 FROM devices WHERE id = ?1)
+        `,
         [s.device, s.endpoint, s.p256dh, s.auth, s.lang],
       ).changes > 0,
     unsubscribe: (device: string) => void db.run('DELETE FROM push WHERE device = ?', [device]),
@@ -157,9 +184,12 @@ export function openDevices(dir = dirname(PREFS)) {
     },
     actions: (limit = 50, device?: string) =>
       db
-        .query<{ at: number; device: string; op: string; params: string; refused: number }, [string | null, number]>(
-          'SELECT at, device, op, params, refused FROM actions WHERE ?1 IS NULL OR device = ?1 ORDER BY id DESC LIMIT ?2',
-        )
+        .query<{ at: number; device: string; op: string; params: string; refused: number }, [string | null, number]>(`
+          SELECT at, device, op, params, refused FROM actions
+          WHERE ?1 IS NULL OR device = ?1
+          ORDER BY id DESC
+          LIMIT ?2
+        `)
         .all(device ?? null, limit),
     count: () => db.query<{ n: number }, []>('SELECT count(*) AS n FROM actions').get()!.n,
     close: () => db.close(),

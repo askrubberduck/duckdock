@@ -317,38 +317,6 @@ type Run = Pick<ItemRow, 'project' | 'key' | 'run'>
 
 // The tables made, then their statements: each the line's one way to read or write that fact.
 export function createFactoryStore(raw: Database) {
-  table(
-    raw,
-    `CREATE TABLE IF NOT EXISTS factory_items (
-    project TEXT NOT NULL, key TEXT NOT NULL, state TEXT NOT NULL, prompt TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
-    turns INTEGER NOT NULL DEFAULT 0, cost_usd REAL NOT NULL DEFAULT 0, stall INTEGER NOT NULL DEFAULT 0, workspace TEXT, session TEXT,
-    reason TEXT, run INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
-    sha TEXT, reviewer TEXT, round INTEGER NOT NULL DEFAULT 0, dirty INTEGER, base TEXT, criteria TEXT,
-    review_sent INTEGER NOT NULL DEFAULT 0, review_turns INTEGER NOT NULL DEFAULT 0, seat INTEGER NOT NULL DEFAULT 0, comment TEXT, watch TEXT, ask TEXT,
-    wait_until INTEGER, waits INTEGER NOT NULL DEFAULT 0, held_until INTEGER, held_days INTEGER, spent REAL NOT NULL DEFAULT 0, pr_base TEXT,
-    merged_at INTEGER, source TEXT NOT NULL DEFAULT 'human', spawned_from TEXT, acceptor TEXT NOT NULL DEFAULT 'human', max_usd REAL, max_turns INTEGER,
-    file INTEGER NOT NULL DEFAULT 0, kind TEXT NOT NULL DEFAULT 'code', doc INTEGER, blocked_by TEXT, blocked INTEGER NOT NULL DEFAULT 0, asking TEXT,
-    answer TEXT, roles TEXT, role_sent INTEGER NOT NULL DEFAULT 0, role_turns INTEGER NOT NULL DEFAULT 0, asks INTEGER NOT NULL DEFAULT 0, asks_attempt INTEGER NOT NULL DEFAULT 0,
-    dispute TEXT, disputes INTEGER NOT NULL DEFAULT 0, dropped_criteria TEXT, lowered INTEGER NOT NULL DEFAULT 0, accepted_by TEXT, report INTEGER NOT NULL DEFAULT 0,
-    lessons TEXT, done TEXT NOT NULL DEFAULT 'commits', builder_agent TEXT, builder_model TEXT, builder_asked TEXT, pick_agent TEXT,
-    pick_model TEXT, check_out TEXT, release TEXT, url TEXT, acceptance TEXT, ticket_at TEXT,
-    spec TEXT, desc TEXT, gate_by TEXT, parent TEXT, parent_title TEXT, seen_at TEXT,
-    signed TEXT, merge_wait TEXT, release_wait TEXT, writes TEXT, rows TEXT, views TEXT,
-    view_dir TEXT, class TEXT, class_by TEXT,
-    PRIMARY KEY (project, key))`,
-  )
-  table(
-    raw,
-    `CREATE TABLE IF NOT EXISTS factory_log (
-    project TEXT NOT NULL, key TEXT NOT NULL, ts INTEGER NOT NULL, from_state TEXT, to_state TEXT NOT NULL, reason TEXT, run INTEGER NOT NULL DEFAULT 1)`,
-  )
-  // Append-only: each round's accepted verdicts, one a seat (its reviewers in turn, from 0). sha: the HEAD it reviewed.
-  table(
-    raw,
-    `CREATE TABLE IF NOT EXISTS factory_verdicts (
-    project TEXT NOT NULL, key TEXT NOT NULL, run INTEGER NOT NULL, round INTEGER NOT NULL, sha TEXT, pass INTEGER NOT NULL,
-    criteria TEXT NOT NULL, notes TEXT NOT NULL DEFAULT '', ts INTEGER NOT NULL, seat INTEGER NOT NULL DEFAULT 0)`,
-  )
   // sha: the candidate, claimed and then reviewed; it is what gets pushed. The review's facts: its chat, the
   // round (one per claimed → reviewing), dirty and base at its start, the criteria, and this round's messages sent
   // to the reviewer and turns of it counted (fewer turns than messages on an idle chat: a turn a restart cut short).
@@ -380,69 +348,324 @@ export function createFactoryStore(raw: Database) {
   // (file), never run.
   // views: FactoryItem.views, JSON; view_dir: its gate views' detached worktree, removed as it leaves the gate.
   // class, class_by: FactoryItem's class, classBy; kept when the key is enqueued again (one class an item).
+  table(
+    raw,
+    `
+    CREATE TABLE IF NOT EXISTS factory_items (
+      project TEXT NOT NULL,
+      key TEXT NOT NULL,
+      state TEXT NOT NULL,
+      prompt TEXT NOT NULL,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      turns INTEGER NOT NULL DEFAULT 0,
+      cost_usd REAL NOT NULL DEFAULT 0,
+      stall INTEGER NOT NULL DEFAULT 0,
+      workspace TEXT,
+      session TEXT,
+      reason TEXT,
+      run INTEGER NOT NULL DEFAULT 1,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL,
+      sha TEXT,
+      reviewer TEXT,
+      round INTEGER NOT NULL DEFAULT 0,
+      dirty INTEGER,
+      base TEXT,
+      criteria TEXT,
+      review_sent INTEGER NOT NULL DEFAULT 0,
+      review_turns INTEGER NOT NULL DEFAULT 0,
+      seat INTEGER NOT NULL DEFAULT 0,
+      comment TEXT,
+      watch TEXT,
+      ask TEXT,
+      wait_until INTEGER,
+      waits INTEGER NOT NULL DEFAULT 0,
+      held_until INTEGER,
+      held_days INTEGER,
+      spent REAL NOT NULL DEFAULT 0,
+      pr_base TEXT,
+      merged_at INTEGER,
+      source TEXT NOT NULL DEFAULT 'human',
+      spawned_from TEXT,
+      acceptor TEXT NOT NULL DEFAULT 'human',
+      max_usd REAL,
+      max_turns INTEGER,
+      file INTEGER NOT NULL DEFAULT 0,
+      kind TEXT NOT NULL DEFAULT 'code',
+      doc INTEGER,
+      blocked_by TEXT,
+      blocked INTEGER NOT NULL DEFAULT 0,
+      asking TEXT,
+      answer TEXT,
+      roles TEXT,
+      role_sent INTEGER NOT NULL DEFAULT 0,
+      role_turns INTEGER NOT NULL DEFAULT 0,
+      asks INTEGER NOT NULL DEFAULT 0,
+      asks_attempt INTEGER NOT NULL DEFAULT 0,
+      dispute TEXT,
+      disputes INTEGER NOT NULL DEFAULT 0,
+      dropped_criteria TEXT,
+      lowered INTEGER NOT NULL DEFAULT 0,
+      accepted_by TEXT,
+      report INTEGER NOT NULL DEFAULT 0,
+      lessons TEXT,
+      done TEXT NOT NULL DEFAULT 'commits',
+      builder_agent TEXT,
+      builder_model TEXT,
+      builder_asked TEXT,
+      pick_agent TEXT,
+      pick_model TEXT,
+      check_out TEXT,
+      release TEXT,
+      url TEXT,
+      acceptance TEXT,
+      ticket_at TEXT,
+      spec TEXT,
+      desc TEXT,
+      gate_by TEXT,
+      parent TEXT,
+      parent_title TEXT,
+      seen_at TEXT,
+      signed TEXT,
+      merge_wait TEXT,
+      release_wait TEXT,
+      writes TEXT,
+      rows TEXT,
+      views TEXT,
+      view_dir TEXT,
+      class TEXT,
+      class_by TEXT,
+      PRIMARY KEY (project, key)
+    )
+  `,
+  )
+  table(
+    raw,
+    `
+    CREATE TABLE IF NOT EXISTS factory_log (
+      project TEXT NOT NULL,
+      key TEXT NOT NULL,
+      ts INTEGER NOT NULL,
+      from_state TEXT,
+      to_state TEXT NOT NULL,
+      reason TEXT,
+      run INTEGER NOT NULL DEFAULT 1
+    )
+  `,
+  )
+  // Append-only: each round's accepted verdicts, one a seat (its reviewers in turn, from 0). sha: the HEAD it reviewed.
+  table(
+    raw,
+    `
+    CREATE TABLE IF NOT EXISTS factory_verdicts (
+      project TEXT NOT NULL,
+      key TEXT NOT NULL,
+      run INTEGER NOT NULL,
+      round INTEGER NOT NULL,
+      sha TEXT,
+      pass INTEGER NOT NULL,
+      criteria TEXT NOT NULL,
+      notes TEXT NOT NULL DEFAULT '',
+      ts INTEGER NOT NULL,
+      seat INTEGER NOT NULL DEFAULT 0
+    )
+  `,
+  )
   // A key enqueued again replaces its row: the run it held is kept here, for metrics, and one still merged is held
   // here (state, reason: its landed SHA, and the window's columns, as factory_items').
   table(
     raw,
-    `CREATE TABLE IF NOT EXISTS factory_runs (project TEXT NOT NULL, key TEXT NOT NULL, run INTEGER NOT NULL, state TEXT NOT NULL, spent REAL NOT NULL,
-    ts INTEGER NOT NULL, reason TEXT, workspace TEXT, pr_base TEXT, merged_at INTEGER, held_until INTEGER, session TEXT, reviewer TEXT, kind TEXT NOT NULL DEFAULT 'code',
-    roles TEXT, accepted_by TEXT, lessons TEXT, prompt TEXT, done TEXT NOT NULL DEFAULT 'commits', builder_agent TEXT, builder_model TEXT, builder_asked TEXT, ticket_at TEXT, spec TEXT, held_days INTEGER)`,
+    `
+    CREATE TABLE IF NOT EXISTS factory_runs (
+      project TEXT NOT NULL,
+      key TEXT NOT NULL,
+      run INTEGER NOT NULL,
+      state TEXT NOT NULL,
+      spent REAL NOT NULL,
+      ts INTEGER NOT NULL,
+      reason TEXT,
+      workspace TEXT,
+      pr_base TEXT,
+      merged_at INTEGER,
+      held_until INTEGER,
+      session TEXT,
+      reviewer TEXT,
+      kind TEXT NOT NULL DEFAULT 'code',
+      roles TEXT,
+      accepted_by TEXT,
+      lessons TEXT,
+      prompt TEXT,
+      done TEXT NOT NULL DEFAULT 'commits',
+      builder_agent TEXT,
+      builder_model TEXT,
+      builder_asked TEXT,
+      ticket_at TEXT,
+      spec TEXT,
+      held_days INTEGER
+    )
+  `,
   )
   // Append-only: each document a builder handed in (factory_result); round: the review rounds before it.
   table(
     raw,
-    'CREATE TABLE IF NOT EXISTS factory_results (project TEXT NOT NULL, key TEXT NOT NULL, run INTEGER NOT NULL, round INTEGER NOT NULL, text TEXT NOT NULL, ts INTEGER NOT NULL)',
+    `
+    CREATE TABLE IF NOT EXISTS factory_results (
+      project TEXT NOT NULL,
+      key TEXT NOT NULL,
+      run INTEGER NOT NULL,
+      round INTEGER NOT NULL,
+      text TEXT NOT NULL,
+      ts INTEGER NOT NULL
+    )
+  `,
   )
-  table(raw, 'CREATE TABLE IF NOT EXISTS factory_seq (project TEXT PRIMARY KEY, n INTEGER NOT NULL)') // FP-<n>'s last n: a key renamed by its ticket is never given again
+  // FP-<n>'s last n: a key renamed by its ticket is never given again.
+  table(raw, 'CREATE TABLE IF NOT EXISTS factory_seq (project TEXT PRIMARY KEY, n INTEGER NOT NULL)')
   // The journal (FactoryDecision): the product's decisions and the human's verdicts on the same matters. at: the
   // matter's own ts (its asking's or dispute's; 0: a proposal), what tells it from a later one on the same item; sent,
   // turns: as role_sent, role_turns, for the product's open matter.
-  table(
-    raw,
-    `CREATE TABLE IF NOT EXISTS factory_decisions (id INTEGER PRIMARY KEY, project TEXT NOT NULL, key TEXT NOT NULL, run INTEGER NOT NULL, subject TEXT NOT NULL,
-    at INTEGER NOT NULL, matter TEXT NOT NULL, verdict TEXT, reason TEXT, text TEXT, by TEXT NOT NULL, watch TEXT, outcome TEXT NOT NULL, pending INTEGER NOT NULL DEFAULT 0,
-    sent INTEGER NOT NULL DEFAULT 0, turns INTEGER NOT NULL DEFAULT 0, watch_usd REAL NOT NULL DEFAULT 0, ts INTEGER NOT NULL, updated_at INTEGER NOT NULL, revises INTEGER,
-    journal TEXT, criterion TEXT NOT NULL DEFAULT '', question TEXT, p REAL, hash TEXT)`,
-  )
   // journal: the journal as the watch saw it when the decision was made (journalOf, redacted): an eval asks it so.
   // criterion: a dispute decision's (its id), "" else: a matter is its item's run and subject, and a dispute's criterion.
   // A fast decision's (by decide:<model>): question, p, hash (of its state, the matter); journal: its question (an eval asks it so).
-  // Each run of the watch over the recorded set (FactoryWatchEval), made as it starts, its dollars added as they come;
-  // done: run through. The latest done is the admission's, and the weekly's last time.
   table(
     raw,
-    "CREATE TABLE IF NOT EXISTS factory_watch_evals (project TEXT NOT NULL, model TEXT NOT NULL, n INTEGER NOT NULL, agree INTEGER NOT NULL, at INTEGER NOT NULL, weekly INTEGER NOT NULL DEFAULT 0, watch_usd REAL NOT NULL DEFAULT 0, done INTEGER NOT NULL DEFAULT 0, question TEXT NOT NULL DEFAULT '')",
+    `
+    CREATE TABLE IF NOT EXISTS factory_decisions (
+      id INTEGER PRIMARY KEY,
+      project TEXT NOT NULL,
+      key TEXT NOT NULL,
+      run INTEGER NOT NULL,
+      subject TEXT NOT NULL,
+      at INTEGER NOT NULL,
+      matter TEXT NOT NULL,
+      verdict TEXT,
+      reason TEXT,
+      text TEXT,
+      by TEXT NOT NULL,
+      watch TEXT,
+      outcome TEXT NOT NULL,
+      pending INTEGER NOT NULL DEFAULT 0,
+      sent INTEGER NOT NULL DEFAULT 0,
+      turns INTEGER NOT NULL DEFAULT 0,
+      watch_usd REAL NOT NULL DEFAULT 0,
+      ts INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL,
+      revises INTEGER,
+      journal TEXT,
+      criterion TEXT NOT NULL DEFAULT '',
+      question TEXT,
+      p REAL,
+      hash TEXT
+    )
+  `,
+  )
+  // Each run of the watch over the recorded set (FactoryWatchEval), made as it starts, its dollars added as they come;
+  // done: run through. The latest done is the admission's, and the weekly's last time.
+  // question: a decide model's run on it (decideEval), "" the watch's.
+  table(
+    raw,
+    `
+    CREATE TABLE IF NOT EXISTS factory_watch_evals (
+      project TEXT NOT NULL,
+      model TEXT NOT NULL,
+      n INTEGER NOT NULL,
+      agree INTEGER NOT NULL,
+      at INTEGER NOT NULL,
+      weekly INTEGER NOT NULL DEFAULT 0,
+      watch_usd REAL NOT NULL DEFAULT 0,
+      done INTEGER NOT NULL DEFAULT 0,
+      question TEXT NOT NULL DEFAULT ''
+    )
+  `,
   )
   // The project's product chat and its workspace; decision: the one last put to it (its turns' dollars go to its item).
   table(
     raw,
-    'CREATE TABLE IF NOT EXISTS factory_product (project TEXT PRIMARY KEY, workspace TEXT, session TEXT, decision INTEGER)',
+    `
+    CREATE TABLE IF NOT EXISTS factory_product (
+      project TEXT PRIMARY KEY,
+      workspace TEXT,
+      session TEXT,
+      decision INTEGER
+    )
+  `,
   )
   // Lessons (FactoryLesson; key, run: its source), ids never given again; their text searched (factory_lessons_fts, its
   // rowid the id) for a close one. factory_lesson_log: append-only, each change, and each lesson not made as a duplicate.
   table(
     raw,
-    `CREATE TABLE IF NOT EXISTS factory_lessons (id INTEGER PRIMARY KEY AUTOINCREMENT, project TEXT NOT NULL, text TEXT NOT NULL, state TEXT NOT NULL,
-    helped INTEGER NOT NULL DEFAULT 0, harmed INTEGER NOT NULL DEFAULT 0, key TEXT NOT NULL, run INTEGER NOT NULL, ts INTEGER NOT NULL, updated_at INTEGER NOT NULL)`,
+    `
+    CREATE TABLE IF NOT EXISTS factory_lessons (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      project TEXT NOT NULL,
+      text TEXT NOT NULL,
+      state TEXT NOT NULL,
+      helped INTEGER NOT NULL DEFAULT 0,
+      harmed INTEGER NOT NULL DEFAULT 0,
+      key TEXT NOT NULL,
+      run INTEGER NOT NULL,
+      ts INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    )
+  `,
   )
   raw.run("CREATE VIRTUAL TABLE IF NOT EXISTS factory_lessons_fts USING fts5(text, tokenize = 'porter unicode61')")
   table(
     raw,
-    'CREATE TABLE IF NOT EXISTS factory_lesson_log (project TEXT NOT NULL, lesson INTEGER NOT NULL, key TEXT, run INTEGER, ts INTEGER NOT NULL, what TEXT NOT NULL)',
+    `
+    CREATE TABLE IF NOT EXISTS factory_lesson_log (
+      project TEXT NOT NULL,
+      lesson INTEGER NOT NULL,
+      key TEXT,
+      run INTEGER,
+      ts INTEGER NOT NULL,
+      what TEXT NOT NULL
+    )
+  `,
   )
   // The past tasks (one row a run that ended): its task, its outcome and why, for a builder's first message.
-  raw.run(
-    "CREATE VIRTUAL TABLE IF NOT EXISTS factory_search USING fts5(project UNINDEXED, key UNINDEXED, run UNINDEXED, outcome UNINDEXED, text, why, more, tokenize = 'porter unicode61')",
-  )
+  raw.run(`
+    CREATE VIRTUAL TABLE IF NOT EXISTS factory_search USING fts5(
+      project UNINDEXED,
+      key UNINDEXED,
+      run UNINDEXED,
+      outcome UNINDEXED,
+      text,
+      why,
+      more,
+      tokenize = 'porter unicode61'
+    )
+  `)
   // The ticket's status comment (statusOf), one a key across its runs: its id, the text and release version last sent.
   table(
     raw,
-    'CREATE TABLE IF NOT EXISTS factory_tickets (project TEXT NOT NULL, key TEXT NOT NULL, comment TEXT, text TEXT, version TEXT, PRIMARY KEY (project, key))',
+    `
+    CREATE TABLE IF NOT EXISTS factory_tickets (
+      project TEXT NOT NULL,
+      key TEXT NOT NULL,
+      comment TEXT,
+      text TEXT,
+      version TEXT,
+      PRIMARY KEY (project, key)
+    )
+  `,
   )
   // The host's providers out (Out), and back (until null): a restart keeps both.
   table(
     raw,
-    'CREATE TABLE IF NOT EXISTS factory_providers (key TEXT PRIMARY KEY, agent TEXT NOT NULL, account TEXT NOT NULL, label TEXT, until INTEGER, reason TEXT NOT NULL, waits INTEGER NOT NULL, project TEXT NOT NULL, back_at INTEGER)',
+    `
+    CREATE TABLE IF NOT EXISTS factory_providers (
+      key TEXT PRIMARY KEY,
+      agent TEXT NOT NULL,
+      account TEXT NOT NULL,
+      label TEXT,
+      until INTEGER,
+      reason TEXT NOT NULL,
+      waits INTEGER NOT NULL,
+      project TEXT NOT NULL,
+      back_at INTEGER
+    )
+  `,
   )
 
   const get = (project: string, key: string) =>
@@ -458,11 +681,13 @@ export function createFactoryStore(raw: Database) {
   // A row's columns f set, updated_at now; where's ? bound to keys.
   const update = (table: string, f: Record<string, SQLQueryBindings>, where: string, ...keys: SQLQueryBindings[]) =>
     raw
-      .query(
-        `UPDATE ${table} SET ${Object.keys(f)
+      .query(`
+        UPDATE ${table}
+        SET ${Object.keys(f)
           .map((k) => `${k} = ?`)
-          .join(', ')}, updated_at = ? WHERE ${where}`,
-      )
+          .join(', ')}, updated_at = ?
+        WHERE ${where}
+      `)
       .run(...Object.values(f), Date.now(), ...keys)
 
   return {
@@ -485,9 +710,10 @@ export function createFactoryStore(raw: Database) {
     dropAsks: () => raw.run('UPDATE factory_items SET ask = NULL'),
     building: () =>
       raw
-        .query<Pick<ItemRow, 'project' | 'key' | 'views'>, Bind>(
-          `SELECT project, key, views FROM factory_items WHERE views LIKE '%"building"%'`,
-        )
+        .query<Pick<ItemRow, 'project' | 'key' | 'views'>, Bind>(`
+          SELECT project, key, views FROM factory_items
+          WHERE views LIKE '%"building"%'
+        `)
         .all(),
     // The columns set without updated_at: the item did not move.
     setViews: (project: string, key: string, vs: ViewState[]) =>
@@ -519,9 +745,11 @@ export function createFactoryStore(raw: Database) {
         .run(tag, r.project, r.key, r.run).changes,
     setReleased: (project: string, key: string, run: number, made: string) =>
       raw
-        .query(
-          'UPDATE factory_items SET release = ?, release_wait = NULL WHERE project = ? AND key = ? AND run = ? AND release IS NULL',
-        )
+        .query(`
+          UPDATE factory_items
+          SET release = ?, release_wait = NULL
+          WHERE project = ? AND key = ? AND run = ? AND release IS NULL
+        `)
         .run(made, project, key, run).changes,
     // factory_providers: the out ones (by until), one's row out or back, put out, back at a time.
     providersOut: () =>
@@ -538,9 +766,12 @@ export function createFactoryStore(raw: Database) {
       ?? null,
     putOut: (e: Out) =>
       raw
-        .query(
-          'INSERT OR REPLACE INTO factory_providers (key, agent, account, label, until, reason, waits, project, back_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)',
-        )
+        .query(`
+          INSERT OR REPLACE INTO factory_providers (
+            key, agent, account, label, until, reason, waits, project, back_at
+          )
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)
+        `)
         .run(e.key, e.agent, e.account, e.label ?? null, e.until, e.reason, e.waits, e.project),
     providerBack: (key: string, at: number) =>
       raw.query('UPDATE factory_providers SET until = NULL, back_at = ? WHERE key = ?').run(at, key),
@@ -552,65 +783,87 @@ export function createFactoryStore(raw: Database) {
       raw.query<ItemRow, Bind>("SELECT * FROM factory_items WHERE session = ? AND state = 'working'").all(id),
     liveOn: (id: string) =>
       raw
-        .query<ItemRow, Bind>(
-          `SELECT * FROM factory_items WHERE session = ? AND state IN (${LIVE.map(() => '?').join(', ')})`,
-        )
+        .query<ItemRow, Bind>(`
+          SELECT * FROM factory_items
+          WHERE session = ? AND state IN (${LIVE.map(() => '?').join(', ')})
+        `)
         .all(id, ...LIVE),
     ofReviewer: (id: string) => raw.query<ItemRow, Bind>('SELECT * FROM factory_items WHERE reviewer = ?').all(id),
     reviewingWith: (id: string) =>
       raw.query<ItemRow, Bind>("SELECT * FROM factory_items WHERE reviewer = ? AND state = 'reviewing'").all(id),
     withRole: (id: string) =>
       raw
-        .query<ItemRow, Bind>(
-          'SELECT * FROM factory_items WHERE EXISTS (SELECT 1 FROM json_each(roles) WHERE value = ?)',
-        )
+        .query<ItemRow, Bind>(`
+          SELECT * FROM factory_items
+          WHERE EXISTS (SELECT 1 FROM json_each(roles) WHERE value = ?)
+        `)
         .all(id),
     inWorkspace: (workspace: string) =>
       raw.query<Pick<ItemRow, 'state'>, Bind>('SELECT state FROM factory_items WHERE workspace = ?').all(workspace),
     // One model in one form: the latest form a builder that asked for it so (agent and model) reported.
     reportedModel: (project: string, agent: string, asked: string | null) =>
       raw
-        .query<{ m: string | null }, Bind>(
-          'SELECT builder_model AS m FROM (SELECT builder_model, builder_asked, builder_agent, updated_at AS t FROM factory_items WHERE project = ?1 UNION ALL SELECT builder_model, builder_asked, builder_agent, ts FROM factory_runs WHERE project = ?1) WHERE builder_agent = ?2 AND builder_asked IS ?3 AND builder_model IS NOT builder_asked ORDER BY t DESC LIMIT 1',
-        )
+        .query<{ m: string | null }, Bind>(`
+          SELECT builder_model AS m
+          FROM (
+            SELECT builder_model, builder_asked, builder_agent, updated_at AS t FROM factory_items
+            WHERE project = ?1
+            UNION ALL
+            SELECT builder_model, builder_asked, builder_agent, ts FROM factory_runs
+            WHERE project = ?1
+          )
+          WHERE builder_agent = ?2 AND builder_asked IS ?3 AND builder_model IS NOT builder_asked
+          ORDER BY t DESC
+          LIMIT 1
+        `)
         .get(project, agent, asked)?.m,
     // A run's spent, its item's or its row's.
     spentOf: (project: string, key: string, run: number) =>
       raw
-        .query<Pick<ItemRow, 'spent'>, Bind>(
-          'SELECT spent FROM factory_items WHERE project = ?1 AND key = ?2 AND run = ?3 UNION ALL SELECT spent FROM factory_runs WHERE project = ?1 AND key = ?2 AND run = ?3',
-        )
+        .query<Pick<ItemRow, 'spent'>, Bind>(`
+          SELECT spent FROM factory_items
+          WHERE project = ?1 AND key = ?2 AND run = ?3
+          UNION ALL
+          SELECT spent FROM factory_runs
+          WHERE project = ?1 AND key = ?2 AND run = ?3
+        `)
         .get(project, key, run)?.spent,
     spawnTree: (project: string) =>
       raw
-        .query<Pick<ItemRow, 'key' | 'spawned_from' | 'max_usd' | 'state'>, Bind>(
-          'SELECT key, spawned_from, max_usd, state FROM factory_items WHERE project = ?',
-        )
+        .query<Pick<ItemRow, 'key' | 'spawned_from' | 'max_usd' | 'state'>, Bind>(`
+          SELECT key, spawned_from, max_usd, state FROM factory_items
+          WHERE project = ?
+        `)
         .all(project),
     // The project's other items, newest first (the gate's open tasks).
     othersOf: (project: string, key: string) =>
       raw
-        .query<Pick<ItemRow, 'key' | 'prompt' | 'state'>, Bind>(
-          'SELECT key, prompt, state FROM factory_items WHERE project = ? AND key != ? ORDER BY created_at DESC',
-        )
+        .query<Pick<ItemRow, 'key' | 'prompt' | 'state'>, Bind>(`
+          SELECT key, prompt, state FROM factory_items
+          WHERE project = ? AND key != ?
+          ORDER BY created_at DESC
+        `)
         .all(project, key),
     onLine: (project: string) =>
       raw
-        .query<Pick<ItemRow, 'key' | 'state' | 'prompt'>, Bind>(
-          `SELECT key, state, prompt FROM factory_items WHERE project = ? AND state NOT IN (${sqlIn(OFF_LINE)})`,
-        )
+        .query<Pick<ItemRow, 'key' | 'state' | 'prompt'>, Bind>(`
+          SELECT key, state, prompt FROM factory_items
+          WHERE project = ? AND state NOT IN (${sqlIn(OFF_LINE)})
+        `)
         .all(project),
     pendingWrites: (project: string) =>
       raw
-        .query<ItemRow, Bind>(
-          `SELECT * FROM factory_items WHERE project = ? AND writes IS NOT NULL AND state IN (${PENDING})`,
-        )
+        .query<ItemRow, Bind>(`
+          SELECT * FROM factory_items
+          WHERE project = ? AND writes IS NOT NULL AND state IN (${PENDING})
+        `)
         .all(project),
     humanClass: (project: string, key: string) =>
       raw
-        .query<Pick<ItemRow, 'class'>, Bind>(
-          "SELECT class FROM factory_items WHERE project = ? AND key = ? AND class_by = 'human'",
-        )
+        .query<Pick<ItemRow, 'class'>, Bind>(`
+          SELECT class FROM factory_items
+          WHERE project = ? AND key = ? AND class_by = 'human'
+        `)
         .get(project, key)?.class,
     queuedCount: (project: string) =>
       raw
@@ -619,9 +872,11 @@ export function createFactoryStore(raw: Database) {
     // tick's and prPoll's: the items each pass acts on.
     toTick: () =>
       raw
-        .query<ItemRow, Bind>(
-          "SELECT * FROM factory_items WHERE state IN ('queued', 'working', 'claimed', 'reviewing', 'waiting-human') ORDER BY created_at",
-        )
+        .query<ItemRow, Bind>(`
+          SELECT * FROM factory_items
+          WHERE state IN ('queued', 'working', 'claimed', 'reviewing', 'waiting-human')
+          ORDER BY created_at
+        `)
         .all(),
     owingComment: () =>
       raw.query<ItemRow, Bind>("SELECT * FROM factory_items WHERE state = 'pr' AND comment IS NOT NULL").all(),
@@ -630,9 +885,10 @@ export function createFactoryStore(raw: Database) {
     // Proposals a fact or the gate's clarify holds: prPoll reads their tickets again.
     unready: () =>
       raw
-        .query<ItemRow, Bind>(
-          "SELECT * FROM factory_items WHERE state = 'proposed' AND (reason LIKE 'not ready: %' OR reason LIKE 'clarify%')",
-        )
+        .query<ItemRow, Bind>(`
+          SELECT * FROM factory_items
+          WHERE state = 'proposed' AND (reason LIKE 'not ready: %' OR reason LIKE 'clarify%')
+        `)
         .all(),
     queuedBlocked: () =>
       raw.query<ItemRow, Bind>("SELECT * FROM factory_items WHERE state = 'queued' AND blocked = 1").all(),
@@ -654,15 +910,21 @@ export function createFactoryStore(raw: Database) {
     reholdAll: (daysOf: (project: ProjectId) => number) => {
       for (const t of ['factory_items', 'factory_runs']) {
         for (const { project } of raw
-          .query<{ project: ProjectId }, Bind>(
-            `SELECT DISTINCT project FROM ${t} WHERE state IN (${sqlIn(HELD)}) AND held_days IS NOT NULL`,
-          )
+          .query<{ project: ProjectId }, Bind>(`
+            SELECT DISTINCT project FROM ${t}
+            WHERE state IN (${sqlIn(HELD)}) AND held_days IS NOT NULL
+          `)
           .all()) {
           const d = daysOf(project)
           raw
-            .query(
-              `UPDATE ${t} SET held_until = held_until + (? - held_days) * 86400000, held_days = ? WHERE project = ? AND state IN (${sqlIn(HELD)}) AND held_days IS NOT NULL AND held_days != ?`,
-            )
+            .query(`
+              UPDATE ${t}
+              SET held_until = held_until + (? - held_days) * 86400000, held_days = ?
+              WHERE project = ?
+                AND state IN (${sqlIn(HELD)})
+                AND held_days IS NOT NULL
+                AND held_days != ?
+            `)
             .run(d, d, project, d)
         }
       }
@@ -681,16 +943,23 @@ export function createFactoryStore(raw: Database) {
     ) => {
       const ks = Object.keys(f)
       raw
-        .query(
-          `INSERT OR REPLACE INTO factory_items (project, key, state, prompt, url, run, source, spawned_from, created_at, updated_at${ks.map((k) => `, ${k}`).join('')}) VALUES (?, ?, 'proposed', ?, ?, ?, ?, ?, ?, ?${ks.map(() => ', ?').join('')})`,
-        )
+        .query(`
+          INSERT OR REPLACE INTO factory_items (
+            project, key, state, prompt, url, run, source, spawned_from,
+            created_at, updated_at${ks.map((k) => `, ${k}`).join('')}
+          )
+          VALUES (?, ?, 'proposed', ?, ?, ?, ?, ?, ?, ?${ks.map(() => ', ?').join('')})
+        `)
         .run(project, key, prompt, url, run, source, spawned, now, now, ...Object.values(f))
     },
     putResearch: (project: string, key: string, prompt: string, from: string, now: number) =>
       raw
-        .query(
-          "INSERT INTO factory_items (project, key, state, prompt, run, spawned_from, kind, done, file, created_at, updated_at) VALUES (?, ?, 'queued', ?, 1, ?, 'research', 'document', 1, ?, ?)",
-        )
+        .query(`
+          INSERT INTO factory_items (
+            project, key, state, prompt, run, spawned_from, kind, done, file, created_at, updated_at
+          )
+          VALUES (?, ?, 'queued', ?, 1, ?, 'research', 'document', 1, ?, ?)
+        `)
         .run(project, key, prompt, from, now, now),
     putProposal: (
       project: string,
@@ -702,22 +971,31 @@ export function createFactoryStore(raw: Database) {
       now: number,
     ) =>
       raw
-        .query(
-          "INSERT INTO factory_items (project, key, state, prompt, run, source, spawned_from, kind, done, created_at, updated_at) VALUES (?, ?, 'proposed', ?, 1, 'agent', ?, ?, ?, ?, ?)",
-        )
+        .query(`
+          INSERT INTO factory_items (
+            project, key, state, prompt, run, source, spawned_from, kind, done, created_at, updated_at
+          )
+          VALUES (?, ?, 'proposed', ?, 1, 'agent', ?, ?, ?, ?, ?)
+        `)
         .run(project, key, prompt, from, kind, done, now, now),
     // A line chat's write batch: the open one of its item, a new one.
     openBatch: (project: string, from: string) =>
       raw
-        .query<ItemRow, Bind>(
-          "SELECT * FROM factory_items WHERE project = ? AND spawned_from = ? AND state = 'proposed' AND writes IS NOT NULL ORDER BY created_at DESC LIMIT 1",
-        )
+        .query<ItemRow, Bind>(`
+          SELECT * FROM factory_items
+          WHERE project = ? AND spawned_from = ? AND state = 'proposed' AND writes IS NOT NULL
+          ORDER BY created_at DESC
+          LIMIT 1
+        `)
         .get(project, from),
     putBatch: (project: string, key: string, prompt: string, from: string, writes: FactoryWrite[], t: number) =>
       raw
-        .query(
-          "INSERT INTO factory_items (project, key, state, prompt, run, source, spawned_from, kind, done, writes, created_at, updated_at) VALUES (?, ?, 'proposed', ?, 1, 'agent', ?, 'code', 'commits', ?, ?, ?)",
-        )
+        .query(`
+          INSERT INTO factory_items (
+            project, key, state, prompt, run, source, spawned_from, kind, done, writes, created_at, updated_at
+          )
+          VALUES (?, ?, 'proposed', ?, 1, 'agent', ?, 'code', 'commits', ?, ?, ?)
+        `)
         .run(project, key, prompt, from, JSON.stringify(writes), t, t),
     // An FP-<n>'s run under its ticket's key: its rows, and who waits for it, take the new key.
     rename: (r: Run, key: string) => {
@@ -735,9 +1013,12 @@ export function createFactoryStore(raw: Database) {
         .query<ItemRow, Bind>(`SELECT * FROM factory_items WHERE project = ?1 AND key = ?2 AND ${HOLDS}`)
         .get(project, key)
       ?? raw
-        .query<RunRow, Bind>(
-          `SELECT * FROM factory_runs WHERE project = ? AND key = ? AND ${HOLDS} ORDER BY run DESC LIMIT 1`,
-        )
+        .query<RunRow, Bind>(`
+          SELECT * FROM factory_runs
+          WHERE project = ? AND key = ? AND ${HOLDS}
+          ORDER BY run DESC
+          LIMIT 1
+        `)
         .get(project, key),
     listItems: (project: string | undefined) => {
       const w = whereOf(project)
@@ -748,9 +1029,11 @@ export function createFactoryStore(raw: Database) {
     runsIn: (project: string) => raw.query<RunRow, Bind>('SELECT * FROM factory_runs WHERE project = ?').all(project),
     runStates: (project: string, key: string) =>
       raw
-        .query<Pick<RunRow, 'run' | 'state'>, Bind>(
-          'SELECT run, state FROM factory_runs WHERE project = ? AND key = ? ORDER BY run',
-        )
+        .query<Pick<RunRow, 'run' | 'state'>, Bind>(`
+          SELECT run, state FROM factory_runs
+          WHERE project = ? AND key = ?
+          ORDER BY run
+        `)
         .all(project, key),
     runOf: (project: string, key: string, run: number) =>
       raw
@@ -758,23 +1041,39 @@ export function createFactoryStore(raw: Database) {
         .get(project, key, run),
     escapedRun: (project: string, key: string) =>
       raw
-        .query<RunRow, Bind>(
-          "SELECT * FROM factory_runs WHERE project = ? AND key = ? AND state = 'escaped' ORDER BY run DESC LIMIT 1",
-        )
+        .query<RunRow, Bind>(`
+          SELECT * FROM factory_runs
+          WHERE project = ? AND key = ? AND state = 'escaped'
+          ORDER BY run DESC
+          LIMIT 1
+        `)
         .get(project, key),
     acceptedRuns: (id: string) =>
       raw
-        .query<RunRow, Bind>(
-          "SELECT * FROM factory_runs WHERE state = 'accepted' AND accepted_by IS NOT NULL AND EXISTS (SELECT 1 FROM json_each(roles) WHERE value = ?) ORDER BY ts DESC",
-        )
+        .query<RunRow, Bind>(`
+          SELECT * FROM factory_runs
+          WHERE state = 'accepted'
+            AND accepted_by IS NOT NULL
+            AND EXISTS (SELECT 1 FROM json_each(roles) WHERE value = ?)
+          ORDER BY ts DESC
+        `)
         .all(id),
     reviewedRun: (id: string) => raw.query('SELECT 1 FROM factory_runs WHERE reviewer = ?').get(id),
     // A turn's dollars on the newest run whose chat (builder, reviewer, role) it is.
     chargeRun: (id: string, usd: number) =>
       raw
-        .query(
-          'UPDATE factory_runs SET spent = spent + ? WHERE rowid = (SELECT rowid FROM factory_runs WHERE session = ?2 OR reviewer = ?2 OR EXISTS (SELECT 1 FROM json_each(roles) WHERE value = ?2) ORDER BY ts DESC LIMIT 1)',
-        )
+        .query(`
+          UPDATE factory_runs
+          SET spent = spent + ?
+          WHERE rowid = (
+            SELECT rowid FROM factory_runs
+            WHERE session = ?2
+              OR reviewer = ?2
+              OR EXISTS (SELECT 1 FROM json_each(roles) WHERE value = ?2)
+            ORDER BY ts DESC
+            LIMIT 1
+          )
+        `)
         .run(usd, id),
     chargeRunOf: (r: Run, usd: number) =>
       raw
@@ -782,9 +1081,11 @@ export function createFactoryStore(raw: Database) {
         .run(usd, r.project, r.key, r.run),
     setRunModel: (session: string, model: string) =>
       raw
-        .query(
-          'UPDATE factory_runs SET builder_model = ? WHERE rowid = (SELECT rowid FROM factory_runs WHERE session = ? ORDER BY ts DESC LIMIT 1)',
-        )
+        .query(`
+          UPDATE factory_runs
+          SET builder_model = ?
+          WHERE rowid = (SELECT rowid FROM factory_runs WHERE session = ? ORDER BY ts DESC LIMIT 1)
+        `)
         .run(model, session),
     // A held run's end on its row, if it is still from: the rows changed.
     setRunState: (r: Pick<RunRow, 'project' | 'key' | 'run' | 'state'>, to: FactoryState) =>
@@ -794,9 +1095,14 @@ export function createFactoryStore(raw: Database) {
     // The item's run kept as its key is enqueued again.
     keepRun: (old: ItemRow) =>
       raw
-        .query(
-          'INSERT INTO factory_runs (project, key, run, state, spent, ts, reason, workspace, pr_base, merged_at, held_until, session, reviewer, kind, roles, accepted_by, lessons, prompt, done, builder_agent, builder_model, builder_asked, ticket_at, spec, held_days) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        )
+        .query(`
+          INSERT INTO factory_runs (
+            project, key, run, state, spent, ts, reason, workspace, pr_base, merged_at, held_until,
+            session, reviewer, kind, roles, accepted_by, lessons, prompt, done, builder_agent,
+            builder_model, builder_asked, ticket_at, spec, held_days
+          )
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `)
         .run(
           old.project,
           old.key,
@@ -828,57 +1134,80 @@ export function createFactoryStore(raw: Database) {
     // factory_log: each move and note of an item's run.
     log: (r: Run, from: string | null, to: string, reason: string | null) =>
       raw
-        .query(
-          'INSERT INTO factory_log (project, key, ts, from_state, to_state, reason, run) VALUES (?, ?, ?, ?, ?, ?, ?)',
-        )
+        .query(`
+          INSERT INTO factory_log (project, key, ts, from_state, to_state, reason, run)
+          VALUES (?, ?, ?, ?, ?, ?, ?)
+        `)
         .run(r.project, r.key, Date.now(), from, to, reason, r.run),
     logOf: (project: string) =>
       raw.query<LogRow, Bind>('SELECT * FROM factory_log WHERE project = ? ORDER BY rowid').all(project),
     movesIn: (project: string) =>
       raw
-        .query<Pick<LogRow, 'key' | 'run' | 'to_state' | 'ts'>, Bind>(
-          'SELECT key, run, to_state, ts FROM factory_log WHERE project = ? AND from_state IS NOT to_state ORDER BY rowid',
-        )
+        .query<Pick<LogRow, 'key' | 'run' | 'to_state' | 'ts'>, Bind>(`
+          SELECT key, run, to_state, ts FROM factory_log
+          WHERE project = ? AND from_state IS NOT to_state
+          ORDER BY rowid
+        `)
         .all(project),
     // The last move to the run's to: its reason.
     movedTo: (r: Run, to: string) =>
       raw
-        .query<Pick<LogRow, 'reason'>, Bind>(
-          'SELECT reason FROM factory_log WHERE project = ? AND key = ? AND run = ? AND to_state = ? AND from_state IS NOT to_state ORDER BY rowid DESC LIMIT 1',
-        )
+        .query<Pick<LogRow, 'reason'>, Bind>(`
+          SELECT reason FROM factory_log
+          WHERE project = ? AND key = ? AND run = ? AND to_state = ? AND from_state IS NOT to_state
+          ORDER BY rowid DESC
+          LIMIT 1
+        `)
         .get(r.project, r.key, r.run, to)?.reason as string | null | undefined,
     // The run's PR, as its log names it: the last row into pr, a note too; the move that opened it.
     prOf: (r: Run) =>
       raw
-        .query<Pick<LogRow, 'reason'>, Bind>(
-          "SELECT reason FROM factory_log WHERE project = ? AND key = ? AND run = ? AND to_state = 'pr' AND reason LIKE 'https://%' ORDER BY rowid DESC LIMIT 1",
-        )
+        .query<Pick<LogRow, 'reason'>, Bind>(`
+          SELECT reason FROM factory_log
+          WHERE project = ? AND key = ? AND run = ? AND to_state = 'pr' AND reason LIKE 'https://%'
+          ORDER BY rowid DESC
+          LIMIT 1
+        `)
         .get(r.project, r.key, r.run)?.reason as string | undefined,
     prMade: (r: Run) =>
       raw
-        .query<Pick<LogRow, 'reason'>, Bind>(
-          "SELECT reason FROM factory_log WHERE project = ? AND key = ? AND run = ? AND to_state = 'pr' AND from_state IS NOT 'pr' AND reason LIKE 'https://%' ORDER BY rowid DESC LIMIT 1",
-        )
+        .query<Pick<LogRow, 'reason'>, Bind>(`
+          SELECT reason FROM factory_log
+          WHERE project = ?
+            AND key = ?
+            AND run = ?
+            AND to_state = 'pr'
+            AND from_state IS NOT 'pr'
+            AND reason LIKE 'https://%'
+          ORDER BY rowid DESC
+          LIMIT 1
+        `)
         .get(r.project, r.key, r.run)?.reason as string | undefined,
     // The run's landed SHA: its merge's row.
     landedOf: (r: Run) =>
       raw
-        .query<Pick<LogRow, 'reason'>, Bind>(
-          "SELECT reason FROM factory_log WHERE project = ? AND key = ? AND run = ? AND from_state = 'pr' AND to_state = 'merged' ORDER BY rowid DESC LIMIT 1",
-        )
+        .query<Pick<LogRow, 'reason'>, Bind>(`
+          SELECT reason FROM factory_log
+          WHERE project = ? AND key = ? AND run = ? AND from_state = 'pr' AND to_state = 'merged'
+          ORDER BY rowid DESC
+          LIMIT 1
+        `)
         .get(r.project, r.key, r.run)?.reason,
     reasonsOf: (r: Run) =>
       raw
-        .query<Pick<LogRow, 'reason'>, Bind>(
-          'SELECT reason FROM factory_log WHERE project = ? AND key = ? AND run = ? AND reason IS NOT NULL ORDER BY rowid',
-        )
+        .query<Pick<LogRow, 'reason'>, Bind>(`
+          SELECT reason FROM factory_log
+          WHERE project = ? AND key = ? AND run = ? AND reason IS NOT NULL
+          ORDER BY rowid
+        `)
         .all(r.project, r.key, r.run),
     // The rowid of the item's last move: what tells a send it moved meanwhile.
     lastMove: (r: Pick<ItemRow, 'project' | 'key'>) =>
       raw
-        .query<{ n: number | null }, Bind>(
-          'SELECT max(rowid) AS n FROM factory_log WHERE project = ? AND key = ? AND from_state IS NOT to_state',
-        )
+        .query<{ n: number | null }, Bind>(`
+          SELECT max(rowid) AS n FROM factory_log
+          WHERE project = ? AND key = ? AND from_state IS NOT to_state
+        `)
         .get(r.project, r.key)!.n,
     startedRun: (r: Run) =>
       raw
@@ -891,42 +1220,62 @@ export function createFactoryStore(raw: Database) {
     // The week cap's runs: those a rule, the product or the decide model let go since, and the research the product made.
     goesSince: (project: string, since: number) =>
       raw
-        .query<Pick<LogRow, 'key' | 'run'>, Bind>(
-          "SELECT DISTINCT key, run FROM factory_log WHERE project = ? AND ts >= ? AND to_state = 'queued' AND ((from_state IN ('proposed', 'deferred', 'dropped') AND (reason LIKE 'go by rule %' OR reason LIKE 'go by product:%' OR reason LIKE 'go by decide:%')) OR (from_state IS NULL AND reason LIKE 'research for % by product:%'))",
-        )
+        .query<Pick<LogRow, 'key' | 'run'>, Bind>(`
+          SELECT DISTINCT key, run FROM factory_log
+          WHERE project = ?
+            AND ts >= ?
+            AND to_state = 'queued'
+            AND (
+              (
+                from_state IN ('proposed', 'deferred', 'dropped')
+                AND (reason LIKE 'go by rule %' OR reason LIKE 'go by product:%' OR reason LIKE 'go by decide:%')
+              )
+              OR (from_state IS NULL AND reason LIKE 'research for % by product:%')
+            )
+        `)
         .all(project, since),
     // The project's merges (reason: the landed SHA), a later run's merge or the human's settle of a run, escapes since.
     merges: (project: string) =>
       raw
-        .query<Pick<LogRow, 'key' | 'run' | 'reason'>, Bind>(
-          "SELECT key, run, reason FROM factory_log WHERE project = ? AND from_state = 'pr' AND to_state = 'merged'",
-        )
+        .query<Pick<LogRow, 'key' | 'run' | 'reason'>, Bind>(`
+          SELECT key, run, reason FROM factory_log
+          WHERE project = ? AND from_state = 'pr' AND to_state = 'merged'
+        `)
         .all(project),
     // An escape no longer blocks a release (R2) once a later run of its key merged or the human settled it.
     settledRun: (project: string, key: string, run: number) =>
       !!raw
-        .query(
-          "SELECT 1 FROM factory_log WHERE project = ? AND key = ? AND ((run > ? AND from_state = 'pr' AND to_state = 'merged') OR (run = ? AND reason = 'settled by the human'))",
-        )
+        .query(`
+          SELECT 1 FROM factory_log
+          WHERE project = ?
+            AND key = ?
+            AND (
+              (run > ? AND from_state = 'pr' AND to_state = 'merged')
+              OR (run = ? AND reason = 'settled by the human')
+            )
+        `)
         .get(project, key, run, run),
     escapesSince: (project: string, since: number) =>
       raw
-        .query<Pick<LogRow, 'key' | 'run'>, Bind>(
-          "SELECT key, run FROM factory_log WHERE project = ? AND to_state = 'escaped' AND from_state IS NOT to_state AND ts > ?",
-        )
+        .query<Pick<LogRow, 'key' | 'run'>, Bind>(`
+          SELECT key, run FROM factory_log
+          WHERE project = ? AND to_state = 'escaped' AND from_state IS NOT to_state AND ts > ?
+        `)
         .all(project, since),
     proposals: (project: string, by: string) =>
       raw
-        .query<{ n: number }, Bind>(
-          "SELECT count(*) AS n FROM factory_log WHERE project = ? AND from_state IS NULL AND to_state = 'proposed' AND reason = ?",
-        )
+        .query<{ n: number }, Bind>(`
+          SELECT count(*) AS n FROM factory_log
+          WHERE project = ? AND from_state IS NULL AND to_state = 'proposed' AND reason = ?
+        `)
         .get(project, by)!.n,
     listLog: (project: string | undefined) => {
       const w = whereOf(project)
       return raw
-        .query<LogRow, Bind>(
-          `SELECT * FROM (SELECT rowid, * FROM factory_log ${w[0]} ORDER BY rowid DESC LIMIT 500) ORDER BY rowid`,
-        )
+        .query<LogRow, Bind>(`
+          SELECT * FROM (SELECT rowid, * FROM factory_log ${w[0]} ORDER BY rowid DESC LIMIT 500)
+          ORDER BY rowid
+        `)
         .all(...w[1])
     },
 
@@ -934,17 +1283,23 @@ export function createFactoryStore(raw: Database) {
     // The run's latest verdict; round and seat: that round's, that seat's.
     verdict: (r: Run, round?: number, seat?: number) =>
       raw
-        .query<VerdictRow, Bind>(
-          `SELECT * FROM factory_verdicts WHERE project = ? AND key = ? AND run = ? ${round === undefined ? '' : 'AND round = ?'} ${seat === undefined ? '' : 'AND seat = ?'} ORDER BY rowid DESC LIMIT 1`,
-        )
+        .query<VerdictRow, Bind>(`
+          SELECT * FROM factory_verdicts
+          WHERE project = ?
+            AND key = ?
+            AND run = ? ${round === undefined ? '' : 'AND round = ?'} ${seat === undefined ? '' : 'AND seat = ?'}
+          ORDER BY rowid DESC
+          LIMIT 1
+        `)
         .get(
           ...[r.project, r.key, r.run, ...(round === undefined ? [] : [round]), ...(seat === undefined ? [] : [seat])],
         ),
     failedVerdicts: (r: Run) =>
       raw
-        .query<Pick<VerdictRow, 'criteria' | 'notes'>, Bind>(
-          'SELECT criteria, notes FROM factory_verdicts WHERE project = ? AND key = ? AND run = ? AND pass = 0',
-        )
+        .query<Pick<VerdictRow, 'criteria' | 'notes'>, Bind>(`
+          SELECT criteria, notes FROM factory_verdicts
+          WHERE project = ? AND key = ? AND run = ? AND pass = 0
+        `)
         .all(r.project, r.key, r.run),
     putVerdict: (
       r: Pick<ItemRow, 'project' | 'key' | 'run' | 'round' | 'seat' | 'sha'>,
@@ -953,9 +1308,12 @@ export function createFactoryStore(raw: Database) {
       notes: string,
     ) =>
       raw
-        .query(
-          'INSERT INTO factory_verdicts (project, key, run, round, seat, sha, pass, criteria, notes, ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        )
+        .query(`
+          INSERT INTO factory_verdicts (
+            project, key, run, round, seat, sha, pass, criteria, notes, ts
+          )
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `)
         .run(r.project, r.key, r.run, r.round, r.seat, r.sha, pass, criteria, notes, Date.now()),
     resultText: (rowid: number) =>
       raw.query<Pick<ResultRow, 'text'>, Bind>('SELECT text FROM factory_results WHERE rowid = ?').get(rowid)?.text
@@ -977,9 +1335,12 @@ export function createFactoryStore(raw: Database) {
     },
     similar: (match: string, project: string, key: string) =>
       raw
-        .query<Pick<SearchRow, 'key' | 'outcome' | 'text' | 'why'>, Bind>(
-          'SELECT key, outcome, text, why FROM factory_search WHERE factory_search MATCH ? AND project = ? AND key != ? ORDER BY bm25(factory_search) LIMIT 3',
-        )
+        .query<Pick<SearchRow, 'key' | 'outcome' | 'text' | 'why'>, Bind>(`
+          SELECT key, outcome, text, why FROM factory_search
+          WHERE factory_search MATCH ? AND project = ? AND key != ?
+          ORDER BY bm25(factory_search)
+          LIMIT 3
+        `)
         .all(match, project, key),
 
     // factory_tickets: the ticket's status comment, one a key.
@@ -987,9 +1348,12 @@ export function createFactoryStore(raw: Database) {
       raw.query<TicketRow, Bind>('SELECT * FROM factory_tickets WHERE project = ? AND key = ?').get(project, key),
     keepTicket: (project: string, key: string, vs: (string | null)[]) =>
       raw
-        .query(
-          'INSERT INTO factory_tickets (project, key, comment, text, version) VALUES (?, ?, ?, ?, ?) ON CONFLICT (project, key) DO UPDATE SET comment = excluded.comment, text = excluded.text, version = excluded.version',
-        )
+        .query(`
+          INSERT INTO factory_tickets (project, key, comment, text, version)
+          VALUES (?, ?, ?, ?, ?)
+          ON CONFLICT (project, key) DO UPDATE
+          SET comment = excluded.comment, text = excluded.text, version = excluded.version
+        `)
         .run(project, key, ...vs),
 
     // factory_seq: FP-<n>'s last n.
@@ -1006,21 +1370,31 @@ export function createFactoryStore(raw: Database) {
     // The newest n active, in id order.
     activeLessons: (project: string, n: number) =>
       raw
-        .query<Pick<LessonRow, 'id' | 'text'>, Bind>(
-          "SELECT * FROM (SELECT id, text FROM factory_lessons WHERE project = ? AND state = 'active' ORDER BY id DESC LIMIT ?) ORDER BY id",
-        )
+        .query<Pick<LessonRow, 'id' | 'text'>, Bind>(`
+          SELECT * FROM (
+            SELECT id, text FROM factory_lessons
+            WHERE project = ? AND state = 'active'
+            ORDER BY id DESC
+            LIMIT ?
+          )
+          ORDER BY id
+        `)
         .all(project, n),
     openLessons: (project: string) =>
       raw
-        .query<LessonRow, Bind>(
-          "SELECT * FROM factory_lessons WHERE project = ? AND state IN ('proposed', 'active') ORDER BY id",
-        )
+        .query<LessonRow, Bind>(`
+          SELECT * FROM factory_lessons
+          WHERE project = ? AND state IN ('proposed', 'active')
+          ORDER BY id
+        `)
         .all(project),
     lessonsMatching: (match: string, project: string) =>
       raw
-        .query<LessonRow, Bind>(
-          "SELECT l.* FROM factory_lessons_fts f JOIN factory_lessons l ON l.id = f.rowid WHERE factory_lessons_fts MATCH ? AND l.project = ? AND l.state IN ('proposed', 'active')",
-        )
+        .query<LessonRow, Bind>(`
+          SELECT l.* FROM factory_lessons_fts f
+          JOIN factory_lessons l ON l.id = f.rowid
+          WHERE factory_lessons_fts MATCH ? AND l.project = ? AND l.state IN ('proposed', 'active')
+        `)
         .all(match, project),
     // One a builder named, past proposed.
     namedLesson: (id: number, project: string) =>
@@ -1031,9 +1405,10 @@ export function createFactoryStore(raw: Database) {
     putLesson: (r: Run, text: string, now: number) => {
       const id = Number(
         raw
-          .query(
-            "INSERT INTO factory_lessons (project, text, state, key, run, ts, updated_at) VALUES (?, ?, 'proposed', ?, ?, ?, ?)",
-          )
+          .query(`
+            INSERT INTO factory_lessons (project, text, state, key, run, ts, updated_at)
+            VALUES (?, ?, 'proposed', ?, ?, ?, ?)
+          `)
           .run(r.project, text, r.key, r.run, now, now).lastInsertRowid,
       )
       raw.query('INSERT INTO factory_lessons_fts (rowid, text) VALUES (?, ?)').run(id, text)
@@ -1048,9 +1423,10 @@ export function createFactoryStore(raw: Database) {
     listLessons: (project: string | undefined) => {
       const w = whereOf(project)
       return raw
-        .query<LessonRow, Bind>(
-          `SELECT * FROM factory_lessons ${w[0] ? `${w[0]} AND` : 'WHERE'} state = 'proposed' ORDER BY id`,
-        )
+        .query<LessonRow, Bind>(`
+          SELECT * FROM factory_lessons ${w[0] ? `${w[0]} AND` : 'WHERE'} state = 'proposed'
+          ORDER BY id
+        `)
         .all(...w[1])
     },
 
@@ -1062,9 +1438,12 @@ export function createFactoryStore(raw: Database) {
         ?.project,
     setProductWorkspace: (project: string, ws: string) =>
       raw
-        .query(
-          'INSERT INTO factory_product (project, workspace) VALUES (?, ?) ON CONFLICT (project) DO UPDATE SET workspace = excluded.workspace, session = NULL',
-        )
+        .query(`
+          INSERT INTO factory_product (project, workspace)
+          VALUES (?, ?)
+          ON CONFLICT (project) DO UPDATE
+          SET workspace = excluded.workspace, session = NULL
+        `)
         .run(project, ws),
     setProductChat: (project: string, id: string) =>
       raw.query('UPDATE factory_product SET session = ? WHERE project = ?').run(id, project),
@@ -1077,9 +1456,12 @@ export function createFactoryStore(raw: Database) {
     // A matter journaled as asked of the product.
     askProduct: (r: Run, subject: string, at: number, matter: string, by: string, criterion: string, now: number) =>
       raw
-        .query(
-          "INSERT INTO factory_decisions (project, key, run, subject, at, matter, by, outcome, criterion, ts, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'asked', ?, ?, ?)",
-        )
+        .query(`
+          INSERT INTO factory_decisions (
+            project, key, run, subject, at, matter, by, outcome, criterion, ts, updated_at
+          )
+          VALUES (?, ?, ?, ?, ?, ?, ?, 'asked', ?, ?, ?)
+        `)
         .run(r.project, r.key, r.run, subject, at, matter, by, criterion, now, now),
     // The human's own verdict on a matter: whatever the product had on it void, then the human's row.
     journalHuman: (
@@ -1093,14 +1475,27 @@ export function createFactoryStore(raw: Database) {
       now: number,
     ) => {
       raw
-        .query(
-          "UPDATE factory_decisions SET pending = 0, outcome = CASE WHEN outcome IN ('asked', 'watching') THEN 'void' ELSE outcome END, updated_at = ? WHERE project = ? AND key = ? AND run = ? AND subject = ? AND criterion = ? AND (pending = 1 OR outcome IN ('asked', 'watching'))",
-        )
+        .query(`
+          UPDATE factory_decisions
+          SET pending = 0,
+            outcome = CASE WHEN outcome IN ('asked', 'watching') THEN 'void' ELSE outcome END,
+            updated_at = ?
+          WHERE project = ?
+            AND key = ?
+            AND run = ?
+            AND subject = ?
+            AND criterion = ?
+            AND (pending = 1 OR outcome IN ('asked', 'watching'))
+        `)
         .run(now, r.project, r.key, r.run, subject, criterion)
       raw
-        .query(
-          "INSERT INTO factory_decisions (project, key, run, subject, at, matter, verdict, reason, text, by, outcome, criterion, ts, updated_at) VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, 'human', 'applied', ?, ?, ?)",
-        )
+        .query(`
+          INSERT INTO factory_decisions (
+            project, key, run, subject, at, matter, verdict, reason, text, by, outcome, criterion,
+            ts, updated_at
+          )
+          VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, 'human', 'applied', ?, ?, ?)
+        `)
         .run(r.project, r.key, r.run, subject, matter, verdict, note, text, criterion, now, now)
     },
     // A fast decision's answer (by decide:<model>), in its columns' order.
@@ -1124,9 +1519,13 @@ export function createFactoryStore(raw: Database) {
       now: number
     }) =>
       raw
-        .query(
-          'INSERT INTO factory_decisions (project, key, run, subject, at, matter, verdict, reason, by, outcome, criterion, journal, question, p, hash, watch_usd, ts, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        )
+        .query(`
+          INSERT INTO factory_decisions (
+            project, key, run, subject, at, matter, verdict, reason, by, outcome, criterion,
+            journal, question, p, hash, watch_usd, ts, updated_at
+          )
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `)
         .run(
           d.project,
           d.key,
@@ -1150,9 +1549,12 @@ export function createFactoryStore(raw: Database) {
     // A tracker write a [[factory.writes]] rule applied.
     putWrite: (r: Run, done: string, reason: string, by: string, t: number) =>
       raw
-        .query(
-          "INSERT INTO factory_decisions (project, key, run, subject, at, matter, verdict, reason, by, outcome, criterion, ts, updated_at) VALUES (?, ?, ?, 'write', 0, ?, 'go', ?, ?, 'applied', '', ?, ?)",
-        )
+        .query(`
+          INSERT INTO factory_decisions (
+            project, key, run, subject, at, matter, verdict, reason, by, outcome, criterion, ts, updated_at
+          )
+          VALUES (?, ?, ?, 'write', 0, ?, 'go', ?, ?, 'applied', '', ?, ?)
+        `)
         .run(r.project, r.key, r.run, done, reason, by, t, t),
     // The product's revision of d0, watching: its id.
     putRevision: (
@@ -1165,9 +1567,13 @@ export function createFactoryStore(raw: Database) {
     ) =>
       Number(
         raw
-          .query(
-            "INSERT INTO factory_decisions (project, key, run, subject, at, matter, verdict, reason, by, outcome, revises, journal, criterion, ts, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'watching', ?, ?, ?, ?, ?)",
-          )
+          .query(`
+            INSERT INTO factory_decisions (
+              project, key, run, subject, at, matter, verdict, reason, by, outcome, revises,
+              journal, criterion, ts, updated_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'watching', ?, ?, ?, ?, ?)
+          `)
           .run(
             d0.project,
             d0.key,
@@ -1191,9 +1597,11 @@ export function createFactoryStore(raw: Database) {
       raw.query('UPDATE factory_decisions SET watch_usd = watch_usd + ? WHERE id = ?').run(usd, id),
     fastOf: (r: Run) =>
       raw
-        .query<DecisionRow, Bind>(
-          'SELECT * FROM factory_decisions WHERE project = ? AND key = ? AND run = ? AND question IS NOT NULL ORDER BY id',
-        )
+        .query<DecisionRow, Bind>(`
+          SELECT * FROM factory_decisions
+          WHERE project = ? AND key = ? AND run = ? AND question IS NOT NULL
+          ORDER BY id
+        `)
         .all(r.project, r.key, r.run),
     askedOf: (project: string) =>
       raw
@@ -1202,77 +1610,134 @@ export function createFactoryStore(raw: Database) {
     // The product's and the watch's matters, all projects'.
     openMatters: () =>
       raw
-        .query<Pick<DecisionRow, 'id' | 'project' | 'outcome'>, Bind>(
-          "SELECT id, project, outcome FROM factory_decisions WHERE outcome IN ('asked', 'watching')",
-        )
+        .query<Pick<DecisionRow, 'id' | 'project' | 'outcome'>, Bind>(`
+          SELECT id, project, outcome FROM factory_decisions
+          WHERE outcome IN ('asked', 'watching')
+        `)
         .all(),
     // The journal's last n verdicts but one, oldest first.
     journal: (project: string, but: number, n: number) =>
       raw
-        .query<DecisionRow, Bind>(
-          'SELECT * FROM (SELECT * FROM factory_decisions WHERE project = ? AND verdict IS NOT NULL AND question IS NULL AND id != ? ORDER BY id DESC LIMIT ?) ORDER BY id',
-        )
+        .query<DecisionRow, Bind>(`
+          SELECT * FROM (
+            SELECT * FROM factory_decisions
+            WHERE project = ? AND verdict IS NOT NULL AND question IS NULL AND id != ?
+            ORDER BY id DESC
+            LIMIT ?
+          )
+          ORDER BY id
+        `)
         .all(project, but, n),
     // The latest decision in effect on d's matter.
     inEffect: (d: Pick<DecisionRow, 'project' | 'key' | 'run' | 'subject' | 'criterion'>) =>
       raw
-        .query<Pick<DecisionRow, 'id'>, Bind>(
-          "SELECT id FROM factory_decisions WHERE project = ? AND key = ? AND run = ? AND subject = ? AND criterion = ? AND question IS NULL AND outcome IN ('applied', 'confirmed') ORDER BY id DESC LIMIT 1",
-        )
+        .query<Pick<DecisionRow, 'id'>, Bind>(`
+          SELECT id FROM factory_decisions
+          WHERE project = ?
+            AND key = ?
+            AND run = ?
+            AND subject = ?
+            AND criterion = ?
+            AND question IS NULL
+            AND outcome IN ('applied', 'confirmed')
+          ORDER BY id DESC
+          LIMIT 1
+        `)
         .get(d.project, d.key, d.run, d.subject, d.criterion),
     // The watch's recorded set: the product's decisions the human answered, the latest 50 (escalations, and questions
     // only confirmed or rejected, left out).
     answered: (project: string) =>
       raw
-        .query<DecisionRow, Bind>(
-          "SELECT * FROM factory_decisions WHERE project = ? AND by LIKE 'product:%' AND journal IS NOT NULL AND verdict IS NOT NULL AND verdict != 'escalate' AND (outcome IN ('confirmed', 'rejected') OR (outcome IN ('blocked', 'unsure', 'confirm') AND pending = 0 AND subject != 'question')) ORDER BY id DESC LIMIT 50",
-        )
+        .query<DecisionRow, Bind>(`
+          SELECT * FROM factory_decisions
+          WHERE project = ?
+            AND by LIKE 'product:%'
+            AND journal IS NOT NULL
+            AND verdict IS NOT NULL
+            AND verdict != 'escalate'
+            AND (
+              outcome IN ('confirmed', 'rejected')
+              OR (outcome IN ('blocked', 'unsure', 'confirm') AND pending = 0 AND subject != 'question')
+            )
+          ORDER BY id DESC
+          LIMIT 50
+        `)
         .all(project),
     // The human's first verdict on d's matter after it.
     humanAfter: (d: DecisionRow) =>
       raw
-        .query<Pick<DecisionRow, 'verdict'>, Bind>(
-          "SELECT verdict FROM factory_decisions WHERE project = ? AND key = ? AND run = ? AND subject = ? AND criterion = ? AND by = 'human' AND id > ? ORDER BY id LIMIT 1",
-        )
+        .query<Pick<DecisionRow, 'verdict'>, Bind>(`
+          SELECT verdict FROM factory_decisions
+          WHERE project = ?
+            AND key = ?
+            AND run = ?
+            AND subject = ?
+            AND criterion = ?
+            AND by = 'human'
+            AND id > ?
+          ORDER BY id
+          LIMIT 1
+        `)
         .get(d.project, d.key, d.run, d.subject, d.criterion, d.id),
     humanOn: (d: DecisionRow) =>
       raw
-        .query<Pick<DecisionRow, 'subject' | 'verdict' | 'reason'>, Bind>(
-          "SELECT subject, verdict, reason FROM factory_decisions WHERE project = ? AND key = ? AND run = ? AND subject = ? AND criterion = ? AND by = 'human' AND id > ? ORDER BY id LIMIT 1",
-        )
+        .query<Pick<DecisionRow, 'subject' | 'verdict' | 'reason'>, Bind>(`
+          SELECT subject, verdict, reason FROM factory_decisions
+          WHERE project = ?
+            AND key = ?
+            AND run = ?
+            AND subject = ?
+            AND criterion = ?
+            AND by = 'human'
+            AND id > ?
+          ORDER BY id
+          LIMIT 1
+        `)
         .get(d.project, d.key, d.run, d.subject, d.criterion, d.id),
     humanGate: (r: Run) =>
       raw
-        .query<Pick<DecisionRow, 'verdict'>, Bind>(
-          "SELECT verdict FROM factory_decisions WHERE project = ? AND key = ? AND run = ? AND subject = 'gate' AND by = 'human' ORDER BY id DESC LIMIT 1",
-        )
+        .query<Pick<DecisionRow, 'verdict'>, Bind>(`
+          SELECT verdict FROM factory_decisions
+          WHERE project = ? AND key = ? AND run = ? AND subject = 'gate' AND by = 'human'
+          ORDER BY id DESC
+          LIMIT 1
+        `)
         .get(r.project, r.key, r.run),
     // The decide model's answers on question q (its recorded set), the newest 200.
     fastOn: (project: string, q: string) =>
       raw
-        .query<DecisionRow, Bind>(
-          'SELECT * FROM factory_decisions WHERE project = ? AND question = ? ORDER BY id DESC LIMIT 200',
-        )
+        .query<DecisionRow, Bind>(`
+          SELECT * FROM factory_decisions
+          WHERE project = ? AND question = ?
+          ORDER BY id DESC
+          LIMIT 200
+        `)
         .all(project, q),
     advised: (r: Run) =>
       raw
-        .query(
-          "SELECT 1 FROM factory_decisions WHERE project = ? AND key = ? AND run = ? AND subject = 'gate' AND question IS NOT NULL",
-        )
+        .query(`
+          SELECT 1 FROM factory_decisions
+          WHERE project = ? AND key = ? AND run = ? AND subject = 'gate' AND question IS NOT NULL
+        `)
         .get(r.project, r.key, r.run),
     // The decide model's latest answer on question id at the run's gate.
     gateAnswer: (project: string, key: string, run: number, id: string) =>
       raw
-        .query<Pick<DecisionRow, 'verdict' | 'p'>, Bind>(
-          "SELECT verdict, p FROM factory_decisions WHERE project = ? AND key = ? AND run = ? AND subject = 'gate' AND question = ? ORDER BY id DESC LIMIT 1",
-        )
+        .query<Pick<DecisionRow, 'verdict' | 'p'>, Bind>(`
+          SELECT verdict, p FROM factory_decisions
+          WHERE project = ? AND key = ? AND run = ? AND subject = 'gate' AND question = ?
+          ORDER BY id DESC
+          LIMIT 1
+        `)
         .get(project, key, run, id),
     listDecisions: (project: string | undefined) => {
       const w = whereOf(project)
       return raw
-        .query<DecisionRow, Bind>(
-          `SELECT * FROM factory_decisions ${w[0] ? `${w[0]} AND` : 'WHERE'} (pending = 1 OR outcome IN ('asked', 'watching')) ORDER BY id`,
-        )
+        .query<DecisionRow, Bind>(`
+          SELECT * FROM factory_decisions
+          ${w[0] ? `${w[0]} AND` : 'WHERE'} (pending = 1 OR outcome IN ('asked', 'watching'))
+          ORDER BY id
+        `)
         .all(...w[1])
     },
     decisionsOf: (project: string | undefined) => {
@@ -1282,23 +1747,31 @@ export function createFactoryStore(raw: Database) {
     // The watch's and the decide model's dollars since.
     watchUsd: (project: string, since: number) =>
       raw
-        .query<{ n: number }, Bind>(
-          'SELECT (SELECT coalesce(sum(watch_usd), 0) FROM factory_decisions WHERE project = ?1 AND ts >= ?2) + (SELECT coalesce(sum(watch_usd), 0) FROM factory_watch_evals WHERE project = ?1 AND at >= ?2) AS n',
-        )
+        .query<{ n: number }, Bind>(`
+          SELECT
+            (SELECT coalesce(sum(watch_usd), 0) FROM factory_decisions WHERE project = ?1 AND ts >= ?2)
+            + (SELECT coalesce(sum(watch_usd), 0) FROM factory_watch_evals WHERE project = ?1 AND at >= ?2) AS n
+        `)
         .get(project, since)!.n,
 
     // factory_watch_evals: the watch's and the decide model's runs over their recorded sets.
     watchEvals: (project: string) =>
       raw
-        .query<WatchEvalRow, Bind>(
-          "SELECT * FROM factory_watch_evals WHERE project = ? AND question = '' AND done = 1 ORDER BY at DESC, rowid DESC LIMIT 2",
-        )
+        .query<WatchEvalRow, Bind>(`
+          SELECT * FROM factory_watch_evals
+          WHERE project = ? AND question = '' AND done = 1
+          ORDER BY at DESC, rowid DESC
+          LIMIT 2
+        `)
         .all(project),
     decideEval: (project: string, q: string) =>
       raw
-        .query<WatchEvalRow, Bind>(
-          'SELECT * FROM factory_watch_evals WHERE project = ? AND question = ? AND done = 1 ORDER BY at DESC, rowid DESC LIMIT 1',
-        )
+        .query<WatchEvalRow, Bind>(`
+          SELECT * FROM factory_watch_evals
+          WHERE project = ? AND question = ? AND done = 1
+          ORDER BY at DESC, rowid DESC
+          LIMIT 1
+        `)
         .get(project, q),
     // An eval made as it starts: its rowid.
     putWatchEval: (project: string, model: string, weekly: boolean) =>
@@ -1307,9 +1780,10 @@ export function createFactoryStore(raw: Database) {
         .run(project, model, Date.now(), weekly ? 1 : 0).lastInsertRowid,
     putDecideEval: (project: string, model: string, weekly: boolean, q: string) =>
       raw
-        .query(
-          'INSERT INTO factory_watch_evals (project, model, n, agree, at, weekly, question) VALUES (?, ?, 0, 0, ?, ?, ?)',
-        )
+        .query(`
+          INSERT INTO factory_watch_evals (project, model, n, agree, at, weekly, question)
+          VALUES (?, ?, 0, 0, ?, ?, ?)
+        `)
         .run(project, model, Date.now(), weekly ? 1 : 0, q).lastInsertRowid,
     addEvalUsd: (row: number | bigint, usd: number) =>
       raw.query('UPDATE factory_watch_evals SET watch_usd = watch_usd + ? WHERE rowid = ?').run(usd, row),

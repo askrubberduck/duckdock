@@ -98,31 +98,77 @@ export function openDb(home: string) {
   for (const f of [file, `${file}-wal`, `${file}-shm`]) if (existsSync(f)) chmodSync(f, 0o600)
   table(
     db,
-    `CREATE TABLE IF NOT EXISTS projects (
-    id TEXT PRIMARY KEY, path TEXT NOT NULL UNIQUE, name TEXT NOT NULL, git INTEGER NOT NULL,
-    created_at INTEGER NOT NULL)`,
+    `
+    CREATE TABLE IF NOT EXISTS projects (
+      id TEXT PRIMARY KEY,
+      path TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      git INTEGER NOT NULL,
+      created_at INTEGER NOT NULL
+    )
+  `,
+  )
+  // base_branch: null, the default.
+  table(
+    db,
+    `
+    CREATE TABLE IF NOT EXISTS workspaces (
+      id TEXT PRIMARY KEY,
+      repo_path TEXT NOT NULL,
+      dir TEXT NOT NULL,
+      mode TEXT NOT NULL,
+      branch TEXT,
+      project_id TEXT REFERENCES projects(id),
+      name TEXT,
+      owns_branch INTEGER NOT NULL DEFAULT 0,
+      port INTEGER,
+      setup TEXT,
+      archived_at INTEGER,
+      moved_from TEXT,
+      moved_to TEXT,
+      label TEXT,
+      diff TEXT,
+      review TEXT,
+      ticket_todos TEXT,
+      base_branch TEXT,
+      created_at INTEGER
+    )
+  `,
   )
   table(
     db,
-    `CREATE TABLE IF NOT EXISTS workspaces (
-    id TEXT PRIMARY KEY, repo_path TEXT NOT NULL, dir TEXT NOT NULL, mode TEXT NOT NULL,
-    branch TEXT, project_id TEXT REFERENCES projects(id), name TEXT, owns_branch INTEGER NOT NULL DEFAULT 0,
-    port INTEGER, setup TEXT, archived_at INTEGER, moved_from TEXT, moved_to TEXT, label TEXT, diff TEXT, review TEXT,
-    ticket_todos TEXT, base_branch TEXT, created_at INTEGER)`,
-  ) // base_branch: null, the default
-  table(
-    db,
-    `CREATE TABLE IF NOT EXISTS sessions (
-    id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL REFERENCES workspaces(id), agent TEXT NOT NULL,
-    agent_session_id TEXT, status TEXT NOT NULL, permission TEXT NOT NULL, title TEXT NOT NULL,
-    created_at INTEGER NOT NULL, base_sha TEXT, opts TEXT, context TEXT, todos TEXT, moved_from TEXT, remote TEXT,
-    renamed INTEGER)`,
+    `
+    CREATE TABLE IF NOT EXISTS sessions (
+      id TEXT PRIMARY KEY,
+      workspace_id TEXT NOT NULL REFERENCES workspaces(id),
+      agent TEXT NOT NULL,
+      agent_session_id TEXT,
+      status TEXT NOT NULL,
+      permission TEXT NOT NULL,
+      title TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      base_sha TEXT,
+      opts TEXT,
+      context TEXT,
+      todos TEXT,
+      moved_from TEXT,
+      remote TEXT,
+      renamed INTEGER
+    )
+  `,
   )
   table(
     db,
-    `CREATE TABLE IF NOT EXISTS events (
-    session_id TEXT NOT NULL, seq INTEGER NOT NULL, ts INTEGER NOT NULL, type TEXT NOT NULL,
-    payload TEXT NOT NULL, PRIMARY KEY (session_id, seq))`,
+    `
+    CREATE TABLE IF NOT EXISTS events (
+      session_id TEXT NOT NULL,
+      seq INTEGER NOT NULL,
+      ts INTEGER NOT NULL,
+      type TEXT NOT NULL,
+      payload TEXT NOT NULL,
+      PRIMARY KEY (session_id, seq)
+    )
+  `,
   )
   // scope: "host", "trackers", "local:<project id>", "trust:<project id>" or "mode:<project id>"; json: HostSettings /
   // SyncedTrackers / ProjectSettings / {hash} / {mode: TrustMode} (absent: "ask").
@@ -135,14 +181,21 @@ export function openDb(home: string) {
   usageTables(db)
   db.run('CREATE UNIQUE INDEX IF NOT EXISTS workspaces_port ON workspaces(port)')
   // A setup still running when hostd stopped was killed with it.
-  db.run(
-    `UPDATE workspaces SET setup = '{"state":"failed","code":null}' WHERE json_extract(setup, '$.state') = 'running'`,
-  )
+  db.run(`
+    UPDATE workspaces
+    SET setup = '{"state":"failed","code":null}'
+    WHERE json_extract(setup, '$.state') = 'running'
+  `)
 
-  const sessionSql = `SELECT s.*, w.repo_path, w.dir, w.mode, w.branch, w.base_branch AS ws_base_branch, w.project_id, w.name AS workspace_name, w.label, w.archived_at,
-    w.moved_from AS ws_moved_from, w.moved_to, w.created_at AS ws_created_at, w.review,
-    (SELECT coalesce(max(seq), 0) FROM events e WHERE e.session_id = s.id) AS last_seq
-    FROM sessions s JOIN workspaces w ON w.id = s.workspace_id`
+  const sessionSql = `
+    SELECT
+      s.*, w.repo_path, w.dir, w.mode, w.branch, w.base_branch AS ws_base_branch, w.project_id,
+      w.name AS workspace_name, w.label, w.archived_at, w.moved_from AS ws_moved_from, w.moved_to,
+      w.created_at AS ws_created_at, w.review,
+      (SELECT coalesce(max(seq), 0) FROM events e WHERE e.session_id = s.id) AS last_seq
+    FROM sessions s
+    JOIN workspaces w ON w.id = s.workspace_id
+  `
   const toSession = (r: SessionJoinRow): Session => {
     const o: SessionOpts = JSON.parse(r.opts ?? '{}')
     return {
@@ -200,9 +253,12 @@ export function openDb(home: string) {
     },
     list: () => db.query<SessionJoinRow, Bind>(`${sessionSql} ORDER BY s.created_at`).all().map(toSession),
     insert(s: Omit<Session, 'lastSeq' | 'workspace'>, workspaceId: WorkspaceId, opts: SessionOpts = {}) {
-      db.query(
-        'INSERT INTO sessions (id, workspace_id, agent, agent_session_id, status, permission, title, created_at, opts, moved_from) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      ).run(
+      db.query(`
+        INSERT INTO sessions (
+          id, workspace_id, agent, agent_session_id, status, permission, title, created_at, opts, moved_from
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
         s.id,
         workspaceId,
         s.agent,
@@ -215,7 +271,7 @@ export function openDb(home: string) {
         s.movedFrom ? JSON.stringify(s.movedFrom) : null,
       )
     },
-    // Set only for chats merged into another folder workspace by migrate: their diff base.
+    // Set only for chats a pre-project build merged into another folder workspace: their diff base.
     sessionBase: (id: SessionId) =>
       db.query<Pick<SessionRow, 'base_sha'>, Bind>('SELECT base_sha FROM sessions WHERE id = ?').get(id)?.base_sha
       ?? null,
@@ -251,11 +307,12 @@ export function openDb(home: string) {
     // archived too: also those of archived workspaces, which a restart leaves alone.
     remotes: (archived = false) =>
       db
-        .query<
-          { id: SessionId; workspace_id: WorkspaceId; remote: string },
-          Bind
-        >(`SELECT s.id, s.workspace_id, s.remote FROM sessions s JOIN workspaces w ON w.id = s.workspace_id
-      WHERE s.remote IS NOT NULL${archived ? '' : ' AND w.archived_at IS NULL'}`)
+        .query<{ id: SessionId; workspace_id: WorkspaceId; remote: string }, Bind>(`
+          SELECT s.id, s.workspace_id, s.remote
+          FROM sessions s
+          JOIN workspaces w ON w.id = s.workspace_id
+          WHERE s.remote IS NOT NULL${archived ? '' : ' AND w.archived_at IS NULL'}
+        `)
         .all()
         .map((r) => {
           const remote: RemoteRow = JSON.parse(r.remote)
@@ -265,9 +322,11 @@ export function openDb(home: string) {
       db.query('UPDATE sessions SET remote = ? WHERE id = ?').run(r && JSON.stringify(r), id),
     cost: (session: SessionId) =>
       db
-        .query<{ c: number }, Bind>(
-          "SELECT coalesce(sum(json_extract(payload, '$.costUsd')), 0) AS c FROM events WHERE session_id = ? AND type = 'turn_end'",
-        )
+        .query<{ c: number }, Bind>(`
+          SELECT coalesce(sum(json_extract(payload, '$.costUsd')), 0) AS c
+          FROM events
+          WHERE session_id = ? AND type = 'turn_end'
+        `)
         .get(session)!.c,
 
     projects: () => db.query<ProjectDbRow, Bind>('SELECT * FROM projects ORDER BY created_at').all().map(toProject),
@@ -309,9 +368,12 @@ export function openDb(home: string) {
       one(db.query<WorkspaceRow, Bind>('SELECT * FROM workspaces WHERE id = ?').get(id), toWorkspace),
     insertWorkspace: (w: Workspace, ownsBranch: boolean) =>
       db
-        .query(
-          'INSERT INTO workspaces (id, repo_path, dir, mode, branch, base_branch, project_id, name, owns_branch, port, moved_from, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        )
+        .query(`
+          INSERT INTO workspaces (
+            id, repo_path, dir, mode, branch, base_branch, project_id, name, owns_branch, port, moved_from, created_at
+          )
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `)
         .run(
           w.id,
           w.repoPath,
@@ -405,11 +467,20 @@ export function openDb(home: string) {
     // shell events of the session with no shell_end of the same id.
     openShells: (session: SessionId) =>
       db
-        .query<
-          EventRow,
-          Bind
-        >(`SELECT * FROM events s WHERE s.session_id = ?1 AND s.type = 'shell' AND NOT EXISTS (SELECT 1 FROM events e WHERE e.session_id = ?1
-        AND e.type = 'shell_end' AND json_extract(e.payload, '$.id') = json_extract(s.payload, '$.id')) ORDER BY s.seq`)
+        .query<EventRow, Bind>(`
+          SELECT *
+          FROM events s
+          WHERE s.session_id = ?1
+            AND s.type = 'shell'
+            AND NOT EXISTS (
+              SELECT 1
+              FROM events e
+              WHERE e.session_id = ?1
+                AND e.type = 'shell_end'
+                AND json_extract(e.payload, '$.id') = json_extract(s.payload, '$.id')
+            )
+          ORDER BY s.seq
+        `)
         .all(session)
         .map(toEvent) as Extract<SessionEvent, { type: 'shell' }>[],
     turns: (session: SessionId) =>

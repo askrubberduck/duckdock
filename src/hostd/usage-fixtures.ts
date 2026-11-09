@@ -36,12 +36,24 @@ export function opencodeDb(
   mkdirSync(join(home, 'opencode'), { recursive: true })
   const db = new Database(join(home, 'opencode/opencode.db'))
   db.run('PRAGMA journal_mode = WAL')
-  db.run(
-    'CREATE TABLE IF NOT EXISTS session_v2 (id TEXT PRIMARY KEY, parent_id TEXT, directory TEXT NOT NULL, time_updated INTEGER NOT NULL)',
-  )
-  db.run(
-    'CREATE TABLE IF NOT EXISTS session_message (id TEXT PRIMARY KEY, session_id TEXT NOT NULL, type TEXT NOT NULL, seq INTEGER NOT NULL, time_created INTEGER NOT NULL, data TEXT NOT NULL)',
-  )
+  db.run(`
+    CREATE TABLE IF NOT EXISTS session_v2 (
+      id TEXT PRIMARY KEY,
+      parent_id TEXT,
+      directory TEXT NOT NULL,
+      time_updated INTEGER NOT NULL
+    )
+  `)
+  db.run(`
+    CREATE TABLE IF NOT EXISTS session_message (
+      id TEXT PRIMARY KEY,
+      session_id TEXT NOT NULL,
+      type TEXT NOT NULL,
+      seq INTEGER NOT NULL,
+      time_created INTEGER NOT NULL,
+      data TEXT NOT NULL
+    )
+  `)
   for (const s of sessions) {
     const last = Math.max(0, ...s.msgs.map((m) => (m.data as { time: { created: number } }).time.created))
     db.query('INSERT OR REPLACE INTO session_v2 VALUES (?, ?, ?, ?)').run(s.id, s.parent ?? null, s.directory, last)
