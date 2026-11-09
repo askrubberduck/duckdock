@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 
+import { pollLoads, type Loads } from '../../client/system.ts'
 import { FACTORY_FALLBACK_MS } from '../../client/ticket-lane.ts'
 import { type Client } from '../../client/types.ts'
 import { feed, onViewEnd, buildingIn } from '../../client/views.ts'
@@ -38,6 +39,9 @@ export function useFactory(m: FactoryModel) {
       off = client.on((u) => void (u.type === 'factory' && one(u.host)))
     return () => void ((live = false), clearInterval(timer), off())
   }, [facOpen])
+  // Each connected host's machine while /factory is open, for its hot rows.
+  const [loads, setLoads] = useState<Loads>({})
+  useEffect(() => (facOpen ? pollLoads(call, connectedHosts, setLoads) : void setLoads({})), [facOpen])
   // The views lab: a build's end said (as the app's toast), from every list read; while one is under way as last seen
   // and /factory is closed, its project's line read again as it changes till it ends.
   useEffect(() => {
@@ -58,6 +62,6 @@ export function useFactory(m: FactoryModel) {
     return () => void (onViewEnd(null), clearInterval(timer), off())
   }, [facOpen, viewsOn()])
 
-  return { fac, setFac }
+  return { fac, setFac, loads }
 }
 export type Factory = ReturnType<typeof useFactory>

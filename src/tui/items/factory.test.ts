@@ -4,9 +4,10 @@ import { factoryItem } from '../../client/lane-fixture.ts'
 import { createMockClient } from '../../client/mock.ts'
 import { seedLoadout } from '../../client/models.ts'
 import { state } from '../../client/store.ts'
+import { hotLine } from '../../client/system.ts'
 import { t } from '../../i18n/index.ts'
 import { asProjectId } from '../../ids.ts'
-import type { FactoryItem, Result } from '../../protocol.ts'
+import type { FactoryItem, HostSystem, Result } from '../../protocol.ts'
 import { connectedHosts, findProject } from '../nav.ts'
 import { viewsLab } from '../views-lab.ts'
 import { factoryItems, type FactoryActions } from './factory.ts'
@@ -58,6 +59,30 @@ test("/factory: a project's head row, then its items; a gate item's choice goes 
   expect(Object.keys(c.opts)).toEqual(expect.arrayContaining(['g', 'k']))
   void c.opts.g!()
   expect(calls).toEqual([['box', 'factory.gate', { project: 'p1', key: 'DD-7', verdict: 'go' }]])
+})
+
+test('/factory: a hot connected host first, in warn; a cool one and one not connected, none', () => {
+  const s = (load1: number): HostSystem => ({
+    hostname: 'h',
+    os: 'os',
+    kernel: 'k',
+    arch: 'arm64',
+    cpus: 8,
+    cpuModel: 'cpu',
+    load: [load1, 0, 0],
+    memTotal: 100,
+    memAvailable: 50,
+    uptimeS: 1,
+    ips: [],
+    hostd: { version: 'v', pid: 1, startedAt: 0 },
+  })
+  const rows = (load1: number) =>
+    factoryItems(
+      { fac: { box: list([]) }, loads: { box: [s(0), s(load1)], gone: [s(99)] }, cols: 120, slots: [], now: 0 },
+      acts([], []),
+    )
+  expect(rows(9)[0]!.left).toBe(hotLine('box', s(9)))
+  expect(rows(2).map((x) => x.left)).toEqual([t('factory.empty')])
 })
 
 test('/factory with no line read yet says loading; read and empty, empty', () => {

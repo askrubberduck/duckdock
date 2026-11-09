@@ -1,5 +1,5 @@
 import { t } from '../i18n/index.ts'
-import type { HostSystem } from '../protocol.ts'
+import type { HostSystem, Params } from '../protocol.ts'
 
 const gb = (n: number) => `${(n / 2 ** 30).toFixed(1)} GB`
 function since(s: number) {
@@ -25,4 +25,44 @@ export function systemRows(s: HostSystem, now = Date.now()): [string, string][] 
     [t('settings.sys.uptime'), since(s.uptimeS)],
     ['hostd', `${s.hostd.version} · pid ${s.hostd.pid} · ${since((now - s.hostd.startedAt) / 1000)}`],
   ]
+}
+
+// A host is hot when its 1 min load passes its cores or more than 90% of its memory is taken.
+export const hot = (s: HostSystem) => s.load[0] > s.cpus || s.memTotal - s.memAvailable > 0.9 * s.memTotal
+export const hotLine = (host: string, s: HostSystem) =>
+  t('factory.hot', {
+    host,
+    load: s.load[0].toFixed(1),
+    cpus: s.cpus,
+    mem: s.memTotal ? Math.round(((s.memTotal - s.memAvailable) / s.memTotal) * 100) : 0,
+  })
+
+export const LOAD_HISTORY = 30
+export type Loads = Record<string, HostSystem[]> // by host, its last LOAD_HISTORY host.system answers, oldest first
+
+// host.system of each of hosts(), now and every ms, till the returned stop; a host still answering is skipped, so one
+// call per host at a time. Each answer goes to its host's history, the whole to on.
+export function pollLoads(
+  call: (host: string, method: 'host.system', params: Params<'host.system'>) => Promise<HostSystem>,
+  hosts: () => string[],
+  on: (l: Loads) => void,
+  ms = 5000,
+) {
+  let loads: Loads = {},
+    live = true
+  const busy = new Set<string>()
+  const one = (h: string) => {
+    if (busy.has(h)) return
+    busy.add(h)
+    void call(h, 'host.system', {})
+      .then(
+        (s) => live && ((loads = { ...loads, [h]: [...(loads[h] ?? []), s].slice(-LOAD_HISTORY) }), on(loads)),
+        () => {},
+      )
+      .finally(() => busy.delete(h))
+  }
+  const tick = () => hosts().forEach(one)
+  tick()
+  const id = setInterval(tick, ms)
+  return () => ((live = false), clearInterval(id))
 }

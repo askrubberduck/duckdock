@@ -1884,6 +1884,7 @@ export const en = {
   'factory.cmd': "Factory: the line's queue, andon and log",
   'factory.empty': 'No project runs a factory yet.',
   'factory.halted': 'halted',
+  'factory.hot': '{host} is hot · load {load}/{cpus} · mem {mem}%',
   'factory.halt': 'Halt',
   'factory.resume': 'Resume',
   'factory.providerOut': '{who} out until {at}',
