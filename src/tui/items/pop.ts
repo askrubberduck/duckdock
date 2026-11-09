@@ -12,7 +12,7 @@ export type FormPop = { k: 'form'; kind: 'new' | 'import'; values: Record<string
 // Menus: the palette (^k: chats, workspaces, actions) and its views help (?) and activity (/log), models (/model;
 // back: the new-chat form it fills), add (add project; q is the path), checks (c: the workspace PR's CI checks; enter
 // opens one), host (H: the machine and its hostd, logins, installs), usage (/usage: context and plan limits), trust
-// (p: the project's trust mode), tickets (T: a new workspace from one).
+// (p: the project's trust mode), tickets (T: a new workspace from one), facSettings (the host popup's factory settings).
 // up: the popup this one was opened from (a menu's row, a tasks' x): esc goes back to it, its query and row kept.
 export type Pop = { up?: Pop } & (
   | {
@@ -31,6 +31,7 @@ export type Pop = { up?: Pop } & (
         | 'turns'
         | 'tickets'
         | 'factory'
+        | 'facSettings'
         | 'labs'
         | 'devices'
         | 'findings'

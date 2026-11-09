@@ -2,13 +2,13 @@ import { expect, test } from 'bun:test'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { patchAt } from '../client/factory-keys.ts'
 import { groups, inProjOrder } from '../client/sidebar.ts'
 import type { HostState } from '../client/types.ts'
-import { merge } from '../hostd/settings.ts'
+import { effective, merge } from '../hostd/settings.ts'
 import { asProjectId } from '../ids.ts'
 import { navProjects, setPrefs } from './prefs.ts'
-import { facOf, factoryNext } from './settings-factory.tsx'
-import { diffPatch, patch, prune } from './settings-kit.tsx'
+import { diffPatch, prune } from './settings-kit.tsx'
 
 test('diffPatch + prune: the patch merges the old settings into the edited ones', () => {
   const old = {
@@ -36,22 +36,15 @@ test('diffPatch + prune: the patch merges the old settings into the edited ones'
   expect(diffPatch({}, {})).toEqual({})
 })
 
-test('the factory section: on writes the whole table with the defaults, off writes null, an edit only itself', () => {
-  const on = patch({}, { factory: factoryNext({}, undefined, true, facOf()) })
-  expect(on).toEqual({
-    factory: { wip: 1, maxTurns: 30, maxUsd: 10, retries: 2, stallTurns: 3, heldDays: 7, weekUsd: 20, tracker: true },
-  })
-  const cur = { factory: { wip: 1, maxTurns: 30, maxUsd: 10, retries: 2, stallTurns: 3 } }
-  expect(patch(cur, { factory: factoryNext(cur, cur.factory, false, facOf(cur.factory)) })).toEqual({ factory: null })
-  expect(
-    patch(cur, { factory: factoryNext(cur, cur.factory, true, { ...facOf(cur.factory), wip: 2, agent: 'codex' }) }),
-  ).toEqual({ factory: { wip: 2, agent: 'codex' } })
-  // [factory] from the trusted file, none local: nothing written until an edit, then only the edit
-  const file = { wip: 3, maxUsd: 20 }
-  expect(patch({}, { factory: factoryNext({}, file, true, facOf(file)) })).toEqual({})
-  expect(patch({}, { factory: factoryNext({}, file, true, { ...facOf(file), maxTurns: 50 }) })).toEqual({
-    factory: { maxTurns: 50 },
-  })
+test("the factory page's writes: the switch sets on, an edit one key, a reset null; off holds against a host's on", () => {
+  const local = { factory: { maxUsd: 5 } }
+  expect(patchAt('on', false)).toEqual({ factory: { on: false } })
+  expect(patchAt('classes.deep.maxUsd', 30)).toEqual({ factory: { classes: { deep: { maxUsd: 30 } } } })
+  expect(merge<object>(local, patchAt('maxUsd', null))).toEqual({ factory: {} })
+  // the old switch deleted the local [factory]: the host's on = true still ran the line
+  const host = { factory: { on: true } }
+  expect(effective(host, null, merge(local, patchAt('on', false))).factory).toBeUndefined()
+  expect(effective(host, null, merge(local, patchAt('on', true))).factory).toMatchObject({ on: true, maxUsd: 5 })
 })
 
 test('every Settings section title is in sentence case, en and ru', async () => {

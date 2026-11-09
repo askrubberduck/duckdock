@@ -20,6 +20,7 @@ import { keyChar } from './keys.ts'
 import { lab, Loadout } from './models.tsx'
 import { prefs, navProjects } from './prefs.ts'
 import { GeneralPage, NotificationsPage, AppearancePage, EditorPage } from './settings-app.tsx'
+import { FactoryPage } from './settings-host-factory.tsx'
 import { ConnectionPage, EnvPage, GitPage, AdvancedPage } from './settings-host.tsx'
 import { Ctx, type WsClient } from './settings-kit.tsx'
 import { ProjectPage } from './settings-project.tsx'
@@ -30,12 +31,15 @@ import type { MenuItems } from './ui/menu.tsx'
 import { Empty, IconButton } from './ui/ui.tsx'
 
 const APP_PAGES = ['general', 'appearance', 'notifications', 'models', 'editor', 'trackers', 'devices'] as const
-const HOST_PAGES = ['connection', 'agents', 'env', 'git', 'advanced'] as const
+const HOST_PAGES = ['connection', 'agents', 'env', 'git', 'factory', 'advanced'] as const
 type PageK = (typeof APP_PAGES)[number] | (typeof HOST_PAGES)[number]
 // Devices only with the "remote" lab on. A paired phone keeps the pages of its own: serve --remote refuses what the rest
 // write (the loadout, trackers, devices, every host's settings: secrets, trust, ssh).
 const REMOTE_PAGES: readonly PageK[] = ['general', 'appearance', 'notifications']
 const appPages = () => APP_PAGES.filter((k) => (isRemote ? REMOTE_PAGES.includes(k) : k !== 'devices' || lab('remote')))
+// A host's pages: no Connection for local (no ssh), Factory only with the "factory" lab on.
+const hostPages = (host: string) =>
+  HOST_PAGES.filter((k) => (k !== 'connection' || host !== 'local') && (k !== 'factory' || lab('factory')))
 // The deep-link vocabulary main.tsx uses: a page, or a project's.
 export type SettingsTab = PageK | 'project'
 const ICON = {
@@ -50,6 +54,7 @@ const ICON = {
   agents: 'terminal',
   env: 'key',
   git: 'file',
+  factory: 'layers',
   advanced: 'wrench',
 } as const
 const pageTitle = (k: PageK) => t(`settings.page.${k}`)
@@ -142,6 +147,14 @@ const TERMS: Record<PageK, () => string[]> = {
     t('settings.git.signingHint'),
     'signing sign gpg ssh key commit.gpgsign',
   ],
+  factory: () => [
+    'factory line wip limits budget class reviewers pool roles queue',
+    t('factorySettings.group.line'),
+    t('factorySettings.group.classes'),
+    t('factorySettings.group.queue'),
+    t('factorySettings.group.pool'),
+    t('factorySettings.group.roles'),
+  ],
   advanced: () => [
     'hostd',
     t('menu.restartHostd'),
@@ -191,6 +204,10 @@ export function Settings({
       : init.tab === 'project' && pk
         ? { k: 'project', id: pk.slice(pk.indexOf('/') + 1) }
         : { k: init.tab === 'project' ? 'general' : init.tab },
+  )
+  // The project the host's Factory page opens on: a deep link's, or the project page's that opened it.
+  const [facPick, setFacPick] = useState(() =>
+    init.tab === 'factory' && pk ? pk.slice(pk.indexOf('/') + 1) : undefined,
   )
   const [agent, setAgent] = useState<AgentKind | 'gh' | 'typesafe' | null>(init.agent ?? 'claude') // the open row on Agents
   const [q, setQ] = useState('')
@@ -244,7 +261,9 @@ export function Settings({
   const proj = page.k === 'project' ? h?.projects.find((p) => p.id === page.id) : undefined
   const cur = state.hosts.some((x) => x.name === prefs().host) ? prefs().host : 'local' // the app's, as main.tsx's
   const hostPage = page.k === 'project' || (HOST_PAGES as readonly string[]).includes(page.k)
-  const gone = hostPage && (!h || (page.k === 'project' && !proj) || (page.k === 'connection' && host === 'local')) // local: no ssh
+  const gone =
+    hostPage
+    && (!h || (page.k === 'project' && !proj) || (page.k !== 'project' && !hostPages(host).some((k) => k === page.k)))
   useEffect(() => void (gone && dirty && notify(t('settings.lost'), 'error')), [gone]) // its page unmounted with the draft
   // Every page of every host, for search; a pick switches the host.
   const all: { page: Page; host: string; agent?: AgentKind; path: string; terms: string }[] = [
@@ -257,12 +276,14 @@ export function Settings({
         path: `${x.name} › ${pageTitle('agents')} › ${a}`,
         terms: TERMS.agents().join(' '),
       })),
-      ...HOST_PAGES.filter((k) => k !== 'agents' && (k !== 'connection' || x.name !== 'local')).map((k) => ({
-        page: { k } as Page,
-        host: x.name,
-        path: `${x.name} › ${pageTitle(k)}`,
-        terms: TERMS[k]().join(' '),
-      })),
+      ...hostPages(x.name)
+        .filter((k) => k !== 'agents')
+        .map((k) => ({
+          page: { k } as Page,
+          host: x.name,
+          path: `${x.name} › ${pageTitle(k)}`,
+          terms: TERMS[k]().join(' '),
+        })),
       ...navProjects(x).map((p) => ({
         page: { k: 'project', id: p.id } as Page,
         host: x.name,
@@ -376,7 +397,7 @@ export function Settings({
               </button>,
               ...(open.has(x.name)
                 ? [
-                    ...HOST_PAGES.filter((k) => k !== 'connection' || x.name !== 'local').map((k) =>
+                    ...hostPages(x.name).map((k) =>
                       navBtn(
                         `${x.name}/${k}`,
                         page.k === k && host === x.name,
@@ -521,6 +542,13 @@ export function Settings({
                       }
                     />
                   )}
+                  {page.k === 'factory' && (
+                    <FactoryPage
+                      client={client}
+                      h={h!}
+                      init={facPick}
+                    />
+                  )}
                   {page.k === 'project' && proj && (
                     <ProjectPage
                       client={client}
@@ -529,6 +557,7 @@ export function Settings({
                       workspaces={h!.workspaces.filter((w) => w.projectId === proj.id).length}
                       removed={() => setPage({ k: 'general' })}
                       toEnv={() => go({ k: 'env' })}
+                      toFactory={() => (setFacPick(proj.id), go({ k: 'factory' }))}
                     />
                   )}
                 </fieldset>

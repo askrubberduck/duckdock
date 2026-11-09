@@ -1,6 +1,16 @@
 // The hosts' own: their tools, agents and usage, settings, project trust and secrets.
 import { AGENT_TRAITS } from '../../agents.ts'
-import { checkHost, checkProject, effective, merge, SECRET_NAME, trustColor, trustState } from '../../hostd/settings.ts'
+import {
+  checkHost,
+  checkProject,
+  effective,
+  fileLayer,
+  layersFrom,
+  merge,
+  SECRET_NAME,
+  trustColor,
+  trustState,
+} from '../../hostd/settings.ts'
 import type {
   AgentKind,
   AgentUsage,
@@ -274,7 +284,8 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
         trust,
         ...(f && { fileText: f.text }),
         ...(f?.error && { error: f.error }),
-        ...(gated?.factory && { fileFactory: true as const }),
+        ...(fileLayer(f?.settings) && { file: fileLayer(f?.settings) }),
+        from: layersFrom(h, gated, local),
         ...(f?.warning && { warning: f.warning }),
         ...(x.id === 'p1'
           && trust.state !== 'trusted' && { warning: 'branchPrefix ignored: must be a valid git ref prefix' }),

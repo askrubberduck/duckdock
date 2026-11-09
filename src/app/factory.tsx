@@ -6,7 +6,7 @@
 // answers to a waiting item (factory.resolve), and the log. Needs you, on top: each item waiting for the human, asking
 // (its builder's question, answered here through session.answer) or with a watchdog note, with why. Enqueueing is by key, through the readiness card
 // (EnqueueForm, factory.ready): the ticket's facts and the brief the builder gets, read before it goes. A project's line
-// is set up in its settings (setUp: Settings, on its Factory section). Each project's outcomes line (factory.metrics):
+// is set up on its host's Factory settings page (setUp, the project picked). Each project's outcomes line (factory.metrics):
 // its held rate always with its interval, never a bare percentage. The Gate: each proposal (a line agent's, untrusted
 // text shown to read, never run) with its source and why it did not pass by itself, and the human's verdict on it. A
 // document kind's delivered item waits in Needs you with its document (the agent's markdown, rendered as a chat's, never

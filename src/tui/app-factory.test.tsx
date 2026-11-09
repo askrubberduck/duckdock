@@ -230,3 +230,33 @@ test('views: v with several views a chooser, its keys; esc closes it', async () 
   await h.keys('Escape')
   await h.until('the chooser closed', (s) => !s.includes('ENG-161 · views'))
 })
+
+// The host popup's factory settings (its lab on): a project value set, then reset to the host's (settings.setLocal).
+test("factory settings from the host popup: a project value set, then reset to the host's", async () => {
+  const h = await appHarness({ prefs: { labs: ['factory'] } })
+  await h.until('the workspaces', (s) => s.includes('Request loggin'))
+  await h.keys('Tab', 'H')
+  await h.until('the host popup', (s) => s.includes('Factory settings'))
+  await h.type('Factory settings')
+  await h.keys('Enter')
+  await h.until('its rows', (s) => s.includes('Factory settings · local') && /turns per task\s+30\*/.test(s))
+  const local = () => h.calls.filter(([, m]) => m === 'settings.setLocal').map(([, , p]) => p)
+  await h.type('turns per task')
+  await h.keys('Enter')
+  await h.until('its choice', (s) => s.includes('p project value · h host value'))
+  h.later(400)
+  await h.keys('p')
+  await h.type('7')
+  await h.keys('Enter')
+  await h.until('the project value', (s) => /turns per task\s+30\*\s+7\s+local/.test(s))
+  await h.keys('Enter')
+  await h.until('its reset', (s) => s.includes("r Reset to the host's value"))
+  h.later(400)
+  await h.keys('r')
+  await h.until('back to the default', (s) => /turns per task\s+30\*\s+·\s+default/.test(s))
+  const project = (local()[0] as { project: string }).project
+  expect(local()).toEqual([
+    { project, patch: { factory: { maxTurns: 7 } } },
+    { project, patch: { factory: { maxTurns: null } } },
+  ])
+})

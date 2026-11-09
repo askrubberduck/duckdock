@@ -107,21 +107,23 @@ export function popupView(m: PopupViewModel) {
                           ? t('tui.ticketsTitle')
                           : p.kind === 'factory'
                             ? t('factory.title')
-                            : p.kind === 'labs'
-                              ? t('labs.title')
-                              : p.kind === 'devices'
-                                ? t('settings.page.devices')
-                                : p.kind === 'turns'
-                                  ? t(
-                                      p.how === 'review'
-                                        ? 'review.turn'
-                                        : p.how === 'reset'
-                                          ? 'fork.reset'
-                                          : p.how === 'workspace'
-                                            ? 'fork.workspace'
-                                            : 'fork.tab',
-                                    )
-                                  : t('tui.k.log')
+                            : p.kind === 'facSettings'
+                              ? `${t('factorySettings.open')} · ${p.host}`
+                              : p.kind === 'labs'
+                                ? t('labs.title')
+                                : p.kind === 'devices'
+                                  ? t('settings.page.devices')
+                                  : p.kind === 'turns'
+                                    ? t(
+                                        p.how === 'review'
+                                          ? 'review.turn'
+                                          : p.how === 'reset'
+                                            ? 'fork.reset'
+                                            : p.how === 'workspace'
+                                              ? 'fork.workspace'
+                                              : 'fork.tab',
+                                      )
+                                    : t('tui.k.log')
   }
   // A nested popup's title: its path, "palette › host · local" (Popup cuts it from the left).
   const trail = (p: Pop | undefined): string =>
@@ -142,14 +144,16 @@ export function popupView(m: PopupViewModel) {
               ? t('tui.ticketKeys')
               : pop.kind === 'factory'
                 ? t('tui.factoryKeys')
-                : t('tui.menuKeys')
+                : pop.kind === 'facSettings'
+                  ? t('factorySettings.tui.keys')
+                  : t('tui.menuKeys')
     popup = (
       <Popup
         title={title}
         cols={cols}
         rows={lines}
         height={h}
-        width={pop.kind === 'log' || pop.kind === 'factory' ? 100 : 72}
+        width={pop.kind === 'log' || pop.kind === 'factory' || pop.kind === 'facSettings' ? 100 : 72}
         hint={keysHint}
       >
         <MenuList

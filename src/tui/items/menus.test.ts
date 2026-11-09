@@ -45,7 +45,7 @@ test("the host popup's writing style: askrubberduck by default, enter turns it t
   const rows = (s: { host: string; v: Style }, setStyle: HostInfo['setStyle'] = none) =>
     hostItems(
       { host: 'local', sys: null, style: s, missing: null },
-      { call: d.call, run: d.run, login: async () => {}, install: async () => {}, setStyle },
+      { call: d.call, run: d.run, login: async () => {}, install: async () => {}, setStyle, openFacSettings: none },
     )
   const set: unknown[] = []
   const r = by(
@@ -145,7 +145,7 @@ test('the host, usage and trust popups: their rows, and what a row runs', async 
       style: null,
       missing: null,
     },
-    { call: d.call, run: d.run, login: async () => {}, install: async () => {}, setStyle: none },
+    { call: d.call, run: d.run, login: async () => {}, install: async () => {}, setStyle: none, openFacSettings: none },
   )
   const runs = host.filter((r) => r.run).map((r) => r.left)
   expect(runs[0]).toBe('log in claude') // the first a row selects

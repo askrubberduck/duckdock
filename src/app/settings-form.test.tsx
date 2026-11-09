@@ -16,24 +16,22 @@ function all(n: ReactNode, out: ReactElement<any>[] = []): ReactElement<any>[] {
 }
 
 // As factory.test: the form's hooks in OpenTUI's test renderer, its tree read without a DOM.
-test('trusting the file on an open page turns the factory switch on and locks it; an unsaved edit elsewhere stays', async () => {
-  setLinks({ labs: ['factory'] }) // its section shows with the lab on
-  type Layers = { file: boolean; factory?: object }
+test("a save on the project page leaves the local [factory] and [roles] alone: the host's Factory page owns them", async () => {
+  setLinks({ labs: ['factory'] })
   let el: ReactNode,
-    to = (_: Layers) => {}
+    saved: unknown,
+    opened = 0
   function Host() {
-    const [v, setV] = useState<Layers>({ file: false })
-    to = setV
     const s = { busy: false, ok: false, err: null, go() {} } as never
     el = LocalForm({
-      cur: {},
-      save() {},
+      cur: { factory: { on: false, maxUsd: 5 }, roles: { qa: { agent: 'claude', brief: 'b' } } },
+      save: (p) => void (saved = p),
       discard() {},
       s,
       host: 'local',
       toEnv() {},
-      fileFactory: v.file,
-      effective: v.factory ? { factory: v.factory } : {},
+      toFactory: () => void opened++,
+      effective: {},
     })
     return <text>form</text>
   }
@@ -44,22 +42,15 @@ test('trusting the file on an open page turns the factory switch on and locks it
       await r.renderOnce()
     })
   const find = (f: (e: ReactElement<any>) => boolean) => all(el).find(f)!
-  const sw = () => find((e) => e.props.locked !== undefined).props
-  const setup = () => find((e) => e.props.label === t('settings.project.setup'))
   await settle()
-  expect([sw().on, sw().locked]).toEqual([false, false])
-  await act(async () => setup().props.set('make dev'))
+  all(find((e) => e.props.id === 'factory').props.head)
+    .find((e) => e.props.children === t('factorySettings.open'))!
+    .props.onClick()
+  expect(opened).toBe(1)
+  await act(async () => find((e) => e.props.label === t('settings.project.setup')).props.set('make dev'))
   await settle()
-  await act(async () => to({ file: true, factory: { wip: 1, maxUsd: 5 } }))
-  await settle()
-  expect([sw().on, sw().locked, sw().fac.maxUsd]).toEqual([true, true, 5])
-  expect(setup().props.value).toBe('make dev')
-  await act(async () => to({ file: false, factory: { model: 'x' } })) // untrusted; a local model was saved
-  await settle()
-  expect([sw().on, sw().locked]).toEqual([true, false])
-  await act(async () => to({ file: false })) // that model cleared and saved: the local table pruned away
-  await settle()
-  expect(sw().on).toBe(false)
+  find((e) => e.props.discard !== undefined && e.props.save !== undefined).props.save()
+  expect(saved).toEqual({ scripts: { setup: 'make dev' } })
   setLinks({ labs: [] })
 })
 
@@ -116,7 +107,7 @@ test("Views: the section only with its lab on; the file's read only, a preset ad
       s,
       host: 'local',
       toEnv() {},
-      fileFactory: false,
+      toFactory() {},
       effective: { views: { floorplan: file, mine } },
     })
     return <text>form</text>
@@ -170,7 +161,7 @@ test("the project's writing style: the host's by default; a pick saves it, the h
       s,
       host: 'local',
       toEnv() {},
-      fileFactory: false,
+      toFactory() {},
       effective: {},
     } as never)
     return <text>form</text>
@@ -210,7 +201,7 @@ test("the project's writing style: a saved one, set back to the host's, saves it
       s,
       host: 'local',
       toEnv() {},
-      fileFactory: false,
+      toFactory() {},
       effective: { style: 'none' },
     } as never)
     return <text>form</text>

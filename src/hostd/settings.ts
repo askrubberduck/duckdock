@@ -33,6 +33,7 @@ import {
   type ProjectSettings,
   type Result,
   type SettingsSource,
+  type SettingsLayer,
   type SettingsView,
   type Trust,
   type TrustMode,
@@ -282,18 +283,48 @@ export const STYLE_TEXT: Record<Style, string> = {
 
 // The host's factory reaches every project but its wip (the host's shared places, factory-line.ts tick); the line runs
 // where factory.on says so, else where the project's own layers have a [factory]. No factory in the result: no line.
+const hostFactory = (host: HostSettings) => {
+  const { wip: _, ...hf } = host.factory ?? {}
+  return hf
+}
 export const effective = (
   host: HostSettings,
   project?: ProjectSettings | null,
   local?: ProjectSettings,
 ): EffectiveSettings => {
-  const { factory: { wip: _, ...hf } = {}, ...h } = host
+  const { factory: _, ...h } = host
   const { factory: own, ...e } = merge<EffectiveSettings>(
     merge<EffectiveSettings>({ branchPrefix: 'duckdock/', ...h }, project ?? {}),
     local ?? {},
   )
-  const f = merge(hf, own ?? {})
+  const f = merge(hostFactory(host), own ?? {})
   return (f.on ?? !!own) ? { ...e, factory: f } : e
+}
+
+// SettingsView.file: the file's factory and roles, none when it has neither.
+export const fileLayer = (s: ProjectSettings | null | undefined) =>
+  s?.factory || s?.roles ? { ...(s.factory && { factory: s.factory }), ...(s.roles && { roles: s.roles }) } : undefined
+
+// SettingsView.from: the layers in effective's order, each path's last setter wins.
+export const layersFrom = (host: HostSettings, project?: ProjectSettings | null, local?: ProjectSettings) => {
+  const from: Record<string, SettingsLayer> = {}
+  const walk = (v: unknown, at: string, l: SettingsLayer) => {
+    if (v === undefined) return
+    from[at] = l
+    if (isObj(v)) for (const [k, x] of Object.entries(v)) walk(x, `${at}.${k}`, l)
+  }
+  const layers: [SettingsLayer, Pick<ProjectSettings, 'factory' | 'roles'> | null | undefined][] = [
+    ['host', { factory: hostFactory(host), roles: host.roles }],
+    ['file', project],
+    ['local', local],
+  ]
+  for (const [l, s] of layers) {
+    walk(s?.factory, 'factory', l)
+    walk(s?.roles, 'roles', l)
+  }
+  delete from.factory
+  delete from.roles
+  return from
 }
 
 // $DUCKDOCK_HOME/secrets.json, 0600: {NAME: {value, updatedAt}}. Values only ever leave through resolve().
@@ -526,7 +557,8 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
         trust: l.trust,
         ...(l.file.text !== undefined && { fileText: l.file.text }),
         ...(l.file.error && { error: l.file.error }),
-        ...(l.gated?.factory && { fileFactory: true as const }),
+        ...(fileLayer(l.file.settings) && { file: fileLayer(l.file.settings) }),
+        from: layersFrom(l.host, l.gated, l.local),
         ...(l.warning && { warning: l.warning }),
       }
     },

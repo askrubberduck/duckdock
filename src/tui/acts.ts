@@ -1,3 +1,4 @@
+import { readLabs } from '../client/prefs.ts'
 import { canInterrupt } from '../client/store.ts'
 import { type Client } from '../client/types.ts'
 import { midTurn } from '../protocol.ts'
@@ -6,6 +7,7 @@ import { type NavActs } from './acts-nav.ts'
 import { type WsActs } from './acts-ws.ts'
 import { type Away } from './hooks/use-away.ts'
 import { type Changes } from './hooks/use-changes.ts'
+import { type FactorySettings } from './hooks/use-factory-settings.ts'
 import { type HostInfo } from './hooks/use-host-info.ts'
 import { type Nav } from './hooks/use-nav.ts'
 import { type Prompts } from './hooks/use-prompts.ts'
@@ -22,7 +24,8 @@ type ActsModel = Pick<Nav, 'also' | 'at' | 'ctx' | 'cur' | 'setPop'>
   & Pick<Running, 'details'>
   & Pick<ChatActs, 'lostHere'>
   & Pick<HostInfo, 'missing' | 'setStyle' | 'style' | 'sys'>
-  & Pick<Away, 'install' | 'login'> & {
+  & Pick<Away, 'install' | 'login'>
+  & Pick<FactorySettings, 'openFacSettings'> & {
     call: Client['call']
     chatACT: ChatActs['ACT']
     navACT: NavActs['ACT']
@@ -45,6 +48,7 @@ export function acts(m: ActsModel) {
     lostHere,
     missing,
     navACT,
+    openFacSettings,
     pendList,
     setPop,
     setStyle,
@@ -119,7 +123,11 @@ export function acts(m: ActsModel) {
                             ? !!stack?.stack
                             : true)
   // the host and help popups' rows (their first selectable one is where they open)
-  const hostRows = (h: string) => hostItems({ host: h, sys, style, missing }, { call, run, login, install, setStyle })
+  const hostRows = (h: string) =>
+    hostItems(
+      { host: h, sys, style, missing, lab: readLabs().includes('factory') },
+      { call, run, login, install, setStyle, openFacSettings },
+    )
   const helpRows = () => helpItems({ ctx, also, host: cur?.host.name ?? at?.h.name, live }, { ACT })
   return { ACT, live, hostRows, helpRows }
 }

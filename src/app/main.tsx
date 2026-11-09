@@ -396,8 +396,8 @@ function App({ client }: { client: Client }) {
   const settings: OpenSettings = (tab = 'general', extra = {}) =>
     setOverlay({ k: 'settings', tab, host: extra.host ?? wsRow?.host.name, ...extra })
   const projectSettings = (host: string, p: Project) => settings('project', { host, project: key(host, p.id) })
-  const facSetUp = (host: string, id: string) => settings('project', { host, project: key(host, id), sec: 'factory' })
-  // The Factory in a view; its Settings row: the first set-up project's Factory section.
+  const facSetUp = (host: string, id: string) => settings('factory', { host, project: key(host, id) })
+  // The Factory in a view; its Settings row: the host's Factory page on the first set-up project.
   const openFactory: OpenFactory = (fv, pre) =>
     fv === 'settings' ? facN.first && facSetUp(facN.first.host, facN.first.id) : setOverlay({ k: 'factory', fv, pre })
   // Its lab turned off elsewhere (the TUI, another window): the open Factory closes, the page under it returns.
