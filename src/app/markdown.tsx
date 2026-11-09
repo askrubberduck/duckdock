@@ -7,18 +7,16 @@ import { Lexer, type MarkedToken, type Token, type Tokens } from 'marked'
 import { Component, createContext, memo, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 
 import { t } from '../i18n/index.ts'
-import type { Overlay } from './modals.tsx'
 import { copy } from './tauri.ts'
 import { IconButton } from './ui/ui.tsx'
 import type { ShownView } from './view.tsx'
 
 // How a clicked http(s) link opens; main.tsx swaps in its ask (Settings › Open links). host: the chat's (LinkHost),
 // which the link can go through.
-// view: a view's port shown inside the app (view.tsx; main.tsx swaps in its overlay), else opened as a link; back: what
-// its close returns to (default: whatever it opened over).
+// view: a view's page in a tab of its workspace (view.tsx; main.tsx swaps it in).
 export const links = {
   open: (url: string, _host?: string) => void window.open(url, '_blank', 'noopener'),
-  view: (v: ShownView & { back?: Overlay }): void => links.open(`http://localhost:${v.port}`, v.host),
+  view: (_: ShownView): void => {},
 }
 export const LinkHost = createContext<string | undefined>(undefined)
 const WEB = /^https?:/i

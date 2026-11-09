@@ -42,7 +42,6 @@ import { WsPeek } from '../side.tsx'
 import { copy, tauri } from '../tauri.ts'
 import { Menu, PickList, type Anchor, type MenuItems } from '../ui/menu.tsx'
 import { Boundary, ConfirmDialog, Dialog } from '../ui/ui.tsx'
-import { ViewPane, viewKey } from '../view.tsx'
 import { Work } from '../work.tsx'
 export type BoardsModel = {
   client: Client
@@ -139,19 +138,6 @@ export const boards = (
           openTicket={(item) => setOverlay({ k: 'work', item })}
           setUp={facSetUp}
           onCounts={setFacN}
-        />
-      </Boundary>
-    )}
-    {overlay?.k === 'view' && (
-      <Boundary
-        key={viewKey(overlay)}
-        className="work"
-        close={() => setOverlay(null)}
-      >
-        <ViewPane
-          client={client}
-          v={overlay}
-          close={() => setOverlay(overlay.back ?? null)}
         />
       </Boundary>
     )}

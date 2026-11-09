@@ -11,11 +11,9 @@ import { StatePip } from './chat-cards.tsx'
 import { WriteRows } from './factory-enqueue.tsx'
 import { ViewButtons, Kind, type FactoryProject } from './factory-parts.tsx'
 import { kbd } from './keys.ts'
-import type { Client } from './modals.tsx'
 import { Empty } from './ui/ui.tsx'
 
 export type GateModel = {
-  client: Client
   err: string
   kinds: Record<string, FactoryKind>
   classes: Record<string, string>
@@ -28,7 +26,6 @@ export type GateActions = {
   setClasses: Dispatch<SetStateAction<Record<string, string>>>
   setOff: Dispatch<SetStateAction<Record<string, number[]>>>
   setGsel: Dispatch<SetStateAction<string>>
-  act: (p: Promise<unknown>) => Promise<void>
   prim: (f: () => unknown) => () => unknown
   note: (k: string) => { value: string; onChange: (e: { target: { value: string } }) => void }
   where: (p: FactoryProject) => string
@@ -41,8 +38,8 @@ export type GateActions = {
 }
 
 export const factoryGate = (
-  { client, err, kinds, classes, off, gate, g }: GateModel,
-  { setKinds, setClasses, setOff, setGsel, act, prim, note, where, checked, verdict, verdicts }: GateActions,
+  { err, kinds, classes, off, gate, g }: GateModel,
+  { setKinds, setClasses, setOff, setGsel, prim, note, where, checked, verdict, verdicts }: GateActions,
 ) =>
   !g ? (
     <div className="fac-body">
@@ -185,8 +182,6 @@ export const factoryGate = (
               host={g.p.host}
               i={g.i}
               names={g.p.views}
-              act={act}
-              client={client}
             />
             <span className="grow" />
             {g.i.writes && (

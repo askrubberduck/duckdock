@@ -43,11 +43,9 @@ export function linkActs(deps: LinkDeps) {
         ),
       (e) => deps.viewFailed(host, name, wsLabel(w), deps.errText(e, name)),
     )
+  // In a tab at once: it builds there unless ready, and says there how that went.
   const wsViewOpen = (host: string, w: Workspace, name: string) =>
-    void track(host, w.id, name, deps.call(host, 'view.open', { workspace: w.id, name })).then(
-      ({ port }) => links.view({ host, port, name, target: wsLabel(w), at: { workspace: w.id } }),
-      (e) => deps.viewFailed(host, name, wsLabel(w), deps.errText(e, name)),
-    )
+    links.view({ host, name, target: wsLabel(w), at: { workspace: w.id }, ws: w.id })
   return { openEditor, wsViewRun, wsViewOpen }
 }
 export type LinkActs = ReturnType<typeof linkActs>

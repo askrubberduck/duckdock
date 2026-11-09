@@ -23,7 +23,6 @@ export function useWatch({
   facLab,
   viewsOn,
   viewFailed,
-  errText,
 }: {
   client: Client
   overlay: Overlay | null
@@ -34,7 +33,6 @@ export function useWatch({
   facLab: boolean
   viewsOn: boolean
   viewFailed: (host: string, name: string, key: string, log: string) => void
-  errText: (e: unknown, name: string) => string
 }) {
   // Every list read (the Factory, the Work board) says where builds stand; while one is under way as last seen, its
   // project's line is read again as it changes till it ends, nothing more.
@@ -43,22 +41,14 @@ export function useWatch({
     onViewEnd((host, item, v) =>
       v.state === 'failed'
         ? viewFailed(host, v.name, item.key, v.log ?? '')
-        : notifyAct(
-            t('view.toastReady', { name: v.name, key: item.key }),
-            'ok',
-            t('view.open'),
-            () =>
-              void call(host, 'view.open', { project: item.project, key: item.key, name: v.name }).then(
-                ({ port }) =>
-                  links.view({
-                    host,
-                    port,
-                    name: v.name,
-                    target: item.key,
-                    at: { project: item.project, key: item.key },
-                  }),
-                (e) => viewFailed(host, v.name, item.key, errText(e, v.name)),
-              ),
+        : notifyAct(t('view.toastReady', { name: v.name, key: item.key }), 'ok', t('view.open'), () =>
+            links.view({
+              host,
+              name: v.name,
+              target: item.key,
+              at: { project: item.project, key: item.key },
+              ws: item.workspace,
+            }),
           ),
     )
     const read = (only?: { host: string; project: ProjectId }) =>

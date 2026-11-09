@@ -420,26 +420,14 @@ export function ProjectPage({
     .find((h) => h.name === host)
     ?.workspaces.filter((w) => w.projectId === p.id && !w.archivedAt)
     .sort((a, b) => Number(b.mode === 'folder') - Number(a.mode === 'folder'))[0]
-  // Shown in place of Settings, the draft guarded as on leaving the page; its close comes back to this project's Views.
+  // A tab of that workspace in place of Settings, the draft guarded as on leaving the page.
   const c = useContext(Ctx),
     ctx = useRef(c)
   ctx.current = c
   const openView = (name: string) =>
     buildIn
-    && ctx.current.guard(
-      () =>
-        void client.call(host, 'view.open', { workspace: buildIn.id, name }).then(
-          ({ port }) =>
-            links.view({
-              host,
-              port,
-              name,
-              target: buildIn.name,
-              at: { workspace: buildIn.id },
-              back: { k: 'settings', tab: 'project', host, project: `${host}/${p.id}`, sec: 'views' },
-            }),
-          (e) => notifyError(e),
-        ),
+    && ctx.current.guard(() =>
+      links.view({ host, name, target: buildIn.name, at: { workspace: buildIn.id }, ws: buildIn.id }),
     )
   const buildView = (name: string) =>
     buildIn

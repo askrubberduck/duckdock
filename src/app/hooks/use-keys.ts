@@ -105,7 +105,6 @@ export function useAppKeys(
         e.key === 'Escape'
         && ov
         && ov.k !== 'settings'
-        && ov.k !== 'view'
         && !document.querySelector('.modal[aria-busy=true]')
         && !t.closest?.('.report-table input, .q-card')
       )

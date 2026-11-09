@@ -1,17 +1,18 @@
-// App's terminal tabs: open and close, the agent's native TUI, an event's pager, a login, an install.
+// App's terminal tabs: open and close, the agent's native TUI, an event's pager, a login, an install; and a view's page.
 import type { RefObject, Dispatch, SetStateAction } from 'react'
 
 import { isAgent } from '../../agents.ts'
 import { installArgv, installDone, loginDone, type Installable } from '../../client/install.ts'
 import { loginArgv, loginName, nativeCmd, type LoginKind } from '../../client/native.ts'
 import { pagerCmd } from '../../client/steps.ts'
-import { loadUpdates, notify, type Key } from '../../client/store.ts'
+import { key, loadUpdates, notify, type Key } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import type { ToolStatus } from '../../protocol.ts'
 import type { WorkspaceState } from '../hooks/use-workspace.ts'
 import type { OpenSettings } from '../main.tsx'
 import { run, type Client, type Overlay } from '../modals.tsx'
 import { ok } from '../notices.ts'
+import { viewKey, type ShownView } from '../view.tsx'
 
 // What tabActs reads from App.
 export type TabDeps = Pick<WorkspaceState, 'cur'> & {
@@ -26,11 +27,17 @@ export type TabDeps = Pick<WorkspaceState, 'cur'> & {
 }
 
 export function tabActs(deps: TabDeps) {
-  function openTab(t: Omit<TermTab, 'id'>) {
+  function openTab(t: NewTab) {
     const id = deps.nextTab.current++
     deps.setTabs((ts) => [...ts, { ...t, id }])
     deps.setView(`t${id}`)
     return id
+  }
+  // A view's page (view.tsx) in its workspace's row; opened again: its tab.
+  function openView(v: ShownView) {
+    const had = deps.tabsRef.current.find((x) => x.view && viewKey(x.view) === viewKey(v))
+    if (had) return deps.setView(`t${had.id}`)
+    openTab({ k: null, ws: v.ws && key(v.host, v.ws), host: v.host, title: ['view.cmd', { name: v.name }], view: v })
   }
   function closeTab(id: number) {
     deps.setTabs((ts) => ts.filter((t) => t.id !== id))
@@ -153,25 +160,27 @@ export function tabActs(deps: TabDeps) {
         ),
     })
   }
-  const patchTab = (id: number, p: Partial<TermTab>) =>
+  const patchTab = (id: number, p: Partial<TabBase>) =>
     deps.setTabs((ts) => ts.map((t) => (t.id === id ? { ...t, ...p } : t)))
-  return { closeTab, native, openEvent, login, install, patchTab }
+  return { closeTab, openView, native, openEvent, login, install, patchTab }
 }
 export type TabActs = ReturnType<typeof tabActs>
 
-// k null: not tied to a chat (agent login), shown in every workspace.
+// k null: not tied to a chat (agent login), shown in every workspace; ws: shown in that workspace only (a view's).
 // title/note as t() arguments, rendered with the current language
 type Msg = Parameters<typeof t>
 
 // retry: offered next to the exit note (a failed login or install).
-export interface TermTab {
-  id: number
+type TabBase = {
   k: Key | null
+  ws?: Key | null
   host: string
   title: Msg
-  argv: string[]
-  relay?: boolean
   note?: Msg
   onExit?: (code: number) => void
   retry?: () => void
 }
+// A terminal's command, or a view's page instead.
+type TabBody = { argv: string[]; relay?: boolean; view?: never } | { view: ShownView; argv?: never; relay?: never }
+type NewTab = TabBase & TabBody
+export type TermTab = NewTab & { id: number }

@@ -36,7 +36,6 @@ import { isRemote } from './tauri.ts'
 import { Chev, Icon } from './ui/icons.tsx'
 import { Chip, PickList, Seg } from './ui/menu.tsx'
 import { Confirm, Dialog, Empty, IconButton, Switch } from './ui/ui.tsx'
-import type { ShownView } from './view.tsx'
 
 export type Row = ReturnType<typeof rows>[number]
 export type Client = ReturnType<typeof createWsClient>
@@ -54,7 +53,6 @@ export type Overlay =
   | { k: 'import' }
   | { k: 'labs' } // features in testing (prefs.ts LABS), reached only from the palette
   | { k: 'viewLog'; title: string; log: string } // a view's failed build: its log's tail
-  | ({ k: 'view'; back?: Overlay } & ShownView) // a view's page (view.tsx); back: the overlay it opened over
   | { k: 'usage' } // the chat's usage popover
   | { k: 'report' } // the usage report of every host (report.tsx)
   | { k: 'handoff'; r: Row; slot: Slot } // continue the chat with another agent
