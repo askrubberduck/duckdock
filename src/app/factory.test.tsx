@@ -524,6 +524,10 @@ test("the outcomes line and the line's numbers: no kept yet, no dollars per kept
             limited: { k: 0, n: 1 },
             humanMin: 0,
             inWindow: 0,
+            daily: [
+              { kept: 0, usd: 0, fpy: { k: 0, n: 0 }, humanMin: 4 },
+              { kept: 0, usd: 1, fpy: { k: 0, n: 1 }, humanMin: 0 },
+            ],
           },
         ])
       : mock.call(h, m as never, a as never)
@@ -531,6 +535,8 @@ test("the outcomes line and the line's numbers: no kept yet, no dollars per kept
   expect(html(m.v.el)).toContain('7d: held 0/1 [0–79%] · —/kept · 0 in window')
   // the line's numbers under the bar: none kept, no $; fpy 0 of 1
   expect(html(m.v.el)).toMatch(/fac-stats[^]*\$\/result <b>—<\/b>[^]*fpy <b>0%<\/b>/)
+  // its days' sparks: no $ kept either day, fpy only the second, the human's minutes high then low
+  expect(html(m.v.el)).toMatch(/fpy <b>0%<\/b><span class="spark ok"[^>]*> ▁<\/span>[^]*<span class="spark"[^>]*>█▁<\/span>/)
   m.done()
 })
 

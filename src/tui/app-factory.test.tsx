@@ -274,7 +274,10 @@ test("/factory on 100 columns: the line's numbers, the hosts above the list, a t
   )
 })
 
-test('/factory on 200 columns: the hosts beside the list', async () => {
+test('/factory on 200 columns: the hosts beside the list, the sparks on the status line', async () => {
   const h = await line({ width: 200 })
-  await h.until('the panel beside', (s) => /── demo · local[^\n]*Halt[^\n]*│local +host 4\/–/.test(s))
+  await h.until(
+    'the panel beside, the numbers with their sparks',
+    (s) => /── demo · local[^\n]*Halt[^\n]*│local +host 4\/–/.test(s) && /your time 0 min ▁{7} /.test(s),
+  )
 })

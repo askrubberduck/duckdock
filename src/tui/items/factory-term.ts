@@ -8,6 +8,7 @@ import {
   pathOf,
   pathText,
   RELEASE_FACTS,
+  spark,
 } from '../../client/lane.ts'
 import { heldOf, hot, hotLine, loadOf, type Loads } from '../../client/system.ts'
 import { t } from '../../i18n/index.ts'
@@ -134,17 +135,35 @@ export function factoryHosts(
     })
 }
 
-// The status line (the app's Line header): the line's numbers over every project, the andon at the end. While wider
-// than max, the decisions, then the human's time, then merged · kept drop.
+// The status line (the app's Line header): the line's numbers over every project, $/result, fpy and the human's time
+// with their days' sparks, the andon at the end. While wider than max, the sparks, then the decisions, the human's
+// time and merged · kept drop.
 export function factoryStats(s: LineStats, max: number): Cell[] {
   const val = (label: string, v: string, fg = C.text, b = false): Cell[] => [
     [`${label} `, C.dim],
     b ? [v, fg, 'b'] : [v, fg],
   ]
-  const groups: [string, Cell[]][] = [
-    ['usd', val(t('factory.stats.usd'), s.usdPerKept === null ? '—' : `$${s.usdPerKept.toFixed(2)}`)],
-    ['fpy', val(t('factory.stats.fpy'), s.fpy === null ? '—' : `${Math.round(s.fpy * 100)}%`)],
-    ['human', val(t('factory.stats.human'), t('factory.stats.min', { n: Math.round(s.humanMin) }))],
+  let sparks = true
+  const sp = (v: (number | null)[], fg: string): Cell[] => (sparks && v.length > 1 ? [[` ${spark(v)}`, fg]] : [])
+  const groups = (): [string, Cell[]][] => [
+    [
+      'usd',
+      [
+        ...val(t('factory.stats.usd'), s.usdPerKept === null ? '—' : `$${s.usdPerKept.toFixed(2)}`),
+        ...sp(s.trend.usd, C.dim),
+      ],
+    ],
+    [
+      'fpy',
+      [...val(t('factory.stats.fpy'), s.fpy === null ? '—' : `${Math.round(s.fpy * 100)}%`), ...sp(s.trend.fpy, C.ok)],
+    ],
+    [
+      'human',
+      [
+        ...val(t('factory.stats.human'), t('factory.stats.min', { n: Math.round(s.humanMin) })),
+        ...sp(s.trend.human, C.dim),
+      ],
+    ],
     ['by', val(t('factory.stats.by'), t('factory.stats.byValue', { d: s.by.decide, p: s.by.product, h: s.by.human }))],
     ['mk', val(t('factory.stats.mk'), `${s.merged} · ${s.kept}${s.escaped ? ` · ✕${s.escaped}` : ''}`)],
     ['blocked', val(t('factory.stats.blocked'), String(s.blocked), s.blocked ? C.warn : C.text)],
@@ -153,13 +172,18 @@ export function factoryStats(s: LineStats, max: number): Cell[] {
   const a = andon(s),
     end: Cell = [a.stopped ? `■ ${a.text}` : `● ${a.text}`, a.stopped ? C.err : C.ok]
   const gap: Cell = ['  ', C.dim]
-  const line = (): Cell[] => [...groups.flatMap(([, c], n) => (n ? [gap, ...c] : c)), gap, end]
-  for (const drop of ['by', 'human', 'mk']) {
+  const dropped = new Set<string>()
+  const line = (): Cell[] => [
+    ...groups()
+      .filter(([k]) => !dropped.has(k))
+      .flatMap(([, c], n) => (n ? [gap, ...c] : c)),
+    gap,
+    end,
+  ]
+  for (const drop of ['sparks', 'by', 'human', 'mk']) {
     if (segW(line()) <= max) break
-    groups.splice(
-      groups.findIndex(([k]) => k === drop),
-      1,
-    )
+    if (drop === 'sparks') sparks = false
+    else dropped.add(drop)
   }
   return line()
 }
