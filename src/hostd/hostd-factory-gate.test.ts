@@ -185,7 +185,16 @@ test("an auto rule lets a proposal go (go by rule), its limits under the project
     'held',
   )
   expect(await item((await propose('a')).key)).toMatchObject({ maxUsd: 3, maxTurns: 1, reason: 'go by rule 1' })
-  expect((await list()).log.find((l) => l.key === 'FP-1' && l.to === 'queued')!.reason).toBe('go by rule 1')
+  expect((await list()).log.find((l) => l.key === 'FP-1' && l.to === 'queued')).toMatchObject({
+    reason: 'go by rule 1',
+    by: 'rule 1',
+    p: null,
+  })
+  expect((await list()).log.find((l) => l.key === 'ENG-1' && l.to === 'working')).toMatchObject({ by: null, p: null }) // the line's own
+  expect((await list()).log.find((l) => l.key === 'ENG-1' && l.to === 'queued')).toMatchObject({
+    reason: 'by the human',
+    by: 'the human',
+  }) // the human's enqueue
   // it runs; its first turn is its rule's last (the project's is 30)
   await reach('FP-1', 'working')
   const emit = await until(() => a.emits[1] ?? null, 10_000, "its chat's turn")
@@ -208,6 +217,9 @@ test("the week cap: the rule's spent of 7 days plus the candidate's maxUsd; a hu
   expect(await c.call<FactoryItem>('factory.gate', { project: p.id, key: 'FP-2', verdict: 'go' })).toMatchObject({
     state: 'queued',
   })
+  expect(
+    db.raw.query("SELECT reason, by, p FROM factory_log WHERE key = 'FP-2' AND to_state = 'queued'").get(),
+  ).toEqual({ reason: 'by the human', by: 'the human', p: null })
   db.raw.run("UPDATE factory_items SET spent = 9 WHERE key = 'FP-2'") // a human's go is not the rule's spent
   db.raw.run(`UPDATE factory_log SET ts = ts - ${8 * 86_400_000} WHERE key = 'FP-1'`) // out of the window
   expect(await item((await propose('c')).key)).toMatchObject({ state: 'queued', reason: 'go by rule 1' })

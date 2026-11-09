@@ -22,6 +22,7 @@ const list = (items: FactoryItem[]): Result<'factory.list'> => ({
   admission: {},
   lessons: [],
   providers: [],
+  slots: { wip: null, held: {} },
 })
 const none = () => {}
 function acts(pops: Pop[], calls: unknown[][]): FactoryActions {

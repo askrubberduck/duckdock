@@ -344,6 +344,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
       r.state,
       r.state,
       `answered by ${q.by?.startsWith('product:') ? q.by : q.to} after ${Math.round((Date.now() - q.ts) / 60_000)}m: ${gist(text)}`,
+      { by: q.by?.startsWith('the human') || (!q.by && q.to === 'human') ? 'the human' : (q.by ?? `role:${q.to}`) },
     )
     set(r, { asking: null, answer: null, role_sent: 0, role_turns: 0 })
     if (q.by)
@@ -367,7 +368,8 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
   async function acceptance(r: ItemRow, by: string, accept: boolean, note: string | null) {
     const c = config(r.project),
       text = resultOf(r) ?? '',
-      human = by === 'human'
+      human = by === 'human',
+      w = { by: human ? 'the human' : by }
     if (accept) {
       const reason = human
         ? note
@@ -376,14 +378,20 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
         : `accepted by ${by}${note ? `: ${gist(note)}` : ''}`
       raw.transaction(
         () => (
-          move(r, 'accepted', reason, {
-            accepted_by: by,
-            ...(!human && {
-              held_until: Date.now() + heldDaysOf(r.project) * 86_400_000,
-              held_days: heldDaysOf(r.project),
-              report: roleAcceptor(r.acceptor)?.report ? 1 : 0,
-            }),
-          }),
+          move(
+            r,
+            'accepted',
+            reason,
+            {
+              accepted_by: by,
+              ...(!human && {
+                held_until: Date.now() + heldDaysOf(r.project) * 86_400_000,
+                held_days: heldDaysOf(r.project),
+                report: roleAcceptor(r.acceptor)?.report ? 1 : 0,
+              }),
+            },
+            w,
+          ),
           mods().credit(r, 'helped')
         ),
       )() // its log row, its state and its lessons' credit, as one
@@ -414,9 +422,9 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
     raw.transaction(() => {
       set(r, { doc: null })
       if (!c) park(r, 'no factory settings (is the project file still trusted?)')
-      else if (!retryLeft(r, c)) move(r, 'waiting-human', what)
+      else if (!retryLeft(r, c)) move(r, 'waiting-human', what, {}, w)
       else if (!s) gone(r)
-      else move(r, 'working', what, { attempts: r.attempts + 1, stall: 0 })
+      else move(r, 'working', what, { attempts: r.attempts + 1, stall: 0 }, w)
     })()
     if (back)
       await send(
@@ -446,11 +454,13 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
   }
   // On the open dispute; the builder is told once its turn is over (roleStep). drop: the criterion out of this run's
   // reviews from the next round on, by its text; a kind's two fixed criteria never (6b), whoever says so. revise: a
-  // product's revision of its verdict on that criterion (no dispute open): keep puts a dropped one back.
+  // product's revision of its verdict on that criterion (no dispute open): keep puts a dropped one back. conf: the
+  // decide model's p.
   function disputeBy(
     p: { project: ProjectId; key: string; verdict: unknown; note?: unknown },
     by: string,
     revise?: { criterion: string; text: string },
+    conf: number | null = null,
   ): FactoryItem {
     const r = must(p.project, p.key.toUpperCase())
     if (p.note !== undefined && typeof p.note !== 'string') throw new Error('note must be a string')
@@ -481,6 +491,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
         r.state,
         r.state,
         `dispute ${p.verdict === 'keep' ? 'kept' : 'dropped'} by ${by}${note ? `: ${agent ? gist(note) : note}` : ''}`,
+        { by: by.startsWith('the human') ? 'the human' : by, p: conf }, // the human's confirm: the human's
       )
       if (p.verdict === 'drop') log(r, r.state, r.state, `criterion dropped: ${d.text}`)
       else if (revise) log(r, r.state, r.state, `criterion back: ${d.text}`)
@@ -610,7 +621,9 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
           if (!h) throw new Error('factory_accept_verdict: this chat accepted nothing to revert')
           if (!(h.r.held_until! > Date.now()))
             throw new Error(`factory_accept_verdict: ${h.r.key} is past its held window`)
-          mods().decide(h.r, 'escaped', `reverted by role:${h.name}${note ? `: ${gist(note)}` : ''}`)
+          mods().decide(h.r, 'escaped', `reverted by role:${h.name}${note ? `: ${gist(note)}` : ''}`, {
+            by: `role:${h.name}`,
+          })
           return {}
         }
         if (!o || accepting(o.r) !== o.name)
@@ -627,7 +640,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
         const note = p.note?.trim() || null
         if (p.verdict === 'seen') {
           if (r.state !== 'accepted' || !r.report) throw new Error(`${r.key} has no acceptance by a role to see`)
-          log(r, r.state, r.state, note ? `seen by the human: ${note}` : 'seen by the human')
+          log(r, r.state, r.state, note ? `seen by the human: ${note}` : 'seen by the human', { by: 'the human' })
           set(r, { report: 0 })
           return mods().view(r)
         }
@@ -635,7 +648,9 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
         if (r.state === 'pr' && p.verdict === 'accept' && config(r.project)?.merge) {
           if (!r.sha) throw new Error(`${r.key} has no candidate sha to accept`)
           set(r, { signed: r.sha })
-          log(r, r.state, r.state, `accepted by the human at ${r.sha.slice(0, 12)}${note ? `: ${note}` : ''}`)
+          log(r, r.state, r.state, `accepted by the human at ${r.sha.slice(0, 12)}${note ? `: ${note}` : ''}`, {
+            by: 'the human',
+          })
           return mods().view(r)
         }
         if (r.state !== 'delivered')

@@ -38,6 +38,8 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
           to: r.to_state,
           reason: r.reason && settings.redactStored(r.reason),
           run: r.run,
+          by: r.by,
+          p: r.p,
         })) // a question's or answer's gist: an agent's
         const ps = db.projects()
         const decisions = store.listDecisions(p.project).filter(mods().openOf).map(mods().decisionOf)
@@ -57,6 +59,7 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
             ),
           ),
           providers: store.providersOut().map(({ waits: _, project: __, ...x }) => x),
+          slots: { wip: db.settings('host').factory?.wip ?? null, held: mods().held() },
         }
       },
       // From the log, by each run's moves; a run's dollars from its row, or its snapshot once its key ran again.
