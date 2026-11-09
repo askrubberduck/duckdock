@@ -334,12 +334,8 @@ export function createScanner(o: {
   let stopped = false
 
   const covered = db.query(`
-    SELECT 1
-    FROM usage
-    WHERE agent = ?1
-      AND agent_session = ?2
-      AND source = 'live'
-      AND ?3 BETWEEN started - 5000 AND ts + 5000
+    SELECT 1 FROM usage
+    WHERE agent = ?1 AND agent_session = ?2 AND source = 'live' AND ?3 BETWEEN started - 5000 AND ts + 5000
     LIMIT 1
   `)
   const own = db.query<OwnRow, Bind>(`
@@ -411,8 +407,7 @@ export function createScanner(o: {
     return { id: null, name: basename(cwd), path: cwd }
   }
   const unowned = db.query<{ cwd: string }, Bind>(`
-    SELECT DISTINCT cwd
-    FROM usage
+    SELECT DISTINCT cwd FROM usage
     WHERE project_id IS NULL AND source = 'transcript' AND cwd IS NOT NULL
   `)
   const adoptRows = db.query(`
@@ -636,13 +631,11 @@ export function createScanner(o: {
     missing: () =>
       db
         .query<{ n: number }, Bind>(`
-          SELECT count(*) AS n
-          FROM sessions s
+          SELECT count(*) AS n FROM sessions s
           WHERE s.agent IN ('claude', 'codex')
             AND s.agent_session_id IS NOT NULL
             AND EXISTS (
-              SELECT 1
-              FROM events e
+              SELECT 1 FROM events e
               WHERE e.session_id = s.id
                 AND e.type = 'turn_end'
                 AND e.ts >= coalesce((SELECT max(ts) FROM events m WHERE m.session_id = s.id AND m.type = 'moved'), 0)

@@ -679,16 +679,18 @@ export function createFactoryStore(raw: Database) {
   const HOLDS = "(state = 'merged' OR (state = 'accepted' AND held_until IS NOT NULL))"
 
   // A row's columns f set, updated_at now; where's ? bound to keys.
-  const update = (table: string, f: Record<string, SQLQueryBindings>, where: string, ...keys: SQLQueryBindings[]) =>
-    raw
+  const update = (table: string, f: Record<string, SQLQueryBindings>, where: string, ...keys: SQLQueryBindings[]) => {
+    const sets = Object.keys(f)
+      .map((k) => `${k} = ?`)
+      .join(', ')
+    return raw
       .query(`
         UPDATE ${table}
-        SET ${Object.keys(f)
-          .map((k) => `${k} = ?`)
-          .join(', ')}, updated_at = ?
+        SET ${sets}, updated_at = ?
         WHERE ${where}
       `)
       .run(...Object.values(f), Date.now(), ...keys)
+  }
 
   return {
     get,
@@ -710,10 +712,9 @@ export function createFactoryStore(raw: Database) {
     dropAsks: () => raw.run('UPDATE factory_items SET ask = NULL'),
     building: () =>
       raw
-        .query<Pick<ItemRow, 'project' | 'key' | 'views'>, Bind>(`
-          SELECT project, key, views FROM factory_items
-          WHERE views LIKE '%"building"%'
-        `)
+        .query<Pick<ItemRow, 'project' | 'key' | 'views'>, Bind>(
+          `SELECT project, key, views FROM factory_items WHERE views LIKE '%"building"%'`,
+        )
         .all(),
     // The columns set without updated_at: the item did not move.
     setViews: (project: string, key: string, vs: ViewState[]) =>
@@ -830,10 +831,9 @@ export function createFactoryStore(raw: Database) {
         .get(project, key, run)?.spent,
     spawnTree: (project: string) =>
       raw
-        .query<Pick<ItemRow, 'key' | 'spawned_from' | 'max_usd' | 'state'>, Bind>(`
-          SELECT key, spawned_from, max_usd, state FROM factory_items
-          WHERE project = ?
-        `)
+        .query<Pick<ItemRow, 'key' | 'spawned_from' | 'max_usd' | 'state'>, Bind>(
+          'SELECT key, spawned_from, max_usd, state FROM factory_items WHERE project = ?',
+        )
         .all(project),
     // The project's other items, newest first (the gate's open tasks).
     othersOf: (project: string, key: string) =>
@@ -920,10 +920,7 @@ export function createFactoryStore(raw: Database) {
             .query(`
               UPDATE ${t}
               SET held_until = held_until + (? - held_days) * 86400000, held_days = ?
-              WHERE project = ?
-                AND state IN (${sqlIn(HELD)})
-                AND held_days IS NOT NULL
-                AND held_days != ?
+              WHERE project = ? AND state IN (${sqlIn(HELD)}) AND held_days IS NOT NULL AND held_days != ?
             `)
             .run(d, d, project, d)
         }
@@ -1029,11 +1026,9 @@ export function createFactoryStore(raw: Database) {
     runsIn: (project: string) => raw.query<RunRow, Bind>('SELECT * FROM factory_runs WHERE project = ?').all(project),
     runStates: (project: string, key: string) =>
       raw
-        .query<Pick<RunRow, 'run' | 'state'>, Bind>(`
-          SELECT run, state FROM factory_runs
-          WHERE project = ? AND key = ?
-          ORDER BY run
-        `)
+        .query<Pick<RunRow, 'run' | 'state'>, Bind>(
+          'SELECT run, state FROM factory_runs WHERE project = ? AND key = ? ORDER BY run',
+        )
         .all(project, key),
     runOf: (project: string, key: string, run: number) =>
       raw
@@ -1285,9 +1280,9 @@ export function createFactoryStore(raw: Database) {
       raw
         .query<VerdictRow, Bind>(`
           SELECT * FROM factory_verdicts
-          WHERE project = ?
-            AND key = ?
-            AND run = ? ${round === undefined ? '' : 'AND round = ?'} ${seat === undefined ? '' : 'AND seat = ?'}
+          WHERE project = ? AND key = ? AND run = ?
+            ${round === undefined ? '' : 'AND round = ?'}
+            ${seat === undefined ? '' : 'AND seat = ?'}
           ORDER BY rowid DESC
           LIMIT 1
         `)
@@ -1309,9 +1304,7 @@ export function createFactoryStore(raw: Database) {
     ) =>
       raw
         .query(`
-          INSERT INTO factory_verdicts (
-            project, key, run, round, seat, sha, pass, criteria, notes, ts
-          )
+          INSERT INTO factory_verdicts (project, key, run, round, seat, sha, pass, criteria, notes, ts)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `)
         .run(r.project, r.key, r.run, r.round, r.seat, r.sha, pass, criteria, notes, Date.now()),
@@ -1424,7 +1417,8 @@ export function createFactoryStore(raw: Database) {
       const w = whereOf(project)
       return raw
         .query<LessonRow, Bind>(`
-          SELECT * FROM factory_lessons ${w[0] ? `${w[0]} AND` : 'WHERE'} state = 'proposed'
+          SELECT * FROM factory_lessons
+          ${w[0] ? `${w[0]} AND` : 'WHERE'} state = 'proposed'
           ORDER BY id
         `)
         .all(...w[1])
@@ -1668,13 +1662,7 @@ export function createFactoryStore(raw: Database) {
       raw
         .query<Pick<DecisionRow, 'verdict'>, Bind>(`
           SELECT verdict FROM factory_decisions
-          WHERE project = ?
-            AND key = ?
-            AND run = ?
-            AND subject = ?
-            AND criterion = ?
-            AND by = 'human'
-            AND id > ?
+          WHERE project = ? AND key = ? AND run = ? AND subject = ? AND criterion = ? AND by = 'human' AND id > ?
           ORDER BY id
           LIMIT 1
         `)
@@ -1683,13 +1671,7 @@ export function createFactoryStore(raw: Database) {
       raw
         .query<Pick<DecisionRow, 'subject' | 'verdict' | 'reason'>, Bind>(`
           SELECT subject, verdict, reason FROM factory_decisions
-          WHERE project = ?
-            AND key = ?
-            AND run = ?
-            AND subject = ?
-            AND criterion = ?
-            AND by = 'human'
-            AND id > ?
+          WHERE project = ? AND key = ? AND run = ? AND subject = ? AND criterion = ? AND by = 'human' AND id > ?
           ORDER BY id
           LIMIT 1
         `)
