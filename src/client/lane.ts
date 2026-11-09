@@ -689,3 +689,20 @@ export function pathOf(i: FactoryItem, log: FactoryLog[] = []): Station[] {
 // A gate step as one line: gate · go · decide .96.
 export const pathText = (s: Station) =>
   [t('page.st.gate'), s.gate && t(`factory.path.${s.gate}`), s.by].filter(Boolean).join(' · ')
+
+// [factory.merge]'s facts M1–M9 and [factory.release]'s R1–R5 as a scale, from the wait its item carries ("waits for
+// M6 (...)", hostd's mergeWait, releaseWait): those before it met (d), it the current (c), the rest ahead; no wait,
+// or any other text ("ready at …"): all met.
+export const MERGE_FACTS = ['M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7', 'M8', 'M9'] as const
+export const RELEASE_FACTS = ['R1', 'R2', 'R3', 'R4', 'R5'] as const
+export function factsOf(
+  wait: string | null | undefined,
+  ids: readonly string[],
+): { id: string; mark: 'd' | 'c' | '' }[] {
+  const at = ids.indexOf(/^waits for ([MR]\d)\b/.exec(wait ?? '')?.[1] ?? '')
+  return ids.map((id, n) => ({ id, mark: at < 0 || n < at ? 'd' : n === at ? 'c' : '' }))
+}
+// The facts waiting on the human: M5, M6 (their accept), R5 (their sign-off).
+export const HUMAN_FACTS: readonly string[] = ['M5', 'M6', 'R5']
+// The project's runs joined to its release candidate: landed, merged, not yet released.
+export const candidateOf = (items: FactoryItem[]) => items.filter((i) => i.state === 'merged' && i.releaseWait)

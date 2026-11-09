@@ -12,8 +12,15 @@ import {
   laneOrder,
   classable,
   classNames,
-  pipsOf,
+  critsOf,
+  factsOf,
+  HUMAN_FACTS,
+  MERGE_FACTS,
+  pathOf,
+  pathText,
   queueIn,
+  RELEASE_FACTS,
+  stationLabel,
   short,
   standing,
   titleOf,
@@ -22,9 +29,11 @@ import {
 } from '../client/lane.ts'
 import { providerOut } from '../client/look.ts'
 import { decisionModels } from '../client/models.ts'
+import type { Loads } from '../client/system.ts'
 import { t } from '../i18n/index.ts'
 import { RUNNING, type FactoryItem, type Project, type Result, type Session, type SessionId } from '../protocol.ts'
 import { Spent, StatePip } from './chat-cards.tsx'
+import { Facts, hostBoard, releaseRow } from './factory-board.tsx'
 import { EnqueueForm } from './factory-enqueue.tsx'
 import { Lessons } from './factory-lessons.tsx'
 import type { NeedEntry } from './factory-needs.tsx'
@@ -41,7 +50,6 @@ import {
   type FactoryProject,
 } from './factory-parts.tsx'
 import type { Enqueue, FactoryView, Lists, SetUp } from './factory.tsx'
-import { Pips } from './lane.tsx'
 import { links } from './markdown.tsx'
 import type { Client } from './modals.tsx'
 import { loadout } from './models.tsx'
@@ -64,6 +72,7 @@ export type LineModel = {
   ctx: { at: Anchor; items: MenuItems } | null
   typesafe: Record<string, string | undefined>
   shown: [string, Result<'factory.list'>][]
+  loads: Loads
   projects: FactoryProject[]
   candidates: { host: string; p: Project }[]
   first: FactoryProject | undefined
@@ -252,7 +261,10 @@ export const lineRow = (
           {i.parent && <span className="dim"> · {epicOf(i)}</span>}
         </td>
         <td>
-          <Pips ps={pipsOf(i)} />
+          <Path
+            p={p}
+            i={i}
+          />
         </td>
         <td title={s.text}>
           <StatePip state={i.state} /> <span className={`fac-why ${s.tone}`}>{s.text}</span>
@@ -347,7 +359,7 @@ export const lineRow = (
 }
 
 export const factoryLine = (
-  { client, pre, lists, err, tick, form, bare, ctx, typesafe, shown, projects, candidates, first }: LineModel,
+  { client, pre, lists, err, tick, form, bare, ctx, typesafe, shown, loads, projects, candidates, first }: LineModel,
   { setUp, setTick, setBare, setCtx, act, row }: LineActions,
 ) => (
   <>
@@ -402,6 +414,7 @@ export const factoryLine = (
         </div>
       ))}
     <div className="fac-body">
+      {hostBoard(shown, projects, loads)}
       {form && (
         <EnqueueForm
           client={client}
@@ -452,7 +465,7 @@ export const factoryLine = (
             return (
               <div
                 key={`${p.host}/${p.id}`}
-                className="fac-queue"
+                className={`fac-queue${p.halted ? ' andon' : ''}`}
                 data-project={p.id}
               >
                 <div className={`fac-qh${p.halted || p.paused ? ' stopped' : ''}`}>
@@ -531,17 +544,6 @@ export const factoryLine = (
                     ))}
                   {sameFamily(p.config) && <span className="badge fac-halted">{t('factory.sameFamily')}</span>}
                   <span className="grow" />
-                  {p.signoff && (
-                    <button
-                      className="sm primary"
-                      title={p.signoff}
-                      onClick={() =>
-                        act(client.call(p.host, 'factory.release_signoff', { project: p.id, sha: p.signoff! }))
-                      }
-                    >
-                      {t('factory.signoff', { sha: short(p.signoff) })}
-                    </button>
-                  )}
                   {!p.halted && (
                     <button
                       className="sm"
@@ -558,12 +560,13 @@ export const factoryLine = (
                     />
                   )}
                 </div>
+                {releaseRow(p, client, act)}
                 {rows.length > 0 && (
                   <table className="fac-q">
                     <colgroup>
                       <col style={{ width: 96 }} />
                       <col />
-                      <col style={{ width: 110 }} />
+                      <col style={{ width: '28%' }} />
                       <col />
                       <col style={{ width: 120 }} />
                       <col style={{ width: 196 }} />
@@ -572,7 +575,7 @@ export const factoryLine = (
                       <tr>
                         <th>{t('factory.lane.ticket')}</th>
                         <th>{t('factory.lane.task')}</th>
-                        <th title={t('factory.lane.stages')}>{t('factory.lane.stage')}</th>
+                        <th>{t('factory.lane.path')}</th>
                         <th>{t('factory.lane.where')}</th>
                         <th>$</th>
                         <th />
@@ -651,5 +654,53 @@ export const factoryLine = (
     )}
   </>
 )
+
+// A row's path: the steps it passed (pathOf, the current one aside: standing() says it), the newest at the right edge;
+// then, where it stands now, the current inspection's criteria one by one, or its merge's or release's facts as a scale.
+function Path({ p, i }: { p: FactoryProject; i: FactoryItem }) {
+  const steps = pathOf(i, p.log).filter((s) => s.mark !== 'c')
+  const wait = i.state === 'pr' ? i.mergeWait : i.state === 'merged' ? i.releaseWait : null
+  const facts = wait ? factsOf(wait, i.state === 'pr' ? MERGE_FACTS : RELEASE_FACTS) : []
+  const human = facts.some((f) => f.mark === 'c' && HUMAN_FACTS.includes(f.id))
+  return (
+    <div className="fac-sts">
+      {steps.map((s, n) => (
+        <span
+          key={n}
+          className={`fac-st${s.mark === 'x' ? ' bad' : ''}`}
+          title={s.reason ?? undefined}
+        >
+          {s.kind === 'gate' ? pathText(s) : [stationLabel(s), s.by].filter(Boolean).join(' · ')}
+        </span>
+      ))}
+      {i.state === 'reviewing' && (
+        <span
+          className="fac-st cur"
+          data-crits
+        >
+          {t('page.st.review')}{' '}
+          {critsOf(i.prompt, i.verdict).map((c, n) => (
+            <span
+              key={n}
+              className={`fac-crit ${c.mark}`}
+              title={c.text}
+            >
+              {c.mark === 'pass' ? '✓' : c.mark === 'fail' ? '✗' : '·'}
+            </span>
+          ))}
+        </span>
+      )}
+      {facts.length > 0 && (
+        <span
+          className={`fac-st cur${human ? ' hu' : ''}`}
+          title={wait ?? undefined}
+          data-facts={i.state}
+        >
+          {t(i.state === 'pr' ? 'page.st.merge' : 'factory.rel.release')} <Facts facts={facts} />
+        </span>
+      )}
+    </div>
+  )
+}
 
 const url = (s: string | null) => (s && /^https:\/\/\S+$/.test(s) ? s : undefined)

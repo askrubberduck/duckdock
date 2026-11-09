@@ -12,8 +12,10 @@ import {
   critsOf,
   escapable,
   factoryCounts,
+  factsOf,
   laneOf,
   laneOrder,
+  MERGE_FACTS,
   needKind,
   needOf,
   needsHuman,
@@ -25,6 +27,7 @@ import {
   pipText,
   railOf,
   rankBefore,
+  RELEASE_FACTS,
   runsOf,
   standing,
   toPrOk,
@@ -476,4 +479,15 @@ test("a queue row's path: a product's revision, research, an epic's split, a req
     ]),
   ).toEqual(['in:d', 'gate:x kill you', 'in:d', 'gate:d go you', 'queue:c'])
   expect([byText('decide:x', 0.996), byText('decide:x', 0.994)]).toEqual(['decide 1.0', 'decide .99'])
+})
+
+test('the merge and release scales from the wait hostd wrote: met before it, current at it, ahead after; else all met', () => {
+  const marks = (w: string | null, ids: readonly string[]) =>
+    factsOf(w, ids)
+      .map((f) => f.mark || '.')
+      .join('')
+  expect(marks("waits for M6 (the human's accept on 7c41d0e2a9b8)", MERGE_FACTS)).toBe('dddddc...')
+  expect(marks("waits for R5 (the human's sign-off on 3f2a9c1e7b5d)", RELEASE_FACTS)).toBe('ddddc')
+  expect(marks('ready at 3f2a9c1e7b5d', RELEASE_FACTS)).toBe('ddddd')
+  expect(marks(null, MERGE_FACTS)).toBe('ddddddddd')
 })
