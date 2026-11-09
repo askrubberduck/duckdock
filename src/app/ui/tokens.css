@@ -19,7 +19,7 @@
   --ok: #1a7f45;
   --warn: #9a6400;
   --err: #c4314b;
-  --agent-claude: #bf5415;
+  --agent-claude: #a3388a;
   --agent-codex: #0f7f73;
   --agent-opencode: #7a4fd0;
   --agent-antigravity: #2f6fd6;
@@ -154,7 +154,7 @@
     --ok: #5fd38d;
     --warn: #f2c35b;
     --err: #fe9ea6;
-    --agent-claude: #f5a97f;
+    --agent-claude: #eda2d9;
     --agent-codex: #7fdccb;
     --agent-opencode: #c5abfe;
     --agent-antigravity: #8dbbff;
@@ -223,7 +223,7 @@
   --ok: #5fd38d;
   --warn: #f2c35b;
   --err: #fe9ea6;
-  --agent-claude: #f5a97f;
+  --agent-claude: #eda2d9;
   --agent-codex: #7fdccb;
   --agent-opencode: #c5abfe;
   --agent-antigravity: #8dbbff;
