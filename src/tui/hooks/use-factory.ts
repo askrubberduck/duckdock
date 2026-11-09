@@ -4,7 +4,7 @@ import { pollLoads, type Loads } from '../../client/system.ts'
 import { FACTORY_FALLBACK_MS } from '../../client/ticket-lane.ts'
 import { type Client } from '../../client/types.ts'
 import { feed, onViewEnd, buildingIn } from '../../client/views.ts'
-import { type Result, type ProjectId } from '../../protocol.ts'
+import { type FactoryMetrics, type Result, type ProjectId } from '../../protocol.ts'
 import { connectedHosts } from '../nav.ts'
 import { type ViewsLab } from '../views-lab.ts'
 import { type Nav } from './use-nav.ts'
@@ -24,15 +24,21 @@ export function useFactory(m: FactoryModel) {
   // app or by `duckdock factory answer`. A builder's dispute of a
   // criterion: keep or drop it, in the running item's choice; a document a role accepted under role+report: seen.
   const [fac, setFac] = useState<Record<string, Result<'factory.list'>>>({})
+  const [metrics, setMetrics] = useState<Record<string, FactoryMetrics[]>>({}) // by host, for the status line
   const facOpen = pop?.k === 'menu' && pop.kind === 'factory'
   useEffect(() => {
     if (!facOpen) return
     let live = true
-    const one = (h: string) =>
+    const one = (h: string) => {
       void call(h, 'factory.list', {}).then(
         (r) => live && (feed(h, r.items), setFac((m) => ({ ...m, [h]: r }))),
         () => {},
       )
+      void call(h, 'factory.metrics', {}).then(
+        (r) => live && setMetrics((m) => ({ ...m, [h]: r })),
+        () => {},
+      )
+    }
     const load = () => connectedHosts().forEach(one)
     load()
     const timer = setInterval(load, FACTORY_FALLBACK_MS),
@@ -62,6 +68,6 @@ export function useFactory(m: FactoryModel) {
     return () => void (onViewEnd(null), clearInterval(timer), off())
   }, [facOpen, viewsOn()])
 
-  return { fac, setFac, loads }
+  return { fac, setFac, loads, metrics }
 }
 export type Factory = ReturnType<typeof useFactory>

@@ -2,7 +2,14 @@ import { expect, test } from 'bun:test'
 
 import { t } from '../i18n/index.ts'
 import { asProjectId, asWorkspaceId } from '../ids.ts'
-import { canMove, landed, type FactoryItem, type FactoryLog, type FactoryState } from '../protocol.ts'
+import {
+  canMove,
+  landed,
+  type FactoryItem,
+  type FactoryLog,
+  type FactoryMetrics,
+  type FactoryState,
+} from '../protocol.ts'
 import { factoryItem, item as pageItem, log, view } from './lane-fixture.ts'
 import {
   acceptable,
@@ -15,6 +22,7 @@ import {
   factsOf,
   laneOf,
   laneOrder,
+  lineStats,
   MERGE_FACTS,
   needKind,
   needOf,
@@ -45,6 +53,79 @@ test("a host's Factory counts: Needs you (lost admission, lesson, pending decisi
     admission: { p: { lost: true }, q: { lost: false } },
   } as never
   expect(factoryCounts(r)).toEqual({ needs: 4, gate: 2 })
+})
+
+test("the line's numbers: summed over hosts, $ weighted by kept, decisions within the metrics' days", () => {
+  const m = (o: Partial<FactoryMetrics>): FactoryMetrics => ({
+    project: asProjectId('p'),
+    days: 7,
+    closed: { kept: 0, escaped: 0, closed: 0, dropped: 0 },
+    held: null,
+    usdPerKept: null,
+    fpy: { k: 0, n: 0 },
+    limited: { k: 0, n: 0 },
+    humanMin: 0,
+    inWindow: 0,
+    ...o,
+  })
+  const by = (b: string | null, ts = now): FactoryLog => ({
+    project: asProjectId('p'),
+    key: 'K',
+    run: 1,
+    ts,
+    from: null,
+    to: 'queued',
+    reason: null,
+    by: b,
+    p: null,
+  })
+  const lists = [
+    {
+      items: [item('B1', 'queued', { blocked: true }), item('N1', 'waiting-human')],
+      log: [
+        by('decide:claude'),
+        by('product:p'),
+        by('the human'),
+        by('the human', now - 8 * 86_400_000),
+        by('rule 1'),
+        by(null),
+      ],
+      configured: { p: {}, q: {} },
+      halted: [asProjectId('q')],
+    },
+    { items: [], log: [by('decide:claude')], configured: { r: {} }, halted: [] },
+  ] as never
+  const metrics = [
+    m({
+      closed: { kept: 1, escaped: 1, closed: 2, dropped: 0 },
+      usdPerKept: 4,
+      fpy: { k: 1, n: 2 },
+      humanMin: 5,
+      inWindow: 2,
+    }),
+    m({
+      closed: { kept: 3, escaped: 0, closed: 3, dropped: 0 },
+      usdPerKept: 2,
+      fpy: { k: 2, n: 2 },
+      humanMin: 10,
+      inWindow: 1,
+    }),
+  ]
+  expect(lineStats(lists, metrics, now)).toEqual({
+    usdPerKept: 2.5,
+    fpy: 0.75,
+    humanMin: 15,
+    by: { decide: 2, product: 1, human: 1 },
+    merged: 3,
+    kept: 4,
+    escaped: 1,
+    blocked: 1,
+    needs: 1,
+    halted: 1,
+    projects: 3,
+  })
+  // nothing kept, nothing judged: no $ and no fpy
+  expect(lineStats([], [m({})], now)).toMatchObject({ usdPerKept: null, fpy: null, projects: 0 })
 })
 
 test("the queue's order: needs you, running, queued, blocked, held, done; dropped off it; as put on within a lane", () => {

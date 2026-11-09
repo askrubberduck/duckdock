@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // The Factory screen's small pieces: its lines (summary, outcomes, kinds, router), item chips, view buttons and the
 // projects it shows.
-import { classTip } from '../client/lane.ts'
+import { andon, classTip, type LineStats as Stats } from '../client/lane.ts'
 import { state } from '../client/store.ts'
 import { kindName, t } from '../i18n/index.ts'
 import { asProjectId } from '../ids.ts'
@@ -81,6 +81,38 @@ export const routeLine = (r: FactoryRoute) =>
       )
       .join(' · '),
   })
+
+// The line's numbers (lineStats) over every project shown, under the Line's bar.
+export const LineStats = ({ s }: { s: Stats }) => (
+  <div className="fac-stats">
+    <span>
+      {t('factory.stats.usd')} <b>{s.usdPerKept === null ? '—' : `$${s.usdPerKept.toFixed(2)}`}</b>
+    </span>
+    <span>
+      {t('factory.stats.fpy')} <b>{s.fpy === null ? '—' : `${pct(s.fpy)}%`}</b>
+    </span>
+    <span>
+      {t('factory.stats.human')} <b>{t('factory.stats.min', { n: Math.round(s.humanMin) })}</b>
+    </span>
+    <span>
+      {t('factory.stats.by')} <b>{t('factory.stats.byValue', { d: s.by.decide, p: s.by.product, h: s.by.human })}</b>
+    </span>
+    <span>
+      {t('factory.stats.mk')}{' '}
+      <b>
+        {s.merged} · {s.kept}
+        {s.escaped ? ` · ✕${s.escaped}` : ''}
+      </b>
+    </span>
+    <span className={`blk${s.blocked ? ' on' : ''}`}>
+      {t('factory.stats.blocked')} <b>{s.blocked}</b>
+    </span>
+    <span className={`needs${s.needs ? ' on' : ''}`}>
+      {t('factory.view.needs')} <b>{s.needs}</b>
+    </span>
+    <span className={`andon${andon(s).stopped ? ' stop' : ''}`}>{andon(s).text}</span>
+  </div>
+)
 
 // An item's kind, as a chip.
 export const Kind = ({ i }: { i: FactoryItem }) => <span className="fac-kind">{kindName(i.kind)}</span>

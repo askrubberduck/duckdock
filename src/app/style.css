@@ -4687,6 +4687,38 @@ details.plan:not([open]) > summary::after {
 .fac-strip .mark.warn {
   background: var(--warn);
 }
+/* The Line's numbers over every project (LineStats): a label and its value each, the andon at the end */
+.fac-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-3);
+  flex: none;
+  padding: var(--sp-1) var(--sp-3);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--text-xs);
+  color: var(--fg-muted);
+}
+.fac-stats b {
+  font: inherit;
+  font-family: var(--font-mono);
+  color: var(--fg);
+}
+.fac-stats .blk.on b {
+  color: var(--warn);
+}
+.fac-stats .needs.on b {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+.fac-stats .andon {
+  margin-left: auto;
+  color: var(--ok);
+}
+.fac-stats .andon.stop {
+  color: var(--err);
+  font-weight: 600;
+}
 /* Settings › host › Factory (settings-host-factory.tsx): a key a row, the layer its value comes from as a chip */
 .fac-pick select {
   max-width: 220px;

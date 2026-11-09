@@ -35,6 +35,7 @@ type PopupViewModel = Pick<Loadout, 'modelTarget' | 'slotLabel'>
     lines: number
     menuItems: (m: Extract<Pop, { k: 'menu' }>) => Item[]
     facHosts: () => Cell[][]
+    facStats: (max: number) => Cell[]
     slashRows: (max: number, w: number) => ReactNode
     syntax: SyntaxStyle
   }
@@ -48,6 +49,7 @@ export function popupView(m: PopupViewModel) {
     details,
     docRef,
     facHosts,
+    facStats,
     formFields,
     formPrompt,
     lines,
@@ -176,7 +178,7 @@ export function popupView(m: PopupViewModel) {
         q={pop.q}
         items={items}
         idx={selAt(pop, items)}
-        height={h - 4 - over}
+        height={h - 4 - over - (term ? 1 : 0)}
         prompt={pop.kind === 'add' ? `${pop.host}:` : '/'}
         pick={(idx) => (setPop({ ...pop, idx, sel: items[idx]?.id }), press('return'))}
       />
@@ -204,17 +206,23 @@ export function popupView(m: PopupViewModel) {
       >
         {term ? (
           <box
-            flexDirection={side ? 'row' : 'column'}
+            flexDirection="column"
             flexGrow={1}
           >
-            {!side && panel}
+            {segsText(facStats(cols - 6))}
             <box
-              flexDirection="column"
+              flexDirection={side ? 'row' : 'column'}
               flexGrow={1}
             >
-              {list}
+              {!side && panel}
+              <box
+                flexDirection="column"
+                flexGrow={1}
+              >
+                {list}
+              </box>
+              {!!side && panel}
             </box>
-            {!!side && panel}
           </box>
         ) : (
           list

@@ -262,14 +262,15 @@ test("factory settings from the host popup: a project value set, then reset to t
 })
 
 // The Terminal view: from 100 columns the host panel above the list and a ticket on two lines; from 172 beside it.
-test('/factory on 100 columns: the hosts above the list, a ticket on two lines, a follow-up under its parent', async () => {
+test("/factory on 100 columns: the line's numbers, the hosts above the list, a ticket on two lines, a follow-up under its parent", async () => {
   const h = await line({ width: 100 })
   await h.until(
     'the panel and the rows',
     (s) =>
       /Hosts · slots and load[^]*local +host 4\/– · demo 4\/1[^]*\n[^\n]*cpu ▕[^]*── demo · local/.test(s)
       && /ENG-167 [^\n]*\n[^\n]*needs you: disputes c2/.test(s)
-      && /ENG-163 [^\n]*\n[^\n]*needs you: asks you[^\n]*\n[^\n]*└─ FP-1 /.test(s),
+      && /ENG-163 [^\n]*\n[^\n]*needs you: asks you[^\n]*\n[^\n]*└─ FP-1 /.test(s)
+      && /\$\/result \S+ +fpy \S+ +[^\n]*Needs you \d+ +● line running/.test(s),
   )
 })
 
