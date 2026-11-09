@@ -482,7 +482,13 @@ export function App({ deps }: { deps: AppDeps }) {
                                 )
                               : m.kind === 'factory'
                                 ? factoryItems(
-                                    { fac: factory.fac, cols, slots: loadout.slots, now: Date.now() },
+                                    {
+                                      fac: factory.fac,
+                                      loads: factory.loads,
+                                      cols,
+                                      slots: loadout.slots,
+                                      now: Date.now(),
+                                    },
                                     {
                                       clock: Date.now,
                                       setFac: factory.setFac,

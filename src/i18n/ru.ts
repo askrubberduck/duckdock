@@ -1898,6 +1898,7 @@ export const ru: Record<keyof typeof en, string> = {
   'factory.cmd': 'Фабрика: очередь линии, andon и журнал',
   'factory.empty': 'Ни один проект пока не запускает фабрику.',
   'factory.halted': 'остановлена',
+  'factory.hot': '{host} перегружен · load {load}/{cpus} · память {mem}%',
   'factory.halt': 'Остановить',
   'factory.resume': 'Запустить',
   'factory.providerOut': '{who} недоступен до {at}',

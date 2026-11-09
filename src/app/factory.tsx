@@ -31,6 +31,7 @@ import { useEffect, useState } from 'react'
 
 import { needsHuman } from '../client/lane.ts'
 import { state, msg } from '../client/store.ts'
+import { hot, hotLine, pollLoads, type Loads } from '../client/system.ts'
 import { FACTORY_FALLBACK_MS, onFactory } from '../client/ticket-lane.ts'
 import { feed } from '../client/views.ts'
 import { t } from '../i18n/index.ts'
@@ -118,11 +119,19 @@ export function Factory({
   const [escaping, setEscaping] = useState({ k: '', why: '' })
   const [drag, setDrag] = useState('') // Line: the queued row being dragged, its k
   const [ctx, setCtx] = useState<{ at: Anchor; items: MenuItems } | null>(null) // Line: a row's acts, by right-click or ⋯
-  const up = state.hosts.filter((h) => h.connected).map((h) => h.name)
+  const connected = () => state.hosts.filter((h) => h.connected).map((h) => h.name)
+  const up = connected()
   const [typesafe, setTypesafe] = useState<Record<string, string | undefined>>({}) // each host's TypeSafe model (HostSettings.typesafe), for the pickers; read with each poll
   // Each host's list as it comes (a slow host holds back no other); again when hostd says a line changed, else the next
   // poll once all answered.
   useEffect(() => onFactory(client, () => setTick((n) => n + 1)), [])
+  // Each connected host's machine while the screen is open; a hot one says so under the bar.
+  const [loads, setLoads] = useState<Loads>({})
+  useEffect(() => pollLoads(client.call, connected, setLoads), [])
+  const hotHosts = up.flatMap((h) => {
+    const s = loads[h]?.at(-1)
+    return s && hot(s) ? [hotLine(h, s)] : []
+  })
   useEffect(() => {
     let live = true,
       timer: Timer | undefined
@@ -390,6 +399,14 @@ export function Factory({
           onClick={close}
         />
       </div>
+      {hotHosts.map((x) => (
+        <div
+          key={x}
+          className="banner warn"
+        >
+          {x}
+        </div>
+      ))}
       {phone && fv !== 'needs' && (
         <div
           className="work-chips"

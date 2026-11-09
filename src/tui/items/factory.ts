@@ -21,6 +21,7 @@ import {
 import { providerOut, spent } from '../../client/look.ts'
 import { decisionModels, type Slot } from '../../client/models.ts'
 import { key, notify, state, type Key } from '../../client/store.ts'
+import { hot, hotLine, type Loads } from '../../client/system.ts'
 import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { asProjectId } from '../../ids.ts'
@@ -43,7 +44,7 @@ import type { Item, Pop, Run, SetPop } from './pop.ts'
 type Lists = Record<string, Result<'factory.list'>>
 // fac: each connected host's factory.list, as /factory last read it.
 // now: the time the rows are built (a row's run opens its choice then); clock: the time a later popup opens.
-export type FactoryModel = { fac: Lists; cols: number; slots: Slot[] | undefined; now: number }
+export type FactoryModel = { fac: Lists; loads?: Loads; cols: number; slots: Slot[] | undefined; now: number }
 export type FactoryActions = {
   clock: () => number
   setFac: (f: (m: Lists) => Lists) => void
@@ -70,7 +71,7 @@ export type FactoryActions = {
 
 // /factory's rows (see App's fac): each connected host's line by project, its head row, its items and their choices.
 export function factoryItems(
-  { fac, cols, slots, now }: FactoryModel,
+  { fac, loads = {}, cols, slots, now }: FactoryModel,
   {
     clock,
     setFac,
@@ -528,7 +529,13 @@ export function factoryItems(
           ),
       })),
     )
+  // A hot host first (host.system, polled while /factory is open).
+  const hots = connectedHosts().flatMap((h): Item[] => {
+    const s = loads[h]?.at(-1)
+    return s && hot(s) ? [{ id: `${h}/hot`, left: hotLine(h, s), right: '', fg: C.warn }] : []
+  })
   return [
+    ...hots,
     ...outs,
     ...(rows.length
       ? rows
