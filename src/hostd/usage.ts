@@ -29,9 +29,7 @@ export function usageTables(db: Database): void {
     cost_usd REAL, cost_estimated INTEGER NOT NULL DEFAULT 0,
     source TEXT NOT NULL, account_assumed INTEGER NOT NULL DEFAULT 0, started INTEGER,
     PRIMARY KEY (agent, agent_session, turn, model))`)
-  // started: a live turn's turn_start; its span tells the transcript turns it covers (usage-scan). Dev DBs lack it.
-  if (!(db.query('PRAGMA table_info(usage)').all() as { name: string }[]).some((c) => c.name === 'started'))
-    db.run('ALTER TABLE usage ADD COLUMN started INTEGER')
+  // started: a live turn's turn_start; its span tells the transcript turns it covers (usage-scan).
   db.run('CREATE INDEX IF NOT EXISTS usage_ts ON usage (ts)')
   db.run(
     'CREATE TABLE IF NOT EXISTS usage_cursor (path TEXT PRIMARY KEY, mtime INTEGER NOT NULL, offset INTEGER NOT NULL)',
