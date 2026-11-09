@@ -238,7 +238,6 @@ type SearchRow = {
   more: string
 }
 type SeqRow = { project: ProjectId; n: number }
-type Cols = { name: string } // PRAGMA table_info's
 // A provider out for the host (ProviderOut; waits: outages and failed probes in a row; project: the one it went out
 // in, whose env the probe reads).
 export type Out = ProviderOut & { waits: number; project: ProjectId }
@@ -315,34 +314,31 @@ export const toItem = (
 
 type Run = Pick<ItemRow, 'project' | 'key' | 'run'>
 
-// The tables made (or brought up to date), then their statements: each the line's one way to read or write that fact.
+// The tables made, then their statements: each the line's one way to read or write that fact.
 export function createFactoryStore(raw: Database) {
   raw.run(`CREATE TABLE IF NOT EXISTS factory_items (
     project TEXT NOT NULL, key TEXT NOT NULL, state TEXT NOT NULL, prompt TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
     turns INTEGER NOT NULL DEFAULT 0, cost_usd REAL NOT NULL DEFAULT 0, stall INTEGER NOT NULL DEFAULT 0, workspace TEXT, session TEXT,
-    reason TEXT, run INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (project, key))`)
+    reason TEXT, run INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+    sha TEXT, reviewer TEXT, round INTEGER NOT NULL DEFAULT 0, dirty INTEGER, base TEXT, criteria TEXT,
+    review_sent INTEGER NOT NULL DEFAULT 0, review_turns INTEGER NOT NULL DEFAULT 0, seat INTEGER NOT NULL DEFAULT 0, comment TEXT, watch TEXT, ask TEXT,
+    wait_until INTEGER, waits INTEGER NOT NULL DEFAULT 0, held_until INTEGER, held_days INTEGER, spent REAL NOT NULL DEFAULT 0, pr_base TEXT,
+    merged_at INTEGER, source TEXT NOT NULL DEFAULT 'human', spawned_from TEXT, acceptor TEXT NOT NULL DEFAULT 'human', max_usd REAL, max_turns INTEGER,
+    file INTEGER NOT NULL DEFAULT 0, kind TEXT NOT NULL DEFAULT 'code', doc INTEGER, blocked_by TEXT, blocked INTEGER NOT NULL DEFAULT 0, asking TEXT,
+    answer TEXT, roles TEXT, role_sent INTEGER NOT NULL DEFAULT 0, role_turns INTEGER NOT NULL DEFAULT 0, asks INTEGER NOT NULL DEFAULT 0, asks_attempt INTEGER NOT NULL DEFAULT 0,
+    dispute TEXT, disputes INTEGER NOT NULL DEFAULT 0, dropped_criteria TEXT, lowered INTEGER NOT NULL DEFAULT 0, accepted_by TEXT, report INTEGER NOT NULL DEFAULT 0,
+    lessons TEXT, done TEXT NOT NULL DEFAULT 'commits', builder_agent TEXT, builder_model TEXT, builder_asked TEXT, pick_agent TEXT,
+    pick_model TEXT, check_out TEXT, release TEXT, url TEXT, acceptance TEXT, ticket_at TEXT,
+    spec TEXT, desc TEXT, gate_by TEXT, parent TEXT, parent_title TEXT, seen_at TEXT,
+    signed TEXT, merge_wait TEXT, release_wait TEXT, writes TEXT, rows TEXT, views TEXT,
+    view_dir TEXT, class TEXT, class_by TEXT,
+    PRIMARY KEY (project, key))`)
   raw.run(`CREATE TABLE IF NOT EXISTS factory_log (
     project TEXT NOT NULL, key TEXT NOT NULL, ts INTEGER NOT NULL, from_state TEXT, to_state TEXT NOT NULL, reason TEXT, run INTEGER NOT NULL DEFAULT 1)`)
   // Append-only: each round's accepted verdicts, one a seat (its reviewers in turn, from 0). sha: the HEAD it reviewed.
   raw.run(`CREATE TABLE IF NOT EXISTS factory_verdicts (
     project TEXT NOT NULL, key TEXT NOT NULL, run INTEGER NOT NULL, round INTEGER NOT NULL, sha TEXT, pass INTEGER NOT NULL,
     criteria TEXT NOT NULL, notes TEXT NOT NULL DEFAULT '', ts INTEGER NOT NULL, seat INTEGER NOT NULL DEFAULT 0)`)
-  if (
-    !raw
-      .query<Cols, Bind>('PRAGMA table_info(factory_verdicts)')
-      .all()
-      .some((c) => c.name === 'seat')
-  )
-    raw.run('ALTER TABLE factory_verdicts ADD COLUMN seat INTEGER NOT NULL DEFAULT 0')
-  for (const t of ['factory_items', 'factory_log']) {
-    if (
-      !raw
-        .query<Cols, Bind>(`PRAGMA table_info(${t})`)
-        .all()
-        .some((c) => c.name === 'run')
-    )
-      raw.run(`ALTER TABLE ${t} ADD COLUMN run INTEGER NOT NULL DEFAULT 1`)
-  }
   // sha: the candidate, claimed and then reviewed; it is what gets pushed. The review's facts: its chat, the
   // round (one per claimed → reviewing), dirty and base at its start, the criteria, and this round's messages sent
   // to the reviewer and turns of it counted (fewer turns than messages on an idle chat: a turn a restart cut short).
@@ -374,108 +370,11 @@ export function createFactoryStore(raw: Database) {
   // (file), never run.
   // views: FactoryItem.views, JSON; view_dir: its gate views' detached worktree, removed as it leaves the gate.
   // class, class_by: FactoryItem's class, classBy; kept when the key is enqueued again (one class an item).
-  const cols = raw
-    .query<Cols, Bind>('PRAGMA table_info(factory_items)')
-    .all()
-    .map((c) => c.name)
-  for (const [c, d] of [
-    ['sha', 'TEXT'],
-    ['reviewer', 'TEXT'],
-    ['round', 'INTEGER NOT NULL DEFAULT 0'],
-    ['dirty', 'INTEGER'],
-    ['base', 'TEXT'],
-    ['criteria', 'TEXT'],
-    ['review_sent', 'INTEGER NOT NULL DEFAULT 0'],
-    ['review_turns', 'INTEGER NOT NULL DEFAULT 0'],
-    ['seat', 'INTEGER NOT NULL DEFAULT 0'],
-    ['comment', 'TEXT'],
-    ['watch', 'TEXT'],
-    ['ask', 'TEXT'],
-    ['wait_until', 'INTEGER'],
-    ['waits', 'INTEGER NOT NULL DEFAULT 0'],
-    ['held_until', 'INTEGER'],
-    ['held_days', 'INTEGER'],
-    ['spent', 'REAL NOT NULL DEFAULT 0'],
-    ['pr_base', 'TEXT'],
-    ['merged_at', 'INTEGER'],
-    ['source', "TEXT NOT NULL DEFAULT 'human'"],
-    ['spawned_from', 'TEXT'],
-    ['acceptor', "TEXT NOT NULL DEFAULT 'human'"],
-    ['max_usd', 'REAL'],
-    ['max_turns', 'INTEGER'],
-    ['file', 'INTEGER NOT NULL DEFAULT 0'],
-    ['kind', "TEXT NOT NULL DEFAULT 'code'"],
-    ['doc', 'INTEGER'],
-    ['blocked_by', 'TEXT'],
-    ['blocked', 'INTEGER NOT NULL DEFAULT 0'],
-    ['asking', 'TEXT'],
-    ['answer', 'TEXT'],
-    ['roles', 'TEXT'],
-    ['role_sent', 'INTEGER NOT NULL DEFAULT 0'],
-    ['role_turns', 'INTEGER NOT NULL DEFAULT 0'],
-    ['asks', 'INTEGER NOT NULL DEFAULT 0'],
-    ['asks_attempt', 'INTEGER NOT NULL DEFAULT 0'],
-    ['dispute', 'TEXT'],
-    ['disputes', 'INTEGER NOT NULL DEFAULT 0'],
-    ['dropped_criteria', 'TEXT'],
-    ['lowered', 'INTEGER NOT NULL DEFAULT 0'],
-    ['accepted_by', 'TEXT'],
-    ['report', 'INTEGER NOT NULL DEFAULT 0'],
-    ['lessons', 'TEXT'],
-    ['done', "TEXT NOT NULL DEFAULT 'commits'"],
-    ['builder_agent', 'TEXT'],
-    ['builder_model', 'TEXT'],
-    ['builder_asked', 'TEXT'],
-    ['pick_agent', 'TEXT'],
-    ['pick_model', 'TEXT'],
-    ['check_out', 'TEXT'],
-    ['release', 'TEXT'],
-    ['url', 'TEXT'],
-    ['acceptance', 'TEXT'],
-    ['ticket_at', 'TEXT'],
-    ['spec', 'TEXT'],
-    ['desc', 'TEXT'],
-    ['gate_by', 'TEXT'],
-    ['parent', 'TEXT'],
-    ['parent_title', 'TEXT'],
-    ['seen_at', 'TEXT'],
-    ['signed', 'TEXT'],
-    ['merge_wait', 'TEXT'],
-    ['release_wait', 'TEXT'],
-    ['writes', 'TEXT'],
-    ['rows', 'TEXT'],
-    ['views', 'TEXT'],
-    ['view_dir', 'TEXT'],
-    ['class', 'TEXT'],
-    ['class_by', 'TEXT'],
-  ] as const)
-    if (!cols.includes(c)) raw.run(`ALTER TABLE factory_items ADD COLUMN ${c} ${d}`)
   // A key enqueued again replaces its row: the run it held is kept here, for metrics, and one still merged is held
   // here (state, reason: its landed SHA, and the window's columns, as factory_items').
   raw.run(`CREATE TABLE IF NOT EXISTS factory_runs (project TEXT NOT NULL, key TEXT NOT NULL, run INTEGER NOT NULL, state TEXT NOT NULL, spent REAL NOT NULL,
-    ts INTEGER NOT NULL, reason TEXT, workspace TEXT, pr_base TEXT, merged_at INTEGER, held_until INTEGER, session TEXT, reviewer TEXT, kind TEXT NOT NULL DEFAULT 'code')`)
-  for (const [c, d] of [
-    ['reviewer', 'TEXT'],
-    ['kind', "TEXT NOT NULL DEFAULT 'code'"],
-    ['roles', 'TEXT'],
-    ['accepted_by', 'TEXT'],
-    ['lessons', 'TEXT'],
-    ['prompt', 'TEXT'],
-    ['done', "TEXT NOT NULL DEFAULT 'commits'"],
-    ['builder_agent', 'TEXT'],
-    ['builder_model', 'TEXT'],
-    ['builder_asked', 'TEXT'],
-    ['ticket_at', 'TEXT'],
-    ['spec', 'TEXT'],
-    ['held_days', 'INTEGER'],
-  ])
-    if (
-      !raw
-        .query<Cols, Bind>('PRAGMA table_info(factory_runs)')
-        .all()
-        .some((x) => x.name === c)
-    )
-      raw.run(`ALTER TABLE factory_runs ADD COLUMN ${c} ${d}`)
+    ts INTEGER NOT NULL, reason TEXT, workspace TEXT, pr_base TEXT, merged_at INTEGER, held_until INTEGER, session TEXT, reviewer TEXT, kind TEXT NOT NULL DEFAULT 'code',
+    roles TEXT, accepted_by TEXT, lessons TEXT, prompt TEXT, done TEXT NOT NULL DEFAULT 'commits', builder_agent TEXT, builder_model TEXT, builder_asked TEXT, ticket_at TEXT, spec TEXT, held_days INTEGER)`)
   // Append-only: each document a builder handed in (factory_result); round: the review rounds before it.
   raw.run(
     'CREATE TABLE IF NOT EXISTS factory_results (project TEXT NOT NULL, key TEXT NOT NULL, run INTEGER NOT NULL, round INTEGER NOT NULL, text TEXT NOT NULL, ts INTEGER NOT NULL)',
@@ -486,38 +385,16 @@ export function createFactoryStore(raw: Database) {
   // turns: as role_sent, role_turns, for the product's open matter.
   raw.run(`CREATE TABLE IF NOT EXISTS factory_decisions (id INTEGER PRIMARY KEY, project TEXT NOT NULL, key TEXT NOT NULL, run INTEGER NOT NULL, subject TEXT NOT NULL,
     at INTEGER NOT NULL, matter TEXT NOT NULL, verdict TEXT, reason TEXT, text TEXT, by TEXT NOT NULL, watch TEXT, outcome TEXT NOT NULL, pending INTEGER NOT NULL DEFAULT 0,
-    sent INTEGER NOT NULL DEFAULT 0, turns INTEGER NOT NULL DEFAULT 0, watch_usd REAL NOT NULL DEFAULT 0, ts INTEGER NOT NULL, updated_at INTEGER NOT NULL, revises INTEGER)`)
+    sent INTEGER NOT NULL DEFAULT 0, turns INTEGER NOT NULL DEFAULT 0, watch_usd REAL NOT NULL DEFAULT 0, ts INTEGER NOT NULL, updated_at INTEGER NOT NULL, revises INTEGER,
+    journal TEXT, criterion TEXT NOT NULL DEFAULT '', question TEXT, p REAL, hash TEXT)`)
   // journal: the journal as the watch saw it when the decision was made (journalOf, redacted): an eval asks it so.
   // criterion: a dispute decision's (its id), "" else: a matter is its item's run and subject, and a dispute's criterion.
   // A fast decision's (by decide:<model>): question, p, hash (of its state, the matter); journal: its question (an eval asks it so).
-  for (const c of [
-    'revises INTEGER',
-    'journal TEXT',
-    "criterion TEXT NOT NULL DEFAULT ''",
-    'question TEXT',
-    'p REAL',
-    'hash TEXT',
-  ])
-    if (
-      !raw
-        .query<Cols, Bind>('PRAGMA table_info(factory_decisions)')
-        .all()
-        .some((x) => x.name === c.split(' ')[0])
-    )
-      raw.run(`ALTER TABLE factory_decisions ADD COLUMN ${c}`)
   // Each run of the watch over the recorded set (FactoryWatchEval), made as it starts, its dollars added as they come;
   // done: run through. The latest done is the admission's, and the weekly's last time.
   raw.run(
-    'CREATE TABLE IF NOT EXISTS factory_watch_evals (project TEXT NOT NULL, model TEXT NOT NULL, n INTEGER NOT NULL, agree INTEGER NOT NULL, at INTEGER NOT NULL, weekly INTEGER NOT NULL DEFAULT 0, watch_usd REAL NOT NULL DEFAULT 0, done INTEGER NOT NULL DEFAULT 0)',
+    "CREATE TABLE IF NOT EXISTS factory_watch_evals (project TEXT NOT NULL, model TEXT NOT NULL, n INTEGER NOT NULL, agree INTEGER NOT NULL, at INTEGER NOT NULL, weekly INTEGER NOT NULL DEFAULT 0, watch_usd REAL NOT NULL DEFAULT 0, done INTEGER NOT NULL DEFAULT 0, question TEXT NOT NULL DEFAULT '')",
   )
-  // question: a decide model's run on it (decideEval), "" the watch's.
-  if (
-    !raw
-      .query<Cols, Bind>('PRAGMA table_info(factory_watch_evals)')
-      .all()
-      .some((x) => x.name === 'question')
-  )
-    raw.run("ALTER TABLE factory_watch_evals ADD COLUMN question TEXT NOT NULL DEFAULT ''")
   // The project's product chat and its workspace; decision: the one last put to it (its turns' dollars go to its item).
   raw.run(
     'CREATE TABLE IF NOT EXISTS factory_product (project TEXT PRIMARY KEY, workspace TEXT, session TEXT, decision INTEGER)',

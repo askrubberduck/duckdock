@@ -332,7 +332,7 @@ export const reviewNext = (
 
 // A held run's window end as heldDays is now: a change moves it by the difference (held_days: the length it has).
 export const heldUntil = (r: Pick<ItemRow, 'held_until' | 'held_days'>, heldDays: number) =>
-  r.held_days == null ? r.held_until! : r.held_until! + (heldDays - r.held_days) * DAY
+  r.held_until! + (heldDays - r.held_days!) * DAY // a held run has both
 // git revert's trailer, a line of the body naming the landed SHA itself (a merge's: "…, reversing"): not a subject
 // quoting it.
 const reverts = (body: string[], sha: string) =>

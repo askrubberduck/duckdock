@@ -375,7 +375,6 @@ describe('claim and review', () => {
 
 describe('held window', () => {
   test('its end follows heldDays by the change', () => {
-    expect(heldUntil({ held_until: 10 * DAY, held_days: null }, 3)).toBe(10 * DAY)
     expect(heldUntil({ held_until: 10 * DAY, held_days: 7 }, 9)).toBe(12 * DAY)
     expect(heldUntil({ held_until: 10 * DAY, held_days: 7 }, 2)).toBe(5 * DAY)
   })
