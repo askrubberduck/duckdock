@@ -654,9 +654,9 @@ function verdictOf(r: FactoryLog): GateVerdict | undefined {
   if (r.from === 'dropped' && r.to === 'queued') return 'go'
   if (r.from === 'queued' && r.to === 'dropped') return 'kill'
   if (!GATE.includes(r.from)) return undefined
-  if (r.reason?.startsWith('after ')) return 'research'
+  if (/^after FP-\d+$/.test(r.reason ?? '') && (r.to === 'deferred' || r.from === r.to)) return 'research'
   if (r.from === r.to) return r.to === 'proposed' && r.reason?.startsWith('clarify') ? 'clarify' : undefined
-  if (r.to === 'dropped' && r.reason?.startsWith('split into')) return 'go'
+  if (r.to === 'dropped' && r.reason?.startsWith('split into its tickets: ')) return 'go'
   return VERDICT[r.to]
 }
 

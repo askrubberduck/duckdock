@@ -448,6 +448,14 @@ test("a queue row's path: a product's revision, research, an epic's split, a req
       step(1, 'proposed', 'dropped', { reason: 'split into its tickets: Q2', by: 'the human' }),
     ]),
   ).toEqual(['in:d', 'gate:d go you'])
+  // the human's own notes read as a kill and a defer, whatever they say
+  expect(
+    path(item('Q1', 'dropped'), [
+      step(0, null, 'proposed'),
+      step(1, 'proposed', 'deferred', { reason: 'after the release', by: 'the human' }),
+      step(2, 'deferred', 'dropped', { reason: 'split into two, by hand', by: 'the human' }),
+    ]),
+  ).toEqual(['in:d', 'gate:d defer you', 'gate:x kill you'])
   // requeued by the human: its wait passed, the queue current
   expect(
     path(item('Q1', 'queued'), [
