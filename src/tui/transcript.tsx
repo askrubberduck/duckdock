@@ -46,7 +46,7 @@ import {
 import { t, tn, usd } from '../i18n/index.ts'
 import { type Session, type SessionEvent } from '../protocol.ts'
 import { LineQuestion, Verdict, Dispute, Diff, Approval, QChip, ReviewCard } from './cards.tsx'
-import { cut, SPIN, width as cols } from './keys.ts'
+import { cut, spinFrame, width as cols } from './keys.ts'
 import { endsCustom, mdNode } from './md.ts'
 import { C, useTick, Click } from './views.tsx'
 
@@ -241,7 +241,7 @@ function RunAge({ from }: { from: number }) {
       flexShrink={0}
     >
       {' '}
-      {SPIN[Math.floor(now / 120) % SPIN.length]} {fmtDuration(now - Math.min(now, from))}
+      {spinFrame(now)} {fmtDuration(now - Math.min(now, from))}
     </text>
   )
 }

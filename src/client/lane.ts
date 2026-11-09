@@ -686,9 +686,11 @@ export function pathOf(i: FactoryItem, log: FactoryLog[] = []): Station[] {
   if (now.length) for (const s of rail) if (s.mark === 'c') s.mark = 'd'
   return [...[...steps, ...rail].sort((a, b) => (a.ts ?? 0) - (b.ts ?? 0)), ...now]
 }
-// A gate step as one line: gate · go · decide .96.
+// A path step as one line: a gate step gate · go · decide .96, another its station and who moved it.
 export const pathText = (s: Station) =>
-  [t('page.st.gate'), s.gate && t(`factory.path.${s.gate}`), s.by].filter(Boolean).join(' · ')
+  (s.kind === 'gate' ? [t('page.st.gate'), s.gate && t(`factory.path.${s.gate}`), s.by] : [stationLabel(s), s.by])
+    .filter(Boolean)
+    .join(' · ')
 
 // [factory.merge]'s facts M1–M9 and [factory.release]'s R1–R5 as a scale, from the wait its item carries ("waits for
 // M6 (...)", hostd's mergeWait, releaseWait): those before it met (d), it the current (c), the rest ahead; no wait,
@@ -706,3 +708,6 @@ export function factsOf(
 export const HUMAN_FACTS: readonly string[] = ['M5', 'M6', 'R5']
 // The project's runs joined to its release candidate: landed, merged, not yet released.
 export const candidateOf = (items: FactoryItem[]) => items.filter((i) => i.state === 'merged' && i.releaseWait)
+// Its R1–R5: from its runs' wait; none left but the human's sign-off (signoff, its sha) pending, R5 the current one.
+export const candidateFacts = (runs: FactoryItem[], signoff?: string) =>
+  factsOf(runs[0]?.releaseWait ?? (signoff ? 'waits for R5' : null), RELEASE_FACTS)

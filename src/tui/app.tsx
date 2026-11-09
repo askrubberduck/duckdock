@@ -45,6 +45,7 @@ import { checkItems } from './items/checks.ts'
 import { devicesItems } from './items/devices.ts'
 import { dirItems } from './items/dirs.ts'
 import { factorySettingsItems } from './items/factory-settings.ts'
+import { factoryHosts } from './items/factory-term.ts'
 import { factoryItems } from './items/factory.ts'
 import { labsItems } from './items/labs.ts'
 import { modelItems } from './items/models.ts'
@@ -796,6 +797,7 @@ export function App({ deps }: { deps: AppDeps }) {
   const { popup, keysHint } = popupView({
     cols,
     menuItems,
+    facHosts: () => factoryHosts({ fac: factory.fac, loads: factory.loads, cols }, { connectedHosts, findProject }),
     lines,
     syntax,
     slashRows: slashMenu,

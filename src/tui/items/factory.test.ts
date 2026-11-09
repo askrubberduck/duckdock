@@ -7,11 +7,13 @@ import { state } from '../../client/store.ts'
 import { hotLine } from '../../client/system.ts'
 import { t } from '../../i18n/index.ts'
 import { asProjectId } from '../../ids.ts'
-import type { FactoryItem, HostSystem, Result } from '../../protocol.ts'
+import type { FactoryItem, FactoryLog, HostSystem, Result } from '../../protocol.ts'
 import { connectedHosts, findProject } from '../nav.ts'
 import { viewsLab } from '../views-lab.ts'
+import { C } from '../views.tsx'
+import { factoryHosts } from './factory-term.ts'
 import { factoryItems, type FactoryActions } from './factory.ts'
-import type { Item, Pop } from './pop.ts'
+import type { Item, Pop, Cell } from './pop.ts'
 
 const list = (items: FactoryItem[]): Result<'factory.list'> => ({
   items,
@@ -370,4 +372,164 @@ test("/factory: shift+↑↓ on a queued row moves it past its neighbour in its 
     ['box', 'factory.rank', { project: 'p1', key: 'DD-2', before: 'DD-1' }],
     ['box', 'factory.rank', { project: 'p1', key: 'DD-2', before: null }],
   ])
+})
+
+// The Terminal view (100+ columns): a line as it reads, the spinner a frame; a segment's colour and bold.
+const txt = (l: Cell[]) => l.map((x) => (x === 'spin' ? '⠋' : x[0])).join('')
+const p1 = asProjectId('p1')
+const move = (
+  key: string,
+  ts: number,
+  from: FactoryLog['from'],
+  to: FactoryLog['to'],
+  by: string | null = null,
+  p: number | null = null,
+): FactoryLog => ({ project: p1, key, run: 1, ts, from, to, reason: null, by, p })
+// DD-7 under review: in, the gate's go by decide at .96, its run and check passed; its three criteria, one failed.
+const reviewed = {
+  items: [
+    factoryItem(p1, 'DD-7', 'reviewing', 0, {
+      prompt: 'DD-7: fix it\n\n## Acceptance criteria\n- [ ] one\n- [ ] two\n- [ ] three',
+      verdict: {
+        run: 1,
+        round: 1,
+        sha: 'a1b2c3d',
+        pass: false,
+        ts: 5,
+        notes: '',
+        criteria: [
+          { id: 'c1', text: 'one', pass: true, evidence: '' },
+          { id: 'c2', text: 'two', pass: false, evidence: '' },
+        ],
+      },
+    }),
+  ],
+  log: [
+    move('DD-7', 1, null, 'proposed'),
+    move('DD-7', 2, 'proposed', 'queued', 'decide:claude', 0.96),
+    move('DD-7', 3, 'queued', 'working'),
+    move('DD-7', 4, 'working', 'claimed'),
+    move('DD-7', 5, 'claimed', 'reviewing'),
+  ],
+}
+
+test('/factory from 172 columns: a ticket on two lines, its path in cells and where it stands, a spinner while it runs', () => {
+  const fac = { box: { ...list(reviewed.items), log: reviewed.log } }
+  const r = factoryItems({ fac, cols: 200, slots: [], now: 0 }, acts([], [])).find((x) => x.id === 'box/p1/DD-7')!
+  expect(r.lines!.map(txt)).toEqual([
+    'DD-7      ●●●◉○○○○ In ─ Gate · go · decide .96 ─ Run 1 ─ Check ─ Review ✓✗·',
+    expect.stringMatching(/^ {19}⠋ reviewers reading · .*  0t · \$0\.00$/),
+  ])
+  expect(r.lines![1]).toContain('spin')
+  expect(r.left).toStartWith('DD-7      ●●●◉○○○○ fix it') // still the filter's text
+})
+
+test('/factory from 100 to 171 columns: passed steps short, the current one whole; below 100 a row a line', () => {
+  const fac = { box: { ...list(reviewed.items), log: reviewed.log } }
+  const at = (cols: number) =>
+    factoryItems({ fac, cols, slots: [], now: 0 }, acts([], [])).find((x) => x.id === 'box/p1/DD-7')!
+  expect(txt(at(120).lines![0]!)).toBe('DD-7      ●●●◉○○○○ In─Gate·go·d.96─Run 1─Check─Review ✓✗·')
+  expect(at(99).lines).toBeUndefined()
+})
+
+test("/factory from 100 columns: a follow-up right under its parent, └─; below 100 in its lane's place", () => {
+  const fac = {
+    box: list([
+      factoryItem(p1, 'DD-1', 'working', 0),
+      factoryItem(p1, 'DD-3', 'queued', 1, { rank: 1 }),
+      factoryItem(p1, 'DD-2', 'merged', 2, { spawnedFrom: 'DD-1' }),
+    ]),
+  }
+  const ids = (cols: number) => factoryItems({ fac, cols, slots: [], now: 0 }, acts([], [])).map((x) => x.id)
+  expect(ids(120)).toEqual(['box/p1', 'box/p1/DD-1', 'box/p1/DD-2', 'box/p1/DD-3'])
+  expect(ids(90)).toEqual(['box/p1', 'box/p1/DD-1', 'box/p1/DD-3', 'box/p1/DD-2'])
+  const kid = factoryItems({ fac, cols: 120, slots: [], now: 0 }, acts([], []))[2]!
+  expect(txt(kid.lines![0]!)).toStartWith('└─ DD-2 ')
+})
+
+test('/factory from 100 columns: the merged runs join the release line as git log --graph; enter on it signs off', () => {
+  const calls: unknown[][] = []
+  const wait = "waits for R5 (the human's sign-off on a81f3c9e5d2b)",
+    run = (key: string) => factoryItem(p1, key, 'merged', 0, { releaseWait: wait })
+  const fac = {
+    box: {
+      ...list([run('DD-5'), factoryItem(p1, 'DD-4', 'working', 0), run('DD-6')]),
+      signoff: { p1: 'a81f3c9e5d2b77' },
+    },
+  }
+  const rows = factoryItems({ fac, cols: 200, slots: [], now: 0 }, acts([], calls))
+  expect(rows.map((x) => x.id)).toEqual(['box/p1', 'box/p1/DD-4', 'box/p1/DD-5', 'box/p1/DD-6', 'box/p1/signoff'])
+  expect(rows.slice(2, 4).map((x) => txt(x.lines![0]!).slice(0, 15))).toEqual(['●   DD-5      ●', '│ ● DD-6      ●'])
+  expect(rows[2]!.glyph).toBeUndefined() // the rail leads the row
+  const rel = rows[4]!
+  expect(rel.lines!.map(txt)).toEqual([
+    '├─┘',
+    'Release candidate a81f3c9e5d2b ✓✓✓✓R5  Sign off release a81f3c9e5d2b'.replace(/^/, '◉ '),
+  ])
+  expect(rel.lines![1]!.find((x) => x !== 'spin' && x[0] === 'R5')).toEqual(['R5', expect.any(String), 'b'])
+  rel.run!()
+  expect(calls).toEqual([['box', 'factory.release_signoff', { project: 'p1', sha: 'a81f3c9e5d2b77' }]])
+  // below 100: the rows in their lanes, the sign-off its own row
+  expect(factoryItems({ fac, cols: 90, slots: [], now: 0 }, acts([], [])).map((x) => [x.id, !!x.lines])).toEqual([
+    ['box/p1', false],
+    ['box/p1/DD-4', false],
+    ['box/p1/DD-5', false],
+    ['box/p1/DD-6', false],
+    ['box/p1/signoff', false],
+  ])
+})
+
+test('factoryHosts: a host on two lines, its slots and what runs there, then cpu and memory bars; hot in warn', () => {
+  const sys = (load1: number, memAvailable: number): HostSystem => ({
+    hostname: 'h',
+    os: 'os',
+    kernel: 'k',
+    arch: 'arm64',
+    cpus: 8,
+    cpuModel: 'cpu',
+    load: [load1, 0, 0],
+    memTotal: 16 * 2 ** 30,
+    memAvailable,
+    uptimeS: 1,
+    ips: [],
+    hostd: { version: 'v', pid: 1, startedAt: 0 },
+  })
+  const fac = {
+    box: {
+      ...list([factoryItem(p1, 'DD-1', 'working', 0)]),
+      configured: { p1: { wip: 1 } },
+      slots: { wip: 2, held: { [p1]: 1 } },
+    },
+    cool: list([]),
+  }
+  const lines = factoryHosts(
+    { fac, loads: { box: [sys(12, 8 * 2 ** 30)], cool: [sys(2, 12 * 2 ** 30)] }, cols: 120 },
+    { connectedHosts: () => ['box', 'cool'], findProject: () => undefined },
+  )
+  expect(lines.map(txt)).toEqual([
+    `box      host 1/2 · p1 1/1  DD-1  ${hotLine('box', sys(12, 8 * 2 ** 30))}`,
+    '         cpu ▕████████▸ 12.0/8  mem ▕██▌  ▏ 8.0/16G',
+    'cool     host 0/–  idle',
+    '         cpu ▕██      ▏ 2.0/8  mem ▕█▎   ▏ 4.0/16G',
+  ])
+  expect(lines[0]![0]).toEqual(['box      ', C.warn, 'b'])
+  expect(lines[0]!.find((x) => x !== 'spin' && x[0] === '1/1')).toEqual(['1/1', C.text, 'b']) // full
+  expect(lines[2]![0]).toEqual(['cool     ', C.text, 'b'])
+})
+
+// Its place in the queue is its rank: a queued follow-up stays there, so shift+↑↓ moves it where it shows.
+test('/factory from 100 columns: a queued follow-up of a queued parent stays in queue order; shift reranks it', () => {
+  const calls: unknown[][] = []
+  const fac = {
+    box: list([
+      factoryItem(p1, 'DD-1', 'queued', 1, { rank: 1 }),
+      factoryItem(p1, 'DD-3', 'queued', 2, { rank: 2 }),
+      factoryItem(p1, 'DD-2', 'queued', 3, { rank: 3, spawnedFrom: 'DD-1' }),
+    ]),
+  }
+  const rows = factoryItems({ fac, cols: 120, slots: [], now: 0 }, acts([], calls))
+  expect(rows.map((x) => x.id)).toEqual(['box/p1', 'box/p1/DD-1', 'box/p1/DD-3', 'box/p1/DD-2'])
+  expect(txt(rows[3]!.lines![0]!)).toStartWith('DD-2 ')
+  rows[3]!.shift!(-1)
+  expect(calls).toEqual([['box', 'factory.rank', { project: 'p1', key: 'DD-2', before: 'DD-3' }]])
 })

@@ -8,7 +8,7 @@ import { appHarness, PREFS_DIR } from './app-harness.tsx'
 // ticket's readiness card. The rows and their actions themselves: items/factory.test.ts.
 type H = Awaited<ReturnType<typeof appHarness>>
 async function line(o: { width?: number; labs?: string[] } = {}) {
-  const h = await appHarness({ width: o.width, prefs: { labs: o.labs ?? ['factory'] } })
+  const h = await appHarness({ width: o.width ?? 99, prefs: { labs: o.labs ?? ['factory'] } }) // a row a line
   await h.until('the workspaces', (s) => s.includes('Request loggin'))
   await h.keys('C-k')
   await h.type('factory')
@@ -259,4 +259,21 @@ test("factory settings from the host popup: a project value set, then reset to t
     { project, patch: { factory: { maxTurns: 7 } } },
     { project, patch: { factory: { maxTurns: null } } },
   ])
+})
+
+// The Terminal view: from 100 columns the host panel above the list and a ticket on two lines; from 172 beside it.
+test('/factory on 100 columns: the hosts above the list, a ticket on two lines, a follow-up under its parent', async () => {
+  const h = await line({ width: 100 })
+  await h.until(
+    'the panel and the rows',
+    (s) =>
+      /Hosts · slots and load[^]*local +host 4\/– · demo 4\/1[^]*\n[^\n]*cpu ▕[^]*── demo · local/.test(s)
+      && /ENG-167 [^\n]*\n[^\n]*needs you: disputes c2/.test(s)
+      && /ENG-163 [^\n]*\n[^\n]*needs you: asks you[^\n]*\n[^\n]*└─ FP-1 /.test(s),
+  )
+})
+
+test('/factory on 200 columns: the hosts beside the list', async () => {
+  const h = await line({ width: 200 })
+  await h.until('the panel beside', (s) => /── demo · local[^\n]*Halt[^\n]*│local +host 4\/–/.test(s))
 })

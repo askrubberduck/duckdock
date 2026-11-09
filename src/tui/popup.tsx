@@ -3,8 +3,9 @@ import { type ReactNode } from 'react'
 import { TRUST_LOOK } from '../client/look.ts'
 import { t } from '../i18n/index.ts'
 import { type Project, type SettingsView } from '../protocol.ts'
-import { choiceLine, cut, cutStart, windowStart } from './keys.ts'
-import { Click, C, textRow } from './views.tsx'
+import type { Cell } from './items/pop.ts'
+import { choiceLine, cut, cutStart, spinFrame, windowStart } from './keys.ts'
+import { bg, Click, C, mark, textRow, useTick } from './views.tsx'
 
 export interface Field {
   key: string
@@ -226,7 +227,37 @@ export function Popup({
   )
 }
 
-// Menu body: a filter (or path) line, then the matching items with the selection in view.
+// A row of coloured segments; 'spin' draws the shared ticker's frame (its drawer calls useTick).
+export const segsText = (l: Cell[], pre = '', key?: number) => (
+  <text
+    key={key}
+    height={1}
+    flexShrink={0}
+    wrapMode="none"
+  >
+    {pre}
+    {l.map((s, n) =>
+      s === 'spin' ? (
+        <span
+          key={n}
+          fg={C.ok}
+        >
+          {spinFrame()}
+        </span>
+      ) : (
+        <span
+          key={n}
+          fg={s[1]}
+        >
+          {s[2] ? <b>{s[0]}</b> : s[0]}
+        </span>
+      ),
+    )}
+  </text>
+)
+
+// Menu body: a filter (or path) line, then the matching items with the selection in view. An item with lines takes
+// as many rows: the window counts rows, and shows whole items from the one its start falls in.
 export function MenuList({
   q,
   items,
@@ -236,13 +267,27 @@ export function MenuList({
   pick,
 }: {
   q: string
-  items: { left: string; right: string; fg?: string; glyph?: [string, string] }[]
+  items: { left: string; right: string; fg?: string; glyph?: [string, string]; lines?: Cell[][] }[]
   idx: number
   height: number
   prompt?: string
   pick: (i: number) => void
 }) {
-  const start = windowStart(idx, items.length, height)
+  const tall = (n: number) => items[n]?.lines?.length ?? 1
+  let total = 0
+  const tops = items.map((_, n) => ((total += tall(n)), total - tall(n)))
+  const from = windowStart(tops[idx] ?? 0, total, height),
+    first = tops.findIndex((x) => x >= from),
+    shown: number[] = []
+  for (
+    let n = first < 0 ? Math.max(0, idx) : Math.min(first, Math.max(0, idx)), used = 0;
+    n < items.length;
+    used += tall(n++)
+  ) {
+    if (used && used + tall(n) > height) break
+    shown.push(n)
+  }
+  useTick(shown.some((n) => items[n]!.lines?.some((l) => l.includes('spin'))))
   return (
     <>
       <text
@@ -253,15 +298,35 @@ export function MenuList({
         {prompt} {q}
       </text>
       {items.length ? (
-        items.slice(start, start + height).map((it, i) => (
-          <Click
-            key={start + i}
-            flexDirection="column"
-            click={() => pick(start + i)}
-          >
-            {textRow(String(start + i), it.left, it.right, it.fg, it.glyph).node(start + i === idx, true)}
-          </Click>
-        ))
+        shown.map((n) => {
+          const it = items[n]!,
+            on = n === idx
+          return (
+            <Click
+              key={n}
+              flexDirection="column"
+              click={() => pick(n)}
+            >
+              {it.lines ? (
+                <box
+                  flexDirection="column"
+                  flexShrink={0}
+                  backgroundColor={bg(on, true)}
+                >
+                  {it.lines.map((l, k) =>
+                    segsText(
+                      [...(!k && it.glyph ? [[`${it.glyph[0]} `, it.glyph[1]] satisfies Cell] : []), ...l],
+                      k ? (it.glyph ? '    ' : '  ') : `${mark(on)} `,
+                      k,
+                    ),
+                  )}
+                </box>
+              ) : (
+                textRow(String(n), it.left, it.right, it.fg, it.glyph).node(on, true)
+              )}
+            </Click>
+          )
+        })
       ) : (
         <text
           fg={C.dim}

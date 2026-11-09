@@ -1872,6 +1872,8 @@ export const ru: Record<keyof typeof en, string> = {
   'factory.board.needs': 'нужны вы',
   'factory.board.stop': 'остановлен',
   'factory.board.out': 'провайдер недоступен',
+  'factory.term.hosts': 'Хосты · слоты и нагрузка',
+  'factory.term.more': 'и ещё {n} хост|и ещё {n} хоста|и ещё {n} хостов',
   'factory.rel.release': 'Релиз',
   'factory.rel.candidate': 'Кандидат в релиз',
   'factory.rel.joined': 'в нём ({n}):',

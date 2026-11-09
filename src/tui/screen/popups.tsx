@@ -14,11 +14,12 @@ import { type Prompts } from '../hooks/use-prompts.ts'
 import { type Running } from '../hooks/use-running.ts'
 import { type Slash } from '../hooks/use-slash.ts'
 import { type WsOps } from '../hooks/use-ws-ops.ts'
-import { type Pop, type Item } from '../items/pop.ts'
+import { termPanel } from '../items/factory-term.ts'
+import { type Pop, type Item, type Cell } from '../items/pop.ts'
 import { width, selAt, windowStart, cut, fit } from '../keys.ts'
 import { laneLines, optionLine } from '../lane.ts'
 import { findProject, parentOf, scrolls, SLASH_MAX, run } from '../nav.ts'
-import { Popup, MenuList, Form } from '../popup.tsx'
+import { Popup, MenuList, Form, segsText } from '../popup.tsx'
 import { C, Click } from '../views.tsx'
 
 type PopupViewModel = Pick<Loadout, 'modelTarget' | 'slotLabel'>
@@ -33,6 +34,7 @@ type PopupViewModel = Pick<Loadout, 'modelTarget' | 'slotLabel'>
     cols: number
     lines: number
     menuItems: (m: Extract<Pop, { k: 'menu' }>) => Item[]
+    facHosts: () => Cell[][]
     slashRows: (max: number, w: number) => ReactNode
     syntax: SyntaxStyle
   }
@@ -45,6 +47,7 @@ export function popupView(m: PopupViewModel) {
     cur,
     details,
     docRef,
+    facHosts,
     formFields,
     formPrompt,
     lines,
@@ -131,7 +134,28 @@ export function popupView(m: PopupViewModel) {
   const popTitle = (p: Pop) => trail(parentOf(p)) + popName(p)
   if (pop?.k === 'menu') {
     const items = menuItems(pop)
-    const h = Math.min(lines - 2, Math.max(items.length, 1) + 4)
+    // /factory from 100 columns: the Terminal view, the whole screen, the host panel beside the list (172+) or above it
+    const term = pop.kind === 'factory' && cols >= 100,
+      side = termPanel(cols),
+      all = term ? facHosts() : []
+    const h = term
+      ? lines - 2
+      : Math.min(
+          lines - 2,
+          Math.max(
+            items.reduce((n, x) => n + (x.lines?.length ?? 1), 0),
+            1,
+          ) + 4,
+        )
+    // the panel's rows, two a host: those that fit (above the list, it keeps 6 rows), then +N for the rest
+    const rows = side ? h - 5 : h - 12,
+      shown = all.length <= rows ? all.length / 2 : Math.floor(Math.max(0, rows - 1) / 2),
+      rest = all.length / 2 - shown
+    const hosts: Cell[][] =
+      rows < 1
+        ? []
+        : [...all.slice(0, shown * 2), ...(rest ? [[[t('factory.term.more', { n: rest }), C.dim] satisfies Cell]] : [])]
+    const over = hosts.length && !side ? hosts.length + 2 : 0
     const title = popTitle(pop)
     keysHint =
       pop.kind === 'views'
@@ -147,23 +171,54 @@ export function popupView(m: PopupViewModel) {
                 : pop.kind === 'facSettings'
                   ? t('factorySettings.tui.keys')
                   : t('tui.menuKeys')
+    const list = (
+      <MenuList
+        q={pop.q}
+        items={items}
+        idx={selAt(pop, items)}
+        height={h - 4 - over}
+        prompt={pop.kind === 'add' ? `${pop.host}:` : '/'}
+        pick={(idx) => (setPop({ ...pop, idx, sel: items[idx]?.id }), press('return'))}
+      />
+    )
+    const panel = hosts.length > 0 && (
+      <box
+        border
+        borderColor={C.dim}
+        title={t('factory.term.hosts')}
+        flexDirection="column"
+        flexShrink={0}
+        {...(side ? { width: side, marginLeft: 1 } : { height: over })}
+      >
+        {hosts.map((l, n) => segsText(l, '', n))}
+      </box>
+    )
     popup = (
       <Popup
         title={title}
         cols={cols}
         rows={lines}
         height={h}
-        width={pop.kind === 'log' || pop.kind === 'factory' || pop.kind === 'facSettings' ? 100 : 72}
+        width={term ? cols - 4 : pop.kind === 'log' || pop.kind === 'factory' || pop.kind === 'facSettings' ? 100 : 72}
         hint={keysHint}
       >
-        <MenuList
-          q={pop.q}
-          items={items}
-          idx={selAt(pop, items)}
-          height={h - 4}
-          prompt={pop.kind === 'add' ? `${pop.host}:` : '/'}
-          pick={(idx) => (setPop({ ...pop, idx, sel: items[idx]?.id }), press('return'))}
-        />
+        {term ? (
+          <box
+            flexDirection={side ? 'row' : 'column'}
+            flexGrow={1}
+          >
+            {!side && panel}
+            <box
+              flexDirection="column"
+              flexGrow={1}
+            >
+              {list}
+            </box>
+            {!!side && panel}
+          </box>
+        ) : (
+          list
+        )}
       </Popup>
     )
   } else if (pop?.k === 'tasks' && cur) {
