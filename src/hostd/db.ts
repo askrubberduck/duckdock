@@ -5,6 +5,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 
 import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
+import { ACTIVITY, REPLY, saidOf } from '../protocol.ts'
 import type {
   AgentEvent,
   AgentKind,
@@ -87,6 +88,9 @@ type SessionJoinRow = SessionRow
     ws_moved_from: string | null
     ws_created_at: number | null
     last_seq: number
+    reply_seq: number | null
+    active_at: number | null
+    said: string | null
   }
 type EventRow = { session_id: SessionId; seq: number; ts: number; type: string; payload: string }
 
@@ -187,12 +191,21 @@ export function openDb(home: string) {
     WHERE json_extract(setup, '$.state') = 'running'
   `)
 
+  // A chat's newest event of these types, its col: Session's derived fields. The (session_id, seq) key walks back from
+  // the newest, so it reads as far as the last such event.
+  const lastOf = (types: ReadonlySet<string>, col: string) => {
+    const of = [...types].map((x) => `'${x}'`).join(', ')
+    return `SELECT ${col} FROM events e WHERE e.session_id = s.id AND e.type IN (${of}) ORDER BY seq DESC LIMIT 1`
+  }
   const sessionSql = `
     SELECT
       s.*, w.repo_path, w.dir, w.mode, w.branch, w.base_branch AS ws_base_branch, w.project_id,
       w.name AS workspace_name, w.label, w.archived_at, w.moved_from AS ws_moved_from, w.moved_to,
       w.created_at AS ws_created_at, w.review,
-      (SELECT coalesce(max(seq), 0) FROM events e WHERE e.session_id = s.id) AS last_seq
+      (SELECT coalesce(max(seq), 0) FROM events e WHERE e.session_id = s.id) AS last_seq,
+      (${lastOf(REPLY, 'seq')}) AS reply_seq,
+      (${lastOf(ACTIVITY, 'ts')}) AS active_at,
+      (${lastOf(SAID, "json_extract(payload, '$.text')")}) AS said
     FROM sessions s
     JOIN workspaces w ON w.id = s.workspace_id
   `
@@ -207,6 +220,9 @@ export function openDb(home: string) {
       title: r.title,
       lastSeq: r.last_seq,
       createdAt: r.created_at,
+      replySeq: r.reply_seq ?? 0,
+      ...(r.active_at != null && { activeAt: r.active_at }),
+      ...(r.said != null && { said: saidOf(r.said) }),
       workspace: toWorkspace({
         ...r,
         id: r.workspace_id,
@@ -252,7 +268,7 @@ export function openDb(home: string) {
       return r ? toSession(r) : null
     },
     list: () => db.query<SessionJoinRow, Bind>(`${sessionSql} ORDER BY s.created_at`).all().map(toSession),
-    insert(s: Omit<Session, 'lastSeq' | 'workspace'>, workspaceId: WorkspaceId, opts: SessionOpts = {}) {
+    insert(s: Omit<Session, 'lastSeq' | 'replySeq' | 'workspace'>, workspaceId: WorkspaceId, opts: SessionOpts = {}) {
       db.query(`
         INSERT INTO sessions (
           id, workspace_id, agent, agent_session_id, status, permission, title, created_at, opts, moved_from
@@ -531,6 +547,7 @@ type Scopes = { host: HostSettings; trackers: SyncedTrackers } & Record<`local:$
   & Record<`factory:${string}`, FactorySwitches>
 export type TodoNotes = Record<string, { comment: string; text: string }>
 
+const SAID: ReadonlySet<string> = new Set(['assistant_text'])
 const hex = (bytes: number) => randomBytes(bytes).toString('hex')
 export const newProjectId = () => asProjectId(hex(4))
 export const newWorkspaceId = () => asWorkspaceId(hex(4))

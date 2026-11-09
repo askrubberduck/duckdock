@@ -148,7 +148,7 @@ export function createSessions(
     usage,
     mcp,
     down: false,
-    broadcast: (m, p) =>
+    broadcast: (m, p, clients) =>
       notify(
         m,
         m === 'session'
@@ -156,6 +156,7 @@ export function createSessions(
           : m === 'workspace'
             ? (scripts.withRuns(p as Workspace) as typeof p)
             : p,
+        clients,
       ),
     must: (id: SessionId) => {
       const s = db.get(id)

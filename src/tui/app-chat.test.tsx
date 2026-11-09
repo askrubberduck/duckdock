@@ -283,7 +283,7 @@ test("the palette's top / latest move the transcript; it lists no composer key i
   await h.keys('Escape', 'C-k')
   await h.type('many turns')
   await h.keys('Enter')
-  await h.until('the long chat', (s) => / 1\s+Long refactor, many turns │/.test(s))
+  await h.until('the long chat, read', (s) => / 1\s+Long refactor, many turns │/.test(s) && s.includes('router splits'))
   await h.keys('C-k')
   await h.type('/top')
   await h.keys('Enter')

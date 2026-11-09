@@ -11,7 +11,7 @@ import { limits, startServer } from '../hostd/server.ts'
 import type { SessionEvent, SessionId } from '../protocol.ts'
 import { stopHostd, testHome, until } from '../test-hostd.ts'
 import { createClient } from './conn.ts'
-import { connect, hasOlder, loadOlder, state } from './store.ts'
+import { connect, hasOlder, loadOlder, rows, select, state } from './store.ts'
 import type { Client } from './types.ts'
 
 export const MAIN = join(import.meta.dir, '../main.ts')
@@ -77,6 +77,8 @@ export async function syncCases(make: (home: string) => Promise<Under>) {
     })
     return (await newest(s)).seq
   }
+  // A client reads the events of the chat it opens only: k opened once its row is in.
+  const open = async (k: string) => (await until(() => rows().some((r) => r.key === k)), select(k))
   const seqs = (k: string) => state.events.get(k)?.map((e) => e.seq) ?? []
   // The chat keeps events up to last, none missing or twice.
   const upTo = (k: string, last: number) =>
@@ -119,6 +121,7 @@ export async function syncCases(make: (home: string) => Promise<Under>) {
     test('a live event lost on the way reaches the chat while connected, and one over the output cap comes cut, not dropped', async () => {
       const s = await chat(),
         k = `${K.host}/${s}`
+      await open(k)
       await until(() => state.events.has(k))
       const reads = tap.reads
       tap.drop = (e) => e.session === s && e.type === 'assistant_text'
@@ -137,6 +140,7 @@ export async function syncCases(make: (home: string) => Promise<Under>) {
     test("a lost last event, with nothing after it, is read once the chat's lastSeq shows it", async () => {
       const s = await chat(),
         k = `${K.host}/${s}`
+      await open(k)
       await until(() => state.events.has(k))
       const reads = tap.reads
       tap.drop = (e) => e.session === s && e.type === 'turn_end' // then only the chat's row changes (idle)
@@ -148,6 +152,7 @@ export async function syncCases(make: (home: string) => Promise<Under>) {
     test('after an outage with a backlog over the output cap the host comes back, the chat shows its newest events and pages back to the first; a drop mid-read recovers', async () => {
       const s = await chat(),
         k = `${K.host}/${s}`
+      await open(k)
       const first = await send(s, 'first')
       await until(() => upTo(k, first))
       await K.down()
@@ -175,6 +180,7 @@ export async function syncCases(make: (home: string) => Promise<Under>) {
     test("chats that each gained a reply's worth while the client was away all load once it is back: reading them does not cut its connection", async () => {
       const ss: SessionId[] = []
       for (let i = 0; i < 6; i++) ss.push(await chat())
+      for (const s of ss) await open(`${K.host}/${s}`) // each read once: all re-read when the host is back
       await until(() => ss.every((s) => state.events.has(`${K.host}/${s}`)))
       await K.down()
       const last = new Map<string, number>()
@@ -188,6 +194,7 @@ export async function syncCases(make: (home: string) => Promise<Under>) {
       tap.failed = 0
       const s = await chat(),
         k = `${K.host}/${s}`
+      await open(k)
       await until(() => tap.failed >= 2) // the first read and a retry
       tap.fail = false
       await until(() => state.events.has(k))

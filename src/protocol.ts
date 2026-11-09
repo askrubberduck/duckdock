@@ -333,6 +333,21 @@ export type StopReason =
 
 // omitted: what hostd left out of an event too large to send (its heavy payload: "diffstat (4.3 MB)").
 export type SessionEvent = AgentEvent & { session: SessionId; seq: number; ts: number; omitted?: string }
+// A reply: what makes a chat unread past the seq the user has seen (Session.replySeq); message: another chat's,
+// waiting for the user. The user's own messages, status and tool events never count.
+export const REPLY: ReadonlySet<SessionEvent['type']> = new Set([
+  'assistant_text',
+  'approval_request',
+  'question',
+  'turn_end',
+  'error',
+  'message',
+])
+// What moves a chat's activity (Session.activeAt): a message sent or a turn ended, not every event, so rows hold
+// still mid-turn.
+export const ACTIVITY: ReadonlySet<SessionEvent['type']> = new Set(['user', 'turn_end'])
+// Session.said of an assistant text: its last line, at most 300 characters.
+export const saidOf = (text: string) => text.trim().split('\n').at(-1)!.slice(0, 300)
 
 export interface Session {
   id: SessionId
@@ -344,6 +359,16 @@ export interface Session {
   title: string
   lastSeq: number
   createdAt: number
+  // Derived by hostd from the log, so a client reads no chat's events but the one it opens. replySeq: the seq of the
+  // last REPLY event (0: none); activeAt: the ts of the last ACTIVITY one (absent: none); said: the last line of the
+  // last assistant text (saidOf; absent: none).
+  replySeq: number
+  activeAt?: number
+  said?: string
+  // The newest approval request and question still waiting, as session.events gives them; they die with their turn
+  // and with the agent (stop, exit, hostd restart).
+  approval?: Extract<SessionEvent, { type: 'approval_request' }>
+  question?: Extract<SessionEvent, { type: 'question' }>
   // The chat's own choice (session.create / session.configure); absent: the agent settings' default.
   model?: string
   effort?: string

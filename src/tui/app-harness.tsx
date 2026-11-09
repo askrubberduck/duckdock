@@ -230,7 +230,11 @@ export async function onPr42(key: string) {
 export async function toApproval() {
   const h = await fresh()
   await h.keys('C-k', 'Enter')
-  await h.until('the approval prompt', (s) => / 1 ! clean build dir │/.test(s) && s.includes('1 yes'))
+  // its prompt comes on its row, its transcript once read (a chat's events load when it opens)
+  await h.until(
+    'the approval prompt',
+    (s) => / 1 ! clean build dir │/.test(s) && s.includes('1 yes') && s.includes('Run this command?'),
+  )
   h.later(400) // a key right after the prompt shows is ignored (CONFIRM_DELAY)
   return h
 }

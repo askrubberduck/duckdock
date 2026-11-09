@@ -3,6 +3,7 @@ import { t, tn } from '../i18n/index.ts'
 import {
   isKind,
   midTurn,
+  settled,
   type AgentKind,
   type BgTask,
   type ContextUsage,
@@ -66,16 +67,22 @@ export function rows(): { host: HostState; session: Session; key: Key }[] {
   )
 }
 export const selectedRow = () => rows().find((r) => r.key === state.selected)
+const sessionOf = (k: Key) => {
+  const i = k.lastIndexOf('/')
+  return state.hosts.find((h) => h.name === k.slice(0, i))?.sessions.find((s) => s.id === k.slice(i + 1))
+}
 
-// Selecting a chat does not mark it seen; see(k) does, called by the client while k's transcript is on screen (not
-// behind a panel or in a hidden window). Live replies to the chat last passed to see() count as seen as they arrive,
-// until another chat is selected or see(null).
-let shown: Key | null = null
+// Selecting a chat reads its events (connect's opened), once; it does not mark it seen. see(k) does, called by the
+// client while k's transcript is on screen (not behind a panel or in a hidden window). Live replies to the chat last
+// passed to see() count as seen as they arrive, until another chat is selected or see(null).
+let shown: Key | null = null,
+  opened: ((k: Key) => void) | undefined
 export function select(k: Key | undefined) {
   if (!k) return
   if (state.selected && state.selected !== k && state.events.has(state.selected)) viewed.set(state.selected, Date.now()) // not a removed chat
   state.selected = k
   if (shown !== k) shown = null
+  opened?.(k)
   changed()
 }
 export function see(k: Key | null) {
@@ -255,8 +262,7 @@ const forget = (k: Key) => {
   for (const r of received.keys()) if (r.startsWith(`${k}#`)) received.delete(r)
 }
 
-// A chat's mark, most urgent first (TUI and app). unread: a reply after the seen seq, so the user's own messages,
-// status and tool events never count; derived from the events, so older hostds need nothing new. bg: background
+// A chat's mark, most urgent first (TUI and app). unread: a reply after the seen seq (Session.replySeq). bg: background
 // tasks run (a dev server, an agent) after the turn ended: still in process, so it outranks unread (whose row goes
 // bold and counts it regardless).
 export const MARKS = ['input', 'working', 'error', 'bg', 'unread'] as const
@@ -277,20 +283,19 @@ export const markOf = (status: SessionStatus, unread: boolean, bg = false): Mark
 // one too: its row goes bold), and how many ask the user (the app's Dock badge; an unread reply does not).
 export function marksOf(host: string, ss: Session[]) {
   const ms = ss.map((s) => chatMark(host, s))
-  const unread = ss.filter((s) => isUnread(key(host, s.id))).length
+  const unread = ss.filter((s) => unreadOf(key(host, s.id), s)).length
   return { mark: MARKS.find((m) => ms.includes(m)), unread, waiting: ms.filter((m) => m === 'input').length }
 }
-const REPLY = new Set(['assistant_text', 'approval_request', 'question', 'turn_end', 'error', 'message']) // message: another chat's, waiting for the user
-const replies = new Map<Key, number>() // each chat's last reply seq, kept by append: survives evict()
-const lastReply = (k: Key) => replies.get(k) ?? state.events.get(k)?.findLast((e) => REPLY.has(e.type))?.seq ?? 0
-export const isUnread = (k: Key) => lastReply(k) > (state.seen.get(k) ?? 0)
+const lastReply = (k: Key) => sessionOf(k)?.replySeq ?? 0
+const unreadOf = (k: Key, s?: Session) => (s?.replySeq ?? 0) > (state.seen.get(k) ?? 0)
+export const isUnread = (k: Key) => unreadOf(k, sessionOf(k))
 // A factory builder's open question to the human (Session.asking, not the product's first, not answered yet) asks as
 // an approval does.
 export const asksHuman = (s: Session) => s.asking?.to === 'human' && !s.asking.product && !s.asking.answered
 // Waiting for the human (chatMark's input): an approval or question of its own, or a builder's question to the human.
 export const waits = (s: Session) => s.status === 'needs-approval' || asksHuman(s)
 export const chatMark = (host: string, s: Session) =>
-  markOf(waits(s) ? 'needs-approval' : s.status, isUnread(key(host, s.id)), !!s.bg)
+  markOf(waits(s) ? 'needs-approval' : s.status, unreadOf(key(host, s.id), s), !!s.bg)
 
 export const wsLabel = (w: Workspace) => w.label || w.name // label: absent from older hostds
 // The confirm before project.remove (n: its workspaces) and workspace.remove (n: its chats; a worktree's dir goes too).
@@ -311,10 +316,9 @@ export function withChecks<T>(xs: T[], s: (x: T) => Session): T[] {
 // A checker's name beside the chat it checks: its title less that chat's (hostd titles it "review r2: <title>").
 export const checkTitle = (s: Session, of?: Session) =>
   (of && s.title.endsWith(`: ${of.title}`) ? s.title.slice(0, -of.title.length - 2) : s.title) || s.id
-// A chat's last message sent or turn ended (hostd's clock; not every event, so rows hold still mid-turn), else its
-// creation; a workspace's: its chats' latest (0: none).
-export const lastActive = (host: string, s: Session) => active.get(key(host, s.id)) ?? s.createdAt
-const active = new Map<Key, number>() // kept by append
+// A chat's last message sent or turn ended (Session.activeAt), else its creation; a workspace's: its chats' latest
+// (0: none).
+export const lastActive = (_host: string, s: Session) => s.activeAt ?? s.createdAt
 export const wsActive = (h: HostState, w: Workspace) =>
   Math.max(0, ...h.sessions.filter((s) => s.workspace.id === w.id).map((s) => lastActive(h.name, s)))
 // Within each project, the most recently active workspace first (sort is stable: ties keep hostd's order).
@@ -375,7 +379,7 @@ export function find(q: string, hosts = state.hosts): Hit[] {
       ? 0
       : x.mark === 'input'
         ? 2
-        : x.mark === 'unread' || x.unread || ('session' in x && isUnread(x.key))
+        : x.mark === 'unread' || x.unread || ('session' in x && unreadOf(x.key, x.session))
           ? 1
           : 0
   return hits
@@ -396,7 +400,6 @@ export interface SeenStore {
   save(seen: Record<Key, number>): void
 }
 let seenStore: SeenStore | undefined, saving: ReturnType<typeof setTimeout> | undefined
-const toSeed = new Set<Key>()
 function markSeen(k: Key) {
   const n = lastReply(k)
   if (n <= (state.seen.get(k) ?? 0)) return false
@@ -453,13 +456,9 @@ function append(k: Key, evs: SessionEvent[], live: boolean) {
     if (e.type === 'tool_result' || e.type === 'shell_end') state.outputs.delete(`${k}#${e.id}`)
     if ((e.type === 'tool_call' && e.id === state.pending.get(k)?.id) || e.type === 'turn_end') state.pending.delete(k)
     if (live && e.type === 'turn_start') (forget(k), received.set(`${k}#${e.seq}`, Date.now()))
-    if ((e.type === 'user' || e.type === 'turn_end') && e.ts > (active.get(k) ?? 0)) active.set(k, e.ts)
-    if (REPLY.has(e.type) && e.seq > (replies.get(k) ?? 0)) replies.set(k, e.seq)
   }
   state.events.set(k, arr)
   if (live) trim(k)
-  const seeding = !live && toSeed.delete(k)
-  if (k === shown || seeding) markSeen(k)
 }
 
 // Whether a chat has events before the ones in memory (seqs start at 1 and have no gaps).
@@ -563,26 +562,9 @@ export function waitingAfter(from: Key | null | undefined) {
   return [...all.slice(i + 1), ...all.slice(0, i + 1)].filter((x) => waits(x.session))
 }
 
-export function pendingApproval(k: Key) {
-  // Requests die with their turn (hostd drops them on turn end, stop and restart).
-  const evs = state.events.get(k) ?? []
-  const turn = evs.slice(evs.findLastIndex((e) => e.type === 'turn_end') + 1)
-  const resolved = new Set(turn.flatMap((e) => (e.type === 'approval_resolved' ? [e.id] : [])))
-  return turn.findLast(
-    (e): e is Extract<SessionEvent, { type: 'approval_request' }> =>
-      e.type === 'approval_request' && !resolved.has(e.id),
-  )
-}
-// The same for the agent's questions (answered resolves one); none once the chat stopped waiting (the agent exited).
-export function pendingQuestion(k: Key) {
-  if (rows().find((r) => r.key === k)?.session.status !== 'needs-approval') return undefined
-  const evs = state.events.get(k) ?? []
-  const turn = evs.slice(evs.findLastIndex((e) => e.type === 'turn_end') + 1)
-  const answered = new Set(turn.flatMap((e) => (e.type === 'answered' ? [e.id] : [])))
-  return turn.findLast(
-    (e): e is Extract<SessionEvent, { type: 'question' }> => e.type === 'question' && !answered.has(e.id),
-  )
-}
+// A chat's newest approval request and question still waiting (Session.approval, .question), open or not.
+export const pendingApproval = (k: Key) => sessionOf(k)?.approval
+export const pendingQuestion = (k: Key) => sessionOf(k)?.question
 
 // The UI asks when a project opens or a workspace is picked, each 60 s while it has focus, and on refresh (which
 // skips hostd's 60 s cache). A failed call is kept as the listing's error, shown as is.
@@ -693,15 +675,17 @@ export function connect(client: Client, seen?: SeenStore) {
   evicting ??= setInterval(evict, 60_000)
   ;(evicting as { unref?: () => void }).unref?.()
   const saved = (seenStore = seen)?.load()
-  const seeded = new Set<string>() // first run: hosts whose chats were added to toSeed
+  const seeded = new Set<string>() // first run: hosts whose chats were marked seen
   for (const [k, n] of Object.entries(saved ?? {})) if (typeof n === 'number') state.seen.set(k, n)
-  // Each chat reads its newest events after the last it keeps that has none missing before it, and so subscribes
-  // (hostd bounds the reply); past a gap from what is kept, that tail replaces it and older pages load on demand.
+  // Only the selected chat, and each one read before, reads its events: the others' rows carry what their marks need
+  // (Session.replySeq, activeAt, approval, question). It reads its newest after the last it keeps that has none missing
+  // before it, and so subscribes (hostd bounds the reply); past a gap from what is kept, that tail replaces it and older pages load on demand.
   // Read again when its host comes back, when a live event skips a seq or the chat's lastSeq is past the newest kept
   // (one lost on the way, the last one too), and after a failed read, on a timer doubling to 30 s while they fail.
   // One read per chat at a time.
   const subscribed = new Set<Key>()
   const reading = new Map<Key, object>() // the read under way; a reply to one forgotten meanwhile is ignored
+  const turned = new Map<Key, SessionStatus>() // each chat's status as the last sync saw it
   let wait = 1000,
     retry: ReturnType<typeof setTimeout> | undefined
   const behind = (k: Key, lastSeq = rows().find((x) => x.key === k)?.session.lastSeq ?? 0) => {
@@ -766,23 +750,30 @@ export function connect(client: Client, seen?: SeenStore) {
       for (const h of state.hosts)
         if (h.connected && !seeded.has(h.name)) {
           seeded.add(h.name)
-          for (const s of h.sessions) toSeed.add(key(h.name, s.id))
+          for (const s of h.sessions) markSeen(key(h.name, s.id))
         }
+    if (shown) markSeen(shown)
     // the open chat read first
     for (const { host, session, key: k } of rows().sort(
       (a, b) => Number(b.key === state.selected) - Number(a.key === state.selected),
     )) {
+      // A turn may have merged or opened its PR (gh in the chat): once it ends, its project's PRs fresh, past hostd's
+      // cache. ponytail: a merge mid-turn shows at the turn's end; watch tool calls if that matters.
+      const was = turned.get(k),
+        ws = session.workspace
+      turned.set(k, session.status)
+      if (was && midTurn(was) && settled(session.status) && host.projects.some((p) => p.id === ws.projectId && p.git))
+        void loadPrs(client, host.name, ws.projectId, true)
       if (!host.connected) (subscribed.delete(k), reading.delete(k))
-      else if (!subscribed.has(k) || behind(k, session.lastSeq)) read(k)
+      else if (subscribed.has(k) ? behind(k, session.lastSeq) : k === state.selected || state.events.has(k)) read(k)
     }
     const live = new Set(rows().map((r) => r.key))
-    for (const k of subscribed)
+    for (const k of new Set([...turned.keys(), ...state.events.keys()]))
       if (!live.has(k))
         (subscribed.delete(k),
           reading.delete(k),
+          turned.delete(k),
           state.events.delete(k),
-          active.delete(k),
-          replies.delete(k),
           viewed.delete(k),
           forget(k),
           dropOutputs(k))
@@ -793,6 +784,7 @@ export function connect(client: Client, seen?: SeenStore) {
     }
     changed()
   }
+  opened = (k) => void (subscribed.has(k) || read(k))
   client.on((u) => {
     if (u.type === 'hosts') return sync()
     if (u.type === 'notice') {
@@ -820,16 +812,9 @@ export function connect(client: Client, seen?: SeenStore) {
     if (u.type !== 'event') return // script output: not shown in the TUI yet
     const k = key(u.host, u.event.session),
       last = state.events.get(k)?.at(-1)?.seq
+    if (!subscribed.has(k)) return // another client's (serve shares its hostd connection)
     append(k, [u.event], true)
     if (last !== undefined && u.event.seq > last + 1) read(k)
-    // A turn may have merged or opened its PR (gh in the chat): its project's PRs fresh, past hostd's cache.
-    // ponytail: a merge mid-turn shows at the turn's end; watch tool calls if that matters.
-    if (u.event.type === 'turn_end') {
-      const r = rows().find((x) => x.key === k),
-        ws = r?.session.workspace
-      if (ws && r.host.projects.some((p) => p.id === ws.projectId && p.git))
-        void loadPrs(client, u.host, ws.projectId, true)
-    }
     changed()
   })
   sync()
@@ -847,10 +832,9 @@ export function resetStore() {
   clearTimeout(flushing)
   clearTimeout(saving)
   clearInterval(evicting)
-  for (const m of [expiry, noticeActs, received, replies, active, toSeed, loading, lanes, viewed, prAsk, ticketAsk])
-    m.clear()
+  for (const m of [expiry, noticeActs, received, loading, lanes, viewed, prAsk, ticketAsk]) m.clear()
   flushing = saving = evicting = undefined
-  seenStore = current = undefined
+  seenStore = current = opened = undefined
   shown = bottom = null
   offline = 0 // noticeId runs on: tui/notices.ts's logged keeps the ids it took
 }

@@ -16,6 +16,8 @@ import {
   OUTPUT_TAIL,
   TASK_CMD,
   TEXT_CAP,
+  ACTIVITY,
+  REPLY,
   type Account,
   type Adapter,
   type AdapterEvent,
@@ -52,13 +54,15 @@ import { PENDING, recordUsage, settleAccount } from './usage.ts'
 const BUSY_EDIT =
   'another ticket_edit of this ticket waits for the user or for its call; edit it again once that one is done'
 
+type Ask = Extract<SessionEvent, { type: 'approval_request' | 'question' }>
 interface Live {
   adapter?: Promise<Adapter>
   instance?: Adapter
   gen?: object // identifies the current adapter; events from stopped ones are dropped
   turn: number
   startTaken: boolean
-  asks: Map<string, Question[] | null> // pending approval_request (null) and question ids of the current adapter
+  // pending approval_request (qs null) and question ids of the current adapter, oldest first; ev: as stored (Session.approval, .question)
+  asks: Map<string, { qs: Question[] | null; ev: Ask }>
   edits?: Set<string> // those of them that are ticket_edit's: never granted "always"
   // Events still being handled, in order: a turn's end (its checkpoint and diff) and whatever came after it.
   // Cleared once done; a send waits for it, so its turn starts after the last one ended.
@@ -151,12 +155,18 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     const l = lives.get(s.id),
       ts = l?.tasks,
       bg = bgCount(l),
-      asking = askingOf(s.id)
+      asking = askingOf(s.id),
+      open = [...(l?.asks.values() ?? [])].map((a) => a.ev).reverse()
+    // Again with today's secrets, as session.events gives them.
+    const approval = open.find((e) => e.type === 'approval_request'),
+      question = open.find((e) => e.type === 'question')
     return {
       ...s,
       ...(ts?.size && { tasks: [...ts.values()].map((x) => x.task) }),
       ...(bg && { bg }),
       ...(asking && { asking }),
+      ...(approval && { approval: settings.redactStored(approval, l?.secrets) }),
+      ...(question && { question: settings.redactStored(question, l?.secrets) }),
     }
   }
 
@@ -179,7 +189,8 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
   // in one tick, so a subscriber can neither miss nor double-see an event.
   // Each event is redacted once, then its sizes are enforced on the redacted text (adapters cut nothing): tool output,
   // thinking and errors to TEXT_CAP by capHead, which redacts only the head it keeps (the rest of the event apart from
-  // them); an approval's input to ASK_CAP (fitAsk).
+  // them); an approval's input to ASK_CAP (fitAsk). An event that moves Session.replySeq or .activeAt sends the row
+  // to every client: only the chat's subscribers get the event.
   const append = (id: SessionId, e: AgentEvent) => {
     const secrets = lives.get(id)?.secrets,
       cap = (x: string) => capHead(x, settings.secretLines(secrets), TEXT_CAP)
@@ -187,20 +198,21 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       const { hidden: _, ...rest } = r // hostd's count, not the agent's
       return { ...rest, ...fitAsk(r.input) }
     }
-    event(
-      db.appendEvent(
-        id,
-        e.type === 'tool_result'
-          ? { ...redact({ ...e, output: '' }, secrets), output: cap(e.output) }
-          : e.type === 'thinking'
-            ? { ...redact({ ...e, text: '' }, secrets), text: cap(e.text) }
-            : e.type === 'error'
-              ? { ...redact({ ...e, message: '' }, secrets), message: cap(e.message) }
-              : e.type === 'approval_request'
-                ? ask(redact(e, secrets))
-                : redact(e, secrets),
-      ),
+    const ev = db.appendEvent(
+      id,
+      e.type === 'tool_result'
+        ? { ...redact({ ...e, output: '' }, secrets), output: cap(e.output) }
+        : e.type === 'thinking'
+          ? { ...redact({ ...e, text: '' }, secrets), text: cap(e.text) }
+          : e.type === 'error'
+            ? { ...redact({ ...e, message: '' }, secrets), message: cap(e.message) }
+            : e.type === 'approval_request'
+              ? ask(redact(e, secrets))
+              : redact(e, secrets),
     )
+    event(ev)
+    if (REPLY.has(ev.type) || ACTIVITY.has(ev.type)) broadcast('session', must(id), true)
+    return ev
   }
   // Session.todos from the log as it stands, for events written outside handle (rewind, fork, move, import): the last
   // list not rewound away, none after a clear. true: there is one.
@@ -375,7 +387,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       const n = Buffer.byteLength(JSON.stringify({ ...e, ...fitAsk(redact(e, l.secrets).input) })) + 100 // 100: session, seq, ts
       if (n > eventBytes()) {
         void l.adapter?.then((a) => a.approve(e.id, 'deny'))
-        return append(id, {
+        return void append(id, {
           type: 'error',
           message: `${e.tool} asked for approval with a scope too large to show (${(n / (1 << 20)).toFixed(1)} MB): denied`,
         })
@@ -385,12 +397,15 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       // One no client could answer (an all-hidden form, no options and no typed answer) is declined, not shown.
       if (!e.questions.length || e.questions.some((q) => !q.options.length && !q.custom)) {
         void l.adapter?.then((a) => a.answer?.(e.id, null))
-        return append(id, { type: 'error', message: 'the agent asked a question with nothing to answer: declined' })
+        return void append(id, {
+          type: 'error',
+          message: 'the agent asked a question with nothing to answer: declined',
+        })
       }
       const n = Buffer.byteLength(JSON.stringify(redact(e, l.secrets))) + 100
       if (n > eventBytes()) {
         void l.adapter?.then((a) => a.answer?.(e.id, null))
-        return append(id, {
+        return void append(id, {
           type: 'error',
           message: `the agent asked a question too large to show (${(n / (1 << 20)).toFixed(1)} MB): declined`,
         })
@@ -399,14 +414,14 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     if (e.type === 'output') return liveOut(id, e.id, e.chunk, l.secrets)
     if (e.type === 'pending') return broadcast('pending', { session: id, id: e.id, name: e.name })
     if (e.type === 'tool_result') outEnd(l, e.id)
-    append(id, e)
+    const ev = append(id, e)
     if (e.type === 'todos' || e.type === 'cleared') {
       // Session.todos: the latest list, none after a clear
       db.setTodos(id, e.type === 'todos' ? redact(e, l.secrets).items : null)
       return broadcast('session', must(id))
     }
-    if (e.type === 'approval_request' || e.type === 'question') {
-      l.asks.set(e.id, e.type === 'question' ? e.questions : null)
+    if (ev.type === 'approval_request' || ev.type === 'question') {
+      l.asks.set(ev.id, { qs: e.type === 'question' ? e.questions : null, ev })
       setStatus(id, turnStatus(l))
     }
   }
@@ -942,7 +957,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     secrets: (id: SessionId) => lives.get(id)?.secrets ?? {}, // the chat's resolved ones, as its events are redacted with
     asks: (id: SessionId) => {
       const l = lives.get(id)
-      return [...(l?.asks ?? [])].map(([k, qs]): [string, Question[] | null] => [k, qs && redact(qs, l!.secrets)])
+      return [...(l?.asks ?? [])].map(([k, { qs }]): [string, Question[] | null] => [k, qs && redact(qs, l!.secrets)])
     },
     list: () => db.list().map(withTasks),
     // The live chat's account, as its adapter's start resolves it; none before its first start.
@@ -1255,7 +1270,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       liveSession(p.session)
       const l = lives.get(p.session)
       // Pending requests die with their adapter (stop, exit, hostd restart).
-      if (!l?.adapter || l.asks.get(p.id) !== null)
+      if (!l?.adapter || l.asks.get(p.id)?.qs !== null)
         throw new Error(`no pending approval ${p.id} in session ${p.session}`)
       l.asks.delete(p.id)
       const edit = !!l.edits?.delete(p.id),
@@ -1271,7 +1286,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     async answer(p: Params<'session.answer'>) {
       liveSession(p.session)
       const l = lives.get(p.session),
-        qs = l?.asks.get(p.id)
+        qs = l?.asks.get(p.id)?.qs
       if (!l?.adapter || !qs) throw new Error(`no pending question ${p.id} in session ${p.session}`)
       const bad = (m: string) => new Error(`answers ${m}`)
       if (p.answers !== null) {
@@ -1342,15 +1357,9 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     redactFor: <T>(id: SessionId, v: T) => settings.redactStored(v, lives.get(id)?.secrets),
     // Approvals still waiting (requests die with their adapter), as session.events gives them.
     pending(id: SessionId) {
-      const ids = lives.get(id)?.asks
-      if (!ids?.size) return []
-      const asks = db
-        .events(id, 0)
-        .filter(
-          (e): e is Extract<SessionEvent, { type: 'approval_request' }> =>
-            e.type === 'approval_request' && ids.has(e.id),
-        )
-      return settings.redactStored(asks, lives.get(id)?.secrets)
+      const l = lives.get(id),
+        asks = [...(l?.asks.values() ?? [])].flatMap(({ ev }) => (ev.type === 'approval_request' ? [ev] : []))
+      return settings.redactStored(asks, l?.secrets)
     },
     note: (id: SessionId, message: string) => void (db.has(id) && append(id, { type: 'error', message })),
     post: (id: SessionId, e: AgentEvent) => void (db.has(id) && append(id, e)), // hostd's own event in a chat (a review card)
