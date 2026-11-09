@@ -142,7 +142,7 @@ export function factoryItems(
           id: `${host}/${id}`,
           left: `── ${name} · ${host}${hd ? ` · ${hd.wip} · ${hd.week}` : ''}${un.n ? ` · ${t('factory.unowned', un)}` : ''}${halted ? ` · ${t('factory.halted')}` : ''}${paused ? ` · ${t('factory.paused')}` : ''} ──`,
           right: t(halted ? 'factory.resume' : 'factory.halt'),
-          fg: halted ? C.warn : C.text,
+          fg: halted || paused ? C.err : C.text,
           keep: true,
           run: () => run(call(host, 'factory.halt', { project: id, on: !halted }).then(reload)),
         }

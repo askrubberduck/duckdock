@@ -536,7 +536,9 @@ test("the outcomes line and the line's numbers: no kept yet, no dollars per kept
   // the line's numbers under the bar: none kept, no $; fpy 0 of 1
   expect(html(m.v.el)).toMatch(/fac-stats[^]*\$\/result <b>—<\/b>[^]*fpy <b>0%<\/b>/)
   // its days' sparks: no $ kept either day, fpy only the second, the human's minutes high then low
-  expect(html(m.v.el)).toMatch(/fpy <b>0%<\/b><span class="spark ok"[^>]*> ▁<\/span>[^]*<span class="spark"[^>]*>█▁<\/span>/)
+  expect(html(m.v.el)).toMatch(
+    /fpy <b>0%<\/b><span class="spark ok"[^>]*> ▁<\/span>[^]*<span class="spark"[^>]*>█▁<\/span>/,
+  )
   m.done()
 })
 

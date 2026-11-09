@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from 'bun:test'
 
 import { factoryItem } from '../../client/lane-fixture.ts'
+import { FACTORY_LOOK } from '../../client/look.ts'
 import { createMockClient } from '../../client/mock.ts'
 import { seedLoadout } from '../../client/models.ts'
 import { state } from '../../client/store.ts'
@@ -61,6 +62,23 @@ test("/factory: a project's head row, then its items; a gate item's choice goes 
   expect(Object.keys(c.opts)).toEqual(expect.arrayContaining(['g', 'k']))
   void c.opts.g!()
   expect(calls).toEqual([['box', 'factory.gate', { project: 'p1', key: 'DD-7', verdict: 'go' }]])
+})
+
+test('/factory: a stopped line is red (halted or paused); work is ok, the accent only waits for you (DD-117)', () => {
+  const row = (r: Partial<Result<'factory.list'>>) =>
+    factoryItems(
+      {
+        fac: { box: { ...list([factoryItem(asProjectId('p1'), 'DD-1', 'queued', 0)]), ...r } },
+        cols: 120,
+        slots: [],
+        now: 0,
+      },
+      acts([], []),
+    )[0]!.fg
+  expect(row({})).toBe(C.text)
+  expect(row({ halted: [asProjectId('p1')] })).toBe(C.err)
+  expect(row({ paused: [asProjectId('p1')] })).toBe(C.err)
+  expect((['claimed', 'working', 'reviewing'] as const).map((s) => FACTORY_LOOK[s].role)).toEqual(['ok', 'ok', 'ok'])
 })
 
 test('/factory: a hot connected host first, in warn; a cool one and one not connected, none', () => {

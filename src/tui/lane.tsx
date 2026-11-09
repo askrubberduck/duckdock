@@ -14,7 +14,7 @@ import { Verdict } from './cards.tsx'
 import { cut } from './keys.ts'
 import { C, Click } from './views.tsx'
 
-const PIP_FG: Record<Pip, string> = { d: C.ok, c: C.accent, x: C.err, h: C.accent, '': C.dim }
+const PIP_FG: Record<Pip, string> = { d: C.ok, c: C.ok, x: C.err, h: C.ok, '': C.dim }
 
 export function PinLine({ lane, width }: { lane: LaneData; width: number }) {
   const p = lane.pin,
@@ -133,7 +133,7 @@ const cardText = (c: Card): [ReactNode, string] => {
         c.paths ? `${t('lane.need.paths', { paths: c.paths })}` : `${t('lane.card.parked')} · ${c.why}`,
       ]
     case 'pr':
-      return [<span fg={C.accent}>⇡</span>, `${t('lane.card.pr')}${c.url ? ` ${c.url}` : ''}`]
+      return [<span fg={C.ok}>⇡</span>, `${t('lane.card.pr')}${c.url ? ` ${c.url}` : ''}`]
     case 'merged':
       return [<span fg={C.ok}>✓</span>, [t('lane.card.merged'), c.url, c.sha?.slice(0, 7)].filter(Boolean).join(' ')]
     case 'closed':
@@ -142,7 +142,7 @@ const cardText = (c: Card): [ReactNode, string] => {
       const r = c.r,
         n = (s: string) => r.findings.filter((f) => f.status === s).length
       return [
-        <span fg={r.verdict === 'approve' ? C.ok : r.verdict === 'changes' ? C.err : C.accent}>{`r${r.round}`}</span>,
+        <span fg={r.verdict === 'approve' ? C.ok : r.verdict === 'changes' ? C.err : C.dim}>{`r${r.round}`}</span>,
         [
           t('lane.card.review', { round: r.round }),
           r.reviewer,
@@ -163,7 +163,7 @@ const cardText = (c: Card): [ReactNode, string] => {
 // One line; a failed review or a review round's open finding opens it: its verdict (views.tsx Verdict, as the
 // reviewer's chat and /factory show it) or each finding under it (lane.ts opens). A click on a
 // review round opens the reviewer's conversation (open: the review's URL).
-const FIND_FG = { open: C.accentText, fixed: C.ok, declined: C.dim } as const
+const FIND_FG = { open: C.text, fixed: C.ok, declined: C.dim } as const
 export function CardLine({ c, width, open }: { c: Card; width: number; open?: (url: string) => void }) {
   const [glyph, text] = cardText(c),
     at = fmtTime(c.ts)
@@ -205,7 +205,7 @@ export function CardLine({ c, width, open }: { c: Card; width: number; open?: (u
         >
           {'  └ '}
           <span fg={FIND_FG[f.status]}>{t(`lane.find.${f.status}`)}</span>{' '}
-          <span fg={C.accentText}>{`${f.path}${f.line !== null ? `:${f.line}` : ''}`}</span>{' '}
+          <span fg={C.text}>{`${f.path}${f.line !== null ? `:${f.line}` : ''}`}</span>{' '}
           <span fg={C.text}>{cut(f.text, Math.max(10, width - f.path.length - 20))}</span>
         </text>
       ))}

@@ -83,16 +83,16 @@ export const roundsFor = (
 
 const PIP: Record<Pip, Seg> = {
   d: ['●', 'ok'],
-  c: ['◉', 'accent'],
+  c: ['◉', 'ok'],
   x: ['●', 'err'],
-  h: ['◐', 'accent'],
+  h: ['◐', 'ok'],
   '': ['○', 'dim'],
 }
 const MARK: Record<Station['mark'], Seg> = {
   d: ['●', 'ok'],
-  c: ['◉', 'accent'],
+  c: ['◉', 'ok'],
   x: ['●', 'err'],
-  h: ['◐', 'accent'],
+  h: ['◐', 'ok'],
   f: ['◌', 'dim'],
 } // f: ahead, dashed
 // cut to w columns (… at the cut), padded to w with pad
