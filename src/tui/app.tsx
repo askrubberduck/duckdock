@@ -20,6 +20,7 @@ import { useChanges } from './hooks/use-changes.ts'
 import { useChat } from './hooks/use-chat.ts'
 import { useComposer } from './hooks/use-composer.ts'
 import { useDevices } from './hooks/use-devices.ts'
+import { useFactorySettings } from './hooks/use-factory-settings.ts'
 import { useFactory } from './hooks/use-factory.ts'
 import { useForm } from './hooks/use-form.tsx'
 import { useHostInfo } from './hooks/use-host-info.ts'
@@ -43,6 +44,7 @@ import { todoItems, findingItems, turnItems } from './items/chat.ts'
 import { checkItems } from './items/checks.ts'
 import { devicesItems } from './items/devices.ts'
 import { dirItems } from './items/dirs.ts'
+import { factorySettingsItems } from './items/factory-settings.ts'
 import { factoryItems } from './items/factory.ts'
 import { labsItems } from './items/labs.ts'
 import { modelItems } from './items/models.ts'
@@ -286,6 +288,7 @@ export function App({ deps }: { deps: AppDeps }) {
     late: { act: () => act.ACT },
   })
   const factory = useFactory({ call, client, pop: nav.pop, viewSaid: views.viewSaid, viewsOn: views.viewsOn })
+  const facSettings = useFactorySettings({ call, setPop: nav.setPop })
   const devices = useDevices({ remotePanel })
   const tk = useTickets({
     call,
@@ -410,6 +413,7 @@ export function App({ deps }: { deps: AppDeps }) {
     sys: host.sys,
     install: away.install,
     login: away.login,
+    openFacSettings: facSettings.openFacSettings,
   })
   const { hostRows, helpRows } = act
   // A menu's rows, from its builder, filtered by its query.
@@ -495,29 +499,45 @@ export function App({ deps }: { deps: AppDeps }) {
                                       rebuildView: views.rebuildView,
                                     },
                                   )
-                                : m.kind === 'labs'
-                                  ? labsItems({ on: readLabs() }, { setPop })
-                                  : m.kind === 'devices'
-                                    ? devicesItems(
-                                        {
-                                          devList: devices.devList,
-                                          access: devices.access,
-                                          moving: devices.moving,
-                                          remotePanel,
-                                          now: Date.now(),
-                                        },
-                                        {
-                                          clock: Date.now,
-                                          setPop,
-                                          setAccess: devices.setAccess,
-                                          setMoving: devices.setMoving,
-                                          refreshDevices: devices.refreshDevices,
-                                          connectedHosts,
-                                        },
-                                      )
-                                    : m.kind === 'statuses' || m.kind === 'views'
-                                      ? (m.rows ?? [])
-                                      : activity.map((a) => ({ left: a, right: '' }))
+                                : m.kind === 'facSettings'
+                                  ? factorySettingsItems(
+                                      {
+                                        host: m.host!,
+                                        providers: [],
+                                        ...(facSettings.fs?.host === m.host && facSettings.fs),
+                                        projects: facSettings.projectsOf(m.host!),
+                                      },
+                                      {
+                                        call,
+                                        run,
+                                        setPop,
+                                        clock: Date.now,
+                                        load: (p) => facSettings.load(m.host!, p),
+                                      },
+                                    )
+                                  : m.kind === 'labs'
+                                    ? labsItems({ on: readLabs() }, { setPop })
+                                    : m.kind === 'devices'
+                                      ? devicesItems(
+                                          {
+                                            devList: devices.devList,
+                                            access: devices.access,
+                                            moving: devices.moving,
+                                            remotePanel,
+                                            now: Date.now(),
+                                          },
+                                          {
+                                            clock: Date.now,
+                                            setPop,
+                                            setAccess: devices.setAccess,
+                                            setMoving: devices.setMoving,
+                                            refreshDevices: devices.refreshDevices,
+                                            connectedHosts,
+                                          },
+                                        )
+                                      : m.kind === 'statuses' || m.kind === 'views'
+                                        ? (m.rows ?? [])
+                                        : activity.map((a) => ({ left: a, right: '' }))
           ).filter((x) => fuzzy(m.q.toLowerCase(), `${x.left} ${x.right}`.toLowerCase()))
   // /factory: the row shown selected is held by its id from the first render it appears in (opened, filtered, loaded).
   useEffect(() => {

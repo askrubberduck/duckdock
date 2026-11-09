@@ -38,6 +38,7 @@ import {
   copyIgnored,
   createSettings,
   effective,
+  layersFrom,
   readProjectFile,
   secretStore,
 } from './settings.ts'
@@ -1181,6 +1182,28 @@ test("host [factory] without on fills in a project's own and turns no line on; h
   })
   expect(() => checkHost({ factory: { wipp: 1 } })).toThrow('factory.wipp')
   expect(() => checkHost({ roles: { pm: { agent: 'codex', brief: 'x' } } })).toThrow('"claude"')
+})
+
+test("layersFrom: the layer of each effective factory and roles value; the host wip is no project's", () => {
+  const host = checkHost({
+    factory: { maxUsd: 3, wip: 4, reviewers: { pool: [{ agent: 'codex' }] } },
+    roles: { pm: { agent: 'claude', brief: 'h' } },
+  })
+  expect(
+    layersFrom(
+      host,
+      { factory: { maxUsd: 5, retries: 1 } },
+      { factory: { retries: 2 }, roles: { pm: { agent: 'claude', brief: 'l' } } },
+    ),
+  ).toEqual({
+    'factory.maxUsd': 'file',
+    'factory.reviewers': 'host',
+    'factory.reviewers.pool': 'host',
+    'factory.retries': 'local',
+    'roles.pm': 'local',
+    'roles.pm.agent': 'local',
+    'roles.pm.brief': 'local',
+  })
 })
 
 test("typesafe: the host's model and url checked; watch.model and decide.model take claude:<model>, typesafe, typesafe:<model> or off only", () => {

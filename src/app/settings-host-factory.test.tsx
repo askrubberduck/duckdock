@@ -1,0 +1,125 @@
+/** @jsxImportSource react */
+import { expect, test } from 'bun:test'
+
+import { testRender } from '@opentui/react/test-utils'
+import { act, type ReactElement, type ReactNode } from 'react'
+
+import { t } from '../i18n/index.ts'
+import { all, html, label } from './factory-harness.tsx'
+import { FactoryPage } from './settings-host-factory.tsx'
+import { IconButton, Switch } from './ui/ui.tsx'
+
+const view = {
+  host: {
+    factory: { maxTurns: 40, reviewers: { pool: [{ agent: 'codex' }, { agent: 'claude', model: 'opus' }] } },
+    roles: { architect: { agent: 'claude', brief: 'owns hostd' } },
+  },
+  local: { factory: { maxUsd: 12 }, roles: { qa: { agent: 'claude', brief: 'tests' } } },
+  file: { factory: { stallTurns: 6 } },
+  from: {
+    'factory.maxTurns': 'host',
+    'factory.maxUsd': 'local',
+    'factory.stallTurns': 'file',
+    'factory.reviewers.pool': 'host',
+    'roles.architect': 'host',
+    'roles.qa': 'local',
+  },
+  effective: { factory: { maxTurns: 40, maxUsd: 12, stallTurns: 6 } },
+  trust: { state: 'trusted' },
+  source: 'file',
+}
+const h = {
+  name: 'local',
+  connected: true,
+  projects: [{ id: 'p1', name: 'duck', path: '/r/duck', trustMode: 'ask', trustColor: 'green' }],
+  workspaces: [],
+  sessions: [],
+}
+
+test('host Factory page: chips per layer; edits, ↺, the pool, roles and Resume each write their one call', async () => {
+  const calls: [string, unknown][] = []
+  const client = {
+    call: async (_: string, m: string, p: unknown) => (
+      calls.push([m, p]),
+      m === 'settings.get'
+        ? view
+        : m === 'factory.list'
+          ? { providers: [{ key: 'codex:a', agent: 'codex', account: 'a', until: 0, reason: 'x' }] }
+          : {}
+    ),
+  } as never
+  let el: ReactNode
+  function Host() {
+    el = FactoryPage({ client, h: h as never, init: 'p1' })
+    return <text>page</text>
+  }
+  const r = await testRender(<Host />, { width: 20, height: 2 })
+  const settle = () =>
+    act(async () => {
+      await Bun.sleep(20)
+      await r.renderOnce()
+    })
+  const find = (f: (e: ReactElement<any>) => boolean, scope: ReactNode = el) => all(scope).find(f)!
+  const row = (k: string) => find((e) => e.props['data-row'] === k)
+  const btn = (scope: ReactNode, text: string) =>
+    find((e) => (e.type === 'button' && label(e) === text) || (e.type === IconButton && e.props.label === text), scope)
+  const sent = async (f: () => void) => {
+    calls.length = 0
+    await act(async () => f())
+    await settle()
+    return calls.filter(([m]) => m.startsWith('settings.set') || m === 'factory.providerResume')
+  }
+  await settle()
+  expect(calls[0]).toEqual(['settings.get', { project: 'p1' }])
+
+  expect(['maxUsd', 'maxTurns', 'stallTurns', 'retries'].map((k) => row(k).props['data-from'])).toEqual([
+    'local',
+    'host',
+    'file',
+    'default',
+  ])
+  expect(html(row('stallTurns'))).toContain(t('factorySettings.editFile'))
+  expect(all(row('stallTurns')).filter((e) => e.type === 'input').length).toBe(1) // the host's; the file's is read-only
+
+  expect(await sent(() => btn(row('maxUsd'), t('factorySettings.reset')).props.onClick())).toEqual([
+    ['settings.setLocal', { project: 'p1', patch: { factory: { maxUsd: null } } }],
+  ])
+  const hostIn = find((e) => e.type === 'input' && e.props['aria-label']?.endsWith('host'), row('maxTurns'))
+  expect(await sent(() => hostIn.props.onBlur({ currentTarget: { value: '50' } }))).toEqual([
+    ['settings.setHost', { patch: { factory: { maxTurns: 50 } } }],
+  ])
+  const [, onHere] = all(row('on')).filter((e) => e.type === Switch) // host, project
+  expect(onHere!.props.checked).toBe(true)
+  expect(await sent(() => onHere!.props.onChange({ target: { checked: false } }))).toEqual([
+    ['settings.setLocal', { project: 'p1', patch: { factory: { on: false } } }],
+  ])
+
+  const codex = find((e) => e.props['data-entry'] === 'codex')
+  expect(find((e) => e.props['data-provider'] === 'codex:a', codex)).toBeDefined() // out: its Resume on its entry
+  expect(await sent(() => btn(codex, t('factorySettings.pool.down')).props.onClick())).toEqual([
+    [
+      'settings.setLocal',
+      {
+        project: 'p1',
+        patch: { factory: { reviewers: { pool: [{ agent: 'claude', model: 'opus' }, { agent: 'codex' }] } } },
+      },
+    ],
+  ])
+  expect(await sent(() => btn(codex, t('factory.providerResume')).props.onClick())).toEqual([
+    ['factory.providerResume', { key: 'codex:a' }],
+  ])
+
+  const input = (name: string) => find((e) => e.type === 'input' && e.props['aria-label'] === name)
+  await act(async () => input(t('factorySettings.role.name')).props.onChange({ target: { value: 'sec' } }))
+  await settle()
+  await act(async () => input(t('factorySettings.role.brief')).props.onChange({ target: { value: 'auth' } }))
+  await settle()
+  expect(await sent(() => btn(el, t('factorySettings.role.add')).props.onClick())).toEqual([
+    ['settings.setLocal', { project: 'p1', patch: { roles: { sec: { agent: 'claude', brief: 'auth' } } } }],
+  ])
+  const qa = find((e) => e.props['data-role'] === 'qa')
+  expect(await sent(() => btn(qa, t('factorySettings.role.remove')).props.onClick())).toEqual([
+    ['settings.setLocal', { project: 'p1', patch: { roles: { qa: null } } }],
+  ])
+  r.renderer.destroy()
+})

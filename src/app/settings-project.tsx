@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // Settings › a project: its trust, its local overrides (LocalForm) and its page; the trust icon the sidebar shows.
-import { useContext, useEffect, useRef, useState } from 'react'
+import { useContext, useRef, useState } from 'react'
 
 import { TRUST_LOOK } from '../client/look.ts'
 import { notify, notifyAct, state, removeProjectText, notifyError } from '../client/store.ts'
@@ -17,7 +17,7 @@ import {
 } from '../protocol.ts'
 import { links } from './markdown.tsx'
 import { lab } from './models.tsx'
-import { viewDraft, facOf, factoryNext, viewsNext, viewsBad, FactorySec, ViewsSec } from './settings-factory.tsx'
+import { viewDraft, viewsNext, viewsBad, ViewsSec } from './settings-factory.tsx'
 import {
   useLoad,
   useSave,
@@ -75,7 +75,8 @@ const MODES: TrustMode[] = ['ask', 'trusted', 'unsafe']
 
 const TRUST = { none: '', trusted: 'ok', changed: 'err', untrusted: 'warn' } as const
 
-// The local overrides as four of the page's sections (one draft): scripts, variables, factory, advanced (with the effective result).
+// The local overrides as the page's sections (one draft): scripts, variables, views, advanced (with the effective
+// result); the Factory section only opens the host's Factory page.
 export function LocalForm({
   cur,
   save,
@@ -84,7 +85,7 @@ export function LocalForm({
   host,
   toEnv,
   effective,
-  fileFactory,
+  toFactory,
   build,
 }: {
   cur: ProjectSettings
@@ -94,7 +95,7 @@ export function LocalForm({
   host: string
   toEnv: () => void
   effective: unknown
-  fileFactory: boolean
+  toFactory: () => void
   build?: (name: string) => void
 }) {
   const [env, setEnv] = useState(rowsOf(cur.env))
@@ -117,21 +118,8 @@ export function LocalForm({
       default: !!r.default,
     })),
   )
-  const eff = (effective as EffectiveSettings).factory
   const [views, setViews] = useState(() => Object.entries(cur.views ?? {}).map(([n, v]) => viewDraft(n, v)))
   const fileViews = Object.entries((effective as EffectiveSettings).views ?? {}).filter(([n]) => !cur.views?.[n])
-  const [facOn, setFacOn] = useState(!!eff)
-  const [fac, setFac] = useState(() => facOf(eff))
-  // The line came or went under the page (the file trusted or untrusted, a save that emptied the local table): the
-  // switch starts over from the new effective table; the rest of the draft stays.
-  const facKey = `${fileFactory}:${!!eff}`,
-    facWas = useRef(facKey)
-  useEffect(() => {
-    if (facWas.current === facKey) return
-    facWas.current = facKey
-    setFacOn(!!eff)
-    setFac(facOf(eff))
-  }, [facKey])
   const s = (k: keyof typeof f) => (v: string) => setF({ ...f, [k]: v })
   const editRun = (i: number, p: Partial<(typeof run)[number]>) =>
     setRun(run.map((r, n) => (n === i ? { ...r, ...p } : r)))
@@ -158,8 +146,10 @@ export function LocalForm({
     ...(auto && { autoArchiveOnMerge: true }),
     ...(plan && { plan: plan === 'on' }),
     ...(style && { style }),
-    factory: factoryNext(cur, eff, facOn, fac),
     views: viewsNext(views),
+    // the host's Factory page writes these: kept as they are
+    factory: cur.factory,
+    roles: cur.roles,
   }
   const p = patch(cur, next),
     viewErr = lab('views') ? viewsBad(views) : undefined
@@ -283,13 +273,24 @@ export function LocalForm({
         </small>
       </Sec>
       {lab('factory') && (
-        <FactorySec
-          on={facOn}
-          setOn={(on) => (setFacOn(on), on && setFac(facOf(eff)))}
-          fac={fac}
-          setFac={setFac}
-          locked={fileFactory}
-        />
+        <Sec
+          id="factory"
+          title={t('settings.sec.factory')}
+          head={
+            <>
+              <span className="grow" />
+              <button
+                type="button"
+                className="sm"
+                onClick={toFactory}
+              >
+                {t('factorySettings.open')}
+              </button>
+            </>
+          }
+        >
+          <small className="dim">{t('factorySettings.openHint')}</small>
+        </Sec>
       )}
       {lab('views') && !isRemote && (
         <ViewsSec
@@ -389,6 +390,7 @@ export function ProjectPage({
   workspaces,
   removed,
   toEnv,
+  toFactory,
 }: {
   client: Client
   host: string
@@ -396,6 +398,7 @@ export function ProjectPage({
   workspaces: number
   removed: () => void
   toEnv: () => void
+  toFactory: () => void
 }) {
   const [v, err, reload] = useLoad(
     () => client.call(host, 'settings.get', { project: p.id }),
@@ -558,7 +561,7 @@ export function ProjectPage({
           toEnv={toEnv}
           discard={() => setGen(gen + 1)}
           effective={v.effective}
-          fileFactory={!!v.fileFactory}
+          toFactory={toFactory}
           build={buildIn && ((name) => buildView(name))}
           save={(patch) =>
             local.go(() => client.call(host, 'settings.setLocal', { project: p.id, patch }).then(reload))

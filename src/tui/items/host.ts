@@ -6,6 +6,7 @@ import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { VERSION, STYLES } from '../../protocol.ts'
 import { type Away } from '../hooks/use-away.ts'
+import { type FactorySettings } from '../hooks/use-factory-settings.ts'
 import { type HostInfo } from '../hooks/use-host-info.ts'
 import { width } from '../keys.ts'
 import { C } from '../views.tsx'
@@ -20,16 +21,18 @@ export function verItems({ host }: { host?: string }): Item[] {
   ]
 }
 // The host popup's rows: log in each agent and GitHub (codex by device code too, remote), install what is missing, update what is old,
-// then the machine's facts.
+// its factory settings (the factory's lab on), then the machine's facts.
 export function hostItems(
-  { host, sys, style, missing }: { host: string } & Pick<HostInfo, 'sys' | 'style' | 'missing'>,
+  { host, sys, style, missing, lab }: { host: string; lab?: boolean } & Pick<HostInfo, 'sys' | 'style' | 'missing'>,
   {
     call,
     run,
     login,
     install,
     setStyle,
-  }: { call: Client['call']; run: Run; setStyle: HostInfo['setStyle'] } & Pick<Away, 'login' | 'install'>,
+    openFacSettings,
+  }: { call: Client['call']; run: Run; setStyle: HostInfo['setStyle'] } & Pick<Away, 'login' | 'install'>
+    & Pick<FactorySettings, 'openFacSettings'>,
 ): Item[] {
   const facts: [string, string][] =
     sys?.host !== host ? [[t('common.loading'), '']] : sys.err ? [[sys.err, '']] : systemRows(sys.s!)
@@ -59,6 +62,7 @@ export function hostItems(
           },
         ]
       : []),
+    ...(lab ? [{ left: t('factorySettings.open'), right: '', run: () => openFacSettings(host) }] : []),
     ...(missing?.host === host ? (missing.tools as Installable[]) : []).map((tool) => ({
       left: t('tui.installRow', { tool }),
       right: '',

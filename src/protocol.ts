@@ -1291,6 +1291,7 @@ export interface FactoryLog {
 }
 export type EffectiveSettings = HostSettings & ProjectSettings & { branchPrefix: string }
 export type SettingsSource = 'duckdock' | 'conductor' | 'conductor.json' | null
+export type SettingsLayer = 'host' | 'file' | 'local'
 // The project file is repo content. Its env, prompt, files and scripts apply only while "trusted":
 // the user approved this exact content (hash: sha256 of source name + file bytes), or the project's
 // trustMode is "trusted" (with or without a file: agents also get ticket writes). "changed": approved once,
@@ -1309,7 +1310,10 @@ export interface SettingsView {
   trust?: Trust // with project
   fileText?: string // the raw project file, for review before settings.trust
   error?: string // unreadable or invalid project file
-  fileFactory?: true // the applied project file has [factory]: a local delete can't turn the line off
+  file?: Pick<ProjectSettings, 'factory' | 'roles'> // the project file's [factory] and [roles], applied or not (trust)
+  // The layer each effective factory.* and roles.* value comes from, by dotted path; an object's path names the last
+  // layer that touches it, an array is one value. A path absent here is the default's.
+  from?: Record<string, SettingsLayer>
   warning?: string // e.g. an untrusted file's invalid branchPrefix, ignored
 }
 export interface ToolStatus {

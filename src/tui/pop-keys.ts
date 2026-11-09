@@ -102,7 +102,10 @@ export function popKeys(m: PopKeysModel) {
       } else if (pop.kind === 'add' && id === 'return') it ? it.run?.() : listed(pop) && addProject(pop) // a typed path nothing matched
       else if ((pop.kind === 'add' || pop.kind === 'tickets') && id === 'tab') it?.add?.()
       else if ((pop.kind === 'tickets' || pop.kind === 'factory') && id === 'right') it?.view?.()
-      else if (pop.kind === 'views' && k.sequence === 'R') (setPop(pop.back ?? null), it?.add?.())
+      else if (pop.kind === 'facSettings' && id === 'tab') {
+        const idx = items.findIndex((x, n) => n > at && x.id?.startsWith('group/'))
+        if (idx >= 0) setPop({ ...pop, idx, sel: items[idx]!.id })
+      } else if (pop.kind === 'views' && k.sequence === 'R') (setPop(pop.back ?? null), it?.add?.())
       else if (pop.kind === 'add' && id === 'backspace' && !pathParts(pop.q).tail && up)
         setPop({ ...pop, q: up, idx: 0, sel: undefined })
       else if (pop.kind === 'add' && (id === 'left' || id === 'right')) {
