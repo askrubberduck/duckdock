@@ -2,11 +2,12 @@ import { expect, test } from 'bun:test'
 
 import { t } from '../i18n/index.ts'
 import { asProjectId, asWorkspaceId } from '../ids.ts'
-import { canMove, landed, type FactoryItem, type FactoryState } from '../protocol.ts'
+import { canMove, landed, type FactoryItem, type FactoryLog, type FactoryState } from '../protocol.ts'
 import { factoryItem, item as pageItem, log, view } from './lane-fixture.ts'
 import {
   acceptable,
   blockersOf,
+  byText,
   checklistOf,
   critsOf,
   escapable,
@@ -18,6 +19,8 @@ import {
   needsHuman,
   openBlockers,
   pagePips,
+  pathOf,
+  pathText,
   pipsOf,
   pipText,
   railOf,
@@ -341,4 +344,136 @@ test("one state machine: deliver only from reviewing; landed by the item's done"
     escapable(item('A', 'accepted', { heldUntil: now - 1 }), now),
     escapable(item('K', 'kept', { heldUntil: now + 1 }), now),
   ]).toEqual([true, true, false, false])
+})
+
+// A queue row's path (pathOf): journal rows of one item, m minutes in.
+const step = (m: number, from: FactoryState | null, to: FactoryState, o: Partial<FactoryLog> = {}): FactoryLog => ({
+  project: asProjectId('p'),
+  key: 'Q1',
+  run: 1,
+  ts: now + m * 60_000,
+  from,
+  to,
+  reason: null,
+  by: null,
+  p: null,
+  ...o,
+})
+const path = (i: FactoryItem, l: FactoryLog[]) =>
+  pathOf(i, l).map((s) => [`${s.kind}:${s.mark}`, s.gate, s.by].filter(Boolean).join(' '))
+
+test("a queue row's path: clarify, deferred and back at the gate, then go by a rule; queued now", () => {
+  const l = [
+    step(0, null, 'proposed'),
+    step(1, 'proposed', 'proposed', { reason: 'clarify: which flag?', by: 'the human' }),
+    step(2, 'proposed', 'deferred', { by: 'decide:typesafe', p: 0.9 }),
+    step(3, 'deferred', 'proposed', { by: 'the human' }),
+    step(4, 'proposed', 'queued', { reason: 'by rule 2', by: 'rule 2' }),
+  ]
+  expect(path(item('Q1', 'queued'), l)).toEqual([
+    'in:d',
+    'gate:x clarify you',
+    'gate:d defer decide .90',
+    'gate:d go rule 2',
+    'queue:c',
+  ])
+  // still at the gate: its current step is the gate, no verdict
+  expect(path(item('Q1', 'proposed'), l.slice(0, 2)).at(-1)).toBe('gate:c')
+})
+
+test("a queue row's path: built again after a failed check, its reviewers current; nothing ahead", () => {
+  const l = [
+    step(0, null, 'proposed'),
+    step(1, 'proposed', 'queued', { by: 'decide:typesafe', p: 0.96 }),
+    step(2, 'queued', 'working'),
+    step(10, 'working', 'claimed'),
+    step(11, 'claimed', 'reviewing'),
+    step(12, 'reviewing', 'working', { reason: 'check failed: exit 1' }),
+    step(20, 'working', 'claimed'),
+    step(21, 'claimed', 'reviewing'),
+  ]
+  const i = item('Q1', 'reviewing')
+  expect(path(i, l)).toEqual([
+    'in:d',
+    'gate:d go decide .96',
+    'run:d',
+    'check:d',
+    'reviewers:x',
+    'check:d',
+    'reviewers:c',
+  ])
+  expect(pathText(pathOf(i, l)[1]!)).toBe('Gate · go · decide .96')
+})
+
+test("a queue row's path: the human's go and the line's own moves; by worded in src/client", () => {
+  const l = [step(0, null, 'proposed'), step(1, 'proposed', 'queued', { by: 'the human' })]
+  expect(path(item('Q1', 'queued'), l)).toEqual(['in:d', 'gate:d go you', 'queue:c'])
+  // the line's own (null by): no by on its step
+  expect(path(item('Q1', 'queued', { blocked: true }), [l[0]!, { ...l[1]!, by: null }])).toEqual([
+    'in:d',
+    'gate:d go',
+    'queue:x',
+  ])
+  expect([
+    byText('product:pm', null),
+    byText('role:architect', null),
+    byText('rule merge', null),
+    byText('decide:x', 1),
+    byText(null, 0.5),
+  ]).toEqual(['product + watch', 'architect', 'rule merge', 'decide 1.0', ''])
+})
+
+test("a queue row's path: a product's revision, research, an epic's split, a requeue, a second run", () => {
+  const P = { by: 'product:pm' }
+  // killed, then the product's revision goes it again
+  expect(
+    path(item('Q1', 'queued'), [
+      step(0, null, 'proposed'),
+      step(1, 'proposed', 'dropped', P),
+      step(2, 'dropped', 'queued', P),
+    ]),
+  ).toEqual(['in:d', 'gate:x kill product + watch', 'gate:d go product + watch', 'queue:c'])
+  // research, from the gate and again while deferred
+  expect(
+    path(item('Q1', 'deferred'), [
+      step(0, null, 'proposed'),
+      step(1, 'proposed', 'deferred', { reason: 'after FP-1', by: 'the human' }),
+      step(2, 'deferred', 'deferred', { reason: 'after FP-2', by: 'the human' }),
+    ]),
+  ).toEqual(['in:d', 'gate:d research you', 'gate:d research you', 'gate:c'])
+  // an epic's go: split into its tickets
+  expect(
+    path(item('Q1', 'dropped'), [
+      step(0, null, 'proposed'),
+      step(1, 'proposed', 'dropped', { reason: 'split into its tickets: Q2', by: 'the human' }),
+    ]),
+  ).toEqual(['in:d', 'gate:d go you'])
+  // the human's own notes read as a kill and a defer, whatever they say
+  expect(
+    path(item('Q1', 'dropped'), [
+      step(0, null, 'proposed'),
+      step(1, 'proposed', 'deferred', { reason: 'after the release', by: 'the human' }),
+      step(2, 'deferred', 'dropped', { reason: 'split into two, by hand', by: 'the human' }),
+    ]),
+  ).toEqual(['in:d', 'gate:d defer you', 'gate:x kill you'])
+  // requeued by the human: its wait passed, the queue current
+  expect(
+    path(item('Q1', 'queued'), [
+      step(0, null, 'proposed'),
+      step(1, 'proposed', 'queued', { by: 'the human' }),
+      step(2, 'queued', 'working'),
+      step(5, 'working', 'waiting-human', { reason: 'no commits' }),
+      step(6, 'waiting-human', 'queued', { by: 'the human' }),
+    ]),
+  ).toEqual(['in:d', 'gate:d go you', 'run:d', 'human:d', 'queue:c'])
+  // run 1 killed, run 2 put on again: an entry each
+  expect(
+    path(item('Q1', 'queued', { run: 2 }), [
+      step(0, null, 'proposed'),
+      step(1, 'proposed', 'dropped', { by: 'the human' }),
+      step(2, null, 'proposed', { run: 2 }),
+      step(3, 'proposed', 'queued', { run: 2, by: 'the human' }),
+    ]),
+  ).toEqual(['in:d', 'gate:x kill you', 'in:d', 'gate:d go you', 'queue:c'])
+  expect([byText('decide:x', 0.996), byText('decide:x', 0.994)]).toEqual(['decide 1.0', 'decide .99'])
 })

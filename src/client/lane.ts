@@ -400,10 +400,25 @@ export function blockersOf(
 // The rail, oldest first: the item's journal as stations (a run before the current one folded into its run's), then
 // the workspaces and PRs no run holds, then (dashed, mark f) the stations still ahead. reviews: the current run's PR's
 // rounds (factory.reviews), a review station each in place of the PR's one review state; its release: the version.
-export type StationKind = 'in' | 'run' | 'check' | 'reviewers' | 'review' | 'pr' | 'merge' | 'release' | 'human' | 'ws'
+export type StationKind =
+  | 'in'
+  | 'gate'
+  | 'queue'
+  | 'run'
+  | 'check'
+  | 'reviewers'
+  | 'review'
+  | 'pr'
+  | 'merge'
+  | 'release'
+  | 'human'
+  | 'ws'
+export type GateVerdict = 'go' | 'clarify' | 'defer' | 'kill' | 'research'
 export interface Station {
   kind: StationKind
   mark: 'd' | 'c' | 'x' | 'h' | 'f'
+  gate?: GateVerdict // a gate step's verdict (pathOf)
+  by?: string // who decided its move, worded (byText); absent: the line's own
   ts?: number
   end?: number
   run?: number
@@ -606,3 +621,71 @@ export const reviewLine = (r: FactoryReview) =>
 // The runs the item had: its journal's, else its own number.
 export const runsOf = (i?: FactoryItem, log: FactoryLog[] = []) =>
   new Set(log.filter((l) => l.key === i?.key && l.project === i?.project).map((l) => l.run)).size || (i?.run ?? 0)
+
+// A journal move's by as the screens say it: the human → you, decide:<spec> → decide, product:<role> → product +
+// watch (a product's decision takes effect only past its watch), role:<name> → the name, a rule as is; then its p
+// (.96). null, the line's own move: ''.
+const fp = (p: number) => {
+  const n = Math.round(p * 100)
+  return n >= 100 ? '1.0' : `.${String(n).padStart(2, '0')}`
+}
+export function byText(by: string | null, p: number | null): string {
+  if (!by) return ''
+  const [k, name] = by.split(/:(.*)/)
+  const who =
+    by === 'the human'
+      ? t('factory.by.human')
+      : k === 'decide'
+        ? t('factory.by.decide')
+        : k === 'product'
+          ? t('factory.by.product')
+          : k === 'role'
+            ? name!
+            : by
+  return p == null ? who : `${who} ${fp(p)}`
+}
+
+// The gate's verdict a journal row says (hostd's gateBy): a move out of the gate; a product's revision (a go of a
+// dropped item, a kill of a queued one); research (deferred "after <its FP key>", or logged where it stands); a clarify
+// (it stays proposed); an epic's go (it leaves, split into its tickets).
+const VERDICT: Partial<Record<FactoryState, GateVerdict>> = { queued: 'go', deferred: 'defer', dropped: 'kill' }
+function verdictOf(r: FactoryLog): GateVerdict | undefined {
+  if (!r.from) return undefined
+  if (r.from === 'dropped' && r.to === 'queued') return 'go'
+  if (r.from === 'queued' && r.to === 'dropped') return 'kill'
+  if (!GATE.includes(r.from)) return undefined
+  if (/^after FP-\d+$/.test(r.reason ?? '') && (r.to === 'deferred' || r.from === r.to)) return 'research'
+  if (r.from === r.to) return r.to === 'proposed' && r.reason?.startsWith('clarify') ? 'clarify' : undefined
+  if (r.to === 'dropped' && r.reason?.startsWith('split into its tickets: ')) return 'go'
+  return VERDICT[r.to]
+}
+
+// A queue row's path, oldest first: each run's entry, each gate verdict (one step: who decided, its p), the rail's
+// stations passed (railOf, none ahead, no run not started), then where it stands: at the gate, in the queue, or
+// railOf's current.
+export function pathOf(i: FactoryItem, log: FactoryLog[] = []): Station[] {
+  const rows = log.filter((l) => l.key === i.key && l.project === i.project).sort((a, b) => a.ts - b.ts)
+  const started = new Set(rows.filter((r) => r.to === 'working').map((r) => r.run))
+  const steps = rows.flatMap((r): Station[] => {
+    const by = byText(r.by, r.p),
+      who = { run: r.run, ts: r.ts, reason: r.reason, ...(by && { by }) }
+    if (!r.from) return [{ kind: 'in', mark: 'd', ...who }]
+    const verdict = verdictOf(r)
+    if (!verdict) return []
+    return [{ kind: 'gate', mark: verdict === 'clarify' || verdict === 'kill' ? 'x' : 'd', gate: verdict, ...who }]
+  })
+  const now: Station[] = GATE.includes(i.state)
+    ? [{ kind: 'gate', mark: 'c', run: i.run }]
+    : i.state === 'queued'
+      ? [{ kind: 'queue', mark: i.blocked ? 'x' : 'c', run: i.run }]
+      : []
+  const rail = railOf({ key: i.key, workspaces: [], prs: [] }, i, log).filter(
+    (s) => s.kind !== 'in' && s.mark !== 'f' && !(s.kind === 'run' && !started.has(s.run!)),
+  )
+  // its own current step: railOf's (a requeued run's last station) is passed
+  if (now.length) for (const s of rail) if (s.mark === 'c') s.mark = 'd'
+  return [...[...steps, ...rail].sort((a, b) => (a.ts ?? 0) - (b.ts ?? 0)), ...now]
+}
+// A gate step as one line: gate · go · decide .96.
+export const pathText = (s: Station) =>
+  [t('page.st.gate'), s.gate && t(`factory.path.${s.gate}`), s.by].filter(Boolean).join(' · ')
