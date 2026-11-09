@@ -117,6 +117,7 @@ export type ItemRow = {
   view_dir: string | null
   class: string | null
   class_by: FactoryClassBy | null
+  rank: number
 }
 export type RunRow = Pick<
   ItemRow,
@@ -308,6 +309,7 @@ export const toItem = (
   maxTurns: r.max_turns ?? null,
   class: r.class ?? null,
   classBy: r.class_by ?? null,
+  rank: r.rank,
   ...(r.views && { views: viewStates(r.views) }),
   createdAt: r.created_at,
   updatedAt: r.updated_at,
@@ -348,6 +350,7 @@ export function createFactoryStore(raw: Database) {
   // (file), never run.
   // views: FactoryItem.views, JSON; view_dir: its gate views' detached worktree, removed as it leaves the gate.
   // class, class_by: FactoryItem's class, classBy; kept when the key is enqueued again (one class an item).
+  // rank: FactoryItem's, seeded by its ticket's priority; kept when the key is enqueued again (factory-gate.ts atGate).
   table(
     raw,
     `
@@ -435,6 +438,7 @@ export function createFactoryStore(raw: Database) {
       view_dir TEXT,
       class TEXT,
       class_by TEXT,
+      rank REAL NOT NULL DEFAULT 5,
       PRIMARY KEY (project, key)
     )
   `,
@@ -865,6 +869,15 @@ export function createFactoryStore(raw: Database) {
           WHERE project = ? AND key = ? AND class_by = 'human'
         `)
         .get(project, key)?.class,
+    // factory.rank's: a project's queued items (protocol.ts queueOf orders them), and a new place among them.
+    queuedRanks: (project: string) =>
+      raw
+        .query<Pick<ItemRow, 'key' | 'rank' | 'state' | 'blocked' | 'created_at'>, Bind>(
+          "SELECT key, rank, state, blocked, created_at FROM factory_items WHERE project = ? AND state = 'queued'",
+        )
+        .all(project),
+    setRank: (project: string, key: string, rank: number) =>
+      raw.query('UPDATE factory_items SET rank = ? WHERE project = ? AND key = ?').run(rank, project, key),
     queuedCount: (project: string) =>
       raw
         .query<{ n: number }, Bind>("SELECT count(*) AS n FROM factory_items WHERE project = ? AND state = 'queued'")
@@ -875,7 +888,7 @@ export function createFactoryStore(raw: Database) {
         .query<ItemRow, Bind>(`
           SELECT * FROM factory_items
           WHERE state IN ('queued', 'working', 'claimed', 'reviewing', 'waiting-human')
-          ORDER BY created_at
+          ORDER BY rank, created_at
         `)
         .all(),
     owingComment: () =>
@@ -1019,7 +1032,7 @@ export function createFactoryStore(raw: Database) {
         .get(project, key),
     listItems: (project: string | undefined) => {
       const w = whereOf(project)
-      return raw.query<ItemRow, Bind>(`SELECT * FROM factory_items ${w[0]} ORDER BY created_at`).all(...w[1])
+      return raw.query<ItemRow, Bind>(`SELECT * FROM factory_items ${w[0]} ORDER BY rank, created_at`).all(...w[1])
     },
 
     // factory_runs: a key's earlier runs, kept as it was enqueued again.

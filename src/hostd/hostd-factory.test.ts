@@ -15,6 +15,7 @@ import {
   fakeGh,
   line,
   moveRig,
+  seats,
   start,
   temp,
   tracker,
@@ -432,3 +433,35 @@ test('the user sends a waiting item to a PR over the line: only with commits ahe
   expect((await list()).log.filter((l) => l.reason === 'to PR by the human')).toHaveLength(1)
   await expect(to()).rejects.toThrow('ENG-23 is pr')
 })
+
+test("the host's wip is its projects' shared places, taken in turn; the human's rank orders a project's queue, across a run", async () => {
+  const { c, p, enqueue, reach, item, tk } = await line('hang', { wip: 2 })
+  const q = await c.call<Project>('project.add', { path: (await moveRig()).src })
+  await c.call('settings.setLocal', { project: q.id, patch: { factory: { stallTurns: 10, ...seats(0), wip: 2 } } })
+  await c.call('settings.setHost', { patch: { factory: { wip: 1 } } })
+  const inQ = async (key: string) =>
+    (await c.call<{ items: FactoryItem[] }>('factory.list', { project: q.id })).items.find((x) => x.key === key)!
+  const done = async (project: string, key: string) => {
+    await c.call('factory.stop', { project, key })
+    await c.call('factory.resolve', { project, key, to: 'dropped' })
+  }
+  await enqueue('ENG-1')
+  await reach('ENG-1', 'working')
+  tk.put('ENG-2')
+  await c.call('factory.enqueue', { project: q.id, key: 'ENG-2' })
+  await enqueue('ENG-3')
+  await enqueue('ENG-4')
+  await aTick()
+  expect([(await inQ('ENG-2')).state, (await item('ENG-3')).state]).toEqual(['queued', 'queued']) // one host place
+  expect(await c.call('factory.rank', { project: p.id, key: 'ENG-4', before: 'ENG-3' })).toMatchObject({ rank: 4 })
+  await expect(c.call('factory.rank', { project: p.id, key: 'ENG-1', before: null })).rejects.toThrow(
+    'ENG-1 is working: only a queued item is ordered',
+  )
+  await done(p.id, 'ENG-1')
+  await until(async () => ((await inQ('ENG-2')).state === 'working' ? true : null), 10_000, 'ENG-2 working') // q's turn
+  await done(q.id, 'ENG-2')
+  await reach('ENG-4', 'working') // p's first by rank
+  expect((await item('ENG-3')).state).toBe('queued')
+  await done(p.id, 'ENG-4')
+  expect(await enqueue('ENG-4')).toMatchObject({ run: 2, rank: 4 })
+}, 30_000)

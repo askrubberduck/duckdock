@@ -1608,6 +1608,7 @@ export const en = {
   'tui.k.ticket': 'ticket',
   'tui.d.ticket': 'new workspace from a ticket',
   'modal.breakdown': 'Break down into tickets: the draft asks for options and work items, created after your approval',
+  'tui.factoryKeys': 'type to filter  ↑↓ move  shift+↑↓ reorder the queue  enter run  → read  esc back',
   'tui.ticketKeys': 'type to filter  ↑↓ move  enter start  → read  tab break down into tickets  esc back',
   'tui.ticketsTitle': 'New workspace from a ticket',
   'report.period': 'Period',
@@ -1815,6 +1816,7 @@ export const en = {
   'factory.lane.weekNoCap': '{usd} this week',
   'factory.lane.answer': 'Answer',
   'factory.haltAll': 'Halt all',
+  'factory.dragHint': 'Drag to reorder the queue',
   'factory.researchHint':
     'Research first: a research item from {key} goes on the line; {key} is deferred until you gate it again.',
   'factory.whyHere': 'why it is here',

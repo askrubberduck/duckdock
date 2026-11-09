@@ -15,6 +15,7 @@ import {
   FACTORY_ROUTE,
   landed,
   OFF_LINE,
+  queueOf,
   type AgentKind,
   type AgentUsage,
   type FactoryAcceptor,
@@ -97,20 +98,45 @@ export const overOf = (
 // them, to the human.
 export const retryLeft = (r: Pick<ItemRow, 'attempts'>, c: Pick<FactoryConfig, 'retries'>) => r.attempts < c.retries
 
-// A queued item's start (tick): its project has room while fewer than wip hold a place. Finished before started: one
-// waiting for the human holds its place too, while it has a chat. One starting (reading its ticket, still queued, its
-// project/key in busy) counts too.
-export const roomFor = (
-  items: Pick<ItemRow, 'project' | 'key' | 'state' | 'session'>[],
-  project: ProjectId,
+// A wip place (tick): one working, claimed or reviewing holds it; finished before started, one waiting for the human
+// holds it too while it has a chat. One starting (reading its ticket, still queued, its project/key in busy) counts too.
+export const holds = (x: Pick<ItemRow, 'project' | 'key' | 'state' | 'session'>, busy: Set<string>) =>
+  x.state === 'queued' ? busy.has(`${x.project}\n${x.key}`) : x.state !== 'waiting-human' || !!x.session
+// The queued items tick starts, in order: while the host has a place (hostWip of them held across its projects;
+// undefined: no host limit) and the item's project one (wipOf). The projects take a place in turn, the first after
+// after (the last to get one), each its can items in its queue's order (queueOf: a blocked one never starts).
+export const picks = <
+  R extends Pick<ItemRow, 'project' | 'key' | 'state' | 'session' | 'blocked' | 'rank' | 'created_at'>,
+>(
+  items: R[],
   busy: Set<string>,
-  wip: number,
-) =>
-  items.filter(
-    (x) =>
-      x.project === project
-      && (x.state === 'queued' ? busy.has(`${x.project}\n${x.key}`) : x.state !== 'waiting-human' || x.session),
-  ).length < wip
+  can: (r: R) => boolean,
+  wipOf: (project: ProjectId) => number,
+  hostWip: number | undefined,
+  after: ProjectId | null,
+): R[] => {
+  const held = items.filter((x) => holds(x, busy)),
+    queues = new Map<ProjectId, R[]>()
+  for (const r of queueOf(items, (x) => x.created_at).filter((x) => !holds(x, busy) && can(x)))
+    queues.set(r.project, [...(queues.get(r.project) ?? []), r])
+  const ps = [...queues.keys()].sort(),
+    k = Math.max(
+      0,
+      ps.findIndex((p) => after !== null && p > after),
+    ),
+    turn = [...ps.slice(k), ...ps.slice(0, k)],
+    room = new Map(ps.map((p) => [p, wipOf(p) - held.filter((x) => x.project === p).length])),
+    out: R[] = []
+  let free = (hostWip ?? Infinity) - held.length
+  for (let more = true; more && free > 0;) {
+    more = false
+    for (const p of turn) {
+      const r = room.get(p)! > 0 && free > 0 && queues.get(p)!.shift()
+      if (r) (out.push(r), room.set(p, room.get(p)! - 1), free--, (more = true))
+    }
+  }
+  return out
+}
 
 // The owner's rule for a proposal from source: the first whose from matches lets it go (rule: its 1-based number),
 // within the week's cap (weekSpent: the week's spent of the runs let go, read only when the cap counts), unless the

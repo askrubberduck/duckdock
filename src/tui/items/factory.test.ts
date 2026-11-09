@@ -326,3 +326,22 @@ test("views: a row's glyphs; v with several views a chooser, its rows", async ()
     ['graphify', 'no build', true],
   ])
 })
+
+test("/factory: shift+↑↓ on a queued row moves it past its neighbour in its project's queue (factory.rank)", () => {
+  const calls: unknown[][] = [],
+    q = (key: string, at: number) => factoryItem(asProjectId('p1'), key, 'queued', at)
+  const fac = {
+    box: list([q('DD-1', 1), q('DD-2', 2), q('DD-3', 3), factoryItem(asProjectId('p1'), 'DD-4', 'working', 0)]),
+  }
+  const rows = factoryItems({ fac, cols: 120, slots: [], now: 0 }, acts([], calls)),
+    row = (k: string) => rows.find((x) => x.id === `box/p1/${k}`)!
+  row('DD-2').shift!(-1)
+  row('DD-2').shift!(1)
+  row('DD-1').shift!(-1) // first: nowhere up
+  row('DD-3').shift!(1) // last: nowhere down
+  expect(row('DD-4').shift).toBeUndefined()
+  expect(calls).toEqual([
+    ['box', 'factory.rank', { project: 'p1', key: 'DD-2', before: 'DD-1' }],
+    ['box', 'factory.rank', { project: 'p1', key: 'DD-2', before: null }],
+  ])
+})

@@ -395,7 +395,7 @@ test('links: a ticket put on from its epic keeps the epic as parent; a blocked r
       .slice(1)
       .join(' ')
   expect(why('ENG-165')).toBe('blocked ⛔ waits on ENG-160')
-  expect(why('ENG-142')).toBe(' queued · position 2') // behind ENG-162 alone (the gate's are not queued yet)
+  expect(why('ENG-142')).toBe(' queued · position 1') // its priority 2 ranks it before ENG-162 (5); the gate's are not queued yet
   expect(renderToStaticMarkup(m.card('ENG-142'))).toContain('ENG-150 Webhooks you can trust')
   m.done()
 })

@@ -116,6 +116,7 @@ export function Factory({
   const phone = usePhone() // the sidebar's view rows are not there: chips under the bar (Needs you is a tab of its own)
   // Line: a held row whose escaped defect is being told (factory.escape), its k, and the reason typed (required)
   const [escaping, setEscaping] = useState({ k: '', why: '' })
+  const [drag, setDrag] = useState('') // Line: the queued row being dragged, its k
   const [ctx, setCtx] = useState<{ at: Anchor; items: MenuItems } | null>(null) // Line: a row's acts, by right-click or ⋯
   const up = state.hosts.filter((h) => h.connected).map((h) => h.name)
   const [typesafe, setTypesafe] = useState<Record<string, string | undefined>>({}) // each host's TypeSafe model (HostSettings.typesafe), for the pickers; read with each poll
@@ -272,6 +273,7 @@ export function Factory({
     answering,
     bare,
     escaping,
+    drag,
     ctx,
     typesafe,
     shown,
@@ -292,6 +294,7 @@ export function Factory({
     setAnswering,
     setBare,
     setEscaping,
+    setDrag,
     setCtx,
     act,
     chatOf,

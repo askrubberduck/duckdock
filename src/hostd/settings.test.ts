@@ -1156,7 +1156,8 @@ test("host [factory] without on fills in a project's own and turns no line on; h
   expect(effective(host).factory).toBeUndefined()
   expect(effective(host, {}).factory).toBeUndefined()
   expect(effective(host, { factory: { wip: 2 } }).factory).toEqual({ maxUsd: 3, wip: 2 })
-  expect(effective(host, null, { factory: { maxTurns: 9 } }).factory).toEqual({ maxUsd: 3, wip: 1, maxTurns: 9 })
+  // The host's wip is its shared places (tick), never a project's.
+  expect(effective(host, null, { factory: { maxTurns: 9 } }).factory).toEqual({ maxUsd: 3, maxTurns: 9 })
   // All three layers: local over project over host, key by key.
   expect(effective(host, { factory: { wip: 2, maxTurns: 5 } }, { factory: { maxTurns: 9 } }).factory).toEqual({
     maxUsd: 3,

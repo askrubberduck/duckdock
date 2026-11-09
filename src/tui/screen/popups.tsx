@@ -140,7 +140,9 @@ export function popupView(m: PopupViewModel) {
             ? t('tui.helpKeys')
             : pop.kind === 'tickets'
               ? t('tui.ticketKeys')
-              : t('tui.menuKeys')
+              : pop.kind === 'factory'
+                ? t('tui.factoryKeys')
+                : t('tui.menuKeys')
     popup = (
       <Popup
         title={title}

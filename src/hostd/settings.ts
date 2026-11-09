@@ -280,19 +280,19 @@ export const STYLE_TEXT: Record<Style, string> = {
   none: '',
 }
 
-// The host's factory reaches every project; the line runs where factory.on says so, else where the project's own
-// layers have a [factory]. No factory in the result: no line.
+// The host's factory reaches every project but its wip (the host's shared places, factory-line.ts tick); the line runs
+// where factory.on says so, else where the project's own layers have a [factory]. No factory in the result: no line.
 export const effective = (
   host: HostSettings,
   project?: ProjectSettings | null,
   local?: ProjectSettings,
 ): EffectiveSettings => {
-  const { factory: hf, ...h } = host
+  const { factory: { wip: _, ...hf } = {}, ...h } = host
   const { factory: own, ...e } = merge<EffectiveSettings>(
     merge<EffectiveSettings>({ branchPrefix: 'duckdock/', ...h }, project ?? {}),
     local ?? {},
   )
-  const f = merge(hf ?? {}, own ?? {})
+  const f = merge(hf, own ?? {})
   return (f.on ?? !!own) ? { ...e, factory: f } : e
 }
 

@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 
+import { t } from '../i18n/index.ts'
 import { asProjectId, asWorkspaceId } from '../ids.ts'
 import { canMove, landed, type FactoryItem, type FactoryState } from '../protocol.ts'
 import { factoryItem, item as pageItem, log, view } from './lane-fixture.ts'
@@ -20,6 +21,7 @@ import {
   pipsOf,
   pipText,
   railOf,
+  rankBefore,
   runsOf,
   standing,
   toPrOk,
@@ -67,6 +69,26 @@ test("the queue's order: needs you, running, queued, blocked, held, done; droppe
     'D1:done',
     'A1:done',
   ])
+})
+
+test("within a lane by rank, then as put on; a queued row's position and moves follow its project's queue", () => {
+  const items = [
+    item('Q1', 'queued', { rank: 6 }),
+    item('Q2', 'queued', { createdAt: now + 1 }),
+    item('B1', 'queued', { blocked: true, blockedBy: ['X-1'], createdAt: now - 1 }),
+    item('Q3', 'queued'),
+  ]
+  expect(laneOrder(items).map((i) => i.key)).toEqual(['Q3', 'Q2', 'Q1', 'B1'])
+  const [q1, q2, b1, q3] = items as [FactoryItem, FactoryItem, FactoryItem, FactoryItem]
+  expect([q3, q2, q1].map((i) => standing(i, items, undefined, now).text)).toEqual(
+    [1, 2, 3].map((n) => t('factory.lane.queued', { n })),
+  ) // the blocked one, put on first, counts for none
+  expect([rankBefore(items, q3, 1), rankBefore(items, q2, -1), rankBefore(items, q2, 1)]).toEqual(['Q1', 'Q3', null])
+  expect([rankBefore(items, q3, -1), rankBefore(items, q1, 1), rankBefore(items, b1, -1)]).toEqual([
+    undefined,
+    undefined,
+    undefined,
+  ]) // an end, or blocked: off the queue
 })
 
 test("where it stands, one sentence per state; the human's in accent, a blocked one red naming its open blockers", () => {

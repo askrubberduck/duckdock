@@ -38,3 +38,30 @@ test('the mock refuses a switch over uncommitted changes with kind dirty, as hos
     message: 'uncommitted changes; commit or archive first',
   })
 })
+
+test("the mock's factory.rank orders a project's queue (queued, not blocked), as hostd's", async () => {
+  const c = createMockClient(),
+    project = asProjectId('p1')
+  const ranks = async () =>
+    Object.fromEntries(
+      (await c.call('local', 'factory.list', { project })).items
+        .filter((i) => i.state === 'queued' && !i.blocked)
+        .map((i) => [i.key, i.rank]),
+    )
+  await c.call('local', 'factory.enqueue', { project, key: 'ENG-142' })
+  expect(await ranks()).toEqual({ 'ENG-142': 2, 'ENG-162': 5 }) // seeded by its ticket's priority
+  expect(await c.call('local', 'factory.rank', { project, key: 'eng-162', before: 'eng-142' })).toMatchObject({
+    rank: 1,
+  })
+  await c.call('local', 'factory.rank', { project, key: 'ENG-162', before: null })
+  expect(await ranks()).toEqual({ 'ENG-142': 2, 'ENG-162': 3 })
+  await expect(c.call('local', 'factory.rank', { project, key: 'ENG-165', before: null })).rejects.toThrow(
+    'ENG-165 is blocked: only a queued item is ordered',
+  )
+  await expect(c.call('local', 'factory.rank', { project, key: 'ENG-160', before: null })).rejects.toThrow(
+    'ENG-160 is pr: only a queued item is ordered',
+  )
+  await expect(c.call('local', 'factory.rank', { project, key: 'ENG-999', before: null })).rejects.toThrow(
+    'no factory item ENG-999 in project p1',
+  )
+})
