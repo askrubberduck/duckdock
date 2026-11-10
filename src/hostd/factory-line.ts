@@ -78,6 +78,9 @@ const REMIND =
 // An item's reviewer chat let go: its agent and fallback with it (FactoryItem.reviewerAgent, fallback).
 const NO_REVIEWER = { reviewer: null, reviewer_agent: null, reviewer_fallback: null }
 const OUTAGE = /rate.?limit|overloaded|capacity|quota|credit|usage limit|\b(429|529|503)\b/i
+// A builder's turn an outage ended, as its item's reason (outage), and the provider's error read back from it (resume).
+const outageReason = (err: string) => `provider: ${err.slice(0, 300)}; waiting`
+const outageOf = (reason: string | null) => /^provider: ([\s\S]*); waiting$/.exec(reason ?? '')?.[1]
 // A turn's dollars: the agent's own figure, else its tokens priced (codex reports tokens only).
 export const costOf = (e: Extract<SessionEvent, { type: 'turn_end' }>) =>
   e.costUsd ?? (e.usage ?? []).reduce((n, u) => n + (u.costUsd ?? priceOf(u.model, u.tokens) ?? 0), 0)
@@ -873,7 +876,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
   const outage = (r: ItemRow, id: SessionId, cost: number, f: Record<string, SQLQueryBindings> = {}) => {
     const err = acts.get(id)?.err
     if (!err || !OUTAGE.test(err)) return false
-    const reason = `provider: ${err.slice(0, 300)}; waiting`
+    const reason = outageReason(err)
     set(r, { ...f, ...paid(r, cost), wait_until: backoff(0, Date.now()), reason }) // till markOut sets the provider's
     log(r, r.state, r.state, reason)
     void markOut(id, r.project, err).catch(() => {})
@@ -1026,7 +1029,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       const o = await outFor(s.agent, r.project, s.id)
       if (o) return void set(r, { wait_until: Math.max(o.until, Date.now() + 60_000) }) // not again each tick
       // Its own turn failed (outage's reason): told to carry on; one held before a send: judged as it would have been.
-      const why = /^provider: ([\s\S]*); waiting$/.exec(r.reason ?? '')?.[1]
+      const why = outageOf(r.reason)
       set(r, { wait_until: null, ...(why !== undefined && { reason: null }) })
       if (why === undefined) return judgeNow(r)
       await send(r, s.id, `duckdock factory: the provider was out (${why}). Carry on with the task.`)

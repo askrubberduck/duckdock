@@ -8,11 +8,9 @@ import {
   type ProjectId,
 } from '../protocol.ts'
 import { wilson } from '../stats.ts'
-import { byKind, routeFrom } from './factory-policy.ts'
+import { byKind, overReason, routeFrom } from './factory-policy.ts'
 import { askingOf, type LogRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
-
-const LIMIT = /^\d+ turns$|^over \$|turns without a file change$/ // overOf's reasons
 
 // What the line shows: its list, metrics and router.
 export function createMetrics(cx: Deps, mods: () => Ctx) {
@@ -200,7 +198,7 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
             usdPerKept: kept.length ? ended.reduce((t, x) => t + (rows.get(x.k)?.spent ?? 0), 0) / kept.length : null,
             fpy: { k: merged.filter((x) => x.end?.to_state === 'kept' && clean(x)).length, n: merged.length },
             limited: {
-              k: moved.filter((x) => x.real.some((l) => l.to_state === 'waiting-human' && LIMIT.test(l.reason ?? '')))
+              k: moved.filter((x) => x.real.some((l) => l.to_state === 'waiting-human' && overReason(l.reason ?? '')))
                 .length,
               n: moved.length,
             },
