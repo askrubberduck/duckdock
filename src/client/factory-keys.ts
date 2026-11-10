@@ -17,11 +17,11 @@ import {
   type SettingsLayer,
   type SettingsView,
 } from '../protocol.ts'
-import { effortLost } from './models.ts'
+import { effortLost, specLabel } from './models.ts'
 
 type Tail<K> = K extends `factorySettings.key.${infer L}` ? L : never
-export type FacGroup = 'line' | 'classes' | 'queue'
-export type FacKind = 'bool' | 'int' | 'usd' | 'pick' | 'text'
+export type FacGroup = 'line' | 'classes' | 'queue' | 'decide'
+export type FacKind = 'bool' | 'int' | 'usd' | 'pick' | 'text' | 'decision' // decision: a decisionModels spec
 export interface FacKey {
   path: string // under [factory], dotted
   group: FacGroup
@@ -85,8 +85,10 @@ export const FACTORY_KEYS: FacKey[] = [
   })),
   { path: 'wip', group: 'queue', kind: 'int', min: 1, scope: 'host', label: 'hostWip' },
   { path: 'wip', group: 'queue', kind: 'int', min: 1, scope: 'project', def: FACTORY_DEFAULTS.wip, label: 'wip' },
+  { path: 'decide.model', group: 'decide', kind: 'decision', label: 'decide.model' },
+  { path: 'watch.model', group: 'decide', kind: 'decision', label: 'watch.model' },
 ]
-export const FACTORY_GROUPS: FacGroup[] = ['line', 'classes', 'queue']
+export const FACTORY_GROUPS: FacGroup[] = ['line', 'classes', 'queue', 'decide']
 
 const at = (o: unknown, path: string): unknown =>
   path
@@ -172,6 +174,14 @@ export function effortOff(v: Parameters<typeof rowOf>[0], onHost: boolean, model
 }
 // The builder's model in a layer, as builderAgent ('': the agent's default): its effort key cycles its levels.
 export const builderModel = (v: Parameters<typeof rowOf>[0], onHost: boolean) => shown(shownIn(v, MODEL_KEY, onHost))
+
+// A decision key's value as its picker has it ('' off): 'off' unsets a lower layer's (protocol.ts factoryOf).
+export const decisionOf = (x: unknown) => (x === 'off' ? '' : shown(x))
+export const decisionLabel = (x: unknown, typesafe?: string) => specLabel(decisionOf(x), typesafe)
+// A decision model set in a layer ('' off): off is null on the host (nothing under it), 'off' in a project (over the
+// host's).
+export const decisionValue = (onHost: boolean, v: string) => v || (onHost ? null : 'off')
+export const decisionPatch = (k: FacKey, onHost: boolean, v: string) => patchAt(k.path, decisionValue(onHost, v))
 
 // A typed value from what the human typed; undefined: not a value for this key. Empty is undefined too: reset clears.
 export function valueOf(k: FacKey, s: string): unknown {

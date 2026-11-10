@@ -33,6 +33,7 @@ const items = (pops: Pop[], calls: unknown[][], project: typeof p1 | 'host' = p1
       view,
       providers: [],
       projects: [{ id: p1, name: 'demo' }],
+      slots: undefined,
     },
     acts(pops, calls),
   )
@@ -63,6 +64,33 @@ test('r resets the project value (setLocal with null); h writes the host value (
   await r.save('12')
   expect(calls.at(-1)).toEqual(['box', 'settings.setHost', { patch: { factory: { maxUsd: 12 } } }])
   await expect(r.save('x')).rejects.toThrow('Not a value')
+})
+
+test("a decision key: project off writes 'off' (over the host's), host off removes it, a pick writes its spec", async () => {
+  const pops: Pop[] = [],
+    calls: unknown[][] = []
+  const pick = async (project: typeof p1 | 'host', layer: 'p' | 'h', key: string) => {
+    items(pops, calls, project).find((x) => x.id === 'key/decide.model/')!.run!()
+    void choice(pops).opts[layer]!()
+    await choice(pops).opts[key]!()
+    return calls.at(-1)
+  }
+  expect(await pick(p1, 'p', 'o')).toEqual([
+    'box',
+    'settings.setLocal',
+    { project: p1, patch: { factory: { decide: { model: 'off' } } } },
+  ])
+  expect(await pick('host', 'h', 'o')).toEqual([
+    'box',
+    'settings.setHost',
+    { patch: { factory: { decide: { model: null } } } },
+  ])
+  // no loadout: the aliases, opus the first claude one
+  expect(await pick(p1, 'p', '1')).toEqual([
+    'box',
+    'settings.setLocal',
+    { project: p1, patch: { factory: { decide: { model: 'claude:opus' } } } },
+  ])
 })
 
 test("a pool entry's move writes the whole list to the edited layer", async () => {

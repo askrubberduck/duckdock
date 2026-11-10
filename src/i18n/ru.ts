@@ -1423,6 +1423,8 @@ export const ru: Record<keyof typeof en, string> = {
   'factorySettings.groupHint.classes': 'Гейт ставит класс один раз; класс задаёт бюджет и ревьюеров.',
   'factorySettings.group.queue': 'Очередь и wip',
   'factorySettings.groupHint.queue': 'У всех проектов хоста одна очередь; проект упорядочивает свои задачи.',
+  'factorySettings.group.decide': 'Решения',
+  'factorySettings.groupHint.decide': 'Модели, что отвечают раньше человека и проверяют решения продукта.',
   'factorySettings.group.pool': 'Пул ревьюеров',
   'factorySettings.groupHint.pool':
     'Ревьюеры занимают места в этом порядке; выбывший провайдер отдаёт место следующему. Пул проекта заменяет весь список хоста.',
@@ -1447,6 +1449,10 @@ export const ru: Record<keyof typeof en, string> = {
   'factorySettings.key.kinds.class': 'задачи {kind} · класс',
   'factorySettings.key.hostWip': 'задач одновременно на хосте, все проекты (пусто — без лимита хоста)',
   'factorySettings.key.wip': 'задач одновременно в этом проекте, под потолком хоста',
+  'factorySettings.key.decide.model':
+    'модель decide: отвечает на быстрые вопросы до продукта и человека (выкл — отвечают они)',
+  'factorySettings.key.watch.model':
+    'модель watch: проверяет решения продукта до применения (выкл — каждое подтверждает человек)',
   'factorySettings.pool.agent': 'агент · модель',
   'factorySettings.pool.on': 'вкл',
   'factorySettings.pool.now': 'сейчас',

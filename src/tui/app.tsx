@@ -512,6 +512,7 @@ export function App({ deps }: { deps: AppDeps }) {
                                       {
                                         host: m.host!,
                                         providers: [],
+                                        slots: loadout.slots,
                                         ...(facSettings.fs?.host === m.host && facSettings.fs),
                                         projects: facSettings.projectsOf(m.host!),
                                       },
