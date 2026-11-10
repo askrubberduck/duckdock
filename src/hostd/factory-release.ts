@@ -287,10 +287,13 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         })
         .catch((e) => Promise.reject(new Error(settings.redact(String(e?.message ?? e), h.secrets)))))
     move(r, 'pr', out.trim().split('\n').findLast(Boolean) ?? null, { comment: v ? tableOf(v) : null })
-    if (v) mods().again(r) // a new act: the halt is looked at again first
+    if (v) setTimeout(() => void mods().serial(r, () => comment(r))) // a new act: the halt is looked at again first
   }
-  // A gh failure is a log note; the PR stands without its table.
-  async function comment(r: ItemRow) {
+  // The reviewer's table on a pr item's PR, as stored now, unless halted. A gh failure is a log note; the PR stands
+  // without its table.
+  async function comment(at: ItemRow) {
+    const r = get(at.project, at.key)
+    if (r?.state !== 'pr' || !r.comment || halted(r.project)) return
     const h = settings.hostEnv(),
       body: string = r.comment!
     set(r, { comment: null }) // once: a failure is not retried

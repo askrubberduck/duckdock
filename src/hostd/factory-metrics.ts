@@ -180,7 +180,7 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
                       .length,
                   0,
                 ),
-                usdPerAccepted: accepted ? done.reduce((t, x) => t + (rows.get(x.k)?.spent ?? 0), 0) / accepted : null,
+                usdPerAccepted: accepted ? done.reduce((t, x) => t + spent(x), 0) / accepted : null,
               },
             ]
           })
@@ -195,7 +195,7 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
               dropped: n('dropped').length,
             },
             held: kept.length + escaped.length ? { k: kept.length, n: kept.length + escaped.length, lo, hi } : null,
-            usdPerKept: kept.length ? ended.reduce((t, x) => t + (rows.get(x.k)?.spent ?? 0), 0) / kept.length : null,
+            usdPerKept: kept.length ? ended.reduce((t, x) => t + spent(x), 0) / kept.length : null,
             fpy: { k: merged.filter((x) => x.end?.to_state === 'kept' && clean(x)).length, n: merged.length },
             limited: {
               k: moved.filter((x) => x.real.some((l) => l.to_state === 'waiting-human' && overReason(l.reason ?? '')))

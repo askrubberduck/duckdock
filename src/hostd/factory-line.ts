@@ -304,14 +304,15 @@ export function createLine(cx: Deps, mods: () => Ctx) {
   function viewRun(r: ItemRow, name: string): Promise<ViewState> {
     const stage = inGate(r.state) ? 'gate' : 'accept',
       run = r.run
-    const put = (s: ViewState | null) => {
-      // null: the view's entry dropped
+    // s stored as the view's entry (null: the entry dropped), and returned.
+    const put = <S extends ViewState | null>(s: S): S => {
       const now = get(r.project, r.key)
-      if (!now || now.run !== run) return
+      if (!now || now.run !== run) return s
       const vs = viewStates(now.views).filter((x) => x.name !== name)
       store.setViews(r.project, r.key, s ? [...vs, s] : vs)
+      return s
     }
-    const failed = (log: string): ViewState => ((s: ViewState) => (put(s), s))({ name, state: 'failed', stage, log })
+    const failed = (log: string): ViewState => put({ name, state: 'failed', stage, log })
     // Its item left the gate while it waited: its building entry dropped, nothing of it is shown.
     const left: ViewState = { name, state: 'failed', stage, log: 'it left the gate before its build' }
     return (async () => {
@@ -331,13 +332,12 @@ export function createLine(cx: Deps, mods: () => Ctx) {
           },
           () => put({ name, state: 'building', stage }),
         )
-      if (stage !== 'gate' || views.state(dir, name)?.state === 'building') return ((s) => (put(s), s))(await go())
+      if (stage !== 'gate' || views.state(dir, name)?.state === 'building') return put(await go())
       put({ name, state: 'building', stage })
       const p = (gateRuns.get(r.project) ?? Promise.resolve()).then(async () => {
         const now = get(r.project, r.key)
         if (!(now && now.run === run && inGate(now.state) && existsSync(dir))) return (put(null), left)
-        const s = await go()
-        return (put(s), s)
+        return put(await go())
       })
       gateRuns.set(
         r.project,
@@ -492,7 +492,6 @@ export function createLine(cx: Deps, mods: () => Ctx) {
   // by still(). What changed meanwhile is the next call's to see.
   async function step(at: ItemRow) {
     const r = get(at.project, at.key)
-    if (r?.state === 'pr' && r.comment && !halted(r.project)) return mods().comment(r)
     if (!r || (r.state !== 'claimed' && r.state !== 'reviewing')) return
     const c = config(r.project)
     const over = overOf(r, c)
@@ -942,12 +941,12 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     if (e.type !== 'turn_end') return
     a.turn = null
     // The model its builder runs, as it reports it, on the run whose chat it is, whatever it does now (as charge).
+    const mine = own(e.session)
     if (e.model) {
-      for (const r of own(e.session)) store.setBuilderModel(r.project, r.key, e.model) // no updated_at: the item did not move
-      if (!own(e.session).length) store.setRunModel(e.session, e.model)
+      for (const r of mine) store.setBuilderModel(r.project, r.key, e.model) // no updated_at: the item did not move
+      if (!mine.length) store.setRunModel(e.session, e.model)
     }
-    for (const r of own(e.session))
-      if (r.ask) (log(r, r.state, r.state, 'question dropped (turn ended)'), set(r, { ask: null })) // its waits end with it
+    for (const r of mine) if (r.ask) (log(r, r.state, r.state, 'question dropped (turn ended)'), set(r, { ask: null })) // its waits end with it
     const q = byReviewer(e.session, true)
     if (q) return onReviewerTurn(q, e)
     if (store.reviewedRun(e.session)) return charge(e.session, costOf(e)) // a reviewer its key was enqueued again over
@@ -1000,8 +999,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
           : null,
       })
     if (s.status !== 'error' && s.status !== 'needs-approval') return
-    const r = bySession(s.id)
-    if (r && (s.status === 'error' ? !outage(r, s.id, 0) : pending.some(([, qs]) => !qs))) park(r, `chat ${s.status}`)
+    if (w && (s.status === 'error' ? !outage(w, s.id, 0) : pending.some(([, qs]) => !qs))) park(w, `chat ${s.status}`)
     mods().onRoleSession(s)
     mods().onProductSession(s)
     // A reviewer failed at the provider: its unfinished turn is sent again to the same chat, once the wait is over.
@@ -1043,7 +1041,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     if (cx.down) return
     probeOuts()
     const items = store.toTick()
-    for (const r of store.owingComment()) void serial(r, () => step(r))
+    for (const r of store.owingComment()) void serial(r, () => mods().comment(r))
     for (const r of store.roleAccepts()) void serial(r, () => mods().roleStep(r)) // a role accepts: no wip place
     mods().productTick()
     for (const r of items) {
@@ -1091,7 +1089,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       holds: (session: SessionId) => db.sessionOpts(session).factory === true, // a chat the line started
       // A workspace an item still on the line works in: session.start never puts a user's chat there.
       busy: (workspace: string) => store.inWorkspace(workspace).some((r) => !OFF_LINE.includes(r.state)),
-      documents: (session: string) => !!bySession(session) && isDoc(bySession(session)!), // a builder whose result is a document: its MCP server lists factory_result
+      documents: (session: string) => ((r) => !!r && isDoc(r))(bySession(session)), // a builder whose result is a document: its MCP server lists factory_result
       onEvent,
       onSession,
       onRemoved,
