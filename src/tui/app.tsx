@@ -3,7 +3,7 @@ import { useRenderer, useTerminalDimensions } from '@opentui/react'
 import pierreDark from '@pierre/theme/themes/pierre-dark.json'
 import { useSyncExternalStore, useMemo, useEffect } from 'react'
 
-import { lineStats } from '../client/lane.ts'
+import { andon, lineStats } from '../client/lane.ts'
 import { useLastOpen, type LastStore } from '../client/last.ts'
 import { readLabs } from '../client/prefs.ts'
 import { subscribe, getVersion, fuzzy } from '../client/store.ts'
@@ -566,6 +566,7 @@ export function App({ deps }: { deps: AppDeps }) {
   const popk = popKeys({
     menuItems,
     call,
+    haltLine: factory.haltLine,
     lines,
     cur: nav.cur,
     docRef: nav.docRef,
@@ -800,18 +801,17 @@ export function App({ deps }: { deps: AppDeps }) {
   )
   const head = mainOn ? '» ' : '',
     info = shown.title
+  const facLine = () =>
+    lineStats(
+      connectedHosts().flatMap((h) => factory.fac[h] ?? []),
+      connectedHosts().flatMap((h) => factory.metrics[h] ?? []),
+    )
   const { popup, keysHint } = popupView({
     cols,
     menuItems,
     facHosts: () => factoryHosts({ fac: factory.fac, loads: factory.loads, cols }, { connectedHosts, findProject }),
-    facStats: (max: number) =>
-      factoryStats(
-        lineStats(
-          connectedHosts().flatMap((h) => factory.fac[h] ?? []),
-          connectedHosts().flatMap((h) => factory.metrics[h] ?? []),
-        ),
-        max,
-      ),
+    facStats: (max: number) => factoryStats(facLine(), max),
+    facBanner: () => andon(facLine()).banner,
     lines,
     syntax,
     slashRows: slashMenu,

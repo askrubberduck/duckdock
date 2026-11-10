@@ -19,7 +19,8 @@ import type { Item, Pop, Cell } from './pop.ts'
 const list = (items: FactoryItem[]): Result<'factory.list'> => ({
   items,
   log: [],
-  halted: [],
+  halted: {},
+  next: 'empty',
   paused: [],
   decisions: [],
   configured: {},
@@ -76,7 +77,7 @@ test('/factory: a stopped line is red (halted or paused); work is ok, the accent
       acts([], []),
     )[0]!.fg
   expect(row({})).toBe(C.text)
-  expect(row({ halted: [asProjectId('p1')] })).toBe(C.err)
+  expect(row({ halted: { [asProjectId('p1')]: { at: 0, by: 'the human' } } })).toBe(C.err)
   expect(row({ paused: [asProjectId('p1')] })).toBe(C.err)
   expect((['claimed', 'working', 'reviewing'] as const).map((s) => FACTORY_LOOK[s].role)).toEqual(['ok', 'ok', 'ok'])
 })

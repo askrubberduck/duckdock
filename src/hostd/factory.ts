@@ -30,6 +30,7 @@ import {
   type FactoryDecision,
   type FactoryItem,
   type FactoryLesson,
+  type FactoryNext,
   type FactoryRole,
   type FactoryRoute,
   type FactorySettings,
@@ -131,6 +132,7 @@ export type Ctx = Deps & {
   serial(r: Pick<ItemRow, 'project' | 'key'>, f: () => Promise<unknown>): Promise<void>
   tick(): void
   held(): Record<ProjectId, number>
+  next(): FactoryNext
   again(r: ItemRow): void
   view(r: ItemRow): FactoryItem
   bySession(id: string): ItemRow | null

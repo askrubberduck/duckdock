@@ -21,6 +21,7 @@ import {
   type FactoryAcceptor,
   type FactoryAdmission,
   type FactoryKindSettings,
+  type FactoryNext,
   type FactoryReview,
   type FactoryRoute,
   type FactorySettings,
@@ -136,6 +137,17 @@ export const picks = <
     }
   }
   return out
+}
+
+// The item tick starts once a place frees (FactoryNext): picks' first with no wip limit; none of the queued can: full.
+export const nextStart = <R extends Parameters<typeof picks>[0][number]>(
+  items: R[],
+  busy: Set<string>,
+  can: (r: R) => boolean,
+  after: ProjectId | null,
+): FactoryNext => {
+  const r = picks(items, busy, can, () => Infinity, undefined, after)[0]
+  return r ? { project: r.project, key: r.key } : items.some((x) => x.state === 'queued') ? 'full' : 'empty'
 }
 
 // The owner's rule for a proposal from source: the first whose from matches lets it go (rule: its 1-based number),

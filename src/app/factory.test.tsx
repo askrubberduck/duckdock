@@ -43,10 +43,16 @@ test('the line on the mock: rows by state; Drop a PR; halt all, resume each; a t
   // Andon: the line grey, the host's light stopped; what needs you stays answerable
   expect(m.find((e) => e.props['data-project'] === 'p1')!.props.className).toBe('fac-queue andon')
   expect(m.find((e) => e.props['data-host'] === 'local')!.props['data-s']).toBe('stop')
+  // the whole line stopped: a red band above the list, who and when, and the board in a red frame (DD-119)
+  expect(html(m.find((e) => e.props['data-andon']))).toMatch(/■ LINE STOPPED · you · \d\d:\d\d — no new starts/)
+  expect(m.find((e) => e.props.className?.startsWith?.('fac-board'))!.props.className).toBe('fac-board stop')
+  expect(html(m.v.el)).toMatch(/halted · you · \d\d:\d\d/) // each project's strip
   const answer = all(m.card('ENG-161')).find((e) => e.type === 'button' && e.props.children === 'Answer')!
   expect(answer.props.disabled).toBeFalsy()
   while (m.find((e) => e.type === 'button' && e.props.children === 'Resume')) await m.press('Resume') // each halted project's strip
   expect(html(m.v.el)).not.toContain('>halted<')
+  expect(m.find((e) => e.props['data-andon'])).toBeUndefined()
+  expect(m.find((e) => e.props.className?.startsWith?.('fac-board'))!.props.className).toBe('fac-board')
 
   // pre: the card read ENG-142 by its host: its facts, the brief the builder gets, the line; Put on the line sends the key
   const form = () => m.v.extra

@@ -16,7 +16,7 @@ const LIMIT = /^\d+ turns$|^over \$|turns without a file change$/ // overOf's re
 
 // What the line shows: its list, metrics and router.
 export function createMetrics(cx: Deps, mods: () => Ctx) {
-  const { config, db, halted, paused, settings, store, switches } = cx
+  const { config, db, paused, settings, store, switches } = cx
   // The router (protocol.ts FactoryRoute), from the project's moves, runs and items as stored now.
   const routeOf = (project: ProjectId): FactoryRoute =>
     routeFrom(
@@ -47,7 +47,8 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
         return {
           items,
           log,
-          halted: ps.filter((x) => halted(x.id)).map((x) => x.id),
+          halted: Object.fromEntries(ps.flatMap((x) => ((h) => (h ? [[x.id, h]] : []))(switches(x.id).halted))),
+          next: mods().next(),
           paused: ps.filter((x) => paused(x.id)).map((x) => x.id),
           decisions,
           configured: Object.fromEntries(ps.map((x) => [x.id, config(x.id)]).filter(([, c]) => c)),

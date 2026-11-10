@@ -4701,6 +4701,12 @@ details.plan:not([open]) > summary::after {
 .fac-strip .mark.warn {
   background: var(--warn);
 }
+/* The stopped line's band (andon banner): red, above the list */
+.fac-strip.stop {
+  color: var(--err);
+  font-weight: 600;
+  border-bottom-color: var(--err);
+}
 /* The Line's numbers over every project (LineStats): a label and its value each, the andon at the end */
 .fac-stats {
   display: flex;
@@ -5033,6 +5039,11 @@ details.plan:not([open]) > summary::after {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   border-bottom: 1px solid var(--border);
+}
+/* The whole line stopped: the host board in a red frame */
+.fac-board.stop {
+  outline: 2px solid var(--err);
+  outline-offset: -2px;
 }
 .fac-light {
   display: grid;

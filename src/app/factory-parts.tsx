@@ -1,10 +1,9 @@
 /** @jsxImportSource react */
 // The Factory screen's small pieces: its lines (summary, outcomes, kinds, router), item chips, view buttons and the
 // projects it shows.
-import { andon, classTip, type LineStats as Stats, spark } from '../client/lane.ts'
+import { andon, classTip, lineProjects, type LineStats as Stats, spark } from '../client/lane.ts'
 import { state } from '../client/store.ts'
 import { kindName, t } from '../i18n/index.ts'
-import { asProjectId } from '../ids.ts'
 import {
   WATCH_MODEL,
   type FactoryItem,
@@ -208,22 +207,14 @@ export const projectsOf = (
 ) =>
   shown.flatMap(([host, r]) => {
     const h = state.hosts.find((x) => x.name === host)
-    const ids = [
-      ...new Set([
-        ...Object.keys(r.configured).map(asProjectId),
-        ...r.items.map((i) => i.project),
-        ...r.halted,
-        ...r.paused,
-      ]),
-    ]
-    return ids.map((id) => ({
+    return lineProjects(r).map((id) => ({
       host,
       id,
       metrics: metrics[host]?.find((m) => m.project === id),
       route: routes[host]?.find((x) => x.project === id),
       name: h?.projects.find((p) => p.id === id)?.name ?? id,
       views: (lab('views') && !isRemote && h?.projects.find((p) => p.id === id)?.views) || [],
-      halted: r.halted.includes(id),
+      halted: r.halted[id],
       paused: (r.paused ?? []).includes(id),
       config: r.configured[id],
       items: r.items.filter((i) => i.project === id),

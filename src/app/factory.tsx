@@ -29,7 +29,7 @@
 // themselves in where the row stands (lane.ts standing).
 import { useEffect, useState } from 'react'
 
-import { lineStats, needsHuman } from '../client/lane.ts'
+import { andon, lineStats, needsHuman } from '../client/lane.ts'
 import { state, msg } from '../client/store.ts'
 import { pollLoads, type Loads } from '../client/system.ts'
 import { FACTORY_FALLBACK_MS, onFactory } from '../client/ticket-lane.ts'
@@ -289,6 +289,12 @@ export function Factory({
     inbox,
     needK,
     gateK,
+    banner: andon(
+      lineStats(
+        shown.map(([, r]) => r),
+        [],
+      ),
+    ).banner,
   })
   const lineActs = (): LineActions => ({
     go,

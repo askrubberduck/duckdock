@@ -43,6 +43,7 @@ import {
   limitsOf,
   overOf,
   holds,
+  nextStart,
   picks,
   settleOf,
   watchLog,
@@ -1038,10 +1039,15 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       else if (r.state === 'working' && r.wait_until && r.wait_until <= Date.now()) void resume(r)
       else if (r.state === 'queued' && r.file) void mods().file(r)
     }
-    // A blocked one waits for prPoll's blocks, one whose ticket was unreadable for its wait: neither holds a place. One
-    // whose builder's provider is (maybe) out holds none either: busy would count it; nor one of a halted project.
-    const outs = store.providersOut().length
-    const can = (r: ItemRow) => {
+    // after moves on with each pick, even one whose start bails (its provider out after all): the next project's turn.
+    for (const r of picks(items, busy, canStart(), (p) => config(p)?.wip ?? 0, db.settings('host').factory?.wip, after))
+      ((after = r.project), void start(r))
+  }
+  // A blocked one waits for prPoll's blocks, one whose ticket was unreadable for its wait: neither holds a place. One
+  // whose builder's provider is (maybe) out holds none either: busy would count it; nor one of a halted project.
+  const canStart =
+    (outs = store.providersOut().length) =>
+    (r: ItemRow) => {
       const c = config(r.project)
       return (
         !r.file
@@ -1051,10 +1057,8 @@ export function createLine(cx: Deps, mods: () => Ctx) {
         && !(outs && outNow(builderAgentOf(r, c).agent, r.project))
       )
     }
-    // after moves on with each pick, even one whose start bails (its provider out after all): the next project's turn.
-    for (const r of picks(items, busy, can, (p) => config(p)?.wip ?? 0, db.settings('host').factory?.wip, after))
-      ((after = r.project), void start(r))
-  }
+  // The item tick starts once a place frees (protocol.ts FactoryNext).
+  const next = () => nextStart(store.toTick(), busy, canStart(), after)
   // The wip places held now, by project, as picks counts them.
   const held = () => {
     const n: Record<ProjectId, number> = {}
@@ -1107,7 +1111,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       },
       halt(p: Params<'factory.halt'>) {
         if (!db.project(p.project)) throw new Error(`no project ${p.project}`)
-        flip(p.project, { halted: !!p.on })
+        flip(p.project, { halted: p.on ? { at: Date.now(), by: 'the human' } : undefined })
         if (!p.on) setTimeout(tick)
         return {}
       },
@@ -1226,6 +1230,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     view,
     tick,
     held,
+    next,
     serial,
     dropDir,
     again,

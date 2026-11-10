@@ -23,6 +23,7 @@ type PopKeysModel = Pick<Nav, 'cur' | 'docRef' | 'focusOn' | 'mode' | 'opener' |
   & Pick<ChatForm, 'defaultWs' | 'formFields' | 'formPrompt' | 'submitForm'>
   & Pick<Slash, 'slashKey'> & {
     call: Client['call']
+    haltLine: (on: boolean) => unknown
     lines: number
     menuItems: (m: Extract<Pop, { k: 'menu' }>) => Item[]
   }
@@ -40,6 +41,7 @@ export function popKeys(m: PopKeysModel) {
     focusOn,
     formFields,
     formPrompt,
+    haltLine,
     lines,
     listed,
     menuItems,
@@ -106,6 +108,8 @@ export function popKeys(m: PopKeysModel) {
         const idx = items.findIndex((x, n) => n > at && x.id?.startsWith('group/'))
         if (idx >= 0) setPop({ ...pop, idx, sel: items[idx]!.id })
       } else if (pop.kind === 'views' && k.sequence === 'R') (setPop(pop.back ?? null), it?.add?.())
+      else if (pop.kind === 'factory' && !pop.q && (k.sequence === 'A' || k.sequence === 'R'))
+        haltLine(k.sequence === 'A') // the whole line; while a filter is typed, the filter's letters
       else if (pop.kind === 'add' && id === 'backspace' && !pathParts(pop.q).tail && up)
         setPop({ ...pop, q: up, idx: 0, sel: undefined })
       else if (pop.kind === 'add' && (id === 'left' || id === 'right')) {

@@ -60,7 +60,8 @@ test('the push holds the count and the phrase, nothing of the task, question or 
     lessons: [],
     admission: {},
     log: [],
-    halted: [],
+    halted: {},
+    next: 'empty',
     paused: [],
     configured: {},
   } as unknown as Result<'factory.list'>

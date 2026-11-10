@@ -13,6 +13,7 @@ import {
 import { factoryItem, item as pageItem, log, view } from './lane-fixture.ts'
 import {
   acceptable,
+  andon,
   blockersOf,
   byText,
   checklistOf,
@@ -22,7 +23,6 @@ import {
   factsOf,
   laneOf,
   laneOrder,
-  andon,
   lineStats,
   MERGE_FACTS,
   needKind,
@@ -43,6 +43,7 @@ import {
   standing,
   toPrOk,
 } from './lane.ts'
+import { fmtTime } from './look.ts'
 
 const now = 1_000_000_000
 const item = (key: string, state: FactoryState, o: Partial<FactoryItem> = {}): FactoryItem =>
@@ -95,10 +96,18 @@ test("the line's numbers: summed over hosts, $ of the days over kept, decisions 
         by(null),
       ],
       configured: { p: {}, q: {} },
-      halted: [asProjectId('q')],
+      halted: { q: { at: 1, by: 'the human' } },
       paused: [asProjectId('q')],
+      next: 'full',
     },
-    { items: [], log: [by('decide:claude')], configured: { r: {} }, halted: [], paused: [asProjectId('r')] },
+    {
+      items: [],
+      log: [by('decide:claude')],
+      configured: { r: {} },
+      halted: {},
+      paused: [asProjectId('r')],
+      next: 'empty',
+    },
   ] as never
   const metrics = [
     m({
@@ -137,6 +146,9 @@ test("the line's numbers: summed over hosts, $ of the days over kept, decisions 
     needs: 1,
     stopped: 2, // q halted and paused, r paused
     projects: 3,
+    running: 0,
+    next: 'full',
+    halt: { at: 1, by: 'the human' },
     trend: { usd: [2, null, 7 / 3], fpy: [1, 0, 1], human: [4, 2, 9] },
   })
   // the andon: a paused project is stopped too, all stopped the line's stop
@@ -146,6 +158,36 @@ test("the line's numbers: summed over hosts, $ of the days over kept, decisions 
   ]).toEqual([false, true])
   // nothing kept, nothing judged: no $ and no fpy
   expect(lineStats([], [m({})], now)).toMatchObject({ usdPerKept: null, fpy: null, projects: 0 })
+})
+
+test("the andon: running, its items, the next start (a host's key, else full, else empty); stopped: who and when", () => {
+  const stats = (halted: Record<string, { at: number; by: string }>, next: unknown, items: FactoryItem[] = []) =>
+    lineStats([{ items, log: [], configured: { p: {}, q: {} }, halted, paused: [], next }] as never, [])
+  const at = Date.now()
+  expect(andon(stats({}, { project: 'p', key: 'DD-7' }, [item('W1', 'working')]))).toEqual({
+    stopped: false,
+    text: `${t('factory.stats.running')} · ${t('factory.stats.inWork', { n: 1 })} · ${t('factory.stats.next', { key: 'DD-7', project: 'p' })}`,
+    banner: '',
+  })
+  expect(andon(stats({}, 'full')).text).toEndWith(t('factory.stats.full'))
+  expect(andon(stats({ q: { at, by: 'the human' } }, 'empty')).text).toEndWith(
+    `${t('factory.stats.empty')} · ${t('factory.stats.nStopped', { n: 1 })}`,
+  )
+  const stopped = andon(stats({ p: { at: at - 60_000, by: 'the human' }, q: { at, by: 'the human' } }, 'full'))
+  expect(stopped.stopped).toBe(true)
+  expect(stopped.text).toBe(`${t('factory.stats.stopped')} · ${t('factory.by.human')} · ${fmtTime(at)}`) // the newest
+  expect(stopped.banner).toStartWith(`■ ${t('factory.stats.stopped').toLocaleUpperCase()} · ${t('factory.by.human')}`)
+  expect(stopped.banner).toEndWith(`— ${t('factory.stopRules')}`)
+  // lineStats merges the hosts' next: the first key, else full, else empty
+  const next = (...ns: unknown[]) =>
+    lineStats(ns.map((next) => ({ items: [], log: [], configured: {}, halted: {}, paused: [], next })) as never, [])
+      .next
+  expect(next('empty', 'full', { project: 'p', key: 'A' }, { project: 'q', key: 'B' })).toEqual({
+    project: asProjectId('p'),
+    key: 'A',
+  })
+  expect(next('empty', 'full')).toBe('full')
+  expect(next('empty', 'empty')).toBe('empty')
 })
 
 test('a spark: a block a value, lowest to highest; all equal the lowest; null a blank', () => {
