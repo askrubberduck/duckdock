@@ -22,6 +22,7 @@ import icon512 from '../../assets/icon-512.png' with { type: 'file' }
 import { delta } from '../client/journal.ts'
 import { PREFS, readRemote, readTrackers, watchLoadout, writeLinks } from '../client/prefs.ts'
 import { openState, type Snapshot } from '../client/state.ts'
+import { planOf } from '../client/tools.ts'
 import { lifetime } from '../lifetime.ts'
 import { type AgentKind, type Method, REMOTE_METHODS, VERSION } from '../protocol.ts'
 import { patchTrackers, trackersView, type TrackersPatch } from '../tickets.ts'
@@ -46,6 +47,7 @@ const CREATE_KEYS = [
   'fast',
   'plan',
   'options',
+  'from',
 ]
 const refused = (what: string) => new Refused(what)
 type Obj = Record<string, unknown>
@@ -293,7 +295,17 @@ export async function main() {
           && (Object.keys(p).some((k) => k !== 'session' && k !== 'plan') || p.plan !== true)
         )
           throw refused('session.configure other than plan on')
+        // a plan's hand-off to a new worktree of the chat's tree; no other new workspace
+        if (
+          m.method === 'workspace.create'
+          && !(only(p, ['project', 'mode', 'from']) && p.mode === 'worktree' && p.from)
+        )
+          throw refused('workspace.create other than a worktree from a workspace')
         known(client, m.host)
+        const projectOf = async (w: unknown) =>
+          (await client.call(m.host, 'workspace.list', {})).find((x) => x.id === w)?.projectId
+        if (m.method === 'workspace.create' && (await projectOf(p.from)) !== p.project)
+          throw refused('workspace.create from a workspace of another project')
         if (m.method === 'session.create') {
           // env, options and the rest could raise an agent's rights another way (GIT_CONFIG_*, NODE_OPTIONS, a base URL,
           // an option carrying its own permission mode).
@@ -309,7 +321,21 @@ export async function main() {
           )
             throw refused('session.create with options other than outputStyle')
           // plan: true only; false or null would drop the project's plan-mode default (the app sends none from a device).
-          if (p.plan !== undefined && p.plan !== true)
+          // from: a plan's hand-off only, from a chat whose plan waits for approval into its own project. It is as that
+          // approval: plan off goes with it.
+          if (p.from !== undefined) {
+            const src = client
+              .hosts()
+              .find((h) => h.name === m.host)
+              ?.sessions.find((s) => s.id === p.from)
+            if (
+              !src
+              || planOf(src.approval) === undefined
+              || (await projectOf(p.workspace)) !== src.workspace.projectId
+            )
+              throw refused('session.create from a chat whose plan does not wait')
+          }
+          if (p.plan !== undefined && p.plan !== true && !(p.plan === false && p.from !== undefined))
             throw refused(`session.create with plan ${String(p.plan).slice(0, 64)}`)
           if (await raises(m.host, p))
             throw refused(`session.create with permission ${String(p.permission).slice(0, 64)} here`)

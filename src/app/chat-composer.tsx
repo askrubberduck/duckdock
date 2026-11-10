@@ -18,7 +18,6 @@ import type { ApprovalDecision, TodoItem } from '../protocol.ts'
 import { DiffLines, AskCard, HostDown } from './chat-cards.tsx'
 import type { Ev, Tool } from './chat-turns.ts'
 import { imeKey } from './keys.ts'
-import { isRemote } from './tauri.ts'
 import { Icon } from './ui/icons.tsx'
 import { MenuButton } from './ui/menu.tsx'
 
@@ -140,19 +139,17 @@ function PlanButtons({ plan }: { plan: (a: PlanAct) => void }) {
         {t('ap.deny')}
         <kbd>n</kbd>
       </button>
-      {!isRemote && (
-        <MenuButton
-          className="ghost sm"
-          disabled={off}
-          items={() => (['toChat', 'toWorkspace'] as const).map((a) => ({ label: t(`ap.${a}`), act: () => plan(a) }))}
-        >
-          {t('ap.handoff')}
-          <Icon
-            name="chevronDown"
-            size={12}
-          />
-        </MenuButton>
-      )}
+      <MenuButton
+        className="ghost sm"
+        disabled={off}
+        items={() => (['toChat', 'toWorkspace'] as const).map((a) => ({ label: t(`ap.${a}`), act: () => plan(a) }))}
+      >
+        {t('ap.handoff')}
+        <Icon
+          name="chevronDown"
+          size={12}
+        />
+      </MenuButton>
     </div>
   )
 }
