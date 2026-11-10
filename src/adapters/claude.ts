@@ -644,7 +644,12 @@ export function claudeOptions(
     settingSources: opts.trusted ? ['user', 'project', 'local'] : ['user'],
     // duckdock's MCP server beside the user's own (theirs still load); its writes go through canUseTool.
     ...(opts.mcp && {
-      mcpServers: { duckdock: { type: 'stdio', command: opts.mcp.command, args: opts.mcp.args, env: opts.mcp.env } },
+      mcpServers: {
+        ...Object.fromEntries(
+          Object.entries(opts.servers ?? {}).map(([n, x]) => [n, { type: 'stdio' as const, ...x }]),
+        ),
+        duckdock: { type: 'stdio', command: opts.mcp.command, args: opts.mcp.args, env: opts.mcp.env },
+      },
     }),
     perTaskStopAffordance: true, // session.stopTask: an interrupt ends the turn, background tasks keep running
     systemPrompt: { type: 'preset', preset: 'claude_code', append: opts.instructions },

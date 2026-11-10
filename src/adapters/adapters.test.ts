@@ -2086,6 +2086,12 @@ test("duckdock's MCP server: beside the user's own in each agent's start; its wr
   expect(c.mcpServers).toEqual({ duckdock: { type: 'stdio', ...mcp } })
   expect(c.allowedTools).toBeUndefined()
   expect(claudeOptions({ ...o, mcp: undefined }, 'claude', new Map()).mcpServers).toBeUndefined()
+  // project MCP servers (hostd's relay) beside it, by name
+  const far = { command: '/bin/duckdock', args: ['mcp', '--relay', 'far'], env: { DUCKDOCK_MCP_TOKEN: 't' } }
+  expect(claudeOptions({ ...o, servers: { far } }, 'claude', new Map()).mcpServers).toEqual({
+    far: { type: 'stdio', ...far },
+    duckdock: { type: 'stdio', ...mcp },
+  })
   const signal = new AbortController().signal
   expect(
     await c.canUseTool!('mcp__duckdock__ticket_get', { key: 'ENG-1' }, {
@@ -2106,6 +2112,7 @@ test("duckdock's MCP server: beside the user's own in each agent's start; its wr
     'mcp_servers.duckdock': mcp,
     'mcp_servers.user_writer.enabled': false,
   }) // a read-only chat: the user's servers off
+  expect(codexConfig({ mcp, servers: { far } })).toEqual({ 'mcp_servers.far': far, 'mcp_servers.duckdock': mcp })
   // codex asks about an MCP tool call as a form elicitation; answered accept (for the session) or decline
   const el = {
     threadId: 'th',
@@ -2160,6 +2167,10 @@ test("duckdock's MCP server: beside the user's own in each agent's start; its wr
     },
   })
   expect(opencodeEnv({ A: '1' }, undefined)).toEqual({ A: '1' })
+  expect(JSON.parse(opencodeEnv(undefined, mcp, { far })!.OPENCODE_CONFIG_CONTENT!).mcp).toEqual({
+    far: { type: 'local', command: ['/bin/duckdock', 'mcp', '--relay', 'far'], environment: far.env },
+    duckdock: { type: 'local', command: ['/bin/duckdock', 'mcp'], environment: mcp.env },
+  })
   expect(opencodeEnv({ OPENCODE_CONFIG_CONTENT: '{bad' }, mcp)).toEqual({ OPENCODE_CONFIG_CONTENT: '{bad' }) // not theirs to lose
 })
 

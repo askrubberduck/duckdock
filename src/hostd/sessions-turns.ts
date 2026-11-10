@@ -641,8 +641,10 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         () => {},
       )
       const server = mcp?.spec(s.id, start.trusted)
+      const servers = server && mcp?.servers?.(s.id, server)
       return factory(s.agent)({
         ...(server && { mcp: server }),
+        ...(servers && { servers }),
         ...((db.sessionOpts(s.id).role || db.sessionOpts(s.id).reviewOf) && { disallowedTools: ROLE_DENIED_TOOLS }), // a factory role, a reviewer: read-only
         ...(db.sessionOpts(s.id).reviewOf && { readOnly: true }),
         cwd: s.workspace.dir,

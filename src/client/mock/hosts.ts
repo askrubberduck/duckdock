@@ -329,7 +329,14 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       if (twice) throw new Error(`member ${twice} appears twice`)
       return { key: 'ssh-ed25519 AAAAmock duckdock-hub' }
     },
-    // No agents run here to call trackers.
+    // No agents run here to call trackers or MCP servers.
+    'mcp.offer': () => ({}),
+    'mcp.answer': (_, p) => {
+      throw new Error(`no MCP ask ${p.id}`)
+    },
+    'mcp.relay': () => {
+      throw new Error('mcp.relay: invalid token')
+    },
     'tracker.offer': () => ({}),
     'tracker.sync': () => ({}),
     'tracker.answer': () => ({}),

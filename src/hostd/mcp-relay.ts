@@ -1,0 +1,87 @@
+// Project MCP servers in this host's chats: a chat whose project's origin a server lists gets it as
+// `duckdock mcp --relay <name>` (AdapterStart.servers), with its duckdock token. A call runs where a server of that name
+// lists the chat's origin: this host's own (mcp-run.ts) first, else the newest connection that offered one (a hub,
+// hub.ts) as mcp.ask, the origin with it for the runner to check again. A read-only chat (allowed false) gets none.
+import { randomUUID } from 'node:crypto'
+
+import type { AdapterStart, Params, SessionId } from '../protocol.ts'
+import { lists, mcpLimits, type McpRunner } from './mcp-run.ts'
+
+type Server = { name: string; repos: string[] }
+
+export function createMcpRelay<S>(o: {
+  run: McpRunner
+  who: (token: string) => SessionId | undefined // the chat whose agent holds a duckdock token
+  origin: (session: SessionId) => string | null | undefined // its project's git origin
+  allowed: (session: SessionId) => boolean // false: a read-only chat (a role, a reviewer)
+  ask: (
+    s: S,
+    p: { id: string; server: string; method: 'tools/list' | 'tools/call'; params: unknown; origin: string },
+  ) => void
+}) {
+  const offers = new Map<S, Server[]>() // in offer order: the newest is asked
+  const offerer = (name: string, origin: string) =>
+    [...offers].findLast(([, xs]) => xs.some((x) => x.name === name && lists(x.repos, origin)))?.[0]
+  const originOf = (session: SessionId) => (o.allowed(session) && o.origin(session)) || null
+  const asks = new Map<string, { s: S; res: (v: unknown) => void; rej: (e: Error) => void; timer: Timer }>()
+  return {
+    // At an agent's start, beside duckdock's own server (its command, its token).
+    specs(session: SessionId, duckdock: NonNullable<AdapterStart['mcp']>): AdapterStart['servers'] {
+      const origin = originOf(session)
+      if (!origin) return undefined
+      const names = new Set(
+        [...o.run.servers(), ...[...offers.values()].flat()].filter((s) => lists(s.repos, origin)).map((s) => s.name),
+      )
+      if (!names.size) return undefined
+      const { DUCKDOCK_HOME, DUCKDOCK_MCP_TOKEN, DUCKDOCK_BUILD } = duckdock.env
+      const env = {
+        ...(DUCKDOCK_HOME && { DUCKDOCK_HOME }),
+        ...(DUCKDOCK_MCP_TOKEN && { DUCKDOCK_MCP_TOKEN }),
+        ...(DUCKDOCK_BUILD && { DUCKDOCK_BUILD }),
+      }
+      return Object.fromEntries(
+        [...names].map((n) => [n, { command: duckdock.command, args: [...duckdock.args, '--relay', n], env }]),
+      )
+    },
+    offer(p: Params<'mcp.offer'>, s: S) {
+      offers.delete(s) // re-added: the newest
+      if (p.servers.length) offers.set(s, p.servers)
+      return {}
+    },
+    answer(p: Params<'mcp.answer'>, s: S) {
+      const a = asks.get(p.id)
+      if (!a || a.s !== s) throw new Error(`no MCP ask ${p.id}`)
+      asks.delete(p.id)
+      clearTimeout(a.timer)
+      if (typeof p.error === 'string') a.rej(new Error(p.error))
+      else a.res(p.result ?? null)
+      return {}
+    },
+    closed(s: S) {
+      offers.delete(s)
+      for (const [id, a] of asks)
+        if (a.s === s) (asks.delete(id), clearTimeout(a.timer), a.rej(new Error('the MCP server host disconnected')))
+    },
+    async relay(p: Params<'mcp.relay'>): Promise<unknown> {
+      const session = o.who(p.token)
+      if (!session) throw new Error('mcp.relay: invalid token')
+      const origin = originOf(session)
+      // One answer for a name that is not this chat's and one no host runs now: no other project's name shows.
+      const none = new Error(`MCP server ${p.server} is not available to this chat now`)
+      if (!origin) throw none
+      if (o.run.serves(p.server, origin)) return o.run.call(p.server, p.method, p.params, origin)
+      const to = offerer(p.server, origin)
+      if (to === undefined) throw none
+      const id = randomUUID(),
+        ms = mcpLimits.startMs + mcpLimits.callMs + 5000 // the runner's start and call, then the way back
+      return new Promise((res, rej) => {
+        const timer = setTimeout(
+          () => (asks.delete(id), rej(new Error(`MCP server ${p.server}: no answer in ${ms / 1000} s`))),
+          ms,
+        )
+        asks.set(id, { s: to, res, rej, timer })
+        o.ask(to, { id, server: p.server, method: p.method, params: p.params, origin })
+      })
+    },
+  }
+}

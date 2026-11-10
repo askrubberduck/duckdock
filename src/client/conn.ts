@@ -38,7 +38,14 @@ interface Transport {
 
 // A connection made from another ssh_config than duckdock's own (the hub's, hostd/hub.ts): its blocks name the hosts
 // and their binaries, and nothing is deployed or replaced over them.
-export type Via = { config: string }
+// mcp: the MCP servers it runs (hostd/mcp-run.ts), offered to each host and run for their chats' mcp.ask.
+export type Via = {
+  config: string
+  mcp?: {
+    servers(): { name: string; repos: string[] }[]
+    call(server: string, method: string, params: unknown, origin: string): Promise<unknown>
+  }
+}
 const binOf = (host: string, via?: Via) =>
   via ? (extra(blocks(readFileSync(via.config, 'utf8')).get(host) ?? '', 'bin') ?? DEFAULT_BIN) : remoteBin(host)
 
@@ -147,6 +154,7 @@ export function createClient(
 ): Client {
   const listeners = new Set<(u: ClientUpdate) => void>()
   const emit = (u: ClientUpdate) => listeners.forEach((fn) => fn(u))
+  trackers ??= via && { read: () => ({}) } // a via connection offers its MCP servers with no trackers too
   const tickets = trackers && createTickets(trackers.read, trackers.fetch)
 
   const host = (name: string) => {
@@ -257,6 +265,18 @@ export function createClient(
           emit({ type: m.method, host: name, ...m.params } as ClientUpdate) // TS does not correlate method and params here
         } else if (m.method === 'tracker.ask') {
           void answer(m.params)
+        } else if (m.method === 'mcp.ask') {
+          const a = m.params
+          void (async () => {
+            let r: { result?: unknown; error?: string }
+            try {
+              if (!via?.mcp) throw new Error('this connection runs no MCP servers')
+              r = { result: (await via.mcp.call(a.server, a.method, a.params, a.origin)) ?? null }
+            } catch (e) {
+              r = { error: String((e as Error)?.message ?? e) }
+            }
+            await rpc('mcp.answer', { id: a.id, ...r }).catch(() => {})
+          })()
         } else if (m.method === 'hub') {
           state.hub = m.params.members.length ? m.params.members : undefined
           emit({ type: 'hosts' })
@@ -297,7 +317,11 @@ export function createClient(
         sync = mode === 'sync'
       const warn = (e: unknown) =>
         console.warn(redact(`duckdock: ${name}: trackers not synced: ${(e as Error)?.message ?? e}`, trackerSecrets(c)))
-      if (via) return void (await rpc('tracker.offer', { on: !!(c.linear || c.jira) }).catch(warn))
+      if (via) {
+        await rpc('tracker.offer', { on: !!(c.linear || c.jira) }).catch(warn)
+        if (via.mcp) await rpc('mcp.offer', { servers: via.mcp.servers() }).catch(warn)
+        return
+      }
       try {
         const had = await rpc('secret.list', {})
         const want = { linear: sync ? c.linear?.apiKey : undefined, jira: sync ? c.jira?.token : undefined }

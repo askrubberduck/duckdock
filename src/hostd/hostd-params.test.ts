@@ -17,6 +17,10 @@ const bad: Partial<Record<Method, [object, string]>> = {
   'session.read': [{ token, session: 1 }, 'session must be a string'],
   'factory.submit': [{ token, key: '../x' }, 'key must be a ticket key, like ENG-123'],
   'tracker.call': [{ token, op: 'get', args: 1 }, 'args must be a table'],
+  'mcp.relay': [
+    { token, server: 'duckdock', method: 'tools/list' },
+    'server must be letters, digits, _ and - (up to 40), not duckdock',
+  ],
   'factory.verdict': [{ token, criteria: [{ id: 'c1', pass: 'yes' }] }, 'criteria[0].pass must be true or false'],
   'factory.propose': [{ token, title: 'a\nb', prompt: 'p' }, 'title must be one line of 1 to 200 characters'],
   'factory.result': [{ token, text: '' }, 'text must be 1 to 100000 characters'],

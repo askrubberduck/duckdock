@@ -360,17 +360,28 @@ export async function main() {
   const home = process.env.DUCKDOCK_HOME ?? (await import('./hostd/db.ts')).duckdockHome()
   const rpc = hostd(join(home, 'hostd.sock'))
   const out = (m: object) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...m }) + '\n')
+  // --relay <name>: a project MCP server (hostd/mcp-relay.ts), its tools/list and tools/call forwarded as mcp.relay.
+  const at = process.argv.indexOf('--relay'),
+    relayed = at > 0 ? process.argv[at + 1] : undefined
 
   async function handle(m: any) {
     if (m?.id === undefined || m.id === null || typeof m.method !== 'string') return // a notification (initialized, cancelled) or a reply
     const ok = (result: unknown) => out({ id: m.id, result })
+    if (relayed && (m.method === 'tools/list' || m.method === 'tools/call'))
+      try {
+        return ok(await rpc('mcp.relay', { token, server: relayed, method: m.method, params: m.params ?? {} }))
+      } catch (e) {
+        if (m.method === 'tools/call')
+          return ok({ content: [{ type: 'text', text: (e as Error).message }], isError: true })
+        return out({ id: m.id, error: { code: -32603, message: (e as Error).message } })
+      }
     switch (m.method) {
       case 'initialize': {
         const asked = m.params?.protocolVersion
         return ok({
           protocolVersion: VERSIONS.includes(asked) ? asked : VERSIONS.at(-1),
           capabilities: { tools: {} },
-          serverInfo: { name: 'duckdock', version: VERSION },
+          serverInfo: { name: relayed ?? 'duckdock', version: VERSION },
         })
       }
       case 'ping':

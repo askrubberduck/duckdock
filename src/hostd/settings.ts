@@ -674,6 +674,12 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
         ...(t.repos && { repos: t.repos }),
       }
     },
+    // A project MCP server's env (HostSettings.mcp) over the host layer, secrets resolved (mcp-run.ts); secrets: the
+    // values, for masking them in what it answers.
+    mcpEnv(e: Record<string, string>) {
+      const used: Record<string, string> = {}
+      return { env: secrets.resolve({ ...host().env, ...e }, used), secrets: used }
+    },
     // The host env layer, secrets resolved: what host-side tools (gh) run with. secrets: for redacting their output.
     hostEnv() {
       const used: Record<string, string> = {}

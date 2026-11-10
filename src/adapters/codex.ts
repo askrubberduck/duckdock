@@ -185,13 +185,14 @@ function mapNote(n: CodexNotification, started: Set<string>): AdapterEvent[] {
 // into the user's config, its other MCP servers staying). off: the user's servers a read-only chat turns off, as their
 // tools could write (codex's config/read names them).
 export const codexConfig = (
-  opts: Pick<AdapterStart, 'effort' | 'mcp'>,
+  opts: Pick<AdapterStart, 'effort' | 'mcp' | 'servers'>,
   off: string[] = [],
 ): Record<string, unknown> | null =>
   opts.effort || opts.mcp || off.length
     ? {
         ...(opts.effort && { model_reasoning_effort: opts.effort }),
         ...(opts.mcp && {
+          ...Object.fromEntries(Object.entries(opts.servers ?? {}).map(([n, x]) => [`mcp_servers.${n}`, x])),
           'mcp_servers.duckdock': { command: opts.mcp.command, args: opts.mcp.args, env: opts.mcp.env },
         }),
         ...Object.fromEntries(off.map((n) => [`mcp_servers.${n}.enabled`, false])),

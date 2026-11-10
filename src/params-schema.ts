@@ -24,6 +24,7 @@ import {
   oneOf,
   rule,
   str,
+  mcpName,
   syncedTrackers,
   typed,
   upTo,
@@ -441,6 +442,13 @@ export const PARAMS = {
       )
       .max(64),
   }),
+  // Project MCP servers relayed to this host's chats (mcp-relay.ts): offered by a connection (a hub's), called by
+  // `duckdock mcp --relay`, answered by the offerer.
+  'mcp.offer': P({
+    servers: z.array(z.object({ name: mcpName, repos: z.array(str) }), { error: 'a list of servers' }).max(64),
+  }),
+  'mcp.relay': P({ token: str, server: mcpName, method: oneOf(['tools/list', 'tools/call']), params: z.unknown() }),
+  'mcp.answer': P({ id: str, result: z.unknown().optional(), error: str.optional() }),
   'tracker.offer': P({ on: bool }),
   'tracker.sync': P({ trackers: syncedTrackers.nullable() }),
   'tracker.answer': P({ id: str, result: z.unknown().optional(), error: str.optional() }),
