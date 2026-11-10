@@ -354,21 +354,20 @@ export const settleOf = (
 }
 
 // The reviewer's next on its settled chat (v: its round's verdict is in). A turn a restart cut short (no turn_end)
-// counts as one (cut: review_turns to review_sent first), but its verdict's cost is unknown; a verdict settles; two
-// turns without one go to the human; else a turn is sent: the brief, or a reminder to a chat sent one (sent: it has a
-// user message, read only then).
+// counts as one (cut: review_turns to review_sent first); a verdict settles, one of a cut turn too (only its cost is
+// unknown, never charged); two turns without one go to the human; else a turn is sent: the brief, or a reminder to a
+// chat sent one (sent: it has a user message, read only then).
 export const reviewNext = (
   r: Pick<ItemRow, 'review_sent' | 'review_turns'>,
   v: boolean,
   sent: () => boolean,
 ):
   | { to: 'park'; reason: string; cut?: true }
-  | { to: 'settle' }
+  | { to: 'settle'; cut?: true }
   | { to: 'send'; text: 'brief' | 'remind'; cut?: true } => {
-  const cut = r.review_turns < r.review_sent
-  if (cut && v) return { to: 'park', reason: "hostd restarted before the reviewer's verdict turn ended" }
-  if (v) return { to: 'settle' }
-  const c = cut ? { cut: true as const } : {}
+  const cut = r.review_turns < r.review_sent,
+    c = cut ? { cut: true as const } : {}
+  if (v) return { to: 'settle', ...c }
   if (r.review_sent && (cut ? r.review_sent : r.review_turns) >= 2)
     return { to: 'park', reason: 'the reviewer gave no verdict', ...c }
   return { to: 'send', text: r.review_sent && sent() ? 'remind' : 'brief', ...c }

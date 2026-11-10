@@ -472,11 +472,8 @@ describe('claim and review', () => {
     expect(reviewNext(at(1, 1), true, sent(true))).toEqual({ to: 'settle' })
     expect(reviewNext(at(2, 2), false, sent(true))).toEqual({ to: 'park', reason: 'the reviewer gave no verdict' })
     expect(reviewNext(at(1, 2), false, sent(true))).toEqual({ to: 'park', reason: 'the reviewer gave no verdict' }) // its second turn ended, then a restart
-    // a restart cut its turn short: with its verdict, the cost is unknown; without, it counts as one
-    expect(reviewNext(at(1, 0), true, sent(true))).toEqual({
-      to: 'park',
-      reason: "hostd restarted before the reviewer's verdict turn ended",
-    })
+    // a restart cut its turn short: it counts as one; its verdict settles, only its cost unknown
+    expect(reviewNext(at(1, 0), true, sent(true))).toEqual({ to: 'settle', cut: true })
     expect(reviewNext(at(1, 0), false, sent(true))).toEqual({ to: 'send', text: 'remind', cut: true })
     expect(reviewNext(at(2, 1), false, sent(true))).toEqual({
       to: 'park',
