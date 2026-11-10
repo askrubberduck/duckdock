@@ -12,10 +12,13 @@ import {
   headOf,
   laneOf,
   lineProjects,
-  laneOrder,
+  backlogOf,
   needsHuman,
   pipText,
   rankBefore,
+  sectionsOf,
+  SHELF_N,
+  shelfOf,
   short,
   standing,
   titleOf,
@@ -24,7 +27,7 @@ import {
 } from '../../client/lane.ts'
 import { providerOut, spent } from '../../client/look.ts'
 import { decisionModels, type Slot } from '../../client/models.ts'
-import { key, notify, state, type Key } from '../../client/store.ts'
+import { ago, key, notify, state, type Key } from '../../client/store.ts'
 import { hot, hotLine, type Loads } from '../../client/system.ts'
 import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
@@ -186,28 +189,40 @@ export function factoryItems(
                 },
               ]
             : []
-        // From 100 columns: the release candidate's runs out of the lanes, under the project's rows as git log --graph
-        // joins them; a follow-up (spawnedFrom) right under its parent on the line, unless it needs you or is queued (its
-        // place there is its rank, which shift+↑↓ moves).
+        // The line in sections (sectionsOf), a header each; done off it, to the shelf. From 100 columns: the release
+        // candidate's runs out of the lanes, under the sections as git log --graph joins them; a follow-up (spawnedFrom)
+        // right under its parent in its section, unless it needs you or is queued (its place there is its rank, which
+        // shift+↑↓ moves).
         const mid = cols >= 100,
           wide = cols >= 172,
           rel = mid ? candidateOf(items) : [],
-          lane = laneOrder(items).filter((i) => !rel.includes(i))
+          secs = sectionsOf(items.filter((i) => !rel.includes(i))),
+          lane = secs.flatMap((x) => x.rows)
         const parentOf = (i: FactoryItem) =>
           mid && laneOf(i) !== 'needs' && i.state !== 'queued'
-            ? lane.find((p) => p !== i && p.key === i.spawnedFrom)
+            ? lane.find((p) => p !== i && p.key === i.spawnedFrom && laneOf(p) === laneOf(i))
             : undefined
         const seen = new Set<FactoryItem>()
-        const under = (i: FactoryItem, depth: number): { i: FactoryItem; depth: number; join?: number }[] =>
+        const under = (i: FactoryItem, depth: number): { i: FactoryItem; depth: number }[] =>
           seen.has(i)
             ? []
             : (seen.add(i),
               [{ i, depth }, ...lane.filter((k) => parentOf(k) === i).flatMap((k) => under(k, depth + 1))])
-        const order = [
-          ...lane.filter((i) => !parentOf(i)).flatMap((i) => under(i, 0)),
-          ...lane.filter((i) => !seen.has(i)).flatMap((i) => under(i, 0)), // a cycle of follow-ups
-          ...rel.map((i, join) => ({ i, depth: 0, join })),
+        const tree = (rows: FactoryItem[]) => [
+          ...rows.filter((i) => !parentOf(i)).flatMap((i) => under(i, 0)),
+          ...rows.filter((i) => !seen.has(i)).flatMap((i) => under(i, 0)), // a cycle of follow-ups
         ]
+        const secHead = (x: (typeof secs)[number]): Item => ({
+          id: `${host}/${id}/sec/${x.lane}`,
+          left: `── ${[t(`factory.sec.${x.lane}`), x.rows.length, x.note && t(x.note === 'blocked' ? 'factory.sec.blockedNote' : 'factory.sec.shiftNote')].filter((v) => v !== undefined).join(' · ')}`,
+          right: '',
+          fg: x.lane === 'needs' ? C.accentText : x.lane === 'blocked' ? C.err : x.lane === 'running' ? C.text : C.dim,
+          keep: true,
+        })
+        // The done shelf, its last SHELF_N; the backlog: the tracker's newest open tickets off the line, enter its page.
+        const shelf = shelfOf(items, SHELF_N),
+          origin = findProject(host, id)?.origin ?? undefined,
+          backlog = backlogOf((origin && state.tickets.get(origin)?.tickets) || [], items)
         const room = cols - 6 - (termPanel(cols) && termPanel(cols) + 1) - 4 // the list's width (less the panel and its gap) less the mark and the glyph
         // The candidate's line (R1–R5 from its runs' wait), under the rails it closes; enter signs off as the row below 100.
         const candidate: Item[] =
@@ -246,182 +261,186 @@ export function factoryItems(
           const before = rankBefore(items, i, d)
           if (before !== undefined) run(call(host, 'factory.rank', { project: id, key: i.key, before }).then(reload))
         }
-        return [
-          head,
-          ...order.map(({ i, depth, join }): Item => {
-            const chat = state.hosts.find((h) => h.name === host)?.sessions.find((x) => x.id === i.session)
-            const open = chat ? () => tabTo(key(host, chat.id)) : undefined
-            const waiting = i.state === 'waiting-human',
-              pr = i.state === 'pr',
-              running = RUNNING.includes(i.state),
-              gate = GATE.includes(i.state),
-              delivered = i.state === 'delivered'
-            const toPr = waiting && toPrOk(i, r.configured[id]) // the human's, over the reviewer
-            // Its question (answered in its chat) or watchdog note first: what needs the human now.
-            // Its links (blocked: its reason names what it waits for); who waits for it is the app's card alone (a PR's URL fills the row).
-            const role = (a: string) => a.replace(/^role(\+report)?:/, '')
-            // The product's decision on it: with the product (or under watch), or the human's to confirm (y / n on a gate row).
-            const d = (r.decisions ?? []).find((x) => x.project === id && x.key === i.key),
-              ruling = d?.pending && d.outcome !== 'escalated' ? d : undefined
-            const product = d && !d.pending && t(`factory.outcome.${d.outcome}`) // pending: its reason says so
-            const confirm = (ok: boolean) => () =>
-              run(call(host, 'factory.confirm', { project: id, decision: ruling!.id, ok }))
-            const why = [
-              product,
-              i.ask && `? ${i.ask.questions[0]?.text ?? ''}`,
-              i.dispute && t('factory.disputes', { id: i.dispute.criterion }),
-              i.asking && t('factory.asksTo', { to: i.asking.to === 'human' ? t('factory.human') : i.asking.to }),
-              delivered && i.acceptor !== 'human' && t('factory.roleAccepts', { role: role(i.acceptor) }),
-              i.acceptedBy?.startsWith('role:') && t('factory.acceptedBy', { who: role(i.acceptedBy) }),
-              i.watch,
-              ...(i.blocked ? [] : i.blockedBy.map((k) => t('factory.after', { key: k }))),
-              i.spawnedFrom && t('factory.from', { key: i.spawnedFrom }),
-              i.state === 'accepted' && i.acceptedBy !== 'human' ? null : i.reason,
-            ]
-              .filter(Boolean)
-              .join(' · ') // a role's: who accepted it is the row, its note the choice's
-            const verdict = (v: 'go' | 'kill') => () =>
-              run(call(host, 'factory.gate', { project: id, key: i.key, verdict: v }))
-            // A write batch: its rows, checked unless unchecked here (a digit toggles one) or changed in the tracker since;
-            // an edit's diff, the rest the agent's text fenced (shown, never rendered). g applies the checked ones in order.
-            const writesPop = (off: number[], at = now): void => {
-              const ws = i.writes!,
-                rows = ws.flatMap((w, n) => (w.changed || off.includes(n) ? [] : [n]))
-              const doc = writesDoc(ws, off)
-              const flip = (o: number[], n: number) =>
-                ws[n]?.changed ? o : o.includes(n) ? o.filter((x) => x !== n) : [...o, n]
-              const toggle = (n: number) => () => writesPop(flip(off, n), 0)
-              // t: any rows by number (a batch holds up to 30; digits reach the first 9)
-              const pick = () =>
-                setPop({
-                  k: 'rename',
-                  text: t('factory.writes.pickRows', { of: ws.length }),
-                  q: '',
-                  save: async (v) =>
-                    writesPop(
-                      v
-                        .split(/[\s,]+/)
-                        .map(Number)
-                        .filter((n) => Number.isInteger(n) && n >= 1 && n <= ws.length)
-                        .reduce((o, n) => flip(o, n - 1), off),
-                      0,
-                    ),
-                })
-              pop({
-                k: 'choose',
-                at,
-                text: `${i.key}: ${titleOf(i)} · ${t('factory.writes.checked', { n: rows.length, of: ws.length })}`,
-                doc,
-                hint: `↑↓ ${t('factory.scroll')} · 1–${Math.min(9, ws.length)} ${t('factory.writes.toggle')} · t ${t('factory.writes.pick')} · g ${t('factory.writes.apply')} · k ${t('factory.kill')}`,
-                opts: {
-                  ...Object.fromEntries(ws.slice(0, 9).map((_, n) => [String(n + 1), toggle(n)])),
-                  t: pick,
-                  ...(rows.length && {
-                    g: () => run(call(host, 'factory.gate', { project: id, key: i.key, verdict: 'go', rows })),
-                  }),
-                  k: verdict('kill'),
-                },
-              })
-            }
-            const accept = (v: 'accept' | 'reject' | 'seen') => () =>
-              run(call(host, 'factory.accept', { project: id, key: i.key, verdict: v }))
-            const dispute = (v: 'keep' | 'drop') => () =>
-              run(call(host, 'factory.dispute', { project: id, key: i.key, verdict: v }))
-            // its popup's: the latest verdict and its reviewer chat's agent and model, as the app's card
-            const revs = i.reviewer
-              ? state.hosts.find((h) => h.name === host)?.sessions.find((x) => x.id === i.reviewer)
-              : undefined
-            const facts = {
-              verdict: i.verdict,
-              verdictBy: revs && `${revs.agent} ${revs.model ?? t('common.default')}`,
-            }
-            const scroll = i.verdict || i.dispute ? `↑↓ ${t('factory.scroll')} · ` : ''
-            // The app's queue row: key, pips, title (its epic's key and title), where it stands with its state pip, its spend (short);
-            // the needs-you accent, the blocked red. Where it stands takes what the row leaves past the key and pips (the
-            // popup's inner width less the mark and pip): those are never cut away behind it, the title may be.
-            const st = standing(i, items, c),
-              sp = spent(i.turns, i.costUsd, true)
-            // Its first view: v in its popup opens it; its last build's state a glyph on the row (◆ ready, ◌ building, ✕ failed).
-            // Its views: v in its popup opens the one, or chooses among several; each last build a glyph (◆ ready, ◌ building, ✕ failed).
-            const vns = viewsOf(host, id),
-              vstate = (name: string) => i.views?.find((x) => x.name === name)?.state
-            const vtag = vns
-              .filter(vstate)
-              .map((n) => `${{ ready: '◆', building: '◌', failed: '✕' }[vstate(n)!]} ${n}  `)
-              .join('')
-            const vopen = (name: string) => openView(host, { project: id, key: i.key, name })
-            const v = () =>
-              vns.length === 1
-                ? vopen(vns[0]!)
-                : viewsPop(
-                    t('view.chooser', { key: i.key }),
-                    vns.map((name) => ({
-                      name,
-                      state: vstate(name),
-                      open: () => vopen(name),
-                      rebuild: () => rebuildView(host, { project: id, key: i.key, name }, i.key),
-                    })),
-                  )
-            // its class (c in its popup, not a write batch's): a digit picks one, factory.class
-            const names = classNames(c)
-            const classPop = () =>
+        const rowOf = ({
+          i,
+          depth,
+          join,
+          compact,
+        }: {
+          i: FactoryItem
+          depth: number
+          join?: number
+          compact?: boolean
+        }): Item => {
+          const chat = state.hosts.find((h) => h.name === host)?.sessions.find((x) => x.id === i.session)
+          const open = chat ? () => tabTo(key(host, chat.id)) : undefined
+          const waiting = i.state === 'waiting-human',
+            pr = i.state === 'pr',
+            running = RUNNING.includes(i.state),
+            gate = GATE.includes(i.state),
+            delivered = i.state === 'delivered'
+          const toPr = waiting && toPrOk(i, r.configured[id]) // the human's, over the reviewer
+          // Its question (answered in its chat) or watchdog note first: what needs the human now.
+          // Its links (blocked: its reason names what it waits for); who waits for it is the app's card alone (a PR's URL fills the row).
+          const role = (a: string) => a.replace(/^role(\+report)?:/, '')
+          // The product's decision on it: with the product (or under watch), or the human's to confirm (y / n on a gate row).
+          const d = (r.decisions ?? []).find((x) => x.project === id && x.key === i.key),
+            ruling = d?.pending && d.outcome !== 'escalated' ? d : undefined
+          const product = d && !d.pending && t(`factory.outcome.${d.outcome}`) // pending: its reason says so
+          const confirm = (ok: boolean) => () =>
+            run(call(host, 'factory.confirm', { project: id, decision: ruling!.id, ok }))
+          const why = [
+            product,
+            i.ask && `? ${i.ask.questions[0]?.text ?? ''}`,
+            i.dispute && t('factory.disputes', { id: i.dispute.criterion }),
+            i.asking && t('factory.asksTo', { to: i.asking.to === 'human' ? t('factory.human') : i.asking.to }),
+            delivered && i.acceptor !== 'human' && t('factory.roleAccepts', { role: role(i.acceptor) }),
+            i.acceptedBy?.startsWith('role:') && t('factory.acceptedBy', { who: role(i.acceptedBy) }),
+            i.watch,
+            ...(i.blocked ? [] : i.blockedBy.map((k) => t('factory.after', { key: k }))),
+            i.spawnedFrom && t('factory.from', { key: i.spawnedFrom }),
+            i.state === 'accepted' && i.acceptedBy !== 'human' ? null : i.reason,
+          ]
+            .filter(Boolean)
+            .join(' · ') // a role's: who accepted it is the row, its note the choice's
+          const verdict = (v: 'go' | 'kill') => () =>
+            run(call(host, 'factory.gate', { project: id, key: i.key, verdict: v }))
+          // A write batch: its rows, checked unless unchecked here (a digit toggles one) or changed in the tracker since;
+          // an edit's diff, the rest the agent's text fenced (shown, never rendered). g applies the checked ones in order.
+          const writesPop = (off: number[], at = now): void => {
+            const ws = i.writes!,
+              rows = ws.flatMap((w, n) => (w.changed || off.includes(n) ? [] : [n]))
+            const doc = writesDoc(ws, off)
+            const flip = (o: number[], n: number) =>
+              ws[n]?.changed ? o : o.includes(n) ? o.filter((x) => x !== n) : [...o, n]
+            const toggle = (n: number) => () => writesPop(flip(off, n), 0)
+            // t: any rows by number (a batch holds up to 30; digits reach the first 9)
+            const pick = () =>
               setPop({
-                k: 'choose',
-                at: clock(),
-                text: `${i.key}: ${i.class ? classTip(i) : t('factory.class')}`,
-                hint: names.map((x, n) => `${n + 1} ${x}`).join(' · '),
-                opts: Object.fromEntries(
-                  names.map((x, n) => [
-                    String(n + 1),
-                    () => run(call(host, 'factory.class', { project: id, key: i.key, class: x })),
-                  ]),
-                ),
+                k: 'rename',
+                text: t('factory.writes.pickRows', { of: ws.length }),
+                q: '',
+                save: async (v) =>
+                  writesPop(
+                    v
+                      .split(/[\s,]+/)
+                      .map(Number)
+                      .filter((n) => Number.isInteger(n) && n >= 1 && n <= ws.length)
+                      .reduce((o, n) => flip(o, n - 1), off),
+                    0,
+                  ),
               })
-            // needs you: why it runs (its epic, the goal) under what it asks, as the app's entry
-            const pop = (y: Extract<Pop, { k: 'choose' }>) => {
-              const x0 = needsHuman(i)
-                ? { ...y, text: `${y.text}\n${t('factory.chain', { chain: chainOf(i, c?.product?.goal) })}` }
-                : y
-              const x =
-                classable(i) && !i.writes
-                  ? {
-                      ...x0,
-                      hint: `${x0.hint ? `${x0.hint} · ` : ''}c ${t('factory.classSet', { cls: i.class ?? '—' })}`,
-                      opts: { ...x0.opts, c: classPop },
-                    }
-                  : x0
-              setPop(
-                vns.length
-                  ? { ...x, hint: `${x.hint ? `${x.hint} · ` : ''}v ${t('view.key')}`, opts: { ...x.opts, v } }
-                  : x,
-              )
-            }
-            const kp = `${(i.run > 1 ? `${i.key}#${i.run}` : i.key).padEnd(9)} ${pipText(i)} `
-            const left = `${kp}${i.class ? `${i.class} · ` : ''}${titleOf(i)}${i.parent ? ` · ${epicOf(i)}` : ''}`
-            const fg =
-              st.tone === 'need'
-                ? C.accentText
-                : st.tone === 'blocked'
-                  ? C.err
-                  : laneOf(i) === 'done'
-                    ? C.dim
-                    : undefined
-            // 100+: a candidate's run one line on its rail (its last steps); another ticket its path, then where it stands
-            // (a running one's spinner first) with its views and spend.
-            const lead: Cell[] =
-              join !== undefined
-                ? [
-                    ...rel.map((_, k): Cell => [
-                      `${k < join ? '│' : k === join ? '●' : ' '} `,
-                      k === join ? C.ok : C.faint,
-                    ]),
-                    [kp, C.text],
-                  ]
-                : [
-                    [depth ? `${'   '.repeat(depth - 1)}└─ ` : '', C.faint],
-                    [kp, fg ?? C.text],
-                  ]
-            const lines: Cell[][] | undefined = !mid
+            pop({
+              k: 'choose',
+              at,
+              text: `${i.key}: ${titleOf(i)} · ${t('factory.writes.checked', { n: rows.length, of: ws.length })}`,
+              doc,
+              hint: `↑↓ ${t('factory.scroll')} · 1–${Math.min(9, ws.length)} ${t('factory.writes.toggle')} · t ${t('factory.writes.pick')} · g ${t('factory.writes.apply')} · k ${t('factory.kill')}`,
+              opts: {
+                ...Object.fromEntries(ws.slice(0, 9).map((_, n) => [String(n + 1), toggle(n)])),
+                t: pick,
+                ...(rows.length && {
+                  g: () => run(call(host, 'factory.gate', { project: id, key: i.key, verdict: 'go', rows })),
+                }),
+                k: verdict('kill'),
+              },
+            })
+          }
+          const accept = (v: 'accept' | 'reject' | 'seen') => () =>
+            run(call(host, 'factory.accept', { project: id, key: i.key, verdict: v }))
+          const dispute = (v: 'keep' | 'drop') => () =>
+            run(call(host, 'factory.dispute', { project: id, key: i.key, verdict: v }))
+          // its popup's: the latest verdict and its reviewer chat's agent and model, as the app's card
+          const revs = i.reviewer
+            ? state.hosts.find((h) => h.name === host)?.sessions.find((x) => x.id === i.reviewer)
+            : undefined
+          const facts = {
+            verdict: i.verdict,
+            verdictBy: revs && `${revs.agent} ${revs.model ?? t('common.default')}`,
+          }
+          const scroll = i.verdict || i.dispute ? `↑↓ ${t('factory.scroll')} · ` : ''
+          // The app's queue row: key, pips, title (its epic's key and title), where it stands with its state pip, its spend (short);
+          // the needs-you accent, the blocked red. Where it stands takes what the row leaves past the key and pips (the
+          // popup's inner width less the mark and pip): those are never cut away behind it, the title may be.
+          const st = standing(i, items, c),
+            sp = spent(i.turns, i.costUsd, true)
+          // Its first view: v in its popup opens it; its last build's state a glyph on the row (◆ ready, ◌ building, ✕ failed).
+          // Its views: v in its popup opens the one, or chooses among several; each last build a glyph (◆ ready, ◌ building, ✕ failed).
+          const vns = viewsOf(host, id),
+            vstate = (name: string) => i.views?.find((x) => x.name === name)?.state
+          const vtag = vns
+            .filter(vstate)
+            .map((n) => `${{ ready: '◆', building: '◌', failed: '✕' }[vstate(n)!]} ${n}  `)
+            .join('')
+          const vopen = (name: string) => openView(host, { project: id, key: i.key, name })
+          const v = () =>
+            vns.length === 1
+              ? vopen(vns[0]!)
+              : viewsPop(
+                  t('view.chooser', { key: i.key }),
+                  vns.map((name) => ({
+                    name,
+                    state: vstate(name),
+                    open: () => vopen(name),
+                    rebuild: () => rebuildView(host, { project: id, key: i.key, name }, i.key),
+                  })),
+                )
+          // its class (c in its popup, not a write batch's): a digit picks one, factory.class
+          const names = classNames(c)
+          const classPop = () =>
+            setPop({
+              k: 'choose',
+              at: clock(),
+              text: `${i.key}: ${i.class ? classTip(i) : t('factory.class')}`,
+              hint: names.map((x, n) => `${n + 1} ${x}`).join(' · '),
+              opts: Object.fromEntries(
+                names.map((x, n) => [
+                  String(n + 1),
+                  () => run(call(host, 'factory.class', { project: id, key: i.key, class: x })),
+                ]),
+              ),
+            })
+          // needs you: why it runs (its epic, the goal) under what it asks, as the app's entry
+          const pop = (y: Extract<Pop, { k: 'choose' }>) => {
+            const x0 = needsHuman(i)
+              ? { ...y, text: `${y.text}\n${t('factory.chain', { chain: chainOf(i, c?.product?.goal) })}` }
+              : y
+            const x =
+              classable(i) && !i.writes
+                ? {
+                    ...x0,
+                    hint: `${x0.hint ? `${x0.hint} · ` : ''}c ${t('factory.classSet', { cls: i.class ?? '—' })}`,
+                    opts: { ...x0.opts, c: classPop },
+                  }
+                : x0
+            setPop(
+              vns.length
+                ? { ...x, hint: `${x.hint ? `${x.hint} · ` : ''}v ${t('view.key')}`, opts: { ...x.opts, v } }
+                : x,
+            )
+          }
+          const kp = `${(i.run > 1 ? `${i.key}#${i.run}` : i.key).padEnd(9)} ${pipText(i)} `
+          const left = `${kp}${i.class ? `${i.class} · ` : ''}${titleOf(i)}${i.parent ? ` · ${epicOf(i)}` : ''}`
+          const fg =
+            st.tone === 'need' ? C.accentText : st.tone === 'blocked' ? C.err : laneOf(i) === 'done' ? C.dim : undefined
+          // 100+: a candidate's run one line on its rail (its last steps); another ticket its path, then where it stands
+          // (a running one's spinner first) with its views and spend.
+          const lead: Cell[] =
+            join !== undefined
+              ? [
+                  ...rel.map((_, k): Cell => [
+                    `${k < join ? '│' : k === join ? '●' : ' '} `,
+                    k === join ? C.ok : C.faint,
+                  ]),
+                  [kp, C.text],
+                ]
+              : [
+                  [depth ? `${'   '.repeat(depth - 1)}└─ ` : '', C.faint],
+                  [kp, fg ?? C.text],
+                ]
+          // compact (queued, blocked, the shelf): one line, as below 100
+          const lines: Cell[][] | undefined =
+            !mid || compact
               ? undefined
               : join !== undefined
                 ? [[...lead, ...pathSegs(i, r.log, true, room - segW(lead), false)]]
@@ -437,167 +456,198 @@ export function factoryItems(
                       [`  ${vtag}${sp}`, C.dim],
                     ],
                   ]
-            return {
-              ...(lines && { lines }),
-              id: `${host}/${id}/${i.key}`,
-              ...(i.state === 'queued' && !i.blocked && { shift: (d: -1 | 1) => shift(i, d) }),
-              view: () =>
-                run(showTicket(i.key, findProject(host, id)?.origin ?? undefined, undefined, { host, project: id })),
-              ...(join === undefined && { glyph: statePip(i.state) }), // a run's rail leads its row
-              left,
-              right: `${vtag}${cut(st.text, Math.max(8, Math.min(cols - 4, 100) - 4 - 5 - Math.min(width(left), 20) - width(sp) - width(vtag) - 2))}  ${sp}`,
-              fg,
-              run: delivered
+          return {
+            ...(lines && { lines }),
+            id: `${host}/${id}/${i.key}`,
+            ...(i.state === 'queued' && !i.blocked && { shift: (d: -1 | 1) => shift(i, d) }),
+            view: () =>
+              run(showTicket(i.key, findProject(host, id)?.origin ?? undefined, undefined, { host, project: id })),
+            ...(join === undefined && { glyph: statePip(i.state) }), // a run's rail leads its row
+            left,
+            right: `${vtag}${cut(st.text, Math.max(8, Math.min(cols - 4, 100) - 4 - 5 - Math.min(width(left), 20) - width(sp) - width(vtag) - 2))}  ${sp}`,
+            fg,
+            run: delivered
+              ? () =>
+                  pop({
+                    k: 'choose',
+                    at: now,
+                    text: `${i.key}: ${t('factory.delivered')}`,
+                    card: titleOf(i),
+                    doc: i.result ?? '',
+                    hint: `↑↓ ${t('factory.scroll')} · a ${t('factory.accept')} · r ${t('factory.reject')}${open ? ` · o ${t('tui.k.open')}` : ''}`,
+                    opts: { a: accept('accept'), r: accept('reject'), ...(open && { o: open }) },
+                  })
+              : i.report
                 ? () =>
                     pop({
                       k: 'choose',
                       at: now,
-                      text: `${i.key}: ${t('factory.delivered')}`,
+                      text: `${i.key}: ${t('factory.report', { role: role(i.acceptedBy ?? '') })}${i.reason ? ` (${i.reason})` : ''}`,
                       card: titleOf(i),
                       doc: i.result ?? '',
-                      hint: `↑↓ ${t('factory.scroll')} · a ${t('factory.accept')} · r ${t('factory.reject')}${open ? ` · o ${t('tui.k.open')}` : ''}`,
-                      opts: { a: accept('accept'), r: accept('reject'), ...(open && { o: open }) },
+                      hint: `↑↓ ${t('factory.scroll')} · s ${t('factory.seen')}`,
+                      opts: { s: accept('seen') },
                     })
-                : i.report
-                  ? () =>
-                      pop({
-                        k: 'choose',
-                        at: now,
-                        text: `${i.key}: ${t('factory.report', { role: role(i.acceptedBy ?? '') })}${i.reason ? ` (${i.reason})` : ''}`,
-                        card: titleOf(i),
-                        doc: i.result ?? '',
-                        hint: `↑↓ ${t('factory.scroll')} · s ${t('factory.seen')}`,
-                        opts: { s: accept('seen') },
-                      })
-                  : gate && i.writes
-                    ? () => writesPop([])
-                    : gate
+                : gate && i.writes
+                  ? () => writesPop([])
+                  : gate
+                    ? () =>
+                        pop({
+                          k: 'choose',
+                          at: now,
+                          text: `${i.key}: ${i.prompt.split('\n')[0]} (${why})`,
+                          // the product's reason and its text (a model's), fenced: shown, never rendered
+                          ...(ruling && {
+                            card: ruling.matter,
+                            note: '',
+                            doc: [ruling.reason, ...(ruling.text ? ['', '```', ruling.text, '```'] : [])].join('\n'),
+                          }),
+                          hint: `${ruling ? `↑↓ ${t('factory.scroll')} · y ${t('factory.confirm')} · n ${t('factory.rejectDecision')} · ` : ''}g ${t('factory.go')} · k ${t('factory.kill')}`,
+                          opts: {
+                            g: verdict('go'),
+                            k: verdict('kill'),
+                            ...(ruling && { y: confirm(true), n: confirm(false) }),
+                          },
+                        })
+                    : running
                       ? () =>
                           pop({
                             k: 'choose',
                             at: now,
-                            text: `${i.key}: ${i.prompt.split('\n')[0]} (${why})`,
-                            // the product's reason and its text (a model's), fenced: shown, never rendered
-                            ...(ruling && {
-                              card: ruling.matter,
-                              note: '',
-                              doc: [ruling.reason, ...(ruling.text ? ['', '```', ruling.text, '```'] : [])].join('\n'),
-                            }),
-                            hint: `${ruling ? `↑↓ ${t('factory.scroll')} · y ${t('factory.confirm')} · n ${t('factory.rejectDecision')} · ` : ''}g ${t('factory.go')} · k ${t('factory.kill')}`,
+                            text: `${i.key}: ${why || t(`factory.state.${i.state}`)}`,
+                            ...(i.asking && !i.dispute && { ask: i.asking }),
+                            ...facts,
+                            ...(i.dispute && { dispute: i.dispute }),
+                            hint: `${scroll}${i.dispute ? `k ${t('factory.keep')} · d ${t('factory.dropCriterion')} · ` : ''}s ${t('factory.stop')}${open ? ` · o ${t('tui.k.open')}` : ''}`,
                             opts: {
-                              g: verdict('go'),
-                              k: verdict('kill'),
-                              ...(ruling && { y: confirm(true), n: confirm(false) }),
+                              ...(i.dispute && { k: dispute('keep'), d: dispute('drop') }),
+                              s: () => run(call(host, 'factory.stop', { project: id, key: i.key })),
+                              ...(open && { o: open }),
                             },
                           })
-                      : running
+                      : // queued: its ticket's text as the line read it (read only: its kind, criteria and blockers are the ticket's), its link
+                        i.state === 'queued'
                         ? () =>
                             pop({
                               k: 'choose',
                               at: now,
-                              text: `${i.key}: ${why || t(`factory.state.${i.state}`)}`,
-                              ...(i.asking && !i.dispute && { ask: i.asking }),
-                              ...facts,
-                              ...(i.dispute && { dispute: i.dispute }),
-                              hint: `${scroll}${i.dispute ? `k ${t('factory.keep')} · d ${t('factory.dropCriterion')} · ` : ''}s ${t('factory.stop')}${open ? ` · o ${t('tui.k.open')}` : ''}`,
-                              opts: {
-                                ...(i.dispute && { k: dispute('keep'), d: dispute('drop') }),
-                                s: () => run(call(host, 'factory.stop', { project: id, key: i.key })),
-                                ...(open && { o: open }),
-                              },
+                              text: `${i.key}: ${i.url ?? t(`factory.state.${i.state}`)}`,
+                              doc: i.prompt,
+                              hint: `↑↓ ${t('factory.scroll')}${open ? ` · o ${t('tui.k.open')}` : ''}`,
+                              opts: { ...(open && { o: open }) },
                             })
-                        : // queued: its ticket's text as the line read it (read only: its kind, criteria and blockers are the ticket's), its link
-                          i.state === 'queued'
+                        : // its escaped run blocks a release: settled (factory.settle), it no longer does
+                          i.unsettled
                           ? () =>
                               pop({
                                 k: 'choose',
                                 at: now,
-                                text: `${i.key}: ${i.url ?? t(`factory.state.${i.state}`)}`,
-                                doc: i.prompt,
-                                hint: `↑↓ ${t('factory.scroll')}${open ? ` · o ${t('tui.k.open')}` : ''}`,
-                                opts: { ...(open && { o: open }) },
+                                text: `${i.key}: ${st.text}`,
+                                ...facts,
+                                hint: `${scroll}s ${t('factory.settle')}${open ? ` · o ${t('tui.k.open')}` : ''}`,
+                                opts: {
+                                  s: () => run(call(host, 'factory.settle', { project: id, key: i.key }).then(reload)),
+                                  ...(open && { o: open }),
+                                },
                               })
-                          : // its escaped run blocks a release: settled (factory.settle), it no longer does
-                            i.unsettled
+                          : // held (merged, or accepted in its window): an escaped defect told (factory.escape), its reason required, as the app's row
+                            escapable(i)
                             ? () =>
                                 pop({
                                   k: 'choose',
                                   at: now,
                                   text: `${i.key}: ${st.text}`,
                                   ...facts,
-                                  hint: `${scroll}s ${t('factory.settle')}${open ? ` · o ${t('tui.k.open')}` : ''}`,
+                                  hint: `${scroll}e ${t('factory.escape')}${open ? ` · o ${t('tui.k.open')}` : ''}`,
                                   opts: {
-                                    s: () =>
-                                      run(call(host, 'factory.settle', { project: id, key: i.key }).then(reload)),
+                                    e: () =>
+                                      setPop({
+                                        k: 'rename',
+                                        text: `${i.key}: ${t('factory.escapeWhy')}`,
+                                        q: '',
+                                        save: (why) =>
+                                          why.trim()
+                                            ? call(host, 'factory.escape', {
+                                                project: id,
+                                                key: i.key,
+                                                reason: why.trim(),
+                                              })
+                                                .then(() => call(host, 'factory.list', {}))
+                                                .then((x) => setFac((m) => ({ ...m, [host]: x })))
+                                            : Promise.reject(new Error(t('factory.escapeWhy'))),
+                                      }),
                                     ...(open && { o: open }),
                                   },
                                 })
-                            : // held (merged, or accepted in its window): an escaped defect told (factory.escape), its reason required, as the app's row
-                              escapable(i)
-                              ? () =>
+                            : (!waiting && !pr) || i.busy
+                              ? open
+                              : () =>
                                   pop({
                                     k: 'choose',
                                     at: now,
-                                    text: `${i.key}: ${st.text}`,
+                                    text: `${i.key}: ${i.reason ?? t(`factory.state.${i.state}`)}`,
                                     ...facts,
-                                    hint: `${scroll}e ${t('factory.escape')}${open ? ` · o ${t('tui.k.open')}` : ''}`,
+                                    hint: `${scroll}${waiting ? `q ${t('factory.requeue')} · ` : ''}${toPr ? `p ${t('factory.toPr')} · ` : ''}${acceptable(i, c) ? `a ${t('factory.accept.sha', { sha: short(i.sha!) })} · ` : ''}d ${t('factory.drop')}${open ? ` · o ${t('tui.k.open')}` : ''}`,
                                     opts: {
-                                      e: () =>
-                                        setPop({
-                                          k: 'rename',
-                                          text: `${i.key}: ${t('factory.escapeWhy')}`,
-                                          q: '',
-                                          save: (why) =>
-                                            why.trim()
-                                              ? call(host, 'factory.escape', {
-                                                  project: id,
-                                                  key: i.key,
-                                                  reason: why.trim(),
-                                                })
-                                                  .then(() => call(host, 'factory.list', {}))
-                                                  .then((x) => setFac((m) => ({ ...m, [host]: x })))
-                                              : Promise.reject(new Error(t('factory.escapeWhy'))),
-                                        }),
+                                      ...(acceptable(i, c) && { a: accept('accept') }),
+                                      ...(waiting && {
+                                        q: () =>
+                                          run(
+                                            call(host, 'factory.resolve', {
+                                              project: id,
+                                              key: i.key,
+                                              to: 'queued',
+                                            }),
+                                          ),
+                                      }),
+                                      ...(toPr && {
+                                        p: () => (
+                                          notify(`${i.key}: ${t('lane.need.busy')}`),
+                                          run(call(host, 'factory.resolve', { project: id, key: i.key, to: 'pr' }))
+                                        ),
+                                      }),
+                                      d: () =>
+                                        run(call(host, 'factory.resolve', { project: id, key: i.key, to: 'dropped' })),
                                       ...(open && { o: open }),
                                     },
-                                  })
-                              : (!waiting && !pr) || i.busy
-                                ? open
-                                : () =>
-                                    pop({
-                                      k: 'choose',
-                                      at: now,
-                                      text: `${i.key}: ${i.reason ?? t(`factory.state.${i.state}`)}`,
-                                      ...facts,
-                                      hint: `${scroll}${waiting ? `q ${t('factory.requeue')} · ` : ''}${toPr ? `p ${t('factory.toPr')} · ` : ''}${acceptable(i, c) ? `a ${t('factory.accept.sha', { sha: short(i.sha!) })} · ` : ''}d ${t('factory.drop')}${open ? ` · o ${t('tui.k.open')}` : ''}`,
-                                      opts: {
-                                        ...(acceptable(i, c) && { a: accept('accept') }),
-                                        ...(waiting && {
-                                          q: () =>
-                                            run(
-                                              call(host, 'factory.resolve', {
-                                                project: id,
-                                                key: i.key,
-                                                to: 'queued',
-                                              }),
-                                            ),
-                                        }),
-                                        ...(toPr && {
-                                          p: () => (
-                                            notify(`${i.key}: ${t('lane.need.busy')}`),
-                                            run(call(host, 'factory.resolve', { project: id, key: i.key, to: 'pr' }))
-                                          ),
-                                        }),
-                                        d: () =>
-                                          run(
-                                            call(host, 'factory.resolve', { project: id, key: i.key, to: 'dropped' }),
-                                          ),
-                                        ...(open && { o: open }),
-                                      },
-                                    }),
-            }
-          }),
+                                  }),
+          }
+        }
+        return [
+          head,
+          ...secs.flatMap((x) => [secHead(x), ...tree(x.rows).map((o) => rowOf({ ...o, compact: x.compact }))]),
+          ...rel.map((i, join) => rowOf({ i, depth: 0, join })),
           ...candidate,
+          ...(shelf.of
+            ? [
+                {
+                  id: `${host}/${id}/shelf`,
+                  left: `── ${t('factory.shelf')} · ${t('factory.shelfOf', { n: shelf.rows.length, of: shelf.of })}`,
+                  right: '',
+                  fg: C.dim,
+                  keep: true,
+                },
+                ...shelf.rows.map((i) => rowOf({ i, depth: 0, compact: true })),
+              ]
+            : []),
+          ...(backlog.of
+            ? [
+                {
+                  id: `${host}/${id}/backlog`,
+                  left: `── ${t('work.col.backlog')} · ${t('factory.backlogOf', { of: backlog.of, n: backlog.rows.length })}`,
+                  right: '',
+                  fg: C.dim,
+                  keep: true,
+                },
+                ...backlog.rows.map((x): Item => ({
+                  id: `${host}/${id}/backlog/${x.key}`,
+                  left: `${x.key.padEnd(9)} ${x.title}`,
+                  right: ago(now - Date.parse(x.createdAt ?? x.updatedAt)),
+                  fg: C.dim,
+                  run: () => run(showTicket(x.key, origin, undefined, { host, project: id })),
+                })),
+              ]
+            : []),
           ...decision,
         ]
       })

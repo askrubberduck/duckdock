@@ -4929,6 +4929,9 @@ details.plan:not([open]) > summary::after {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.fac-q tr.compact td {
+  padding-block: var(--sp-1);
+}
 .fac-q tr.need td:first-child {
   box-shadow: inset 3px 0 0 var(--accent);
 }
@@ -4943,6 +4946,48 @@ details.plan:not([open]) > summary::after {
 }
 .fac-q tr.blocked td {
   color: var(--fg-muted);
+}
+/* a lane's section: its name, rows and note over its rows; needs you in the accent, blocked red */
+.fac-q tr.fac-sec th {
+  position: static;
+  padding-top: var(--sp-3);
+}
+.fac-q tr.fac-sec[data-sec="needs"] th {
+  color: var(--accent-text);
+}
+.fac-q tr.fac-sec[data-sec="blocked"] th {
+  color: var(--err);
+}
+/* the backlog: a line a ticket under the line, dim */
+.fac-backlog {
+  display: flex;
+  flex-direction: column;
+}
+.fac-sech {
+  font: 500 var(--text-2xs)/1 var(--font-mono);
+  color: var(--fg-muted);
+  padding: var(--sp-3) var(--sp-3) var(--sp-2);
+  border-bottom: 1px solid var(--border);
+}
+.fac-blrow {
+  display: flex;
+  gap: var(--sp-3);
+  min-height: 0;
+  padding: var(--sp-1) var(--sp-3);
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  background: none;
+  color: var(--fg-muted);
+  font-size: var(--text-sm);
+  text-align: left;
+  white-space: nowrap;
+}
+.fac-blrow .grow {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .fac-q td.fac-ans {
   white-space: normal;

@@ -289,7 +289,7 @@ export function App({ deps }: { deps: AppDeps }) {
     st: changes.st,
     late: { act: () => act.ACT },
   })
-  const factory = useFactory({ call, client, pop: nav.pop, viewSaid: views.viewSaid, viewsOn: views.viewsOn })
+  const factory = useFactory({ call, client, tickets, pop: nav.pop, viewSaid: views.viewSaid, viewsOn: views.viewsOn })
   const facSettings = useFactorySettings({ call, setPop: nav.setPop })
   const devices = useDevices({ remotePanel })
   const tk = useTickets({

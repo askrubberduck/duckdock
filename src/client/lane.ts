@@ -245,6 +245,42 @@ export const laneOrder = (items: FactoryItem[]) =>
     .sort((a, b) => a.n - b.n || byRank(a.i, b.i))
     .map((x) => x.i)
 
+// The shelf's and the backlog's rows a client shows at most (the app's shelf: all of it).
+export const SHELF_N = 6,
+  BACKLOG_N = 6
+// A project's line in sections, a lane each in LANES order, done off it (the shelf's): one shows with rows, running
+// and queued always. compact: one line a row; note: blocked's (holds no WIP place), queued's rank while it has more
+// than one row to rerank (each client its own words). all: the project's items, as hostd ranks them (items: a filter's).
+export const sectionsOf = (items: FactoryItem[], all = items) => {
+  const rows = laneOrder(items)
+  return LANES.filter((l): l is Exclude<Lane, 'done'> => l !== 'done').flatMap((lane) => {
+    const rs = rows.filter((i) => laneOf(i) === lane)
+    if (!rs.length && lane !== 'running' && lane !== 'queued') return []
+    const note =
+      lane === 'blocked'
+        ? ('blocked' as const)
+        : lane === 'queued' && rs[0] && queueIn(all, rs[0].project).length > 1
+          ? ('rank' as const)
+          : undefined
+    return [{ lane, rows: rs, compact: lane === 'queued' || lane === 'blocked', note }]
+  })
+}
+// The done shelf: what left the line (not dropped), the newest first; rows the first n of them.
+export const shelfOf = (items: FactoryItem[], n = Infinity) => {
+  const done = items
+    .filter((i) => i.state !== 'dropped' && laneOf(i) === 'done')
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+  return { rows: done.slice(0, n), of: done.length }
+}
+// The backlog: the tracker's open tickets not started that have no item on the line, the newest updated first.
+export const backlogOf = (tickets: Ticket[], items: FactoryItem[], n = BACKLOG_N) => {
+  const on = new Set(items.filter((i) => i.state !== 'dropped').map((i) => i.key))
+  const ts = tickets
+    .filter((x) => x.category === 'todo' && !on.has(x.key))
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+  return { rows: ts.slice(0, n), of: ts.length }
+}
+
 // A blocked item's open blockers: those on the line not landed, and those off it (the tracker's to say).
 export const openBlockers = (i: FactoryItem, items: FactoryItem[]) => {
   const open = i.blockedBy.filter((k) => {

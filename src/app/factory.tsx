@@ -312,7 +312,7 @@ export function Factory({
     chatOf,
     row,
   })
-  const row = (p: FactoryProject, i: FactoryItem) => lineRow(p, i, lineModel(), lineActs())
+  const row = (p: FactoryProject, i: FactoryItem, compact?: boolean) => lineRow(p, i, lineModel(), lineActs(), compact)
 
   const line = () => factoryLine(lineModel(), lineActs())
 

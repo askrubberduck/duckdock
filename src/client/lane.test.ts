@@ -10,10 +10,11 @@ import {
   type FactoryMetrics,
   type FactoryState,
 } from '../protocol.ts'
-import { factoryItem, item as pageItem, log, view } from './lane-fixture.ts'
+import { factoryItem, item as pageItem, log, tk, view } from './lane-fixture.ts'
 import {
   acceptable,
   andon,
+  backlogOf,
   blockersOf,
   byText,
   checklistOf,
@@ -39,6 +40,8 @@ import {
   rankBefore,
   RELEASE_FACTS,
   runsOf,
+  sectionsOf,
+  shelfOf,
   spark,
   standing,
   toPrOk,
@@ -653,4 +656,48 @@ test('the merge and release scales from the wait hostd wrote: met before it, cur
   expect(marks("waits for R5 (the human's sign-off on 3f2a9c1e7b5d)", RELEASE_FACTS)).toBe('ddddc')
   expect(marks('ready at 3f2a9c1e7b5d', RELEASE_FACTS)).toBe('ddddd')
   expect(marks(null, MERGE_FACTS)).toBe('ddddddddd')
+})
+
+test('the line in sections: lanes in order, done off it; running and queued always, the rest with rows', () => {
+  const items = [
+    item('H1', 'merged'),
+    item('B1', 'queued', { blocked: true, blockedBy: ['X-1'] }),
+    item('Q1', 'queued'),
+    item('N1', 'waiting-human', { reason: 'no commits' }),
+    item('D1', 'kept'),
+  ]
+  expect(sectionsOf(items).map((s) => [s.lane, s.rows.map((i) => i.key), s.compact, s.note])).toEqual([
+    ['needs', ['N1'], false, undefined],
+    ['running', [], false, undefined],
+    ['queued', ['Q1'], true, undefined], // one row: nothing to rerank
+    ['blocked', ['B1'], true, 'blocked'],
+    ['held', ['H1'], false, undefined],
+  ])
+  expect(sectionsOf([]).map((s) => s.lane)).toEqual(['running', 'queued'])
+  expect(sectionsOf([item('Q1', 'queued'), item('Q2', 'queued')])[1]).toMatchObject({ lane: 'queued', note: 'rank' })
+})
+
+test('the done shelf: off the line but dropped, the newest first, the first n of all', () => {
+  const items = [
+    item('K1', 'kept', { updatedAt: now - 3 }),
+    item('A1', 'accepted', { updatedAt: now - 1 }),
+    item('DR', 'dropped', { updatedAt: now }),
+    item('E1', 'escaped', { updatedAt: now - 2 }),
+    item('W1', 'working'),
+  ]
+  expect(shelfOf(items).rows.map((i) => i.key)).toEqual(['A1', 'E1', 'K1'])
+  const s = shelfOf(items, 2)
+  expect([s.rows.map((i) => i.key), s.of]).toEqual([['A1', 'E1'], 3])
+})
+
+test("the backlog: the tracker's todo tickets not on the line (a dropped item's back), newest updated first, n of all", () => {
+  const at = (key: string, day: number, category: 'todo' | 'started' = 'todo') => ({
+    ...tk(key, key, 'To Do', category),
+    updatedAt: `2026-11-0${day}T00:00:00.000Z`,
+  })
+  const tickets = [at('DD-1', 1), at('DD-2', 3), at('DD-3', 2), at('DD-4', 4, 'started'), at('DD-5', 5), at('DD-6', 6)]
+  const items = [item('DD-5', 'queued'), item('DD-3', 'dropped')]
+  expect(backlogOf(tickets, items).rows.map((x) => x.key)).toEqual(['DD-6', 'DD-2', 'DD-3', 'DD-1'])
+  const b = backlogOf(tickets, items, 2)
+  expect([b.rows.map((x) => x.key), b.of]).toEqual([['DD-6', 'DD-2'], 4])
 })

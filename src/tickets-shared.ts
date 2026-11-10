@@ -24,6 +24,7 @@ export interface Ticket {
   priority?: number // 1 urgent … 5 lowest (Jira's Lowest; Linear's 4 low), 0 or absent: none; seeds an item's rank
   branch?: string // Linear branchName
   updatedAt: string // ISO 8601
+  createdAt?: string // ISO 8601
 }
 // A new factory item's rank (FactoryItem.rank): its ticket's priority, none last (5).
 export const rankOf = (t: Pick<Ticket, 'priority'>) => t.priority || 5

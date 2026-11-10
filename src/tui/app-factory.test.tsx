@@ -45,7 +45,7 @@ test("/factory: a disputing item's row and a role-accepted one's", async () => {
     'the dispute and report rows',
     (s) => /ENG-167 .*needs you: disputes c2/.test(s) && /ENG-168 .*needs you: Accepted by architect/.test(s),
   )
-  await h.keys(...Array(5).fill('Down'), 'Enter') // past the project's row and four needing you
+  await h.keys(...Array(6).fill('Down'), 'Enter') // past the project's row, its needs-you header and four needing you
   await h.until(
     "the dispute's facts",
     (s) =>
@@ -70,7 +70,7 @@ test("/factory: a disputing item's row and a role-accepted one's", async () => {
 test('/factory closes once its lab is turned off elsewhere', async () => {
   const h = await line()
   await h.until('the line, whole', (s) => /── demo · local[^─]* ──\s+Halt/.test(s))
-  await h.keys('Down', 'Enter')
+  await h.keys('Down', 'Down', 'Enter') // past the project's row and its needs-you header
   await h.until('its question', (s) => s.includes('q Queue again · p To PR · d Drop'))
   writeFileSync(join(PREFS_DIR, 'prefs.json'), JSON.stringify({ labs: [] }))
   await h.until('closed', (s) => !s.includes('q Queue again') && !/── demo · local[^─]* ──\s+Halt/.test(s))
@@ -132,7 +132,7 @@ test("a ticket's f: the readiness card; p puts it on the line, open blockers alo
 test("/factory: a delivered research item's document with its untrusted note; a accepts it, back to the line", async () => {
   const h = await line()
   await h.until('the document', (s) => s.includes('needs you: Document delivered'))
-  await h.keys('Down', 'Down', 'Down', 'Enter') // past the project's row and two needing you
+  await h.keys('Down', 'Down', 'Down', 'Down', 'Enter') // past the project's row, its needs-you header and two needing you
   await h.until(
     'its document and verdicts',
     (s) =>
@@ -158,7 +158,7 @@ test('/factory on 90 columns: key, pips and spend whole, where it stands cut', a
 test('/factory: c on a queued item sets its class, back to its item', async () => {
   const h = await line()
   await h.until('the queued row', (s) => /ENG-162 .*queued · position 1/.test(s))
-  await h.keys(...Array(8).fill('Down'), 'Enter') // past the project's row and the seven that need you or run
+  await h.keys(...Array(11).fill('Down'), 'Enter') // past the project's row, the seven that need you or run, three headers
   await h.until('its ticket', (s) => s.includes('ENG-162: fix it') && s.includes('c Class: standard'))
   await pick(h, 'c', 'c Class: standard')
   await h.until(
@@ -216,7 +216,7 @@ test("/factory: decide's model set from the project's models row, back to its ch
 test('views: v with several views a chooser, its keys; esc closes it', async () => {
   const h = await line({ labs: ['factory', 'views'] })
   await h.until("ENG-160's views", (s) => /ENG-160 .*◆ floorplan  ◌ graphify/.test(s))
-  await h.keys('Down', 'Enter') // past the project's row: ENG-161, no view built yet
+  await h.keys('Down', 'Down', 'Enter') // past the project's row and its needs-you header: ENG-161, no view built yet
   await h.until('its popup', (s) => s.includes('v view'))
   h.later(400)
   await h.keys('v')
@@ -263,14 +263,15 @@ test("factory settings from the host popup: a project value set, then reset to t
 })
 
 // The Terminal view: from 100 columns the host panel above the list and a ticket on two lines; from 172 beside it.
-test("/factory on 100 columns: the line's numbers, the hosts above the list, a ticket on two lines, a follow-up under its parent", async () => {
+test("/factory on 100 columns: the line's numbers, the hosts above the list, a ticket on two lines, a queued one on one", async () => {
   const h = await line({ width: 100 })
   await h.until(
     'the panel and the rows',
     (s) =>
       /Hosts · slots and load[^]*local +host 4\/– · demo 4\/1[^]*\n[^\n]*cpu ▕[^]*── demo · local/.test(s)
       && /ENG-167 [^\n]*\n[^\n]*needs you: disputes c2/.test(s)
-      && /ENG-163 [^\n]*\n[^\n]*needs you: asks you[^\n]*\n[^\n]*└─ FP-1 /.test(s)
+      && /ENG-163 [^\n]*\n[^\n]*needs you: asks you/.test(s)
+      && /── queued · 4[^\n]*\n[^\n]*ENG-162 [^\n]*queued · position 1/.test(s)
       && /\$\/result \S+ +fpy \S+ +[^\n]*Needs you \d+ +● line running/.test(s),
   )
 })
