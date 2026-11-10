@@ -62,7 +62,7 @@ export function pipsOf(i: FactoryItem): Pip[] {
   return ps
 }
 // The TUI's glyphs for them (its palette has one colour per row).
-export const PIP_GLYPH: Record<Pip, string> = { d: '●', c: '◉', w: '◉', x: '✕', h: '◐', '': '○' }
+export const PIP_GLYPH: Record<Pip, string> = { d: '●', c: '◉', w: '!', x: '✕', h: '◐', '': '○' }
 export const pipText = (i: FactoryItem) =>
   pipsOf(i)
     .map((p) => PIP_GLYPH[p])
@@ -487,10 +487,12 @@ export type StationKind =
   | 'release'
   | 'human'
   | 'ws'
+// The station it stands at now: c, or w when it waits for you.
+export const isCurrent = (s: Pick<Station, 'mark'>) => s.mark === 'c' || s.mark === 'w'
 export type GateVerdict = 'go' | 'clarify' | 'defer' | 'kill' | 'research'
 export interface Station {
   kind: StationKind
-  mark: 'd' | 'c' | 'x' | 'h' | 'f'
+  mark: 'd' | 'c' | 'w' | 'x' | 'h' | 'f' // w: current, waiting for you (a pip's w)
   gate?: GateVerdict // a gate step's verdict (pathOf)
   by?: string // who decided its move, worded (byText); absent: the line's own
   ts?: number
@@ -586,9 +588,10 @@ export function railOf(
     })
     if (cur) {
       // the item as it stands: its latest station is the current one; its run's chat, its plan, its review
-      const last = st.at(-1)
-      if (last && i.state !== 'working' && !ENDS.includes(i.state)) last.mark = i.state === 'merged' ? 'h' : 'c'
-      else if (i.state === 'working') head.mark = 'c'
+      const last = st.at(-1),
+        now = needsHuman(i) ? 'w' : 'c'
+      if (last && i.state !== 'working' && !ENDS.includes(i.state)) last.mark = i.state === 'merged' ? 'h' : now
+      else if (i.state === 'working') head.mark = now
       const revs = st.filter((s) => s.kind === 'reviewers').at(-1)
       if (revs && i.verdict) revs.verdict = i.verdict
       const w = wsOf(i.workspace)
@@ -757,7 +760,7 @@ export function pathOf(i: FactoryItem, log: FactoryLog[] = []): Station[] {
     (s) => s.kind !== 'in' && s.mark !== 'f' && !(s.kind === 'run' && !started.has(s.run!)),
   )
   // its own current step: railOf's (a requeued run's last station) is passed
-  if (now.length) for (const s of rail) if (s.mark === 'c') s.mark = 'd'
+  if (now.length) for (const s of rail) if (isCurrent(s)) s.mark = 'd'
   return [...[...steps, ...rail].sort((a, b) => (a.ts ?? 0) - (b.ts ?? 0)), ...now]
 }
 // A path step as one line: a gate step gate · go · decide .96, another its station and who moved it.

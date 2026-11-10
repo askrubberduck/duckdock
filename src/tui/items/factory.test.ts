@@ -188,7 +188,7 @@ test('/factory: the line by project, the head and models rows; a waiting item qu
   expect(s).toMatch(
     /── demo · local · wip 4 \/ 1 · \$\d+\.\d\d of \$\d+ this week · No initiative: \d+ · \$\d+\.\d\d ── Halt/,
   )
-  expect(s).toMatch(/── demo[^\n]*\n! ENG-161\s+●◉○✕○○○○ fix.*needs you: no commits after 2 retries\s+12t · \$3\.10/)
+  expect(s).toMatch(/── demo[^\n]*\n! ENG-161\s+●!○✕○○○○ fix.*needs you: no commits after 2 retries\s+12t · \$3\.10/)
   expect(s).toMatch(/ENG-169\s+●●●◉○○○○ fix it · ENG-150 Webhooks you can trust .*reviewers reading/)
   expect(s).toMatch(/ENG-160\s+●●●●●◉○○ .*PR open/)
   expect(s).toMatch(/ENG-158#2\s+●●●●●●●◐ .*held · /)
@@ -196,7 +196,7 @@ test('/factory: the line by project, the head and models rows; a waiting item qu
   // links: a blocked item names its open blockers, one whose blockers cleared is queued; a builder's question whom it asks
   expect(s).toMatch(/ENG-162\s+●○{7} .*queued · position 1/)
   expect(s).toMatch(/ENG-165\s+○{8} .*⛔ waits on ENG-160/)
-  expect(s).toMatch(/ENG-166\s+●◉○{6} .*needs you: asks you/)
+  expect(s).toMatch(/ENG-166\s+●!○{6} .*needs you: asks you/)
   expect(d.row('models').left).toBe('  watch off (admitted 9/10) · decide off')
   // its latest verdict in the choice, the block its reviewer's chat shows (tui-facts.test: Verdict)
   const q = await d.open('ENG-161')
@@ -228,7 +228,7 @@ test('/factory: the line by project, the head and models rows; a waiting item qu
 test('/factory on 90 columns: key, pips and spend whole, where it stands cut', async () => {
   const r = (await demo(90)).row('ENG-164')
   expect(r.glyph![0]).toBe('▣')
-  expect(r.left).toStartWith('ENG-164   ●●●●◉○○○ why')
+  expect(r.left).toStartWith('ENG-164   ●●●●!○○○ why')
   expect(r.right).toMatch(/^needs you: Document deli[^│]*…  2t · \$0\.90$/)
 })
 

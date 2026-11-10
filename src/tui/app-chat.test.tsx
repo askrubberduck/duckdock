@@ -159,7 +159,7 @@ test('the ticket pin in a chat; ^a answers its needs-you', async () => {
   await h.type('Review the session cookie flags')
   await h.until('the chat in the palette', (s) => /›   demo › Fix the login redirect loop › Review the session/.test(s))
   await h.keys('Enter')
-  await h.until('the pin', (s) => /ENG-166 fix it\s+●◉○○○○○○\s+needs you: a question to you {2}\^a/.test(s))
+  await h.until('the pin', (s) => /ENG-166 fix it\s+●!○○○○○○\s+needs you: a question to you {2}\^a/.test(s))
   await h.keys('C-a')
   await h.until('the answer field', (s) => s.includes('ENG-166: Should the export keep the v1 CSV columns'))
   await h.type('Drop legacy_id.')

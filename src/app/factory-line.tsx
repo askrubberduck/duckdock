@@ -17,6 +17,7 @@ import {
   HUMAN_FACTS,
   MERGE_FACTS,
   pathOf,
+  isCurrent,
   pathText,
   queueIn,
   RELEASE_FACTS,
@@ -657,7 +658,7 @@ export const factoryLine = (
 // A row's path: the steps it passed (pathOf, the current one aside: standing() says it), the newest at the right edge;
 // then, where it stands now, the current inspection's criteria one by one, or its merge's or release's facts as a scale.
 function Path({ p, i }: { p: FactoryProject; i: FactoryItem }) {
-  const steps = pathOf(i, p.log).filter((s) => s.mark !== 'c')
+  const steps = pathOf(i, p.log).filter((s) => !isCurrent(s))
   const wait = i.state === 'pr' ? i.mergeWait : i.state === 'merged' ? i.releaseWait : null
   const facts = wait ? factsOf(wait, i.state === 'pr' ? MERGE_FACTS : RELEASE_FACTS) : []
   const human = facts.some((f) => f.mark === 'c' && HUMAN_FACTS.includes(f.id))
