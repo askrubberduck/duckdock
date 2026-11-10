@@ -30,6 +30,7 @@ import {
   needsHuman,
   openBlockers,
   pagePips,
+  isCurrent,
   pathOf,
   pathText,
   pipsOf,
@@ -340,7 +341,7 @@ test('the rail in time order: in, the earlier run folded, the current run open, 
   expect(r.map((s) => `${s.kind}${s.run ?? ''}:${s.mark}`)).toEqual([
     'in1:d',
     'run1:x',
-    'run2:c',
+    'run2:w', // it asks you
     'check2:d',
     'reviewers2:x',
     'check:f',
@@ -515,6 +516,17 @@ test("a queue row's path: built again after a failed check, its reviewers curren
     'reviewers:c',
   ])
   expect(pathText(pathOf(i, l)[1]!)).toBe('Gate · go · decide .96')
+})
+
+test("a queue row's path: an item that waits for you stands at w; the path keeps it current (DD-117)", () => {
+  const l = [step(0, null, 'proposed'), step(1, 'proposed', 'queued'), step(2, 'queued', 'working')]
+  const i = item('Q1', 'working', { asking: { to: 'human', question: 'which?', ts: now } })
+  expect(path(i, l).at(-1)).toBe('run:w')
+  expect(
+    pathOf(i, l)
+      .filter((s) => !isCurrent(s))
+      .map((s) => s.kind),
+  ).not.toContain('run')
 })
 
 test("a queue row's path: the human's go and the line's own moves; by worded in src/client", () => {

@@ -3,6 +3,7 @@ import {
   critsOf,
   factsOf,
   HUMAN_FACTS,
+  isCurrent,
   type LineStats,
   MERGE_FACTS,
   pathOf,
@@ -62,7 +63,7 @@ export function pathSegs(i: FactoryItem, log: FactoryLog[], short: boolean, max:
         : []
   const cells = [
     ...pathOf(i, log)
-      .filter((s) => s.mark !== 'c')
+      .filter((s) => !isCurrent(s))
       .map((s): Cell[] => [[short ? abbr(pathText(s)) : pathText(s), s.mark === 'x' ? C.err : C.dim]]),
     ...(now.length ? [now] : []),
   ]

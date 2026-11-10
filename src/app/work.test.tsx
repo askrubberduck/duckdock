@@ -263,7 +263,7 @@ test('the ticket page: blockers, criteria verdicts, the rail in time order; the 
   expect(by('data-station').map((e) => `${e.props['data-station']}:${e.props['data-mark']}`)).toEqual([
     'in:d',
     'run:x',
-    'run:c',
+    'run:w', // it asks you
     'check:d',
     'reviewers:x',
     'check:f',

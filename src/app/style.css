@@ -4423,6 +4423,11 @@ details.plan:not([open]) > summary::after {
   background: transparent;
   border-color: var(--ok);
 }
+.lane > li.w > .n {
+  background: var(--accent);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 4px var(--accent-soft);
+}
 .lane > li.x > .n {
   background: var(--err);
   border-color: var(--err);
@@ -6122,6 +6127,10 @@ button.alias[aria-selected="true"] {
 .lane-side .rail li.c::before {
   background: var(--ok);
   border-color: var(--ok);
+}
+.lane-side .rail li.w::before {
+  background: var(--accent);
+  border-color: var(--accent);
 }
 .lane-side .rail li.x::before {
   background: var(--err);

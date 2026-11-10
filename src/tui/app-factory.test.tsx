@@ -150,7 +150,7 @@ test("/factory: a delivered research item's document with its untrusted note; a 
 // A narrow terminal: a row's key and pips stay, where it stands takes what is left, cut; its spend whole.
 test('/factory on 90 columns: key, pips and spend whole, where it stands cut', async () => {
   const h = await line({ width: 90 })
-  await h.until('the rows', (s) => /▣ ENG-164\s+●●●●◉○○○ why +needs you: Document deli[^\n│]*…  2t · \$0\.90/.test(s))
+  await h.until('the rows', (s) => /▣ ENG-164\s+●●●●!○○○ why +needs you: Document deli[^\n│]*…  2t · \$0\.90/.test(s))
 })
 
 // A queued item: c sets its class, and the pick goes back to its item, not the line.

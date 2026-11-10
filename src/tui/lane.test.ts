@@ -57,7 +57,7 @@ test('under 100 columns the rail comes first, then the task; at 100 and over, si
   const narrow = laneLines(data(), 99).map(text)
   expect(narrow.findIndex((l) => l.startsWith('EXECUTION'))).toBeLessThan(narrow.indexOf('TASK'))
   expect(narrow.every((l) => l.length <= 97)).toBe(true)
-  const rail = narrow.filter((l) => /^[●◉◌] /.test(l))
+  const rail = narrow.filter((l) => /^[●◉!◌] /.test(l))
   expect(rail.map((l) => l.slice(2, 12).trim())).toEqual([
     'In',
     'Run 1',
