@@ -28,8 +28,8 @@ import {
 import { titleOf } from './db.ts'
 import { ask, askerOf, UNCLEAR, type Question } from './decide.ts'
 import { FP } from './factory-gate.ts'
-import { costOf, criteriaOf, data, paid } from './factory-line.ts'
-import { admissionFrom, gist, isDoc, overOf, zoneOf } from './factory-policy.ts'
+import { costOf, data, fixedCriterion, paid } from './factory-line.ts'
+import { admissionFrom, gist, overOf, zoneOf } from './factory-policy.ts'
 import type { Side } from './factory-roles.ts'
 import { askingOf, type Asking, type DecisionRow, type Dispute, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
@@ -507,12 +507,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
       return `a ${d0.subject}'s ${d0.verdict} is not revised to ${String(v).slice(0, 20)}`
     if (r.state !== 'working' || r.dispute || since('reviewing', d0.ts))
       return `${r.key}'s next review round has begun, or a dispute of it is open`
-    if (
-      v === 'drop'
-      && criteriaOf([], r.kind, [], isDoc(r))
-        .slice(-2)
-        .some((x) => x.text === c.text)
-    )
+    if (v === 'drop' && fixedCriterion(r, c.text))
       return `${c.criterion} always holds for this kind of task: it is never dropped`
     return r
   }

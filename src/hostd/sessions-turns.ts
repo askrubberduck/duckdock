@@ -866,7 +866,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     // The agent's secrets are still redacted, in case one reached the output another way.
     const { env } = settings.scriptEnv(w.projectId, false)
     const secrets = secretsOf(s.agent, w.projectId, db.sessionOpts(s.id))
-    const shell = settings.effective(w.projectId).shell || process.env.SHELL || '/bin/sh'
+    const shell = settings.shell(w.projectId)
     const l = live(s.id)
     const id = randomBytes(4).toString('hex')
     const command = redact(p.command, secrets)

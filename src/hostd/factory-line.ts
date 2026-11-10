@@ -34,6 +34,7 @@ import { FP, INTERRUPTED } from './factory-gate.ts'
 import { lessonIds } from './factory-lessons.ts'
 import {
   actAfter,
+  askShown,
   defectOf,
   gist,
   reviewNext,
@@ -57,6 +58,7 @@ import {
   stillProbed,
   isDoc,
   type Act,
+  type FactoryConfig,
 } from './factory-policy.ts'
 import { droppedOf, rolesIn, toItem, viewStates, type ItemRow, type Out } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
@@ -105,6 +107,11 @@ export const criteriaOf = (
           "it answers the task's question, and nothing outside the task",
         ]),
   ].map((text, i) => ({ id: `c${i + 1}`, text }))
+// One of the two criteria that always hold for the item's done: never disputed, never dropped (6b).
+export const fixedCriterion = (r: Pick<ItemRow, 'kind' | 'done'>, text: string) =>
+  criteriaOf([], r.kind, [], isDoc(r))
+    .slice(-2)
+    .some((x) => x.text === text)
 // A factory_verdict's criteria checked against those asked (want), in their order: each once, evidence on a pass,
 // redacted (stored as the chat's events are: shown, indexed and sent out). Its notes too. Errors go back to the tool.
 export function checkCriteria(
@@ -146,6 +153,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     db,
     flip,
     get,
+    effectiveOr,
     gitEnv,
     gone,
     halted,
@@ -172,7 +180,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
   // log note); else the project's.
   const builderOf = (
     r: Pick<ItemRow, 'project' | 'kind'>,
-    c: NonNullable<ReturnType<typeof config>>,
+    c: FactoryConfig,
   ): { agent: AgentKind; model?: string; why?: string } => {
     const k = kindsOf(r.project, c)[r.kind]
     if (k?.agent || k?.model) return { agent: k.agent ?? c.agent ?? 'claude', ...(k.model && { model: k.model }) }
@@ -241,13 +249,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
 
   // Views (views.ts): a view's build or serve never moves its item; only its views column says how it went.
   const inGate = (s: string | null) => GATE.some((g) => g === s)
-  const viewsOf = (project: ProjectId) => {
-    try {
-      return settings.effective(project).views ?? {}
-    } catch {
-      return {} // a broken trusted file
-    }
-  }
+  const viewsOf = (project: ProjectId) => effectiveOr(project, (s) => s.views ?? {}, {})
   // In flight: a gate worktree being made, by project/key/run (one an item's run, however many views ask); origin's fetch, by
   // checkout (one for builds starting together); the gate's builds, a chain a project (one at a time).
   const dirs = new Map<string, Promise<string | null>>(),
@@ -361,7 +363,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
   // Its worktree, then its chat; each saved as made, so a restart between them makes neither twice.
   // A run keeps its builder (the human's pick at enqueue, or the first chat's): a new chat (the last one failed or
   // gone) is made as the first was, its model as resolved (the chat's, else the agent settings' default).
-  const builderAgentOf = (r: ItemRow, c: NonNullable<ReturnType<typeof config>>) =>
+  const builderAgentOf = (r: ItemRow, c: FactoryConfig) =>
     r.builder_agent
       ? { agent: r.builder_agent, ...(r.builder_model && { model: r.builder_model }), why: undefined }
       : r.pick_agent
@@ -587,7 +589,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
   }
   // The pool entry the item's current seat takes, its builder's family last; null: every entry not off is out.
   // fallback: the out agent it stands in for (fallbackOf).
-  const seat = async (r: ItemRow, c: NonNullable<ReturnType<typeof config>>) => {
+  const seat = async (r: ItemRow, c: FactoryConfig) => {
     const order = reviewerOrder(c, chat(r)?.agent ?? r.builder_agent ?? c.agent ?? 'claude')
     const out = (await Promise.all(order.map((e) => outFor(e.agent, r.project)))).map(Boolean),
       e = seatOf(order, r.seat, out)
@@ -595,7 +597,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
   }
   const again = (r: ItemRow) => void setTimeout(() => void serial(r, () => step(r))) // once this call has let go of the item
   // A new review round's fields, on the worktree as st has it.
-  const roundOf = (r: ItemRow, c: ReturnType<typeof config>, st: Result<'workspace.status'>) => ({
+  const roundOf = (r: ItemRow, c: FactoryConfig | null, st: Result<'workspace.status'>) => ({
     round: r.round + 1,
     sha: st.head?.sha ?? null,
     dirty: st.dirty ?? 0,
@@ -617,7 +619,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     const dir = db.workspace(r.workspace!)?.dir,
       { env, secrets } = settings.scriptEnv(r.project, true)
     if (!dir) return park(r, 'the workspace is gone')
-    const shell = settings.effective(r.project).shell || process.env.SHELL || '/bin/sh'
+    const shell = settings.shell(r.project)
     const out = await runFile([shell, '-lc', command], { cwd: dir, env, timeoutMs: limits.factoryCheckMs })
     if (!still(r, 'reviewing')) return
     const tail = settings.redact((out.stdout + out.stderr).trim(), secrets).slice(-4000)
@@ -669,9 +671,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       ...(toPr.has(`${r.project}/${r.key}`) && { busy: 'pr' as const }),
       ...(i.asking && {
         asking: {
-          ...i.asking,
-          question: settings.redactStored(i.asking.question),
-          ...(i.asking.options && { options: settings.redactStored(i.asking.options) }),
+          ...askShown(i.asking, settings.redactStored),
           ...(r.answer != null && { answered: true }),
         },
       }),
@@ -882,15 +882,12 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     return true
   }
 
+  // A reviewer's turn an outage cut short: sent again, review_sent back by one (never below the turns counted).
+  const rewound = (r: ItemRow) => ({ review_sent: Math.max(r.review_sent - 1, r.review_turns) })
   // The reviewer's turn, counted on the item (not for stalls); then step acts on what it left. An outage's turn
   // is sent again (review_sent back by one), once the wait is over.
   function onReviewerTurn(r: ItemRow, e: Extract<SessionEvent, { type: 'turn_end' }>) {
-    if (
-      r.state === 'reviewing'
-      && !verdictOf(r, r.round, r.seat)
-      && outage(r, e.session, costOf(e), { review_sent: Math.max(r.review_sent - 1, r.review_turns) })
-    )
-      return
+    if (r.state === 'reviewing' && !verdictOf(r, r.round, r.seat) && outage(r, e.session, costOf(e), rewound(r))) return
     set(r, {
       turns: r.turns + 1,
       ...paid(r, costOf(e)),
@@ -1006,11 +1003,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     const q = byReviewer(s.id)
     if (
       q
-      && !(
-        s.status === 'error'
-        && !verdictOf(q, q.round, q.seat)
-        && (q.wait_until || outage(q, s.id, 0, { review_sent: Math.max(q.review_sent - 1, q.review_turns) }))
-      )
+      && !(s.status === 'error' && !verdictOf(q, q.round, q.seat) && (q.wait_until || outage(q, s.id, 0, rewound(q))))
     )
       park(q, `reviewer chat ${s.status}`)
   }

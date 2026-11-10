@@ -554,6 +554,10 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   const redactAll = <T>(v: T, extra: Record<string, string> = {}): T => redact(v, secrets.values(), extra)
   // Text hostd stored redacted, redacted again on its way out (redact.ts).
   const redactStoredAll = <T>(v: T, extra: Record<string, string> = {}): T => redactStored(v, secrets.values(), extra)
+  const gatedOf = (projectId: ProjectId) => {
+    const l = strict(projectId)
+    return effective(l.host, l.gated, l.local)
+  }
 
   return {
     secretSet: secrets.set,
@@ -631,10 +635,9 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     },
 
     // Gated by trust: what workspace setup and (later) scripts may use.
-    effective: (projectId: ProjectId) => {
-      const l = strict(projectId)
-      return effective(l.host, l.gated, l.local)
-    },
+    effective: gatedOf,
+    // The shell a project's commands run in (scripts, views, the factory's check and release recipe).
+    shell: (projectId: ProjectId) => gatedOf(projectId).shell || process.env.SHELL || '/bin/sh',
     defaultPermission: (a: AgentKind, projectId: string) =>
       modeOf(projectId) === 'unsafe' ? 'ask' : host().agents?.[a]?.defaultPermission,
     spawn,

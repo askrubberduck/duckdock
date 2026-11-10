@@ -37,6 +37,7 @@ import {
   kindOfBody,
   linkOf,
   onLineOf,
+  ticketOpen,
   rankOf,
   readyRowOf,
   type TicketView,
@@ -44,6 +45,7 @@ import {
 import { titleOf } from './db.ts'
 import {
   autopassOf,
+  byOf,
   classIn,
   descOf,
   gist,
@@ -556,7 +558,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     pick: string | null,
   ): Promise<Result<'factory.enqueue'>> {
     const key = v.ticket.key.toUpperCase(),
-      open = (v.children ?? []).filter((x) => x.category === 'todo' || x.category === 'started'),
+      open = (v.children ?? []).filter(ticketOpen),
       items: FactoryItem[] = [],
       skipped: { key: string; reason: string }[] = []
     if (!open.length) throw new Error(`${key} is an epic with no open tickets`)
@@ -731,7 +733,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     if (p.rows !== undefined && (!r.writes || p.verdict !== 'go'))
       throw new Error('rows go with go on a batch of tracker writes')
     const note = p.note?.trim() || null,
-      w = { by: by.startsWith('the human') ? 'the human' : by, p: conf }, // the human's confirm: the human's
+      w = byOf(by, conf),
       agent = by !== 'the human',
       said = note && (agent ? gist(note) : note)
     if (!GATE.includes(r.state) && !(revising && r.state === (p.verdict === 'go' ? 'dropped' : 'queued')))
@@ -869,17 +871,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
             ? `project ${proj.name} has no factory settings ([factory] in its settings)`
             : ''
         const read = (k: string) =>
-          ticketOf(proj.id, k)
-            .then(
-              (v) =>
-                v
-                ?? Promise.reject(
-                  new Error(
-                    `${k} is no ticket of this repo's mapped tracker here (is the repo mapped, and in relay a duckdock client connected?)`,
-                  ),
-                ),
-            )
-            .catch((e: unknown) => (e instanceof Error ? e : new Error(String(e))))
+          readTicket(proj.id, k).catch((e: unknown) => (e instanceof Error ? e : new Error(String(e))))
         const unread = (k: string, e: Error): FactoryReadyRow => ({
           key: k,
           title: '',
@@ -919,7 +911,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
           }
         }
         const kids = v instanceof Error ? [] : (v.children ?? []),
-          open = kids.filter((x) => x.category === 'todo' || x.category === 'started')
+          open = kids.filter(ticketOpen)
         const rows = kids.length
           ? await Promise.all(open.map(async (x) => rowOf(await read(x.key.toUpperCase()), x.key.toUpperCase())))
           : [rowOf(v, key)]

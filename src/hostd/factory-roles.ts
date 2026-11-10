@@ -15,8 +15,8 @@ import {
   type ProjectId,
 } from '../protocol.ts'
 import { COMMENT_MAX } from './factory-gate.ts'
-import { costOf, criteriaOf, paid, tableOf } from './factory-line.ts'
-import { acceptorFor, gist, isDoc, overOf, retryLeft, roleAcceptor } from './factory-policy.ts'
+import { costOf, fixedCriterion, paid, tableOf } from './factory-line.ts'
+import { acceptorFor, byOf, gist, overOf, retryLeft, roleAcceptor } from './factory-policy.ts'
 import { askingOf, droppedOf, rolesIn, type Dispute, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { runFile } from './proc.ts'
@@ -476,12 +476,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
             ? (JSON.parse(r.dispute) as Dispute)
             : null
     if (!d || d.verdict) throw new Error(`${r.key} has no open dispute`)
-    if (
-      p.verdict === 'drop'
-      && criteriaOf([], r.kind, [], isDoc(r))
-        .slice(-2)
-        .some((x) => x.text === d.text)
-    )
+    if (p.verdict === 'drop' && fixedCriterion(r, d.text))
       throw new Error(`${d.criterion} always holds for this kind of task: it is never dropped`)
     const note = (p.note as string | undefined)?.trim() || undefined,
       agent = by !== 'the human'
@@ -491,7 +486,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
         r.state,
         r.state,
         `dispute ${p.verdict === 'keep' ? 'kept' : 'dropped'} by ${by}${note ? `: ${agent ? gist(note) : note}` : ''}`,
-        { by: by.startsWith('the human') ? 'the human' : by, p: conf }, // the human's confirm: the human's
+        byOf(by, conf),
       )
       if (p.verdict === 'drop') log(r, r.state, r.state, `criterion dropped: ${d.text}`)
       else if (revise) log(r, r.state, r.state, `criterion back: ${d.text}`)
@@ -585,11 +580,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
           )
         if (droppedOf(r.dropped_criteria).includes(c.text))
           throw new Error(`factory_dispute: ${c.id} is dropped already`)
-        if (
-          criteriaOf([], r.kind, [], isDoc(r))
-            .slice(-2)
-            .some((x) => x.text === c.text)
-        )
+        if (fixedCriterion(r, c.text))
           throw new Error(`factory_dispute: ${c.id} always holds for this kind of task: it cannot be disputed`)
         const why = settings.redact(p.why.trim(), sessions.secrets(id))
         const ts = Date.now(),

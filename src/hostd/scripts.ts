@@ -161,7 +161,7 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
     }
     const { env, secrets } = settings.scriptEnv(w.projectId, withSecrets)
     // Output is redacted line by line (a multi-line secret per line too), with every stored secret.
-    const shell = settings.effective(w.projectId).shell || process.env.SHELL || '/bin/sh'
+    const shell = settings.shell(w.projectId)
     logs.delete(k)
     codes.delete(k)
     const time: { startedAt: number; endedAt?: number } = { startedAt: Date.now() }
