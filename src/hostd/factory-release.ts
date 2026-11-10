@@ -8,6 +8,7 @@ import {
   canMove,
   OFF_LINE,
   FACTORY_PROTECTED,
+  mergeQueueOf,
   type FactoryMerge,
   type FactoryRelease,
   type FactoryItem,
@@ -551,11 +552,21 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         wait = `failed: ${err(e)}`
       }
     }
+    setWait(r, wait)
+  }
+  const setWait = (r: ItemRow, wait: string | null) => {
     const now = get(r.project, r.key)
     if (!cx.down && now?.state === 'pr' && now.run === r.run && now.merge_wait !== wait) {
       store.setMergeWait(r.project, r.key, wait) // no updated_at: the item did not move
       status(r.project, r.key)
     }
+  }
+  // By project with a [factory.merge] rule: its PRs in merge order (protocol.ts mergeQueueOf).
+  const mergeQueue = () => {
+    const all = mergeQueueOf(store.inPr(), (r) => r.created_at),
+      q: typeof all = {}
+    for (const x of db.projects()) if (all[x.id] && config(x.id)?.merge) q[x.id] = all[x.id]
+    return q
   }
 
   // [factory.release]'s facts on the project's candidate, origin's default branch head (protocol.ts FactoryRelease), in
@@ -738,6 +749,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         .catch(() => {})
         .finally(() => checking.delete(k))
     }
+    const queue = mergeQueue() // its head merges; the rest wait for it, a poll each
     for (const r of store.inPr()) {
       const dir = db.project(r.project)?.path
       if (!dir || !r.reason) continue
@@ -776,7 +788,11 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
             ticket(r, 'done'))
         else if (v.state === 'CLOSED') move(r, 'closed', r.reason)
         else if (moved && (await rereview(r, String(v.headRefOid), fetched))) return // moved: a sha
-        else if (v.state === 'OPEN' && m && !halted(r.project)) await mergeStep(r, m, v, dir)
+        else if (v.state === 'OPEN' && m && !halted(r.project)) {
+          const head = queue[r.project]?.[0]
+          if (head === r.key) await mergeStep(r, m, v, dir)
+          else if (head) setWait(r, `waits for ${head} (merge queue)`)
+        }
       })
     }
     for (const x of db.projects()) {
@@ -823,6 +839,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     },
     comment,
     headOf,
+    mergeQueue,
     pr,
     ticket,
     decide,

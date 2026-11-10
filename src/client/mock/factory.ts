@@ -5,6 +5,7 @@ import { asProjectId, asSessionId, asWorkspaceId } from '../../ids.ts'
 import {
   canMove,
   queueOf,
+  mergeQueueOf,
   rerank,
   classLimits,
   factoryOf,
@@ -475,6 +476,12 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           ]),
         ),
         ...(!fSigned && ids.includes(asProjectId('p1')) && { signoff: { p1: fCandidate } }),
+        // hostd's mergeQueue: by project with a [factory.merge] rule
+        mergeQueue: Object.fromEntries(
+          Object.entries(mergeQueueOf(mine, (x) => x.createdAt)).filter(
+            ([id]) => cx.call(host, 'settings.get', { project: asProjectId(id) }).effective.factory?.merge,
+          ),
+        ),
         configured: Object.fromEntries(
           ids
             .map((id) => [id, cx.call(host, 'settings.get', { project: id }).effective.factory])

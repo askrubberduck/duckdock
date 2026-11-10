@@ -18,6 +18,7 @@ import {
   pipText,
   rankBefore,
   sectionsOf,
+  mergeLine,
   SHELF_N,
   shelfOf,
   short,
@@ -230,11 +231,15 @@ export function factoryItems(
         const mid = cols >= 100,
           wide = cols >= 172,
           rel = mid ? candidateOf(items) : [],
-          secs = sectionsOf(items.filter((i) => !rel.includes(i))),
+          secs = sectionsOf(
+            items.filter((i) => !rel.includes(i)),
+            undefined,
+            r.mergeQueue[id],
+          ),
           lane = secs.flatMap((x) => x.rows)
         const secHead = (x: (typeof secs)[number]): Item => ({
           id: `${host}/${id}/sec/${x.lane}`,
-          left: `── ${[t(`factory.sec.${x.lane}`), x.rows.length, x.note && t(x.note === 'blocked' ? 'factory.sec.blockedNote' : 'factory.sec.shiftNote')].filter((v) => v !== undefined).join(' · ')}`,
+          left: `── ${[t(`factory.sec.${x.lane}`), x.rows.length, x.note && (x.note === 'merge' ? t('factory.sec.mergeNote', { q: mergeLine(r.mergeQueue[id] ?? []) }) : t(x.note === 'blocked' ? 'factory.sec.blockedNote' : 'factory.sec.shiftNote'))].filter((v) => v !== undefined).join(' · ')}`,
           right: '',
           fg: x.lane === 'needs' ? C.accentText : x.lane === 'blocked' ? C.err : x.lane === 'running' ? C.text : C.dim,
           keep: true,

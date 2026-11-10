@@ -113,6 +113,23 @@ test("each missing fact holds the merge with its reason, in order; all met: read
   expect((await reach('ENG-1', 'merged')).heldUntil).toBeGreaterThan(Date.now()) // the held window as any merge
 }, 30_000)
 
+test("DD-131: a project's PRs merge one at a time, in factory.list's mergeQueue order", async () => {
+  const { c, p, view, merges, sha, db, item } = await atPr({})
+  // A second PR before it: ENG-0 ranks first; its M1 never met, it holds ENG-1
+  db.run('CREATE TEMP TABLE t AS SELECT * FROM factory_items')
+  db.run("UPDATE t SET key = 'ENG-0', rank = 0, reason = 'https://github.com/o/r/pull/8'")
+  db.run('INSERT INTO factory_items SELECT * FROM t')
+  view()
+  const wait = 'waits for ENG-0 (merge queue)'
+  await until(async () => ((await item('ENG-1')).mergeWait === wait ? true : null), 10_000, wait)
+  expect((await c.call('factory.list', {})).mergeQueue[p.id]).toEqual(['ENG-0', 'ENG-1'])
+  expect(merges()).toEqual([])
+  db.run("UPDATE factory_items SET state = 'closed' WHERE key = 'ENG-0'")
+  await until(() => (merges().length === 2 ? true : null), 10_000, 'the merge')
+  expect(merges()).toEqual([`pr ready ${URL}`, `pr merge ${URL} --squash --match-head-commit ${sha}`])
+  expect((await c.call('factory.list', {})).mergeQueue[p.id]).toEqual(['ENG-1'])
+}, 30_000)
+
 test("signoff always: waits for the human's accept on its sha (M6); admin merges with --admin", async () => {
   const { c, p, view, waits, merges, sha, item } = await atPr({ signoff: 'always', admin: true })
   view({ isDraft: false })

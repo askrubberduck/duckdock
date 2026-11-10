@@ -29,6 +29,7 @@ const list = (items: FactoryItem[]): Result<'factory.list'> => ({
   providers: [],
   slots: { wip: null, held: {} },
   week: {},
+  mergeQueue: {},
 })
 const none = () => {}
 function acts(pops: Pop[], calls: unknown[][]): FactoryActions {
@@ -654,4 +655,15 @@ test('/factory: done goes to the shelf, its last SHELF_N; the backlog the tracke
   } finally {
     state.tickets.delete('o')
   }
+})
+
+test("DD-131: /factory's held section says hostd's merge queue", () => {
+  const fac = {
+    box: {
+      ...list([factoryItem(p1, 'DD-1', 'pr', 0), factoryItem(p1, 'DD-2', 'pr', 1)]),
+      mergeQueue: { [p1]: ['DD-2', 'DD-1'] },
+    },
+  }
+  const held = factoryItems({ fac, cols: 90, slots: [], now: 0 }, acts([], [])).find((x) => x.id === 'box/p1/sec/held')!
+  expect(held.left).toBe('── held · 2 · merge queue: 1 DD-2 → 2 DD-1')
 })

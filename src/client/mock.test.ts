@@ -65,3 +65,10 @@ test("the mock's factory.rank orders a project's queue (queued, not blocked), as
     'no factory item ENG-999 in project p1',
   )
 })
+
+test("DD-131: the mock's factory.list carries the merge queue as hostd's: [factory.merge] projects' PRs, in order", async () => {
+  const l = await createMockClient().call('local', 'factory.list', {})
+  const prs = (p: string) => l.items.filter((i) => i.project === p && i.state === 'pr').map((i) => i.key)
+  expect(l.mergeQueue[asProjectId('p1')]).toEqual(prs('p1')) // p1 has a rule
+  expect(Object.keys(l.mergeQueue)).toEqual(['p1'])
+})

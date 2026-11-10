@@ -248,6 +248,7 @@ export const projectsOf = (
       admission: r.admission?.[id],
       signoff: r.signoff?.[id],
       week: r.week[id] ?? 0,
+      mergeQueue: r.mergeQueue[id],
     }))
   })
 export type FactoryProject = ReturnType<typeof projectsOf>[number]
