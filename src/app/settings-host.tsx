@@ -129,7 +129,13 @@ export function useHostSettings(client: Pick<Client, 'call'>, h: HostState) {
     [h.name],
   )
   const setHost = (p: unknown) => client.call(h.name, 'settings.setHost', { patch: p }).then(reload)
-  return { hs: v?.host, err, setHost, reload, loading: !v && !err }
+  return { hs: v?.host, warning: v?.warning, err, setHost, reload, loading: !v && !err }
+}
+
+// What hostd dropped from the saved host settings at start (settings.get's warning), over each host page.
+export function HostWarning({ client, h }: { client: Client; h: HostState }) {
+  const { warning } = useHostSettings(client, h)
+  return warning ? <div className="banner warn">{warning}</div> : null
 }
 
 export function EnvPage({ client, h }: { client: Client; h: HostState }) {

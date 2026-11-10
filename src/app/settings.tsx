@@ -21,7 +21,7 @@ import { lab, Loadout } from './models.tsx'
 import { prefs, navProjects } from './prefs.ts'
 import { GeneralPage, NotificationsPage, AppearancePage, EditorPage } from './settings-app.tsx'
 import { FactoryPage } from './settings-host-factory.tsx'
-import { ConnectionPage, EnvPage, GitPage, AdvancedPage } from './settings-host.tsx'
+import { ConnectionPage, EnvPage, GitPage, AdvancedPage, HostWarning } from './settings-host.tsx'
 import { Ctx, type WsClient } from './settings-kit.tsx'
 import { ProjectPage } from './settings-project.tsx'
 import { type TicketsApi, TrackersPage } from './settings-trackers.tsx'
@@ -505,6 +505,12 @@ export function Settings({
                   disabled={!h!.connected}
                   key={host}
                 >
+                  {page.k !== 'factory' && page.k !== 'project' && (
+                    <HostWarning
+                      client={client}
+                      h={h!}
+                    />
+                  )}
                   {page.k === 'agents' && (
                     <AgentsPage
                       client={client}

@@ -293,6 +293,7 @@ export function factorySettingsItems(
 
   return [
     projectRow,
+    ...(view.warning ? [{ left: view.warning, right: '', fg: C.warn, keep: true }] : []),
     {
       left: `  ${t('factorySettings.col.key').padEnd(pad)}  ${col(t('factorySettings.from.host'))}${project ? `  ${col(t('factorySettings.project'))}` : ''}`,
       right: t('factorySettings.col.from'),

@@ -27,6 +27,7 @@ import type {
   Trust,
   Workspace,
 } from '../protocol.ts'
+import { openDb } from './db.ts'
 import { git } from './git.ts'
 import { cleanup, client, commit, readBlob, repo, start, temp, until, waitStatus } from './hostd-harness.ts'
 import { redact } from './redact.ts'
@@ -1049,7 +1050,8 @@ test('overlapping secrets in an event are both hidden, stored and broadcast', as
 })
 
 test("a rotated secret: a chat's old value and the store's new one are both redacted", async () => {
-  const s = createSettings({} as any, await temp(), () => {})
+  const home = await temp()
+  const s = createSettings(openDb(home), home, () => {})
   s.secretSet({ name: 'KEY', value: 'new-secret-value-5678' })
   const chat = { KEY: 'old-secret-value-1234' } // what the chat's agent was started with
   expect(s.redact('old-secret-value-1234 new-secret-value-5678', chat)).toBe('${secret:KEY} ${secret:KEY}')
