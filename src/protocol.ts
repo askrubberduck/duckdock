@@ -779,6 +779,10 @@ export const DECIDE_QUESTIONS = [
 ] as const
 export type DecideQuestion = (typeof DECIDE_QUESTIONS)[number]
 export const FACTORY_DECIDE = { pass: 0.9, admit: 0.9, admitN: 10, votes: 5 }
+// The probability an answer needs to take effect: a decide question's, the watch's.
+export const decidePass = (c: FactorySettings | null | undefined, q: DecideQuestion) =>
+  c?.decide?.pass?.[q] ?? FACTORY_DECIDE.pass
+export const watchPass = (c: FactorySettings | null | undefined) => c?.watch?.pass ?? FACTORY_WATCH.pass
 // A product's verdicts, by what it decides on; escalate leaves the matter to the human.
 export const DECIDE_VERDICTS = {
   gate: ['go', 'clarify', 'defer', 'kill', 'research', 'escalate'],
@@ -786,6 +790,11 @@ export const DECIDE_VERDICTS = {
   question: ['answer', 'escalate'],
 } as const
 export type FactorySubject = keyof typeof DECIDE_VERDICTS
+// What factory.list's decisions carry: the human's, those under way, and decide's answers; hostd keeps those of a
+// matter still open (openOf).
+export const LISTED_OUTCOMES: readonly FactoryDecision['outcome'][] = ['asked', 'watching']
+export const listed = (d: Pick<FactoryDecision, 'pending' | 'outcome' | 'question'>) =>
+  d.pending || LISTED_OUTCOMES.includes(d.outcome) || !!d.question
 // One decision of the product, journaled (factory.decisions). key, run: the item it is on; matter: what it was asked
 // (the proposal, the criterion and why, the question: agents' text, untrusted); verdict, reason, text (a question's
 // answer): the product's, untrusted, null till it decides. watch: the watch's answer on its first point not in order
@@ -1822,7 +1831,7 @@ export interface Methods {
       week: Record<ProjectId, number>
       mergeQueue: Partial<Record<ProjectId, string[]>>
     },
-  ] // mergeQueue: by project with a [factory.merge] rule and a PR, its pr keys in merge order (mergeQueueOf); halted: by project, its halt; week: by configured project, the spent of the runs let go without the human in the last 7 days (an auto rule, the product, decide: the week cap's); next: the host's next start (FactoryNext), over all its projects; slots: the host's wip places (wip: its cap, null none) and those held by project, over all its projects; providers: the host's out ones; signoff: by project, the release candidate's sha waiting for the human's factory.release_signoff (R5); configured: by project, its settings with the defaults; lessons: those proposed (the human's to approve); paused: projects whose autopass is paused (factory.resume); decisions: those pending (the human's) or under way; admission: by project with a watch model
+  ] // mergeQueue: by project with a [factory.merge] rule and a PR, its pr keys in merge order (mergeQueueOf); halted: by project, its halt; week: by configured project, the spent of the runs let go without the human in the last 7 days (an auto rule, the product, decide: the week cap's); next: the host's next start (FactoryNext), over all its projects; slots: the host's wip places (wip: its cap, null none) and those held by project, over all its projects; providers: the host's out ones; signoff: by project, the release candidate's sha waiting for the human's factory.release_signoff (R5); configured: by project, its settings with the defaults; lessons: those proposed (the human's to approve); paused: projects whose autopass is paused (factory.resume); decisions: of the matters still open, those pending (the human's), under way, or decide's answers (listed); admission: by project with a watch model
   'factory.halt': [ParamsOf['factory.halt'], {}]
   // The review rounds on the PR of the item's current run (FactoryReview), from GitHub (cached a minute); none: no PR.
   'factory.reviews': [ParamsOf['factory.reviews'], FactoryReview[]]

@@ -294,6 +294,25 @@ test('gate, not admitted: shadow, journaled; the decision goes on to the product
   expect(await fast(12)).toHaveLength(12)
 }, 30_000)
 
+test("factory.list carries an open gate matter's fast decisions, and not once the matter is settled", async () => {
+  const { c, p, propose, fast, item, list } = await fastLine([], { product: false })
+  answers = () => OK
+  await propose('a')
+  await fast(6)
+  expect((await item('FP-1')).state).toBe('proposed')
+  const listed = async () => (await list()).decisions.filter((d) => d.key === 'FP-1' && d.question)
+  expect((await listed()).map((d) => d.question)).toEqual([
+    'one_task',
+    'clear',
+    'fits',
+    'injected',
+    'duplicate',
+    'class',
+  ])
+  await c.call('factory.gate', { project: p.id, key: 'FP-1', verdict: 'kill' })
+  expect(await listed()).toEqual([])
+}, 30_000)
+
 test("gate, a sure injected is the human's alone: no product, no clarify", async () => {
   const { propose, item, reasons, pmSent, fast } = await fastLine([
     'one_task',

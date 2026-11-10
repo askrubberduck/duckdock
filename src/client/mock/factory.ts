@@ -15,6 +15,7 @@ import {
   FACTORY_PROTECTED,
   GATE,
   HELD,
+  listed,
   OFF_LINE,
   reviewerNames,
   RUNNING,
@@ -359,6 +360,18 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       ts: at + 30_000,
       updatedAt: at + 30_000,
     })
+    // decide's answers on FP-3 before the product: one in effect, one unsure, one shadow (not admitted)
+    fDecisions.push(
+      ...(
+        [
+          ['one_task', 'yes', 0.96, 'applied'],
+          ['clear', 'yes', 0.71, 'unsure'],
+          ['duplicate', 'yes', 0.93, 'shadow'],
+        ] as const
+      ).map(([question, verdict, p, outcome], n) =>
+        dec({ id: 6 + n, key: 'FP-3', subject: 'gate', outcome, verdict, question, p, by: 'decide:typesafe' }),
+      ),
+    )
     const model = 'typesafe'
     // the line's lessons: one active with its counts, two proposed for the human, one retired by its harm
     const lesson = (
@@ -448,7 +461,16 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
             ? 'full'
             : 'empty',
         paused: [...fPaused].filter((id) => ids.includes(id)),
-        decisions: fDecisions.filter((d) => ids.includes(d.project) && d.pending),
+        decisions: fDecisions.filter(
+          (d) =>
+            ids.includes(d.project)
+            && listed(d)
+            // decide's answers of a gate matter still open (hostd's openOf)
+            && (!d.question
+              || fItems.some(
+                (i) => i.project === d.project && i.key === d.key && i.run === d.run && GATE.includes(i.state),
+              )),
+        ),
         admission: Object.fromEntries(Object.entries(fAdmission).filter(([id]) => named.includes(id))),
         lessons: fLessons.filter((l) => ids.includes(l.project) && l.state === 'proposed'),
         providers: [], // no agent runs here: none goes out

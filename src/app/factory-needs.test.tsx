@@ -452,7 +452,7 @@ test('Decisions: the journal, newest first, with who, why and the watch; the sea
     all(el)
       .filter((e) => e.props['data-journal'])
       .map((e) => renderToStaticMarkup(e))
-  expect(rows()).toHaveLength(5)
+  expect(rows()).toHaveLength(8) // FP-3 has three of decide's answers too
   expect(rows()[0]).toContain('FP-3')
   expect(rows().find((r) => r.includes('>FP-0<') && r.includes('<b>kill</b>'))).toContain(
     'watch: ok (97%) on a loop of spawned work',

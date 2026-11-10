@@ -6,6 +6,7 @@ import {
   GATE,
   HELD,
   LIVE,
+  LISTED_OUTCOMES,
   OFF_LINE,
   RUNNING,
   type AgentKind,
@@ -29,8 +30,8 @@ import {
 import { isDoc, notReady, unready } from './factory-policy.ts'
 import { table } from './schema.ts'
 
-// A constant list of states as SQL's IN list: never input.
-const sqlIn = (xs: readonly FactoryState[]) => xs.map((x) => `'${x}'`).join(', ')
+// A constant list (states, outcomes) as SQL's IN list: never input.
+const sqlIn = (xs: readonly string[]) => xs.map((x) => `'${x}'`).join(', ')
 
 export type Bind = SQLQueryBindings[]
 // The factory tables' rows (createFactoryStore's columns), JSON columns as text: decoded where read.
@@ -1712,10 +1713,16 @@ export function createFactoryStore(raw: Database) {
         .get(project, key, run, id),
     listDecisions: (project: string | undefined) => {
       const w = whereOf(project)
+      // decide's answers on the current run of an item still on the line: the journal's older ones never read here.
+      const fastLive = `question IS NOT NULL AND EXISTS (
+            SELECT 1 FROM factory_items i
+            WHERE i.project = factory_decisions.project AND i.key = factory_decisions.key
+              AND i.run = factory_decisions.run AND i.state NOT IN (${sqlIn(OFF_LINE)})
+          )`
       return raw
         .query<DecisionRow, Bind>(`
           SELECT * FROM factory_decisions
-          ${w[0] ? `${w[0]} AND` : 'WHERE'} (pending = 1 OR outcome IN ('asked', 'watching'))
+          ${w[0] ? `${w[0]} AND` : 'WHERE'} (pending = 1 OR outcome IN (${sqlIn(LISTED_OUTCOMES)}) OR (${fastLive}))
           ORDER BY id
         `)
         .all(...w[1])

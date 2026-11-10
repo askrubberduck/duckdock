@@ -3,6 +3,8 @@ import {
   critsOf,
   factGlyph,
   factsOf,
+  answerWord,
+  fp,
   HUMAN_FACTS,
   isCurrent,
   type LineStats,
@@ -13,6 +15,7 @@ import {
   RELEASE_FACTS,
   type Station,
   spark,
+  type stagesOf,
 } from '../../client/lane.ts'
 import { REWORK_ROLE } from '../../client/look.ts'
 import { heldOf, hot, hotLine, loadOf, type Loads } from '../../client/system.ts'
@@ -20,7 +23,10 @@ import { t } from '../../i18n/index.ts'
 import { asProjectId } from '../../ids.ts'
 import {
   type AgentKind,
+  decidePass,
   RUNNING,
+  watchPass,
+  type FactorySettings,
   type FactoryItem,
   type FactoryLog,
   type Project,
@@ -111,6 +117,59 @@ export function pathSegs(
   let skip = 0
   while (skip < steps.length - 1 && segW(from(skip)) > max) skip++
   return from(skip)
+}
+
+// A gate row's line 2 (the app's Stages): decide's answers, each its question, a 5-cell bar of p with the pass cell
+// marked (┊), p and the answer when not yes/no/none, in effect ok, unsure warn, shadow dim; then → product «verdict»
+// and its reason, cut to fit; then → watch, its answer, bar and p. Too wide: the answers lose their bars, then the
+// last answers go behind …
+export function stageSegs(s: ReturnType<typeof stagesOf>, c: FactorySettings | undefined, max: number): Cell[] {
+  const pbar = (p: number, pass: number, fg: string): Cell => {
+    const on = Math.round(p * 5),
+      at = Math.min(4, Math.floor(pass * 5))
+    return [Array.from({ length: 5 }, (_, k) => (k < on ? '█' : k === at ? '┊' : '·')).join(''), fg]
+  }
+  const d = s.product,
+    w = d?.watch
+  let watch: Cell[] = w
+    ? [
+        [` → ${t('factory.stage.watch')} `, C.faint],
+        [`${w.answer} `, w.answer === 'ok' ? C.ok : C.warn],
+        pbar(w.p, watchPass(c), w.answer === 'ok' ? C.ok : C.warn),
+        [` ${fp(w.p)}`, C.dim],
+      ]
+    : []
+  const verdict: Cell[] = d
+    ? [
+        [`${s.fast.length ? ' → ' : ''}${t('factory.stage.product')} `, C.faint],
+        [d.verdict ? `«${d.verdict}»` : t(`factory.outcome.${d.outcome}`), C.text],
+      ]
+    : []
+  const fastOf = (bars: boolean, n: number): Cell[] => [
+    ...s.fast.slice(0, n).flatMap((x, k): Cell[] => {
+      const fg = x.outcome === 'applied' ? C.ok : x.outcome === 'shadow' ? C.dim : C.warn,
+        p = x.p ?? 0
+      return [
+        [`${k ? '  ' : `${t('factory.by.decide')} `}${x.question}${bars ? ' ' : ''}`, fg],
+        ...(bars ? [pbar(p, decidePass(c, x.question), fg)] : []),
+        [` ${fp(p)}${answerWord(x.verdict) && ` ${x.verdict}`}`, fg],
+        ...(x.outcome === 'shadow' ? [[` ${t('factory.outcome.shadow')}`, C.faint] satisfies Cell] : []),
+      ]
+    }),
+    ...(n < s.fast.length ? [['  …', C.faint] satisfies Cell] : []),
+  ]
+  let rest = segW(verdict) + segW(watch)
+  let fast = fastOf(true, s.fast.length)
+  if (segW(fast) + rest > max) fast = fastOf(false, s.fast.length)
+  for (let n = s.fast.length - 1; n > 0 && segW(fast) + rest > max; n--) fast = fastOf(false, n)
+  if (segW(fast) + rest > max) ((watch = []), (rest = segW(verdict)))
+  const room = max - segW(fast) - rest - 1
+  return [
+    ...fast,
+    ...verdict,
+    ...(d?.reason && room > 3 ? [[` ${cut(d.reason.replace(/\s+/g, ' '), room)}`, C.dim] satisfies Cell] : []),
+    ...watch,
+  ]
 }
 
 // A block bar w cells wide between ▕ ▏, 1 full; over 1, ▸ at its end.

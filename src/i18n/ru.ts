@@ -2123,6 +2123,8 @@ export const ru: Record<keyof typeof en, string> = {
   'factory.outcome.escalated': 'тебе',
   'factory.outcome.void': 'решено раньше',
   'factory.outcome.shadow': 'в тени',
+  'factory.stage.product': 'product',
+  'factory.stage.watch': 'watch',
   'factory.log': 'Журнал',
   'factory.writes.apply': 'Применить отмеченные',
   'factory.writes.checked': 'отмечено {n} из {of}',

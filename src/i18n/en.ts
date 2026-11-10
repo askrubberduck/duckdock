@@ -2109,6 +2109,8 @@ export const en = {
   'factory.outcome.escalated': 'to you',
   'factory.outcome.void': 'settled before',
   'factory.outcome.shadow': 'shadow',
+  'factory.stage.product': 'product',
+  'factory.stage.watch': 'watch',
   'factory.log': 'Log',
   'factory.writes.apply': 'Apply checked',
   'factory.writes.checked': '{n} of {of} checked',
