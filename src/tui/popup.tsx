@@ -184,6 +184,7 @@ export function Popup({
   height,
   width = 100,
   hint,
+  border = C.accent,
   children,
 }: {
   title: string
@@ -192,6 +193,7 @@ export function Popup({
   height: number
   width?: number
   hint: string
+  border?: string
   children: ReactNode
 }) {
   const w = Math.max(3, Math.min(cols - 4, width))
@@ -205,7 +207,7 @@ export function Popup({
       height={h}
       zIndex={10}
       border
-      borderColor={C.accent}
+      borderColor={border}
       backgroundColor={C.bg}
       title={title.includes(' › ') ? cutStart(title, w - 4) : cut(title, w - 4)}
       flexDirection="column"

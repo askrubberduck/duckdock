@@ -1675,7 +1675,8 @@ export const ru: Record<keyof typeof en, string> = {
   'tui.d.ticket': 'новый воркспейс из задачи',
   'modal.breakdown':
     'Разобрать на задачи: черновик просит варианты и рабочие единицы, они создаются после вашего утверждения',
-  'tui.factoryKeys': 'ввод — фильтр  ↑↓ выбор  shift+↑↓ порядок очереди  enter выполнить  → читать  esc назад',
+  'tui.factoryKeys':
+    'ввод — фильтр  ↑↓ выбор  shift+↑↓ порядок очереди  enter выполнить  → читать  A остановить всё  R запустить всё  esc назад',
   'tui.ticketKeys': 'ввод — фильтр  ↑↓ выбор  enter начать  → читать  tab разобрать на задачи  esc назад',
   'tui.ticketsTitle': 'Новый воркспейс из задачи',
   'report.period': 'Шаг',
@@ -1883,7 +1884,13 @@ export const ru: Record<keyof typeof en, string> = {
   'factory.stats.blocked': 'заблокировано',
   'factory.stats.running': 'линия идёт',
   'factory.stats.stopped': 'линия стоит',
-  'factory.stats.partStopped': 'линия идёт · стоит {n}',
+  'factory.stats.nStopped': 'стоит {n}',
+  'factory.stats.inWork': 'в работе {n}',
+  'factory.stats.next': 'следующий старт {key} ({project})',
+  'factory.stats.full': 'нет свободного места',
+  'factory.stats.empty': 'очередь пуста',
+  'factory.stopRules':
+    'новых стартов нет · ничего не становится PR, не сдаётся и не вливается · агенты доделывают взятое · решения идут',
   'factory.term.hosts': 'Хосты · слоты и нагрузка',
   'factory.term.more': 'и ещё {n} хост|и ещё {n} хоста|и ещё {n} хостов',
   'factory.rel.release': 'Релиз',

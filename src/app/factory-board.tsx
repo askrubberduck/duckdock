@@ -36,10 +36,16 @@ const Bar = ({ label, v, text, hot }: { label: string; v: number; text: string; 
 // A host's light: stopped (all its lines halted or paused), needs you, a provider out, running (a slot held), else idle. Hot
 // (load over its cores, memory over 90%) is yellow; orange is only "needs you". Both are render functions, not
 // components: the Line's tests find their elements in its tree.
-export function hostBoard(shown: [string, Result<'factory.list'>][], projects: FactoryProject[], loads: Loads) {
+// stop: the whole line stopped (andon), the board in a red frame.
+export function hostBoard(
+  shown: [string, Result<'factory.list'>][],
+  projects: FactoryProject[],
+  loads: Loads,
+  stop: boolean,
+) {
   if (!shown.length) return null
   return (
-    <div className="fac-board">
+    <div className={`fac-board${stop ? ' stop' : ''}`}>
       {shown.map(([host, r]) => {
         const ps = projects.filter((p) => p.host === host),
           held = heldOf(r.slots),

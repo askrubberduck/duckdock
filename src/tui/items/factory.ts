@@ -8,8 +8,10 @@ import {
   classTip,
   epicOf,
   escapable,
+  haltText,
   headOf,
   laneOf,
+  lineProjects,
   laneOrder,
   needsHuman,
   pipText,
@@ -26,7 +28,6 @@ import { key, notify, state, type Key } from '../../client/store.ts'
 import { hot, hotLine, type Loads } from '../../client/system.ts'
 import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import { asProjectId } from '../../ids.ts'
 import {
   GATE,
   RUNNING,
@@ -94,16 +95,9 @@ export function factoryItems(
   const rows = Object.entries(fac)
     .filter(([h]) => connectedHosts().includes(h))
     .flatMap(([host, r]) => {
-      const ids = [
-        ...new Set([
-          ...Object.keys(r.configured).map(asProjectId),
-          ...r.items.map((i) => i.project),
-          ...r.halted,
-          ...r.paused,
-        ]),
-      ]
-      return ids.flatMap((id): Item[] => {
-        const halted = r.halted.includes(id),
+      return lineProjects(r).flatMap((id): Item[] => {
+        const halt = r.halted[id],
+          halted = !!halt,
           paused = (r.paused ?? []).includes(id),
           name = findProject(host, id)?.name ?? id,
           a = r.admission?.[id]
@@ -145,7 +139,7 @@ export function factoryItems(
         }
         const head: Item = {
           id: `${host}/${id}`,
-          left: `── ${name} · ${host}${hd ? ` · ${hd.wip} · ${hd.week}` : ''}${un.n ? ` · ${t('factory.unowned', un)}` : ''}${halted ? ` · ${t('factory.halted')}` : ''}${paused ? ` · ${t('factory.paused')}` : ''} ──`,
+          left: `── ${name} · ${host}${hd ? ` · ${hd.wip} · ${hd.week}` : ''}${un.n ? ` · ${t('factory.unowned', un)}` : ''}${halt ? ` · ${t('factory.halted')} · ${haltText(halt)}` : ''}${paused ? ` · ${t('factory.paused')}` : ''} ──`,
           right: t(halted ? 'factory.resume' : 'factory.halt'),
           fg: halted || paused ? C.err : C.text,
           keep: true,

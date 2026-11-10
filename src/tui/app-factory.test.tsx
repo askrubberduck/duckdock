@@ -3,6 +3,7 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { appHarness, PREFS_DIR } from './app-harness.tsx'
+import { C } from './views.tsx'
 
 // /factory in-process (app-harness.tsx), its lab on: the demo's line (mock: local's demo project), its rows' popups, a
 // ticket's readiness card. The rows and their actions themselves: items/factory.test.ts.
@@ -274,10 +275,38 @@ test("/factory on 100 columns: the line's numbers, the hosts above the list, a t
   )
 })
 
-test('/factory on 200 columns: the hosts beside the list, the sparks on the status line', async () => {
-  const h = await line({ width: 200 })
+test('/factory on 230 columns: the hosts beside the list, the sparks on the status line', async () => {
+  const h = await line({ width: 230 })
   await h.until(
     'the panel beside, the numbers with their sparks',
     (s) => /── demo · local[^\n]*Halt[^\n]*│local +host 4\/–/.test(s) && /your time 0 min ▁{7} /.test(s),
   )
 })
+
+// DD-119: A halts the whole line (each project of each connected host), R resumes it; stopped, the popup's frame is red
+// and the Terminal view opens on the banner: who, when and what the halt holds.
+test('/factory: A halts the whole line, R resumes it; stopped, a red frame and the banner', async () => {
+  const h = await line({ width: 100 })
+  await h.until('running', (s) => /● line running · \d+ running · /.test(s))
+  const red = async () =>
+    (await h.spans()).lines[1]!.spans.some((c) => c.fg.toInts().slice(0, 3).join() === hex(C.err).join()) // the top border
+  expect(await red()).toBe(false)
+  const halts = () => h.calls.filter(([, m]) => m === 'factory.halt')
+  const all = (on: boolean): [string, string, unknown][] => [
+    ['local', 'factory.halt', { project: 'p1', on }],
+    ['server-1', 'factory.halt', { project: 'p2', on }],
+  ]
+  await h.type('A')
+  await h.until('the banner', (s) => /■ LINE STOPPED · you · \d\d:\d\d — no new starts/.test(s))
+  expect(halts()).toEqual(all(true)) // each project of each host
+  expect(await red()).toBe(true)
+  await h.type('R')
+  await h.until('running again', (s) => !s.includes('LINE STOPPED') && /● line running/.test(s))
+  expect(halts().slice(2)).toEqual(all(false))
+  expect(await red()).toBe(false)
+  // A filter typed: A and R are its letters
+  await h.type('xAR')
+  await h.until('filtered', (s) => s.includes('xAR'))
+  expect(halts()).toHaveLength(4)
+})
+const hex = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16))

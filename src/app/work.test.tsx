@@ -194,7 +194,8 @@ test('the ticket page: blockers, criteria verdicts, the rail in time order; the 
   const list = () => ({
     items: [it],
     log,
-    halted: [],
+    halted: {},
+    next: 'empty',
     paused: [],
     decisions: [],
     configured: {},
@@ -350,7 +351,17 @@ test("the ticket page: review rounds with sha and findings, the reviewer chat; t
     tickets: { config: async () => ({ repos: {} }), view: async () => view },
     call: async (h: string, m: string, p: any) =>
       m === 'factory.list'
-        ? { items: [it], log: rows, halted: [], paused: [], decisions: [], configured: {}, admission: {}, lessons: [] }
+        ? {
+            items: [it],
+            log: rows,
+            halted: {},
+            next: 'empty',
+            paused: [],
+            decisions: [],
+            configured: {},
+            admission: {},
+            lessons: [],
+          }
         : m === 'factory.reviews'
           ? [round]
           : (mock.call as any)(h, m, p),
@@ -643,7 +654,17 @@ test("the ticket page: a delivered document is the Factory's DocCard, with the d
     tickets: { config: async () => ({ repos: {} }), view: async () => view },
     call: async (h: string, m: string, p: any) =>
       m === 'factory.list'
-        ? { items: [it], log, halted: [], paused: [], decisions: [], configured: {}, admission: {}, lessons: [] }
+        ? {
+            items: [it],
+            log,
+            halted: {},
+            next: 'empty',
+            paused: [],
+            decisions: [],
+            configured: {},
+            admission: {},
+            lessons: [],
+          }
         : (mock.call as any)(h, m, p),
   } as never
   let el: ReactNode

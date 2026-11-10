@@ -21,6 +21,7 @@ import {
 import type {
   FactoryAdmission,
   FactoryDecision,
+  FactoryHalt,
   FactoryItem,
   FactoryLesson,
   FactoryLog,
@@ -41,7 +42,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
   const { H } = cx
   const fItems: FactoryItem[] = [],
     fLog: FactoryLog[] = [],
-    fHalted = new Set<ProjectId>(),
+    fHalted = new Map<ProjectId, FactoryHalt>(),
     fPaused = new Set<ProjectId>(),
     fDecisions: FactoryDecision[] = [],
     fAdmission: Record<string, FactoryAdmission> = {},
@@ -426,10 +427,18 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         .projects.map((x) => x.id)
         .filter((id) => !p.project || id === p.project) // ids are unique across hosts
       const named: readonly string[] = ids // fAdmission's keys
+      const mine = fItems.filter((i) => ids.includes(i.project))
+      // hostd's next start, its turns between projects aside: the first queued of a running line
+      const first = queueOf(mine, (x) => x.createdAt).find((i) => !fHalted.has(i.project))
       return {
-        items: fItems.filter((i) => ids.includes(i.project)),
+        items: mine,
         log: fLog.filter((l) => ids.includes(l.project)),
-        halted: [...fHalted].filter((id) => ids.includes(id)),
+        halted: Object.fromEntries([...fHalted].filter(([id]) => ids.includes(id))),
+        next: first
+          ? { project: first.project, key: first.key }
+          : mine.some((i) => i.state === 'queued')
+            ? 'full'
+            : 'empty',
         paused: [...fPaused].filter((id) => ids.includes(id)),
         decisions: fDecisions.filter((d) => ids.includes(d.project) && d.pending),
         admission: Object.fromEntries(Object.entries(fAdmission).filter(([id]) => named.includes(id))),
@@ -457,7 +466,10 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         ),
       }
     },
-    'factory.halt': (host, p) => (p.on ? fHalted.add(p.project) : fHalted.delete(p.project), {}),
+    'factory.halt': (host, p) => (
+      p.on ? fHalted.set(p.project, { at: Date.now(), by: 'the human' }) : fHalted.delete(p.project),
+      {}
+    ),
     'factory.ready': (host, p) => {
       const f = cx.call(host, 'settings.get', { project: p.project }).effective.factory ?? {},
         no = cx.call(host, 'settings.get', { project: p.project }).effective.factory

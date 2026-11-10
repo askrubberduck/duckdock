@@ -1,11 +1,12 @@
 import { useState, useEffect } from 'react'
 
+import { lineProjects } from '../../client/lane.ts'
 import { pollLoads, type Loads } from '../../client/system.ts'
 import { FACTORY_FALLBACK_MS } from '../../client/ticket-lane.ts'
 import { type Client } from '../../client/types.ts'
 import { feed, onViewEnd, buildingIn } from '../../client/views.ts'
 import { type FactoryMetrics, type Result, type ProjectId } from '../../protocol.ts'
-import { connectedHosts } from '../nav.ts'
+import { connectedHosts, run } from '../nav.ts'
 import { type ViewsLab } from '../views-lab.ts'
 import { type Nav } from './use-nav.ts'
 
@@ -68,6 +69,28 @@ export function useFactory(m: FactoryModel) {
     return () => void (onViewEnd(null), clearInterval(timer), off())
   }, [facOpen, viewsOn()])
 
-  return { fac, setFac, loads, metrics }
+  // /factory's A and R: the whole line halted (resumed), each project of each connected host not so already; then
+  // each host's list again.
+  const haltLine = (on: boolean) =>
+    run(
+      Promise.all(
+        connectedHosts().flatMap((h) => {
+          const r = fac[h]
+          return r
+            ? [
+                Promise.all(
+                  lineProjects(r)
+                    .filter((id) => !!r.halted[id] !== on)
+                    .map((id) => call(h, 'factory.halt', { project: id, on })),
+                )
+                  .then(() => call(h, 'factory.list', {}))
+                  .then((x) => setFac((m) => ({ ...m, [h]: x }))),
+              ]
+            : []
+        }),
+      ),
+    )
+
+  return { fac, setFac, loads, metrics, haltLine }
 }
 export type Factory = ReturnType<typeof useFactory>

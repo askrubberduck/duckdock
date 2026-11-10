@@ -14,6 +14,7 @@ import {
   classNames,
   critsOf,
   factsOf,
+  haltText,
   HUMAN_FACTS,
   MERGE_FACTS,
   pathOf,
@@ -79,6 +80,7 @@ export type LineModel = {
   inbox: NeedEntry[]
   needK: Set<string>
   gateK: Set<string>
+  banner: string // the stopped line's (andon), '' while it runs
 }
 export type LineActions = {
   go: (fv: FactoryView) => void
@@ -359,10 +361,34 @@ export const lineRow = (
 }
 
 export const factoryLine = (
-  { client, pre, lists, err, tick, form, bare, ctx, typesafe, shown, loads, projects, candidates, first }: LineModel,
+  {
+    client,
+    pre,
+    lists,
+    err,
+    tick,
+    form,
+    bare,
+    ctx,
+    typesafe,
+    shown,
+    loads,
+    projects,
+    candidates,
+    first,
+    banner,
+  }: LineModel,
   { setUp, setTick, setBare, setCtx, act, row }: LineActions,
 ) => (
   <>
+    {banner && (
+      <div
+        className="fac-strip stop"
+        data-andon
+      >
+        {banner}
+      </div>
+    )}
     {shown.flatMap(([host, r]) =>
       r.providers.map((x) => (
         <div
@@ -392,7 +418,9 @@ export const factoryLine = (
           <span className="mark" />
           <span>
             <b>{p.name}:</b>{' '}
-            {[p.halted && t('factory.halted'), p.paused && t('factory.paused')].filter(Boolean).join(' · ')}
+            {[p.halted && `${t('factory.halted')} · ${haltText(p.halted)}`, p.paused && t('factory.paused')]
+              .filter(Boolean)
+              .join(' · ')}
           </span>
           <span className="grow" />
           {p.paused && (
@@ -414,7 +442,7 @@ export const factoryLine = (
         </div>
       ))}
     <div className="fac-body">
-      {hostBoard(shown, projects, loads)}
+      {hostBoard(shown, projects, loads, !!banner)}
       {form && (
         <EnqueueForm
           client={client}

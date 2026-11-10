@@ -36,6 +36,7 @@ type PopupViewModel = Pick<Loadout, 'modelTarget' | 'slotLabel'>
     menuItems: (m: Extract<Pop, { k: 'menu' }>) => Item[]
     facHosts: () => Cell[][]
     facStats: (max: number) => Cell[]
+    facBanner: () => string // the stopped line's (andon), '' while it runs
     slashRows: (max: number, w: number) => ReactNode
     syntax: SyntaxStyle
   }
@@ -48,6 +49,7 @@ export function popupView(m: PopupViewModel) {
     cur,
     details,
     docRef,
+    facBanner,
     facHosts,
     facStats,
     formFields,
@@ -158,6 +160,7 @@ export function popupView(m: PopupViewModel) {
         ? []
         : [...all.slice(0, shown * 2), ...(rest ? [[[t('factory.term.more', { n: rest }), C.dim] satisfies Cell]] : [])]
     const over = hosts.length && !side ? hosts.length + 2 : 0
+    const banner = pop.kind === 'factory' ? facBanner() : ''
     const title = popTitle(pop)
     keysHint =
       pop.kind === 'views'
@@ -178,7 +181,7 @@ export function popupView(m: PopupViewModel) {
         q={pop.q}
         items={items}
         idx={selAt(pop, items)}
-        height={h - 4 - over - (term ? 1 : 0)}
+        height={h - 4 - over - (term ? 1 : 0) - (term && banner ? 1 : 0)}
         prompt={pop.kind === 'add' ? `${pop.host}:` : '/'}
         pick={(idx) => (setPop({ ...pop, idx, sel: items[idx]?.id }), press('return'))}
       />
@@ -203,12 +206,22 @@ export function popupView(m: PopupViewModel) {
         height={h}
         width={term ? cols - 4 : pop.kind === 'log' || pop.kind === 'factory' || pop.kind === 'facSettings' ? 100 : 72}
         hint={keysHint}
+        border={banner ? C.err : undefined}
       >
         {term ? (
           <box
             flexDirection="column"
             flexGrow={1}
           >
+            {banner && (
+              <text
+                fg={C.err}
+                flexShrink={0}
+                wrapMode="none"
+              >
+                {cut(banner, cols - 6)}
+              </text>
+            )}
             {segsText(facStats(cols - 6))}
             <box
               flexDirection={side ? 'row' : 'column'}

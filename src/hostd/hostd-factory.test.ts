@@ -80,16 +80,26 @@ test('limit: dollars', async () => {
   expect((await reach('ENG-6', 'waiting-human')).reason).toBe('over $0.9')
 })
 
-test('wip: one chat at a time; halt holds the queue', async () => {
+test('wip: one chat at a time; halt holds the queue, when and by whom; the next start', async () => {
   const { c, p, list, reach } = await line('hang', { wip: 1 })
+  expect((await list()).next).toBe('empty')
   for (const k of ['ENG-7', 'ENG-8', 'ENG-9']) await c.call('factory.enqueue', { project: p.id, key: k })
   await reach('ENG-7', 'working')
   await aTick() // a tick past it
   expect((await list()).items.map((x) => x.state)).toEqual(['working', 'queued', 'queued'])
   expect(await c.call<Session[]>('session.list')).toHaveLength(1)
 
+  expect((await list()).next).toEqual({ project: p.id, key: 'ENG-8' }) // once ENG-7's place frees
+
+  const at = Date.now()
   await c.call('factory.halt', { project: p.id, on: true })
-  expect((await list()).halted).toEqual([p.id])
+  const l = await list()
+  expect(l.halted).toEqual({ [p.id]: { at: expect.any(Number), by: 'the human' } })
+  expect(l.halted[p.id]!.at).toBeGreaterThanOrEqual(at)
+  expect(l.next).toBe('full') // queued, none can start
+  await c.call('factory.halt', { project: p.id, on: false })
+  expect((await list()).halted).toEqual({})
+  expect((await list()).next).toEqual({ project: p.id, key: 'ENG-8' })
 })
 
 test('an item waiting for the human holds its wip place', async () => {

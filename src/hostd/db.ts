@@ -10,6 +10,7 @@ import type {
   AgentEvent,
   AgentKind,
   ContextUsage,
+  FactoryHalt,
   HostSettings,
   PermissionMode,
   Project,
@@ -525,13 +526,13 @@ type SessionOpts = {
   reviewOf?: SessionId
   itemReviewOf?: SessionId
 }
-// The project's factory switches (factory.ts switches): halted (factory.halt); paused: its autopass (rules and the
+// The project's factory switches (factory.ts switches): halted (factory.halt: when and by whom); paused: its autopass (rules and the
 // product's verdicts taking effect by themselves), after blocks blocked decisions in a row (factory.resume).
 // signed, tested, cut: [factory.release]'s (cut): the human's sign-off (a sha's prefix), the test's outcome on a
 // candidate (why: the fact it failed, null a pass), the recipe's (out: what its tickets show); blocking: the escaped
 // keys R2 waits on (FactoryItem.unsettled); awaiting: the candidate R5 waits on (factory.list signoff).
 export type FactorySwitches = {
-  halted?: boolean
+  halted?: FactoryHalt
   paused?: boolean
   blocks?: number
   signed?: string

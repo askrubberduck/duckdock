@@ -41,6 +41,7 @@ import {
   retryLeft,
   roleAcceptor,
   holds,
+  nextStart,
   picks,
   routeFrom,
   seatOf,
@@ -204,6 +205,17 @@ describe('wip room', () => {
       ),
     ).toEqual(['B', 'E']) // can: C may not start
     expect(pick([{ ...at('A', 'queued', null, 'p', 1), blocked: 1 }, at('B', 'queued')], { p: 1 })).toEqual(['B']) // blocked: off the queue
+  })
+  test("the next start: picks' first, places or not; queued ones none can start: full; none queued: empty", () => {
+    const items = [at('A', 'working'), at('B', 'queued'), at('E', 'queued', null, 'q')]
+    expect(nextStart(items, new Set(), () => true, null)).toEqual({ project: asProjectId('p'), key: 'B' })
+    expect(nextStart(items, new Set(), () => true, asProjectId('p'))).toEqual({ project: asProjectId('q'), key: 'E' })
+    expect(
+      nextStart(items, new Set(['p\nB', 'q\nE']), () => true, null),
+      'both starting',
+    ).toBe('full')
+    expect(nextStart(items, new Set(), () => false, null)).toBe('full')
+    expect(nextStart([at('A', 'working')], new Set(), () => true, null)).toBe('empty')
   })
   test('rerank: the middle of its new neighbours; ties make room', () => {
     const q = [

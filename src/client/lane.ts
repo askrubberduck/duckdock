@@ -1,14 +1,17 @@
 // The ticket lane, as both clients read a factory item: its stage pips (the ticket page's and the queue's), its place
 // in the queue (lanes in order: needs you, running, queued, blocked, held, done) and one sentence of where it stands.
 import { t } from '../i18n/index.ts'
+import { asProjectId } from '../ids.ts'
 import {
   AFTER_MERGE,
   type AskOption,
   ENDS,
   factoryClasses,
   FACTORY_DEFAULTS,
+  type FactoryHalt,
   type FactoryItem,
   type FactoryLog,
+  type FactoryNext,
   type FactoryMetrics,
   type FactoryReview,
   type FactorySettings,
@@ -28,8 +31,8 @@ import {
   type TodoItem,
 } from '../protocol.ts'
 import { acceptanceOf, type Ticket, type TicketView } from '../tickets-shared.ts'
-import { REVIEW_ROLE } from './look.ts'
-import { ago } from './store.ts'
+import { fmtTime, REVIEW_ROLE } from './look.ts'
+import { ago, state } from './store.ts'
 import type { Card, WorkWs } from './work.ts'
 
 // The line's stations in order; a pip each: d done, c current, w current and waiting for you, x failed, h held
@@ -125,8 +128,17 @@ export function lineStats(lists: Result<'factory.list'>[], metrics: FactoryMetri
     escaped: sum((m) => m.closed.escaped),
     blocked: lists.reduce((n, r) => n + r.items.filter((i) => i.blocked).length, 0),
     needs: lists.reduce((n, r) => n + factoryCounts(r).needs, 0),
-    stopped: lists.reduce((n, r) => n + new Set([...r.halted, ...r.paused]).size, 0), // halted or paused
-    projects: lists.reduce((n, r) => n + new Set([...Object.keys(r.configured), ...r.halted, ...r.paused]).size, 0),
+    stopped: lists.reduce((n, r) => n + new Set([...Object.keys(r.halted), ...r.paused]).size, 0), // halted or paused
+    projects: lists.reduce((n, r) => n + lineProjects(r).length, 0),
+    running: lists.reduce((n, r) => n + r.items.filter((i) => RUNNING.includes(i.state)).length, 0),
+    // over the hosts: the first one's key, else none can start on one (full), else empty
+    next: lists.reduce<FactoryNext>(
+      (a, r) => (typeof a === 'object' ? a : typeof r.next === 'object' || r.next === 'full' ? r.next : a),
+      'empty',
+    ),
+    halt: lists
+      .flatMap((r) => Object.values(r.halted))
+      .reduce<FactoryHalt | null>((a, h) => (a && a.at >= h.at ? a : h), null), // the newest
     trend: {
       usd: days.map((d) => (d.kept ? d.usd / d.kept : null)),
       fpy: days.map((d) => (d.n ? d.k / d.n : null)),
@@ -147,16 +159,37 @@ export const spark = (v: (number | null)[]) => {
     .join('')
 }
 
-// The line's andon over every project: running, stopped (all halted or paused), or running with some stopped.
-export const andon = (s: LineStats) => ({
-  stopped: s.stopped > 0 && s.stopped >= s.projects,
-  text:
-    s.stopped === 0
-      ? t('factory.stats.running')
-      : s.stopped >= s.projects
-        ? t('factory.stats.stopped')
-        : t('factory.stats.partStopped', { n: s.stopped }),
-})
+// The projects a host's line shows: set up, with items, halted or paused.
+export const lineProjects = (r: Result<'factory.list'>) => [
+  ...new Set([
+    ...Object.keys(r.configured).map(asProjectId),
+    ...r.items.map((i) => i.project),
+    ...Object.keys(r.halted).map(asProjectId),
+    ...r.paused,
+  ]),
+]
+// A halt as the line shows it: who, and when.
+export const haltText = (h: FactoryHalt) => `${byText(h.by, null)} · ${fmtTime(h.at)}`
+// The line's andon over every project: running (how many items, the next start), stopped (all halted or paused: who
+// halted, when), or running with some stopped.
+export const andon = (s: LineStats) => {
+  const stopped = s.stopped > 0 && s.stopped >= s.projects,
+    n = s.next,
+    name = (id: ProjectId) => state.hosts.flatMap((h) => h.projects).find((p) => p.id === id)?.name ?? id
+  const next =
+    typeof n === 'object'
+      ? t('factory.stats.next', { key: n.key, project: name(n.project) })
+      : t(n === 'full' ? 'factory.stats.full' : 'factory.stats.empty')
+  const who = s.halt ? ` · ${haltText(s.halt)}` : ''
+  return {
+    stopped,
+    text: stopped
+      ? `${t('factory.stats.stopped')}${who}`
+      : `${t('factory.stats.running')} · ${t('factory.stats.inWork', { n: s.running })} · ${next}${s.stopped ? ` · ${t('factory.stats.nStopped', { n: s.stopped })}` : ''}`,
+    // the stopped line's band: what the halt holds
+    banner: stopped ? `■ ${t('factory.stats.stopped').toLocaleUpperCase()}${who} — ${t('factory.stopRules')}` : '',
+  }
+}
 
 export const LANES = ['needs', 'running', 'queued', 'blocked', 'held', 'done'] as const
 export type Lane = (typeof LANES)[number]
