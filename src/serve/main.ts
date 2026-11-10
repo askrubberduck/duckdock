@@ -1,6 +1,3 @@
-// `duckdock serve`: backend for the desktop webview. Runs the same Client as the TUI and exposes it,
-// plus PTYs, over one token-guarded WebSocket on 127.0.0.1 (wire.ts). Exits when stdin closes.
-import './env.ts' // first: fixes PATH before anything spawns
 import { tmpdir } from 'node:os'
 import { posix } from 'node:path'
 
@@ -42,6 +39,9 @@ import { lifetime } from '../lifetime.ts'
 import type { Method } from '../protocol.ts'
 import { parse, tracker } from '../settings-schema.ts'
 import { patchTrackers, trackersView } from '../tickets.ts'
+// `duckdock serve`: backend for the desktop webview. Runs the same Client as the TUI and exposes it,
+// plus PTYs, over one token-guarded WebSocket on 127.0.0.1 (wire.ts). Exits when stdin closes.
+import { localeOf } from './env.ts' // first: fixes PATH before anything spawns
 import { applyState, backend, checkLinks, known, loadoutMsg, saveTrackers, ticketOp } from './handlers.ts'
 import { panel } from './panel.ts'
 import { BUSY, errorFrame, type FromServe, type ToServe } from './wire.ts'
@@ -315,7 +315,7 @@ export async function main() {
               : m.argv
         const p = Bun.spawn(argv, {
           cwd: mock ? tmpdir() : undefined,
-          env: { ...process.env, TERM: 'xterm-256color' },
+          env: { ...process.env, TERM: 'xterm-256color', ...localeOf(m.host) },
           terminal: {
             cols: m.cols,
             rows: m.rows,

@@ -22,7 +22,7 @@ Conductor-like TUI for running Claude Code / Codex sessions on own SSH hosts. Bu
   - `src/client/**`, `src/serve/**`, `src/adapters/**`, root `src/*.ts`: `bun run test:core`.
   - More than one zone: `bun run test`. `src/protocol.ts`, `src/test-setup.ts`, a harness or
     `package.json`: `bun run test:all`.
-  - Before a PR: one `bun run test:all`, never during edit iterations.
+  - A PR runs its zones' tests. One `bun run test:all` runs only before a release.
   - Put a new test in its zone's directory. A `src/app` test that spawns a process (hostd, serve,
     tmux, git) moves from `test:ui` to `test:core`: add it to the `--path-ignore-patterns` of
     `test:ui` and to the paths of `test:core`. `test:ui` stays pure.
@@ -188,8 +188,8 @@ Conductor-like TUI for running Claude Code / Codex sessions on own SSH hosts. Bu
 - A refactor changes no output: the same messages, request order, SQL text, bound values, broadcast
   order and timers. Existing tests pass with their expectations unchanged. A behaviour change goes in
   its own commit, says so in its message, and needs the human's decision.
-- Each step is its own PR, gets an independent review, and runs one `bun run test:all` on the
-  rebased branch before the merge. If `main` moves after that and its new commits touch none of
+- Each step is its own PR, gets an independent review, and runs its zones' tests on the rebased
+  branch before the merge. If `main` moves after that and its new commits touch none of
   the PR's files or what they use, merge as is: no second gate, no second run. A harness,
   `src/test-setup.ts`, `package.json` or `scripts/test.sh` always counts as used. Fix the review's
   findings, or say in the PR why one waits.
@@ -227,7 +227,7 @@ Answer in the human's language (usually Russian).
 
 ## Release
 
-`scripts/release.sh X.Y.Z <notes>` (`--dry-run` prints the commands). It refuses outside the main
+Run one `bun run test:all` on `main` first. `scripts/release.sh X.Y.Z <notes>` (`--dry-run` prints the commands). It refuses outside the main
 checkout (first entry of `git worktree list`), on a dirty tree or behind `origin/main`: a dirty tree
 stamps `-dirty` into the build id. It needs the `bun install --os='*' --cpu='*'` above. The notes
 file's first line is the title phrase (`vX.Y.Z — <phrase>`, one line in the style of past titles);

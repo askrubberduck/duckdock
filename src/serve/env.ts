@@ -12,3 +12,8 @@ const again = (why: string) => {
   )
 }
 if (!process.env.TERM) process.env.PATH = await loginPath(undefined, undefined, again)
+// launchd gives no locale either: tmux in a local pty prints non-ASCII as _, zsh cannot edit it. LC_CTYPE: the charset
+// only, not the language of messages. Local only: ssh sends LC_* on, to a host that may lack en_US.UTF-8.
+const { LC_ALL, LC_CTYPE, LANG } = process.env
+export const localeOf = (host: string) =>
+  host === 'local' && !(LC_ALL || LC_CTYPE || LANG) ? { LC_CTYPE: 'en_US.UTF-8' } : {}
