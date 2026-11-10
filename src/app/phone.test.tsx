@@ -374,7 +374,7 @@ test("an escaped defect: a held row's own action (a kept one's window is over), 
   m.done()
 })
 
-test("a chat's approval, plan and question at 390 px on a paired phone: their answers, no hand-off (session.handoff is closed)", () => {
+test("a chat's approval, plan and question at 390 px on a paired phone: their answers, the plan's hand-off too", () => {
   const plan = {
     type: 'approval_request',
     id: 'p',
@@ -385,10 +385,8 @@ test("a chat's approval, plan and question at 390 px on a paired phone: their an
     ts: 0,
   } as const
   const strip = () => html(createElement(ApprovalStrip, { ask: plan, approve: () => {}, plan: () => {} }))
-  expect(strip()).toContain(t('ap.handoff'))
   ;(width(390), asRemote(true))
-  expect(strip()).not.toContain(t('ap.handoff'))
-  for (const b of [t('ap.approve'), t('ap.deny')]) expect(strip()).toContain(b)
+  for (const b of [t('ap.approve'), t('ap.deny'), t('ap.handoff')]) expect(strip()).toContain(b)
   const bash = html(
     createElement(ApprovalStrip, {
       ask: {

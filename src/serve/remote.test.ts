@@ -272,6 +272,33 @@ test('allowlist: hostd methods and serve ops off it are refused, rights never ra
       })
     ).error ?? '',
   ).not.toStartWith('refused:')
+  // A plan's hand-off is as its approval: plan off goes from a chat whose plan waits, else not; a new workspace only
+  // as a worktree of the chat's.
+  const call = (method: string, params: object) => c.rpc({ op: 'call', host: 'local', method, params })
+  const src = (await call('session.create', { workspace: 'a3f9', agent: 'claude', plan: true })).result
+  const off = () => call('session.create', { workspace: 'a3f9', agent: 'claude', plan: false, from: src.id })
+  expect((await off()).error).toStartWith('refused:') // no plan waits yet
+  await refused({
+    op: 'call',
+    host: 'local',
+    method: 'session.create',
+    params: { workspace: 'a3f9', agent: 'claude', from: 's1' },
+  })
+  await call('session.send', { session: src.id, text: 'plan the retry' })
+  let handed: { error?: string } = { error: 'refused:' }
+  for (let i = 0; i < 50 && handed.error?.startsWith('refused:'); i++) (await Bun.sleep(100), (handed = await off()))
+  expect(handed.error ?? '').not.toStartWith('refused:')
+  await refused({ op: 'call', host: 'local', method: 'workspace.create', params: { project: 'p1', mode: 'folder' } })
+  await refused({ op: 'call', host: 'local', method: 'workspace.create', params: { project: 'p1', mode: 'worktree' } })
+  await refused({
+    op: 'call',
+    host: 'local',
+    method: 'workspace.create',
+    params: { project: 'p2', mode: 'worktree', from: 'a3f9' },
+  }) // a3f9 is p1's
+  expect(
+    (await call('workspace.create', { project: 'p1', mode: 'worktree', from: 'a3f9' })).error ?? '',
+  ).not.toStartWith('refused:')
   // Move blobs are the Mac's: a device fills no blob slot (the phone's images go by session.image).
   await refused({ op: 'call', host: 'local', method: 'blob.write', params: { offset: 0, data: '' } })
   await refused({ op: 'call', host: 'local', method: 'blob.read', params: { token: 'x', offset: 0 } })
