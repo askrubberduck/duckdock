@@ -234,6 +234,10 @@ export function chatActs(deps: ChatDeps) {
           })
           .then((s) => (clear(), setPrefs({ bypassNoted: true }), deps.pickChat(host, s))),
       )
+    } else if (deps.cur && deps.thePlan !== undefined && !deps.bang && !deps.text.trim().startsWith('/')) {
+      // A plan waiting: the text is a comment on it (a deny with it), planning goes on; only Approve approves.
+      if (deps.att.atts.length) notify(t('ap.planNoImages'), 'error')
+      else planAct('deny')
     } else if (deps.cur && deps.text.trim() === '/compact')
       sent(deps.call(deps.cur.host.name, 'session.compact', { session: deps.cur.session.id }))
     else if (deps.cur && deps.bang)

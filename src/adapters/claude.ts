@@ -136,6 +136,7 @@ export function mapClaudeMessage(
     nested?: Set<string>
     progress?: Map<string, string>
     acc?: ReturnType<typeof claudeAcc>
+    stopped?: boolean // interrupt() asked: the turn's error_during_execution is that stop, no error
   },
 ): AdapterEvent[] {
   const out: AdapterEvent[] = []
@@ -299,9 +300,12 @@ export function mapClaudeMessage(
     const w = rateLimitWindow(m.rate_limit_info)
     if (w) out.push({ type: 'usage', windows: [w] })
   } else if (m.type === 'result') {
-    if (m.subtype !== 'success')
+    const stop = cost.stopped && m.subtype === 'error_during_execution'
+    cost.stopped = false
+    if (m.subtype !== 'success' && !stop)
       out.push({ type: 'error', message: `claude: ${m.subtype} ${m.errors.join('; ')}`.trim() })
-    else if (m.is_error) out.push({ type: 'error', message: `claude: ${m.result || 'API error'}` }) // a turn that ended on an API error
+    else if (m.subtype === 'success' && m.is_error)
+      out.push({ type: 'error', message: `claude: ${m.result || 'API error'}` }) // a turn that ended on an API error
     const d = m.total_cost_usd - cost.total
     cost.total = m.total_cost_usd
     const ws = Object.entries(m.modelUsage ?? {})
@@ -597,7 +601,7 @@ export const neverRules = (us: PermissionUpdate[]) =>
 export function claudeOptions(
   opts: AdapterStart,
   exe: string,
-  pending: Map<string, (d: ApprovalDecision, message?: string) => void>,
+  pending: Map<string, (d: ApprovalDecision, message?: string, stop?: boolean) => void>,
   asked = new Map<string, (a: string[][] | null) => void>(),
   deny: (rules: string[]) => void = () => {},
 ): Options {
@@ -697,8 +701,8 @@ export function claudeOptions(
         return { behavior: 'deny', message: 'Denied by the human for the rest of this session' }
       const grant = suppressAlwaysAllowRule || exit ? undefined : suggestions?.length ? suggestions : undefined
       const always = grant && alwaysOf(grant)
-      const decision = new Promise<{ d: ApprovalDecision; m?: string }>((r) => {
-        pending.set(id, (d, m) => r({ d, m }))
+      const decision = new Promise<{ d: ApprovalDecision; m?: string; stop?: boolean }>((r) => {
+        pending.set(id, (d, m, stop) => r({ d, m, stop }))
         signal.addEventListener('abort', () => (pending.delete(id), r({ d: 'deny' })), { once: true })
       })
       // reason: why the CLI asks (a bypass chat asks rarely), shown as codex's input.reason, unless the tool has its own
@@ -706,7 +710,7 @@ export function claudeOptions(
       const input =
         decisionReason && toolInput.reason === undefined ? { ...toolInput, reason: decisionReason } : toolInput
       opts.emit({ type: 'approval_request', id, tool, input, ...(always && { always }) })
-      const { d, m } = await decision
+      const { d, m, stop } = await decision
       if (d === 'never') {
         const rules = neverRules(grant ?? []),
           dirs = (grant ?? []).flatMap((u) =>
@@ -725,13 +729,16 @@ export function claudeOptions(
       if (d === 'deny')
         return {
           behavior: 'deny',
-          message: exit
-            ? m
-              ? `The human did not approve the plan: ${m}`
-              : 'The human did not approve the plan; stay in plan mode and revise it with them'
-            : m
-              ? `Denied by the human: ${m}`
-              : 'Denied by the human',
+          message:
+            stop && m
+              ? m
+              : exit
+                ? m
+                  ? `The human commented on the plan without approving it: ${m}. Stay in plan mode: answer them or revise the plan, then call ExitPlanMode again.`
+                  : 'The human did not approve the plan; stay in plan mode and revise it with them'
+                : m
+                  ? `Denied by the human: ${m}`
+                  : 'Denied by the human',
         }
       if (exit)
         return {
@@ -787,7 +794,7 @@ export const claude: AdapterFactory = async (opts) => {
     wake = null
   }
 
-  const pending = new Map<string, (d: ApprovalDecision, message?: string) => void>()
+  const pending = new Map<string, (d: ApprovalDecision, message?: string, stop?: boolean) => void>()
   const asked = new Map<string, (a: string[][] | null) => void>()
   let agentSessionId: string | null = opts.resume ?? null
   let unagent: Promise<void> | undefined
@@ -904,14 +911,16 @@ export const claude: AdapterFactory = async (opts) => {
       return agentSessionId
     },
     send(text, images) {
+      if (!cost.inTurn) cost.stopped = false // an interrupt of an idle chat stops nothing: no later error is its
       queue.push(claudeContent(text, images))
       push()
     },
     async interrupt() {
+      cost.stopped = true
       await q.interrupt()
     },
-    approve(id, decision, message) {
-      pending.get(id)?.(decision, message)
+    approve(id, decision, message, stop) {
+      pending.get(id)?.(decision, message, stop)
       pending.delete(id)
     },
     answer(id, answers) {

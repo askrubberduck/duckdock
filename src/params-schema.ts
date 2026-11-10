@@ -336,6 +336,7 @@ export const PARAMS = {
     permission: permission.optional(),
     prompt: str.optional(),
     images: images.optional(),
+    from: sessionId.optional(), // the chat this one continues (a plan's hand-off): it gets a handoff event
   }),
   'session.configure': P({
     ...session,
@@ -381,6 +382,7 @@ export const PARAMS = {
     id: str,
     decision: oneOf(['allow', 'deny', 'always', 'never']),
     message: upTo(MAX_SEND).optional(),
+    stop: bool.optional(), // then the turn stops; the message goes to the agent alone, no user message (a plan's hand-off)
   }),
   // The handler checks them against the questions.
   'session.answer': P({

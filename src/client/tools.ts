@@ -402,8 +402,9 @@ export function planHead(plan: string, decision?: ApprovalDecision) {
 }
 export type PlanAct = 'approve' | 'deny' | 'toChat' | 'toWorkspace'
 // A plan's answer with the user's text ("": none). approve, then the text as the next message; deny with it as the
-// reason; a hand-off starts a chat implementing the plan, here or in a worktree of this one's tree, the text its own
-// next message, then denies and stops this one: that chat.
+// reason (a message sent while the plan waits is such a deny: planning goes on); a hand-off starts a chat implementing
+// the plan, here or in a worktree of this one's tree, linked from this one, the text its own next message, then
+// denies and stops this one (stop: the agent alone reads why): that chat.
 export async function answerPlan(
   call: Client['call'],
   host: string,
@@ -413,8 +414,8 @@ export async function answerPlan(
   act: PlanAct,
   text: string,
 ): Promise<Session | undefined> {
-  const answer = (decision: ApprovalDecision, message: string) =>
-    call(host, 'session.approve', { session: s.id, id, decision, ...(message && { message }) })
+  const answer = (decision: ApprovalDecision, message: string, stop?: true) =>
+    call(host, 'session.approve', { session: s.id, id, decision, ...(message && { message }), ...(stop && { stop }) })
   if (act === 'approve')
     return void (await answer('allow', ''), text && (await call(host, 'session.send', { session: s.id, text })))
   if (act === 'deny') return void (await answer('deny', text))
@@ -437,9 +438,9 @@ export async function answerPlan(
     ...(s.fast && { fast: true }),
     plan: false,
     prompt: `Implement this plan:\n\n${plan}`,
+    from: s.id,
   })
   if (text) await call(host, 'session.send', { session: to.id, text })
-  await answer('deny', 'Plan handed off to another chat; stop.')
-  await call(host, 'session.interrupt', { session: s.id })
+  await answer('deny', 'The plan was handed off to another chat to implement; stop here.', true)
   return to
 }

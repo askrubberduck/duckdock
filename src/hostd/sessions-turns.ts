@@ -992,6 +992,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       },
     ) {
       const w = mods().liveWs(p.workspace)
+      const src = p.from && liveSession(p.from) // checked before the chat is made
       const { plan, ...opts } = checkSessionOpts(p)
       if (plan && !AGENT_TRAITS[p.agent].plan) throw new Error(`${p.agent} has no plan mode`)
       if (AGENT_TRAITS[p.agent].plan && (plan ?? settings.effective(w.projectId).plan ?? true))
@@ -999,6 +1000,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       const { model, effort, fast, options } = settings.spawn(p.agent, w.projectId, opts) // fail now, naming a missing secret, rather than on first send
       await check(p.agent, w.projectId, model, effort, fast, options)
       mods().liveWs(p.workspace) // still there after a check that listed the agent's models
+      if (p.from) liveSession(p.from) // the source too
       if (checkImages(p.images).length && p.prompt?.startsWith('/')) throw new Error('a slash command takes no images') // as send would, after the chat was made
       const id = newId()
       const permission = p.permission ?? settings.defaultPermission(p.agent, w.projectId) ?? 'bypass'
@@ -1018,6 +1020,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       const from = link?.handoffFrom ? db.get(link.handoffFrom) : undefined
       if (link?.title && from && from.title !== from.workspace.name && !w.label && defaultNamed(w))
         (db.setLabel(w.id, link.title), mods().wsChanged(w.id))
+      if (src) append(src.id, { type: 'handoff', to: id, agent: p.agent })
       if (p.prompt || p.images?.length)
         await api.send({ session: id, text: p.prompt ?? '', ...(p.images?.length && { images: p.images }) })
       return must(id)
@@ -1277,9 +1280,11 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         decision = edit && p.decision === 'always' ? 'allow' : p.decision // an edit: this one only
       append(p.session, { type: 'approval_resolved', id: p.id, decision })
       mcp?.decided?.(p.session, p.id, decision === 'allow')
-      if (p.message) append(p.session, { type: 'user', text: p.message })
+      if (p.message && !p.stop) append(p.session, { type: 'user', text: p.message })
       setStatus(p.session, turnStatus(l)) // others still wait
-      ;(await l.adapter).approve(p.id, decision, p.message)
+      const a = await l.adapter
+      a.approve(p.id, decision, p.message, p.stop)
+      if (p.stop) (stopShells(p.session), await a.interrupt())
       return {}
     },
 

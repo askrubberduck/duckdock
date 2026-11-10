@@ -159,6 +159,22 @@ test('an outdated hostd whose idle chat has background work is not replaced unde
   })
 })
 
+test("session.create from: a plan's hand-off links the new chat both ways; an unknown source makes no chat", async () => {
+  const src = await repo()
+  const server = await start(await temp())
+  const c = await client(server.path)
+  const s = await chat(c, src, 'worktree')
+  const n = await c.call<Session>('session.create', { workspace: s.workspace.id, agent: 'claude', from: s.id })
+  expect(n.handoffFrom).toBe(s.id)
+  const link = (await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })).at(-1)
+  expect(link).toMatchObject({ type: 'handoff', to: n.id, agent: 'claude' })
+  const before = (await c.call<Session[]>('session.list')).length
+  await expect(c.call('session.create', { workspace: s.workspace.id, agent: 'claude', from: 'nope' })).rejects.toThrow(
+    'no session nope',
+  )
+  expect(await c.call<Session[]>('session.list')).toHaveLength(before)
+})
+
 test('session.handoff: new chat in the workspace starts with the condensed transcript; linked both ways; refused mid-turn', async () => {
   const src = await repo()
   const server = await start(await temp())
