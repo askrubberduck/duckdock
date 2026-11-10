@@ -273,7 +273,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       throw new Error(`git push: ${settings.redact(push.stderr.trim() || `exit ${push.code}`, h.secrets)}`)
     if (from === 'waiting-human' ? must(r.project, r.key).state !== from : !still(r, from)) return // the human's: no limit holds it
     // The run's own PR already (rereview: its head moved, reviewed again): the same PR, no gh pr create.
-    const had = store.prMade(r)
+    const had = store.prOf(r)
     // An open PR of the branch already (made outside the line, or by an earlier run): the push above is on it, adopted.
     // Its URL is the one gh names after "already exists:", never looked up: a lookup by branch name can find a fork's or
     // another base's.
@@ -451,7 +451,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       else if (w === 'landed' && b) {
         // Its landed SHA (the merge's log row: kept has none on the item) in the branch the dependent starts from
         // (the project's, else origin's default), as origin has it now.
-        const sha = store.landedOf(b)
+        const sha = store.movedTo(b, 'merged')
         if (!dir || !SHA.test(sha ?? '')) {
           why.set(k, `${b.state}, no landed SHA`)
           continue

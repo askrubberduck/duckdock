@@ -551,7 +551,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
       const w = { ...FACTORY_WATCH, ...c.watch }
       let n = 0,
         agree = 0
-      const row = store.putWatchEval(project, pinned(spec), weekly)
+      const row = store.putEval(project, pinned(spec), weekly, '')
       for (const { d, ok } of recorded(project)) {
         const run = await watchRun(
           project,
@@ -903,7 +903,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
           const label = store.humanClass(d.project, d.key)
           return label ? [{ d, label }] : []
         }
-        const h = store.humanOn(d),
+        const h = store.humanAfter(d),
           label = h && labelOf(q, h)
         return label ? [{ d, label }] : []
       })
@@ -921,7 +921,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
       const out: FactoryWatchEval[] = [],
         a = askerFor(project, dc.spec, dc.votes)
       for (const q of only ?? DECIDE_QUESTIONS) {
-        const row = store.putDecideEval(project, pinned(dc.spec), weekly, q)
+        const row = store.putEval(project, pinned(dc.spec), weekly, q)
         let n = 0,
           agree = 0
         for (const { d, label } of recordedOf(project, q)) {
