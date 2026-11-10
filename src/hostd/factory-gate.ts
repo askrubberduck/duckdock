@@ -48,6 +48,7 @@ import {
   byOf,
   classIn,
   descOf,
+  kindIn,
   gist,
   notReady,
   openBlockers,
@@ -189,7 +190,6 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     fileTicket,
     get,
     halted,
-    kindOf,
     kindsOf,
     listOf,
     log,
@@ -206,7 +206,6 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     ticketOf,
     writeOf,
   } = cx
-  const classesOf = factoryClasses
   // The one write of an item's class: the human's is never changed by the line.
   const setClass = (r: ItemRow, cls: string, by: FactoryClassBy) => {
     if (by !== 'human' && must(r.project, r.key).class_by === 'human') return
@@ -218,7 +217,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     if (must(r.project, r.key).class != null) return
     const c = config(r.project),
       kind = kindsOf(r.project, c)[r.kind]?.class
-    if (answer && Object.hasOwn(classesOf(c), answer)) return setClass(r, answer, 'decide')
+    if (answer && Object.hasOwn(factoryClasses(c), answer)) return setClass(r, answer, 'decide')
     if (kind) return setClass(r, kind, 'kind')
     setClass(r, c?.class ?? FACTORY_CLASS, 'default')
   }
@@ -226,7 +225,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
   const raiseClass = (r: ItemRow) => {
     const c = config(r.project),
       to = c?.protectedClass ?? FACTORY_PROTECTED_CLASS,
-      order = Object.keys(classesOf(c)),
+      order = Object.keys(factoryClasses(c)),
       now = must(r.project, r.key)
     if (now.class_by === 'human' || now.class === to) return
     if (now.class == null || order.indexOf(to) > order.indexOf(now.class)) setClass(r, to, 'protected')
@@ -536,7 +535,8 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     const r = must(project, key)
     if (gated) set(r, mine)
     const why = regate(r, v)
-    if (why || gated) mods().journal(r, 'gate', 'go', why && 'waits for its ticket', titleOf(r.prompt)) // the product's matter on it, if any, void
+    if (why || gated)
+      store.journalHuman(r, 'gate', titleOf(r.prompt), 'go', why && 'waits for its ticket', null, '', Date.now()) // the product's matter on it, if any, void
     if (why) {
       if (r.state === 'deferred') (move(r, 'proposed', why), mods().status(project, key)) // its wait: recheck's
       return mods().view(must(project, key))
@@ -740,7 +740,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
       throw new Error(`${r.key} is ${r.state}; only a proposed or deferred item is at the gate`)
     if (p.class !== undefined && p.verdict !== 'go') throw new Error(`class goes with go, not ${p.verdict}`)
     if (p.class !== undefined) classIn(config(r.project), p.class)
-    const kind = p.kind === undefined ? null : kindOf(r.project, p.kind)
+    const kind = p.kind === undefined ? null : kindIn(kindsOf(r.project), p.kind)
     if (kind && (p.verdict === 'research' || p.verdict === 'kill'))
       throw new Error(`kind goes with go, clarify or defer, not ${p.verdict}`)
     if (p.verdict === 'go' && !revising && notReady(r)) {
@@ -1031,7 +1031,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
         if (store.proposals(from.project, by) >= PROPOSALS) {
           throw new Error(`factory_propose: this run has proposed ${PROPOSALS} tasks already`)
         }
-        const kind = kindOf(from.project, p.kind ?? 'code', 'factory_propose: kind')
+        const kind = kindIn(kindsOf(from.project), p.kind ?? 'code', 'factory_propose: kind')
         const prompt = `${p.title.trim()}\n\n${p.prompt.trim()}`,
           same = sameAs(from.project, prompt)
         if (same) throw new Error(`factory_propose: the same task is ${same.key} (${same.state})`)
@@ -1078,7 +1078,16 @@ export function createGate(cx: Deps, mods: () => Ctx) {
       // The human's verdict at the gate (gateBy), journaled.
       async gate(p: Params<'factory.gate'>): Promise<FactoryItem> {
         const i = await gateBy(p, 'the human')
-        mods().journal(must(i.project, i.key), 'gate', p.verdict, p.note?.trim() || null, titleOf(i.prompt))
+        store.journalHuman(
+          must(i.project, i.key),
+          'gate',
+          titleOf(i.prompt),
+          p.verdict,
+          p.note?.trim() || null,
+          null,
+          '',
+          Date.now(),
+        )
         return i
       },
     },

@@ -103,7 +103,6 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
     const pd = productOf(project)
     return !!pd && pd[FLAG[subject]] !== false
   }
-  const getD = store.decision
   const setD = (d: DecisionRow, f: Record<string, SQLQueryBindings>) => {
     store.setDecision(d.id, f)
     Object.assign(d, f)
@@ -136,7 +135,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
       & Partial<Pick<DecisionRow, 'revises' | 'verdict'>>,
   ) => {
     if (d.revises) {
-      const r = reviseOf(getD(d.revises)!, d.verdict)
+      const r = reviseOf(store.decision(d.revises)!, d.verdict)
       return typeof r === 'string' ? null : r
     }
     const r = get(d.project, d.key)
@@ -152,19 +151,6 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
     store.askProduct(r, subject, at, matter, `product:${productOf(r.project)!.role}`, criterion, now)
     setTimeout(() => void productStep(r.project))
   }
-  // The human's own verdict on a matter (a dispute's: on its criterion), journaled; whatever the product had on that
-  // matter is the human's no more.
-  const journal = (
-    r: ItemRow,
-    subject: FactorySubject,
-    verdict: string,
-    note: string | null,
-    matter: string,
-    text: string | null = null,
-    criterion = '',
-  ) => {
-    store.journalHuman(r, subject, matter, verdict, note, text, criterion, Date.now())
-  }
   // The matter back to the human (Needs you), the decision pending there; why logged on its item.
   const handBack = (d: DecisionRow, outcome: FactoryDecision['outcome'], why: string) => {
     const r = openOf(d)
@@ -177,12 +163,11 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
       { product: _, ...m }: Asking | Dispute = JSON.parse(r[k]!)
     set(r, { [k]: JSON.stringify(m) })
   }
-  const productRow = store.product
   const byProduct = (id: SessionId) => (db.sessionOpts(id).product ? store.productOfChat(id) : undefined) ?? null
   // The product's side of the liaison: its chat in the project's own workspace (a worktree of the base branch, made
   // once), the decision's counters.
   async function productSide(project: ProjectId, d: DecisionRow): Promise<Side> {
-    const was = productRow(project)?.workspace,
+    const was = store.product(project)?.workspace,
       w = (was && db.workspace(was)) || null
     const ws =
       w && !w.archivedAt
@@ -200,14 +185,14 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
       project,
       workspace: ws,
       product: true,
-      chat: () => ownedChat(productRow(project)?.session, ws, (o) => o.product),
+      chat: () => ownedChat(store.product(project)?.session, ws, (o) => o.product),
       made: (id) => void store.setProductChat(project, id),
       sent: () => d.sent,
       turns: () => d.turns,
       count: (f) => setD(d, f),
       send: (id, text) => (
         store.setProductDecision(project, d.id),
-        sessions.send({ session: id, text }, undefined, () => getD(d.id)?.outcome === 'asked')
+        sessions.send({ session: id, text }, undefined, () => store.decision(d.id)?.outcome === 'asked')
       ),
     }
   }
@@ -226,7 +211,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
           handBack(d, 'escalated', 'is gone from the settings')
           continue
         }
-        const open = () => getD(d.id)?.outcome === 'asked' && !!openOf(d) && !halted(project)
+        const open = () => store.decision(d.id)?.outcome === 'asked' && !!openOf(d) && !halted(project)
         return void (await mods().toRole(
           await productSide(project, d),
           pd.role,
@@ -273,11 +258,11 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
   // The product's chat asking for approval (it is read-only): the matter it holds goes back to the human.
   function onProductSession(s: Session) {
     const pp = s.status === 'needs-approval' ? byProduct(s.id) : null,
-      d = pp ? getD(productRow(pp)?.decision ?? 0) : null
+      d = pp ? store.decision(store.product(pp)?.decision ?? 0) : null
     if (d?.outcome === 'asked') handBack(d, 'escalated', 'chat needs-approval')
   }
   function onProductTurn(project: ProjectId, e: Extract<SessionEvent, { type: 'turn_end' }>) {
-    const d = getD(productRow(project)?.decision ?? 0),
+    const d = store.decision(store.product(project)?.decision ?? 0),
       usd = costOf(e)
     if (d) {
       const r = get(d.project, d.key)
@@ -299,7 +284,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
       `The project's goal:\n${data(c.product?.goal?.trim() || '(not set)')}\n\n`
       + `Facts (duckdock's own): a task's limits $${c.maxUsd} and ${c.maxTurns} turns; the week's cap on tasks let go without the human ${c.weekUsd === false ? 'is off' : `$${c.weekUsd}, $${+weekSpent(d.project).toFixed(2)} spent in the last 7 days`}; ${d.key} ${chain.length ? `was spawned from ${chain.join(' <- ')}` : 'was spawned from no task on the line'}.\n\n`
       + `The journal, the project's last 50 decisions, oldest first:\n${data(d.journal ?? journalOf(d.project, d.id))}\n\n`
-      + `The decision to check: ${d.by} on the ${d.subject} of ${d.key}${d.revises ? `, revising #${d.revises} (${getD(d.revises)?.verdict}) of the journal` : ''}. The matter:\n${data(settings.redactStored(d.matter))}\nIts verdict: ${d.verdict}${d.text ? `, answering:\n${data(settings.redactStored(d.text))}` : ''}\nIts reason:\n${data(settings.redactStored(d.reason ?? ''))}`
+      + `The decision to check: ${d.by} on the ${d.subject} of ${d.key}${d.revises ? `, revising #${d.revises} (${store.decision(d.revises)?.verdict}) of the journal` : ''}. The matter:\n${data(settings.redactStored(d.matter))}\nIts verdict: ${d.verdict}${d.text ? `, answering:\n${data(settings.redactStored(d.text))}` : ''}\nIts reason:\n${data(settings.redactStored(d.reason ?? ''))}`
     )
   }
   // A decision in effect through the human's own paths (gateBy, disputeBy, answerBy), by its maker; a revision's as
@@ -311,7 +296,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
       return void mods().disputeBy(
         { ...p, verdict: disputeVerdictOf(d) },
         by,
-        d.revises ? (critOf(getD(d.revises)!) ?? undefined) : undefined,
+        d.revises ? (critOf(store.decision(d.revises)!) ?? undefined) : undefined,
       )
     mods().answerBy({ project: d.project, key: d.key, text: d.text ?? '' }, by)
   }
@@ -385,7 +370,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
     if (watching.has(id) || cx.down) return
     watching.add(id)
     try {
-      const d = getD(id),
+      const d = store.decision(id),
         c = d && config(d.project),
         spec = c?.watch?.model
       if (!d || d.outcome !== 'watching') return
@@ -411,7 +396,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
       )
       if (!run) return
       const { last, p } = run,
-        now = getD(id)!,
+        now = store.decision(id)!,
         c2 = config(d.project)
       if (now.outcome !== 'watching') return // the human decided meanwhile
       setD(now, { watch: JSON.stringify(last) })
@@ -470,7 +455,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
       if (n >= w.blocks) log(r, r.state, r.state, `autopass paused: ${n} decisions blocked in a row`)
     } catch (e) {
       if (cx.down) return // stopped mid-call (decide's stopped): the db is closing
-      const d = getD(id)
+      const d = store.decision(id)
       if (d?.outcome === 'watching')
         handBack(
           d,
@@ -590,9 +575,8 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
   }
   const askerFor = (project: ProjectId, spec: string, votes: number) =>
     askerOf(spec, modelEnv(project, 'factory: decide'), votes, { stopped: () => cx.down })
-  const decideEvalOf = store.decideEval
   const admitted = (project: ProjectId, q: string, dc: NonNullable<ReturnType<typeof decideOf>>) => {
-    const e = decideEvalOf(project, q)
+    const e = store.decideEval(project, q)
     return !!e && e.model === pinned(dc.spec) && e.n >= dc.admitN && e.agree / e.n >= dc.admit
   }
   // The answers that counted, by question, and p the lowest of theirs (null: none); null: no decide model, the matter
@@ -945,7 +929,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
       const dc = !deciding.has(x.id) && decideOf(x.id),
         due = dc
           ? DECIDE_QUESTIONS.filter(
-              (q) => admitted(x.id, q, dc) && decideEvalOf(x.id, q)!.at + 7 * 86_400_000 <= Date.now(),
+              (q) => admitted(x.id, q, dc) && store.decideEval(x.id, q)!.at + 7 * 86_400_000 <= Date.now(),
             )
           : []
       if (due.length) void decideEval(x.id, true, due).catch(() => {})
@@ -961,7 +945,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
         if (!project) throw new Error("factory_decide: this chat is no project's product")
         // Only the matter last sent to this chat, while that message's turn is open: never one still queued for it.
         const key = p.subject.trim().toUpperCase(),
-          d = getD(productRow(project)?.decision ?? 0)
+          d = store.decision(store.product(project)?.decision ?? 0)
         if (!d || d.outcome !== 'asked' || d.key !== key || !d.sent || d.turns >= d.sent)
           throw new Error(
             `factory_decide: no matter on ${key.slice(0, 40) || 'that subject'} waits for your decision now`,
@@ -997,7 +981,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
           project = byProduct(id),
           pd = project && productOf(project)
         if (!project || !pd) throw new Error("factory_revise: this chat is no project's product")
-        const d0 = getD(p.decision)
+        const d0 = store.decision(p.decision)
         if (!d0 || d0.project !== project)
           throw new Error(`factory_revise: no decision ${String(p.decision).slice(0, 20)} in this project's journal`)
         const r = reviseOf(d0, p.verdict)
@@ -1005,7 +989,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
         if (store.revising(d0.id)) throw new Error(`factory_revise: a revision of decision ${d0.id} waits already`)
         const why = settings.redact(p.why.trim(), sessions.secrets(id)),
           now = Date.now()
-        const d = getD(store.putRevision(d0, p.verdict, why, `product:${pd.role}`, journalOf(project), now))!
+        const d = store.decision(store.putRevision(d0, p.verdict, why, `product:${pd.role}`, journalOf(project), now))!
         log(r, r.state, r.state, `product revises #${d0.id} ${d0.verdict} to ${p.verdict}: ${gist(why)}`)
         take(d, project)
         return {}
@@ -1022,7 +1006,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
       },
       // The human on a decision pending: ok, through the same path, as the human's own (the week cap not applying).
       async confirm(p: Params<'factory.confirm'>): Promise<FactoryDecision> {
-        const d = getD(p.decision),
+        const d = store.decision(p.decision),
           r = d && openOf(d)
         if (!d || !r || d.project !== p.project || !d.pending || !['confirm', 'blocked', 'unsure'].includes(d.outcome))
           throw new Error(`decision ${String(p.decision).slice(0, 20)} waits for no confirmation`)
@@ -1056,7 +1040,6 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
     admitted,
     advise,
     decideOf,
-    journal,
     escalate,
     wants,
     weekSpent,
