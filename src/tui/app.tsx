@@ -3,7 +3,7 @@ import { useRenderer, useTerminalDimensions } from '@opentui/react'
 import pierreDark from '@pierre/theme/themes/pierre-dark.json'
 import { useSyncExternalStore, useMemo, useEffect } from 'react'
 
-import { andon, lineStats } from '../client/lane.ts'
+import { andon, lineStats, titleOf } from '../client/lane.ts'
 import { useLastOpen, type LastStore } from '../client/last.ts'
 import { readLabs } from '../client/prefs.ts'
 import { subscribe, getVersion, fuzzy } from '../client/store.ts'
@@ -45,6 +45,7 @@ import { todoItems, findingItems, turnItems } from './items/chat.ts'
 import { checkItems } from './items/checks.ts'
 import { devicesItems } from './items/devices.ts'
 import { dirItems } from './items/dirs.ts'
+import { inspectLines } from './items/factory-inspect.ts'
 import { factorySettingsItems, modelPickItems } from './items/factory-settings.ts'
 import { factoryHosts, factoryStats } from './items/factory-term.ts'
 import { factoryItems } from './items/factory.ts'
@@ -811,6 +812,13 @@ export function App({ deps }: { deps: AppDeps }) {
     cols,
     menuItems,
     facHosts: () => factoryHosts({ fac: factory.fac, loads: factory.loads, cols }, { connectedHosts, findProject }),
+    facInsp: () =>
+      factory.insp
+        ? {
+            title: `${factory.insp.item.key} · ${titleOf(factory.insp.item)}`,
+            lines: (w: number) => inspectLines(factory.insp!.sections, w),
+          }
+        : null,
     facStats: (max: number) => factoryStats(facLine(), max),
     facBanner: () => andon(facLine()).banner,
     lines,

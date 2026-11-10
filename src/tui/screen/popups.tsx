@@ -35,6 +35,7 @@ type PopupViewModel = Pick<Loadout, 'modelTarget' | 'slotLabel'>
     lines: number
     menuItems: (m: Extract<Pop, { k: 'menu' }>) => Item[]
     facHosts: () => Cell[][]
+    facInsp: () => { title: string; lines: (w: number) => Cell[][] } | null // /factory's i: the selected row's inspector
     facStats: (max: number) => Cell[]
     facBanner: () => string // the stopped line's (andon), '' while it runs
     slashRows: (max: number, w: number) => ReactNode
@@ -51,6 +52,7 @@ export function popupView(m: PopupViewModel) {
     docRef,
     facBanner,
     facHosts,
+    facInsp,
     facStats,
     formFields,
     formPrompt,
@@ -160,7 +162,16 @@ export function popupView(m: PopupViewModel) {
         ? []
         : [...all.slice(0, shown * 2), ...(rest ? [[[t('factory.term.more', { n: rest }), C.dim] satisfies Cell]] : [])]
     const over = hosts.length && !side ? hosts.length + 2 : 0
+    // i: the selected row's inspector, in the host panel's place at 172+, else a popup over the list
+    const insp = pop.kind === 'factory' && pop.insp ? facInsp() : null
     const banner = pop.kind === 'factory' ? facBanner() : ''
+    // its lines that fit n rows, then +N for the rest
+    const upTo = (ls: Cell[][], n: number): Cell[][] =>
+      ls.length <= n
+        ? ls
+        : [...ls.slice(0, Math.max(0, n - 1)), [[t('factory.insp.more', { n: ls.length - Math.max(0, n - 1) }), C.dim]]]
+    const inspW = Math.min(cols - 4, 100) - 2,
+      inspAll = insp && !side ? insp.lines(inspW) : []
     const title = popTitle(pop)
     keysHint =
       pop.kind === 'views'
@@ -172,7 +183,7 @@ export function popupView(m: PopupViewModel) {
             : pop.kind === 'tickets'
               ? t('tui.ticketKeys')
               : pop.kind === 'factory'
-                ? t('tui.factoryKeys')
+                ? t(insp ? 'factory.insp.keys' : 'tui.factoryKeys')
                 : pop.kind === 'facSettings'
                   ? t('factorySettings.tui.keys')
                   : t('tui.menuKeys')
@@ -186,61 +197,93 @@ export function popupView(m: PopupViewModel) {
         pick={(idx) => (setPop({ ...pop, idx, sel: items[idx]?.id }), press('return'))}
       />
     )
-    const panel = hosts.length > 0 && (
-      <box
-        border
-        borderColor={C.dim}
-        title={t('factory.term.hosts')}
-        flexDirection="column"
-        flexShrink={0}
-        {...(side ? { width: side, marginLeft: 1 } : { height: over })}
-      >
-        {hosts.map((l, n) => segsText(l, '', n))}
-      </box>
-    )
-    popup = (
+    const panel =
+      side && insp ? (
+        <box
+          border
+          borderColor={C.accent}
+          title={cut(insp.title, side - 4)}
+          flexDirection="column"
+          flexShrink={0}
+          width={side}
+          marginLeft={1}
+        >
+          {upTo(insp.lines(side - 2), h - 6 - (banner ? 1 : 0)).map((l, n) => segsText(l, '', n))}
+        </box>
+      ) : (
+        hosts.length > 0 && (
+          <box
+            border
+            borderColor={C.dim}
+            title={t('factory.term.hosts')}
+            flexDirection="column"
+            flexShrink={0}
+            {...(side ? { width: side, marginLeft: 1 } : { height: over })}
+          >
+            {hosts.map((l, n) => segsText(l, '', n))}
+          </box>
+        )
+      )
+    const inspPop = insp && !side && (
       <Popup
-        title={title}
+        title={`${t('factory.insp.title')} · ${insp.title}`}
         cols={cols}
         rows={lines}
-        height={h}
-        width={term ? cols - 4 : pop.kind === 'log' || pop.kind === 'factory' || pop.kind === 'facSettings' ? 100 : 72}
+        height={inspAll.length + 3}
+        width={100}
         hint={keysHint}
-        border={banner ? C.err : undefined}
       >
-        {term ? (
-          <box
-            flexDirection="column"
-            flexGrow={1}
-          >
-            {banner && (
-              <text
-                fg={C.err}
-                flexShrink={0}
-                wrapMode="none"
-              >
-                {cut(banner, cols - 6)}
-              </text>
-            )}
-            {segsText(facStats(cols - 6))}
+        {upTo(inspAll, lines - 5).map((l, n) => segsText(l, '', n))}
+      </Popup>
+    )
+    popup = (
+      <>
+        <Popup
+          title={title}
+          cols={cols}
+          rows={lines}
+          height={h}
+          width={
+            term ? cols - 4 : pop.kind === 'log' || pop.kind === 'factory' || pop.kind === 'facSettings' ? 100 : 72
+          }
+          hint={keysHint}
+          border={banner ? C.err : undefined}
+        >
+          {term ? (
             <box
-              flexDirection={side ? 'row' : 'column'}
+              flexDirection="column"
               flexGrow={1}
             >
-              {!side && panel}
+              {banner && (
+                <text
+                  fg={C.err}
+                  flexShrink={0}
+                  wrapMode="none"
+                >
+                  {cut(banner, cols - 6)}
+                </text>
+              )}
+              {segsText(facStats(cols - 6))}
               <box
-                flexDirection="column"
+                flexDirection={side ? 'row' : 'column'}
                 flexGrow={1}
               >
-                {list}
+                {!side && panel}
+                <box
+                  flexDirection="column"
+                  flexGrow={1}
+                >
+                  {list}
+                </box>
+                {!!side && panel}
               </box>
-              {!!side && panel}
             </box>
-          </box>
-        ) : (
-          list
-        )}
-      </Popup>
+          ) : (
+            list
+          )}
+        </Popup>
+        {inspPop}
+      </>
     )
   } else if (pop?.k === 'tasks' && cur) {
     const n = details.length,

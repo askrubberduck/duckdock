@@ -1,12 +1,13 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 
+import { inspectData, inspectDone, inspectOf, type InspectData } from '../../client/inspect.ts'
 import { lineProjects } from '../../client/lane.ts'
 import { loadTickets, state } from '../../client/store.ts'
 import { pollLoads, type Loads } from '../../client/system.ts'
 import { FACTORY_FALLBACK_MS } from '../../client/ticket-lane.ts'
 import { type Client } from '../../client/types.ts'
 import { feed, onViewEnd, buildingIn } from '../../client/views.ts'
-import { type FactoryMetrics, type Result, type ProjectId } from '../../protocol.ts'
+import { type FactoryItem, type FactoryMetrics, type Result, type ProjectId } from '../../protocol.ts'
 import { type Tickets } from '../../tickets.ts'
 import { connectedHosts, findProject, run } from '../nav.ts'
 import { type ViewsLab } from '../views-lab.ts'
@@ -19,6 +20,7 @@ type FactoryModel = Pick<Nav, 'pop'>
     tickets: Tickets
   }
 
+const INSPECT_MS = 150 // the inspector's selection at rest: read then, not on each ↑↓
 export function useFactory(m: FactoryModel) {
   const { call, client, pop, tickets, viewSaid, viewsOn } = m
 
@@ -114,6 +116,47 @@ export function useFactory(m: FactoryModel) {
       ),
     )
 
-  return { fac, setFac, loads, metrics, haltLine }
+  // /factory's inspector (i): the selected row's item (i keeps sel on it, ↑↓ move it, a filter typed closes it), its
+  // facts and reviews read once the selection rests (INSPECT_MS) and again with its host's list (inspectData keeps
+  // them a few seconds, dropped as the inspector closes or moves on).
+  const sel = pop?.k === 'menu' && pop.kind === 'factory' && pop.insp ? pop.sel : undefined
+  const on = sel
+    ? Object.entries(fac)
+        .flatMap(([host, r]) =>
+          r.items.filter((i) => `${host}/${i.project}/${i.key}` === sel).map((item) => ({ host, r, item })),
+        )
+        .at(0)
+    : undefined
+  const ik = on ? `${on.host}/${on.item.project}/${on.item.key}/${on.item.run}` : ''
+  const [got, setGot] = useState<{ k: string; v: Pick<InspectData, 'facts' | 'reviews'> } | null>(null)
+  useEffect(() => {
+    if (!on) return
+    let live = true
+    const timer = setTimeout(
+      () => void inspectData(call, on.host, on.item).then((v) => live && setGot({ k: ik, v })),
+      INSPECT_MS,
+    )
+    return () => void ((live = false), clearTimeout(timer))
+  }, [ik, on?.r])
+  const seen = useRef(new Map<string, { host: string; item: FactoryItem }>()) // the items it read since it opened
+  if (on) seen.current.set(ik, on)
+  useEffect(() => {
+    if (sel) return
+    for (const x of seen.current.values()) inspectDone(x.host, x.item)
+    seen.current.clear()
+  }, [!!sel])
+  const insp = on && {
+    item: on.item,
+    sections: inspectOf(on.item, {
+      items: on.r.items,
+      log: on.r.log,
+      decisions: on.r.decisions ?? [],
+      config: on.r.configured[on.item.project],
+      ...(got?.k === ik && got.v),
+      now: Date.now(),
+    }),
+  }
+
+  return { fac, setFac, loads, metrics, haltLine, insp }
 }
 export type Factory = ReturnType<typeof useFactory>

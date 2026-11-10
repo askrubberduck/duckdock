@@ -298,6 +298,10 @@ export const openBlockers = (i: FactoryItem, items: FactoryItem[]) => {
   })
   return open.length ? open : i.blockedBy
 }
+// An acceptor or acceptedBy as the screens name it: role:<name> and role+report:<name> its name; acceptorText: the
+// human "you".
+export const roleName = (a: string) => a.replace(/^role(\+report)?:/, '')
+export const acceptorText = (a: string) => (a === 'human' ? t('factory.human') : roleName(a))
 const askee = (i: FactoryItem) => (i.asking?.to === 'human' ? t('factory.human') : (i.asking?.to ?? ''))
 // Why it waits for the human now, in a few words.
 export const whyNow = (i: FactoryItem, now = Date.now()) =>
@@ -314,7 +318,7 @@ export const needWhy = (i: FactoryItem, now = Date.now()) =>
   i.state === 'delivered' && i.acceptor === 'human'
     ? t('factory.delivered')
     : i.report
-      ? t('factory.report', { role: (i.acceptedBy ?? '').replace(/^role(\+report)?:/, '') })
+      ? t('factory.report', { role: roleName(i.acceptedBy ?? '') })
       : whyNow(i, now)
 
 // Where it stands, in one sentence; tone: need (the human's: accent), blocked (red, naming its open blockers).
@@ -347,7 +351,7 @@ export function standing(
               : i.state === 'pr'
                 ? t('factory.lane.pr')
                 : i.state === 'delivered'
-                  ? t('factory.roleAccepts', { role: i.acceptor.replace(/^role(\+report)?:/, '') })
+                  ? t('factory.roleAccepts', { role: roleName(i.acceptor) })
                   : i.state === 'merged'
                     ? i.heldUntil
                       ? t('factory.lane.held', {
@@ -369,7 +373,7 @@ export function standing(
 export const wipUsed = (items: FactoryItem[]) =>
   items.filter((i) => RUNNING.includes(i.state) || (i.state === 'waiting-human' && i.session)).length
 const WEEK = 7 * 86_400_000
-const usdOf = (n: number) => `$${+n.toFixed(2)}`
+export const usdOf = (n: number) => `$${+n.toFixed(2)}`
 // The queue's header: wip used of its limit, the project's spend this week (its items' runs touched in the last 7
 // days; the cap is the Ways in block's, on what passed without the human).
 export function headOf(items: FactoryItem[], c: FactorySettings, now = Date.now()) {
@@ -981,9 +985,12 @@ export function factsOf(
 }
 // The facts waiting on the human: M5, M6 (their accept), R5 (their sign-off).
 export const HUMAN_FACTS: readonly string[] = ['M5', 'M6', 'R5']
-// A fact on its scale: met ✓, the current ✋ when it waits for the human, else ✗; ahead ·.
+// A fact on its scale: met ✓, the current ✋ when it waits for the human, else ✗; ahead ·. Its role: met ok, the
+// current the human's accent or err, ahead dim.
 export const factGlyph = (f: ReturnType<typeof factsOf>[number]) =>
   f.mark === 'd' ? '✓' : f.mark === 'c' ? (HUMAN_FACTS.includes(f.id) ? '✋' : '✗') : '·'
+export const factRole = (f: ReturnType<typeof factsOf>[number]) =>
+  f.mark === 'd' ? 'ok' : f.mark === 'c' ? (HUMAN_FACTS.includes(f.id) ? 'accent' : 'err') : 'dim'
 // The project's runs joined to its release candidate: landed, merged, not yet released.
 export const candidateOf = (items: FactoryItem[]) => items.filter((i) => i.state === 'merged' && i.releaseWait)
 // Its R1–R5: from its runs' wait; none left but the human's sign-off (signoff, its sha) pending, R5 the current one.

@@ -49,6 +49,7 @@ export type Pop = { up?: Pop } & (
       rows?: Item[]
       title?: string
       pick?: { agents: AgentKind[]; set: (agent: AgentKind, model: string) => Promise<unknown> }
+      insp?: true // /factory's i: the selected row's inspector, in the host panel's place (a popup below 172 columns)
     }
   // One letter picks (see letter); a yes/no question is the lone option y, with no hint. by: the letter that opened it.
   // doc: markdown shown above it (a delivered factory document, a ticket), ↑/↓ scroll it; note: the line over it
@@ -83,6 +84,7 @@ export type Pop = { up?: Pop } & (
 // follows (the menu's sel) as rows come and go; a selected row gone selects nothing. shift: shift+↑↓ moves the row
 // (d: up -1, down 1), as /factory's queued ones in their queue. lines: the row drawn as these coloured lines in place of
 // left and right (still its filter text); a Cell is text, its colour and bold, or 'spin', the shared ticker's frame.
+// insp: a /factory item's row, its inspector's (i).
 export type Cell = [string, string] | [string, string, 'b'] | 'spin'
 export type Item = {
   lines?: Cell[][]
@@ -96,4 +98,5 @@ export type Item = {
   view?: () => unknown
   shift?: (d: -1 | 1) => unknown
   id?: string
+  insp?: true
 }

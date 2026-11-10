@@ -11,6 +11,7 @@ import { asProjectId } from '../ids.ts'
 import { OFF_LINE } from '../protocol.ts'
 import { EnqueueForm } from './factory-enqueue.tsx'
 import { all, html, key, mount } from './factory-harness.tsx'
+import { Inspect } from './factory-inspect.tsx'
 import { WaysIn } from './factory-parts.tsx'
 import type { FactoryCounts } from './factory.tsx'
 
@@ -193,11 +194,18 @@ test('the queue: one row per ticket, needs you first, then running, queued, bloc
       .filter((e) => e.type === 'button')
       .map((e) => e.props.children),
   ).toEqual(['Stop'])
-  expect(await m.menu('ENG-169')).toEqual(['Stop', 'Class: light', 'Class: standard', 'Class: deep', 'Open ticket'])
+  expect(await m.menu('ENG-169')).toEqual([
+    'Stop',
+    'Class: light',
+    'Class: standard',
+    'Class: deep',
+    'Inspect',
+    'Open ticket',
+  ])
   // the title opens the ticket page; a proposal's, the gate
   await act(async () =>
     all(m.card('ENG-169'))
-      .find((e) => e.type === 'button')!
+      .find((e) => e.type === 'button' && e.props.className === 'fac-open')! // the key before it: its inspector
       .props.onClick(),
   )
   expect(opened).toEqual(['ENG-169'])
@@ -659,6 +667,39 @@ test("merge and release by rule: Accept on a pr row's sha, Settle an escaped one
     ['factory.settle', { project: 'p1', key: 'ENG-159' }],
     ['factory.release_signoff', { project: 'p1', sha: 'a81f3c9e5d2b7046c1e8f9a3d5b7c2e40f6a8d19' }],
   ])
+  m.done()
+})
+
+// DD-125: a row's key (or its menu's Inspect) opens its inspector, the row ringed; read on open: ENG-160's M6 the
+// human's (✋), its PR's two review rounds.
+test("a row's key opens its inspector: ENG-160's merge waits on M6 ✋, its two review rounds", async () => {
+  const mock = createMockClient()
+  state.hosts = mock.hosts()
+  const m = await mount({ tickets: mockTickets(), call: mock.call } as never)
+  expect(await m.menu('ENG-160')).toContain('Inspect')
+  await act(async () =>
+    m
+      .find((e) => e.props['data-inspect'] === 'local/p1/ENG-160')!
+      .props.onClick({ currentTarget: { getBoundingClientRect: () => ({ x: 0, y: 0 }) } }),
+  )
+  await m.settle()
+  expect(m.card('ENG-160')!.props.className).toContain('sel')
+  const el = m.find((e) => e.type === Inspect)!
+  // its body, rendered with its reads (factory.ready, factory.reviews)
+  let tree: ReactNode = null
+  function Probe() {
+    tree = Inspect(el.props)
+    return <text>i</text>
+  }
+  const s = await act(() => testRender(<Probe />, { width: 20, height: 2 }))
+  for (let n = 0; n < 40 && !html(tree).includes('data-sec="reviews"'); n++) await act(() => Bun.sleep(25))
+  const out = html(tree)
+  expect(out).toContain('role="dialog"')
+  expect(out).toContain('merge waits for M6')
+  expect(out).toMatch(/<span class="ok">✓ M5<\/span><span class="accent">✋ M6<\/span>/)
+  expect(out).toMatch(/r1<\/span><span>codex-reviewer · a1b2c3d/)
+  expect(out).toContain('r2</span>')
+  s.renderer.destroy()
   m.done()
 })
 
