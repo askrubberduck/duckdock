@@ -128,6 +128,9 @@ export const overOf = (
         : null
 }
 
+// A park reason overOf gave.
+export const overReason = (reason: string) => /^\d+ turns$|^over \$|turns without a file change$/.test(reason)
+
 // A defect, a failed check, review or acceptance goes back to the builder while the item has a retry left; past
 // them, to the human.
 export const retryLeft = (r: Pick<ItemRow, 'attempts'>, c: Pick<FactoryConfig, 'retries'>) => r.attempts < c.retries
