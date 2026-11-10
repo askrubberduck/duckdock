@@ -41,6 +41,7 @@ export type Kinds = Record<string, FactoryKindSettings & { done: 'commits' | 'do
 
 // Off the line without landing: a blocker in one clears only by its ticket done in the tracker.
 export const DEAD: ReadonlySet<string> = new Set(['escaped', 'closed', 'dropped'])
+export const SHA = /^[0-9a-f]{40}$/ // a full commit id
 export const gist = (s: string) => ((s = s.replace(/\s+/g, ' ').trim()).length > 300 ? `${s.slice(0, 299)}…` : s) // a log row's share of a text
 // Built-in kinds first, in their order, then the owner's by name.
 const rank = (k: string) => (FACTORY_KINDS as readonly string[]).indexOf(k) + 1 || 99
@@ -664,7 +665,7 @@ export const statusText = (f: {
         ]
       : []),
     ...(r.state === 'pr' && r.merge_wait ? [`Merge: ${r.merge_wait}`] : []),
-    ...(sha && /^[0-9a-f]{40}$/.test(sha) ? [`Merged: ${sha}`] : []),
+    ...(sha && SHA.test(sha) ? [`Merged: ${sha}`] : []),
     ...(r.state === 'merged' && r.held_until
       ? [`Held till ${day(r.held_until)}: escapes if reverted before`]
       : r.state === 'kept'

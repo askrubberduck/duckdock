@@ -36,6 +36,7 @@ import {
   statusText,
   unready,
   isDoc,
+  SHA,
 } from './factory-policy.ts'
 import { keysOf, type By, type ItemRow, type RunRow, type TicketRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
@@ -45,7 +46,11 @@ import { limits } from './limits.ts'
 import { runFile } from './proc.ts'
 
 const REVIEWS_MS = 60_000 // factory.reviews asks GitHub at most once a minute per PR
-const VERSION = /^v?\d+(\.\d+)+([\w.+-]*)$/ // a release's tag; at most 100 characters
+const VERSION = /^v?\d+(\.\d+)+([\w.+-]*)$/
+const isVersion = (x: string) => VERSION.test(x) && x.length <= 100 // a release's tag
+// git in dir where the exit code and stderr matter; tryGit where only stdout does.
+const gitRun = (dir: string, args: string[], env: Record<string, string>) =>
+  runFile(['git', ...args], { cwd: dir, env, timeoutMs: 60_000 })
 
 // After the review: the PR, its reviews and its ticket's status comment, the merge, held windows, escapes, and
 // the release cut.
@@ -101,7 +106,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
           pr: store.movedTo(r, 'pr'),
           merged: store.movedTo(r, 'merged'),
           runs: store.runStates(r.project, r.key),
-          fast: fastOf(r),
+          fast: fastLines(store.fastOf(r)),
         }),
       )
       .slice(0, COMMENT_MAX)
@@ -138,7 +143,6 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     if (hit && JSON.stringify(hit) !== JSON.stringify(v)) status(r.project, r.key)
     return v
   }
-  const fastOf = (r: ItemRow) => fastLines(store.fastOf(r))
   // Chained per key, each link reading the item as stored then: events in a burst send what the last one left, once. A
   // tracker failure is a log note (once till one goes through); the next move sends it all again.
   const statuses = new Map<string, Promise<void>>(),
@@ -155,7 +159,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         || !r
         || !c
         || c.tracker === false
-        || (r.state === 'proposed' && !unready(r) && !fastOf(r).length)
+        || (r.state === 'proposed' && !unready(r) && !store.fastOf(r).length)
         || r.state === 'deferred'
       )
         return
@@ -179,7 +183,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         )
       try {
         if (t?.text !== text) {
-          const out = (await tell(project, key, text, t?.comment ?? undefined)) as { id?: string } | null
+          const out = await tell(project, key, text, t?.comment ?? undefined)
           if (!cx.down && out?.id) keep({ comment: out.id, text })
         }
         if (r.release && t?.version !== r.release && (await released(project, key, r.release)) && !cx.down)
@@ -195,11 +199,11 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
   }
   // A landed SHA's release: the first version tag (by version order) of the project that contains it, as fetched.
   const releaseOf = async (r: ItemRow, dir: string, env: Record<string, string>) => {
-    if (r.release || !/^[0-9a-f]{40}$/.test(r.reason ?? '')) return
+    if (r.release || !SHA.test(r.reason ?? '')) return
     const tag = (await tryGit(dir, ['tag', '--contains', r.reason!, '--sort=version:refname'], env, 30_000))
       ?.split('\n')
       .map((x) => x.trim())
-      .find((x) => VERSION.test(x) && x.length <= 100)
+      .find(isVersion)
     if (!tag || cx.down) return
     const n = store.setRelease(r, tag)
     if (n) (log(r, r.state, r.state, `released in ${tag}`), status(r.project, r.key))
@@ -215,7 +219,6 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     if (!w?.dir || !dir || !c || isDoc(r) || !seatsOf(r, c, false)) return false
     const h = settings.hostEnv(),
       env = gitEnv(h)
-    const git = (args: string[]) => runFile(['git', ...args], { cwd: w.dir, env, timeoutMs: 60_000 })
     const k = `rereview\n${runKey(r)}\n${head}`,
       no = (why: string) => {
         if (!noted.has(k))
@@ -234,11 +237,14 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     if (here !== head) {
       const f = await fetchOf(dir, fetched, env)
       if (f.code !== 0) return no(`git fetch: ${f.stderr.trim() || `exit ${f.code}`}`)
-      if ((await git(['cat-file', '-e', `${head}^{commit}`])).code !== 0) return no('not in origin')
-      if (here !== r.sha && (!here || (await git(['merge-base', '--is-ancestor', here, head])).code !== 0))
+      if ((await gitRun(w.dir, ['cat-file', '-e', `${head}^{commit}`], env)).code !== 0) return no('not in origin')
+      if (
+        here !== r.sha
+        && (!here || (await gitRun(w.dir, ['merge-base', '--is-ancestor', here, head], env)).code !== 0)
+      )
         return no(`the worktree's HEAD ${here?.slice(0, 12) ?? '?'} has commits the PR head lacks`)
       if (must(r.project, r.key).state !== 'pr' || halted(r.project)) return false
-      const o = await git(['reset', '--quiet', '--keep', head])
+      const o = await gitRun(w.dir, ['reset', '--quiet', '--keep', head], env)
       if (o.code !== 0) return no(`git reset: ${o.stderr.trim() || `exit ${o.code}`}`)
       st = await sessions.workspaceStatus({ id: r.workspace! })
     }
@@ -262,11 +268,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     if (!w?.branch) return park(r, 'the workspace has no branch')
     if (!r.sha) return park(r, 'no candidate SHA')
     const h = settings.hostEnv()
-    const push = await runFile(['git', 'push', 'origin', `${r.sha}:refs/heads/${w.branch}`], {
-      cwd: w.dir,
-      env: gitEnv(h),
-      timeoutMs: 60_000,
-    })
+    const push = await gitRun(w.dir, ['push', 'origin', `${r.sha}:refs/heads/${w.branch}`], gitEnv(h))
     if (push.code !== 0)
       throw new Error(`git push: ${settings.redact(push.stderr.trim() || `exit ${push.code}`, h.secrets)}`)
     if (from === 'waiting-human' ? must(r.project, r.key).state !== from : !still(r, from)) return // the human's: no limit holds it
@@ -301,14 +303,22 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
   // landed SHA (reason) on the base branch, committed within the window, escapes it; none once the window is over
   // keeps it. A fetch failing (offline) only means a later poll sees the revert.
   const noted = new Set<string>() // a run whose held check failed: logged once
-  const checking = new Set<string>() // a run whose held check runs
+  const checking = new Set<string>() // prPoll's checks under way, by key
+  // k's check, unless one runs: a failure is the next poll's.
+  const once = (k: string, f: () => Promise<unknown>) => {
+    if (checking.has(k)) return
+    checking.add(k)
+    void f()
+      .catch(() => {})
+      .finally(() => checking.delete(k))
+  }
   const runKey = (r: Pick<ItemRow, 'project' | 'key' | 'run'>) => `${r.project}\n${r.key}\n${r.run}`
   // A held run's outcome, on its item while the item is that run, else on its row in factory_runs. A role-accepted
   // document's held run only escapes.
   // Its lessons credited with it (credit); an escape proposes one (lessonFrom).
   const decide = (r: ItemRow | RunRow, to: 'kept' | 'escaped', reason: string | null, w?: By) => {
     const now = get(r.project, r.key),
-      sha = /^[0-9a-f]{40}$/.test(r.reason ?? '') ? r.reason : null // merged's: the landed SHA
+      sha = SHA.test(r.reason ?? '') ? r.reason : null // merged's: the landed SHA
     const lesson = () =>
       to === 'escaped'
       && void mods().lessonFrom(
@@ -343,15 +353,14 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
   type Fetched = Map<string, Promise<{ code: number | null; stderr: string }>>
   // A project's origin fetched, and its default branch read, once a poll (fetched, heads: by dir).
   const fetchOf = (dir: string, fetched: Fetched, env: Record<string, string>) =>
-    fetched.get(dir)
-    ?? fetched.set(dir, runFile(['git', 'fetch', '--quiet', 'origin'], { cwd: dir, env, timeoutMs: 60_000 })).get(dir)!
+    fetched.get(dir) ?? fetched.set(dir, gitRun(dir, ['fetch', '--quiet', 'origin'], env)).get(dir)!
   const headOf = (dir: string, heads: Map<string, Promise<string>>, env: Record<string, string>) =>
     heads.get(dir)
     ?? heads
       .set(
         dir,
-        runFile(['git', 'ls-remote', '--symref', 'origin', 'HEAD'], { cwd: dir, env, timeoutMs: 60_000 }).then(
-          (o) => /^ref: refs\/heads\/(\S+)\s+HEAD/m.exec(o.stdout)?.[1] ?? 'HEAD',
+        tryGit(dir, ['ls-remote', '--symref', 'origin', 'HEAD'], env, 60_000).then(
+          (o) => /^ref: refs\/heads\/(\S+)\s+HEAD/m.exec(o ?? '')?.[1] ?? 'HEAD',
         ),
       )
       .get(dir)!
@@ -359,7 +368,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     const dir = db.project(r.project)?.path
     if (!dir) return
     let reverts: string | null = null
-    if (/^[0-9a-f]{40}$/.test(r.reason ?? '')) {
+    if (SHA.test(r.reason ?? '')) {
       const h = settings.hostEnv(),
         env = gitEnv(h)
       // Undecided till origin is fetched and its history read: a stale or unreadable one would keep a reverted item.
@@ -380,16 +389,16 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       const base = r.pr_base ?? db.workspace(r.workspace!)?.baseBranch ?? (await headOf(dir, heads, env))
       // Committed within the window: from the merge (a revert of it cannot come before) to its end.
       // Dates filtered here: git's --since stops the walk at the first older commit, and dates need not be in order.
-      const out = await runFile(
+      const out = await gitRun(
+        dir,
         [
-          'git',
           'log',
           `origin/${base}`,
           '--format=%H %ct%n%b%x00',
           '--fixed-strings',
           `--grep=This reverts commit ${r.reason}`,
         ],
-        { cwd: dir, env, timeoutMs: 60_000 },
+        env,
       )
       if (out.code !== 0) return failed('git log', out)
       reverts = out.stdout
@@ -443,7 +452,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         // Its landed SHA (the merge's log row: kept has none on the item) in the branch the dependent starts from
         // (the project's, else origin's default), as origin has it now.
         const sha = store.landedOf(b)
-        if (!dir || !/^[0-9a-f]{40}$/.test(sha ?? '')) {
+        if (!dir || !SHA.test(sha ?? '')) {
           why.set(k, `${b.state}, no landed SHA`)
           continue
         }
@@ -451,13 +460,12 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
           why.set(k, `${b.state}, origin not fetched`)
           continue
         }
-        const git = (args: string[]) => runFile(['git', ...args], { cwd: dir, env, timeoutMs: 60_000 })
-        const here = (await git(['symbolic-ref', '--short', '-q', 'HEAD'])).stdout.trim()
+        const here = await tryGit(dir, ['symbolic-ref', '--short', '-q', 'HEAD'], env, 60_000)
         const base =
-          here && (await git(['rev-parse', '-q', '--verify', `refs/remotes/origin/${here}`])).code === 0
+          here && (await gitRun(dir, ['rev-parse', '-q', '--verify', `refs/remotes/origin/${here}`], env)).code === 0
             ? here
             : await headOf(dir, heads, env)
-        if ((await git(['merge-base', '--is-ancestor', sha!, `origin/${base}`])).code !== 0)
+        if ((await gitRun(dir, ['merge-base', '--is-ancestor', sha!, `origin/${base}`], env)).code !== 0)
           why.set(k, `${b.state}, not in origin/${base}`)
       }
     }
@@ -581,16 +589,16 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     if (!dir || halted(project)) return
     const h = settings.hostEnv(),
       env = gitEnv(h)
-    const git = (args: string[]) => tryGit(dir, args, env, 60_000) // null: failed, nothing decided
+    const read = (args: string[]) => tryGit(dir, args, env, 60_000) // null: failed, nothing decided
     if ((await fetchOf(dir, fetched, env)).code !== 0) return
     const base = await headOf(dir, heads, env),
-      cand = await git(['rev-parse', '-q', '--verify', `refs/remotes/origin/${base}^{commit}`])
-    if (!cand || !/^[0-9a-f]{40}$/.test(cand)) return
-    const tags = await git(['tag', '--merged', cand, '--sort=-version:refname'])
+      cand = await read(['rev-parse', '-q', '--verify', `refs/remotes/origin/${base}^{commit}`])
+    if (!cand || !SHA.test(cand)) return
+    const tags = await read(['tag', '--merged', cand, '--sort=-version:refname'])
     if (tags === null) return
-    const tag = tags.split('\n').find((x) => VERSION.test(x) && x.length <= 100) ?? null
-    const revs = await git(['rev-list', tag ? `${tag}..${cand}` : cand]),
-      tagged = tag ? await git(['log', '-1', '--format=%ct', tag]) : '0'
+    const tag = tags.split('\n').find(isVersion) ?? null
+    const revs = await read(['rev-list', tag ? `${tag}..${cand}` : cand]),
+      tagged = tag ? await read(['log', '-1', '--format=%ct', tag]) : '0'
     if (revs === null || tagged === null) return
     const range = new Set(revs.split('\n'))
     const since = Number(tagged) * 1000,
@@ -660,16 +668,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       next = releaseNext(rel, { ...sw, tested }, cand)
       if ('wait' in next) return say(next.wait)
     }
-    if (
-      (
-        await runFile(['git', 'ls-remote', '--exit-code', 'origin', `refs/heads/${base}`], {
-          cwd: dir,
-          env,
-          timeoutMs: 60_000,
-        })
-      ).stdout.split(/\s/)[0] !== cand
-    )
-      return // moved on: the next poll's candidate
+    if ((await read(['ls-remote', '--exit-code', 'origin', `refs/heads/${base}`]))?.split(/\s/)[0] !== cand) return // moved on: the next poll's candidate
     flip(project, { cut: { sha: cand, out: `recipe running on ${at}` } })
     say(`recipe running on ${at}`)
     const ms = limits.factoryReleaseMs
@@ -678,9 +677,9 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     await tryGit(dir, ['fetch', '--quiet', '--tags', 'origin'], env, 60_000)
     const made =
       out?.code === 0
-        ? (await git(['tag', '--contains', cand, '--sort=version:refname']))
+        ? (await read(['tag', '--contains', cand, '--sort=version:refname']))
             ?.split('\n')
-            .find((x) => VERSION.test(x) && x.length <= 100 && x !== tag)
+            .find((x) => isVersion(x) && x !== tag)
         : undefined
     const result = !out
       ? `waits for R3 (the candidate's tree at ${at} is not clean)`
@@ -699,55 +698,25 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
   function prPoll() {
     if (cx.down) return
     for (const x of db.projects()) {
-      const st = x.git && config(x.id)?.intake?.status,
-        k = `intake\n${x.id}`
-      if (!st || checking.has(k)) continue
-      checking.add(k)
-      void mods()
-        .intakePoll(x.id, st)
-        .catch(() => {})
-        .finally(() => checking.delete(k)) // a tracker outage: nothing enters
+      const st = x.git && config(x.id)?.intake?.status
+      if (st) once(`intake\n${x.id}`, () => mods().intakePoll(x.id, st)) // a tracker outage: nothing enters
     }
-    for (const r of store.unready()) {
-      const k = `regate\n${runKey(r)}`
-      if (FP.test(r.key) || checking.has(k)) continue
-      checking.add(k)
-      void mods()
-        .recheck(r)
-        .catch(() => {})
-        .finally(() => checking.delete(k))
-    }
+    for (const r of store.unready()) if (!FP.test(r.key)) once(`regate\n${runKey(r)}`, () => mods().recheck(r))
     const fetched: Fetched = new Map(),
       heads = new Map<string, Promise<string>>() // a project's origin, once a poll
-    for (const r of store.queuedBlocked()) {
-      const k = `blocks\n${runKey(r)}`
-      if (checking.has(k)) continue
-      checking.add(k)
-      void blocks(r, heads, fetched)
-        .catch(() => {})
-        .finally(() => checking.delete(k)) // a failure: the next poll
-    }
+    for (const r of store.queuedBlocked()) once(`blocks\n${runKey(r)}`, () => blocks(r, heads, fetched))
     // A held window follows heldDays as it is now: its end moves by the change (held_days: the length it has).
     store.reholdAll(heldDaysOf)
-    for (const r of store.held()) {
-      if (checking.has(runKey(r))) continue
-      checking.add(runKey(r))
-      void held(r, heads, fetched)
-        .catch(() => {})
-        .finally(() => checking.delete(runKey(r))) // a failure: the next poll
-    }
+    for (const r of store.held()) once(runKey(r), () => held(r, heads, fetched))
     // Kept, its release still to come: looked for while it is recent.
     // ponytail: a release more than 30 days after the merge is never set; a release rule (DD-38) sets it itself.
     for (const r of store.keptSince(Date.now() - 30 * 86_400_000)) {
-      const dir = db.project(r.project)?.path,
-        k = `release\n${runKey(r)}`
-      if (!dir || checking.has(k)) continue
-      checking.add(k)
-      const env = gitEnv()
-      void fetchOf(dir, fetched, env)
-        .then((f) => (f.code === 0 ? releaseOf(r, dir, env) : undefined))
-        .catch(() => {})
-        .finally(() => checking.delete(k))
+      const dir = db.project(r.project)?.path
+      if (!dir) continue
+      once(`release\n${runKey(r)}`, () => {
+        const env = gitEnv()
+        return fetchOf(dir, fetched, env).then((f) => (f.code === 0 ? releaseOf(r, dir, env) : undefined))
+      })
     }
     const queue = mergeQueue() // its head merges; the rest wait for it, a poll each
     for (const r of store.inPr()) {
@@ -773,7 +742,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         const moved =
           v.state === 'OPEN'
           && typeof v.headRefOid === 'string'
-          && /^[0-9a-f]{40}$/.test(v.headRefOid)
+          && SHA.test(v.headRefOid)
           && v.headRefOid !== r.sha
           && !halted(r.project)
         // From the merge itself, not from when hostd saw it (a hostd down for days).
@@ -796,13 +765,8 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       })
     }
     for (const x of db.projects()) {
-      const rel = x.git && config(x.id)?.release,
-        k = `cut\n${x.id}`
-      if (!rel || checking.has(k)) continue
-      checking.add(k)
-      void cut(x.id, rel, heads, fetched)
-        .catch(() => {})
-        .finally(() => checking.delete(k)) // a failure: the next poll
+      const rel = x.git && config(x.id)?.release
+      if (rel) once(`cut\n${x.id}`, () => cut(x.id, rel, heads, fetched))
     }
   }
   return {
