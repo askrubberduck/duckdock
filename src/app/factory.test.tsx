@@ -592,6 +592,13 @@ test('a reviewing item shows its latest verdict: the score, its reviewer, each c
     '<span class="fac-st cur" data-crits="true">Review <span class="fac-crit pass" title="the export writes the v1 CSV columns">✓</span><span class="fac-crit fail" title="the export runs under 1 s for 10k rows">✗</span>',
   )
   expect(html(m.card('ENG-169'))).not.toContain('data-pips')
+  // who reviews it, in its colour, and the seat's first that was out (DD-122); a build waiting at its provider: ⏸
+  expect(html(m.card('ENG-169'))).toContain(
+    '<span class="agent-glyph a-codex"> codex</span><span class="badge fac-halted">fallback · claude unavailable</span>',
+  )
+  expect(html(m.card('ENG-167'))).toMatch(
+    /data-now="true">Run 1<span class="agent-glyph a-claude"> claude<\/span><span title="[^"]+"> ⏸<\/span>/,
+  )
 
   await m.view('needs')
   await m.pick('need:ENG-161')
@@ -630,6 +637,7 @@ test("merge and release by rule: Accept on a pr row's sha, Settle an escaped one
   } as never
   const m = await mount(client)
   expect(html(m.card('ENG-160'))).toContain('merge waits for M6 (the human&#x27;s accept on 7c41d0e2a9b8)')
+  expect(html(m.card('ENG-160'))).toContain('<span class="fac-fact c" title="M6">✋</span>') // the human's fact
   expect(html(m.card('ENG-158'))).toContain('release waits for R5 (the human&#x27;s sign-off on a81f3c9e5d2b)')
   await m.press('Accept 7c41d0e2a9b8', m.card('ENG-160'))
   expect(html(m.card('ENG-160'))).toContain('accepted at 7c41d0e2a9b8')

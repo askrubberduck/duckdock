@@ -70,6 +70,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       item = (key: string, state: FactoryState, o: Partial<FactoryItem> = {}): FactoryItem =>
         factoryItem(asProjectId('p1'), key, state, at, {
           url: key.startsWith('FP-') ? null : `https://linear.app/acme/issue/${key.toLowerCase()}`,
+          ...(!GATE.includes(state) && state !== 'queued' && { agent: 'claude' }), // built: its builder chat's, as hostd's
           ...o,
         })
     // A review: the task's criteria and the two fixed ones, one failed.
@@ -128,6 +129,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         attempts: 2,
         reason: 'no commits after 2 retries',
         reviewer: asSessionId('b004'),
+        reviewerAgent: 'codex',
         verdict: verdict(2, false),
       }),
       item('ENG-162', 'queued', { blockedBy: ['ENG-157'], class: 'standard', classBy: 'default' }),
@@ -199,6 +201,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         costUsd: 1.1,
         attempts: 1,
         session: asSessionId('f00f'),
+        waitUntil: at + 60 * 60_000, // its last turn failed at the provider
         dispute: {
           criterion: 'c2',
           text: 'the export runs under 1 s for 10k rows',
@@ -254,6 +257,10 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         costUsd: 1.6,
         attempts: 1,
         reviewer: asSessionId('b004'),
+        // built by codex, so claude's family reviews first; claude was out when its chat (b004, codex's) was made
+        agent: 'codex',
+        reviewerAgent: 'codex',
+        fallback: 'claude',
         verdict: verdict(1, false),
       }),
     )

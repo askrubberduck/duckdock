@@ -12,6 +12,7 @@ import {
   headOf,
   laneOf,
   lineProjects,
+  nestOf,
   backlogOf,
   needsHuman,
   pipText,
@@ -231,20 +232,6 @@ export function factoryItems(
           rel = mid ? candidateOf(items) : [],
           secs = sectionsOf(items.filter((i) => !rel.includes(i))),
           lane = secs.flatMap((x) => x.rows)
-        const parentOf = (i: FactoryItem) =>
-          mid && laneOf(i) !== 'needs' && i.state !== 'queued'
-            ? lane.find((p) => p !== i && p.key === i.spawnedFrom && laneOf(p) === laneOf(i))
-            : undefined
-        const seen = new Set<FactoryItem>()
-        const under = (i: FactoryItem, depth: number): { i: FactoryItem; depth: number }[] =>
-          seen.has(i)
-            ? []
-            : (seen.add(i),
-              [{ i, depth }, ...lane.filter((k) => parentOf(k) === i).flatMap((k) => under(k, depth + 1))])
-        const tree = (rows: FactoryItem[]) => [
-          ...rows.filter((i) => !parentOf(i)).flatMap((i) => under(i, 0)),
-          ...rows.filter((i) => !seen.has(i)).flatMap((i) => under(i, 0)), // a cycle of follow-ups
-        ]
         const secHead = (x: (typeof secs)[number]): Item => ({
           id: `${host}/${id}/sec/${x.lane}`,
           left: `── ${[t(`factory.sec.${x.lane}`), x.rows.length, x.note && t(x.note === 'blocked' ? 'factory.sec.blockedNote' : 'factory.sec.shiftNote')].filter((v) => v !== undefined).join(' · ')}`,
@@ -452,7 +439,8 @@ export function factoryItems(
                 : x,
             )
           }
-          const kp = `${(i.run > 1 ? `${i.key}#${i.run}` : i.key).padEnd(9)} ${pipText(i)} `
+          const kp = `${(i.run > 1 ? `${i.key}#${i.run}` : i.key).padEnd(9)} ${pipText(i)} `,
+            kk = `${kp}${i.kind.padEnd(9)} ` // the lines' (100 columns and up): its kind too
           const left = `${kp}${i.class ? `${i.class} · ` : ''}${titleOf(i)}${i.parent ? ` · ${epicOf(i)}` : ''}`
           const fg =
             st.tone === 'need' ? C.accentText : st.tone === 'blocked' ? C.err : laneOf(i) === 'done' ? C.dim : undefined
@@ -465,20 +453,20 @@ export function factoryItems(
                     `${k < join ? '│' : k === join ? '●' : ' '} `,
                     k === join ? C.ok : C.faint,
                   ]),
-                  [kp, C.text],
+                  [kk, C.text],
                 ]
               : [
                   [depth ? `${'   '.repeat(depth - 1)}└─ ` : '', C.faint],
-                  [kp, fg ?? C.text],
+                  [kk, fg ?? C.text],
                 ]
           // compact (queued, blocked, the shelf): one line, as below 100
           const lines: Cell[][] | undefined =
             !mid || compact
               ? undefined
               : join !== undefined
-                ? [[...lead, ...pathSegs(i, r.log, true, room - segW(lead), false)]]
+                ? [[...lead, ...pathSegs(i, r.log, true, room - segW(lead), false, now)]]
                 : [
-                    [...lead, ...pathSegs(i, r.log, !wide, room - segW(lead))],
+                    [...lead, ...pathSegs(i, r.log, !wide, room - segW(lead), true, now)],
                     [
                       [' '.repeat(segW(lead)), C.text],
                       ...(running ? (['spin', [' ', C.text]] satisfies Cell[]) : []),
@@ -648,7 +636,10 @@ export function factoryItems(
         }
         return [
           head,
-          ...secs.flatMap((x) => [secHead(x), ...tree(x.rows).map((o) => rowOf({ ...o, compact: x.compact }))]),
+          ...secs.flatMap((x) => [
+            secHead(x),
+            ...nestOf(x.rows, lane, mid).map((o) => rowOf({ ...o, compact: x.compact })),
+          ]),
           ...rel.map((i, join) => rowOf({ i, depth: 0, join })),
           ...candidate,
           ...(shelf.of

@@ -65,6 +65,11 @@ export const C = {
   selBg: mix(tok('--fg'), 0.08, tok('--bg')),
   diffAdd: mix(tok('--ok'), 0.12, tok('--bg')),
   diffDel: mix(tok('--err'), 0.12, tok('--bg')),
+  // an agent's name in its colour (the app's .agent-glyph): C[`agent-${a}`]
+  'agent-claude': tok('--agent-claude'),
+  'agent-codex': tok('--agent-codex'),
+  'agent-opencode': tok('--agent-opencode'),
+  'agent-antigravity': tok('--agent-antigravity'),
 }
 
 // " #N " as a chip in its state's GitHub label colours (look.ts prRole; checks running: a dim … after it in the tree);

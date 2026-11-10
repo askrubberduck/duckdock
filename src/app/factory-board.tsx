@@ -1,14 +1,14 @@
 /** @jsxImportSource react */
 // Factory › Line: the host board (each host's wip slots by project, its CPU and memory) and a project's release row
 // (its candidate's runs and the R1–R5 facts).
-import { candidateFacts, candidateOf, type factsOf, needsHuman, short } from '../client/lane.ts'
+import { candidateFacts, candidateOf, factGlyph, type factsOf, needsHuman, short } from '../client/lane.ts'
 import { heldOf, hot, hotLine, loadOf, type Loads } from '../client/system.ts'
 import { t } from '../i18n/index.ts'
 import type { Result } from '../protocol.ts'
 import type { FactoryProject } from './factory-parts.tsx'
 import type { Client } from './modals.tsx'
 
-// A scale of facts: met ✓, the current by its id, ahead ·; each its id in its title.
+// A scale of facts (factGlyph): met ✓, the current ✋ (the human's) or ✗, ahead ·; each its id in its title.
 export const Facts = ({ facts }: { facts: ReturnType<typeof factsOf> }) => (
   <span className="fac-facts">
     {facts.map((f) => (
@@ -17,7 +17,7 @@ export const Facts = ({ facts }: { facts: ReturnType<typeof factsOf> }) => (
         className={`fac-fact${f.mark ? ` ${f.mark}` : ''}`}
         title={f.id}
       >
-        {f.mark === 'd' ? '✓' : f.mark === 'c' ? f.id : '·'}
+        {factGlyph(f)}
       </span>
     ))}
   </span>

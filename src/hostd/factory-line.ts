@@ -38,6 +38,7 @@ import {
   gist,
   reviewNext,
   seatOf,
+  fallbackOf,
   seatsOf,
   retryLeft,
   limitsOf,
@@ -72,6 +73,8 @@ const DOC_INSTRUCTION =
 const REMIND =
   'duckdock factory: no verdict yet. Answer with the factory_verdict tool now: every criterion id once, with evidence for each pass.'
 // A turn that ended on one of these failed at the provider, not at the task: it waits, and costs no attempt.
+// An item's reviewer chat let go: its agent and fallback with it (FactoryItem.reviewerAgent, fallback).
+const NO_REVIEWER = { reviewer: null, reviewer_agent: null, reviewer_fallback: null }
 const OUTAGE = /rate.?limit|overloaded|capacity|quota|credit|usage limit|\b(429|529|503)\b/i
 // A turn's dollars: the agent's own figure, else its tokens priced (codex reports tokens only).
 export const costOf = (e: Extract<SessionEvent, { type: 'turn_end' }>) =>
@@ -511,7 +514,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     if (s && settled(s.status) && !v && (await outFor(s.agent, r.project, s.id))) {
       const e = await seat(r, c!)
       if (!e || !still(r, 'reviewing')) return
-      set(r, { reviewer: null, wait_until: null, review_sent: r.review_turns })
+      set(r, { ...NO_REVIEWER, wait_until: null, review_sent: r.review_turns })
       log(r, r.state, r.state, `reviewer ${r.seat + 1}: ${s.agent} out, to ${e.agent}`)
       return again(r)
     }
@@ -535,7 +538,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
           ...(b && { itemReviewOf: b.id, title: `reviewer${r.seat ? ` ${r.seat + 1}` : ''}: ${b.title}` }),
         },
       )
-      set(r, { reviewer: n.id })
+      set(r, { reviewer: n.id, reviewer_agent: e.agent, reviewer_fallback: e.fallback })
       return again(r)
     }
     // A turn runs: its turn_end calls again. Failed at the provider (wait_until): sent to again (its agent restarts);
@@ -549,7 +552,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       if (!v!.pass || r.seat + 1 >= seatsOf(r, c!, isDoc(r))) return settle(r, v!)
       // passed with a seat left: the next reviewer, the same round
       const k = r.seat + 1
-      set(r, { seat: k, reviewer: null, review_sent: 0, review_turns: 0 })
+      set(r, { seat: k, ...NO_REVIEWER, review_sent: 0, review_turns: 0 })
       log(r, r.state, r.state, `reviewer ${k} passed, reviewer ${k + 1} next`)
       return again(r)
     }
@@ -577,9 +580,12 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     return hit.length ? `protected paths changed: ${hit.join(', ')}` : null
   }
   // The pool entry the item's current seat takes, its builder's family last; null: every entry not off is out.
+  // fallback: the out agent it stands in for (fallbackOf).
   const seat = async (r: ItemRow, c: NonNullable<ReturnType<typeof config>>) => {
     const order = reviewerOrder(c, chat(r)?.agent ?? r.builder_agent ?? c.agent ?? 'claude')
-    return seatOf(order, r.seat, (await Promise.all(order.map((e) => outFor(e.agent, r.project)))).map(Boolean))
+    const out = (await Promise.all(order.map((e) => outFor(e.agent, r.project)))).map(Boolean),
+      e = seatOf(order, r.seat, out)
+    return e && { ...e, fallback: fallbackOf(order, r.seat, out, e) }
   }
   const again = (r: ItemRow) => void setTimeout(() => void serial(r, () => step(r))) // once this call has let go of the item
   // A new review round's fields, on the worktree as st has it.
@@ -596,7 +602,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     review_sent: 0,
     review_turns: 0,
     seat: 0,
-    ...(r.seat && { reviewer: null }), // seat 0 again: a new chat, not the last seat's (ponytail: one chat an item; a chat a seat if reuse matters)
+    ...(r.seat && NO_REVIEWER), // seat 0 again: a new chat, not the last seat's (ponytail: one chat an item; a chat a seat if reuse matters)
     check_out: null,
   }) // the human's drops out
   // The project's check, in the worktree as its scripts run (scripts.ts): a pass goes to the reviewer (its tail in the
@@ -717,7 +723,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       else set(r, { session: null })
     }
     for (const r of store.ofReviewer(id)) {
-      set(r, { reviewer: null })
+      set(r, NO_REVIEWER)
       if (r.state === 'reviewing') park(r, 'its reviewer chat was removed')
     }
     setTimeout(tick) // a wip place may be free

@@ -17,6 +17,8 @@ import {
   haltText,
   HUMAN_FACTS,
   MERGE_FACTS,
+  nestOf,
+  nowOf,
   pathOf,
   isCurrent,
   pathText,
@@ -30,12 +32,20 @@ import {
   unowned,
   unownedOf,
 } from '../client/lane.ts'
-import { providerOut } from '../client/look.ts'
+import { fmtTime, providerOut } from '../client/look.ts'
 import { decisionModels } from '../client/models.ts'
 import { ago, state } from '../client/store.ts'
 import type { Loads } from '../client/system.ts'
 import { t } from '../i18n/index.ts'
-import { RUNNING, type FactoryItem, type Project, type Result, type Session, type SessionId } from '../protocol.ts'
+import {
+  type AgentKind,
+  RUNNING,
+  type FactoryItem,
+  type Project,
+  type Result,
+  type Session,
+  type SessionId,
+} from '../protocol.ts'
 import { Spent, StatePip } from './chat-cards.tsx'
 import { Facts, hostBoard, releaseRow } from './factory-board.tsx'
 import { EnqueueForm } from './factory-enqueue.tsx'
@@ -74,7 +84,7 @@ export type LineModel = {
   bare: string
   escaping: { k: string; why: string }
   drag: string // the queued row being dragged to a new place in its project's queue, its k
-  ctx: { at: Anchor; items: MenuItems } | null
+  ctx: { at: Anchor; items: MenuItems; k?: string } | null
   typesafe: Record<string, string | undefined>
   shown: [string, Result<'factory.list'>][]
   loads: Loads
@@ -97,22 +107,24 @@ export type LineActions = {
   setBare: Dispatch<SetStateAction<string>>
   setEscaping: Dispatch<SetStateAction<{ k: string; why: string }>>
   setDrag: Dispatch<SetStateAction<string>>
-  setCtx: Dispatch<SetStateAction<{ at: Anchor; items: MenuItems } | null>>
+  setCtx: Dispatch<SetStateAction<{ at: Anchor; items: MenuItems; k?: string } | null>>
   act: (p: Promise<unknown>) => Promise<void>
   chatOf: (host: string, i: FactoryItem, id?: SessionId | null) => Session | undefined
-  row: (p: FactoryProject, i: FactoryItem, compact?: boolean) => JSX.Element
+  row: (p: FactoryProject, i: FactoryItem, compact?: boolean, depth?: number) => JSX.Element
 }
 
 // A row of the queue: its title opens the ticket page (a proposal, no ticket yet: the Gate); Answer opens its Needs
 // you entry under it, answered in place (the same call: gone everywhere). A queued row drags to a new place in its
 // project's queue (factory.rank): dropped on another's top half, before it; on its bottom half, before the next one.
 // A compact row (queued, blocked: sectionsOf; the done shelf) is one line, its path off, the release it shipped in there.
+// depth: a follow-up's under its parent (nestOf), └ in its key cell. A row with its entry or its menu open is ringed.
 export const lineRow = (
   p: FactoryProject,
   i: FactoryItem,
-  { client, answering, escaping, drag, inbox, needK, gateK }: LineModel,
+  { client, answering, escaping, drag, inbox, needK, gateK, ctx }: LineModel,
   { go, openChat, openTicket, setGsel, setAnswering, setEscaping, setDrag, setCtx, act, chatOf }: LineActions,
   compact = false,
+  depth = 0,
 ) => {
   const k = `${p.host}/${p.id}/${i.key}`,
     pk = `${p.host}/${p.id}/`,
@@ -212,7 +224,13 @@ export const lineRow = (
   return (
     <Fragment key={i.key}>
       <tr
-        className={[s.tone, compact && 'compact', drag === k && 'dragging', target && 'drop-ok']
+        className={[
+          s.tone,
+          compact && 'compact',
+          drag === k && 'dragging',
+          target && 'drop-ok',
+          (open || ctx?.k === k) && 'sel',
+        ]
           .filter(Boolean)
           .join(' ')}
         data-key={i.key}
@@ -238,12 +256,20 @@ export const lineRow = (
           void act(client.call(p.host, 'factory.rank', { project: p.id, key: dragged, before }))
         }}
         onMouseDown={(e) => e.button === 2 && e.preventDefault()}
-        onContextMenu={(e) => (e.preventDefault(), setCtx({ at: { x: e.clientX, y: e.clientY }, items: items() }))}
+        onContextMenu={(e) => (e.preventDefault(), setCtx({ at: { x: e.clientX, y: e.clientY }, items: items(), k }))}
       >
         <td
           className="mono"
           title={queued ? t('factory.dragHint') : undefined}
         >
+          {depth > 0 && (
+            <span
+              className="dim"
+              style={{ paddingLeft: (depth - 1) * 12 }}
+            >
+              {'└ '}
+            </span>
+          )}
           {i.key}
           {i.run > 1 ? <span className="dim">#{i.run}</span> : null}
         </td>
@@ -322,7 +348,7 @@ export const lineRow = (
               icon="more"
               className="dots reveal"
               label={t('menu.more')}
-              onClick={(e) => setCtx({ at: e.currentTarget.getBoundingClientRect(), items: items() })}
+              onClick={(e) => setCtx({ at: e.currentTarget.getBoundingClientRect(), items: items(), k })}
             />
           )}
         </td>
@@ -502,6 +528,7 @@ export const factoryLine = (
               un = unownedOf(p.items),
               on = p.items.filter((i) => bare !== pk || unowned(i)),
               secs = sectionsOf(on, p.items),
+              lane = secs.flatMap((x) => x.rows),
               shelf = shelfOf(on),
               origin = state.hosts.find((h) => h.name === p.host)?.projects.find((x) => x.id === p.id)?.origin,
               tl = origin ? state.tickets.get(origin) : undefined,
@@ -642,7 +669,7 @@ export const factoryLine = (
                               .join(' · ')}
                           </th>
                         </tr>
-                        {x.rows.map((i) => row(p, i, x.compact))}
+                        {nestOf(x.rows, lane, true).map(({ i, depth }) => row(p, i, x.compact, depth))}
                       </tbody>
                     ))}
                     {shelf.of > 0 && (
@@ -761,13 +788,23 @@ export const factoryLine = (
   </>
 )
 
-// A row's path: the steps it passed (pathOf, the current one aside: standing() says it), the newest at the right edge;
-// then, where it stands now, the current inspection's criteria one by one, or its merge's or release's facts as a scale.
+// A row's path: the steps it passed (pathOf, the current one aside: standing() says it), each its agent in its colour,
+// the newest at the right edge; then, where it stands now (nowOf): its build, its agent and ⏸ or ? you; the current
+// inspection's criteria one by one, its reviewer and the fallback; or its merge's or release's facts as a scale.
 function Path({ p, i }: { p: FactoryProject; i: FactoryItem }) {
   const steps = pathOf(i, p.log).filter((s) => !isCurrent(s))
   const wait = i.state === 'pr' ? i.mergeWait : i.state === 'merged' ? i.releaseWait : null
   const facts = wait ? factsOf(wait, i.state === 'pr' ? MERGE_FACTS : RELEASE_FACTS) : []
   const human = facts.some((f) => f.mark === 'c' && HUMAN_FACTS.includes(f.id))
+  const w = nowOf(i, Date.now())
+  const who = w && (
+    <>
+      {w.agent && <Agent a={w.agent} />}
+      {w.mark === 'wait' && <span title={t('factory.path.waitTip', { at: fmtTime(i.waitUntil!) })}> ⏸</span>}
+      {w.mark === 'ask' && <b className="you"> ? {t('factory.path.you')}</b>}
+      {w.fallback && <span className="badge fac-halted">{t('factory.fallback', { agent: w.fallback })}</span>}
+    </>
+  )
   return (
     <div className="fac-sts">
       {steps.map((s, n) => (
@@ -777,8 +814,18 @@ function Path({ p, i }: { p: FactoryProject; i: FactoryItem }) {
           title={s.reason ?? undefined}
         >
           {pathText(s)}
+          {s.agent && <Agent a={s.agent} />}
         </span>
       ))}
+      {i.state === 'working' && (w?.agent || w?.mark) && (
+        <span
+          className="fac-st cur"
+          data-now
+        >
+          {t('page.st.run', { n: i.run })}
+          {who}
+        </span>
+      )}
       {i.state === 'reviewing' && (
         <span
           className="fac-st cur"
@@ -794,6 +841,7 @@ function Path({ p, i }: { p: FactoryProject; i: FactoryItem }) {
               {c.mark === 'pass' ? '✓' : c.mark === 'fail' ? '✗' : '·'}
             </span>
           ))}
+          {who}
         </span>
       )}
       {facts.length > 0 && (
@@ -808,5 +856,7 @@ function Path({ p, i }: { p: FactoryProject; i: FactoryItem }) {
     </div>
   )
 }
+// An agent's name in its colour, after a step's text.
+const Agent = ({ a }: { a: AgentKind }) => <span className={`agent-glyph a-${a}`}>{` ${a}`}</span>
 
 const url = (s: string | null) => (s && /^https:\/\/\S+$/.test(s) ? s : undefined)

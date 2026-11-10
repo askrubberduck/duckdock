@@ -150,12 +150,15 @@ test("a reviewer out with the other family free: its round's prompt goes to a ne
   )
   await l.c.call('factory.enqueue', { project: l.p.id, key: 'ENG-1' })
   const i = await until(() => (l.a.revs[0]?.sends.length ? l.a.revs[0] : null), 10_000, "the reviewer's prompt")
-  const was = (await l.item('ENG-1')).reviewer
+  const first = await l.item('ENG-1'),
+    was = first.reviewer
+  expect([first.agent, first.reviewerAgent, first.fallback]).toEqual(['claude', 'codex', null])
   i.emits[0]!({ type: 'exit', message: 'codex: 503 overloaded' })
   const j = await until(() => (l.a.revs[1]?.sends.length ? l.a.revs[1] : null), 10_000, 'the fallback')
   expect(j.sends[0]).toBe(i.sends[0]!)
   const now = await l.item('ENG-1')
   expect([now.state, now.reviewer === was]).toEqual(['reviewing', false])
+  expect([now.reviewerAgent, now.fallback]).toEqual(['claude', 'codex']) // the item says who reviews it, and who was out
   const chats = await l.c.call<Session[]>('session.list')
   expect(chats.find((s) => s.id === was)?.model).toBe('gpt-5')
   expect(chats.find((s) => s.id === now.reviewer)).toMatchObject({ agent: 'claude' })

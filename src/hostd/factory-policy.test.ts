@@ -45,6 +45,7 @@ import {
   picks,
   routeFrom,
   seatOf,
+  fallbackOf,
   seatsOf,
   settleOf,
   statusText,
@@ -106,6 +107,14 @@ describe('limits', () => {
     expect([0, 1].map((n) => seatOf(o, n, [true, false, false]))).toEqual(['b', 'c']) // a out: the next takes its seat
     expect(seatOf(o, 0, [true, true, true])).toBeNull()
     expect(seatOf([], 0, [])).toBeNull()
+  })
+  test('DD-122: the fallback a seat names is the entry it takes with none out, only when that one is out', () => {
+    const o = [{ agent: 'codex' }, { agent: 'opencode' }, { agent: 'claude' }],
+      out = [true, false, false]
+    const fb = (n: number) => fallbackOf(o, n, out, seatOf(o, n, out)!)
+    expect([0, 1].map((n) => seatOf(o, n, out)!.agent)).toEqual(['opencode', 'claude'])
+    expect([fb(0), fb(1)]).toEqual(['codex', null]) // seat 2 takes claude, but its own (opencode) is in
+    expect(fallbackOf(o, 0, [false, false, false], o[0]!)).toBeNull()
   })
   test('over: turns first, then dollars (strictly over), then the stall', () => {
     expect(overOf(lim, null)).toBe('no factory settings (is the project file still trusted?)')
