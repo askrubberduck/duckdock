@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // The Factory screen's small pieces: its lines (summary, outcomes, kinds, router), item chips, view buttons and the
 // projects it shows.
-import { andon, classTip, lineProjects, type LineStats as Stats, spark } from '../client/lane.ts'
+import { andon, classTip, lineProjects, type LineStats as Stats, spark, waysIn } from '../client/lane.ts'
 import { state } from '../client/store.ts'
 import { kindName, t } from '../i18n/index.ts'
 import {
@@ -28,6 +28,31 @@ export const summary = (c: FactorySettings) =>
   })
 
 export const pct = (x: number) => Math.round(x * 100)
+
+// The project's ways in to the line (lane.ts waysIn): its sources, its auto rules with the week cap's meter, its gate.
+export function WaysIn({ items, config, week }: { items: FactoryItem[]; config: FactorySettings; week: number }) {
+  const w = waysIn(items, config, week)
+  return (
+    <div
+      className="dim small fac-ways"
+      data-ways
+    >
+      <b>{t('factory.ways')}</b>
+      <div>{w.srcText}</div>
+      <div>
+        {w.pct !== null && (
+          <meter
+            min={0}
+            max={1}
+            value={w.pct}
+          />
+        )}
+        {w.autoText}
+      </div>
+      <div>{w.gateText}</div>
+    </div>
+  )
+}
 
 export const outcomes = (m: FactoryMetrics) =>
   m.held
@@ -222,6 +247,7 @@ export const projectsOf = (
       decisions: (r.decisions ?? []).filter((d) => d.project === id),
       admission: r.admission?.[id],
       signoff: r.signoff?.[id],
+      week: r.week[id] ?? 0,
     }))
   })
 export type FactoryProject = ReturnType<typeof projectsOf>[number]

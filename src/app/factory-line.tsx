@@ -51,6 +51,7 @@ import {
   outcomes,
   kindsLine,
   routeLine,
+  WaysIn,
   type FactoryProject,
 } from './factory-parts.tsx'
 import type { Enqueue, FactoryView, Lists, SetUp } from './factory.tsx'
@@ -694,6 +695,13 @@ export const factoryLine = (
                 {p.name} · {p.host}
               </h4>
               {p.config && <div className="dim small fac-metrics">{summary(p.config)}</div>}
+              {p.config && (
+                <WaysIn
+                  items={p.items}
+                  config={p.config}
+                  week={p.week}
+                />
+              )}
               {p.metrics && <div className="dim small fac-metrics">{outcomes(p.metrics)}</div>}
               {p.metrics?.kinds?.length ? <div className="dim small fac-metrics">{kindsLine(p.metrics)}</div> : null}
               {p.route?.kinds.length ? (

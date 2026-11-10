@@ -11,6 +11,7 @@ import { asProjectId } from '../ids.ts'
 import { OFF_LINE } from '../protocol.ts'
 import { EnqueueForm } from './factory-enqueue.tsx'
 import { all, html, key, mount } from './factory-harness.tsx'
+import { WaysIn } from './factory-parts.tsx'
 import type { FactoryCounts } from './factory.tsx'
 
 test('the line on the mock: rows by state; Drop a PR; halt all, resume each; a ticket put on the line from its key', async () => {
@@ -181,7 +182,10 @@ test('the queue: one row per ticket, needs you first, then running, queued, bloc
     'ENG-157:done',
     'ENG-159:done',
   ])
-  expect(html(m.find((e) => e.props['data-week'] !== undefined)!)).toMatch(/\$\d+\.\d\d of \$20 this week/)
+  expect(html(m.find((e) => e.props['data-week'] !== undefined)!)).toMatch(/>\$\d+\.\d\d this week</) // no cap: the cap is on what passed without you
+  expect(html(m.find((e) => e.type === WaysIn)!)).toMatch(
+    /Ways in.*agent \d+ · chat \d+ · tracker \d+ · you queued \d+.*\d+ at the gate/,
+  )
   expect(html(m.card('ENG-169'))).toContain(' · ENG-150 Webhooks you can trust') // its epic, key and title
   // the acts: the first one inline and ⋯; all of them in the row's menu, the ticket after them
   expect(

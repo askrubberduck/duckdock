@@ -359,13 +359,40 @@ export function standing(
 // Its wip places taken (hostd's tick): one waiting for the human holds its place too, while it has a chat.
 export const wipUsed = (items: FactoryItem[]) =>
   items.filter((i) => RUNNING.includes(i.state) || (i.state === 'waiting-human' && i.session)).length
-// The queue's header: wip used of its limit, this week's $ against the cap.
+const WEEK = 7 * 86_400_000
+const usdOf = (n: number) => `$${+n.toFixed(2)}`
+// The queue's header: wip used of its limit, the project's spend this week (its items' runs touched in the last 7
+// days; the cap is the Ways in block's, on what passed without the human).
 export function headOf(items: FactoryItem[], c: FactorySettings, now = Date.now()) {
-  const w = weekSpend(items, c, now),
-    usd = `$${w.usd.toFixed(2)}`
+  const usd = items.filter((i) => now - i.updatedAt < WEEK).reduce((n, i) => n + i.costUsd, 0)
   return {
     wip: t('factory.wipOf', { n: wipUsed(items), max: c.wip ?? 0 }),
-    week: w.cap === false ? t('factory.lane.weekNoCap', { usd }) : t('factory.lane.week', { usd, cap: `$${w.cap}` }),
+    week: t('factory.lane.weekNoCap', { usd: `$${usd.toFixed(2)}` }),
+  }
+}
+// A project's ways in to the line: its items by source (a tracker:<status> one the tracker's), its auto rules with
+// the week cap (spent: factory.list's week, hostd's; pct of the cap, null with none) and its gate.
+const SOURCES = ['agent', 'chat', 'tracker', 'human'] as const
+export function waysIn(items: FactoryItem[], c: FactorySettings, spent = 0) {
+  const src = { agent: 0, chat: 0, tracker: 0, human: 0 }
+  for (const { source: s } of items) src[s === 'agent' || s === 'chat' || s === 'human' ? s : 'tracker']++
+  const n = (s: FactoryState) => items.filter((i) => i.state === s).length,
+    gate = { p: n('proposed'), d: n('deferred'), x: n('dropped') }
+  const cap = c.weekUsd ?? FACTORY_DEFAULTS.weekUsd,
+    rules = (c.auto ?? []).map(
+      (r) => `${t(`factory.ways.${r.from}`)}${r.maxUsd === undefined ? '' : ` ≤ ${usdOf(r.maxUsd)}`}`,
+    )
+  const week =
+    cap === false
+      ? t('factory.lane.weekNoCap', { usd: usdOf(spent) })
+      : t('factory.lane.week', { usd: usdOf(spent), cap: usdOf(cap) })
+  return {
+    src,
+    gate,
+    pct: cap === false ? null : cap > 0 ? Math.min(1, spent / cap) : 1,
+    srcText: SOURCES.map((s) => `${t(`factory.ways.${s}`)} ${src[s]}`).join(' · '),
+    autoText: rules.length ? `${t('factory.ways.auto')} ${rules.join(', ')} · ${week}` : t('factory.ways.noRule'),
+    gateText: t('factory.ways.gate', gate),
   }
 }
 // Its epic as the row names it: key and title.
@@ -387,12 +414,6 @@ export const unownedOf = (items: FactoryItem[]) => {
   const xs = items.filter(unowned)
   return { n: xs.length, usd: `$${xs.reduce((n, i) => n + i.costUsd, 0).toFixed(2)}` }
 }
-// A project's spend this week (its items' runs touched in the last 7 days) and its weekly cap (none: false).
-const WEEK = 7 * 86_400_000
-export const weekSpend = (items: FactoryItem[], c?: FactorySettings, now = Date.now()) => ({
-  usd: items.filter((i) => now - i.updatedAt < WEEK).reduce((n, i) => n + i.costUsd, 0),
-  cap: c?.weekUsd === undefined ? FACTORY_DEFAULTS.weekUsd : c.weekUsd,
-})
 // The ticket page (app work.tsx Item, TUI lane.ts): the ticket, its factory item and the item's journal (factory.list's
 // log, the events DD-36's status comment is made of) as one lane.
 

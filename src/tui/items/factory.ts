@@ -24,6 +24,7 @@ import {
   titleOf,
   toPrOk,
   unownedOf,
+  waysIn,
 } from '../../client/lane.ts'
 import { providerOut, spent } from '../../client/look.ts'
 import { decisionModels, type Slot } from '../../client/models.ts'
@@ -74,6 +75,37 @@ export type FactoryActions = {
     rows: { name: string; state?: ViewState['state']; open: () => unknown; rebuild: () => unknown }[],
   ) => unknown
   rebuildView: (host: string, p: Params<'view.run'>, key: string) => unknown
+}
+
+// A project's ways in (lane.ts waysIn), one row: its sources, its auto rules with the week cap's meter, its gate.
+const waysRow = (id: string, w: ReturnType<typeof waysIn>): Item => {
+  const used = w.pct === null ? 0 : Math.round(w.pct * 10),
+    meter: Cell[] =
+      w.pct === null
+        ? []
+        : [
+            ['[', C.dim],
+            ['■'.repeat(used), C.ok],
+            ['□'.repeat(10 - used), C.faint],
+            ['] ', C.dim],
+          ]
+  const text = `${t('factory.ways')} · ${w.srcText} · ${w.autoText} · ${w.gateText}`
+  return {
+    id: `${id}/ways`,
+    left: `  ${text}`,
+    right: '',
+    keep: true,
+    lines: [
+      [
+        ['  ', C.dim],
+        [`${t('factory.ways')} · `, C.dim],
+        [`${w.srcText} · `, C.text],
+        ...meter,
+        [`${w.autoText} · `, C.dim],
+        [w.gateText, w.gate.p ? C.text : C.dim],
+      ],
+    ],
+  }
 }
 
 // /factory's rows (see App's fac): each connected host's line by project, its head row, its items and their choices.
@@ -173,6 +205,7 @@ export function factoryItems(
                     ),
                   ),
               },
+              waysRow(`${host}/${id}`, waysIn(items, c, r.week[id])),
             ]
           : []
         // [factory.release] signoff: the candidate R5 waits on, the human's sign-off (factory.release_signoff), under its rows

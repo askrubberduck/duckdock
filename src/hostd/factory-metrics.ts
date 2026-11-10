@@ -52,6 +52,7 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
           paused: ps.filter((x) => paused(x.id)).map((x) => x.id),
           decisions,
           configured: Object.fromEntries(ps.map((x) => [x.id, config(x.id)]).filter(([, c]) => c)),
+          week: Object.fromEntries(ps.filter((x) => config(x.id)).map((x) => [x.id, mods().weekSpent(x.id)])),
           admission: Object.fromEntries(ps.map((x) => [x.id, mods().admissionOf(x.id)]).filter(([, a]) => a)),
           lessons,
           signoff: Object.fromEntries(

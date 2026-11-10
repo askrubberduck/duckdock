@@ -6954,3 +6954,13 @@ html.phone .toasts {
   left: max(var(--sp-2), env(safe-area-inset-left));
   right: max(var(--sp-2), env(safe-area-inset-right));
 }
+/* Ways in (factory-parts WaysIn): sources, the auto rule's week meter, the gate */
+.fac-ways {
+  margin: var(--sp-2) 0;
+}
+.fac-ways meter {
+  width: 6em;
+  height: 0.5em;
+  margin-right: var(--sp-2);
+  vertical-align: middle;
+}
