@@ -656,6 +656,7 @@ export interface HostInfo {
   pid?: number
   busy?: { sessions: number; scripts: number } // chats working, awaiting approval or with background work; running script processes
   home?: string // the hostd user's home dir
+  hub?: { name: string; connected: boolean; error?: string }[] // a hub's members (hub.set), as its connections stand
 }
 
 import type {
@@ -1745,6 +1746,9 @@ export interface Methods {
   'secret.set': [ParamsOf['secret.set'], {}]
   'secret.delete': [ParamsOf['secret.delete'], {}]
   'secret.list': [ParamsOf['secret.list'], { name: string; updatedAt: number }[]]
+  // This host becomes the hub of members (none: not a hub): it keeps a connection to each, as a client does, without
+  // a client open. key: its public ssh key, for each member's authorized_keys.
+  'hub.set': [ParamsOf['hub.set'], { key: string }]
   // Agent ticket access, relayed (tracker.ask) to a client that holds the tracker tokens. on: this connection answers
   // tracker.ask from now on (off, or its close: no longer).
   'tracker.offer': [ParamsOf['tracker.offer'], {}]

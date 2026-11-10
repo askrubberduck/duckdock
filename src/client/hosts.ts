@@ -161,8 +161,21 @@ export async function main([cmd, alias]: string[]) {
       }
       return
     }
+    // The hub (hub.ts): "local" may be one; the other hosts are its members. unhub: no longer one.
+    if ((cmd === 'hub' || cmd === 'unhub') && alias && (alias === 'local' || validAlias(alias))) {
+      const { createClient } = await import('./conn.ts'),
+        { setHub } = await import('./hub.ts')
+      const c = createClient([alias]),
+        until = Date.now() + 15_000
+      while (Date.now() < until && !c.hosts()[0]?.connected) await Bun.sleep(100)
+      if (!c.hosts()[0]?.connected) throw new Error(`host ${alias} is not connected`)
+      const members = cmd === 'hub' ? hosts.filter((h) => h !== alias) : []
+      await setHub(c.call, alias, members)
+      console.log(members.length ? `${alias} is the hub of ${members.join(', ')}` : `${alias} is no hub`)
+      return process.exit(0) // the client's reconnect timers would keep it running
+    }
     if (!alias || !validAlias(alias) || (cmd !== 'add' && cmd !== 'rm'))
-      throw new Error('usage: duckdock host add|rm <ssh-alias> | host ls')
+      throw new Error('usage: duckdock host add|rm|hub|unhub <ssh-alias> | host ls')
     if (cmd === 'add') {
       await deploy(alias)
       addAlias(alias)

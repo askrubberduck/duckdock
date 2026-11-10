@@ -1,0 +1,76 @@
+// The hub: this hostd keeps a connection to each member hostd, as a client does (conn.ts createClient), with no
+// client open. Its store is its own ssh_config, one Host block a member, and the members' host keys, under
+// $DUCKDOCK_HOME/hub; it logs in with its own key there. No jump hosts: a hop would read none of this.
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+import { createClient } from '../client/conn.ts'
+import { blocks } from '../client/hosts.ts'
+import { aliasOf, kv } from '../client/sshconfig.ts'
+import type { Client } from '../client/types.ts'
+import type { Params } from '../protocol.ts'
+import { runFile } from './proc.ts'
+
+// What a member's block may say: where it is and as whom. Anything else (ProxyCommand, LocalCommand, …) would run here.
+const KEYS = new Set(['host', 'hostname', 'user', 'port'])
+
+export function createHub(home: string, log: (s: string) => void) {
+  const dir = join(home, 'hub'),
+    config = join(dir, 'ssh_config'),
+    key = join(dir, 'id_ed25519')
+  let client: Client | null = null
+  const members = () => (existsSync(config) ? [...blocks(readFileSync(config, 'utf8')).keys()] : [])
+  const disconnect = () => {
+    client?.hosts().forEach((h) => void client!.removeHost(h.name))
+    client = null
+  }
+  const connect = () => {
+    disconnect()
+    const names = members()
+    client = names.length ? createClient(names, undefined, log, { config }) : null
+  }
+  let made: Promise<string> | undefined // single-flight: two sets at once make one key
+  const pub = () =>
+    (made ??= (async () => {
+      mkdirSync(dir, { recursive: true, mode: 0o700 })
+      if (!existsSync(key)) {
+        const r = await runFile(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-C', 'duckdock-hub', '-f', key], {
+          timeoutMs: 15_000,
+        })
+        if (r.code !== 0) throw new Error(`ssh-keygen failed: ${r.stderr.trim()}`)
+      }
+      return readFileSync(`${key}.pub`, 'utf8').trim()
+    })().catch((e) => ((made = undefined), Promise.reject(e))))
+  const block = (raw: string) => {
+    const bad = raw.split('\n').find((l) => kv(l) && !KEYS.has(kv(l)!.key))
+    if (bad) throw new Error(`member ${aliasOf(raw)}: ${bad.trim()} is not allowed`)
+    return [
+      raw,
+      `  IdentityFile "${key}"`,
+      '  IdentitiesOnly yes',
+      '  StrictHostKeyChecking yes',
+      `  UserKnownHostsFile "${join(dir, 'known_hosts')}"`,
+    ].join('\n')
+  }
+
+  connect()
+  return {
+    async set(p: Params<'hub.set'>) {
+      const seen = new Set<string>()
+      for (const m of p.members) {
+        const a = aliasOf(m.block)
+        if (seen.has(a)) throw new Error(`member ${a} appears twice`)
+        seen.add(a)
+      }
+      const text = p.members.map((m) => block(m.block)).join('\n\n')
+      const k = await pub()
+      writeFileSync(join(dir, 'known_hosts'), p.members.map((m) => m.known.trim() + '\n').join(''), { mode: 0o600 })
+      writeFileSync(config, text && text + '\n', { mode: 0o600 })
+      connect()
+      return { key: k }
+    },
+    members: () =>
+      client?.hosts().map((h) => ({ name: h.name, connected: h.connected, ...(h.error && { error: h.error }) })) ?? [],
+    stop: disconnect,
+  }
+}

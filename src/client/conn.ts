@@ -1,5 +1,7 @@
 // Real Client: one NDJSON connection per host (local socket, or ssh running `hostd --bridge`).
 // Owns reconnects; what a chat missed meanwhile its store reads again (store.ts).
+import { readFileSync } from 'node:fs'
+
 import { AGENT_TRAITS } from '../agents.ts'
 import { connectHostd } from '../hostd/bridge.ts'
 import { exitOf, runFile } from '../hostd/proc.ts'
@@ -22,7 +24,8 @@ import {
 import { createTickets, runOp, trackerSecrets, type Trackers } from '../tickets.ts'
 import { deploy, ssh } from './deploy.ts'
 import { interactiveLogin, loginLog } from './hostlogin.ts'
-import { remoteBin } from './hosts.ts'
+import { blocks, remoteBin } from './hosts.ts'
+import { DEFAULT_BIN, extra } from './sshconfig.ts'
 import type { Client, ClientUpdate, HostState } from './types.ts'
 
 // A hostd notification, typed by its method.
@@ -33,8 +36,19 @@ interface Transport {
   close(): void
 }
 
+// A connection made from another ssh_config than duckdock's own (the hub's, hostd/hub.ts): its blocks name the hosts
+// and their binaries, and nothing is deployed or replaced over them.
+export type Via = { config: string }
+const binOf = (host: string, via?: Via) =>
+  via ? (extra(blocks(readFileSync(via.config, 'utf8')).get(host) ?? '', 'bin') ?? DEFAULT_BIN) : remoteBin(host)
+
 // Remote: onClose gets ssh's last stderr line, if any.
-async function open(host: string, onData: (s: string) => void, onClose: (why?: string) => void): Promise<Transport> {
+async function open(
+  host: string,
+  onData: (s: string) => void,
+  onClose: (why?: string) => void,
+  via?: Via,
+): Promise<Transport> {
   if (host === 'local') {
     const s = await connectHostd()
     s.setEncoding('utf8')
@@ -44,13 +58,13 @@ async function open(host: string, onData: (s: string) => void, onClose: (why?: s
   }
   const p = Bun.spawn(
     [
-      ...ssh(),
+      ...ssh(via?.config),
       '-o',
       'ServerAliveInterval=15',
       '-o',
       'ServerAliveCountMax=2',
       host,
-      remoteBin(host),
+      binOf(host, via),
       'hostd',
       '--bridge',
     ],
@@ -123,11 +137,13 @@ export const connLimits = { initMs: 30_000, retryMs: 1000 }
 
 // trackers: the client's trackers.json (prefs.ts readTrackers), read at each use, for the hosts' agents (tickets.ts
 // AgentsMode); without it, hosts are left as they are. fetch: tests'. log: where serve --remote traces the link to each
-// hostd (its phone once showed removed chats and no new events until it restarted; cause not found yet).
+// hostd (its phone once showed removed chats and no new events until it restarted; cause not found yet). via: the
+// hub's hosts (Via).
 export function createClient(
   names: string[],
   trackers?: { read: () => Trackers; fetch?: typeof fetch },
   log?: (s: string) => void,
+  via?: Via,
 ): Client {
   const listeners = new Set<(u: ClientUpdate) => void>()
   const emit = (u: ClientUpdate) => listeners.forEach((fn) => fn(u))
@@ -381,7 +397,7 @@ export function createClient(
       if (why === said) return
       said = why
       let hint = ''
-      if (name !== 'local' && Bun.main.includes('$bunfs')) {
+      if (name !== 'local' && !via && Bun.main.includes('$bunfs')) {
         const r = await runFile([...ssh(), name, remoteBin(name), '--version'], { timeoutMs: 15_000 })
         const remote = r.code === 0 ? r.stdout.trim() : ''
         if (remote && verdict(remote) === 'restart' && !forwarded.has(remote)) {
@@ -409,13 +425,18 @@ export function createClient(
         up = false,
         why: string | undefined // why: this side's reason to close it
       try {
-        t = await open(name, onData, (err) => {
-          closed = true
-          undeadline()
-          const garbled = skip // failed() already
-          onClose()
-          if (!up && !garbled) void failed(why ?? err ?? 'hostd closed the connection')
-        })
+        t = await open(
+          name,
+          onData,
+          (err) => {
+            closed = true
+            undeadline()
+            const garbled = skip // failed() already
+            onClose()
+            if (!up && !garbled) void failed(why ?? err ?? 'hostd closed the connection')
+          },
+          via,
+        )
         if (removed) return t.close()
         if (stale) return ((stale = false), (delay = 0), (skip = true), t.close())
         deadline = setTimeout(
@@ -447,7 +468,7 @@ export function createClient(
         // After connecting: the host stays usable while a remote upload runs. A failed replace (busy meanwhile,
         // deploy error) leaves it flagged; tried again on the next connect. Remotes only from a compiled client: one
         // from source would push whatever dist holds, every launch.
-        if (v === 'restart' && !replaced && (name === 'local' || Bun.main.includes('$bunfs'))) {
+        if (v === 'restart' && !replaced && !via && (name === 'local' || Bun.main.includes('$bunfs'))) {
           if (!busy()) void replace(false).catch((e: Error) => notice(`${name}: hostd not replaced yet: ${e.message}`))
         }
       } catch (e) {

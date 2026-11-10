@@ -21,6 +21,7 @@ import type {
   SettingsSource,
   Trust,
 } from '../../protocol.ts'
+import { aliasOf } from '../sshconfig.ts'
 import type { Ctx, Deps, Handlers, Seed } from './index.ts'
 import { HOME, modelsOf, usageOf, usageReportOf } from './seed.ts'
 
@@ -321,6 +322,13 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
     },
     'secret.delete': (host, p) => (secretsOf(host).delete(p.name), {}),
     'secret.list': (host) => [...secretsOf(host)].map(([name, updatedAt]) => ({ name, updatedAt })),
+    // No members to connect to: a fixed key.
+    'hub.set': (_, p) => {
+      const names = p.members.map((m) => aliasOf(m.block))
+      const twice = names.find((n, i) => names.indexOf(n) !== i)
+      if (twice) throw new Error(`member ${twice} appears twice`)
+      return { key: 'ssh-ed25519 AAAAmock duckdock-hub' }
+    },
     // No agents run here to call trackers.
     'tracker.offer': () => ({}),
     'tracker.sync': () => ({}),

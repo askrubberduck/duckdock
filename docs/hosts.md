@@ -27,6 +27,16 @@ machine. Clients then connect with `ssh <alias> ~/.duckdock/bin/duckdock hostd -
 there if it isn't running. hostd keeps running after you disconnect: chats, scripts and their state stay on the
 host.
 
+### The hub
+
+`duckdock host hub <alias>` makes that host (or `local`) the dock's hub. Its hostd keeps a connection to every
+other host you added, even with no client open. It logs in with its own key. The command adds that key to each
+host's `~/.ssh/authorized_keys`, restricted to running `duckdock hostd --bridge`. It copies to the hub where each
+host is (HostName, User, Port) and the host keys your `~/.ssh/known_hosts` holds for it. Connect to each host with
+ssh from this machine once first. A host behind `ProxyJump` or `ProxyCommand` cannot be a member; the others are set up.
+`duckdock host unhub <alias>` ends it; the keys stay on the hosts. To move the hub, unhub the old one first.
+`host.info` lists the hub's members and whether each is connected.
+
 ### Updating and restarting hostd
 
 A packaged client (the app, or a built `duckdock`) brings an older hostd up to its own version by itself when

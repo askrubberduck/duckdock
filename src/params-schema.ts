@@ -2,6 +2,7 @@
 // strict: other keys pass. Semantic checks (the session exists, the verdict fits the matter) stay in the handlers.
 import { z } from 'zod'
 
+import { blockError } from './client/sshconfig.ts'
 import {
   AGENTS,
   FACTORY_KINDS,
@@ -427,6 +428,19 @@ export const PARAMS = {
   'secret.set': P({ name: str, value: str }), // the name's form: settings.ts
   'secret.delete': P({ name: str }),
   'secret.list': P({}),
+  // The hub's members: an ssh_config Host block each (sshconfig.ts blockError), and the known_hosts lines of its host
+  // keys; none: no hub.
+  'hub.set': P({
+    members: z
+      .array(
+        z.object({
+          block: rule<string>('a Host block', (b) => isStr(b) && !blockError(b)),
+          known: rule<string>('known_hosts lines', (k) => isStr(k) && !!k.trim() && !/[^\P{Cc}\n]/u.test(k)),
+        }),
+        { error: 'a list of members' },
+      )
+      .max(64),
+  }),
   'tracker.offer': P({ on: bool }),
   'tracker.sync': P({ trackers: syncedTrackers.nullable() }),
   'tracker.answer': P({ id: str, result: z.unknown().optional(), error: str.optional() }),
