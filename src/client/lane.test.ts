@@ -5,6 +5,7 @@ import { asProjectId, asWorkspaceId } from '../ids.ts'
 import {
   canMove,
   landed,
+  mergeQueueOf,
   type FactoryItem,
   type FactoryLog,
   type FactoryMetrics,
@@ -45,6 +46,7 @@ import {
   RELEASE_FACTS,
   runsOf,
   sectionsOf,
+  mergeLine,
   shelfOf,
   spark,
   standing,
@@ -738,6 +740,20 @@ test('the line in sections: lanes in order, done off it; running and queued alwa
   ])
   expect(sectionsOf([]).map((s) => s.lane)).toEqual(['running', 'queued'])
   expect(sectionsOf([item('Q1', 'queued'), item('Q2', 'queued')])[1]).toMatchObject({ lane: 'queued', note: 'rank' })
+})
+
+test("DD-131: the merge queue: a project's PRs by rank, then as put on; held's note is hostd's order", () => {
+  const prs = [
+    item('P3', 'pr', { rank: 2, createdAt: 1 }),
+    item('P2', 'pr', { rank: 1, createdAt: 2 }),
+    item('P1', 'pr', { rank: 1, createdAt: 1 }),
+    item('M1', 'merged'),
+  ]
+  const q = mergeQueueOf(prs, (x) => x.createdAt)[prs[0]!.project]!
+  expect(q).toEqual(['P1', 'P2', 'P3'])
+  expect(mergeLine(q)).toBe('1 P1 → 2 P2 → 3 P3')
+  expect(sectionsOf(prs, prs, q).find((s) => s.lane === 'held')?.note).toBe('merge')
+  expect(sectionsOf(prs).find((s) => s.lane === 'held')?.note).toBeUndefined() // no rule: no queue
 })
 
 test('the done shelf: off the line but dropped, the newest first, the first n of all', () => {

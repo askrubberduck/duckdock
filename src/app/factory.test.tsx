@@ -739,7 +739,7 @@ test("the line in sections, a header each (name · rows · note); queued and blo
     'running · 1',
     'queued · 4', // one of them queued, three at the gate: none to rerank
     'blocked · 1 · waits on open blockers, holds no WIP place',
-    'held · 2',
+    'held · 2 · merge queue: 1 ENG-160',
     'Done · kept · documents · releases · 2',
   ])
   expect(m.card('ENG-162')!.props.className).toContain('compact')

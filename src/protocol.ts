@@ -987,6 +987,16 @@ export const queueOf = <T extends { state: FactoryState; blocked: unknown; rank:
   items: readonly T[],
   at: (x: T) => number,
 ) => items.filter((x) => x.state === 'queued' && !x.blocked).sort(rankThen(at))
+// The merge queue ([factory.merge]: hostd merges a project's PRs one at a time, its head first): each project's pr
+// keys, by rank, then as put on (at, as queueOf's).
+export const mergeQueueOf = <T extends { project: ProjectId; key: string; state: FactoryState; rank: number }>(
+  items: readonly T[],
+  at: (x: T) => number,
+) => {
+  const q: Partial<Record<ProjectId, string[]>> = {}
+  for (const x of items.filter((x) => x.state === 'pr').sort(rankThen(at))) (q[x.project] ??= []).push(x.key)
+  return q
+}
 // factory.rank's new ranks: queue, a project's (queueOf); key goes before the one keyed before (null: last). Between
 // two ranks: the middle; two of one rank: those of it from there on go halfway to the next rank, key halfway to them.
 // Ranks too close to split (a float's end): the whole queue renumbered 1..n. null: before is not in the queue.
@@ -1797,8 +1807,9 @@ export interface Methods {
       providers: ProviderOut[]
       slots: { wip: number | null; held: Record<ProjectId, number> }
       week: Record<ProjectId, number>
+      mergeQueue: Partial<Record<ProjectId, string[]>>
     },
-  ] // halted: by project, its halt; week: by configured project, the spent of the runs let go without the human in the last 7 days (an auto rule, the product, decide: the week cap's); next: the host's next start (FactoryNext), over all its projects; slots: the host's wip places (wip: its cap, null none) and those held by project, over all its projects; providers: the host's out ones; signoff: by project, the release candidate's sha waiting for the human's factory.release_signoff (R5); configured: by project, its settings with the defaults; lessons: those proposed (the human's to approve); paused: projects whose autopass is paused (factory.resume); decisions: those pending (the human's) or under way; admission: by project with a watch model
+  ] // mergeQueue: by project with a [factory.merge] rule and a PR, its pr keys in merge order (mergeQueueOf); halted: by project, its halt; week: by configured project, the spent of the runs let go without the human in the last 7 days (an auto rule, the product, decide: the week cap's); next: the host's next start (FactoryNext), over all its projects; slots: the host's wip places (wip: its cap, null none) and those held by project, over all its projects; providers: the host's out ones; signoff: by project, the release candidate's sha waiting for the human's factory.release_signoff (R5); configured: by project, its settings with the defaults; lessons: those proposed (the human's to approve); paused: projects whose autopass is paused (factory.resume); decisions: those pending (the human's) or under way; admission: by project with a watch model
   'factory.halt': [ParamsOf['factory.halt'], {}]
   // The review rounds on the PR of the item's current run (FactoryReview), from GitHub (cached a minute); none: no PR.
   'factory.reviews': [ParamsOf['factory.reviews'], FactoryReview[]]

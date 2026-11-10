@@ -25,6 +25,7 @@ import {
   queueIn,
   RELEASE_FACTS,
   sectionsOf,
+  mergeLine,
   shelfOf,
   short,
   standing,
@@ -527,7 +528,7 @@ export const factoryLine = (
             const pk = `${p.host}/${p.id}`,
               un = unownedOf(p.items),
               on = p.items.filter((i) => bare !== pk || unowned(i)),
-              secs = sectionsOf(on, p.items),
+              secs = sectionsOf(on, p.items, p.mergeQueue),
               lane = secs.flatMap((x) => x.rows),
               shelf = shelfOf(on),
               origin = state.hosts.find((h) => h.name === p.host)?.projects.find((x) => x.id === p.id)?.origin,
@@ -663,7 +664,10 @@ export const factoryLine = (
                             {[
                               t(`factory.sec.${x.lane}`),
                               x.rows.length,
-                              x.note && t(x.note === 'blocked' ? 'factory.sec.blockedNote' : 'factory.sec.dragNote'),
+                              x.note
+                                && (x.note === 'merge'
+                                  ? t('factory.sec.mergeNote', { q: mergeLine(p.mergeQueue ?? []) })
+                                  : t(x.note === 'blocked' ? 'factory.sec.blockedNote' : 'factory.sec.dragNote')),
                             ]
                               .filter((v) => v !== undefined)
                               .join(' · ')}

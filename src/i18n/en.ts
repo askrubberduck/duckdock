@@ -1921,6 +1921,7 @@ export const en = {
   'factory.sec.blockedNote': 'waits on open blockers, holds no WIP place',
   'factory.sec.dragNote': "drag a row to rerank it in its project's queue",
   'factory.sec.shiftNote': 'shift+↑↓ reranks within its project',
+  'factory.sec.mergeNote': 'merge queue: {q}',
   'factory.shelf': 'Done · kept · documents · releases',
   'factory.shelfOf': 'last {n} of {of}',
   'factory.backlogOf': '{of} in the tracker · newest {n}',

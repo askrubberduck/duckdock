@@ -1935,6 +1935,7 @@ export const ru: Record<keyof typeof en, string> = {
   'factory.sec.blockedNote': 'ждут открытых блокеров, места WIP не занимают',
   'factory.sec.dragNote': 'перетащи строку, чтобы поменять её место в очереди проекта',
   'factory.sec.shiftNote': 'shift+↑↓ меняет место в очереди проекта',
+  'factory.sec.mergeNote': 'очередь мёржа: {q}',
   'factory.shelf': 'Готово · удержаны · документы · релизы',
   'factory.shelfOf': 'последние {n} из {of}',
   'factory.backlogOf': '{of} в трекере · новейшие {n}',

@@ -251,8 +251,9 @@ export const SHELF_N = 6,
   BACKLOG_N = 6
 // A project's line in sections, a lane each in LANES order, done off it (the shelf's): one shows with rows, running
 // and queued always. compact: one line a row; note: blocked's (holds no WIP place), queued's rank while it has more
-// than one row to rerank (each client its own words). all: the project's items, as hostd ranks them (items: a filter's).
-export const sectionsOf = (items: FactoryItem[], all = items) => {
+// than one row to rerank, held's the merge queue (each client its own words). all: the project's items, as hostd ranks
+// them (items: a filter's); queue: its merge queue (factory.list mergeQueue), its keys in merge order.
+export const sectionsOf = (items: FactoryItem[], all = items, queue: string[] = []) => {
   const rows = laneOrder(items)
   return LANES.filter((l): l is Exclude<Lane, 'done'> => l !== 'done').flatMap((lane) => {
     const rs = rows.filter((i) => laneOf(i) === lane)
@@ -262,10 +263,14 @@ export const sectionsOf = (items: FactoryItem[], all = items) => {
         ? ('blocked' as const)
         : lane === 'queued' && rs[0] && queueIn(all, rs[0].project).length > 1
           ? ('rank' as const)
-          : undefined
+          : lane === 'held' && queue.length
+            ? ('merge' as const)
+            : undefined
     return [{ lane, rows: rs, compact: lane === 'queued' || lane === 'blocked', note }]
   })
 }
+// The merge queue as the held section's note shows it: "1 DD-1 → 2 DD-2".
+export const mergeLine = (queue: readonly string[]) => queue.map((k, i) => `${i + 1} ${k}`).join(' → ')
 // The done shelf: what left the line (not dropped), the newest first; rows the first n of them.
 export const shelfOf = (items: FactoryItem[], n = Infinity) => {
   const done = items
