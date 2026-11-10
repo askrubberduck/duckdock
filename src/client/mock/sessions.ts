@@ -277,6 +277,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
       const id = asSessionId(rid())
       const w = ws(host, p.workspace)
       if (w.archivedAt) throw new Error(`workspace ${w.name} is archived; restore it first`)
+      const src = p.from && find(host, p.from).s
       const s = session(id, p.agent, 'idle', w.name, w)
       s.agentSessionId = null
       if (p.model) s.model = p.model
@@ -293,8 +294,10 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
         ?? (proj(host, w.projectId).trustMode === 'unsafe'
           ? 'ask'
           : (mods().hostOf(host)?.agents?.[p.agent]?.defaultPermission ?? 'bypass'))
+      if (src) s.handoffFrom = src.id
       H(host).sessions.push(s)
       emit({ type: 'hosts' })
+      if (src) push(host, src.id, { type: 'handoff', to: s.id, agent: s.agent })
       if (p.prompt || p.images?.length)
         cx.call(host, 'session.send', {
           session: id,
@@ -583,6 +586,11 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
     },
     'session.approve': (host, p) => {
       find(host, p.session)
+      if (p.stop) {
+        push(host, p.session, { type: 'approval_resolved', id: p.id, decision: p.decision })
+        push(host, p.session, { type: 'status', status: 'working' })
+        return cx.call(host, 'session.interrupt', { session: p.session })
+      }
       play(host, p.session, [
         [0, { type: 'approval_resolved', id: p.id, decision: p.decision }],
         ...(p.message ? ([[0, { type: 'user', text: p.message }]] as Step[]) : []),

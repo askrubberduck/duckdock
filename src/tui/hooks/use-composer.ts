@@ -1,7 +1,8 @@
 import { type TextareaRenderable } from '@opentui/core'
 import { useRef, useState, useEffect } from 'react'
 
-import { type Key, notify, selectedRow, state, recall, asksHuman } from '../../client/store.ts'
+import { type Key, notify, selectedRow, state, recall, asksHuman, pendingApproval } from '../../client/store.ts'
+import { answerPlan, planOf } from '../../client/tools.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { MAX_IMAGES, type SlashCommand } from '../../protocol.ts'
@@ -205,6 +206,23 @@ export function useComposer(m: ComposerModel) {
       answering.current.add(k)
       return void run(
         call(cur.host.name, 'factory.answer', { project: a.project, key: a.key, text: askAnswer(value, a.options) })
+          .then(() => {
+            if (drafts.current.get(k) !== value) return // typed on meanwhile
+            drafts.current.delete(k)
+            if (selectedRow()?.key === k) inputRef.current?.setText('')
+          })
+          .finally(() => answering.current.delete(k)),
+      )
+    }
+    // A plan waiting: the text is a comment on it (a deny with it), planning goes on; only y approves.
+    const ask = pendingApproval(k),
+      plan = planOf(ask)
+    if (ask && plan !== undefined && !value.trim().startsWith('/')) {
+      if (imgs.length) return void notify(`✕ ${t('ap.planNoImages')}`)
+      if (answering.current.has(k)) return
+      answering.current.add(k)
+      return void run(
+        answerPlan(call, cur.host.name, cur.session, ask.id, plan, 'deny', value.trim())
           .then(() => {
             if (drafts.current.get(k) !== value) return // typed on meanwhile
             drafts.current.delete(k)

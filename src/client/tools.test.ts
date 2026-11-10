@@ -13,7 +13,7 @@ import {
   toolLabel,
 } from './tools.ts'
 
-test("a plan hand-off starts the new chat as the source's, then denies and stops the source; a cut plan is no plan", async () => {
+test('a plan hand-off starts the new chat from the source, then denies it bare and stops it; a cut plan is no plan', async () => {
   const calls: [string, any][] = []
   const call = (async (_h: string, m: string, p: any) => (
     calls.push([m, p]),
@@ -27,21 +27,23 @@ test("a plan hand-off starts the new chat as the source's, then denies and stops
     workspace: { id: 'w1', projectId: 'p' },
   } as unknown as Session
   await answerPlan(call, 'h', s, 'a', '1. do it', 'toWorkspace', 'use sqlite')
-  expect(calls.map(([m]) => m)).toEqual([
-    'workspace.create',
-    'session.create',
-    'session.send',
-    'session.approve',
-    'session.interrupt',
-  ])
+  expect(calls.map(([m]) => m)).toEqual(['workspace.create', 'session.create', 'session.send', 'session.approve'])
   expect(calls[0]![1]).toMatchObject({ from: 'w1', mode: 'worktree' })
   expect(calls[1]![1]).toMatchObject({
     workspace: 'w2',
     permission: 'ask',
     plan: false,
     prompt: 'Implement this plan:\n\n1. do it',
+    from: 's1', // linked both ways: no message in the source, its handoff row instead
   })
   expect(calls[2]![1]).toEqual({ session: 's2', text: 'use sqlite' })
+  expect(calls[3]![1]).toEqual({
+    session: 's1',
+    id: 'a',
+    decision: 'deny',
+    message: 'The plan was handed off to another chat to implement; stop here.',
+    stop: true, // hostd stops the turn and shows no user message
+  })
   expect(planOf({ tool: 'ExitPlanMode', input: { plan: 'x' }, hidden: 9 })).toBeUndefined()
 })
 

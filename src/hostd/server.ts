@@ -898,7 +898,7 @@ export async function startServer(
     'workspace.review_dismiss': (p) => review!.dismiss(p),
     'workspace.git': sessions.workspaceGit,
     'workspace.history': sessions.workspaceHistory,
-    'session.create': (p) => sessions.create(p, checkModel),
+    'session.create': (p) => sessions.create(p, checkModel, p.from && { handoffFrom: p.from }),
     'session.configure': (p) => sessions.configure(p, checkModel),
     'session.rename': sessions.rename,
     'session.handoff': (p) => sessions.handoff(p, checkModel),

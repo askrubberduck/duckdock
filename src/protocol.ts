@@ -2178,7 +2178,8 @@ export interface Adapter {
   readonly agentSessionId: string | null
   send(text: string, images?: AdapterImage[]): void
   interrupt(): Promise<void>
-  approve(id: string, decision: ApprovalDecision, message?: string): void
+  // stop: the turn stops next (session.approve's stop); the message goes as it is
+  approve(id: string, decision: ApprovalDecision, message?: string, stop?: boolean): void
   // Answers a question event it emitted (null: declined); absent on adapters that never ask.
   answer?(id: string, answers: string[][] | null): void
   // The resolved model/effort/fast/options for the next turns (undefined: the agent's own default; fast, plan: off).

@@ -255,6 +255,13 @@ test("claude context: the main thread's last response usage against the model's 
   ).toEqual(['turn_started', 'turn_complete']) // no window: nothing
 })
 
+test('claude: the turn an interrupt stopped ends without an error; the next one errs again', () => {
+  const cost: Parameters<typeof mapClaudeMessage>[1] = { total: 0, stopped: true }
+  const ede = { type: 'result', subtype: 'error_during_execution', errors: ['aborted'], total_cost_usd: 0 } as any
+  expect(mapClaudeMessage(ede, cost).map((e) => e.type)).toEqual(['turn_started', 'turn_complete'])
+  expect(mapClaudeMessage(ede, cost).map((e) => e.type)).toEqual(['turn_started', 'error', 'turn_complete'])
+})
+
 test('claude context: within a compaction turn the compacted size stands; without post_tokens nothing is reported', () => {
   const cost: Parameters<typeof mapClaudeMessage>[1] = { total: 0 }
   const usage = { input_tokens: 500_000, output_tokens: 1_000 }
@@ -2271,7 +2278,8 @@ test("claude plan approval: a deny carries the user's words, else the default; a
   }
   expect(await ask('p1', 'deny', 'use sqlite')).toEqual({
     behavior: 'deny',
-    message: 'The human did not approve the plan: use sqlite',
+    message:
+      'The human commented on the plan without approving it: use sqlite. Stay in plan mode: answer them or revise the plan, then call ExitPlanMode again.',
   })
   expect(await ask('p2', 'deny')).toEqual({
     behavior: 'deny',
