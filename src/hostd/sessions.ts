@@ -179,6 +179,7 @@ export function createSessions(
     ...transfer,
     ...workspaces,
     ...diff,
+    bgOf: (id: SessionId) => cx.bgOf(id), // the factory's: a builder with background tasks is not done
     async stopAll() {
       cx.down = true
       life.stop()

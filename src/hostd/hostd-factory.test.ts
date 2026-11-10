@@ -3,7 +3,14 @@ import { afterEach, expect, test } from 'bun:test'
 import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { canMove, type FactoryItem, type Project, type Session, type SettingsView } from '../protocol.ts'
+import {
+  canMove,
+  type FactoryItem,
+  type Project,
+  type Session,
+  type SessionEvent,
+  type SettingsView,
+} from '../protocol.ts'
 import { openDb } from './db.ts'
 import { git } from './git.ts'
 import {
@@ -21,6 +28,7 @@ import {
   tracker,
   until,
 } from './hostd-harness.ts'
+import { limits } from './limits.ts'
 
 afterEach(cleanup)
 
@@ -59,6 +67,51 @@ test('an empty diff never becomes a PR: sent back, then waiting-human', async ()
   expect(a.sends).toHaveLength(2)
   expect(a.sends[1]).toContain('no commits on the branch')
   expect(ghCalls()).toEqual([])
+})
+
+// A builder's first turn ends with a background task running and no commits (WKS-80): not judged yet.
+async function bgTurn(key: string) {
+  ghReset()
+  const l = await line('held', { retries: 0 })
+  await l.c.call('factory.enqueue', { project: l.p.id, key })
+  const emit = await until(() => l.a.emits[0] ?? null, 10_000, "the builder's turn")
+  const s = (await l.c.call<Session[]>('session.list'))[0]!
+  emit({ type: 'background', live: 1 }) // the tests, in the background
+  emit({ type: 'turn_complete', costUsd: 0.5 })
+  await until(
+    async () =>
+      (await l.c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })).some((e) => e.type === 'turn_end')
+      || null,
+    10_000,
+    'turn 1 ended',
+  )
+  await Bun.sleep(300)
+  expect([(await l.item(key)).state, l.a.sends.length]).toEqual(['working', 1]) // no defect, no retry
+  return { ...l, emit, s }
+}
+
+test('a turn that ends with background tasks running is not judged; the turn their end starts is', async () => {
+  const { emit, s, reach } = await bgTurn('ENG-32')
+  // They end: the agent starts a turn of its own and commits.
+  writeFileSync(join(s.workspace.dir, 'f.txt'), 'x\n')
+  await git(s.workspace.dir, ['add', '.'])
+  await commit(s.workspace.dir, 'work')
+  emit({ type: 'background', live: 0 })
+  emit({ type: 'assistant_text', text: 'tests pass, committed' })
+  emit({ type: 'turn_complete', costUsd: 0.1 })
+  await reach('ENG-32', 'pr')
+})
+
+test('background tasks that end with no turn after them: judged once the grace is over', async () => {
+  const grace = limits.factoryBgGraceMs
+  limits.factoryBgGraceMs = 300
+  try {
+    const { emit, reach } = await bgTurn('ENG-33')
+    emit({ type: 'background', live: 0 }) // stopped, say: no turn follows
+    expect((await reach('ENG-33', 'waiting-human')).reason).toBe('defect: no commits on the branch')
+  } finally {
+    limits.factoryBgGraceMs = grace
+  }
 })
 
 test('limit: turns in a row without a file change', async () => {

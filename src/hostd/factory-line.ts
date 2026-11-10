@@ -221,6 +221,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
   })
   // One judgment or start per item at a time; a trigger meanwhile is dropped (the next turn_end judges again).
   const busy = new Set<string>()
+  const bgWait = new Set<SessionId>() // builder chats whose judgment waits for their background tasks (judgeNow)
   const serial = async (r: Pick<ItemRow, 'project' | 'key'>, f: () => Promise<unknown>) => {
     const k = `${r.project}\n${r.key}`
     if (busy.has(k) || cx.down) return
@@ -431,7 +432,8 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       const b = blocksOf(r)
       return void (await send(r, s.id, b.lessons + b.instruction + b.kind + b.why + r.prompt + b.similar))
     }
-    const turn = db.lastEvent(s.id, 'turn_start')?.seq
+    const turn = db.lastEvent(s.id, 'turn_start')?.seq,
+      bg = sessions.bgOf(s.id) // before the awaits: tasks that end meanwhile start a turn not shown yet
     const st = await sessions.workspaceStatus({ id: r.workspace! }),
       dir = db.workspace(r.workspace!)?.dir
     // The candidate's commit messages, for the lessons its builder named: read before the claim, stored with it.
@@ -452,6 +454,10 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     const c = config(r.project)
     if (!c) return park(r, 'no factory settings (is the project file still trusted?)')
     const defect = defectOf(at, st)
+    // Background tasks ran (tests, say): their end starts a turn, and that turn's end judges; Session.bg's drop to 0
+    // judges one that never comes (onSession). A candidate goes on.
+    // ponytail: a task that never ends (a dev server) and no commits keep the item working until the human acts.
+    if (defect !== null && (bg || sessions.bgOf(now.id))) return void bgWait.add(now.id)
     if (defect === null) {
       // The candidate: what held and revert are traced back to; lessons: those its builder named, in the candidate's
       // commits, a document's in its last message (or the document).
@@ -717,6 +723,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     if (cx.down) return
     acts.delete(id)
     marks.delete(id) // its id may come back as another chat
+    bgWait.delete(id)
     store.dropProductChat(id)
     for (const r of store.ofChat(id)) {
       if (r.state === 'working') gone(r)
@@ -972,6 +979,15 @@ export function createLine(cx: Deps, mods: () => Ctx) {
   // at the provider (outage).
   function onSession(s: Session) {
     if (cx.down || !ours(s.id)) return
+    // A judgment held for background tasks whose end started no turn (one stopped, say): judged once a turn had time
+    // to show (claude says turn_started at the model's first answer); one that did is its own turn_end's.
+    if (!s.bg && bgWait.delete(s.id)) {
+      const turn = db.lastEvent(s.id, 'turn_start')?.seq
+      setTimeout(() => {
+        const r = bySession(s.id)
+        if (r && db.lastEvent(s.id, 'turn_start')?.seq === turn) void serial(r, () => judgeNow(r))
+      }, limits.factoryBgGraceMs)
+    }
     const pending = sessions.asks(s.id),
       first = pending.find(([, qs]) => qs)
     const w = bySession(s.id)
