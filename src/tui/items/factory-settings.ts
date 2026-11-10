@@ -1,5 +1,9 @@
 import {
   builderAgent,
+  builderModel,
+  effortOff,
+  entryOn,
+  modelPatch,
   FACTORY_GROUPS,
   FACTORY_KEYS,
   hostShown,
@@ -17,6 +21,7 @@ import {
   type From,
 } from '../../client/factory-keys.ts'
 import { fmtTime } from '../../client/look.ts'
+import { effortsOf, nextEffort } from '../../client/models.ts'
 import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import {
@@ -26,6 +31,7 @@ import {
   type ProjectId,
   type ProviderOut,
   type ReviewerEntry,
+  reviewerText,
   type SettingsView,
 } from '../../protocol.ts'
 import { cut, width } from '../keys.ts'
@@ -86,6 +92,14 @@ export function factorySettingsItems(
       : call(host, 'settings.setLocal', { project: project!, patch })
     ).then(reload)
   const layerName = (onHost: boolean) => (onHost ? host : pname!)
+  // The next of the model's listed efforts after cur to write ('' unsets it). A listing not loaded yet writes nothing
+  // (listing asks for it); a model it does not list takes a typed effort.
+  const cycleEffort = (agent: AgentKind, model: string, cur: string, title: string, write: (e: string) => unknown) => {
+    const models = listing(call, host, agent, project)
+    if (!models.length) return
+    const efforts = effortsOf(models, model)
+    return efforts ? write(nextEffort(efforts, cur)) : prompt(title, cur, async (s) => write(s.trim()))
+  }
   // A typed value: its prompt over this choice's menu; blank resets it in that layer.
   const prompt = (text: string, q: string, save: (v: string) => Promise<unknown>) =>
     setPop((m) => ({ k: 'rename', text, q, save, up: m?.up }))
@@ -137,19 +151,29 @@ export function factorySettingsItems(
             ? `${shown(r.file)}${r.struck ? '✕' : ''}`
             : '·'
     const name = label(k)
+    // the shown column's effort its builder model lacks: its chat would be refused
+    const off = k.path === 'effort' ? effortOff(view, !project, (a) => listing(call, host, a, project)) : ''
     const set = (onHost: boolean) => () =>
-      k.path === 'model'
-        ? pickModel(`${name} · ${layerName(onHost)}`, [builderAgent(view, onHost)], (_, m) =>
-            put(patchAt(k.path, m || null), onHost),
+      k.path === 'effort'
+        ? cycleEffort(
+            builderAgent(view, onHost),
+            builderModel(view, onHost),
+            shown(onHost ? r.host : r.local),
+            `${name} · ${layerName(onHost)}`,
+            (e) => put(patchAt(k.path, e || null), onHost),
           )
-        : k.kind === 'bool'
-          ? put(patchAt(k.path, !(onHost ? hostShown(r, k) : r.eff)), onHost)
-          : prompt(`${name} · ${layerName(onHost)}`, shown(onHost ? r.host : r.local), (s) => {
-              const x = valueOf(k, s)
-              return s.trim() && x === undefined
-                ? Promise.reject(new Error(t('factorySettings.bad', { key: name })))
-                : put(patchAt(k.path, x ?? null), onHost)
-            })
+        : k.path === 'model'
+          ? pickModel(`${name} · ${layerName(onHost)}`, [builderAgent(view, onHost)], (a, m) =>
+              put(modelPatch(view, onHost, m, listing(call, host, a, project)), onHost),
+            )
+          : k.kind === 'bool'
+            ? put(patchAt(k.path, !(onHost ? hostShown(r, k) : r.eff)), onHost)
+            : prompt(`${name} · ${layerName(onHost)}`, shown(onHost ? r.host : r.local), (s) => {
+                const x = valueOf(k, s)
+                return s.trim() && x === undefined
+                  ? Promise.reject(new Error(t('factorySettings.bad', { key: name })))
+                  : put(patchAt(k.path, x ?? null), onHost)
+              })
     const opts: Opt[] = [
       ...(project && k.scope !== 'host' && f !== 'file'
         ? [['p', t('factorySettings.tui.editProject'), set(false)] as Opt]
@@ -169,8 +193,8 @@ export function factorySettingsItems(
       id: `key/${k.path}/${k.scope ?? ''}`,
       glyph: ['●', LAYER[f]],
       left: `${cut(name, pad).padEnd(pad)}  ${col(hv)}${project ? `  ${col(pv)}` : ''}`,
-      right: from(f),
-      fg: r.struck && f !== 'file' ? C.dim : undefined,
+      right: off ? `${t('factorySettings.effortOff', { effort: off })} · ${from(f)}` : from(f),
+      fg: off ? C.warn : r.struck && f !== 'file' ? C.dim : undefined,
       run: () => choose(`${name}: ${shown(project ? r.eff : hostShown(r, k))} · ${from(f)}`, opts),
     }
   }
@@ -193,29 +217,33 @@ export function factorySettingsItems(
     ...list.map((e, i): Item => ({
       id: `pool/${i}`,
       glyph: ['●', LAYER[poolFrom]],
-      left: `${i + 1}. ${[e.agent, e.model].filter(Boolean).join(' ')}`,
+      left: `${i + 1}. ${reviewerText(e)}`,
       right: `${t(e.off ? 'factorySettings.pool.off' : 'factorySettings.pool.on')} · ${from(poolFrom)}`,
       fg: e.off ? C.dim : undefined,
       shift: (d) => run(putPool(moved(list, i, d))),
       run: () =>
-        choose(`${i + 1}. ${[e.agent, e.model].filter(Boolean).join(' ')}`, [
+        choose(`${i + 1}. ${reviewerText(e)}`, [
           [
             'o',
             t(e.off ? 'factorySettings.pool.on' : 'factorySettings.pool.off'),
             () =>
-              putPool(
-                list.map((x, j) =>
-                  j !== i ? x : e.off ? { agent: x.agent, ...(x.model && { model: x.model }) } : { ...x, off: true },
-                ),
-              ),
+              putPool(list.map((x, j) => (j !== i ? x : e.off ? (({ off: _, ...on }) => on)(x) : { ...x, off: true }))),
           ],
           [
             'm',
             t('factorySettings.pool.model'),
             () =>
-              pickModel(`${i + 1}. ${e.agent}`, [e.agent], (_, m) => {
-                const { model: _m, ...rest } = e
-                return putPool(list.map((x, j) => (j === i ? { ...rest, ...(m && { model: m }) } : x)))
+              pickModel(`${i + 1}. ${e.agent}`, [e.agent], (a, m) =>
+                putPool(list.map((x, j) => (j === i ? entryOn(e, m, listing(call, host, a, project)) : x))),
+              ),
+          ],
+          [
+            'e',
+            t('factorySettings.pool.effort'),
+            () =>
+              cycleEffort(e.agent, e.model ?? '', e.effort ?? '', `${i + 1}. ${reviewerText(e)}`, (x) => {
+                const { effort: _e, ...rest } = e
+                return putPool(list.map((y, j) => (j === i ? { ...rest, ...(x && { effort: x }) } : y)))
               }),
           ],
           ['d', t('factorySettings.pool.remove'), () => putPool(list.filter((_, j) => j !== i))],

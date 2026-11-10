@@ -3,15 +3,19 @@
 // layer the effective one comes from (settings.get's from); then the reviewer pool and the roles. Every edit writes one
 // merge patch at once: the project column to the local layer (settings.setLocal), the host column to the host's; ↺ writes
 // null. A value the trusted project file sets is the file's to change. "host only" drops the project column.
-import { useState } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 
 import {
   builderAgent,
+  builderModel,
+  effortOff,
+  entryOn,
   FACTORY_GROUPS,
   FACTORY_KEYS,
   type FacKey,
   type From,
   hostShown,
+  modelPatch,
   moved,
   patchAt,
   poolOf,
@@ -23,10 +27,19 @@ import {
   valueOf,
 } from '../client/factory-keys.ts'
 import { fmtTime, providerOut } from '../client/look.ts'
+import { effortsOf, nextEffort } from '../client/models.ts'
+import { getVersion, subscribe } from '../client/store.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
-import { AGENTS, FACTORY_REVIEWERS, type AgentKind, type ProjectId, type ReviewerEntry } from '../protocol.ts'
-import { ModelField } from './models.tsx'
+import {
+  AGENTS,
+  FACTORY_REVIEWERS,
+  type AgentKind,
+  type ProjectId,
+  type ReviewerEntry,
+  reviewerText,
+} from '../protocol.ts'
+import { load, ModelField, peek } from './models.tsx'
 import { navProjects } from './prefs.ts'
 import { Err, Mark, Sec, remember, useLoad, useSave } from './settings-kit.tsx'
 import { IconButton, Switch } from './ui/ui.tsx'
@@ -43,10 +56,10 @@ const chip = (f: From, struck = false) => (
   </span>
 )
 const rowId = (k: FacKey) => (k.scope ? `${k.path}@${k.scope}` : k.path)
-const entryText = (e: ReviewerEntry) => [e.agent, e.model].filter(Boolean).join(' ')
 
 // init: the project picked when the page opens (a project page's Factory button, the Factory screen's set-up).
 export function FactoryPage({ client, h, init }: { client: Pick<Client, 'call'>; h: HostState; init?: string }) {
+  useSyncExternalStore(subscribe, getVersion) // the model listings the effort cells read
   const host = h.name,
     projects = navProjects(h)
   const [pid, setPid] = useState<ProjectId | ''>(() => projects.find((p) => p.id === init)?.id ?? projects[0]?.id ?? '')
@@ -90,6 +103,50 @@ export function FactoryPage({ client, h, init }: { client: Pick<Client, 'call'>;
       {...{ agent, value, set, label, blank }}
     />
   )
+  const listed = (agent: AgentKind) => (
+    load(client.call, host, agent, pid || undefined),
+    peek(host, agent, pid || undefined)?.models ?? []
+  )
+  // A chip that cycles the model's listed efforts ('' unsets it), off while the listing loads; a model it does not list
+  // takes a typed effort.
+  const effort = (
+    agent: AgentKind,
+    m: string,
+    value: string,
+    set: (e: string) => void,
+    label: string,
+    blank: string,
+  ) => {
+    const models = listed(agent),
+      efforts = effortsOf(models, m)
+    if (models.length && !efforts) {
+      const commit = (text: string) => text.trim() !== value && set(text.trim())
+      return (
+        <input
+          key={value}
+          aria-label={label}
+          className={`fac-in mono${value ? '' : ' inh'}`}
+          defaultValue={value}
+          placeholder={blank}
+          spellCheck={false}
+          onBlur={(e) => commit(e.currentTarget.value)}
+          onKeyDown={(e) => e.key === 'Enter' && commit(e.currentTarget.value)}
+        />
+      )
+    }
+    return (
+      <button
+        type="button"
+        className={`chip${value ? '' : ' inh'}`}
+        title={label}
+        aria-label={label}
+        disabled={!efforts}
+        onClick={() => efforts && set(nextEffort(efforts, value))}
+      >
+        <span className="chip-val">{value || blank}</span> ↻
+      </button>
+    )
+  }
   const resume = (key: string) => s.go(() => client.call(host, 'factory.providerResume', { key }).then(reloadList))
 
   // One key's editor in a layer: own is that layer's value (undefined: unset), inh what shows through it.
@@ -112,11 +169,20 @@ export function FactoryPage({ client, h, init }: { client: Pick<Client, 'call'>;
       return model(
         agent,
         shown(own),
-        (m) => set(m || null),
+        (m) => void write(layer, modelPatch(v!, layer === 'host', m, listed(agent))),
         aria,
         `${t('factorySettings.inherits')} · ${shown(inh) || t('common.default')}`,
       )
     }
+    if (k.path === 'effort')
+      return effort(
+        builderAgent(v!, layer === 'host'),
+        builderModel(v!, layer === 'host'),
+        shown(own),
+        (e) => set(e || null),
+        aria,
+        `${t('factorySettings.inherits')} · ${shown(inh) || t('common.default')}`,
+      )
     if (k.kind === 'pick')
       return (
         <select
@@ -157,6 +223,8 @@ export function FactoryPage({ client, h, init }: { client: Pick<Client, 'call'>;
     const r = rowOf(v!, k)
     const from: From = pid ? r.from : r.host === undefined ? 'default' : 'host'
     const fromFile = pid && r.from === 'file'
+    // the shown column's effort its builder model lacks: its chat would be refused
+    const off = k.path === 'effort' && effortOff(v!, !pid, listed)
     return (
       <tr
         key={rowId(k)}
@@ -166,6 +234,7 @@ export function FactoryPage({ client, h, init }: { client: Pick<Client, 'call'>;
         <td className="key">
           {k.path}
           <span className="d">{t(`factorySettings.key.${k.label}`, k.vars)}</span>
+          {off && <span className="st out">{t('factorySettings.effortOff', { effort: off })}</span>}
         </td>
         <td>
           {k.scope !== 'project' && (
@@ -256,26 +325,35 @@ export function FactoryPage({ client, h, init }: { client: Pick<Client, 'call'>;
   )
   const poolRow = (e: ReviewerEntry, i: number, xs: ReviewerEntry[]) => {
     const outs = providers.filter((p) => p.agent === e.agent)
+    // its key leaves the effort out: a cycle keeps the row (and its focus)
     return (
       <tr
-        key={`${i}:${entryText(e)}`}
-        data-entry={entryText(e)}
+        key={`${i}:${e.agent}:${e.model ?? ''}`}
+        data-entry={reviewerText(e)}
       >
         <td className="mono">{i + 1}</td>
         <td>
           {model(
             e.agent,
             e.model ?? '',
-            (m) => {
-              const { model: _, ...rest } = e
-              setPool(xs.map((x, j) => (j === i ? { ...rest, ...(m && { model: m }) } : x)))
-            },
+            (m) => setPool(xs.map((x, j) => (j === i ? entryOn(e, m, listed(e.agent)) : x))),
             `${i + 1} · ${t('factorySettings.pool.model')}`,
+          )}
+          {effort(
+            e.agent,
+            e.model ?? '',
+            e.effort ?? '',
+            (x) => {
+              const { effort: _, ...rest } = e
+              setPool(xs.map((y, j) => (j === i ? { ...rest, ...(x && { effort: x }) } : y)))
+            },
+            `${i + 1} · ${t('factorySettings.pool.effort')}`,
+            t('common.default'),
           )}
         </td>
         <td>
           <Switch
-            aria-label={`${entryText(e)} ${t('factorySettings.pool.on')}`}
+            aria-label={`${reviewerText(e)} ${t('factorySettings.pool.on')}`}
             checked={!e.off}
             onChange={(ev) => {
               const { off: _, ...rest } = e
@@ -449,7 +527,9 @@ export function FactoryPage({ client, h, init }: { client: Pick<Client, 'call'>;
         >
           {pid && pool.from === 'local' && (
             <small className="dim">
-              {t('factorySettings.pool.hostList', { list: (pool.host ?? FACTORY_REVIEWERS).map(entryText).join(', ') })}
+              {t('factorySettings.pool.hostList', {
+                list: (pool.host ?? FACTORY_REVIEWERS).map(reviewerText).join(', '),
+              })}
             </small>
           )}
           <table className="fac-table pool">

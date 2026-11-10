@@ -881,8 +881,10 @@ export const reviewerOrder = (c: Pick<FactorySettings, 'reviewers'> | null | und
     same = (e: ReviewerEntry) => AGENT_TRAITS[e.agent].anthropic === AGENT_TRAITS[builder].anthropic
   return [...on.filter((e) => !same(e)), ...on.filter(same)]
 }
+// A pool entry as words: "claude opus high".
+export const reviewerText = (e: ReviewerEntry) => [e.agent, e.model, e.effort].filter(Boolean).join(' ')
 export const reviewerNames = (c: Pick<FactorySettings, 'reviewers'> | null | undefined, builder: AgentKind) =>
-  reviewerOrder(c, builder).map((e) => [e.agent, e.model].filter(Boolean).join(' '))
+  reviewerOrder(c, builder).map(reviewerText)
 // A project's classes: FACTORY_CLASSES under its own (FactorySettings.classes), key by key, in that order (a raise
 // goes up it); hostd's limits and both clients' choices.
 export const factoryClasses = (c?: Pick<FactorySettings, 'classes'> | null) => {

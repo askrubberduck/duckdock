@@ -186,7 +186,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
   const builderOf = (
     r: Pick<ItemRow, 'project' | 'kind'>,
     c: FactoryConfig,
-  ): { agent: AgentKind; model?: string; why?: string } => {
+  ): { agent: AgentKind; model?: string; effort?: string; why?: string } => {
     const k = kindsOf(r.project, c)[r.kind]
     if (k?.agent || k?.model) return { agent: k.agent ?? c.agent ?? 'claude', ...(k.model && { model: k.model }) }
     const b = c.route?.auto
@@ -200,7 +200,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
         ...(b.model && { model: b.model }),
         why: `model by route: ${b.agent} ${b.model ?? 'default'} (${b.k}/${b.n}, ${Math.round(b.lo * 100)}–${Math.round(b.hi * 100)}%)`,
       }
-    return { agent: c.agent ?? 'claude', ...(c.model && { model: c.model }) }
+    return { agent: c.agent ?? 'claude', ...(c.model && { model: c.model }), ...(c.effort && { effort: c.effort }) }
   }
   // One model in one form: the latest form a builder that asked for it so (agent and model) reported, else as asked.
   const reportedOf = (project: ProjectId, agent: string, asked: string | null) =>
@@ -367,12 +367,18 @@ export function createLine(cx: Deps, mods: () => Ctx) {
   }
   // Its worktree, then its chat; each saved as made, so a restart between them makes neither twice.
   // A run keeps its builder (the human's pick at enqueue, or the first chat's): a new chat (the last one failed or
-  // gone) is made as the first was, its model as resolved (the chat's, else the agent settings' default).
-  const builderAgentOf = (r: ItemRow, c: FactoryConfig) =>
+  // gone) is made as the first was, its model as resolved (the chat's, else the agent settings' default), its effort the
+  // last chat's (was; ponytail: a chat gone from the db takes none, a builder_effort column if that matters).
+  const builderAgentOf = (r: ItemRow, c: FactoryConfig, was?: Pick<Session, 'effort'> | null) =>
     r.builder_agent
-      ? { agent: r.builder_agent, ...(r.builder_model && { model: r.builder_model }), why: undefined }
+      ? {
+          agent: r.builder_agent,
+          ...(r.builder_model && { model: r.builder_model }),
+          effort: was?.effort,
+          why: undefined,
+        }
       : r.pick_agent
-        ? { agent: r.pick_agent, ...(r.pick_model && { model: r.pick_model }), why: undefined }
+        ? { agent: r.pick_agent, ...(r.pick_model && { model: r.pick_model }), effort: undefined, why: undefined }
         : builderOf(r, c)
   const start = (r: ItemRow) =>
     serial(r, async () => {
@@ -404,7 +410,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
         if (!on()) return
       }
       if (!r.session) {
-        const b = builderAgentOf(r, c)
+        const b = builderAgentOf(r, c, was)
         const s = await sessions.create(
           {
             workspace: r.workspace!,
@@ -412,6 +418,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
             permission: 'bypass',
             plan: false,
             ...(b.model && { model: b.model }),
+            ...(b.effort && { effort: b.effort }),
           },
           undefined,
           { factory: true },
@@ -542,6 +549,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
           permission: 'bypass',
           plan: false,
           ...(e.model && { model: e.model }),
+          ...(e.effort && { effort: e.effort }),
         },
         undefined,
         {

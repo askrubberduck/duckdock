@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test'
 import { FACTORY_KEYS } from '../../client/factory-keys.ts'
 import { t } from '../../i18n/index.ts'
 import { asProjectId } from '../../ids.ts'
-import { AGENTS, type SettingsView } from '../../protocol.ts'
+import { AGENTS, type ModelInfo, type ReviewerEntry, type SettingsView } from '../../protocol.ts'
 import { listings } from '../listing.ts'
 import { factorySettingsItems, modelPickItems, type FacSettingsActions } from './factory-settings.ts'
 import type { Pop } from './pop.ts'
@@ -108,5 +108,70 @@ test('add reviewer picks from the listed models (default, listed, typed) and app
     ],
   ])
   expect(rows('gpt-x').some((x) => x.left === `codex · ${t('models.use', { id: 'gpt-x' })}`)).toBe(true)
+  listings.clear()
+})
+
+const OPUS: ModelInfo = { id: 'opus', name: 'Opus', efforts: ['low', 'high'] },
+  HAIKU: ModelInfo = { id: 'haiku', name: 'Haiku', efforts: [] }
+
+test("a pool entry's e cycles its model's listed efforts, blank last; unlisted: typed; not loaded: nothing", async () => {
+  const pops: Pop[] = [],
+    calls: unknown[][] = []
+  const pool = (effort?: string): ReviewerEntry[] => [
+    { agent: 'codex' },
+    { agent: 'claude', model: 'opus', ...(effort && { effort }) },
+  ]
+  listings.set('box/claude/', { models: null, until: Infinity })
+  items(pops, calls, 'host').find((x) => x.id === 'pool/1')!.run!()
+  await choice(pops).opts.e!()
+  expect(calls).toEqual([])
+  listings.set('box/claude/', { models: [HAIKU], until: Infinity })
+  items(pops, calls, 'host').find((x) => x.id === 'pool/1')!.run!()
+  void choice(pops).opts.e!()
+  const typed = pops.at(-1)!
+  if (typed.k !== 'rename') throw new Error(`a prompt, not ${typed.k}`)
+  await typed.save('max')
+  expect(calls.at(-1)).toEqual([
+    'box',
+    'settings.setHost',
+    { patch: { factory: { reviewers: { pool: pool('max') } } } },
+  ])
+  listings.set('box/claude/', { models: [OPUS], until: Infinity })
+  items(pops, calls, 'host').find((x) => x.id === 'pool/1')!.run!()
+  await choice(pops).opts.e!()
+  expect(calls.at(-1)).toEqual([
+    'box',
+    'settings.setHost',
+    { patch: { factory: { reviewers: { pool: pool('low') } } } },
+  ])
+  view.host.factory!.reviewers!.pool = pool('high')
+  items(pops, calls, 'host').find((x) => x.id === 'pool/1')!.run!()
+  await choice(pops).opts.e!()
+  expect(calls.at(-1)).toEqual(['box', 'settings.setHost', { patch: { factory: { reviewers: { pool: pool() } } } }])
+  view.host.factory!.reviewers!.pool = pool()
+  listings.clear()
+})
+
+test("a pool entry's new model keeps its effort if listed with it (or unlisted), else drops it", async () => {
+  listings.set('box/claude/', {
+    models: [OPUS, HAIKU],
+    until: Infinity,
+  })
+  view.host.factory!.reviewers!.pool = [{ agent: 'codex' }, { agent: 'claude', model: 'sonnet', effort: 'high' }]
+  const pick = async (id: string) => {
+    const pops: Pop[] = [],
+      calls: unknown[][] = []
+    items(pops, calls, 'host').find((x) => x.id === 'pool/1')!.run!()
+    void choice(pops).opts.m!()
+    const m = pops.at(-1)!
+    if (m.k !== 'menu' || !m.pick) throw new Error('the model menu')
+    await m.pick.set('claude', id)
+    return (calls.at(-1)![2] as { patch: { factory: { reviewers: { pool: unknown[] } } } }).patch.factory.reviewers
+      .pool[1]
+  }
+  expect(await pick('opus')).toEqual({ agent: 'claude', model: 'opus', effort: 'high' })
+  expect(await pick('haiku')).toEqual({ agent: 'claude', model: 'haiku' })
+  expect(await pick('gpt-x')).toEqual({ agent: 'claude', model: 'gpt-x', effort: 'high' })
+  view.host.factory!.reviewers!.pool = [{ agent: 'codex' }, { agent: 'claude', model: 'opus' }]
   listings.clear()
 })
