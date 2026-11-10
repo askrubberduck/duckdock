@@ -6,6 +6,7 @@ import {
   canMove,
   landed,
   mergeQueueOf,
+  type FactoryDecision,
   type FactoryItem,
   type FactoryLog,
   type FactoryMetrics,
@@ -52,6 +53,7 @@ import {
   mergeLine,
   shelfOf,
   spark,
+  stagesOf,
   standing,
   toPrOk,
   waysIn,
@@ -866,4 +868,46 @@ test('waysIn: items by source (tracker:<status> the tracker), the auto rules und
   })
   expect(waysIn([], { weekUsd: 0 }, 0).pct).toBe(1)
   expect(waysIn([], {}, 5).pct).toBe(0.25) // FACTORY_DEFAULTS.weekUsd: $20
+})
+
+test("stagesOf: the run's decide answers in question order, the latest a question, and the product's latest", () => {
+  const p = asProjectId('p1'),
+    i = factoryItem(p, 'FP-1', 'proposed', 0, { run: 2 })
+  let id = 0
+  const d = (o: Partial<FactoryDecision>): FactoryDecision => ({
+    id: ++id,
+    project: p,
+    key: 'FP-1',
+    run: 2,
+    subject: 'gate',
+    matter: '',
+    verdict: 'yes',
+    reason: null,
+    text: null,
+    by: 'decide:typesafe',
+    watch: null,
+    outcome: 'applied',
+    pending: false,
+    watchUsd: 0,
+    ts: 0,
+    updatedAt: 0,
+    revises: null,
+    ...o,
+  })
+  const ds = [
+    d({ question: 'duplicate', p: 0.93, outcome: 'shadow' }),
+    d({ question: 'one_task', p: 0.5, outcome: 'unsure' }),
+    d({ by: 'product:pm', verdict: 'go', outcome: 'asked' }),
+    d({ question: 'one_task', p: 0.96 }), // asked again: this one stands
+    d({ by: 'product:pm', verdict: 'kill', outcome: 'watching' }),
+    d({ question: 'clear', p: 0.8, run: 1 }), // another run's
+    d({ question: 'clear', p: 0.8, key: 'FP-2' }), // another item's
+  ]
+  const s = stagesOf(ds, i)
+  expect(s.fast.map((x) => [x.question, x.p])).toEqual([
+    ['one_task', 0.96],
+    ['duplicate', 0.93],
+  ])
+  expect(s.product?.verdict).toBe('kill')
+  expect(stagesOf([], i)).toEqual({ fast: [], product: undefined })
 })

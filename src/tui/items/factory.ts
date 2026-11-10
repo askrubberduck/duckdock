@@ -23,6 +23,7 @@ import {
   SHELF_N,
   shelfOf,
   short,
+  stagesOf,
   standing,
   titleOf,
   toPrOk,
@@ -50,7 +51,7 @@ import { cut, width } from '../keys.ts'
 import { writesDoc } from '../lane.ts'
 import { C } from '../views.tsx'
 import { decisionChoice } from './factory-settings.ts'
-import { factCells, pathSegs, segW, termPanel } from './factory-term.ts'
+import { factCells, pathSegs, segW, stageSegs, termPanel } from './factory-term.ts'
 import type { Item, Pop, Run, Cell, SetPop } from './pop.ts'
 
 type Lists = Record<string, Result<'factory.list'>>
@@ -304,7 +305,7 @@ export function factoryItems(
           // Its links (blocked: its reason names what it waits for); who waits for it is the app's card alone (a PR's URL fills the row).
           const role = (a: string) => a.replace(/^role(\+report)?:/, '')
           // The product's decision on it: with the product (or under watch), or the human's to confirm (y / n on a gate row).
-          const d = (r.decisions ?? []).find((x) => x.project === id && x.key === i.key),
+          const d = (r.decisions ?? []).find((x) => x.project === id && x.key === i.key && !x.question),
             ruling = d?.pending && d.outcome !== 'escalated' ? d : undefined
           const product = d && !d.pending && t(`factory.outcome.${d.outcome}`) // pending: its reason says so
           const confirm = (ok: boolean) => () =>
@@ -459,6 +460,9 @@ export function factoryItems(
                   [depth ? `${'   '.repeat(depth - 1)}└─ ` : '', C.faint],
                   [kk, fg ?? C.text],
                 ]
+          // a gate row's line 2: its matter's rungs (decide, product, watch) in place of where it stands
+          const line2 = room - segW(lead) - width(vtag) - width(sp) - 2,
+            stages = gate && mid && !compact ? stageSegs(stagesOf(r.decisions ?? [], i), c, line2) : []
           // compact (queued, blocked, the shelf): one line, as below 100
           const lines: Cell[][] | undefined =
             !mid || compact
@@ -470,10 +474,9 @@ export function factoryItems(
                     [
                       [' '.repeat(segW(lead)), C.text],
                       ...(running ? (['spin', [' ', C.text]] satisfies Cell[]) : []),
-                      [
-                        cut(st.text, Math.max(8, room - segW(lead) - (running ? 2 : 0) - width(vtag) - width(sp) - 2)),
-                        fg ?? C.text,
-                      ],
+                      ...(stages.length
+                        ? stages
+                        : [[cut(st.text, Math.max(8, line2 - (running ? 2 : 0))), fg ?? C.text] satisfies Cell]),
                       [`  ${vtag}${sp}`, C.dim],
                     ],
                   ]

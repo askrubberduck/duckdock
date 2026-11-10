@@ -7,6 +7,7 @@ import {
   TYPESAFE_MODEL,
   DECIDE_QUESTIONS,
   DECIDE_VERDICTS,
+  decidePass,
   FACTORY_DECIDE,
   type DecideQuestion,
   OFF_LINE,
@@ -562,14 +563,15 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
   // on to the product, then the human, unless what counted settles it.
   // ponytail: an ask cut short by a restart leaves its matter with the human (the item's reason says why), not the product.
   const decideOf = (project: ProjectId) => {
-    const d = config(project)?.decide
+    const c = config(project),
+      d = c?.decide
     return d?.model
       ? {
           spec: d.model,
           admit: d.admit ?? FACTORY_DECIDE.admit,
           admitN: d.admitN ?? FACTORY_DECIDE.admitN,
           votes: d.votes ?? FACTORY_DECIDE.votes,
-          pass: (q: string) => d.pass?.[q as DecideQuestion] ?? FACTORY_DECIDE.pass,
+          pass: (q: string) => decidePass(c, q as DecideQuestion),
         }
       : null
   }

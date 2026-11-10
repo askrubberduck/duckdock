@@ -1,11 +1,23 @@
 /** @jsxImportSource react */
 // The Factory screen's small pieces: its lines (summary, outcomes, kinds, router), item chips, view buttons and the
 // projects it shows.
-import { andon, classTip, lineProjects, type LineStats as Stats, spark, waysIn } from '../client/lane.ts'
+import {
+  andon,
+  answerWord,
+  classTip,
+  fp,
+  lineProjects,
+  type LineStats as Stats,
+  spark,
+  type stagesOf,
+  waysIn,
+} from '../client/lane.ts'
 import { state } from '../client/store.ts'
 import { kindName, t } from '../i18n/index.ts'
 import {
+  decidePass,
   WATCH_MODEL,
+  watchPass,
   type FactoryItem,
   type FactoryMetrics,
   type FactoryRoute,
@@ -28,6 +40,66 @@ export const summary = (c: FactorySettings) =>
   })
 
 export const pct = (x: number) => Math.round(x * 100)
+
+// A bar of p with a tick at the pass mark (the app's stage strip).
+const PBar = ({ p, pass }: { p: number; pass: number }) => (
+  <span className="fac-lb fac-pb">
+    <i style={{ width: `${pct(p)}%` }} />
+    <b style={{ left: `${pct(pass)}%` }} />
+  </span>
+)
+// A matter's rungs under its row (the TUI's stageSegs): decide's answers, each its question, a bar of p with the pass
+// marked, p and the answer when not yes/no/none (a shadow one dimmed, said so); → product «verdict» and its reason;
+// → watch, its answer, bar and p.
+export function Stages({ s, config }: { s: ReturnType<typeof stagesOf>; config: FactorySettings | undefined }) {
+  const d = s.product,
+    w = d?.watch
+  return (
+    <div className="fac-stages-in small">
+      {s.fast.length > 0 && <span className="dim">{t('factory.by.decide')}</span>}
+      {s.fast.map((x) => (
+        <span
+          key={x.question}
+          className={`fac-stage ${x.outcome}`}
+          data-q={x.question}
+        >
+          <span className="mono">{x.question}</span>
+          <PBar
+            p={x.p ?? 0}
+            pass={decidePass(config, x.question)}
+          />
+          <span className="mono">{fp(x.p ?? 0)}</span>
+          {answerWord(x.verdict) && <span>{x.verdict}</span>}
+          {x.outcome === 'shadow' && <span className="dim">{t('factory.outcome.shadow')}</span>}
+        </span>
+      ))}
+      {d && (
+        <span
+          className="fac-stage-product"
+          title={d.reason ?? undefined}
+        >
+          <span className="dim">
+            {s.fast.length > 0 && '→ '}
+            {t('factory.stage.product')}
+          </span>{' '}
+          {d.verdict ? `«${d.verdict}»` : t(`factory.outcome.${d.outcome}`)}
+          {d.reason && <span className="dim"> {d.reason}</span>}
+        </span>
+      )}
+      {w && (
+        <span className={`fac-stage ${w.answer === 'ok' ? 'applied' : 'unsure'}`}>
+          <span className="dim">→ {t('factory.stage.watch')}</span>
+          <span>{w.answer}</span>
+          <PBar
+            p={w.p}
+            pass={watchPass(config)}
+          />
+          <span className="mono">{fp(w.p)}</span>
+        </span>
+      )}
+    </div>
+  )
+}
 
 // The project's ways in to the line (lane.ts waysIn): its sources, its auto rules with the week cap's meter, its gate.
 export function WaysIn({ items, config, week }: { items: FactoryItem[]; config: FactorySettings; week: number }) {

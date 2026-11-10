@@ -5026,6 +5026,50 @@ details.plan:not([open]) > summary::after {
 .fac-why.blocked {
   color: var(--err);
 }
+/* a matter's rungs under its row (factory-parts.tsx Stages): decide's answers, the product's, the watch's */
+.fac-stages td {
+  padding-top: 0;
+}
+.fac-stages-in {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-3);
+  flex-wrap: wrap;
+  color: var(--fg-muted);
+}
+.fac-stage {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+.fac-stage.applied .fac-pb i {
+  background: var(--ok);
+}
+.fac-stage.unsure .fac-pb i {
+  background: var(--warn);
+}
+.fac-stage.shadow {
+  opacity: 0.6;
+}
+.fac-pb {
+  display: inline-block;
+  width: 40px;
+  overflow: visible;
+}
+.fac-pb b {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 1px;
+  background: var(--fg);
+}
+.fac-stage-product {
+  min-width: 0;
+  flex: 1 1 12em;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 /* a row's path (factory-line.tsx Path): the steps it passed, the newest at the right edge, the older cut at the left */
 .fac-sts {
   position: relative;

@@ -6,9 +6,12 @@ import {
   AFTER_MERGE,
   type AgentKind,
   type AskOption,
+  DECIDE_QUESTIONS,
+  type DecideQuestion,
   ENDS,
   factoryClasses,
   FACTORY_DEFAULTS,
+  type FactoryDecision,
   type FactoryHalt,
   type FactoryItem,
   type FactoryLog,
@@ -801,7 +804,7 @@ export const runsOf = (i?: FactoryItem, log: FactoryLog[] = []) =>
 // A journal move's by as the screens say it: the human → you, decide:<spec> → decide, product:<role> → product +
 // watch (a product's decision takes effect only past its watch), role:<name> → the name, a rule as is; then its p
 // (.96). null, the line's own move: ''.
-const fp = (p: number) => {
+export const fp = (p: number) => {
   const n = Math.round(p * 100)
   return n >= 100 ? '1.0' : `.${String(n).padStart(2, '0')}`
 }
@@ -820,6 +823,21 @@ export function byText(by: string | null, p: number | null): string {
             : by
   return p == null ? who : `${who} ${fp(p)}`
 }
+
+// A matter's rungs on an item's run (factory.list's decisions): decide's answers, the latest a question, in
+// DECIDE_QUESTIONS order; the product's latest decision (its watch's answer on it).
+export function stagesOf(ds: readonly FactoryDecision[], i: Pick<FactoryItem, 'project' | 'key' | 'run'>) {
+  const mine = ds
+    .filter((d) => d.project === i.project && d.key === i.key && d.run === i.run)
+    .sort((a, b) => b.id - a.id)
+  const fast = mine
+    .filter((d): d is FactoryDecision & { question: DecideQuestion } => !!d.question)
+    .filter((d, n, xs) => xs.findIndex((x) => x.question === d.question) === n)
+    .sort((a, b) => DECIDE_QUESTIONS.indexOf(a.question) - DECIDE_QUESTIONS.indexOf(b.question))
+  return { fast, product: mine.find((d) => !d.question) }
+}
+// A decide answer as its rung says it: a yes/no/none is its bar alone, a choice (class, route) its word.
+export const answerWord = (v: string | null) => (v && !['yes', 'no', 'none'].includes(v) ? v : '')
 
 // The gate's verdict a journal row says (hostd's gateBy): a move out of the gate; a product's revision (a go of a
 // dropped item, a kill of a queued one); research (deferred "after <its FP key>", or logged where it stands); a clarify

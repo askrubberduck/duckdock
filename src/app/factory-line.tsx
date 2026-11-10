@@ -31,6 +31,7 @@ import {
   mergeLine,
   shelfOf,
   short,
+  stagesOf,
   standing,
   titleOf,
   unowned,
@@ -66,6 +67,7 @@ import {
   kindsLine,
   routeLine,
   WaysIn,
+  Stages,
   type FactoryProject,
 } from './factory-parts.tsx'
 import type { Enqueue, FactoryView, Lists, SetUp } from './factory.tsx'
@@ -137,7 +139,8 @@ export const lineRow = (
     target = queued && !!dragged && dragged !== i.key,
     s = standing(i, p.items, p.config),
     link = url(i.reason),
-    open = answering === k && inbox.find((x) => x.k === k)
+    open = answering === k && inbox.find((x) => x.k === k),
+    stages = compact ? null : stagesOf(p.decisions, i)
   const opens = gateK.has(k) ? () => (setGsel(k), go('gate')) : openTicket && (() => openTicket(i.key))
   const call =
     (
@@ -357,6 +360,19 @@ export const lineRow = (
           )}
         </td>
       </tr>
+      {stages && (stages.fast.length > 0 || stages.product) && (
+        <tr
+          className="fac-stages"
+          data-stages={i.key}
+        >
+          <td colSpan={6}>
+            <Stages
+              s={stages}
+              config={p.config}
+            />
+          </td>
+        </tr>
+      )}
       {open && (
         <tr data-answer={i.key}>
           <td
