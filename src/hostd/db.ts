@@ -81,6 +81,7 @@ type SessionRow = {
   moved_from: string | null
   remote: string | null
   renamed: number | null
+  answers: string | null
 }
 type SessionJoinRow = SessionRow
   & Omit<WorkspaceCols, 'id' | 'name' | 'base_branch' | 'moved_from' | 'created_at'> & {
@@ -158,7 +159,8 @@ export function openDb(home: string) {
       todos TEXT,
       moved_from TEXT,
       remote TEXT,
-      renamed INTEGER
+      renamed INTEGER,
+      answers TEXT
     )
   `,
   )
@@ -306,6 +308,15 @@ export function openDb(home: string) {
       !!db.query<Pick<SessionRow, 'renamed'>, Bind>('SELECT renamed FROM sessions WHERE id = ?').get(id)?.renamed,
     setRenamed: (id: SessionId, on: boolean) =>
       db.query('UPDATE sessions SET renamed = ? WHERE id = ?').run(on ? 1 : null, id),
+    // The chat's secret answers (sessions-turns.ts Live.answers), redacted from its events across hostd restarts.
+    answers: (id: SessionId) => {
+      const a = db
+        .query<Pick<SessionRow, 'answers'>, Bind>('SELECT answers FROM sessions WHERE id = ?')
+        .get(id)?.answers
+      return a ? (JSON.parse(a) as Record<string, string>) : undefined
+    },
+    setAnswers: (id: SessionId, answers: Record<string, string>) =>
+      db.query('UPDATE sessions SET answers = ? WHERE id = ?').run(JSON.stringify(answers), id),
     // A chat moved back here: its agent session and context stayed on the other host.
     resetAgent: (id: SessionId) =>
       db.query("UPDATE sessions SET agent_session_id = NULL, context = NULL, status = 'idle' WHERE id = ?").run(id),

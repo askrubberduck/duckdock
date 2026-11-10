@@ -248,7 +248,7 @@ test('folder outside git: works, checkpoints skipped', async () => {
   c.close()
 })
 
-test('approval flow; restart while waiting marks idle', async () => {
+test('approval flow; restart while waiting keeps it waiting, answered to the resumed agent', async () => {
   const dir = await repo()
   const home = await temp()
   let server = await start(home)
@@ -290,14 +290,24 @@ test('approval flow; restart while waiting marks idle', async () => {
   await server.stop()
   server = await start(home)
   const c2 = await client(server.path)
-  expect((await c2.call<Session[]>('session.list'))[0]!.status).toBe('idle')
-  const last = (await c2.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })).at(-1)
-  expect(last).toMatchObject({ type: 'error', message: 'hostd restarted' })
-  await expect(c2.call('session.approve', { session: s.id, id: (req2 as any).id, decision: 'allow' })).rejects.toThrow(
-    /no pending approval/,
-  )
-  expect((await c2.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })).at(-1)).toEqual(last)
-  expect((await c2.call<Session[]>('session.list'))[0]!.status).toBe('idle')
+  // still waiting, its call dead: the answer goes to the resumed agent as a message, after the cut turn's end
+  const back = (await c2.call<Session[]>('session.list'))[0]!
+  expect([back.status, back.approval?.id]).toEqual(['needs-approval', (req2 as any).id])
+  const was = await c2.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })
+  expect(was.at(-1)).toMatchObject({ type: 'approval_request' })
+  await c2.call('session.approve', { session: s.id, id: (req2 as any).id, decision: 'allow' })
+  await waitStatus(c2, s.id, 'needs-approval') // the fake asks again
+  const now = (await c2.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })).slice(was.length)
+  expect(types(now)).toEqual([
+    'approval_resolved',
+    'user', // the cut turn goes on
+    'assistant_text',
+    'tool_call',
+    'approval_request',
+  ])
+  expect(now[1]).toMatchObject({
+    text: 'hostd restarted before write ran: the call did not run. Run it again if it is still needed.',
+  })
   c2.close()
 })
 

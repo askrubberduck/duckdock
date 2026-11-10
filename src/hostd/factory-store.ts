@@ -263,6 +263,7 @@ export type Dispute = NonNullable<FactoryItem['dispute']> & { verdict?: 'keep' |
 // ItemRow's JSON columns decoded, each from its text as stored (own data: no checks).
 export const rolesIn = (s: string | null | undefined) => JSON.parse(s ?? '{}') as Record<string, SessionId> // role name: chat id
 export const askingOf = (s: string | null | undefined) => (s ? (JSON.parse(s) as Asking) : null)
+export const askOf = (s: string | null | undefined) => (s ? (JSON.parse(s) as NonNullable<FactoryItem['ask']>) : null)
 export const writesOf = (s: string | null | undefined) => (s ? (JSON.parse(s) as FactoryWrite[]) : null)
 export const keysOf = (s: string | null | undefined) => JSON.parse(s ?? '[]') as string[] // blocked_by, gate_by
 export const viewStates = (s: string | null | undefined) => JSON.parse(s ?? '[]') as ViewState[]
@@ -295,7 +296,7 @@ export const toItem = (
   ...(notReady(r) && { notReady: true as const }),
   run: r.run,
   watch: r.watch ?? null,
-  ask: r.ask ? JSON.parse(r.ask) : null,
+  ask: askOf(r.ask),
   asking: askingOf(r.asking),
   dispute: r.dispute ? JSON.parse(r.dispute) : null,
   waitUntil: r.wait_until ?? null,
@@ -727,7 +728,8 @@ export function createFactoryStore(raw: Database) {
     itemsIn: (project: string) =>
       raw.query<ItemRow, Bind>('SELECT * FROM factory_items WHERE project = ?').all(project),
     withAsk: () => raw.query<ItemRow, Bind>('SELECT * FROM factory_items WHERE ask IS NOT NULL').all(),
-    dropAsks: () => raw.run('UPDATE factory_items SET ask = NULL'),
+    dropAsk: (r: Pick<ItemRow, 'project' | 'key'>) =>
+      raw.query('UPDATE factory_items SET ask = NULL WHERE project = ? AND key = ?').run(r.project, r.key),
     building: () =>
       raw
         .query<Pick<ItemRow, 'project' | 'key' | 'views'>, Bind>(

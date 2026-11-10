@@ -218,20 +218,26 @@ test("a reviewer turn failed at the provider: not counted, the round's prompt se
   expect((await item('ENG-1')).waitUntil).toBeNull()
 }, 20_000)
 
-test('a question pending when hostd stops: its wait ends at the restart, and counts', async () => {
+test('a question pending when hostd stops: it waits on across the restart, and its wait counts', async () => {
   const one = await held()
   one.a.emits[0]!({ type: 'question', id: 'q1', questions: [{ text: '?', options: [{ label: 'y' }] }] })
   await until(async () => ((await one.item('ENG-1')).ask ? true : null), 10_000, 'the ask')
   one.c.close()
   await one.s.stop()
   openDb(one.home).raw.run(`UPDATE factory_log SET ts = ts - ${30 * 60_000} WHERE reason = 'question asked'`) // asked 30 minutes ago
-  const c = await client((await start(one.home, agent('held').factory)).path)
+  const b = agent('held')
+  const c = await client((await start(one.home, b.factory)).path)
+  const first = async () => (await c.call<{ items: FactoryItem[] }>('factory.list', {})).items[0]!
   const { log } = await c.call<{ log: { reason: string | null }[] }>('factory.list', {})
-  expect(log.filter((l) => l.reason?.startsWith('question ')).map((l) => l.reason)).toEqual([
-    'question asked',
-    'question dropped (restart)',
-  ])
+  expect(log.filter((l) => l.reason?.startsWith('question ')).map((l) => l.reason)).toEqual(['question asked'])
+  expect((await first()).ask?.id).toBe('q1')
   expect((await c.call<FactoryMetrics[]>('factory.metrics', {}))[0]!.humanMin).toBe(30)
+  // answered: the resumed builder gets it as its next message, and works on
+  await c.call('session.answer', { session: (await first()).session!, id: 'q1', answers: [['y']] })
+  await until(() => (b.sends.length ? true : null), 10_000, 'the answer to the builder')
+  expect(b.sends).toEqual(['?\ny'])
+  await aTick()
+  expect([(await first()).state, (await first()).ask]).toEqual(['working', null])
 }, 30_000)
 
 test("a stopped item's builder turn that ends after the stop still counts its dollars, nothing else", async () => {

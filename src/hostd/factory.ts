@@ -60,6 +60,7 @@ import { createRelease } from './factory-release.ts'
 import { createRoles, type Side } from './factory-roles.ts'
 import {
   askingOf,
+  askOf,
   createFactoryStore,
   viewStates,
   type DecisionRow,
@@ -287,9 +288,14 @@ export function createFactory(
     store.log(r, from, to, reason, w)
     if (from !== to) setTimeout(() => (cx.status(r.project, r.key), gateViews(r.project, r.key, from, to)))
   }
-  // A pending question dies with its adapter, hostd starting: its wait ends now (metrics' human minutes).
-  for (const r of store.withAsk()) log(r, r.state, r.state, 'question dropped (restart)')
-  store.dropAsks()
+  // A pending question dies with its adapter, hostd starting, unless sessions kept it waiting (openAsks): its wait
+  // ends now (metrics' human minutes). A kept one is answered as any (session.answer), sent to the resumed builder.
+  for (const r of store.withAsk()) {
+    const id = askOf(r.ask)?.id
+    if (r.session && sessions.asks(r.session).some(([k]) => k === id)) continue
+    log(r, r.state, r.state, 'question dropped (restart)')
+    store.dropAsk(r)
+  }
   // A build hostd's stop cut short: failed, its button builds again.
   for (const r of store.building()) {
     const vs = viewStates(r.views).map((v) =>
