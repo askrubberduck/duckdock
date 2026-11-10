@@ -68,7 +68,7 @@ export function checkLinks(m: Links) {
 export function saveTrackers(c: ReturnType<typeof readTrackers>, client: Client, tickets: Tickets) {
   writeTrackers(c)
   tickets.clear()
-  client.trackersChanged?.()
+  void client.trackersChanged?.()
   return trackersView(c)
 }
 

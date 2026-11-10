@@ -786,7 +786,11 @@ export async function startServer(
   // logged out ends the tick; an error is logged when it changes, not on every tick.
   const pollErrs = new Map<ProjectId, string>()
   const life = lifetime()
-  const hub = createHub(home, (s) => console.error(`duckdock hostd: hub: ${s}`))
+  const hub = createHub(
+    home,
+    (s) => console.error(`duckdock hostd: hub: ${s}`),
+    () => settings.trackers(),
+  )
   life.add(hub.stop)
   life.every(
     limits.prPollMs,
@@ -985,9 +989,17 @@ export async function startServer(
     'secret.set': settings.secretSet,
     'secret.delete': settings.secretDelete,
     'secret.list': settings.secretList,
-    'hub.set': hub.set,
+    'hub.set': async (p) => {
+      const r = await hub.set(p)
+      broadcast('hub', { members: hub.members().map((m) => m.name) })
+      return r
+    },
     'tracker.offer': trackers.offer,
-    'tracker.sync': settings.syncTrackers,
+    'tracker.sync': (p) => {
+      settings.syncTrackers(p)
+      void hub.trackersChanged()?.catch((e: Error) => console.error(`duckdock hostd: hub: ${e.message}`))
+      return {}
+    },
     'tracker.answer': trackers.answer,
     'tracker.call': trackers.call,
     'session.peers': sessions.peers,

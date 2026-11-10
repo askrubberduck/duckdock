@@ -122,7 +122,7 @@ Antigravity gets none: `agy` takes no MCP server on its command line.
 
 Ticket tools appear once trackers are set up (app: Settings › Trackers, mode Relay or Sync); the key defaults to
 the ticket the workspace branch names. Relay asks through your connected client and its tokens never leave it;
-Sync copies them to each host as secrets and works with the client offline. `ticket_comment` and `ticket_move`
+Sync copies them to each host as secrets and works with the client offline. With a hub (`duckdock host hub`), the hub gets them in Relay mode too and relays to the other hosts with the client offline. `ticket_comment` and `ticket_move`
 are listed only in a trusted project, and in an `ask` chat wait for approval like any other tool.
 
 ## Upgrading

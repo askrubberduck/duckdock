@@ -23,6 +23,7 @@ export interface HostState {
   version?: string // the connected hostd's VERSION (host.info), from its last connect
   home?: string // the hostd user's home dir (host.info), from its last connect; absent from older hostds
   error?: string // why the last connect failed before hostd answered; cleared on connect
+  hub?: string[] // the hosts it is the hub of (host.info hub, then its hub notifications); absent: no hub
   downSince?: number // when this client saw it drop (store.ts sync), while down; never set if it was never up
   projects: Project[]
   workspaces: Workspace[]
@@ -73,5 +74,5 @@ export interface Client {
   // A remote host's ssh config changed: its connection starts over, the host kept in place with its state (conn.ts).
   restartHost?(name: string): Promise<void>
   // The trackers config changed: the hosts' agents follow it (conn.ts; others have none).
-  trackersChanged?(): void
+  trackersChanged?(): Promise<void> // resolves once the connected hosts are synced
 }

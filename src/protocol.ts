@@ -2102,6 +2102,7 @@ export interface Notifications {
   // To one connection that called tracker.offer: run op with the client's trackers, answer with tracker.answer.
   // trusted: the chat's project file is trusted (writes are refused otherwise).
   'tracker.ask': { id: string; op: TrackerOp; args: TrackerArgs; trusted: boolean }
+  hub: { members: string[] } // hub.set changed this host's members (none: no longer a hub)
 }
 
 export type RpcRequest = { id: number; method: string; params: unknown }

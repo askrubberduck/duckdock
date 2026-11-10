@@ -1,6 +1,8 @@
 // The hub: this hostd keeps a connection to each member hostd, as a client does (conn.ts createClient), with no
 // client open. Its store is its own ssh_config, one Host block a member, and the members' host keys, under
-// $DUCKDOCK_HOME/hub; it logs in with its own key there. No jump hosts: a hop would read none of this.
+// $DUCKDOCK_HOME/hub; it logs in with its own key there. No jump hosts: a hop would read none of this. Its members'
+// agents get their tickets from it: it relays them (tracker.offer) with the trackers a client synced here, and
+// touches nothing else of theirs.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -9,12 +11,13 @@ import { blocks } from '../client/hosts.ts'
 import { aliasOf, kv } from '../client/sshconfig.ts'
 import type { Client } from '../client/types.ts'
 import type { Params } from '../protocol.ts'
+import type { Trackers } from '../tickets.ts'
 import { runFile } from './proc.ts'
 
 // What a member's block may say: where it is and as whom. Anything else (ProxyCommand, LocalCommand, …) would run here.
 const KEYS = new Set(['host', 'hostname', 'user', 'port'])
 
-export function createHub(home: string, log: (s: string) => void) {
+export function createHub(home: string, log: (s: string) => void, trackers: () => Trackers) {
   const dir = join(home, 'hub'),
     config = join(dir, 'ssh_config'),
     key = join(dir, 'id_ed25519')
@@ -27,7 +30,7 @@ export function createHub(home: string, log: (s: string) => void) {
   const connect = () => {
     disconnect()
     const names = members()
-    client = names.length ? createClient(names, undefined, log, { config }) : null
+    client = names.length ? createClient(names, { read: trackers }, log, { config }) : null
   }
   let made: Promise<string> | undefined // single-flight: two sets at once make one key
   const pub = () =>
@@ -71,6 +74,8 @@ export function createHub(home: string, log: (s: string) => void) {
     },
     members: () =>
       client?.hosts().map((h) => ({ name: h.name, connected: h.connected, ...(h.error && { error: h.error }) })) ?? [],
+    // tracker.sync here: the members' offers follow.
+    trackersChanged: () => client?.trackersChanged?.(),
     stop: disconnect,
   }
 }
