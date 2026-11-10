@@ -118,7 +118,7 @@ export function Factory({
   // Line: a held row whose escaped defect is being told (factory.escape), its k, and the reason typed (required)
   const [escaping, setEscaping] = useState({ k: '', why: '' })
   const [drag, setDrag] = useState('') // Line: the queued row being dragged, its k
-  const [ctx, setCtx] = useState<{ at: Anchor; items: MenuItems } | null>(null) // Line: a row's acts, by right-click or ⋯
+  const [ctx, setCtx] = useState<{ at: Anchor; items: MenuItems; k?: string } | null>(null) // Line: a row's acts, by right-click or ⋯ (k: the row's)
   const connected = () => state.hosts.filter((h) => h.connected).map((h) => h.name)
   const up = connected()
   const [typesafe, setTypesafe] = useState<Record<string, string | undefined>>({}) // each host's TypeSafe model (HostSettings.typesafe), for the pickers; read with each poll
@@ -312,7 +312,8 @@ export function Factory({
     chatOf,
     row,
   })
-  const row = (p: FactoryProject, i: FactoryItem, compact?: boolean) => lineRow(p, i, lineModel(), lineActs(), compact)
+  const row = (p: FactoryProject, i: FactoryItem, compact?: boolean, depth?: number) =>
+    lineRow(p, i, lineModel(), lineActs(), compact, depth)
 
   const line = () => factoryLine(lineModel(), lineActs())
 

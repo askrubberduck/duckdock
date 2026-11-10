@@ -68,6 +68,12 @@ export const seatOf = <E>(order: E[], n: number, out: boolean[]) => {
   const free = order.filter((_, i) => !out[i])
   return free.length ? free[n % free.length]! : null
 }
+// The agent a seat's entry e stands in for: the one seat n takes with none out, when that one is out and e is another
+// agent; else null.
+export const fallbackOf = <A>(order: { agent: A }[], n: number, out: boolean[], e: { agent: A }) => {
+  const k = n % order.length
+  return out[k] && order[k]!.agent !== e.agent ? order[k]!.agent : null
+}
 // An item's limits by its class (none yet: the default's), each under an auto rule's own (max_usd, max_turns).
 export const limitsOf = (r: Pick<ItemRow, 'class' | 'max_usd' | 'max_turns'>, c: FactoryConfig) => {
   const k = classLimits(r.class ?? c.class ?? FACTORY_CLASS, c)

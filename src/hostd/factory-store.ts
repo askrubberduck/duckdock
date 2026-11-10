@@ -50,6 +50,8 @@ export type ItemRow = {
   updated_at: number
   sha: string | null
   reviewer: SessionId | null
+  reviewer_agent: AgentKind | null
+  reviewer_fallback: AgentKind | null
   round: number
   dirty: number | null
   base: string | null
@@ -285,6 +287,9 @@ export const toItem = (
   workspace: r.workspace,
   session: r.session,
   reviewer: r.reviewer ?? null,
+  agent: r.builder_agent ?? r.pick_agent ?? null,
+  reviewerAgent: r.reviewer_agent ?? null,
+  fallback: r.reviewer_fallback ?? null,
   ...(verdict && { verdict }),
   reason: r.reason,
   ...(notReady(r) && { notReady: true as const }),
@@ -355,6 +360,7 @@ export function createFactoryStore(raw: Database) {
   // views: FactoryItem.views, JSON; view_dir: its gate views' detached worktree, removed as it leaves the gate.
   // class, class_by: FactoryItem's class, classBy; kept when the key is enqueued again (one class an item).
   // rank: FactoryItem's, seeded by its ticket's priority; kept when the key is enqueued again (factory-gate.ts atGate).
+  // reviewer_agent, reviewer_fallback: FactoryItem's reviewerAgent, fallback, set with its reviewer chat.
   table(
     raw,
     `
@@ -443,6 +449,8 @@ export function createFactoryStore(raw: Database) {
       class TEXT,
       class_by TEXT,
       rank REAL NOT NULL DEFAULT 5,
+      reviewer_agent TEXT,
+      reviewer_fallback TEXT,
       PRIMARY KEY (project, key)
     )
   `,

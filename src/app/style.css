@@ -5079,6 +5079,16 @@ details.plan:not([open]) > summary::after {
   color: inherit;
   font-weight: 600;
 }
+/* who works it (Path): ? you in the accent, the fallback a chip; a row with its entry or menu open ringed */
+.fac-st .you {
+  color: var(--accent-text);
+}
+.fac-st .badge {
+  margin-left: var(--sp-1);
+}
+.fac-q tr.sel {
+  box-shadow: inset 0 0 0 2px var(--ring);
+}
 /* the host board: a light per host, its wip slots by project, cpu and memory; hot yellow, needs you orange */
 .fac-board {
   display: grid;

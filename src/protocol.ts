@@ -1091,6 +1091,11 @@ export interface FactoryItem {
   workspace: WorkspaceId | null
   session: SessionId | null
   reviewer: SessionId | null // its reviewer chat
+  // agent: its builder's (the chat's, else the human's pick); reviewerAgent: its current reviewer chat's; fallback: the
+  // pool entry that seat takes first, out when the chat was made, so it went to reviewerAgent (null: none was out).
+  agent: AgentKind | null
+  reviewerAgent: AgentKind | null
+  fallback: AgentKind | null
   verdict?: FactoryVerdict // this run's latest
   reason: string | null // why it is where it is: a limit, a defect, the PR's URL, the landed SHA
   notReady?: true // a fact of its ticket failed, in any state: set from reason, "not ready: <fact>: <what to fix>"

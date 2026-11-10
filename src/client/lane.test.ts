@@ -20,8 +20,10 @@ import {
   checklistOf,
   critsOf,
   escapable,
+  factGlyph,
   factoryCounts,
   factsOf,
+  HUMAN_FACTS,
   laneOf,
   laneOrder,
   lineStats,
@@ -29,6 +31,8 @@ import {
   needKind,
   needOf,
   needsHuman,
+  nestOf,
+  nowOf,
   openBlockers,
   pagePips,
   isCurrent,
@@ -562,6 +566,64 @@ test("a queue row's path: built again after a failed check, its reviewers curren
     'reviewers:c',
   ])
   expect(pathText(pathOf(i, l)[1]!)).toBe('Gate · go · decide .96')
+})
+
+test("a queue row's path: who works it, the builder on its run, the reviewer on its reviewers, the class on its go (DD-122)", () => {
+  const l = [
+    step(0, null, 'proposed'),
+    step(1, 'proposed', 'queued', { by: 'decide:typesafe', p: 0.96 }),
+    step(2, 'queued', 'working'),
+    step(10, 'working', 'claimed'),
+    step(11, 'claimed', 'reviewing'),
+  ]
+  const ps = pathOf(item('Q1', 'reviewing', { agent: 'claude', reviewerAgent: 'codex', class: 'standard' }), l)
+  expect(ps.map((s) => [s.kind, s.agent])).toEqual([
+    ['in', undefined],
+    ['gate', undefined],
+    ['run', 'claude'],
+    ['check', undefined],
+    ['reviewers', 'codex'],
+  ])
+  expect(pathText(ps[1]!)).toBe('Gate · go · decide .96 · standard')
+})
+
+test("where a running item stands (nowOf): its wait, the human's question, a role's, its reviewer and the fallback", () => {
+  const w = (o: Partial<FactoryItem>) => nowOf(item('Q1', 'working', { agent: 'claude', ...o }), now)
+  expect(w({ waitUntil: now + 1, ask: { id: 'q', questions: [], ts: now } })).toEqual({ agent: 'claude', mark: 'wait' })
+  expect(w({ waitUntil: now - 1 })).toEqual({ agent: 'claude' })
+  expect(w({ asking: { to: 'human', question: 'which?', ts: now } })).toEqual({ agent: 'claude', mark: 'ask' })
+  expect(w({ ask: { id: 'q', questions: [], ts: now } })).toEqual({ agent: 'claude', mark: 'ask' })
+  expect(w({ asking: { to: 'architect', question: 'which?', ts: now } })).toEqual({ agent: 'claude' })
+  expect(nowOf(item('Q1', 'reviewing', { reviewerAgent: 'claude', fallback: 'codex' }), now)).toEqual({
+    agent: 'claude',
+    fallback: 'codex',
+  })
+  expect(nowOf(item('Q1', 'reviewing', { reviewerAgent: 'codex', waitUntil: now + 1 }), now)).toEqual({
+    agent: 'codex',
+    mark: 'wait',
+    fallback: null,
+  })
+  expect(nowOf(item('Q1', 'pr'), now)).toBeNull()
+})
+
+test("a fact's glyph: met ✓, the current ✋ when it is the human's, else ✗, ahead ·", () => {
+  const g = (w: string) => factsOf(w, MERGE_FACTS).map(factGlyph).join('')
+  expect(g('waits for M6 (accept)')).toBe('✓✓✓✓✓✋···')
+  expect(g('waits for M3 (CI)')).toBe('✓✓✗······')
+  expect(HUMAN_FACTS).toEqual(['M5', 'M6', 'R5'])
+})
+
+test('a section as a tree (nestOf): a follow-up under its parent in its lane, none off or queued; a cycle kept', () => {
+  const a = item('A', 'working'),
+    b = item('B', 'working', { spawnedFrom: 'A' }),
+    c = item('C', 'working', { spawnedFrom: 'B' }),
+    q = item('Q', 'queued', { spawnedFrom: 'A' }),
+    x = item('X', 'working', { spawnedFrom: 'Y' }),
+    y = item('Y', 'working', { spawnedFrom: 'X' })
+  const rows = [c, b, a, x, y]
+  const tree = (on: boolean) => nestOf(rows, [...rows, q], on).map(({ i, depth }) => `${i.key}${depth}`)
+  expect(tree(true)).toEqual(['A0', 'B1', 'C2', 'X0', 'Y1'])
+  expect(tree(false)).toEqual(['C0', 'B0', 'A0', 'X0', 'Y0'])
 })
 
 test("a queue row's path: an item that waits for you stands at w; the path keeps it current (DD-117)", () => {

@@ -1,11 +1,13 @@
 import {
   andon,
   critsOf,
+  factGlyph,
   factsOf,
   HUMAN_FACTS,
   isCurrent,
   type LineStats,
   MERGE_FACTS,
+  nowOf,
   pathOf,
   pathText,
   RELEASE_FACTS,
@@ -15,6 +17,7 @@ import { heldOf, hot, hotLine, loadOf, type Loads } from '../../client/system.ts
 import { t } from '../../i18n/index.ts'
 import { asProjectId } from '../../ids.ts'
 import {
+  type AgentKind,
   RUNNING,
   type FactoryItem,
   type FactoryLog,
@@ -32,39 +35,67 @@ export const termPanel = (cols: number) => (cols >= 172 ? Math.min(64, Math.floo
 export const segW = (l: Cell[]) => l.reduce((n, s) => n + (s === 'spin' ? 1 : width(s[0])), 0)
 // A passed step short (100–171 columns): gate·go·d.96.
 const abbr = (x: string) => cut(x.replace(/ · /g, '·').replace(/([^\s·])[^\s·]* (\.\d\d|1\.0)$/, '$1$2'), 12)
-// A scale of facts, as the app's: met ✓, the current its id (a human's accent), ahead ·.
+// A scale of facts, as the app's (factGlyph): met ✓, the current ✋ (the human's, accent) or ✗, ahead ·.
 export const factCells = (facts: ReturnType<typeof factsOf>): Cell[] =>
   facts.map((f) =>
     f.mark === 'd'
       ? ['✓', C.ok]
       : f.mark === 'c'
-        ? [f.id, HUMAN_FACTS.includes(f.id) ? C.accentText : C.text, 'b']
+        ? [factGlyph(f), HUMAN_FACTS.includes(f.id) ? C.accentText : C.err, 'b']
         : ['·', C.faint],
   )
-// A ticket's path in cells (the app's Path): the steps it passed, a failed one red, the oldest dropped behind … while
-// it is wider than max; then, with cur, where it stands: the review's criteria, or its merge's or release's facts.
-export function pathSegs(i: FactoryItem, log: FactoryLog[], short: boolean, max: number, cur = true): Cell[] {
+const agentCell = (a: AgentKind): Cell => [` ${a}`, C[`agent-${a}`]]
+// A ticket's path in cells (the app's Path): the steps it passed, a failed one red, each its agent in its colour, the
+// oldest dropped behind … while it is wider than max; then, with cur, where it stands (nowOf at at): its build, its
+// agent and ⏸ or ? you; the review's criteria, its reviewer and the fallback; or its merge's or release's facts.
+export function pathSegs(
+  i: FactoryItem,
+  log: FactoryLog[],
+  short: boolean,
+  max: number,
+  cur: boolean,
+  at: number,
+): Cell[] {
   const sep: Cell = [short ? '─' : ' ─ ', C.faint]
   const wait = i.state === 'pr' ? i.mergeWait : i.state === 'merged' ? i.releaseWait : null
+  const w = nowOf(i, at),
+    crits = critsOf(i.prompt, i.verdict)
+  const who: Cell[] = !w
+    ? []
+    : [
+        ...(w.agent ? [agentCell(w.agent)] : []),
+        ...(w.mark === 'wait'
+          ? [[' ⏸', C.warn] satisfies Cell]
+          : w.mark === 'ask'
+            ? [[` ? ${t('factory.path.you')}`, C.accentText, 'b'] satisfies Cell]
+            : []),
+        ...(w.fallback ? [[` ${t('factory.fallback', { agent: w.fallback })}`, C.warn] satisfies Cell] : []),
+      ]
   const now: Cell[] = !cur
     ? []
-    : i.state === 'reviewing'
-      ? [
-          [`${t('page.st.review')} `, C.text],
-          ...critsOf(i.prompt, i.verdict).map((c): Cell =>
-            c.mark === 'pass' ? ['✓', C.ok] : c.mark === 'fail' ? ['✗', C.err] : ['·', C.faint],
-          ),
-        ]
-      : wait
+    : i.state === 'working' && who.length
+      ? [[t('page.st.run', { n: i.run }), C.text], ...who]
+      : i.state === 'reviewing'
         ? [
-            [`${t(i.state === 'pr' ? 'page.st.merge' : 'factory.rel.release')} `, C.text],
-            ...factCells(factsOf(wait, i.state === 'pr' ? MERGE_FACTS : RELEASE_FACTS)),
+            [`${t('page.st.review')}${crits.length ? ' ' : ''}`, C.text],
+            ...crits.map((c): Cell =>
+              c.mark === 'pass' ? ['✓', C.ok] : c.mark === 'fail' ? ['✗', C.err] : ['·', C.faint],
+            ),
+            ...who,
           ]
-        : []
+        : wait
+          ? [
+              [`${t(i.state === 'pr' ? 'page.st.merge' : 'factory.rel.release')} `, C.text],
+              ...factCells(factsOf(wait, i.state === 'pr' ? MERGE_FACTS : RELEASE_FACTS)),
+            ]
+          : []
   const cells = [
     ...pathOf(i, log)
       .filter((s) => !isCurrent(s))
-      .map((s): Cell[] => [[short ? abbr(pathText(s)) : pathText(s), s.mark === 'x' ? C.err : C.dim]]),
+      .map((s): Cell[] => [
+        [short ? abbr(pathText({ ...s, cls: undefined })) : pathText(s), s.mark === 'x' ? C.err : C.dim], // short: no class
+        ...(s.agent ? [agentCell(s.agent)] : []),
+      ]),
     ...(now.length ? [now] : []),
   ]
   const from = (skip: number): Cell[] => [

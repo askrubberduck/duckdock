@@ -410,10 +410,14 @@ const move = (
   by: string | null = null,
   p: number | null = null,
 ): FactoryLog => ({ project: p1, key, run: 1, ts, from, to, reason: null, by, p })
-// DD-7 under review: in, the gate's go by decide at .96, its run and check passed; its three criteria, one failed.
+// DD-7 under review: in, the gate's go by decide at .96 (its class), its run by claude and check passed; its three
+// criteria, one failed, codex reviewing.
 const reviewed = {
   items: [
     factoryItem(p1, 'DD-7', 'reviewing', 0, {
+      agent: 'claude',
+      reviewerAgent: 'codex',
+      class: 'standard',
       prompt: 'DD-7: fix it\n\n## Acceptance criteria\n- [ ] one\n- [ ] two\n- [ ] three',
       verdict: {
         run: 1,
@@ -442,18 +446,45 @@ test('/factory from 172 columns: a ticket on two lines, its path in cells and wh
   const fac = { box: { ...list(reviewed.items), log: reviewed.log } }
   const r = factoryItems({ fac, cols: 200, slots: [], now: 0 }, acts([], [])).find((x) => x.id === 'box/p1/DD-7')!
   expect(r.lines!.map(txt)).toEqual([
-    'DD-7      ●●●◉○○○○ In ─ Gate · go · decide .96 ─ Run 1 ─ Check ─ Review ✓✗·',
-    expect.stringMatching(/^ {19}⠋ reviewers reading · .*  0t · \$0\.00$/),
+    'DD-7      ●●●◉○○○○ code      In ─ Gate · go · decide .96 · standard ─ Run 1 claude ─ Check ─ Review ✓✗· codex',
+    expect.stringMatching(/^ {29}⠋ reviewers reading · .*  0t · \$0\.00$/),
   ])
   expect(r.lines![1]).toContain('spin')
-  expect(r.left).toStartWith('DD-7      ●●●◉○○○○ fix it') // still the filter's text
+  expect(r.left).toStartWith('DD-7      ●●●◉○○○○ standard · fix it') // still the filter's text
+  // the agents in their colours
+  expect(r.lines![0]!.filter((x) => x !== 'spin' && x[0].startsWith(' c'))).toEqual([
+    [' claude', C['agent-claude']],
+    [' codex', C['agent-codex']],
+  ])
+})
+
+test('/factory from 172 columns: where it stands, its build waiting (⏸) or asking you, a fallback reviewer, ✋ on M6', () => {
+  const w = (key: string, o: Partial<FactoryItem>) => factoryItem(p1, key, 'working', 0, { agent: 'claude', ...o })
+  const fac = {
+    box: list([
+      w('DD-1', { waitUntil: 10 }),
+      w('DD-2', { asking: { to: 'human', question: 'which?', ts: 0 } }),
+      factoryItem(p1, 'DD-3', 'reviewing', 0, { reviewerAgent: 'claude', fallback: 'codex' }),
+      factoryItem(p1, 'DD-4', 'pr', 0, { mergeWait: "waits for M6 (the human's accept on 7c41d0e2a9b8)" }),
+    ]),
+  }
+  const rows = factoryItems({ fac, cols: 200, slots: [], now: 5 }, acts([], []))
+  const path = (k: string) => txt(rows.find((x) => x.id === `box/p1/${k}`)!.lines![0]!).slice(29)
+  expect(['DD-1', 'DD-2', 'DD-3', 'DD-4'].map(path)).toEqual([
+    'Run 1 claude ⏸',
+    'Run 1 claude ? you',
+    'Review claude fallback · codex unavailable',
+    'Merge ✓✓✓✓✓✋···',
+  ])
 })
 
 test('/factory from 100 to 171 columns: passed steps short, the current one whole; below 100 a row a line', () => {
   const fac = { box: { ...list(reviewed.items), log: reviewed.log } }
   const at = (cols: number) =>
     factoryItems({ fac, cols, slots: [], now: 0 }, acts([], [])).find((x) => x.id === 'box/p1/DD-7')!
-  expect(txt(at(120).lines![0]!)).toBe('DD-7      ●●●◉○○○○ In─Gate·go·d.96─Run 1─Check─Review ✓✗·')
+  expect(txt(at(120).lines![0]!)).toBe(
+    'DD-7      ●●●◉○○○○ code      In─Gate·go·d.96─Run 1 claude─Check─Review ✓✗· codex',
+  )
   expect(at(99).lines).toBeUndefined()
 })
 
@@ -506,9 +537,9 @@ test('/factory from 100 columns: the merged runs join the release line as git lo
   const rel = rows[6]!
   expect(rel.lines!.map(txt)).toEqual([
     '├─┘',
-    'Release candidate a81f3c9e5d2b ✓✓✓✓R5  Sign off release a81f3c9e5d2b'.replace(/^/, '◉ '),
+    'Release candidate a81f3c9e5d2b ✓✓✓✓✋  Sign off release a81f3c9e5d2b'.replace(/^/, '◉ '),
   ])
-  expect(rel.lines![1]!.find((x) => x !== 'spin' && x[0] === 'R5')).toEqual(['R5', expect.any(String), 'b'])
+  expect(rel.lines![1]!.find((x) => x !== 'spin' && x[0] === '✋')).toEqual(['✋', C.accentText, 'b'])
   rel.run!()
   expect(calls).toEqual([['box', 'factory.release_signoff', { project: 'p1', sha: 'a81f3c9e5d2b77' }]])
   // below 100: the rows in their lanes, the sign-off its own row

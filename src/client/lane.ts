@@ -4,6 +4,7 @@ import { t } from '../i18n/index.ts'
 import { asProjectId } from '../ids.ts'
 import {
   AFTER_MERGE,
+  type AgentKind,
   type AskOption,
   ENDS,
   factoryClasses,
@@ -596,6 +597,8 @@ export interface Station {
   item?: FactoryItem
   review?: FactoryReview
   folded?: Station[] // an earlier run's own stations
+  agent?: AgentKind // the current run's builder (run) or reviewer (reviewers): pathOf
+  cls?: string // the item's class, on its last go (pathOf)
 }
 // A review station's mark by its role (look.ts REVIEW_ROLE): approved done, changes asked failed, else current.
 const REVIEW_MARK = { ok: 'd', err: 'x', warn: 'c' } as const
@@ -851,13 +854,56 @@ export function pathOf(i: FactoryItem, log: FactoryLog[] = []): Station[] {
   )
   // its own current step: railOf's (a requeued run's last station) is passed
   if (now.length) for (const s of rail) if (isCurrent(s)) s.mark = 'd'
+  // who works the current run: its builder on its run, its reviewer on its last reviewers; the class on the last go
+  const mine = rail.filter((s) => s.run === i.run)
+  const run = mine.find((s) => s.kind === 'run'),
+    revs = mine.filter((s) => s.kind === 'reviewers').at(-1),
+    go = steps.filter((s) => s.gate === 'go').at(-1)
+  if (run && i.agent) run.agent = i.agent
+  if (revs && i.reviewerAgent) revs.agent = i.reviewerAgent
+  if (go && i.class) go.cls = i.class
   return [...[...steps, ...rail].sort((a, b) => (a.ts ?? 0) - (b.ts ?? 0)), ...now]
 }
-// A path step as one line: a gate step gate · go · decide .96, another its station and who moved it.
+// A path step as one line: a gate step gate · go · decide .96 · its class, another its station and who moved it. Its
+// agent is not in it: the screens draw it in its colour after.
 export const pathText = (s: Station) =>
-  (s.kind === 'gate' ? [t('page.st.gate'), s.gate && t(`factory.path.${s.gate}`), s.by] : [stationLabel(s), s.by])
+  (s.kind === 'gate'
+    ? [t('page.st.gate'), s.gate && t(`factory.path.${s.gate}`), s.by, s.cls]
+    : [stationLabel(s), s.by]
+  )
     .filter(Boolean)
     .join(' · ')
+// The step a running item is at, the same on both screens: building, its builder and wait (its last turn failed at the
+// provider, till waitUntil) or ask (its question is the human's); reviewing, its reviewer, its wait as the builder's
+// and the entry that was out.
+export const nowOf = (
+  i: FactoryItem,
+  now: number,
+): { agent: AgentKind | null; mark?: 'wait' | 'ask'; fallback?: AgentKind | null } | null => {
+  const wait = !!i.waitUntil && i.waitUntil > now && { mark: 'wait' as const }
+  return i.state === 'working'
+    ? { agent: i.agent, ...(wait || ((i.asking?.to === 'human' || i.ask) && { mark: 'ask' as const })) }
+    : i.state === 'reviewing'
+      ? { agent: i.reviewerAgent, ...wait, fallback: i.fallback }
+      : null
+}
+// A section's rows as a tree (on: from the screens' wide layout): a follow-up (spawnedFrom) right under its parent in
+// its lane (all its section's rows), unless it needs you or is queued (its place there is its rank); depth its level.
+export function nestOf(rows: FactoryItem[], lane: FactoryItem[], on: boolean) {
+  const parentOf = (i: FactoryItem) =>
+    on && laneOf(i) !== 'needs' && i.state !== 'queued'
+      ? lane.find((p) => p !== i && p.key === i.spawnedFrom && laneOf(p) === laneOf(i))
+      : undefined
+  const seen = new Set<FactoryItem>()
+  const under = (i: FactoryItem, depth: number): { i: FactoryItem; depth: number }[] =>
+    seen.has(i)
+      ? []
+      : (seen.add(i), [{ i, depth }, ...lane.filter((k) => parentOf(k) === i).flatMap((k) => under(k, depth + 1))])
+  return [
+    ...rows.filter((i) => !parentOf(i)).flatMap((i) => under(i, 0)),
+    ...rows.filter((i) => !seen.has(i)).flatMap((i) => under(i, 0)), // a cycle of follow-ups
+  ]
+}
 
 // [factory.merge]'s facts M1–M9 and [factory.release]'s R1–R5 as a scale, from the wait its item carries ("waits for
 // M6 (...)", hostd's mergeWait, releaseWait): those before it met (d), it the current (c), the rest ahead; no wait,
@@ -873,6 +919,9 @@ export function factsOf(
 }
 // The facts waiting on the human: M5, M6 (their accept), R5 (their sign-off).
 export const HUMAN_FACTS: readonly string[] = ['M5', 'M6', 'R5']
+// A fact on its scale: met ✓, the current ✋ when it waits for the human, else ✗; ahead ·.
+export const factGlyph = (f: ReturnType<typeof factsOf>[number]) =>
+  f.mark === 'd' ? '✓' : f.mark === 'c' ? (HUMAN_FACTS.includes(f.id) ? '✋' : '✗') : '·'
 // The project's runs joined to its release candidate: landed, merged, not yet released.
 export const candidateOf = (items: FactoryItem[]) => items.filter((i) => i.state === 'merged' && i.releaseWait)
 // Its R1–R5: from its runs' wait; none left but the human's sign-off (signoff, its sha) pending, R5 the current one.
