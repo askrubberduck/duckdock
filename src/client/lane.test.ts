@@ -37,13 +37,16 @@ import {
   openBlockers,
   pagePips,
   isCurrent,
+  loopOf,
   pathOf,
   pathText,
   pipsOf,
   pipText,
   railOf,
+  type Station,
   rankBefore,
   RELEASE_FACTS,
+  reworkOf,
   runsOf,
   sectionsOf,
   mergeLine,
@@ -587,6 +590,64 @@ test("a queue row's path: who works it, the builder on its run, the reviewer on 
     ['reviewers', 'codex'],
   ])
   expect(pathText(ps[1]!)).toBe('Gate · go · decide .96 · standard')
+})
+
+test("a path's reworks ↺ (DD-123): the moves that send an item back, on the step after them; the arcs (loopOf)", () => {
+  const rw = (from: FactoryState, to: FactoryState, reason: string | null = null) => reworkOf({ from, to, reason })
+  expect([
+    rw('reviewing', 'working'),
+    rw('delivered', 'working'),
+    rw('working', 'working', 'retry: no commit'),
+    rw('pr', 'reviewing'),
+    rw('waiting-human', 'queued'),
+    rw('working', 'working', 'blockers'),
+    rw('working', 'claimed'),
+    rw('dropped', 'queued'),
+    reworkOf({ from: null, to: 'queued', reason: null }),
+  ]).toEqual(['fail', 'fail', 'retry', 'rereview', 'requeue', null, null, null, null])
+  const built = [
+    step(0, null, 'proposed'),
+    step(1, 'proposed', 'queued'),
+    step(2, 'queued', 'working'),
+    step(10, 'working', 'claimed'),
+    step(11, 'claimed', 'reviewing'),
+    step(12, 'reviewing', 'working', { reason: 'check failed: exit 1' }),
+    step(20, 'working', 'claimed'),
+    step(21, 'claimed', 'reviewing'),
+    step(22, 'reviewing', 'working', { reason: 'review failed' }),
+    step(30, 'working', 'claimed'),
+    step(31, 'claimed', 'reviewing'),
+    step(40, 'reviewing', 'pr'),
+    step(50, 'pr', 'reviewing'),
+  ]
+  const marks = (ps: Station[]) => ps.map((s) => `${s.kind}${s.back ? ` ↺${s.back.kind}` : ''}`)
+  const ps = pathOf(item('Q1', 'reviewing'), built)
+  expect(marks(ps)).toEqual([
+    'in',
+    'gate',
+    'run',
+    'check',
+    'reviewers',
+    'check ↺fail',
+    'reviewers',
+    'check ↺fail',
+    'reviewers',
+    'pr',
+    'reviewers ↺rereview',
+  ])
+  expect(ps[5]!.back!.why).toBe('check failed: exit 1')
+  // built again from the run, then from the last rebuild; reviewed again from the last reviewers
+  expect(ps.map((_, n) => loopOf(ps, n))).toEqual([null, null, null, null, null, 2, null, 5, null, null, 8])
+  // built again now: the ↺ on its current step, the run's head; requeued: on the next run
+  const now = pathOf(item('Q1', 'working'), built.slice(0, 6))
+  expect(now.find(isCurrent)?.back?.kind).toBe('fail')
+  const again = [
+    ...built.slice(0, 3),
+    step(5, 'working', 'waiting-human', { reason: 'stuck' }),
+    step(6, 'waiting-human', 'queued', { by: 'the human' }),
+    step(7, 'queued', 'working', { run: 2 }),
+  ]
+  expect(marks(pathOf(item('Q1', 'working', { run: 2 }), again)).at(-1)).toBe('run ↺requeue')
 })
 
 test("where a running item stands (nowOf): its wait, the human's question, a role's, its reviewer and the fallback", () => {
