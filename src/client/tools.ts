@@ -3,6 +3,7 @@ import { t, tn } from '../i18n/index.ts'
 // Claude Code's tool rows: an MCP tool's display name, and a file change's lines; what an approval would do.
 import {
   TICKET_EDIT,
+  implementPlan,
   type ApprovalDecision,
   type FactoryWrite,
   type FileDiff,
@@ -389,9 +390,7 @@ export function askWhat(input: unknown) {
   )
 }
 
-// claude's ExitPlanMode ask: its plan, markdown. One cut for transport (hidden) is no plan to act on: a plain ask.
-export const planOf = (a?: { tool: string; input: unknown; hidden?: number }) =>
-  a?.tool === 'ExitPlanMode' && !a.hidden ? str((a.input as { plan?: unknown } | null)?.plan) : undefined
+export { implementPlan, planOf } from '../protocol.ts'
 // A plan's steps: its top-level numbered items, else its top-level bullets.
 export const planSteps = (plan: string) => plan.match(/^\d+[.)]\s/gm)?.length ?? plan.match(/^[-*+]\s/gm)?.length ?? 0
 // A plan block's head: "◇ Plan · 3 steps", once answered "◇ Plan approved · 3 steps" or "◇ Plan denied".
@@ -437,7 +436,7 @@ export async function answerPlan(
     ...(s.effort && { effort: s.effort }),
     ...(s.fast && { fast: true }),
     plan: false,
-    prompt: `Implement this plan:\n\n${plan}`,
+    prompt: implementPlan(plan),
     from: s.id,
   })
   if (text) await call(host, 'session.send', { session: to.id, text })

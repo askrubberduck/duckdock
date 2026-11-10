@@ -169,7 +169,7 @@ export function createSessions(
   // Called only once cx is built below (a call before it throws: cx not yet initialised).
   const mods = (): Ctx => cx
   const { api: workspaces, ...w } = createWorkspaces(deps, mods) // first: a missing home throws before any timer starts
-  const { api: turns, sweep, stopTurns, withTasks, ...t } = createTurns(deps, mods)
+  const { api: turns, sweep, stopTurns, withTasks, openAsks, ...t } = createTurns(deps, mods)
   const { api: diff, diffSweep, diffsDone, ...d } = createDiff(deps, mods)
   const { api: transfer } = createTransfer(deps, mods)
   const { api: peers, ...p } = createPeers(deps, mods)
@@ -189,9 +189,9 @@ export function createSessions(
   const helpers: Omit<Ctx, keyof Deps> = { api, ...t, ...w, ...d, ...p }
   const cx: Ctx = Object.assign(deps, helpers)
 
-  // hostd restarted: nothing is running any more.
+  // hostd restarted: nothing is running any more; a turn waiting on the user waits on, its asks dead (openAsks).
   for (const s of db.list()) {
-    cx.cutShort(s, 'hostd restarted', true)
+    if (!openAsks(s)) cx.cutShort(s, 'hostd restarted', true)
     // Shells left without an end died with the old hostd (its stop kills them; scripts' reap kills a crashed one's).
     for (const e of db.openShells(s.id))
       cx.append(s.id, { type: 'shell_end', id: e.id, output: 'hostd restarted', exitCode: null })

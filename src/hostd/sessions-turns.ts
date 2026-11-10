@@ -9,6 +9,8 @@ import type { Lifetime } from '../lifetime.ts'
 import { MAX_SEND } from '../params-schema.ts'
 import {
   cleanName,
+  implementPlan,
+  planOf,
   settled,
   midTurn,
   fitAsk,
@@ -55,14 +57,17 @@ const BUSY_EDIT =
   'another ticket_edit of this ticket waits for the user or for its call; edit it again once that one is done'
 
 type Ask = Extract<SessionEvent, { type: 'approval_request' | 'question' }>
+type Resolved = Extract<AgentEvent, { type: 'approval_resolved' | 'answered' }>
 interface Live {
   adapter?: Promise<Adapter>
   instance?: Adapter
   gen?: object // identifies the current adapter; events from stopped ones are dropped
   turn: number
   startTaken: boolean
-  // pending approval_request (qs null) and question ids of the current adapter, oldest first; ev: as stored (Session.approval, .question)
-  asks: Map<string, { qs: Question[] | null; ev: Ask }>
+  // pending approval_request (qs null) and question ids of the current adapter, oldest first; ev: as stored (Session.approval, .question).
+  // dead: one the turn a restart cut short left open (openAsks), no adapter holding its call (deadReply answers it).
+  asks: Map<string, { qs: Question[] | null; ev: Ask; dead?: true }>
+  held?: string[] // the dead asks answered so far: their text, sent once the last one is
   edits?: Set<string> // those of them that are ticket_edit's: never granted "always"
   // Events still being handled, in order: a turn's end (its checkpoint and diff) and whatever came after it.
   // Cleared once done; a send waits for it, so its turn starts after the last one ended.
@@ -172,7 +177,13 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
 
   const live = (id: SessionId) => {
     let l = lives.get(id)
-    if (!l) lives.set(id, (l = { turn: db.turns(id), startTaken: false, asks: new Map() }))
+    if (!l) {
+      const answers = db.answers(id) // redacted before an agent starts: a revived ask may repeat one
+      lives.set(
+        id,
+        (l = { turn: db.turns(id), startTaken: false, asks: new Map(), ...(answers && { answers, secrets: answers }) }),
+      )
+    }
     return l
   }
 
@@ -266,6 +277,80 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     if (!midTurn(s.status)) return
     append(s.id, { type: 'error', message: why })
     ;(quiet ? db.setStatus : setStatus)(s.id, 'idle')
+  }
+  // hostd started: the asks the turn its restart cut short left open, read from the log, wait again, dead. A question
+  // with a secret is not: its answer would go to the agent as plain text. true: the chat waits on them.
+  const openAsks = (s: Session) => {
+    if (s.status !== 'needs-approval') return false
+    const start = db.lastEvent(s.id, 'turn_start')
+    const es = start ? db.events(s.id, start.seq - 1) : []
+    const done = new Set(es.flatMap((e) => (e.type === 'approval_resolved' || e.type === 'answered' ? [e.id] : [])))
+    const open = es.filter((e): e is Ask => (e.type === 'approval_request' || e.type === 'question') && !done.has(e.id))
+    if (!open.length || open.some((e) => e.type === 'question' && e.questions.some((q) => q.secret))) return false
+    const l = live(s.id)
+    l.started = start?.ts // the turn goes on: its end's duration counts from its start
+    for (const ev of open) l.asks.set(ev.id, { qs: ev.type === 'question' ? ev.questions : null, ev, dead: true })
+    return true
+  }
+  const deadOf = (l: Live) => [...l.asks.values()].filter((a) => a.dead)
+  // Answers a dead ask (openAsks): e goes in the log, text waits. Once none is left, what they said is the text the
+  // caller resumes the agent with (resume): the cut turn goes on; with nothing to say it ends. Without e: those left
+  // are declined (a send, an interrupt).
+  async function deadReply(id: SessionId, l: Live, e?: Resolved, text = '') {
+    if (e) (l.asks.delete(e.id), append(id, e))
+    if (text) (l.held ??= []).push(text)
+    const left = deadOf(l)
+    if (e && left.length) return (setStatus(id, turnStatus(l)), '')
+    for (const { ev } of left) {
+      l.asks.delete(ev.id)
+      append(
+        id,
+        ev.type === 'question'
+          ? { type: 'answered', id: ev.id, answers: null }
+          : { type: 'approval_resolved', id: ev.id, decision: 'deny' },
+      )
+    }
+    const held = (l.held ?? []).join('\n\n')
+    l.held = undefined
+    if (held) return held
+    track(l, id, endTurn(id)) // a send waits for it (ending): its turn comes after this one's end
+    await l.ending
+    return ''
+  }
+  // The agent resumed in the cut turn, which goes on: no turn_end between, so the factory line judges one end. A send
+  // that fails ends the turn cut short, not left working with no agent.
+  const resume = (p: Params<'session.send'>, relay?: string): Promise<{}> => (
+    setStatus(p.session, 'working'),
+    api.send(p, relay).catch((e: Error) => {
+      cutShort(must(p.session), e.message)
+      throw e
+    })
+  )
+  // session.approve of a dead ask: its call never runs, the agent is told. An approved plan leaves plan mode and is
+  // implemented, told as a hand-off's new chat is; a denied one goes on with the message, or ends without (a hand-off).
+  async function deadApprove(p: Params<'session.approve'>, l: Live, ev: Extract<Ask, { type: 'approval_request' }>) {
+    const allow = p.decision === 'allow' || p.decision === 'always', // no rule to keep: the agent asks again
+      plan = planOf(ev),
+      msg = p.message ? `\n\n${p.message}` : ''
+    mcp?.decided?.(p.session, p.id, allow)
+    const text = p.stop
+      ? ''
+      : plan !== undefined
+        ? allow
+          ? implementPlan(plan) + msg
+          : (p.message ?? '')
+        : allow
+          ? `hostd restarted before ${ev.tool} ran: the call did not run. Run it again if it is still needed.${msg}`
+          : `hostd restarted while ${ev.tool} waited for approval: the user denied it.${msg}`
+    if (plan !== undefined && allow) setPlan(p.session, false)
+    const t = await deadReply(
+      p.session,
+      l,
+      { type: 'approval_resolved', id: p.id, decision: allow ? 'allow' : 'deny' },
+      text,
+    )
+    if (t) await resume({ session: p.session, text: t })
+    return {}
   }
   const notReleased = (s: Session) => {
     if (s.status === 'released') throw new Error(`session ${s.id} is released; reclaim it first`)
@@ -368,14 +453,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       return broadcast('session', must(id)) // Session.bg
     }
     if (e.type === 'title') return agentTitle(id, l, e.title)
-    if (e.type === 'plan') {
-      const opts = db.sessionOpts(id)
-      if (!!opts.plan === e.on) return
-      if (e.on) opts.plan = true
-      else delete opts.plan
-      db.setSessionOpts(id, opts)
-      return broadcast('session', must(id))
-    }
+    if (e.type === 'plan') return setPlan(id, e.on)
     if (e.type === 'exit') {
       append(id, { type: 'error', message: e.message })
       setStatus(id, 'error')
@@ -524,6 +602,16 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     }
   }
 
+  // Session.plan: as the agent leaves it, or an approved dead plan (deadApprove).
+  function setPlan(id: SessionId, on: boolean) {
+    const opts = db.sessionOpts(id)
+    if (!!opts.plan === on) return
+    if (on) opts.plan = true
+    else delete opts.plan
+    db.setSessionOpts(id, opts)
+    broadcast('session', must(id))
+  }
+
   function startTurn(id: SessionId) {
     const l = live(id)
     l.turn = db.turns(id) + 1
@@ -629,11 +717,11 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
   // reason: said in the chat when background work ends with the agent.
   async function stopAdapter(id: SessionId, reason: StopReason) {
     const l = lives.get(id)
+    l?.asks.clear() // dead ones too, no adapter holding them
     const p = l?.adapter
     if (!l || !p) return
     const n = bgCount(l)
     l.adapter = l.instance = l.gen = l.bgLive = l.restart = undefined
-    l.asks.clear()
     callsEnd(l)
     mcp?.drop(id)
     // Its background tasks die with the agent process.
@@ -1103,6 +1191,14 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     // after the awaits below, right before the message is stored; false drops it.
     async send(p: Params<'session.send'>, relay?: string, still?: () => boolean) {
       await lives.get(p.session)?.ending // lives.get: no entry for an id liveSession has not checked
+      // Sent while dead asks wait: they are declined; after what was answered, if any, it resumes the cut turn, else
+      // their turn ends and this starts the next.
+      const d = lives.get(p.session)
+      if (d && deadOf(d).length) {
+        liveSession(p.session)
+        const t = await deadReply(p.session, d)
+        if (t) return resume({ ...p, text: `${t}\n\n${p.text}` }, relay)
+      }
       const s = liveSession(p.session)
       mods().liveWs(s.workspace.id)
       notReleased(s)
@@ -1197,7 +1293,9 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     async interrupt(p: Params<'session.interrupt'>) {
       must(p.session)
       stopShells(p.session)
-      await (await lives.get(p.session)?.adapter)?.interrupt()
+      const l = lives.get(p.session)
+      if (l && deadOf(l).length) await deadReply(p.session, l) // declined: their turn ends
+      await (await l?.adapter)?.interrupt()
       return {}
     },
 
@@ -1271,10 +1369,13 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
 
     async approve(p: Params<'session.approve'>) {
       liveSession(p.session)
-      const l = lives.get(p.session)
-      // Pending requests die with their adapter (stop, exit, hostd restart).
-      if (!l?.adapter || l.asks.get(p.id)?.qs !== null)
-        throw new Error(`no pending approval ${p.id} in session ${p.session}`)
+      const l = lives.get(p.session),
+        ask = l?.asks.get(p.id),
+        none = new Error(`no pending approval ${p.id} in session ${p.session}`)
+      // Pending requests die with their adapter (stop, exit); a hostd restart's are dead until answered (openAsks).
+      if (!l || ask?.ev.type !== 'approval_request') throw none
+      if (ask.dead) return deadApprove(p, l, ask.ev)
+      if (!l.adapter) throw none
       l.asks.delete(p.id)
       const edit = !!l.edits?.delete(p.id),
         decision = edit && p.decision === 'always' ? 'allow' : p.decision // an edit: this one only
@@ -1291,8 +1392,11 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     async answer(p: Params<'session.answer'>) {
       liveSession(p.session)
       const l = lives.get(p.session),
-        qs = l?.asks.get(p.id)?.qs
-      if (!l?.adapter || !qs) throw new Error(`no pending question ${p.id} in session ${p.session}`)
+        ask = l?.asks.get(p.id),
+        adapter = l?.adapter
+      if (!l || !ask?.qs || (!ask.dead && !adapter))
+        throw new Error(`no pending question ${p.id} in session ${p.session}`)
+      const qs = ask.qs
       const bad = (m: string) => new Error(`answers ${m}`)
       if (p.answers !== null) {
         if (!Array.isArray(p.answers) || p.answers.length !== qs.length)
@@ -1311,17 +1415,26 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
             )
         })
         // A secret answer the agent repeats (its text, a command's output) is redacted like a configured secret, for as
-        // long as hostd keeps the chat live: an adapter's idle stop and resume keep it.
-        // ponytail: in memory only; a hostd restart forgets it.
-        for (const x of qs.flatMap((q, i) => (q.secret ? p.answers![i]! : []))) {
+        // long as the chat lives: stored with it, an adapter's idle stop and resume and a hostd restart keep it.
+        const secret = qs.flatMap((q, i) => (q.secret ? p.answers![i]! : []))
+        for (const x of secret) {
           l.answers = { ...l.answers, [`ANSWER_${Object.keys(l.answers ?? {}).length}`]: x }
           l.secrets = { ...l.secrets, ...l.answers }
         }
+        if (secret.length) db.setAnswers(p.session, l.answers!)
+      }
+      if (ask.dead) {
+        // each question, then its answers: what the agent's own call would have got
+        const text = p.answers ? qs.map((q, i) => `${q.text}\n${p.answers![i]!.join(', ')}`).join('\n') : ''
+        const answers = p.answers && maskAnswers(qs, p.answers)
+        const t = await deadReply(p.session, l, { type: 'answered', id: p.id, answers }, text)
+        if (t) await resume({ session: p.session, text: t })
+        return {}
       }
       l.asks.delete(p.id)
       append(p.session, { type: 'answered', id: p.id, answers: p.answers && maskAnswers(qs, p.answers) })
       setStatus(p.session, turnStatus(l))
-      ;(await l.adapter).answer?.(p.id, p.answers)
+      ;(await adapter)?.answer?.(p.id, p.answers)
       return {}
     },
     // check: refuses a model/effort pair (resolved: undefined is the agent's default). A running adapter
@@ -1429,6 +1542,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     append,
     syncTodos,
     cutShort,
+    openAsks,
     notReleased,
     notMidTurn,
     stopAdapter,

@@ -17,6 +17,14 @@ export type SessionStatus = 'working' | 'needs-approval' | 'idle' | 'error' | 'r
 // A turn runs (waiting on an approval included); settled: none runs and the chat is not released.
 export const midTurn = (status: SessionStatus) => status === 'working' || status === 'needs-approval'
 export const settled = (status: SessionStatus) => status === 'idle' || status === 'error'
+// claude's ExitPlanMode ask: its plan, markdown. One cut for transport (hidden) is no plan to act on: a plain ask.
+export const planOf = (a?: { tool: string; input: unknown; hidden?: number }) => {
+  const plan = a?.tool === 'ExitPlanMode' && !a.hidden ? (a.input as { plan?: unknown } | null)?.plan : undefined
+  return typeof plan === 'string' && plan ? plan : undefined
+}
+// What an approved plan's implementer is told: a hand-off's new chat, and the planning chat itself once hostd restarted
+// (its agent resumed, hostd/sessions-turns.ts deadApprove).
+export const implementPlan = (plan: string) => `Implement this plan:\n\n${plan}`
 // A project's name, a workspace's label, a chat's title (k): whitespace joined, 1 to 100 characters.
 export const cleanName = (v: unknown, k: string) => {
   const s = typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : ''
