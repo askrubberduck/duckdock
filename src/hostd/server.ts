@@ -54,6 +54,7 @@ import { typesafeModels } from './decide.ts'
 import { createFactory } from './factory.ts'
 import { checkLog, gh, listPrs, viewPr } from './gh.ts'
 import { gitSigning } from './git.ts'
+import { createHub } from './hub.ts'
 import { eventBytes, fit, HEAVY, limits } from './limits.ts'
 import { startedByUs } from './peer.ts'
 import { reloadPath, runFile, which } from './proc.ts'
@@ -785,6 +786,8 @@ export async function startServer(
   // logged out ends the tick; an error is logged when it changes, not on every tick.
   const pollErrs = new Map<ProjectId, string>()
   const life = lifetime()
+  const hub = createHub(home, (s) => console.error(`duckdock hostd: hub: ${s}`))
+  life.add(hub.stop)
   life.every(
     limits.prPollMs,
     async () => {
@@ -857,7 +860,10 @@ export async function startServer(
 
   const busy = () => ({ sessions: sessions.busy(), scripts: scripts.running() })
   const handlers: { [M in Method]: (p: Params<M>, s: Sock) => Result<M> | Promise<Result<M>> } = {
-    'host.info': () => hostInfo(busy()),
+    'host.info': async () => {
+      const members = hub.members()
+      return { ...(await hostInfo(busy())), ...(members.length && { hub: members }) }
+    },
     'host.shutdown': (p) => {
       const b = busy()
       if (!p.force && b.sessions + b.scripts)
@@ -979,6 +985,7 @@ export async function startServer(
     'secret.set': settings.secretSet,
     'secret.delete': settings.secretDelete,
     'secret.list': settings.secretList,
+    'hub.set': hub.set,
     'tracker.offer': trackers.offer,
     'tracker.sync': settings.syncTrackers,
     'tracker.answer': trackers.answer,
