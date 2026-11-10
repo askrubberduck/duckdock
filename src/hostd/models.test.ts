@@ -216,22 +216,37 @@ test('session.configure: persisted, broadcast, applied live, kept across restart
   h.close()
 })
 
-test('favorites is no longer a setting: a saved one is dropped at start, a patch setting it is refused', async () => {
-  const home = await temp()
-  const db = openDb(home)
+test('a retired key in a saved layer is dropped at start; a patch setting it is refused', async () => {
+  let h = await hostd()
+  const p = await h.call<Project>('project.add', { path: await temp() })
+  h.close()
+  await servers.pop()!.stop()
+  const db = openDb(h.home)
   db.setSettings('host', {
     shell: '/bin/sh',
     agents: { codex: { model: 'm', favorites: ['a'] }, claude: { favorites: [] } },
   })
+  db.setSettings(`local:${p.id}`, { factory: { inspector: 'x', wip: 2 } })
   db.close()
-  const h = await hostd(fakeModels, home)
-  expect((await h.call('settings.get')).host).toEqual({
-    shell: '/bin/sh',
-    agents: { codex: { model: 'm' }, claude: {} },
-  })
+  h = await hostd(fakeModels, h.home)
+  const v = await h.call<SettingsView>('settings.get', { project: p.id })
+  expect(v.host).toEqual({ shell: '/bin/sh', agents: { codex: { model: 'm' }, claude: {} } })
+  expect(v.local).toEqual({ factory: { wip: 2 } })
+  expect(v.warning).toBe(
+    'dropped from saved settings: unknown setting host.agents.codex.favorites; unknown setting host.agents.claude.favorites; dropped from saved settings: unknown setting local.factory.inspector',
+  )
+  expect((await h.call<SettingsView>('settings.get')).warning).toStartWith(
+    'dropped from saved settings: unknown setting host.',
+  )
   expect(await h.call('settings.setHost', { patch: { shell: '/bin/zsh' } })).toMatchObject({ shell: '/bin/zsh' })
+  expect(await h.call('settings.setLocal', { project: p.id, patch: { factory: { wip: 3 } } })).toEqual({
+    factory: { wip: 3 },
+  })
   await expect(h.call('settings.setHost', { patch: { agents: { codex: { favorites: ['a'] } } } })).rejects.toThrow(
     'unknown setting host.agents.codex.favorites',
+  )
+  await expect(h.call('settings.setLocal', { project: p.id, patch: { factory: { inspector: 'x' } } })).rejects.toThrow(
+    'unknown setting local.factory.inspector',
   )
   h.close()
 })

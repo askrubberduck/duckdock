@@ -380,12 +380,6 @@ export async function startServer(
   }
 
   const db = openDb(home)
-  // Retired agents.<agent>.favorites in saved host settings: dropped once, or every settings.setHost would refuse it.
-  const saved = db.settings('host') as { agents?: Record<string, { favorites?: unknown }> }
-  if (Object.values(saved.agents ?? {}).some((a) => a && 'favorites' in a)) {
-    for (const a of Object.values(saved.agents!)) delete a?.favorites
-    db.setSettings('host', saved)
-  }
   let remote: Remote | undefined // made once sessions are: it sends through them, they report to it
   let line: ReturnType<typeof createFactory> | undefined // the factory, as remote
   let viewsAt: ReturnType<typeof createViews> | undefined // views, as remote

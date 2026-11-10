@@ -405,6 +405,7 @@ export function FactoryPage({ client, h, init }: { client: Pick<Client, 'call'>;
       </div>
       {!h.connected && <div className="banner warn">{t('factorySettings.offline', { host })}</div>}
       {pid && untrusted && <div className="banner warn">{t('factorySettings.untrusted')}</div>}
+      {v?.warning && <div className="banner warn">{v.warning}</div>}
       <Err e={s.err || bad} />
       <Err
         e={err}

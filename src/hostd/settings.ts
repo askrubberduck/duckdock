@@ -427,6 +427,22 @@ export type Broadcast = <M extends keyof Notifications>(m: M, p: Notifications[M
 
 export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   const secrets = secretStore(home)
+  // A stored layer from an older build: keys the schema no longer accepts are dropped, or every write would refuse the
+  // layer for a key the patch never touched. checkHost's and checkProject's rules past the schema are not swept. Writes
+  // stay strict. gone: what went, by scope, till the next start (settings.get's warning).
+  const gone = new Map<string, string>()
+  for (const [scope, schema, at] of [
+    ['host', hostSettings, 'host'],
+    ...db.projects().map((p) => [`local:${p.id}`, projectSettings, 'local'] as const),
+  ] as const) {
+    const v = db.settings(scope),
+      dropped: string[] = []
+    parse(schema, v, at, dropped)
+    if (!dropped.length) continue
+    db.setSettings(scope, v)
+    gone.set(scope, `dropped from saved settings: ${dropped.join('; ')}`)
+    console.warn(`duckdock hostd: ${gone.get(scope)}`)
+  }
   const host = () => db.settings('host')
   const project = (id: ProjectId) => {
     const p = db.project(id)
@@ -478,7 +494,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     const mode = view(p, file).trustMode
     const trust = trustOf(projectId, file)
     let gated: ProjectSettings | null = null
-    let warning = file.warning
+    let badPrefix: string | undefined
     if (mode === 'unsafe') {
     } // ignored entirely
     else if (trust.state === 'trusted') gated = file.settings
@@ -486,9 +502,11 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       const bp = file.parsed.branchPrefix
       if (typeof bp === 'string' && BRANCH_PREFIX.test(bp)) gated = { branchPrefix: bp }
       // A file that parsed already warned of it.
-      else if (!file.settings)
-        warning = [warning, `branchPrefix ignored: must be ${BRANCH_PREFIX_RULE}`].filter(Boolean).join('; ')
+      else if (!file.settings) badPrefix = `branchPrefix ignored: must be ${BRANCH_PREFIX_RULE}`
     }
+    const warning =
+      [file.warning, badPrefix, gone.get('host'), gone.get(`local:${projectId}`)].filter(Boolean).join('; ')
+      || undefined
     return { host: host(), local: db.settings(`local:${projectId}`), file, trust, gated, warning, mode }
   }
   // Backstop: a trusted file that no longer validates (say, a newly denied env name, or any error
@@ -548,7 +566,10 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     secretLines: (extra: Record<string, string> = {}) => secretLines(secrets.values(), extra),
 
     get(p: Params<'settings.get'>): SettingsView {
-      if (p.project === undefined) return { host: host(), effective: effective(host()), source: null }
+      if (p.project === undefined) {
+        const warning = gone.get('host')
+        return { host: host(), effective: effective(host()), source: null, ...(warning && { warning }) }
+      }
       const l = layers(p.project)
       return {
         host: l.host,
