@@ -11,6 +11,7 @@ export const limits = {
   inBytes: 64 << 20,
   stopMs: 15_000,
   factoryTickMs: 2000,
+  factoryBgGraceMs: 2 * 60_000, // a builder's background tasks ended: how long a turn they start may take to show
   modelsTtl: 10 * 60_000,
   modelsTimeout: 60_000,
   usageTtl: 60_000,
