@@ -273,7 +273,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     if (was && existsSync(was)) return was
     const main = db.project(r.project)?.path,
       env = gitEnv()
-    if (!main || !views) return null
+    if (!main) return null
     await (fetches.get(main)
       ?? fetches
         .set(
@@ -293,7 +293,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     return null
   }
   const dropDir = async (project: ProjectId, dir: string) => {
-    views?.stop(dir) // its builds' chats and its serves first
+    views.stop(dir) // its builds' chats and its serves first
     const main = db.project(project)?.path
     if (main) await tryGit(main, ['worktree', 'remove', '--force', dir], gitEnv(), 60_000)
   }
@@ -315,7 +315,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     return (async () => {
       const dir = await viewDir(r),
         main = db.project(r.project)?.path
-      if (!dir || !main || !views) return failed('no directory for the view')
+      if (!dir || !main) return failed('no directory for the view')
       const go = () =>
         views.run(
           r.project,
@@ -348,7 +348,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
   // human's enqueue, a user's chat): the agent builds with bypass on the ticket's text, untrusted till the human's go;
   // a tracker's or a builder's proposal gets one by the human's click alone (view.run, view.open).
   const viewsAt = (r: ItemRow, at: 'gate' | 'accept') => {
-    if (!views || cx.down || (at === 'gate' && r.source !== 'human' && r.source !== 'chat')) return
+    if (cx.down || (at === 'gate' && r.source !== 'human' && r.source !== 'chat')) return
     for (const [name, v] of Object.entries(viewsOf(r.project)))
       if (v.at?.includes(at)) void viewRun(r, name).catch(() => {})
   }
@@ -1097,7 +1097,6 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       viewRun: (p: { project: ProjectId; key: string; name: string }) => viewRun(must(p.project, p.key), p.name),
       async viewOpen(p: { project: ProjectId; key: string; name: string }): Promise<{ port: number }> {
         const r = must(p.project, p.key)
-        if (!views) throw new Error('views are off')
         const gone = inGate(r.state) && !(r.view_dir && existsSync(r.view_dir)) // its gate worktree gone: built again
         if (gone || viewStates(r.views).find((x) => x.name === p.name)?.state !== 'ready') {
           const s = await viewRun(r, p.name)

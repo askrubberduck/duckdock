@@ -440,9 +440,9 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
   // user (product:<role>) confirming it): one path for both. A product's note is an agent's: shown as its gist, never
   // put into a prompt as the human's.
   // An answer to a question asked of the human; sent as a role's is, once the builder's turn is over.
-  function answerBy(p: { project: ProjectId; key: string; text: unknown }, by: string): FactoryItem {
+  function answerBy(p: { project: ProjectId; key: string; text: string }, by: string): FactoryItem {
     const r = must(p.project, p.key.toUpperCase())
-    if (typeof p.text !== 'string' || !p.text.trim()) throw new Error('text must be a non-empty string')
+    if (!p.text.trim()) throw new Error('text must be a non-empty string')
     if (r.state !== 'working' || askingOf(r.asking)?.to !== 'human' || r.answer != null)
       throw new Error(`${r.key} asks the human nothing now`)
     set(r, {
@@ -457,14 +457,12 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
   // product's revision of its verdict on that criterion (no dispute open): keep puts a dropped one back. conf: the
   // decide model's p.
   function disputeBy(
-    p: { project: ProjectId; key: string; verdict: unknown; note?: unknown },
+    p: { project: ProjectId; key: string; verdict: 'keep' | 'drop'; note?: string },
     by: string,
     revise?: { criterion: string; text: string },
     conf: number | null = null,
   ): FactoryItem {
     const r = must(p.project, p.key.toUpperCase())
-    if (p.note !== undefined && typeof p.note !== 'string') throw new Error('note must be a string')
-    if (p.verdict !== 'keep' && p.verdict !== 'drop') throw new Error(`verdict must be "keep" or "drop"`)
     const d =
       r.state !== 'working'
         ? null
@@ -478,7 +476,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
     if (!d || d.verdict) throw new Error(`${r.key} has no open dispute`)
     if (p.verdict === 'drop' && fixedCriterion(r, d.text))
       throw new Error(`${d.criterion} always holds for this kind of task: it is never dropped`)
-    const note = (p.note as string | undefined)?.trim() || undefined,
+    const note = p.note?.trim() || undefined,
       agent = by !== 'the human'
     raw.transaction(() => {
       log(
@@ -547,7 +545,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
           asks_attempt: r.attempts,
         })
         if (role) setTimeout(() => void mods().serial(r, () => roleStep(r)))
-        else mods().escalate(r, 'question', ts, askText({ question, options }), '', product)
+        else mods().escalate(r, 'question', ts, askText({ question, options }))
         return {}
       },
       // A role's answer: only the asked role's chat of that item, while its question is open and unanswered. Untrusted:
@@ -598,7 +596,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
           disputes: r.disputes + 1,
         })
         const matter = `criterion ${c.id}: ${c.text}\n\nwhy (the builder's): ${why}\n\nevidence (the reviewer's): ${c.evidence || '(none given)'}`
-        mods().escalate(r, 'dispute', ts, matter, c.id, product)
+        mods().escalate(r, 'dispute', ts, matter, c.id)
         return {}
       },
       // A role's verdict as the acceptor: only that role's chat of the delivered item. revert: the document it accepted,

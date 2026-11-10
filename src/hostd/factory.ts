@@ -79,7 +79,7 @@ export type Deps = {
   store: ReturnType<typeof createFactoryStore>
   settings: Settings
   sessions: Sessions
-  views: Views | null
+  views: Views
   // createFactory's tracker callbacks; track, fileTicket, tell and released as the gate's mine wraps them.
   track: (project: ProjectId, key: string, state: 'started' | 'done') => Promise<unknown>
   fileTicket: (
@@ -172,9 +172,9 @@ export type Ctx = Deps & {
   ): Promise<void>
   deliver(r: ItemRow): void
   acceptorOf(r: ItemRow): FactoryAcceptor
-  answerBy(p: { project: ProjectId; key: string; text: unknown }, by: string): FactoryItem
+  answerBy(p: { project: ProjectId; key: string; text: string }, by: string): FactoryItem
   disputeBy(
-    p: { project: ProjectId; key: string; verdict: unknown; note?: unknown },
+    p: { project: ProjectId; key: string; verdict: 'keep' | 'drop'; note?: string },
     by: string,
     revise?: { criterion: string; text: string },
     conf?: number | null,
@@ -193,7 +193,7 @@ export type Ctx = Deps & {
   // factory-product.ts: the product's decisions and its journal, the watch on them, the decide model's fast answers.
   productOf(project: ProjectId): (NonNullable<FactoryConfig['product']> & { brief: string }) | null
   wants(project: ProjectId, subject: FactorySubject): boolean
-  escalate(r: ItemRow, subject: FactorySubject, at: number, matter: string, criterion?: string, product?: boolean): void
+  escalate(r: ItemRow, subject: FactorySubject, at: number, matter: string, criterion?: string): void
   journal(
     r: ItemRow,
     subject: FactorySubject,
@@ -251,26 +251,15 @@ export function createFactory(
   db: Db,
   sessions: Sessions,
   settings: Settings,
-  track: (project: ProjectId, key: string, state: 'started' | 'done') => Promise<unknown>,
-  fileTicket: (
-    project: ProjectId,
-    items: TicketDraft[],
-  ) => Promise<{ created: { key: string }[]; error?: string } | null> = async () => null,
-  tell: (
-    project: ProjectId,
-    key: string,
-    text: string,
-    comment?: string,
-  ) => Promise<{ id: string } | null> = async () => null,
-  ticketOf: (project: ProjectId, key: string) => Promise<TicketView | null> = async () => null,
-  released: (project: ProjectId, key: string, version: string) => Promise<unknown> = async () => null,
-  listOf: (project: ProjectId) => Promise<TicketList | null> = async () => null,
-  views: Views | null = null,
-  writeOf: (project: ProjectId, op: FactoryWriteOp, args: TrackerArgs) => Promise<unknown> = async () => null,
-  probe: (agent: AgentKind, project: ProjectId) => Promise<Omit<AgentUsage, 'fetchedAt'>> = async () => ({
-    windows: [],
-    error: 'no probe',
-  }),
+  track: Deps['track'],
+  fileTicket: Deps['fileTicket'],
+  tell: Deps['tell'],
+  ticketOf: Deps['ticketOf'],
+  released: Deps['released'],
+  listOf: Deps['listOf'],
+  views: Views,
+  writeOf: Deps['writeOf'],
+  probe: Deps['probe'],
 ) {
   const raw = db.raw
   const store = createFactoryStore(raw),

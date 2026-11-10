@@ -769,12 +769,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
       // its checked rows, each ticket as proposed: a changed one refuses the go
       const ws = writesOf(r.writes)!,
         rows = p.rows ?? ws.flatMap((w, n) => (w.changed ? [] : [n]))
-      if (
-        !Array.isArray(rows)
-        || !rows.length
-        || rows.some((n) => !Number.isInteger(n) || n < 0 || n >= ws.length)
-        || new Set(rows).size !== rows.length
-      )
+      if (!rows.length || rows.some((n) => n < 0 || n >= ws.length) || new Set(rows).size !== rows.length)
         throw new Error(`rows must be distinct rows of ${r.key}, 0 to ${ws.length - 1}`)
       const changed: number[] = []
       for (const n of rows) {
@@ -833,14 +828,15 @@ export function createGate(cx: Deps, mods: () => Ctx) {
       )
     else if (p.verdict === 'kill')
       move(r, 'dropped', agent ? `killed by ${by}${said ? `: ${said}` : ''}` : (note ?? 'killed by the human'), {}, w)
-    else if (p.verdict === 'clarify') {
+    else {
+      // clarify
       if (r.state !== 'proposed') throw new Error(`${r.key} is deferred; go it first`)
       if (!note) throw new Error('clarify needs a note: what to clarify')
       const what = agent ? `clarify (${by}): ${said}` : `clarify: ${note}`
       log(r, r.state, r.state, what, w)
       set(r, { reason: what })
       mods().status(r.project, r.key)
-    } else throw new Error(`verdict must be "go", "clarify", "defer", "kill" or "research"`)
+    }
     if (kind) set(r, kind) // queued or at the gate still: before any start (tick runs after this call)
     if (p.class !== undefined) setClass(r, p.class, 'human')
     return mods().view(must(r.project, r.key))

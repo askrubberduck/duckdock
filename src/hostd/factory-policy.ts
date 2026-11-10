@@ -25,6 +25,7 @@ import {
   type FactoryReview,
   type FactoryRoute,
   type FactorySettings,
+  type FactoryState,
   type FactoryVerdict,
   type Result,
   type ProjectId,
@@ -58,7 +59,7 @@ export type FactoryConfig = typeof DEFAULTS & FactorySettings
 export type Kinds = Record<string, FactoryKindSettings & { done: 'commits' | 'document' }>
 
 // Off the line without landing: a blocker in one clears only by its ticket done in the tracker.
-export const DEAD: ReadonlySet<string> = new Set(['escaped', 'closed', 'dropped'])
+const DEAD: ReadonlySet<FactoryState> = new Set<FactoryState>(['escaped', 'closed', 'dropped'])
 export const SHA = /^[0-9a-f]{40}$/ // a full commit id
 // A builder's question as shown: its text, stored redacted, redacted again on its way out.
 export const askShown = <T extends Pick<Asking, 'question' | 'options'>>(q: T, redact: <V>(v: V) => V): T => ({
