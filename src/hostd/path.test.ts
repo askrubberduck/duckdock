@@ -3,6 +3,7 @@ import { chmodSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import { until } from '../test-hostd.ts'
 import { bridge } from './hostd-harness.ts'
 
 // hostd started the way a client starts it (`duckdock hostd --bridge` over ssh: a bare PATH, no login shell) finds
@@ -48,6 +49,29 @@ test('host.status refresh: a tool installed into a dir new to the login PATH is 
       path: join(bin, 'codex'),
       version: 'codex-cli 9.9.9',
     })
+  } finally {
+    await b.stop()
+  }
+}, 30_000)
+
+// The start's login shell gave no PATH (a loaded machine's rc files past the timeout): hostd reads it again itself,
+// so its agents show up without a restart or a refresh.
+test('a hostd started without the login PATH reads it again and finds its agents', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'duckdock-path-'))
+  const bin = join(dir, 'agentbin'),
+    sh = join(dir, 'loginsh'),
+    tried = join(dir, 'tried')
+  require('node:fs').mkdirSync(bin)
+  writeFileSync(join(bin, 'claude'), '#!/bin/sh\necho "9.9.9 (Claude Code)"\n')
+  writeFileSync(sh, `#!/bin/sh\n[ -f ${tried} ] || { : > ${tried}; exit 1; }\nPATH=${bin}:/usr/bin:/bin; eval "$2"\n`)
+  for (const f of [join(bin, 'claude'), sh]) chmodSync(f, 0o755)
+  const b = bridge(dir, { SHELL: sh })
+  try {
+    const st = await until(async () => {
+      const s = await b.ask('host.status')
+      return s.tools.claude && s
+    })
+    expect(st.tools.claude).toEqual({ path: join(bin, 'claude'), version: '9.9.9 (Claude Code)' })
   } finally {
     await b.stop()
   }
