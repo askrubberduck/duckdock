@@ -245,12 +245,14 @@ const factorySettings = table({
   stallTurns: count,
   agent: agentKind,
   model: str,
+  effort: str,
   tracker: bool,
   check: str,
   reviewers: table({
-    pool: z.array(z.strictObject({ agent: agentKind, model: str.optional(), off: bool.optional() }, TABLE), {
-      error: 'a list of { agent, model, off }',
-    }),
+    pool: z.array(
+      z.strictObject({ agent: agentKind, model: str.optional(), effort: str.optional(), off: bool.optional() }, TABLE),
+      { error: 'a list of { agent, model, effort, off }' },
+    ),
   }),
   watch: table({
     silentMin: minutes,

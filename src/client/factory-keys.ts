@@ -11,11 +11,13 @@ import {
   FACTORY_PROTECTED_CLASS,
   FACTORY_REVIEWERS,
   type HostSettings,
+  type ModelInfo,
   type ProjectSettings,
   type ReviewerEntry,
   type SettingsLayer,
   type SettingsView,
 } from '../protocol.ts'
+import { effortLost } from './models.ts'
 
 type Tail<K> = K extends `factorySettings.key.${infer L}` ? L : never
 export type FacGroup = 'line' | 'classes' | 'queue'
@@ -52,6 +54,7 @@ export const FACTORY_KEYS: FacKey[] = [
   { path: 'tracker', group: 'line', kind: 'bool', def: true, label: 'tracker' },
   { path: 'agent', group: 'line', kind: 'pick', picks: AGENTS, def: 'claude', label: 'agent' },
   { path: 'model', group: 'line', kind: 'text', label: 'model' },
+  { path: 'effort', group: 'line', kind: 'text', label: 'effort' },
   { path: 'class', group: 'classes', kind: 'pick', picks: CLASS_NAMES, def: FACTORY_CLASS, label: 'class' },
   {
     path: 'protectedClass',
@@ -133,13 +136,42 @@ export function rowOf(v: Pick<SettingsView, 'host' | 'local' | 'file' | 'from' |
 }
 // The host column's shown value: its own, else the default.
 export const hostShown = (r: FacRow, k: FacKey) => r.host ?? (k.path === 'on' ? false : k.def)
-const AGENT_KEY = FACTORY_KEYS.find((k) => k.path === 'agent')!
+const AGENT_KEY = FACTORY_KEYS.find((k) => k.path === 'agent')!,
+  MODEL_KEY = FACTORY_KEYS.find((k) => k.path === 'model')!,
+  EFFORT_KEY = FACTORY_KEYS.find((k) => k.path === 'effort')!
+const shownIn = (v: Parameters<typeof rowOf>[0], k: FacKey, onHost: boolean) => {
+  const r = rowOf(v, k)
+  return onHost ? hostShown(r, k) : r.eff
+}
 // The builder's agent in a layer (the host's column, else the project's effective one): its model key lists its models.
 export function builderAgent(v: Parameters<typeof rowOf>[0], onHost: boolean): AgentKind {
-  const r = rowOf(v, AGENT_KEY),
-    x = onHost ? hostShown(r, AGENT_KEY) : r.eff
+  const x = shownIn(v, AGENT_KEY, onHost)
   return AGENTS.find((a) => a === x) ?? 'claude'
 }
+// The builder's model set in a layer ('' unsets it), with that layer's effort unset where models lists the new one
+// without it.
+export function modelPatch(v: Parameters<typeof rowOf>[0], onHost: boolean, model: string, models: ModelInfo[]) {
+  const r = rowOf(v, EFFORT_KEY),
+    own = onHost ? r.host : r.local
+  return { factory: { model: model || null, ...(effortLost(models, model, shown(own)) && { effort: null }) } }
+}
+// A pool entry on another model ('' the agent's default), its effort dropped where models lists the new one without it.
+export function entryOn(e: ReviewerEntry, model: string, models: ModelInfo[]): ReviewerEntry {
+  const { model: _m, effort: _e, ...rest } = e
+  return {
+    ...rest,
+    ...(model && { model }),
+    ...(e.effort && !effortLost(models, model, e.effort) && { effort: e.effort }),
+  }
+}
+// The layer's effort (its own, else what shows through) that its builder model, listed by models, lacks; '' none.
+// models is asked only with an effort set: a screen without one lists nothing.
+export function effortOff(v: Parameters<typeof rowOf>[0], onHost: boolean, models: (agent: AgentKind) => ModelInfo[]) {
+  const e = shown(shownIn(v, EFFORT_KEY, onHost))
+  return e && effortLost(models(builderAgent(v, onHost)), builderModel(v, onHost), e) ? e : ''
+}
+// The builder's model in a layer, as builderAgent ('': the agent's default): its effort key cycles its levels.
+export const builderModel = (v: Parameters<typeof rowOf>[0], onHost: boolean) => shown(shownIn(v, MODEL_KEY, onHost))
 
 // A typed value from what the human typed; undefined: not a value for this key. Empty is undefined too: reset clears.
 export function valueOf(k: FacKey, s: string): unknown {

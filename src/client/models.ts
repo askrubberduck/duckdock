@@ -59,6 +59,13 @@ export const modelLabel = (s: Slot, models?: { id: string; name: string }[]) =>
     .filter(Boolean)
     .join(' · ')
 
+type Listed = { id: string; isDefault?: boolean; efforts: string[] }
+// A model's effort levels in a listing (model '': the default one's); undefined: not listed.
+export const effortsOf = (models: Listed[], model: string) =>
+  models.find((m) => (model ? m.id === model : m.isDefault))?.efforts
+// The effort is one the listed model lacks (an unlisted model keeps it: the CLI's to judge).
+export const effortLost = (models: Listed[], model: string, effort?: string) =>
+  !!effort && !(effortsOf(models, model)?.includes(effort) ?? true)
 // Next effort of the model: its levels in order, then back to the default ("").
 export function nextEffort(efforts: string[], cur: string) {
   const all = ['', ...efforts]

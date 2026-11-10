@@ -210,6 +210,38 @@ test('DD-104: a pool with every entry off goes to the human: no reviewer would e
   expect((await reach('ENG-7', 'waiting-human')).reason).toBe('every [factory.reviewers] pool entry is off')
 })
 
+test("the factory's effort starts the builder, a pool entry's its reviewer", async () => {
+  const starts: string[] = []
+  const { c, a, item, enqueue } = await line(
+    'commit',
+    { ...ON, agent: 'claude', effort: 'low', reviewers: { pool: [{ agent: 'codex', effort: 'high' }] } },
+    undefined,
+    (f) => async (o) => (starts.push(`${o.mcp?.env.DUCKDOCK_MCP_REVIEWER ? 'reviewer' : 'builder'} ${o.effort}`), f(o)),
+  )
+  await enqueue('ENG-9', BODY)
+  await reviewing(item, 'ENG-9')
+  await reviewer(a.revs)
+  expect(starts).toEqual(['builder low', 'reviewer high'])
+  expect((await c.call<Session[]>('session.list')).map((s) => s.effort)).toEqual(['low', 'high'])
+})
+
+test('a replacement builder chat (the last one failed) starts with its effort', async () => {
+  const starts: (string | undefined)[] = []
+  const l = await line(
+    'held',
+    { agent: 'claude', effort: 'low' },
+    undefined,
+    (f) => async (o) => (starts.push(o.effort), f(o)),
+  )
+  await l.enqueue('ENG-1')
+  await until(() => (l.a.emits.length ? true : null), 10_000, 'its prompt')
+  l.a.emits[0]!({ type: 'exit', message: 'boom' })
+  await l.reach('ENG-1', 'waiting-human')
+  await l.c.call('factory.resolve', { project: l.p.id, key: 'ENG-1', to: 'queued' })
+  await until(() => (starts.length > 1 ? true : null), 10_000, 'the second chat')
+  expect(starts).toEqual(['low', 'low'])
+})
+
 test('a fail goes back to the builder chat with what failed; the next round reuses the reviewer; past retries, the human', async () => {
   const { c, a, reach, list, item, enqueue } = await line('commit', { ...ON, retries: 1 })
   await enqueue('ENG-6', BODY)
