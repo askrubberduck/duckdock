@@ -31,7 +31,15 @@ import { FP } from './factory-gate.ts'
 import { costOf, data, fixedCriterion, paid } from './factory-line.ts'
 import { admissionFrom, gist, overOf, zoneOf } from './factory-policy.ts'
 import type { Side } from './factory-roles.ts'
-import { askingOf, type Asking, type DecisionRow, type Dispute, type ItemRow } from './factory-store.ts'
+import {
+  askingOf,
+  disputeVerdictOf,
+  gateVerdictOf,
+  type Asking,
+  type DecisionRow,
+  type Dispute,
+  type ItemRow,
+} from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { recordUsage } from './usage.ts'
 
@@ -298,19 +306,14 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
   // revising (its criterion the revised dispute's).
   async function apply(d: DecisionRow, by: string) {
     const p = { project: d.project, key: d.key, ...(d.reason && { note: d.reason as string }) }
-    if (d.subject === 'gate')
-      return void (await mods().gateBy(
-        { ...p, verdict: d.verdict as Params<'factory.gate'>['verdict'] },
-        by,
-        !!d.revises,
-      )) // the product's, checked as it decided
+    if (d.subject === 'gate') return void (await mods().gateBy({ ...p, verdict: gateVerdictOf(d) }, by, !!d.revises)) // the product's, checked as it decided
     if (d.subject === 'dispute')
       return void mods().disputeBy(
-        { ...p, verdict: d.verdict },
+        { ...p, verdict: disputeVerdictOf(d) },
         by,
         d.revises ? (critOf(getD(d.revises)!) ?? undefined) : undefined,
       )
-    mods().answerBy({ project: d.project, key: d.key, text: d.text }, by)
+    mods().answerBy({ project: d.project, key: d.key, text: d.text ?? '' }, by)
   }
   // A product's decision made: the human's (no watch, or the autopass paused), else the watch's.
   const take = (d: DecisionRow, project: ProjectId) =>
@@ -846,23 +849,15 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
     onward(r, 'question', at, question)
   }
   // A matter that waits for the human (a proposal no rule let go, a dispute, a question to the human): the decide model
-  // asked first, else the product if it wants the matter (product: the caller's read of wants; unread, read here), else
-  // it stays the human's.
-  const escalate = (
-    r: ItemRow,
-    subject: FactorySubject,
-    at: number,
-    matter: string,
-    criterion = '',
-    product?: boolean,
-  ) => {
+  // asked first, else the product if it wants the matter, else it stays the human's.
+  const escalate = (r: ItemRow, subject: FactorySubject, at: number, matter: string, criterion = '') => {
     if (decideOf(r.project))
       return void (subject === 'gate'
         ? gateFast(r)
         : subject === 'dispute'
           ? disputeFast(r, at, criterion, matter)
           : routeFast(r, at, matter))
-    if (product ?? wants(r.project, subject)) toProduct(r, subject, at, matter, criterion)
+    if (wants(r.project, subject)) toProduct(r, subject, at, matter, criterion)
   }
   // With a decide model the open dispute or question is the human's (no product flag) till it goes on to the product
   // here: a restart or a settings change mid-ask never hides it from the human.

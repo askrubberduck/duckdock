@@ -19,6 +19,7 @@ import {
   type FactoryState,
   type FactoryVerdict,
   type FactoryWrite,
+  type Params,
   type ProviderOut,
   type ViewState,
   type SessionId,
@@ -264,6 +265,9 @@ export type Dispute = NonNullable<FactoryItem['dispute']> & { verdict?: 'keep' |
 export const rolesIn = (s: string | null | undefined) => JSON.parse(s ?? '{}') as Record<string, SessionId> // role name: chat id
 export const askingOf = (s: string | null | undefined) => (s ? (JSON.parse(s) as Asking) : null)
 export const askOf = (s: string | null | undefined) => (s ? (JSON.parse(s) as NonNullable<FactoryItem['ask']>) : null)
+// A decision's verdict as its subject journals it (factory.gate's, factory.dispute's).
+export const gateVerdictOf = (d: Pick<DecisionRow, 'verdict'>) => d.verdict as Params<'factory.gate'>['verdict']
+export const disputeVerdictOf = (d: Pick<DecisionRow, 'verdict'>) => d.verdict as Params<'factory.dispute'>['verdict']
 export const writesOf = (s: string | null | undefined) => (s ? (JSON.parse(s) as FactoryWrite[]) : null)
 export const keysOf = (s: string | null | undefined) => JSON.parse(s ?? '[]') as string[] // blocked_by, gate_by
 export const viewStates = (s: string | null | undefined) => JSON.parse(s ?? '[]') as ViewState[]
