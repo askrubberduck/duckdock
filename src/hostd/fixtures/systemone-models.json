@@ -1,0 +1,9 @@
+{
+  "source": "The shape of GET https://api.typesafe.ai/v1/models as the brief gives it ({ models: [{ name, ... }] }), not a live recording: the API answered 403 without a key. Re-record from a live call with a key.",
+  "response": {
+    "models": [
+      { "name": "jev-latest", "description": "The newest jev", "context_window": 200000 },
+      { "name": "jev-2", "description": "jev 2" }
+    ]
+  }
+}

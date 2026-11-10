@@ -3,7 +3,7 @@
 // unclear, always an option. The probability: the share of votes runs. No backend gives the model a tool: claude one
 // SDK turn with tools [], typesafe a decisions API call. No codex: codex exec is an agent, its shell and file tools there
 // whatever the sandbox.
-import { systemone, systemoneAnswer, type Systemone } from '../external-schema.ts'
+import { systemone, systemoneAnswer, systemoneModels, type Systemone } from '../external-schema.ts'
 import {
   TYPESAFE_CREDIT_USD,
   TYPESAFE_KEY,
@@ -12,6 +12,7 @@ import {
   WATCH_MODEL,
   type HostSettings,
 } from '../protocol.ts'
+import { parse as check } from '../settings-schema.ts'
 
 export const UNCLEAR = 'unclear'
 export type Reply = { text: string; usd: number }
@@ -221,13 +222,20 @@ export function systemoneAnswers(j: Systemone, qs: Question[]): Answer[] {
     return pick !== null && sure(pr[pick]) ? [{ id: q.id, answer: pick, p: pr[pick] as number, reason: '' }] : []
   })
 }
+const typesafeBase = (t: HostSettings['typesafe']) => (t?.url ?? TYPESAFE_URL).replace(/\/+$/, '')
+// typesafe.models: GET <base>/models with the host's key (the API refuses a call without one); throws on a failure.
+export async function typesafeModels(t: HostSettings['typesafe'], key: string | undefined) {
+  const r = await fetch(`${typesafeBase(t)}/models`, {
+    headers: key ? { authorization: `Bearer ${key}` } : {},
+    signal: AbortSignal.timeout(15_000),
+  })
+  if (!r.ok) throw new Error(`HTTP ${r.status}`)
+  return check(systemoneModels, await r.json(), 'models').models.map((m) => m.name)
+}
 export function askerOf(spec: string, o: BackendEnv, votes: number, opt: Parameters<typeof decide>[5] = {}): Asker {
   const m = WATCH_MODEL.exec(spec)
   if (!m?.[3]) return loopAsker(backendOf(spec, o), votes, opt)
-  const [model, base] = [
-    m[4] ?? o.typesafe?.model ?? TYPESAFE_MODEL,
-    (o.typesafe?.url ?? TYPESAFE_URL).replace(/\/+$/, ''),
-  ]
+  const [model, base] = [m[4] ?? o.typesafe?.model ?? TYPESAFE_MODEL, typesafeBase(o.typesafe)]
   return {
     model,
     ask: async (state, qs) => {

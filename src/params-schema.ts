@@ -411,6 +411,7 @@ export const PARAMS = {
   'agent.models': P({ agent: listedAgent, project: projectId.optional(), ...refresh }),
   'agent.commands': P({ agent: listedAgent, project: projectId.optional(), ...refresh }),
   'agent.usage': P({ agent: listedAgent, ...refresh }),
+  'typesafe.models': P({}),
   'usage.report': P({ from: num, to: num, by: oneOf(['day', 'week']), tz: str }),
   'usage.byBranch': P({ from: num.optional(), to: num.optional() }),
   'pr.list': P({ ...project, ...refresh }),

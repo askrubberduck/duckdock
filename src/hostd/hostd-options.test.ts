@@ -117,3 +117,25 @@ test('session.configure options: checked against the listing, stored, and a star
   )
   h.close()
 })
+
+// typesafe.models: GET <typesafe.url>/models with the host's key, the fixture's names; a refusal its HTTP status.
+test('typesafe.models: the names /models lists, asked with the key; a refusal is an error and no models', async () => {
+  const fx = await Bun.file(new URL('./fixtures/systemone-models.json', import.meta.url)).json()
+  const asked: { path: string; auth: string | null }[] = []
+  using api = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    fetch: (r) => (
+      asked.push({ path: new URL(r.url).pathname, auth: r.headers.get('authorization') }),
+      asked.length > 1 ? new Response('no', { status: 403 }) : Response.json(fx.response)
+    ),
+  })
+  const s = (await startServer(await temp(), () => fake))!
+  servers.push(s)
+  const h = await client(s.path)
+  await h.call('secret.set', { name: 'TYPESAFE_API_KEY', value: 'dk-1' })
+  await h.call('settings.setHost', { patch: { typesafe: { url: `http://127.0.0.1:${api.port}/v1/` } } })
+  expect(await h.call('typesafe.models')).toEqual({ models: ['jev-latest', 'jev-2'] })
+  expect(asked).toEqual([{ path: '/v1/models', auth: 'Bearer dk-1' }])
+  expect(await h.call('typesafe.models')).toEqual({ models: [], error: 'HTTP 403' })
+})

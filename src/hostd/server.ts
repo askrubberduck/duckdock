@@ -39,6 +39,7 @@ import {
   type UsageWindow,
   AGENT_METHODS,
   HostError,
+  TYPESAFE_KEY,
   VERSION,
   type Workspace,
   type WorkspaceId,
@@ -49,6 +50,7 @@ import type { TicketView } from '../tickets.ts'
 import { resolveAccount } from './accounts.ts'
 import { createBlobs } from './blob.ts'
 import { ensureHome, openDb } from './db.ts'
+import { typesafeModels } from './decide.ts'
 import { createFactory } from './factory.ts'
 import { checkLog, gh, listPrs, viewPr } from './gh.ts'
 import { gitSigning } from './git.ts'
@@ -948,6 +950,12 @@ export async function startServer(
     'agent.models': agentModels,
     'agent.commands': agentCommands,
     'agent.usage': agentUsage,
+    // its error redacted as the listings' (the key, a URL's user:pass)
+    'typesafe.models': () =>
+      typesafeModels(settings.get({}).host.typesafe, settings.secretValue(TYPESAFE_KEY)).then(
+        (models) => ({ models }),
+        (e) => ({ models: [], error: failure(e, {}) }),
+      ),
     // A scan first (what changed since the last), waited for up to 2 s; past that the report says it is still running.
     'usage.report': async (p) => {
       await Promise.race([scanner.run(), Bun.sleep(2000)])

@@ -145,6 +145,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       return recolor(x)
     },
     'agent.models': (host, p) => modelsOf(host, p.agent),
+    'typesafe.models': () => ({ models: ['jev-latest', 'jev-2', 'jev-mini'] }),
     'agent.usage': (host, p) => (
       p.refresh && usage.delete(`${host}/${p.agent}`),
       usage.get(`${host}/${p.agent}`) ?? usageOf(host, p.agent)
