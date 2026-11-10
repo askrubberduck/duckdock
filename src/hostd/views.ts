@@ -176,7 +176,7 @@ export function createViews(settings: Settings, adapters: (a: AgentKind) => Adap
       me.ready = (async () => {
         if (me.port === want && (await listening(want))) me.port = free() // a user's server there
         if (me.stopped) throw new Error(`${name}: stopped`)
-        const shell = settings.effective(project).shell || process.env.SHELL || '/bin/sh'
+        const shell = settings.shell(project)
         const child = spawn(shell, ['-lc', v.serve.replaceAll('$PORT', String(me.port))], {
           cwd: dir,
           env: { ...process.env, ...se.env, PORT: String(me.port) },

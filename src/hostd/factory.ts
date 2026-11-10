@@ -33,7 +33,6 @@ import {
   type FactoryNext,
   type FactoryRole,
   type FactoryRoute,
-  type FactorySettings,
   type FactoryState,
   type FactorySubject,
   type FactoryVerdict,
@@ -54,7 +53,7 @@ import { createGate } from './factory-gate.ts'
 import { createLessons } from './factory-lessons.ts'
 import { createLine } from './factory-line.ts'
 import { createMetrics } from './factory-metrics.ts'
-import { kindIn, kindsFrom, overOf, type FactoryConfig, type Kinds } from './factory-policy.ts'
+import { askShown, kindIn, kindsFrom, overOf, type FactoryConfig, type Kinds } from './factory-policy.ts'
 import { createProduct } from './factory-product.ts'
 import { createRelease } from './factory-release.ts'
 import { createRoles, type Side } from './factory-roles.ts'
@@ -106,6 +105,7 @@ export type Deps = {
   flip(project: ProjectId, f: FactorySwitches): Changes
   halted(project: ProjectId): boolean
   paused(project: ProjectId): boolean
+  effectiveOr<T>(project: ProjectId, f: (s: ReturnType<Settings['effective']>) => T, none: T): T
   config(project: ProjectId): FactoryConfig | null
   kindsOf(project: ProjectId, c?: FactoryConfig | null): Kinds
   kindOf(project: ProjectId, v: unknown, what?: string): { kind: string; done: 'commits' | 'document' }
@@ -344,15 +344,17 @@ export function createFactory(
     db.setSettings(`factory:${project}`, { ...switches(project), ...f })
   const halted = (project: ProjectId) => !!switches(project).halted
   const paused = (project: ProjectId) => !!switches(project).paused
-  // From the gated layers each time: a project file edited since trust (an agent raising its limits) drops them.
-  const config = (project: ProjectId): (typeof DEFAULTS & FactorySettings) | null => {
+  // From the gated layers each time, none from a broken trusted file.
+  const effectiveOr = <T>(project: ProjectId, f: (s: ReturnType<Settings['effective']>) => T, none: T): T => {
     try {
-      const f = settings.effective(project).factory
-      return f ? factoryOf({ ...DEFAULTS, ...f }) : null
+      return f(settings.effective(project))
     } catch {
-      return null // a broken trusted file
+      return none
     }
   }
+  // A project file edited since trust (an agent raising its limits) drops them.
+  const config = (project: ProjectId): FactoryConfig | null =>
+    effectiveOr(project, (s) => (s.factory ? factoryOf({ ...DEFAULTS, ...s.factory }) : null), null)
   const kindsOf = (project: ProjectId, c = config(project)) => kindsFrom(c)
   const kindOf = (project: ProjectId, v: unknown, what = 'kind') => kindIn(kindsOf(project), v, what)
   // After an await, before the act that follows it: the item as step would judge it now. Moved or halted: no act (a
@@ -405,14 +407,7 @@ export function createFactory(
     set(r, { session: null })
     park(r, 'its chat was removed')
   }
-  // From the gated layers each time, as config.
-  const rolesOf = (project: ProjectId): Record<string, FactoryRole> => {
-    try {
-      return settings.effective(project).roles ?? {}
-    } catch {
-      return {}
-    }
-  }
+  const rolesOf = (project: ProjectId): Record<string, FactoryRole> => effectiveOr(project, (s) => s.roles ?? {}, {})
   {
     const [t0, f0, c0, r0] = [track, fileTicket, tell, released]
     track = (project, key, state) => mine(project, [key], () => t0(project, key, state))
@@ -455,6 +450,7 @@ export function createFactory(
     flip,
     halted,
     paused,
+    effectiveOr,
     config,
     kindsOf,
     kindOf,
@@ -495,9 +491,7 @@ export function createFactory(
       q = askingOf(r?.asking)
     return q
       ? {
-          ...q,
-          question: settings.redactStored(q.question),
-          ...(q.options && { options: settings.redactStored(q.options) }),
+          ...askShown(q, settings.redactStored),
           project: r!.project,
           key: r!.key,
           ...(r!.answer != null && { answered: true }),

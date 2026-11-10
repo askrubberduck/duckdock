@@ -137,6 +137,7 @@ export const kindOfBody = (body: string) => /^Kind:[ \t]*(\S+)[ \t]*$/m.exec(unf
 
 // A blocker's ticket no longer holds its dependent back: done or canceled.
 export const blockerCleared = (t: Pick<Ticket, 'category'>) => t.category === 'done' || t.category === 'canceled'
+export const ticketOpen = (t: Pick<Ticket, 'category'>) => t.category === 'todo' || t.category === 'started' // to do or under way
 
 // readyRowOf's onLine for the key's item: its state while on the line and not at the gate (the human's go there takes
 // it on); "report" for one a role accepted the human has yet to see (factory.enqueue refuses both); "" free.
@@ -153,7 +154,7 @@ export function readyRowOf(
 ): FactoryReadyRow {
   const n = acceptanceOf(v.body).length,
     kind = kindOfBody(v.body) ?? null,
-    open = v.ticket.category === 'todo' || v.ticket.category === 'started'
+    open = ticketOpen(v.ticket)
   const links = (v.blockedBy ?? []).filter((x) => !blockerCleared(x))
   const facts: FactoryFact[] = [
     { id: 'tracker', ok: true, detail: v.ticket.tracker },

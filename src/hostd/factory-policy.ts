@@ -31,9 +31,27 @@ import {
   type SessionEvent,
 } from '../protocol.ts'
 import { wilson } from '../stats.ts'
-import { blockerCleared, acceptanceOf, draftOf, kindOfBody, type Ticket, type TicketView } from '../tickets.ts'
+import {
+  blockerCleared,
+  acceptanceOf,
+  ticketOpen,
+  draftOf,
+  kindOfBody,
+  type Ticket,
+  type TicketView,
+} from '../tickets.ts'
 import type { FactorySwitches } from './db.ts'
-import type { DecisionRow, ItemRow, LogRow, Out, ProviderWas, RunRow, WatchEvalRow } from './factory-store.ts'
+import type {
+  Asking,
+  By,
+  DecisionRow,
+  ItemRow,
+  LogRow,
+  Out,
+  ProviderWas,
+  RunRow,
+  WatchEvalRow,
+} from './factory-store.ts'
 
 const DAY = 86_400_000
 export type FactoryConfig = typeof DEFAULTS & FactorySettings
@@ -42,6 +60,14 @@ export type Kinds = Record<string, FactoryKindSettings & { done: 'commits' | 'do
 // Off the line without landing: a blocker in one clears only by its ticket done in the tracker.
 export const DEAD: ReadonlySet<string> = new Set(['escaped', 'closed', 'dropped'])
 export const SHA = /^[0-9a-f]{40}$/ // a full commit id
+// A builder's question as shown: its text, stored redacted, redacted again on its way out.
+export const askShown = <T extends Pick<Asking, 'question' | 'options'>>(q: T, redact: <V>(v: V) => V): T => ({
+  ...q,
+  question: redact(q.question),
+  ...(q.options && { options: redact(q.options) }),
+})
+// A verdict's log author: the human's confirm of an agent's ("the human (…)") is the human's; p: the decide model's.
+export const byOf = (by: string, p: number | null): By => ({ by: by.startsWith('the human') ? 'the human' : by, p })
 export const gist = (s: string) => ((s = s.replace(/\s+/g, ' ').trim()).length > 300 ? `${s.slice(0, 299)}…` : s) // a log row's share of a text
 // Built-in kinds first, in their order, then the owner's by name.
 const rank = (k: string) => (FACTORY_KINDS as readonly string[]).indexOf(k) + 1 || 99
@@ -485,7 +511,7 @@ export const readOf = (ks: Kinds, v: TicketView) => {
     name = kindOfBody(v.body),
     own = acceptanceOf(v.body)
   const no = (fact: string, why: string) => Object.assign(new Error(why), { fact })
-  if (v.ticket.category !== 'todo' && v.ticket.category !== 'started')
+  if (!ticketOpen(v.ticket))
     throw no(
       'open',
       `${key} is ${v.ticket.state || v.ticket.category} in the tracker: only an open ticket goes on the line`,

@@ -646,7 +646,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         await tryGit(dir, ['worktree', 'remove', '--force', wt], env, 60_000)
       }
     }
-    const shell = settings.effective(project).shell || process.env.SHELL || '/bin/sh',
+    const shell = settings.shell(project),
       se = settings.scriptEnv(project, true)
     const sh = (command: string, wt: string, ms: number) =>
       runFile([shell, '-lc', command], { cwd: wt, env: se.env, timeoutMs: ms })
