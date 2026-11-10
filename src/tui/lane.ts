@@ -84,6 +84,7 @@ export const roundsFor = (
 const PIP: Record<Pip, Seg> = {
   d: ['●', 'ok'],
   c: ['◉', 'ok'],
+  w: ['◉', 'accent'],
   x: ['●', 'err'],
   h: ['◐', 'ok'],
   '': ['○', 'dim'],
