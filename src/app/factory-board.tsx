@@ -33,7 +33,7 @@ const Bar = ({ label, v, text, hot }: { label: string; v: number; text: string; 
   </div>
 )
 
-// A host's light: stopped (all its lines halted), needs you, a provider out, running (a slot held), else idle. Hot
+// A host's light: stopped (all its lines halted or paused), needs you, a provider out, running (a slot held), else idle. Hot
 // (load over its cores, memory over 90%) is yellow; orange is only "needs you". Both are render functions, not
 // components: the Line's tests find their elements in its tree.
 export function hostBoard(shown: [string, Result<'factory.list'>][], projects: FactoryProject[], loads: Loads) {
@@ -45,7 +45,7 @@ export function hostBoard(shown: [string, Result<'factory.list'>][], projects: F
           held = heldOf(r.slots),
           s = loads[host]?.at(-1)
         const state =
-          ps.length && ps.every((p) => p.halted)
+          ps.length && ps.every((p) => p.halted || p.paused)
             ? 'stop'
             : r.items.some(needsHuman)
               ? 'needs'

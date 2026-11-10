@@ -14,7 +14,7 @@ import { Verdict } from './cards.tsx'
 import { cut } from './keys.ts'
 import { C, Click } from './views.tsx'
 
-const PIP_FG: Record<Pip, string> = { d: C.ok, c: C.ok, x: C.err, h: C.ok, '': C.dim }
+const PIP_FG: Record<Pip, string> = { d: C.ok, c: C.ok, w: C.accent, x: C.err, h: C.ok, '': C.dim }
 
 export function PinLine({ lane, width }: { lane: LaneData; width: number }) {
   const p = lane.pin,

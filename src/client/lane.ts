@@ -32,9 +32,10 @@ import { REVIEW_ROLE } from './look.ts'
 import { ago } from './store.ts'
 import type { Card, WorkWs } from './work.ts'
 
-// The line's stations in order; a pip each: d done, c current, x failed, h held (its window open), "" ahead.
+// The line's stations in order; a pip each: d done, c current, w current and waiting for you, x failed, h held
+// (its window open), "" ahead.
 export const STAGES = ['in', 'build', 'check', 'reviewers', 'review', 'pr', 'merge', 'release'] as const
-export type Pip = 'd' | 'c' | 'x' | 'h' | ''
+export type Pip = 'd' | 'c' | 'w' | 'x' | 'h' | ''
 // Where each state stands: the station it is at (c), the ones before it done; null: all done.
 const AT: Partial<Record<FactoryItem['state'], number>> = {
   proposed: 0,
@@ -54,13 +55,14 @@ export function pipsOf(i: FactoryItem): Pip[] {
   if (i.state === 'dropped' || (i.state === 'queued' && i.blocked)) return STAGES.map(() => '')
   const at = i.state === 'kept' || i.state === 'accepted' || i.state === 'applied' ? STAGES.length : AT[i.state]!
   const ps = STAGES.map((_, n): Pip => (n < at ? 'd' : n === at && i.state !== 'queued' ? 'c' : ''))
+  if (ps[at] === 'c' && needsHuman(i)) ps[at] = 'w'
   if (i.state === 'merged') ps[at] = 'h'
   if (i.state === 'closed' || i.state === 'escaped') ps[at] = 'x'
   if (i.verdict && !i.verdict.pass && at < 3) ps[3] = 'x' // its latest review failed: built again, or waiting
   return ps
 }
 // The TUI's glyphs for them (its palette has one colour per row).
-export const PIP_GLYPH: Record<Pip, string> = { d: '●', c: '◉', x: '✕', h: '◐', '': '○' }
+export const PIP_GLYPH: Record<Pip, string> = { d: '●', c: '◉', w: '◉', x: '✕', h: '◐', '': '○' }
 export const pipText = (i: FactoryItem) =>
   pipsOf(i)
     .map((p) => PIP_GLYPH[p])
@@ -123,8 +125,8 @@ export function lineStats(lists: Result<'factory.list'>[], metrics: FactoryMetri
     escaped: sum((m) => m.closed.escaped),
     blocked: lists.reduce((n, r) => n + r.items.filter((i) => i.blocked).length, 0),
     needs: lists.reduce((n, r) => n + factoryCounts(r).needs, 0),
-    halted: lists.reduce((n, r) => n + r.halted.length, 0),
-    projects: lists.reduce((n, r) => n + new Set([...Object.keys(r.configured), ...r.halted]).size, 0),
+    stopped: lists.reduce((n, r) => n + new Set([...r.halted, ...r.paused]).size, 0), // halted or paused
+    projects: lists.reduce((n, r) => n + new Set([...Object.keys(r.configured), ...r.halted, ...r.paused]).size, 0),
     trend: {
       usd: days.map((d) => (d.kept ? d.usd / d.kept : null)),
       fpy: days.map((d) => (d.n ? d.k / d.n : null)),
@@ -145,15 +147,15 @@ export const spark = (v: (number | null)[]) => {
     .join('')
 }
 
-// The line's andon over every project: running, stopped (all halted), or running with some halted.
+// The line's andon over every project: running, stopped (all halted or paused), or running with some stopped.
 export const andon = (s: LineStats) => ({
-  stopped: s.halted > 0 && s.halted >= s.projects,
+  stopped: s.stopped > 0 && s.stopped >= s.projects,
   text:
-    s.halted === 0
+    s.stopped === 0
       ? t('factory.stats.running')
-      : s.halted >= s.projects
+      : s.stopped >= s.projects
         ? t('factory.stats.stopped')
-        : t('factory.stats.partStopped', { n: s.halted }),
+        : t('factory.stats.partStopped', { n: s.stopped }),
 })
 
 export const LANES = ['needs', 'running', 'queued', 'blocked', 'held', 'done'] as const

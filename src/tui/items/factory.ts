@@ -95,7 +95,12 @@ export function factoryItems(
     .filter(([h]) => connectedHosts().includes(h))
     .flatMap(([host, r]) => {
       const ids = [
-        ...new Set([...Object.keys(r.configured).map(asProjectId), ...r.items.map((i) => i.project), ...r.halted]),
+        ...new Set([
+          ...Object.keys(r.configured).map(asProjectId),
+          ...r.items.map((i) => i.project),
+          ...r.halted,
+          ...r.paused,
+        ]),
       ]
       return ids.flatMap((id): Item[] => {
         const halted = r.halted.includes(id),

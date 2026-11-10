@@ -5160,6 +5160,11 @@ details.plan:not([open]) > summary::after {
   border-color: var(--ok);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 25%, transparent);
 }
+.pips i.w {
+  background: var(--accent);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
 .pips i.x {
   background: var(--err);
   border-color: var(--err);

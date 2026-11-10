@@ -257,7 +257,7 @@ test('the ticket page: blockers, criteria verdicts, the rail in time order; the 
     all(el)
       .filter((e) => e.type === Pips)
       .map((e) => e.props.ps.map((x: string) => x || '-').join('')),
-  ).toEqual(['dc-x----', 'dc------', 'dddddddd'])
+  ).toEqual(['dw-x----', 'dc------', 'dddddddd']) // the item asks you: w
   expect(by('data-checklist')[0]!.props['data-checklist']).toBe('2/3')
   // the rail: in time order, run 1 folded, what is ahead dashed; before the task in the markup (a narrow window)
   expect(by('data-station').map((e) => `${e.props['data-station']}:${e.props['data-mark']}`)).toEqual([

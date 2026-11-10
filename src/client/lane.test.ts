@@ -22,6 +22,7 @@ import {
   factsOf,
   laneOf,
   laneOrder,
+  andon,
   lineStats,
   MERGE_FACTS,
   needKind,
@@ -94,8 +95,9 @@ test("the line's numbers: summed over hosts, $ of the days over kept, decisions 
       ],
       configured: { p: {}, q: {} },
       halted: [asProjectId('q')],
+      paused: [asProjectId('q')],
     },
-    { items: [], log: [by('decide:claude')], configured: { r: {} }, halted: [] },
+    { items: [], log: [by('decide:claude')], configured: { r: {} }, halted: [], paused: [asProjectId('r')] },
   ] as never
   const metrics = [
     m({
@@ -132,10 +134,15 @@ test("the line's numbers: summed over hosts, $ of the days over kept, decisions 
     escaped: 1,
     blocked: 1,
     needs: 1,
-    halted: 1,
+    stopped: 2, // q halted and paused, r paused
     projects: 3,
     trend: { usd: [2, null, 7 / 3], fpy: [1, 0, 1], human: [4, 2, 9] },
   })
+  // the andon: a paused project is stopped too, all stopped the line's stop
+  expect([
+    andon(lineStats(lists, metrics, now)).stopped,
+    andon({ ...lineStats(lists, metrics, now), stopped: 3 }).stopped,
+  ]).toEqual([false, true])
   // nothing kept, nothing judged: no $ and no fpy
   expect(lineStats([], [m({})], now)).toMatchObject({ usdPerKept: null, fpy: null, projects: 0 })
 })
@@ -264,7 +271,7 @@ test("To PR: a workspace's code, or a kind its project's [factory] does by commi
     toPrOk({ ...w, kind: 'doc' }, commits),
   ]).toEqual([true, false, false, true])
 })
-test('the stage pips: done up to its station, current there, failed in red, held while its window is open', () => {
+test('the stage pips: done up to its station, current there (waiting for you: w), failed in red, held while its window is open', () => {
   const p = (i: FactoryItem) =>
     pipsOf(i)
       .map((x) => x || '-')
@@ -273,6 +280,7 @@ test('the stage pips: done up to its station, current there, failed in red, held
   expect(p(item('a', 'queued'))).toBe('d-------')
   expect(p(item('a', 'queued', { blocked: true }))).toBe('--------')
   expect(p(item('a', 'working'))).toBe('dc------')
+  expect(p(item('a', 'waiting-human'))).toBe('dw------') // current and waiting for you: the accent (DD-117)
   const failed = { run: 1, round: 1, sha: 'x', pass: false, notes: '', ts: 0, criteria: [] }
   expect(p(item('a', 'working', { verdict: failed }))).toBe('dc-x----') // built again after a failed review
   expect(p(item('a', 'reviewing', { verdict: failed }))).toBe('dddc----') // the next round under way
@@ -324,7 +332,7 @@ test("the description's checklist leaves its criteria out", () => {
 test('a ticket off the line: its pips by its category', () => {
   expect(pagePips(undefined, view.children![1]).every((p) => p === 'd')).toBe(true)
   expect(pagePips(undefined, view.children![0]).join(',')).toBe('d,c,,,,,,')
-  expect(pagePips(pageItem()).join(',')).toBe('d,c,,x,,,,') // on the line: the item's
+  expect(pagePips(pageItem()).join(',')).toBe('d,w,,x,,,,') // on the line: the item's (it asks you: w)
 })
 
 test('the rail in time order: in, the earlier run folded, the current run open, its check and failed review, then what is ahead dashed', () => {

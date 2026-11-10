@@ -209,7 +209,12 @@ export const projectsOf = (
   shown.flatMap(([host, r]) => {
     const h = state.hosts.find((x) => x.name === host)
     const ids = [
-      ...new Set([...Object.keys(r.configured).map(asProjectId), ...r.items.map((i) => i.project), ...r.halted]),
+      ...new Set([
+        ...Object.keys(r.configured).map(asProjectId),
+        ...r.items.map((i) => i.project),
+        ...r.halted,
+        ...r.paused,
+      ]),
     ]
     return ids.map((id) => ({
       host,
