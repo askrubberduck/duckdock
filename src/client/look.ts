@@ -17,6 +17,7 @@ import type {
   WorkspaceStatus,
 } from '../protocol.ts'
 import type { RemoteStatus } from '../serve/remote-cli.ts'
+import type { Rework } from './lane.ts'
 import { fmtDuration, type Mark } from './store.ts'
 import type { HostState } from './types.ts'
 
@@ -99,6 +100,13 @@ export const REVIEW_ROLE = {
   required: 'warn',
   comment: 'warn',
 } as const satisfies Record<NonNullable<PullRequest['review']> | FactoryReview['verdict'], Role>
+// A path's rework ↺ (lane.ts reworkOf): built again red, reviewed again yellow, requeued dim.
+export const REWORK_ROLE = {
+  fail: 'err',
+  retry: 'err',
+  rereview: 'warn',
+  requeue: 'dim',
+} as const satisfies Record<Rework, Role>
 
 // A host: its dot's role (connecting pulses), its state in a word, and down: since when it is quiet (else the word).
 export function hostLook(h: HostState) {

@@ -11,8 +11,10 @@ import {
   pathOf,
   pathText,
   RELEASE_FACTS,
+  type Station,
   spark,
 } from '../../client/lane.ts'
+import { REWORK_ROLE } from '../../client/look.ts'
 import { heldOf, hot, hotLine, loadOf, type Loads } from '../../client/system.ts'
 import { t } from '../../i18n/index.ts'
 import { asProjectId } from '../../ids.ts'
@@ -89,21 +91,25 @@ export function pathSegs(
               ...factCells(factsOf(wait, i.state === 'pr' ? MERGE_FACTS : RELEASE_FACTS)),
             ]
           : []
-  const cells = [
-    ...pathOf(i, log)
-      .filter((s) => !isCurrent(s))
-      .map((s): Cell[] => [
+  // each step with the link before it: ↺ in its rework's colour (REWORK_ROLE), else ─
+  const path = pathOf(i, log)
+  const link = (s?: Station): Cell => (s?.back ? [short ? '↺' : ' ↺ ', C[REWORK_ROLE[s.back.kind]]] : sep)
+  const steps = path
+    .filter((s) => !isCurrent(s))
+    .map((s): { link: Cell; cells: Cell[] } => ({
+      link: link(s),
+      cells: [
         [short ? abbr(pathText({ ...s, cls: undefined })) : pathText(s), s.mark === 'x' ? C.err : C.dim], // short: no class
         ...(s.agent ? [agentCell(s.agent)] : []),
-      ]),
-    ...(now.length ? [now] : []),
-  ]
+      ],
+    }))
+  if (now.length) steps.push({ link: link(path.find(isCurrent)), cells: now })
   const from = (skip: number): Cell[] => [
-    ...(skip ? [['…', C.faint] satisfies Cell, sep] : []),
-    ...cells.slice(skip).flatMap((c, n) => (n ? [sep, ...c] : c)),
+    ...(skip ? [['…', C.faint] satisfies Cell] : []),
+    ...steps.slice(skip).flatMap((p, n) => (n || skip ? [p.link, ...p.cells] : p.cells)),
   ]
   let skip = 0
-  while (skip < cells.length - 1 && segW(from(skip)) > max) skip++
+  while (skip < steps.length - 1 && segW(from(skip)) > max) skip++
   return from(skip)
 }
 

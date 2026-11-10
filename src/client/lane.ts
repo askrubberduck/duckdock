@@ -604,6 +604,7 @@ export interface Station {
   folded?: Station[] // an earlier run's own stations
   agent?: AgentKind // the current run's builder (run) or reviewer (reviewers): pathOf
   cls?: string // the item's class, on its last go (pathOf)
+  back?: { kind: Rework; why: string | null } // the rework that led to it (pathOf): the screens draw ↺ before it
 }
 // A review station's mark by its role (look.ts REVIEW_ROLE): approved done, changes asked failed, else current.
 const REVIEW_MARK = { ok: 'd', err: 'x', warn: 'c' } as const
@@ -867,7 +868,45 @@ export function pathOf(i: FactoryItem, log: FactoryLog[] = []): Station[] {
   if (run && i.agent) run.agent = i.agent
   if (revs && i.reviewerAgent) revs.agent = i.reviewerAgent
   if (go && i.class) go.cls = i.class
-  return [...[...steps, ...rail].sort((a, b) => (a.ts ?? 0) - (b.ts ?? 0)), ...now]
+  const all = [...[...steps, ...rail].sort((a, b) => (a.ts ?? 0) - (b.ts ?? 0)), ...now]
+  // a rework's ↺ goes on the first step after it, else on the current one (built again: its run's head)
+  for (const r of rows) {
+    const kind = reworkOf(r),
+      s = all.find((s) => s.ts != null && s.ts >= r.ts) ?? all.find(isCurrent)
+    if (kind && s) s.back ??= { kind, why: r.reason }
+  }
+  return all
+}
+// The moves that send an item back (↺): its check or review failed, or the human rejected it (built again); its
+// builder stopped short (retry); its PR's head moved past the reviewed commit (reviewed again); the human requeued it.
+export type Rework = 'fail' | 'retry' | 'rereview' | 'requeue'
+const REWORK: Partial<Record<`${FactoryState}>${FactoryState}`, Rework>> = {
+  'reviewing>working': 'fail',
+  'delivered>working': 'fail',
+  'pr>reviewing': 'rereview',
+  'waiting-human>queued': 'requeue',
+}
+export const reworkOf = (r: Pick<FactoryLog, 'from' | 'to' | 'reason'>): Rework | null =>
+  r.from === 'working' && r.to === 'working' && r.reason?.startsWith('retry: ')
+    ? 'retry'
+    : (r.from && REWORK[`${r.from}>${r.to}`]) || null
+// Where a shown step's rework arc starts (the app draws it under the steps): reviewed again, at the last reviewers;
+// requeued, at the last run; built again, at its run's head or its last rebuild. null: none, or the step right before
+// (no arc, the ↺ alone).
+export function loopOf(steps: Station[], n: number): number | null {
+  const s = steps[n]
+  if (!s?.back) return null
+  const k = s.back.kind
+  const at = steps
+    .slice(0, n)
+    .findLastIndex((x) =>
+      k === 'rereview'
+        ? x.kind === 'reviewers'
+        : k === 'requeue'
+          ? x.kind === 'run'
+          : x.run === s.run && (x.kind === 'run' || x.back?.kind === 'fail' || x.back?.kind === 'retry'),
+    )
+  return at >= 0 && at < n - 1 ? at : null
 }
 // A path step as one line: a gate step gate · go · decide .96 · its class, another its station and who moved it. Its
 // agent is not in it: the screens draw it in its colour after.

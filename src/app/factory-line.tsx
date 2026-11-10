@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // Factory › Line: each project's queue, one row per ticket (lane.ts) with its acts, the strips over it and the
 // project's outcomes, lessons and log.
-import { Fragment, type Dispatch, type SetStateAction, type JSX } from 'react'
+import { Fragment, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction, type JSX } from 'react'
 
 import {
   acceptable,
@@ -21,6 +21,8 @@ import {
   nowOf,
   pathOf,
   isCurrent,
+  loopOf,
+  type Station,
   pathText,
   queueIn,
   RELEASE_FACTS,
@@ -33,7 +35,7 @@ import {
   unowned,
   unownedOf,
 } from '../client/lane.ts'
-import { fmtTime, providerOut } from '../client/look.ts'
+import { fmtTime, providerOut, REWORK_ROLE } from '../client/look.ts'
 import { decisionModels } from '../client/models.ts'
 import { ago, state } from '../client/store.ts'
 import type { Loads } from '../client/system.ts'
@@ -794,9 +796,12 @@ export const factoryLine = (
 
 // A row's path: the steps it passed (pathOf, the current one aside: standing() says it), each its agent in its colour,
 // the newest at the right edge; then, where it stands now (nowOf): its build, its agent and ⏸ or ? you; the current
-// inspection's criteria one by one, its reviewer and the fallback; or its merge's or release's facts as a scale.
+// inspection's criteria one by one, its reviewer and the fallback; or its merge's or release's facts as a scale. A
+// rework's step starts with ↺, its arc (loopOf) dashed under the steps from where it went back, measured after layout.
 function Path({ p, i }: { p: FactoryProject; i: FactoryItem }) {
-  const steps = pathOf(i, p.log).filter((s) => !isCurrent(s))
+  const path = pathOf(i, p.log),
+    steps = path.filter((s) => !isCurrent(s)),
+    cur = path.find(isCurrent)
   const wait = i.state === 'pr' ? i.mergeWait : i.state === 'merged' ? i.releaseWait : null
   const facts = wait ? factsOf(wait, i.state === 'pr' ? MERGE_FACTS : RELEASE_FACTS) : []
   const human = facts.some((f) => f.mark === 'c' && HUMAN_FACTS.includes(f.id))
@@ -809,54 +814,90 @@ function Path({ p, i }: { p: FactoryProject; i: FactoryItem }) {
       {w.fallback && <span className="badge fac-halted">{t('factory.fallback', { agent: w.fallback })}</span>}
     </>
   )
+  const back = (s?: Station) =>
+    s?.back && (
+      <span
+        className={`fac-back ${REWORK_ROLE[s.back.kind]}`}
+        title={[t(`factory.path.back.${s.back.kind}`), s.back.why].filter(Boolean).join(' · ')}
+      >
+        {'↺ '}
+      </span>
+    )
+  const now =
+    i.state === 'working' && (w?.agent || w?.mark) ? (
+      <span
+        className="fac-st cur"
+        data-now
+      >
+        {back(cur)}
+        {t('page.st.run', { n: i.run })}
+        {who}
+      </span>
+    ) : i.state === 'reviewing' ? (
+      <span
+        className="fac-st cur"
+        data-crits
+      >
+        {back(cur)}
+        {t('page.st.review')}{' '}
+        {critsOf(i.prompt, i.verdict).map((c, n) => (
+          <span
+            key={n}
+            className={`fac-crit ${c.mark}`}
+            title={c.text}
+          >
+            {c.mark === 'pass' ? '✓' : c.mark === 'fail' ? '✗' : '·'}
+          </span>
+        ))}
+        {who}
+      </span>
+    ) : facts.length > 0 ? (
+      <span
+        className={`fac-st cur${human ? ' hu' : ''}`}
+        title={wait ?? undefined}
+        data-facts={i.state}
+      >
+        {back(cur)}
+        {t(i.state === 'pr' ? 'page.st.merge' : 'factory.rel.release')} <Facts facts={facts} />
+      </span>
+    ) : null
+  const shown = now && cur ? [...steps, cur] : steps
+  const loops = shown.flatMap((s, n) => {
+    const at = loopOf(shown, n)
+    return at == null ? [] : [{ at, to: n - 1, role: REWORK_ROLE[s.back!.kind] }]
+  })
+  const box = useRef<HTMLDivElement>(null)
+  const [arcs, setArcs] = useState<{ left: number; width: number; role: string }[]>([])
+  useLayoutEffect(() => {
+    const els = box.current ? [...box.current.querySelectorAll<HTMLElement>(':scope > .fac-st')] : []
+    const mid = (n: number) => (els[n] ? els[n].offsetLeft + els[n].offsetWidth / 2 : 0)
+    const next = loops.map((l) => ({ left: mid(l.at), width: mid(l.to) - mid(l.at), role: l.role }))
+    setArcs((a) => (JSON.stringify(a) === JSON.stringify(next) ? a : next))
+  })
   return (
-    <div className="fac-sts">
+    <div
+      className="fac-sts"
+      ref={box}
+    >
       {steps.map((s, n) => (
         <span
           key={n}
           className={`fac-st${s.mark === 'x' ? ' bad' : ''}`}
           title={s.reason ?? undefined}
         >
+          {back(s)}
           {pathText(s)}
           {s.agent && <Agent a={s.agent} />}
         </span>
       ))}
-      {i.state === 'working' && (w?.agent || w?.mark) && (
-        <span
-          className="fac-st cur"
-          data-now
-        >
-          {t('page.st.run', { n: i.run })}
-          {who}
-        </span>
-      )}
-      {i.state === 'reviewing' && (
-        <span
-          className="fac-st cur"
-          data-crits
-        >
-          {t('page.st.review')}{' '}
-          {critsOf(i.prompt, i.verdict).map((c, n) => (
-            <span
-              key={n}
-              className={`fac-crit ${c.mark}`}
-              title={c.text}
-            >
-              {c.mark === 'pass' ? '✓' : c.mark === 'fail' ? '✗' : '·'}
-            </span>
-          ))}
-          {who}
-        </span>
-      )}
-      {facts.length > 0 && (
-        <span
-          className={`fac-st cur${human ? ' hu' : ''}`}
-          title={wait ?? undefined}
-          data-facts={i.state}
-        >
-          {t(i.state === 'pr' ? 'page.st.merge' : 'factory.rel.release')} <Facts facts={facts} />
-        </span>
-      )}
+      {now}
+      {arcs.map((a, n) => (
+        <i
+          key={n}
+          className={`fac-loop ${a.role}`}
+          style={{ left: a.left, width: a.width }}
+        />
+      ))}
     </div>
   )
 }
