@@ -941,7 +941,7 @@ export async function startServer(
     'session.remote': remote.set,
     // refresh (after a login or an install): the login shell's PATH again too, so a tool just installed is found.
     'host.status': async (p) => {
-      if (p?.refresh) await reloadPath()
+      if (p?.refresh) await reloadPath(console.error)
       return hostStatus(settings.get({}).host, () => settings.hostEnv().env, !!p?.refresh)
     },
     'tool.updates': updates,

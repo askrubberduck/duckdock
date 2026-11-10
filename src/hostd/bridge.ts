@@ -4,7 +4,7 @@ import { connect, type Socket } from 'node:net'
 import { join } from 'node:path'
 
 import { duckdockHome, ensureHome } from './db.ts'
-import { loginPath, withUserBin } from './proc.ts'
+import { loginPath, PATH_STALE, withUserBin } from './proc.ts'
 
 // Compiled binary: execPath is duckdock itself. From source: bun + src/main.ts (not Bun.main:
 // a script importing this would respawn itself and fork-bomb).
@@ -31,7 +31,8 @@ export async function connectHostd(): Promise<Socket> {
   const [cmd, ...args] = self()
   // Bun resolves executables (Bun.which, spawn without env) against the PATH a process started with, not later
   // changes to process.env, so hostd starts with the login shell's PATH rather than fixing its own.
-  const env = { ...process.env, PATH: withUserBin(await loginPath()) }
+  const env: Record<string, string | undefined> = { ...process.env }
+  env.PATH = withUserBin(await loginPath(undefined, undefined, () => (env[PATH_STALE] = '1')))
   spawn(cmd!, [...args, 'hostd'], { detached: true, stdio: ['ignore', log, log], env }).unref()
   for (let i = 0; i < 50; i++) {
     await Bun.sleep(100)

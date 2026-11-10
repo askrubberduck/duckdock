@@ -228,18 +228,31 @@ export function exitOf(p: { pid: number; exited: Promise<number | null> }, group
 // The PATH of the user's login shell. hostd starts from `ssh host cmd` (no login shell: bash skips its profile and
 // its .bashrc returns early, zsh reads only .zshenv) or from the desktop app, so agents in ~/.local/bin, nvm, bun
 // and the like are missing from its own. Give it to a child's env: Bun ignores a later process.env.PATH. Read once, interactive and login as a terminal would (as VS Code Remote
-// does), entries of the current PATH kept after it. The current PATH when the shell fails or takes over 5 s.
+// does), entries of the current PATH kept after it. The current PATH when the shell fails or takes over timeoutMs,
+// and failed says why. 5 s where a start waits on it (the desktop kills a serve silent for 15 s); a read again in the
+// background may wait longer (a loaded machine's rc files took over 5 s).
 export async function loginPath(
   shell = process.env.SHELL || userInfo().shell,
   current = process.env.PATH ?? '',
+  failed: (why: string) => void = () => {},
+  timeoutMs = 5000,
 ): Promise<string> {
   if (!shell) return current
   const mark = '__duckdock_path__'
-  const r = await runFile([shell, '-lic', `printf '\\n${mark}%s${mark}\\n' "$PATH"`], { timeoutMs: 5000 }).catch(
-    () => null,
+  const r = await runFile([shell, '-lic', `printf '\\n${mark}%s${mark}\\n' "$PATH"`], { timeoutMs }).catch(
+    (e: Error) => e,
   )
-  const got = r?.stdout.match(new RegExp(`${mark}(.*)${mark}`))?.[1]
-  if (!got) return current
+  const got = r instanceof Error ? undefined : r.stdout.match(new RegExp(`${mark}(.*)${mark}`))?.[1]
+  if (!got) {
+    const why =
+      r instanceof Error
+        ? r.message
+        : r.code === null
+          ? `timed out after ${timeoutMs / 1000} s`
+          : `exit ${r.code}: ${r.stderr.trim().split('\n').at(-1) ?? ''}`
+    failed(`${shell} -lic gave no PATH (${why.slice(0, 200)})`)
+    return current
+  }
   const seen = new Set<string>()
   return [...got.split(':'), ...current.split(':')].filter((d) => d && !seen.has(d) && seen.add(d)).join(':')
 }
@@ -252,5 +265,15 @@ export function withUserBin(path: string, home = homedir()) {
 }
 // hostd's PATH again, after an install it ran: Bun resolves bare names against the PATH it started with, so hostd's
 // own lookups go through which() with the current one (or the PATH a child will run with).
-export const reloadPath = async () => void (process.env.PATH = withUserBin(await loginPath()))
+export const reloadPath = async (log: (m: string) => void = () => {}) =>
+  void (process.env.PATH = withUserBin(
+    await loginPath(
+      undefined,
+      undefined,
+      (why) => log(`duckdock hostd: login PATH not read, kept the current: ${why}`),
+      15_000,
+    ),
+  ))
+// Set in hostd's env by a start whose login shell gave no PATH: hostd reads it again itself.
+export const PATH_STALE = 'DUCKDOCK_PATH_STALE'
 export const which = (cmd: string, PATH = process.env.PATH ?? '') => Bun.which(cmd, { PATH })

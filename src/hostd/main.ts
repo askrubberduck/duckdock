@@ -2,6 +2,7 @@ import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { duckdockHome } from './db.ts'
+import { PATH_STALE, reloadPath } from './proc.ts'
 import { startServer } from './server.ts'
 
 export async function main(args: string[]) {
@@ -34,6 +35,10 @@ export async function main(args: string[]) {
   // Lets deploy stop an old hostd with plain `kill` (no pkill on minimal hosts).
   writeFileSync(pidfile, String(process.pid))
   console.error(`duckdock hostd listening on ${server.path}`)
+  if (process.env[PATH_STALE]) {
+    delete process.env[PATH_STALE]
+    void reloadPath(console.error) // which() reads process.env.PATH at each lookup: tools show up once it's back
+  }
   for (const sig of ['SIGINT', 'SIGTERM'] as const) {
     process.on(sig, () => void server.stop().then(exit))
   }
