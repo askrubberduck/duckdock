@@ -23,6 +23,7 @@ const linearNode = obj({
   branchName: s.nullish(),
   priority: n.nullish(),
   updatedAt: s,
+  createdAt: s.nullish(),
   state: obj({ name: s.nullish(), type: s.nullish() }).nullish(),
   assignee: named,
 })
@@ -54,7 +55,6 @@ export const linear = {
       .extend({
         description: s.nullish(),
         priorityLabel: s.nullish(),
-        createdAt: s.nullish(),
         creator: named,
         labels: nodes(obj({ name: s })).nullish(),
         parent: obj({ identifier: s, title: s.nullish() }).nullish(),
@@ -88,6 +88,7 @@ export type Adf = z.infer<typeof adf>
 const jiraFields = obj({
   summary: s.nullish(),
   updated: s.nullish(),
+  created: s.nullish(),
   assignee: obj({ displayName: s.nullish() }).nullish(),
   status: obj({ name: s.nullish(), statusCategory: obj({ key: s.nullish() }).nullish() }).nullish(),
   priority: named,
@@ -141,7 +142,6 @@ export const jira = {
         }).nullish(),
         parent: obj({ key: s.nullish(), fields: obj({ summary: s.nullish() }).nullish() }).nullish(),
         labels: list(s).nullish(),
-        created: s.nullish(),
         reporter: obj({ displayName: s.nullish() }).nullish(),
         issuelinks,
       })

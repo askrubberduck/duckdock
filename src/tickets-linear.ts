@@ -8,7 +8,7 @@ import type { Kind, Rel, Req, TrackerPort } from './tickets.ts'
 const LINEAR = 'https://api.linear.app/graphql'
 const linearCat = (type?: string | null): Category =>
   type === 'completed' ? 'done' : type === 'canceled' ? 'canceled' : type === 'started' ? 'started' : 'todo'
-const ISSUE = 'identifier title url branchName priority updatedAt state { name type } assignee { name }'
+const ISSUE = 'identifier title url branchName priority updatedAt createdAt state { name type } assignee { name }'
 const RELATIONS = `relations { nodes { id type relatedIssue { ${ISSUE} } } } inverseRelations { nodes { id type issue { ${ISSUE} } } }`
 
 export function linearTicket(n: LinearNode): Ticket {
@@ -23,6 +23,7 @@ export function linearTicket(n: LinearNode): Ticket {
     ...(typeof n.priority === 'number' && { priority: n.priority }),
     ...(n.branchName && { branch: n.branchName }),
     updatedAt: n.updatedAt,
+    ...(n.createdAt && { createdAt: n.createdAt }),
   }
 }
 const linearRels = (i: LinearRelations): Rel[] =>
@@ -87,7 +88,7 @@ export function linearTracker(req: Req): TrackerPort {
     async view(key) {
       const d = await gql(
         LIN.view,
-        `query($id: String!) { issue(id: $id) { ${ISSUE} description priorityLabel createdAt creator { name } labels { nodes { name } } parent { identifier title } ${RELATIONS} children(first: 100) { nodes { ${ISSUE} } } comments(first: 50) { nodes { body createdAt user { name } } } } }`,
+        `query($id: String!) { issue(id: $id) { ${ISSUE} description priorityLabel creator { name } labels { nodes { name } } parent { identifier title } ${RELATIONS} children(first: 100) { nodes { ${ISSUE} } } comments(first: 50) { nodes { body createdAt user { name } } } } }`,
         { id: key },
       )
       if (!d.issue) throw none(key)

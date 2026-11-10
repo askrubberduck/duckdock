@@ -4,6 +4,7 @@ import { testRender } from '@opentui/react/test-utils'
 import { act, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 
+import { tk } from '../client/lane-fixture.ts'
 import { createMockClient, mockTickets } from '../client/mock.ts'
 import { state } from '../client/store.ts'
 import { asProjectId } from '../ids.ts'
@@ -697,5 +698,55 @@ test("a row's class: its chip with its limits as the tip; the row's menu sets an
   expect(await m.menu('ENG-162')).toEqual(expect.arrayContaining(['Class: light', 'Class: deep']))
   await m.menu('ENG-162', 'Class: deep')
   expect(chip()).toContain('title="deep (yours): up to $25 and 60 turns, 3 reviewer(s)">deep</span>')
+  m.done()
+})
+
+test("the line in sections, a header each (name · rows · note); queued and blocked rows compact; done on the shelf; the backlog from the project's tickets", async () => {
+  const mock = createMockClient(),
+    was = state.hosts
+  state.hosts = mock.hosts().map((h) => ({
+    ...h,
+    projects: h.projects.map((p) => (p.id === 'p1' ? { ...p, origin: 'o' } : p)),
+  }))
+  state.tickets.set('o', {
+    fetchedAt: 0,
+    tickets: [
+      { ...tk('ENG-162', 'on the line', 'To Do', 'todo') },
+      { ...tk('ENG-301', 'next up', 'To Do', 'todo'), createdAt: new Date(Date.now() - 2 * 86_400_000).toISOString() },
+    ],
+  })
+  const opened: string[] = []
+  const m = await mount({ tickets: mockTickets(), call: mock.call } as never, { openTicket: (k) => opened.push(k) })
+  const p1 = m.find((e) => e.props['data-project'] === 'p1')!
+  expect(
+    all(p1)
+      .filter((e) => e.type === 'tr' && e.props['data-sec'])
+      .map((e) => html(e).replace(/<[^>]+>/g, '')),
+  ).toEqual([
+    'needs you · 6',
+    'running · 1',
+    'queued · 4', // one of them queued, three at the gate: none to rerank
+    'blocked · 1 · waits on open blockers, holds no WIP place',
+    'held · 2',
+    'Done · kept · documents · releases · 2',
+  ])
+  expect(m.card('ENG-162')!.props.className).toContain('compact')
+  expect(html(m.card('ENG-169'))).toContain('fac-sts') // a full row: its path
+  expect(html(m.card('ENG-162'))).not.toContain('fac-sts')
+  const bl = m.find((e) => e.props['data-backlog'] !== undefined, p1)!
+  expect(html(bl).replace(/<[^>]+>/g, '|')).toContain('Backlog · 1 in the tracker · newest 1')
+  expect(
+    all(bl)
+      .filter((e) => e.type === 'button')
+      .map((e) => e.props['data-key']),
+  ).toEqual(['ENG-301']) // ENG-162 on the line
+  await act(async () =>
+    all(bl)
+      .find((e) => e.type === 'button')!
+      .props.onClick(),
+  )
+  expect(opened).toEqual(['ENG-301'])
+  state.tickets.delete('o')
+  state.hosts = was
   m.done()
 })

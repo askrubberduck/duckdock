@@ -102,6 +102,7 @@ export function jiraTicket(i: JiraIssue, site: string): Ticket {
     ...(f.assignee?.displayName && { assignee: f.assignee.displayName }),
     ...(f.priority?.name && { priority: JIRA_PRIORITY[f.priority.name] ?? 3 }),
     updatedAt: f.updated ?? '',
+    ...(f.created && { createdAt: f.created }),
   }
 }
 // A link with an outwardIssue reads "this <outward> that" (Blocks: this blocks that), an inwardIssue "this <inward>
@@ -145,7 +146,7 @@ export function jiraTracker(c: Trackers, req: Req): TrackerPort {
         ?? `${[who, 'statusCategory != Done', m?.project && `project = "${m.project.replace(/"/g, '')}"`].filter(Boolean).join(' AND ')} ORDER BY updated DESC`
       const j = await jira(
         JIRA.search,
-        `/rest/api/3/search/jql?${new URLSearchParams({ jql, fields: 'summary,status,assignee,updated', maxResults: '100' })}`,
+        `/rest/api/3/search/jql?${new URLSearchParams({ jql, fields: 'summary,status,assignee,updated,created', maxResults: '100' })}`,
       )
       return j.issues.map((i) => jiraTicket(i, c.jira!.site))
     },

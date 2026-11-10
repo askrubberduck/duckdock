@@ -5,11 +5,11 @@ import { Fragment, type Dispatch, type SetStateAction, type JSX } from 'react'
 
 import {
   acceptable,
+  backlogOf,
   epicOf,
   escapable,
   headOf,
   laneOf,
-  laneOrder,
   classable,
   classNames,
   critsOf,
@@ -22,6 +22,8 @@ import {
   pathText,
   queueIn,
   RELEASE_FACTS,
+  sectionsOf,
+  shelfOf,
   short,
   standing,
   titleOf,
@@ -30,6 +32,7 @@ import {
 } from '../client/lane.ts'
 import { providerOut } from '../client/look.ts'
 import { decisionModels } from '../client/models.ts'
+import { ago, state } from '../client/store.ts'
 import type { Loads } from '../client/system.ts'
 import { t } from '../i18n/index.ts'
 import { RUNNING, type FactoryItem, type Project, type Result, type Session, type SessionId } from '../protocol.ts'
@@ -96,17 +99,19 @@ export type LineActions = {
   setCtx: Dispatch<SetStateAction<{ at: Anchor; items: MenuItems } | null>>
   act: (p: Promise<unknown>) => Promise<void>
   chatOf: (host: string, i: FactoryItem, id?: SessionId | null) => Session | undefined
-  row: (p: FactoryProject, i: FactoryItem) => JSX.Element
+  row: (p: FactoryProject, i: FactoryItem, compact?: boolean) => JSX.Element
 }
 
 // A row of the queue: its title opens the ticket page (a proposal, no ticket yet: the Gate); Answer opens its Needs
 // you entry under it, answered in place (the same call: gone everywhere). A queued row drags to a new place in its
 // project's queue (factory.rank): dropped on another's top half, before it; on its bottom half, before the next one.
+// A compact row (queued, blocked: sectionsOf; the done shelf) is one line, its path off, the release it shipped in there.
 export const lineRow = (
   p: FactoryProject,
   i: FactoryItem,
   { client, answering, escaping, drag, inbox, needK, gateK }: LineModel,
   { go, openChat, openTicket, setGsel, setAnswering, setEscaping, setDrag, setCtx, act, chatOf }: LineActions,
+  compact = false,
 ) => {
   const k = `${p.host}/${p.id}/${i.key}`,
     pk = `${p.host}/${p.id}/`,
@@ -206,7 +211,9 @@ export const lineRow = (
   return (
     <Fragment key={i.key}>
       <tr
-        className={[s.tone, drag === k && 'dragging', target && 'drop-ok'].filter(Boolean).join(' ')}
+        className={[s.tone, compact && 'compact', drag === k && 'dragging', target && 'drop-ok']
+          .filter(Boolean)
+          .join(' ')}
         data-key={i.key}
         data-state={i.state}
         data-lane={laneOf(i)}
@@ -263,10 +270,14 @@ export const lineRow = (
           {i.parent && <span className="dim"> · {epicOf(i)}</span>}
         </td>
         <td>
-          <Path
-            p={p}
-            i={i}
-          />
+          {compact ? (
+            i.release && <span className="mono dim">{i.release}</span>
+          ) : (
+            <Path
+              p={p}
+              i={i}
+            />
+          )}
         </td>
         <td title={s.text}>
           <StatePip state={i.state} /> <span className={`fac-why ${s.tone}`}>{s.text}</span>
@@ -378,7 +389,7 @@ export const factoryLine = (
     first,
     banner,
   }: LineModel,
-  { setUp, setTick, setBare, setCtx, act, row }: LineActions,
+  { openTicket, setUp, setTick, setBare, setCtx, act, row }: LineActions,
 ) => (
   <>
     {banner && (
@@ -488,7 +499,12 @@ export const factoryLine = (
           {projects.map((p) => {
             const pk = `${p.host}/${p.id}`,
               un = unownedOf(p.items),
-              rows = laneOrder(p.items).filter((i) => bare !== pk || unowned(i)),
+              on = p.items.filter((i) => bare !== pk || unowned(i)),
+              secs = sectionsOf(on, p.items),
+              shelf = shelfOf(on),
+              origin = state.hosts.find((h) => h.name === p.host)?.projects.find((x) => x.id === p.id)?.origin,
+              tl = origin ? state.tickets.get(origin) : undefined,
+              backlog = backlogOf(tl?.tickets ?? [], p.items),
               hd = p.config && headOf(p.items, p.config)
             return (
               <div
@@ -589,7 +605,7 @@ export const factoryLine = (
                   )}
                 </div>
                 {releaseRow(p, client, act)}
-                {rows.length > 0 && (
+                {(shelf.of > 0 || secs.some((x) => x.rows.length)) && (
                   <table className="fac-q">
                     <colgroup>
                       <col style={{ width: 96 }} />
@@ -609,8 +625,62 @@ export const factoryLine = (
                         <th />
                       </tr>
                     </thead>
-                    <tbody>{rows.map((i) => row(p, i))}</tbody>
+                    {secs.map((x) => (
+                      <tbody key={x.lane}>
+                        <tr
+                          className="fac-sec"
+                          data-sec={x.lane}
+                        >
+                          <th colSpan={6}>
+                            {[
+                              t(`factory.sec.${x.lane}`),
+                              x.rows.length,
+                              x.note && t(x.note === 'blocked' ? 'factory.sec.blockedNote' : 'factory.sec.dragNote'),
+                            ]
+                              .filter((v) => v !== undefined)
+                              .join(' · ')}
+                          </th>
+                        </tr>
+                        {x.rows.map((i) => row(p, i, x.compact))}
+                      </tbody>
+                    ))}
+                    {shelf.of > 0 && (
+                      <tbody>
+                        <tr
+                          className="fac-sec"
+                          data-sec="done"
+                        >
+                          <th colSpan={6}>
+                            {t('factory.shelf')} · {shelf.of}
+                          </th>
+                        </tr>
+                        {shelf.rows.map((i) => row(p, i, true))}
+                      </tbody>
+                    )}
                   </table>
+                )}
+                {backlog.of > 0 && (
+                  <div
+                    className="fac-backlog"
+                    data-backlog
+                  >
+                    <div className="fac-sech">
+                      {t('work.col.backlog')} · {t('factory.backlogOf', { of: backlog.of, n: backlog.rows.length })}
+                    </div>
+                    {backlog.rows.map((x) => (
+                      <button
+                        key={x.key}
+                        className="fac-blrow"
+                        data-key={x.key}
+                        disabled={!openTicket}
+                        onClick={() => openTicket?.(x.key)}
+                      >
+                        <span className="mono">{x.key}</span>
+                        <span className="grow">{x.title}</span>
+                        <span className="dim">{ago(Date.now() - Date.parse(x.createdAt ?? x.updatedAt))}</span>
+                      </button>
+                    ))}
+                  </div>
                 )}
               </div>
             )
