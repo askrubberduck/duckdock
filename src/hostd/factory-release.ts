@@ -581,18 +581,19 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     if (!dir || halted(project)) return
     const h = settings.hostEnv(),
       env = gitEnv(h)
-    const git = async (args: string[], cwd = dir) =>
-      (await runFile(['git', ...args], { cwd, env, timeoutMs: 60_000 })).stdout.trim()
+    const git = (args: string[]) => tryGit(dir, args, env, 60_000) // null: failed, nothing decided
     if ((await fetchOf(dir, fetched, env)).code !== 0) return
     const base = await headOf(dir, heads, env),
       cand = await git(['rev-parse', '-q', '--verify', `refs/remotes/origin/${base}^{commit}`])
-    if (!/^[0-9a-f]{40}$/.test(cand)) return
-    const tag =
-      (await git(['tag', '--merged', cand, '--sort=-version:refname']))
-        .split('\n')
-        .find((x) => VERSION.test(x) && x.length <= 100) ?? null
-    const range = new Set((await git(['rev-list', tag ? `${tag}..${cand}` : cand])).split('\n'))
-    const since = tag ? Number(await git(['log', '-1', '--format=%ct', tag])) * 1000 : 0,
+    if (!cand || !/^[0-9a-f]{40}$/.test(cand)) return
+    const tags = await git(['tag', '--merged', cand, '--sort=-version:refname'])
+    if (tags === null) return
+    const tag = tags.split('\n').find((x) => VERSION.test(x) && x.length <= 100) ?? null
+    const revs = await git(['rev-list', tag ? `${tag}..${cand}` : cand]),
+      tagged = tag ? await git(['log', '-1', '--format=%ct', tag]) : '0'
+    if (revs === null || tagged === null) return
+    const range = new Set(revs.split('\n'))
+    const since = Number(tagged) * 1000,
       at = cand.slice(0, 12)
     const runOf = (key: string, run: number) =>
       ((x) => (x?.run === run ? x : store.runOf(project, key, run)))(get(project, key))
@@ -641,8 +642,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       se = settings.scriptEnv(project, true)
     const sh = (command: string, wt: string, ms: number) =>
       runFile([shell, '-lc', command], { cwd: wt, env: se.env, timeoutMs: ms })
-    const clean = async (wt: string) =>
-      (await runFile(['git', 'status', '--porcelain'], { cwd: wt, env, timeoutMs: 60_000 })).stdout.trim() === ''
+    const clean = async (wt: string) => (await tryGit(wt, ['status', '--porcelain'], env, 60_000)) === '' // unread: not clean
     const how = (o: { code: number | null }, ms: number) =>
       o.code === null ? `timed out after ${ms / 1000} s` : `exit ${o.code}`
     let next = releaseNext(rel, sw, cand)
@@ -679,7 +679,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     const made =
       out?.code === 0
         ? (await git(['tag', '--contains', cand, '--sort=version:refname']))
-            .split('\n')
+            ?.split('\n')
             .find((x) => VERSION.test(x) && x.length <= 100 && x !== tag)
         : undefined
     const result = !out
