@@ -101,7 +101,11 @@ export function formAnswer(f: { fields: OcFormField[] }, answers: string[][]): R
 }
 // duckdock's MCP server as a config layer (OPENCODE_CONFIG_CONTENT, merged over the user's config files), added to
 // one the env already has; one that is not a JSON object is left alone, without it.
-export function opencodeEnv(env: Record<string, string> | undefined, mcp: AdapterStart['mcp']) {
+export function opencodeEnv(
+  env: Record<string, string> | undefined,
+  mcp: AdapterStart['mcp'],
+  servers: AdapterStart['servers'] = {},
+) {
   if (!mcp) return env
   let cfg
   try {
@@ -113,8 +117,16 @@ export function opencodeEnv(env: Record<string, string> | undefined, mcp: Adapte
   } catch {
     return env
   }
-  const duckdock = { type: 'local', command: [mcp.command, ...mcp.args], environment: mcp.env }
-  return { ...env, OPENCODE_CONFIG_CONTENT: JSON.stringify({ ...cfg, mcp: { ...cfg.mcp, duckdock } }) }
+  const local = (x: NonNullable<AdapterStart['mcp']>) => ({
+    type: 'local',
+    command: [x.command, ...x.args],
+    environment: x.env,
+  })
+  const ours = Object.fromEntries(Object.entries(servers).map(([n, x]) => [n, local(x)]))
+  return {
+    ...env,
+    OPENCODE_CONFIG_CONTENT: JSON.stringify({ ...cfg, mcp: { ...cfg.mcp, ...ours, duckdock: local(mcp) } }),
+  }
 }
 // A prompt's images: data URIs (opencode v2's prompt takes files by URI).
 export const opencodeFiles = (images?: AdapterImage[]) =>
@@ -597,7 +609,7 @@ async function start(opts: AdapterStart): Promise<Adapter> {
   let model = splitModel(opts.model)
   let effort = opts.effort
   let agent = opts.options?.agent
-  const srv = await serve({ ...opts, env: opencodeEnv(opts.env, opts.mcp), untrusted: !opts.trusted })
+  const srv = await serve({ ...opts, env: opencodeEnv(opts.env, opts.mcp, opts.servers), untrusted: !opts.trusted })
   const { p, auth, api } = srv
   let stopped = false
   const st = newState()

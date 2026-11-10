@@ -41,6 +41,9 @@ With a hub, your client gives the hub the tracker tokens, as in Sync mode, unles
 relays tickets to its members' agents, so they get tickets with no client open. The members keep the agents mode
 you set: in Relay, an open client relays to them too; in Sync, they also hold the tokens themselves.
 
+The hub's project MCP servers (README, Project MCP servers) serve its members' chats too: a member's chat calls the
+hub, which runs the server. While the hub is unreachable, such a call fails with "no host runs MCP server …".
+
 ### Updating and restarting hostd
 
 A packaged client (the app, or a built `duckdock`) brings an older hostd up to its own version by itself when

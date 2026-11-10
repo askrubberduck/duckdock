@@ -1749,6 +1749,13 @@ export interface Methods {
   // This host becomes the hub of members (none: not a hub): it keeps a connection to each, as a client does, without
   // a client open. key: its public ssh key, for each member's authorized_keys.
   'hub.set': [ParamsOf['hub.set'], { key: string }]
+  // Project MCP servers (HostSettings.mcp) for this host's chats whose repo they list. offer: this connection runs
+  // these (a hub, hub.ts): it answers their mcp.ask, the newest offerer of a name first. relay: `duckdock mcp --relay`'s
+  // call, token as tracker.call's: this host's own server of that name for the chat's origin, else asked of the newest
+  // offerer of one (an error when none, or no answer in 80 s). answer: an mcp.ask's, from the connection it went to.
+  'mcp.offer': [ParamsOf['mcp.offer'], {}]
+  'mcp.relay': [ParamsOf['mcp.relay'], unknown]
+  'mcp.answer': [ParamsOf['mcp.answer'], {}]
   // Agent ticket access, relayed (tracker.ask) to a client that holds the tracker tokens. on: this connection answers
   // tracker.ask from now on (off, or its close: no longer).
   'tracker.offer': [ParamsOf['tracker.offer'], {}]
@@ -1979,6 +1986,7 @@ export type Method = keyof Methods
 // the line (session.message, session.start's first message, factory.propose, factory.submit) waits for the user's
 // deliver or go (or the owner's auto rule).
 export const AGENT_METHODS: readonly Method[] = [
+  'mcp.relay',
   'session.peers',
   'session.message',
   'session.start',
@@ -2103,6 +2111,9 @@ export interface Notifications {
   // trusted: the chat's project file is trusted (writes are refused otherwise).
   'tracker.ask': { id: string; op: TrackerOp; args: TrackerArgs; trusted: boolean }
   hub: { members: string[] } // hub.set changed this host's members (none: no longer a hub)
+  // To the newest connection that offered server for origin: run method with params there for a chat of that git
+  // origin, answer with mcp.answer.
+  'mcp.ask': { id: string; server: string; method: 'tools/list' | 'tools/call'; params: unknown; origin: string }
 }
 
 export type RpcRequest = { id: number; method: string; params: unknown }
@@ -2199,6 +2210,8 @@ export interface AdapterStart {
   // duckdock's own MCP server (`duckdock mcp`, stdio), named "duckdock", added beside the user's: present when hostd
   // can serve its calls. env: on top of what the agent gives a stdio server.
   mcp?: { command: string; args: string[]; env: Record<string, string> }
+  // Project MCP servers (`duckdock mcp --relay <name>`), by name, beside it: none in a read-only chat.
+  servers?: Record<string, { command: string; args: string[]; env: Record<string, string> }>
   // A long-lived child the adapter spawned in its own process group; hostd kills the group on its next start if it
   // outlives a crash. Returns what to call once the child is gone.
   spawned?: (pid: number) => () => void

@@ -12,12 +12,14 @@ import { aliasOf, kv } from '../client/sshconfig.ts'
 import type { Client } from '../client/types.ts'
 import type { Params } from '../protocol.ts'
 import type { Trackers } from '../tickets.ts'
+import type { McpRunner } from './mcp-run.ts'
 import { runFile } from './proc.ts'
 
 // What a member's block may say: where it is and as whom. Anything else (ProxyCommand, LocalCommand, …) would run here.
 const KEYS = new Set(['host', 'hostname', 'user', 'port'])
 
-export function createHub(home: string, log: (s: string) => void, trackers: () => Trackers) {
+// run: this host's MCP servers, offered to the members and run here for their chats.
+export function createHub(home: string, log: (s: string) => void, trackers: () => Trackers, run?: McpRunner) {
   const dir = join(home, 'hub'),
     config = join(dir, 'ssh_config'),
     key = join(dir, 'id_ed25519')
@@ -30,7 +32,7 @@ export function createHub(home: string, log: (s: string) => void, trackers: () =
   const connect = () => {
     disconnect()
     const names = members()
-    client = names.length ? createClient(names, { read: trackers }, log, { config }) : null
+    client = names.length ? createClient(names, { read: trackers }, log, { config, ...(run && { mcp: run }) }) : null
   }
   let made: Promise<string> | undefined // single-flight: two sets at once make one key
   const pub = () =>

@@ -125,6 +125,30 @@ the ticket the workspace branch names. Relay asks through your connected client 
 Sync copies them to each host as secrets and works with the client offline. With a hub (`duckdock host hub`), the hub gets them in Relay mode too and relays to the other hosts with the client offline. `ticket_comment` and `ticket_move`
 are listed only in a trusted project, and in an `ask` chat wait for approval like any other tool.
 
+## Project MCP servers
+
+A host can run your own stdio MCP servers for the chats of chosen repos. Declare them in its host settings:
+
+```toml
+[mcp.figma]
+command = "npx"
+args = ["-y", "figma-mcp"]
+env = { FIGMA_TOKEN = "${secret:FIGMA_TOKEN}" }
+repos = ["git@github.com:acme/app.git"]
+```
+
+A chat whose project's git origin is in `repos` gets the server under its name. Reviewer and role chats do not.
+The host starts the server at the first call and keeps one process for all chats. Only tools pass through:
+resources, prompts and sampling do not. On a hub (`duckdock host hub`), the hub runs the servers it declares and
+its members' chats call them through it, with no client open.
+
+- A server is matched by the project's `git remote` origin, which an agent that can write the repo can change. Give
+  a server only what that project's agents may use.
+- A chat gets its servers when its agent starts. A server added later, or a hub that came up later, reaches it at
+  its next start.
+- A server's name replaces the agent's own MCP server of that name in those chats.
+- What a server answers has its env's secrets masked.
+
 ## Upgrading
 
 ```bash

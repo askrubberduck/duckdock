@@ -34,6 +34,7 @@ type Mcp = {
   who(token: unknown): SessionId | undefined
   before?(session: SessionId, input: unknown, ask: string): Promise<TicketBefore | 'busy' | null>
   decided?(session: SessionId, ask: string, allow: boolean): void
+  servers?(session: SessionId, duckdock: NonNullable<AdapterStart['mcp']>): AdapterStart['servers'] // mcp-relay.ts
 }
 type Check = (
   agent: AgentKind,

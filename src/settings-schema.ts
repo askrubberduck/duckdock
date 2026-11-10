@@ -333,6 +333,16 @@ export type FactoryWriteRule = z.infer<typeof factoryWriteRule>
 export type FactorySettings = z.infer<typeof factorySettings>
 export type FactoryRole = z.infer<typeof factoryRole>
 
+// A project MCP server's name: an agent's server key (codex's a dotted config key); duckdock's own is taken.
+export const mcpName = rule<string>(
+  'letters, digits, _ and - (up to 40), not duckdock',
+  (v) => isStr(v) && /^(?!duckdock$)[A-Za-z0-9][\w-]{0,39}$/.test(v),
+)
+const strs = z.array(str, { error: 'a list of strings' })
+// A stdio MCP server this host runs for the chats of repos (git origins): its own, and as a hub its members' (hub.ts,
+// mcp-relay.ts). env as an agent's, ${secret:…} included.
+const mcpServer = z.strictObject({ command: str, args: strs.optional(), env: env.optional(), repos: strs }, TABLE)
+
 export const hostSettings = table({
   agents: z.partialRecord(z.enum(AGENTS), agentSettings, TABLE),
   env,
@@ -351,6 +361,7 @@ export const hostSettings = table({
   factory: factorySettings,
   // Roles for every project's line; a project role of the same name merges over the host's.
   roles,
+  mcp: z.record(mcpName, mcpServer, TABLE), // project MCP servers, by name
   // the TypeSafe the factory's typesafe specs call (WATCH_MODEL); default TYPESAFE_MODEL, TYPESAFE_URL
   typesafe: table({
     model: rule<string>('a model name', (v) => isStr(v) && !!v.trim()),

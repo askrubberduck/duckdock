@@ -56,6 +56,8 @@ import { checkLog, gh, listPrs, viewPr } from './gh.ts'
 import { gitSigning } from './git.ts'
 import { createHub } from './hub.ts'
 import { eventBytes, fit, HEAVY, limits } from './limits.ts'
+import { createMcpRelay } from './mcp-relay.ts'
+import { createMcpRunner } from './mcp-run.ts'
 import { startedByUs } from './peer.ts'
 import { reloadPath, runFile, which } from './proc.ts'
 import { capRedacted } from './redact.ts'
@@ -438,6 +440,19 @@ export async function startServer(
     role: (id) => db.sessionOpts(id).factory === true && !!db.sessionOpts(id).role && !db.sessionOpts(id).product,
     product: (id) => db.sessionOpts(id).factory === true && db.sessionOpts(id).product === true,
   })
+  const runner = createMcpRunner(() => settings.get({}).host.mcp, settings.mcpEnv, home)
+  const relay = createMcpRelay<Sock>({
+    run: runner,
+    who: (t) => trackers.who(t),
+    origin: (id) => {
+      const s = db.get(id),
+        p = s && db.project(s.workspace.projectId)
+      return p && settings.view(p).origin
+    },
+    allowed: (id) => !db.sessionOpts(id).role && !db.sessionOpts(id).reviewOf, // read-only chats: none
+    ask: (s, p) => send(s, { method: 'mcp.ask', params: p }),
+  })
+
   // Transcript roots: the agent's home dir (CLAUDE_CONFIG_DIR, CODEX_HOME) as hostd's env, the host settings and
   // each project's local settings and each chat's own session settings (live or archived) set it; unset, the default
   // under $HOME. A ${secret:…} one is no path.
@@ -496,7 +511,7 @@ export async function startServer(
     scripts,
     blobs,
     (agent, e) => liveUsage(agent, e),
-    trackers,
+    { ...trackers, servers: relay.specs },
   )
   remote = createRemote(db, { ...sessions, configure: (p) => sessions.configure(p, checkModel) })
   remote.resume()
@@ -790,8 +805,10 @@ export async function startServer(
     home,
     (s) => console.error(`duckdock hostd: hub: ${s}`),
     () => settings.trackers(),
+    runner,
   )
   life.add(hub.stop)
+  life.add(runner.stop)
   life.every(
     limits.prPollMs,
     async () => {
@@ -982,7 +999,15 @@ export async function startServer(
     'pr.merge': prAct('merge', '--squash'),
     'pr.checkLog': prCheckLog,
     'settings.get': settings.get,
-    'settings.setHost': settings.setHost,
+    'settings.setHost': (p) => {
+      const r = settings.setHost(p)
+      runner.prune() // a server changed or gone stops; the members get the new list
+      void hub.trackersChanged()?.catch((e: Error) => console.error(`duckdock hostd: hub: ${e.message}`))
+      return r
+    },
+    'mcp.offer': relay.offer,
+    'mcp.relay': relay.relay,
+    'mcp.answer': relay.answer,
     'settings.setLocal': settings.setLocal,
     'settings.trust': (p: Params<'settings.trust'>) => trusted(p.project, settings.trust(p)),
     'settings.untrust': (p: Params<'settings.untrust'>) => trusted(p.project, settings.untrust(p)),
@@ -1155,6 +1180,7 @@ export async function startServer(
       close(s) {
         conns.delete(s)
         trackers.closed(s)
+        relay.closed(s)
       },
     },
   })
