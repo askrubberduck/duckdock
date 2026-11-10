@@ -87,7 +87,7 @@ export type Deps = {
     project: ProjectId,
     items: TicketDraft[],
   ) => Promise<{ created: { key: string }[]; error?: string } | null>
-  tell: (project: ProjectId, key: string, text: string, comment?: string) => Promise<{ id: string } | null | unknown>
+  tell: (project: ProjectId, key: string, text: string, comment?: string) => Promise<{ id: string } | null>
   ticketOf: (project: ProjectId, key: string) => Promise<TicketView | null>
   released: (project: ProjectId, key: string, version: string) => Promise<unknown>
   listOf: (project: ProjectId) => Promise<TicketList | null>
@@ -261,7 +261,7 @@ export function createFactory(
     key: string,
     text: string,
     comment?: string,
-  ) => Promise<{ id: string } | null | unknown> = async () => null,
+  ) => Promise<{ id: string } | null> = async () => null,
   ticketOf: (project: ProjectId, key: string) => Promise<TicketView | null> = async () => null,
   released: (project: ProjectId, key: string, version: string) => Promise<unknown> = async () => null,
   listOf: (project: ProjectId) => Promise<TicketList | null> = async () => null,
