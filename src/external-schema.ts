@@ -665,3 +665,5 @@ export const systemoneAnswer = obj({
   probabilities: z.record(z.string(), n.nullable()).nullish(),
 })
 export type Systemone = z.infer<typeof systemone>
+// GET <base>/models (with the key): the model ids typesafe:<model> takes (fixtures/systemone-models.json).
+export const systemoneModels = obj({ models: list(obj({ name: s })) })

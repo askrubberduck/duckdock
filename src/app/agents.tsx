@@ -23,6 +23,7 @@ import {
   type AgentSettings,
   type HostSettings,
   type HostStatus,
+  type Result,
   type ToolStatus,
 } from '../protocol.ts'
 import { load, peek, slotsFor } from './models.tsx'
@@ -45,7 +46,7 @@ import {
   type Rows,
 } from './settings-kit.tsx'
 import { AgentGlyph, Chev, Icon } from './ui/icons.tsx'
-import { MenuButton, Seg, type MenuItems } from './ui/menu.tsx'
+import { Chip, MenuButton, Seg, type MenuItems } from './ui/menu.tsx'
 import { ConfirmDialog, IconButton, Switch } from './ui/ui.tsx'
 import { type UsageOf, Usage, useUsage, MiniUsage } from './usage.tsx'
 
@@ -1046,6 +1047,18 @@ export function TypeSafeRow({
       if (value === null) await client.call(host, 'secret.delete', { name: TYPESAFE_KEY })
       await reloadSecrets()
     })
+  // The models the API lists, asked each time the row opens with a key set (and when the URL or the key changes); a
+  // closed row keeps the last list; a failure keeps the text field.
+  const url = hs.typesafe?.url
+  const [listed, listErr] = useLoad(
+    (): Promise<Result<'typesafe.models'> | null> =>
+      open && h.connected && set ? client.call(host, 'typesafe.models', {}) : Promise.resolve(listed),
+    [host, h.connected, open, url, set],
+    [host, url, set],
+  )
+  const model = hs.typesafe?.model ?? '',
+    names = listed?.models ?? [],
+    listFail = listed?.error || listErr
   const field = (k: 'model' | 'url', placeholder: string) => (
     <AutoField
       label={t(`agents.typesafe.${k}`)}
@@ -1088,7 +1101,27 @@ export function TypeSafeRow({
               used={set}
               save={(v) => save(v)}
             />
-            {field('model', TYPESAFE_MODEL)}
+            {names.length ? (
+              <div className="field">
+                <span>{t('agents.typesafe.model')}</span>
+                <Chip
+                  name="typesafe-model"
+                  value={model}
+                  options={[
+                    { value: '', label: `${t('common.default')} · ${TYPESAFE_MODEL}` },
+                    ...(model && !names.includes(model) ? [model] : [])
+                      .concat(names)
+                      .map((m) => ({ value: m, label: m })),
+                  ]}
+                  onChange={(v) => void s.go(() => setHost({ typesafe: { model: v || null } }))}
+                />
+              </div>
+            ) : (
+              <>
+                {field('model', TYPESAFE_MODEL)}
+                {listFail && <small className="dim">{t('agents.typesafe.modelsFailed', { error: listFail })}</small>}
+              </>
+            )}
             {field('url', TYPESAFE_URL)}
             <small className="dim">{t('agents.typesafe.note')}</small>
             <Err e={sign.err || s.err} />

@@ -8,6 +8,7 @@ import { createMockClient } from '../client/mock.ts'
 import { TYPESAFE_KEY } from '../protocol.ts'
 import { defaultModel, TypeSafeRow } from './agents.tsx'
 import { all } from './factory-harness.tsx'
+import { Chip } from './ui/menu.tsx'
 
 // Settings › Agents' row names an agent's default model: the loadout's slot, else the host's setting, else the CLI's own.
 test("defaultModel: loadout slot, then host setting, then the CLI's default", () => {
@@ -50,8 +51,42 @@ test('TypeSafe row: key set by secret.set, model and base URL by setHost typesaf
   await settle()
   expect(chip().chip).toBe('keySet')
   expect((await mock.call('local', 'secret.list', {})).map((x) => x.name)).toContain(TYPESAFE_KEY)
-  await act(async () => void (await find((e) => e.props.name === 'typesafe-model').props.save('jev-2')))
+  // the model: a pick of what typesafe.models lists (the mock's), blank the default
+  const pick = find((e) => e.type === Chip && e.props.name === 'typesafe-model').props
+  expect(pick.options.map((o: { value: string }) => o.value)).toEqual(['', 'jev-latest', 'jev-2', 'jev-mini'])
+  await act(async () => void pick.onChange('jev-2'))
   await act(async () => void (await find((e) => e.props.name === 'typesafe-url').props.save('')))
   expect(patches).toEqual([{ typesafe: { model: 'jev-2' } }, { typesafe: { url: null } }])
+  r.renderer.destroy()
+})
+
+// The API refuses the listing: the model stays a text field, the error beside it.
+test('TypeSafe row: a failed typesafe.models keeps the text field and shows the error', async () => {
+  const mock = createMockClient()
+  await mock.call('local', 'secret.set', { name: TYPESAFE_KEY, value: 'k' }) // no key, no listing asked
+  const client = {
+      call: (host: string, m: string, p: never) =>
+        m === 'typesafe.models' ? Promise.resolve({ models: [], error: 'HTTP 403' }) : mock.call(host, m as never, p),
+    } as never,
+    h = { name: 'local', connected: true } as never
+  let el: ReactNode
+  function Host() {
+    el = TypeSafeRow({
+      client,
+      h,
+      hs: { typesafe: { model: 'jev-9' } },
+      setHost: async () => {},
+      open: true,
+      toggle() {},
+    })
+    return <text>typesafe</text>
+  }
+  const r = await testRender(<Host />, { width: 20, height: 2 })
+  await act(async () => {
+    await Bun.sleep(30)
+    await r.renderOnce()
+  })
+  expect(all(el).find((e) => e.props.name === 'typesafe-model')!.props.value).toBe('jev-9')
+  expect(all(el).some((e) => e.type === 'small' && String(e.props.children).includes('HTTP 403'))).toBe(true)
   r.renderer.destroy()
 })

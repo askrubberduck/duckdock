@@ -1108,6 +1108,7 @@ export const en = {
   'agents.ghNote':
     'gh\'s login on this host. Answer Y to "Authenticate Git" so git over HTTPS uses it too (later: gh auth setup-git).',
   'agents.typesafe.model': 'model',
+  'agents.typesafe.modelsFailed': 'could not list the models: {error}',
   'agents.typesafe.url': 'base URL',
   'agents.typesafe.note':
     "The factory's watch and decide can use TypeSafe (System One, typesafe.ai); pick it per project on the Factory screen.",

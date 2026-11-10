@@ -1114,6 +1114,7 @@ export const ru: Record<keyof typeof en, string> = {
   'agents.ghNote':
     'Вход gh на этом хосте. Ответьте Y на «Authenticate Git», чтобы git по HTTPS тоже им пользовался (позже: gh auth setup-git).',
   'agents.typesafe.model': 'модель',
+  'agents.typesafe.modelsFailed': 'не удалось получить список моделей: {error}',
   'agents.typesafe.url': 'базовый URL',
   'agents.typesafe.note':
     'Watch и decide фабрики могут использовать TypeSafe (System One, typesafe.ai); выбирается для проекта на экране «Фабрика».',
