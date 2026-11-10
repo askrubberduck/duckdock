@@ -8,6 +8,7 @@ import { t } from '../i18n/index.ts'
 import { all, html, label } from './factory-harness.tsx'
 import { ModelField } from './models.tsx'
 import { FactoryPage } from './settings-host-factory.tsx'
+import { Chip } from './ui/menu.tsx'
 import { IconButton, Switch } from './ui/ui.tsx'
 
 const view = {
@@ -140,6 +141,15 @@ test('host Factory page: chips per layer; edits, ↺, the pool, roles and Resume
   expect(builder.props.agent).toBe('claude')
   expect(await sent(() => builder.props.set('sonnet'))).toEqual([
     ['settings.setHost', { patch: { factory: { model: 'sonnet' } } }],
+  ])
+
+  // A decision model: off in the project writes 'off' (over the host's), off on the host removes it.
+  const [hostDecide, hereDecide] = all(row('decide.model')).filter((e) => e.type === Chip)
+  expect(await sent(() => hereDecide!.props.onChange(''))).toEqual([
+    ['settings.setLocal', { project: 'p1', patch: { factory: { decide: { model: 'off' } } } }],
+  ])
+  expect(await sent(() => hostDecide!.props.onChange(''))).toEqual([
+    ['settings.setHost', { patch: { factory: { decide: { model: null } } } }],
   ])
 
   const input = (name: string) => find((e) => e.type === 'input' && e.props['aria-label'] === name)

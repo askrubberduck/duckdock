@@ -1413,6 +1413,8 @@ export const en = {
   'factorySettings.groupHint.classes': 'The gate sets a class once; the class sets the budget and the reviewers.',
   'factorySettings.group.queue': 'Queue and wip',
   'factorySettings.groupHint.queue': 'All projects on this host share one queue; a project ranks its own items.',
+  'factorySettings.group.decide': 'Decisions',
+  'factorySettings.groupHint.decide': "The models that answer before the human and watch the product's decisions.",
   'factorySettings.group.pool': 'Reviewer pool',
   'factorySettings.groupHint.pool':
     "Reviewers take seats in this order; an out provider gives its seat to the next. A project's pool replaces the host's whole list.",
@@ -1437,6 +1439,10 @@ export const en = {
   'factorySettings.key.kinds.class': '{kind} tasks · class',
   'factorySettings.key.hostWip': 'items at once on this host, all projects (blank: no host limit)',
   'factorySettings.key.wip': 'items at once in this project, under the host ceiling',
+  'factorySettings.key.decide.model':
+    'decide model: answers fast questions before the product and the human (off: they answer)',
+  'factorySettings.key.watch.model':
+    "watch model: checks the product's decisions before they apply (off: the human confirms each)",
   'factorySettings.pool.agent': 'agent · model',
   'factorySettings.pool.on': 'on',
   'factorySettings.pool.now': 'now',

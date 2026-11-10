@@ -8,6 +8,9 @@ import { useState, useSyncExternalStore } from 'react'
 import {
   builderAgent,
   builderModel,
+  decisionLabel,
+  decisionOf,
+  decisionPatch,
   effortOff,
   entryOn,
   FACTORY_GROUPS,
@@ -27,7 +30,7 @@ import {
   valueOf,
 } from '../client/factory-keys.ts'
 import { fmtTime, providerOut } from '../client/look.ts'
-import { effortsOf, nextEffort } from '../client/models.ts'
+import { decisionModels, effortsOf, nextEffort } from '../client/models.ts'
 import { getVersion, subscribe } from '../client/store.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
@@ -39,9 +42,10 @@ import {
   type ReviewerEntry,
   reviewerText,
 } from '../protocol.ts'
-import { load, ModelField, peek } from './models.tsx'
+import { load, loadout, ModelField, peek } from './models.tsx'
 import { navProjects } from './prefs.ts'
 import { Err, Mark, Sec, remember, useLoad, useSave } from './settings-kit.tsx'
+import { Chip } from './ui/menu.tsx'
 import { IconButton, Switch } from './ui/ui.tsx'
 
 type Layer = 'host' | 'local'
@@ -164,6 +168,20 @@ export function FactoryPage({ client, h, init }: { client: Pick<Client, 'call'>;
           {own === undefined && <span className="ovr">{t('factorySettings.inherits')}</span>}
         </>
       )
+    if (k.kind === 'decision') {
+      const cur = decisionOf(own ?? inh)
+      return (
+        <>
+          <Chip
+            title={aria}
+            value={cur}
+            options={decisionModels(loadout(), cur, v!.host.typesafe?.model)}
+            onChange={(m) => void write(layer, decisionPatch(k, layer === 'host', m))}
+          />
+          {own === undefined && <span className="ovr">{t('factorySettings.inherits')}</span>}
+        </>
+      )
+    }
     if (k.path === 'model') {
       const agent = builderAgent(v!, layer === 'host')
       return model(
@@ -225,6 +243,7 @@ export function FactoryPage({ client, h, init }: { client: Pick<Client, 'call'>;
     const fromFile = pid && r.from === 'file'
     // the shown column's effort its builder model lacks: its chat would be refused
     const off = k.path === 'effort' && effortOff(v!, !pid, listed)
+    const val = (x: unknown) => (k.kind === 'decision' ? decisionLabel(x, v!.host.typesafe?.model) : shown(x))
     return (
       <tr
         key={rowId(k)}
@@ -258,7 +277,7 @@ export function FactoryPage({ client, h, init }: { client: Pick<Client, 'call'>;
           <td>
             {k.scope === 'host' ? null : fromFile ? (
               <span className="fileval mono">
-                {shown(r.file)}
+                {val(r.file)}
                 <span className="ovr">{t('factorySettings.inFile')}</span>
               </span>
             ) : (
@@ -266,7 +285,7 @@ export function FactoryPage({ client, h, init }: { client: Pick<Client, 'call'>;
                 {editor(k, 'local', r.local, r.from === 'local' ? undefined : r.eff)}
                 {r.struck && r.from !== 'local' && (
                   <span className="ovr">
-                    {t('factorySettings.inFileIgnored')}: {shown(r.file)}
+                    {t('factorySettings.inFileIgnored')}: {val(r.file)}
                   </span>
                 )}
               </>

@@ -1,6 +1,9 @@
 import {
   builderAgent,
   builderModel,
+  decisionLabel,
+  decisionOf,
+  decisionPatch,
   effortOff,
   entryOn,
   modelPatch,
@@ -21,7 +24,7 @@ import {
   type From,
 } from '../../client/factory-keys.ts'
 import { fmtTime } from '../../client/look.ts'
-import { effortsOf, nextEffort } from '../../client/models.ts'
+import { decisionModels, effortsOf, nextEffort, type Slot } from '../../client/models.ts'
 import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import {
@@ -39,13 +42,15 @@ import { listing } from '../listing.ts'
 import { C } from '../views.tsx'
 import type { Item, Pop, Run, SetPop } from './pop.ts'
 
-// view: settings.get of the host (and project), undefined while it loads; providers: factory.list's out ones.
+// view: settings.get of the host (and project), undefined while it loads; providers: factory.list's out ones; slots:
+// the loadout, its claude models the decision keys' picks.
 export type FacSettingsModel = {
   host: string
   project?: ProjectId
   view?: SettingsView
   providers: ProviderOut[]
   projects: Pick<Project, 'id' | 'name'>[]
+  slots: Slot[] | undefined
 }
 export type FacSettingsActions = {
   call: Client['call']
@@ -57,11 +62,20 @@ export type FacSettingsActions = {
 type Opt = [key: string, label: string, pick: () => unknown]
 const LAYER: Record<From, string> = { default: C.faint, host: C.link, file: C.warn, local: C.ok }
 
+// A decision model's choice (decisionModels' options): o off, t typesafe, digits the rest; pick takes the value.
+export function decisionChoice(opts: { value: string; label: string }[], pick: (v: string) => unknown) {
+  const keyOf = (v: string, n: number) => (v === '' ? 'o' : v === 'typesafe' ? 't' : String(n - 1))
+  return {
+    hint: opts.map((o, n) => `${keyOf(o.value, n)} ${o.label}`).join(' · '),
+    opts: Object.fromEntries(opts.map((o, n) => [keyOf(o.value, n), () => pick(o.value)])),
+  }
+}
+
 // The host's factory settings: a project row (enter picks one, or the host only), then each group's keys, one row a
 // key (FACTORY_KEYS): its host value (* the default), its project value, the layer it comes from. Enter on a row: its
 // choice (p the project value, h the host's, r back to the host's); the pool's entries move by shift+↑↓.
 export function factorySettingsItems(
-  { host, project, view, providers, projects }: FacSettingsModel,
+  { host, project, view, providers, projects, slots }: FacSettingsModel,
   { call, run, setPop, clock, load }: FacSettingsActions,
 ): Item[] {
   const pname = projects.find((p) => p.id === project)?.name ?? project
@@ -136,44 +150,55 @@ export function factorySettingsItems(
   const col = (s: string) => cut(s, 12).padEnd(12)
   const from = (f: From) => t(`factorySettings.from.${f}`)
 
+  const typesafe = view.host.typesafe?.model
   const keyRow = (k: FacKey): Item => {
     const r = rowOf(view, k)
+    const val = (x: unknown) => (k.kind === 'decision' ? decisionLabel(x, typesafe) : shown(x))
     // the host only: a project's own layer is not read, the host's value or the default applies
     const f: From = project ? r.from : r.host === undefined ? 'default' : 'host'
     const hs = hostShown(r, k)
-    const hv = k.scope === 'project' ? '' : hs === undefined ? '·' : `${shown(hs)}${r.host === undefined ? '*' : ''}`
+    const hv = k.scope === 'project' ? '' : hs === undefined ? '·' : `${val(hs)}${r.host === undefined ? '*' : ''}`
     const pv =
       !project || k.scope === 'host'
         ? ''
         : r.local !== undefined
-          ? shown(r.local)
+          ? val(r.local)
           : r.file !== undefined
-            ? `${shown(r.file)}${r.struck ? '✕' : ''}`
+            ? `${val(r.file)}${r.struck ? '✕' : ''}`
             : '·'
     const name = label(k)
     // the shown column's effort its builder model lacks: its chat would be refused
     const off = k.path === 'effort' ? effortOff(view, !project, (a) => listing(call, host, a, project)) : ''
     const set = (onHost: boolean) => () =>
-      k.path === 'effort'
-        ? cycleEffort(
-            builderAgent(view, onHost),
-            builderModel(view, onHost),
-            shown(onHost ? r.host : r.local),
-            `${name} · ${layerName(onHost)}`,
-            (e) => put(patchAt(k.path, e || null), onHost),
-          )
-        : k.path === 'model'
-          ? pickModel(`${name} · ${layerName(onHost)}`, [builderAgent(view, onHost)], (a, m) =>
-              put(modelPatch(view, onHost, m, listing(call, host, a, project)), onHost),
+      k.kind === 'decision'
+        ? setPop({
+            k: 'choose',
+            at: clock(),
+            text: `${name} · ${layerName(onHost)}`,
+            ...decisionChoice(decisionModels(slots ?? [], decisionOf(onHost ? r.host : r.local), typesafe), (m) =>
+              put(decisionPatch(k, onHost, m), onHost),
+            ),
+          })
+        : k.path === 'effort'
+          ? cycleEffort(
+              builderAgent(view, onHost),
+              builderModel(view, onHost),
+              shown(onHost ? r.host : r.local),
+              `${name} · ${layerName(onHost)}`,
+              (e) => put(patchAt(k.path, e || null), onHost),
             )
-          : k.kind === 'bool'
-            ? put(patchAt(k.path, !(onHost ? hostShown(r, k) : r.eff)), onHost)
-            : prompt(`${name} · ${layerName(onHost)}`, shown(onHost ? r.host : r.local), (s) => {
-                const x = valueOf(k, s)
-                return s.trim() && x === undefined
-                  ? Promise.reject(new Error(t('factorySettings.bad', { key: name })))
-                  : put(patchAt(k.path, x ?? null), onHost)
-              })
+          : k.path === 'model'
+            ? pickModel(`${name} · ${layerName(onHost)}`, [builderAgent(view, onHost)], (a, m) =>
+                put(modelPatch(view, onHost, m, listing(call, host, a, project)), onHost),
+              )
+            : k.kind === 'bool'
+              ? put(patchAt(k.path, !(onHost ? hostShown(r, k) : r.eff)), onHost)
+              : prompt(`${name} · ${layerName(onHost)}`, shown(onHost ? r.host : r.local), (s) => {
+                  const x = valueOf(k, s)
+                  return s.trim() && x === undefined
+                    ? Promise.reject(new Error(t('factorySettings.bad', { key: name })))
+                    : put(patchAt(k.path, x ?? null), onHost)
+                })
     const opts: Opt[] = [
       ...(project && k.scope !== 'host' && f !== 'file'
         ? [['p', t('factorySettings.tui.editProject'), set(false)] as Opt]
@@ -195,7 +220,7 @@ export function factorySettingsItems(
       left: `${cut(name, pad).padEnd(pad)}  ${col(hv)}${project ? `  ${col(pv)}` : ''}`,
       right: off ? `${t('factorySettings.effortOff', { effort: off })} · ${from(f)}` : from(f),
       fg: off ? C.warn : r.struck && f !== 'file' ? C.dim : undefined,
-      run: () => choose(`${name}: ${shown(project ? r.eff : hostShown(r, k))} · ${from(f)}`, opts),
+      run: () => choose(`${name}: ${val(project ? r.eff : hostShown(r, k))} · ${from(f)}`, opts),
     }
   }
 

@@ -3,6 +3,7 @@
 // project's outcomes, lessons and log.
 import { Fragment, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction, type JSX } from 'react'
 
+import { decisionValue } from '../client/factory-keys.ts'
 import {
   acceptable,
   backlogOf,
@@ -599,7 +600,7 @@ export const factoryLine = (
                               act(
                                 client.call(p.host, 'settings.setLocal', {
                                   project: p.id,
-                                  patch: { factory: { [k]: { model: model || 'off' } } },
+                                  patch: { factory: { [k]: { model: decisionValue(false, model) } } },
                                 }),
                               )
                             }

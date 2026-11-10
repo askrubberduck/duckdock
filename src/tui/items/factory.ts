@@ -1,3 +1,4 @@
+import { decisionValue } from '../../client/factory-keys.ts'
 import {
   acceptable,
   candidateFacts,
@@ -48,6 +49,7 @@ import { statePip } from '../cards.tsx'
 import { cut, width } from '../keys.ts'
 import { writesDoc } from '../lane.ts'
 import { C } from '../views.tsx'
+import { decisionChoice } from './factory-settings.ts'
 import { factCells, pathSegs, segW, termPanel } from './factory-term.ts'
 import type { Item, Pop, Run, Cell, SetPop } from './pop.ts'
 
@@ -153,24 +155,17 @@ export function factoryItems(
         const spec = (k: 'watch' | 'decide') => c?.[k]?.model ?? t('factory.modelOff').toLowerCase()
         const models = `${kn('watch').toLowerCase()} ${spec('watch')}${adm} · ${kn('decide').toLowerCase()} ${spec('decide')}`
         const pickModel = (k: 'watch' | 'decide', typesafe?: string) => {
-          const opts = decisionModels(slots ?? [], c?.[k]?.model, typesafe),
-            keyOf = (v: string, n: number) => (v === '' ? 'o' : v === 'typesafe' ? 't' : String(n - 1))
           setPop({
             k: 'choose',
             at: clock(),
             text: `${name}: ${kn(k)} ${spec(k)}`,
-            hint: opts.map((o, n) => `${keyOf(o.value, n)} ${o.label}`).join(' · '),
-            opts: Object.fromEntries(
-              opts.map((o, n) => [
-                keyOf(o.value, n),
-                () =>
-                  run(
-                    call(host, 'settings.setLocal', {
-                      project: id,
-                      patch: { factory: { [k]: { model: o.value || 'off' } } },
-                    }).then(reload),
-                  ),
-              ]),
+            ...decisionChoice(decisionModels(slots ?? [], c?.[k]?.model, typesafe), (model) =>
+              run(
+                call(host, 'settings.setLocal', {
+                  project: id,
+                  patch: { factory: { [k]: { model: decisionValue(false, model) } } },
+                }).then(reload),
+              ),
             ),
           })
         }
