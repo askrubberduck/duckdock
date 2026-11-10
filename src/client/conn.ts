@@ -257,6 +257,10 @@ export function createClient(
           emit({ type: m.method, host: name, ...m.params } as ClientUpdate) // TS does not correlate method and params here
         } else if (m.method === 'tracker.ask') {
           void answer(m.params)
+        } else if (m.method === 'hub') {
+          state.hub = m.params.members.length ? m.params.members : undefined
+          emit({ type: 'hosts' })
+          if (trackers) void syncTrackers()
         } else if (m.method === 'workspaceRemoved') {
           const { workspace } = m.params
           state.workspaces = state.workspaces.filter((x) => x.id !== workspace)
@@ -270,26 +274,30 @@ export function createClient(
     // tracker.sync (hostd then calls the trackers itself); off: neither. What another mode left there is removed. An
     // older hostd refuses these: its agents get no ticket tools. One run at a time per host, each with the config as
     // it is when it starts; asked for meanwhile, one more runs after it: the host ends as the latest config says.
-    let syncing = false,
+    // A hub (hub.ts) gets the tokens whatever the mode, short of off: it serves its members' agents. Through via (the
+    // hub's own connections) only the offer: the member's secrets and synced trackers stay its client's to set.
+    let syncing: Promise<void> | null = null,
       again = false
-    const syncTrackers = async () => {
-      if (syncing) return void (again = true)
-      syncing = true
-      try {
-        do {
-          again = false
-          await syncOnce()
-        } while (again)
-      } finally {
-        syncing = false
-      }
+    const syncTrackers = (): Promise<void> => {
+      if (syncing) return ((again = true), syncing)
+      return (syncing = (async () => {
+        try {
+          do {
+            again = false
+            await syncOnce()
+          } while (again)
+        } finally {
+          syncing = null
+        }
+      })())
     }
     const syncOnce = async () => {
       const c = trackers!.read(),
-        mode = c.agents ?? 'relay',
+        mode = state.hub?.length && c.agents !== 'off' ? 'sync' : (c.agents ?? 'relay'),
         sync = mode === 'sync'
       const warn = (e: unknown) =>
         console.warn(redact(`duckdock: ${name}: trackers not synced: ${(e as Error)?.message ?? e}`, trackerSecrets(c)))
+      if (via) return void (await rpc('tracker.offer', { on: !!(c.linear || c.jira) }).catch(warn))
       try {
         const had = await rpc('secret.list', {})
         const want = { linear: sync ? c.linear?.apiKey : undefined, jira: sync ? c.jira?.token : undefined }
@@ -453,6 +461,7 @@ export function createClient(
         const v = verdict(info!.version)
         state.version = info!.version
         state.home = info!.home
+        state.hub = info!.hub?.map((m) => m.name)
         state.outdated = v === 'ok' ? undefined : v === 'newer' ? 'client' : 'hostd'
         if (v === 'ok') replaced = deployed = false
         undeadline()
@@ -497,9 +506,7 @@ export function createClient(
           )
         return rpc(method, params)
       },
-      trackersChanged() {
-        if (trackers && state.connected) void syncTrackers()
-      },
+      trackersChanged: () => (trackers && state.connected ? syncTrackers() : Promise.resolve()),
       // Asked for (Reconnect now): the pending retry runs at once, its backoff starts over, and a failure is noticed again.
       retryNow() {
         if (!waiting || removed) return
@@ -550,9 +557,9 @@ export function createClient(
       ) // -1: exit event lost
     },
     // trackers.json changed (serve's trackers.set): connected hosts follow at once, the others on connect.
-    trackersChanged() {
+    async trackersChanged() {
       tickets?.clear()
-      hosts.forEach((h) => h.trackersChanged())
+      await Promise.all(hosts.map((h) => h.trackersChanged()))
     },
     async addHost(name) {
       const had = hosts.find((x) => x.state.name === name)

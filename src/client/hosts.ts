@@ -165,12 +165,14 @@ export async function main([cmd, alias]: string[]) {
     if ((cmd === 'hub' || cmd === 'unhub') && alias && (alias === 'local' || validAlias(alias))) {
       const { createClient } = await import('./conn.ts'),
         { setHub } = await import('./hub.ts')
-      const c = createClient([alias]),
+      const { readTrackers } = await import('./prefs.ts')
+      const c = createClient([alias], { read: () => readTrackers() }),
         until = Date.now() + 15_000
       while (Date.now() < until && !c.hosts()[0]?.connected) await Bun.sleep(100)
       if (!c.hosts()[0]?.connected) throw new Error(`host ${alias} is not connected`)
       const members = cmd === 'hub' ? hosts.filter((h) => h !== alias) : []
       await setHub(c.call, alias, members)
+      await c.trackersChanged?.() // a hub gets the tracker tokens: done before this exits
       console.log(members.length ? `${alias} is the hub of ${members.join(', ')}` : `${alias} is no hub`)
       return process.exit(0) // the client's reconnect timers would keep it running
     }

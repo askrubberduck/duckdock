@@ -37,6 +37,10 @@ ssh from this machine once first. A host behind `ProxyJump` or `ProxyCommand` ca
 `duckdock host unhub <alias>` ends it; the keys stay on the hosts. To move the hub, unhub the old one first.
 `host.info` lists the hub's members and whether each is connected.
 
+With a hub, your client gives the hub the tracker tokens, as in Sync mode, unless the agents mode is Off. The hub
+relays tickets to its members' agents, so they get tickets with no client open. The members keep the agents mode
+you set: in Relay, an open client relays to them too; in Sync, they also hold the tokens themselves.
+
 ### Updating and restarting hostd
 
 A packaged client (the app, or a built `duckdock`) brings an older hostd up to its own version by itself when

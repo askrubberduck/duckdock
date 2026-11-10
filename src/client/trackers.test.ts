@@ -93,7 +93,7 @@ test('sync on connect: tokens as secrets, which trackers synced, no offer', asyn
   expect(offers).toEqual([false])
 
   cfg = { agents: 'sync', linear: { apiKey: 'lin-tok2' } } // Jira cleared, Linear rotated
-  client.trackersChanged!()
+  void client.trackersChanged!()
   await until(() => offers.length === 2)
   expect(Object.fromEntries(secrets)).toEqual({ DUCKDOCK_LINEAR_KEY: 'lin-tok2' })
   expect(synced).toEqual({ linear: {} })
@@ -101,7 +101,7 @@ test('sync on connect: tokens as secrets, which trackers synced, no offer', asyn
 
 test('relay: what sync left is removed, the client offers and answers asks with its own trackers', async () => {
   cfg = { agents: 'relay', linear: { apiKey: 'lin-tok' } }
-  client.trackersChanged!()
+  void client.trackersChanged!()
   await until(() => offers.length === 3)
   expect(offers.at(-1)).toBe(true)
   expect(secrets.size).toBe(0)
@@ -125,7 +125,7 @@ test('relay: what sync left is removed, the client offers and answers asks with 
 test('off: no offer, nothing synced, asks refused', async () => {
   secrets.set('DUCKDOCK_JIRA_TOKEN', 'old')
   cfg = { agents: 'off', jira: JIRA }
-  client.trackersChanged!()
+  void client.trackersChanged!()
   await until(() => offers.length === 4)
   expect(offers.at(-1)).toBe(false)
   expect(secrets.size).toBe(0)
@@ -139,9 +139,9 @@ test('runs on one host never overlap: sync then relay on a slow host ends with n
   try {
     const n = offers.length
     cfg = { agents: 'sync', linear: { apiKey: 'lin-tok' }, jira: JIRA }
-    client.trackersChanged!()
+    void client.trackersChanged!()
     cfg = { agents: 'relay', linear: { apiKey: 'lin-tok' } } // while the sync is on its way
-    client.trackersChanged!()
+    void client.trackersChanged!()
     await until(() => offers.length === n + 2)
     expect(secrets.size).toBe(0)
     expect(synced).toBeNull()
