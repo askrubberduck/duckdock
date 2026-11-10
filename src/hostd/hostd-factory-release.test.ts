@@ -2,7 +2,7 @@
 // each missing fact holds the release with its reason on each included ticket; all met, the recipe runs once and the
 // tag it makes goes to the tickets. Scripted agents, a fake gh, a real origin.
 import { afterEach, expect, test } from 'bun:test'
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { git } from './git.ts'
@@ -118,6 +118,29 @@ test('a revert in the held window escapes the item and blocks the release (R2) t
   expect((await item('ENG-1')).unsettled).toBe(true) // the clients' Settle
   expect((await c.call('factory.settle', { project: p.id, key: 'ENG-1' })).unsettled).toBeUndefined()
   await shows('v0.2.0')
+}, 30_000)
+
+test('a failing git read decides nothing: no recipe till the last tag reads again', async () => {
+  const marks = await temp(),
+    bin = await temp(),
+    path = process.env.PATH
+  // git tag --merged fails while marks/fail exists: the last tag unknown, the range since it is too.
+  writeFileSync(
+    join(bin, 'git'),
+    `#!/bin/sh\nif [ "$1 $2" = "tag --merged" ] && [ -e ${marks}/fail ]; then echo boom >&2; exit 1; fi\nexec ${Bun.which('git')} "$@"\n`,
+  )
+  chmodSync(join(bin, 'git'), 0o755)
+  writeFileSync(join(marks, 'fail'), '')
+  process.env.PATH = `${bin}:${path}`
+  try {
+    const { shows } = await landed({ test: 'true', recipe: `touch ${marks}/ran && git tag v0.2.0` })
+    await Bun.sleep(1500) // several polls
+    expect(existsSync(join(marks, 'ran'))).toBe(false)
+    rmSync(join(marks, 'fail'))
+    await shows('v0.2.0')
+  } finally {
+    process.env.PATH = path
+  }
 }, 30_000)
 
 test('nothing of the line merged since the last tag (R1): no release', async () => {
