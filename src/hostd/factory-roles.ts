@@ -653,20 +653,30 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
       // The human's answer to a question asked of the human (answerBy), journaled.
       answer(p: Params<'factory.answer'>): FactoryItem {
         const i = answerBy(p, 'the human')
-        mods().journal(must(i.project, i.key), 'question', 'answer', null, askText(i.asking!), p.text.trim())
+        store.journalHuman(
+          must(i.project, i.key),
+          'question',
+          askText(i.asking!),
+          'answer',
+          null,
+          p.text.trim(),
+          '',
+          Date.now(),
+        )
         return i
       },
       // The human's verdict on the open dispute (disputeBy), journaled.
       dispute(p: Params<'factory.dispute'>): FactoryItem {
         const i = disputeBy(p, 'the human')
-        mods().journal(
+        store.journalHuman(
           must(i.project, i.key),
           'dispute',
+          `${i.dispute!.criterion}: ${i.dispute!.text}`,
           p.verdict,
           p.note?.trim() || null,
-          `${i.dispute!.criterion}: ${i.dispute!.text}`,
           null,
           i.dispute!.criterion,
+          Date.now(),
         )
         return i
       },

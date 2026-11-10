@@ -53,7 +53,7 @@ import { createGate } from './factory-gate.ts'
 import { createLessons } from './factory-lessons.ts'
 import { createLine } from './factory-line.ts'
 import { createMetrics } from './factory-metrics.ts'
-import { askShown, kindIn, kindsFrom, overOf, type FactoryConfig, type Kinds } from './factory-policy.ts'
+import { askShown, kindsFrom, overOf, type FactoryConfig, type Kinds } from './factory-policy.ts'
 import { createProduct } from './factory-product.ts'
 import { createRelease } from './factory-release.ts'
 import { createRoles, type Side } from './factory-roles.ts'
@@ -108,7 +108,6 @@ export type Deps = {
   effectiveOr<T>(project: ProjectId, f: (s: ReturnType<Settings['effective']>) => T, none: T): T
   config(project: ProjectId): FactoryConfig | null
   kindsOf(project: ProjectId, c?: FactoryConfig | null): Kinds
-  kindOf(project: ProjectId, v: unknown, what?: string): { kind: string; done: 'commits' | 'document' }
   rolesOf(project: ProjectId): Record<string, FactoryRole>
   still(r: ItemRow, state: FactoryState): boolean
   park(r: ItemRow, reason: string): undefined
@@ -121,7 +120,6 @@ export type Deps = {
     is: (o: ReturnType<Db['sessionOpts']>) => unknown,
   ): Session | null
   chat(r: ItemRow): Session | null
-  reviewerOf(r: ItemRow): Session | null
   verdictOf(r: ItemRow, round?: number, seat?: number): FactoryVerdict | undefined
 }
 type DecideModel = { spec: string; admit: number; admitN: number; votes: number; pass: (q: string) => number }
@@ -194,15 +192,6 @@ export type Ctx = Deps & {
   productOf(project: ProjectId): (NonNullable<FactoryConfig['product']> & { brief: string }) | null
   wants(project: ProjectId, subject: FactorySubject): boolean
   escalate(r: ItemRow, subject: FactorySubject, at: number, matter: string, criterion?: string): void
-  journal(
-    r: ItemRow,
-    subject: FactorySubject,
-    verdict: string,
-    note: string | null,
-    matter: string,
-    text?: string | null,
-    criterion?: string,
-  ): void
   weekSpent(project: ProjectId): number
   openOf(
     d: Pick<DecisionRow, 'project' | 'key' | 'run' | 'subject' | 'at'>
@@ -345,7 +334,6 @@ export function createFactory(
   const config = (project: ProjectId): FactoryConfig | null =>
     effectiveOr(project, (s) => (s.factory ? factoryOf({ ...DEFAULTS, ...s.factory }) : null), null)
   const kindsOf = (project: ProjectId, c = config(project)) => kindsFrom(c)
-  const kindOf = (project: ProjectId, v: unknown, what = 'kind') => kindIn(kindsOf(project), v, what)
   // After an await, before the act that follows it: the item as step would judge it now. Moved or halted: no act (a
   // later step sees it); over a limit: parked. An act already under way is not called back (protocol.ts factory.halt).
   const still = (r: ItemRow, state: FactoryState) => {
@@ -376,7 +364,6 @@ export function createFactory(
   }
   // The item's chat, only while it is the one the line started.
   const chat = (r: ItemRow) => ownedChat(r.session, r.workspace, (o) => o.factory)
-  const reviewerOf = (r: ItemRow) => ownedChat(r.reviewer, r.workspace, (o) => o.reviewer)
   const verdictOf = (r: ItemRow, round?: number, seat?: number): FactoryVerdict | undefined => {
     const v = store.verdict(r, round, seat)
     return v
@@ -442,7 +429,6 @@ export function createFactory(
     effectiveOr,
     config,
     kindsOf,
-    kindOf,
     rolesOf,
     still,
     park,
@@ -451,7 +437,6 @@ export function createFactory(
     send,
     ownedChat,
     chat,
-    reviewerOf,
     verdictOf,
   } satisfies Deps
   // Called only once cx is built below (a call before it throws: cx not yet initialised).

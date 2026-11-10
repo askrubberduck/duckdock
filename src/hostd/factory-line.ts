@@ -160,7 +160,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     gitEnv,
     gone,
     halted,
-    reviewerOf,
+    ownedChat,
     kindsOf,
     log,
     move,
@@ -179,6 +179,8 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     views,
     probe,
   } = cx
+  // The item's reviewer chat, only while it is the one the line started.
+  const reviewerOf = (r: ItemRow) => ownedChat(r.reviewer, r.workspace, (o) => o.reviewer)
   // A new builder chat's: the kind's own agent or model; else, with route.auto, the router's best for the kind (why: its
   // log note); else the project's.
   const builderOf = (

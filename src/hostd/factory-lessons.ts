@@ -78,7 +78,6 @@ export function createLessons(cx: Deps, mods: () => Ctx) {
           + `Name the ones you used on a line "lessons: L1, L2" in a commit message (a document: in your last message).\n\n`
       : ''
   }
-  const lessonLog = store.lessonLog
   const setL = (l: LessonRow, f: Record<string, SQLQueryBindings>) => {
     store.setLesson(l.id, f)
     Object.assign(l, f)
@@ -132,9 +131,9 @@ export function createLessons(cx: Deps, mods: () => Ctx) {
       raw.transaction(() => {
         const near = closest(r.project, clean),
           now = Date.now()
-        if (near) return void lessonLog(near, r, `duplicate of #${near.id}: ${gist(clean)}`)
+        if (near) return void store.lessonLog(near, r, `duplicate of #${near.id}: ${gist(clean)}`)
         const id = store.putLesson(r, clean, now)
-        lessonLog({ project: r.project, id }, r, `proposed from ${what}`)
+        store.lessonLog({ project: r.project, id }, r, `proposed from ${what}`)
       })()
     } catch {} // a failed model or git call: no lesson
   }
@@ -145,9 +144,9 @@ export function createLessons(cx: Deps, mods: () => Ctx) {
       const l = store.namedLesson(id, r.project)
       if (!l) continue
       setL(l, { [k]: l[k] + 1 })
-      lessonLog(l, r, k)
+      store.lessonLog(l, r, k)
       if (l.state === 'active' && l.harmed > l.helped && l.harmed >= 2)
-        (setL(l, { state: 'retired' }), lessonLog(l, r, `retired: harmed ${l.harmed} > helped ${l.helped}`))
+        (setL(l, { state: 'retired' }), store.lessonLog(l, r, `retired: harmed ${l.harmed} > helped ${l.helped}`))
     }
   }
   return {
@@ -167,7 +166,7 @@ export function createLessons(cx: Deps, mods: () => Ctx) {
         raw.transaction(() => {
           setL(l, { state: p.verdict === 'approve' ? 'active' : 'retired', ...(text && { text }) })
           if (text) store.setLessonText(l.id, text)
-          lessonLog(
+          store.lessonLog(
             l,
             null,
             p.verdict === 'approve'
