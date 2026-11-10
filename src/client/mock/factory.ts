@@ -457,6 +457,16 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
             {},
           ),
         },
+        // hostd's weekSpent (goesSince), roughly: what an agent, a chat or the tracker put in and left the gate this week
+        week: Object.fromEntries(
+          ids.map((id) => [
+            id,
+            mine
+              .filter((i) => i.project === id && i.source !== 'human' && !GATE.includes(i.state))
+              .filter((i) => Date.now() - i.updatedAt < 7 * 86_400_000)
+              .reduce((n, i) => n + i.costUsd, 0),
+          ]),
+        ),
         ...(!fSigned && ids.includes(asProjectId('p1')) && { signoff: { p1: fCandidate } }),
         configured: Object.fromEntries(
           ids

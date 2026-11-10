@@ -28,6 +28,7 @@ const list = (items: FactoryItem[]): Result<'factory.list'> => ({
   lessons: [],
   providers: [],
   slots: { wip: null, held: {} },
+  week: {},
 })
 const none = () => {}
 function acts(pops: Pop[], calls: unknown[][]): FactoryActions {
@@ -187,8 +188,10 @@ test('/factory: the line by project, the head and models rows; a waiting item qu
   const d = await demo()
   const s = d.text()
   // the head's runs with no epic, and their $; the watch's admission; a row under an epic names it, key and title
-  expect(s).toMatch(
-    /── demo · local · wip 4 \/ 1 · \$\d+\.\d\d of \$\d+ this week · No initiative: \d+ · \$\d+\.\d\d ── Halt/,
+  expect(s).toMatch(/── demo · local · wip 4 \/ 1 · \$\d+\.\d\d this week · No initiative: \d+ · \$\d+\.\d\d ── Halt/)
+  // its ways in: sources, no auto rule, the gate
+  expect(s).toContain(
+    '  Ways in · agent 3 · chat 0 · tracker 0 · you queued 13 · no auto rule: each proposal waits for you · 3 at the gate · 0 deferred · 0 dropped',
   )
   expect(s).toMatch(
     /── demo[^\n]*\n── needs you · 6\n! ENG-161\s+●!○✕○○○○ fix.*needs you: no commits after 2 retries\s+12t · \$3\.10/,

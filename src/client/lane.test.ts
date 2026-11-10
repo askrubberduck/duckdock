@@ -45,6 +45,7 @@ import {
   spark,
   standing,
   toPrOk,
+  waysIn,
 } from './lane.ts'
 import { fmtTime } from './look.ts'
 
@@ -700,4 +701,30 @@ test("the backlog: the tracker's todo tickets not on the line (a dropped item's 
   expect(backlogOf(tickets, items).rows.map((x) => x.key)).toEqual(['DD-6', 'DD-2', 'DD-3', 'DD-1'])
   const b = backlogOf(tickets, items, 2)
   expect([b.rows.map((x) => x.key), b.of]).toEqual([['DD-6', 'DD-2'], 4])
+})
+
+test('waysIn: items by source (tracker:<status> the tracker), the auto rules under the week cap, the gate', () => {
+  const p = asProjectId('p1'),
+    at = Date.now()
+  const items = [
+    factoryItem(p, 'FP-1', 'proposed', at, { source: 'agent' }),
+    factoryItem(p, 'FP-2', 'deferred', at, { source: 'agent' }),
+    factoryItem(p, 'ENG-1', 'proposed', at, { source: 'tracker:Ready' }),
+    factoryItem(p, 'ENG-2', 'dropped', at, { source: 'chat' }),
+    factoryItem(p, 'ENG-3', 'queued', at, { source: 'human' }),
+  ]
+  const w = waysIn(items, { weekUsd: 20, auto: [{ from: 'agent', maxUsd: 3 }, { from: 'tracker' }] }, 6.5)
+  expect(w).toMatchObject({ src: { agent: 2, chat: 1, tracker: 1, human: 1 }, gate: { p: 2, d: 1, x: 1 }, pct: 0.325 })
+  expect([w.srcText, w.autoText, w.gateText]).toEqual([
+    'agent 2 · chat 1 · tracker 1 · you queued 1',
+    'auto rule agent ≤ $3, tracker · $6.5 of $20 this week',
+    '2 at the gate · 1 deferred · 1 dropped',
+  ])
+  // no rule: every proposal waits; weekUsd false: no meter; 0: nothing passes, the meter full; unset: the default
+  expect(waysIn([], { weekUsd: false })).toMatchObject({
+    pct: null,
+    autoText: 'no auto rule: each proposal waits for you',
+  })
+  expect(waysIn([], { weekUsd: 0 }, 0).pct).toBe(1)
+  expect(waysIn([], {}, 5).pct).toBe(0.25) // FACTORY_DEFAULTS.weekUsd: $20
 })
