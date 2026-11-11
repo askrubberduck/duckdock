@@ -1,6 +1,8 @@
+import { membersOf, moveHub } from '../client/hub.ts'
 import { readLabs } from '../client/prefs.ts'
-import { canInterrupt } from '../client/store.ts'
+import { canInterrupt, dockHub, notify, state } from '../client/store.ts'
 import { type Client } from '../client/types.ts'
+import { t } from '../i18n/index.ts'
 import { midTurn } from '../protocol.ts'
 import { type ChatActs } from './acts-chat.ts'
 import { type NavActs } from './acts-nav.ts'
@@ -23,7 +25,7 @@ type ActsModel = Pick<Nav, 'also' | 'at' | 'ctx' | 'cur' | 'setPop'>
   & Pick<Prompts, 'pendList'>
   & Pick<Running, 'details'>
   & Pick<ChatActs, 'lostHere'>
-  & Pick<HostInfo, 'missing' | 'setStyle' | 'style' | 'sys'>
+  & Pick<HostInfo, 'missing' | 'setStyle' | 'style' | 'sys' | 'mcp' | 'mcpOpen' | 'setMcpOpen' | 'hubArm' | 'setHubArm'>
   & Pick<Away, 'install' | 'login'>
   & Pick<FactorySettings, 'openFacSettings'> & {
     call: Client['call']
@@ -56,7 +58,26 @@ export function acts(m: ActsModel) {
     style,
     sys,
     wsACT,
+    mcp,
+    mcpOpen,
+    setMcpOpen,
+    hubArm,
+    setHubArm,
   } = m
+  // The dock's hub from now on (null: none), set up over this client's ssh.
+  const setHub = (hub: string | null) => {
+    const old = dockHub()
+    return moveHub(call, state.hosts, hub)
+      .then(() =>
+        notify(
+          hub
+            ? t('tui.hub.made', { host: hub, members: membersOf(state.hosts, hub).join(', ') })
+            : t('tui.hub.stopped', { host: old ?? '' }),
+          'info',
+        ),
+      )
+      .finally(() => setHubArm(false))
+  }
   const w = at?.w
   const ACT: Record<string, (id?: string) => unknown> = {
     ...chatACT,
@@ -125,8 +146,8 @@ export function acts(m: ActsModel) {
   // the host and help popups' rows (their first selectable one is where they open)
   const hostRows = (h: string) =>
     hostItems(
-      { host: h, sys, style, missing, lab: readLabs().includes('factory') },
-      { call, run, login, install, setStyle, openFacSettings },
+      { host: h, sys, style, missing, lab: readLabs().includes('factory'), mcp, mcpOpen, hubArm },
+      { call, run, login, install, setStyle, openFacSettings, setHub, setHubArm, setMcpOpen },
     )
   const helpRows = () => helpItems({ ctx, also, host: cur?.host.name ?? at?.h.name, live }, { ACT })
   return { ACT, live, hostRows, helpRows }

@@ -218,6 +218,12 @@ let noticeId = 0,
   serveUp: (() => boolean) | undefined // ws.ts's connected(), once connect() has it; the TUI has none
 const expiry = new Map<number, ReturnType<typeof setTimeout>>()
 // down: it says serve is down (a call failed for it, or the standing notice itself).
+// The dock's hub (a host whose hub has members), and the hub a host is a member of: what both frontends show.
+export const dockHub = (hosts: Pick<HostState, 'name' | 'hub'>[] = state.hosts) =>
+  hosts.find((h) => h.hub?.length)?.name
+export const hubOf = (host: string, hosts: Pick<HostState, 'name' | 'hub'>[] = state.hosts) =>
+  hosts.find((h) => h.name !== host && h.hub?.includes(host))?.name
+
 export function notify(msg: string, level?: NoticeLevel, alone = false, down = false): number {
   if (!msg) return 0
   const text = msg.replace(/^✕ /, '')

@@ -21,7 +21,9 @@ import { lab, Loadout } from './models.tsx'
 import { prefs, navProjects } from './prefs.ts'
 import { GeneralPage, NotificationsPage, AppearancePage, EditorPage } from './settings-app.tsx'
 import { FactoryPage } from './settings-host-factory.tsx'
+import { McpPage } from './settings-host-mcp.tsx'
 import { ConnectionPage, EnvPage, GitPage, AdvancedPage, HostWarning } from './settings-host.tsx'
+import { HubPage } from './settings-hub.tsx'
 import { Ctx, type WsClient } from './settings-kit.tsx'
 import { ProjectPage } from './settings-project.tsx'
 import { type TicketsApi, TrackersPage } from './settings-trackers.tsx'
@@ -30,8 +32,8 @@ import { Chev, Icon, type IconName } from './ui/icons.tsx'
 import type { MenuItems } from './ui/menu.tsx'
 import { Empty, IconButton } from './ui/ui.tsx'
 
-const APP_PAGES = ['general', 'appearance', 'notifications', 'models', 'editor', 'trackers', 'devices'] as const
-const HOST_PAGES = ['connection', 'agents', 'env', 'git', 'factory', 'advanced'] as const
+const APP_PAGES = ['general', 'appearance', 'notifications', 'models', 'editor', 'trackers', 'hub', 'devices'] as const
+const HOST_PAGES = ['connection', 'agents', 'env', 'mcp', 'git', 'factory', 'advanced'] as const
 type PageK = (typeof APP_PAGES)[number] | (typeof HOST_PAGES)[number]
 // Devices only with the "remote" lab on. A paired phone keeps the pages of its own: serve --remote refuses what the rest
 // write (the loadout, trackers, devices, every host's settings: secrets, trust, ssh).
@@ -49,10 +51,12 @@ const ICON = {
   models: 'listChecks',
   editor: 'pencil',
   trackers: 'plug',
+  hub: 'layers',
   devices: 'phone',
   connection: 'plug',
   agents: 'terminal',
   env: 'key',
+  mcp: 'plug',
   git: 'file',
   factory: 'layers',
   advanced: 'wrench',
@@ -103,6 +107,8 @@ const TERMS: Record<PageK, () => string[]> = {
     t('trackers.agents'),
     t('trackers.repos'),
   ],
+  hub: () => ['hub central ssh members key relay mcp trackers', t('hub.host'), t('hub.members')],
+  mcp: () => ['mcp server tools stdio command repos origin secret', t('mcp.repos'), t('mcp.fromHub')],
   devices: () => [
     'phone iphone ipad tailscale tailnet remote pair qr code token revoke launchagent',
     t('devices.access'),
@@ -389,6 +395,7 @@ export function Settings({
               >
                 <span className={`dot ${x.connected ? 'ok' : 'hollow'}`} />
                 <span className="mono">{x.name}</span>
+                {!!x.hub?.length && <span className="badge accent">{t('settings.page.hub')}</span>}
                 <Chev />
                 <span className="grow" />
                 <span className="dim">
@@ -474,6 +481,12 @@ export function Settings({
             {page.k === 'appearance' && <AppearancePage />}
             {page.k === 'editor' && <EditorPage />}
             {page.k === 'trackers' && <TrackersPage api={tickets} />}
+            {page.k === 'hub' && (
+              <HubPage
+                api={client.hub}
+                call={(...x) => client.call(...x)}
+              />
+            )}
             {page.k === 'devices' && appPages().includes('devices') && (
               <DevicesPage
                 api={client.devices}
@@ -525,6 +538,12 @@ export function Settings({
                   )}
                   {page.k === 'env' && (
                     <EnvPage
+                      client={client}
+                      h={h!}
+                    />
+                  )}
+                  {page.k === 'mcp' && (
+                    <McpPage
                       client={client}
                       h={h!}
                     />

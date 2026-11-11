@@ -301,6 +301,12 @@ export function createWsClient(
         origin?: string,
       ): Promise<{}> => rpc({ op: 'ticket.link', key, ...a, origin }),
     },
+    // The dock's hub (Settings › Hub), set up over serve's ssh.
+    hub: {
+      check: (hub: string): Promise<{ members: { name: string; ok: boolean; why?: string }[] }> =>
+        rpc({ op: 'hub.check', hub }),
+      set: (hub: string | null): Promise<{}> => rpc({ op: 'hub.set', hub }),
+    },
     // serve --remote's paired devices (Settings › Devices).
     devices: {
       pair: (name: string): Promise<Issued> => rpc({ op: 'devices.pair', name }),

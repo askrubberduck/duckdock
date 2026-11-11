@@ -7062,3 +7062,34 @@ html.phone .toasts {
   margin-right: var(--sp-2);
   vertical-align: middle;
 }
+/* Settings › Hub and host › MCP servers (settings-hub.tsx, settings-host-mcp.tsx) */
+.mcp-row code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mcp-edit {
+  display: grid;
+  gap: var(--sp-3);
+  padding: var(--sp-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-md);
+  background: var(--surface-1);
+}
+.mcp-field {
+  display: grid;
+  gap: var(--sp-1);
+}
+.mcp-field > span {
+  font-weight: 500;
+}
+.mcp-repo {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: center;
+}
+.mcp-actions {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: center;
+}

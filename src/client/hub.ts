@@ -5,6 +5,7 @@ import type { Method, Params, Result } from '../protocol.ts'
 import { ssh } from './deploy.ts'
 import { remoteBin } from './hosts.ts'
 import { resolved } from './sshconfig.ts'
+import type { HostState } from './types.ts'
 
 type Call = <M extends Method>(host: string, method: M, params: Params<M>) => Promise<Result<M>>
 
@@ -38,8 +39,39 @@ async function memberOf(m: string) {
   return { block, known }
 }
 
-// members: the hosts the hub connects to (not the hub, not "local"); none: hub stops being one. A member that cannot
-// be one, or whose key could not be added, is named in the error; the others are set up.
+// The hosts a hub connects to: every other remote one ("local", the client's machine, is none).
+export const membersOf = (hosts: Pick<HostState, 'name'>[], hub: string) =>
+  hosts.map((h) => h.name).filter((n) => n !== hub && n !== 'local')
+
+// Whether each member can be one, before a hub is set (why: what keeps it out).
+export const checkMembers = (members: string[]) =>
+  Promise.all(
+    members.map((m) =>
+      memberOf(m).then(
+        () => ({ name: m, ok: true as const }),
+        (e: Error) => ({ name: m, ok: false as const, why: e.message.replace(`${m}: `, '') }),
+      ),
+    ),
+  )
+
+// hub: the dock's hub from now on (null: none). The new one is set up first: a failure there leaves the old one as it
+// was. Then each other hub stops; one that cannot (offline) is named in the error, the new hub stays.
+export async function moveHub(call: Call, hosts: Pick<HostState, 'name' | 'hub'>[], hub: string | null) {
+  const out = hub ? await setHub(call, hub, membersOf(hosts, hub)) : []
+  const left: string[] = []
+  for (const h of hosts)
+    if (h.hub?.length && h.name !== hub)
+      await setHub(call, h.name, []).catch((e: Error) => left.push(`${h.name}: ${e.message}`))
+  const why = [
+    ...(out.length ? [`hub members not set up: ${out.join('; ')}`] : []),
+    ...(left.length ? [`still a hub: ${left.join('; ')}`] : []),
+  ]
+  if (why.length) throw new Error(why.join('. '))
+}
+
+// members: the hosts the hub connects to (not the hub, not "local"); none: hub stops being one. Throws when the hub
+// itself could not be set; resolves to the members that cannot be one, or whose key could not be added, with why: the
+// others are set up.
 export async function setHub(call: Call, hub: string, members: string[]) {
   const got = await Promise.allSettled(members.map(memberOf))
   const failed = got.flatMap((g) => (g.status === 'rejected' ? [String((g.reason as Error)?.message ?? g.reason)] : []))
@@ -52,5 +84,5 @@ export async function setHub(call: Call, hub: string, members: string[]) {
     const r = await runFile([...ssh(), m, ADD_KEY], { stdin: line, timeoutMs: 15_000 })
     if (r.code !== 0) failed.push(`${m}: ${r.stderr.trim() || `exit ${r.code}`}`)
   }
-  if (failed.length) throw new Error(`hub members not set up: ${failed.join('; ')}`)
+  return failed
 }
