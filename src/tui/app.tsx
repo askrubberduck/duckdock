@@ -3,7 +3,7 @@ import { useRenderer, useTerminalDimensions } from '@opentui/react'
 import pierreDark from '@pierre/theme/themes/pierre-dark.json'
 import { useSyncExternalStore, useMemo, useEffect } from 'react'
 
-import { andon, lineStats, needsHuman, titleOf } from '../client/lane.ts'
+import { andon, lineStats, needsHuman, standing, titleOf } from '../client/lane.ts'
 import { useLastOpen, type LastStore } from '../client/last.ts'
 import { readLabs } from '../client/prefs.ts'
 import { subscribe, getVersion, fuzzy } from '../client/store.ts'
@@ -581,7 +581,8 @@ export function App({ deps }: { deps: AppDeps }) {
   const popk = popKeys({
     menuItems,
     call,
-    haltLine: factory.haltLine,
+    toggleLine: factory.toggleLine,
+    resumeProviders: factory.resumeProviders,
     lines,
     cur: nav.cur,
     docRef: nav.docRef,
@@ -835,13 +836,26 @@ export function App({ deps }: { deps: AppDeps }) {
         : hostP
           ? {
               title: hostP,
+              host: true,
               lines: () => hostPanel(hostP, { r: factory.fac[hostP], loads: factory.loads }, findProject),
               ...(factory.loads[hostP]?.at(-1) && hot(factory.loads[hostP].at(-1)!) && { tone: C.warn }),
             }
           : factory.insp
             ? {
                 title: `${factory.insp.item.key} · ${titleOf(factory.insp.item)}`,
-                lines: (w: number) => inspectLines(factory.insp!.sections, w),
+                lines: (w: number) => {
+                  const x = factory.insp!
+                  return inspectLines(x.sections, w, {
+                    ...(x.goal && { goal: x.goal }),
+                    where: t('factory.insp.where', {
+                      project: findProject(x.host, x.item.project)?.name ?? x.item.project,
+                      host: x.host,
+                    }),
+                    ...(x.came && { came: x.came }),
+                    doing: standing(x.item, factory.fac[x.host]?.items ?? []).text,
+                    needs: needsHuman(x.item),
+                  })
+                },
                 ...(needsHuman(factory.insp.item) && { tone: C.accent }),
               }
             : null,
@@ -851,6 +865,7 @@ export function App({ deps }: { deps: AppDeps }) {
     facLine: (narrow: boolean) =>
       factoryLine({ fac: factory.fac, s: facLine(), narrow }, { connectedHosts, findProject }),
     facStopped: () => andon(facLine()).stopped,
+    facHostNames: () => Object.keys(factory.fac).filter((h) => connectedHosts().includes(h)),
     lines,
     syntax,
     slashRows: slashMenu,

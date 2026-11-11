@@ -231,27 +231,39 @@ export function Popup({
   )
 }
 
-// A timed cell (DD-130, DD-133): 'type' types in at STEP_CPS from its at, the rest blank till then; 'lit' flashes
+// A timed cell (DD-130, DD-133, DD-142): 'type' types in at STEP_CPS from its at, 'log' at LOG_CPS, the rest blank
+// till then; 'fill' fills in over FILL_MS from its at, the rest ·; 'till' shows till its at, then blank; 'lit' flashes
 // (bold, on the selection's ground) till its at. live: one of l's still moves (its drawer calls useTick).
-const STEP_CPS = 70
-type Timed = [string, string, 'type' | 'lit', number]
-const isTimed = (c: Cell): c is Timed => c !== 'spin' && (c[2] === 'type' || c[2] === 'lit')
+const STEP_CPS = 70,
+  LOG_CPS = 110,
+  FILL_MS = 240
+type Timed = [string, string, 'type' | 'log' | 'fill' | 'till' | 'lit', number]
+const isTimed = (c: Cell): c is Timed => c !== 'spin' && typeof c[3] === 'number'
 const typed = (c: Exclude<Cell, 'spin'>, now = Date.now()) => {
-  if (!isTimed(c) || c[2] !== 'type') return c[0]
-  const [text, , , at] = c,
-    n = Math.floor(((now - at) * STEP_CPS) / 1000)
-  return n >= text.length ? text : text.slice(0, Math.max(0, n)).padEnd(text.length)
+  if (!isTimed(c) || c[2] === 'lit') return c[0]
+  const [text, , kind, at] = c
+  if (kind === 'till') return now < at ? text : ' '.repeat(text.length)
+  const n = Math.floor(
+    kind === 'fill'
+      ? ((now - at) / FILL_MS) * text.length
+      : ((now - at) * (kind === 'log' ? LOG_CPS : STEP_CPS)) / 1000,
+  )
+  return n >= text.length ? text : text.slice(0, Math.max(0, n)).padEnd(text.length, kind === 'fill' ? '·' : ' ')
 }
 const lit = (c: Cell, now = Date.now()) => isTimed(c) && c[2] === 'lit' && now < c[3]
 export const live = (l: Cell[], now = Date.now()) =>
-  l.some((c) => c !== 'spin' && (typed(c, now) !== c[0] || lit(c, now)))
+  l.some(
+    (c) => c !== 'spin' && (typed(c, now) !== c[0] || lit(c, now) || (isTimed(c) && c[2] === 'till' && now < c[3])),
+  )
+// a spinner of the shared ticker: 'spin', or a cell 'spin' (its colour)
+const spins = (l: Cell[]) => l.some((c) => c === 'spin' || c[2] === 'spin')
 // Coloured segments as spans; 'spin' draws the shared ticker's frame (its drawer calls useTick).
 export const spans = (l: Cell[]) =>
   l.map((s, n) =>
-    s === 'spin' ? (
+    s === 'spin' || s[2] === 'spin' ? (
       <span
         key={n}
-        fg={C.ok}
+        fg={s === 'spin' ? C.ok : s[1]}
       >
         {spinFrame()}
       </span>
@@ -315,7 +327,7 @@ export function MenuList({
   pick: (i: number) => void
 }) {
   const { shown } = menuWindow(items, idx, height)
-  useTick(shown.some((n) => items[n]!.lines?.some((l) => l.includes('spin') || live(l))))
+  useTick(shown.some((n) => items[n]!.lines?.some((l) => spins(l) || live(l))))
   return (
     <>
       {!noFilter && (

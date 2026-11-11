@@ -13,19 +13,33 @@ const text = (l: FactoryLog) =>
 const sha = '0123456789abcdef0123456789abcdef01234567'
 // one row a class, its en and ru words
 const CASES: [string, FactoryLog, string, string][] = [
-  [
-    'entry',
-    { ...logRow(1, 0, null, 'proposed'), by: 'the human' },
-    'in → proposed · by you',
-    'вход → предложена · решил ты',
-  ],
+  ['entry', { ...logRow(1, 0, null, 'proposed'), by: 'the human' }, 'you → proposed', 'ты → предложена'],
   [
     'gate',
     { ...logRow(1, 1, 'proposed', 'queued'), by: 'decide:x', p: 0.96 },
-    '✓ Gate · go · decide .96',
-    '✓ Гейт · пустить · decide .96',
+    '✓ gate · go · decide .96',
+    '✓ гейт · пустить · decide .96',
   ],
-  ['gate kill', logRow(1, 1, 'proposed', 'dropped'), '✗ Gate · kill', '✗ Гейт · снять'],
+  ['gate kill', logRow(1, 1, 'proposed', 'dropped'), '✗ gate · kill', '✗ гейт · снять'],
+  ['entry', logRow(1, 0, null, 'proposed'), 'in → proposed', 'вход → предложена'],
+  [
+    'follow-up',
+    logRow(1, 0, null, 'proposed', 'from DD-3 run 2'),
+    '└ follow-up proposed by DD-3',
+    '└ продолжение от DD-3',
+  ],
+  [
+    'auto rule',
+    { ...logRow(1, 1, 'proposed', 'queued', 'go by rule 1'), by: 'rule 1' },
+    '» auto rule · gate · go · rule 1',
+    '» автоправило · гейт · пустить · rule 1',
+  ],
+  [
+    'needs you',
+    logRow(1, 3, 'working', 'waiting-human', 'no commits after 2 retries'),
+    '! needs you: no commits after 2 retries',
+    '! ждёт тебя: no commits after 2 retries',
+  ],
   [
     'rework',
     logRow(1, 2, 'working', 'working', 'retry: no commit'),

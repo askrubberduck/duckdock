@@ -3,12 +3,12 @@ import { useEffect, useState } from 'react'
 import { t } from '../../i18n/index.ts'
 import { cutCells, factoryLegendLines, frameTitle, legendKeys, termPanel } from '../items/factory-term.ts'
 import { type Cell, type Item } from '../items/pop.ts'
-import { MenuList, menuWindow, segsText, spans } from '../popup.tsx'
-import { C } from '../views.tsx'
+import { live, MenuList, menuWindow, segsText, spans } from '../popup.tsx'
+import { C, Click, useTick } from '../views.tsx'
 
-// insp: the inspector, a host's panel or the legend (i, H, L) with its border's colour (accent: it waits for the human,
-// warn: a hot host) and its keys.
-export type FactoryInsp = { title: string; lines: (w: number) => Cell[][]; tone?: string; hint: string }
+// insp: the inspector, a host's panel or the legend (i or enter, H, L) with its border's colour (accent: it waits for
+// the human, warn: a hot host) and its keys; host: a host's panel (narrower).
+export type FactoryInsp = { title: string; lines: (w: number) => Cell[][]; tone?: string; hint: string; host?: boolean }
 type FactoryScreenModel = {
   cols: number
   lines: number
@@ -22,11 +22,18 @@ type FactoryScreenModel = {
   hosts: () => Cell[][] // two lines a host (factoryHosts)
   line: (narrow: boolean) => Cell[][] // the line box's lines under the hosts (factoryLine)
   log: (w: number, n: number) => Cell[][] // the log box's last n rows, each cut to w (factoryLog)
-  insp: FactoryInsp | null // wide: in the right column's place; narrow: popups.tsx's popup over the runs
+  insp: FactoryInsp | null // a panel centred over the screen
+  hostNames: string[] // the hosts' (factoryHosts' order, two lines each)
+  openHost: (h: string) => unknown // a host's row clicked in the line box: its panel
 }
 
 // The duck's cursor: it alone blinks, on its own timer.
 const BLINK_MS = 530
+// Lines redrawn on the shared tick while one of them still moves (a log line typing in).
+function Lines({ ls }: { ls: Cell[][] }) {
+  useTick(ls.some((l) => live(l)))
+  return <>{ls.map((l, n) => segsText(l, '', n))}</>
+}
 function Cursor() {
   const [on, set] = useState(true)
   useEffect(() => {
@@ -72,7 +79,14 @@ export function factoryScreen(m: FactoryScreenModel) {
     listH = Math.max(1, runsH - 2)
   const win = menuWindow(m.items, m.idx, listH),
     head = m.head(cols - 4)
-  const box = (title: string, w: number, ls: Cell[][], h: number) => (
+  // a box of lines; click: the n-th line's (a host's row opens its panel)
+  const box = (
+    title: string,
+    w: number,
+    ls: Cell[][],
+    h: number,
+    click?: (n: number) => (() => unknown) | undefined,
+  ) => (
     <box
       border
       borderColor={C.faint}
@@ -82,7 +96,20 @@ export function factoryScreen(m: FactoryScreenModel) {
       flexShrink={0}
       height={h}
     >
-      {ls.slice(0, Math.max(0, h - 2)).map((l, n) => segsText(cutCells(l, w - 2), '', n))}
+      {ls.slice(0, Math.max(0, h - 2)).map((l, n) => {
+        const go = click?.(n)
+        return go ? (
+          <Click
+            key={n}
+            flexDirection="column"
+            click={go}
+          >
+            {segsText(cutCells(l, w - 2))}
+          </Click>
+        ) : (
+          segsText(cutCells(l, w - 2), '', n)
+        )
+      })}
     </box>
   )
   const lineBox = box(
@@ -90,6 +117,10 @@ export function factoryScreen(m: FactoryScreenModel) {
     wide ? rw : cols - 4,
     [...hosts, ...more],
     lineH,
+    (n) => {
+      const h = n < fit * 2 ? m.hostNames[Math.floor(n / 2)] : undefined
+      return h ? () => m.openHost(h) : undefined
+    },
   )
   const logBox = (h: number, w: number) =>
     h > 2 && (
@@ -102,7 +133,7 @@ export function factoryScreen(m: FactoryScreenModel) {
         flexShrink={0}
         height={h}
       >
-        {m.log(w - 2, h - 2).map((l, n) => segsText(l, '', n))}
+        <Lines ls={m.log(w - 2, h - 2)} />
       </box>
     )
   const runs = (
@@ -133,25 +164,42 @@ export function factoryScreen(m: FactoryScreenModel) {
       />
     </box>
   )
-  // wide: the line box, the log, the legend (its marks that fit over the keys); or the inspector in their place
+  // wide: the line box, the log, the legend (its marks that fit over the keys)
   const legendH = Math.max(0, Math.min(Math.max(15, Math.min(38, lines - 25)), body - lineH - 3)),
     keys = legendKeys(rw - 2),
     marks = factoryLegendLines(rw - 2, false).slice(0, Math.max(0, legendH - 2 - keys.length))
-  const side = !wide ? null : m.insp ? (
-    <box
-      border
-      borderColor={m.insp.tone ?? C.dim}
-      title={frameTitle(m.insp.title, '', rw)}
-      titleColor={C.dim}
-      bottomTitle={` ${m.insp.hint} `}
-      flexDirection="column"
-      flexShrink={0}
-      width={rw}
-      marginLeft={1}
-    >
-      {upTo(m.insp.lines(rw - 2), body - 2).map((l, n) => segsText(l, '', n))}
-    </box>
-  ) : (
+  // the inspector (min(124, W−8) wide), a host's panel (min(84, W−4)), the legend: centred over the screen on the
+  // panel's ground, its keys under it, esc on its title's right
+  const panel =
+    m.insp
+    && (() => {
+      const pw = Math.max(20, m.insp.host ? Math.min(84, cols - 4) : Math.min(124, cols - 8)),
+        ls = m.insp.lines(pw - 4),
+        ph = Math.max(5, Math.min(lines - 4, ls.length + 5))
+      return (
+        <box
+          position="absolute"
+          left={Math.floor((cols - pw) / 2)}
+          top={Math.max(2, Math.floor((lines - ph) / 2))}
+          width={pw}
+          height={ph}
+          zIndex={11}
+          border
+          borderColor={m.insp.tone ?? C.dim}
+          title={frameTitle(m.insp.title, 'esc', pw)}
+          titleColor={C.text}
+          bottomTitle={` ${m.insp.hint} `}
+          backgroundColor={C.panel}
+          flexDirection="column"
+          paddingLeft={1}
+          paddingRight={1}
+          paddingTop={1}
+        >
+          {upTo(ls, ph - 3).map((l, n) => segsText(l, '', n))}
+        </box>
+      )
+    })()
+  const side = !wide ? null : (
     <box
       flexDirection="column"
       flexShrink={0}
@@ -204,6 +252,7 @@ export function factoryScreen(m: FactoryScreenModel) {
         {side}
         {!wide && logBox(logH, cols - 4)}
       </box>
+      {panel}
     </box>
   )
 }

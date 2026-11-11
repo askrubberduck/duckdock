@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 
 import { inspectData, inspectDone, inspectOf, type InspectData } from '../../client/inspect.ts'
-import { lineProjects } from '../../client/lane.ts'
+import { andon, lineProjects, lineStats } from '../../client/lane.ts'
 import { noteMotion } from '../../client/motion.ts'
 import { loadTickets, state } from '../../client/store.ts'
 import { notePulses, pollLoads, type Loads } from '../../client/system.ts'
@@ -103,20 +103,15 @@ export function useFactory(m: FactoryModel) {
     return () => void (onViewEnd(null), clearInterval(timer), off())
   }, [facOpen, viewsOn()])
 
-  // /factory's A and R: the whole line halted (resumed), each project of each connected host not so already; then
-  // each host's list again.
-  const haltLine = (on: boolean) =>
+  // each connected host's calls (calls: its list's), then its list again
+  const eachHost = (calls: (h: string, r: Result<'factory.list'>) => Promise<unknown>[]) =>
     run(
       Promise.all(
         connectedHosts().flatMap((h) => {
           const r = fac[h]
           return r
             ? [
-                Promise.all(
-                  lineProjects(r)
-                    .filter((id) => !!r.halted[id] !== on)
-                    .map((id) => call(h, 'factory.halt', { project: id, on })),
-                )
+                Promise.all(calls(h, r))
                   .then(() => call(h, 'factory.list', {}))
                   .then((x) => setFac((m) => ({ ...m, [h]: x }))),
               ]
@@ -124,6 +119,23 @@ export function useFactory(m: FactoryModel) {
         }),
       ),
     )
+  // /factory's A: the whole line halted, each project of each connected host not so already; stopped (andon), resumed.
+  const toggleLine = () => {
+    const on = !andon(
+      lineStats(
+        connectedHosts().flatMap((h) => fac[h] ?? []),
+        [],
+      ),
+    ).stopped
+    return eachHost((h, r) =>
+      lineProjects(r)
+        .filter((id) => !!r.halted[id] !== on)
+        .map((id) => call(h, 'factory.halt', { project: id, on })),
+    )
+  }
+  // /factory's R: each out provider of each connected host back (factory.providerResume).
+  const resumeProviders = () =>
+    eachHost((h, r) => r.providers.map((x) => call(h, 'factory.providerResume', { key: x.key })))
 
   // /factory's inspector (i): the selected row's item (i keeps sel on it, ↑↓ move it, a filter typed closes it), its
   // facts and reviews read once the selection rests (INSPECT_MS) and again with its host's list (inspectData keeps
@@ -154,8 +166,12 @@ export function useFactory(m: FactoryModel) {
     for (const x of seen.current.values()) inspectDone(x.host, x.item)
     seen.current.clear()
   }, [!!sel])
+  // its host, its project's goal, when it came in (its journal's first row of its key)
   const insp = on && {
     item: on.item,
+    host: on.host,
+    goal: on.r.configured[on.item.project]?.product?.goal,
+    came: on.r.log.filter((l) => l.key === on.item.key && l.project === on.item.project && !l.from).at(0)?.ts,
     sections: inspectOf(on.item, {
       items: on.r.items,
       log: on.r.log,
@@ -166,6 +182,6 @@ export function useFactory(m: FactoryModel) {
     }),
   }
 
-  return { fac, setFac, loads, metrics, haltLine, insp }
+  return { fac, setFac, loads, metrics, toggleLine, resumeProviders, insp }
 }
 export type Factory = ReturnType<typeof useFactory>

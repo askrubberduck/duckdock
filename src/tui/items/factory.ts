@@ -56,7 +56,7 @@ import { statePip } from '../cards.tsx'
 import { cut, width } from '../keys.ts'
 import { writesDoc } from '../lane.ts'
 import { C } from '../views.tsx'
-import { factCells, type PathAt, pathSegs, segW, stageSegs, termPanel } from './factory-term.ts'
+import { cutCells, factCells, type PathAt, pathSegs, segW, stageSegs, termPanel } from './factory-term.ts'
 import type { Item, Pop, Run, Cell, SetPop } from './pop.ts'
 
 type Lists = Record<string, Result<'factory.list'>>
@@ -183,25 +183,42 @@ export function factoryItems(
                       ...(sha ? [[`${short(sha)} `, C.dim] satisfies Cell] : []),
                       ['· ', C.faint],
                       ...factCells(candidateFacts(runs, so), true),
+                      // the human's sign-off a badge; the recipe's test (R4) spinning; all held, ok
                       ...(so
-                        ? [
-                            ['  ', C.text] satisfies Cell,
-                            [t('factory.signoff', { sha: short(so) }), C.accentText, 'b'] satisfies Cell,
-                          ]
-                        : wait
-                          ? [[`  ${wait === 'hold' ? t('factory.rel.hold') : wait}`, C.dim] satisfies Cell]
-                          : []),
+                        ? ([
+                            ['  ', C.text],
+                            [' ! ', C.accent, 'rev'],
+                            [` ${t('factory.rel.youSignOff', { sha: short(so) })}`, C.accentText, 'b'],
+                          ] satisfies Cell[])
+                        : wait === 'hold'
+                          ? [[`  ${t('factory.rel.hold')}`, C.ok] satisfies Cell]
+                          : wait
+                            ? ([
+                                [`  ${wait}`, C.dim],
+                                ...(wait.startsWith('waits for R4') ? ([[' ', C.dim], 'spin'] satisfies Cell[]) : []),
+                              ] satisfies Cell[])
+                            : []),
                     ],
                   ],
                 },
               ]
             : []
+        // the last tags: ● the tag tagged, its sha and how many tickets shipped, merged's colour
         const tags: Item[] = (rl?.tags ?? []).map((x) => ({
           id: `${host}/${id}/tag/${x.tag}`,
           left: `  ● ${x.tag} ${short(x.sha)} · ${tn('factory.rel.tagged', x.n)}`,
           right: '',
           fg: C.dim,
           keep: true,
+          ...(mid && {
+            lines: [
+              [
+                ['● ', C['gh-done'], 'b'],
+                [t('factory.rel.tag', { tag: x.tag }), C['gh-done'], 'b'],
+                [` ${short(x.sha)} · ${tn('factory.rel.tagged', x.n)}`, C.faint],
+              ],
+            ],
+          }),
         }))
         // shift+↑↓ on a queued row: past its neighbour in the project's queue (factory.rank).
         const shift = (i: FactoryItem, d: -1 | 1) => {
@@ -421,7 +438,7 @@ export function factoryItems(
           // warn while its build waits at its provider, red blocked; needs you: the accent, the matter's text after it
           const line2 = room - segW(lead) - 2,
             sg = stagesOf(r.decisions ?? [], i),
-            stages = gate && mid ? stageSegs(sg, c, line2, since('decide')) : []
+            stages = gate && mid ? stageSegs(sg, line2, since('decide')) : []
           const matter = needs
             ? (i.ask?.questions[0]?.text ?? i.asking?.question ?? i.dispute?.text ?? ruling?.matter)
             : undefined
@@ -454,12 +471,22 @@ export function factoryItems(
             mergeAt: (r.mergeQueue[id] ?? []).indexOf(i.key) + 1,
             ...(hw && { held: t('factory.term.st.held', { left: Math.ceil(hw.left / 86_400_000), days: hw.days }) }),
             fg: kf,
+            stopped: !!halt,
           }
           // below 100: one line (left, right)
           const lines: Cell[][] | undefined = !mid
             ? undefined
             : join !== undefined
-              ? [[...lead, ...pathSegs(i, r.log, true, room - segW(lead), false, now, typeAt, at)]]
+              ? [
+                  cutCells(
+                    [
+                      ...lead,
+                      ...pathSegs(i, r.log, true, room - segW(lead), false, now, typeAt, { ...at, last: 6 }),
+                      [`   ${st.text}`, C.faint],
+                    ],
+                    room,
+                  ),
+                ]
               : [
                   [...lead, ...pathSegs(i, r.log, !wide, room - segW(lead), true, now, typeAt, at)],
                   [

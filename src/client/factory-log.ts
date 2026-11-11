@@ -18,8 +18,18 @@ export function logLine(l: FactoryLog): { at: number; key: string; segs: Seg[] }
     ...(by ? [[` · ${t('factory.journal.by', { who: by })}`, 'dim'] satisfies Seg] : []),
   ]
   const segs = ((): Seg[] => {
-    if (!l.from) return [[`${t('factory.journal.in')} → `, 'dim'], [word(l.to), FACTORY_LOOK[l.to].role], ...tail()]
     let m: RegExpExecArray | null
+    // an agent's follow-up, proposed from its run
+    if (!l.from && (m = /^from (\S+) run \d+$/.exec(r)))
+      return [[`└ ${t('factory.journal.followUp', { key: m[1]! })}`, 'dim']]
+    // put on by the human: you → its state
+    if (!l.from && l.by === 'the human')
+      return [
+        [`${t('factory.by.human')} → `, 'dim'],
+        [word(l.to), FACTORY_LOOK[l.to].role],
+        ...(r ? [[`  ${r}`, 'dim'] satisfies Seg] : []),
+      ]
+    if (!l.from) return [[`${t('factory.journal.in')} → `, 'dim'], [word(l.to), FACTORY_LOOK[l.to].role], ...tail()]
     if ((m = /^provider (.+) out$/.exec(r)))
       return [[`⚠ ${t('factory.journal.out', { who: m[1]! })}`, 'warn'], ...tail('')]
     if ((m = /^provider: ([\s\S]*); waiting$/.exec(r)))
@@ -60,16 +70,24 @@ export function logLine(l: FactoryLog): { at: number; key: string; segs: Seg[] }
     if (back) return [[`${REWORK_GLYPH} ${t(`factory.path.back.${back}`)}`, REWORK_ROLE[back]], ...tail()]
     const v = verdictOf(l)
     if (v) {
-      const { glyph, role } = CRITERION_LOOK[v === 'kill' || v === 'clarify' ? 'fail' : 'pass']
+      const { glyph, role } = CRITERION_LOOK[v === 'kill' || v === 'clarify' ? 'fail' : 'pass'],
+        rule = !!l.by?.startsWith('rule ')
       return [
-        [`${glyph} `, role],
-        [pathText({ kind: 'gate', mark: 'd', gate: v, ...(by && { by }) }), role],
+        // a rule's go: the auto rule's (») ; else the gate's verdict, ✓ or ✗
+        [rule ? `» ${t('factory.ways.auto')} · ` : `${glyph} `, role],
+        [pathText({ kind: 'gate', mark: 'd', gate: v, ...(by && { by }) }, () => t('factory.term.st.gate')), role],
         // pathText says who; a rule's reason (go by rule N) says it again
         ...(r && !r.startsWith('go by rule ') ? [[`  ${r}`, 'dim'] satisfies Seg] : []),
       ]
     }
     if (l.to === 'pr' && l.from !== 'pr' && /^https?:\/\//.test(r))
       return [[`${FACTORY_LOOK.pr.glyph} ${t('factory.journal.pr')}`, FACTORY_LOOK.pr.role], ...tail()]
+    // it waits for the human: why
+    if (l.to === 'waiting-human' && l.from !== l.to)
+      return [
+        [`! ${t('factory.journal.needs')}${r ? ': ' : ''}`, 'accent'],
+        ...(r ? [[r, 'accent'] satisfies Seg] : []),
+      ]
     if (l.from === l.to)
       return [[`${word(l.to)} ·`, 'dim'], ...(r ? [[` ${r}`, 'text'] satisfies Seg] : []), ...tail('')]
     return [[`${word(l.from)} → `, 'dim'], [word(l.to), FACTORY_LOOK[l.to].role], ...tail()]
