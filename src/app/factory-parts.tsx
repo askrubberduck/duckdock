@@ -328,7 +328,6 @@ export const projectsOf = (
   })
 export type FactoryProject = ReturnType<typeof projectsOf>[number]
 
-// The legend (? in the bar): each mark the line draws in its role's colour (legend.ts), then the view's keys.
 // The Gate view's verdict keys (factory.tsx binds them; the legend lists them).
 export const GATE_KEYS: Record<string, 'kill' | 'defer' | 'clarify' | 'research'> = {
   k: 'kill',
@@ -337,6 +336,7 @@ export const GATE_KEYS: Record<string, 'kill' | 'defer' | 'clarify' | 'research'
   r: 'research',
 }
 
+// The legend (? in the bar): each mark the line draws in its role's colour (legend.ts), then the view's keys.
 export const Legend = ({ close }: { close: () => void }) => (
   <Popover
     anchor={(el) => el.parentElement!.getBoundingClientRect()}
