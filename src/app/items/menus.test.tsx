@@ -105,7 +105,8 @@ test("the Line's menu: its acts by their keys, then a submenu a project with its
   const id = asProjectId('p1'),
     run = factoryItem(id, 'ENG-1', 'working', 0, { costUsd: 2 }) // no epic: no initiative
   const r = await mock.call('local', 'factory.list', {})
-  state.hosts = hosts // the project's name, its host's
+  const was = state.hosts
+  state.hosts = hosts // the project's name, its host's; put back once read
   const [p] = projectsOf(
     [
       [
@@ -116,6 +117,7 @@ test("the Line's menu: its acts by their keys, then a submenu a project with its
     {},
     {},
   )
+  state.hosts = was
   if (!p) throw new Error('no project')
   const acts: LineMenuActions = {
     go: (v) => void did.push(['go', v]),
