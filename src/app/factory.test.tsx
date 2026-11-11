@@ -17,6 +17,7 @@ import { all, html, key, mount } from './factory-harness.tsx'
 import { Inspect } from './factory-inspect.tsx'
 import { Legend, WaysIn } from './factory-parts.tsx'
 import type { FactoryCounts } from './factory.tsx'
+import { Menu } from './ui/menu.tsx'
 
 test('the line on the mock: rows by state; Drop a PR; halt all, resume each; a ticket put on the line from its key', async () => {
   const mock = createMockClient()
@@ -828,7 +829,7 @@ test("the line in sections, a header each (name · rows · note); queued and blo
     'running 1',
     'queued · gate · queue 4', // one of them queued, three at the gate: none to rerank
     'blocked 1 · waits on open blockers, holds no WIP place',
-    'held · pr · merge · window 1 · merge queue: 1 ENG-160', // ENG-158 joined under the release row
+    'held · pr · merge · window 1 · merge queue: demo: 1 ENG-160', // each project's queue, named; ENG-158 joined under the release row
   ]) // done: on the shelf, in the right column
   expect(html(m.find((e) => e.props['data-shelf'] !== undefined)!)).toContain('Done · kept · documents · releases · 2')
   expect(m.card('ENG-162')!.props.className).toContain('compact')
@@ -887,8 +888,13 @@ test("the Line's frame: one list across two projects, the bar's numbers, the And
         }))
       : mock.call(h, m as never, a as never)
   const m = await mount({ tickets: mockTickets(), call } as never)
-  // one table; the queued section holds both projects' rows, the other project's named on its row
-  expect(all(m.v.el).filter((e) => e.type === 'table').length).toBe(1)
+  // one table of sections; the queued section holds both projects' rows, each row naming its project
+  expect(all(m.v.el).filter((e) => e.type === 'table' && all(e).some((x) => x.props['data-sec'])).length).toBe(1)
+  // a release candidate's runs right under its project's release row
+  const order = all(m.v.el)
+    .filter((e) => e.props['data-release'] !== undefined || e.props['data-joined'] !== undefined)
+    .map((e) => (e.props['data-release'] !== undefined ? 'release' : `joined:${e.props['data-joined']}`))
+  expect(order).toEqual(['release', 'joined:p1'])
   const queued = all(m.v.el).find((e) => e.type === 'tbody' && all(e).some((x) => x.props['data-sec'] === 'queued'))!
   const keys = all(queued)
     .filter((e) => e.type === 'tr' && e.props['data-key'])
@@ -938,5 +944,16 @@ test("the Line's frame: one list across two projects, the bar's numbers, the And
   expect(all(right).some((e) => e.type === WaysIn)).toBe(true)
   expect(all(right).filter((e) => e.props['data-motion']).length).toBe(10)
   expect(html(right)).toContain('<kbd>G</kbd></span><span>Put on the gate…</span>')
+  // a shelf line's acts by its ⋯ too (a phone has no right-click): an escaped run's Settle
+  const dots = all(m.find((e) => e.props['data-key'] === 'ENG-159' && e.props['data-state'])).find(
+    (e) => e.props.icon === 'more',
+  )!
+  await act(async () => dots.props.onClick({ currentTarget: { getBoundingClientRect: () => ({}) } }))
+  await m.settle()
+  expect(m.find((e) => e.type === Menu)!.props.items.map((x: { label: string } | null) => x?.label)).toEqual([
+    'Settle',
+    undefined,
+    'Inspect',
+  ])
   m.done()
 })

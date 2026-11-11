@@ -2075,7 +2075,6 @@ export const ru: Record<keyof typeof en, string> = {
   'factory.legend.andon': 'Андон: линия стоит',
   'factory.needsEmpty': 'Ничего не ждёт тебя.',
   'factory.gateEmpty': 'На гейте ничего не ждёт.',
-  'factory.wipOf': 'wip {n} / {max}',
   'factory.cmd': 'Фабрика: очередь линии, andon и журнал',
   'factory.empty': 'Ни один проект пока не запускает фабрику.',
   'factory.halted': 'остановлена',

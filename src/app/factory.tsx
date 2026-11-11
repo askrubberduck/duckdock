@@ -267,7 +267,7 @@ export function Factory({
       const k = letter(e)
       if (keyOf(e) === '?' || (e.shiftKey && e.code === 'Slash'))
         fv === 'line' // the Line's legend is in its right column
-          ? globalThis.document?.querySelector('[data-legend-box]')?.scrollIntoView({ block: 'nearest' })
+          ? globalThis.document?.querySelector<HTMLElement>('[data-legend-box]')?.focus()
           : setLegend((v) => !v)
       else if (fv === 'line' && k === 'n') go('needs')
       else if (fv === 'line' && k === 'g') setForm((f) => !f)
@@ -291,7 +291,7 @@ export function Factory({
     act(Promise.all(ps.map((p) => client.call(p.host, 'factory.halt', { project: p.id, on }))))
   const menu = () =>
     lineMenu(
-      { projects, needs: inbox.length, bare, remote: isRemote },
+      { projects, needs: inbox.length, form, bare, remote: isRemote },
       {
         go,
         toggleForm: () => setForm((f) => !f),
@@ -388,6 +388,8 @@ export function Factory({
           <>
             <LineHead
               s={stats}
+              needs={inbox.length}
+              go={go}
               names={projects.map((p) => p.name).join(', ')}
               slots={shown.map(([h, r]) => `${h} ${heldOf(r.slots)}/${r.slots.wip ?? '–'}`).join(' · ')}
             />

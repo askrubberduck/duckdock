@@ -281,7 +281,7 @@ export const lineRow = (
     link = url(i.reason),
     stages = compact ? null : stagesOf(p.decisions, i)
   return (
-    <Fragment key={i.key}>
+    <Fragment key={`${p.host}/${p.id}/${i.key}`}>
       <tr
         className={[
           s.tone,
@@ -472,7 +472,7 @@ export const factoryLine = (m: LineModel, a: LineActions) => {
   const pOf = new Map<FactoryItem, FactoryProject>()
   for (const p of projects) for (const i of p.items) if (bare !== `${p.host}/${p.id}` || unowned(i)) pOf.set(i, p)
   const on = [...pOf.keys()],
-    rel = candidateOf(on), // the release candidates' runs: out of their lanes, joined under their rows
+    rel = candidateOf(on), // the release candidates' runs: out of their lanes, joined under their project's row
     secs = sectionsOf(
       on.filter((i) => !rel.includes(i)),
       projects.flatMap((p) => p.items),
@@ -481,6 +481,21 @@ export const factoryLine = (m: LineModel, a: LineActions) => {
     lane = secs.flatMap((x) => x.rows),
     shelf = shelfOf(on)
   const band = projects.some((p) => p.halted && ageOf('flash', `${p.host}/${p.id}`) < FLASH_MS)
+  const cols = (
+    <colgroup>
+      <col style={{ width: 96 }} />
+      <col />
+      <col style={{ width: '28%' }} />
+      <col />
+      <col style={{ width: 64 }} />
+      <col style={{ width: 160 }} />
+    </colgroup>
+  )
+  // the held section's note: each project's merge queue, named when the line shows more than one
+  const merges = projects
+    .filter((p) => p.mergeQueue?.length)
+    .map((p) => `${projects.length > 1 ? `${p.name}: ` : ''}${mergeLine(p.mergeQueue!)}`)
+    .join(' · ')
   return (
     <>
       <div className="fac-frame">
@@ -488,192 +503,195 @@ export const factoryLine = (m: LineModel, a: LineActions) => {
           act(client.call(host, 'factory.providerResume', { key })),
         )}
         <div
-          className="fac-body fac-list"
+          className="fac-listw"
           data-band={band || undefined}
         >
-          {form && (
-            <EnqueueForm
-              client={client}
-              pre={pre}
-              lists={lists}
-              setUp={setUp}
-              done={() => setTick((n) => n + 1)}
-            />
-          )}
-          {err && (
-            <div
-              className="err small"
-              role="alert"
-            >
-              {err}
-            </div>
-          )}
-          {shown.length > 0 && !first && (
-            <div className="sec fac-setup">
-              <Empty>{t('factory.empty')}</Empty>
-              {candidates.map(({ host, p }) => (
-                <div
-                  key={`${host}/${p.id}`}
-                  className="wsb-h"
-                >
-                  <b>{p.name}</b>
-                  <span className="dim">{host}</span>
-                  <span className="grow" />
-                  {!isRemote && (
-                    <button
-                      className="sm"
-                      onClick={() => setUp(host, p.id)}
-                    >
-                      {t('factory.setUp')}
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-          {projects.map((p) => (
-            <Fragment key={`${p.host}/${p.id}`}>{releaseRow(p, client, act)}</Fragment>
-          ))}
-          {projects.length > 0 && (
-            <table className="fac-q">
-              <colgroup>
-                <col style={{ width: 96 }} />
-                <col />
-                <col style={{ width: '28%' }} />
-                <col />
-                <col style={{ width: 64 }} />
-                <col style={{ width: 160 }} />
-              </colgroup>
-              {rel.length > 0 && (
-                <tbody
-                  className="fac-relg"
-                  data-joined
-                >
-                  {rel.map((i) => row(pOf.get(i)!, i))}
-                </tbody>
-              )}
-              {secs.map((x) => (
-                <tbody key={x.lane}>
-                  <tr
-                    className="fac-sec"
-                    data-sec={x.lane}
+          <div className="fac-body fac-list">
+            {form && (
+              <EnqueueForm
+                client={client}
+                pre={pre}
+                lists={lists}
+                setUp={setUp}
+                done={() => setTick((n) => n + 1)}
+              />
+            )}
+            {err && (
+              <div
+                className="err small"
+                role="alert"
+              >
+                {err}
+              </div>
+            )}
+            {shown.length > 0 && !first && (
+              <div className="sec fac-setup">
+                <Empty>{t('factory.empty')}</Empty>
+                {candidates.map(({ host, p }) => (
+                  <div
+                    key={`${host}/${p.id}`}
+                    className="wsb-h"
                   >
-                    <th colSpan={6}>
-                      <span className="lbl">
-                        {x.lane === 'queued' || x.lane === 'held'
-                          ? `${t(`factory.sec.${x.lane}`)} · ${t(`factory.secSub.${x.lane}`)}`
-                          : t(`factory.sec.${x.lane}`)}
-                      </span>
-                      <span className="n">{x.rows.length || ''}</span>
-                      {x.note && (
-                        <span className="q">
-                          {'· '}
-                          {x.note === 'merge'
-                            ? t('factory.sec.mergeNote', { q: mergeLine(projects.flatMap((p) => p.mergeQueue ?? [])) })
-                            : t(x.note === 'blocked' ? 'factory.sec.blockedNote' : 'factory.sec.dragNote')}
-                        </span>
-                      )}
-                    </th>
-                  </tr>
-                  {nestOf(x.rows, lane, true).map(({ i, depth }) => row(pOf.get(i)!, i, x.compact, depth))}
-                </tbody>
-              ))}
-            </table>
-          )}
-          {projects.map((p) => {
-            const origin = state.hosts.find((h) => h.name === p.host)?.projects.find((x) => x.id === p.id)?.origin,
-              tl = origin ? state.tickets.get(origin) : undefined,
-              backlog = backlogOf(tl?.tickets ?? [], p.items)
-            return (
-              backlog.of > 0 && (
-                <div
-                  key={`${p.host}/${p.id}`}
-                  className="fac-backlog"
-                  data-backlog={p.id}
-                >
-                  <div className="fac-sech">
-                    {projects.length > 1 && `${p.name} · `}
-                    {t('work.col.backlog')} · {t('factory.backlogOf', { of: backlog.of, n: backlog.rows.length })}
-                  </div>
-                  {backlog.rows.map((x) => (
-                    <button
-                      key={x.key}
-                      className="fac-blrow"
-                      data-key={x.key}
-                      disabled={!openTicket}
-                      onClick={() => openTicket?.(x.key)}
-                    >
-                      <span className="mono">{x.key}</span>
-                      <span className="grow">{x.title}</span>
-                      <span className="dim">{ago(Date.now() - Date.parse(x.createdAt ?? x.updatedAt))}</span>
-                    </button>
-                  ))}
-                </div>
-              )
-            )
-          })}
-          {projects.map((p) => (
-            <details
-              key={`${p.host}/${p.id}`}
-              className="fac-proj"
-              data-project={p.id}
-            >
-              <summary>
-                {p.name} · {p.host}
-              </summary>
-              {p.config && <div className="dim small fac-metrics">{summary(p.config)}</div>}
-              {p.metrics && <div className="dim small fac-metrics">{outcomes(p.metrics)}</div>}
-              {p.metrics?.kinds?.length ? <div className="dim small fac-metrics">{kindsLine(p.metrics)}</div> : null}
-              {p.route?.kinds.length ? (
-                <div
-                  className="dim small fac-metrics"
-                  data-route
-                >
-                  {routeLine(p.route)}
-                </div>
-              ) : null}
-              {p.metrics?.watchUsd ? (
-                <div className="dim small fac-metrics">
-                  {t('factory.watchUsd', { usd: `$${p.metrics.watchUsd.toFixed(3)}` })}
-                </div>
-              ) : null}
-              {p.config && !p.items.length && <Empty>{t('factory.lineEmpty')}</Empty>}
-              {p.config && (
-                <Lessons
-                  client={client}
-                  host={p.host}
-                  project={p.id}
-                  tick={tick}
-                  act={act}
-                />
-              )}
-              {p.log.length + p.events.length > 0 && (
-                <details className="fac-log">
-                  <summary className="dim small">{t('factory.log')}</summary>
-                  {journal(p.log, p.events)
-                    .slice(-50)
-                    .reverse()
-                    .map((w) => (
-                      // oldest first: the newest 50, newest first; a segment's role is its colour class
-                      <div
-                        key={w.id}
-                        className="small mono"
+                    <b>{p.name}</b>
+                    <span className="dim">{host}</span>
+                    <span className="grow" />
+                    {!isRemote && (
+                      <button
+                        className="sm"
+                        onClick={() => setUp(host, p.id)}
                       >
-                        <span className="dim">{fmtTime(w.at)}</span> {w.key}{' '}
-                        {w.segs.map(([s, role], n) => (
-                          <span
-                            key={n}
-                            className={role === 'text' ? undefined : role}
-                          >
-                            {s}
+                        {t('factory.setUp')}
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+            {projects.map((p) => {
+              const runs = rel.filter((i) => pOf.get(i) === p)
+              return (
+                <Fragment key={`${p.host}/${p.id}`}>
+                  {releaseRow(p, client, act)}
+                  {runs.length > 0 && (
+                    <table className="fac-q">
+                      {cols}
+                      <tbody
+                        className="fac-relg"
+                        data-joined={p.id}
+                      >
+                        {runs.map((i) => row(p, i))}
+                      </tbody>
+                    </table>
+                  )}
+                </Fragment>
+              )
+            })}
+            {projects.length > 0 && (
+              <table className="fac-q">
+                {cols}
+                {secs.map((x) => (
+                  <tbody key={x.lane}>
+                    <tr
+                      className="fac-sec"
+                      data-sec={x.lane}
+                    >
+                      <th colSpan={6}>
+                        <span className="lbl">
+                          {x.lane === 'queued' || x.lane === 'held'
+                            ? `${t(`factory.sec.${x.lane}`)} · ${t(`factory.secSub.${x.lane}`)}`
+                            : t(`factory.sec.${x.lane}`)}
+                        </span>
+                        <span className="n">{x.rows.length || ''}</span>
+                        {x.note && (
+                          <span className="q">
+                            {'· '}
+                            {x.note === 'merge'
+                              ? t('factory.sec.mergeNote', { q: merges })
+                              : t(x.note === 'blocked' ? 'factory.sec.blockedNote' : 'factory.sec.dragNote')}
                           </span>
-                        ))}
-                      </div>
+                        )}
+                      </th>
+                    </tr>
+                    {nestOf(x.rows, lane, true).map(({ i, depth }) => row(pOf.get(i)!, i, x.compact, depth))}
+                  </tbody>
+                ))}
+              </table>
+            )}
+            {projects.map((p) => {
+              const origin = state.hosts.find((h) => h.name === p.host)?.projects.find((x) => x.id === p.id)?.origin,
+                tl = origin ? state.tickets.get(origin) : undefined,
+                backlog = backlogOf(tl?.tickets ?? [], p.items)
+              return (
+                backlog.of > 0 && (
+                  <div
+                    key={`${p.host}/${p.id}`}
+                    className="fac-backlog"
+                    data-backlog={p.id}
+                  >
+                    <div className="fac-sech">
+                      {projects.length > 1 && `${p.name} · `}
+                      {t('work.col.backlog')} · {t('factory.backlogOf', { of: backlog.of, n: backlog.rows.length })}
+                    </div>
+                    {backlog.rows.map((x) => (
+                      <button
+                        key={x.key}
+                        className="fac-blrow"
+                        data-key={x.key}
+                        disabled={!openTicket}
+                        onClick={() => openTicket?.(x.key)}
+                      >
+                        <span className="mono">{x.key}</span>
+                        <span className="grow">{x.title}</span>
+                        <span className="dim">{ago(Date.now() - Date.parse(x.createdAt ?? x.updatedAt))}</span>
+                      </button>
                     ))}
-                </details>
-              )}
-            </details>
-          ))}
+                  </div>
+                )
+              )
+            })}
+            {projects.map((p) => (
+              <details
+                key={`${p.host}/${p.id}`}
+                className="fac-proj"
+                data-project={p.id}
+              >
+                <summary>
+                  {p.name} · {p.host}
+                </summary>
+                {p.config && <div className="dim small fac-metrics">{summary(p.config)}</div>}
+                {p.metrics && <div className="dim small fac-metrics">{outcomes(p.metrics)}</div>}
+                {p.metrics?.kinds?.length ? <div className="dim small fac-metrics">{kindsLine(p.metrics)}</div> : null}
+                {p.route?.kinds.length ? (
+                  <div
+                    className="dim small fac-metrics"
+                    data-route
+                  >
+                    {routeLine(p.route)}
+                  </div>
+                ) : null}
+                {p.metrics?.watchUsd ? (
+                  <div className="dim small fac-metrics">
+                    {t('factory.watchUsd', { usd: `$${p.metrics.watchUsd.toFixed(3)}` })}
+                  </div>
+                ) : null}
+                {p.config && !p.items.length && <Empty>{t('factory.lineEmpty')}</Empty>}
+                {p.config && (
+                  <Lessons
+                    client={client}
+                    host={p.host}
+                    project={p.id}
+                    tick={tick}
+                    act={act}
+                  />
+                )}
+                {p.log.length + p.events.length > 0 && (
+                  <details className="fac-log">
+                    <summary className="dim small">{t('factory.log')}</summary>
+                    {journal(p.log, p.events)
+                      .slice(-50)
+                      .reverse()
+                      .map((w) => (
+                        // oldest first: the newest 50, newest first; a segment's role is its colour class
+                        <div
+                          key={w.id}
+                          className="small mono"
+                        >
+                          <span className="dim">{fmtTime(w.at)}</span> {w.key}{' '}
+                          {w.segs.map(([s, role], n) => (
+                            <span
+                              key={n}
+                              className={role === 'text' ? undefined : role}
+                            >
+                              {s}
+                            </span>
+                          ))}
+                        </div>
+                      ))}
+                  </details>
+                )}
+              </details>
+            ))}
+          </div>
         </div>
         <aside className="fac-right">
           <WaysIn projects={projects} />
@@ -690,6 +708,7 @@ export const factoryLine = (m: LineModel, a: LineActions) => {
           <div
             className="fac-box fac-keys"
             data-legend-box
+            tabIndex={-1}
           >
             <span className="lbl">{t('factory.legend.title')}</span>
             {legendBody()}
@@ -722,26 +741,39 @@ export const factoryLine = (m: LineModel, a: LineActions) => {
   )
 }
 
-// A done shelf's line (shelfLine): its key, what it put out, how it ended; a click its inspector, right-click its
-// acts (a held document's escape, an escaped run's settle), the escape's reason under it while told.
+// A done shelf's line (shelfLine): its key, what it put out, how it ended; a click its inspector, its acts (a held
+// document's escape, an escaped run's settle) on right-click or ⋯ (always shown on a phone), the escape's reason
+// under it while told.
 function shelfRow(p: FactoryProject, i: FactoryItem, m: LineModel, a: LineActions) {
   const { k, items } = rowActs(p, i, m, a),
     l = shelfLine(i)
   return (
     <Fragment key={k}>
-      <button
+      <div
         className={`sh${m.insp?.k === k || m.ctx?.k === k ? ' sel' : ''}`}
         data-key={i.key}
         data-state={i.state}
-        data-inspect={k}
-        onClick={(e) => a.setInsp(m.insp?.k === k ? null : { at: e.currentTarget.getBoundingClientRect(), k })}
         onMouseDown={(e) => e.button === 2 && e.preventDefault()}
         onContextMenu={(e) => (e.preventDefault(), a.setCtx({ at: { x: e.clientX, y: e.clientY }, items: items(), k }))}
       >
-        <span className="key">{i.key}</span>
-        <span className="o">{l.out}</span>
-        <span className={`r ${l.role}`}>{l.end}</span>
-      </button>
+        <button
+          className="sh-open"
+          aria-haspopup="dialog"
+          aria-expanded={m.insp?.k === k}
+          data-inspect={k}
+          onClick={(e) => a.setInsp(m.insp?.k === k ? null : { at: e.currentTarget.getBoundingClientRect(), k })}
+        >
+          <span className="key">{i.key}</span>
+          <span className="o">{l.out}</span>
+          <span className={`r ${l.role}`}>{l.end}</span>
+        </button>
+        <IconButton
+          icon="more"
+          className="dots reveal"
+          label={t('menu.more')}
+          onClick={(e) => a.setCtx({ at: e.currentTarget.getBoundingClientRect(), items: items(), k })}
+        />
+      </div>
       {m.escaping.k === k && escapeForm(p, i, m, a)}
     </Fragment>
   )

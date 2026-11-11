@@ -10,6 +10,7 @@ export type ModelKind = 'watch' | 'decide'
 export type LineMenuModel = {
   projects: FactoryProject[]
   needs: number // Needs you's entries
+  form: boolean // the enqueue form open under the bar
   bare: string // the project (host/id) showing only its runs with no initiative
   remote: boolean // a paired device: no settings written, the models shown, not picked
 }
@@ -34,7 +35,7 @@ const watchNotes = (p: FactoryProject) => [
 ]
 
 export const lineMenu = (
-  { projects, needs, bare, remote }: LineMenuModel,
+  { projects, needs, form, bare, remote }: LineMenuModel,
   { go, toggleForm, halt, resumeAuto, setBare, setUp, models, setModel }: LineMenuActions,
 ): MenuItems => {
   const running = projects.filter((p) => !p.halted),
@@ -54,7 +55,7 @@ export const lineMenu = (
   }
   return [
     { label: t('factory.view.needs'), kbd: 'N', hint: String(needs), disabled: !needs, act: () => go('needs') },
-    { label: t('factory.putOnGate'), kbd: 'G', act: toggleForm },
+    { label: t('factory.putOnGate'), kbd: 'G', checked: form, act: toggleForm },
     { label: t('factory.haltAll'), disabled: !running.length, act: () => halt(running, true) },
     { label: t('factory.resumeAll'), disabled: !halted.length, act: () => halt(halted, false) },
     ...(projects.length ? [null] : []),

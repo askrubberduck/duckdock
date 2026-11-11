@@ -36,7 +36,7 @@ import {
   RECIPE_RUNNING,
 } from '../protocol.ts'
 import { acceptanceOf, type Ticket, type TicketView } from '../tickets-shared.ts'
-import { ANDON_GLYPH, BLOCKED_GLYPH, fmtTime, REVIEW_ROLE, REWORK_GLYPH, type Role } from './look.ts'
+import { BLOCKED_GLYPH, fmtTime, REVIEW_ROLE, REWORK_GLYPH, type Role } from './look.ts'
 import { ago, state } from './store.ts'
 import { heldOf } from './system.ts'
 import type { Card, WorkWs } from './work.ts'
@@ -258,13 +258,6 @@ export const andon = (s: LineStats, host?: string) => {
         ]
           .filter(Boolean)
           .join(' · '),
-    text: stopped
-      ? `${t('factory.stats.stopped')}${who}`
-      : `${t('factory.stats.running')} · ${t('factory.stats.inWork', { n: s.running })} · ${next}${s.stopped ? ` · ${t('factory.stats.nStopped', { n: s.stopped })}` : ''}`,
-    // the stopped line's band: what the halt holds
-    banner: stopped
-      ? `${ANDON_GLYPH} ${t('factory.stats.stopped').toLocaleUpperCase()}${who} — ${t('factory.stopRules')}`
-      : '',
   }
 }
 
@@ -337,7 +330,7 @@ export const sectionsOf = (items: FactoryItem[], all = items, queue: string[] = 
     const note =
       lane === 'blocked'
         ? ('blocked' as const)
-        : lane === 'queued' && rs[0] && queueIn(all, rs[0].project).length > 1
+        : lane === 'queued' && [...new Set(rs.map((i) => i.project))].some((p) => queueIn(all, p).length > 1)
           ? ('rank' as const)
           : lane === 'held' && queue.length
             ? ('merge' as const)
@@ -463,23 +456,9 @@ export function standing(
   return { text: [text, ...waits(i)].join(' · '), tone: '' }
 }
 
-// Its wip places taken (hostd's tick): one waiting for the human holds its place too, while it has a chat.
-export const wipUsed = (items: FactoryItem[]) =>
-  items.filter((i) => RUNNING.includes(i.state) || (i.state === 'waiting-human' && i.session)).length
-const WEEK = 7 * 86_400_000
 export const usdOf = (n: number) => `$${+n.toFixed(2)}`
-// The queue's header: wip used of its limit, the project's spend this week (its items' runs touched in the last 7
-// days; the cap is the Ways in block's, on what passed without the human).
-export function headOf(items: FactoryItem[], c: FactorySettings, now = Date.now()) {
-  const usd = items.filter((i) => now - i.updatedAt < WEEK).reduce((n, i) => n + i.costUsd, 0)
-  return {
-    wip: t('factory.wipOf', { n: wipUsed(items), max: c.wip ?? 0 }),
-    week: t('factory.lane.weekNoCap', { usd: `$${usd.toFixed(2)}` }),
-  }
-}
 // A project's ways in to the line: its items by source (a tracker:<status> one the tracker's), its auto rules with
 // the week cap (spent: factory.list's week, hostd's; pct of the cap, null with none) and its gate.
-const SOURCES = ['agent', 'chat', 'tracker', 'human'] as const
 export function waysIn(items: FactoryItem[], c: FactorySettings, spent = 0) {
   const src = { agent: 0, chat: 0, tracker: 0, human: 0 }
   for (const { source: s } of items) src[s === 'agent' || s === 'chat' || s === 'human' ? s : 'tracker']++
@@ -499,9 +478,7 @@ export function waysIn(items: FactoryItem[], c: FactorySettings, spent = 0) {
     spent,
     cap,
     pct: cap === false ? null : cap > 0 ? Math.min(1, spent / cap) : 1,
-    srcText: SOURCES.map((s) => `${t(`factory.ways.${s}`)} ${src[s]}`).join(' · '),
     autoText: rules.length ? `${t('factory.ways.auto')} ${rules.join(', ')} · ${week}` : t('factory.ways.noRule'),
-    gateText: t('factory.ways.gate', gate),
   }
 }
 // Its epic as the row names it: key and title.

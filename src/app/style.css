@@ -4701,6 +4701,14 @@ details.plan:not([open]) > summary::after {
   font: 400 var(--text-sm) var(--font-mono);
   color: var(--fg);
 }
+.fac-hdr button.m {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: 400;
+  cursor: pointer;
+}
 .fac-hdr .blk.on b {
   color: var(--err);
 }
@@ -4747,9 +4755,17 @@ details.plan:not([open]) > summary::after {
   color: var(--fg-faint);
 }
 .fac-right {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  display: flex;
+  flex-direction: column;
   gap: 10px;
+  min-height: 0;
+}
+/* the list's column: the scroller inside a still box, so the andon's band covers what shows, scrolled or not */
+.fac-listw {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
   min-height: 0;
 }
 .fac-ways {
@@ -4792,21 +4808,29 @@ details.plan:not([open]) > summary::after {
 }
 /* the done shelf: a line a run, key · what it put out · how it ended */
 .fac-shelf {
+  flex: 1;
   display: flex;
   flex-direction: column;
   gap: 3px;
-  min-height: 0;
+  min-height: 120px; /* five lines at least: the legend under it cannot squeeze it away */
   overflow: auto;
 }
 .fac-shelf .sh {
+  display: flex;
+  align-items: center;
+  flex: none;
+  border-bottom: 1px solid var(--border);
+}
+.fac-shelf .sh-open {
+  flex: 1;
   display: grid;
   grid-template-columns: 64px minmax(0, 1fr) auto;
   gap: 6px;
   align-items: baseline;
+  min-width: 0;
   min-height: 0;
   padding: 2px 0;
   border: 0;
-  border-bottom: 1px solid var(--border);
   border-radius: 0;
   background: none;
   font: var(--text-2xs)/16px var(--font-mono);
@@ -4815,6 +4839,10 @@ details.plan:not([open]) > summary::after {
 }
 .fac-shelf .sh.sel {
   box-shadow: 0 0 0 2px var(--ring);
+}
+.fac-shelf .sh:hover .reveal,
+.fac-shelf .sh:focus-within .reveal {
+  visibility: visible;
 }
 .fac-shelf .key {
   color: var(--fg);
@@ -4832,9 +4860,10 @@ details.plan:not([open]) > summary::after {
   color: var(--err);
 }
 .fac-keys {
+  flex: none;
   display: grid;
   gap: 1px;
-  max-height: 52vh;
+  max-height: 40%;
   overflow-y: auto;
   font-size: var(--text-2xs);
   line-height: 15px;
@@ -5344,11 +5373,10 @@ details.plan:not([open]) > summary::after {
   }
 }
 /* a line just halted: a red band sweeps over the list */
-.fac-list[data-band] {
-  position: relative;
-  overflow: clip;
+.fac-listw[data-band] {
+  overflow: clip; /* the band's box, not the scroller: the list scrolls on under it */
 }
-.fac-list[data-band]::after {
+.fac-listw[data-band]::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -7462,6 +7490,12 @@ html.phone .fac-out {
 }
 html.phone .fac-list {
   overflow: visible;
+}
+html.phone .fac-shelf {
+  min-height: 0;
+}
+html.phone .fac-keys {
+  max-height: none;
 }
 html.phone .fac-hdr {
   flex-wrap: wrap;

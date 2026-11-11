@@ -2061,7 +2061,6 @@ export const en = {
   'factory.legend.andon': 'Andon: the line stopped',
   'factory.needsEmpty': 'Nothing needs you.',
   'factory.gateEmpty': 'Nothing waits at the gate.',
-  'factory.wipOf': 'wip {n} / {max}',
   'factory.cmd': "Factory: the line's queue, andon and log",
   'factory.empty': 'No project runs a factory yet.',
   'factory.halted': 'halted',

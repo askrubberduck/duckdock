@@ -214,7 +214,20 @@ const M = ({ k, v, cls, title }: { k: string; v: string; cls?: string; title?: s
     {k} <b>{v}</b>
   </span>
 )
-export function LineHead({ s, names, slots }: { s: Stats; names: string; slots: string }) {
+// needs: Needs you's entries (the count N goes to); a click goes there too.
+export function LineHead({
+  s,
+  names,
+  slots,
+  needs,
+  go,
+}: {
+  s: Stats
+  names: string
+  slots: string
+  needs: number
+  go: (fv: 'needs') => void
+}) {
   const a = andon(s)
   return (
     <div className="fac-hdr">
@@ -254,11 +267,12 @@ export function LineHead({ s, names, slots }: { s: Stats; names: string; slots: 
         v={String(s.blocked)}
         cls={s.blocked ? 'blk on' : 'blk'}
       />
-      <M
-        k={t('factory.view.needs')}
-        v={String(s.needs)}
-        cls={s.needs ? 'needs on' : 'needs'}
-      />
+      <button
+        className={`m needs${needs ? ' on' : ''}`}
+        onClick={() => go('needs')}
+      >
+        {t('factory.view.needs')} <b>{needs}</b>
+      </button>
       <span className="grow" />
       <span
         className={`andon${a.stopped ? ' stop' : ''}`}

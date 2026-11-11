@@ -203,19 +203,18 @@ test("the andon: running, its items, the next start (a host's key, else full, el
     stopped: false,
     head: `${t('factory.stats.running')} · ${t('factory.stats.inWork', { n: 1 })}`,
     sub: `${t('factory.stats.next', { key: 'DD-7', project: 'p' })} → mini · ${t('factory.term.none')}`,
-    text: `${t('factory.stats.running')} · ${t('factory.stats.inWork', { n: 1 })} · ${t('factory.stats.next', { key: 'DD-7', project: 'p' })}`,
-    banner: '',
   })
-  expect(andon(stats({}, 'full')).text).toEndWith(t('factory.stats.full'))
-  expect(andon(stats({ q: { at, by: 'the human' } }, 'empty')).text).toEndWith(
+  expect(andon(stats({}, 'full')).sub).toStartWith(t('factory.stats.full'))
+  expect(andon(stats({ q: { at, by: 'the human' } }, 'empty')).sub).toStartWith(
     `${t('factory.stats.empty')} · ${t('factory.stats.nStopped', { n: 1 })}`,
   )
   const stopped = andon(stats({ p: { at: at - 60_000, by: 'the human' }, q: { at, by: 'the human' } }, 'full'))
   expect(stopped.stopped).toBe(true)
-  expect(stopped.text).toBe(`${t('factory.stats.stopped')} · ${t('factory.by.human')} · ${fmtTime(at)}`) // the newest
-  expect(stopped.banner).toStartWith(`■ ${t('factory.stats.stopped').toLocaleUpperCase()} · ${t('factory.by.human')}`)
-  expect(stopped.banner).toEndWith(`— ${t('factory.stopRules')}`)
-  expect([stopped.head, stopped.sub]).toEqual([stopped.text, t('factory.stopRules')]) // the sign: who and when, the rules
+  // the sign: who halted it and when (the newest), what the halt holds
+  expect([stopped.head, stopped.sub]).toEqual([
+    `${t('factory.stats.stopped')} · ${t('factory.by.human')} · ${fmtTime(at)}`,
+    t('factory.stopRules'),
+  ])
   // lineStats merges the hosts' next: the first key, else full, else empty
   const next = (...ns: unknown[]) =>
     lineStats(
@@ -849,6 +848,10 @@ test('the line in sections: lanes in order, done off it; running and queued alwa
   ])
   expect(sectionsOf([]).map((s) => s.lane)).toEqual(['running', 'queued'])
   expect(sectionsOf([item('Q1', 'queued'), item('Q2', 'queued')])[1]).toMatchObject({ lane: 'queued', note: 'rank' })
+  // over projects: one with more than one queued row is enough, wherever its rows stand in the section
+  const q2 = (key: string) => factoryItem(asProjectId('p2'), key, 'queued', now)
+  expect(sectionsOf([item('Q1', 'queued'), q2('R1'), q2('R2')])[1]).toMatchObject({ lane: 'queued', note: 'rank' })
+  expect(sectionsOf([item('Q1', 'queued'), q2('R1')])[1]!.note).toBeUndefined()
 })
 
 test("DD-131: the merge queue: a project's PRs by rank, then as put on; held's note is hostd's order", () => {
@@ -902,11 +905,7 @@ test('waysIn: items by source (tracker:<status> the tracker), the auto rules und
   ]
   const w = waysIn(items, { weekUsd: 20, auto: [{ from: 'agent', maxUsd: 3 }, { from: 'tracker' }] }, 6.5)
   expect(w).toMatchObject({ src: { agent: 2, chat: 1, tracker: 1, human: 1 }, gate: { p: 2, d: 1, x: 1 }, pct: 0.325 })
-  expect([w.srcText, w.autoText, w.gateText]).toEqual([
-    'agent 2 · chat 1 · tracker 1 · you queued 1',
-    'auto rule agent ≤ $3, tracker · $6.5 of $20 this week',
-    '2 at the gate · 1 deferred · 1 dropped',
-  ])
+  expect(w.autoText).toBe('auto rule agent ≤ $3, tracker · $6.5 of $20 this week')
   // no rule: every proposal waits; weekUsd false: no meter; 0: nothing passes, the meter full; unset: the default
   expect(waysIn([], { weekUsd: false })).toMatchObject({
     pct: null,
