@@ -128,18 +128,36 @@ export function lineStats(lists: Result<'factory.list'>[], metrics: FactoryMetri
       { kept: 0, usd: 0, k: 0, n: 0, min: 0 },
     ),
   )
-  const since = now - (metrics[0]?.days ?? 7) * 86_400_000,
-    by = { decide: 0, product: 0, human: 0 }
+  const n = Math.ceil(metrics[0]?.days ?? 7),
+    since = now - (metrics[0]?.days ?? 7) * 86_400_000,
+    by = { decide: 0, product: 0, human: 0 },
+    byDay = days.map(() => ({ decide: 0, product: 0, human: 0 }))
   for (const l of lists.flatMap((r) => r.log))
-    if (l.ts >= since && l.by)
-      if (l.by.startsWith('decide:')) by.decide++
-      else if (l.by.startsWith('product:')) by.product++
-      else if (l.by === 'the human') by.human++
+    if (l.ts >= since && l.by) {
+      const k = l.by.startsWith('decide:')
+        ? 'decide'
+        : l.by.startsWith('product:')
+          ? 'product'
+          : l.by === 'the human'
+            ? 'human'
+            : null
+      if (!k) continue
+      by[k]++
+      // its day as hostd's daily (factory-metrics.ts): from since, a day each, the last one open; aligned on today
+      const d = byDay[Math.min(n - 1, Math.floor((l.ts - since) / 86_400_000)) - n + len]
+      if (d) d[k]++
+    }
+  // autonomy: the moves decided without the human, of all decided (null: none decided)
+  const auto = (b: typeof by) => {
+    const n = b.decide + b.product + b.human
+    return n ? (b.decide + b.product) / n : null
+  }
   return {
     usdPerKept: kept ? usd / kept : null,
     fpy: fpy.n ? fpy.k / fpy.n : null,
     humanMin: sum((m) => m.humanMin),
     by,
+    autonomy: auto(by),
     merged: sum((m) => m.inWindow),
     kept,
     escaped: sum((m) => m.closed.escaped),
@@ -160,6 +178,7 @@ export function lineStats(lists: Result<'factory.list'>[], metrics: FactoryMetri
       usd: days.map((d) => (d.kept ? d.usd / d.kept : null)),
       fpy: days.map((d) => (d.n ? d.k / d.n : null)),
       human: days.map((d) => d.min),
+      auto: byDay.map(auto),
     },
   }
 }
@@ -423,6 +442,8 @@ export function waysIn(items: FactoryItem[], c: FactorySettings, spent = 0) {
   return {
     src,
     gate,
+    spent,
+    cap,
     pct: cap === false ? null : cap > 0 ? Math.min(1, spent / cap) : 1,
     srcText: SOURCES.map((s) => `${t(`factory.ways.${s}`)} ${src[s]}`).join(' · '),
     autoText: rules.length ? `${t('factory.ways.auto')} ${rules.join(', ')} · ${week}` : t('factory.ways.noRule'),

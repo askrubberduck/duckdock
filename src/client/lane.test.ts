@@ -157,6 +157,7 @@ test("the line's numbers: summed over hosts, $ of the days over kept, decisions 
     fpy: 0.75,
     humanMin: 15,
     by: { decide: 2, product: 1, human: 1 },
+    autonomy: 0.75,
     merged: 3,
     kept: 4,
     escaped: 1,
@@ -167,7 +168,7 @@ test("the line's numbers: summed over hosts, $ of the days over kept, decisions 
     running: 0,
     next: 'full',
     halt: { at: 1, by: 'the human' },
-    trend: { usd: [2, null, 7 / 3], fpy: [1, 0, 1], human: [4, 2, 9] },
+    trend: { usd: [2, null, 7 / 3], fpy: [1, 0, 1], human: [4, 2, 9], auto: [null, null, 0.75] },
   })
   // the andon: a paused project is stopped too, all stopped the line's stop
   expect([

@@ -63,7 +63,7 @@ type Opt = [key: string, label: string, pick: () => unknown]
 const LAYER: Record<From, string> = { default: C.faint, host: C.link, file: C.warn, local: C.ok }
 
 // A decision model's choice (decisionModels' options): o off, t typesafe, digits the rest; pick takes the value.
-export function decisionChoice(opts: { value: string; label: string }[], pick: (v: string) => unknown) {
+function decisionChoice(opts: { value: string; label: string }[], pick: (v: string) => unknown) {
   const keyOf = (v: string, n: number) => (v === '' ? 'o' : v === 'typesafe' ? 't' : String(n - 1))
   return {
     hint: opts.map((o, n) => `${keyOf(o.value, n)} ${o.label}`).join(' · '),
