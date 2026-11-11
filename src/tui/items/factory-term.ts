@@ -158,7 +158,8 @@ export function pathSegs(
       | 'release'
       | 'you'
       | 'youAccept'
-      | 'inQueue',
+      | 'inQueue'
+      | 'ws',
     v?: Record<string, string | number>,
   ) => t(`factory.term.st.${k}`, v)
   const needs = needsHuman(i),
@@ -193,7 +194,7 @@ export function pathSegs(
               ...(o.live ? ([[' ', C.dim], 'spin', [` ${o.live}`, C.dim]] satisfies Cell[]) : []),
             ]
           : [
-              [[word('gate'), s.gate && t(`factory.path.${s.gate}`), s.by].filter(Boolean).join(' · '), fg],
+              [pathText({ ...s, cls: undefined }, () => word('gate')), fg], // its class after, in its colour
               ...(s.cls
                 ? [
                     [
@@ -264,7 +265,7 @@ export function pathSegs(
       case 'human':
         return now && needs ? badge(word('you')) : [[word('you'), C.dim]]
       default:
-        return [[pathText(s).toLowerCase(), fg]]
+        return [[pathText(s, () => word('ws')), fg]]
     }
   }
   // short: a passed step its first cell short (gate·go·d.96, no class), its trailing ✓ ✗ kept

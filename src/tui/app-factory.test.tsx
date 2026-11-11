@@ -298,7 +298,7 @@ test('/factory on 200 columns: the runs, beside them the line box, the log and t
         ls[1]!,
       )
       && /^│─{198}│$/.test(ls[2]!)
-      && /^│ ┌─ runs · each ticket by the path it took ─+ needs · running · queued · blocked · held · release · backlog · done ─┐ ┌─ line · host slots, load and ways in ─+┐ │$/.test(
+      && /^│ ┌─ runs · each ticket by the path it took ─+ needs · running · queued · blocked · held · release · backlog · done · projects ─┐ ┌─ line · host slots, load and ways in ─+┐ │$/.test(
         ls[3]!,
       )
       && row(s, /│you queued 13 skips the gate · agent 3 · chat 0 · tracker 0 ·/)

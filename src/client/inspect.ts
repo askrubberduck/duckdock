@@ -34,7 +34,7 @@ import {
   standing,
   usdOf,
 } from './lane.ts'
-import { CRITERION_LOOK, fmtTime, REVIEW_ROLE, REWORK_GLYPH, type Role, WAIT_GLYPH } from './look.ts'
+import { CRITERION_LOOK, fmtTime, REVIEW_ROLE, REWORK_GLYPH, type Role, VIEW_LOOK, WAIT_GLYPH } from './look.ts'
 import { factMark, factText } from './ready.ts'
 import type { Client } from './types.ts'
 
@@ -43,6 +43,7 @@ const INSPECT = [
   'kind',
   'class',
   'agent',
+  'views',
   'reviewer',
   'ready',
   'blockers',
@@ -144,6 +145,14 @@ export function inspectOf(i: FactoryItem, d: InspectData): InspectSection[] {
               },
             ]
           : [],
+    },
+    {
+      id: 'views',
+      rows: (i.views ?? []).map((v) => ({
+        text: v.name,
+        mark: VIEW_LOOK[v.state].glyph,
+        tone: VIEW_LOOK[v.state].role,
+      })),
     },
     {
       id: 'reviewer',

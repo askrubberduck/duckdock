@@ -10,10 +10,11 @@ import {
   epicOf,
   escapable,
   haltText,
-  type Lane,
   laneOf,
+  heldWindow,
   laneOrder,
   lineProjects,
+  nestOf,
   backlogOf,
   needsHuman,
   openBlockers,
@@ -34,14 +35,13 @@ import {
   unownedOf,
   roleName,
 } from '../../client/lane.ts'
-import { BLOCKED_GLYPH, PROBE, providerOut, spent } from '../../client/look.ts'
+import { BLOCKED_GLYPH, PROBE, providerOut, spent, VIEW_LOOK } from '../../client/look.ts'
 import { ageOf, FLASH_MS, MOTION_MS, type Motion } from '../../client/motion.ts'
 import { ago, key, notify, state, type Key } from '../../client/store.ts'
 import { hot, hotLine, type Loads, PULSE_MS, pulsing } from '../../client/system.ts'
 import type { Client } from '../../client/types.ts'
 import { t, tn } from '../../i18n/index.ts'
 import {
-  FACTORY_DEFAULTS,
   GATE,
   RUNNING,
   type FactoryItem,
@@ -51,6 +51,7 @@ import {
   type ViewState,
   type ProjectId,
 } from '../../protocol.ts'
+import type { Ticket } from '../../tickets-shared.ts'
 import { statePip } from '../cards.tsx'
 import { cut, width } from '../keys.ts'
 import { writesDoc } from '../lane.ts'
@@ -59,6 +60,8 @@ import { factCells, type PathAt, pathSegs, segW, stageSegs, termPanel } from './
 import type { Item, Pop, Run, Cell, SetPop } from './pop.ts'
 
 type Lists = Record<string, Result<'factory.list'>>
+// A follow-up's rails down to it: │ where that level's follow-up has one after it.
+const railText = (rail: boolean[]) => rail.map((on) => (on ? '│  ' : '   ')).join('')
 // fac: each connected host's factory.list, as /factory last read it.
 // now: the time the rows are built (a row's run opens its choice then); clock: the time a later popup opens.
 export type FactoryModel = { fac: Lists; loads?: Loads; cols: number; now: number }
@@ -147,9 +150,7 @@ export function factoryItems(
         const mid = cols >= 100,
           wide = cols >= 172,
           rel = mid ? runs : []
-        // The backlog: the tracker's newest open tickets off the line, enter its page.
-        const origin = findProject(host, id)?.origin ?? undefined,
-          backlog = backlogOf((origin && state.tickets.get(origin)?.tickets) || [], items)
+        const origin = findProject(host, id)?.origin ?? undefined
         // the list's width (less the panel and its gap) less the mark; below 100 the state glyph too
         const room = cols - 6 - (termPanel(cols) && termPanel(cols) + 1) - (mid ? 2 : 4)
         // The candidate's line: the tag it gets, its sha, R1–R5 from its runs' wait, then the wait (releaseLine) or the
@@ -211,12 +212,14 @@ export function factoryItems(
           i,
           depth,
           join,
-          kids,
+          kids = 0,
+          rail = [],
         }: {
           i: FactoryItem
           depth: number
           join?: number
-          kids?: boolean
+          kids?: number
+          rail?: boolean[]
         }): Item => {
           const chat = state.hosts.find((h) => h.name === host)?.sessions.find((x) => x.id === i.session)
           const open = chat ? () => tabTo(key(host, chat.id)) : undefined
@@ -315,7 +318,7 @@ export function factoryItems(
             vstate = (name: string) => i.views?.find((x) => x.name === name)?.state
           const vtag = vns
             .filter(vstate)
-            .map((n) => `${{ ready: '◆', building: '◌', failed: '✕' }[vstate(n)!]} ${n}  `)
+            .map((n) => `${VIEW_LOOK[vstate(n)!].glyph} ${n}  `)
             .join('')
           const vopen = (name: string) => openView(host, { project: id, key: i.key, name })
           const v = () =>
@@ -395,7 +398,7 @@ export function factoryItems(
           const pips: Cell[] = [
             ...pipsOf(i).map((x): Cell => (x === 'w' ? [PIP_GLYPH[x], C.accent, 'b'] : [PIP_GLYPH[x], C[PIP_ROLE[x]]])),
             [' ', C.dim],
-            ...(wide ? [[i.kind.padEnd(10), C.faint] satisfies Cell] : []),
+            ...(wide ? [[cut(i.kind, 9).padEnd(10), C.faint] satisfies Cell] : []),
           ]
           const lead: Cell[] =
             join !== undefined
@@ -408,7 +411,7 @@ export function factoryItems(
                   ...pips,
                 ]
               : [
-                  [depth ? `${'   '.repeat(depth - 1)}└─ ` : '', C.faint],
+                  [`${railText(rail.slice(0, -1))}${depth ? (rail.at(-1) ? '├─ ' : '└─ ') : ''}`, C.faint],
                   needs ? [' ! ', C.accent, 'rev'] : ['   ', C.dim],
                   [' ', C.dim],
                   keyCell,
@@ -417,7 +420,8 @@ export function factoryItems(
           // where it stands, line 2: a gate row's matter's rungs (decide, product, watch); else muted, faint once ended,
           // warn while its build waits at its provider, red blocked; needs you: the accent, the matter's text after it
           const line2 = room - segW(lead) - 2,
-            stages = gate && mid ? stageSegs(stagesOf(r.decisions ?? [], i), c, line2, since('decide')) : []
+            sg = stagesOf(r.decisions ?? [], i),
+            stages = gate && mid ? stageSegs(sg, c, line2, since('decide')) : []
           const matter = needs
             ? (i.ask?.questions[0]?.text ?? i.asking?.question ?? i.dispute?.text ?? ruling?.matter)
             : undefined
@@ -438,26 +442,17 @@ export function factoryItems(
               : i.blocked
                 ? [`${BLOCKED_GLYPH} ${openBlockers(i, items).join(' ')}`, C.err]
                 : [t('factory.term.st.inProject', { n: queueIn(items, id).indexOf(i) + 1, project: name }), C.text]
-          const decided = (r.decisions ?? []).find(
-            (x) =>
-              x.project === id
-              && x.key === i.key
-              && x.run === i.run
-              && (x.outcome === 'asked' || x.outcome === 'watching'),
-          )
+          // the product deciding it now (asked), or the watch on its decision
+          const deciding = sg.product?.outcome,
+            hw = heldWindow(i, c, now)
           const at: PathAt = {
-            ...(decided && {
-              live: t(decided.outcome === 'asked' ? 'factory.stage.product' : 'factory.stage.watch'),
+            ...((deciding === 'asked' || deciding === 'watching') && {
+              live: t(deciding === 'asked' ? 'factory.stage.product' : 'factory.stage.watch'),
             }),
             ...(pos && { queue: pos }),
             host,
             mergeAt: (r.mergeQueue[id] ?? []).indexOf(i.key) + 1,
-            ...(i.heldUntil && {
-              held: t('factory.term.st.held', {
-                left: Math.max(0, Math.ceil((i.heldUntil - now) / 86_400_000)),
-                days: c?.heldDays ?? FACTORY_DEFAULTS.heldDays,
-              }),
-            }),
+            ...(hw && { held: t('factory.term.st.held', { left: Math.ceil(hw.left / 86_400_000), days: hw.days }) }),
             fg: kf,
           }
           // below 100: one line (left, right)
@@ -468,7 +463,8 @@ export function factoryItems(
               : [
                   [...lead, ...pathSegs(i, r.log, !wide, room - segW(lead), true, now, typeAt, at)],
                   [
-                    [`${'   '.repeat(depth)}${kids ? '  │' : ''}`.padEnd(segW(lead)), C.faint],
+                    // the rails go on: │ under a follow-up with one after it, and under the └ of its own
+                    [`${railText(rail)}${kids ? '│' : ''}`.padEnd(segW(lead)), C.faint],
                     ...(stages.length
                       ? stages
                       : ([
@@ -644,13 +640,13 @@ export function factoryItems(
         }
         // the release's rows: the candidate's runs on their rails, the candidate, the last tags
         const release = [...rel.map((i, join) => rowOf({ i, depth: 0, join })), ...candidate, ...tags]
-        const backlogRows = backlog.rows.map((x): Item => ({
+        const ticketRow = (x: Ticket): Item => ({
           id: `${host}/${id}/backlog/${x.key}`,
           left: `${x.key.padEnd(9)} ${x.title}`,
           right: ago(now - Date.parse(x.createdAt ?? x.updatedAt)),
           fg: C.dim,
           run: () => run(showTicket(x.key, origin, undefined, { host, project: id })),
-        }))
+        })
         const project: Item = {
           id: `${host}/${id}`,
           left: label,
@@ -661,12 +657,14 @@ export function factoryItems(
         }
         return {
           host,
+          all: items,
           items: items.filter((i) => !rel.includes(i)),
           rowOf,
           release,
           candidate: rl?.next && (runs.length || so) ? { tag: rl.next, n: runs.length } : undefined,
           queue: r.mergeQueue[id] ?? [],
-          backlog: { origin, rows: backlogRows, of: backlog.of },
+          origin,
+          ticketRow,
           project,
         }
       })
@@ -676,23 +674,13 @@ export function factoryItems(
   const of = new Map(projects.flatMap((p) => p.items.map((i) => [i, p] as const)))
   const onLine = laneOrder([...of.keys()]).filter((i) => laneOf(i) !== 'done')
   const proj = (i: FactoryItem) => of.get(i)!
-  const parentOf = (i: FactoryItem) =>
-    mid && laneOf(i) !== 'needs'
-      ? onLine.find((x) => x !== i && x.key === i.spawnedFrom && proj(x) === proj(i))
-      : undefined
-  const seen = new Set<FactoryItem>()
-  const under = (i: FactoryItem, depth: number): Item[] => {
-    if (seen.has(i)) return []
-    seen.add(i)
-    const kids = onLine.filter((k) => parentOf(k) === i)
-    return [proj(i).rowOf({ i, depth, kids: kids.length > 0 }), ...kids.flatMap((k) => under(k, depth + 1))]
-  }
   const room = cols - 6 - (termPanel(cols) && termPanel(cols) + 1) - 2
   // a section's header: ─ its label in its colour, its count and note faint, ─ to the frame's edge (below 100 its words)
+  // ids in a namespace no host takes (a host's begin with its name)
   const head = (k: string, label: string, n: string, fg: string): Item => {
     const left = `── ${label} · ${n}`
     return {
-      id: `sec/${k}`,
+      id: `#sec/${k}`,
       left,
       right: '',
       fg,
@@ -701,7 +689,7 @@ export function factoryItems(
         lines: [
           [
             ['─ ', C.faint],
-            [label, fg, ...(fg === C.accentText ? (['b'] as const) : [])] as Cell,
+            fg === C.accentText ? [label, fg, 'b'] : [label, fg],
             [` ${n} `, C.faint],
             ['─'.repeat(Math.max(0, room - width(label) - width(n) - 4)), C.faint],
           ],
@@ -709,33 +697,54 @@ export function factoryItems(
       }),
     }
   }
-  const lane = (l: Exclude<Lane, 'done'>) => onLine.filter((i) => laneOf(i) === l)
+  // each section's rows as drawn (nestOf, across lanes from 100 columns): a follow-up under its parent wherever that
+  // is, counted there; a section left empty so hides (but needs you), blocked hides empty
   const sections = (['needs', 'running', 'queued', 'blocked', 'held'] as const).flatMap((l): Item[] => {
-    const rs = lane(l)
-    if (l === 'blocked' && !rs.length) return []
-    const rank = l === 'queued' && rs.length > 1 ? ` · ${t('factory.sec.shiftNote')}` : ''
+    const rs = onLine.filter((i) => laneOf(i) === l),
+      drawn = nestOf(rs, onLine, mid, true)
+    if ((l === 'blocked' || rs.length) && !drawn.length && l !== 'needs') return []
+    const rank = l === 'queued' && drawn.length > 1 ? ` · ${t('factory.sec.shiftNote')}` : ''
     return [
       head(
         l,
         t(`factory.sec.${l}`),
-        `${rs.length}${rank}`,
-        l === 'needs' ? (rs.length ? C.accentText : C.dim) : l === 'blocked' ? C.err : l === 'running' ? C.text : C.dim,
+        `${drawn.length}${rank}`,
+        l === 'needs'
+          ? drawn.length
+            ? C.accentText
+            : C.dim
+          : l === 'blocked'
+            ? C.err
+            : l === 'running'
+              ? C.text
+              : C.dim,
       ),
-      ...rs.filter((i) => !parentOf(i)).flatMap((i) => under(i, 0)),
-      ...rs.filter((i) => !seen.has(i)).flatMap((i) => under(i, 0)), // a cycle of follow-ups
-      ...(l === 'needs' && !rs.length
-        ? [{ id: 'sec/needs/none', left: `    ${t('factory.sec.noNeeds')}`, right: '', fg: C.faint, keep: true }]
+      ...drawn.map((x) => proj(x.i).rowOf(x)),
+      ...(l === 'needs' && !drawn.length
+        ? [{ id: '#sec/needs/none', left: `    ${t('factory.sec.noNeeds')}`, right: '', fg: C.faint, keep: true }]
         : []),
     ]
   })
   const cands = projects.flatMap((p) => (p.candidate ? [p.candidate] : []))
   const shelf = shelfOf([...of.keys()], SHELF_N)
-  // the backlog once a tracker: projects of one origin share it
-  const trackers = projects.filter(
-    (p, n) => !p.backlog.origin || projects.findIndex((x) => x.backlog.origin === p.backlog.origin) === n,
-  )
-  const backlogOf_ = trackers.flatMap((p) => p.backlog.rows)
-  const backlogN = trackers.reduce((n, p) => n + p.backlog.of, 0)
+  // the backlog: each tracker's open tickets off the line of all its projects, the newest updated first over them all
+  const origins = [...new Set(projects.flatMap((p) => (p.origin ? [p.origin] : [])))]
+  const open = origins.map((o) => {
+    const ps = projects.filter((p) => p.origin === o)
+    return {
+      first: ps[0]!,
+      b: backlogOf(
+        state.tickets.get(o)?.tickets ?? [],
+        ps.flatMap((p) => p.all),
+        Infinity,
+      ),
+    }
+  })
+  const backlog = open
+    .flatMap(({ first, b }) => b.rows.map((x) => ({ x, row: first.ticketRow })))
+    .sort((a, b) => b.x.updatedAt.localeCompare(a.x.updatedAt))
+    .slice(0, BACKLOG_N)
+  const backlogN = open.reduce((n, x) => n + x.b.of, 0)
   const rows = projects.length
     ? [
         ...sections,
@@ -748,13 +757,8 @@ export function factoryItems(
           C.text,
         ),
         ...projects.flatMap((p) => p.release),
-        head(
-          'backlog',
-          t('factory.term.backlog'),
-          t('factory.backlogOf', { of: backlogN, n: backlogOf_.length }),
-          C.dim,
-        ),
-        ...backlogOf_.slice(0, BACKLOG_N),
+        head('backlog', t('factory.term.backlog'), t('factory.backlogOf', { of: backlogN, n: backlog.length }), C.dim),
+        ...backlog.map(({ x, row }) => row(x)),
         head('done', t('factory.sec.done'), t('factory.shelfOf', { n: shelf.rows.length, of: shelf.of }), C.dim),
         ...shelf.rows.map((i) => proj(i).rowOf({ i, depth: 0 })),
         head('projects', t('factory.sec.projects'), String(projects.length), C.dim),

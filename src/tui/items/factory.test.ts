@@ -69,8 +69,8 @@ function acts(pops: Pop[], calls: unknown[][]): FactoryActions {
 // DD-141: one set of sections over all projects, in the line's order; an empty needs you says so; blocked only with
 // rows; the projects last, a row each.
 const SECS = (...k: string[]) => [
-  'sec/needs',
-  ...(k.includes('needs') ? [] : ['sec/needs/none']),
+  '#sec/needs',
+  ...(k.includes('needs') ? [] : ['#sec/needs/none']),
   ...k.filter((x) => x !== 'needs'),
 ]
 test("/factory: the sections over every project, then its items; a gate item's choice goes or kills it", () => {
@@ -83,8 +83,8 @@ test("/factory: the sections over every project, then its items; a gate item's c
   const rows = factoryItems({ fac, cols: 120, now: 0 }, acts(pops, calls))
   // a host not connected: none of its rows
   expect(rows.map((x) => x.id)).toEqual([
-    ...SECS('sec/running', 'sec/queued', 'box/p1/DD-7', 'sec/held', 'sec/release', 'sec/backlog', 'sec/done'),
-    'sec/projects',
+    ...SECS('#sec/running', '#sec/queued', 'box/p1/DD-7', '#sec/held', '#sec/release', '#sec/backlog', '#sec/done'),
+    '#sec/projects',
     'box/p1',
   ])
   expect(rows[1]!.left).toBe(`    ${t('factory.sec.noNeeds')}`)
@@ -107,7 +107,7 @@ test("/factory from 100 columns: a section's header, a rule to the edge", () => 
     },
     acts([], []),
   )
-  const head = (k: string) => rows.find((x) => x.id === `sec/${k}`)!.lines![0]!
+  const head = (k: string) => rows.find((x) => x.id === `#sec/${k}`)!.lines![0]!
   const q = head('queued')
   expect(txt(q)).toStartWith(`─ queued 2 · ${t('factory.sec.shiftNote')} ──`)
   expect(segW(q)).toBe(120 - 6 - 2) // the list's width less the mark
@@ -120,16 +120,16 @@ test("/factory from 100 columns: a section's header, a rule to the edge", () => 
   expect(txt(head('release'))).toMatch(/^─ release no candidate yet ─+$/)
   expect(txt(head('backlog'))).toMatch(/^─ backlog 0 in the tracker · newest 0 ─+$/)
   expect(txt(head('done'))).toMatch(/^─ done last 0 of 0 ─+$/)
-  expect(rows.map((x) => x.id ?? '').filter((x) => x.startsWith('sec/'))).toEqual([
-    'sec/needs',
-    'sec/needs/none',
-    'sec/running',
-    'sec/queued',
-    'sec/held',
-    'sec/release',
-    'sec/backlog',
-    'sec/done',
-    'sec/projects',
+  expect(rows.map((x) => x.id ?? '').filter((x) => x.startsWith('#sec/'))).toEqual([
+    '#sec/needs',
+    '#sec/needs/none',
+    '#sec/running',
+    '#sec/queued',
+    '#sec/held',
+    '#sec/release',
+    '#sec/backlog',
+    '#sec/done',
+    '#sec/projects',
   ])
 })
 
@@ -357,7 +357,8 @@ test('/factory: the line over its projects, their rows last; a waiting item queu
   const d = await demo()
   const s = d.text()
   // the project's runs with no epic, and their $; the watch's admission; a row under an epic names it, key and title
-  expect(s).toMatch(/^── needs you · 6\nENG-161\s+●!○●○○○○ fix.*needs you: no commits after 2 retries\s+12t · \$3\.10/)
+  // FP-1, FP-2 and FP-3 under the asking rows: counted there
+  expect(s).toMatch(/^── needs you · 9\nENG-161\s+●!○●○○○○ fix.*needs you: no commits after 2 retries\s+12t · \$3\.10/)
   expect(s).toMatch(
     /\n── projects · 2\ndemo · local · No initiative: \d+ · \$\d+\.\d\d · watch off \(admitted 9\/10\) · decide off Halt\n/,
   )
@@ -746,27 +747,39 @@ test('/factory from 100 to 171 columns: passed steps short, the current one whol
 })
 
 // DD-141: from 100 columns a follow-up sits under its parent whatever its lane (a merged one under a running parent),
-// └─ before it, a │ on its parent's line 2; below 100 each in its lane's place.
-test("/factory from 100 columns: a follow-up right under its parent, across lanes, └─; below 100 in its lane's place", () => {
+// counted there: a section so left empty hides; ├─ before all but the last, └─ before it, │ carried down line 2 while
+// one follows and under a parent's line 2; below 100 each in its lane's place.
+test("/factory from 100 columns: follow-ups under their parent, across lanes, on rails; below 100 in their lanes' place", () => {
   const fac = {
     box: list([
       factoryItem(p1, 'DD-1', 'working', 0),
       factoryItem(p1, 'DD-3', 'working', 1),
       factoryItem(p1, 'DD-2', 'reviewing', 2, { spawnedFrom: 'DD-1' }),
       factoryItem(p1, 'DD-4', 'merged', 3, { spawnedFrom: 'DD-1' }),
+      factoryItem(p1, 'DD-5', 'working', 4, { spawnedFrom: 'DD-2' }),
     ]),
   }
+  const at = (cols: number) => factoryItems({ fac, cols, now: 0 }, acts([], []))
   const ids = (cols: number) =>
-    factoryItems({ fac, cols, now: 0 }, acts([], []))
+    at(cols)
       .map((x) => x.id ?? '')
-      .filter((x) => x.startsWith('box/p1/'))
-  expect(ids(120)).toEqual(['box/p1/DD-1', 'box/p1/DD-2', 'box/p1/DD-4', 'box/p1/DD-3'])
-  expect(ids(90)).toEqual(['box/p1/DD-1', 'box/p1/DD-3', 'box/p1/DD-2', 'box/p1/DD-4'])
-  const rows = factoryItems({ fac, cols: 120, now: 0 }, acts([], []))
-  const row = (k: string) => rows.find((x) => x.id === `box/p1/${k}`)!
-  expect(txt(row('DD-2').lines![0]!)).toStartWith('└─     DD-2 ')
-  expect(txt(row('DD-1').lines![1]!)).toStartWith('  │ ')
-  expect(txt(row('DD-3').lines![1]!)).toMatch(/^ {20}/)
+      .filter((x) => x.startsWith('box/p1/') || x === '#sec/held')
+  expect(ids(120)).toEqual(['box/p1/DD-1', 'box/p1/DD-2', 'box/p1/DD-5', 'box/p1/DD-4', 'box/p1/DD-3'])
+  expect(ids(90)).toEqual(['box/p1/DD-1', 'box/p1/DD-3', 'box/p1/DD-2', 'box/p1/DD-5', '#sec/held', 'box/p1/DD-4'])
+  const rows = at(120)
+  expect(rows.find((x) => x.id === '#sec/running')!.left).toBe('── running · 5')
+  const rail = (k: string) =>
+    rows
+      .find((x) => x.id === `box/p1/${k}`)!
+      .lines!.map((l) => txt(l).slice(0, 6))
+      .map((x) => x.trimEnd())
+  expect(['DD-1', 'DD-2', 'DD-5', 'DD-4', 'DD-3'].map(rail)).toEqual([
+    ['    DD', '│'],
+    ['├─', '│  │'],
+    ['│  └─', '│'],
+    ['└─', ''],
+    ['    DD', ''],
+  ])
 })
 
 test('/factory from 100 columns: the merged runs join the release line as git log --graph; enter on it signs off', () => {
@@ -783,9 +796,9 @@ test('/factory from 100 columns: the merged runs join the release line as git lo
     },
   }
   const rows = factoryItems({ fac, cols: 200, now: 0 }, acts([], calls))
-  const tail = ['sec/backlog', 'sec/done', 'sec/projects', 'box/p1']
+  const tail = ['#sec/backlog', '#sec/done', '#sec/projects', 'box/p1']
   expect(rows.map((x) => x.id)).toEqual([
-    ...SECS('sec/running', 'box/p1/DD-4', 'sec/queued', 'sec/held', 'sec/release'),
+    ...SECS('#sec/running', 'box/p1/DD-4', '#sec/queued', '#sec/held', '#sec/release'),
     'box/p1/DD-5',
     'box/p1/DD-6',
     'box/p1/signoff',
@@ -793,7 +806,7 @@ test('/factory from 100 columns: the merged runs join the release line as git lo
     ...tail,
   ])
   const at = (id: string) => rows.findIndex((x) => x.id === id)
-  expect(txt(rows[at('sec/release')]!.lines![0]!)).toStartWith('─ release v0.4.13 candidate · 2 joined ─')
+  expect(txt(rows[at('#sec/release')]!.lines![0]!)).toStartWith('─ release v0.4.13 candidate · 2 joined ─')
   const j = at('box/p1/DD-5')
   expect(rows.slice(j, j + 2).map((x) => txt(x.lines![0]!).slice(0, 15))).toEqual([
     '●   DD-5      ●',
@@ -814,13 +827,13 @@ test('/factory from 100 columns: the merged runs join the release line as git lo
   const narrow = factoryItems({ fac, cols: 90, now: 0 }, acts([], []))
   expect(narrow.map((x) => [x.id, !!x.lines])).toEqual([
     ...SECS(
-      'sec/running',
+      '#sec/running',
       'box/p1/DD-4',
-      'sec/queued',
-      'sec/held',
+      '#sec/queued',
+      '#sec/held',
       'box/p1/DD-5',
       'box/p1/DD-6',
-      'sec/release',
+      '#sec/release',
       'box/p1/signoff',
       'box/p1/tag/v0.4.12',
     ).map((x) => [x, x === 'box/p1/signoff']),
@@ -904,9 +917,52 @@ test('factoryHosts: a host on two lines, its slots and what runs there, then cpu
       .at(-1),
   ).toMatch(/^runs here +nothing$/)
 })
+// DD-141: the views' builds and the spend, off the rows from 100 columns, in the inspector.
+test("the inspector: its views' builds and its spend", () => {
+  const i = factoryItem(p1, 'DD-1', 'working', 0, {
+    agent: 'claude',
+    turns: 3,
+    costUsd: 1.2,
+    views: [
+      { name: 'floorplan', state: 'ready', stage: 'gate' },
+      { name: 'graphify', state: 'failed', stage: 'gate' },
+    ],
+  })
+  const text = inspectLines(inspectOf(i, { items: [i], log: [], decisions: [], now: 0 }), 100).map(txt)
+  expect(text).toContainEqual(expect.stringMatching(/^views +◆ floorplan$/))
+  expect(text).toContainEqual(expect.stringMatching(/^ +✕ graphify$/))
+  expect(text).toContainEqual(expect.stringMatching(/^agent +.*3\/\d+ turns · \$1\.2 of /))
+})
 
-// A queued follow-up of a queued parent sits under it (DD-141); shift+↑↓ still reranks it in its project's queue.
-test('/factory from 100 columns: a queued follow-up of a queued parent sits under it; shift reranks it', () => {
+// DD-141: projects sharing a tracker share its backlog: a ticket on either one's line is off it, the rest shown once,
+// the newest updated first.
+test("/factory: a shared tracker's backlog over all its projects", () => {
+  const p2 = asProjectId('p2')
+  const fac = { box: list([factoryItem(p1, 'DD-20', 'queued', 0), factoryItem(p2, 'DD-21', 'queued', 0)]) }
+  state.tickets.set('o', {
+    fetchedAt: 0,
+    tickets: [
+      { ...tk('DD-20', 'on p1', 'To Do', 'todo'), updatedAt: '2026-11-03T00:00:00.000Z' },
+      { ...tk('DD-21', 'on p2', 'To Do', 'todo'), updatedAt: '2026-11-03T00:00:00.000Z' },
+      { ...tk('DD-22', 'older', 'To Do', 'todo'), updatedAt: '2026-11-01T00:00:00.000Z' },
+      { ...tk('DD-23', 'newer', 'To Do', 'todo'), updatedAt: '2026-11-02T00:00:00.000Z' },
+    ],
+  })
+  try {
+    const rows = factoryItems(
+      { fac, cols: 120, now: 0 },
+      { ...acts([], []), findProject: () => ({ origin: 'o' }) as never },
+    )
+    const b = rows.findIndex((x) => x.id === '#sec/backlog')
+    expect(rows[b]!.left).toBe(`── ${t('factory.term.backlog')} · ${t('factory.backlogOf', { of: 2, n: 2 })}`)
+    expect(rows.slice(b + 1, b + 3).map((x) => x.left)).toEqual(['DD-23     newer', 'DD-22     older'])
+  } finally {
+    state.tickets.delete('o')
+  }
+})
+
+// Its place in the queue is its rank: a queued follow-up is never nested, so shift+↑↓ moves it where it shows.
+test('/factory from 100 columns: a queued follow-up of a queued parent stays in queue order; shift reranks it', () => {
   const calls: unknown[][] = []
   const fac = {
     box: list([
@@ -918,11 +974,12 @@ test('/factory from 100 columns: a queued follow-up of a queued parent sits unde
   const rows = factoryItems({ fac, cols: 120, now: 0 }, acts([], calls))
   expect(rows.map((x) => x.id ?? '').filter((x) => x.startsWith('box/p1/'))).toEqual([
     'box/p1/DD-1',
-    'box/p1/DD-2',
     'box/p1/DD-3',
+    'box/p1/DD-2',
   ])
   const kid = rows.find((x) => x.id === 'box/p1/DD-2')!
   expect(kid.lines).toHaveLength(2) // two lines, as every row but the backlog's
+  expect(txt(kid.lines![0]!)).toStartWith('    DD-2 ') // no rail
   expect(txt(kid.lines![0]!)).toEndWith('queue #3 in p1')
   kid.shift!(-1)
   expect(calls).toEqual([['box', 'factory.rank', { project: 'p1', key: 'DD-2', before: 'DD-3' }]])
@@ -949,14 +1006,14 @@ test('/factory: done goes to the shelf, its last SHELF_N; the backlog the tracke
         showTicket: async (...a) => void shown.push(a),
       },
     )
-    const at = rows.findIndex((x) => x.id === 'sec/done')
+    const at = rows.findIndex((x) => x.id === '#sec/done')
     expect(rows[at]!.left).toBe(`── ${t('factory.sec.done')} · ${t('factory.shelfOf', { n: 6, of: 8 })}`)
     expect(rows.slice(at + 1, at + 7).map((x) => x.id)).toEqual(
       [8, 7, 6, 5, 4, 3].map((n) => `box/p1/DD-${n}`), // the newest first
     )
     expect(rows[at + 1]!.lines).toHaveLength(2)
     // the backlog before done, its rows one line
-    const b = rows.findIndex((x) => x.id === 'sec/backlog')
+    const b = rows.findIndex((x) => x.id === '#sec/backlog')
     expect(b).toBeLessThan(at)
     expect(rows[b]!.left).toBe(`── ${t('factory.term.backlog')} · ${t('factory.backlogOf', { of: 1, n: 1 })}`)
     expect(rows[b + 1]).toMatchObject({ id: 'box/p1/backlog/DD-21', left: 'DD-21     next up' })
@@ -977,7 +1034,7 @@ test("DD-131: the line box says hostd's merge queue; the held header its count",
       mergeQueue: { [p1]: ['DD-2', 'DD-1'] },
     },
   }
-  const held = factoryItems({ fac, cols: 90, now: 0 }, acts([], [])).find((x) => x.id === 'sec/held')!
+  const held = factoryItems({ fac, cols: 90, now: 0 }, acts([], [])).find((x) => x.id === '#sec/held')!
   expect(held.left).toBe('── held · 2')
   const lines = factoryLine(
     { fac, s: lineStats([fac.box], []), narrow: false },

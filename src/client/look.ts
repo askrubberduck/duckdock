@@ -15,6 +15,7 @@ import type {
   SessionEvent,
   SetupState,
   WorkspaceStatus,
+  ViewState,
 } from '../protocol.ts'
 import type { RemoteStatus } from '../serve/remote-cli.ts'
 import type { Rework } from './lane.ts'
@@ -67,6 +68,12 @@ export const CRITERION_LOOK = {
   fail: { glyph: '✗', role: 'err' },
   none: { glyph: '○', role: 'dim' },
 } as const satisfies Record<string, { glyph: string; role: Role }>
+// A view's last build: ready, building, failed.
+export const VIEW_LOOK = {
+  ready: { glyph: '◆', role: 'ok' },
+  building: { glyph: '◌', role: 'dim' },
+  failed: { glyph: '✕', role: 'err' },
+} as const satisfies Record<ViewState['state'], { glyph: string; role: Role }>
 // A dispute's mark, on its card and block.
 export const DISPUTE_GLYPH = '⚖'
 // A build waiting at its provider (its seat out), a ticket blocked on another, the stopped line's band (Andon).
