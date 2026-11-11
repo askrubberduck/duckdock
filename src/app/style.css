@@ -4591,11 +4591,6 @@ details.plan:not([open]) > summary::after {
 .badge.fac-out-escalated {
   background: var(--warn-soft);
 }
-/* Factory views (factory.tsx): the bar's Needs you, the stopped strip, the scrolling body */
-.factory .bar button.fac-need {
-  border-color: var(--accent);
-  color: var(--accent-text);
-}
 .fac-lab {
   display: block;
   margin-bottom: var(--sp-1-5);
@@ -4681,72 +4676,188 @@ details.plan:not([open]) > summary::after {
   gap: var(--sp-2);
   padding-top: var(--sp-2);
 }
-.fac-strip {
+/* The Line's header in its bar (LineHead): its numbers, each a label and a mono value; blocked red, needs you orange
+   while on; the Andon pill at the end, filled red while the line stops */
+.fac-hdr {
   display: flex;
   align-items: center;
-  gap: var(--sp-2);
-  flex: none;
-  min-height: 32px;
-  padding: 0 var(--sp-3);
-  border-bottom: 1px solid var(--border);
-  background: var(--surface-1);
-  font-size: var(--text-xs);
+  gap: 14px;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
 }
-.fac-strip .mark {
-  width: 8px;
-  height: 8px;
-  border-radius: 2px;
-  background: var(--err);
-}
-.fac-strip .mark.warn {
-  background: var(--warn);
-}
-/* The stopped line's band (andon banner): red, above the list */
-.fac-strip.stop {
-  color: var(--err);
+.fac-hdr > b {
   font-weight: 600;
-  border-bottom-color: var(--err);
 }
-/* The Line's numbers over every project (LineStats): a label and its value each, the andon at the end */
-.fac-stats {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sp-1) var(--sp-3);
-  flex: none;
-  padding: var(--sp-1) var(--sp-3);
-  border-bottom: 1px solid var(--border);
+.fac-hdr .m {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
   font-size: var(--text-xs);
   color: var(--fg-muted);
 }
-.fac-stats b {
-  font: inherit;
-  font-family: var(--font-mono);
+.fac-hdr .m b {
+  font: 400 var(--text-sm) var(--font-mono);
   color: var(--fg);
 }
-.fac-stats .spark {
-  margin-left: var(--sp-1);
-  font-family: var(--font-mono);
-  white-space: pre;
+.fac-hdr .blk.on b {
+  color: var(--err);
+}
+.fac-hdr .needs.on,
+.fac-hdr .needs.on b {
+  color: var(--accent-text);
+}
+.fac-hdr .grow {
+  flex: 1;
+}
+.fac-hdr .andon {
+  flex: none;
+  padding: 2px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm);
+  font: 600 var(--text-xs) var(--font-mono);
   color: var(--fg-muted);
 }
-.fac-stats .spark.ok {
-  color: var(--ok);
+.fac-hdr .andon.stop {
+  color: var(--gh-on-emphasis);
+  background: var(--gh-danger-emphasis);
+  border-color: var(--gh-danger-emphasis);
 }
-.fac-stats .blk.on b {
-  color: var(--warn);
+/* The Line's frame: the Andon board across, the list and the right column (ways in, shelf, legend) under it */
+.fac-frame {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 330px;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 10px 12px;
+  padding: 10px 16px;
 }
-.fac-stats .needs.on b {
-  color: var(--accent-text);
+.fac-box {
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface-1);
+  padding: 8px 10px;
+}
+.fac-frame .lbl {
+  font: 600 var(--text-2xs) var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--fg-faint);
+}
+.fac-right {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 10px;
+  min-height: 0;
+}
+.fac-ways {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: var(--text-xs);
+  color: var(--fg-muted);
+}
+.fac-ways .src {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+.fac-ways .src span {
+  padding: 2px 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--bg);
+  text-align: center;
+  line-height: 14px;
+}
+.fac-ways .src b {
+  display: block;
+  font: 600 var(--text-sm) var(--font-mono);
+  color: var(--fg);
+}
+.fac-ways .meter {
+  height: 4px;
+  margin-top: 3px;
+  border-radius: 2px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.fac-ways .meter i {
+  display: block;
+  height: 100%;
+  background: var(--fg-muted);
+  transition: width 400ms var(--ease);
+}
+/* the done shelf: a line a run, key · what it put out · how it ended */
+.fac-shelf {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-height: 0;
+  overflow: auto;
+}
+.fac-shelf .sh {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: baseline;
+  min-height: 0;
+  padding: 2px 0;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  background: none;
+  font: var(--text-2xs)/16px var(--font-mono);
+  color: var(--fg-muted);
+  text-align: left;
+}
+.fac-shelf .sh.sel {
+  box-shadow: 0 0 0 2px var(--ring);
+}
+.fac-shelf .key {
+  color: var(--fg);
   font-weight: 600;
 }
-.fac-stats .andon {
-  margin-left: auto;
+.fac-shelf .o {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fac-shelf .r.ok {
   color: var(--ok);
 }
-.fac-stats .andon.stop {
+.fac-shelf .r.err {
   color: var(--err);
+}
+.fac-keys {
+  display: grid;
+  gap: 1px;
+  max-height: 52vh;
+  overflow-y: auto;
+  font-size: var(--text-2xs);
+  line-height: 15px;
+  color: var(--fg-muted);
+}
+.fac-keys .fac-key-r {
+  grid-template-columns: 56px 1fr;
+}
+.fac-key-w b {
+  color: var(--fg);
   font-weight: 600;
+}
+/* a project's numbers, lessons and log, folded under the list */
+.fac-proj {
+  margin: var(--sp-2) 0;
+  font-size: var(--text-xs);
+}
+.fac-proj > summary {
+  font: 600 var(--text-2xs) var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--fg-faint);
+  cursor: pointer;
 }
 /* Settings › host › Factory (settings-host-factory.tsx): a key a row, the layer its value comes from as a chip */
 .fac-pick select {
@@ -4886,27 +4997,10 @@ details.plan:not([open]) > summary::after {
 .fac-body > .empty-note {
   margin: var(--sp-4);
 }
-/* Line: the queue, one row per ticket (lane.ts), a header per project */
-.fac-queue {
-  border-bottom: 1px solid var(--border);
-}
-.fac-qh {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: var(--sp-2) var(--sp-3);
-  border-bottom: 1px solid var(--border);
-}
-.fac-qh.stopped {
-  box-shadow: inset 3px 0 0 var(--err);
-}
-.fac-qh .grow {
-  flex: 1;
-}
 .fac-q {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
   table-layout: fixed;
 }
 .fac-q th {
@@ -4920,17 +5014,17 @@ details.plan:not([open]) > summary::after {
   background: var(--bg);
 }
 .fac-q td {
-  padding: var(--sp-2) var(--sp-3);
+  padding: 6px 10px;
   border-bottom: 1px solid var(--border);
   vertical-align: middle;
-  font-size: var(--text-sm);
+  font-size: var(--text-xs);
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .fac-q tr.compact td {
-  padding-block: var(--sp-1);
+  padding-block: 4px;
 }
 .fac-q tr.need td:first-child {
   box-shadow: inset 3px 0 0 var(--accent);
@@ -4947,15 +5041,32 @@ details.plan:not([open]) > summary::after {
 .fac-q tr.blocked td {
   color: var(--fg-muted);
 }
-/* a lane's section: its name, rows and note over its rows; needs you in the accent, blocked red */
+/* a lane's section over every project: its label, rows and note; needs you in the accent, blocked red */
 .fac-q tr.fac-sec th {
   position: static;
-  padding-top: var(--sp-3);
+  height: 24px;
+  padding: 0 2px 4px;
+  border: 0;
+  vertical-align: bottom;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-.fac-q tr.fac-sec[data-sec="needs"] th {
+.fac-q tr.fac-sec th > * + * {
+  margin-left: 8px;
+}
+.fac-q tr.fac-sec .n,
+.fac-q tr.fac-sec .q {
+  font: var(--text-2xs) var(--font-mono);
+  color: var(--fg-faint);
+}
+.fac-q tr.fac-sec .q {
+  color: var(--fg-muted);
+}
+.fac-q tr.fac-sec[data-sec="needs"] .lbl {
   color: var(--accent-text);
 }
-.fac-q tr.fac-sec[data-sec="blocked"] th {
+.fac-q tr.fac-sec[data-sec="blocked"] .lbl {
   color: var(--err);
 }
 /* the backlog: a line a ticket under the line, dim */
@@ -5232,12 +5343,12 @@ details.plan:not([open]) > summary::after {
     transform: scale(1.8) rotate(-6deg);
   }
 }
-/* a line just halted: a red band sweeps over its queue */
-.fac-queue[data-band] {
+/* a line just halted: a red band sweeps over the list */
+.fac-list[data-band] {
   position: relative;
   overflow: clip;
 }
-.fac-queue[data-band]::after {
+.fac-list[data-band]::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -5254,7 +5365,6 @@ details.plan:not([open]) > summary::after {
 }
 /* a provider's newest failed probe */
 .fac-probes .enter {
-  display: inline-block;
   animation: fac-st-in 300ms var(--ease) backwards;
 }
 /* a row gone from the line, sent off once more where it stood (use-flip.ts ghost) */
@@ -5279,8 +5389,7 @@ details.plan:not([open]) > summary::after {
     display: none;
   }
 }
-.fac-q tr.fac-flash td,
-.fac-strip.fac-flash {
+.fac-q tr.fac-flash td {
   animation: flash 1.6s ease-out;
 }
 .fac-st.hu,
@@ -5378,38 +5487,46 @@ details.plan:not([open]) > summary::after {
   gap: var(--sp-1);
   font-family: var(--font-mono);
 }
-/* the host board: a light per host, its wip slots by project, cpu and memory; hot yellow, needs you orange */
+/* the Andon board: its label, a light per host (its slots by project, cpu and memory), a cell per provider out, the
+   sign; hot yellow, needs you orange; the whole line stopped: a red frame, the sign red */
 .fac-board {
+  grid-column: 1 / 3;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  border-bottom: 1px solid var(--border);
+  align-items: center;
+  min-height: 84px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface-1);
+  overflow: hidden;
 }
-/* The whole line stopped: the host board in a red frame */
+.fac-board > .lbl {
+  padding-left: 12px;
+}
 .fac-board.stop {
-  outline: 2px solid var(--err);
-  outline-offset: -2px;
+  border-color: var(--err);
 }
 .fac-light {
   display: grid;
-  grid-template-columns: 12px minmax(0, 1fr);
-  column-gap: var(--sp-2);
-  padding: var(--sp-2) var(--sp-3);
-  border-right: 1px solid var(--border);
-  font: var(--text-2xs)/16px var(--font-mono);
-  color: var(--fg-muted);
+  grid-template-columns: 16px minmax(0, 1fr);
+  column-gap: 8px;
+  align-content: center;
+  height: 100%;
   min-width: 0;
+  padding: 6px 10px;
+  border-left: 1px solid var(--border);
 }
 .fac-light > :not(.bulb) {
   grid-column: 2;
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .fac-light .bulb {
-  grid-row: 1 / 5;
-  margin-top: 2px;
-  width: 12px;
-  height: 12px;
+  grid-row: 1 / 3;
+  margin-top: 1px;
+  width: 16px;
+  height: 16px;
   border-radius: 50%;
   background: var(--surface-3);
   box-shadow: inset 0 0 0 1px var(--border-strong);
@@ -5417,23 +5534,38 @@ details.plan:not([open]) > summary::after {
     background var(--dur) var(--ease),
     box-shadow var(--dur) var(--ease);
 }
-.fac-light .h b {
+.fac-light .h {
+  font: 600 var(--text-sm)/16px var(--font-mono);
+}
+.fac-light .h .s {
+  font: 400 var(--text-xs) var(--font-mono);
+  color: var(--fg-muted);
+}
+.fac-light .sl {
+  font: var(--text-2xs)/13px var(--font-mono);
+  color: var(--fg-muted);
+}
+.fac-light .sl b {
   color: var(--fg);
+  font-weight: 600;
 }
 .fac-light[data-s="run"] .bulb {
   background: var(--ok);
-  box-shadow: none;
+  box-shadow: 0 0 10px color-mix(in srgb, var(--ok) 60%, transparent);
 }
 .fac-light[data-s="needs"] .bulb {
   background: var(--accent);
-  box-shadow: none;
+  box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 60%, transparent);
 }
 .fac-light[data-s="needs"] .s {
   color: var(--accent-text);
 }
 .fac-light[data-s="stop"] .bulb {
   background: var(--err);
-  box-shadow: none;
+  box-shadow: 0 0 12px color-mix(in srgb, var(--err) 70%, transparent);
+}
+.fac-light[data-s="stop"] .s {
+  color: var(--err);
 }
 .fac-light[data-s="out"] .bulb {
   box-shadow: inset 0 0 0 2px var(--warn);
@@ -5442,11 +5574,20 @@ details.plan:not([open]) > summary::after {
 .fac-light.hot .s {
   color: var(--warn);
 }
+.fac-light .ld {
+  grid-column: 1 / 3;
+  display: grid;
+  gap: 1px;
+  margin-top: 4px;
+}
 .fac-ldr {
   display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) 76px auto;
-  gap: var(--sp-1);
+  grid-template-columns: 26px 48px minmax(0, 1fr) 40px;
+  gap: 5px;
   align-items: center;
+  font: var(--text-2xs)/12px var(--font-mono);
+  color: var(--fg-muted);
+  white-space: nowrap;
 }
 .fac-lb {
   position: relative;
@@ -5465,7 +5606,9 @@ details.plan:not([open]) > summary::after {
     background var(--dur) var(--ease);
 }
 .fac-ldr .v {
-  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--fg);
 }
 .fac-ldr.hot .fac-lb i {
   background: var(--warn);
@@ -5473,15 +5616,20 @@ details.plan:not([open]) > summary::after {
 .fac-ldr.hot .v {
   color: var(--warn);
 }
-/* the bar's history (last 30 host.system reads) as a spark; pulse: a check just started on the host */
+/* the bar's history (last 30 host.system reads) as a line; pulse: a check just started on the host */
 .fac-ldr .spark {
-  font-family: var(--font-mono);
-  font-size: 9px;
-  white-space: pre;
-  color: var(--fg-faint);
+  display: block;
+  width: 40px;
+  height: 11px;
 }
-.fac-ldr.hot .spark {
-  color: var(--warn);
+.fac-ldr .spark polyline {
+  fill: none;
+  stroke: var(--fg-faint);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.fac-ldr.hot .spark polyline {
+  stroke: var(--warn);
 }
 .fac-ldr.pulse .fac-lb {
   animation: fac-lb-pulse 700ms var(--ease);
@@ -5491,9 +5639,60 @@ details.plan:not([open]) > summary::after {
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--fg-muted) 40%, transparent);
   }
 }
-.fac-probes {
-  font-family: var(--font-mono);
+/* a provider out: until when, its probes a dashed tick each, Resume */
+.fac-out {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 100%;
+  padding: 0 12px;
+  border-left: 1px solid var(--border);
+  font: var(--text-xs) var(--font-mono);
   color: var(--warn);
+  white-space: nowrap;
+}
+.fac-out small {
+  display: block;
+  font-size: var(--text-2xs);
+  color: var(--fg-faint);
+}
+.fac-probes {
+  display: inline-flex;
+  gap: 3px;
+}
+.fac-probes i {
+  width: 2px;
+  height: 14px;
+  border-left: 2px dashed var(--fg-faint);
+}
+/* the sign: the line running and what starts next, or stopped (who, when) and what the halt holds */
+.fac-sign {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  height: 100%;
+  min-width: 0;
+  padding: 0 14px;
+  border-left: 1px solid var(--border);
+  font: 600 var(--text-sm)/1.35 var(--font-mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--fg-muted);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.fac-sign small {
+  font: 400 var(--text-xs) var(--font-mono);
+  letter-spacing: 0;
+  text-transform: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fac-board.stop .fac-sign {
+  color: var(--err);
+}
+.fac-board.stop .fac-sign small {
+  color: var(--fg-muted);
 }
 /* a project's release candidate: its runs joined and R1–R5; R5 (the human's sign-off) orange */
 .fac-rel {
@@ -5555,8 +5754,8 @@ details.plan:not([open]) > summary::after {
 .fac-relg > tr[data-key]:not(:last-child) > td:first-child::after {
   bottom: 0;
 }
-/* Andon: a halted project's line goes grey; what needs you and the row's acts keep their colour (decisions go on) */
-.fac-queue.andon .fac-q tr:not(.need) td:not(.fac-rowacts) {
+/* Andon: a halted project's rows go grey; what needs you and the row's acts keep their colour (decisions go on) */
+.fac-q tr.andon:not(.need) td:not(.fac-rowacts) {
   filter: grayscale(1);
   transition: filter var(--dur) var(--ease);
 }
@@ -7230,6 +7429,45 @@ html.phone .fac-jr {
   grid-template-columns: minmax(0, 1fr);
   overflow: auto;
 }
+/* the Line's frame: one column, the board's cells stacked, the right column under the list; the bar's numbers wrap */
+html.phone .fac-frame {
+  display: block;
+  overflow: auto;
+  padding: var(--sp-2);
+}
+html.phone .fac-frame > * + * {
+  margin-top: var(--sp-2);
+}
+html.phone .fac-board {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+html.phone .fac-board > * {
+  border-left: 0;
+  border-top: 1px solid var(--border);
+}
+html.phone .fac-board > .lbl {
+  border-top: 0;
+  padding: var(--sp-2) 12px 0;
+}
+html.phone .fac-sign {
+  padding: var(--sp-2) 14px;
+  white-space: normal;
+}
+html.phone .fac-out {
+  flex-wrap: wrap;
+  white-space: normal;
+  padding: var(--sp-2) 12px;
+}
+html.phone .fac-list {
+  overflow: visible;
+}
+html.phone .fac-hdr {
+  flex-wrap: wrap;
+  white-space: normal;
+  row-gap: var(--sp-1);
+}
 /* the line: each queue row a card (key and title, then stage and standing, then $ and its acts), not a table's columns */
 html.phone table.fac-q,
 html.phone .fac-q tbody {
@@ -7322,16 +7560,6 @@ html.phone .toasts {
   top: calc(env(safe-area-inset-top) + var(--sp-1));
   left: max(var(--sp-2), env(safe-area-inset-left));
   right: max(var(--sp-2), env(safe-area-inset-right));
-}
-/* Ways in (factory-parts WaysIn): sources, the auto rule's week meter, the gate */
-.fac-ways {
-  margin: var(--sp-2) 0;
-}
-.fac-ways meter {
-  width: 6em;
-  height: 0.5em;
-  margin-right: var(--sp-2);
-  vertical-align: middle;
 }
 /* Settings › Hub and host › MCP servers (settings-hub.tsx, settings-host-mcp.tsx) */
 .mcp-row code {

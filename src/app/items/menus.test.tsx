@@ -1,11 +1,15 @@
 import { expect, test } from 'bun:test'
 
+import { factoryItem } from '../../client/lane-fixture.ts'
 import { createMockClient } from '../../client/mock.ts'
 import { groups } from '../../client/sidebar.ts'
 import { key } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
+import { asProjectId } from '../../ids.ts'
+import type { FactoryProject } from '../factory-parts.tsx'
 import type { MenuItems } from '../ui/menu.tsx'
 import { chatMenu, type ChatMenuActions } from './chat.tsx'
+import { lineMenu, type LineMenuActions } from './factory.ts'
 import { sidebarMenus, type SidebarMenuDeps } from './sidebar.tsx'
 
 const labels = (items: MenuItems) => items.map((x) => x?.label ?? null)
@@ -94,4 +98,72 @@ test("a project group's menu on one host is its project's, with add-to-host and 
   ])
   press(items, t('menu.rename'))
   expect(did).toEqual([['setRenaming', `p${g.key}`]])
+})
+
+test("the Line's menu: its acts by their keys, then a submenu a project with its header row's acts", () => {
+  const did: unknown[][] = []
+  const id = asProjectId('p1'),
+    run = factoryItem(id, 'ENG-1', 'working', 0, { costUsd: 2 }) // no epic: no initiative
+  const p = {
+    host: 'local',
+    id,
+    name: 'Core',
+    halted: undefined,
+    paused: true,
+    config: { watch: { model: 'm1' } },
+    items: [run],
+  } as unknown as FactoryProject
+  const acts: LineMenuActions = {
+    go: (v) => void did.push(['go', v]),
+    toggleForm: () => void did.push(['form']),
+    halt: (ps, on) => void did.push(['halt', ps.map((x) => x.name), on]),
+    resumeAuto: (x) => void did.push(['resumeAuto', x.name]),
+    setBare: (pk) => void did.push(['bare', pk]),
+    setUp: (h, x) => void did.push(['setUp', h, x]),
+    models: () => [
+      { value: '', label: 'Off' },
+      { value: 'm1', label: 'M1' },
+    ],
+    setModel: (x, k, m) => void did.push(['model', x.name, k, m]),
+  }
+  const items = lineMenu({ projects: [p], needs: 0, bare: '', remote: false }, acts)
+  expect(labels(items)).toEqual([
+    t('factory.view.needs'),
+    t('factory.putOnGate'),
+    t('factory.haltAll'),
+    t('factory.resumeAll'),
+    null,
+    'Core · local',
+  ])
+  expect(items.slice(0, 4).map((x) => x!.disabled ?? false)).toEqual([true, false, false, true]) // nothing needs you, none halted
+  press(items, t('factory.putOnGate'))
+  press(items, t('factory.haltAll'))
+  const sub = items.at(-1)!.sub!
+  expect(labels(sub)).toEqual([
+    t('factory.halt'),
+    t('factory.resumeAuto'),
+    t('factory.unowned', { n: 1, usd: '$2.00' }),
+    t('factory.watchModel'),
+    t('factory.decideModel'),
+    null,
+    t('factory.settings'),
+  ])
+  const watch = sub.find((x) => x?.label === t('factory.watchModel'))!
+  expect([watch.hint, watch.sub!.map((x) => x?.checked)]).toEqual(['M1', [false, true]])
+  watch.sub![0]!.act!()
+  press(sub, t('factory.unowned', { n: 1, usd: '$2.00' }))
+  press(sub, t('factory.settings'))
+  expect(did).toEqual([
+    ['form'],
+    ['halt', ['Core'], true],
+    ['model', 'Core', 'watch', ''],
+    ['bare', 'local/p1'],
+    ['setUp', 'local', 'p1'],
+  ])
+  // a paired device: the models shown, not picked; no settings
+  const remote = lineMenu({ projects: [p], needs: 2, bare: '', remote: true }, acts).at(-1)!.sub!
+  expect([
+    remote.find((x) => x?.label === t('factory.watchModel'))!.disabled,
+    labels(remote).includes(t('factory.settings')),
+  ]).toEqual([true, false])
 })

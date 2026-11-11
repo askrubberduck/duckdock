@@ -29,10 +29,12 @@
 // themselves in where the row stands (lane.ts standing).
 import { useEffect, useRef, useState } from 'react'
 
-import { andon, lineStats, needsHuman } from '../client/lane.ts'
+import { decisionValue } from '../client/factory-keys.ts'
+import { lineStats, needsHuman } from '../client/lane.ts'
+import { decisionModels } from '../client/models.ts'
 import { noteMotion } from '../client/motion.ts'
 import { state, msg } from '../client/store.ts'
-import { notePulses, pollLoads, type Loads } from '../client/system.ts'
+import { heldOf, notePulses, pollLoads, type Loads } from '../client/system.ts'
 import { FACTORY_FALLBACK_MS, onFactory } from '../client/ticket-lane.ts'
 import { feed } from '../client/views.ts'
 import { t } from '../i18n/index.ts'
@@ -50,11 +52,14 @@ import { Decisions } from './factory-decisions.tsx'
 import { factoryGate, type GateModel, type GateActions } from './factory-gate.tsx'
 import { lineRow, factoryLine, type LineModel, type LineActions } from './factory-line.tsx'
 import { inboxOf, factoryNeeds, type NeedsModel, type NeedsActions } from './factory-needs.tsx'
-import { GATE_KEYS, Legend, LineStats, projectsOf, type FactoryProject } from './factory-parts.tsx'
+import { GATE_KEYS, Legend, LineHead, projectsOf, type FactoryProject } from './factory-parts.tsx'
 import { useFlip } from './hooks/use-flip.ts'
+import { lineMenu } from './items/factory.ts'
 import { keyOf, letter } from './keys.ts'
 import type { Client } from './modals.tsx'
+import { loadout } from './models.tsx'
 import { usePhone } from './phone.tsx'
+import { isRemote } from './tauri.ts'
 import type { Anchor, MenuItems } from './ui/menu.tsx'
 import { IconButton } from './ui/ui.tsx'
 
@@ -260,7 +265,10 @@ export function Factory({
       if (e.metaKey || e.ctrlKey || e.altKey || el?.isContentEditable || el?.matches?.('input, textarea, select'))
         return
       const k = letter(e)
-      if (keyOf(e) === '?' || (e.shiftKey && e.code === 'Slash')) setLegend((v) => !v)
+      if (keyOf(e) === '?' || (e.shiftKey && e.code === 'Slash'))
+        fv === 'line' // the Line's legend is in its right column
+          ? globalThis.document?.querySelector('[data-legend-box]')?.scrollIntoView({ block: 'nearest' })
+          : setLegend((v) => !v)
       else if (fv === 'line' && k === 'n') go('needs')
       else if (fv === 'line' && k === 'g') setForm((f) => !f)
       else if (fv === 'needs' && (k === 'j' || k === 'k') && cur)
@@ -274,6 +282,33 @@ export function Factory({
     return () => removeEventListener('keydown', onKey)
   })
 
+  const stats = lineStats(
+    shown.map(([, r]) => r),
+    shown.flatMap(([h]) => metrics[h] ?? []),
+  )
+  // The Line's menu (⋯ in its bar): the acts its bar and the projects' header rows had.
+  const halt = (ps: FactoryProject[], on: boolean) =>
+    act(Promise.all(ps.map((p) => client.call(p.host, 'factory.halt', { project: p.id, on }))))
+  const menu = () =>
+    lineMenu(
+      { projects, needs: inbox.length, bare, remote: isRemote },
+      {
+        go,
+        toggleForm: () => setForm((f) => !f),
+        halt,
+        resumeAuto: (p) => act(client.call(p.host, 'factory.resume', { project: p.id })),
+        setBare,
+        setUp,
+        models: (p, k) => decisionModels(loadout(), p.config?.[k]?.model, typesafe[p.host]),
+        setModel: (p, k, model) =>
+          act(
+            client.call(p.host, 'settings.setLocal', {
+              project: p.id,
+              patch: { factory: { [k]: { model: decisionValue(false, model) } } },
+            }),
+          ),
+      },
+    )
   const lineModel = (): LineModel => ({
     client,
     pre,
@@ -287,7 +322,6 @@ export function Factory({
     drag,
     ctx,
     insp,
-    typesafe,
     shown,
     loads,
     projects,
@@ -296,12 +330,7 @@ export function Factory({
     inbox,
     needK,
     gateK,
-    banner: andon(
-      lineStats(
-        shown.map(([, r]) => r),
-        [],
-      ),
-    ).banner,
+    stats,
   })
   const lineActs = (): LineActions => ({
     go,
@@ -355,69 +384,52 @@ export function Factory({
         className="bar work-bar"
         data-tauri-drag-region
       >
-        <span className="crumb">
-          <b>{fv === 'line' ? t('factory.title') : t(`factory.view.${fv}`)}</b>{' '}
-          <span className="dim">
-            {count ? `${count} · ` : ''}
-            {t('work.allHosts')}
-          </span>
-        </span>
-        <span className="grow" />
-        {fv === 'line' && (
+        {fv === 'line' ? (
           <>
-            {inbox.length > 0 && (
-              <button
-                className="sm fac-need"
-                onClick={() => go('needs')}
-              >
-                {t('factory.view.needs')} {inbox.length}
-                <kbd>N</kbd>
-              </button>
+            <LineHead
+              s={stats}
+              names={projects.map((p) => p.name).join(', ')}
+              slots={shown.map(([h, r]) => `${h} ${heldOf(r.slots)}/${r.slots.wip ?? '–'}`).join(' · ')}
+            />
+            <IconButton
+              icon="more"
+              label={t('menu.more')}
+              aria-haspopup="menu"
+              data-line-menu
+              onClick={(e) => setCtx({ at: e.currentTarget.getBoundingClientRect(), items: menu() })}
+            />
+          </>
+        ) : (
+          <>
+            <span className="crumb">
+              <b>{t(`factory.view.${fv}`)}</b>{' '}
+              <span className="dim">
+                {count ? `${count} · ` : ''}
+                {t('work.allHosts')}
+              </span>
+            </span>
+            <span className="grow" />
+            {fv === 'needs' && !phone && (
+              <span className="dim small">
+                <kbd>J</kbd>
+                <kbd>K</kbd> {t('factory.nextPrev')}
+              </span>
             )}
-            <button
-              className="sm"
-              disabled={!projects.some((p) => !p.halted)}
-              onClick={() =>
-                act(
-                  Promise.all(
-                    projects
-                      .filter((p) => !p.halted)
-                      .map((p) => client.call(p.host, 'factory.halt', { project: p.id, on: true })),
-                  ),
-                )
-              }
-            >
-              {t('factory.haltAll')}
-            </button>
-            <button
-              className="sm primary"
-              aria-expanded={form}
-              onClick={() => setForm((f) => !f)}
-            >
-              {t('factory.putOnGate')}
-              <kbd>G</kbd>
-            </button>
+            <span className="fac-key-at">
+              <button
+                className="sm ghost"
+                title={t('factory.legend.title')}
+                aria-label={t('factory.legend.open')}
+                aria-haspopup="dialog"
+                aria-expanded={legend}
+                onClick={() => setLegend((v) => !v)}
+              >
+                ?
+              </button>
+              {legend && <Legend close={() => setLegend(false)} />}
+            </span>
           </>
         )}
-        {fv === 'needs' && !phone && (
-          <span className="dim small">
-            <kbd>J</kbd>
-            <kbd>K</kbd> {t('factory.nextPrev')}
-          </span>
-        )}
-        <span className="fac-key-at">
-          <button
-            className="sm ghost"
-            title={t('factory.legend.title')}
-            aria-label={t('factory.legend.open')}
-            aria-haspopup="dialog"
-            aria-expanded={legend}
-            onClick={() => setLegend((v) => !v)}
-          >
-            ?
-          </button>
-          {legend && <Legend close={() => setLegend(false)} />}
-        </span>
         <IconButton
           icon="x"
           label={`${t('settings.close')} (esc)`}
@@ -441,14 +453,6 @@ export function Factory({
             </button>
           ))}
         </div>
-      )}
-      {fv === 'line' && (
-        <LineStats
-          s={lineStats(
-            shown.map(([, r]) => r),
-            shown.flatMap(([h]) => metrics[h] ?? []),
-          )}
-        />
       )}
       {fv === 'line' ? (
         line()

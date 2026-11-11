@@ -378,7 +378,7 @@ test('a document a role accepted under role+report waits in Needs you with it ti
   expect(sent).toEqual([['factory.accept', { project: 'p1', key: 'ENG-168', verdict: 'seen' }]])
   expect(need()).toBeUndefined()
   await m.view('line')
-  expect(html(m.card('ENG-168'))).toContain('accepted by architect')
+  expect(html(m.card('ENG-168'))).toContain('✓ architect') // its shelf line
   m.done()
 })
 
@@ -410,9 +410,9 @@ test('the product: its decision to confirm and one the watch blocked wait in Nee
   expect(rows()).toHaveLength(0)
   await m.view('line')
   expect(m.stateOf('FP-2')).toBe('queued')
-  // the paused autopass: its badge and Resume in the strip
-  expect(html(m.v.el)).toContain('autopass paused')
-  await m.press('Resume autopass')
+  // the paused autopass: its badge and Resume in its project's submenu of the Line's menu
+  expect((await m.lineMenu()).find((x) => x?.label === 'demo · local')!.hint).toBe('autopass paused')
+  await m.lineMenu('demo · local › Resume autopass')
   expect(calls.some(([x, p]) => x === 'factory.resume' && p.project === 'p1')).toBe(true)
   m.done()
 })
@@ -504,10 +504,13 @@ test("the watch's admission on its project (admitted k/n, else shadow); one a we
   )
   const client = { tickets: mockTickets(), call } as never
   const m = await mount(client)
-  expect(html(m.v.el)).toContain('admitted 9/10<')
+  // its badge: on the Watch item of its project's submenu of the Line's menu
+  const watch = async () =>
+    (await m.lineMenu()).find((x) => x?.label === 'demo · local')!.sub!.find((x) => x?.label === 'Watch')!.hint
+  expect(await watch()).toContain('admitted 9/10')
   lost = true
-  await m.press('Halt all') // any act reads the list again
-  expect(html(m.v.el)).toContain('>shadow<')
+  await m.lineMenu('Halt all') // any act reads the list again
+  expect(await watch()).toContain('shadow')
   await m.view('needs')
   await m.pick('admission:p1')
   const notice = m.find((e) => e.props['data-admission'] === 'p1')!
@@ -652,11 +655,7 @@ test("an out provider shows in the line's strip, till when; Resume brings it bac
   const m = await mount({ tickets: mockTickets(), call } as never, { fv: 'line' })
   const strip = () => m.find((e) => e.props['data-provider'] === 'claude:me@x.io')
   expect(html(strip()!)).toContain('claude me@x.io out · next probe')
-  expect(
-    strip()!
-      .props.children.flat()
-      .find((e: any) => e?.props?.['data-probes'])?.props.children,
-  ).toBe('┆')
+  expect(all(strip()).find((e) => e.props['data-probes'])!.props['data-probes']).toBe(1) // a dashed tick a probe
   await m.press('Resume', strip())
   expect(calls.find(([x]) => x === 'factory.providerResume')![1]).toEqual({ key: 'claude:me@x.io' })
   m.done()

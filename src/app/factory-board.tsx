@@ -1,21 +1,23 @@
 /** @jsxImportSource react */
-// Factory › Line: the host board (each host's wip slots by project, its CPU and memory) and a project's release row
-// (its candidate's runs and the R1–R5 facts).
+// Factory › Line: the Andon board (each host's wip slots by project, its CPU and memory, the providers out, the sign)
+// and a project's release row (its candidate's runs and the R1–R5 facts).
 import {
+  andon,
   candidateFacts,
   candidateOf,
   factGlyph,
   factRole,
   type factsOf,
+  type LineStats,
   needsHuman,
   releaseLine,
   short,
-  spark,
 } from '../client/lane.ts'
+import { providerOut } from '../client/look.ts'
 import { ageOf, STAMP_MS } from '../client/motion.ts'
-import { heldOf, hot, hotLine, loadOf, type Loads, pulsing, seriesOf, trendOf } from '../client/system.ts'
+import { heldOf, hot, hotLine, LOAD_HISTORY, loadOf, type Loads, pulsing, seriesOf, trendOf } from '../client/system.ts'
 import { t, tn } from '../i18n/index.ts'
-import type { HostSystem, Result } from '../protocol.ts'
+import { RUNNING, type HostSystem, type Result } from '../protocol.ts'
 import type { FactoryProject } from './factory-parts.tsx'
 import type { Client } from './modals.tsx'
 
@@ -45,6 +47,23 @@ export const Facts = ({
   </span>
 )
 
+// A series (0–1, oldest first, at most LOAD_HISTORY) as an SVG line, right-aligned in its box.
+const Spark = ({ xs }: { xs: number[] }) => (
+  <svg
+    className="spark"
+    viewBox={`0 0 ${LOAD_HISTORY - 1} 10`}
+    preserveAspectRatio="none"
+    aria-hidden
+  >
+    {xs.length > 1 && (
+      <polyline
+        points={xs
+          .map((v, n) => `${n + LOAD_HISTORY - xs.length},${(10 - Math.min(Math.max(v, 0), 1) * 10).toFixed(1)}`)
+          .join(' ')}
+      />
+    )}
+  </svg>
+)
 // A bar: its share now, its text and way (trendOf), its history's spark (0–1); pulse: a check just started there.
 const Bar = ({
   label,
@@ -72,7 +91,7 @@ const Bar = ({
     <span className="v">
       {text} {trendOf(xs)}
     </span>
-    <span className="spark">{spark(xs, [0, 1])}</span>
+    <Spark xs={xs} />
   </div>
 )
 // A host's light's title: its machine, its load averages, then why it is hot.
@@ -83,23 +102,40 @@ const titleOf = (host: string, s: HostSystem) =>
     ...(hot(s) ? [hotLine(host, s)] : []),
   ].join('\n')
 
-// A host's light: stopped (all its lines halted or paused), needs you, a provider out, running (a slot held), else idle. Hot
-// (load over its cores, memory over 90%) is yellow; orange is only "needs you". Both are render functions, not
-// components: the Line's tests find their elements in its tree.
-// stop: the whole line stopped (andon), the board in a red frame.
+// The Andon board: its label, a light per host, a cell per provider out (its probes, Resume), then the sign. A light:
+// stopped (all its lines halted or paused), needs you, a provider out, running (a slot held), else idle; its line says
+// what runs there or why not (finishing, the provider out, hot and its cause). Hot (load over its cores, memory over
+// 90%) is yellow; orange is only "needs you". A render function, not a component: the Line's tests find its elements.
+// The whole line stopped (andon): the board in a red frame, the sign red.
 export function hostBoard(
   shown: [string, Result<'factory.list'>][],
   projects: FactoryProject[],
   loads: Loads,
-  stop: boolean,
+  s: LineStats,
+  out: (host: string, key: string) => void,
 ) {
   if (!shown.length) return null
+  const nx = s.next,
+    a = andon(
+      s,
+      typeof nx === 'object'
+        ? shown.find(([, r]) => typeof r.next === 'object' && r.next.key === nx.key)?.[0]
+        : undefined,
+    ),
+    outs = shown.flatMap(([host, r]) => r.providers.map((x) => ({ host, x })))
   return (
-    <div className={`fac-board${stop ? ' stop' : ''}`}>
+    <div
+      className={`fac-board${a.stopped ? ' stop' : ''}`}
+      style={{
+        gridTemplateColumns: `64px repeat(${shown.length}, minmax(0, 268px))${' auto'.repeat(outs.length)} minmax(0, 1fr)`,
+      }}
+    >
+      <span className="lbl">{t('factory.board.andon')}</span>
       {shown.map(([host, r]) => {
         const ps = projects.filter((p) => p.host === host),
           held = heldOf(r.slots),
-          s = loads[host]?.at(-1)
+          sys = loads[host]?.at(-1),
+          on = r.items.filter((i) => RUNNING.includes(i.state))
         const state =
           ps.length && ps.every((p) => p.halted || p.paused)
             ? 'stop'
@@ -110,34 +146,56 @@ export function hostBoard(
                 : held
                   ? 'run'
                   : 'idle'
-        const l = s && loadOf(s),
-          xs = seriesOf(loads[host])
+        const l = sys && loadOf(sys),
+          xs = seriesOf(loads[host]),
+          heat = sys && hot(sys)
+        const line =
+          state === 'stop'
+            ? [t('factory.board.stop'), on.length && t('factory.board.finishing', { n: on.length })]
+                .filter(Boolean)
+                .join(' · ')
+            : state === 'out'
+              ? t('factory.board.outOf', {
+                  who: [...new Set(r.providers.map((x) => x.agent))].join(', '),
+                  n: on.length,
+                })
+              : heat
+                ? [t('factory.board.hot'), on.some((i) => i.state === 'claimed') && t('factory.board.checking')]
+                    .filter(Boolean)
+                    .join(' · ')
+                : state === 'needs' || !on.length
+                  ? t(`factory.board.${state}`)
+                  : on.map((i) => i.key).join(' ')
         return (
           <div
             key={host}
-            className={`fac-light${s && hot(s) ? ' hot' : ''}`}
+            className={`fac-light${heat ? ' hot' : ''}`}
             data-host={host}
             data-s={state}
-            title={s ? titleOf(host, s) : undefined}
+            title={sys ? titleOf(host, sys) : undefined}
           >
             <span className="bulb" />
             <div className="h">
-              <b>{host}</b> <span className="s">{t(`factory.board.${state}`)}</span>
+              {host} <span className="s">{line}</span>
             </div>
             <div
               className="sl"
               data-slots
             >
               {t('factory.board.host')} <b>{`${held}/${r.slots.wip ?? '–'}`}</b>
-              {ps.map((p) => (
-                <span key={p.id}>
-                  {' · '}
-                  {p.name} {`${r.slots.held[p.id] ?? 0}/${p.config?.wip ?? '–'}`}
-                </span>
-              ))}
+              {ps.map((p) => {
+                const n = r.slots.held[p.id] ?? 0,
+                  max = p.config?.wip
+                return (
+                  <span key={p.id}>
+                    {' · '}
+                    {p.name} {max != null && n >= max ? <b>{`${n}/${max}`}</b> : `${n}/${max ?? '–'}`}
+                  </span>
+                )
+              })}
             </div>
             {l && (
-              <>
+              <div className="ld">
                 <Bar
                   label={t('factory.board.cpu')}
                   {...l.cpu}
@@ -149,11 +207,54 @@ export function hostBoard(
                   {...l.mem}
                   xs={xs.mem}
                 />
-              </>
+              </div>
             )}
           </div>
         )
       })}
+      {outs.map(({ host, x }) => {
+        const o = providerOut(x),
+          fresh = ageOf('probe', `${host}/${x.key}`) < STAMP_MS // the newest probe's mark: in as it failed
+        return (
+          <div
+            key={`${host}/${x.key}`}
+            className="fac-out"
+            data-provider={x.key}
+          >
+            <span>
+              {o.text}
+              <small>{host}</small>
+            </span>
+            {o.probes > 0 && (
+              <span
+                className="fac-probes"
+                data-probes={o.probes}
+                title={x.reason}
+              >
+                {Array.from({ length: o.probes }, (_, n) => (
+                  <i
+                    key={n}
+                    className={fresh && n === o.probes - 1 ? 'enter' : undefined}
+                  />
+                ))}
+              </span>
+            )}
+            <button
+              className="sm"
+              onClick={() => out(host, x.key)}
+            >
+              {t('factory.providerResume')}
+            </button>
+          </div>
+        )
+      })}
+      <div
+        className="fac-sign"
+        data-sign
+      >
+        {a.head}
+        <small>{a.sub}</small>
+      </div>
     </div>
   )
 }

@@ -1,6 +1,6 @@
 // The ticket lane, as both clients read a factory item: its stage pips (the ticket page's and the queue's), its place
 // in the queue (lanes in order: needs you, running, queued, blocked, held, done) and one sentence of where it stands.
-import { t } from '../i18n/index.ts'
+import { kindName, t, tn } from '../i18n/index.ts'
 import { asProjectId } from '../ids.ts'
 import {
   AFTER_MERGE,
@@ -36,8 +36,9 @@ import {
   RECIPE_RUNNING,
 } from '../protocol.ts'
 import { acceptanceOf, type Ticket, type TicketView } from '../tickets-shared.ts'
-import { ANDON_GLYPH, BLOCKED_GLYPH, fmtTime, REVIEW_ROLE, type Role } from './look.ts'
+import { ANDON_GLYPH, BLOCKED_GLYPH, fmtTime, REVIEW_ROLE, REWORK_GLYPH, type Role } from './look.ts'
 import { ago, state } from './store.ts'
+import { heldOf } from './system.ts'
 import type { Card, WorkWs } from './work.ts'
 
 // The line's stations in order; a pip each: d done, c current, w current and waiting for you, x failed, h held
@@ -110,6 +111,8 @@ export const factoryCounts = (r: Result<'factory.list'>) => ({
 // The line's numbers over every project shown (the app's Line header, the TUI's status line). usdPerKept: the closed
 // runs' dollars over kept; by: the moves in the metrics' days decided by the decide model, the product, the human;
 // trend: by day, oldest first, the line's $/result, fpy and the human's minutes (null: no runs kept, none merged).
+// wip: the slots held over the hosts, of their caps summed (null: a host has none); live: the matters open (factory.list decisions); merge, release: a project
+// has the rule on.
 export function lineStats(lists: Result<'factory.list'>[], metrics: FactoryMetrics[], now = Date.now()) {
   const sum = (f: (m: FactoryMetrics) => number) => metrics.reduce((n, m) => n + f(m), 0)
   const kept = sum((m) => m.closed.kept),
@@ -152,12 +155,20 @@ export function lineStats(lists: Result<'factory.list'>[], metrics: FactoryMetri
     const n = b.decide + b.product + b.human
     return n ? (b.decide + b.product) / n : null
   }
+  const conf = lists.flatMap((r) => Object.values(r.configured))
   return {
     usdPerKept: kept ? usd / kept : null,
     fpy: fpy.n ? fpy.k / fpy.n : null,
     humanMin: sum((m) => m.humanMin),
     by,
     autonomy: auto(by),
+    wip: {
+      n: lists.reduce((n, r) => n + heldOf(r.slots), 0),
+      max: lists.every((r) => r.slots.wip != null) ? lists.reduce((n, r) => n + (r.slots.wip ?? 0), 0) : null,
+    },
+    live: new Set(lists.flatMap((r) => (r.decisions ?? []).map((d) => `${d.project}/${d.key}/${d.matter}`))).size,
+    merge: conf.some((c) => !!c.merge),
+    release: conf.some((c) => !!c.release),
     merged: sum((m) => m.inWindow),
     kept,
     escaped: sum((m) => m.closed.escaped),
@@ -209,9 +220,21 @@ export const lineProjects = (r: Result<'factory.list'>) => [
 ]
 // A halt as the line shows it: who, and when.
 export const haltText = (h: FactoryHalt) => `${byText(h.by, null)} · ${fmtTime(h.at)}`
+// Whether the line's merge and release rules are on, in a few words (the TUI's head, the app's Andon sign).
+export const rulesText = (s: Pick<LineStats, 'merge' | 'release'>) =>
+  t(
+    s.merge && s.release
+      ? 'factory.term.both'
+      : s.merge
+        ? 'factory.term.mergeOn'
+        : s.release
+          ? 'factory.term.releaseOn'
+          : 'factory.term.none',
+  )
 // The line's andon over every project: running (how many items, the next start), stopped (all halted or paused: who
-// halted, when), or running with some stopped.
-export const andon = (s: LineStats) => {
+// halted, when), or running with some stopped. head, sub: the app's Andon sign, its line and the small one under it
+// (host: the next start's, when known).
+export const andon = (s: LineStats, host?: string) => {
   const stopped = s.stopped > 0 && s.stopped >= s.projects,
     n = s.next,
     name = (id: ProjectId) => state.hosts.flatMap((h) => h.projects).find((p) => p.id === id)?.name ?? id
@@ -222,6 +245,19 @@ export const andon = (s: LineStats) => {
   const who = s.halt ? ` · ${haltText(s.halt)}` : ''
   return {
     stopped,
+    head: stopped
+      ? `${t('factory.stats.stopped')}${who}`
+      : `${t('factory.stats.running')} · ${t('factory.stats.inWork', { n: s.running })}`,
+    sub: stopped
+      ? t('factory.stopRules')
+      : [
+          host && typeof n === 'object' ? `${next} → ${host}` : next,
+          s.live && tn('factory.sign.live', s.live),
+          s.stopped && t('factory.stats.nStopped', { n: s.stopped }),
+          rulesText(s),
+        ]
+          .filter(Boolean)
+          .join(' · '),
     text: stopped
       ? `${t('factory.stats.stopped')}${who}`
       : `${t('factory.stats.running')} · ${t('factory.stats.inWork', { n: s.running })} · ${next}${s.stopped ? ` · ${t('factory.stats.nStopped', { n: s.stopped })}` : ''}`,
@@ -317,6 +353,23 @@ export const shelfOf = (items: FactoryItem[], n = Infinity) => {
     .filter((i) => i.state !== 'dropped' && laneOf(i) === 'done')
     .sort((a, b) => b.updatedAt - a.updatedAt)
   return { rows: done.slice(0, n), of: done.length }
+}
+// A shelf row as the app's right column says it: its kind, ↺ the times it went back, its PR (from reason) and release;
+// then how it ended, its colour's role.
+export const shelfLine = (i: FactoryItem) => {
+  const pr = /\/pull\/(\d+)/.exec(i.reason ?? '')?.[1]
+  return {
+    out: [kindName(i.kind), i.attempts && `${REWORK_GLYPH}${i.attempts}`, i.release].filter(Boolean).join(' · '),
+    end:
+      i.state === 'kept'
+        ? `✓ ${t('factory.state.kept')}${pr ? ` #${pr}` : ''}`
+        : i.state === 'escaped'
+          ? `✕ ${t('factory.state.escaped')}`
+          : i.state === 'accepted'
+            ? `✓ ${acceptorText(i.acceptedBy ?? 'human')}`
+            : t(`factory.state.${i.state}`),
+    role: (i.state === 'kept' || i.state === 'accepted' ? 'ok' : i.state === 'escaped' ? 'err' : 'dim') as Role,
+  }
 }
 // The backlog: the tracker's open tickets not started that have no item on the line, the newest updated first.
 export const backlogOf = (tickets: Ticket[], items: FactoryItem[], n = BACKLOG_N) => {

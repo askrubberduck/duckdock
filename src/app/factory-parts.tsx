@@ -8,7 +8,6 @@ import {
   fp,
   lineProjects,
   type LineStats as Stats,
-  spark,
   type stagesOf,
   waysIn,
 } from '../client/lane.ts'
@@ -117,27 +116,38 @@ export function Stages({
   )
 }
 
-// The project's ways in to the line (lane.ts waysIn): its sources, its auto rules with the week cap's meter, its gate.
-export function WaysIn({ items, config, week }: { items: FactoryItem[]; config: FactorySettings; week: number }) {
-  const w = waysIn(items, config, week)
+// The ways in to the line over every set-up project (lane.ts waysIn): its sources summed as tiles, each project's auto
+// rules with its week cap's meter (named when more than one), the gate summed.
+export function WaysIn({ projects }: { projects: FactoryProject[] }) {
+  const ws = projects.flatMap((p) => (p.config ? [{ p, w: waysIn(p.items, p.config, p.week) }] : []))
+  if (!ws.length) return null
+  const sum = (f: (w: ReturnType<typeof waysIn>) => number) => ws.reduce((n, x) => n + f(x.w), 0)
   return (
     <div
-      className="dim small fac-ways"
+      className="fac-box fac-ways"
       data-ways
     >
-      <b>{t('factory.ways')}</b>
-      <div>{w.srcText}</div>
-      <div>
-        {w.pct !== null && (
-          <meter
-            min={0}
-            max={1}
-            value={w.pct}
-          />
-        )}
-        {w.autoText}
+      <span className="lbl">{t('factory.ways')}</span>
+      <div className="src">
+        {(['agent', 'chat', 'tracker', 'human'] as const).map((k) => (
+          <span key={k}>
+            <b>{sum((w) => w.src[k])}</b>
+            {t(`factory.ways.${k}`)}
+          </span>
+        ))}
       </div>
-      <div>{w.gateText}</div>
+      {ws.map(({ p, w }) => (
+        <div key={`${p.host}/${p.id}`}>
+          {ws.length > 1 && <b>{p.name} </b>}
+          {w.autoText}
+          {w.pct !== null && (
+            <div className="meter">
+              <i style={{ width: `${pct(w.pct)}%` }} />
+            </div>
+          )}
+        </div>
+      ))}
+      <div>{t('factory.ways.gate', { p: sum((w) => w.gate.p), d: sum((w) => w.gate.d), x: sum((w) => w.gate.x) })}</div>
     </div>
   )
 }
@@ -194,53 +204,71 @@ export const routeLine = (r: FactoryRoute) =>
       .join(' · '),
   })
 
-// The line's numbers (lineStats) over every project shown, under the Line's bar.
-// A day a block, oldest first (lineStats' trend); one day or none: no spark.
-const Spark = ({ v, ok }: { v: (number | null)[]; ok?: boolean }) =>
-  v.length > 1 && (
-    <span
-      className={`spark${ok ? ' ok' : ''}`}
-      aria-hidden
-    >
-      {spark(v)}
-    </span>
-  )
-export const LineStats = ({ s }: { s: Stats }) => (
-  <div className="fac-stats">
-    <span>
-      {t('factory.stats.usd')} <b>{s.usdPerKept === null ? '—' : `$${s.usdPerKept.toFixed(2)}`}</b>
-      <Spark v={s.trend.usd} />
-    </span>
-    <span>
-      {t('factory.stats.fpy')} <b>{s.fpy === null ? '—' : `${pct(s.fpy)}%`}</b>
-      <Spark
-        v={s.trend.fpy}
-        ok
-      />
-    </span>
-    <span>
-      {t('factory.stats.human')} <b>{t('factory.stats.min', { n: Math.round(s.humanMin) })}</b>
-      <Spark v={s.trend.human} />
-    </span>
-    <span>
-      {t('factory.stats.by')} <b>{t('factory.stats.byValue', { d: s.by.decide, p: s.by.product, h: s.by.human })}</b>
-    </span>
-    <span>
-      {t('factory.stats.mk')}{' '}
-      <b>
-        {s.merged} · {s.kept}
-        {s.escaped ? ` · ✕${s.escaped}` : ''}
-      </b>
-    </span>
-    <span className={`blk${s.blocked ? ' on' : ''}`}>
-      {t('factory.stats.blocked')} <b>{s.blocked}</b>
-    </span>
-    <span className={`needs${s.needs ? ' on' : ''}`}>
-      {t('factory.view.needs')} <b>{s.needs}</b>
-    </span>
-    <span className={`andon${andon(s).stopped ? ' stop' : ''}`}>{andon(s).text}</span>
-  </div>
+// The Line's header (in its bar): the line's numbers (lineStats) over every project shown, the andon's pill at the end.
+// names: the projects', its count's title; slots: each host's held/wip, WIP's title.
+const M = ({ k, v, cls, title }: { k: string; v: string; cls?: string; title?: string }) => (
+  <span
+    className={cls ? `m ${cls}` : 'm'}
+    title={title}
+  >
+    {k} <b>{v}</b>
+  </span>
 )
+export function LineHead({ s, names, slots }: { s: Stats; names: string; slots: string }) {
+  const a = andon(s)
+  return (
+    <div className="fac-hdr">
+      <b>{t('factory.view.line')}</b>
+      <M
+        k={t('factory.stats.projects')}
+        v={String(s.projects)}
+        title={names}
+      />
+      <M
+        k={t('factory.stats.wip')}
+        v={`${s.wip.n}/${s.wip.max ?? '–'}`}
+        title={slots}
+      />
+      <M
+        k={t('factory.stats.usd')}
+        v={s.usdPerKept === null ? '—' : `$${s.usdPerKept.toFixed(2)}`}
+      />
+      <M
+        k={t('factory.stats.fpy')}
+        v={s.fpy === null ? '—' : `${pct(s.fpy)}%`}
+      />
+      <M
+        k={t('factory.stats.autonomy')}
+        v={s.autonomy === null ? '—' : `${pct(s.autonomy)}%`}
+      />
+      <M
+        k={t('factory.stats.by')}
+        v={t('factory.stats.byValue', { d: s.by.decide, p: s.by.product, h: s.by.human })}
+      />
+      <M
+        k={t('factory.stats.mk')}
+        v={`${s.merged} · ${s.kept}${s.escaped ? ` · ✕${s.escaped}` : ''}`}
+      />
+      <M
+        k={t('factory.stats.blocked')}
+        v={String(s.blocked)}
+        cls={s.blocked ? 'blk on' : 'blk'}
+      />
+      <M
+        k={t('factory.view.needs')}
+        v={String(s.needs)}
+        cls={s.needs ? 'needs on' : 'needs'}
+      />
+      <span className="grow" />
+      <span
+        className={`andon${a.stopped ? ' stop' : ''}`}
+        data-andon
+      >
+        {a.stopped ? a.head : t('factory.stats.running')}
+      </span>
+    </div>
+  )
+}
 
 // An item's kind, as a chip.
 export const Kind = ({ i }: { i: FactoryItem }) => <span className="fac-kind">{kindName(i.kind)}</span>
@@ -351,16 +379,21 @@ export const GATE_KEYS: Record<string, 'kill' | 'defer' | 'clarify' | 'research'
   r: 'research',
 }
 
-// The legend (? in the bar): each mark the line draws in its role's colour (legend.ts), then the view's keys.
-export const Legend = ({ close }: { close: () => void }) => (
-  <Popover
-    anchor={(el) => el.parentElement!.getBoundingClientRect()}
-    close={close}
-    role="dialog"
-    aria-label={t('factory.legend.title')}
-    className="fac-key"
-  >
-    <h3>{t('factory.legend.title')}</h3>
+// The legend (the Line's right column; ? in the bar on the other views): each mark the line draws in its role's colour
+// (legend.ts), what its motion means, then the view's keys.
+const MOTION = ['step', 'belt', 'pass', 'beam', 'arc', 'bars', 'band', 'tag', 'load', 'hot'] as const
+const KeyRow = ({ keys, text }: { keys: string[]; text: string }) => (
+  <div className="fac-key-r dim">
+    <span className="fac-key-m">
+      {keys.map((k) => (
+        <kbd key={k}>{k}</kbd>
+      ))}
+    </span>
+    <span>{text}</span>
+  </div>
+)
+export const legendBody = () => (
+  <>
     {factoryLegend().map((r) => (
       <div
         key={r.id}
@@ -381,49 +414,54 @@ export const Legend = ({ close }: { close: () => void }) => (
         <span>{r.text}</span>
       </div>
     ))}
-    <div className="fac-key-r dim">
-      <span className="fac-key-m">
-        <kbd>N</kbd>
-      </span>
-      <span>{t('factory.view.needs')}</span>
-    </div>
-    <div className="fac-key-r dim">
-      <span className="fac-key-m">
-        <kbd>G</kbd>
-      </span>
-      <span>{t('factory.putOnGate')}</span>
-    </div>
-    <div className="fac-key-r dim">
-      <span className="fac-key-m">
-        <kbd>J</kbd>
-        <kbd>K</kbd>
-      </span>
-      <span>
-        {t('factory.view.needs')}: {t('factory.nextPrev')}
-      </span>
-    </div>
-    <div className="fac-key-r dim">
-      <span className="fac-key-m">
-        {Object.keys(GATE_KEYS).map((k) => (
-          <kbd key={k}>{k.toUpperCase()}</kbd>
-        ))}
-      </span>
-      <span>
-        {t('factory.view.gate')}:{' '}
-        {Object.values(GATE_KEYS)
-          .map((v) => t(`factory.path.${v}`))
-          .join(', ')}
-      </span>
-    </div>
-    <div className="fac-key-r dim">
-      <span className="fac-key-m" />
-      <span>{t('factory.sec.dragNote')}</span>
-    </div>
-    <div className="fac-key-r dim">
-      <span className="fac-key-m">
-        <kbd>?</kbd>
-      </span>
-      <span>{t('factory.legend.title')}</span>
-    </div>
+    <span className="lbl">{t('factory.legend.motion')}</span>
+    {MOTION.map((k) => (
+      <div
+        key={k}
+        className="fac-key-w"
+        data-motion={k}
+      >
+        <b>{t(`factory.motion.${k}`)}</b> · {t(`factory.motion.${k}Why`)}
+      </div>
+    ))}
+    <span className="lbl">{t('factory.legend.keysTitle')}</span>
+    <KeyRow
+      keys={['N']}
+      text={t('factory.view.needs')}
+    />
+    <KeyRow
+      keys={['G']}
+      text={t('factory.putOnGate')}
+    />
+    <KeyRow
+      keys={['J', 'K']}
+      text={`${t('factory.view.needs')}: ${t('factory.nextPrev')}`}
+    />
+    <KeyRow
+      keys={Object.keys(GATE_KEYS).map((k) => k.toUpperCase())}
+      text={`${t('factory.view.gate')}: ${Object.values(GATE_KEYS)
+        .map((v) => t(`factory.path.${v}`))
+        .join(', ')}`}
+    />
+    <KeyRow
+      keys={[]}
+      text={t('factory.sec.dragNote')}
+    />
+    <KeyRow
+      keys={['?']}
+      text={t('factory.legend.title')}
+    />
+  </>
+)
+export const Legend = ({ close }: { close: () => void }) => (
+  <Popover
+    anchor={(el) => el.parentElement!.getBoundingClientRect()}
+    close={close}
+    role="dialog"
+    aria-label={t('factory.legend.title')}
+    className="fac-key"
+  >
+    <h3>{t('factory.legend.title')}</h3>
+    {legendBody()}
   </Popover>
 )
